@@ -5,6 +5,7 @@
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import { useScrollLock } from "#lib/scrollLock.svelte.js";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
+  import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
   import AddLearningModal from "./AddLearningModal.svelte";
 
   let currentProject = $state(null);
@@ -316,15 +317,7 @@
   {/if}
 
   {#if loading}
-    <div class="flex items-center justify-center py-16 theme-text-secondary text-sm font-semibold">
-      <div class="flex items-center gap-3">
-        <svg class="animate-spin w-5 h-5 text-action-primary" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span>Loading workspace profile...</span>
-      </div>
-    </div>
+    <NinjaLoader message="Loading workspace profile…" />
   {:else}
     {#if activeWorkspaces && activeWorkspaces.length > 0}
       <!-- Active Workspaces Across Clients (OMP, Claude, Antigravity, Cursor) -->

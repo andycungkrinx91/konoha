@@ -3,6 +3,7 @@
   import { api } from "#lib/shared/api/index.js";
   import { toast } from "#lib/state/toast.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
+  import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
 
   let doctor = $state(null);
   let loading = $state(true);
@@ -79,15 +80,7 @@
   {/if}
 
   {#if loading}
-    <div class="flex items-center justify-center py-16 theme-text-secondary text-sm font-semibold">
-      <div class="flex items-center gap-3">
-        <svg class="animate-spin w-5 h-5 text-action-primary" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span>Running diagnostics scan...</span>
-      </div>
-    </div>
+    <NinjaLoader message="Running diagnostics scan…" />
   {:else if doctor}
     <!-- Status Summary Card -->
     <div class="glass-card-3d p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4 {doctor.healthy ? 'border-status-success-soft bg-status-success-soft/60' : 'border-status-warning-soft bg-status-warning-soft/60'}">

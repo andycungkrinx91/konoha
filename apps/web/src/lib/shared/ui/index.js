@@ -5,4 +5,8 @@ export { default as FormDialogModal } from './FormDialogModal.svelte';
 export { default as SharedRasenganBackground } from './SharedRasenganBackground.svelte';
 export { default as BottomDock } from '../../../components/BottomDock.svelte';
 export { default as PasswordChangeModal } from '../../../components/PasswordChangeModal.svelte';
+export { default as NinjaLoader } from './NinjaLoader.svelte';
+export { default as NinjaCompanionStage } from './NinjaCompanionStage.svelte';
+export { default as NinjaSquadBar } from './NinjaSquadBar.svelte';
+export { getNinjasForRoute } from './ninjaRoster.js';
 export { NAV_SECTIONS } from './navConfig.js';

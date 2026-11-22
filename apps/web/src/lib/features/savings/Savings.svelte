@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api } from '#lib/shared/api/index.js';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
+  import NinjaLoader from '#lib/shared/ui/NinjaLoader.svelte';
 
   let savings = $state(null);
   let loading = $state(true);
@@ -106,10 +107,7 @@
   {/if}
 
   {#if loading}
-    <div class="py-16 text-center text-sm flex items-center justify-center gap-2" style="color: var(--color-text-muted);">
-      <span class="w-4 h-4 border-2 border-current border-t-transparent rounded-full animate-spin"></span>
-      Aggregating savings telemetry...
-    </div>
+    <NinjaLoader message="Aggregating savings telemetry…" />
   {:else if savings}
     {@const today = savings.today || {}}
     {@const last7Days = savings.last_7_days || savings.last7days || {}}

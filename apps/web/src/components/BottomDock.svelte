@@ -1,7 +1,7 @@
 <script>
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
-  import { motionDuration } from '#lib/shared/motion/index.js';
+  import { motionDuration, magneticHover } from '#lib/shared/motion/index.js';
 
   const DOCK_ITEMS = [
     {
@@ -90,81 +90,82 @@
   data-testid="konoha-bottom-dock"
   class="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-[90] pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)] konoha-vt-dock"
 >
-  <ul
-    role="list"
-    class="glass-dock flex items-center gap-0.5 sm:gap-1 px-1.5 py-1.5 rounded-xl border overflow-x-auto scrollbar-none"
-    style="box-shadow: 0 10px 30px -8px rgba(15, 23, 42, 0.32), var(--glass-highlight);"
-  >
-    {#each DOCK_ITEMS as item, idx (item.id)}
-      {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/')}
-      <li class="relative shrink-0">
-        {#if hoveredId === item.id}
-          <div
-            transition:fade={{ duration: motionDuration(110) }}
-            role="tooltip"
-            class="glass-overlay hidden sm:block absolute -top-9 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-[4px] text-[11px] font-medium tracking-tight whitespace-nowrap border pointer-events-none"
-            style="border-color: var(--color-border); color: var(--color-text);"
+  <div class="relative rounded-xl overflow-hidden">
+    <div class="h-[2px] w-full animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
+    <ul
+      role="list"
+      class="glass-dock flex items-center gap-0.5 sm:gap-1 px-1.5 py-1.5 rounded-b-xl border-x border-b overflow-x-auto scrollbar-none"
+      style="border-color: color-mix(in srgb, var(--theme-grad-2) 45%, var(--color-border)); box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.36), var(--glass-highlight);"
+    >
+      {#each DOCK_ITEMS as item, idx (item.id)}
+        {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/')}
+        <li class="relative shrink-0">
+          {#if hoveredId === item.id}
+            <div
+              transition:fade={{ duration: motionDuration(110) }}
+              role="tooltip"
+              class="glass-overlay hidden sm:block absolute -top-9 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-[4px] text-[11px] font-medium tracking-tight whitespace-nowrap border pointer-events-none"
+              style="border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border)); color: var(--color-text);"
+            >
+              {item.label}
+            </div>
+          {/if}
+
+          <a
+            bind:this={itemRefs[item.id]}
+            use:magneticHover={{ strength: 2, lift: 2 }}
+            href={item.path}
+            aria-label={item.label}
+            aria-current={isActive ? 'page' : undefined}
+            data-testid="dock-item-{item.id}"
+            data-active={isActive ? 'true' : 'false'}
+            onpointerenter={() => { hoveredId = item.id; }}
+            onpointerleave={() => { if (hoveredId === item.id) hoveredId = null; }}
+            onfocus={() => { hoveredId = item.id; }}
+            onblur={() => { if (hoveredId === item.id) hoveredId = null; }}
+            onkeydown={(e) => handleDockKeydown(e, idx)}
+            class="dock-nav-item group relative flex flex-col items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[56px] px-2 py-1.5 rounded-lg border transition-all duration-150 active:scale-[0.96] cursor-pointer"
+            style="
+              background: {isActive ? 'var(--theme-4gradient)' : 'transparent'};
+              border-color: {isActive ? 'rgba(255, 255, 255, 0.28)' : 'transparent'};
+              color: {isActive ? '#ffffff' : 'var(--color-text-muted)'};
+              box-shadow: {isActive ? '0 6px 16px -4px color-mix(in srgb, var(--theme-grad-1) 55%, transparent)' : 'none'};
+            "
           >
-            {item.label}
-          </div>
-        {/if}
+            <span class="relative flex items-center justify-center">
+              <svg class="w-[18px] h-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isActive ? '2.2' : '1.8'}>
+                <path stroke-linecap="round" stroke-linejoin="round" d={item.iconSvg} />
+              </svg>
+              {#if item.badge}
+                <span
+                  class="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full"
+                  style="background: var(--theme-success);"
+                  aria-hidden="true"
+                ></span>
+              {/if}
+            </span>
 
-        <a
-          bind:this={itemRefs[item.id]}
-          href={item.path}
-          aria-label={item.label}
-          aria-current={isActive ? 'page' : undefined}
-          data-testid="dock-item-{item.id}"
-          data-active={isActive ? 'true' : 'false'}
-          onpointerenter={() => { hoveredId = item.id; }}
-          onpointerleave={() => { if (hoveredId === item.id) hoveredId = null; }}
-          onfocus={() => { hoveredId = item.id; }}
-          onblur={() => { if (hoveredId === item.id) hoveredId = null; }}
-          onkeydown={(e) => handleDockKeydown(e, idx)}
-          class="dock-nav-item group relative flex flex-col items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[56px] px-2 py-1.5 rounded-lg border transition-colors duration-150 active:scale-[0.97] cursor-pointer"
-          style="
-            background: {isActive ? 'color-mix(in srgb, var(--color-primary) 14%, var(--color-surface))' : 'transparent'};
-            border-color: {isActive ? 'color-mix(in srgb, var(--color-primary) 42%, transparent)' : 'transparent'};
-            color: {isActive ? 'var(--theme-focus)' : 'var(--color-text-muted)'};
-          "
-        >
-          <span class="relative flex items-center justify-center">
-            <svg class="w-[18px] h-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isActive ? '2.2' : '1.8'}>
-              <path stroke-linecap="round" stroke-linejoin="round" d={item.iconSvg} />
-            </svg>
-            {#if item.badge}
-              <span
-                class="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full"
-                style="background: var(--theme-success);"
-                aria-hidden="true"
-              ></span>
-            {/if}
-          </span>
+            <span class="mt-0.5 text-[10px] leading-none font-semibold tracking-tight hidden sm:inline">
+              {item.shortLabel}
+            </span>
 
-          <span class="mt-0.5 text-[10px] leading-none font-semibold tracking-tight hidden sm:inline">
-            {item.shortLabel}
-          </span>
-
-          <span
-            aria-hidden="true"
-            class="mt-1 h-[2px] rounded-full transition-all duration-150 {isActive ? 'w-4 opacity-100' : 'w-0 opacity-0'}"
-            style="background: var(--theme-focus);"
-          ></span>
-        </a>
-      </li>
-    {/each}
-  </ul>
+            <span
+              aria-hidden="true"
+              class="mt-1 h-[2px] rounded-full transition-all duration-150 {isActive ? 'w-4 opacity-100' : 'w-0 opacity-0'}"
+              style="background: {isActive ? '#ffffff' : 'var(--theme-4gradient-bar)'};"
+            ></span>
+          </a>
+        </li>
+      {/each}
+    </ul>
+  </div>
 </nav>
 
 <style>
-  .dock-nav-item:hover {
-    background: var(--theme-surface-hover) !important;
+  .dock-nav-item:hover:not([data-active='true']) {
+    background: var(--theme-4gradient-subtle) !important;
     color: var(--color-text) !important;
-  }
-
-  .dock-nav-item[data-active='true']:hover {
-    background: color-mix(in srgb, var(--color-primary) 18%, var(--color-surface)) !important;
-    color: var(--theme-focus) !important;
+    border-color: color-mix(in srgb, var(--theme-grad-2) 38%, transparent) !important;
   }
 
   .dock-nav-item:focus-visible {

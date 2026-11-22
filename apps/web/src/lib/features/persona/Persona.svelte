@@ -5,6 +5,7 @@
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import { useScrollLock } from "#lib/scrollLock.svelte.js";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
+  import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
   import CreateMemoryModal from "./CreateMemoryModal.svelte";
 
   let memories = $state([]);
@@ -389,15 +390,7 @@
 
   <!-- Loading State -->
   {#if loading}
-    <div class="flex items-center justify-center py-16 theme-text-secondary text-sm font-semibold">
-      <div class="flex items-center gap-3">
-        <svg class="animate-spin w-5 h-5 text-action-primary" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span>Loading persona memories...</span>
-      </div>
-    </div>
+    <NinjaLoader message="Loading persona memories…" />
   {:else if memories.length === 0}
     <div class="metric-card-3d p-12 text-center rounded-[3px] border border-dashed theme-border-strong-b" style="border-color: var(--color-border);">
       <p class="text-sm font-bold theme-text">No persona memories found.</p>

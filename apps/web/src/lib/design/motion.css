@@ -16,23 +16,112 @@
 @keyframes vt-stage-in {
   from {
     opacity: 0;
-    transform: translateY(8px) scale(0.994);
+    transform: translate3d(18px, 6px, 0) scale(0.988);
+    filter: blur(2px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
+    filter: blur(0);
   }
 }
 
 @keyframes vt-stage-out {
   from {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   to {
     opacity: 0;
-    transform: translateY(-6px) scale(0.996);
+    transform: translate3d(-16px, -4px, 0) scale(0.992);
   }
+}
+
+/* Anime-film character & chakra motion choreography */
+@keyframes ninja-float-kinetic {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(0.8deg);
+  }
+}
+
+@keyframes ninja-float-delayed {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0) rotate(-0.9deg);
+  }
+}
+
+@keyframes ninja-chakra-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ninja-aura-pulse {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.28;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.56;
+  }
+}
+
+@keyframes ninja-loader-sweep {
+  0% { transform: translateX(-115%); }
+  50% { transform: translateX(35%); }
+  100% { transform: translateX(165%); }
+}
+
+@keyframes anime-shake-x {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-8px, 0, 0); }
+  40% { transform: translate3d(8px, 0, 0); }
+  60% { transform: translate3d(-5px, 0, 0); }
+  80% { transform: translate3d(5px, 0, 0); }
+}
+
+.ninja-float-kinetic {
+  animation: ninja-float-kinetic 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.ninja-float-delayed {
+  animation: ninja-float-delayed 3.9s ease-in-out 0.6s infinite;
+  will-change: transform;
+}
+
+.ninja-chakra-orbit {
+  animation: ninja-chakra-orbit 5.2s linear infinite;
+  will-change: transform;
+}
+
+.ninja-aura-pulse {
+  animation: ninja-aura-pulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ninja-loader-sweep {
+  animation: ninja-loader-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.ninja-speedlines-bg {
+  background-image: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 8deg,
+    color-mix(in srgb, var(--theme-grad-2) 18%, transparent) 8deg 9.5deg,
+    transparent 9.5deg 18deg
+  );
+}
+
+.animate-anime-shake {
+  animation: anime-shake-x 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
 ::view-transition-old(konoha-stage) {

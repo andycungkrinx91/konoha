@@ -1,11 +1,11 @@
 <script>
   import '../app.css';
-  import { page } from '$app/state';
+  import { page, navigating } from '$app/state';
   import { onNavigate } from '$app/navigation';
   import { onMount } from 'svelte';
   import { fade, slide } from 'svelte/transition';
-  import { apiRequest, initToken } from '#lib/shared/api/index.js';
-  import { registerViewTransitions, motionDuration } from '#lib/shared/motion/index.js';
+  import { initToken, konohaApi } from '#lib/shared/api/index.js';
+  import { registerViewTransitions, motionDuration, magneticHover } from '#lib/shared/motion/index.js';
   import { uiState } from '#lib/state/uiState.svelte.js';
   import { themeState } from '#lib/state/themeState.svelte.js';
   import { toast } from '#lib/state/toast.svelte.ts';
@@ -19,7 +19,10 @@
     FormDialogModal,
     PasswordChangeModal,
     SharedRasenganBackground,
-    NAV_SECTIONS
+    NinjaLoader,
+    NinjaCompanionStage,
+    NAV_SECTIONS,
+    getNinjasForRoute
   } from '#lib/shared/ui/index.js';
   import { Login } from '#lib/features/auth/index.js';
 
@@ -27,7 +30,7 @@
 
   registerViewTransitions(onNavigate);
 
-  let health = $state({ status: 'checking', port: 1404, version: '2.2.25' });
+  let health = $state({ status: 'checking', port: 1404, version: '2.2.26' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
 
@@ -36,12 +39,13 @@
     yoloLoading = true;
     try {
       const next = yoloMode ? 'enabled' : 'disabled';
-      await apiRequest('/api/v1/sdlc/config', {
-        method: 'POST',
-        body: JSON.stringify({ hitl_mode: next })
-      });
+      await konohaApi.sdlc.updateConfig({ hitl_mode: next });
       yoloMode = next === 'disabled';
-      toast.success(yoloMode ? 'YOLO mode ON: intent recorded, Gate 1/2 still pause authoritatively' : 'HITL mode ON: Gate 1/2 authoritative');
+      toast.success(
+        yoloMode
+          ? 'YOLO mode ON: intent recorded, Gate 1/2 still pause authoritatively'
+          : 'HITL mode ON: Gate 1/2 authoritative'
+      );
     } catch (err) {
       toast.error('Failed to switch mode: ' + (err.message || err));
     } finally {
@@ -74,6 +78,8 @@
   const isDashboardRoute = $derived(page.url.pathname === '/dashboard' || page.url.pathname === '/');
   const isDocsRoute = $derived(page.url.pathname === '/docs' || page.url.pathname.startsWith('/docs/'));
   const isCustomLayoutRoute = $derived(isDashboardRoute || isDocsRoute);
+  const railNinja = $derived(getNinjasForRoute(page.url.pathname)[0]);
+  const isNavigating = $derived(Boolean(navigating?.to));
 
   let isSidebarOpen = $state(true);
   let isMobileSidebarOpen = $state(false);
@@ -108,7 +114,7 @@
 
   async function checkHealth() {
     try {
-      const data = await apiRequest('/api/v1/health');
+      const data = await konohaApi.health();
       health = data;
       uiState.isConnected = true;
     } catch (_) {
@@ -130,7 +136,7 @@
 
     let eventSource;
     try {
-      eventSource = new EventSource('/api/v1/events');
+      eventSource = new EventSource(konohaApi.eventsUrl());
       eventSource.onopen = () => { uiState.isConnected = true; };
       eventSource.onerror = () => { uiState.isConnected = false; };
       eventSource.addEventListener('bridge_status', (e) => {
@@ -170,12 +176,7 @@
 <FormDialogModal />
 
 {#if authState.isChecking}
-  <div class="fixed inset-0 flex items-center justify-center z-50" style="background-color: var(--theme-bg); color: var(--theme-text);" role="status" aria-live="polite">
-    <div class="flex flex-col items-center gap-3">
-      <div class="w-10 h-10 rounded-full border-2 border-[var(--theme-focus)] border-t-transparent animate-spin"></div>
-      <p class="text-xs font-mono" style="color: var(--theme-focus);">SYNCHRONIZING WITH KONOHA GATEWAY...</p>
-    </div>
-  </div>
+  <NinjaLoader fullscreen={true} message="SYNCHRONIZING WITH KONOHA GATEWAY…" />
 {:else if !authState.isAuthenticated}
   <Login />
   <ThemeSwitcher />
@@ -193,15 +194,19 @@
     ></div>
   {/if}
 
+  <!-- Desktop RIGHT-SIDE navigation rail (lg:order-2); mobile slide drawer preserves accessible toggle -->
   <aside
-    class="glass-frost flex-col shrink-0 border-r transition-all duration-300 ease-in-out overflow-hidden {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl konoha-drawer-enter lg:static lg:z-auto lg:shadow-none' : 'hidden lg:flex'} {isSidebarOpen ? 'lg:w-64 lg:opacity-100' : 'lg:w-0 lg:border-r-0 lg:opacity-0 lg:pointer-events-none'}"
-    style="background: var(--theme-sidebar-bg); border-color: color-mix(in srgb, var(--theme-grad-2) 25%, var(--color-border)); color: var(--color-text);"
+    data-testid="konoha-desktop-right-nav"
+    class="glass-frost flex-col shrink-0 transition-all duration-300 ease-in-out overflow-hidden lg:order-2 lg:border-l lg:border-r-0 border-r {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl konoha-drawer-enter lg:static lg:z-auto lg:shadow-none' : 'hidden lg:flex'} {isSidebarOpen ? 'lg:w-64 lg:opacity-100' : 'lg:w-0 lg:border-l-0 lg:opacity-0 lg:pointer-events-none'}"
+    style="background: var(--theme-sidebar-bg); border-color: color-mix(in srgb, var(--theme-grad-2) 32%, var(--color-border)); color: var(--color-text);"
   >
+    <div class="h-1 w-full shrink-0 animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
+
     <div class="flex-1 overflow-y-auto scrollbar-thin w-64">
-      <div class="p-4 border-b flex items-center justify-between sticky top-0 z-10 glass-frost" style="border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border)); background: var(--theme-sidebar-header-bg);">
+      <div class="p-4 border-b flex items-center justify-between sticky top-0 z-10 glass-frost" style="border-color: color-mix(in srgb, var(--theme-grad-2) 25%, var(--color-border)); background: var(--theme-sidebar-header-bg);">
         <div class="flex items-center gap-3 min-w-0">
-          <div class="w-9 h-9 rounded-[5px] overflow-hidden flex items-center justify-center shadow-md border theme-bg-surface shrink-0" style="border-color: var(--color-primary);">
-            <img src="/fox_kyubi_192.png" alt="Konoha Kyubi logo" class="w-full h-full object-cover" width="36" height="36" loading="eager" />
+          <div class="w-9 h-9 rounded-[5px] overflow-hidden flex items-center justify-center shadow-md border theme-bg-surface shrink-0 p-[1px]" style="background: var(--theme-4gradient); border-color: transparent;">
+            <img src="/fox_kyubi_192.png" alt="Konoha Kyubi logo" class="w-full h-full object-cover rounded-[4px]" width="36" height="36" loading="eager" />
           </div>
           <div class="min-w-0">
             <h1 class="text-sm font-extrabold tracking-tight flex items-center gap-1.5" style="color: var(--color-text);">
@@ -214,7 +219,7 @@
           type="button"
           onclick={() => { if (isMobileSidebarOpen) closeMobileSidebar(); else toggleSidebar(); }}
           class="w-7 h-7 rounded-[5px] border flex items-center justify-center text-xs transition-colors hover-bg-subtle cursor-pointer shrink-0 theme-bg-surface"
-          style="border-color: var(--color-border); color: var(--color-text-muted);"
+          style="border-color: color-mix(in srgb, var(--theme-grad-2) 34%, var(--color-border)); color: var(--color-text-muted);"
           title={isMobileSidebarOpen ? 'Close mobile menu' : 'Collapse sidebar'}
           aria-label={isMobileSidebarOpen ? 'Close mobile menu' : 'Collapse sidebar'}
         >
@@ -222,22 +227,25 @@
             {#if isMobileSidebarOpen}
               <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
             {:else}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
             {/if}
           </svg>
         </button>
       </div>
 
-      <nav class="p-2 space-y-1.5">
+      <nav class="p-2.5 space-y-1.5" aria-label="Primary Console Navigation">
         {#each navSections as section}
           {@const isExpanded = openSections.has(section.title)}
           {@const hasActiveChild = section.items.some((it) => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))}
-          <div class="rounded-[5px] overflow-hidden border transition-all duration-200 {hasActiveChild ? 'border-[var(--theme-focus)] shadow-xs' : 'border-transparent'}" style="{hasActiveChild ? 'background: linear-gradient(90deg, color-mix(in srgb, var(--theme-grad-1) 14%, transparent) 0%, color-mix(in srgb, var(--theme-grad-2) 6%, transparent) 100%);' : ''}">
+          <div
+            class="rounded-[5px] overflow-hidden border transition-all duration-200 {hasActiveChild ? 'shadow-xs' : 'border-transparent'}"
+            style="{hasActiveChild ? 'border-color: color-mix(in srgb, var(--theme-grad-2) 55%, var(--color-border)); background: linear-gradient(135deg, color-mix(in srgb, var(--theme-grad-1) 14%, transparent) 0%, color-mix(in srgb, var(--theme-grad-3) 8%, transparent) 60%, color-mix(in srgb, var(--theme-grad-4) 12%, transparent) 100%);' : ''}"
+          >
             <button
               type="button"
               onclick={() => toggleSection(section.title)}
               class="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold uppercase tracking-wider select-none hover-bg-muted rounded-[5px] transition-colors cursor-pointer text-left"
-              style="color: {hasActiveChild ? 'var(--color-primary)' : 'var(--color-text-muted)'};"
+              style="color: {hasActiveChild ? 'var(--theme-focus)' : 'var(--color-text-muted)'};"
               aria-expanded={isExpanded}
             >
               <div class="flex items-center gap-1.5 ml-1 text-left justify-start">
@@ -295,7 +303,21 @@
       </nav>
     </div>
 
-    <div class="p-4 border-t shrink-0 transition-colors duration-200 w-64" style="border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border)); background: var(--theme-sidebar-footer-bg);">
+    <!-- Active route ninja sentry + gateway footer -->
+    <div class="p-3.5 border-t shrink-0 transition-colors duration-200 w-64" style="border-color: color-mix(in srgb, var(--theme-grad-2) 25%, var(--color-border)); background: var(--theme-sidebar-footer-bg);">
+      <div class="flex items-center gap-2.5 mb-2.5 p-2 rounded-[5px] border" style="background: var(--theme-4gradient-subtle); border-color: color-mix(in srgb, var(--theme-grad-2) 35%, var(--color-border));">
+        <img
+          src={railNinja.frontSrc}
+          alt="{railNinja.name} sentry"
+          class="h-11 w-auto object-contain ninja-float-kinetic shrink-0 drop-shadow-[0_4px_8px_rgba(0,0,0,0.4)]"
+          loading="lazy"
+        />
+        <div class="min-w-0">
+          <div class="text-[10px] font-mono font-bold uppercase tracking-wider truncate" style="color: var(--theme-focus);">{railNinja.name}</div>
+          <div class="text-[10px] font-medium truncate" style="color: var(--color-text-muted);">{railNinja.role}</div>
+        </div>
+      </div>
+
       <div class="flex items-center gap-2 text-xs mb-2" style="color: var(--color-text-muted);">
         <span class="w-2 h-2 rounded-full {uiState.isConnected ? 'bg-status-success shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-status-danger-soft'}"></span>
         <span class="text-xs font-medium">Listen on 127.0.0.1:1404</span>
@@ -315,29 +337,16 @@
     </div>
   </aside>
 
-  <main class="flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out" style="background-color: transparent; color: var(--color-text);">
+  <main class="flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out lg:order-1" style="background-color: transparent; color: var(--color-text);">
     <div class="h-1 w-full shrink-0 animate-gradient-flow" style="background: var(--theme-4gradient-bar);"></div>
 
-    <header class="glass-frost konoha-vt-header h-14 border-b px-4 lg:px-6 flex items-center justify-between shrink-0 transition-all duration-200" style="background: var(--theme-header-bg); border-color: color-mix(in srgb, var(--theme-grad-3) 25%, var(--color-border)); box-shadow: 0 4px 20px -6px color-mix(in srgb, var(--theme-grad-1) 12%, transparent);">
+    <header class="glass-frost konoha-vt-header h-14 border-b px-4 lg:px-6 flex items-center justify-between shrink-0 transition-all duration-200" style="background: var(--theme-header-bg); border-color: color-mix(in srgb, var(--theme-grad-3) 28%, var(--color-border)); box-shadow: 0 4px 20px -6px color-mix(in srgb, var(--theme-grad-1) 16%, transparent);">
       <div class="flex items-center gap-2.5">
-        <button
-          type="button"
-          onclick={toggleSidebar}
-          class="hidden lg:flex w-8 h-8 rounded-[5px] border items-center justify-center text-xs transition-all hover:scale-105 cursor-pointer shrink-0"
-          style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-text);"
-          title={isSidebarOpen ? 'Close sidebar to give more space in center' : 'Open sidebar'}
-          aria-label="Toggle sidebar"
-        >
-          <svg class="w-4 h-4 transition-transform duration-200 {isSidebarOpen ? '' : 'rotate-180'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h7" />
-          </svg>
-        </button>
-
         <button
           type="button"
           onclick={toggleMobileSidebar}
           class="lg:hidden flex w-8 h-8 rounded-[5px] border items-center justify-center text-xs transition-all hover:scale-105 cursor-pointer shrink-0"
-          style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-text);"
+          style="border-color: color-mix(in srgb, var(--theme-grad-2) 35%, var(--color-border)); background-color: var(--color-surface); color: var(--color-text);"
           title={isMobileSidebarOpen ? 'Close mobile menu' : 'Open mobile menu'}
           aria-label="Toggle mobile menu sidebar"
         >
@@ -359,7 +368,13 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 shrink-0">
+      <div class="flex items-center gap-2.5 shrink-0">
+        {#if isCustomLayoutRoute}
+          <div class="hidden md:block">
+            <NinjaCompanionStage compact={true} />
+          </div>
+        {/if}
+
         <span class="hidden sm:inline uppercase tracking-widest text-[10px] font-bold" style="color: var(--color-text-muted);">YOLO Mode</span>
         <button
           type="button"
@@ -370,14 +385,34 @@
           onclick={toggleYoloMode}
           disabled={yoloLoading}
           class="relative w-11 h-6 rounded-full border transition-all cursor-pointer disabled:opacity-50"
-          style="border-color: var(--color-border); background-color: {yoloMode ? 'var(--theme-grad-1)' : 'var(--color-surface)'};"
+          style="border-color: color-mix(in srgb, var(--theme-grad-2) 45%, var(--color-border)); background-color: {yoloMode ? 'var(--theme-grad-1)' : 'var(--color-surface)'};"
         >
           <span class="absolute top-0.5 w-5 h-5 rounded-full transition-all" style="left: {yoloMode ? '22px' : '2px'}; background: var(--theme-4gradient-bar);"></span>
+        </button>
+
+        <button
+          type="button"
+          use:magneticHover={{ strength: 2, lift: 1 }}
+          onclick={toggleSidebar}
+          class="hidden lg:flex w-8 h-8 rounded-[5px] border items-center justify-center text-xs transition-all cursor-pointer shrink-0"
+          style="border-color: color-mix(in srgb, var(--theme-grad-2) 38%, var(--color-border)); background: var(--theme-4gradient-subtle); color: var(--color-text);"
+          title={isSidebarOpen ? 'Collapse right navigation rail' : 'Open right navigation rail'}
+          aria-label="Toggle sidebar"
+        >
+          <svg class="w-4 h-4 transition-transform duration-200 {isSidebarOpen ? '' : 'rotate-180'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M13 18h7" />
+          </svg>
         </button>
       </div>
     </header>
 
-    <div class="konoha-vt-stage flex-1 overflow-y-auto py-4 pb-24 lg:py-8 lg:pb-24 transition-colors duration-200 perspective-container" style="background-color: transparent;">
+    <div class="konoha-vt-stage relative flex-1 overflow-y-auto py-4 pb-24 lg:py-8 lg:pb-20 transition-colors duration-200 perspective-container" style="background-color: transparent;">
+      {#if isNavigating}
+        <div class="fixed inset-x-0 top-14 bottom-0 z-40 flex items-center justify-center p-6 pointer-events-none">
+          <NinjaLoader compact={true} message="Transitioning to {navigating?.to?.url?.pathname || 'next scroll'}…" />
+        </div>
+      {/if}
+
       {#if isCustomLayoutRoute}
         <div class="w-full px-4 lg:px-8">
           {@render children()}

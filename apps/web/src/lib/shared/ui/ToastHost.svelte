@@ -7,22 +7,28 @@
 </script>
 
 <aside
-  class="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-50 flex flex-col gap-3 pointer-events-none max-w-[calc(100vw-2rem)] sm:max-w-md w-full"
+  class="fixed bottom-20 left-4 sm:bottom-6 sm:left-6 z-50 flex flex-col gap-3 pointer-events-none max-w-[calc(100vw-2rem)] sm:max-w-md w-full"
   style="z-index: 9999;"
   aria-label="Notifications"
 >
   {#each toasts as item (item.id)}
     <div
       animate:flip={{ duration: 250 }}
-      in:fly={{ y: 20, duration: 280 }}
+      in:fly={{ y: 24, x: -12, duration: 300 }}
       out:fade={{ duration: 180 }}
       class="pointer-events-auto relative overflow-hidden rounded-[3px] border shadow-2xl backdrop-blur-md transition-all duration-200"
       style="
-        background-color: var(--theme-surface-glass);
-        backdrop-filter: blur(16px);
-        -webkit-backdrop-filter: blur(16px);
-        border-color: var(--theme-modal-border);
-        box-shadow: var(--theme-modal-shadow);
+        background: linear-gradient(
+          135deg,
+          color-mix(in srgb, var(--theme-grad-1) 14%, var(--theme-surface)) 0%,
+          color-mix(in srgb, var(--theme-grad-2) 8%, var(--theme-surface)) 35%,
+          color-mix(in srgb, var(--theme-grad-3) 8%, var(--theme-surface)) 70%,
+          color-mix(in srgb, var(--theme-grad-4) 14%, var(--theme-surface)) 100%
+        );
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border));
+        box-shadow: var(--theme-modal-shadow), 0 0 24px -6px color-mix(in srgb, var(--theme-grad-1) 38%, transparent);
         color: var(--theme-text);
       "
       role={item.variant === "error" ? "alert" : "status"}

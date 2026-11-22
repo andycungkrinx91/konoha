@@ -1,0 +1,124 @@
+#!/usr/bin/env node
+/**
+ * Unit & architectural contract tests for Konoha Web Console v2.2.26 redesign:
+ *  - Feature-first & monorepo-ready directory layout (`routes/`, `lib/features/`, `lib/shared/{ui,motion,api}`, `lib/design/`)
+ *  - Strict <=700-line ceiling on every source file under `apps/web/src/`
+ *  - Right-side desktop navigation + mobile BottomDock + 4-color gradient system across buttons, cards, forms, selects, alerts
+ *  - All 9 ninja models (`front` + `q34` WebP sprites), route roster mapping, random NinjaLoader, and 9-ninja custom 404 stage
+ *  - Decoupled NestJS-ready typed API contracts & error normalization (including negative/error branches)
+ *  - Zero new runtime npm dependencies
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_ROOT = path.resolve(__dirname, '..');
+const SRC_ROOT = path.join(WEB_ROOT, 'src');
+const STATIC_NINJAS = path.join(WEB_ROOT, 'static', 'ninjas');
+
+const { contrastRatio, computeGlassTokens } = await import(
+  path.join(SRC_ROOT, 'lib/state/themeTokens.js')
+);
+const { NINJA_ROSTER, getNinjaById, getNinjasForRoute, pickRandomNinja } = await import(
+  path.join(SRC_ROOT, 'lib/shared/ui/ninjaRoster.js')
+);
+
+function walkFiles(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkFiles(full, out);
+    else if (/\.(svelte|js|ts|css)$/.test(entry.name)) out.push(full);
+  }
+  return out;
+}
+
+// Strict <=700-line ceiling on every source file under apps/web/src/
+const allSrcFiles = walkFiles(SRC_ROOT);
+assert.ok(allSrcFiles.length > 45, `Expected >45 source files, got ${allSrcFiles.length}`);
+const oversized = [];
+for (const file of allSrcFiles) {
+  const lines = fs.readFileSync(file, 'utf8').split('\n').length;
+  if (lines > 700) oversized.push(`${path.relative(WEB_ROOT, file)}: ${lines} lines`);
+}
+assert.deepEqual(oversized, [], `Files exceeding 700-line ceiling:\n${oversized.join('\n')}`);
+
+// Feature-first & monorepo-ready layout + thin routes
+for (const dir of [
+  'lib/design',
+  'lib/shared/ui',
+  'lib/shared/motion',
+  'lib/shared/api',
+  'lib/features/dashboard',
+  'lib/features/activity',
+  'lib/features/docs',
+  'lib/features/settings'
+]) {
+  assert.ok(fs.existsSync(path.join(SRC_ROOT, dir)), `Missing required architecture directory: ${dir}`);
+}
+
+const routePages = walkFiles(path.join(SRC_ROOT, 'routes')).filter((f) => f.endsWith('+page.svelte'));
+for (const routeFile of routePages) {
+  const lineCount = fs.readFileSync(routeFile, 'utf8').split('\n').length;
+  assert.ok(lineCount <= 20, `Route ${path.relative(WEB_ROOT, routeFile)} must stay thin (<=20 lines, got ${lineCount})`);
+}
+
+// All 9 ninja models + 18 WebP sprites (`front` and `q34`) exist & route mapping covers all 9
+assert.equal(NINJA_ROSTER.length, 9, 'Must expose all 9 ninja character models');
+for (const ninja of NINJA_ROSTER) {
+  const frontPath = path.join(STATIC_NINJAS, `${ninja.id}_front.webp`);
+  const actionPath = path.join(STATIC_NINJAS, `${ninja.id}_q34.webp`);
+  assert.ok(fs.existsSync(frontPath), `Missing front sprite: ${frontPath}`);
+  assert.ok(fs.existsSync(actionPath), `Missing action sprite: ${actionPath}`);
+  assert.ok(fs.statSync(frontPath).size > 2000, `Front sprite too small: ${frontPath}`);
+}
+
+// Negative / fallback branches on ninjaRoster
+assert.equal(getNinjaById('nonexistent_ninja').id, '01_sannin', 'Unknown ninja ID must fall back safely');
+assert.ok(getNinjasForRoute(null).length >= 1, 'Null route must resolve safely');
+assert.ok(getNinjasForRoute('/unknown/custom/path').length === 2, 'Unknown route must deterministically map to 2 ninjas');
+const picked = pickRandomNinja('01_sannin');
+assert.notEqual(picked.id, '01_sannin', 'pickRandomNinja(excludeId) must exclude the requested ID');
+
+// Layout, right-side desktop menu, mobile BottomDock, NinjaLoader, custom 404 all-9 stage, Login interactive motion
+const tokensCss = fs.readFileSync(path.join(SRC_ROOT, 'lib/design/tokens.css'), 'utf8');
+const surfacesCss = fs.readFileSync(path.join(SRC_ROOT, 'lib/design/surfaces.css'), 'utf8');
+const motionCss = fs.readFileSync(path.join(SRC_ROOT, 'lib/design/motion.css'), 'utf8');
+const layoutSrc = fs.readFileSync(path.join(SRC_ROOT, 'routes/+layout.svelte'), 'utf8');
+const errorSrc = fs.readFileSync(path.join(SRC_ROOT, 'routes/+error.svelte'), 'utf8');
+const loginSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/Login.svelte'), 'utf8');
+const dockSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/BottomDock.svelte'), 'utf8');
+const dashSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/Dashboard.svelte'), 'utf8');
+const heroSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/ui/PageHero.svelte'), 'utf8');
+const contractsTs = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/api/contracts.ts'), 'utf8');
+const adaptersTs = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/api/adapters.ts'), 'utf8');
+
+assert.ok(tokensCss.includes('--glass-overlay-bg') && tokensCss.includes('--glass-dock-bg'));
+assert.ok(surfacesCss.includes('.glass-overlay') && surfacesCss.includes('.glass-dock'));
+assert.ok(surfacesCss.includes('main select option'), '4-color gradient system must style select/option controls');
+assert.ok(motionCss.includes('@starting-style') && motionCss.includes('::view-transition-new(konoha-stage)'));
+assert.ok(motionCss.includes('@media (prefers-reduced-motion: reduce)') && motionCss.includes('ninja-float-kinetic'));
+assert.ok(layoutSrc.includes('lg:order-2') && layoutSrc.includes('konoha-desktop-right-nav'), 'Desktop navigation must sit on the right side');
+assert.ok(layoutSrc.includes('NinjaLoader') && layoutSrc.includes('registerViewTransitions(onNavigate)'));
+assert.ok(errorSrc.includes('NINJA_ROSTER') && errorSrc.includes('error-all9-ninja-parade'), 'Custom 404 must render all 9 animated ninja models');
+assert.ok(loginSrc.includes('triggerSubmitShockwave') && loginSrc.includes('createChakraSpring'), 'Login must use interactive spring motion & submit shockwave');
+assert.ok(dashSrc.includes('NinjaSquadBar') && dashSrc.includes('NinjaLoader'), 'Dashboard must include all-9 ninja squad stage and random NinjaLoader');
+assert.ok(heroSrc.includes('NinjaCompanionStage'), 'PageHero must display animated route ninja companion across all pages');
+assert.ok(dockSrc.includes('ArrowRight') && dockSrc.includes('ArrowLeft') && dockSrc.includes('lg:hidden'));
+assert.ok(contractsTs.includes('KonohaApiAdapter') && adaptersTs.includes('normalizeApiError') && adaptersTs.includes('VITE_KONOHA_API_BASE_URL'));
+
+// Contrast-checked glassmorphism & negative invalid-hex fallback
+const lightSample = { color: '#0284c7', accent: '#06b6d4', gradient: ['#0B1729', '#124A72', '#0788C9', '#36DFFF'] };
+const highContrastGlass = computeGlassTokens(lightSample, { text: '#0f172a', surface: '#ffffff', border: '#cbd5e1' }, false);
+assert.ok(highContrastGlass.contrast >= 10);
+assert.ok(highContrastGlass.overlayBg.includes('92%'));
+const lowContrastGlass = computeGlassTokens(lightSample, { text: '#64748b', surface: '#cbd5e1', border: '#94a3b8' }, false);
+assert.ok(lowContrastGlass.contrast < 7 && lowContrastGlass.overlayBg.includes('96%'));
+assert.equal(contrastRatio('invalid', 'invalid'), 1);
+
+// Zero new runtime npm dependencies
+const pkg = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'package.json'), 'utf8'));
+assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'apps/web must keep zero runtime npm dependencies');
+
+console.log(`✅ design_motion_and_structure: ${allSrcFiles.length} src files <=700 lines, ${routePages.length} thin routes, 9 ninjas (18 sprites), right-nav + mobile dock, NestJS contracts verified`);

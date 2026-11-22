@@ -1,9 +1,10 @@
 /**
- * Shared Svelte 5 motion primitives (zero external npm dependencies).
- * Combines svelte/motion (Tween), svelte/easing, Web Animations API,
- * and View Transitions with strict prefers-reduced-motion compliance.
+ * Shared Framer Motion-style Svelte 5 motion engine (zero external npm dependencies).
+ * Combines svelte/motion (Spring, Tween), svelte/easing, Web Animations API,
+ * interactive magnetic hover/tap physics, submit shockwaves, and View Transitions
+ * with strict prefers-reduced-motion compliance.
  */
-import { Tween } from 'svelte/motion';
+import { Spring, Tween } from 'svelte/motion';
 import { cubicOut } from 'svelte/easing';
 
 export function prefersReducedMotion() {
@@ -27,8 +28,27 @@ export function observeReducedMotion(onChange) {
 }
 
 /**
- * Svelte action: reveals an element (or staggered child selector) on viewport entry
- * using native Web Animations API while skipping animation under reduced motion.
+ * Spring physics factory (Framer Motion spring equivalent powered by Svelte 5 Spring).
+ */
+export function createChakraSpring(initial = { x: 0, y: 0, scale: 1 }, opts = {}) {
+  return new Spring(initial, {
+    stiffness: opts.stiffness ?? 0.22,
+    damping: opts.damping ?? 0.68
+  });
+}
+
+/**
+ * Smooth Svelte 5 Tween numeric readout for live telemetry gauges.
+ */
+export function createMetricTween(initial = 0, duration = 380) {
+  return new Tween(initial, {
+    duration: prefersReducedMotion() ? 0 : duration,
+    easing: cubicOut
+  });
+}
+
+/**
+ * Svelte action: Framer Motion-style viewport/mount reveal with optional stagger children.
  */
 export function motionReveal(node, options = {}) {
   if (typeof window === 'undefined' || prefersReducedMotion()) {
@@ -36,9 +56,12 @@ export function motionReveal(node, options = {}) {
     return {};
   }
 
-  const yOffset = Number.isFinite(options.y) ? options.y : 14;
-  const duration = Number.isFinite(options.duration) ? options.duration : 320;
-  const staggerMs = Number.isFinite(options.staggerMs) ? options.staggerMs : 45;
+  const yOffset = Number.isFinite(options.y) ? options.y : 18;
+  const xOffset = Number.isFinite(options.x) ? options.x : 0;
+  const scaleFrom = Number.isFinite(options.scale) ? options.scale : 0.975;
+  const duration = Number.isFinite(options.duration) ? options.duration : 420;
+  const baseDelay = Number.isFinite(options.delay) ? options.delay : 0;
+  const staggerMs = Number.isFinite(options.staggerMs) ? options.staggerMs : 55;
   const staggerSelector = options.staggerSelector || '';
 
   const runAnimate = () => {
@@ -49,20 +72,28 @@ export function motionReveal(node, options = {}) {
       if (typeof el.animate !== 'function') return;
       el.animate(
         [
-          { opacity: 0, transform: `translate3d(0, ${yOffset}px, 0) scale(0.985)` },
-          { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1)' }
+          {
+            opacity: 0,
+            transform: `translate3d(${xOffset}px, ${yOffset}px, 0) scale(${scaleFrom})`,
+            filter: 'blur(3px)'
+          },
+          {
+            opacity: 1,
+            transform: 'translate3d(0, 0, 0) scale(1)',
+            filter: 'blur(0px)'
+          }
         ],
         {
           duration,
-          delay: idx * staggerMs,
-          easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+          delay: baseDelay + idx * staggerMs,
+          easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
           fill: 'backwards'
         }
       );
     });
   };
 
-  if (typeof IntersectionObserver === 'undefined') {
+  if (typeof IntersectionObserver === 'undefined' || options.immediate) {
     runAnimate();
     return {};
   }
@@ -77,7 +108,7 @@ export function motionReveal(node, options = {}) {
         observer.disconnect();
       }
     },
-    { threshold: 0.08 }
+    { threshold: 0.05 }
   );
   observer.observe(node);
 
@@ -89,18 +120,134 @@ export function motionReveal(node, options = {}) {
 }
 
 /**
- * Smooth Svelte 5 Tween numeric readout for live telemetry gauges.
+ * Svelte action: Anime-film kinetic dash-in entrance for characters and hero panels.
  */
-export function createMetricTween(initial = 0, duration = 360) {
-  return new Tween(initial, {
-    duration: prefersReducedMotion() ? 0 : duration,
-    easing: cubicOut
-  });
+export function animeEntrance(node, options = {}) {
+  if (typeof window === 'undefined' || prefersReducedMotion() || typeof node.animate !== 'function') {
+    return {};
+  }
+  const dir = options.direction || 'right';
+  const dist = Number.isFinite(options.distance) ? options.distance : 36;
+  const x = dir === 'left' ? -dist : dir === 'right' ? dist : 0;
+  const y = dir === 'up' ? dist : dir === 'down' ? -dist : 6;
+  const duration = Number.isFinite(options.duration) ? options.duration : 520;
+  const delay = Number.isFinite(options.delay) ? options.delay : 0;
+
+  const anim = node.animate(
+    [
+      {
+        opacity: 0,
+        transform: `translate3d(${x}px, ${y}px, 0) scale(0.92) skewX(${x ? (x > 0 ? -4 : 4) : 0}deg)`
+      },
+      {
+        opacity: 1,
+        transform: 'translate3d(0, 0, 0) scale(1.015) skewX(0deg)',
+        offset: 0.72
+      },
+      {
+        opacity: 1,
+        transform: 'translate3d(0, 0, 0) scale(1) skewX(0deg)'
+      }
+    ],
+    {
+      duration,
+      delay,
+      easing: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      fill: 'backwards'
+    }
+  );
+
+  return {
+    destroy() {
+      anim?.cancel?.();
+    }
+  };
+}
+
+/**
+ * Svelte action: Magnetic spring hover & tactile tap feedback (Framer Motion whileHover/whileTap).
+ */
+export function magneticHover(node, options = {}) {
+  if (typeof window === 'undefined' || prefersReducedMotion()) {
+    return {};
+  }
+  const strength = Number.isFinite(options.strength) ? options.strength : 5;
+  const lift = Number.isFinite(options.lift) ? options.lift : 3;
+
+  const onMove = (e) => {
+    const rect = node.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const rx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
+    const ry = ((e.clientY - rect.top) / rect.height - 0.5) * 2;
+    node.style.transform = `translate3d(${(rx * strength).toFixed(1)}px, ${(ry * strength - lift).toFixed(1)}px, 0) scale(1.012)`;
+  };
+
+  const onLeave = () => {
+    node.style.transform = '';
+  };
+
+  const onDown = () => {
+    node.style.transform = 'translate3d(0, 1px, 0) scale(0.985)';
+  };
+
+  node.addEventListener('pointermove', onMove);
+  node.addEventListener('pointerleave', onLeave);
+  node.addEventListener('pointerdown', onDown);
+  node.addEventListener('pointerup', onLeave);
+
+  return {
+    destroy() {
+      node.removeEventListener('pointermove', onMove);
+      node.removeEventListener('pointerleave', onLeave);
+      node.removeEventListener('pointerdown', onDown);
+      node.removeEventListener('pointerup', onLeave);
+    }
+  };
+}
+
+/**
+ * Emit a brief 4-color gradient chakra shockwave ring from an interactive element (e.g., Login submit).
+ */
+export function triggerSubmitShockwave(originEl) {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || prefersReducedMotion() || !originEl) {
+    return;
+  }
+  const rect = originEl.getBoundingClientRect();
+  const ring = document.createElement('span');
+  ring.setAttribute('aria-hidden', 'true');
+  ring.style.position = 'fixed';
+  ring.style.left = `${rect.left + rect.width / 2}px`;
+  ring.style.top = `${rect.top + rect.height / 2}px`;
+  ring.style.width = '48px';
+  ring.style.height = '48px';
+  ring.style.marginLeft = '-24px';
+  ring.style.marginTop = '-24px';
+  ring.style.borderRadius = '9999px';
+  ring.style.pointerEvents = 'none';
+  ring.style.zIndex = '9998';
+  ring.style.border = '3px solid transparent';
+  ring.style.background = 'linear-gradient(var(--theme-bg, #0b1120), var(--theme-bg, #0b1120)) padding-box, var(--theme-4gradient) border-box';
+  ring.style.boxShadow = '0 0 28px var(--color-primary-glow, rgba(56, 189, 248, 0.5))';
+  document.body.appendChild(ring);
+
+  const anim = ring.animate(
+    [
+      { opacity: 0.95, transform: 'scale(0.5)' },
+      { opacity: 0.45, transform: 'scale(4.6)', offset: 0.6 },
+      { opacity: 0, transform: 'scale(8.2)' }
+    ],
+    {
+      duration: 680,
+      easing: 'cubic-bezier(0.16, 1, 0.3, 1)'
+    }
+  );
+  anim.onfinish = () => ring.remove();
+  anim.oncancel = () => ring.remove();
 }
 
 /**
  * Progressive View Transitions hook for SvelteKit onNavigate.
- * Skips cross-document/view transitions when reduced motion is enabled or unsupported.
+ * Skips view transitions when reduced motion is enabled or unsupported.
  */
 export function registerViewTransitions(onNavigateFn) {
   if (typeof onNavigateFn !== 'function') return;

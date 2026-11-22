@@ -1,11 +1,19 @@
 <script>
   import { onMount } from 'svelte';
+  import { fly, fade } from 'svelte/transition';
   import { authState } from '#lib/state/authState.svelte.js';
   import { themeState } from '#lib/state/themeState.svelte.js';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { backgroundScene } from '#lib/shared/ui/SharedRasenganBackground.svelte';
+  import {
+    createChakraSpring,
+    triggerSubmitShockwave,
+    magneticHover,
+    animeEntrance,
+    motionDuration
+  } from '#lib/shared/motion/index.js';
+  import { NINJA_ROSTER, pickRandomNinja } from '#lib/shared/ui/ninjaRoster.js';
 
-  // Single nominal login timeline (3,000 ms) per accepted submission.
   const PHASE_FRACTURE_MS = 900;
   const PHASE_IMPACT_MS = 1400;
   const PHASE_REVEAL_MS = 2100;
@@ -17,11 +25,28 @@
   let setupConfirmPassword = $state('');
   let showSetupPasswords = $state(false);
   let isSubmitting = $state(false);
-  // 'idle' | 'charging' | 'fracture' | 'impact' | 'reveal' | 'stable-loading' | 'success'
   let authPhase = $state('idle');
   let errorMessage = $state('');
   let successMessage = $state('');
   let reducedMotion = $state(false);
+  let isFocused = $state(false);
+  let shakeKey = $state(0);
+  let sentinel = $state(NINJA_ROSTER[0]);
+  let submitBtnEl = $state(null);
+  let setupBtnEl = $state(null);
+
+  const cardTilt = createChakraSpring({ x: 0, y: 0, scale: 1 }, { stiffness: 0.16, damping: 0.72 });
+
+  const chargePct = $derived.by(() => {
+    if (authPhase === 'charging') return 35;
+    if (authPhase === 'fracture') return 65;
+    if (authPhase === 'impact') return 88;
+    if (authPhase === 'reveal' || authPhase === 'success') return 100;
+    const activeLen = authState.isBootstrap ? setupNewPassword.length : password.length;
+    return Math.min(100, activeLen * 11);
+  });
+
+  const sentinelInAction = $derived(isSubmitting || authPhase !== 'idle' || isFocused);
 
   const setupValidation = $derived.by(() => {
     if (!setupNewPassword && !setupConfirmPassword) {
@@ -39,6 +64,10 @@
     return { valid: false, message: 'Confirm your new password to complete initialization.' };
   });
 
+  function triggerErrorShake() {
+    shakeKey += 1;
+  }
+
   async function handleInitialSetupSubmit(e) {
     e.preventDefault();
     if (isSubmitting) return;
@@ -46,10 +75,12 @@
     successMessage = '';
     if (!setupValidation.valid) {
       errorMessage = setupValidation.message;
+      triggerErrorShake();
       return;
     }
     isSubmitting = true;
     authPhase = 'charging';
+    triggerSubmitShockwave(setupBtnEl);
     try {
       await authState.setupInitialPassword(setupNewPassword, setupConfirmPassword);
       authPhase = 'success';
@@ -59,6 +90,7 @@
       toast.success(successMessage);
     } catch (err) {
       errorMessage = err?.message || 'Failed to initialize administrator password.';
+      triggerErrorShake();
       toast.error(errorMessage);
     } finally {
       authPhase = 'idle';
@@ -66,11 +98,9 @@
     }
   }
 
-  let tiltX = $state(0);
-  let tiltY = $state(0);
   let passwordInputEl = $state(null);
   let setupPasswordEl = $state(null);
-  let authAttempt = 0; // invalidates superseded submissions/animations
+  let authAttempt = 0;
 
   const phaseLabel = $derived(
     authPhase === 'charging' ? 'Charging chakra core'
@@ -85,8 +115,7 @@
     if (reducedMotion || typeof window === 'undefined') return;
     const x = (e.clientX / window.innerWidth - 0.5) * 2;
     const y = (e.clientY / window.innerHeight - 0.5) * 2;
-    tiltX = x * 8;
-    tiltY = -y * 8;
+    cardTilt.set({ x: x * 7, y: -y * 7, scale: 1 });
   }
 
   function handleTouchMove(e) {
@@ -94,14 +123,11 @@
     const touch = e.touches[0];
     const x = (touch.clientX / window.innerWidth - 0.5) * 2;
     const y = (touch.clientY / window.innerHeight - 0.5) * 2;
-    tiltX = x * 5;
-    tiltY = -y * 5;
+    cardTilt.set({ x: x * 4, y: -y * 4, scale: 1 });
   }
 
   function runTimelineGate(attempt, startedAt) {
-    // Hold server-confirmed auth until the nominal 3,000 ms mark; when the
-    // response arrives later than that, the gate resolves immediately.
-    return new Promise(resolve => {
+    return new Promise((resolve) => {
       const remaining = Math.max(0, TIMELINE_MS - (performance.now() - startedAt));
       setTimeout(() => {
         if (attempt === authAttempt) resolve();
@@ -115,19 +141,19 @@
 
     if (!password) {
       errorMessage = 'Enter your passphrase to continue.';
+      triggerErrorShake();
       toast.warning('Enter your passphrase to continue.');
       passwordInputEl?.focus();
       return;
     }
 
-    // One request, one animation: each attempt supersedes the previous one.
     const attempt = ++authAttempt;
     const startedAt = performance.now();
     isSubmitting = true;
     errorMessage = '';
     authPhase = 'charging';
-    tiltX = 0;
-    tiltY = 0;
+    cardTilt.set({ x: 0, y: 0, scale: 1.02 });
+    triggerSubmitShockwave(submitBtnEl);
     backgroundScene.playImpact();
 
     const fractureTimer = setTimeout(() => {
@@ -145,8 +171,8 @@
 
     let authSettled = false;
     const authPromise = authState.login(password, true)
-      .then(data => ({ ok: true, data }))
-      .catch(err => ({ ok: false, error: err }))
+      .then((data) => ({ ok: true, data }))
+      .catch((err) => ({ ok: false, error: err }))
       .finally(() => { authSettled = true; });
 
     const earlyResult = await Promise.race([authPromise, runTimelineGate(attempt, startedAt)]);
@@ -165,6 +191,8 @@
     if (!outcome.ok) {
       authPhase = 'idle';
       isSubmitting = false;
+      cardTilt.set({ x: 0, y: 0, scale: 1 });
+      triggerErrorShake();
       const status = outcome.error?.status;
       if (status === 429) {
         const retryAfter = outcome.error?.data?.retry_after || '60';
@@ -182,7 +210,6 @@
       return;
     }
 
-    // Early success waits for the reveal; slow auth has already passed it.
     await runTimelineGate(attempt, startedAt);
     if (attempt !== authAttempt) return;
 
@@ -196,7 +223,12 @@
     if (errorMessage) errorMessage = '';
   }
 
+  function cycleSentinel() {
+    sentinel = pickRandomNinja(sentinel.id);
+  }
+
   onMount(() => {
+    sentinel = pickRandomNinja();
     const motionQuery = typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
@@ -216,228 +248,278 @@
 
 <div
   class="relative min-h-screen w-full flex items-center justify-center p-4 py-10 overflow-hidden"
-  style="
-    background: transparent;
-    color: var(--theme-text);
-  "
+  style="background: transparent; color: var(--theme-text);"
 >
   <div
     class="relative z-10 w-full max-w-md transition-opacity duration-300"
-    class:opacity-60={authPhase !== 'idle'}
-    style="transform: perspective(1000px) rotateY({tiltX}deg) rotateX({tiltY}deg); transform-style: preserve-3d;"
+    class:opacity-75={authPhase !== 'idle'}
+    style="transform: perspective(1100px) rotateY({cardTilt.current.x}deg) rotateX({cardTilt.current.y}deg) scale({cardTilt.current.scale}); transform-style: preserve-3d;"
   >
-    <div
-      class="relative rounded-[6px] p-6 sm:p-8 border shadow-2xl overflow-hidden"
-      style="
-        background: {themeState.currentMode === 'light' ? 'rgba(255, 255, 255, 0.94)' : 'color-mix(in srgb, var(--theme-surface) 94%, transparent)'};
-        backdrop-filter: blur(16px);
-        border-color: {themeState.currentMode === 'light' ? '#cbd5e1' : 'var(--theme-border-strong)'};
-        color: var(--theme-text);
-        box-shadow: {themeState.currentMode === 'light' ? '0 20px 40px -15px rgba(0, 0, 0, 0.08), 0 0 1px rgba(0, 0, 0, 0.12)' : 'var(--theme-modal-shadow, 0 25px 60px -15px rgba(0, 0, 0, 0.45))'};
-      "
-    >
-      <div class="absolute top-0 left-0 right-0 h-[3px]" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
+    {#key shakeKey}
+      <div
+        role="region"
+        aria-label="Konoha Console Authentication"
+        class="relative rounded-[6px] p-6 sm:p-8 border shadow-2xl overflow-hidden {shakeKey > 0 ? 'animate-anime-shake' : ''}"
+        style="
+          background-color: {themeState.currentMode === 'light' ? 'rgba(255, 255, 255, 0.96)' : 'var(--theme-surface)'};
+          background-image: {themeState.currentMode === 'light'
+            ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, color-mix(in srgb, var(--theme-grad-1) 6%, #ffffff) 48%, color-mix(in srgb, var(--theme-grad-4) 9%, #ffffff) 100%)'
+            : 'linear-gradient(155deg, color-mix(in srgb, var(--theme-grad-1) 14%, var(--theme-surface)) 0%, color-mix(in srgb, var(--theme-surface) 94%, transparent) 52%, color-mix(in srgb, var(--theme-grad-4) 16%, var(--theme-surface)) 100%)'};
+          backdrop-filter: blur(20px);
+          -webkit-backdrop-filter: blur(20px);
+          border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border));
+          color: var(--theme-text);
+          box-shadow: var(--theme-modal-shadow), 0 0 42px -12px color-mix(in srgb, var(--theme-grad-1) 42%, transparent);
+        "
+      >
+        <div class="absolute top-0 left-0 right-0 h-1 animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
 
-      <header class="flex flex-col items-center text-center mb-6">
-        <div
-          class="relative w-14 h-14 mb-3 rounded-full border flex items-center justify-center shadow-sm"
-          style="border-color: var(--theme-border); background: var(--theme-gradient);"
-          aria-hidden="true"
-        >
-          <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M12 3c4.97 0 9 4.03 9 9 0 3.12-1.59 5.87-4 7.5M12 21c-4.97 0-9-4.03-9-9 0-3.12 1.59-5.87 4-7.5" />
-            <circle cx="12" cy="12" r="3.5" fill="#ffffff" opacity="0.9" />
-          </svg>
-        </div>
-        <h1 class="text-xl font-black tracking-tight" style="color: var(--theme-text);">
-          KONOHA CONSOLE
-        </h1>
-      </header>
+        <!-- Interactive Ninja Sentinel Header -->
+        <header class="flex flex-col items-center text-center mb-5">
+          <button
+            type="button"
+            onclick={cycleSentinel}
+            title="Click to summon another Konoha sentinel"
+            aria-label="Switch Konoha sentinel ({sentinel.name})"
+            class="group relative w-24 h-24 mb-3 flex items-center justify-center cursor-pointer focus:outline-none"
+          >
+            <div
+              class="absolute inset-0 rounded-full p-[2px] ninja-chakra-orbit"
+              style="background: var(--theme-4gradient);"
+              aria-hidden="true"
+            >
+              <div class="w-full h-full rounded-full" style="background: var(--theme-surface);"></div>
+            </div>
+            <div
+              class="absolute inset-2 rounded-full blur-md transition-opacity duration-300 {sentinelInAction ? 'opacity-55' : 'opacity-25'} ninja-aura-pulse"
+              style="background: var(--theme-4gradient);"
+              aria-hidden="true"
+            ></div>
+            {#key sentinel.id}
+              <img
+                use:animeEntrance={{ direction: 'up', distance: 16, duration: 380 }}
+                src={sentinelInAction ? sentinel.actionSrc : sentinel.frontSrc}
+                alt="{sentinel.name} gateway sentinel"
+                class="relative z-10 h-20 w-auto object-contain select-none transition-transform duration-300 ninja-float-kinetic {sentinelInAction ? 'scale-110 -translate-y-0.5' : 'group-hover:scale-105'} drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)]"
+                loading="eager"
+              />
+            {/key}
+          </button>
 
-      {#if errorMessage}
-        <div
-          role="alert"
-          class="mb-4 p-3 rounded-[3px] border text-xs font-semibold text-center animate-in fade-in duration-200"
-          style="border-color: color-mix(in srgb, var(--theme-danger) 45%, transparent); background-color: color-mix(in srgb, var(--theme-danger) 10%, var(--theme-surface)); color: var(--theme-danger);"
-        >
-          {errorMessage}
-        </div>
-      {/if}
+          <h1 class="text-xl font-black tracking-tight" style="color: var(--theme-text);">
+            KONOHA CONSOLE
+          </h1>
+          <p class="text-[11px] font-mono font-semibold mt-0.5" style="color: var(--theme-focus);">
+            {sentinel.name} · {sentinel.role}
+          </p>
 
-      {#if successMessage}
-        <div
-          role="status"
-          class="mb-4 p-3 rounded-[3px] border text-xs font-semibold text-center animate-in fade-in duration-200"
-          style="border-color: color-mix(in srgb, var(--theme-success, #10b981) 45%, transparent); background-color: color-mix(in srgb, var(--theme-success, #10b981) 10%, var(--theme-surface)); color: var(--theme-success, #10b981);"
-        >
-          {successMessage}
-        </div>
-      {/if}
+          <!-- Live 4-gradient chakra charge bar reactive to typing & submit -->
+          <div class="w-full max-w-[220px] h-1 rounded-full mt-3 overflow-hidden" style="background: color-mix(in srgb, var(--color-border) 45%, transparent);">
+            <div
+              class="h-full rounded-full transition-all duration-300"
+              style="width: {Math.max(12, chargePct)}%; background: var(--theme-4gradient-bar);"
+            ></div>
+          </div>
+        </header>
 
-      {#if authState.isBootstrap}
-        <form onsubmit={handleInitialSetupSubmit} class="space-y-4" data-testid="first-run-setup-form" novalidate>
-          <div>
-            <label for="setup-new-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--theme-text-secondary);">
-              New Password
-            </label>
-            <div class="relative">
+        {#if errorMessage}
+          <div
+            in:fly={{ y: -8, duration: motionDuration(220) }}
+            role="alert"
+            class="mb-4 p-3 rounded-[3px] border text-xs font-semibold text-center"
+            style="border-color: color-mix(in srgb, var(--theme-danger) 45%, transparent); background-color: color-mix(in srgb, var(--theme-danger) 10%, var(--theme-surface)); color: var(--theme-danger);"
+          >
+            {errorMessage}
+          </div>
+        {/if}
+
+        {#if successMessage}
+          <div
+            in:fade={{ duration: motionDuration(220) }}
+            role="status"
+            class="mb-4 p-3 rounded-[3px] border text-xs font-semibold text-center"
+            style="border-color: color-mix(in srgb, var(--theme-success, #10b981) 45%, transparent); background-color: color-mix(in srgb, var(--theme-success, #10b981) 10%, var(--theme-surface)); color: var(--theme-success, #10b981);"
+          >
+            {successMessage}
+          </div>
+        {/if}
+
+        {#if authState.isBootstrap}
+          <form onsubmit={handleInitialSetupSubmit} class="space-y-4" data-testid="first-run-setup-form" novalidate>
+            <div>
+              <label for="setup-new-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--theme-text-secondary);">
+                New Password
+              </label>
+              <div class="relative">
+                <input
+                  id="setup-new-password"
+                  name="newPassword"
+                  bind:this={setupPasswordEl}
+                  type={showSetupPasswords ? 'text' : 'password'}
+                  bind:value={setupNewPassword}
+                  onfocus={() => { isFocused = true; }}
+                  onblur={() => { isFocused = false; }}
+                  oninput={() => { if (errorMessage) errorMessage = ''; }}
+                  placeholder="Enter new administrator password"
+                  disabled={isSubmitting}
+                  required
+                  minlength="8"
+                  autocomplete="new-password"
+                  class="w-full pl-4 pr-11 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
+                  style="background-color: var(--color-surface, #ffffff); color: var(--theme-text, #0f172a); border-color: var(--theme-border-strong, #94a3b8);"
+                />
+                <button
+                  type="button"
+                  onclick={() => { showSetupPasswords = !showSetupPasswords; }}
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[3px] cursor-pointer transition-colors hover:brightness-110"
+                  style="color: var(--theme-text-secondary);"
+                  aria-label={showSetupPasswords ? 'Hide setup passwords' : 'Show setup passwords'}
+                >
+                  <span class="text-[10px] font-mono font-bold uppercase">{showSetupPasswords ? 'Hide' : 'Show'}</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label for="setup-confirm-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--theme-text-secondary);">
+                Confirm Password
+              </label>
               <input
-                id="setup-new-password"
-                name="newPassword"
-                bind:this={setupPasswordEl}
+                id="setup-confirm-password"
+                name="confirmPassword"
                 type={showSetupPasswords ? 'text' : 'password'}
-                bind:value={setupNewPassword}
+                bind:value={setupConfirmPassword}
+                onfocus={() => { isFocused = true; }}
+                onblur={() => { isFocused = false; }}
                 oninput={() => { if (errorMessage) errorMessage = ''; }}
-                placeholder="Enter new administrator password"
+                placeholder="Confirm new administrator password"
                 disabled={isSubmitting}
                 required
                 minlength="8"
                 autocomplete="new-password"
-                class="w-full pl-4 pr-11 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
+                class="w-full px-4 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
                 style="background-color: var(--color-surface, #ffffff); color: var(--theme-text, #0f172a); border-color: var(--theme-border-strong, #94a3b8);"
               />
-              <button
-                type="button"
-                onclick={() => showSetupPasswords = !showSetupPasswords}
-                class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[3px] cursor-pointer transition-colors hover:brightness-110"
-                style="color: var(--theme-text-secondary);"
-                aria-label={showSetupPasswords ? 'Hide setup passwords' : 'Show setup passwords'}
-              >
-                <span class="text-[10px] font-mono font-bold uppercase">{showSetupPasswords ? 'Hide' : 'Show'}</span>
-              </button>
             </div>
-          </div>
 
-          <div>
-            <label for="setup-confirm-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--theme-text-secondary);">
-              Confirm Password
-            </label>
-            <input
-              id="setup-confirm-password"
-              name="confirmPassword"
-              type={showSetupPasswords ? 'text' : 'password'}
-              bind:value={setupConfirmPassword}
-              oninput={() => { if (errorMessage) errorMessage = ''; }}
-              placeholder="Confirm new administrator password"
-              disabled={isSubmitting}
-              required
-              minlength="8"
-              autocomplete="new-password"
-              class="w-full px-4 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
-              style="background-color: var(--color-surface, #ffffff); color: var(--theme-text, #0f172a); border-color: var(--theme-border-strong, #94a3b8);"
-            />
-          </div>
+            <p class="text-[11px] font-mono" style="color: {setupValidation.valid ? 'var(--theme-success, #10b981)' : 'var(--theme-text-secondary)'};">
+              {setupValidation.message}
+            </p>
 
-          <p class="text-[11px] font-mono" style="color: {setupValidation.valid ? 'var(--theme-success, #10b981)' : 'var(--theme-text-secondary)'};">
-            {setupValidation.message}
-          </p>
-
-          <button
-            type="submit"
-            disabled={isSubmitting || !setupValidation.valid}
-            class="w-full py-3 rounded-[3px] text-xs font-black tracking-widest uppercase text-white shadow-xl transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed hover:brightness-110 active:scale-[0.99] flex items-center justify-center gap-2"
-            style="background: var(--theme-btn-3d-bg, var(--theme-4gradient)); color: #ffffff;"
-          >
-            {#if isSubmitting}
-              <span>Initializing Administrator Credentials…</span>
-            {:else}
-              <span>Initialize Password</span>
-            {/if}
-          </button>
-        </form>
-      {:else}
-      <form onsubmit={handleSubmit} class="space-y-4" novalidate>
-        <div>
-          <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-            <label for="login-password" class="text-[11px] font-bold lowercase tracking-wider" style="color: var(--theme-text-secondary);">
-              passphrase
-            </label>
-            <span
-              class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[3px] badge-3d-subtle lowercase select-none"
-              title="custom hardened passphrase active"
-            >
-              passphrase protected
-            </span>
-          </div>
-
-          <div class="relative">
-            <input
-              id="login-password"
-              bind:this={passwordInputEl}
-              type={showPassword ? 'text' : 'password'}
-              bind:value={password}
-              oninput={handlePasswordInput}
-              placeholder="Enter passphrase"
-              disabled={isSubmitting}
-              required
-              aria-invalid={errorMessage ? 'true' : undefined}
-              class="w-full pl-4 pr-11 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
-              style="
-                background-color: var(--color-surface, #ffffff);
-                color: var(--theme-text, #0f172a);
-                border-color: var(--theme-border-strong, #94a3b8);
-              "
-              autocomplete="current-password"
-              autocapitalize="off"
-              spellcheck="false"
-            />
             <button
-              type="button"
-              onclick={() => showPassword = !showPassword}
-              class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[3px] cursor-pointer transition-colors hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)]"
-              style="color: var(--theme-text-secondary);"
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              aria-pressed={showPassword}
-              aria-controls="login-password"
+              bind:this={setupBtnEl}
+              use:magneticHover={{ strength: 3, lift: 2 }}
+              type="submit"
+              disabled={isSubmitting || !setupValidation.valid}
+              class="btn-3d-primary w-full py-3 rounded-[3px] text-xs font-black tracking-widest uppercase text-white shadow-xl transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+              style="background: var(--theme-btn-3d-bg, var(--theme-4gradient)); color: #ffffff;"
             >
-              {#if showPassword}
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
-                </svg>
+              {#if isSubmitting}
+                <span>Initializing Administrator Credentials…</span>
               {:else}
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-                </svg>
+                <span>Initialize Password</span>
               {/if}
             </button>
-          </div>
-        </div>
+          </form>
+        {:else}
+          <form onsubmit={handleSubmit} class="space-y-4" novalidate>
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
+                <label for="login-password" class="text-[11px] font-bold lowercase tracking-wider" style="color: var(--theme-text-secondary);">
+                  passphrase
+                </label>
+                <span
+                  class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[3px] badge-3d-subtle lowercase select-none"
+                  title="custom hardened passphrase active"
+                >
+                  passphrase protected
+                </span>
+              </div>
 
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          class="w-full py-3 rounded-[3px] text-xs font-black tracking-widest uppercase text-white shadow-xl transition-all duration-200 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed hover:brightness-110 active:scale-[0.99] flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)] focus:ring-offset-2"
-          style="background: var(--theme-btn-3d-bg, var(--theme-4gradient)); color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);"
-        >
-          {#if isSubmitting}
-            <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true">
-              <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-              <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-            </svg>
-            <span>Authenticating…</span>
-          {:else}
-            <span>Login</span>
-          {/if}
-        </button>
-      </form>
-      {/if}
-    </div>
+              <div class="relative">
+                <input
+                  id="login-password"
+                  bind:this={passwordInputEl}
+                  type={showPassword ? 'text' : 'password'}
+                  bind:value={password}
+                  onfocus={() => { isFocused = true; }}
+                  onblur={() => { isFocused = false; }}
+                  oninput={handlePasswordInput}
+                  placeholder="Enter passphrase"
+                  disabled={isSubmitting}
+                  required
+                  aria-invalid={errorMessage ? 'true' : undefined}
+                  class="w-full pl-4 pr-11 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
+                  style="
+                    background-color: var(--color-surface, #ffffff);
+                    color: var(--theme-text, #0f172a);
+                    border-color: var(--theme-border-strong, #94a3b8);
+                  "
+                  autocomplete="current-password"
+                  autocapitalize="off"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  onclick={() => { showPassword = !showPassword; }}
+                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[3px] cursor-pointer transition-colors hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)]"
+                  style="color: var(--theme-text-secondary);"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  aria-pressed={showPassword}
+                  aria-controls="login-password"
+                >
+                  {#if showPassword}
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M13.875 18.825A10.05 10.05 0 0112 19c-4.478 0-8.268-2.943-9.543-7a9.97 9.97 0 011.563-3.029m5.858.908a3 3 0 114.243 4.243M9.878 9.878l4.242 4.242M9.88 9.88l-3.29-3.29m7.532 7.532l3.29 3.29M3 3l18 18" />
+                    </svg>
+                  {:else}
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
+                    </svg>
+                  {/if}
+                </button>
+              </div>
+            </div>
+
+            <button
+              bind:this={submitBtnEl}
+              use:magneticHover={{ strength: 3, lift: 2 }}
+              type="submit"
+              disabled={isSubmitting}
+              class="btn-3d-primary w-full py-3 rounded-[3px] text-xs font-black tracking-widest uppercase text-white shadow-xl transition-all duration-200 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)] focus:ring-offset-2"
+              style="background: var(--theme-btn-3d-bg, var(--theme-4gradient)); color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);"
+            >
+              {#if isSubmitting}
+                <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                  <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                </svg>
+                <span>Authenticating…</span>
+              {:else}
+                <span>Login</span>
+              {/if}
+            </button>
+          </form>
+        {/if}
+      </div>
+    {/key}
   </div>
 
   {#if authPhase !== 'idle'}
     <div
+      transition:fade={{ duration: motionDuration(200) }}
       class="fixed inset-0 z-20 pointer-events-none flex flex-col justify-end items-center pb-10 sm:pb-14"
       aria-live="polite"
       aria-atomic="true"
     >
       <div
-        class="px-5 py-2.5 rounded-full border text-xs sm:text-sm font-mono tracking-widest uppercase font-semibold flex items-center gap-3"
-        style="background-color: color-mix(in srgb, var(--theme-bg) 85%, transparent); border-color: var(--theme-border-strong); color: var(--theme-text);"
+        class="px-5 py-2.5 rounded-full border text-xs sm:text-sm font-mono tracking-widest uppercase font-semibold flex items-center gap-3 shadow-xl"
+        style="background: color-mix(in srgb, var(--theme-surface) 90%, transparent); border-color: color-mix(in srgb, var(--theme-grad-2) 55%, var(--color-border)); color: var(--theme-text);"
       >
         <span
-          class={authPhase === 'stable-loading' ? 'w-2.5 h-2.5 rounded-full animate-pulse' : 'w-2.5 h-2.5 rounded-full'}
-          style="background-color: var(--theme-focus);"
+          class="w-2.5 h-2.5 rounded-full animate-pulse"
+          style="background: var(--theme-4gradient);"
           aria-hidden="true"
         ></span>
         <span>{phaseLabel}…</span>

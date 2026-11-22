@@ -4,6 +4,7 @@
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
+  import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
   import CreateAgentModal from "./CreateAgentModal.svelte";
 
   let agents = $state([]);
@@ -321,15 +322,7 @@
   {/if}
 
   {#if loading}
-    <div class="flex items-center justify-center py-16 theme-text-secondary text-sm font-semibold">
-      <div class="flex items-center gap-3">
-        <svg class="animate-spin w-5 h-5 text-action-primary" fill="none" viewBox="0 0 24 24">
-          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
-        </svg>
-        <span>Loading Ninja roster...</span>
-      </div>
-    </div>
+    <NinjaLoader message="Loading Ninja roster…" />
   {:else}
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 perspective-container">
       {#each visibleAgents as agent}

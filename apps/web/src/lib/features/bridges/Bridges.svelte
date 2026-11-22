@@ -6,6 +6,7 @@
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import { useScrollLock } from "#lib/scrollLock.svelte.js";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
+  import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
 
   let bridges = $state([]);
   let status = $state(null);
@@ -329,10 +330,7 @@
   {/if}
 
   {#if loading}
-    <div class="p-12 text-center theme-text-muted font-bold text-xs">
-      <div class="animate-spin w-6 h-6 border-2 border-action-primary border-t-transparent rounded-full mx-auto mb-2"></div>
-      Loading configured bridges...
-    </div>
+    <NinjaLoader message="Loading configured bridges…" />
   {:else if bridges.length === 0}
     <div class="glass-card-3d p-12 text-center rounded-3xl border">
       <div class="w-12 h-12 rounded-2xl bg-status-info-soft border badge-statusinfo-soft text-action-primary flex items-center justify-center mx-auto mb-3">

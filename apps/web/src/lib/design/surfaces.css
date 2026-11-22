@@ -452,3 +452,87 @@ html.theme-dark .progress-track-3d,
 .scrollbar-none::-webkit-scrollbar {
   display: none;
 }
+
+/* Unified 4-color gradient system across buttons, forms, select/option controls, and cards */
+.btn-3d,
+.btn-3d-secondary {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--theme-grad-1) 9%, var(--color-surface)) 0%,
+    color-mix(in srgb, var(--theme-grad-2) 6%, var(--color-surface)) 34%,
+    color-mix(in srgb, var(--theme-grad-3) 6%, var(--color-surface)) 68%,
+    color-mix(in srgb, var(--theme-grad-4) 10%, var(--color-surface)) 100%
+  );
+  border-color: color-mix(in srgb, var(--theme-grad-2) 34%, var(--color-border)) !important;
+}
+
+.btn-3d:hover,
+.btn-3d-secondary:hover {
+  background-image: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--theme-grad-1) 18%, var(--color-surface)) 0%,
+    color-mix(in srgb, var(--theme-grad-2) 14%, var(--color-surface)) 35%,
+    color-mix(in srgb, var(--theme-grad-3) 14%, var(--color-surface)) 70%,
+    color-mix(in srgb, var(--theme-grad-4) 18%, var(--color-surface)) 100%
+  ) !important;
+  border-color: color-mix(in srgb, var(--theme-grad-1) 62%, var(--theme-grad-3)) !important;
+}
+
+.metric-card-3d::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--theme-4gradient-bar);
+  opacity: 0.78;
+  pointer-events: none;
+  z-index: 4;
+}
+
+/* 4-color gradient form fields, selects, textareas, and option dropdowns (Dark & Light) */
+main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+main select,
+main textarea,
+dialog input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+dialog select,
+dialog textarea,
+.login-field-effect,
+.input-theme {
+  background-image:
+    linear-gradient(var(--color-surface), var(--color-surface)),
+    linear-gradient(135deg, color-mix(in srgb, var(--theme-grad-1) 46%, var(--color-border)), color-mix(in srgb, var(--theme-grad-2) 42%, var(--color-border)), color-mix(in srgb, var(--theme-grad-3) 42%, var(--color-border)), color-mix(in srgb, var(--theme-grad-4) 46%, var(--color-border)));
+  background-origin: padding-box, border-box;
+  background-clip: padding-box, border-box;
+  border: 1px solid transparent;
+  transition: box-shadow 0.2s ease, transform 0.18s var(--motion-spring), border-color 0.2s ease;
+}
+
+main select option,
+dialog select option,
+select option {
+  background-color: var(--color-surface);
+  color: var(--color-text);
+}
+
+main select option:checked,
+dialog select option:checked,
+select option:checked {
+  background: linear-gradient(90deg, var(--theme-grad-1), var(--theme-grad-3));
+  color: #ffffff;
+}
+
+.gradient-form-shell {
+  position: relative;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 38%, var(--color-border));
+  background:
+    linear-gradient(
+      145deg,
+      color-mix(in srgb, var(--theme-grad-1) 10%, var(--theme-surface)) 0%,
+      color-mix(in srgb, var(--theme-grad-2) 6%, var(--theme-surface)) 35%,
+      color-mix(in srgb, var(--theme-grad-3) 6%, var(--theme-surface)) 70%,
+      color-mix(in srgb, var(--theme-grad-4) 10%, var(--theme-surface)) 100%
+    );
+}
