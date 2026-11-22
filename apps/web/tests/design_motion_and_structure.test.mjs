@@ -74,7 +74,9 @@ for (const ninja of NINJA_ROSTER) {
   assert.ok(fs.statSync(frontPath).size > 2000, `Front sprite too small: ${frontPath}`);
 }
 
-// Negative / fallback branches on ninjaRoster
+// Negative / fallback branches on ninjaRoster & canonical Yamanaka naming regression
+assert.equal(getNinjaById('04_yamanaka').name, 'Yamanaka', '04_yamanaka must display canonical name Yamanaka');
+assert.equal(getNinjaById('04_yamanaka').slug, 'yamanaka', '04_yamanaka must use canonical slug yamanaka');
 assert.equal(getNinjaById('nonexistent_ninja').id, '01_sannin', 'Unknown ninja ID must fall back safely');
 assert.ok(getNinjasForRoute(null).length >= 1, 'Null route must resolve safely');
 assert.ok(getNinjasForRoute('/unknown/custom/path').length === 2, 'Unknown route must deterministically map to 2 ninjas');

@@ -36,8 +36,8 @@ export const NINJA_ROSTER = [
   },
   {
     id: '04_yamanaka',
-    slug: 'visualist',
-    name: 'Ino',
+    slug: 'yamanaka',
+    name: 'Yamanaka',
     role: 'Spatial Artist',
     frontSrc: '/ninjas/04_yamanaka_front.webp',
     actionSrc: '/ninjas/04_yamanaka_q34.webp',
