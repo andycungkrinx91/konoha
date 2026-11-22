@@ -124,7 +124,7 @@
   <canvas
     bind:this={canvasEl}
     class="absolute inset-0 w-full h-full block pointer-events-none z-0 transition-opacity duration-500"
-    style="opacity: {isAuthenticated ? (isDark ? 0.22 : 0.14) : 1};"
+    style="opacity: {isDark ? 0.22 : 0.14};"
     aria-hidden="true"
   ></canvas>
 </div>
