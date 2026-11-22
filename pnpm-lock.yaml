@@ -209,7 +209,7 @@ overrides:
   isarray: npm:@socketregistry/isarray@1.0.8
   object-keys: npm:@socketregistry/object-keys@1.0.7
   object.assign: npm:@socketregistry/object.assign@1.0.7
-  playwright-core: '>=1.55.1'
+  playwright-core: '>=1.65.1'
   reflect.getprototypeof: npm:@socketregistry/reflect.getprototypeof@1.0.7
   regexp.prototype.flags: npm:@socketregistry/regexp.prototype.flags@1.0.7
   safe-array-concat: npm:@socketregistry/safe-array-concat@1.0.8
@@ -241,11 +241,10 @@ overrides:
 
 patchedDependencies:
   cfb@1.2.2: 86f9d4ed6439e4ce1aeb24f9beca3002e4e106e38e37879a1c3f69673b8ebae9
-  docx@9.14.0: 750ce554f4284608f8748f69b03dc2cf8aa5099d856d4234654eea2f3a699a2c
-  gpt-tokenizer@4.1.0: 4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2
+  gpt-tokenizer@4.1.2: 4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2
   jszip@3.10.2: 4c4f4255630313f606ede37568810c0e5b56c7c3b6411d435ba1868207b74a47
   picomatch@4.0.7: 30ae93f32a6fecca7f7b3a60163a12e4b931a7a8365b757fa68936dbd3aff656
-  playwright-core@1.64.1: e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7
+  playwright-core@1.65.1: e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7
   pptxgenjs@4.0.1: 1ab83fcbdbb94c0b5f9167cdf7f9c9366490eb0a667198bd1d9515bc5c47f0af
   string_decoder@1.3.0: 1e0c6e9799f52f07c9712edaa2d5293d47d1c727edc04236e850fc644b51e434
   xlsx-populate@1.21.0: 92ac99484106ce1363351002a5892805e997b5dfde2cf73cce93467d67baa331
@@ -276,14 +275,14 @@ importers:
         specifier: 1.2.2
         version: 1.2.2(patch_hash=86f9d4ed6439e4ce1aeb24f9beca3002e4e106e38e37879a1c3f69673b8ebae9)
       docx:
-        specifier: 9.14.0
-        version: 9.14.0(patch_hash=750ce554f4284608f8748f69b03dc2cf8aa5099d856d4234654eea2f3a699a2c)
+        specifier: 9.16.0
+        version: 9.16.0
       gifenc:
         specifier: ^1.0.3
         version: 1.0.3
       gpt-tokenizer:
-        specifier: 4.1.0
-        version: 4.1.0(patch_hash=4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2)
+        specifier: 4.1.2
+        version: 4.1.2(patch_hash=4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2)
       hash-wasm:
         specifier: 4.13.0
         version: 4.13.0
@@ -294,8 +293,8 @@ importers:
         specifier: 18.2.1
         version: 18.2.1
       playwright:
-        specifier: 1.64.1
-        version: 1.64.1
+        specifier: 1.65.1
+        version: 1.65.1
       pptxgenjs:
         specifier: 4.0.1
         version: 4.0.1(patch_hash=1ab83fcbdbb94c0b5f9167cdf7f9c9366490eb0a667198bd1d9515bc5c47f0af)
@@ -1131,6 +1130,10 @@ packages:
     resolution: {integrity: sha512-3QGcC5CUBvyYZsFPpuKy9Mv1j4BOoKjH9angjjDzrqx2GnnXH6ogt/CUVQ3gexN46yKDsl8gcOFNl0jjvlDxhg==}
     engines: {node: '>=16'}
 
+  docx@9.16.0:
+    resolution: {integrity: sha512-fvAuqxV0705bEQ9OGPLt6onJqufGJTMS+b7PtRxNktea+iPWYgc1zO+OQBMW9ZmRLj9THTnOeiAoxTDz2ub0Fw==}
+    engines: {node: '>=16'}
+
   enhanced-resolve@5.26.0:
     resolution: {integrity: sha512-9vhedylFonb2YGogzUKX6+Ja72gOJbN1QHAqdrvqLwhdl/QWbKopzoUC9EbQNVsAns/bx/4uyqalrQAoy1IByw==}
     engines: {node: '>=10.13.0'}
@@ -1197,6 +1200,9 @@ packages:
 
   gpt-tokenizer@4.1.0:
     resolution: {integrity: sha512-r7Op7S3iPy9vGpcfHmfIlLN/+/mNL2kXDy3N/ppp2xC2pm57pyYTt3fqsncMZ/yfIT+d3mTGhd7H6fcF/qiqWg==}
+
+  gpt-tokenizer@4.1.2:
+    resolution: {integrity: sha512-5GwcLcZd6IqCdrGTTPcoKqbJk8cCWHHsoTHR/uQGZKT29CFcnJEg69qisGbKesQpzxRq9yQO4lBgsaZ8SawcGQ==}
 
   graceful-fs@4.2.11:
     resolution: {integrity: sha512-RbJ5/jmFcNNCcDV5o9eTnBLJ/HszWV0P73bc+Ff4nS/rJj+YaS6IGyiOL0VoBYX+l1Wrl3k63h/KrH+nhJ0XvQ==}
@@ -1366,6 +1372,9 @@ packages:
   locate-character@3.0.0:
     resolution: {integrity: sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA==}
 
+  lodash@4.18.1:
+    resolution: {integrity: sha512-dMInicTPVE8d1e5otfwmmjlxkZoUpiVLwyeTdUsi/Caj/gfzzblBcCE5sRHV/AsjuCmxWrte2TNGSYuCeCq+0Q==}
+
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
@@ -1496,8 +1505,8 @@ packages:
   platform@1.3.6:
     resolution: {integrity: sha512-fnWVljUchTro6RiCFvCXBbNhJc2NijN7oIQxbwsyL0buWJPG85v81ehlHI9fXrJsMNgTofEoWIQeClKpgxFLrg==}
 
-  playwright-core@1.64.1:
-    resolution: {integrity: sha512-BC4s8y6SEVA6Q1rSxZTto8hI1KUI3xXlHGZgvGqP4IqPdI/a6FX9H29IDNz7vKo9l21b6LfYosScPL6M3xxyDQ==}
+  playwright-core@1.65.1:
+    resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -2317,11 +2326,17 @@ snapshots:
 
   devalue@6.0.2: {}
 
-  docx@9.14.0(patch_hash=750ce554f4284608f8748f69b03dc2cf8aa5099d856d4234654eea2f3a699a2c):
+  docx@9.14.0:
     dependencies:
       '@types/node': 26.6.5
       hash.js: '@noble/hashes@2.4.0'
       jszip: 3.10.2(patch_hash=4c4f4255630313f606ede37568810c0e5b56c7c3b6411d435ba1868207b74a47)
+      nanoid: 6.0.2
+
+  docx@9.16.0:
+    dependencies:
+      '@types/node': 26.6.5
+      fflate: 0.8.3
       nanoid: 6.0.2
 
   enhanced-resolve@5.26.0:
@@ -2377,7 +2392,9 @@ snapshots:
       semver: 7.8.6
       serialize-error: 8.1.0
 
-  gpt-tokenizer@4.1.0(patch_hash=4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2): {}
+  gpt-tokenizer@4.1.0: {}
+
+  gpt-tokenizer@4.1.2(patch_hash=4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2): {}
 
   graceful-fs@4.2.11: {}
 
@@ -2430,9 +2447,9 @@ snapshots:
       '@langchain/langgraph': 1.6.0(@langchain/core@1.3.2)(zod@4.6.7)
       '@langchain/langgraph-checkpoint': 1.2.2(@langchain/core@1.3.2)
       '@napi-rs/canvas': 1.2.0
-      docx: 9.14.0(patch_hash=750ce554f4284608f8748f69b03dc2cf8aa5099d856d4234654eea2f3a699a2c)
+      docx: 9.14.0
       gifenc: 1.0.3
-      gpt-tokenizer: 4.1.0(patch_hash=4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2)
+      gpt-tokenizer: 4.1.0
       hash-wasm: 4.12.0
       manifold-3d: 3.2.1
       marked: 18.2.0
@@ -2510,6 +2527,8 @@ snapshots:
       lightningcss-win32-x64-msvc: 1.33.0
 
   locate-character@3.0.0: {}
+
+  lodash@4.18.1: {}
 
   long@5.3.2: {}
 
@@ -2634,15 +2653,15 @@ snapshots:
 
   platform@1.3.6: {}
 
-  playwright-core@1.64.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7): {}
+  playwright-core@1.65.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7): {}
 
   playwright@1.64.1:
     dependencies:
-      playwright-core: 1.64.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7)
+      playwright-core: 1.65.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7)
 
   playwright@1.65.1:
     dependencies:
-      playwright-core: 1.64.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7)
+      playwright-core: 1.65.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7)
 
   postcss@8.5.33:
     dependencies:
@@ -2849,6 +2868,7 @@ snapshots:
     dependencies:
       cfb: 1.2.2(patch_hash=86f9d4ed6439e4ce1aeb24f9beca3002e4e106e38e37879a1c3f69673b8ebae9)
       jszip: 3.10.2(patch_hash=4c4f4255630313f606ede37568810c0e5b56c7c3b6411d435ba1868207b74a47)
+      lodash: 4.18.1
       sax: 1.6.1
 
   xml-naming@0.3.0: {}
