@@ -58,6 +58,10 @@ async function run() {
   const repoRoot = path.join(__dirname, '..');
 
   try {
+    // A temp project inside $HOME, created once: L-2 scopes project_path to the home
+    // directory and requires an existing directory, and os.tmpdir() is outside it on win32.
+    const testProject = fs.mkdtempSync(path.join(os.homedir(), '.konoha-sdlc-test-'));
+
     // GET /api/v1/sdlc/tasks — list shape { tasks, count }
     const listRes = await request({ ...base, path: '/api/v1/sdlc/tasks', method: 'GET' });
     assert.strictEqual(listRes.status, 200, 'GET tasks must return 200');
@@ -112,7 +116,10 @@ async function run() {
     console.log('✓ POST /api/v1/sdlc/check-readiness DoR substance check passed');
 
     // GET /api/v1/sdlc/config — shape { project_path, dor_mode, review_mode }
-    const cfgRes = await request({ ...base, path: `/api/v1/sdlc/config?project=${encodeURIComponent(repoRoot)}`, method: 'GET' });
+    // The project must sit inside $HOME: L-2 scopes project_path to the home directory, and
+    // run_all.js sandboxes HOME to a seed snapshot, so the repo root is legitimately
+    // outside it under the suite even though it is inside a developer's home.
+    const cfgRes = await request({ ...base, path: `/api/v1/sdlc/config?project=${encodeURIComponent(testProject)}`, method: 'GET' });
     assert.strictEqual(cfgRes.status, 200, 'GET config must return 200');
     assert.ok(['advisory', 'enforced'].includes(cfgRes.data.dor_mode), 'dor_mode must be advisory|enforced');
     assert.ok(['self', 'cross-provider', 'cross_provider'].includes(cfgRes.data.review_mode), 'review_mode must be a known mode');
@@ -121,17 +128,14 @@ async function run() {
     // PATCH /api/v1/sdlc/config WITHOUT token → CSRF rejection
     const cfgCsrfRes = await request(
       { ...base, path: '/api/v1/sdlc/config', method: 'PATCH', headers: { 'Content-Type': 'application/json' }, auth: false },
-      { project_path: repoRoot, dor_mode: 'advisory' }
+      { project_path: testProject, dor_mode: 'advisory' }
     );
     assert.strictEqual(cfgCsrfRes.status, 403, 'unauthenticated PATCH must be rejected by CSRF gate');
     console.log('✓ PATCH /api/v1/sdlc/config CSRF gate passed');
 
-    // PATCH /api/v1/sdlc/config — persist and read back (unique temp project path to avoid touching real config)
-    // os.tmpdir() rather than a /tmp literal: on win32 '/tmp' resolves to C:\tmp
-    // and the stored project_path no longer matches the queried string.
+    // PATCH /api/v1/sdlc/config — persist and read back against the temp project
     // Inside $HOME, not os.tmpdir(): the L-2 hardening scopes project_path to the home
     // directory and answers 400 outside it, and the path must already be a directory.
-    const testProject = fs.mkdtempSync(path.join(os.homedir(), '.konoha-sdlc-test-'));
     const patchRes = await request(
       { ...base, path: '/api/v1/sdlc/config', method: 'PATCH', headers: authHeaders },
       { project_path: testProject, dor_mode: 'enforced', review_mode: 'cross-provider' }
