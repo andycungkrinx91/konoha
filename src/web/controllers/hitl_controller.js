@@ -149,7 +149,8 @@ async function handleHitlRoutes(req, res, ctx, route) {
       });
       payload = JSON.parse(raw);
     } catch (err) {
-      sendJson(res, 500, { error: `Gate verdict failed: ${err.message}` });
+      // The verdict failure can carry a task path; the picker page gets a fixed message.
+      sendSafeError(res, err, 'hitl#verdict');
       return true;
     }
     sendJson(res, 200, { ok: true, verdict: choice.action, result: payload });
