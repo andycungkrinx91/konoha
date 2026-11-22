@@ -11,12 +11,15 @@
  */
 
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
 
 const { startWebServer } = require('../src/web_server');
 const common = require('../src/web/controllers/common');
+
+const ROOT = path.resolve(__dirname, '..');
 
 function request({ port, path: p, method = 'GET', headers = {} }) {
   return new Promise((resolve, reject) => {
@@ -219,7 +222,27 @@ async function run() {
     assert.strictEqual(fakeRes.statusCode, 500, 'a 500 must still be returned');
     assert.ok(!fakeRes.body.includes('/home/someone/secret'), 'the body must not leak a filesystem path');
     assert.ok(!fakeRes.body.includes('ENOENT'), 'the body must not leak the raw error');
-    console.log('  ok   L-4 500 bodies carry no internal detail');
+    // Every controller that answers a 500 must route through it. A source scan is the only
+    // way to hold that across eleven files, and it is what caught the last straggler.
+    const controllers = fs.readdirSync(path.join(ROOT, 'src', 'web', 'controllers'))
+      .filter((f) => f.endsWith('.js'));
+    const raw500 = [];
+    for (const file of controllers) {
+      const src = fs.readFileSync(path.join(ROOT, 'src', 'web', 'controllers', file), 'utf8');
+      const matches = src.match(/sendJson\(res,\s*500,\s*\{[^}]*err\.message/g) || [];
+      if (matches.length) raw500.push(`${file} (${matches.length})`);
+    }
+    assert.deepStrictEqual(raw500, [],
+      `these controllers still return a raw err.message in a 500: ${raw500.join(', ')}`);
+
+    // The HITL verdict path is the one Akatsuki flagged twice; assert it directly so a
+    // regression names the file rather than only the aggregate scan.
+    const hitlSrc = fs.readFileSync(path.join(ROOT, 'src', 'web', 'controllers', 'hitl_controller.js'), 'utf8');
+    assert.ok(!hitlSrc.includes('Gate verdict failed: ${err.message}'),
+      'the HITL verdict 500 must not interpolate err.message');
+    assert.ok(/sendSafeError\(res, err, 'hitl#verdict'\)/.test(hitlSrc),
+      'the HITL verdict 500 must answer through sendSafeError');
+    console.log('  ok   L-4 500 bodies carry no internal detail, all controllers scanned');
   } finally {
     await new Promise((resolve) => {
       if (typeof srv.stop === 'function') srv.stop().then(resolve).catch(resolve);
