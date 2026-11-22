@@ -13,7 +13,7 @@
   let { liveAgents = [] } = $props();
 </script>
 
-<section id="overview" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="overview" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Overview</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Konoha is a multi-client AI agent orchestrator ("Konoha MCP Orchestrator") that turns a single prompt into a governed
@@ -41,7 +41,7 @@
   </div>
 </section>
 
-<section id="architecture" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="architecture" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <div class="flex items-center justify-between mb-3">
     <h3 class="text-xl font-black tracking-tight" style="color: var(--color-text);">Architecture &amp; Agents</h3>
     {#if liveAgents.length > 0}
@@ -71,7 +71,7 @@
   </div>
 </section>
 
-<section id="mcp" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="mcp" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">MCP Servers &amp; Tools</h3>
   <p class="text-sm leading-relaxed mb-5" style="color: var(--color-text-muted);">
     Every client is wired with two stdio MCP servers, plus code intelligence that runs inside the `konoha`
@@ -96,7 +96,7 @@
   </div>
 </section>
 
-<section id="sdlc" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="sdlc" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">SDLC Lifecycle</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Tasks are persisted in SQLite (<code class="text-xs font-mono px-1.5 py-0.5 rounded" style="background: var(--color-primary-glow); color: var(--color-primary);">sdlc_tasks</code>)
@@ -120,7 +120,7 @@
   </div>
 </section>
 
-<section id="slop-gate" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="slop-gate" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Anti-Slop Delivery Gate</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Before any delivery, Kage runs a two-step hard gate. Both steps must report zero findings; the mechanical synthesis gate then requires a perfect 100/100 scan before results may be delivered.
@@ -145,7 +145,7 @@
 
 <Docs3DSection />
 
-<section id="remote" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="remote" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Remote Access &amp; Telegram</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Konoha provides out-of-band remote operations via a bidirectional Telegram bot interface with persistent SQLite queuing.
@@ -162,7 +162,7 @@
   </div>
 </section>
 
-<section id="crypto" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="crypto" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Crypto Vault &amp; Secret Sanitization</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Production-grade secret management ensures zero plaintext API tokens, bot keys, or credentials exist in databases, logs, or network wire.
@@ -179,7 +179,7 @@
   </div>
 </section>
 
-<section id="redteam" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="redteam" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Cybersecurity &amp; Red Teaming</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Konoha equips the <strong>Akatsuki</strong> security specialist subagent with offensive security, penetration testing, and MITRE ATT&amp;CK red-teaming tradecraft.
@@ -198,7 +198,7 @@
 
 <DocsApiTable />
 
-<section id="clients" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="clients" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Client Setup</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Use the Clients screen to configure or remove MCP wiring per client. The runtime contract (Konoha + aislop, RTK shell filtering, guardrails) is injected into every client's agent instructions.
@@ -213,7 +213,7 @@
   </div>
 </section>
 
-<section id="cli" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="cli" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">CLI Commands</h3>
   <div class="space-y-2 font-mono text-xs">
     {#each CLI_COMMANDS as item}

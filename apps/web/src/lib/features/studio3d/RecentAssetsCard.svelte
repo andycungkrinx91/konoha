@@ -5,6 +5,7 @@
     onSelect = () => {},
     total = 0,
     loading = false,
+    error = '',
     hasMore = false,
     onLoadMore = () => {}
   } = $props();
@@ -48,7 +49,11 @@
     </span>
   </div>
 
-  {#if assets.length === 0}
+  {#if error}
+    <div role="alert" class="p-4 rounded-xl border badge-status badge-status-danger text-xs font-semibold mb-3">
+      Failed to load 3D assets: {error}
+    </div>
+  {:else if assets.length === 0}
     <p class="text-xs text-center py-8 flex-1" style="color: var(--color-text-muted);">
       {loading ? 'Loading assets…' : 'No 3D assets generated yet. Describe a model above to create your first asset.'}
     </p>

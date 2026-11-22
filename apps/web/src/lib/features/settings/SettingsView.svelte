@@ -111,7 +111,7 @@
 
   <!-- Password Change Card (3D Glass Metric Card) -->
   <div
-    class="metric-card-3d rounded-[5px] p-6 sm:p-8 border space-y-6"
+    class="metric-card-3d rounded-[5px] p-6 border space-y-6"
     style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));"
   >
     <div class="flex items-start gap-4">
@@ -215,7 +215,7 @@
 
   <!-- Reset Password Card (Feedback 4) -->
   <div
-    class="metric-card-3d rounded-[5px] p-6 sm:p-8 border space-y-6"
+    class="metric-card-3d rounded-[5px] p-6 border space-y-6"
     style="border-color: color-mix(in srgb, var(--theme-danger, #ef4444) 30%, var(--color-border));"
   >
     <div class="flex items-start gap-4">

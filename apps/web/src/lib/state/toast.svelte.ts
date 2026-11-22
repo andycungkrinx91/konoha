@@ -48,7 +48,7 @@ export interface LoadingToastController {
 }
 
 const MAX_VISIBLE_TOASTS = 5;
-const DEFAULT_DURATION = 4500;
+const DEFAULT_DURATION = 6000;
 const DEDUPE_WINDOW_MS = 1500;
 
 class ToastManager {

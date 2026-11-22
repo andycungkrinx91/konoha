@@ -2,7 +2,7 @@
   import { API_ENDPOINTS } from './docsData.ts';
 </script>
 
-<section id="api" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="api" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Web API Reference</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Same-origin REST API served by the Konoha web server. Mutating requests require the

@@ -52,7 +52,7 @@
   onMount(loadStatus);
 </script>
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroBadgeIcon()}
     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4" />
@@ -60,11 +60,11 @@
   {/snippet}
 
   {#snippet heroStats()}
-    <div class="glass-card-3d px-4 py-3 rounded-[3px] border text-center" style="background: var(--color-surface); border-color: var(--color-border);">
+    <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Indexed Files</div>
       <div class="text-xl font-black text-[var(--theme-success)]">{indexedRoot ? indexedRoot.files : "—"}</div>
     </div>
-    <div class="glass-card-3d px-4 py-3 rounded-[3px] border text-center" style="background: var(--color-surface); border-color: var(--color-border);">
+    <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Engine Type</div>
       <div class="text-xl font-black text-[var(--theme-info)]">AST + Semantic</div>
     </div>
@@ -119,7 +119,7 @@
     </div>
   {/if}
 
-  <div class="glass-card-3d rounded-3xl p-6 lg:p-8 border space-y-6">
+  <div class="glass-card-3d rounded-3xl p-6 border space-y-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h3 class="text-lg font-black theme-text">Hybrid Code Search Playground</h3>

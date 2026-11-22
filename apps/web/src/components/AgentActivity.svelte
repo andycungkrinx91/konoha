@@ -3,6 +3,7 @@
   import { Spring } from 'svelte/motion';
   import { api } from '#lib/shared/api/index.ts';
   import { observeReducedMotion } from '#lib/shared/motion/index.ts';
+  import { toast } from '#lib/state/toast.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import AgentActivityInspector from '#lib/features/activity/AgentActivityInspector.svelte';
   import AgentActivityTable from '#lib/features/activity/AgentActivityTable.svelte';
@@ -23,6 +24,7 @@
   let snapshot = $state(null);
   let lastUpdated = $state(null);
   let isDisconnected = $state(false);
+  let streamError = $state('');
   let viewMode = $state('spider');
   let reducedMotion = $state(false);
   let selectedNodeId = $state('agent:sannin');
@@ -110,9 +112,12 @@
         snapshot = res;
         lastUpdated = new Date();
         isDisconnected = false;
+        streamError = '';
       }
-    } catch (_) {
+    } catch (err) {
+      console.warn('[AgentActivity] Snapshot poll failed:', err);
       isDisconnected = true;
+      streamError = err instanceof Error ? err.message : String(err);
     }
   }
 
@@ -198,7 +203,17 @@
       eventSource.addEventListener('agent_activity_updated', loadActivity);
       eventSource.addEventListener('sdlc_updated', loadActivity);
       eventSource.addEventListener('agents_updated', loadActivity);
-    } catch (_) {}
+      eventSource.onerror = () => {
+        console.warn('[AgentActivity] Live activity EventSource disconnected');
+        isDisconnected = true;
+      };
+    } catch (err) {
+      const msg = `Live activity stream failed to connect: ${err instanceof Error ? err.message : String(err)}`;
+      console.error('[AgentActivity] EventSource initialization failed:', err);
+      isDisconnected = true;
+      streamError = msg;
+      toast.error(msg);
+    }
 
     return () => {
       stopReduced();
@@ -264,11 +279,18 @@
     {/snippet}
   </PageHero>
 
+  {#if streamError}
+    <div role="alert" class="p-4 rounded-2xl border badge-status badge-status-danger text-xs font-semibold flex items-center justify-between gap-3">
+      <span>Live activity telemetry warning: {streamError}</span>
+      <button type="button" onclick={loadActivity} class="underline font-bold cursor-pointer shrink-0">Retry</button>
+    </div>
+  {/if}
+
   <SpiderSummaryStrip {snapshot} spiderLegsCount={spiderLegs.length} />
 
   {#if viewMode === 'spider'}
-    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-      <div class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none" style="border-color: var(--color-border); min-height: 620px;">
+    <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
+      <div class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none flex flex-col justify-between h-full" style="border-color: var(--color-border); min-height: 620px;">
         <div class="p-3 border-b flex flex-wrap items-center justify-between gap-2 glass-frost z-20 relative" style="border-color: var(--color-border);">
           <div class="flex flex-wrap items-center gap-1.5">
             {#each [{ id: 'all', label: 'All Nodes' }, { id: 'agent', label: 'Agents' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'MCP Tools' }] as tab}
@@ -319,28 +341,30 @@
           </div>
         </div>
 
-        <SpiderCanvas
-          isModal={false}
-          {visibleNodes}
-          {visibleEdges}
-          {spiderLegs}
-          {selectedNodeId}
-          {reducedMotion}
-          {zoomLevel}
-          {panX}
-          {panY}
-          {isPanning}
-          spiderXVal={spiderX.current}
-          spiderYVal={spiderY.current}
-          spiderScaleVal={spiderScale.current}
-          spiderFlipAngleVal={spiderFlipAngle.current}
-          onWheel={handleWheel}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onSelectNode={selectNode}
-          onTriggerSpiderFlip={triggerSpiderFlip}
-        />
+        <div class="flex-1 flex items-center min-h-[560px]">
+          <SpiderCanvas
+            isModal={false}
+            {visibleNodes}
+            {visibleEdges}
+            {spiderLegs}
+            {selectedNodeId}
+            {reducedMotion}
+            {zoomLevel}
+            {panX}
+            {panY}
+            {isPanning}
+            spiderXVal={spiderX.current}
+            spiderYVal={spiderY.current}
+            spiderScaleVal={spiderScale.current}
+            spiderFlipAngleVal={spiderFlipAngle.current}
+            onWheel={handleWheel}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onSelectNode={selectNode}
+            onTriggerSpiderFlip={triggerSpiderFlip}
+          />
+        </div>
 
         <div class="px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-3 text-[11px] glass-frost" style="border-color: var(--color-border); color: var(--color-text-muted);">
           <div class="flex flex-wrap items-center gap-4">

@@ -13,7 +13,7 @@
   }: Record<string, any> = $props();
 </script>
 
-<section id="fts-docs" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="fts-docs" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
     <div>
       <h3 class="text-xl font-black tracking-tight" style="color: var(--color-text);">SQLite FTS5 Documentation</h3>

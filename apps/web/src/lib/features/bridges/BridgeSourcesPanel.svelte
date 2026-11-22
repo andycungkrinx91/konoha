@@ -4,7 +4,7 @@
 
 <!-- OpenAI-compatible provider sources discoverable as bridges -->
 {#if sources.length > 0}
-  <div class="glass-card-3d p-5 rounded-2xl border">
+  <div class="glass-card-3d p-6 rounded-2xl border">
     <div class="flex items-center justify-between gap-3 mb-3">
       <div class="flex items-center gap-2">
         <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" style="color: var(--color-text-muted);">

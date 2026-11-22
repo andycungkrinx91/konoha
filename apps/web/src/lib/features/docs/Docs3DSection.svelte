@@ -30,7 +30,7 @@
   ];
 </script>
 
-<section id="3d" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
+<section id="3d" class="glass-card-3d p-6 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Generative 3D Subsystem</h3>
   <p class="text-sm leading-relaxed mb-5" style="color: var(--color-text-muted);">
     The 3D maker accepts both text and image input, then drives the same deterministic geometry pipeline. Blender refinement is

@@ -205,7 +205,7 @@
 
 <svelte:window onkeydown={handleModalKeydown} />
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroBadgeIcon()}
     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />
@@ -247,7 +247,7 @@
 
   <!-- Gateway Status Banner with Real Daemon Controls -->
   {#if status}
-    <div class="glass-card-3d p-5 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div class="glass-card-3d p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3.5">
         {#if status.gateway_running}
           <span class="relative flex h-3.5 w-3.5">
@@ -332,7 +332,7 @@
   {#if loading}
     <NinjaLoader message="Loading configured bridges…" />
   {:else if bridges.length === 0}
-    <div class="glass-card-3d p-12 text-center rounded-3xl border">
+    <div class="glass-card-3d py-12 px-6 text-center rounded-3xl border">
       <div class="w-12 h-12 rounded-2xl bg-status-info-soft border badge-statusinfo-soft text-action-primary flex items-center justify-center mx-auto mb-3">
         <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 9l4-4 4 4m0 6l-4 4-4-4" />

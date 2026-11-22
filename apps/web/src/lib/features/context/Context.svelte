@@ -269,7 +269,7 @@
 
 <svelte:window onkeydown={handleModalKeydown} />
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroBadgeIcon()}
     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10" />
@@ -377,7 +377,7 @@
     {/if}
 
     <!-- Active Workspace Overview Card -->
-    <div class="glass-card-3d rounded-3xl p-6 lg:p-8 border space-y-6">
+    <div class="glass-card-3d rounded-3xl p-6 border space-y-6">
       <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b theme-border">
         <div>
           <span class="text-[10px] font-extrabold uppercase tracking-widest badge-status badge-status-info">

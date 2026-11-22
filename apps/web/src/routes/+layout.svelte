@@ -120,7 +120,8 @@
       const data = await konohaApi.health();
       health = data;
       uiState.isConnected = true;
-    } catch (_) {
+    } catch (err) {
+      console.warn('[Layout] Health check failed:', err);
       uiState.isConnected = false;
     }
   }
@@ -141,12 +142,18 @@
     try {
       eventSource = new EventSource(konohaApi.eventsUrl());
       eventSource.onopen = () => { uiState.isConnected = true; };
-      eventSource.onerror = () => { uiState.isConnected = false; };
+      eventSource.onerror = () => {
+        console.warn('[Layout SSE] Event stream interrupted; awaiting reconnect');
+        uiState.isConnected = false;
+      };
       eventSource.addEventListener('bridge_status', (e) => {
         try {
           const payload = JSON.parse(e.data);
           uiState.addNotification(`Bridge ${payload.name || ''} updated`, 'info');
-        } catch (_) {}
+        } catch (err) {
+          console.error('[Layout SSE] Malformed bridge_status payload:', err);
+          toast.error('Malformed bridge status update received');
+        }
       });
       eventSource.addEventListener('skills_updated', (e) => {
         try {
@@ -154,7 +161,10 @@
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('konoha:skills-updated', { detail: payload }));
           }
-        } catch (_) {}
+        } catch (err) {
+          console.error('[Layout SSE] Malformed skills_updated payload:', err);
+          toast.error('Malformed skills update event received');
+        }
       });
       eventSource.addEventListener('auth_state_changed', async () => {
         try {
@@ -162,9 +172,16 @@
           if (typeof window !== 'undefined') {
             window.dispatchEvent(new CustomEvent('konoha:auth-refreshed'));
           }
-        } catch (_) {}
+        } catch (err) {
+          console.error('[Layout SSE] Auth state refresh failed:', err);
+          toast.error('Session refresh failed: ' + (err instanceof Error ? err.message : String(err)));
+        }
       });
-    } catch (_) {}
+    } catch (err) {
+      console.error('[Layout SSE] Failed to initialize event stream:', err);
+      uiState.isConnected = false;
+      toast.error('Live event stream unavailable: ' + (err instanceof Error ? err.message : String(err)));
+    }
 
     return () => {
       clearInterval(interval);

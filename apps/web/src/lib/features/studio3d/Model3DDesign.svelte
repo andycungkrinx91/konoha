@@ -2,7 +2,6 @@
   import { onMount } from 'svelte';
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
-  import PageHero from '#lib/shared/ui/PageHero.svelte';
   import TokenCostCard from './TokenCostCard.svelte';
   import GenerateParamsCard from './GenerateParamsCard.svelte';
   import RecentAssetsCard from './RecentAssetsCard.svelte';
@@ -36,17 +35,12 @@
   let isGenerating = $state(false);
 
   // Output Size State (Preview & Inspection Render)
-  let outputSize = $state({
-    width: 1024,
-    height: 576,
-    aspect_ratio: '16:9',
-    orientation: 'landscape',
-    long_edge: 1024,
-    source: 'preset'
-  });
+  let outputSize = $state({ width: 1024, height: 576, aspect_ratio: '16:9', orientation: 'landscape', long_edge: 1024, source: 'preset' });
   let outputSizeWarning = $state(null);
   let resolvedArchetype = $state(null);
   let archetypeMode = $state(null);
+  let catalogError = $state('');
+  let assetsError = $state('');
 
   // Live Job & Modal State
   let modalOpen = $state(false);
@@ -154,14 +148,17 @@
     try {
       const data = await apiRequest(`/api/v1/3d/telemetry?period=${period}`);
       telemetry = data;
-    } catch (_) {
-      // best-effort fallback
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('[3D telemetry] Failed to load telemetry:', err);
+      toast.error('3D telemetry failed to load: ' + msg);
     } finally {
       loadingTelemetry = false;
     }
   }
 
   async function loadModels() {
+    catalogError = '';
     try {
       const data = await apiRequest('/api/v1/3d/setup/models');
       modelsCatalog = data.models || [];
@@ -171,13 +168,20 @@
       } else if (!selectedModel) {
         selectedModel = '';
       }
-      const catalogs = data.catalogs || {};
+      const catalogs = data.catalogs;
+      if (!catalogs || typeof catalogs !== 'object') {
+        throw new Error('3D setup endpoint returned incomplete catalog metadata.');
+      }
       archetypes = toOptions(catalogs.archetypes);
       profiles = toOptions(catalogs.profiles, PROFILE_LABELS);
       computeModes = toOptions(catalogs.compute_modes, COMPUTE_MODE_LABELS);
       qualityLevels = Array.isArray(catalogs.quality_levels) ? catalogs.quality_levels : [];
       syncCatalogDefaults();
-    } catch (_) {}
+    } catch (err) {
+      catalogError = err instanceof Error ? err.message : String(err);
+      console.error('[3D catalog] Failed to load models/catalog:', err);
+      toast.error('Failed to load 3D catalog: ' + catalogError);
+    }
   }
 
   function syncCatalogDefaults() {
@@ -199,18 +203,19 @@
 
   async function loadRecentAssets(page = 1, append = false) {
     loadingAssets = true;
+    assetsError = '';
     try {
       const target = Math.max(1, Number(page) || 1);
       const data = await apiRequest(`/api/v1/3d/assets?limit=${ASSET_PAGE_SIZE}&offset=${(target - 1) * ASSET_PAGE_SIZE}`);
       const fetched = data.assets || [];
       assetsTotal = Number(data.total) || (append ? recentAssets.length + fetched.length : fetched.length);
-      if (append) {
-        recentAssets = [...recentAssets, ...fetched];
-      } else {
-        recentAssets = fetched;
-      }
+      recentAssets = append ? [...recentAssets, ...fetched] : fetched;
       assetsPage = target;
-    } catch (_) {} finally {
+    } catch (err) {
+      assetsError = err instanceof Error ? err.message : String(err);
+      console.error('[3D assets] Failed to load recent assets:', err);
+      toast.error('Failed to load 3D assets: ' + assetsError);
+    } finally {
       loadingAssets = false;
     }
   }
@@ -408,29 +413,43 @@
           currentGlbUrl = `/api/v1/3d/assets/${payload.asset_id}/download/glb`;
           pendingLiveGlbUrl = null;
           liveKey = Date.now();
-          if (eventSource) {
-            eventSource.close();
-            eventSource = null;
-          }
+          closeJobStream();
           toast.success('3D Model synthesized and promoted successfully!');
           loadTelemetry(telemetryPeriod);
           loadRecentAssets(1, false);
         } else if (payload.event === 'job_failed') {
-          stopProgressCreep();
-          isGenerating = false;
-          synthesisError = payload.error || 'Generation halted by workflow.';
-          if (eventSource) {
-            eventSource.close();
-            eventSource = null;
-          }
-          toast.error(`Generation halted: ${payload.error}`);
+          haltJobStream(payload.error || 'Generation halted by workflow.', `Generation halted: ${payload.error}`);
         }
-      } catch (_) {}
+      } catch (err) {
+        const msg = `Malformed 3D progress stream event: ${err instanceof Error ? err.message : String(err)}`;
+        console.error('[3D SSE]', err);
+        haltJobStream(msg);
+      }
     };
 
     eventSource.onerror = () => {
-      // EventSource reconnects automatically
+      if (eventSource?.readyState !== EventSource.CLOSED) {
+        console.warn('[3D SSE] Live synthesis stream disconnected; waiting for browser retry');
+        return;
+      }
+      console.error('[3D SSE] Live synthesis stream closed permanently');
+      haltJobStream('3D synthesis stream closed unexpectedly.');
     };
+  }
+
+  function closeJobStream() {
+    if (eventSource) {
+      eventSource.close();
+      eventSource = null;
+    }
+  }
+
+  function haltJobStream(errorMessage: string, toastMessage = errorMessage) {
+    stopProgressCreep();
+    isGenerating = false;
+    synthesisError = errorMessage;
+    closeJobStream();
+    toast.error(toastMessage);
   }
 
   onMount(() => {
@@ -444,7 +463,13 @@
   });
 </script>
 
-<div class="space-y-6 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+<div class="space-y-6 w-full">
+  {#if catalogError}
+    <div role="alert" class="p-4 rounded-2xl border badge-status badge-status-danger text-xs font-semibold flex items-center justify-between gap-3">
+      <span>3D catalog failed to load: {catalogError}</span>
+      <button type="button" onclick={loadModels} class="underline font-bold cursor-pointer">Retry</button>
+    </div>
+  {/if}
   <!-- 1. Top Real Token & Cost Telemetry (full width) -->
   <TokenCostCard
     telemetry={telemetry}
@@ -525,34 +550,7 @@
   {/if}
 
   <!-- 4. Recent 3D Assets (full width at the bottom, infinite scroll) -->
-  <RecentAssetsCard
-    assets={recentAssets}
-    total={assetsTotal}
-    loading={loadingAssets}
-    hasMore={hasMoreAssets}
-    onLoadMore={handleLoadMoreAssets}
-    currentAssetId={currentAssetId}
-    onSelect={selectAsset}
-  />
+  <RecentAssetsCard assets={recentAssets} total={assetsTotal} loading={loadingAssets} error={assetsError} hasMore={hasMoreAssets} onLoadMore={handleLoadMoreAssets} currentAssetId={currentAssetId} onSelect={selectAsset} />
 </div>
 
-<!-- Click-to-Open Modal for 3D Synthesis Progress & Lazy Viewport -->
-<SynthesisModal
-  open={modalOpen}
-  {isGenerating}
-  progress={synthesisProgress}
-  statusText={activeNarrative}
-  assetId={currentAssetId}
-  glbUrl={currentGlbUrl}
-  glbKey={liveKey}
-  stats={{ triangleCount, vertexCount, isWatertight }}
-  error={synthesisError}
-  onClose={() => { modalOpen = false; }}
-  onRetry={startGeneration}
-  onRefined={(newAssetId) => {
-    currentAssetId = newAssetId;
-    currentGlbUrl = `/api/v1/3d/assets/${newAssetId}/download/glb`;
-    liveKey += 1;
-    loadRecentAssets();
-  }}
-/>
+<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />

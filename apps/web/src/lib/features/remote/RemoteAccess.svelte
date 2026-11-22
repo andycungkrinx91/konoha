@@ -215,7 +215,7 @@
 
 <svelte:window onkeydown={(e) => { if (e.key === 'Escape' && showGuideModal) showGuideModal = false; }} />
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroDesc()}
     Telegram task report alerts, inbound queue prompting, and outbound webhook integrations.
   {/snippet}
@@ -253,7 +253,7 @@
 
     <!-- Card 1: Telegram Bot Integration -->
     <div
-      class="metric-card-3d rounded-[5px] p-6 space-y-5 border"
+      class="metric-card-3d rounded-[5px] p-6 space-y-5 border h-full flex flex-col justify-between"
       style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));"
     >
       <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--color-border);">
@@ -384,7 +384,7 @@
 
     <!-- Card 2: Inbound Prompt Queue & Web Prompt Box -->
     <div
-      class="metric-card-3d rounded-[5px] p-6 space-y-5 border"
+      class="metric-card-3d rounded-[5px] p-6 space-y-5 border h-full flex flex-col justify-between"
       style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));"
     >
     <div class="flex items-center justify-between pb-3 border-b" style="border-color: var(--color-border);">

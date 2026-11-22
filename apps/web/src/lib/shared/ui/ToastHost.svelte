@@ -13,10 +13,10 @@
 >
   {#each toasts as item (item.id)}
     <div
-      animate:flip={{ duration: 250 }}
-      in:fly={{ y: 24, x: -12, duration: 300 }}
-      out:fade={{ duration: 180 }}
-      class="pointer-events-auto relative overflow-hidden rounded-[12px] border transition-all duration-200"
+      animate:flip={{ duration: 180 }}
+      in:fly={{ y: 16, x: 0, duration: 180 }}
+      out:fade={{ duration: 150 }}
+      class="pointer-events-auto relative overflow-hidden rounded-[12px] border transition-shadow duration-200"
       style="
         background: linear-gradient(
           155deg,
@@ -173,7 +173,7 @@
       {#if item.duration > 0 && item.duration !== Infinity}
         <div class="h-1 w-full overflow-hidden" style="background: var(--am-well-bg);">
           <div
-            class="h-full transition-all linear"
+            class="h-full transition-none"
             style="
               width: {Math.max(0, (item.remaining / item.duration) * 100)}%;
               background: var(--theme-4gradient-bar);

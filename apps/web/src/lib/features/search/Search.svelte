@@ -174,7 +174,7 @@
 
   <!-- Active Engine Status Pill Banner (3D Metric Card) -->
   <div
-    class="metric-card-3d rounded-[5px] p-4 border flex flex-wrap items-center justify-between gap-4"
+    class="metric-card-3d rounded-[5px] p-6 border flex flex-wrap items-center justify-between gap-4"
     style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));"
   >
     <div class="flex items-center gap-3">
@@ -214,7 +214,7 @@
   <!-- Diagnostics Drawer (3D Metric Card) -->
   {#if showDiagnostics}
     <div
-      class="metric-card-3d rounded-[5px] p-5 border space-y-4 animate-in fade-in duration-200"
+      class="metric-card-3d rounded-[5px] p-6 border space-y-4 animate-in fade-in duration-200"
       style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));"
     >
       <div class="flex items-center justify-between border-b pb-3" style="border-color: var(--color-border);">
@@ -379,7 +379,7 @@
       <div class="space-y-3">
         {#each searchResults as item (item.citation_id)}
           <div
-            class="metric-card-3d rounded-[5px] p-5 border relative group transition-all"
+            class="metric-card-3d rounded-[5px] p-6 border relative group transition-all"
             style="border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border));"
           >
             <div class="flex items-start justify-between gap-4">
@@ -467,7 +467,7 @@
   {:else if !isLoading && !searchError}
     <!-- Empty Initial State Card (3D Metric Card) -->
     <div
-      class="metric-card-3d rounded-[5px] p-12 border text-center space-y-4"
+      class="metric-card-3d rounded-[5px] py-12 px-6 border text-center space-y-4"
       style="border-color: color-mix(in srgb, var(--theme-grad-1) 20%, var(--color-border));"
     >
       <div class="w-16 h-16 rounded-[3px] mx-auto flex items-center justify-center border" style="background-color: var(--color-primary-glow); border-color: var(--color-primary); color: var(--color-primary);">

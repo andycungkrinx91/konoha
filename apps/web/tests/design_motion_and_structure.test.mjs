@@ -98,6 +98,60 @@ const adaptersTs = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/api/adapters.
 
 assert.ok(tokensCss.includes('--glass-overlay-bg') && tokensCss.includes('--glass-dock-bg'));
 assert.ok(tokensCss.includes('--am-canvas') && tokensCss.includes('--am-raise') && tokensCss.includes('Gabarito') && tokensCss.includes('Onest'), 'Design tokens must implement Atmosphere soft-clay material system & Gabarito/Onest typography');
+assert.ok(tokensCss.includes('--am-page-gap: 1.5rem') && tokensCss.includes('--am-card-pad: 1.5rem'), 'Standardized console layout rhythm tokens must be defined');
+
+// Cross-page content-box consistency: all top-level console pages share 24px (space-y-6) rhythm without nested max-w-7xl wrappers
+const hasConsistentPageShell = (src) => {
+  const tmpl = src.replace(/^[\s\S]*<\/script>/, '').replace(/<svelte:window[\s\S]*?\/>/g, '');
+  const m = tmpl.match(/<div\s+[^>]*class="([^"]+)"/);
+  return Boolean(m && /\bspace-y-6\b/.test(m[1]) && !/\bmax-w-7xl\b/.test(m[1])) && !/<div[^>]*class="[^"]*\bspace-y-8\b/.test(tmpl);
+};
+
+assert.equal(hasConsistentPageShell('<script></script><div class="space-y-8 w-full">'), false, 'Layout consistency check must reject divergent space-y-8 roots');
+assert.equal(hasConsistentPageShell('<script></script><div class="space-y-6 max-w-7xl mx-auto px-4 lg:px-8 py-6">'), false, 'Layout consistency check must reject nested max-w-7xl double-padding');
+
+for (const featureRel of [
+  'components/Dashboard.svelte',
+  'components/AgentActivity.svelte',
+  'lib/features/agents/Agents.svelte',
+  'lib/features/bridges/Bridges.svelte',
+  'lib/features/clients/Clients.svelte',
+  'lib/features/code/CodeIntel.svelte',
+  'lib/features/context/Context.svelte',
+  'lib/features/detector/Detector.svelte',
+  'lib/features/docs/DocsView.svelte',
+  'lib/features/doctor/Doctor.svelte',
+  'lib/features/persona/Persona.svelte',
+  'lib/features/remote/RemoteAccess.svelte',
+  'lib/features/savings/Savings.svelte',
+  'lib/features/search/Search.svelte',
+  'lib/features/settings/SettingsView.svelte',
+  'lib/features/skills/Skills.svelte',
+  'lib/features/tasks/Tasks.svelte',
+  'lib/features/studio3d/Tools3DSetup.svelte',
+  'lib/features/studio3d/Model3DDesign.svelte'
+]) {
+  const fSrc = fs.readFileSync(path.join(SRC_ROOT, featureRel), 'utf8');
+  assert.ok(hasConsistentPageShell(fSrc), `Console view ${featureRel} must use canonical space-y-6 shell without nested max-w-7xl container`);
+}
+const activitySrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AgentActivity.svelte'), 'utf8');
+assert.ok(activitySrc.includes('items-stretch') && !activitySrc.includes('gap-6 items-start'), 'AgentActivity split grid must stretch columns to equal height');
+assert.ok(tokensCss.includes('--content-max-width: 80rem') && layoutSrc.includes('console-content-container') && layoutSrc.includes('isCustomLayoutRoute'), 'Layout must keep 80rem console container with explicit custom opt-out routes');
+
+// Zero hidden/empty catch blocks in audited SSE/3D/Docs/Layout components
+const hasEmptyCatch = (src) => /\bcatch\s*(?:\([^)]*\))?\s*\{\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)?\s*\}/.test(src);
+assert.equal(hasEmptyCatch('try { foo(); } catch (_) {}'), true, 'Silent-catch check must flag empty catch blocks');
+for (const guardedRel of [
+  'lib/features/studio3d/Model3DDesign.svelte',
+  'lib/features/docs/DocsView.svelte',
+  'routes/+layout.svelte',
+  'components/AgentActivity.svelte'
+]) {
+  const gSrc = fs.readFileSync(path.join(SRC_ROOT, guardedRel), 'utf8');
+  assert.equal(hasEmptyCatch(gSrc), false, `${guardedRel} must handle errors explicitly without empty catch blocks`);
+}
+const model3dSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/Model3DDesign.svelte'), 'utf8');
+assert.ok(model3dSrc.includes('EventSource.CLOSED') && model3dSrc.includes('onRefined={handleRefinedAsset}'), 'Model3DDesign must reset on permanent SSE close and reuse handleRefinedAsset');
 assert.ok(surfacesCss.includes('.glass-overlay') && surfacesCss.includes('.glass-dock'));
 assert.ok(surfacesCss.includes('main select option'), '4-color gradient system must style select/option controls');
 assert.ok(motionCss.includes('@starting-style') && motionCss.includes('::view-transition-new(konoha-stage)'));

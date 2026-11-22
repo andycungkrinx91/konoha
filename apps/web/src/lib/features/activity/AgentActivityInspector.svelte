@@ -33,10 +33,10 @@
   });
 </script>
 
-<div class="xl:col-span-4 space-y-4">
+<div class="xl:col-span-4 flex flex-col gap-6">
   {#if selectedNode}
     <div
-      class="glass-card-3d p-5 rounded-[5px] border space-y-4"
+      class="glass-card-3d p-6 rounded-[5px] border space-y-4"
       style="border-color: var(--color-border);"
       data-testid="activity-node-inspector"
       in:fly={{ y: 10, duration: reducedMotion ? 0 : 220 }}
@@ -128,7 +128,7 @@
     </div>
   {/if}
 
-  <div class="glass-card-3d p-5 rounded-[5px] border space-y-3" style="border-color: var(--color-border);">
+  <div class="glass-card-3d p-6 rounded-[5px] border space-y-3 flex-1" style="border-color: var(--color-border);">
     <div class="flex items-center justify-between">
       <h3 class="text-xs font-black uppercase tracking-wider" style="color: var(--color-text);">Live MCP Execution Stream</h3>
       <span class="text-[10px] font-mono" style="color: var(--color-text-muted);">

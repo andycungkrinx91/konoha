@@ -253,7 +253,7 @@
 
 <svelte:window onkeydown={handleModalKeydown} />
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroBadgeIcon()}
     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z" />
@@ -328,7 +328,7 @@
 
   {#if activeTab === "memories"}
   <!-- Filter & Search Controls -->
-  <div class="metric-card-3d rounded-[5px] p-5 border space-y-4" style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));">
+  <div class="metric-card-3d rounded-[5px] p-6 border space-y-4" style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));">
     <div class="flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
       <!-- Agent Filter Tabs -->
       <div class="flex items-center gap-1.5 overflow-x-auto pb-2 md:pb-0 scrollbar-none">
@@ -392,7 +392,7 @@
   {#if loading}
     <NinjaLoader message="Loading persona memories…" />
   {:else if memories.length === 0}
-    <div class="metric-card-3d p-12 text-center rounded-[3px] border border-dashed theme-border-strong-b" style="border-color: var(--color-border);">
+    <div class="metric-card-3d py-12 px-6 text-center rounded-[3px] border border-dashed theme-border-strong-b" style="border-color: var(--color-border);">
       <p class="text-sm font-bold theme-text">No persona memories found.</p>
       <p class="text-xs font-semibold theme-text-secondary mt-1">Use the "Add Memory" button to save rules or learnings.</p>
     </div>
@@ -401,7 +401,7 @@
     <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
       {#each memories as m}
         <div
-          class="metric-card-3d rounded-[5px] p-5 border flex flex-col justify-between"
+          class="metric-card-3d rounded-[5px] p-6 border flex flex-col justify-between h-full"
           style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));"
         >
           <div class="space-y-3">
@@ -451,7 +451,7 @@
 {/if}
 
 {#if activeTab === "soul"}
-  <div class="space-y-8">
+  <div class="space-y-6">
     {#if loadingSoul && !soulData}
       <div class="flex items-center justify-center py-16 theme-text-secondary text-sm font-semibold">
         <div class="flex items-center gap-3">
@@ -476,7 +476,7 @@
 
       <!-- Ninja's Soul Creed Card (3D Luxury Plaque) -->
       <div
-        class="metric-card-3d rounded-[5px] p-6 sm:p-8 border space-y-4"
+        class="metric-card-3d rounded-[5px] p-6 border space-y-4"
         style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));"
       >
         <div class="flex items-center gap-2 text-xs font-black tracking-wider uppercase text-status-warning">
@@ -497,7 +497,7 @@
 
       <!-- Universal i-have-adhd Doctrine Banner -->
       <div
-        class="metric-card-3d rounded-[5px] p-5 border flex items-start gap-3.5"
+        class="metric-card-3d rounded-[5px] p-6 border flex items-start gap-3.5"
         style="border-color: color-mix(in srgb, var(--theme-grad-3) 28%, var(--color-border));"
       >
         <div class="w-9 h-9 rounded-[3px] flex items-center justify-center shrink-0 shadow-xs text-white" style="background: var(--theme-4gradient);">
@@ -529,7 +529,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {#each (soulData.tenets || []) as tenet, idx}
             <div
-              class="metric-card-3d rounded-[5px] p-5 border flex flex-col justify-between space-y-3"
+              class="metric-card-3d rounded-[5px] p-6 border flex flex-col justify-between space-y-3 h-full"
               style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));"
             >
               <div class="space-y-2">
@@ -564,7 +564,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {#each Object.entries(soulData.archetypes || {}) as [key, arch]}
             <div
-              class="metric-card-3d rounded-[5px] p-5 border flex flex-col justify-between space-y-4"
+              class="metric-card-3d rounded-[5px] p-6 border flex flex-col justify-between space-y-4 h-full"
               style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));"
             >
               <div class="space-y-3">

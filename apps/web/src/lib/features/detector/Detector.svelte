@@ -177,7 +177,7 @@
 
   {#if result && !result.error}
     <!-- Score panel (3D AI Fingerprint Analysis) -->
-    <div class="metric-card-3d p-6 lg:p-8 rounded-3xl border" style="border-color: color-mix(in srgb, var(--theme-grad-1) 30%, var(--color-border));">
+    <div class="metric-card-3d p-6 rounded-3xl border" style="border-color: color-mix(in srgb, var(--theme-grad-1) 30%, var(--color-border));">
       <div class="flex flex-col lg:flex-row lg:items-center gap-8">
         <div class="flex items-center gap-5">
           <div class="relative w-28 h-28 shrink-0">

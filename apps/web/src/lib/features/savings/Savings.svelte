@@ -74,7 +74,7 @@
   onMount(loadSavings);
 </script>
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroDesc()}
     Comprehensive token reduction telemetry from the <strong>Konoha FTS5 Database</strong> (bounded file &amp; skill reads). Full parity with <code class="px-1.5 py-0.5 rounded theme-bg-soft theme-text font-mono text-xs">konoha savings</code> in TUI.
   {/snippet}
@@ -138,7 +138,7 @@
       </div>
 
       <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4 perspective-container">
-        <div class="metric-card-3d p-5 rounded-2xl border transition-all" style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));">
+        <div class="metric-card-3d p-6 rounded-2xl border transition-all h-full flex flex-col justify-between" style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-1">
             <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Today</div>
             <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-1);"></span>
@@ -151,7 +151,7 @@
           </div>
         </div>
 
-        <div class="metric-card-3d p-5 rounded-2xl border transition-all" style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));">
+        <div class="metric-card-3d p-6 rounded-2xl border transition-all h-full flex flex-col justify-between" style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-1">
             <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Last 7 Days</div>
             <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-2);"></span>
@@ -164,7 +164,7 @@
           </div>
         </div>
 
-        <div class="metric-card-3d p-5 rounded-2xl border transition-all" style="border-color: color-mix(in srgb, var(--theme-grad-3) 28%, var(--color-border));">
+        <div class="metric-card-3d p-6 rounded-2xl border transition-all h-full flex flex-col justify-between" style="border-color: color-mix(in srgb, var(--theme-grad-3) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-1">
             <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">All Time</div>
             <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-3);"></span>
@@ -189,7 +189,7 @@
     </div>
 
     <!-- Section 1: Konoha MCP Savings -->
-    <div class="space-y-5">
+    <div class="space-y-6">
       <div class="flex items-center justify-between">
         <div>
           <h3 class="text-lg font-black flex items-center gap-2" style="color: var(--color-text);">

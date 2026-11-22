@@ -76,7 +76,7 @@
   onMount(loadClients);
 </script>
 
-<div class="space-y-8 w-full">
+<div class="space-y-6 w-full">
   {#snippet heroBadgeIcon()}
     <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
       <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -94,7 +94,7 @@
   {/snippet}
 
   {#snippet heroStats()}
-    <div class="glass-card-3d px-4 py-3 rounded-[5px] border text-center" style="background: var(--color-surface); border-color: var(--color-border);">
+    <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Supported Clients</div>
       <div class="text-xl font-black text-action-primary">
         {#if loading && clientCount === 0}
@@ -104,7 +104,7 @@
         {/if}
       </div>
     </div>
-    <div class="glass-card-3d px-4 py-3 rounded-[5px] border text-center" style="background: var(--color-surface); border-color: var(--color-border);">
+    <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Connected</div>
       <div class="text-xl font-black text-[var(--theme-success)]">
         {#if loading && clientCount === 0}

@@ -17,7 +17,7 @@
 <section
   use:motionReveal={{ y: 18, duration: 460, staggerSelector: '.ninja-squad-card', staggerMs: 42 }}
   data-testid="dashboard-ninja-squad-stage"
-  class="glass-card-3d p-5 sm:p-6 relative overflow-hidden"
+  class="glass-card-3d p-6 h-full flex flex-col justify-between relative overflow-hidden"
 >
   <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
     <div class="space-y-1">

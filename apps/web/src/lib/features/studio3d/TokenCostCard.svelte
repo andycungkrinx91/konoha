@@ -10,7 +10,7 @@
 </script>
 
 <div
-  class="glass-card-3d p-4 rounded-[5px] border border-[var(--color-border)]"
+  class="glass-card-3d p-6 rounded-3xl border border-[var(--color-border)]"
   style="background-color: var(--color-surface);"
 >
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[var(--color-border)]">

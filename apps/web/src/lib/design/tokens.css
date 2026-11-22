@@ -4,6 +4,9 @@
   --content-max-width: 80rem;
   --content-gutter: 2rem;
   --content-gutter-mobile: 1rem;
+  --am-page-gap: 1.5rem;
+  --am-card-pad: 1.5rem;
+  --am-grid-gap: 1.5rem;
 
   /* Atmosphere typography scale (Gabarito display + Onest body + JetBrains Mono) */
   --font-display: 'Gabarito', 'Avenir Next', system-ui, sans-serif;

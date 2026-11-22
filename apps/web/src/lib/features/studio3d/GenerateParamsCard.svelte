@@ -12,14 +12,7 @@
     isUploadingImage = false,
     targetPolycount = $bindable(12000),
     textureResolution = $bindable(2048),
-    outputSize = $bindable({
-      width: 1024,
-      height: 576,
-      aspect_ratio: '16:9',
-      orientation: 'landscape',
-      long_edge: 1024,
-      source: 'preset'
-    }),
+    outputSize = $bindable({ width: 1024, height: 576, aspect_ratio: '16:9', orientation: 'landscape', long_edge: 1024, source: 'preset' }),
     outputSizeWarning = null,
     resolvedArchetype = null,
     archetypeMode = null,
@@ -47,6 +40,15 @@
     modelsCatalog.filter((m) => !(m.group === '9router' || m.source === '9router' || /^9router/i.test(m.id || '')))
   );
 
+  function persistSelectedModel(val: string) {
+    if (typeof window === 'undefined') return;
+    try {
+      localStorage.setItem('konoha_3d_selected_model', val);
+    } catch (err) {
+      console.warn('[3D GenerateParams] Could not persist selected model:', err);
+    }
+  }
+
   function handleModelSelect(val) {
     if (val === '__custom__') {
       isCustom = true;
@@ -54,22 +56,14 @@
     } else {
       isCustom = false;
       selectedModel = val;
-      if (typeof window !== 'undefined') {
-        try {
-          localStorage.setItem('konoha_3d_selected_model', val);
-        } catch (_) {}
-      }
+      persistSelectedModel(val);
     }
   }
 
   function handleCustomModelCommit() {
     const trimmed = customModelValue.trim();
     selectedModel = trimmed;
-    if (typeof window !== 'undefined') {
-      try {
-        localStorage.setItem('konoha_3d_selected_model', trimmed);
-      } catch (_) {}
-    }
+    persistSelectedModel(trimmed);
   }
 
   function selectQualityLevel(level) {

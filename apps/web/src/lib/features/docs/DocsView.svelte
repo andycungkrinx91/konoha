@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '#lib/shared/api/index.ts';
+  import { toast } from '#lib/state/toast.svelte.ts';
   import { motionReveal } from '#lib/shared/motion/index.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import GlassSurface from '#lib/shared/ui/GlassSurface.svelte';
@@ -17,56 +18,78 @@
   let isSearching = $state(false);
   let liveSkillsCount = $state(null);
   let activeSection = $state('overview');
+  let docsError = $state('');
+
+  function reportDocsError(scope: string, err: unknown) {
+    const detail = err instanceof Error ? err.message : String(err);
+    console.error(`[Docs] ${scope}:`, err);
+    const msg = `${scope}: ${detail}`;
+    docsError = docsError && !docsError.includes(msg) ? `${docsError} | ${msg}` : msg;
+    toast.error(msg);
+  }
 
   onMount(async () => {
+    docsError = '';
     try {
       health = await api.get('/api/v1/health');
       if (health && typeof health.skills_count === 'number') {
         liveSkillsCount = health.skills_count;
       }
-    } catch (_) {}
+    } catch (err) {
+      reportDocsError('Health metadata failed', err);
+    }
 
     try {
       const agentsRes = await api.get('/api/v1/agents');
       if (Array.isArray(agentsRes) && agentsRes.length > 0) liveAgents = agentsRes;
-    } catch (_) {}
+    } catch (err) {
+      reportDocsError('Agents metadata failed', err);
+    }
 
     try {
       const docsRes = await api.get('/api/v1/skills?type=documentation&limit=100');
       if (Array.isArray(docsRes) && docsRes.length > 0) liveDocs = docsRes;
-    } catch (_) {}
+    } catch (err) {
+      reportDocsError('Documentation catalog failed to load', err);
+    }
   });
 
   async function searchDocs(q) {
     docQuery = q;
+    docsError = '';
     if (!q.trim()) {
       try {
         const docsRes = await api.get('/api/v1/skills?type=documentation&limit=100');
         if (Array.isArray(docsRes)) liveDocs = docsRes;
-      } catch (_) {}
+      } catch (err) {
+        reportDocsError('Failed to reload documentation list', err);
+      }
       return;
     }
     isSearching = true;
     try {
       const res = await api.get(`/api/v1/skills?q=${encodeURIComponent(q)}&type=documentation&limit=50`);
       if (Array.isArray(res)) liveDocs = res;
-    } catch (_) {
+    } catch (err) {
+      reportDocsError('Documentation search failed', err);
     } finally {
       isSearching = false;
     }
   }
 
   async function viewDoc(doc) {
+    docsError = '';
     try {
       const full = await api.get(`/api/v1/skills/${encodeURIComponent(doc.name)}`);
       selectedDoc = full;
-    } catch (_) {
+    } catch (err) {
+      reportDocsError(`Failed to fetch full document "${doc?.name || 'unknown'}"`, err);
       selectedDoc = doc;
     }
   }
 </script>
 
-<div class="space-y-4 lg:h-[calc(100vh-7.5rem)] lg:flex lg:flex-col" use:motionReveal={{ y: 10, duration: 260 }}>
+<div class="space-y-6 lg:h-[calc(100vh-7.5rem)] lg:flex lg:flex-col" use:motionReveal={{ y: 10, duration: 260 }}>
   {#snippet heroBadgeIcon()}
     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
       <path stroke-linecap="round" stroke-linejoin="round" d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253" />
@@ -81,6 +104,13 @@
   />
 
   <DocsDriftBanner />
+
+  {#if docsError}
+    <div role="alert" class="p-4 rounded-2xl border badge-status badge-status-danger text-xs font-semibold flex items-center justify-between gap-3">
+      <span>{docsError}</span>
+      <button type="button" onclick={() => { docsError = ''; }} class="underline font-bold cursor-pointer shrink-0">Dismiss</button>
+    </div>
+  {/if}
 
   <nav aria-label="Mobile document sections" class="lg:hidden flex gap-2 overflow-x-auto pb-1 no-scrollbar">
     {#each DOC_SECTIONS as s}
