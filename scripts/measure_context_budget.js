@@ -233,7 +233,10 @@ function main() {
   if (process.argv.includes('--check')) {
     const assert = require('assert');
     const { manifest, contractHead, skillEntry } = report.constant;
-    assert.ok(manifest.bytes <= 30000, `manifest is ${manifest.bytes} B, over the 30000 B wire budget`);
+    // 32000 B: raised from 30000 on 2026-11-22 when `diagram_export` joined the
+    // served surface (dual diagram output feature). Measured 31,428 B at that
+    // commit, so the headroom is deliberate but small.
+    assert.ok(manifest.bytes <= 32000, `manifest is ${manifest.bytes} B, over the 32000 B wire budget`);
     assert.ok(contractHead.bytes <= 1200, `worst contract head is ${contractHead.bytes} B, over the 1200 B budget`);
     assert.ok(skillEntry.bytes <= skillEntry.cap, `konoha/SKILL.md is ${skillEntry.bytes} B, over the ${skillEntry.cap} B digest`);
     console.log(`✓ budget check: manifest ${manifest.bytes} B, contract head ${contractHead.bytes} B, skill entry ${skillEntry.bytes} B`);
