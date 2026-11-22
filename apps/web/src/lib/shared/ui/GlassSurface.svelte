@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   /**
    * GlassSurface.svelte — Contrast-checked glassmorphism container.
    * Variants: "card" | "frost" | "overlay" | "dock"

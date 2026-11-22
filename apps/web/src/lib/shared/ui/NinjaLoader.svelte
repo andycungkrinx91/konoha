@@ -1,12 +1,12 @@
-<script>
+<script lang="ts">
   /**
    * NinjaLoader.svelte — Randomized Shinobi loading state inside an Atmosphere sculptural clay stage.
    * Displays a randomly selected ninja model on every mount / loading transition with anime choreography.
    */
   import { onMount } from 'svelte';
   import { fade, scale } from 'svelte/transition';
-  import { pickRandomNinja } from './ninjaRoster.js';
-  import { motionDuration, animeEntrance } from '#lib/shared/motion/index.js';
+  import { pickRandomNinja } from './ninjaRoster.ts';
+  import { motionDuration, animeEntrance } from '#lib/shared/motion/index.ts';
 
   let {
     message = 'Synchronizing Konoha chakra streams…',

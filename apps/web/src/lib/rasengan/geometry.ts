@@ -250,7 +250,7 @@ export function makeRasenshuriken(config) {
       '/rasenshuriken/scene.gltf',
       (gltf) => handleGltfLoaded(gltf, config, rasenshurikenGroup),
       undefined,
-      (err) => {
+      (err: any) => {
         console.warn('Rasenshuriken glTF loading fallback:', err?.message || err);
       }
     );

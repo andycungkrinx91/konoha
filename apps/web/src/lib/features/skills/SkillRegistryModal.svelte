@@ -1,18 +1,18 @@
-<script>
+<script lang="ts">
   let {
     registryQuery = $bindable(""),
+    selectedAgentToEmbed = $bindable(""),
     registryError = null,
     installingSkill = null,
     open = false,
     onclose,
     oninput,
     isinstalled,
-    oninstall
-  ,
+    oninstall,
     handleRegistrySearchInput,
     registryLoading,
     registryResults
-  } = $props();
+  }: Record<string, any> = $props();
 </script>
 
 {#if open}

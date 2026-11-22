@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { apiRequest } from '#lib/shared/api/index.js';
+  import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import TokenCostCard from './TokenCostCard.svelte';
@@ -553,6 +553,6 @@
     currentAssetId = newAssetId;
     currentGlbUrl = `/api/v1/3d/assets/${newAssetId}/download/glb`;
     liveKey += 1;
-    fetchAssets();
+    loadRecentAssets();
   }}
 />

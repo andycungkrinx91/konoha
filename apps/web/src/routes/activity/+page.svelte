@@ -1,5 +1,5 @@
-<script>
-  import { AgentActivity } from "#lib/features/activity/index.js";
+<script lang="ts">
+  import { AgentActivity } from "#lib/features/activity/index.ts";
 </script>
 
 <AgentActivity />

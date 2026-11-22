@@ -1,10 +1,10 @@
-<script>
+<script lang="ts">
   /**
    * Refine (fork) panel: takes a user edit prompt and forks a brand-new asset from
    * `assetId` via POST /api/v1/3d/assets/:assetId/refine. The parent asset is read only,
    * so the new asset id is reported upward for selection instead of replacing the parent.
    */
-  import { apiRequest } from '#lib/shared/api/index.js';
+  import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
 
   let {

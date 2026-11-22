@@ -1,9 +1,9 @@
-<script>
+<script lang="ts">
   import { onMount, onDestroy } from 'svelte';
   import * as THREE from 'three';
   import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
   import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-  import { ensureValidToken } from '#lib/shared/api/index.js';
+  import { ensureValidToken } from '#lib/shared/api/index.ts';
 
   let {
     glbUrl = null,

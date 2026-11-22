@@ -46,7 +46,11 @@ export async function ensureValidToken() {
 }
 
 export class ApiError extends Error {
-  constructor(message, status, data, errorId) {
+  status: number;
+  data: any;
+  errorId: string;
+
+  constructor(message: string, status: number, data: any = null, errorId?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
@@ -113,7 +117,7 @@ async function parseResponseBody(res) {
   }
 }
 
-export async function apiRequest(endpoint, options = {}) {
+export async function apiRequest(endpoint: string, options: RequestInit & { _retried?: boolean } = {}): Promise<any> {
   attachOnlineRecoveryListener();
 
   const token = await ensureValidToken();
@@ -151,12 +155,12 @@ export async function apiRequest(endpoint, options = {}) {
 }
 
 export const api = {
-  get: (url, opts = {}) => apiRequest(url, { ...opts, method: 'GET' }),
-  post: (url, body) => apiRequest(url, { method: 'POST', body: JSON.stringify(body) }),
-  put: (url, body) => apiRequest(url, { method: 'PUT', body: JSON.stringify(body) }),
-  patch: (url, body) => apiRequest(url, { method: 'PATCH', body: JSON.stringify(body) }),
-  delete: (url, body) => apiRequest(url, { method: 'DELETE', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }),
-  del: (url, body) => apiRequest(url, { method: 'DELETE', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
+  get: (url: string, opts: RequestInit = {}) => apiRequest(url, { ...opts, method: 'GET' }),
+  post: (url: string, body?: unknown) => apiRequest(url, { method: 'POST', body: JSON.stringify(body) }),
+  put: (url: string, body?: unknown) => apiRequest(url, { method: 'PUT', body: JSON.stringify(body) }),
+  patch: (url: string, body?: unknown) => apiRequest(url, { method: 'PATCH', body: JSON.stringify(body) }),
+  delete: (url: string, body?: unknown) => apiRequest(url, { method: 'DELETE', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }),
+  del: (url: string, body?: unknown) => apiRequest(url, { method: 'DELETE', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
 };
 
 async function readJson(res) {
@@ -220,10 +224,13 @@ async function csrfHeaders() {
   };
 }
 
-export async function changePassword(currentPassword, newPassword, confirmPassword) {
+export async function changePassword(currentPassword: string, newPassword: string, confirmPassword?: string) {
   let res;
   try {
-    const payload = { current_password: currentPassword, new_password: newPassword };
+    const payload: { current_password: string; new_password: string; confirm_password?: string } = {
+      current_password: currentPassword,
+      new_password: newPassword
+    };
     if (typeof confirmPassword === 'string') {
       payload.confirm_password = confirmPassword;
     }

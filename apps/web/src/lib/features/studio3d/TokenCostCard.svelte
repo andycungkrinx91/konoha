@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   let { telemetry = {}, period = 'today', periods = [], loading = false, onSelectPeriod = () => {} } = $props();
 
   function formatCount(value) {

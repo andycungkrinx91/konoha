@@ -1,10 +1,10 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "#lib/shared/api/index.js";
+  import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
-  import { uiState } from "#lib/state/uiState.svelte.js";
-  import { useScrollLock } from "#lib/scrollLock.svelte.js";
+  import { uiState } from "#lib/state/uiState.svelte.ts";
+  import { useScrollLock } from "#lib/scrollLock.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
   import SkillRegistryGrid from "./SkillRegistryGrid.svelte";
   import SkillDetailColumn from "./SkillDetailColumn.svelte";
@@ -301,7 +301,7 @@
   function handleRegistrySearchInput() {
     clearTimeout(registryDebounceTimer);
     registryDebounceTimer = setTimeout(() => {
-      searchRegistrySkills();
+      searchRegistrySkills(registryQuery);
     }, 300);
   }
 

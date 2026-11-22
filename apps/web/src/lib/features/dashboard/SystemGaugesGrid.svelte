@@ -1,6 +1,6 @@
-<script>
-  import { createMetricTween } from '#lib/shared/motion/index.js';
-  import { formatBytes, formatUptime, ringStroke } from './dashboardFormatters.js';
+<script lang="ts">
+  import { createMetricTween } from '#lib/shared/motion/index.ts';
+  import { formatBytes, formatUptime, ringStroke } from './dashboardFormatters.ts';
 
   let { metrics, rootDisk = null } = $props();
 

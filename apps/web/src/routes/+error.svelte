@@ -1,12 +1,12 @@
-<script>
+<script lang="ts">
   import { page } from '$app/state';
   import { goto, invalidateAll } from '$app/navigation';
   import { toast } from '#lib/state/toast.svelte.ts';
-  import { NINJA_ROSTER } from '#lib/shared/ui/ninjaRoster.js';
-  import { motionReveal, magneticHover, animeEntrance } from '#lib/shared/motion/index.js';
+  import { NINJA_ROSTER } from '#lib/shared/ui/ninjaRoster.ts';
+  import { motionReveal, magneticHover, animeEntrance } from '#lib/shared/motion/index.ts';
 
   const status = $derived(page.status || 500);
-  const errorObj = $derived(page.error || {});
+  const errorObj = $derived((page.error || {}) as { message?: string; error_id?: string });
   const errorMessage = $derived(errorObj.message || 'An unexpected error occurred');
   const errorId = $derived(errorObj.error_id || 'err_system');
 

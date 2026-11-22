@@ -1,5 +1,5 @@
 // Svelte 5 Runes State for Konoha Authentication & Password Policy
-import { getAuthStatus, login as apiLogin, changePassword as apiChangePassword, setupInitialPassword as apiSetupInitialPassword, resetPassword as apiResetPassword, logout as apiLogout } from '#lib/api.js';
+import { getAuthStatus, login as apiLogin, changePassword as apiChangePassword, setupInitialPassword as apiSetupInitialPassword, resetPassword as apiResetPassword, logout as apiLogout } from '#lib/api.ts';
 
 function createAuthState() {
   let isAuthenticated = $state(false);
@@ -60,7 +60,7 @@ function createAuthState() {
   }
 
   // Password changes invalidate all active sessions; local state resets to force clean login.
-  async function changePassword(currentPassword, newPassword, confirmPassword) {
+  async function changePassword(currentPassword: string, newPassword: string, confirmPassword?: string) {
     const result = await apiChangePassword(currentPassword, newPassword, confirmPassword);
     if (result && result.ok) {
       resetSession();

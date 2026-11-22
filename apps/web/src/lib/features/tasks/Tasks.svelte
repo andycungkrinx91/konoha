@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '#lib/shared/api/index.js';
+  import { api } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
 import { confirm } from '#lib/state/dialog.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
@@ -72,7 +72,7 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
         ? 'Complete Gate 2 sign-off to mark this task completed?'
         : 'Approve Gate 1 plan and resume execution in progress?',
       confirmText: actionLabel,
-      variant: 'primary'
+      variant: 'info'
     });
     if (!confirmed) return;
 

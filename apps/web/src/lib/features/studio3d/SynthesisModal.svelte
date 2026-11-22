@@ -1,5 +1,5 @@
-<script>
-  import { useScrollLock } from "#lib/scrollLock.svelte.js";
+<script lang="ts">
+  import { useScrollLock } from "#lib/scrollLock.svelte.ts";
     import RefinePanel from './RefinePanel.svelte';
 
   let {
@@ -12,10 +12,10 @@
     glbKey = 0,
     stats = { triangleCount: 0, vertexCount: 0, isWatertight: true },
     error = null,
-    onClose = () => {},
-    onRetry = () => {},
-    onRefined = () => {}
-  } = $props();
+    onClose = (() => {}) as (e?: any) => void,
+    onRetry = (() => {}) as (e?: any) => void,
+    onRefined = (() => {}) as (id: any) => void
+  }: Record<string, any> = $props();
 
   const radius = 52;
   const circumference = 2 * Math.PI * radius;

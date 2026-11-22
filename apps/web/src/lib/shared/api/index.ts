@@ -1,4 +1,4 @@
-import { api, apiRequest, initToken, ensureValidToken } from '../../api.js';
+import { api, apiRequest, initToken, ensureValidToken } from '../../api.ts';
 import { createKonohaApiAdapter, resolveApiBaseUrl } from './adapters.ts';
 
 const defaultTransport = {

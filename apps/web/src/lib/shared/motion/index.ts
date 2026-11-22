@@ -27,10 +27,38 @@ export function observeReducedMotion(onChange) {
   return () => mq.removeEventListener?.('change', handler);
 }
 
+export interface ChakraSpringOptions {
+  stiffness?: number;
+  damping?: number;
+}
+
+export interface MotionRevealOptions {
+  y?: number;
+  x?: number;
+  scale?: number;
+  duration?: number;
+  delay?: number;
+  staggerMs?: number;
+  staggerSelector?: string;
+  immediate?: boolean;
+}
+
+export interface AnimeEntranceOptions {
+  direction?: 'left' | 'right' | 'up' | 'down';
+  distance?: number;
+  duration?: number;
+  delay?: number;
+}
+
+export interface MagneticHoverOptions {
+  strength?: number;
+  lift?: number;
+}
+
 /**
  * Spring physics factory (Framer Motion spring equivalent powered by Svelte 5 Spring).
  */
-export function createChakraSpring(initial = { x: 0, y: 0, scale: 1 }, opts = {}) {
+export function createChakraSpring(initial = { x: 0, y: 0, scale: 1 }, opts: ChakraSpringOptions = {}) {
   return new Spring(initial, {
     stiffness: opts.stiffness ?? 0.22,
     damping: opts.damping ?? 0.68
@@ -50,7 +78,7 @@ export function createMetricTween(initial = 0, duration = 380) {
 /**
  * Svelte action: Framer Motion-style viewport/mount reveal with optional stagger children.
  */
-export function motionReveal(node, options = {}) {
+export function motionReveal(node: HTMLElement, options: MotionRevealOptions = {}) {
   if (typeof window === 'undefined' || prefersReducedMotion()) {
     node.style.opacity = '1';
     return {};
@@ -122,7 +150,7 @@ export function motionReveal(node, options = {}) {
 /**
  * Svelte action: Anime-film kinetic dash-in entrance for characters and hero panels.
  */
-export function animeEntrance(node, options = {}) {
+export function animeEntrance(node: HTMLElement, options: AnimeEntranceOptions = {}) {
   if (typeof window === 'undefined' || prefersReducedMotion() || typeof node.animate !== 'function') {
     return {};
   }
@@ -167,7 +195,7 @@ export function animeEntrance(node, options = {}) {
 /**
  * Svelte action: Magnetic spring hover & tactile tap feedback (Framer Motion whileHover/whileTap).
  */
-export function magneticHover(node, options = {}) {
+export function magneticHover(node: HTMLElement, options: MagneticHoverOptions = {}) {
   if (typeof window === 'undefined' || prefersReducedMotion()) {
     return {};
   }
@@ -262,7 +290,7 @@ export function registerViewTransitions(onNavigateFn) {
     if (navigation.from?.url?.pathname === navigation.to?.url?.pathname) {
       return;
     }
-    return new Promise((resolve) => {
+    return new Promise<void>((resolve) => {
       document.startViewTransition(async () => {
         resolve();
         await navigation.complete;

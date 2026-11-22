@@ -1,12 +1,12 @@
-<script>
+<script lang="ts">
   import { dialogManager } from "#lib/state/dialog.svelte.ts";
-  import { useScrollLock } from "#lib/scrollLock.svelte.js";
+  import { useScrollLock } from "#lib/scrollLock.svelte.ts";
 
   let dialogEl = $state(null);
 
   const current = $derived(dialogManager.current);
   const isConfirm = $derived(current?.type === "confirm");
-  const options = $derived(isConfirm ? current.options : null);
+  const options = $derived((isConfirm ? current?.options : null) as any);
   const isLoading = $derived(dialogManager.isLoading);
 
   useScrollLock(() => isConfirm);

@@ -1,5 +1,5 @@
-<script>
-  import { api } from '#lib/shared/api/index.js';
+<script lang="ts">
+  import { api } from '#lib/shared/api/index.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
 
   let mode = $state('website'); // 'website' | 'document'

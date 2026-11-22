@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   let {
     createName = $bindable(),
     createTitle = $bindable(),

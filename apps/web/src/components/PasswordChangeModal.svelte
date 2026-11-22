@@ -1,6 +1,6 @@
-<script>
-  import { authState } from '#lib/state/authState.svelte.js';
-  import { useScrollLock } from '#lib/scrollLock.svelte.js';
+<script lang="ts">
+  import { authState } from '#lib/state/authState.svelte.ts';
+  import { useScrollLock } from '#lib/scrollLock.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
 
   const MIN_PASSWORD_LENGTH = 8;

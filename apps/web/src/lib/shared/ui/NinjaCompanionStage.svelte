@@ -1,11 +1,11 @@
-<script>
+<script lang="ts">
   /**
    * NinjaCompanionStage.svelte — Atmosphere tactile clay companion keycap for route heroes & header.
    * Switches stance and cycles route shinobi partners on hover/tap with anime choreography.
    */
   import { page } from '$app/state';
-  import { getNinjasForRoute } from './ninjaRoster.js';
-  import { animeEntrance } from '#lib/shared/motion/index.js';
+  import { getNinjasForRoute } from './ninjaRoster.ts';
+  import { animeEntrance } from '#lib/shared/motion/index.ts';
 
   let { compact = false, showDuo = false } = $props();
 

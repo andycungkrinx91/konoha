@@ -1,8 +1,8 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { Spring } from 'svelte/motion';
-  import { api } from '#lib/shared/api/index.js';
-  import { observeReducedMotion } from '#lib/shared/motion/index.js';
+  import { api } from '#lib/shared/api/index.ts';
+  import { observeReducedMotion } from '#lib/shared/motion/index.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import AgentActivityInspector from '#lib/features/activity/AgentActivityInspector.svelte';
   import AgentActivityTable from '#lib/features/activity/AgentActivityTable.svelte';
@@ -16,7 +16,7 @@
     computeGraphPositions,
     computeSpiderLegs,
     formatRelativeTime
-  } from '#lib/features/activity/spiderLayout.js';
+  } from '#lib/features/activity/spiderLayout.ts';
 
   let { embedded = false } = $props();
 
@@ -143,7 +143,7 @@
     spiderY.set(CENTER_Y + (nextTarget.y - CENTER_Y) * 0.46, reducedMotion ? { instant: true } : undefined);
   }
 
-  function selectNode(node, e) {
+  function selectNode(node: any, e?: Event) {
     if (e) e.stopPropagation();
     selectedNodeId = node.id;
     spiderTargetNodeId = node.id;

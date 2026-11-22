@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { fade } from 'svelte/transition';
-  import { motionDuration } from '#lib/shared/motion/index.js';
+  import { motionDuration } from '#lib/shared/motion/index.ts';
   import SpiderCanvas from './SpiderCanvas.svelte';
   import AgentActivityInspector from './AgentActivityInspector.svelte';
 
@@ -24,20 +24,20 @@
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
     lastUpdated = null,
-    formatRelativeTime = (ts) => ts,
-    onSetFilterType = () => {},
-    onTriggerSpiderFlip = () => {},
-    onZoomIn = () => {},
-    onZoomOut = () => {},
-    onResetViewport = () => {},
-    onWheel = () => {},
-    onPointerDown = () => {},
-    onPointerMove = () => {},
-    onPointerUp = () => {},
-    onSelectNode = () => {},
-    onClose = () => {},
+    formatRelativeTime = (ts: any) => ts,
+    onSetFilterType = (() => {}) as (t: any) => void,
+    onTriggerSpiderFlip = (() => {}) as (e?: any) => void,
+    onZoomIn = (() => {}) as (e?: any) => void,
+    onZoomOut = (() => {}) as (e?: any) => void,
+    onResetViewport = (() => {}) as (e?: any) => void,
+    onWheel = (() => {}) as (e?: any) => void,
+    onPointerDown = (() => {}) as (e?: any) => void,
+    onPointerMove = (() => {}) as (e?: any) => void,
+    onPointerUp = (() => {}) as (e?: any) => void,
+    onSelectNode = (() => {}) as (n?: any) => void,
+    onClose = (() => {}) as (e?: any) => void,
     closeBtnRef = $bindable(null)
-  } = $props();
+  }: Record<string, any> = $props();
 </script>
 
 <div

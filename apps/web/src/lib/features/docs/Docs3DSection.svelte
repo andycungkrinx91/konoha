@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   const INPUT_MODES = [
     {
       name: 'Text-to-3D',

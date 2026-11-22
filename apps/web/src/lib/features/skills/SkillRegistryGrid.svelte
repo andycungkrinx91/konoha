@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   let {registryResults = [],
     installingSkill = null,
     oninstall,

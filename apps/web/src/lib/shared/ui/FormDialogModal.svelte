@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { dialogManager } from "#lib/state/dialog.svelte.ts";
-  import { useScrollLock } from "#lib/scrollLock.svelte.js";
+  import { useScrollLock } from "#lib/scrollLock.svelte.ts";
 
   let dialogEl = $state(null);
   let firstInputEl = $state(null);
@@ -16,7 +16,7 @@
 
   const current = $derived(dialogManager.current);
   const isForm = $derived(current?.type === "form");
-  const options = $derived(isForm ? current.options : null);
+  const options = $derived((isForm ? current?.options : null) as any);
   const isLoading = $derived(dialogManager.isLoading);
   const generalError = $derived(dialogManager.errorMessage);
 

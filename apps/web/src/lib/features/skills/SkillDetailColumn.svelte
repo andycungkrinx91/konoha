@@ -1,6 +1,7 @@
-<script>
-  let {selectedSkill = null,
-    bind:selectedAgentToEmbed,
+<script lang="ts">
+  let {
+    selectedSkill = null,
+    selectedAgentToEmbed = $bindable(""),
     activeTab = $bindable("content"),
     isEmbedding = false,
     searchQuery = "",
@@ -9,11 +10,10 @@
     ondelete,
     onembed,
     onunembed,
-    onregistry
-  ,
+    onregistry,
     skillDetailLoading,
     skills
-  } = $props();
+  }: Record<string, any> = $props();
 </script>
 
       <div class="lg:col-span-2">

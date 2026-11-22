@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   let {
     features = {},
     formatTokens = (v) => String(v || 0),

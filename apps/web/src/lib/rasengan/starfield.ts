@@ -76,7 +76,7 @@ export function makeCosmicUniverseStarfield(scene, orbTexture, isLight, hexColor
   };
 }
 
-export function makeEnvironment(scene, hexColors, isLight, options = {}) {
+export function makeEnvironment(scene, hexColors, isLight, options: Record<string, any> = {}) {
   if (options.transparent || isLight) return null;
 
   const floor = new THREE.Mesh(

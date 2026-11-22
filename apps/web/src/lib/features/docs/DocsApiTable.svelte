@@ -1,5 +1,5 @@
-<script>
-  import { API_ENDPOINTS } from './docsData.js';
+<script lang="ts">
+  import { API_ENDPOINTS } from './docsData.ts';
 </script>
 
 <section id="api" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">

@@ -1,7 +1,7 @@
-<script>
+<script lang="ts">
   import { page } from '$app/state';
   import { fade } from 'svelte/transition';
-  import { motionDuration, magneticHover } from '#lib/shared/motion/index.js';
+  import { motionDuration, magneticHover } from '#lib/shared/motion/index.ts';
 
   const DOCK_ITEMS = [
     {

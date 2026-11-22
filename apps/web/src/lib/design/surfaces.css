@@ -1,18 +1,12 @@
 /* Atmosphere Tactile Soft-Clay Surfaces, Keycaps, Carved Wells & 4-Color Gradients */
 
-/* Sculptural Raised Clay Card (22px radius, directional lighting, subtle 4-gradient seam) */
+/* Sculptural Raised Clay Card (22px radius, pure Atmosphere directional soft-clay lighting) */
 .glass-card-3d,
 .metric-card-3d {
   position: relative;
   border-radius: var(--am-radius-card) !important;
-  background:
-    linear-gradient(
-      145deg,
-      color-mix(in srgb, var(--theme-grad-1) 5%, var(--am-surface-top)) 0%,
-      var(--am-surface) 45%,
-      color-mix(in srgb, var(--theme-grad-4) 6%, var(--am-surface-bottom)) 100%
-    );
-  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 18%, var(--am-line-strong));
+  background: linear-gradient(180deg, var(--am-surface-top) 0%, var(--am-surface-bottom) 100%);
+  border: 1px solid var(--am-line-strong);
   box-shadow: var(--am-raise);
   will-change: transform, box-shadow;
   transform: translateZ(0);
@@ -23,28 +17,11 @@
   overflow: hidden;
 }
 
-.glass-card-3d::before,
-.metric-card-3d::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 18px;
-  right: 18px;
-  height: 2.5px;
-  border-radius: 0 0 999px 999px;
-  background: var(--theme-4gradient-bar);
-  opacity: 0.72;
-  pointer-events: none;
-  z-index: 4;
-}
-
 .glass-card-3d:hover,
 .metric-card-3d:hover {
   transform: translateY(-2px) translateZ(0);
-  box-shadow:
-    var(--am-raise-hover),
-    0 12px 30px -12px color-mix(in srgb, var(--theme-grad-1) 24%, transparent);
-  border-color: color-mix(in srgb, var(--theme-grad-2) 38%, var(--am-line-strong));
+  box-shadow: var(--am-raise-hover);
+  border-color: color-mix(in srgb, var(--theme-grad-2) 32%, var(--am-line-strong));
 }
 
 /* Atmosphere Carved Recessed Well (segmented controls, metric trays, input tracks) */
@@ -251,14 +228,16 @@
 .gradient-header { background: var(--theme-header-bg) !important; }
 .gradient-dock { background: var(--theme-dock-bg) !important; }
 
-/* Atmosphere Left-Rail Tactile Keycap Navigation Items */
+/* Atmosphere Left-Rail Tactile Clay Navigation Tiles */
 .gradient-sidemenu-item {
-  border-radius: 12px;
+  border-radius: 14px;
   border: 1px solid transparent;
+  position: relative;
   transition:
     transform var(--motion-press) var(--motion-ease-out),
     background var(--motion-fast) ease,
     box-shadow var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
     color var(--motion-fast) ease;
 }
 
@@ -271,18 +250,16 @@
 }
 
 .gradient-sidemenu-active {
-  background: var(--theme-4gradient) !important;
-  color: #ffffff !important;
-  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  background: linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%) !important;
+  color: var(--am-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 45%, var(--am-line-strong)) !important;
   box-shadow:
-    0 3px 0 color-mix(in srgb, var(--theme-grad-1) 70%, #0b0e14),
-    0 8px 18px -4px color-mix(in srgb, var(--theme-grad-2) 48%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.36) !important;
+    var(--am-well-sm),
+    inset 3px 0 0 var(--theme-grad-2) !important;
 }
 
 .gradient-sidemenu-active svg {
-  color: #ffffff !important;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
+  color: var(--theme-focus, var(--theme-grad-2)) !important;
 }
 
 .gradient-text {

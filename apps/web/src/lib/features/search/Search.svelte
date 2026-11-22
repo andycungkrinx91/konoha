@@ -1,7 +1,7 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { apiRequest } from '#lib/shared/api/index.js';
-  import { uiState } from '#lib/state/uiState.svelte.js';
+  import { apiRequest } from '#lib/shared/api/index.ts';
+  import { uiState } from '#lib/state/uiState.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { confirm } from '#lib/state/dialog.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';

@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   let { snapshot, spiderLegsCount = 8 } = $props();
 </script>
 

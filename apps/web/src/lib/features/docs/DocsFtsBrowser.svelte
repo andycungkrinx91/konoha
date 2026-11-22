@@ -1,16 +1,16 @@
-<script>
+<script lang="ts">
   import { fly, fade } from 'svelte/transition';
-  import { motionDuration } from '#lib/shared/motion/index.js';
+  import { motionDuration } from '#lib/shared/motion/index.ts';
 
   let {
     liveDocs = [],
     selectedDoc = null,
     docQuery = '',
     isSearching = false,
-    onSearch = () => {},
-    onViewDoc = () => {},
-    onCloseDoc = () => {}
-  } = $props();
+    onSearch = (() => {}) as (q: string) => void,
+    onViewDoc = (() => {}) as (doc: any) => void,
+    onCloseDoc = (() => {}) as (e?: any) => void
+  }: Record<string, any> = $props();
 </script>
 
 <section id="fts-docs" class="glass-card-3d p-6 lg:p-8 rounded-3xl border scroll-mt-6" style="border-color: var(--color-border);">

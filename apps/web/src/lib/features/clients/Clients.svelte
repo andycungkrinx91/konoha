@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { onMount } from "svelte";
-  import { api } from "#lib/shared/api/index.js";
+  import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
@@ -150,8 +150,9 @@
                     height="24"
                     loading="lazy"
                     onerror={(e) => {
-                      e.currentTarget.style.display = 'none';
-                      const fallback = e.currentTarget.nextElementSibling;
+                      const img = e.currentTarget as HTMLElement;
+                      img.style.display = 'none';
+                      const fallback = img.nextElementSibling as HTMLElement | null;
                       if (fallback) fallback.style.display = 'flex';
                     }}
                   />

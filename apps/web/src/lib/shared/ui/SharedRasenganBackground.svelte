@@ -1,4 +1,4 @@
-<script module>
+<script module lang="ts">
   export const backgroundScene = {
     instance: null,
     playImpact() {
@@ -17,10 +17,10 @@
   }
 </script>
 
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { themeState } from '#lib/state/themeState.svelte.js';
-  import { authState } from '#lib/state/authState.svelte.js';
+  import { themeState } from '#lib/state/themeState.svelte.ts';
+  import { authState } from '#lib/state/authState.svelte.ts';
 
   let canvasEl = $state(null);
   let scene = null;
@@ -57,7 +57,7 @@
     let resizeObserver = null;
 
     if (canvasEl) {
-      import('#lib/RasenganScene.js')
+      import('#lib/RasenganScene.ts')
         .then(({ RasenganScene }) => {
           if (disposed || !canvasEl) return;
           scene = new RasenganScene(canvasEl, {
@@ -109,14 +109,14 @@
   style="background: {!isAuthenticated && !isDark ? 'var(--bg-login, #ffffff)' : 'var(--am-canvas, var(--theme-bg))'};"
   aria-hidden="true"
 >
-  <!-- Soft Atmosphere directional ambient wash tinted subtly by active 4-gradient theme -->
+  <!-- Soft Atmosphere directional ambient wash (matte clay on console, subtle tint on login) -->
   <div
     class="absolute inset-0 z-0 pointer-events-none"
-    style="background: {isDark
-      ? 'radial-gradient(ellipse at 18% 12%, color-mix(in srgb, var(--theme-grad-1, #4f83ff) 14%, transparent) 0%, transparent 52%), radial-gradient(ellipse at 86% 84%, color-mix(in srgb, var(--theme-grad-4, #b18cff) 10%, transparent) 0%, transparent 54%)'
-      : !isAuthenticated
-        ? 'transparent'
-        : 'radial-gradient(ellipse at 14% 10%, color-mix(in srgb, var(--theme-grad-1, #0284c7) 7%, transparent) 0%, transparent 48%), radial-gradient(ellipse at 88% 88%, color-mix(in srgb, var(--theme-grad-4, #818cf8) 7%, transparent) 0%, transparent 50%)'};"
+    style="background: {isAuthenticated
+      ? 'transparent'
+      : isDark
+        ? 'radial-gradient(ellipse at 18% 12%, color-mix(in srgb, var(--theme-grad-1, #4f83ff) 11%, transparent) 0%, transparent 50%), radial-gradient(ellipse at 86% 84%, color-mix(in srgb, var(--theme-grad-4, #b18cff) 8%, transparent) 0%, transparent 52%)'
+        : 'transparent'};"
     aria-hidden="true"
   ></div>
 
@@ -124,7 +124,7 @@
   <canvas
     bind:this={canvasEl}
     class="absolute inset-0 w-full h-full block pointer-events-none z-0 transition-opacity duration-500"
-    style="opacity: {isDark ? 0.22 : 0.14};"
+    style="opacity: {isAuthenticated ? (isDark ? 0.06 : 0.05) : (isDark ? 0.18 : 0.12)};"
     aria-hidden="true"
   ></canvas>
 </div>

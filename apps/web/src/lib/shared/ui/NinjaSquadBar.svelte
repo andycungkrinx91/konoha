@@ -1,10 +1,10 @@
-<script>
+<script lang="ts">
   /**
    * NinjaSquadBar.svelte — Atmosphere tactile soft-clay 9-ninja anime-film stage for the Dashboard.
    * Showcases all 9 shinobi models on sculptural clay keycap pedestals with kinetic hover lunges.
    */
-  import { NINJA_ROSTER } from './ninjaRoster.js';
-  import { motionReveal, magneticHover } from '#lib/shared/motion/index.js';
+  import { NINJA_ROSTER } from './ninjaRoster.ts';
+  import { motionReveal, magneticHover } from '#lib/shared/motion/index.ts';
 
   let activeId = $state('01_sannin');
   let hoveredId = $state('');

@@ -1,5 +1,5 @@
-<script>
-  import { authState } from '#lib/state/authState.svelte.js';
+<script lang="ts">
+  import { authState } from '#lib/state/authState.svelte.ts';
   import PasswordChangeModal from '../../../components/PasswordChangeModal.svelte';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import { toast } from '#lib/state/toast.svelte.ts';

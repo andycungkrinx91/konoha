@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   let {
     modelsCatalog = [],
     qualityPreset = $bindable('normal'),
@@ -31,10 +31,10 @@
     requestedComputeMode = $bindable('auto'),
     computeModes = [],
     isGenerating = false,
-    onUploadImage = () => {},
-    onClearImage = () => {},
-    onGenerate = () => {}
-  } = $props();
+    onUploadImage = (() => {}) as (e: any) => void,
+    onClearImage = (() => {}) as (e?: any) => void,
+    onGenerate = (() => {}) as (e?: any) => void
+  }: Record<string, any> = $props();
 
   let activeLevel = $derived(qualityLevels.find((level) => level.id === qualityPreset) || null);
   let customModelValue = $state('');
@@ -146,8 +146,8 @@
     return { width: ensureEven(width), height: ensureEven(height) };
   }
 
-  function localResolveOutputSize(options = {}) {
-    const opts = options || {};
+  function localResolveOutputSize(options: Record<string, any> = {}) {
+    const opts: Record<string, any> = options || {};
     const isFinitePos = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
     if (isFinitePos(opts.width) && isFinitePos(opts.height) && opts.source === 'custom') {
       const width = ensureEven(opts.width);

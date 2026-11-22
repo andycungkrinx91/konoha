@@ -1,5 +1,5 @@
-<script>
-  import { VIEW_W, VIEW_H, CENTER_X, CENTER_Y, nodeTone } from './spiderLayout.js';
+<script lang="ts">
+  import { VIEW_W, VIEW_H, CENTER_X, CENTER_Y, nodeTone } from './spiderLayout.ts';
 
   let {
     isModal = false,
@@ -12,17 +12,17 @@
     panX = 0,
     panY = 0,
     isPanning = false,
-    spiderXVal = CENTER_X,
-    spiderYVal = CENTER_Y,
+    spiderXVal = CENTER_X as number,
+    spiderYVal = CENTER_Y as number,
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
-    onWheel = () => {},
-    onPointerDown = () => {},
-    onPointerMove = () => {},
-    onPointerUp = () => {},
-    onSelectNode = () => {},
-    onTriggerSpiderFlip = () => {}
-  } = $props();
+    onWheel = (() => {}) as (e: any) => void,
+    onPointerDown = (() => {}) as (e: any) => void,
+    onPointerMove = (() => {}) as (e: any) => void,
+    onPointerUp = (() => {}) as (e: any) => void,
+    onSelectNode = (() => {}) as (node: any) => void,
+    onTriggerSpiderFlip = (() => {}) as (e?: any) => void
+  }: Record<string, any> = $props();
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->

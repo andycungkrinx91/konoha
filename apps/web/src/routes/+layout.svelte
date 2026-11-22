@@ -1,16 +1,16 @@
-<script>
+<script lang="ts">
   import '../app.css';
   import { page, navigating } from '$app/state';
   import { onNavigate } from '$app/navigation';
   import { onMount } from 'svelte';
   import { fade, slide } from 'svelte/transition';
-  import { initToken, konohaApi } from '#lib/shared/api/index.js';
-  import { registerViewTransitions, motionDuration, magneticHover } from '#lib/shared/motion/index.js';
-  import { uiState } from '#lib/state/uiState.svelte.js';
-  import { themeState } from '#lib/state/themeState.svelte.js';
+  import { initToken, konohaApi } from '#lib/shared/api/index.ts';
+  import { registerViewTransitions, motionDuration, magneticHover } from '#lib/shared/motion/index.ts';
+  import { uiState } from '#lib/state/uiState.svelte.ts';
+  import { themeState } from '#lib/state/themeState.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { confirm, formDialog } from '#lib/state/dialog.svelte.ts';
-  import { authState } from '#lib/state/authState.svelte.js';
+  import { authState } from '#lib/state/authState.svelte.ts';
   import {
     ThemeSwitcher,
     BottomDock,
@@ -23,8 +23,8 @@
     NinjaCompanionStage,
     getNavSections,
     getNinjasForRoute
-  } from '#lib/shared/ui/index.js';
-  import { Login } from '#lib/features/auth/index.js';
+  } from '#lib/shared/ui/index.ts';
+  import { Login } from '#lib/features/auth/index.ts';
 
   let { children } = $props();
 
@@ -197,17 +197,15 @@
     ></div>
   {/if}
 
-  <!-- Atmosphere Tactile Clay LEFT Navigation Rail (Desktop left menu + Mobile slide drawer) -->
+  <!-- Atmosphere Floating Sculptural Clay LEFT Navigation Rail (exact 256px total desktop footprint: 14px margin + 242px rail) -->
   <aside
     data-testid="konoha-desktop-left-nav"
-    class="glass-frost flex-col shrink-0 transition-all duration-300 ease-in-out overflow-hidden border-r {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl konoha-drawer-enter lg:static lg:z-auto' : 'hidden lg:flex'} {isSidebarOpen ? 'lg:w-64 lg:opacity-100' : 'lg:w-0 lg:border-r-0 lg:opacity-0 lg:pointer-events-none'}"
+    class="glass-frost flex-col shrink-0 transition-all duration-300 ease-in-out overflow-hidden {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl konoha-drawer-enter border-r lg:static lg:z-auto lg:my-3.5 lg:ml-[14px] lg:w-[242px] lg:rounded-[26px] lg:border' : 'hidden lg:flex lg:rounded-[26px] lg:border'} {isSidebarOpen ? 'lg:w-[242px] lg:my-3.5 lg:ml-[14px] lg:opacity-100' : 'lg:w-0 lg:my-0 lg:ml-0 lg:border-0 lg:opacity-0 lg:pointer-events-none'}"
     style="background: var(--theme-sidebar-bg); border-color: var(--am-line-strong); color: var(--am-ink);"
   >
-    <div class="h-1 w-full shrink-0 animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
-
-    <div class="flex-1 overflow-y-auto scrollbar-thin w-64">
+    <div class="flex-1 overflow-y-auto scrollbar-thin w-full">
       <!-- Atmosphere Brand Keycap Header -->
-      <div class="px-4 py-3.5 border-b flex items-center justify-between sticky top-0 z-10" style="border-color: var(--am-line); background: var(--theme-sidebar-header-bg);">
+      <div class="px-3.5 py-3.5 border-b flex items-center justify-between sticky top-0 z-10" style="border-color: var(--am-line); background: var(--theme-sidebar-header-bg);">
         <a href="/dashboard" class="flex items-center gap-3 min-w-0 group">
           <div
             class="w-10 h-10 rounded-[14px] overflow-hidden flex items-center justify-center shrink-0 p-[2px] transition-transform duration-150 group-hover:-translate-y-0.5"
@@ -313,7 +311,7 @@
     </div>
 
     <!-- Active route Shinobi Sentry + Gateway Footer -->
-    <div class="p-3.5 border-t shrink-0 transition-colors duration-200 w-64" style="border-color: var(--am-line); background: var(--theme-sidebar-footer-bg);">
+    <div class="p-3 border-t shrink-0 transition-colors duration-200 w-full" style="border-color: var(--am-line); background: var(--theme-sidebar-footer-bg);">
       <div class="am-well flex items-center gap-2.5 mb-3 px-2.5 py-2">
         <img
           src={railNinja.frontSrc}
@@ -348,7 +346,7 @@
 
   <!-- Main Workspace Stage -->
   <main class="flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out" style="background-color: transparent; color: var(--am-ink);">
-    <header class="konoha-vt-header h-16 px-4 lg:px-8 flex items-center justify-between shrink-0 border-b backdrop-blur-md transition-all duration-200" style="background: var(--theme-header-bg); border-color: var(--am-line);">
+    <header class="konoha-vt-header h-14 px-4 lg:px-8 pt-2.5 flex items-center justify-between shrink-0 transition-all duration-200" style="background: transparent;">
       <div class="flex items-center gap-3 min-w-0">
         <!-- Mobile Drawer Keycap -->
         <button

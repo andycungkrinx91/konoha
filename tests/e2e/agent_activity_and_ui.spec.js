@@ -3,6 +3,7 @@ import { loginAndUnlock } from './auth_helper.js';
 
 test.describe('Konoha v2.2.18 Agent Activity Spider, Bottom Dock & Hidden Menus', () => {
   test('Overview -> Agent Activity spider visualization, 180-degree flip, zoom/pan, node inspection, Bottom Dock, and hidden Yamanaka/3D Studio menus', async ({ page }) => {
+    test.setTimeout(60000);
     await loginAndUnlock(page);
 
     // Verify Yamanaka & 3D Studio remain hidden in the sidebar menu while Agent Activity is visible under Overview

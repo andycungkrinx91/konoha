@@ -1,7 +1,7 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { themeState, groupThemes, THEME_CATEGORIES, getRasenganTokens } from '#lib/state/themeState.svelte.js';
-  import { useScrollLock } from '#lib/scrollLock.svelte.js';
+  import { themeState, groupThemes, THEME_CATEGORIES, getRasenganTokens } from '#lib/state/themeState.svelte.ts';
+  import { useScrollLock } from '#lib/scrollLock.svelte.ts';
   import { backgroundScene } from '#lib/shared/ui/SharedRasenganBackground.svelte';
 
   const MODES = [
@@ -151,15 +151,15 @@
           } else if (e.key === 'End') {
             nextIndex = themeButtons.length - 1;
           }
-          themeButtons[nextIndex]?.focus();
+          (themeButtons[nextIndex] as HTMLElement | undefined)?.focus();
           return;
         }
       }
     }
     if (e.key === 'Tab' && dialogEl) {
-      const focusables = Array.from(
+      const focusables = (Array.from(
         dialogEl.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')
-      ).filter(el => el.offsetParent !== null);
+      ) as HTMLElement[]).filter((el) => el.offsetParent !== null);
       if (focusables.length === 0) return;
       const first = focusables[0];
       const last = focusables[focusables.length - 1];

@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import DashboardFeaturePanels from './DashboardFeaturePanels.svelte';
-  import { formatTokens, formatPct, formatUsd, sdlcStatusColors } from './dashboardFormatters.js';
+  import { formatTokens, formatPct, formatUsd, sdlcStatusColors } from './dashboardFormatters.ts';
 
   let { features } = $props();
 </script>

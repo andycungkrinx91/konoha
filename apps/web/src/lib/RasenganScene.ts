@@ -9,12 +9,12 @@ import {
   createSupernovaLightTexture,
   makeSupernovaBigBang,
   applyPaletteToSupernova
-} from './rasengan/supernova.js';
+} from './rasengan/supernova.ts';
 
 import {
   makeCosmicUniverseStarfield,
   makeEnvironment
-} from './rasengan/starfield.js';
+} from './rasengan/starfield.ts';
 
 import {
   makeCore,
@@ -23,16 +23,18 @@ import {
   resetParticle,
   makeRasenshuriken,
   applyPaletteToModel
-} from './rasengan/geometry.js';
+} from './rasengan/geometry.ts';
 
 import {
   updateThemeTransition,
   updatePostLogin,
   updateLoginCycle
-} from './rasengan/animator.js';
+} from './rasengan/animator.ts';
 
 export class RasenganScene {
-  constructor(canvas, options = {}) {
+  [key: string]: any;
+
+  constructor(canvas: HTMLCanvasElement, options: Record<string, any> = {}) {
     this.canvas = canvas;
     this.options = {
       bloom: true,

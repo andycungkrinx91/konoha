@@ -1,7 +1,7 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
   import { fly, fade } from 'svelte/transition';
-  import { authState } from '#lib/state/authState.svelte.js';
+  import { authState } from '#lib/state/authState.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { backgroundScene } from '#lib/shared/ui/SharedRasenganBackground.svelte';
   import {
@@ -10,8 +10,8 @@
     magneticHover,
     animeEntrance,
     motionDuration
-  } from '#lib/shared/motion/index.js';
-  import { NINJA_ROSTER, pickRandomNinja } from '#lib/shared/ui/ninjaRoster.js';
+  } from '#lib/shared/motion/index.ts';
+  import { NINJA_ROSTER, pickRandomNinja } from '#lib/shared/ui/ninjaRoster.ts';
 
   const PHASE_FRACTURE_MS = 900;
   const PHASE_IMPACT_MS = 1400;
@@ -125,8 +125,8 @@
     cardTilt.set({ x: x * 2.5, y: -y * 2.5, scale: 1 });
   }
 
-  function runTimelineGate(attempt, startedAt) {
-    return new Promise((resolve) => {
+  function runTimelineGate(attempt: number, startedAt: number): Promise<void> {
+    return new Promise<void>((resolve) => {
       const remaining = Math.max(0, TIMELINE_MS - (performance.now() - startedAt));
       setTimeout(() => {
         if (attempt === authAttempt) resolve();
@@ -169,15 +169,15 @@
     }, TIMELINE_MS);
 
     let authSettled = false;
-    const authPromise = authState.login(password, true)
+    const authPromise: Promise<{ ok: boolean; data?: any; error?: any }> = authState.login(password, true)
       .then((data) => ({ ok: true, data }))
       .catch((err) => ({ ok: false, error: err }))
       .finally(() => { authSettled = true; });
 
-    const earlyResult = await Promise.race([authPromise, runTimelineGate(attempt, startedAt)]);
+    const earlyResult: any = await Promise.race([authPromise, runTimelineGate(attempt, startedAt)]);
     if (attempt !== authAttempt) return;
 
-    const outcome = earlyResult && typeof earlyResult.ok === 'boolean'
+    const outcome: { ok: boolean; data?: any; error?: any } = earlyResult && typeof earlyResult.ok === 'boolean'
       ? earlyResult
       : await authPromise;
     if (attempt !== authAttempt) return;

@@ -1,10 +1,10 @@
-<script>
+<script lang="ts">
   /**
    * PageHero.svelte — Atmosphere tactile soft-clay hero header with 4-color gradient accents
    * and an animated route-matched Shinobi companion across all console pages.
    */
   import NinjaCompanionStage from './NinjaCompanionStage.svelte';
-  import { motionReveal } from '#lib/shared/motion/index.js';
+  import { motionReveal } from '#lib/shared/motion/index.ts';
 
   let {
     title = '',

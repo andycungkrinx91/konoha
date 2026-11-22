@@ -38,12 +38,14 @@ const REQUIRED_TOKEN_KEYS = [
 
 async function run() {
   console.log('Running test_theme_tokens tests...');
-  const themeFile = read('lib/state/themeState.svelte.js');
-  const tokensFile = read('lib/state/themeTokens.js');
+  const themeFile = read('lib/state/themeState.svelte.ts');
+  const tokensFile = read('lib/state/themeTokens.ts');
   const appCss = read('app.css');
 
-  // Evaluate the module with a stubbed rune so plain Node can read THEMES.
-  const runnable = themeFile
+  // Evaluate the module with a stubbed rune (using Node 24 built-in TS stripping) so plain Node can read THEMES.
+  const { stripTypeScriptTypes } = require('module');
+  const strippedTheme = stripTypeScriptTypes(themeFile);
+  const runnable = strippedTheme
     .replace(/^\/\* eslint-disable no-undef \*\/\n/, '')
     .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?/gm, '')
     .replace(/^export /gm, '');

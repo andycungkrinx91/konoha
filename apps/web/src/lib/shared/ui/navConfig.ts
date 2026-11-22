@@ -1,4 +1,18 @@
-export function getNavSections(show3dStudioMenu = false) {
+export interface NavItem {
+  id: string;
+  path?: string;
+  action?: string;
+  label: string;
+  iconSvg: string;
+  badge?: string;
+}
+
+export interface NavSection {
+  title: string;
+  items: NavItem[];
+}
+
+export function getNavSections(show3dStudioMenu = false): NavSection[] {
   return [
     {
       title: 'Overview',

@@ -1,6 +1,6 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '#lib/shared/api/index.js';
+  import { api } from '#lib/shared/api/index.ts';
 
   let catalog = $state(null);
   let failed = $state(false);

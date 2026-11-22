@@ -19,10 +19,10 @@ const SRC_ROOT = path.join(WEB_ROOT, 'src');
 const STATIC_NINJAS = path.join(WEB_ROOT, 'static', 'ninjas');
 
 const { contrastRatio, computeGlassTokens } = await import(
-  path.join(SRC_ROOT, 'lib/state/themeTokens.js')
+  path.join(SRC_ROOT, 'lib/state/themeTokens.ts')
 );
 const { NINJA_ROSTER, getNinjaById, getNinjasForRoute, pickRandomNinja } = await import(
-  path.join(SRC_ROOT, 'lib/shared/ui/ninjaRoster.js')
+  path.join(SRC_ROOT, 'lib/shared/ui/ninjaRoster.ts')
 );
 
 function walkFiles(dir, out = []) {
@@ -103,6 +103,24 @@ assert.ok(surfacesCss.includes('main select option'), '4-color gradient system m
 assert.ok(motionCss.includes('@starting-style') && motionCss.includes('::view-transition-new(konoha-stage)'));
 assert.ok(motionCss.includes('@media (prefers-reduced-motion: reduce)') && motionCss.includes('ninja-float-kinetic'));
 assert.ok(layoutSrc.includes('konoha-desktop-left-nav') && !layoutSrc.includes('lg:order-2'), 'Desktop navigation must sit on the left side');
+assert.ok(layoutSrc.includes('lg:rounded-[26px]'), 'Desktop left navigation rail must use Atmosphere floating rounded geometry');
+assert.ok(fs.existsSync(path.join(SRC_ROOT, 'routes/login/+page.svelte')), '/login route must exist so GET /login never returns 404');
+const hooksServerSrc = fs.readFileSync(path.join(SRC_ROOT, 'hooks.server.ts'), 'utf8');
+assert.ok(hooksServerSrc.includes('no-store'), 'hooks.server.ts must disable stale HTML caching via Cache-Control: no-store');
+
+// Full Svelte + TypeScript verification: tsconfig.json exists, jsconfig.json gone, zero .js in src/, all Svelte scripts use lang="ts"
+assert.ok(fs.existsSync(path.join(WEB_ROOT, 'tsconfig.json')), 'apps/web/tsconfig.json must exist');
+assert.ok(!fs.existsSync(path.join(WEB_ROOT, 'jsconfig.json')), 'apps/web/jsconfig.json must be removed in favor of tsconfig.json');
+const leftoverJs = allSrcFiles.filter((f) => f.endsWith('.js')).map((f) => path.relative(WEB_ROOT, f));
+assert.deepEqual(leftoverJs, [], `Expected zero .js files under apps/web/src/, found: ${leftoverJs.join(', ')}`);
+const untypedSvelte = allSrcFiles
+  .filter((f) => f.endsWith('.svelte'))
+  .filter((f) => {
+    const src = fs.readFileSync(f, 'utf8');
+    return /<script(?:\s+module)?\s*>/.test(src);
+  })
+  .map((f) => path.relative(WEB_ROOT, f));
+assert.deepEqual(untypedSvelte, [], `All Svelte components must use <script lang="ts">: ${untypedSvelte.join(', ')}`);
 assert.ok(layoutSrc.includes('NinjaLoader') && layoutSrc.includes('registerViewTransitions(onNavigate)'));
 assert.ok(errorSrc.includes('NINJA_ROSTER') && errorSrc.includes('error-all9-ninja-parade'), 'Custom 404 must render all 9 animated ninja models');
 assert.ok(loginSrc.includes('triggerSubmitShockwave') && loginSrc.includes('createChakraSpring'), 'Login must use interactive spring motion & submit shockwave');

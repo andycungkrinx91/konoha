@@ -1,5 +1,5 @@
 // Svelte 5 Runes State for Konoha 10-Theme System with Explicit Light / Dark Mode
-import { applyDomTheme } from './themeTokens.js';
+import { applyDomTheme } from './themeTokens.ts';
 
 export const THEMES = [
   // Cyberpunk — 4 presets

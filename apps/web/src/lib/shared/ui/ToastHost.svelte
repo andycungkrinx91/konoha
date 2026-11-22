@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import { fly, fade } from "svelte/transition";
   import { flip } from "svelte/animate";
   import { toast } from "#lib/state/toast.svelte.ts";

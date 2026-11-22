@@ -1,13 +1,13 @@
-<script>
+<script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '#lib/shared/api/index.js';
-  import { motionReveal } from '#lib/shared/motion/index.js';
+  import { api } from '#lib/shared/api/index.ts';
+  import { motionReveal } from '#lib/shared/motion/index.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import GlassSurface from '#lib/shared/ui/GlassSurface.svelte';
   import DocsDriftBanner from './DocsDriftBanner.svelte';
   import DocsFtsBrowser from './DocsFtsBrowser.svelte';
   import DocsSections from './DocsSections.svelte';
-  import { DOC_SECTIONS } from './docsData.js';
+  import { DOC_SECTIONS } from './docsData.ts';
 
   let health = $state(null);
   let liveAgents = $state([]);

@@ -1,5 +1,5 @@
-<script>
-  let { open = false, learning = $bindable(), agentOptions = [], onclose, onsave } = $props();
+<script lang="ts">
+  let { open = $bindable(false), learning = $bindable(), agentOptions = [], onclose, onsave }: Record<string, any> = $props();
 </script>
 
 {#if open}

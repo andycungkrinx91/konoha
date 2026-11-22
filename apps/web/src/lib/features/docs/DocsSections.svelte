@@ -1,4 +1,4 @@
-<script>
+<script lang="ts">
   import McpToolsList from './McpToolsList.svelte';
   import Docs3DSection from './Docs3DSection.svelte';
   import DocsApiTable from './DocsApiTable.svelte';
@@ -8,7 +8,7 @@
     CLIENT_CONFIGS,
     WORKFLOW_PHASES,
     CLI_COMMANDS
-  } from './docsData.js';
+  } from './docsData.ts';
 
   let { liveAgents = [] } = $props();
 </script>
