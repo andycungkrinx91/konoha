@@ -3,7 +3,7 @@
   import { authState } from '#lib/state/authState.svelte.js';
   import { themeState } from '#lib/state/themeState.svelte.js';
   import { toast } from '#lib/state/toast.svelte.ts';
-  import { backgroundScene } from './SharedRasenganBackground.svelte';
+  import { backgroundScene } from '#lib/shared/ui/SharedRasenganBackground.svelte';
 
   // Single nominal login timeline (3,000 ms) per accepted submission.
   const PHASE_FRACTURE_MS = 900;

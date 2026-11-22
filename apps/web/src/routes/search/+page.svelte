@@ -1,5 +1,5 @@
 <script>
-  import Search from '../../components/Search.svelte';
+  import Search from "#lib/features/search/Search.svelte";
 </script>
 
 <svelte:head>

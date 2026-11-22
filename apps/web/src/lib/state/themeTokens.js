@@ -35,6 +35,21 @@ export function readableAccent(found, tokens, isDark) {
   return tokens.text;
 }
 
+export function computeGlassTokens(found, tokens, isDark) {
+  const ratio = contrastRatio(tokens.text, tokens.surface);
+  const overlayOpacity = ratio >= 7 ? (isDark ? '90%' : '92%') : (isDark ? '94%' : '96%');
+  const dockOpacity = ratio >= 7 ? (isDark ? '88%' : '91%') : (isDark ? '93%' : '95%');
+  const accent = found.gradient?.[0] || found.color;
+  const accent2 = found.gradient?.[1] || found.accent;
+  return {
+    overlayBg: `color-mix(in srgb, ${tokens.surface} ${overlayOpacity}, transparent)`,
+    overlayBorder: `color-mix(in srgb, ${accent} ${isDark ? '42%' : '32%'}, ${tokens.border})`,
+    dockBg: `color-mix(in srgb, ${tokens.surface} ${dockOpacity}, transparent)`,
+    dockBorder: `color-mix(in srgb, ${accent2} ${isDark ? '44%' : '36%'}, ${tokens.border})`,
+    contrast: Number(ratio.toFixed(2))
+  };
+}
+
 export function computeGaugeTokens(found, tokens, isDark) {
   if (isDark) {
     const gaugeTrack = `color-mix(in srgb, ${tokens.border} 20%, rgba(255, 255, 255, 0.58))`;
@@ -217,6 +232,13 @@ function applyCardAndShadowTokens(found, tokens, isDark) {
     isDark ? 'inset 0 1px 2px rgba(255, 255, 255, 0.15)' : 'inset 0 1px 2px rgba(255, 255, 255, 0.9)'
   );
   root.style.setProperty('--color-primary-glow', isDark ? `color-mix(in srgb, ${found.color} 26%, transparent)` : found.glow);
+
+  const glass = computeGlassTokens(found, tokens, isDark);
+  root.style.setProperty('--glass-overlay-bg', glass.overlayBg);
+  root.style.setProperty('--glass-overlay-border', glass.overlayBorder);
+  root.style.setProperty('--glass-dock-bg', glass.dockBg);
+  root.style.setProperty('--glass-dock-border', glass.dockBorder);
+  root.style.setProperty('--theme-surface-glass', glass.overlayBg);
 
   const semanticSeeds = { success: '#10b981', warning: '#f59e0b', danger: '#ef4444', info: '#0ea5e9' };
   for (const [name, seed] of Object.entries(semanticSeeds)) {

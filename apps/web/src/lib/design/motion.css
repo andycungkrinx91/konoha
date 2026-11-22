@@ -1,0 +1,404 @@
+/* View Transitions, native @starting-style entrances, keyframes, and reduced-motion guards */
+
+/* View Transitions API named surfaces */
+.konoha-vt-stage {
+  view-transition-name: konoha-stage;
+}
+
+.konoha-vt-header {
+  view-transition-name: konoha-header;
+}
+
+.konoha-vt-dock {
+  view-transition-name: konoha-dock;
+}
+
+@keyframes vt-stage-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.994);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes vt-stage-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.996);
+  }
+}
+
+::view-transition-old(konoha-stage) {
+  animation: var(--motion-fast) var(--motion-ease-out) both vt-stage-out;
+}
+
+::view-transition-new(konoha-stage) {
+  animation: var(--motion-base) var(--motion-ease-out) both vt-stage-in;
+}
+
+/* Native CSS @starting-style progressive entrances for dialogs, popovers, and drawers */
+.konoha-modal-enter,
+dialog.konoha-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--motion-base) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-spring),
+    overlay var(--motion-base) allow-discrete,
+    display var(--motion-base) allow-discrete;
+}
+
+.konoha-popover-enter {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-spring);
+}
+
+.konoha-drawer-enter {
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-ease-out);
+}
+
+@starting-style {
+  .konoha-modal-enter,
+  dialog.konoha-dialog[open] {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
+
+  .konoha-popover-enter {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+
+  .konoha-drawer-enter {
+    opacity: 0;
+    transform: translateX(-16px);
+  }
+}
+
+/* Travelling neon focus animation for inputs */
+@keyframes neonBorderSweep {
+  0% { background-position: 0% 0%, 0% 50%; }
+  50% { background-position: 0% 0%, 100% 50%; }
+  100% { background-position: 0% 0%, 0% 50%; }
+}
+
+@keyframes neonGlowPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px var(--theme-grad-1),
+      0 0 6px 1px color-mix(in srgb, var(--theme-grad-1) 45%, transparent),
+      0 0 12px 1px color-mix(in srgb, var(--theme-grad-2) 25%, transparent) !important;
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--theme-grad-3),
+      0 0 7px 1px color-mix(in srgb, var(--theme-grad-3) 50%, transparent),
+      0 0 14px 2px color-mix(in srgb, var(--theme-grad-4) 30%, transparent) !important;
+  }
+}
+
+.login-field-effect:focus,
+.login-field-effect:focus-visible,
+input.login-field-effect:focus,
+input.login-field-effect:focus-visible,
+textarea.login-field-effect:focus,
+textarea.login-field-effect:focus-visible,
+select.login-field-effect:focus,
+select.login-field-effect:focus-visible,
+.input-theme:focus,
+.input-theme:focus-visible {
+  outline: none !important;
+  border: 1.5px solid transparent !important;
+  background-image:
+    linear-gradient(var(--color-surface, #ffffff), var(--color-surface, #ffffff)),
+    linear-gradient(90deg, var(--theme-grad-1), var(--theme-grad-2), var(--theme-grad-3), var(--theme-grad-4), var(--theme-grad-1)) !important;
+  background-origin: padding-box, border-box !important;
+  background-clip: padding-box, border-box !important;
+  background-size: 100% 100%, 300% 300% !important;
+  animation: neonBorderSweep 4s linear infinite, neonGlowPulse 4s ease-in-out infinite !important;
+}
+
+/* 3D Scene & Tilt Utilities */
+.scene-3d {
+  perspective: 1400px;
+  perspective-origin: 50% 20%;
+}
+
+.tilt-3d {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: translateZ(0);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.28s ease, border-color 0.28s ease;
+}
+
+.tilt-3d:hover {
+  transform: rotateX(2.2deg) rotateY(-2.2deg) translateY(-4px) translateZ(10px);
+}
+
+.tilt-3d:active {
+  transform: rotateX(0.6deg) rotateY(-0.6deg) translateY(-1px) translateZ(2px);
+  transition-duration: 0.08s;
+}
+
+.tilt-3d button,
+.tilt-3d a,
+.tilt-3d .btn-3d {
+  transform: translateZ(25px);
+  position: relative;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+@keyframes rise-3d {
+  from {
+    opacity: 0;
+    transform: translateY(16px) translateZ(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) translateZ(0);
+  }
+}
+
+.rise-3d {
+  animation: rise-3d 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.rise-3d-1 { animation-delay: 0.04s; }
+.rise-3d-2 { animation-delay: 0.08s; }
+.rise-3d-3 { animation-delay: 0.12s; }
+
+.nav-depth {
+  transform-style: preserve-3d;
+  transition: transform 0.18s var(--motion-spring), background-color 0.18s ease, color 0.18s ease;
+}
+
+.nav-depth:hover {
+  transform: translateX(2px) translateZ(4px);
+}
+
+.nav-depth:active {
+  transform: translateX(2px) translateZ(0) scale(0.98);
+  transition-duration: 0.08s;
+}
+
+/* Entrance & ambient keyframes */
+@keyframes konoha-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes konoha-zoom-in-95 {
+  from { opacity: 0; transform: scale(0.95) translateZ(0); }
+  to { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes konoha-slide-up-fade {
+  0% { opacity: 0; transform: translateY(12px) translateZ(0); }
+  100% { opacity: 1; transform: translateY(0) translateZ(0); }
+}
+
+@keyframes konoha-aurora-glow {
+  0%, 100% {
+    box-shadow: 0 0 16px -2px var(--color-primary-glow), 0 8px 24px -4px rgba(0, 0, 0, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 28px 2px color-mix(in srgb, var(--color-accent) 45%, transparent), 0 12px 32px -4px rgba(0, 0, 0, 0.16);
+  }
+}
+
+@keyframes konoha-gradient-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes konoha-pulse-subtle {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+.animate-aurora { animation: konoha-aurora-glow 4s ease-in-out infinite; }
+.animate-gradient-flow { background-size: 250% 250%; animation: konoha-gradient-flow 6s ease infinite; }
+.animate-pulse-subtle { animation: konoha-pulse-subtle 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.animate-slide-up { animation: konoha-slide-up-fade 0.28s var(--motion-ease-out) both; }
+
+/* Gauge & Telemetry Beacons */
+@keyframes gauge-lamp-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--theme-gauge-arc-start) 45%, transparent));
+    opacity: 0.94;
+  }
+  50% {
+    filter: drop-shadow(0 0 10px color-mix(in srgb, var(--theme-gauge-arc-end) 80%, transparent));
+    opacity: 1;
+  }
+}
+
+.metric-gauge-3d {
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: gauge-lamp-glow 4s ease-in-out infinite;
+}
+
+@keyframes telemetry-lamp-glow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.85;
+    box-shadow:
+      0 0 0 0 color-mix(in srgb, var(--color-primary) 60%, transparent),
+      0 0 12px 2px var(--color-primary-glow),
+      inset 0 1px 2px rgba(255, 255, 255, 0.8);
+  }
+  50% {
+    transform: scale(1.15);
+    opacity: 1;
+    box-shadow:
+      0 0 0 8px color-mix(in srgb, var(--color-primary) 0%, transparent),
+      0 0 24px 6px var(--color-primary-glow),
+      inset 0 1px 3px rgba(255, 255, 255, 0.95);
+  }
+}
+
+.telemetry-lamp-beacon {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  background: var(--theme-4gradient);
+  display: inline-block;
+  animation: telemetry-lamp-glow 2.4s ease-in-out infinite;
+  transform-origin: center;
+}
+
+html.theme-dark .telemetry-lamp-beacon,
+[data-mode="dark"] .telemetry-lamp-beacon {
+  box-shadow:
+    0 0 14px 3px color-mix(in srgb, var(--theme-grad-1) 50%, var(--color-primary-glow)),
+    0 0 28px 8px color-mix(in srgb, var(--theme-grad-2) 35%, transparent);
+}
+
+/* Rasengan Vortex & Lightning */
+@keyframes pulse-rasengan-chakra {
+  0%, 100% { transform: scale(1); opacity: 0.9; filter: drop-shadow(0 0 6px rgba(56, 189, 248, 0.85)); }
+  50% { transform: scale(1.08); opacity: 1; filter: drop-shadow(0 0 14px rgba(14, 165, 233, 1)); }
+}
+
+@keyframes spin-rasengan-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-rasengan-ccw { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+@keyframes orbit-lightning { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+@keyframes lightning-bolt-flicker {
+  0%, 100% { opacity: 0.9; filter: drop-shadow(0 0 4px #38bdf8) drop-shadow(0 0 8px #0284c7); }
+  25% { opacity: 0.55; filter: drop-shadow(0 0 2px #bae6fd); }
+  50% { opacity: 1; filter: drop-shadow(0 0 7px #ffffff) drop-shadow(0 0 12px #38bdf8); }
+  75% { opacity: 0.7; filter: drop-shadow(0 0 3px #7dd3fc); }
+}
+
+.animate-pulse-rasengan { animation: pulse-rasengan-chakra 2s ease-in-out infinite; transform-origin: center; }
+.animate-spin-rasengan { animation: spin-rasengan-cw 1.8s linear infinite; transform-origin: 50px 50px; }
+.animate-spin-rasengan-reverse { animation: spin-rasengan-ccw 1.2s linear infinite; transform-origin: 50px 50px; }
+.animate-spin-rasengan-fast { animation: spin-rasengan-cw 0.75s linear infinite; transform-origin: 50px 50px; }
+.animate-orbit-lightning { animation: orbit-lightning 2.2s linear infinite; transform-origin: center center; }
+.animate-orbit-lightning-reverse { animation: orbit-lightning 1.6s linear infinite reverse; transform-origin: center center; }
+.animate-lightning-flicker { animation: lightning-bolt-flicker 0.4s ease-in-out infinite alternate; }
+
+.animate-in {
+  animation-duration: 200ms;
+  animation-timing-function: var(--motion-ease-out);
+  animation-fill-mode: both;
+}
+
+.animate-in.fade-in { animation-name: konoha-fade-in; }
+.animate-in.zoom-in-95 { animation-name: konoha-zoom-in-95; }
+.animate-in.slide-up { animation-name: konoha-slide-up-fade; }
+
+/* Authoritative reduced-motion contract: zero dizzying transforms, pinned visible end states */
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .login-field-effect:focus,
+  .login-field-effect:focus-visible,
+  input.login-field-effect:focus,
+  input.login-field-effect:focus-visible,
+  textarea.login-field-effect:focus,
+  textarea.login-field-effect:focus-visible,
+  select.login-field-effect:focus,
+  select.login-field-effect:focus-visible,
+  .input-theme:focus,
+  .input-theme:focus-visible {
+    animation: none !important;
+    background-size: 100% 100%, 100% 100% !important;
+    box-shadow: 0 0 0 1px var(--theme-grad-1), 0 0 6px 1px color-mix(in srgb, var(--theme-grad-1) 40%, transparent) !important;
+  }
+
+  .metric-gauge-3d {
+    animation: none !important;
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--theme-gauge-arc-start) 60%, transparent));
+  }
+
+  .telemetry-lamp-beacon {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .glass-card-3d,
+  .glass-card-3d:hover,
+  .btn-3d,
+  .btn-3d:hover,
+  .btn-3d:active,
+  .tilt-3d,
+  .tilt-3d:hover,
+  .tilt-3d:active,
+  .nav-depth,
+  .nav-depth:hover,
+  .nav-depth:active {
+    transform: none;
+    transition: none;
+  }
+
+  .rise-3d,
+  .rise-3d-1,
+  .rise-3d-2,
+  .rise-3d-3 {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-in,
+  .animate-in.fade-in,
+  .animate-in.zoom-in-95,
+  .animate-in.slide-up,
+  .konoha-modal-enter,
+  .konoha-popover-enter,
+  .konoha-drawer-enter,
+  dialog.konoha-dialog[open] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

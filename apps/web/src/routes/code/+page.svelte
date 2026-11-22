@@ -1,5 +1,5 @@
 <script>
-  import CodeIntel from '../../components/CodeIntel.svelte';
+  import CodeIntel from "#lib/features/code/CodeIntel.svelte";
 </script>
 
 <CodeIntel />

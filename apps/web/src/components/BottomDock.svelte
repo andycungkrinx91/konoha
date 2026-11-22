@@ -1,6 +1,8 @@
 <script>
   import { page } from '$app/state';
   import { onMount } from 'svelte';
+  import { fly, fade } from 'svelte/transition';
+  import { createDockSprings, observeReducedMotion, motionDuration } from '#lib/shared/motion/index.js';
 
   const DOCK_ITEMS = [
     {
@@ -48,73 +50,47 @@
     }
   ];
 
-  let pointerX = $state(null);
+  const dockPhysics = createDockSprings(DOCK_ITEMS.map((i) => i.id));
   let hoveredId = $state(null);
   let reducedMotion = $state(false);
   let itemRefs = $state({});
 
   function handlePointerMove(e) {
     if (reducedMotion) return;
-    pointerX = e.clientX;
+    dockPhysics.update(e.clientX, itemRefs, reducedMotion);
   }
 
   function handlePointerLeave() {
-    pointerX = null;
     hoveredId = null;
+    dockPhysics.reset(reducedMotion);
   }
 
-  function computeItemScale(id) {
-    if (reducedMotion || pointerX === null) return 1;
-    const el = itemRefs[id];
-    if (!el) return 1;
-    const rect = el.getBoundingClientRect();
-    const center = rect.left + rect.width / 2;
-    const dist = Math.abs(pointerX - center);
-    const maxDist = 135;
-    if (dist >= maxDist) return 1;
-    const influence = Math.cos((dist / maxDist) * (Math.PI / 2));
-    return Number((1 + influence * 0.28).toFixed(3));
-  }
-
-  function computeItemLift(id) {
-    const scale = computeItemScale(id);
-    return Number(((scale - 1) * -22).toFixed(1));
-  }
-
-  onMount(() => {
-    const mq = typeof window !== 'undefined' && window.matchMedia
-      ? window.matchMedia('(prefers-reduced-motion: reduce)')
-      : null;
-    reducedMotion = Boolean(mq?.matches);
-    const onChange = (ev) => { reducedMotion = ev.matches; };
-    mq?.addEventListener?.('change', onChange);
-    return () => mq?.removeEventListener?.('change', onChange);
-  });
+  onMount(() => observeReducedMotion((val) => {
+    reducedMotion = val;
+    if (val) dockPhysics.reset(true);
+  }));
 </script>
 
 <nav
   aria-label="Quick Command Dock"
   data-testid="konoha-bottom-dock"
-  class="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-[90] pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)]"
+  class="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-[90] pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)] konoha-vt-dock"
   onpointermove={handlePointerMove}
   onpointerleave={handlePointerLeave}
 >
   <div
-    class="glass-frost flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl border shadow-2xl transition-all duration-200"
-    style="background: var(--theme-dock-bg); border-color: color-mix(in srgb, var(--theme-grad-2) 34%, var(--color-border)); box-shadow: var(--shadow-3d);"
+    class="glass-dock flex items-center gap-1.5 sm:gap-2 px-3 py-2 rounded-2xl border shadow-2xl transition-all duration-200"
   >
     {#each DOCK_ITEMS as item (item.id)}
       {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/')}
-      {@const scale = computeItemScale(item.id)}
-      {@const liftY = computeItemLift(item.id)}
+      {@const pose = dockPhysics.springs[item.id]?.current ?? { scale: 1, lift: 0 }}
       <div class="relative flex flex-col items-center">
         {#if hoveredId === item.id}
           <div
-            class="
-              absolute -top-9 px-2.5 py-1 rounded-[5px] text-[10px] font-extrabold whitespace-nowrap
-              border shadow-lg pointer-events-none animate-in fade-in duration-150
-            "
-            style="background: var(--color-surface); border-color: var(--color-primary); color: var(--color-text);"
+            in:fly={{ y: 6, duration: motionDuration(150) }}
+            out:fade={{ duration: motionDuration(100) }}
+            class="glass-overlay absolute -top-9 px-2.5 py-1 rounded-[5px] text-[10px] font-extrabold whitespace-nowrap border shadow-lg pointer-events-none"
+            style="border-color: var(--color-primary); color: var(--color-text);"
           >
             {item.label}
           </div>
@@ -129,12 +105,9 @@
           onpointerenter={() => { hoveredId = item.id; }}
           onfocus={() => { hoveredId = item.id; }}
           onblur={() => { if (hoveredId === item.id) hoveredId = null; }}
-          class="
-            relative w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center
-            transition-transform duration-150 ease-out cursor-pointer
-          "
+          class="relative w-10 h-10 sm:w-11 sm:h-11 rounded-xl border flex items-center justify-center cursor-pointer"
           style="
-            transform: translate3d(0, {liftY}px, 0) scale({scale});
+            transform: translate3d(0, {pose.lift}px, 0) scale({pose.scale});
             background: {isActive ? 'var(--theme-4gradient)' : 'var(--color-surface)'};
             border-color: {isActive ? 'transparent' : 'var(--color-border)'};
             color: {isActive ? '#ffffff' : 'var(--color-text)'};
@@ -154,7 +127,6 @@
           {/if}
         </a>
 
-        <!-- Active indicator pill -->
         <span
           class="mt-1 h-1 rounded-full transition-all duration-200 {isActive ? 'w-4 opacity-100' : 'w-1 opacity-0'}"
           style="background: var(--theme-4gradient-bar);"

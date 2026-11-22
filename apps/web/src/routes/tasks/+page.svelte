@@ -1,5 +1,5 @@
 <script>
-  import Tasks from '../../components/Tasks.svelte';
+  import Tasks from "#lib/features/tasks/Tasks.svelte";
 </script>
 
 <Tasks />

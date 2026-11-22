@@ -1,5 +1,5 @@
 <script>
-  import Doctor from '../../components/Doctor.svelte';
+  import Doctor from "#lib/features/doctor/Doctor.svelte";
 </script>
 
 <Doctor />

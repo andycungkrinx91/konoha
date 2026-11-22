@@ -1,35 +1,35 @@
 <script>
   import '../app.css';
   import { page } from '$app/state';
+  import { onNavigate } from '$app/navigation';
   import { onMount } from 'svelte';
-  import { apiRequest, initToken } from '#lib/api.js';
+  import { fade, slide } from 'svelte/transition';
+  import { apiRequest, initToken } from '#lib/shared/api/index.js';
+  import { registerViewTransitions, motionDuration } from '#lib/shared/motion/index.js';
   import { uiState } from '#lib/state/uiState.svelte.js';
   import { themeState } from '#lib/state/themeState.svelte.js';
-  import ThemeSwitcher from '../components/ThemeSwitcher.svelte';
-  import BottomDock from '../components/BottomDock.svelte';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { confirm, formDialog } from '#lib/state/dialog.svelte.ts';
-  import ToastHost from '../components/ToastHost.svelte';
-  import ConfirmModal from '../components/ConfirmModal.svelte';
-  import FormDialogModal from '../components/FormDialogModal.svelte';
-  import PasswordChangeModal from '../components/PasswordChangeModal.svelte';
-  import Login from '../components/Login.svelte';
-  import SharedRasenganBackground from '../components/SharedRasenganBackground.svelte';
   import { authState } from '#lib/state/authState.svelte.js';
+  import {
+    ThemeSwitcher,
+    BottomDock,
+    ToastHost,
+    ConfirmModal,
+    FormDialogModal,
+    PasswordChangeModal,
+    SharedRasenganBackground,
+    NAV_SECTIONS
+  } from '#lib/shared/ui/index.js';
+  import { Login } from '#lib/features/auth/index.js';
 
   let { children } = $props();
 
-  let health = $state({ status: 'checking', port: 1404, version: '2.2.25' });
+  registerViewTransitions(onNavigate);
 
+  let health = $state({ status: 'checking', port: 1404, version: '2.2.25' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
-
-  async function loadExecutionMode() {
-    try {
-      const data = await apiRequest('/api/v1/sdlc/config');
-      yoloMode = (data.hitl_mode || 'enabled') === 'disabled';
-    } catch (_) { /* best effort: default HITL */ }
-  }
 
   async function toggleYoloMode() {
     if (yoloLoading) return;
@@ -49,70 +49,10 @@
     }
   }
 
-  // Feature flag: Yamanaka 3D Studio menu is hidden in v2.2.18 (backend & APIs remain intact)
-  const SHOW_3D_STUDIO_MENU = false;
-
-  const navSections = [
-    {
-      title: 'Overview',
-      items: [
-        { id: 'dashboard', path: '/dashboard', label: 'Dashboard', iconSvg: 'M3 3v7h7M21 21v-7h-7M3 10a9 9 0 0115-5.7L21 8M21 14a9 9 0 01-15 5.7L3 16' },
-        { id: 'activity', path: '/activity', label: 'Agent Activity', iconSvg: 'M13 10V3L4 14h7v7l9-11h-7z', badge: 'Live' }
-      ]
-    },
-    {
-      title: 'Connectivity & Gateways',
-      items: [
-        { id: 'clients', path: '/clients', label: 'Client IDEs', iconSvg: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
-        { id: 'bridges', path: '/bridges', label: 'LLM Bridges', iconSvg: 'M8 9l4-4 4 4m0 6l-4 4-4-4' },
-        { id: 'remote', path: '/remote', label: 'Remote Access', iconSvg: 'M13 10V3L4 14h7v7l9-11h-7z', badge: 'Telegram' }
-      ]
-    },
-    {
-      title: 'Token Optimization',
-      items: [
-        { id: 'savings', path: '/savings', label: 'Token Savings', iconSvg: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z', badge: 'Telemetry' }
-      ]
-    },
-    {
-      title: 'Agent Intelligence',
-      items: [
-        { id: 'agents', path: '/agents', label: 'Ninja Agents', iconSvg: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
-        { id: 'skills', path: '/skills', label: 'Skills & Vectors', iconSvg: 'M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253', badge: 'FTS5' },
-        { id: 'persona', path: '/persona', label: 'Persona & Memory', iconSvg: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z' },
-        { id: 'context', path: '/context', label: 'Workspace Context', iconSvg: 'M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10' }
-      ]
-    },
-    {
-      title: 'Developer Tools',
-      items: [
-        { id: 'search', path: '/search', label: 'Web Search', iconSvg: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z', badge: 'SearXNG' },
-        { id: 'code-intel', path: '/code', label: 'Code Intelligence', iconSvg: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4', badge: 'FTS5' },
-        { id: 'detector', path: '/detector', label: 'AI Detector', iconSvg: 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c.5.633 1.2 1 2 1s1.5-.367 2-1m2-3a2 2 0 100-4 2 2 0 000 4z', badge: 'Web & Docs' }
-      ]
-    },
-    ...(SHOW_3D_STUDIO_MENU ? [{
-      title: 'Yamanaka 3D Studio · Beta',
-      items: [
-        { id: '3d-setup', path: '/3d/setup', label: '3D Setup Tools', iconSvg: 'M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l2-1v-2.5', badge: 'Toolchain' },
-        { id: '3d-maker', path: '/3d/maker', label: '3D Model Maker', iconSvg: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4', badge: 'Beta' }
-      ]
-    }] : []),
-    {
-      title: 'OPERATIONS & DIAGNOSTICS',
-      items: [
-        { id: 'tasks', path: '/tasks', label: 'SDLC Tasks', iconSvg: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4' },
-        { id: 'doctor', path: '/doctor', label: 'Health & Doctor', iconSvg: 'M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z' },
-        { id: 'docs', path: '/docs', label: 'Documentation', iconSvg: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z' },
-        { id: 'settings', path: '/settings', label: 'Settings & Auth', iconSvg: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z' },
-        { id: 'logout', action: 'logout', label: 'Logout / Lock', iconSvg: 'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1', badge: 'Lock' }
-      ]
-    }
-  ];
-
-  const allNavItems = navSections.flatMap(s => s.items);
+  const navSections = NAV_SECTIONS;
+  const allNavItems = navSections.flatMap((s) => s.items);
   const activeNavItem = $derived(
-    allNavItems.find(it => it.path === page.url.pathname || (it.path === '/dashboard' && page.url.pathname === '/'))
+    allNavItems.find((it) => it.path === page.url.pathname || (it.path === '/dashboard' && page.url.pathname === '/'))
   );
   const breadcrumbLabel = $derived.by(() => {
     if (page.status === 404) return 'Not Found';
@@ -126,7 +66,9 @@
 
   const currentSection = $derived.by(() => {
     if (page.status >= 400) return { title: 'System' };
-    return navSections.find(s => s.items.some(it => it.path === page.url.pathname || (it.path === '/dashboard' && page.url.pathname === '/')));
+    return navSections.find((s) =>
+      s.items.some((it) => it.path === page.url.pathname || (it.path === '/dashboard' && page.url.pathname === '/'))
+    );
   });
 
   const isDashboardRoute = $derived(page.url.pathname === '/dashboard' || page.url.pathname === '/');
@@ -135,7 +77,7 @@
 
   let isSidebarOpen = $state(true);
   let isMobileSidebarOpen = $state(false);
-  let openSections = $state(new Set(navSections.map(s => s.title)));
+  let openSections = $state(new Set(navSections.map((s) => s.title)));
 
   function toggleSection(title) {
     if (openSections.has(title)) {
@@ -146,27 +88,17 @@
     openSections = new Set(openSections);
   }
 
-  function toggleSidebar() {
-    isSidebarOpen = !isSidebarOpen;
-  }
-
-  function toggleMobileSidebar() {
-    isMobileSidebarOpen = !isMobileSidebarOpen;
-  }
-
-  function closeMobileSidebar() {
-    isMobileSidebarOpen = false;
-  }
+  function toggleSidebar() { isSidebarOpen = !isSidebarOpen; }
+  function toggleMobileSidebar() { isMobileSidebarOpen = !isMobileSidebarOpen; }
+  function closeMobileSidebar() { isMobileSidebarOpen = false; }
 
   $effect(() => {
-    if (page.url.pathname) {
-      isMobileSidebarOpen = false;
-    }
+    if (page.url.pathname) isMobileSidebarOpen = false;
   });
 
   $effect(() => {
-    const activeSection = navSections.find(s =>
-      s.items.some(it => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))
+    const activeSection = navSections.find((s) =>
+      s.items.some((it) => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))
     );
     if (activeSection && !openSections.has(activeSection.title)) {
       openSections.add(activeSection.title);
@@ -232,10 +164,7 @@
   });
 </script>
 
-<!-- Single Shared 3D Rasengan Background (Mounted Once at Root Level) -->
 <SharedRasenganBackground />
-
-<!-- Global Animated Feedback Layers -->
 <ToastHost />
 <ConfirmModal />
 <FormDialogModal />
@@ -252,10 +181,10 @@
   <ThemeSwitcher />
 {:else}
 <div id="konoha-app-root" class="relative z-10 flex h-screen overflow-hidden font-sans transition-colors duration-200" style="background-color: transparent; color: var(--color-text);">
-  <!-- Mobile Sidebar Backdrop Overlay -->
   {#if isMobileSidebarOpen}
     <div
-      class="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden transition-opacity duration-200"
+      transition:fade={{ duration: motionDuration(180) }}
+      class="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs lg:hidden"
       onclick={closeMobileSidebar}
       role="button"
       tabindex="-1"
@@ -264,13 +193,11 @@
     ></div>
   {/if}
 
-  <!-- Fixed Left Sidebar (Desktop Collapsible & Mobile Drawer) -->
   <aside
-    class="glass-frost flex-col shrink-0 border-r transition-all duration-300 ease-in-out overflow-hidden {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl lg:static lg:z-auto lg:shadow-none' : 'hidden lg:flex'} {isSidebarOpen ? 'lg:w-64 lg:opacity-100' : 'lg:w-0 lg:border-r-0 lg:opacity-0 lg:pointer-events-none'}"
+    class="glass-frost flex-col shrink-0 border-r transition-all duration-300 ease-in-out overflow-hidden {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl konoha-drawer-enter lg:static lg:z-auto lg:shadow-none' : 'hidden lg:flex'} {isSidebarOpen ? 'lg:w-64 lg:opacity-100' : 'lg:w-0 lg:border-r-0 lg:opacity-0 lg:pointer-events-none'}"
     style="background: var(--theme-sidebar-bg); border-color: color-mix(in srgb, var(--theme-grad-2) 25%, var(--color-border)); color: var(--color-text);"
   >
     <div class="flex-1 overflow-y-auto scrollbar-thin w-64">
-      <!-- Brand Header (Far-Left Logo + Sidebar Collapse Button) -->
       <div class="p-4 border-b flex items-center justify-between sticky top-0 z-10 glass-frost" style="border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border)); background: var(--theme-sidebar-header-bg);">
         <div class="flex items-center gap-3 min-w-0">
           <div class="w-9 h-9 rounded-[5px] overflow-hidden flex items-center justify-center shadow-md border theme-bg-surface shrink-0" style="border-color: var(--color-primary);">
@@ -285,17 +212,11 @@
         </div>
         <button
           type="button"
-          onclick={() => {
-            if (isMobileSidebarOpen) {
-              closeMobileSidebar();
-            } else {
-              toggleSidebar();
-            }
-          }}
+          onclick={() => { if (isMobileSidebarOpen) closeMobileSidebar(); else toggleSidebar(); }}
           class="w-7 h-7 rounded-[5px] border flex items-center justify-center text-xs transition-colors hover-bg-subtle cursor-pointer shrink-0 theme-bg-surface"
           style="border-color: var(--color-border); color: var(--color-text-muted);"
-          title={isMobileSidebarOpen ? "Close mobile menu" : "Collapse sidebar"}
-          aria-label={isMobileSidebarOpen ? "Close mobile menu" : "Collapse sidebar"}
+          title={isMobileSidebarOpen ? 'Close mobile menu' : 'Collapse sidebar'}
+          aria-label={isMobileSidebarOpen ? 'Close mobile menu' : 'Collapse sidebar'}
         >
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             {#if isMobileSidebarOpen}
@@ -307,11 +228,10 @@
         </button>
       </div>
 
-      <!-- Grouped Navigation with Clickable Sub-menu Accordions -->
       <nav class="p-2 space-y-1.5">
         {#each navSections as section}
           {@const isExpanded = openSections.has(section.title)}
-          {@const hasActiveChild = section.items.some(it => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))}
+          {@const hasActiveChild = section.items.some((it) => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))}
           <div class="rounded-[5px] overflow-hidden border transition-all duration-200 {hasActiveChild ? 'border-[var(--theme-focus)] shadow-xs' : 'border-transparent'}" style="{hasActiveChild ? 'background: linear-gradient(90deg, color-mix(in srgb, var(--theme-grad-1) 14%, transparent) 0%, color-mix(in srgb, var(--theme-grad-2) 6%, transparent) 100%);' : ''}">
             <button
               type="button"
@@ -330,7 +250,7 @@
             </button>
 
             {#if isExpanded}
-              <div class="space-y-0.5 pt-0.5 pb-1 pl-1 transition-all duration-200">
+              <div transition:slide={{ duration: motionDuration(180) }} class="space-y-0.5 pt-0.5 pb-1 pl-1">
                 {#each section.items as item}
                   {#if item.action === 'logout'}
                     <button
@@ -375,7 +295,6 @@
       </nav>
     </div>
 
-    <!-- System Status Footer -->
     <div class="p-4 border-t shrink-0 transition-colors duration-200 w-64" style="border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border)); background: var(--theme-sidebar-footer-bg);">
       <div class="flex items-center gap-2 text-xs mb-2" style="color: var(--color-text-muted);">
         <span class="w-2 h-2 rounded-full {uiState.isConnected ? 'bg-status-success shadow-[0_0_8px_rgba(52,211,153,0.8)]' : 'bg-status-danger-soft'}"></span>
@@ -396,22 +315,17 @@
     </div>
   </aside>
 
-  <!-- Main Content Stage (Expands to Full Width When Sidebar is Collapsed) -->
   <main class="flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out" style="background-color: transparent; color: var(--color-text);">
-    <!-- Top 4-Gradient Vibrant Accent Stripe -->
     <div class="h-1 w-full shrink-0 animate-gradient-flow" style="background: var(--theme-4gradient-bar);"></div>
 
-    <!-- Top Header: Brand Logo on Far LEFT + Sidebar Toggle (Mandatory Invariant) -->
-    <header class="glass-frost h-14 border-b px-4 lg:px-6 flex items-center justify-between shrink-0 transition-all duration-200" style="background: var(--theme-header-bg); border-color: color-mix(in srgb, var(--theme-grad-3) 25%, var(--color-border)); box-shadow: 0 4px 20px -6px color-mix(in srgb, var(--theme-grad-1) 12%, transparent);">
-      <!-- Far-Left Title + Sidebar Open/Close Toggle Button -->
+    <header class="glass-frost konoha-vt-header h-14 border-b px-4 lg:px-6 flex items-center justify-between shrink-0 transition-all duration-200" style="background: var(--theme-header-bg); border-color: color-mix(in srgb, var(--theme-grad-3) 25%, var(--color-border)); box-shadow: 0 4px 20px -6px color-mix(in srgb, var(--theme-grad-1) 12%, transparent);">
       <div class="flex items-center gap-2.5">
-        <!-- Desktop Sidebar Toggle Button -->
         <button
           type="button"
           onclick={toggleSidebar}
           class="hidden lg:flex w-8 h-8 rounded-[5px] border items-center justify-center text-xs transition-all hover:scale-105 cursor-pointer shrink-0"
           style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-text);"
-          title={isSidebarOpen ? "Close sidebar to give more space in center" : "Open sidebar"}
+          title={isSidebarOpen ? 'Close sidebar to give more space in center' : 'Open sidebar'}
           aria-label="Toggle sidebar"
         >
           <svg class="w-4 h-4 transition-transform duration-200 {isSidebarOpen ? '' : 'rotate-180'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -419,13 +333,12 @@
           </svg>
         </button>
 
-        <!-- Mobile View Sidebar Menu Toggle Button (Left Header) -->
         <button
           type="button"
           onclick={toggleMobileSidebar}
           class="lg:hidden flex w-8 h-8 rounded-[5px] border items-center justify-center text-xs transition-all hover:scale-105 cursor-pointer shrink-0"
           style="border-color: var(--color-border); background-color: var(--color-surface); color: var(--color-text);"
-          title={isMobileSidebarOpen ? "Close mobile menu" : "Open mobile menu"}
+          title={isMobileSidebarOpen ? 'Close mobile menu' : 'Open mobile menu'}
           aria-label="Toggle mobile menu sidebar"
         >
           <svg class="w-4 h-4 transition-transform duration-200 {isMobileSidebarOpen ? 'rotate-90' : ''}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -445,7 +358,7 @@
           <span class="font-extrabold capitalize text-xs" style="color: var(--theme-crumb-active, var(--color-text));">{breadcrumbLabel}</span>
         </div>
       </div>
-      <!-- YOLO Mode toggle (Mandatory: header switch) -->
+
       <div class="flex items-center gap-2 shrink-0">
         <span class="hidden sm:inline uppercase tracking-widest text-[10px] font-bold" style="color: var(--color-text-muted);">YOLO Mode</span>
         <button
@@ -464,15 +377,12 @@
       </div>
     </header>
 
-    <!-- Page Body (padding clears the bottom floating dock and theme FAB) -->
-    <div class="flex-1 overflow-y-auto py-4 pb-24 lg:py-8 lg:pb-24 transition-colors duration-200 perspective-container" style="background-color: transparent;">
+    <div class="konoha-vt-stage flex-1 overflow-y-auto py-4 pb-24 lg:py-8 lg:pb-24 transition-colors duration-200 perspective-container" style="background-color: transparent;">
       {#if isCustomLayoutRoute}
-        <!-- Explicit route exceptions: /dashboard and /docs retain their full-width layout with token gutters -->
         <div class="w-full px-4 lg:px-8">
           {@render children()}
         </div>
       {:else}
-        <!-- Unified standard console content wrapper: authoritative max width and centering -->
         <div class="console-content-container mx-auto w-full">
           {@render children()}
         </div>
@@ -480,13 +390,8 @@
     </div>
   </main>
 
-  <!-- Interactive Command Bottom Dock -->
   <BottomDock />
-
-  <!-- Floating Theme Switcher Button -->
   <ThemeSwitcher />
-
-  <!-- Mandatory / On-Demand Password Change Modal -->
   <PasswordChangeModal />
 </div>
 {/if}

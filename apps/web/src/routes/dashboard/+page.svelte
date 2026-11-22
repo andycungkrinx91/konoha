@@ -1,5 +1,5 @@
 <script>
-  import Dashboard from '../../components/Dashboard.svelte';
+  import { Dashboard } from "#lib/features/dashboard/index.js";
 </script>
 
 <Dashboard />

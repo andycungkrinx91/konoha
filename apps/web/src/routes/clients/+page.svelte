@@ -1,5 +1,5 @@
 <script>
-  import Clients from '../../components/Clients.svelte';
+  import Clients from "#lib/features/clients/Clients.svelte";
 </script>
 
 <Clients />
