@@ -571,7 +571,7 @@ function executeToolSync(toolName, args = {}) {
     const res = spawnSync(process.execPath, [serverJsPath, '--tool', toolName, JSON.stringify(args || {})], {
       encoding: 'utf-8',
       timeout: 60000,
-      maxBuffer: 15 * 1024 * 1024
+      maxBuffer: 15 * 1024 * 1024, env: { ...process.env, KONOHA_DISPATCH_AGENT: agent || 'none' }
     });
     if (res.error) return JSON.stringify({ error: res.error.message || String(res.error) });
     return (res.stdout || '').trim() || (res.stderr || '').trim() || JSON.stringify({ status: 'error', message: `No output from ${toolName}` });

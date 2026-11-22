@@ -69,17 +69,10 @@ const DRAWIO_CANVAS = { width: 2400, height: 1632 };
 
 // Tokubetsu-Jonin workflows come from scripts/generate_tokubetsu_flow_webp.js, which renders
 // 1200x675 (orchestration) and 1200x760 (the other 6) CSS canvases at deviceScaleFactor 2.
-const TOKUBETSU_ORCHESTRATION_CANVAS = { width: 2400, height: 1350 };
-const TOKUBETSU_CANVAS = { width: 2400, height: 1520 };
-const TOKUBETSU_ONLY_ASSETS = new Set([
-  'konoha-akatsuki-flow.webp',
-  'konoha-anbu-flow.webp',
-  'konoha-jonin-flow.webp',
-  'konoha-kage-gate.webp',
-  'konoha-orchestration-flow.webp',
-  'konoha-qa-flow.webp',
-  'konoha-telegram-flow.webp'
-]);
+// The sizes live in scripts/lib/asset_ownership.js, which is also what stops the stale
+// premium generator from overwriting these files at its own canvas.
+const { TOKUBETSU_OWNED } = require('../scripts/lib/asset_ownership');
+const TOKUBETSU_ONLY_ASSETS = new Set(Object.keys(TOKUBETSU_OWNED).map((name) => `${name}.webp`));
 
 console.log('1. Checking that all 34 Animated WebP assets exist and legacy GIFs are removed...');
 const actualGifs = fs.readdirSync(ASSETS_DIR).filter(f => f.endsWith('.gif'));
@@ -104,9 +97,7 @@ for (const webpName of EXPECTED_WEBP_ASSETS) {
   assert.ok(val.canvasWidth > 0 && val.canvasHeight > 0, `Asset ${webpName} must have non-zero dimensions`);
   assert.strictEqual(val.loopCount, 0, `Asset ${webpName} must loop infinitely (loopCount 0)`);
   if (TOKUBETSU_ONLY_ASSETS.has(webpName)) {
-    const expectedCanvas = webpName === 'konoha-orchestration-flow.webp'
-      ? TOKUBETSU_ORCHESTRATION_CANVAS
-      : TOKUBETSU_CANVAS;
+    const expectedCanvas = TOKUBETSU_OWNED[webpName.replace(/\.webp$/, '')];
     assert.strictEqual(val.canvasWidth, expectedCanvas.width, `Asset ${webpName} must keep the tokubetsu canvas width`);
     assert.strictEqual(val.canvasHeight, expectedCanvas.height, `Asset ${webpName} must keep the tokubetsu canvas height`);
     assert.ok(val.frameCount > 1, `Asset ${webpName} must animate (>1 frame), found ${val.frameCount}`);

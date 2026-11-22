@@ -47,6 +47,13 @@ function _defaultDetectAgent() {
 
 function resolveAgentIdentity(args = {}, detectFn = null) {
   const safeArgs = args && typeof args === 'object' ? args : {};
+  // A dispatch child is told who its parent already resolved. Re-detecting here would
+  // re-derive identity from ambient host state, which can contradict the parent and
+  // block a call the parent just authorised: `executeToolSync` spawns
+  // `server.js --tool <name>`, and on a host whose last session was @genin the child
+  // pinned itself read-only, so every spawn-path write tool refused.
+  const inherited = process.env.KONOHA_DISPATCH_AGENT;
+  if (inherited) return inherited === 'none' ? '' : normalizeAgentName(inherited);
   const detectedRaw = typeof detectFn === 'function' ? detectFn() : _defaultDetectAgent();
   const detected = normalizeAgentName(detectedRaw);
   // Active read-only sessions (@genin / @advisor) remain pinned even if args override agent

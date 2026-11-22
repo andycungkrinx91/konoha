@@ -5,6 +5,14 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+
+// Identity must not come from ambient host state: `detectActiveAgent()` reads the newest
+// transcript it can find, so on a machine whose last session was @genin every spawn-path
+// write tool refused and this suite reported the document engine as broken. A test states
+// who it is instead of inheriting whatever ran last. The guard itself is unchanged and
+// still blocks a real @genin session.
+process.env.KONOHA_DISPATCH_AGENT = 'tokubetsu-jonin';
+
 const { executeToolSync, executeTool } = require('../src/mcp/tool_dispatch.js');
 const { validateAnimatedWebP } = require('../src/workflow/tokubetsu-scribe/document_engine');
 

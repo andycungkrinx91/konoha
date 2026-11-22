@@ -24,7 +24,7 @@ const {
   saveAsset,
 } = require('./lib/premium_gif');
 
-const fs = require('fs');
+const fs = require('fs'); const { saveOwnedAsset } = require('./lib/asset_ownership');
 const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PKG_VERSION = (() => {
@@ -178,7 +178,7 @@ function orchestrationScene() {
     frames.push(frame(W, H, paint({ nodeCount: 10, arrowCount: 10, remedAlpha: 1, dashOffset: -i * 8, pulseT: i / 14 }), 120));
   }
   frames.push(frame(W, H, paint({ nodeCount: 10, arrowCount: 10, remedAlpha: 1, dashOffset: -60, glowKey: 'kage' }), 1100));
-  saveAsset(frames, 'konoha-orchestration-flow' + EXT);
+  saveOwnedAsset(frames, 'konoha-orchestration-flow' + EXT, saveAsset);
 }
 
 /* ================================================================== *
@@ -249,7 +249,7 @@ function joninScene() {
   for (let i = 0; i < 10; i++) frames.push(frame(W, H, paint({ nodeCount: 8, dashOffset: -i * 11 }), 90));
   for (let i = 0; i <= 15; i++) frames.push(frame(W, H, paint({ nodeCount: 8, dashOffset: -i * 8, pulseT: i / 15 }), 110));
   frames.push(frame(W, H, paint({ nodeCount: 8, dashOffset: -60, final: true }), 1200));
-  saveAsset(frames, 'konoha-jonin-flow' + EXT);
+  saveOwnedAsset(frames, 'konoha-jonin-flow' + EXT, saveAsset);
 }
 
 /* ================================================================== *
@@ -310,7 +310,7 @@ function kageScene() {
     frames.push(frame(W, H, paint({ stepCount: 5, dashOffset: -i * 8, remedAlpha: 1, pct, approved: pct >= 98 }), 110));
   }
   frames.push(frame(W, H, paint({ stepCount: 5, dashOffset: -80, remedAlpha: 1, pct: 98, approved: true }), 1300));
-  saveAsset(frames, 'konoha-kage-gate' + EXT);
+  saveOwnedAsset(frames, 'konoha-kage-gate' + EXT, saveAsset);
 }
 
 function renderReviewScene(flow) {
@@ -331,7 +331,7 @@ function renderReviewScene(flow) {
     drawReviewMetricsPanel(ctx, { ...metricsConfig, pct, approved });
   };
   const frames = buildFlowFrames(1200, 760, paint, maxSteps);
-  saveAsset(frames, assetName + EXT);
+  saveOwnedAsset(frames, assetName + EXT, saveAsset);
 }
 
 function buildFlowFrames(W, H, paint, maxSteps) {
@@ -446,7 +446,7 @@ function telegramScene() {
     frames.push(frame(W, H, paint({ stepCount: 8, dashOffset: -i * 8, pct, approved: pct >= 98 }), 110));
   }
   frames.push(frame(W, H, paint({ stepCount: 8, dashOffset: -80, pct: 100, approved: true }), 1300));
-  saveAsset(frames, 'konoha-telegram-flow' + EXT);
+  saveOwnedAsset(frames, 'konoha-telegram-flow' + EXT, saveAsset);
 }
 
 /* ================================================================== *
