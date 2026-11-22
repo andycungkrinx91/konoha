@@ -1,53 +1,16 @@
 'use strict';
 
-const fs = require('fs');
-const { loadWorkflowStatus, saveWorkflowStatus } = require('../../workflow_common');
-
-async function errorNode(state) {
-  const taskDir = state.taskDir || '';
-  const status = (taskDir ? loadWorkflowStatus(taskDir) : null) || state.status || {};
-
-  const errorMsg = state.error || 'Workflow execution error';
-  const circuitState = state.circuitState || (state.circuitOpen ? 'OPEN' : 'CLOSED');
-  const resumeNode = state.resumeNode || 'node_classify';
-  const turnIndex = state.turnIndex || 1;
-
-  status.error = errorMsg;
-  status.resume_node = resumeNode;
-  status.turn_index = turnIndex;
-  if (taskDir) {
-    try {
-      fs.mkdirSync(taskDir, { recursive: true });
-      saveWorkflowStatus(taskDir, status);
-    } catch (_) { /* intentional best-effort status persistence */ }
+/**
+ * Compiled-output shim. Implementation lives in `src/mcp/langgraph/nodes/error.ts`.
+ */
+let compiled;
+try {
+  compiled = require('../../../../dist/mcp/langgraph/nodes/error');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/mcp/langgraph/nodes/error.js. Run `pnpm build:ts`.');
   }
-
-  const payload = {
-    status: 'error',
-    phase: 'error',
-    error: errorMsg,
-    circuit_open: Boolean(state.circuitOpen),
-    circuit_state: circuitState,
-    resume_node: resumeNode,
-    turn_index: turnIndex,
-    workflow_complete: false,
-    retryable: true,
-    task_dir: taskDir || null,
-    thread_id: state.threadId || null,
-    next_action: `Turn halted on error. Next call will retry at ${resumeNode}.`,
-  };
-
-  return {
-    status,
-    phase: 'error',
-    error: errorMsg,
-    circuitOpen: Boolean(state.circuitOpen),
-    circuitState,
-    resumeNode,
-    result: payload,
-  };
+  throw err;
 }
 
-module.exports = {
-  errorNode,
-};
+module.exports = compiled;

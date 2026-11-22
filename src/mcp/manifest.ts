@@ -1,0 +1,32 @@
+/**
+ * Single loader for the installed MCP tool manifest.
+ *
+ * Both file_tools_router.js and arg_validation.js need it and cannot require
+ * each other, so the candidate search lives here instead of being copied.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+
+export interface McpToolManifest {
+  protocol_versions: string[];
+  tools: unknown[];
+  [key: string]: unknown;
+}
+
+export function loadManifest(): McpToolManifest {
+  const candidates = [
+    path.join(__dirname, '..', 'mcp_tool_manifest.json'),
+    path.resolve(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json'),
+    path.join(os.homedir(), '.konoha', 'mcp_tool_manifest.json'),
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      return JSON.parse(fs.readFileSync(candidate, 'utf8')) as McpToolManifest;
+    } catch {
+      /* unreadable candidate: fall through to the next one */
+    }
+  }
+  return { protocol_versions: ['2024-11-05'], tools: [] };
+}

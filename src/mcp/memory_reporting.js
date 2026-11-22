@@ -1,45 +1,16 @@
 'use strict';
 
 /**
- * Konoha MCP Subsystem - Memory, Context, Reporting & Subagent Execution (Facade)
- * Modularized into:
- * - src/mcp/memory_project_context.js
- * - src/mcp/memory_subagent_runner.js
+ * Compiled-output shim. Implementation lives in `src/mcp/memory_reporting.ts`.
  */
+let compiled;
+try {
+  compiled = require('../../dist/mcp/memory_reporting');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/mcp/memory_reporting.js. Run `pnpm build:ts`.');
+  }
+  throw err;
+}
 
-const {
-  assessValidationEvidence,
-  reportFromAgent,
-  reportFromAgentAsync,
-  getProjectContext,
-  saveProjectContext,
-  queryProjectMemory
-} = require('./memory_project_context');
-
-const {
-  getMainModel,
-  applyFileEdits,
-  autoloadSkillsFromPrompt,
-  buildSubagentMcpBlock,
-  truncateAtBoundary,
-  cleanRedundantPersonaText,
-  runMcpAgent,
-  runMcpAgentAsync
-} = require('./memory_subagent_runner');
-
-module.exports = {
-  getMainModel,
-  applyFileEdits,
-  autoloadSkillsFromPrompt,
-  buildSubagentMcpBlock,
-  truncateAtBoundary,
-  assessValidationEvidence,
-  reportFromAgent,
-  reportFromAgentAsync,
-  getProjectContext,
-  saveProjectContext,
-  queryProjectMemory,
-  cleanRedundantPersonaText,
-  runMcpAgent,
-  runMcpAgentAsync
-};
+module.exports = compiled;
