@@ -44,130 +44,13 @@ const VALUE_TO_MODEL_ENUM = {
   342: 'MODEL_OPENAI_GPT_OSS_120B_MEDIUM', // GPT-OSS 120B
 };
 
-// Anthropic → OpenAI message conversion
-
-/**
- * Convert Anthropic-format messages to OpenAI-format messages.
- * Anthropic uses `content` as a string OR an array of content blocks.
- * Tool calls in Anthropic flow are `tool_use` blocks in assistant messages,
- * and `tool_result` blocks in user messages.
- */
-function anthropicMessagesToOpenAi(system, messages) {
-  const result = [];
-
-  if (system) {
-    result.push({ role: 'system', content: typeof system === 'string' ? system : extractAnthropicText(system) });
-  }
-
-  for (const msg of messages) {
-    const role = msg.role; // 'user' | 'assistant'
-    const content = msg.content;
-
-    if (typeof content === 'string') {
-      result.push({ role, content });
-      continue;
-    }
-
-    if (!Array.isArray(content)) {
-      result.push({ role, content: '' });
-      continue;
-    }
-
-    // Process content blocks
-    const textParts = [];
-    const toolCalls = [];
-    const toolResults = [];
-
-    for (const block of content) {
-      if (block.type === 'text') {
-        textParts.push({ type: 'text', text: block.text || '' });
-      } else if (block.type === 'image' && block.source) {
-        textParts.push({
-          type: 'image_url',
-          image_url: { url: `data:${block.source.media_type || 'image/png'};base64,${block.source.data}` },
-        });
-      } else if (block.type === 'tool_use') {
-        // Anthropic assistant tool call → OpenAI tool_calls
-        toolCalls.push({
-          id: block.id || `call_${randomUUID()}`,
-          type: 'function',
-          function: {
-            name: block.name,
-            arguments: typeof block.input === 'string' ? block.input : JSON.stringify(block.input || {}),
-          },
-        });
-      } else if (block.type === 'tool_result') {
-        // Anthropic user tool result → OpenAI tool role message
-        const resultContent = Array.isArray(block.content)
-          ? block.content
-              .map((c) => (c.type === 'text' ? c.text : ''))
-              .filter(Boolean)
-              .join('\n')
-          : block.content || '';
-        toolResults.push({
-          role: 'tool',
-          tool_call_id: block.tool_use_id || '',
-          name: block.tool_use_id || 'tool',
-          content: resultContent,
-        });
-      }
-    }
-
-    if (toolResults.length > 0) {
-      // Prepend any text/images as a user message before the tool results
-      if (textParts.length > 0) {
-        result.push({ role: 'user', content: textParts });
-      }
-      // User message containing tool results → emit each as a separate `tool` message
-      result.push(...toolResults);
-    } else if (toolCalls.length > 0) {
-      // Assistant message with tool calls
-      const msg = { role: 'assistant', content: textParts };
-      msg.tool_calls = toolCalls;
-      result.push(msg);
-    } else {
-      result.push({ role, content: textParts });
-    }
-  }
-
-  return result;
-}
-
-/**
- * Convert Anthropic tool definitions to OpenAI tool format.
- */
-function anthropicToolsToOpenAi(tools) {
-  if (!tools || tools.length === 0) return null;
-  return tools.map((t) => ({
-    type: 'function',
-    function: {
-      name: t.name,
-      description: t.description || '',
-      parameters: t.input_schema || { type: 'object', properties: {} },
-    },
-  }));
-}
-
-function extractAnthropicText(content) {
-  if (typeof content === 'string') return content;
-  if (Array.isArray(content)) return content.map((b) => (b.type === 'text' ? b.text : '')).join('');
-  return '';
-}
+const {
+  anthropicMessagesToOpenAi,
+  anthropicToolsToOpenAi,
+  buildAnthropicMessage
+} = require('./anthropic_format');
 
 // Anthropic SSE response builders
-
-function buildAnthropicMessage(id, model, usage) {
-  return {
-    id: `msg_${id}`,
-    type: 'message',
-    role: 'assistant',
-    model,
-    content: [],
-    stop_reason: null,
-    stop_sequence: null,
-    usage,
-  };
-}
 
 /** Open the SSE response without committing to a `message_start` yet. */
 function ensureAnthropicStreamHeaders(res) {
