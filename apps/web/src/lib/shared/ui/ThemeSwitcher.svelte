@@ -185,7 +185,7 @@
 
 <svelte:window onkeydown={handleModalKeydown} />
 
-<div class="fixed bottom-6 right-6 z-[100] pointer-events-auto flex items-center gap-2">
+<div class="fixed bottom-20 right-3 lg:bottom-6 lg:right-6 z-[100] pointer-events-auto flex items-center gap-2">
   <!-- Quick appearance toggle (mode only, active palette preserved) -->
   <button
     type="button"

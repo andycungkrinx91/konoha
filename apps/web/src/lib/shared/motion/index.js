@@ -1,9 +1,9 @@
 /**
  * Shared Svelte 5 motion primitives (zero external npm dependencies).
- * Combines svelte/motion (Spring, Tween), svelte/easing, Web Animations API,
+ * Combines svelte/motion (Tween), svelte/easing, Web Animations API,
  * and View Transitions with strict prefers-reduced-motion compliance.
  */
-import { Spring, Tween } from 'svelte/motion';
+import { Tween } from 'svelte/motion';
 import { cubicOut } from 'svelte/easing';
 
 export function prefersReducedMotion() {
@@ -84,44 +84,6 @@ export function motionReveal(node, options = {}) {
   return {
     destroy() {
       observer.disconnect();
-    }
-  };
-}
-
-function computeDockPose(el, pointerX) {
-  if (!el || pointerX === null) return { scale: 1, lift: 0 };
-  const rect = el.getBoundingClientRect();
-  const dist = Math.abs(pointerX - (rect.left + rect.width / 2));
-  const maxDist = 135;
-  if (dist >= maxDist) return { scale: 1, lift: 0 };
-  const influence = Math.cos((dist / maxDist) * (Math.PI / 2));
-  const scale = Number((1 + influence * 0.28).toFixed(3));
-  return { scale, lift: Number(((scale - 1) * -22).toFixed(1)) };
-}
-
-/**
- * Svelte 5 Spring physics controller for interactive dock magnification.
- */
-export function createDockSprings(ids, opts = {}) {
-  const stiffness = opts.stiffness ?? 0.24;
-  const damping = opts.damping ?? 0.62;
-  const springs = Object.fromEntries(
-    ids.map((id) => [id, new Spring({ scale: 1, lift: 0 }, { stiffness, damping })])
-  );
-  return {
-    springs,
-    update(pointerX, refs, reduced = false) {
-      const springOpts = reduced ? { instant: true } : undefined;
-      for (const id of ids) {
-        const pose = reduced ? { scale: 1, lift: 0 } : computeDockPose(refs[id], pointerX);
-        springs[id]?.set(pose, springOpts);
-      }
-    },
-    reset(reduced = false) {
-      const springOpts = reduced ? { instant: true } : undefined;
-      for (const id of ids) {
-        springs[id]?.set({ scale: 1, lift: 0 }, springOpts);
-      }
     }
   };
 }
