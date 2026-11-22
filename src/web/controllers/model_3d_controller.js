@@ -9,7 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { sendJson, parseBody } = require('./common');
+const { sendSafeError, sendJson, parseBody } = require('./common');
 const { getConnection } = require('../../db');
 const {
   getJobById,
@@ -93,7 +93,7 @@ async function _handleGetSetupStatus(res) {
       telemetry
     });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -116,7 +116,7 @@ async function _handleInstallTools(req, res) {
       logs
     });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -144,7 +144,7 @@ async function _handleGetModels(res) {
       ...modelsCatalog
     });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -267,7 +267,7 @@ async function _handleUploadImage(req, res) {
       filename: storedName
     });
   } catch (err) {
-    return sendJsonResponse(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model_3d#fail', { success: false });
   }
 }
 
@@ -414,7 +414,7 @@ async function _handleGenerate(req, res) {
     });
     return true;
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -454,7 +454,7 @@ function _handleListJobs(res, parsedUrl) {
 
     return sendJson(res, 200, { success: true, jobs: rows, total, limit, offset });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -467,7 +467,7 @@ function _handleGetJob(res, jobId) {
     }
     return sendJson(res, 200, { success: true, job });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -494,7 +494,7 @@ function _handleListAssets(res, parsedUrl) {
 
     return sendJson(res, 200, { success: true, assets: rows, total, limit, offset });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -507,7 +507,7 @@ function _handleGetAsset(res, assetId) {
     }
     return sendJson(res, 200, { success: true, asset });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 
@@ -523,7 +523,7 @@ function _handleGetTelemetry(res, parsedUrl) {
       ...telemetry
     });
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d#fail');
   }
 }
 

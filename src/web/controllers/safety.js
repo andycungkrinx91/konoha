@@ -16,10 +16,11 @@ const path = require('path');
  * A 500 body used to carry `err.message`, which routinely contains an absolute path or a
  * SQL fragment. Log the detail where an operator can see it and return a fixed message.
  */
-function sendSafeError(res, err, site = 'api') {
+function sendSafeError(res, err, site = 'api', extra = null) {
   require('../../swallowed_error').swallow(err, site, { fatal: true });
+  const body = { ...(extra && typeof extra === 'object' ? extra : {}), error: 'Internal server error' };
   res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
-  res.end(JSON.stringify({ error: 'Internal server error' }));
+  res.end(JSON.stringify(body));
   return true;
 }
 

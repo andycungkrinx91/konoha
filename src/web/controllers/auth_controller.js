@@ -2,6 +2,7 @@
 
 const webAuth = require('../../auth');
 const {
+  sendSafeError,
   sendJson,
   parseBody,
   getTrustedClientIp,
@@ -28,7 +29,7 @@ async function _handleLoginAuth(req, res, sessionToken) {
       requires_password_change: result.requiresPasswordChange
     });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'auth_controller#fail');
   }
 }
 
@@ -48,7 +49,7 @@ async function _handleChangePassword(req, res, broadcastEvent) {
     broadcastEvent('auth_state_changed', { action: 'password_changed', requires_login: true });
     return sendJson(res, 200, { ok: true, message: result.message, requires_login: true });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'auth_controller#fail');
   }
 }
 
@@ -64,7 +65,7 @@ async function _handleSetupInitialPassword(req, res, broadcastEvent) {
     broadcastEvent('auth_state_changed', { action: 'password_changed', requires_login: true });
     return sendJson(res, 200, { ok: true, message: result.message, requires_login: true });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'auth_controller#fail');
   }
 }
 
@@ -81,7 +82,7 @@ async function _handleResetPassword(req, res, broadcastEvent) {
     broadcastEvent('auth_state_changed', { action: 'password_reset', requires_login: true });
     return sendJson(res, 200, { ok: true, message: result.message, requires_login: true });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'auth_controller#fail');
   }
 }
 

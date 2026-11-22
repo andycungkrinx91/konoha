@@ -58,7 +58,10 @@ function _verifyApiAuthentication(req, pathname, method, ctx) {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && pathname.startsWith('/api/v1/') && !CAPABILITY_ROUTES.has(pathname)) {
     if (pathname !== '/api/v1/auth/login' && pathname !== '/api/v1/auth/logout') {
       const tokenHeader = req.headers['x-konoha-web-token'];
-      if (!tokenHeader || !isValidSessionToken(tokenHeader, ctx)) {
+      // Double-submit: a session/master token proves both, a derived CSRF token proves
+      // only same-origin access and still has to pass the auth gate below.
+      const csrfOk = isValidSessionToken(tokenHeader, ctx) || isValidCsrfToken(tokenHeader, ctx);
+      if (!tokenHeader || !csrfOk) {
         return { ok: false, status: 403, error: 'Forbidden: Invalid or missing X-Konoha-Web-Token CSRF header' };
       }
     }
@@ -68,7 +71,8 @@ function _verifyApiAuthentication(req, pathname, method, ctx) {
   // no-op (403) unless is_bootstrap is true (src/auth.js#setupInitialPassword).
   // `/api/v1/token` is deliberately NOT public: it hands back the master token, so an
   // open route let any local process mint credentials without knowing the password.
-  // `/api/v1/csrf` stays public because the SPA reads it before login.
+  // `/api/v1/csrf` stays reachable before login, but returns a derived CSRF token rather
+  // than the credential, so it cannot be used to authenticate a read.
   const isPublicApi = ['/api/v1/health', '/api/v1/csrf', '/api/v1/auth/login', '/api/v1/auth/status', '/api/v1/auth/session', '/api/v1/auth/setup-password'].includes(pathname);
   if (!pathname.startsWith('/api/v1/') || isPublicApi) return { ok: true };
 
@@ -112,32 +116,7 @@ async function _dispatchApiControllers(req, res, ctx, route) {
   });
 }
 
-// Headers that cost nothing and close a class of client-side attacks. The CSP allows
-// `'unsafe-inline'` for script and style because SvelteKit hydrates through an inline
-// bootstrap and the UI uses inline styles; tightening it further would break the
-// console, so it is left at a level the shipped app actually satisfies.
-const UI_SECURITY_HEADERS = {
-  'X-Content-Type-Options': 'nosniff',
-  'X-Frame-Options': 'DENY',
-  'Referrer-Policy': 'same-origin',
-  'Content-Security-Policy': [
-    "default-src 'self'",
-    "script-src 'self' 'unsafe-inline'",
-    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "font-src 'self' data: https://fonts.gstatic.com",
-    "img-src 'self' data: blob:",
-    "connect-src 'self'",
-    "frame-ancestors 'none'",
-    "base-uri 'self'",
-    "form-action 'self'"
-  ].join('; ')
-};
-
-function applyUiSecurityHeaders(res) {
-  for (const [name, value] of Object.entries(UI_SECURITY_HEADERS)) {
-    if (!res.headersSent) res.setHeader(name, value);
-  }
-}
+const { applyUiSecurityHeaders } = require('./web/ui_security_headers');
 
 async function handleWebServerRequest(req, res, ctx) {
   req._res = res;
@@ -213,6 +192,31 @@ function getTokenFilePath() {
 
 function generateSessionToken() {
   return crypto.randomBytes(16).toString('hex');
+}
+
+/**
+ * A CSRF token is proof that the caller can read a same-origin response, which is what
+ * defeats a cross-site form post. It must NOT be the auth credential: `/api/v1/csrf` is
+ * reachable before login, so handing back the master token there let any local process
+ * mint credentials (H-2). Deriving it from the session token keeps the double-submit
+ * property — it rotates with the token and is useless without the server secret — while
+ * `isValidSessionToken` never accepts it as auth.
+ */
+function deriveCsrfToken(sessionToken) {
+  if (!sessionToken) return '';
+  return crypto.createHmac('sha256', String(sessionToken)).update('konoha-csrf-v1').digest('hex').slice(0, 32);
+}
+
+function isValidCsrfToken(candidate, ctx) {
+  if (!candidate || typeof candidate !== 'string') return false;
+  const state = ctx || {};
+  const current = deriveCsrfToken(state.sessionToken);
+  if (current && candidate === current) return true;
+  if (state.previousSessionToken) {
+    const previous = deriveCsrfToken(state.previousSessionToken);
+    if (previous && candidate === previous && Date.now() < (state.previousTokenExpiresAt || 0)) return true;
+  }
+  return false;
 }
 
 function persistSessionToken(token) {
@@ -333,6 +337,9 @@ function _startServer(server, port, host, sessionToken, instance) {
         // The token is not put in the URL: a printed or logged URL keeps it in shell
         // history and terminal scrollback, and `getToken()` already exposes it to callers.
         url: `http://${host}:${port}`,
+        // Exposed so a caller can reach the live context (rotation hooks, broadcastEvent)
+        // instead of holding a stale copy of the token.
+        ctx: instance && instance.ctx ? instance.ctx : undefined,
         server,
         instance,
         stop: instance ? instance.stop : () => new Promise(r => server.close(r))
@@ -388,7 +395,9 @@ function createWebServer(options = {}) {
     tokenTtlMs: TOKEN_ROTATION_TTL_MS,
     onTokenRotated: (nextToken) => {
       ctx.sessionToken = nextToken;
-      broadcastEvent('token_rotated', { token: nextToken, ttl_ms: TOKEN_ROTATION_TTL_MS, rotated_at: new Date().toISOString() });
+      // The rotation notice goes to every connected SSE client, which is not a place for a
+      // credential. Clients re-read /api/v1/csrf and re-authenticate instead.
+      broadcastEvent('token_rotated', { rotated_at: new Date().toISOString(), reauth: true });
     },
     sseClients,
     systemMetrics,
@@ -396,7 +405,8 @@ function createWebServer(options = {}) {
     SERVER_VERSION: serverVersion,
     PORT: port,
     getSvelteKitHandler,
-    didSvelteKitFailToLoad
+    didSvelteKitFailToLoad,
+    deriveCsrfToken: () => deriveCsrfToken(ctx.sessionToken)
   };
 
   resolveOrRotateTokenState(ctx);

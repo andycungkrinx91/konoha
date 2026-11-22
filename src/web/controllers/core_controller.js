@@ -10,85 +10,9 @@ const agentManager = require('../../agent_manager');
 const { SKILLS_DB_DIR, GATEWAY_PORT } = require('../../../bin/lib/paths');
 const { killProcessOnPort, checkPortActive } = require('../../platform_utils');
 const { handleBridgesModels, _fetchBridgeModels, _collectBridgeSources } = require('./bridge_models_controller');
-const {
-  sendJson,
-  parseBody,
-  isClientConfigured,
-  spawnGatewayDaemon,
-  validateBridgeTargetUrl,
-  isAuthorizedRequest,
-  discoverClientModels
-} = require('./common');
+const { sendSafeError, sendJson, parseBody, isClientConfigured, spawnGatewayDaemon, validateBridgeTargetUrl, isAuthorizedRequest, discoverClientModels } = require('./common');
 
-function tokenValidator(ctx) {
-  return (candidate) => candidate === ctx.sessionToken
-    || (Boolean(ctx.previousSessionToken)
-      && candidate === ctx.previousSessionToken
-      && Date.now() < (ctx.previousTokenExpiresAt || 0));
-}
-
-function _handleCsrfAndHealth(req, res, pathname, method, ctx) {
-  if (method !== 'GET') return false;
-  if (pathname === '/api/v1/csrf' || pathname === '/api/v1/token') {
-    const rawHost = req.headers['host'] || '';
-    const hStr = String(rawHost).trim().toLowerCase();
-    const hostWithoutPort = hStr.startsWith('[')
-      ? (hStr.indexOf(']') !== -1 ? hStr.slice(0, hStr.indexOf(']') + 1) : hStr)
-      : hStr.split(':')[0];
-    const isLoopbackHost = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(hostWithoutPort);
-    const remoteIp = req.socket?.remoteAddress || '';
-    const isLoopbackIp = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remoteIp);
-
-    if (!isLoopbackHost || !isLoopbackIp) {
-      return sendJson(res, 403, { error: 'Forbidden: CSRF token retrieval restricted to loopback host' });
-    }
-
-    const rotatedAt = ctx.tokenRotatedAt || Date.now();
-    const ttlMs = ctx.tokenTtlMs || 12 * 60 * 60 * 1000;
-    res.setHeader('Set-Cookie', `konoha-web-token=${ctx.sessionToken}; Path=/; Max-Age=${Math.floor(ttlMs / 1000)}; SameSite=Strict`);
-    return sendJson(res, 200, {
-      token: ctx.sessionToken,
-      rotated_at: new Date(rotatedAt).toISOString(),
-      expires_at: new Date(rotatedAt + ttlMs).toISOString(),
-      ttl_ms: ttlMs,
-      version: String(ctx.SERVER_VERSION || '2.2.22').replace(/^v+/, ''),
-      port: ctx.PORT,
-      uptime: Math.round(process.uptime())
-    });
-  }
-  if (pathname === '/api/v1/health') {
-    const isAuth = isAuthorizedRequest(req, tokenValidator(ctx));
-    if (!isAuth) {
-      return sendJson(res, 200, {
-        status: 'healthy',
-        version: String(ctx.SERVER_VERSION || '2.2.22').replace(/^v+/, ''),
-        uptime: Math.round(process.uptime()),
-        node: process.version,
-        platform: process.platform
-      });
-    }
-    let skillsCount = 0;
-    let agentsCount = 0;
-    try {
-      const conn = db.getConnection(null, false);
-      skillsCount = conn.prepare('SELECT COUNT(*) as c FROM skills').get().c;
-      agentsCount = conn.prepare('SELECT COUNT(*) as c FROM agents').get().c;
-      conn.close();
-    } catch (_) { /* intentional best-effort fallback */ }
-    return sendJson(res, 200, {
-      status: 'healthy',
-      version: String(ctx.SERVER_VERSION || '2.2.22').replace(/^v+/, ''),
-      uptime: Math.round(process.uptime()),
-      port: ctx.PORT,
-      db_path: db.DB_PATH,
-      skills_count: skillsCount,
-      agents_count: agentsCount,
-      node: process.version,
-      platform: process.platform
-    });
-  }
-  return false;
-}
+const { handleCsrfAndHealth: _handleCsrfAndHealth, tokenValidator } = require('./csrf_health');
 
 function _computeCpuStats(systemMetrics) {
   const cpuTimesNow = os.cpus().reduce((acc, c) => {
@@ -335,7 +259,7 @@ async function _handleBridges(req, res, pathname, method, broadcastEvent) {
       });
       return sendJson(res, 200, bridges);
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
 
@@ -357,7 +281,7 @@ async function _handleBridges(req, res, pathname, method, broadcastEvent) {
       broadcastEvent('bridges_updated', { action: 'create', name: body.name });
       return sendJson(res, 201, { ok: true, name: body.name });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
 
@@ -370,7 +294,7 @@ async function _handleBridges(req, res, pathname, method, broadcastEvent) {
       broadcastEvent('bridges_updated', { action: 'update', name: bridgeName });
       return sendJson(res, 200, { ok: true, name: bridgeName });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
 
@@ -381,7 +305,7 @@ async function _handleBridges(req, res, pathname, method, broadcastEvent) {
       broadcastEvent('bridges_updated', { action: 'delete', name: bridgeName });
       return sendJson(res, 200, { ok: true, name: bridgeName });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
 
@@ -396,7 +320,7 @@ async function _handleBridges(req, res, pathname, method, broadcastEvent) {
       const sources = await _collectBridgeSources();
       return sendJson(res, 200, { router_port: GATEWAY_PORT, gateway_running: gatewayRunning, bridges: bridgeStatuses, sources });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
   return false;
@@ -432,7 +356,7 @@ async function _handleGateway(req, res, pathname, sessionToken) {
       const nowRunning = await checkPortActive(GATEWAY_PORT);
       return sendJson(res, 200, { status: nowRunning ? 'started' : 'starting', port: GATEWAY_PORT, gateway_running: nowRunning, pid: child.pid });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
 
@@ -445,7 +369,7 @@ async function _handleGateway(req, res, pathname, sessionToken) {
       }
       return sendJson(res, 200, { status: 'stopped', port: GATEWAY_PORT, gateway_running: false });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message, gateway_running: await checkPortActive(GATEWAY_PORT) });
+      return sendSafeError(res, err, 'core#gatewayStatus', { gateway_running: await checkPortActive(GATEWAY_PORT) });
     }
   }
 
@@ -458,7 +382,7 @@ async function _handleGateway(req, res, pathname, sessionToken) {
       const nowRunning = await checkPortActive(GATEWAY_PORT);
       return sendJson(res, 200, { status: nowRunning ? 'running' : 'starting', port: GATEWAY_PORT, gateway_running: nowRunning, pid: child.pid });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
   return false;
@@ -476,7 +400,7 @@ async function _handleEmbedSkill(req, res, pathname, broadcastEvent) {
     broadcastEvent('agents_updated', { agent: agentName, skill: skillName, embedded: body.embedded });
     return sendJson(res, 200, { ok: true, agent: agentName, skill: skillName, embedded: body.embedded });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'core#fail');
   }
 }
 
@@ -522,7 +446,7 @@ async function _handleUpdateAgentModel(req, res, pathname, broadcastEvent) {
     broadcastEvent('agents_updated', { agent: agentName, model: body.model });
     return sendJson(res, 200, { ok: true, agent: agentName, model: body.model });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'core#fail');
   }
 }
 
@@ -542,7 +466,7 @@ async function _handleAgents(req, res, pathname, method, broadcastEvent) {
     try {
       return sendJson(res, 200, agentManager.loadAgents());
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'core#fail');
     }
   }
   if (method === 'POST' && pathname === '/api/v1/agents') {

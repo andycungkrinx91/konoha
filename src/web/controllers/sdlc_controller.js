@@ -23,7 +23,7 @@ function _handleListTasks(res, parsedUrl) {
     });
     return sendJson(res, 200, { tasks, count: tasks.length });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -36,7 +36,7 @@ function _handleGetTask(res, pathname) {
     if (!task) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
     return sendJson(res, 200, { task });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -50,7 +50,7 @@ function _handleDeleteTasks(res, parsedUrl, broadcastEvent) {
     broadcastEvent('sdlc_tasks_updated', { action: 'delete_many', ...result });
     return sendJson(res, 200, { ok: true, ...result });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -64,7 +64,7 @@ function _handleDeleteSingleTask(res, pathname, broadcastEvent) {
     broadcastEvent('sdlc_tasks_updated', { action: 'delete', id: taskId });
     return sendJson(res, 200, { ok: true, id: taskId });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -77,7 +77,7 @@ async function _handleCheckReadiness(req, res) {
     const dor = sdlcManager.checkReadiness(taskText, projectPath);
     return sendJson(res, 200, { ...dor, project_path: projectPath });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -91,7 +91,7 @@ function _handleRestartTask(res, pathname, broadcastEvent) {
     broadcastEvent('sdlc_tasks_updated', { action: 'restart', taskId });
     return sendJson(res, 200, { ok: true, task });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -128,18 +128,24 @@ async function _handleApproveTask(req, res, pathname, broadcastEvent) {
     broadcastEvent('sdlc_tasks_updated', { action: 'approve', taskId, status: targetStatus });
     return sendJson(res, 200, { ok: true, task });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
 async function _handleSdlcConfig(req, res, method, parsedUrl, broadcastEvent) {
   if (method === 'GET') {
     try {
-      const projectPath = parsedUrl.searchParams.get('project') || process.cwd();
-      const config = sdlcManager.getProjectSdlcConfig(projectPath);
-      return sendJson(res, 200, { project_path: projectPath, ...config });
+      const rawProject = parsedUrl.searchParams.get('project') || process.cwd();
+      // The query value is caller-controlled just like the POST body, so it gets the same
+      // containment check instead of being handed straight to the config store.
+      const safeProject = resolveSdlcProjectPath(rawProject);
+      if (!safeProject) {
+        return sendJson(res, 400, { error: 'project must be an existing directory inside your home directory' });
+      }
+      const config = sdlcManager.getProjectSdlcConfig(safeProject);
+      return sendJson(res, 200, { project_path: safeProject, ...config });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'sdlc#getConfig');
     }
   }
   try {
@@ -214,7 +220,7 @@ function _handleClients(res, pathname, method, broadcastEvent) {
     broadcastEvent('clients_updated', { client: clientName, action: isSetup ? 'setup' : 'remove' });
     return sendJson(res, 200, { ok: true, client: clientName });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc_controller#fail');
   }
 }
 
@@ -243,7 +249,7 @@ async function handleSdlcRoutes(req, res, ctx, parsedUrl, ...rest) {
       broadcastEvent('sdlc_tasks_updated', { action: 'reconcile', ...result });
       return sendJson(res, 200, { ok: true, ...result });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'sdlc_controller#fail');
     }
   }
   if (method === 'POST' && (pathname.startsWith('/api/v1/sdlc/tasks/') || pathname.startsWith('/api/v1/tasks/')) && pathname.endsWith('/restart')) {

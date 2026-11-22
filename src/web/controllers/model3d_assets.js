@@ -115,7 +115,7 @@ async function _handleLiveStagingGlb(res, jobId) {
     stream.pipe(res);
     return true;
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d_assets#fail');
   }
 }
 
@@ -135,7 +135,7 @@ async function _handleLiveStagingPng(res, jobId) {
     fs.createReadStream(resolved.absPath).pipe(res);
     return true;
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d_assets#fail');
   }
 }
 

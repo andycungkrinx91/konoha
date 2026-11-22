@@ -72,16 +72,28 @@ test.describe('Animated Error Experience & Routing', () => {
     // Reads now require a credential, and an unauthenticated caller is answered 401 before
     // routing so a probe cannot enumerate which routes exist. The shape guarantee below
     // (JSON, never HTML) still applies to both answers.
-    const csrf = await request.get(`${BASE_URL}/api/v1/csrf`);
-    const token = csrf.ok() ? (await csrf.json()).token : '';
     const unauthenticated = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
       headers: { 'User-Agent': 'Konoha-CLI/2.2.0' }
     });
     expect(unauthenticated.status()).toBe(401);
     expect(unauthenticated.headers()['content-type'] || '').toContain('application/json');
 
+    // A CSRF token is not a credential, so it must NOT reach the router: only a real
+    // session does. /api/v1/csrf is reachable before login and returns a derived value.
+    const csrf = await request.get(`${BASE_URL}/api/v1/csrf`);
+    const csrfToken = csrf.ok() ? (await csrf.json()).token : '';
+    const withCsrf = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
+      headers: { 'User-Agent': 'Konoha-CLI/2.2.0', 'X-Konoha-Web-Token': csrfToken }
+    });
+    expect(withCsrf.status()).toBe(401);
+
+    const login = await request.post(`${BASE_URL}/api/v1/auth/login`, {
+      data: { password: process.env.KONOHA_E2E_PASSWORD || 'secure-shinobi-2026!' }
+    });
+    expect(login.ok()).toBeTruthy();
+    const cookies = (login.headers()['set-cookie'] || []).join('; ');
     const res = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
-      headers: { 'User-Agent': 'Konoha-CLI/2.2.0', 'X-Konoha-Web-Token': token }
+      headers: { 'User-Agent': 'Konoha-CLI/2.2.0', Cookie: cookies }
     });
     expect(res.status()).toBe(404);
 

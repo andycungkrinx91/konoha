@@ -9,7 +9,7 @@
 
 const db = require('../../db');
 const agentManager = require('../../agent_manager');
-const { sendJson, isClientConfigured } = require('./common');
+const { sendSafeError, sendJson, isClientConfigured } = require('./common');
 
 let _activitySeq = 0;
 
@@ -506,7 +506,7 @@ async function handleActivityRoutes(req, res, ctx, parsedUrl, ...rest) {
       const payload = getLiveActivitySnapshot({ windowMinutes, limit });
       return sendJson(res, 200, payload);
     } catch (err) {
-      return sendJson(res, 500, { ok: false, error: err.message });
+      return sendSafeError(res, err, 'activity#fail');
     }
   }
 
@@ -522,7 +522,7 @@ async function handleActivityRoutes(req, res, ctx, parsedUrl, ...rest) {
       }
       return sendJson(res, 200, payload);
     } catch (err) {
-      return sendJson(res, 500, { ok: false, error: err.message });
+      return sendSafeError(res, err, 'activity#fail');
     }
   }
 

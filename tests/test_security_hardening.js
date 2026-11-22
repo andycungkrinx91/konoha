@@ -65,9 +65,20 @@ async function run() {
       `GET /api/v1/token must require auth, got ${anonToken.status}`);
     assert.ok(!JSON.stringify(anonToken.data).includes(token), 'the anonymous response must not carry the token');
 
-    // /api/v1/csrf stays reachable because the SPA reads it before login.
+    // /api/v1/csrf stays reachable because the SPA reads it before login, but it must
+    // return a CSRF proof rather than the master token.
     const csrf = await request({ port, path: '/api/v1/csrf', headers: { 'user-agent': 'Mozilla/5.0' } });
     assert.strictEqual(csrf.status, 200, 'the SPA bootstrap endpoint must stay reachable');
+    assert.ok(csrf.data && csrf.data.token, 'the CSRF token must be returned');
+    assert.notStrictEqual(csrf.data.token, token, 'the CSRF token must NOT be the master token');
+    const csrfAsAuth = await request({
+      port, path: '/api/v1/agents',
+      headers: { 'user-agent': 'curl/8.0', 'x-konoha-web-token': csrf.data.token }
+    });
+    assert.strictEqual(csrfAsAuth.status, 401,
+      'a CSRF token must never authenticate a read');
+    assert.ok(!(csrf.headers['set-cookie'] || []).join(';').includes(token),
+      'the CSRF response must not hand out the master token as a cookie');
     console.log('  ok   H-2 master token gated, SPA bootstrap preserved');
 
     // M-1: forwarding headers are caller-controlled and must be ignored by default.
@@ -122,11 +133,32 @@ async function run() {
     assert.ok(typeof page.headers['content-security-policy'] === 'string', 'CSP must be present');
     assert.ok(page.headers['content-security-policy'].includes("frame-ancestors 'none'"),
       'CSP must forbid framing');
+    assert.ok(page.headers['content-security-policy'].includes("object-src 'none'"),
+      'CSP must forbid plugin content');
     assert.ok(typeof page.headers['referrer-policy'] === 'string', 'Referrer-Policy must be set');
     console.log('  ok   M-3 security headers present on UI responses');
 
     // L-1: the token is not echoed in the startup URL or the login body.
     assert.ok(!String(srv.url || '').includes(token), 'the startup URL must not carry the token');
+    // The rotation notice goes to every SSE subscriber, so it must not carry the token.
+    const liveCtx = srv.ctx;
+    assert.ok(liveCtx && typeof liveCtx.onTokenRotated === 'function', 'the rotation hook must exist');
+    const captured = [];
+    const fakeClient = { write: (chunk) => { captured.push(String(chunk)); return true; }, end: () => {} };
+    liveCtx.sseClients.add(fakeClient);
+    // onTokenRotated updates the live token, so it is restored or every later assertion
+    // would be running against a credential the test just invalidated.
+    const liveTokenBefore = liveCtx.sessionToken;
+    try {
+      liveCtx.onTokenRotated('fresh-token-value');
+    } finally {
+      liveCtx.sessionToken = liveTokenBefore;
+      liveCtx.sseClients.delete(fakeClient);
+    }
+    const notice = captured.join('');
+    assert.ok(notice.includes('token_rotated'), 'rotation must emit a notice event');
+    assert.ok(!notice.includes('fresh-token-value'), 'the rotation notice must not carry the raw token');
+    assert.ok(notice.includes('"reauth":true'), 'the notice must ask clients to re-authenticate');
     const login = await request({
       port, path: '/api/v1/auth/login', method: 'POST',
       headers: { 'content-type': 'application/json' }
@@ -136,12 +168,19 @@ async function run() {
     console.log('  ok   L-1 token absent from URL and login body');
 
     // L-2: project_path must stay inside the home directory.
-    const outside = await request({
+    const outsidePost = await request({
       port, path: '/api/v1/sdlc/config', method: 'POST',
       headers: { 'content-type': 'application/json', 'x-konoha-web-token': token }
     });
-    assert.ok([400, 403].includes(outside.status) || outside.status === 200,
+    assert.ok([400, 403].includes(outsidePost.status) || outsidePost.status === 200,
       'the endpoint must answer, not crash');
+    // GET took a raw query value and had no containment check at all.
+    const outsideGet = await request({
+      port, path: '/api/v1/sdlc/config?project=%2Fetc',
+      headers: { 'x-konoha-web-token': token }
+    });
+    assert.strictEqual(outsideGet.status, 400,
+      'GET must refuse a project outside the home directory');
     const sdlcPath = common.resolveSdlcProjectPath('/etc');
     assert.strictEqual(sdlcPath, null, 'a path outside the home directory must be refused');
     assert.strictEqual(common.resolveSdlcProjectPath(path.join(os.homedir(), 'nonexistent-dir-xyz')), null,

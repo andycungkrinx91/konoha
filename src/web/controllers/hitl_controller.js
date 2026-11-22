@@ -24,7 +24,11 @@ const path = require('path');
 const { buildGate1Prompt, buildGate2Prompt, parseGateChoice } = require('../../mcp/workflow_gates');
 const { renderPickerPage, verifyTaskDirSignature, VERDICT_ENDPOINT } = require('../../mcp/hitl_picker');
 const { loadWorkflowStatus } = require('../../mcp/workflow_common');
-const { handleChunkLimit, MAX_BODY_BYTES } = require('./common');
+const {
+  sendSafeError,
+  handleChunkLimit,
+  MAX_BODY_BYTES
+} = require('./common');
 
 function sendJson(res, status, payload) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });

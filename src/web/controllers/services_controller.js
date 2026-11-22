@@ -9,11 +9,14 @@ const codeIntelTools = require('../../code_intel/tools');
 const vectorPipeline = require('../../vector_pipeline');
 const db = require('../../db');
 const {
+  sendSafeError,
   sendJson,
   parseBody
 } = require('./common');
-
-let lastTelegramPingTime = 0;
+const {
+  handleTelegramRoutes,
+  handleWebhookRoutes
+} = require('./services_integrations');
 
 function _detectDocsFromText(text) {
   const tmpFile = path.join(os.tmpdir(), `konoha_docs_detect_${Date.now()}.txt`);
@@ -35,7 +38,7 @@ async function _handleAiDetect(req, res, pathname, method, parsedUrl) {
       const result = await detectWebsiteAiAsync(target);
       return sendJson(res, result?.error ? 400 : 200, result);
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'services_controller#fail');
     }
   }
 
@@ -47,7 +50,7 @@ async function _handleAiDetect(req, res, pathname, method, parsedUrl) {
       const result = detectDocsAi(filePath);
       return sendJson(res, result?.error ? 400 : 200, result);
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'services_controller#fail');
     }
   }
 
@@ -59,7 +62,7 @@ async function _handleAiDetect(req, res, pathname, method, parsedUrl) {
       const detectResult = _detectDocsFromText(text);
       return sendJson(res, detectResult?.error ? 400 : 200, detectResult);
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'services_controller#fail');
     }
   }
   return false;
@@ -75,7 +78,7 @@ function _handleToolsCatalog(res, pathname, method) {
     const deprecated = manifestNames.filter((name) => !tools.includes(name));
     return sendJson(res, 200, { count: tools.length, tools, deprecated });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'services_controller#fail');
   }
 }
 
@@ -85,7 +88,7 @@ function _handleDocsDrift(res, pathname, method) {
     const { collectDocsDrift } = require('../../docs_freshness');
     return sendJson(res, 200, collectDocsDrift());
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'services_controller#fail');
   }
 }
 
@@ -113,7 +116,7 @@ function _handleSavings(res, pathname, method) {
   try {
     return sendJson(res, 200, _buildSavingsResponse(dbSavings.getSavingsReport()));
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'services_controller#fail');
   }
 }
 
@@ -143,7 +146,7 @@ async function _handleCodeIntel(req, res, pathname, method) {
         semantic_reason: runtime.reason
       });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'services_controller#fail');
     }
   }
   if (method === 'POST' && pathname === '/api/v1/code/search') {
@@ -270,14 +273,14 @@ async function _executeBlendedSearch(cleanQuery, numResults, searchDepth) {
 
 async function _handleSearch(req, res, pathname, method) {
   if (method === 'GET' && pathname === '/api/v1/search/status') {
-    try { return sendJson(res, 200, _getSearchStatus()); } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    try { return sendJson(res, 200, _getSearchStatus()); } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   if (method === 'GET' && pathname === '/api/v1/search/logs') {
     try {
       const logPath = path.join(os.homedir(), '.konoha', 'searxng', 'search.log');
       const logs = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).slice(-100).reverse() : [];
       return sendJson(res, 200, { logs, count: logs.length });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/search') {
     try {
@@ -294,7 +297,7 @@ async function _handleSearch(req, res, pathname, method) {
       let parsed = null;
       try { parsed = JSON.parse(rawRes); } catch (_) { parsed = { status: 'success', results: [] }; }
       return sendJson(res, 200, parsed);
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/search/clear-cache') {
     try {
@@ -305,14 +308,14 @@ async function _handleSearch(req, res, pathname, method) {
       if (fs.existsSync(bestPath)) { fs.unlinkSync(bestPath); cleared++; }
       if (fs.existsSync(instPath)) { fs.unlinkSync(instPath); cleared++; }
       return sendJson(res, 200, { ok: true, cleared });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   return false;
 }
 
 async function _handleDoctor(req, res, pathname, method, broadcastEvent) {
   if (method === 'GET' && pathname === '/api/v1/doctor') {
-    try { return sendJson(res, 200, doctor.getDiagnostics()); } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    try { return sendJson(res, 200, doctor.getDiagnostics()); } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/doctor/repair') {
     try {
@@ -320,112 +323,7 @@ async function _handleDoctor(req, res, pathname, method, broadcastEvent) {
       const report = doctor.runRepairs(body.check || 'all');
       broadcastEvent('doctor_repaired', report);
       return sendJson(res, 200, report);
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  return false;
-}
-
-async function _handleTelegram(req, res, pathname, method, broadcastEvent) {
-  if (method === 'GET' && pathname === '/api/v1/telegram/config') {
-    try {
-      const tgConfig = require('../../telegram/config');
-      const poller = require('../../telegram/poller');
-      const cfg = tgConfig.getTelegramConfig();
-      const maskedToken = cfg.bot_token ? `${cfg.bot_token.slice(0, 8)}...` : '';
-      return sendJson(res, 200, {
-        ok: true, ...cfg, bot_token: maskedToken, bot_token_masked: maskedToken,
-        webhook_secret: cfg.webhook_secret ? '******' : '', has_token: Boolean(cfg.bot_token),
-        poller_running: poller.isPollerRunning()
-      });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  if (method === 'POST' && pathname === '/api/v1/telegram/config') {
-    try {
-      const tgConfig = require('../../telegram/config');
-      const poller = require('../../telegram/poller');
-      const body = await parseBody(req);
-      const updated = tgConfig.saveTelegramConfig(body);
-      if (updated.enabled && updated.mode === 'two_way' && updated.bot_token) {
-        poller.stopPoller(); poller.startPoller();
-      } else { poller.stopPoller(); }
-      const maskedToken = updated.bot_token ? `${updated.bot_token.slice(0, 8)}...` : '';
-      const maskedConfig = { ...updated, bot_token: maskedToken, bot_token_masked: maskedToken, webhook_secret: updated.webhook_secret ? '******' : '', has_token: Boolean(updated.bot_token) };
-      broadcastEvent('telegram_updated', { action: 'config', config: maskedConfig, poller_running: poller.isPollerRunning() });
-      return sendJson(res, 200, { ok: true, config: maskedConfig, poller_running: poller.isPollerRunning() });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  if (method === 'POST' && pathname === '/api/v1/telegram/test') {
-    const now = Date.now();
-    if (now - lastTelegramPingTime < 3000) return sendJson(res, 429, { ok: false, error: 'Rate limit: Please wait 3 seconds between test pings' });
-    lastTelegramPingTime = now;
-    try {
-      const tgNotifier = require('../../telegram/notifier');
-      const body = await parseBody(req).catch(() => ({}));
-      return sendJson(res, 200, await tgNotifier.sendTestPing(body.chat_id || null, body.bot_token || null));
-    } catch (err) { return sendJson(res, 500, { ok: false, error: err.message }); }
-  }
-  if (method === 'POST' && pathname === '/api/v1/telegram/enable') {
-    try {
-      const tgConfig = require('../../telegram/config');
-      const poller = require('../../telegram/poller');
-      tgConfig.setTelegramEnabled(true);
-      const cfg = tgConfig.getTelegramConfig();
-      if (cfg.mode === 'two_way' && cfg.bot_token) { poller.stopPoller(); poller.startPoller(); }
-      broadcastEvent('telegram_updated', { action: 'enable', poller_running: poller.isPollerRunning() });
-      return sendJson(res, 200, { ok: true, enabled: 1, poller_running: poller.isPollerRunning() });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  if (method === 'POST' && pathname === '/api/v1/telegram/disable') {
-    try {
-      const tgConfig = require('../../telegram/config');
-      const poller = require('../../telegram/poller');
-      tgConfig.setTelegramEnabled(false);
-      poller.stopPoller();
-      broadcastEvent('telegram_updated', { action: 'disable' });
-      return sendJson(res, 200, { ok: true, enabled: 0 });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  return false;
-}
-
-async function _handleWebhooks(req, res, pathname, method, broadcastEvent) {
-  const wm = require('../../webhook_manager');
-  if (method === 'GET' && pathname === '/api/v1/webhooks') {
-    try { return sendJson(res, 200, { ok: true, webhooks: wm.listWebhooks() }); } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  if (method === 'POST' && pathname === '/api/v1/webhooks') {
-    try {
-      const body = await parseBody(req);
-      const created = wm.createWebhook(body);
-      broadcastEvent('webhooks_updated', { action: 'create', webhook: created });
-      return sendJson(res, 201, { ok: true, webhook: created });
-    } catch (err) { return sendJson(res, 400, { error: err.message }); }
-  }
-  if (method === 'PUT' && pathname.startsWith('/api/v1/webhooks/') && !pathname.endsWith('/test')) {
-    const webhookId = pathname.split('/')[4];
-    try {
-      const body = await parseBody(req);
-      const updated = wm.updateWebhook(webhookId, body);
-      broadcastEvent('webhooks_updated', { action: 'update', webhook: updated });
-      return sendJson(res, 200, { ok: true, webhook: updated });
-    } catch (err) { return sendJson(res, 400, { error: err.message }); }
-  }
-  if (method === 'DELETE' && pathname.startsWith('/api/v1/webhooks/')) {
-    const webhookId = pathname.split('/')[4];
-    try {
-      const success = wm.deleteWebhook(webhookId);
-      broadcastEvent('webhooks_updated', { action: 'delete', id: webhookId });
-      return sendJson(res, 200, { ok: success });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
-  }
-  if (method === 'POST' && pathname.startsWith('/api/v1/webhooks/') && pathname.endsWith('/test')) {
-    const webhookId = pathname.split('/')[4];
-    try {
-      const target = wm.getWebhook(webhookId);
-      if (!target) return sendJson(res, 404, { error: 'Webhook not found' });
-      const testRes = await wm.sendWebhookPayload(target, { event: 'test_ping', message: 'Konoha Village Webhook Integration Test Ping', timestamp: new Date().toISOString(), status: 'SUCCESS' });
-      return sendJson(res, 200, { ok: testRes.ok, ...testRes });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   return false;
 }
@@ -438,7 +336,7 @@ async function _handleQueueAndEvents(req, res, route, ctx) {
       const limit = parseInt(parsedUrl.searchParams.get('limit') || '20', 10);
       const status = parsedUrl.searchParams.get('status') || null;
       return sendJson(res, 200, { ok: true, prompts: inbox.listPrompts({ limit, status }) });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/queue/prompts') {
     try {
@@ -448,7 +346,7 @@ async function _handleQueueAndEvents(req, res, route, ctx) {
       const task = inbox.enqueuePrompt({ prompt: body.prompt, source: body.source || 'web_ui', sender_info: body.sender || 'web_dashboard', session_id: body.session_id || 'default' });
       ctx.broadcastEvent('queue_updated', { action: 'enqueue', task });
       return sendJson(res, 200, { ok: true, task });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
   }
   if (method === 'GET' && pathname === '/api/v1/events') {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Access-Control-Allow-Origin': '*' });
@@ -485,10 +383,10 @@ async function handleServicesRoutes(req, res, ctx, parsedUrl, ...rest) {
   const doctorRes = await _handleDoctor(req, res, pathname, method, broadcastEvent);
   if (doctorRes !== false) return doctorRes;
 
-  const tgRes = await _handleTelegram(req, res, pathname, method, broadcastEvent);
+  const tgRes = await handleTelegramRoutes(req, res, pathname, method, broadcastEvent);
   if (tgRes !== false) return tgRes;
 
-  const webhookRes = await _handleWebhooks(req, res, pathname, method, broadcastEvent);
+  const webhookRes = await handleWebhookRoutes(req, res, pathname, method, broadcastEvent);
   if (webhookRes !== false) return webhookRes;
 
   const queueRes = await _handleQueueAndEvents(req, res, { pathname, method, parsedUrl }, ctx);

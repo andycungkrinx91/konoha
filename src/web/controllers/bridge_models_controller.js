@@ -1,7 +1,12 @@
 'use strict';
 
 const dbBridges = require('../../db_bridges');
-const { sendJson, validateBridgeTargetUrl, discoverClientModels } = require('./common');
+const {
+  sendSafeError,
+  sendJson,
+  validateBridgeTargetUrl,
+  discoverClientModels
+} = require('./common');
 const { probeOpenAiCompatibleEndpoint } = require('../../provider_sources');
 
 function _parseBridgeModelsResponse(d, bridgeName) {
@@ -94,7 +99,7 @@ async function handleBridgesModels(res, pathname) {
       const nineRouter = require('../../nine_router');
       return sendJson(res, 200, await nineRouter.get9RouterStatus());
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'bridge_models_controller#fail');
     }
   }
 
@@ -119,7 +124,7 @@ async function handleBridgesModels(res, pathname) {
     const allSources = [_format9RouterSource(nineRouterStatus), ...sources];
     return sendJson(res, 200, { models, total: models.length, nine_router: nineRouterStatus, sources: allSources });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'bridge_models_controller#fail');
   }
 }
 

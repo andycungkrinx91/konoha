@@ -1,4 +1,5 @@
 'use strict';
+const { swallow } = require('../../swallowed_error');
 
 /**
  * 3D Asset Refine (fork) Controller for the Yamanaka Generative 3D Subsystem.
@@ -14,7 +15,11 @@
  */
 
 const crypto = require('crypto');
-const { sendJson, parseBody } = require('./common');
+const {
+  sendSafeError,
+  sendJson,
+  parseBody
+} = require('./common');
 const { getConnection } = require('../../db');
 const { getJobById, getAssetById } = require('../../mcp/three_asset/db_3d_schema');
 const { resolveQualityLevel, expandLevelOptions, LEVEL_ORDER } = require('../../mcp/three_asset/quality_levels');
@@ -150,11 +155,13 @@ function _dispatchRefineFork(jobId, ctx) {
         timestamp: new Date().toISOString()
       });
     } catch (err) {
+      swallow(err, 'model3d_refine#streamFailure', { fatal: true });
       _broadcastRefineEvent(jobId, {
         event: 'refine_failed',
         job_id: jobId,
         error_code: err.code || 'REFINE_FAILED',
-        error: err.message,
+        // The stream reaches the browser; the raw message can carry a path.
+        error: 'Refinement failed',
         timestamp: new Date().toISOString()
       });
     }
@@ -225,7 +232,7 @@ async function handleRefineAsset(req, res, ctx) {
     });
     return true;
   } catch (err) {
-    return sendJson(res, 500, { success: false, error: err.message });
+    return sendSafeError(res, err, 'model3d_refine_controller#fail');
   }
 }
 

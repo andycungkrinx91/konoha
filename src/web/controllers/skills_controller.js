@@ -5,11 +5,7 @@ const path = require('path');
 const os = require('os');
 const db = require('../../db');
 const { getConfigValue } = require('../../config_access');
-const {
-  sendJson,
-  parseBody,
-  isDeleteConfirmed
-} = require('./common');
+const { sendSafeError, sendJson, parseBody, isDeleteConfirmed } = require('./common');
 
 async function _handleVectorRoutes(res, pathname, method, parsedUrl, broadcastEvent) {
   if (method === 'GET' && pathname === '/api/v1/vectors/stats') {
@@ -28,7 +24,7 @@ async function _handleVectorRoutes(res, pathname, method, parsedUrl, broadcastEv
         reranker: 'Neural Cross-Encoder (MS MARCO MiniLM) + Reciprocal Rank Fusion (RRF, k=60)'
       });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'skills#fail');
     }
   }
 
@@ -49,7 +45,7 @@ async function _handleVectorRoutes(res, pathname, method, parsedUrl, broadcastEv
         conn.close();
       }
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'skills#fail');
     }
   }
   return false;
@@ -95,7 +91,7 @@ async function _handleGetSkills(res, parsedUrl) {
     ).all(limit * 2).filter(r => isPathVisible(r.file_path, projectPath)).slice(0, limit);
     return sendJson(res, 200, allRows.map(r => ({ ...r, engine: 'all', score: 1.0, similarity: null })));
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   } finally {
     if (conn) conn.close();
   }
@@ -123,7 +119,11 @@ async function _handleInstallSkill(req, res, broadcastEvent) {
     return sendJson(res, 200, { ok: true, skill_name: skillName || nameOrUrl, installed_path: installedPath || null });
   } catch (err) {
     const isGuardianBlock = err.message?.includes('BLOCKED by Guardian');
-    return sendJson(res, isGuardianBlock ? 422 : 500, { ok: false, error: err.message, guardian_blocked: isGuardianBlock });
+    if (isGuardianBlock) {
+      // A guardian refusal is actionable: the caller must change what it asked for.
+      return sendJson(res, 422, { ok: false, error: err.message, guardian_blocked: true });
+    }
+    return sendSafeError(res, err, 'skills#guardian', { ok: false, guardian_blocked: false });
   }
 }
 
@@ -194,7 +194,7 @@ async function _handleCreateSkill(req, res, broadcastEvent) {
     broadcastEvent('skills_updated', { action: 'create', name });
     return sendJson(res, 201, { ok: true, name, file_path: targetFile, migrated: migrated > 0, embedded_in: embedded ? embedAgent : null });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   }
 }
 
@@ -211,7 +211,7 @@ async function _handleEmbedSkillInAgent(req, res, pathname, broadcastEvent) {
     broadcastEvent('skills_updated', { action: isEmbed ? 'embed' : 'unembed', skill: skillName, agent: agentName });
     return sendJson(res, 200, { ok: true, skill: skillName, agent: agentName, [isEmbed ? 'embedded' : 'unembedded']: result });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   }
 }
 
@@ -249,7 +249,7 @@ function _handleGetSingleSkill(res, pathname) {
     conn.close();
     return sendJson(res, 200, skill);
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   }
 }
 
@@ -269,7 +269,7 @@ function _handleDeleteSingleSkill(res, pathname, broadcastEvent) {
     broadcastEvent('skills_updated', { action: 'delete', name: skillName });
     return sendJson(res, 200, { ok: true, name: skillName });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   }
 }
 
@@ -286,7 +286,7 @@ async function _handleSkillRoutes(req, res, route, broadcastEvent) {
       const results = await skillManager.searchRegistry(q);
       return sendJson(res, 200, { results: Array.isArray(results) ? results : [] });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'skills#fail');
     }
   }
   if (method === 'POST' && pathname === '/api/v1/skills/install') {
@@ -304,7 +304,7 @@ async function _handleSkillRoutes(req, res, route, broadcastEvent) {
         indexed: result ? result.indexed : 0
       });
     } catch (err) {
-      return sendJson(res, 500, { error: err.message });
+      return sendSafeError(res, err, 'skills#fail');
     }
   }
   if (method === 'POST' && pathname.startsWith('/api/v1/skills/') && (pathname.endsWith('/embed') || pathname.endsWith('/unembed'))) {
@@ -333,7 +333,7 @@ function _handleGetSoul(res, parsedUrl) {
     }
     return sendJson(res, 200, { ok: true, soul });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   }
 }
 
@@ -353,7 +353,7 @@ async function _handlePersonaRoutes(req, res, route, broadcastEvent) {
         ? personaMemory.queryMemories({ agentName: agentFilter || 'global', query: search, memoryType: memoryType || undefined, projectPath, allSessions: true, limit })
         : personaMemory.listMemories({ agentName: agentFilter, memoryType: memoryType || undefined, projectPath, allSessions: true, limit });
       return sendJson(res, 200, { memories: memories || [], total: (memories || []).length });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/persona') {
     try {
@@ -386,7 +386,7 @@ async function _handlePersonaRoutes(req, res, route, broadcastEvent) {
       });
       broadcastEvent('persona_updated', { action: 'create', id: saved.id, agent: body.agentName });
       return sendJson(res, 201, { id: saved.id, ok: true, provenance: saved.provenance });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'DELETE' && pathname.startsWith('/api/v1/persona/')) {
     try {
@@ -394,7 +394,7 @@ async function _handlePersonaRoutes(req, res, route, broadcastEvent) {
       personaMemory.deleteMemory(memId);
       broadcastEvent('persona_updated', { action: 'delete', id: memId });
       return sendJson(res, 200, { ok: true, id: memId });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/persona/prune') {
     try {
@@ -402,7 +402,7 @@ async function _handlePersonaRoutes(req, res, route, broadcastEvent) {
       const resPrune = personaMemory.pruneMemories(body);
       broadcastEvent('persona_updated', { action: 'prune', ...resPrune });
       return sendJson(res, 200, { ok: true, ...resPrune });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   return false;
 }
@@ -488,7 +488,7 @@ function _handleGetActiveProjects(res, parsedUrl) {
     const mems = personaMemory.listMemories({ projectPath: targetPath, allSessions: true, limit: 50 });
     return sendJson(res, 200, { profile: profile || {}, memories: mems || [], active_workspaces: activeWorkspaces });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'skills#fail');
   }
 }
 
@@ -496,7 +496,7 @@ async function _handleProjectRoutes(req, res, route, broadcastEvent) {
   const { pathname, method, parsedUrl } = route;
   const personaMemory = require('../../persona_memory');
   if (method === 'GET' && pathname === '/api/v1/projects') {
-    try { return sendJson(res, 200, { projects: personaMemory.listProjects(50) || [] }); } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    try { return sendJson(res, 200, { projects: personaMemory.listProjects(50) || [] }); } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'GET' && (pathname === '/api/v1/projects/current' || pathname === '/api/v1/projects/active')) {
     return _handleGetActiveProjects(res, parsedUrl);
@@ -508,7 +508,7 @@ async function _handleProjectRoutes(req, res, route, broadcastEvent) {
       const hash = personaMemory.saveOrUpdateProject(pPath, body.contextSummary || '', body.techStack || null);
       broadcastEvent('projects_updated', { action: 'update', hash, path: pPath });
       return sendJson(res, 200, { ok: true, project_hash: hash, project_path: pPath });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'DELETE' && pathname.startsWith('/api/v1/projects/') && pathname.includes('/memories/')) {
     try {
@@ -517,7 +517,7 @@ async function _handleProjectRoutes(req, res, route, broadcastEvent) {
       broadcastEvent('projects_updated', { action: 'memory_delete', hash: parts[4], memId: parts[6] });
       broadcastEvent('persona_updated', { action: 'delete', id: parts[6] });
       return sendJson(res, 200, { ok: true, deleted, id: parts[6], project_hash: parts[4] });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'POST' && ((pathname.startsWith('/api/v1/projects/') && pathname.endsWith('/prune')) || pathname === '/api/v1/projects/prune')) {
     try {
@@ -528,7 +528,7 @@ async function _handleProjectRoutes(req, res, route, broadcastEvent) {
       broadcastEvent('projects_updated', { action: 'prune', ...result });
       broadcastEvent('persona_updated', { action: 'prune', ...result });
       return sendJson(res, 200, { ok: true, ...result });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'DELETE' && (pathname === '/api/v1/projects' || pathname === '/api/v1/projects/')) {
     try {
@@ -536,7 +536,7 @@ async function _handleProjectRoutes(req, res, route, broadcastEvent) {
       const result = personaMemory.pruneAllProjects({ keepCurrent: parsedUrl.searchParams.get('keepCurrent') === 'true', currentHash: parsedUrl.searchParams.get('currentHash') || '' });
       broadcastEvent('projects_updated', { action: 'prune_all', ...result });
       return sendJson(res, 200, { ok: true, ...result });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   if (method === 'DELETE' && pathname.startsWith('/api/v1/projects/')) {
     try {
@@ -545,7 +545,7 @@ async function _handleProjectRoutes(req, res, route, broadcastEvent) {
       personaMemory.deleteProject(hash);
       broadcastEvent('projects_updated', { action: 'delete', hash });
       return sendJson(res, 200, { ok: true, hash });
-    } catch (err) { return sendJson(res, 500, { error: err.message }); }
+    } catch (err) { return sendSafeError(res, err, 'skills#fail'); }
   }
   return false;
 }
