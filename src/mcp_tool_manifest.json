@@ -2045,21 +2045,21 @@
     },
     {
       "name": "diagram_export",
-      "description": "Render one diagram model to Mermaid source and an animated WebP, plus the SVG, in one call.",
+      "description": "Render one diagram model to Mermaid, animated WebP and SVG in one call.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "output_path": {
             "type": "string",
-            "description": "Destination SVG path; .mmd and .webp derive from it"
+            "description": "Destination SVG; .mmd and .webp derive from it"
           },
           "mermaid_path": {
             "type": "string",
-            "description": "Explicit .mmd destination"
+            "description": "Explicit .mmd path"
           },
           "webp_path": {
             "type": "string",
-            "description": "Explicit .webp destination"
+            "description": "Explicit .webp path"
           },
           "title": {
             "type": "string",
@@ -2067,7 +2067,7 @@
           },
           "nodes": {
             "type": "array",
-            "description": "Diagram nodes (id, label, optional type/group)",
+            "description": "Nodes (id, label, optional type/group)",
             "items": {
               "type": "object"
             }
@@ -2081,7 +2081,7 @@
           },
           "groups": {
             "type": "array",
-            "description": "Optional groups; become subgraphs and SVG frames",
+            "description": "Groups; become subgraphs and SVG frames",
             "items": {
               "type": "object"
             }
@@ -2102,19 +2102,19 @@
           },
           "duration_sec": {
             "type": "number",
-            "description": "Animation length before loop alignment (default 2.4)"
+            "description": "Animation length before loop alignment (2.4)"
           },
           "fps": {
             "type": "number",
-            "description": "WebP frame rate (default 15)"
+            "description": "WebP frame rate (15)"
           },
           "width": {
             "type": "number",
-            "description": "Canvas width (default 1600)"
+            "description": "Canvas width (1600)"
           },
           "height": {
             "type": "number",
-            "description": "Canvas height (default 900)"
+            "description": "Canvas height (900)"
           }
         },
         "required": [

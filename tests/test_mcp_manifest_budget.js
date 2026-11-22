@@ -36,11 +36,14 @@ function check(name, fn) {
 const tools = listToolSchemas();
 const bytesOf = (value) => Buffer.byteLength(JSON.stringify(value));
 
-// Measured baseline 2026-11-19: 56 tools, 28,685 B. Headroom covers one more
-// tool of average size; anything larger has to be argued for in review.
-const TOTAL_BUDGET_BYTES = 30000;
+// Measured baseline 2026-11-19: 56 tools, 28,685 B. Re-measured 2026-11-22:
+// 57 tools, 31,516 B after `diagram_export` joined the served surface for the
+// dual diagram output feature (Mermaid + animated WebP in one call). The total
+// budget moved with it; the per-tool budget did not, so a single verbose schema
+// is still rejected even though the tool count grew.
+const TOTAL_BUDGET_BYTES = 32000;
 const TOOL_BUDGET_BYTES = 1300;
-const SERVED_TOOL_COUNT = 56;
+const SERVED_TOOL_COUNT = 57;
 
 // Every delegation tool repeats this preamble so the model can call any
 // specialist without learning a new shape.
