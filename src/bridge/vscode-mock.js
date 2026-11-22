@@ -1,44 +1,16 @@
 'use strict';
 
-// Minimal mock for the `vscode` module so test files can require
-// production modules that `require('vscode')` at the top level.
-// Only stubs used by utils.js / server.js — extend as needed.
+/**
+ * Compiled-output shim. Implementation lives in `src/bridge/vscode-mock.ts`.
+ */
+let compiled;
+try {
+  compiled = require('../../dist/bridge/vscode-mock');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/bridge/vscode-mock.js. Run `pnpm build:ts`.');
+  }
+  throw err;
+}
 
-module.exports = {
-  ThemeColor: class ThemeColor {
-    constructor(id) {
-      this.id = id;
-    }
-  },
-  StatusBarAlignment: { Left: 1, Right: 2 },
-  window: {
-    createOutputChannel: () => ({
-      appendLine: () => {},
-      show: () => {},
-      dispose: () => {},
-    }),
-    createStatusBarItem: () => ({
-      text: '',
-      tooltip: '',
-      command: '',
-      backgroundColor: undefined,
-      show: () => {},
-      hide: () => {},
-      dispose: () => {},
-    }),
-  },
-  workspace: {
-    getConfiguration: () => ({
-      get: (key, defaultValue) => defaultValue,
-    }),
-    workspaceFolders: null,
-  },
-  commands: {
-    registerCommand: () => ({ dispose: () => {} }),
-    executeCommand: async () => {},
-    getCommands: async () => [],
-  },
-  extensions: {
-    getExtension: () => null,
-  },
-};
+module.exports = compiled;

@@ -1,16 +1,44 @@
-'use strict';
-
+#!/usr/bin/env node
 /**
- * Compiled-output shim. Implementation lives in `src/db_stats.ts`.
+ * Helper script and in-process module to return database stats as JSON.
+ * Replaces db_stats.py with pure Node.js the node:sqlite driver.
  */
-let compiled;
-try {
-  compiled = require('../dist/db_stats');
-} catch (err) {
-  if (err && err.code === 'MODULE_NOT_FOUND') {
-    throw new Error('Compiled TypeScript output is missing: dist/db_stats.js. Run `pnpm build:ts`.');
+
+
+const db = require('./db');
+
+function getDbStats(dbPath = null) {
+  const targetPath = dbPath || db.DB_PATH;
+  const conn = db.getConnection(targetPath, false);
+  try {
+    (db.ensureSchema || db.setupSchema)(conn);
+    const totalRow = conn.prepare("SELECT COUNT(*) as cnt FROM skills").get();
+    const skillsRow = conn.prepare("SELECT COUNT(*) as cnt FROM skills WHERE type='skill'").get();
+    const refsRow = conn.prepare("SELECT COUNT(*) as cnt FROM skills WHERE type='reference'").get();
+    const bytesRow = conn.prepare("SELECT SUM(byte_size) as b FROM skills").get();
+
+    return {
+      total: totalRow ? totalRow.cnt : 0,
+      skills: skillsRow ? skillsRow.cnt : 0,
+      refs: refsRow ? refsRow.cnt : 0,
+      bytes: bytesRow && bytesRow.b ? bytesRow.b : 0
+    };
+  } finally {
+    conn.close();
   }
-  throw err;
 }
 
-module.exports = compiled;
+if (require.main === module) {
+  const customDbPath = process.argv[2] || null;
+  try {
+    const stats = getDbStats(customDbPath);
+    console.log(JSON.stringify(stats));
+  } catch (err) {
+    console.log(JSON.stringify({ error: err.message }));
+    process.exit(1);
+  }
+}
+
+module.exports = {
+  getDbStats
+};

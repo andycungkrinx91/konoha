@@ -1,16 +1,15 @@
 'use strict';
 
 /**
- * Compiled-output shim. Implementation lives in `src/workflow/yamanaka/workflows.ts`.
+ * Standalone Workflow Dispatcher for Yamanaka (3D Model Generator).
+ * Delegates through the canonical LangGraph StateGraph (runYamanaka3DGraph).
  */
-let compiled;
-try {
-  compiled = require('../../../dist/workflow/yamanaka/workflows');
-} catch (err) {
-  if (err && err.code === 'MODULE_NOT_FOUND') {
-    throw new Error('Compiled TypeScript output is missing: dist/workflow/yamanaka/workflows.js. Run `pnpm build:ts`.');
-  }
-  throw err;
-}
 
-module.exports = compiled;
+const { runYamanaka3DGraph } = require('./graph');
+
+const dispatchYamanakaWorkflow = runYamanaka3DGraph;
+
+module.exports = {
+  dispatchYamanakaWorkflow,
+  runYamanaka3DGraph
+};

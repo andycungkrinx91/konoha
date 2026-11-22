@@ -1,26 +1,16 @@
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
-
-function cleanHexColor(c) {
-  if (!c) return '000000';
-  let s = String(c).trim();
-  if (s.startsWith('#')) s = s.slice(1);
-  if (s.length === 8 && s.toLowerCase().startsWith('ff')) s = s.slice(2);
-  return s.toUpperCase();
-}
-
-function resolveDynamicOutputPath(targetPath, defaultFilename) {
-  const resolved = path.resolve(targetPath || path.join(process.cwd(), 'output', defaultFilename));
-  const dir = path.dirname(resolved);
-  if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+/**
+ * Compiled-output shim. Implementation lives in `src/workflow/tokubetsu-scribe/document_engine_common.ts`.
+ */
+let compiled;
+try {
+  compiled = require('../../../dist/workflow/tokubetsu-scribe/document_engine_common');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/workflow/tokubetsu-scribe/document_engine_common.js. Run `pnpm build:ts`.');
   }
-  return resolved;
+  throw err;
 }
 
-module.exports = {
-  cleanHexColor,
-  resolveDynamicOutputPath
-};
+module.exports = compiled;
