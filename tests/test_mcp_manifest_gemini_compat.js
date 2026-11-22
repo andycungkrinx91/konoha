@@ -28,7 +28,12 @@ const path = require('path');
 const SRC_DIR = path.resolve(__dirname, '..', 'src');
 const MANIFEST_PATH = path.join(SRC_DIR, 'mcp_tool_manifest.json');
 const ROUTER_PATH = path.join(SRC_DIR, 'file_tools_router.js');
-const ARG_VALIDATION_PATH = path.join(SRC_DIR, 'mcp', 'arg_validation.js');
+// arg_validation is TypeScript behind a .js shim, so the implementation text is the .ts
+// file; reading the shim would find no validator at all and read as a missing rule.
+const ARG_VALIDATION_TS = path.join(SRC_DIR, 'mcp', 'arg_validation.ts');
+const ARG_VALIDATION_PATH = fs.existsSync(ARG_VALIDATION_TS)
+  ? ARG_VALIDATION_TS
+  : path.join(SRC_DIR, 'mcp', 'arg_validation.js');
 
 /**
  * Recursively collect every schema node (property schema / array items) that
@@ -156,7 +161,7 @@ test('every inputSchema passes a strict Gemini-compatible keyword allow-list', (
   assert.deepEqual(violations, [], `Gemini would reject these schema nodes:\n${violations.join('\n')}`);
 });
 
-test('arg_validation.js derives integer-ness from type === "integer" only', () => {
+test('arg_validation derives integer-ness from type === "integer" only', () => {
   const source = fs.readFileSync(ARG_VALIDATION_PATH, 'utf8');
   assert.ok(!/schema\.integer\b/.test(source), 'validator must not read schema.integer — derive from type === "integer"');
   assert.ok(!/\.integer\s*&&/.test(source), 'validator must not gate on a truthy .integer flag');
