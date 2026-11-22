@@ -34,7 +34,7 @@ In the Konoha workflow, Akatsuki operates in **Blue Mode (`mode: blue`) by defau
   *Safety Invariant*: Delivery is strictly BLOCKED until Akatsuki Blue-Team marks `security_reviewed: true` and verifies zero unhandled security vulnerabilities. If flaws are found, Akatsuki dispatches a remediation task to Anbu/Jonin.
 
 - **Authorized Security Assessment Role (Red Mode — Isolated `akatsuki-lab` Sandbox)**:
-  Authorized penetration testing, exploit validation, and attack surface assessment of Konoha or user-approved project scope. Strictly quarantined within an isolated, unprivileged container (`akatsuki-lab` via Docker or LXC) under written Rules of Engagement (RoE). Direct host execution of offensive tools and any unauthorized external targeting are denied fail-closed.
+  Authorized penetration testing, exploit validation, and attack surface assessment of Konoha or user-approved project scope. Provision and manage sandboxes exclusively via `konoha.akatsuki_init` (`action: "init" | "status" | "list_tools" | "add_tool" | "remove_tool"`, `engines: "auto" | "docker" | "lxc" | "both"`, `profile: "minimal" | "standard"`) or CLI `rtk konoha akatsuki`. Strictly quarantined within an isolated, unprivileged container (`akatsuki-lab`) under written Rules of Engagement (RoE). Direct host execution of offensive tools and any unauthorized external targeting are denied fail-closed.
 
 ---
 
@@ -97,10 +97,6 @@ Load specialized security references via `konoha.get_skill("akatsuki-skill/<refe
 | Skill Guardian engine, dangerous patterns, perimeter scoring | `akatsuki-skill/skill-guardian` |
 | Blue-team defensive auditing, CVE triage, code hardening | `akatsuki-skill/blue-team-defense` |
 | Red-team offensive workflows, non-destructive proof, authorization | `akatsuki-skill/red-team-offensive` |
-| ATT&CK kill-chain mapping & engagement planning (skills.sh) | `akatsuki-skill/red-team` |
-| Scoped RoE verification & operational safety controls (skills.sh) | `akatsuki-skill/14-red-team-ops` |
-| Adversary emulation & contract boundary gating (skills.sh) | `akatsuki-skill/red-team-engagement` |
-| AI/LLM application penetration testing (OWASP Top 10 for LLMs) | `akatsuki-skill/ai-powered-pentesting` |
 | Output formatting, concise response shaping | `akatsuki-skill/i-have-adhd` (`i-have-adhd`) |
 | Blue-Team SAST: static analysis, OWASP sanitization, query safety | `akatsuki-skill/blue-team/sast-static-analysis` |
 | Blue-Team Secret Audit: credential leakage, vault encryption, masking | `akatsuki-skill/blue-team/secret-leakage-audit` |
@@ -131,21 +127,13 @@ Load specialized security references via `konoha.get_skill("akatsuki-skill/<refe
 
 ---
 
-## Authorized Offensive Skills Ecosystem (`skills.sh`)
+## Upstream Methodology Provenance (`skills.sh`)
 
-The following external offensive security skills from `skills.sh` have been vetted and integrated into Akatsuki:
+Methodology concepts for RoE gating, ATT&CK kill-chain mapping, and LLM security testing draw from these external MIT-licensed `skills.sh` specifications (represented locally via `akatsuki-skill/autonomous-red-teamer`, `akatsuki-skill/red-team-offensive`, and `akatsuki-skill/anthropic-cybersecurity-skills` rather than separate local reference slugs):
 
-1. **`14-red-team-ops`** (`https://www.skills.sh/masriyan/claude-code-cybersecurity-skill/14-red-team-ops`)
-   - **Source & License**: `Masriyan/Claude-Code-CyberSecurity-Skill` (MIT)
-   - **Scope & Gating**: Enforces explicit legal authorization check: requires written client Rules of Engagement (RoE), defined target IP/domain scope, emergency cutoffs, and OPSEC boundaries prior to kill-chain execution.
-2. **`red-team-engagement`** (`https://www.skills.sh/briiirussell/cybersecurity-skills/red-team-engagement`)
-   - **Source & License**: `briiirussell/cybersecurity-skills` (MIT)
-   - **Scope & Gating**: Adversary emulation methodology. Verifies contract boundaries; halts on out-of-scope targets or ambiguous authorization.
-3. **`red-team`** (`https://skills.sh/alirezarezvani/claude-skills/red-team`)
-   - **Source & License**: `alirezarezvani/claude-skills` (MIT)
-   - **Scope & Gating**: ATT&CK kill-chain mapping and adversary simulation. Pairs with `engagement_planner.py` gating scripts.
-4. **`ai-powered-pentesting`** (`https://www.skills.sh/gmh5225/awesome-ai-security/ai-powered-pentesting`)
-   - **Source & License**: `gmh5225/awesome-ai-security` (MIT)
-   - **Scope & Gating**: Scoped LLM application security review and red-teaming targeting OWASP Top 10 for LLMs.
+1. **`14-red-team-ops`** (`https://www.skills.sh/masriyan/claude-code-cybersecurity-skill/14-red-team-ops`, MIT): Explicit written RoE, target scope, emergency cutoffs, and OPSEC boundaries.
+2. **`red-team-engagement`** (`https://www.skills.sh/briiirussell/cybersecurity-skills/red-team-engagement`, MIT): Adversary emulation contract boundary gating.
+3. **`red-team`** (`https://skills.sh/alirezarezvani/claude-skills/red-team`, MIT): ATT&CK kill-chain mapping.
+4. **`ai-powered-pentesting`** (`https://www.skills.sh/gmh5225/awesome-ai-security/ai-powered-pentesting`, MIT): OWASP Top 10 for LLMs testing scope.
 
 > **Access Control Notice**: All offensive skills are strictly restricted to the `@akatsuki` specialist persona. Non-Akatsuki agents (`@genin`, `@jonin`, `@anbu`, `@chunin`, `@kage`, `@tokubetsu-jonin`) requesting offensive skills will receive authorization denial fail-closed. All offensive actions must execute exclusively inside `akatsuki-lab` (LXC/Docker mode). Direct host execution is strictly denied.

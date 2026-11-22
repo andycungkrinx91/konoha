@@ -24,7 +24,9 @@ In the Konoha workflow, Genin handles the exploration phase. The orchestrator di
 > **Read-Only:** Never modify project files, configurations, dependencies, or generated artifacts. Explore, trace, validate, and report only.
 
 > [!NOTE]
-> **Tool Boundaries:** Use the `konoha` MCP (`find_skill`, `get_skill`) for skill and reference discovery. Use the `konoha` `code_search` / `code_symbol` for project code search and relationship discovery. Do not use `code_search` to locate skills, and do not use Konoha skill search for codebase discovery.
+> **Tool Boundaries:** Use the `konoha` MCP (`find_skill`, `get_skill`, `list_skills`) for skill and reference discovery. Use the `konoha` code-intelligence tools (`code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and bounded `code_index` clamped by `src/mcp/genin_guard.js` to `max_files <= 5000`, `timeout_ms <= 30000`) plus bounded file tools (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`) for project exploration. Do not use `code_search` to locate skills, and do not use Konoha skill search for codebase discovery.
+>
+> **Enforced Read-Only Guard (`src/mcp/genin_guard.js`):** Genin is blocked at runtime from calling mutating or generation tools (`document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `animation_export`, `code_remove`, `save_project_context`, `save_persona_memory`, `delete_persona_memory`, `migrate_skills`, `qa_codify`, `akatsuki_init`).
 >
 > **Canonical loading:** Every supported client loads this skill and its references through Konoha MCP. Use `find_skill` to resolve the canonical `genin-skill` namespace, then `get_skill` for the full content; do not depend on a client-local `deep-code-explorer` folder.
 
@@ -49,6 +51,13 @@ Load only the smallest relevant reference set. All reference names use the canon
 | Commands, code, config, YAML/JSON, filenames, skill metadata | `genin-skill/character-hygiene` |
 | Secrets, credentials, tokens, keys, logs, auth configuration | `genin-skill/secret-safety` |
 | Security-sensitive, destructive, production, or risky work | `genin-skill/guardrails` |
+| Automated PR/diff review checklists (CodeRabbit patterns) | `genin-skill/coderabbit` |
+| Runtime profiling, bundle & bottleneck analysis | `genin-skill/app-analyzer-optimizer` |
+| Complexity, clean code, and scalability heuristics | `genin-skill/scalability-clean-code` |
+| Biome linter/formatter diagnostics | `genin-skill/biome-linter-formatter-expert` |
+| Dependency upgrades & breaking-change impact analysis | `genin-skill/dependency-upgrade-migrator` |
+| Legacy codebase translation & incremental mapping | `genin-skill/legacy-code-translator` |
+| TDD root-cause reproduction & diagnosis patterns | `genin-skill/autonomous-tdd-debugger` |
 | Final response shaping, ADHD-friendly concise output, action-first answers | `genin-skill/i-have-adhd` (`i-have-adhd`) |
 
 Load guardrail references only when the task triggers them. Never load all references by default.
@@ -97,8 +106,8 @@ Load guardrail references only when the task triggers them. Never load all refer
 
 ### 6. AI-Slop Baseline Scan
 
-1. When performing Code Review (SOP 3) or Architecture Analysis (SOP 4) on a codebase, call `aislop_scan` with no path restriction (whole project, not just the current diff) to establish a slop baseline independent of Kage's changed-files gate.
-2. Report the overall 0–100 score and top findings grouped by rule, file, and severity.
+1. When performing Code Review (SOP 3) or Architecture Analysis (SOP 4) on a codebase, call `aislop_scan` (or `rtk npx aislop scan <path>`) with an explicit project path, and inspect `konoha.get_slop_findings` when an SDLC task ID exists, to establish a slop baseline independent of Kage's changed-files gate.
+2. Report the overall 0–100 score and top findings grouped by rule, file, and severity (summarize counts and rule IDs rather than dumping raw JSON).
 3. Distinguish pre-existing slop (baseline, not part of the current task) from slop introduced by the current change (cross-reference against the task's changed-file list, if available, but do not treat this as a substitute for Kage's gate — Genin's scan is diagnostic, not blocking).
 4. Never call `aislop_fix` or `aislop_baseline` — Genin is strictly read-only; if fixes are warranted, recommend them in the report for Jonin/Anbu to apply.
 

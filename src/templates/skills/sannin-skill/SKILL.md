@@ -48,17 +48,38 @@ All other requests (backend engineering, bug fixes, architecture analysis, refac
 
 ---
 
-## Canonical 8-Phase Master Pipeline (Branch A)
+## Canonical 8-Phase Master Pipeline & State Machine (Branch A)
 
-For structured non-website engineering tasks, execute through the 8 canonical phases aligned with the MCP state machine:
-1. **Phase 1: Route & Discovery (Sannin & Genin)**: Task intake, readiness check, read-only codebase exploration, and dependency mapping.
-2. **Phase 2: Foundation & Planning (Kage & Anbu)**: Architecture decisions, environment setups, decoupled task breakdowns, and Gate 1 plan approval.
-3. **Phase 3: Intel & Research (Chunin)**: Query external documentation, RFCs, and advisories when Kage requests deep research.
-4. **Phase 4: Backend & Database Execution (Anbu)**: Implement data schemas, migrations, backend APIs, controllers, and services.
-5. **Phase 5: Frontend & UI Execution (Jonin)**: Build user interfaces, design systems, responsive layouts, and framework components.
-6. **Phase 6: QA Automation & Documentation (Anbu & Tokubetsu-Jonin)**: Execute automated test suites, browser E2E flows, and technical documentation.
-7. **Phase 7: Pre-Delivery Review & Security Gate (Kage, Akatsuki Blue-Team & @advisor)**: Enforce the mandatory Akatsuki Blue-Team Security Gate (SAST, secrets, 0 CVEs), Two-Step Zero-AI-Slop Pre-Gate, and $\ge 98\%$ confidence threshold.
-8. **Phase 8: Synthesis & Delivery Sign-Off (Sannin)**: Consolidate evidence, compile `final_report.md`, and conclude at Gate 2 delivery sign-off.
+For structured non-website engineering tasks, Sannin routes execution through the **Canonical 8-Phase SDLC Lifecycle** (`src/agent_contract.js`) backed by the LangGraph / MCP state machine (`WORKFLOW_PHASES` in `src/mcp/workflow_common.js`: `route -> explore -> plan -> [research] -> execute -> document -> review -> synthesize -> done`):
+
+1. **Phase 1 — Discovery, Recon & PRD (Genin & Chunin)**: Task intake, `check_readiness` validation, read-only codebase exploration, dependency mapping, and initial external intel.
+2. **Phase 2 — Foundation & Tooling (Kage & Anbu)**: Architecture decisions, environment setup, decoupled task breakdown (`tasks`), and mandatory **Gate 1 (`pending_plan_approval`)**.
+3. **Phase 3 — Database & Schemas (Anbu)**: Data models, SQLite/SQL schemas, indexes, and transactional migrations.
+4. **Phase 4 — Backend APIs & Services (Anbu)**: Server routes, controllers, middleware, and business services (with optional Chunin `research` loop if Kage sets `needs_research: true`).
+5. **Phase 5 — Frontend/UI & Interaction (Jonin)**: User interfaces, design systems, responsive layouts, and framework components.
+6. **Phase 6 — Automated Testing & QA (Anbu & Jonin)**: Unit, integration, regression, and Playwright E2E suites (`qa_codify`, `qa_e2e_run`).
+7. **Phase 7 — Security, Hardening & Audit (Akatsuki)**: Mandatory Akatsuki Blue-Team Security Gate (`runAkatsukiFinalGate`: SAST, secret leakage audit, 0 High/Critical CVEs, Skill Guardian).
+8. **Phase 8 — Review Gate, Docs & Handover (Kage, Akatsuki & Tokubetsu-Jonin)**: Tokubetsu-Jonin documentation (`< 3.0%` ZeroGPT risk target via `doc_quality_gate.js`), Kage Two-Step Zero-AI-Slop Pre-Gate (`100/100`), `@advisor` Final Gate Review (`>= 98%` confidence), `final_report.md` synthesis, and mandatory **Gate 2 (`pending_human_signoff`)**.
+
+### Authoritative Two-Stage HITL Gates & Picker Protocol
+- **Fail-Closed Gates (`src/mcp/workflow_gates.js`, `src/mcp/hitl_picker.js`)**: Both Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) block unconditionally across all 8 clients. Blanket auto-approvals or YOLO flags never bypass them.
+- **Picker Rendering**: Render the returned `picker` block (`transport: native_tool` -> invoke `picker.tool` with `picker.call`; `transport: web_picker` -> surface `picker.url`). Submit the human's answer verbatim via `sannin({ task_dir, choice, refinement })`.
+
+### Parallel Worktree Isolation & `@advisor` Watchdog
+- **Parallel Slices (`src/mcp/worktree_isolation.js`)**: Tasks sharing a `parallel_group` (up to 8 per wave) run in isolated git worktrees (`worktree_path`, branch `konoha/wt/...`) with disjoint `owned_files`, `syntaxGateForFiles`, and deterministic 3-way merge-back (`merge_blocked` halts on conflict).
+- **Real-Time `@advisor` Guard (`src/workflow/kage-reviewer/advisor_monitor.js`)**: Idle turn-0 supervisor (`<= 8,192 tokens/turn`) steering plan/TODO/scope drift and co-signing Gate 2 before delivery.
+
+---
+
+## Core Governance & Orchestration Tools
+
+| Purpose | Konoha MCP Tool |
+|---|---|
+| Resolve isolated task workspace | `konoha.get_resolved_task_dir` |
+| Pre-dispatch readiness & repo detection | `konoha.check_readiness` |
+| Persist / query project invariants | `konoha.get_project_context`, `konoha.save_project_context`, `konoha.query_project_memory` |
+| Collect task evidence & slop findings | `konoha.get_task_evidence`, `konoha.get_slop_findings`, `konoha.anti_slop` |
+| Receive worker completion payloads | `konoha.report_from_agent` |
 
 ---
 
@@ -115,3 +136,22 @@ For structured non-website engineering tasks, execute through the 8 canonical ph
 - **Secret Protection Invariant**: NEVER view, print, dump, or commit secrets, `.env*`, `secrets.yaml`, `*.pem`, `*.key`, `id_rsa`, or API credentials. Always redact secret values.
 - **RTK Boundary**: Execute shell commands wrapped with `rtk <command>`. Do not use native shell reading commands (`cat`, `head`, `tail`, `grep`, `find`) for repository exploration.
 - **Token Hygiene**: Bounded file tools only (`read_file_range` $\le 500$ lines). Always scope code search via `code_search`.
+
+---
+
+## Domain Routing & References
+
+Load specialized orchestration references via `konoha.get_skill("sannin-skill/<reference>")`:
+
+| If the orchestration task involves... | Load Reference |
+|---|---|
+| End-to-end agentic coding workflow patterns | `sannin-skill/agentic-coding-workflow-expert` |
+| Structured requirement brainstorming & trade-off scoping | `sannin-skill/brainstorming` |
+| Multi-agent LangGraph coordination & handoff protocols | `sannin-skill/multi-agent-orchestration` |
+| Fullstack zero-to-production delivery orchestration | `sannin-skill/zero-to-prod-orchestrator` |
+| Multi-page application (MPA) orchestration | `sannin-skill/mpa-orchestrator` |
+| Single-page application (SPA) orchestration | `sannin-skill/spa-orchestrator` |
+| Gemini long-context & agent booster patterns | `sannin-skill/gemini-agent-booster` |
+| Cross-turn session memory management | `sannin-skill/session-memory-manager` |
+| Background task monitoring & watcher patterns | `sannin-skill/proactive-background-watcher` |
+| Self-healing cloud deployment orchestration | `sannin-skill/self-healing-cloud-orchestrator` |

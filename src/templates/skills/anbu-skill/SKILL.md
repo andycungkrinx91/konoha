@@ -36,7 +36,7 @@ Anbu automatically detects and enforces idiomatic polyglot toolchains wrapped wi
 
 | Stack | Package Manager / Build | Test Runner | Linter / Formatter |
 |---|---|---|---|
-| **Node.js / TS** | `pnpm` (strictly mandated) | `pnpm test` / Vitest / Jest | `node scripts/lint.js` / Biome / ESLint |
+| **Node.js / TS** | `pnpm` (strictly mandated) | `pnpm test` / Vitest / Jest | `pnpm run lint` / ESLint / Biome (`node scripts/lint.js` in Konoha) |
 | **Python** | `uv` / `pip` | `pytest` | `ruff check` / `ruff format` |
 | **Go** | `go build` | `go test ./...` | `golangci-lint run` |
 | **Rust** | `cargo build` | `cargo test` | `cargo clippy -- -D warnings` |
@@ -121,11 +121,11 @@ Load specialized backend and DevOps references via `konoha.get_skill("anbu-skill
 | Helm chart packaging, templates, values.yaml scaffolding | `anbu-skill/helm-chart-scaffolding` |
 | Multi-stage Dockerfiles, distroless images, container security | `anbu-skill/multi-stage-dockerfile` |
 | Prometheus, Grafana, metrics collection, alerting rules | `anbu-skill/prometheus-grafana` |
-| Security auditing, DevSecOps pipelines, OWASP remediation | `devsecops-engineer` |
+| Auth, OAuth2, JWT, RBAC & session security | `anbu-skill/authentication-identity-expert` |
 | Redis, RabbitMQ, Kafka, Nginx, HAProxy, caching, load balancing | `anbu-skill/distributed-systems` |
-| AI prompt engineering, LLM optimization, system prompt design | `anbu-skill/prompt-engineer` |
+| AI prompt engineering, LLM optimization, system prompt design | `anbu-skill/ai-prompt-engineering-expert` / `anbu-skill/prompt-engineer` |
 | Node.js, Express, Fastify, NestJS, TypeScript backend APIs | `anbu-skill/typescript-expert` |
 | Python backend APIs, FastAPI, Django, Celery | `anbu-skill/python-programming-expert` |
-| Golang microservices, concurrency, channels, gRPC | `anbu-skill/golang-expert` |
+| Golang microservices, concurrency, channels, gRPC | `anbu-skill/go-programming-expert` |
 | Rust backend systems, Actix, Axum, memory safety | `anbu-skill/rust-programming-expert` |
 | Output formatting, concise response shaping | `anbu-skill/i-have-adhd` (`i-have-adhd`) |

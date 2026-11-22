@@ -75,7 +75,7 @@ pnpm exec playwright install chromium   # browsers, when the probe says the bina
 3. **Verify Flow**: `qa_codify` compiles the flow, runs the compiled spec, and deletes it on exit 0.
 4. **Codify & Prove Red**: Keep the emitted Playwright spec, run `qa_e2e_run` to prove failure (RED).
 5. **Fix & Prove Green**: Anbu fixes backend/API issues; Jonin fixes UI code. Anbu re-runs `qa_e2e_run` to prove pass (GREEN).
-6. **Scan & Report**: Run `aislop_scan`, generate report using `qa-automation-assets/references/report-template.md`, and record `run_id` in SDLC task evidence.
+6. **Scan & Report**: Run `aislop_scan` / `konoha.anti_slop`, generate report using `qa-automation-assets/references/report-template.md`, and record `run_id` in SDLC task evidence.
 
 ## QA Run Housekeeping & Workspace Hygiene
 

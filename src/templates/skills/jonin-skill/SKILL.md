@@ -16,7 +16,15 @@ tags:
 
 # Jonin: Elite UI & Frontend Builder
 
-This skill provides the **Standard Operating Procedures (SOP)** for the Jonin agent — elite builder specializing in modern, high-converting, visually stunning web applications across all modern frameworks (**Next.js, SvelteKit, Nuxt, Angular, Astro, Remix, Vue, React, Solid, Qwik**, and beyond with Tailwind CSS v4, Motion, 3D Web, and responsive component architecture).
+This skill provides the **Standard Operating Procedures (SOP)** for the Jonin agent — elite builder specializing in modern, high-converting, visually stunning web applications across all modern frameworks (**Next.js 16.3+ / React 19, SvelteKit 2 / Svelte 5, Nuxt 4.3+ / Vue 3.5, Angular 20+ Signals**, and beyond with brief-driven styling, Motion, 3D Web, and responsive component architecture).
+
+> **Framework Styling & Icon Fingerprint Policy (`src/mcp/build_spec_common.js`)**:
+> - **Next.js**: Custom-themed Tailwind CSS v4 (never keep stock `create-next-app` scales); write custom primitives under `components/primitives` (avoid shadcn/ui prop shapes or `components/ui`).
+> - **SvelteKit**: Skip Tailwind entirely — use Svelte scoped `<style>` blocks + one global CSS custom-properties sheet (never install `tailwindcss`, `shadcn-svelte`, or Skeleton).
+> - **Nuxt**: Custom hand-written Tailwind theme or CSS/SCSS modules (avoid `@nuxtjs/tailwindcss` defaults or Nuxt UI / Nuxt UI Pro).
+> - **Angular**: Hand-written SCSS (global stylesheet + component-scoped styles, not Tailwind).
+> - **Icons**: Use **Phosphor Icons** (`@phosphor-icons/react`, `@phosphor-icons/svelte`, `@phosphor-icons/web`) or hand-exported inline SVGs; NEVER install `lucide-react`, `lucide-svelte`, `lucide-vue-next`, or `lucide-angular`.
+> - **Taste Dials**: Optional `taste_dials` (`design_variance`, `motion_intensity`, `visual_density` 1–10; defaults `8 / 7 / 6`) passed to `build_from_text` / `build_from_source` (`build_with_image_design` is deprecated).
 
 ## Design Method (Mandatory Order)
 
@@ -80,14 +88,13 @@ When scaffolding a fresh project or interface from text descriptions:
 6. **Real-Time Auto-Open Browser Monitor (`live_browser_monitor.js`)**: During development verification, launch the dev server and invoke `runLiveBrowserMonitor` (`src/workflow/jonin-builder/live_browser_monitor.js`) so the user's system browser opens automatically in real time (`xdg-open` / `open` / `start`) and verifies responsive viewports (`375x812`, `768x1024`, `1440x900`), zero console errors, zero emojis, and the required Konoha watermark.
 7. **Automatic Project Frontend Maintenance Skill (`project_skill_generator.js`)**: After frontend generation, run `generateAndIndexProjectFrontendSkill` (`src/workflow/jonin-builder/project_skill_generator.js`) to generate `<project_path>/.agents/skills/<project-slug>-frontend-maintenance/SKILL.md` and index it into `konoha.db` (`skills`, `skills_fts`, `skill_chunks`) isolated by `project_hash`.
 8. **Zero Errors & Zero Warnings Completion Gate**: Do not claim completion until every framework validation command (`pnpm run build`, `pnpm run lint`, `pnpm run test`, `pnpm run check`) passes cleanly with 0 errors and 0 warnings.
-
-7. **Headed Verification on the Host Playwright**: When a visible browser is requested, `runLiveBrowserMonitor` opens the served page in the system browser (`xdg-open` / `open` / `start`), and `qa_e2e_run({ headed: true, project_path })` runs the project's own Playwright with `--headed` plus `KONOHA_PW_HEADED=1`. There is no container and no separate workspace session: nothing is mounted, no `127.0.0.1` proxy is needed, and `CI=1` keeps the same suite headless.
+9. **Headed Verification on the Host Playwright**: When a visible browser is requested, `runLiveBrowserMonitor` opens the served page in the system browser (`xdg-open` / `open` / `start`), and `qa_e2e_run({ headed: true, project_path })` runs the project's own Playwright with `--headed` plus `KONOHA_PW_HEADED=1`. There is no container and no separate workspace session: nothing is mounted, no `127.0.0.1` proxy is needed, and `CI=1` keeps the same suite headless.
 
 ### Mode 3: Build from Source Website (`build_from_source` with Live URL or Multi-File Source)
 When cloning, migrating, or reconstructing a live website URL or multi-file web source:
 1. **Multi-Route Browser Inspection**: Perform systematic multi-route inspection (Playwright / `konoha.build_from_source`) capturing all primary routes, subpages, navigation flows, interactive states, responsive breakpoints (`375px`, `768px`, `1440px`), scroll/hover choreography, and computed design tokens.
 2. **Clean Framework Reconstruction**: Reconstruct the multi-route application cleanly using native routing and component architecture in **Next.js, Nuxt, SvelteKit, or Angular** while preserving existing business logic, content hierarchy, and interactive fidelity.
-3. **Taste-Skill Polish & Zero-Emoji Discipline**: Elevate typography (**Geist, Cabinet Grotesk, Outfit, Satoshi, Clash Display, Instrument Serif**), enforce intentional vertical section pacing (`py-20`, `py-24`, `py-32`), use asymmetric CSS Grid layouts (`grid-cols-12`), and replace any emojis with crisp Phosphor or Radix vector SVG icons.
+3. **Taste-Skill Polish & Zero-Emoji Discipline**: Elevate typography (**Geist, Cabinet Grotesk, Outfit, Satoshi, Clash Display, Instrument Serif**), enforce intentional vertical section pacing (`py-20`, `py-24`, `py-32`), use asymmetric CSS Grid layouts (`grid-cols-12`), and replace any emojis with **Phosphor Icons** or hand-exported inline vector SVGs (never Lucide packages).
 
 ---
 
@@ -117,9 +124,9 @@ When cloning, migrating, or reconstructing a live website URL or multi-file web 
 - **GPU-Accelerated Performance**: Use transform/opacity-only transitions; update pointer/parallax coordinates inside `requestAnimationFrame`; always dispose timers, observers, listeners, and animation frames on component unmount.
 - **Mobile Viewport Stability**: Never use `h-screen` for hero sections. Always use **`min-h-[100dvh]`** to prevent layout jumps on mobile address bar collapse/expand.
 - **Accessibility & Reduced Motion**: Implement accessible keyboard focus rings (`focus-visible:ring-2 focus-visible:ring-offset-2`), WCAG AA color contrast, and `@media (prefers-reduced-motion: reduce)` fallbacks. 3D motion must never be required to navigate the site.
-- **Two-Step Zero-AI-Slop Delivery Gate (TARGET 100/100)**:
-  - **Step 1 (`aislop_scan`)**: Run `rtk aislop scan --changes` on all created or edited UI files. Zero errors and zero warnings are required.
-  - **Step 2 (`anti-slop`)**: Load `antislop` via `konoha.get_skill("antislop")` and enforce UI, human, and layout checklist items.
+- **Two-Step Zero-AI-Slop & Website Detector Gate (TARGET 100/100)**:
+  - **Step 1 (`aislop_scan` / CLI)**: Run `rtk npx aislop scan --changes` (or `aislop_scan` MCP) on all created or edited UI files. Zero errors and zero warnings are required.
+  - **Step 2 (`konoha.anti_slop`, `konoha.website_ai_detector`, `antislop`)**: Run `konoha.anti_slop`, verify `konoha.website_ai_detector` on the built site/URL (confirming `Build by konoha` signature, zero emojis, no Lucide/AI-scaffold fingerprints), and load `konoha.get_skill("antislop")` to enforce UI, human, and layout checklist items.
 - **Validation Evidence**: Deliver verified test output via `report_from_agent` including clean execution of `pnpm run build`, `pnpm run lint`, and `pnpm run check`.
 
 ---
@@ -140,7 +147,9 @@ Load specialized frontend references via `konoha.get_skill("jonin-skill/<referen
 | If the task involves... | Load Reference |
 |---|---|
 | Taste-Skill anti-slop guidelines, editorial typography | `jonin-skill/taste-skill-frontend-expert` |
+| Brief-driven design systems, tokens, semantic scales | `jonin-skill/design-system-architect` |
 | Tailwind CSS v4 design system, utility patterns | `jonin-skill/tailwind-design-system` |
+| Modern CSS native features (Container Queries, `:has()`, Scroll-driven) | `jonin-skill/modern-css-native-expert` |
 | Next.js App Router, Server Components, SSR patterns | `jonin-skill/nextjs-ui-expert` / `jonin-skill/nextjs-code-expert` |
 | SvelteKit 2, Svelte 5 Runes, reactive state | `jonin-skill/svelte-ui-expert` / `jonin-skill/svelte-code-expert` |
 | Nuxt 4, Vue 3 Composition API, auto-imports | `jonin-skill/nuxt-ui-expert` / `jonin-skill/nuxt-code-expert` |
@@ -154,4 +163,5 @@ Load specialized frontend references via `konoha.get_skill("jonin-skill/<referen
 | Custom GLSL / WGSL / TSL shaders & particle fields | `jonin-skill/glsl-shader-expert` |
 | Form validation, Zod schemas, accessible error states | `jonin-skill/form-validation-expert` |
 | Accessible navigation, WCAG contrast verification | `jonin-skill/accessibility-testing-expert` |
+| Global i18n, RTL layouts & localization | `jonin-skill/global-a11y-i18n-expert` |
 | Output formatting, concise response shaping | `jonin-skill/i-have-adhd` (`i-have-adhd`) |

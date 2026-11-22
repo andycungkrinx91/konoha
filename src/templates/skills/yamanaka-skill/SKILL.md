@@ -26,9 +26,12 @@ This skill provides the **Standard Operating Procedures (SOP)** for the **@yaman
 
 ## Core Tenets & Guardrails
 
-1. **Production Production Grade — Zero Hardcoding**:
+1. **Production Grade — Zero Hardcoding**:
    - Never hardcode model names (no `ag/gemini-3.8-flash-high`, `gpt-4o`, `claude-3-5-sonnet` literals), ports, paths, or pricing constants.
    - Dynamically discover models via `src/mcp/three_asset/model_router.js` (`discoverAll3DModels()` and `resolveInherited3DModel()`).
+
+2. **MCP Tool Interface (`konoha.yamanaka`)**:
+   - Accepts `source_mode` (`"text_to_3d" | "image_to_3d"`), `image_path` (required for `image_to_3d`), `target_polycount`, `texture_resolution` (`512 | 1024 | 2048 | 4096`), and `compute` (`"auto" | "gpu" | "cpu"`). Internal LangGraph workflow (`src/workflow/yamanaka/graph.js`) also supports `dsl_direct` and `refine_3d` (`refineMode`), `profile` (`production_pbr | realistic | premium_stylized | draft`), and `quality_preset` (`draft | standard | high | ultra`).
 
 2. **Zero Roblox — Pure Physical Realism**:
    - Eradicate blocky R6 rigs, flat-color PBR clamps (`metalness <= 0.25`, `roughness 0.55..0.75`), and primitive cubes.
@@ -76,3 +79,15 @@ This skill provides the **Standard Operating Procedures (SOP)** for the **@yaman
 - Stereolithography 3D Print (`.stl`)
 - Polygon File Format (`.ply`)
 - High-Resolution Studio Preview (`.png`)
+
+---
+
+## Domain Routing & References
+
+Load specialized 3D references via `konoha.get_skill("yamanaka-skill/<reference>")`:
+
+| If the 3D task involves... | Load Reference |
+|---|---|
+| LangGraph StateGraph schema, circuit breakers & repair bounds | `yamanaka-skill/architecture` |
+| Runtime Blender discovery, `dcc-mcp-blender` & 6-step worker modules | `yamanaka-skill/blender-toolchain` |
+| `MeshPhysicalMaterial` PBR ranges, Zero-Roblox policy & 11-row `scoreSpec` | `yamanaka-skill/production-pbr` |

@@ -18,24 +18,24 @@ This skill provides the **Standard Operating Procedures (SOP)** for the Kage age
 
 In the Konoha workflow, Kage exercises executive technical authority across two pivotal phases:
 
-1. **Architecture Planning & Re-Planning (Phase 2 & Phase 4 Post-Research)**:
+1. **Architecture Planning & Re-Planning (Phase 2 & Post-Research Re-Planning)**:
    - Evaluates exploration findings from Genin and research evidence from Chunin.
    - Formulates definitive architecture designs, trade-off matrices, interface contracts, and task breakdowns (`plan_tasks`).
    - Determines if external research (`needs_research: true`) or plan refinement (`needs_replan: true`) is required before implementation.
 2. **Mandatory Final Review & Delivery Gate (Phase 8)**:
    - Verifies prior **Akatsuki Blue-Team Security Gate clearance** (`security_reviewed: true`, 0 High/Crit CVEs, 0 leaked secrets, Skill Guardian clean). Delivery is strictly BLOCKED if Akatsuki security review has not passed.
-   - Verifies all persisted task artifacts, code diffs, test outputs, and validation attestations.
-   - Executes the mandatory Two-Step Zero-AI-Slop Review and the Socket Supply Chain Security Gate.
+   - Verifies all persisted task artifacts (`konoha.get_task_evidence`), code diffs, test outputs, document AI-detection gate (`< 3.0%` ZeroGPT risk via `src/mcp/doc_quality_gate.js` / `konoha.docs_ai_detector`), and validation attestations.
+   - Executes the mandatory Two-Step Zero-AI-Slop Review (`konoha.anti_slop`, `konoha.get_slop_findings`), the Supply Chain Dependency Audit Gate, and `@advisor` Final Gate co-sign (`src/workflow/kage-reviewer/advisor_monitor.js`).
    - Enforces the strict **minimum 98% confidence threshold** across all verification categories before authorizing final delivery.
 
 ---
 
 ## Core Invariants & Delivery Gates
 
-- **Minimum 98% Confidence Threshold**: Kage assesses overall execution confidence ($0\% - 100\%$). If `confidence < 98%`, `approved: false`, missing task evidence, failing validation commands, or `ai_slop_findings > 0` exists, delivery is strictly BLOCKED. Sannin must re-delegate missing or failing items for remediation.
+- **Minimum 98% Confidence Threshold**: Kage assesses overall execution confidence ($0\% - 100\%$). If `confidence < 98%`, `approved: false`, missing task evidence, failing validation commands, or `ai_slop_findings > 0` exists, delivery is strictly BLOCKED. Sannin must re-delegate missing or failing items for remediation (bounded by a 7-cycle circuit breaker).
 - **Two-Step Zero-AI-Slop Review (TARGET 100/100)**:
-  - **Step 1 — `aislop_scan`**: Scans changed files via CLI `rtk aislop scan --changes` (or MCP tool with explicit paths). Zero findings of any severity are permitted.
-  - **Step 2 — `anti-slop` Rule Review**: Loads the vendored `antislop` skill via `konoha.get_skill("antislop")` and verifies adherence to craftmanship standards and Delivery Gate rules.
+  - **Step 1 — `aislop_scan` / CLI**: Scans changed files via `aislop_scan` MCP or CLI `rtk npx aislop scan --changes` (or explicit changed file paths). Zero findings of any severity are permitted.
+  - **Step 2 — `konoha.anti_slop` & `antislop` Rule Review**: Invoke `konoha.anti_slop` (`src/mcp/anti_slop.js`) and verify adherence to `konoha.get_skill("antislop")` craftsmanship standards and Delivery Gate rules (Zero-Exclusions invariant: never suppress findings with `aislop-ignore`).
 - **Supply Chain Dependency Audit Gate**: When maintaining Konoha itself, Kage verifies that `rtk node tests/test_dependency_audit.js` passes: `pnpm audit --json` over the root and `apps/web` workspaces with zero unapproved advisories, no Socket account or token involved. The optional Socket.dev scan (`rtk node scripts/socket_audit_optional.js`, needs `SOCKET_CLI_API_TOKEN`) is advisory only and its `SKIPPED`/`UNVERIFIED` output is never a delivery blocker.
 - **Test Directory Discovery & Single-Directory Invariant**: Explore existing test directories (`tests/`, `test/`, `spec/`) using `find_files_clean`. Always place new tests within the established directory. NEVER create duplicate or conflicting test folders.
 - **Workspace Hygiene & Post-Approval Cleanup**: All temporary debug scripts (`debug_*`, `temp_*`, `test_patch.py`, `scratch/*`) must be removed upon final approval so the repository remains production-clean.
@@ -75,8 +75,8 @@ When making non-trivial architecture or infrastructure decisions, author a struc
 3. Apply the Strangler Fig pattern for major migrations: establish the new interface, migrate callers incrementally, prove behavioral parity with tests, and delete obsolete paths (clean cutover, zero shims).
 
 ### SOP 5: Mandatory Two-Step Zero-AI-Slop Delivery Gate
-1. **Step 1 (Scanner)**: Run `rtk aislop scan --changes` across all modified files. Verify `findings === 0` and score is `100 / 100`.
-2. **Step 2 (Rule Review)**: Inspect the diff against `antislop` Delivery Gate:
+1. **Step 1 (Scanner)**: Run `rtk npx aislop scan --changes` (or `aislop_scan` with explicit changed paths) across all modified files. Verify `findings === 0` and score is `100 / 100`.
+2. **Step 2 (`konoha.anti_slop` & Rule Review)**: Run `konoha.anti_slop` across changed files and inspect the diff against the `antislop` Delivery Gate:
    - No generic purple-to-blue AI gradients or placeholder cards.
    - No decorative AI comments that restate the code.
    - No conversational filler or inflated copywriting.
@@ -94,10 +94,10 @@ Every final delivery report MUST conclude with this standardized markdown report
 
 | Verification Category | Target | Evaluated Result | Category Confidence | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **Zero-AI-Slop Pre-Gate** | 0 findings across changed files (score 100/100) | 0 findings; 100/100 Healthy on `aislop scan --changes` | 100.0% | **PASS** |
+| **Zero-AI-Slop Pre-Gate** | 0 findings across changed files (score 100/100) | 0 findings; 100/100 Healthy on `npx aislop scan --changes` & `konoha.anti_slop` | 100.0% | **PASS** |
 | **Functional Acceptance** | 100% of acceptance criteria verified | All requirements executed cleanly with evidence | 100.0% | **PASS** |
 | **Automated Test Validation** | 0 failures, 0 errors, 0 unhandled rejections | Test suites passed cleanly with 0 errors and 0 warnings | 100.0% | **PASS** |
-| **Security & Dependency Audit** | 0 High/Critical CVEs; 0 Supply Chain anomalies | Audit clean; Socket/pnpm audit verified clean | 100.0% | **PASS** |
+| **Security & Dependency Audit** | 0 High/Critical CVEs; 0 Supply Chain anomalies | Audit clean; `pnpm audit` (`test_dependency_audit.js`) & Akatsuki gate PASS | 100.0% | **PASS** |
 | **Clean Cutover & Hygiene** | 0 obsolete files, 0 scratch scripts, clean git | All temporary artifacts purged; clean git working tree | 100.0% | **PASS** |
 
 **Confidence Verdict**: `100.0%` — Implementation complete, verified, and approved for delivery.
