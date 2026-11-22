@@ -1,0 +1,20 @@
+{
+  "name": "@konoha/motion",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Deterministic motion timeline primitives: camera glide evaluation, word-timed cue resolution and keyframe contact-sheet planning.",
+  "license": "Apache-2.0",
+  "types": "src/index.ts",
+  "files": [
+    "src/"
+  ],
+  "konoha": {
+    "layer": "primitives",
+    "runtimeFree": false
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andycungkrinx91/konoha.git",
+    "directory": "packages/motion"
+  }
+}

@@ -17,6 +17,6 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["packages/contracts/src/**/*.ts"],
+  "include": ["packages/contracts/src/**/*.ts", "packages/motion/src/**/*.ts"],
   "exclude": ["node_modules", "dist", "src/templates", "apps/web"]
 }
