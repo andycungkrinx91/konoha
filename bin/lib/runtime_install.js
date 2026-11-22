@@ -233,9 +233,8 @@ function copyRuntimeFiles(copyTree, sourceRoot = REPO_ROOT) {
     return cliDest;
   }
 
-  // --- src/ mirror -------------------------------------------------------
-  // Copies src/mcp/**/*.js and friends. Guarded so a stale sourceRoot can
-  // never populate the mirror silently.
+    // Copies src/mcp/**/*.js and friends. Guarded so a stale sourceRoot cannot
+  // populate the mirror silently.
   const destSrc = path.join(SKILLS_DB_DIR, 'src');
   const effectiveSrcDir = fileExists(path.join(sourceRoot, 'src')) ? path.join(sourceRoot, 'src') : SRC_DIR;
   const freshness = assessSourceRootFreshness(sourceRoot);
@@ -255,9 +254,10 @@ function copyRuntimeFiles(copyTree, sourceRoot = REPO_ROOT) {
   // trustworthy source for docs/, skills, CLI or manifest either.
   if (!srcFresh) return cliDest;
 
-  // The flat ~/.konoha/mcp copy loses a directory level relative to src/mcp, so
-  // modules below it that reach upward (../../web/...) must resolve against the
-  // mirrored src/ tree instead. Link the flat name at that tree.
+  const srcDist = path.join(sourceRoot, 'dist'); // converted modules re-export ../dist/*.js
+  if (fileExists(srcDist)) copyTree(srcDist, path.join(SKILLS_DB_DIR, 'dist'));
+  // The flat ~/.konoha/mcp copy loses a directory level relative to src/mcp, so modules
+  // below it that reach upward (../../web/...) must resolve against the mirrored src/ tree.
   deployUtils.ensureMirroredSubdirLinks(SKILLS_DB_DIR);
   deployUtils.ensureMirroredRootFileLinks(SKILLS_DB_DIR);
 

@@ -13,9 +13,46 @@ const { spawnSync } = require('child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const TARGET_DIRS = ['bin', 'src', 'tests', 'scripts', 'apps/web/src'];
-const SUPPORTED_EXTS = new Set(['.js', '.py', '.svelte']);
+const SUPPORTED_EXTS = new Set(['.js', '.py', '.svelte', '.ts']);
 const VENDORED_SKILLS_PREFIX = path.join(ROOT_DIR, 'src', 'templates', 'skills') + path.sep;
 const CONFLICT_MARKER_REGEX = /^(<{7}|={7}|>{7})(?:\s.*)?$/m;
+
+/**
+ * The line cap is configuration, not a literal, so raising or lowering it is a
+ * reviewed change rather than an edit buried in a check function.
+ */
+function loadLintConfig() {
+  const defaults = { maxFileLines: 500, baseline: 'scripts/lint-lines-baseline.json' };
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'lint.config.json'), 'utf8'));
+    return { ...defaults, ...raw };
+  } catch {
+    return defaults;
+  }
+}
+
+const LINT_CONFIG = loadLintConfig();
+const MAX_FILE_LINES = Number(LINT_CONFIG.maxFileLines) || 500;
+
+/**
+ * Files that were already over the cap when it was lowered.
+ *
+ * A baseline entry records the exact size the file had, so the file may not
+ * grow. It does not exempt the file: the debt is printed on every run and a
+ * file that shrinks below the cap drops out of the baseline on the next write.
+ * New files get no entry at all, so they are held to the cap immediately.
+ */
+function loadLineBaseline() {
+  if (!LINT_CONFIG.baseline) return new Map();
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, LINT_CONFIG.baseline), 'utf8'));
+    return new Map(Object.entries(raw.files || {}));
+  } catch {
+    return new Map();
+  }
+}
+
+const LINE_BASELINE = loadLineBaseline();
 
 function shouldSkipDir(name, fullPath) {
   if (name === 'node_modules' || name === '.git' || name === '__pycache__' || name.startsWith('.')) {
@@ -60,6 +97,9 @@ function lintFile(filePath) {
   const errors = [];
   const ext = path.extname(filePath);
 
+  // TypeScript is compiled and checked by `pnpm typecheck` / `build:ts`, not by
+  // `node --check`, which cannot parse it. The line cap and comment hygiene
+  // below still apply to .ts files, so a converted module cannot escape them.
   if (ext === '.js') {
     const res = spawnSync(process.execPath, ['--check', filePath], {
       encoding: 'utf8',
@@ -77,10 +117,15 @@ function lintFile(filePath) {
       errors.push('Found unresolved git merge conflict marker (<<<<<<<, =======, or >>>>>>>)');
     }
     const lines = content.split('\n');
-    if (lines.length > 700) {
-      errors.push(`File exceeds 700 lines (${lines.length} lines)`);
+    if (lines.length > MAX_FILE_LINES) {
+      const baselineSize = LINE_BASELINE.get(relativePath);
+      if (baselineSize === undefined) {
+        errors.push(`File exceeds ${MAX_FILE_LINES} lines (${lines.length} lines)`);
+      } else if (lines.length > baselineSize) {
+        errors.push(`File grew past its recorded ${baselineSize}-line baseline to ${lines.length} lines`);
+      }
     }
-    if (ext === '.js') {
+    if (ext === '.js' || ext === '.ts') {
       checkJsNumberedComments(lines, errors);
     }
   } catch (err) {
@@ -96,7 +141,15 @@ function runLint() {
   console.log('====================================================');
 
   const files = TARGET_DIRS.flatMap(collectJsFiles).sort();
-  console.log(`Discovered ${files.length} source files across ${TARGET_DIRS.join(', ')}.\n`);
+  console.log(`Discovered ${files.length} source files across ${TARGET_DIRS.join(', ')}.`);
+  console.log(`Line cap: ${MAX_FILE_LINES} (strict for new files).`);
+  if (LINE_BASELINE.size > 0) {
+    console.log(
+      `Recorded debt: ${LINE_BASELINE.size} file(s) predate the cap and may only shrink. ` +
+        `Run scripts/lint_lines_baseline.js to see them.`
+    );
+  }
+  console.log('');
 
   let errorCount = 0;
   const failedFiles = [];

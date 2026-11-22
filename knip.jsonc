@@ -59,14 +59,24 @@
         "vite",
         "picomatch",
         "lodash",
-        "jszip"
+        "jszip",
+        // SvelteKit 3 virtual tsconfig extends target (`apps/web/tsconfig.json` -> `$app/tsconfig`); regex-escaped `$`.
+        "\\$app"
       ]
     },
 
     "apps/web": {
-      "entry": ["src/routes/**/+*.svelte", "src/app.html", "scripts/**/*.js"],
-      "project": ["src/**/*.{js,ts,svelte,css}", "*.js", "scripts/**/*.js"],
-      "ignoreDependencies": []
+      "entry": [
+        "src/routes/**/+*.{svelte,ts}",
+        "src/hooks.{client,server}.ts",
+        "src/app.html",
+        "scripts/**/*.js"
+      ],
+      "project": ["src/**/*.{ts,svelte,css}", "*.js", "scripts/**/*.js"],
+      // SvelteKit 3 virtual tsconfig base (`"extends": "$app/tsconfig"` -> `.svelte-kit/tsconfig.json`)
+      // is resolved by Vite/SvelteKit, not npm; exclude apps/web/tsconfig.json from knip's npm-package scan.
+      "ignore": ["tsconfig.json"],
+      "ignoreDependencies": ["^\\$app$"]
     }
   }
 }

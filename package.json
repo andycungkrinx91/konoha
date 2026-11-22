@@ -1,7 +1,7 @@
 {
   "name": "konoha-mcp",
   "version": "2.2.25",
-  "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 8 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 83\u201398% context across 8 AI coding clients",
+  "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 8 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 83–98% context across 8 AI coding clients",
   "homepage": "https://github.com/andycungkrinx91/konoha#readme",
   "bugs": "https://github.com/andycungkrinx91/konoha/issues",
   "repository": {
@@ -37,6 +37,7 @@
   "files": [
     "bin/",
     "src/",
+    "dist/",
     "apps/web/build/",
     "apps/web/package.json",
     "assets/",
@@ -86,7 +87,12 @@
   ],
   "scripts": {
     "build": "node bin/cli.js ui build",
+    "build:ts": "node ./node_modules/typescript/bin/tsc -p tsconfig.build.json",
+    "pretest": "npm run build:ts",
+    "prepack": "npm run build:ts",
     "lint": "node scripts/rtk_exec.js node scripts/lint.js",
+    "typecheck": "node scripts/rtk_exec.js node ./node_modules/typescript/bin/tsc --noEmit",
+    "check:layers": "node scripts/rtk_exec.js node scripts/check_layers.js",
     "start": "node bin/cli.js ui start",
     "test": "node scripts/rtk_exec.js node tests/run_all.js",
     "test:e2e": "node scripts/rtk_exec.js pnpm --dir apps/web run test:e2e",
@@ -133,7 +139,9 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1"
+    "@playwright/test": "^1.64.1",
+    "@types/node": "^24.19.2",
+    "typescript": "^6.0.3"
   },
   "packageManager": "pnpm@12.16.1"
 }

@@ -1,0 +1,20 @@
+{
+  "name": "@konoha/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runtime-free ports and DTOs shared by the MCP adapter, the HTTP surface, the CLI and a future NestJS provider.",
+  "license": "Apache-2.0",
+  "types": "src/index.ts",
+  "files": [
+    "src/"
+  ],
+  "konoha": {
+    "layer": "contracts",
+    "runtimeFree": true
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andycungkrinx91/konoha.git",
+    "directory": "packages/contracts"
+  }
+}
