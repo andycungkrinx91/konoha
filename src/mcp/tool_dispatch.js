@@ -566,7 +566,7 @@ function executeToolSync(toolName, args = {}) {
     return require('../file_tools_router').dispatchTool(toolName, boundedArgs).text;
   }
 
-  if (['web_search', 'document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'animation_export'].includes(toolName)) {
+  if (['web_search', 'document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export', 'animation_export'].includes(toolName)) {
     const serverJsPath = path.resolve(__dirname, '..', 'server.js');
     const res = spawnSync(process.execPath, [serverJsPath, '--tool', toolName, JSON.stringify(args || {})], {
       encoding: 'utf-8',
@@ -593,6 +593,7 @@ async function _executeHeavyToolAsync(toolName, args, agent) {
     spreadsheet_create: 'spreadsheetCreate',
     presentation_create: 'presentationCreate',
     diagram_create: 'diagramCreate',
+    diagram_export: 'diagramExport',
     animation_export: 'animationExport'
   }[toolName];
   if (docEngineMethod) {

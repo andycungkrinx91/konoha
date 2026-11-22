@@ -157,20 +157,53 @@ function _tryEncodeAnimation(targetFormat, tmpFramesDir, fps, outputPath, totalF
   return null;
 }
 
-async function animationExport(options = {}) {
+// The SVG's arrow motion loops on this period (`animateMotion dur="2.4s"`, and the
+// 1.2 s dash cycle divides it). A capture that is not a whole number of periods
+// starts mid-animation and ends mid-animation, so the WebP shows a seam on loop.
+const EDGE_PERIOD_SEC = 2.4;
+
+function _alignDurationSec(requested) {
+  const periods = Math.max(1, Math.ceil(requested / EDGE_PERIOD_SEC - 1e-9));
+  return Number((periods * EDGE_PERIOD_SEC).toFixed(3));
+}
+
+/** The manifest documents `duration_ms`; the engine grew up on `duration_sec`.
+ * Both are accepted so the declared contract is true instead of silently ignored. */
+function resolveDurationSec(options = {}) {
+  const fromMs = typeof options.duration_ms === 'number' ? options.duration_ms / 1000 : null;
+  const raw = options.duration_sec != null ? options.duration_sec : (fromMs != null ? fromMs : options.duration);
+  const value = Number(raw);
+  return Number.isFinite(value) && value > 0 ? value : 3;
+}
+
+/** A caller following the manifest sends `html_content` and no `input_path`;
+ * reading a default `./diagram.svg` from the process cwd made that a silent no-op. */
+function _resolveAnimationSource(options = {}) {
+  if (typeof options.html_content === 'string' && options.html_content.trim()) {
+    return { content: options.html_content, fromHtml: true };
+  }
   const inputPath = path.resolve(options.input_path || 'diagram.svg');
   if (!fs.existsSync(inputPath)) {
-    return { success: false, error: `Input file not found: '${inputPath}'` };
+    return { error: `Input file not found: '${inputPath}'` };
+  }
+  return { content: fs.readFileSync(inputPath, 'utf8'), fromHtml: false, inputPath };
+}
+
+async function animationExport(options = {}) {
+  const source = _resolveAnimationSource(options);
+  if (source.error) {
+    return { success: false, error: source.error };
   }
 
   const requestedFormat = (options.format || (options.output_path && path.extname(options.output_path).slice(1)) || 'webp').toLowerCase();
   const defaultFilename = requestedFormat === 'gif' ? 'animation.gif' : (requestedFormat === 'png' ? 'animation.png' : 'animation.webp');
   const outputPath = resolveDynamicOutputPath(options.output_path, defaultFilename);
   const targetFormat = (path.extname(outputPath).slice(1) || requestedFormat).toLowerCase();
-  const durationSec = options.duration_sec || 3;
+  const requestedDurationSec = resolveDurationSec(options);
+  const durationSec = _alignDurationSec(requestedDurationSec);
   const fps = options.fps || 15;
 
-  const content = fs.readFileSync(inputPath, 'utf8');
+  const content = source.content;
   const widthMatch = content.match(/viewBox=["']\s*0\s+0\s+(\d+)\s+(\d+)\s*["']/i) ||
                      content.match(/width=["'](\d+)["'].*?height=["'](\d+)["']/i);
   const animWidth = widthMatch ? parseInt(widthMatch[1], 10) : (options.width || 1600);
@@ -179,6 +212,8 @@ async function animationExport(options = {}) {
   const browser = await chromiumUtils.launchChromium();
   const page = await browser.newPage({ viewport: { width: animWidth, height: animHeight }, deviceScaleFactor: 1 });
   await chromiumUtils.setupOfflineInterception(page);
+  // `html_content` is a whole page body by contract; an SVG file is not. Wrapping
+  // both the same way keeps the viewport clamp without discarding the caller's markup.
   await page.setContent(`<!DOCTYPE html><html><body style="margin:0;padding:0;width:${animWidth}px;height:${animHeight}px;overflow:hidden;background:#FAFBFD;">${content}</body></html>`);
 
   const tmpFramesDir = path.join(os.tmpdir(), `konoha_anim_${Date.now()}`);
@@ -192,7 +227,7 @@ async function animationExport(options = {}) {
     const animRes = _tryEncodeAnimation(targetFormat, tmpFramesDir, fps, outputPath, totalFrames);
     if (animRes) {
       fs.rmSync(tmpFramesDir, { recursive: true, force: true });
-      return animRes;
+      return { ...animRes, source: source.fromHtml ? 'html_content' : 'input_path', duration_sec: durationSec, edge_period_sec: EDGE_PERIOD_SEC, loop_aligned: durationSec !== requestedDurationSec };
     }
 
     const pngFallback = targetFormat === 'png' ? outputPath : outputPath.replace(/\.[^.]+$/, '.png');
@@ -212,5 +247,7 @@ async function animationExport(options = {}) {
 
 module.exports = {
   validateAnimatedWebP,
-  animationExport
+  animationExport,
+  resolveDurationSec,
+  EDGE_PERIOD_SEC
 };

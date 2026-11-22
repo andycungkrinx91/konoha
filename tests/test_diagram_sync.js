@@ -474,4 +474,32 @@ console.log('  ✓ Infrastructure architecture diagram verified (18 pages, offic
   console.log(`  ✓ Diagram version labels match package.json (${pkgVersion}).`);
 }
 
+// The committed Mermaid copy is generated from the model beside it, so it can only
+// be trusted if regenerating it is a no-op. A hand-edited .mmd would drift from the
+// model silently, and both are published documentation.
+{
+  const { buildMermaid } = require(path.join(ROOT_DIR, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_mermaid'));
+  const modelPath = path.join(DIAGRAMS_DIR, 'konoha-architecture.model.json');
+  const mermaidPath = path.join(DIAGRAMS_DIR, 'konoha-architecture.mmd');
+  assert.ok(fs.existsSync(modelPath), 'docs/diagrams/konoha-architecture.model.json must exist');
+  assert.ok(fs.existsSync(mermaidPath), 'docs/diagrams/konoha-architecture.mmd must exist');
+  const model = JSON.parse(fs.readFileSync(modelPath, 'utf8'));
+  const regenerated = buildMermaid(model);
+  const committed = fs.readFileSync(mermaidPath, 'utf8');
+  assert.strictEqual(
+    regenerated,
+    committed,
+    'docs/diagrams/konoha-architecture.mmd drifted from its model — regenerate it with buildMermaid'
+  );
+  // The diagram is published documentation, so it may not invent agents either.
+  const rosterYaml = fs.readFileSync(path.join(ROOT_DIR, 'src', 'templates', 'agents.yaml'), 'utf8');
+  const rosterNames = [...rosterYaml.matchAll(/^- name:\s*(\S+)/gm)].map(m => m[1]);
+  const modelIds = new Set(model.nodes.map(n => n.id));
+  assert.ok(rosterNames.length > 0, 'src/templates/agents.yaml roster must not be empty');
+  for (const name of rosterNames) {
+    assert.ok(modelIds.has(name), `diagram model must carry roster agent "${name}"`);
+  }
+  console.log(`  ✓ Committed Mermaid diagram matches its model (${model.nodes.length} nodes, ${model.edges.length} edges, ${rosterNames.length} roster agents).`);
+}
+
 console.log('✓ All tests in test_diagram_sync.js passed cleanly!');

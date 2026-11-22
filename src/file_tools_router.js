@@ -559,6 +559,7 @@ const TOOL_HANDLERS = {
   spreadsheet_create: (args) => runNodeSkillTool('spreadsheet_create', args),
   presentation_create: (args) => runNodeSkillTool('presentation_create', args),
   diagram_create: (args) => runNodeSkillTool('diagram_create', args),
+  diagram_export: (args) => runNodeSkillTool('diagram_export', args),
   animation_export: (args) => runNodeSkillTool('animation_export', args)
 };
 

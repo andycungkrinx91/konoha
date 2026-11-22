@@ -105,6 +105,7 @@ function _computeSkillRowIdentity(conn, baseSkillName, filePath, skillsDir, rawC
   const provTags = [
     `scope:${prov.scope}`,
     `harness:${prov.harness}`,
+    prov.packageTag ? `source:${prov.packageTag}` : null,
     prov.projectHash ? `project_hash:${prov.projectHash}` : null,
     `hash:${contentHash}`
   ].filter(Boolean);

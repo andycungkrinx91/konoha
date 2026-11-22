@@ -117,6 +117,42 @@ async function run() {
     console.log(`✓ Project skill mirror carries only its ${present.length} published slug(s)`);
   }
 
+  // A skill package is generated from the template tree, so it is a third mirror that
+  // must stay byte-identical. Without this, a package could ship stale instructions
+  // while every client mirror stayed green.
+  const packagesDir = path.join(ROOT, 'packages', 'skills');
+  let comparedPackages = 0;
+  if (fs.existsSync(packagesDir)) {
+    for (const entry of fs.readdirSync(packagesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const manifestPath = path.join(packagesDir, entry.name, 'package.json');
+      if (!fs.existsSync(manifestPath)) continue;
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (!manifest.konoha || manifest.konoha.skill !== true) continue;
+      const canonicalName = manifest.konoha.canonicalName;
+      assert.ok(canonicalName, `${manifest.name} must declare konoha.canonicalName`);
+      const templateDir = path.join(SOURCE, canonicalName);
+      const packageSkillDir = path.join(packagesDir, entry.name, 'skills', canonicalName);
+      assert.ok(fs.existsSync(templateDir), `${manifest.name} has no src/templates/skills/${canonicalName}`);
+      assert.ok(fs.existsSync(packageSkillDir), `${manifest.name} has no skills/${canonicalName}`);
+
+      const templateFiles = getFiles(templateDir);
+      const packageFiles = getFiles(packageSkillDir);
+      assert.deepStrictEqual([...packageFiles].sort(), [...templateFiles].sort(),
+        `${manifest.name} file set must equal src/templates/skills/${canonicalName}`);
+      for (const rel of templateFiles) {
+        assert.ok(
+          fs.readFileSync(path.join(templateDir, rel)).equals(fs.readFileSync(path.join(packageSkillDir, rel))),
+          `${manifest.name}/skills/${canonicalName}/${rel} drifted from src/templates/skills`
+        );
+      }
+      comparedPackages++;
+    }
+  }
+  if (comparedPackages > 0) {
+    console.log(`✓ ${comparedPackages} skill package(s) match src/templates/skills`);
+  }
+
   // Cursor runtime mirror is not required, but it must never be a symlink out of the repo.
   const cursorSkills = path.join(ROOT, '.cursor', 'skills');
   let isSymlink = false;

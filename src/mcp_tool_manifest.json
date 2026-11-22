@@ -1927,7 +1927,7 @@
     },
     {
       "name": "diagram_create",
-      "description": "Generate scalable SVG architecture diagram from structured nodes and edges.",
+      "description": "Generate scalable SVG architecture diagram from structured nodes and edges, optionally with Mermaid source and an animated WebP.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1967,6 +1967,18 @@
             "items": {
               "type": "object"
             }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "svg",
+                "mermaid",
+                "webp"
+              ]
+            },
+            "description": "Outputs to produce (default: [\"svg\"]). \"mermaid\" also writes a .mmd, \"webp\" also renders an animated WebP."
           }
         },
         "required": [
@@ -1979,45 +1991,136 @@
     },
     {
       "name": "animation_export",
-      "description": "Convert diagram or pipeline animation to animated GIF or PNG.",
+      "description": "Convert a diagram SVG (or raw html_content) into an animated WebP, GIF, or static PNG.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string",
+            "description": "Source SVG file path. Ignored when html_content is given."
+          },
+          "html_content": {
+            "type": "string",
+            "description": "HTML/CSS/JS animation body; takes precedence over input_path"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Destination file path (.webp, .gif or .png)"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "webp",
+              "gif",
+              "png"
+            ],
+            "description": "Target format (default: inferred from output_path, else webp)"
+          },
+          "duration_ms": {
+            "type": "number",
+            "description": "Requested duration in ms; rounded up to a whole 2.4 s edge period (default 3000)"
+          },
+          "duration_sec": {
+            "type": "number",
+            "description": "Requested duration in seconds; same loop alignment"
+          },
+          "fps": {
+            "type": "number",
+            "description": "Frame rate for capture (default: 15)"
+          },
+          "width": {
+            "type": "number",
+            "description": "Viewport width when the source declares none (default 1600)"
+          },
+          "height": {
+            "type": "number",
+            "description": "Viewport height when the source declares none (default 900)"
+          }
+        },
+        "required": [
+          "output_path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagram_export",
+      "description": "Render one diagram model to Mermaid source and an animated WebP, plus the SVG, in one call.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "output_path": {
             "type": "string",
-            "description": "Destination file path (.gif or .png)"
+            "description": "Destination SVG path; .mmd and .webp derive from it"
           },
-          "format": {
+          "mermaid_path": {
+            "type": "string",
+            "description": "Explicit .mmd destination"
+          },
+          "webp_path": {
+            "type": "string",
+            "description": "Explicit .webp destination"
+          },
+          "title": {
+            "type": "string",
+            "description": "Diagram title"
+          },
+          "nodes": {
+            "type": "array",
+            "description": "Diagram nodes (id, label, optional type/group)",
+            "items": {
+              "type": "object"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "description": "Edges between node ids",
+            "items": {
+              "type": "object"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "description": "Optional groups; become subgraphs and SVG frames",
+            "items": {
+              "type": "object"
+            }
+          },
+          "direction": {
             "type": "string",
             "enum": [
-              "gif",
-              "png"
+              "TD",
+              "LR",
+              "RL",
+              "BT"
             ],
-            "description": "Target format (gif or png)"
+            "description": "Mermaid flow direction"
           },
-          "html_content": {
+          "orientation": {
             "type": "string",
-            "description": "HTML/CSS/JS content rendering the animation in headless Chromium"
+            "description": "SVG layout: horizontal or vertical"
           },
-          "duration_ms": {
+          "duration_sec": {
             "type": "number",
-            "description": "Total animation duration in milliseconds (default: 3000)"
+            "description": "Animation length before loop alignment (default 2.4)"
           },
           "fps": {
             "type": "number",
-            "description": "Frame rate for GIF export (default: 15)"
+            "description": "WebP frame rate (default 15)"
           },
           "width": {
             "type": "number",
-            "description": "Viewport width (default: 1200)"
+            "description": "Canvas width (default 1600)"
           },
           "height": {
             "type": "number",
-            "description": "Viewport height (default: 675)"
+            "description": "Canvas height (default 900)"
           }
         },
         "required": [
-          "output_path"
+          "output_path",
+          "title",
+          "nodes"
         ],
         "additionalProperties": false
       }

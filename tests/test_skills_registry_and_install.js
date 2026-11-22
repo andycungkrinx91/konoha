@@ -1,6 +1,9 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
 
 async function testSkillsRegistryAndInstall() {
   console.log('Running test_skills_registry_and_install...');
@@ -58,6 +61,24 @@ async function testSkillsRegistryAndInstall() {
   const vectorSearch = require('../src/vector_search');
   assert.strictEqual(typeof vectorSearch.backfillAllEmbeddings, 'function', 'backfillAllEmbeddings must exist');
   console.log('✓ vectorSearch methods verified');
+
+  // Skills that arrive inside an npm package must be attributable: the indexer tags
+  // them `pkg:<name>@<version>` so a retrieved answer can name its source instead of
+  // looking like a local mirror file.
+  const { classifySkillSourceProvenance } = require('../src/migrate_helpers');
+  const fakePackageSkills = path.join(os.tmpdir(), 'probe_project', 'node_modules', '@konoha', 'skill-probe', 'skills');
+  fs.mkdirSync(fakePackageSkills, { recursive: true });
+  fs.writeFileSync(path.join(fakePackageSkills, '..', 'package.json'),
+    JSON.stringify({ name: '@konoha/skill-probe', version: '4.5.6', konoha: { skill: true, canonicalName: 'probe' } }));
+  try {
+    const prov = classifySkillSourceProvenance(fakePackageSkills);
+    assert.strictEqual(prov.scope, 'package', 'a node_modules skill path must classify as a package');
+    assert.strictEqual(prov.packageTag, 'pkg:@konoha/skill-probe@4.5.6',
+      'the provenance tag must be pkg:<name>@<version>');
+    console.log(`✓ package provenance tag verified (${prov.packageTag})`);
+  } finally {
+    fs.rmSync(path.join(os.tmpdir(), 'probe_project'), { recursive: true, force: true });
+  }
 
   console.log('✅ All skills registry & install tests passed cleanly!');
 }

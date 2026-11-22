@@ -1,6 +1,7 @@
 packages:
   - '.'
   - 'apps/*'
+  - 'packages/skills/*'
 
 overrides:
   "@tailwindcss/oxide-wasm32-wasi": "npm:picocolors@^1.1.1"

@@ -163,7 +163,7 @@ function loadCanonicalToolsFromManifest() {
     'delete_persona_memory', 'check_readiness', 'get_task_evidence',
     'get_slop_findings', 'anti_slop', 'qa_codify', 'qa_e2e_run', 'get_soul',
     'document_create', 'spreadsheet_create', 'presentation_create',
-    'diagram_create', 'animation_export',
+    'diagram_create', 'diagram_export', 'animation_export',
     'code_index', 'code_search', 'code_symbol', 'code_context',
     'code_impact', 'code_related', 'code_status', 'code_remove'
   ];

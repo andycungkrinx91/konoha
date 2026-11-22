@@ -26,7 +26,7 @@ In the Konoha workflow, Genin handles the exploration phase. The orchestrator di
 > [!NOTE]
 > **Tool Boundaries:** Use the `konoha` MCP (`find_skill`, `get_skill`, `list_skills`) for skill and reference discovery. Use the `konoha` code-intelligence tools (`code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and bounded `code_index` clamped by `src/mcp/genin_guard.js` to `max_files <= 5000`, `timeout_ms <= 30000`) plus bounded file tools (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`) for project exploration. Do not use `code_search` to locate skills, and do not use Konoha skill search for codebase discovery.
 >
-> **Enforced Read-Only Guard (`src/mcp/genin_guard.js`):** Genin is blocked at runtime from calling mutating or generation tools (`document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `animation_export`, `code_remove`, `save_project_context`, `save_persona_memory`, `delete_persona_memory`, `migrate_skills`, `qa_codify`, `akatsuki_init`).
+> **Enforced Read-Only Guard (`src/mcp/genin_guard.js`):** Genin is blocked at runtime from calling mutating or generation tools (`document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export`, `code_remove`, `save_project_context`, `save_persona_memory`, `delete_persona_memory`, `migrate_skills`, `qa_codify`, `akatsuki_init`).
 >
 > **Canonical loading:** Every supported client loads this skill and its references through Konoha MCP. Use `find_skill` to resolve the canonical `genin-skill` namespace, then `get_skill` for the full content; do not depend on a client-local `deep-code-explorer` folder.
 

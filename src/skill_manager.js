@@ -76,6 +76,16 @@ function getSkillsScanDirs(_targetCwd = null) {
     path.join(HOME, '.omp', 'skills'),
     path.join(HOME, '.pi', 'agent', 'skills'),
   ];
+  // Skill packages are appended, never prepended: a client mirror already on disk
+  // keeps precedence, so an install that upgrades to packages loses no skill it had.
+  try {
+    const { getSkillPackageDirs } = require('./skill_package_resolver');
+    dirs.push(...getSkillPackageDirs());
+  } catch (err) {
+    // A deployed mirror without the resolver is a deployment fault: say so once
+    // instead of quietly returning fewer skills than the install actually has.
+    process.emitWarning(`skill package resolution unavailable: ${err.message}`);
+  }
   return Array.from(new Set(dirs.filter(d => {
     try { return fs.existsSync(d) && fs.statSync(d).isDirectory(); } catch { return false; }
   })));

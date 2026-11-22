@@ -41,7 +41,7 @@ assert(baselineText.includes('Aislop MCP'), 'TOKEN-BASELINE.md must document Ais
 // request, and nothing else bounds its total. Measured in-process so the gate
 // never depends on a deployed client directory.
 const LIMIT_CANONICAL_SCHEMA_TOKENS = 7300;
-const CANONICAL_TOOL_COUNT = 56;
+const CANONICAL_TOOL_COUNT = 57;
 const canonicalSchemas = require(path.join(ROOT, 'src', 'file_tools_router')).listToolSchemas();
 assert.strictEqual(
   canonicalSchemas.length,

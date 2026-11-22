@@ -17,6 +17,7 @@ const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
 const TEMPLATES_DIR = path.join(ROOT, 'src', 'templates', 'skills');
+const PACKAGES_DIR = path.join(ROOT, 'packages', 'skills');
 
 const LEGACY_CLIENT_SKILL_DIRS = [
   path.join(ROOT, '.cursor', 'skills'),
@@ -185,6 +186,7 @@ function syncSkills() {
   }
 
   const legacyPruned = pruneLegacyClientMirrors();
+  const packageResult = syncSkillPackages();
   const lockedRoots = lockedSkillRoots();
   const globalMirror = path.join(os.homedir(), '.agents', 'skills');
   const destDir = globalMirror;
@@ -212,6 +214,62 @@ function syncSkills() {
   } catch (_) { /* best-effort */ }
 
   console.log(`✓ Skill sync complete: ${state.totalCount} files checked, ${state.updatedCount} copies updated, ${clientSynced} global client files synced, ${prunedCount} stray items pruned, ${legacyPruned} legacy client mirrors cleaned (SOUL.md synced: ${soulUpdated} updated).`);
+  if (packageResult.packages) {
+    console.log(`✓ Skill packages: ${packageResult.packages} package(s) regenerated from templates (${packageResult.updated} files written, ${packageResult.pruned} stray files pruned).`);
+  }
+}
+
+/**
+ * The package is generated FROM the template tree, never edited directly, which is
+ * what keeps `test_skill_tree_parity.js` able to assert byte equality in one place.
+ * Only packages that already declare themselves are touched, so adding a skill to
+ * the npm surface is a package.json away.
+ */
+function syncSkillPackages() {
+  if (!fs.existsSync(PACKAGES_DIR)) return { packages: 0, updated: 0, pruned: 0 };
+  let packageDirs = [];
+  try {
+    packageDirs = fs.readdirSync(PACKAGES_DIR, { withFileTypes: true })
+      .filter((e) => e.isDirectory())
+      .map((e) => path.join(PACKAGES_DIR, e.name));
+  } catch (_) {
+    return { packages: 0, updated: 0, pruned: 0 };
+  }
+
+  let packages = 0;
+  let updated = 0;
+  let pruned = 0;
+  for (const packageDir of packageDirs) {
+    const manifestPath = path.join(packageDir, 'package.json');
+    if (!fs.existsSync(manifestPath)) continue;
+    let manifest;
+    try {
+      manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    } catch (_) {
+      continue;
+    }
+    const canonicalName = manifest.konoha && manifest.konoha.skill === true ? manifest.konoha.canonicalName : null;
+    if (!canonicalName) continue;
+    const templateDir = path.join(TEMPLATES_DIR, canonicalName);
+    if (!fs.existsSync(templateDir)) {
+      console.warn(`! ${manifest.name}: no src/templates/skills/${canonicalName} to generate from`);
+      continue;
+    }
+
+    const targetDir = path.join(packageDir, 'skills', canonicalName);
+    const validRelFiles = new Set();
+    const state = { validRelFiles, lockedRoots: new Set(), destDir: targetDir, updatedCount: 0, totalCount: 0 };
+    walkSyncFiles(templateDir, templateDir, state);
+    // Pruning needs the template's own top-level entries, not an empty set: every
+    // file and subdirectory of a skill is real content, and an empty allowlist
+    // would delete it right after the copy. Both kinds count, because a skill
+    // directory mixes SKILL.md with references/.
+    const validTopLevels = new Set(fs.readdirSync(templateDir).map((name) => name));
+    pruned += pruneStaleFiles(targetDir, { validTopLevels, validRelFiles, isTemplate: false });
+    updated += state.updatedCount;
+    packages++;
+  }
+  return { packages, updated, pruned };
 }
 
 function syncSoul() {
@@ -233,4 +291,4 @@ if (require.main === module) {
   syncSkills();
 }
 
-module.exports = { syncSkills, syncSoul };
+module.exports = { syncSkills, syncSoul, syncSkillPackages };

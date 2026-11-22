@@ -106,7 +106,51 @@ function _renderSingleEdge(e, eIdx, nodeMap, edgeOpts) {
     </g>`;
 }
 
+function _renderGroupFramesSvg(groups, nodes, width, isVertical, theme) {
+  if (!Array.isArray(groups) || !groups.length) return '';
+  const index = new Map(nodes.map((n, i) => [String(n.id), { node: n, idx: i }]));
+  let frames = '';
+  groups.forEach((group, gi) => {
+    const members = (Array.isArray(group.nodes) ? group.nodes : [])
+      .map((id) => index.get(String(id)))
+      .filter(Boolean);
+    if (!members.length) return;
+    const geoms = members.map((m) => _getNodeGeom(m.node, m.idx, width, isVertical));
+    const pad = 26;
+    const x = Math.min(...geoms.map((g) => g.nx)) - pad;
+    const y = Math.min(...geoms.map((g) => g.ny)) - pad - 18;
+    const w = Math.max(...geoms.map((g) => g.nx + g.nw)) - x + pad;
+    const h = Math.max(...geoms.map((g) => g.ny + g.nh)) - y + pad;
+    const col = group.color || theme.colors[gi % theme.colors.length];
+    frames += `
+    <g class="diagram-group" data-group="${group.id || gi}">
+      <rect x="${x}" y="${y}" width="${w}" height="${h}" rx="16" fill="${col}" fill-opacity="0.05" stroke="${col}" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="6 5" />
+      <text x="${x + 14}" y="${y + 18}" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${col}">${group.label || group.id || ''}</text>
+    </g>`;
+  });
+  return frames;
+}
+
 async function diagramCreate(options = {}) {
+  const requestedFormats = Array.isArray(options.formats)
+    ? options.formats.map((f) => String(f).toLowerCase())
+    : ['svg'];
+  // Dual output reuses the orchestrator instead of growing a second sequencer.
+  // Required lazily: diagram_export is built on top of this module.
+  if (requestedFormats.some((f) => f === 'mermaid' || f === 'webp')) {
+    const { diagramExport } = require('./doc_engine_diagram_export');
+    const dual = await diagramExport(options);
+    return {
+      success: dual.success,
+      file_path: dual.svg_path,
+      mermaid_path: requestedFormats.includes('mermaid') ? dual.mermaid_path : undefined,
+      webp_path: requestedFormats.includes('webp') ? dual.webp_path : undefined,
+      node_count: dual.node_count,
+      edge_count: dual.edge_count,
+      warnings: dual.warnings,
+      error: dual.error
+    };
+  }
   const outputPath = resolveDynamicOutputPath(options.output_path, 'diagram.svg');
   const title = options.title || 'Architecture & Operational Workflow';
   const nodes = options.nodes || [];
@@ -124,6 +168,7 @@ async function diagramCreate(options = {}) {
   edges.forEach((e) => { if (e.color) colorPalette.add(e.color); });
 
   const defsSvg = _buildDefsSvg(colorPalette);
+  const groupsSvg = _renderGroupFramesSvg(options.groups, nodes, width, isVertical, theme);
   const nodesSvg = _renderNodesSvg(nodes, width, isVertical, theme);
 
   const nodeMap = new Map();
@@ -159,6 +204,7 @@ async function diagramCreate(options = {}) {
   </g>
 
   ${edgesSvg}
+  ${groupsSvg}
   ${nodesSvg}
 
   <g transform="translate(0, ${height - 8})">

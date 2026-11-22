@@ -5,6 +5,7 @@ const GENIN_BLOCKED_TOOLS = Object.freeze([
   'spreadsheet_create',
   'presentation_create',
   'diagram_create',
+  'diagram_export',
   'animation_export',
   'code_remove',
   'save_project_context',

@@ -1,0 +1,22 @@
+{
+  "name": "@konoha/skill-konoha",
+  "version": "1.0.0",
+  "description": "The Konoha runtime skill (contract, task format, MCP tool block and per-agent usage) as an installable package, generated from src/templates/skills/konoha.",
+  "license": "Apache-2.0",
+  "files": [
+    "skills/",
+    "README.md"
+  ],
+  "konoha": {
+    "skill": true,
+    "canonicalName": "konoha"
+  },
+  "peerDependencies": {
+    "konoha-mcp": ">=2.2.26"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andycungkrinx91/konoha.git",
+    "directory": "packages/skills/konoha"
+  }
+}

@@ -385,6 +385,28 @@ function classifySkillSourceProvenance(skillsDir) {
   const currentHome = path.resolve(process.env.HOME || process.env.USERPROFILE || os.homedir());
   const homeSlash = currentHome.replace(/\\/g, '/');
 
+  // A skill served from an installed package is neither a client mirror nor a
+  // project skill: it has its own provenance, and it is reported as such so a
+  // reader can tell where an answer came from.
+  const pkgMatch = normSlash.match(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\/skills$/);
+  if (pkgMatch) {
+    const packageName = pkgMatch[1];
+    let packageVersion = '0.0.0';
+    try {
+      const manifest = JSON.parse(fs.readFileSync(path.join(resolved, '..', 'package.json'), 'utf8'));
+      if (manifest && typeof manifest.version === 'string') packageVersion = manifest.version;
+    } catch (_) { /* version is cosmetic here */ }
+    return {
+      scope: 'package',
+      harness: 'package',
+      projectRoot: null,
+      projectHash: null,
+      packageName,
+      packageVersion,
+      packageTag: `pkg:${packageName}@${packageVersion}`
+    };
+  }
+
   let harness = 'generic';
   if (normSlash.includes('/.cursor/')) harness = 'cursor';
   else if (normSlash.includes('/.claude/')) harness = 'claudecode';
@@ -467,6 +489,16 @@ function resolveCandidateSkillRoots(globalSkillsDir) {
     if (hasSkillFiles(cand) && !detected.includes(cand)) {
       detected.push(cand);
     }
+  }
+  // Skill packages come last: a client mirror already on disk answers first, so
+  // moving a skill into a package never changes what an existing install resolves.
+  try {
+    const { getSkillPackageDirs } = require('./skill_package_resolver');
+    for (const dir of getSkillPackageDirs()) {
+      if (hasSkillFiles(dir) && !detected.includes(dir)) detected.push(dir);
+    }
+  } catch (err) {
+    process.emitWarning(`skill package resolution unavailable: ${err.message}`);
   }
   if (detected.length === 0) detected.push(globalSkillsDir);
   return detected;
