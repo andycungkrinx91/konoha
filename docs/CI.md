@@ -276,7 +276,7 @@ was classified. Every row below is now green; see
 
 | suite | branch 08ae0d0b | master 513669d3 | class | first failure |
 | --- | --- | --- | --- | --- |
-| test_agent_browser_provisioning | PASS | PASS | double-green | — |
+| test_agent_browser_provisioning (suite deleted in 2.2.23; historical result) | PASS | PASS | double-green | — |
 | test_akatsuki_security_centralization | PASS | PASS | double-green | — |
 | test_akatsuki_skill_authz_db_isolation | PASS | PASS | double-green | — |
 | test_akatsuki_tool_registry | PASS | PASS | double-green | — |

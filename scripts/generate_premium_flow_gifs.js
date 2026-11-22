@@ -130,7 +130,7 @@ function orchestrationScene() {
       title: 'KONOHA MCP ORCHESTRATION & EXECUTION FLOW',
       subtitle: `Single-Thread Persona Adoption via MCP Tools · v${PKG_VERSION}`,
       badge: '83–98% TOKEN SAVINGS',
-      footer: '56 canonical MCP tools · 8 coding clients · zero process cold-start · direct structured MCP tool delegation',
+      footer: '57 canonical MCP tools · 8 coding clients · zero process cold-start · direct structured MCP tool delegation',
     });
 
   const paint = (opts) => (ctx) => {
@@ -355,7 +355,7 @@ function buildFlowFrames(W, H, paint, maxSteps) {
 function qaScene() {
   const steps = [
     { title: '1. TASK & PORT ISOLATION', detail: 'QA scope identified · preview server isolated on port 4173', accent: THEME.blue },
-    { title: '2. AGENT-BROWSER EXPLORATION', detail: 'interactive discovery · scoped snapshot -i -c (<500 tokens)', accent: THEME.cyan },
+    { title: '2. PLAYWRIGHT EXPLORATION', detail: 'throwaway script · scoped ariaSnapshot + console/network capture (<500 tokens)', accent: THEME.cyan },
     { title: '3. DECLARATIVE FLOW SPEC', detail: 'tests/e2e/flows/*.json declarative schema · semantic locators', accent: THEME.cyan },
     { title: '4. DETERMINISTIC QA_CODIFY', detail: 'qaCodify compiler · lint gate · clean .spec.js generated', accent: THEME.violet },
     { title: '5. RED RUN VERIFICATION', detail: 'qa_e2e_run reproduces failure · failure stack extracted', accent: THEME.red },

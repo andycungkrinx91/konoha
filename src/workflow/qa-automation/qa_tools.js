@@ -11,7 +11,7 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 const { stripAnsi, getSha256, qaCodify } = require('./qa_codify');
-const { resolveTargetProjectDir, localPlaywrightBin, playwrightExec, playwrightExecAsync } = require('./qa_runner');
+const { resolveTargetProjectDir, localPlaywrightBin, playwrightExec, playwrightExecAsync, PLAYWRIGHT_ARTIFACT_ARGS } = require('./qa_runner');
 const {
   ensureQaGitignore,
   getProjectOutputDirs,
@@ -138,7 +138,7 @@ function runPlaywrightSuite(resolvedProject, projectOutput, reportPath, args) {
   if (!probePlaywrightInstalled(resolvedProject, args.projectPath)) {
     return { ok: false, error: 'Playwright not found or not installed in project.', fix: 'pnpm exec playwright install chromium' };
   }
-  const pwArgs = ['exec', 'playwright', 'test', '--reporter=json', '--output', projectOutput.artifactsDir];
+  const pwArgs = ['exec', 'playwright', 'test', '--reporter=json', '--output', projectOutput.artifactsDir, ...PLAYWRIGHT_ARTIFACT_ARGS];
   if (args.grep) pwArgs.push('--grep', args.grep);
   if (args.lastFailed) pwArgs.push('--last-failed');
   if (args.maxFailures !== null && args.maxFailures > 0) pwArgs.push(`--max-failures=${args.maxFailures}`);
@@ -240,7 +240,7 @@ function qaE2eRun(args = {}) {
 }
 
 function _buildAsyncQaArgs(projectOutput, args) {
-  const pwArgs = ['exec', 'playwright', 'test', '--reporter=json', '--output', projectOutput.artifactsDir];
+  const pwArgs = ['exec', 'playwright', 'test', '--reporter=json', '--output', projectOutput.artifactsDir, ...PLAYWRIGHT_ARTIFACT_ARGS];
   if (args.grep) pwArgs.push('--grep', args.grep);
   if (args.last_failed || args.lastFailed) pwArgs.push('--last-failed');
   const maxF = args.max_failures !== undefined ? Number(args.max_failures) : null;

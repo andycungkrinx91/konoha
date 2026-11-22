@@ -13,6 +13,15 @@ const { spawnSync, spawn } = require('child_process');
 const ANSI_RE = /\u001b\[[0-9;]*[a-zA-Z]/g;
 
 /**
+ * Artifact flags Konoha passes on every run, so a target project with no
+ * `playwright.config.js` still yields the evidence `qa_e2e_run` reports.
+ * `--trace` is the only artifact mode Playwright exposes as a CLI flag;
+ * screenshots, video and viewports are config-only and come from the project's
+ * own config (`use.screenshot`, `use.video`, `projects[].use.viewport`).
+ */
+const PLAYWRIGHT_ARTIFACT_ARGS = ['--trace', 'retain-on-failure'];
+
+/**
  * Pick the directory Playwright must be invoked from.
  * A repo root with no root config but an `apps/web` config resolves to `apps/web`.
  */
@@ -55,7 +64,7 @@ function verifyPlaywrightSpec(resolvedProject, specPath) {
   const probe = playwrightExec(resolvedProject, ['exec', 'playwright', '--version']);
   if (probe.status !== 0) return { ok: false, reason: 'playwright-not-installed' };
 
-  const run = playwrightExec(resolvedProject, ['exec', 'playwright', 'test', specPath, '--reporter=line']);
+  const run = playwrightExec(resolvedProject, ['exec', 'playwright', 'test', specPath, '--reporter=line', ...PLAYWRIGHT_ARTIFACT_ARGS]);
   if (run.status === 0) return { ok: true };
 
   const raw = `${run.stdout || ''}\n${run.stderr || ''}`.replace(ANSI_RE, '').trim();
@@ -120,6 +129,7 @@ function playwrightExecAsync(resolvedProject, args, extraEnv = {}, options = {})
 }
 
 module.exports = {
+  PLAYWRIGHT_ARTIFACT_ARGS,
   resolveTargetProjectDir,
   localPlaywrightBin,
   playwrightExec,

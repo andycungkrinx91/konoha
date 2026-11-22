@@ -501,7 +501,7 @@ npx aislop scan --changes
 | **10. DrawIO 18-Tab Akatsuki, Yamanaka & LangGraph Integration** | `docs/diagrams/konoha-architecture.drawio` | All 18 pages/tabs verified to include Akatsuki security integration cells, edges, and defense perimeters, plus page 17 (`Yamanaka Image-to-3D Asset Pipeline`) and page 18 (`LangGraph.js Orchestration Runtime`); validated via `test_documentation_diagrams.js` and `tests/test_flow_diagram_style_lock.js` (19/19 animated WebP assets, `data-cell` coverage 19/19). | `PASS` (all 18 tabs updated & verified) |
 | **11. WebP Diagram Arrow Refinement** | `scripts/generate_tokubetsu_flow_webp.js` | Sleek architectural arrowheads with `markerUnits="userSpaceOnUse"`, dart geometry, and smoothed sweeping bezier curves regenerated across all animated WebP diagrams. | `PASS` (all diagrams regenerated cleanly) |
 | **12. Supply Chain & Socket CLI Audit** | `socket scan create .` & `pnpm audit --prod` | Socket CLI v1.8.4 executed; `pnpm audit --prod` confirmed 0 vulnerabilities across production dependencies. | `PASS` (0 vulnerabilities) |
-| **13. Deterministic QA Codify & Flow Verification** | `src/workflow/qa-automation/qa_tools.js` | Agent-browser flow `akatsuki_tools_flow.json` codified to Playwright spec via `qaCodify`; verified against live web interface. | `PASS` (deterministic codify verified) |
+| **13. Deterministic QA Codify & Flow Verification** | `src/workflow/qa-automation/qa_tools.js` | Agent-browser flow `akatsuki_tools_flow.json` codified to Playwright spec via `qaCodify`; verified against live web interface (pre-2.2.23 record; `agent-browser` retired). | `PASS` (deterministic codify verified) |
 
 ---
 
@@ -567,7 +567,7 @@ npx aislop scan --changes
 
 ## Section 27: v2.2.15 Official Subagent Full Parity, Upstream Skill Refresh & Multi-Client QA Pass
 
-Authoritative verification matrix for the Konoha v2.2.15 release, verifying official ninja subagent tool parity, authoritative upstream skill refresh pins, isolated `/tmp/` testing procedures, manual CLI + Web E2E, Playwright and agent-browser execution, and multi-client delegation parity.
+Authoritative verification matrix for the Konoha v2.2.15 release, verifying official ninja subagent tool parity, authoritative upstream skill refresh pins, isolated `/tmp/` testing procedures, manual CLI + Web E2E, Playwright and agent-browser execution (historical: `agent-browser` retired in 2.2.23), and multi-client delegation parity.
 
 ### 27.1 Upstream Pinned Revisions & Attribution Matrix
 

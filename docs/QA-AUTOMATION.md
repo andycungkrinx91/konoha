@@ -310,3 +310,34 @@ Headed QA is the project's own Playwright and Chromium on the host. `qa_e2e_run(
 - **WebGL**: `verifyInteractiveExperienceWithPlaywright` launches Chromium with `--use-gl=angle --use-angle=swiftshader --enable-webgl --ignore-gpu-blocklist`, so a machine with no working GPU driver still passes the WebGL checks, only slower.
 - **Binding**: a dev server on `127.0.0.1` is enough — nothing leaves the machine. `--host 0.0.0.0` is only needed for external devices.
 - **Proof**: `tests/test_qa_headed_smoke.js` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` — a headless shell reports `HeadlessChrome/` — plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
+
+---
+
+## Playwright Artifact and Assertion Coverage
+
+Konoha runs the target project's own Playwright and nothing else. There is no
+second browser driver, no CLI wrapper and no bundled browser to keep in sync.
+
+The split between what Konoha guarantees and what the target project owns is
+deliberate, because Playwright exposes only one of the four artifact modes as a
+CLI flag:
+
+| Capability | Who sets it | How |
+|---|---|---|
+| Trace | **Konoha** | `--trace retain-on-failure` on every `qa_e2e_run`, `qa_codify` pre-verification and `verifyPlaywrightSpec` run (`PLAYWRIGHT_ARTIFACT_ARGS` in `src/workflow/qa-automation/qa_runner.js`) |
+| Screenshot | project config | `use.screenshot: 'only-on-failure'` — `apps/web/playwright.config.js` sets it |
+| Video | project config | `use.video: 'retain-on-failure'` |
+| Viewport | project config | `use.viewport` or per-project `projects[].use.viewport` |
+| Accessibility tree | flow step | `locator().ariaSnapshot()`, scoped and `count()`-guarded |
+| Console + network | exploration script and trace | captured during discovery; replayed from the trace after a failure |
+| Assertions | flow file / spec | `expect` on locators, responses, console errors and accessibility snapshots |
+
+A run against a project with no `playwright.config.js` therefore still produces a
+trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry.
+Screenshot and video stay `null` in that case — the report says so rather than
+substituting a placeholder, and the fix is one `use:` block in the project's own
+config. Forcing screenshots or video from the CLI is not possible: Playwright
+accepts `--trace` only, so any claim that Konoha enables them would be false.
+
+`tests/test_qa_playwright_only.js` locks this contract: no live code, skill or
+doc may name a browser CLI, and every run builder must carry the trace flag.

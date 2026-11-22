@@ -1,3 +1,9 @@
+## [Unreleased]
+
+### Changed
+
+- **The QA runner is Playwright-only by contract, and every run now requests a trace (`src/workflow/qa-automation/qa_runner.js`, `qa_tools.js`, `docs/QA-AUTOMATION.md`)**: the retired `agent-browser` CLI was already gone from the code, but nothing prevented it from returning and nothing guaranteed evidence when a run failed. `PLAYWRIGHT_ARTIFACT_ARGS` now carries `--trace retain-on-failure` into all three run builders — `verifyPlaywrightSpec`, `qa_e2e_run` and its async form — so a failure on a project with no `playwright.config.js` still leaves a trace, which `qa_e2e_run` already reported as `trace` and could not previously produce. Screenshots, video and viewports stay config-owned, because Playwright exposes `--trace` as its only artifact flag; `docs/QA-AUTOMATION.md` states that split as a table rather than implying Konoha can force them. Guarded by `tests/test_qa_playwright_only.js`: no live code, workflow or doc may name the retired CLI unless the same line marks it retired, no shipped skill may mention it at all, and both `qa_e2e_run` builders must take the flags from the shared runner.
+
 ## [2.2.25] - 2026-11-20
 
 ### Fixed
