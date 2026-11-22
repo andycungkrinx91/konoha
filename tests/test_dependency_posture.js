@@ -105,7 +105,7 @@ for (const pkg of Object.keys(BUNDLED_SINKS)) {
 for (const [pkg, patchFile] of [
   ['pptxgenjs@4.0.1', 'patches/pptxgenjs@4.0.1.patch'],
   ['jszip@3.10.2', 'patches/jszip@3.10.2.patch'],
-  ['gpt-tokenizer@4.1.0', 'patches/gpt-tokenizer@4.1.0.patch']
+  ['gpt-tokenizer@4.1.2', 'patches/gpt-tokenizer@4.1.2.patch']
 ]) {
   assert.ok(workspace.includes(patchFile), `pnpm-workspace.yaml must register ${pkg} -> ${patchFile}`);
   assert.ok(/^deleted file mode/m.test(read(patchFile)), `${patchFile} must delete the browser build`);
