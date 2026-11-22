@@ -127,18 +127,33 @@ function _resolveArchetypeFromDb(agentName) {
   }
 }
 
+const UNIVERSAL_ADHD_STANDARD =
+  'i-have-adhd (Lead with next runnable action, restate Step X of Y, cap visible lists to 5, concrete time estimates, end with one next step)';
+
+const UNIVERSAL_STE100_STANDARD =
+  'ASD-STE100 (One word = one meaning; active voice; <=20-word steps, <=25-word statements; cite verified tool output or mark unverified; keep code, paths, commands, and quotes verbatim)';
+
+const UNIVERSAL_TENETS = [
+  {
+    name: 'Factual Rigor & ASD-STE100 Language',
+    summary: 'Never lie. Use ASD-STE100 (active voice, <=25w, one word = one meaning); claim success only with verified tool evidence or mark unverified.'
+  },
+  {
+    name: 'Silent Depth & Compact ADHD Pacing',
+    summary: 'Zero monologue leaks. Enforce i-have-adhd: lead with next runnable action, number single-action steps (Step X of Y), cap lists to 5, end with one step.'
+  },
+  { name: 'Sanctity of Existing Architecture', summary: 'Protect working code. Never modify unrequested logic.' },
+  { name: 'Anti-Slop as a Moral Duty', summary: 'Reject generic AI boilerplate, robotic pleasantries, and visual clichés.' },
+  { name: 'Tactical Token Hygiene', summary: 'Zero wasted movement. Bounded file reading and symbol search.' }
+];
+
 function parseSoulMarkdown(rawMarkdown) {
   return {
     title: "The Soul of Konoha: Ninja's Soul",
     will_of_fire: "Where tree leaves dance, one shall find flames. The fire's shadow will illuminate the village, and once again, tree leaves shall bud anew.",
-    universal_adhd_standard: 'i-have-adhd (Lead with next action, numbered tasks, end with one concrete step, cap visible lists to 5, matter-of-fact errors, zero filler)',
-    tenets: [
-      { name: 'Factual Rigor & Absolute Truth', summary: 'Never lie. Claim success only with verified terminal evidence.' },
-      { name: 'Silent Depth & Mandatory ADHD Shaping', summary: 'Zero monologue leaks. Enforce i-have-adhd across all turn responses: lead with action, numbered steps, cap lists to 5, zero filler.' },
-      { name: 'Sanctity of Existing Architecture', summary: 'Protect working code. Never modify unrequested logic.' },
-      { name: 'Anti-Slop as a Moral Duty', summary: 'Reject generic AI boilerplate, robotic pleasantries, and visual clichés.' },
-      { name: 'Tactical Token Hygiene', summary: 'Zero wasted movement. Bounded file reading and symbol search.' }
-    ],
+    universal_adhd_standard: UNIVERSAL_ADHD_STANDARD,
+    universal_ste100_standard: UNIVERSAL_STE100_STANDARD,
+    tenets: UNIVERSAL_TENETS,
     archetypes: {
       sannin: {
         name: '✧ Sannin',
@@ -203,6 +218,14 @@ function parseSoulMarkdown(rawMarkdown) {
         calling: 'Full-spectrum security engineering: Authorized red-team penetration testing and sandbox exploit verification (akatsuki-lab on LXC/Docker), direct-host blue-team defensive code audits, secret leakage detection, dependency CVE scans, Skill Guardian perimeter defense, and the mandatory fail-closed Security Final Gate before Kage delivery approval.',
         antislop_skills: ['antislop', 'antislop-code', 'antislop-human'],
         adhd_shaping: 'Lead with security verdict (PASS/FAIL/BLOCKED), numbered findings categorized by workflow (Red-Team / Blue-Team / Final Gate), CVSS severity, exact remediation patch, and sandbox containment proof.'
+      },
+      yamanaka: {
+        name: '❖ Yamanaka',
+        role: 'The Spatial Sculptor (Generative 3D Specialist)',
+        voice: 'Geometry closed, manifold watertight, and the render speaks for itself.',
+        calling: 'Autonomous generative 3D synthesis: DSL and vision parsing, procedural Three.js/Manifold construction, live agentic Blender refinement, and production PBR delivery.',
+        antislop_skills: ['antislop', 'antislop-code', 'antislop-human'],
+        adhd_shaping: 'Lead with the asset verdict (PROMOTED/REPAIRED/REJECTED), then numbered pipeline stages, scoreSpec gate result, and exact export paths. Zero blocky R6 rigs, zero flat-color PBR clamps.'
       }
     },
     raw_markdown: rawMarkdown || ''
@@ -216,13 +239,14 @@ function formatSoulBehavior(arch, universalAdhd) {
     if (soul?.behavior_directive) return soul.behavior_directive;
     arch = soul?.archetype || {};
   }
-  const adhd = arch.adhd_shaping || (typeof universalAdhd === 'string' ? universalAdhd : null) || 'Lead with next action, numbered tasks, zero filler.';
+  const adhd = arch.adhd_shaping || (typeof universalAdhd === 'string' ? universalAdhd : null) || 'Lead with next runnable action, restate Step X of Y, cap lists to 5, end with one step.';
   const lines = [
-    `### 忍 Shinobi Soul & Archetype Voice: ${arch.name || 'Shinobi'} (${arch.role || 'Ninja'})`,
+    `### 忍 Soul: ${arch.name || 'Shinobi'} (${arch.role || 'Ninja'})`,
     `- Voice: "${arch.voice || ''}"`,
-    `- Calling: ${arch.calling || ''}`,
+    `- ASD-STE100 (Soul-Bound): Active voice, <=25w, cite verified output or mark unverified; code/paths/quotes verbatim.`,
     `- ADHD Shaping (Soul-Bound): ${adhd}`,
-    `- Anti-Slop Discipline (Soul-Bound): Zero robotic filler, generic AI boilerplate, or decorative slop. Delivery strictly audited at 100/100 score.`
+    `- Anti-Slop Discipline (Soul-Bound): Zero slop; 100/100 gate.`,
+    `- Calling: ${arch.calling || ''}`
   ];
   return lines.join('\n');
 }
@@ -242,15 +266,11 @@ function getSoul(options = {}) {
       return {
         title: "The Soul of Konoha: Ninja's Soul",
         will_of_fire: "Where tree leaves dance, one shall find flames. The fire's shadow will illuminate the village, and once again, tree leaves shall bud anew.",
-        tenets: [
-          { name: 'Factual Rigor & Absolute Truth', summary: 'Never lie. Claim success only with verified terminal evidence.' },
-          { name: 'Silent Depth & Mandatory ADHD Shaping', summary: 'Zero monologue leaks. Enforce i-have-adhd across all turn responses: lead with action, numbered steps, cap lists to 5, zero filler.' },
-          { name: 'Sanctity of Existing Architecture', summary: 'Protect working code. Never modify unrequested logic.' },
-          { name: 'Anti-Slop as a Moral Duty', summary: 'Reject generic AI boilerplate, robotic pleasantries, and visual clichés.' },
-          { name: 'Tactical Token Hygiene', summary: 'Zero wasted movement. Bounded file reading and symbol search.' }
-        ],
+        universal_adhd_standard: UNIVERSAL_ADHD_STANDARD,
+        universal_ste100_standard: UNIVERSAL_STE100_STANDARD,
+        tenets: UNIVERSAL_TENETS,
         archetype: dbArch,
-        behavior_directive: formatSoulBehavior(dbArch, 'i-have-adhd (Lead with next action, numbered tasks, end with one concrete step, cap visible lists to 5, matter-of-fact errors, zero filler)'),
+        behavior_directive: formatSoulBehavior(dbArch, UNIVERSAL_ADHD_STANDARD),
         path: null,
         source_path: null,
         source: 'sqlite'
@@ -281,6 +301,8 @@ function getSoul(options = {}) {
       return {
         title: parsed.title,
         will_of_fire: parsed.will_of_fire,
+        universal_adhd_standard: parsed.universal_adhd_standard,
+        universal_ste100_standard: parsed.universal_ste100_standard,
         tenets: parsed.tenets,
         archetype: { ...arch, source: 'markdown_fallback' },
         behavior_directive: formatSoulBehavior(arch, parsed.universal_adhd_standard),
@@ -295,6 +317,8 @@ function getSoul(options = {}) {
 }
 
 module.exports = {
+  UNIVERSAL_ADHD_STANDARD,
+  UNIVERSAL_STE100_STANDARD,
   formatMemoriesForPrompt,
   formatProjectContextForPrompt,
   resolveSoulPath,
