@@ -42,7 +42,14 @@ async function runTests() {
       ? fs.readFileSync(path.resolve(__dirname, '..', 'bin', 'lib', 'ui_build.js'), 'utf8')
       : '');
   const deployUtils = require('../src/deploy_utils');
-  const webServerSource = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'web_server.js'), 'utf8');
+  // Static file serving moved to src/web/static_files.js when web_server.js was divided
+  // under the line cap, so the serving logic is read from whichever module owns it.
+  const webServerSource = [
+    path.resolve(__dirname, '..', 'src', 'web_server.js'),
+    path.resolve(__dirname, '..', 'src', 'web', 'static_files.js')
+  ]
+    .map((file) => fs.readFileSync(file, 'utf8'))
+    .join('\n');
 
   // openUrlInBrowser on Windows
   ok(

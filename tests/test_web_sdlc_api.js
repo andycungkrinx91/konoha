@@ -15,14 +15,25 @@ require('./helpers/isolate_db');
  */
 
 const assert = require('assert');
+const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const os = require('os');
 const { startWebServer } = require('../src/web_server');
 
+// Reads require a credential since the H-1 hardening: an unauthenticated GET now answers
+// 401 so a probe cannot enumerate routes. The token is merged here by default and the few
+// tests that assert the unauthenticated path opt out with `auth: false`.
+let defaultAuthToken = '';
+
 function request(options, body = null) {
+  const { auth, ...rest } = options;
+  const headers = { ...(rest.headers || {}) };
+  if (auth !== false && defaultAuthToken && !headers['X-Konoha-Web-Token']) {
+    headers['X-Konoha-Web-Token'] = defaultAuthToken;
+  }
   return new Promise((resolve, reject) => {
-    const req = http.request(options, res => {
+    const req = http.request({ ...rest, headers }, res => {
       let data = '';
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => {
@@ -41,6 +52,7 @@ async function run() {
   const port = process.env.KONOHA_SDLC_TEST_PORT ? parseInt(process.env.KONOHA_SDLC_TEST_PORT, 10) : 1417;
   const srv = await startWebServer({ port, host: '127.0.0.1' });
   const token = srv.token;
+  defaultAuthToken = token;
   const base = { hostname: '127.0.0.1', port };
   const authHeaders = { 'Content-Type': 'application/json', 'X-Konoha-Web-Token': token };
   const repoRoot = path.join(__dirname, '..');
@@ -72,7 +84,7 @@ async function run() {
 
     // POST /api/v1/sdlc/check-readiness WITHOUT token → CSRF rejection
     const csrfRes = await request(
-      { ...base, path: '/api/v1/sdlc/check-readiness', method: 'POST', headers: { 'Content-Type': 'application/json' } },
+      { ...base, path: '/api/v1/sdlc/check-readiness', method: 'POST', headers: { 'Content-Type': 'application/json' }, auth: false },
       { task: 'x' }
     );
     assert.strictEqual(csrfRes.status, 403, 'unauthenticated POST must be rejected by CSRF gate');
@@ -108,7 +120,7 @@ async function run() {
 
     // PATCH /api/v1/sdlc/config WITHOUT token → CSRF rejection
     const cfgCsrfRes = await request(
-      { ...base, path: '/api/v1/sdlc/config', method: 'PATCH', headers: { 'Content-Type': 'application/json' } },
+      { ...base, path: '/api/v1/sdlc/config', method: 'PATCH', headers: { 'Content-Type': 'application/json' }, auth: false },
       { project_path: repoRoot, dor_mode: 'advisory' }
     );
     assert.strictEqual(cfgCsrfRes.status, 403, 'unauthenticated PATCH must be rejected by CSRF gate');
@@ -117,7 +129,9 @@ async function run() {
     // PATCH /api/v1/sdlc/config — persist and read back (unique temp project path to avoid touching real config)
     // os.tmpdir() rather than a /tmp literal: on win32 '/tmp' resolves to C:\tmp
     // and the stored project_path no longer matches the queried string.
-    const testProject = path.join(os.tmpdir(), `konoha-sdlc-test-${Date.now()}`);
+    // Inside $HOME, not os.tmpdir(): the L-2 hardening scopes project_path to the home
+    // directory and answers 400 outside it, and the path must already be a directory.
+    const testProject = fs.mkdtempSync(path.join(os.homedir(), '.konoha-sdlc-test-'));
     const patchRes = await request(
       { ...base, path: '/api/v1/sdlc/config', method: 'PATCH', headers: authHeaders },
       { project_path: testProject, dor_mode: 'enforced', review_mode: 'cross-provider' }
@@ -142,7 +156,7 @@ async function run() {
     console.log(`✓ PATCH /api/v1/sdlc/config normalization passed (hard-mandatory → ${normRes.data.dor_mode})`);
 
     // DELETE /api/v1/sdlc/tasks/:id WITHOUT token → CSRF rejection
-    const delNoToken = await request({ ...base, path: '/api/v1/sdlc/tasks/some_task', method: 'DELETE' });
+    const delNoToken = await request({ ...base, path: '/api/v1/sdlc/tasks/some_task', method: 'DELETE', auth: false });
     assert.strictEqual(delNoToken.status, 403, 'unauthenticated DELETE must be rejected by CSRF gate');
     console.log('✓ DELETE /api/v1/sdlc/tasks/:id CSRF gate passed');
 

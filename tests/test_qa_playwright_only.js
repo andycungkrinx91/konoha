@@ -99,7 +99,12 @@ assert.deepStrictEqual(
   'Konoha must request a trace on every run'
 );
 
-const runnerSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_runner.js'), 'utf8');
+// qa_runner is now a TypeScript module behind a .js shim, so the implementation text is
+// the .ts file; reading the shim would find nothing and read as a missing flag.
+const runnerImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_runner.ts'))
+  ? 'qa_runner.ts'
+  : 'qa_runner.js';
+const runnerSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', runnerImpl), 'utf8');
 const toolsSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_tools.js'), 'utf8');
 const codifySource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_codify.js'), 'utf8');
 

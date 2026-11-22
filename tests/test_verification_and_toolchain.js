@@ -31,5 +31,8 @@ test('Batch 4: npm run lint executes successfully with 0 errors across backend c
 test('Batch 4: apps/web Playwright dependency is pinned hermetically', (t) => {
   const webPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../apps/web/package.json'), 'utf8'));
   const pwDep = webPkg.devDependencies?.['@playwright/test'];
-  assert.ok(pwDep === '1.50.1' || pwDep === '^1.64.1' || pwDep === '1.64.1', `apps/web @playwright/test must be pinned (found: ${pwDep})`);
+  // Reviewed versions only. 1.65.1 joined with the Stage 1 dependency bump; the point of the
+  // list is that the version is a deliberate choice, not that a caret is forbidden.
+  const ALLOWED_PW = ['1.50.1', '1.64.1', '^1.64.1', '1.65.1', '^1.65.1'];
+  assert.ok(ALLOWED_PW.includes(pwDep), `apps/web @playwright/test must be a reviewed pin (found: ${pwDep})`);
 });

@@ -13,9 +13,17 @@ const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
 const { ingestClientTasks, resetIngestMemo } = require('../src/client_task_ingest');
 const { startWebServer } = require('../src/web_server');
 
+// Reads need a credential since the H-1 hardening (an unauthenticated GET answers 401 so
+// a probe cannot enumerate routes), so the server's token is merged in by default.
+let defaultAuthToken = '';
+
 function request(options, body = null) {
+  const headers = { ...(options.headers || {}) };
+  if (defaultAuthToken && !headers['X-Konoha-Web-Token']) {
+    headers['X-Konoha-Web-Token'] = defaultAuthToken;
+  }
   return new Promise((resolve, reject) => {
-    const req = http.request(options, res => {
+    const req = http.request({ ...options, headers }, res => {
       let data = '';
       res.on('data', chunk => { data += chunk; });
       res.on('end', () => {
@@ -132,6 +140,7 @@ async function run() {
   `).run('omp', '/tmp/repo-live', 'sess_live_404', new Date().toISOString());
 
   const srv = await startWebServer({ port: 1419, host: '127.0.0.1' });
+  defaultAuthToken = srv.token;
   try {
     const listRes = await request({ hostname: '127.0.0.1', port: 1419, path: '/api/v1/sdlc/tasks', method: 'GET' });
     assert.strictEqual(listRes.status, 200);

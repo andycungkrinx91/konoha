@@ -108,7 +108,12 @@ function runTests() {
 
   // 7: shipped agent surfaces no longer mandate the template
   for (const rel of ['src/omp_manager.js', 'src/pi_manager.js']) {
-    const text = fs.readFileSync(path.join(__dirname, '..', rel), 'utf8');
+    // The OMP template payload moved to its own module when omp_manager was split under
+    // the line cap, so the emitted surface is the parent plus whatever it delegates to.
+    const files = rel === 'src/omp_manager.js' ? [rel, 'src/omp_templates.js'] : [rel];
+    const text = files
+      .map((file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
+      .join('\n');
     assert.ok(!text.includes('Mandatory Default Konoha Design & Layout Invariants'), `${rel}: template mandate block must be removed`);
     assert.ok(!text.includes('10-Theme'), `${rel}: 10-Theme switcher mandate must be removed`);
     assert.ok(!text.includes('minimum of 4 high-definition slides'), `${rel}: forced carousel mandate must be removed`);

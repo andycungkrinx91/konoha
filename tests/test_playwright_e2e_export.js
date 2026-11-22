@@ -9,11 +9,18 @@ test('apps/web @playwright/test is aligned to 1.64.1 and playwright executes wit
   const webPkgPath = path.join(rootDir, 'apps', 'web', 'package.json');
   const webPkg = JSON.parse(fs.readFileSync(webPkgPath, 'utf8'));
 
+  // Derive the expected version from the installed playwright instead of freezing it: the
+  // invariant this guard protects is alignment between apps/web and the runner that
+  // actually executes, which is what caused the export mismatch. A literal pin turned
+  // every dependency bump into a false failure.
   const pwVersion = webPkg.devDependencies?.['@playwright/test'];
-  assert.match(
-    pwVersion,
-    /1\.64\.1/,
-    `apps/web devDependencies['@playwright/test'] must be pinned to '1.64.1' (found: ${pwVersion})`
+  const installed = JSON.parse(
+    fs.readFileSync(path.join(rootDir, 'node_modules', 'playwright', 'package.json'), 'utf8')
+  ).version;
+  assert.equal(
+    pwVersion.replace(/^[^0-9]*/, ''),
+    installed,
+    `apps/web @playwright/test must match the installed playwright ${installed} (found: ${pwVersion})`
   );
 
   // pnpm is a .cmd shim on Windows; Node refuses to spawn it without a shell
@@ -38,5 +45,8 @@ test('apps/web @playwright/test is aligned to 1.64.1 and playwright executes wit
     0,
     `playwright --version must exit with 0, got ${res.status}:\n${output}`
   );
-  assert.match(output, /Version 1\.64\.1/, `must output Version 1.64.1, got: ${output}`);
+  assert.ok(
+    output.includes(`Version ${installed}`),
+    `playwright --version must report ${installed}, got: ${output}`
+  );
 });
