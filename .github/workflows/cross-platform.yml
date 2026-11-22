@@ -109,6 +109,14 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # v3 layer gate (docs/adr/ADR-0001-v3-layer-rules.md). Phase 0 is
+      # warn-only: it reports every cross-layer edge but exits 0, because the
+      # tree predates the v3 layout and is known to violate several rules.
+      # Phase 1 flips the same command to `--enforce` when the first packages
+      # land. The script never writes or moves a file.
+      - name: Layer boundary check (warn-only)
+        run: node scripts/check_layers.js
+
       # Fresh-install smoke test, invoking the CLI entry point directly
       # (bin: konoha -> bin/cli.js) so no global install or PATH resolution is
       # involved on any OS. --no-project mirrors the release review's verified
