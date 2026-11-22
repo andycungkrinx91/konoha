@@ -47,6 +47,9 @@ ENV/
 .env
 .env.local
 .env.*.local
+# A local .npmrc carries a plaintext npm _authToken; keep it on disk for installs,
+# never in the tree.
+.npmrc
 secrets.yaml
 *.tfvars
 key.pem
@@ -57,6 +60,9 @@ key.pem
 output.txt
 scratch/
 prompt.md
+# Local runtime state and generated canon assets: reviewed on disk, never committed.
+.konoha/
+canon/
 *.bak
 *.tmp
 *.temp
