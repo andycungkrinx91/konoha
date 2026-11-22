@@ -2,12 +2,26 @@
   "name": "@konoha/motion",
   "version": "0.0.0",
   "private": true,
+  "type": "module",
   "description": "Deterministic motion timeline primitives: camera glide evaluation, word-timed cue resolution and keyframe contact-sheet planning.",
   "license": "Apache-2.0",
   "types": "src/index.ts",
+  "main": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "import": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
   "files": [
     "src/"
   ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
   "konoha": {
     "layer": "primitives",
     "runtimeFree": false

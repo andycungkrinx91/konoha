@@ -13,6 +13,10 @@ export type Vec3 = readonly [x: number, y: number, z: number];
 export interface CameraPose {
   readonly position: Vec3;
   readonly target: Vec3;
+  /** Vertical field of view in degrees. Defaults to 50 when omitted. */
+  readonly fov?: number;
+  /** Camera roll in degrees around the view axis. Defaults to 0 when omitted. */
+  readonly roll?: number;
 }
 
 /** One linear camera segment, interpolated with a smoothstep ease. */
@@ -87,5 +91,9 @@ export const MOTION_LIMITS = {
   /** Visual triggers may anticipate the spoken line by at most this many frames. */
   maxCueLeadFrames: 3,
   /** The prototype's frame rate; every scene in the beat map uses it. */
-  defaultFps: 24
+  defaultFps: 24,
+  /** Vertical field of view in degrees applied when a pose omits `fov`. */
+  defaultFov: 50,
+  /** Roll in degrees applied when a pose omits `roll`. */
+  defaultRoll: 0
 } as const;

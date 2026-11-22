@@ -29,5 +29,5 @@ export type { CueValidation } from './cues.js';
 export { lerp, poseAt, poseDistance, smoothstep, trackFromWaypoints, validateGlide } from './camera.js';
 export type { GlideReport, GlideViolation } from './camera.js';
 
-export { CONTACT_SHEET_DEFAULTS, planContactSheet, sheetPages, sheetsRequired, toFfmpegFilter } from './contact-sheet.js';
+export { CONTACT_SHEET_DEFAULTS, planContactSheet, sheetPages, sheetsRequired, toFfmpegFilter, toFfmpegOutputPattern } from './contact-sheet.js';
 export type { ContactSheetOptions } from './contact-sheet.js';

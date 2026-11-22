@@ -27,14 +27,23 @@ function lerpVec(from: Vec3, to: Vec3, t: number): Vec3 {
 }
 
 function blend(from: CameraPose, to: CameraPose, t: number): CameraPose {
-  return { position: lerpVec(from.position, to.position, t), target: lerpVec(from.target, to.target, t) };
+  const fov = lerp(from.fov ?? MOTION_LIMITS.defaultFov, to.fov ?? MOTION_LIMITS.defaultFov, t);
+  const roll = lerp(from.roll ?? MOTION_LIMITS.defaultRoll, to.roll ?? MOTION_LIMITS.defaultRoll, t);
+  return {
+    position: lerpVec(from.position, to.position, t),
+    target: lerpVec(from.target, to.target, t),
+    fov,
+    roll
+  };
 }
 
-/** Distance between two poses, position plus look-at target. */
+/** Distance between two poses: position, look-at target, fov and roll. */
 export function poseDistance(a: CameraPose, b: CameraPose): number {
   const dp = Math.hypot(a.position[0] - b.position[0], a.position[1] - b.position[1], a.position[2] - b.position[2]);
   const dt = Math.hypot(a.target[0] - b.target[0], a.target[1] - b.target[1], a.target[2] - b.target[2]);
-  return dp + dt;
+  const df = Math.abs((a.fov ?? MOTION_LIMITS.defaultFov) - (b.fov ?? MOTION_LIMITS.defaultFov));
+  const dr = Math.abs((a.roll ?? MOTION_LIMITS.defaultRoll) - (b.roll ?? MOTION_LIMITS.defaultRoll));
+  return dp + dt + df + dr;
 }
 
 /**
@@ -68,21 +77,20 @@ function findSegment(segments: readonly CameraSegment[], t: number): CameraSegme
  * Impact shakes decay to nothing, and they are a deterministic function of `t`:
  * no `Math.random`, no clock. A flip-shake is a damped sine on the look-at
  * target only, because moving the position as well reads as a camera fault
- * rather than as an impact.
+ * rather than as an impact. `position`, `fov` and `roll` are passed through
+ * untouched, which is what this function's contract has always said.
  */
 function applyImpacts(track: CameraTrack, pose: CameraPose, t: number): CameraPose {
   const impacts = track.impacts ?? [];
   let target = pose.target;
-  let position = pose.position;
   for (const impact of impacts) {
     const age = t - impact.at;
     if (age < 0 || age > impact.decaySeconds) continue;
     const decay = 1 - age / impact.decaySeconds;
     const wave = Math.sin((age / impact.decaySeconds) * Math.PI * 3) * impact.amplitude * decay * decay;
-    position = [position[0] + wave * 0.35, position[1] + wave, position[2]];
     target = [target[0], target[1] + wave * 0.5, target[2]];
   }
-  return { position, target };
+  return { ...pose, target };
 }
 
 export interface GlideViolation {

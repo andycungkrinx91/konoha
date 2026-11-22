@@ -101,7 +101,33 @@ export function sheetPages(plan: ContactSheetPlan): readonly (readonly ContactSh
   return pages.length > 0 ? pages : [[]];
 }
 
-/** The ffmpeg filter this plan corresponds to, for a sheet built by ffmpeg. */
+/**
+ * The ffmpeg filter this plan corresponds to, for a sheet built by ffmpeg.
+ *
+ * `fps=1/interval` cannot express this plan: it samples the interval midpoints
+ * (0.71 s, 2.21 s, …) rather than the planned frames, so explicit key times and the end
+ * frame were silently missing from the sheet a critic reviews. `select` on the plan's own
+ * frame indices samples exactly what `planContactSheet()` planned.
+ */
 export function toFfmpegFilter(plan: ContactSheetPlan): string {
-  return `fps=1/${plan.intervalSeconds},scale=${plan.tileWidth}:-1,tile=${plan.columns}x${plan.rows}`;
+  if (plan.frames.length === 0) {
+    throw new RangeError('contact sheet plan holds no frames, so there is nothing to select');
+  }
+  // Commas inside a filter argument are escaped, and the whole expression is quoted so a
+  // shell passes it through untouched.
+  const select = plan.frames.map((frame) => `eq(n\\,${frame.frame})`).join('+');
+  return `select='${select}',scale=${plan.tileWidth}:-1,tile=${plan.columns}x${plan.rows}`;
+}
+
+/**
+ * The output filename pattern that pairs with {@link toFfmpegFilter}.
+ *
+ * ffmpeg's `tile` filter writes one file per gridful of frames, but only when the output
+ * name carries a numbered pattern. A plan needing more than one sheet therefore needs
+ * `sheet-%02d.png`; without it ffmpeg writes the first page and the tail of the scene is
+ * never reviewed.
+ */
+export function toFfmpegOutputPattern(plan: ContactSheetPlan, baseName = 'sheet', extension = 'png'): string {
+  const suffix = sheetsRequired(plan) > 1 ? '-%02d' : '';
+  return `${baseName}${suffix}.${extension}`;
 }

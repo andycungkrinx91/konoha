@@ -57,7 +57,7 @@ try {
   const motion = require(path.join(outDir, 'index.js'));
   const { MOTION_LIMITS, poseAt, poseDistance, trackFromWaypoints, validateGlide, smoothstep } = motion;
   const { resolveCue, resolveCues, validateCues, visemeFrameIndex, timeToFrame } = motion;
-  const { planContactSheet, sheetsRequired, sheetPages, toFfmpegFilter, CONTACT_SHEET_DEFAULTS } = motion;
+  const { planContactSheet, sheetsRequired, sheetPages, toFfmpegFilter, toFfmpegOutputPattern, CONTACT_SHEET_DEFAULTS } = motion;
 
   // --- the rule constants are the prototype's, in one place -------------------
   assert.strictEqual(MOTION_LIMITS.maxStaticHoldFrames, 4, 'a hold of 4 frames is a dead frame');
@@ -129,6 +129,44 @@ try {
   const unshaken = poseAt(trackFromWaypoints([[0, [0, 2, 12], [0, 1, -10]], [2, [1, 2, 10], [0, 1, -8]]]), 1.5);
   assert.deepStrictEqual(afterDecay, unshaken, 'a decayed impact leaves no residue');
 
+  // --- applyImpacts is look-at only, per its own contract -------------------
+  // It used to add `wave` to position.y and `wave * 0.35` to position.x, which is a camera
+  // fault rather than an impact, and contradicted the JSDoc on the function itself.
+  // Compare against the same waypoints without impacts: `glide` is a different track, so
+  // its position legitimately differs and would prove nothing about the shake.
+  const impactWaypoints = [
+    [0, [0, 2, 12], [0, 1, -10]],
+    [2, [1, 2, 10], [0, 1, -8]]
+  ];
+  const unshakenAt07 = poseAt(trackFromWaypoints(impactWaypoints), 0.7);
+  assert.notDeepStrictEqual(impactPose.target, unshakenAt07.target, 'the shake is on the look-at target');
+  assert.deepStrictEqual(impactPose.position, unshakenAt07.position,
+    'an impact must not move the camera position');
+  assert.deepStrictEqual(impactPose.fov, unshakenAt07.fov, 'an impact must not change fov');
+  assert.deepStrictEqual(impactPose.roll, unshakenAt07.roll, 'an impact must not change roll');
+
+  // --- camera pose carries fov and roll ------------------------------------
+  const widePose = { position: [0, 2, 12], target: [0, 1, -10], fov: 80, roll: 15 };
+  const narrowPose = { position: [0, 2, 8], target: [0, 1, -8], fov: 40, roll: -15 };
+  const zoomTrack = {
+    fps: 24,
+    durationSeconds: 2,
+    segments: [{ start: 0, end: 2, from: widePose, to: narrowPose }]
+  };
+  assert.strictEqual(poseAt(zoomTrack, 0).fov, 80, 't=0 is exactly the first fov');
+  assert.strictEqual(poseAt(zoomTrack, 2).roll, -15, 't=duration is exactly the last roll');
+  const midPose = poseAt(zoomTrack, 1);
+  assert.ok(midPose.fov > 40 && midPose.fov < 80, `fov interpolates, got ${midPose.fov}`);
+  assert.ok(midPose.roll > -15 && midPose.roll < 15, `roll interpolates, got ${midPose.roll}`);
+  // A pose that omits them falls back to the documented defaults, so existing tracks and
+  // the beat map's plain waypoints keep working unchanged.
+  const plainPose = poseAt(glide, 0);
+  assert.strictEqual(plainPose.fov, MOTION_LIMITS.defaultFov, 'an omitted fov uses the documented default');
+  assert.strictEqual(plainPose.roll, MOTION_LIMITS.defaultRoll, 'an omitted roll uses the documented default');
+  // Distance must notice a fov-only change, or a glide that only zooms looks static.
+  assert.ok(poseDistance({ ...plainPose, fov: 80 }, plainPose) > 0, 'a fov change registers as movement');
+  assert.ok(poseDistance({ ...plainPose, roll: 20 }, plainPose) > 0, 'a roll change registers as movement');
+
   // --- word-timed cues ------------------------------------------------------
   const cue = { id: 's01_01', speaker: 'ren', start: 2, end: 6 };
   assert.strictEqual(timeToFrame(2, 24), 48, '2 s at 24 fps is frame 48');
@@ -181,7 +219,51 @@ try {
     'every planned frame appears on exactly one sheet'
   );
   assert.ok(pages.every((page) => page.length <= plan.columns * plan.rows), 'no sheet overflows its grid');
-  assert.strictEqual(toFfmpegFilter(plan), 'fps=1/1.5,scale=480:-1,tile=6x5', 'the filter matches the prototype script');
+  // The filter must sample the plan's own frames. `fps=1/interval` sampled the interval
+  // midpoints (0.71 s, 2.21 s, ...), so explicit key times and the end frame never reached
+  // the sheet a critic reviews.
+  const filter = toFfmpegFilter(plan);
+  assert.ok(filter.startsWith("select='"), `the filter selects frames explicitly, got: ${filter}`);
+  for (const entry of plan.frames) {
+    assert.ok(
+      filter.includes(`eq(n\\,${entry.frame})`),
+      `the filter must select planned frame ${entry.frame} (t=${entry.time}s)`
+    );
+  }
+  assert.ok(filter.endsWith('scale=480:-1,tile=6x5'), `the tile geometry is unchanged, got: ${filter}`);
+  const selectedCount = (filter.match(/eq\(n/g) || []).length;
+  assert.strictEqual(selectedCount, plan.frames.length, 'exactly one select term per planned frame');
+  // A key time and the end frame are the two things the interval grid could not express.
+  const keyEntry = plan.frames.find((entry) => entry.label.includes('key'));
+  assert.ok(keyEntry, 'the key frame is in the plan');
+  assert.ok(filter.includes(`eq(n\\,${keyEntry.frame})`), 'the explicit key time is selected');
+  const endEntry = plan.frames[plan.frames.length - 1];
+  assert.ok(filter.includes(`eq(n\\,${endEntry.frame})`), 'the end frame is selected');
+  assert.throws(() => toFfmpegFilter({ ...plan, frames: [] }), RangeError, 'an empty plan is refused, not emitted as a broken filter');
+
+  // Pagination: ffmpeg writes one file per gridful only when the output name is numbered.
+  // 38 s at 1.5 s is 26 frames and one 6x5 sheet holds 30, so a finer interval is what
+  // actually produces a second page.
+  const multiSheet = planContactSheet(38, 24, { intervalSeconds: 1, columns: 6, rows: 5 });
+  assert.ok(sheetsRequired(multiSheet) > 1,
+    `a 1 s grid over 38 s needs several sheets, got ${sheetsRequired(multiSheet)}`);
+  assert.strictEqual(
+    toFfmpegOutputPattern(multiSheet),
+    'sheet-%02d.png',
+    'a multi-sheet plan paginates with %02d'
+  );
+  assert.strictEqual(
+    toFfmpegOutputPattern(multiSheet, 'contact', 'webp'),
+    'contact-%02d.webp',
+    'the pattern honours the caller base name and extension'
+  );
+  const singleSheet = planContactSheet(2, 24, { intervalSeconds: 1, columns: 6, rows: 5 });
+  assert.strictEqual(sheetsRequired(singleSheet), 1, 'a short plan fits one sheet');
+  assert.strictEqual(
+    toFfmpegOutputPattern(singleSheet),
+    'sheet.png',
+    'a single-sheet plan takes no numbered suffix, so ffmpeg does not invent a sequence'
+  );
   assert.throws(() => planContactSheet(10, 24, { intervalSeconds: 0 }), RangeError, 'a zero interval is rejected, not divided by');
 
   // --- determinism: the prototype forbids clock and random timing sources ---
@@ -206,6 +288,28 @@ try {
   assert.strictEqual(manifest.dependencies, undefined, 'the package must not add a dependency');
   assert.ok(fs.existsSync(path.join(SRC_DIR, 'index.ts')), 'the barrel exists');
 
+  // --- ESM / browser packaging ---------------------------------------------
+  // Without `type: module`, TypeScript's node16 resolution emits CJS and a browser cannot
+  // import the package directly; without `exports` a consumer cannot resolve the entry at
+  // all. Both are what made the package unusable outside this repo's own test.
+  assert.strictEqual(manifest.type, 'module', 'the package is ESM, or tsc emits CJS for it');
+  assert.strictEqual(manifest.main, 'src/index.ts', 'the entry point is declared');
+  assert.ok(manifest.exports && manifest.exports['.'], 'a "." export is declared');
+  assert.strictEqual(manifest.exports['.'].types, './src/index.ts', 'the export carries its types');
+  assert.strictEqual(manifest.exports['.'].import, './src/index.ts', 'the export carries its import target');
+  assert.ok(manifest.exports['./package.json'], 'package.json stays importable, as tooling expects');
+  assert.ok(manifest.scripts && manifest.scripts.build, 'a build script exists so the package can be compiled');
+  assert.ok(manifest.scripts.typecheck, 'a typecheck script exists');
+  // The emit settings are what actually keep it ESM for a browser.
+  const buildConfig = JSON.parse(fs.readFileSync(path.join(PKG_DIR, 'tsconfig.build.json'), 'utf8'));
+  assert.strictEqual(buildConfig.compilerOptions.module, 'es2022',
+    'the build emits ESM modules, not CJS');
+  assert.ok(
+    ['bundler', 'node16', 'nodenext'].includes(buildConfig.compilerOptions.moduleResolution),
+    'the module resolution can see the package exports map'
+  );
+  assert.ok(fs.existsSync(path.join(PKG_DIR, 'tsconfig.json')), 'the package typechecks against its own tsconfig');
+
   const tsconfig = JSON.parse(fs.readFileSync(path.join(ROOT, 'tsconfig.json'), 'utf8'));
   assert.ok(
     tsconfig.include.some((pattern) => pattern.includes('packages/motion/src')),
@@ -214,7 +318,9 @@ try {
   const lockfile = fs.readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8');
   assert.ok(lockfile.includes('packages/motion: {}'), 'the workspace importer is in the lockfile or --frozen-lockfile fails');
 
-  console.log('test_motion_package: 52 assertions passed (compile, glide, cues, contact sheet, determinism, packaging)');
+  // No hardcoded count: several assertions run per frame inside loops, so a literal here
+  // goes stale the moment a plan changes size and reads as a claim rather than a fact.
+  console.log('test_motion_package: all assertions passed (compile, glide, impacts, camera fov/roll, cues, contact sheet, pagination, determinism, packaging)');
 } finally {
   fs.rmSync(outRoot, { recursive: true, force: true });
 }
