@@ -1,0 +1,158 @@
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+
+export const EXCEPTIONS_RELATIVE_PATH = path.join('.konoha', 'guardrail-exceptions.json');
+export const AUDIT_RELATIVE_PATH = path.join('.konoha', 'guardrail-audit.jsonl');
+export const DEFAULT_EXCEPTION_TTL_MS = 30 * 60 * 1000;
+export const MAX_EXCEPTION_TTL_MS = 60 * 60 * 1000;
+export const MIN_JUSTIFICATION_CHARS = 8;
+
+export const GUARDRAIL_STATE_FILES: readonly string[] = Object.freeze([
+  'guardrail-exceptions.json',
+  'guardrail-audit.jsonl'
+]);
+
+export const NON_ACCEPTABLE_CODES: readonly string[] = Object.freeze([
+  'GUARDRAIL_STATE_WRITE_DENIED',
+  'SECRET_FILE_WRITE_DENIED',
+  'SHELL_GUARDRAIL_VIOLATION',
+  'RETIRED_LEGACY_IPC',
+  'RETIRED_LEGACY_MCP'
+]);
+
+export interface GuardrailExceptionEntry {
+  id: string;
+  code: string;
+  tool: string;
+  path: string;
+  justification: string;
+  accepted_by: string;
+  harness: string;
+  created_at: string;
+  expires_at: string;
+}
+
+export interface RecordGuardrailExceptionOptions {
+  code?: string;
+  justification?: string;
+  ttlMs?: number;
+  tool?: string;
+  targetPath?: string;
+  acceptedBy?: string;
+  harness?: string;
+}
+
+export function guardrailExceptionsPath(repoRoot: string): string {
+  return path.join(repoRoot, EXCEPTIONS_RELATIVE_PATH);
+}
+
+export function guardrailAuditPath(repoRoot: string): string {
+  return path.join(repoRoot, AUDIT_RELATIVE_PATH);
+}
+
+export function readGuardrailExceptions(
+  repoRoot: string,
+  now = Date.now()
+): GuardrailExceptionEntry[] {
+  const file = guardrailExceptionsPath(repoRoot);
+  let parsed: { exceptions?: unknown };
+  try {
+    parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { exceptions?: unknown };
+  } catch {
+    return [];
+  }
+  const entries = Array.isArray(parsed && parsed.exceptions)
+    ? (parsed.exceptions as GuardrailExceptionEntry[])
+    : [];
+  const active: GuardrailExceptionEntry[] = [];
+  for (const entry of entries) {
+    if (!entry || typeof entry !== 'object') continue;
+    const expiresAt = Date.parse(entry.expires_at);
+    if (!Number.isFinite(expiresAt) || expiresAt <= now) continue;
+    const createdAt = Date.parse(entry.created_at);
+    if (Number.isFinite(createdAt) && createdAt + MAX_EXCEPTION_TTL_MS <= now) continue;
+    active.push(entry);
+  }
+  if (active.length !== entries.length) {
+    try {
+      fs.writeFileSync(file, `${JSON.stringify({ version: 1, exceptions: active }, null, 2)}\n`, 'utf8');
+    } catch {
+      /* read-only checkout */
+    }
+  }
+  return active;
+}
+
+export function appendGuardrailAudit(repoRoot: string, record: Record<string, unknown>): void {
+  const line = `${JSON.stringify({ recorded_at: new Date().toISOString(), ...record })}\n`;
+  fs.mkdirSync(path.dirname(guardrailAuditPath(repoRoot)), { recursive: true });
+  fs.appendFileSync(guardrailAuditPath(repoRoot), line, 'utf8');
+}
+
+export function recordGuardrailException(
+  repoRoot: string,
+  options: RecordGuardrailExceptionOptions = {}
+): GuardrailExceptionEntry {
+  const code = String(options.code || '').trim();
+  if (NON_ACCEPTABLE_CODES.includes(code)) {
+    throw new Error(`Denial ${code} cannot be risk-accepted; route the call another way.`);
+  }
+  const justification = String(options.justification || '').trim();
+  if (justification.length < MIN_JUSTIFICATION_CHARS) {
+    throw new Error(
+      `A risk acceptance needs a justification of at least ${MIN_JUSTIFICATION_CHARS} characters.`
+    );
+  }
+  const requestedTtlMs =
+    typeof options.ttlMs === 'number' && Number.isFinite(options.ttlMs) && options.ttlMs > 0
+      ? options.ttlMs
+      : DEFAULT_EXCEPTION_TTL_MS;
+  const ttlMs = Math.min(requestedTtlMs, MAX_EXCEPTION_TTL_MS);
+  const now = Date.now();
+  const entry: GuardrailExceptionEntry = {
+    id: `grx_${now.toString(36)}_${Math.random().toString(36).slice(2, 8)}`,
+    code,
+    tool: String(options.tool || '*').trim().toLowerCase() || '*',
+    path: options.targetPath ? path.resolve(String(options.targetPath)) : '*',
+    justification,
+    accepted_by: String(
+      options.acceptedBy || process.env.KONOHA_USER || os.userInfo().username || 'unknown'
+    ),
+    harness: String(options.harness || 'unknown'),
+    created_at: new Date(now).toISOString(),
+    expires_at: new Date(now + ttlMs).toISOString()
+  };
+  const file = guardrailExceptionsPath(repoRoot);
+  const existing = readGuardrailExceptions(repoRoot, now);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(
+    file,
+    `${JSON.stringify({ version: 1, exceptions: [...existing, entry] }, null, 2)}\n`,
+    'utf8'
+  );
+  appendGuardrailAudit(repoRoot, {
+    event: 'risk_accepted',
+    exception_id: entry.id,
+    code: entry.code,
+    tool: entry.tool,
+    path: entry.path,
+    harness: entry.harness,
+    accepted_by: entry.accepted_by,
+    justification: entry.justification,
+    expires_at: entry.expires_at
+  });
+  return entry;
+}
+
+export function revokeGuardrailExceptions(repoRoot: string): number {
+  const file = guardrailExceptionsPath(repoRoot);
+  const removed = readGuardrailExceptions(repoRoot).length;
+  try {
+    fs.unlinkSync(file);
+  } catch {
+    /* nothing to revoke */
+  }
+  if (removed > 0) appendGuardrailAudit(repoRoot, { event: 'exceptions_revoked', count: removed });
+  return removed;
+}
