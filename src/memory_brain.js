@@ -100,7 +100,7 @@ function _resolveProjectAndSession({ projectPath, projectHash, sessionId, dbPath
 function _parseJsonObj(raw) {
   if (!raw) return {};
   if (typeof raw === 'object') return raw;
-  try { return JSON.parse(String(raw)) || {}; } catch (_) { return {}; }
+  try { return JSON.parse(String(raw)) || {}; } catch (err) { require('./swallowed_error').swallow(err, 'memory_brain#parseJsonObj', { fatal: true }); return {}; }
 }
 
 function formatKnowledgeRecord(row) {

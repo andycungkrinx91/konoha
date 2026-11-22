@@ -272,7 +272,8 @@ function compactAndBuildLatestCondition({
   if (status && typeof status === 'object') {
     status.compaction = compactionMeta;
     if (typeof saveStatusFn === 'function' && taskDir) {
-      try { saveStatusFn(taskDir, status); } catch (_) { /* best-effort save */ }
+      // A lost status write leaves the task looking untouched after a compaction.
+      try { saveStatusFn(taskDir, status); } catch (err) { require('./swallowed_error').swallow(err, 'context_compaction#saveStatus', { fatal: true }); }
     }
   }
   const checkpointBlock = [
@@ -376,7 +377,9 @@ function prepareAgentTurnEnvelope({
     syncDb: Boolean(opts.taskId)
   });
   if (hasStatusFile) {
-    try { workflowHelpers.saveWorkflowStatus(effTaskDir, wfStatus); } catch (_) { /* best-effort save */ }
+    try { workflowHelpers.saveWorkflowStatus(effTaskDir, wfStatus); } catch (err) {
+      require('./swallowed_error').swallow(err, 'context_compaction#saveWorkflowStatus', { fatal: true });
+    }
   }
 
   const rawObserved = Number.isFinite(Number(opts.observedInputTokens)) && Number(opts.observedInputTokens) > 0

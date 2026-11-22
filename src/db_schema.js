@@ -124,7 +124,7 @@ function getCurrentUserVersion(conn) {
   try {
     const row = conn.prepare('PRAGMA user_version').get();
     return row ? (row.user_version !== undefined ? row.user_version : Object.values(row)[0] || 0) : 0;
-  } catch (_) { return 0; }
+  } catch (err) { require('./swallowed_error').swallow(err, 'db_schema#getCurrentUserVersion', { fatal: true }); return 0; }
 }
 
 function setUserVersion(conn, version) {
@@ -136,7 +136,7 @@ function verifyIntegrity(conn) {
     const row = conn.prepare('PRAGMA integrity_check').get();
     const val = row ? (row.integrity_check || Object.values(row)[0]) : null;
     return val === 'ok';
-  } catch (_) { return false; }
+  } catch (err) { require('./swallowed_error').swallow(err, 'db_schema#verifyIntegrity', { fatal: true }); return false; }
 }
 
 function hasFts5Support(conn) {

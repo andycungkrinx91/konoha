@@ -27,7 +27,7 @@ function _extractSubjectTokens(text) {
 }
 
 function _parseJson(raw) {
-  try { return JSON.parse(raw || '{}') || {}; } catch (_) { return {}; }
+  try { return JSON.parse(raw || '{}') || {}; } catch (err) { require('./swallowed_error').swallow(err, 'memory_brain_maintenance#parseJson', { fatal: true }); return {}; }
 }
 
 function _findDuplicateProposals(rows) {

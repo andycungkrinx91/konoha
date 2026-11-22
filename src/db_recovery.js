@@ -511,7 +511,7 @@ function executeStagedRestore(stagingDir, resolvedDb, resolvedTarget, chosenBack
   }
 
   const archiveCopy = `${resolvedDb}.pre-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-  try { fs.copyFileSync(resolvedDb, archiveCopy); } catch (_) { /* best-effort */ }
+  try { fs.copyFileSync(resolvedDb, archiveCopy); } catch (err) { require('./swallowed_error').swallow(err, 'db_recovery#preRestoreArchive', { fatal: true }); }
   return {
     restored: false,
     method: 'none',
