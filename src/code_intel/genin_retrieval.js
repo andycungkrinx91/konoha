@@ -514,14 +514,12 @@ async function retrieveUnifiedContextAsync(options = {}) {
     );
     const { symbols, impact } = _queryMatchingSymbols(conn, absRoot, options.query, searchRes.hits || []);
     let lspEnrich = null;
+    let lspDegraded = null;
     if (options.lsp !== false && symbols.length > 0) {
-      lspEnrich = await lspManager.enrichSymbol({
-        rootPath: absRoot,
-        symbols,
-        name: symbols[0].name,
-        timeoutMs: options.lspTimeoutMs,
-        commandOverride: options.lspCommandOverride
-      }).catch(() => null);
+      // Dead LSP used to look identical to "nothing to enrich"; `lsp_degraded` separates them.
+      const lspOpts = { rootPath: absRoot, symbols, name: symbols[0].name, timeoutMs: options.lspTimeoutMs, commandOverride: options.lspCommandOverride };
+      try { lspEnrich = await lspManager.enrichSymbol(lspOpts); }
+      catch (err) { require('../swallowed_error').swallow(err, 'genin_retrieval#lspEnrich'); lspDegraded = { reason: 'lsp_enrichment_failed', message: String(err && err.message ? err.message : err) }; }
     }
     const memories = _loadPersistedMemories(absRoot, prep.effQuery, options.sessionId, options.dbPath);
 
@@ -541,7 +539,8 @@ async function retrieveUnifiedContextAsync(options = {}) {
         semantic_applied: Boolean(searchRes.semantic_applied),
         reranked: Boolean(searchRes.reranked),
         lsp: lspEnrich,
-        degraded: Boolean(searchRes.degraded)
+        lsp_degraded: lspDegraded,
+        degraded: Boolean(searchRes.degraded) || Boolean(lspDegraded)
       }
     });
   } catch (err) {

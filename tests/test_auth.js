@@ -148,7 +148,7 @@ async function main() {
     const allowed = await call(port, 'GET', '/api/v1/bridges', { cookie: 'konoha_session=' + newSession });
     assert.strictEqual(allowed.status, 200);
     await new Promise(r => setTimeout(r, parseInt(ttl, 10) + 400));
-    const expired = await call(port, 'GET', '/api/v1/bridges', { cookie: 'konoha_session=' + newSession, token: srv.token });
+    const expired = await call(port, 'GET', '/api/v1/bridges', { cookie: 'konoha_session=' + newSession });
     assert.strictEqual(expired.status, 401);
     assert.strictEqual(expired.data.requires_login, true);
     const after = await call(port, 'GET', '/api/v1/auth/status', { cookie: 'konoha_session=' + newSession });

@@ -174,8 +174,13 @@ function sendTelegramCompletion(options) {
       kageScore: confidenceVal,
       slopFindings: 0,
       filesModified: uniqueFiles
-    }).catch(() => {});
-  } catch (_) { /* intentional best-effort fallback */ }
+    }).catch((err) => {
+      // A dropped completion notice is silent to the operator waiting on Telegram.
+      require('../swallowed_error').swallow(err, 'workflow_completion#telegramNotify');
+    });
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'workflow_completion#telegramNotifySync');
+  }
 }
 
 module.exports = {

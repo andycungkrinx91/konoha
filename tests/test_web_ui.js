@@ -16,9 +16,18 @@ const { startWebServer } = require('../src/web_server');
 const TEST_SKILL_SLUG = 'test-e2e-skill';
 const TEST_SKILL_DIR = pathMod.join(__dirname, '..', '.agents', 'skills', TEST_SKILL_SLUG);
 
+// Reads of the API now require a session or the master token: loopback is no longer an
+// implicit credential. Every call in this suite authenticates as a real client would,
+// unless it explicitly opts out to prove a rejection.
+let defaultAuthToken = null;
+
 async function request(options, body = null) {
+  const merged = { ...options };
+  if (defaultAuthToken && options.auth !== false && !(options.headers && options.headers['X-Konoha-Web-Token'])) {
+    merged.headers = { ...(options.headers || {}), 'X-Konoha-Web-Token': defaultAuthToken };
+  }
   return new Promise((resolve, reject) => {
-    const req = http.request(options, res => {
+    const req = http.request(merged, res => {
       let data = '';
       res.on('data', chunk => data += chunk);
       res.on('end', () => {
@@ -35,9 +44,14 @@ async function request(options, body = null) {
 
 async function run() {
   console.log('Running test_web_ui tests...');
+  // This suite registers a bridge pointing at a local router, which is exactly the case
+  // the private-address policy blocks by default. The opt-in is the documented way to
+  // allow it, so the test states it rather than relying on loopback being implicitly trusted.
+  process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = '1';
   const port = process.env.KONOHA_UI_TEST_PORT ? parseInt(process.env.KONOHA_UI_TEST_PORT, 10) : 1409;
   const srv = await startWebServer({ port, host: '127.0.0.1' });
   const token = srv.token;
+  defaultAuthToken = token;
   let createdSkillDir = null;
   console.log('✓ Web server started on port ' + port);
 
@@ -63,6 +77,7 @@ async function run() {
       port,
       path: '/api/v1/bridges',
       method: 'POST',
+      auth: false,
       headers: { 'Content-Type': 'application/json' }
     }, { name: 'unauth-test', port: 9999, provider: 'openai' });
     assert.strictEqual(unauth.status, 403, 'Must reject state-changing request without CSRF token');

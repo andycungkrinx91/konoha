@@ -6,6 +6,8 @@ const os = require('os');
 const { spawn } = require('child_process');
 const { SKILLS_DB_DIR } = require('../../../bin/lib/paths');
 
+const { sendSafeError, resolveSdlcProjectPath, PRIVATE_TARGET_PATTERNS, allowsPrivateBridgeTargets } = require('./safety');
+
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB body size cap
 
 function sendJson(res, statusCode, data) {
@@ -119,7 +121,11 @@ function isClientConfigured(id) {
 function getTrustedClientIp(req) {
   const remoteIp = req.socket?.remoteAddress || '';
   const isLoopbackOrTrusted = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(remoteIp);
-  if (isLoopbackOrTrusted) {
+  // Forwarding headers are caller-controlled. Trusting them from loopback let any local
+  // process rotate `X-Forwarded-For` and never accumulate a failed-login count, which
+  // defeats the lockout entirely. They are honoured only behind an explicit proxy opt-in.
+  const trustProxy = process.env.KONOHA_TRUST_PROXY_HEADERS === '1';
+  if (trustProxy && isLoopbackOrTrusted) {
     const cfIp = req.headers['cf-connecting-ip'];
     const xff = req.headers['x-forwarded-for'];
     if (cfIp && typeof cfIp === 'string') return cfIp.trim();
@@ -198,6 +204,16 @@ function validateBridgeTargetUrl(urlString) {
   for (const pattern of BLOCKED_HOST_PATTERNS) {
     if (pattern.test(hostname)) {
       return { ok: false, reason: `Target host "${hostname}" blocked by SSRF protection policy` };
+    }
+  }
+  if (!allowsPrivateBridgeTargets()) {
+    for (const pattern of PRIVATE_TARGET_PATTERNS) {
+      if (pattern.test(hostname)) {
+        return {
+          ok: false,
+          reason: `Target host "${hostname}" is a loopback or private address; set KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS=1 to permit local routers`
+        };
+      }
     }
   }
 
@@ -451,6 +467,9 @@ function discoverClientModels() {
 module.exports = {
   MAX_BODY_BYTES,
   sendJson,
+  sendSafeError,
+  resolveSdlcProjectPath,
+  handleChunkLimit,
   parseBody,
   isDeleteConfirmed,
   isClientConfigured,

@@ -42,14 +42,19 @@ export async function loginAndUnlock(page) {
 
   if (res.ok()) {
     const data = await res.json().catch(() => ({}));
-    if (data.is_bootstrap && data.token) {
+    // The login body no longer echoes the master token (it leaked a credential). The SPA
+    // reads the same value from /api/v1/csrf, so the helper does too.
+    const csrfRes = await page.request.get("http://127.0.0.1:4173/api/v1/csrf");
+    const csrfData = csrfRes.ok() ? await csrfRes.json().catch(() => ({})) : {};
+    const sessionToken = csrfData.token || data.token;
+    if (data.is_bootstrap && sessionToken) {
       await page.request.post("http://127.0.0.1:4173/api/v1/auth/change-password", {
         data: {
           current_password: "konohagakure",
           new_password: "secure-shinobi-2026!"
         },
         headers: {
-          'X-Konoha-Web-Token': data.token
+          'X-Konoha-Web-Token': sessionToken
         }
       });
       await page.request.post("http://127.0.0.1:4173/api/v1/auth/login", {

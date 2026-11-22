@@ -24,7 +24,6 @@ async function _handleLoginAuth(req, res, sessionToken) {
     return sendJson(res, 200, {
       ok: true,
       sessionId: result.sessionId,
-      token: sessionToken,
       is_bootstrap: result.isBootstrap,
       requires_password_change: result.requiresPasswordChange
     });

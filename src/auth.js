@@ -36,8 +36,7 @@ function resolveBootstrapPassword() {
   return process.env.KONOHA_BOOTSTRAP_PASSWORD || DEFAULT_BOOTSTRAP_SEED;
 }
 
-// Rate limiting state: ip -> { failedCount, lockedUntil }
-const loginRateLimit = new Map();
+const { checkLoginRateLimit, recordLoginFailure, resetLoginRateLimit, getLoginRateLimitSize } = require('./auth_rate_limit');
 
 // Active sessions: sessionId -> { sessionId, isBootstrap, createdAt, expiresAt, lastActive }
 const activeSessions = new Map();
@@ -244,40 +243,6 @@ function saveAuthConfig(config) {
   }
 }
 
-/**
- * Rate limit check for login attempts from a given IP.
- */
-function checkLoginRateLimit(ip) {
-  if (process.env.KONOHA_DISABLE_RATE_LIMIT === '1' || process.env.NODE_ENV === 'test') {
-    return { allowed: true };
-  }
-  const now = Date.now();
-  const record = loginRateLimit.get(ip);
-  if (!record) return { allowed: true };
-
-  if (record.lockedUntil && record.lockedUntil > now) {
-    const waitSec = Math.ceil((record.lockedUntil - now) / 1000);
-    return { allowed: false, waitSec };
-  }
-
-  return { allowed: true };
-}
-
-function recordLoginFailure(ip) {
-  if (process.env.KONOHA_DISABLE_RATE_LIMIT === '1' || process.env.NODE_ENV === 'test') return;
-  const now = Date.now();
-  const record = loginRateLimit.get(ip) || { failedCount: 0, lockedUntil: 0 };
-  record.failedCount += 1;
-  if (record.failedCount >= 5) {
-    record.lockedUntil = now + 30000; // 30s lockout
-    record.failedCount = 0;
-  }
-  loginRateLimit.set(ip, record);
-}
-
-function resetLoginRateLimit(ip) {
-  loginRateLimit.delete(ip);
-}
 
 /**
  * Attempt login with candidate password.
@@ -631,5 +596,8 @@ module.exports = {
   resetPasswordToDefault,
   resetAuthToDefault,
   getAuthStatus,
-  checkLoginRateLimit
+  checkLoginRateLimit,
+  recordLoginFailure,
+  resetLoginRateLimit,
+  getLoginRateLimitSize
 };

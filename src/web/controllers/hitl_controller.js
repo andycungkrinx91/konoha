@@ -24,6 +24,7 @@ const path = require('path');
 const { buildGate1Prompt, buildGate2Prompt, parseGateChoice } = require('../../mcp/workflow_gates');
 const { renderPickerPage, verifyTaskDirSignature, VERDICT_ENDPOINT } = require('../../mcp/hitl_picker');
 const { loadWorkflowStatus } = require('../../mcp/workflow_common');
+const { handleChunkLimit, MAX_BODY_BYTES } = require('./common');
 
 function sendJson(res, status, payload) {
   res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -40,14 +41,27 @@ function sendHtml(res, status, html) {
   res.end(html);
 }
 
-async function readBody(req) {
+async function readBody(req, res = null, maxBytes = MAX_BODY_BYTES) {
+  const targetRes = res || req._res || null;
   return new Promise((resolve) => {
     let raw = '';
-    req.on('data', (chunk) => { raw += chunk; });
-    req.on('end', () => {
-      try { resolve(raw ? JSON.parse(raw) : {}); } catch (_) { resolve({}); }
+    const state = { bytesCount: 0, destroyed: false, maxBytes };
+    req.on('data', (chunk) => {
+      // The HMAC is verified only after the whole body is read, so an unbounded buffer
+      // here lets an unauthenticated caller exhaust memory before the check runs.
+      if (handleChunkLimit(chunk, state, targetRes, req)) raw += chunk;
     });
-    req.on('error', () => resolve({}));
+    req.on('end', () => {
+      if (state.destroyed) return resolve(null);
+      try { resolve(raw ? JSON.parse(raw) : {}); } catch (err) {
+        require('../../swallowed_error').swallow(err, 'hitl_controller#readBody');
+        resolve({});
+      }
+    });
+    req.on('error', (err) => {
+      require('../../swallowed_error').swallow(err, 'hitl_controller#readBodyError');
+      resolve(null);
+    });
   });
 }
 
@@ -105,7 +119,9 @@ async function handleHitlRoutes(req, res, ctx, route) {
   }
 
   if (pathname === VERDICT_ENDPOINT && method === 'POST') {
-    const body = await readBody(req);
+    const body = await readBody(req, res);
+    // null means the streaming byte cap fired; the 413 is already written.
+    if (!body) return true;
     const taskDir = resolveTaskDir(body.task_dir);
     if (!taskDir) { sendJson(res, 400, { error: 'task_dir must name a task holding a pending gate.' }); return true; }
     if (!verifyTaskDirSignature(taskDir, body.sig, _gateSecrets(ctx))) {

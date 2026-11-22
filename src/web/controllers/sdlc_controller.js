@@ -4,6 +4,8 @@ const sdlcManager = require('../../workflow/kage-reviewer/sdlc_manager');
 const { ingestClientTasks } = require('../../client_task_ingest');
 const {
   sendJson,
+  sendSafeError,
+  resolveSdlcProjectPath,
   parseBody,
   isClientConfigured
 } = require('./common');
@@ -143,13 +145,17 @@ async function _handleSdlcConfig(req, res, method, parsedUrl, broadcastEvent) {
   try {
     const body = await parseBody(req);
     const projectPath = body.project_path || body.projectPath || process.cwd();
+    const safePath = resolveSdlcProjectPath(projectPath);
+    if (!safePath) {
+      return sendJson(res, 400, { error: 'project_path must be an existing directory inside your home directory' });
+    }
     let hitlMode = body.hitl_mode !== undefined ? body.hitl_mode : null;
     if (hitlMode === null && body.mode !== undefined) {
       const mv = String(body.mode).toLowerCase();
       if (mv === 'yolo' || mv === 'autonomous' || mv === 'disabled') hitlMode = 'disabled';
       else if (mv === 'hitl' || mv === 'safe' || mv === 'enabled') hitlMode = 'enabled';
     }
-    const config = sdlcManager.setProjectSdlcConfig(projectPath, {
+    const config = sdlcManager.setProjectSdlcConfig(safePath, {
       dor_mode: body.dor_mode !== undefined ? body.dor_mode : null,
       review_mode: body.review_mode !== undefined ? body.review_mode : null,
       hitl_mode: hitlMode,
@@ -157,10 +163,10 @@ async function _handleSdlcConfig(req, res, method, parsedUrl, broadcastEvent) {
       advisor_max_tokens: body.advisor_max_tokens !== undefined ? body.advisor_max_tokens : null,
       agent_input_token_quota: body.agent_input_token_quota !== undefined ? body.agent_input_token_quota : null
     });
-    broadcastEvent('sdlc_config_updated', { project_path: projectPath, ...config });
-    return sendJson(res, 200, { project_path: projectPath, ...config });
+    broadcastEvent('sdlc_config_updated', { project_path: safePath, ...config });
+    return sendJson(res, 200, { project_path: safePath, ...config });
   } catch (err) {
-    return sendJson(res, 500, { error: err.message });
+    return sendSafeError(res, err, 'sdlc#setConfig');
   }
 }
 

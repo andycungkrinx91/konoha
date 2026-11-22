@@ -32,36 +32,7 @@ const {
   isBrowserClient
 } = require('./web/controllers/common');
 
-const WEB_UI_DIR = path.resolve(__dirname, '..', 'apps', 'web');
-
-function getDistDir() {
-  const resolved = deployUtils.resolveWebUiDir();
-  if (resolved) {
-    const candidateDist = path.join(resolved, 'dist');
-    if (fs.existsSync(candidateDist)) return candidateDist;
-  }
-  const localDist = path.join(WEB_UI_DIR, 'dist');
-  if (fs.existsSync(localDist)) return localDist;
-  const legacyWeb = path.resolve(__dirname, '..', 'web');
-  if (fs.existsSync(legacyWeb)) return legacyWeb;
-  return localDist;
-}
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.ico': 'image/x-icon',
-  '.woff': 'font/woff',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf'
-};
+const { WEB_UI_DIR, getDistDir, serveAssetFile, serveDistFile } = require('./web/static_files');
 
 function _extractHostWithoutPort(rawHost) {
   if (!rawHost) return '';
@@ -95,60 +66,27 @@ function _verifyApiAuthentication(req, pathname, method, ctx) {
 
   // setup-password is the only credential write reachable without a session; it is a
   // no-op (403) unless is_bootstrap is true (src/auth.js#setupInitialPassword).
-  const isPublicApi = ['/api/v1/health', '/api/v1/csrf', '/api/v1/token', '/api/v1/auth/login', '/api/v1/auth/status', '/api/v1/auth/session', '/api/v1/auth/setup-password'].includes(pathname);
+  // `/api/v1/token` is deliberately NOT public: it hands back the master token, so an
+  // open route let any local process mint credentials without knowing the password.
+  // `/api/v1/csrf` stays public because the SPA reads it before login.
+  const isPublicApi = ['/api/v1/health', '/api/v1/csrf', '/api/v1/auth/login', '/api/v1/auth/status', '/api/v1/auth/session', '/api/v1/auth/setup-password'].includes(pathname);
   if (!pathname.startsWith('/api/v1/') || isPublicApi) return { ok: true };
 
   const sessionId = getClientSessionId(req);
   const session = sessionId ? webAuth.getSession(sessionId) : null;
   const hasMasterToken = isValidSessionToken(req.headers['x-konoha-web-token'], ctx);
-  const isLoopback = ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress);
-  const isBrowser = isBrowserClient(req);
 
   if (CAPABILITY_ROUTES.has(pathname)) return { ok: true };
 
-  if (isBrowser && !session) return { ok: false, status: 401, error: 'Unauthorized: Authentication required', requires_login: true };
-  if (!isBrowser && !isLoopback && !hasMasterToken && !session) return { ok: false, status: 401, error: 'Unauthorized: Authentication required', requires_login: true };
+  // Loopback used to bypass this, so any local process with a non-browser User-Agent
+  // read `/agents`, `/tasks`, `/bridges` and `/telegram/config` with no credential.
+  // A session or the master token is now required whatever the caller's address.
+  if (!session && !hasMasterToken) return { ok: false, status: 401, error: 'Unauthorized: Authentication required', requires_login: true };
 
   if (session?.isBootstrap && pathname !== '/api/v1/auth/change-password' && pathname !== '/api/v1/auth/logout') {
     return { ok: false, status: 403, error: 'Mandatory password change required before normal dashboard access', requires_password_change: true };
   }
   return { ok: true };
-}
-
-function _serveAssetFile(res, pathname) {
-  const assetRel = pathname.slice('/assets/'.length);
-  const rootAssetPath = path.resolve(__dirname, '..', 'assets', assetRel);
-  if (!fs.existsSync(rootAssetPath) || fs.statSync(rootAssetPath).isDirectory()) return false;
-  const ext = path.extname(rootAssetPath).toLowerCase();
-  res.writeHead(200, { 'Content-Type': MIME_TYPES[ext] || 'application/octet-stream' });
-  const stream = fs.createReadStream(rootAssetPath);
-  stream.on('error', () => { try { res.end(); } catch (_) { /* ignore */ } });
-  stream.pipe(res);
-  return true;
-}
-
-function _serveDistFile(res, pathname, port) {
-  const distDir = getDistDir();
-  let filePath = path.join(distDir, pathname === '/' ? 'index.html' : pathname);
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
-    filePath = path.join(distDir, 'index.html');
-  }
-
-  if (fs.existsSync(filePath)) {
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-    if (ext === '.html') {
-      res.writeHead(200, { 'Content-Type': contentType });
-      return res.end(fs.readFileSync(filePath, 'utf-8'));
-    }
-    res.writeHead(200, { 'Content-Type': contentType });
-    const stream = fs.createReadStream(filePath);
-    stream.on('error', () => { try { res.end(); } catch (_) { /* ignore */ } });
-    return stream.pipe(res);
-  }
-
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-  res.end(`<!DOCTYPE html><html><head><title>Konoha Web UI</title></head><body style="font-family:sans-serif;background:#0f172a;color:#f8fafc;padding:2rem;"><h1>🍃 Konoha Web UI</h1><p>Server running on port ${port}. Frontend initializing...</p></body></html>`);
 }
 
 async function _dispatchApiControllers(req, res, ctx, route) {
@@ -174,6 +112,33 @@ async function _dispatchApiControllers(req, res, ctx, route) {
   });
 }
 
+// Headers that cost nothing and close a class of client-side attacks. The CSP allows
+// `'unsafe-inline'` for script and style because SvelteKit hydrates through an inline
+// bootstrap and the UI uses inline styles; tightening it further would break the
+// console, so it is left at a level the shipped app actually satisfies.
+const UI_SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'same-origin',
+  'Content-Security-Policy': [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    "img-src 'self' data: blob:",
+    "connect-src 'self'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'"
+  ].join('; ')
+};
+
+function applyUiSecurityHeaders(res) {
+  for (const [name, value] of Object.entries(UI_SECURITY_HEADERS)) {
+    if (!res.headersSent) res.setHeader(name, value);
+  }
+}
+
 async function handleWebServerRequest(req, res, ctx) {
   req._res = res;
   const { port, host, sessionToken, getSvelteKitHandler } = ctx;
@@ -192,6 +157,8 @@ async function handleWebServerRequest(req, res, ctx) {
   if (!_isHostAllowed(hostWithoutPort)) {
     return sendJson(res, 403, { error: 'Forbidden: Invalid or untrusted Host header' });
   }
+
+  applyUiSecurityHeaders(res);
 
   if (method === 'OPTIONS') {
     res.writeHead(204, {
@@ -213,7 +180,7 @@ async function handleWebServerRequest(req, res, ctx) {
     return await _dispatchApiControllers(req, res, ctx, { parsedUrl, pathname, method });
   }
 
-  if (pathname.startsWith('/assets/') && _serveAssetFile(res, pathname)) return;
+  if (pathname.startsWith('/assets/') && serveAssetFile(res, pathname)) return;
 
   const skHandler = await getSvelteKitHandler();
   if (skHandler && !pathname.startsWith('/api/')) {
@@ -226,7 +193,14 @@ async function handleWebServerRequest(req, res, ctx) {
     });
   }
 
-  _serveDistFile(res, pathname, port);
+  // A build that exists but failed to import must not answer 200 with a placeholder:
+  // that hides a broken deploy behind a page that looks like a slow start.
+  if (typeof ctx.didSvelteKitFailToLoad === 'function' && ctx.didSvelteKitFailToLoad() && !pathname.startsWith('/api/')) {
+    res.writeHead(503, { 'Content-Type': 'text/plain; charset=utf-8', 'Retry-After': '5' });
+    return res.end('Web UI build failed to load. Check the server log and rebuild with `konoha ui build`.');
+  }
+
+  serveDistFile(res, pathname, port);
 }
 
 const TOKEN_FILE_NAME = 'web_token';
@@ -325,7 +299,11 @@ async function _loadSvelteKitModule(handlerPath) {
     const { pathToFileURL } = require('url');
     const mod = await import(pathToFileURL(handlerPath).href);
     return mod.handler;
-  } catch (_) {
+  } catch (err) {
+    // A build that exists but cannot be imported used to return null, and the caller then
+    // served the "Frontend initializing…" page with HTTP 200 — a broken build looked like
+    // a slow one. Record it so the request path can answer 503 instead.
+    require('./swallowed_error').swallow(err, 'web_server#loadSvelteKitModule', { fatal: true });
     return null;
   }
 }
@@ -352,7 +330,9 @@ function _startServer(server, port, host, sessionToken, instance) {
         port,
         host,
         token: sessionToken,
-        url: `http://${host}:${port}?token=${sessionToken}`,
+        // The token is not put in the URL: a printed or logged URL keeps it in shell
+        // history and terminal scrollback, and `getToken()` already exposes it to callers.
+        url: `http://${host}:${port}`,
         server,
         instance,
         stop: instance ? instance.stop : () => new Promise(r => server.close(r))
@@ -372,6 +352,7 @@ function createWebServer(options = {}) {
   const broadcastEvent = (type, data) => _broadcastSseEvent(sseClients, type, data);
 
   let svelteKitHandler = null;
+  let svelteKitLoadFailed = false;
 
   async function getSvelteKitHandler() {
     if (svelteKitHandler) return svelteKitHandler;
@@ -379,8 +360,14 @@ function createWebServer(options = {}) {
     const svelteKitHandlerPath = path.join(resolvedWebDir, 'build', 'handler.js');
     if (fs.existsSync(svelteKitHandlerPath) && process.env.KONOHA_UI_ROUTER !== 'legacy') {
       svelteKitHandler = await _loadSvelteKitModule(svelteKitHandlerPath);
+      // The build is present but unloadable: a real fault, not an absent frontend.
+      if (!svelteKitHandler) svelteKitLoadFailed = true;
     }
     return svelteKitHandler;
+  }
+
+  function didSvelteKitFailToLoad() {
+    return svelteKitLoadFailed;
   }
 
   let serverVersion = '2.2.22';
@@ -408,7 +395,8 @@ function createWebServer(options = {}) {
     broadcastEvent,
     SERVER_VERSION: serverVersion,
     PORT: port,
-    getSvelteKitHandler
+    getSvelteKitHandler,
+    didSvelteKitFailToLoad
   };
 
   resolveOrRotateTokenState(ctx);

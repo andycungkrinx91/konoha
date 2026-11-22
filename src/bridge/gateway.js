@@ -89,10 +89,16 @@ function routeIncomingRequest(req, res, activeBridges) {
     return;
   }
   if (req.method === 'POST' && p === '/v1/messages/count_tokens') {
-    readBody(req).catch(() => {});
-    // Liveness reply, not a measurement: no tokenizer exists here, and this 0
-    // is never persisted as provider usage.
-    sendJson(res, 200, { input_tokens: 0 });
+    // The body must still be consumed: leaving it unread desyncs the next keep-alive
+    // request on this socket. A failed read is reported instead of discarded.
+    readBody(req).then(() => {
+      // Liveness reply, not a measurement: no tokenizer exists here, and this 0
+      // is never persisted as provider usage.
+      sendJson(res, 200, { input_tokens: 0 });
+    }).catch((err) => {
+      require('../swallowed_error').swallow(err, 'gateway#countTokensRead');
+      if (!res.headersSent) sendJson(res, 400, { error: 'Could not read request body' });
+    });
     return;
   }
   if (p.startsWith('/v1beta/models/')) {

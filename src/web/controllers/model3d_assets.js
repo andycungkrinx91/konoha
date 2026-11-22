@@ -10,7 +10,7 @@ const path = require('path');
 const { getConnection } = require('../../db');
 const { getJobById } = require('../../mcp/three_asset/db_3d_schema');
 const { resolveSafeAssetDownloadPath } = require('../../mcp/three_asset/storage_manager');
-const { sendJson } = require('./common');
+const { sendJson, sendSafeError } = require('./common');
 
 function _handleDownloadAssetFile(res, assetId, format) {
   try {
@@ -53,7 +53,8 @@ function _handleDownloadAssetFile(res, assetId, format) {
     if (String(err.message || '').startsWith('Asset file missing from disk at ')) {
       return sendJson(res, 404, { success: false, error: `File for format '${format}' not found on asset '${assetId}'` });
     }
-    return sendJson(res, 500, { success: false, error: err.message });
+    // A thrown storage/DB error carries absolute paths; keep the detail internal.
+    return sendSafeError(res, err, 'model3d_assets#download');
   }
 }
 

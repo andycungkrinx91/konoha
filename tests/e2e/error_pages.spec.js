@@ -69,8 +69,19 @@ test.describe('Animated Error Experience & Routing', () => {
   });
 
   test('Unknown /api/* route returns structured JSON 404 (never HTML)', async ({ request }) => {
-    const res = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
+    // Reads now require a credential, and an unauthenticated caller is answered 401 before
+    // routing so a probe cannot enumerate which routes exist. The shape guarantee below
+    // (JSON, never HTML) still applies to both answers.
+    const csrf = await request.get(`${BASE_URL}/api/v1/csrf`);
+    const token = csrf.ok() ? (await csrf.json()).token : '';
+    const unauthenticated = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
       headers: { 'User-Agent': 'Konoha-CLI/2.2.0' }
+    });
+    expect(unauthenticated.status()).toBe(401);
+    expect(unauthenticated.headers()['content-type'] || '').toContain('application/json');
+
+    const res = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
+      headers: { 'User-Agent': 'Konoha-CLI/2.2.0', 'X-Konoha-Web-Token': token }
     });
     expect(res.status()).toBe(404);
 
