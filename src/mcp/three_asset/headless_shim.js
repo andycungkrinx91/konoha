@@ -1,92 +1,16 @@
 'use strict';
 
 /**
- * Headless environment shim for Three.js GLTFExporter in Node.js environments.
- * Implements FileReader with onloadend support and binds self to globalThis.
+ * Compiled-output shim. Implementation lives in `src/mcp/three_asset/headless_shim.ts`.
  */
-
-let _shimInstalled = false;
-
-class HeadlessFileReader {
-  constructor() {
-    this.result = null;
-    this.onload = null;
-    this.onloadend = null;
-    this.onerror = null;
+let compiled;
+try {
+  compiled = require('../../../dist/mcp/three_asset/headless_shim');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/mcp/three_asset/headless_shim.js. Run `pnpm build:ts`.');
   }
-
-  _fire() {
-    if (typeof this.onload === 'function') {
-      try { this.onload({ target: this }); } catch (_) { /* ignore callback errors */ }
-    }
-    if (typeof this.onloadend === 'function') {
-      try { this.onloadend({ target: this }); } catch (_) { /* ignore callback errors */ }
-    }
-  }
-
-  _handleError(err) {
-    if (typeof this.onerror === 'function') this.onerror(err);
-  }
-
-  readAsArrayBuffer(blob) {
-    if (!blob || typeof blob.arrayBuffer !== 'function') {
-      this._handleError(new Error('Invalid blob passed to readAsArrayBuffer'));
-      return;
-    }
-    blob.arrayBuffer()
-      .then(buf => {
-        this.result = buf;
-        this._fire();
-      })
-      .catch(err => this._handleError(err));
-  }
-
-  readAsDataURL(blob) {
-    if (!blob || typeof blob.arrayBuffer !== 'function') {
-      this._handleError(new Error('Invalid blob passed to readAsDataURL'));
-      return;
-    }
-    blob.arrayBuffer()
-      .then(buf => {
-        const mime = blob.type || 'application/octet-stream';
-        this.result = `data:${mime};base64,${Buffer.from(buf).toString('base64')}`;
-        this._fire();
-      })
-      .catch(err => this._handleError(err));
-  }
-
-  readAsText(blob) {
-    if (!blob || typeof blob.text !== 'function') {
-      this._handleError(new Error('Invalid blob passed to readAsText'));
-      return;
-    }
-    blob.text()
-      .then(txt => {
-        this.result = txt;
-        this._fire();
-      })
-      .catch(err => this._handleError(err));
-  }
+  throw err;
 }
 
-function ensureHeadlessShim() {
-  if (_shimInstalled) return;
-
-  if (typeof globalThis.self === 'undefined') {
-    globalThis.self = globalThis;
-  }
-
-  if (typeof globalThis.requestAnimationFrame === 'undefined') {
-    globalThis.requestAnimationFrame = (cb) => setTimeout(() => cb(Date.now()), 0);
-  }
-
-  if (typeof globalThis.FileReader === 'undefined') {
-    globalThis.FileReader = HeadlessFileReader;
-  }
-
-  _shimInstalled = true;
-}
-
-module.exports = {
-  ensureHeadlessShim
-};
+module.exports = compiled;
