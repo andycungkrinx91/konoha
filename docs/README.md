@@ -13,6 +13,8 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
 | `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.25 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and the phased modularization plan |
+| `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: the five layer rules and the direction dependencies may point, enforced by `scripts/check_layers.js` |
+| `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
 | `architecture/gaps` | [architecture/ARCHITECTURAL-GAPS.md](architecture/ARCHITECTURAL-GAPS.md) | Open architectural gaps and their remediation order |
 | `architecture/issue-13-native-code-intelligence` | [architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md](architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md) | Gate 1 audit, initial schema v6 design, and native code intelligence (`web-tree-sitter` / 8 `code_*` tools; current DB schema v9) |
 | `architecture/token-baseline` | [architecture/TOKEN-BASELINE.md](architecture/TOKEN-BASELINE.md) | Measured token footprints; Section 11.4 is the evidence for the 83–98% context-saving claim |
@@ -66,6 +68,8 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `diagrams/editable` | [diagrams/README.md](diagrams/README.md) | Which drawio file to open and how sync is validated |
 | `diagrams/architecture` | [diagrams/konoha-architecture.drawio](diagrams/konoha-architecture.drawio) | Editable architecture source |
 | `diagrams/infrastructure` | [diagrams/konoha-infrastructure-architecture.drawio](diagrams/konoha-infrastructure-architecture.drawio) | Editable infrastructure source |
+| `diagrams/architecture-mermaid` | [diagrams/konoha-architecture.mmd](diagrams/konoha-architecture.mmd) | Mermaid rendering of the architecture, generated from the same model as the drawio source |
+| `diagrams/architecture-model` | [diagrams/konoha-architecture.model.json](diagrams/konoha-architecture.model.json) | The node/edge model both diagram outputs are generated from |
 | `templates/claude-code-mcp` | [templates/claude-code.mcp.yaml](templates/claude-code.mcp.yaml) | MCP server template installed into Claude Code projects |
 
 ## Conventions
