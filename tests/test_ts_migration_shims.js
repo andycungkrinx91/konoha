@@ -41,11 +41,24 @@ const LOGIC_PATTERNS = [
   /\.map\(|\.filter\(|\.reduce\(/
 ];
 
+function walkTsFiles(dir, relPrefix = '', out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'templates' || entry.name === 'node_modules' || entry.name.startsWith('.')) {
+      continue;
+    }
+    const full = path.join(dir, entry.name);
+    const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      walkTsFiles(full, rel, out);
+    } else if (entry.isFile() && entry.name.endsWith('.ts') && !entry.name.endsWith('.test.ts') && !entry.name.endsWith('.d.ts')) {
+      out.push(rel.slice(0, -3));
+    }
+  }
+  return out;
+}
+
 function listConverted() {
-  const tsFiles = fs
-    .readdirSync(SRC)
-    .filter((name) => name.endsWith('.ts') && !name.endsWith('.test.ts'));
-  return tsFiles.map((name) => name.slice(0, -3));
+  return walkTsFiles(SRC).sort();
 }
 
 function checkBuildIsCurrent() {
@@ -62,6 +75,36 @@ function checkBuildIsCurrent() {
   console.log('  ok   tsc -p tsconfig.build.json compiles cleanly');
 }
 
+/**
+ * `dist/` is gitignored and only `pretest`/`prepack` force a build, so an interactive
+ * session that edits or adds a src/*.ts runs the .js shims against stale or absent
+ * compiled output. That is how `dist/guardrail_exceptions.js` went missing and the
+ * PreToolUse guardrail began rejecting every tool call with "run pnpm build:ts".
+ *
+ * Checked BEFORE this file's own build step, which would otherwise mask it: a test
+ * that compiles first can never observe a stale tree.
+ */
+function checkNoStaleOrMissingBuild(converted) {
+  const stale = [];
+  for (const base of converted) {
+    const compiledPath = path.join(DIST, `${base}.js`);
+    if (!fs.existsSync(compiledPath)) {
+      stale.push(`dist/${base}.js (missing)`);
+      continue;
+    }
+    const srcTime = fs.statSync(path.join(SRC, `${base}.ts`)).mtimeMs;
+    const distTime = fs.statSync(compiledPath).mtimeMs;
+    if (srcTime > distTime) stale.push(`dist/${base}.js (older than src/${base}.ts)`);
+  }
+  assert.deepStrictEqual(
+    stale,
+    [],
+    `compiled output is stale or missing for ${stale.length} module(s): ${stale.join(', ')}. ` +
+    'Run `pnpm build:ts` — the src/*.js shims re-export dist/ and throw without it.'
+  );
+  console.log(`  ok   dist/ is current for all ${converted.length} converted module(s)`);
+}
+
 function checkShimsAreThin(converted) {
   for (const base of converted) {
     const shimPath = path.join(SRC, `${base}.js`);
@@ -72,9 +115,11 @@ function checkShimsAreThin(converted) {
       source.includes(SHIM_MARKER),
       `src/${base}.js must be marked as a compiled-output shim`
     );
+    const depth = base.split('/').length;
+    const expectedPrefix = '../'.repeat(depth) + 'dist/';
     assert.ok(
-      !/require\(\s*['"]\.\.\/dist\//.test(source) === false,
-      `src/${base}.js must require its compiled artefact from dist/`
+      source.includes(`require('${expectedPrefix}`) || source.includes(`require("${expectedPrefix}`),
+      `src/${base}.js must require its compiled artefact from ${expectedPrefix}`
     );
 
     const totalLines = source.split('\n').length;
@@ -151,6 +196,7 @@ function main() {
   console.log('test_ts_migration_shims');
   checkMigrationIsProgressing();
   const converted = listConverted();
+  checkNoStaleOrMissingBuild(converted);
   checkBuildIsCurrent();
   checkShimsAreThin(converted);
   checkCompiledOutputLoads(converted);
