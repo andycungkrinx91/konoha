@@ -109,6 +109,14 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      # Type-level gate for the contracts package (ADR-0002). Only
+      # packages/contracts is in the tsconfig include list, so this stays fast
+      # and cannot fail on files that have not been converted yet. Nothing is
+      # emitted; the dependency-level half of the same rule is the layer check
+      # below, and neither replaces the other.
+      - name: Type check (contracts)
+        run: pnpm typecheck
+
       # v3 layer gate (docs/adr/ADR-0001-v3-layer-rules.md). Phase 0 is
       # warn-only: it reports every cross-layer edge but exits 0, because the
       # tree predates the v3 layout and is known to violate several rules.
