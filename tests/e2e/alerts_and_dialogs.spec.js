@@ -16,10 +16,10 @@ test.describe('Alerting, Toast, Confirm & Form Dialog System', () => {
     await expect(notificationsHost).toBeVisible();
     await expect(notificationsHost).toContainText('Enter your passphrase to continue.');
 
-    // Assert toast card 3px border-radius and top 4-gradient accent bar
+    // Assert Atmosphere toast card 12px border-radius and top 4-gradient accent bar
     const toastCard = notificationsHost.locator('div[role="status"], div[role="alert"]').first();
     const toastRadius = await toastCard.evaluate(el => window.getComputedStyle(el).borderRadius);
-    expect(toastRadius).toBe('3px');
+    expect(toastRadius).toBe('12px');
     const hasTopBar = await toastCard.evaluate(el => !!el.querySelector('div[style*="theme-4gradient-bar"]'));
     expect(hasTopBar).toBe(true);
     const toastBg = await toastCard.evaluate(el => window.getComputedStyle(el).backgroundColor);

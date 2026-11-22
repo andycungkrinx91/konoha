@@ -9,4 +9,4 @@ export { default as NinjaLoader } from './NinjaLoader.svelte';
 export { default as NinjaCompanionStage } from './NinjaCompanionStage.svelte';
 export { default as NinjaSquadBar } from './NinjaSquadBar.svelte';
 export { getNinjasForRoute } from './ninjaRoster.js';
-export { NAV_SECTIONS } from './navConfig.js';
+export { getNavSections } from './navConfig.js';

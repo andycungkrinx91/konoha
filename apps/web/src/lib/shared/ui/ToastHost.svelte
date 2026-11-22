@@ -16,20 +16,17 @@
       animate:flip={{ duration: 250 }}
       in:fly={{ y: 24, x: -12, duration: 300 }}
       out:fade={{ duration: 180 }}
-      class="pointer-events-auto relative overflow-hidden rounded-[3px] border shadow-2xl backdrop-blur-md transition-all duration-200"
+      class="pointer-events-auto relative overflow-hidden rounded-[12px] border transition-all duration-200"
       style="
         background: linear-gradient(
-          135deg,
-          color-mix(in srgb, var(--theme-grad-1) 14%, var(--theme-surface)) 0%,
-          color-mix(in srgb, var(--theme-grad-2) 8%, var(--theme-surface)) 35%,
-          color-mix(in srgb, var(--theme-grad-3) 8%, var(--theme-surface)) 70%,
-          color-mix(in srgb, var(--theme-grad-4) 14%, var(--theme-surface)) 100%
+          155deg,
+          color-mix(in srgb, var(--theme-grad-1) 9%, var(--am-surface-top)) 0%,
+          var(--am-surface) 48%,
+          color-mix(in srgb, var(--theme-grad-4) 10%, var(--am-surface-bottom)) 100%
         );
-        backdrop-filter: blur(18px);
-        -webkit-backdrop-filter: blur(18px);
-        border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border));
-        box-shadow: var(--theme-modal-shadow), 0 0 24px -6px color-mix(in srgb, var(--theme-grad-1) 38%, transparent);
-        color: var(--theme-text);
+        border-color: color-mix(in srgb, var(--theme-grad-2) 34%, var(--am-line-strong));
+        box-shadow: var(--am-raise-hover);
+        color: var(--am-ink);
       "
       role={item.variant === "error" ? "alert" : "status"}
       aria-live={item.variant === "error" ? "assertive" : "polite"}
@@ -45,13 +42,12 @@
       ></div>
 
       <div class="flex items-start gap-3.5 p-4">
-        <!-- Animated Icon Container with Soft Ambient Looping Glow -->
         <div class="shrink-0 mt-0.5">
           {#if item.variant === "success"}
             <div
-              class="w-8 h-8 rounded-[3px] flex items-center justify-center border toast-icon-glow"
+              class="w-9 h-9 rounded-[10px] flex items-center justify-center border toast-icon-glow"
               style="
-                background-color: color-mix(in srgb, var(--theme-success, #22c55e) 15%, transparent);
+                background-color: color-mix(in srgb, var(--theme-success, #22c55e) 15%, var(--am-well-bg));
                 border-color: color-mix(in srgb, var(--theme-success, #22c55e) 40%, transparent);
                 color: var(--theme-success, #22c55e);
                 --glow-color: var(--theme-success, #22c55e);
@@ -63,9 +59,9 @@
             </div>
           {:else if item.variant === "error"}
             <div
-              class="w-8 h-8 rounded-[3px] flex items-center justify-center border toast-icon-glow"
+              class="w-9 h-9 rounded-[10px] flex items-center justify-center border toast-icon-glow"
               style="
-                background-color: color-mix(in srgb, var(--theme-danger, #ef4444) 15%, transparent);
+                background-color: color-mix(in srgb, var(--theme-danger, #ef4444) 15%, var(--am-well-bg));
                 border-color: color-mix(in srgb, var(--theme-danger, #ef4444) 40%, transparent);
                 color: var(--theme-danger, #ef4444);
                 --glow-color: var(--theme-danger, #ef4444);
@@ -77,9 +73,9 @@
             </div>
           {:else if item.variant === "warning"}
             <div
-              class="w-8 h-8 rounded-[3px] flex items-center justify-center border toast-icon-glow"
+              class="w-9 h-9 rounded-[10px] flex items-center justify-center border toast-icon-glow"
               style="
-                background-color: color-mix(in srgb, var(--theme-warning, #f59e0b) 15%, transparent);
+                background-color: color-mix(in srgb, var(--theme-warning, #f59e0b) 15%, var(--am-well-bg));
                 border-color: color-mix(in srgb, var(--theme-warning, #f59e0b) 40%, transparent);
                 color: var(--theme-warning, #f59e0b);
                 --glow-color: var(--theme-warning, #f59e0b);
@@ -91,9 +87,9 @@
             </div>
           {:else if item.variant === "loading"}
             <div
-              class="w-8 h-8 rounded-[3px] flex items-center justify-center border toast-icon-glow"
+              class="w-9 h-9 rounded-[10px] flex items-center justify-center border toast-icon-glow"
               style="
-                background-color: color-mix(in srgb, var(--theme-focus, #38bdf8) 15%, transparent);
+                background-color: color-mix(in srgb, var(--theme-focus, #38bdf8) 15%, var(--am-well-bg));
                 border-color: color-mix(in srgb, var(--theme-focus, #38bdf8) 40%, transparent);
                 color: var(--theme-focus, #38bdf8);
                 --glow-color: var(--theme-focus, #38bdf8);
@@ -106,9 +102,9 @@
             </div>
           {:else}
             <div
-              class="w-8 h-8 rounded-[3px] flex items-center justify-center border toast-icon-glow"
+              class="w-9 h-9 rounded-[10px] flex items-center justify-center border toast-icon-glow"
               style="
-                background-color: color-mix(in srgb, var(--theme-info, #06b6d4) 15%, transparent);
+                background-color: color-mix(in srgb, var(--theme-info, #06b6d4) 15%, var(--am-well-bg));
                 border-color: color-mix(in srgb, var(--theme-info, #06b6d4) 40%, transparent);
                 color: var(--theme-info, #06b6d4);
                 --glow-color: var(--theme-info, #06b6d4);
@@ -121,20 +117,18 @@
           {/if}
         </div>
 
-        <!-- Content Area -->
         <div class="flex-1 min-w-0 pr-1">
           {#if item.title}
-            <h4 class="text-sm font-bold leading-tight mb-1 tracking-tight truncate" style="color: var(--theme-text);">
+            <h4 class="font-display text-sm font-bold leading-tight mb-1 tracking-tight truncate" style="color: var(--am-ink);">
               {item.title}
             </h4>
           {/if}
-          <p class="text-xs sm:text-sm font-medium leading-snug break-words [overflow-wrap:anywhere]" style="color: var(--theme-text-secondary);">
+          <p class="text-xs sm:text-[13px] font-medium leading-snug break-words [overflow-wrap:anywhere]" style="color: var(--am-ink-2);">
             {item.message}
           </p>
 
-          <!-- Interactive Progress Bar (if provided explicitly) -->
           {#if typeof item.progress === "number"}
-            <div class="mt-2.5 w-full bg-[var(--theme-overlay)]/20 rounded-full h-1.5 overflow-hidden">
+            <div class="mt-2.5 w-full rounded-full h-1.5 overflow-hidden progress-track-3d">
               <div
                 class="h-full rounded-full transition-all duration-300"
                 style="
@@ -145,7 +139,6 @@
             </div>
           {/if}
 
-          <!-- Optional Action Button -->
           {#if item.action}
             <div class="mt-2.5">
               <button
@@ -154,14 +147,7 @@
                   item.action?.onClick(item);
                   if (item.dismissible) toast.dismiss(item.id);
                 }}
-                class="px-3 py-1.5 rounded-[3px] text-xs font-bold transition-all duration-150 cursor-pointer border"
-                style="
-                  background: {item.action.primary
-                    ? 'var(--theme-btn-3d-bg, var(--theme-4gradient))'
-                    : 'transparent'};
-                  color: {item.action.primary ? '#ffffff' : 'var(--theme-focus, var(--color-primary))'};
-                  border-color: {item.action.primary ? 'transparent' : 'var(--theme-border)'};
-                "
+                class="{item.action.primary ? 'btn-3d-primary' : 'btn-3d'} px-3 py-1.5 text-xs font-bold cursor-pointer"
               >
                 {item.action.label}
               </button>
@@ -169,13 +155,12 @@
           {/if}
         </div>
 
-        <!-- Close Button (Min 40px Touch Target) -->
         {#if item.dismissible}
           <button
             type="button"
             onclick={() => toast.dismiss(item.id)}
-            class="shrink-0 -mr-1.5 -mt-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[3px] transition-colors cursor-pointer"
-            style="color: var(--theme-text-secondary);"
+            class="shrink-0 -mr-1.5 -mt-1.5 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-[10px] transition-colors cursor-pointer hover-bg-muted"
+            style="color: var(--am-ink-3);"
             aria-label="Dismiss notification"
           >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -185,9 +170,8 @@
         {/if}
       </div>
 
-      <!-- Auto-Dismiss Shinking Progress Indicator -->
       {#if item.duration > 0 && item.duration !== Infinity}
-        <div class="h-0.5 w-full bg-[var(--theme-overlay)]/10 overflow-hidden">
+        <div class="h-1 w-full overflow-hidden" style="background: var(--am-well-bg);">
           <div
             class="h-full transition-all linear"
             style="
@@ -202,28 +186,18 @@
 </aside>
 
 <style>
-  /* Ambient Looping Glow (3.8s Cycle) */
   @keyframes toastIconPulse {
-    0%, 100% {
-      box-shadow: 0 0 0 0 transparent;
-    }
-    50% {
-      box-shadow: 0 0 10px 1px var(--glow-color, rgba(56, 189, 248, 0.3));
-    }
+    0%, 100% { box-shadow: 0 0 0 0 transparent; }
+    50% { box-shadow: 0 0 10px 1px var(--glow-color, rgba(56, 189, 248, 0.3)); }
   }
 
   .toast-icon-glow {
     animation: toastIconPulse 3.8s ease-in-out infinite;
   }
 
-  /* SVG Entrance Stroke Dashoffset Drawing */
   @keyframes toastStrokeDraw {
-    from {
-      stroke-dashoffset: 40;
-    }
-    to {
-      stroke-dashoffset: 0;
-    }
+    from { stroke-dashoffset: 40; }
+    to { stroke-dashoffset: 0; }
   }
 
   .toast-svg-draw path {
@@ -233,9 +207,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .toast-icon-glow {
-      animation: none !important;
-    }
+    .toast-icon-glow,
     .toast-svg-draw path {
       animation: none !important;
     }

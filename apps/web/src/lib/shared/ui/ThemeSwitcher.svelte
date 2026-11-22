@@ -185,13 +185,12 @@
 
 <svelte:window onkeydown={handleModalKeydown} />
 
-<div class="fixed bottom-20 right-3 lg:bottom-6 lg:right-[17.5rem] z-[100] pointer-events-auto flex items-center gap-2">
-  <!-- Quick appearance toggle (mode only, active palette preserved) -->
+<div class="fixed bottom-20 right-3 lg:bottom-6 lg:right-6 z-[100] pointer-events-auto flex items-center gap-2.5">
+  <!-- Quick appearance toggle (Chalk Light / Graphite Dark) -->
   <button
     type="button"
     onclick={toggleMode}
-    class="w-10 h-10 rounded-full border shadow-xl flex items-center justify-center transition-all duration-200 hover:scale-105 active:scale-95 cursor-pointer theme-bg-surface theme-border theme-text"
-    style="box-shadow: var(--shadow-3d);"
+    class="btn-3d w-11 h-11 rounded-[14px] flex items-center justify-center cursor-pointer"
     title={themeState.currentMode === 'dark' ? 'Light appearance mode' : 'Dark appearance mode'}
     aria-label={themeState.currentMode === 'dark' ? 'Light appearance mode' : 'Dark appearance mode'}
   >
@@ -210,8 +209,7 @@
   <button
     type="button"
     onclick={toggleModal}
-    class="w-12 h-12 rounded-full border shadow-2xl flex items-center justify-center transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer group glass-frost theme-border theme-text"
-    style="background-color: var(--color-surface); box-shadow: var(--shadow-3d);"
+    class="btn-3d w-12 h-12 rounded-[16px] flex items-center justify-center cursor-pointer group"
     title="Switch Theme ({activeTheme?.name || themeState.currentTheme}) — Rasengan Theme Selector"
     aria-label="Toggle Theme Selection Modal"
     aria-haspopup="dialog"

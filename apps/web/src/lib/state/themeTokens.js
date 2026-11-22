@@ -157,43 +157,48 @@ function applyGradientPalette(found, tokens, isDark) {
     : `linear-gradient(135deg, color-mix(in srgb, ${g1} 7%, transparent) 0%, transparent 45%, color-mix(in srgb, ${found.accent} 7%, transparent) 100%)`;
   root.style.setProperty('--glass-tint', glassTint);
 
+  const claySurface = isDark ? '#262b33' : '#f3f6f9';
+  const clayTop = isDark ? '#2e343d' : '#f8fafc';
+  const clayBottom = isDark ? '#22272f' : '#edf1f5';
+  const clayCanvas = isDark ? '#1e222a' : '#dfe5ec';
+
   root.style.setProperty(
     '--theme-sidebar-bg',
-    `linear-gradient(180deg, color-mix(in srgb, ${g1} ${isDark ? '18%' : '10%'}, ${tokens.surface}) 0%, color-mix(in srgb, ${g2} ${isDark ? '12%' : '6%'}, ${tokens.surface}) 35%, color-mix(in srgb, ${g3} ${isDark ? '12%' : '6%'}, ${tokens.surface}) 70%, color-mix(in srgb, ${g4} ${isDark ? '20%' : '12%'}, ${tokens.surface}) 100%)`
+    `linear-gradient(180deg, color-mix(in srgb, ${g1} ${isDark ? '6%' : '4%'}, ${clayTop}) 0%, ${claySurface} 48%, color-mix(in srgb, ${g4} ${isDark ? '7%' : '4%'}, ${clayBottom}) 100%)`
   );
   root.style.setProperty(
     '--theme-sidebar-header-bg',
-    `linear-gradient(135deg, color-mix(in srgb, ${g1} ${isDark ? '25%' : '16%'}, ${tokens.surface}) 0%, color-mix(in srgb, ${g3} ${isDark ? '15%' : '8%'}, ${tokens.surface}) 100%)`
+    `linear-gradient(180deg, color-mix(in srgb, ${g1} ${isDark ? '8%' : '5%'}, ${clayTop}) 0%, ${claySurface} 100%)`
   );
   root.style.setProperty(
     '--theme-sidebar-footer-bg',
-    `linear-gradient(0deg, color-mix(in srgb, ${g4} ${isDark ? '22%' : '14%'}, ${tokens.surface}) 0%, color-mix(in srgb, ${g1} ${isDark ? '12%' : '6%'}, ${tokens.surface}) 100%)`
+    `linear-gradient(180deg, ${claySurface} 0%, color-mix(in srgb, ${g4} ${isDark ? '8%' : '5%'}, ${clayBottom}) 100%)`
   );
   root.style.setProperty(
     '--theme-header-bg',
-    `linear-gradient(90deg, color-mix(in srgb, ${g1} ${isDark ? '18%' : '10%'}, ${tokens.surface}) 0%, color-mix(in srgb, ${g2} ${isDark ? '12%' : '7%'}, ${tokens.surface}) 30%, color-mix(in srgb, ${g3} ${isDark ? '12%' : '7%'}, ${tokens.surface}) 70%, color-mix(in srgb, ${g4} ${isDark ? '18%' : '12%'}, ${tokens.surface}) 100%)`
+    `color-mix(in srgb, ${clayCanvas} ${isDark ? '86%' : '84%'}, transparent)`
   );
 
   root.style.setProperty('--theme-btn-3d-bg', `linear-gradient(135deg, ${g1} 0%, ${g2} 33%, ${g3} 66%, ${g4} 100%)`);
   root.style.setProperty(
     '--theme-btn-3d-shadow',
-    `0 6px 18px -2px color-mix(in srgb, ${g1} ${isDark ? '60%' : '42%'}, transparent), 0 2px 6px -1px color-mix(in srgb, ${g2} 25%, transparent), inset 0 1px 0 rgba(255, 255, 255, ${isDark ? '0.2' : '0.45'})`
+    `0 4px 0 color-mix(in srgb, ${g1} 70%, #0b0e14), 0 10px 22px -4px color-mix(in srgb, ${g2} ${isDark ? '52%' : '38%'}, transparent), inset 0 1px 0 rgba(255, 255, 255, ${isDark ? '0.32' : '0.45'})`
   );
   root.style.setProperty(
     '--theme-btn-3d-hover-shadow',
-    `0 10px 24px -3px color-mix(in srgb, ${g1} ${isDark ? '75%' : '55%'}, transparent), 0 4px 10px -2px color-mix(in srgb, ${g2} 35%, transparent), inset 0 1px 0 rgba(255, 255, 255, ${isDark ? '0.35' : '0.65'})`
+    `0 6px 0 color-mix(in srgb, ${g1} 70%, #0b0e14), 0 14px 28px -4px color-mix(in srgb, ${g2} ${isDark ? '64%' : '48%'}, transparent), inset 0 1.5px 0 rgba(255, 255, 255, ${isDark ? '0.42' : '0.6'})`
   );
 
-  root.style.setProperty('--theme-modal-border', `color-mix(in srgb, ${g1} ${isDark ? '50%' : '38%'}, ${tokens.border})`);
+  root.style.setProperty('--theme-modal-border', `color-mix(in srgb, ${g1} ${isDark ? '34%' : '26%'}, ${tokens.border})`);
   root.style.setProperty(
     '--theme-modal-shadow',
     isDark
-      ? `0 25px 60px -12px rgba(0, 0, 0, 0.75), 0 12px 24px -6px rgba(0, 0, 0, 0.5), inset 0 1.5px 0 rgba(255, 255, 255, 0.1)`
-      : `0 25px 60px -12px color-mix(in srgb, ${g1} 22%, rgba(15, 23, 42, 0.28)), 0 12px 24px -6px color-mix(in srgb, ${g2} 12%, rgba(15, 23, 42, 0.15)), inset 0 1.5px 0 rgba(255, 255, 255, 1)`
+      ? `0 0 3px rgba(0, 0, 0, 0.36), -6px -6px 14px rgba(255, 255, 255, 0.05), 14px 20px 44px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.1)`
+      : `0 0 3px rgba(31, 39, 51, 0.10), -6px -6px 14px rgba(255, 255, 255, 0.78), 14px 20px 44px rgba(31, 39, 51, 0.22), inset 0 1px 0 rgba(255, 255, 255, 1)`
   );
 
-  root.style.setProperty('--theme-badge-subtle-bg', `linear-gradient(135deg, color-mix(in srgb, ${g1} ${isDark ? '24%' : '14%'}, ${tokens.surface}) 0%, color-mix(in srgb, ${g3} ${isDark ? '16%' : '8%'}, ${tokens.surface}) 100%)`);
-  root.style.setProperty('--theme-badge-subtle-border', `color-mix(in srgb, ${g1} ${isDark ? '45%' : '30%'}, ${tokens.border})`);
+  root.style.setProperty('--theme-badge-subtle-bg', `linear-gradient(135deg, color-mix(in srgb, ${g1} ${isDark ? '18%' : '11%'}, ${claySurface}) 0%, color-mix(in srgb, ${g3} ${isDark ? '14%' : '8%'}, ${claySurface}) 100%)`);
+  root.style.setProperty('--theme-badge-subtle-border', `color-mix(in srgb, ${g1} ${isDark ? '36%' : '24%'}, ${tokens.border})`);
   root.style.setProperty('--theme-badge-subtle-text', isDark ? found.accent : g1);
 }
 
@@ -204,32 +209,32 @@ function applyCardAndShadowTokens(found, tokens, isDark) {
     : (contrastRatio(found.color, tokens.surface) >= 4.5 ? found.color : tokens.text);
   root.style.setProperty('--theme-crumb-active', crumbActive);
   root.style.setProperty('--theme-crumb-parent', isDark ? '#cbd5e1' : '#334155');
-  root.style.setProperty('--theme-crumb-separator', isDark ? '#cbd5e1' : '#64748b');
+  root.style.setProperty('--theme-crumb-separator', isDark ? '#cbd5e1' : '#475569');
 
   const { gaugeTrack, gaugeArcStart, gaugeArcEnd } = computeGaugeTokens(found, tokens, isDark);
   root.style.setProperty('--theme-gauge-track', gaugeTrack);
   root.style.setProperty('--theme-gauge-arc-start', gaugeArcStart);
   root.style.setProperty('--theme-gauge-arc-end', gaugeArcEnd);
 
-  const shadowColor = isDark ? 'rgba(0, 0, 0, 0.55)' : 'rgba(15, 23, 42, 0.12)';
-  const shadowColorSoft = isDark ? 'rgba(0, 0, 0, 0.35)' : 'rgba(15, 23, 42, 0.08)';
   root.style.setProperty(
     '--shadow-3d',
-    `0 12px 36px -4px ${shadowColor}, 0 8px 18px -4px ${shadowColorSoft}, inset 0 1.5px 0 rgba(255, 255, 255, ${isDark ? '0.12' : '0.95'}), inset 0 -1px 0 rgba(0, 0, 0, ${isDark ? '0.5' : '0.06'})`
+    isDark
+      ? '0 0 3px rgba(0, 0, 0, 0.34), -6px -6px 14px rgba(255, 255, 255, 0.05), 10px 12px 28px rgba(0, 0, 0, 0.54), inset 0 1px 0 rgba(255, 255, 255, 0.09)'
+      : '0 0 3px rgba(31, 39, 51, 0.08), -6px -6px 14px rgba(255, 255, 255, 0.74), 10px 12px 28px rgba(31, 39, 51, 0.14), inset 0 1px 0 #ffffff'
   );
   root.style.setProperty(
     '--shadow-3d-hover',
-    `0 28px 56px -10px ${shadowColor}, 0 14px 28px -6px ${shadowColorSoft}, inset 0 1.5px 0 rgba(255, 255, 255, ${isDark ? '0.18' : '0.95'})`
+    isDark
+      ? '0 0 3px rgba(0, 0, 0, 0.38), -6px -6px 14px rgba(255, 255, 255, 0.06), 12px 16px 34px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.11)'
+      : '0 0 3px rgba(31, 39, 51, 0.10), -6px -6px 14px rgba(255, 255, 255, 0.80), 12px 16px 34px rgba(31, 39, 51, 0.18), inset 0 1px 0 #ffffff'
   );
   root.style.setProperty(
     '--glass-edge',
-    isDark
-      ? 'inset 0 1.5px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(0, 0, 0, 0.5)'
-      : 'inset 0 1.5px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(255, 255, 255, 0.4)'
+    isDark ? 'inset 0 1px 0 rgba(255, 255, 255, 0.09)' : 'inset 0 1px 0 #ffffff'
   );
   root.style.setProperty(
     '--glass-highlight',
-    isDark ? 'inset 0 1px 2px rgba(255, 255, 255, 0.15)' : 'inset 0 1px 2px rgba(255, 255, 255, 0.9)'
+    isDark ? 'inset 0 1px 0 rgba(255, 255, 255, 0.09)' : 'inset 0 1px 0 #ffffff'
   );
   root.style.setProperty('--color-primary-glow', isDark ? `color-mix(in srgb, ${found.color} 26%, transparent)` : found.glow);
 

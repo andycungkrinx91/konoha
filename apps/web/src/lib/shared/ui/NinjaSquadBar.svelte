@@ -1,8 +1,7 @@
 <script>
   /**
-   * NinjaSquadBar.svelte — Interactive animated 9-ninja anime-film stage for the Dashboard console.
-   * Showcases every ninja character model with staggered kinetic choreography, hover action lunges,
-   * and 4-color gradient chakra auras.
+   * NinjaSquadBar.svelte — Atmosphere tactile soft-clay 9-ninja anime-film stage for the Dashboard.
+   * Showcases all 9 shinobi models on sculptural clay keycap pedestals with kinetic hover lunges.
    */
   import { NINJA_ROSTER } from './ninjaRoster.js';
   import { motionReveal, magneticHover } from '#lib/shared/motion/index.js';
@@ -16,60 +15,51 @@
 </script>
 
 <section
-  use:motionReveal={{ y: 20, duration: 480, staggerSelector: '.ninja-squad-card', staggerMs: 45 }}
+  use:motionReveal={{ y: 18, duration: 460, staggerSelector: '.ninja-squad-card', staggerMs: 42 }}
   data-testid="dashboard-ninja-squad-stage"
-  class="glass-card-3d rounded-[5px] border p-5 relative overflow-hidden"
-  style="border-color: color-mix(in srgb, var(--theme-grad-2) 32%, var(--color-border));"
+  class="glass-card-3d p-5 sm:p-6 relative overflow-hidden"
 >
-  <div
-    class="pointer-events-none absolute top-0 left-0 right-0 h-1 animate-gradient-flow"
-    style="background: var(--theme-4gradient-bar);"
-    aria-hidden="true"
-  ></div>
-
   <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-    <div class="space-y-0.5">
-      <div class="inline-flex items-center gap-2 text-[10px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
+    <div class="space-y-1">
+      <div class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[10.5px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
         <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-4gradient);"></span>
         <span>Shinobi Live Ensemble · 9 Active Models</span>
       </div>
-      <h3 class="text-base sm:text-lg font-extrabold tracking-tight" style="color: var(--color-text);">
+      <h3 class="font-display text-lg sm:text-xl font-extrabold tracking-tight" style="color: var(--am-ink);">
         {selectedNinja.name} — <span style="color: var(--theme-focus);">{selectedNinja.role}</span>
       </h3>
     </div>
-    <p class="text-xs font-medium max-w-md" style="color: var(--color-text-muted);">
+    <p class="text-[12.5px] font-medium max-w-md" style="color: var(--am-ink-2);">
       {selectedNinja.tagline}
     </p>
   </div>
 
-  <div class="relative z-10 grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2.5">
+  <div class="relative z-10 am-well p-2.5 grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">
     {#each NINJA_ROSTER as ninja, idx (ninja.id)}
       {@const isSelected = activeId === ninja.id}
       {@const isAction = hoveredId === ninja.id || isSelected}
       <button
         type="button"
-        use:magneticHover={{ strength: 4, lift: 4 }}
+        use:magneticHover={{ strength: 3, lift: 3 }}
         onclick={() => { activeId = ninja.id; }}
         onpointerenter={() => { hoveredId = ninja.id; }}
         onpointerleave={() => { if (hoveredId === ninja.id) hoveredId = ''; }}
         data-testid="squad-ninja-{ninja.id}"
         aria-pressed={isSelected}
-        class="ninja-squad-card group relative flex flex-col items-center justify-end pt-3 pb-2 px-1.5 rounded-[5px] border transition-all duration-300 cursor-pointer overflow-hidden"
+        class="ninja-squad-card group relative flex flex-col items-center justify-end pt-3 pb-2 px-1.5 rounded-[14px] border transition-all duration-200 cursor-pointer overflow-hidden"
         style="
           background: {isSelected
-            ? 'linear-gradient(155deg, color-mix(in srgb, var(--theme-grad-1) 24%, var(--theme-surface)) 0%, color-mix(in srgb, var(--theme-grad-3) 18%, var(--theme-surface)) 55%, color-mix(in srgb, var(--theme-grad-4) 22%, var(--theme-surface)) 100%)'
-            : 'linear-gradient(165deg, color-mix(in srgb, var(--theme-surface) 92%, transparent) 0%, color-mix(in srgb, var(--theme-grad-2) 8%, var(--theme-surface)) 100%)'};
-          border-color: {isSelected
-            ? 'color-mix(in srgb, var(--theme-grad-1) 68%, var(--color-border))'
-            : 'color-mix(in srgb, var(--theme-grad-2) 22%, var(--color-border))'};
+            ? 'var(--theme-4gradient)'
+            : 'linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%)'};
+          border-color: {isSelected ? 'rgba(255, 255, 255, 0.30)' : 'var(--am-line-strong)'};
           box-shadow: {isSelected
-            ? '0 10px 24px -6px color-mix(in srgb, var(--theme-grad-1) 42%, transparent)'
-            : 'none'};
+            ? '0 3px 0 color-mix(in srgb, var(--theme-grad-1) 68%, #0b0e14), 0 10px 20px -6px color-mix(in srgb, var(--theme-grad-2) 50%, transparent), inset 0 1px 0 rgba(255,255,255,0.38)'
+            : 'var(--am-key-shadow-sm)'};
         "
       >
         <div
-          class="pointer-events-none absolute inset-x-2 bottom-7 h-10 rounded-full blur-lg transition-opacity duration-300 {isAction ? 'opacity-45' : 'opacity-15'}"
-          style="background: var(--theme-4gradient);"
+          class="pointer-events-none absolute inset-x-2 bottom-7 h-10 rounded-full blur-lg transition-opacity duration-300 {isAction ? 'opacity-40' : 'opacity-10'}"
+          style="background: {isSelected ? '#ffffff' : 'var(--theme-4gradient)'};"
           aria-hidden="true"
         ></div>
 
@@ -77,23 +67,17 @@
           <img
             src={isAction ? ninja.actionSrc : ninja.frontSrc}
             alt="{ninja.name} — {ninja.role}"
-            class="h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 {idx % 2 === 0 ? 'ninja-float-kinetic' : 'ninja-float-delayed'} group-hover:scale-110 drop-shadow-[0_8px_12px_rgba(0,0,0,0.4)]"
+            class="h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 {idx % 2 === 0 ? 'ninja-float-kinetic' : 'ninja-float-delayed'} group-hover:scale-110 drop-shadow-[0_8px_12px_rgba(0,0,0,0.35)]"
             loading="lazy"
           />
         </div>
 
         <span
-          class="relative z-10 mt-1.5 text-[10px] font-bold tracking-tight truncate w-full text-center"
-          style="color: {isSelected ? 'var(--theme-focus)' : 'var(--color-text)'};"
+          class="relative z-10 mt-1.5 text-[10.5px] font-bold tracking-tight truncate w-full text-center"
+          style="color: {isSelected ? '#ffffff' : 'var(--am-ink)'};"
         >
           {ninja.name}
         </span>
-
-        <span
-          aria-hidden="true"
-          class="mt-1 h-[2px] rounded-full transition-all duration-300 {isSelected ? 'w-8 opacity-100' : 'w-0 opacity-0 group-hover:w-5 group-hover:opacity-60'}"
-          style="background: var(--theme-4gradient-bar);"
-        ></span>
       </button>
     {/each}
   </div>

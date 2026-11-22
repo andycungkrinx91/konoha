@@ -1,7 +1,7 @@
 <script>
   /**
-   * PageHero.svelte — Anime-choreographed 4-color gradient console hero with live route ninja companion.
-   * Preserves `.glass-card-3d` 5px radius and high-contrast Light/Dark legibility across all routes.
+   * PageHero.svelte — Atmosphere tactile soft-clay hero header with 4-color gradient accents
+   * and an animated route-matched Shinobi companion across all console pages.
    */
   import NinjaCompanionStage from './NinjaCompanionStage.svelte';
   import { motionReveal } from '#lib/shared/motion/index.js';
@@ -22,33 +22,11 @@
 
 <div
   use:motionReveal={{ y: 14, duration: 380, immediate: true }}
-  class="glass-card-3d relative overflow-hidden rounded-[5px] p-6 sm:p-8 border transition-all duration-300"
-  style="
-    background:
-      linear-gradient(
-        135deg,
-        color-mix(in srgb, var(--theme-grad-1) 12%, var(--theme-surface)) 0%,
-        color-mix(in srgb, var(--theme-grad-2) 7%, var(--theme-surface)) 34%,
-        color-mix(in srgb, var(--theme-grad-3) 7%, var(--theme-surface)) 68%,
-        color-mix(in srgb, var(--theme-grad-4) 12%, var(--theme-surface)) 100%
-      );
-    border-color: color-mix(in srgb, var(--theme-grad-2) 38%, var(--color-border));
-    box-shadow: var(--shadow-3d);
-  "
+  class="glass-card-3d relative overflow-hidden p-6 sm:p-7 transition-all duration-300"
 >
   <div
-    class="pointer-events-none absolute top-0 left-0 right-0 h-1 animate-gradient-flow"
-    style="background: var(--theme-4gradient-bar);"
-    aria-hidden="true"
-  ></div>
-  <div
-    class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-25 ninja-aura-pulse"
+    class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-18 ninja-aura-pulse"
     style="background: var(--theme-4gradient);"
-    aria-hidden="true"
-  ></div>
-  <div
-    class="pointer-events-none absolute bottom-0 left-0 right-0 h-[2px] opacity-75"
-    style="background: var(--theme-4gradient-bar);"
     aria-hidden="true"
   ></div>
 
@@ -59,30 +37,28 @@
           {@render badge()}
         {:else if badgeText}
           <div
-            class="inline-flex items-center gap-2 px-3 py-1 rounded-[5px] text-xs font-bold border"
-            style="background: var(--theme-4gradient-subtle); color: var(--theme-focus); border-color: color-mix(in srgb, var(--theme-grad-1) 48%, var(--color-border));"
+            class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider"
+            style="color: var(--theme-focus);"
           >
             {#if badgeIcon}
               {@render badgeIcon()}
             {:else}
-              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-              </svg>
+              <span class="w-1.5 h-1.5 rounded-full" style="background: var(--theme-4gradient);"></span>
             {/if}
             <span>{badgeText}</span>
           </div>
         {/if}
 
-        <h2 class="text-2xl lg:text-3xl font-black tracking-tight" style="color: var(--color-text);">
+        <h2 class="font-display text-2xl lg:text-[32px] font-extrabold tracking-tight leading-tight" style="color: var(--am-ink);">
           {title}
         </h2>
 
         {#if desc}
-          <div class="text-sm font-semibold max-w-2xl leading-relaxed" style="color: var(--color-text-muted);">
+          <div class="text-[13.5px] font-medium max-w-2xl leading-relaxed" style="color: var(--am-ink-2);">
             {@render desc()}
           </div>
         {:else if description}
-          <p class="text-sm font-semibold max-w-2xl leading-relaxed" style="color: var(--color-text-muted);">
+          <p class="text-[13.5px] font-medium max-w-2xl leading-relaxed" style="color: var(--am-ink-2);">
             {description}
           </p>
         {/if}
@@ -100,7 +76,7 @@
     </div>
 
     {#if stats || actions}
-      <div class="flex flex-wrap items-center gap-2.5 pt-1 border-t" style="border-color: color-mix(in srgb, var(--theme-grad-2) 22%, var(--color-border));">
+      <div class="flex flex-wrap items-center gap-2.5 pt-3 border-t" style="border-color: var(--am-line);">
         {#if stats}
           {@render stats()}
         {/if}

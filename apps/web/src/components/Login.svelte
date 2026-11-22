@@ -115,7 +115,7 @@
     if (reducedMotion || typeof window === 'undefined') return;
     const x = (e.clientX / window.innerWidth - 0.5) * 2;
     const y = (e.clientY / window.innerHeight - 0.5) * 2;
-    cardTilt.set({ x: x * 7, y: -y * 7, scale: 1 });
+    cardTilt.set({ x: x * 6, y: -y * 6, scale: 1 });
   }
 
   function handleTouchMove(e) {
@@ -248,7 +248,7 @@
 
 <div
   class="relative min-h-screen w-full flex items-center justify-center p-4 py-10 overflow-hidden"
-  style="background: transparent; color: var(--theme-text);"
+  style="background: transparent; color: var(--am-ink);"
 >
   <div
     class="relative z-10 w-full max-w-md transition-opacity duration-300"
@@ -259,39 +259,37 @@
       <div
         role="region"
         aria-label="Konoha Console Authentication"
-        class="relative rounded-[6px] p-6 sm:p-8 border shadow-2xl overflow-hidden {shakeKey > 0 ? 'animate-anime-shake' : ''}"
+        class="relative rounded-[24px] p-7 sm:p-9 border overflow-hidden {shakeKey > 0 ? 'animate-anime-shake' : ''}"
         style="
-          background-color: {themeState.currentMode === 'light' ? 'rgba(255, 255, 255, 0.96)' : 'var(--theme-surface)'};
+          background-color: var(--am-surface);
           background-image: {themeState.currentMode === 'light'
-            ? 'linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, color-mix(in srgb, var(--theme-grad-1) 6%, #ffffff) 48%, color-mix(in srgb, var(--theme-grad-4) 9%, #ffffff) 100%)'
-            : 'linear-gradient(155deg, color-mix(in srgb, var(--theme-grad-1) 14%, var(--theme-surface)) 0%, color-mix(in srgb, var(--theme-surface) 94%, transparent) 52%, color-mix(in srgb, var(--theme-grad-4) 16%, var(--theme-surface)) 100%)'};
-          backdrop-filter: blur(20px);
-          -webkit-backdrop-filter: blur(20px);
-          border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border));
-          color: var(--theme-text);
-          box-shadow: var(--theme-modal-shadow), 0 0 42px -12px color-mix(in srgb, var(--theme-grad-1) 42%, transparent);
+            ? 'linear-gradient(160deg, #f8fafc 0%, #f3f6f9 52%, color-mix(in srgb, var(--theme-grad-4) 7%, #edf1f5) 100%)'
+            : 'linear-gradient(160deg, #2e343d 0%, #262b33 52%, color-mix(in srgb, var(--theme-grad-4) 9%, #22272f) 100%)'};
+          border-color: color-mix(in srgb, var(--theme-grad-2) 32%, var(--am-line-strong));
+          color: var(--am-ink);
+          box-shadow: var(--am-raise-hover), 0 0 42px -14px color-mix(in srgb, var(--theme-grad-1) 36%, transparent);
         "
       >
-        <div class="absolute top-0 left-0 right-0 h-1 animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
+        <div class="absolute top-0 left-6 right-6 h-1 rounded-b-full animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
 
         <!-- Interactive Ninja Sentinel Header -->
-        <header class="flex flex-col items-center text-center mb-5">
+        <header class="flex flex-col items-center text-center mb-6">
           <button
             type="button"
             onclick={cycleSentinel}
             title="Click to summon another Konoha sentinel"
             aria-label="Switch Konoha sentinel ({sentinel.name})"
-            class="group relative w-24 h-24 mb-3 flex items-center justify-center cursor-pointer focus:outline-none"
+            class="group relative w-24 h-24 mb-3.5 flex items-center justify-center cursor-pointer focus:outline-none"
           >
             <div
-              class="absolute inset-0 rounded-full p-[2px] ninja-chakra-orbit"
+              class="absolute inset-0 rounded-full p-[3px] ninja-chakra-orbit"
               style="background: var(--theme-4gradient);"
               aria-hidden="true"
             >
-              <div class="w-full h-full rounded-full" style="background: var(--theme-surface);"></div>
+              <div class="w-full h-full rounded-full" style="background: var(--am-well-bg); box-shadow: var(--am-well-sm);"></div>
             </div>
             <div
-              class="absolute inset-2 rounded-full blur-md transition-opacity duration-300 {sentinelInAction ? 'opacity-55' : 'opacity-25'} ninja-aura-pulse"
+              class="absolute inset-2 rounded-full blur-md transition-opacity duration-300 {sentinelInAction ? 'opacity-50' : 'opacity-20'} ninja-aura-pulse"
               style="background: var(--theme-4gradient);"
               aria-hidden="true"
             ></div>
@@ -300,21 +298,21 @@
                 use:animeEntrance={{ direction: 'up', distance: 16, duration: 380 }}
                 src={sentinelInAction ? sentinel.actionSrc : sentinel.frontSrc}
                 alt="{sentinel.name} gateway sentinel"
-                class="relative z-10 h-20 w-auto object-contain select-none transition-transform duration-300 ninja-float-kinetic {sentinelInAction ? 'scale-110 -translate-y-0.5' : 'group-hover:scale-105'} drop-shadow-[0_8px_14px_rgba(0,0,0,0.45)]"
+                class="relative z-10 h-20 w-auto object-contain select-none transition-transform duration-300 ninja-float-kinetic {sentinelInAction ? 'scale-110 -translate-y-0.5' : 'group-hover:scale-105'} drop-shadow-[0_8px_14px_rgba(0,0,0,0.4)]"
                 loading="eager"
               />
             {/key}
           </button>
 
-          <h1 class="text-xl font-black tracking-tight" style="color: var(--theme-text);">
+          <h1 class="font-display text-2xl font-extrabold tracking-tight" style="color: var(--am-ink);">
             KONOHA CONSOLE
           </h1>
-          <p class="text-[11px] font-mono font-semibold mt-0.5" style="color: var(--theme-focus);">
+          <p class="text-[11.5px] font-mono font-semibold mt-0.5" style="color: var(--theme-focus);">
             {sentinel.name} · {sentinel.role}
           </p>
 
-          <!-- Live 4-gradient chakra charge bar reactive to typing & submit -->
-          <div class="w-full max-w-[220px] h-1 rounded-full mt-3 overflow-hidden" style="background: color-mix(in srgb, var(--color-border) 45%, transparent);">
+          <!-- Carved-well chakra charge meter -->
+          <div class="w-full max-w-[220px] h-2 rounded-full mt-3.5 overflow-hidden progress-track-3d">
             <div
               class="h-full rounded-full transition-all duration-300"
               style="width: {Math.max(12, chargePct)}%; background: var(--theme-4gradient-bar);"
@@ -326,8 +324,8 @@
           <div
             in:fly={{ y: -8, duration: motionDuration(220) }}
             role="alert"
-            class="mb-4 p-3 rounded-[3px] border text-xs font-semibold text-center"
-            style="border-color: color-mix(in srgb, var(--theme-danger) 45%, transparent); background-color: color-mix(in srgb, var(--theme-danger) 10%, var(--theme-surface)); color: var(--theme-danger);"
+            class="mb-4 p-3 rounded-[12px] border text-xs font-semibold text-center"
+            style="border-color: color-mix(in srgb, var(--theme-danger) 42%, transparent); background-color: color-mix(in srgb, var(--theme-danger) 12%, var(--am-well-bg)); color: var(--theme-danger);"
           >
             {errorMessage}
           </div>
@@ -337,8 +335,8 @@
           <div
             in:fade={{ duration: motionDuration(220) }}
             role="status"
-            class="mb-4 p-3 rounded-[3px] border text-xs font-semibold text-center"
-            style="border-color: color-mix(in srgb, var(--theme-success, #10b981) 45%, transparent); background-color: color-mix(in srgb, var(--theme-success, #10b981) 10%, var(--theme-surface)); color: var(--theme-success, #10b981);"
+            class="mb-4 p-3 rounded-[12px] border text-xs font-semibold text-center"
+            style="border-color: color-mix(in srgb, var(--theme-success, #10b981) 42%, transparent); background-color: color-mix(in srgb, var(--theme-success, #10b981) 12%, var(--am-well-bg)); color: var(--theme-success, #10b981);"
           >
             {successMessage}
           </div>
@@ -347,7 +345,7 @@
         {#if authState.isBootstrap}
           <form onsubmit={handleInitialSetupSubmit} class="space-y-4" data-testid="first-run-setup-form" novalidate>
             <div>
-              <label for="setup-new-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--theme-text-secondary);">
+              <label for="setup-new-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--am-ink-2);">
                 New Password
               </label>
               <div class="relative">
@@ -365,14 +363,14 @@
                   required
                   minlength="8"
                   autocomplete="new-password"
-                  class="w-full pl-4 pr-11 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
-                  style="background-color: var(--color-surface, #ffffff); color: var(--theme-text, #0f172a); border-color: var(--theme-border-strong, #94a3b8);"
+                  class="w-full pl-4 pr-12 py-3 text-sm font-mono login-field-effect input-theme"
+                  style="background-color: var(--am-well-bg); color: var(--am-ink);"
                 />
                 <button
                   type="button"
                   onclick={() => { showSetupPasswords = !showSetupPasswords; }}
-                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[3px] cursor-pointer transition-colors hover:brightness-110"
-                  style="color: var(--theme-text-secondary);"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 px-2 py-1 rounded-[8px] cursor-pointer transition-colors hover-bg-muted"
+                  style="color: var(--am-ink-2);"
                   aria-label={showSetupPasswords ? 'Hide setup passwords' : 'Show setup passwords'}
                 >
                   <span class="text-[10px] font-mono font-bold uppercase">{showSetupPasswords ? 'Hide' : 'Show'}</span>
@@ -381,7 +379,7 @@
             </div>
 
             <div>
-              <label for="setup-confirm-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--theme-text-secondary);">
+              <label for="setup-confirm-password" class="block text-[11px] font-bold uppercase tracking-wider mb-1.5" style="color: var(--am-ink-2);">
                 Confirm Password
               </label>
               <input
@@ -397,12 +395,12 @@
                 required
                 minlength="8"
                 autocomplete="new-password"
-                class="w-full px-4 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
-                style="background-color: var(--color-surface, #ffffff); color: var(--theme-text, #0f172a); border-color: var(--theme-border-strong, #94a3b8);"
+                class="w-full px-4 py-3 text-sm font-mono login-field-effect input-theme"
+                style="background-color: var(--am-well-bg); color: var(--am-ink);"
               />
             </div>
 
-            <p class="text-[11px] font-mono" style="color: {setupValidation.valid ? 'var(--theme-success, #10b981)' : 'var(--theme-text-secondary)'};">
+            <p class="text-[11px] font-mono" style="color: {setupValidation.valid ? 'var(--theme-success, #10b981)' : 'var(--am-ink-2)'};">
               {setupValidation.message}
             </p>
 
@@ -411,8 +409,7 @@
               use:magneticHover={{ strength: 3, lift: 2 }}
               type="submit"
               disabled={isSubmitting || !setupValidation.valid}
-              class="btn-3d-primary w-full py-3 rounded-[3px] text-xs font-black tracking-widest uppercase text-white shadow-xl transition-all duration-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              style="background: var(--theme-btn-3d-bg, var(--theme-4gradient)); color: #ffffff;"
+              class="btn-3d-primary w-full py-3.5 text-xs font-extrabold tracking-widest uppercase text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
               {#if isSubmitting}
                 <span>Initializing Administrator Credentials…</span>
@@ -424,12 +421,12 @@
         {:else}
           <form onsubmit={handleSubmit} class="space-y-4" novalidate>
             <div>
-              <div class="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
-                <label for="login-password" class="text-[11px] font-bold lowercase tracking-wider" style="color: var(--theme-text-secondary);">
+              <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
+                <label for="login-password" class="text-[11.5px] font-bold lowercase tracking-wider" style="color: var(--am-ink-2);">
                   passphrase
                 </label>
                 <span
-                  class="text-[10px] font-mono font-bold px-2 py-0.5 rounded-[3px] badge-3d-subtle lowercase select-none"
+                  class="text-[10px] font-mono font-bold px-2.5 py-0.5 badge-3d-subtle lowercase select-none"
                   title="custom hardened passphrase active"
                 >
                   passphrase protected
@@ -449,12 +446,8 @@
                   disabled={isSubmitting}
                   required
                   aria-invalid={errorMessage ? 'true' : undefined}
-                  class="w-full pl-4 pr-11 py-3 rounded-[3px] text-sm font-mono border transition-all placeholder:text-slate-500 login-field-effect input-theme"
-                  style="
-                    background-color: var(--color-surface, #ffffff);
-                    color: var(--theme-text, #0f172a);
-                    border-color: var(--theme-border-strong, #94a3b8);
-                  "
+                  class="w-full pl-4 pr-11 py-3 text-sm font-mono login-field-effect input-theme"
+                  style="background-color: var(--am-well-bg); color: var(--am-ink);"
                   autocomplete="current-password"
                   autocapitalize="off"
                   spellcheck="false"
@@ -462,8 +455,8 @@
                 <button
                   type="button"
                   onclick={() => { showPassword = !showPassword; }}
-                  class="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-[3px] cursor-pointer transition-colors hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)]"
-                  style="color: var(--theme-text-secondary);"
+                  class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] cursor-pointer transition-colors hover-bg-muted focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)]"
+                  style="color: var(--am-ink-2);"
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
                   aria-pressed={showPassword}
                   aria-controls="login-password"
@@ -487,8 +480,7 @@
               use:magneticHover={{ strength: 3, lift: 2 }}
               type="submit"
               disabled={isSubmitting}
-              class="btn-3d-primary w-full py-3 rounded-[3px] text-xs font-black tracking-widest uppercase text-white shadow-xl transition-all duration-200 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)] focus:ring-offset-2"
-              style="background: var(--theme-btn-3d-bg, var(--theme-4gradient)); color: #ffffff; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);"
+              class="btn-3d-primary w-full py-3.5 text-xs font-extrabold tracking-widest uppercase text-white cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)] focus:ring-offset-2"
             >
               {#if isSubmitting}
                 <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true">
@@ -514,8 +506,8 @@
       aria-atomic="true"
     >
       <div
-        class="px-5 py-2.5 rounded-full border text-xs sm:text-sm font-mono tracking-widest uppercase font-semibold flex items-center gap-3 shadow-xl"
-        style="background: color-mix(in srgb, var(--theme-surface) 90%, transparent); border-color: color-mix(in srgb, var(--theme-grad-2) 55%, var(--color-border)); color: var(--theme-text);"
+        class="glass-overlay px-5 py-2.5 rounded-full text-xs sm:text-sm font-mono tracking-widest uppercase font-semibold flex items-center gap-3"
+        style="color: var(--am-ink);"
       >
         <span
           class="w-2.5 h-2.5 rounded-full animate-pulse"

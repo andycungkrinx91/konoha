@@ -33,20 +33,26 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
 
       const metrics = await page.evaluate(() => {
         const container = document.querySelector('.console-content-container');
+        const main = document.querySelector('main');
+        const leftNav = document.querySelector('[data-testid="konoha-desktop-left-nav"]');
         if (!container) return null;
         const rect = container.getBoundingClientRect();
         const style = window.getComputedStyle(container);
+        const mainRect = main?.getBoundingClientRect();
+        const navRect = leftNav?.getBoundingClientRect();
         return {
           width: Math.round(rect.width),
           left: Math.round(rect.left),
-          maxWidth: style.maxWidth
+          maxWidth: style.maxWidth,
+          navOnLeft: Boolean(mainRect && navRect && navRect.right <= mainRect.left + 2)
         };
       });
 
       expect(metrics, `Route ${route} must have .console-content-container`).not.toBeNull();
       expect(metrics.width, `Route ${route} container width`).toBe(1280);
       expect(metrics.maxWidth, `Route ${route} max-width`).toBe('1280px');
-      expect(metrics.left, `Route ${route} container left offset`).toBe(448);
+      expect(metrics.left, `Route ${route} container left offset (centered right of 256px left nav)`).toBe(448);
+      expect(metrics.navOnLeft, `Route ${route} desktop navigation rail must sit on the left`).toBe(true);
     }
   });
 
@@ -84,11 +90,11 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
     });
     expect(docsMetrics.hasConsoleContainer).toBe(false);
     expect(docsMetrics.hasHero).toBe(true);
-    expect(docsMetrics.heroRadius).toBe('5px');
+    expect(docsMetrics.heroRadius).toBe('22px');
     expect(docsMetrics.hasAside).toBe(true);
   });
 
-  test('Standard routes render unified PageHero shell with 5px radius', async ({ page }) => {
+  test('Standard routes render unified Atmosphere PageHero shell with 22px radius', async ({ page }) => {
     test.setTimeout(180000);
     await page.setViewportSize({ width: 1920, height: 1080 });
 
@@ -108,13 +114,13 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
       });
 
       expect(heroInfo, `Route ${route} must render PageHero with .glass-card-3d`).not.toBeNull();
-      expect(heroInfo.borderRadius, `Route ${route} hero border-radius`).toBe('5px');
+      expect(heroInfo.borderRadius, `Route ${route} hero border-radius`).toBe('22px');
       expect(heroInfo.borderStyle).toBe('solid');
       expect(heroInfo.borderWidth).toBe('1px');
     }
   });
 
-  test('Post-login form fields apply login-field-effect with 3px radius', async ({ page }) => {
+  test('Post-login form fields apply login-field-effect with 12px tactile radius', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
 
     // Settings password fields
@@ -133,7 +139,7 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
     expect(settingsInputs.length).toBeGreaterThanOrEqual(3);
     for (const inp of settingsInputs) {
       expect(inp.hasEffect).toBe(true);
-      expect(inp.radius).toBe('3px');
+      expect(inp.radius).toBe('12px');
     }
 
     // Remote access fields
@@ -150,9 +156,9 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
       };
     });
     expect(remoteFields.tokenEffect).toBe(true);
-    expect(remoteFields.tokenRadius).toBe('3px');
+    expect(remoteFields.tokenRadius).toBe('12px');
     expect(remoteFields.chatEffect).toBe(true);
-    expect(remoteFields.chatRadius).toBe('3px');
+    expect(remoteFields.chatRadius).toBe('12px');
   });
 
   test('Responsive viewports do not cause document horizontal overflow', async ({ page }) => {
@@ -179,7 +185,7 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
     }
   });
 
-  test('Card style consistency: /settings, /search, /tasks, and /persona render metric-card-3d with 5px radius', async ({ page }) => {
+  test('Card style consistency: /settings, /search, /tasks, and /persona render metric-card-3d with 22px radius', async ({ page }) => {
     await page.setViewportSize({ width: 1920, height: 1080 });
 
     for (const route of ['/settings', '/search', '/tasks', '/persona']) {
@@ -201,7 +207,7 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
 
         expect(cards.length, `Route ${route} (${label}) must have at least one .metric-card-3d`).toBeGreaterThanOrEqual(1);
         for (const card of cards) {
-          expect(card.borderRadius, `Route ${route} (${label}) card radius`).toBe('5px');
+          expect(card.borderRadius, `Route ${route} (${label}) card radius`).toBe('22px');
           expect(card.borderStyle).toBe('solid');
         }
       };

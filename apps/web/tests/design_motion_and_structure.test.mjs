@@ -95,11 +95,12 @@ const contractsTs = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/api/contract
 const adaptersTs = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/api/adapters.ts'), 'utf8');
 
 assert.ok(tokensCss.includes('--glass-overlay-bg') && tokensCss.includes('--glass-dock-bg'));
+assert.ok(tokensCss.includes('--am-canvas') && tokensCss.includes('--am-raise') && tokensCss.includes('Gabarito') && tokensCss.includes('Onest'), 'Design tokens must implement Atmosphere soft-clay material system & Gabarito/Onest typography');
 assert.ok(surfacesCss.includes('.glass-overlay') && surfacesCss.includes('.glass-dock'));
 assert.ok(surfacesCss.includes('main select option'), '4-color gradient system must style select/option controls');
 assert.ok(motionCss.includes('@starting-style') && motionCss.includes('::view-transition-new(konoha-stage)'));
 assert.ok(motionCss.includes('@media (prefers-reduced-motion: reduce)') && motionCss.includes('ninja-float-kinetic'));
-assert.ok(layoutSrc.includes('lg:order-2') && layoutSrc.includes('konoha-desktop-right-nav'), 'Desktop navigation must sit on the right side');
+assert.ok(layoutSrc.includes('konoha-desktop-left-nav') && !layoutSrc.includes('lg:order-2'), 'Desktop navigation must sit on the left side');
 assert.ok(layoutSrc.includes('NinjaLoader') && layoutSrc.includes('registerViewTransitions(onNavigate)'));
 assert.ok(errorSrc.includes('NINJA_ROSTER') && errorSrc.includes('error-all9-ninja-parade'), 'Custom 404 must render all 9 animated ninja models');
 assert.ok(loginSrc.includes('triggerSubmitShockwave') && loginSrc.includes('createChakraSpring'), 'Login must use interactive spring motion & submit shockwave');
@@ -121,4 +122,4 @@ assert.equal(contrastRatio('invalid', 'invalid'), 1);
 const pkg = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'package.json'), 'utf8'));
 assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'apps/web must keep zero runtime npm dependencies');
 
-console.log(`✅ design_motion_and_structure: ${allSrcFiles.length} src files <=700 lines, ${routePages.length} thin routes, 9 ninjas (18 sprites), right-nav + mobile dock, NestJS contracts verified`);
+console.log(`✅ design_motion_and_structure: ${allSrcFiles.length} src files <=700 lines, ${routePages.length} thin routes, 9 ninjas (18 sprites), Atmosphere clay + left-nav + mobile dock, NestJS contracts verified`);

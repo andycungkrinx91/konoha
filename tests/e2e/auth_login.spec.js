@@ -39,7 +39,7 @@ test.describe("Cyberpunk 3D Login, Rasengan Animation & Auth Gating E2E", () => 
 
     const passwordInput = page.locator("#login-password");
     const radius = await passwordInput.evaluate(el => window.getComputedStyle(el).borderRadius);
-    expect(radius).toBe("3px");
+    expect(radius).toBe("12px");
 
     // Verify sleek neon focus animation on focus
     await passwordInput.focus();

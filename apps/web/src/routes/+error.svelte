@@ -11,7 +11,6 @@
   const errorId = $derived(errorObj.error_id || 'err_system');
 
   const is404 = $derived(status === 404);
-  const isAuth = $derived(status === 401 || status === 403);
   const isRateLimit = $derived(status === 429);
   const isTimeout = $derived(status === 408 || status === 504);
   const isServer = $derived(status >= 500 && status !== 504);
@@ -91,34 +90,17 @@
   <div
     use:motionReveal={{ y: 20, duration: 480, immediate: true }}
     data-testid="konoha-error-stage"
-    class="glass-card-3d w-full max-w-4xl rounded-[5px] border p-6 sm:p-10 shadow-2xl relative overflow-hidden backdrop-blur-md"
-    style="
-      background: linear-gradient(
-        145deg,
-        color-mix(in srgb, var(--theme-grad-1) 14%, var(--theme-surface)) 0%,
-        color-mix(in srgb, var(--theme-surface) 92%, transparent) 46%,
-        color-mix(in srgb, var(--theme-grad-4) 16%, var(--theme-surface)) 100%
-      );
-      border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border));
-      box-shadow: var(--theme-modal-shadow);
-    "
+    class="glass-card-3d w-full max-w-4xl p-6 sm:p-10 relative overflow-hidden"
   >
-    <div
-      class="h-1.5 w-full absolute top-0 left-0 right-0 animate-gradient-flow"
-      style="background: var(--theme-4gradient-bar);"
-      aria-hidden="true"
-    ></div>
+    <div class="pointer-events-none absolute inset-0 opacity-10 ninja-speedlines-bg" aria-hidden="true"></div>
 
-    <div class="pointer-events-none absolute inset-0 opacity-15 ninja-speedlines-bg" aria-hidden="true"></div>
-
-    <!-- Animated Status Scanner + Title -->
     <div class="relative z-10 flex flex-col items-center">
-      <div class="flex items-center justify-center gap-4 mb-5">
-        <div class="relative w-24 h-24 sm:w-28 sm:h-28 flex items-center justify-center">
+      <div class="flex flex-col sm:flex-row items-center justify-center gap-5 mb-5">
+        <div class="am-well relative w-28 h-28 flex items-center justify-center p-2" style="border-radius: 9999px;">
           <svg class="w-full h-full" viewBox="0 0 100 100" fill="none">
-            <circle cx="50" cy="50" r="42" stroke="var(--color-border)" stroke-width="2" stroke-dasharray="4 4" class="opacity-40" />
-            <circle cx="50" cy="50" r="28" stroke="var(--color-border)" stroke-width="1.5" class="opacity-50" />
-            <circle cx="50" cy="50" r="14" stroke="var(--color-border)" stroke-width="1.5" class="opacity-60" />
+            <circle cx="50" cy="50" r="42" stroke="var(--am-line-strong)" stroke-width="2" stroke-dasharray="4 4" />
+            <circle cx="50" cy="50" r="28" stroke="var(--am-line-strong)" stroke-width="1.5" />
+            <circle cx="50" cy="50" r="14" stroke="var(--am-line-strong)" stroke-width="1.5" />
 
             <g class="radar-sweep" style="transform-origin: 50px 50px;">
               <path d="M 50 50 L 50 8 A 42 42 0 0 1 85 25 Z" fill="url(#radar-grad-404)" opacity="0.35" />
@@ -137,14 +119,11 @@
           </svg>
         </div>
 
-        <div class="text-left">
-          <span
-            class="inline-block px-3 py-1 rounded-[5px] text-xs font-mono font-black tracking-widest uppercase border mb-2"
-            style="background: var(--theme-4gradient-subtle); color: var(--theme-focus); border-color: color-mix(in srgb, var(--theme-grad-2) 50%, var(--color-border));"
-          >
+        <div class="text-center sm:text-left">
+          <span class="am-well-pill inline-block px-3 py-1 text-xs font-mono font-extrabold tracking-widest uppercase mb-2" style="color: var(--theme-focus);">
             STATUS {status}
           </span>
-          <h2 class="text-2xl sm:text-3xl font-black tracking-tight" style="color: var(--color-text);">
+          <h2 class="font-display text-3xl sm:text-4xl font-extrabold tracking-tight" style="color: var(--am-ink);">
             {errorTitle}
           </h2>
           <p class="text-xs font-mono mt-1" style="color: var(--theme-focus);">
@@ -153,18 +132,14 @@
         </div>
       </div>
 
-      <p class="text-sm font-medium max-w-xl leading-relaxed mb-6" style="color: var(--color-text-muted);">
+      <p class="text-sm font-medium max-w-xl leading-relaxed mb-6" style="color: var(--am-ink-2);">
         {errorDescription}
       </p>
 
       <!-- All 9 Animated Shinobi Models Showcase (Custom 404 Squad Parade) -->
       <div
         data-testid="error-all9-ninja-parade"
-        class="w-full grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 mb-7 p-3 rounded-[5px] border"
-        style="
-          background: linear-gradient(135deg, color-mix(in srgb, var(--theme-grad-1) 8%, var(--theme-surface)) 0%, color-mix(in srgb, var(--theme-grad-4) 8%, var(--theme-surface)) 100%);
-          border-color: color-mix(in srgb, var(--theme-grad-2) 32%, var(--color-border));
-        "
+        class="am-well w-full grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2 mb-7 p-3"
       >
         {#each NINJA_ROSTER as ninja, idx (ninja.id)}
           {@const isActive = activeNinjaId === ninja.id}
@@ -177,24 +152,24 @@
             onpointerleave={() => { if (hoveredNinjaId === ninja.id) hoveredNinjaId = ''; }}
             data-testid="error-ninja-{ninja.id}"
             aria-label="Focus {ninja.name}"
-            class="group relative flex flex-col items-center justify-end pt-2 pb-1.5 px-1 rounded-[5px] border transition-all duration-300 cursor-pointer overflow-hidden"
+            class="group relative flex flex-col items-center justify-end pt-2.5 pb-2 px-1 rounded-[14px] border transition-all duration-200 cursor-pointer overflow-hidden"
             style="
-              background: {isActive ? 'var(--theme-4gradient-subtle)' : 'transparent'};
-              border-color: {isActive ? 'color-mix(in srgb, var(--theme-grad-1) 62%, var(--color-border))' : 'color-mix(in srgb, var(--color-border) 45%, transparent)'};
+              background: {isActive
+                ? 'var(--theme-4gradient)'
+                : 'linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%)'};
+              border-color: {isActive ? 'rgba(255,255,255,0.30)' : 'var(--am-line-strong)'};
+              box-shadow: {isActive
+                ? '0 3px 0 color-mix(in srgb, var(--theme-grad-1) 68%, #0b0e14), 0 8px 16px -4px color-mix(in srgb, var(--theme-grad-2) 50%, transparent)'
+                : 'var(--am-key-shadow-sm)'};
             "
           >
-            <div
-              class="pointer-events-none absolute inset-x-1 bottom-5 h-8 rounded-full blur-md transition-opacity duration-300 {isAction ? 'opacity-50' : 'opacity-15'}"
-              style="background: var(--theme-4gradient);"
-              aria-hidden="true"
-            ></div>
             <img
               src={isAction ? ninja.actionSrc : ninja.frontSrc}
               alt="{ninja.name} — {ninja.role}"
-              class="relative z-10 h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 {idx % 2 === 0 ? 'ninja-float-kinetic' : 'ninja-float-delayed'} group-hover:scale-110 drop-shadow-[0_6px_10px_rgba(0,0,0,0.45)]"
+              class="relative z-10 h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 {idx % 2 === 0 ? 'ninja-float-kinetic' : 'ninja-float-delayed'} group-hover:scale-110 drop-shadow-[0_6px_10px_rgba(0,0,0,0.4)]"
               loading="eager"
             />
-            <span class="relative z-10 mt-1 text-[10px] font-bold truncate w-full" style="color: {isActive ? 'var(--theme-focus)' : 'var(--color-text)'};">
+            <span class="relative z-10 mt-1 text-[10px] font-bold truncate w-full" style="color: {isActive ? '#ffffff' : 'var(--am-ink)'};">
               {ninja.name}
             </span>
           </button>
@@ -202,11 +177,8 @@
       </div>
 
       <!-- Diagnostic pill -->
-      <div
-        class="inline-flex flex-wrap items-center justify-center gap-3 px-4 py-2 rounded-[5px] border text-xs font-mono mb-6"
-        style="background: color-mix(in srgb, var(--theme-surface) 88%, transparent); border-color: color-mix(in srgb, var(--theme-grad-3) 34%, var(--color-border)); color: var(--color-text-muted);"
-      >
-        <span>PATH: <strong style="color: var(--color-text);">{page.url.pathname}</strong></span>
+      <div class="am-well-pill inline-flex flex-wrap items-center justify-center gap-3 px-4 py-2 text-xs font-mono mb-6" style="color: var(--am-ink-2);">
+        <span>PATH: <strong style="color: var(--am-ink);">{page.url.pathname}</strong></span>
         <span aria-hidden="true">·</span>
         <span>ID: <strong style="color: var(--theme-focus);">{errorId}</strong></span>
         {#if errorMessage && !is404}
@@ -215,12 +187,12 @@
         {/if}
       </div>
 
-      <!-- Action Buttons (4-Color Gradient) -->
+      <!-- Tactile Keycap Action Buttons -->
       <div class="flex flex-wrap items-center justify-center gap-3">
         <a
           href="/dashboard"
           use:magneticHover={{ strength: 3, lift: 2 }}
-          class="btn-3d-primary px-5 py-2.5 rounded-[5px] text-xs font-black tracking-wider uppercase inline-flex items-center gap-2 cursor-pointer"
+          class="btn-3d-primary px-5 py-2.5 text-xs font-extrabold tracking-wider uppercase inline-flex items-center gap-2 cursor-pointer"
         >
           <span>Go to Dashboard</span>
         </a>
@@ -229,7 +201,7 @@
           type="button"
           use:magneticHover={{ strength: 2, lift: 2 }}
           onclick={handleGoBack}
-          class="btn-3d-secondary px-4 py-2.5 rounded-[5px] text-xs font-bold cursor-pointer"
+          class="btn-3d-secondary px-4 py-2.5 text-xs font-bold cursor-pointer"
         >
           Go Back
         </button>
@@ -239,7 +211,7 @@
           use:magneticHover={{ strength: 2, lift: 2 }}
           onclick={handleRetry}
           disabled={isRetrying}
-          class="btn-3d-secondary px-4 py-2.5 rounded-[5px] text-xs font-bold cursor-pointer disabled:opacity-60"
+          class="btn-3d-secondary px-4 py-2.5 text-xs font-bold cursor-pointer disabled:opacity-60"
         >
           {isRetrying ? 'Retrying…' : 'Retry'}
         </button>
@@ -248,7 +220,7 @@
           type="button"
           use:magneticHover={{ strength: 2, lift: 2 }}
           onclick={copySanitizedDetails}
-          class="btn-3d-secondary px-4 py-2.5 rounded-[5px] text-xs font-bold cursor-pointer"
+          class="btn-3d-secondary px-4 py-2.5 text-xs font-bold cursor-pointer"
         >
           Copy Details
         </button>

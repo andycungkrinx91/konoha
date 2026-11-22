@@ -85,17 +85,16 @@
   }
 </script>
 
+<!-- Atmosphere Tactile Soft-Clay Mobile Bottom Dock -->
 <nav
   aria-label="Quick Command Dock"
   data-testid="konoha-bottom-dock"
-  class="fixed bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-[90] pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)] konoha-vt-dock"
+  class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[90] pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)] konoha-vt-dock"
 >
-  <div class="relative rounded-xl overflow-hidden">
-    <div class="h-[2px] w-full animate-gradient-flow" style="background: var(--theme-4gradient-bar);" aria-hidden="true"></div>
+  <div class="glass-dock rounded-[24px] p-1.5 overflow-hidden">
     <ul
       role="list"
-      class="glass-dock flex items-center gap-0.5 sm:gap-1 px-1.5 py-1.5 rounded-b-xl border-x border-b overflow-x-auto scrollbar-none"
-      style="border-color: color-mix(in srgb, var(--theme-grad-2) 45%, var(--color-border)); box-shadow: 0 12px 32px -8px rgba(15, 23, 42, 0.36), var(--glass-highlight);"
+      class="flex items-center gap-1.5 overflow-x-auto scrollbar-none px-0.5 py-0.5"
     >
       {#each DOCK_ITEMS as item, idx (item.id)}
         {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/')}
@@ -104,8 +103,8 @@
             <div
               transition:fade={{ duration: motionDuration(110) }}
               role="tooltip"
-              class="glass-overlay hidden sm:block absolute -top-9 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-[4px] text-[11px] font-medium tracking-tight whitespace-nowrap border pointer-events-none"
-              style="border-color: color-mix(in srgb, var(--theme-grad-2) 48%, var(--color-border)); color: var(--color-text);"
+              class="glass-overlay hidden sm:block absolute -top-9 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full text-[11px] font-semibold tracking-tight whitespace-nowrap pointer-events-none"
+              style="color: var(--am-ink);"
             >
               {item.label}
             </div>
@@ -113,7 +112,7 @@
 
           <a
             bind:this={itemRefs[item.id]}
-            use:magneticHover={{ strength: 2, lift: 2 }}
+            use:magneticHover={{ strength: 2, lift: 1 }}
             href={item.path}
             aria-label={item.label}
             aria-current={isActive ? 'page' : undefined}
@@ -124,12 +123,16 @@
             onfocus={() => { hoveredId = item.id; }}
             onblur={() => { if (hoveredId === item.id) hoveredId = null; }}
             onkeydown={(e) => handleDockKeydown(e, idx)}
-            class="dock-nav-item group relative flex flex-col items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-[56px] px-2 py-1.5 rounded-lg border transition-all duration-150 active:scale-[0.96] cursor-pointer"
+            class="dock-nav-item group relative flex flex-col items-center justify-center min-w-[46px] min-h-[46px] sm:min-w-[58px] px-2 py-1.5 rounded-[14px] border transition-all duration-150 cursor-pointer"
             style="
-              background: {isActive ? 'var(--theme-4gradient)' : 'transparent'};
-              border-color: {isActive ? 'rgba(255, 255, 255, 0.28)' : 'transparent'};
-              color: {isActive ? '#ffffff' : 'var(--color-text-muted)'};
-              box-shadow: {isActive ? '0 6px 16px -4px color-mix(in srgb, var(--theme-grad-1) 55%, transparent)' : 'none'};
+              background: {isActive
+                ? 'var(--theme-4gradient)'
+                : 'linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%)'};
+              border-color: {isActive ? 'rgba(255, 255, 255, 0.28)' : 'var(--am-line-strong)'};
+              color: {isActive ? '#ffffff' : 'var(--am-ink-2)'};
+              box-shadow: {isActive
+                ? '0 3px 0 color-mix(in srgb, var(--theme-grad-1) 70%, #0b0e14), 0 8px 16px -4px color-mix(in srgb, var(--theme-grad-2) 50%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.36)'
+                : 'var(--am-key-shadow-sm)'};
             "
           >
             <span class="relative flex items-center justify-center">
@@ -151,8 +154,8 @@
 
             <span
               aria-hidden="true"
-              class="mt-1 h-[2px] rounded-full transition-all duration-150 {isActive ? 'w-4 opacity-100' : 'w-0 opacity-0'}"
-              style="background: {isActive ? '#ffffff' : 'var(--theme-4gradient-bar)'};"
+              class="mt-1 h-[2.5px] rounded-full transition-all duration-150 {isActive ? 'w-4 opacity-100' : 'w-0 opacity-0'}"
+              style="background: #ffffff;"
             ></span>
           </a>
         </li>
@@ -162,10 +165,8 @@
 </nav>
 
 <style>
-  .dock-nav-item:hover:not([data-active='true']) {
-    background: var(--theme-4gradient-subtle) !important;
-    color: var(--color-text) !important;
-    border-color: color-mix(in srgb, var(--theme-grad-2) 38%, transparent) !important;
+  .dock-nav-item:active {
+    transform: translateY(2px);
   }
 
   .dock-nav-item:focus-visible {
