@@ -87,7 +87,15 @@ test('3D rows never claim HEALTHY for a missing Blender', () => {
 });
 
 test('no live UI copy still claims seven coding clients', () => {
-  const file = path.join(__dirname, '..', 'apps', 'web', 'src', 'components', 'Doctor.svelte');
+  // The web rewrite moved feature components under lib/features/<feature>/.
+  // Resolve either layout so this guard follows the component instead of
+  // failing on the folder move.
+  const candidates = [
+    path.join(__dirname, '..', 'apps', 'web', 'src', 'lib', 'features', 'doctor', 'Doctor.svelte'),
+    path.join(__dirname, '..', 'apps', 'web', 'src', 'components', 'Doctor.svelte')
+  ];
+  const file = candidates.find((candidate) => fs.existsSync(candidate));
+  assert.ok(file, `Doctor.svelte not found in any known location: ${candidates.join(', ')}`);
   const src = fs.readFileSync(file, 'utf8');
   assert.ok(!/7 coding IDEs/.test(src), 'Doctor.svelte still contains a stale client count');
 });

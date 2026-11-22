@@ -12,10 +12,12 @@ const rootPkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), '
 const webPkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'apps', 'web', 'package.json'), 'utf8'));
 
 // Root package.json devDependencies invariant.
-// The root stays dependency-free at runtime; only test tooling that must execute
-// from the repository root (Playwright drives the E2E specs) is permitted, and
-// every entry must be explicitly listed below.
-const ALLOWED_ROOT_DEV_DEPS = new Set(['@playwright/test']);
+// The root stays dependency-free at runtime; only tooling that must execute from
+// the repository root is permitted, and every entry must be explicitly listed
+// below. `typescript` and `@types/node` are build-time only: they drive the
+// `pnpm typecheck` gate over packages/contracts (ADR-0002) and emit nothing into
+// the published tarball.
+const ALLOWED_ROOT_DEV_DEPS = new Set(['@playwright/test', 'typescript', '@types/node']);
 const rootDevDeps = rootPkg.devDependencies || {};
 const unexpectedDevDeps = Object.keys(rootDevDeps).filter((name) => !ALLOWED_ROOT_DEV_DEPS.has(name));
 assert.deepStrictEqual(
@@ -24,7 +26,7 @@ assert.deepStrictEqual(
   'Unexpected root devDependencies (only the allowlisted test tooling is permitted): ' + unexpectedDevDeps.join(', ')
 );
 
-console.log('✓ Root package.json devDependencies is empty ({})');
+console.log('✓ Root package.json devDependencies matches the allowlist');
 
 // Root package.json dependencies invariant (only Bridge Gateway @bufbuild/protobuf and artifact generators allowed)
 const rootDeps = rootPkg.dependencies || {};

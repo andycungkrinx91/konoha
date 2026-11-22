@@ -22,14 +22,18 @@ async function run() {
   assert.ok(fs.existsSync(sanninSkillPath), 'sannin-skill/SKILL.md must exist');
   const sanninContent = fs.readFileSync(sanninSkillPath, 'utf-8');
 
-  assert.ok(sanninContent.includes('Phase 1: Route & Discovery'));
-  assert.ok(sanninContent.includes('Phase 2: Foundation & Planning'));
-  assert.ok(sanninContent.includes('Phase 3: Intel & Research'));
-  assert.ok(sanninContent.includes('Phase 4: Backend & Database Execution'));
-  assert.ok(sanninContent.includes('Phase 5: Frontend & UI Execution'));
-  assert.ok(sanninContent.includes('Phase 6: QA Automation & Documentation'));
-  assert.ok(sanninContent.includes('Phase 7: Pre-Delivery Review & Security Gate'));
-  assert.ok(sanninContent.includes('Phase 8: Synthesis & Delivery Sign-Off'));
+  // Phase titles follow the canonical 8-phase SDLC as rewritten in the template
+  // skills audit (commit a5b69e56). The earlier 'Phase N: <short>' wording was
+  // replaced by 'Phase N — <full title> (owners)', so the assertions match the
+  // phase number and its title rather than the retired punctuation.
+  assert.ok(sanninContent.includes('Phase 1 — Discovery, Recon & PRD'));
+  assert.ok(sanninContent.includes('Phase 2 — Foundation & Tooling'));
+  assert.ok(sanninContent.includes('Phase 3 — Database & Schemas'));
+  assert.ok(sanninContent.includes('Phase 4 — Backend APIs & Services'));
+  assert.ok(sanninContent.includes('Phase 5 — Frontend/UI & Interaction'));
+  assert.ok(sanninContent.includes('Phase 6 — Automated Testing & QA'));
+  assert.ok(sanninContent.includes('Phase 7 — Security, Hardening & Audit'));
+  assert.ok(sanninContent.includes('Phase 8 — Review Gate, Docs & Handover'));
   console.log('✓ Sannin canonical 8-phase pipeline verification passed');
 
   // Verify orchestrator code and templates

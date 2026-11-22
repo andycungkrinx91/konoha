@@ -7,6 +7,17 @@ const path = require('path');
 
 const { syncAllGlobalClientSkills } = require('../src/global_skill_sync');
 
+// Derived rather than hardcoded: the canonical tool count changes whenever the
+// manifest does, and a pinned literal turned this test into a stale tripwire
+// every time a tool was added.
+const CANONICAL_TOOL_COUNT = (() => {
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '..', 'src', 'mcp_tool_manifest.json'), 'utf8')
+  );
+  return manifest.tools.filter((tool) => !tool.deprecated).length;
+})();
+const CANONICAL_TOOL_CLAIM = `${CANONICAL_TOOL_COUNT} canonical tools`;
+
 function main() {
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-skill-legacy-'));
   try {
@@ -69,12 +80,12 @@ function main() {
     const preservedUser = fs.readFileSync(claudeGenin, 'utf8');
 
     assert.ok(
-      upgradedCursor.includes('56 canonical tools'),
-      'Legacy v2.2.17 Cursor konoha/SKILL.md must upgrade to 56 canonical tools'
+      upgradedCursor.includes(CANONICAL_TOOL_CLAIM),
+      `Legacy v2.2.17 Cursor konoha/SKILL.md must upgrade to ${CANONICAL_TOOL_CLAIM}`
     );
     assert.ok(
-      upgradedPi.includes('56 canonical tools'),
-      'Legacy Pi monolith konoha/SKILL.md must upgrade to 56 canonical tools'
+      upgradedPi.includes(CANONICAL_TOOL_CLAIM),
+      `Legacy Pi monolith konoha/SKILL.md must upgrade to ${CANONICAL_TOOL_CLAIM}`
     );
     assert.ok(
       !upgradedOmp.includes('Legacy v2.2.18 content.'),

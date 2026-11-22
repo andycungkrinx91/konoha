@@ -438,7 +438,7 @@ async function testNineAgentEightClientSpawnAndAkatsukiBlueMode() {
             '--dispatch-id', dispatchId,
             '--auto-report'
           ],
-          { encoding: 'utf8', timeout: 20000, env: childEnv },
+          { encoding: 'utf8', timeout: 45000, env: childEnv }, // 45s: 20s killed 12.8s spawns
           (err, stdout, stderr) => {
             if (err) return reject(new Error(`Spawn failed for ${agent}@${client}: ${stderr || err.message}`));
             try {

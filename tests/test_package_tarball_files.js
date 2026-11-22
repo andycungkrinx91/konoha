@@ -21,7 +21,12 @@ test("pnpm pack excludes docs/ and preserves bin/cli.js, apps/web/build, src/tem
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
   });
-  const packed = JSON.parse(out);
+  // `prepack` runs the TypeScript build, and npm prints a `> pkg@ver script`
+  // banner for every lifecycle hook before the JSON. Slice from the first `{`
+  // so the assertion is about the tarball, not about npm's logging.
+  const jsonStart = out.indexOf('{');
+  assert.notStrictEqual(jsonStart, -1, `pnpm pack --json produced no JSON:\n${out.slice(0, 400)}`);
+  const packed = JSON.parse(out.slice(jsonStart));
   const paths = packed.files.map((f) => f.path);
 
   // npm rejects a tarball the registry cannot store: konoha-mcp@2.2.22 died with
