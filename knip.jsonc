@@ -35,7 +35,9 @@
       "project": ["src/**/*.js", "bin/**/*.js", "scripts/**/*.js", "tests/**/*.js"],
       // Skill trees are shipped content read at runtime from the skills DB, not
       // require()d. Their .js helpers exist for the skill author, not the host.
-      "ignore": ["src/templates/skills/**"],
+      // The converted-module shims are the same case: a `src/*.js` shim exists so a
+      // `require('./x')` resolves, and nothing imports the shim itself by path.
+      "ignore": ["src/templates/skills/**", "src/**/*.js"],
       // `act` runs GitHub Actions locally; it is a documented dev prerequisite
       // (docs/CONTRIBUTING.md), not an npm package.
       "ignoreBinaries": ["act"],

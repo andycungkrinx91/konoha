@@ -490,59 +490,54 @@ function retrieveUnifiedContextSync(options = {}) {
   }
 }
 
+// LSP enrichment, degrading visibly: `lsp_degraded` separates a dead server from an
+// unremarkable result.
+async function _enrichSymbolsWithLsp(absRoot, symbols, options) {
+  if (options.lsp === false || symbols.length === 0) return { lspEnrich: null, lspDegraded: null };
+  const lspOpts = { rootPath: absRoot, symbols, name: symbols[0].name, timeoutMs: options.lspTimeoutMs, commandOverride: options.lspCommandOverride };
+  try {
+    return { lspEnrich: await lspManager.enrichSymbol(lspOpts), lspDegraded: null };
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'genin_retrieval#lspEnrich');
+    return { lspEnrich: null, lspDegraded: { reason: 'lsp_enrichment_failed', message: String(err && err.message ? err.message : err) } };
+  }
+}
+
+// The body lives in its own function so the index/search/enrich steps read at one nesting
+// level; `retrieveUnifiedContextAsync` only owns the connection and the error boundary.
+async function _runAsyncRetrieval(absRoot, conn, options) {
+  const fresh = await ensureCodeIndexFreshAsync({
+    rootPath: absRoot, conn, sync: options.sync, embed: options.embed, maxFiles: options.maxFiles
+  });
+  const prep = _prepareRetrievalPostIndex(conn, absRoot, fresh, options);
+  if (prep.errorResult) return prep.errorResult;
+  const searchRes = await _searchAsyncWithFallback(
+    conn, absRoot, options.query, prep.effQuery, options.maxHits || DEFAULT_MAX_HITS
+  );
+  const { symbols, impact } = _queryMatchingSymbols(conn, absRoot, options.query, searchRes.hits || []);
+  const { lspEnrich, lspDegraded } = await _enrichSymbolsWithLsp(absRoot, symbols, options);
+  const memories = _loadPersistedMemories(absRoot, prep.effQuery, options.sessionId, options.dbPath);
+  return _buildUnifiedContextResult({
+    absRoot, fresh, persistedArch: prep.persistedArch, searchRes, symbols, impact, lspEnrich, memories,
+    maxChars: options.maxChars,
+    extraFields: {
+      mode: 'async',
+      semantic_status: searchRes.semantic_status || 'disabled',
+      semantic_applied: Boolean(searchRes.semantic_applied),
+      reranked: Boolean(searchRes.reranked),
+      lsp: lspEnrich,
+      lsp_degraded: lspDegraded,
+      degraded: Boolean(searchRes.degraded) || Boolean(lspDegraded)
+    }
+  });
+}
+
 async function retrieveUnifiedContextAsync(options = {}) {
   const absRoot = _isValidRepoDir(options.projectPath || options.rootPath);
   if (!absRoot) return { available: false, reason: 'invalid_project_path', text: '' };
   const conn = options.conn || store.openConnection();
   try {
-    const fresh = await ensureCodeIndexFreshAsync({
-      rootPath: absRoot,
-      conn,
-      sync: options.sync,
-      embed: options.embed,
-      maxFiles: options.maxFiles
-    });
-    const prep = _prepareRetrievalPostIndex(conn, absRoot, fresh, options);
-    if (prep.errorResult) return prep.errorResult;
-
-    const searchRes = await _searchAsyncWithFallback(
-      conn,
-      absRoot,
-      options.query,
-      prep.effQuery,
-      options.maxHits || DEFAULT_MAX_HITS
-    );
-    const { symbols, impact } = _queryMatchingSymbols(conn, absRoot, options.query, searchRes.hits || []);
-    let lspEnrich = null;
-    let lspDegraded = null;
-    if (options.lsp !== false && symbols.length > 0) {
-      // Dead LSP used to look identical to "nothing to enrich"; `lsp_degraded` separates them.
-      const lspOpts = { rootPath: absRoot, symbols, name: symbols[0].name, timeoutMs: options.lspTimeoutMs, commandOverride: options.lspCommandOverride };
-      try { lspEnrich = await lspManager.enrichSymbol(lspOpts); }
-      catch (err) { require('../swallowed_error').swallow(err, 'genin_retrieval#lspEnrich'); lspDegraded = { reason: 'lsp_enrichment_failed', message: String(err && err.message ? err.message : err) }; }
-    }
-    const memories = _loadPersistedMemories(absRoot, prep.effQuery, options.sessionId, options.dbPath);
-
-    return _buildUnifiedContextResult({
-      absRoot,
-      fresh,
-      persistedArch: prep.persistedArch,
-      searchRes,
-      symbols,
-      impact,
-      lspEnrich,
-      memories,
-      maxChars: options.maxChars,
-      extraFields: {
-        mode: 'async',
-        semantic_status: searchRes.semantic_status || 'disabled',
-        semantic_applied: Boolean(searchRes.semantic_applied),
-        reranked: Boolean(searchRes.reranked),
-        lsp: lspEnrich,
-        lsp_degraded: lspDegraded,
-        degraded: Boolean(searchRes.degraded) || Boolean(lspDegraded)
-      }
-    });
+    return await _runAsyncRetrieval(absRoot, conn, options);
   } catch (err) {
     return { available: false, reason: err.message || 'retrieval_failed', text: '' };
   }

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { loginAndUnlock } from './auth_helper.js';
+import { loginAndUnlock, resetAuthToCustomPassword } from './auth_helper.js';
 
 const BASE_URL = 'http://127.0.0.1:4173';
 
@@ -87,11 +87,20 @@ test.describe('Animated Error Experience & Routing', () => {
     });
     expect(withCsrf.status()).toBe(401);
 
+    // The suite hardens the store to a known password; logging in with a guess would make
+    // this spec depend on whatever a previous spec left behind.
+    const e2ePassword = 'secure-shinobi-2026!';
+    await resetAuthToCustomPassword(request, e2ePassword);
     const login = await request.post(`${BASE_URL}/api/v1/auth/login`, {
-      data: { password: process.env.KONOHA_E2E_PASSWORD || 'secure-shinobi-2026!' }
+      data: { password: e2ePassword }
     });
     expect(login.ok()).toBeTruthy();
-    const cookies = (login.headers()['set-cookie'] || []).join('; ');
+    // Playwright returns `set-cookie` as one joined string, not an array; headersArray is
+    // the per-header view. Only the cookie pairs are needed, not their attributes.
+    const cookies = login.headersArray()
+      .filter((h) => h.name.toLowerCase() === 'set-cookie')
+      .map((h) => h.value.split(';')[0])
+      .join('; ');
     const res = await request.get(`${BASE_URL}/api/v1/nonexistent-test-route`, {
       headers: { 'User-Agent': 'Konoha-CLI/2.2.0', Cookie: cookies }
     });

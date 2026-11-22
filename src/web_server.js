@@ -28,8 +28,7 @@ function getModel3DRefineController() {
 const {
   MAX_BODY_BYTES,
   sendJson,
-  getClientSessionId,
-  isBrowserClient
+  getClientSessionId
 } = require('./web/controllers/common');
 
 const { WEB_UI_DIR, getDistDir, serveAssetFile, serveDistFile } = require('./web/static_files');
@@ -304,9 +303,9 @@ async function _loadSvelteKitModule(handlerPath) {
     const mod = await import(pathToFileURL(handlerPath).href);
     return mod.handler;
   } catch (err) {
-    // A build that exists but cannot be imported used to return null, and the caller then
-    // served the "Frontend initializing…" page with HTTP 200 — a broken build looked like
-    // a slow one. Record it so the request path can answer 503 instead.
+    // A build that exists but cannot be imported must not fall through to the
+    // "Frontend initializing…" page with HTTP 200: that makes a broken build look like a
+    // slow one. Record it so the request path can answer 503 instead.
     require('./swallowed_error').swallow(err, 'web_server#loadSvelteKitModule', { fatal: true });
     return null;
   }
