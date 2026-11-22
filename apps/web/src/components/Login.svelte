@@ -259,13 +259,13 @@
       <div
         role="region"
         aria-label="Konoha Console Authentication"
-        class="glass-card-3d grid grid-cols-1 lg:grid-cols-12 overflow-hidden {shakeKey > 0 ? 'animate-anime-shake' : ''}"
-        style="background-color: var(--am-surface); color: var(--am-ink);"
+        class="glass-card-3d grid grid-cols-1 lg:grid-cols-12 overflow-hidden backdrop-blur-md {shakeKey > 0 ? 'animate-anime-shake' : ''}"
+        style="background-color: var(--am-glass-card-bg, var(--am-surface)); color: var(--am-ink);"
       >
         <!-- Left Atmosphere Clay Showcase Panel (matches Dashboard Shinobi Stage) -->
         <div
           class="lg:col-span-5 p-6 sm:p-8 flex flex-col justify-between gap-6 border-b lg:border-b-0 lg:border-r"
-          style="border-color: var(--am-line); background: linear-gradient(165deg, color-mix(in srgb, var(--theme-grad-1) 8%, var(--am-surface-top)) 0%, var(--am-surface) 52%, color-mix(in srgb, var(--theme-grad-4) 9%, var(--am-surface-bottom)) 100%);"
+          style="border-color: var(--am-line); background: linear-gradient(165deg, color-mix(in srgb, var(--theme-grad-1) 8%, var(--am-glass-card-bg, var(--am-surface))) 0%, transparent 52%, color-mix(in srgb, var(--theme-grad-4) 9%, var(--am-glass-card-bg, var(--am-surface))) 100%);"
         >
           <div class="flex items-center justify-between gap-3">
             <div class="flex items-center gap-3">
@@ -273,15 +273,16 @@
                 class="w-10 h-10 rounded-[14px] overflow-hidden flex items-center justify-center shrink-0 p-[2px]"
                 style="background: var(--theme-4gradient); box-shadow: 0 3px 0 color-mix(in srgb, var(--theme-grad-1) 68%, #0b0e14), 0 8px 18px -4px color-mix(in srgb, var(--theme-grad-2) 50%, transparent);"
               >
-                <img src="/fox_kyubi_192.png" alt="Konoha Kyubi logo" class="w-full h-full object-cover rounded-[11px]" width="36" height="36" loading="eager" />
+                <div class="w-full h-full rounded-[11px] flex items-center justify-center overflow-hidden p-0.5" style="background: var(--am-well-bg);">
+                  <picture>
+                    <source srcset="/fox_kyubi_logo.webp" type="image/webp" />
+                    <img src="/fox_kyubi_192.png" alt="Konoha Kyubi logo" class="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(255,90,18,0.45)]" width="36" height="36" loading="eager" />
+                  </picture>
+                </div>
               </div>
               <div>
-                <p class="text-[10px] font-mono font-bold uppercase tracking-[0.12em]" style="color: var(--am-ink-3);">
-                  KONOHA GATEWAY
-                </p>
-                <p class="font-display text-sm font-extrabold" style="color: var(--am-ink);">
-                  MCP Orchestrator
-                </p>
+                <p class="text-[10px] font-mono font-bold uppercase tracking-[0.12em]" style="color: var(--am-ink-3);">KONOHA GATEWAY</p>
+                <p class="font-display text-sm font-extrabold" style="color: var(--am-ink);">MCP Orchestrator</p>
               </div>
             </div>
             <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold badge-status badge-status-success">
@@ -322,15 +323,9 @@
               {/key}
             </button>
 
-            <span class="font-display text-base font-extrabold" style="color: var(--am-ink);">
-              {sentinel.name}
-            </span>
-            <span class="text-[11px] font-mono font-semibold mt-0.5" style="color: var(--theme-focus);">
-              {sentinel.role}
-            </span>
-            <p class="text-[11.5px] mt-1.5 leading-snug max-w-[230px]" style="color: var(--am-ink-2);">
-              {sentinel.tagline}
-            </p>
+            <span class="font-display text-base font-extrabold" style="color: var(--am-ink);">{sentinel.name}</span>
+            <span class="text-[11px] font-mono font-semibold mt-0.5" style="color: var(--theme-focus);">{sentinel.role}</span>
+            <p class="text-[11.5px] mt-1.5 leading-snug max-w-[230px]" style="color: var(--am-ink-2);">{sentinel.tagline}</p>
 
             <!-- Mini 9-ninja quick switcher dots -->
             <div class="flex items-center justify-center gap-1.5 mt-3.5" role="group" aria-label="Choose sentinel">
@@ -482,13 +477,8 @@
             <form onsubmit={handleSubmit} class="space-y-5" novalidate>
               <div>
                 <div class="flex items-center justify-between gap-2 mb-2 flex-wrap">
-                  <label for="login-password" class="text-[12px] font-bold lowercase tracking-wider" style="color: var(--am-ink-2);">
-                    passphrase
-                  </label>
-                  <span
-                    class="text-[10px] font-mono font-bold px-2.5 py-0.5 badge-3d-subtle lowercase select-none"
-                    title="custom hardened passphrase active"
-                  >
+                  <label for="login-password" class="text-[12px] font-bold lowercase tracking-wider" style="color: var(--am-ink-2);">passphrase</label>
+                  <span class="text-[10px] font-mono font-bold px-2.5 py-0.5 badge-3d-subtle lowercase select-none" title="custom hardened passphrase active">
                     passphrase protected
                   </span>
                 </div>

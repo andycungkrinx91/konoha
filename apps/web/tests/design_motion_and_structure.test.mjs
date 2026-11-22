@@ -129,6 +129,44 @@ assert.ok(heroSrc.includes('NinjaCompanionStage'), 'PageHero must display animat
 assert.ok(dockSrc.includes('ArrowRight') && dockSrc.includes('ArrowLeft') && dockSrc.includes('lg:hidden'));
 assert.ok(contractsTs.includes('KonohaApiAdapter') && adaptersTs.includes('normalizeApiError') && adaptersTs.includes('VITE_KONOHA_API_BASE_URL'));
 
+// Transparent compressed 9-tailed fox logos, favicons, and shared cinematic fire-ember background
+const STATIC_DIR = path.join(WEB_ROOT, 'static');
+const expectedStaticAssets = [
+  { name: 'favicon.ico', magic: [0x00, 0x00, 0x01, 0x00], maxBytes: 15000 },
+  { name: 'apple-touch-icon.png', magic: [0x89, 0x50, 0x4e, 0x47], maxBytes: 30000 },
+  { name: 'fox_kyubi_16.png', magic: [0x89, 0x50, 0x4e, 0x47], maxBytes: 3000 },
+  { name: 'fox_kyubi_32.png', magic: [0x89, 0x50, 0x4e, 0x47], maxBytes: 4000 },
+  { name: 'fox_kyubi_64.png', magic: [0x89, 0x50, 0x4e, 0x47], maxBytes: 8000 },
+  { name: 'fox_kyubi_192.png', magic: [0x89, 0x50, 0x4e, 0x47], maxBytes: 35000 },
+  { name: 'fox_kyubi_512.png', magic: [0x89, 0x50, 0x4e, 0x47], maxBytes: 140000 },
+  { name: 'fox_kyubi_logo.webp', magic: [0x52, 0x49, 0x46, 0x46], maxBytes: 30000 },
+  { name: 'fox_kyubi_bg.webp', magic: [0x52, 0x49, 0x46, 0x46], maxBytes: 250000 }
+];
+for (const asset of expectedStaticAssets) {
+  const fullPath = path.join(STATIC_DIR, asset.name);
+  assert.ok(fs.existsSync(fullPath), `Missing optimized fox asset: ${asset.name}`);
+  const bytes = fs.readFileSync(fullPath);
+  assert.ok(bytes.length > 100 && bytes.length <= asset.maxBytes, `${asset.name} size ${bytes.length} outside (100..${asset.maxBytes})`);
+  assert.deepEqual(Array.from(bytes.subarray(0, 4)), asset.magic, `${asset.name} header signature mismatch`);
+}
+
+const appHtml = fs.readFileSync(path.join(SRC_ROOT, 'app.html'), 'utf8');
+assert.ok(appHtml.includes('/favicon.ico') && appHtml.includes('/fox_kyubi_logo.webp') && appHtml.includes('/fox_kyubi_bg.webp'), 'app.html must reference new favicon and WebP assets');
+const sharedBgSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/ui/SharedRasenganBackground.svelte'), 'utf8');
+assert.ok(sharedBgSrc.includes('/fox_kyubi_bg.webp') && sharedBgSrc.includes('createEmberFieldEngine') && sharedBgSrc.includes('prefers-reduced-motion'), 'SharedRasenganBackground must render kyubi WebP and fire ember engine');
+assert.ok(layoutSrc.includes('/fox_kyubi_logo.webp') && loginSrc.includes('/fox_kyubi_logo.webp'), 'Sidebar and Login logo badges must use transparent /fox_kyubi_logo.webp');
+
+const { classifyEmberPalette, spawnEmberParticle, stepEmberParticle } = await import(
+  path.join(SRC_ROOT, 'lib/shared/ui/EmberFieldCanvas.ts')
+);
+assert.equal(classifyEmberPalette(true).additive, true, 'Dark mode embers must use additive fire glow');
+assert.equal(classifyEmberPalette(false).additive, false, 'Light mode embers must use high-contrast non-additive blend');
+const groundSpark = spawnEmberParticle('ground', 1440, 900, false);
+assert.ok(groundSpark.y >= 900 * 0.84, 'Ground spark must originate near the lower ground horizon');
+assert.equal(stepEmberParticle(groundSpark, 0.016, 1440, 900), true, 'Valid ember simulation step must advance');
+assert.equal(stepEmberParticle(groundSpark, -1, 1440, 900), false, 'Negative delta time must be rejected safely');
+assert.equal(stepEmberParticle(groundSpark, 0.016, 0, 900), false, 'Zero canvas width must be rejected safely');
+
 // Contrast-checked glassmorphism & negative invalid-hex fallback
 const lightSample = { color: '#0284c7', accent: '#06b6d4', gradient: ['#0B1729', '#124A72', '#0788C9', '#36DFFF'] };
 const highContrastGlass = computeGlassTokens(lightSample, { text: '#0f172a', surface: '#ffffff', border: '#cbd5e1' }, false);

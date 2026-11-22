@@ -389,7 +389,44 @@ select.login-field-effect:focus-visible,
 .animate-in.zoom-in-95 { animation-name: konoha-zoom-in-95; }
 .animate-in.slide-up { animation-name: konoha-slide-up-fade; }
 
+/* Cinematic 9-tailed fox breathing aura & basal ground fire pulse */
+@keyframes kyubi-fox-breathe {
+  0%, 100% {
+    transform: translate3d(2%, 3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, 1.8%, 0) scale(1.022);
+  }
+}
+
+@keyframes kyubi-ground-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scaleY(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+}
+
+.kyubi-fox-cinematic {
+  animation: kyubi-fox-breathe 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.kyubi-ground-glow {
+  animation: kyubi-ground-glow 4.6s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .kyubi-fox-cinematic,
+  .kyubi-ground-glow {
+    animation: none !important;
+  }
+
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {

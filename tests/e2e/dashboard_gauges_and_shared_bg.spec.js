@@ -347,9 +347,22 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
     // Visit Login page (unauthenticated state)
     await page.goto("http://127.0.0.1:4173/");
 
-    // Check shared background root element
+    // Check shared background root element + 9-tailed fox backdrop + animated ground fire embers
     const sharedBg = page.locator('#shared-rasengan-bg-root');
     await expect(sharedBg).toBeVisible({ timeout: 10000 });
+    const kyubiBackdrop = page.getByTestId('kyubi-cinematic-backdrop');
+    const emberCanvas = page.getByTestId('kyubi-fire-embers-canvas');
+    await expect(kyubiBackdrop).toBeVisible();
+    await expect(emberCanvas).toBeVisible();
+    const bgLoaded = await page.evaluate(() => {
+      const img = document.querySelector('[data-testid="kyubi-cinematic-backdrop"] img');
+      return Boolean(img && img.complete && img.naturalWidth > 0 && img.src.includes('fox_kyubi_bg.webp'));
+    });
+    expect(bgLoaded).toBe(true);
+    const logoRes = await page.request.get('http://127.0.0.1:4173/fox_kyubi_logo.webp');
+    expect(logoRes.status()).toBe(200);
+    const favRes = await page.request.get('http://127.0.0.1:4173/favicon.ico');
+    expect(favRes.status()).toBe(200);
 
     // Capture login screenshot
     await page.screenshot({ path: 'tests/e2e/screenshots/shared-bg-login-page.png' });
@@ -359,6 +372,8 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
     await page.goto("http://127.0.0.1:4173/dashboard");
 
     await expect(sharedBg).toBeVisible();
+    await expect(kyubiBackdrop).toBeVisible();
+    await expect(emberCanvas).toBeVisible();
     await page.screenshot({ path: 'tests/e2e/screenshots/shared-bg-dashboard-page.png' });
 
     // Navigate to /agents, /clients, /skills — verify background is unchanged and single instance

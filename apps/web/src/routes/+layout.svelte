@@ -211,7 +211,12 @@
             class="w-10 h-10 rounded-[14px] overflow-hidden flex items-center justify-center shrink-0 p-[2px] transition-transform duration-150 group-hover:-translate-y-0.5"
             style="background: var(--theme-4gradient); box-shadow: 0 3px 0 color-mix(in srgb, var(--theme-grad-1) 68%, #0b0e14), 0 8px 18px -4px color-mix(in srgb, var(--theme-grad-2) 50%, transparent);"
           >
-            <img src="/fox_kyubi_192.png" alt="Konoha Kyubi logo" class="w-full h-full object-cover rounded-[11px]" width="36" height="36" loading="eager" />
+            <div class="w-full h-full rounded-[11px] flex items-center justify-center overflow-hidden p-0.5" style="background: var(--am-well-bg);">
+              <picture>
+                <source srcset="/fox_kyubi_logo.webp" type="image/webp" />
+                <img src="/fox_kyubi_192.png" alt="Konoha Kyubi logo" class="w-full h-full object-contain drop-shadow-[0_2px_6px_rgba(255,90,18,0.45)]" width="36" height="36" loading="eager" />
+              </picture>
+            </div>
           </div>
           <div class="min-w-0">
             <h1 class="font-display text-base font-extrabold tracking-tight flex items-center gap-1.5" style="color: var(--am-ink);">

@@ -1,11 +1,14 @@
 /* Atmosphere Tactile Soft-Clay Surfaces, Keycaps, Carved Wells & 4-Color Gradients */
 
-/* Sculptural Raised Clay Card (22px radius, pure Atmosphere directional soft-clay lighting) */
+/* Sculptural Raised Clay Card (22px radius, subtle translucent Atmosphere frosted depth over Kyubi backdrop) */
 .glass-card-3d,
 .metric-card-3d {
   position: relative;
   border-radius: var(--am-radius-card) !important;
-  background: linear-gradient(180deg, var(--am-surface-top) 0%, var(--am-surface-bottom) 100%);
+  background-color: var(--am-glass-card-bg, var(--am-surface));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.03) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   border: 1px solid var(--am-line-strong);
   box-shadow: var(--am-raise);
   will-change: transform, box-shadow;

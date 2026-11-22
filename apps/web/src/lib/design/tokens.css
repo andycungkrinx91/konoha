@@ -20,6 +20,7 @@
   /* Atmosphere Light Mode — Chalk Clay material ramp */
   --am-canvas: #dfe5ec;
   --am-surface: #f3f6f9;
+  --am-glass-card-bg: rgba(243, 246, 249, 0.86);
   --am-surface-top: #f8fafc;
   --am-surface-bottom: #edf1f5;
   --am-surface-2: #e9eef3;
@@ -196,6 +197,7 @@ html.theme-dark,
 [data-mode="dark"] {
   --am-canvas: #1e222a;
   --am-surface: #262b33;
+  --am-glass-card-bg: rgba(38, 43, 51, 0.82);
   --am-surface-top: #2e343d;
   --am-surface-bottom: #262b33;
   --am-surface-2: #22272f;
