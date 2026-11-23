@@ -115,7 +115,8 @@ const CONFIG_DEFAULTS = Object.freeze({
   chrome_path: null,
   toolchain_dir: null,
   sqlite_vec_dir: null,
-  custom_tools_path: null
+  custom_tools_path: null,
+  konoha_allowed_roots: null
 });
 
 /**
@@ -200,7 +201,8 @@ const ENV_ALIASES = Object.freeze({
   chrome_path: ['KONOHA_CHROME_PATH'],
   toolchain_dir: ['KONOHA_TOOLCHAIN_DIR'],
   sqlite_vec_dir: ['KONOHA_SQLITE_VEC_DIR'],
-  custom_tools_path: ['KONOHA_CUSTOM_TOOLS_PATH']
+  custom_tools_path: ['KONOHA_CUSTOM_TOOLS_PATH'],
+  konoha_allowed_roots: ['KONOHA_ALLOWED_ROOTS']
 });
 
 const DEFAULT_KEYS = Object.keys(CONFIG_DEFAULTS);
