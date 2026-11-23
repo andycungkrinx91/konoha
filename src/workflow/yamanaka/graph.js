@@ -32,6 +32,7 @@ const { nodeInspect, nodeFix, routeInspection } = require('./inspect_stage');
 const { nodeSynthesizeDsl } = require('./synthesize_stage');
 const { nodeObjectBrief } = require('./brief_stage');
 const { nodeChuninSearch } = require('./chunin_stage');
+const { nodeAssetReferences } = require('./asset_reference_stage');
 const { nodeRefineRequest, REFINE_SOURCE_MODE } = require('./refine_stage');
 const { resolveOutputSize, clampOutputSizeForVram, withWarningSuffix } = require('../../mcp/three_asset/output_size');
 const { applyGenerationProfile, scoreSpec } = require('../../mcp/three_asset/style_profile');
@@ -527,6 +528,7 @@ function buildYamanaka3DGraph(customDb) {
     .addNode('refine_request', (state) => resolveRefineRequest()(state))
     .addNode('settle_refine_failure', settleRefineFailure)
     .addNode('chunin_search', nodeChuninSearch)
+    .addNode('asset_references', nodeAssetReferences)
     .addNode('object_brief', nodeObjectBrief)
     .addNode('synthesize_dsl', nodeSynthesizeDsl)
     .addNode('validate_pre', nodeValidatePre)
@@ -548,7 +550,8 @@ function buildYamanaka3DGraph(customDb) {
       settle_refine_failure: 'settle_refine_failure'
     })
     .addEdge('settle_refine_failure', END)
-    .addEdge('chunin_search', 'object_brief')
+    .addEdge('chunin_search', 'asset_references')
+    .addEdge('asset_references', 'object_brief')
     .addEdge('object_brief', 'synthesize_dsl')
     .addEdge('synthesize_dsl', 'validate_pre')
     .addConditionalEdges('validate_pre', routePreValidation, {

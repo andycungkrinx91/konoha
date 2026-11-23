@@ -46,7 +46,9 @@ async function nodeObjectBrief(state) {
     const res = await generateObjectBrief(state.prompt, {
       archetype: state.domainArchetype,
       model: state.modelUsed,
-      referenceContext: formatReferenceContext(state.referenceSources)
+      referenceContext: [formatReferenceContext(state.referenceSources), state.assetReferenceContext || '']
+        .filter(Boolean)
+        .join('\n\n')
     });
     brief = res.brief || null;
     tokens = res.tokens || tokens;

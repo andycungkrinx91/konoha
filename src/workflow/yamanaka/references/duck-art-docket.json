@@ -1,0 +1,143 @@
+{
+  "subject": "duckling river scene base artwork",
+  "researchedBy": "chunin",
+  "verifiedAt": "2026-11-21",
+  "verificationMethod": "Wikimedia Commons API action=query&prop=imageinfo&iiprop=url|extmetadata|size|mime, licences read from the file page itself; every assetUrl returned HTTP 200 except the CC0 reed alternate at 20111121Silz09.jpg, which returned a transient HTTP 429 rate-limit and is therefore not listed.",
+  "policy": {
+    "approved": ["CC0 1.0", "Public domain", "CC BY 2.0", "CC BY 4.0"],
+    "approvedWithCondition": ["CC BY-SA 3.0", "CC BY-SA 4.0"],
+    "rejected": ["CC BY-ND", "CC BY-NC", "unclear"]
+  },
+  "entries": [
+    {
+      "role": "mother_duck",
+      "kind": "primary",
+      "title": "Female mallard swimming in clear water",
+      "creator": "Salwa Farwaneh Dameh",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Female_mallard_swimming_in_clear_water.jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/b/b7/Female_mallard_swimming_in_clear_water.jpg",
+      "license": "CC0 1.0",
+      "attribution": "Salwa Farwaneh Dameh, via Wikimedia Commons (CC0, credited for provenance only)",
+      "editable": true,
+      "resolution": "2048x1536",
+      "suitability": "The only verified CC0 female swimming mallard. Adequate for a cutout at animation scale but not generous; the water is clear over submerged vegetation, so mask the reflection rather than clone it."
+    },
+    {
+      "role": "mother_duck",
+      "kind": "alternate",
+      "title": "Mallard swimming with its reflection",
+      "creator": "Joselodos",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Mallard_swimming_with_its_reflection.jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/1/17/Mallard_swimming_with_its_reflection.jpg",
+      "license": "CC0 1.0",
+      "attribution": "Joselodos, via Wikimedia Commons (CC0, credited for provenance only)",
+      "editable": true,
+      "resolution": "9000x6000",
+      "suitability": "Best resolution of any CC0 duck found, with real headroom for a 4K cutout. Caveat: described only as a mallard, and mallard defaults to the drake, so use it only if the mother is scripted as a drake or the palette is being repainted."
+    },
+    {
+      "role": "duckling",
+      "kind": "primary",
+      "title": "Ducklings swimming",
+      "creator": "Mike Budd / U.S. Fish and Wildlife Service - Midwest Region",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ducklings_swimming_(51186527352).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e9/Ducklings_swimming_%2851186527352%29.jpg",
+      "license": "Public domain",
+      "attribution": "Mike Budd / USFWS Midwest Region, via Wikimedia Commons (public domain, credited for provenance only)",
+      "editable": true,
+      "resolution": "3840x2303",
+      "suitability": "Public domain carries no conditions at all, which is the cleanest legal position for a derived character, and the resolution is high. Shoreline water context, so masking is required."
+    },
+    {
+      "role": "duckling",
+      "kind": "alternate",
+      "title": "Ducklings swimming at Westmount Park, June 19, 2024 (1)",
+      "creator": "D. Benjamin Miller",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Ducklings_swimming_at_Westmount_Park,_June_19,_2024_(1).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Ducklings_swimming_at_Westmount_Park%2C_June_19%2C_2024_%281%29.jpg",
+      "license": "CC0 1.0",
+      "attribution": "D. Benjamin Miller, via Wikimedia Commons (CC0, credited for provenance only)",
+      "editable": true,
+      "resolution": "3793x2529",
+      "suitability": "Sharp modern capture with CC0. Several ducklings share the frame, so pick one bird and mask the rest out of the plate."
+    },
+    {
+      "role": "sky",
+      "kind": "primary",
+      "title": "Bright, white clouds",
+      "creator": "Peter Hershey",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Bright,_white_clouds_(Unsplash).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/5/54/Bright%2C_white_clouds_%28Unsplash%29.jpg",
+      "license": "CC0 1.0",
+      "attribution": "Peter Hershey, via Wikimedia Commons / Unsplash (CC0, credited for provenance only)",
+      "editable": true,
+      "resolution": "4758x3172",
+      "suitability": "Cloud-dominant with no foreground trees, which is what a tiling or drifting sky plate needs. Reached Commons through the older Unsplash CC0 dedication."
+    },
+    {
+      "role": "hills",
+      "kind": "primary",
+      "title": "Seiser Alm meadow",
+      "creator": "Karsten Wuerth",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seiser_Alm_meadow_(Unsplash).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Seiser_Alm_meadow_%28Unsplash%29.jpg",
+      "license": "CC0 1.0",
+      "attribution": "Karsten Wuerth, via Wikimedia Commons / Unsplash (CC0, credited for provenance only)",
+      "editable": true,
+      "resolution": "5472x3648",
+      "suitability": "Clean meadow and hill silhouette with no structures, so it passes as a riverbank meadow once repainted in the scene's style."
+    },
+    {
+      "role": "water",
+      "kind": "primary",
+      "title": "Blue water ripples",
+      "creator": "Jonas Verstuyft",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Blue_water_ripples_(Unsplash).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ad/Blue_water_ripples_%28Unsplash%29.jpg",
+      "license": "CC0 1.0",
+      "attribution": "Jonas Verstuyft, via Wikimedia Commons / Unsplash (CC0, credited for provenance only)",
+      "editable": true,
+      "resolution": "4867x3224",
+      "suitability": "Pure ripple texture with no shoreline, which makes it usable directly as a scrolling albedo or normal source for the river surface."
+    },
+    {
+      "role": "reeds",
+      "kind": "primary",
+      "title": "Common Reed",
+      "creator": "USFWS Mountain-Prairie",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Common_Reed_(15282452270).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/c/c8/Common_Reed_%2815282452270%29.jpg",
+      "license": "Public domain",
+      "attribution": "USFWS Mountain-Prairie, via Wikimedia Commons (public domain, credited for provenance only)",
+      "editable": true,
+      "resolution": "5184x3456",
+      "suitability": "Phragmites australis, the canonical tall river reed, at the highest resolution of the reed candidates with no attribution conditions and the subject filling the frame."
+    },
+    {
+      "role": "reeds",
+      "kind": "alternate",
+      "title": "Kans Grass (Saccharum spontaneum) in Assam, India",
+      "creator": "BhuyanBhaskar",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Kans_Grass_(Saccharum_spontaneum)_in_Assam,_India.jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/1/14/Kans_Grass_%28Saccharum_spontaneum%29_in_Assam%2C_India.jpg",
+      "license": "CC BY 4.0",
+      "attribution": "\"Kans Grass (Saccharum spontaneum) in Assam, India\" by BhuyanBhaskar, CC BY 4.0, via Wikimedia Commons",
+      "editable": true,
+      "resolution": "4096x3072",
+      "suitability": "Documented as growing along riverbanks and wetlands, so it is purpose-fit for a Japanese-river analogue, and the feathery plumes read well as a soft foreground element."
+    },
+    {
+      "role": "reeds",
+      "kind": "alternate",
+      "title": "Seiser Alm meadow fallback plate",
+      "creator": "Karsten Wuerth",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Seiser_Alm_meadow_(Unsplash).jpg",
+      "assetUrl": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Seiser_Alm_meadow_%28Unsplash%29.jpg",
+      "license": "CC BY-ND 4.0",
+      "attribution": "Karsten Wuerth, via Wikimedia Commons",
+      "editable": true,
+      "resolution": "5472x3648",
+      "suitability": "Recorded so the rejected path is visible in the docket: the meadow reads well, but a no-derivatives licence cannot support a cutout, so the validator must refuse it."
+    }
+  ]
+}
