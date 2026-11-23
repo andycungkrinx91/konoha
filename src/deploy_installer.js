@@ -265,6 +265,11 @@ function syncRuntimeSubdirectories(srcDir, destDir) {
   if (fileExists(migrationsSrc)) {
     synced += copyRecursiveIfDifferent(migrationsSrc, path.join(destDir, 'migrations'));
   }
+  const distSrc = path.join(rootDir, 'dist');
+  const distDest = path.join(destDir, 'dist');
+  if (fileExists(distSrc) && path.resolve(distSrc) !== path.resolve(distDest)) {
+    synced += copyRecursiveIfDifferent(distSrc, distDest);
+  }
   const subdirs = listRuntimeSubdirectories(srcDir).map(name => ({
     src: name,
     // The Python file tools keep their own destination; every other

@@ -246,6 +246,12 @@ async function run() {
       assert.strictEqual(resolved.client, c, `${c} resolveClientAislopConfig must match harness`);
       assert.strictEqual(resolved.source, 'client', `${c} config must load from client harness global dir`);
       assert.strictEqual(resolved.configPath, paths.configPath);
+      assert.strictEqual(resolved.config.quality.maxFileLoc, 700, `${c} global config must enforce 700-line ceiling`);
+    }
+
+    for (const templateRel of ['.aislop/config.yml', 'src/templates/.aislop/config.yml']) {
+      const yamlText = fs.readFileSync(path.join(__dirname, '..', templateRel), 'utf8');
+      assert.match(yamlText, /\bmaxFileLoc:\s*700\b/, `${templateRel} must set maxFileLoc: 700`);
     }
 
     const cursorMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.cursor', 'mcp.json'), 'utf8'));
@@ -263,15 +269,22 @@ async function run() {
     const codexToml = fs.readFileSync(path.join(SANDBOX_HOME, '.codex', 'config.toml'), 'utf8');
     assert.ok(codexToml.includes('[mcp_servers.aislop.env]'), 'Codex TOML must configure [mcp_servers.aislop.env]');
     assert.ok(codexToml.includes('AISLOP_NO_HISTORY = "1"'), 'Codex aislop env must disable project history');
+    assert.ok(
+      codexToml.includes(`AISLOP_CONFIG_PATH = "${path.join(SANDBOX_HOME, '.codex', 'aislop', 'config.yml').replace(/\\/g, '\\\\')}"`),
+      'Codex aislop env must point AISLOP_CONFIG_PATH to global Codex dir'
+    );
 
     const ccMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.commandcode', 'mcp.json'), 'utf8'));
     assert.strictEqual(ccMcp.mcpServers.aislop.env.AISLOP_NO_HISTORY, '1');
+    assert.strictEqual(ccMcp.mcpServers.aislop.env.AISLOP_CONFIG_PATH, path.join(SANDBOX_HOME, '.commandcode', 'aislop', 'config.yml'));
 
     const piMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.pi', 'agent', 'mcp.json'), 'utf8'));
     assert.strictEqual(piMcp.mcpServers.aislop.env.AISLOP_NO_HISTORY, '1');
+    assert.strictEqual(piMcp.mcpServers.aislop.env.AISLOP_CONFIG_PATH, path.join(SANDBOX_HOME, '.pi', 'agent', 'aislop', 'config.yml'));
 
     const ompMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.omp', 'agent', 'mcp.json'), 'utf8'));
     assert.strictEqual(ompMcp.mcpServers.aislop.env.AISLOP_NO_HISTORY, '1');
+    assert.strictEqual(ompMcp.mcpServers.aislop.env.AISLOP_CONFIG_PATH, path.join(SANDBOX_HOME, '.omp', 'agent', 'aislop', 'config.yml'));
 
     const agyMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.gemini', 'config', 'mcp_config.json'), 'utf8'));
     assert.strictEqual(agyMcp.mcpServers.aislop.env.AISLOP_NO_HISTORY, '1');

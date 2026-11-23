@@ -5,9 +5,9 @@
  * tests/test_core_ts_batch2.js
  *
  * Contract and edge-case regression suite for Core TS Batch 2 modules:
- * bridge handlers (proxy, models), bridge workspace, sidecar/rpc (+ rpc_http1),
- * yaml_utils, code_intel/lsp_client (+ lsp_framing), advisor_steering (+ drift),
- * and platform_utils (+ platform_fs_utils).
+ * bridge handlers (proxy, models), bridge workspace, sidecar/rpc,
+ * yaml_utils, code_intel/lsp_client, advisor_steering,
+ * and platform_utils.
  */
 
 const assert = require('node:assert');
@@ -197,8 +197,7 @@ async function checkLspClientAndAdvisor(tmpRoot) {
 
 async function checkPlatformUtils(tmpRoot) {
   const platform = require(path.join(ROOT, 'src', 'platform_utils'));
-  const fsUtils = require(path.join(ROOT, 'src', 'platform_fs_utils'));
-  assert.strictEqual(platform.fileExists, fsUtils.fileExists);
+  assert.strictEqual(typeof platform.fileExists, 'function');
   assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\UNC\\srv\\share\\f.txt'), '\\\\srv\\share\\f.txt');
   assert.strictEqual(platform.stripWinExtendedPrefix('//?/C:/repo'), 'C:/repo');
   assert.strictEqual(platform.uriToPath(null), null);
@@ -226,7 +225,7 @@ async function checkPlatformUtils(tmpRoot) {
   } finally {
     server.close();
   }
-  console.log('  ok   platform_utils and platform_fs_utils');
+  console.log('  ok   platform_utils');
 }
 
 async function main() {

@@ -277,6 +277,20 @@ function run() {
   assert.strictEqual(read(path.join(noisyAgentsDir, 'sannin.md')), '# user-authored sannin\n',
     'Foreign opencode agent must stay untouched');
 
+  // --- syncRuntimeSubdirectories also keeps compiled dist/ in sync with shims ---
+  const { syncRuntimeSubdirectories } = require('../src/deploy_installer');
+  const mirrorDest = path.join(tmpRoot, 'runtime-mirror');
+  const repoSrc = path.join(__dirname, '..', 'src');
+  syncRuntimeSubdirectories(repoSrc, mirrorDest);
+  assert.ok(
+    fs.existsSync(path.join(mirrorDest, 'dist', 'mcp', 'request_scheduler.js')),
+    'syncRuntimeSubdirectories must mirror dist/ alongside src/ shims'
+  );
+  assert.ok(
+    fs.existsSync(path.join(mirrorDest, 'dist', 'aislop_config.js')),
+    'syncRuntimeSubdirectories must mirror top-level dist/ compiled outputs'
+  );
+
   console.log('✓ Deploy safety: backup strategy, SOUL managed block, agent & rule conflict parking verified.');
 }
 

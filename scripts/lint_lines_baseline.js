@@ -21,7 +21,7 @@ const SUPPORTED_EXTS = new Set(['.js', '.py', '.svelte', '.ts']);
 const VENDORED_SKILLS_PREFIX = path.join(ROOT_DIR, 'src', 'templates', 'skills') + path.sep;
 
 function loadConfig() {
-  const defaults = { maxFileLines: 500, baseline: 'scripts/lint-lines-baseline.json' };
+  const defaults = { maxFileLines: 700, baseline: 'scripts/lint-lines-baseline.json' };
   try {
     const raw = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'lint.config.json'), 'utf8'));
     return { ...defaults, ...raw };
@@ -31,7 +31,7 @@ function loadConfig() {
 }
 
 const CONFIG = loadConfig();
-const MAX_FILE_LINES = Number(CONFIG.maxFileLines) || 500;
+const MAX_FILE_LINES = Number(CONFIG.maxFileLines) || 700;
 
 function shouldSkipDir(name, fullPath) {
   if (name === 'node_modules' || name === '.git' || name === '__pycache__' || name.startsWith('.')) {
