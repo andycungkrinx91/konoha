@@ -25,7 +25,7 @@ const SOURCES = {
   runtimeLifecycle: path.join(ROOT, 'bin', 'lib', 'runtime_lifecycle.js'),
   uiBuild: path.join(ROOT, 'bin', 'lib', 'ui_build.js'),
   extension: path.join(ROOT, 'bin', 'lib', 'extension.js'),
-  rtkInstaller: path.join(ROOT, 'src', 'rtk_installer.js'),
+  rtkInstaller: path.join(ROOT, 'src', 'rtk_installer.ts'),
   skillManager: path.join(ROOT, 'src', 'skill_manager.js'),
   skillsController: path.join(ROOT, 'src', 'web', 'controllers', 'skills_controller.js')
 };
