@@ -18,7 +18,7 @@ const ROOT = path.resolve(__dirname, '..');
 const runner = require(path.join(ROOT, 'src/mcp/memory_subagent_runner'));
 const { getCanonicalAgentNames } = require(path.join(ROOT, 'src/canonical_agents'));
 
-const runnerSource = fs.readFileSync(path.join(ROOT, 'src/mcp/memory_subagent_runner.js'), 'utf8');
+const runnerSource = fs.readFileSync(path.join(ROOT, 'src/mcp/memory_subagent_runner.ts'), 'utf8');
 const agentTemplate = fs.readFileSync(path.join(ROOT, 'src/templates/agents.yaml'), 'utf8');
 const chuninSkill = fs.readFileSync(path.join(ROOT, 'src/templates/skills/chunin-skill/SKILL.md'), 'utf8');
 
