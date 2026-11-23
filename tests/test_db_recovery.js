@@ -632,8 +632,11 @@ console.log('10. Verifying atomic rollback, WAL/SHM sidecars, staging cleanup, a
 // Source invariants for the salvage engine: no shell execution, constrained SQLite.
 {
   const recSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'db_recovery.js'), 'utf8');
-  const salvageSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'db_recovery_salvage.js'), 'utf8');
-  for (const [label, src] of [['src/db_recovery.js', recSrc], ['src/db_recovery_salvage.js', salvageSrc]]) {
+  const salvageImpl = fs.existsSync(path.join(__dirname, '..', 'src', 'db_recovery_salvage.ts'))
+    ? 'db_recovery_salvage.ts'
+    : 'db_recovery_salvage.js';
+  const salvageSrc = fs.readFileSync(path.join(__dirname, '..', 'src', salvageImpl), 'utf8');
+  for (const [label, src] of [['src/db_recovery.js', recSrc], [`src/${salvageImpl}`, salvageSrc]]) {
     assert.ok(!src.includes("require('child_process')") && !src.includes('require("child_process")'), `${label} must not import child_process`);
     assert.ok(!/\bexecSync\s*\(/.test(src), `${label} must not invoke execSync`);
     assert.ok(!/\bspawnSync\s*\(/.test(src), `${label} must not invoke spawnSync`);

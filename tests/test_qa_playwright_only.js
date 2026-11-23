@@ -106,7 +106,10 @@ const runnerImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automati
   : 'qa_runner.js';
 const runnerSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', runnerImpl), 'utf8');
 const toolsSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_tools.js'), 'utf8');
-const codifySource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_codify.js'), 'utf8');
+const codifyImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_codify.ts'))
+  ? 'qa_codify.ts'
+  : 'qa_codify.js';
+const codifySource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', codifyImpl), 'utf8');
 
 assert.ok(
   runnerSource.includes('...PLAYWRIGHT_ARTIFACT_ARGS'),
