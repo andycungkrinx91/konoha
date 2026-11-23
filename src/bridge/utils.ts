@@ -17,7 +17,11 @@ let vscode: VscodeLike | undefined;
 try {
   vscode = require('vscode') as VscodeLike;
 } catch {
-  /* intentional best-effort fallback: failure here must never crash the runtime */
+  try {
+    vscode = require('./vscode-mock') as VscodeLike;
+  } catch {
+    /* intentional best-effort fallback: failure here must never crash the runtime */
+  }
 }
 
 export interface BridgeOutputChannel {
@@ -129,8 +133,8 @@ function log(ctx: BridgeUiContext, msg: unknown, isError = false): void {
   if (isError) console.error(`[ag-bridge] ${safeMsg}`);
 
   // Write to temporary global disk if verbose Request Logging is enabled in settings (for deep debugging)
-  const config = (vscode as VscodeLike).workspace.getConfiguration('agLocalBridge');
-  if (config.get('logRequests', false)) {
+  const config = vscode?.workspace?.getConfiguration?.('agLocalBridge');
+  if (config?.get('logRequests', false)) {
     const logFilePath = path.join(os.tmpdir(), 'ag-local-bridge.log');
     _safeAppendPrivateLog(logFilePath, `[${ts}] ${safeMsg}\n`);
   }
@@ -168,8 +172,8 @@ function _writeVerbosePayloadLog(fullContent: unknown): void {
 
 /** Log only when agLocalBridge.logRequests is enabled (verbose/debug output) */
 function verboseLog(ctx: BridgeUiContext, msg: unknown, fullContent: unknown = null): void {
-  const config = (vscode as VscodeLike).workspace.getConfiguration('agLocalBridge');
-  if (!config.get('logRequests', false)) return;
+  const config = vscode?.workspace?.getConfiguration?.('agLocalBridge');
+  if (!config?.get('logRequests', false)) return;
   log(ctx, msg);
   _writeVerbosePayloadLog(fullContent);
 }
@@ -193,7 +197,9 @@ function updateStatusBar(ctx: BridgeUiContext, running: boolean, port?: number):
     ? rgbToHex(BRAND_COLORS.green.r, BRAND_COLORS.green.g, BRAND_COLORS.green.b)
     : rgbToHex(BRAND_COLORS.red.r, BRAND_COLORS.red.g, BRAND_COLORS.red.b);
   ctx.statusBarItem.text = running ? `$(radio-tower) AG Bridge :${port}` : '$(warning) AG Bridge OFF';
-  ctx.statusBarItem.backgroundColor = running ? undefined : new (vscode as VscodeLike).ThemeColor('statusBarItem.warningBackground');
+  ctx.statusBarItem.backgroundColor = running || !vscode?.ThemeColor
+    ? undefined
+    : new vscode.ThemeColor('statusBarItem.warningBackground');
   ctx.statusBarItem.foregroundColor = running ? color : undefined;
   ctx.statusBarItem.show();
 }

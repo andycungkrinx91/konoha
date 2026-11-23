@@ -90,14 +90,17 @@ function run() {
 
   // --- indexing/parsing never spawns processes or opens private DBs -------
   const codeIntelDir = path.join(__dirname, '..', 'src', 'code_intel');
-  for (const file of fs.readdirSync(codeIntelDir).filter((f) => f.endsWith('.js'))) {
+  for (const file of fs.readdirSync(codeIntelDir).filter((f) => f.endsWith('.js') || f.endsWith('.ts'))) {
     const body = fs.readFileSync(path.join(codeIntelDir, file), 'utf8');
     assert.ok(!/new\s+DatabaseSync\s*\(/.test(body), `${file} must not open its own SQLite handle; go through src/db.js`);
     assert.ok(!/generateDeterministicVector/.test(body), `${file} must not reach for hash-derived vectors`);
-    if (file === 'lsp_client.js') {
-      assert.ok(/shell:\s*false/.test(body), 'lsp_client.js must pass shell: false when spawning an LSP binary');
-      assert.ok(!/shell:\s*true/.test(body), 'lsp_client.js must never enable a shell');
-      assert.ok(!/\b(exec|execSync|execFile|spawnSync)\b/.test(body), 'lsp_client.js must only spawn stdio JSON-RPC clients');
+    if (file === 'lsp_client.ts') {
+      assert.ok(/shell:\s*false/.test(body), 'lsp_client.ts must pass shell: false when spawning an LSP binary');
+      assert.ok(!/shell:\s*true/.test(body), 'lsp_client.ts must never enable a shell');
+      assert.ok(!/\b(exec|execSync|execFile|spawnSync)\b/.test(body), 'lsp_client.ts must only spawn stdio JSON-RPC clients');
+    } else if (file === 'lsp_client.js') {
+      assert.ok(body.includes('Compiled-output shim'), 'lsp_client.js must remain a thin compiled-output shim');
+      assert.ok(!/child_process/.test(body), 'lsp_client.js shim must not import child_process');
     } else {
       assert.ok(!/child_process/.test(body), `${file} must not spawn a process; nothing in the analyzed repo may run`);
     }

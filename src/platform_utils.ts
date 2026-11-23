@@ -1,0 +1,353 @@
+/**
+ * Cross-platform helpers shared by CLI, MCP managers, and file tools.
+ */
+
+import { execSync, spawnSync } from 'node:child_process';
+import * as net from 'node:net';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import {
+  IS_WIN,
+  SafeSymlinkResult,
+  clearFileStatCache,
+  ensureDir,
+  expandUser,
+  fileExists,
+  fileExistsCached,
+  normPath,
+  normalizePath,
+  safeSymlink,
+  stripWinExtendedPrefix,
+  uriToPath
+} from './platform_fs_utils';
+
+export type { SafeSymlinkResult };
+
+export interface CommandSpecObject {
+  executable: string;
+  prefixArgs?: string[];
+}
+
+export interface NormalizedCommand<E = unknown> {
+  executable: E;
+  prefixArgs: string[];
+}
+
+function detectPython(): string | null {
+  const candidates = IS_WIN
+    ? [{ command: 'py', args: ['-3'] }, { command: 'py', args: [] }, { command: 'python3', args: [] }, { command: 'python', args: [] }]
+    : [{ command: 'python3', args: [] }, { command: 'python', args: [] }];
+  for (const candidate of candidates) {
+    try {
+      const res = spawnSync(candidate.command, [...candidate.args, '--version'], {
+        encoding: 'utf-8',
+        shell: false,
+        windowsHide: true
+      });
+      const version = `${res.stdout || ''}${res.stderr || ''}`;
+      if (res.status === 0 && version.includes('Python 3')) {
+        return candidate.args.length > 0 ? `${candidate.command} ${candidate.args.join(' ')}` : candidate.command;
+      }
+    } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  }
+  return null;
+}
+
+function detectPythonOrDefault(): string {
+  return detectPython() || (IS_WIN ? 'python' : 'python3');
+}
+
+function normalizeCommand(command: string | readonly unknown[] | CommandSpecObject): NormalizedCommand<string>;
+function normalizeCommand(command: unknown): NormalizedCommand<unknown>;
+function normalizeCommand(command: unknown): NormalizedCommand<unknown> {
+  if (Array.isArray(command)) {
+    return {
+      executable: typeof command[0] === 'string' ? command[0] : String(command[0] ?? ''),
+      prefixArgs: command.slice(1).map((v) => String(v))
+    };
+  }
+  if (command && typeof command === 'object' && 'executable' in command) {
+    const spec = command as { executable?: unknown; prefixArgs?: unknown };
+    if (spec.executable) {
+      return {
+        executable: String(spec.executable),
+        prefixArgs: Array.isArray(spec.prefixArgs) ? spec.prefixArgs.map((v) => String(v)) : []
+      };
+    }
+  }
+  if (typeof command !== 'string') {
+    return { executable: command, prefixArgs: [] };
+  }
+  const trimmed = command.trim();
+  if (!trimmed) return { executable: '', prefixArgs: [] };
+  if (trimmed.startsWith('[')) {
+    try {
+      return normalizeCommand(JSON.parse(trimmed));
+    } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+  }
+  if (fileExistsCached(trimmed)) {
+    return { executable: trimmed, prefixArgs: [] };
+  }
+  if (trimmed.startsWith('"')) {
+    const nextQuote = trimmed.indexOf('"', 1);
+    if (nextQuote !== -1) {
+      const exe = trimmed.slice(1, nextQuote);
+      const rest = trimmed.slice(nextQuote + 1).trim();
+      const prefixArgs = rest ? rest.split(/\s+/) : [];
+      return { executable: exe, prefixArgs };
+    }
+  }
+  const parts = trimmed.split(/\s+/);
+  if (parts.length > 1) {
+    return { executable: parts[0], prefixArgs: parts.slice(1) };
+  }
+  return { executable: trimmed, prefixArgs: [] };
+}
+
+function getUvCommand(): string {
+  try {
+    const result = spawnSync('uv', ['--version'], { stdio: 'ignore', windowsHide: true });
+    if (result.status === 0) return 'uv';
+  } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+
+  const home = os.homedir();
+  const localPaths = IS_WIN
+    ? [
+        path.join(home, '.local', 'bin', 'uv.exe'),
+        path.join(process.env.LOCALAPPDATA || '', 'programs', 'uv', 'uv.exe')
+      ]
+    : [
+        path.join(home, '.local', 'bin', 'uv'),
+        path.join(home, '.cargo', 'bin', 'uv'),
+        '/usr/local/bin/uv',
+        '/usr/bin/uv'
+      ];
+
+  for (const p of localPaths) {
+    if (p && fileExists(p)) {
+      try {
+        const result = spawnSync(p, ['--version'], { stdio: 'ignore', windowsHide: true });
+        if (result.status !== 0) throw new Error('uv probe failed');
+        return p;
+      } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+    }
+  }
+  return 'uv';
+}
+
+function isCommandAvailable(cmd: string): boolean {
+  const probe = IS_WIN ? 'where.exe' : 'which';
+  try {
+    const run = spawnSync(probe, [cmd], {
+      encoding: 'utf-8',
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    return run.status === 0 && Boolean((run.stdout || '').trim());
+  } catch {
+    return false;
+  }
+}
+
+function ensureUserBinInPath(): void {
+  const home = os.homedir();
+  const extraPaths = IS_WIN
+    ? [
+        path.join(home, '.local', 'bin'),
+        path.join(home, '.cargo', 'bin'),
+        path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk')
+      ]
+    : [
+        path.join(home, '.local', 'bin'),
+        path.join(home, '.cargo', 'bin'),
+        '/usr/local/bin',
+        '/opt/homebrew/bin'
+      ];
+
+  const currentParts = (process.env.PATH || '').split(path.delimiter);
+  const toAdd = extraPaths.filter((p) => fileExists(p) && !currentParts.includes(p));
+  if (toAdd.length > 0) {
+    process.env.PATH = [...toAdd, process.env.PATH || ''].filter(Boolean).join(path.delimiter);
+  }
+}
+
+// Automatically ensure user bin paths are in PATH upon importing platform_utils
+ensureUserBinInPath();
+
+function getRtkCommand(): string | null {
+  ensureUserBinInPath();
+  try {
+    const result = spawnSync('rtk', ['--version'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
+    if (result.status === 0) return 'rtk';
+  } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+
+  const home = os.homedir();
+  const localPaths = IS_WIN
+    ? [
+        path.join(home, '.local', 'bin', 'rtk.exe'),
+        path.join(home, '.cargo', 'bin', 'rtk.exe'),
+        path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk', 'rtk.exe')
+      ]
+    : [
+        path.join(home, '.local', 'bin', 'rtk'),
+        path.join(home, '.cargo', 'bin', 'rtk'),
+        '/usr/local/bin',
+        '/usr/bin/rtk',
+        '/opt/homebrew/bin/rtk'
+      ];
+
+  for (const p of localPaths) {
+    if (p && fileExists(p)) {
+      try {
+        const result = spawnSync(p, ['--version'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
+        if (result.status === 0) return p;
+      } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+    }
+  }
+  return null;
+}
+
+function isRtkInstalled(): boolean {
+  return getRtkCommand() !== null;
+}
+
+function checkPortActive(port: number | string, host = '127.0.0.1'): Promise<boolean> {
+  const targetPort = typeof port === 'number' ? Math.trunc(port) : parseInt(port, 10);
+  if (Number.isNaN(targetPort) || targetPort < 1 || targetPort > 65535) {
+    return Promise.resolve(false);
+  }
+  const targetHost = (host === 'localhost' || host === '127.0.0.1' || host === '::1') ? host : '127.0.0.1';
+  return new Promise((resolve) => {
+    const socket = new net.Socket();
+    socket.setTimeout(400);
+    socket.once('connect', () => {
+      socket.destroy();
+      resolve(true);
+    });
+    socket.once('timeout', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.once('error', () => {
+      socket.destroy();
+      resolve(false);
+    });
+    socket.connect(targetPort, targetHost);
+  });
+}
+
+function _getPidsOnPortWindows(port: number, pids: Set<number>): void {
+  try {
+    const out = execSync(`netstat -ano | findstr :${port}`, { encoding: 'utf8', windowsHide: true });
+    for (const line of out.split('\n')) {
+      const parts = line.trim().split(/\s+/);
+      if (parts.length >= 5 && parts[1] && parts[1].includes(`:${port}`)) {
+        const pid = parseInt(parts[parts.length - 1], 10);
+        if (Number.isFinite(pid) && pid > 0) pids.add(pid);
+      }
+    }
+  } catch { /* intentional best-effort fallback */ }
+}
+
+function _parseNumericPids(rawOutput: string, pids: Set<number>): void {
+  for (const part of rawOutput.trim().split(/\s+/)) {
+    const pid = parseInt(part.trim(), 10);
+    if (Number.isFinite(pid) && pid > 0) pids.add(pid);
+  }
+}
+
+function _getPidsOnPortUnix(port: number, pids: Set<number>): void {
+  try {
+    const out = execSync(`lsof -ti :${port}`, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    _parseNumericPids(out, pids);
+  } catch { /* intentional best-effort fallback */ }
+
+  if (pids.size === 0) {
+    try {
+      const out = execSync(`fuser ${port}/tcp 2>/dev/null`, { encoding: 'utf8' });
+      _parseNumericPids(out, pids);
+    } catch { /* intentional best-effort fallback */ }
+  }
+
+  if (pids.size === 0) {
+    try {
+      const out = execSync('pgrep -f "file_tools_mcp.js"', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+      _parseNumericPids(out, pids);
+    } catch { /* intentional best-effort fallback */ }
+  }
+}
+
+function getPidsOnPort(port: number): number[] {
+  const pids = new Set<number>();
+  if (IS_WIN) {
+    _getPidsOnPortWindows(port, pids);
+  } else {
+    _getPidsOnPortUnix(port, pids);
+  }
+  return Array.from(pids);
+}
+
+function _killSinglePid(pid: number, signal: NodeJS.Signals = 'SIGTERM'): void {
+  try {
+    if (IS_WIN) {
+      execSync(`taskkill /F /PID ${pid}`, { stdio: 'ignore', windowsHide: true });
+    } else {
+      process.kill(pid, signal);
+    }
+  } catch { /* intentional best-effort fallback */ }
+}
+
+async function killProcessOnPort(port: number): Promise<boolean> {
+  if (!port || typeof port !== 'number') return false;
+
+  const pids = getPidsOnPort(port);
+  for (const pid of pids) {
+    _killSinglePid(pid, 'SIGTERM');
+  }
+
+  for (let i = 0; i < 8; i++) {
+    await new Promise((r) => setTimeout(r, 100));
+    if (!(await checkPortActive(port))) {
+      return true;
+    }
+  }
+
+  if (!IS_WIN) {
+    const remainingPids = getPidsOnPort(port);
+    for (const pid of remainingPids) {
+      _killSinglePid(pid, 'SIGKILL');
+    }
+    try {
+      execSync('pkill -9 -f "file_tools_mcp.js"', { stdio: 'ignore' });
+    } catch { /* intentional best-effort fallback */ }
+
+    await new Promise((r) => setTimeout(r, 200));
+    return !(await checkPortActive(port));
+  }
+
+  return !(await checkPortActive(port));
+}
+
+export {
+  IS_WIN,
+  fileExists,
+  fileExistsCached,
+  clearFileStatCache,
+  ensureDir,
+  checkPortActive,
+  killProcessOnPort,
+  stripWinExtendedPrefix,
+  normPath,
+  normalizePath,
+  safeSymlink,
+  expandUser,
+  uriToPath,
+  detectPython,
+  getUvCommand,
+  getRtkCommand,
+  isRtkInstalled,
+  ensureUserBinInPath,
+  isCommandAvailable,
+  detectPythonOrDefault,
+  normalizeCommand
+};
