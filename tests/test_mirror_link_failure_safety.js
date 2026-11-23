@@ -52,6 +52,7 @@ function testFailurePreservesCopies() {
   };
   try {
     delete require.cache[require.resolve(path.join(ROOT, 'src', 'deploy_installer.js'))];
+    try { delete require.cache[require.resolve(path.join(ROOT, 'dist', 'deploy_installer.js'))]; } catch (_) {}
     const installer = require(path.join(ROOT, 'src', 'deploy_installer.js'));
     const linkedSubdirs = installer.ensureMirroredSubdirLinks(dest);
     const linkedRoots = installer.ensureMirroredRootFileLinks(dest);
@@ -61,6 +62,7 @@ function testFailurePreservesCopies() {
   } finally {
     fs.symlinkSync = realSymlink;
     delete require.cache[require.resolve(path.join(ROOT, 'src', 'deploy_installer.js'))];
+    try { delete require.cache[require.resolve(path.join(ROOT, 'dist', 'deploy_installer.js'))]; } catch (_) {}
   }
 
   assert.ok(fs.existsSync(serverJs), 'a refused symlink deleted server.js, a golden-seed sentinel');

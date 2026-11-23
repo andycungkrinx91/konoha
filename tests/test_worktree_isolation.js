@@ -575,7 +575,7 @@ async function run() {
     // (o) merge path must not use checkout/stash/reset on the main worktree
     // ------------------------------------------------------------------
     {
-      const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'mcp', 'worktree_isolation.js'), 'utf8');
+      const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'mcp', 'worktree_isolation.ts'), 'utf8');
       const mergeFn = src.slice(src.indexOf('function mergeAgentWorktree'), src.indexOf('function removeAgentWorktree'));
       for (const forbidden of ["'stash'", "'checkout'", "'reset'", "'restore'", "'clean'"]) {
         assert.ok(!mergeFn.includes(forbidden), `mergeAgentWorktree must not invoke ${forbidden}`);

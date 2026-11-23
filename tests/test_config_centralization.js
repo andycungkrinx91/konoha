@@ -178,7 +178,7 @@ function check() {
     ['src/bridge/gateway.js', /=\s*19999\)/, '19999'],
     ['src/bridge/tool_payload.ts', /=\s*24000;/, 'DEFAULT_MAX_TOOL_OUTPUT_CHARS literal'],
     ['src/mcp/three_asset/model_router.js', /:20128\//, '20128'],
-    ['src/mcp/three_asset/blender_installer.js', /=\s*['"`]https:\/\/download\.blender\.org/, 'blender release index'],
+    ['src/mcp/three_asset/blender_installer.ts', /=\s*['"`]https:\/\/download\.blender\.org/, 'blender release index'],
     ['src/mcp/web_search.js', /['"`]https:\/\/(?:html\.)?duckduckgo\.com/, 'duckduckgo endpoint'],
     ['src/mcp/build_spec.js', /['"`]https:\/\/www\.tasteskill\.dev/, 'taste-skill docs URL'],
     ['src/skill_manager.js', /['"`]https:\/\/skills\.sh\/api\/search/, 'skills registry URL'],
@@ -198,11 +198,11 @@ function check() {
     ['src/telegram/poller.js', /['"`]https:\/\/api\.telegram\.org/, 'telegram API base'],
     ['src/telegram/notifier.js', /['"`]https:\/\/api\.telegram\.org/, 'telegram API base'],
     ['src/bridge/handlers/openai.ts', /['"`]https:\/\/api\.openai\.com/, 'openai base URL'],
-    ['src/mcp/three_asset/blender_installer.js', /['"`]https:\/\/pypi\.org/, 'pypi JSON endpoint'],
+    ['src/mcp/three_asset/blender_installer.ts', /['"`]https:\/\/pypi\.org/, 'pypi JSON endpoint'],
     ['bin/lib/extension.js', /https:\/\/astral\.sh/, 'uv installer URL'],
     ['bin/commands/upgrade.js', /https:\/\/registry\.npmjs\.org/, 'npm registry URL'],
     ['src/provider_sources.ts', /=\s*1200;/, 'PROBE_TIMEOUT_MS literal'],
-    ['src/mcp/worktree_isolation.js', /=\s*30000;/, 'GIT_TIMEOUT_MS literal'],
+    ['src/mcp/worktree_isolation.ts', /=\s*30000;/, 'GIT_TIMEOUT_MS literal'],
     ['src/mcp/workflow_common.js', /=\s*180000;/, 'AISLOP_GATE_TIMEOUT_MS literal'],
     ['src/mcp/workflow_common.js', /=\s*98;/, 'MINIMUM_CONFIDENCE literal']
   ];
