@@ -2,7 +2,7 @@
   "name": "@konoha/contracts",
   "version": "0.0.0",
   "private": true,
-  "description": "Runtime-free ports and DTOs shared by the MCP adapter, the HTTP surface and the CLI.",
+  "description": "Runtime-free ports and DTOs shared by the MCP adapter, the Web UI, the harness-invoked CLI and the Phase P6 NestJS backend.",
   "license": "Apache-2.0",
   "types": "src/index.ts",
   "files": [

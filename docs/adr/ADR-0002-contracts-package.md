@@ -7,9 +7,12 @@
 ## Context
 
 Two goals from issue #37 depend on the same artefact: a TypeScript-capable
-domain, and a plain composition root. Both need types that outlive the
-current CommonJS runtime — ports (interfaces) and DTOs that the MCP adapter, the
-HTTP surface and the CLI all agree on.
+domain, and a NestJS-ready composition root. Three services work alongside each
+other: the CLI (invoked by the coding harness to trigger calls into the NestJS
+backend), the Web UI (`apps/web/`), and the Phase P6 NestJS backend serving both.
+All three need types that outlive the current CommonJS runtime — ports
+(interfaces) and DTOs that the MCP adapter, the HTTP surface, the CLI and a
+future NestJS provider all agree on.
 
 Today those shapes live implicitly inside `src/` modules as JSDoc, and every
 consumer reaches into the implementation to get them. That is why `mcp` and
@@ -54,8 +57,9 @@ graph.
 ## Consequences
 
 - The domain can be migrated to TypeScript package by package without a second
-  move of its types, and a class-based adapter later satisfies an existing
-  interface instead of defining a new one.
+  move of its types, and a NestJS `@Injectable()` backend service later
+  satisfies an existing interface instead of defining a new one while serving
+  both CLI/harness triggers and the Web UI.
 - Breaking the `mcp <-> workflow` cycle becomes mechanical: `mcp` receives a
   `WorkflowPort` from the composition root rather than requiring `workflow`.
 - One more package to keep in sync during Phase 1. Accepted: the alternative is
