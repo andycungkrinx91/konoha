@@ -64,6 +64,7 @@ export function planContactSheet(
     rows,
     intervalSeconds: interval,
     tileWidth,
+    fps,
     frames: [...frames.values()].sort((a, b) => a.frame - b.frame)
   };
 }

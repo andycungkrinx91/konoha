@@ -75,6 +75,8 @@ export interface ContactSheetPlan {
   readonly rows: number;
   readonly intervalSeconds: number;
   readonly tileWidth: number;
+  /** Frame rate the plan's frame indices were computed at. */
+  readonly fps: number;
   readonly frames: readonly ContactSheetFrame[];
 }
 

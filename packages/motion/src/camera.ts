@@ -154,19 +154,34 @@ export function validateGlide(track: CameraTrack, epsilon = 1e-6): GlideReport {
  * Each consecutive pair becomes one segment, so the waypoint list a director
  * writes is the whole choreography.
  */
+function poseFromWaypoint(waypoint: readonly [number, Vec3, Vec3, number?, number?]): CameraPose {
+  return {
+    position: waypoint[1],
+    target: waypoint[2],
+    ...(waypoint[3] === undefined ? {} : { fov: waypoint[3] }),
+    ...(waypoint[4] === undefined ? {} : { roll: waypoint[4] })
+  };
+}
+
+/**
+ * Build a track from the prototype's waypoint shape: `[[t, position, target], ...]`.
+ * Each consecutive pair becomes one segment, so the waypoint list a director
+ * writes is the whole choreography. A waypoint may carry `fov` and `roll` as its
+ * fourth and fifth elements; omitted values interpolate from the defaults.
+ */
 export function trackFromWaypoints(
-  waypoints: readonly (readonly [number, Vec3, Vec3])[],
+  waypoints: readonly (readonly [number, Vec3, Vec3, number?, number?])[],
   options: { fps?: number; impacts?: CameraTrack['impacts'] } = {}
 ): CameraTrack {
   const segments: CameraSegment[] = [];
   for (let index = 1; index < waypoints.length; index += 1) {
-    const previous = waypoints[index - 1] as readonly [number, Vec3, Vec3];
-    const current = waypoints[index] as readonly [number, Vec3, Vec3];
+    const previous = waypoints[index - 1] as readonly [number, Vec3, Vec3, number?, number?];
+    const current = waypoints[index] as readonly [number, Vec3, Vec3, number?, number?];
     segments.push({
       start: previous[0],
       end: current[0],
-      from: { position: previous[1], target: previous[2] },
-      to: { position: current[1], target: current[2] }
+      from: poseFromWaypoint(previous),
+      to: poseFromWaypoint(current)
     });
   }
   const last = waypoints[waypoints.length - 1];
