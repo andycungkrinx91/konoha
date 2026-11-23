@@ -182,7 +182,7 @@ function check() {
     ['src/mcp/web_search.js', /['"`]https:\/\/(?:html\.)?duckduckgo\.com/, 'duckduckgo endpoint'],
     ['src/mcp/build_spec.js', /['"`]https:\/\/www\.tasteskill\.dev/, 'taste-skill docs URL'],
     ['src/skill_manager.js', /['"`]https:\/\/skills\.sh\/api\/search/, 'skills registry URL'],
-    ['src/auth.js', /12 \* 60 \* 60 \* 1000/, 'session TTL literal'],
+    ['src/auth.ts', /12 \* 60 \* 60 \* 1000/, 'session TTL literal'],
     ['src/web_server.js', /12 \* 60 \* 60 \* 1000/, 'web token TTL literal'],
     ['bin/commands/bridge.js', /(?<!\d)1313(?!\d)/, '1313'],
     ['src/rtk_installer.ts', /['"`]https:\/\/github\.com\/rtk-ai/, 'rtk install repo'],

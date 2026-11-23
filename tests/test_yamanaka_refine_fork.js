@@ -300,7 +300,7 @@ async function runTests() {
   assert.ok(/function applyRefineIntent/.test(applyBody), 'applyRefineIntent must exist on disk');
   assert.ok(!/parseDslOrJson/.test(applyBody), 'applyRefineIntent must not parse DSL back into a spec');
   assert.ok(/applyIntentToSpec/.test(applyBody), 'applyRefineIntent must clone-and-patch via applyIntentToSpec');
-  assert.ok(/structuredClone/.test(fs.readFileSync(require.resolve('../src/mcp/three_asset/refine_dsl'), 'utf8')), 'applyIntentToSpec must clone the parent spec');
+  assert.ok(/structuredClone/.test(fs.readFileSync(path.resolve(__dirname, '../src/mcp/three_asset/refine_dsl.ts'), 'utf8')), 'applyIntentToSpec must clone the parent spec');
   const graphSource = fs.readFileSync(graphModulePath, 'utf8');
   assert.ok(!/\.addEdge\('object_brief', 'refine_request'\)/.test(graphSource), 'object_brief must not feed refine_request');
   assert.ok(!/\.addEdge\('refine_request', 'synthesize_dsl'\)/.test(graphSource), 'refine_request must not feed synthesize_dsl');
