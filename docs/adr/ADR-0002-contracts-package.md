@@ -7,12 +7,30 @@
 ## Context
 
 Two goals from issue #37 depend on the same artefact: a TypeScript-capable
-domain, and a NestJS-ready composition root. Three services work alongside each
-other: the CLI (invoked by the coding harness to trigger calls into the NestJS
-backend), the Web UI (`apps/web/`), and the Phase P6 NestJS backend serving both.
-All three need types that outlive the current CommonJS runtime — ports
-(interfaces) and DTOs that the MCP adapter, the HTTP surface, the CLI and a
-future NestJS provider all agree on.
+domain, and an OpenBot-mirrored Dual-Mode / Dual-Transport architecture with a
+NestJS-ready composition root:
+
+- **Primary Runner — Pure TypeScript Core / CLI / `stdio` MCP (`src/` + `bin/`):**
+  Self-contained engine on the local harness machine supporting ultra-fast
+  `stdio` MCP (`<5-30ms`) and local CLI/harness calls for file tools, AST/code
+  intel, skills, and local subagent delegation with zero HTTP overhead when
+  NestJS is disabled.
+- **Optional HTTP Daemon — NestJS Backend (`apps/api`, Phase P6, enable/disable):**
+  When enabled in full daemon mode ("11-12 like OpenBot"), mirrors OpenBot
+  Server as a persistent daemon (managing the 9-agent roster, states, isolated
+  workspaces + shared folder, single-writer SQLite, warm ONNX embeddings,
+  Bridge provider gateway, routines/scheduler, HITL waits, async per-agent
+  turn/message queue + steer, Process Supervisor child kill-trees, and live
+  SSE/WS Web UI streaming) while exposing the **same shared TypeScript MCP
+  tools over reusable HTTP / Streamable-HTTP endpoints** (`/mcp` /
+  `/api/v1/mcp/tools/:toolName`) alongside the Web UI (`apps/web/`), LLM Bridge
+  proxy, 2D/3D GPU generators, and AI detectors without touching local folders on
+  remote client machines.
+
+All entrypoints need types and tool contracts (`ToolRegistryPort`,
+`TaskRepository`, `GatePort`, `WorkflowPort`, `SkillIndex`, `DbPort`) that
+outlive CommonJS shims — shared once between superfast `stdio` MCP, the CLI,
+the HTTP / Streamable-HTTP NestJS surface, and the Web UI.
 
 Today those shapes live implicitly inside `src/` modules as JSDoc, and every
 consumer reaches into the implementation to get them. That is why `mcp` and
@@ -39,8 +57,8 @@ graph.
   the CommonJS runtime through declaration files, so the current code and the
   future domain share one definition. Nothing else in the tree converts yet.
 - **Every port lives here.** A port is an `interface` describing what a bounded
-  context needs, not how it is obtained. `TaskRepository`, `GatePort`,
-  `WorkflowPort`, `SkillIndex` and their DTOs.
+  context needs, not how it is obtained: `ToolRegistryPort`, `TaskRepository`,
+  `GatePort`, `WorkflowPort`, `SkillIndex`, `DbPort` and their DTOs.
 - **Ownership of change.** A contract change is a cross-context event. It is
   reviewed as an interface change, never as an implementation detail.
 
@@ -57,9 +75,11 @@ graph.
 ## Consequences
 
 - The domain can be migrated to TypeScript package by package without a second
-  move of its types, and a NestJS `@Injectable()` backend service later
-  satisfies an existing interface instead of defining a new one while serving
-  both CLI/harness triggers and the Web UI.
+  move of its types, and an optional enable/disable OpenBot-mirrored NestJS
+  `@Injectable()` daemon later satisfies an existing interface instead of
+  defining a new one while serving reusable HTTP / Streamable-HTTP MCP endpoints,
+  Bridge proxy, 2D/3D jobs, AI detectors, and the Web UI alongside the primary
+  superfast `stdio` TypeScript CLI/MCP runner.
 - Breaking the `mcp <-> workflow` cycle becomes mechanical: `mcp` receives a
   `WorkflowPort` from the composition root rather than requiring `workflow`.
 - One more package to keep in sync during Phase 1. Accepted: the alternative is
