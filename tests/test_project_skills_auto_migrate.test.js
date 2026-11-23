@@ -128,4 +128,20 @@ Reference instructions for project ops deployment.
     const detected = ssp.autoDetectSkills(linkDir);
     assert.deepStrictEqual(detected, ['real-local-skill'], `Expected only real-local-skill, got ${JSON.stringify(detected)}`);
   });
+
+  test('5. Avoids overwriting identical project skills across .agents/skills and .claude/skills', () => {
+    const ssp = require('../src/mcp/skills_search_project');
+    const sharedBody = '---\nname: shared-local-dup\n---\n# Identical Across Harnesses\n';
+    const agentsSkill = path.join(tmpProjectDir, '.agents', 'skills', 'shared-local-dup');
+    const claudeSkill = path.join(tmpProjectDir, '.claude', 'skills', 'shared-local-dup');
+    fs.mkdirSync(agentsSkill, { recursive: true });
+    fs.mkdirSync(claudeSkill, { recursive: true });
+    fs.writeFileSync(path.join(agentsSkill, 'SKILL.md'), sharedBody, 'utf8');
+    fs.writeFileSync(path.join(claudeSkill, 'SKILL.md'), sharedBody, 'utf8');
+
+    const first = ssp.autoMigrateProjectSkills(tmpProjectDir);
+    assert.ok(first.some((s) => s.startsWith('shared-local-dup (')));
+    const claudeMigrations = first.filter((s) => s.includes('shared-local-dup') && s.includes('.claude'));
+    assert.strictEqual(claudeMigrations.length, 0, `Expected duplicate .claude copy skipped, got ${JSON.stringify(first)}`);
+  });
 });

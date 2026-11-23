@@ -1,5 +1,6 @@
 'use strict';
 
+import crypto = require('crypto');
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
@@ -63,7 +64,61 @@ function autoDetectSkills(skillsDir: string): string[] {
   return results;
 }
 
-function _migrateSingleCandidateDir(cdir: string, migratedSkills: string[]): void {
+function _openProjectSkillsConn(): Database | null {
+  try {
+    const conn = getDb();
+    const hasSkills = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='skills'").get();
+    if (!hasSkills) {
+      const migrateModule = require('../migrate') as MigrateMod & { setupDb?: (conn: Database) => Database };
+      if (typeof migrateModule.setupDb === 'function') migrateModule.setupDb(conn);
+    }
+    return conn;
+  } catch {
+    return null;
+  }
+}
+
+function _isDuplicateWorkspaceSkill(
+  conn: Database | null,
+  normWsPrefix: string,
+  skillName: string,
+  cdir: string,
+  seenHashes: Map<string, Set<string>>
+): boolean {
+  const skillMd = path.join(cdir, skillName, 'SKILL.md');
+  if (!fs.existsSync(skillMd)) return false;
+  let contentHash = '';
+  try {
+    contentHash = crypto.createHash('sha256').update(fs.readFileSync(skillMd, 'utf8'), 'utf8').digest('hex').slice(0, 16);
+  } catch {
+    return false;
+  }
+  const seen = seenHashes.get(skillName) || new Set<string>();
+  if (seen.has(contentHash)) return true;
+  seen.add(contentHash);
+  seenHashes.set(skillName, seen);
+  if (!conn) return false;
+  try {
+    const resolvedMd = path.resolve(skillMd);
+    const rows = conn.prepare('SELECT file_path, tags FROM skills WHERE skill_name = ?').all(skillName);
+    return rows.some((r) => {
+      if (typeof r.file_path !== 'string' || typeof r.tags !== 'string') return false;
+      if (!r.tags.includes(`hash:${contentHash}`)) return false;
+      const existingPath = path.resolve(r.file_path);
+      return existingPath !== resolvedMd && existingPath.startsWith(normWsPrefix) && fs.existsSync(existingPath);
+    });
+  } catch {
+    return false;
+  }
+}
+
+function _migrateSingleCandidateDir(
+  cdir: string,
+  migratedSkills: string[],
+  conn: Database | null,
+  normWsPrefix: string,
+  seenHashes: Map<string, Set<string>>
+): void {
   if (!fs.existsSync(cdir) || !fs.statSync(cdir).isDirectory()) return;
   try {
     const st = fs.statSync(cdir);
@@ -76,7 +131,8 @@ function _migrateSingleCandidateDir(cdir: string, migratedSkills: string[]): voi
 
     const migrateModule = require('../migrate') as MigrateMod;
     for (const skillName of detected) {
-      const cnt = migrateModule.migrateSingleSkill(skillName, cdir);
+      if (_isDuplicateWorkspaceSkill(conn, normWsPrefix, skillName, cdir, seenHashes)) continue;
+      const cnt = migrateModule.migrateSingleSkill(skillName, cdir, conn);
       if (cnt > 0) {
         migratedSkills.push(`${skillName} (${cdir})`);
         process.stderr.write(`[mcp konoha] Auto-migrated project skill '${skillName}' from ${cdir} into konoha.db\n`);
@@ -144,13 +200,15 @@ function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[]
   ];
 
   const migratedSkills: string[] = [];
-  for (const cdir of candidateSubdirs) _migrateSingleCandidateDir(cdir, migratedSkills);
-
+  const normWsPrefix = path.resolve(ws) + path.sep;
+  const seenHashes = new Map<string, Set<string>>();
+  const conn = _openProjectSkillsConn();
   try {
-    const conn = getDb();
-    _pruneDeletedProjectSkillRows(conn, ws);
-    conn.close();
-  } catch (_) { /* best-effort */ }
+    for (const cdir of candidateSubdirs) _migrateSingleCandidateDir(cdir, migratedSkills, conn, normWsPrefix, seenHashes);
+    if (conn) _pruneDeletedProjectSkillRows(conn, ws);
+  } catch (_) { /* best-effort */ } finally {
+    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
+  }
 
   return migratedSkills;
 }
