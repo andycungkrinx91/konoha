@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { AISLOP_PACKAGE } = require('./uvx_runtime');
+const { ensureClientAislopConfig, buildClientAislopEnv } = require('./aislop_config');
 const { spawnSync } = require('child_process');
 const { getDeployableAgents, getDeployableAgentNames } = require('./canonical_agents');
 
@@ -252,7 +253,7 @@ function _resolveAislopCommand(npxExecutable) {
 }
 
 function _buildCodexMcpSection(cfg) {
-  const { pythonExecutable, serverEntryPoint, npxExecutable, userFeatureLines } = cfg;
+  const { pythonExecutable, serverEntryPoint, npxExecutable, userFeatureLines, options = {} } = cfg;
   const tomlStr = (v) => `"${String(v).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
   const normPython = normalizeCommand(pythonExecutable);
   const konohaArgs = [...normPython.prefixArgs, serverEntryPoint];
@@ -267,11 +268,15 @@ function _buildCodexMcpSection(cfg) {
   ].join('\n');
 
   const { cmd: aislopCmd, args: aislopArgs } = _resolveAislopCommand(npxExecutable);
+  const aislopEnv = buildClientAislopEnv('codex', options);
+  const aislopEnvLines = Object.entries(aislopEnv).map(([k, v]) => `${k} = ${tomlStr(v)}`);
   const aislopBlock = [
     '[mcp_servers.aislop]',
     `command = ${tomlStr(aislopCmd)}`,
     `args = [${aislopArgs.map(tomlStr).join(', ')}]`,
-    'startup_timeout_sec = 30', 'tool_timeout_sec = 60', 'default_tools_approval_mode = "auto"'
+    'startup_timeout_sec = 30', 'tool_timeout_sec = 60', 'default_tools_approval_mode = "auto"',
+    '', '[mcp_servers.aislop.env]',
+    ...aislopEnvLines
   ].join('\n');
 
   const featuresBlock = ['[features]', 'skip_host_skill_discovery = true', 'skill_search = false', ...userFeatureLines].join('\n');
@@ -362,14 +367,14 @@ function _buildCodexAgentBlocks(userOwnedAgentNames) {
  * Injects or replaces [mcp_servers.konoha] and [mcp_servers.aislop] in TOML content,
  * and strips the legacy [mcp_servers.semble] block an older Konoha wrote.
  */
-function updateCodexTomlMcp(existingToml, pythonCmd, serverPath) {
+function updateCodexTomlMcp(existingToml, pythonCmd, serverPath, options = {}) {
   const pythonExecutable = pythonCmd || 'python3';
   const serverEntryPoint = serverPath || SERVER_PATH;
   const npxExecutable = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
   const { cleaned, userOwnedAgentNames, userFeatureLines } = _filterExistingCodexToml(existingToml);
   const mcpSection = _buildCodexMcpSection({
-    pythonExecutable, serverEntryPoint, npxExecutable, userFeatureLines
+    pythonExecutable, serverEntryPoint, npxExecutable, userFeatureLines, options
   });
   const agentBlocks = _buildCodexAgentBlocks(userOwnedAgentNames);
 
@@ -392,7 +397,7 @@ function registerCodexMcp(pythonCmd, serverPath, silent = true, options = {}) {
   }
   try {
     const existing = readCodexConfig(options);
-    const updated = updateCodexTomlMcp(existing, pythonCmd, serverPath);
+    const updated = updateCodexTomlMcp(existing, pythonCmd, serverPath, options);
     writeCodexConfig(updated, options);
 
     if (!silent) {
@@ -598,12 +603,7 @@ function ensureCodexSetup(options = {}) {
 
   const contractRule = deployCodexRules(silent, options);
   const rtkRule = deployCodexRtkRule(silent, options);
-
-  const projectRoot = options.projectRoot || null;
-  const projToml = projectRoot ? path.join(projectRoot, '.codex', 'config.toml') : null;
-  if (projToml && (options.appendProject || (options.deployProject && fileExists(projToml)))) {
-    registerCodexMcp(targetCmd, launcherJs, silent, { ...options, configPath: projToml });
-  }
+  ensureClientAislopConfig('codex', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
   return { ok: true, contractRule, rtkRule };
 }

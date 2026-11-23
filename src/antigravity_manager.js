@@ -15,6 +15,7 @@ const { spawnSync } = require('child_process');
 const { getRtkCommand, isRtkInstalled } = require('./platform_utils');
 const { ensureRtkInstalled, refreshRtk } = require('./rtk_installer');
 const { KONOHA_CANONICAL_TOOLS, resolveCompatibleNode } = require('./deploy_utils');
+const { ensureClientAislopConfig } = require('./aislop_config');
 const {
   writeManagedFileSafe,
   snapshotNonKonohaRuleFiles,
@@ -517,26 +518,8 @@ function _writeTargetAntigravityMcp(mcpConfigPath, isPrimary, servers, options =
   } catch (_) { /* best-effort */ }
 }
 
-function _appendAntigravityProjectConfigs(options, agents, home) {
-  const projectRoot = options.projectRoot || null;
-  if (!projectRoot || !fs.existsSync(projectRoot) || path.resolve(projectRoot) === path.resolve(home)) return;
-  const projSettings = path.join(projectRoot, '.gemini', 'settings.json');
-  const projGeminiMd = path.join(projectRoot, 'GEMINI.md');
-  const hasExisting = fs.existsSync(projSettings) || fs.existsSync(projGeminiMd);
-  if (!options.appendProject && !(options.deployProject && hasExisting)) return;
-
-  const konohaToolGrants = (KONOHA_CANONICAL_TOOLS || []).map(t => 'mcp(konoha/' + t + ')');
-  if (options.appendProject || fs.existsSync(projSettings)) {
-    _updateSingleAntigravitySettings(projSettings, ['command(rtk)', 'command(konoha)', ...konohaToolGrants], konohaToolGrants);
-  }
-  if (options.appendProject || fs.existsSync(projGeminiMd)) {
-    const { generateGeminiMd, injectManagedConfig } = require('./agent_manager');
-    fs.writeFileSync(
-      projGeminiMd,
-      injectManagedConfig(projGeminiMd, generateGeminiMd(agents), 'KONOHA', { client: 'antigravity', scope: 'project' }),
-      'utf8'
-    );
-  }
+function _appendAntigravityProjectConfigs() {
+  // Global-only harness configuration invariant: never write `.gemini/` or `GEMINI.md` into project directories.
 }
 
 function ensureAntigravitySetup(options = {}) {
@@ -549,7 +532,7 @@ function ensureAntigravitySetup(options = {}) {
   ];
 
   const { buildStdioMcpServers } = require('./mcp_clients_manager');
-  const servers = buildStdioMcpServers({ client: 'antigravity' });
+  const servers = buildStdioMcpServers({ client: 'antigravity', home, konohaHome: options.konohaHome });
 
   targetPaths.forEach((mcpConfigPath, idx) => {
     _writeTargetAntigravityMcp(mcpConfigPath, idx === 0, servers, options);
@@ -558,6 +541,7 @@ function ensureAntigravitySetup(options = {}) {
   ensureAntigravityPermissions(silent, options);
   ensureAntigravityMcpSchemas(options);
   deployAntigravityRtkRule(silent, options);
+  ensureClientAislopConfig('antigravity', { home, konohaHome: options.konohaHome, force: options.force, silent });
 
   try {
     const { loadAgents, generateGeminiMd, generateAgentsMd, injectManagedConfig } = require("./agent_manager");
@@ -577,7 +561,6 @@ function ensureAntigravitySetup(options = {}) {
       fs.writeFileSync(geminiConfigAgentsMd, injectManagedConfig(geminiConfigAgentsMd, generateAgentsMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', ...options }), "utf8");
     }
     ensureAntigravityAgents(agents, options);
-    _appendAntigravityProjectConfigs(options, agents, home);
   } catch (err) {
     if (err && /backup/i.test(err.message)) throw err;
   }

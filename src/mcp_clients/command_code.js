@@ -2,6 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
+const { ensureClientAislopConfig } = require('../aislop_config');
 const {
   fileExists,
   ensureDir,
@@ -62,7 +63,7 @@ function registerCommandCodeGlobalMcp(pythonCmd, serverPath, silent = true, opti
   }
   const targetConfig = options.configPath || (options.home ? path.join(options.home, '.commandcode', 'mcp.json') : COMMANDCODE_JSON);
   if (!fileExists(serverPath)) return false;
-  const servers = buildStdioMcpServers({ client: 'commandcode' });
+  const servers = buildStdioMcpServers({ client: 'commandcode', home: options.home, konohaHome: options.konohaHome });
 
   backupFile(targetConfig, silent, { client: 'commandcode', ...options });
 
@@ -472,18 +473,7 @@ function ensureCommandCodeSetup(options = {}) {
   const nativeBlocker = registerCommandCodeNativeBlocker(silent, options);
   const rtkRule = deployCommandCodeRtkRule(silent, options);
   const contractRule = deployCommandCodeRules(silent, options);
-
-  const projectRoot = options.projectRoot || null;
-  const projMcp = projectRoot ? path.join(projectRoot, '.commandcode', 'mcp.json') : null;
-  const projSettings = projectRoot ? path.join(projectRoot, '.commandcode', 'settings.json') : null;
-  if (projectRoot && (options.appendProject || (options.deployProject && (fileExists(projMcp) || fileExists(projSettings))))) {
-    if (options.appendProject || fileExists(projMcp)) {
-      registerCommandCodeGlobalMcp(pythonCmd, serverPath, silent, { ...options, configPath: projMcp });
-    }
-    if (options.appendProject || fileExists(projSettings)) {
-      registerCommandCodePermissions(silent, { ...options, settingsPath: projSettings });
-    }
-  }
+  ensureClientAislopConfig('commandcode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
   const status = getCommandCodeStatus(options);
   if (!status.mcpKonoha) {

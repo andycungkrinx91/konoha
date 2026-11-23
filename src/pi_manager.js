@@ -16,6 +16,7 @@ const fs = require('fs');
 const { fileExists, readJsonSafe, ensureDirSafe } = require('./pi_fs_helpers');
 const path = require('path');
 const { AISLOP_PACKAGE } = require('./uvx_runtime');
+const { ensureClientAislopConfig, buildClientAislopEnv } = require('./aislop_config');
 const os = require('os');
 const { spawnSync } = require('child_process');
 const deployUtils = require('./deploy_utils');
@@ -458,7 +459,11 @@ function registerPiMcp(pythonCmd, serverPath, silentOrOptions = true) {
       env: { ACTIVE_CLIENT: 'pi', KONOHA_CLIENT: 'pi', KONOHA_SEMANTIC_SEARCH: '1' }
     };
     delete config.mcpServers['semble'];
-    config.mcpServers['aislop'] = { command: isWin ? 'npx.cmd' : 'npx', args: ['-y', '-p', AISLOP_PACKAGE, 'aislop-mcp'] };
+    config.mcpServers['aislop'] = {
+      command: isWin ? 'npx.cmd' : 'npx',
+      args: ['-y', '-p', AISLOP_PACKAGE, 'aislop-mcp'],
+      env: buildClientAislopEnv('pi', options)
+    };
 
     const backupMgr = require('./config_backup_manager');
     if (fileExists(targetMcp)) {
@@ -536,17 +541,7 @@ function ensurePiSetup(options = {}) {
   const piAgentsDir = path.join(agentDir, 'agents');
   ensureDirSafe(piAgentsDir);
   const deployedAgents = deployPiAgentProfiles(piAgentsDir, { silent });
-
-  const projectRoot = options.projectRoot || null;
-  const projMcp = projectRoot ? path.join(projectRoot, '.pi', 'mcp.json') : null;
-  if (projMcp && (options.appendProject || (options.deployProject && fileExists(projMcp)))) {
-    registerPiMcp(pythonCmd, serverPath, {
-      ...options,
-      agentDir: path.join(projectRoot, '.pi'),
-      configPath: projMcp,
-      silent
-    });
-  }
+  ensureClientAislopConfig('pi', { home: options.home, konohaHome: options.konohaHome, force: options.force, silent });
 
   return {
     ok: true,

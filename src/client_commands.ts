@@ -168,12 +168,6 @@ function deployTarget(target: Record<string, unknown>, ctx: Record<string, any>)
   const { options, home } = ctx;
   if (!isSelected(target, options)) return;
   deployScope(target, { scope: 'user', base: String(home), segments: target.dir as string[] }, ctx);
-  if (!options.projectRoot) return;
-  deployScope(target, {
-    scope: 'project',
-    base: String(options.projectRoot),
-    segments: (target.projectDir || target.dir) as string[]
-  }, ctx);
 }
 
 /**

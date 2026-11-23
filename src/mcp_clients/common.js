@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { AISLOP_PACKAGE } = require('../uvx_runtime');
+const { buildClientAislopEnv } = require('../aislop_config');
 const deployUtils = require('../deploy_utils');
 const {
   fileExists,
@@ -78,28 +79,29 @@ function initRtkHook(silent = true) {
   }
 }
 
-function resolveAislopMcpConfig() {
+function resolveAislopMcpBinary() {
   const isWin = process.platform === 'win32';
   try {
-    const whichCmd = isWin ? 'where.exe' : 'which';
-    const whichRes = spawnSync(whichCmd, ['aislop-mcp'], { encoding: 'utf-8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    if (whichRes.status === 0 && whichRes.stdout.trim()) {
-      const binPath = whichRes.stdout.trim().split('\n')[0].trim();
-      if (binPath && fileExists(binPath)) {
-        return {
-          type: 'stdio',
-          command: binPath,
-          args: [],
-          autoApprove: ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'],
-          auto_approve: true
-        };
-      }
-    }
+    const whichRes = spawnSync(isWin ? 'where.exe' : 'which', ['aislop-mcp'], {
+      encoding: 'utf-8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe']
+    });
+    const first = whichRes.status === 0 ? String(whichRes.stdout || '').trim().split('\n')[0].trim() : '';
+    if (first && fileExists(first)) return { command: first, args: [] };
   } catch { /* intentional best-effort fallback */ }
   return {
-    type: 'stdio',
     command: isWin ? 'npx.cmd' : 'npx',
-    args: ['-y', '--prefer-offline', '-p', AISLOP_PACKAGE, 'aislop-mcp'],
+    args: ['-y', '--prefer-offline', '-p', AISLOP_PACKAGE, 'aislop-mcp']
+  };
+}
+
+function resolveAislopMcpConfig(options = {}) {
+  const env = buildClientAislopEnv(options.client || 'konoha', options);
+  const { command, args } = resolveAislopMcpBinary();
+  return {
+    type: 'stdio',
+    command,
+    args,
+    env,
     autoApprove: ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'],
     auto_approve: true
   };
@@ -109,7 +111,7 @@ function buildStdioMcpServers(options = {}) {
   const { client = 'cursor' } = options;
 
   const servers = {
-    aislop: resolveAislopMcpConfig()
+    aislop: resolveAislopMcpConfig({ client, home: options.home, konohaHome: options.konohaHome })
   };
   // buildKonohaFilesMcpEntry falls back to the repo copy when the deployed
   // runtime is absent (standalone setup before `konoha init`), so the konoha
@@ -402,6 +404,7 @@ module.exports = {
   validateAgentName,
   resolveRtkRuleTemplate,
   initRtkHook,
+  resolveAislopMcpBinary,
   resolveAislopMcpConfig,
   buildStdioMcpServers,
   mergeJsonFile,

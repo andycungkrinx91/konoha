@@ -16,13 +16,14 @@ const {
   buildManagedContract
 } = require('./agent_contract');
 const { loadAgents } = require('./agent_storage');
+const { ensureClientAislopConfig } = require('./aislop_config');
 
 function buildDefineSubagentGuide(agents) {
   return `### Konoha Hybrid Subagent Architecture (MCP Delegation + Native Harness Spawning)
 
 Subagents operate in two coordinated layers across the \`konoha\` MCP server and each client harness:
 1. **MCP Delegation & Context Layer**: Calling \`konoha.<agent>\` (${agents.map(a => `\`${a.name}\``).join(', ')}) compiles the delegation envelope (bound skills, soul archetype, codebase intelligence/memory) and returns a harness-native **Spawn Directive**.
-2. **Native Subagent Execution Layer**: Client harnesses that natively support subagents read Konoha's deployed agent profiles (\`.claude/agents/*.md\`, \`.cursor/agents/*.md\`, \`~/.codex/agents/*.toml\`, \`~/.config/opencode/agents/*.md\`, \`.commandcode/agents/*.md\`, \`~/.omp/agent/agents/*.md\`, or Antigravity \`define_subagent\`/\`invoke_subagent\`) and spawn isolated child workers using their native tool (\`Agent\`, \`Task\`, \`task\`, \`spawn_agent\`, \`invoke_subagent\`) or \`konoha run-agent\`. Harnesses without native spawning (e.g. bare \`pi\` without extensions) fail closed with \`UNSUPPORTED_NATIVE_SPAWN\`.
+2. **Native Subagent Execution Layer**: Client harnesses that natively support subagents read Konoha's deployed global agent profiles (\`~/.claude/agents/*.md\`, \`~/.cursor/agents/*.md\`, \`~/.codex/agents/*.toml\`, \`~/.config/opencode/agents/*.md\`, \`~/.commandcode/agents/*.md\`, \`~/.omp/agent/agents/*.md\`, or Antigravity \`define_subagent\`/\`invoke_subagent\`) and spawn isolated child workers using their native tool (\`Agent\`, \`Task\`, \`task\`, \`spawn_agent\`, \`invoke_subagent\`) or \`konoha run-agent\`. Harnesses without native spawning (e.g. bare \`pi\` without extensions) fail closed with \`UNSUPPORTED_NATIVE_SPAWN\`.
 
 
 ### Auto-Compaction & Live Checklist Sync Contract (All 8 Harnesses)
@@ -206,7 +207,7 @@ function cleanObsoleteAgentDirs(_home = null) {
 }
 
 function deployGlobalClientConfigs(options) {
-  const { pythonCmd, serverPath, agents, projectRoot, deployProject, home } = options;
+  const { pythonCmd, serverPath, agents, home } = options;
   const effectiveHome = home || process.env.HOME || process.env.USERPROFILE || os.homedir();
   // One client failing must not stop the others, but it must not disappear
   // either: swallowing every error made a half-deployed setup look complete.
@@ -215,21 +216,23 @@ function deployGlobalClientConfigs(options) {
     try { fn(); } catch (err) { failures.push({ client, error: err.message }); }
   };
 
+  run('aislop-global', () => ensureClientAislopConfig('konoha', { home: effectiveHome, force: options.force, silent: true }));
+
   run('claudecode', () => mcpClientsManager.ensureClaudeCodeSetup({
     pythonCmd, serverPath, silent: true,
-    ruleContent: generateClaudeCodeMd(agents), agents, projectRoot, deployProject, home: effectiveHome
+    ruleContent: generateClaudeCodeMd(agents), agents, projectRoot: null, deployProject: false, appendProject: false, home: effectiveHome, force: options.force
   }));
 
   run('opencode', () => require('./opencode_manager').ensureOpenCodeSetup({
-    pythonCmd, serverPath, agents, projectRoot, deployProject, silent: true, home: effectiveHome
+    pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, appendProject: false, silent: true, home: effectiveHome, force: options.force
   }));
 
   run('codex', () => require('./codex_manager').ensureCodexSetup({
-    pythonCmd, serverPath, agents, projectRoot, deployProject, silent: true, home: effectiveHome
+    pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, appendProject: false, silent: true, home: effectiveHome, force: options.force
   }));
 
   run('commandcode', () => mcpClientsManager.ensureCommandCodeSetup({
-    pythonCmd, serverPath, agents, projectRoot, deployProject, silent: true, home: effectiveHome
+    pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, appendProject: false, silent: true, home: effectiveHome, force: options.force
   }));
 
   run('pi', () => {
@@ -250,7 +253,7 @@ function deployGlobalClientConfigs(options) {
   run('commands', () => {
     commands = require('./client_commands').deployKonohaCommands({
       home: effectiveHome,
-      projectRoot: deployProject ? projectRoot : null,
+      projectRoot: null,
       force: options.force
     });
   });
@@ -266,8 +269,6 @@ function regenerateAndDeploy(silentOrOptions = false) {
   const silent = typeof silentOrOptions === 'boolean' ? silentOrOptions : (silentOrOptions.silent || false);
   const pythonCmd = typeof silentOrOptions === 'object' ? (silentOrOptions.pythonCmd || 'python3') : 'python3';
   const serverPath = typeof silentOrOptions === 'object' ? (silentOrOptions.serverPath || SERVER_PATH) : SERVER_PATH;
-  const projectRoot = typeof silentOrOptions === 'object' ? (silentOrOptions.projectRoot || null) : null;
-  const deployProject = typeof silentOrOptions === 'object' ? (silentOrOptions.deployProject || false) : false;
   const force = typeof silentOrOptions === 'object' ? (silentOrOptions.force || false) : false;
   const effectiveHome = (typeof silentOrOptions === 'object' && silentOrOptions.home) || process.env.HOME || process.env.USERPROFILE || os.homedir();
 
@@ -283,7 +284,7 @@ function regenerateAndDeploy(silentOrOptions = false) {
     fingerprint = `${cliVer}:${st.mtimeMs}:${st.size}`;
   } catch { /* intentional best-effort fallback */ }
 
-  if (!force && fingerprint && !deployProject) {
+  if (!force && fingerprint) {
     let stored = null;
     try { stored = fs.readFileSync(fingerprintPath, 'utf8').trim(); } catch { /* intentional fallback */ }
     if (stored === fingerprint) return;
@@ -295,8 +296,8 @@ function regenerateAndDeploy(silentOrOptions = false) {
   const backupMgr = require('./config_backup_manager');
   backupMgr.backupAllDetectedClients({
     home: effectiveHome,
-    projectRoot: projectRoot || process.cwd(),
-    includeProject: Boolean(deployProject)
+    projectRoot: null,
+    includeProject: false
   });
 
   try {
@@ -326,17 +327,17 @@ function regenerateAndDeploy(silentOrOptions = false) {
 
   try {
     cursorManager.ensureCursorSetup({
-      pythonCmd, serverPath, agents, projectRoot, deployProject,
-      silent: true, allowHooks: true, ruleContent: null, home: effectiveHome
+      pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, appendProject: false,
+      silent: true, allowHooks: true, ruleContent: null, home: effectiveHome, force
     });
   } catch (_) { /* intentional fallback */ }
 
   try {
-    antigravityManager.ensureAntigravityMcpSchemas(agents);
+    antigravityManager.ensureAntigravityMcpSchemas({ home: effectiveHome });
   } catch (_) { /* intentional fallback */ }
 
   cleanObsoleteAgentDirs(effectiveHome);
-  const deployment = deployGlobalClientConfigs({ pythonCmd, serverPath, agents, projectRoot, deployProject, home: effectiveHome, force });
+  const deployment = deployGlobalClientConfigs({ pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, home: effectiveHome, force });
 
   try {
     deployUtils.syncSoulAcrossClients({ home: effectiveHome, silent });
@@ -344,7 +345,7 @@ function regenerateAndDeploy(silentOrOptions = false) {
 
   try {
     const { ensureProjectKonohaGuardPlugin } = require('./project_konoha_mcp_guardrail');
-    ensureProjectKonohaGuardPlugin(projectRoot || process.cwd());
+    ensureProjectKonohaGuardPlugin(process.cwd());
   } catch (_) { /* strict Konoha-repo-only guard helper */ }
 
   if (fingerprint) {

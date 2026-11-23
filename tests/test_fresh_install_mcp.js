@@ -117,15 +117,17 @@ async function runSuite() {
     assert.ok(cursorGlobalData.mcpServers.konoha.env?.PATH, 'Cursor konoha must have env.PATH');
 
     assert.ok(!cursorGlobalData.mcpServers.semble, 'Cursor must not register the retired semble server');
+    assert.ok(cursorGlobalData.mcpServers.aislop, 'Cursor global config must contain aislop');
+    assert.strictEqual(cursorGlobalData.mcpServers.aislop.env?.AISLOP_NO_HISTORY, '1', 'Cursor aislop MCP must set AISLOP_NO_HISTORY=1');
+    assert.strictEqual(
+      cursorGlobalData.mcpServers.aislop.env?.AISLOP_CONFIG_PATH,
+      path.join(cursorHome, '.cursor', 'aislop', 'config.yml'),
+      'Cursor aislop MCP must resolve config from global Cursor harness dir'
+    );
 
     const cursorProjMcp = path.join(projectDir, '.cursor', 'mcp.json');
-    assert.strictEqual(fs.existsSync(cursorProjMcp), true, 'Cursor project mcp.json must exist');
-    const cursorProjData = JSON.parse(fs.readFileSync(cursorProjMcp, 'utf-8'));
-    assert.strictEqual(
-      cursorProjData.mcpServers.konoha.args[0].includes('${userHome}'),
-      false,
-      'Cursor project launcher argument must NOT contain literal ${userHome}'
-    );
+    assert.strictEqual(fs.existsSync(cursorProjMcp), false, 'Cursor project mcp.json must NOT be injected into workspace');
+    assert.strictEqual(fs.existsSync(path.join(projectDir, '.cursor')), false, 'Cursor setup must NOT create .cursor in workspace');
 
     /* OMP fresh setup verification */
     const ompRes = ensureOmpSetup({
@@ -135,6 +137,7 @@ async function runSuite() {
       silent: true
     });
     assert.strictEqual(ompRes.ok, true, 'OMP setup should succeed');
+    assert.strictEqual(fs.existsSync(path.join(projectDir, '.omp')), false, 'OMP setup must NOT create .omp in workspace');
 
     const ompGlobalMcp = path.join(ompHome, '.omp', 'agent', 'mcp.json');
     assert.strictEqual(fs.existsSync(ompGlobalMcp), true, 'OMP agent mcp.json must exist');
@@ -149,6 +152,13 @@ async function runSuite() {
       `OMP launcher must point to a real file, got ${ompLauncherPath}`
     );
     assert.ok(ompGlobalData.mcpServers.konoha.env?.PATH, 'OMP konoha must have env.PATH');
+    assert.ok(ompGlobalData.mcpServers.aislop, 'OMP global config must contain aislop');
+    assert.strictEqual(ompGlobalData.mcpServers.aislop.env?.AISLOP_NO_HISTORY, '1', 'OMP aislop MCP must set AISLOP_NO_HISTORY=1');
+    assert.strictEqual(
+      ompGlobalData.mcpServers.aislop.env?.AISLOP_CONFIG_PATH,
+      path.join(ompHome, '.omp', 'agent', 'aislop', 'config.yml'),
+      'OMP aislop MCP must resolve config from global OMP harness dir'
+    );
 
     assert.ok(!ompGlobalData.mcpServers.semble, 'OMP must not register the retired semble server');
 

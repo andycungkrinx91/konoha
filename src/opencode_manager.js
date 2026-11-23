@@ -16,7 +16,8 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { AISLOP_PACKAGE } = require('./uvx_runtime');
+const { ensureClientAislopConfig, buildClientAislopEnv } = require('./aislop_config');
+const { resolveAislopMcpBinary } = require('./mcp_clients/common');
 const { spawnSync } = require('child_process');
 
 const {
@@ -146,27 +147,16 @@ function _configureKonohaMcpServer(config, pythonCmd, serverPath) {
   };
 }
 
-function _configureAislopMcpServer(config) {
-  const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-  let aislopCommand = [npxCmd, '-y', '--prefer-offline', '-p', AISLOP_PACKAGE, 'aislop-mcp'];
-  try {
-    const whichCmd = process.platform === 'win32' ? 'where.exe' : 'which';
-    const whichRes = spawnSync(whichCmd, ['aislop-mcp'], { encoding: 'utf-8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    if (whichRes.status === 0 && whichRes.stdout.trim()) {
-      const binPath = whichRes.stdout.trim().split('\n')[0].trim();
-      if (binPath && fileExists(binPath)) {
-        aislopCommand = [binPath];
-      }
-    }
-  } catch { /* intentional best-effort fallback */ }
-
+function _configureAislopMcpServer(config, options = {}) {
+  const { command, args } = resolveAislopMcpBinary();
   config.mcp['aislop'] = {
     type: 'local',
-    command: aislopCommand,
+    command: [command, ...args],
     environment: {
       ACTIVE_CLIENT: 'opencode',
       OPENCODE_CLIENT: '1',
-      KONOHA_CLIENT: 'opencode'
+      KONOHA_CLIENT: 'opencode',
+      ...buildClientAislopEnv('opencode', options)
     },
     enabled: true
   };
@@ -314,14 +304,6 @@ function _syncOpenCodeSettingsFiles(config, options = {}) {
   _syncLegacyOpenCodeConfig(legacyDir, legacyConfig, config, options);
 }
 
-function _appendOpenCodeProjectConfig(projectRoot, pythonCmd, serverPath) {
-  if (!projectRoot || !fileExists(projectRoot)) return;
-  const targetPath = fileExists(path.join(projectRoot, '.opencode', 'opencode.json'))
-    ? path.join(projectRoot, '.opencode', 'opencode.json')
-    : path.join(projectRoot, 'opencode.json');
-  registerOpenCodeMcp(pythonCmd, serverPath, true, { configPath: targetPath });
-}
-
 // MCP Server Registration
 
 function registerOpenCodeMcp(pythonCmd, serverPath, silent = true, options = {}) {
@@ -341,7 +323,7 @@ function registerOpenCodeMcp(pythonCmd, serverPath, silent = true, options = {})
 
   _configureKonohaMcpServer(config, pythonCmd, serverPath);
   delete config.mcp['semble'];
-  _configureAislopMcpServer(config);
+  _configureAislopMcpServer(config, options);
   _configureOpenCodePermissions(config);
   _registerNinjaAgents(config);
 
@@ -617,15 +599,7 @@ function ensureOpenCodeSetup(options = {}) {
   // Deploy the shared contract and RTK rule (OpenCode has no RTK hook).
   const contractRule = deployOpenCodeRules(silent, options);
   const rtkRule = deployOpenCodeRtkRule(silent, options);
-
-  const projectRoot = options.projectRoot || null;
-  const hasExistingProj = projectRoot && (
-    fileExists(path.join(projectRoot, 'opencode.json')) ||
-    fileExists(path.join(projectRoot, '.opencode', 'opencode.json'))
-  );
-  if (projectRoot && (options.appendProject || (options.deployProject && hasExistingProj))) {
-    _appendOpenCodeProjectConfig(projectRoot, pythonCmd, serverPath);
-  }
+  ensureClientAislopConfig('opencode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
   return { ok: true, contractRule, rtkRule };
 }

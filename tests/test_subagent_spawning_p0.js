@@ -203,15 +203,16 @@ async function main() {
     assert.ok(ompGenin.includes('generated_by: konoha'));
     assert.ok(!ompGenin.includes('- write\n') && !ompGenin.includes('- edit\n') && !ompGenin.includes('- bash\n'));
 
-    // Cursor: generated_by marker + readonly: true + conflict safety
-    const cursorProj = path.join(TEMP_ROOT, 'cursor-proj');
-    fs.mkdirSync(path.join(cursorProj, '.cursor', 'agents'), { recursive: true });
-    const customCursor = path.join(cursorProj, '.cursor', 'agents', 'anbu.md');
+    // Cursor: generated_by marker + readonly: true + conflict safety (global-only)
+    const cursorHome = path.join(SANDBOX_HOME, 'c_cursor');
+    const customCursor = path.join(cursorHome, '.cursor', 'agents', 'anbu.md');
+    fs.mkdirSync(path.dirname(customCursor), { recursive: true });
     fs.writeFileSync(customCursor, '# user cursor anbu\n', 'utf8');
-    assert.strictEqual(cursorManager.deployProjectCursor(cursorProj, [sampleGenin, sampleAnbu], true), true);
+    assert.strictEqual(cursorManager.deployCursorGlobalAgents([sampleGenin, sampleAnbu], true, { home: cursorHome }), true);
     assert.strictEqual(fs.readFileSync(customCursor, 'utf8'), '# user cursor anbu\n');
-    assert.ok(fs.existsSync(`${customCursor}.konoha-backup`) && fs.existsSync(`${customCursor}.konoha-proposed`));
-    assert.ok(cursorManager.generateCursorSubagent(sampleGenin).includes('readonly: true'));
+    assert.ok(fs.existsSync(`${customCursor}.konoha-backup`) && fs.existsSync(`${customCursor}.konoha-proposed`) && cursorManager.generateCursorSubagent(sampleGenin).includes('readonly: true'));
+    const cursorProj = path.join(TEMP_ROOT, 'cursor-proj');
+    assert.strictEqual(cursorManager.deployProjectCursor(cursorProj, [sampleGenin, sampleAnbu], true) || fs.existsSync(cursorProj), false);
 
     // CommandCode: tools: frontmatter + generated_by
     const ccHome = path.join(SANDBOX_HOME, 'c_cc');
@@ -657,11 +658,10 @@ async function main() {
     const piAdvMd = fs.readFileSync(path.join(advHome, '.pi', 'agent', 'agents', 'advisor.md'), 'utf8');
     const piGrants = piAdvMd.split('---')[1] || '';
     assert.ok(['read', 'grep', 'find', 'ls'].every((t) => new RegExp(`^\\s+- ${t}$`, 'm').test(piGrants)) && !['write', 'edit', 'bash'].some((t) => new RegExp(`^\\s+- ${t}$`, 'm').test(piGrants)), 'Pi advisor profile must grant the read-only builtins and no writer (grants are a YAML sequence; pi-subagents misreads the comma form)');
+    cursorManager.ensureCursorSetup({ home: advHome, force: true, skipDetection: true, silent: true });
+    assert.ok(fs.readFileSync(path.join(advHome, '.cursor', 'agents', 'advisor.md'), 'utf8').includes('readonly: true'), 'Cursor advisor profile must enforce readonly: true');
     const cursorAdvProj = path.join(SANDBOX_HOME, 'cursor_adv_proj');
-    fs.mkdirSync(cursorAdvProj, { recursive: true });
-    cursorManager.deployProjectCursor(cursorAdvProj, [], true);
-    const cursorAdvMd = fs.readFileSync(path.join(cursorAdvProj, '.cursor', 'agents', 'advisor.md'), 'utf8');
-    assert.ok(cursorAdvMd.includes('readonly: true'), 'Cursor advisor profile must enforce readonly: true');
+    assert.strictEqual(cursorManager.deployProjectCursor(cursorAdvProj, [], true) || fs.existsSync(path.join(cursorAdvProj, '.cursor')), false);
     antigravityAgents.ensureAntigravityAgents([], { home: advHome });
     assert.ok(fs.existsSync(path.join(advHome, '.gemini', 'antigravity-cli', 'agents', 'advisor', 'agent.json')));
     assert.ok(fs.existsSync(path.join(advHome, '.gemini', 'antigravity-ide', 'agents', 'advisor', 'agent.json')));

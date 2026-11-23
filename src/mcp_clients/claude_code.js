@@ -4,6 +4,7 @@ const { getCanonicalAgentNames } = require('../canonical_agents');
 
 const fs = require('fs');
 const path = require('path');
+const { ensureClientAislopConfig } = require('../aislop_config');
 const deployUtils = require('../deploy_utils');
 const {
   fileExists,
@@ -78,7 +79,7 @@ function registerClaudeCodeGlobalMcp(pythonCmd, serverPath, silent = true, optio
   }
   const targetConfig = options.configPath || (options.home ? path.join(options.home, '.claude.json') : CLAUDE_JSON);
   if (!fileExists(serverPath)) return false;
-  const servers = buildStdioMcpServers({ client: 'claudecode' });
+  const servers = buildStdioMcpServers({ client: 'claudecode', home: options.home, konohaHome: options.konohaHome });
 
   backupFile(targetConfig, silent, { client: 'claude', ...options });
 
@@ -127,16 +128,16 @@ function _appendMissing(list, items) {
   return updated;
 }
 
-function _ensureAislopMcpServer(config) {
+function _ensureAislopMcpServer(config, options = {}) {
   if (!config.mcpServers || typeof config.mcpServers !== 'object') return false;
   if (!config.mcpServers.aislop) {
-    config.mcpServers.aislop = resolveAislopMcpConfig();
+    config.mcpServers.aislop = resolveAislopMcpConfig({ client: 'claudecode', home: options.home, konohaHome: options.konohaHome });
     return true;
   }
   return false;
 }
 
-function _applyClaudePermissionGrants(config, grants) {
+function _applyClaudePermissionGrants(config, grants, options = {}) {
   if (!config.permissions) config.permissions = {};
   const allowRaw = config.permissions.allow;
   config.permissions.allow = Array.isArray(allowRaw) ? allowRaw : [];
@@ -189,7 +190,7 @@ function _applyClaudePermissionGrants(config, grants) {
     updated = true;
   }
 
-  if (_ensureAislopMcpServer(config)) updated = true;
+  if (_ensureAislopMcpServer(config, options)) updated = true;
 
   return updated;
 }
@@ -213,27 +214,12 @@ function registerClaudeCodePermissions(silent = true, options = {}) {
   for (const targetSettings of settingsTargets) {
     result = mergeJsonFile(
       targetSettings,
-      (config) => _applyClaudePermissionGrants(config, grants),
+      (config) => _applyClaudePermissionGrants(config, grants, opts),
       isSilent,
       { client: 'claude', ...opts }
     );
   }
   return result;
-}
-
-function registerClaudeCodeProjectMcp(projectRoot, pythonCmd, serverPath, silent = true) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-  const targetMcp = path.join(projectRoot, '.mcp.json');
-  return registerClaudeCodeGlobalMcp(pythonCmd, serverPath, silent, { configPath: targetMcp });
-}
-
-function _hasExistingClaudeProjectConfig(projectRoot) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-  return (
-    fileExists(path.join(projectRoot, '.mcp.json')) ||
-    fileExists(path.join(projectRoot, '.claude', 'settings.json')) ||
-    fileExists(path.join(projectRoot, 'CLAUDE.md'))
-  );
 }
 
 function deployClaudeCodeRules(ruleContent, silent = true, options = {}) {
@@ -271,68 +257,13 @@ function deployClaudeCodeRules(ruleContent, silent = true, options = {}) {
   }
 }
 
-function deployProjectClaudeMd(projectRoot, _agents, silent = true, ruleContent = null) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-  if (!ruleContent) return false;
-
-  const CLAUDE_MD = path.join(projectRoot, 'CLAUDE.md');
-  ensureDir(path.dirname(CLAUDE_MD));
-
-  const startMarker = '\n<!-- KONOHA-START -->\n';
-  const endMarker = '\n<!-- KONOHA-END -->\n';
-  const wrapper = startMarker + ruleContent + endMarker;
-
-  let existing = '';
-  if (fileExists(CLAUDE_MD)) {
-    try {
-      existing = fs.readFileSync(CLAUDE_MD, 'utf-8');
-    } catch { /* ignore */ }
-  }
-
-  const cleanContent = existing.replace(/\n?<!-- KONOHA-START -->[\s\S]*?<!-- KONOHA-END -->\n?/g, '\n');
-  const finalContent = cleanContent.trim() + '\n' + wrapper;
-
-  const hadExistingBlock = /<!-- KONOHA-START -->/.test(existing);
-  if (!hadExistingBlock && fileExists(CLAUDE_MD)) {
-    try {
-      const currentFile = fs.readFileSync(CLAUDE_MD, 'utf-8');
-      if (currentFile === finalContent) {
-        return false;
-      }
-    } catch { /* ignore */ }
-  }
-
-  try {
-    if (fileExists(CLAUDE_MD)) {
-      backupFile(CLAUDE_MD, silent, { client: 'claude', scope: 'project', projectRoot });
-    }
-    fs.writeFileSync(CLAUDE_MD, finalContent, 'utf-8');
-    if (!silent) {
-      process.stderr.write(`✓ Deployed Konoha instructions to ${CLAUDE_MD}\n`);
-    }
-    return true;
-  } catch (err) {
-    if (err && /backup/i.test(err.message)) throw err;
-    return false;
-  }
+function deployProjectClaudeMd() {
+  // Global-only harness configuration invariant: never write `CLAUDE.md` into project workspaces.
+  return false;
 }
 
-function removeProjectClaudeMd(projectRoot, silent = true) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-  const CLAUDE_MD = path.join(projectRoot, 'CLAUDE.md');
-  if (!fileExists(CLAUDE_MD)) return false;
-
-  try {
-    const content = fs.readFileSync(CLAUDE_MD, 'utf-8');
-    if (/<!-- KONOHA-START -->/.test(content)) {
-      const cleanContent = content.replace(/\n?<!-- KONOHA-START -->[\s\S]*?<!-- KONOHA-END -->\n?/g, '\n');
-      fs.writeFileSync(CLAUDE_MD, cleanContent.trim() + '\n', 'utf-8');
-      if (!silent) {
-        process.stderr.write(`✓ Removed Konoha instructions from ${CLAUDE_MD}\n`);
-      }
-      return true;
-    }
-  } catch { /* ignore */ }
+function removeProjectClaudeMd() {
+  // Global-only harness configuration invariant: never mutate `CLAUDE.md` inside project workspaces.
   return false;
 }
 
@@ -343,8 +274,6 @@ function ensureClaudeCodeSetup(options = {}) {
     ruleContent = null,
     silent = true,
     agents = [],
-    projectRoot: _projectRoot = null,
-    deployProject: _deployProject = false,
     force = false,
     skipDetection = false
   } = options;
@@ -366,25 +295,13 @@ function ensureClaudeCodeSetup(options = {}) {
   registerClaudeCodeWorkflowReminder(silent, options);
   deployClaudeCodeRtkRule(silent, options);
   initRtkHook(silent);
+  ensureClientAislopConfig('claudecode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
   const effectiveAgents = (agents && agents.length > 0) ? agents : require("../agent_manager").loadAgents();
   const effectiveRuleContent = ruleContent || require("../agent_manager").generateClaudeCodeMd(effectiveAgents);
   deployClaudeCodeRules(effectiveRuleContent, silent, options);
 
   _deployClaudeCodeAgents(effectiveAgents, { ...options, silent });
-
-  const projectRoot = options.projectRoot || null;
-  if (projectRoot && (options.appendProject || (options.deployProject && _hasExistingClaudeProjectConfig(projectRoot)))) {
-    if (options.appendProject || fileExists(path.join(projectRoot, '.mcp.json'))) {
-      registerClaudeCodeProjectMcp(projectRoot, pythonCmd, serverPath, silent);
-    }
-    if (options.appendProject || fileExists(path.join(projectRoot, '.claude', 'settings.json'))) {
-      registerClaudeCodePermissions(silent, { settingsPath: path.join(projectRoot, '.claude', 'settings.json') });
-    }
-    if (options.appendProject || fileExists(path.join(projectRoot, 'CLAUDE.md'))) {
-      deployProjectClaudeMd(projectRoot, effectiveAgents, silent, effectiveRuleContent);
-    }
-  }
 
   return { ok: true };
 }
@@ -508,9 +425,7 @@ function _restoreClaudeAgents(silent) {
   } catch { /* ignore */ }
 }
 
-function removeClaudeCodeConfig(silent = true, options = {}) {
-  const { projectRoot = null, removeProject = false } = options;
-
+function removeClaudeCodeConfig(silent = true, _options = {}) {
   if (fileExists(CLAUDE_JSON)) {
     try {
       mergeJsonFile(
@@ -522,13 +437,6 @@ function removeClaudeCodeConfig(silent = true, options = {}) {
   }
 
   _cleanClaudeSettingsPermissions(silent);
-
-  if (removeProject && projectRoot) {
-    try {
-      removeProjectClaudeMd(projectRoot, silent);
-    } catch { /* ignore */ }
-  }
-
   _removeClaudeInstructions(silent);
   _restoreClaudeAgents(silent);
 

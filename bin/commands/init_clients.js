@@ -80,9 +80,9 @@ function configureAntigravity(context) {
   registerHooks(true, true);
   const agSetup = antigravityManager.ensureAntigravitySetup({
     silent: true,
-    projectRoot: context.currentCwd,
-    deployProject: context.deployProject,
-    appendProject: context.appendProject,
+    projectRoot: null,
+    deployProject: false,
+    appendProject: false,
     home: context.home
   });
   if (agSetup.ok) spinner.success('Antigravity IDE/CLI configured.');
@@ -90,7 +90,7 @@ function configureAntigravity(context) {
 }
 
 function configureCursor(context) {
-  const { allowCursor, python, setupAgents, currentCwd, deployProject, appendProject, home } = context;
+  const { allowCursor, python, setupAgents, home } = context;
   if (!allowCursor) return;
   header('🖱️  Configuring Cursor IDE/CLI');
   const spinner = startSpinner('Registering Cursor MCP, subagents, and permissions...');
@@ -98,9 +98,9 @@ function configureCursor(context) {
     pythonCmd: python,
     serverPath: SERVER_PATH,
     agents: setupAgents,
-    projectRoot: currentCwd,
-    deployProject: Boolean(deployProject),
-    appendProject: Boolean(appendProject),
+    projectRoot: null,
+    deployProject: false,
+    appendProject: false,
     home,
     silent: true,
     allowHooks: true,
@@ -111,7 +111,7 @@ function configureCursor(context) {
 }
 
 function configureClaudeCode(context) {
-  const { allowClaudeCode, claudeInstalled, python, setupAgents, currentCwd, deployProject, appendProject, home } = context;
+  const { allowClaudeCode, claudeInstalled, python, setupAgents, home } = context;
   if (allowClaudeCode) {
     header('🤖 Configuring Claude Code');
     const spinner = startSpinner('Registering Claude Code MCP servers...');
@@ -121,9 +121,9 @@ function configureClaudeCode(context) {
       ruleContent: agentManager.generateClaudeCodeMd(setupAgents),
       silent: true,
       agents: setupAgents,
-      projectRoot: currentCwd,
-      deployProject: Boolean(deployProject),
-      appendProject: Boolean(appendProject),
+      projectRoot: null,
+      deployProject: false,
+      appendProject: false,
       home,
       force: true,
       skipDetection: true
@@ -139,9 +139,9 @@ function _buildStandardClientSetupOptions(context) {
   return {
     pythonCmd: context.python,
     serverPath: SERVER_PATH,
-    projectRoot: context.currentCwd,
-    deployProject: Boolean(context.deployProject),
-    appendProject: Boolean(context.appendProject),
+    projectRoot: null,
+    deployProject: false,
+    appendProject: false,
     home: context.home,
     silent: true,
     force: true,
@@ -192,9 +192,9 @@ function configureOmp(context) {
   const ompSetup = ompManager.ensureOmpSetup({
     nodeCmd: process.execPath,
     launcherPath: FILE_TOOLS_LAUNCHER_JS,
-    projectRoot: context.currentCwd,
-    deployProject: Boolean(context.deployProject),
-    appendProject: Boolean(context.appendProject),
+    projectRoot: null,
+    deployProject: false,
+    appendProject: false,
     home: context.home,
     silent: true,
     force: true
@@ -235,7 +235,7 @@ function configureCommands(context) {
     result = deployKonohaCommands({
       home: context.home,
       clients: context.explicitSelection ? clients : null,
-      projectRoot: context.deployProject ? context.currentCwd : null
+      projectRoot: null
     });
   } catch (err) {
     // A command file is an extra; it must never abort the install. Reported,

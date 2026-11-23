@@ -4,7 +4,7 @@ Konoha registers **konoha** and **aislop** for every supported client detected d
 | Client | Auto-setup with `konoha init` | Runtime config |
 |--------|------------------------------|----------------|
 | **Antigravity CLI/IDE** | MCP setup when detected; operates via standard MCP configuration (`konoha`, `aislop`) with local [OI] proxy gateway on port 19999 | `~/.gemini/config/mcp_config.json`; embedded gateway on `127.0.0.1:19999` |
-| **Cursor** | When detected | `~/.cursor/mcp.json` and project `.cursor/mcp.json` |
+| **Cursor** | When detected | `~/.cursor/mcp.json`, `~/.cursor/rules/`, `~/.cursor/agents/`, and `~/.cursor/aislop/` |
 | **Claude Code** | When detected | `~/.claude.json` → `mcpServers` |
 | **OpenCode** | When detected | `~/.config/opencode/opencode.json` → `mcp` (legacy `~/.opencode/config.json` is detected) |
 | **Command Code** | When detected as `cmd` or `commandcode` | `~/.commandcode/mcp.json` → `mcpServers` |
@@ -51,7 +51,7 @@ pnpm install
 # 3. Initialize Konoha runtime & SQLite database (no client config injection by default)
 node bin/cli.js init --yes
 
-# 4. Append Konoha configuration per coding client (global + project, IDE + CLI):
+# 4. Append Konoha configuration per coding client (global user harness config only, IDE + CLI):
 konoha init --client=cursor
 konoha init --client=claude
 konoha init --client=opencode
@@ -74,7 +74,7 @@ konoha init --client=all
 ### Direct Initialization & Config Backup / Restore
 ```bash
 npm exec --yes --package=konoha-mcp@latest -- konoha init
-# Append configuration per client (preserves existing global & project settings):
+# Append configuration per client (preserves existing global user harness settings):
 konoha init --client=cursor
 konoha init --client=claude
 konoha init --client=opencode
@@ -85,7 +85,7 @@ konoha init --client=antigravity
 konoha init --client=commandcode
 konoha init --client=all
 
-# Back up and restore client configurations (global & project scopes):
+# Back up and restore global client configurations:
 konoha config backup --client=all --scope=all
 konoha config backups --client=all
 konoha config restore --client=cursor --scope=all

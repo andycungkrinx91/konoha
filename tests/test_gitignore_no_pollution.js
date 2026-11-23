@@ -29,7 +29,8 @@ function runTests() {
   assert.strictEqual(defaultFlags.appendProject, false, 'init --client=antigravity must NOT append project files by default');
 
   const explicitProjectFlags = detectAllClientFlags(['--client=antigravity', '--project']);
-  assert.strictEqual(explicitProjectFlags.deployProject, true, 'init --project must enable deployProject when explicitly requested');
+  assert.strictEqual(explicitProjectFlags.deployProject, false, 'init --project must remain global-only and never enable deployProject');
+  assert.strictEqual(explicitProjectFlags.appendProject, false, 'init --project must remain global-only and never enable appendProject');
 
   // Global git excludes must not pollute `.omp/` or `PLAN.md`
   const patterns = deployUtils.GLOBAL_GIT_EXCLUDE_PATTERNS || [];

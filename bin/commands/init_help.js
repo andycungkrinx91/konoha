@@ -21,8 +21,8 @@ function cmdInitHelp() {
     -y, --yes                Auto-approve all confirmation prompts (non-interactive)
     --force                  Reinstall and refresh runtime files
     --client=<name>          Append Konoha config into specific client (cursor, claude, opencode, omp, codex, pi, antigravity, commandcode, all)
-    --project                Also create/append project-level client configuration in current directory
-    --no-project             Skip project-level configuration updates
+    --project                Deprecated no-op (Konoha configures global user harness settings only)
+    --no-project             Skip project-level configuration updates (always enforced)
     --with-red-team          Opt in to the cyber pack (offensive/dual-use reference
                              material; fetched from a release asset, sha256-verified)
     --no-embed               Skip vector embedding of skills (search stays keyword-only

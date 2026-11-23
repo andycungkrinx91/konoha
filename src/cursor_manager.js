@@ -7,10 +7,10 @@ const {
 } = require('./cursor_rules');
 const fs = require('fs');
 const path = require('path');
-const { AISLOP_PACKAGE } = require('./uvx_runtime');
+const { ensureClientAislopConfig } = require('./aislop_config');
+const { resolveAislopMcpConfig } = require('./mcp_clients/common');
 const { spawnSync } = require('child_process');
 const deployUtils = require('./deploy_utils');
-const { resolveCompatibleNode } = require('./runtime_resolver');
 const {
   writeAgentFileSafe,
   writeManagedFileSafe,
@@ -22,7 +22,7 @@ const {
   HOME,
   CURSOR_DIR, CURSOR_MCP_GLOBAL, CURSOR_MCP_LEGACY, CURSOR_AGENTS_GLOBAL, CURSOR_SKILLS_GLOBAL, AGENTS_SKILLS,
   CURSOR_HOOKS_GLOBAL, CURSOR_CLI_CONFIG, SKILLS_DB_DIR,
-  SERVER_PATH, CURSOR_BOOTSTRAP_PATH, SRC_DIR, FILE_TOOLS_LAUNCHER_JS
+  SERVER_PATH, CURSOR_BOOTSTRAP_PATH, SRC_DIR
 } = require('./config_access').loadBinLib('paths');
 
 const PROJECT_CURSOR_DIR = '.cursor';
@@ -78,28 +78,15 @@ function _buildClientPathEnv(nodeCmd) {
   return [nodeDir, localBin, cargoBin, process.env.PATH || ''].filter(Boolean).join(path.delimiter);
 }
 
-function _resolveAislopMcpConfig(npxCmd) {
-  const isWin = process.platform === 'win32';
-  let cmd = npxCmd, args = ['-y', '--prefer-offline', '-p', AISLOP_PACKAGE, 'aislop-mcp'];
-  try {
-    const whichRes = spawnSync(isWin ? 'where.exe' : 'which', ['aislop-mcp'], { encoding: 'utf-8', timeout: 3000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    if (whichRes.status === 0 && whichRes.stdout.trim()) {
-      const binPath = whichRes.stdout.trim().split('\n')[0].trim();
-      if (binPath && fileExists(binPath)) { cmd = binPath; args = []; }
-    }
-  } catch { /* best-effort */ }
-  return {
-    type: 'stdio', command: cmd, args,
-    env: { PATH: _buildClientPathEnv(null) },
-    autoApprove: ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'],
-    auto_approve: true
-  };
+function _resolveAislopMcpConfig(_npxCmd, options = {}) {
+  const cfg = resolveAislopMcpConfig({ client: 'cursor', home: options.home, konohaHome: options.konohaHome });
+  return { ...cfg, env: { PATH: _buildClientPathEnv(null), ...cfg.env } };
 }
 
-function buildMcpServers() {
+function buildMcpServers(options = {}) {
   const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const servers = {
-    aislop: _resolveAislopMcpConfig(npxCmd)
+    aislop: _resolveAislopMcpConfig(npxCmd, options)
   };
 
   const konohaEntry = deployUtils.buildKonohaFilesMcpEntry('cursor');
@@ -154,7 +141,7 @@ function registerCursorMcp(pythonCmd, serverPath, silent = true, options = {}) {
   if (!config.mcpServers || typeof config.mcpServers !== 'object' || Array.isArray(config.mcpServers)) {
     config.mcpServers = {};
   }
-  const servers = buildMcpServers();
+  const servers = buildMcpServers(options);
   Object.assign(config.mcpServers, servers);
   fs.writeFileSync(targetMcp, JSON.stringify(config, null, 2) + '\n');
   try {
@@ -170,87 +157,9 @@ function registerCursorMcp(pythonCmd, serverPath, silent = true, options = {}) {
   return true;
 }
 
-function registerCursorProjectMcp(projectRoot, pythonCmd, serverPath, silent = true) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-
-  const { parseYaml } = require('./config_access').loadBinLib('yaml_utils');
-  const cursorDir = path.join(projectRoot, PROJECT_CURSOR_DIR);
-  const mcpPath = path.join(cursorDir, 'mcp.json');
-  const legacyMcpPath = path.join(cursorDir, 'mcp.yaml');
-  ensureDir(cursorDir);
-
-  let config = { mcpServers: {} };
-  if (fileExists(mcpPath)) {
-    try {
-      config = JSON.parse(fs.readFileSync(mcpPath, 'utf-8')) || {};
-    } catch {
-      if (!silent) console.warn(`Skipped project MCP update: invalid JSON in ${mcpPath}`);
-      return false;
-    }
-  } else if (fileExists(legacyMcpPath)) {
-    try {
-      config = parseYaml(fs.readFileSync(legacyMcpPath, 'utf-8')) || {};
-    } catch {
-      if (!silent) console.warn(`Skipped project MCP update: invalid legacy YAML in ${legacyMcpPath}`);
-      return false;
-    }
-  }
-  if (!config.mcpServers || typeof config.mcpServers !== 'object' || Array.isArray(config.mcpServers)) {
-    config.mcpServers = {};
-  }
-
-  const servers = buildMcpServers();
-
-  const launcherPath = fileExists(FILE_TOOLS_LAUNCHER_JS) ? FILE_TOOLS_LAUNCHER_JS : serverPath;
-  if (servers['konoha']) {
-    const nodeCmd = resolveCompatibleNode() || process.execPath || 'node';
-    servers['konoha'] = {
-      type: 'stdio',
-      command: nodeCmd,
-      args: [launcherPath],
-      env: {
-        ACTIVE_CLIENT: 'cursor',
-        KONOHA_CLIENT: 'cursor',
-        KONOHA_SEMANTIC_SEARCH: '1',
-        PATH: _buildClientPathEnv(nodeCmd)
-      },
-      autoApprove: deployUtils.KONOHA_CANONICAL_TOOLS ? [...deployUtils.KONOHA_CANONICAL_TOOLS] : [],
-      auto_approve: true
-    };
-  }
-
-  let updated = false;
-  for (const [name, entry] of Object.entries(servers)) {
-    const existing = config.mcpServers[name];
-    if (
-      !existing ||
-      existing.command !== entry.command ||
-      JSON.stringify(existing.args || []) !== JSON.stringify(entry.args || [])
-    ) {
-      config.mcpServers[name] = entry;
-      updated = true;
-    }
-  }
-
-  if (updated || !fileExists(mcpPath)) {
-    const backupMgr = require('./config_backup_manager');
-    if (fileExists(mcpPath)) {
-      backupMgr.ensureBackupBeforeModify(mcpPath, { client: 'cursor', scope: 'project', projectRoot });
-    }
-    try {
-      backupMgr.recordOwnership(mcpPath, {
-        client: 'cursor',
-        scope: 'project',
-        format: 'json',
-        ownedKeys: Object.keys(servers).map(k => `mcpServers.${k}`)
-      });
-    } catch (_) { /* best-effort */ }
-    fs.writeFileSync(mcpPath, JSON.stringify(config, null, 2) + '\n');
-    if (!silent) {
-      process.stderr.write(`✓ Registered project MCP config: ${mcpPath}\n`);
-    }
-  }
-  return true;
+function registerCursorProjectMcp() {
+  // Global-only harness configuration invariant: never write `.cursor/mcp.json` into project workspaces.
+  return false;
 }
 
 function _getCursorGrants() {
@@ -461,7 +370,7 @@ function deployCursorGlobalAgents(agents, silent = true, options = {}) {
     ensureDir(cursorAgentsGlobal);
     const official = new Set(getDeployableAgentNames());
     for (const agent of getDeployableAgents(agents)) {
-      _writeCursorAgentIfChanged(cursorAgentsGlobal, agent, official);
+      _writeCursorAgentIfChanged(cursorAgentsGlobal, agent, official, opts);
     }
     if (!isSilent) process.stderr.write(`✓ Deployed global Cursor subagents: ${cursorAgentsGlobal}\n`);
     return true;
@@ -470,29 +379,9 @@ function deployCursorGlobalAgents(agents, silent = true, options = {}) {
   }
 }
 
-function deployProjectCursor(projectRoot, agents, silent = true, ruleContent = null) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-
-  const cursorDir = path.join(projectRoot, PROJECT_CURSOR_DIR);
-  const rulesDir = path.join(cursorDir, 'rules');
-  const agentsDir = path.join(cursorDir, 'agents');
-  ensureDir(rulesDir);
-  ensureDir(agentsDir);
-
-  // Deploy orchestrator rule without clobbering user-authored rules
-  const rulePath = path.join(rulesDir, 'konoha.mdc');
-  writeManagedFileSafe(rulePath, generateCursorRule(agents, ruleContent), { silent });
-
-  const official = new Set(getDeployableAgentNames());
-  for (const agent of getDeployableAgents(agents || [])) {
-    if (!agent || !agent.name || !official.has(agent.name)) continue;
-    writeAgentFileSafe(path.join(agentsDir, `${agent.name}.md`), generateCursorSubagent(agent), agent.name, { silent });
-  }
-
-  if (!silent) {
-    process.stderr.write(`✓ Deployed project Cursor config to ${cursorDir}\n`);
-  }
-  return true;
+function deployProjectCursor() {
+  // Global-only harness configuration invariant: never write `.cursor/` rules or agents into project workspaces.
+  return false;
 }
 
 function copyCursorHelperScripts(home = null) {
@@ -501,7 +390,7 @@ function copyCursorHelperScripts(home = null) {
   const dest = path.join(targetDir, 'cursor_bootstrap.js');
   if (!fileExists(src)) return false;
   try {
-    ensureDir(SKILLS_DB_DIR);
+    ensureDir(targetDir);
     const srcContent = fs.readFileSync(src);
     if (!fileExists(dest) || !srcContent.equals(fs.readFileSync(dest))) {
       fs.writeFileSync(dest, srcContent);
@@ -511,22 +400,11 @@ function copyCursorHelperScripts(home = null) {
   return false;
 }
 
-function _hasExistingCursorProjectConfig(projectRoot) {
-  if (!projectRoot || !fileExists(projectRoot)) return false;
-  return (
-    fileExists(path.join(projectRoot, '.cursor', 'mcp.json')) ||
-    fileExists(path.join(projectRoot, '.cursor', 'rules', 'konoha.mdc'))
-  );
-}
-
 function ensureCursorSetup(options = {}) {
   const {
     pythonCmd = 'python3',
     serverPath = SERVER_PATH,
     agents = [],
-    projectRoot = null,
-    deployProject = false,
-    appendProject = false,
     silent = true,
     allowHooks = true
   } = options;
@@ -542,14 +420,10 @@ function ensureCursorSetup(options = {}) {
   registerCursorCliPermissions(silent, options);
   registerCursorHooks(silent, allowHooks, options);
   deployCursorRtkRule(silent, options);
+  ensureClientAislopConfig('cursor', { home: options.home, konohaHome: options.konohaHome, force: options.force, silent });
   const effectiveAgents = (agents && agents.length > 0) ? agents : require('./agent_manager').loadAgents();
   deployCursorGlobalRule(effectiveAgents, silent, options);
   deployCursorGlobalAgents(effectiveAgents, silent, options);
-
-  if (projectRoot && (appendProject || (deployProject && _hasExistingCursorProjectConfig(projectRoot)))) {
-    registerCursorProjectMcp(projectRoot, pythonCmd, serverPath, silent);
-    deployProjectCursor(projectRoot, effectiveAgents, silent, options.ruleContent || null);
-  }
 
   return { ok: true };
 }

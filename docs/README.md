@@ -71,7 +71,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `diagrams/infrastructure` | [diagrams/konoha-infrastructure-architecture.drawio](diagrams/konoha-infrastructure-architecture.drawio) | Editable infrastructure source |
 | `diagrams/architecture-mermaid` | [diagrams/konoha-architecture.mmd](diagrams/konoha-architecture.mmd) | Mermaid rendering of the architecture, generated from the same model as the drawio source |
 | `diagrams/architecture-model` | [diagrams/konoha-architecture.model.json](diagrams/konoha-architecture.model.json) | The node/edge model both diagram outputs are generated from |
-| `templates/claude-code-mcp` | [templates/claude-code.mcp.yaml](templates/claude-code.mcp.yaml) | MCP server template installed into Claude Code projects |
+| `templates/claude-code-mcp` | [templates/claude-code.mcp.yaml](templates/claude-code.mcp.yaml) | MCP server template merged into global Claude Code config (`~/.claude.json`) |
 
 ## Conventions
 

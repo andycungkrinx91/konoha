@@ -302,7 +302,7 @@ Re-running `init` on an existing install does the same work against the runtime 
 | `-y`, `--yes` | auto-approve every prompt; also implied by `CI=true` |
 | `--force` | purge package caches, stop the running Web UI, refresh runtime files |
 | `--client=<name>` | limit configuration to specific clients: `cursor`, `claude`, `opencode`, `omp`, `codex`, `pi`, `antigravity`, `commandcode`, `all` |
-| `--project` / `--no-project` | also write project-level config into the current directory / skip it |
+| `--project` / `--no-project` | deprecated no-op / skip project-level writes (always enforced; Konoha configures global user harness settings only) |
 | `--with-red-team` | opt in to the cyber pack (offensive and dual-use reference material, fetched from a release asset and SHA-256 verified) |
 | `--no-embed` | skip vector embedding; search stays keyword-only until you run `konoha migrate` |
 
@@ -465,15 +465,11 @@ install that has only run `konoha test` shows a dozen rows; real work accumulate
 `sdlc_tasks` holds workflow state, `active_sessions` the live ones, and `validation_results` the outcome of
 certification runs. All of it is local; nothing is uploaded.
 
-### 4.5 Scope: global and project
+### 4.5 Scope: global harness config and project database metadata
 
-Konoha writes configuration at two levels:
+Konoha writes harness configuration, rules, commands, and `aislop` policies solely in your global user directories (`~/.cursor/`, `~/.codex/`, `~/.claude/`, `~/.config/opencode/`, `~/.commandcode/`, `~/.pi/agent/`, `~/.omp/agent/`, `~/.gemini/`, `~/.konoha/`). Project working trees are never modified by client setup or `--project` (kept as a deprecated no-op).
 
-- **Global** — `~/.cursor/`, `~/.codex/`, `~/.konoha/`, one per user. Everything in chapters 2 and 3.
-- **Project** — files inside a repository (`.cursor/`, `AGENTS.md`, `.mcp.json` depending on harness), created by
-  `konoha init --project` or by the `project` command family.
-
-Registered repositories are tracked inside the `projects` table. Recording every written file path allows later refreshes to update existing rules cleanly, so you can rely on global scope by default and reserve project scope for repositories with custom policies.
+Per-repository context is tracked only inside SQLite (`projects`, `project_contexts`, and `project_memories` tables via `konoha project` or MCP tools), keeping repositories free of injected harness or linter files.
 
 ### 4.6 Memory
 
@@ -982,7 +978,7 @@ template the client expands with your argument, not a server route:
 |---|---|
 | [CC] | `~/.claude/commands/konoha.md` |
 | Cursor | `~/.cursor/commands/konoha.md` |
-| OpenCode | `~/.config/opencode/command/konoha.md` (project: `.opencode/command/`) |
+| OpenCode | `~/.config/opencode/command/konoha.md` |
 | Command Code | `~/.commandcode/commands/konoha.md` |
 | Codex and OMP | `~/.codex/prompts/konoha.md` (one file serves both) |
 
@@ -993,19 +989,11 @@ overwritten; the deployer leaves it alone and says so. Ownership is the `generat
 frontmatter, not the body text, so editing the body does not turn your own copy into a user-owned file, and quoting
 the template in a file of your own does not make it Konoha's.
 
-`--project` also writes the command into the repository, using the project form of the same directory for each
-client: `.claude/commands/`, `.cursor/commands/`, `.opencode/command/`, `.commandcode/commands/`, and
-`.codex/prompts/` under the repository root. The project copy is gated on the same signal as the global one — the
-client's own config root must exist — so a repository never receives a command file for a client you do not run.
-`--client=<name>` narrows both scopes. Init reports the two scopes separately, as `claudecode` and
-`claudecode (project)`. Pi and Antigravity have no prompt directory Konoha can write to, so selecting only one of
-them installs no command and says why.
+`--client=<name>` narrows command deployment across those user directories. Pi and Antigravity have no prompt directory Konoha can write to, so selecting only one of them installs no command and says why.
 
-### 9.6 Project-level versus global
+### 9.6 Global-only configuration policy
 
-`--project` writes rules into the current repository instead of the home directory, which is how you make one
-repository use a different rule set. `--no-project` suppresses it. Never run the project form inside a repository you
-do not want modified — including this one, which is why this manual's own verification ran out-of-tree.
+Konoha configures every coding harness strictly under your home directory and passes per-harness `aislop` configuration (`config.yml` and `.aislopignore`) from there via environment variables rather than writing `.aislop/`, `.cursor/`, `.opencode/`, or instruction files into target repositories. `--project` is retained only as a deprecated no-op for CLI flag compatibility.
 
 ### 9.7 The MCP servers
 

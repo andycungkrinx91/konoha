@@ -158,7 +158,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
   - Web API: `/api/v1/sdlc`, plus the HITL gate picker (`GET /api/v1/hitl/picker?task_dir=…&sig=…`, `POST /api/v1/hitl/verdict`), which renders each gate's options as a form, authenticates the link with a per-gate HMAC capability signature, and resumes through `sannin`.
 * **Consumers:** Sannin router, Kage reviewer, Anbu builder, Web UI.
 * **Storage:** SQLite `sdlc_tasks` table (`dor_result`, `evidence`, `slop_result` JSON columns).
-* **Configuration:** Confidence threshold (`MINIMUM_CONFIDENCE = 98`), `.aislopignore`, placeholder comment regex boundary (`\/\/\s*placeholder\s*(?:$|[.:!\-\n])` under G-07).
+* **Configuration:** Confidence threshold (`MINIMUM_CONFIDENCE = 98`), global per-harness `config.yml` and `.aislopignore` (plus `~/.konoha/aislop/` fallback, with `AISLOP_NO_HISTORY=1` so target projects stay untouched), placeholder comment regex boundary (`\/\/\s*placeholder\s*(?:$|[.:!\-\n])` under G-07).
 * **Tests:** `tests/test_sdlc_dor.js`, `tests/test_sdlc_tasks.js`, `tests/test_anti_slop_gate.js`, `tests/test_ai_detector.js`, `tests/test_docs_ai_detector.js`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/README.md`, `docs/SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md`.
 * **Dependencies:** `node:sqlite`, `aislop` CLI.

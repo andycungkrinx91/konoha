@@ -59,8 +59,9 @@ Konoha will auto-configure Cursor if it is detected (`~/.cursor/` or `cursor` bi
 | `~/.cursor/hooks.json` | `sessionStart` → `cursor_bootstrap.js` (fail-open) |
 | `~/.cursor/cli-config.json` | MCP allowlist for Cursor CLI |
 | `~/.cursor/rules/rtk.mdc` | **RTK (Rust Token Killer) rule** — deployed automatically when `rtk` binary is on PATH |
-| `.cursor/mcp.json` (project) | Project-scoped MCP config |
-| `.cursor/rules/konoha.mdc` | Main-agent Konoha + RTK contract and delegation rules |
+| `~/.cursor/rules/konoha.mdc` | Global main-agent Konoha + RTK contract and delegation rules |
+| `~/.cursor/agents/` | Global subagent definitions managed safely with ownership checks |
+| `~/.cursor/aislop/` | Per-harness global `config.yml` and `.aislopignore` loaded by `aislop` without modifying project trees |
 
 > [!NOTE]
 > Your original `~/.cursor/mcp.json` is preserved in `~/.cursor/mcp.json.back`. To restore:
@@ -82,7 +83,7 @@ Close and reopen Cursor (or start a new agent session) so MCP servers reload.
 
 ## How Cursor Orchestration Works
 
-1. **Orchestrator** (main agent) reads `.cursor/rules/konoha.mdc`.
+1. **Orchestrator** (main agent) reads `~/.cursor/rules/konoha.mdc`.
 2. **Skills first**: Call `konoha.find_skill`.
 3. **Code context**: Call `konoha.code_search` / `code_symbol` / `code_impact` for project code — **not** Cursor `Grep`, `Glob`, or `SemanticSearch`.
 4. **Delegate** via structured MCP tools served by `konoha` (for example, `jonin` or `anbu`) with task context and Taste-Skill dials. Use `task_dir` only for legacy fallback hosts.

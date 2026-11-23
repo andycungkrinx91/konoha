@@ -192,8 +192,9 @@ function detectAllClientFlags(args) {
   const codexInstalled = codexManager.isCodexInstalled();
   const piInstalled = piManager.isPiInstalled();
   const ompInstalled = ompManager.isOmpInstalled();
-  const deployProject = Boolean(args.includes('--project'));
-  const appendProject = Boolean(args.includes('--project'));
+  // Global-only harness configuration invariant: never inject client configs into project workspaces.
+  const deployProject = false;
+  const appendProject = false;
 
   return {
     explicitSelection: requestedClients !== null,
@@ -315,7 +316,7 @@ async function cmdInit(args, options = {}) {
   ensureCoreDirectories();
   try {
     const backupSummary = executePreInstallBackup({
-      projectRoot: process.cwd(),
+      projectRoot: null,
       clients: clientFlags.requestedClients
     });
     for (const line of (backupSummary.summaryLines || [])) {

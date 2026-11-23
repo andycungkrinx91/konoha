@@ -17,6 +17,7 @@ const { info, warn, success } = require('./format');
 const deployUtils = require('../../src/deploy_utils');
 const antigravityManager = require('../../src/antigravity_manager');
 const { AISLOP_PACKAGE } = require('../../src/uvx_runtime');
+const { buildClientAislopEnv } = require('../../src/aislop_config');
 
 function ensureCoreDirectories() {
   const dirs = [
@@ -171,7 +172,8 @@ function registerMcp(_python, silent = false, allowAutoApprove = true, options =
   const npxCmd = process.platform === 'win32' ? 'npx.cmd' : 'npx';
   const aislopConfig = {
     command: npxCmd,
-    args: ['-y', '-p', AISLOP_PACKAGE, 'aislop-mcp']
+    args: ['-y', '-p', AISLOP_PACKAGE, 'aislop-mcp'],
+    env: buildClientAislopEnv('antigravity', { home: opts.home, konohaHome: opts.konohaHome })
   };
   if (autoApprove) {
     aislopConfig.autoApprove = ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'];

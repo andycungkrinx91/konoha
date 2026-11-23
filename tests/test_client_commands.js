@@ -97,16 +97,14 @@ check('rewrites its own command file but leaves a user-authored one alone', () =
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-check('project scope writes beside the project when a project root is given', () => {
+check('projectRoot never writes command files inside the project directory', () => {
   const home = tempHome(['claudecode']);
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_cmd_proj_'));
   const result = deployKonohaCommands({ home, projectRoot: project });
   const projectEntry = result.deployed.find((d) => d.scope === 'project');
-  assert.ok(projectEntry, 'project-scope command must be written');
-  assert.strictEqual(
-    projectEntry.path,
-    path.join(project, '.claude', 'commands', 'konoha.md')
-  );
+  assert.strictEqual(projectEntry, undefined, 'project-scope command must never be written');
+  assert.strictEqual(fs.existsSync(path.join(project, '.claude')), false, 'project .claude dir must not be created');
+  assert.ok(result.deployed.some((d) => d.scope === 'user' && d.client === 'claudecode'), 'global command must still deploy');
   fs.rmSync(home, { recursive: true, force: true });
   fs.rmSync(project, { recursive: true, force: true });
 });
@@ -224,12 +222,12 @@ check('a throwing client is reported as a failure, the others still deploy', () 
   }
 });
 
-check('deployGlobalClientConfigs hands the project root to the command layer', () => {
+check('deployGlobalClientConfigs never writes project command files even when deployProject is passed', () => {
   const home = tempHome(['claudecode']);
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_cmd_deployer_proj_'));
 
   // The deployer binds its managers at require time, so every one of them is
-  // stubbed before the module is loaded. Only the command layer may write.
+  // stubbed before the module is loaded. Only global commands may be written.
   const stubs = {
     '../src/mcp_clients_manager': { ensureClaudeCodeSetup: () => {}, ensureCommandCodeSetup: () => {} },
     '../src/opencode_manager': { ensureOpenCodeSetup: () => {} },
@@ -257,9 +255,9 @@ check('deployGlobalClientConfigs hands the project root to the command layer', (
       force: false
     });
     const projectEntry = result.commands.deployed.find((d) => d.scope === 'project');
-    assert.ok(projectEntry, '--project must reach the command layer');
-    assert.strictEqual(projectEntry.path, path.join(project, '.claude', 'commands', 'konoha.md'));
-    assert.ok(fs.existsSync(projectEntry.path), 'the project-scoped command file must exist');
+    assert.strictEqual(projectEntry, undefined, 'project-scoped command must never be deployed');
+    assert.strictEqual(fs.existsSync(path.join(project, '.claude')), false, 'project .claude directory must remain absent');
+    assert.ok(result.commands.deployed.some((d) => d.scope === 'user' && d.client === 'claudecode'), 'global command must still deploy');
   } finally {
     for (const [resolved, entry] of Object.entries(saved)) {
       if (entry) require.cache[resolved] = entry;
@@ -270,12 +268,12 @@ check('deployGlobalClientConfigs hands the project root to the command layer', (
   }
 });
 
-check('konoha init installs /konoha, globally and into the project', () => {
+check('konoha init installs /konoha globally only, never into the project', () => {
   const home = tempHome(['claudecode']);
   const project = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_init_proj_'));
 
   // `init_clients` binds every manager at require time, so all of them are
-  // stubbed before the module loads. Only the command layer may write.
+  // stubbed before the module loads. Only the global command layer may write.
   const noop = () => ({ ok: true });
   // A total stub: `init_clients` calls several `agentManager` helpers, and the
   // test cares only that the command layer runs.
@@ -318,9 +316,10 @@ check('konoha init installs /konoha, globally and into the project', () => {
     const globalFile = path.join(home, '.claude', 'commands', 'konoha.md');
     assert.ok(fs.existsSync(globalFile), 'init must write the global command file');
     assert.strictEqual(fs.readFileSync(globalFile, 'utf8'), KONOHA_COMMAND_BODY);
-    assert.ok(
-      fs.existsSync(path.join(project, '.claude', 'commands', 'konoha.md')),
-      'init --project must write the project command file'
+    assert.strictEqual(
+      fs.existsSync(path.join(project, '.claude')),
+      false,
+      'init --project must never write a project command file'
     );
   } finally {
     console.log = quiet;

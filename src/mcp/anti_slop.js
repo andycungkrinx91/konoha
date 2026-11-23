@@ -11,10 +11,12 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { getWorkspaceRoot } = require('./runtime_state');
 const { logToolCall } = require('./skills');
+const { resolveClientAislopConfig } = require('../aislop_config');
 
 const AISLOP_PACKAGE = 'aislop@latest';
 
@@ -99,7 +101,9 @@ function parseScannerJsonOutput(raw, defaultErrorMsg) {
   try {
     const jsonStr = rawStr.slice(jsonStart, jsonEnd + 1);
     const parsed = JSON.parse(jsonStr);
-    const findings = Array.isArray(parsed.findings) ? parsed.findings : [];
+    const findings = Array.isArray(parsed.findings)
+      ? parsed.findings
+      : (Array.isArray(parsed.diagnostics) ? parsed.diagnostics : []);
     const score = typeof parsed.score === 'number' ? parsed.score : 100;
     const errors = findings.filter(f => f.severity === 'error' || f.level === 'error').length;
     const warnings = findings.filter(f => f.severity === 'warning' || f.level === 'warning').length;
@@ -155,86 +159,200 @@ function resolveScanCommand(isWin) {
   };
 }
 
-function executeAislopScan(projectPath, options = {}) {
-  if (options.mockOutput !== undefined) {
-    return parseScannerJsonOutput(options.mockOutput, 'Corrupt or non-JSON scanner output');
-  }
+function _resolveScanClient(options = {}) {
+  if (options.client) return String(options.client);
+  try {
+    const { detectActiveClient } = require('./client_detection');
+    const detected = detectActiveClient();
+    if (detected && detected !== 'unattributed') return detected;
+  } catch (_) { /* best-effort client detection */ }
+  return process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || 'konoha';
+}
 
-  const isWin = process.platform === 'win32';
+function _resolveAislopIndexEntry(isWin) {
+  try {
+    const pkgPath = require.resolve('aislop/package.json');
+    const candidate = path.join(path.dirname(pkgPath), 'dist', 'index.js');
+    if (fs.existsSync(candidate)) return candidate;
+  } catch (_) { /* check global bin and npx cache */ }
+
+  try {
+    const whichCmd = isWin ? 'where.exe' : 'which';
+    const res = spawnSync(whichCmd, ['aislop'], { encoding: 'utf-8', timeout: 2000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    if (res.status === 0 && res.stdout.trim()) {
+      const realBin = fs.realpathSync(res.stdout.trim().split('\n')[0].trim());
+      const pkgDir = path.resolve(path.dirname(realBin), '..');
+      const idx = path.join(pkgDir, 'dist', 'index.js');
+      if (fs.existsSync(idx)) return idx;
+    }
+  } catch (_) { /* check npx cache next */ }
+
+  try {
+    const homes = new Set([process.env.HOME, process.env.USERPROFILE, os.homedir()]);
+    try { const u = os.userInfo().homedir; if (u) homes.add(u); } catch (_) { /* ignore */ }
+    const candidates = [];
+    for (const h of homes) {
+      if (!h) continue;
+      const npxDir = path.join(h, '.npm', '_npx');
+      if (!fs.existsSync(npxDir)) continue;
+      for (const entry of fs.readdirSync(npxDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const idx = path.join(npxDir, entry.name, 'node_modules', 'aislop', 'dist', 'index.js');
+        if (fs.existsSync(idx)) candidates.push({ idx, mtime: fs.statSync(idx).mtimeMs });
+      }
+    }
+    candidates.sort((a, b) => b.mtime - a.mtime);
+    if (candidates.length > 0) return candidates[0].idx;
+  } catch (_) { /* ignore missing cache */ }
+  return null;
+}
+
+function _toRelativeTargetFiles(projectPath, targetFiles) {
+  if (!Array.isArray(targetFiles) || targetFiles.length === 0) return [];
+  const resolvedRoot = path.resolve(projectPath);
+  const out = [];
+  for (const f of targetFiles) {
+    if (!f) continue;
+    const abs = path.isAbsolute(f) ? path.resolve(f) : path.resolve(resolvedRoot, f);
+    const rel = path.relative(resolvedRoot, abs);
+    if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) continue;
+    out.push(rel.split(path.sep).join('/'));
+  }
+  return out;
+}
+
+function _buildAislopEnv(resolvedCfg) {
+  return {
+    ...process.env,
+    NO_COLOR: '1',
+    AISLOP_NO_HISTORY: '1',
+    AISLOP_NO_TELEMETRY: '1',
+    AISLOP_NO_UPDATE_NOTIFIER: '1',
+    AISLOP_CONFIG_DIR: resolvedCfg.configDir,
+    AISLOP_CONFIG_PATH: resolvedCfg.configPath,
+    AISLOP_IGNORE_PATH: resolvedCfg.ignorePath
+  };
+}
+
+function _attachConfigSource(result, resolvedCfg) {
+  const { client, source, configPath, ignorePath } = resolvedCfg;
+  return { ...result, configSource: { client, source, configPath, ignorePath } };
+}
+
+function _failScan(rule, message, resolvedCfg) {
+  return _attachConfigSource({
+    ok: false,
+    pass: false,
+    available: false,
+    score: 0,
+    errors: 1,
+    warnings: 0,
+    findings: [{ rule, message, severity: 'error' }],
+    error: message
+  }, resolvedCfg);
+}
+
+function _executeViaRunner(projectPath, aislopIndexPath, resolvedCfg, relFiles, options) {
+  const runnerPath = path.resolve(__dirname, '..', 'aislop_scan_runner.js');
+  const includePatterns = relFiles.length > 0
+    ? relFiles
+    : (Array.isArray(resolvedCfg.config.include) ? resolvedCfg.config.include : []);
+  const changesMode = typeof options.changes === 'boolean' ? options.changes : relFiles.length === 0;
+  const payload = {
+    aislopIndexPath,
+    projectPath: path.resolve(projectPath),
+    config: resolvedCfg.config,
+    scanOptions: {
+      changes: changesMode,
+      staged: Boolean(options.staged),
+      verbose: Boolean(options.verbose),
+      json: true,
+      sarif: false,
+      exclude: resolvedCfg.config.exclude,
+      include: includePatterns
+    }
+  };
+  return spawnSync(process.execPath, [runnerPath], {
+    cwd: projectPath,
+    input: JSON.stringify(payload),
+    env: _buildAislopEnv(resolvedCfg),
+    encoding: 'utf-8',
+    timeout: options.timeoutMs || 30000,
+    maxBuffer: 10 * 1024 * 1024,
+    windowsHide: true
+  });
+}
+
+function _executeViaCliFallback({ projectPath, resolvedCfg, relFiles, targetFiles, isWin, options }) {
   const resolved = options.customCmd
     ? { scanCmd: options.customCmd, scanArgs: ['-y', '--prefer-offline', AISLOP_PACKAGE, 'scan', '--json'] }
     : resolveScanCommand(isWin);
-
   const scanCmd = resolved.scanCmd;
   const scanArgs = [...resolved.scanArgs];
+  for (const pattern of resolvedCfg.config.exclude || []) scanArgs.push('--exclude', pattern);
+  for (const ruleId of resolvedCfg.disabledRules || []) scanArgs.push('--ignore', ruleId);
+  if (relFiles.length > 0) scanArgs.push('--include', relFiles.join(','));
+  else if (targetFiles.length === 1 && options.customCmd) scanArgs.push(targetFiles[0]);
+  else if (options.changes !== false) scanArgs.push('--changes');
 
+  const spawnOpts = {
+    cwd: projectPath,
+    env: _buildAislopEnv(resolvedCfg),
+    encoding: 'utf-8',
+    timeout: options.timeoutMs || 30000,
+    maxBuffer: 10 * 1024 * 1024,
+    windowsHide: true
+  };
+  return (isWin && /\.cmd$/i.test(scanCmd))
+    ? spawnSync(`"${scanCmd}" ${scanArgs.join(' ')}`, { ...spawnOpts, shell: true })
+    : spawnSync(scanCmd, scanArgs, spawnOpts);
+}
+
+function executeAislopScan(projectPath, options = {}) {
+  const clientName = _resolveScanClient(options);
+  const resolvedCfg = resolveClientAislopConfig({
+    client: clientName,
+    home: options.home,
+    konohaHome: options.konohaHome,
+    configPath: options.configPath,
+    ignorePath: options.ignorePath
+  });
+
+  if (options.mockOutput !== undefined) {
+    return _attachConfigSource(
+      parseScannerJsonOutput(options.mockOutput, 'Corrupt or non-JSON scanner output'),
+      resolvedCfg
+    );
+  }
+
+  const isWin = process.platform === 'win32';
   const targetFiles = Array.isArray(options.targetFiles)
     ? options.targetFiles
     : (Array.isArray(options.changedFiles) ? options.changedFiles : []);
-  if (targetFiles.length === 1) {
-    scanArgs.push(targetFiles[0]);
-  } else {
-    scanArgs.push('--changes');
-  }
+  const relFiles = _toRelativeTargetFiles(projectPath, targetFiles);
 
   try {
-    const isCmd = isWin && /\.cmd$/i.test(scanCmd);
-    const res = isCmd
-      ? spawnSync(`"${scanCmd}" ${scanArgs.join(' ')}`, {
-          cwd: projectPath,
-          encoding: 'utf-8',
-          timeout: options.timeoutMs || 30000,
-          maxBuffer: 10 * 1024 * 1024,
-          shell: true,
-          windowsHide: true
-        })
-      : spawnSync(scanCmd, scanArgs, {
-          cwd: projectPath,
-          encoding: 'utf-8',
-          timeout: options.timeoutMs || 30000,
-          maxBuffer: 10 * 1024 * 1024,
-          windowsHide: true
-        });
+    const aislopIndexPath = options.customCmd ? null : _resolveAislopIndexEntry(isWin);
+    const runnerExists = Boolean(aislopIndexPath && fs.existsSync(path.resolve(__dirname, '..', 'aislop_scan_runner.js')));
+    const res = runnerExists
+      ? _executeViaRunner(projectPath, aislopIndexPath, resolvedCfg, relFiles, options)
+      : _executeViaCliFallback({ projectPath, resolvedCfg, relFiles, targetFiles, isWin, options });
 
     if (res.error) {
-      return {
-        ok: false,
-        pass: false,
-        available: false,
-        score: 0,
-        errors: 1,
-        warnings: 0,
-        findings: [{ rule: 'scanner_execution_failed', message: res.error.message, severity: 'error' }],
-        error: res.error.message
-      };
+      return _failScan('scanner_execution_failed', res.error.message, resolvedCfg);
     }
 
     if (res.status !== 0 && (!res.stdout || !res.stdout.includes('{'))) {
       const errMsg = (res.stderr || '').trim() || `Scanner exited with status ${res.status}`;
-      return {
-        ok: false,
-        pass: false,
-        available: false,
-        score: 0,
-        errors: 1,
-        warnings: 0,
-        findings: [{ rule: 'scanner_nonzero_exit', message: errMsg, severity: 'error' }],
-        error: errMsg
-      };
+      return _failScan('scanner_nonzero_exit', errMsg, resolvedCfg);
     }
 
-    return parseScannerJsonOutput(res.stdout, 'No valid JSON found in scanner output');
+    return _attachConfigSource(
+      parseScannerJsonOutput(res.stdout, 'No valid JSON found in scanner output'),
+      resolvedCfg
+    );
   } catch (err) {
-    return {
-      ok: false,
-      pass: false,
-      available: false,
-      score: 0,
-      errors: 1,
-      warnings: 0,
-      findings: [{ rule: 'scanner_failure', message: err.message, severity: 'error' }],
-      error: err.message
-    };
+    return _failScan('scanner_failure', err.message, resolvedCfg);
   }
 }
 
@@ -244,19 +362,11 @@ function runAislopScanEngine(projectPath, targetFiles = []) {
 
 function checkLineFindings(line, i, filePath) {
   if (line.includes('aislop-ignore') || line.includes('eslint-disable')) return [];
-  const findings = [];
-  for (const bp of BANNED_PATTERNS) {
-    if (bp.regex.test(line)) {
-      findings.push({
-        file: filePath,
-        line: i + 1,
-        rule: bp.rule,
-        message: bp.message,
-        snippet: line.trim().substring(0, 120)
-      });
-    }
-  }
-  return findings;
+  return BANNED_PATTERNS
+    .filter(bp => bp.regex.test(line))
+    .map(bp => ({
+      file: filePath, line: i + 1, rule: bp.rule, message: bp.message, snippet: line.trim().substring(0, 120)
+    }));
 }
 
 function runSemanticAntiSlopCheck(filePath) {

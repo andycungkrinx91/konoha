@@ -22,60 +22,61 @@ async function installClient(clientName, options = {}) {
   const norm = String(clientName || '').toLowerCase().trim();
   const python = options.python || detectPythonOrDefault();
   const serverPath = options.serverPath || SERVER_PATH;
-  const projectRoot = options.projectRoot || process.cwd();
+  const home = options.home || undefined;
   const silent = options.silent !== false;
 
-  executePreInstallBackup({ projectRoot, clients: norm === 'all' ? null : [norm] });
+  executePreInstallBackup({ home, projectRoot: null, clients: norm === 'all' ? null : [norm] });
 
   const results = {};
   const agents = agentManager.loadAgents();
 
-  const deployProject = options.deployProject !== false;
-  const appendProject = Boolean(options.appendProject);
-
   if (norm === 'all' || norm === 'antigravity' || norm === 'gemini') {
     const antigravityManager = require('../src/antigravity_manager');
     results.antigravity = antigravityManager.ensureAntigravitySetup({
+      home,
       silent,
-      projectRoot,
-      deployProject,
-      appendProject
+      projectRoot: null,
+      deployProject: false,
+      appendProject: false
     });
   }
 
   if (norm === 'all' || norm === 'cursor') {
     results.cursor = cursorManager.ensureCursorSetup({
+      home,
       pythonCmd: python,
       serverPath,
       agents,
-      projectRoot,
-      deployProject,
-      appendProject,
+      projectRoot: null,
+      deployProject: false,
+      appendProject: false,
       silent
     });
   }
 
   if (norm === 'all' || norm === 'claude' || norm === 'claude-code' || norm === 'claudecode') {
     results.claude = mcpClientsManager.ensureClaudeCodeSetup({
+      home,
       pythonCmd: python,
       serverPath,
       ruleContent: agentManager.generateClaudeCodeMd(agents),
       silent,
       agents,
-      projectRoot,
-      deployProject,
-      appendProject,
+      projectRoot: null,
+      deployProject: false,
+      appendProject: false,
       force: true,
       skipDetection: true
     });
   }
 
   const commonSetupOpts = {
+    home,
     pythonCmd: python,
     serverPath,
-    projectRoot,
-    deployProject,
-    appendProject,
+    projectRoot: null,
+    deployProject: false,
+    appendProject: false,
     silent,
     force: true,
     skipDetection: true
@@ -99,11 +100,12 @@ async function installClient(clientName, options = {}) {
 
   if (norm === 'all' || norm === 'omp') {
     results.omp = ompManager.ensureOmpSetup({
+      home,
       nodeCmd: process.execPath,
       launcherPath: FILE_TOOLS_LAUNCHER_JS,
-      projectRoot,
-      deployProject,
-      appendProject,
+      projectRoot: null,
+      deployProject: false,
+      appendProject: false,
       silent,
       force: true
     });

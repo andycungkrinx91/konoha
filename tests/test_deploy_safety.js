@@ -203,7 +203,8 @@ function run() {
   const sampleAgents = [{ name: 'genin', description: 'Scout', instructions: 'Explore.', skills: [] }];
   cursorManager.deployCursorGlobalRule(sampleAgents, true, { home: ruleHome });
   cursorManager.deployCursorRtkRule(true, { home: ruleHome });
-  cursorManager.deployProjectCursor(cursorProject, sampleAgents, true);
+  const projCursorRes = cursorManager.deployProjectCursor(cursorProject, sampleAgents, true);
+  assert.strictEqual(projCursorRes, false, 'deployProjectCursor must be a strict no-op returning false');
   commandCode.deployCommandCodeRules(true, { home: ruleHome });
   commandCode.deployCommandCodeRtkRule(true, { home: ruleHome });
   openCodeManager.deployOpenCodeRules(true, { home: ruleHome });
@@ -214,7 +215,7 @@ function run() {
   claudeCode.deployClaudeCodeRtkRule(true, { home: ruleHome });
   antigravityManager.deployAntigravityRtkRule(true, { home: ruleHome });
 
-  for (const rulePath of [...userRulePaths, projectCursorRule]) {
+  for (const rulePath of userRulePaths) {
     assert.strictEqual(read(rulePath), customRuleBody,
       `User-authored rule ${rulePath} must stay untouched on conflict`);
     assert.strictEqual(read(`${rulePath}.konoha-backup`), customRuleBody,
@@ -222,6 +223,12 @@ function run() {
     assert.ok(fs.existsSync(`${rulePath}.konoha-proposed`),
       `User-authored rule ${rulePath} must write Konoha candidate to .konoha-proposed`);
   }
+  assert.strictEqual(read(projectCursorRule), customRuleBody,
+    'Project Cursor rule must remain untouched');
+  assert.ok(!fs.existsSync(`${projectCursorRule}.konoha-backup`),
+    'Project Cursor rule must never trigger .konoha-backup');
+  assert.ok(!fs.existsSync(`${projectCursorRule}.konoha-proposed`),
+    'Project Cursor rule must never trigger .konoha-proposed');
 
   // Subsequent runs must preserve the original .konoha-backup
   fs.writeFileSync(`${userRulePaths[0]}.konoha-backup`, customRuleBody, 'utf8');

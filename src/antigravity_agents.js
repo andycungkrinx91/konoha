@@ -164,13 +164,7 @@ function ensureAntigravityAgents(agents, options = {}) {
   deployAgentsToDir(deployAgents, cliTarget);
   deployAgentsToDir(deployAgents, ideTarget);
 
-  let projectResult = null;
-  if (options.projectDir) {
-    const projectAgentsDir = path.join(options.projectDir, '.agents', 'agents');
-    projectResult = deployAgentsToDir(deployAgents, projectAgentsDir);
-  }
-
-  return { global: globalResult, project: projectResult };
+  return { global: globalResult, project: null };
 }
 
 // Only the router may spawn subagents. Granting this to every agent caused the
