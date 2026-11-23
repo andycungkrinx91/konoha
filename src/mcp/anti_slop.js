@@ -16,43 +16,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const { getWorkspaceRoot } = require('./runtime_state');
 const { logToolCall } = require('./skills');
-
-/**
- * Resolve aislop's config the way the active client expects.
- *
- * This module is optional at require time: a partial install once shipped `anti_slop.js`
- * without `aislop_config.js`, and a top-level require of it took the whole MCP server down
- * with MODULE_NOT_FOUND — every one of the 57 tools died for one missing helper. The scan
- * itself does not depend on it: with no resolver, aislop runs on its own defaults, and
- * `configSource.source` says so, so a degraded scan is visible rather than silently wrong.
- */
-function _loadConfigResolver() {
-  try {
-    return require('../aislop_config').resolveClientAislopConfig;
-  } catch (err) {
-    if (!err || err.code !== 'MODULE_NOT_FOUND') throw err;
-    process.stderr.write('[konoha] aislop_config unavailable, scanning with aislop defaults\n');
-    return null;
-  }
-}
-
-const _resolveClientAislopConfig = _loadConfigResolver();
-
-/** Config used when the resolver is missing: no paths, and a source that admits the gap. */
-function _fallbackAislopConfig(options = {}) {
-  return {
-    client: options.client || null,
-    source: 'missing-aislop-config-module',
-    configPath: null,
-    ignorePath: null,
-    configDir: null
-  };
-}
-
-function resolveClientAislopConfig(options = {}) {
-  if (!_resolveClientAislopConfig) return _fallbackAislopConfig(options);
-  return _resolveClientAislopConfig(options);
-}
+// Guarded: a deployed tree without aislop_config must not take the server down.
+const { resolveClientAislopConfig } = require('../aislop_config_optional');
 
 const AISLOP_PACKAGE = 'aislop@latest';
 

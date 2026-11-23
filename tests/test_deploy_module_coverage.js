@@ -132,11 +132,48 @@ check('every relative require in the MCP runtime modules resolves', () => {
   assert.deepStrictEqual(broken, [], `These requires have no target in src/, so the deployed tree breaks:\n${broken.join('\n')}`);
 });
 
-check('the module that broke the server is present and required by anti_slop', () => {
+check('the module that broke the server is present and required through the guarded loader', () => {
   assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.js')), 'src/aislop_config.js must exist');
   assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.ts')), 'src/aislop_config.ts must exist');
-  const antiSlop = fs.readFileSync(path.join(SRC, 'mcp', 'anti_slop.js'), 'utf8');
-  assert.ok(antiSlop.includes('aislop_config'), 'anti_slop must still resolve aislop config');
+  assert.ok(fs.existsSync(path.join(SRC, 'aislop_config_optional.js')), 'the guarded loader must exist');
+  for (const consumer of ['mcp/anti_slop.js', 'pi_manager.js']) {
+    const source = fs.readFileSync(path.join(SRC, consumer), 'utf8');
+    assert.ok(
+      source.includes('aislop_config_optional'),
+      `${consumer} must reach aislop_config through the guarded loader, not directly`
+    );
+    assert.ok(
+      !/require\(\s*['"][./]*aislop_config['"]\s*\)/.test(source),
+      `${consumer} still requires aislop_config directly, so a missing module kills the server`
+    );
+  }
+});
+
+check('the guarded loader still loads when aislop_config is missing', () => {
+  const optionalPath = path.join(SRC, 'aislop_config_optional.js');
+  const originalLoad = Module._load;
+  Module._load = function patchedLoad(request, parent, isMain) {
+    if (request === './aislop_config' || request.endsWith('aislop_config')) {
+      const error = new Error("Cannot find module './aislop_config'");
+      error.code = 'MODULE_NOT_FOUND';
+      throw error;
+    }
+    return originalLoad.call(this, request, parent, isMain);
+  };
+  try {
+    delete require.cache[require.resolve(optionalPath)];
+    const loader = require(optionalPath);
+    assert.strictEqual(loader.isAislopConfigAvailable(), false, 'availability must report the gap');
+    const cfg = loader.resolveClientAislopConfig({ client: 'pi' });
+    assert.strictEqual(cfg.source, 'missing-aislop-config-module');
+    assert.strictEqual(cfg.configPath, null);
+    assert.deepStrictEqual(loader.buildClientAislopEnv('pi', {}), {}, 'no half-configured env may be returned');
+    assert.strictEqual(loader.ensureClientAislopConfig('pi', {}).skipped, true);
+  } finally {
+    Module._load = originalLoad;
+    delete require.cache[require.resolve(optionalPath)];
+    require(optionalPath);
+  }
 });
 
 check('anti_slop still loads when its config resolver is missing', () => {
@@ -163,13 +200,13 @@ check('anti_slop still loads when its config resolver is missing', () => {
 });
 
 check('the degraded config admits its own gap instead of pretending to be configured', () => {
-  const source = fs.readFileSync(path.join(SRC, 'mcp', 'anti_slop.js'), 'utf8');
+  const source = fs.readFileSync(path.join(SRC, 'aislop_config_optional.js'), 'utf8');
   assert.ok(
     source.includes('missing-aislop-config-module'),
     'the fallback must name itself so a degraded scan is visible in configSource'
   );
   assert.ok(
-    /catch\s*\([^)]*\)\s*\{[\s\S]{0,200}MODULE_NOT_FOUND/.test(source),
+    /catch\s*\([^)]*\)\s*\{[\s\S]{0,300}MODULE_NOT_FOUND/.test(source),
     'the require must be guarded by a MODULE_NOT_FOUND check, not a blanket catch'
   );
 });
