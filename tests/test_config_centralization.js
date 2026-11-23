@@ -201,7 +201,7 @@ function check() {
     ['src/mcp/three_asset/blender_installer.js', /['"`]https:\/\/pypi\.org/, 'pypi JSON endpoint'],
     ['bin/lib/extension.js', /https:\/\/astral\.sh/, 'uv installer URL'],
     ['bin/commands/upgrade.js', /https:\/\/registry\.npmjs\.org/, 'npm registry URL'],
-    ['src/provider_sources.js', /=\s*1200;/, 'PROBE_TIMEOUT_MS literal'],
+    ['src/provider_sources.ts', /=\s*1200;/, 'PROBE_TIMEOUT_MS literal'],
     ['src/mcp/worktree_isolation.js', /=\s*30000;/, 'GIT_TIMEOUT_MS literal'],
     ['src/mcp/workflow_common.js', /=\s*180000;/, 'AISLOP_GATE_TIMEOUT_MS literal'],
     ['src/mcp/workflow_common.js', /=\s*98;/, 'MINIMUM_CONFIDENCE literal']

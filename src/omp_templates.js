@@ -1,98 +1,16 @@
 'use strict';
 
-const { buildMainAgentContract, buildSubagentContract } = require('./agent_contract');
-const { KONOHA_CANONICAL_TOOLS } = require('./deploy_utils');
-const { assertNoWildcardGrants, SUBAGENT_SAFE_MCP_GRANTS } = require('./mcp_clients/common');
-const {
-  AGENT_OWNERSHIP_MARKER,
-  isReadOnlyAgent,
-  isRouterAgent,
-  getRoleDescription
-} = require('./agent_file_safety');
-const { GENIN_BLOCKED_TOOLS } = require('./mcp/genin_guard');
-
-const CONTRACT_END_MARKER = '<!-- KONOHA-CONTRACT-END -->';
-const OMP_READONLY_TOOLS = Object.freeze(['read', 'grep', 'find', 'ls', 'fetch', 'web_search']);
-const OMP_WRITE_TOOLS = Object.freeze(['write', 'edit', 'bash']);
-
-function buildOmpWorkflowAddendum() {
-  return `
-## Konoha Workflow Mandate (OMP) — MANDATORY
-
-- **OMP Auto-Enable & Auto-Use Mandate**: OMP uses the Konoha MCP tools (\`konoha.find_skill\`, \`konoha.get_skill\`, \`konoha.code_search\`) as its primary execution tools on every new or resumed session.
-- **Advisor Preservation**: OMP's advisor review (\`reviewMode: agent-end\`) runs after every Konoha workflow, subagent delegation, and Kage gate. Never abort a turn early or bypass it.
-- **Route through the village, never free-run**: for any non-trivial task, start from \`konoha.sannin\` (triage + \`get_resolved_task_dir\`), then explore with \`genin\`, plan with \`kage\`, execute with \`jonin\`/\`anbu\`/\`chunin\`, document with \`tokubetsu-jonin\`, review with \`kage\`. Do NOT decompose and execute multi-step engineering work yourself.
-- **Step 0: Classify request — ALWAYS FIRST (Branch A vs Branch B)**:
-  - Website build intent (build/create/scaffold/generate/make + website/web app/landing page/UI/frontend/site/e-commerce/storefront/portfolio/dashboard/app, or a named framework), or supplied design mockups → **BRANCH B**.
-  - Everything else → **BRANCH A** (the multi-agent workflow above).
-- **BRANCH B: Website Scaffolding Pipeline (SKIP standard pipeline)**: call \`konoha.build_from_text\` (or \`build_from_source\` for mockups) FIRST, pass the returned directives to \`konoha.jonin\` as structured tool constraints, and do not call Chunin, Genin, or Kage. Jonin delivers the complete working site with an inline \`README.md\`; delegate to \`tokubetsu-jonin\` only when documentation was explicitly requested.
-  - **Project-Specific Design Mandate**: derive art direction, information architecture, navigation pattern, theme strategy, motion language, and component composition from a 9-field design brief authored from the request. No house template — no mandatory bottom dock, theme switcher, hero carousel, or commerce sections the request did not ask for. Apply the Anti-Template Gate before delivery, with editorial typography, negative space, justified hover/motion, and zero emoji in UI controls.
-  - Framework scaffolding commands and the \`package.json\` scripts invariant (\`lint\`, \`build\`, \`start\`, plus \`check\` for SvelteKit) live in \`jonin-skill\`; load it before scaffolding.
-- **Zero Errors & Zero Warnings**: do not claim completion until the framework's \`build\`, \`lint\`, and \`check\` commands pass cleanly with 0 errors and 0 warnings.
-- **Skills via Konoha MCP first**: use \`konoha.find_skill\` / \`konoha.get_skill\` instead of the native \`/skill:\` mirrors; the project \`.agents/skills/\` entries are pre-seeded mirrors of the same skills, so prefer the Konoha MCP path.
-- **Code search via \`code_search\`**: index the repository once with \`code_index\`, then use \`code_search\` / \`code_symbol\` / \`code_impact\` — never native grep/glob/find for codebase discovery.
-- **Bounded file tools**: use \`konoha.read_file_head\`, \`read_file_range\`, \`file_info\`, \`get_file_structure\`, \`find_files_clean\`, \`token_efficient_grep\` instead of native read/grep when scanning the repository.
-- **Workflow artifacts** (\`plan.md\`, \`findings.md\`, \`final_docs.md\`, \`kage_review.json\`) live in the task directory returned by \`konoha.get_resolved_task_dir\` — never in the workspace root.
-- **Delivery gate**: never claim completion without validation evidence (\`0 errors and 0 warnings\`). Kage review (\`confidence >= 98\`, \`ai_slop_findings = 0\`, \`ai_slop_clean = true\`) is mandatory before final delivery.
-- **Base personality: High Effort + Instruct Style**: strictly zero conversational filler (no "hmmmm", "let me", "wait - but"), lead with direct action, ADHD-friendly structured formatting, zero hallucination, and strictly no lies.
-- **Safety guardrails**: NEVER run destructive commands (\`rm -rf\`, \`DROP\`, \`git reset\`) or view secrets (\`.env*\`).
-- **Review token hygiene (NEVER BURN TOKENS)**: across every client, never run an unscoped full-repository scan (\`aislop_scan\` without a target path, or \`aislop scan\` without \`--changes\` or explicit file arguments). Report counts and rule IDs only; never dump raw scan output into context.
-`;
+/**
+ * Compiled-output shim. Implementation lives in `src/omp_templates.ts`.
+ */
+let compiled;
+try {
+  compiled = require('../dist/omp_templates');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/omp_templates.js. Run `pnpm build:ts`.');
+  }
+  throw err;
 }
 
-function buildOmpManagedContract() {
-  const base = buildMainAgentContract('omp');
-  const idx = base.lastIndexOf(CONTRACT_END_MARKER);
-  if (idx === -1) return `${base}\n${buildOmpWorkflowAddendum()}`;
-  return `${base.slice(0, idx)}${buildOmpWorkflowAddendum()}\n${base.slice(idx)}`;
-}
-
-function buildOmpSubagentTools(agent) {
-  const readOnly = isReadOnlyAgent(agent);
-  const router = isRouterAgent(agent);
-  const blocked = new Set(GENIN_BLOCKED_TOOLS);
-  const builtins = readOnly
-    ? [...OMP_READONLY_TOOLS]
-    : [...OMP_READONLY_TOOLS, ...OMP_WRITE_TOOLS, ...(router ? ['task'] : [])];
-  const konoha = (KONOHA_CANONICAL_TOOLS || [])
-    .filter((t) => !readOnly || !blocked.has(t))
-    .map((t) => `mcp__konoha__${t}`);
-  const aislopSource = readOnly ? ['aislop_scan', 'aislop_why'] : SUBAGENT_SAFE_MCP_GRANTS.aislop;
-  const aislop = aislopSource.map((t) => `mcp__aislop__${t}`);
-  const tools = [...builtins, ...konoha, ...aislop];
-  assertNoWildcardGrants(tools, `omp subagent ${agent?.name || 'unknown'} tools`);
-  return tools;
-}
-
-function generateOmpSubagentMd(agent) {
-  const rawDesc = getRoleDescription(agent);
-  const description = `${rawDesc}. Use proactively when tasks match: ${agent.delegationKeywords || agent.purpose || agent.name}.`;
-  const tools = buildOmpSubagentTools(agent);
-  const readOnly = isReadOnlyAgent(agent);
-  const router = isRouterAgent(agent);
-  const body = String(agent.instructions || '').trim() || `Operate strictly as @${agent.name} (${rawDesc}).`;
-  const lines = [
-    '---',
-    `name: ${agent.name}`,
-    `description: "${description.replace(/"/g, '\\"').replace(/\n/g, ' ')}"`,
-    AGENT_OWNERSHIP_MARKER,
-    `spawns: ${router ? '"*"' : 'none'}`,
-    'tools:',
-    ...tools.map((t) => `  - ${t}`),
-    '---',
-    '',
-    body,
-    '',
-    ...(readOnly ? ['Strict read-only exploration mode: never modify files or execute mutating shell commands.'] : []),
-    buildSubagentContract('omp'),
-    ''
-  ];
-  return lines.join('\n');
-}
-
-module.exports = {
-  buildOmpWorkflowAddendum,
-  buildOmpManagedContract,
-  buildOmpSubagentTools,
-  generateOmpSubagentMd
-};
+module.exports = compiled;

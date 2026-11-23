@@ -110,7 +110,7 @@ function runTests() {
   for (const rel of ['src/omp_manager.js', 'src/pi_manager.js']) {
     // The OMP template payload moved to its own module when omp_manager was split under
     // the line cap, so the emitted surface is the parent plus whatever it delegates to.
-    const files = rel === 'src/omp_manager.js' ? [rel, 'src/omp_templates.js'] : [rel];
+    const files = rel === 'src/omp_manager.js' ? [rel, 'src/omp_templates.ts'] : [rel];
     const text = files
       .map((file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
       .join('\n');
