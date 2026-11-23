@@ -109,4 +109,23 @@ Reference instructions for project ops deployment.
       agentManager.regenerateAndDeploy({ projectRoot: tmpProjectDir, silent: true, force: true });
     });
   });
+
+  test('4. Skips symlinks pointing to global ~/.agents/skills mirrors during project auto-detection', () => {
+    const ssp = require('../src/mcp/skills_search_project');
+    const globalMirror = path.join(os.homedir(), '.agents', 'skills', 'global-mirrored-skill');
+    fs.mkdirSync(globalMirror, { recursive: true });
+    fs.writeFileSync(path.join(globalMirror, 'SKILL.md'), '---\nname: global-mirrored-skill\n---\n# Global\n', 'utf8');
+
+    const linkDir = path.join(tmpProjectDir, '.claude', 'skills');
+    fs.mkdirSync(linkDir, { recursive: true });
+    const linkPath = path.join(linkDir, 'global-mirrored-skill');
+    fs.symlinkSync(globalMirror, linkPath, 'dir');
+
+    const realLocal = path.join(linkDir, 'real-local-skill');
+    fs.mkdirSync(realLocal, { recursive: true });
+    fs.writeFileSync(path.join(realLocal, 'SKILL.md'), '---\nname: real-local-skill\n---\n# Local\n', 'utf8');
+
+    const detected = ssp.autoDetectSkills(linkDir);
+    assert.deepStrictEqual(detected, ['real-local-skill'], `Expected only real-local-skill, got ${JSON.stringify(detected)}`);
+  });
 });
