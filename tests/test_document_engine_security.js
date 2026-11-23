@@ -109,11 +109,11 @@ console.log('Running test_document_engine_security: presentation + spreadsheet b
 // Static invariant: the presentation engine has exactly one addImage call site, and it
 //    is inside the guarded helper.
 {
-  const source = fs.readFileSync(path.join(SCRIBE, 'doc_engine_presentation.js'), 'utf8');
+  const source = fs.readFileSync(path.join(SCRIBE, 'doc_engine_presentation.ts'), 'utf8');
   const sites = source.match(/\.addImage\s*\(/g) || [];
   assert.strictEqual(sites.length, 1, 'exactly one addImage call site is allowed');
   assert.ok(
-    /function addInlineImage\(slide, buffer[\s\S]{0,600}?slide\.addImage\(\{ data:/.test(source),
+    /function addInlineImage\s*\(\s*slide\b[^)]*\bbuffer\b[^)]*\)[\s\S]{0,600}?slide\.addImage\(\{ data:/.test(source),
     'the single addImage call must live inside addInlineImage and pass only `data`'
   );
   assert.ok(!/addImage\([^)]*\bpath\s*:/.test(source), 'no addImage call may pass a `path`');
