@@ -25,29 +25,11 @@ const {
 } = require('./sannin_router');
 const { buildAdvisorStartupDirective } = require('./lazy_subagent');
 const { initAdvisorSessionSupervisor } = require('../workflow/kage-reviewer/advisor_monitor');
-
-function calculateSingleKeywordScore(promptLower, kw) {
-  if (promptLower.includes(kw)) {
-    return ((kw.match(/\s/g) || []).length + 1) * 2;
-  }
-  const tokens = kw.split(/\s+/).filter(Boolean);
-  if (tokens.length === 0) return 0;
-  let hits = 0;
-  for (const t of tokens) {
-    if (promptLower.includes(t)) hits++;
-  }
-  if (hits === tokens.length) return hits;
-  return hits > 0 ? hits * 0.5 : 0;
-}
-
-function calculateAgentKeywordScore(promptLower, delegationKeywords) {
-  let score = 0;
-  for (const kwRaw of delegationKeywords.toLowerCase().split(',')) {
-    const kw = kwRaw.trim();
-    if (kw) score += calculateSingleKeywordScore(promptLower, kw);
-  }
-  return score;
-}
+const {
+  sanitizePromptForRouting,
+  hasWholePhrase,
+  calculateAgentKeywordScore
+} = require('./sannin_keyword_scoring');
 
 /**
  * Run `fn(conn)` against a best-effort database handle and return `fallback`
@@ -79,6 +61,8 @@ function _withDbConn(fn, fallback = null, existingConn = null) {
 
 /** Ranked keyword candidates, best first. Empty when the DB has no signal. */
 function rankAgentCandidates(promptLower) {
+  const sanitized = sanitizePromptForRouting(promptLower);
+  if (!sanitized) return [];
   const ranked = _withDbConn((conn) => {
     const agents = conn.prepare(`
       SELECT name, delegation_keywords FROM agents
@@ -86,7 +70,7 @@ function rankAgentCandidates(promptLower) {
     `).all();
     const scored = [];
     for (const agent of agents) {
-      const score = calculateAgentKeywordScore(promptLower, agent.delegation_keywords);
+      const score = calculateAgentKeywordScore(sanitized, agent.delegation_keywords);
       if (score > 0) scored.push({ agent: agent.name, score });
     }
     return scored;
@@ -145,11 +129,11 @@ function routeByKeywordsWithPrompt(taskDir, prompt = '', options = {}) {
     return parsed.targetAgent;
   }
   const effectiveText = parsed.cleanPrompt || p;
-  const promptLower = effectiveText.toLowerCase();
+  const promptLower = sanitizePromptForRouting(effectiveText);
   let bestAgent = _findBestAgentFromDb(promptLower);
 
   if (!bestAgent) {
-    if (/\b(c|c\+\+|clang|llvm|allocator|buffer overflow|memory leak|backend|devops|api|database|server)\b/i.test(promptLower)) {
+    if (/\b(c|c\+\+|clang|llvm|allocator|buffer overflow|memory leak|backend|devops|api|database|server|refactor|python|module|split)\b/i.test(promptLower)) {
       bestAgent = 'anbu';
     } else if (/\b(frontend|ui|css|html|tailwind|component|react|vue|svelte)\b/i.test(promptLower)) {
       bestAgent = 'jonin';
@@ -174,7 +158,7 @@ function routeByKeywordsWithPrompt(taskDir, prompt = '', options = {}) {
   // scorer happened to agree - so track that one fired, not that the answer moved.
   let overridden = false;
   for (const [signals, agent] of [[systemsSignals, 'anbu'], [writeSignals, 'tokubetsu_jonin'], [securitySignals, 'akatsuki'], [spatialSignals, 'yamanaka']]) {
-    if (signals.some((sig) => promptLower.includes(sig))) {
+    if (signals.some((sig) => hasWholePhrase(promptLower, sig))) {
       bestAgent = agent;
       overridden = true;
     }
@@ -222,7 +206,8 @@ function classifyExecutionTrack(prompt = '') {
 
 function detectParallelWorkstreams(prompt = '') {
   if (!prompt || typeof prompt !== 'string') return [];
-  const p = prompt.toLowerCase();
+  const p = sanitizePromptForRouting(prompt);
+  if (!p) return [];
   const workstreams = [];
   const exploreMatch = /\b(explore|trace|map dependencies|symbol search|codebase survey|scout)\b/i.test(p);
   const researchMatch = /\b(research|benchmark|rfc|upstream docs|literature|compare libraries|citation)\b/i.test(p);
@@ -666,10 +651,11 @@ async function _judgeAmbiguousRoute(prompt, projectPath) {
   const text = parsed.cleanPrompt || prompt;
   const executionTrack = classifyExecutionTrack(text);
   const route = decideRoute({ prompt: text, executionTrack, workstreams: detectParallelWorkstreams(text) });
-  if (route.mode !== 'delegate') return empty;
+  if (route.mode !== 'delegate' && route.mode !== 'pipeline') return empty;
   const { SJ_AMBIGUITY_MARGIN, judgeRoute } = require('./structured_judgment');
-  if (!isRoutingAmbiguous(text.toLowerCase(), SJ_AMBIGUITY_MARGIN)) return empty;
-  const candidates = rankAgentCandidates(text.toLowerCase()).slice(0, 4).map((c) => c.agent);
+  const sanitized = sanitizePromptForRouting(text);
+  if (!isRoutingAmbiguous(sanitized, SJ_AMBIGUITY_MARGIN)) return empty;
+  const candidates = rankAgentCandidates(sanitized).slice(0, 4).map((c) => c.agent);
   if (candidates.length < 2) return empty;
   return judgeRoute({ prompt: text, candidates, projectPath });
 }
