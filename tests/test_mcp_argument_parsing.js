@@ -102,22 +102,23 @@ check('handleToolCall parses a JSON string before dispatch', async () => {
   assert.ok(response.result.content[0].text.length > 0);
 });
 
-// Glob regression: `dir/**/*.js` is the idiomatic recursive filter, so it has to
+// Glob regression: `dir/**/*.ts` is the idiomatic recursive filter, so it has to
 // match files one level down, not only two or more. Windows callers write the
-// separator as a backslash and must get the same result.
+// separator as a backslash and must get the same result. (`src/file_tools/`
+// implementations live in `.ts`; the `.js` files there are thin dist/ shims.)
 const { tokenEfficientGrep } = require('../src/file_tools/token_efficient_grep.js');
 const grepCount = (glob) => tokenEfficientGrep({
   pattern: 'function ', dir: 'src/file_tools', glob, max_matches: 50
 }).count;
 
 check('recursive doublestar glob matches files one level down', () => {
-  const oneLevel = grepCount('*.js');
+  const oneLevel = grepCount('*.ts');
   assert.ok(oneLevel > 0, 'baseline glob must match');
-  assert.strictEqual(grepCount('**/*.js'), oneLevel, '**/*.js must include the level-1 files');
+  assert.strictEqual(grepCount('**/*.ts'), oneLevel, '**/*.ts must include the level-1 files');
 });
 
 check('windows-style backslash glob matches the same files as posix', () => {
-  assert.strictEqual(grepCount('**\\*.js'), grepCount('**/*.js'));
+  assert.strictEqual(grepCount('**\\*.ts'), grepCount('**/*.ts'));
 });
 
 check('glob with no matches still reports zero rather than throwing', () => {
