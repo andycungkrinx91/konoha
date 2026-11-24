@@ -13,7 +13,7 @@ rtk pnpm build
 rtk node scripts/lint.js
 ```
 
-Meta commands like `rtk gain` show token savings, and `rtk discover` finds missed RTK opportunities. RTK can cut up to 90% of bash output on common operations. If `rtk` is not installed, Konoha skips this step gracefully.
+Meta commands like `rtk gain` show token savings, and `rtk discover` finds missed RTK opportunities. RTK cuts up to 90% of bash output on common operations, and if `rtk` is absent, Konoha skips it. Done.
 
 ## Prerequisites
 
@@ -99,7 +99,7 @@ When Konoha is installed, the in-process **SQLite FTS5 code index is the default
 | Shell `grep`, `rg`, `find` | `konoha.code_search` with `root` = absolute project path |
 | Antigravity built-in grep/glob | `konoha.code_search` |
 
-`konoha` remains for skill lookup and file reads — never use `code_search` for the wrong purpose. If the index reports `degraded: true`, `rg` is allowed once as a documented fallback.
+`konoha` remains for skill lookup and file reads — never use `code_search` for the wrong purpose. When the index reports `degraded: true`, `rg` is allowed once. Fallback only.
 
 ### Token-efficient file reads (`konoha`)
 
@@ -123,7 +123,7 @@ All subagents run on `Claude Sonnet 4.6 (Thinking)`. Cursor Free users are unaff
 When MCP tools omit the `agent` parameter, `detect_active_agent()` resolves identity from:
 
 - **Cursor**: `~/.cursor/projects/*/agent-transcripts/*/*.jsonl` — `Task` `subagent_type`, subagent `[Agent] active` text logs, or `[Konoha] orchestrator active`.
-- **Antigravity**: `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` — recent `PLANNER_RESPONSE` transcripts (session `prompt.md` is the IDE's own file, never Konoha IPC). If `ANTIGRAVITY_CONVERSATION_ID` is set, scans are strictly isolated to the active session folder (Cursor projects are excluded) to prevent cross-session telemetry pollution.
+- **Antigravity**: `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` — recent `PLANNER_RESPONSE` transcripts (session `prompt.md` belongs to the IDE, never Konoha IPC). With `ANTIGRAVITY_CONVERSATION_ID` set, scans stay scoped to the active session folder (Cursor projects excluded), avoiding cross-session telemetry leaks. Isolation holds.
 
 Recent Cursor sessions are preferred over stale Antigravity brain folders so counters stay accurate in multi-client setups.
 

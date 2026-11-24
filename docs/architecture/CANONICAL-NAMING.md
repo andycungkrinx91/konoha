@@ -136,7 +136,7 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 Two naming layers exist and MUST NOT be conflated:
 
 - **Agent-facing phases** (`src/mcp/workflow_runner.js` and the MCP prompt contract): `route`, `explore`, `plan`, `pending_plan_approval`, `research`, `execute`, `document`, `review`, `pending_human_signoff`, `synthesize`.
-- **Graph nodes** (`src/mcp/langgraph/index.js`): the `node_*` identifiers below are the only canonical graph node names. Any historical `node_route`, `node_explore`, `node_research`, `node_document`, `node_remediation`, `node_synthesize`, `node_fast_track`, `gate_plan_approval`, `gate_delivery_signoff` names are retired and never appear in code.
+- **Graph nodes** (`src/mcp/langgraph/index.js`): only the `node_*` identifiers below are canonical. Retired names such as `node_route`, `node_explore`, `node_research`, `node_document`, `node_remediation`, `node_synthesize`, `node_fast_track`, `gate_plan_approval`, and `gate_delivery_signoff` must never appear in code.
 
 | Graph Node | Owner | Router / Next |
 |---|---|---|

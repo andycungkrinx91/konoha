@@ -308,7 +308,7 @@ The subagent configurations are stored in a structured format, enabling you to i
   ```bash
   konoha agent delete <agent-name>
   ```
-  Deletes a **custom** subagent from `agents.yaml` and prunes its `tool_calls` metrics. The nine official ninja agents (`sannin`, `genin`, `kage`, `chunin`, `jonin`, `anbu`, `tokubetsu-jonin`, `akatsuki`, `yamanaka`) are **protected** and cannot be deleted.
+  Deletes a **custom** subagent from `agents.yaml` and prunes its `tool_calls` metrics. The nine official ninja agents (`sannin`, `genin`, `kage`, `chunin`, `jonin`, `anbu`, `tokubetsu-jonin`, `akatsuki`, `yamanaka`) are **protected**. Deletion is blocked.
 
 ### Database Maintenance & Telemetry Pruning (`konoha data`)
 
@@ -496,7 +496,7 @@ Automated installation and refresh of the external `konoha-bridge` extension (`~
   - **Dynamic Bridge Models**: When the LLM Proxy Gateway (port `19999`) is running, any models served by active bridges (e.g. `adacode-*` or `antigravity-*`) are dynamically fetched and made available through the gateway.
 
 * **Fallback Configuration**:
-  Subagents all use `Claude Sonnet 4.6 (Thinking)` in v2.0.2 — there is no separate fallback tier. On rate-limit or API error, the orchestrator falls back to direct tool calls instead of spawning additional subagents.
+  Subagents use `Claude Sonnet 4.6 (Thinking)` in v2.0.2 with no separate fallback tier. On rate-limit or API error, the orchestrator runs direct tool calls instead of spawning more subagents. Keep it simple.
 
 ## Auto-Approved Permissions & Commands Whitelisting
 

@@ -8,7 +8,7 @@
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents. It unifies context and skill retrieval, multi-client agentic delegation, project memory, and deterministic SDLC governance.
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. Built for speed.
 
 ```text
                                 KONOHA ARCHITECTURE

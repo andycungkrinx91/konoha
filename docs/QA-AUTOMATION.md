@@ -1,15 +1,15 @@
 # QA Automation Architecture & Token-Efficient Workflow
 
-The **QA Automation Workflow** integrates Playwright into Konoha's 8-phase SDLC architecture, owned end-to-end by **Anbu**. It guarantees bounded token consumption, zero AI slop, and verifiable tool evidence across all automated test loops.
+The **QA Automation Workflow** integrates Playwright into Konoha's 8-phase SDLC architecture, owned end-to-end by **Anbu**, ensuring bounded token use, zero AI slop, and verifiable tool evidence across automated test loops. Built for CI.
 
 ## Core Philosophy
 
 Browsing web applications using LLMs is expensive in token consumption. Re-running a known test scenario should cost **zero LLM tokens**.
 
-1. **Explore once** with a throwaway Playwright script (scoped `locator().ariaSnapshot()`; captures console & network errors).
-2. **Save working steps** as a *flow file* (`.json` array of semantic commands).
-3. **Codify automatically** via `qa_codify` into a deterministic Playwright test, compiled and run once before it is emitted (zero LLM involved).
-4. **Run and re-run with Playwright** via `qa_e2e_run` with compact, capped summaries (zero LLM browsing).
+- **Explore once** with a throwaway Playwright script (scoped `locator().ariaSnapshot()`; captures console & network errors).
+- **Save working steps** as a *flow file* (`.json` array of semantic commands).
+- **Codify automatically** via `qa_codify` into a deterministic Playwright test, compiled and run once before emission (zero LLM involved).
+- **Run with Playwright** via `qa_e2e_run`. Zero LLM browsing.
 
 > [!IMPORTANT]
 > **Prerequisite: Playwright in the target project.** Verify with `pnpm exec playwright --version` before step 1. Playwright is a hard requirement for QA only — it is already a runtime dependency of Konoha, so the core install never fails on it. The target project owns the version, the browser cache, and `PLAYWRIGHT_BROWSERS_PATH`; install browsers once with `pnpm exec playwright install chromium`.
@@ -154,16 +154,17 @@ Every QA claim in Konoha must be backed by concrete tool execution output:
 
 | Claim | Required Verification Evidence |
 |---|---|
-| Route / Selector exists | Genin cites exact `file:line` from native code-search exploration. |
-| Flow works | `qa_codify` compile + Playwright run exit 0 on that flow file hash. |
-| Bug confirmed | RED `qa_e2e_run` summary with unique `run_id` for the codified spec. |
-| Bug fixed | GREEN `qa_e2e_run` summary with unique `run_id` on the same test spec. |
-| Clean scope | Documented as `none found in <scope>, <N> actions` (never "bug-free"). |
+| Route / Selector exists | Genin cites exact `file:line` from native code-search exploration |
+| Flow works | `qa_codify` compile + Playwright run exit 0 on that flow file hash |
+| Bug confirmed | RED `qa_e2e_run` summary with unique `run_id` for the codified spec |
+| Bug fixed | GREEN `qa_e2e_run` summary with unique `run_id` on the same test spec |
+| Clean scope | Recorded as `none found in <scope>, <N> actions` |
 
 ### Strict Anti-Fake Green Rules
-- No `test.skip`, `test.fixme`, `.only`, or `try/catch` wrapping assertions.
-- No weakening assertions or increasing timeouts to force a passing run.
-- Tests failing due to application defects must be resolved in application code.
+
+- Never use `test.skip`, `test.fixme`, `.only`, or `try/catch` wrapping assertions.
+- Never weaken assertions or raise timeouts to force a pass.
+- Fix app bugs in app code. No workarounds.
 
 ### Anti-Slop & Persona Prompt Invariants
 - **Placeholder Detection Boundary (G-07):** The placeholder comment regex strictly matches standalone stubs (`// placeholder`, `// placeholder.`, `// placeholder - stub`, `/* placeholder */`) while preserving descriptive English comments (`// Placeholder regex markers...`).
@@ -302,7 +303,7 @@ Three different things in this repo are called a sandbox. They do not nest, and 
 
 ## Headed Browser Verification
 
-Headed QA is the project's own Playwright and Chromium on the host. `qa_e2e_run({ headed: true })` adds `--headed` and sets `KONOHA_PW_HEADED=1`; `apps/web/playwright.config.js` reads that flag and launches with `channel: 'chrome'`. No container, no viewer process, no CDP endpoint, and no second browser instance is involved.
+Headed QA uses the project's own Playwright and Chromium on the host. `qa_e2e_run({ headed: true })` adds `--headed` and sets `KONOHA_PW_HEADED=1`, and `apps/web/playwright.config.js` launches with `channel: 'chrome'`. No container, viewer process, CDP endpoint, or second browser is involved. Host-native only.
 
 - **Where the artifacts land**: `~/.konoha/tmp/qa/<run_id>/` (report, copied failure evidence) plus the project's `test-results/` output dir. Paths in the report are host paths, so a trace or screenshot opens directly.
 - **`CI=1` stays headless**: the headed flag is dropped, and `forbidOnly` in the Playwright config is enforced as usual.
@@ -332,12 +333,7 @@ CLI flag:
 | Console + network | exploration script and trace | captured during discovery; replayed from the trace after a failure |
 | Assertions | flow file / spec | `expect` on locators, responses, console errors and accessibility snapshots |
 
-A run against a project with no `playwright.config.js` therefore still produces a
-trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry.
-Screenshot and video stay `null` in that case — the report says so rather than
-substituting a placeholder, and the fix is one `use:` block in the project's own
-config. Forcing screenshots or video from the CLI is not possible: Playwright
-accepts `--trace` only, so any claim that Konoha enables them would be false.
+A run against a project with no `playwright.config.js` still produces a trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry. Screenshot and video stay `null` — the report says so rather than faking a placeholder, and adding one `use:` block in the project's config enables them. Forcing screenshots or video from the CLI is impossible because Playwright accepts `--trace` only. Trace only.
 
 `tests/test_qa_playwright_only.js` locks this contract: no live code, skill or
 doc may name a browser CLI, and every run builder must carry the trace flag.

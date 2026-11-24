@@ -212,7 +212,7 @@ The gateway supports automatic sidecar discovery for detecting local LLM instanc
 The gateway itself does **not** rotate across bridges mid-request. Per request:
 
 1. `resolveBridgeAndModel()` picks **one** bridge using a 3-step priority: (a) `<bridge_name>-<model>` prefix match, (b) exact model-name match across the combined bridge model cache, (c) fallback to the first active bridge (see `src/bridge/gateway.js:65-110`).
-2. The gateway forwards the request to that single bridge and **pipes the response verbatim** (status code, headers, body) back to the client. There is no 429-driven rotation loop at the gateway layer — a 429 from the bridge is passed straight through to the caller.
+2. The gateway forwards the request to that single bridge and **pipes the response verbatim** (status code, headers, body) back to the client. No 429 rotation loop runs here. A 429 from the bridge passes straight through to the caller.
 
 **Where retries actually happen:**
 
@@ -297,8 +297,8 @@ A custom endpoint that silently ignores cache hints can bill the same prefix on 
 ### Prefix stability (`src/bridge/prefix_stability.js`)
 
 - Prefix caches key on an exact byte match of the leading messages. Volatile values — ISO timestamps, UUIDs, epoch-millisecond stamps, crypto job ids — invalidate that prefix and re-bill it in full.
-- The detector scans the leading messages for those patterns and stable-stringifies tool schemas (sorted keys) so identical requests stay byte-identical across turns.
-- A cache miss is reported with the value that changed, so it is diagnosable instead of invisible.
+- The detector scans leading messages for those patterns and stable-stringifies tool schemas (sorted keys) so identical requests stay byte-identical across turns.
+- Cache misses report the exact changed value. Debugging stays concrete.
 
 ### Request budget (`src/bridge/request_budget.js`)
 

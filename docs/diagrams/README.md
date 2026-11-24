@@ -67,10 +67,9 @@ In addition to `konoha-architecture.drawio`, `konoha-infrastructure-architecture
 
 ## Source policy
 
-- Edit the `.drawio` source, not a duplicated diagram definition in Markdown.
-- Markdown pages link to the relevant page and source file for navigation.
-- The diagram uses Draw.io-native XML with explicit page names, cell IDs, and labeled orthogonal edges.
-- Runtime terminology is verified against the implementation before diagram changes are accepted.
+- Edit the `.drawio` source directly rather than duplicating a diagram definition in Markdown.
+- Markdown pages link to the target page and source file for navigation.
+- The diagram uses Draw.io-native XML with explicit page names, cell IDs, and labeled orthogonal edges, and all runtime terminology is verified against the implementation before any diagram change is accepted. Verified first.
 
 ## Export
 

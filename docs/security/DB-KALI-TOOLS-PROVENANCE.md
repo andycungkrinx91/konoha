@@ -106,7 +106,4 @@ Table counts, measured on the same snapshot and on a fresh `setupSchema`:
 | Fresh `setupSchema` | 33 | 32 |
 | Live (isolated copy) | 35 | 34 |
 
-The two-entry diff in the user-table count is exactly `kali_tools` + `_sqliteai_vector`.
-`_sqliteai_vector` is runtime state owned by the extension; `kali_tools` is the only residue.
-The `+1` in each row is `sqlite_sequence`, which SQLite creates for the `AUTOINCREMENT`
-tables.
+The two-entry diff in the user-table count is `kali_tools` plus `_sqliteai_vector`, where `_sqliteai_vector` is runtime state owned by the extension and `kali_tools` is the sole residue. One extra row appears. SQLite creates `sqlite_sequence` for `AUTOINCREMENT` tables.

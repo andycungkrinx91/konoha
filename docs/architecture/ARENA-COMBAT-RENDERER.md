@@ -145,6 +145,6 @@ ten contiguous panels covering 0–90 s, and the written artefacts in a scratch 
 
 ## Not done here
 
-- Encoding: the renderer writes `render.sh` and does not run ffmpeg, so the step stays auditable and the module stays testable.
-- Voices: `voice-cues.json` fixes timing and pitch; synthesising a character voice is a separate rights decision.
-- Reference search: the Chunin stage (`asset_reference_stage.js`) supplies licence-checked references; this renderer consumes the palette, not the pixels.
+- Encoding: the renderer writes `render.sh` instead of invoking `ffmpeg` directly, keeping every encode step auditable and the module testable without GPU hardware.
+- Voices: `voice-cues.json` records timing and pitch only. Character voice synthesis is a separate rights decision.
+- Reference search: the Chunin stage (`asset_reference_stage.js`) supplies licence-checked references, and this renderer consumes only the palette.

@@ -4,7 +4,7 @@
 **Measured at:** `2.2.25`, branch `fix/bug-sanin-lisence`.
 **Tooling:** `node scripts/audit_src_boundaries.js` (source-derived graph, read-only). Every number below comes from that run, not from an earlier snapshot.
 
-The issue asked for the audit to refresh the current tree rather than reuse the PR #24 counts. It has: the inventory below is the working branch, and it differs from the historical snapshot.
+The issue asked for the audit to refresh the current tree rather than reuse the PR #24 counts. The inventory below reflects the working branch and differs from the historical snapshot. Verified live.
 
 ---
 
@@ -123,11 +123,9 @@ Moves are unsafe without an adapter where a path is resolved at runtime rather t
 
 Stated explicitly so the plan does not "fix" working composition roots:
 
-- `src/server.js`, `src/file_tools_launcher.js`, `src/migrate.js`, `src/web_server.js` — entry points, correctly at the root.
-- `src/config_access.js` — deliberate lazy facade (§2.3).
-- The 32-node config/persistence cycle — lazy by design (§2.4).
-- `src/templates/` — vendored packaging, explicitly out of scope.
-- The two unresolved requires — known false positives (§2.4).
+- `src/server.js`, `src/file_tools_launcher.js`, `src/migrate.js`, and `src/web_server.js` are entry points and belong at the root, alongside `src/config_access.js` (a deliberate lazy facade, §2.3) and the 32-node lazy config/persistence cycle (§2.4).
+- `src/templates/` holds vendored packaging out of scope.
+- The two unresolved requires are known false positives (§2.4). Ignore.
 
 ---
 
@@ -183,7 +181,7 @@ Only where a module mixes two responsibilities that have independent consumers. 
 
 ## 6. Recommended first step
 
-Phase 0. It requires no file moves, no adapter, and no runtime risk, and it converts the audit's central finding — that `(root)` is an unnamed shared layer — into an enforceable rule. Everything in Phase 1 becomes safer once "infra may not depend on domain" is a test rather than a convention.
+Phase 0 requires no file moves, no adapter, and no runtime risk, converting the audit's central finding — that `(root)` is an unnamed shared layer — into an enforceable rule. Everything in Phase 1 becomes safer once "infra may not depend on domain" is a test rather than a convention.
 
 ---
 

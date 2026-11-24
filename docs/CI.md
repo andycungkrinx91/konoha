@@ -12,20 +12,19 @@ an optional extra. It never publishes anything — the tag-only `publish.yml` an
 `release-assets.yml` workflows still own releases.
 
 A `v*` tag is a release event and triggers **only** those two workflows. The test
-matrix does not run on tags: tagging is not gated on, and does not wait behind, a
-42-job run. The README CI badge reads the default branch
-(`cross-platform.yml?branch=master`), which is the run that actually exists.
+matrix does not run on tags so tagging never waits behind a
+42-job run, while the README CI badge reads the default branch
+(`cross-platform.yml?branch=master`), which is the run that actually exists. Fast tags.
 
 There are three jobs per OS — `checks`, `seed`, and one `test-<os>` job — on the runtime
-pinned by `.nvmrc`, with pnpm 12.16.1 setup reused exactly from `publish.yml`. The Node
-version is declared once in `.nvmrc` and every workflow reads it with
-`node-version-file`, so a runtime bump cannot land on some workflows and miss others.
+pinned by `.nvmrc`, reusing pnpm 12.16.1 setup from `publish.yml`. Every workflow reads `.nvmrc` via
+`node-version-file` so runtime bumps stay aligned. One source.
 
 `checks` — cheap, once per OS, no seed and no Playwright browsers:
 
-1. `pnpm install --frozen-lockfile`
-2. `pnpm lint`
-3. Fresh-install smoke test — `node bin/cli.js init --yes --no-project`, then
+- `pnpm install --frozen-lockfile`
+- `pnpm lint`
+- Fresh-install smoke test — `node bin/cli.js init --yes --no-project`, then
    `node bin/cli.js migrate --skip-embeddings`, then `node bin/cli.js version`, with a
    throwaway `HOME`/`USERPROFILE`. The CLI entry point is invoked directly (`bin:
    konoha -> bin/cli.js`) so no global install or PATH resolution is involved.
@@ -50,11 +49,11 @@ in runner, matrix length and `needs`; a fix cannot land on one OS and miss the o
 `${{ strategy.job-total }}` — the matrix length — so the shard count has one definition
 and cannot drift from the matrix:
 
-1. `pnpm install --frozen-lockfile`
-2. Restore Hugging Face model cache (`node_modules/@huggingface/transformers/.cache`, `~/.cache/huggingface`, `~/.konoha/models`) and run `pnpm --filter konoha-web build` (with deterministic `SOURCE_DATE_EPOCH`) — before the seed fallback, because `konoha init` builds the UI on demand when no build of the current version exists; with the repo build present the seed copies it instead of running a second SvelteKit build.
-3. Restore the golden seed cache built by `seed` (or build on fallback miss with `KONOHA_SEED_DIR`, cross-skill batched embeddings, `KONOHA_SKIP_UV_INSTALL=1`, `KONOHA_SKIP_RTK_INSTALL=1`).
-4. Playwright browsers (cached) and the ffmpeg `libwebp_anim` check.
-5. `pnpm test` — this shard's slice of the suite via `tests/run_all.js`, in the harness's own parallel mode (`KONOHA_TEST_PARALLEL=1`, concurrency 4), reusing the restored seed. No `continue-on-error`: a failing suite turns the workflow red.
+- `pnpm install --frozen-lockfile`
+- Restore Hugging Face model cache (`node_modules/@huggingface/transformers/.cache`, `~/.cache/huggingface`, `~/.konoha/models`) and run `pnpm --filter konoha-web build` (with deterministic `SOURCE_DATE_EPOCH`) — before the seed fallback, because `konoha init` builds the UI on demand when no build of the current version exists; with the repo build present the seed copies it instead of running a second SvelteKit build.
+- Restore the golden seed cache built by `seed` (or build on fallback miss with `KONOHA_SEED_DIR`, cross-skill batched embeddings, `KONOHA_SKIP_UV_INSTALL=1`, `KONOHA_SKIP_RTK_INSTALL=1`).
+- Playwright browsers (cached) and the ffmpeg `libwebp_anim` check.
+- `pnpm test` — this shard's slice of the suite via `tests/run_all.js`, in the harness's own parallel mode (`KONOHA_TEST_PARALLEL=1`, concurrency 4), reusing the restored seed. No `continue-on-error`: a failing suite turns the workflow red.
 
 The code-intelligence suites (`tests/test_code_intel_*.js`) need nothing beyond that list: the
 engine is in-process over `node:sqlite`, so CI installs no Python, no `uvx`, and no language
@@ -180,7 +179,7 @@ A single-threaded `cpSync` of that tree measured 10.2 s on the local Windows VM;
 competing for one disk is the plausible shape of the rest, but that is inference, not a
 measurement taken under CI's concurrency.
 
-Two things follow. Shard 8 is not known to be the worst Windows shard — only one has been
+Two direct consequences follow here. Shard 8 is not known to be the worst Windows shard — only one has been
 observed — so do not rebalance on it. And 1013 s of suite work still sits under the 40-minute
 target with room for a cold seed, but the headroom is smaller than the Linux numbers suggest.
 
@@ -553,13 +552,11 @@ expectation, and no `continue-on-error` was added anywhere.
 
   Both the array and the quoted form used to fail; the array form failed because
   `String([bin, 'x.js'])` joins on `,`, and the quoted form because the quote characters
-  survived into the command. The array form is now the unambiguous one and is what the
-  suites pass; the string form honours `"…"`/`'…'` quoting, and an unquoted path with
-  spaces is reported as a missing binary instead of resolving a prefix.
+  survived into the command. The array form is unambiguous and is what the
+  suites pass; the string form honours `"…"`/`'…'` quoting, while an unquoted path with
+  spaces fails as a missing binary.
   `tests/test_code_intel_lsp.js` covers all three forms in `testOverridePathWithSpaces`,
-  plus the quoted `KONOHA_LSP_COMMAND_OVERRIDE` form — the environment variable can only
-  carry a string, so quoting is the only way to pass `C:\Program Files\nodejs\node.exe`
-  through it, and that form is what the Windows run actually hit.
+  plus the quoted `KONOHA_LSP_COMMAND_OVERRIDE` form because an env var carries only a string, so quoting is required for `C:\Program Files\nodejs\node.exe`. Windows hit that.
 
 - **An emptied directory was read as a shipped browser bundle (`test_dependency_posture`,
   windows)** — the gate asserted `!fs.existsSync(node_modules/xlsx-populate/browser)`, and
@@ -578,10 +575,8 @@ expectation, and no `continue-on-error` was added anywhere.
 - **A temp-tree cleanup aborted the whole suite (`test_genin_unified_retrieval`,
   windows)** — the `finally` block called `fs.rmSync(tmpRoot, {recursive:true, force:true})`
   unguarded, and a mock LSP child killed moments earlier can still hold a handle on Windows.
-  The resulting `EPERM` was thrown from the `finally`, which killed the process *after* the
-  real assertion had already been recorded — the run then ended with no summary at all.
-  Cleanup now retries and, if the tree is still locked, prints which path it could not
-  remove and carries on: a disposable temp tree is never a reason to lose the suite.
+  The resulting `EPERM` threw from `finally` and killed the process *after* the assertion ran, leaving no summary at all.
+  Cleanup now retries and logs locked paths before continuing. Safe exit.
 
 - **A rollback assertion was reading a re-indexed root (`test_code_intel_hardening`)** — the
  leg aborted an index mid-commit, then searched for the pre-abort symbol and expected it
@@ -603,15 +598,15 @@ expectation, and no `continue-on-error` was added anywhere.
  named in the failure message. Mutation-proven: restoring the `directive` field fails it.
 
 The engine gate (`src/workflow/akatsuki/lab.js`) still fails closed on a host with
-neither LXC nor Docker. That is product behavior, so the suite supplies a mocked
-engine instead of weakening the gate.
+neither LXC nor Docker. Because that is product behavior, the suite supplies a mocked
+engine instead of weakening the gate. Fail-closed stays intact.
 
 ## How to read a failure
 
 Open the failed run from the Checks tab of the pull request (or Actions →
 Cross-Platform), pick the failed job, and expand the failed step. Job names carry the
-OS and, for the suite, the shard: `<os> checks`, and `<os> shard <n>/<shard_total>` from
-the `test-ubuntu` / `test-macos` / `test-windows` jobs.
+OS and shard (`<os> checks`, `<os> shard <n>/<shard_total>`) from
+`test-ubuntu` / `test-macos` / `test-windows`. Easy to trace.
 
 - `checks`: Install dependencies, Lint, Fresh-install smoke test. A lint failure names
   the file and rule; a smoke-test failure names the CLI command that exited non-zero.
@@ -682,7 +677,7 @@ act -W .github/workflows/cross-platform.yml --matrix os:ubuntu-latest -n   # dry
 
 The image is multi-arch, so act uses the host architecture and an arm64 machine runs
 arm64 natively. Add `--container-architecture linux/amd64` only to reproduce an
-amd64-specific failure; it makes arm64 hosts pay emulation on every step.
+amd64-specific failure because it forces arm64 hosts to pay emulation on every step. Skip otherwise.
 
 Fidelity limits, read before trusting a green local run:
 
@@ -882,10 +877,9 @@ the two answer different questions.
 
 ## Local macOS VM (dockur/macos)
 
-A real macOS kernel on an x86_64 Linux host, inside a Docker container under QEMU. This is the
-third local leg: `act` cannot provide it, and the symlinked-`HOME` proxy above cannot reproduce a
-real `/private/var`, case-insensitive APFS, or `.dmg` behaviour. Status on this host: **BLOCKED**, see
-"Host requirements" below — the instructions are here so the leg is runnable the moment RAM is free.
+A real macOS kernel on an x86_64 Linux host, inside a Docker container under QEMU, serves as the
+third local leg (`act` and symlinked-`HOME` proxies cannot reproduce `/private/var`, case-insensitive APFS, or `.dmg` behaviour). Status on this host: **BLOCKED** (see
+"Host requirements" below), documented so the leg is runnable once RAM is free. QEMU-backed.
 
 Compose, adapted from the repository layout (storage outside the checkout, so the guest never sees
 it, and a host port that does not collide with the Windows VM's 8006):

@@ -64,7 +64,7 @@ Measured blast radius of the current integration: 44 source files under `src/` a
 
 ### 2.5 Removal hazard
 
-`src/semble_manager.js` is **not** Semble-only. Aislop's `uvx` resolution and `AISLOP_PACKAGE` are imported from it by 9 modules: `src/mcp_clients/common.js:6`, `src/cursor_manager.js:10`, `src/omp_manager.js:31`, `src/codex_manager.js:3`, `src/opencode_manager.js:19`, `src/pi_manager.js:17`, `src/cursor_bootstrap.js:29`, `bin/lib/runtime_mcp.js:20`, `bin/commands/doctor_services.js:19`. Gate 5 must therefore **edit** this module, not delete it.
+`src/semble_manager.js` is **not** Semble-only because Aislop's `uvx` resolution and `AISLOP_PACKAGE` are imported from it by 9 modules: `src/mcp_clients/common.js:6`, `src/cursor_manager.js:10`, `src/omp_manager.js:31`, `src/codex_manager.js:3`, `src/opencode_manager.js:19`, `src/pi_manager.js:17`, `src/cursor_bootstrap.js:29`, `bin/lib/runtime_mcp.js:20`, `bin/commands/doctor_services.js:19`. Gate 5 must therefore **edit** this module, not delete it.
 
 ## 3. Repository Constraints and Invariants
 
@@ -271,7 +271,7 @@ Fixed decision rule: if `hasFts5Support()` is false on a host, `code_search` fal
 
 ## 9. Database Schema Design (v6)
 
-`CURRENT_SCHEMA_VERSION` 5 → 6. Six new declared tables: 5 ordinary + 1 FTS5 virtual; the extension additionally creates 4 shadow tables for the virtual table.
+`CURRENT_SCHEMA_VERSION` advances from 5 to 6, adding six new declared tables (5 ordinary + 1 FTS5 virtual) alongside 4 shadow tables created by the extension.
 
 ### 9.1 DDL (verbatim, to be applied by `_applyCodeIntelligenceMigration`)
 
@@ -412,7 +412,7 @@ An empty or punctuation-only query returns `total: 0` without touching the datab
 
 ### 10.2 Semantic rerank (deferred)
 
-Not shipped. `store.attachEmbeddings()` exists and hard-throws without a model label, so `generateDeterministicVector`'s hash output can never be stored as an embedding (F-01). There is no caller: the rerank step needs `await getEmbedPipeline()` to be non-null, and wiring a keyword-plus-vector fusion path with no test and no consumer would ship a code path that cannot be verified. Upgrade path: fuse `code_chunks_fts` and a vector table with the existing `reciprocalRankFusion` from `src/vector_chunker.js` once `getEmbedPipeline()` returns a pipeline on the platforms we ship.
+Embedding persistence is not shipped yet. `store.attachEmbeddings()` exists and hard-throws without a model label, so `generateDeterministicVector`'s hash output can never be stored as an embedding (F-01). There is no caller: the rerank step needs `await getEmbedPipeline()` to be non-null, and wiring a keyword-plus-vector fusion path with no test and no consumer would ship a code path that cannot be verified. Upgrade path: fuse `code_chunks_fts` and a vector table with the existing `reciprocalRankFusion` from `src/vector_chunker.js` once `getEmbedPipeline()` returns a pipeline on the platforms we ship.
 
 ### 10.3 Symbol resolution
 
@@ -485,7 +485,7 @@ Manifest went 50 → 57; `tests/test_docs_currency.js` asserts the manifest set 
 
 `mergeTextManagedBlock()` was not reused: it takes a key and a merge function and records ownership for `config_merger`'s registry, none of which applies to a ten-target SOUL fan-out. The marker format is shared; the registry is not.
 
-Return shape changed from a number to `{ updated, appended, skipped, conflicts }`. Callers updated: `src/agent_deployer.js` (ignores the value inside its own try/catch) and `tests/test_fresh_install_cross_platform_sync.js:37`.
+Return shape changed from a number to `{ updated, appended, skipped, conflicts }`. Callers updated: `src/agent_deployer.js` (ignores the value inside its own try/catch) and `tests/test_fresh_install_cross_platform_sync.js:37`. Verified in tests.
 
 `src/global_skill_sync.js:319-334` skips a `SOUL.md` that already contains `<!-- KONOHA-START -->` and counts it `unchanged`, so the two writers cannot fight over the same file.
 

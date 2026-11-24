@@ -66,49 +66,54 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha service <install|uninstall|start|stop|restart|status>` — Manage the OS-level background user service (`systemd` on Linux, `launchd` on macOS).
 
 ### 2.2 Bridge Router (`konoha bridge`)
+
 - `konoha bridge list` — List all configured bridges, models, and provider endpoints.
 - `konoha bridge status` — Display router status, active ports, and sidecar availability.
-- `konoha bridge create` — Interactively configure a new upstream LLM bridge.
+- `konoha bridge create` — Add a bridge.
 - `konoha bridge enable <name>` — Enable routing to a configured bridge.
 - `konoha bridge disable <name>` — Temporarily disable a bridge.
 - `konoha bridge delete <name>` — Remove a bridge configuration.
 - `konoha bridge start` — Start the proxy gateway listening on port 19999.
 - `konoha bridge stop` — Terminate running proxy gateway process.
 - `konoha bridge restart` — Restart the proxy gateway process.
-- `konoha bridge models` — Display available models served across all active bridges.
+- `konoha bridge models` — Display available models served across all active bridges. Run `konoha bridge status` first.
 
 ### 2.3 SDLC Governance (`konoha task`)
+
 - `konoha task list [--status <status>] [--limit <n>]` — List managed development tasks.
 - `konoha task show <task_id>` — Display collected validation and review evidence.
-- `konoha task slop <task_id>` — View authoritative anti-slop Delivery Gate findings and cycles.
+- `konoha task slop <task_id>` — View Delivery Gate findings.
 - `konoha task delete <id> [--all] [--status <s>]` — Delete specific task or bulk delete tasks by status.
 - `konoha task clear [--status <s>] [--project <p>]` — Clear tasks from database to prevent stale task hallucination.
 
 ### 2.4 Agent Management (`konoha agent`)
+
 - `konoha agent list [--tui]` — List all 9 official ninja subagents and their assigned skills.
 - `konoha agent create <agent-name> [options]` — Create a custom subagent (`--title`, `--purpose`, `--instructions`, `--keywords`).
-- `konoha agent skill [agent-name]` — Interactively toggle (embed or remove) a skill for an agent.
+- `konoha agent skill [agent-name]` — Toggle skills.
 - `konoha agent models [config] [agent-name]` — Interactively configure a bridge-served model (or `--model <id>`).
 - `konoha agent delete <agent-name>` — Permanently delete an agent and prune its historical statistics.
-- `konoha agent status` — Display runtime call frequency and prompt hook status.
+- `konoha agent status` — Display runtime call frequency and prompt hook status. Read-only.
 
 ### 2.5 Skill Management (`konoha skill`)
+
 - `konoha skill list` — List all custom skills currently installed in the village.
-- `konoha skill search <query>` — Find skills on the public registry (`skills.sh`).
+- `konoha skill search <query>` — Find skills on `skills.sh`.
 - `konoha skill add <name|url> [name]` — Install a skill from registry or Git repository.
 - `konoha skill remove <name>` — Uninstall a skill from local environment.
 - `konoha skill <name> embed <agent>` (or `embed <skill> <agent>`) — Embed an installed skill into a specific subagent.
 - `konoha skill <name> unembed <agent>` — Remove an embedded skill from a specific subagent.
-- **Rule Invariant:** `konoha skilladd` is strictly prohibited and must never be implemented or documented.
+- **Rule Invariant:** `konoha skilladd` is prohibited. Never use it.
 
 ### 2.6 Inbound Prompt Queue (`konoha queue`)
-- `konoha queue list` — List recent prompt queue tasks.
+
+- `konoha queue list` — List recent tasks.
 - `konoha queue next` — Print next pending prompt for execution.
 - `konoha queue run` — Process and execute next pending prompt.
 - `konoha queue start-worker` — Run autonomous background queue worker.
 - `konoha queue complete <id> [summary]` — Mark prompt task as completed.
 - `konoha queue cancel <id>` — Cancel a pending task.
-- `konoha queue help` — Display queue usage instructions.
+- `konoha queue help` — Help.
 
 ### 2.7 Project Workspaces & Context (`konoha project`)
 - `konoha project context [path]` — View detected stack, package manager, and architectural invariants.
@@ -121,7 +126,8 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha project prune [path]` — Prune all episodic learnings for a project workspace.
 
 ### 2.8 Database & Knowledge Brain (`konoha data`, `konoha db`)
-- `konoha data view` — Display disk size, loaded skills, and persona memory statistics.
+
+- `konoha data view` — Show disk size and stats.
 - `konoha data memory [agent]` — List saved persona rules, preferences, and episodic memories per agent.
 - `konoha data add <agent> <txt>` — Save a persistent rule or preference for an agent persona.
 - `konoha data search <query>` — Search saved knowledge and memories across agents.
@@ -135,7 +141,7 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha data export` — Export indexed skills and database knowledge to a Markdown report.
 - `konoha data backup [path]` — Non-blocking online SQLite database snapshot via `VACUUM INTO`.
 - `konoha data rebuild-fts` — Rebuild all FTS5 full-text search indexes (`skills_fts`, `persona_memories_fts`).
-- `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than retention period (default 90 days) while preserving memories. Note: `konoha data prune` deletes immediately, with no confirmation and no automatic backup (take `konoha data backup` first). The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
+- `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than the retention period (default 90 days) while preserving memories; `konoha data prune` deletes immediately with no confirmation or automatic backup, so run `konoha data backup` first. The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
 - `konoha data vacuum` — Defragment and compress SQLite database file.
 - `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `src/db_recovery.js`.
 - `konoha db check [path]` — Run `PRAGMA integrity_check` and quick check on target DB.
@@ -147,7 +153,8 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha search prune` — Prune cached instances and query logs.
 
 ### 2.10 Remote Notifications (`konoha telegram`)
-- `konoha telegram status` — Display Telegram integration status.
+
+- `konoha telegram status` — Show status.
 - `konoha telegram config [options]` — Configure bot token, chat ID, and mode (`--token`, `--chat-id`, `--mode <one_way|two_way>`).
 - `konoha telegram test` — Send verification test message.
 - `konoha telegram enable` / `konoha telegram disable` — Toggle Telegram notifications.
@@ -163,7 +170,8 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha mode [hitl|safe|yolo|autonomous] [--project <path>] [--json]` — Switch HITL gate mode vs YOLO intent per project workspace.
 
 ### 2.13 Outbound Webhooks (`konoha webhook`)
-- `konoha webhook list` — List configured outbound webhooks.
+
+- `konoha webhook list` — List webhooks.
 - `konoha webhook add <name> <url> [options]` — Add a new outbound webhook (`--auth`, `--token`, `--header`).
 - `konoha webhook test <id>` — Dispatch immediate test payload to webhook.
 - `konoha webhook delete <id>` — Remove a webhook integration.

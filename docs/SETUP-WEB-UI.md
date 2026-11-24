@@ -92,6 +92,7 @@ konoha ui start
 ## 📱 Features & Screens
 
 ### 1. 📊 System Dashboard & Live Agent Activity Spider (`Dashboard.svelte` & `AgentActivity.svelte`)
+
 - Real-time CPU, RAM, disk mount metrics, and active daemon statuses.
 - **Live GPU Telemetry Card**: Hardware probe via `src/gpu_telemetry.js` (10 s TTL) reporting GPU model name, utilization percentage, VRAM usage/capacity, and temperature across NVIDIA (`nvidia-smi`), AMD ROCm (`rocm-smi`), Apple Silicon (`system_profiler`), or Windows WMI; displays `CPU compute only` (`no_data`) when no GPU probe responds.
 - **Live Agent Activity & Spider Network (`/activity` under `Overview`)**:
@@ -106,6 +107,7 @@ konoha ui start
   - `POST /api/3d/install-tools` returns `{ success, components, updated_status, errors, logs }`. Components install independently, so one that the platform cannot support does not cancel the others; a failed component appears in `errors[]` as `{ component, error }` and `success` is `false`. On macOS, Blender is published only as a `.dmg`, which the installer does not mount: it reports `Manual Install Required` with `brew install --cask blender` before any download, and `dcc-mcp-blender` still installs.
 
 ### 2. 🌉 Bridges Screen (`Bridges.svelte`)
+
 - View all configured local LLM proxy bridges and gateway ports.
 - Live status indicator and telemetry for the Konoha Bridge Router (port `19999`) and Bridge Sidecar (port `1313`).
 - Daemon lifecycle controls: Start, Stop, and Restart the Bridge Gateway daemon directly from the UI.
@@ -114,6 +116,7 @@ konoha ui start
 - Create new bridges with provider presets (`openai`, `openai-compatible`, `anthropic`, `gemini`).
 - Safe deletion with modal confirmation.
 ### 3. 👤 Subagents Screen (`Agents.svelte`)
+
 - Manage the 9 official Naruto Ninja Ranks:
   - `✧ Sannin` (MCP Router & Orchestrator)
   - `⚑ Genin` (Codebase Exploration Scout)
@@ -128,6 +131,7 @@ konoha ui start
 - **Official & Embedded Skills Visibility**: Cards accurately render all active embedded and official ninja subagent skills (`sannin-skill`, `genin-skill`, `kage-skill`, `chunin-skill`, `jonin-skill`, `anbu-skill`, `tokubetsu-jonin-skill`, `akatsuki-skill`, `yamanaka-skill`, `konoha`) with active status badges and smooth inside-card scrolling (`max-h-56 overflow-y-auto`).
 
 ### 4. 📚 Skills Management Screen (`Skills.svelte`)
+
 - **3-Mode Search Switcher**:
   - `🔤 Local FTS5`: Instant full-text search with BM25 ranking across all local skills and references.
   - `⚡ Neural Vector`: 384-dimensional cosine similarity semantic search powered by IBM Granite Multilingual ONNX embeddings.
@@ -145,6 +149,7 @@ konoha ui start
 - Click any skill to open an interactive modal with full markdown preview.
 
 ### 5. 📊 Token Savings Screen (`Savings.svelte`)
+
 - **Unified Live Token Savings Metric**: Visual Savings (Tokens & Thought Reasoning) relative to the measured corpus baseline, computed from Konoha MCP tool-call telemetry. Fragmented Client Provider Breakdown has been removed for a clean, unified counter across all 8 supported clients. Percentages are data-derived; when no measurement exists the UI shows `no_data` (`—`) instead of a floor.
 - Real-time token reduction telemetry:
   - Today Bytes Saved
@@ -154,6 +159,7 @@ konoha ui start
 - **Interactive Savings by Tool Operation Dropdown**: Expandable accordion detailing exact byte reductions and invocation counts per tool operation matching `konoha savings` TUI.
 
 ### 6. 🧠 Persona Memory Screen (`Persona.svelte`)
+
 - Visual management of episodic persona memories (`/persona`):
   - Filter and search memories across all 9 ninja agents.
   - Add new episodic memories with importance ratings (1–10).
@@ -161,12 +167,14 @@ konoha ui start
   - 100% parity with `konoha data memory` CLI.
 
 ### 7. 💾 Project Context Memory Screen (`Context.svelte`)
+
 - Per-project context memory explorer (`/context`):
   - View persistent project tech stack (`framework`, `styling`, `package_manager`) with monorepo-aware stack detection (eliminating `Unknown` and `Standard CSS` fallback defaults).
   - Inspect verified architectural invariants and episodic learnings.
   - Edit project notes directly in the browser matching `konoha project` CLI.
 
 ### 8. ❖ Yamanaka 3D Model Maker Screen (`Model3DDesign.svelte`)
+
 - Full-featured studio for spatial asset generation (`/3d/maker`):
   - **Text-to-3D & Image-to-3D Modes**: Synthesize 3D models from text prompts or reference images.
   - **Secure Image Upload**: Dedicated route `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte MIME sniffing for PNG/JPEG/WebP, strict basename sanitization).
@@ -174,12 +182,13 @@ konoha ui start
   - **Multi-Stage Toolchain**: Prompt/image intake → watertight Manifold geometry base → PBR shading → live Blender LTS refinement via `dcc-mcp-blender` → GLB/PNG asset export.
   - **Output Knobs & Telemetry**: Configurable polycount budgets (5k/10k/30k/50k), texture resolutions (1k/2k/4k), PBR material toggles, recent 3D assets gallery, and live 3D token telemetry cards.
 ### 9. 🔍 SearXNG Web Search Screen (`Search.svelte`)
-- Dedicated web search interface powered by local SearXNG instance (`/search`).
-- Zero API-key search across multiple upstream providers with privacy preservation.
+
+- Dedicated web search interface powered by a local SearXNG instance (`/search`), providing zero-API-key search across upstream providers without tracking.
 - Instant search results with title, URL, snippet, and category badges.
-- 100% parity with `konoha search` CLI.
+- Full parity with `konoha search` CLI. Done.
 
 ### 10. 🎨 10 Refined Presets & Explicit Light / Dark Mode System
+
 - **Default Appearance: Light Mode**: Default out-of-the-box appearance is strictly Light Mode, with Byakugan Deep Ocean as the active default preset.
 - **Explicit Appearance Mode Selector**: Independently toggle between Light Mode and Dark Mode inside the Theme Picker (`themeState.setMode('light' | 'dark')`) with persistent storage across sessions. Switching appearance mode preserves the active preset, and switching presets preserves the chosen mode.
 - **10 Visually Distinct Presets Across 3 Categories**:
@@ -202,11 +211,13 @@ konoha ui start
 - **Accessible Typography & Modals**: Custom Svelte 5 runes modern animated ToastHost, ConfirmModal, and FormDialogModal dialogs with body scroll-lock and Escape/backdrop close.
 
 ### 11. 🩺 Environment Doctor Screen (`Doctor.svelte`)
+
 - Comprehensive diagnostic audit and self-repair for all 8 supported coding clients (`Antigravity`, `Cursor`, `Claude Code`, `OpenCode`, `Command Code`, `Codex`, `Pi`, `OMP`), the 3D toolchain (Blender LTS, dcc-mcp-blender, Three.js, Manifold-3D), Node.js, SQLite, and MCP integrations.
 - Status badges: `HEALTHY`, `REPAIRED`, `ACTIVE`, `WARNING`, `FAILED`.
 - "Run Auto-Repair" button at top to automatically resolve any missing or outdated integration templates.
 
 ### 12. 🔌 Coding Clients Screen (`Clients.svelte`)
+
 - Status indicators for all 8 supported coding clients:
   - Antigravity IDE / CLI (`~/.gemini/config/mcp_config.json`)
   - Cursor IDE / CLI (`~/.cursor/mcp.json`)
@@ -222,6 +233,7 @@ konoha ui start
   Profile Conflicts* — not here.
 
 ### 13. 📋 SDLC Tasks & Governance Screen (`Tasks.svelte`)
+
 - Full visual dashboard for the Native SDLC Governance Layer (`/tasks`):
   - **Task Registry & Audit Trail**: Real-time listing of recorded tasks from the `sdlc_tasks` SQLite WAL table (`GET /api/v1/sdlc/tasks`), showing task status (`pending`, `in_progress`, `completed`, `blocked`), target files, implementing and reviewer subagents, and timestamps.
   - **Task Detail & Evidence Modal**: Inspect granular task evidence (`GET /api/v1/sdlc/tasks/:id`), including full Definition-of-Readiness (DoR) diagnostics, validation output, and anti-slop audit history.
@@ -233,6 +245,7 @@ konoha ui start
 ---
 
 ### 14. 🧭 Code Intelligence Screen (`CodeIntel.svelte`)
+
 - Native code search over a repository path (`/code`), served by the in-process engine in `src/code_intel/` — no external MCP server, no Python, no network call.
 - `GET /api/v1/code/status` lists every indexed root with its file, symbol, and chunk counts plus `fts_available`; `POST /api/v1/code/search` runs one query and returns ranked snippets carrying `path`, `lines`, `language`, and `score`.
 - Results come from the FTS5 index in `~/.konoha/konoha.db`, so a repository must be indexed once (`code_index`) before it is searchable; the page surfaces `degraded` when the runtime's SQLite lacks FTS5.
@@ -274,6 +287,7 @@ When every candidate is rejected, `resolveWebBuildSource` returns `null` and `in
 `_syncWebBuildOutput` validates the source metadata *before* touching the destination, stamps the destination `package.json` from that metadata, re-reads `dest/build-meta.json` after copying, and removes the destination build directory if the verification fails — so a failed sync leaves no build rather than a lying one.
 
 ### 15. 🖥️ Headed QA & Provenance-Aware Memory Behavior
+
 - **Headed QA runs on the host**:
   - `qa_e2e_run({ headed: true })` launches the project's own Chromium with a visible window; `CI=1` drops the flag. No container, viewer process, or second browser is involved, so nothing new appears on the network.
   - `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.js`) keeps its existing graph payload and introduces no REST route for browser sessions.

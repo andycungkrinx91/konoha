@@ -226,7 +226,7 @@ flowchart TD
 
 Execute the automated test suites using the following commands:
 
-The outer gate is the whole repository suite inside the container sandbox; it never runs on the host. Docker is the engine on Linux and Windows; macOS uses Docker too, or `container` when Docker Desktop is absent:
+The outer gate is the whole repository suite inside the container sandbox; it never runs on the host. Docker is the engine on Linux and Windows; macOS uses Docker too, or `container` when Docker Desktop is absent. Containerized only:
 
 ```bash
 pnpm test:sandbox              # build konoha-sandbox:local, then install + lint + every discovered suite + fresh-install smoke
@@ -248,7 +248,7 @@ node tests/test_docs_currency.js
 node tests/test_diagram_sync.js
 node tests/test_documentation_diagrams.js
 
-# 4. Run all 33 Canonical WebP asset validations (13 workflow demos + 19 Draw.io projections + 1 Tokubetsu-Jonin-only workflow)
+# 4) Run all 33 Canonical WebP asset validations (13 workflow demos + 19 Draw.io projections + 1 Tokubetsu-Jonin-only workflow)
 node tests/test_all_assets_webp.js
 
 # 5. Run the Web UI Playwright E2E suites (isolated auth under /tmp/)
@@ -591,7 +591,7 @@ Authoritative verification matrix for the Konoha v2.2.15 release, verifying offi
 
 ### 27.3 Repeatable Isolated Test Procedure (Container Sandbox)
 
-The default gate. Runs install, lint, the full suite, and the fresh-install smoke inside a
+The default gate runs install, lint, the full suite, and the fresh-install smoke inside a
 container; the host working tree, `$HOME`, and `/tmp` are untouched.
 
 ```bash
@@ -617,7 +617,7 @@ export HOME="${QA_SANDBOX}/fakehome"
 export KONOHA_TEST_SANDBOX=1
 export PORT=1415
 
-# 2. Manual CLI Verification Sweep
+# 2) Manual CLI Verification Sweep
 rtk node bin/cli.js status --json
 rtk node bin/cli.js doctor
 rtk node bin/cli.js version
@@ -702,23 +702,24 @@ Authoritative verification matrix for the Konoha v2.2.15 SDLC runner cutover: st
 Authoritative verification matrix for the Konoha v2.2.16 Deep QA Pass: runtime platform hardening, test isolation protocols, MCP stdio integrity, and release preparation.
 
 ### 29.1 Platform Hardening & Test Isolation Architecture
-- **Pure Node.js Runtime Enforcement**: Removed dead Python launcher subprocess helpers (`spawnPythonSync`, `spawnPython`) from `src/platform_utils.js` while preserving `detectPythonOrDefault` for backwards-compatible client installation flows.
-- **Playwright Port Conflict Resolution**: Configured `apps/web/playwright.config.js` with `reuseExistingServer: !process.env.CI` to eliminate port 4173 collisions when preview daemons are running locally while maintaining strict test isolation in CI.
-- **Database Test Isolation Standard**: All test runs mandate isolated SQLite databases via `KONOHA_DB_PATH=/tmp/konoha_qa_test.db` and isolated home directories via `HOME=/tmp/konoha-qa-isolated` to prevent state bleed into user environments.
-- **MCP Stdio Stream Integrity**: Cleaned up stray `console.log` emissions in `src/skill_manager.js` and `src/migrate_helpers.js` to guarantee uninterrupted JSON-RPC framing over stdout, while strictly preserving protocol contracts in `src/mcp/protocol.js` and CLI tool execution.
-- **Code Hygiene & Comment Standards**: Removed numbered slop comments (`// 1.`, `// 2.`) across UI components and utility scripts in adherence to Rule 18.
+
+- **Pure Node.js Runtime Enforcement**: Removed dead Python helpers (`spawnPythonSync`, `spawnPython`) from `src/platform_utils.js`, keeping `detectPythonOrDefault` for legacy client installs.
+- **Playwright Port Conflict Resolution**: Configured `apps/web/playwright.config.js` with `reuseExistingServer: !process.env.CI` to avoid port 4173 collisions locally.
+- **Database Test Isolation Standard**: Tests use isolated SQLite paths (`KONOHA_DB_PATH=/tmp/konoha_qa_test.db`) and isolated homes (`HOME=/tmp/konoha-qa-isolated`).
+- **MCP Stdio Stream Integrity**: Cleaned stray `console.log` calls in `src/skill_manager.js` and `src/migrate_helpers.js` so JSON-RPC stdout framing stays clean.
+- **Code Hygiene & Comment Standards**: Removed numbered slop comments (`// 1.`, `// 2.`) across UI components and utility scripts per Rule 18. Clean code.
 
 ### 29.2 Verification Evidence & Audit Gates
 
 | Verification Gate | Command / Target | Observed Result | Status |
 | :--- | :--- | :--- | :--- |
-| **1. Dead Subprocess Removal** | `src/platform_utils.js` | `spawnPythonSync` and `spawnPython` removed; `detectPythonOrDefault` preserved; file loads cleanly with 0 errors | `PASS` (verified 2026-11-01) |
-| **2. Playwright Port Handling** | `apps/web/playwright.config.js` | `reuseExistingServer: !process.env.CI` configured; prevents port 4173 collisions on local preview | `PASS` (verified 2026-11-01) |
-| **3. Stdout MCP Stream Protection** | `src/skill_manager.js`, `src/migrate_helpers.js` | Stray `console.log` redirected to stderr; JSON-RPC stdout stream protected from non-protocol pollution | `PASS` (verified 2026-11-01) |
-| **4. Numbered Slop Comments** | `ThemeSwitcher.svelte`, `lint.js`, `verify_provider_cache.js` | Numbered step comments cleaned; descriptive functional headers applied | `PASS` (verified 2026-11-01) |
-| **5. Docs Currency Verification** | `tests/test_docs_currency.js` | Verified all documentation, local links, 49 canonical MCP tools, and compliance reports currency | `PASS` (verified 2026-11-01) |
-| **6. Default Password Preservation** | `src/auth.js` | `konohagakure` bootstrap passphrase preserved (base64 seed `a29ub2hhZ2FrdXJl`) | `PASS` (verified 2026-11-01) |
-| **7. Multi-Client Contract Parity** | `.agents/AGENTS.md`, `package.json`, `src/agent_contract.js` | Synchronized to v2.2.15 across all configuration files and client templates | `PASS` (verified 2026-11-01) |
+| **1 — Dead Subprocess Removal** | `src/platform_utils.js` | `spawnPythonSync` and `spawnPython` removed; `detectPythonOrDefault` preserved; file loads cleanly with 0 errors | `PASS` (verified 2026-11-01) |
+| **2 — Playwright Port Handling** | `apps/web/playwright.config.js` | `reuseExistingServer: !process.env.CI` configured; prevents port 4173 collisions on local preview | `PASS` (verified 2026-11-01) |
+| **3 — Stdout MCP Stream Protection** | `src/skill_manager.js`, `src/migrate_helpers.js` | Stray `console.log` redirected to stderr; JSON-RPC stdout stream protected from non-protocol pollution | `PASS` (verified 2026-11-01) |
+| **4 — Numbered Slop Comments** | `ThemeSwitcher.svelte`, `lint.js`, `verify_provider_cache.js` | Numbered step comments cleaned; descriptive functional headers applied | `PASS` (verified 2026-11-01) |
+| **5 — Docs Currency Verification** | `tests/test_docs_currency.js` | Verified all documentation, local links, 49 canonical MCP tools, and compliance reports currency | `PASS` (verified 2026-11-01) |
+| **6 — Default Password Preservation** | `src/auth.js` | `konohagakure` bootstrap passphrase preserved (base64 seed `a29ub2hhZ2FrdXJl`) | `PASS` (verified 2026-11-01) |
+| **7 — Multi-Client Contract Parity** | `.agents/AGENTS.md`, `package.json`, `src/agent_contract.js` | Synchronized to v2.2.15 across all configuration files and client templates | `PASS` (verified 2026-11-01) |
 
 
 ---
@@ -741,14 +742,14 @@ Authoritative verification matrix for the Konoha v2.2.18 LangGraph.js production
 
 | Verification Gate | Command / Target | Observed Result | Status |
 | :--- | :--- | :--- | :--- |
-| **1. LangGraph Production Activation** | `tests/test_langgraph_v2217.js` (Test 6) | `executeTool('sannin')` successfully runs LangGraph state machine with valid JSON output | `PASS` (verified 2026-11-01) |
-| **2. Per-Turn Budget Normalization** | `tests/test_langgraph_v2217.js` (Test 1) | Allowed ceilings `{8192, 16384, 32768, 65536}` enforced with upward clamping | `PASS` (verified 2026-11-01) |
-| **3. Error Edge & Circuit Breaker Fault Isolation** | `tests/test_langgraph_v2217.js` (Test 2) | Unhandled node failure caught by `node_guard`, routes to `node_error`, breaker trips | `PASS` (verified 2026-11-01) |
-| **4. Document Phase Restoration** | `tests/test_langgraph_v2217.js` (Test 3) | Tasks completion transitions to `document` phase, dispatches `@tokubetsu-jonin`, advances to review | `PASS` (verified 2026-11-01) |
-| **5. Optional Gate 2 Auto-Signoff** | `tests/test_langgraph_v2217.js` (Test 4) | `autoSignoff: true` bypasses interactive Gate 2 when confidence >= 98% and findings == 0 | `PASS` (verified 2026-11-01) |
-| **6. Pentest Routing to Akatsuki** | `tests/test_langgraph_v2217.js` (Test 5) | Security/pentest prompt classified as `intent: 'pentest'` and assigned to `@akatsuki` | `PASS` (verified 2026-11-01) |
-| **7. Core LangGraph Suite** | `tests/test_langgraph_workflow.js` | 8/8 tests passed (Checkpointer CRUD, Fast-Track, PLAN->BRIEF->TODO, Budget halt/resume, CB 7-cycle cap, HITL Gate 1, Zero-overlap threads, Sannin facade) | `PASS` (verified 2026-11-01) |
-| **8. Procedural Workflow Regression** | `tests/test_workflow_gates.js`, `test_workflow_loop.js` | All 21 gate and loop tests passed cleanly (100% backward compatibility) | `PASS` (verified 2026-11-01) |
+| **1 — LangGraph Production Activation** | `tests/test_langgraph_v2217.js` (Test 6) | `executeTool('sannin')` successfully runs LangGraph state machine with valid JSON output | `PASS` (verified 2026-11-01) |
+| **2 — Per-Turn Budget Normalization** | `tests/test_langgraph_v2217.js` (Test 1) | Allowed ceilings `{8192, 16384, 32768, 65536}` enforced with upward clamping | `PASS` (verified 2026-11-01) |
+| **3 — Error Edge & Circuit Breaker Fault Isolation** | `tests/test_langgraph_v2217.js` (Test 2) | Unhandled node failure caught by `node_guard`, routes to `node_error`, breaker trips | `PASS` (verified 2026-11-01) |
+| **4 — Document Phase Restoration** | `tests/test_langgraph_v2217.js` (Test 3) | Tasks completion transitions to `document` phase, dispatches `@tokubetsu-jonin`, advances to review | `PASS` (verified 2026-11-01) |
+| **5 — Optional Gate 2 Auto-Signoff** | `tests/test_langgraph_v2217.js` (Test 4) | `autoSignoff: true` bypasses interactive Gate 2 when confidence >= 98% and findings == 0 | `PASS` (verified 2026-11-01) |
+| **6 — Pentest Routing to Akatsuki** | `tests/test_langgraph_v2217.js` (Test 5) | Security/pentest prompt classified as `intent: 'pentest'` and assigned to `@akatsuki` | `PASS` (verified 2026-11-01) |
+| **7 — Core LangGraph Suite** | `tests/test_langgraph_workflow.js` | 8/8 tests passed (Checkpointer CRUD, Fast-Track, PLAN->BRIEF->TODO, Budget halt/resume, CB 7-cycle cap, HITL Gate 1, Zero-overlap threads, Sannin facade) | `PASS` (verified 2026-11-01) |
+| **8 — Procedural Workflow Regression** | `tests/test_workflow_gates.js`, `test_workflow_loop.js` | All 21 gate and loop tests passed cleanly (100% backward compatibility) | `PASS` (verified 2026-11-01) |
 
 
 ---
@@ -820,7 +821,7 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 
 
 
-| **26. Split Repair Budgets** | `routePreValidation` / `routePostValidation` in `src/workflow/yamanaka/graph.js` | The DSL gate and the post-Blender gate each hold their own `MAX_YAMANAKA_REPAIR_ATTEMPTS` budget: exhausting `repairAttempts` still leaves `postRepairAttempts` routing `repair`, and only an exhausted post-gate counter routes `promote` | `PASS` (asserted in `tests/test_yamanaka_langgraph_pipeline.js`, verified 2026-11-09) |
+| **26 — Split Repair Budgets** | `routePreValidation` / `routePostValidation` in `src/workflow/yamanaka/graph.js` | The DSL gate and the post-Blender gate each hold their own `MAX_YAMANAKA_REPAIR_ATTEMPTS` budget: exhausting `repairAttempts` still leaves `postRepairAttempts` routing `repair`, and only an exhausted post-gate counter routes `promote` | `PASS` (asserted in `tests/test_yamanaka_langgraph_pipeline.js`, verified 2026-11-09) |
 | **27. Valid-Ordinal Re-Validation** | `nodeValidatePre` / `nodeValidatePost` → `validation_results` | Repeated passes record distinct `(job_id, validation_stage, attempt_number)` rows: three pre-gate passes store `pre_blender_base` 1/2/3, three post-gate passes store `post_blender_final` 1/2/3 even when `repairAttempts` is non-zero | `PASS` (DB probe, verified 2026-11-09) |
 | **28. Refine Fork Composition** | `nodeValidatePre` / `nodeRepair` / `nodeValidatePost` with `refineMode: true` | A fork validates and repairs without gaining filler parts or inheriting node rewrites (`4 → 4` nodes, `0` changed) — including the **passing** branch of the pre-gate, which previously returned `applyProfileWithoutPadding`'s output and re-normalised every node; the same spec generated from text still normalises and pads to the profile minimum (`4 → 6`) | `PASS` (DB probe + `tests/test_yamanaka_langgraph_pipeline.js`, verified 2026-11-09) |
 | **29. Built Spec Provenance** | `nodeBuildBaseMesh` → `generation_jobs.dsl_payload_json` | The persisted DSL is written from the spec the mesh was actually built from, after the GLB export validates, so a profile pass during repair cannot leave the asset record describing an unbuilt scene | `PASS` (source + DB probe, verified 2026-11-09) |
@@ -981,7 +982,7 @@ Comprehensive multi-client, cross-platform verification matrix across 8 supporte
 
 GitHub Actions run `43160159738` failed on five macOS legs and five Windows VM legs. Each failure was reproduced locally — a symlinked `HOME`/`TMPDIR` for the macOS path class, the dockur Windows guest for the rest — and fixed at its cause; no assertion was relaxed.
 
-A later `windows-latest` leg then failed row 5's *precondition* — `AssertionError: T2 orphaned server is running` at `tests/test_mcp_orphan_guard.js:123` — after T1 had already passed. Windows does not reparent children, so `process.ppid === 1` never becomes true there: the parent-death path that T2 exercises cannot exist on Windows, and the spawned server had already exited on stdin EOF. T2 is now POSIX-only, the suite prints why it skipped, and the Windows exit path stays the idle budget, proven behaviourally by T1 and at unit level by T5.
+A later `windows-latest` leg then failed row 5's *precondition* — `AssertionError: T2 orphaned server is running` at `tests/test_mcp_orphan_guard.js:123` — after T1 had already passed. Windows does not reparent children, so `process.ppid === 1` never becomes true there: the parent-death path that T2 exercises cannot exist on Windows, and the spawned server had already exited on stdin EOF. T2 is now POSIX-only, the suite prints why it skipped, and the Windows exit path stays the idle budget, proven behaviourally by T1 and at unit level by T5. POSIX-only check.
 
 | # | Benchmark / Test Suite | Verification Method | Expected Result | Status |
 |---|---|---|---|---|

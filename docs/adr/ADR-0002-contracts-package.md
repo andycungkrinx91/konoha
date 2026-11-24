@@ -32,10 +32,10 @@ All entrypoints need types and tool contracts (`ToolRegistryPort`,
 outlive CommonJS shims — shared once between superfast `stdio` MCP, the CLI,
 the HTTP / Streamable-HTTP NestJS surface, and the Web UI.
 
-Today those shapes live implicitly inside `src/` modules as JSDoc, and every
-consumer reaches into the implementation to get them. That is why `mcp` and
-`workflow` require each other: `mcp` needs a workflow type and gets the whole
-module instead.
+Today those shapes live implicitly inside `src/` modules as JSDoc. Every
+consumer reaches into the implementation to get them, which is why `mcp` and
+`workflow` require each other: `mcp` needs one workflow type and pulls in the
+whole module instead. That cycle breaks once types move out.
 
 The placement decision is load-bearing, and both obvious alternatives are wrong:
 

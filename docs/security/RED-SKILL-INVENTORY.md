@@ -67,6 +67,6 @@ Red execution has no host path. `runRedTeamWorkflow` requires `validateLabPrereq
 
 ## Adding a red skill
 
-1. Either place it under a `pentest-` / `patch-diff-exploit-` prefix, tag it `red-team`/`pentest`/`offensive`, or add it to `RED_SKILLS`.
-2. Do not add an authorization check at the call site — the shared gate already covers discovery, retrieval, dispatch, delegation, and runtime.
-3. Add a case to `tests/test_akatsuki_skill_authz_db_isolation.js` section A and a denial case in section C.
+1. Place it under a `pentest-` or `patch-diff-exploit-` prefix, tag it `red-team`/`pentest`/`offensive`, or add it to `RED_SKILLS`.
+2. Skip call-site authorization checks. The shared gate already enforces access across discovery, retrieval, dispatch, delegation, and runtime.
+3. Add a test case to `tests/test_akatsuki_skill_authz_db_isolation.js` section A and a denial case in section C.

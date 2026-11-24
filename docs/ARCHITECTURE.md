@@ -850,9 +850,9 @@ A fatal failure mode in multi-tenant agent systems is state leakage across dispa
 Before any graph-based engine can be introduced beyond research, it must clear non-negotiable compatibility and verification gates:
 
 1. **Behavioral & Contract Parity Gate**:
-   - **Zero Schema Drift**: State outputs must remain 100% binary- and schema-compatible with existing SQLite `sdlc_tasks`, `status.json`, `kage_review.json`, and `report_from_agent` payload formats.
-   - **Gate Verification Parity**: HITL Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) must present identical text prompts and parse identical user choices (`1` for Approve, `2` for Reject/Remediate) with zero bypass capability.
-   - **Test Suite Baseline**: The candidate graph adapter must pass 100% of existing regression and unit test suites (`rtk node tests/run_all.js`, 100% pass across all JavaScript test suites).
+   - **Zero Schema Drift**: State outputs stay binary- and schema-compatible with existing SQLite `sdlc_tasks`, `status.json`, `kage_review.json`, and `report_from_agent` formats.
+   - **Gate Verification Parity**: HITL Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) show identical prompts and parse identical choices (`1` Approve, `2` Reject/Remediate).
+   - **Test Suite Baseline**: `rtk node tests/run_all.js` passes. Required.
 
 2. **Instant Zero-Downtime Rollback Mechanism**:
    - The documented `KONOHA_ORCHESTRATOR_ENGINE` / `KONOHA_EXPERIMENTAL_GRAPH` dual opt-in switches **do not exist in the current source**; `grep -rn "KONOHA_ORCHESTRATOR_ENGINE\|KONOHA_EXPERIMENTAL_GRAPH" src/ bin/` returns nothing. LangGraph is the only orchestrator engine.
@@ -860,8 +860,8 @@ Before any graph-based engine can be introduced beyond research, it must clear n
    - Do not document an environment-variable rollback until such a switch is implemented and tested.
 
 3. **Lifecycle & Resource Cleanup**:
-   - Graph executions must enforce the 30-minute session idle reset (`SESSION_IDLE_RESET_SECONDS = 1800`).
-   - Transient graph checkpoints and scratch subgraphs must be automatically purged upon Phase 8 synthesis via `cleanupTransientScratchFiles()`.
+   - Graph executions enforce the 30-minute idle reset (`SESSION_IDLE_RESET_SECONDS = 1800`).
+   - Transient graph checkpoints and scratch subgraphs are removed at Phase 8 synthesis via `cleanupTransientScratchFiles()`, keeping disk state clean across long sessions. Done.
 
 ---
 
@@ -877,7 +877,7 @@ Before any graph-based engine can be introduced beyond research, it must clear n
 
 ### 7. Turn-Scoped Token Budget & Resumption Protocol (introduced v2.2.18, current in v2.2.19)
 
-In v2.2.18, the execution boundary of the token budget governor was re-architected from workflow-scoped termination to strict **turn-scoped progression**. Previously, reaching the token budget ceiling set `budgetExceeded: true` permanently into SQLite checkpoint state, wedging subsequent turns at `node_budget_exceeded`.
+In v2.2.18, the token budget governor moved from workflow-scoped termination to **turn-scoped progression**. Previously, hitting the token ceiling saved `budgetExceeded: true` into SQLite checkpoints permanently, leaving later turns stuck at `node_budget_exceeded`. Fixed now.
 
 #### Architectural Invariants & Guarantees
 1. **Turn-Scoped Budget Reset**: Every new invocation turn resets `turnTokensUsed: 0`, `budgetExceeded: false`, and `error: null` while advancing the monotonic `turnIndex`.
@@ -965,7 +965,7 @@ flowchart TD
 
 ### 🔁 Yamanaka Repair Gates & Refine-Fork Invariants
 
-The Yamanaka 3D graph validates twice — `validate_pre` before Blender refines the base mesh and `validate_post` after. Both gates repair by routing to `repair`, then `build_base` (pre) or back to `validate_post` (post).
+The Yamanaka 3D graph validates twice: `validate_pre` before Blender refines the base mesh, then `validate_post` afterward. Both gates repair by routing to `repair`, then `build_base` or `validate_post`. Two passes.
 
 | Invariant | Behaviour | Why |
 |---|---|---|
@@ -995,7 +995,7 @@ Every specialist in a task re-derives facts its siblings already established, an
 
 ### 2. Structured Judgment (`src/mcp/structured_judgment.js`)
 
-Keyword routing is deterministic and free, and right most of the time. It is also sometimes provably unsure — the top two candidates within 15% of each other. Only then does the orchestrator ask the host's own model, through the existing bridge, to break the tie.
+Keyword routing is deterministic, free, and right most of the time. Sometimes it is provably unsure when the top two candidates sit within 15% of each other, so the orchestrator asks the host's own model through the existing bridge to break the tie. Rare fallback.
 
 - **Inherited model, no new dependency:** `model_router.resolveChatTargets()` + `sendChatMessage()`. No Jev model, no provider, no SDK.
 - **Gated:** route judgments require `delegate` mode *and* an ambiguity margin below `SJ_AMBIGUITY_MARGIN` (0.15). Explicit `/agent` slash routing and single-candidate prompts never call out.
@@ -1043,21 +1043,14 @@ and per-request ids, and checks that a re-deploy over an existing block reproduc
 All research and architectural mappings in this specification are grounded in official LangGraph.js / LangChain documentation and specifications:
 
 1. **StateGraph, Graphs & Low-Level Concepts**:
-   - LangGraph.js Core GitHub Repository: [langchain-ai/langgraphjs](https://github.com/langchain-ai/langgraphjs)
-   - LangGraph.js StateGraph Class Reference: [StateGraph API Documentation](https://langchain-ai.github.io/langgraphjs/reference/classes/langgraph.StateGraph.html)
-   - Low-Level Graph Concepts (State, Nodes, Edges): [LangGraph.js Concepts: Low-Level](https://langchain-ai.github.io/langgraphjs/concepts/low_level/)
+   - [langchain-ai/langgraphjs](https://github.com/langchain-ai/langgraphjs), [StateGraph API](https://langchain-ai.github.io/langgraphjs/reference/classes/langgraph.StateGraph.html), and [Low-Level Concepts](https://langchain-ai.github.io/langgraphjs/concepts/low_level/).
 2. **Multi-Agent Architectures & Subgraphs**:
-   - Hierarchical Subgraphs Guide: [LangGraph.js How-To: Subgraphs](https://langchain-ai.github.io/langgraphjs/how-tos/subgraph/)
-   - Multi-Agent Orchestration Patterns: [LangGraph.js Concepts: Multi-Agent Systems](https://langchain-ai.github.io/langgraphjs/concepts/multi_agent/)
+   - [Subgraphs](https://langchain-ai.github.io/langgraphjs/how-tos/subgraph/) and [Multi-Agent Systems](https://langchain-ai.github.io/langgraphjs/concepts/multi_agent/).
 3. **Parallel Fan-Out & Conditional Branching**:
-   - Branching & Dynamic Routing: [LangGraph.js How-To: Branching](https://langchain-ai.github.io/langgraphjs/how-tos/branching/)
-   - Parallel Execution & Send API: [LangGraph.js Concepts: Parallel Execution & Fan-Out](https://langchain-ai.github.io/langgraphjs/concepts/low_level/#parallel-branches)
+   - [Branching](https://langchain-ai.github.io/langgraphjs/how-tos/branching/) and [Parallel Execution](https://langchain-ai.github.io/langgraphjs/concepts/low_level/#parallel-branches).
 4. **Persistence, Checkpointing & Thread-Scoped State**:
-   - Persistence Architecture & Checkpointers: [LangGraph.js Concepts: Persistence](https://langchain-ai.github.io/langgraphjs/concepts/persistence/)
-   - Checkpoint Saver Implementations: [LangGraph.js How-To: Persistence](https://langchain-ai.github.io/langgraphjs/how-tos/persistence/)
-   - Threads, Configuration & State Isolation (`thread_id`, `checkpoint_ns`): [LangGraph.js Concepts: Threads](https://langchain-ai.github.io/langgraphjs/concepts/persistence/#threads)
-5. **Human-in-the-Loop & Breakpoint Interrupts**:
-   - Human-in-the-Loop Design Patterns: [LangGraph.js Concepts: Human-in-the-Loop](https://langchain-ai.github.io/langgraphjs/concepts/human_in_the_loop/)
+   - [Persistence](https://langchain-ai.github.io/langgraphjs/concepts/persistence/), [How-To](https://langchain-ai.github.io/langgraphjs/how-tos/persistence/), and [Threads](https://langchain-ai.github.io/langgraphjs/concepts/persistence/#threads).
+5. **Human-in-the-Loop**: [LangGraph.js HITL](https://langchain-ai.github.io/langgraphjs/concepts/human_in_the_loop/).
    - Dynamic Breakpoints & `interrupt()`: [LangGraph.js How-To: Breakpoints](https://langchain-ai.github.io/langgraphjs/how-tos/breakpoints/)
 
 

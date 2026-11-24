@@ -135,7 +135,7 @@ Fresh = 44 user tables (43 excluding runtime `_sqliteai_vector`). Live = 44 afte
 
 `kali_tools` was removed from the live store by the evidence-first remediation in Section 7; fresh and live now define the same table set.
 
-`user_version` is now written by exactly one function, `src/db_schema.js#setUserVersion` (historically `7` in Pass 3 below, currently `CURRENT_SCHEMA_VERSION = 9` per the alias-collapse revision note above). The previous second writer (`bin/lib/install_lifecycle.js`, `PRAGMA user_version = 2218`) is deleted, and `tests/test_schema_migrations_and_lifecycle.js` fails if any other file writes a literal `user_version = <n>`.
+`user_version` is now written by a single function, `src/db_schema.js#setUserVersion` (historically `7` in Pass 3 below, currently `CURRENT_SCHEMA_VERSION = 9` per the alias-collapse note above). The old second writer (`bin/lib/install_lifecycle.js`, `PRAGMA user_version = 2218`) is deleted, and `tests/test_schema_migrations_and_lifecycle.js` fails if any other file writes a literal `user_version = <n>`. Enforced by tests.
 
 `schema_migrations` rows on the fresh DB, with checksums recomputed from source:
 
@@ -159,7 +159,7 @@ Re-run after the schema/app version split, the isolation hardening, and the cybe
 | triggers | 6 | 6 |
 | `user_version` | 5 | 5 |
 
-> Superseded by the v6 numbers in Section 2. This pass is retained as the pre-v6 baseline the migration is measured against.
+> Superseded by the v6 numbers in Section 2, this pass remains here only as the pre-v6 baseline against which the migration is measured. Historical reference.
 | `integrity_check` | ok | ok |
 | `foreign_key_check` rows | 0 | 0 |
 
@@ -278,12 +278,12 @@ Empty test cells are tests that do not exist and are not required: the table has
 
 ## 10. Documentation sync
 
-`docs/DATABASE-ERD.md:14-17` deliberately omits `assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`, `schema_migrations`, `validation_results`, `*_fts*`, `sqlite_sequence`, and `_sqliteai_vector` as "standalone storage" with no relationships or security relevance. That is a stated scope decision, not drift — the ERD is a relationship diagram, and this document is the complete inventory.
+`docs/DATABASE-ERD.md:14-17` omits `assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`, `schema_migrations`, `validation_results`, `*_fts*`, `sqlite_sequence`, and `_sqliteai_vector` as standalone storage without relationships or security impact. That is a stated scope choice, not drift: the ERD maps relationships, while this file lists every table. Scope stays clear.
 
 Both gaps identified in pass 1 are closed:
 
-1. `docs/DATABASE-ERD.md` Section "Akatsuki Lab DB" diagrams all four lab tables (`lab_runs`, `lab_tool_invocations`, `red_skill_audit`, `kali_tools`) with their columns and the `run_id` relationships. The pass-1 note was stale — it read only the path row at line 8.
-2. `docs/QA-TEST-CHECKLIST.md` Section 1.3 now carries rows for `test_schema_migrations_and_lifecycle.js` (single-writer guard, 42-table shape), `test_schema_traceability.js`, `test_vps_safe_install.js`, `test_cyber_pack_opt_in.js`, and `test_anbu_intact.js`.
+1. `docs/DATABASE-ERD.md` Section "Akatsuki Lab DB" diagrams all four lab tables (`lab_runs`, `lab_tool_invocations`, `red_skill_audit`, `kali_tools`) with columns and `run_id` links, correcting the stale pass-1 note that read only line 8.
+2. `docs/QA-TEST-CHECKLIST.md` Section 1.3 now includes `test_schema_migrations_and_lifecycle.js`, `test_schema_traceability.js`, `test_vps_safe_install.js`, `test_cyber_pack_opt_in.js`, and `test_anbu_intact.js`. Both closed.
 
 ## 11. Controlled remediation
 

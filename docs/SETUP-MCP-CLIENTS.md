@@ -168,7 +168,7 @@ konoha doctor --yes
 **Verify:** Open OpenCode IDE or run `opencode run` — should start cleanly with zero schema validation warnings and show `konoha` and `aislop` active.
 
 > **Configuration Preservation & Backup**:
-> When configuring `~/.config/opencode/opencode.json`, Konoha automatically creates a backup at `~/.config/opencode/opencode.json.bak` before making changes. The backup is created only if it does not already exist, permanently preserving the developer's original pre-setup configuration.
+> When configuring `~/.config/opencode/opencode.json`, Konoha creates a backup at `~/.config/opencode/opencode.json.bak` first, but only if one does not already exist so your original config stays intact. Safe by default.
 
 ---
 
@@ -209,7 +209,7 @@ approval_mode = "auto"
 **Verify:** Run `codex mcp list` or inspect `~/.codex/config.toml` — should show `konoha` and `aislop`.
 
 > **Configuration Preservation & Backup**:
-> When configuring `~/.codex/config.toml`, Konoha automatically creates a backup at `~/.codex/config.toml.bak` before making changes. The backup is created only if it does not already exist, preserving the pristine original configuration across multiple setup runs. Any user-defined custom agent tables (`[agents.<custom>]`) and top-level user settings are preserved byte-for-byte, and custom subagents from `~/.agents/agents.yaml` are written without duplicating tables.
+> When configuring `~/.codex/config.toml`, Konoha creates `~/.codex/config.toml.bak` before writing (if absent) so your original setup stays intact across runs. Any `[agents.<custom>]` tables and top-level user settings remain byte-identical, while custom subagents from `~/.agents/agents.yaml` are written without duplicating tables. Safe by default.
 
 ---
 
@@ -242,9 +242,9 @@ approval_mode = "auto"
 ```
 
 **Notes:**
-- Pi reads MCP servers lazily through the adapter's single token-efficient `mcp` proxy tool — aligned with Konoha's token-reduction philosophy.
-- Konoha only writes the Pi-owned global override layer; it never touches shared configs (`~/.config/mcp/mcp.json`, `~/.agents/mcp.json`) or project files (`.mcp.json`, `.pi/mcp.json`).
-- `konoha uninstall` removes only the Konoha-owned server entries and leaves the adapter and any user servers intact.
+- Pi reads MCP servers lazily through the adapter's single `mcp` proxy tool.
+- Konoha writes only the Pi-owned global override layer, never touching shared configs (`~/.config/mcp/mcp.json`, `~/.agents/mcp.json`) or project files (`.mcp.json`, `.pi/mcp.json`).
+- `konoha uninstall` removes only Konoha-owned server entries and leaves the adapter and user servers intact. Clean removal.
 
 **Verify:** Run `pi list` (should show `pi-mcp-adapter`), inspect `~/.pi/agent/mcp.json`, then run `/mcp` inside a Pi session — should show `konoha` and `aislop`.
 
@@ -279,10 +279,9 @@ approval_mode = "auto"
 
 **Notes:**
 - Configures valid OMP plugin schema (`$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`) and explicit stdio transport (`"type": "stdio"`) required by OMP's strict MCP validator.
-- OMP agents auto-enable and auto-use Konoha MCP tools (`konoha.find_skill`, `konoha.get_skill`, `konoha.code_search`) at the start of every new session.
-- Bounded file tools are enforced through `file_tools_launcher.js` with active client identification as `omp`.
-- Native OMP advisor review (`reviewMode: agent-end`) runs cleanly after all Konoha multi-agent workflows and Kage review gates conclude.
-- `konoha uninstall` cleanly strips only the Konoha block from `~/.omp/agent/AGENTS.md` and removes Konoha server entries from `mcp.json`.
+- OMP agents enable and use Konoha MCP tools (`konoha.find_skill`, `konoha.get_skill`, `konoha.code_search`) at session start.
+- Bounded file tools run through `file_tools_launcher.js` with `omp` as the active client, and native OMP advisor review (`reviewMode: agent-end`) runs after Konoha workflows and Kage gates finish.
+- `konoha uninstall` removes only the Konoha block from `~/.omp/agent/AGENTS.md` and Konoha entries from `mcp.json`. Clean removal.
 
 **Verify:** Check `~/.omp/agent/mcp.json` for `konoha` and `aislop` entries, and check `~/.omp/agent/AGENTS.md` for the Konoha contract block.
 

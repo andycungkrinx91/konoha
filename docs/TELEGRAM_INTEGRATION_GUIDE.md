@@ -113,11 +113,11 @@ Status: Forwarded to local terminal agent.
 | `/help` | View command cheatsheet | `/help` |
 
 > [!NOTE]
-> **Plain Text Prompts**: Any plain text message sent without a slash prefix is automatically treated as an autonomous task prompt and enqueued for execution.
+> **Plain Text Prompts**: Plain messages without a slash prefix enqueue directly as autonomous task prompts.
 >
-> **Shell Access**: the `/sh` passthrough was removed in 2.2.1 as part of the security hardening. Sending `/sh` now returns the removal notice; agents run commands through their own bounded tool surface instead of a Telegram-issued interactive shell.
+> **Shell Access**: The `/sh` passthrough was removed in 2.2.1. Sending `/sh` returns a removal notice because agents run commands through their own bounded tool surface rather than a Telegram-issued interactive shell.
 >
-> **Security Guardrails**: Every agent-issued command still passes the `isDangerousCommand` gate, which unconditionally refuses patterns such as `rm -rf /`, `mkfs`, `dd`, `drop database`, and `truncate table`.
+> **Security Guardrails**: Every agent-issued command still passes `isDangerousCommand`, which blocks `rm -rf /`, `mkfs`, `dd`, `drop database`, and `truncate table`.
 
 ---
 

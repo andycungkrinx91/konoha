@@ -223,8 +223,8 @@ konoha init --yes
    }
    ```
 
-3. **Restart Antigravity IDE/CLI** — MCP configuration files are only read once on startup.
-4. For CLI, run `agy mcp list` to verify if `konoha` is successfully loaded.
+3. **Restart Antigravity IDE/CLI** so it reloads MCP configs on startup.
+4. For CLI, run `agy mcp list` to verify `konoha` loaded cleanly without errors. Done.
 
 ---
 
@@ -281,15 +281,14 @@ The Konoha MCP server runs a background Bridge Gateway on port **19999**. If an 
 
 ### 🔌 MCP Server Not Detected in Claude Code
 
-1. Check `~/.claude.json` for the `mcpServers` section:
+1. Check `~/.claude.json` for `mcpServers`:
    ```bash
    # Linux/macOS
    grep -A 20 mcpServers ~/.claude.json
    ```
 2. Verify both `konoha` and `aislop` entries are present (installed by `konoha init` when the CLI is detected).
-3. Run `/mcp` inside a Claude Code session — should list `konoha` and `aislop` as connected servers.
-4. If missing, run `konoha doctor --yes` to auto-repair the `~/.claude.json` registration.
-5. Restart Claude Code to pick up the new MCP config.
+3. Run `/mcp` inside a Claude Code session to confirm `konoha` and `aislop` are connected.
+4. If missing, run `konoha doctor --yes` to repair `~/.claude.json`, then restart Claude Code. Done.
 
 **If the Claude Code CLI is not installed at all:** Konoha skips auto-setup by design. Install the CLI, then run `konoha init` (or `konoha doctor --yes` once it is installed) to merge the Konoha MCP entries; `docs/templates/claude-code.mcp.yaml` is the manual fallback for the global `~/.claude.json` → `mcpServers` entry.
 
@@ -375,7 +374,7 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
 
 3. **Role Boundary Violations**:
    - **Symptom**: `genin` or `kage` attempts to call `aislop_fix` or `aislop_baseline`.
-   - **Reason**: `genin` and `kage` are strictly read-only analysis agents. Only execution agents (`jonin`, `anbu`) are permitted to execute code modification tools like `aislop_fix`.
+   - **Reason**: `genin` and `kage` are strictly read-only, while only execution agents (`jonin`, `anbu`) may run code modification tools such as `aislop_fix`. Read-only rule.
 
 4. **`aislop` MCP Handshake Failure or npm 404 (`aislop-mcp`)**:
    - **Symptom**: `npm error 404 Not Found - GET https://registry.npmjs.org/aislop-mcp` or `handshaking with MCP server failed: connection closed: initialize response` during client startup.
@@ -388,7 +387,7 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
 
 Agent attribution when the `agent` MCP parameter is omitted is resolved by `detectActiveAgent()` in `src/mcp/client_detection.js`:
 
-- **Antigravity**: Scans `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` using recent `PLANNER_RESPONSE` transcripts (ignores `VIEW_FILE` noise). If `ANTIGRAVITY_CONVERSATION_ID` is set, scans are strictly isolated to the active session folder (Cursor projects are excluded) to prevent cross-session telemetry pollution.
+- **Antigravity**: Scans `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` using recent `PLANNER_RESPONSE` transcripts (ignores `VIEW_FILE` noise). If `ANTIGRAVITY_CONVERSATION_ID` is set, scans stay isolated to the active session folder (Cursor projects excluded) so telemetry never leaks across sessions. Clean isolation.
 - **Cursor**: Scans `~/.cursor/projects/*/agent-transcripts/` for `Task` `subagent_type`, subagent `[Agent] active` logs, or `[Konoha] orchestrator active`.
 - **Claude Code**: Scans `~/.claude/projects/*/*.jsonl` for assistant message blocks containing subagent `[Agent] active` activation strings or Task delegation.
 
@@ -429,12 +428,12 @@ Unregistered names (`orchestrator`, `null`, tests) appear under **Direct Tool Ca
 
 `code_search` answers from the FTS5 index inside `~/.konoha/konoha.db`, not from disk, so an empty result usually means the root was never indexed.
 
-1. Check what is indexed. `code_status` reports one entry per root with `files`, `symbols`, `chunks`, `status`, and the `error` that stopped a failed run:
+1. Check indexed roots with `code_status`, which reports `files`, `symbols`, `chunks`, `status`, and any `error` that stopped a failed run:
    ```
    code_status({})
    ```
 
-2. Index the repository once. The path is resolved to an absolute one; omitting it indexes the current working directory:
+2. Index the repository once (omitting `root` indexes the current working directory):
    ```
    code_index({ root: "/absolute/path/to/repo" })
    ```
@@ -454,7 +453,7 @@ The line goes to stderr and repeats the client plus the underlying message:
 [konoha deploy] 1 client deployment(s) incomplete: codex: EACCES: permission denied, open '/home/<you>/.codex/config.toml'
 ```
 
-Read the client name first. Each one is independent — the rest of the deploy already succeeded, so fix only that
+Inspect the reported client name first. Each one is independent — the rest of the deploy already succeeded, so fix only that
 target and re-run `konoha init --client=<client>`. For a permission error, inspect ownership and mode before
 changing anything (`rtk ls -l <path>`), back the file up, and fix the owner or mode only if it is a file you
 created. Do not re-run the full install for a single client.
@@ -503,9 +502,9 @@ Codex and OMP share `~/.codex/prompts/konoha.md`; that single file is expected, 
 
 The agent's instructions must be updated. Check the following:
 
-1. `~/.gemini/GEMINI.md` — should contain instructions for `konoha` references, NOT "Load and follow".
-2. IDE User Rules — should match the updated `GEMINI.md`.
-3. If necessary, re-run client initialization: `konoha init --client=all`
+1. `~/.gemini/GEMINI.md` — should contain `konoha` reference rules rather than "Load and follow".
+2. IDE User Rules — should match `GEMINI.md`.
+3. If needed, re-run `konoha init --client=all` to regenerate both files cleanly. Done.
 
 ---
 
@@ -542,7 +541,7 @@ chmod 644 ~/.konoha/konoha.db
 
 - **Cause**: Contracts/rules are injected at session **start**; on `--resume`/`--continue` the existing conversation history dominated and nothing re-engaged the Konoha workflow mechanically.
 - **Fix**: Claude Code now runs the Konoha **workflow reminder** on `UserPromptSubmit` (every prompt, all sessions) and on `SessionStart` with matcher `resume|compact|clear`. Pi/Codex re-read the deployed `AGENTS.md` (contract + Workflow Mandate) on every startup; Cursor's `konoha.mdc` uses `alwaysApply: true`; Antigravity's per-prompt `prompt_hook` emits structured workflow reminders without writing any session files.
-- **If it persists**: re-run `konoha init --client=claude` (or `konoha init --client=all`), fully restart the client, and confirm `~/.claude/settings.json` contains a `UserPromptSubmit` entry with `workflow_reminder.js`.
+- **If it persists**: re-run `konoha init --client=claude` (or `konoha init --client=all`), fully restart the client, and confirm `~/.claude/settings.json` contains a `UserPromptSubmit` entry with `workflow_reminder.js`. Hooks re-arm it.
 
 ---
 
@@ -591,7 +590,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 
 ### 💻 Windows-Specific Issues
 
-* **Paths**: Windows uses backslashes. The installer handles this automatically, but if you're manually editing `mcp_config.json`, use forward slashes or double backslashes:
+* **Paths**: Windows file paths use backslashes by default. The installer handles this automatically, but if you manually edit `mcp_config.json`, use forward slashes or double backslashes:
   ```json
   {
     "command": "node",
@@ -831,12 +830,12 @@ Get-NetTCPConnection -LocalPort 19999 -ErrorAction SilentlyContinue | ForEach-Ob
 
 ### Gateway Won't Start
 
-1. Ensure no other process is using port 19999
+1. Free port 19999 first.
 2. Check that `node >= 24.0.0` is installed:
    ```bash
    node --version
    ```
-3. Verify bridge configuration is valid:
+3. Verify bridge configuration is valid (`konoha bridge list`):
    ```bash
    konoha bridge list
    ```
@@ -904,7 +903,7 @@ The gateway does not rotate globally to another bridge after a rate limit. It fo
 
 ### External Antigravity Extension
 
-Automated VSIX installation and directory syncing for the legacy `konoha-bridge` checkout (`~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/`) were eliminated in `v2.2.1`. During `konoha init` and `konoha upgrade`, Konoha only prunes stale legacy registry entries via `syncAntigravityExtensionRegistry` and never installs extensions into VS Code, Cursor, or other IDEs. If you manually run an external Antigravity extension on `127.0.0.1:1313`, Konoha’s embedded aggregate gateway still owns `127.0.0.1:19999` and bridge activation remains explicit:
+Automated VSIX installation and directory syncing for the legacy `konoha-bridge` checkout (`~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/`) were eliminated in `v2.2.1`. During `konoha init` and `konoha upgrade`, Konoha only prunes stale legacy registry entries via `syncAntigravityExtensionRegistry` and never installs extensions into VS Code, Cursor, or other IDEs. If you manually run an external Antigravity extension on `127.0.0.1:1313`, Konoha’s embedded aggregate gateway still owns `127.0.0.1:19999` and bridge activation remains explicit. Legacy path only:
 
 1. Check the extension API on port `1313`: `curl -s http://localhost:1313/v1/models | jq .`
 2. Run `konoha bridge list`.
@@ -920,9 +919,9 @@ Settings Warning
 ~/.claude/settings.json
 ├ permissions.allow: Invalid permission rule "mcp:konoha:*" was skipped: Wildcard tool name "mcp:konoha:*" is not supported...
 ```
-**Cause:** Claude Code requires permission rules to follow the `mcp__<server>__*` schema (double underscores) and does not permit colon wildcards (`mcp:konoha:*`) or bare command wildcards (`rtk *`).
+**Cause:** Claude Code requires permission rules to follow `mcp__<server>__*` (double underscores) and rejects colon wildcards (`mcp:konoha:*`) or bare command wildcards (`rtk *`).
 
-**Fix:** Run `konoha doctor --yes` or `node bin/cli.js init --yes --force`. Konoha automatically prunes legacy invalid entries and writes valid syntax (`mcp__konoha__*`, `mcp__aislop__*`, `Bash(...)`).
+**Fix:** Run `konoha doctor --yes` or `node bin/cli.js init --yes --force` so Konoha prunes legacy invalid entries and writes valid syntax (`mcp__konoha__*`, `mcp__aislop__*`, `Bash(...)`). Run doctor.
 
 ---
 
@@ -968,7 +967,6 @@ If running `get_file_structure` with `{"dir_path": "."}` on Windows outputs IDE 
 
 ## Getting Help
 
-1. Run `konoha status` for diagnostic info
-2. Run `konoha test` for server health check
-3. Run `konoha doctor --yes` for auto-repair across all supported clients
-4. Check the logs at `~/.konoha/` for any error files
+1. Run `konoha status` for diagnostics and `konoha test` for server health.
+2. Run `konoha doctor --yes` for auto-repair across all supported clients.
+3. Check logs under `~/.konoha/` for error output. Done.

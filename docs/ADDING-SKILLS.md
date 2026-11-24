@@ -85,7 +85,7 @@ Browse the [skills.sh registry](https://www.skills.sh/) or search directly from 
 ### Step 2: Install the Skill
 
 #### Option A: 1-Click Install from Web UI
-On the Web UI Skills page in `🌐 skills.sh Registry` mode, click the **1-Click Install** button on any skill card. Konoha automatically runs non-interactive installation (`-y --agent '*'`), copies the skill to your project or global directory, normalizes repository URLs, and indexes both SQLite FTS5 and IBM Granite 384d vector embeddings.
+Open the Skills page in `🌐 skills.sh Registry` mode and click **1-Click Install** on any skill card. Konoha runs a non-interactive install (`-y --agent '*'`), copies the skill to your project or global directory, normalizes the repository URL, and indexes both SQLite FTS5 and IBM Granite 384d embeddings.
 
 #### Option B: Terminal CLI (`konoha skill add`)
 Run the native `konoha skill add` command in your terminal, specifying the repository URL and the target skill name:
@@ -95,10 +95,10 @@ konoha skill add https://github.com/pageai-pro/ralph-loop prd-creator
 ```
 
 > [!NOTE]
-> * **If run inside a Git repository/project workspace**: The skill will be installed locally in `./.agents/skills/prd-creator`.
-> * **If run outside a repository**: The skill will be installed globally in `~/.agents/skills/prd-creator`.
+> * **Inside a Git repository or project workspace**: Installs locally into `./.agents/skills/prd-creator`.
+> * **Outside a repository**: Installs globally into `~/.agents/skills/prd-creator`.
 >
-> `konoha` supports both locations out of the box and automatically triggers multi-directory database migration upon adding.
+> Konoha supports both locations and triggers multi-directory database migration automatically after adding a skill.
 >
 > **Cross-platform paths:**
 > - `~/.agents/skills/` = `C:\Users\<you>\.agents\skills\` on Windows

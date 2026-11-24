@@ -84,7 +84,7 @@ Konoha is a local MCP server that replaces that guessing with bounded tools. Ins
 | Fixing a UI bug blind | `qa_e2e_run` with `headed: true` | A visible local Chromium running your suite, with trace and screenshot paths |
 | Trusting the agent that it passed | `qa_e2e_run` | A test report with a `run_id`, capped output, and trace paths |
 
-Two things follow from that. The client spends its context on the task instead of on discovery, and every claim it makes about your code has a file behind it.
+That design brings two direct consequences. The client spends its context on the task instead of on discovery, and every claim it makes about your code has a file behind it.
 
 Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [§4.1](#41-token-savings-what-the-8398-range-actually-covers).
 
@@ -168,7 +168,7 @@ What happens next, in order:
 | 8 | **Gate 2** | Delivery sign-off, or a bounded remediation loop (max 7 cycles) |
 | 9 | `@sannin` | `final_report.md` with the evidence ledger |
 
-Both gates are three-option pickers. In HITL mode nothing auto-advances, which is the point: Gate 1 costs you one line of reading and saves a wrong-file refactor.
+Both approval gates are three-option pickers. In HITL mode nothing auto-advances, which is the point: Gate 1 costs you one line of reading and saves a wrong-file refactor.
 
 ### 3.1 Watch a UI change happen
 
@@ -246,10 +246,9 @@ Do not quote 83–98% as whole-session or cost savings.
 On a Konoha-configured host, non-trivial work routes through the Konoha MCP tools to a subagent:
 
 - Skill lookup: `find_skill` / `get_skill` / `use_skills` (Konoha MCP, SQLite FTS5).
-- Codebase search: `code_search` / `code_symbol` / `code_impact` (Konoha MCP, native FTS5 index).
-- Bounded reads: `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`.
+- Codebase search and bounded reads: `code_search`, `code_symbol`, `code_impact`, `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`.
 - Quality: `aislop_scan`, `aislop_fix`, `aislop_why`; delivery gate `anti_slop`.
-- Package manager: `pnpm` for JS/TS scaffolding, installs, and builds.
+- Package manager: `pnpm` for JS/TS builds. Done.
 
 The orchestrator coordinates and delegates; trivial edits on a known file may run inline, everything else goes to a specialist.
 
@@ -437,7 +436,7 @@ Paths below were exercised on Linux x64. The same registration and MCP handshake
 | Pi (pi.dev) | `~/.pi/agent/mcp.json` | `konoha-blocker.ts` extension |
 | OMP | `~/.omp/agent/mcp.json` | Runtime workflow contract with `auto_approve` |
 
-RTK rules deploy alongside (`~/.cursor/rules/rtk.mdc`, `~/.claude/rules/rtk.md`, `~/.config/opencode/rules/rtk.md`, `~/.commandcode/rules/rtk.md`, `~/.codex/rules/rtk.md`, `~/.pi/agent/extensions/rtk.ts`, `~/.gemini/.../rules/rtk.md`, `~/.omp/agent/AGENTS.md`). If RTK cannot install (offline host), init warns and continues without it. Konoha resolves the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) binary only — never the unrelated `rtk` crates.io package.
+RTK rules deploy alongside (`~/.cursor/rules/rtk.mdc`, `~/.claude/rules/rtk.md`, `~/.config/opencode/rules/rtk.md`, `~/.commandcode/rules/rtk.md`, `~/.codex/rules/rtk.md`, `~/.pi/agent/extensions/rtk.ts`, `~/.gemini/.../rules/rtk.md`, `~/.omp/agent/AGENTS.md`). If RTK cannot install on an offline host, init warns and continues. Konoha resolves the official [rtk-ai/rtk](https://github.com/rtk-ai/rtk) binary only — never the unrelated `rtk` crates.io package. No block.
 
 ### 7.1 What gets installed
 
@@ -526,12 +525,11 @@ If Konoha saves you meaningful context or time, consider supporting development:
 **Credits**
 
 - [RTK](https://github.com/rtk-ai/rtk) — CLI output compaction proxy.
-- [aislop](https://github.com/scanaislop/aislop) — slop scanner behind the delivery pre-gate.
-- [anti-slop](https://github.com/miqdadbadjuber/anti-slop) by Miqdad Badjuber — review checklist standards.
+- [aislop](https://github.com/scanaislop/aislop) and [anti-slop](https://github.com/miqdadbadjuber/anti-slop) by Miqdad Badjuber — slop scanner and review checklist standards behind the delivery pre-gate.
 - [taste-skill](https://github.com/leonxlnx/taste-skill) by Leon Lin — visual design directives for Jonin builds.
 - [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayghri — action-first output shaping.
-- [vibes-plug](https://github.com/roedyrustam/vibes-plug) by Roedy Rustam — developer/cloud/security skill content.
-- [dcc-mcp-blender](https://github.com/dcc-mcp/dcc-mcp-blender) — Blender bridge behind Yamanaka refinement.
+- [vibes-plug](https://github.com/roedyrustam/vibes-plug) by Roedy Rustam — developer, cloud, and security skill content.
+- [dcc-mcp-blender](https://github.com/dcc-mcp/dcc-mcp-blender) — Blender bridge.
 
 **License**
 

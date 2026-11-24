@@ -50,10 +50,10 @@ The table below presents the **complete, unfiltered live database telemetry** ac
 | 19 | `akatsuki` | 1 | 0.01 MB | 0.01 MB | 0 MB | 12.77 KB | 12.77 KB | **0%** | Operational router / spec generator (0% base=ret) |
 
 ### Precise Headline Scoping
-- **Core Bounded Retrieval (83%–98%)**: Primary file reading and skill search (`read_file_range` at ~94%, `find_skill` at ~86%, `read_file_head` at ~88%) operate strictly within the headline 83%–98% range.
-- **Aggressive Pruning Tools (> 98%)**: High-selectivity structural tools (`token_efficient_grep` at ~99.4%, `find_files_clean` at ~99.8%, `list_skills` at ~55%–99%, `file_info` at ~99.0%) eliminate vast portions of boilerplate context.
-- **Bounded Section Retrieval (55%–82%)**: `get_skill` yields ~72% savings when retrieving budgeted sections against full skill files, and `list_skills` achieves ~55% savings comparing concise JSON summaries (~15.7 KB) against unpruned raw frontmatter parsing (~35 KB).
-- **Operational Routers (0.0%)**: Subagents (`anbu`, `sannin`, `jonin`, `kage`, `tokubetsu_jonin`, `genin`, `chunin`, `akatsuki`, `yamanaka`) and specification tools are execution routers whose directives are preserved as-is (`baseline == returned_bytes`), intentionally sanitized to 0% to prevent artificial telemetry inflation.
+- **Core Bounded Retrieval (83%–98%)**: Primary file reading and skill search (`read_file_range` at ~94%, `find_skill` at ~86%, `read_file_head` at ~88%) stay within the 83%–98% range.
+- **Aggressive Pruning Tools (> 98%)**: Structural tools (`token_efficient_grep` at ~99.4%, `find_files_clean` at ~99.8%, `list_skills` at ~55%–99%, `file_info` at ~99.0%) drop boilerplate.
+- **Bounded Section Retrieval (55%–82%)**: `get_skill` saves ~72% when fetching budgeted sections instead of full skill files. Likewise, `list_skills` saves ~55% by returning concise JSON summaries (~15.7 KB) rather than raw frontmatter (~35 KB).
+- **Operational Routers (0.0%)**: Subagents (`anbu`, `sannin`, `jonin`, `kage`, `tokubetsu_jonin`, `genin`, `chunin`, `akatsuki`, `yamanaka`) and specification tools act as execution routers whose directives pass through unchanged (`baseline == returned_bytes`), sanitized to 0%.
 
 ---
 

@@ -5,11 +5,9 @@ deterministic parts were ported.
 
 ## What this is
 
-`packages/motion/` holds the parts of the `konoha-anime-film/motion_v2`
-prototype that are pure functions of time: camera evaluation, cue timing, and
-keyframe review planning. It is TypeScript, has **no dependencies**, and sits in
-the `primitives` layer (ADR-0001) because nothing it does requires another
-module.
+`packages/motion/` holds the pure time functions from `konoha-anime-film/motion_v2`:
+camera evaluation, cue timing, and keyframe review planning. Written in TypeScript
+with **no dependencies**, it sits in the `primitives` layer (ADR-0001).
 
 It renders nothing. There is no browser, no ffmpeg, no GSAP, and no clock.
 
@@ -54,11 +52,9 @@ planContactSheet(38, 24, { keyTimes: [14.6] });
 toFfmpegFilter(plan);            // 'fps=1/1.5,scale=480:-1,tile=6x5'
 ```
 
-`poseAt` clamps outside the track instead of extrapolating, so a frame index past
-the end is still a defined pose. `resolveCue` clamps an out-of-range lead rather
-than throwing, because its caller is usually a model filling a slot and a clamp
-is the safer failure. `planContactSheet` throws a `RangeError` on a zero interval,
-because that is a caller bug, not a model slot.
+`poseAt` clamps outside the track instead of extrapolating, keeping any frame index past
+the end defined. `resolveCue` clamps an out-of-range lead rather than throwing because a model
+slot caller expects a safe clamp. `planContactSheet` throws `RangeError` on zero.
 
 ## What did not come across
 

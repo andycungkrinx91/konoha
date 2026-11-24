@@ -55,7 +55,7 @@ JSON.stringify(listToolSchemas())   57 tools   31,516 bytes   7,207 tokens (cl10
              JSON structure + keys    21,509 bytes   4,996 tokens
 ```
 
-The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.js` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 57, so a schema added without a budget shows up in CI instead of on the next invoice.
+The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.js` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 57, so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
@@ -86,10 +86,11 @@ Measured across 10 representative queries using `tiktoken` (`cl100k_base`):
 | **Total (10 Queries)** | **30** | **7,002** | **4,742** | **-2,260** | **-32.3%** |
 | **Average Per Query** | **3.0** | **700.2** | **474.2** | **-226.0** | **-32.3%** |
 
-### Intra-Session Deduplication & Section Retrieval:
+### Intra-Session Deduplication & Section Retrieval
+
 - **First Search Hit**: 500 tokens (provides clean ~150-char `snippet`, token estimate, hash, and call hint).
 - **Subsequent Duplicate Search in Same Session**: 308 tokens (-38.4% reduction; content replaced with `"[LOADED]"`).
-- **Targeted Section vs Full Markdown**: Full `kage-skill` is **1,719 tokens**; calling `get_skill("kage-skill", { section: "Quick Reference" })` returns **222 tokens** (**-87.1% reduction**).
+- **Targeted Section vs Full Markdown**: Full `kage-skill` is **1,719 tokens**, whereas `get_skill("kage-skill", { section: "Quick Reference" })` returns **222 tokens** (-87.1%). Skip the rest.
 
 ---
 
@@ -98,11 +99,12 @@ Measured across 10 representative queries using `tiktoken` (`cl100k_base`):
 ### 4.1 Methodology & Fixture Clarification (Synthetic vs Realistic)
 In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the 8-phase workflow pipeline (`src/mcp/workflow.js`) progressively reuses and overwrites `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contains the final review approval notice (`"Kage approved all work."` / 6 tokens).
 
-To provide complete, transparent, and empirical evidence, both baselines are reported below:
-1. **Table 4A: Synthetic Unit Fixture Baseline** — Fast CI/CD state transition verification.
-2. **Table 4B: Terminal Task Artifacts Footprint** — Measured across 3 production scenarios via `scripts/measure_realistic_tasks.py`.
-3. **Table 4C: Bounded Planning Delegate (`delegate.md`)** — Inter-phase dispatch excerpt bounding in `src/mcp/workflow.js`.
-4. **Table 4D: Metric 4 Per-Task Breakdown** — Telemetry-verified tool return payload and host model completion spend.
+Both baselines are reported below for transparency:
+
+- **Table 4A: Synthetic Unit Fixture Baseline** — Fast CI/CD state transition verification.
+- **Table 4B: Terminal Task Artifacts Footprint** — Measured across 3 production scenarios via `scripts/measure_realistic_tasks.py`.
+- **Table 4C: Bounded Planning Delegate (`delegate.md`)** — Inter-phase dispatch excerpt bounding in `src/mcp/workflow.js`.
+- **Table 4D: Metric 4 Per-Task Breakdown** — Telemetry-verified tool return payload and host model spend. Done.
 
 ---
 
@@ -243,10 +245,11 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 *> Note on Provider Caching: `scripts/verify_provider_cache.js` empirically validates byte-for-byte SHA-256 prefix hash determinism across consecutive turns, establishing the strict prerequisite for provider KV/prefix caching. Actual live provider cache hit rates depend on upstream provider TTLs, min-token thresholds, and telemetry reported in HTTP completion headers.*
 
 **Key Cache Optimization Mechanisms**:
-1. **Zero Mid-Session Prompt Branching**: Elimination of the Turn 2 branching logic ensures that system instructions and context prefixes remain byte-for-byte identical across consecutive turns.
-2. **Deterministic Context Order**: Context sections are generated in fixed order: Token Preservation header → Scoped Persona Soul → Cleaned Constraints & Anti-Slop SOP → Project Invariants & Stack → Task Directives.
-3. **Session Turn Isolation**: Keys are isolated as `${client}:${pHash}:${sess}` preventing cross-project or cross-client turn contamination.
-4. **Automated Cache Verification**: Verified across all 5 primary clients (`antigravity`, `claudecode`, `cursor`, `commandcode`, `opencode`) via `scripts/verify_provider_cache.js`.
+
+- **Zero Mid-Session Prompt Branching**: Eliminating Turn 2 branching keeps system instructions and context prefixes byte-identical across turns.
+- **Deterministic Context Order**: Context sections render in fixed order: Token Preservation header → Scoped Persona Soul → Cleaned Constraints & Anti-Slop SOP → Project Invariants & Stack → Task Directives.
+- **Session Turn Isolation**: Keys use `${client}:${pHash}:${sess}` to prevent cross-project or cross-client turn contamination.
+- **Automated Cache Verification**: Verified across all 5 primary clients (`antigravity`, `claudecode`, `cursor`, `commandcode`, `opencode`) via `scripts/verify_provider_cache.js`.
 
 ---
 
@@ -351,10 +354,12 @@ In historical database logging, tool calls were sometimes evaluated against stat
 | **`code_search`** | ~10 MB+ (Full Repository Scan) | ~10 MB+ (Full Repository Scan) | ~4 KB | **98.0%** | FTS5 symbol search vs exhaustive code reading |
 
 ### 11.3 Root Cause of `Calls`-vs-`thought`-tokens Discrepancy
+
 Audit of `tool_calls` in `~/.konoha/konoha.db` and conversation transcripts across `~/.gemini/*/brain`:
-1. **Identical Call Count (1,666 / 1,726 calls)**: `tool_calls` rows all originated between `2026-09-20 11:51:33` and `2026-09-25` (within 5 days). Because the table lifetime was < 7 days, `WHERE date(timestamp) >= date('now', '-7 days')` and `WHERE 1=1` returned the exact same count.
-2. **Discrepancy in `thought` Tokens (392.4k vs 2.78M)**: `calculateAllModelTokens()` parses every historical session directory in `~/.gemini/*/brain` (518 older sessions spanning months + 12 recent sessions). All-time sums all historical conversations, while Last 7 Days filters by ISO timestamp `dt >= cutoff7Days`.
-3. **Conclusion**: Tool calls and thought tokens originate from different persistent stores (SQLite database initialized 5 days ago vs filesystem transcript store persisting months of IDE/CLI history).
+
+- **Identical Call Count (1,666 / 1,726 calls)**: `tool_calls` rows originated between `2026-09-20 11:51:33` and `2026-09-25` (within 5 days). Because the table lifetime was under 7 days, `WHERE date(timestamp) >= date('now', '-7 days')` and `WHERE 1=1` returned the exact same count.
+- **Discrepancy in `thought` Tokens (392.4k vs 2.78M)**: `calculateAllModelTokens()` parses every historical session directory in `~/.gemini/*/brain` (518 older sessions plus 12 recent sessions). All-time sums all history, while Last 7 Days filters by `dt >= cutoff7Days`.
+- **Conclusion**: Tool calls and thought tokens come from different stores. No overlap.
 
 ### 11.4 Verification of the "83–98%" Headline Claim (Benchmark Reference)
 The product banner claim (`Token reduction: 83-98% via on-demand search`) is an empirical benchmark reference substantiated by realistic on-demand retrieval (per-install live telemetry derives baselines per project and reports `no_data` when unmeasured, never guaranteeing a fixed percentage):
@@ -407,7 +412,7 @@ Measured before implementing the shared-context / structured-judgment work for i
 | @akatsuki | 7,426 | 2,129 | 2,126 | 2,141 | 574 |
 | @yamanaka | 7,413 | 2,142 | 2,126 | 2,141 | 587 |
 
-`PROMPT_CEILING_BYTES = 8000`. A genin task block is 91 bytes, so **58–64% of every dispatch prompt is identical boilerplate** across all eight agents (2,126–2,506 B of MCP tool catalog plus 2,129–2,276 B of fixed tail).
+The dispatch prompt ceiling is `PROMPT_CEILING_BYTES = 8000`. A genin task block is 91 bytes, so **58–64% of every dispatch prompt is identical boilerplate** across all eight agents (2,126–2,506 B of MCP tool catalog plus 2,129–2,276 B of fixed tail).
 
 ### 13.2 Fixed blocks (rendered once per dispatch)
 

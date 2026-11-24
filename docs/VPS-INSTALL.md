@@ -66,11 +66,11 @@ release, verifies the sha256, and extracts to
 `~/.konoha/akatsuki-lab/cyber-pack/`. `migrate` indexes 817 skills under
 `akatsuki-skill` only.
 
-Upgrading an install that predates 2.2.19: those releases indexed the pack under
-every skill that walked it, so `anbu-skill` can hold thousands of cyber rows.
-`install` snapshots the database (`~/.konoha/backups/`) and purges any cyber row
-not owned by `akatsuki-skill`; the command reports how many it removed. `konoha
-doctor --vps` fails while such rows remain, so the purge is the repair path.
+Upgrading an install that predates 2.2.19 requires a cleanup pass. Those older releases
+indexed the pack under every skill that walked it, so `anbu-skill` can hold thousands
+of cyber rows. `install` snapshots the database (`~/.konoha/backups/`) and purges any
+cyber row not owned by `akatsuki-skill`, reporting the removed count. `konoha doctor --vps`
+fails while such rows remain.
 
 `--confirm` is mandatory. Without it the command prints the consent text and
 exits non-zero without touching the network.
