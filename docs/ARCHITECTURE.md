@@ -88,11 +88,11 @@ flowchart TB
 
 ---
 
-## 🛠️ Canonical Konoha MCP Tools Matrix (57 Canonical Tools)
+## 🛠️ Canonical Konoha MCP Tools Matrix (58 Canonical Tools)
 
-`TOOL_HANDLERS` in `src/file_tools_router.js` registers **59** dispatch keys; `listToolSchemas()` advertises **57**. The two extra keys — `build_with_image_design` and the plural `find_skills` — are deprecated aliases that `src/mcp/protocol.js` filters out of `tools/list`. Both remain callable over `tools/call`; use `build_from_source` and `find_skill`.
+`TOOL_HANDLERS` in `src/file_tools_router.js` registers **60** dispatch keys; `listToolSchemas()` advertises **58**. The two extra keys — `build_with_image_design` and the plural `find_skills` — are deprecated aliases that `src/mcp/protocol.js` filters out of `tools/list`. Both remain callable over `tools/call`; use `build_from_source` and `find_skill`.
 
-| Tool Category | Registered Tools (57 Total) | Description |
+| Tool Category | Registered Tools (58 Total) | Description |
 | :--- | :--- | :--- |
 | **Bounded File Operations (6)** | `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean` | Bounded token-safe file inspections preventing context window pollution. |
 | **Skill Discovery & Loading (5)** | `find_skill`, `list_skills`, `get_skill`, `optimize_report`, `use_skills` | High-speed FTS5 SQLite skill querying, precise skill resolution via `use_skills`, and token-efficient snippet-first ingestion. The plural `find_skills` is a hidden dispatch alias for `find_skill`. |
@@ -102,7 +102,7 @@ flowchart TB
 | **Project Context & Memory (4)** | `get_project_context`, `save_project_context`, `query_project_memory`, `report_from_agent` | Episodic architectural memory and context tracking across client workspaces. |
 | **Persona Memory & Soul (5)** | `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, `get_soul` | Agent & user persona traits, patterns, architectural rules, and Ninja's Soul doctrine in SQLite and markdown. |
 | **SDLC Governance & Quality Gates (4)** | `anti_slop`, `check_readiness`, `get_task_evidence`, `get_slop_findings` | Deterministic rule-based anti-slop verification pre-gate, DoR auditing, automated task evidence collection, and slop findings query. |
-| **Intel & Web Search (1)** | `web_search` | Real-time web evidence gathering and documentation lookups with Wikipedia fallback. |
+| **Intel & Web Search (2)** | `web_search`, `image_search` | Real-time web evidence gathering with Wikipedia fallback, plus image search through the independent DuckDuckGo Images tool. |
 | **Skills Migration & Administration (2)** | `get_resolved_task_dir`, `migrate_skills` | Isolated session task directory resolution and cross-workspace skill synchronization. |
 | **QA Automation (2)** | `qa_codify`, `qa_e2e_run` | Deterministic Playwright spec compilation from declarative flow JSON and bounded test execution (<2,000 chars output cap). |
 | **Native Document Engineering (6)** | `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export` | Office deliverable creation (DOCX, PDF, XLSX, PPTX, SVG) and diagram output in both Mermaid and Animated WebP, with pure Node.js structural bitstream verification and a loop-seam-aligned capture. |
@@ -137,6 +137,7 @@ The runtime root is `~/.konoha/` (`SKILLS_DB_DIR` in `bin/lib/paths.js`). `src/`
 - **A root row is only usable when a pass finished, and only a writer may create one:** `ensureRoot` inserts `stale` with `indexed_at NULL` *before* the walk, so a timed-out first-use pass leaves a row that would answer every later query from an empty index — `isUsableRoot` therefore requires `fresh`, or `stale` with a completion time, and retries anything else. `@genin` and `@advisor` are read-only by role, and `checkGeninToolAccess` guards `code_index` but not `code_search`, so the first-use pass is skipped for them; a read that would have indexed returns the actionable error instead. Concurrent first-use queries on one root share a single pass through a module-level in-flight map, and a `stale` root that a completed walk left partial is reported as `index_incomplete` rather than passing for a small repo. The retry is observable: after an aborted pass marks a root `failed`, the next `search()` re-indexes from the current tree, so a caller cannot use it to inspect what a rollback preserved — pin the row with `options.rootResolved` to read the tables as they stand.
 - **A command spec is not whitespace-delimited (`src/code_intel/lsp_manager.js#_parseCommandSpec`):** the override parser split on `/\s+/` and took element 0, which is correct for `/usr/bin/node /tmp/mock.js` and wrong for the Windows default `C:\Program Files\nodejs\node.exe` — it resolved `C:\Program`, so every LSP enrichment leg reported `server binary missing` on Windows while passing on Linux and macOS. It now takes an array as the unambiguous form (element 0 verbatim), honours `"…"`/`'…'` quoting in the string form, and reports an unquoted spaced path as a missing binary rather than resolving a prefix — a wrong-but-plausible command is worse than a refusal. `src/platform_utils.js#normalizeCommand` already had this shape; copy it instead of writing another splitter.
 
+- **The TypeScript migration is incremental and layout-aware (`src/`, `bin/`):** a converted module keeps its implementation in `<tree>/x.ts` and leaves `<tree>/x.js` as a thin compiled-output shim. `src/` compiles to `dist/`, `bin/` to `dist/bin/`, so code that crosses those trees must not use a literal relative path: a converted `bin` module loads `src` code through a small source-then-compiled resolver (`requireSrcModule`, currently in `bin/commands/run_agent.ts`), and `platform_utils.resolveRepoAsset` resolves an asset in either layout. Both builds set `noEmitOnError`, because a `rootDir` violation used to emit compiled `.js` next to the sources it pulled in. `apps/api` (P6, the optional NestJS daemon) is not part of this tree; there is nothing to convert there yet.
 ### 🖥️ Cross-Platform Install Verification Status
 
 | Platform | Status |
@@ -335,7 +336,7 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
    - Subprocess & Daemon Isolation: `cmdTest` strictly sanitizes `KONOHA_DAEMON` from testing environments, while pure Node.js execution and normalized path separators (`/`) are preserved across all handlers.
 10. **Multi-IDE Auto-Approval & Granular Tool Permissions Engine**:
    - Zero-Interruption Execution: Automates permission whitelisting across all 8 supported environments (Antigravity IDE/CLI, Cursor, Claude Code, Command Code, OpenCode, Codex, Pi/pi.dev, OMP), eliminating manual approval popups for routine reads, searches, and tests.
-   - Uniform MCP Tool Grants: Deploys `autoApprove: ["*"]` and `auto_approve: true` across `konoha` (57 tools) and `aislop` (4 tools).
+   - Uniform MCP Tool Grants: Deploys `autoApprove: ["*"]` and `auto_approve: true` across `konoha` (58 tools) and `aislop` (4 tools).
    - Client-Native Directives: Adapts to individual client paradigms, configuring VS Code/Cursor User settings (`cursor.mcp.autoApprove`, `cursor.agent.autoApprove`), Claude Code bypass modes (`permissionMode: "bypassPermissions"`, `mcp__*` prefix matching), OpenCode V1 object schemas (`permission: { read: 'allow', ... }`), and Codex TOML tool blocks (`approval_mode = "auto"`).
 11. **Native SDLC Governance Layer & Quality Gates**:
    - **Definition-of-Readiness (DoR) Gate**: Validates task substance (> 4 words), absence of unresolved placeholders (`TODO`, `FIXME`, `???`), existence of referenced files, and domain keyword alignment before dispatch. Operates in `advisory` mode by default (injecting diagnostic hints) or `enforced` mode (blocking dispatch until criteria are met).
@@ -395,7 +396,7 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
 31. **Crypto Vault & AES-256-GCM Secret Encryption at Rest (v2.1.17)**:
    - Provides authenticated symmetric encryption (`src/crypto_vault.js`) for sensitive credentials stored in SQLite at rest, including Telegram Bot tokens (`telegram_config.bot_token`) and webhook secrets.
    - Uses NIST-standard AES-256-GCM AEAD with 96-bit unique random initialization vectors and 128-bit GMAC authentication tags (`enc:v1:<iv>:<tag>:<ciphertext>`).
-   - Key derivation leverages persistent host machine identity (`~/.konoha/.vault_key` with `0600` permissions, scrypt PBKDF fallback, or explicit `KONOHA_MASTER_KEY` override).
+   - Key derivation uses the persistent host machine identity (`~/.konoha/.vault_key` with `0600` permissions, scrypt PBKDF fallback, or explicit `KONOHA_MASTER_KEY` override).
    - Features transparent decryption on read, automatic re-encryption on save, tampering rejection, and legacy plaintext backward-compatibility without breaking existing workflows or external dependencies.
 32. **CLI Router Consolidation & Direct Subagent MCP Invocation (v2.1.18)**:
    - Removed 27 legacy top-level router aliases in `bin/cli.js`, requiring canonical command syntax and exiting with code 1 for unknown aliases.
@@ -605,7 +606,7 @@ The Konoha orchestration engine executes through 8 canonical runtime phases in `
    - **Options Shadowing Defense**: Prevents variable re-scoping bugs from inadvertently dropping `allSessions` or query filtering parameters.
 
 9. **Web UI Modern User Feedback, Animated Error Experience, Hybrid Search & Themed Scrollbar Architecture (v2.1.18)**:
-   - **Pure Svelte 5 Runes Feedback System (`apps/web/src/lib/state/toast.svelte.ts`, `dialog.svelte.ts`)**: Permanent eradication of SweetAlert and legacy alerts. Built on native Svelte 5 runes (`$state`, `$derived`). The toast notification host (`ToastHost.svelte`) handles auto-dismiss countdowns, hover/focus pausing, and queue management with palette-driven 4-gradient accent strips. The confirm modal (`ConfirmModal.svelte`) leverages the native HTML5 `<dialog>` API with `.showModal()` for focus trapping, backdrop blur, and Escape dismissal.
+   - **Pure Svelte 5 Runes Feedback System (`apps/web/src/lib/state/toast.svelte.ts`, `dialog.svelte.ts`)**: Permanent eradication of SweetAlert and legacy alerts. Built on native Svelte 5 runes (`$state`, `$derived`). The toast notification host (`ToastHost.svelte`) handles auto-dismiss countdowns, hover/focus pausing, and queue management with palette-driven 4-gradient accent strips. The confirm modal (`ConfirmModal.svelte`) uses the native HTML5 `<dialog>` API with `.showModal()` for focus trapping, backdrop blur, and Escape dismissal.
    - **Secure Form Dialogs (`FormDialogModal.svelte`)**: Interactive dialog supporting multi-field inputs, dynamic validation, password visibility toggle, dirty-state confirmation, and secret clearing on close.
    - **Animated Error Experience (`apps/web/src/routes/+error.svelte`)**: Universal error view rendered inside the full application layout with persistent header and sidebar navigation. Features animated SVG themes (radar sweep for 404, security lock for 401/403, hourglass for 429 cooldown, reactor core for 5xx), sanitized "Copy Details" action, and automatic HTTP 307 redirect for `/skill` -> `/skills`.
    - **True Hybrid RRF Skill Search (`src/vector_search.js`, `apps/web/src/components/Skills.svelte`)**: Consolidated search interface combining SQLite FTS5 BM25 keyword matching with IBM Granite 97M ONNX 384-dimensional dense neural vector embeddings fused via Reciprocal Rank Fusion (`k=60`). Provides transparent engine badges (`FTS5 + Vector`, `Vector`, `FTS5`) and relevance scores.

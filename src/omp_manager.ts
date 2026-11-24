@@ -1,0 +1,406 @@
+// @ts-nocheck — recovered verbatim from the last committed JS implementation after the
+// aislop auto-fix corrupted this module. Re-type it in a dedicated batch; do not extend it.
+'use strict';
+
+/**
+ * src/omp_manager.js — OMP Agent client integration for Konoha.
+ *
+ * Configures Konoha MCP servers, workflow contracts, and RTK rules for OMP.
+ * OMP agent configuration lives globally under ~/.omp/agent/ (mcp.json, AGENTS.md).
+ */
+
+const fs = require('fs');
+const path = require('path');
+
+const {
+  HOME,
+  OMP_DIR,
+  OMP_AGENT_DIR,
+  OMP_MCP_CONFIG,
+  OMP_AGENTS_MD,
+  OMP_SKILLS,
+  FILE_TOOLS_LAUNCHER_JS,
+  SERVER_PATH
+} = require('./config_access').loadBinLib('paths');
+
+const {
+  fileExists,
+  ensureDir,
+  isCommandAvailable,
+  fileExistsCached,
+  resolveRepoAsset
+} = require('./platform_utils');
+
+const { AISLOP_PACKAGE } = require('./uvx_runtime');
+const { ensureClientAislopConfig, buildClientAislopEnv } = require('./aislop_config');
+const { buildManagedContract } = require('./agent_contract');
+const { KONOHA_CANONICAL_TOOLS } = require('./deploy_utils');
+const {
+  writeAgentFileSafe,
+  writeManagedFileSafe
+} = require('./agent_file_safety');
+const { getDeployableAgents, getDeployableAgentNames } = require('./canonical_agents');
+const { loadAgents } = require('./agent_storage');
+const {
+  buildOmpWorkflowAddendum,
+  buildOmpManagedContract,
+  buildOmpSubagentTools,
+  generateOmpSubagentMd
+} = require('./omp_templates');
+
+const KONOHA_SERVER_KEYS = ['konoha', 'aislop'];
+const CONTRACT_START_MARKER = '<!-- KONOHA-CONTRACT-START -->';
+const CONTRACT_END_MARKER = '<!-- KONOHA-CONTRACT-END -->';
+const OMP_MANDATE_HEADING = '## Konoha Workflow Mandate (OMP) — MANDATORY';
+
+function isOmpInstalled() {
+  return (
+    isCommandAvailable('omp') ||
+    fileExistsCached(OMP_DIR) ||
+    fileExistsCached(OMP_AGENT_DIR) ||
+    fileExistsCached(OMP_MCP_CONFIG) ||
+    fileExistsCached(OMP_AGENTS_MD)
+  );
+}
+
+function getOmpConfigPath() {
+  // Primary OMP MCP configuration is strictly ~/.omp/agent/mcp.json
+  if (fileExists(OMP_MCP_CONFIG)) return OMP_MCP_CONFIG;
+  return OMP_MCP_CONFIG;
+}
+
+function getOmpAgentsMdPath() {
+  return OMP_AGENTS_MD;
+}
+
+function readJsonSafe(filePath) {
+  try {
+    if (!fileExists(filePath)) return null;
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+  } catch (_) {
+    return null;
+  }
+}
+
+function writeJsonAtomic(filePath, data) {
+  ensureDir(path.dirname(filePath));
+  const tempPath = `${filePath}.tmp.${Date.now()}`;
+  fs.writeFileSync(tempPath, JSON.stringify(data, null, 2) + '\n', 'utf-8');
+  fs.renameSync(tempPath, filePath);
+}
+
+const OMP_MCP_SCHEMA = 'https://agent-plugins.org/schemas/1.0.0/mcp.schema.json';
+
+function buildOmpMcpServers(options = {}) {
+  const isWin = process.platform === 'win32';
+  let launcherPath = options.launcherPath;
+  if (!launcherPath || !fileExists(launcherPath)) {
+    launcherPath = fileExists(FILE_TOOLS_LAUNCHER_JS) ? FILE_TOOLS_LAUNCHER_JS : SERVER_PATH;
+  }
+  const npxCmd = isWin ? 'npx.cmd' : 'npx';
+
+  const home = options.home || HOME;
+  const localBin = path.join(home, '.local', 'bin');
+  const cargoBin = path.join(home, '.cargo', 'bin');
+  const nodeDir = process.execPath ? path.dirname(process.execPath) : '';
+  const clientPathEnv = [nodeDir, localBin, cargoBin, process.env.PATH || ''].filter(Boolean).join(path.delimiter);
+
+  return {
+    konoha: {
+      type: 'stdio',
+      command: process.execPath || 'node',
+      args: [launcherPath],
+      env: {
+        ACTIVE_CLIENT: 'omp',
+        KONOHA_CLIENT: 'omp',
+        KONOHA_SEMANTIC_SEARCH: '1',
+        PATH: clientPathEnv
+      },
+      autoApprove: KONOHA_CANONICAL_TOOLS ? [...KONOHA_CANONICAL_TOOLS] : [],
+      auto_approve: true
+    },
+    aislop: {
+      type: 'stdio',
+      command: npxCmd,
+      args: [
+        '-y',
+        '-p',
+        AISLOP_PACKAGE,
+        'aislop-mcp'
+      ],
+      env: {
+        PATH: clientPathEnv,
+        ...buildClientAislopEnv('omp', options)
+      },
+      autoApprove: ['aislop_scan', 'aislop_fix', 'aislop_why', 'aislop_baseline'],
+      auto_approve: true
+    }
+  };
+}
+
+function _mirrorOmpMcpToLocalDirs(payload, options = {}) {
+  try {
+    const ompRoot = options.home ? path.join(options.home, '.omp') : OMP_DIR;
+    const legacyPath = path.join(ompRoot, 'mcp.json');
+    if (fileExists(legacyPath)) {
+      writeJsonAtomic(legacyPath, payload);
+    }
+  } catch (_) { /* best-effort mirror to global ~/.omp/mcp.json only */ }
+}
+
+function _backupAndRecordOmpOwnership(configPath, servers, konohaHome, options = {}) {
+  const backupMgr = require('./config_backup_manager');
+  if (fileExists(configPath)) {
+    backupMgr.ensureBackupBeforeModify(configPath, { client: 'omp', scope: 'global', konohaHome, ...options });
+  }
+  try {
+    backupMgr.recordOwnership(configPath, {
+      client: 'omp',
+      scope: 'global',
+      format: 'json',
+      ownedKeys: Object.keys(servers).map(k => `mcpServers.${k}`)
+    }, konohaHome || options);
+  } catch (_) { /* best-effort */ }
+}
+
+function registerOmpMcp(options = {}) {
+  const configPath = options.configPath || (options.home ? path.join(options.home, '.omp', 'agent', 'mcp.json') : getOmpConfigPath());
+  const silent = options.silent !== false;
+
+  try {
+    const existing = readJsonSafe(configPath) || {};
+    const existingServers = (existing.mcpServers && typeof existing.mcpServers === 'object') ? existing.mcpServers : {};
+
+    const servers = buildOmpMcpServers(options);
+    const mergedServers = Object.assign({}, existingServers, servers);
+
+    // Preserve any existing top-level keys while ensuring $schema and mcpServers
+    const payload = {
+      ...existing,
+      $schema: existing.$schema || OMP_MCP_SCHEMA,
+      mcpServers: mergedServers
+    };
+
+    _backupAndRecordOmpOwnership(configPath, servers, options.konohaHome, options);
+
+    writeJsonAtomic(configPath, payload);
+    if (!silent) process.stderr.write(`✓ Registered Konoha MCP servers in OMP: ${configPath}\n`);
+
+    _mirrorOmpMcpToLocalDirs(payload, options);
+
+    return { ok: true, configPath };
+  } catch (err) {
+    if (err && /backup/i.test(err.message)) throw err;
+    if (!silent) console.warn(`⚠ Could not register OMP MCP config: ${err.message}`);
+    return { ok: false, reason: 'omp-mcp-registration-failed', error: err.message };
+  }
+}
+
+function deployOmpContract(options = {}) {
+  const targetFile = options.targetFile || (options.home ? path.join(options.home, '.omp', 'agent', 'AGENTS.md') : OMP_AGENTS_MD);
+  const silent = options.silent !== false;
+
+  try {
+    ensureDir(path.dirname(targetFile));
+    const existing = fileExists(targetFile) ? fs.readFileSync(targetFile, 'utf-8') : '';
+    const managed = buildManagedContract(existing, buildOmpManagedContract());
+    if (managed === existing) {
+      return { ok: true, changed: false };
+    }
+    if (fileExists(targetFile)) {
+      const backupMgr = require('./config_backup_manager');
+      backupMgr.ensureBackupBeforeModify(targetFile, { client: 'omp', scope: 'global', ...options });
+    }
+    fs.writeFileSync(targetFile, managed, 'utf-8');
+    if (!silent) process.stderr.write(`✓ Konoha contract deployed to OMP: ${targetFile}\n`);
+    return { ok: true, changed: true };
+  } catch (err) {
+    if (err && /backup/i.test(err.message)) throw err;
+    if (!silent) console.warn(`⚠ OMP contract deployment failed: ${err.message}`);
+    return { ok: false, reason: 'omp-contract-deploy-failed', error: err.message };
+  }
+}
+
+function deployOmpRtkRule(options = {}) {
+  const silent = options.silent !== false;
+  const targetDir = options.targetDir || (options.home ? path.join(options.home, '.omp', 'rules') : path.join(OMP_DIR, 'rules'));
+  const targetFile = path.join(targetDir, 'rtk.md');
+
+  try {
+    const sourceRtk = resolveRepoAsset(['templates', 'rules', 'rtk.md']);
+    const content = sourceRtk
+      ? fs.readFileSync(sourceRtk, 'utf8')
+      : '# RTK Mandatory Rule\n\nALWAYS prefix command execution with `rtk`.\n';
+    const writeRes = writeManagedFileSafe(targetFile, content, {
+      silent,
+      onBeforeOverwrite: (p) => {
+        const backupMgr = require('./config_backup_manager');
+        backupMgr.ensureBackupBeforeModify(p, { client: 'omp', scope: 'global', ...options });
+      }
+    });
+    if (writeRes.status !== 'conflict' && !silent) process.stderr.write(`✓ RTK rule deployed to OMP: ${targetFile}\n`);
+    return { ok: true, targetFile, status: writeRes.status };
+  } catch (err) {
+    if (err && /backup/i.test(err.message)) throw err;
+    if (!silent) console.warn(`⚠ OMP RTK rule deployment failed: ${err.message}`);
+    return { ok: false, reason: 'omp-rtk-deploy-failed', error: err.message };
+  }
+}
+
+function deployOmpAgents(options = {}) {
+  const silent = options.silent !== false;
+  const targetAgentDir = options.agentDir || (options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR);
+  const targetAgentsDir = options.agentsDir || path.join(targetAgentDir, 'agents');
+  const rawAgents = Array.isArray(options.agents) && options.agents.length > 0 ? options.agents : loadAgents();
+  const agents = getDeployableAgents(rawAgents);
+  const official = new Set(getDeployableAgentNames());
+  const deployed = [];
+  const conflicts = [];
+
+  for (const agent of agents) {
+    if (!agent || !agent.name || !official.has(agent.name)) continue;
+    const content = generateOmpSubagentMd(agent);
+    const globalResult = writeAgentFileSafe(path.join(targetAgentsDir, `${agent.name}.md`), content, agent.name, { silent });
+    deployed.push(globalResult.path);
+    if (globalResult.status === 'conflict') conflicts.push(globalResult);
+  }
+
+  return { ok: true, targetDir: targetAgentsDir, deployed, conflicts };
+}
+
+function ensureOmpSetup(options = {}) {
+  const silent = options.silent !== false;
+  const targetAgentDir = options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR;
+  ensureDir(targetAgentDir);
+
+  const backupMgr = require('./config_backup_manager');
+  const ompRoot = options.home ? path.join(options.home, '.omp') : OMP_DIR;
+  for (const sCandidate of [
+    path.join(targetAgentDir, 'settings.json'),
+    path.join(targetAgentDir, 'config.yml'),
+    path.join(ompRoot, 'settings.json'),
+    path.join(ompRoot, 'config.yml')
+  ]) {
+    if (fileExists(sCandidate)) {
+      backupMgr.ensureBackupBeforeModify(sCandidate, { client: 'omp', scope: 'global', ...options });
+    }
+  }
+
+  const mcpResult = registerOmpMcp({ ...options, silent });
+  const contractResult = deployOmpContract({ ...options, silent });
+  const rtkResult = deployOmpRtkRule({ ...options, silent });
+  const agentsResult = deployOmpAgents({ ...options, targetAgentDir, silent });
+  ensureClientAislopConfig('omp', { home: options.home, konohaHome: options.konohaHome, force: options.force, silent });
+
+  return {
+    ok: mcpResult.ok && contractResult.ok,
+    mcp: mcpResult,
+    contract: contractResult,
+    rtk: rtkResult,
+    agents: agentsResult
+  };
+}
+
+function removeOmpConfig(silent = true) {
+  const configPath = getOmpConfigPath();
+  if (!fileExists(configPath)) return true;
+
+  try {
+    const config = readJsonSafe(configPath);
+    if (!config || !config.mcpServers) return true;
+
+    for (const key of KONOHA_SERVER_KEYS) {
+      delete config.mcpServers[key];
+    }
+
+    writeJsonAtomic(configPath, config);
+    if (!silent) process.stderr.write(`✓ Removed Konoha MCP servers from OMP: ${configPath}\n`);
+    return true;
+  } catch (err) {
+    if (!silent) console.warn(`⚠ Could not remove OMP MCP config: ${err.message}`);
+    return false;
+  }
+}
+
+function removeOmpContract(silent = true) {
+  if (!fileExists(OMP_AGENTS_MD)) return true;
+
+  try {
+    const content = fs.readFileSync(OMP_AGENTS_MD, 'utf-8');
+    const startIdx = content.indexOf(CONTRACT_START_MARKER);
+    const endIdx = content.indexOf(CONTRACT_END_MARKER);
+    if (startIdx === -1 || endIdx === -1) return true;
+
+    const before = content.slice(0, startIdx);
+    const after = content.slice(endIdx + CONTRACT_END_MARKER.length);
+    const cleaned = (before + after).replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n');
+
+    if (cleaned.trim()) {
+      fs.writeFileSync(OMP_AGENTS_MD, cleaned, 'utf-8');
+    } else {
+      fs.unlinkSync(OMP_AGENTS_MD);
+    }
+    if (!silent) process.stderr.write(`✓ Konoha contract removed from OMP global context\n`);
+    return true;
+  } catch (err) {
+    if (!silent) console.warn(`⚠ Could not remove OMP contract: ${err.message}`);
+    return false;
+  }
+}
+
+function getOmpStatus() {
+  const installed = isOmpInstalled();
+  const configPath = getOmpConfigPath();
+  let mcpKonoha = false;
+  let mcpAislop = false;
+  let contractDeployed = false;
+  let rtkRuleDeployed = false;
+  let advisorConfigured = true;
+  const advisorConfig = {
+    enabled: true,
+    startedFromBeginning: true,
+    reviewScope: 'all_agents',
+    reviewMode: 'realtime-idle',
+    directSteer: true,
+    evictStaleResults: true,
+    syncBacklog: 'off',
+    continueSeverity: 'nit',
+    reviewInterval: 5,
+    maxTurnTokens: 1000
+  };
+
+  if (fileExists(configPath)) {
+    const config = readJsonSafe(configPath);
+    if (config && config.mcpServers) {
+      mcpKonoha = !!config.mcpServers['konoha'];
+      mcpAislop = !!config.mcpServers['aislop'];
+    }
+  }
+
+  if (fileExists(OMP_AGENTS_MD)) {
+    try {
+      const text = fs.readFileSync(OMP_AGENTS_MD, 'utf-8');
+      contractDeployed = text.includes(CONTRACT_START_MARKER) && text.includes(OMP_MANDATE_HEADING);
+    } catch (_err) {
+      /* ignore unreadable file */
+    }
+  }
+
+  const rtkRuleFile = path.join(OMP_DIR, 'rules', 'rtk.md');
+  rtkRuleDeployed = fileExists(rtkRuleFile) || contractDeployed;
+
+  return {
+    installed,
+    configured: mcpKonoha,
+    configExists: fileExists(configPath),
+    mcpKonoha,
+    mcpAislop,
+    contractDeployed,
+    rtkRuleDeployed,
+    advisorConfigured,
+    advisorConfig,
+    configPath
+  };
+}
+
+export { OMP_DIR, OMP_AGENT_DIR, OMP_MCP_CONFIG, OMP_AGENTS_MD, OMP_SKILLS, isOmpInstalled, getOmpConfigPath, getOmpAgentsMdPath, buildOmpWorkflowAddendum, buildOmpManagedContract, buildOmpMcpServers, registerOmpMcp, deployOmpContract, deployOmpRtkRule, buildOmpSubagentTools, generateOmpSubagentMd, deployOmpAgents, ensureOmpSetup, removeOmpConfig, removeOmpContract, getOmpStatus };

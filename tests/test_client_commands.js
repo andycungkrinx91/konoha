@@ -184,7 +184,13 @@ check('a throwing client is reported as a failure, the others still deploy', () 
 
   // `agent_deployer` binds `mcp_clients_manager` at require time, so the stub
   // must be installed before the deployer module is first loaded.
-  const stubPath = require.resolve('../src/mcp_clients_manager');
+  // The deployer is compiled, so `dist/agent_deployer.js` resolves
+  // `./mcp_clients_manager` next to itself. Stubbing the src shim alone leaves
+  // the real manager in place and the injected failure never surfaces.
+  const compiledStub = path.join(__dirname, '..', 'dist', 'mcp_clients_manager.js');
+  const stubPath = fs.existsSync(compiledStub)
+    ? require.resolve('../dist/mcp_clients_manager')
+    : require.resolve('../src/mcp_clients_manager');
   const savedStub = require.cache[stubPath];
   const deployerPath = require.resolve('../src/agent_deployer');
   const savedDeployer = require.cache[deployerPath];

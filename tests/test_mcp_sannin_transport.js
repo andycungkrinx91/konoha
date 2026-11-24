@@ -178,11 +178,16 @@ async function run() {
 
   // Security: reviewNode must fail closed if runAislopGate throws on a real project
   const reviewNodePath = require.resolve(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'review.js'));
+  // The src file is a shim over the compiled module, which destructures
+  // `runAislopGate` at load. Dropping only the shim from the cache leaves the
+  // compiled copy bound to the un-stubbed function, so both entries go.
+  const compiledReviewPath = path.join(REPO, 'dist', 'mcp', 'langgraph', 'nodes', 'review.js');
   const wfDispatchPath = require.resolve(path.join(REPO, 'src', 'mcp', 'workflow_dispatch.js'));
   const wfDispatchMod = require(wfDispatchPath);
   const origRunAislopGate = wfDispatchMod.runAislopGate;
   wfDispatchMod.runAislopGate = () => { throw new Error('Simulated aislop crash'); };
   delete require.cache[reviewNodePath];
+  delete require.cache[compiledReviewPath];
   try {
     const { reviewNode } = require(reviewNodePath);
     const failTaskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-review-failclosed-'));
@@ -203,6 +208,7 @@ async function run() {
   } finally {
     wfDispatchMod.runAislopGate = origRunAislopGate;
     delete require.cache[reviewNodePath];
+    delete require.cache[compiledReviewPath];
   }
 
   // Security (M3): a single-turn direct_subagent call supplying hitlChoice='1' when hitl_mode='enabled'

@@ -67,9 +67,9 @@ console.log('per-client roster binding');
 // Pi is MCP-only: it registers the konoha MCP server and a prose contract,
 // and has no per-agent definition files to generate, so it needs no roster module.
 const perAgentFileClients = {
-  cursor: '../src/cursor_manager',
-  codex: '../src/codex_manager',
-  antigravity: '../src/antigravity_manager'
+  cursor: '../src/cursor_manager.ts',
+  codex: '../src/codex_manager.ts',
+  antigravity: '../src/antigravity_manager.ts'
 };
 
 for (const [client, modulePath] of Object.entries(perAgentFileClients)) {
@@ -104,7 +104,11 @@ test('deployed agents carry the canonical roster', () => {
 console.log('pi prose contract');
 
 test('pi contract names every canonical agent', () => {
-  const src = require('fs').readFileSync(require.resolve('../src/pi_manager'), 'utf8');
+  // Resolve the implementation: a converted module's `.js` is a generated shim.
+  const fs = require('fs');
+  const path = require('path');
+  const implTs = path.join(__dirname, '..', 'src', 'pi_manager.ts');
+  const src = fs.readFileSync(fs.existsSync(implTs) ? implTs : require.resolve('../src/pi_manager'), 'utf8');
   const missing = canonical.filter((name) => !src.includes(name));
   assert.deepStrictEqual(missing, [], `pi contract never names: ${missing.join(', ')}`);
 });

@@ -173,9 +173,12 @@ check('8. Directive-only mode stays directive-only', () => {
 });
 
 check('9. pi still fails closed without the pi-subagents extension', () => {
-  const capability = spawner.validateSpawnCapability('pi', {});
+  // Pin the extension state: this host has `pi-subagents` installed, and the
+  // case under test is the machine that does not.
+  const capability = spawner.validateSpawnCapability('pi', { piSubagentSupported: false });
   assert.strictEqual(capability.ok, false);
   assert.strictEqual(capability.payload.error_code, 'UNSUPPORTED_NATIVE_SPAWN');
+  assert.strictEqual(spawner.validateSpawnCapability('pi', { piSubagentSupported: true }).ok, true);
   assert.strictEqual(spawner.validateSpawnCapability('unknown-client', {}).ok, false);
 });
 

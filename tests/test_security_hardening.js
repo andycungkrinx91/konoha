@@ -237,7 +237,13 @@ async function run() {
 
     // The HITL verdict path is the one Akatsuki flagged twice; assert it directly so a
     // regression names the file rather than only the aggregate scan.
-    const hitlSrc = fs.readFileSync(path.join(ROOT, 'src', 'web', 'controllers', 'hitl_controller.js'), 'utf8');
+    // Read the implementation when the module is converted: the `.js` sibling is a
+    // generated shim and contains no route code.
+    const hitlTs = path.join(ROOT, 'src', 'web', 'controllers', 'hitl_controller.ts');
+    const hitlSrc = fs.readFileSync(
+      fs.existsSync(hitlTs) ? hitlTs : path.join(ROOT, 'src', 'web', 'controllers', 'hitl_controller.js'),
+      'utf8'
+    );
     assert.ok(!hitlSrc.includes('Gate verdict failed: ${err.message}'),
       'the HITL verdict 500 must not interpolate err.message');
     assert.ok(/sendSafeError\(res, err, 'hitl#verdict'\)/.test(hitlSrc),

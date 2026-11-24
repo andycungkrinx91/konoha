@@ -476,6 +476,25 @@ async function killProcessOnPort(port: number): Promise<boolean> {
   return !(await checkPortActive(port));
 }
 
+/**
+ * Resolve a repo file that lives outside the compiled tree (templates, rules).
+ * A module run from `src` and the same module compiled into `dist` see different
+ * `__dirname`, so both roots are probed before giving up.
+ */
+function resolveRepoAsset(segments: string[], fromDir: string = __dirname): string | null {
+  const candidates = [
+    path.join(fromDir, ...segments),
+    path.join(fromDir, '..', ...segments),
+    path.join(fromDir, '..', 'src', ...segments)
+  ];
+  for (const candidate of candidates) {
+    try {
+      if (fs.existsSync(candidate)) return candidate;
+    } catch { /* try the next root */ }
+  }
+  return null;
+}
+
 export {
   IS_WIN,
   fileExists,
@@ -494,6 +513,7 @@ export {
   getUvCommand,
   getRtkCommand,
   isRtkInstalled,
+  resolveRepoAsset,
   ensureUserBinInPath,
   isCommandAvailable,
   detectPythonOrDefault,

@@ -17,6 +17,7 @@ require('./helpers/isolate_db');
 const {
   buildGate1Prompt,
   buildGate2Prompt,
+  parseGateChoice,
   _isReplaceableArtifact,
   _replacePlanArtifact
 } = require('../src/mcp/workflow_gates');
@@ -245,7 +246,96 @@ try {
   assert.ok(gate2Empty.message.includes('No completed tasks recorded.'), 'Gate 2 message must state no completed tasks');
   console.log('  ✓ Gate 2 degrades cleanly with no completed tasks');
 
-  console.log('HITL gate artifacts: 11 cases passed, 0 failed.');
+  // Gate 1 must survive a re-render from persisted state alone: the caller frame
+  // often reloads status.json (or a web endpoint re-renders the picker) and only
+  // plan.md still holds the approved plan.
+  const replayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_replay_'));
+  try {
+    const planBody = '# Plan\n\n## Phase 1 Foundation\n- [anbu]: Fix the API\n\n## Risks\n- Coverage gap\n';
+    fs.writeFileSync(path.join(replayDir, 'plan.md'), planBody, 'utf8');
+    const replay = JSON.parse(buildGate1Prompt({ tasks: [] }, replayDir, 'root-2'));
+    assert.ok(replay.plan_path, 'Gate 1 must resolve the persisted plan path instead of null');
+    assert.strictEqual(replay.plan, planBody.trim(), 'Gate 1 must return the persisted plan content');
+    assert.strictEqual(replay.interactive_prompt.plan_source, 'plan.md', 'Gate 1 must report where the plan came from');
+    assert.deepStrictEqual(
+      replay.interactive_prompt.plan_sections.map((s) => s.title),
+      ['Plan', 'Phase 1 Foundation', 'Risks'],
+      'Gate 1 must expose the plan sections for review'
+    );
+    assert.strictEqual(replay.interactive_prompt.plan, planBody.trim(), 'the interactive payload must carry the plan');
+    assert.strictEqual(replay.interactive_prompt.plan_path, replay.plan_path, 'the interactive payload must carry the path');
+    console.log('  ✓ Gate 1 re-renders path, content and sections from plan.md');
+
+    const barrenDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_barren_'));
+    try {
+      const barren = JSON.parse(buildGate1Prompt({ tasks: [{ id: 't1', agent: 'anbu', task: 'Recorded work' }] }, barrenDir, 'root-3'));
+      assert.ok(barren.plan_path, 'Gate 1 must still return an artifact path when no plan text survived');
+      assert.ok(barren.plan.length > 0, 'Gate 1 must never return an empty plan');
+      assert.strictEqual(barren.interactive_prompt.plan_source, 'recorded_tasks', 'Gate 1 must mark a reconstructed plan as such');
+
+      const empty = JSON.parse(buildGate1Prompt({ tasks: [] }, fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_empty_')), 'root-4'));
+      assert.ok(empty.plan.trim().length > 0, 'Gate 1 must return a non-empty notice rather than an empty plan');
+      assert.strictEqual(empty.interactive_prompt.plan_source, 'not_recorded');
+    } finally {
+      fs.rmSync(barrenDir, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(replayDir, { recursive: true, force: true });
+  }
+  console.log('  ✓ Gate 1 never emits null path or empty content');
+
+  // Gate 2 is a human sign-off: it has to summarize the delivered work, the
+  // evidence behind it, and the risks, or the approver signs a bare number.
+  const signoffDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_signoff_'));
+  try {
+    const signoff = JSON.parse(buildGate2Prompt({
+      report: '/reports/final_report.md',
+      review: { approved: false, reason: 'Coverage below target', findings: ['Checkout handler untested'] },
+      tasks: [
+        { id: 't1', agent: 'anbu', task: 'Build checkout API', status: 'completed', result: 'Added POST /checkout\nsecond line', files_modified: ['src/api/checkout.js'], validation: ['node tests/test_checkout.js exit 0'] },
+        { id: 't2', agent: 'jonin', task: 'Build checkout form', status: 'completed', result: 'Added CheckoutForm', files_modified: ['src/ui/CheckoutForm.svelte'] },
+        { id: 't3', agent: 'anbu', task: 'Skipped migration', status: 'pending' }
+      ]
+    }, signoffDir, 'root-5', { confidence: 97, report: '/reports/final_report.md' }));
+
+    const payload = signoff.interactive_prompt;
+    assert.deepStrictEqual(payload.completed_work.map((w) => w.id), ['t1', 't2'], 'Gate 2 must summarize only delivered work');
+    assert.strictEqual(payload.completed_work[0].files_modified[0], 'src/api/checkout.js');
+    assert.deepStrictEqual(payload.validation_evidence[0].checks, ['node tests/test_checkout.js exit 0'], 'Gate 2 must carry recorded validation evidence');
+    assert.deepStrictEqual(payload.validation_evidence[1].checks, [], 'missing evidence must be visible, not omitted');
+    assert.ok(payload.risks.some((r) => r.includes('Checkout handler untested')), 'Gate 2 must surface review findings as risks');
+    assert.ok(payload.risks.some((r) => r.includes('Coverage below target')), 'Gate 2 must surface the blocking review reason');
+    assert.ok(payload.risks.some((r) => r.includes('t3')), 'Gate 2 must flag unfinished tasks');
+    assert.ok(payload.risks.some((r) => r.includes('t2') && r.includes('validation')), 'Gate 2 must flag tasks without validation evidence');
+    assert.ok(payload.risks.some((r) => r.includes('97%')), 'Gate 2 must flag confidence below 100');
+    assert.strictEqual(payload.report_path, '/reports/final_report.md', 'Gate 2 must point at the final report');
+    assert.ok(signoff.message.includes('Validation evidence:'), 'Gate 2 message must have an evidence section');
+    assert.ok(signoff.message.includes('Risks:'), 'Gate 2 message must have a risks section');
+
+    const clean = JSON.parse(buildGate2Prompt({ tasks: [] }, signoffDir, 'root-6', { confidence: 100 }));
+    assert.deepStrictEqual(clean.interactive_prompt.risks, ['No risks recorded in workflow state.'], 'an empty risk list must be stated, not implied safe');
+  } finally {
+    fs.rmSync(signoffDir, { recursive: true, force: true });
+  }
+  console.log('  ✓ Gate 2 carries work summary, evidence, risks and report path');
+
+  // The JSON API sends `action` names; the picker sends rendered labels. One
+  // parser must accept both, and an action must never be re-parsed as a label.
+  assert.strictEqual(parseGateChoice('approve').action, 'approve');
+  assert.strictEqual(parseGateChoice('sign_off').action, 'approve');
+  assert.strictEqual(parseGateChoice('reject').action, 'regenerate');
+  assert.strictEqual(parseGateChoice('regenerate').action, 'regenerate');
+  assert.strictEqual(parseGateChoice('remediation').action, 'remediation');
+  const refinedChoice = parseGateChoice('refine', 'use Postgres');
+  assert.strictEqual(refinedChoice.action, 'refine');
+  assert.strictEqual(refinedChoice.refinement, 'use Postgres');
+  assert.strictEqual(parseGateChoice({ action: 'approve' }).action, 'approve');
+  assert.strictEqual(parseGateChoice('1. Compact and approve').action, 'approve');
+  assert.strictEqual(parseGateChoice('2. Remediation').action, 'remediation');
+  assert.strictEqual(parseGateChoice('something else').action, 'custom');
+  console.log('  ✓ action names and rendered labels parse identically');
+
+  console.log('HITL gate artifacts: 17 cases passed, 0 failed.');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

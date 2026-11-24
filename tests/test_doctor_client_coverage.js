@@ -40,10 +40,15 @@ const CLIENT_ROW_HINTS = {
   omp: 'OMP'
 };
 
-const TUI_DOCTOR = path.join(__dirname, '..', 'bin', 'commands', 'doctor_clients.js');
-const tuiSrc = fs.readFileSync(TUI_DOCTOR, 'utf8');
-const WEB_DOCTOR = path.join(__dirname, '..', 'src', 'doctor.js');
-const webSrc = fs.readFileSync(WEB_DOCTOR, 'utf8');
+// A converted module keeps its implementation in `.ts` and leaves a generated
+// `.js` shim, so source assertions must read the implementation when it exists.
+function readSource(relPath) {
+  const tsPath = path.join(__dirname, '..', relPath.replace(/\.js$/, '.ts'));
+  return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(__dirname, '..', relPath), 'utf8');
+}
+
+const tuiSrc = readSource(path.join('bin', 'commands', 'doctor_clients.js'));
+const webSrc = readSource(path.join('src', 'doctor.js'));
 
 function surfaceNamesRow(src, hint) {
   return src.includes(`${hint}`);

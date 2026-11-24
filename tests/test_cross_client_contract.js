@@ -56,17 +56,26 @@ for (const agent of agents) {
   }
 }
 
-const claudePermissions = fs.readFileSync(path.join(root, 'src', 'mcp_clients_manager.js'), 'utf8');
+// The grant list lives in the TypeScript implementation; the .js file is a
+// generated shim, so assert against whichever file holds the source of truth.
+// A converted module keeps its implementation in `.ts` and leaves a generated
+// `.js` shim, so source assertions must read the implementation when it exists.
+function readImplementation(relPath) {
+  const tsPath = path.join(root, relPath.replace(/\.js$/, '.ts'));
+  return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(root, relPath), 'utf8');
+}
+
+const claudePermissions = readImplementation(path.join('src', 'mcp_clients_manager.js'));
 assert.match(claudePermissions, /mcp__konoha__\*/);
 assert.doesNotMatch(claudePermissions, /mcp__semble__\*/);
 assert.match(claudePermissions, /Shell\(rtk \*\)/);
 
-const openCodeSource = fs.readFileSync(path.join(root, 'src', 'opencode_manager.js'), 'utf8');
+const openCodeSource = readImplementation(path.join('src', 'opencode_manager.js'));
 assert.match(openCodeSource, /deployOpenCodeRules/);
 assert.doesNotMatch(openCodeSource, /spawnSync\([^\n]*['"]rtk['"][^\n]*hook[^\n]*opencode/);
 assert.ok(opencode.deployOpenCodeRules, 'OpenCode contract deployment must be exported');
 
-const cursorBootstrap = fs.readFileSync(path.join(root, 'src', 'cursor_bootstrap.js'), 'utf8');
+const cursorBootstrap = fs.readFileSync(path.join(root, 'src', 'cursor_bootstrap.ts'), 'utf8');
 assert.doesNotMatch(cursorBootstrap, /syncCursorSkills\(\)/, 'Cursor bootstrap must not mirror skills');
 assert.match(cursorBootstrap, /CURSOR_RTK_RULE/);
 assert.match(cursorBootstrap, /CURSOR_RULE/);

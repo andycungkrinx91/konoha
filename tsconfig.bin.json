@@ -1,0 +1,32 @@
+{
+  "compilerOptions": {
+    "noEmitOnError": true,
+    "target": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "module": "Node16",
+    "moduleResolution": "node16",
+    "types": [
+      "node"
+    ],
+    "strict": true,
+    "noImplicitOverride": true,
+    "allowJs": false,
+    "declaration": false,
+    "outDir": "dist/bin",
+    "rootDir": "bin",
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true
+  },
+  "include": [
+    "bin/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "bin/**/*.test.ts"
+  ]
+}

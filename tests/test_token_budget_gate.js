@@ -18,9 +18,9 @@ const { encode } = require('gpt-tokenizer');
 
 const ROOT = path.resolve(__dirname, '..');
 const PROMPT_CEILING_BYTES = 8000;
-// 57 since `diagram_export` joined the served surface (dual diagram output,
-// 2026-11-22). This is a deliberate pin: adding a tool must move it here.
-const CANONICAL_TOOL_COUNT = 57;
+// 58 since `image_search` joined the served surface after `diagram_export`
+// (57). This is a deliberate pin: adding a tool must move it here.
+const CANONICAL_TOOL_COUNT = 58;
 const LIMIT_CANONICAL_SCHEMA_TOKENS = 7300;
 const SPAWNABLE = ['genin', 'kage', 'chunin', 'jonin', 'anbu', 'tokubetsu-jonin', 'akatsuki', 'yamanaka'];
 

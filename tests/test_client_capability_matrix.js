@@ -121,7 +121,9 @@ check('every documented skills directory is a real sync target', () => {
 
 check('native-spawn column matches resolveSpawnDescriptor', () => {
   for (const row of rows) {
-    const desc = resolveSpawnDescriptor(row.client);
+    // Pin the Pi extension state: the host may or may not have `pi-subagents`
+    // installed, and this matrix documents the baseline, not this machine.
+    const desc = resolveSpawnDescriptor(row.client, { piSubagentSupported: false });
     const expectSupported = row.client !== 'pi';
     assert.strictEqual(desc.supported, expectSupported,
       `${row.client}: doc says ${row.spawn}; resolveSpawnDescriptor.supported=${desc.supported}`);
@@ -133,7 +135,7 @@ check('native-spawn column matches resolveSpawnDescriptor', () => {
 });
 
 check('pi becomes spawn-capable only with the extension, and the doc says so', () => {
-  assert.strictEqual(resolveSpawnDescriptor('pi').supported, false);
+  assert.strictEqual(resolveSpawnDescriptor('pi', { piSubagentSupported: false }).supported, false);
   assert.strictEqual(resolveSpawnDescriptor('pi', { piSubagentSupported: true }).supported, true);
   const pi = rows.find((r) => r.client === 'pi');
   assert.match(pi.spawn, /pi-subagents/, 'pi row must name the extension the capability depends on');

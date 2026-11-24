@@ -29,6 +29,7 @@ const agentManager = require('../src/agent_manager');
 const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
 const { reportFromAgent } = require('../src/mcp/memory_project_context');
 const { runMcpWorkflow } = require('../src/mcp/workflow_runner');
+const { resolveSpawnDescriptor } = require('../src/mcp/lazy_subagent');
 const { saveWorkflowStatus, loadWorkflowStatus } = require('../src/mcp/workflow_common');
 
 console.log('Running cross-client workflow enforcement test matrix...');
@@ -124,7 +125,11 @@ for (const client of CLIENTS) {
   assert.ok(sanninRes.task_dir, `Task directory must be resolved for ${client}`);
   assert.strictEqual(sanninRes.selected_agent, 'anbu', 'Backend prompt must route to anbu');
   assert.strictEqual(sanninRes.execution_mode, 'delegate', 'Execution mode must be delegate');
-  if (client === 'pi') {
+  if (client === 'pi' && !resolveSpawnDescriptor('pi').supported) {
+    // Without the `pi-subagents` extension Pi cannot spawn; the dispatch must say
+    // so instead of pretending it can. With the extension installed the spawn
+    // directive below is the correct output, so the assertion follows detection
+    // rather than this host's install state.
     assert.ok(sanninRes.instructions.includes('UNSUPPORTED_NATIVE_SPAWN'), 'Pi must report the unsupported-spawn payload');
   } else {
     assert.ok(sanninRes.instructions.includes('## Spawn (mandatory)'), `Instructions must include spawn directive for ${client}`);
@@ -213,9 +218,10 @@ for (const client of CLIENTS) {
     taskDir: sanninRes.task_dir
   });
   const directMcpRes = JSON.parse(directMcpRaw);
-  if (client === 'pi') {
+  if (client === 'pi' && !resolveSpawnDescriptor('pi').supported) {
     // Pi has no native subagent tool without the pi-subagents extension, so the
-    // runner must refuse to hand back a spawn it cannot perform.
+    // runner must refuse to hand back a spawn it cannot perform. With the
+    // extension installed the ready payload below is correct.
     assert.strictEqual(directMcpRes.status, 'unsupported_native_spawn');
     assert.strictEqual(directMcpRes.agent, 'anbu');
   } else {
