@@ -1,8 +1,5 @@
 import type { ServerResponse } from 'node:http';
 
-// aislop auto-fix corrupted this module. Re-type it in a dedicated batch; do not extend it.
-'use strict';
-
 const dbBridges = require('../../db_bridges');
 const {
   sendSafeError,
