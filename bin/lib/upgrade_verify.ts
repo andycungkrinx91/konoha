@@ -9,6 +9,7 @@
  * that was installed.
  */
 
+import type { Dirent } from 'fs';
 import { messageOf } from './cli_types.js';
 
 const fs = require('fs');
@@ -17,6 +18,7 @@ const { spawnSync } = require('child_process');
 
 const { fileExists } = require('./prompt');
 const { error } = require('./format');
+const { swallow } = require('../../src/swallowed_error');
 
 /** First `konoha` a fresh shell resolves, or null. */
 function resolvePathKonoha(isWin = process.platform === 'win32') {
@@ -201,6 +203,47 @@ function expandGlobalPackageRoots(baseRoots: Iterable<string>): string[] {
   return Array.from(expanded);
 }
 
+function _pruneMissingDirEntries(srcDir: string, destDir: string, root: string): number {
+  let removed = 0;
+  let entries: Dirent[];
+  try {
+    entries = fs.readdirSync(destDir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+  for (const entry of entries) {
+    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'tmp') continue;
+    const destItem = path.join(destDir, entry.name);
+    const srcItem = path.join(srcDir, entry.name);
+    if (!fs.existsSync(srcItem)) {
+      fs.rmSync(destItem, { recursive: true, force: true });
+      removed += 1;
+      continue;
+    }
+    if (entry.isDirectory() && !entry.isSymbolicLink()) {
+      removed += _pruneMissingDirEntries(srcItem, destItem, root);
+    }
+  }
+  if (path.resolve(destDir) !== path.resolve(root)) {
+    try {
+      if (fs.readdirSync(destDir).length === 0) fs.rmdirSync(destDir);
+    } catch (err) {
+      swallow(err, 'upgrade_verify#pruneEmptyDir');
+    }
+  }
+  return removed;
+}
+
+/**
+ * Remove stale files or directories inside a synced runtime mirror (`~/.konoha/src`
+ * or `~/.konoha/dist`) that were deleted in the newer source package.
+ */
+function pruneRemovedMirrorFiles(srcDir: string, destDir: string): number {
+  if (!fileExists(srcDir) || !fileExists(destDir)) return 0;
+  if (path.resolve(srcDir) === path.resolve(destDir)) return 0;
+  return _pruneMissingDirEntries(srcDir, destDir, destDir);
+}
+
 /**
  * Remove stale dist/package.json or dist/src leftovers in a synced runtime dir
  * when the packed source package omits dev-only symlinks.
@@ -224,5 +267,6 @@ export {
   resolveUpgradeTargetOverride,
   runForcedRuntimeSync,
   expandGlobalPackageRoots,
+  pruneRemovedMirrorFiles,
   pruneStaleDistArtifacts
 };

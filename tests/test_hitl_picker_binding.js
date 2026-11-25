@@ -94,7 +94,7 @@ test('binding map names only tools that exist', () => {
   }
 });
 
-test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_question options 1-4 and web picker URL', () => withTaskDir((dir) => {
+test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_question options 1-4 and web picker URL', () => withTaskDir(async (dir) => {
   const realDir = fs.realpathSync(dir);
   const g1Plan = '## Phase 1 UI\n- [jonin] (task_1) create simple html page for scrape web';
   const g1 = JSON.parse(gates.buildGate1Prompt({
@@ -132,7 +132,7 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   assert.ok(g1Empty.picker.call.questions[0].question.includes('not_recorded'));
   assert.ok(g1Empty.picker.preview.includes('Plan text was not recorded'));
 
-  // Full plan preservation: 5KB+ plan appears in full without premature truncation
+  // Full plan preservation: 5KB+ and >16KB single-section plans appear in full without premature truncation
   const longPlan = '### Architecture\n' + 'Deep architectural notes on frontend and backend modular design.\n'.repeat(60);
   const longPlanDir = path.join(dir, 'long-plan-agy');
   fs.mkdirSync(longPlanDir, { recursive: true });
@@ -141,6 +141,36 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   assert.equal(g1Long.picker.tool, 'ask_question');
   assert.ok(g1Long.picker.call.questions[0].question.includes('Deep architectural notes'), 'Artifact plan.md must be loaded when status.plan is empty');
   assert.equal(g1Long.picker.call.questions[0].question.includes('(truncated; full artifact at'), false, 'Plan must not be truncated prematurely in ask_question');
+
+  // Re-renderers (planNode + workflow_sannin + buildPendingGatePayload) must prioritize plan.md when status.plan is a short stub
+  const stubPlanDir = path.join(dir, 'stub-plan-agy');
+  fs.mkdirSync(stubPlanDir, { recursive: true });
+  const bigSectionPlan = '# Full Scrollable Plan\n' + 'Scrollable step with detailed verification criteria and module design.\n'.repeat(280);
+  assert.ok(bigSectionPlan.length > 16000, 'fixture must exceed legacy 16KB section clip');
+  fs.writeFileSync(path.join(stubPlanDir, 'plan.md'), bigSectionPlan, 'utf8');
+  saveWorkflowStatus(stubPlanDir, {
+    task_id: 'root-agy-stub',
+    phase: 'plan',
+    hitl_gate: 'pending_plan_approval',
+    client: 'antigravity',
+    plan: '- [anbu]: short stub'
+  });
+  const { planNode } = require(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
+  const planNodeRes = await planNode({ taskDir: stubPlanDir, threadId: 'root-agy-stub', client: 'antigravity' });
+  const gateFromPlanNode = JSON.parse(planNodeRes.result);
+  assert.equal(gateFromPlanNode.plan_source, 'plan.md', 'planNode Gate 1 must prioritize durable plan.md over short status.plan stub');
+  assert.ok(gateFromPlanNode.picker.call.questions[0].question.includes('Full Scrollable Plan'));
+  assert.equal(gateFromPlanNode.picker.call.questions[0].question.includes('(truncated; full artifact at'), false, 'Single-section >16KB plan must not be truncated in ask_question');
+  assert.equal(fs.readFileSync(path.join(stubPlanDir, 'plan.md'), 'utf8'), bigSectionPlan, 'Gate 1 re-render must never overwrite full plan.md with short stub');
+
+  // Direct buildGate1Prompt call with existing plan.md ending in newline preserves exact bytes; absent plan.md writes artifact.
+  const directG1 = JSON.parse(gates.buildGate1Prompt({ plan: '- [anbu]: short stub' }, stubPlanDir, 'root-agy-stub', undefined, { client: 'antigravity' }));
+  assert.equal(directG1.plan_source, 'plan.md');
+  assert.equal(fs.readFileSync(path.join(stubPlanDir, 'plan.md'), 'utf8'), bigSectionPlan, 'buildGate1Prompt must preserve exact bytes of existing plan.md');
+  const freshArtifactDir = path.join(dir, 'fresh-artifact-agy');
+  const freshG1 = JSON.parse(gates.buildGate1Prompt({ plan: g1Plan }, freshArtifactDir, 'root-agy-fresh', undefined, { client: 'antigravity' }));
+  assert.equal(freshG1.plan_source, 'status');
+  assert.equal(fs.readFileSync(freshG1.plan_path, 'utf8'), g1Plan, 'buildGate1Prompt must persist plan.md when absent');
 
   // Alias tolerance: `agy` resolves to `antigravity` without duplicating PICKER_BINDINGS keys.
   assert.equal(Object.hasOwn(picker.PICKER_BINDINGS, 'agy'), false);

@@ -253,7 +253,10 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     );
   } else if (fileExists(effectiveSrcDir)) {
     srcFresh = true;
-    if (path.resolve(effectiveSrcDir) !== path.resolve(destSrc)) copyTree(effectiveSrcDir, destSrc);
+    if (path.resolve(effectiveSrcDir) !== path.resolve(destSrc)) {
+      copyTree(effectiveSrcDir, destSrc);
+      require('./upgrade_verify').pruneRemovedMirrorFiles(effectiveSrcDir, destSrc);
+    }
   }
 
   // Everything below is gated on src/: a tree whose src/ was refused is not a
@@ -264,7 +267,9 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const destDist = path.join(SKILLS_DB_DIR, 'dist');
   if (fileExists(srcDist)) {
     copyTree(srcDist, destDist);
-    require('./upgrade_verify').pruneStaleDistArtifacts(srcDist, destDist);
+    const upgradeVerify = require('./upgrade_verify');
+    upgradeVerify.pruneStaleDistArtifacts(srcDist, destDist);
+    upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist);
   }
   // The flat ~/.konoha/mcp copy loses a directory level relative to src/mcp, so modules
   // below it that reach upward (../../web/...) must resolve against the mirrored src/ tree.
@@ -571,83 +576,9 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
   }
 }
 
-function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<string> {
-  const candidateDirs = new Set<string>();
-  try {
-    const npmCmd = isWin ? 'npm.cmd' : 'npm';
-    const res = isWin
-      ? spawnSync('npm.cmd config get prefix', { encoding: 'utf-8', timeout: 30000, shell: true, windowsHide: true })
-      : spawnSync(npmCmd, ['config', 'get', 'prefix'], { encoding: 'utf-8', timeout: 30000 });
-    const prefix = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
-    if (prefix && fs.existsSync(prefix)) {
-      candidateDirs.add(isWin ? prefix : path.join(prefix, 'bin'));
-    }
-  } catch (_) { /* best-effort */ }
-
-  if (isWin) {
-    const localAppData = process.env.LOCALAPPDATA || path.join(homeDir, 'AppData', 'Local');
-    candidateDirs.add(path.join(localAppData, 'pnpm'));
-  } else {
-    candidateDirs.add(path.join(homeDir, '.local', 'share', 'pnpm'));
-    candidateDirs.add(path.join(homeDir, 'Library', 'pnpm'));
-    candidateDirs.add(path.join(homeDir, '.local', 'bin'));
-  }
-
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
-    if (!dir) continue;
-    try {
-      if (fs.existsSync(path.join(dir, isWin ? 'konoha.cmd' : 'konoha'))) candidateDirs.add(dir);
-    } catch (_) { /* best-effort */ }
-  }
-  return candidateDirs;
-}
-
-function buildShimContents(sourceCli: string, packageCli: string, nodeCmd: string): Record<string, string> {
-  const shSourceCli = sourceCli.replace(/\\/g, '/');
-  const shPackageCli = packageCli.replace(/\\/g, '/');
-  const shNodeCmd = nodeCmd.replace(/\\/g, '/');
-  return {
-    'konoha': `#!/bin/sh\nif [ -f "${shSourceCli}" ]; then\n  exec "${shNodeCmd}" "${shSourceCli}" "$@"\nelif [ -f "${shPackageCli}" ]; then\n  exec "${shNodeCmd}" "${packageCli}" "$@"\nelse\n  exec "${shNodeCmd}" "${shSourceCli}" "$@"\nfi\n`,
-    'konoha.cmd': `@echo off\r\nif exist "${sourceCli}" (\r\n  "${nodeCmd}" "${sourceCli}" %*\r\n) else if exist "${packageCli}" (\r\n  "${nodeCmd}" "${packageCli}" %*\r\n) else (\r\n  "${nodeCmd}" "${sourceCli}" %*\r\n)\r\n`,
-    'konoha.ps1': `if (Test-Path "${sourceCli}") {\r\n  & "${nodeCmd}" "${sourceCli}" @args\r\n} elseif (Test-Path "${packageCli}") {\r\n  & "${nodeCmd}" "${packageCli}" @args\r\n} else {\r\n  & "${nodeCmd}" "${sourceCli}" @args\r\n}\r\n`
-  };
-}
-
 interface DirEntry { name: string; isDirectory: () => boolean; isFile: () => boolean; isSymbolicLink: () => boolean }
-interface ShimContext { mode?: number; isWin?: boolean; sourceCli?: string }
-interface ShimReport { updated: string[]; created: string[]; ok: string[]; failed: Array<{ path: string; error: string }>; sourceCli?: string | null }
-
-function updateExistingShim(shimPath: string, content: string, ctx: ShimContext, report: ShimReport): void {
-  const { mode, isWin, sourceCli } = ctx;
-  let st = null;
-  try { st = fs.lstatSync(shimPath); } catch (_) { /* best-effort */ }
-  if (!st) {
-    fs.writeFileSync(shimPath, content, { mode: mode || 0o666 });
-    if (!isWin) { try { fs.chmodSync(shimPath, 0o755); } catch (_) { /* best-effort */ } }
-    report.created.push(shimPath);
-    return;
-  }
-
-  if (st.isSymbolicLink()) {
-    let resolved = null;
-    try {
-      const target = fs.readlinkSync(shimPath);
-      resolved = path.resolve(path.dirname(shimPath), target);
-    } catch (_) { /* best-effort */ }
-    if (resolved === sourceCli) {
-      report.ok.push(shimPath);
-      return;
-    }
-    fs.unlinkSync(shimPath);
-  } else if (fs.readFileSync(shimPath, 'utf8') === content) {
-    report.ok.push(shimPath);
-    return;
-  }
-
-  fs.writeFileSync(shimPath, content);
-  if (!isWin) { try { fs.chmodSync(shimPath, 0o755); } catch (_) { /* best-effort */ } }
-  report.updated.push(shimPath);
-}
+type ShimReport = import('./runtime_shims.js').ShimReport;
+const { getCandidateShimDirs, buildShimContents, updateExistingShim } = require('./runtime_shims') as typeof import('./runtime_shims.js');
 
 function reconcileGlobalCommand() {
   const report: ShimReport = { updated: [], created: [], ok: [], failed: [], sourceCli: null };

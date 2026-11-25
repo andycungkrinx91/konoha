@@ -119,7 +119,7 @@ function _checkPlanApproval(
     return null;
   }
 
-  const res = workflowGatesMod.buildGate1Prompt(status, resolvedTaskDir, rootTaskId, status.plan);
+  const res = workflowGatesMod.buildGate1Prompt(status, resolvedTaskDir, rootTaskId, undefined);
   logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
   return res;
 }

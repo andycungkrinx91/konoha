@@ -66,6 +66,48 @@ function options_baseUrl(): string {
   return `http://127.0.0.1:${String(UI_PORT)}`;
 }
 
+function _compactHistoryEntries(history: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  const beforeBytes = Buffer.byteLength(JSON.stringify(history), 'utf8');
+  if (history.length > 3) {
+    const first = history[0];
+    const last = history[history.length - 1];
+    const candidate = [
+      first,
+      { stage: 'exploration_compacted', summary: `Compacted ${history.length - 2} exploratory turns into LangGraph checkpoint.` },
+      last
+    ];
+    if (Buffer.byteLength(JSON.stringify(candidate), 'utf8') < beforeBytes) {
+      return candidate;
+    }
+    return history;
+  }
+  const compacted = history.map((entry) => {
+    if (!entry || typeof entry !== 'object') return entry;
+    const next: Record<string, unknown> = { ...entry };
+    for (const [k, v] of Object.entries(next)) {
+      if (typeof v === 'string' && v.length > 400) {
+        next[k] = slicePreservingHeadMiddleTail(v, 400, { markerLabel: 'compacted' });
+      }
+    }
+    return next;
+  });
+  return Buffer.byteLength(JSON.stringify(compacted), 'utf8') < beforeBytes ? compacted : history;
+}
+
+function _compactDispatchEntry(val: unknown): unknown {
+  const beforeBytes = Buffer.byteLength(JSON.stringify(val), 'utf8');
+  let candidate: unknown = val;
+  if (typeof val === 'string' && val.length > 400) {
+    candidate = slicePreservingHeadMiddleTail(val, 400, { markerLabel: 'compacted' });
+  } else if (val && typeof val === 'object') {
+    const str = JSON.stringify(val);
+    if (str.length > 400) {
+      candidate = { compacted: true, summary: slicePreservingHeadMiddleTail(str, 400, { markerLabel: 'compacted' }) };
+    }
+  }
+  return Buffer.byteLength(JSON.stringify(candidate), 'utf8') < beforeBytes ? candidate : val;
+}
+
 function compactPostApprovalContext(
   resolvedTaskDir: string,
   status: GateStatus = {},
@@ -93,30 +135,13 @@ function compactPostApprovalContext(
   if (status.exploration_evidence && String(status.exploration_evidence).length > 600) {
     status.exploration_evidence = slicePreservingHeadMiddleTail(String(status.exploration_evidence), 600, { markerLabel: 'compacted' });
   }
-  if (Array.isArray(status.history) && status.history.length > 3) {
-    const first = status.history[0];
-    const last = status.history[status.history.length - 1];
-    status.history = [
-      first,
-      { stage: 'exploration_compacted', summary: `Compacted ${status.history.length - 2} exploratory turns into LangGraph checkpoint.` },
-      last
-    ];
+  if (Array.isArray(status.history) && status.history.length > 0) {
+    status.history = _compactHistoryEntries(status.history);
   }
   if (status.dispatch_results && typeof status.dispatch_results === 'object') {
     const compactedDispatches: Record<string, unknown> = {};
     for (const [key, val] of Object.entries(status.dispatch_results)) {
-      if (typeof val === 'string' && val.length > 400) {
-        compactedDispatches[key] = slicePreservingHeadMiddleTail(val, 400, { markerLabel: 'compacted' });
-      } else if (val && typeof val === 'object') {
-        const str = JSON.stringify(val);
-        if (str.length > 400) {
-          compactedDispatches[key] = { compacted: true, summary: slicePreservingHeadMiddleTail(str, 400, { markerLabel: 'compacted' }) };
-        } else {
-          compactedDispatches[key] = val;
-        }
-      } else {
-        compactedDispatches[key] = val;
-      }
+      compactedDispatches[key] = _compactDispatchEntry(val);
     }
     status.dispatch_results = compactedDispatches;
   }
@@ -323,7 +348,16 @@ function buildGate1Prompt(
 ): string {
   const resolved = resolveGate1Plan(status, resolvedTaskDir, planContent);
   const planText = resolved.content;
-  const planPath = writePlanArtifact(resolvedTaskDir, planText) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
+  let planPath: string | null = null;
+  if (resolved.source === PLAN_ARTIFACT_NAME && resolvedTaskDir) {
+    try {
+      planPath = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME);
+    } catch (_) {
+      planPath = writePlanArtifact(resolvedTaskDir, planText);
+    }
+  } else {
+    planPath = writePlanArtifact(resolvedTaskDir, planText) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
+  }
   const planSections = buildPlanSections(planText);
   const choices = [...GATE1_CHOICES, CUSTOM_CHOICE_LABEL];
   const promptPayload = buildPromptPayload({

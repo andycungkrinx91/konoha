@@ -136,6 +136,42 @@ async function runTests() {
     /if \(process\.platform === 'win32'\) \{\s*process\.on\('SIGBREAK', handleShutdown\);/.test(cliSource)
   );
 
+  // Stale OS service unit detection and repair (ui daemon / missing binaries -> ui start)
+  {
+    const os = require('os');
+    const uiService = require('../bin/lib/ui_service');
+    const cliEntry = path.resolve(__dirname, '..', 'bin', 'cli.js');
+    const staleUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${process.execPath} ${cliEntry} ui daemon --port=1404 --host=127.0.0.1\n`;
+    const validUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${process.execPath} ${cliEntry} ui start --port=1404 --host=127.0.0.1 --no-open\n`;
+    ok(
+      'detectStaleServiceUnitReason flags obsolete ui daemon ExecStart',
+      /obsolete command/.test(String(uiService.detectStaleServiceUnitReason(staleUnit, 'linux')))
+    );
+    ok(
+      'detectStaleServiceUnitReason accepts valid ui start ExecStart',
+      uiService.detectStaleServiceUnitReason(validUnit, 'linux') === null
+    );
+    const tmpUnitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-svc-repair-'));
+    try {
+      const tmpUnit = path.join(tmpUnitDir, 'konoha-ui.service');
+      ok(
+        'repairInstalledServiceIfStale is a no-op when service file does not exist',
+        uiService.repairInstalledServiceIfStale({ servicePath: tmpUnit, platform: 'linux', reload: false }).repaired === false
+      );
+      fs.writeFileSync(tmpUnit, staleUnit, 'utf8');
+      const rep = uiService.repairInstalledServiceIfStale({ servicePath: tmpUnit, platform: 'linux', reload: false });
+      const repairedText = fs.readFileSync(tmpUnit, 'utf8');
+      ok(
+        'repairInstalledServiceIfStale rewrites stale ui daemon unit to valid ui start',
+        rep.repaired === true &&
+        repairedText.includes(`${process.execPath} ${cliEntry} ui start --port=1404 --host=127.0.0.1 --no-open`) &&
+        !repairedText.includes('ui daemon')
+      );
+    } finally {
+      fs.rmSync(tmpUnitDir, { recursive: true, force: true });
+    }
+  }
+
   console.log(`\nLifecycle test summary: ${passed} passed, ${failed} failed`);
   if (failed > 0) process.exit(1);
 }

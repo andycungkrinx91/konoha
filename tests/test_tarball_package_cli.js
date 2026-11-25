@@ -129,13 +129,26 @@ function testPnpmHashedGlobalRootDiscovery() {
 }
 
 function testStaleDistManifestAndLegacyClientCleanup() {
-  const { pruneStaleDistArtifacts } = require(path.join(ROOT, 'bin', 'lib', 'upgrade_verify'));
+  const { pruneStaleDistArtifacts, pruneRemovedMirrorFiles } = require(path.join(ROOT, 'bin', 'lib', 'upgrade_verify'));
   const { mergeMcpServersBlock } = require(path.join(ROOT, 'src', 'mcp_clients', 'common'));
   const ompManager = require(path.join(ROOT, 'src', 'omp_manager'));
   const antigravityManager = require(path.join(ROOT, 'src', 'antigravity_manager'));
 
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-manifest-cleanup-'));
   try {
+    const srcMirror = path.join(stage, 'src_mirror');
+    const destMirror = path.join(stage, 'dest_mirror');
+    fs.mkdirSync(path.join(srcMirror, 'mcp'), { recursive: true });
+    fs.mkdirSync(path.join(destMirror, 'mcp'), { recursive: true });
+    fs.mkdirSync(path.join(destMirror, 'bridge', 'sidecar'), { recursive: true });
+    fs.writeFileSync(path.join(srcMirror, 'mcp', 'keep.js'), 'module.exports = {};');
+    fs.writeFileSync(path.join(destMirror, 'mcp', 'keep.js'), 'module.exports = {};');
+    fs.writeFileSync(path.join(destMirror, 'bridge', 'sidecar', 'rpc_http1.js'), 'require("../../../dist/bridge/sidecar/rpc_http1");');
+    const removedCount = pruneRemovedMirrorFiles(srcMirror, destMirror);
+    assert.ok(removedCount >= 1, 'pruneRemovedMirrorFiles must remove deleted mirror files');
+    assert.strictEqual(fs.existsSync(path.join(destMirror, 'bridge', 'sidecar', 'rpc_http1.js')), false, 'obsolete mirror file must be pruned');
+    assert.strictEqual(fs.existsSync(path.join(destMirror, 'mcp', 'keep.js')), true, 'active mirror file must be preserved');
+
     const srcDist = path.join(stage, 'src_dist');
     const destDist = path.join(stage, 'dest_dist');
     fs.mkdirSync(srcDist, { recursive: true });

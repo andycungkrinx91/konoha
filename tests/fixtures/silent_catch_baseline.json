@@ -1,6 +1,6 @@
 {
   "note": "Silent catch sites (empty body, or a comment only) in src/ and bin/, excluding src/templates. This number may only go down. Lower it by routing the failure through src/swallowed_error.js `swallow()` or by handling it explicitly, then update this file in the same commit.",
-  "baseline": 820,
-  "recordedAt": "2026-11-22",
+  "baseline": 812,
+  "recordedAt": "2026-11-25",
   "excludedDirs": ["src/templates"]
 }

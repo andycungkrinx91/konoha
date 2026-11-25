@@ -16,6 +16,7 @@ const SHORT_GUARD_MS = 60000;
 const SOURCES = {
   upgrade: path.join(ROOT, 'bin', 'commands', 'upgrade.ts'),
   install: path.join(ROOT, 'bin', 'lib', 'runtime_install.ts'),
+  runtimeShims: path.join(ROOT, 'bin', 'lib', 'runtime_shims.ts'),
   mcp: path.join(ROOT, 'bin', 'lib', 'runtime_mcp.ts'),
   paths: path.join(ROOT, 'bin', 'lib', 'paths.ts'),
   init: path.join(ROOT, 'bin', 'commands', 'init.ts'),
@@ -299,8 +300,8 @@ console.log('Skill migrate / reindex budgets');
 
 console.log('Short operational guards');
 
-expectTimeout('install', /config get prefix.*timeout: \d+/, 30000, 'npm prefix lookup');
-expectTimeout('install', /spawnSync\(npmCmd, \['config', 'get', 'prefix'\]/, 30000, 'npm prefix lookup (exec form)');
+expectTimeout('runtimeShims', /config get prefix.*timeout: \d+/, 30000, 'npm prefix lookup');
+expectTimeout('runtimeShims', /spawnSync\(npmCmd, \['config', 'get', 'prefix'\]/, 30000, 'npm prefix lookup (exec form)');
 expectTimeout('mcp', /timeout: \d+, env: childEnv/, SHORT_GUARD_MS, 'MCP registration spawn');
 expectTimeout('mcp', /timeout: \d+, env: cleanEnv/, SHORT_GUARD_MS, 'MCP handshake');
 
@@ -309,6 +310,7 @@ console.log('Budget hygiene');
 const approved = [SLOW_NETWORK_MS, SHORT_GUARD_MS, 30000, 180000];
 expectNoStrayBudget('upgrade', approved);
 expectNoStrayBudget('install', approved);
+expectNoStrayBudget('runtimeShims', approved);
 expectNoStrayBudget('mcp', approved);
 
 console.log('Repo-wide sweep');

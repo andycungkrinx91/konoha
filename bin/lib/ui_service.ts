@@ -7,7 +7,57 @@ const os = require('os');
 const { execSync } = require('child_process');
 const { fileExists, ensureDir, checkPortActive: defaultCheckPortActive } = require('../../src/platform_utils');
 const { C, header, log, info, success, warn, error } = require('./format');
-const { UI_PORT } = require('./paths');
+const { UI_PORT, BIN_DIR } = require('./paths');
+const { swallow } = require('../../src/swallowed_error');
+
+function getCliEntryPath(): string {
+  return path.join(BIN_DIR, 'cli.js');
+}
+
+function unquoteToken(raw: string): string {
+  const s = raw.trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1);
+  }
+  return s;
+}
+
+function extractSystemdExecTokens(content: string): string[] {
+  const line = content.split(/\r?\n/).find((l) => /^\s*ExecStart\s*=/.test(l));
+  if (!line) return [];
+  const raw = line.slice(line.indexOf('=') + 1).trim();
+  const matches = raw.match(/(?:"[^"]*"|'[^']*'|\S+)/g) || [];
+  return matches.map(unquoteToken);
+}
+
+function extractLaunchdProgramArgs(content: string): string[] {
+  const blockMatch = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/i.exec(content);
+  if (!blockMatch) return [];
+  return [...blockMatch[1].matchAll(/<string>([\s\S]*?)<\/string>/gi)].map((m) => m[1].trim());
+}
+
+function detectStaleServiceUnitReason(content: string, platform = process.platform): string | null {
+  if (!content || !content.trim()) return 'empty service definition';
+  if (platform === 'linux') {
+    const tokens = extractSystemdExecTokens(content);
+    if (tokens.length < 4) return 'missing ExecStart command tokens';
+    const [nodeBin, cliBin, subNs, subCmd] = tokens;
+    if (!fileExists(nodeBin)) return `missing node binary (${nodeBin})`;
+    if (!fileExists(cliBin)) return `missing cli entrypoint (${cliBin})`;
+    if (subNs !== 'ui' || subCmd !== 'start') return `obsolete command "${subNs || ''} ${subCmd || ''}"`;
+    return null;
+  }
+  if (platform === 'darwin') {
+    const args = extractLaunchdProgramArgs(content);
+    if (args.length < 4) return 'missing ProgramArguments tokens';
+    const [nodeBin, cliBin, subNs, subCmd] = args;
+    if (!fileExists(nodeBin)) return `missing node binary (${nodeBin})`;
+    if (!fileExists(cliBin)) return `missing cli entrypoint (${cliBin})`;
+    if (subNs !== 'ui' || subCmd !== 'start') return `obsolete command "${subNs || ''} ${subCmd || ''}"`;
+    return null;
+  }
+  return null;
+}
 
 function getSystemdUserServicePath() {
   return path.join(os.homedir(), '.config', 'systemd', 'user', 'konoha-ui.service');
@@ -100,13 +150,8 @@ ${C.bold}EXAMPLES${C.reset}
 `);
 }
 
-function installSystemdService() {
-  const userDir = path.join(os.homedir(), '.config', 'systemd', 'user');
-  ensureDir(userDir);
-  const servicePath = getSystemdUserServicePath();
-  const nodePath = process.execPath;
-  const cliPath = path.resolve(__dirname, '..', 'cli.js');
-  const unitContent = `[Unit]
+function buildSystemdServiceUnit(nodePath: string, cliPath: string): string {
+  return `[Unit]
 Description=Konoha Web Configuration UI Daemon
 After=network.target
 
@@ -120,27 +165,10 @@ Environment=NODE_ENV=production
 [Install]
 WantedBy=default.target
 `;
-  fs.writeFileSync(servicePath, unitContent, 'utf8');
-  info(`Created systemd user service unit: ${servicePath}`);
-  try {
-    execSync('systemctl --user daemon-reload', { stdio: 'ignore' });
-    execSync('systemctl --user enable konoha-ui.service', { stdio: 'ignore' });
-    execSync('systemctl --user restart konoha-ui.service', { stdio: 'ignore' });
-  } catch (e) {
-    warn(`systemctl: ${messageOf(e)}`);
-  }
-  success('Konoha Web UI systemd user service installed and started successfully!');
-  info(`URL: http://127.0.0.1:${UI_PORT}/`);
 }
 
-function installLaunchdService() {
-  const agentsDir = path.join(os.homedir(), 'Library', 'LaunchAgents');
-  ensureDir(agentsDir);
-  const plistPath = getLaunchdPlistPath();
-  const nodePath = process.execPath;
-  const cliPath = path.resolve(__dirname, '..', 'cli.js');
-  const logPath = path.join(os.homedir(), '.konoha', 'ui-service.log');
-  const plistContent = `<?xml version="1.0" encoding="UTF-8"?>
+function buildLaunchdPlist(nodePath: string, cliPath: string, logPath: string): string {
+  return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -167,6 +195,32 @@ function installLaunchdService() {
 </dict>
 </plist>
 `;
+}
+
+function installSystemdService() {
+  const userDir = path.join(os.homedir(), '.config', 'systemd', 'user');
+  ensureDir(userDir);
+  const servicePath = getSystemdUserServicePath();
+  const unitContent = buildSystemdServiceUnit(process.execPath, getCliEntryPath());
+  fs.writeFileSync(servicePath, unitContent, 'utf8');
+  info(`Created systemd user service unit: ${servicePath}`);
+  try {
+    execSync('systemctl --user daemon-reload', { stdio: 'ignore' });
+    execSync('systemctl --user enable konoha-ui.service', { stdio: 'ignore' });
+    execSync('systemctl --user restart konoha-ui.service', { stdio: 'ignore' });
+  } catch (e) {
+    warn(`systemctl: ${messageOf(e)}`);
+  }
+  success('Konoha Web UI systemd user service installed and started successfully!');
+  info(`URL: http://127.0.0.1:${UI_PORT}/`);
+}
+
+function installLaunchdService() {
+  const agentsDir = path.join(os.homedir(), 'Library', 'LaunchAgents');
+  ensureDir(agentsDir);
+  const plistPath = getLaunchdPlistPath();
+  const logPath = path.join(os.homedir(), '.konoha', 'ui-service.log');
+  const plistContent = buildLaunchdPlist(process.execPath, getCliEntryPath(), logPath);
   fs.writeFileSync(plistPath, plistContent, 'utf8');
   info(`Created launchd agent plist: ${plistPath}`);
   try {
@@ -302,4 +356,42 @@ async function cmdUiService(args = [], checkPortActive = defaultCheckPortActive)
   process.exit(1);
 }
 
-export { getSystemdUserServicePath, getLaunchdPlistPath, isSystemdAvailable, isLaunchdAvailable, getServiceStatus, cmdUiServiceHelp, cmdUiService };
+function _reloadBestEffort(commands: string[]): void {
+  for (const cmd of commands) {
+    try {
+      execSync(cmd, { stdio: 'ignore' });
+    } catch (err) {
+      swallow(err, `ui_service#${cmd.split(' ')[0]}`);
+    }
+  }
+}
+
+function repairInstalledServiceIfStale(options: { servicePath?: string; platform?: NodeJS.Platform; reload?: boolean } = {}): { repaired: boolean; reason?: string; path?: string } {
+  const platform = options.platform || process.platform;
+  const unitPath = options.servicePath || (platform === 'linux' ? getSystemdUserServicePath() : platform === 'darwin' ? getLaunchdPlistPath() : '');
+  if (!unitPath || !fileExists(unitPath)) return { repaired: false };
+  const raw = fs.readFileSync(unitPath, 'utf8');
+  const reason = detectStaleServiceUnitReason(raw, platform);
+  if (!reason) return { repaired: false, path: unitPath };
+
+  const nodePath = process.execPath;
+  const cliPath = getCliEntryPath();
+  if (platform === 'linux') {
+    fs.writeFileSync(unitPath, buildSystemdServiceUnit(nodePath, cliPath), 'utf8');
+    if (options.reload !== false) {
+      _reloadBestEffort(['systemctl --user daemon-reload', 'systemctl --user restart konoha-ui.service']);
+    }
+    return { repaired: true, reason, path: unitPath };
+  }
+  if (platform === 'darwin') {
+    const logPath = path.join(os.homedir(), '.konoha', 'ui-service.log');
+    fs.writeFileSync(unitPath, buildLaunchdPlist(nodePath, cliPath, logPath), 'utf8');
+    if (options.reload !== false) {
+      _reloadBestEffort([`launchctl unload -w "${unitPath}"`, `launchctl load -w "${unitPath}"`]);
+    }
+    return { repaired: true, reason, path: unitPath };
+  }
+  return { repaired: false };
+}
+
+export { getSystemdUserServicePath, getLaunchdPlistPath, isSystemdAvailable, isLaunchdAvailable, getServiceStatus, cmdUiServiceHelp, cmdUiService, detectStaleServiceUnitReason, repairInstalledServiceIfStale };

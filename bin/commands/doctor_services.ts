@@ -46,6 +46,7 @@ const { AISLOP_PACKAGE } = require('../../src/uvx_runtime');
 const { confirmPrompt } = require('../lib/prompt');
 const { createEmbedProgress, MIGRATION_PHASES } = require('../lib/embed_progress');
 const { checkPortActive, getServiceStatus } = require('../lib/ui_commands');
+const { repairInstalledServiceIfStale } = require('../lib/ui_service');
 
 async function executeMigrationRun(skillsDirs: Array<{ path?: string }>): Promise<boolean> {
   const migrate = require('../../src/migrate');
@@ -409,15 +410,36 @@ function checkDatabaseGovernance(context: DoctorContext): void {
   } catch (_) { /* intentional fallback */ }
 }
 
+async function _tryRepairWebUiService(context: DoctorContext): Promise<boolean> {
+  const repair = repairInstalledServiceIfStale();
+  if (!repair.repaired) return false;
+  let uiActive = await checkPortActive(UI_PORT);
+  for (let i = 0; i < 6 && !uiActive; i++) {
+    await new Promise((r) => setTimeout(r, 400));
+    uiActive = await checkPortActive(UI_PORT);
+  }
+  const svc = await getServiceStatus();
+  context.incrementRepairs();
+  context.record(
+    `Konoha Web UI (http://127.0.0.1:${UI_PORT}/)`,
+    'REPAIRED',
+    `Updated stale OS service (${repair.reason}); daemon ${uiActive ? 'listening' : String(svc.state || 'restarted')}`
+  );
+  return true;
+}
+
 async function checkWebUiDaemon(context: DoctorContext): Promise<void> {
   try {
     const uiActive = await checkPortActive(UI_PORT);
     const svc = await getServiceStatus();
+    if (!uiActive && svc.installed && await _tryRepairWebUiService(context)) {
+      return;
+    }
     if (uiActive) {
       context.record(`Konoha Web UI (http://127.0.0.1:${UI_PORT}/)`, 'HEALTHY', `Daemon is active${svc.installed ? ` (${svc.type} service ${svc.active ? 'active' : 'inactive'})` : ''}`);
-    } else {
-      context.record(`Konoha Web UI (http://127.0.0.1:${UI_PORT}/)`, 'WARNING', 'Web UI not running (run: konoha ui start or konoha service install)');
+      return;
     }
+    context.record(`Konoha Web UI (http://127.0.0.1:${UI_PORT}/)`, 'WARNING', 'Web UI not running (run: konoha ui start or konoha service install)');
   } catch (_) { /* intentional fallback */ }
 }
 

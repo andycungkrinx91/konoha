@@ -96,6 +96,17 @@ async function runTests() {
     prompt: 'Fix authentication token refresh race condition',
     tasks: sampleTodos,
     findings: 'Verbose discovery output '.repeat(200),
+    exploration_evidence: 'Exploration trace '.repeat(120),
+    history: [
+      { stage: 'route', summary: 'Initial task intake' },
+      { stage: 'explore', summary: 'Verbose file dump '.repeat(80) },
+      { stage: 'explore_detail', summary: 'More verbose exploration output '.repeat(80) },
+      { stage: 'plan', summary: 'Compiled plan' }
+    ],
+    dispatch_results: {
+      disp_explore_1: 'Large Phase 1 dispatch payload '.repeat(60),
+      disp_obj_1: { agent: 'genin', notes: 'Detailed AST output '.repeat(50) }
+    },
     plan: '# Execution Plan\n' + 'Detailed exploratory research notes and verbose draft paragraphs.\n'.repeat(120)
   };
   const synced = syncTodoAndWalkthrough(statusObj, {
@@ -121,17 +132,31 @@ async function runTests() {
   assert.strictEqual(approveRes.approved, true, 'applyGate1Choice option 1 must approve plan');
   assert.ok(approveRes.compaction && approveRes.compaction.compacted === true, 'Must execute automatic context compaction');
   assert.ok(approveRes.compaction.bytes_saved > 0, 'Must save bytes during post-approval compaction');
+  assert.strictEqual(
+    approveRes.compaction.bytes_saved,
+    approveRes.compaction.bytes_before - approveRes.compaction.bytes_after,
+    'bytes_saved must equal exact bytes_before - bytes_after'
+  );
   assert.strictEqual(approveRes.compaction.compaction_applied, true, 'compaction_applied flag must be true when bytes are saved');
   assert.strictEqual(approveRes.compaction.evict_prior_exploration_turns, true, 'evict_prior_exploration_turns must be set');
-  assert.ok(approveRes.compaction.tokens_saved > 0, 'tokens_saved must be computed and positive');
+  assert.strictEqual(approveRes.compaction.tokens_saved, Math.ceil(approveRes.compaction.bytes_saved / 3.5));
+  assert.strictEqual(statusObj.history.length, 3, 'Verbose multi-turn history must compact to 3 entries');
+  assert.ok(statusObj.dispatch_results.disp_obj_1.compacted === true, 'Verbose dispatch_results object must be compacted');
   assert.ok(Array.isArray(approveRes.todos) && approveRes.todos.length === 2, 'Must include synced todos on approval');
 
-  // Honest reporting when already compact: zero-waste, truthful metrics
-  const minimalStatus = { phase: 'plan_approval', plan: 'short plan', tasks: [] };
+  // Honest reporting when already compact (including tiny 4-item history that must not bloat)
+  const minimalStatus = {
+    phase: 'plan_approval',
+    plan: 'short plan',
+    history: [{ p: 1 }, { p: 2 }, { p: 3 }, { p: 4 }],
+    tasks: []
+  };
   const minRes = applyGate1Choice(choiceObj, minimalStatus, tmpTaskDir, mockSdlc);
   assert.strictEqual(minRes.compaction.bytes_saved, 0, 'Minimal state must report 0 bytes saved honestly');
+  assert.ok(minRes.compaction.bytes_after <= minRes.compaction.bytes_before, 'Compaction must never inflate minimal history');
   assert.strictEqual(minRes.compaction.compaction_applied, false, 'compaction_applied must be false when no bytes pruned');
   assert.strictEqual(minRes.compaction.tokens_saved, 0);
+  assert.strictEqual(minRes.compaction.evict_prior_exploration_turns, true);
   assert.ok(minRes.compaction.client_compact_directive.includes('already minimal'), 'client directive must report minimal context truthfully');
 
   fs.rmSync(tmpTaskDir, { recursive: true, force: true });

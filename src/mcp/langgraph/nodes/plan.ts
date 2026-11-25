@@ -17,7 +17,7 @@ function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskI
     status,
     taskDir,
     rootTaskId,
-    status.plan,
+    undefined,
     state.client ? { client: String(state.client) } : undefined
   );
   const payload: AnyRec = {

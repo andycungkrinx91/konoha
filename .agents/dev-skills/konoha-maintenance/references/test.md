@@ -1,64 +1,51 @@
-# 🍃 Konoha QA Testing & Verification SOPs (v2.2.23)
+# 🍃 Konoha QA Testing & Verification SOPs (v2.2.26)
 
-Operational runbook and testing matrix for verifying Konoha `v2.2.23` core engines, compact `use_skills`, parallel subagent spawning, Real-Time Idle `@advisor`, HITL post-approval compaction, Jonin dynamic frontend builder, Draw.io diagrams, and animated WebP assets.
+Operational runbook and testing matrix for verifying Konoha `v2.2.26` TypeScript core & CLI (`src/`, `bin/`), `@konoha/contracts` port compliance, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), LangGraph/HITL pickers, code intelligence, Draw.io diagrams, and animated WebP assets.
 
 ---
 
-## ▶️ How to Run
+## ▶️ Fast Static & Local Verification Gates
+
+| Check | Command | Scope |
+|---|---|---|
+| **TypeScript Typecheck** | `rtk pnpm typecheck` | Checks `packages/contracts/src/**/*.ts` and `packages/motion/src/**/*.ts` (`noEmit`). |
+| **TypeScript Build + `dist/bin` Rewrite** | `rtk pnpm build:ts` | Compiles `src/` (`dist/`) and `bin/` (`dist/bin/`), links dev roots, and runs `scripts/mirror_bin_runtime.js` for symlink-free tarball resolution. |
+| **ADR-0001 Layer Boundaries** | `rtk pnpm check:layers` | Runs `node scripts/check_layers.js --enforce` against `.ts` imports (`0` violating edges). |
+| **SvelteKit / Svelte 5 Typecheck** | `rtk pnpm --dir apps/web run check` | Runs `svelte-kit sync && svelte-check --threshold error` across `apps/web/src/`. |
+| **Static Lint & 700-Line Cap** | `rtk node scripts/lint.js` | Validates `.ts`, `.js`, `.py`, and `.svelte` files in `bin/`, `src/`, `tests/`, `scripts/`, `apps/web/src/` (`0` errors, `0` warnings). |
+| **Zero-AI-Slop Scoped Scan** | `rtk npx aislop scan --changes` | Must score **100 / 100 Healthy** (`0` issues) on changed files. |
+| **Version Synchronization** | `rtk node scripts/bump_version.js --check` | Verifies all **25** managed files and **29** discovered version claims match `package.json`. |
+
+---
+
+## 🐳 Mandatory Cross-Platform Sandbox Matrix
 
 | Gate | Command | Scope |
 |---|---|---|
-| **1. Linux — Debian container sandbox (mandatory)** | `pnpm test:sandbox` (or `pnpm test:sandbox -- --shard=I/N`) | Builds `konoha-sandbox:local` (Debian Bookworm) and runs install, lint, the full suite (or shard `I/N`), and the fresh-install smoke inside it. Host `HOME`, `/tmp`, `node_modules`, and working tree stay untouched. `--lint` is the fast path, `--no-build` reuses the last image. |
-| **1b. Linux — Ubuntu `act` CI workflow** | `pnpm ci:act` / `pnpm ci:act:shard` | `act` against `.github/workflows/cross-platform.yml` (`ubuntu-latest` → `catthehacker/ubuntu:act-latest` in `.actrc`). `ci:act` runs `checks` (lint + smoke); `ci:act:shard` runs suite shard 1 (pass `--matrix shard:<N>` for others). |
-| **2. Windows — Local `dockur/windows` QEMU VM** | `docker/windows-vm/oem/run-ci.cmd [-Shard I/N]` / `retest.cmd` | Drives `scripts/windows-ci.ps1` inside the Windows 11 guest (`docker/windows-vm/compose.yml`), mirroring `windows-latest` step-for-step over local NTFS `C:\konoha` (install, Playwright, web build, `libwebp_anim`, lint, suite/shard, smoke). The guest runs the **full suite in one pass by default** — the CI `test-windows` shards exist to spread work across separate runners, and splitting one 4 GB guest only repeats install and seed per shard. Pass `-Shard I/N` to narrow a single failure, not to reproduce the matrix. |
-| **3. macOS — Apple `container` sandbox + native CI** | `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox [-- --shard=I/N]` | Same image and mounts through [apple/container](https://github.com/apple/container) on Apple silicon (macOS 26, `container system start`), no Docker Desktop needed (`--memory 4g`, `KONOHA_SANDBOX_MEMORY` overrides). Boots a Linux guest, so macOS-native `/var` → `/private/var`, APFS, and `.dmg` behaviour is covered by `macos-latest` CI (`docs/CI.md`). |
-| **Full suite directly on host** | refused | `tests/run_all.js` exits 1 before discovery unless `KONOHA_SANDBOX_CONTAINER=1` or `CI=true` is set. `rtk node tests/run_all.js` refuses identically — the guard reads the process environment, and RTK only rewrites argv. A single file by path still runs and is still not evidence. |
-
-`tests/run_all.js` auto-discovers every `tests/test_*.js`, builds one golden seed, and copies it per suite with `HOME`, `USERPROFILE`, and `KONOHA_DB_PATH` redirected at that copy, so a suite never reads the developer's real config. A suite that needs the developer's environment is a defect in the suite, not a reason to relax it.
-
-### The guard is enforced in-process, not by convention
-
-`tests/run_all.js` calls `assertMaintenanceSandbox()` before it discovers a single suite. It refuses
-unless the process carries `KONOHA_SANDBOX_CONTAINER=1` (set by `scripts/sandbox.js` on the container
-argv) or runs on an ephemeral CI runner (`CI=true`). A host invocation exits 1 with the accepted
-command named, so a maintenance run cannot half-execute against the developer's `~/.konoha`.
-
-`rtk` does not lift the guard: it rewrites argv, and the check reads this process's environment. `rtk
-node tests/run_all.js` refuses exactly like `node tests/run_all.js`. Pointing `HOME` at a temp directory
-does not lift it either — an isolated `HOME` is what the runner already gives each suite, not evidence
-that the run is sandboxed. `tests/test_sandbox_guard.js` and `tests/test_runner_isolation.js` pin all
-three properties.
-
-Linux, macOS, and Windows all go through the container. A host has a real `konoha` installed globally, a populated `~/.konoha`, and a client config; the sandbox mount is read-only, `HOME` is container-local, and `KONOHA_TEST_SANDBOX=1` stops `reconcileGlobalCommand()` from writing a shim, so a maintenance run cannot modify the install a developer actually uses. macOS keeps a second native pass because the container is a Linux guest and cannot reproduce APFS or `/var` canonicalization.
+| **1. Linux — Debian container sandbox (mandatory)** | `pnpm test:sandbox` (or `pnpm test:sandbox -- --shard=I/N`) | Builds `konoha-sandbox:local` (Debian Bookworm) and runs install, lint, full suite, and fresh-install smoke inside it without touching host `HOME` or `~/.konoha`. |
+| **1b. Linux — Ubuntu `act` CI workflow** | `pnpm ci:act` / `pnpm ci:act:shard` | `act` against `.github/workflows/cross-platform.yml` (`ubuntu-latest` → `catthehacker/ubuntu:act-latest`). |
+| **2. Windows — Local `dockur/windows` QEMU VM** | `docker/windows-vm/oem/run-ci.cmd [-Shard I/N]` / `retest.cmd` | Drives `scripts/windows-ci.ps1` inside the Windows 11 guest (`docker/windows-vm/compose.yml`) in one pass by default. |
+| **3. macOS — Apple `container` sandbox + native CI** | `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox [-- --shard=I/N]` | Clean-room container pass plus native `macos-latest` CI for `/var` → `/private/var`, APFS, and `.dmg` checks (`docs/CI.md`). |
+| **Full suite directly on host** | refused by default | `tests/run_all.js` exits 1 before discovery unless `KONOHA_SANDBOX_CONTAINER=1` or `CI=true` is set (`tests/test_sandbox_guard.js`, `tests/test_runner_isolation.js`). Single test files run directly via `rtk node tests/test_<name>.js`. |
 
 ---
 
-## 🧪 Comprehensive QA Verification Matrix (`v2.2.23`)
+## 🧪 Core QA Verification Matrix (`v2.2.26`)
 
 | Verification Target | Command | Expected Pass Criteria |
 |---|---|---|
-| **Version Consistency** | `rtk node tests/test_version_consistency.js` | 23/23 managed repository targets strictly verified at `v2.2.24`. |
-| **Compact `use_skills` & Discipline Skills** | `rtk node tests/test_use_skills_compact.js` | 5-skill bundle `<= 6,400 bytes` (`genin=5093B`, `dedup=2818B`, `anbu=5239B`), all 8 specialists retain `i-have-adhd` & `antislop`. |
-| **8 Subagents Spawn, Parallel & `/konoha`** | `rtk node tests/test_langgraph_parallel_and_konoha.js` | All 8 specialists spawn across all 8 clients, `@sannin` router-only, parallel workstreams & `/konoha` LangGraph routing verified. |
-| **Spawn Harness Contracts** | `rtk node tests/test_spawn_harness_contracts.js` | 16/16: OMP/Pi identity from the state directory, `omp` argv and `task` schema (no repeated `context`, no `cwd`), harness-binary probing with the execute-bit/`PATHEXT` filter, CLI and parallel fallbacks, Windows `.cmd` route and `taskkill /T` tree kill. |
-| **Agent Deploy Safety** | `rtk node tests/test_deploy_safety.js` | A legacy contract-managed agent upgrades in place instead of parking as `.konoha-proposed`; user-authored files still get `.konoha-backup` + a candidate; a superseded candidate is removed. |
-| **OMP Config Isolation** | `rtk node tests/test_omp_manager.js` | A temporary-home run leaves the project `.omp/mcp.json` byte-identical; agents deploy with `generated_by: konoha` and the current contract version. |
-| **Real-Time Idle `@advisor` (`<= 8k` tok)** | `rtk node tests/test_advisor_realtime_monitor.js` | `0 tokens` when idle (`IDLE_OK`), `<= 8,192 tokens` (`32,768 bytes`) cap, `evict_stale_results: true`, `INTERRUPT_CORRECTION` on drift/breach. |
-| **HITL Compaction & Native TODOs** | `rtk node tests/test_hitl_compaction_and_todos.js` | Native TODO tools across all 8 clients, `walkthrough_todos.json` written, Gate 1 Option 1 compacts context. |
-| **Jonin Dynamic Design & Watermark** | `rtk node tests/test_jonin_dynamic_design_and_watermark.js` | 3D Studio menu hidden (`SHOW_3D_STUDIO_MENU = false`), `Build by konoha` meta/footer verified with 0 AI-detector penalty, live browser monitor & project skill generator verified. |
-| **Worktree Isolation & Merge Barrier** | `rtk node tests/test_worktree_isolation.js` | 16/16 worktree isolation, syntax gate, and parallel barrier tests pass. |
-| **E2E Install, Upgrade & Token Bounds** | `rtk node tests/test_e2e_install_upgrade_reinstall.js` | Fresh install, upgrade, reinstall, and bounded payloads (`runSannin < 3.4KB on the worst of 10 clients`, `build_from_text < 25KB`) pass with 100% parity. |
-| **Documentation Currency** | `rtk node tests/test_docs_currency.js` | Zero drift between exported code symbols and markdown documents. |
-| **Draw.io Diagram Collisions** | `rtk node tests/test_diagram_sync.js` | All 19 drawio pages verified with strictly **0 geometric collisions** (0 penetrations, 0 crossings, 0 overlaps), plus 18 infrastructure pages, 9-agent roster parity on both routing pages, and version labels matching `package.json`. |
-| **Animated WebP Assets** | `rtk node tests/test_all_assets_webp.js` | All 34 WebPs valid, 0 legacy `.gif` files, 109 active markdown files with 0 broken embeds. |
-| **Backend Static Linter** | `rtk node scripts/lint.js` | All JavaScript/Svelte files verified under 700 lines with **0 errors and 0 warnings**. |
-| **Zero-AI-Slop Code Hygiene** | `rtk npx aislop scan --changes` | Score **100 / 100 Healthy**, 0 errors, 0 warnings, 0 fixable. |
-| **MCP Orphan Guard** | `rtk node tests/test_mcp_orphan_guard.js` | 5/5 on POSIX: a reparented stdio server exits on the `ppid === 1` poll (T2), a superseded daemon exits on `bridge.pid` takeover (T3), a daemon starting behind a live owner exits (T4), and the idle budget exits a silent server (T1, T5). Windows never reparents, so T2 prints a skip there and the idle budget is the Windows exit (T1/T5 still run). |
-| **Web UI Manual-Only + Single Instance** | `rtk node tests/test_ui_manual_only.js` | 29/29: the dispatcher exposes only `start`/`build`, no module in the init/upgrade/bootstrap path references autostart, and a second `start` on a live port exits non-zero with `already running`. Needs no seeded `HOME`. |
-| **Project Guardrail: Denial Is Branchable** | `rtk node tests/test_project_konoha_mcp_guardrail.js` | 15/15: every denial code carries remediation, an accepted risk is code+tool scoped with a capped TTL, an expired entry is pruned, a tool call cannot write the exception store, and a **real pty leg** (`tests/helpers/pty_driver.py`) proves the CLI prompts on the controlling terminal and then exits on its own — 1.6 s, no driver kill. |
-| **Database Salvage Names Its Reason** | `rtk node tests/test_db_recovery.js` | A `sqlite_master` row no build can parse is neutralised (probe differs in exactly two bytes, `;` → `--`) instead of sinking the salvage; a rejected table does not sink its siblings; a failed salvage returns `{ ok: false, reason }` rather than `undefined`. |
-| **Per-Turn Prefix Budget** | `rtk node tests/test_lightweight_contracts.js` | Every tracked contract file `< 1800 B`; OMP addendum `<= 4200 B` and managed contract `<= 5200 B`; the five load-bearing rules survive; no framework-scaffolding command in the addendum; a second deploy reports `changed: false`. |
-| **Skill Tree Parity** | `rtk node tests/test_skill_tree_parity.js` | The tracked `.agents/skills` mirror matches `src/templates/skills` byte-for-byte and the cursor runtime mirror resolves. The deployed `~/.agents/skills` comparison is **opt-in** (`KONOHA_TEST_SKILL_PARITY_HOME=1`, set by `tests/run_all.js`) so a release gate never reads ambient machine state. |
+| **Version Consistency** | `rtk node tests/test_version_consistency.js` | 25/25 managed repository targets + 29 discovered claims verified at `v2.2.26`. |
+| **Contracts & Layer Rules** | `rtk node tests/test_contracts_ports.js` & `test_check_layers.js` | Zero-runtime `@konoha/contracts` ports satisfied; 0 ADR-0001 layer violations. |
+| **TS Shims & Tarball CLI** | `rtk node tests/test_ts_migration_shims.js` & `test_tarball_package_cli.js` | Every `.ts`/`.js` shim compiles & matches exports; unpacked tarball runs without `dist/src` symlinks; `pnpm` v11+ root discovery & stale manifest cleanup pass. |
+| **HITL Picker & Compaction** | `rtk node tests/test_hitl_picker_binding.js`, `test_hitl_compaction_and_todos.js`, `test_mcp_sannin_transport.js` | OMP-style Antigravity `ask_question` preview, byte-exact `plan.md` preservation, signed Web Picker `:1405`, and strict byte-shrinking compaction pass. |
+| **UI Service & Lifecycle** | `rtk node tests/test_ui_manual_only.js`, `test_ui_cross_platform_lifecycle.js`, `test_gpu_telemetry_async.js` | `ui start`/`build` manual-only invariants, stale `ui daemon` service-unit repair, and non-blocking GPU telemetry pass. |
+| **Compact `use_skills` & Discipline Skills** | `rtk node tests/test_use_skills_compact.js` | 5-skill bundle `<= 6,400 bytes`, all 6 execution specialists retain `i-have-adhd`, all 8 retain `antislop*`. |
+| **Parallel Subagents & Spawn Contracts** | `rtk node tests/test_langgraph_parallel_and_konoha.js` & `test_spawn_harness_contracts.js` | All 8 specialists spawn across 8 clients, `@sannin` router-only, parallel worktrees & Windows `.cmd`/POSIX spawn paths pass. |
+| **Agent Deploy & OMP Isolation** | `rtk node tests/test_deploy_safety.js` & `test_omp_manager.js` | Contract-managed agents upgrade cleanly; temp `HOME` never touches repo `.omp/`. |
+| **Real-Time Idle `@advisor`** | `rtk node tests/test_advisor_realtime_monitor.js` | `0 tokens` when idle (`IDLE_OK`), `<= 8,192 tokens` cap, `INTERRUPT_CORRECTION` on drift/breach. |
+| **Maintenance Skill & Parity** | `rtk node tests/test_maintenance_skill_contract.js`, `test_dev_skill_routing.js`, `test_skill_pointer_budget.js`, `test_skill_tree_parity.js` | `konoha-maintenance` resolves via repo root, excluded from `src/templates/skills` and `.agents/skills`, 35 numbered invariants intact, `.agents/skills` & `packages/skills` byte-identical to templates. |
+| **Docs, Manual, Diagrams & WebP** | `rtk node tests/test_docs_currency.js`, `test_docs_index.js`, `test_manual_book.js`, `test_diagram_sync.js`, `test_all_assets_webp.js` | 58 canonical tools matched, zero broken links, `MANUAL.pdf` newer than `MANUAL.md`, 0 Draw.io collisions across 19+18 pages, 34 valid `.webp` assets. |
+| **Playwright Web UI E2E** | `rtk pnpm test:e2e` (excluding `yamanaka_3d_studio.spec.js`) | All non-Yamanaka SvelteKit E2E specs pass against live `web_server.ts` / `apps/web/build`. |
 
 ---
 

@@ -411,7 +411,7 @@ function _handlePendingGateSannin(
     || (status && typeof status.client === 'string' && status.client)
     || undefined;
   const res = isGate1
-    ? buildGate1Prompt(status, resolvedTaskDir, taskId, status.plan, gateClient ? { client: gateClient } : undefined)
+    ? buildGate1Prompt(status, resolvedTaskDir, taskId, undefined, gateClient ? { client: gateClient } : undefined)
     : buildGate2Prompt(status, resolvedTaskDir, taskId, {
       confidence: status.confidence || 100,
       report: status.report,

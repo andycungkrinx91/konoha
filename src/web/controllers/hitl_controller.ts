@@ -159,8 +159,7 @@ function _pendingPrompt(status: Record<string, unknown>, taskDir: string): { int
     })) as { interactive_prompt: unknown };
   }
   if (pending === 'pending_plan_approval' || status.phase === 'plan_approval') {
-    const plan = typeof status.plan === 'string' ? status.plan : undefined;
-    return JSON.parse(buildGate1Prompt(status, taskDir, taskId, plan)) as { interactive_prompt: unknown };
+    return JSON.parse(buildGate1Prompt(status, taskDir, taskId)) as { interactive_prompt: unknown };
   }
   return null;
 }

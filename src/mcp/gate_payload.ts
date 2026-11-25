@@ -303,17 +303,17 @@ function _buildGate1MarkdownLines(data: NormalizedGatePreview): string[] {
   ];
   if (data.sections.length > 0) {
     for (const sec of data.sections) {
-      lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 16000, data.planPath) : '_No details recorded in this section._');
+      lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 32000, data.planPath) : '_No details recorded in this section._');
     }
   } else {
     lines.push('', '#### Action Plan', _clipPreviewText(data.planText || PLAN_MISSING_NOTICE, 32000, data.planPath));
   }
   if (data.tasks.length > 0) {
     lines.push('', `#### Parsed Execution Subtasks (${data.tasks.length})`);
-    for (const item of data.tasks.slice(0, 16)) {
+    for (const item of data.tasks.slice(0, 32)) {
       lines.push(`- \`@${item.agent}\` \`${item.id}\` — ${item.task} \`[${item.status}]\``);
     }
-    if (data.tasks.length > 16) lines.push(`- ... (+${data.tasks.length - 16} more)`);
+    if (data.tasks.length > 32) lines.push(`- ... (+${data.tasks.length - 32} more)`);
   }
   return lines;
 }
@@ -331,34 +331,34 @@ function _buildGate2MarkdownLines(data: NormalizedGatePreview): string[] {
   if (data.completedWork.length === 0) {
     lines.push('- No completed agent subtasks recorded in workflow state.');
   } else {
-    for (const item of data.completedWork.slice(0, 16)) {
+    for (const item of data.completedWork.slice(0, 32)) {
       const detail = item.summary ? ` — ${item.summary}` : '';
       lines.push(`- \`@${item.agent || 'agent'}\` \`${item.id || 'task'}\` — ${item.task || '(untitled)'}${detail}`);
     }
-    if (data.completedWork.length > 16) lines.push(`- ... (+${data.completedWork.length - 16} more)`);
+    if (data.completedWork.length > 32) lines.push(`- ... (+${data.completedWork.length - 32} more)`);
   }
   lines.push('', `#### Changed Files (${data.modifiedFiles.length})`);
   if (data.modifiedFiles.length === 0) {
     lines.push('- none reported');
   } else {
-    for (const filePath of data.modifiedFiles.slice(0, 20)) lines.push(`- \`${filePath}\``);
-    if (data.modifiedFiles.length > 20) lines.push(`- ... (+${data.modifiedFiles.length - 20} more)`);
+    for (const filePath of data.modifiedFiles.slice(0, 50)) lines.push(`- \`${filePath}\``);
+    if (data.modifiedFiles.length > 50) lines.push(`- ... (+${data.modifiedFiles.length - 50} more)`);
   }
   lines.push('', '#### Verification Evidence');
   if (data.validationEvidence.length === 0) {
     lines.push('- No validation entries recorded in workflow state.');
   } else {
-    for (const ev of data.validationEvidence.slice(0, 16)) {
+    for (const ev of data.validationEvidence.slice(0, 32)) {
       lines.push(`- \`${ev.task_id}\` (\`@${ev.agent}\`): ${_formatEvidenceChecks(ev)}`);
     }
-    if (data.validationEvidence.length > 16) lines.push(`- ... (+${data.validationEvidence.length - 16} more)`);
+    if (data.validationEvidence.length > 32) lines.push(`- ... (+${data.validationEvidence.length - 32} more)`);
   }
   lines.push('', '#### Risks & Findings');
   if (data.risks.length === 0) {
     lines.push('- No risks recorded in workflow state.');
   } else {
-    for (const risk of data.risks.slice(0, 16)) lines.push(`- ${risk}`);
-    if (data.risks.length > 16) lines.push(`- ... (+${data.risks.length - 16} more)`);
+    for (const risk of data.risks.slice(0, 32)) lines.push(`- ${risk}`);
+    if (data.risks.length > 32) lines.push(`- ... (+${data.risks.length - 32} more)`);
   }
   return lines;
 }
