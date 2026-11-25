@@ -11,9 +11,9 @@ Two physically separate SQLite files. Nothing joins across them, and no write pa
 
 ## Main DB
 
-Twenty-four tables appear below — those with relationships or security relevance (`CURRENT_SCHEMA_VERSION = 9`). The
+Twenty-four tables appear below — those with relationships or security relevance (`CURRENT_SCHEMA_VERSION = 11`). The
 remaining main tables (`assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`,
-`schema_migrations`, `validation_results`, `code_chunks_fts` virtual table, `persona_memories_fts`, `skills_fts`, and SQLite's `*_fts*` / `sqlite_sequence` bookkeeping tables) are omitted as standalone storage.
+`schema_migrations`, `validation_results`, `chunin_knowledge`, `chunin_knowledge_fts`, `code_chunks_fts` virtual table, `persona_memories_fts`, `skills_fts`, and SQLite's `*_fts*` / `sqlite_sequence` bookkeeping tables) are omitted as standalone storage.
 
 ```mermaid
 ---

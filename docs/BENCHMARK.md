@@ -159,3 +159,42 @@ node scripts/bench_migration.js .
 | **Last 7 Days** | 609 | ~190.90 MB (~50.0M tokens) | **99%** |
 | **All Time** | 1,301 | ~290.47 MB (~76.1M tokens) | **98%** |
 <!-- BENCHMARK:MANAGED:END -->
+
+---
+
+## 7. Three-Way Architecture & Benchmark Comparison
+
+This section compares three operating modes using verified repository invariants and committed benchmark records (`docs/benchmarks/ts-migration.json`, `docs/adr/ADR-0001-v3-layer-rules.md`, `src/code_intel/config.ts`, and `docs/architecture/TOKEN-BASELINE.md`). No machine-specific telemetry is embedded here. Run `node scripts/generate_benchmark.js --measure`, `node scripts/bench_code_intel.js`, and `node scripts/bench_migration.js .` on your own host to capture local numbers.
+
+### 7.1 Capability and Engineering Matrix
+
+| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.26) |
+|---|---|---|---|
+| **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/` and `bin/` (`tsc --noEmit`, `noEmitOnError`), 4 legacy CJS exceptions, `packages/contracts/` port interfaces |
+| **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.js --enforce`); 43 cross-domain edges, 0 violating edges |
+| **MCP tool surface** | Unbounded host file and shell calls | 57 tools plus 2 deprecated aliases and legacy fallbacks | 58 canonical tools in `src/mcp_tool_manifest.json`, zero deprecated aliases |
+| **Context and file retrieval** | Full-file reads (`cat`, raw `grep`); unbounded prompt growth | Bounded `read_file_head` / `read_file_range` and SQLite FTS5 skill search | Same bounded reads plus hard-capped native code intel (`40 lines / 2,000 chars` per hit, max 20 hits) and deterministic `< 8 KB` prompts |
+| **Code intelligence** | Whole-file scans or external grep | External search or early schema index without strict TS contracts | In-process Tree-sitter WASM (10 grammars) + SQLite FTS5 + Granite 97M / MiniLM rerank + LSP provenance (DB schema v11) |
+| **Shell output compression** | Unfiltered stdout/stderr streamed into context | Optional `rtk` wrapping; manual discipline | Mandatory `rtk` prefix via `scripts/rtk_exec.js`; test and build output condensed before entering context |
+| **Web UI and backend API** | None | SvelteKit 2 / early JS `web_server.js` handlers | SvelteKit 3 (`^3.4.0`), Svelte 5 (`^5.59.1`), Vite 8, Tailwind CSS v4 over `src/web_server.ts` and modular `src/web/controllers/*.ts` |
+| **Install and upgrade path** | Manual per-client setup | In-place refresh with legacy `refreshExistingInstallation` and `HOME/.agents/skills` fallback | Forced no-legacy replacement (`cleanStaleRuntimeFiles()`, `installFileTools(true)`, `runForcedRuntimeSync()`, `--force` package flags, stale mirror pruning) |
+| **Quality and safety gates** | None; generic LLM slop and unverified edits pass straight through | Partial anti-slop checks; manual review | Two-stage HITL picker gates (Gate 1 Plan, Gate 2 Delivery), `npx aislop scan` (100/100 target), `docs_ai_detector` (`<= 3.0%` ZeroGPT risk), Kage `>= 98%` gate |
+
+### 7.2 Measured Performance and Token Footprint Comparison
+
+| Metric / Surface | Without Konoha | With Konoha Legacy (`08a40c23`) | With Konoha Canonical TypeScript (`v2.2.26`) | Source / Reproduction |
+|---|---|---|---|---|
+| **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_pointer_budget.js` |
+| **Context token reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 83–98% measured corpus reduction across bounded tools + FTS5 + RTK | `docs/architecture/TOKEN-BASELINE.md` §11.4, `node scripts/generate_benchmark.js --measure` |
+| **Router cold require (median, 7 runs)** | N/A (no MCP router) | `29.7 ms` | `44.11 ms` (shim `40.08 ms` vs direct `dist/` `40.29 ms`; zero measurable shim penalty) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.js .` |
+| **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.js .` |
+| **Code search snippet ceiling** | Unbounded (full file per match) | Early index bounds | Hard-capped at `40 lines / 2,000 chars`, `20` hits, `1 MiB` max file | `src/code_intel/config.ts`, `node scripts/bench_code_intel.js` |
+| **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v11 on built-in `node:sqlite` (52 base tables, 36 declared, WAL mode) | `src/db_schema.ts`, `docs/DATABASE-ERD.md` |
+| **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 43 cross-domain edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
+
+### 7.3 Key Trade-Offs and Interpretation
+
+1. **Cold-start delta versus compile-time safety:** Moving from the `08a40c23` JavaScript tree to `v2.2.26` TypeScript increased cold router require time from `29.7 ms` to `44.11 ms` on the reference Linux Node v24.22.2 run (`+14.41 ms`). The shim-isolation measurement (`40.08 ms` via `src/` shim versus `40.29 ms` direct `dist/` require) confirms the `.js` compatibility shim adds no measurable overhead; the difference reflects additional runtime features and tool modules added across the interval rather than TypeScript compilation itself.
+2. **Steady-state dispatch parity:** Warm tool dispatch (`0.46 ms` vs `0.40 ms`) remains sub-millisecond, far below LLM inference latency.
+3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.26` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, and deterministic HITL approval gates.
+

@@ -1,6 +1,6 @@
 # ADR-0002 — `packages/contracts` as a separate, runtime-free package
 
-- **Status:** Accepted, Phase 0 (package not created yet)
+- **Status:** Accepted, Implemented in v2.2.26 (`packages/contracts/` in-tree with `DbPort`, `GatePort`, `SkillIndexPort`, `TaskStorePort`, `ToolRegistryPort`; optional `apps/api` NestJS daemon remains Phase P6 target)
 - **Date:** 2026-11-22
 - **Issue:** #37 (Konoha v3 migration plan, §3.2)
 

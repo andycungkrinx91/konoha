@@ -1,6 +1,6 @@
 # ADR-0001 — v3 layer rules for the Konoha monorepo
 
-- **Status:** Accepted, Phase 0 (warn-only enforcement)
+- **Status:** Accepted, Enforced in v2.2.26 (`pnpm check:layers` runs `scripts/check_layers.js --enforce`; 43 cross-domain edges, 0 violating edges)
 - **Date:** 2026-11-22
 - **Issue:** #37 (Konoha v3 migration plan, §3.1)
 - **Supersedes:** the `src/`-internal conventions proposed in

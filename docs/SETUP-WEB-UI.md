@@ -1,6 +1,6 @@
 # 🌐 Konoha Web Configuration UI Guide
 
-The **Konoha Web Configuration UI** is a local browser-based management dashboard for Konoha, powered by **SvelteKit 3** (`@sveltejs/kit` 3.1.1 + `@sveltejs/adapter-node` 6.0.1), **Svelte 5** (5.57.2), **Vite 8/Rolldown** (8.3.5), and **Tailwind CSS v4**, served directly by an embedded lightweight Node.js API server.
+The **Konoha Web Configuration UI** is a local browser-based management dashboard for Konoha, powered by **SvelteKit 3** (`@sveltejs/kit` `^3.4.0` + `@sveltejs/adapter-node` `^6.0.5`), **Svelte 5** (`^5.59.1`), **Vite 8/Rolldown** (`^8.3.8`), and **Tailwind CSS v4** (`^4.3.5`), served directly by an embedded lightweight Node.js API server.
 
 It provides a modern visual interface for configuration and monitoring tasks that otherwise require interactive terminal wizards (`konoha bridge create`, `konoha agent skill`, `konoha savings`, `konoha doctor`, etc.), **without adding any new business logic** — the UI is a thin visual layer over the exact same functions the CLI and SQLite database already use.
 
@@ -58,7 +58,7 @@ konoha service uninstall
 ```
 konoha ui start
    │
-   ├── Embedded API Server (src/web_server.js)
+   ├── Embedded API Server (src/web_server.ts + src/web/controllers/*.ts via compiled .js shims)
    │     ├── Bound to 127.0.0.1:1404 (Localhost only)
    │     ├── Password-only authentication via Argon2id encryption with timing-safe verification (src/auth.js)
    │     ├── Bootstrap credential ('konohagakure') with mandatory password change enforcement

@@ -181,7 +181,7 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    W1["apps/web (SvelteKit 2 + Tailwind CSS)"] --> W2["API Service (port 1404)"]
+    W1["apps/web (SvelteKit 3 + Svelte 5 + Tailwind CSS v4)"] --> W2["API Service (port 1404)"]
     W2 --> W3["SQLite Database (~/.konoha/konoha.db)"]
     W2 --> W4["MCP Middleware & Proxy Gateway (port 19999)"]
     T1["Playwright Test Suite (tests/e2e/web-ui.spec.js)"] --> W1
