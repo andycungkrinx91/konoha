@@ -80,10 +80,10 @@ assert.doesNotMatch(cursorBootstrap, /syncCursorSkills\(\)/, 'Cursor bootstrap m
 assert.match(cursorBootstrap, /CURSOR_RTK_RULE/);
 assert.match(cursorBootstrap, /CURSOR_RULE/);
 
-const cliSource = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8') +
-  fs.readFileSync(path.join(root, 'bin', 'lib', 'runtime.js'), 'utf8') +
-  fs.readFileSync(path.join(root, 'bin', 'lib', 'extension.js'), 'utf8') +
-  fs.readFileSync(path.join(root, 'bin', 'commands', 'init.js'), 'utf8');
+const cliSource = readImplementation(path.join('bin', 'cli.js')) +
+  readImplementation(path.join('bin', 'lib', 'runtime.js')) +
+  readImplementation(path.join('bin', 'lib', 'extension.js')) +
+  readImplementation(path.join('bin', 'commands', 'init.js'));
 assert.doesNotMatch(cliSource, /refreshSemblePackage/);
 assert.match(cliSource, /refreshRtk/);
 assert.match(cliSource, /agent_contract\.js/);

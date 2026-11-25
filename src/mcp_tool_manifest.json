@@ -1432,6 +1432,28 @@
       }
     },
     {
+      "name": "image_search",
+      "description": "Search the web for images with the independent DuckDuckGo Images tool (share-licence filter).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "num_results": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "migrate_skills",
       "description": "Re-index skills into SQLite FTS5 for ranked search and reranking. Optional: `find_skill`, `get_skill`, and `list_skills` already read the project skill tree alongside the database.",
       "inputSchema": {

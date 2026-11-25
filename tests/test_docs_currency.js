@@ -114,39 +114,80 @@ function parseToolsList() {
   return (manifest.tools || []).map(t => t.name);
 }
 
-function parseToolNamesFromRouter(routerPath) {
-  const content = fs.readFileSync(routerPath, 'utf-8');
-  const start = content.indexOf('const TOOL_HANDLERS = {');
+/** Every dispatch key declared in one `const NAME... = {` block of the router. */
+function parseHandlerBlock(content, marker) {
+  const start = content.indexOf(marker);
+  assert.ok(start !== -1, `Router must declare ${marker}`);
   const end = content.indexOf('};', start);
   const block = content.slice(start, end);
-  const matches = [];
+  const names = [];
   const re = /^\s{2}([a-z0-9_]+):/gm;
   let m;
   while ((m = re.exec(block)) !== null) {
-    matches.push(m[1]);
+    names.push(m[1]);
   }
-  return matches;
+  return names;
 }
+
+/**
+ * A tool is dispatchable when the sync router block, the async router block or
+ * `src/mcp/tool_dispatch.ts` owns a handler for it. `image_search` sits in
+ * tool_dispatch, so comparing the manifest against the router alone reports a
+ * phantom mismatch.
+ */
+function collectDispatchableToolNames() {
+  const router = fs.readFileSync(path.join(SRC_DIR, 'file_tools_router.ts'), 'utf-8');
+  const dispatch = fs.readFileSync(path.join(SRC_DIR, 'mcp', 'tool_dispatch.ts'), 'utf-8');
+  const names = new Set([
+    ...parseHandlerBlock(router, 'const TOOL_HANDLERS'),
+    ...parseHandlerBlock(router, 'const ASYNC_TOOL_HANDLERS')
+  ]);
+  const dispatchRe = /^\s*(?:async\s+)?(?:function\s+|const\s+)([A-Za-z0-9_]+)/gm;
+  let m;
+  while ((m = dispatchRe.exec(dispatch)) !== null) names.add(m[1]);
+  return names;
+}
+
+const DEPRECATED_ALIASES = new Set(['find_skills', 'build_with_image_design']);
 
 async function run() {
   console.log('Running test_docs_currency tests...');
 
-  const serverJsPath = path.join(SRC_DIR, 'server.js');
-  const routerPath = path.join(SRC_DIR, 'file_tools_router.js');
+  const serverJsPath = path.join(SRC_DIR, 'server.ts');
 
-  const actualTools = parseToolsList();
-  const actualFileTools = parseToolNamesFromRouter(routerPath);
+  const manifestTools = parseToolsList();
+  const advertised = manifestTools.filter((name) => !DEPRECATED_ALIASES.has(name));
+  const dispatchable = collectDispatchableToolNames();
 
-  assert.strictEqual(actualTools.length, 59, `Expected 59 manifest-backed tools, found ${actualTools.length}`);
-  assert.deepStrictEqual(
-    new Set(actualTools),
-    new Set(actualFileTools),
-    'Manifest tools and router tools must match'
+  assert.strictEqual(manifestTools.length, 60, `Expected 60 manifest-backed tools, found ${manifestTools.length}`);
+  assert.strictEqual(advertised.length, 58, `Expected 58 advertised canonical tools, found ${advertised.length}`);
+
+  // Every advertised tool must have a handler somewhere. Two deprecated aliases
+  // stay in the manifest for direct calls and are filtered from tools/list.
+  const undispatched = advertised.filter((name) => !dispatchable.has(name));
+  assert.deepStrictEqual(undispatched, [], `Advertised tools without a handler: ${undispatched.join(', ')}`);
+  for (const legacy of DEPRECATED_ALIASES) {
+    assert.ok(manifestTools.includes(legacy), `Deprecated alias ${legacy} must stay in the manifest`);
+  }
+
+  const { listToolSchemas } = require(path.join(SRC_DIR, '..', 'dist', 'file_tools_router.js'));
+  const listedNames = listToolSchemas().map((t) => t.name);
+
+  // Table presence is not dispatchability: a name can be advertised and still
+  // answer "Unknown tool" (image_search did exactly that). Resolve each listed
+  // tool against the router tables and the tool_dispatch branches, statically, so
+  // the check cannot trigger a real tool run.
+  const dispatchSource = fs.readFileSync(path.join(SRC_DIR, 'mcp', 'tool_dispatch.ts'), 'utf-8');
+  const dispatchNames = new Set(
+    [...dispatchSource.matchAll(/'([a-z][a-z0-9_]{2,})'/g)].map((m) => m[1])
   );
+  const unresolved = listedNames.filter((name) => !dispatchable.has(name) && !dispatchNames.has(name));
+  assert.deepStrictEqual(unresolved, [], `Advertised tools with no dispatch path: ${unresolved.join(', ')}`);
+  assert.deepStrictEqual(new Set(listedNames), new Set(advertised), 'tools/list must advertise the manifest minus deprecated aliases');
 
   const serverContent = fs.readFileSync(serverJsPath, 'utf-8');
   assert.ok(serverContent.includes('review'), 'Workflow review gate must be in server.js');
-  assert.ok(!actualFileTools.includes('search_file'), 'search_file must not be in file tools router');
+  assert.ok(!dispatchable.has('search_file'), 'search_file must not be dispatched by the file tools router');
 
   // Check required docs
   const legacyDocDir = path.join(DOC_DIR, 'archive', 'security-compliance');

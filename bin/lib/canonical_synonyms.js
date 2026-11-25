@@ -1,35 +1,15 @@
 'use strict';
-
 /**
- * Removed subcommand synonyms and the canonical form that replaced each one.
- *
- * The rejection is evaluated from argv alone, before any bootstrap or deploy
- * work, so a mistyped command fails instantly and identically no matter what
- * install state the machine is in. Command handlers reuse the same table so
- * there is one source of truth for the wording.
+ * Compiled-output shim. Implementation lives in `bin/lib/canonical_synonyms.ts` and
+ * compiles to `dist/bin/lib/canonical_synonyms.js`.
  */
-const REMOVED_SYNONYMS = {
-  task: { rm: 'delete' },
-  project: { show: 'context', rm: 'delete' },
-  telegram: { edit: 'config' },
-  data: { rm: 'delete', remove: 'delete', save: 'add', find: 'search', list: 'memory', memories: 'memory' }
-};
-
-/**
- * Build the canonical rejection message for a removed synonym.
- *
- * @param {string} command Top-level command, e.g. `task`.
- * @param {string} sub Subcommand as typed by the user.
- * @returns {string|null} Message, or null when the pair is not a removed synonym.
- */
-function removedSynonymMessage(command, sub) {
-  if (!command || !sub) return null;
-  const table = REMOVED_SYNONYMS[command];
-  if (!table) return null;
-  const canonical = table[sub];
-  if (!canonical) return null;
-  return `Unknown subcommand '${sub}' for 'konoha ${command}'. `
-    + `Use canonical subcommand 'konoha ${command} ${canonical}'.`;
+let compiled;
+try {
+  compiled = require('../../dist/bin/lib/canonical_synonyms');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/bin/lib/canonical_synonyms.js. Run `pnpm build:ts`.');
+  }
+  throw err;
 }
-
-module.exports = { REMOVED_SYNONYMS, removedSynonymMessage };
+module.exports = compiled;

@@ -70,11 +70,11 @@ function testBridgeKeysNeverInClientConfigs() {
   // A bridge key must live only in the encrypted store; client config writers
   // must not embed it. Scan the client managers for bridge-key persistence.
   const clientModules = [
-    'src/mcp_clients_manager.js',
-    'src/cursor_manager.js',
-    'src/opencode_manager.js',
-    'src/codex_manager.js',
-    'src/omp_manager.js',
+    'src/mcp_clients_manager.ts',
+    'src/cursor_manager.ts',
+    'src/opencode_manager.ts',
+    'src/codex_manager.ts',
+    'src/omp_manager.ts',
     'bin/commands/init_clients.js'
   ];
   const repoRoot = path.resolve(__dirname, '..');

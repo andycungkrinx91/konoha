@@ -87,11 +87,11 @@ try {
     assert.ok(targets.some(t => t.kind === 'custom' && t.target_url === 'http://127.0.0.1:8080/v1'));
     console.log('  ✓ Chat targets resolved cleanly with custom endpoint.');
 
-    // Zero hardcoded model names in model_router.js
+    // Zero hardcoded model names in model_router.ts
     console.log('\n--- 5. Verifying Zero Hardcoded Model Names ---');
-    const routerCode = fs.readFileSync(path.join(__dirname, '../src/mcp/three_asset/model_router.js'), 'utf8');
+    const routerCode = fs.readFileSync(path.join(__dirname, '../src/mcp/three_asset/model_router.ts'), 'utf8');
     assert.ok(!routerCode.includes('ag/gemini-3.8-flash-high'), 'Must not contain hardcoded ag/gemini-3.8-flash-high pin');
-    console.log('  ✓ Confirmed zero hardcoded model strings in model_router.js.');
+    console.log('  ✓ Confirmed zero hardcoded model strings in model_router.ts.');
 
     console.log('\n✔ All model router pinning and discovery assertions passed 100%!\n');
   }).catch((err) => {

@@ -49,20 +49,20 @@ Total Active Schemas:        4,163 tokens       4,016 tokens       3,439 tokens 
 The three columns above count description *text*, which is why they read in the low thousands. What a client actually pays per request is the serialized catalog:
 
 ```
-JSON.stringify(listToolSchemas())   57 tools   31,516 bytes   7,207 tokens (cl100k_base)
+JSON.stringify(listToolSchemas())   58 tools   31,756 bytes   7,006 tokens (cl100k_base)
   of which: tool descriptions           3,777 bytes    769 tokens
              parameter descriptions     3,700 bytes    833 tokens
              JSON structure + keys    21,509 bytes   4,996 tokens
 ```
 
-The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.js` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 57, so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
+The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.js` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 58, so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
 2. **Hidden Aliases Preserved**: Deprecated aliases (`find_skills`, `build_with_image_design`) remain hidden from `tools/list` dispatch and contribute 0 tokens to the initial schema prompt.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
-4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 59 tools in manifest (57 canonical + 2 deprecated) in CI/CD.
-5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 57 canonical tools active across 59 total entries in manifest) in `src/file_tools_router.js`.
+4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 60 tools in manifest (58 canonical + 2 deprecated) in CI/CD.
+5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across 60 total entries in manifest) in `src/file_tools_router.js`.
 6. **External Code-Search & Aislop Schema Optimization (PLAN-PHASE2 Problem 1)**: Condensed verbose multi-line descriptions and redundant parameter blurbs across the then-registered external code-search MCP (`search.json`, `find_related.json` saving -280 tokens / -35.7%) and Aislop (`aislop_scan.json`, `aislop_fix.json`, `aislop_why.json`, `aislop_baseline.json`). The external server was later retired in favour of the in-process SQLite FTS5 code index, so those schema tokens no longer exist at all.
 
 ---
@@ -258,9 +258,9 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 | Verification Suite | Target | Baseline (Phase 0) | Current (Phase 5 Reconciled) | Result |
 |---|---|---|---|---|
 | **JS Automated Test Suites** | `rtk node tests/run_all.js` | 86 passed, 0 failed (159.7s) | **90 passed, 0 failed** | **PASSED (100%)** |
-| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.js --check` / `test_docs_currency.js` | N/A (new test) | **59 tools in manifest (57 canonical + 2 deprecated), 0 drift** | **PASSED (100%)** |
+| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.js --check` / `test_docs_currency.js` | N/A (new test) | **60 tools in manifest (58 canonical + 2 deprecated), 0 drift** | **PASSED (100%)** |
 | **Reconcile Presentation Gate** | `rtk node tests/test_reconcile_presentation.js` | N/A (new test) | **Honest scoping & live bounds verified** | **PASSED (100%)** |
-| **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.js` | N/A (new test) | **All tracked repo files matched to 59 tools in manifest (57 canonical + 2 deprecated)** | **PASSED (100%)** |
+| **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.js` | N/A (new test) | **All tracked repo files matched to 58 canonical tools (60 manifest entries)** | **PASSED (100%)** |
 | **CI Token Regression Gate** | `rtk node tests/test_token_regression_gate.js` | N/A (new test) | **All 5 token budgets enforced with +10% margin** | **PASSED (100%)** |
 | **Zero-AI-Slop Code Quality** | `rtk aislop scan --changes` | 100/100 Healthy (0 issues) | **100/100 Healthy (0 issues)** | **PASSED (0 warn, 0 err)** |
 | **Schema Integrity** | `rtk node tests/test_schema_integrity.js` | Passed | **Passed** | **PASSED** |
@@ -327,7 +327,7 @@ Enforced mechanically via `tests/test_token_regression_gate.js` with automated +
 
 - **Single-Thread Inline Hierarchy**: Was preserved at the time of this measurement. It is **no longer the architecture**: `@sannin` routes to 8 spawnable specialists (`kage`, `jonin`, `anbu`, `chunin`, `tokubetsu-jonin`, `genin`, `akatsuki`, `yamanaka`) through `src/mcp/lazy_subagent.js`, with per-agent LangGraph checkpoints and optional git worktree isolation. The paragraphs in this document that assume one inline thread describe the phase they measured, not the current engine.
 - **Subagent Spawning**: Was **0 subagents** when this document was written. It is now the product's core path, and the spawn contract is pinned by `tests/test_spawn_harness_contracts.js` (16 checks) and `tests/test_subagent_spawning_p0.js` (9 checks).
-- **MCP Tool Protocol Compatibility**: All 59 manifest tools (57 canonical + 2 deprecated) remain fully functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.js`, and are not part of the 57.
+- **MCP Tool Protocol Compatibility**: All 60 manifest tools (58 canonical + 2 deprecated) remain fully functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.js`, and are not part of the 58.
 - **Stable Bridge Gateway**: Untouched. Local LLM Proxy Gateway, bridge servers, and Bridge Router logic were preserved without modifications.
 - **Token Savings Telemetry**: Active for what it measures: every tool call is recorded in `~/.konoha/konoha.db` with returned bytes and bytes saved. The `input_tokens`, `output_tokens`, and `cached_tokens` columns exist on `tool_calls` but nothing populates them, so Konoha cannot report its own prompt-cache hit rate.
 
@@ -431,13 +431,13 @@ The dispatch prompt ceiling is `PROMPT_CEILING_BYTES = 8000`. A genin task block
 |---|---|---|
 | Delegation envelope (@genin, 1 bound skill, before fixes) | — | **628** |
 | Sannin `delegate` response (3 samples) | 2,970 / 3,079 / 2,873 | 855 / 885 / 831 |
-| Canonical `tools/list` (57 tools) | 31,516 | **7,207** |
+| Canonical `tools/list` (58 tools) | 31,756 | **7,006** |
 
 ### 13.4 Defects this baseline exposed
 
 | ID | Defect | Measured impact |
 |---|---|---|
-| F1 | `tools/list` ships all 57 schemas every session | 7,207 tokens fixed cost per client session |
+| F1 | `tools/list` ships all 58 schemas every session | 7,006 tokens fixed cost per client session |
 | F2 | Dispatch prompt boilerplate duplicated per agent | 58–64% of each prompt |
 | F3 | `dispatch.js` sets `tool_block` (~2.1–2.5 KB) that the child regenerates identically | ~550–620 tokens per delegated turn |
 | F4 | Delegation recall returned `flow_skill` bookkeeping rows | 3 of 3 recall slots wasted in the sample envelope |
@@ -468,7 +468,7 @@ Measured with `tests/test_token_budget_gate.js` and `tests/test_shared_context_l
 
 | Item | Before | After | Gate |
 |---|---|---|---|
-| `tools/list` serialized | 31,516 B / 7,207 tok | +2,530 B / +609 tok for `diagram_export` (57 tools) | `test_token_budget_gate.js` |
+| `tools/list` serialized | 31,756 B / 7,006 tok | +2,530 B / +609 tok for `diagram_export` (58 tools) | `test_token_budget_gate.js` |
 | Dispatch payload `tool_block` | 2,107–2,509 B per delegated turn | 0 (child regenerates it) | `test_token_budget_gate.js` |
 | Soul tenets in envelope | `[object Object] · [object Object]` | `name: summary` | `test_token_budget_gate.js` |
 | Recall noise rows (`flow_skill`, checkpoint, progress) | up to 3 of the returned rows | excluded at SQL level | `test_token_budget_gate.js` |

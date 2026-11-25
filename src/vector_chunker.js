@@ -1,16 +1,7 @@
 'use strict';
 
 /**
- * Compiled-output shim. Implementation lives in `src/vector_chunker.ts`.
+ * Compiled-output shim for src/vector_chunker.ts.
+ * Edit the TypeScript source and run `pnpm build:ts`.
  */
-let compiled;
-try {
-  compiled = require('../dist/vector_chunker');
-} catch (err) {
-  if (err && err.code === 'MODULE_NOT_FOUND') {
-    throw new Error('Compiled TypeScript output is missing: dist/vector_chunker.js. Run `pnpm build:ts`.');
-  }
-  throw err;
-}
-
-module.exports = compiled;
+module.exports = require('../dist/vector_chunker');

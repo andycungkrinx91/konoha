@@ -23,7 +23,7 @@ const DEFAULT_AGENT_KEYWORDS = [
   ['genin', 'Understand codebase, trace flows, map dependencies, explore, code path, call graph, usage', ['genin-skill']],
   ['kage', 'Architecture decisions, security review, deep analysis, security audit, architecture, scalability, risk', ['kage-skill']],
   ['chunin', 'External research, documentation, best practices, web search, evidence, synthesis, research, citation, compliance', ['chunin-skill']],
-  ['jonin', 'UI design, frontend components, styling, SvelteKit, Next.js, Tailwind, landing page, responsive, component, page, dashboard', ['jonin-skill']],
+  ['jonin', 'UI design, frontend components, styling, SvelteKit, Next.js, Tailwind, landing page, responsive, component, page, dashboard, ecommerce, storefront, shop, catalog, website', ['jonin-skill']],
   ['anbu', 'Backend logic, bug fixing, DevOps, infrastructure, CI/CD, debugging, API endpoint, middleware, deploy, docker, kubernetes', ['anbu-skill']],
   ['tokubetsu-jonin', 'Technical writing, README, API docs, runbooks, onboarding, write, readme, api spec, technical guide, prd', ['tokubetsu-jonin-skill']],
 ];

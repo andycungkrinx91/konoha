@@ -36,20 +36,22 @@ function ok(name, cond, detail) {
 async function runTests() {
   console.log('Running test_ui_cross_platform_lifecycle tests...');
 
-  const cliSource = fs.readFileSync(path.resolve(__dirname, '..', 'bin', 'cli.js'), 'utf8') +
-    fs.readFileSync(path.resolve(__dirname, '..', 'bin', 'lib', 'ui_commands.js'), 'utf8') +
-    (fs.existsSync(path.resolve(__dirname, '..', 'bin', 'lib', 'ui_build.js'))
-      ? fs.readFileSync(path.resolve(__dirname, '..', 'bin', 'lib', 'ui_build.js'), 'utf8')
-      : '');
+  const readImpl = (...segs) => {
+    const jsPath = path.resolve(__dirname, '..', ...segs);
+    const tsPath = jsPath.replace(/\.js$/, '.ts');
+    const p = fs.existsSync(tsPath) ? tsPath : jsPath;
+    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
+  };
+  const cliSource = readImpl('bin', 'cli.js') +
+    readImpl('bin', 'lib', 'ui_commands.js') +
+    readImpl('bin', 'lib', 'ui_build.js');
   const deployUtils = require('../src/deploy_utils');
-  // Static file serving moved to src/web/static_files.js when web_server.js was divided
+  // Static file serving moved to src/web/static_files.ts when web_server was divided
   // under the line cap, so the serving logic is read from whichever module owns it.
   const webServerSource = [
-    path.resolve(__dirname, '..', 'src', 'web_server.js'),
-    path.resolve(__dirname, '..', 'src', 'web', 'static_files.js')
-  ]
-    .map((file) => fs.readFileSync(file, 'utf8'))
-    .join('\n');
+    readImpl('src', 'web_server.js'),
+    readImpl('src', 'web', 'static_files.ts')
+  ].join('\n');
 
   // openUrlInBrowser on Windows
   ok(
@@ -68,7 +70,7 @@ async function runTests() {
   );
   ok(
     'cmdUiStart probes the port before binding (single-instance guard)',
-    cliSource.includes('async function assertSingleInstance(port, host)') &&
+    /async function assertSingleInstance\(port(?::\s*number)?,\s*host(?::\s*string)?\)/.test(cliSource) &&
     cliSource.includes('if (await checkPortActive(port))')
   );
 
@@ -111,7 +113,7 @@ async function runTests() {
     'resolveWebUiDir supports konoha, Konoha, and konohagakure candidates',
     typeof deployUtils.resolveWebUiDir === 'function'
   );
-  const deployUtilsSource = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'deploy_utils.js'), 'utf8');
+  const deployUtilsSource = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'deploy_utils.ts'), 'utf8');
   ok(
     'deployUtils candidates include konoha and konohagakure',
     deployUtilsSource.includes('path.join(globalRoot, "konoha", "apps", "web")') &&
@@ -131,7 +133,7 @@ async function runTests() {
   // Windows SIGBREAK support in foreground mode
   ok(
     'ui_commands.js hooks SIGBREAK on Windows in cmdWebForeground',
-    cliSource.includes("if (process.platform === 'win32') {\n      process.on('SIGBREAK', handleShutdown);")
+    /if \(process\.platform === 'win32'\) \{\s*process\.on\('SIGBREAK', handleShutdown\);/.test(cliSource)
   );
 
   console.log(`\nLifecycle test summary: ${passed} passed, ${failed} failed`);

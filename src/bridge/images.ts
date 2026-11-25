@@ -52,6 +52,17 @@ function extractText(content: unknown): string {
 
 // Image Extraction
 
+export interface SidecarImagePayload {
+  base64Data: string;
+  mimeType: string;
+}
+
+export interface RemoteImagePayload {
+  remoteUrl: string;
+}
+
+export type ExtractedImageItem = SidecarImagePayload | RemoteImagePayload;
+
 /**
  * Extract images from OpenAI message content-parts array.
  * Supports:
@@ -62,14 +73,14 @@ function extractText(content: unknown): string {
  * Returns array of sidecar ImageData objects: { base64Data, mimeType }
  * (JSON field names use camelCase for ConnectRPC JSON mapping)
  */
-function extractImages(ctx: unknown, content: unknown): unknown[] {
+function extractImages(ctx: unknown, content: unknown): ExtractedImageItem[] {
   const outputChannel = (ctx as { outputChannel?: OutputChannelLike } | null)?.outputChannel;
   if (!content || !Array.isArray(content)) return [];
-  const images = [];
+  const images: ExtractedImageItem[] = [];
   for (const part of content) {
     if (!part || typeof part !== 'object' || part.type !== 'image_url') continue;
-    const urlObj = part.image_url;
-    if (!urlObj || !urlObj.url) continue;
+    const urlObj = (part as { image_url?: { url?: unknown } }).image_url;
+    if (!urlObj || typeof urlObj.url !== 'string' || !urlObj.url) continue;
     const url = urlObj.url;
 
     if (url.startsWith('data:')) {
@@ -86,7 +97,7 @@ function extractImages(ctx: unknown, content: unknown): unknown[] {
           : url.slice(8);
         const data = fs.readFileSync(filePath);
         const ext = path.extname(filePath).toLowerCase();
-        const mimeMap = {
+        const mimeMap: Record<string, string> = {
           '.png': 'image/png',
           '.jpg': 'image/jpeg',
           '.jpeg': 'image/jpeg',
@@ -95,7 +106,7 @@ function extractImages(ctx: unknown, content: unknown): unknown[] {
           '.svg': 'image/svg+xml',
           '.bmp': 'image/bmp',
         };
-        images.push({ base64Data: data.toString('base64'), mimeType: (mimeMap as Record<string, string>)[ext] || 'image/png' });
+        images.push({ base64Data: data.toString('base64'), mimeType: mimeMap[ext] || 'image/png' });
       } catch (e) {
         if (outputChannel) outputChannel.appendLine(`Failed to read image file: ${message(e)}`);
       }
@@ -107,9 +118,15 @@ function extractImages(ctx: unknown, content: unknown): unknown[] {
   return images;
 }
 
-async function resolveImagePayload(ctx: unknown, img: Record<string, unknown>): Promise<unknown> {
+async function resolveImagePayload(
+  ctx: unknown,
+  img: ExtractedImageItem | null | undefined
+): Promise<SidecarImagePayload | null> {
   const outputChannel = (ctx as { outputChannel?: OutputChannelLike } | null)?.outputChannel;
-  if (!img.remoteUrl) return img;
+  if (!img) return null;
+  if (!('remoteUrl' in img) || !img.remoteUrl) {
+    return 'base64Data' in img ? img : null;
+  }
   try {
     return await fetchImageAsBase64(String(img.remoteUrl));
   } catch (e) {
@@ -122,15 +139,16 @@ async function resolveImagePayload(ctx: unknown, img: Record<string, unknown>): 
  * Extract all images from all messages in a conversation.
  * Returns array of ImageData objects ready for the sidecar.
  */
-async function extractAllImages(ctx: unknown, messages: unknown): Promise<unknown[]> {
-  const allImages: unknown[] = [];
+async function extractAllImages(ctx: unknown, messages: unknown): Promise<SidecarImagePayload[]> {
+  const allImages: SidecarImagePayload[] = [];
   const list = Array.isArray(messages) ? messages : [];
   for (const rawMsg of list) {
+    if (!rawMsg || typeof rawMsg !== 'object') continue;
     const msg = rawMsg as Record<string, unknown>;
     if (msg.role !== 'user') continue;
     const images = extractImages(ctx, msg.content);
     for (const img of images) {
-      const resolved = await resolveImagePayload(ctx, img as Record<string, unknown>);
+      const resolved = await resolveImagePayload(ctx, img);
       if (resolved) allImages.push(resolved);
     }
   }
@@ -141,7 +159,7 @@ async function extractAllImages(ctx: unknown, messages: unknown): Promise<unknow
  * Fetch a remote image URL and return as { base64Data, mimeType }.
  * Uses Node's built-in https/http modules.
  */
-function fetchImageAsBase64(url: string): Promise<unknown> {
+function fetchImageAsBase64(url: string): Promise<SidecarImagePayload> {
   return new Promise((resolve, reject) => {
     const mod = url.startsWith('https') ? https : http;
     const req = mod.get(url, { timeout: 15000 }, (res) => {

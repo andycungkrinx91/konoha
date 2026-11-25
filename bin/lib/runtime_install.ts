@@ -312,9 +312,9 @@ function readBuildMeta(dir: string): BuildMeta {
   return { ok: true, version, builtAt: typeof raw.builtAt === 'string' ? raw.builtAt : null };
 }
 
-function readBuildVersion(dir: string): string {
+function readBuildVersion(dir: string): string | null {
   const meta = readBuildMeta(dir);
-  return meta.ok ? String(meta.version ?? '') : '';
+  return meta.ok && meta.version ? meta.version : null;
 }
 
 function defaultWebBuildCandidates(sourceRoot: string): string[] {

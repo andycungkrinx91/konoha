@@ -113,7 +113,7 @@ test('missing cache reporting is null, never a fabricated zero', () => {
 });
 
 test('bridge no longer hardcodes zero usage', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.ts'), 'utf8');
   assert.ok(
     !src.includes('usage: { input_tokens: 0, output_tokens: 0 }'),
     'fabricated zero usage must not be reintroduced'
@@ -197,7 +197,7 @@ test('stream usage carries provider counts in message_delta and omits when unrep
 console.log('prefix stability');
 
 test('tool order from the caller is preserved (no behaviour perturbation)', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.ts'), 'utf8');
   assert.ok(
     !/openAiPayload\.tools = sortToolsStable/.test(src),
     'tools must not be reordered: order can affect model tool selection'
@@ -294,19 +294,19 @@ test('session budget reports exhaustion', () => {
 console.log('streaming usage path');
 
 test('SSE stream usage is captured into the anthropic response', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.ts'), 'utf8');
   assert.ok(
-    src.includes('streamUsage = chunk.usage'),
+    /streamUsage(?:Obj)? = chunk\.usage/.test(src),
     'coalesce loop must capture usage-bearing chunks'
   );
   assert.ok(
-    src.includes('if (streamUsage) openAiResp.usage = streamUsage;'),
+    /if \(streamUsage(?:Obj)?\) openAiResp\.usage = streamUsage(?:Obj)?;/.test(src),
     'captured usage must be attached to the coalesced response'
   );
 });
 
 test('every stream message_start carries usage', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.ts'), 'utf8');
   const emitters = src.match(/type: 'message_start', message:/g) || [];
   assert.ok(emitters.length >= 2, 'expected both stream entry points to emit message_start');
   const bare = src.match(/type: 'message_start', message: \{[^}]*stop_reason: null \}/g) || [];
@@ -316,10 +316,10 @@ test('every stream message_start carries usage', () => {
 console.log('request size guards');
 
 test('oversized bodies are rejected from Content-Length before buffering', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.js'), 'utf8');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'bridge', 'gateway_adapters.ts'), 'utf8');
   assert.ok(src.includes('function rejectOversizedByHeader'), 'header guard must exist');
   const headerCall = src.indexOf('rejectOversizedByHeader(req, res');
-  const readCall = src.indexOf('await readBody(req, LIMITS.MAX_BODY_BYTES)');
+  const readCall = src.indexOf('gatewayRouter.readBody(req, maxBodyBytes)');
   assert.ok(headerCall > 0, 'header guard must be invoked');
   assert.ok(headerCall < readCall, 'header guard must run before readBody buffers the body');
 });

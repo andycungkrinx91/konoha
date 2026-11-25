@@ -177,6 +177,19 @@
           toast.error('Session refresh failed: ' + (err instanceof Error ? err.message : String(err)));
         }
       });
+      const forwardSdlcEvent = (eventName: string) => (e: MessageEvent) => {
+        try {
+          const payload = e.data ? JSON.parse(e.data) : {};
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(new CustomEvent('konoha:sdlc-updated', { detail: { event: eventName, ...payload } }));
+          }
+        } catch (err) {
+          console.error(`[Layout SSE] Malformed ${eventName} payload:`, err);
+          toast.error('Malformed SDLC task update event received');
+        }
+      };
+      eventSource.addEventListener('sdlc_tasks_updated', forwardSdlcEvent('sdlc_tasks_updated'));
+      eventSource.addEventListener('sdlc_updated', forwardSdlcEvent('sdlc_updated'));
     } catch (err) {
       console.error('[Layout SSE] Failed to initialize event stream:', err);
       uiState.isConnected = false;

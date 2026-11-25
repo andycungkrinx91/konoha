@@ -30,8 +30,8 @@ const PURE_MIGRATE_PATHS = [
   'bin/commands/migrate.js',
   'bin/commands/init_migration.js',
   'bin/lib/install_lifecycle.js',
-  'src/migrate.js',
-  'src/web/controllers/skills_controller.js'
+  'src/migrate.ts',
+  'src/web/controllers/skills_controller.ts'
 ];
 
 // Files that also drive package-manager / build / daemon subprocesses, which
@@ -40,7 +40,7 @@ const MIXED_PATHS = [
   'bin/commands/upgrade.js',
   'bin/commands/doctor_services.js',
   'bin/lib/runtime_lifecycle.js',
-  'src/skill_manager.js'
+  'src/skill_manager.ts'
 ];
 
 // `conn.exec(...)` is SQLite, so `exec` only counts as a bare call.

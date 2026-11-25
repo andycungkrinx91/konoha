@@ -116,9 +116,19 @@
                 <td class="py-2 px-3 font-mono">{task.tool || 'sannin'}</td>
                 <td class="py-2 px-3 font-mono">{task.workflow || task.phase || 'sdlc'}</td>
                 <td class="py-2 px-3">
-                  <span class="px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-bold border uppercase" style="border-color: {tTone}; color: {tTone};">
-                    {task.execution_status || task.status}
-                  </span>
+                  {#if (task.execution_status || task.status) === 'pending_plan_approval' || (task.execution_status || task.status) === 'pending_human_signoff'}
+                    <a
+                      href="/tasks?review={encodeURIComponent(String(task.id))}"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-bold border uppercase hover:underline"
+                      style="border-color: {tTone}; color: {tTone};"
+                    >
+                      {task.execution_status || task.status}
+                    </a>
+                  {:else}
+                    <span class="px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-bold border uppercase" style="border-color: {tTone}; color: {tTone};">
+                      {task.execution_status || task.status}
+                    </span>
+                  {/if}
                 </td>
                 <td class="py-2 px-3 font-mono">{formatDuration(task.duration_ms)}</td>
                 <td class="py-2 px-3 font-mono text-[11px] truncate max-w-[260px]" style="color: var(--color-text-muted);">{task.evidence || 'Verified runtime telemetry'}</td>

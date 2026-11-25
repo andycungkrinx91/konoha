@@ -330,10 +330,10 @@ async function run() {
     assert.ok(finalStatus.history.some(h => h.phase === 'synthesize' && h.agent === 'sannin'), 'History must record synthesize phase');
 
     // Verify static AST/text phase literals in src/mcp/workflow.js (and modules) against WORKFLOW_PHASES
-    const workflowJsPath = path.resolve(__dirname, '../src/mcp/workflow.js');
+    const workflowJsPath = path.resolve(__dirname, '../src/mcp/workflow.ts');
     let workflowSrc = fs.readFileSync(workflowJsPath, 'utf8');
     const workflowDir = path.dirname(workflowJsPath);
-    for (const sub of ['workflow_runner.js', 'workflow_completion.js']) {
+    for (const sub of ['workflow_runner.ts', 'workflow_completion.ts']) {
       const subPath = path.join(workflowDir, sub);
       if (fs.existsSync(subPath)) {
         workflowSrc += '\n' + fs.readFileSync(subPath, 'utf8');

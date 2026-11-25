@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(root, 'src', 'telegram', 'poller.js'), 'utf8');
+const src = fs.readFileSync(path.join(root, 'src', 'telegram', 'poller.ts'), 'utf8');
 
 let passed = 0;
 let failed = 0;

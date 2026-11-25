@@ -1,0 +1,544 @@
+'use strict';
+
+import * as path from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { getCanonicalAgentNames, normalizeAgentName } from '../canonical_agents';
+import runtimeState = require('./runtime_state');
+import clientDetection = require('./client_detection');
+import skillsMod = require('./skills');
+import antiSlop = require('./anti_slop');
+import buildSpec = require('./build_spec');
+import workflowMod = require('./workflow');
+import webSearchMod = require('./web_search');
+import aiDetectorMod = require('./ai_detector');
+import docsAiDetectorMod = require('./docs_ai_detector');
+import memoryReporting = require('./memory_reporting');
+import fileToolsRouter = require('../file_tools_router');
+import graphDispatch = require('./workflow_graph_dispatch');
+
+type AnyRec = Record<string, unknown>;
+type MemRecord = Record<string, unknown> & {
+  id?: unknown; agent_name?: unknown; memory_type?: unknown; domain?: unknown;
+  verification_status?: unknown; lifecycle_status?: unknown; confidence?: unknown;
+  source_type?: unknown; source_ref?: unknown; title?: unknown; content?: unknown;
+  updated_at?: unknown;
+};
+
+/** Coerce a possibly-unknown dispatch arg to string|null without changing values. */
+function _str(v: unknown): string | null {
+  return v === undefined || v === null ? null : String(v);
+}
+
+const { findSkill, listSkills, getSkill, useSkills, optimizeReport } = skillsMod;
+const { runAntiSlopAudit } = antiSlop;
+const { buildFromSource, buildFromText } = buildSpec;
+const { getResolvedTaskDir, runSannin } = workflowMod;
+const { runWebSearch } = webSearchMod;
+const { runWebsiteAiDetector, runWebsiteAiDetectorSync } = aiDetectorMod;
+const { runDocsAiDetector, runDocsAiDetectorSync } = docsAiDetectorMod;
+const {
+  getProjectContext,
+  saveProjectContext,
+  queryProjectMemory,
+  runMcpAgent,
+  runMcpAgentAsync,
+  reportFromAgent,
+  reportFromAgentAsync
+} = memoryReporting;
+
+const { BOUNDED_FILE_TOOL_NAMES } = fileToolsRouter;
+const FILE_TOOLS = new Set(BOUNDED_FILE_TOOL_NAMES);
+
+/**
+ * Tools whose real work is the async LangGraph workflow. They only produce
+ * gates, pickers, confidence and the Akatsuki pre-gate on `executeTool`; the
+ * sync `executeToolSync` path returns routing metadata alone. Every MCP
+ * transport must therefore await `executeTool` for these names.
+ */
+const { WORKFLOW_GRAPH_TOOLS, dispatchWorkflowGraphAsync: _dispatchWorkflowGraphAsync } = graphDispatch;
+
+
+function _wrapDeprecatedWarning(raw: unknown, oldName: string, newName: string): string {
+  try {
+    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    if (typeof parsed === 'object' && parsed !== null) {
+      return JSON.stringify({
+        _warning: `${oldName} is deprecated and will be removed in a future release. Please use ${newName} instead.`,
+        deprecated: true,
+        replaced_by: newName,
+        ...parsed,
+      });
+    }
+  } catch (_) {
+    /* fallback to raw on parse error */
+  }
+  return raw as string;
+}
+
+/**
+ * Konoha MCP Subsystem - Tool Dispatch Router
+ * Extracted from server.js as part of modularization refactor (Phase 7)
+ */
+
+function annotateWorkflowFileHint(text: string): string {
+  return text;
+}
+
+function boundPersonaMemories(mems: unknown): MemRecord[] {
+  return ((mems as MemRecord[]) || []).map((m) => ({
+    id: m.id,
+    agent_name: m.agent_name,
+    memory_type: m.memory_type,
+    domain: m.domain || 'persona',
+    verification_status: m.verification_status || 'confirmed',
+    lifecycle_status: m.lifecycle_status || 'active',
+    confidence: m.confidence ?? 1.0,
+    source_type: m.source_type || 'agent',
+    source_ref: m.source_ref || '',
+    title: m.title,
+    content: m.content && String(m.content).length > 300 ? String(m.content).substring(0, 300) + '...' : m.content,
+    updated_at: m.updated_at
+  }));
+}
+
+function _dispatchFileTool(toolName: string, args: AnyRec): string | null {
+  if (!FILE_TOOLS.has(toolName)) return null;
+  const router = require('../file_tools_router') as typeof import('../file_tools_router');
+  const { text } = router.dispatchTool(toolName, args || {});
+  try {
+    const retBytes = Buffer.byteLength(text || '', 'utf8');
+    const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
+    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes);
+  } catch (_) {
+    // Best-effort savings logging
+  }
+  return annotateWorkflowFileHint(text);
+}
+
+const SKILL_READ_TOOLS = Object.freeze(['get_skill', 'use_skills', 'use_skill']);
+
+function _skillTargetNames(toolName: string, args: AnyRec): string[] {
+  if (toolName === 'get_skill') return [String(args.name || '')];
+  const raw = args.skills || args.name || args.skill || args.names;
+  if (Array.isArray(raw)) return raw.map(String);
+  if (typeof raw === 'string') return raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
+function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): string | null {
+  // Sibling skill modules accept raw unknown args; keep the dispatch surface
+  // typed while delegating per-arg validation to those modules.
+  const opt = (v: unknown): string | null => (v === undefined || v === null ? null : String(v));
+  if (toolName === 'find_skill' || toolName === 'find_skills') {
+    let keyword: unknown = args.keyword || args.keywords || args.query || args.Query || '';
+    if (Array.isArray(keyword)) keyword = keyword.join(' ');
+    const { authorizeSkillAccess, authorizationDeniedResult } = require('../skill_authorization');
+    const keyDenied = authorizeSkillAccess({ skillName: String(keyword), agentName: agent });
+    if (!keyDenied.authorized) {
+      return JSON.stringify(authorizationDeniedResult(keyDenied, String(keyword)));
+    }
+    const limit = Math.min(parseInt(String(args.limit || 3), 10), 5);
+    const compact = Boolean(args.compact);
+    const taskId = opt(args.task_id || args.taskId);
+    const flowHash = opt(args.flow_hash || args.flowHash);
+    const raw = findSkill(String(keyword), limit, agent, compact, taskId, flowHash);
+    return toolName === 'find_skills' ? _wrapDeprecatedWarning(raw, 'find_skills', 'find_skill') : raw;
+  }
+  if (SKILL_READ_TOOLS.includes(toolName)) {
+    const authz = require('../skill_authorization');
+    for (const skillName of _skillTargetNames(toolName, args)) {
+      const result = authz.authorizeSkillAccess({ skillName, agentName: agent });
+      if (!result.authorized) {
+        return JSON.stringify(authz.authorizationDeniedResult(result, skillName));
+      }
+    }
+  }
+  if (toolName === 'list_skills') {
+    return listSkills(agent, (args.fields as string[] | undefined) || null);
+  }
+  if (toolName === 'get_skill') {
+    return getSkill(String(args.name || ''), agent, {
+      tokenBudget: (args.token_budget || args.tokenBudget || args.budget || 0) as number,
+      section: opt(args.section) || undefined,
+      taskId: opt(args.task_id || args.taskId),
+      sessionId: opt(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
+      flowHash: opt(args.flow_hash || args.flowHash)
+    });
+  }
+  if (toolName === 'use_skills' || toolName === 'use_skill') {
+    const skillsArg = args.skills || args.name || args.skill || args.names;
+    return useSkills(skillsArg, agent, {
+      tokenBudget: (args.token_budget || args.tokenBudget || args.budget || 0) as number,
+      section: opt(args.section) || undefined,
+      taskId: opt(args.task_id || args.taskId),
+      sessionId: opt(args.session_id || args.sessionId) || clientDetection.getActiveSessionId(),
+      flowHash: opt(args.flow_hash || args.flowHash)
+    });
+  }
+  if (toolName === 'optimize_report') {
+    return optimizeReport(args.keyword as string | undefined, agent);
+  }
+  return null;
+}
+
+function _dispatchAkatsukiInit(args: AnyRec): string {
+  const akatsukiInit = require('../workflow/akatsuki/init');
+  const action = args.action || 'init';
+  if (action === 'status') {
+    const { getLabStatus, detectEngines } = require('../workflow/akatsuki/lab');
+    const detected = detectEngines();
+    const labName = args.lab_name || 'akatsuki-lab';
+    const engineStatuses = detected.available.map((e: string) => ({
+      engine: e,
+      status: getLabStatus(labName, e)
+    }));
+    return JSON.stringify({ status: 'ok', detected_engines: detected, labs: engineStatuses }, null, 2);
+  }
+  if (action === 'list_tools') {
+    const tools = akatsukiInit.listKaliTools({ query: args.query, category: args.category });
+    return JSON.stringify({ status: 'ok', count: tools.length, tools }, null, 2);
+  }
+  if (action === 'add_tool') {
+    return JSON.stringify(akatsukiInit.addTool(args.tool || args), null, 2);
+  }
+  if (action === 'remove_tool') {
+    return JSON.stringify(akatsukiInit.removeTool(args.tool_id || args.id || (args.tool && (args.tool as AnyRec).id)), null, 2);
+  }
+  return JSON.stringify(akatsukiInit.initLab(args), null, 2);
+}
+
+function _resolveFlowHash(args: AnyRec, taskDir: unknown): string | null {
+  let flowHash = args.flow_hash || args.flowHash || null;
+  const taskId = args.task_id || args.taskId || (taskDir ? path.basename(String(taskDir)) : null);
+  if (!flowHash && taskId) {
+    try {
+      const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager');
+      const t = sdlcManager.getTask(taskId as string);
+      if (t?.evidence) {
+        const ev = typeof t.evidence === 'string' ? JSON.parse(t.evidence) : t.evidence;
+        if ((ev as AnyRec)?.flow_hash) flowHash = (ev as AnyRec).flow_hash as string;
+      }
+    } catch (_) { /* ignore */ }
+  }
+  return flowHash as string | null;
+}
+
+type AgentRunner = (agentName: string, ...args: unknown[]) => string | Promise<string>;
+
+function _dispatchAgentDelegation(
+  toolName: string,
+  args: AnyRec,
+  callerIdentity: string,
+  agentRunner: AgentRunner = runMcpAgent
+): string | Promise<string> | null {
+  if (toolName === 'akatsuki') {
+    const akatsukiExplicitLab = Boolean(
+      args.workflow_type || args.standalone || args.authorized !== undefined || args.execute_workflow || args.run_workflow
+    );
+    if (akatsukiExplicitLab) {
+      const { dispatchAkatsuki } = require('../workflow/akatsuki/workflows');
+      // Caller identity comes from the trusted dispatch context, never from the
+      // requested target: toolName === 'akatsuki' is what was asked for, not who asked.
+      return dispatchAkatsuki({ ...args, agentName: callerIdentity || null }) as string;
+    }
+  }
+
+  const delegatable = getCanonicalAgentNames().filter((n) => n !== 'sannin');
+  if (!delegatable.includes(normalizeAgentName(toolName))) return null;
+
+  return agentRunner(toolName, {
+    task: args.task || args.prompt || args.instructions,
+    context: args.context,
+    constraints: args.constraints,
+    skills: args.skills,
+    tasteDials: args.taste_dials || args.tasteDials,
+    projectPath: args.project_path || runtimeState.getWorkspaceRoot(),
+    taskDir: args.task_dir,
+    sessionId: args.session_id || args.sessionId,
+    flowHash: _resolveFlowHash(args, args.task_dir),
+    taskId: args.task_id || args.taskId || null,
+    client: args.client || null,
+    worktree: args.worktree || args.worktree_path || null
+  });
+}
+
+function _dispatchWorkflowCore(toolName: string, args: AnyRec, agent: string): string | null {
+  if (toolName === 'build_with_image_design' || toolName === 'build_from_source') {
+    const { name, source_dir, framework } = args;
+    if (!name || !source_dir || !framework) {
+      return JSON.stringify({ error: 'Missing required arguments: name, source_dir, and framework are all required.' });
+    }
+    const raw = buildFromSource(name as string, source_dir as string, framework as string, agent, args.taste_dials);
+    return toolName === 'build_with_image_design' ? _wrapDeprecatedWarning(raw, 'build_with_image_design', 'build_from_source') : raw;
+  }
+  if (toolName === 'build_from_text') {
+    const { name, description, framework } = args;
+    if (!name || !description || !framework) {
+      return JSON.stringify({ error: 'Missing required arguments: name, description, and framework are all required.' });
+    }
+    return buildFromText(name as string, description as string, framework as string, agent, args.taste_dials);
+  }
+  if (toolName === 'get_resolved_task_dir') {
+    const projPath = String(args.project_path || runtimeState.getWorkspaceRoot());
+    const sessId = args.session_id || args.sessionId;
+    return JSON.stringify({ status: 'ok', task_dir: getResolvedTaskDir(_str(args.task_dir), projPath, sessId as string | undefined) });
+  }
+  if (toolName === 'sannin') {
+    const prompt = args.prompt || args.task || args.instructions;
+    const projPath = String(args.project_path || runtimeState.getWorkspaceRoot());
+    const sessId = args.session_id || args.sessionId;
+    return runSannin(prompt as string, _str(args.task_dir), projPath, sessId as string | null, args);
+  }
+  if (toolName === 'check_readiness') {
+    const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager');
+    const taskInput = args.task || args.prompt || args.description || '';
+    const projPath = args.project_path || runtimeState.getWorkspaceRoot();
+    return JSON.stringify(sdlcManager.checkReadiness(taskInput, projPath));
+  }
+  return null;
+}
+
+
+function _isReportTool(toolName: string): boolean {
+  return toolName === 'report_from_agent' || Boolean(toolName && toolName.startsWith('report_from_'));
+}
+
+function _reportInvocation(toolName: string, args: AnyRec, agent: string): AnyRec {
+  let inferredAgent = (toolName && toolName.startsWith('report_from_'))
+    ? toolName.replace('report_from_', '')
+    : (args.agent_name || agent);
+  if (inferredAgent === 'agent' || !inferredAgent) inferredAgent = args.agent_name || agent;
+  // The positional report contract has no slot for goal/plan/todos, and the
+  // drift judge needs them. The object form carries every field through.
+  return {
+    ...args,
+    agent: inferredAgent,
+    projectPath: args.project_path || args.projectPath || runtimeState.getWorkspaceRoot()
+  };
+}
+
+function _dispatchMemory(toolName: string, args: AnyRec, agent: string): string | null {
+  if (_isReportTool(toolName)) {
+    return reportFromAgent(_reportInvocation(toolName, args, agent), '') as string;
+  }
+  if (toolName === 'get_project_context') {
+    return getProjectContext(String(args.project_path || runtimeState.getWorkspaceRoot()), _str(args.session_id));
+  }
+  if (toolName === 'save_project_context') {
+    return saveProjectContext(String(args.project_path || runtimeState.getWorkspaceRoot()), String(args.context_summary || ''), args.tech_stack as Record<string, unknown> | null, _str(args.session_id));
+  }
+  if (toolName === 'query_project_memory') {
+    return queryProjectMemory(String(args.query || ''), String(args.project_path || runtimeState.getWorkspaceRoot()), _str(args.agent_name), _str(args.memory_type), parseInt(String(args.limit || 10), 10), _str(args.session_id));
+  }
+  if (toolName === 'migrate_skills') {
+    const migrateModule = require('../migrate');
+    return JSON.stringify(migrateModule.migrate_skills(args));
+  }
+  return null;
+}
+
+async function _dispatchMemoryAsync(toolName: string, args: AnyRec, agent: string): Promise<string | null> {
+  if (!_isReportTool(toolName)) return null;
+  return reportFromAgentAsync(_reportInvocation(toolName, args, agent), '');
+}
+
+const { dispatchPersonaMemory } = require('./persona_memory_dispatch') as typeof import('./persona_memory_dispatch');
+
+function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: string): string | null {
+  if (toolName === 'get_task_evidence' || toolName === 'get_slop_findings') {
+    const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager');
+    const taskId = args.task_id || args.id || (args.task_dir ? path.basename(String(args.task_dir)) : null);
+    if (!taskId) return JSON.stringify({ error: 'Missing required argument: task_id' });
+    const task = sdlcManager.getTask(taskId as string);
+    if (!task) return JSON.stringify({ error: `Task not found: ${taskId}` });
+    if (toolName === 'get_task_evidence') {
+      const ev = task.evidence || {};
+      return JSON.stringify({
+        task_id: task.id,
+        status: task.status,
+        evidence: ev,
+        total_reports: Object.keys(ev).length,
+        updated_at: task.updated_at
+      });
+    }
+    return JSON.stringify({ task_id: task.id, status: task.status, slop_result: task.slop_result || {}, slop_cycles: task.slop_cycles || 0, updated_at: task.updated_at });
+  }
+  if (toolName === 'anti_slop') {
+    return runAntiSlopAudit(args, agent);
+  }
+  if (toolName === 'website_ai_detector') {
+    const target = args.target || args.path || args.url || args.site;
+    if (!target) return JSON.stringify({ error: 'Missing required argument: target (site directory path or http(s) URL)' });
+    const syncRes = runWebsiteAiDetectorSync(String(target), agent);
+    if (syncRes !== null) return syncRes;
+    const serverJsPath = path.resolve(__dirname, '..', 'server.js');
+    const res = spawnSync(process.execPath, [serverJsPath, '--tool', 'website_ai_detector', JSON.stringify({ target: String(target) })], {
+      encoding: 'utf-8', timeout: 30000, maxBuffer: 10 * 1024 * 1024
+    });
+    if (res.error) return JSON.stringify({ error: res.error.message || String(res.error) });
+    return (res.stdout || '').trim() || (res.stderr || '').trim() || JSON.stringify({ status: 'error', message: 'No output from website_ai_detector' });
+  }
+  if (toolName === 'docs_ai_detector') {
+    const target = args.file_path || args.target || args.path || args.file;
+    if (!target) return JSON.stringify({ error: 'Missing required argument: file_path (document file path)' });
+    return runDocsAiDetectorSync(String(target), agent);
+  }
+  return null;
+}
+
+function _executeToolInternal(toolName: string, args: AnyRec, agent: string): string {
+  const fileRes = _dispatchFileTool(toolName, args);
+  if (fileRes !== null) return fileRes;
+
+  const skillsRes = _dispatchSkillsTool(toolName, args, agent);
+  if (skillsRes !== null) return skillsRes;
+
+  const wfRes = _dispatchWorkflowCore(toolName, args, agent);
+  if (wfRes !== null) return wfRes;
+
+  if (toolName === 'akatsuki_init') {
+    return _dispatchAkatsukiInit(args);
+  }
+
+  const agentRes = _dispatchAgentDelegation(toolName, args, agent);
+  if (agentRes !== null && typeof agentRes === 'string') return agentRes;
+  if (agentRes !== null) throw new Error('sync delegation returned a promise');
+
+  const memRes = _dispatchMemory(toolName, args, agent);
+  if (memRes !== null) return memRes;
+
+  const personaRes = dispatchPersonaMemory(toolName, args, agent, boundPersonaMemories);
+  if (personaRes !== null) return personaRes;
+
+  const auditRes = _dispatchAuditAndDetectors(toolName, args, agent);
+  if (auditRes !== null) return auditRes;
+
+  return JSON.stringify({ error: `Unknown tool: ${toolName}` });
+}
+
+/**
+ * Identity resolution rule: an active @genin session is pinned to strict
+ * read-only mode even if args override agent; otherwise an explicit agent
+ * is respected and detection applies when no agent was supplied.
+ */
+const {
+  checkGeninToolAccess,
+  applyGeninCodeIndexBounds,
+  resolveAgentIdentity
+} = require('./genin_guard') as typeof import('./genin_guard');
+
+function _resolveAgentIdentity(args: AnyRec): string {
+  return resolveAgentIdentity(args, clientDetection.detectActiveAgent);
+}
+
+function executeToolSync(toolName: string, args: AnyRec = {}): string {
+  const agent = _resolveAgentIdentity(args);
+  const geninCheck = checkGeninToolAccess(toolName, args, () => agent);
+  if (!geninCheck.allowed) {
+    return JSON.stringify({ error: geninCheck.error });
+  }
+  const boundedArgs = applyGeninCodeIndexBounds(toolName, args, agent);
+  if (toolName.startsWith('code_')) {
+    return require('../file_tools_router').dispatchTool(toolName, boundedArgs).text;
+  }
+
+  if (['web_search', 'document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export', 'animation_export'].includes(toolName)) {
+    const serverJsPath = path.resolve(__dirname, '..', 'server.js');
+    const res = spawnSync(process.execPath, [serverJsPath, '--tool', toolName, JSON.stringify(args || {})], {
+      encoding: 'utf-8',
+      timeout: 60000,
+      maxBuffer: 15 * 1024 * 1024, env: { ...process.env, KONOHA_DISPATCH_AGENT: agent || 'none' }
+    });
+    if (res.error) return JSON.stringify({ error: res.error.message || String(res.error) });
+    return (res.stdout || '').trim() || (res.stderr || '').trim() || JSON.stringify({ status: 'error', message: `No output from ${toolName}` });
+  }
+
+  return _executeToolInternal(toolName, args, agent);
+}
+
+async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: string): Promise<string | null> {
+  if (toolName === 'web_search') {
+    const query = String(args.query || '');
+    const numResults = Math.min(Math.max(parseInt(String(args.num_results || 5), 10), 1), 50);
+    const searchDepth = ['standard', 'deep'].includes(String(args.search_depth)) ? String(args.search_depth) : 'standard';
+    const excludeUrls = Array.isArray(args.exclude_urls) ? (args.exclude_urls as string[]) : undefined;
+    return await runWebSearch(query, numResults, searchDepth, agent, { excludeUrls });
+  }
+  const docEngineMethod = {
+    document_create: 'documentCreate',
+    spreadsheet_create: 'spreadsheetCreate',
+    presentation_create: 'presentationCreate',
+    diagram_create: 'diagramCreate',
+    diagram_export: 'diagramExport',
+    animation_export: 'animationExport'
+  }[toolName];
+  if (docEngineMethod) {
+    const docEngine = require('../workflow/tokubetsu-scribe/document_engine');
+    return JSON.stringify(await docEngine[docEngineMethod](args));
+  }
+  if (toolName === 'website_ai_detector') {
+    const target = args.target || args.path || args.url || args.site;
+    if (!target) return JSON.stringify({ error: 'Missing required argument: target (site directory path or http(s) URL)' });
+    return await runWebsiteAiDetector(String(target), agent);
+  }
+  if (toolName === 'docs_ai_detector') {
+    const target = args.file_path || args.target || args.path || args.file;
+    if (!target) return JSON.stringify({ error: 'Missing required argument: file_path (document file path)' });
+    return await runDocsAiDetector(String(target), agent);
+  }
+  return null;
+}
+
+async function executeTool(toolName: string, args: AnyRec = {}): Promise<string> {
+  const agent = _resolveAgentIdentity(args);
+  const geninCheck = checkGeninToolAccess(toolName, args, () => agent);
+  if (!geninCheck.allowed) {
+    return JSON.stringify({ error: geninCheck.error });
+  }
+  const boundedArgs: AnyRec = applyGeninCodeIndexBounds(toolName, args, agent) as AnyRec;
+  if (toolName.startsWith('code_')) {
+    const dispatched = await require('../file_tools_router').dispatchToolAsync(toolName, boundedArgs);
+    return dispatched.text;
+  }
+
+  const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, agent);
+  if (heavyRes !== null) return heavyRes;
+
+  const graphRes = await _dispatchWorkflowGraphAsync(toolName, boundedArgs, agent);
+  if (graphRes !== null) {
+    return typeof graphRes === 'object' ? JSON.stringify(graphRes) : graphRes as string;
+  }
+
+  const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync);
+  if (delegationRes !== null) {
+    return typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string;
+  }
+
+  const memoryRes = await _dispatchMemoryAsync(toolName, boundedArgs, agent);
+  if (memoryRes !== null) return memoryRes;
+
+  const res = _executeToolInternal(toolName, boundedArgs, agent);
+  if (typeof res === 'object' && res !== null) {
+    return JSON.stringify(res);
+  }
+  return res;
+}
+
+function validateManifestArguments(toolName: string, args: AnyRec): AnyRec {
+  const fileTools = require('../file_tools_router');
+  const normalized = fileTools.normalizeToolArguments(toolName, args);
+  for (const k of Object.keys(args)) {
+    delete args[k];
+  }
+  Object.assign(args, normalized);
+  fileTools.validateToolArguments(toolName, args);
+  return args;
+}
+
+module.exports = {
+  WORKFLOW_GRAPH_TOOLS,
+  _executeToolInternal,
+  executeToolSync,
+  executeTool,
+  validateManifestArguments
+};

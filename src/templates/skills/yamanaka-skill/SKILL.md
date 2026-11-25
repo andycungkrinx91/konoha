@@ -32,6 +32,7 @@ This skill provides the **Standard Operating Procedures (SOP)** for the **@yaman
 
 2. **MCP Tool Interface (`konoha.yamanaka`)**:
    - Accepts `source_mode` (`"text_to_3d" | "image_to_3d"`), `image_path` (required for `image_to_3d`), `target_polycount`, `texture_resolution` (`512 | 1024 | 2048 | 4096`), and `compute` (`"auto" | "gpu" | "cpu"`). Internal LangGraph workflow (`src/workflow/yamanaka/graph.js`) also supports `dsl_direct` and `refine_3d` (`refineMode`), `profile` (`production_pbr | realistic | premium_stylized | draft`), and `quality_preset` (`draft | standard | high | ultra`).
+   - Internet image references come only from the independent `image_search` tool (`src/mcp/image_search.js`), which queries DuckDuckGo Images in the mandated format (`?q=<query>&iar=images&iaf=license%3AShare&t=h_`). The `image_search` graph node runs it before the object brief; never use `web_search` or Chunin for image reference lookups.
 
 2. **Zero Roblox — Pure Physical Realism**:
    - Eradicate blocky R6 rigs, flat-color PBR clamps (`metalness <= 0.25`, `roughness 0.55..0.75`), and primitive cubes.

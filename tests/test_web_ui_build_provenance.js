@@ -50,7 +50,7 @@ function captureLog(fn) {
   process.stdout.write = (chunk) => { lines.push(String(chunk)); return true; };
   try {
     const value = fn();
-    return { value, output: lines.join('') };
+    return { value, output: lines.join('').replace(/\x1B\[[0-9;]*m/g, '') };
   } finally {
     process.stdout.write = original;
   }

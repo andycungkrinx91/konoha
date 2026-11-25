@@ -10,7 +10,7 @@ const VECTOR_SLAB_MAX_CHUNKS_PER_ROOT = 16384;
 const VECTOR_SLAB_MAX_BYTES = 64 * 1024 * 1024;
 const VECTOR_SCAN_PAGE_SIZE = 2048;
 
-interface VectorSlabMeta {
+export interface VectorSlabMeta {
   chunkId: unknown;
   fileId: unknown;
   relPath: unknown;
@@ -26,7 +26,7 @@ interface VectorSlabMeta {
   body: unknown;
 }
 
-interface VectorSlab {
+export interface VectorSlab {
   model: unknown;
   dim: number;
   count: number;
@@ -35,7 +35,7 @@ interface VectorSlab {
   estimatedBytes: number;
 }
 
-interface ScoredCandidate extends VectorSlabMeta {
+export interface ScoredCandidate extends VectorSlabMeta {
   score: number;
 }
 
@@ -48,12 +48,37 @@ interface VectorRow {
   end_line: unknown;
   chunk_kind: unknown;
   body: unknown;
-  embedding: any;
+  embedding: Buffer | Uint8Array;
   symbol_name?: string;
   content_kind?: string;
   content_hash?: string;
   parser_version?: string;
   metrics_json?: string;
+}
+
+export interface VectorCacheStatementLike {
+  all: (...params: unknown[]) => Record<string, unknown>[];
+  get: (...params: unknown[]) => Record<string, unknown> | undefined;
+}
+
+export interface VectorCacheConnLike {
+  prepare: (sql: string) => VectorCacheStatementLike;
+}
+
+export interface ExcludeSetLike {
+  has: (value: unknown) => boolean;
+}
+
+export interface VectorSearchOptions {
+  maxRoots?: number;
+  maxChunksPerRoot?: number;
+  maxCacheBytes?: number;
+  pageSize?: number;
+  excludeFileIds?: ExcludeSetLike | null;
+  contentKind?: string | null;
+  model?: unknown;
+  limit?: number;
+  [key: string]: unknown;
 }
 
 const vectorSlabs = new Map<string, VectorSlab>();
@@ -87,12 +112,34 @@ function evictIfNeeded(incomingBytes: number, maxRoots: number, maxBytes: number
   }
 }
 
-function buildSlabFromRows(rows: VectorRow[], model: unknown): VectorSlab {
-  const valid = [];
+function toVectorRow(r: Record<string, unknown>): VectorRow | null {
+  const emb = r.embedding;
+  if (!(emb instanceof Uint8Array)) return null;
+  return {
+    chunk_id: r.chunk_id,
+    file_id: r.file_id,
+    rel_path: r.rel_path,
+    language: r.language,
+    start_line: r.start_line,
+    end_line: r.end_line,
+    chunk_kind: r.chunk_kind,
+    body: r.body,
+    embedding: emb,
+    symbol_name: typeof r.symbol_name === 'string' ? r.symbol_name : undefined,
+    content_kind: typeof r.content_kind === 'string' ? r.content_kind : undefined,
+    content_hash: typeof r.content_hash === 'string' ? r.content_hash : undefined,
+    parser_version: typeof r.parser_version === 'string' ? r.parser_version : undefined,
+    metrics_json: typeof r.metrics_json === 'string' ? r.metrics_json : undefined
+  };
+}
+
+function buildSlabFromRows(rows: Record<string, unknown>[], model: unknown): VectorSlab {
+  const valid: VectorRow[] = [];
   let dim = 0;
-  for (const r of rows) {
-    const buf = r.embedding;
-    const byteLen = buf ? (buf.byteLength || buf.length || 0) : 0;
+  for (const rawRow of rows) {
+    const r = toVectorRow(rawRow);
+    if (!r) continue;
+    const byteLen = r.embedding.byteLength;
     if (byteLen < 16 || byteLen % 4 !== 0) continue;
     const rowDim = byteLen / 4;
     if (dim === 0) dim = rowDim;
@@ -133,10 +180,10 @@ function buildSlabFromRows(rows: VectorRow[], model: unknown): VectorSlab {
 }
 
 function getVectorSlab(
-  conn: Record<string, any>,
+  conn: VectorCacheConnLike,
   rootHash: string | null,
   model: unknown,
-  options: Record<string, unknown> = {}
+  options: VectorSearchOptions = {}
 ): VectorSlab | null {
   if (!rootHash || !model) return null;
   const maxRoots = Math.max(1, Number(options.maxRoots) || VECTOR_SLAB_MAX_ROOTS);
@@ -195,7 +242,7 @@ function pushTopCandidate(scored: ScoredCandidate[], item: ScoredCandidate, cap:
 function scoreSlabHits(
   slab: VectorSlab | null,
   unitQuery: Float32Array,
-  options: Record<string, any>,
+  options: VectorSearchOptions,
   out: ScoredCandidate[],
   cap: number
 ): void {
@@ -214,6 +261,41 @@ function scoreSlabHits(
   }
 }
 
+function _scorePagedRow(
+  r: Record<string, unknown>,
+  unitQuery: Float32Array,
+  excludeFileIds: ExcludeSetLike | null,
+  contentKind: string | null,
+  out: ScoredCandidate[],
+  cap: number
+): void {
+  const fid = r.file_id;
+  const ck = typeof r.content_kind === 'string' && r.content_kind ? r.content_kind : 'code';
+  if (excludeFileIds && excludeFileIds.has(fid)) return;
+  if (contentKind && ck !== contentKind) return;
+  const buf = r.embedding;
+  if (!(buf instanceof Uint8Array) || buf.byteLength !== unitQuery.length * 4) return;
+  const unitVec = toUnitFloat32(new Float32Array(buf.buffer, buf.byteOffset, unitQuery.length));
+  let dot = 0;
+  for (let d = 0; d < unitQuery.length; d++) dot += unitQuery[d] * unitVec[d];
+  pushTopCandidate(out, {
+    chunkId: r.chunk_id,
+    fileId: fid,
+    relPath: r.rel_path,
+    language: r.language,
+    startLine: r.start_line,
+    endLine: r.end_line,
+    chunkKind: r.chunk_kind,
+    contentKind: ck,
+    symbolName: typeof r.symbol_name === 'string' ? r.symbol_name : '',
+    contentHash: typeof r.content_hash === 'string' ? r.content_hash : '',
+    parserVersion: typeof r.parser_version === 'string' ? r.parser_version : '',
+    metricsJson: typeof r.metrics_json === 'string' ? r.metrics_json : '{}',
+    body: r.body,
+    score: dot
+  }, cap);
+}
+
 function searchPagedRoot({
   conn,
   rootHash,
@@ -223,11 +305,11 @@ function searchPagedRoot({
   out,
   cap
 }: {
-  conn: Record<string, any>;
+  conn: VectorCacheConnLike;
   rootHash: string;
   model: unknown;
   unitQuery: Float32Array;
-  options: Record<string, any>;
+  options: VectorSearchOptions;
   out: ScoredCandidate[];
   cap: number;
 }): void {
@@ -250,54 +332,28 @@ function searchPagedRoot({
   `);
 
   let cursor = 0;
-  const dimExpected = unitQuery.length;
   for (;;) {
     const rows = stmt.all(rootHash, model, cursor, pageSize);
     if (rows.length === 0) break;
     cursor = Number(rows[rows.length - 1].chunk_id);
     for (const r of rows) {
-      const fid = r.file_id;
-      const ck = r.content_kind || 'code';
-      if (excludeFileIds && excludeFileIds.has(fid)) continue;
-      if (contentKind && ck !== contentKind) continue;
-      const buf = r.embedding;
-      const byteLen = buf ? (buf.byteLength || buf.length || 0) : 0;
-      if (byteLen !== dimExpected * 4) continue;
-      const unitVec = toUnitFloat32(new Float32Array(buf.buffer, buf.byteOffset, dimExpected));
-      let dot = 0;
-      for (let d = 0; d < dimExpected; d++) dot += unitQuery[d] * unitVec[d];
-      pushTopCandidate(out, {
-        chunkId: r.chunk_id,
-        fileId: fid,
-        relPath: r.rel_path,
-        language: r.language,
-        startLine: r.start_line,
-        endLine: r.end_line,
-        chunkKind: r.chunk_kind,
-        contentKind: ck,
-        symbolName: r.symbol_name || '',
-        contentHash: r.content_hash || '',
-        parserVersion: r.parser_version || '',
-        metricsJson: r.metrics_json || '{}',
-        body: r.body,
-        score: dot
-      }, cap);
+      _scorePagedRow(r, unitQuery, excludeFileIds, contentKind, out, cap);
     }
     if (rows.length < pageSize) break;
   }
 }
 
 function searchVectorCandidates(
-  conn: Record<string, any>,
+  conn: VectorCacheConnLike,
   rootHash: string | null,
   queryVec: ArrayLike<number> | null,
-  options: Record<string, any> = {},
+  options: VectorSearchOptions = {},
   listRootsFn: ((c: unknown) => { root_hash: string }[]) | null = null
 ): ScoredCandidate[] {
   if (!queryVec || !queryVec.length || !options.model) return [];
   const unitQuery = toUnitFloat32(queryVec);
   const limit = Math.max(1, Number(options.limit) || 40);
-  let roots;
+  let roots: string[];
   if (rootHash) {
     roots = [rootHash];
   } else if (typeof listRootsFn === 'function') {
@@ -306,7 +362,7 @@ function searchVectorCandidates(
     roots = conn
       .prepare('SELECT root_hash FROM code_index_roots ORDER BY updated_at DESC')
       .all()
-      .map((r: { root_hash: string }) => r.root_hash);
+      .map((r) => String(r.root_hash || ''));
   }
 
   const scored: ScoredCandidate[] = [];

@@ -1,0 +1,226 @@
+'use strict';
+
+/**
+ * OpenAI-compatible HTTP / SSE chat transport for the Yamanaka 3D model router.
+ */
+
+export interface ChatTargetLike {
+  kind: string;
+  target_url: string;
+  baseUrl: string;
+  api_key: string;
+  apiKey: string;
+  model: string;
+  group?: string;
+  source?: string;
+}
+
+export interface ChatProgressPayload {
+  model: string;
+  contentLength: number;
+  reasoningLength: number;
+  usage: unknown;
+}
+
+export interface SendChatMessageArgs {
+  messages?: Array<{ role: string; content: unknown }>;
+  system?: string;
+  userText?: string;
+  imageBuffer?: Buffer | null;
+  mimeType?: string;
+  extraImages?: Array<{ buffer?: Buffer; mimeType?: string }>;
+  model?: string | null;
+  temperature?: number;
+  max_tokens?: number;
+  timeoutMs?: number;
+  stream?: boolean;
+  cacheKey?: string;
+  onProgress?: (progress: ChatProgressPayload) => void;
+}
+
+interface HttpModelError extends Error {
+  status?: number;
+  model?: string;
+}
+
+interface SseAccumulator {
+  content: string;
+  reasoning: string;
+  usage: unknown;
+  rawChunks: unknown[];
+}
+
+const PROVIDER_PREFIX = /^(?:9router[/-])+/i;
+const EFFORT_SUFFIX = /:(?:none|low|medium|high|max|auto|xhigh|thinking)$/i;
+
+function normalizeChatModelId(rawId: unknown): string {
+  if (!rawId || typeof rawId !== 'string') return '';
+  return rawId.trim().replace(PROVIDER_PREFIX, '').replace(EFFORT_SUFFIX, '').trim();
+}
+
+function buildChatMessages(chatArgs: SendChatMessageArgs): Array<{ role: string; content: unknown }> {
+  if (Array.isArray(chatArgs.messages)) return chatArgs.messages;
+  const messages: Array<{ role: string; content: unknown }> = [];
+  if (chatArgs.system) messages.push({ role: 'system', content: chatArgs.system });
+  if (chatArgs.imageBuffer) {
+    const mime = chatArgs.mimeType || 'image/png';
+    const content: unknown[] = [
+      { type: 'text', text: chatArgs.userText || '' },
+      { type: 'image_url', image_url: { url: `data:${mime};base64,${chatArgs.imageBuffer.toString('base64')}` } }
+    ];
+    for (const extra of chatArgs.extraImages || []) {
+      if (!extra || !extra.buffer) continue;
+      content.push({
+        type: 'image_url',
+        image_url: { url: `data:${extra.mimeType || 'image/png'};base64,${extra.buffer.toString('base64')}` }
+      });
+    }
+    messages.push({ role: 'user', content });
+  } else if (chatArgs.userText) {
+    messages.push({ role: 'user', content: chatArgs.userText });
+  }
+  return messages;
+}
+
+function applySseChunk(chunk: string, acc: SseAccumulator): void {
+  const line = chunk.trim();
+  if (!line.startsWith('data:')) return;
+  const payload = line.slice(5).trim();
+  if (!payload || payload === '[DONE]') return;
+  let parsed: {
+    usage?: unknown;
+    choices?: Array<{ delta?: { content?: string; reasoning_content?: string }; message?: { content?: string; reasoning_content?: string }; text?: string }>;
+  };
+  try {
+    parsed = JSON.parse(payload) as typeof parsed;
+  } catch (_) {
+    return;
+  }
+  if (parsed.usage) acc.usage = parsed.usage;
+  const choice = parsed.choices && parsed.choices[0];
+  if (!choice) return;
+  const delta = choice.delta || choice.message || {};
+  if (typeof delta.content === 'string') acc.content += delta.content;
+  if (typeof delta.reasoning_content === 'string') acc.reasoning += delta.reasoning_content;
+  if (typeof choice.text === 'string') acc.content += choice.text;
+  acc.rawChunks.push(parsed);
+}
+
+async function readChatResponse(
+  res: Response,
+  chatArgs: SendChatMessageArgs,
+  requestedModel: string
+): Promise<{ text: string; reasoning: string; usage: unknown; raw: unknown }> {
+  const contentType = String(res.headers.get('content-type') || '');
+  const shouldStream = contentType.includes('text/event-stream') || !contentType.includes('json');
+
+  if (!shouldStream) {
+    const data = (await res.json()) as {
+      choices?: Array<{ message?: { content?: string; reasoning_content?: string }; text?: string }>;
+      usage?: unknown;
+    };
+    const choice = data.choices && data.choices[0];
+    const text = (choice && choice.message && choice.message.content) || (choice && choice.text) || '';
+    const reasoning = (choice && choice.message && choice.message.reasoning_content) || '';
+    return { text, reasoning, usage: data.usage || null, raw: data };
+  }
+
+  const acc: SseAccumulator = { content: '', reasoning: '', usage: null, rawChunks: [] };
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let lastReport = Date.now();
+  const flush = (chunk: string): void => {
+    buffer += chunk;
+    const parts = buffer.split('\n');
+    buffer = parts.pop() || '';
+    for (const part of parts) applySseChunk(part, acc);
+  };
+
+  const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+  if (reader) {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      flush(decoder.decode(value, { stream: true }));
+      if (chatArgs.onProgress && Date.now() - lastReport > 400) {
+        lastReport = Date.now();
+        chatArgs.onProgress({ model: requestedModel, contentLength: acc.content.length, reasoningLength: acc.reasoning.length, usage: acc.usage });
+      }
+    }
+  } else {
+    flush(await res.text());
+  }
+  if (buffer.trim()) applySseChunk(buffer, acc);
+
+  return { text: acc.content, reasoning: acc.reasoning, usage: acc.usage, raw: { chunks: acc.rawChunks.length } };
+}
+
+function shouldTargetUseStream(target: ChatTargetLike, chatArgs: SendChatMessageArgs): boolean {
+  if (chatArgs.stream !== undefined) return Boolean(chatArgs.stream);
+  if (typeof chatArgs.onProgress === 'function') return true;
+  if (target?.kind === '9router' || target?.group === '9router' || target?.source === '9router') return true;
+  return false;
+}
+
+async function sendChatMessage(
+  target: ChatTargetLike,
+  chatArgs: SendChatMessageArgs = {}
+): Promise<{
+  text: string;
+  content: string;
+  reasoning: string;
+  model_used: string;
+  usage: unknown;
+  raw: unknown;
+}> {
+  if (!target || (!target.target_url && !target.baseUrl)) {
+    throw new Error('Valid target endpoint configuration required for sendChatMessage');
+  }
+
+  const baseUrl = (target.target_url || target.baseUrl).replace(/\/+$/, '');
+  const apiKey = target.api_key || target.apiKey || '';
+  const timeoutMs = chatArgs.timeoutMs || 90000;
+  const requestedModel = normalizeChatModelId(chatArgs.model || target.model || 'default') || 'default';
+  const messages = buildChatMessages(chatArgs);
+
+  const chatUrl = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+  const useStream = shouldTargetUseStream(target, chatArgs);
+
+  const res = await fetch(chatUrl, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      model: requestedModel,
+      messages,
+      temperature: chatArgs.temperature !== undefined ? chatArgs.temperature : 0.2,
+      max_tokens: chatArgs.max_tokens || 12288,
+      stream: useStream,
+      ...(chatArgs.cacheKey ? { cache_key: chatArgs.cacheKey, prompt_cache_key: chatArgs.cacheKey } : {})
+    }),
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+
+  if (!res.ok) {
+    const errorText = await res.text().catch(() => '');
+    const err = new Error(`LLM endpoint ${chatUrl} failed with HTTP ${res.status}: ${errorText.slice(0, 200)}`) as HttpModelError;
+    err.status = res.status;
+    err.model = requestedModel;
+    throw err;
+  }
+
+  const parsed = await readChatResponse(res, chatArgs, requestedModel);
+  return {
+    text: parsed.text,
+    content: parsed.text,
+    reasoning: parsed.reasoning,
+    model_used: requestedModel,
+    usage: parsed.usage,
+    raw: parsed.raw
+  };
+}
+
+export {
+  sendChatMessage
+};

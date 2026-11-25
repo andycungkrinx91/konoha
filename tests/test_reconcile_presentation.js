@@ -12,7 +12,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const BASELINE_PATH = path.join(ROOT, 'docs', 'architecture', 'TOKEN-BASELINE.md');
-const WORKFLOW_PATH = path.join(ROOT, 'src', 'mcp', 'workflow_runner.js');
+const WORKFLOW_PATH = path.join(ROOT, 'src', 'mcp', 'workflow_runner.ts');
 
 console.log('Running test_reconcile_presentation.js...');
 
@@ -35,7 +35,7 @@ assert(
   fs.existsSync(WORKFLOW_PATH),
   'src/mcp/workflow.js must exist'
 );
-const RUNNER_PATH = path.join(ROOT, 'src', 'mcp', 'workflow_runner.js');
+const RUNNER_PATH = path.join(ROOT, 'src', 'mcp', 'workflow_runner.ts');
 assert(fs.existsSync(RUNNER_PATH), 'src/mcp/workflow_runner.js must exist');
 const workflowContent = fs.readFileSync(RUNNER_PATH, 'utf-8');
 

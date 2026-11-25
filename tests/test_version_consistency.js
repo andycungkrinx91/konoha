@@ -47,7 +47,7 @@ if (fs.existsSync(dataJsonPath)) {
   );
 }
 
-// Verify CONTRACT_VERSION in src/agent_contract.js matches package.json
+// Verify CONTRACT_VERSION in src/agent_contract.ts matches package.json
 const agentContract = require('../src/agent_contract');
 assert.strictEqual(
   agentContract.CONTRACT_VERSION,
@@ -73,7 +73,7 @@ for (const claim of claims) {
   assert.ok(!claim.path.includes('\\'), `claim path must use POSIX separators: ${claim.path}`);
   assert.strictEqual(claim.path, path.posix.normalize(claim.path), `claim path must be normalized: ${claim.path}`);
 }
-for (const required of ['README.md', 'docs/SECURITY.md', 'docs/MANUAL.md', 'docs/README.md', 'src/agent_contract.js']) {
+for (const required of ['README.md', 'docs/SECURITY.md', 'docs/MANUAL.md', 'docs/README.md', 'src/agent_contract.ts']) {
   assert.ok(claimFiles.has(required), `Discovery must cover ${required}`);
 }
 

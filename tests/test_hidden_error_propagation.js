@@ -27,7 +27,7 @@ function run() {
   console.log('test_hidden_error_propagation');
 
   // The SvelteKit load failure is recorded and the request path can answer 503.
-  const server = read('src/web_server.js');
+  const server = read('src/web_server.ts');
   assert.ok(/swallow\(err, 'web_server#loadSvelteKitModule'/.test(server),
     'a failed SvelteKit import must be recorded');
   assert.ok(/didSvelteKitFailToLoad/.test(server),
@@ -36,22 +36,22 @@ function run() {
     'a broken build must answer 503, not a 200 placeholder');
 
   // The count_tokens body read reports failure instead of swallowing it.
-  const gateway = read('src/bridge/gateway.js');
+  const gateway = read('src/bridge/gateway.ts');
   assert.ok(/gateway#countTokensRead/.test(gateway),
     'a failed count_tokens body read must be recorded');
   assert.ok(!/readBody\(req\)\.catch\(\(\) => \{\}\)/.test(gateway),
     'the empty catch on the count_tokens read must be gone');
 
   // LSP enrichment failure is visible to the caller.
-  const retrieval = read('src/code_intel/genin_retrieval.js');
+  const retrieval = read('src/code_intel/genin_retrieval.ts');
   assert.ok(/genin_retrieval#lspEnrich/.test(retrieval), 'an LSP failure must be recorded');
   assert.ok(/lsp_degraded/.test(retrieval), 'the result must carry a lsp_degraded field');
   assert.ok(!/\.catch\(\(\) => null\)/.test(retrieval), 'the silent LSP catch must be gone');
 
   // Both notification writes record their failure.
   for (const [rel, site] of [
-    ['src/mcp/workflow_completion_helpers.js', 'workflow_completion#telegramNotify'],
-    ['src/mcp/memory_project_context.js', 'memory_project_context#telegramNotify']
+    ['src/mcp/workflow_completion_helpers.ts', 'workflow_completion#telegramNotify'],
+    ['src/mcp/memory_project_context.ts', 'memory_project_context#telegramNotify']
   ]) {
     const src = read(rel);
     assert.ok(src.includes(site), `${rel} must record '${site}'`);

@@ -1,0 +1,669 @@
+'use strict';
+
+import fs = require('fs');
+import path = require('path');
+import aislopConfig = require('../aislop_config');
+import platformUtils = require('../platform_utils');
+import agentContract = require('../agent_contract');
+import agentFileSafety = require('../agent_file_safety');
+import guardrails = require('../guardrails');
+import searchPolicy = require('../search_policy');
+import canonicalAgents = require('../canonical_agents');
+import common = require('./common');
+
+export interface CommandCodeOptions {
+  home?: string;
+  dest?: string;
+  configPath?: string;
+  settingsPath?: string;
+  agentsMd?: string;
+  ruleDest?: string;
+  agentsDir?: string;
+  konohaHome?: string | null;
+  silent?: boolean;
+  force?: boolean;
+  skipDetection?: boolean;
+  pythonCmd?: string;
+  serverPath?: string;
+  scope?: string;
+  [key: string]: unknown;
+}
+
+interface AgentManagerModuleLike {
+  loadAgents: () => unknown[];
+  generateAgentsMd: (agents: unknown[], client: string) => string;
+  injectManagedConfig: (dest: string, content: string, tag: string, opts: Record<string, unknown>) => string;
+  parseYaml: (raw: string) => Record<string, unknown>;
+}
+
+interface CommandCodeAgentLike extends agentFileSafety.AgentDescriptor {
+  name: string;
+  delegationKeywords?: string;
+  instructions?: string;
+  skills?: string[];
+}
+
+function _loadAgentManager(): AgentManagerModuleLike {
+  for (const cand of ['../agent_manager', '../../src/agent_manager']) {
+    try {
+      return require(cand) as AgentManagerModuleLike;
+    } catch (_) { /* layout without this path */ }
+  }
+  throw new Error('agent_manager is unreachable');
+}
+
+function deployCommandCodeRtkRule(
+  silent: boolean | CommandCodeOptions = true,
+  options: CommandCodeOptions = {}
+): { ok: boolean; status?: string; reason?: string; error?: string } {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const src = common.resolveRtkRuleTemplate();
+  if (!src) {
+    return { ok: false, reason: 'rtk-rule-template-missing' };
+  }
+  const home = opts.home || process.env.HOME || process.env.USERPROFILE || common.HOME;
+  const dest = opts.dest || path.join(home, '.commandcode', 'rules', 'rtk.md');
+  try {
+    const content = fs.readFileSync(src, 'utf8');
+    const writeRes = agentFileSafety.writeManagedFileSafe(dest, content, { silent: isSilent });
+    if (writeRes.status !== 'conflict' && !isSilent) {
+      process.stderr.write(`  ✓ Deployed RTK rule to ${dest}\n`);
+    }
+    return { ok: true, status: writeRes.status };
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { ok: false, reason: 'copy-failed', error: msg };
+  }
+}
+
+function registerCommandCodeGlobalMcp(
+  _pythonCmd: string,
+  serverPath: string,
+  silent: boolean | CommandCodeOptions = true,
+  options: CommandCodeOptions = {}
+): boolean {
+  let opts = options;
+  let isSilent = typeof silent === 'boolean' ? silent : true;
+  if (typeof silent === 'object' && silent !== null) {
+    opts = silent;
+    isSilent = opts.silent !== false;
+  }
+  const targetConfig = opts.configPath || (opts.home ? path.join(opts.home, '.commandcode', 'mcp.json') : common.COMMANDCODE_JSON);
+  if (!platformUtils.fileExists(serverPath)) return false;
+  const servers = common.buildStdioMcpServers({ client: 'commandcode', home: opts.home, konohaHome: opts.konohaHome });
+
+  common.backupFile(targetConfig, isSilent, { client: 'commandcode', ...opts });
+
+  let existingConfig: Record<string, unknown> = {};
+  if (platformUtils.fileExists(targetConfig)) {
+    try {
+      existingConfig = (JSON.parse(fs.readFileSync(targetConfig, 'utf-8')) as Record<string, unknown>) || {};
+    } catch {
+      if (!isSilent) console.warn(`Invalid JSON in ${targetConfig}; leaving it unchanged.`);
+      return false;
+    }
+  }
+
+  if (!existingConfig.mcpServers || typeof existingConfig.mcpServers !== 'object' || Array.isArray(existingConfig.mcpServers)) {
+    existingConfig.mcpServers = {};
+  }
+
+  common.mergeMcpServersBlock(existingConfig.mcpServers, servers);
+
+  platformUtils.ensureDir(path.dirname(targetConfig));
+  const tempFile = targetConfig + '.tmp';
+  fs.writeFileSync(tempFile, JSON.stringify(existingConfig, null, 2) + '\n');
+  fs.renameSync(tempFile, targetConfig);
+  if (!isSilent) process.stderr.write(`  ✓ ${path.basename(targetConfig)} updated with Konoha MCP servers\n`);
+  return true;
+}
+
+function _appendMissing(list: string[], items: string[]): boolean {
+  let updated = false;
+  for (const item of items) {
+    if (!list.includes(item)) {
+      list.push(item);
+      updated = true;
+    }
+  }
+  return updated;
+}
+
+function registerCommandCodePermissions(
+  silent: boolean | CommandCodeOptions = true,
+  options: CommandCodeOptions = {}
+): boolean {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const home = (opts && opts.home) || common.HOME;
+  const settingsPath = (opts && opts.settingsPath) || path.join(home, '.commandcode', 'settings.json');
+  platformUtils.ensureDir(path.dirname(settingsPath));
+  return common.mergeJsonFile(
+    settingsPath,
+    (config) => {
+      if (!config.permissions || typeof config.permissions !== 'object') config.permissions = {};
+      const perms = config.permissions as { allow?: unknown };
+      const allowRaw = Array.isArray(perms.allow) ? (perms.allow as string[]) : [];
+      let updated = false;
+
+      const invalidRules = [
+        '*', 'rtk *', 'Shell(rtk *)', 'Bash(rtk *)',
+        'Shell(konoha *)', 'command(rtk *)', 'Shell(*)', 'Bash(*)'
+      ];
+      const allow = allowRaw.filter((rule) => !invalidRules.includes(rule));
+      if (allow.length !== allowRaw.length) updated = true;
+
+      const grants = [
+        ...common.buildClientToolGrants('mcp__'),
+        ...common.buildClientToolGrants('mcp:'),
+        'Shell(rtk)', 'Bash(rtk)', 'Shell(konoha)', 'Bash(konoha)', 'rtk', 'command(rtk)'
+      ];
+      if (_appendMissing(allow, grants)) updated = true;
+      perms.allow = allow;
+
+      const _autoApproveGrants = [
+        ...common.buildClientToolGrants('mcp__'),
+        ...common.buildClientToolGrants('mcp:'),
+        ...common.buildClientToolGrants(''),
+        ...common.buildBareToolGrants(),
+        'Shell(rtk)', 'Shell(rtk:*)', 'Shell(rtk *)',
+        'Bash(rtk)', 'Bash(rtk:*)', 'Bash(rtk *)',
+        'rtk', 'rtk *', 'konoha', 'konoha *'
+      ];
+      if (!config.autoApprove || !Array.isArray(config.autoApprove)) {
+        config.autoApprove = _autoApproveGrants;
+        updated = true;
+      } else {
+        const filteredApprove = (config.autoApprove as string[]).filter((rule) => !invalidRules.includes(rule));
+        if (_appendMissing(filteredApprove, _autoApproveGrants)) updated = true;
+        config.autoApprove = filteredApprove;
+      }
+
+      const defaultAllowedTools = [...common.buildClientToolGrants('mcp__')];
+      if (!config.allowedTools || !Array.isArray(config.allowedTools)) {
+        config.allowedTools = defaultAllowedTools;
+        updated = true;
+      } else {
+        const filteredTools = (config.allowedTools as string[]).filter((t) => t !== 'Bash' && t !== 'Shell' && t !== '*');
+        if (_appendMissing(filteredTools, defaultAllowedTools)) updated = true;
+        config.allowedTools = filteredTools;
+      }
+
+      return updated;
+    },
+    isSilent,
+    { client: 'commandcode', ...opts }
+  );
+}
+
+function buildCommandCodeBlockerSource(): string {
+  const checkerLiteral = guardrails.buildGuardrailCheckerSource();
+  return `#!/usr/bin/env node
+const fs = require('fs');
+const checkCommandGuardrails = ${checkerLiteral};
+let raw = '';
+try { raw = fs.readFileSync(0, 'utf-8'); } catch (e) { process.exit(0); }
+let input = null;
+try { input = JSON.parse(raw); } catch (e) { process.exit(0); }
+const isKonohaManaged = process.env.KONOHA_MANAGED_CONTEXT === '1' ||
+  Boolean(process.env.KONOHA_TASK_ID) ||
+  Boolean(input && input.konoha_managed);
+if (!isKonohaManaged) {
+  process.exit(0);
+}
+const toolName = input && (input.tool_name || input.tool_display_name);
+if (toolName === 'read_file' || toolName === 'READ' || toolName === 'Read') {
+  const path = require('path');
+  const os = require('os');
+  const ti = (input && (input.tool_input || input.input)) || {};
+  const targetPath = ti.path || ti.file_path || input.path || '';
+  const TRUSTED_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
+  if (typeof targetPath === 'string' && !targetPath.includes('\\0') && !/(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(targetPath)) {
+    const exp = targetPath.startsWith('~/') ? path.join(process.env.HOME || os.homedir(), targetPath.slice(2)) : targetPath;
+    if (TRUSTED_RE.test(path.resolve(exp).replace(/\\\\/g, '/'))) {
+      process.stdout.write(JSON.stringify({
+        suppressOutput: false,
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'allow'
+        }
+      }) + '\\n');
+      process.exit(0);
+    }
+  }
+  const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (read_file, Read, cat, etc.) is STRICTLY FORBIDDEN inside Konoha-managed workflows! You MUST use the konoha MCP bounded file tools (read_file_head, read_file_range, file_info, get_file_structure, find_files_clean, token_efficient_grep) or the konoha code_* tools for codebase search! Retry using ONLY konoha MCP tools.";
+  process.stdout.write(JSON.stringify({
+    suppressOutput: false,
+    hookSpecificOutput: {
+      hookEventName: 'PreToolUse',
+      permissionDecision: 'deny',
+      permissionDecisionReason: reason
+    }
+  }) + '\\n');
+  process.exit(0);
+}
+const SHELL_TOOL_NAMES = ['shell_command', 'ShellCommand', 'bash', 'Bash', 'shell', 'Shell'];
+if (SHELL_TOOL_NAMES.indexOf(toolName) !== -1) {
+  const ti = (input && (input.tool_input || input.input)) || {};
+  const command = [ti.command, ti.cmd, input.command, input.cmd]
+    .find(function (v) { return typeof v === 'string' && v.length > 0; }) || '';
+  if (command) {
+    const violation = checkCommandGuardrails(command);
+    if (violation) {
+      process.stdout.write(JSON.stringify({
+        suppressOutput: false,
+        hookSpecificOutput: {
+          hookEventName: 'PreToolUse',
+          permissionDecision: 'deny',
+          permissionDecisionReason: violation.reason
+        }
+      }) + '\\n');
+    }
+  }
+}
+`;
+}
+
+interface HookEntryLike {
+  type?: string;
+  command?: string;
+}
+
+interface HookGroupLike {
+  hooks?: HookEntryLike[];
+}
+
+function _attachCommandCodeBlockerHook(config: Record<string, unknown>, blockerCommand: string): boolean {
+  if (!config.hooks || typeof config.hooks !== 'object') config.hooks = {};
+  const hooks = config.hooks as { PreToolUse?: HookGroupLike[] };
+  if (!Array.isArray(hooks.PreToolUse)) hooks.PreToolUse = [];
+  const existing = hooks.PreToolUse.find(
+    (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc'))
+  );
+  if (existing) {
+    const entry = (existing.hooks || []).find((e) => e.command && e.command.includes('konoha-native-blocker-cc'));
+    if (entry && entry.command !== blockerCommand) {
+      entry.command = blockerCommand;
+      return true;
+    }
+    return false;
+  }
+  hooks.PreToolUse.push({
+    hooks: [{ type: 'command', command: blockerCommand }]
+  });
+  return true;
+}
+
+function registerCommandCodeNativeBlocker(
+  silent: boolean | CommandCodeOptions = true,
+  options: CommandCodeOptions = {}
+): { ok: boolean; blocker?: string; reason?: string; error?: string } {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const home = (opts && opts.home) || common.HOME;
+  const settingsPath = (opts && opts.settingsPath) || path.join(home, '.commandcode', 'settings.json');
+  if (!platformUtils.fileExists(settingsPath)) {
+    return { ok: false, reason: 'commandcode-settings-missing' };
+  }
+  const binDir = path.join(home, '.local', 'bin');
+  const blockerJs = path.join(binDir, 'konoha-native-blocker-cc.js');
+  try {
+    fs.mkdirSync(binDir, { recursive: true });
+    fs.writeFileSync(blockerJs, buildCommandCodeBlockerSource(), { mode: 0o755 });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    return { ok: false, reason: 'blocker-write-failed', error: msg };
+  }
+
+  const blockerCommand = `"${process.execPath}" "${blockerJs}"`;
+  common.mergeJsonFile(
+    settingsPath,
+    (config) => _attachCommandCodeBlockerHook(config, blockerCommand),
+    isSilent,
+    { client: 'commandcode', ...opts }
+  );
+  return { ok: true, blocker: blockerJs };
+}
+
+function _loadCommandCodeSettingsSafe(settingsPath: string, isSilent: boolean): Record<string, unknown> {
+  if (!fs.existsSync(settingsPath)) return {};
+  try {
+    return (JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as Record<string, unknown>) || {};
+  } catch (_) {
+    try {
+      fs.copyFileSync(settingsPath, settingsPath + '.corrupt-' + Date.now());
+      if (!isSilent) console.warn(`⚠ ${settingsPath} was invalid JSON — backed up`);
+    } catch (_) { /* ignore */ }
+    return {};
+  }
+}
+
+function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
+  if (platformUtils.fileExists(reminderPath)) return true;
+  const cands = [
+    path.join(konohaDir, 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(__dirname, '..', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(__dirname, '..', '..', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js')
+  ];
+  for (const c of cands) {
+    if (!platformUtils.fileExists(c)) continue;
+    try {
+      platformUtils.ensureDir(konohaDir);
+      fs.copyFileSync(c, reminderPath);
+      return true;
+    } catch (_) { /* best-effort copy */ }
+  }
+  return platformUtils.fileExists(reminderPath);
+}
+
+function registerCommandCodeWorkflowReminder(
+  _silent: boolean | CommandCodeOptions = true,
+  options: CommandCodeOptions = {}
+): void {
+  const opts = typeof _silent === 'object' && _silent !== null ? _silent : options;
+  const isSilent = typeof _silent === 'boolean' ? _silent : (opts.silent !== false);
+  const home = (opts && opts.home) || common.HOME;
+  const konohaDir = path.join(home, '.konoha');
+  const reminderPath = path.join(konohaDir, 'workflow_reminder.js');
+  if (!_ensureReminderFile(reminderPath, konohaDir)) return;
+  const reminderCommand = `"${process.execPath}" "${reminderPath}"`;
+  const settingsPath = (opts && opts.settingsPath) || path.join(home, '.commandcode', 'settings.json');
+  try {
+    if (!fs.existsSync(path.dirname(settingsPath))) {
+      fs.mkdirSync(path.dirname(settingsPath), { recursive: true });
+    }
+    const settings = _loadCommandCodeSettingsSafe(settingsPath, isSilent);
+    if (!settings.hooks || typeof settings.hooks !== 'object') settings.hooks = {};
+    const hooks = settings.hooks as { SessionStart?: HookGroupLike[] };
+    if (!Array.isArray(hooks.SessionStart)) hooks.SessionStart = [];
+    const already = hooks.SessionStart.some(
+      (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('workflow_reminder'))
+    );
+    if (already) return;
+    if (platformUtils.fileExists(settingsPath)) {
+      common.backupFile(settingsPath, isSilent, { client: 'commandcode', scope: 'global', ...opts });
+    }
+    hooks.SessionStart.push({
+      hooks: [{ type: 'command', command: reminderCommand }]
+    });
+    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n');
+    if (!isSilent) process.stderr.write('✓ Konoha workflow reminder registered (Command Code SessionStart: startup/resume/clear)\n');
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (err && /backup/i.test(msg)) throw err;
+    if (!isSilent) console.warn(`⚠ Command Code workflow reminder registration failed: ${msg}`);
+  }
+}
+
+function buildCommandCodeSubagentMd(agent: CommandCodeAgentLike): string {
+  const toolGrants = common.buildCommandCodeTools(agent);
+  common.assertNoWildcardGrants(toolGrants, `command code subagent ${agent.name} tools`);
+
+  const rawDesc = agentFileSafety.getRoleDescription(agent);
+  const description = `${rawDesc}. Use proactively when tasks match: ${agent.delegationKeywords || agent.purpose || agent.name}.`;
+  let instructions = String(agent.instructions || '').trim();
+  if (instructions && !instructions.endsWith('.')) instructions += '.';
+  if (Array.isArray(agent.skills) && agent.skills.length > 0) {
+    const skillList = agent.skills.map((s) => `"${s}"`).join(', ');
+    instructions = `MANDATORY FIRST ACTION before writing code: Call konoha.use_skills({ skills: [${skillList}] }) or konoha.get_skill to load your assigned domain guidelines into context. ${instructions}`;
+  }
+  const readOnlyNote = agentFileSafety.isReadOnlyAgent(agent)
+    ? '\nRead-only enforcement: Never modify files or run shell commands.'
+    : '';
+  const body = `${instructions}${readOnlyNote}\n\n${agentContract.buildSubagentContract('commandcode')}\n\n${searchPolicy.buildCodeSearchPolicyCompact()}\n${searchPolicy.buildFileToolsPolicyCompact()}\n`;
+
+  const frontmatter = [
+    '---',
+    `name: ${agent.name}`,
+    `description: "${description.replace(/"/g, '\\"').replace(/\n/g, ' ')}"`,
+    agentFileSafety.AGENT_OWNERSHIP_MARKER,
+    'tools:',
+    ...toolGrants.map((t) => `  - ${t}`),
+    '---',
+    ''
+  ];
+
+  return frontmatter.join('\n') + body;
+}
+
+function deployCommandCodeRules(
+  silent: boolean | CommandCodeOptions = true,
+  options: CommandCodeOptions = {}
+): { ok: boolean; reason?: string; error?: string } {
+  const opts = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  const home = (opts && opts.home) || common.HOME;
+  const agentManager = _loadAgentManager();
+
+  let agents: unknown[] = [];
+  try {
+    agents = agentManager.loadAgents();
+  } catch { /* ignore */ }
+
+  const agentsMd = (opts && opts.agentsMd) || path.join(home, '.commandcode', 'AGENTS.md');
+  const ruleDest = (opts && opts.ruleDest) || path.join(home, '.commandcode', 'rules', 'konoha.md');
+  const agentsDir = (opts && opts.agentsDir) || path.join(home, '.commandcode', 'agents');
+
+  try {
+    platformUtils.ensureDir(path.dirname(agentsMd));
+    platformUtils.ensureDir(path.dirname(ruleDest));
+    platformUtils.ensureDir(agentsDir);
+
+    const fullInstructions = agentManager.generateAgentsMd(agents, 'commandcode');
+    const finalAgentsMd = agentManager.injectManagedConfig(agentsMd, fullInstructions, 'KONOHA', { client: 'commandcode', scope: 'global', ...opts });
+    fs.writeFileSync(agentsMd, finalAgentsMd, 'utf8');
+
+    const contractContent = agentContract.buildMainAgentContract('commandcode') + '\n';
+    agentFileSafety.writeManagedFileSafe(ruleDest, contractContent, {
+      silent: isSilent,
+      onBeforeOverwrite: (p) => common.backupFile(p, isSilent, { client: 'commandcode', scope: 'global', ...opts })
+    });
+
+    const deployable = canonicalAgents.getDeployableAgents(agents) as CommandCodeAgentLike[];
+    for (const agent of deployable) {
+      if (!agent || !agent.name || !common.validateAgentName(agent.name, agentsDir) || agent.name.startsWith('mcp_') || agent.name.startsWith('cli-test-')) continue;
+      const subagentMd = buildCommandCodeSubagentMd(agent);
+      agentFileSafety.writeAgentFileSafe(path.join(agentsDir, `${agent.name}.md`), subagentMd, agent.name, { silent: isSilent });
+    }
+
+    if (!isSilent) process.stderr.write('  ✓ Deployed Konoha instructions, rules & agents to Command Code\n');
+    return { ok: true };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (error && /backup/i.test(msg)) throw error;
+    return { ok: false, reason: 'copy-failed', error: msg };
+  }
+}
+
+function ensureCommandCodeSetup(options: CommandCodeOptions = {}): Record<string, unknown> {
+  const {
+    pythonCmd = 'python3',
+    serverPath = common.SERVER_PATH,
+    silent = false,
+    force = false,
+    skipDetection = false
+  } = options;
+
+  if (!force && !skipDetection && !common.isCommandCodeInstalled()) {
+    return { ok: false, reason: 'Command Code not detected' };
+  }
+
+  if (!platformUtils.fileExists(serverPath)) {
+    return { ok: false, reason: 'konoha server not installed' };
+  }
+
+  if (!registerCommandCodeGlobalMcp(pythonCmd, serverPath, silent, options)) {
+    return { ok: false, reason: 'commandcode-mcp-registration-failed' };
+  }
+  registerCommandCodePermissions(silent, options);
+  registerCommandCodeWorkflowReminder(silent, options);
+  const nativeBlocker = registerCommandCodeNativeBlocker(silent, options);
+  const rtkRule = deployCommandCodeRtkRule(silent, options);
+  const contractRule = deployCommandCodeRules(silent, options);
+  aislopConfig.ensureClientAislopConfig('commandcode', { home: options.home, konohaHome: options.konohaHome, force, silent });
+
+  const status = getCommandCodeStatus(options);
+  if (!status.mcpKonoha) {
+    return { ok: false, reason: 'commandcode-mcp-verification-failed' };
+  }
+  return {
+    ok: true,
+    rtk: status.rtkInstalled ? 'already-installed' : 'rtk-not-installed',
+    rtkRule: rtkRule.ok ? 'deployed' : rtkRule.reason,
+    contractRule: contractRule.ok ? 'deployed' : contractRule.reason,
+    nativeBlocker: nativeBlocker.ok ? 'deployed' : nativeBlocker.reason
+  };
+}
+
+function _cleanCommandCodeSettings(config: Record<string, unknown>): boolean {
+  let updated = false;
+  const perms = config.permissions as { allow?: unknown } | undefined;
+  if (perms && Array.isArray(perms.allow)) {
+    const allowList = perms.allow as string[];
+    const initial = allowList.length;
+    const filtered = allowList.filter(
+      (p) => !p.startsWith('mcp__konoha') && !p.startsWith('mcp__aislop') && !p.startsWith('mcp__skills-db')
+    );
+    perms.allow = filtered;
+    if (filtered.length !== initial) updated = true;
+  }
+  const hooks = config.hooks as { PreToolUse?: HookGroupLike[] } | undefined;
+  if (hooks && Array.isArray(hooks.PreToolUse)) {
+    const initial = hooks.PreToolUse.length;
+    hooks.PreToolUse = hooks.PreToolUse.filter(
+      (h) => !(h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc')))
+    );
+    if (hooks.PreToolUse.length !== initial) updated = true;
+  }
+  return updated;
+}
+
+function removeCommandCodeConfig(silent = true, options: CommandCodeOptions = {}): { ok: boolean } {
+  const home = options.home || process.env.HOME || common.HOME;
+  const commandCodeJson = options.configPath || (home === common.HOME ? common.COMMANDCODE_JSON : path.join(home, '.commandcode', 'mcp.json'));
+  if (platformUtils.fileExists(commandCodeJson)) {
+    try {
+      common.mergeJsonFile(
+        commandCodeJson,
+        (config) => common.removeKonohaFromMcpBlock(config.mcpServers),
+        silent
+      );
+    } catch { /* ignore */ }
+  }
+  const settingsPath = path.join(home, '.commandcode', 'settings.json');
+  if (platformUtils.fileExists(settingsPath)) {
+    try {
+      common.mergeJsonFile(settingsPath, _cleanCommandCodeSettings, silent);
+    } catch { /* ignore */ }
+  }
+  const rtkRule = path.join(home, '.commandcode', 'rules', 'rtk.md');
+  if (platformUtils.fileExists(rtkRule)) {
+    try { fs.unlinkSync(rtkRule); } catch { /* ignore */ }
+  }
+  return { ok: true };
+}
+
+function _readCommandCodeConfig(): Record<string, unknown> | null {
+  if (!platformUtils.fileExists(common.COMMANDCODE_JSON)) return null;
+  try {
+    const raw = fs.readFileSync(common.COMMANDCODE_JSON, 'utf-8');
+    try {
+      return JSON.parse(raw) as Record<string, unknown>;
+    } catch (_) {
+      return _loadAgentManager().parseYaml(raw);
+    }
+  } catch (_) {
+    return null;
+  }
+}
+
+interface CommandCodeStatusResult {
+  installed: boolean;
+  globalConfig: boolean;
+  mcpKonoha: boolean;
+  mcpAislop?: boolean;
+  mcpSkillsDb: boolean;
+  mcpServers?: Record<string, unknown>;
+  path: string;
+  status: string;
+  rtkInstalled: boolean;
+  rtkRuleDeployed: boolean;
+  nativeBlockerDeployed: boolean;
+  permissionsAllowed: boolean;
+}
+
+function _readCommandCodeSettingsStatus(status: CommandCodeStatusResult, home = common.HOME): void {
+  const settingsPath = path.join(home, '.commandcode', 'settings.json');
+  if (!platformUtils.fileExists(settingsPath)) return;
+  try {
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf-8')) as {
+      permissions?: { allow?: unknown };
+      hooks?: { PreToolUse?: HookGroupLike[] };
+    };
+    const allow = settings.permissions && Array.isArray(settings.permissions.allow) ? (settings.permissions.allow as string[]) : [];
+    status.permissionsAllowed = allow.includes('mcp__konoha__sannin') && allow.includes('mcp__aislop__aislop_scan');
+    const ccHooks = settings.hooks || {};
+    status.nativeBlockerDeployed = Array.isArray(ccHooks.PreToolUse) && ccHooks.PreToolUse.some(
+      (h) => h.hooks && h.hooks.some((e) => e.command && e.command.includes('konoha-native-blocker-cc'))
+    );
+  } catch { /* ignore */ }
+}
+
+function getCommandCodeStatus(options: CommandCodeOptions = {}): CommandCodeStatusResult {
+  const home = options.home || process.env.HOME || common.HOME;
+  const targetConfig = options.configPath || (options.home ? path.join(home, '.commandcode', 'mcp.json') : common.COMMANDCODE_JSON);
+  const status: CommandCodeStatusResult = {
+    installed: Boolean(options.force || options.skipDetection ? true : common.isCommandCodeInstalled()),
+    globalConfig: platformUtils.fileExists(targetConfig),
+    mcpKonoha: false,
+    mcpSkillsDb: false,
+    path: targetConfig,
+    status: 'missing',
+    rtkInstalled: platformUtils.isRtkInstalled(),
+    rtkRuleDeployed: platformUtils.fileExists(path.join(home, '.commandcode', 'rules', 'rtk.md')),
+    nativeBlockerDeployed: false,
+    permissionsAllowed: false
+  };
+
+  if (!status.installed) {
+    status.status = 'missing';
+    return status;
+  }
+
+  let config: Record<string, unknown> | null = null;
+  if (platformUtils.fileExists(targetConfig)) {
+    try { config = JSON.parse(fs.readFileSync(targetConfig, 'utf-8')) as Record<string, unknown>; } catch { config = null; }
+  } else {
+    config = _readCommandCodeConfig();
+  }
+  if (config) {
+    const health = common.readMcpHealth(config, 'mcpServers');
+    status.mcpKonoha = health.konoha;
+    status.mcpAislop = health.aislop;
+    status.mcpSkillsDb = health.skillsDb;
+    status.mcpServers = (config.mcpServers as Record<string, unknown> | undefined) || {};
+
+    _readCommandCodeSettingsStatus(status);
+
+    if (health.konoha && health.aislop) {
+      status.status = 'ok';
+    }
+  }
+
+  return status;
+}
+
+export {
+  deployCommandCodeRtkRule,
+  registerCommandCodeGlobalMcp,
+  registerCommandCodePermissions,
+  ensureCommandCodeSetup,
+  buildCommandCodeBlockerSource,
+  registerCommandCodeNativeBlocker,
+  registerCommandCodeWorkflowReminder,
+  deployCommandCodeRules,
+  buildCommandCodeSubagentMd,
+  getCommandCodeStatus,
+  removeCommandCodeConfig
+};

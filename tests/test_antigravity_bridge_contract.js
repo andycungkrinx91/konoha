@@ -89,7 +89,11 @@ const cliSource = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8') +
 assert.doesNotMatch(cliSource, /autoInstallKonohaBridgeExtension/);
 assert.doesNotMatch(cliSource, /andycungkrinx91\.konoha-bridge/);
 
-const mcpSource = fs.readFileSync(path.join(root, 'src', 'file_tools_mcp.js'), 'utf8');
+const mcpBridgesPath = path.join(root, 'src', 'file_tools_mcp_bridges.ts');
+const mcpFallbackPath = path.join(root, 'src', 'file_tools_mcp.ts');
+const mcpSource = fs.existsSync(mcpBridgesPath)
+  ? fs.readFileSync(mcpBridgesPath, 'utf8')
+  : fs.readFileSync(fs.existsSync(mcpFallbackPath) ? mcpFallbackPath : path.join(root, 'src', 'file_tools_mcp.js'), 'utf8');
 assert.match(mcpSource, /provider !== 'antigravity-extension'/);
 assert.match(mcpSource, /provider === 'antigravity-extension'/);
 

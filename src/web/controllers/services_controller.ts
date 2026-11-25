@@ -74,8 +74,9 @@ function _handleToolsCatalog(res: ServerResponse, pathname: string, method: stri
   try {
     const router = require('../../file_tools_router');
     const tools: string[] = router.listToolSchemas().map((tool: { name: string }) => tool.name);
-    const manifest = require('../../mcp_tool_manifest.json');
-    const manifestNames: string[] = (manifest.tools || []).map((tool: { name?: string } | string) => (typeof tool === 'string' ? tool : tool.name || ''));
+    const { loadManifest } = require('../../mcp/manifest') as typeof import('../../mcp/manifest');
+    const manifest = loadManifest();
+    const manifestNames: string[] = (manifest.tools || []).map((tool) => (typeof tool === 'string' ? tool : (tool as { name?: string }).name || ''));
     const deprecated = manifestNames.filter((name: string) => !tools.includes(name));
     return sendJson(res, 200, { count: tools.length, tools, deprecated });
   } catch (err) {

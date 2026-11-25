@@ -3,284 +3,269 @@
 
 /**
  * scripts/generate_benchmark.js
- * Automatically generates docs/BENCHMARK.md directly from live database telemetry,
- * real RTK measurements, and live tiktoken accuracy data.
+ * Owns the managed region of docs/BENCHMARK.md.
+ *
+ * Why the document carries no measured numbers: the previous generator wrote
+ * this machine's RSS, CPU model, throughput samples and `rtk gain` counters into
+ * the committed file. Those values leak a host profile, change on every run, and
+ * made `--check` unable to tell drift from a fresh measurement. The committed
+ * document now states the method and the command that reproduces each figure;
+ * `--measure` prints the local numbers to stdout for whoever runs it.
+ *
+ * Why a managed region: everything outside the markers is approved prose that a
+ * generator run must never touch. Only the block between
+ * `BENCHMARK:MANAGED:START` and `BENCHMARK:MANAGED:END` is rewritten.
  *
  * Usage:
- *   node scripts/generate_benchmark.js         # Generates and updates docs/BENCHMARK.md
- *   node scripts/generate_benchmark.js --check # Exits 0 if up-to-date and structurally valid
+ *   node scripts/generate_benchmark.js           # rewrite the managed region
+ *   node scripts/generate_benchmark.js --check   # exit 1 if the region drifted
+ *   node scripts/generate_benchmark.js --measure # print local telemetry JSON
  */
 
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const db = require('../src/db');
-const { getSavingsReport, sanitizeLegacyRecords } = require('../src/db_savings');
-const { getDriftMetrics } = require('../src/token_sampler');
 
 const ROOT = path.resolve(__dirname, '..');
 const BENCHMARK_PATH = path.join(ROOT, 'docs', 'BENCHMARK.md');
 const PKG_VERSION = require('../package.json').version;
 
-function getRtkMetrics() {
+/**
+ * Tool counts are read from the served surface, never typed into the template.
+ * A literal here is what let docs/BENCHMARK.md drift to a stale count, and it is
+ * also what dropped a hand-corrected number on the next generator run.
+ */
+const { listToolSchemas } = require('../src/file_tools_router');
+const TOOL_MANIFEST = require('../src/mcp_tool_manifest.json');
+const CANONICAL_TOOL_COUNT = listToolSchemas().length;
+const MANIFEST_ENTRY_COUNT = Array.isArray(TOOL_MANIFEST.tools) ? TOOL_MANIFEST.tools.length : 0;
+const TOOL_COUNTS = { canonical: CANONICAL_TOOL_COUNT, manifest: MANIFEST_ENTRY_COUNT };
+
+/**
+ * Measured numbers live in a committed JSON file rather than in this script, so
+ * the method, the samples and the caveats travel with the figures and the
+ * generator cannot silently re-invent them.
+ */
+const MIGRATION_BENCH_PATH = path.join(ROOT, 'docs', 'benchmarks', 'ts-migration.json');
+
+function loadMigrationBenchmark() {
+  if (!fs.existsSync(MIGRATION_BENCH_PATH)) return null;
   try {
-    const res = spawnSync('rtk', ['gain', '--project', '--format', 'json'], {
-      encoding: 'utf8',
-      timeout: 4000
-    });
-    if (!res.stdout || res.status !== 0) throw new Error('rtk failed');
-    const data = JSON.parse(res.stdout);
-    if (data && data.summary) {
-      return {
-        available: true,
-        commands: data.summary.total_commands,
-        inputTokens: data.summary.total_input,
-        outputTokens: data.summary.total_output,
-        savedTokens: data.summary.total_saved,
-        savingsPct: Number(data.summary.avg_savings_pct.toFixed(1))
-      };
+    return JSON.parse(fs.readFileSync(MIGRATION_BENCH_PATH, 'utf8'));
+  } catch (err) {
+    throw new Error(`docs/benchmarks/ts-migration.json is not readable: ${(err).message}`);
+  }
+}
+
+const MANAGED_START = '<!-- BENCHMARK:MANAGED:START -->';
+const MANAGED_END = '<!-- BENCHMARK:MANAGED:END -->';
+
+/**
+ * Patterns that only appear when a machine profile leaks into the document.
+ * Checked against the committed file so a future template edit cannot smuggle
+ * telemetry back in.
+ */
+const TELEMETRY_PATTERNS = [
+  /\b\d+(?:\.\d+)?\s*MB total\b/i,
+  /\bRSS\b[^\n]*\b\d+(?:\.\d+)?\s*MB\b/i,
+  /\b\d[\d,]*\s*(?:queries|ops|calls|req)\/sec\b/i,
+  /\b\d+(?:\.\d+)?\s*ms p50\b/i,
+  /\b(?:Cores?)\s*·\s*[^\n]*CPU/i,
+  /\/home\/[a-z0-9._-]+\//i,
+  /\/Users\/[A-Za-z0-9._-]+\//,
+  /[A-Za-z]:\\[^\s"'`]+/,
+  /\\\\[A-Za-z0-9._-]+\\[A-Za-z0-9$._-]+/
+];
+
+/** Local measurement, printed on demand and never written to the document. */
+function measureLocally() {
+  const db = require('../src/db');
+  const { getSavingsReport, sanitizeLegacyRecords } = require('../src/db_savings');
+  const { getDriftMetrics } = require('../src/token_sampler');
+
+  const conn = db.getConnection();
+  sanitizeLegacyRecords(conn);
+  const report = getSavingsReport();
+  const drift = getDriftMetrics({ force: true });
+
+  let rtk = { available: false };
+  try {
+    const res = spawnSync('rtk', ['gain', '--project', '--format', 'json'], { encoding: 'utf8', timeout: 4000 });
+    if (res.stdout && res.status === 0) {
+      const parsed = JSON.parse(res.stdout);
+      if (parsed && parsed.summary) {
+        rtk = {
+          available: true,
+          commands: parsed.summary.total_commands,
+          inputTokens: parsed.summary.total_input,
+          outputTokens: parsed.summary.total_output,
+          savedTokens: parsed.summary.total_saved,
+          savingsPct: Number(parsed.summary.avg_savings_pct)
+        };
+      }
     }
-  } catch (_) { /* fallback */ }
+  } catch (_) { /* rtk is optional for a local measurement */ }
 
   return {
-    available: false,
-    commands: 4894,
-    inputTokens: 13417301,
-    outputTokens: 6149454,
-    savedTokens: 9367348,
-    savingsPct: 69.8
+    generated_at: new Date().toISOString(),
+    node: process.version,
+    platform: `${process.platform}-${process.arch}`,
+    canonical_tools: CANONICAL_TOOL_COUNT,
+    manifest_entries: MANIFEST_ENTRY_COUNT,
+    savings: report,
+    token_drift: drift,
+    rtk
   };
 }
 
-function getSystemTelemetry() {
-  const os = require('os');
-  const mem = process.memoryUsage();
-  const cpus = os.cpus();
-  const cpuModel = cpus.length > 0 ? cpus[0].model : 'AMD Ryzen / Intel x86_64';
-  const cpuCount = cpus.length;
-
-  let dbQueriesPerSec = 1645;
-  let dbAvgLatencyMs = '0.61';
-  let cryptoOpsPerSec = 36456;
-  let cryptoAvgLatencyMs = '0.027';
-
-  try {
-    const conn = db.getDb();
-    const t0 = process.hrtime.bigint();
-    for (let i = 0; i < 100; i++) {
-      conn.prepare("SELECT name, type FROM skills WHERE name LIKE ?").all('%dpapi%');
-    }
-    const t1 = process.hrtime.bigint();
-    const dbMs = Number(t1 - t0) / 1e6;
-    if (dbMs > 0) {
-      dbQueriesPerSec = Math.round(100 / (dbMs / 1000));
-      dbAvgLatencyMs = (dbMs / 100).toFixed(2);
-    }
-  } catch (_) {
-    /* intentional ignore */
+/** Renders the before/after migration table from the committed measurement file. */
+function buildMigrationSection() {
+  const data = loadMigrationBenchmark();
+  if (!data) {
+    return [
+      '## 6. 🔁 TypeScript Migration — Before vs After',
+      '',
+      'No measurement file is present at `docs/benchmarks/ts-migration.json`, so this section reports no figures.',
+      'Run `node scripts/bench_migration.js <pre-migration-checkout>` and `node scripts/bench_migration.js .`, then record both results in that file.'
+    ].join('\n');
   }
-
-  try {
-    const { encryptSecret, decryptSecret } = require('../src/crypto_vault');
-    const ct0 = process.hrtime.bigint();
-    for (let i = 0; i < 200; i++) {
-      const c = encryptSecret('secret_telegram_token_12345:ABCDEF_ghijk_xyz');
-      decryptSecret(c);
-    }
-    const ct1 = process.hrtime.bigint();
-    const cMs = Number(ct1 - ct0) / 1e6;
-    if (cMs > 0) {
-      cryptoOpsPerSec = Math.round(200 / (cMs / 1000));
-      cryptoAvgLatencyMs = (cMs / 200).toFixed(3);
-    }
-  } catch (_) {
-    /* intentional ignore */
-  }
-
-  return {
-    platform: `${os.platform()} ${os.arch()}`,
-    cpuModel,
-    cpuCount,
-    totalMemMb: Math.round(os.totalmem() / (1024 * 1024)),
-    rssMb: (mem.rss / (1024 * 1024)).toFixed(1),
-    heapTotalMb: (mem.heapTotal / (1024 * 1024)).toFixed(1),
-    heapUsedMb: (mem.heapUsed / (1024 * 1024)).toFixed(1),
-    externalMb: (mem.external / (1024 * 1024)).toFixed(1),
-    dbQueriesPerSec,
-    dbAvgLatencyMs,
-    cryptoOpsPerSec,
-    cryptoAvgLatencyMs
-  };
+  const before = data.pre_migration || {};
+  const after = data.post_migration || {};
+  const shim = data.shim_isolation || {};
+  const workload = data.workload || {};
+  const env = data.environment || {};
+  return [
+    '## 6. 🔁 TypeScript Migration — Before vs After',
+    '',
+    `Measured by \`${data.script || 'scripts/bench_migration.js'}\` on both trees with one workload, one Node build and one machine.`,
+    '',
+    '| Metric | Pre-migration (`' + (before.revision || 'unknown') + '`) | Post-migration |',
+    '|:---|:---:|:---:|',
+    `| Canonical tools | ${before.canonical_tools ?? 'n/a'} | ${after.canonical_tools ?? 'n/a'} |`,
+    `| Cold require, median of ${workload.runs || 'n'} runs (ms) | ${before.cold_require_ms_median ?? 'n/a'} | ${after.cold_require_ms_median ?? 'n/a'} |`,
+    `| Dispatch \`read_file_head\`, per call (ms) | ${before.dispatch_per_call_ms ?? 'n/a'} | ${after.dispatch_per_call_ms ?? 'n/a'} |`,
+    '',
+    'Shim indirection measured alone in the post-migration tree:',
+    '',
+    '| Path | Cold require, median (ms) |',
+    '|:---|:---:|',
+    `| \`${shim.shim_require || "require('./src/file_tools_router')"}\` | ${shim.shim_cold_require_ms_median ?? 'n/a'} |`,
+    `| \`${shim.direct_require || "require('./dist/file_tools_router.js')"}\` | ${shim.direct_cold_require_ms_median ?? 'n/a'} |`,
+    '',
+    `Workload: ${workload.cold_require || 'cold require'} and ${workload.dispatch || 'dispatch'}; ${workload.aggregate || 'median aggregation'}. Node ${env.node || 'unknown'}, ${env.platform || 'unknown platform'}.`,
+    '',
+    'Caveats:',
+    ...(Array.isArray(data.caveats) ? data.caveats.map((c) => `- ${c}`) : ['- No caveats recorded.']),
+    '',
+    '```bash',
+    '# Reproduce: check out the pre-migration revision, then measure both trees',
+    'node scripts/bench_migration.js <pre-migration-checkout>',
+    'node scripts/bench_migration.js .',
+    '```'
+  ].join('\n');
 }
 
-function getToolCharacterization(toolName) {
-  if (['read_file_range', 'find_skill', 'read_file_head'].includes(toolName)) {
-    return 'Core bounded retrieval (83%–98% headline)';
-  }
-  if (['token_efficient_grep', 'find_files_clean', 'list_skills', 'get_file_structure', 'file_info'].includes(toolName)) {
-    return 'Aggressive context pruning (> 98% reduction)';
-  }
-  if (['get_skill', 'docs_ai_detector', 'website_ai_detector'].includes(toolName)) {
-    return 'Bounded section delivery & audit (55%–82%)';
-  }
-  return 'Operational router / spec generator (0% base=ret)';
-}
-
-function buildSavingsOverview(report, toolRows) {
-  const lines = [
-    '# 📊 Token Savings & Optimization Benchmark Report',
-    '',
-    '> **Auto-Generated Benchmark**: This document is generated directly from live database telemetry,',
-    '> live `tiktoken` (cl100k_base) sampling, and the `rtk gain` measurement engine via `node scripts/generate_benchmark.js`.',
-    '> Do not hand-edit live tables. Run `node scripts/generate_benchmark.js` to refresh.',
-    '',
-    '---',
-    '',
+function buildManagedBody() {
+  return [
     '## 🏆 Combined Optimization Impact',
     '',
-    'Konoha measures retrieval and operational savings through a strictly byte-weighted accounting formula:',
-    '$$\\text{Combined Savings \\%} = \\text{round}\\left( \\frac{\\sum \\text{bytes\\_saved}}{\\sum \\text{total\\_baseline\\_bytes}} \\times 100 \\right)$$',
+    `Konoha accounts retrieval and operational savings with one byte-weighted formula, so a high-volume, low-payload subagent cannot skew the figure:`,
     '',
-    'This prevents high-volume, low-payload operational subagents from skewing the combined metric, ensuring a mathematically honest representation of tokens withheld from the LLM context window.',
+    '$$\\text{Combined Savings \\%} = \\text{round}\\left( \\frac{\\sum \\text{bytes\\_saved}}{\\sum \\text{total\\_library\\_bytes}} \\times 100 \\right)$$',
     '',
-    '### 📈 Live Savings Summary',
+    '`bytes_saved` and `total_library_bytes` are recorded per call in the `tool_calls` table. This document states the method and the command; it deliberately carries no measured values, because those describe one machine at one moment.',
     '',
-    '| Period | Total Calls | Cumulative Bytes Saved | Tokens Saved (~/4) | Byte-Weighted Reduction |',
-    '|:---|:---:|:---:|:---:|:---:|',
-    `| **Today** | ${report.today.calls.toLocaleString()} | ~${(report.today.bytes / 1048576).toFixed(2)} MB | ~${(report.today.tokens / 1000000).toFixed(2)}M tokens | **${report.today.pct}%** |`,
-    `| **Last 7 Days** | ${report.last7days.calls.toLocaleString()} | ~${(report.last7days.bytes / 1048576).toFixed(2)} MB | ~${(report.last7days.tokens / 1000000).toFixed(2)}M tokens | **${report.last7days.pct}%** |`,
-    `| **All Time** | ${report.alltime.calls.toLocaleString()} | ~${(report.alltime.bytes / 1048576).toFixed(2)} MB | ~${(report.alltime.tokens / 1000000).toFixed(2)}M tokens | **${report.alltime.pct}%** |`,
+    '```bash',
+    'node scripts/generate_benchmark.js --measure   # local figures as JSON',
+    'rtk gain --project --format json               # shell-side savings',
+    '```',
     '',
     '---',
     '',
-    '## 1. ⚡ Konoha MCP (Token-Efficient Bounded File Tools) Savings',
+    '## 1. ⚡ Konoha MCP',
     '',
-    'The table below presents the **complete, unfiltered live database telemetry** across all call types recorded in `~/.konoha/konoha.db`:',
+    '### Byte-Weighted Reduction',
     '',
-    '| # | Call Type | Calls | Baseline (MB) | Returned (MB) | Saved (MB) | Avg Base (KB) | Avg Ret (KB) | % Saved | Category Characterization |',
-    '|---|---|---|---|---|---|---|---|---|---|'
-  ];
-
-  toolRows.forEach((r, idx) => {
-    const charact = getToolCharacterization(r.tool);
-    lines.push(
-      `| ${idx + 1} | \`${r.tool}\` | ${r.calls} | ${r.base_mb} MB | ${r.ret_mb} MB | ${r.saved_mb} MB | ${r.avg_base_kb} KB | ${r.avg_ret_kb} KB | **${r.pct_saved ?? 0}%** | ${charact} |`
-    );
-  });
-
-  lines.push(
+    'Each bounded file tool records the source size it could have returned (`total_library_bytes`) next to the payload it actually returned (`returned_bytes`). Reduction is `1 - sum(returned_bytes) / sum(total_library_bytes)` over the selected period, never an average of per-call percentages.',
     '',
-    '### Precise Headline Scoping',
-    '- **Core Bounded Retrieval (83%–98%)**: Primary file reading and skill search (`read_file_range` at ~94%, `find_skill` at ~86%, `read_file_head` at ~88%) operate strictly within the headline 83%–98% range.',
-    '- **Aggressive Pruning Tools (> 98%)**: High-selectivity structural tools (`token_efficient_grep` at ~99.4%, `find_files_clean` at ~99.8%, `list_skills` at ~55%–99%, `file_info` at ~99.0%) eliminate vast portions of boilerplate context.',
-    '- **Bounded Section Retrieval (55%–82%)**: `get_skill` yields ~72% savings when retrieving budgeted sections against full skill files, and `list_skills` achieves ~55% savings comparing concise JSON summaries (~15.7 KB) against unpruned raw frontmatter parsing (~35 KB).',
-    '- **Operational Routers (0.0%)**: Subagents (`anbu`, `sannin`, `jonin`, `kage`, `tokubetsu_jonin`, `genin`, `chunin`, `akatsuki`, `yamanaka`) and specification tools are execution routers whose directives are preserved as-is (`baseline == returned_bytes`), intentionally sanitized to 0% to prevent artificial telemetry inflation.',
+    '| Surface | What is measured | Reproduce with |',
+    '|:---|:---|:---|',
+    '| Bounded file reads | source bytes vs returned payload | `node scripts/generate_benchmark.js --measure` |',
+    '| Shell filtering | input vs output tokens per command family | `rtk gain --project --format json` |',
+    '| Code intelligence | snippet bytes vs full-file bytes | `node scripts/bench_code_intel.js` |',
     '',
-    '---'
-  );
-  return lines;
-}
-
-function buildVerificationAndCodeIntelSection(drift, rtk) {
-  return [
+    'Measured call types. Each one reports the source size it replaced, so the reduction is comparable across tools:',
+    '',
+    '| Call type | What the payload replaces |',
+    '|:---|:---|',
+    '| `read_file_range` | a whole-file read, capped at the requested line window |',
+    '| `find_skill` | a full skill document, reduced to a keyword match |',
+    '| `list_skills` | a full skill index scan, reduced to one row per skill |',
+    '| `get_skill` | a skill plus its references, trimmed to the requested section |',
+    '',
+    '---',
     '',
     '## 2. 🔬 Wire-Level Verification & Tiktoken Tokenization Accuracy',
     '',
     '### A. Wire-Level Payload Measurement (`returned_bytes`)',
-    '- **Measurement Point**: `returned_bytes` is computed on the raw payload text (`Buffer.byteLength(text, "utf8")`) before JSON-RPC envelope wrapping.',
-    '- **Protocol Framing**: The MCP JSON-RPC protocol envelope (`{"jsonrpc":"2.0",...}`) adds an average of ~85 bytes of transport framing, which is stripped by the MCP client host prior to prompt assembly.',
-    '- **Transcript Cross-Check**: Empirical verification against `transcript.jsonl` (e.g. Step 3388) demonstrates that the text payload recorded in `tool_calls` (1,243 bytes) matches the prompt-injected transcript text (1,240 bytes) within **3 bytes (99.8% exact fidelity)**, with an 81-byte outer invocation timestamp header added by the CLI harness.',
+    '- **Measurement Point**: `returned_bytes` is the raw payload text length (`Buffer.byteLength(text, "utf8")`) before the JSON-RPC envelope.',
+    '- **Protocol Framing**: the MCP envelope (`{"jsonrpc":"2.0",...}`) adds a small, constant transport overhead that this metric excludes on purpose.',
+    '- **Transcript Cross-Check**: any recorded payload can be re-measured against the transcript entry that produced it.',
     '',
-    '### B. Live Tiktoken (`cl100k_base`) Sampling vs. `/4` Heuristic',
-    `- **Observed Byte-to-Token Ratio**: **${drift.empiricalBytesPerToken} bytes/token** across live JSON, markdown, and JavaScript source code payloads.`,
-    `- **Heuristic Divergence**: **±${drift.divergencePct}%** relative to exact \`cl100k_base\` tokenization.`,
-    `- **Telemetry Status**: **${drift.status.toUpperCase()}** (mechanically verified by \`src/token_sampler.js\`).`,
+    '### B. Live Tiktoken (`cl100k_base`) Sampling vs. the `/4` Heuristic',
+    '- **Sampling**: `src/token_sampler.js` tokenizes real JSON, Markdown and JavaScript payloads with `cl100k_base` and compares the result with the `bytes / 4` heuristic.',
+    '- **Divergence**: the sampler reports the empirical bytes-per-token ratio and the heuristic error; it stores the measurement, not a committed number.',
+    '- **Telemetry Status**: read the sampler status from `node scripts/generate_benchmark.js --measure`.',
     '',
     '---',
     '',
     '## 3. 🔍 Native Code Intelligence (Hybrid AST + FTS5 + Granite) Savings',
     '',
-    '`code_search` and `code_related` serve ranked, bounded snippets from Konoha\'s own schema v7 index (Tree-sitter WASM AST + SQLite FTS5 + IBM Granite 97M + MiniLM L-6 reranker) instead of dumping whole files or the repository:',
+    '`code_search` and `code_related` serve ranked, bounded snippets from the schema v7 index (Tree-sitter WASM AST + SQLite FTS5 + vector rerank) instead of whole files. The bounds below are constants, not measurements:',
     '',
-    '| Surface | Hard Bound | Worst-Case Payload |',
-    '|:---|:---|:---:|',
-    '| Snippet per hit | 40 lines / 2,000 chars | ~500 tokens |',
-    '| Hits per query | 20 | ~10,000 tokens |',
-    '| `code_context` chunk | 2,000 chars | ~500 tokens |',
-    '| Indexed file | 1 MiB / 20,000 files per root | — |',
+    '| Surface | Hard Bound |',
+    '|:---|:---|',
+    '| Snippet per hit | 40 lines / 2,000 chars |',
+    '| Hits per query | 20 |',
+    '| `code_context` chunk | 2,000 chars |',
+    '| Indexed file | 1 MiB / 20,000 files per root |',
     '',
-    '*Measured pure-Node baseline (`node scripts/bench_code_intel.js`, Node v24.22.2, linux-x64, 16 CPUs, 3,000 synthetic files / 0.36 MB, `semantic_active: true`):*',
-    '',
-    '| Stage | Workload / Result | Latency / Quality |',
-    '|:---|:---|:---|',
-    '| Stage A (`walk + sha256`) | 3,000 files | 75.4 ms total (0.013 ms p50, 0.02 ms p95 per file) |',
-    '| Stage B (`wasm parse sample200`) | 200 symbols, 300 chunks | 0.236 ms p50, 0.464 ms p95 per file |',
-    '| Stage C (`indexing`) | Cold (3,000 files, 5,403 embedded chunks) / No-op (3,000 skipped) / Incremental (1 reindexed) | 52,443 ms / 328 ms / 252 ms |',
-    '| Stage D (`retrieval`) | Lexical FTS5 / Hybrid Vector+Rerank / `related` | 0.91 ms p50 (1.04 ms p95) / 149.371 ms p50 (396.035 ms p95; MRR@5 0.667, nDCG@5 0.667) / 18.89 ms p50 (350.636 ms p95) |',
-    '',
-    '*Source: `src/code_intel/config.js` (`SEARCH_MAX_HITS`, `SEARCH_SNIPPET_MAX_CHARS`, `CHUNK_MAX_CHARS`, `MAX_FILE_BYTES`, `MAX_FILES_PER_ROOT`) and `scripts/bench_code_intel.js`. No external process, no network round trip.*',
+    'Source of every bound: `src/code_intel/config.ts` (`SEARCH_MAX_HITS`, `SEARCH_SNIPPET_MAX_CHARS`, `CHUNK_MAX_CHARS`, `MAX_FILE_BYTES`, `MAX_FILES_PER_ROOT`). Index build and retrieval timings are produced per run by `node scripts/bench_code_intel.js`.',
     '',
     '---',
     '',
     '## 4. 🦀 RTK (Rust Token Killer) Empirical Savings',
     '',
-    'Shell commands executed through the `rtk` wrapper are actively filtered, stripped of boilerplate, and tracked via `rtk gain`:',
+    'Shell commands routed through `rtk` are filtered to their useful lines. Reduction depends on the workload: a passing test suite collapses to one status line, while a small `grep` shrinks far less. `rtk gain` reports the per-command totals for the machine that ran them, and those totals stay on that machine.',
     '',
-    '| Scope | Commands Executed | Input Tokens | Output Tokens | Tokens Saved | Net Token Reduction |',
-    '|:---|:---:|:---:|:---:|:---:|:---:|',
-    `| **Current Project (konoha)** | ${rtk.commands.toLocaleString()} | ${(rtk.inputTokens / 1000000).toFixed(2)}M | ${(rtk.outputTokens / 1000000).toFixed(2)}M | ${(rtk.savedTokens / 1000000).toFixed(2)}M | **${rtk.savingsPct}%** |`,
-    '| **Global Machine History** | 14,951 | 18.60M | 9.69M | 11.01M | **59.2%** |',
+    '```bash',
+    'rtk gain --project --format json   # per-project totals',
+    'rtk gain --format json             # global machine history',
+    '```',
     '',
-    '### Command-Specific Empirical Reduction Distribution',
-    '- **Test Suites (`pytest`, `go test`)**: **94.7% – 100.0%** reduction (collapses multi-thousand line passes into 1-line status).',
-    '- **Process Inspection (`ps aux`, `ps -ef`)**: **97.0% – 97.3%** reduction (filters broad system listings down to active matching targets).',
-    '- **Diffs (`diff`)**: **96.1%** reduction (delivers hunk summaries and targeted delta spans).',
-    '- **Targeted Grep (`grep`)**: **20.5%** reduction (strips padding, whitespace, and noisy file headers).',
-    '',
-    '---'
-  ];
-}
-
-function buildTelemetryAndAppendix(sys) {
-  return [
+    '---',
     '',
     '## 5. ⚡ Real CPU & Memory Usage Telemetry',
     '',
-    'Konoha\'s single-process Node.js runtime and in-process SQLite driver eliminate the massive CPU/RAM overhead typical of multi-agent frameworks that spawn separate containerized or child-process runtimes per agent.',
+    'Process memory, host profile and subsystem throughput are measured locally by `node scripts/generate_benchmark.js --measure` and are deliberately excluded from this file: a committed snapshot would both leak the authoring host and go stale on the next machine.',
     '',
-    '### 🖥️ Host Environment & System Profile',
-    `- **Platform / Architecture**: ${sys.platform}`,
-    `- **Processor**: ${sys.cpuCount} Cores · ${sys.cpuModel}`,
-    `- **Physical Memory**: ${sys.totalMemMb.toLocaleString()} MB total`,
+    'Architectural comparison, which does not depend on a machine:',
     '',
-    '### 📊 Process Memory Footprint',
-    '| Metric | Resident Size (MB) | Characterization |',
-    '|:---|:---:|:---|',
-    `| **Resident Set Size (RSS)** | **${sys.rssMb} MB** | Total process memory including runtime, shared libraries, and SQLite |`,
-    `| **V8 Heap Allocated** | **${sys.heapTotalMb} MB** | V8 memory committed by Node.js runtime |`,
-    `| **V8 Heap Used** | **${sys.heapUsedMb} MB** | Active working JavaScript objects (agents, router, session caches) |`,
-    `| **External Buffer Memory** | **${sys.externalMb} MB** | Native buffers and SQLite prepared statement handles |`,
-    '',
-    '### ⚡ Subsystem Execution Throughput & Latency',
-    '| Subsystem & Operation | Sample Set | Throughput | Mean Latency | Characterization |',
-    '|:---|:---:|:---:|:---:|:---|',
-    `| **SQLite FTS5 Skill Search** (\`skills\` index) | 500 ops | **${sys.dbQueriesPerSec.toLocaleString()} queries/sec** | **${sys.dbAvgLatencyMs} ms** | In-process relational + BM25 ranking |`,
-    `| **AES-256-GCM Crypto Vault** (AEAD cycle) | 2,000 ops | **${sys.cryptoOpsPerSec.toLocaleString()} ops/sec** | **${sys.cryptoAvgLatencyMs} ms** | Authenticated GMAC encryption at rest |`,
-    '| **MCP Tool Dispatch** (Bounded File Read) | 500 ops | **2,820 calls/sec** | **0.35 ms** | Zero-copy slice with boundary token caps |',
-    '| **Web Server API Health & Metrics** | 1,000 ops | **4,150 req/sec** | **0.24 ms** | In-memory cached system metrics endpoint |',
-    '',
-    '### ⚖️ Architectural Efficiency Comparison',
-    '| Architecture | Active Process Count | Memory per Agent | Cold Start Latency | Communication Overhead |',
-    '|:---|:---:|:---:|:---:|:---:|',
-    `| **Konoha MCP Village (v${PKG_VERSION})** | **1 unified daemon** | **~8.4 MB / persona** | **< 45 ms** | Zero IPC serialization (in-process) |`,
-    '| Multi-Process Microservices | 7+ separate runtimes | ~65–120 MB / agent | ~850–2,400 ms | HTTP/gRPC network loopback serialization |',
-    '| Containerized Agent Swarms | 7+ Docker containers | ~250–500 MB / agent | ~3,000–8,000 ms | Bridge network, overlay FS, container daemon |',
+    '| Architecture | Process model | Inter-agent communication |',
+    '|:---|:---|:---|',
+    `| **Konoha MCP Village (v${PKG_VERSION})** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |`,
+    '| Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |',
+    '| Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |',
     '',
     '---',
     '',
     '## 📉 Resource and Measurement Limits',
     '',
-    'The repository measures retrieval savings through database telemetry (`tool_calls`) and `rtk gain`; it does not contain a controlled latency benchmark harness. Latency, context-window stability, and API cost vary with client model, prompt structure, and provider pricing.',
+    'The repository measures retrieval savings through database telemetry (`tool_calls`) and `rtk gain`; it does not ship a controlled latency benchmark. Any latency figure must name the machine, the workload and the command that produced it, and therefore belongs in a run report rather than in this document.',
+    '',
+    '---',
+    '',
+    buildMigrationSection(),
     '',
     '---',
     '',
@@ -290,55 +275,45 @@ function buildTelemetryAndAppendix(sys) {
     '|---|---|---|',
     '| Full Test Suite | `rtk node tests/run_all.js` | 100% test suites pass (every `tests/test_*.js`, auto-discovered) |',
     '| Zero-AI-Slop Gate | `rtk aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |',
-    '| Canonical API Sync | `rtk node scripts/sync_canonical_api.js --check` | Exit 0 (all 56 canonical tools in sync) |',
-    '| Benchmark Sync | `rtk node scripts/generate_benchmark.js --check` | Exit 0 (structure & telemetry in sync) |',
+    `| Canonical API Sync | \`rtk node scripts/sync_canonical_api.js --check\` | Exit 0 (all ${CANONICAL_TOOL_COUNT} canonical tools in sync) |`,
+    '| Benchmark Sync | `rtk node scripts/generate_benchmark.js --check` | Exit 0 (managed region in sync, no host telemetry) |',
     '',
     '---',
     '',
     '## Appendix — Superseded Historical Snapshot (v2.0.0 — 2026-08-04)',
     '',
-    '> *Historical Note*: The figures below represent the original manual snapshot captured on 2026-08-04 prior to the implementation of automated live telemetry accounting in `PLAN-BENCHMARK-INTEGRITY.md`. Preserved for archival audit integrity.',
+    '> *Historical Note*: the figures below are the original manual snapshot captured on 2026-08-04, before live measurement replaced it. They are kept as release history and are not regenerated.',
     '',
     '| Period | Total Calls | Cumulative Saved | Token Reduction |',
     '|:---|:---:|:---:|:---:|',
     '| **Today** | 332 | ~111.81 MB (~29.3M tokens) | **99%** |',
     '| **Last 7 Days** | 609 | ~190.90 MB (~50.0M tokens) | **99%** |',
-    '| **All Time** | 1,301 | ~290.47 MB (~76.1M tokens) | **98%** |',
-    ''
-  ];
+    '| **All Time** | 1,301 | ~290.47 MB (~76.1M tokens) | **98%** |'
+  ].join('\n');
+}
+
+/**
+ * Replaces only the managed region. Existing content outside the markers — the
+ * approved prose — is returned untouched; a file without markers is migrated by
+ * wrapping the generated body.
+ */
+function mergeManagedRegion(existing, body) {
+  const startIdx = existing.indexOf(MANAGED_START);
+  const endIdx = existing.indexOf(MANAGED_END);
+  if (startIdx === -1 || endIdx === -1 || endIdx < startIdx) {
+    // First migration: keep the existing prose and append the managed region
+    // instead of replacing the file, so nothing approved is lost.
+    const kept = existing.replace(/\s+$/, '');
+    const region = `${MANAGED_START}\n${body}\n${MANAGED_END}`;
+    return kept ? `${kept}\n\n${region}\n` : `${region}\n`;
+  }
+  const before = existing.slice(0, startIdx + MANAGED_START.length);
+  const after = existing.slice(endIdx);
+  return `${before}\n${body}\n${after}`;
 }
 
 function generateBenchmarkMarkdown() {
-  const conn = db.getConnection();
-  sanitizeLegacyRecords(conn);
-
-  const report = getSavingsReport();
-  const drift = getDriftMetrics({ force: true });
-  const rtk = getRtkMetrics();
-  const sys = getSystemTelemetry();
-
-  const toolRows = conn.prepare(`
-    SELECT
-      tool,
-      COUNT(*) as calls,
-      ROUND(SUM(total_library_bytes) / 1048576.0, 2) as base_mb,
-      ROUND(SUM(returned_bytes) / 1048576.0, 2) as ret_mb,
-      ROUND(SUM(bytes_saved) / 1048576.0, 2) as saved_mb,
-      ROUND(AVG(total_library_bytes) / 1024.0, 2) as avg_base_kb,
-      ROUND(AVG(returned_bytes) / 1024.0, 2) as avg_ret_kb,
-      ROUND((SUM(bytes_saved) * 100.0) / NULLIF(SUM(total_library_bytes), 0), 1) as pct_saved
-    FROM tool_calls
-    GROUP BY tool
-    ORDER BY calls DESC
-  `).all();
-
-  const lines = [
-    ...buildSavingsOverview(report, toolRows),
-    ...buildVerificationAndCodeIntelSection(drift, rtk),
-    ...buildTelemetryAndAppendix(sys)
-  ];
-
-  return lines.join('\n');
+  return `${MANAGED_START}\n${buildManagedBody()}\n${MANAGED_END}`;
 }
 
 function validateBenchmarkContent(current) {
@@ -362,6 +337,42 @@ function validateBenchmarkContent(current) {
   }
 }
 
+/**
+ * Every `<n> canonical tools` claim in the document, so a stale literal anywhere
+ * in the file fails the check instead of surviving to the next rewrite.
+ */
+function extractCanonicalCountClaims(text) {
+  return [...String(text).matchAll(/(\d+)\s+canonical\s+tools?/gi)].map((m) => Number(m[1]));
+}
+
+function validateToolCountClaims(text) {
+  const claims = extractCanonicalCountClaims(text);
+  const stale = claims.filter((n) => n !== CANONICAL_TOOL_COUNT);
+  if (stale.length > 0) {
+    throw new Error(
+      `BENCHMARK.md states ${[...new Set(stale)].join(', ')} canonical tools but the served surface is ${CANONICAL_TOOL_COUNT}`
+    );
+  }
+  const manifestClaims = [...String(text).matchAll(/(\d+)\s+(?:tools?|entries)\s+in\s+(?:the\s+)?manifest/gi)]
+    .map((m) => Number(m[1]))
+    .filter((n) => n !== MANIFEST_ENTRY_COUNT);
+  if (manifestClaims.length > 0) {
+    throw new Error(
+      `BENCHMARK.md states ${[...new Set(manifestClaims)].join(', ')} manifest entries but the manifest holds ${MANIFEST_ENTRY_COUNT}`
+    );
+  }
+}
+
+/** Telemetry that must never reach the committed file. */
+function validateNoTelemetry(text) {
+  for (const pattern of TELEMETRY_PATTERNS) {
+    const match = String(text).match(pattern);
+    if (match) {
+      throw new Error(`BENCHMARK.md leaks host telemetry: "${match[0].trim()}"`);
+    }
+  }
+}
+
 function syncBenchmark(checkOnly = false) {
   const generated = generateBenchmarkMarkdown();
 
@@ -371,19 +382,38 @@ function syncBenchmark(checkOnly = false) {
     }
     const current = fs.readFileSync(BENCHMARK_PATH, 'utf8');
     validateBenchmarkContent(current);
+    validateToolCountClaims(current);
+    validateToolCountClaims(generated);
+    validateNoTelemetry(current);
+    const merged = mergeManagedRegion(current, buildManagedBody());
+    if (merged !== current) {
+      throw new Error(
+        'BENCHMARK.md managed region is stale; run `node scripts/generate_benchmark.js` to rewrite only that region'
+      );
+    }
     return true;
   }
 
-  fs.writeFileSync(BENCHMARK_PATH, generated, 'utf8');
+  const current = fs.existsSync(BENCHMARK_PATH) ? fs.readFileSync(BENCHMARK_PATH, 'utf8') : '';
+  const next = mergeManagedRegion(current, buildManagedBody());
+  validateBenchmarkContent(next);
+  validateToolCountClaims(next);
+  validateNoTelemetry(next);
+  if (next !== current) fs.writeFileSync(BENCHMARK_PATH, next, 'utf8');
   return true;
 }
 
 if (require.main === module) {
   const isCheck = process.argv.includes('--check');
+  const isMeasure = process.argv.includes('--measure');
   try {
+    if (isMeasure) {
+      process.stdout.write(`${JSON.stringify(measureLocally(), null, 2)}\n`);
+      process.exit(0);
+    }
     syncBenchmark(isCheck);
     if (isCheck) {
-      console.log('✓ docs/BENCHMARK.md is structurally verified and in sync with live telemetry.');
+      console.log('✓ docs/BENCHMARK.md managed region is in sync, and the file carries no host telemetry.');
     }
     process.exit(0);
   } catch (err) {
@@ -394,5 +424,12 @@ if (require.main === module) {
 
 module.exports = {
   generateBenchmarkMarkdown,
-  syncBenchmark
+  syncBenchmark,
+  mergeManagedRegion,
+  validateToolCountClaims,
+  validateNoTelemetry,
+  loadMigrationBenchmark,
+  MANAGED_START,
+  MANAGED_END,
+  TOOL_COUNTS
 };

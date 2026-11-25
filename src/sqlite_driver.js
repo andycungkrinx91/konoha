@@ -1,16 +1,7 @@
 'use strict';
 
 /**
- * Compiled-output shim. Implementation lives in `src/sqlite_driver.ts`.
+ * Compiled-output shim for src/sqlite_driver.ts.
+ * Edit the TypeScript source and run `pnpm build:ts`.
  */
-let compiled;
-try {
-  compiled = require('../dist/sqlite_driver');
-} catch (err) {
-  if (err && err.code === 'MODULE_NOT_FOUND') {
-    throw new Error('Compiled TypeScript output is missing: dist/sqlite_driver.js. Run `pnpm build:ts`.');
-  }
-  throw err;
-}
-
-module.exports = compiled;
+module.exports = require('../dist/sqlite_driver');

@@ -26,17 +26,19 @@ assert.strictEqual(cliRun.status, 0, `cli.js version should exit 0: ${cliRun.std
 assert.ok(cliRun.stdout.includes(expectedVersion), `cli.js version output (${cliRun.stdout.trim()}) must contain ${expectedVersion}`);
 
 // MCP protocol SERVER_VERSION
-const protocolPath = path.join(ROOT, 'src', 'mcp', 'protocol.js');
+const protocolPath = path.join(ROOT, 'src', 'mcp', 'protocol.ts');
 if (fs.existsSync(protocolPath)) {
   const protocolCode = fs.readFileSync(protocolPath, 'utf8');
   assert.ok(protocolCode.includes('getServerVersion()'), 'protocol.js must dynamically resolve server version');
 }
 
 // File tools MCP protocol SERVER_VERSION
-const fileToolsMcpPath = path.join(ROOT, 'src', 'file_tools_mcp.js');
+const fileToolsMcpPath = fs.existsSync(path.join(ROOT, 'src', 'file_tools_mcp.ts'))
+  ? path.join(ROOT, 'src', 'file_tools_mcp.ts')
+  : path.join(ROOT, 'src', 'file_tools_mcp.js');
 if (fs.existsSync(fileToolsMcpPath)) {
   const fileToolsCode = fs.readFileSync(fileToolsMcpPath, 'utf8');
-  assert.ok(fileToolsCode.includes('SERVER_VERSION'), 'file_tools_mcp.js must export SERVER_VERSION');
+  assert.ok(fileToolsCode.includes('SERVER_VERSION'), 'file_tools_mcp must export SERVER_VERSION');
 }
 
 console.log(`✓ All version sync checks passed cleanly. Current version locked at: v${expectedVersion}`);

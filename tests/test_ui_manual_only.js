@@ -17,7 +17,8 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const read = (rel) => {
-  const p = path.join(ROOT, rel);
+  const tsPath = path.join(ROOT, rel.replace(/\.js$/, '.ts'));
+  const p = fs.existsSync(tsPath) ? tsPath : path.join(ROOT, rel);
   return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : '';
 };
 
@@ -60,7 +61,7 @@ async function main() {
   const cliSrc = read('bin/cli.js');
   const initSrc = read('bin/commands/init.js');
   const upgradeSrc = read('bin/commands/upgrade.js');
-  const serverSrc = read('src/server.js');
+  const serverSrc = read('src/server.ts');
   const lifecycleSrc = read('bin/lib/runtime_lifecycle.js');
   const installSrc = read('bin/lib/install_lifecycle.js');
 
@@ -98,10 +99,10 @@ async function main() {
     await new Promise((r) => srv.close(r));
     ok('T3: second start on a live port exits non-zero', out.code !== 0, `code=${out.code}`);
     ok('T3: second start explains it is already running', /already running/i.test(out.text), out.text.trim().slice(0, 160));
-    ok('T3: guard probes the port before starting', /async function assertSingleInstance\(port, host\)/.test(uiSrc)
+    ok('T3: guard probes the port before starting', /async function assertSingleInstance\(port(?::\s*number)?,\s*host(?::\s*string)?\)/.test(uiSrc)
       && /await checkPortActive\(port\)/.test(uiSrc));
     ok('T3: guard runs on the start path and nowhere else',
-      /async function cmdUiStart\(args = \[\]\) \{[\s\S]{0,200}await assertSingleInstance\(port, host\)/.test(uiSrc)
+      /async function cmdUiStart\(args(?::\s*string\[\])? = \[\]\)(?::\s*Promise<void>)? \{[\s\S]{0,200}await assertSingleInstance\(port, host\)/.test(uiSrc)
       && (uiSrc.match(/await assertSingleInstance\(/g) || []).length === 1);
   }
 
@@ -125,8 +126,8 @@ async function main() {
     const noticeUses = (uiSrc.match(/portInUseNotice\(/g) || []).length;
     ok('T6: both the probe and the bind failure emit the shared notice', noticeUses === 3);
     ok('T6: EADDRINUSE is routed to the shared notice',
-      /if \(err\.code === 'EADDRINUSE'\) \{\s*warn\(portInUseNotice\(host, port\)\)/.test(uiSrc));
-    ok('T6: a bind failure exits non-zero', /warn\(portInUseNotice\(host, port\)\);\s*\} else \{\s*error\([\s\S]{0,120}process\.exit\(1\)/.test(uiSrc));
+      /if \((?:err\.code|code) === 'EADDRINUSE'\) \{\s*warn\(portInUseNotice\(host, port\)\)/.test(uiSrc));
+    ok('T6: a bind failure exits non-zero', /warn\(portInUseNotice\(host, port\)\);\s*\} else \{\s*error\([\s\S]{0,160}process\.exit\(1\)/.test(uiSrc));
     ok('T6: the notice is defined once', (uiSrc.match(/function portInUseNotice\(/g) || []).length === 1);
   }
 

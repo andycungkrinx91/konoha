@@ -113,8 +113,8 @@ for (const [pkg, patchFile] of [
 console.log('  ok   bundled packages ship no browser bundle or eval sink');
 
 // The emitted hook payloads must not rebuild their guardrail checker with new Function().
-assert.ok(!/new Function\(/.test(read('src/mcp_clients/command_code.js')), 'command_code hook must not use new Function');
-assert.ok(!/new Function\(/.test(read('src/mcp_clients/claude_code_hooks.js')), 'claude_code hook must not use new Function');
+assert.ok(!/new Function\(/.test(read('src/mcp_clients/command_code.ts')), 'command_code hook must not use new Function');
+assert.ok(!/new Function\(/.test(read('src/mcp_clients/claude_code_hooks.ts')), 'claude_code hook must not use new Function');
 assert.ok(!/new Function\(/.test(read('src/pi_blocker_template.ts')), 'pi blocker template must not use new Function');
 console.log('  ok   no dynamic execution in emitted hook payloads');
 

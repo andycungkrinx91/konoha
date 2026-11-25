@@ -5,7 +5,7 @@ import { makeH2JsonCall } from './rpc';
 import { callSidecarChat, type CascadeContext, type SidecarImageInput } from './cascade';
 import { getConfigValue } from '../../config_access';
 
-interface RawToolDefinition {
+export interface RawToolDefinition {
   type?: string;
   function?: {
     name?: string;
@@ -14,7 +14,7 @@ interface RawToolDefinition {
   };
 }
 
-interface RawToolCall {
+export interface RawToolCall {
   index?: number;
   id?: string;
   type?: string;
@@ -24,7 +24,7 @@ interface RawToolCall {
   };
 }
 
-interface RawChatMessage {
+export interface RawChatMessage {
   role?: string;
   content?: unknown;
   name?: string;
@@ -32,13 +32,13 @@ interface RawChatMessage {
   tool_calls?: RawToolCall[];
 }
 
-interface RawBridgeConfig {
+export interface RawBridgeConfig {
   provider?: string;
   targetUrl?: string;
   apiKey?: string;
 }
 
-interface RawInferenceContext extends BridgeUiContext, SidecarDiscoveryContext {
+export interface RawInferenceContext extends BridgeUiContext, SidecarDiscoveryContext {
   bridgeConfig?: RawBridgeConfig;
   requestedModel?: string;
   sidecarInfo?: SidecarInfo | null;
@@ -284,7 +284,7 @@ async function _resolveWorkingLsPort(info: SidecarInfo, mainCsrf: string): Promi
 async function callRawInference(
   ctx: RawInferenceContext,
   messages: RawChatMessage[],
-  modelEnum: string,
+  modelEnum: string | null | undefined,
   tools: RawToolDefinition[] | null = null,
   images: SidecarImageInput[] = []
 ): Promise<ParsedToolCallResult> {
@@ -292,9 +292,10 @@ async function callRawInference(
     return callOpenAiInference(ctx, messages, modelEnum, tools, images);
   }
 
+  const enumKey = modelEnum || '';
   if (images && images.length > 0) {
     log(ctx, `🖼️ Images detected! Raw inference does not support vision. Routing to Cascade API...`);
-    const numericModelValue = MODEL_ENUM_TO_VALUE[modelEnum] || 1035;
+    const numericModelValue = MODEL_ENUM_TO_VALUE[enumKey] || 1035;
     // Cascade is the ONLY endpoint that natively supports the 'media' field for images.
     const cascadeCtx: CascadeContext = {
       ...ctx,
@@ -319,7 +320,7 @@ async function callRawInference(
   // (e.g. 1018), NOT the proto-style string ("MODEL_PLACEHOLDER_M18"). Sending
   // the string causes 2013 "invalid params, unknown model" rejections. The
   // cascade path already sends numeric values; raw inference must do the same.
-  const numericModelValue = MODEL_ENUM_TO_VALUE[modelEnum] || 1035;
+  const numericModelValue = MODEL_ENUM_TO_VALUE[enumKey] || 1035;
   const reqBody = {
     prompt,
     model: numericModelValue,
@@ -447,7 +448,7 @@ async function callRawInference(
 async function callOpenAiInference(
   ctx: RawInferenceContext,
   messages: RawChatMessage[],
-  _modelEnum: string,
+  _modelEnum: string | null | undefined,
   tools: RawToolDefinition[] | null = null,
   _images: SidecarImageInput[] = []
 ): Promise<ParsedToolCallResult> {

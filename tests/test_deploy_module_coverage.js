@@ -6,7 +6,7 @@
  *
  * `~/.konoha/src/file_tools_mcp.js` once died with MODULE_NOT_FOUND on `../aislop_config`,
  * imported from `anti_slop.js`: the install predated the commit that added that module, and a
- * top-level require of it took down all 57 MCP tools. Two things must hold, so both are
+ * top-level require of it took down all 58 MCP tools. Two things must hold, so both are
  * asserted here:
  *
  *   1. Every top-level `src/*.ts` has a `.js` shim, so the module can be required at runtime
@@ -41,7 +41,7 @@ function isRelativeSpecifier(spec) {
 function listTopLevelModules(ext) {
   return fs
     .readdirSync(SRC, { withFileTypes: true })
-    .filter((entry) => entry.isFile() && entry.name.endsWith(ext))
+    .filter((entry) => entry.isFile() && entry.name.endsWith(ext) && !(ext === '.ts' && (entry.name.endsWith('.d.ts') || entry.name.endsWith('.test.ts'))))
     .map((entry) => entry.name);
 }
 
@@ -132,12 +132,18 @@ check('every relative require in the MCP runtime modules resolves', () => {
   assert.deepStrictEqual(broken, [], `These requires have no target in src/, so the deployed tree breaks:\n${broken.join('\n')}`);
 });
 
+function readImplementationSource(relJs) {
+  const relTs = relJs.replace(/\.js$/, '.ts');
+  const tsPath = path.join(SRC, relTs);
+  return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(SRC, relJs), 'utf8');
+}
+
 check('the module that broke the server is present and required through the guarded loader', () => {
   assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.js')), 'src/aislop_config.js must exist');
   assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.ts')), 'src/aislop_config.ts must exist');
   assert.ok(fs.existsSync(path.join(SRC, 'aislop_config_optional.js')), 'the guarded loader must exist');
   for (const consumer of ['mcp/anti_slop.js', 'pi_manager.js']) {
-    const source = fs.readFileSync(path.join(SRC, consumer), 'utf8');
+    const source = readImplementationSource(consumer);
     assert.ok(
       source.includes('aislop_config_optional'),
       `${consumer} must reach aislop_config through the guarded loader, not directly`
@@ -151,6 +157,7 @@ check('the module that broke the server is present and required through the guar
 
 check('the guarded loader still loads when aislop_config is missing', () => {
   const optionalPath = path.join(SRC, 'aislop_config_optional.js');
+  const optionalDistPath = path.join(ROOT, 'dist', 'aislop_config_optional.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === './aislop_config' || request.endsWith('aislop_config')) {
@@ -162,6 +169,7 @@ check('the guarded loader still loads when aislop_config is missing', () => {
   };
   try {
     delete require.cache[require.resolve(optionalPath)];
+    if (fs.existsSync(optionalDistPath)) delete require.cache[require.resolve(optionalDistPath)];
     const loader = require(optionalPath);
     assert.strictEqual(loader.isAislopConfigAvailable(), false, 'availability must report the gap');
     const cfg = loader.resolveClientAislopConfig({ client: 'pi' });
@@ -172,12 +180,14 @@ check('the guarded loader still loads when aislop_config is missing', () => {
   } finally {
     Module._load = originalLoad;
     delete require.cache[require.resolve(optionalPath)];
+    if (fs.existsSync(optionalDistPath)) delete require.cache[require.resolve(optionalDistPath)];
     require(optionalPath);
   }
 });
 
 check('anti_slop still loads when its config resolver is missing', () => {
   const antiSlopPath = path.join(SRC, 'mcp', 'anti_slop.js');
+  const antiSlopDistPath = path.join(ROOT, 'dist', 'mcp', 'anti_slop.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === '../aislop_config' || request.endsWith('aislop_config')) {
@@ -189,18 +199,20 @@ check('anti_slop still loads when its config resolver is missing', () => {
   };
   try {
     delete require.cache[require.resolve(antiSlopPath)];
+    if (fs.existsSync(antiSlopDistPath)) delete require.cache[require.resolve(antiSlopDistPath)];
     const loaded = require(antiSlopPath);
     assert.ok(loaded && typeof loaded === 'object', 'anti_slop must still export its tools');
     assert.ok(Object.keys(loaded).length > 0, 'anti_slop must export something without the resolver');
   } finally {
     Module._load = originalLoad;
     delete require.cache[require.resolve(antiSlopPath)];
+    if (fs.existsSync(antiSlopDistPath)) delete require.cache[require.resolve(antiSlopDistPath)];
     require(antiSlopPath);
   }
 });
 
 check('the degraded config admits its own gap instead of pretending to be configured', () => {
-  const source = fs.readFileSync(path.join(SRC, 'aislop_config_optional.js'), 'utf8');
+  const source = readImplementationSource('aislop_config_optional.js');
   assert.ok(
     source.includes('missing-aislop-config-module'),
     'the fallback must name itself so a degraded scan is visible in configSource'
@@ -214,7 +226,7 @@ check('the degraded config admits its own gap instead of pretending to be config
 check('the file-tools server entry point exists and loads', () => {
   const entry = path.join(SRC, 'file_tools_mcp.js');
   assert.ok(fs.existsSync(entry), 'src/file_tools_mcp.js must exist');
-  const source = fs.readFileSync(entry, 'utf8');
+  const source = readImplementationSource('file_tools_mcp.js');
   assert.ok(source.includes('tool_dispatch'), 'the server must route through tool_dispatch');
   assert.ok(fs.existsSync(path.join(SRC, 'mcp', 'tool_dispatch.js')), 'src/mcp/tool_dispatch.js must exist');
 });

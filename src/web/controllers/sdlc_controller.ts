@@ -1,24 +1,49 @@
-// @ts-nocheck — recovered verbatim from the last committed JS implementation after the
-// aislop auto-fix corrupted this module. Re-type it in a dedicated batch; do not extend it.
 'use strict';
 
-const sdlcManager = require('../../workflow/kage-reviewer/sdlc_manager');
-const { ingestClientTasks } = require('../../client_task_ingest');
-const path = require('path');
-const fs = require('fs');
-const {
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import type { IncomingMessage, ServerResponse } from 'node:http';
+import sdlcManager = require('../../workflow/kage-reviewer/sdlc_manager');
+import { ingestClientTasks } from '../../client_task_ingest';
+import {
   buildPendingGatePayload,
   parseGateChoice,
   applyGate1Choice,
-  applyGate2Choice
-} = require('../../mcp/workflow_gates');
-const {
+  applyGate2Choice,
+  type GateStatus,
+  type PendingGatePayload
+} from '../../mcp/workflow_gates';
+import { loadWorkflowStatus } from '../../mcp/workflow_common';
+import {
   sendJson,
   sendSafeError,
   resolveSdlcProjectPath,
   parseBody,
   isClientConfigured
-} = require('./common');
+} from './common';
+
+export type BroadcastEventFn = (event: string, data: Record<string, unknown>) => void;
+
+export interface SdlcRouteContext {
+  broadcastEvent: BroadcastEventFn;
+}
+
+type GateVerdictResult =
+  | { handled: false; error?: never }
+  | { handled: true; error: string }
+  | {
+      handled: true;
+      error?: never;
+      next_phase?: string;
+      action: string;
+      approved: boolean;
+      regenerated: boolean;
+      remediation: boolean;
+    };
+
+function optString(value: unknown): string | null {
+  return value === undefined || value === null ? null : String(value);
+}
 
 /**
  * A workflow task records its task dir in `project_path`; tasks created from the
@@ -26,7 +51,7 @@ const {
  * directory holding `status.json` with a live gate can answer an approval, and
  * containment checks stop a crafted path from reaching an arbitrary file.
  */
-function _resolveGateDir(task) {
+function _resolveGateDir(task: sdlcManager.SdlcTaskRecord | null | undefined): string | null {
   if (!task) return null;
   const raw = task.project_path || (task.evidence && task.evidence.task_dir) || '';
   if (!raw) return null;
@@ -40,9 +65,9 @@ function _resolveGateDir(task) {
   return safe;
 }
 
-function _gateForTask(task) {
+function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): PendingGatePayload | null {
   const dir = _resolveGateDir(task);
-  if (!dir) return null;
+  if (!dir || !task) return null;
   try {
     return buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
   } catch (_) {
@@ -55,7 +80,15 @@ function _gateForTask(task) {
  * path uses, so approve / refine / reject / remediation cannot drift apart
  * between the two surfaces.
  */
-function _applyGateVerdict({ task, gate, body }) {
+function _applyGateVerdict({
+  task,
+  gate,
+  body
+}: {
+  task: sdlcManager.SdlcTaskRecord;
+  gate: PendingGatePayload | null;
+  body: Record<string, unknown>;
+}): GateVerdictResult {
   const dir = _resolveGateDir(task);
   if (!gate || !dir) return { handled: false };
   const rawChoice = body.action ?? body.choice ?? body.decision;
@@ -68,7 +101,7 @@ function _applyGateVerdict({ task, gate, body }) {
   }
   const choice = parseGateChoice(rawChoice, refinement);
   if (!choice) return { handled: true, error: 'A gate verdict requires a choice.' };
-  const status = require('../../mcp/workflow_common').loadWorkflowStatus(dir);
+  const status = loadWorkflowStatus(dir) as GateStatus;
   const applier = gate.gate === 'gate_2' ? applyGate2Choice : applyGate1Choice;
   const result = applier(choice, status, dir, sdlcManager);
   if (!result || result.ok !== true) {
@@ -84,12 +117,12 @@ function _applyGateVerdict({ task, gate, body }) {
   };
 }
 
-function _handleListTasks(res, parsedUrl) {
+function _handleListTasks(res: ServerResponse, parsedUrl: URL): true {
   try {
     try { ingestClientTasks(); } catch (_) { /* best-effort non-blocking ingest */ }
     const status = parsedUrl.searchParams.get('status') || null;
     const project = parsedUrl.searchParams.get('project') || null;
-    const limitParam = parseInt(parsedUrl.searchParams.get('limit'), 10);
+    const limitParam = parseInt(parsedUrl.searchParams.get('limit') || '', 10);
     const tasks = sdlcManager.listTasks({
       projectPath: project,
       status,
@@ -101,7 +134,7 @@ function _handleListTasks(res, parsedUrl) {
   }
 }
 
-function _handleGetTask(res, pathname) {
+function _handleGetTask(res: ServerResponse, pathname: string): true {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
     const taskId = decodeURIComponent(pathname.slice(prefix.length));
@@ -116,7 +149,7 @@ function _handleGetTask(res, pathname) {
   }
 }
 
-function _handleDeleteTasks(res, parsedUrl, broadcastEvent) {
+function _handleDeleteTasks(res: ServerResponse, parsedUrl: URL, broadcastEvent: BroadcastEventFn): true {
   try {
     const all = parsedUrl.searchParams.get('all') === 'true';
     const status = parsedUrl.searchParams.get('status') || null;
@@ -130,7 +163,7 @@ function _handleDeleteTasks(res, parsedUrl, broadcastEvent) {
   }
 }
 
-function _handleDeleteSingleTask(res, pathname, broadcastEvent) {
+function _handleDeleteSingleTask(res: ServerResponse, pathname: string, broadcastEvent: BroadcastEventFn): true {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
     const taskId = decodeURIComponent(pathname.slice(prefix.length));
@@ -144,12 +177,12 @@ function _handleDeleteSingleTask(res, pathname, broadcastEvent) {
   }
 }
 
-async function _handleCheckReadiness(req, res) {
+async function _handleCheckReadiness(req: IncomingMessage, res: ServerResponse): Promise<true> {
   try {
     const body = await parseBody(req);
-    const taskText = (body.task || body.description || '').trim();
+    const taskText = String(body.task || body.description || '').trim();
     if (!taskText) return sendJson(res, 400, { error: 'Task text is required for a readiness check.' });
-    const projectPath = body.project_path || body.projectPath || process.cwd();
+    const projectPath = String(body.project_path || body.projectPath || process.cwd());
     const dor = sdlcManager.checkReadiness(taskText, projectPath);
     return sendJson(res, 200, { ...dor, project_path: projectPath });
   } catch (err) {
@@ -157,7 +190,7 @@ async function _handleCheckReadiness(req, res) {
   }
 }
 
-function _handleRestartTask(res, pathname, broadcastEvent) {
+function _handleRestartTask(res: ServerResponse, pathname: string, broadcastEvent: BroadcastEventFn): true {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
     const taskId = decodeURIComponent(pathname.slice(prefix.length).replace(/\/restart$/, ''));
@@ -171,7 +204,12 @@ function _handleRestartTask(res, pathname, broadcastEvent) {
   }
 }
 
-async function _handleApproveTask(req, res, pathname, broadcastEvent) {
+async function _handleApproveTask(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  broadcastEvent: BroadcastEventFn
+): Promise<true> {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
     const taskId = decodeURIComponent(pathname.slice(prefix.length).replace(/\/approve$/, ''));
@@ -179,11 +217,11 @@ async function _handleApproveTask(req, res, pathname, broadcastEvent) {
     const existing = sdlcManager.getTask(taskId);
     if (!existing) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
 
-    const body = await parseBody(req).catch(() => ({}));
+    const body = await parseBody(req).catch(() => ({} as Record<string, unknown>));
 
     const gate = _gateForTask(existing);
     const verdict = _applyGateVerdict({ task: existing, gate, body });
-    if (verdict.error) {
+    if (typeof verdict.error === 'string') {
       return sendJson(res, 409, { error: verdict.error, gate });
     }
     if (verdict.handled) {
@@ -201,9 +239,9 @@ async function _handleApproveTask(req, res, pathname, broadcastEvent) {
       targetStatus = 'completed';
     }
 
-    if (body.status) targetStatus = body.status;
+    if (typeof body.status === 'string' && body.status) targetStatus = body.status;
 
-    const ev = (typeof existing.evidence === 'object' && existing.evidence !== null) ? { ...existing.evidence } : {};
+    const ev: Record<string, unknown> = (typeof existing.evidence === 'object' && existing.evidence !== null) ? { ...existing.evidence } : {};
     ev.approved_at = new Date().toISOString();
     ev.approval_action = existing.status === 'pending_human_signoff' ? 'sign_off' : 'approve_plan';
     if (body.note) ev.approval_note = body.note;
@@ -220,7 +258,13 @@ async function _handleApproveTask(req, res, pathname, broadcastEvent) {
   }
 }
 
-async function _handleSdlcConfig(req, res, method, parsedUrl, broadcastEvent) {
+async function _handleSdlcConfig(
+  req: IncomingMessage,
+  res: ServerResponse,
+  method: string,
+  parsedUrl: URL,
+  broadcastEvent: BroadcastEventFn
+): Promise<true> {
   if (method === 'GET') {
     try {
       const rawProject = parsedUrl.searchParams.get('project') || process.cwd();
@@ -243,17 +287,17 @@ async function _handleSdlcConfig(req, res, method, parsedUrl, broadcastEvent) {
     if (!safePath) {
       return sendJson(res, 400, { error: 'project_path must be an existing directory inside your home directory' });
     }
-    let hitlMode = body.hitl_mode !== undefined ? body.hitl_mode : null;
+    let hitlMode: string | null = optString(body.hitl_mode);
     if (hitlMode === null && body.mode !== undefined) {
       const mv = String(body.mode).toLowerCase();
       if (mv === 'yolo' || mv === 'autonomous' || mv === 'disabled') hitlMode = 'disabled';
       else if (mv === 'hitl' || mv === 'safe' || mv === 'enabled') hitlMode = 'enabled';
     }
     const config = sdlcManager.setProjectSdlcConfig(safePath, {
-      dor_mode: body.dor_mode !== undefined ? body.dor_mode : null,
-      review_mode: body.review_mode !== undefined ? body.review_mode : null,
+      dor_mode: optString(body.dor_mode),
+      review_mode: optString(body.review_mode),
       hitl_mode: hitlMode,
-      advisor_mode: body.advisor_mode !== undefined ? body.advisor_mode : null,
+      advisor_mode: optString(body.advisor_mode),
       advisor_max_tokens: body.advisor_max_tokens !== undefined ? body.advisor_max_tokens : null,
       agent_input_token_quota: body.agent_input_token_quota !== undefined ? body.agent_input_token_quota : null
     });
@@ -264,29 +308,29 @@ async function _handleSdlcConfig(req, res, method, parsedUrl, broadcastEvent) {
   }
 }
 
-function _executeClientSetup(clientName) {
-  if (clientName === 'antigravity') require('../../antigravity_manager').ensureAntigravitySetup({ silent: true });
-  if (clientName === 'cursor') require('../../cursor_manager').ensureCursorSetup({ silent: true });
-  if (clientName === 'claudecode') require('../../mcp_clients_manager').ensureClaudeCodeSetup({ silent: true });
-  if (clientName === 'commandcode') require('../../mcp_clients_manager').ensureCommandCodeSetup({ silent: true });
-  if (clientName === 'opencode') require('../../opencode_manager').ensureOpenCodeSetup({ silent: true });
-  if (clientName === 'codex') require('../../codex_manager').ensureCodexSetup({ silent: true });
-  if (clientName === 'pi') require('../../pi_manager').ensurePiSetup({ silent: true });
-  if (clientName === 'omp') require('../../omp_manager').ensureOmpSetup({ silent: true });
+function _executeClientSetup(clientName: string): void {
+  if (clientName === 'antigravity') (require('../../antigravity_manager') as typeof import('../../antigravity_manager')).ensureAntigravitySetup({ silent: true });
+  if (clientName === 'cursor') (require('../../cursor_manager') as typeof import('../../cursor_manager')).ensureCursorSetup({ silent: true });
+  if (clientName === 'claudecode') (require('../../mcp_clients_manager') as typeof import('../../mcp_clients_manager')).ensureClaudeCodeSetup({ silent: true });
+  if (clientName === 'commandcode') (require('../../mcp_clients_manager') as typeof import('../../mcp_clients_manager')).ensureCommandCodeSetup({ silent: true });
+  if (clientName === 'opencode') (require('../../opencode_manager') as typeof import('../../opencode_manager')).ensureOpenCodeSetup({ silent: true });
+  if (clientName === 'codex') (require('../../codex_manager') as typeof import('../../codex_manager')).ensureCodexSetup({ silent: true });
+  if (clientName === 'pi') (require('../../pi_manager') as typeof import('../../pi_manager')).ensurePiSetup({ silent: true });
+  if (clientName === 'omp') (require('../../omp_manager') as typeof import('../../omp_manager')).ensureOmpSetup({ silent: true });
 }
 
-function _executeClientRemove(clientName) {
-  if (clientName === 'antigravity') require('../../antigravity_manager').removeAntigravityConfig(true);
-  if (clientName === 'cursor') require('../../cursor_manager').removeCursorConfig(true);
-  if (clientName === 'claudecode') require('../../mcp_clients_manager').removeClaudeCodeConfig(true);
-  if (clientName === 'commandcode') require('../../mcp_clients_manager').removeCommandCodeConfig(true);
-  if (clientName === 'opencode') require('../../opencode_manager').removeOpenCodeConfig(true);
-  if (clientName === 'codex') require('../../codex_manager').removeCodexConfig(true);
-  if (clientName === 'pi') require('../../pi_manager').removePiMcp(true);
-  if (clientName === 'omp') require('../../omp_manager').removeOmpConfig(true);
+function _executeClientRemove(clientName: string): void {
+  if (clientName === 'antigravity') (require('../../antigravity_manager') as typeof import('../../antigravity_manager')).removeAntigravityConfig(true);
+  if (clientName === 'cursor') (require('../../cursor_manager') as typeof import('../../cursor_manager')).removeCursorConfig(true);
+  if (clientName === 'claudecode') (require('../../mcp_clients_manager') as typeof import('../../mcp_clients_manager')).removeClaudeCodeConfig(true);
+  if (clientName === 'commandcode') (require('../../mcp_clients_manager') as typeof import('../../mcp_clients_manager')).removeCommandCodeConfig(true);
+  if (clientName === 'opencode') (require('../../opencode_manager') as typeof import('../../opencode_manager')).removeOpenCodeConfig(true);
+  if (clientName === 'codex') (require('../../codex_manager') as typeof import('../../codex_manager')).removeCodexConfig(true);
+  if (clientName === 'pi') (require('../../pi_manager') as typeof import('../../pi_manager')).removePiMcp(true);
+  if (clientName === 'omp') (require('../../omp_manager') as typeof import('../../omp_manager')).removeOmpConfig(true);
 }
 
-function _handleClients(res, pathname, method, broadcastEvent) {
+function _handleClients(res: ServerResponse, pathname: string, method: string, broadcastEvent: BroadcastEventFn): true {
   if (method === 'GET') {
     const clientsList = [
       { id: 'antigravity', name: 'Antigravity IDE / CLI', configPath: '~/.gemini/config/mcp_config.json', configured: isClientConfigured('antigravity') },
@@ -312,7 +356,13 @@ function _handleClients(res, pathname, method, broadcastEvent) {
   }
 }
 
-async function handleSdlcRoutes(req, res, ctx, parsedUrl, ...rest) {
+async function handleSdlcRoutes(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SdlcRouteContext,
+  parsedUrl: URL,
+  ...rest: [string, string]
+): Promise<boolean> {
   const [pathname, method] = rest;
   const { broadcastEvent } = ctx;
 

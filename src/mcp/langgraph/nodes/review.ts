@@ -290,7 +290,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     if (g2Res && g2Res.signed_off) {
       return createPassResult(status, taskDir, state, g2Res);
     }
-    if (g2Res && (g2Res.remediation || choiceObj?.action === 'remediate')) {
+    if (g2Res && g2Res.remediation) {
       status.phase = 'remediate';
       status.gateVerdict = 'remediate';
       status.hitl_gate = null;

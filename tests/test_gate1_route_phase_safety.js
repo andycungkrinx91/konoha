@@ -25,7 +25,7 @@ function check(name, fn) {
 console.log('\nGate 1 route-phase safety');
 
 check('workflow_sannin has no route-phase gate bypass', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'workflow_sannin.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'workflow_sannin.ts'), 'utf8');
   const fnStart = src.indexOf('function _handlePendingGateSannin');
   assert.ok(fnStart >= 0, 'handler not found');
   const fnBody = src.slice(fnStart, src.indexOf('\n}', fnStart));
@@ -34,7 +34,7 @@ check('workflow_sannin has no route-phase gate bypass', () => {
 });
 
 check('workflow_runner isGate1 does not accept route phase', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'workflow_runner.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'workflow_runner.ts'), 'utf8');
   const decl = src.match(/const isGate1 = [^;]+;/);
   assert.ok(decl, 'isGate1 declaration not found');
   assert.ok(!/phase === 'route'/.test(decl[0]), 'isGate1 must not accept route phase');

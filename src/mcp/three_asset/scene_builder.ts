@@ -12,18 +12,135 @@ const SMOOTH_PRIMITIVES = new Set([
   'cone', 'lathe', 'tube', 'dodecahedron', 'icosahedron'
 ]);
 
-export type ThreeModule = Record<string, any>;
+export interface ThreeVec3Like {
+  set: (x: number, y: number, z: number) => void;
+  [key: string]: unknown;
+}
+
+export interface ThreeObject {
+  name?: string;
+  position?: ThreeVec3Like;
+  rotation?: ThreeVec3Like;
+  scale?: ThreeVec3Like;
+  castShadow?: boolean;
+  receiveShadow?: boolean;
+  isObject3D?: boolean;
+  matrixAutoUpdate?: boolean;
+  index?: unknown;
+  attributes?: Record<string, unknown>;
+  add?: (...children: ThreeObject[]) => void;
+  updateMatrix?: () => void;
+  lookAt?: (target: ThreeObject) => void;
+  target?: ThreeObject;
+  [key: string]: unknown;
+}
+
+export interface ThreeSceneObject extends ThreeObject {
+  name: string;
+  add: (...children: Record<string, unknown>[]) => void;
+}
+
+export interface ThreeCameraObject extends ThreeObject {
+  position: ThreeVec3Like;
+  lookAt: (target: ThreeObject) => void;
+}
+
+export interface ThreeMeshObject extends ThreeObject {
+  name: string;
+  position: ThreeVec3Like;
+  rotation: ThreeVec3Like;
+  scale: ThreeVec3Like;
+  castShadow: boolean;
+  receiveShadow: boolean;
+}
+
+export interface ThreeLightObject extends ThreeObject {
+  position: ThreeVec3Like;
+  add: (...children: Record<string, unknown>[]) => void;
+  target?: ThreeObject;
+}
+
+export type ThreeConstructor<T = ThreeObject> = new (...args: unknown[]) => T;
+
+export interface MaterialOptions {
+  color: ThreeObject;
+  roughness: number;
+  metalness: number;
+  wireframe: boolean;
+  emissive?: ThreeObject;
+  emissiveIntensity?: number;
+  clearcoat?: number;
+  clearcoatRoughness?: number;
+  transmission?: number;
+  ior?: number;
+  sheen?: number;
+  sheenRoughness?: number;
+  sheenColor?: ThreeObject;
+  specularIntensity?: number;
+  opacity?: number;
+  transparent?: boolean;
+  [key: string]: unknown;
+}
+
+export interface ThreeModule {
+  SphereGeometry: ThreeConstructor;
+  CylinderGeometry: ThreeConstructor;
+  TorusGeometry: ThreeConstructor;
+  TorusKnotGeometry: ThreeConstructor;
+  ConeGeometry: ThreeConstructor;
+  PlaneGeometry: ThreeConstructor;
+  DodecahedronGeometry: ThreeConstructor;
+  IcosahedronGeometry: ThreeConstructor;
+  CapsuleGeometry: ThreeConstructor;
+  LatheGeometry: ThreeConstructor;
+  Vector2: ThreeConstructor;
+  Vector3: ThreeConstructor;
+  CatmullRomCurve3: ThreeConstructor;
+  TubeGeometry: ThreeConstructor;
+  BoxGeometry: ThreeConstructor;
+  Color: ThreeConstructor;
+  MeshPhysicalMaterial: ThreeConstructor;
+  MeshStandardMaterial: ThreeConstructor;
+  Scene: ThreeConstructor<ThreeSceneObject>;
+  Mesh: ThreeConstructor<ThreeMeshObject>;
+  DirectionalLight: ThreeConstructor<ThreeLightObject>;
+  PointLight: ThreeConstructor<ThreeLightObject>;
+  PerspectiveCamera: ThreeConstructor<ThreeCameraObject>;
+  [key: string]: unknown;
+}
+
 export type RoundedBoxCtor = new (
   width: number,
   height: number,
   depth: number,
   segments?: number,
   radius?: number
-) => Record<string, any>;
+) => ThreeObject;
+
+export interface SceneGeometryParams {
+  radius?: number;
+  widthSegments?: number;
+  heightSegments?: number;
+  radiusTop?: number;
+  radiusBottom?: number;
+  height?: number;
+  radialSegments?: number;
+  tubularSegments?: number;
+  p?: number;
+  q?: number;
+  width?: number;
+  depth?: number;
+  detail?: number;
+  length?: number;
+  capSegments?: number;
+  profile?: number[][];
+  points?: number[][];
+  [key: string]: unknown;
+}
 
 export interface SceneGeometrySpec {
   type?: string;
-  params?: Record<string, any>;
+  params?: SceneGeometryParams;
 }
 
 export interface SceneMaterialSpec {
@@ -46,9 +163,15 @@ export interface SceneMaterialSpec {
   transparent?: boolean;
 }
 
+export interface SceneCsgSpec {
+  op?: string;
+  operands?: SceneNodeSpec[];
+  [key: string]: unknown;
+}
+
 export interface SceneNodeSpec {
   name?: string;
-  csg?: Record<string, any>;
+  csg?: SceneCsgSpec;
   geometry?: SceneGeometrySpec;
   material?: SceneMaterialSpec;
   transform?: {
@@ -56,6 +179,7 @@ export interface SceneNodeSpec {
     rotation?: number[];
     scale?: number[];
   };
+  [key: string]: unknown;
 }
 
 export interface SceneLightSpec {
@@ -79,14 +203,23 @@ export interface SceneSpec {
 }
 
 export interface BuiltSceneResult {
-  scene: Record<string, any>;
-  camera: Record<string, any>;
+  scene: ThreeSceneObject;
+  camera: ThreeCameraObject;
   triangleCount: number;
   meshCount: number;
 }
 
+export interface ManifoldWasmModule {
+  setup?: () => void;
+  Manifold?: unknown;
+  [key: string]: unknown;
+}
+
+type ManifoldInitFn = () => Promise<ManifoldWasmModule> | ManifoldWasmModule;
+type ManifoldModuleImport = ManifoldInitFn & { default?: ManifoldInitFn };
+
 let cachedThree: ThreeModule | null = null;
-let cachedManifold: any = null;
+let cachedManifold: ManifoldWasmModule | null = null;
 let manifoldInitAttempted = false;
 let cachedRoundedBox: RoundedBoxCtor | null = null;
 let roundedBoxAttempted = false;
@@ -101,15 +234,15 @@ async function getThree(): Promise<ThreeModule> {
   return cachedThree;
 }
 
-async function getManifoldWasm(): Promise<any> {
+async function getManifoldWasm(): Promise<ManifoldWasmModule | null> {
   if (manifoldInitAttempted) return cachedManifold;
   manifoldInitAttempted = true;
-  let mod: any;
+  let mod: ManifoldModuleImport;
   try {
-    mod = await import('manifold-3d' as string);
+    mod = (await import('manifold-3d' as string)) as ManifoldModuleImport;
   } catch {
     try {
-      mod = require('manifold-3d' as string);
+      mod = require('manifold-3d' as string) as ManifoldModuleImport;
     } catch {
       process.stderr.write('[scene_builder] manifold-3d module unavailable; CSG booleans degrade to grouped geometry\n');
       cachedManifold = null;
@@ -161,7 +294,7 @@ function buildGeometry(
   polyFactor = 1.0,
   style: { bevel?: number } | null = null,
   RoundedBoxClass: RoundedBoxCtor | null = null
-): Record<string, any> {
+): ThreeObject {
   const type = (specGeom && specGeom.type) || 'box';
   const p = (specGeom && specGeom.params) || {};
 
@@ -253,10 +386,10 @@ function buildGeometry(
   }
 }
 
-function buildMaterial(THREE: ThreeModule, specMat: SceneMaterialSpec | undefined): Record<string, any> {
+function buildMaterial(THREE: ThreeModule, specMat: SceneMaterialSpec | undefined): ThreeObject {
   const m = specMat || {};
   const isPhysical = m.type !== 'standard';
-  const baseOpts: Record<string, any> = {
+  const baseOpts: MaterialOptions = {
     color: new THREE.Color(m.color || '#6366f1'),
     roughness: typeof m.roughness === 'number' ? m.roughness : 0.3,
     metalness: typeof m.metalness === 'number' ? m.metalness : 0.2,
@@ -347,7 +480,7 @@ async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResul
   for (const l of sceneSpec.lights || []) {
     const col = new THREE.Color(l.color || '#ffffff');
     const intensity = typeof l.intensity === 'number' ? l.intensity : 1.5;
-    let light: Record<string, any>;
+    let light: ThreeLightObject;
 
     if (l.type === 'ambient') {
       light = new THREE.DirectionalLight(col, intensity * 0.6);
@@ -363,8 +496,8 @@ async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResul
     }
 
     if (light.target && light.target.isObject3D) {
-      light.target.position.set(0, 0, -1);
-      if (light.target.matrixAutoUpdate !== undefined) light.target.updateMatrix();
+      light.target.position?.set(0, 0, -1);
+      if (light.target.matrixAutoUpdate !== undefined) light.target.updateMatrix?.();
       light.add(light.target);
     }
     scene.add(light);

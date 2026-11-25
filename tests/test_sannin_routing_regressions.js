@@ -166,21 +166,27 @@ async function main() {
 
       const judgeCalls = [];
       const realSj = require(sjPath);
-      const savedEntry = require.cache[sjPath];
-      require.cache[sjPath] = {
-        id: sjPath,
-        filename: sjPath,
-        loaded: true,
-        children: [],
-        paths: [],
-        exports: {
-          ...realSj,
-          judgeRoute: async (opts) => {
-            judgeCalls.push(opts);
-            return { source: 'model', agent: 'anbu', confidence: 0.91, reason: 'backend owns split' };
+      const distSjPath = (() => {
+        try { return require.resolve(path.join(ROOT, 'dist', 'mcp', 'structured_judgment')); } catch (_) { return null; }
+      })();
+      const cacheTargets = distSjPath && distSjPath !== sjPath ? [sjPath, distSjPath] : [sjPath];
+      const savedEntries = cacheTargets.map((p) => [p, require.cache[p]]);
+      for (const targetPath of cacheTargets) {
+        require.cache[targetPath] = {
+          id: targetPath,
+          filename: targetPath,
+          loaded: true,
+          children: [],
+          paths: [],
+          exports: {
+            ...realSj,
+            judgeRoute: async (opts) => {
+              judgeCalls.push(opts);
+              return { source: 'model', agent: 'anbu', confidence: 0.91, reason: 'backend owns split' };
+            }
           }
-        }
-      };
+        };
+      }
 
       try {
         const pipelinePrompt = 'pipeline: refactor backend server and frontend component';
@@ -190,7 +196,9 @@ async function main() {
         assert.strictEqual(res.selected_agent, 'anbu', `expected model verdict anbu, got ${res.selected_agent}`);
         assert.strictEqual(res.route.judgment.source, 'model');
       } finally {
-        require.cache[sjPath] = savedEntry;
+        for (const [targetPath, entry] of savedEntries) {
+          require.cache[targetPath] = entry;
+        }
       }
     });
 

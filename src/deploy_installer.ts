@@ -135,11 +135,11 @@ function _readToolsFromCandidate(p: string): string[] | null {
 }
 
 function loadCanonicalToolsFromManifest(): string[] {
-  const candidatePaths = [
+  const candidatePaths = [...new Set([
     path.join(SRC_DIR, 'mcp_tool_manifest.json'),
-    path.join(__dirname, 'mcp_tool_manifest.json'),
+    path.resolve(__dirname, '..', 'src', 'mcp_tool_manifest.json'),
     path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json')
-  ];
+  ])];
   for (const p of candidatePaths) {
     const tools = _readToolsFromCandidate(p);
     if (tools) return tools;

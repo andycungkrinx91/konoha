@@ -17,7 +17,7 @@ interface BackupManagerOptions {
 type BackupOptionsInput = BackupManagerOptions | string | null | undefined;
 interface OwnershipEntry {
   client: string; scope: string; created_by_konoha: boolean; owned_keys: string[]; owned_sections: string[];
-  backups: string[]; latest_backup?: string; latest_sha256?: string | null; updated_at?: string;
+  backups: string[]; latest_backup?: string; latest_sha256?: string | null; konoha_baseline_sha256?: string | null; updated_at?: string;
 }
 interface OwnershipManifest { version: number; updated_at: string; files: Record<string, OwnershipEntry>; }
 interface BackupFileResult {

@@ -16,6 +16,7 @@ interface DatabaseOptions {
   readOnly?: boolean;
   fileMustExist?: boolean;
   timeout?: number;
+  uri?: boolean;
 }
 
 interface PragmaOptions {
@@ -124,10 +125,10 @@ class Statement {
     return normalizeRow(row) ?? undefined;
   }
 
-  all(...args: unknown[]): Array<Record<string, unknown>> {
+  all<T = Record<string, unknown>>(...args: unknown[]): T[] {
     const { named, positional } = this._splitBindArgs(args);
-    const rows = (named ? this._statement.all(named, ...positional) : this._statement.all(...positional)) as Array<Record<string, unknown>>;
-    return rows.map((row) => normalizeRow(row) || {});
+    const rows = (named ? this._statement.all(named, ...positional) : this._statement.all(...positional)) as Record<string, unknown>[];
+    return rows.map((row) => normalizeRow(row) || {}) as T[];
   }
 
   *iterate(...args: unknown[]): IterableIterator<Record<string, unknown>> {

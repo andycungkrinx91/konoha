@@ -28,7 +28,7 @@ async function testAll() {
     }
   }
 
-  const testFile = path.join(__dirname, '../src/server.js');
+  const testFile = path.join(__dirname, '../src/server.ts');
   const testDir = path.join(__dirname, '../src');
   const dummyTaskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-mcp-e2e-'));
   const dummyFlowPath = path.join(dummyTaskDir, 'flow.json');

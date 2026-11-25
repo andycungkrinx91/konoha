@@ -68,9 +68,135 @@ export interface SkillRecord {
 export interface TaskRecord {
   id: string;
   title?: string;
+  description?: string;
   status?: string;
   agent?: string;
+  review_mode?: string;
+  project_path?: string;
+  session_id?: string;
+  client?: string;
+  dor_result?: { ready?: boolean; score?: number; confidence?: string; missing?: string[] };
+  slop_result?: { pass?: boolean; score?: number; findings?: unknown[] };
+  slop_cycles?: number;
+  evidence?: Record<string, unknown>;
   created_at?: string;
+  updated_at?: string;
+}
+
+export type GatePlanSource = 'dispatch_result' | 'status' | 'plan.md' | 'recorded_tasks' | 'not_recorded';
+
+export interface GatePlanSection {
+  title: string;
+  content: string;
+}
+
+export interface GateTaskItem {
+  id?: string;
+  agent?: string;
+  task?: string;
+  status?: string;
+  result?: string;
+  summary?: string;
+  files_modified?: string[];
+  validation?: string[];
+}
+
+export interface GateCompletedWork {
+  id: string;
+  agent: string;
+  task: string;
+  summary: string;
+  files_modified: string[];
+}
+
+export interface GateValidationEvidence {
+  task_id: string;
+  agent: string;
+  status: string;
+  checks: string[];
+}
+
+export interface GatePromptOption {
+  id: string;
+  label: string;
+  action: string;
+  description?: string;
+  accepts_text?: boolean;
+}
+
+export interface GateInteractivePrompt {
+  gate?: string;
+  gate_name?: string;
+  title?: string;
+  question?: string;
+  input_mode?: string;
+  choices?: string[];
+  refinement_option?: string | null;
+  plan?: string;
+  plan_path?: string | null;
+  plan_sections?: GatePlanSection[];
+  plan_source?: GatePlanSource;
+  implemented?: string;
+  modified_files?: string[];
+  completed_work?: GateCompletedWork[];
+  validation_evidence?: GateValidationEvidence[];
+  risks?: string[];
+  report_path?: string | null;
+  options?: GatePromptOption[];
+}
+
+export interface GateEnvelope {
+  gate?: 'gate_1' | 'gate_2' | string;
+  status?: string;
+  phase?: string;
+  hitl_gate?: string;
+  task_id?: string;
+  task_dir?: string;
+  message?: string;
+  choices?: string[];
+  plan?: string;
+  plan_path?: string | null;
+  plan_sections?: GatePlanSection[];
+  plan_source?: GatePlanSource;
+  tasks?: GateTaskItem[];
+  confidence?: number;
+  report?: string | null;
+  report_path?: string | null;
+  implemented?: string;
+  modified_files?: string[];
+  completed_work?: GateCompletedWork[];
+  validation_evidence?: GateValidationEvidence[];
+  risks?: string[];
+  interactive_prompt?: GateInteractivePrompt;
+}
+
+export interface SdlcTaskDetailResponse {
+  task: TaskRecord;
+  gate: GateEnvelope | null;
+}
+
+export interface GateVerdictRequest {
+  action?: 'approve' | 'sign_off' | 'reject' | 'regenerate' | 'refine' | 'remediation' | 'custom';
+  choice?: string;
+  refinement?: string;
+  feedback?: string;
+  note?: string;
+  status?: string;
+}
+
+export interface GateVerdictResponse {
+  ok: boolean;
+  task: TaskRecord;
+  gate_result?: {
+    handled?: boolean;
+    next_phase?: string;
+    action?: string;
+    approved?: boolean;
+    regenerated?: boolean;
+    remediation?: boolean;
+  };
+  gate?: GateEnvelope | null;
+  error?: string;
 }
 
 export interface ClientRecord {

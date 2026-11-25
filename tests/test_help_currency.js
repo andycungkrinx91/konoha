@@ -15,8 +15,12 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const cliSrc = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8');
-const helpSrc = fs.readFileSync(path.join(root, 'bin', 'commands', 'help.js'), 'utf8');
+const readImpl = (rel) => {
+  const tsPath = path.join(root, rel.replace(/\.js$/, '.ts'));
+  return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(root, rel), 'utf8');
+};
+const cliSrc = readImpl(path.join('bin', 'cli.js'));
+const helpSrc = readImpl(path.join('bin', 'commands', 'help.js'));
 
 const cliCommands = [...cliSrc.matchAll(/case '([a-z][a-z-]*)':/g)]
   .map((m) => m[1])

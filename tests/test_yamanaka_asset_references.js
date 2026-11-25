@@ -324,16 +324,16 @@ check('the node reads the env var, so a run can opt in without a state field', (
 });
 
 // --- wiring guards -----------------------------------------------------------
-check('the asset_references node sits between chunin_search and object_brief', () => {
-  const graph = fs.readFileSync(path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'graph.js'), 'utf8');
-  assert.ok(graph.includes("require('./asset_reference_stage')"), 'graph.js must load the stage');
-  assert.ok(graph.includes("addNode('asset_references'"), 'graph.js must register the node');
-  assert.ok(graph.includes("addEdge('chunin_search', 'asset_references')"), 'the node must run after the search stage');
+check('the asset_references node sits between image_search and object_brief', () => {
+  const graph = fs.readFileSync(path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'graph.ts'), 'utf8');
+  assert.ok(graph.includes("require('./asset_reference_stage')"), 'graph.ts must load the stage');
+  assert.ok(graph.includes("addNode('asset_references'"), 'graph.ts must register the node');
+  assert.ok(graph.includes("addEdge('image_search', 'asset_references')"), 'the node must run after the image search stage');
   assert.ok(graph.includes("addEdge('asset_references', 'object_brief')"), 'the node must feed the brief stage');
 });
 
 check('the brief stage passes the asset context to the brief prompt', () => {
-  const brief = fs.readFileSync(path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'brief_stage.js'), 'utf8');
+  const brief = fs.readFileSync(path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'brief_stage.ts'), 'utf8');
   assert.ok(brief.includes('state.assetReferenceContext'), 'the brief must receive the licence-checked asset context');
 });
 

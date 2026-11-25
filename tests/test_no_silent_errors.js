@@ -143,12 +143,12 @@ function checkSinkRecords() {
 function checkFatalSitesAreWired() {
   // The four places where silence meant data loss must actually route through the sink.
   const expectations = [
-    ['src/memory_brain.js', 'memory_brain#parseJsonObj'],
-    ['src/memory_brain_maintenance.js', 'memory_brain_maintenance#parseJson'],
-    ['src/db_recovery.js', 'db_recovery#preRestoreArchive'],
-    ['src/db_schema.js', 'db_schema#verifyIntegrity'],
-    ['src/db_schema.js', 'db_schema#getCurrentUserVersion'],
-    ['src/context_compaction.js', 'context_compaction#saveStatus']
+    ['src/memory_brain.ts', 'memory_brain#parseJsonObj'],
+    ['src/memory_brain_maintenance.ts', 'memory_brain_maintenance#parseJson'],
+    ['src/db_recovery.ts', 'db_recovery#preRestoreArchive'],
+    ['src/db_schema.ts', 'db_schema#verifyIntegrity'],
+    ['src/db_schema.ts', 'db_schema#getCurrentUserVersion'],
+    ['src/context_compaction.ts', 'context_compaction#saveStatus']
   ];
   for (const [file, site] of expectations) {
     const src = fs.readFileSync(path.join(ROOT, file), 'utf8');

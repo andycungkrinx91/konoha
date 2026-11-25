@@ -105,7 +105,10 @@ const runnerImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automati
   ? 'qa_runner.ts'
   : 'qa_runner.js';
 const runnerSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', runnerImpl), 'utf8');
-const toolsSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_tools.js'), 'utf8');
+const toolsImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_tools.ts'))
+  ? 'qa_tools.ts'
+  : 'qa_tools.js';
+const toolsSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', toolsImpl), 'utf8');
 const codifyImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_codify.ts'))
   ? 'qa_codify.ts'
   : 'qa_codify.js';
@@ -118,7 +121,7 @@ assert.ok(
 const toolsUses = (toolsSource.match(/\.\.\.PLAYWRIGHT_ARTIFACT_ARGS/g) || []).length;
 assert.strictEqual(toolsUses, 2, `both qa_e2e_run builders must pass the artifact flags, found ${toolsUses}`);
 assert.ok(
-  toolsSource.includes("require('./qa_runner')"),
+  toolsSource.includes("require('./qa_runner')") || toolsSource.includes("from './qa_runner'"),
   'qa_tools must take the flags from the shared runner, not redefine them'
 );
 assert.ok(

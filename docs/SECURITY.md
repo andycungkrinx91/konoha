@@ -27,7 +27,7 @@ Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Cod
 ## 3. Remote Ingress Architecture & Local Authentication
 
 - **Local Loopback & Stdio Exclusivity**: Public tunnel subsystems (Cloudflare Tunnel, ngrok) were removed from the Konoha runtime. Ingress runs strictly over local stdio MCP processes and the authenticated local Web console on `127.0.0.1:1404`.
-- **Argon2id Session Authentication**: Web UI access enforces Argon2id password hashing, session tokens, and `HttpOnly`, `SameSite: Lax` cookies. Unauthenticated endpoints reject requests without leaking tokens.
+- **Argon2id Session Authentication**: Web UI access enforces Argon2id password hashing, session tokens, and `HttpOnly`, `SameSite: Strict` cookies. Unauthenticated endpoints reject requests without leaking tokens.
 
 ---
 

@@ -87,7 +87,7 @@ If SearXNG is unavailable or rate-limited, Konoha falls back to `https://html.du
 
 ### Startpage Scraper
 If DuckDuckGo HTML fails (e.g. captcha interception), the engine queries `https://www.startpage.com/sp/search`.
-- Leverages global list pairing matching link classes (`result-link`), headers (`wgl-title`), and paragraphs (`description`) to cleanly associate results.
+- Uses global list pairing to match link classes (`result-link`), headers (`wgl-title`), and paragraphs (`description`), which associates results reliably.
 
 ### Wikipedia OpenSearch
 For factual queries, if all web search endpoints fail, Wikipedia OpenSearch acts as a final fallback, ensuring the tool always returns a factual definition.

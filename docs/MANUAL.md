@@ -89,7 +89,7 @@ the "83–98%" figure in the CLI banner actually covers.
 | `konoha` | the installed `konoha` binary | skills, subagents, workflows, bounded file tools, docs artefact generation |
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
-The `konoha` server exposes 56 canonical tools with 2 deprecated aliases hidden from dispatch — 58 manifest entries in
+The `konoha` server exposes 58 canonical tools with 2 deprecated aliases hidden from dispatch — 60 manifest entries in
 total (`src/file_tools_router.js`, checked by `scripts/sync_canonical_api.js --check` and `tests/test_tool_count_repo_wide_sync.js`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
@@ -998,7 +998,7 @@ Konoha configures every coding harness strictly under your home directory and pa
 ### 9.7 The MCP servers
 
 `konoha status` reports two registrations per client — `konoha` and `aislop`. [CC]'s `~/.claude.json`
-carries both, and Antigravity receives 58 tool schemas (56 canonical + 2 deprecated aliases) under `~/.gemini/antigravity-cli/mcp/konoha/`.
+carries both, and Antigravity receives 60 tool schemas (58 canonical + 2 deprecated aliases) under `~/.gemini/antigravity-cli/mcp/konoha/`.
 They play different roles:
 
 | Server | Role |
@@ -1050,7 +1050,7 @@ Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported p
 `src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
 `1.0.0`.
 
-The manifest declares 58 tools; `tools/list` filters out `find_skills` and `build_with_image_design`, so a client sees
+The manifest declares 60 tools; `tools/list` filters out `find_skills` and `build_with_image_design`, so a client sees
 **56**. Both retired names still resolve if an old prompt calls them.
 
 ### 10.3 Dispatch
@@ -1369,7 +1369,7 @@ Savings are half the ledger. The other half is what Konoha puts into every reque
 
 | Term | Size | When it is paid |
 |---|---|---|
-| MCP tool manifest (56 tools) | 28,742 B / ~7,564 tok | once per session, in the client's tool list |
+| MCP tool manifest (58 tools) | 31,756 B / ~7,006 tok | once per session, in the client's tool list |
 | Client contract head | 1,014 B / ~267 tok | every turn (worst of eight clients) |
 | Subagent contract | 2,242 B / ~590 tok | once per delegated child |
 | `konoha` skill entry | 7,329 B / ~1,929 tok | only when loaded |

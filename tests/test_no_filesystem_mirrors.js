@@ -120,7 +120,7 @@ test('~/.cursor/skills is empty (no Konoha mirrors)', () => {
 test('skill_manager.removeSkill only removes canonical path', () => {
   // We test by reading the source code and ensuring no cursor path references
   const fs_real = require('fs');
-  const src = fs_real.readFileSync(path.join(__dirname, '../src/skill_manager.js'), 'utf-8');
+  const src = fs_real.readFileSync(path.join(__dirname, '../src/skill_manager.ts'), 'utf-8');
   if (/cursor.*skills|skills.*cursor/i.test(src.split('function removeSkill')[1].split('}')[0])) {
     // Allow references in comments
     const fn = src.split('function removeSkill')[1].split('\n}')[0];
@@ -148,7 +148,7 @@ test('skills_common.getMirrorRoots prioritizes canonical ~/.agents/skills read r
   }
 });
 test('skill_manager.syncAllClientSkills writes exclusively to canonical ~/.agents/skills', () => {
-  const src = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'skill_manager.js'), 'utf8');
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'skill_manager.ts'), 'utf8');
   const start = src.indexOf('function syncAllClientSkills');
   const end = src.indexOf('function autoMigrateProjectSkills');
   const body = src.slice(start, end === -1 ? start + 2500 : end);

@@ -92,16 +92,16 @@ export type SkillSourceProvenance =
     };
 
 function seedAgents(conn: MigrateDbConnection, logFn: (msg?: string) => void = console.error): void {
-  let templatePath = path.join(__dirname, 'templates', 'agents.yaml');
-  if (!fs.existsSync(templatePath)) {
-    templatePath = path.resolve(process.cwd(), 'src', 'templates', 'agents.yaml');
-  }
-  if (!fs.existsSync(templatePath)) {
-    templatePath = path.normalize(path.join(os.homedir(), '.agents', 'agents.yaml'));
-  }
-
-  if (!fs.existsSync(templatePath)) {
-    logFn(`  ✗ Agent template not found: ${templatePath}`);
+  const templateCandidates = [
+    path.join(__dirname, 'templates', 'agents.yaml'),
+    path.resolve(__dirname, '..', 'src', 'templates', 'agents.yaml'),
+    path.resolve(__dirname, '..', 'templates', 'agents.yaml'),
+    path.resolve(process.cwd(), 'src', 'templates', 'agents.yaml'),
+    path.normalize(path.join(os.homedir(), '.agents', 'agents.yaml'))
+  ];
+  const templatePath = templateCandidates.find((candidate) => fs.existsSync(candidate));
+  if (!templatePath) {
+    logFn(`  ✗ Agent template not found: ${templateCandidates[templateCandidates.length - 1]}`);
     return;
   }
 

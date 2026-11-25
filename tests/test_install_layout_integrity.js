@@ -98,14 +98,15 @@ try {
   check('every ./nodes/* require resolves to an exact-case file', () => {
     const nodesDir = path.join(ROOT, 'src', 'mcp', 'langgraph', 'nodes');
     const onDisk = new Set(fs.readdirSync(nodesDir));
+    const indexTs = path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.ts');
     const indexSrc = fs
-      .readFileSync(path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.js'), 'utf8')
+      .readFileSync(fs.existsSync(indexTs) ? indexTs : path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.js'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');
-    const required = [...indexSrc.matchAll(/require\('\.\/nodes\/([A-Za-z0-9_-]+)'\)/g)].map(m => `${m[1]}.js`);
+    const required = [...indexSrc.matchAll(/require\('\.\/nodes\/([A-Za-z0-9_-]+)'\)/g)].map(m => m[1]);
     assert.ok(required.length > 0, 'no node requires found');
-    for (const file of required) {
-      assert.ok(onDisk.has(file), `missing or case-mismatched: ${file}`);
+    for (const name of required) {
+      assert.ok(onDisk.has(`${name}.ts`) || onDisk.has(`${name}.js`), `missing or case-mismatched: ${name}.ts/.js`);
     }
   });
 } finally {

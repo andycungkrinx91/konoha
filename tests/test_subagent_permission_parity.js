@@ -445,7 +445,7 @@ test('claude_code keeps explicit allow-list and rejects wildcards', () => {
   for (const grant of settings.permissions.allow) {
     assert.strictEqual(common.isWildcardGrant(grant), false, `settings.permissions.allow wildcard: ${grant}`);
   }
-  const src = fs.readFileSync(path.join(REPO, 'src', 'mcp_clients', 'claude_code.js'), 'utf8');
+  const src = fs.readFileSync(path.join(REPO, 'src', 'mcp_clients', 'claude_code.ts'), 'utf8');
   for (const rule of ["'*'", "'Bash(*)'", "'mcp(*)'", "'command(*)'"]) {
     assert.ok(src.includes(rule), `invalidRules rejection for ${rule} was removed`);
   }
@@ -536,8 +536,8 @@ console.log('(d) prohibited-action contract is intact, not weakened');
 
 test('contract block SHA-256 is stable and present everywhere it must be', () => {
   assert.ok(BASELINE_SHA && BASELINE_SHA.length === 64, 'could not extract prohibited-action block');
-  const src = fs.readFileSync(path.join(REPO, 'src', 'agent_contract.js'), 'utf8');
-  assertProhibitedBlockIntact('src/agent_contract.js', src.replace(/\\`/g, '`'));
+  const src = fs.readFileSync(path.join(REPO, 'src', 'agent_contract.ts'), 'utf8');
+  assertProhibitedBlockIntact('src/agent_contract.ts', src.replace(/\\`/g, '`'));
   assertProhibitedBlockIntact('full agent contract', agentContract.buildAgentContract({ client: 'claude' }));
   for (const client of ['claude', 'commandcode', 'codex', 'opencode', 'antigravity']) {
     assertProhibitedBlockIntact(`${client} subagent contract`, agentContract.buildSubagentContract(client));
@@ -588,8 +588,8 @@ test('helper throws instead of emitting a wildcard', () => {
 });
 
 test('the old hardcoded list is gone from src/', () => {
-  for (const file of ['src/mcp_clients/claude_code.js', 'src/agent_contract.js',
-    'src/mcp_clients/command_code.js', 'src/opencode_manager.js', 'src/codex_manager.js']) {
+  for (const file of ['src/mcp_clients/claude_code.ts', 'src/agent_contract.ts',
+    'src/mcp_clients/command_code.ts', 'src/opencode_manager.ts', 'src/codex_manager.ts']) {
     const src = fs.readFileSync(path.join(REPO, file), 'utf8');
     assert.ok(!/'\s{2}- mcp__konoha__\*'/.test(src), `${file} still hardcodes mcp__konoha__*`);
     assert.ok(!/'\s{2}- mcp__semble__\*'/.test(src), `${file} still hardcodes mcp__semble__*`);

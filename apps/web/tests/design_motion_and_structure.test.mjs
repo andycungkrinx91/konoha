@@ -145,7 +145,13 @@ for (const guardedRel of [
   'lib/features/studio3d/Model3DDesign.svelte',
   'lib/features/docs/DocsView.svelte',
   'routes/+layout.svelte',
-  'components/AgentActivity.svelte'
+  'components/AgentActivity.svelte',
+  'lib/features/tasks/Tasks.svelte',
+  'lib/features/tasks/GateReviewModal.svelte',
+  'lib/features/tasks/Gate1PlanPane.svelte',
+  'lib/features/tasks/Gate2DeliveryPane.svelte',
+  'lib/features/tasks/GateVerdictDock.svelte',
+  'lib/features/tasks/DorCheckPanel.svelte'
 ]) {
   const gSrc = fs.readFileSync(path.join(SRC_ROOT, guardedRel), 'utf8');
   assert.equal(hasEmptyCatch(gSrc), false, `${guardedRel} must handle errors explicitly without empty catch blocks`);

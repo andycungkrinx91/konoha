@@ -1,16 +1,7 @@
 'use strict';
 
 /**
- * Compiled-output shim. Implementation lives in `src/platform_utils.ts`.
+ * Compiled-output shim for src/platform_utils.ts.
+ * Edit the TypeScript source and run `pnpm build:ts`.
  */
-let compiled;
-try {
-  compiled = require('../dist/platform_utils');
-} catch (err) {
-  if (err && err.code === 'MODULE_NOT_FOUND') {
-    throw new Error('Compiled TypeScript output is missing: dist/platform_utils.js. Run `pnpm build:ts`.');
-  }
-  throw err;
-}
-
-module.exports = compiled;
+module.exports = require('../dist/platform_utils');

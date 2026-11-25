@@ -94,10 +94,14 @@ describe('Migrate Progressive Fallback & Deferred Indexing', () => {
   });
 
   test('4. cli.js Stage 5 escalation chain argument construction is present', () => {
-    const cli = fs.readFileSync(path.join(REPO_ROOT, 'bin', 'cli.js'), 'utf-8') +
-      fs.readFileSync(path.join(REPO_ROOT, 'bin', 'commands', 'init.js'), 'utf-8') +
-      (fs.existsSync(path.join(REPO_ROOT, 'bin', 'commands', 'init_migration.js')) ? fs.readFileSync(path.join(REPO_ROOT, 'bin', 'commands', 'init_migration.js'), 'utf-8') : '') +
-      fs.readFileSync(path.join(REPO_ROOT, 'bin', 'commands', 'migrate.js'), 'utf-8');
+    const readImpl = (rel) => {
+      const ts = path.join(REPO_ROOT, rel.replace(/\.js$/, '.ts'));
+      return fs.existsSync(ts) ? fs.readFileSync(ts, 'utf-8') : (fs.existsSync(path.join(REPO_ROOT, rel)) ? fs.readFileSync(path.join(REPO_ROOT, rel), 'utf-8') : '');
+    };
+    const cli = readImpl('bin/cli.js') +
+      readImpl('bin/commands/init.js') +
+      readImpl('bin/commands/init_migration.js') +
+      readImpl('bin/commands/migrate.js');
     // The chain moved in-process: the fallback is the `skillsOnly` option, not
     //    the `--skills-only` argv string it was parsed from.
     assert.match(cli, /skillsOnly:\s*true/, 'final fallback must pass skillsOnly: true');

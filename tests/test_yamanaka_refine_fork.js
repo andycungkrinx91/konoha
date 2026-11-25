@@ -292,10 +292,10 @@ async function runTests() {
   assert.strictEqual(loaded.parentJobId, parent.job.job_id);
   assert.ok(loaded.refineDiff && loaded.refineDiff.targets.includes(target.name), 'refine diff must name the edited part');
   assert.strictEqual(graph.routeAfterInit({ refineMode: true }), 'refine_request', 'refine runs join at refine_request');
-  assert.strictEqual(graph.routeAfterInit({ refineMode: false }), 'chunin_search', 'normal runs enter the chunin search stage first');
+  assert.strictEqual(graph.routeAfterInit({ refineMode: false }), 'image_search', 'normal runs enter the image search stage first');
   assert.strictEqual(graph.routeAfterRefine({}), 'validate_pre', 'a clean refine goes straight to validate_pre');
   // The apply path must never rebuild the spec from DSL text: clone-and-patch only.
-  const stageSource = fs.readFileSync(refineStagePath, 'utf8');
+  const stageSource = fs.readFileSync(refineStagePath.replace(/\.js$/, '.ts'), 'utf8');
   const applyBody = (stageSource.match(/function applyRefineIntent\([\s\S]*?\n}/) || [''])[0];
   assert.ok(/function applyRefineIntent/.test(applyBody), 'applyRefineIntent must exist on disk');
   assert.ok(!/parseDslOrJson/.test(applyBody), 'applyRefineIntent must not parse DSL back into a spec');
@@ -654,7 +654,7 @@ async function runTests() {
 
     console.log('\n--- H2. Revert the control and re-prove real behaviour ---');
     const restoredStage = loadChainedGraph().stage;
-    assert.ok(/function applyRefineIntent/.test(fs.readFileSync(refineStagePath, 'utf8')), 'the real refine module must be back on disk');
+    assert.ok(/function applyRefineIntent/.test(fs.readFileSync(refineStagePath.replace(/\.js$/, '.ts'), 'utf8')), 'the real refine module must be back on disk');
     const restoredCall = await restoredStage.nodeRefineRequest({
       parentJob: db3d.getJobById(conn, parent.job.job_id),
       parentAsset: db3d.getAssetById(conn, parent.asset.asset_id),

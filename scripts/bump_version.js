@@ -89,9 +89,9 @@ function getTemplateAndConfigFiles(version) {
       bump: (oldV, newV) => replaceInFile('Dockerfile', new RegExp(`\\(v${oldV}\\)`, 'g'), `(v${newV})`)
     },
     {
-      path: 'src/agent_contract.js',
+      path: 'src/agent_contract.ts',
       check: (c) => c.includes(`CONTRACT_VERSION = '${version}';`),
-      bump: (oldV, newV) => replaceInFile('src/agent_contract.js', new RegExp(`CONTRACT_VERSION = '${oldV}';`, 'g'), `CONTRACT_VERSION = '${newV}';`)
+      bump: (oldV, newV) => replaceInFile('src/agent_contract.ts', new RegExp(`CONTRACT_VERSION = '${oldV}';`, 'g'), `CONTRACT_VERSION = '${newV}';`)
     },
     {
       path: 'src/templates/AGENTS.md',

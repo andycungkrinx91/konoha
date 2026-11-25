@@ -320,6 +320,8 @@ function getEmbeddedReferenceSkills(searchRoots: string | string[] = []): Set<st
   const set = new Set<string>(KNOWN_EMBEDDED_REFERENCE_SKILLS);
   const roots = [
     path.resolve(__dirname, 'templates', 'skills'),
+    path.resolve(__dirname, '..', 'src', 'templates', 'skills'),
+    path.resolve(__dirname, '..', 'templates', 'skills'),
     path.resolve(__dirname, '..', '.agents', 'skills'),
     ...(Array.isArray(searchRoots) ? searchRoots : [searchRoots])
   ].filter(Boolean);

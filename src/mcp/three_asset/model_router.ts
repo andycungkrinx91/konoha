@@ -1,0 +1,521 @@
+'use strict';
+
+/**
+ * Model Router for Generative 3D Asset Subsystem.
+ * Resolves Client Coding Agent credentials, active model roles, and chat endpoints
+ * at runtime from environment variables and on-disk client configuration files.
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import * as nineRouter from '../../nine_router';
+import * as dbMod from '../../db';
+import * as yamlUtils from '../../yaml_utils';
+import * as configAccess from '../../config_access';
+import * as chatTransport from './model_router_chat';
+
+const { is9RouterInstalled, discover9RouterModels, get9RouterStatus, DEFAULT_9ROUTER_PORT, DEFAULT_9ROUTER_HOST } = nineRouter;
+const { getConnection } = dbMod;
+const { parseYaml } = yamlUtils;
+const { getConfigValue } = configAccess;
+const { sendChatMessage } = chatTransport;
+
+export type ChatTarget = chatTransport.ChatTargetLike;
+export type ChatProgressPayload = chatTransport.ChatProgressPayload;
+export type SendChatMessageArgs = chatTransport.SendChatMessageArgs;
+
+export interface DiscoveredClientModel {
+  id: string;
+  model_name?: string;
+  raw_id?: string;
+  bridge?: string;
+  owned_by?: string;
+  source?: string;
+  capabilities?: unknown;
+  context_length?: unknown;
+  group?: string;
+  [key: string]: unknown;
+}
+
+export interface ProviderCredentialEntry {
+  baseUrl?: string;
+  apiKey?: string;
+  models?: string[];
+  source?: string;
+}
+
+export interface ClientProviderCredentials {
+  providers: Record<string, ProviderCredentialEntry>;
+  preferredModels: string[];
+}
+
+export interface RouterSqliteConn {
+  prepare: (sql: string) => {
+    get: (...args: unknown[]) => Record<string, unknown> | undefined;
+    all: (...args: unknown[]) => Record<string, unknown>[];
+  };
+}
+
+export interface RouterOptions {
+  model?: string | null;
+  conn?: RouterSqliteConn;
+  homeDir?: string;
+  refresh?: boolean;
+  endpoint_url?: string;
+  api_key?: string;
+  routing?: string | null;
+  critique?: string | null;
+  catalogModels?: unknown[];
+  [key: string]: unknown;
+}
+
+function loadCommonControllers(): { discoverClientModels: () => DiscoveredClientModel[] } {
+  for (const rel of ['../../../src/web/controllers/common', '../../web/controllers/common']) {
+    const abs = path.resolve(__dirname, rel);
+    if (fs.existsSync(abs) || fs.existsSync(`${abs}.js`)) {
+      return require(abs) as { discoverClientModels: () => DiscoveredClientModel[] };
+    }
+  }
+  return require('../../web/controllers/common') as { discoverClientModels: () => DiscoveredClientModel[] };
+}
+
+const REQUESTED_9ROUTER_HOSTS = new RegExp(`(?:9router|:${getConfigValue('nine_router_port')})`, 'i');
+const PROVIDER_PREFIX = /^(?:9router[/-])+/i;
+const EFFORT_SUFFIX = /:(?:none|low|medium|high|max|auto|xhigh|thinking)$/i;
+
+function resolve9RouterBaseUrl(): string {
+  const configuredUrl = process.env.KONOHA_9ROUTER_URL || getConfigValue('nine_router_url');
+  if (configuredUrl) return String(configuredUrl).replace(/\/+$/, '');
+  const clientCfg = readClientProviderCredentials();
+  const configured = clientCfg.providers['9router'];
+  if (configured && configured.baseUrl) return configured.baseUrl.replace(/\/+$/, '');
+  const port = process.env.KONOHA_9ROUTER_PORT || DEFAULT_9ROUTER_PORT;
+  return `http://${DEFAULT_9ROUTER_HOST}:${port}/v1`;
+}
+
+function readJsonIfPresent(filePath: string): Record<string, unknown> | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function readYamlIfPresent(filePath: string): Record<string, unknown> | null {
+  try {
+    if (!fs.existsSync(filePath)) return null;
+    const parsed = parseYaml(fs.readFileSync(filePath, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizeModelId(rawId: unknown): string {
+  if (!rawId || typeof rawId !== 'string') return '';
+  return rawId.trim().replace(PROVIDER_PREFIX, '').replace(EFFORT_SUFFIX, '').trim();
+}
+
+function stripVsuffix(modelId: unknown): string {
+  return String(modelId || '')
+    .replace(/-v\d+$/i, '')
+    .trim();
+}
+
+function collectClientRoles(ompConfig: Record<string, unknown> | null): string[] {
+  const roles = (ompConfig && typeof ompConfig.modelRoles === 'object' ? ompConfig.modelRoles : {}) as Record<string, unknown>;
+  const priority = ['default', 'task', 'vision', 'slow', 'plan', 'advisor', 'smol', 'tiny', 'memory', 'commit', 'judge'];
+  const ordered = priority.filter((k) => roles[k]).map((k) => roles[k]);
+  return ordered
+    .filter((v): v is string => typeof v === 'string' && /^9router[/-]/i.test(v))
+    .map((v) => normalizeModelId(v))
+    .filter(Boolean);
+}
+
+function readClaudeSettings(homeDir: string, providers: Record<string, ProviderCredentialEntry>, preferredModels: string[]): void {
+  const settings = readJsonIfPresent(path.join(homeDir, '.claude', 'settings.json'));
+  const env = ((settings && settings.env) || {}) as Record<string, string | undefined>;
+  const baseUrl = env.ANTHROPIC_BASE_URL || '';
+  const token = env.ANTHROPIC_AUTH_TOKEN || '';
+  const modelKeys = ['ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL'];
+  for (const key of modelKeys) {
+    const value = normalizeModelId(env[key]);
+    if (value) preferredModels.push(value);
+  }
+  if (baseUrl && token) {
+    if (REQUESTED_9ROUTER_HOSTS.test(baseUrl)) {
+      if (!providers['9router']) providers['9router'] = { baseUrl, apiKey: token, source: 'claude-settings' };
+    } else if (token.startsWith('sk-ant')) {
+      providers.anthropic = { baseUrl, apiKey: token, source: 'claude-settings' };
+    }
+  }
+}
+
+function readOpencodeConfig(homeDir: string, providers: Record<string, ProviderCredentialEntry>): void {
+  const cfg = readJsonIfPresent(path.join(homeDir, '.config', 'opencode', 'opencode.json'));
+  const declared = cfg && cfg.provider;
+  if (!declared || typeof declared !== 'object') return;
+  for (const [id, rawEntry] of Object.entries(declared as Record<string, unknown>)) {
+    const entry = (rawEntry || {}) as { options?: Record<string, string>; models?: Record<string, unknown> };
+    const options = entry.options || {};
+    const models = entry.models || {};
+    const baseUrl = options.baseURL || options.baseUrl || '';
+    if (!baseUrl) continue;
+    providers[id] = {
+      baseUrl,
+      apiKey: options.apiKey || options.api_key || '',
+      models: Object.keys(models).map((m) => `${id}/${m}`),
+      source: 'opencode'
+    };
+  }
+}
+
+function is9RouterProvider(id: string, entry: ProviderCredentialEntry | undefined): boolean {
+  if (!entry) return false;
+  if (/^9router/i.test(id)) return true;
+  return REQUESTED_9ROUTER_HOSTS.test(entry.baseUrl || '');
+}
+
+function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCredentials {
+  const providers: Record<string, ProviderCredentialEntry> = {};
+  const preferredModels: string[] = [];
+
+  if (process.env.KONOHA_3D_MODEL) {
+    const norm = normalizeModelId(process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model'));
+    if (norm) preferredModels.push(norm);
+  }
+
+  if (process.env.KONOHA_9ROUTER_API_KEY || process.env.KONOHA_9ROUTER_URL) {
+    providers['9router'] = {
+      baseUrl: String(process.env.KONOHA_9ROUTER_URL || getConfigValue('nine_router_url') || `http://${DEFAULT_9ROUTER_HOST}:${process.env.KONOHA_9ROUTER_PORT || DEFAULT_9ROUTER_PORT}/v1`),
+      apiKey: String(process.env.KONOHA_9ROUTER_API_KEY || getConfigValue('nine_router_api_key') || ''),
+      source: 'env'
+    };
+  }
+  if (process.env.OPENAI_API_KEY) {
+    providers.openai = {
+      baseUrl: String(process.env.OPENAI_BASE_URL || getConfigValue('openai_base_url') || ''),
+      apiKey: process.env.OPENAI_API_KEY,
+      source: 'env'
+    };
+  }
+  if (process.env.ANTHROPIC_API_KEY) {
+    providers.anthropic = {
+      baseUrl: String(process.env.ANTHROPIC_BASE_URL || getConfigValue('anthropic_base_url') || ''),
+      apiKey: process.env.ANTHROPIC_API_KEY,
+      source: 'env'
+    };
+  }
+
+  const ompModels = readYamlIfPresent(path.join(homeDir, '.omp', 'agent', 'models.yml'));
+  const ompProviders = ompModels && typeof ompModels.providers === 'object' ? (ompModels.providers as Record<string, ProviderCredentialEntry>) : null;
+  const ompProvider = ompProviders && ompProviders['9router'];
+  if (ompProvider) {
+    providers['9router'] = {
+      baseUrl: ompProvider.baseUrl || providers['9router']?.baseUrl,
+      apiKey: ompProvider.apiKey || providers['9router']?.apiKey || '',
+      source: 'omp-models-yml'
+    };
+  }
+
+  const ompConfig = readYamlIfPresent(path.join(homeDir, '.omp', 'agent', 'config.yml'));
+  preferredModels.push(...collectClientRoles(ompConfig));
+
+  readClaudeSettings(homeDir, providers, preferredModels);
+  readOpencodeConfig(homeDir, providers);
+  try {
+    const { discoverClientModels } = loadCommonControllers();
+    for (const cm of discoverClientModels() || []) {
+      const norm = normalizeModelId(cm && cm.id);
+      if (norm) preferredModels.push(norm);
+    }
+  } catch { /* best-effort client discovery */ }
+
+  return { providers, preferredModels: [...new Set(preferredModels.filter(Boolean))] };
+}
+
+function candidateModelsFor(providerId: string, credentials: ClientProviderCredentials, requestedModel: string | null | undefined): string[] {
+  const entry = credentials.providers[providerId] || {};
+  const owned = Array.isArray(entry.models) ? entry.models : [];
+  const preferred = credentials.preferredModels;
+  const requested = normalizeModelId(requestedModel);
+  const pool = [requested, ...preferred, ...owned].filter(Boolean);
+  if (owned.length > 0) {
+    const ownedSet = new Set(owned);
+    return [...new Set(pool.filter((m) => ownedSet.has(m)))];
+  }
+  return [...new Set(pool)];
+}
+
+function resolveInherited3DModel(options: RouterOptions = {}): string | null {
+  if (options.model && options.model !== '__custom__' && options.model.trim() !== '') {
+    return options.model.trim();
+  }
+
+  const configuredModel = String(process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model') || '');
+  if (configuredModel && configuredModel.trim() !== '') {
+    return configuredModel.trim();
+  }
+
+  try {
+    const conn = options.conn || getConnection();
+    const row = conn.prepare("SELECT model FROM agents WHERE name = 'yamanaka'").get() as { model?: string } | undefined;
+    if (row && row.model && row.model.trim() !== '') {
+      return row.model.trim();
+    }
+  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+
+  const credentials = readClientProviderCredentials();
+  const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
+  if (credentials.preferredModels.length > 0) {
+    return routerConfigured ? normalizeModelId(credentials.preferredModels[0]) : credentials.preferredModels[0];
+  }
+
+  try {
+    const conn = options.conn || getConnection();
+    const bridgeRow = conn.prepare('SELECT name FROM bridges WHERE enabled = 1 LIMIT 1').get() as { name?: string } | undefined;
+    if (bridgeRow && bridgeRow.name) {
+      return bridgeRow.name;
+    }
+  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+
+  try {
+    const { discoverClientModels } = loadCommonControllers();
+    const clientModels = discoverClientModels();
+    if (clientModels && clientModels.length > 0) {
+      return clientModels[0].id;
+    }
+  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+
+  return null;
+}
+
+function rankModels(models: DiscoveredClientModel[], preferredModels: string[]): DiscoveredClientModel[] {
+  const preferredNorm = preferredModels.map((m) => normalizeModelId(m));
+  const rankIndex = new Map<string, number>();
+  preferredNorm.forEach((m, idx) => {
+    if (!rankIndex.has(m)) rankIndex.set(m, idx);
+    const base = stripVsuffix(m);
+    if (!rankIndex.has(base)) rankIndex.set(base, idx);
+    const family = base.split('/').slice(0, 2).join('/');
+    if (family && !rankIndex.has(family)) rankIndex.set(family, idx + 0.5);
+  });
+  return models
+    .map((m, idx) => {
+      const candidates = [normalizeModelId(m.id), stripVsuffix(normalizeModelId(m.id))];
+      let rank = Infinity;
+      for (const c of candidates) {
+        const hit = rankIndex.get(c);
+        if (hit !== undefined) rank = Math.min(rank, hit);
+      }
+      return { model: m, rank, idx };
+    })
+    .sort((a, b) => (a.rank - b.rank) || (a.idx - b.idx))
+    .map((entry) => entry.model);
+}
+
+function filterRouterOwnedModels(models: DiscoveredClientModel[]): DiscoveredClientModel[] {
+  return models.filter((m) => {
+    const owner = String((m && (m.owned_by || m.bridge || m.source)) || '');
+    const id = String((m && m.id) || '');
+    return /9router/i.test(owner) || /9router/i.test(id) || !owner;
+  });
+}
+
+async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
+  nine_router: Awaited<ReturnType<typeof get9RouterStatus>>;
+  client_default_model: string | null;
+  preferred_models: string[];
+  models: DiscoveredClientModel[];
+  groups: {
+    client_agents: DiscoveredClientModel[];
+    nine_router: DiscoveredClientModel[];
+    bridges: DiscoveredClientModel[];
+  };
+}> {
+  const credentials = readClientProviderCredentials(options.homeDir);
+  const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
+  const { discoverClientModels } = loadCommonControllers();
+  const discoveredClients = discoverClientModels();
+  const clientModels = routerConfigured ? filterRouterOwnedModels(discoveredClients) : discoveredClients;
+  const nineRouterStatus = await get9RouterStatus();
+
+  let nineRouterModels: DiscoveredClientModel[] = [];
+  if (nineRouterStatus.installed || nineRouterStatus.running) {
+    try {
+      nineRouterModels = (await discover9RouterModels()).map((entry) => ({ ...entry }));
+    } catch (_) {
+      nineRouterModels = [];
+    }
+  }
+
+  let bridgeModels: DiscoveredClientModel[] = [];
+  try {
+    const conn = options.conn || getConnection();
+    const rows = conn.prepare('SELECT name as id, name as model_name, target_url, provider, enabled FROM bridges WHERE enabled = 1').all() as Array<Record<string, unknown>>;
+    bridgeModels = rows.map((r) => ({
+      id: String(r.id || r.model_name || ''),
+      model_name: String(r.model_name || ''),
+      bridge: String(r.provider || 'bridge'),
+      owned_by: String(r.provider || 'custom'),
+      source: 'bridge:sqlite'
+    }));
+  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+
+  const seenIds = new Set<string>();
+  const allModels: DiscoveredClientModel[] = [];
+
+  function addModel(m: DiscoveredClientModel, group: string): void {
+    if (!m || !m.id || seenIds.has(m.id)) return;
+    seenIds.add(m.id);
+    allModels.push({ ...m, group });
+  }
+
+  for (const m of nineRouterModels) addModel(m, '9router');
+  for (const m of clientModels) addModel(m, 'client_agent');
+  if (!routerConfigured) for (const m of bridgeModels) addModel(m, 'bridge');
+
+  const seenNormalized = new Set<string>();
+  const ranked: DiscoveredClientModel[] = [];
+  for (const model of rankModels(allModels, credentials.preferredModels)) {
+    const id = normalizeModelId(model.id);
+    if (!id || seenNormalized.has(id)) continue;
+    seenNormalized.add(id);
+    ranked.push({ ...model, id });
+  }
+  const normalizedPreferred = credentials.preferredModels.map((m) => normalizeModelId(m));
+
+  return {
+    nine_router: nineRouterStatus,
+    client_default_model: ranked.length > 0 ? ranked[0].id : null,
+    preferred_models: normalizedPreferred,
+    models: ranked,
+    groups: {
+      client_agents: clientModels,
+      nine_router: nineRouterModels,
+      bridges: bridgeModels
+    }
+  };
+}
+
+function addUniqueTarget(targets: ChatTarget[], seenUrls: Set<string>, target: ChatTarget): void {
+  const key = `${target.kind}:${target.target_url}:${target.model || ''}`;
+  if (target.target_url && !seenUrls.has(key)) {
+    seenUrls.add(key);
+    targets.push(target);
+  }
+}
+
+function resolveBridgeTargets(options: RouterOptions, resolvedModel: string | null, addTarget: (t: ChatTarget) => void): void {
+  try {
+    const conn = options.conn || getConnection();
+    if (!resolvedModel) return;
+    const bridge = conn
+      .prepare('SELECT target_url, api_key as auth_token, provider FROM bridges WHERE name = ? AND enabled = 1')
+      .get(resolvedModel) as { target_url?: string; auth_token?: string; provider?: string } | undefined;
+    if (bridge && bridge.target_url) {
+      const clean = bridge.target_url.replace(/\/+$/, '');
+      addTarget({
+        kind: bridge.provider || 'bridge',
+        target_url: clean,
+        baseUrl: clean,
+        api_key: bridge.auth_token || '',
+        apiKey: bridge.auth_token || '',
+        model: resolvedModel
+      });
+    }
+  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+}
+
+function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
+  const resolvedModel = resolveInherited3DModel(options);
+  const credentials = readClientProviderCredentials(options.homeDir);
+  const targets: ChatTarget[] = [];
+  const seenUrls = new Set<string>();
+  const addTarget = (t: ChatTarget): void => addUniqueTarget(targets, seenUrls, t);
+
+  if (options.endpoint_url) {
+    const clean = options.endpoint_url.replace(/\/+$/, '');
+    addTarget({
+      kind: 'custom',
+      target_url: clean,
+      baseUrl: clean,
+      api_key: options.api_key || '',
+      apiKey: options.api_key || '',
+      model: resolvedModel || options.model || 'default'
+    });
+  }
+
+  const routerTargets: ChatTarget[] = [];
+  if (is9RouterInstalled() || process.env.KONOHA_9ROUTER_URL || /^9router/i.test(resolvedModel || '')) {
+    const base = resolve9RouterBaseUrl();
+    const routerKey = String(credentials.providers['9router']?.apiKey || process.env.KONOHA_9ROUTER_API_KEY || getConfigValue('nine_router_api_key') || '');
+    for (const modelId of candidateModelsFor('9router', credentials, resolvedModel)) {
+      routerTargets.push({
+        kind: '9router',
+        target_url: base,
+        baseUrl: base,
+        api_key: routerKey,
+        apiKey: routerKey,
+        model: modelId
+      });
+    }
+  }
+  routerTargets.slice(0, 4).forEach(addTarget);
+
+  resolveBridgeTargets(options, resolvedModel, addTarget);
+
+  const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
+  if (routerConfigured) return targets;
+
+  for (const [id, entry] of Object.entries(credentials.providers)) {
+    if (id === '9router' || !is9RouterProvider(id, entry) && !entry.models) continue;
+    if (!entry.baseUrl) continue;
+    const catalog = candidateModelsFor(id, credentials, resolvedModel);
+    for (const modelId of catalog.slice(0, 1)) {
+      addTarget({
+        kind: id,
+        target_url: entry.baseUrl.replace(/\/+$/, ''),
+        baseUrl: entry.baseUrl.replace(/\/+$/, ''),
+        api_key: entry.apiKey || '',
+        apiKey: entry.apiKey || '',
+        model: modelId
+      });
+    }
+  }
+
+  return targets;
+}
+
+const STRONG_MODEL_PATTERN = /(opus|gpt-5|gpt5|sonnet-4|o3|gemini-2\.5-pro|claude-4|grok-4|deepseek-r1)/i;
+
+/**
+ * Stage model split: routing/brief work stays on the already-selected (cheap)
+ * model, while visual critique prefers the strongest available catalog entry.
+ */
+function resolveStageModels(options: RouterOptions = {}): { routing_model: string | null; critique_model: string | null } {
+  const routingModel = options.routing || options.model || resolveInherited3DModel(options) || null;
+  let critiqueModel = options.critique || null;
+  if (!critiqueModel) {
+    const catalog = Array.isArray(options.catalogModels) ? options.catalogModels : [];
+    const strong = catalog.find((id) => STRONG_MODEL_PATTERN.test(String(id)));
+    critiqueModel = typeof strong === 'string' ? strong : routingModel;
+  }
+  return { routing_model: routingModel, critique_model: critiqueModel };
+}
+
+export {
+  resolveStageModels,
+  resolve9RouterBaseUrl,
+  readClientProviderCredentials,
+  normalizeModelId,
+  resolveInherited3DModel,
+  discoverAll3DModels,
+  resolveChatTargets,
+  sendChatMessage
+};

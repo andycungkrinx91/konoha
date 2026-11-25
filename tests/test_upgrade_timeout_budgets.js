@@ -14,20 +14,20 @@ const SLOW_NETWORK_MS = 900000;
 const SHORT_GUARD_MS = 60000;
 
 const SOURCES = {
-  upgrade: path.join(ROOT, 'bin', 'commands', 'upgrade.js'),
-  install: path.join(ROOT, 'bin', 'lib', 'runtime_install.js'),
-  mcp: path.join(ROOT, 'bin', 'lib', 'runtime_mcp.js'),
-  paths: path.join(ROOT, 'bin', 'lib', 'paths.js'),
-  init: path.join(ROOT, 'bin', 'commands', 'init.js'),
-  initMigration: path.join(ROOT, 'bin', 'commands', 'init_migration.js'),
-  migrate: path.join(ROOT, 'bin', 'commands', 'migrate.js'),
-  doctorServices: path.join(ROOT, 'bin', 'commands', 'doctor_services.js'),
-  runtimeLifecycle: path.join(ROOT, 'bin', 'lib', 'runtime_lifecycle.js'),
-  uiBuild: path.join(ROOT, 'bin', 'lib', 'ui_build.js'),
-  extension: path.join(ROOT, 'bin', 'lib', 'extension.js'),
+  upgrade: path.join(ROOT, 'bin', 'commands', 'upgrade.ts'),
+  install: path.join(ROOT, 'bin', 'lib', 'runtime_install.ts'),
+  mcp: path.join(ROOT, 'bin', 'lib', 'runtime_mcp.ts'),
+  paths: path.join(ROOT, 'bin', 'lib', 'paths.ts'),
+  init: path.join(ROOT, 'bin', 'commands', 'init.ts'),
+  initMigration: path.join(ROOT, 'bin', 'commands', 'init_migration.ts'),
+  migrate: path.join(ROOT, 'bin', 'commands', 'migrate.ts'),
+  doctorServices: path.join(ROOT, 'bin', 'commands', 'doctor_services.ts'),
+  runtimeLifecycle: path.join(ROOT, 'bin', 'lib', 'runtime_lifecycle.ts'),
+  uiBuild: path.join(ROOT, 'bin', 'lib', 'ui_build.ts'),
+  extension: path.join(ROOT, 'bin', 'lib', 'extension.ts'),
   rtkInstaller: path.join(ROOT, 'src', 'rtk_installer.ts'),
-  skillManager: path.join(ROOT, 'src', 'skill_manager.js'),
-  skillsController: path.join(ROOT, 'src', 'web', 'controllers', 'skills_controller.js')
+  skillManager: path.join(ROOT, 'src', 'skill_manager.ts'),
+  skillsController: path.join(ROOT, 'src', 'web', 'controllers', 'skills_controller.ts')
 };
 
 let failures = 0;
@@ -134,10 +134,10 @@ function expectNoStrayBudget(src, allowedMs) {
   console.log(`  ok   ${src} contains only approved budgets (${allowedMs.join(', ')})`);
 }
 
-/** Recursively collect .js files under a directory, skipping vendor/build trees. */
-function collectJs(dir) {
+/** Recursively collect implementation source files (.ts or unconverted .js) under a directory, skipping vendor/build/template trees. */
+function collectSources(dir) {
   const out = [];
-  const skip = new Set(['node_modules', '.git', 'build', '.svelte-kit', 'dist', 'coverage', 'vendor', 'output', 'test-results']);
+  const skip = new Set(['node_modules', '.git', 'build', '.svelte-kit', 'dist', 'coverage', 'vendor', 'output', 'test-results', 'templates']);
   const walk = (current) => {
     let entries;
     try {
@@ -150,8 +150,12 @@ function collectJs(dir) {
       const full = path.join(current, entry.name);
       if (entry.isDirectory()) {
         walk(full);
-      } else if (entry.isFile() && entry.name.endsWith('.js')) {
-        out.push(full);
+      } else if (entry.isFile()) {
+        if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts')) {
+          out.push(full);
+        } else if (entry.name.endsWith('.js') && !fs.existsSync(full.replace(/\.js$/, '.ts'))) {
+          out.push(full);
+        }
       }
     }
   };
@@ -200,7 +204,7 @@ function sweepRepoWide() {
     path.join(ROOT, 'bin'),
     path.join(ROOT, 'src')
   ];
-  const files = targets.flatMap(collectJs);
+  const files = targets.flatMap(collectSources);
   const violations = [];
   let inspected = 0;
 
@@ -236,8 +240,8 @@ function sweepRepoWide() {
 
 console.log('Canonical constants');
 
-expectTimeout('paths', /const MIGRATION_TIMEOUT_MS = getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'MIGRATION_TIMEOUT_MS (config-derived)', { allowConstant: true });
-expectTimeout('paths', /const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS (config-derived)', { allowConstant: true });
+expectTimeout('paths', /const MIGRATION_TIMEOUT_MS = (?:Number\()?getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'MIGRATION_TIMEOUT_MS (config-derived)', { allowConstant: true });
+expectTimeout('paths', /const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = (?:Number\()?getConfigValue\('install_build_migrate_timeout_ms'\)/, SLOW_NETWORK_MS, 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS (config-derived)', { allowConstant: true });
 
 checks += 1;
 {

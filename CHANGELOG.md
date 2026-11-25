@@ -12,7 +12,6 @@
 
 - **The arena scene now follows a 10-panel storyboard and renders aligned stems instead of one mono track (`src/workflow/yamanaka/arena_combat/`)**: `audio.wav` was a single mono mix, so nothing could be rebalanced after the fact and no dialogue line had a home. `renderStems` now produces four stereo 44.1 kHz stems — `voices`, `combat_sfx`, `energy_sfx`, `bgm` — each exactly the film length, with `mixStems` summing them through `STEM_GAINS` and `mix.sh` regenerating the master from named volumes, so a mixer changes a gain rather than a render. A beat routes by `sound` (defaulting from its action via `beatSoundFor`), which is why a dash lands on `energy_sfx` while a strike lands on `combat_sfx`. A cue carries its Japanese line in `ja` and may name a `voiceFile` to place a PCM16 take sample-accurately in the voices stem; a cue without one leaves its window empty and is reported, because inventing a character voice is a rights decision. `storyboard[]` is the scene authority: the shipped config carries the board's ten panels — establish, monarch enters, shinobi enters, face-off, shadow dash, counter exchange, energy clash, big impact, finisher, aftermath, nine seconds each — and the validator refuses a reordered panel, a gap, a missing scene name or a board that stops short of 90 s. Verified end to end: `ffmpeg` here carries the `librsvg` rasterizer, so a 40-frame slice encoded to h264 cleanly, and the full 2160-frame encode is left to Yamanaka's GPU. Guarded by `tests/test_yamanaka_arena_combat.js` (55 checks, adding stem length, stereo separation, per-stem routing, take placement and window truncation, and storyboard coverage).
 
-
 - **A 90-second arena duel can be rendered from a config file, in 2D anime (`src/workflow/yamanaka/arena_combat/`)**: the v4 pipeline could validate a story spec but had nothing that turned one into frames, so Yamanaka's arena test had no path to a video. `ArenaCombatSpecV4` declares fighters, contiguous shots, per-actor beats and dialogue cues; `validateArenaCombatSpec` refuses a gap, an unknown actor, an overlapping beat, a cue outside the film or a request for external image generation, and lists every problem at once. `renderFrameSvg` draws flat cel fills with a single ink outline, speed lines on `dash` and a burst ring on `impact`, because the deliverable is anime rather than photographic; nothing embeds a raster image, so the output is fully procedural. `resolveFighterArt` honours a canonical-art claim only when the fighter declares editable access **and** a derivative licence (`cc0-1.0`, `public-domain`, `cc-by-2.0`, `cc-by-4.0`); no such art is held for the requested fighters, so both rigs resolve to `procedural_svg` and the manifest records why. `renderWav` synthesises a 90 s mono 22.05 kHz bed with per-beat impact transients, and `buildVoiceCueSheet` hands over timing and pitch while stating that the spoken line waits for a licensed voice pass. `scripts/render_arena_combat.js` writes frames, audio, manifest, contact sheet, cue sheet and the exact ffmpeg command; encoding stays with Yamanaka's GPU. Shipped config: `arena_combat/examples/jinwoo-vs-naruto-90s.json` (2160 frames at 24 fps). Guarded by `tests/test_yamanaka_arena_combat.js` (40 checks: validation paths, licence fallbacks, XML well-formedness, byte-identical re-renders, camera drift in every shot, WAV header and length, impact audibility, artefact writing). Reference: `docs/architecture/ARENA-COMBAT-RENDERER.md`.
 
 ### Added
@@ -21,7 +20,7 @@
 
 ### Changed
 
-- **The QA runner is Playwright-only by contract, and every run now requests a trace (`src/workflow/qa-automation/qa_runner.js`, `qa_tools.js`, `docs/QA-AUTOMATION.md`)**: the retired `agent-browser` CLI was already gone from the code, but nothing prevented it from returning and nothing guaranteed evidence when a run failed. `PLAYWRIGHT_ARTIFACT_ARGS` now carries `--trace retain-on-failure` into all three run builders — `verifyPlaywrightSpec`, `qa_e2e_run` and its async form — so a failure on a project with no `playwright.config.js` still leaves a trace, which `qa_e2e_run` already reported as `trace` and could not previously produce. Screenshots, video and viewports stay config-owned, because Playwright exposes `--trace` as its only artifact flag; `docs/QA-AUTOMATION.md` states that split as a table rather than implying Konoha can force them. Guarded by `tests/test_qa_playwright_only.js`: no live code, workflow or doc may name the retired CLI unless the same line marks it retired, no shipped skill may mention it at all, and both `qa_e2e_run` builders must take the flags from the shared runner.
+- **The QA runner is Playwright-only by contract, and every run now requests a trace (`src/workflow/qa-automation/qa_runner.js`, `qa_tools.js`, `docs/QA-AUTOMATION.md`)**: the retired `agent-browser` CLI was already gone from the code, but nothing prevented it from returning and nothing guaranteed evidence when a run failed. `PLAYWRIGHT_ARTIFACT_ARGS` now carries `--trace retain-on-failure` into all three run builders — `verifyPlaywrightSpec`, `qa_e2e_run` and its async form. A failure on a project with no `playwright.config.js` now still leaves a trace, which `qa_e2e_run` already reported as `trace` and could not previously produce. Screenshots, video and viewports stay config-owned, because Playwright exposes `--trace` as its only artifact flag; `docs/QA-AUTOMATION.md` states that split as a table rather than implying Konoha can force them. Guarded by `tests/test_qa_playwright_only.js`: no live code, workflow or doc may name the retired CLI unless the same line marks it retired, no shipped skill may mention it at all, and both `qa_e2e_run` builders must take the flags from the shared runner.
 
 ## [2.2.25] - 2026-11-20
 
@@ -29,11 +28,11 @@
 
 - **Pi received one agent profile, so every delegation failed even with a subagent extension installed (`src/pi_manager.js`)**: `ensurePiSetup()` wrote `advisor.md` and nothing else into `~/.pi/agent/agents`, so a spawn directive naming `chunin`, `anbu` or any other specialist had no definition to resolve. `resolveSpawnDescriptor('pi')` reported the harness as capable as soon as the `pi-subagents` package appeared in `settings.json`, so the failure surfaced downstream as an unknown-agent launch instead of as the missing roster it was. `deployPiAgentProfiles()` now writes one profile per `getDeployableAgents()` entry, and the advisor profile it used to hardcode is produced by the same path.
 
-- **Pi tool grants were written in a form pi-subagents cannot resolve (`src/mcp_clients/common.js`)**: the advisor profile carried `tools: read, grep, find, ls` — a YAML scalar, which pi-subagents reads as a single tool name. Pi also registers its builtins in lowercase and selects MCP tools as `mcp:server/tool`, while the shared builder emits the `mcp__server__tool` spelling the other clients use. Because pi-subagents treats `tools` as a strict allowlist and rejects a launch on any name that does not resolve, both spellings would have failed every Pi child. `buildPiSubagentToolGrants()` emits the sequence in Pi's own spelling, and read-only agents keep only `read`, `grep`, `find`, `ls`. Guarded by `tests/test_pi_agent_roster.js`, which asserts a full roster, the YAML-sequence form, Pi's spelling, the absence of `mcp__` grants, and that no read-only profile gains `write`, `edit` or `bash`.
+- **Pi tool grants were written in a form pi-subagents cannot resolve (`src/mcp_clients/common.js`)**: the advisor profile carried `tools: read, grep, find, ls` — a YAML scalar. pi-subagents reads that scalar as a single tool name. Pi also registers its builtins in lowercase and selects MCP tools as `mcp:server/tool`, while the shared builder emits the `mcp__server__tool` spelling the other clients use. Because pi-subagents treats `tools` as a strict allowlist and rejects a launch on any name that does not resolve, both spellings would have failed every Pi child. `buildPiSubagentToolGrants()` emits the sequence in Pi's own spelling, and read-only agents keep only `read`, `grep`, `find`, `ls`. Guarded by `tests/test_pi_agent_roster.js`, which asserts a full roster, the YAML-sequence form, Pi's spelling, the absence of `mcp__` grants, and that no read-only profile gains `write`, `edit` or `bash`.
 
 - **Antigravity's stale-agent guard was an empty stub that its own comment described as purging (`src/antigravity_subagent_hook.js`)**: `cleanStaleSessionAgents()` returned `undefined` and deleted nothing, so a leaked `define_subagent` artifact or stale `test-*` directory could shadow the canonical roster in a session's `.agents/agents/` with no signal anywhere. It now returns the non-roster directory names and `deploySessionAgents()` reports them on stderr. Removal stays with the user, because a custom or third-party agent directory is not Konoha's to delete. Guarded by `tests/test_antigravity_agent_roster.js`, which also locks the contract Antigravity already satisfied — all ten agents deployed, tool names in Antigravity's own spelling, no wildcard grants, and `enable_subagent_tools` set for the router alone.
 
-- **Every install mirrored an incomplete `src/` tree, so `konoha.sannin` died with `MODULE_NOT_FOUND` (`src/deploy_installer.js`)**:`syncRuntimeSubdirectories()` copied a hardcoded list of seven `src/` subdirectories into `~/.konoha/`, and `web`, `telegram` and `templates` were never on it. Modules under `src/mcp/` require them — `three_asset/model_router.js` needs `../../web/controllers/common`, and `workflow_completion.js`, `workflow_completion_helpers.js` and `memory_project_context.js` need `../telegram/notifier` — so the installed runtime could not load modules the repository tree loaded fine. This is **long-standing, not a 2.2.24 regression**: the same incomplete list shipped in `src/deploy_utils.js` from v2.2.7 and moved to `src/deploy_installer.js` at v2.2.11, and no released tag ever contained `web`, `telegram` or `templates`. It became **fatal at v2.2.18**, when `three_asset/model_router.js` began requiring `../../web/controllers/common` and turned a silent gap into a hard failure of the router every workflow starts from. The fix replaces the list with a walk of `src/` plus an explicit denylist of build and scratch output, so a new `src/<sub>` installs without a list edit. It also fixes the second half of the defect: the flat copy lost a directory level, because `~/.konoha/mcp/<x>.js` sits one level above `~/.konoha/src/mcp/<x>.js`, so `../telegram/notifier` resolved to `~/.konoha/telegram` and root modules such as `cyber_pack.js` resolved `../package.json` to the home directory. Every flat subdirectory and root module is now a symlink to its mirrored `src/` path, and since Node resolves through realpath the require graph is evaluated at the repo's own depth. Guarded by `tests/test_runtime_mirror_requires.js`, which walks the flat tree the launcher actually loads, resolves every relative require through realpath, and fails when the installed tree has more unresolved specifiers than the repo source tree (it reported 9 against 2 before this fix), plus `tests/test_runtime_mirror_links.js`.
+- **Every install mirrored an incomplete `src/` tree, so `konoha.sannin` died with `MODULE_NOT_FOUND` (`src/deploy_installer.js`)**:`syncRuntimeSubdirectories()` copied a hardcoded list of seven `src/` subdirectories into `~/.konoha/`, and `web`, `telegram` and `templates` were never on it. Modules under `src/mcp/` require them — `three_asset/model_router.js` needs `../../web/controllers/common`, and `workflow_completion.js`, `workflow_completion_helpers.js` and `memory_project_context.js` need `../telegram/notifier` — so the installed runtime could not load modules the repository tree loaded fine. This is **long-standing, not a 2.2.24 regression**: the same incomplete list shipped in `src/deploy_utils.js` from v2.2.7 and moved to `src/deploy_installer.js` at v2.2.11, and no released tag ever contained `web`, `telegram` or `templates`. It became **fatal at v2.2.18**, when `three_asset/model_router.js` began requiring `../../web/controllers/common` and turned a silent gap into a hard failure of the router every workflow starts from. The fix replaces the list with a walk of `src/` plus an explicit denylist of build and scratch output, so a new `src/<sub>` installs without a list edit. It also fixes the second half of the defect: the flat copy lost a directory level. `~/.konoha/mcp/<x>.js` sits one level above `~/.konoha/src/mcp/<x>.js`, so `../telegram/notifier` resolved to `~/.konoha/telegram` and root modules such as `cyber_pack.js` resolved `../package.json` to the home directory. Every flat subdirectory and root module is now a symlink to its mirrored `src/` path, and since Node resolves through realpath the require graph is evaluated at the repo's own depth. Guarded by `tests/test_runtime_mirror_requires.js`, which walks the flat tree the launcher actually loads, resolves every relative require through realpath, and fails when the installed tree has more unresolved specifiers than the repo source tree (it reported 9 against 2 before this fix), plus `tests/test_runtime_mirror_links.js`.
 
 - **The workspace guard refused a project an agent was pointed at (`src/file_tools_router.js`, `src/file_tools/common.js`)**: the boundary was the workspace root, which falls back to `process.cwd()`, so an agent working inside its own directory could not read a project elsewhere. `KONOHA_ALLOWED_ROOTS` now names extra roots, path-delimiter separated, mirroring the existing `KONOHA_ALLOWED_DB_ROOTS` shape. An unset variable authorizes nothing, a missing entry authorizes nothing, and each entry is checked with the same containment rule as the workspace, so a sibling of a named root and a traversal out of it are still refused. Guarded by `tests/test_workspace_allowed_roots.js`, which covers the allowed case, the refused case, blank and missing entries, a sibling root, and traversal, for both guards.
 
@@ -299,7 +298,7 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 
 ### Added
 
-- **Project skills are additive, never replaced (`src/mcp/skills_common.js`, `src/mcp/skills_search.js`)**: `findInMirror`, `searchMirrorSkills`, `findSkill`, and `listSkills` now read the project's own skill tree (`.agents/skills` plus sixteen sibling locations) alongside the Konoha database, so a project that has not been migrated yet still resolves and loads. `getMirrorRoots()` keeps its documented canonical-only meaning — a regression test pins canonical-first ordering — and the new `getSkillReadRoots()` carries the project roots, which keeps the two responsibilities from collapsing into one function that satisfies neither. `listSkills` always merges, and `_appendProjectSkillFallbacks` merges on every lookup instead of only when the database is empty, because "the database has rows" is not the same claim as "the database has this skill". `tests/test_project_skills_dual_source.js` proves the unmigrated path honestly: it points `KONOHA_DB_PATH` at a directory so `getDb` throws `unable to open database file`, then asserts the project skill still resolves through all four tools.
+- **Project skills are additive, never replaced (`src/mcp/skills_common.js`, `src/mcp/skills_search.js`)**: `findInMirror`, `searchMirrorSkills`, `findSkill`, and `listSkills` now read the project's own skill tree (`.agents/skills` plus sixteen sibling locations) alongside the Konoha database. A project that has not been migrated yet still resolves and loads. `getMirrorRoots()` keeps its documented canonical-only meaning — a regression test pins canonical-first ordering — and the new `getSkillReadRoots()` carries the project roots, which keeps the two responsibilities from collapsing into one function that satisfies neither. `listSkills` always merges, and `_appendProjectSkillFallbacks` merges on every lookup instead of only when the database is empty, because "the database has rows" is not the same claim as "the database has this skill". `tests/test_project_skills_dual_source.js` proves the unmigrated path honestly: it points `KONOHA_DB_PATH` at a directory so `getDb` throws `unable to open database file`, then asserts the project skill still resolves through all four tools.
 
 - **Cross-platform e2e is mandatory, and the rule is enforced by a nightly cron (`.github/workflows/cross-platform.yml`, `docs/CI.md`, `src/agent_contract.js`)**: the workflow only ran on push and pull request, so a branch could sit green on the shard that happened to run and still ship a Windows-only or macOS-only break. It now also runs on `schedule` at 02:00 UTC, and both contract builders carry the rule verbatim: a change is done only after the workflow passes on Linux, Windows, and macOS, and a single-OS green is not a delivery verdict.
 
@@ -393,7 +392,7 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 
 ### Fixed
 
-- **`runSannin`'s triage payload outgrew its 3 KB contract (`src/mcp/workflow_sannin.js`)**: the router gained guidance, and the instruction header repeated `Flow`, `Task ID`, and `Dir` fields the instructions already carry. Those are no longer emitted and the website-scaffolding block is one line per build mode, so the payload stays inside the budget the client contract assumes.
+- **`runSannin`'s triage payload outgrew its 3 KB contract (`src/mcp/workflow_sannin.js`)**: the router gained guidance, and the instruction header repeated `Flow`, `Task ID`, and `Dir` fields the instructions already carry. The repeated fields are no longer emitted, and the website-scaffolding block is one line per build mode. The payload stays inside the budget the client contract assumes.
 
 - **Windows kept SQLite files locked after the caller was done with them (`src/agent_stats.js`, `src/deploy_installer.js`, `src/mcp/memory_subagent_runner.js`, `src/web_server.js`)**: Windows holds the file while any handle is open, so a caller that deleted its temporary directory afterwards failed with `EPERM`. `getAgentStats`, `pruneAgentStats`, `getMainModel`, the skill autoload path, and 3D job recovery now close every connection they open. `cleanKonohaRuntimeDir` also compared its target against a literal `/`, which `path.resolve` never produces on Windows (`C:\`); it now compares against `path.parse(target).root`.
 
@@ -416,7 +415,7 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 
 - **Three Playwright specs asserted more than the app promises (`tests/e2e/`)**: `web_ui_e2e.spec.js` pinned the documentation index at 26 rows, but the endpoint mirrors every markdown file under `docs/` except `archive`, `templates`, and `SecurityCompliance`, so the count tracks the tree; it now asserts the contract — non-empty, every row `type: 'documentation'`, and the named docs present. `agent_activity_and_ui.spec.js` gave the `/agents` roster 5 s to hydrate from the API. `dashboard_gauges_and_shared_bg.spec.js` read `isThemeTransitioning` immediately after the theme click, although `selectTheme` drives the supernova through the shared WebGL scene, which is a no-op until `window.backgroundScene.instance` exists; it now waits for the scene before clicking. Full suite: 59/59.
 
-- **`konoha status` listed nine skill roots on an install that mirrors ten (`bin/lib/paths.js`)**: the search list carried the legacy `~/.opencode/skills` and omitted `~/.pi/agent/skills`, which is one of the ten roots `getGlobalHarnessSkillTargets` writes. A fresh `konoha init` therefore mirrored a root that `konoha status` never counted, and `konoha doctor` reported it as missing. `~/.pi/agent/skills` is now searched alongside the others; the legacy `~/.opencode/skills` stays, so the two lists remain a union rather than one replacing the other.
+- **`konoha status` listed nine skill roots on an install that mirrors ten (`bin/lib/paths.js`)**: the search list carried the legacy `~/.opencode/skills`. It omitted `~/.pi/agent/skills`, which is one of the ten roots `getGlobalHarnessSkillTargets` writes. A fresh `konoha init` therefore mirrored a root that `konoha status` never counted, and `konoha doctor` reported it as missing. `~/.pi/agent/skills` is now searched alongside the others. The legacy `~/.opencode/skills` stays, so the two lists remain a union rather than one replacing the other.
 
 - **A returned install failure was reported as a clean toolchain (`src/mcp/three_asset/blender_installer.js`)**: `installAllTools` awaited each component installer and only populated `errors[]` from `catch`, but the installers signal a platform limitation by returning `{ success: false, reason }` — the macOS `.dmg` path never throws. The result was discarded, `errors[]` stayed empty, and `/3d/setup` answered `success: true` for a toolchain that was not installed. A returned `success: false` now pushes `{ component, error }` and emits the same `Failed` progress stage as a throw, so the `.dmg` host sees `manual-install-required` and `dcc-mcp-blender` reports `Blender must be installed first` instead of silently absent.
 
@@ -431,7 +430,6 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 ## [2.2.20] - 2026-11-10
 
 - License: MIT → Apache License 2.0. Konoha is now licensed under the Apache License 2.0: permissive use (including commercial and proprietary), with an explicit patent grant, a requirement to mark modified files, and a NOTICE file for attributions. See LICENSE, NOTICE, and the License section in README.md. Versions up to v2.2.19 remain available under MIT.
-
 
 ### Security
 
@@ -572,7 +570,6 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 - **Documentation, Diagram & Asset Truth**: Both Draw.io architecture files are synchronised at **18 pages** — the newest tabs are page 17, `Yamanaka Image-to-3D Asset Pipeline`, and page 18, `LangGraph.js Orchestration Runtime`; page 17 documents prompt intake, prompt-aware archetype routing, spec-synthesis richness floor, the Blender 5.2.2 headless build through weld/UV/finalize geometry quality, the quality ladder (low 3,000 · normal 12,000 · high 35,000 · ultra 85,000 polygons), the `RoomEnvironment` + `PMREMGenerator` 512×512 IBL preview and the measured GLB/preview artefacts; previously `yamanaka` appeared only as a roster label inside pages 01–02, which is why the page read as missing. **Every drawio tab is now an animated WebP**: `scripts/generate_drawio_flow_webp.js` projects all 19 diagrams (18 architecture tabs + the enterprise `15 Authenticated Local Web UI & Ingress Queue` tab) through `scripts/lib/drawio_flow_svg.js`, producing 2400×1632 animated WebP (24 distinct frames at 12 fps, `loop: 0`, `deviceScaleFactor 2`) whose geometry is parsed from the `.drawio` XML rather than hand-drawn, with condensed labels (one sentence per line, ≤118 chars), `◈ agent` tags driven by explicit `agent=<slug>;` cell styles (144 architecture + 127 enterprise attributions), and drawio waypoint routing with quadratic-rounded corners; `tests/test_flow_diagram_style_lock.js` proves `data-cell` coverage 19/19 so simplification never changes the flow. Rendering follows the shipped Konoha QA kit (`scripts/lib/tokubetsu_flow_templates.js`) over drawio topology — white rounded cards with a hued accent bar and soft shadow, dashed `flow-path` connectors over a soft `bg-track`, mono `◈ agent` tags, dotted paper and a brand wash — with drawio colours snapped to the six-hue kit palette, containers drawn as kit panels, and a 4 % canvas margin so no shape touches the border; every card, lane, diamond and label is **static at opacity 1** and only the connectors animate (travelling pulse phased by flow order plus a dash march). Measured on the 19 rendered files: 24 frames each at 12 fps, 2400×1632, `loop: 0`, frame-to-frame change confined to the connectors at 0.01–0.49 % of sampled pixels, zero clipped labels and zero still-hidden groups on all 19 pages, `fitsCanvas` on all 19. Both files re-validate at **architecture 635 / enterprise 605, 0 errors**, and `tests/test_diagram_sync.js` reports 0 penetrations, 0 crossings and 0 overlaps across all 18 pages of each file. Before the drawio projection, all seven `konoha-*-flow` diagrams shared **one frozen visual grammar** — the `konoha-qa-flow.webp` idiom (1200×760 stage, 340×84 cards with 13px/700 titles and 11px/500 detail, dashed `stdLink` over a soft `bg-track`, one verdict card at y540, `stdNote` lanes, **NINJA ROSTER** ribbon of the nine specialists, footer) rendered at 2400×1520 / 24 frames; the three canvases reported as unreadable were rebuilt into that grammar — orchestration is a **closed loop** (plan & execute 1–3, review & synthesis 4–6, delivery verdict, one return edge down the left margin), the kage gate is a **funnel that forks** into a `PASS ≥ 98%` sign-off terminal and a remediation terminal, and akatsuki is **two lanes** (blue-team defence 1–3 / red-mode lab 4–6) with a single crimson crossover — so canvases now differ by content and edge routing only, never by style. At the time of that qa-grammar rebuild, measured on the rendered first frames: ink coverage 8.3 % / 7.6 % / 7.5 % against 7.2 % for `konoha-qa-flow.webp`, i.e. the same density, with a Playwright DOM probe reporting no unintended overlaps or voids; payloads are 607.7 / 571.7 / 488.9 KB (qa 483.3 KB). The roster ribbon also replaces the dark 33-frame orchestration artefact (mean luminance 20 → 241, dark pixels 100 % → 1.4 %); the previously unreadable Yamanaka 3D pipeline keeps its own diagram on the same standard; the animated WebP inventory (**12.53 MiB / 13,141,864 B** across 32 binaries, 19 of them drawio projections) is documented with measured dimensions, frame counts and dated provenance, and all 32 files pass `validateAnimatedWebP`; `docs/BENCHMARK.md` is regenerated from live SQLite telemetry with `date(timestamp,"localtime")` day bucketing.
 - **Release Gates**: `node scripts/lint.js` verified 561 files with 0 errors and 0 warnings; a scoped `npx aislop scan --changes` over the diagram and asset-pipeline files reports 100/100 (0 errors, 0 warnings, 1 informational knip notice); repo-wide `npx aislop .` reports 95/100 (0 errors, 0 fixable, 48 informational warnings); `pnpm audit --prod` reports no known vulnerabilities and the full audit leaves 1 reviewed-and-ignored low advisory in web dev tooling; `node scripts/bump_version.js --check` passes across 19 managed files. Default password remains `konohagakure`.
 
-
 ### Yamanaka Generative 3D Subsystem, OS-Aware Blender Toolchain & Real Token/Cost Counter
 
 - **Yamanaka Generative 3D Subsystem (`src/workflow/yamanaka/`, `src/mcp/three_asset/`)**: Full architectural rebuild of the autonomous generative 3D subsystem under `@yamanaka` specialist agent. Native geometry synthesis via `manifold-3d@3.2.1` and `three@0.187.0` with watertight manifold validation and zero Roblox blocky primitives.
@@ -585,8 +582,6 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 - **Dual Konoha Web UI Studio Pages (`apps/web/src/routes/3d/`)**: Built **3D Setup Tools** (`/3d/setup`) and **3D Model Maker** (`/3d/maker`) with `<PageHero />`, `.glass-card-3d`, `.btn-3d`, interactive Three.js WebGL viewport (`ThreeViewport.svelte`), and production asset downloads (`GLB`, `USDZ`, `OBJ`, `STL`, `PLY`).
 - **LangGraph.js StateGraph & 3-Layer Circuit Breakers (`src/workflow/yamanaka/graph.js`)**: Cyclic state-machine with `KonohaCheckpointSaver` persistence, bounded repair loops (`MAX_YAMANAKA_REPAIR_ATTEMPTS = 3`), and independent circuit breakers for LLM synthesis and DCC tools.
 - **Full-Repo Quality & Security Gate**: 100/100 aislop score across changed files, 0 prod CVEs (`pnpm audit`), 0 errors and 0 warnings on `svelte-check`, and 100% test pass rate across all 11 Yamanaka 3D test suites.
-
-
 
 ## [2.2.17] - 2026-11-01
 
@@ -666,9 +661,13 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### Windows Upgrade Progress Engine, Reinstall Resilience & Hook Quoting Governance
 
 - **Interactive Progress Bar API (`bin/lib/prompt.js`)**: Added `logStep`, `startPulse`, `stopPulse`, and `finish` methods to `KonohaProgressBar`, eliminating the `TypeError: pbar.logStep is not a function` error during `konoha upgrade` on Windows across all 7 stages.
-- **Windows Reinstallation & Daemon Release Resilience**: Integrated preemptive Web UI daemon shutdown (`cmdUiStop(['--port=1404'])`) into `konoha uninstall` and `konoha init --force`. Added graceful error handling and retry for Windows `EBUSY`/`EPERM` locks during Web UI build synchronization (`runtime_install.js`) and runtime file copies (`prompt.js:copyFile`).
+
+- **Windows Reinstallation & Daemon Release Resilience**: Integrated preemptive Web UI daemon shutdown (`cmdUiStop(['--port=1404'])`) into `konoha uninstall` and `konoha init --force`, and added graceful error handling and retry for Windows `EBUSY`/`EPERM` locks during Web UI build synchronization (`runtime_install.js`) and runtime file copies (`prompt.js:copyFile`).
+
 - **Hook Argument Quoting Governance**: Wrapped Node binary and script paths with strict double-quoting (`quotePath()`) in `applyPromptAndSanitizeHooks` (`bin/lib/runtime_mcp.js`) and permission grants in `src/antigravity_manager.js`, resolving execution failures caused by unquoted spaces in user directories (`%USERPROFILE%`).
+
 - **Google Policy Compliance Audit (`v2.2.12`)**: Published certified compliance report (`docs/SecurityCompliance/security_compliance_report_google_policy_2.2.12_2026-10-29.md`) certifying zero vulnerabilities in production dependencies, 100/100 `aislop` health, and cross-client runtime synchronization.
+
 - **Cross-Client Runtime Contract & Manifest Synchronization**: Bumped runtime contract version to `2.2.12` across `package.json`, `package-lock.json`, `apps/web/package.json`, `src/agent_contract.js`, `Dockerfile`, `+layout.svelte`, and all 12 client template contracts.
 
 ## [2.2.11] - 2026-10-28
@@ -737,9 +736,13 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### Supply-Chain Hardening, Edge Script Removal, Socket.dev Integration & Gitignore Fixes
 
 - **Consumer Gitignore & Dockerignore Complete Synchronization**: Updated `src/agent_deployer.js` to automatically inject and maintain the full managed block (`## Start Konoha config+skill ... ## End Konoha config+skill`) with all client config and planning entries (`.agents`, `.claude*`, `.commandcode*`, `.cursor*`, `.cursorrules*`, `.gemini*`, `.omp*`, `.codex*`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, `PLAN*`, `.omp/plans`) into consumer projects on project deployment and update.
+
 - **Excised Playwright Edge Reinstall PowerShell Scripts**: Completely removed `bin/reinstall_msedge_beta_win.ps1`, `bin/reinstall_msedge_dev_win.ps1`, and `bin/reinstall_msedge_stable_win.ps1` from `playwright-core` patches, eliminating unverified remote MSI downloader vectors permanently.
+
 - **Maintained Abort-Controller & Stream Modernization**: Overrode `readable-stream` to `^3.6.2` and resolved `abort-controller` to zero-vulnerability, maintained `node-abort-controller@^3.1.1` across `package.json` overrides and resolutions.
+
 - **Socket.dev Repository Policy Configuration**: Added repository-level `socket.yml` policy file scoping scanner ignore paths (`patches/**`, `tests/**`, `docs/**`, `assets/**`) and disabling benign OpenXML schema URL alerts.
+
 - **Repository Hygiene & Manifest Invariants**: Purged unused development dependencies (`@napi-rs/canvas`, `gifenc`) from root `package.json`, maintained strict 0-devDependency invariant, and verified all core files remain strictly <= 700 lines.
 
 ## [2.2.8] - 2026-10-26
@@ -868,7 +871,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Atomic Authentication Reset & Test Isolation (`src/auth.js`, `bin/cli.js`, `bin/lib/ui_commands.js`, `apps/web/playwright.config.js`)**: Implemented `resetAuthToDefault()` to restore bootstrap credentials and purge active sessions. Added CLI commands `konoha web reset-password` and `konoha auth reset`. Isolated Playwright test authentication to `/tmp/konoha_test_web_auth.json` with `reuseExistingServer: false` to eliminate credential contamination.
 - **Two-Stage Human-in-the-Loop (HITL) Gates (`scripts/generate_tokubetsu_flow_webp.js`, `docs/diagrams/konoha-architecture.drawio`, `docs/ARCHITECTURE.md`)**: Visualized Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) across `assets/konoha-orchestration-flow.webp`, `assets/konoha-kage-gate.webp`, Draw.io architecture diagrams (Pages 08 and 11), and Markdown flowcharts with 0 geometric collisions.
 - **Telegram Remote Bot & Session Management (`src/telegram/session_manager.js`, `src/telegram/poller.js`, `tests/test_telegram_session_manager.js`)**: Resolved session disappearance by replacing destructive deletions with upserts; expanded `/help` command listing; implemented `/doctor` diagnostics and `/session delete <index|id>` command; preserved concurrent sessions across switching cycles.
-- **Web & TUI Demo WebP Asset Synchronization (`scripts/generate_web_demo_gif.js`, `assets/demo-web.webp`, `tests/test_all_assets_webp.js`)**: Updated web demo capture script to unlock mandatory password change dialog and re-rendered `assets/demo-web.webp` at 15 frames (37,973ms); verified all 17 Animated WebP assets with zero broken legacy `.gif` embeds.
+- **Web & TUI Demo WebP Asset Synchronization (`scripts/generate_web_demo_gif.js`, `assets/demo-web.webp`, `tests/test_all_assets_webp.js`)**: Updated web demo capture script to clear the mandatory password change dialog and re-rendered `assets/demo-web.webp` at 15 frames (37,973ms); verified all 17 Animated WebP assets with zero broken legacy `.gif` embeds.
 - **Tokubetsu-Jonin Native Document Engineering & Subagent Contracts (`src/templates/agents.yaml`, `src/mcp/memory_reporting.js`, `src/mcp/workflow.js`)**: Enforced 5 native tools (`document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `animation_export`) in `src/tools/document_engine.js`; domain skills loaded via SQLite FTS5 + ONNX vector index; replaced legacy file-based IPC (`delegate.md`, `prompt.md`) with direct structured MCP tool arguments.
 - **Cross-Session, Client & Project Isolation (`src/db.js`, `src/file_tools_mcp.js`, `src/mcp/client_detection.js`)**: Refactored `active_sessions` database schema to `PRIMARY KEY (client, workspace_root, session_id)` with `project_hash TEXT` column and auto-migration to prevent cross-session leakage and state pollution.
 - **Sleek Travelling Neon Focus Border, 3px Line Parity & Dynamic Glass Toasts (`apps/web/src/app.css`, `Login.svelte`, `ToastHost.svelte`)**: Replaced thick box-shadow focus with a 1.5px animated travelling neon border sweep (`@keyframes neonBorderSweep`, `@keyframes neonGlowPulse`), standardized input border radius from 5px to 3px, updated login passphrase badge tag to dynamic lowercase (`default passphrase (konohagakure)`), and themed bottom-right toasts with `--theme-surface-glass`.
@@ -922,10 +925,15 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### Security, Robustness & Delegation Hardening (Phase 8)
 
 - **Report Caller Validation (G-18)**: Clients calling `report_from_agent` with legacy `delegate_to_<agent>` caller names are rejected with an explicit error and must invoke the direct agent name (`sannin`, `genin`, `kage`, `chunin`, `jonin`, `anbu`, `tokubetsu_jonin`).
+
 - **Compact Persona Prompt Budget (G-03)**: Truncate instructions to remaining budget while strictly keeping Constraints intact, adhering to the 1,400-byte cap including section separators and truncation margins.
+
 - **Anti-Slop Pattern Boundary Tightening (G-07)**: Tightened placeholder comment patterns to `\/\/\s*placeholder\s*(?:$|[.:!\-\n])` to prevent false positives on descriptive comments while reliably catching stubs.
+
 - **SQLite Concurrency Locking & Write Atomicity (G-08 & G-02a)**: SQLite driver write transactions acquire write locks upfront via `BEGIN IMMEDIATE` to eliminate read-modify-write deadlocks; project deletion operations in `persona_memory.js` are wrapped in atomic transactions.
+
 - **Client Configuration Preservation & Backup (G-16)**: Preserve user-owned custom agent tables in Codex `config.toml` and create `.bak` backups before modifying `config.toml` and `opencode.json`.
+
 - **Test Runner Isolation & Guard Hardening (G-01 & G-17)**: Fully isolate test suites in ephemeral seeded sandbox HOME directories with strict guardrails preventing test runs against the real user HOME.
 
 ### Database Maintenance & Ingress Hardening (Phase 10 & Late Batches)
@@ -941,10 +949,15 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### CLI Modularization & Detector Enhancements (Late Batches)
 
 - **Modular CLI Architecture (`bin/commands/`, `bin/lib/` / `869be14b`)**: Refactored the 1,180-line monolithic `bin/cli.js` entrypoint into 23 domain-focused subcommand modules under `bin/commands/` and 5 reusable utilities under `bin/lib/` (`colors.js`, `detect_ai.js`, `helpers.js`, `render.js`, `updater.js`), eliminating code duplication while preserving strict canonical routing and unknown command rejection.
+
 - **Single-File AI Detector Targeting (`konoha detect-ai <file>` / `85d7b649`)**: Extended `detect-ai` CLI and `website_ai_detector` MCP tool to analyze single file targets directly, generating focused heuristic findings and token-efficient reporting without requiring full directory scans.
+
 - **Repository-Wide AI Detector Sanitization (0/100 Score / `7aefbf65`)**: Sanitized internal detector test fixtures, rule documentation, and mock components to eliminate self-matching false positives, achieving a clean 0/100 score ("Likely Human-Crafted") across all 342 repository files without excluding source trees or skipping tests.
+
 - **Zero-AI-Slop Codebase Remediation (100/100 Aislop Score / `105b7bc8`)**: Remediated all 13 errors and 30 warnings detected by `aislop` (undefined global identifiers `cleanAgentName`/`actClient`, duplicate logic blocks, unused variable declarations, empty blocks, safe shell parameterization in `sqlite_driver.js`, and Playwright security upgrade), establishing a verified 100/100 clean score on changed files.
+
 - **MCP Smoke Test Handshake & Error Code Standardization**: Standardized unknown MCP tool execution to return standard JSON-RPC error code `-32601` (`Method not found`), and updated MCP smoke test suite to send full initialization handshake before invoking tools.
+
 - **Loopback CLI Confirmation Guard**: Implemented `isDeleteConfirmed` helper in `bin/lib/helpers.js` and loopback detection to allow seamless CLI project deletions while maintaining strict interactive confirmation guards on external requests.
 
 ### Native Document Engineering & Animated WebP Migration (Phase 11 & Recent Batches)
@@ -958,7 +971,6 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Canonical Animated WebP Pipeline & Binary Validator**: Playwright Chromium renders SVG frames with SMIL/CSS timeline scrubbing; FFmpeg `libwebp_anim` encodes frames with `-lossless 0 -compression_level 6 -q:v 50 -preset drawing -loop 0`, achieving 40%–70% file size reduction over GIF baseline. Includes pure Node.js binary structural validation (`validateAnimatedWebP`) inspecting RIFF, WEBP, VP8X animation flag, ANIM loop count, and ANMF frame chunks.
 - **Repository-Wide GIF to Animated WebP Migration**: Converted all 17 animation assets in `assets/` to Animated WebP (`.webp`), yielding a **78.5% overall file size reduction** (11.55 MB down to 2.48 MB) across all workflow demonstrations and terminal capture recordings. Updated all embedded markdown image tags in `README.md`, `docs/SETUP-WEB-UI.md`, and `docs/TELEGRAM_INTEGRATION_GUIDE.md` to reference `.webp` with 100% binary structural validation.
 - **Document AI Detector Calibration (`docs_ai_detector` / `konoha detect-docs`)**: Calibrated radical burstiness ($CV \ge 0.85$) in generated prose, verified to achieve 0/100 AI detection score and 0.0% risk against the < 3% ZeroGPT AI risk target across DOCX, PDF, PPTX, XLSX, MD, and TXT deliverables.
-
 
 ## [2.1.17] - 2026-10-08
 
@@ -1040,10 +1052,15 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### CLI Performance & Empirical Resource Benchmarks
 
 - **O(1) Fast Table Formatter (`bin/cli.js:truncateVisual`, `computeTableWidths`)**:
+
   - Eliminated an $O(N^2)$ visual length calculation bottleneck in `truncateVisual` that stalled `konoha status` on agents with large skill configurations.
+
 - **Real CPU & Memory Usage Telemetry (`scripts/generate_benchmark.js`, `docs/BENCHMARK.md`)**:
+
   - Added Section 5 to `BENCHMARK.md` recording empirical process memory (RSS: 59.2 MB, V8 Heap Used: 5.4 MB), SQLite FTS5 throughput (1,645 qps / 0.61 ms), and Crypto Vault throughput (36,456 ops/sec).
+
 - **Web UI Documentation Portal Update (`apps/web/src/components/Docs.svelte`)**:
+
   - Added documentation sections for Remote Access & Telegram, Crypto Vault, and Cybersecurity, updating REST API endpoints and CLI references.
 
 ### Comprehensive Documentation & Automated Test Suites
@@ -1428,7 +1445,6 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Automated Anti-Drift Testing & Diagrams Synchronization**: Synchronized tool count across repository (37 canonical tools, 46 total manifest tools), added Page 13 ("13 QA Automation Workflow") to `docs/diagrams/konoha-architecture.drawio`, generated animated flow GIF `assets/konoha-qa-flow.gif`, updated diagram manifest, created `docs/QA-AUTOMATION.md`, and added regression suites `tests/test_qa_*.js` and `tests/test_diagram_sync.js`.
 - **QA Run Housekeeping & Workspace Hygiene (`src/qa_tools.js`)**: Redirected Playwright artifacts and `.last-run.json` outside repository workspace to stable per-project directory `~/.konoha/tmp/qa/projects/<hash>/artifacts/`, preserving `--last-failed` functionality without polluting user projects. Added automated managed `.gitignore` block `# KONOHA-QA-START ... # KONOHA-QA-END` for git projects (opt out with `KONOHA_QA_GITIGNORE=0`). Implemented automated retention keeping newest $N$ runs (default 20, overridable with `KONOHA_QA_RETENTION_COUNT`), failure evidence copy to run folders (`trace-*.zip`, `screenshot-*.png`), and protection for runs linked to open SDLC tasks.
 
-
 ### Fixed: Strict Preservation of Pre-Existing User Skills and Configuration Across Installs and Upgrades
 
 - **Non-Destructive Skill Directory Synchronization (`copySkillsDirFast`)**: Eliminated destination pruning loops in `src/deploy_utils.js` and `bin/cli.js`. `copySkillsDirFast` now exclusively copies and updates canonical template skills without deleting or pruning any pre-existing user skills or auxiliary files in destination directories (`~/.agents/skills`, `~/.gemini/antigravity-cli/skills`, `~/.cursor/skills`, `~/.claude/skills`, `~/.config/opencode/skills`, `~/.opencode/skills`, `~/.commandcode/skills`, `~/.codex/skills`, and project workspaces).
@@ -1722,6 +1738,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Web UI**: the Agents page (`/agents`, `Agents.svelte`) gained a per-agent **Model Assignment** picker fed by `GET /api/v1/bridges/models`, with an `assigned`/`inherit` badge, graceful empty state when no bridges are serving models, and instant persistence via the new API.
 
 ### Fixed: Semble Engine Status Badge (`/semble`)
+
 - **`Engine Offline` always shown**: `getSembleStatus()` in `src/semble_manager.js` never returned an `available` field while the frontend badge checked `status.available`. The status payload now includes a real `available` flag (probing `uvx` runnability), and `Semble.svelte` falls back to `configured` — the badge now renders **Engine Online** when the engine is usable.
 
 ### Major Milestone: Pure Node.js / JavaScript Single-Runtime Architecture
@@ -1881,13 +1898,19 @@ All notable changes to the **Konoha** project will be documented in this file.
 ## [v.2.0.0-beta.5] - 2026-09-07
 
 ### Fixed: Critical Token-Burn Resolution in Build Specifications (`src/server.py`)
+
 - **Token-Efficient Build Specifications**: Resolved severe token-burn bug in `build_from_text` and `build_from_source` where raw uncompressed markdown of 5 entire skill manuals (~90 KB / 22,500 tokens) was previously dumped into the response payload under `"embedded_skill_content"`.
+
 - **SOP Previews with On-Demand References**: Refactored `_load_skill_content_for_build()` to extract concise SOP previews (up to 400 chars) with on-demand retrieval pointers (`Call konoha.get_skill('<name>') for full reference`), strictly adhering to Konoha's Auto-Compaction Contract.
+
 - **Compact Serialization**: Replaced `json.dumps(spec, indent=2)` with compact JSON serialization, eliminating redundant indentation whitespace and reducing build payload size from 103,767 bytes (~25,941 tokens) down to 15,339 bytes (~3,834 tokens) — an **85.2% direct context reduction saving ~22,100 tokens per build request**.
 
 ### Fixed: Windows Path Normalization & Extended Prefix (`\\?\`) Resolution (`src/platform_utils.js`, `src/file_tools/_common.py`, `src/file_tools_router.js`)
+
 - **Extended Prefix Stripping (`stripWinExtendedPrefix`)**: Added universal prefix stripping covering `\\?\UNC\`, `\\?\`, `//?/UNC/`, `//?/`, `\??\UNC\`, and `\??\`.
+
 - **Python Drive Letter Boundary Check**: Fixed `assert_within_allowed()` in `src/file_tools/_common.py` where `os.path.commonpath` threw `ValueError: Paths don't have the same drive: 'd:' and '\\\\?\\d:'` on Windows NTFS paths, adding an `os.path.relpath()` fallback and stripping extended prefixes from workspace and resolved paths.
+
 - **Normalized Path Helpers**: Updated `normPath()`, `uriToPath()`, `resolveInputPath()`, and `setWorkspaceRoot()` across both Node.js and Python runtimes to ensure cross-platform path equality on Windows drive letters.
 
 ### Fixed: Python Worker Stdin JSON Transport (`src/file_tools_router.js`, `src/file_tools/_common.py`)
@@ -1895,7 +1918,9 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **UTF-8 Child Process Environment**: Configured `PYTHONIOENCODING=utf-8` and `PYTHONUTF8=1` in the helper child process environment, with `load_args()` supporting automatic stdin fallback.
 
 ### Optimized: Directory Traversal in Code Search (`src/file_tools/_common.py`)
+
 - **Documentation & Cache Skip List**: Added `'references'`, `'.turbo'`, `'.cache'`, `'site-packages'`, `'third_party'` to `SKIP_DIR_NAMES` in `_common.py`.
+
 - **Instant Search Latency**: Prevents `token_efficient_grep` from scanning 4,768 markdown files inside `src/templates/skills/**/references/` when searching in `dir: "src"`, reducing execution time from >60s (timeout) to <50ms.
 
 ### Enhanced: Token Savings Telemetry & Baseline Alignment (`src/server.py`, `src/file_tools_mcp.js`, `src/tools_savings_logger.py`)
@@ -1933,11 +1958,17 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Diagram Consistency**: Synchronized `tests/test_documentation_diagrams.py` to assert the complete 12-page suite in `docs/diagrams/konoha-architecture.drawio` including "12 CLI Upgrade & Progress Engine".
 
 ### Added: Direct Subagent Skill Embedding CLI & Interactive Workflow Demo (`bin/cli.js`, `src/skill_manager.js`, `src/agent_manager.js`, `scripts/generate_skill_embed_demo.js`)
+
 - **Direct Skill Embedding CLI (`konoha skill <skillname> embed <agentname>`)**: Added native CLI support for embedding and unembedding skills into subagents directly by name, with alias support for `konoha skill embed <skillname> <agentname>` and `konoha skill unembed <skillname> <agentname>`.
+
 - **Single-Argument Registry Installation (`konoha skill add <skillname>`)**: Enhanced `konoha skill add` to accept a single skill name, automatically searching the `skills.sh` registry via `searchRegistry`, installing official repositories with `pnpm dlx skills add`, and migrating new skills into SQLite FTS5 index.
+
 - **Non-Interactive Status Reporting (`konoha agent skill <agentname>`)**: Added clean tabular status reporting for non-interactive / CI / piped terminal executions of `konoha agent skill <agentname>`, displaying agent title, purpose, and full checklist of installed skills with embedded status badges (`[x]` vs `[ ]`).
+
 - **Atomic Persistence & Invariant Synchronization**: Upgraded `src/agent_manager.js` to synchronize embedded skills into SQLite via atomic `--bulk-import` and fixed cache invalidation to prevent custom skill regression during forced reload cycles.
+
 - **Real 5-Step Workflow Recording & HD Demo Assets (`assets/demo-skill-embed.gif`, `assets/demo-skills.gif`)**: Created a dedicated demo generator (`scripts/generate_skill_embed_demo.js`) and recorded an authentic terminal GIF capturing the complete 5-step workflow: search -> add -> inspect -> embed -> migrate.
+
 - **Helm Chart Scaffolding Merged into Anbu Skill (`.agents/skills/anbu-skill/`, `src/templates/skills/anbu-skill/`)**: Integrated comprehensive Helm chart scaffolding directly into `anbu-skill` as an embedded domain reference (`anbu-skill/helm-chart-scaffolding`), adding standard Kubernetes chart layout, template helpers (`_helpers.tpl`), values schema validation, security context hardening, and automated validation scripts under Anbu SOP 6.
 
 ### Fixed: Stale Package Caches on Init/Upgrade & Excessive Token Burning Resolution (`bin/cli.js`, `src/prompt_hook.js`, `src/agent_manager.js`, `src/server.py`)
@@ -1960,10 +1991,15 @@ All notable changes to the **Konoha** project will be documented in this file.
 ## [v.2.0.0-beta.3] - 2026-09-04
 
 ### Fixed: Cross-Platform Upgrade & SemVer Pre-Release Resolution (`bin/cli.js`, `src/server.py`, `src/file_tools_mcp.js`)
+
 - **Pre-Release SemVer Engine (`parseSemver` & `semverCompare`)**: Replaced primitive `Number()` splitting with standard SemVer pre-release parsing, eliminating `NaN` comparisons that caused `v2.0.0-beta.3` to evaluate as equal to `2.0.0`.
+
 - **Target Tag Specifier & Git Cache Bypassing**: `cmdUpgrade` now queries GitHub tags/releases dynamically and installs `github:andycungkrinx91/konoha#${targetTag}`, bypassing stale Git clone caches on Windows and Unix clients.
+
 - **Cross-Platform Package Manager Fallback Chain**: Upgrades now attempt `pnpm` (without unsupported `--force`), falling back cleanly to `npm` (with `--force`) and `yarn`, with detailed error logging on PowerShell and Git Bash.
+
 - **Dynamic MCP `serverInfo` & `SERVER_VERSION`**: `src/server.py` and `src/file_tools_mcp.js` now dynamically resolve their version from `package.json` (with fallback `2.0.0-beta.3`), eliminating stale `2.0.0` metadata across IDE MCP clients.
+
 - **Runtime `package.json` Synchronization**: `cmdInit` and `ensureAutoSetup` now copy `package.json` into `~/.konoha/package.json`, ensuring the runtime files stay strictly in sync with the CLI release.
 
 ### Added: CLI Upgrade Engine & Interactive Progress Bar (`bin/cli.js`)
@@ -1989,8 +2025,11 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Command Detection**: Updated `isCursorInstalled()` in `src/cursor_manager.js` to recognize the `agent` command.
 
 ### Added: Cross-IDE Auto-Approval & Tool Permissions Hardening
+
 - **Universal Auto-Approval**: Standardized `autoApprove: ["*"]` and `auto_approve: true` across all 6 clients (Antigravity IDE/CLI, Cursor, Claude Code, OpenCode, Command Code, Codex).
+
 - **Cursor IDE Permissions**: Added `Mcp(aislop, *)` grants to `~/.cursor/cli-config.json`, `~/.cursor/settings.json`, and cross-platform User settings (`~/.config/Cursor/User/settings.json`, `%APPDATA%/Cursor/User/settings.json`, macOS Application Support).
+
 - **Claude & Command Code Allowances**: Injected `mcp__aislop__*` and `mcp:aislop:*` into `autoApprove` and `permissions.allow`, with `permissionMode: "bypassPermissions"` (Claude) and `"allowAll"` (Command Code).
 
 ## [v.2.0.0-beta.2] - 2026-09-03
@@ -2057,15 +2096,23 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Command Code Integration**: Registered `mcpServers` in `~/.commandcode/mcp.json`, permissions in `~/.commandcode/settings.json`, global rules in `~/.commandcode/rules/konoha.md`, and RTK rules in `~/.commandcode/rules/rtk.md`.
 
 ### Major: MCP Tools Architecture & Structured Delegation
+
 - **Unified 38-Tool MCP Manifest**: Standardized `src/mcp_tool_manifest.json` as the single auditable contract across Python (`server.py`) and Node.js (`file_tools_router.js`) implementations.
+
 - **Structured Inline Subagent Execution**: Subagents (`sannin`, `jonin`, `anbu`, `kage`, `genin`, `chunin`, `tokubetsu_jonin`) execute inline through direct tool calls with structured parameters (`task`, `context`, `constraints`, `skills`, `taste_dials`, `project_path`), isolating legacy `delegate.md`/`result.md` scratch loops to fallback-only execution.
+
 - **Workflow State & Evidence Hashing**: `src/server.py` records dispatch IDs, task IDs, result hashes, task-level completion, structured reports, and state tracking to prevent stale artifacts from advancing phases.
+
 - **SQLite FTS5 On-Demand Indexing**: Full-text search over skills and reference manuals in `~/.konoha/skills.db` provides sub-millisecond retrieval (< 1ms) and reduces context token usage by 83–98%.
+
 - **Side-Effect-Free Website Builders**: `build_from_text`, `build_from_source`, and `build_with_image_design` produce structured specifications containing canonical framework selection, numeric taste dials, required packages, and validation commands without creating transient files.
 
 ### Major: RTK (Rust Token Killer) Force-First Execution Invariant
+
 - **Force-First Execution Invariant**: Enforced mandatory force-first command execution with `rtk <command>` across all 6 clients to compress noisy shell output by up to 90%.
+
 - **Deterministic Direct Fallback**: When `rtk` is not installed, unsupported, or encounters unrecognized command syntax, execution immediately falls back to direct shell/bash (`sh` / `bash`) without hallucinating RTK wrapper presence.
+
 - **Cross-Client RTK Rule Deployment**: Automatically deployed RTK rule templates to all 7 client rule locations on `konoha init`, `update`, and `doctor`.
 
 ### Major: Universal Website Archetypes & Layout Invariants
@@ -2084,24 +2131,39 @@ All notable changes to the **Konoha** project will be documented in this file.
   - **Zero Errors & Zero Warnings**: Verification requires `pnpm run build`, `pnpm run lint`, and `pnpm run check` to complete with 0 errors and 0 warnings.
 
 ### Major: Verification, Test Suite & Quality Gates
+
 - **52 Complete Test Suites**: Comprehensive JS & Python test runner (`node tests/run_all.js`) executing 52 test suites with 100% pass rate.
+
 - **Kage Reviewer 95% Minimum Confidence Gate Report**: Standardized final delivery report across all 6 clients requiring a minimum 95% confidence score with category breakdown tables.
+
 - **High-Efficiency Auto-Compaction Contract**: Automatically activated after turn 2 across all coding tools to preserve persistent project stack and invariants under 450 tokens.
 
 ### Added
+
 - **Interactive Features Demo GIF**: Generated high-definition animated terminal demonstration at `assets/demo.gif` (and `assets/demo.gif`) showcasing all 6 core feature suites.
+
 - **SearXNG Multi-Source Zero-API-Key Search**: Dynamic public SearXNG instance resolution from searx.space with 24h caching, 1h verification, and DuckDuckGo/Startpage/Wikipedia fallbacks.
+
 - **Chunin Deep Research Integration**: Automatically triggers parallel web searches and injects cited, ranked findings into deep research tasks.
+
 - **Persistent Project & Persona Memory**: Added `get_project_context`, `save_project_context`, `save_persona_memory`, `query_persona_memory`, and `list_persona_memories` MCP tools.
+
 - **Diagnostic Self-Healing**: `konoha doctor` runs 9 automated environment diagnostics and repairs broken MCP configs, permissions, and RTK rules.
+
 - **Antigravity Extension Git Tracking**: Extension tracks the live `master` branch into `~/.antigravity-ide/extensions/andycungkrinx91.konoha-bridge-master-universal/`.
 
 ### Fixed & Hardened
+
 - **Security & Compliance Audit**: Added Google Policy Security & Compliance report (`docs/SecurityCompliance/security_compliance_report_google_policy_2.0.0_2026-08-29.md`).
+
 - **Package Manager Mandate**: Strictly enforced `pnpm` exclusively across all scripts, builds, and package installs; prohibited standalone `npm` or unconstrained `npx`.
+
 - **Destructive Command & Secret Safeguards**: Hardened guardrails against harmful shell commands (`rm -rf /`, `DROP DATABASE`), destructive git commands, and secret exposure (`.env*`, `secrets.yaml`).
+
 - **Session Isolation Guard**: Isolated session telemetry and transcript scans to active `ANTIGRAVITY_CONVERSATION_ID` to prevent cross-session context pollution.
+
 - **Subprocess Buffer & Event Loop Protections**: Configured Node `maxBuffer` to 1GB across all router spawns and ensured proper `child.unref()` and `process.stdin.pause()` cleanup.
+
 - **Cross-Platform Compatibility**: Validated cross-platform execution on Linux, macOS, and Windows (PowerShell, WSL2, Git Bash).
 
 ### Fixed: Core Workflow & Auto-Compaction Defect Remediation
@@ -2125,8 +2187,11 @@ All notable changes to the **Konoha** project will be documented in this file.
   - Synchronized auto-compaction contract wording across `src/agent_manager.js`, `CLAUDE.md`, and `GEMINI.md`.
 
 ### Removed
+
 - Removed unreferenced historical patch, fix, and revert scripts plus confirmed transient cache/task artifacts.
+
 - Removed obsolete pinned bridge extension downloads in favor of live `master` repository tracking.
+
 - Deprecated legacy visual comparison in favor of side-effect-free structured specifications (`build_from_source`).
 
 ## [1.1.8] - 2026-08-01
@@ -2147,7 +2212,6 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Premium 3D Hero Carousel Directive**: Updated `build_from_text` templates across all frameworks (Next.js, Nuxt, Svelte, Angular) to aggressively require a "Premium full image wide carousel with interactive 3D" featuring 100vw edge-to-edge layout and mouse-tracking animations.
 - **Aggressive Mobile Menu Deduplication (DS-7)**: Enhanced the design system templates to forcefully hide desktop header navigation links on mobile screens (`hidden md:flex`), guaranteeing the sticky mobile bottom dock remains the sole mobile navigation.
 - **Floating Theme Switcher Alignment (DS-6)**: Updated the 10-Theme Switcher template to mandate absolute bottom-left pinning in Tailwind (`fixed bottom-4 left-4 z-50`), strictly forbidding placement inside the header.
-
 
 ## [1.1.6] - 2026-06-26
 - **Multi-Framework Konoha Design System**: Established canonical Konoha Design System (warm amber #C89B77 accent, DM Sans + Roboto fonts, #F8F8F8 body background) as the base template for all Next.js, SvelteKit, Nuxt, and Angular apps generated via `build_from_text`.
@@ -2251,7 +2315,9 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Token-efficient file tools (`konoha-files` MCP)**: New Node MCP server (`file_tools_mcp.js`) with Python workers for `read_file_range`, `token_efficient_grep`, `get_file_structure`, and `find_files_clean`. Auto-registered on `konoha init` / `migrate` for Antigravity and Cursor.
 
 ### Security
+
 - **Tightened Sidecar Coupling**: The bridge no longer holds a TCP listener open while the user's Antigravity session is closed, closing the window where an external client could speak to the bridge without the user's Antigravity session present. Together with the existing passive-discovery guarantee in `discovery.js`, this enforces a strict invariant: a bridge port is only reachable when the user has explicitly opened Antigravity.
+
 - **`konoha-files` workspace path sandbox**: Standardized path bounds checking inside `file_tools_mcp.js` (JS) and Python workers to enforce a strict workspace path sandbox and reject absolute traversal attempts.
 
 ### Fixed
@@ -2354,8 +2420,11 @@ All notable changes to the **Konoha** project will be documented in this file.
 - Integrated warnings explicitly separating `semble` and `konoha` tool boundaries in instructions (`GEMINI.md`, `AGENTS.md`, `agents.json`, `agent_manager.js`, and all 6 local skill files) to prevent rate limit and token quota burning.
 
 ### Changed
+
 - Constrained Homepage Hero Banner 3D Carousel to be full-width when displayed from desktop view.
+
 - Revamped the interactive subagent model (`models`) and skill (`skill`) configuration menus in `bin/cli.js` with loop-on-toggle capabilities, step-by-step state-machines, and professional console styling.
+
 - Integrated Escape (ESC) key bindings (`\u001b` checks) and explicit back/cancel options (`0`, `q`, `exit`, `back`) into all interactive input prompts.
 
 ### Fixed
@@ -2377,8 +2446,11 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Aligned Token Savings Baseline**: Updated `server.py` to calculate token savings against the sum of all skills in the database (~550 KB index size) rather than dynamic subagent-specific baselines, aligning calculation logic with the CLI display and showing true context window savings.
 
 ### Fixed
+
 - **Doctor Table Formatting**: Corrected results table layout width alignments to prevent long script names from overlapping formatting borders.
+
 - **Village Agent Alignment**: Restored the 6-agent village structure by reverting the custom orchestrator subagent definition from the CLI core.
+
 - **Doctor Spinner Line Clears**: Updated terminal spinners in `cli.js` to use `\r\x1b[K` (Erase Line) ANSI escape codes to ensure clean line clearing and prevent table overlap in various terminal environments.
 
 ## [1.0.9] - 2026-06-11
@@ -2451,15 +2523,25 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Auto-Approved MCP Tool Access**: Configured subagent rules in `GEMINI.md` and `AGENTS.md` templates to explicitly auto-approve tool execution for `semble` and `konoha` MCP tools, removing manual permission prompts.
 
 ### Fixed
+
 - **Auto-Approve for Delegation Files**: Fixed the auto-approve behavior for delegation and result files (`delegate.md` and `result.md`) by forcing both to be written with `RequestFeedback: false` and `UserFacing: false` inside `ArtifactMetadata` to prevent user prompt overlays.
+
 - **MCP Tool Schema Mismatch**: Resolved a schema mismatch where the `agent` parameter was marked as required on the server-side but optional in client schemas, causing validation crashes during standard direct calls.
+
 - **Subagent Name Character Validation**: Enforced alphanumeric, dash, and underscore character constraints on subagent names in `createSubagent` to prevent broken markdown layouts in `GEMINI.md` and `AGENTS.md`.
+
 - **Symlinked Skill Directories Resolution**: Added support for symbolic links pointing to directories in `listInstalledSkills` to allow symlinked skill packages to be scanned and listed.
+
 - **smart_truncate Name Scoping**: Explicitly passed the skill name parameter to `smart_truncate` inside `get_skill` to fix local variable scoping and ensure the custom full-content retrieval hint is rendered.
+
 - **Python Context Managers for File Reads**: Refactored `migrate.py` to use Python `with open(...) as f` context managers for reading files, preventing file descriptor leaks during bulk migrations.
+
 - **Subagent Custom Skill Embedding Preservation**: Added an `isAlreadyUpgraded` check during agent initialization to prevent default skill mappings from stripping manually configured skills on subsequent load/reload cycles.
+
 - **Doctor health check loop**: Changed the GEMINI.md health verification in `doctor` and `status` commands to search for general `'find_skill'` instead of `'konoha find_skill'` to prevent infinite "repaired" cycles.
+
 - **Doctor Self-test Get Skill Failure**: Swapped `golang-security` with `anbu-skill` in the test suite to guarantee tests succeed in default-only seeded database installations.
+
 - **Self-Test Error Checking**: Enhanced `cmdTest()` to check for tool-level error values in the returned JSON-RPC result content, preventing silent failures when a tool request fails internally.
 
 ## [1.0.4] - 2026-06-09

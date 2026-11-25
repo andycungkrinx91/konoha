@@ -45,20 +45,26 @@ function seedAgents() {
 // Replace judgment with a recorder so the test proves wiring, not the network.
 function installFakeJudge() {
   const real = require(sjPath);
-  require.cache[sjPath] = {
-    id: sjPath,
-    filename: sjPath,
-    loaded: true,
-    children: [],
-    paths: [],
-    exports: {
-      ...real,
-      judgeRoute: async (opts) => {
-        judgeCalls.push(opts);
-        return judgeReply;
+  const distSjPath = (() => {
+    try { return require.resolve(path.join(ROOT, 'dist', 'mcp', 'structured_judgment')); } catch (_) { return null; }
+  })();
+  const targets = distSjPath && distSjPath !== sjPath ? [sjPath, distSjPath] : [sjPath];
+  for (const targetPath of targets) {
+    require.cache[targetPath] = {
+      id: targetPath,
+      filename: targetPath,
+      loaded: true,
+      children: [],
+      paths: [],
+      exports: {
+        ...real,
+        judgeRoute: async (opts) => {
+          judgeCalls.push(opts);
+          return judgeReply;
+        }
       }
-    }
-  };
+    };
+  }
 }
 
 /** The route payload, straight from the entry the workflow graph calls. */

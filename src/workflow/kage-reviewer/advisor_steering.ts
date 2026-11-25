@@ -8,6 +8,7 @@ import * as path from 'node:path';
 
 export interface AdvisorViolation {
   type: string;
+  file?: string;
   detail: string;
 }
 
@@ -15,10 +16,16 @@ export interface AdvisorAuditEntry {
   stage: string;
   status: string;
   approved: boolean;
-  tokens_used: number;
-  bytes_used: number;
+  tokens_used?: number;
+  bytes_used?: number;
+  interrupted?: boolean;
+  steer_call?: unknown;
+  charter_tokens?: number;
+  dynamic_context_tokens?: number;
+  budget_tokens?: number;
   violations: AdvisorViolation[];
-  timestamp: string;
+  timestamp?: string;
+  checked_at?: string;
 }
 
 export interface AdvisorSupervisorState {

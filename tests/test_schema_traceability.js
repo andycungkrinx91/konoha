@@ -91,8 +91,10 @@ function assertUserVersionSingleWriter() {
       if (entry.name === 'node_modules' || entry.name === 'templates') continue;
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) { walk(full); continue; }
-      if (!entry.name.endsWith('.js')) continue;
-      if (path.resolve(full) === path.resolve(REPO_ROOT, 'src', 'db_schema.js')) continue;
+      if (!/\.(js|ts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
+      const resolvedFull = path.resolve(full);
+      if (resolvedFull === path.resolve(REPO_ROOT, 'src', 'db_schema.ts')
+        || resolvedFull === path.resolve(REPO_ROOT, 'src', 'db_schema.js')) continue;
       const text = fs.readFileSync(full, 'utf8');
       if (/user_version\s*=\s*\d/.test(text) || /PRAGMA\s+user_version\s*=\s*\d/.test(text)) {
         offenders.push(path.relative(REPO_ROOT, full));

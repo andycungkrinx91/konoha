@@ -127,7 +127,8 @@ try {
   assert.strictEqual(fs.existsSync(pidFile), false, 'Daemon pid file should not exist');
 
   // Assert cmdHelp lists canonical names and queue, and lists none of the 11 removed labels
-  const helpSrc = fs.readFileSync(path.join(repoDir, 'bin', 'commands', 'help.js'), 'utf8');
+  const helpTsPath = path.join(repoDir, 'bin', 'commands', 'help.ts');
+  const helpSrc = fs.readFileSync(fs.existsSync(helpTsPath) ? helpTsPath : path.join(repoDir, 'bin', 'commands', 'help.js'), 'utf8');
   const coreStart = helpSrc.indexOf('${C.bold}CORE COMMANDS${C.reset}');
   const coreEnd = helpSrc.indexOf('${C.bold}GLOBAL OPTIONS${C.reset}');
   assert.ok(coreStart !== -1 && coreEnd !== -1, 'Could not find CORE COMMANDS in bin/commands/help.js');

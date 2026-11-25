@@ -54,7 +54,7 @@ console.log('  ✓ degenerate inputs handled');
 // One sequence per ONNX call is 1.65x faster end to end than 16, and nothing
 // else in the suite would notice if a tidy-up reverted the constant.
 {
-  const src = require('node:fs').readFileSync(require.resolve('../src/vector_pipeline'), 'utf8');
+  const src = require('node:fs').readFileSync(require('node:path').resolve(__dirname, '..', 'src', 'vector_pipeline.ts'), 'utf8');
   const m = src.match(/DEFAULT_EMBED_BATCH_SIZE\s*=\s*(\d+)/);
   assert.ok(m, 'DEFAULT_EMBED_BATCH_SIZE must stay a literal constant');
   assert.strictEqual(Number(m[1]), 1, `embed batch depth must stay 1, found ${m[1]}`);

@@ -107,7 +107,7 @@ async function resolveOperandManifold(
 
 async function buildGroupFallback(
   THREE: Record<string, any>,
-  wasm: Record<string, any>,
+  wasm: Record<string, any> | null,
   nodeSpec: Record<string, any>,
   polyFactor: number,
   builders: Record<string, any>
@@ -161,7 +161,7 @@ interface CsgBuildResult {
 
 async function buildCsgNode(
   THREE: Record<string, any>,
-  wasm: Record<string, any>,
+  wasm: Record<string, any> | null,
   nodeSpec: Record<string, any>,
   polyFactor: number,
   builders: Record<string, any>

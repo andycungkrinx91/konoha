@@ -19,7 +19,7 @@ export interface YamanakaState {
 
 /** Refine forks skip object_brief + synthesize_dsl: the edited parent spec is already built. */
 export function routeAfterInit(state: YamanakaState): string {
-  return state.refineMode ? 'refine_request' : 'chunin_search';
+  return state.refineMode ? 'refine_request' : 'image_search';
 }
 
 export function routeAfterRefine(state: YamanakaState): string {

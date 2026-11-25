@@ -1,101 +1,15 @@
 'use strict';
-
 /**
- * Konoha MCP Client Subsystems Manager (Facade)
- * Modularized into:
- * - src/mcp_clients/common.js
- * - src/mcp_clients/claude_code.js
- * - src/mcp_clients/command_code.js
- *
- * Permission Grants Reference:
- * mcp__konoha__*
- * mcp__aislop__*
- * Shell(rtk *)
+ * Compiled-output shim. Implementation lives in `mcp_clients_manager.ts` and
+ * compiles to `dist/mcp_clients_manager.js`.
  */
-
-const {
-  CLAUDE_JSON,
-  COMMANDCODE_JSON,
-  CLAUDE_SETTINGS,
-  KONOHA_MCP_NAMES,
-  isClaudeCodeInstalled,
-  isCommandCodeInstalled,
-  buildStdioMcpServers,
-  initRtkHook,
-  resolveRtkRuleTemplate,
-  buildClientToolGrants,
-  mergeJsonFile,
-  backupFile
-} = require('./mcp_clients/common');
-
-const { isRtkInstalled } = require('./platform_utils');
-
-const {
-  deployClaudeCodeRtkRule,
-  registerClaudeCodeGlobalMcp,
-  registerClaudeCodePermissions,
-  registerClaudeCodeNativeBlocker,
-  buildClaudeCodeBashGuardSource,
-  registerClaudeCodeBashGuard,
-  registerClaudeCodeWorkflowReminder,
-  deployClaudeCodeRules,
-  adaptInstructionsForClaudeCode,
-  generateClaudeCodeSubagent,
-  deployProjectClaudeMd,
-  removeProjectClaudeMd,
-  ensureClaudeCodeSetup,
-  getClaudeCodeStatus,
-  removeClaudeCodeConfig
-} = require('./mcp_clients/claude_code');
-
-const {
-  deployCommandCodeRtkRule,
-  registerCommandCodeGlobalMcp,
-  registerCommandCodePermissions,
-  ensureCommandCodeSetup,
-  buildCommandCodeBlockerSource,
-  registerCommandCodeNativeBlocker,
-  deployCommandCodeRules,
-  getCommandCodeStatus,
-  removeCommandCodeConfig
-} = require('./mcp_clients/command_code');
-
-module.exports = {
-  CLAUDE_JSON,
-  COMMANDCODE_JSON,
-  CLAUDE_SETTINGS,
-  KONOHA_MCP_NAMES,
-  isClaudeCodeInstalled,
-  isCommandCodeInstalled,
-  registerClaudeCodeWorkflowReminder,
-  isRtkInstalled,
-  buildStdioMcpServers,
-  registerClaudeCodeGlobalMcp,
-  registerCommandCodeGlobalMcp,
-  registerCommandCodePermissions,
-  registerCommandCodeNativeBlocker,
-  buildCommandCodeBlockerSource,
-  buildClaudeCodeBashGuardSource,
-  registerClaudeCodeBashGuard,
-  registerClaudeCodePermissions,
-  registerClaudeCodeNativeBlocker,
-  deployClaudeCodeRules,
-  deployClaudeCodeRtkRule,
-  deployCommandCodeRtkRule,
-  deployCommandCodeRules,
-  initRtkHook,
-  deployProjectClaudeMd,
-  removeProjectClaudeMd,
-  ensureClaudeCodeSetup,
-  ensureCommandCodeSetup,
-  getClaudeCodeStatus,
-  getCommandCodeStatus,
-  removeClaudeCodeConfig,
-  removeCommandCodeConfig,
-  generateClaudeCodeSubagent,
-  resolveRtkRuleTemplate,
-  buildClientToolGrants,
-  mergeJsonFile,
-  backupFile,
-  adaptInstructionsForClaudeCode
-};
+let compiled;
+try {
+  compiled = require('../dist/mcp_clients_manager');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/mcp_clients_manager.js. Run `pnpm build:ts`.');
+  }
+  throw err;
+}
+module.exports = compiled;

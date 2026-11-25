@@ -5,7 +5,7 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import db = require('../db');
-const { getDb, sanitizeFts5Query } = db;
+const { sanitizeFts5Query } = db;
 const { getWorkspaceRoot, isIdeInstallationDir } = require('./runtime_state');
 const { isCanonicalSkill, isEmbeddedReference } = require('../canonical_skills');
 import type Database = require('../sqlite_driver');
@@ -66,7 +66,7 @@ function autoDetectSkills(skillsDir: string): string[] {
 
 function _openProjectSkillsConn(): Database | null {
   try {
-    const conn = getDb();
+    const conn = db.getDb();
     const hasSkills = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='skills'").get();
     if (!hasSkills) {
       const migrateModule = require('../migrate') as MigrateMod & { setupDb?: (conn: Database) => Database };

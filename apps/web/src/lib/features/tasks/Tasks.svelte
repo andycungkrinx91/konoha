@@ -1,9 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api } from '#lib/shared/api/index.ts';
+  import type { TaskRecord } from '#lib/shared/api/contracts.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
-import { confirm } from '#lib/state/dialog.svelte.ts';
+  import { confirm } from '#lib/state/dialog.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
+  import DorCheckPanel from './DorCheckPanel.svelte';
+  import GateReviewModal from './GateReviewModal.svelte';
 
   let configPath = $state('');
   let dorMode = $state('advisory');
@@ -14,10 +17,6 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
   let agentInputTokenQuota = $state(100000);
   let configLoading = $state(false);
   let savingConfig = $state(false);
-
-  let dorText = $state('');
-  let dorResult = $state(null);
-  let dorChecking = $state(false);
 
   let tasks = $state([]);
   let tasksLoading = $state(false);
@@ -59,33 +58,14 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
     return CLIENT_LABELS[key] || (c.charAt(0).toUpperCase() + c.slice(1));
   }
 
-  let approvingId = $state(null);
+  let reviewTask = $state<TaskRecord | null>(null);
+  const pendingGateTasks = $derived(
+    tasks.filter((t) => t.status === 'pending_plan_approval' || t.status === 'pending_human_signoff')
+  );
 
-  async function approveTask(task, e) {
+  function openGateReview(task: TaskRecord, e?: Event) {
     if (e) e.stopPropagation();
-    if (approvingId) return;
-    const isSignoff = task.status === 'pending_human_signoff';
-    const actionLabel = isSignoff ? 'Sign Off' : 'Approve Plan';
-    const confirmed = await confirm({
-      title: `${actionLabel} for ${task.id}?`,
-      message: isSignoff
-        ? 'Complete Gate 2 sign-off to mark this task completed?'
-        : 'Approve Gate 1 plan and resume execution in progress?',
-      confirmText: actionLabel,
-      variant: 'info'
-    });
-    if (!confirmed) return;
-
-    approvingId = task.id;
-    try {
-      await api.post(`/api/v1/sdlc/tasks/${encodeURIComponent(task.id)}/approve`, {});
-      toast.success(`${actionLabel} successful for ${task.id}`);
-      await loadTasks();
-    } catch (err) {
-      toast.error(`Approval failed: ${err.message}`);
-    } finally {
-      approvingId = null;
-    }
+    reviewTask = task;
   }
 
   async function loadConfig() {
@@ -138,27 +118,6 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
     }
   }
 
-  async function checkReadiness() {
-    if (!dorText.trim()) {
-      toast.warning('Enter a task description to check readiness.');
-      return;
-    }
-    dorChecking = true;
-    dorResult = null;
-    try {
-      dorResult = await api.post('/api/v1/sdlc/check-readiness', {
-        task: dorText.trim(),
-        project_path: configPath || undefined
-      });
-    } catch (err) {
-      toast.error('Readiness check failed: ' + err.message);
-    } finally {
-      dorChecking = false;
-    }
-  }
-
-  const checkDor = checkReadiness;
-
   async function loadTasks() {
     tasksLoading = true;
     try {
@@ -183,12 +142,6 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
 
   function toggleExpand(id) {
     expandedId = expandedId === id ? null : id;
-  }
-
-  function confidenceClass(confidence) {
-    if (confidence === 'high') return 'bg-emerald-100 text-status-success border-status-success-soft';
-    if (confidence === 'medium') return 'bg-amber-100 text-status-warning border-status-warning-soft';
-    return 'bg-rose-100 text-status-danger border-status-danger-soft';
   }
 
   async function deleteTask(id, e) {
@@ -271,6 +224,21 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
   onMount(() => {
     loadConfig();
     loadTasks();
+
+    if (typeof window !== 'undefined') {
+      const params = new URLSearchParams(window.location.search);
+      const targetId = params.get('review') || params.get('task');
+      if (targetId) {
+        reviewTask = { id: targetId };
+      }
+      const handleSdlcUpdated = () => {
+        void loadTasks();
+      };
+      window.addEventListener('konoha:sdlc-updated', handleSdlcUpdated);
+      return () => {
+        window.removeEventListener('konoha:sdlc-updated', handleSdlcUpdated);
+      };
+    }
   });
 </script>
 
@@ -380,65 +348,7 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
   </section>
 
   <!-- DoR Checker -->
-  <section class="metric-card-3d rounded-[5px] p-6 space-y-4 border" style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));">
-    <h2 class="text-lg font-bold theme-text mb-2">Definition of Ready Check</h2>
-    <p class="text-xs font-semibold theme-text-muted mb-4">
-      Validate a task description before delegation — substance, placeholders, file references, and domain alignment.
-    </p>
-    <textarea
-      bind:value={dorText}
-      rows="3"
-      placeholder="Describe the task to check against Definition of Ready gates..."
-      class="w-full px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect focus:outline-none"
-    ></textarea>
-    <div class="mt-3">
-      <button
-        class="btn-3d btn-3d-primary inline-flex items-center gap-2 px-5 py-2.5 rounded-[3px] font-bold text-xs text-white shadow-md cursor-pointer disabled:opacity-50"
-        onclick={checkReadiness}
-        disabled={dorChecking || !dorText.trim()}
-      >
-        {#if dorChecking}
-          <svg class="animate-spin w-4 h-4" viewBox="0 0 24 24" fill="none">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-          </svg>
-        {/if}
-        Check Readiness
-      </button>
-    </div>
-
-    {#if dorResult}
-      <div class="mt-5 rounded-[3px] border p-4 space-y-3" style="border-color: var(--color-border, #e2e8f0); background-color: var(--color-primary-glow, #faf5ff);">
-        <div class="flex flex-wrap items-center gap-2">
-          <span class="px-2.5 py-1 rounded-[3px] text-xs font-bold border flex items-center gap-1 {dorResult.ready ? 'badge-status badge-status-success' : 'badge-status badge-status-danger'}">
-            {#if dorResult.ready}
-              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-              </svg>
-              <span>Ready</span>
-            {:else}
-              <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-              </svg>
-              <span>Not Ready</span>
-            {/if}
-          </span>
-          <span class="px-2.5 py-1 rounded-[3px] text-xs font-bold border {confidenceClass(dorResult.confidence)}">
-            Confidence: {dorResult.confidence || 'n/a'}
-          </span>
-        </div>
-        {#if dorResult.missing && dorResult.missing.length > 0}
-          <ul class="list-disc list-inside space-y-1 text-sm font-semibold theme-text-secondary">
-            {#each dorResult.missing as reason (reason)}
-              <li>{reason}</li>
-            {/each}
-          </ul>
-        {:else if dorResult.ready}
-          <p class="text-sm font-semibold text-status-success">Task passes all Definition of Ready criteria.</p>
-        {/if}
-      </div>
-    {/if}
-  </section>
+  <DorCheckPanel {configPath} />
 
   <!-- Tasks List -->
   <section class="space-y-4">
@@ -450,7 +360,10 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
           <option value="">All Statuses</option>
           <option value="draft">Draft</option>
           <option value="pending">Pending</option>
+          <option value="pending_plan_approval">Pending Gate 1</option>
           <option value="in_progress">In Progress</option>
+          <option value="remediating">Remediating</option>
+          <option value="pending_human_signoff">Pending Gate 2</option>
           <option value="completed">Completed</option>
           <option value="verified">Verified</option>
           <option value="blocked">Blocked</option>
@@ -492,6 +405,33 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
         {/if}
       </div>
     </div>
+
+    {#if pendingGateTasks.length > 0}
+      <div
+        class="rounded-[16px] border p-4 space-y-2.5 badge-status badge-status-warning"
+        data-testid="pending-gates-banner"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-extrabold uppercase tracking-wider">
+            {pendingGateTasks.length} Task{pendingGateTasks.length === 1 ? '' : 's'} Awaiting Human Gate Review
+          </span>
+          <span class="text-[11px] font-mono opacity-90">Inspect PLAN.md or delivery evidence before verdict</span>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          {#each pendingGateTasks as gTask (gTask.id)}
+            <button
+              type="button"
+              onclick={(e) => openGateReview(gTask, e)}
+              class="btn-3d px-3 py-1.5 rounded-[10px] text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
+              data-testid="banner-review-{gTask.id}"
+            >
+              <span class="font-mono">{gTask.id}</span>
+              <span>· {gTask.status === 'pending_human_signoff' ? 'Gate 2 Sign-Off' : 'Gate 1 Plan Review'}</span>
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
 
     {#if tasksLoading && tasks.length === 0}
       <div class="metric-card-3d rounded-[5px] p-10 border flex items-center justify-center" style="border-color: color-mix(in srgb, var(--theme-grad-1) 20%, var(--color-border));">
@@ -548,42 +488,28 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
                 {#if task.status === 'pending_plan_approval'}
                   <button
                     type="button"
-                    class="btn-3d px-2.5 py-1 rounded-[3px] font-bold text-xs badge-status badge-status-success cursor-pointer hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1"
-                    onclick={(e) => approveTask(task, e)}
-                    disabled={approvingId === task.id}
-                    title="Approve Gate 1 Plan"
+                    class="btn-3d btn-3d-primary px-3 py-1.5 rounded-[10px] font-bold text-xs cursor-pointer inline-flex items-center gap-1.5"
+                    onclick={(e) => openGateReview(task, e)}
+                    title="Inspect PLAN.md sections and submit Gate 1 verdict"
+                    data-testid="review-gate1-{task.id}"
                   >
-                    {#if approvingId === task.id}
-                      <svg class="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                      </svg>
-                    {:else}
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    {/if}
-                    Approve Plan
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                    Review Plan
                   </button>
                 {:else if task.status === 'pending_human_signoff'}
                   <button
                     type="button"
-                    class="btn-3d px-2.5 py-1 rounded-[3px] font-bold text-xs badge-status badge-status-success cursor-pointer hover:opacity-90 disabled:opacity-50 inline-flex items-center gap-1"
-                    onclick={(e) => approveTask(task, e)}
-                    disabled={approvingId === task.id}
-                    title="Gate 2 Human Sign Off"
+                    class="btn-3d btn-3d-primary px-3 py-1.5 rounded-[10px] font-bold text-xs cursor-pointer inline-flex items-center gap-1.5"
+                    onclick={(e) => openGateReview(task, e)}
+                    title="Inspect completed work, files, evidence, and risks before Gate 2 sign-off"
+                    data-testid="review-gate2-{task.id}"
                   >
-                    {#if approvingId === task.id}
-                      <svg class="animate-spin w-3 h-3" viewBox="0 0 24 24" fill="none">
-                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                      </svg>
-                    {:else}
-                      <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                      </svg>
-                    {/if}
-                    Sign Off
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                    Review Delivery
                   </button>
                 {/if}
                 <button
@@ -659,7 +585,11 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
                 {/if}
 
                 <div class="flex items-center justify-between pt-2 border-t" style="border-color: var(--color-border, #e2e8f0);">
-                  {#if task.status === 'timed_out' || task.status === 'blocked' || task.status === 'failed'}
+                  {#if task.status === 'pending_plan_approval' || task.status === 'pending_human_signoff'}
+                    <button type="button" class="btn-3d btn-3d-primary inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[10px] text-xs font-bold cursor-pointer" onclick={(e) => openGateReview(task, e)}>
+                      {task.status === 'pending_human_signoff' ? 'Open Gate 2 Delivery Review' : 'Open Gate 1 Plan Review'}
+                    </button>
+                  {:else if task.status === 'timed_out' || task.status === 'blocked' || task.status === 'failed'}
                     <button type="button" class="btn-3d inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-bold badge-status badge-status-info cursor-pointer hover:opacity-90" onclick={(e) => restartTask(task.id, e)}>
                       <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
                       Restart Task
@@ -679,4 +609,11 @@ import { confirm } from '#lib/state/dialog.svelte.ts';
       </div>
     {/if}
   </section>
+
+  <GateReviewModal
+    task={reviewTask}
+    open={Boolean(reviewTask)}
+    onClose={() => { reviewTask = null; }}
+    onCompleted={loadTasks}
+  />
 </div>

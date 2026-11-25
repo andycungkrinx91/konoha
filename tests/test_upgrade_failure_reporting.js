@@ -78,8 +78,13 @@ check('runtime mirror is never accepted as upgrade proof', () => {
   }
 });
 
+const readUpgradeSource = () => [
+  path.join(ROOT, 'bin', 'commands', 'upgrade.ts'),
+  path.join(ROOT, 'bin', 'commands', 'upgrade_marker.ts')
+].filter((p) => fs.existsSync(p)).map((p) => fs.readFileSync(p, 'utf8')).join('\n');
+
 check('Windows root discovery does not append .cmd twice', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   // PowerShell does not apply PATHEXT to a name that already has an extension.
   assert.strictEqual(
     /`\$\{cmd\}\.cmd root -g`/.test(src),
@@ -89,14 +94,14 @@ check('Windows root discovery does not append .cmd twice', () => {
 });
 
 check('GitHub fallback install receives the Windows flag', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const call = src.match(/tryInstallCandidate\(pm, fallbackArgs, spawnOptions[^)]*\)/);
   assert.ok(call, 'fallback install call not found');
   assert.match(call[0], /isWin/, 'fallback omits isWin, so .cmd spawning fails on Windows');
 });
 
 check('a fresh confirmed attempt clears a stale marker', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const confirmIdx = src.indexOf('if (!doUpgrade)');
   const clearIdx = src.indexOf('clearUpgradePendingMarker()', confirmIdx);
   assert.ok(confirmIdx > -1, 'confirm branch not found');
@@ -104,7 +109,7 @@ check('a fresh confirmed attempt clears a stale marker', () => {
 });
 
 check('install result is checked before the post-upgrade lifecycle', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const match = src.match(/const pkgInstall = executePackageInstall\([^)]*\);\s*if \(!pkgInstall\.ok\) \{([\s\S]*?)\n {2}\}/);
   assert.ok(match, 'no `if (!pkgInstall.ok)` guard found around the install call');
   assert.match(match[1], /process\.exit\(1\)/, 'guard does not abort the upgrade');
@@ -112,7 +117,7 @@ check('install result is checked before the post-upgrade lifecycle', () => {
 });
 
 check('upgrade-pending marker is written before install on Windows only', () => {
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const markerIdx = src.indexOf('if (isWin) writeUpgradePendingMarker(cleanTarget);');
   const installIdx = src.indexOf('const pkgInstall = executePackageInstall');
   assert.ok(markerIdx > -1, 'marker write missing');
@@ -122,7 +127,7 @@ check('upgrade-pending marker is written before install on Windows only', () => 
 check('marker write is atomic (temp file + rename)', () => {
   // A truncated marker would read back as no-upgrade-in-flight and lose the
   // recovery signal, so the writer must swap a completely-written file into place.
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const writer = src.match(/function writeUpgradePendingMarker[\s\S]*?\n}/);
   assert.ok(writer, 'marker writer not found');
   assert.match(writer[0], /renameSync/, 'marker is written in place, not swapped');
@@ -145,7 +150,7 @@ check('clean install failure clears the marker; verification failure keeps it', 
   // A reported package-manager failure leaves the old install intact, so the
   // marker must go. A verification failure may mean a partially replaced
   // runtime, so the recovery warning is retained for the next CLI start.
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const installFail = src.match(/if \(!pkgInstall\.ok\) \{([\s\S]*?)process\.exit\(1\)/);
   assert.ok(installFail, 'install failure block not found');
   assert.match(installFail[1], /clearUpgradePendingMarker\(\)/, 'install failure leaves marker behind');
@@ -180,7 +185,7 @@ check('a root-owned global prefix is reported as a permission failure', () => {
   assert.strictEqual(result.ok, false, 'install reported success');
   assert.strictEqual(result.permissionDenied, true, 'EACCES was not detected');
 
-  const src = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+  const src = readUpgradeSource();
   const block = src.match(/if \(pkgInstall\.permissionDenied\) \{([\s\S]*?)\n {4}\}/);
   assert.ok(block, 'no permission-specific remediation block');
   assert.match(block[1], /sudo npm install -g/, 'recovery omits the sudo install');

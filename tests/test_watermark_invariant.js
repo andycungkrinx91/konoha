@@ -21,17 +21,17 @@ const ROOT = path.resolve(__dirname, '..');
 const EXPECTED_WATERMARK = 'Build by konoha';
 const RETIRED_WATERMARK = 'Build by Konoha shadow ninja with coffee by Andy Setiyawan';
 
-// Verify build_spec.js and build_spec_common.js define the exact expected watermark
-const buildSpec = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'build_spec.js'), 'utf8');
+// Verify build_spec.ts and build_spec_common.ts define the exact expected watermark
+const buildSpec = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'build_spec.ts'), 'utf8');
 assert.ok(
   buildSpec.includes(EXPECTED_WATERMARK),
-  `src/mcp/build_spec.js must contain expected watermark: "${EXPECTED_WATERMARK}"`
+  `src/mcp/build_spec.ts must contain expected watermark: "${EXPECTED_WATERMARK}"`
 );
 
-const buildSpecCommon = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'build_spec_common.js'), 'utf8');
+const buildSpecCommon = fs.readFileSync(path.join(ROOT, 'src', 'mcp', 'build_spec_common.ts'), 'utf8');
 assert.ok(
   buildSpecCommon.includes(EXPECTED_WATERMARK),
-  `src/mcp/build_spec_common.js must contain expected watermark: "${EXPECTED_WATERMARK}"`
+  `src/mcp/build_spec_common.ts must contain expected watermark: "${EXPECTED_WATERMARK}"`
 );
 console.log('✓ Build spec directives enforce official watermark');
 

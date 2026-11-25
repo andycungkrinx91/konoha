@@ -5,6 +5,9 @@
 
 ## Permanent Maintenance Rules
 
+### Rule 0 — Aislop Scans Only
+Run `npx aislop` for scans only. Never run `aislop --fix`, `aislop fix`, or any automatic fix mode. Review each finding and make verified corrections manually, then rerun the scan.
+
 ### Rule 1 — No Public Release or Publication
 Never push changes to Git remotes, publish packages to public npm registries, create public releases, deploy, or publish artifacts externally unless the repository owner explicitly authorizes a future exception. Local implementation and local verification are allowed. Do not run release or deployment commands as part of ordinary maintenance tasks.
 

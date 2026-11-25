@@ -1,15 +1,7 @@
 'use strict';
 
 /**
- * Standalone Workflow Dispatcher for Yamanaka (3D Model Generator).
- * Delegates through the canonical LangGraph StateGraph (runYamanaka3DGraph).
+ * Compiled-output shim for src/workflow/yamanaka/workflows.ts.
+ * Edit the TypeScript source and run `pnpm build:ts`.
  */
-
-const { runYamanaka3DGraph } = require('./graph');
-
-const dispatchYamanakaWorkflow = runYamanaka3DGraph;
-
-module.exports = {
-  dispatchYamanakaWorkflow,
-  runYamanaka3DGraph
-};
+module.exports = require('../../../dist/workflow/yamanaka/workflows');

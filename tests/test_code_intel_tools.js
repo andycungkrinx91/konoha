@@ -419,7 +419,8 @@ async function run() {
 }
 
 run()
-  .finally(() => {
+  .finally(async () => {
+    try { await require('../src/code_intel/lsp_manager').defaultManager.shutdownAll(); } catch (_) {}
     store.closeConnection();
     try {
       fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

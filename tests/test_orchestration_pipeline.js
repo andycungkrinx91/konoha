@@ -38,12 +38,13 @@ async function run() {
 
   // Verify orchestrator code and templates
   const serverJsPath = path.join(rootDir, 'src', 'server.js');
+  const serverTsPath = path.join(rootDir, 'src', 'server.ts');
   const konohaSkillPath = path.join(rootDir, 'src', 'templates', 'skills', 'konoha', 'SKILL.md');
 
   assert.ok(fs.existsSync(serverJsPath), 'server.js must exist');
   assert.ok(fs.existsSync(konohaSkillPath), 'konoha/SKILL.md must exist');
 
-  const serverContent = fs.readFileSync(serverJsPath, 'utf-8');
+  const serverContent = fs.readFileSync(fs.existsSync(serverTsPath) ? serverTsPath : serverJsPath, 'utf-8');
   const skillContent = fs.readFileSync(konohaSkillPath, 'utf-8');
 
   assert.ok(serverContent.includes('Deep Research'));

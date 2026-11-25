@@ -8,7 +8,7 @@
 
 ## 1. Canonical MCP Tools (Active Advertised Roster)
 
-All tools (57 active) are served through the `konoha` MCP server over stdio JSON-RPC.
+All tools (58 active) are served through the `konoha` MCP server over stdio JSON-RPC.
 
 | Tool Name | Parameters | Purpose | Return Schema |
 |---|---|---|---|
@@ -43,6 +43,7 @@ All tools (57 active) are served through the `konoha` MCP server over stdio JSON
 | `save_project_context` | `project_path?: string, context_summary: string, tech_stack?: object` | Save project invariants. | Save confirmation JSON |
 | `query_project_memory` | `query?: string, project_path?: string, agent_name?: string, memory_type?: string, limit?: number` | Query project-scoped memories. | JSON match list |
 | `web_search` | `query: string, num_results?: number, search_depth?: string, exclude_urls?: array` | Search the web with fallback providers. | Search result JSON with citations |
+| `image_search` | `query: string, num_results?: number` | Search the web for images with the independent DuckDuckGo Images tool (share-licence filter). | JSON result object |
 | `migrate_skills` | `force?: boolean, skills?: array, skills_dir?: string` | Re-index skills into SQLite FTS5 for ranked search and reranking. Optional: `find_skill`, `get_skill`, and `list_skills` already read the project skill tree alongside the database. | Migration summary JSON |
 | `save_persona_memory` | `agent_name: string, content: string, title?: string, memory_type?: string, tags?: string, importance?: number, domain?: string, source_type?: string, source_ref?: string, verification_status?: string, confidence?: number, action?: string, target_id?: string, reason?: string` | Save a persona memory. | Record ID confirmation |
 | `query_persona_memory` | `agent_name: string, query?: string, memory_type?: string, limit?: number, domain?: string, confirmed_only?: boolean, include_inactive?: boolean` | Query persona memories. | Matched persona records JSON |

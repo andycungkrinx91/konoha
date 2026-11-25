@@ -107,10 +107,12 @@ function runTests() {
   }
 
   // 7: shipped agent surfaces no longer mandate the template
-  for (const rel of ['src/omp_manager.js', 'src/pi_manager.js']) {
-    // The OMP template payload moved to its own module when omp_manager was split under
-    // the line cap, so the emitted surface is the parent plus whatever it delegates to.
-    const files = rel === 'src/omp_manager.js' ? [rel, 'src/omp_templates.ts'] : [rel];
+  const surfaceGroups = [
+    ['src/omp_manager.ts', 'src/omp_templates.ts'],
+    ['src/pi_manager.ts', 'src/pi_workflow_mandate.ts']
+  ];
+  for (const files of surfaceGroups) {
+    const rel = files[0];
     const text = files
       .map((file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8'))
       .join('\n');

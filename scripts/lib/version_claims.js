@@ -33,6 +33,9 @@ const path = require('path');
 // still used where a path is handed to fs, which accepts `/` on Windows.
 const EXCLUDED_DIRS = new Set([
   'node_modules', '.git', '.omp', 'dist', 'coverage', 'tests',
+  // Installed runtime state and agent worktrees: other checkouts of this repo,
+  // never part of the release surface being verified.
+  '.konoha',
   'docs/archive', 'docs/security', 'docs/SecurityCompliance',
   '.agents/dev-skills', '.agents/plugins',
   'apps/web/build'
@@ -40,7 +43,7 @@ const EXCLUDED_DIRS = new Set([
 
 const EXCLUDED_FILE = /^(CHANGELOG\.md|package-lock\.json|pnpm-lock\.yaml)$/;
 const DATED_ARTIFACT = /\d{4}-\d{2}-\d{2}/;
-const SCANNED_EXT = new Set(['.md', '.json', '.js', '.svelte', '.yml', '.yaml']);
+const SCANNED_EXT = new Set(['.md', '.json', '.js', '.ts', '.svelte', '.yml', '.yaml']);
 
 /** Vendored skill material for other personas, not Konoha's own release claims. */
 function isThirdPartyReference(relPath) {

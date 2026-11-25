@@ -137,8 +137,10 @@ async function run() {
           if (entry.name === 'node_modules' || entry.name === 'templates') continue;
           const full = path.join(dir, entry.name);
           if (entry.isDirectory()) { walk(full); continue; }
-          if (!entry.name.endsWith('.js')) continue;
-          if (path.resolve(full) === path.resolve(__dirname, '..', 'src', 'db_schema.js')) continue;
+          if (!/\.(js|ts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
+          const resolvedFull = path.resolve(full);
+          if (resolvedFull === path.resolve(__dirname, '..', 'src', 'db_schema.ts')
+            || resolvedFull === path.resolve(__dirname, '..', 'src', 'db_schema.js')) continue;
           const src = fs.readFileSync(full, 'utf8');
           if (/user_version\s*=\s*\d/.test(src) || /PRAGMA\s+user_version\s*=\s*\d/.test(src)) {
             offenders.push(path.relative(path.join(__dirname, '..'), full));
