@@ -3,7 +3,7 @@ import { messageOf } from './cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { HOME, SKILLS_DB_DIR } = require('./paths');
+const { HOME, PROJECT_ROOT, SKILLS_DB_DIR } = require('./paths');
 const {
   backupAllDetectedClients,
   verifyBackupIntegrity,
@@ -157,7 +157,7 @@ async function runUiBuildStage(options: InstallLifecycleOptions = {}) {
   try {
     const { cmdUiBuild } = require('./ui_build');
     const installedHandler = path.join(konohaRoot, 'apps', 'web', 'build', 'handler.js');
-    const repoHandler = path.resolve(__dirname, '..', '..', 'apps', 'web', 'build', 'handler.js');
+    const repoHandler = path.join(PROJECT_ROOT, 'apps', 'web', 'build', 'handler.js');
 
     if (options.forceUiBuild || (!fs.existsSync(installedHandler) && !fs.existsSync(repoHandler))) {
       await cmdUiBuild();

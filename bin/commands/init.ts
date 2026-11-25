@@ -15,6 +15,7 @@ const antigravityManager = require('../../src/antigravity_manager');
 const deployUtils = require('../../src/deploy_utils');
 const { installFileTools } = require('../../src/deploy_installer');
 const {
+  PROJECT_ROOT,
   SKILLS_DB_DIR,
   SERVER_PATH,
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
@@ -288,8 +289,8 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   if (await handleExistingInstallation(clientFlags, args, options)) return;
 
-  const templateSkillsDir = path.resolve(__dirname, '..', '..', 'src', 'templates', 'skills');
-  const packagedAgentsSkillsDir = path.resolve(__dirname, '..', '..', '.agents', 'skills');
+  const templateSkillsDir = path.join(PROJECT_ROOT, 'src', 'templates', 'skills');
+  const packagedAgentsSkillsDir = path.join(PROJECT_ROOT, '.agents', 'skills');
   const pkgSkillsDir = fileExists(templateSkillsDir)
     ? templateSkillsDir
     : packagedAgentsSkillsDir;

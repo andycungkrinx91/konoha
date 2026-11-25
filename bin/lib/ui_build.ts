@@ -4,7 +4,7 @@ const path = require('path');
 const { execSync } = require('child_process');
 const deployUtils = require('../../src/deploy_utils');
 const { fileExists } = require('../../src/platform_utils');
-const { SKILLS_DB_DIR, INSTALL_BUILD_MIGRATE_TIMEOUT_MS } = require('./paths');
+const { PROJECT_ROOT, SKILLS_DB_DIR, INSTALL_BUILD_MIGRATE_TIMEOUT_MS } = require('./paths');
 const { getCliVersion } = require('./format');
 const { header, log, info, success, warn, error } = require('./format');
 
@@ -28,7 +28,7 @@ function findWebUiSourceDir() {
   const candidates = [
     path.resolve(process.cwd(), 'apps', 'web'),
     path.resolve(process.cwd()),
-    path.resolve(__dirname, '..', '..', 'apps', 'web'),
+    path.join(PROJECT_ROOT, 'apps', 'web'),
     path.join(SKILLS_DB_DIR, 'apps', 'web')
   ];
   for (const cand of candidates) {

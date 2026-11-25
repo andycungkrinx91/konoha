@@ -9,7 +9,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
-const { SKILLS_DB_DIR } = require("../lib/paths");
+const { PROJECT_ROOT, SKILLS_DB_DIR } = require("../lib/paths");
 const { C, log, header } = require("../lib/format");
 const { fileExists, startSpinner } = require("../lib/prompt");
 const { getLatestVersion, semverCompare } = require("./upgrade");
@@ -30,9 +30,11 @@ ${C.bold}EXAMPLES${C.reset}
 
 function resolveInstalledVersion() {
   const candidatePkgPaths = [
-    path.join(__dirname, '..', '..', 'package.json'),
+    path.join(PROJECT_ROOT, 'package.json'),
+    path.resolve(__dirname, '..', '..', '..', 'package.json'),
     path.join(SKILLS_DB_DIR, 'package.json'),
-    path.join(os.homedir(), '.konoha', 'package.json')
+    path.join(os.homedir(), '.konoha', 'package.json'),
+    path.join(__dirname, '..', '..', 'package.json')
   ];
   for (const p of candidatePkgPaths) {
     if (!fileExists(p)) continue;

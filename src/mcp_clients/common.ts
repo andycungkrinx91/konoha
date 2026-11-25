@@ -239,6 +239,9 @@ function mergeMcpServersBlock(target: unknown, incoming: unknown): void {
   if (!target || typeof target !== 'object' || Array.isArray(target)) return;
   if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return;
   const tgt = target as Record<string, unknown>;
+  for (const legacy of LEGACY_MCP_NAMES) {
+    delete tgt[legacy];
+  }
   for (const [name, def] of Object.entries(incoming as Record<string, unknown>)) {
     tgt[name] = def;
   }

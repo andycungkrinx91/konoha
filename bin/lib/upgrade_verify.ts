@@ -11,6 +11,7 @@
 
 import { messageOf } from './cli_types.js';
 
+const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -173,11 +174,55 @@ async function runForcedRuntimeSync(
   return migrationResult;
 }
 
+/**
+ * Expand global root directories to include pnpm v11+/v12 hashed global
+ * stores (`<root>/<hash>/node_modules`), where `pnpm root -g` omits the
+ * per-package `node_modules` subdirectory.
+ */
+function expandGlobalPackageRoots(baseRoots: Iterable<string>): string[] {
+  const expanded = new Set<string>();
+  const skipNames = new Set(['.pnpm', 'node_modules', 'konoha', 'konoha-mcp']);
+  for (const rootDir of baseRoots) {
+    if (!rootDir) continue;
+    expanded.add(rootDir);
+    let entries: Array<{ name: string; isDirectory: () => boolean; isSymbolicLink: () => boolean }> = [];
+    try {
+      entries = fs.readdirSync(rootDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (skipNames.has(entry.name)) continue;
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      const hashedModules = path.join(rootDir, entry.name, 'node_modules');
+      if (fileExists(hashedModules)) expanded.add(hashedModules);
+    }
+  }
+  return Array.from(expanded);
+}
+
+/**
+ * Remove stale dist/package.json or dist/src leftovers in a synced runtime dir
+ * when the packed source package omits dev-only symlinks.
+ */
+function pruneStaleDistArtifacts(srcDist: string, destDist: string): void {
+  for (const rel of ['package.json', 'mcp_tool_manifest.json']) {
+    if (!fileExists(path.join(srcDist, rel))) {
+      try { fs.rmSync(path.join(destDist, rel), { force: true }); } catch { /* best-effort */ }
+    }
+  }
+  if (!fileExists(path.join(srcDist, 'src'))) {
+    try { fs.rmSync(path.join(destDist, 'src'), { recursive: true, force: true }); } catch { /* best-effort */ }
+  }
+}
+
 export {
   resolvePathKonoha,
   readPathKonohaVersion,
   failUpgradeVerification,
   assertPathVersionMatches,
   resolveUpgradeTargetOverride,
-  runForcedRuntimeSync
+  runForcedRuntimeSync,
+  expandGlobalPackageRoots,
+  pruneStaleDistArtifacts
 };

@@ -6,6 +6,7 @@ const path = require('path');
 
 const {
   HOME,
+  PROJECT_ROOT,
   SKILLS_DB_DIR,
   DB_PATH,
   SERVER_PATH,
@@ -254,11 +255,11 @@ function copyRuntimeConfigFiles() {
 
   installCliRuntime();
   installFileTools(true);
-  const pkgSrc = path.resolve(__dirname, '..', '..', 'package.json');
+  const pkgSrc = path.join(PROJECT_ROOT, 'package.json');
   const pkgDest = path.join(SKILLS_DB_DIR, 'package.json');
   if (fileExists(pkgSrc)) copyIfDifferent(pkgSrc, pkgDest);
 
-  const docsSrc = path.resolve(__dirname, '..', '..', 'docs');
+  const docsSrc = path.join(PROJECT_ROOT, 'docs');
   const docsDest = path.join(SKILLS_DB_DIR, 'docs');
   if (fileExists(docsSrc)) {
     try {
@@ -329,7 +330,7 @@ async function ensureAutoSetup(force = false) {
   syncTemplateSkills();
   const pkgSkillsDir = fileExists(path.join(SRC_DIR, 'templates', 'skills'))
     ? path.join(SRC_DIR, 'templates', 'skills')
-    : path.resolve(__dirname, '..', '..', '.agents', 'skills');
+    : path.join(PROJECT_ROOT, '.agents', 'skills');
 
   installUv(true);
 

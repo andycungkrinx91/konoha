@@ -3,11 +3,12 @@
 import * as os from 'os';
 import * as fs from 'fs';
 import * as path from 'path';
-import { spawnSync } from 'child_process';
+import { execFile, spawnSync } from 'child_process';
 
 const CACHE_TTL_MS = 10000;
 let cached: Record<string, unknown> | null = null;
 let cachedAt = 0;
+let inFlightProbe: Promise<Record<string, unknown>> | null = null;
 
 function runCommand(cmd: string, args: string[], timeout: number = 2500): string | null {
   try {
@@ -22,6 +23,16 @@ function runCommand(cmd: string, args: string[], timeout: number = 2500): string
   } catch (_) {
     return null;
   }
+}
+
+function runCommandAsync(cmd: string, args: string[], timeout: number = 2500): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { encoding: 'utf8', timeout, windowsHide: true }, (err, stdout) => {
+      if (err || !stdout) return resolve(null);
+      const trimmed = String(stdout).trim();
+      resolve(trimmed || null);
+    });
+  });
 }
 
 function parseNvidiaSmi(out: unknown): Record<string, unknown> | null {
@@ -54,8 +65,7 @@ function detectNvidia(): Record<string, unknown> | null {
   return parseNvidiaSmi(out);
 }
 
-function detectRocm(): Record<string, unknown> | null {
-  const out = runCommand('rocm-smi', ['--showmeminfo', 'vram', '--showuse', '--csv']);
+function parseRocmOut(out: string | null): Record<string, unknown> | null {
   if (!out) return null;
   const totalMatch = out.match(/(\d{6,})/g);
   if (!totalMatch) return null;
@@ -71,9 +81,11 @@ function detectRocm(): Record<string, unknown> | null {
   };
 }
 
-function detectAppleSilicon(): Record<string, unknown> | null {
-  if (os.platform() !== 'darwin') return null;
-  const brand = runCommand('sysctl', ['-n', 'machdep.cpu.brand_string']);
+function detectRocm(): Record<string, unknown> | null {
+  return parseRocmOut(runCommand('rocm-smi', ['--showmeminfo', 'vram', '--showuse', '--csv']));
+}
+
+function buildAppleSiliconInfo(brand: string | null): Record<string, unknown> | null {
   const isApple = (brand && /apple/i.test(brand)) || process.arch === 'arm64';
   if (!isApple) return null;
   const memBytes = os.totalmem();
@@ -89,13 +101,12 @@ function detectAppleSilicon(): Record<string, unknown> | null {
   };
 }
 
-function detectWindowsWmi(): Record<string, unknown> | null {
-  if (os.platform() !== 'win32') return null;
-  const out = runCommand('powershell', [
-    '-NoProfile',
-    '-Command',
-    "(Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress)"
-  ], 4000);
+function detectAppleSilicon(): Record<string, unknown> | null {
+  if (os.platform() !== 'darwin') return null;
+  return buildAppleSiliconInfo(runCommand('sysctl', ['-n', 'machdep.cpu.brand_string']));
+}
+
+function parseWindowsWmiOut(out: string | null): Record<string, unknown> | null {
   if (!out) return null;
   try {
     const parsed = JSON.parse(out);
@@ -114,6 +125,16 @@ function detectWindowsWmi(): Record<string, unknown> | null {
   } catch (_) {
     return null;
   }
+}
+
+function detectWindowsWmi(): Record<string, unknown> | null {
+  if (os.platform() !== 'win32') return null;
+  const out = runCommand('powershell', [
+    '-NoProfile',
+    '-Command',
+    "(Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress)"
+  ], 4000);
+  return parseWindowsWmiOut(out);
 }
 
 function detectLinuxDrmInfo(): Record<string, unknown> | null {
@@ -150,18 +171,32 @@ function detect(): Record<string, unknown> | null {
   return detectNvidia() || detectRocm() || detectAppleSilicon() || detectWindowsWmi() || detectLinuxDrmInfo();
 }
 
-/**
- * Report GPU telemetry only when it can actually be measured. When no probe
- * succeeds the result states that plainly instead of emitting placeholder
- * numbers, so dashboards never present invented hardware figures.
- */
-function getGpuTelemetry(options: Record<string, unknown> = {}): Record<string, unknown> {
-  const force = options.force === true;
-  const now = Date.now();
-  if (!force && cached !== null && now - cachedAt < CACHE_TTL_MS) return cached;
+async function detectAsync(): Promise<Record<string, unknown> | null> {
+  const nvidia = parseNvidiaSmi(await runCommandAsync('nvidia-smi', [
+    '--query-gpu=name,memory.total,memory.used,utilization.gpu',
+    '--format=csv,noheader,nounits'
+  ]));
+  if (nvidia) return nvidia;
+  const rocm = parseRocmOut(await runCommandAsync('rocm-smi', ['--showmeminfo', 'vram', '--showuse', '--csv']));
+  if (rocm) return rocm;
+  if (os.platform() === 'darwin') {
+    const apple = buildAppleSiliconInfo(await runCommandAsync('sysctl', ['-n', 'machdep.cpu.brand_string']));
+    if (apple) return apple;
+  }
+  if (os.platform() === 'win32') {
+    const wmiOut = await runCommandAsync('powershell', [
+      '-NoProfile',
+      '-Command',
+      "(Get-CimInstance Win32_VideoController | Select-Object -First 1 Name,AdapterRAM | ConvertTo-Json -Compress)"
+    ], 4000);
+    const wmi = parseWindowsWmiOut(wmiOut);
+    if (wmi) return wmi;
+  }
+  return detectLinuxDrmInfo();
+}
 
-  const gpu = detect();
-  let payload;
+function buildPayloadFromDetected(gpu: Record<string, unknown> | null): Record<string, unknown> {
+  let payload: Record<string, any>;
   if (!gpu) {
     payload = {
       available: false,
@@ -171,7 +206,7 @@ function getGpuTelemetry(options: Record<string, unknown> = {}): Record<string, 
       probe_arch: os.arch()
     };
   } else {
-    payload = Object.assign({ available: true }, gpu) as Record<string, any>;
+    payload = Object.assign({ available: true }, gpu);
     if (payload.vram_total_bytes && payload.vram_used_bytes !== null) {
       payload.vram_used_pct = Math.round((payload.vram_used_bytes / payload.vram_total_bytes) * 1000) / 10;
     }
@@ -190,16 +225,53 @@ function getGpuTelemetry(options: Record<string, unknown> = {}): Record<string, 
   }
   payload.generated_at = new Date().toISOString();
   cached = payload;
-  cachedAt = now;
+  cachedAt = Date.now();
   return payload;
+}
+
+/**
+ * Report GPU telemetry only when it can actually be measured. When no probe
+ * succeeds the result states that plainly instead of emitting placeholder
+ * numbers, so dashboards never present invented hardware figures.
+ */
+function getGpuTelemetry(options: Record<string, unknown> = {}): Record<string, unknown> {
+  const force = options.force === true;
+  if (!force && cached !== null && Date.now() - cachedAt < CACHE_TTL_MS) return cached;
+  return buildPayloadFromDetected(detect());
+}
+
+/**
+ * Non-blocking GPU telemetry for HTTP controllers so `nvidia-smi`/`rocm-smi`
+ * child processes never freeze the Web UI event loop. Stale cache returns
+ * immediately while refreshing in the background unless `force: true`.
+ */
+async function getGpuTelemetryAsync(options: Record<string, unknown> = {}): Promise<Record<string, unknown>> {
+  const force = options.force === true;
+  const fresh = cached !== null && Date.now() - cachedAt < CACHE_TTL_MS;
+  if (!force && fresh && cached !== null) return cached;
+  if (!force && cached !== null) {
+    if (!inFlightProbe) {
+      inFlightProbe = detectAsync()
+        .then((gpu) => buildPayloadFromDetected(gpu))
+        .finally(() => { inFlightProbe = null; });
+    }
+    return cached;
+  }
+  if (!force && inFlightProbe) return inFlightProbe;
+  const probe = detectAsync()
+    .then((gpu) => buildPayloadFromDetected(gpu))
+    .finally(() => { if (inFlightProbe === probe) inFlightProbe = null; });
+  inFlightProbe = probe;
+  return probe;
 }
 
 function resetGpuTelemetryCache(): void {
   cached = null;
   cachedAt = 0;
+  inFlightProbe = null;
 }
 
 // `getGpuMetrics` is the historical alias the module has always published.
 const getGpuMetrics = getGpuTelemetry;
 
-export { getGpuTelemetry, getGpuMetrics, resetGpuTelemetryCache };
+export { getGpuTelemetry, getGpuTelemetryAsync, getGpuMetrics, resetGpuTelemetryCache };

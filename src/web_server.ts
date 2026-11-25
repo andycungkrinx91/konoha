@@ -540,6 +540,10 @@ function recoverAbandonedGenerationJobs(): void {
 function startWebServer(options: CreateWebServerOptions = {}): Promise<StartResult> {
   const instance = createWebServer(options);
   recoverAbandonedGenerationJobs();
+  try {
+    const gpuMod = require('./gpu_telemetry') as { getGpuTelemetryAsync?: () => Promise<unknown> };
+    if (typeof gpuMod.getGpuTelemetryAsync === 'function') void gpuMod.getGpuTelemetryAsync();
+  } catch { /* best-effort cache warm-up */ }
   return instance.start();
 }
 

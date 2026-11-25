@@ -201,10 +201,11 @@ function _collectSavingsFeatures(features: AnyRec): void {
   features.search_engine_active = fs.existsSync(path.join(searxngDir, 'best_instance.json'));
 }
 
-function _collectGpuMetrics(): AnyRec {
+async function _collectGpuMetrics(): Promise<AnyRec> {
   try {
-    const { getGpuTelemetry } = require('../../gpu_telemetry') as { getGpuTelemetry: () => AnyRec };
-    return getGpuTelemetry();
+    const gpuMod = require('../../gpu_telemetry') as { getGpuTelemetryAsync?: () => Promise<AnyRec>; getGpuTelemetry: () => AnyRec };
+    if (typeof gpuMod.getGpuTelemetryAsync === 'function') return await gpuMod.getGpuTelemetryAsync();
+    return gpuMod.getGpuTelemetry();
   } catch (err) {
     return { available: false, reason: 'probe_failed', detail: err instanceof Error ? err.message : String(err) };
   }
@@ -226,9 +227,12 @@ async function _handleSystemMetrics(req: IncomingMessage, res: ServerResponse, s
 
   const features: AnyRec = {};
   _collectDbFeatures(features);
-  await _collectBridgeFeatures(features);
   _collectSdlcAndClientFeatures(features);
   _collectSavingsFeatures(features);
+  const [, gpu] = await Promise.all([
+    _collectBridgeFeatures(features),
+    _collectGpuMetrics()
+  ]);
 
   return sendJson(res, 200, {
     timestamp: new Date().toISOString(),
@@ -253,7 +257,7 @@ async function _handleSystemMetrics(req: IncomingMessage, res: ServerResponse, s
         process_external_bytes: mem.external
       },
       disk: { mounts: _collectDiskMounts(), db_size_bytes: dbSizeBytes },
-      gpu: _collectGpuMetrics(),
+      gpu,
       uptime_seconds: Math.round(process.uptime()),
       os_uptime_seconds: Math.round(os.uptime()),
       platform: os.platform(),

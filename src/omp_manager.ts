@@ -226,7 +226,8 @@ function registerOmpMcp(options: OmpOptions = {}): { ok: true; configPath: strin
       : {};
 
     const servers = buildOmpMcpServers(options);
-    const mergedServers = Object.assign({}, existingServers, servers);
+    const mergedServers = Object.assign({}, existingServers, servers) as Record<string, unknown>;
+    delete mergedServers.semble;
 
     // Preserve any existing top-level keys while ensuring $schema and mcpServers
     const payload: OmpMcpConfigFile = {

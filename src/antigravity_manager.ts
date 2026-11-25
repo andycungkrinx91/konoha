@@ -175,6 +175,12 @@ function _updateAislopAuxiliarySchemas(aislopDir: string): void {
   } catch { /* intentional best-effort fallback */ }
 }
 
+function _removeSchemaFile(schemaDir: string, toolName: string): void {
+  try {
+    fs.rmSync(path.join(schemaDir, `${toolName}.json`), { force: true });
+  } catch { /* best-effort */ }
+}
+
 function _writeManifestAllSchemas(schemaDir: string): void {
   // `__dirname` is `dist` once compiled, where the manifest does not live; a
   // bare existence check then silently deployed subagent schemas only.
@@ -182,8 +188,15 @@ function _writeManifestAllSchemas(schemaDir: string): void {
   if (!manifestPath) return;
   try {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    for (const retired of ['find_skills', 'build_with_image_design']) {
+      _removeSchemaFile(schemaDir, retired);
+    }
     for (const tool of (manifest.tools || [])) {
-      if (!tool || !tool.name) continue;
+      if (!tool?.name) continue;
+      if (tool.deprecated) {
+        _removeSchemaFile(schemaDir, tool.name);
+        continue;
+      }
       fs.writeFileSync(path.join(schemaDir, `${tool.name}.json`), JSON.stringify(tool, null, 2) + '\n', 'utf8');
     }
   } catch { /* intentional best-effort fallback */ }

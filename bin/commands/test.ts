@@ -7,7 +7,7 @@ const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
 
-const { SERVER_PATH, DB_PATH, FILE_TOOLS_MCP_PATH, SRC_DIR } = require("../lib/paths");
+const { PROJECT_ROOT, SERVER_PATH, DB_PATH, FILE_TOOLS_MCP_PATH, SRC_DIR } = require("../lib/paths");
 const { C, log, info, error, success, header } = require("../lib/format");
 const { fileExists } = require("../lib/prompt");
 
@@ -194,7 +194,7 @@ async function cmdTest(args: string[] = []): Promise<void> {
   log('');
   header('🧪 Running Full Konoha JavaScript Test Suites');
   try {
-    const runAllPath = path.resolve(__dirname, '..', '..', 'tests', 'run_all.js');
+    const runAllPath = path.join(PROJECT_ROOT, 'tests', 'run_all.js');
     if (fs.existsSync(runAllPath)) {
       const runTest = spawnSync(process.execPath, [runAllPath], { stdio: 'inherit' });
       if (runTest.status !== 0) {

@@ -199,7 +199,9 @@ function getKonohaToolNames(): string[] {
     const { loadManifest } = require('./mcp/manifest') as typeof import('./mcp/manifest');
     const manifest = loadManifest();
     if (manifest && Array.isArray(manifest.tools) && manifest.tools.length > 0) {
-      return (manifest.tools as Array<{ name: string }>).map((t) => t.name);
+      return (manifest.tools as Array<{ name: string; deprecated?: boolean }>)
+        .filter((t) => !t.deprecated)
+        .map((t) => t.name);
     }
   } catch (_) { /* intentional best-effort manifest resolution */ }
   try {

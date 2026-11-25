@@ -8,7 +8,7 @@ const path = require("path");
 const os = require("os");
 const { spawnSync } = require("child_process");
 
-const { HOME, SKILLS_DB_DIR, MCP_CONFIG_PATH, GEMINI_MD_PATH, AGENTS_MD_PATH, UI_PORT } = require("../lib/paths");
+const { HOME, PROJECT_ROOT, SKILLS_DB_DIR, MCP_CONFIG_PATH, GEMINI_MD_PATH, AGENTS_MD_PATH, UI_PORT } = require("../lib/paths");
 const { C, log, info, warn, success, header } = require("../lib/format");
 const { fileExists } = require("../lib/prompt");
 const { registerHooks, unregisterPermissions } = require("../lib/runtime");
@@ -208,9 +208,9 @@ function restoreMarkdownFiles(): void {
 }
 
 function cleanOfficialSkills(): void {
-  const pkgSkillsDir = fileExists(path.resolve(__dirname, '..', '..', 'src', 'templates', 'skills'))
-    ? path.resolve(__dirname, '..', '..', 'src', 'templates', 'skills')
-    : path.resolve(__dirname, '..', '..', '.agents', 'skills');
+  const pkgSkillsDir = fileExists(path.join(PROJECT_ROOT, 'src', 'templates', 'skills'))
+    ? path.join(PROJECT_ROOT, 'src', 'templates', 'skills')
+    : path.join(PROJECT_ROOT, '.agents', 'skills');
   const globalSkillsDir = path.join(HOME, '.agents', 'skills');
   if (!fileExists(pkgSkillsDir) || !fileExists(globalSkillsDir)) return;
   try {

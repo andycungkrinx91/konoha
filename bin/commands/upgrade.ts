@@ -16,7 +16,7 @@ const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime")
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
-const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync } = require("../lib/upgrade_verify");
+const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, expandGlobalPackageRoots } = require("../lib/upgrade_verify");
 import { messageOf } from '../lib/cli_types.js';
 
 
@@ -351,7 +351,9 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
       const out = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
       // A root that never contained konoha-mcp (a stale store path, a pnpm home
       // with no install) is not the installation; check the package is there.
-      if (out && fileExists(path.join(out, 'konoha-mcp', 'package.json'))) roots.add(out);
+      if (out && expandGlobalPackageRoots([out]).some((r: string) => fileExists(path.join(r, 'konoha-mcp', 'package.json')))) {
+        roots.add(out);
+      }
     } catch { /* best-effort */ }
   };
 
@@ -364,7 +366,7 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
   }
 
   const candidates = [];
-  for (const rootDir of roots) {
+  for (const rootDir of expandGlobalPackageRoots(roots)) {
     for (const pkgName of ['konoha-mcp', 'konoha']) {
       const candidate = readCandidateFromPkgDir(path.join(rootDir, pkgName));
       if (candidate) candidates.push(candidate);

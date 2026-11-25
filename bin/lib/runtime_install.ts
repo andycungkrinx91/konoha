@@ -8,6 +8,8 @@ const { spawnSync } = require('child_process');
 
 const {
   HOME,
+  BIN_DIR,
+  PROJECT_ROOT,
   SKILLS_DB_DIR,
   SRC_DIR,
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS
@@ -16,7 +18,7 @@ const { fileExists, ensureDir, copyFile } = require('./prompt');
 const { info, warn, getCliVersion } = require('./format');
 const deployUtils = require('../../src/deploy_utils');
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = PROJECT_ROOT;
 
 function resolveEffectiveSourceRoot(options: InstallStageOptions = {}): string {
   const candidate = (options && options.sourceRoot) || process.env.KONOHA_UPGRADE_SOURCE_ROOT || '';
@@ -259,7 +261,11 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   if (!srcFresh) return cliDest;
 
   const srcDist = path.join(sourceRoot, 'dist'); // converted modules re-export ../dist/*.js
-  if (fileExists(srcDist)) copyTree(srcDist, path.join(SKILLS_DB_DIR, 'dist'));
+  const destDist = path.join(SKILLS_DB_DIR, 'dist');
+  if (fileExists(srcDist)) {
+    copyTree(srcDist, destDist);
+    require('./upgrade_verify').pruneStaleDistArtifacts(srcDist, destDist);
+  }
   // The flat ~/.konoha/mcp copy loses a directory level relative to src/mcp, so modules
   // below it that reach upward (../../web/...) must resolve against the mirrored src/ tree.
   deployUtils.ensureMirroredSubdirLinks(SKILLS_DB_DIR);
@@ -320,7 +326,7 @@ function readBuildVersion(dir: string): string | null {
 function defaultWebBuildCandidates(sourceRoot: string): string[] {
   return [
     path.join(sourceRoot, 'apps', 'web', 'build'),
-    path.resolve(__dirname, '..', '..', 'apps', 'web', 'build'),
+    path.join(PROJECT_ROOT, 'apps', 'web', 'build'),
     path.join(process.cwd(), 'apps', 'web', 'build'),
     path.join(process.cwd(), 'build')
   ];
@@ -647,7 +653,7 @@ function reconcileGlobalCommand() {
   const report: ShimReport = { updated: [], created: [], ok: [], failed: [], sourceCli: null };
   const isWin = process.platform === 'win32';
   const sourceCli = path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
-  const packageCli = path.resolve(__dirname, '..', 'cli.js');
+  const packageCli = path.join(BIN_DIR, 'cli.js');
   report.sourceCli = sourceCli;
   if (!fileExists(sourceCli)) {
     try { installCliRuntime(); } catch (_) { /* best-effort */ }
