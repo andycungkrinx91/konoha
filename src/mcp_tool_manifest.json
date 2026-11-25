@@ -218,7 +218,7 @@
     },
     {
       "name": "find_files_clean",
-      "description": "Find files while skipping build and VCS noise.",
+      "description": "Find files while skipping build and VCS noise. Call on the workspace root (dir='.') or parent directory first when a path is unknown or missing (exists: false).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -349,6 +349,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -403,6 +406,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -452,6 +458,9 @@
           "session_id": {
             "type": "string",
             "description": "Session identifier."
+          },
+          "client": {
+            "type": "string"
           },
           "flow_hash": {
             "type": "string",
@@ -600,6 +609,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           },
@@ -617,11 +629,11 @@
           },
           "choice": {
             "type": "string",
-            "description": "HITL gate verdict submitted by the human operator: the option label they picked (e.g. 'Compact and approve', 'Reject and Regenerate PLAN', 'Remediation'), the numbered option (e.g. '1'), or a free-text custom choice."
+            "description": "HITL gate option label, number, or custom choice."
           },
           "refinement": {
             "type": "string",
-            "description": "Optional refinement guidance supplied alongside a custom/rejection choice at a HITL gate."
+            "description": "Optional guidance for reject/custom gate choice."
           }
         },
         "additionalProperties": false
@@ -667,6 +679,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -727,6 +742,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -774,6 +792,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -832,6 +853,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -920,6 +944,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -1054,6 +1081,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           },
@@ -1127,6 +1157,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -1174,6 +1207,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -1233,6 +1269,12 @@
             "type": "string"
           },
           "task_id": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "validation": {
@@ -1339,7 +1381,7 @@
             "items": {
               "type": "string"
             },
-            "description": "URLs the caller already knows. Canonicalized (tracking params, trailing slash, scheme and host case) and filtered out, so only net-new results are returned."
+            "description": "Known URLs to exclude."
           }
         },
         "required": [
@@ -1730,7 +1772,7 @@
         "properties": {
           "agent_name": {
             "type": "string",
-            "description": "Specific agent archetype to load (e.g. 'sannin', 'kage', 'jonin', 'anbu', 'genin', 'chunin', 'tokubetsu-jonin')."
+            "description": "Agent archetype (e.g. 'sannin', 'kage', 'jonin')."
           },
           "project_path": {
             "type": "string",
@@ -1917,7 +1959,7 @@
                 "webp"
               ]
             },
-            "description": "Outputs to produce (default: [\"svg\"]). \"mermaid\" also writes a .mmd, \"webp\" also renders an animated WebP."
+            "description": "Outputs: 'svg', 'mermaid', 'webp'."
           }
         },
         "required": [

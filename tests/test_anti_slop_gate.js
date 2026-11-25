@@ -128,11 +128,13 @@ async function run() {
     const res3 = JSON.parse(server.runMcpWorkflow(tmpDir, { choice: '1. Compact and approve' }));
     assert.strictEqual(res3.status, 'completed', 'Clean review must advance to completed phase.');
     assert.strictEqual(res3.phase, 'done');
-    assert.ok(fs.existsSync(path.join(tmpDir, 'final_report.md')));
+    assert.ok(fs.existsSync(path.join(tmpDir, 'contract.jsonl')));
     console.log('✓ Approved when ai_slop clean passed');
 
     // Report includes AI Slop row
-    const reportContent = fs.readFileSync(path.join(tmpDir, 'final_report.md'), 'utf-8');
+    const recs = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(tmpDir);
+    const finalRepRec = recs.find((r) => r.record_type === 'final_report');
+    const reportContent = String((finalRepRec && (finalRepRec.content || finalRepRec.report)) || '');
     assert.ok(
       reportContent.includes('| **AI Slop Scan** | All changed files | ai_slop_findings = 0 | **100%** | ✅ Passed |'),
       'Report must contain AI Slop Scan row'

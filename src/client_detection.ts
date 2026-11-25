@@ -99,23 +99,26 @@ function _mapActiveClientOverride(activeOverride: string): string {
 function detectActiveClient(): string {
   try {
     const active = runtimeState.getActiveClient();
-    if (active) return active;
+    if (active && active !== 'unattributed' && active !== 'unknown') return active;
 
     const activeOverride = (process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || '').toLowerCase().trim();
-    if (activeOverride) return _mapActiveClientOverride(activeOverride);
+    if (activeOverride) {
+      const mapped = _mapActiveClientOverride(activeOverride);
+      if (mapped && mapped !== 'unattributed' && mapped !== 'unknown') return mapped;
+    }
 
     if (process.env.CODEX_SESSION || process.env.CODEX_THREAD_ID || process.env.CODEX_CI) return 'codex';
     if (process.env.OMP_SESSION || process.env.OMP_SESSION_ID || process.env.OMP_CLIENT || process.env.OMP_AGENT) return 'omp';
     if (process.env.OPENCODE_CLIENT === '1' || process.env.OPENCODE_SESSION === '1' || process.env.OPENCODE_SESSION_ID) return 'opencode';
     if (process.env.COMMANDCODE_CLIENT === '1' || process.env.COMMANDCODE_SESSION === '1' || process.env.COMMANDCODE_SESSION_ID) return 'commandcode';
-    if (process.env.CLAUDE_CODE_CHILD_SESSION === '1' || process.env.CLAUDE_CONVERSATION_ID) return 'claudecode';
+    if (process.env.CLAUDE_CODE_CHILD_SESSION === '1' || process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_HOOK || process.env.CLAUDE_CODE_SESSION || process.env.CLAUDECODE) return 'claudecode';
     if (_envPointsAtOmpStateDir()) return 'omp';
     if (process.env.PI_CODING_AGENT || process.env.PI_SESSION_FILE || process.env.PI_SESSION_ID) return 'pi';
-    if (process.env.CURSOR_SESSION_ID) return 'cursor';
+    if (process.env.CURSOR_SESSION_ID || process.env.CURSOR_SESSION || process.env.CURSOR_TRACE_ID) return 'cursor';
 
-    const convId = process.env.ANTIGRAVITY_CONVERSATION_ID;
-    if (convId) {
-      if (process.env.CLAUDE_CODE_CHILD_SESSION === '1' || process.env.CLAUDE_CONVERSATION_ID) return 'claudecode';
+    const convId = process.env.ANTIGRAVITY_CONVERSATION_ID || process.env.ANTIGRAVITY_SESSION;
+    const hasAgyEnv = Object.keys(process.env).some((k) => k.startsWith('AGY_') || k.startsWith('ANTIGRAVITY_'));
+    if (convId || hasAgyEnv) {
       if (process.env.PI_CODING_AGENT || process.env.PI_SESSION_FILE || process.env.PI_SESSION_ID) return 'pi';
       return 'antigravity';
     }
@@ -401,8 +404,28 @@ function getActiveSessionId(workspaceRoot: string | null = null, client: string 
   return '';
 }
 
-function getKonohaTmpRoot(projectPath: string | null = null, sessionId: string | null = null): string {
-  const client = runtimeState.getActiveClient() || detectActiveClient() || 'unknown';
+function _pickNonPlaceholderClient(...candidates: unknown[]): string {
+  for (const candidate of candidates) {
+    if (typeof candidate !== 'string') continue;
+    const trimmed = candidate.trim();
+    if (!trimmed) continue;
+    const lower = trimmed.toLowerCase();
+    if (lower === 'unattributed' || lower === 'unknown') continue;
+    return trimmed;
+  }
+  return '';
+}
+
+function getKonohaTmpRoot(
+  projectPath: string | null = null,
+  sessionId: string | null = null,
+  clientOverride: string | null = null
+): string {
+  const client = _pickNonPlaceholderClient(
+    clientOverride,
+    runtimeState.getActiveClient(),
+    detectActiveClient()
+  ) || 'unknown';
   const pPath = projectPath || runtimeState.getWorkspaceRoot() || process.cwd();
   const pHash = personaMemory.computeProjectHash(pPath) || 'global';
   let sess = sessionId || '';
@@ -452,7 +475,7 @@ function getSessionKey(projectPath: string | null = null, sessionId: string | nu
   if (!pHash) {
     pHash = crypto.createHash('sha256').update(String(pPath), 'utf8').digest('hex').substring(0, 12);
   }
-  const client = runtimeState.getActiveClient() || detectActiveClient() || 'universal';
+  const client = _pickNonPlaceholderClient(runtimeState.getActiveClient(), detectActiveClient()) || 'universal';
   const sess = sessionId || getActiveSessionId(pPath, client) || 'default';
   return `${client}:${pHash}:${sess}`;
 }
@@ -480,12 +503,16 @@ function pickRawClient(candidates: unknown = []): string {
   if (!Array.isArray(candidates)) {
     return typeof candidates === 'string' ? candidates.trim() : '';
   }
+  let fallback = '';
   for (const candidate of candidates) {
     if (typeof candidate === 'string' && candidate.trim()) {
-      return candidate.trim();
+      const trimmed = candidate.trim();
+      const lower = trimmed.toLowerCase();
+      if (lower !== 'unattributed' && lower !== 'unknown') return trimmed;
+      if (!fallback) fallback = trimmed;
     }
   }
-  return '';
+  return fallback;
 }
 
 function resolveFirstSpawnClient(candidates: unknown = [], fallback = 'universal'): string {

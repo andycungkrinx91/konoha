@@ -139,7 +139,7 @@ async function run() {
     if (res4.status === 'pending_human_signoff') {
       const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
       const rootId = path.basename(tmpDir);
-      sdlc.updateTask(rootId, { status: 'completed' });
+      sdlc.updateTask(rootId, { status: 'completed', evidence: { gate2_verdict: 'signed_off' } });
       const res4Final = JSON.parse(server.runMcpWorkflow(tmpDir));
       assert.strictEqual(res4Final.status, 'completed');
       assert.strictEqual(res4Final.phase, 'done');
@@ -147,8 +147,10 @@ async function run() {
       assert.strictEqual(res4.status, 'completed');
       assert.strictEqual(res4.phase, 'done');
     }
-    assert.ok(fs.existsSync(path.join(tmpDir, 'final_report.md')));
-    const finalReportContent = fs.readFileSync(path.join(tmpDir, 'final_report.md'), 'utf8');
+    assert.ok(fs.existsSync(path.join(tmpDir, 'contract.jsonl')));
+    const recs4 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(tmpDir);
+    const finalRep4 = recs4.find((r) => r.record_type === 'final_report');
+    const finalReportContent = String((finalRep4 && (finalRep4.content || finalRep4.report)) || '');
     assert.ok(finalReportContent.includes('Minimum Required: ≥ 98%'), 'Report must specify Minimum Required: ≥ 98%');
     assert.ok(finalReportContent.includes('Minimum 98% required to allow delivery'), 'Report must specify Minimum 98% required');
     assert.strictEqual(fs.existsSync(debugScript), false);

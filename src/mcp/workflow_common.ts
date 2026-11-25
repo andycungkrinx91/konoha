@@ -91,9 +91,10 @@ function _assertNoSymlinkedTaskPath(targetPath: string, rawTaskDir: string, allo
 export function getResolvedTaskDir(
   taskDir: string | null = null,
   projectPath: string | null = null,
-  sessionId: string | null = null
+  sessionId: string | null = null,
+  client: string | null = null
 ): string {
-  const tmpRoot = clientDetection.getKonohaTmpRoot(projectPath, sessionId);
+  const tmpRoot = clientDetection.getKonohaTmpRoot(projectPath, sessionId, client);
   const tasksDir = path.join(tmpRoot, 'scratch', 'tasks');
   if (!taskDir) {
     if (fs.existsSync(tasksDir) && fs.statSync(tasksDir).isDirectory()) {

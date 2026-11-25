@@ -507,6 +507,58 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
     process.stderr.write(`[mcp report_from_agent] shared context skipped: ${(e as Error).message}\n`);
   }
 
+  try {
+    if (safeTaskDir) {
+      const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
+      contractStore.writeContractJsonlRecord(safeTaskDir, {
+        record_type: 'report',
+        agent: cleanAgent,
+        task_id: effTaskId,
+        task_status: finalStatus,
+        summary: reportSummary,
+        validation: opts.validation || [],
+        files_modified: opts.filesModified || [],
+        files_created: opts.filesCreated || [],
+        verified
+      });
+      const rootTaskId = (workflowStatus as AnyRec)?.task_id || (safeTaskDir ? path.basename(safeTaskDir) : effTaskId);
+      contractStore.recordContract({
+        task_id: rootTaskId,
+        record_type: 'report',
+        session_id: opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || '',
+        client: actClient,
+        payload: {
+          subtask_id: effTaskId,
+          agent: cleanAgent,
+          task_status: finalStatus,
+          summary: reportSummary,
+          validation: opts.validation || [],
+          files_modified: opts.filesModified || [],
+          verified
+        }
+      });
+      if (effTaskId && effTaskId !== rootTaskId) {
+        contractStore.recordContract({
+          task_id: effTaskId,
+          record_type: 'report',
+          session_id: opts.sessionId || (workflowStatus as SyncStatusBoundary | null)?.session_id || '',
+          client: actClient,
+          payload: {
+            root_task_id: rootTaskId,
+            agent: cleanAgent,
+            task_status: finalStatus,
+            summary: reportSummary,
+            validation: opts.validation || [],
+            files_modified: opts.filesModified || [],
+            verified
+          }
+        });
+      }
+    }
+  } catch (e) {
+    process.stderr.write(`[mcp report_from_agent] contract record skipped: ${(e as Error).message}\n`);
+  }
+
   _notifyKageReview(cleanAgent, finalStatus, verified, { summary: reportSummary, effTaskId, filesModified: opts.filesModified, actClient });
   const res = JSON.stringify(result);
   logToolCall('report_from_agent', `agent=${cleanAgent} status=${finalStatus}`, res, cleanAgent);

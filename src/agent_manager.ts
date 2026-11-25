@@ -130,11 +130,15 @@ function validateWorkflowDispatch(payload: unknown = {}): Record<string, unknown
     return { ok: false, error: 'Direct structured MCP argument "task" is required.' };
   }
 
-  if (opts.file === 'prompt.md' || opts.file === 'delegate.md' || /\b(read|check|load|process|open)\s+(prompt\.md|delegate\.md)\b/i.test(taskText)) {
+  if (
+    opts.file === 'prompt.md' || opts.file === 'delegate.md' || opts.file === 'delegated.md' ||
+    opts.file === 'plan.md' || opts.file === 'finding.md' || opts.file === 'findings.md' ||
+    /\b(read|check|load|process|open|inspect|view|use)\s+.*?\b(prompt\.md|delegate\.md|delegated\.md|plan\.md|finding\.md|findings\.md)\b/i.test(taskText)
+  ) {
     return {
       ok: false,
       reason: 'retired_file_ipc',
-      error: 'File-based IPC (delegate.md / prompt.md) is retired and rejected. Pass task instructions, context, constraints, and skills via direct structured MCP arguments.'
+      error: 'File-based IPC (plan.md / delegate.md / delegated.md / finding.md / prompt.md) is retired and rejected. Pass task instructions, context, constraints, and skills via direct structured MCP arguments and contract JSONL records.'
     };
   }
 
@@ -167,6 +171,7 @@ export {
   ensureClientSetup,
   getClientStatus,
   validateWorkflowDispatch,
+  validateWorkflowDispatch as validateTaskInput,
   runCanonicalWorkflow,
   dispatchWorkflow,
   loadAgents,

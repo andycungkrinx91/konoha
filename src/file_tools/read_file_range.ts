@@ -52,6 +52,9 @@ export interface ReadFileRangePagination {
 
 export interface ReadFileRangeResult {
   path: string;
+  exists: boolean;
+  not_found: boolean;
+  is_directory?: boolean;
   start_line: number;
   end_line: number;
   line_count: number;
@@ -62,6 +65,7 @@ export interface ReadFileRangeResult {
   next_range: [number, number] | null;
   remaining_lines: number;
   pagination: ReadFileRangePagination;
+  hint?: string;
   text: string;
 }
 
@@ -131,6 +135,37 @@ function _collectFileRangeLines(
   return { linesOut, actualEndLine, totalLines };
 }
 
+function _emptyRangeResult(
+  filePath: string,
+  startLine: number,
+  opts: { exists: boolean; notFound: boolean; isDirectory?: boolean; hint: string }
+): ReadFileRangeResult {
+  return {
+    path: filePath,
+    exists: opts.exists,
+    not_found: opts.notFound,
+    ...(opts.isDirectory ? { is_directory: true } : {}),
+    start_line: startLine,
+    end_line: startLine - 1,
+    line_count: 0,
+    total_lines: 0,
+    returned_range: [startLine, startLine - 1],
+    complete: true,
+    has_more: false,
+    next_range: null,
+    remaining_lines: 0,
+    pagination: {
+      current_page: 1,
+      total_pages: 0,
+      chunk_size: DEFAULT_CHUNK_SIZE,
+      is_clamped: false,
+      next_command: null
+    },
+    hint: opts.hint,
+    text: ''
+  };
+}
+
 function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
   const rawPath = args.path || args.file_path || args.filepath || args.FilePath || args.Path;
   const filePath = common.resolvePath(rawPath, args.workspace, args.dev_root);
@@ -145,10 +180,6 @@ function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
     throw new Error('end_line must be >= start_line');
   }
 
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-    throw new Error(`File not found: ${filePath}`);
-  }
-
   // Graceful auto-clamping when requested span exceeds MAX_SPAN (250 lines):
   // When auto_paginate is enabled (default via MCP router), clamp to DEFAULT_CHUNK_SIZE (200 lines)
   // When strict/direct call without auto_paginate, enforce MAX_SPAN refusal
@@ -160,6 +191,31 @@ function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
       `Refused: requested span is ${requestedSpan} lines (max ${MAX_SPAN}). ` +
       'Narrow the range, read in chunks, or pass auto_paginate: true.'
     );
+  }
+
+  if (!fs.existsSync(filePath)) {
+    return _emptyRangeResult(filePath, startLine, {
+      exists: false,
+      notFound: true,
+      hint: common.buildMissingPathHint(filePath, 'file', args.workspace, args.dev_root)
+    });
+  }
+
+  const stat = fs.statSync(filePath);
+  if (stat.isDirectory()) {
+    return _emptyRangeResult(filePath, startLine, {
+      exists: true,
+      notFound: false,
+      isDirectory: true,
+      hint: common.buildNotDirectoryHint(filePath)
+    });
+  }
+  if (!stat.isFile()) {
+    return _emptyRangeResult(filePath, startLine, {
+      exists: false,
+      notFound: true,
+      hint: common.buildMissingPathHint(filePath, 'file', args.workspace, args.dev_root)
+    });
   }
 
   const isAutoClamped = requestedSpan > MAX_SPAN;
@@ -188,6 +244,8 @@ function readFileRange(args: ReadFileRangeArgs = {}): ReadFileRangeResult {
 
   return {
     path: filePath,
+    exists: true,
+    not_found: false,
     start_line: startLine,
     end_line: actualEndLine,
     line_count: linesOut.length,

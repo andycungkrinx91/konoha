@@ -189,7 +189,7 @@ This section compares three operating modes using verified repository invariants
 | **Router cold require (median, 7 runs)** | N/A (no MCP router) | `29.7 ms` | `44.11 ms` (shim `40.08 ms` vs direct `dist/` `40.29 ms`; zero measurable shim penalty) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.js .` |
 | **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.js .` |
 | **Code search snippet ceiling** | Unbounded (full file per match) | Early index bounds | Hard-capped at `40 lines / 2,000 chars`, `20` hits, `1 MiB` max file | `src/code_intel/config.ts`, `node scripts/bench_code_intel.js` |
-| **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v11 on built-in `node:sqlite` (52 base tables, 36 declared, WAL mode) | `src/db_schema.ts`, `docs/DATABASE-ERD.md` |
+| **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v11 on built-in `node:sqlite` (53 base tables, 37 declared, WAL mode) | `src/db_schema.ts`, `docs/DATABASE-ERD.md` |
 | **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 43 cross-domain edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
 
 ### 7.3 Key Trade-Offs and Interpretation

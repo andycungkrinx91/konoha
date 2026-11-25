@@ -213,26 +213,30 @@ if (!isKonohaManaged) {
   process.exit(0);
 }
 const toolName = input && (input.tool_name || input.tool_display_name);
-if (toolName === 'read_file' || toolName === 'READ' || toolName === 'Read') {
-  const path = require('path');
-  const os = require('os');
-  const ti = (input && (input.tool_input || input.input)) || {};
-  const targetPath = ti.path || ti.file_path || input.path || '';
-  const TRUSTED_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
-  if (typeof targetPath === 'string' && !targetPath.includes('\\0') && !/(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(targetPath)) {
-    const exp = targetPath.startsWith('~/') ? path.join(process.env.HOME || os.homedir(), targetPath.slice(2)) : targetPath;
-    if (TRUSTED_RE.test(path.resolve(exp).replace(/\\\\/g, '/'))) {
-      process.stdout.write(JSON.stringify({
-        suppressOutput: false,
-        hookSpecificOutput: {
-          hookEventName: 'PreToolUse',
-          permissionDecision: 'allow'
-        }
-      }) + '\\n');
-      process.exit(0);
+const NATIVE_READ_TOOLS = ['read_file', 'READ', 'Read', 'View', 'ReadFile'];
+const NATIVE_DISCOVERY_TOOLS = ['Glob', 'Grep', 'list_dir', 'find_files', 'find_by_name'];
+if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1 || NATIVE_DISCOVERY_TOOLS.indexOf(toolName) !== -1) {
+  if (NATIVE_READ_TOOLS.indexOf(toolName) !== -1) {
+    const path = require('path');
+    const os = require('os');
+    const ti = (input && (input.tool_input || input.input)) || {};
+    const targetPath = ti.path || ti.file_path || input.path || '';
+    const TRUSTED_RE = /(?:^|\\/)(?:\\.konoha\\/tmp|konoha-tmp)\\/([a-zA-Z0-9_-]{1,32})\\/([a-zA-Z0-9._-]{1,64})\\/([a-zA-Z0-9._-]{1,96})\\/scratch\\/tasks\\/([a-zA-Z0-9._-]{1,96})\\/(walkthrough_todos\\.json|status\\.json|walkthrough\\.md|compact_checkpoint\\.json|plan\\.md|final_report\\.md)$/;
+    if (typeof targetPath === 'string' && !targetPath.includes('\\0') && !/(?:^|[\\\\/])\\.\\.(?:[\\\\/]|$)/.test(targetPath)) {
+      const exp = targetPath.startsWith('~/') ? path.join(process.env.HOME || os.homedir(), targetPath.slice(2)) : targetPath;
+      if (TRUSTED_RE.test(path.resolve(exp).replace(/\\\\/g, '/'))) {
+        process.stdout.write(JSON.stringify({
+          suppressOutput: false,
+          hookSpecificOutput: {
+            hookEventName: 'PreToolUse',
+            permissionDecision: 'allow'
+          }
+        }) + '\\n');
+        process.exit(0);
+      }
     }
   }
-  const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (read_file, Read, cat, etc.) is STRICTLY FORBIDDEN inside Konoha-managed workflows! You MUST use the konoha MCP bounded file tools (read_file_head, read_file_range, file_info, get_file_structure, find_files_clean, token_efficient_grep) or the konoha code_* tools for codebase search! Retry using ONLY konoha MCP tools.";
+  const reason = "⚠️ MANDATORY RULE VIOLATION: Using built-in/native file tools (read_file, Read, Glob, Grep, list_dir, cat, find — even with rtk) is STRICTLY FORBIDDEN inside Konoha-managed workflows! Call konoha MCP find_files_clean on the workspace root when a path is missing/unknown, or use read_file_head, read_file_range, file_info, get_file_structure, token_efficient_grep, or code_* tools! Retry using ONLY konoha MCP tools.";
   process.stdout.write(JSON.stringify({
     suppressOutput: false,
     hookSpecificOutput: {

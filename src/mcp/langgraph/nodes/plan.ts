@@ -43,7 +43,7 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status = (loadWorkflowStatus(taskDir) || state.status || { phase: 'plan' }) as AnyRec;
-  const rootTaskId = state.threadId || status.task_id || path.basename(taskDir);
+  const rootTaskId = (typeof status.task_id === 'string' && status.task_id) || path.basename(taskDir) || state.threadId;
 
   if (state.hitlChoice && (state.hitlStage === 'gate1' || !status.plan_approved)) {
     const choiceObj = parseGateChoice(state.hitlChoice, state.hitlRefinement);

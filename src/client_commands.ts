@@ -32,10 +32,11 @@ generated_by: konoha
 Run the Konoha workflow for: $ARGUMENTS
 
 1. Classify the request. Website build intent (build/create/scaffold/make + website, web app, landing page, UI, frontend, dashboard, storefront, portfolio, or a named framework) is Branch B; everything else is Branch A.
-2. Branch A: \`konoha.sannin\` first for triage and the resolved task dir, then explore (\`genin\`), plan (\`kage\`), execute (\`jonin\`/\`anbu\`/\`chunin\`), document (\`tokubetsu_jonin\`), review (\`kage\`).
-3. Branch B: \`konoha.build_from_text\` (or \`build_from_source\` for mockups) first, then hand the directives to \`konoha.jonin\`. Skip Chunin, Genin, and Kage.
+2. Branch A: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage and the resolved task dir, then explore (\`genin\`), plan (\`kage\`), execute (\`jonin\`/\`anbu\`/\`chunin\`), document (\`tokubetsu_jonin\`), review (\`kage\`).
+3. Branch B: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage and Gate 1 Plan Approval and call \`konoha.build_from_text\` (or \`build_from_source\` for mockups), then delegate directly to \`konoha.jonin\` skipping Chunin/Genin planning. Conclude via \`konoha.sannin({ task_dir })\` for Kage review and Gate 2 delivery sign-off.
 4. Spawn each specialist with the \`spawn_directive\` the MCP tool returns, using this client's native subagent tool, or the CLI fallback \`rtk konoha run-agent\` when the client has none.
-5. A slice is complete only after \`konoha.report_from_agent\` records it with real validation evidence.
+5. A slice is complete only after \`konoha.report_from_agent\` records it with real validation evidence, then call \`konoha.sannin({ task_dir })\` to run Kage review and Gate 2 delivery sign-off.
+6. HITL Gate Rule (Gate 1 Plan Approval & Gate 2 Delivery Sign-Off): whenever \`konoha.sannin\` returns \`status: "awaiting_human"\` (or \`hitlPending: true\` / \`hitl_gate\`), STOP immediately, display \`picker.preview\` if present and invoke \`picker.tool\` with \`picker.call\` (or surface \`picker.url\`), then resume ONLY by passing the user's exact answer via \`konoha.sannin({ task_dir, choice, refinement })\`. Never omit \`choice\` on a pending gate or auto-skip Gate 1 or Gate 2.
 
 If the request is empty, ask what to build or fix and stop.
 `;

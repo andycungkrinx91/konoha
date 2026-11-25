@@ -238,16 +238,18 @@ async function run() {
     assert.strictEqual(resT11.status, 'completed');
     assert.strictEqual(resT11.phase, 'done');
     assert.ok(resT11.final_report_path);
-    assert.ok(fs.existsSync(path.join(taskT11, 'final_report.md')));
-    const reportT11 = fs.readFileSync(path.join(taskT11, 'final_report.md'), 'utf8');
+    assert.ok(fs.existsSync(path.join(taskT11, 'contract.jsonl')));
+    const recsT11 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(taskT11);
+    const finalRepT11 = recsT11.find((r) => r.record_type === 'final_report');
+    const reportT11 = String((finalRepT11 && (finalRepT11.content || finalRepT11.report)) || '');
     assert.ok(reportT11.includes('Build feature X'));
     assert.ok(reportT11.includes('Backend complete.'));
     assert.ok(reportT11.includes('Frontend complete.'));
     console.log('✓ T11: Synthesize writes final report passed');
 
-    // T12: Done phase returns completed
+    // T12: Done phase with signed-off approval returns completed
     const taskT12 = setupTask(taskRoot, 'done_phase', 'Some task');
-    fs.writeFileSync(path.join(taskT12, 'status.json'), JSON.stringify({ phase: 'done', history: [] }));
+    fs.writeFileSync(path.join(taskT12, 'status.json'), JSON.stringify({ phase: 'done', human_signed_off: true, history: [] }));
     const res1T12 = JSON.parse(server.runMcpWorkflow(taskT12));
     assert.strictEqual(res1T12.status, 'completed');
     assert.strictEqual(res1T12.phase, 'done');

@@ -100,19 +100,48 @@ let _KONOHA_HOME: string | null = null;
 // Extra project roots an operator opted into, path.delimiter-separated in
 // KONOHA_ALLOWED_ROOTS (the same shape as KONOHA_ALLOWED_DB_ROOTS). Empty by
 // default, so the boundary only widens for a root that is named explicitly.
-// Resolve a path through symlinks, tolerating one that does not exist yet: fall
-// back to resolving its deepest existing ancestor and re-appending the rest, so a
-// path under a symlinked parent (macOS /var -> /private/var) still matches a root.
-function realpathOrSelf(target: string): string {
-  const resolved = path.resolve(target);
-  try {
-    return fs.realpathSync(resolved);
-  } catch {
+function _resolveDanglingSymlinkTarget(startPath: string): string {
+  let current = startPath;
+  const seen = new Set<string>();
+  for (let hop = 0; hop < 8 && !seen.has(current); hop++) {
+    seen.add(current);
+    let st: fs.Stats;
     try {
-      return path.join(fs.realpathSync(path.dirname(resolved)), path.basename(resolved));
+      st = fs.lstatSync(current);
     } catch {
-      return resolved;
+      return current;
     }
+    if (!st.isSymbolicLink()) return current;
+    const rawTarget = fs.readlinkSync(current);
+    current = path.isAbsolute(rawTarget) ? path.resolve(rawTarget) : path.resolve(path.dirname(current), rawTarget);
+  }
+  return current;
+}
+
+// Resolve a path through symlinks, tolerating paths that do not exist yet:
+// follow any dangling symlink target first, then walk up to the deepest
+// existing ancestor and re-append the missing tail segments.
+function realpathOrSelf(target: string): string {
+  const initial = _resolveDanglingSymlinkTarget(path.resolve(target));
+  try {
+    return fs.realpathSync(initial);
+  } catch {
+    const tail: string[] = [];
+    let cur = initial;
+    for (let depth = 0; depth < 64; depth++) {
+      const parent = path.dirname(cur);
+      if (parent === cur) break;
+      tail.unshift(path.basename(cur));
+      cur = parent;
+      if (fs.existsSync(cur)) {
+        try {
+          return path.join(fs.realpathSync(cur), ...tail);
+        } catch {
+          return initial;
+        }
+      }
+    }
+    return initial;
   }
 }
 
@@ -180,6 +209,75 @@ function isTrustedKonohaTaskReadPath(rawPath: unknown): boolean {
   return true;
 }
 
+function isSecretFilePath(rawPath: unknown): boolean {
+  if (!rawPath || typeof rawPath !== 'string') return false;
+  const cleaned = stripWinPrefix(rawPath).trim().replace(/\\/g, '/');
+  if (!cleaned) return false;
+  if (cleaned.includes('/.konoha/keys/') || cleaned.endsWith('/.konoha/keys')) return true;
+  const parts = cleaned.split('/').filter(Boolean);
+  for (const part of parts) {
+    const lower = part.toLowerCase();
+    if (/^\.env(?:\.|$)/i.test(lower)) return true;
+    if (lower === '.npmrc' || lower === '.netrc') return true;
+    if (/^secrets\.(?:ya?ml|json|toml|ini|env)$/i.test(lower)) return true;
+    if (/\.(?:tfvars|pem|key|p12|pfx)$/i.test(lower)) return true;
+    if (/^id_(?:rsa|ed25519|ecdsa|dsa)(?:\..*)?$/i.test(lower)) return true;
+    if (/^credentials(?:\.(?:json|ya?ml|toml|ini|txt|env|bak))?$/i.test(lower)) return true;
+  }
+  return false;
+}
+
+function assertNotSecretPath(targetPath: string): void {
+  if (isSecretFilePath(targetPath)) {
+    throw new Error(`Access to secret or credential file is forbidden: ${targetPath}`);
+  }
+}
+
+function _isAllowedDirectory(dir: string, baseDir: string | null, devRoot: string | null): boolean {
+  if (!fs.existsSync(dir)) return false;
+  try {
+    if (!fs.statSync(dir).isDirectory()) return false;
+    assertWithinAllowed(dir, baseDir, devRoot);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function _resolveSuggestedListingDir(targetPath: string, baseDir: string | null = null, devRoot: string | null = null): string {
+  const cleanTarget = stripWinPrefix(targetPath);
+  const fallback = baseDir ? stripWinPrefix(baseDir) : (devRoot ? stripWinPrefix(devRoot) : process.cwd());
+  let cur = path.dirname(cleanTarget);
+  for (let depth = 0; depth < 32 && cur && cur !== path.dirname(cur); depth++) {
+    if (_isAllowedDirectory(cur, baseDir, devRoot)) return cur;
+    if (fs.existsSync(cur)) break;
+    cur = path.dirname(cur);
+  }
+  return fallback;
+}
+
+function buildMissingPathHint(
+  targetPath: string,
+  kind: 'file' | 'directory' | 'path' = 'path',
+  baseDir: string | null = null,
+  devRoot: string | null = null
+): string {
+  const label = kind === 'directory' ? 'Directory' : (kind === 'file' ? 'File' : 'Path');
+  const suggestedDir = _resolveSuggestedListingDir(targetPath, baseDir, devRoot);
+  return (
+    `${label} not found: ${targetPath}. Do NOT fall back to shell find/ls/cat/grep (even with rtk). `
+    + `List existing project files with konoha.find_files_clean({ dir: ${JSON.stringify(suggestedDir)}, limit: 50 }) or retry with a valid path.`
+  );
+}
+
+function buildNotDirectoryHint(targetPath: string): string {
+  return (
+    `Path is a directory, not a file: ${targetPath}. `
+    + `Inspect directory entries with konoha.find_files_clean({ dir: ${JSON.stringify(targetPath)}, limit: 50 }) `
+    + `or konoha.get_file_structure({ path: ${JSON.stringify(targetPath)} }).`
+  );
+}
+
 function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null, devRoot: string | null = null): void {
   const cleanResolved = stripWinPrefix(resolvedPath);
   const cleanBaseDir = baseDir ? stripWinPrefix(baseDir) : null;
@@ -193,6 +291,8 @@ function assertWithinAllowed(resolvedPath: string, baseDir: string | null = null
   if (isIdeInstallationDir(normPath)) {
     throw new Error(`Access to IDE installation directory is forbidden: ${cleanResolved}`);
   }
+
+  assertNotSecretPath(cleanResolved);
 
   // Verified read-only Konoha task coordination files (e.g. walkthrough_todos.json)
   if (isTrustedKonohaTaskReadPath(cleanResolved)) {
@@ -321,7 +421,7 @@ function resolvePath(rawPath: unknown, baseDir: string | null = null, devRoot: s
   try {
     real = fs.realpathSync(expanded);
   } catch {
-    real = expanded;
+    real = realpathOrSelf(expanded);
   }
   real = stripWinPrefix(real);
   assertWithinAllowed(real, cleanBaseDir, effectiveDevRoot);
@@ -363,7 +463,7 @@ function* walkFiles(
       if (skipDirs.has(name) || name.startsWith('.')) continue;
       yield* walkFiles(fullPath, skipDirs, skipFiles);
     } else if (entry.isFile()) {
-      if (skipFiles && skipFiles.has(name)) continue;
+      if ((skipFiles && skipFiles.has(name)) || isSecretFilePath(fullPath)) continue;
       yield fullPath;
     }
   }
@@ -377,7 +477,12 @@ export {
   stripWinPrefix,
   isIdeInstallationDir,
   isTrustedKonohaTaskReadPath,
+  isSecretFilePath,
+  assertNotSecretPath,
+  buildMissingPathHint,
+  buildNotDirectoryHint,
   norm,
+  realpathOrSelf,
   assertWithinAllowed,
   resolvePath,
   isProbablyText,

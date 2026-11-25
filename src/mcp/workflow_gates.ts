@@ -16,6 +16,7 @@ import {
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
 import { getConfigValue } from '../config_access';
+import { swallow } from '../swallowed_error';
 
 const UI_PORT = getConfigValue('ui_port');
 
@@ -239,20 +240,27 @@ function buildPromptPayload(input: {
   };
 }
 
+function _validClientName(candidate: unknown): string | null {
+  if (typeof candidate !== 'string') return null;
+  const trimmed = candidate.trim();
+  if (!trimmed || trimmed === 'unattributed' || trimmed === 'unknown') return null;
+  return trimmed;
+}
+
 function _resolvePickerClient(options: { client?: string } = {}, status?: GateStatus | null): string | null {
-  if (options.client) return options.client;
+  const optClient = _validClientName(options.client);
+  if (optClient) return optClient;
   try {
     const { getActiveClient } = require('./runtime_state') as typeof import('./runtime_state');
-    const active = typeof getActiveClient === 'function' ? getActiveClient() : null;
+    const active = _validClientName(typeof getActiveClient === 'function' ? getActiveClient() : null);
     if (active) return active;
   } catch (_) { /* detection is best-effort; the binding falls back to web_picker */ }
-  if (status && typeof status.client === 'string' && status.client.trim()) {
-    return status.client.trim();
-  }
+  const statusClient = _validClientName(status && status.client);
+  if (statusClient) return statusClient;
   try {
     const cd = require('../client_detection') as typeof import('../client_detection');
-    const detected = typeof cd.detectActiveClient === 'function' ? cd.detectActiveClient() : null;
-    if (detected && detected !== 'unattributed' && detected !== 'unknown') return detected;
+    const detected = _validClientName(typeof cd.detectActiveClient === 'function' ? cd.detectActiveClient() : null);
+    if (detected) return detected;
   } catch (_) { /* fallback to web_picker */ }
   return null;
 }
@@ -323,7 +331,7 @@ function _replacePlanArtifact(planPath: string, text: string): void {
   }
 }
 
-function writePlanArtifact(resolvedTaskDir: string, planText: unknown): string | null {
+function writePlanArtifact(resolvedTaskDir: string, planText: unknown, rootTaskId?: string): string | null {
   const text = String(planText === undefined || planText === null ? '' : planText);
   if (!resolvedTaskDir || !text.trim()) return null;
   const nofollow = fs.constants.O_NOFOLLOW || 0;
@@ -332,9 +340,45 @@ function writePlanArtifact(resolvedTaskDir: string, planText: unknown): string |
     const taskDir = fs.realpathSync(resolvedTaskDir);
     const planPath = path.join(taskDir, PLAN_ARTIFACT_NAME);
     if (!_isReplaceableArtifact(planPath, nofollow)) return null;
-    _replacePlanArtifact(planPath, text);
+
+    try {
+      const legacyPlan = path.join(taskDir, 'plan.md');
+      if (fs.existsSync(legacyPlan)) fs.unlinkSync(legacyPlan);
+    } catch (err) { swallow(err, 'workflow_gates.writePlanArtifact.unlinkLegacy'); }
+
+    const record = {
+      schema_version: 1,
+      contract_version: '2.2.26',
+      record_type: 'plan',
+      task_id: rootTaskId || path.basename(taskDir),
+      stage: 'gate1',
+      content: text,
+      timestamp: new Date().toISOString()
+    };
+    let existing = '';
+    if (fs.existsSync(planPath)) {
+      try { existing = fs.readFileSync(planPath, 'utf8'); } catch (err) { swallow(err, 'workflow_gates.writePlanArtifact.readExisting'); }
+    }
+    const payload = existing ? `${existing.trimEnd()}\n${JSON.stringify(record)}\n` : `${JSON.stringify(record)}\n`;
+    _replacePlanArtifact(planPath, payload);
+
+    try {
+      const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager');
+      const effTaskId = rootTaskId || path.basename(taskDir);
+      sdlcManager.recordContract({
+        task_id: effTaskId,
+        record_type: 'plan',
+        payload: { plan: text, stage: 'gate1' }
+      });
+      sdlcManager.updateTask(effTaskId, {
+        status: 'pending_plan_approval',
+        evidence: { plan: text }
+      });
+    } catch (err) { swallow(err, 'workflow_gates.writePlanArtifact.recordContract'); }
+
     return planPath;
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'workflow_gates.writePlanArtifact');
     return null;
   }
 }
@@ -353,10 +397,10 @@ function buildGate1Prompt(
     try {
       planPath = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME);
     } catch (_) {
-      planPath = writePlanArtifact(resolvedTaskDir, planText);
+      planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId);
     }
   } else {
-    planPath = writePlanArtifact(resolvedTaskDir, planText) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
+    planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
   }
   const planSections = buildPlanSections(planText);
   const choices = [...GATE1_CHOICES, CUSTOM_CHOICE_LABEL];
@@ -434,9 +478,9 @@ function buildGate2Prompt(
 
 function buildPendingGatePayload(params: {
   status?: GateStatus | null; resolvedTaskDir?: string | null; taskId?: string;
-  confidence?: number; report?: string;
+  confidence?: number; report?: string; client?: string;
 } = {}): PendingGatePayload | null {
-  const { status, resolvedTaskDir, taskId, confidence, report } = params;
+  const { status, resolvedTaskDir, taskId, confidence, report, client } = params;
   if (!resolvedTaskDir) return null;
   let state: GateStatus | null | undefined = status;
   if (!state) {
@@ -445,14 +489,22 @@ function buildPendingGatePayload(params: {
   if (!state || typeof state !== 'object') return null;
   const pending = state.hitl_gate || state.status;
   const id = taskId || state.task_id || path.basename(resolvedTaskDir);
-  if (pending === 'pending_human_signoff' || state.phase === 'delivery_signoff') {
+  const effClient = client || (typeof state.client === 'string' && state.client ? state.client : undefined);
+  if (
+    !state.human_signed_off &&
+    (pending === 'pending_human_signoff' || pending === 'delivery_signoff' || pending === 'Gate 2 (Delivery Sign-Off)' || state.phase === 'delivery_signoff')
+  ) {
     return JSON.parse(buildGate2Prompt(state, resolvedTaskDir, id, {
       confidence: confidence !== undefined ? confidence : Number(state.confidence) || 100,
-      report: report || (typeof state.report === 'string' ? state.report : undefined)
+      report: report || (typeof state.report === 'string' ? state.report : undefined),
+      ...(effClient ? { client: effClient } : {})
     })) as PendingGatePayload;
   }
-  if (pending === 'pending_plan_approval' || state.phase === 'plan_approval') {
-    return JSON.parse(buildGate1Prompt(state, resolvedTaskDir, id)) as PendingGatePayload;
+  if (
+    !state.plan_approved &&
+    (pending === 'pending_plan_approval' || pending === 'plan_approval' || pending === 'Gate 1 (Plan Approval)' || state.phase === 'plan_approval')
+  ) {
+    return JSON.parse(buildGate1Prompt(state, resolvedTaskDir, id, undefined, effClient ? { client: effClient } : undefined)) as PendingGatePayload;
   }
   return null;
 }
@@ -526,6 +578,13 @@ function applyGate1Choice(
     const syncBundle = syncTodoAndWalkthrough(status, { taskDir: resolvedTaskDir });
     try {
       sdlcManager.updateTask(rootTaskId, { status: 'in_progress', evidence: { gate1_verdict: 'approved', approved_at: new Date().toISOString(), compaction } });
+      const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
+      contractStore.writeContractJsonlRecord(resolvedTaskDir, {
+        record_type: 'gate', stage: 'gate1', verdict: 'approved', task_id: rootTaskId, choice: choiceObj.raw || '1. Compact and approve'
+      });
+      contractStore.recordContract({
+        task_id: rootTaskId, record_type: 'gate1_verdict', payload: { verdict: 'approved', choice: choiceObj.raw || '1. Compact and approve' }
+      });
     } catch (_) { /* best-effort update */ }
     saveWorkflowStatus(resolvedTaskDir, status);
     return {
@@ -559,7 +618,7 @@ function applyGate2Choice(
   resolvedTaskDir: string,
   sdlcManager: GateSdlcManager
 ): GateApplyResult {
-  const rootId = process.env.KONOHA_TASK_ID || status.task_id || path.basename(resolvedTaskDir);
+  const rootId = status.task_id || path.basename(resolvedTaskDir) || process.env.KONOHA_TASK_ID || '';
   if (!choiceObj) return { ok: false, error: 'Invalid or missing choice for Gate 2 Delivery Sign-Off.' };
 
   if (choiceObj.action === 'approve') {
@@ -573,6 +632,13 @@ function applyGate2Choice(
     status.gate_verdict = { gate: 'gate_2', action: 'approve', choice: '1. Compact and approve', signed_off_at: new Date().toISOString() };
     try {
       sdlcManager.updateTask(rootId, { status: 'completed', evidence: { gate2_verdict: 'signed_off', completed_at: new Date().toISOString() } });
+      const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
+      contractStore.writeContractJsonlRecord(resolvedTaskDir, {
+        record_type: 'gate', stage: 'gate2', verdict: 'signed_off', task_id: rootId, choice: choiceObj.raw || '1. Compact and approve'
+      });
+      contractStore.recordContract({
+        task_id: rootId, record_type: 'gate2_verdict', payload: { verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve' }
+      });
     } catch (_) { /* best-effort update */ }
     saveWorkflowStatus(resolvedTaskDir, status);
     cleanupTransientScratchFiles(resolvedTaskDir);

@@ -22,6 +22,7 @@ import {
 import { workflowParseTasks, saveWorkflowStatus, cleanupTransientScratchFiles } from './workflow_common';
 import type { GateWorkflowStatus } from './doc_quality_gate';
 import { buildGate1Prompt, buildGate2Prompt } from './workflow_gates';
+import { swallow } from '../swallowed_error';
 
 type AnyRec = Record<string, unknown>;
 
@@ -195,7 +196,7 @@ function handlePlanCompletion(completion: AnyRec, status: WorkflowStatus, contex
         client: status.client || ''
       });
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'workflow_completion.handlePlanCompletion.createTasks'); }
   status.pending_executors = status.tasks.map((t) => t.id);
   status.completed_executors = [];
 
@@ -210,7 +211,7 @@ function handlePlanCompletion(completion: AnyRec, status: WorkflowStatus, contex
           tasks: status.tasks
         }
       });
-    } catch (_) { /* ignore */ }
+    } catch (err) { swallow(err, 'workflow_completion.handlePlanCompletion.updateTask'); }
     saveWorkflowStatus(resolvedTaskDir as string, status);
 
     try {
@@ -222,10 +223,11 @@ function handlePlanCompletion(completion: AnyRec, status: WorkflowStatus, contex
         planText: planContent,
         client: status.client || 'Konoha Agent'
       });
-    } catch (_) { /* ignore */ }
+    } catch (err) { swallow(err, 'workflow_completion.handlePlanCompletion.notify'); }
 
+    const clientOpts = typeof status.client === 'string' && status.client ? { client: status.client } : undefined;
     return {
-      response: buildGate1Prompt(status, resolvedTaskDir as string, rootTaskId, planContent)
+      response: buildGate1Prompt(status, resolvedTaskDir as string, rootTaskId, planContent, clientOpts)
     };
   }
 
@@ -560,20 +562,19 @@ function handleDeliverySignoffOrFinish(options: AnyRec): AnyRec {
     rootId: string; confidenceVal: number; reportPath: string;
   };
   const rootTaskRecord = sdlcManager.getTask(rootId);
-  const isSignedOffInDb = rootTaskRecord && rootTaskRecord.status === 'completed';
+  const rootEvidence = (rootTaskRecord?.evidence && typeof rootTaskRecord.evidence === 'object')
+    ? (rootTaskRecord.evidence as Record<string, unknown>) : null;
+  const isSignedOffInDb = Boolean(rootTaskRecord && rootTaskRecord.status === 'completed' && rootEvidence && rootEvidence.gate2_verdict === 'signed_off');
 
   if (!status.human_signed_off && !isSignedOffInDb) {
-    status.hitl_gate = 'delivery_signoff';
+    status.hitl_gate = 'pending_human_signoff';
     status.phase = 'synthesize';
     status.assigned_agent = 'sannin';
     status.report = reportPath;
     status.confidence = confidenceVal;
     try {
-      sdlcManager.updateTask(rootId, {
-        status: 'pending_human_signoff',
-        evidence: { confidence: confidenceVal, report_path: reportPath }
-      });
-    } catch (_) { /* ignore */ }
+      sdlcManager.updateTask(rootId, { status: 'pending_human_signoff', evidence: { confidence: confidenceVal, report_path: reportPath } });
+    } catch (err) { swallow(err, 'workflow_completion.handleDeliverySignoff.updateTask'); }
     saveWorkflowStatus(resolvedTaskDir as string, status);
 
     try {
@@ -585,10 +586,14 @@ function handleDeliverySignoffOrFinish(options: AnyRec): AnyRec {
         planText: `Kage Review Gate approved with ${confidenceVal}% confidence.\nFinal report: ${path.basename(reportPath as string)}\nAwaiting human delivery sign-off.`,
         client: status.client || 'Konoha Agent'
       });
-    } catch (_) { /* ignore */ }
+    } catch (err) { swallow(err, 'workflow_completion.handleDeliverySignoff.notify'); }
 
-    const promptRes = buildGate2Prompt(status, resolvedTaskDir as string, rootId, { confidence: confidenceVal, report: reportPath });
-    return { response: promptRes };
+    const gate2Opts = {
+      confidence: confidenceVal,
+      report: reportPath,
+      ...(typeof status.client === 'string' && status.client ? { client: status.client } : {})
+    };
+    return { response: buildGate2Prompt(status, resolvedTaskDir as string, rootId, gate2Opts) };
   }
 
   status.hitl_gate = null;
@@ -607,7 +612,7 @@ function handleDeliverySignoffOrFinish(options: AnyRec): AnyRec {
       status: 'completed',
       evidence: { confidence: confidenceVal, report_path: reportPath, files_modified: uniqueFiles }
     });
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'workflow_completion.handleDeliverySignoff.completeTask'); }
 
   saveWorkflowStatus(resolvedTaskDir as string, status);
   return {
@@ -676,7 +681,7 @@ export function handleWorkflowSynthesis(options: WorkflowSynthesisOptions): AnyR
   });
 
   const reportPath = writeFinalReport({ resolvedTaskDir, reviewGateBlock, prompt: String(prompt ?? ''), tasks: status.tasks as import('./workflow_completion_helpers').WorkflowTaskLike[], status: status as import('./workflow_completion_helpers').CompletionStatusLike });
-  const rootId = process.env.KONOHA_TASK_ID || status.task_id || path.basename(resolvedTaskDir as string);
+  const rootId = status.task_id || path.basename(resolvedTaskDir as string) || process.env.KONOHA_TASK_ID || '';
 
   return handleDeliverySignoffOrFinish({
     status, resolvedTaskDir, _sdlcConfig: sdlcConfig, sdlcManager, rootId, confidenceVal, reportPath

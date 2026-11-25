@@ -170,20 +170,11 @@ function getAllowedRoots(): string[] {
   return roots;
 }
 
-// Resolve a path through symlinks, tolerating one that does not exist yet: fall
-// back to resolving its deepest existing ancestor and re-appending the rest, so a
-// path under a symlinked parent (macOS /var -> /private/var) still matches a root.
+// Shared symlink + ancestor resolution lives in ./file_tools/common so
+// symlinked workspaces and dangling symlink escapes behave identically.
 function realpathOrSelf(target: string): string {
-  const resolved = path.resolve(target);
-  try {
-    return fs.realpathSync(resolved);
-  } catch (_) {
-    try {
-      return path.join(fs.realpathSync(path.dirname(resolved)), path.basename(resolved));
-    } catch (_) {
-      return resolved;
-    }
-  }
+  const common = require('./file_tools/common') as typeof import('./file_tools/common');
+  return common.realpathOrSelf(target);
 }
 
 export function uriToPath(uri: string): string {
@@ -210,7 +201,7 @@ export function resolveInputPath(rawPath: unknown): string {
   try {
     real = fs.realpathSync(resolved);
   } catch {
-    real = resolved;
+    real = realpathOrSelf(resolved);
   }
   real = platform.stripWinExtendedPrefix(real);
   assertWithinAllowed(real);
@@ -223,13 +214,15 @@ export function resolveInputPath(rawPath: unknown): string {
  * ~/.cursor/, etc).
  */
 export function assertWithinAllowed(resolvedPath: string): void {
-  const { isTrustedKonohaTaskReadPath } = require('./file_tools/common') as typeof import('./file_tools/common');
+  const { isTrustedKonohaTaskReadPath, assertNotSecretPath } = require('./file_tools/common') as typeof import('./file_tools/common');
   const pathNorm = platform.normPath(resolvedPath);
 
   // Explicit block for IDE binary installation directory
   if (isIdeInstallationDirectory(resolvedPath) || isIdeInstallationDirectory(pathNorm)) {
     throw new Error(`Access to IDE installation directory is forbidden: ${resolvedPath}`);
   }
+
+  assertNotSecretPath(resolvedPath);
 
   // Verified read-only Konoha task coordination files (e.g. walkthrough_todos.json)
   if (isTrustedKonohaTaskReadPath(resolvedPath)) {

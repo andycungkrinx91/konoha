@@ -121,6 +121,17 @@ export const CORE_SCHEMA_DDL = `
         updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS sdlc_contracts (
+        id TEXT PRIMARY KEY,
+        task_id TEXT NOT NULL,
+        session_id TEXT DEFAULT '',
+        client TEXT DEFAULT '',
+        record_type TEXT NOT NULL,
+        payload TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS persona_memories (
         id TEXT PRIMARY KEY,
         project_hash TEXT DEFAULT NULL,

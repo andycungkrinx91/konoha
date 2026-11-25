@@ -322,6 +322,18 @@ function applyAgentReportToTodos(
     task.verified = updateData.verified;
     task.files_created = updateData.filesCreated || [];
     task.files_modified = updateData.filesModified || [];
+    const existingChanged = Array.isArray((workflowStatus as Record<string, unknown>).changed_files)
+      ? ((workflowStatus as Record<string, unknown>).changed_files as string[])
+      : [];
+    const mergedChanged = [...existingChanged];
+    for (const filePath of [...(updateData.filesCreated || []), ...(updateData.filesModified || [])]) {
+      if (filePath && typeof filePath === 'string' && !mergedChanged.includes(filePath)) {
+        mergedChanged.push(filePath);
+      }
+    }
+    if (mergedChanged.length > 0) {
+      (workflowStatus as Record<string, unknown>).changed_files = mergedChanged;
+    }
   } else if (finalStatus === 'in_progress') {
     task.status = 'in_progress';
     if (updateData.summary) task.result = updateData.summary;

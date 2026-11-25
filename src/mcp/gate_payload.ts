@@ -9,12 +9,15 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { swallow } from '../swallowed_error';
 
-export const PLAN_ARTIFACT_NAME = 'plan.md';
+export const CONTRACT_JSONL_NAME = 'contract.jsonl';
+export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
+export const LEGACY_PLAN_ARTIFACT_NAME = 'plan.md';
 
 export const PLAN_MISSING_NOTICE = 'Plan text was not recorded for this task. Regenerate the plan (option 2) before approving.';
 
-export type PlanSourceKind = 'dispatch_result' | 'status' | 'plan.md' | 'recorded_tasks' | 'not_recorded';
+export type PlanSourceKind = 'dispatch_result' | 'status' | 'contract.jsonl' | 'plan.md' | 'recorded_tasks' | 'not_recorded';
 
 export interface PlanSection {
   title: string;
@@ -162,13 +165,38 @@ function _formatEvidenceChecks(ev: ValidationEvidence): string {
  * `status.json` (which may have been compacted, or written by another process),
  * so the artifact is the durable copy of the approved plan.
  */
+function _readPlanFromContractJsonl(realDir: string): string {
+  const contractPath = path.join(realDir, CONTRACT_JSONL_NAME);
+  if (!fs.existsSync(contractPath) || !fs.lstatSync(contractPath).isFile()) return '';
+  const lines = fs.readFileSync(contractPath, 'utf8').split(/\r?\n/).filter(Boolean);
+  for (let i = lines.length - 1; i >= 0; i--) {
+    let parsed: Record<string, unknown> | null = null;
+    try {
+      parsed = JSON.parse(lines[i]) as Record<string, unknown> | null;
+    } catch (err) {
+      swallow(err, 'gate_payload.readPlanArtifact.parseLine');
+      continue;
+    }
+    if (!parsed || !(parsed.record_type === 'plan' || parsed.plan || parsed.content)) continue;
+    const plan = parsed.content || parsed.plan;
+    if (typeof plan === 'string' && plan.trim()) return plan.trim();
+  }
+  return '';
+}
+
 export function readPlanArtifact(resolvedTaskDir?: string | null): string {
   if (!resolvedTaskDir) return '';
   try {
-    const artifact = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME);
-    if (!fs.lstatSync(artifact).isFile()) return '';
-    return fs.readFileSync(artifact, 'utf8').trim();
-  } catch (_) {
+    const realDir = fs.realpathSync(resolvedTaskDir);
+    const contractPlan = _readPlanFromContractJsonl(realDir);
+    if (contractPlan) return contractPlan;
+    const legacyPath = path.join(realDir, LEGACY_PLAN_ARTIFACT_NAME);
+    if (fs.existsSync(legacyPath) && fs.lstatSync(legacyPath).isFile()) {
+      return fs.readFileSync(legacyPath, 'utf8').trim();
+    }
+    return '';
+  } catch (err) {
+    swallow(err, 'gate_payload.readPlanArtifact');
     return '';
   }
 }
@@ -224,11 +252,14 @@ export function resolveGate1Plan(
   if (explicit.trim()) return { content: explicit, source: 'dispatch_result' };
   const artifact = readPlanArtifact(resolvedTaskDir);
   const persisted = String((status && status.plan) || '');
+  const artifactSource: PlanSourceKind = (resolvedTaskDir && fs.existsSync(path.join(resolvedTaskDir, CONTRACT_JSONL_NAME)))
+    ? 'contract.jsonl'
+    : 'plan.md';
   if (artifact && (!persisted.trim() || artifact.length >= persisted.trim().length)) {
-    return { content: artifact, source: 'plan.md' };
+    return { content: artifact, source: artifactSource };
   }
   if (persisted.trim()) return { content: persisted, source: 'status' };
-  if (artifact) return { content: artifact, source: 'plan.md' };
+  if (artifact) return { content: artifact, source: artifactSource };
   const fromTasks = planFromTasks(status).trim();
   if (fromTasks) return { content: fromTasks, source: 'recorded_tasks' };
   return { content: PLAN_MISSING_NOTICE, source: 'not_recorded' };

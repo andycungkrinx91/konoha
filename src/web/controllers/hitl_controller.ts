@@ -24,8 +24,8 @@ import * as path from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 interface WorkflowGatesMod {
-  buildGate1Prompt: (status: Record<string, unknown>, taskDir: string, taskId: string, plan?: string) => string;
-  buildGate2Prompt: (status: Record<string, unknown>, taskDir: string, taskId: string, opts: { confidence: number; report?: string }) => string;
+  buildGate1Prompt: (status: Record<string, unknown>, taskDir: string, taskId: string, plan?: string, options?: { client?: string }) => string;
+  buildGate2Prompt: (status: Record<string, unknown>, taskDir: string, taskId: string, opts: { confidence: number; report?: string; client?: string }) => string;
   parseGateChoice: (choice: unknown, refinement?: unknown) => { action: string } | null;
 }
 
@@ -152,14 +152,22 @@ function _pendingPrompt(status: Record<string, unknown>, taskDir: string): { int
   // node that raised it (`plan`, `review`), so keying off `phase` alone makes
   // every graph-driven gate answer 409 and the picker never renders.
   const pending = status.hitl_gate || status.status;
-  if (pending === 'pending_human_signoff' || status.phase === 'delivery_signoff') {
+  const clientOpt = typeof status.client === 'string' && status.client ? status.client : undefined;
+  if (
+    !status.human_signed_off &&
+    (pending === 'pending_human_signoff' || pending === 'delivery_signoff' || pending === 'Gate 2 (Delivery Sign-Off)' || status.phase === 'delivery_signoff')
+  ) {
     return JSON.parse(buildGate2Prompt(status, taskDir, taskId, {
       confidence: Number(status.confidence) || 100,
-      report: typeof status.report === 'string' ? status.report : undefined
+      report: typeof status.report === 'string' ? status.report : undefined,
+      ...(clientOpt ? { client: clientOpt } : {})
     })) as { interactive_prompt: unknown };
   }
-  if (pending === 'pending_plan_approval' || status.phase === 'plan_approval') {
-    return JSON.parse(buildGate1Prompt(status, taskDir, taskId)) as { interactive_prompt: unknown };
+  if (
+    !status.plan_approved &&
+    (pending === 'pending_plan_approval' || pending === 'plan_approval' || pending === 'Gate 1 (Plan Approval)' || status.phase === 'plan_approval')
+  ) {
+    return JSON.parse(buildGate1Prompt(status, taskDir, taskId, undefined, clientOpt ? { client: clientOpt } : undefined)) as { interactive_prompt: unknown };
   }
   return null;
 }

@@ -2,7 +2,9 @@
 
 import fs = require('fs');
 import path = require('path');
+import { spawnSync } from 'node:child_process';
 import skillGuardian = require('../kage-reviewer/skill_guardian');
+import { swallow } from '../../swallowed_error';
 
 export interface BlueTeamFinding {
   id: string;
@@ -83,6 +85,36 @@ function _auditSkillGuardian(
   }
 }
 
+function _isGitIgnoredAndUntracked(projectPath: string, relFile: string): boolean {
+  try {
+    const tracked = spawnSync('git', ['ls-files', '--error-unmatch', relFile], {
+      cwd: projectPath, stdio: 'ignore', timeout: 3000, windowsHide: true
+    });
+    if (tracked.status === 0) return false;
+    const ignored = spawnSync('git', ['check-ignore', '-q', relFile], {
+      cwd: projectPath, stdio: 'ignore', timeout: 3000, windowsHide: true
+    });
+    if (ignored.status === 0) return true;
+  } catch (err) {
+    swallow(err, 'akatsuki.blue_workflows.gitIgnoreCheck');
+  }
+  try {
+    const gitignorePath = path.join(projectPath, '.gitignore');
+    if (fs.existsSync(gitignorePath)) {
+      const entries = fs.readFileSync(gitignorePath, 'utf8')
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line && !line.startsWith('#'));
+      if (entries.some((e) => e === relFile || e === `/${relFile}` || (relFile.startsWith('.env') && (e === '.env*' || e === '/.env*')))) {
+        return true;
+      }
+    }
+  } catch (err) {
+    swallow(err, 'akatsuki.blue_workflows.readGitignore');
+  }
+  return false;
+}
+
 function _auditSecrets(
   projectPath: string,
   findings: BlueTeamFinding[],
@@ -93,7 +125,7 @@ function _auditSecrets(
     const sensitiveFileNames = ['.env', '.env.local', '.env.production', 'secrets.yaml', 'id_rsa', 'id_ed25519'];
     for (const f of sensitiveFileNames) {
       const full = path.join(projectPath, f);
-      if (fs.existsSync(full)) {
+      if (fs.existsSync(full) && !_isGitIgnoredAndUntracked(projectPath, f)) {
         findings.push({
           id: 'EXPOSED_SECRET_FILE',
           severity: 'high',

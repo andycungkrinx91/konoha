@@ -97,7 +97,7 @@ test.describe('Gate 1 and Gate 2 Approval Review UI', () => {
       await expect(modal).toBeVisible();
       await expect(page.getByTestId('gate-review-badge')).toContainText('Gate 1');
       await expect(page.getByTestId('gate1-plan-source')).toContainText('plan.md');
-      await expect(page.getByTestId('gate1-plan-path')).toContainText(path.join(fs.realpathSync(fixture.dir), 'plan.md'));
+      await expect(page.getByTestId('gate1-plan-path')).toContainText(path.join(fs.realpathSync(fixture.dir), 'contract.jsonl'));
 
       // Outline rail lists all 5 PLAN.md sections and navigates between them
       const outlineRail = page.getByTestId('gate-outline-rail');

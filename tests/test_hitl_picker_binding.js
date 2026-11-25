@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+require('./helpers/isolate_db');
 /**
  * HITL picker binding regression test.
  *
@@ -112,7 +113,7 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   assert.match(g1.picker.url, /\/api\/v1\/hitl\/picker\?/);
   assert.ok(g1.picker.url.includes(encodeURIComponent(path.basename(dir))));
   assert.ok(g1.picker.preview.includes('Gate 1 · Plan Review'));
-  assert.ok(g1.picker.preview.includes(path.join(realDir, 'plan.md')));
+  assert.ok(g1.picker.preview.includes(path.join(realDir, 'contract.jsonl')));
   assert.ok(g1.picker.preview.includes('Phase 1 UI'));
   assert.ok(g1.picker.preview.includes('create simple html page for scrape web'));
   assert.ok(g1.picker.preview.includes(g1.picker.url));
@@ -142,12 +143,13 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   assert.ok(g1Long.picker.call.questions[0].question.includes('Deep architectural notes'), 'Artifact plan.md must be loaded when status.plan is empty');
   assert.equal(g1Long.picker.call.questions[0].question.includes('(truncated; full artifact at'), false, 'Plan must not be truncated prematurely in ask_question');
 
-  // Re-renderers (planNode + workflow_sannin + buildPendingGatePayload) must prioritize plan.md when status.plan is a short stub
+  // Re-renderers (planNode + workflow_sannin + buildPendingGatePayload) must prioritize contract.jsonl when status.plan is a short stub
   const stubPlanDir = path.join(dir, 'stub-plan-agy');
   fs.mkdirSync(stubPlanDir, { recursive: true });
   const bigSectionPlan = '# Full Scrollable Plan\n' + 'Scrollable step with detailed verification criteria and module design.\n'.repeat(280);
   assert.ok(bigSectionPlan.length > 16000, 'fixture must exceed legacy 16KB section clip');
-  fs.writeFileSync(path.join(stubPlanDir, 'plan.md'), bigSectionPlan, 'utf8');
+  const contractStore = require(path.join(REPO, 'src', 'workflow', 'kage-reviewer', 'sdlc_contract_store.js'));
+  contractStore.writePlanContract(stubPlanDir, 'root-agy-stub', bigSectionPlan, { client: 'antigravity' });
   saveWorkflowStatus(stubPlanDir, {
     task_id: 'root-agy-stub',
     phase: 'plan',
@@ -158,19 +160,20 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   const { planNode } = require(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
   const planNodeRes = await planNode({ taskDir: stubPlanDir, threadId: 'root-agy-stub', client: 'antigravity' });
   const gateFromPlanNode = JSON.parse(planNodeRes.result);
-  assert.equal(gateFromPlanNode.plan_source, 'plan.md', 'planNode Gate 1 must prioritize durable plan.md over short status.plan stub');
+  assert.equal(gateFromPlanNode.plan_source, 'contract.jsonl', 'planNode Gate 1 must prioritize durable contract.jsonl over short status.plan stub');
   assert.ok(gateFromPlanNode.picker.call.questions[0].question.includes('Full Scrollable Plan'));
   assert.equal(gateFromPlanNode.picker.call.questions[0].question.includes('(truncated; full artifact at'), false, 'Single-section >16KB plan must not be truncated in ask_question');
-  assert.equal(fs.readFileSync(path.join(stubPlanDir, 'plan.md'), 'utf8'), bigSectionPlan, 'Gate 1 re-render must never overwrite full plan.md with short stub');
+  assert.equal(contractStore.getLatestPlanFromContract(stubPlanDir, 'root-agy-stub'), bigSectionPlan.trim(), 'Gate 1 re-render must preserve full plan in contract.jsonl');
 
-  // Direct buildGate1Prompt call with existing plan.md ending in newline preserves exact bytes; absent plan.md writes artifact.
+  // Direct buildGate1Prompt call preserves durable contract.jsonl plan over short stub; fresh directory persists contract.jsonl.
   const directG1 = JSON.parse(gates.buildGate1Prompt({ plan: '- [anbu]: short stub' }, stubPlanDir, 'root-agy-stub', undefined, { client: 'antigravity' }));
-  assert.equal(directG1.plan_source, 'plan.md');
-  assert.equal(fs.readFileSync(path.join(stubPlanDir, 'plan.md'), 'utf8'), bigSectionPlan, 'buildGate1Prompt must preserve exact bytes of existing plan.md');
+  assert.equal(directG1.plan_source, 'contract.jsonl');
+  assert.equal(contractStore.getLatestPlanFromContract(stubPlanDir, 'root-agy-stub'), bigSectionPlan.trim(), 'buildGate1Prompt must preserve full plan in contract.jsonl');
   const freshArtifactDir = path.join(dir, 'fresh-artifact-agy');
   const freshG1 = JSON.parse(gates.buildGate1Prompt({ plan: g1Plan }, freshArtifactDir, 'root-agy-fresh', undefined, { client: 'antigravity' }));
   assert.equal(freshG1.plan_source, 'status');
-  assert.equal(fs.readFileSync(freshG1.plan_path, 'utf8'), g1Plan, 'buildGate1Prompt must persist plan.md when absent');
+  assert.equal(path.basename(freshG1.plan_path), 'contract.jsonl');
+  assert.equal(contractStore.getLatestPlanFromContract(freshArtifactDir, 'root-agy-fresh'), g1Plan, 'buildGate1Prompt must persist plan to contract.jsonl when absent');
 
   // Alias tolerance: `agy` resolves to `antigravity` without duplicating PICKER_BINDINGS keys.
   assert.equal(Object.hasOwn(picker.PICKER_BINDINGS, 'agy'), false);
@@ -178,7 +181,7 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
 
   // Gate 2 delivery sign-off for antigravity
   const g2 = JSON.parse(gates.buildGate2Prompt({
-    report: path.join(realDir, 'final_report.md'),
+    report: path.join(realDir, 'contract.jsonl'),
     review: { approved: true, findings: ['Check edge timeout handling'] },
     tasks: [
       {
@@ -191,7 +194,7 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
         validation: ['aislop scan score 100/100 exit 0']
       }
     ]
-  }, dir, 'root-agy-2', { confidence: 99, report: path.join(realDir, 'final_report.md'), client: 'antigravity' }));
+  }, dir, 'root-agy-2', { confidence: 99, report: path.join(realDir, 'contract.jsonl'), client: 'antigravity' }));
 
   assert.equal(g2.picker.transport, 'native_tool');
   assert.equal(g2.picker.tool, 'ask_question');

@@ -32,6 +32,8 @@ export interface StructureSymbol {
 
 export interface DirectoryStructureResult {
   path: string;
+  exists: boolean;
+  not_found: boolean;
   is_directory: true;
   count: number;
   total_lines: number;
@@ -45,8 +47,11 @@ export interface DirectoryStructureResult {
 
 export interface FileStructureResult {
   path: string;
+  exists: boolean;
+  not_found: boolean;
   is_directory: false;
   symbols: StructureSymbol[];
+  count?: number;
   line_count: number;
   total_lines: number;
   total_symbols: number;
@@ -60,6 +65,7 @@ export interface FileStructureResult {
   remaining_lines: number;
   truncation_notice: string | null;
   structure: string;
+  hint?: string;
   text: string;
 }
 
@@ -180,6 +186,8 @@ function _structureDirectory(targetPath: string): DirectoryStructureResult {
   const text = outputLines.join('\n');
   return {
     path: targetPath,
+    exists: true,
+    not_found: false,
     is_directory: true,
     count: outputLines.length,
     total_lines: outputLines.length,
@@ -192,21 +200,59 @@ function _structureDirectory(targetPath: string): DirectoryStructureResult {
   };
 }
 
+function _missingStructureResult(targetPath: string, pageSize: number, hint: string): FileStructureResult {
+  return {
+    path: targetPath,
+    exists: false,
+    not_found: true,
+    is_directory: false,
+    symbols: [],
+    count: 0,
+    line_count: 0,
+    total_lines: 0,
+    total_symbols: 0,
+    page: 1,
+    page_size: pageSize,
+    total_pages: 0,
+    returned_range: [0, 0],
+    complete: true,
+    next_page: null,
+    next_range: null,
+    remaining_lines: 0,
+    truncation_notice: null,
+    structure: '',
+    hint,
+    text: ''
+  };
+}
+
 function getFileStructure(args: GetFileStructureArgs = {}): DirectoryStructureResult | FileStructureResult {
   const rawPath = args.path || args.file_path || args.filepath || args.FilePath || args.Path || args.dir_path || args.dir || args.DirectoryPath || '.';
   const targetPath = common.resolvePath(rawPath, args.workspace, args.dev_root);
+  const pageSize = parseInt(String(args.limit || args.page_size || args.max_entries || 200), 10) || 200;
 
   if (!fs.existsSync(targetPath)) {
-    throw new Error(`Path not found: ${targetPath}`);
+    return _missingStructureResult(
+      targetPath,
+      pageSize,
+      common.buildMissingPathHint(targetPath, 'path', args.workspace, args.dev_root)
+    );
   }
 
-  if (fs.statSync(targetPath).isDirectory()) {
+  const stat = fs.statSync(targetPath);
+  if (stat.isDirectory()) {
     return _structureDirectory(targetPath);
+  }
+  if (!stat.isFile()) {
+    return _missingStructureResult(
+      targetPath,
+      pageSize,
+      common.buildMissingPathHint(targetPath, 'file', args.workspace, args.dev_root)
+    );
   }
 
   const { symbols, totalLines } = structureFile(targetPath);
   const totalSymbols = symbols.length;
-  const pageSize = parseInt(String(args.limit || args.page_size || args.max_entries || 200), 10);
   const page = parseInt(String(args.page || 1), 10);
   const totalPages = Math.max(1, Math.ceil(totalSymbols / pageSize));
 
@@ -230,6 +276,8 @@ function getFileStructure(args: GetFileStructureArgs = {}): DirectoryStructureRe
   const text = formattedLines.join('\n');
   return {
     path: targetPath,
+    exists: true,
+    not_found: false,
     is_directory: false,
     symbols: pageSymbols,
     line_count: pageSymbols.length,

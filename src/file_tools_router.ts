@@ -32,6 +32,10 @@ interface ToolResult {
   text?: string;
   error?: string;
   isError?: boolean;
+  exists?: boolean;
+  not_found?: boolean;
+  is_directory?: boolean;
+  hint?: string;
   total_lines?: number;
   complete?: boolean;
   next_range?: number[] | null;
@@ -48,6 +52,9 @@ interface ToolResult {
 function formatToolResult(data: ToolResult): { text: string; isError: boolean } {
   if (data.error) {
     return { text: JSON.stringify({ error: data.error }), isError: true };
+  }
+  if (data.exists === false || data.not_found === true || typeof data.hint === 'string') {
+    return { text: JSON.stringify(data), isError: false };
   }
   if (typeof data.text === 'string') {
     if (data.total_lines !== undefined && !data.complete && data.next_range) {

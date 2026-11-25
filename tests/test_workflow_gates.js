@@ -123,7 +123,9 @@ async function run() {
     assert.strictEqual(gate2Res.phase, 'delivery_signoff');
     const approved = JSON.parse(server.runMcpWorkflow(root3, { choice: '1. Compact and approve' }));
     assert.strictEqual(approved.phase, 'done');
-    assert.ok(fs.existsSync(path.join(root3, 'final_report.md')));
+    assert.ok(fs.existsSync(path.join(root3, 'contract.jsonl')));
+    const recs3 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root3);
+    assert.ok(recs3.some((r) => r.record_type === 'final_report'), 'contract.jsonl must record final_report');
     const delivered = JSON.parse(server.runMcpWorkflow(root3));
     assert.strictEqual(delivered.phase, 'done');
     console.log('✓ Kage review blocks then approves delivery passed');
@@ -234,7 +236,9 @@ async function run() {
     server.runMcpWorkflow(root6);
     const doneState = JSON.parse(server.runMcpWorkflow(root6, { choice: '1. Compact and approve' }));
     assert.strictEqual(doneState.phase, 'done');
-    assert.ok(fs.existsSync(path.join(root6, 'final_report.md')));
+    assert.ok(fs.existsSync(path.join(root6, 'contract.jsonl')));
+    const recs6 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root6);
+    assert.ok(recs6.some((r) => r.record_type === 'final_report'), 'contract.jsonl must record final_report');
     console.log('✓ Anbu pentest dev local workflow approval passed');
   } finally {
     server.WORKSPACE_ROOT = prevRoot;
@@ -323,8 +327,10 @@ async function run() {
     assert.strictEqual(s8.phase, 'done');
     observedPhases.push('synthesize', 'done');
 
-    // Verify final report generated and history recorded synthesize phase
-    assert.ok(fs.existsSync(path.join(root7, 'final_report.md')));
+    // Verify final report generated in contract.jsonl and history recorded synthesize phase
+    assert.ok(fs.existsSync(path.join(root7, 'contract.jsonl')));
+    const recs7 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root7);
+    assert.ok(recs7.some((r) => r.record_type === 'final_report'), 'contract.jsonl must record final_report');
     const finalStatus = JSON.parse(fs.readFileSync(path.join(root7, 'status.json'), 'utf8'));
     assert.strictEqual(finalStatus.phase, 'done');
     assert.ok(finalStatus.history.some(h => h.phase === 'synthesize' && h.agent === 'sannin'), 'History must record synthesize phase');

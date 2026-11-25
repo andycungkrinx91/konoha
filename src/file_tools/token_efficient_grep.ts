@@ -39,8 +39,11 @@ export interface TokenEfficientGrepArgs {
 export interface TokenEfficientGrepResult {
   dir: string;
   pattern: string;
+  exists: boolean;
+  not_found: boolean;
   count: number;
   matches: string[];
+  hint?: string;
   text: string;
 }
 
@@ -164,6 +167,18 @@ function isMatchEverythingPattern(pattern: unknown): boolean {
     normalized === '.*';
 }
 
+function _buildGrepResult(dir: string, pattern: string, lines: string[]): TokenEfficientGrepResult {
+  return {
+    dir,
+    pattern,
+    exists: true,
+    not_found: false,
+    count: lines.length,
+    matches: lines,
+    text: lines.join('\n')
+  };
+}
+
 function tokenEfficientGrep(args: TokenEfficientGrepArgs = {}): TokenEfficientGrepResult {
   const pattern = args.pattern || args.Pattern || args.query || args.Query;
   if (!pattern) {
@@ -172,10 +187,6 @@ function tokenEfficientGrep(args: TokenEfficientGrepArgs = {}): TokenEfficientGr
 
   const dirPath = args.dir || args.path || args.file_path || args.directory || args.dir_path || args.DirectoryPath || '.';
   const rootDir = common.resolvePath(dirPath, args.workspace, args.dev_root);
-
-  if (!fs.existsSync(rootDir) || !fs.statSync(rootDir).isDirectory()) {
-    throw new Error(`Directory not found: ${rootDir}`);
-  }
 
   const maxMatches = parseInt(String(args.max_matches || args.maxMatches || DEFAULT_MAX_MATCHES), 10);
   if (Number.isNaN(maxMatches) || maxMatches < 1) {
@@ -188,10 +199,12 @@ function tokenEfficientGrep(args: TokenEfficientGrepArgs = {}): TokenEfficientGr
   const globPattern = args.glob || args.file_glob || args.Glob;
   const ignoreCase = Boolean(args.ignore_case || args.ignoreCase);
 
+  const isSingleFile = fs.existsSync(rootDir) && fs.statSync(rootDir).isFile();
+
   // A pattern that matches every character of every file turns a bounded grep
   // into a dump of the whole tree. Reject it for directory-wide searches only:
-  // a narrowing glob already bounds the result set.
-  if (!globPattern && isMatchEverythingPattern(pattern)) {
+  // a narrowing glob or single-file target already bounds the result set.
+  if (!globPattern && !isSingleFile && isMatchEverythingPattern(pattern)) {
     throw new Error(
       'Pattern matches the whole document ("(?s).", "^", "[\\s\\S]*"). ' +
       'Use a specific term, or pass a glob to narrow the search.'
@@ -207,8 +220,28 @@ function tokenEfficientGrep(args: TokenEfficientGrepArgs = {}): TokenEfficientGr
     throw new Error(`Invalid regex pattern: ${msg}`);
   }
 
+  if (!fs.existsSync(rootDir) || (!fs.statSync(rootDir).isDirectory() && !isSingleFile)) {
+    return {
+      dir: rootDir,
+      pattern,
+      exists: false,
+      not_found: true,
+      count: 0,
+      matches: [],
+      hint: common.buildMissingPathHint(rootDir, 'directory', args.workspace, args.dev_root),
+      text: ''
+    };
+  }
+
   const matches: string[] = [];
   let truncated = false;
+  if (isSingleFile) {
+    if (common.isProbablyText(rootDir)) {
+      truncated = _grepFileLines(rootDir, path.dirname(rootDir), regex, matches, maxMatches);
+    }
+    return _buildGrepResult(rootDir, pattern, matches.slice(0, maxMatches));
+  }
+
   const hasPathGlob = Boolean(globPattern && (globPattern.includes('/') || globPattern.includes('\\')));
 
   for (const filePath of common.walkFiles(rootDir)) {
@@ -232,13 +265,7 @@ function tokenEfficientGrep(args: TokenEfficientGrepArgs = {}): TokenEfficientGr
     lines.push(`Showing ${shown} of ${known} matches. Refine: add a term or path filter.`);
   }
 
-  return {
-    dir: rootDir,
-    pattern,
-    count: lines.length,
-    matches: lines,
-    text: lines.join('\n')
-  };
+  return _buildGrepResult(rootDir, pattern, lines);
 }
 
 export { tokenEfficientGrep, tokenEfficientGrep as run };

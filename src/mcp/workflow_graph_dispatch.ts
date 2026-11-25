@@ -9,14 +9,12 @@
  */
 
 import * as path from 'node:path';
-import runtimeState = require('./runtime_state');
-import skillsMod = require('./skills');
-import workflowMod = require('./workflow');
 
 type AnyRec = Record<string, unknown>;
 
-const { logToolCall } = skillsMod;
-const { getResolvedTaskDir, runSanninAsync } = workflowMod;
+const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
+const { logToolCall } = require('./skills') as typeof import('./skills');
+const { getResolvedTaskDir, runSanninAsync } = require('./workflow') as typeof import('./workflow');
 
 // A single MCP call may have to spend several per-turn budgets before the
 // workflow parks on a gate or finishes. Bounded so a pathological loop still
@@ -52,6 +50,58 @@ interface GateEnvelope {
   [key: string]: unknown;
 }
 
+/** Return the first explicit, non-placeholder client identifier. */
+function _validClient(...candidates: unknown[]): string | undefined {
+  for (const c of candidates) {
+    if (typeof c === 'string') {
+      const trimmed = c.trim();
+      if (trimmed && trimmed !== 'unattributed' && trimmed !== 'unknown') return trimmed;
+    }
+  }
+  return undefined;
+}
+
+function _buildAwaitingHumanEnvelope(
+  gateEnvelope: GateEnvelope,
+  parsedSannin: AnyRec,
+  graphInit: AnyRec,
+  wfStatus: AnyRec | null,
+  checkpoint: AnyRec
+): AnyRec {
+  const resolvedClient = _validClient(graphInit.client, parsedSannin.client, wfStatus?.client);
+  let picker = gateEnvelope.picker;
+  if (!picker && gateEnvelope.interactive_prompt && typeof gateEnvelope.interactive_prompt === 'object') {
+    try {
+      const { buildPickerBinding } = require('./hitl_picker') as typeof import('./hitl_picker');
+      picker = buildPickerBinding(
+        gateEnvelope.interactive_prompt as Record<string, unknown>,
+        { client: resolvedClient || null, taskDir: String(parsedSannin.task_dir || '') }
+      );
+    } catch (err) {
+      require('../swallowed_error').swallow(err, 'workflow_graph_dispatch#pickerFallback');
+    }
+  }
+  return {
+    ...gateEnvelope,
+    ...(picker ? { picker } : {}),
+    status: 'awaiting_human',
+    phase: graphInit.phase || gateEnvelope.phase,
+    task_id: parsedSannin.task_id,
+    task_dir: parsedSannin.task_dir,
+    flow_hash: parsedSannin.flow_hash,
+    session_id: parsedSannin.session_id,
+    client: resolvedClient || parsedSannin.client,
+    selected_agent: parsedSannin.selected_agent,
+    confidence: graphInit.confidence ?? wfStatus?.confidence,
+    akatsukiPassed: wfStatus?.blue_mode_before_kage_verified,
+    akatsuki_gate: wfStatus?.akatsuki_gate || wfStatus?.akatsuki_final_gate,
+    hitlPending: true,
+    hitlStage: graphInit.hitlStage || null,
+    next_action: 'answer_hitl_gate',
+    langgraph_checkpoint: checkpoint
+  };
+}
+
 function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: unknown, threadId: string): unknown {
   if (!parsedSannin || typeof graphInitRes !== 'object' || graphInitRes === null) {
     return graphInitRes;
@@ -73,27 +123,46 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   // A parked gate IS the answer to this call. Merging the routing envelope over
   // it would leave `instructions: spawn a subagent` on top of a paused workflow,
   // so the agent never raises the picker and the gate is never answered.
-  // The envelope itself is the proof: a turn that stopped on the token budget
-  // also carries `hitlPending` from the checkpoint, but has no gate to answer.
-  const gateEnvelope = _parseGateEnvelope(graphInit.result) as GateEnvelope | null;
-  if (gateEnvelope && gateEnvelope.hitl_gate && gateEnvelope.picker) {
+  let gateEnvelope = _parseGateEnvelope(graphInit.result) as GateEnvelope | null;
+  if ((!gateEnvelope || !gateEnvelope.hitl_gate) && graphInit.hitlPending) {
+    try {
+      const { buildPendingGatePayload } = require('./workflow_gates') as typeof import('./workflow_gates');
+      const reconstructed = buildPendingGatePayload({
+        status: wfStatus as Record<string, unknown> | null,
+        resolvedTaskDir: String(parsedSannin.task_dir || ''),
+        taskId: String(parsedSannin.task_id || ''),
+        confidence: typeof graphInit.confidence === 'number' ? graphInit.confidence : undefined,
+        client: _validClient(graphInit.client, parsedSannin.client, wfStatus?.client)
+      });
+      if (reconstructed && reconstructed.hitl_gate) {
+        gateEnvelope = reconstructed as GateEnvelope;
+      }
+    } catch (err) {
+      require('../swallowed_error').swallow(err, 'workflow_graph_dispatch#reconstructGate');
+    }
+  }
+  if (gateEnvelope && gateEnvelope.hitl_gate) {
+    return _buildAwaitingHumanEnvelope(gateEnvelope, parsedSannin, graphInit, wfStatus, checkpoint);
+  }
+
+  // Never let `parsedSannin.status === 'routed'` mask an explicit graph error,
+  // budget pause, delegation pause, remediation bounce, or completed workflow.
+  if (graphInit.status === 'error' || graphInit.error || wfStatus?.phase === 'error') {
     return {
-      ...gateEnvelope,
-      status: 'awaiting_human',
-      phase: graphInit.phase,
-      task_id: parsedSannin.task_id,
-      task_dir: parsedSannin.task_dir,
-      flow_hash: parsedSannin.flow_hash,
-      session_id: parsedSannin.session_id,
-      client: parsedSannin.client,
-      selected_agent: parsedSannin.selected_agent,
-      confidence: graphInit.confidence ?? wfStatus?.confidence,
-      akatsukiPassed: wfStatus?.blue_mode_before_kage_verified,
-      akatsuki_gate: wfStatus?.akatsuki_gate || wfStatus?.akatsuki_final_gate,
-      hitlPending: true,
-      hitlStage: graphInit.hitlStage || null,
-      next_action: 'answer_hitl_gate',
-      langgraph_checkpoint: checkpoint
+      ...parsedSannin,
+      ...graphInit,
+      status: 'error',
+      langgraph_checkpoint: checkpoint,
+      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+    };
+  }
+  if (!graphInit.hitlPending && (graphInit.status === 'paused_budget_exceeded' || graphInit.budgetExceeded)) {
+    return {
+      ...parsedSannin,
+      ...graphInit,
+      status: 'paused_budget_exceeded',
+      langgraph_checkpoint: checkpoint,
+      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
     };
   }
 
@@ -108,6 +177,43 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       spawn_pending: graphInit.spawn_pending || (wfStatus && wfStatus.spawn_pending) || [],
       next_action: 'spawn_and_report',
       resume_node: 'node_execute',
+      langgraph_checkpoint: checkpoint,
+      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+    };
+  }
+  if (graphInit.delegationPending) {
+    return {
+      ...parsedSannin,
+      ...graphInit,
+      status: 'execute',
+      phase: graphInit.phase || 'execute',
+      delegationPending: true,
+      langgraph_checkpoint: checkpoint,
+      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+    };
+  }
+  if (graphInit.phase === 'remediate' || graphInit.gateVerdict === 'remediate') {
+    return {
+      ...parsedSannin,
+      ...graphInit,
+      status: 'remediate',
+      phase: 'remediate',
+      langgraph_checkpoint: checkpoint,
+      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+    };
+  }
+  if (graphInit.phase === 'done' || graphInit.workflow_complete === true) {
+    const resultObj = _parseGateEnvelope(graphInit.result);
+    return {
+      ...parsedSannin,
+      ...graphInit,
+      status: 'completed',
+      phase: 'done',
+      confidence: graphInit.confidence ?? resultObj?.confidence ?? wfStatus?.confidence,
+      ai_slop_findings: wfStatus?.ai_slop_findings ?? resultObj?.ai_slop_findings,
+      akatsukiPassed: wfStatus?.blue_mode_before_kage_verified,
+      akatsuki_gate: graphInit.akatsuki_gate ?? wfStatus?.akatsuki_gate ?? wfStatus?.akatsuki_final_gate,
+      report: graphInit.report ?? resultObj?.report ?? wfStatus?.report ?? 'Workflow successfully executed and validated.',
       langgraph_checkpoint: checkpoint,
       workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
     };
@@ -136,61 +242,124 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   };
 }
 
+function _fallbackWorkflowOnGraphError(ctx: {
+  graphErr: Error;
+  resolvedTaskDir: unknown;
+  dirTaskId: string;
+  threadId: string;
+  projPath: string;
+  sessId: unknown;
+  prompt: unknown;
+  resolvedClient?: string;
+  parsedSannin: AnyRec | null;
+  sanninRes: string;
+  sdlcCfg: { hitl_mode?: string } | null | undefined;
+  args: AnyRec;
+}): unknown {
+  const { graphErr, resolvedTaskDir, dirTaskId, threadId, projPath, sessId, prompt, resolvedClient, parsedSannin, sanninRes, sdlcCfg, args } = ctx;
+  if (typeof logToolCall === 'function') {
+    logToolCall('sannin', `task_dir=${String(resolvedTaskDir)} fallback=runMcpWorkflow error=${graphErr.message}`, sanninRes, 'sannin');
+  }
+  try {
+    const { runMcpWorkflow } = require('./workflow_runner') as { runMcpWorkflow: (dir?: string | null, opts?: AnyRec) => string };
+    const fallbackRaw = runMcpWorkflow(String(resolvedTaskDir), { ...args, project_path: projPath, session_id: sessId, prompt, client: resolvedClient });
+    const fallbackParsed = _parseGateEnvelope(fallbackRaw) as GateEnvelope | null;
+    if (fallbackParsed && fallbackParsed.hitl_gate) {
+      return _buildAwaitingHumanEnvelope(
+        fallbackParsed,
+        parsedSannin || { task_id: dirTaskId, task_dir: resolvedTaskDir, client: resolvedClient },
+        { phase: fallbackParsed.phase, hitlStage: fallbackParsed.gate === 'gate_2' ? 'gate2' : 'gate1', client: resolvedClient },
+        null,
+        { thread_id: String(threadId), graph_phase: fallbackParsed.phase }
+      );
+    }
+    return fallbackParsed || fallbackRaw;
+  } catch (_) {
+    const hitlEnforced = ((sdlcCfg && sdlcCfg.hitl_mode) || 'enabled') !== 'disabled'
+      && (!parsedSannin || parsedSannin.execution_track !== 'fast_track');
+    if (hitlEnforced) {
+      return JSON.stringify({
+        status: 'error',
+        hitl_fail_closed: true,
+        task_id: (parsedSannin && parsedSannin.task_id) || dirTaskId,
+        task_dir: String(resolvedTaskDir),
+        message: `Workflow graph failed while HITL gates are enabled: ${graphErr.message}`
+      });
+    }
+    return sanninRes;
+  }
+}
+
 export async function dispatchWorkflowGraphAsync(toolName: string, args: AnyRec, _agent: string): Promise<unknown | null> {
-  if (WORKFLOW_GRAPH_TOOLS.includes(toolName)) {
-    const prompt = args.prompt || args.task || args.instructions;
-    const projPath = String(args.project_path || runtimeState.getWorkspaceRoot());
-    const sessId = args.session_id || args.sessionId;
-    const sanninRes = String(await runSanninAsync(prompt as string, _str(args.task_dir), projPath, sessId as string | null, args));
-    let parsedSannin: AnyRec | null = null;
-    try {
-      parsedSannin = JSON.parse(sanninRes) as AnyRec;
-    } catch (_) { /* ignore JSON parse error */ }
+  if (!WORKFLOW_GRAPH_TOOLS.includes(toolName)) return null;
 
-    if (parsedSannin && (parsedSannin.status === 'blocked' || parsedSannin.status === 'completed' || parsedSannin.status === 'error')) {
-      return sanninRes;
-    }
+  const prompt = args.prompt || args.task || args.instructions;
+  const projPath = String(args.project_path || runtimeState.getWorkspaceRoot());
+  const sessId = args.session_id || args.sessionId;
+  const sanninRes = String(await runSanninAsync(
+    prompt as string,
+    _str(args.task_dir),
+    projPath,
+    sessId as string | null,
+    { ...args, deferGraphGateExecution: true }
+  ));
+  let parsedSannin: AnyRec | null = null;
+  try {
+    parsedSannin = JSON.parse(sanninRes) as AnyRec;
+  } catch (_) { /* ignore JSON parse error */ }
 
-    const resolvedTaskDir = (parsedSannin && parsedSannin.task_dir) || getResolvedTaskDir(_str(args.task_dir), projPath, sessId as string | undefined);
-    const dirTaskId = resolvedTaskDir ? path.basename(String(resolvedTaskDir)) : '';
-    const dirScopeHash = resolvedTaskDir
-      ? require('crypto').createHash('sha256').update(path.resolve(String(resolvedTaskDir))).digest('hex').slice(0, 8) : '';
-    const _sdlcCfg = require('../workflow/kage-reviewer/sdlc_manager').getProjectSdlcConfig(projPath);
-    const tokenBudget = args.token_budget || args.tokenBudget;
-    const threadId = (dirTaskId && dirScopeHash) ? `${dirTaskId}-${dirScopeHash}` : ((parsedSannin && parsedSannin.task_id) || dirTaskId || 'default-thread');
-    const autoSignoff = Boolean(args.auto_signoff && ((_sdlcCfg && _sdlcCfg.hitl_mode) || 'enabled') === 'disabled');
-
-    try {
-      const { sanninWorkflowInit } = require('./workflow');
-      // Gate answers and client identity must reach the graph state: without
-      // `client` the picker degrades to the web picker, and without `choice` a
-      // resumed gate is re-raised instead of applied.
-      const graphOptions = {
-        prompt: prompt || (parsedSannin && parsedSannin.prompt),
-        tokenBudget,
-        threadId,
-        autoSignoff,
-        choice: args.choice || args.gate_choice || args.gateChoice || args.hitl_choice || args.action,
-        refinement: args.refinement || args.feedback || args.notes,
-        client: (parsedSannin && parsedSannin.client) || args.client,
-        sessionId: (parsedSannin && parsedSannin.session_id) || sessId,
-      };
-      let graphInitRes = await sanninWorkflowInit(String(resolvedTaskDir), graphOptions);
-      // The per-turn token budget halts the graph mid-flight. A client that made
-      // one tool call expects a gate or a result, not a resume instruction, so
-      // keep turning until the workflow is parked or done.
-      for (let turn = 1; turn < MAX_GRAPH_TURNS && graphInitRes.status === 'paused_budget_exceeded'; turn++) {
-        graphInitRes = await sanninWorkflowInit(String(resolvedTaskDir), { ...graphOptions, choice: null, refinement: null });
-      }
-      return _mergeSanninGraphResponse(parsedSannin, graphInitRes, String(threadId));
-    } catch (graphErr) {
-      const gerr = graphErr as Error;
-      if (typeof logToolCall === 'function') {
-        logToolCall('sannin', `task_dir=${String(resolvedTaskDir)} fallback=runSannin error=${gerr.message}`, sanninRes, 'sannin');
-      }
-      return sanninRes;
-    }
+  if (parsedSannin && (parsedSannin.status === 'blocked' || parsedSannin.status === 'completed' || parsedSannin.status === 'error')) {
+    return sanninRes;
   }
 
-  return null;
+  const resolvedTaskDir = (parsedSannin && parsedSannin.task_dir) || getResolvedTaskDir(_str(args.task_dir), projPath, sessId as string | undefined);
+  const dirTaskId = resolvedTaskDir ? path.basename(String(resolvedTaskDir)) : '';
+  const dirScopeHash = resolvedTaskDir
+    ? require('crypto').createHash('sha256').update(path.resolve(String(resolvedTaskDir))).digest('hex').slice(0, 8) : '';
+  const _sdlcCfg = require('../workflow/kage-reviewer/sdlc_manager').getProjectSdlcConfig(projPath);
+  const tokenBudget = args.token_budget || args.tokenBudget;
+  const threadId = (dirTaskId && dirScopeHash) ? `${dirTaskId}-${dirScopeHash}` : ((parsedSannin && parsedSannin.task_id) || dirTaskId || 'default-thread');
+  const autoSignoff = Boolean(args.auto_signoff && ((_sdlcCfg && _sdlcCfg.hitl_mode) || 'enabled') === 'disabled');
+  const resolvedClient = _validClient(args.client, parsedSannin && parsedSannin.client);
+
+  try {
+    const { sanninWorkflowInit } = require('./workflow');
+    // Gate answers and client identity must reach the graph state: without
+    // `client` the picker degrades to the web picker, and without `choice` a
+    // resumed gate is re-raised instead of applied.
+    const graphOptions = {
+      prompt: prompt || (parsedSannin && parsedSannin.prompt),
+      projectPath: projPath,
+      tokenBudget,
+      threadId,
+      autoSignoff,
+      choice: args.choice || args.gate_choice || args.gateChoice || args.hitl_choice || args.action,
+      refinement: args.refinement || args.feedback || args.notes,
+      client: resolvedClient,
+      sessionId: (parsedSannin && parsedSannin.session_id) || sessId,
+    };
+    let graphInitRes = await sanninWorkflowInit(String(resolvedTaskDir), graphOptions);
+    // The per-turn token budget halts the graph mid-flight. A client that made
+    // one tool call expects a gate or a result, not a resume instruction, so
+    // keep turning until the workflow is parked or done.
+    for (let turn = 1; turn < MAX_GRAPH_TURNS && graphInitRes.status === 'paused_budget_exceeded' && !graphInitRes.hitlPending; turn++) {
+      graphInitRes = await sanninWorkflowInit(String(resolvedTaskDir), { ...graphOptions, choice: null, refinement: null });
+    }
+    return _mergeSanninGraphResponse(parsedSannin, graphInitRes, String(threadId));
+  } catch (graphErr) {
+    return _fallbackWorkflowOnGraphError({
+      graphErr: graphErr as Error,
+      resolvedTaskDir,
+      dirTaskId,
+      threadId: String(threadId),
+      projPath,
+      sessId,
+      prompt,
+      resolvedClient,
+      parsedSannin,
+      sanninRes,
+      sdlcCfg: _sdlcCfg,
+      args
+    });
+  }
 }

@@ -26,6 +26,13 @@ const {
 } = require('./workflow_gates') as typeof WorkflowGatesMod;
 const { syncTodoAndWalkthrough } = require('./todo_walkthrough_sync') as typeof TodoSyncMod;
 const {
+  isPendingGateStatus,
+  isExplicitGateAnswerInput,
+  pickValidClient,
+  cleanStaleTaskArtifactsIfChanged,
+  mergeGate1WorkflowOutput
+} = require('./workflow_sannin_routing') as typeof import('./workflow_sannin_routing');
+const {
   decideRoute,
   formatRouteLine,
   buildSpawnDirective,
@@ -308,35 +315,16 @@ function _resolveSanninTaskDir(
   prompt: string | null | undefined,
   taskDir: string | null | undefined,
   resolvedProjPath: string,
-  resolvedSessionId: string
+  resolvedSessionId: string,
+  actClient?: string
 ): string {
   if (!taskDir && prompt && typeof prompt === 'string' && prompt.trim()) {
     const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager') as typeof SdlcManagerMod;
     const freshTaskId = sdlcManager.generateTaskId();
-    const tmpRoot = getKonohaTmpRoot(resolvedProjPath, resolvedSessionId);
+    const tmpRoot = getKonohaTmpRoot(resolvedProjPath, resolvedSessionId, actClient);
     return path.join(tmpRoot, 'scratch', 'tasks', freshTaskId);
   }
-  return getResolvedTaskDir(taskDir, resolvedProjPath, resolvedSessionId);
-}
-
-function _cleanStaleTaskArtifactsIfChanged(
-  prompt: string | null | undefined,
-  resolvedTaskDir: string,
-  status: SanninStatus
-): SanninStatus {
-  if (parseGateChoice(prompt, undefined)) return status;
-  const norm = (s: string | null | undefined): string => (s || '').replace(/\r\n/g, '\n').trim();
-  if (prompt && status.prompt && norm(prompt) !== norm(status.prompt)) {
-    delete status.plan;
-    delete status.findings;
-    delete status.exploration_evidence;
-    status.tasks = [];
-    status.current_dispatch = null;
-    status.plan_approved = false;
-    saveWorkflowStatus(resolvedTaskDir, status as WorkflowCommonMod.WorkflowStatusRecord);
-    return status;
-  }
-  return status;
+  return getResolvedTaskDir(taskDir, resolvedProjPath, resolvedSessionId, actClient);
 }
 
 function _resolveEffectivePrompt(
@@ -351,20 +339,6 @@ function _resolveEffectivePrompt(
   return existingTask?.description || null;
 }
 
-function _mergeGate1WorkflowOutput(g1Res: AnyRec | null | undefined, status: SanninStatus, wfRaw: string): string {
-  try {
-    const parsedWf = JSON.parse(wfRaw) as AnyRec | null;
-    if (parsedWf && typeof parsedWf === 'object') {
-      if (g1Res?.compaction || status.compaction) parsedWf.compaction = g1Res?.compaction || status.compaction;
-      if (g1Res?.todos) parsedWf.todos = g1Res.todos;
-      if (g1Res?.walkthrough_steps) parsedWf.walkthrough_steps = g1Res.walkthrough_steps;
-      if (g1Res?.client_todo_directive) parsedWf.client_todo_directive = g1Res.client_todo_directive;
-      return JSON.stringify(parsedWf);
-    }
-  } catch (_) { /* return raw */ }
-  return wfRaw;
-}
-
 function _handlePendingGateSannin(
   status: SanninStatus,
   prompt: string | null | undefined,
@@ -372,21 +346,36 @@ function _handlePendingGateSannin(
   resolvedTaskDir: string,
   sdlcManager: typeof SdlcManagerMod
 ): string | null {
-  const isGate1 = status.phase === 'plan_approval' || ((status.hitl_gate === 'Gate 1 (Plan Approval)' || status.hitl_gate === 'plan_approval' || status.hitl_gate === 'pending_plan_approval') && !status.plan_approved);
-  const isGate2 = status.phase === 'delivery_signoff' || ((status.hitl_gate === 'Gate 2 (Delivery Sign-Off)' || status.hitl_gate === 'delivery_signoff' || status.hitl_gate === 'pending_human_signoff') && !status.human_signed_off);
+  const { isGate1, isGate2 } = isPendingGateStatus(status);
   if (!isGate1 && !isGate2) return null;
 
-  const taskId = path.basename(resolvedTaskDir);
-  const inputCandidate = options?.choice ?? options?.gate_action ?? prompt;
-  const inputRefinement = options?.refinement ?? options?.feedback;
-  const choiceObj = parseGateChoice(inputCandidate, inputRefinement);
+  const taskId = status.task_id || path.basename(resolvedTaskDir);
+  // LangGraph callers invoke sanninWorkflowInit immediately after runSanninAsync, so
+  // mutating Gate 1/2 here would apply the verdict twice and re-run runMcpWorkflow.
+  if (options?.deferGraphGateExecution === true) {
+    return JSON.stringify({
+      status: 'gate_deferred',
+      task_id: taskId,
+      task_dir: resolvedTaskDir,
+      prompt: status.prompt || prompt || '',
+      flow_hash: status.flow_hash || undefined,
+      session_id: status.session_id || undefined,
+      client: pickValidClient(options?.client, status.client) || undefined
+    });
+  }
+
+  const explicitChoice = options?.choice ?? options?.gate_action ?? options?.gateChoice ?? options?.hitl_choice ?? options?.action;
+  const hasExplicitChoice = explicitChoice !== undefined && explicitChoice !== null && String(explicitChoice).trim() !== '';
+  const inputCandidate = hasExplicitChoice ? explicitChoice : (isExplicitGateAnswerInput(prompt) ? prompt : null);
+  const inputRefinement = options?.refinement ?? options?.feedback ?? options?.notes;
+  const choiceObj = inputCandidate !== null ? parseGateChoice(inputCandidate, inputRefinement) : null;
 
   if (choiceObj) {
     const { runMcpWorkflow } = require('./workflow_runner') as { runMcpWorkflow: (dir: string) => string };
     if (isGate1) {
       const g1Res = applyGate1Choice(choiceObj, status, resolvedTaskDir, sdlcManager) as AnyRec;
       const wfRaw = runMcpWorkflow(resolvedTaskDir);
-      return _mergeGate1WorkflowOutput(g1Res, status, wfRaw);
+      return mergeGate1WorkflowOutput(g1Res, status, wfRaw);
     }
     const g2Res = applyGate2Choice(choiceObj, status, resolvedTaskDir, sdlcManager) as { signed_off?: boolean };
     if (g2Res.signed_off) {
@@ -447,15 +436,27 @@ function _prepareSanninDispatch(
   const cd = require('./client_detection') as typeof import('./client_detection');
   const resolvedProjPath = projectPath || getWorkspaceRoot() || process.cwd();
   const resolvedSessionId = sessionId || cd.getActiveSessionId(resolvedProjPath);
-  const actClient = (typeof getActiveClient === 'function' ? getActiveClient() : null) || cd.detectActiveClient() || '';
-  const spawnClient = cd.resolveDetectedSpawnClient(actClient, 'universal');
-  const resolvedTaskDir = _resolveSanninTaskDir(prompt, taskDir, resolvedProjPath, resolvedSessionId);
+  const actClient = pickValidClient(
+    options?.client,
+    typeof getActiveClient === 'function' ? getActiveClient() : null,
+    cd.detectActiveClient()
+  );
+  const resolvedTaskDir = _resolveSanninTaskDir(prompt, taskDir, resolvedProjPath, resolvedSessionId, actClient);
   fs.mkdirSync(resolvedTaskDir, { recursive: true });
   const taskId = path.basename(resolvedTaskDir);
+  const loadedStatus = loadWorkflowStatus(resolvedTaskDir) as SanninStatus;
+  const spawnClient = cd.resolveDetectedSpawnClient(actClient, 'universal');
   const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager') as typeof SdlcManagerMod;
-  const status = _cleanStaleTaskArtifactsIfChanged(prompt, resolvedTaskDir, loadWorkflowStatus(resolvedTaskDir) as SanninStatus);
+  const status = cleanStaleTaskArtifactsIfChanged(
+    prompt,
+    resolvedTaskDir,
+    loadedStatus,
+    options,
+    (dir, st) => saveWorkflowStatus(dir, st as WorkflowCommonMod.WorkflowStatusRecord)
+  );
+  const pendingGate = isPendingGateStatus(status);
 
-  if (status.phase === 'done' || status.status === 'completed') {
+  if ((status.phase === 'done' || status.status === 'completed') && !pendingGate.isGate1 && !pendingGate.isGate2) {
     const res = JSON.stringify({ status: 'completed', phase: 'done', task_id: taskId, task_dir: resolvedTaskDir, session_id: resolvedSessionId, client: actClient });
     logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
     return { earlyReturn: res };

@@ -225,7 +225,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status = (loadWorkflowStatus(taskDir) || state.status || {}) as AnyRec;
-  const rootId = process.env.KONOHA_TASK_ID || state.threadId || status.task_id || path.basename(taskDir);
+  const rootId = (typeof status.task_id === 'string' && status.task_id) || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId;
   const projectPath = state.projectPath || status.project_path || process.cwd();
 
   const delegationBlocked = _delegationGuard(state, status, taskDir);
@@ -310,7 +310,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     }
   }
 
-  const isSignedOffInDb = rootRecord && rootRecord.status === 'completed';
+  const isSignedOffInDb = Boolean(rootRecord && rootRecord.status === 'completed' && rootEvidence && rootEvidence.gate2_verdict === 'signed_off');
   const envHitl = String(process.env.KONOHA_HITL_MODE || '').trim().toLowerCase();
   const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
   const explicitProjectPath = state.projectPath || status.project_path || null;

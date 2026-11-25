@@ -172,7 +172,14 @@ async function runForcedRuntimeSync(
 
   try {
     require('./runtime_lifecycle').syncTemplateSkills();
-  } catch { /* best-effort template skill sync */ }
+  } catch (err) { swallow(err, 'upgrade_verify.syncTemplateSkills'); }
+  try {
+    const cmdModPath = globalPkgRoot && fileExists(path.join(globalPkgRoot, 'src', 'client_commands.js'))
+      ? path.join(globalPkgRoot, 'src', 'client_commands')
+      : '../../src/client_commands';
+    const cmdMod = require(cmdModPath) as { deployKonohaCommands?: () => unknown };
+    if (typeof cmdMod.deployKonohaCommands === 'function') cmdMod.deployKonohaCommands();
+  } catch (err) { swallow(err, 'upgrade_verify.deployKonohaCommands'); }
   return migrationResult;
 }
 

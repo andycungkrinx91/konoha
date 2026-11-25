@@ -159,14 +159,14 @@ What happens next, in order:
 | Step | Who | What you see |
 |:---:|:---|:---|
 | 1 | `@sannin` | Registers the task, checks it is answerable, picks the specialists |
-| 2 | `@genin` | Read-only exploration into `findings.md` — no edits |
-| 3 | `@kage` | A plan: files to touch, test to add, risks |
+| 2 | `@genin` | Read-only exploration into `contract.jsonl` — no edits |
+| 3 | `@kage` | A plan: files to touch, test to add, risks (persisted to `contract.jsonl` & SQLite) |
 | 4 | **Gate 1** | The plan is put to you. Approve, or reject with feedback and it regenerates |
 | 5 | `@jonin` | Implements, then runs the framework's own build, lint, and Playwright |
 | 6 | `@tokubetsu-jonin` | Writes the handover note when documentation was requested |
 | 7 | `@kage` | Review gate: slop scan at 100/100, confidence `>= 98%` |
 | 8 | **Gate 2** | Delivery sign-off, or a bounded remediation loop (max 7 cycles) |
-| 9 | `@sannin` | `final_report.md` with the evidence ledger |
+| 9 | `@sannin` | Completion contract in `contract.jsonl` & SQLite with evidence ledger |
 
 Both approval gates are three-option pickers. In HITL mode nothing auto-advances, which is the point: Gate 1 costs you one line of reading and saves a wrong-file refactor.
 
@@ -257,13 +257,13 @@ The orchestrator coordinates and delegates; trivial edits on a known file may ru
 | # | Phase | Owner | Output |
 |:---:|:---|:---|:---|
 | 1 | `route` | Sannin | Readiness check, task registered in `sdlc_tasks` |
-| 2 | `explore` | Genin | `findings.md`, read-only |
-| 3 | `plan` | Kage | `plan.md`, per-agent breakdown |
+| 2 | `explore` | Genin | Exploration contract in `contract.jsonl`, read-only |
+| 3 | `plan` | Kage | Plan contract in `contract.jsonl` & SQLite, per-agent breakdown |
 | 4 | `research` | Chunin | Cited notes, only when `needs_research` |
 | 5 | `execute` | Jonin / Anbu | Code + framework build/lint + Playwright E2E evidence |
 | 6 | `document` | Tokubetsu-jonin | `final_docs.md` runbooks and handover |
 | 7 | `review` | Kage gate | 100/100 slop scan, `>= 98%` confidence audit |
-| 8 | `synthesize` + `done` | Sannin | `final_report.md` with evidence ledger |
+| 8 | `synthesize` + `done` | Sannin | Completion contract in `contract.jsonl` & SQLite with evidence ledger |
 
 Gate 1 (`pending_plan_approval`): compact-and-approve, or reject/regenerate with feedback. Gate 2 (`pending_human_sign-off`): compact-and-approve, or remediation (bounded, 7 cycles max). Structured reports use `report_from_agent`; scratch state lives outside the repo at `~/.konoha/tmp/<client>/<session>/scratch/tasks/<id>/` so `git add .` never picks it up.
 

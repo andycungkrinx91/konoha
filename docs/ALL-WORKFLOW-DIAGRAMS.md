@@ -155,7 +155,7 @@ flowchart TD
     Phase4 --> Phase5["Phase 5: REVIEW — node_review (◎ Kage, 🛡️ Akatsuki &amp; @advisor)<br/>• LangGraph node_review &amp; runAislopGate (100/100)<br/>• Akatsuki Blue-Team Security Gate (SAST, CVEs, Secrets)<br/>• Socket.dev Supply Chain Gate<br/>• Definition-of-Done &amp; @advisor Evaluation"]
 
     Phase5 --> CheckReview{"Security, Slop &amp; Confidence<br/>Review Approved?"}
-    CheckReview -- "gateVerdict: pass → node_complete" --> Phase6["Phase 6: COMPLETE / SYNTHESIZE (✧ Sannin)<br/>• Assemble final_report.md<br/>• GATE 2 pause point: node_review returns __end__ with pending_human_signoff<br/>• Resume at node_review to consume the human decision"]
+    CheckReview -- "gateVerdict: pass → node_complete" --> Phase6["Phase 6: COMPLETE / SYNTHESIZE (✧ Sannin)<br/>• Assemble final_report in contract.jsonl & SQLite<br/>• GATE 2 pause point: node_review returns __end__ with pending_human_signoff<br/>• Resume at node_review to consume the human decision"]
     Phase6 --> Phase7["Phase 7: DONE<br/>• Clean transient scratch directories<br/>• Present final deliverable to user"]
 
     CheckReview -- "gateVerdict: remediate (or unknown)" --> Remediation["node_remediate Remediation Loop<br/>• Convert findings &amp; feedback into fix tasks<br/>• Circuit Breaker check (cycles &lt;= 7)<br/>• Error edge routing to node_error on cap exceed<br/>• Returns to node_dispatch, not node_execute"]
@@ -271,8 +271,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    UserReq["User Prompt:<br/>'Build an e-commerce / dashboard / SaaS platform'"] --> Step1["Step 1: MCP Call `konoha.build_from_text`<br/>(name, description, framework, taste_dials)"]
-    Step1 --> Step2["Step 2: Generate Specification Object<br/>• Canonical Framework Resolved (Next.js, Svelte, Nuxt, Angular)<br/>• Validation commands formulated<br/>• Archetype layout directives applied"]
+    UserReq["User Prompt:<br/>'Build an e-commerce / dashboard / SaaS platform'"] --> Gate1["Step 1: `konoha.sannin` + `konoha.build_from_text`<br/>• Triage + Gate 1 Plan Approval (`pending_plan_approval`)<br/>• Canonical Framework Resolved (Next.js, Svelte, Nuxt, Angular)"]
+    Gate1 --> Step2["Step 2: Specification Object &amp; Human Gate 1<br/>• STOP on `awaiting_human` (`picker.tool` / `picker.url`)<br/>• Validation commands &amp; layout directives locked on approval"]
 
     Step2 --> Step3["Step 3: Framework-Native CLI Scaffolding<br/>• Next.js: pnpm create next-app@latest<br/>• Nuxt: pnpm dlx nuxi@latest init<br/>• Angular: pnpm dlx @angular/cli@latest new<br/>• SvelteKit: pnpm dlx sv create"]
 
@@ -291,7 +291,7 @@ flowchart TD
 
     Step4 --> Step5["Step 5: Framework Validation Suite<br/>• pnpm run build ──► 0 Errors<br/>• pnpm run lint  ──► 0 Warnings<br/>• pnpm run check ──► Clean"]
 
-    Step5 --> Step6["Step 6: Kage Two-Step Review Gate<br/>• 100/100 aislop scan<br/>• ≥ 98% Delivery Confidence"]
+    Step5 --> Step6["Step 6: Kage Review + Gate 2 Delivery Sign-Off<br/>• 100/100 aislop scan &amp; &gt;= 98% Confidence<br/>• `konoha.sannin({ task_dir })` pauses at `pending_human_signoff`<br/>• Deliver only after explicit Gate 2 human sign-off"]
 
     linkStyle default stroke:#334155,stroke-width:2px;
     style MandatoryInvariants fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155;
@@ -303,7 +303,7 @@ flowchart TD
     classDef gateNode fill:#fff7ed,stroke:#f97316,color:#334155,stroke-width:2px;
 
     class UserReq reqNode;
-    class Step1,Step2,Step3,Step4 scaffoldNode;
+    class Gate1,Step2,Step3,Step4 scaffoldNode;
     class I1,I2,I3,I4,I5,I6,I7 invNode;
     class Step5 valNode;
     class Step6 gateNode;
@@ -338,8 +338,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    SourceDesign["User Prompt with Design Images / Mockup Dir"] --> Step1["Step 1: MCP Call `konoha.build_from_source`<br/>(name, source_dir, framework, taste_dials)"]
-    Step1 --> Step2["Step 2: Specification Validation<br/>• status == 'success'<br/>• absolute_image_paths extracted<br/>• Canonical framework verified"]
+    SourceDesign["User Prompt with Design Images / Mockup Dir"] --> Gate1["Step 1: `konoha.sannin` + `konoha.build_from_source`<br/>• Triage + Gate 1 Plan Approval (`pending_plan_approval`)<br/>• Mockup paths &amp; framework resolved"]
+    Gate1 --> Step2["Step 2: Human Gate 1 &amp; Spec Validation<br/>• STOP on `awaiting_human` (`picker.tool` / `picker.url`)<br/>• `absolute_image_paths` &amp; canonical framework locked"]
 
     Step2 --> Step3["Step 3: Bounded Asset Inspection<br/>• Inspect images via bounded file tools<br/>• Extract colors, typography, spacing &amp; layout<br/>• NEVER install packages inside MCP tool"]
 
@@ -356,7 +356,7 @@ flowchart TD
 
     Step5 --> Step6["Step 6: Framework Build Validation<br/>• pnpm run build &amp; lint pass cleanly<br/>• 0 Errors, 0 Warnings"]
 
-    Step6 --> Step7["Step 7: Delivery Verification Gate"]
+    Step6 --> Step7["Step 7: Kage Review + Gate 2 Delivery Sign-Off<br/>• `konoha.sannin({ task_dir })` pauses at `pending_human_signoff`<br/>• Deliver only after explicit Gate 2 sign-off"]
 
     linkStyle default stroke:#334155,stroke-width:2px;
     style FidelityRule fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155;
@@ -368,7 +368,7 @@ flowchart TD
     classDef gateNode fill:#fff7ed,stroke:#f97316,color:#334155,stroke-width:2px;
 
     class SourceDesign startNode;
-    class Step1,Step2,Step3,Step4,Step5 processNode;
+    class Gate1,Step2,Step3,Step4,Step5 processNode;
     class F1,F2,F3 ruleNode;
     class Step6 valNode;
     class Step7 gateNode;

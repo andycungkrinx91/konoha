@@ -518,17 +518,16 @@ async function main() {
     const cleanEnv = { ...process.env, HOME: cleanHome, USERPROFILE: cleanHome, KONOHA_DB_PATH: path.join(TEMP_ROOT, 'clean-env-probe.db') };
     const envVarsToStrip = [
       'ACTIVE_CLIENT', 'KONOHA_CLIENT',
-      'ANTIGRAVITY_CONVERSATION_ID', 'ANTIGRAVITY_LS_VERSION', 'ANTIGRAVITY_AGENTAPI_EXE',
-      'CODEX_SESSION', 'CODEX_THREAD_ID', 'CODEX_CI',
-      'OMP_SESSION', 'OMP_SESSION_ID', 'OMP_CLIENT', 'OMP_AGENT',
+      'ANTIGRAVITY_CONVERSATION_ID', 'ANTIGRAVITY_SESSION', 'ANTIGRAVITY_LS_VERSION', 'ANTIGRAVITY_AGENTAPI_EXE',
+      'CODEX_SESSION', 'CODEX_THREAD_ID', 'CODEX_CI', 'OMP_SESSION', 'OMP_SESSION_ID', 'OMP_CLIENT', 'OMP_AGENT',
       'OPENCODE_CLIENT', 'OPENCODE_SESSION', 'OPENCODE_SESSION_ID',
       'COMMANDCODE_CLIENT', 'COMMANDCODE_SESSION', 'COMMANDCODE_SESSION_ID',
-      'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CONVERSATION_ID',
+      'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CONVERSATION_ID', 'CLAUDE_CODE_HOOK', 'CLAUDE_CODE_SESSION', 'CLAUDECODE',
       'PI_CODING_AGENT', 'PI_SESSION_FILE', 'PI_SESSION_ID',
       'PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR', 'OMP_SESSION_FILE', 'OMP_HOME',
-      'CURSOR_SESSION_ID', 'KONOHA_SUBAGENT', 'SESSION_ID', 'KONOHA_SESSION_ID'
+      'CURSOR_SESSION_ID', 'CURSOR_SESSION', 'CURSOR_TRACE_ID', 'KONOHA_SUBAGENT', 'SESSION_ID', 'KONOHA_SESSION_ID'
     ];
-    for (const k of envVarsToStrip) delete cleanEnv[k];
+    for (const k of [...envVarsToStrip, ...Object.keys(cleanEnv).filter((k) => k.startsWith('AGY_') || k.startsWith('ANTIGRAVITY_'))]) delete cleanEnv[k];
 
     const repoRoot = path.resolve(__dirname, '..');
     const probeScript = path.join(TEMP_ROOT, 'clean_env_probe.js');

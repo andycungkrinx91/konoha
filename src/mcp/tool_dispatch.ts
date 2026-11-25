@@ -286,8 +286,8 @@ function _isReportTool(toolName: string): boolean {
 function _reportInvocation(toolName: string, args: AnyRec, agent: string): AnyRec {
   let inferredAgent = (toolName && toolName.startsWith('report_from_'))
     ? toolName.replace('report_from_', '')
-    : (args.agent_name || agent);
-  if (inferredAgent === 'agent' || !inferredAgent) inferredAgent = args.agent_name || agent;
+    : (args.agent_name || args.agent || agent);
+  if (inferredAgent === 'agent' || !inferredAgent) inferredAgent = args.agent_name || args.agent || agent;
   // The positional report contract has no slot for goal/plan/todos, and the
   // drift judge needs them. The object form carries every field through.
   return {

@@ -19,7 +19,8 @@ const fs = require('fs');
 
 const REMINDER = [
   '[konoha] Scoped Workflow Contract (active when invoked via `/konoha <prompt>` or `/<subagent-name> <prompt>`):',
-  'For `/konoha <prompt>`: execute Konoha Main Orchestrator -> Sannin -> Kage -> applicable LangGraph workflow -> agent delegation -> governance & verification -> Final Gate -> delivery.',
+  'For `/konoha <prompt>`: preserve the `/konoha ` prefix when calling `konoha.sannin` (`prompt: "/konoha ..."`), and execute Konoha Main Orchestrator -> Sannin -> Kage -> applicable LangGraph workflow -> agent delegation -> governance & verification -> Final Gate -> delivery.',
+  'HITL Gate Rule (Gate 1 Plan Approval & Gate 2 Delivery Sign-Off): whenever `konoha.sannin` returns `status: "awaiting_human"` (or `hitlPending: true` / `hitl_gate`), STOP immediately, render `picker.preview` and invoke `picker.tool` with `picker.call` (or surface `picker.url`), and resume ONLY via `konoha.sannin({ task_dir, choice, refinement })` with the user answer verbatim (never omit `choice` or skip Gate 1/Gate 2).',
   'For `/<subagent-name> <prompt>`: execute ONLY the requested subagent directly according to its specialization (do NOT route through Sannin or full SDLC workflow), followed by mandatory Kage review before delivery.',
   'For normal messages without `/konoha` or `/<subagent-name>`: preserve the AI client native behavior without Konoha interception.',
   'Within Konoha workflows: call konoha.find_skill first; code search via konoha code_search/code_symbol/code_impact; bounded file tools via konoha.read_file_head/range/file_info/get_file_structure/token_efficient_grep/find_files_clean;',

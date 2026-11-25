@@ -125,6 +125,7 @@ export async function sanninWorkflowInit(taskDir: string, options: InitOptions =
 
   return langgraph.runKonohaGraph({
     prompt,
+    projectPath: options.projectPath || options.project_path || '',
     taskDir: safeTaskDir,
     tokenBudget,
     threadId,

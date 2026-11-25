@@ -9,6 +9,7 @@ import workflowCompletionMod = require('./workflow_completion');
 import workflowGatesMod = require('./workflow_gates');
 import skillsMod = require('./skills');
 import worktree = require('./worktree_isolation');
+import { swallow } from '../swallowed_error';
 
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, cleanupTransientScratchFiles } = workflowCommon;
 const { workflowDispatch, workflowDispatchCompleted, workflowReviewApproved } = workflowDispatchMod;
@@ -108,18 +109,28 @@ function _checkPlanApproval(
 ): string | null {
   const rootTaskId = status.task_id || path.basename(resolvedTaskDir);
   const rootTaskRecord = sdlcManager.getTask(rootTaskId);
-  const isApprovedInDb = Boolean(rootTaskRecord && (rootTaskRecord.status === 'in_progress' || rootTaskRecord.status === 'completed'));
+  const rootEvidence = (rootTaskRecord && rootTaskRecord.evidence && typeof rootTaskRecord.evidence === 'object')
+    ? rootTaskRecord.evidence as Record<string, unknown>
+    : null;
+  // `recordSanninTaskStatusAndFlow` initializes Sannin tasks with status='in_progress'
+  // and `evidence.execution_track` before Gate 1 is answered; require explicit Gate 1 approval.
+  const isApprovedInDb = Boolean(rootTaskRecord && (
+    rootTaskRecord.status === 'completed' ||
+    (rootEvidence && rootEvidence.gate1_verdict === 'approved') ||
+    (rootTaskRecord.status === 'in_progress' && !(rootEvidence && rootEvidence.execution_track))
+  ));
 
   if (status.plan_approved || isApprovedInDb) {
     status.plan_approved = true;
     status.hitl_gate = null;
     status.phase = 'execute';
-    try { sdlcManager.updateTask(rootTaskId, { status: 'in_progress' }); } catch (_) { /* ignore */ }
+    try { sdlcManager.updateTask(rootTaskId, { status: 'in_progress' }); } catch (err) { swallow(err, 'workflow_runner.checkPlanApproval.updateTask'); }
     saveWorkflowStatus(resolvedTaskDir, status);
     return null;
   }
 
-  const res = workflowGatesMod.buildGate1Prompt(status, resolvedTaskDir, rootTaskId, undefined);
+  const clientOpt = typeof status.client === 'string' && status.client ? { client: status.client } : undefined;
+  const res = workflowGatesMod.buildGate1Prompt(status, resolvedTaskDir, rootTaskId, undefined, clientOpt);
   logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
   return res;
 }
@@ -130,15 +141,18 @@ function _checkDeliverySignoff(
   _sdlcConfig: unknown,
   sdlcManager: SdlcManagerMod
 ): string {
-  const rootId = process.env.KONOHA_TASK_ID || status.task_id || path.basename(resolvedTaskDir);
+  const rootId = status.task_id || path.basename(resolvedTaskDir) || process.env.KONOHA_TASK_ID || '';
   const rootTaskRecord = sdlcManager.getTask(rootId);
-  const isSignedOffInDb = Boolean(rootTaskRecord && rootTaskRecord.status === 'completed');
+  const rootEvidence = (rootTaskRecord && rootTaskRecord.evidence && typeof rootTaskRecord.evidence === 'object')
+    ? rootTaskRecord.evidence as Record<string, unknown>
+    : null;
+  const isSignedOffInDb = Boolean(rootTaskRecord && rootTaskRecord.status === 'completed' && rootEvidence && rootEvidence.gate2_verdict === 'signed_off');
 
   if (status.human_signed_off || isSignedOffInDb) {
     status.human_signed_off = true;
     status.hitl_gate = null;
     status.phase = 'done';
-    try { sdlcManager.updateTask(rootId, { status: 'completed' }); } catch (_) { /* ignore */ }
+    try { sdlcManager.updateTask(rootId, { status: 'completed' }); } catch (err) { swallow(err, 'workflow_runner.checkDeliverySignoff.updateTask'); }
     saveWorkflowStatus(resolvedTaskDir, status);
     cleanupTransientScratchFiles(resolvedTaskDir);
     const res = JSON.stringify({ status: 'completed', phase: 'done', task_id: rootId, task_dir: resolvedTaskDir });
@@ -146,7 +160,11 @@ function _checkDeliverySignoff(
     return res;
   }
 
-  const res = workflowGatesMod.buildGate2Prompt(status, resolvedTaskDir, rootId, { confidence: status.confidence || 100, report: status.report });
+  const res = workflowGatesMod.buildGate2Prompt(status, resolvedTaskDir, rootId, {
+    confidence: status.confidence || 100,
+    report: status.report,
+    ...(typeof status.client === 'string' && status.client ? { client: status.client } : {})
+  });
   logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
   return res;
 }
@@ -498,7 +516,14 @@ function runMcpWorkflow(taskDir: string | null = null, options: WorkflowRunOptio
   const effPrompt = status.prompt || '';
 
   let phase = status.phase || 'route';
-  if (phase === 'done') return JSON.stringify({ status: 'completed', phase: 'done' });
+  const earlyTaskId = status.task_id || path.basename(resolvedTaskDir) || process.env.KONOHA_TASK_ID || '';
+  const earlyDbRecord = sdlcManager.getTask(earlyTaskId);
+  const earlyDbEvidence = (earlyDbRecord?.evidence && typeof earlyDbRecord.evidence === 'object')
+    ? (earlyDbRecord.evidence as Record<string, unknown>) : null;
+  const earlyDbSignedOff = Boolean(earlyDbRecord && earlyDbRecord.status === 'completed' && earlyDbEvidence && earlyDbEvidence.gate2_verdict === 'signed_off');
+  if (phase === 'done' && (status.human_signed_off || earlyDbSignedOff)) {
+    return JSON.stringify({ status: 'completed', phase: 'done', task_id: earlyTaskId, task_dir: resolvedTaskDir });
+  }
 
   const gateResult = _handleGateOptions(options, status, phase, resolvedTaskDir, sdlcManager);
   if (gateResult.response) return gateResult.response;
@@ -603,7 +628,7 @@ function runMcpWorkflow(taskDir: string | null = null, options: WorkflowRunOptio
 
   if (phase === 'done') {
     cleanupTransientScratchFiles(resolvedTaskDir);
-    const rootId = process.env.KONOHA_TASK_ID || status.task_id || path.basename(resolvedTaskDir);
+    const rootId = status.task_id || path.basename(resolvedTaskDir) || process.env.KONOHA_TASK_ID || '';
     const finalReport = status.report || '';
     const res = JSON.stringify({ status: 'completed', phase: 'done', task_id: rootId, task_dir: resolvedTaskDir, final_report_path: finalReport });
     logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');

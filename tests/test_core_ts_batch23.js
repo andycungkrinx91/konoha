@@ -25,7 +25,7 @@ function run() {
     ['src/mcp/workflow_gates', 'dist/mcp/workflow_gates', 16],
     ['src/mcp/workflow_sannin_dispatch', 'dist/mcp/workflow_sannin_dispatch', 5],
     ['src/mcp/workflow', 'dist/mcp/workflow', 44],
-    ['src/workflow/kage-reviewer/sdlc_manager', 'dist/workflow/kage-reviewer/sdlc_manager', 21],
+    ['src/workflow/kage-reviewer/sdlc_manager', 'dist/workflow/kage-reviewer/sdlc_manager', 28],
     ['src/mcp/memory_reporting', 'dist/mcp/memory_reporting', 14]
   ];
 

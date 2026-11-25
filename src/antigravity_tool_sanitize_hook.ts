@@ -45,12 +45,16 @@ function _checkRunCommandViolation(rawArgs: Record<string, unknown>): { category
   if (checkCommandGuardrails) {
     return checkCommandGuardrails(cmdStr);
   }
-  const firstWord = cmdStr.split(/\s+/)[0].replace(/^.*\//, '');
+  const tokens = cmdStr.split(/\s+/).filter(Boolean);
+  while (tokens.length > 0 && (tokens[0] === 'sudo' || tokens[0] === 'rtk' || /^[A-Za-z_][A-Za-z0-9_]*=/.test(tokens[0]))) {
+    tokens.shift();
+  }
+  const firstWord = tokens.length ? tokens[0].replace(/^.*\//, '') : '';
   const FORBIDDEN_SHELL_CMDS = ['cat', 'head', 'tail', 'grep', 'egrep', 'fgrep', 'rg', 'find', 'fd', 'ag', 'ack', 'less', 'more', 'bat', 'wc', 'zcat'];
   if (FORBIDDEN_SHELL_CMDS.includes(firstWord)) {
     return {
       category: 'read-bypass',
-      reason: `Shell command '${firstWord}' is DISABLED. You MUST use 'konoha' MCP tools (read_file_head, read_file_range, token_efficient_grep, etc.) for file reads and 'code_search' for code search instead of shell commands. Prefix safe read/search commands with 'rtk' to run them anyway.`
+      reason: `Shell command '${firstWord}' is DISABLED (including via 'rtk'). Use 'konoha' MCP tools instead: call find_files_clean on the workspace root (dir=".") when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search.`
     };
   }
   return null;
@@ -104,11 +108,11 @@ async function main(): Promise<void> {
       }
     }
 
-    const FORBIDDEN_TOOLS = ['view_file', 'grep_search', 'list_dir', 'Read', 'Grep', 'Glob', 'Search'];
+    const FORBIDDEN_TOOLS = ['view_file', 'grep_search', 'list_dir', 'find_by_name', 'Read', 'Grep', 'Glob', 'Search'];
     if (FORBIDDEN_TOOLS.includes(name)) {
       respond({
         decision: 'deny',
-        reason: `Konoha Enforcement: Native tool '${name}' is DISABLED inside Konoha-managed workflows. You MUST use 'konoha' MCP (for bounded file reads/skills and code_search) instead.`
+        reason: `Konoha Enforcement: Native tool '${name}' is DISABLED inside Konoha-managed workflows. You MUST use 'konoha' MCP instead: call find_files_clean on the workspace root (dir=".") when a path is missing/unknown, or use read_file_head, read_file_range, token_efficient_grep, get_file_structure, or code_search.`
       });
       return;
     }

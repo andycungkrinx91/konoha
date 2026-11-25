@@ -38,10 +38,10 @@ Triggers if the prompt matches any of the following:
 3. **Framework-Specific Sites**: *Next.js project*, *Svelte app*, *Nuxt site*, *Angular app*.
 
 **Execution Protocol for Branch B**:
-1. Call `konoha.build_from_source` (for mockups) or `konoha.build_from_text` (for text prompts) FIRST.
-2. Delegate directly to `@jonin` passing returned specifications as strict constraints.
-3. Skip Chunin, Genin, and Kage planning — do not lose premium template directives in intermediate planning.
-4. Conclude with Kage confidence review.
+1. Route through `konoha.sannin` first for triage and Gate 1 (`pending_plan_approval`) while calling `konoha.build_from_source` (for mockups) or `konoha.build_from_text` (for text prompts) — skip Chunin and Genin discovery/planning.
+2. On `awaiting_human`, STOP and capture Gate 1 approval via `picker.tool` before scaffolding, then delegate directly to `@jonin` passing returned specifications as strict constraints.
+3. Do not lose premium template directives in intermediate planning.
+4. Conclude via `konoha.sannin` for Kage confidence review and mandatory Gate 2 (`pending_human_signoff`) delivery sign-off.
 
 ### BRANCH A: Standard Multi-Agent Workflow
 All other requests (backend engineering, bug fixes, architecture analysis, refactoring, security audits, and research) follow the Standard Workflow.
@@ -59,7 +59,7 @@ For structured non-website engineering tasks, Sannin routes execution through th
 5. **Phase 5 — Frontend/UI & Interaction (Jonin)**: User interfaces, design systems, responsive layouts, and framework components.
 6. **Phase 6 — Automated Testing & QA (Anbu & Jonin)**: Unit, integration, regression, and Playwright E2E suites (`qa_codify`, `qa_e2e_run`).
 7. **Phase 7 — Security, Hardening & Audit (Akatsuki)**: Mandatory Akatsuki Blue-Team Security Gate (`runAkatsukiFinalGate`: SAST, secret leakage audit, 0 High/Critical CVEs, Skill Guardian).
-8. **Phase 8 — Review Gate, Docs & Handover (Kage, Akatsuki & Tokubetsu-Jonin)**: Tokubetsu-Jonin documentation (`< 3.0%` ZeroGPT risk target via `doc_quality_gate.js`), Kage Two-Step Zero-AI-Slop Pre-Gate (`100/100`), `@advisor` Final Gate Review (`>= 98%` confidence), `final_report.md` synthesis, and mandatory **Gate 2 (`pending_human_signoff`)**.
+8. **Phase 8 — Review Gate, Docs & Handover (Kage, Akatsuki & Tokubetsu-Jonin)**: Tokubetsu-Jonin documentation (`< 3.0%` ZeroGPT risk target via `doc_quality_gate.js`), Kage Two-Step Zero-AI-Slop Pre-Gate (`100/100`), `@advisor` Final Gate Review (`>= 98%` confidence), `contract.jsonl` report synthesis, and mandatory **Gate 2 (`pending_human_signoff`)**.
 
 ### Authoritative Two-Stage HITL Gates & Picker Protocol
 - **Fail-Closed Gates (`src/mcp/workflow_gates.js`, `src/mcp/hitl_picker.js`)**: Both Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) block unconditionally across all 8 clients. Blanket auto-approvals or YOLO flags never bypass them.

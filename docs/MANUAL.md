@@ -130,7 +130,7 @@ Ten roots, seventeen skills each — visible with `konoha status`.
 | `~/.konoha/konoha.db` | SQLite FTS5 database: skills, embeddings, tool telemetry, memories, task history |
 | `~/.konoha/apps/web` | extracted prebuilt Web UI, versioned (`build/` ships with the package) |
 | `~/.konoha/backups/` | timestamped, SHA-256-verified copies of harness configs taken before every write |
-| `~/.konoha/tmp/<harness>/<session>/` | per-task working directories: `plan.md`, `findings.md`, `kage_review.json`, prompts |
+| `~/.konoha/tmp/<harness>/<session>/` | per-task working directories: `contract.jsonl`, `kage_review.json`, `status.json` |
 | `~/.agents/` | harness-neutral skills and `agents.yaml` |
 | systemd user unit / launchd agent | optional boot-time daemon for the Web UI, created only by `konoha service install`; absent on a default install |
 
@@ -318,7 +318,7 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 9` on the current v2.2.26 tree adds `memory_audit_events`, `memory_relations`, and `provider_usage` for `46` base tables: `34` declared + `12` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 11` on the current v2.2.26 tree adds `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `53` base tables: `37` declared + `16` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
@@ -427,36 +427,19 @@ Multi-step work runs as a workflow with two mandatory human checkpoints:
 | Gate 2 | `pending_human_signoff` | work is done; a verdict is owed | approve, or send it back for remediation |
 
 Gates fail closed: an agent cannot approve its own plan, and routing a task is explicitly not authorisation to pass
-Gate 1 (`src/mcp/workflow_runner.js:380`). If a harness cannot render the prompt, the workflow stops rather than
+Gate 1 (`src/mcp/workflow_runner.ts`). If a harness cannot render the prompt, the workflow stops rather than
 proceeding.
 
-**The gate is a picker, not a numbered list.** Each gate payload carries a `picker` block naming the control the active
-harness actually has plus an OMP-style `preview`. OMP gets a native `ask` call carrying an HTML form built from the
-gate's own preview and options (`{ html, i }`, rendered as radios rather than a questions array), `[CC]` gets
-`AskUserQuestion`, and Antigravity gets `ask_question` with the OMP-style TUI preview, unnumbered 1–3 options (which the
-UI numbers 1–4 with `Write-in...`), and its signed `picker.url` link intact. Every other harness gets
-`transport: web_picker` with a loopback URL to `/api/v1/hitl/picker`, which serves a self-contained HTML form — the
-review preview, one card per option, and a custom-instruction field — that posts its own verdict to
-`/api/v1/hitl/verdict`. The MCP process serves those two routes itself (`src/mcp/hitl_picker_server.js`), so the link
-works without `konoha ui` running. It listens on the port above `ui_port` rather than on `ui_port` itself, so a pending
-gate never makes the dashboard report a phantom instance; both answer with the same token and the same checks. No tool
-name is invented for a harness that has no question tool, because a call to a non-existent tool
-fails at runtime; those harnesses get the form instead. Both routes authenticate with a per-gate signature — an HMAC of
-the task directory keyed by the session token — because a human opening a link has no cookie jar, and handing them the
-master token would put it in every transcript. The signature is scoped to one directory, so one gate's link cannot
-approve another, and the page only renders for a task directory that actually holds a `status.json`.
-Every transport lands on `sannin({ task_dir, choice, refinement })`, the same resume path a typed reply takes, so a harness
-that ignores the picker loses the control but cannot bypass the gate.
+Each gate payload carries a `picker` block naming the control the active harness provides along with an OMP-style `preview`, so gates render as a picker rather than a numbered list. OMP receives a native `ask` call carrying an HTML radio form (`{ html, i }`), `[CC]` receives `AskUserQuestion`, and Antigravity receives `ask_question` with the OMP-style TUI preview, unnumbered 1–3 options (numbered 1–4 with `Write-in...` by the UI), and its signed `picker.url` link. Every other harness falls back to `transport: web_picker` with a loopback link to `/api/v1/hitl/picker`, which serves a standalone HTML page (review preview, option cards, custom-instruction box) posting directly to `/api/v1/hitl/verdict`. Both routes run inside the MCP process (`src/mcp/hitl_picker_server.ts`) on the port above `ui_port`, so links work with `konoha ui` stopped and never make the dashboard report a phantom instance. Harnesses lacking a question tool use this form rather than an invented tool name that would fail at runtime. Per-gate HMAC signatures of the task directory (keyed by the session token) keep the master token out of transcripts, scope each link to one directory containing `status.json`, and resume every transport through `sannin({ task_dir, choice, refinement })`.
 
 Each workflow gets an isolated task directory:
 
 ```
 ~/.konoha/tmp/<client>/<session>/scratch/tasks/<task_id>/
-  status.json  findings.md  plan.md  final_docs.md  kage_review.json  final_report.md
+  status.json  contract.jsonl  kage_review.json
 ```
 
-Legacy file-based IPC (`prompt.md`, `delegate.md`, `delegated.md`, `result.md`) is retired. Task inputs arrive via `<USER_REQUEST>`, JSONL transcripts, and structured MCP arguments, while agent completions report through `report_from_agent` into `status.json` and SQLite `sdlc_tasks`. Chapter 11 explains why the *terminal* artefact
-(`final_report.md`) was replaced with path references: it was 61% of the disk-token footprint.
+Legacy file-based IPC (`prompt.md`, `delegate.md`, `delegated.md`, `result.md`, `plan.md`, `finding.md`, `findings.md`, `final_report.md`) is retired. Task inputs arrive via `<USER_REQUEST>`, JSONL transcripts, and structured MCP arguments, while agent completions and workflow contracts persist in `contract.jsonl` and SQLite tables (`sdlc_contracts`, `sdlc_tasks`). Terminal completion contracts are recorded into `contract.jsonl` and SQLite, replacing legacy markdown reports.
 
 ### 4.4 Tasks, telemetry and savings
 
@@ -671,10 +654,10 @@ konoha upgrade --yes              # registry upgrade, backs up configs first
 konoha uninstall                  # remove the MCP server, keep skill files
 ```
 
-`upgrade` compares the installed version with the registry, backs up every config file it will touch
-(`~/.konoha/backups/configs/<client>/global/<ts>-<sha>-<file>.bak`, SHA-256 verified), then delegates to the package
-manager. When the target version is not published it aborts without modifying anything. Section 12.1 reproduces that
-output in full.
+`upgrade` checks the installed version against the registry first. Before delegating to the package manager, it saves a
+SHA-256 verified backup of each affected config file at
+`~/.konoha/backups/configs/<client>/global/<ts>-<sha>-<file>.bak`. If the requested version is unpublished, the command
+exits cleanly with no changes (see Section 12.1 for full output).
 
 ## 6. TUI
 
@@ -1133,10 +1116,10 @@ flowchart LR
 
 ### 10.5 Data layer
 
-`node:sqlite` from Node 24, no native module to compile. WAL mode, 52 base tables (36 declared + 16 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v11 install, and three storage
+`node:sqlite` from Node 24, no native module to compile. WAL mode, 53 base tables (37 declared + 16 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v11 install, and three storage
 patterns you will meet:
 
-- **Relational tables** — persistent state (`skills`, `skill_chunks`, `agents`, `soul_archetypes`, `projects`, `persona_memories`, `sdlc_tasks`, `tool_calls`, `telegram_config`)
+- **Relational tables** — persistent state (`skills`, `skill_chunks`, `agents`, `soul_archetypes`, `projects`, `persona_memories`, `sdlc_tasks`, `sdlc_contracts`, `tool_calls`, `telegram_config`)
 - **FTS5 (`skills_fts`)** — lexical index over all 3,421 seeded skill chunks
 - **Vector index** — 384-dimensional IBM Granite 97M multilingual ONNX embeddings with MiniLM cross-encoder reranking (`KONOHA_SEMANTIC_SEARCH=1` by default, or `0` for FTS5-only mode)
 
@@ -1365,8 +1348,8 @@ you are looking at the sizing effect described in 12.1 rather than a retrieval s
 
 ### 12.7 The constant tax, measured
 
-Savings are half the ledger. The other half is what Konoha puts into every request whether you use it or not.
-`node scripts/measure_context_budget.js` prints that, and `--check` fails if a budget regresses:
+Alongside savings, Konoha adds a fixed context budget to every request regardless of tool usage, which
+`node scripts/measure_context_budget.js` prints and `--check` enforces against regressions:
 
 | Term | Size | When it is paid |
 |---|---|---|
@@ -1397,7 +1380,7 @@ measured saving is the regression this chapter exists to catch.
 
 ## 13. Diagnostics and health
 
-Three commands answer three different questions. Use them in this order.
+Run `konoha status`, `konoha test`, and `konoha doctor` in order to answer these three diagnostic questions:
 
 | Command | Question | Cost |
 |---|---|---|
@@ -1481,7 +1464,7 @@ client: 9.6.
 
 ### 13.5 Running the repository suite
 
-`konoha test` exercises the installed runtime. The repository's own suites are a separate gate, and they run inside a container so they never touch your host:
+While `konoha test` exercises the installed runtime, the repository's own test suites run inside a container so they never touch your host:
 
 ```bash
 pnpm test:sandbox             # install + lint + full suite + fresh-install smoke
@@ -1676,7 +1659,7 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 | Path | Contents |
 |---|---|
 | `~/.konoha/` | runtime: scripts, `server.js`, `migrate.js`, `migrations/`, `apps/web/`, `assets/`, `patches/` |
-| `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 52 base tables (36 declared) in schema v11 |
+| `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 53 base tables (37 declared) in schema v11 |
 | `~/.konoha/config.json` | overrides for 16.2 |
 | `~/.konoha/web_auth.json` | password hash, mode `0600` |
 | `~/.konoha/.vault_key` | AES key for stored secrets, mode `0600` |

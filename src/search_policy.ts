@@ -46,8 +46,8 @@ Konoha installs **konoha** as the token-efficient replacement for built-in file 
 |------------|-----|
 | Cursor \`Read\` tool, Antigravity \`view_file\`, shell \`cat\`/\`head\`/\`tail\`/\`less\` | \`konoha.read_file_head\` (preview) or \`read_file_range\` (targeted window) |
 | Loading an entire large file into context | \`file_info\` (size + line count) → \`get_file_structure\` (signatures) → \`read_file_range\` (≤500 lines) |
-| Cursor \`Grep\` / shell \`grep\`/\`rg\` for line matches | \`konoha.code_search\` |
-| Cursor \`Glob\` / shell \`find\` for filenames | \`konoha.code_search\` / \`code_symbol\` |
+| Cursor \`Grep\` / shell \`grep\`/\`rg\` for line matches | \`konoha.code_search\` or \`konoha.token_efficient_grep\` |
+| Cursor \`Glob\` / shell \`find\`/\`ls\` for filenames | \`konoha.find_files_clean\` (use workspace root \`dir: "."\` when path unknown) / \`code_symbol\` |
 
 **Mandatory rules:**
 - After \`code_search\` locates a file, use **konoha MCP** for all reads and line-level grep — never built-in Read/Grep/Glob.
@@ -57,5 +57,5 @@ Konoha installs **konoha** as the token-efficient replacement for built-in file 
 }
 
 export function buildFileToolsPolicyCompact(): string {
-  return `- **File I/O default**: Use \`konoha\` MCP (\`read_file_head\`, \`read_file_range\`, \`file_info\`, \`token_efficient_grep\`, \`get_file_structure\`, \`find_files_clean\`). Use \`code_search\` / \`code_symbol\` for all code discovery. Do NOT use Cursor \`Read\`/\`Grep\`/\`Glob\` or shell \`cat\`/\`head\`/\`grep\`. Workflow: code_search → konoha read tools.`;
+  return `- **File I/O default**: Use \`konoha\` MCP (\`read_file_head\`, \`read_file_range\`, \`file_info\`, \`token_efficient_grep\`, \`get_file_structure\`, \`find_files_clean\` on \`dir: "."\` when path unknown). Use \`code_search\` / \`code_symbol\` for all code discovery. Do NOT use Cursor \`Read\`/\`Grep\`/\`Glob\` or shell \`cat\`/\`head\`/\`grep\`/\`find\`. Workflow: code_search → konoha read tools.`;
 }

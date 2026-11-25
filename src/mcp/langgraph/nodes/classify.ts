@@ -64,16 +64,20 @@ const budget = _requireModule<{ finalizeNodeResult: (state: unknown, payload: Re
 ]);
 
 export async function classifyNode(state: ClassifyNodeState, config?: ClassifyNodeConfig): Promise<Record<string, unknown>> {
-  const prompt = state.prompt || '';
   const taskDir = state.taskDir || '';
+  const diskStatus: Record<string, unknown> = taskDir ? (workflowCommon.loadWorkflowStatus(taskDir) || {}) : {};
+  const prompt = state.prompt || (typeof diskStatus.prompt === 'string' ? diskStatus.prompt : '') || '';
   const threadId = state.threadId || config?.configurable?.thread_id || '';
   const parsedCmd = parseKonohaCommandInvocation(prompt);
   const isDirectSubagent = parsedCmd.invocationMode === 'direct_subagent' && Boolean(parsedCmd.targetAgent);
   const isExplicitKonoha = Boolean(parsedCmd.explicitSlash && parsedCmd.invocationMode === 'konoha_orchestrator');
+  const persistedTrack = typeof diskStatus.execution_track === 'string' ? diskStatus.execution_track : '';
 
   const explicitTrack = isExplicitKonoha ? 'full_sdlc' : (
     state.isFastTrack ? 'fast_track' : (
-      (state.intent === 'full_sdlc' || state.intent === 'pentest' || state.intent === 'fast_track') ? state.intent : null
+      (state.intent === 'full_sdlc' || state.intent === 'pentest' || state.intent === 'fast_track')
+        ? state.intent
+        : (!isDirectSubagent && persistedTrack === 'full_sdlc' ? 'full_sdlc' : null)
     )
   );
   const isPentest = workflowCommon.isPentestTask(prompt) || explicitTrack === 'pentest';

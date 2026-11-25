@@ -904,7 +904,7 @@ services:
       - "127.0.0.1:5900:5900/tcp"
       - "127.0.0.1:5900:5900/udp"
     volumes:
-      - /home/andycungkrinx/.cache/konoha-macos-vm/storage:/storage
+      - ${HOME}/.cache/konoha-macos-vm/storage:/storage
     stop_grace_period: 2m
     restart: "no"
 ```

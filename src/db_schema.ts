@@ -49,7 +49,7 @@ const REQUIRED_FAST_SCHEMA_TABLES = [
   'memory_audit_events', 'memory_relations',
   'projects', 'active_sessions', 'tool_calls', 'agents',
   'provider_usage',
-  'bridges', 'sdlc_tasks', 'code_edges', 'assets', 'generation_jobs'
+  'bridges', 'sdlc_tasks', 'sdlc_contracts', 'code_edges', 'assets', 'generation_jobs'
 ];
 
 // Kept in sync with CORE_SCHEMA_DDL (`agents`) in src/schema_ddl.ts so older
@@ -466,6 +466,10 @@ function _applyCoreColumnAndIndexMigrations(conn: DbSchemaConnection, ftsSupport
     CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_session ON sdlc_tasks(session_id);
     CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_client ON sdlc_tasks(client);
     CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_updated ON sdlc_tasks(updated_at);
+    CREATE INDEX IF NOT EXISTS idx_sdlc_contracts_task ON sdlc_contracts(task_id);
+    CREATE INDEX IF NOT EXISTS idx_sdlc_contracts_session ON sdlc_contracts(session_id);
+    CREATE INDEX IF NOT EXISTS idx_sdlc_contracts_client ON sdlc_contracts(client);
+    CREATE INDEX IF NOT EXISTS idx_sdlc_contracts_type ON sdlc_contracts(record_type);
     CREATE INDEX IF NOT EXISTS idx_active_sessions_ws ON active_sessions(workspace_root);
     CREATE INDEX IF NOT EXISTS idx_active_sessions_client ON active_sessions(client);
     CREATE INDEX IF NOT EXISTS idx_active_sessions_last_active ON active_sessions(last_active_at);
@@ -618,7 +622,7 @@ function validateCanonicalSchema(conn: DbSchemaConnection): { valid: boolean; er
 
     const requiredTables = [
       'skills', 'skill_chunks', 'tool_calls', 'active_sessions',
-      'provider_usage', 'agents', 'bridges', 'projects', 'sdlc_tasks', 'persona_memories',
+      'provider_usage', 'agents', 'bridges', 'projects', 'sdlc_tasks', 'sdlc_contracts', 'persona_memories',
       'memory_audit_events', 'memory_relations', 'telegram_config', 'webhooks', 'prompt_queue',
       'telegram_session_targets', 'schema_migrations', 'generation_jobs', 'assets',
       'asset_files', 'validation_results', 'llm_requests_3d',

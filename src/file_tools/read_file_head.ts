@@ -31,6 +31,9 @@ export interface ReadFileHeadArgs {
 
 export interface ReadFileHeadResult {
   path: string;
+  exists: boolean;
+  not_found: boolean;
+  is_directory?: boolean;
   max_lines: number;
   line_count: number;
   total_lines: number;
@@ -39,7 +42,31 @@ export interface ReadFileHeadResult {
   next_range: [number, number] | null;
   remaining_lines: number;
   truncated: boolean;
+  hint?: string;
   text: string;
+}
+
+function _emptyHeadResult(
+  filePath: string,
+  maxLines: number,
+  opts: { exists: boolean; notFound: boolean; isDirectory?: boolean; hint: string }
+): ReadFileHeadResult {
+  return {
+    path: filePath,
+    exists: opts.exists,
+    not_found: opts.notFound,
+    ...(opts.isDirectory ? { is_directory: true } : {}),
+    max_lines: maxLines,
+    line_count: 0,
+    total_lines: 0,
+    returned_range: [0, 0],
+    complete: true,
+    next_range: null,
+    remaining_lines: 0,
+    truncated: false,
+    hint: opts.hint,
+    text: ''
+  };
 }
 
 function readFileHead(args: ReadFileHeadArgs = {}): ReadFileHeadResult {
@@ -66,8 +93,29 @@ function readFileHead(args: ReadFileHeadArgs = {}): ReadFileHeadResult {
     throw new Error(`Refused: max_lines ${maxLines} exceeds cap ${MAX_LINES}`);
   }
 
-  if (!fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-    throw new Error(`File not found: ${filePath}`);
+  if (!fs.existsSync(filePath)) {
+    return _emptyHeadResult(filePath, maxLines, {
+      exists: false,
+      notFound: true,
+      hint: common.buildMissingPathHint(filePath, 'file', args.workspace, args.dev_root)
+    });
+  }
+
+  const stat = fs.statSync(filePath);
+  if (stat.isDirectory()) {
+    return _emptyHeadResult(filePath, maxLines, {
+      exists: true,
+      notFound: false,
+      isDirectory: true,
+      hint: common.buildNotDirectoryHint(filePath)
+    });
+  }
+  if (!stat.isFile()) {
+    return _emptyHeadResult(filePath, maxLines, {
+      exists: false,
+      notFound: true,
+      hint: common.buildMissingPathHint(filePath, 'file', args.workspace, args.dev_root)
+    });
   }
 
   const content = fs.readFileSync(filePath, 'utf8');
@@ -99,6 +147,8 @@ function readFileHead(args: ReadFileHeadArgs = {}): ReadFileHeadResult {
 
   return {
     path: filePath,
+    exists: true,
+    not_found: false,
     max_lines: maxLines,
     line_count: linesOut.length,
     total_lines: totalLines,

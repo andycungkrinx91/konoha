@@ -6,6 +6,7 @@
 
 import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
 import type SanninRouterMod = require('./sannin_router');
+import { swallow } from '../swallowed_error';
 
 export interface TodoItemShape {
   id: string;
@@ -314,24 +315,42 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     route, invocationMode, directSubagent, loadStatus, saveStatus, initAdvisor
   } = ctx;
   try {
-    sdlcManager.createTask({
-      id: taskId,
-      description: effPrompt,
-      status: (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready) ? 'blocked' : 'in_progress',
-      dor_result: dorResult,
-      evidence: {
-        execution_track: executionTrack,
-        flow_hash: flowHash,
-        routed_skills: routedSkills,
-        active_skills: routedSkills,
-        route_mode: route ? route.mode : undefined,
-        invocation_mode: invocationMode,
-        direct_subagent: directSubagent || undefined
-      },
-      project_path: resolvedProjPath,
-      session_id: resolvedSessionId,
-      client: actClient
-    });
+    const existingTask = sdlcManager.getTask(taskId);
+    const nextEvidence = {
+      ...(existingTask && existingTask.evidence && typeof existingTask.evidence === 'object' ? existingTask.evidence : {}),
+      execution_track: executionTrack,
+      flow_hash: flowHash,
+      routed_skills: routedSkills,
+      active_skills: routedSkills,
+      route_mode: route ? route.mode : undefined,
+      invocation_mode: invocationMode,
+      direct_subagent: directSubagent || undefined
+    };
+    const nextStatus = (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready)
+      ? 'blocked'
+      : (existingTask && existingTask.status ? existingTask.status : 'in_progress');
+    if (existingTask) {
+      sdlcManager.updateTask(taskId, {
+        description: effPrompt || existingTask.description,
+        status: nextStatus,
+        dor_result: dorResult,
+        evidence: nextEvidence,
+        project_path: resolvedProjPath || existingTask.project_path,
+        session_id: resolvedSessionId || existingTask.session_id,
+        client: actClient || existingTask.client
+      });
+    } else {
+      sdlcManager.createTask({
+        id: taskId,
+        description: effPrompt,
+        status: nextStatus,
+        dor_result: dorResult,
+        evidence: nextEvidence,
+        project_path: resolvedProjPath,
+        session_id: resolvedSessionId,
+        client: actClient
+      });
+    }
     const st = loadStatus(resolvedTaskDir);
     st.task_id = taskId;
     st.prompt = effPrompt;
@@ -340,14 +359,14 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     if (directSubagent) st.direct_subagent = directSubagent.replace(/_/g, '-');
     st.session_id = resolvedSessionId;
     st.project_path = resolvedProjPath;
-    st.client = actClient;
+    if (actClient && actClient !== 'unattributed' && actClient !== 'unknown') st.client = actClient;
     st.route_mode = route ? route.mode : undefined;
     st.hitl_mode = (sdlcConfig && sdlcConfig.hitl_mode) || 'enabled';
     st.flow_hash = flowHash;
     st.routed_skills = routedSkills;
     initAdvisor({ client: actClient, status: st, goal: effPrompt, todos: (st.tasks as TodoItemShape[]) || [] });
     saveStatus(resolvedTaskDir, st);
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'workflow_sannin_dispatch.recordSanninTaskStatusAndFlow'); }
 
   const personaMemory = require('../persona_memory') as {
     recordFlowSkill: (fh: string, sk: string, tid: string, sid: string, pp: string) => void;

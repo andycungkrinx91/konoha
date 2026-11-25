@@ -98,11 +98,18 @@ async function run() {
       assert.strictEqual(info.is_probably_text, true);
       assert.strictEqual(info.line_count, 2);
       assert.strictEqual(fileInfoMod.fileInfo({ path: path.join(tmpDir, 'binary.dat'), workspace: tmpDir }).line_count, null);
-      assert.throws(() => fileInfoMod.fileInfo({ path: path.join(tmpDir, 'missing.ts'), workspace: tmpDir }), /File not found/);
+      const missingInfo = fileInfoMod.fileInfo({ path: path.join(tmpDir, 'missing.ts'), workspace: tmpDir });
+      assert.strictEqual(missingInfo.exists, false);
+      assert.strictEqual(missingInfo.not_found, true);
+      assert.ok(missingInfo.hint && missingInfo.hint.includes('find_files_clean'));
 
       const found = findFilesMod.findFilesClean({ dir: tmpDir, pattern: '*.ts', workspace: tmpDir });
       assert.deepStrictEqual(found.files, ['sample.ts']);
-      assert.throws(() => findFilesMod.findFilesClean({ dir: path.join(tmpDir, 'no-dir'), workspace: tmpDir }), /Directory not found/);
+      const missingDir = findFilesMod.findFilesClean({ dir: path.join(tmpDir, 'no-dir'), workspace: tmpDir });
+      assert.strictEqual(missingDir.exists, false);
+      assert.strictEqual(missingDir.not_found, true);
+      assert.deepStrictEqual(missingDir.files, []);
+      assert.ok(missingDir.hint && missingDir.hint.includes('find_files_clean'));
 
       const head = readHeadMod.readFileHead({ path: path.join(tmpDir, 'sample.ts'), max_lines: 1, workspace: tmpDir });
       assert.strictEqual(head.line_count, 1);
@@ -130,7 +137,10 @@ async function run() {
       const fileStruct = structMod.getFileStructure({ path: path.join(tmpDir, 'sample.ts'), workspace: tmpDir });
       assert.strictEqual(fileStruct.is_directory, false);
       assert.strictEqual(fileStruct.symbols.length, 1);
-      assert.throws(() => structMod.getFileStructure({ path: path.join(tmpDir, 'missing.ts'), workspace: tmpDir }), /Path not found/);
+      const missingStruct = structMod.getFileStructure({ path: path.join(tmpDir, 'missing.ts'), workspace: tmpDir });
+      assert.strictEqual(missingStruct.exists, false);
+      assert.strictEqual(missingStruct.not_found, true);
+      assert.ok(missingStruct.hint && missingStruct.hint.includes('find_files_clean'));
     });
 
     // code_intel/ddl

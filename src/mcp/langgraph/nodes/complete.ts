@@ -24,7 +24,7 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
   const taskDir = state.taskDir || '';
   const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
   const statusTaskId = typeof status.task_id === 'string' ? status.task_id : '';
-  const rootId = process.env.KONOHA_TASK_ID || state.threadId || statusTaskId || path.basename(taskDir);
+  const rootId = statusTaskId || path.basename(taskDir) || process.env.KONOHA_TASK_ID || state.threadId;
 
   status.phase = 'done';
   const clientStr = state.client || (typeof status.client === 'string' ? status.client : '');
@@ -51,11 +51,17 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
     // optional db update
   }
 
+  const confidence = typeof status.confidence === 'number' ? status.confidence : undefined;
+  const aiSlopFindings = typeof status.ai_slop_findings === 'number' ? status.ai_slop_findings : undefined;
+  const akatsukiGate = status.akatsuki_gate || status.akatsuki_final_gate || undefined;
   const finalOutput = {
     status: 'completed',
     phase: 'done',
     task_id: rootId,
     task_dir: taskDir,
+    ...(confidence !== undefined ? { confidence } : {}),
+    ...(aiSlopFindings !== undefined ? { ai_slop_findings: aiSlopFindings } : {}),
+    ...(akatsukiGate !== undefined ? { akatsuki_gate: akatsukiGate } : {}),
     tokens_used: state.tokensUsed || 0,
     turn_tokens_used: state.turnTokensUsed || 0,
     remediation_cycles: state.remediationCount,
@@ -69,6 +75,9 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
   const payload = {
     status,
     phase: 'done',
+    ...(confidence !== undefined ? { confidence } : {}),
+    ...(akatsukiGate !== undefined ? { akatsuki_gate: akatsukiGate } : {}),
+    report: finalOutput.report,
     todos: todoSync.todos,
     walkthrough_steps: todoSync.walkthrough_steps,
     client_todo_directive: todoSync.client_todo_directive,

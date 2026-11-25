@@ -115,7 +115,7 @@ const WRITE_TOOLS = new Set([
   'replace_file_content', 'multi_replace_file_content', 'write_to_file'
 ]);
 
-const RETIRED_IPC_FILES = new Set(['prompt.md', 'delegate.md', 'delegated.md', 'result.md']);
+const RETIRED_IPC_FILES = new Set(['prompt.md', 'delegate.md', 'delegated.md', 'result.md', 'plan.md', 'finding.md', 'findings.md']);
 const RETIRED_MCP_TOOLS = new Set(['build_with_image_design', 'find_skills']);
 const BINARY_READ_EXTENSIONS = new Set([
   '.png', '.jpg', '.jpeg', '.webp', '.gif', '.ico', '.bmp',
@@ -331,7 +331,7 @@ function _denyResult(harness: string, repoRoot: string | null, code: string, rea
 const GUARDRAIL_REMEDIATION: Readonly<Record<string, string>> = Object.freeze({
   KONOHA_MCP_REQUIRED_READ: 'konoha:read_file_range, konoha:read_file_head, or konoha:file_info',
   KONOHA_MCP_REQUIRED_SEARCH: 'konoha:code_search, konoha:code_symbol, konoha:code_impact, or konoha:token_efficient_grep',
-  KONOHA_MCP_REQUIRED_DISCOVERY: 'konoha:find_files_clean',
+  KONOHA_MCP_REQUIRED_DISCOVERY: 'konoha:find_files_clean (on workspace root dir="." or parent directory)',
   KONOHA_MCP_REQUIRED_STRUCTURE: 'konoha:get_file_structure or konoha:code_symbol',
   READ_ONLY_AGENT_WRITE_DENIED: 'hand the write to a write-capable agent such as @anbu or @jonin',
   RETIRED_LEGACY_IPC: 'JSONL transcripts and structured MCP tool arguments',
@@ -436,7 +436,7 @@ function _evaluateProjectMcpGuardrailRaw(payload: GuardrailPayload = {}, options
       harness,
       scope.repoRoot,
       'KONOHA_MCP_REQUIRED_SEARCH',
-      `[${harness}] Raw search "${toolName}" is rejected in the Konoha repository. Use konoha:code_search, konoha:code_symbol, konoha:code_impact, or konoha:token_efficient_grep.`
+      `[${harness}] Raw search "${toolName}" is rejected in the Konoha repository. Use konoha:code_search, konoha:code_symbol, konoha:code_impact, or konoha:token_efficient_grep (or konoha:find_files_clean on workspace root when probing files).`
     );
   }
 
@@ -445,7 +445,7 @@ function _evaluateProjectMcpGuardrailRaw(payload: GuardrailPayload = {}, options
       harness,
       scope.repoRoot,
       'KONOHA_MCP_REQUIRED_DISCOVERY',
-      `[${harness}] Raw file/dir discovery "${toolName}" is rejected in the Konoha repository. Use konoha:find_files_clean.`
+      `[${harness}] Raw file/dir discovery "${toolName}" is rejected in the Konoha repository. Call konoha:find_files_clean on the workspace root (dir=".") or parent directory.`
     );
   }
 

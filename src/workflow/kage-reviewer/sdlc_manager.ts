@@ -6,6 +6,7 @@
 import * as path from 'path';
 import db = require('../../db');
 import personaMemory = require('../../persona_memory');
+import * as contractStore from './sdlc_contract_store';
 import { getConfigValue } from '../../config_access';
 import {
   checkReadiness,
@@ -19,11 +20,7 @@ type ClientDetectionMod = typeof import('../../client_detection');
 type RuntimeStateMod = typeof import('../../runtime_state');
 type DbOrPath = string | null;
 
-export interface TaskScope {
-  sessionId?: string | null;
-  client?: string | null;
-  projectPath?: string | null;
-}
+export interface TaskScope { sessionId?: string | null; client?: string | null; projectPath?: string | null; }
 
 export interface TaskDataInput {
   id?: string;
@@ -74,33 +71,27 @@ const GateLevel = Object.freeze({
 function getDbConn(dbPath: DbOrPath = null): Database {
   const conn = db.getConnection(dbPath);
   try {
+    contractStore.ensureContractsTable(conn);
     conn.exec(`
       CREATE TABLE IF NOT EXISTS sdlc_tasks (
-        id TEXT PRIMARY KEY,
-        description TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'draft',
-        dor_result TEXT DEFAULT '{}',
-        review_mode TEXT DEFAULT 'self',
-        evidence TEXT DEFAULT '{}',
-        slop_result TEXT DEFAULT '{}',
-        slop_cycles INTEGER DEFAULT 0,
-        project_path TEXT DEFAULT '',
-        session_id TEXT DEFAULT '',
-        client TEXT DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
+        id TEXT PRIMARY KEY, description TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'draft',
+        dor_result TEXT DEFAULT '{}', review_mode TEXT DEFAULT 'self', evidence TEXT DEFAULT '{}',
+        slop_result TEXT DEFAULT '{}', slop_cycles INTEGER DEFAULT 0, project_path TEXT DEFAULT '',
+        session_id TEXT DEFAULT '', client TEXT DEFAULT '', created_at TEXT NOT NULL, updated_at TEXT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_status ON sdlc_tasks(status);
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_project ON sdlc_tasks(project_path);
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_session ON sdlc_tasks(session_id);
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_client ON sdlc_tasks(client);
     `);
-    try { conn.exec("ALTER TABLE sdlc_tasks ADD COLUMN session_id TEXT DEFAULT '';"); } catch (_) { /* column exists */ }
-    try { conn.exec("ALTER TABLE sdlc_tasks ADD COLUMN client TEXT DEFAULT '';"); } catch (_) { /* column exists */ }
-    try { conn.exec("ALTER TABLE projects ADD COLUMN hitl_mode TEXT DEFAULT 'enabled';"); } catch (_) { /* column exists */ }
-    try { conn.exec("ALTER TABLE projects ADD COLUMN advisor_mode TEXT DEFAULT 'realtime-idle';"); } catch (_) { /* column exists */ }
-    try { conn.exec('ALTER TABLE projects ADD COLUMN advisor_max_tokens INTEGER DEFAULT 8192;'); } catch (_) { /* column exists */ }
-    try { conn.exec('ALTER TABLE projects ADD COLUMN agent_input_token_quota INTEGER DEFAULT 100000;'); } catch (_) { /* column exists */ }
+    for (const s of [
+      "ALTER TABLE sdlc_tasks ADD COLUMN session_id TEXT DEFAULT '';",
+      "ALTER TABLE sdlc_tasks ADD COLUMN client TEXT DEFAULT '';",
+      "ALTER TABLE projects ADD COLUMN hitl_mode TEXT DEFAULT 'enabled';",
+      "ALTER TABLE projects ADD COLUMN advisor_mode TEXT DEFAULT 'realtime-idle';",
+      "ALTER TABLE projects ADD COLUMN advisor_max_tokens INTEGER DEFAULT 8192;",
+      "ALTER TABLE projects ADD COLUMN agent_input_token_quota INTEGER DEFAULT 100000;"
+    ]) { try { conn.exec(s); } catch (_) { /* column exists */ } }
   } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
   return conn;
 }
@@ -197,6 +188,13 @@ function createTask(data: TaskDataInput = {}, dbPath: DbOrPath = null): SdlcTask
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
     stmt.run(id, description, status, dorResult, reviewMode, evidence, slopResult, slopCycles, projectPath, sessionId, client, now, now);
+    contractStore.recordContract({
+      task_id: id,
+      session_id: sessionId,
+      client,
+      record_type: 'task_created',
+      payload: { description, status, project_path: projectPath }
+    }, dbPath);
     return getTask(id, dbPath);
   } finally {
     try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
@@ -400,6 +398,18 @@ function updateTask(
     values.push(id);
 
     conn.prepare(`UPDATE sdlc_tasks SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+    if (updates.status !== undefined || updates.evidence !== undefined) {
+      contractStore.recordContract({
+        task_id: id,
+        session_id: updates.session_id || String(existing.session_id || ''),
+        client: updates.client || String(existing.client || ''),
+        record_type: updates.status ? `status_${updates.status}` : 'task_updated',
+        payload: {
+          status: updates.status || existing.status,
+          evidence: updates.evidence !== undefined ? updates.evidence : safeJsonParse(existing.evidence, {})
+        }
+      }, dbPath);
+    }
     return getTask(id, dbPath);
   } finally {
     try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
@@ -666,26 +676,23 @@ function hasExplicitHitlEnabled(projectPath: string | null | undefined, dbPath: 
   }
 }
 
+function resumeTask(taskId: string, scope: TaskScope | null = null, dbPath: DbOrPath = null): SdlcTaskRecord | null {
+  const task = getTask(taskId, dbPath, scope);
+  if (!task) return null;
+  const now = new Date().toISOString();
+  const ev = { ...task.evidence, last_heartbeat_at: now, resumed_at: now };
+  updateTask(taskId, { evidence: ev }, dbPath, scope);
+  return getTask(taskId, dbPath, scope);
+}
+
+const { recordContract, getContracts, getLatestContract, writePlanContract, getLatestPlanFromContract, writeFinalReportContract } = contractStore;
+
 export {
-  GateLevel,
-  generateTaskId,
-  createTask,
-  getTask,
-  listTasks,
-  updateTask,
-  deleteTask,
-  deleteTasks,
-  clearTasks,
-  recordEvidence,
-  recordSlopResult,
-  getProjectSdlcConfig,
-  setProjectSdlcConfig,
-  hasExplicitHitlEnabled,
-  checkReadiness,
-  detectReviewIndependence,
-  evaluateAntiSlopDeliveryGate,
-  generateSlopFixTask,
-  reconcileStaleTasks,
-  restartTask,
-  safeJsonParse
+  GateLevel, generateTaskId, createTask, getTask, listTasks, updateTask,
+  deleteTask, deleteTasks, clearTasks, recordEvidence, recordSlopResult,
+  getProjectSdlcConfig, setProjectSdlcConfig, hasExplicitHitlEnabled,
+  checkReadiness, detectReviewIndependence, evaluateAntiSlopDeliveryGate,
+  generateSlopFixTask, reconcileStaleTasks, restartTask, resumeTask,
+  safeJsonParse, recordContract, getContracts, getLatestContract,
+  writePlanContract, getLatestPlanFromContract, writeFinalReportContract
 };

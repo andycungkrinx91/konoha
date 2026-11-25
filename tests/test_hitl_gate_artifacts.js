@@ -30,41 +30,47 @@ try {
   const planText = '- [anbu]: Build checkout API\n- [jonin]: Build checkout form\n';
 
   const gate1 = JSON.parse(buildGate1Prompt({ tasks: [], plan: planText }, dir, 'root-1', planText));
-  const planPath = path.join(fs.realpathSync(dir), 'plan.md');
-  assert.ok(fs.existsSync(planPath), 'Gate 1 must write plan.md into the task dir');
-  assert.strictEqual(fs.readFileSync(planPath, 'utf8'), planText, 'plan.md must hold the full plan, not a summary');
+  const planPath = path.join(fs.realpathSync(dir), 'contract.jsonl');
+  assert.ok(fs.existsSync(planPath), 'Gate 1 must write contract.jsonl into the task dir');
+  assert.ok(!fs.existsSync(path.join(dir, 'plan.md')), 'legacy plan.md must not be created');
+  const parsedRecords = fs.readFileSync(planPath, 'utf8').trim().split('\n').map(JSON.parse);
+  const latestPlan = parsedRecords.reverse().find((r) => r.record_type === 'plan');
+  assert.strictEqual(latestPlan && latestPlan.content, planText, 'contract.jsonl must hold the full plan, not a summary');
   assert.strictEqual(gate1.plan_path, planPath, 'Gate 1 payload must expose the artifact path');
   assert.ok(gate1.message.includes(planPath), 'Gate 1 message must name the artifact path');
   assert.ok(gate1.message.includes('- [anbu]: Build checkout API'), 'Gate 1 message must show the plan body');
-  console.log('  ✓ Gate 1 writes plan.md and shows it to the approver');
+  console.log('  ✓ Gate 1 writes contract.jsonl and shows it to the approver');
 
   // A second Gate 1 (regenerate) must overwrite, not append or resurrect stale text.
   const refined = '- [anbu]: Build checkout API with rate limiting\n';
   buildGate1Prompt({ tasks: [], plan: refined }, dir, 'root-1', refined);
-  assert.strictEqual(fs.readFileSync(planPath, 'utf8'), refined, 'regeneration must replace plan.md');
+  const parsedRecords2 = fs.readFileSync(planPath, 'utf8').trim().split('\n').map(JSON.parse);
+  const latestRefined = parsedRecords2.reverse().find((r) => r.record_type === 'plan');
+  assert.strictEqual(latestRefined && latestRefined.content, refined, 'regeneration must update plan in contract.jsonl');
   console.log('  ✓ Gate 1 regeneration replaces the artifact');
 
-  // A symlinked plan.md must never be followed (task dirs are shared with clients).
+  // A symlinked contract.jsonl must never be followed (task dirs are shared with clients).
   const escapeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_escape_'));
   const victim = path.join(escapeDir, 'victim.md');
   fs.writeFileSync(victim, 'ORIGINAL', 'utf8');
-  fs.rmSync(path.join(dir, 'plan.md'), { force: true });
-  fs.symlinkSync(victim, path.join(dir, 'plan.md'));
+  fs.rmSync(path.join(dir, 'contract.jsonl'), { force: true });
+  fs.symlinkSync(victim, path.join(dir, 'contract.jsonl'));
   const gate1Sym = JSON.parse(buildGate1Prompt({ tasks: [], plan: refined }, dir, 'root-1', refined));
-  assert.strictEqual(fs.readFileSync(victim, 'utf8'), 'ORIGINAL', 'a symlinked plan.md must not be written through');
+  assert.strictEqual(fs.readFileSync(victim, 'utf8'), 'ORIGINAL', 'a symlinked contract.jsonl must not be written through');
   assert.strictEqual(gate1Sym.plan_path, null, 'symlinked artifact must be skipped, not reported as written');
   assert.ok(gate1Sym.message.includes(refined.trim()), 'the plan body must still reach the approver');
   fs.rmSync(escapeDir, { recursive: true, force: true });
-  fs.unlinkSync(path.join(dir, 'plan.md'));
-  console.log('  ✓ symlinked plan.md is refused without losing the plan from the message');
+  fs.unlinkSync(path.join(dir, 'contract.jsonl'));
+  console.log('  ✓ symlinked contract.jsonl is refused without losing the plan from the message');
 
   // A task dir that does not exist yet is legitimate (fresh task): create it and
   // write inside it, never next to the process cwd.
   const missingDir = path.join(dir, 'fresh-task');
   const gate1Missing = JSON.parse(buildGate1Prompt({ tasks: [], plan: refined }, missingDir, 'root-1', refined));
-  assert.strictEqual(gate1Missing.plan_path, path.join(fs.realpathSync(missingDir), 'plan.md'), 'a fresh task dir must receive plan.md');
-  assert.strictEqual(fs.readFileSync(gate1Missing.plan_path, 'utf8'), refined);
-  console.log('  ✓ missing task dir is created and receives plan.md');
+  assert.strictEqual(gate1Missing.plan_path, path.join(fs.realpathSync(missingDir), 'contract.jsonl'), 'a fresh task dir must receive contract.jsonl');
+  const missingRecs = fs.readFileSync(gate1Missing.plan_path, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.strictEqual(missingRecs.reverse().find((r) => r.record_type === 'plan').content, refined);
+  console.log('  ✓ missing task dir is created and receives contract.jsonl');
 
   // A dangling directory symlink must not be traversed: mkdir -p would either
   // create the escape target or throw, so the artifact is skipped instead.
@@ -75,20 +81,20 @@ try {
   assert.strictEqual(gate1Dangling.plan_path, null, 'a dangling task dir must skip the artifact, not report a path');
   assert.strictEqual(fs.existsSync(danglingTarget), false, 'a dangling task dir must not create its escape target');
   assert.ok(gate1Dangling.message.includes(refined.trim()), 'the plan body must still reach the approver');
-  console.log('  ✓ dangling task dir is not traversed to write plan.md');
+  console.log('  ✓ dangling task dir is not traversed to write contract.jsonl');
 
-  // A dangling plan.md symlink has no lstat-visible target, so a path-based
+  // A dangling contract.jsonl symlink has no lstat-visible target, so a path-based
   // existsSync() check would see "absent" and write through it. O_NOFOLLOW
   // refuses at open instead.
   const orphanTarget = path.join(dir, 'absent-target.md');
-  fs.rmSync(path.join(dir, 'plan.md'), { force: true });
-  fs.symlinkSync(orphanTarget, path.join(dir, 'plan.md'));
+  fs.rmSync(path.join(dir, 'contract.jsonl'), { force: true });
+  fs.symlinkSync(orphanTarget, path.join(dir, 'contract.jsonl'));
   const gate1Orphan = JSON.parse(buildGate1Prompt({ tasks: [], plan: refined }, dir, 'root-1', refined));
-  assert.strictEqual(gate1Orphan.plan_path, null, 'a dangling plan.md symlink must be refused');
-  assert.strictEqual(fs.existsSync(orphanTarget), false, 'a dangling plan.md symlink must not materialize its target');
+  assert.strictEqual(gate1Orphan.plan_path, null, 'a dangling contract.jsonl symlink must be refused');
+  assert.strictEqual(fs.existsSync(orphanTarget), false, 'a dangling contract.jsonl symlink must not materialize its target');
   assert.ok(gate1Orphan.message.includes(refined.trim()), 'the plan body must still reach the approver');
-  fs.unlinkSync(path.join(dir, 'plan.md'));
-  console.log('  ✓ dangling plan.md symlink is refused');
+  fs.unlinkSync(path.join(dir, 'contract.jsonl'));
+  console.log('  ✓ dangling contract.jsonl symlink is refused');
 
   // Race: plan.md is a regular file at lstat time and becomes a symlink to an
   // outside file before the open. Opening by path is unavoidable there, so the
@@ -96,7 +102,7 @@ try {
   const raceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_race_'));
   const raceVictim = path.join(raceDir, 'victim.md');
   fs.writeFileSync(raceVictim, 'ORIGINAL', 'utf8');
-  fs.writeFileSync(path.join(dir, 'plan.md'), '- [anbu]: stale plan\n', 'utf8');
+  fs.writeFileSync(path.join(dir, 'contract.jsonl'), '- [anbu]: stale plan\n', 'utf8');
   const realOpenSync = fs.openSync;
   let swapped = false;
   fs.openSync = function patchedOpenSync(target, flags, mode) {
@@ -121,8 +127,8 @@ try {
   // Same race with O_NOFOLLOW stripped from the open, which is what a Windows
   // kernel does: the open follows the link, so the inode comparison is the only
   // defence left and must still refuse.
-  fs.unlinkSync(path.join(dir, 'plan.md'));
-  fs.writeFileSync(path.join(dir, 'plan.md'), '- [anbu]: stale plan\n', 'utf8');
+  fs.unlinkSync(path.join(dir, 'contract.jsonl'));
+  fs.writeFileSync(path.join(dir, 'contract.jsonl'), '- [anbu]: stale plan\n', 'utf8');
   let swappedPortable = false;
   fs.openSync = function patchedPortableOpenSync(target, flags, mode) {
     if (typeof flags === 'number' && (flags & fs.constants.O_CREAT) === 0) {
@@ -145,7 +151,7 @@ try {
   assert.strictEqual(fs.readFileSync(raceVictim, 'utf8'), 'ORIGINAL', 'a raced symlink must never be written through without O_NOFOLLOW');
   assert.strictEqual(gate1PortableRace.plan_path, null, 'inode mismatch must refuse the write where O_NOFOLLOW is unsupported');
   fs.rmSync(raceDir, { recursive: true, force: true });
-  fs.rmSync(path.join(dir, 'plan.md'), { force: true });
+  fs.rmSync(path.join(dir, 'contract.jsonl'), { force: true });
   console.log('  ✓ symlink swapped mid-open is refused, with and without O_NOFOLLOW');
 
   // Windows has no O_NOFOLLOW, so this branch decides whether Gate 1 can ever
@@ -183,8 +189,8 @@ try {
   assert.strictEqual(fs.statSync(linkVictim).nlink, 2, 'the fixture must really be a hard link');
   assert.strictEqual(fs.statSync(planPath).ino, fs.statSync(linkVictim).ino, 'both names must share one inode');
   const gate1Link = JSON.parse(buildGate1Prompt({ tasks: [], plan: refined }, dir, 'root-1', refined));
-  assert.strictEqual(gate1Link.plan_path, null, 'a hard-linked plan.md must be refused');
-  assert.ok(fs.readFileSync(linkVictim).equals(Buffer.from(victimBytes)), 'a hard-linked plan.md must not be written through');
+  assert.strictEqual(gate1Link.plan_path, null, 'a hard-linked contract.jsonl must be refused');
+  assert.ok(fs.readFileSync(linkVictim).equals(Buffer.from(victimBytes)), 'a hard-linked contract.jsonl must not be written through');
   assert.strictEqual(fs.statSync(linkVictim).size, victimBytes.length, 'the external file must keep its original size');
   assert.ok(gate1Link.message.includes(refined.trim()), 'the plan body must still reach the approver');
 
@@ -197,7 +203,7 @@ try {
   // the new text goes to a fresh inode and is renamed over the name, so even a
   // write that skipped inspection cannot reach the other name.
   _replacePlanArtifact(planPath, refined);
-  assert.strictEqual(fs.readFileSync(planPath, 'utf8'), refined, 'the replace path must still update plan.md');
+  assert.strictEqual(fs.readFileSync(planPath, 'utf8'), refined, 'the replace path must still update contract.jsonl');
   assert.ok(fs.readFileSync(linkVictim).equals(Buffer.from(victimBytes)), 'replacing a hard-linked artifact must not touch the other name');
   assert.strictEqual(fs.statSync(linkVictim).nlink, 1, 'replacing the artifact must detach it from the external file');
   fs.rmSync(planPath, { force: true });
@@ -208,10 +214,11 @@ try {
   assert.strictEqual(fs.statSync(linkVictim).nlink, 1, 'the victim must be back to a single name before regeneration');
   const gate1Unlinked = JSON.parse(buildGate1Prompt({ tasks: [], plan: refined }, dir, 'root-1', refined));
   assert.strictEqual(gate1Unlinked.plan_path, planPath, 'a singly linked artifact must stay writable');
-  assert.strictEqual(fs.readFileSync(planPath, 'utf8'), refined, 'regeneration must still replace the artifact');
+  const unlinkedRecs = fs.readFileSync(planPath, 'utf8').trim().split('\n').map(JSON.parse);
+  assert.strictEqual(unlinkedRecs.reverse().find((r) => r.record_type === 'plan').content, refined);
   assert.ok(fs.readFileSync(linkVictim).equals(Buffer.from(victimBytes)), 'the external file must survive both the refusal and the later write');
   fs.rmSync(linkDir, { recursive: true, force: true });
-  console.log('  ✓ hard-linked plan.md is refused and never writes through to the other name');
+  console.log('  ✓ hard-linked contract.jsonl is refused and never writes through to the other name');
 
   // Artifact persistence is advisory: if the task dir cannot be created, Gate 1
   // must still produce an approvable prompt carrying the plan inline.
@@ -265,6 +272,23 @@ try {
     assert.strictEqual(replay.interactive_prompt.plan, planBody.trim(), 'the interactive payload must carry the plan');
     assert.strictEqual(replay.interactive_prompt.plan_path, replay.plan_path, 'the interactive payload must carry the path');
     console.log('  ✓ Gate 1 re-renders path, content and sections from plan.md');
+
+    const jsonlReplayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_jsonl_replay_'));
+    try {
+      const contractStore = require('../src/workflow/kage-reviewer/sdlc_contract_store');
+      contractStore.writeContractJsonlRecord(jsonlReplayDir, {
+        record_type: 'plan',
+        content: planBody,
+        task_id: 'root-jsonl'
+      });
+      const replayJsonl = JSON.parse(buildGate1Prompt({ tasks: [] }, jsonlReplayDir, 'root-jsonl'));
+      assert.ok(replayJsonl.plan_path);
+      assert.strictEqual(replayJsonl.plan, planBody.trim());
+      assert.strictEqual(replayJsonl.interactive_prompt.plan_source, 'contract.jsonl');
+      console.log('  ✓ Gate 1 re-renders path, content and sections from contract.jsonl');
+    } finally {
+      fs.rmSync(jsonlReplayDir, { recursive: true, force: true });
+    }
 
     const barrenDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_barren_'));
     try {

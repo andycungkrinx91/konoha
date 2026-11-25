@@ -1,6 +1,5 @@
 'use strict';
 
-import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type NotifierMod = require('../telegram/notifier');
 import type * as SwallowedErrorMod from '../swallowed_error';
@@ -218,9 +217,18 @@ function writeFinalReport(params: {
     const shortRes = resText.length > 200 ? resText.slice(0, 200).trim() + '...' : (resText || 'Completed');
     report += `- **${t.id} / ${t.agent}**: ${t.task}\n  - Result: ${shortRes}\n\n`;
   }
-  const reportPath = path.join(resolvedTaskDir, 'final_report.md');
-  fs.writeFileSync(reportPath, report, 'utf8');
-  return reportPath;
+  const rootTaskId = (status as { task_id?: string }).task_id || path.basename(resolvedTaskDir) || process.env.KONOHA_TASK_ID || '';
+  const contractStore = require('../workflow/kage-reviewer/sdlc_contract_store');
+  const reportPath = contractStore.writeFinalReportContract(
+    resolvedTaskDir,
+    rootTaskId,
+    report,
+    {
+      sessionId: (status as { session_id?: string }).session_id || '',
+      client: (status as { client?: string }).client || ''
+    }
+  );
+  return reportPath || path.join(resolvedTaskDir, 'contract.jsonl');
 }
 
 function extractModifiedFiles(tasks?: WorkflowTaskLike[]): string[] {

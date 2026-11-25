@@ -88,10 +88,9 @@ function checkCommandGuardrails(command: unknown): GuardrailViolation | null {
     'Redact all secret values and never print, dump or commit them.';
 
   var REASON_READ_BYPASS =
-    'KONOHA RULE VIOLATION: Shell file reading is strictly forbidden (including rtk cat/grep). ' +
-    'Use the konoha MCP bounded file tools (read_file_head, read_file_range, file_info, ' +
-    'get_file_structure, find_files_clean, token_efficient_grep) or the konoha code_search ' +
-    'tool instead.';
+    'KONOHA RULE VIOLATION: Shell file reading is strictly forbidden (including rtk cat/grep/find/fd/rg/ls). ' +
+    'If a path is missing or unknown, call konoha.find_files_clean on the workspace root (dir=".") first, ' +
+    'or use read_file_head, read_file_range, file_info, get_file_structure, token_efficient_grep, or code_search instead.';
 
   var wholeCommandPatterns: Array<{ category: string; pattern: RegExp; reason: string }> = [
     { category: 'destructive', pattern: /\bmkfs(\.\w+)?\b/, reason: REASON_DESTRUCTIVE },

@@ -249,8 +249,9 @@ function formatGraphOutput(graphRes: any): any {
     ? graphRes.result
     : {};
 
-  const isComplete = graphRes.phase === 'done' || resultPayload.status === 'completed';
-  const isPaused = Boolean(graphRes.budgetExceeded || resultPayload.status === 'paused_budget_exceeded');
+  const hasPendingGate = Boolean(graphRes.hitlPending);
+  const isComplete = !hasPendingGate && (graphRes.phase === 'done' || resultPayload.status === 'completed');
+  const isPaused = Boolean(!hasPendingGate && (graphRes.budgetExceeded || resultPayload.status === 'paused_budget_exceeded'));
   const isError = Boolean(graphRes.error || resultPayload.status === 'error');
 
   const resumeNode = graphRes.resumeNode || resultPayload.resume_node || (graphRes.phase ? `node_${graphRes.phase}` : 'node_classify');
