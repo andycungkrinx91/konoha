@@ -57,24 +57,6 @@ const FILE_TOOLS = new Set(BOUNDED_FILE_TOOL_NAMES);
  */
 const { WORKFLOW_GRAPH_TOOLS, dispatchWorkflowGraphAsync: _dispatchWorkflowGraphAsync } = graphDispatch;
 
-
-function _wrapDeprecatedWarning(raw: unknown, oldName: string, newName: string): string {
-  try {
-    const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
-    if (typeof parsed === 'object' && parsed !== null) {
-      return JSON.stringify({
-        _warning: `${oldName} is deprecated and will be removed in a future release. Please use ${newName} instead.`,
-        deprecated: true,
-        replaced_by: newName,
-        ...parsed,
-      });
-    }
-  } catch (_) {
-    /* fallback to raw on parse error */
-  }
-  return raw as string;
-}
-
 /**
  * Konoha MCP Subsystem - Tool Dispatch Router
  * Extracted from server.js as part of modularization refactor (Phase 7)
@@ -129,7 +111,7 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
   // Sibling skill modules accept raw unknown args; keep the dispatch surface
   // typed while delegating per-arg validation to those modules.
   const opt = (v: unknown): string | null => (v === undefined || v === null ? null : String(v));
-  if (toolName === 'find_skill' || toolName === 'find_skills') {
+  if (toolName === 'find_skill') {
     let keyword: unknown = args.keyword || args.keywords || args.query || args.Query || '';
     if (Array.isArray(keyword)) keyword = keyword.join(' ');
     const { authorizeSkillAccess, authorizationDeniedResult } = require('../skill_authorization');
@@ -141,8 +123,7 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
     const compact = Boolean(args.compact);
     const taskId = opt(args.task_id || args.taskId);
     const flowHash = opt(args.flow_hash || args.flowHash);
-    const raw = findSkill(String(keyword), limit, agent, compact, taskId, flowHash);
-    return toolName === 'find_skills' ? _wrapDeprecatedWarning(raw, 'find_skills', 'find_skill') : raw;
+    return findSkill(String(keyword), limit, agent, compact, taskId, flowHash);
   }
   if (SKILL_READ_TOOLS.includes(toolName)) {
     const authz = require('../skill_authorization');
@@ -263,13 +244,12 @@ function _dispatchAgentDelegation(
 }
 
 function _dispatchWorkflowCore(toolName: string, args: AnyRec, agent: string): string | null {
-  if (toolName === 'build_with_image_design' || toolName === 'build_from_source') {
+  if (toolName === 'build_from_source') {
     const { name, source_dir, framework } = args;
     if (!name || !source_dir || !framework) {
       return JSON.stringify({ error: 'Missing required arguments: name, source_dir, and framework are all required.' });
     }
-    const raw = buildFromSource(name as string, source_dir as string, framework as string, agent, args.taste_dials);
-    return toolName === 'build_with_image_design' ? _wrapDeprecatedWarning(raw, 'build_with_image_design', 'build_from_source') : raw;
+    return buildFromSource(name as string, source_dir as string, framework as string, agent, args.taste_dials);
   }
   if (toolName === 'build_from_text') {
     const { name, description, framework } = args;

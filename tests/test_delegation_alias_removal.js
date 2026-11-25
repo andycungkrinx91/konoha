@@ -18,6 +18,8 @@ const os = require('os');
 const path = require('path');
 
 const DELEGATE_TOOLS = [
+  'find_skills',
+  'build_with_image_design',
   'delegate_to_sannin',
   'delegate_to_kage',
   'delegate_to_jonin',
@@ -38,7 +40,7 @@ for (const tool of DELEGATE_TOOLS) {
     `Tool ${tool} must NOT exist in mcp_tool_manifest.json`
   );
 }
-assert.strictEqual(manifest.tools.length, 60, `Manifest tools length must be exactly 60, got ${manifest.tools.length}`);
+assert.strictEqual(manifest.tools.length, 58, `Manifest tools length must be exactly 58, got ${manifest.tools.length}`);
 
 const fileToolsRouter = require('../src/file_tools_router');
 const liveSchemas = fileToolsRouter.listToolSchemas();
@@ -56,7 +58,7 @@ for (const tool of DELEGATE_TOOLS) {
 console.log('Testing 2: Unknown tool dispatch error via both paths...');
 const toolDispatch = require('../src/mcp/tool_dispatch');
 
-for (const tool of ['delegate_to_kage', 'delegate_to_anbu', 'delegated_to_jonin']) {
+for (const tool of ['find_skills', 'build_with_image_design', 'delegate_to_kage', 'delegate_to_anbu', 'delegated_to_jonin']) {
   // Path A: tool_dispatch.js (_executeToolInternal)
   const dispatchRes = JSON.parse(toolDispatch._executeToolInternal(tool, {}, 'kage'));
   assert.deepStrictEqual(

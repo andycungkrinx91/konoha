@@ -65,13 +65,13 @@ Reference instructions for project ops deployment.
     const initResp = await server.handleRequest(initReq);
     assert.ok(initResp.result, 'Expected result in initResp');
 
-    // Test find_skills alias in tools/call
+    // Test canonical find_skill in tools/call and verify deprecated find_skills is rejected
     const callReq = {
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
       params: {
-        name: 'find_skills',
+        name: 'find_skill',
         arguments: { keyword: 'test-project-ops' }
       }
     };
@@ -79,6 +79,17 @@ Reference instructions for project ops deployment.
     assert.ok(callResp.result, `Expected result in ${JSON.stringify(callResp)}`);
     const content = JSON.parse(callResp.result.content[0].text);
     assert.ok(content.found >= 1);
+
+    const removedAliasResp = await server.handleRequest({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'find_skills', arguments: { keyword: 'test-project-ops' } }
+    });
+    assert.ok(
+      removedAliasResp.error || (removedAliasResp.result && removedAliasResp.result.isError),
+      `Removed alias find_skills must be rejected, got ${JSON.stringify(removedAliasResp)}`
+    );
   });
 
   test('2. Synchronizes skills exclusively to ~/.agents/skills without polluting client directories', () => {

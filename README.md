@@ -27,7 +27,7 @@
 </p>
 
 <p align="center">
-  <a href="#mcp-tools-58-canonical-60-manifest-entries"><img src="https://img.shields.io/badge/MCP%20Tools-58%20Canonical-10b981?style=for-the-badge&logo=modelcontextprotocol&logoColor=white" alt="58 canonical MCP tools"></a>
+  <a href="#mcp-tools-58-canonical"><img src="https://img.shields.io/badge/MCP%20Tools-58%20Canonical-10b981?style=for-the-badge&logo=modelcontextprotocol&logoColor=white" alt="58 canonical MCP tools"></a>
   <a href="#ninja-specialist-team-9-agents"><img src="https://img.shields.io/badge/Agents-9%20Specialists-8b5cf6?style=for-the-badge&logo=langgraph&logoColor=white" alt="9 specialist agents"></a>
   <a href="#supported-coding-clients-8-clients"><img src="https://img.shields.io/badge/Clients-8%20Supported-0284c7?style=for-the-badge&logo=githubcopilot&logoColor=white" alt="8 supported clients"></a>
   <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Retrieval%20Savings-83--98%25%20bounded-9ece6a?style=for-the-badge&logo=speedtest&logoColor=white" alt="83-98 percent bounded retrieval savings"></a>
@@ -382,9 +382,9 @@ Konoha is an **MCP Tools Orchestrator**: subagent tools emit harness-native spaw
 - Text flows: [ALL-WORKFLOW-DIAGRAMS.md](docs/ALL-WORKFLOW-DIAGRAMS.md) (Mermaid) and the manifest at [docs/diagrams/README.md](docs/diagrams/README.md).
 - Deep dive: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (layers, data flows, query lifecycle).
 
-### MCP tools: 58 canonical, 60 manifest entries
+### MCP tools: 58 canonical
 
-`src/mcp_tool_manifest.json` lists 60 entries: 58 canonical tools plus 2 hidden aliases (`find_skills`, `build_with_image_design`, 0 tokens in `tools/list`).
+`src/mcp_tool_manifest.json` lists 58 entries: 58 canonical tools (with zero deprecated aliases).
 The unified `konoha` server exposes 58 canonical tools over MCP, including the eight `code_*` code-intelligence tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`); aislop adds scan/fix hygiene.
 
 Skill and delegation tools: `sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `akatsuki`, `yamanaka`, `akatsuki_init`, plus `report_from_agent`, `get_task_evidence`, `get_slop_findings`, `check_readiness`.

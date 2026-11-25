@@ -364,13 +364,10 @@ importers:
   packages/skills/konoha:
     dependencies:
       konoha-mcp:
-        specifier: '>=2.2.25'
-        version: 2.2.25(@types/node@24.19.2)
+        specifier: '>=2.2.26'
+        version: link:../../..
 
 packages:
-
-  '@bufbuild/protobuf@2.16.0':
-    resolution: {integrity: sha512-FWa0sPlqYGJgpTs6OxBRcL/AW4JT0OIO+W1ajerluoTVh8CV0B7XM1qsNCRgnkSCkRCgOICKHRQlY17jrsm0+Q==}
 
   '@bufbuild/protobuf@2.17.0':
     resolution: {integrity: sha512-hcPkSz6D7MiTU/5VBBhK+kxaYDoOdQ6yJRFJ3kS8Nydp+VZXfg1vrpABKPNod8bXMufsVCmiUJVIKFzCzta4uw==}
@@ -593,37 +590,15 @@ packages:
   '@jscadui/3mf-export@0.5.0':
     resolution: {integrity: sha512-y5vZktqCjyi7wA38zqNlLIdZUIRZoOO9vCjLzwmL4bR0hk7B/Zm1IeffzJPFe1vFc0C1IEv3hm8caDv3doRk9g==}
 
-  '@langchain/core@1.3.2':
-    resolution: {integrity: sha512-kXI5wkIRy6MVNBFzFdN4MyNAGPTsodVZFQ9BRQTyOCNnKy+qPuipMCl+qaybtN6rQ+0YrJvfTxYd+u4goAHtFQ==}
-    engines: {node: '>=20'}
-
   '@langchain/core@1.5.0':
     resolution: {integrity: sha512-MhkmHmiBr5iNNJNt2OV6JE91953fIVwI4/krM8De4sKjBZTs/aXxAk3iRJ9i7fuUzd4qFHTcUf6e7Fmtp4B9ug==}
     engines: {node: '>=20'}
-
-  '@langchain/langgraph-checkpoint@1.2.2':
-    resolution: {integrity: sha512-KL3nzi7I61ll5nANCQe5RoJ5SqTFrE+si9IK6k7IIj9OrPkIKT/Dz0w8CyJF+K7OEuJfA33HvPrZqfzzW1DXDA==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      '@langchain/core': ^1.1.48
 
   '@langchain/langgraph-checkpoint@1.2.3':
     resolution: {integrity: sha512-7pjMUAA23SgENm4kyrPACmvjh+hVb/dT9nutYlCWEErhZTPbBZe0KWcuAA62ZU+Xqopu7r/wDNxGjRXCrpYFVA==}
     engines: {node: '>=18'}
     peerDependencies:
       '@langchain/core': ^1.1.48
-
-  '@langchain/langgraph-sdk@1.12.9':
-    resolution: {integrity: sha512-A1LkLPVu00dj+9aErXPBLhmFURHtnnRO9KRFST+xAwurqQTa+LxC9ixxF7p+ZMo5P70qMFoaP8Ud2wuZmYD4xw==}
-    peerDependencies:
-      '@langchain/core': ^1.2.18
-      react: ^18 || ^19
-      react-dom: ^18 || ^19
-    peerDependenciesMeta:
-      react:
-        optional: true
-      react-dom:
-        optional: true
 
   '@langchain/langgraph-sdk@1.17.0':
     resolution: {integrity: sha512-m6fAzU7N5yXyG+9QY3A/92tXiT8KXj2hz2wa0XpC7h6DLg0ynNjaVHeyZPxyAd5ioEw9ylUabreSdE7HrZt5Ag==}
@@ -637,22 +612,12 @@ packages:
       react-dom:
         optional: true
 
-  '@langchain/langgraph@1.6.0':
-    resolution: {integrity: sha512-7ka7uXNhi9Rxt8LcIJm63+lE3J/MD4tU5TzjiAOcwpLh/2CBe5JKuvFah0MSQnD7onwBcxcEkcaGj9Omfbkxkg==}
-    engines: {node: '>=18'}
-    peerDependencies:
-      '@langchain/core': ^1.1.48
-      zod: ^3.25.32 || ^4.2.0
-
   '@langchain/langgraph@1.7.5':
     resolution: {integrity: sha512-HeT0O1aOrOIUXLEER5uEvb4HjuYhYOfLKr2vid2HR+NjRVsHnhTfF+wZdzARTBYvWmP83xJx6ItQOPFN3KcfuQ==}
     engines: {node: '>=18'}
     peerDependencies:
       '@langchain/core': ^1.3.4
       zod: ^3.25.32 || ^4.2.0
-
-  '@langchain/protocol@0.0.20':
-    resolution: {integrity: sha512-sxlkDG2/HGyjDFLTJ8B/o3oglRjOv8iLCFgrV0550/Vym3V6RZ0SUjAQFe8jrLQw8ZXjERy3swJp5OODBSrUYA==}
 
   '@langchain/protocol@0.0.21':
     resolution: {integrity: sha512-HJS8Cd5GJ437MIrCnbrPHx0FJcluyOk5HdZzD081ap4SBzfWpAj/6AtI7fqpNSMo6VZEoEdaN9fIts8R0XR1AQ==}
@@ -738,10 +703,6 @@ packages:
     peerDependencies:
       '@emnapi/core': ^1.7.1 || 2.0.0-beta.2
       '@emnapi/runtime': ^1.7.1 || 2.0.0-beta.2
-
-  '@noble/hashes@2.4.0':
-    resolution: {integrity: sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==}
-    engines: {node: '>= 20.19.0'}
 
   '@nodable/entities@3.1.0':
     resolution: {integrity: sha512-LsS/DjHr+uDM647Gru/cA8+J3a3HfhttwCKLyuoyN7yXTFCxKBtSgMQBvrW9yNPa2/zDRUNuGPaH5QUFoa4arQ==}
@@ -1126,10 +1087,6 @@ packages:
     resolution: {integrity: sha512-6V1HzU4to74skg//ScZR2mp9bdz+rESC9jQzVIIG/ha0HYgymHcXIQQCjH0+ivRaSuY82fa9fZ7Ro6QZT4s4uw==}
     engines: {node: '>=22.17'}
 
-  docx@9.14.0:
-    resolution: {integrity: sha512-3QGcC5CUBvyYZsFPpuKy9Mv1j4BOoKjH9angjjDzrqx2GnnXH6ogt/CUVQ3gexN46yKDsl8gcOFNl0jjvlDxhg==}
-    engines: {node: '>=16'}
-
   docx@9.16.0:
     resolution: {integrity: sha512-fvAuqxV0705bEQ9OGPLt6onJqufGJTMS+b7PtRxNktea+iPWYgc1zO+OQBMW9ZmRLj9THTnOeiAoxTDz2ub0Fw==}
     engines: {node: '>=16'}
@@ -1198,9 +1155,6 @@ packages:
     resolution: {integrity: sha512-pxaZqdsMwPA4i7TuRKpDUONm2xGRjvYdRoidCQz7VleUKVuUfh/4p5Q3QDTGrpAE5Kz5TxxcZ+uqEgTkoKRNtg==}
     engines: {node: '>=10.0'}
 
-  gpt-tokenizer@4.1.0:
-    resolution: {integrity: sha512-r7Op7S3iPy9vGpcfHmfIlLN/+/mNL2kXDy3N/ppp2xC2pm57pyYTt3fqsncMZ/yfIT+d3mTGhd7H6fcF/qiqWg==}
-
   gpt-tokenizer@4.1.2:
     resolution: {integrity: sha512-5GwcLcZd6IqCdrGTTPcoKqbJk8cCWHHsoTHR/uQGZKT29CFcnJEg69qisGbKesQpzxRq9yQO4lBgsaZ8SawcGQ==}
 
@@ -1209,9 +1163,6 @@ packages:
 
   guid-typescript@1.0.9:
     resolution: {integrity: sha512-Y8T4vYhEfwJOTbouREvG+3XDsjr8E3kIr7uf+JZ0BYloFsttiHU0WfvANVsR7TxNUJa/WpCnw/Ino/p+DeBhBQ==}
-
-  hash-wasm@4.12.0:
-    resolution: {integrity: sha512-+/2B2rYLb48I/evdOIhP+K/DD2ca2fgBjp6O+GBEnCDk2e4rpeXIK8GvIyRPjTezgmWn9gmKwkQjjx6BtqDHVQ==}
 
   hash-wasm@4.13.0:
     resolution: {integrity: sha512-GrWl7wsV46fKIXQZB5ebskLZLAmKL6d9RS0fspCxDeQyjoNu1AfTJTMLPOJyfzaQm0ldFiwFN21/w+sE/kgEFQ==}
@@ -1258,16 +1209,6 @@ packages:
 
   jszip@3.10.2:
     resolution: {integrity: sha512-3l+rb15IOWtUhU0H5MFqES/T6Kh7abYwjosBey/vD6hDt8zoEffkSC5Ws5SGtgVw3gBx2NEbhTeSW1+kWkpyTQ==}
-
-  konoha-mcp@2.2.25:
-    resolution: {integrity: sha512-h4nxMb66C+nBtoV6OZIoXJAIeQ1R1dtM+xteLxLoklMDErvzqMYyZ9eXSknNkWxgoos8nHanutqGJEJBp6cgpw==}
-    engines: {node: '>=24.0.0'}
-    os: [linux, darwin, win32]
-    hasBin: true
-    bundledDependencies:
-      - cfb
-      - pptxgenjs
-      - xlsx-populate
 
   ktx-parse@1.1.0:
     resolution: {integrity: sha512-mKp3y+FaYgR7mXWAbyyzpa/r1zDWeaunH+INJO4fou3hb45XuNSwar+7llrRyvpMWafxSIi99RNFJ05MHedaJQ==}
@@ -1372,7 +1313,6 @@ packages:
   locate-character@3.0.0:
     resolution: {integrity: sha512-SW13ws7BjaeJ6p7Q6CO2nchbYEc3X3J6WrmTTDto7yMPqVSZTUyY5Tjbid+Ab8gLnATtygYtiDIJGQRRn2ZOiA==}
 
-
   long@5.3.2:
     resolution: {integrity: sha512-mNAgZ1GmyNhD7AuqnTG3/VQ26o760+ZYBPKjPvugO8+nLbYfX6TVpJPseBvopbdY+qpZ/lKUnmEc1LeZYS3QAA==}
 
@@ -1382,9 +1322,6 @@ packages:
   magic-string@1.4.3:
     resolution: {integrity: sha512-z12OxmaPGE0F4xlpGdjuAUckipLpQlTAuAmyGhNoD7ODpYUzvDfvtxUbjM/jwznyP178oju/KDdyi220wNJ0RQ==}
 
-  manifold-3d@3.2.1:
-    resolution: {integrity: sha512-yC+zpML+IZPCtOTzowfIDCc3s31Qr8oCmfMIDnOVOhwjuzh89F+hlQ74BmU6cGHnySH+M6Ry5FnoEfW94Um2vQ==}
-
   manifold-3d@3.5.5:
     resolution: {integrity: sha512-IinnMlac/DNvde+nJTqxmqeyAA9fmFVZ9Vupqgl5juXLbh0lw5KNaPIh8BEwWIORu240D5YvH0FGw9f10uW7Yg==}
     hasBin: true
@@ -1393,11 +1330,6 @@ packages:
       '@gltf-transform/extensions': ^4.2.0
       '@gltf-transform/functions': ^4.2.0
       esbuild-wasm: ^0.27.3
-
-  marked@18.2.0:
-    resolution: {integrity: sha512-KaeL+tAbtvI930q7HE2PN5lYXYdT8EiSmxHlN6F3rsfb57wd5mp5W5TLazpdj4inTQBJdgjYwbs40W/0VUGU+Q==}
-    engines: {node: '>= 20'}
-    hasBin: true
 
   marked@18.2.1:
     resolution: {integrity: sha512-ii4bxCTCqqwpT86XZWgJNs+ZnAIZksmLGYMViWA7PDIXYIeNo1x6cDdX3JOip9NM/cI6p8z57FxliACboTruMA==}
@@ -1505,11 +1437,6 @@ packages:
 
   playwright-core@1.65.1:
     resolution: {integrity: sha512-hqPpz7blSMPxWVdoeE1yiBSzXsKiVOd2k+kjCvmUywD2GPO2Dd9HfcWnq9NN0GHbNZDFgZ9JfBFr+X5/BLo0qw==}
-    engines: {node: '>=20'}
-    hasBin: true
-
-  playwright@1.64.1:
-    resolution: {integrity: sha512-HCrVhHr5QQuwYoswEUGTb7gGp522yflbv/ST8nF4sFWGuLjQCt17Q/EubpGGSNKYn1tsTCPZxqHhHCfVURu7UA==}
     engines: {node: '>=20'}
     hasBin: true
 
@@ -1711,8 +1638,6 @@ packages:
 
 snapshots:
 
-  '@bufbuild/protobuf@2.16.0': {}
-
   '@bufbuild/protobuf@2.17.0': {}
 
   '@cfworker/json-schema@4.1.4': {}
@@ -1901,22 +1826,6 @@ snapshots:
 
   '@jscadui/3mf-export@0.5.0': {}
 
-  '@langchain/core@1.3.2':
-    dependencies:
-      '@cfworker/json-schema': 4.1.4
-      '@standard-schema/spec': 1.1.0
-      js-tiktoken: 1.0.21
-      langsmith: 0.11.6
-      mustache: 4.2.0
-      p-queue: 6.6.2
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - '@opentelemetry/exporter-trace-otlp-proto'
-      - '@opentelemetry/sdk-trace-base'
-      - openai
-      - ws
-
   '@langchain/core@1.5.0':
     dependencies:
       '@cfworker/json-schema': 4.1.4
@@ -1933,25 +1842,9 @@ snapshots:
       - openai
       - ws
 
-  '@langchain/langgraph-checkpoint@1.2.2(@langchain/core@1.3.2)':
-    dependencies:
-      '@langchain/core': 1.3.2
-
-  '@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.3.2)':
-    dependencies:
-      '@langchain/core': 1.3.2
-
   '@langchain/langgraph-checkpoint@1.2.3(@langchain/core@1.5.0)':
     dependencies:
       '@langchain/core': 1.5.0
-
-  '@langchain/langgraph-sdk@1.12.9(@langchain/core@1.3.2)':
-    dependencies:
-      '@langchain/core': 1.3.2
-      '@langchain/protocol': 0.0.20
-      '@types/json-schema': 7.0.15
-      p-queue: 9.3.5
-      p-retry: 7.1.1
 
   '@langchain/langgraph-sdk@1.17.0(@langchain/core@1.5.0)':
     dependencies:
@@ -1960,18 +1853,6 @@ snapshots:
       '@types/json-schema': 7.0.15
       p-queue: 9.3.5
       p-retry: 7.1.1
-
-  '@langchain/langgraph@1.6.0(@langchain/core@1.3.2)(zod@4.6.7)':
-    dependencies:
-      '@langchain/core': 1.3.2
-      '@langchain/langgraph-checkpoint': 1.2.3(@langchain/core@1.3.2)
-      '@langchain/langgraph-sdk': 1.12.9(@langchain/core@1.3.2)
-      '@langchain/protocol': 0.0.20
-      '@standard-schema/spec': 1.1.0
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - react
-      - react-dom
 
   '@langchain/langgraph@1.7.5(@langchain/core@1.5.0)(zod@4.6.7)':
     dependencies:
@@ -1984,8 +1865,6 @@ snapshots:
     transitivePeerDependencies:
       - react
       - react-dom
-
-  '@langchain/protocol@0.0.20': {}
 
   '@langchain/protocol@0.0.21': {}
 
@@ -2042,8 +1921,6 @@ snapshots:
       '@emnapi/runtime': 2.0.0-beta.2
       '@tybys/wasm-util': 0.10.5
     optional: true
-
-  '@noble/hashes@2.4.0': {}
 
   '@nodable/entities@3.1.0': {}
 
@@ -2324,13 +2201,6 @@ snapshots:
 
   devalue@6.0.2: {}
 
-  docx@9.14.0:
-    dependencies:
-      '@types/node': 26.6.5
-      hash.js: '@noble/hashes@2.4.0'
-      jszip: 3.10.2(patch_hash=4c4f4255630313f606ede37568810c0e5b56c7c3b6411d435ba1868207b74a47)
-      nanoid: 6.0.2
-
   docx@9.16.0:
     dependencies:
       '@types/node': 26.6.5
@@ -2390,15 +2260,11 @@ snapshots:
       semver: 7.8.6
       serialize-error: 8.1.0
 
-  gpt-tokenizer@4.1.0: {}
-
   gpt-tokenizer@4.1.2(patch_hash=4f2c8fa7e892543cf9a1f57cf78552ad9aa03aa2a292d6a969061a3a283b67e2): {}
 
   graceful-fs@4.2.11: {}
 
   guid-typescript@1.0.9: {}
-
-  hash-wasm@4.12.0: {}
 
   hash-wasm@4.13.0: {}
 
@@ -2436,34 +2302,6 @@ snapshots:
       pako: 1.0.11
       readable-stream: 3.6.2
       setimmediate: immediate@3.3.0
-
-  konoha-mcp@2.2.25(@types/node@24.19.2):
-    dependencies:
-      '@bufbuild/protobuf': 2.16.0
-      '@huggingface/transformers': 4.3.2(@types/node@24.19.2)
-      '@langchain/core': 1.3.2
-      '@langchain/langgraph': 1.6.0(@langchain/core@1.3.2)(zod@4.6.7)
-      '@langchain/langgraph-checkpoint': 1.2.2(@langchain/core@1.3.2)
-      '@napi-rs/canvas': 1.2.0
-      docx: 9.14.0
-      gifenc: 1.0.3
-      gpt-tokenizer: 4.1.0
-      hash-wasm: 4.12.0
-      manifold-3d: 3.2.1
-      marked: 18.2.0
-      playwright: 1.64.1
-      three: 0.187.0
-      web-tree-sitter: 0.27.2
-      zod: 4.6.7
-    transitivePeerDependencies:
-      - '@opentelemetry/api'
-      - '@opentelemetry/exporter-trace-otlp-proto'
-      - '@opentelemetry/sdk-trace-base'
-      - '@types/node'
-      - openai
-      - react
-      - react-dom
-      - ws
 
   ktx-parse@1.1.0: {}
 
@@ -2526,7 +2364,6 @@ snapshots:
 
   locate-character@3.0.0: {}
 
-
   long@5.3.2: {}
 
   magic-string@0.30.21:
@@ -2536,8 +2373,6 @@ snapshots:
   magic-string@1.4.3:
     dependencies:
       '@jridgewell/sourcemap-codec': 1.6.0
-
-  manifold-3d@3.2.1: {}
 
   manifold-3d@3.5.5(@gltf-transform/core@4.5.1)(@gltf-transform/extensions@4.5.1)(@gltf-transform/functions@4.5.1(@types/node@24.19.2))(esbuild-wasm@0.27.7):
     dependencies:
@@ -2553,8 +2388,6 @@ snapshots:
       fast-xml-parser: 5.12.1
       fflate: 0.8.3
       magic-string: 0.30.21
-
-  marked@18.2.0: {}
 
   marked@18.2.1: {}
 
@@ -2651,10 +2484,6 @@ snapshots:
   platform@1.3.6: {}
 
   playwright-core@1.65.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7): {}
-
-  playwright@1.64.1:
-    dependencies:
-      playwright-core: 1.65.1(patch_hash=e3a9eb0242a161d8c41248e9fcb67374728a324f7e320da22c9f52208d57f6b7)
 
   playwright@1.65.1:
     dependencies:

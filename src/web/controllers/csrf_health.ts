@@ -13,12 +13,8 @@ const db = require('../../db');
 const configAccess = require('../../config_access');
 
 function _resolveFallbackServerVersion(): string {
-  try {
-    const formatMod = configAccess.loadBinLib('format') as { getCliVersion: () => string };
-    return String(formatMod.getCliVersion());
-  } catch {
-    return '0.0.0';
-  }
+  const formatMod = configAccess.loadBinLib('format') as { getCliVersion: () => string };
+  return String(formatMod.getCliVersion());
 }
 
 /** The bootstrap routes read this slice of the server context. */

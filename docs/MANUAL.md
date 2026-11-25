@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Manual version | 2.2.26 |
-| Code reference | `package.json` version `2.2.26` on `fix/bug-sanin-lisence`, tagged `v2.2.26` when the release is cut |
-| Distribution status | **2.2.26 unreleased** — npm `konoha-mcp` latest is `2.2.24`; `2.2.25` is not published |
+| Code reference | `package.json` version `2.2.26` on `feat/v2.2.26`, tagged `v2.2.26` when the release is cut |
+| Distribution status | **2.2.26 unreleased** — npm `konoha-mcp` latest is `2.2.25`; `2.2.26` is source-only until published |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -89,7 +89,7 @@ the "83–98%" figure in the CLI banner actually covers.
 | `konoha` | the installed `konoha` binary | skills, subagents, workflows, bounded file tools, docs artefact generation |
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
-The `konoha` server exposes 58 canonical tools with 2 deprecated aliases hidden from dispatch — 60 manifest entries in
+The `konoha` server exposes 58 canonical tools — 58 manifest entries in
 total (`src/file_tools_router.js`, checked by `scripts/sync_canonical_api.js --check` and `tests/test_tool_count_repo_wide_sync.js`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
@@ -138,9 +138,9 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 ### 1.5 What this manual does not cover
 
-- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.24.
+- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.26.
 - 3D asset generation (Yamanaka) beyond its CLI surface.
-- Anything released after 2.2.24.
+- Anything released after 2.2.26.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
 
@@ -153,13 +153,13 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 | Node.js | **>= 24.0.0** (hard `engines` gate) | everything | `node -v` |
 | npm | any version bundled with Node 24 | installing the package, launching the `aislop` server via `npx` | `npm -v` |
 | `uv` / `uvx` | current | optional; the `aislop` server prefers `uvx` when present | `uvx --version` |
-| git | any | installing 2.2.24 from source | `git --version` |
+| git | any | installing 2.2.26 from source | `git --version` |
 | disk | ~600 MB free | 386 MB installed package + 193 MB `~/.konoha` after `init` | `df -h ~` |
 
 Measured on a clean 2.2.22 install: unpacked package **386 MB**, `~/.konoha` after `init` **193 MB** (16.3 MB of that
 is the SQLite database), packed tarball **114.3 MB**.
 
-Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.24.
+Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.26.
 
 ### 2.2 The install rule
 
@@ -168,14 +168,14 @@ and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two c
 
 ```bash
 # published release, no global install, runs once
-npx konoha-mcp@2.2.22 init
+npx konoha-mcp@2.2.25 init
 
 # real installation
 npm install -g konoha-mcp@<version>
 konoha init
 ```
 
-For 2.2.24 specifically neither form works from the registry: `konoha-mcp@2.2.24` is not published — only `2.2.22` is.
+For 2.2.26 specifically neither form works from the registry: `konoha-mcp@2.2.26` is not published — `npm` latest is `2.2.25`.
 Use section 2.6.
 
 ### 2.3 Linux (non-root)
@@ -201,7 +201,7 @@ install with `sudo`. This manual's verification install used an isolated `HOME` 
 is the same mechanism without touching an existing npm setup:
 
 ```bash
-HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.24.tgz
+HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.26.tgz
 # added 39 packages in 12s
 # /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.js
 ```
@@ -227,7 +227,7 @@ npm install -g konoha-mcp@<version>
 konoha version
 ```
 
-Verification scope, stated plainly: **this manual's 2.2.24 evidence comes from Linux x86_64 on a host, plus Windows
+Verification scope, stated plainly: **this manual's 2.2.26 evidence comes from Linux x86_64 on a host, plus Windows
 inside the dockur/QEMU VM and the `windows-latest` CI leg.** The Windows commands above were executed there, not on
 physical Windows hardware and not on Docker Desktop for Windows, so confirm with `konoha status` after installing and
 report anything that differs.
@@ -236,21 +236,21 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push and pull
 request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.24 from source
+### 2.6 Installing 2.2.26 from source
 
-The published registry stops at 2.2.22, so 2.2.24 must be built and installed locally. From a clone:
+The published registry stops at 2.2.25, so 2.2.26 must be built and installed locally. From a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout fix/socket-score   # the tree this manual describes
-pnpm pack                             # produces konoha-mcp-2.2.24.tgz, ~35 MB measured
-npm install -g ./konoha-mcp-2.2.24.tgz
-konoha version                        # Current Version: 2.2.24
+git checkout feat/v2.2.26   # the tree this manual describes
+pnpm pack                             # produces konoha-mcp-2.2.26.tgz, ~35 MB measured
+npm install -g ./konoha-mcp-2.2.26.tgz
+konoha version                        # Current Version: 2.2.26
 ```
 
 `pnpm pack` uses the package's own `files` list (27 entries) and bundles `cfb`, `pptxgenjs`, and `xlsx-populate` (so the patched `cfb` ships inside the tarball rather than falling back to an unpatched top-level copy), which is why the tarball is large and why an offline `npm install -g` of the tarball works without a further fetch (`npm pack` fails on a pnpm-installed workspace once `bundleDependencies` is set).
 
-`konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.24, and aborts without touching the
+`konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.26, and aborts without touching the
 existing install (12.1 documents the exact output).
 
 ### 2.7 Verify the install
@@ -265,7 +265,7 @@ konoha test          # exercises the MCP tool surface end to end
 `All tests passed`.
 
 One caveat about `konoha version`: it also performs a registry freshness check, and on an unpublished build the
-message "You are already running the latest version" is misleading — 2.2.24 is newer than the registry, not equal to
+message "You are already running the latest version" is misleading — 2.2.26 is newer than the registry, not equal to
 it. Do not use it as proof of freshness (13.1).
 
 ## 3. First run
@@ -302,7 +302,7 @@ Re-running `init` on an existing install does the same work against the runtime 
 | `-y`, `--yes` | auto-approve every prompt; also implied by `CI=true` |
 | `--force` | purge package caches, stop the running Web UI, refresh runtime files |
 | `--client=<name>` | limit configuration to specific clients: `cursor`, `claude`, `opencode`, `omp`, `codex`, `pi`, `antigravity`, `commandcode`, `all` |
-| `--project` / `--no-project` | deprecated no-op / skip project-level writes (always enforced; Konoha configures global user harness settings only) |
+| `--no-project` | skip project-level writes (always enforced; Konoha configures global user harness settings only) |
 | `--with-red-team` | opt in to the cyber pack (offensive and dual-use reference material, fetched from a release asset and SHA-256 verified) |
 | `--no-embed` | skip vector embedding; search stays keyword-only until you run `konoha migrate` |
 
@@ -318,11 +318,11 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 9` on the current v2.2.24 tree adds `memory_audit_events`, `memory_relations`, and `provider_usage` for `46` base tables: `34` declared + `12` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 9` on the current v2.2.26 tree adds `memory_audit_events`, `memory_relations`, and `provider_usage` for `46` base tables: `34` declared + `12` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
-- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.24, `konoha ui start` is strictly manual per Section 5.6)
+- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.26, `konoha ui start` is strictly manual per Section 5.6)
 
 If you want a narrow install that touches only one harness:
 
@@ -467,7 +467,7 @@ certification runs. All of it is local; nothing is uploaded.
 
 ### 4.5 Scope: global harness config and project database metadata
 
-Konoha writes harness configuration, rules, commands, and `aislop` policies solely in your global user directories (`~/.cursor/`, `~/.codex/`, `~/.claude/`, `~/.config/opencode/`, `~/.commandcode/`, `~/.pi/agent/`, `~/.omp/agent/`, `~/.gemini/`, `~/.konoha/`). Project working trees are never modified by client setup or `--project` (kept as a deprecated no-op).
+Konoha writes harness configuration, rules, commands, and `aislop` policies solely in your global user directories (`~/.cursor/`, `~/.codex/`, `~/.claude/`, `~/.config/opencode/`, `~/.commandcode/`, `~/.pi/agent/`, `~/.omp/agent/`, `~/.gemini/`, `~/.konoha/`). Project working trees are never modified by client setup.
 
 Per-repository context is tracked only inside SQLite (`projects`, `project_contexts`, and `project_memories` tables via `konoha project` or MCP tools), keeping repositories free of injected harness or linter files.
 
@@ -993,12 +993,12 @@ the template in a file of your own does not make it Konoha's.
 
 ### 9.6 Global-only configuration policy
 
-Konoha configures every coding harness strictly under your home directory and passes per-harness `aislop` configuration (`config.yml` and `.aislopignore`) from there via environment variables rather than writing `.aislop/`, `.cursor/`, `.opencode/`, or instruction files into target repositories. `--project` is retained only as a deprecated no-op for CLI flag compatibility.
+Konoha configures every coding harness strictly under your home directory and passes per-harness `aislop` configuration (`config.yml` and `.aislopignore`) from there via environment variables rather than writing `.aislop/`, `.cursor/`, `.opencode/`, or instruction files into target repositories.
 
 ### 9.7 The MCP servers
 
 `konoha status` reports two registrations per client — `konoha` and `aislop`. [CC]'s `~/.claude.json`
-carries both, and Antigravity receives 60 tool schemas (58 canonical + 2 deprecated aliases) under `~/.gemini/antigravity-cli/mcp/konoha/`.
+carries both, and Antigravity receives 58 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
 They play different roles:
 
 | Server | Role |
@@ -1043,15 +1043,14 @@ Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.js` speaks 
 |---|---|
 | `initialize` | negotiates a protocol version from the manifest list |
 | `notifications/initialized` | flips the server into the usable state |
-| `tools/list` | returns the manifest minus deprecated tools |
+| `tools/list` | returns all canonical tools declared in the manifest |
 | `tools/call` | dispatches by name through `tool_dispatch.js` |
 
 Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported protocol versions come from
 `src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
 `1.0.0`.
 
-The manifest declares 60 tools; `tools/list` filters out `find_skills` and `build_with_image_design`, so a client sees
-**56**. Both retired names still resolve if an old prompt calls them.
+The manifest declares **58** canonical tools, and `tools/list` serves all **58**.
 
 ### 10.3 Dispatch
 
@@ -1455,19 +1454,19 @@ Two behaviours to know before relying on it:
 `GET /api/v1/health` is public — the only data surface reachable before login.
 
 ```
-{"status":"healthy","version":"2.2.24","uptime":7703,"node":"v24.22.2","platform":"linux"}
+{"status":"healthy","version":"2.2.26","uptime":7703,"node":"v24.22.2","platform":"linux"}
 ```
 
 Authenticated callers get the same object plus skill and agent counts. Content served while the UI is still at the
 password gate therefore tells you the version and nothing else.
 
-One observation, not a defect you can trigger normally: the handler falls back to the packaged version (`2.2.24`) when
-the server version is unset. A correctly deployed 2.2.24 server reports `2.2.24`.
+One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.26`) when
+the server version is unset. A correctly deployed 2.2.26 server reports `2.2.26`.
 
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.24 — trusts the local tree, not the registry
+konoha version              # 2.2.26 — trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs
@@ -1665,7 +1664,7 @@ session, and reproducing them here would mean reproducing your data. That is a d
 
 ### 15.7 Scope
 
-This is an operator's description of the mechanisms in 2.2.24, not a security audit. The audit artefact for the release
+This is an operator's description of the mechanisms in 2.2.26, not a security audit. The audit artefact for the release
 lives in `docs/SecurityCompliance/`, and the interesting findings there concern dependencies rather than this design.
 
 ## 16. Appendix
@@ -1775,9 +1774,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual describes **2.2.24**, two patches ahead of the newest npm release (`2.2.22`) and the newest GitHub
-release (`v2.2.21`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a
-scratch prefix, on the 2.2.20 tree; 2.2.24's own evidence is the full suite and the CI matrix (`docs/CI.md`).
+This manual describes **2.2.26**, ahead of the newest npm release (`2.2.25`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.26's own evidence is the full suite and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

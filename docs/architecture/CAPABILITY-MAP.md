@@ -55,8 +55,8 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/ADDING-SKILLS.md`.
 * **Dependencies:** `node:sqlite`, `@huggingface/transformers`, `tar`.
 * **Token Optimization (ADR-0004):** Snippet-first search responses (~150 chars clean text vs 500 chars raw markdown, -32.3% payload reduction), intra-session search deduplication (`[LOADED]` badge on repeats, -38.4% reduction), and token-budgeted/section-targeted retrieval in `get_skill` (-87.1% reduction). See `docs/architecture/TOKEN-BASELINE.md`.
-* **Known Legacy Paths:** `find_skills` (plural alias for `find_skill`).
-* **Known Duplication:** Duplicate skill search wrapper `find_skills` in `src/mcp_tool_manifest.json` and `src/file_tools_router.js`.
+* **Known Legacy Paths:** None (`find_skills` alias removed).
+* **Known Duplication:** None.
 
 ---
 
@@ -105,8 +105,8 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Tests:** `tests/test_build_workflows.js`, `tests/test_taste_skill_jonin.js`, `tests/test_jonin_dynamic_design_and_watermark.js`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `README.md`.
 * **Dependencies:** Node.js native `fs`, `path`.
-* **Known Legacy Paths:** `build_with_image_design` (hidden deprecated alias for `build_from_source`).
-* **Known Duplication:** Duplicate manifest entry `build_with_image_design`.
+* **Known Legacy Paths:** None (`build_with_image_design` alias removed).
+* **Known Duplication:** None.
 
 ---
 

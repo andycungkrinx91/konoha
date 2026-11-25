@@ -174,7 +174,7 @@ function _calculateBaseline(conn: Database, tool: string, query: unknown, return
   if ([TOOL_READ_HEAD, TOOL_READ_RANGE, TOOL_FILE_INFO, TOOL_STRUCTURE].includes(tool)) {
     return _resolveFileToolBaseline(query, returnedBytes);
   }
-  if (['find_skill', 'find_skills'].includes(tool)) {
+  if (tool === 'find_skill') {
     return _resolveSkillSearchBaseline(conn, query, returnedBytes);
   }
   if (tool === 'get_skill') {

@@ -12,7 +12,7 @@
     "canonicalName": "konoha"
   },
   "peerDependencies": {
-    "konoha-mcp": ">=2.2.25"
+    "konoha-mcp": ">=2.2.26"
   },
   "repository": {
     "type": "git",

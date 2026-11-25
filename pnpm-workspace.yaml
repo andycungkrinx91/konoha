@@ -91,6 +91,9 @@ patchedDependencies:
   "string_decoder@1.3.0": "patches/string_decoder@1.3.0.patch"
   "xlsx-populate@1.21.0": "patches/xlsx-populate@1.21.0.patch"
 
+linkWorkspacePackages: true
+resolvePeersFromWorkspaceRoot: true
+
 allowBuilds:
   onnxruntime-node: false
   protobufjs: false

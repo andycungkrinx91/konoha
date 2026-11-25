@@ -221,8 +221,7 @@ async function handleRequest(req: AnyRec): Promise<AnyRec | null> {
   }
 
   if (method === 'tools/list') {
-    const deprecated = new Set(['build_with_image_design', 'find_skills']);
-    const tools = (MCP_MANIFEST.tools || []).filter((t: AnyRec) => !deprecated.has(t.name));
+    const tools = MCP_MANIFEST.tools || [];
     return { jsonrpc: '2.0', id: rid, result: { tools } };
   }
 

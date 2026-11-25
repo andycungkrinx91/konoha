@@ -148,7 +148,7 @@ function collectDispatchableToolNames() {
   return names;
 }
 
-const DEPRECATED_ALIASES = new Set(['find_skills', 'build_with_image_design']);
+const REMOVED_ALIASES = new Set(['find_skills', 'build_with_image_design']);
 
 async function run() {
   console.log('Running test_docs_currency tests...');
@@ -156,19 +156,14 @@ async function run() {
   const serverJsPath = path.join(SRC_DIR, 'server.ts');
 
   const manifestTools = parseToolsList();
-  const advertised = manifestTools.filter((name) => !DEPRECATED_ALIASES.has(name));
   const dispatchable = collectDispatchableToolNames();
 
-  assert.strictEqual(manifestTools.length, 60, `Expected 60 manifest-backed tools, found ${manifestTools.length}`);
-  assert.strictEqual(advertised.length, 58, `Expected 58 advertised canonical tools, found ${advertised.length}`);
+  assert.strictEqual(manifestTools.length, 58, `Expected 58 manifest-backed canonical tools, found ${manifestTools.length}`);
+  assert.ok(!manifestTools.some((name) => REMOVED_ALIASES.has(name)), 'Deprecated aliases must not exist in manifest');
 
-  // Every advertised tool must have a handler somewhere. Two deprecated aliases
-  // stay in the manifest for direct calls and are filtered from tools/list.
-  const undispatched = advertised.filter((name) => !dispatchable.has(name));
+  // Every advertised tool must have a handler somewhere.
+  const undispatched = manifestTools.filter((name) => !dispatchable.has(name));
   assert.deepStrictEqual(undispatched, [], `Advertised tools without a handler: ${undispatched.join(', ')}`);
-  for (const legacy of DEPRECATED_ALIASES) {
-    assert.ok(manifestTools.includes(legacy), `Deprecated alias ${legacy} must stay in the manifest`);
-  }
 
   const { listToolSchemas } = require(path.join(SRC_DIR, '..', 'dist', 'file_tools_router.js'));
   const listedNames = listToolSchemas().map((t) => t.name);
@@ -183,7 +178,7 @@ async function run() {
   );
   const unresolved = listedNames.filter((name) => !dispatchable.has(name) && !dispatchNames.has(name));
   assert.deepStrictEqual(unresolved, [], `Advertised tools with no dispatch path: ${unresolved.join(', ')}`);
-  assert.deepStrictEqual(new Set(listedNames), new Set(advertised), 'tools/list must advertise the manifest minus deprecated aliases');
+  assert.deepStrictEqual(new Set(listedNames), new Set(manifestTools), 'tools/list must advertise all 58 manifest tools');
 
   const serverContent = fs.readFileSync(serverJsPath, 'utf-8');
   assert.ok(serverContent.includes('review'), 'Workflow review gate must be in server.js');
@@ -218,7 +213,7 @@ async function run() {
   const archContent = fs.readFileSync(path.join(DOC_DIR, 'ARCHITECTURE.md'), 'utf-8');
   const expectedTools = [
     'find_skill', 'list_skills', 'get_skill', 'optimize_report',
-    'build_with_image_design', 'build_from_source', 'build_from_text', 'web_search',
+    'build_from_source', 'build_from_text', 'web_search',
     'website_ai_detector', 'qa_codify', 'qa_e2e_run',
     'sannin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'genin'
   ];

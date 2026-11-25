@@ -101,7 +101,7 @@ function testDynamicVersionWithoutLegacyFallbacks() {
   ];
   for (const rel of versionFiles) {
     const content = readRepoFile(rel);
-    for (const staleVer of ['2.0.0', '2.2.22', '2.2.23']) {
+    for (const staleVer of ['2.0.0', '2.2.22', '2.2.23', '0.0.0']) {
       assert.ok(
         !content.includes(`'${staleVer}'`) && !content.includes(`"${staleVer}"`),
         `${rel} must not hardcode legacy fallback version ${staleVer}`

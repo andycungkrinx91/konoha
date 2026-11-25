@@ -439,7 +439,7 @@ function ensureAntigravityPermissions(silent: boolean | AnyRec = true, options: 
     'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'antigravity_tool_sanitize_hook.js') + '")',
     'mcp(aislop/aislop_scan)', 'mcp(aislop/aislop_fix)', 'mcp(aislop/aislop_why)', 'mcp(aislop/aislop_baseline)', 'mcp(aislop/*)',
     ...konohaToolGrants,
-    'mcp(konoha/find_skills)', 'mcp(konoha/optimize_report)', 'mcp(konoha/build_with_image_design)',
+    'mcp(konoha/optimize_report)',
     'mcp(skills-db/*)', 'mcp(konoha-files/*)', 'mcp(konoha/*)', 'mcp__konoha__*', 'mcp__aislop__*',
     'mcp:konoha:*', 'mcp:aislop:*', 'rtk', 'rtk *', 'konoha', 'konoha *'
   ];

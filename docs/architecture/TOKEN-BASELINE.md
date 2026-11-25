@@ -59,10 +59,10 @@ The structure — not the prose — is the cost, so trimming `description` strin
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
-2. **Hidden Aliases Preserved**: Deprecated aliases (`find_skills`, `build_with_image_design`) remain hidden from `tools/list` dispatch and contribute 0 tokens to the initial schema prompt.
+2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.js`, and `src/mcp/tool_dispatch.js`, keeping all 58 manifest tools canonical.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
-4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 60 tools in manifest (58 canonical + 2 deprecated) in CI/CD.
-5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across 60 total entries in manifest) in `src/file_tools_router.js`.
+4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
+5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across all 58 entries in manifest) in `src/file_tools_router.js`.
 6. **External Code-Search & Aislop Schema Optimization (PLAN-PHASE2 Problem 1)**: Condensed verbose multi-line descriptions and redundant parameter blurbs across the then-registered external code-search MCP (`search.json`, `find_related.json` saving -280 tokens / -35.7%) and Aislop (`aislop_scan.json`, `aislop_fix.json`, `aislop_why.json`, `aislop_baseline.json`). The external server was later retired in favour of the in-process SQLite FTS5 code index, so those schema tokens no longer exist at all.
 
 ---
@@ -258,9 +258,9 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 | Verification Suite | Target | Baseline (Phase 0) | Current (Phase 5 Reconciled) | Result |
 |---|---|---|---|---|
 | **JS Automated Test Suites** | `rtk node tests/run_all.js` | 86 passed, 0 failed (159.7s) | **90 passed, 0 failed** | **PASSED (100%)** |
-| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.js --check` / `test_docs_currency.js` | N/A (new test) | **60 tools in manifest (58 canonical + 2 deprecated), 0 drift** | **PASSED (100%)** |
+| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.js --check` / `test_docs_currency.js` | N/A (new test) | **58 tools in manifest (58 canonical, 0 deprecated), 0 drift** | **PASSED (100%)** |
 | **Reconcile Presentation Gate** | `rtk node tests/test_reconcile_presentation.js` | N/A (new test) | **Honest scoping & live bounds verified** | **PASSED (100%)** |
-| **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.js` | N/A (new test) | **All tracked repo files matched to 58 canonical tools (60 manifest entries)** | **PASSED (100%)** |
+| **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.js` | N/A (new test) | **All tracked repo files matched to 58 canonical tools (58 manifest entries)** | **PASSED (100%)** |
 | **CI Token Regression Gate** | `rtk node tests/test_token_regression_gate.js` | N/A (new test) | **All 5 token budgets enforced with +10% margin** | **PASSED (100%)** |
 | **Zero-AI-Slop Code Quality** | `rtk aislop scan --changes` | 100/100 Healthy (0 issues) | **100/100 Healthy (0 issues)** | **PASSED (0 warn, 0 err)** |
 | **Schema Integrity** | `rtk node tests/test_schema_integrity.js` | Passed | **Passed** | **PASSED** |
@@ -327,7 +327,7 @@ Enforced mechanically via `tests/test_token_regression_gate.js` with automated +
 
 - **Single-Thread Inline Hierarchy**: Was preserved at the time of this measurement. It is **no longer the architecture**: `@sannin` routes to 8 spawnable specialists (`kage`, `jonin`, `anbu`, `chunin`, `tokubetsu-jonin`, `genin`, `akatsuki`, `yamanaka`) through `src/mcp/lazy_subagent.js`, with per-agent LangGraph checkpoints and optional git worktree isolation. The paragraphs in this document that assume one inline thread describe the phase they measured, not the current engine.
 - **Subagent Spawning**: Was **0 subagents** when this document was written. It is now the product's core path, and the spawn contract is pinned by `tests/test_spawn_harness_contracts.js` (16 checks) and `tests/test_subagent_spawning_p0.js` (9 checks).
-- **MCP Tool Protocol Compatibility**: All 60 manifest tools (58 canonical + 2 deprecated) remain fully functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.js`, and are not part of the 58.
+- **MCP Tool Protocol Compatibility**: All 58 manifest canonical tools remain functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.js`, and are not part of the 58.
 - **Stable Bridge Gateway**: Untouched. Local LLM Proxy Gateway, bridge servers, and Bridge Router logic were preserved without modifications.
 - **Token Savings Telemetry**: Active for what it measures: every tool call is recorded in `~/.konoha/konoha.db` with returned bytes and bytes saved. The `input_tokens`, `output_tokens`, and `cached_tokens` columns exist on `tool_calls` but nothing populates them, so Konoha cannot report its own prompt-cache hit rate.
 

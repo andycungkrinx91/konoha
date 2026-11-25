@@ -43,6 +43,8 @@ for (const tool of BANNED_FROM_TOOL_LIST) {
 }
 
 const DELEGATE_ALIASES = [
+  'find_skills',
+  'build_with_image_design',
   'delegate_to_sannin',
   'delegate_to_kage',
   'delegate_to_jonin',

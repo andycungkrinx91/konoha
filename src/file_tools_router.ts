@@ -233,11 +233,9 @@ const TOOL_HANDLERS: Record<string, ToolHandler> = {
   get_file_structure: (a) => getFileStructure(a),
   find_files_clean: (a) => findFilesClean(a),
   find_skill: (a) => runNodeSkillTool('find_skill', a),
-  find_skills: (a) => runNodeSkillTool('find_skill', a),
   list_skills: (a) => runNodeSkillTool('list_skills', a),
   get_skill: (a) => runNodeSkillTool('get_skill', a),
   optimize_report: (a) => runNodeSkillTool('optimize_report', a),
-  build_with_image_design: (a) => runNodeSkillTool('build_with_image_design', a),
   build_from_source: (a) => runNodeSkillTool('build_from_source', a),
   build_from_text: (a) => runNodeSkillTool('build_from_text', a),
   sannin: (a) => runNodeSkillTool('sannin', a),
@@ -375,15 +373,8 @@ export async function dispatchToolAsync(name: string, rawArgs: unknown): Promise
   }
 }
 
-// Deprecated compatibility tool names — hidden from tools/list to slim the
-// per-session schema payload; dispatch paths remain functional for direct calls.
-const DEPRECATED_LEGACY_TOOL_NAMES = new Set([
-  'build_with_image_design',
-  'find_skills',
-]);
-
 export function listToolSchemas(): unknown[] {
-  return (MCP_MANIFEST.tools as { name: string }[]).filter((t) => !DEPRECATED_LEGACY_TOOL_NAMES.has(t.name));
+  return (MCP_MANIFEST.tools as { name: string }[]);
 }
 
 export function validateInstall(): string[] {

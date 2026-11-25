@@ -21,9 +21,6 @@ function getDistDir(): string {
     if (fs.existsSync(candidateDist)) return candidateDist;
   }
   const localDist = path.join(WEB_UI_DIR, 'dist');
-  if (fs.existsSync(localDist)) return localDist;
-  const legacyWeb = path.resolve(__dirname, '..', '..', 'web');
-  if (fs.existsSync(legacyWeb)) return legacyWeb;
   return localDist;
 }
 

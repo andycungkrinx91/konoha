@@ -360,45 +360,6 @@
       }
     },
     {
-      "name": "find_skills",
-      "description": "Search indexed skills across global and project-scoped repositories (alias of find_skill).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "keyword": {
-            "type": "string",
-            "minLength": 1
-          },
-          "limit": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 10
-          },
-          "agent": {
-            "type": "string"
-          },
-          "compact": {
-            "type": "boolean"
-          },
-          "task_id": {
-            "type": "string"
-          },
-          "session_id": {
-            "type": "string"
-          },
-          "flow_hash": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "keyword"
-        ],
-        "additionalProperties": false
-      },
-      "deprecated": true,
-      "replacedBy": "find_skill"
-    },
-    {
       "name": "list_skills",
       "description": "List indexed skills.",
       "inputSchema": {
@@ -515,50 +476,6 @@
         },
         "additionalProperties": false
       }
-    },
-    {
-      "name": "build_with_image_design",
-      "description": "Deprecated compatibility alias for build_from_source.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "source_dir": {
-            "type": "string",
-            "minLength": 1
-          },
-          "framework": {
-            "type": "string",
-            "enum": [
-              "nextjs",
-              "next",
-              "react",
-              "nuxt",
-              "nuxt3",
-              "vue",
-              "sveltekit",
-              "svelte",
-              "angular",
-              "ng"
-            ]
-          },
-          "taste_dials": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "name",
-          "source_dir",
-          "framework"
-        ],
-        "additionalProperties": false
-      },
-      "deprecated": true,
-      "replacedBy": "build_from_source"
     },
     {
       "name": "build_from_source",

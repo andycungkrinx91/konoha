@@ -98,11 +98,16 @@ interface SdlcTaskPatch {
   [key: string]: unknown;
 }
 
+interface SlopFindingLike {
+  rule: string;
+  description: string;
+}
+
 interface SdlcManagerLike {
-  createTask: (data: SdlcTaskPatch, dbPath?: unknown) => unknown;
-  updateTask: (id: string | null | undefined, updates: SdlcTaskPatch, dbPath?: unknown) => unknown;
-  getTask: (id: string | null | undefined, dbPath?: unknown) => { evidence?: unknown; status?: string } | null;
-  generateSlopFixTask?: (slopResult?: unknown) => string;
+  createTask: (data: SdlcTaskPatch) => unknown;
+  updateTask: (id: string | null | undefined, updates: SdlcTaskPatch) => unknown;
+  getTask: (id: string | null | undefined) => { evidence?: unknown; status?: string } | null;
+  generateSlopFixTask?: (deliveryGateReport?: { findings?: SlopFindingLike[] } | null) => string;
 }
 
 function enqueueRemediationTask(options: AnyRec): void {
@@ -432,7 +437,7 @@ export function handleSlopRemediation(options: AnyRec): AnyRec {
   const remediationAgent = resolveRemediationAgent(effectiveReason, status);
   const reviewFindings = reviewObj && Array.isArray(reviewObj.findings) ? reviewObj.findings : [effectiveReason];
   const fixTaskText = typeof sdlcManager.generateSlopFixTask === 'function'
-    ? sdlcManager.generateSlopFixTask(status.slop_result || { findings: reviewFindings })
+    ? sdlcManager.generateSlopFixTask((status.slop_result || { findings: reviewFindings }) as { findings?: SlopFindingLike[] })
     : `Remediate anti-slop violations: ${effectiveReason}`;
 
   enqueueRemediationTask({ status, resolvedTaskDir, sdlcManager, fixTaskId, fixTaskText, agent: remediationAgent });
@@ -617,18 +622,18 @@ function handleDeliverySignoffOrFinish(options: AnyRec): AnyRec {
   };
 }
 
-export function handleWorkflowSynthesis(options: AnyRec, ...args: unknown[]): AnyRec {
-  // Two call shapes share this entry: a single options object, or the legacy
-  // positional form (dir, config, manager, prompt, akatsukiGate). The rest
-  // parameter keeps both without widening the declared signature.
-  const [dirArg, configArg, managerArg, promptArg, akatsukiArg] = args;
-  const isPos = dirArg !== undefined;
-  const status = (isPos ? options : (options && options.status)) as WorkflowStatus;
-  const resolvedTaskDir = (isPos ? dirArg : (options && options.resolvedTaskDir)) as string;
-  const sdlcConfig = isPos ? configArg : (options && options.sdlcConfig);
-  const sdlcManager = (isPos ? managerArg : (options && options.sdlcManager)) as SdlcManagerLike;
-  const prompt = isPos ? promptArg : (options && options.prompt);
-  const akatsukiGateData = isPos ? akatsukiArg : (options && options.akatsukiGateData);
+/** Options required to synthesize completed task results. */
+export interface WorkflowSynthesisOptions {
+  status: WorkflowStatus;
+  resolvedTaskDir: string;
+  sdlcConfig: unknown;
+  sdlcManager: SdlcManagerLike;
+  prompt: unknown;
+  akatsukiGateData?: unknown;
+}
+
+export function handleWorkflowSynthesis(options: WorkflowSynthesisOptions): AnyRec {
+  const { status, resolvedTaskDir, sdlcConfig, sdlcManager, prompt, akatsukiGateData } = options;
   let tasks: WorkflowTask[] = status.tasks || [];
   if (tasks.length === 0 && status.executed) {
     tasks = Object.entries(status.executed).map(([k, v]) => ({

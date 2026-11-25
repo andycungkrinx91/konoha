@@ -19,7 +19,6 @@ interface PathsLib {
   OPENCODE_DIR: string;
   OPENCODE_CONFIG: string;
   OPENCODE_LEGACY_DIR: string;
-  OPENCODE_LEGACY_CONFIG: string;
   FILE_TOOLS_MCP_PATH: string;
   SKILLS_DB_DIR: string;
   SERVER_PATH: string;
@@ -30,7 +29,6 @@ const {
   OPENCODE_DIR,
   OPENCODE_CONFIG,
   OPENCODE_LEGACY_DIR,
-  OPENCODE_LEGACY_CONFIG,
 
   FILE_TOOLS_MCP_PATH,
   SKILLS_DB_DIR,
@@ -93,8 +91,7 @@ function isOpenCodeInstalled(): boolean {
     isCommandAvailable('opencode') ||
     fileExistsCached(OPENCODE_DIR) ||
     fileExistsCached(OPENCODE_CONFIG) ||
-    fileExistsCached(OPENCODE_LEGACY_DIR) ||
-    fileExistsCached(OPENCODE_LEGACY_CONFIG)
+    fileExistsCached(OPENCODE_LEGACY_DIR)
   );
 }
 
@@ -105,8 +102,6 @@ function isOpenCodeInstalled(): boolean {
 function getOpenCodeConfigPath(options: OpenCodeOptions = {}): string {
   if (options.configPath) return options.configPath;
   if (options.home) return path.join(options.home, '.config', 'opencode', 'opencode.json');
-  if (fileExists(OPENCODE_CONFIG)) return OPENCODE_CONFIG;
-  if (fileExists(OPENCODE_LEGACY_CONFIG) && !fileExists(OPENCODE_DIR)) return OPENCODE_LEGACY_CONFIG;
   return OPENCODE_CONFIG;
 }
 
@@ -305,25 +300,10 @@ function _syncSingleSettingsFile(sPath: string, options: OpenCodeOptions = {}): 
   }
 }
 
-function _syncLegacyOpenCodeConfig(legacyDir: string, legacyConfig: string, config: Record<string, any>, options: OpenCodeOptions): void {
-  if (!fileExists(legacyDir) && !fileExists(legacyConfig)) return;
-  try {
-    ensureDir(legacyDir);
-    if (fileExists(legacyConfig)) {
-      const mgr = backupMgr();
-      mgr.ensureBackupBeforeModify(legacyConfig, { client: 'opencode', scope: 'global', ...options });
-    }
-    fs.writeFileSync(legacyConfig, JSON.stringify(config, null, 2) + '\n');
-  } catch (err) {
-    if (err && /backup/i.test((err as Error).message)) throw err;
-  }
-}
-
-function _syncOpenCodeSettingsFiles(config: Record<string, any>, options: OpenCodeOptions = {}): void {
+function _syncOpenCodeSettingsFiles(options: OpenCodeOptions = {}): void {
   const home = options.home || HOME;
   const openCodeDir = options.home ? path.join(home, '.config', 'opencode') : OPENCODE_DIR;
   const legacyDir = options.home ? path.join(home, '.opencode') : OPENCODE_LEGACY_DIR;
-  const legacyConfig = options.home ? path.join(legacyDir, 'opencode.json') : OPENCODE_LEGACY_CONFIG;
   const openCodeSettingsPaths = [
     path.join(openCodeDir, 'settings.json'),
     path.join(legacyDir, 'settings.json')
@@ -331,7 +311,6 @@ function _syncOpenCodeSettingsFiles(config: Record<string, any>, options: OpenCo
   for (const sPath of openCodeSettingsPaths) {
     _syncSingleSettingsFile(sPath, options);
   }
-  _syncLegacyOpenCodeConfig(legacyDir, legacyConfig, config, options);
 }
 
 // MCP Server Registration
@@ -359,7 +338,7 @@ function registerOpenCodeMcp(pythonCmd: string, serverPath: string, silent: bool
 
   writeOpenCodeConfig(config, options);
   if (!options.configPath) {
-    _syncOpenCodeSettingsFiles(config, options);
+    _syncOpenCodeSettingsFiles(options);
   }
 
   if (!silent) {
@@ -549,7 +528,7 @@ function deployOpenCodeRtkRule(silent: boolean | OpenCodeOptions = true, options
 function getOpenCodeStatus(): Record<string, unknown> {
   const status: Record<string, unknown> = {
     installed: isOpenCodeInstalled(),
-    configExists: fileExists(OPENCODE_CONFIG) || fileExists(OPENCODE_LEGACY_CONFIG),
+    configExists: fileExists(OPENCODE_CONFIG),
     configPath: getOpenCodeConfigPath(),
     mcpKonoha: false,
     rtkRuleDeployed: fileExists(path.join(OPENCODE_DIR, 'rules', 'rtk.md'))
@@ -569,7 +548,7 @@ function getOpenCodeStatus(): Record<string, unknown> {
 // Cleanup
 
 function removeOpenCodeConfig(silent = true): void {
-  if (!fileExists(OPENCODE_CONFIG) && !fileExists(OPENCODE_LEGACY_CONFIG)) {
+  if (!fileExists(OPENCODE_CONFIG)) {
     return;
   }
 

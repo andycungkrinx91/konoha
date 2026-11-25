@@ -49,14 +49,14 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 - `find_files_clean(directory, pattern, limit)`
 
 #### Skill Intelligence & Retrieval
-- `find_skill(keyword, limit?)` — Canonical skill search (`find_skills` remains a registered dispatch alias for the same handler; it is not a separate tool concept)
+- `find_skill(keyword, limit?)` — Canonical FTS5 + semantic skill search across the indexed SQLite database and unmigrated workspace `.agents/skills` trees
 - `list_skills(limit?)` — Canonical skill listing
 - `get_skill(name, section?)` — Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.js`); no duplicated alias files are written.
 - `optimize_report(keyword?)` — Canonical skill-to-prompt optimizer
 - `migrate_skills(force?, skills_dir?)` — Canonical migration trigger. Optional accelerator: skill lookup reads the project tree (`.agents/skills` and sixteen siblings) alongside the database, so an unmigrated skill still resolves.
 
 #### UI & Website Architecture
-- `build_from_source(name, source_dir, framework, taste_dials?)` — Canonical image/source build (replaces `build_with_image_design`)
+- `build_from_source(name, source_dir, framework, taste_dials?)` — Canonical image/source build
 - `build_from_text(name, description, framework, taste_dials?)` — Canonical text-to-UI specification
 
 #### Agent Delegation & Task Execution

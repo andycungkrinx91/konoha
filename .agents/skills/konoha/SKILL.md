@@ -14,7 +14,7 @@ tags:
 
 Runtime guide for the **Konoha MCP Tools Orchestrator**, native Tree-sitter + FTS5 + Granite/MiniLM code-intelligence engine, and multi-agent coordination server.
 
-Konoha serves ALL 58 canonical tools through standard MCP protocols across 8 supported AI coding clients (Antigravity, Cursor, [CC], OpenCode, Command Code, Codex, Pi, OMP). All 58 canonical MCP tools (plus 2 hidden deprecated compatibility aliases, 60 total in manifest) are formally declared in `src/mcp_tool_manifest.json` and dispatched via `src/mcp/tool_dispatch.js` across 9 specialists:
+Konoha serves ALL 58 canonical tools through standard MCP protocols across 8 supported AI coding clients (Antigravity, Cursor, [CC], OpenCode, Command Code, Codex, Pi, OMP). All 58 canonical MCP tools (58 total in manifest) are formally declared in `src/mcp_tool_manifest.json` and dispatched via `src/mcp/tool_dispatch.js` across 9 specialists:
 - Deep Research (@chunin): Web research, documentation lookup, and evidence synthesis.
 - Code Exploration (@genin): Read-only codebase exploration, symbol search, and architecture review.
 - Architecture & Quality Gates (@kage): Architecture decisions, security audits, and delivery review gate.

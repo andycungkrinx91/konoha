@@ -31,7 +31,6 @@ interface PathsLib {
   HOME: string;
   CURSOR_DIR: string;
   CURSOR_MCP_GLOBAL: string;
-  CURSOR_MCP_LEGACY: string;
   CURSOR_AGENTS_GLOBAL: string;
   CURSOR_SKILLS_GLOBAL: string;
   AGENTS_SKILLS: string;
@@ -45,7 +44,7 @@ interface PathsLib {
 
 const {
   HOME,
-  CURSOR_DIR, CURSOR_MCP_GLOBAL, CURSOR_MCP_LEGACY, CURSOR_AGENTS_GLOBAL, CURSOR_SKILLS_GLOBAL, AGENTS_SKILLS,
+  CURSOR_DIR, CURSOR_MCP_GLOBAL, CURSOR_AGENTS_GLOBAL, CURSOR_SKILLS_GLOBAL, AGENTS_SKILLS,
   CURSOR_HOOKS_GLOBAL, CURSOR_CLI_CONFIG, SKILLS_DB_DIR,
   SERVER_PATH, CURSOR_BOOTSTRAP_PATH, SRC_DIR
 } = configAccess.loadBinLib<PathsLib>('paths');
@@ -126,7 +125,7 @@ function deployCursorRtkRule(silent: boolean | Record<string, unknown> = true, o
 }
 
 function isCursorInstalled(): boolean {
-  return isCommandAvailable('cursor') || isCommandAvailable('agent') || fileExistsCached(CURSOR_DIR) || fileExistsCached(CURSOR_MCP_GLOBAL) || fileExistsCached(CURSOR_MCP_LEGACY);
+  return isCommandAvailable('cursor') || isCommandAvailable('agent') || fileExistsCached(CURSOR_DIR) || fileExistsCached(CURSOR_MCP_GLOBAL);
 }
 
 function _buildClientPathEnv(nodeCmd: string | null): string {
@@ -174,7 +173,6 @@ function registerCursorMcp(pythonCmd: string, serverPath: string, silent: boolea
 
   if (!serverPath || !fileExists(serverPath)) return false;
 
-  const { parseYaml } = configAccess.loadBinLib<{ parseYaml: (raw: string) => AnyRec }>('yaml_utils');
   ensureDir(targetDir);
 
   const backupPath = targetMcp + '.back';
@@ -184,13 +182,6 @@ function registerCursorMcp(pythonCmd: string, serverPath: string, silent: boolea
   if (fileExists(targetMcp)) {
     try { config = JSON.parse(fs.readFileSync(targetMcp, 'utf-8')) || {}; } catch (err) {
       if (!silent) console.warn(`Invalid JSON in ${targetMcp}; leaving it unchanged: ${(err as Error).message}`);
-      return false;
-    }
-  } else if (fileExists(CURSOR_MCP_LEGACY) && targetMcp === CURSOR_MCP_GLOBAL) {
-    try {
-      config = parseYaml(fs.readFileSync(CURSOR_MCP_LEGACY, 'utf-8')) || {};
-    } catch (err) {
-      if (!silent) console.warn(`Failed to parse legacy YAML config in ${CURSOR_MCP_LEGACY}: ${(err as Error).message}`);
       return false;
     }
   }

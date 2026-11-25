@@ -24,7 +24,7 @@ This skill provides the **Standard Operating Procedures (SOP)** for the Jonin ag
 > - **Nuxt**: Custom hand-written Tailwind theme or CSS/SCSS modules (avoid `@nuxtjs/tailwindcss` defaults or Nuxt UI / Nuxt UI Pro).
 > - **Angular**: Hand-written SCSS (global stylesheet + component-scoped styles, not Tailwind).
 > - **Icons**: Use **Phosphor Icons** (`@phosphor-icons/react`, `@phosphor-icons/svelte`, `@phosphor-icons/web`) or hand-exported inline SVGs; NEVER install `lucide-react`, `lucide-svelte`, `lucide-vue-next`, or `lucide-angular`.
-> - **Taste Dials**: Optional `taste_dials` (`design_variance`, `motion_intensity`, `visual_density` 1–10; defaults `8 / 7 / 6`) passed to `build_from_text` / `build_from_source` (`build_with_image_design` is deprecated).
+> - **Taste Dials**: Optional `taste_dials` (`design_variance`, `motion_intensity`, `visual_density` 1–10; defaults `8 / 7 / 6`) passed to `build_from_text` / `build_from_source`.
 
 ## Design Method (Mandatory Order)
 

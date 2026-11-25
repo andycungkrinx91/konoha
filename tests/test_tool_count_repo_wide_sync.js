@@ -30,12 +30,12 @@ const TRACKED_FILES = [
       `MCP%20Tools-58%20Canonical-10b981`,
       `alt="58 canonical MCP tools"`,
       `The unified \`konoha\` server exposes 58 canonical tools`,
-      `lists 60 entries: 58 canonical tools`
+      `lists 58 entries: 58 canonical tools`
     ],
     forbiddenPatterns: [
       /\b(?:57|55|48|46|45|43|42|40|39|38|37|35|33)\s+(?:canonical\s+)?(?:MCP\s+)?tools?\b/i,
       /alt="(?:57|55|56)\s+canonical/i,
-      /lists\s+(?:59|58|57)\s+entries/i
+      /lists\s+(?:60|59|57)\s+entries/i
     ]
   },
   {
@@ -64,7 +64,7 @@ const TRACKED_FILES = [
     mustInclude: [
       `48 Konoha + 2 external + 4 Aislop (pre-code-intelligence roster`,
       `exactly 58 canonical tools`,
-      `60 tools in manifest (58 canonical + 2 deprecated)`,
+      `58 tools in manifest (58 canonical, 0 deprecated)`,
       `at any tool count other than 58`,
       `are not part of the 58`
     ],
@@ -77,6 +77,7 @@ const TRACKED_FILES = [
       /\b45\s+canonical\s+tools\b/i,
       /\b46\s+canonical\s+tools\b/i,
       /\b55\s+canonical\s+tools\b/i,
+      /(?:60|59|57)\s+tools\s+in\s+manifest/i,
       /other than 57\b/i,
       /not part of the 57\b/i
     ]
@@ -111,24 +112,24 @@ const TRACKED_FILES = [
     optional: true,
     mustInclude: [
       `serves ALL 58 canonical tools`,
-      `All 58 canonical MCP tools (plus 2 hidden deprecated compatibility aliases, 60 total in manifest)`
+      `All 58 canonical MCP tools (58 total in manifest)`
     ],
     forbiddenPatterns: [
       /All\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools/i,
       /serves\s+ALL\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
-      /(?:57|56|55)\s+total\s+in\s+manifest/i
+      /(?:60|59|57|56|55)\s+total\s+in\s+manifest/i
     ]
   },
   {
     relPath: 'src/templates/skills/konoha/SKILL.md',
     mustInclude: [
       `serves ALL 58 canonical tools`,
-      `All 58 canonical MCP tools (plus 2 hidden deprecated compatibility aliases, 60 total in manifest)`
+      `All 58 canonical MCP tools (58 total in manifest)`
     ],
     forbiddenPatterns: [
       /All\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+MCP\s+tools/i,
       /serves\s+ALL\s+(?:57|56|55|50|49|47|46|45|43|42|40|39|38|37|35|33)\s+tools/i,
-      /(?:57|56|55)\s+total\s+in\s+manifest/i
+      /(?:60|59|57|56|55)\s+total\s+in\s+manifest/i
     ]
   },
   {

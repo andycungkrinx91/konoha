@@ -627,7 +627,7 @@ function _calculateBaselineBytes(
     return Math.max(returnedBytes, Number(baselineOverride));
   }
   if (toolName === 'use_skills') return _getUseSkillsBaselineBytes(conn, queryStr, returnedBytes);
-  if (toolName === 'find_skill' || toolName === 'find_skills') return Math.max(returnedBytes, _getFindSkillBaselineBytes(conn, queryStr));
+  if (toolName === 'find_skill') return Math.max(returnedBytes, _getFindSkillBaselineBytes(conn, queryStr));
   if (toolName === 'get_skill') return Math.max(returnedBytes, _getGetSkillBaselineBytes(conn, queryStr, returnedBytes));
   if (['list_skills', 'optimize_report'].includes(toolName)) return Math.max(returnedBytes, 35000);
   return returnedBytes;
