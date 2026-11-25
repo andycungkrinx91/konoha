@@ -132,6 +132,16 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   assert.ok(g1Empty.picker.call.questions[0].question.includes('not_recorded'));
   assert.ok(g1Empty.picker.preview.includes('Plan text was not recorded'));
 
+  // Full plan preservation: 5KB+ plan appears in full without premature truncation
+  const longPlan = '### Architecture\n' + 'Deep architectural notes on frontend and backend modular design.\n'.repeat(60);
+  const longPlanDir = path.join(dir, 'long-plan-agy');
+  fs.mkdirSync(longPlanDir, { recursive: true });
+  fs.writeFileSync(path.join(longPlanDir, 'plan.md'), longPlan, 'utf8');
+  const g1Long = JSON.parse(gates.buildGate1Prompt({ plan: '' }, longPlanDir, 'root-agy-long', undefined, { client: 'antigravity' }));
+  assert.equal(g1Long.picker.tool, 'ask_question');
+  assert.ok(g1Long.picker.call.questions[0].question.includes('Deep architectural notes'), 'Artifact plan.md must be loaded when status.plan is empty');
+  assert.equal(g1Long.picker.call.questions[0].question.includes('(truncated; full artifact at'), false, 'Plan must not be truncated prematurely in ask_question');
+
   // Alias tolerance: `agy` resolves to `antigravity` without duplicating PICKER_BINDINGS keys.
   assert.equal(Object.hasOwn(picker.PICKER_BINDINGS, 'agy'), false);
   assert.equal(picker.resolvePickerBinding('agy').tool, 'ask_question');

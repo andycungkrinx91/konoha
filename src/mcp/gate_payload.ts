@@ -222,9 +222,12 @@ export function resolveGate1Plan(
 ): ResolvedPlan {
   const explicit = planText === undefined || planText === null ? '' : String(planText);
   if (explicit.trim()) return { content: explicit, source: 'dispatch_result' };
-  const persisted = String((status && status.plan) || '');
-  if (persisted.trim()) return { content: persisted, source: 'status' };
   const artifact = readPlanArtifact(resolvedTaskDir);
+  const persisted = String((status && status.plan) || '');
+  if (artifact && (!persisted.trim() || artifact.length >= persisted.trim().length)) {
+    return { content: artifact, source: 'plan.md' };
+  }
+  if (persisted.trim()) return { content: persisted, source: 'status' };
   if (artifact) return { content: artifact, source: 'plan.md' };
   const fromTasks = planFromTasks(status).trim();
   if (fromTasks) return { content: fromTasks, source: 'recorded_tasks' };
@@ -300,10 +303,10 @@ function _buildGate1MarkdownLines(data: NormalizedGatePreview): string[] {
   ];
   if (data.sections.length > 0) {
     for (const sec of data.sections) {
-      lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 2000, data.planPath) : '_No details recorded in this section._');
+      lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 16000, data.planPath) : '_No details recorded in this section._');
     }
   } else {
-    lines.push('', '#### Action Plan', _clipPreviewText(data.planText || PLAN_MISSING_NOTICE, 3000, data.planPath));
+    lines.push('', '#### Action Plan', _clipPreviewText(data.planText || PLAN_MISSING_NOTICE, 32000, data.planPath));
   }
   if (data.tasks.length > 0) {
     lines.push('', `#### Parsed Execution Subtasks (${data.tasks.length})`);
@@ -323,7 +326,7 @@ function _buildGate2MarkdownLines(data: NormalizedGatePreview): string[] {
     `- **Confidence:** ${confLabel}`
   ];
   if (data.reportPath) lines.push(`- **Report Artifact:** \`${data.reportPath}\``);
-  lines.push('', '#### Implemented Summary', _clipPreviewText(data.implemented || 'No completed tasks recorded.', 1800, data.reportPath));
+  lines.push('', '#### Implemented Summary', _clipPreviewText(data.implemented || 'No completed tasks recorded.', 16000, data.reportPath));
   lines.push('', `#### Completed Agent Work (${data.completedWork.length})`);
   if (data.completedWork.length === 0) {
     lines.push('- No completed agent subtasks recorded in workflow state.');

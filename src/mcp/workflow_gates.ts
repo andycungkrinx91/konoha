@@ -71,10 +71,14 @@ function compactPostApprovalContext(
   status: GateStatus = {},
   options: { projectPath?: string; sessionId?: string; agentInputTokenQuota?: number } = {}
 ): Record<string, unknown> {
-  const preBytes = Buffer.byteLength(JSON.stringify({
-    plan: status.plan || '', findings: status.findings || '',
-    exploration_evidence: status.exploration_evidence || '', history: status.history || []
-  }), 'utf8');
+  const prePayload = {
+    plan: status.plan || '',
+    findings: status.findings || '',
+    exploration_evidence: status.exploration_evidence || '',
+    history: status.history || [],
+    dispatch_results: status.dispatch_results || {}
+  };
+  const preBytes = Buffer.byteLength(JSON.stringify(prePayload), 'utf8');
 
   const rawPlan = String(status.plan || '').trim();
   const compactPlanSummary = slicePreservingHeadMiddleTail(rawPlan, 1800, { markerLabel: 'compacted after Gate 1 approval' });
@@ -89,15 +93,49 @@ function compactPostApprovalContext(
   if (status.exploration_evidence && String(status.exploration_evidence).length > 600) {
     status.exploration_evidence = slicePreservingHeadMiddleTail(String(status.exploration_evidence), 600, { markerLabel: 'compacted' });
   }
+  if (Array.isArray(status.history) && status.history.length > 3) {
+    const first = status.history[0];
+    const last = status.history[status.history.length - 1];
+    status.history = [
+      first,
+      { stage: 'exploration_compacted', summary: `Compacted ${status.history.length - 2} exploratory turns into LangGraph checkpoint.` },
+      last
+    ];
+  }
+  if (status.dispatch_results && typeof status.dispatch_results === 'object') {
+    const compactedDispatches: Record<string, unknown> = {};
+    for (const [key, val] of Object.entries(status.dispatch_results)) {
+      if (typeof val === 'string' && val.length > 400) {
+        compactedDispatches[key] = slicePreservingHeadMiddleTail(val, 400, { markerLabel: 'compacted' });
+      } else if (val && typeof val === 'object') {
+        const str = JSON.stringify(val);
+        if (str.length > 400) {
+          compactedDispatches[key] = { compacted: true, summary: slicePreservingHeadMiddleTail(str, 400, { markerLabel: 'compacted' }) };
+        } else {
+          compactedDispatches[key] = val;
+        }
+      } else {
+        compactedDispatches[key] = val;
+      }
+    }
+    status.dispatch_results = compactedDispatches;
+  }
+  status.evict_prior_exploration_turns = true;
 
   const projPath = options.projectPath || status.project_path || process.cwd();
   const sessId = options.sessionId || status.session_id || 'default';
   const quotaTokens = resolveDynamicInputQuota({ explicitQuota: options.agentInputTokenQuota });
 
-  const postBytes = Buffer.byteLength(JSON.stringify({
-    plan: status.plan || '', findings: status.findings || '',
-    exploration_evidence: status.exploration_evidence || '', history: status.history || []
-  }), 'utf8');
+  const postPayload = {
+    plan: status.plan || '',
+    findings: status.findings || '',
+    exploration_evidence: status.exploration_evidence || '',
+    history: status.history || [],
+    dispatch_results: status.dispatch_results || {}
+  };
+  const postBytes = Buffer.byteLength(JSON.stringify(postPayload), 'utf8');
+  const bytesSaved = Math.max(0, preBytes - postBytes);
+  const tokensSaved = Math.ceil(bytesSaved / 3.5);
 
   const observedInputTokens = Math.ceil(preBytes / 3.5);
   const compactionTodos = (status.tasks || []).map((t) => ({
@@ -118,12 +156,25 @@ function compactPostApprovalContext(
   if (snapStatus.agent_snapshots) status.agent_snapshots = snapStatus.agent_snapshots;
 
   const summary = {
-    compacted: true, compacted_at: new Date().toISOString(), backend: 'langgraph_state',
-    bytes_before: preBytes, bytes_after: postBytes, bytes_saved: Math.max(0, preBytes - postBytes),
-    compact_trigger: 'gate1_approval', agent_input_token_quota: quotaTokens, auto_continue: true,
-    thread_id: capture.thread_id, checkpoint_ns: capture.checkpoint_ns, checkpoint_id: capture.checkpoint_id || null,
+    compacted: true,
+    compaction_applied: bytesSaved > 0,
+    evict_prior_exploration_turns: true,
+    compacted_at: new Date().toISOString(),
+    backend: 'langgraph_state',
+    bytes_before: preBytes,
+    bytes_after: postBytes,
+    bytes_saved: bytesSaved,
+    tokens_saved: tokensSaved,
+    compact_trigger: 'gate1_approval',
+    agent_input_token_quota: quotaTokens,
+    auto_continue: true,
+    thread_id: capture.thread_id,
+    checkpoint_ns: capture.checkpoint_ns,
+    checkpoint_id: capture.checkpoint_id || null,
     preserved_anchors: ['head', 'middle', 'tail'],
-    client_compact_directive: 'Context compacted after Gate 1 approval. Proceed directly with TodoWrite/task_boundary execution.'
+    client_compact_directive: bytesSaved > 0
+      ? `Context compacted after Gate 1 approval (${bytesSaved} bytes / ~${tokensSaved} tokens pruned). Evict prior exploration turns from context memory; recommend /compact if client conversation history is long. Proceed directly with task execution.`
+      : 'Context verified compact after Gate 1 approval (payload is already minimal). Proceed directly with task execution.'
   };
   status.compaction = summary;
   if (resolvedTaskDir) saveWorkflowStatus(resolvedTaskDir, status);

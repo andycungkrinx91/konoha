@@ -121,7 +121,18 @@ async function runTests() {
   assert.strictEqual(approveRes.approved, true, 'applyGate1Choice option 1 must approve plan');
   assert.ok(approveRes.compaction && approveRes.compaction.compacted === true, 'Must execute automatic context compaction');
   assert.ok(approveRes.compaction.bytes_saved > 0, 'Must save bytes during post-approval compaction');
+  assert.strictEqual(approveRes.compaction.compaction_applied, true, 'compaction_applied flag must be true when bytes are saved');
+  assert.strictEqual(approveRes.compaction.evict_prior_exploration_turns, true, 'evict_prior_exploration_turns must be set');
+  assert.ok(approveRes.compaction.tokens_saved > 0, 'tokens_saved must be computed and positive');
   assert.ok(Array.isArray(approveRes.todos) && approveRes.todos.length === 2, 'Must include synced todos on approval');
+
+  // Honest reporting when already compact: zero-waste, truthful metrics
+  const minimalStatus = { phase: 'plan_approval', plan: 'short plan', tasks: [] };
+  const minRes = applyGate1Choice(choiceObj, minimalStatus, tmpTaskDir, mockSdlc);
+  assert.strictEqual(minRes.compaction.bytes_saved, 0, 'Minimal state must report 0 bytes saved honestly');
+  assert.strictEqual(minRes.compaction.compaction_applied, false, 'compaction_applied must be false when no bytes pruned');
+  assert.strictEqual(minRes.compaction.tokens_saved, 0);
+  assert.ok(minRes.compaction.client_compact_directive.includes('already minimal'), 'client directive must report minimal context truthfully');
 
   fs.rmSync(tmpTaskDir, { recursive: true, force: true });
   console.log('PASS test_hitl_compaction_and_todos.js');
