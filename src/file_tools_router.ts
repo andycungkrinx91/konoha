@@ -185,16 +185,16 @@ function findFilesClean(args: AnyRec = {}): ToolResult {
   return { ...findFilesCleanWorker(payload as AnyRec) };
 }
 
-let _serverModule: ServerToolBoundary | null = null;
+let _toolDispatchModule: ServerToolBoundary | null = null;
 interface ServerToolBoundary {
   executeTool(toolName: string, args: Record<string, unknown>): Promise<string>;
   executeToolSync(toolName: string, args: Record<string, unknown>): string;
 }
-function getServerModule(): ServerToolBoundary {
-  if (!_serverModule) {
-    _serverModule = require('./server') as ServerToolBoundary;
+function getToolDispatchModule(): ServerToolBoundary {
+  if (!_toolDispatchModule) {
+    _toolDispatchModule = require('./mcp/tool_dispatch') as ServerToolBoundary;
   }
-  return _serverModule;
+  return _toolDispatchModule;
 }
 
 function _formatSkillToolText(raw: unknown): { text: string; isError: boolean } {
@@ -209,7 +209,7 @@ function _formatSkillToolText(raw: unknown): { text: string; isError: boolean } 
 
 async function runNodeSkillToolAsync(toolName: string, args: AnyRec): Promise<{ text: string; isError?: boolean } | { error: string; text: string; isError: boolean }> {
   try {
-    return _formatSkillToolText(await getServerModule().executeTool(toolName, args));
+    return _formatSkillToolText(await getToolDispatchModule().executeTool(toolName, args));
   } catch (err) {
     return { error: (err as Error).message || String(err), text: JSON.stringify({ error: (err as Error).message || String(err) }), isError: true };
   }
@@ -217,7 +217,7 @@ async function runNodeSkillToolAsync(toolName: string, args: AnyRec): Promise<{ 
 
 function runNodeSkillTool(toolName: string, args: AnyRec): { text: string; isError?: boolean } | { error: string; text: string; isError: boolean } {
   try {
-    return _formatSkillToolText(getServerModule().executeToolSync(toolName, args));
+    return _formatSkillToolText(getToolDispatchModule().executeToolSync(toolName, args));
   } catch (err) {
     return { error: (err as Error).message || String(err), text: JSON.stringify({ error: (err as Error).message || String(err) }), isError: true };
   }

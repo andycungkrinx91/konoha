@@ -17,7 +17,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import store = require('./store');
 import type Database = require('../sqlite_driver');
-import type ClientDetectionMod = require('../mcp/client_detection');
+import type ClientDetectionMod = require('../client_detection');
 import type IndexerMod = require('./indexer');
 
 // ponytail: cap the first-use pass so a query cannot stall on a 20k-file tree.
@@ -46,7 +46,7 @@ function _readOnlySession(): boolean {
   // read-only caller gets the actionable error instead of a silent write.
   if (process.env.KONOHA_READONLY === '1') return true;
   try {
-    const { detectActiveAgent }: typeof ClientDetectionMod = require('../mcp/client_detection');
+    const { detectActiveAgent }: typeof ClientDetectionMod = require('../client_detection');
     const active = String(detectActiveAgent() || '').trim().toLowerCase().replace(/^@/, '');
     return active === 'genin' || active === 'advisor';
   } catch (_) {

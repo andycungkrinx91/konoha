@@ -1,13 +1,12 @@
 'use strict';
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import * as os from 'node:os';
-import * as readline from 'node:readline';
-import * as https from 'node:https';
-import type { IncomingMessage } from 'node:http';
-import { spawn, type SpawnOptions } from 'node:child_process';
-import { getConfigValue } from './config_access';
+import fs = require('node:fs');
+import path = require('node:path');
+import os = require('node:os');
+import readline = require('node:readline');
+import https = require('node:https');
+import type http = require('node:http');
+import childProcess = require('node:child_process');
 import configAccess = require('./config_access');
 import deployUtils = require('./deploy_utils');
 import skillGuardian = require('./workflow/kage-reviewer/skill_guardian');
@@ -60,16 +59,16 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-function runAsyncSpawn(cmd: string, args: string[], opts: SpawnOptions): Promise<SpawnRunResult> {
+function runAsyncSpawn(cmd: string, args: string[], opts: childProcess.SpawnOptions): Promise<SpawnRunResult> {
   return new Promise((resolve, reject) => {
     let finalCmd = cmd;
     let finalArgs = args;
-    const finalOpts: SpawnOptions = Object.assign({ windowsHide: true }, opts);
+    const finalOpts: childProcess.SpawnOptions = Object.assign({ windowsHide: true }, opts);
     if (process.platform === 'win32' && finalOpts.shell && Array.isArray(args) && args.length > 0) {
       finalCmd = `"${cmd}" ${args.map((a) => (/\s|[&|<>]/.test(a) ? `"${a.replace(/"/g, '\\"')}"` : a)).join(' ')}`;
       finalArgs = [];
     }
-    const child = spawn(finalCmd, finalArgs, finalOpts);
+    const child = childProcess.spawn(finalCmd, finalArgs, finalOpts);
     let stdout = '';
     let stderr = '';
     if (child.stdout) child.stdout.on('data', (d: Buffer) => { stdout += d.toString(); });
@@ -194,7 +193,7 @@ function listInstalledSkills(targetCwd: string | null = null): InstalledSkillEnt
 }
 
 function _handleRegistryResponse(
-  res: IncomingMessage,
+  res: http.IncomingMessage,
   resolve: (results: RegistrySkillItem[]) => void,
   reject: (err: Error) => void
 ): void {
@@ -224,7 +223,7 @@ function _handleRegistryResponse(
 
 function searchRegistry(query: string): Promise<RegistrySkillItem[]> {
   return new Promise((resolve, reject) => {
-    const registryBase = process.env.KONOHA_SKILLS_REGISTRY_URL || String(getConfigValue('skills_registry_url'));
+    const registryBase = process.env.KONOHA_SKILLS_REGISTRY_URL || String(configAccess.getConfigValue('skills_registry_url'));
     const url = `${registryBase}?q=${encodeURIComponent(query)}`;
     const req = https.get(url, { headers: { 'User-Agent': 'konoha-cli' }, timeout: 8000 }, (res) => {
       _handleRegistryResponse(res, resolve, reject);
@@ -316,7 +315,7 @@ function runInteractiveSearch(query: string): void {
         }
 
         const selected = limitedResults[num - 1];
-        const repoUrl = `${String(getConfigValue('github_url'))}/${selected.source || ''}`;
+        const repoUrl = `${String(configAccess.getConfigValue('github_url'))}/${selected.source || ''}`;
         const skillName = selected.skillId || selected.name || '';
 
         try {
@@ -358,7 +357,7 @@ async function addSkillDirect(repoUrl: string, skillName: string, options: Skill
   let normalizedRepo = (repoUrl || '').trim();
   if (normalizedRepo && !normalizedRepo.startsWith('https://') && !normalizedRepo.startsWith('git@') && !normalizedRepo.startsWith('http://') && !normalizedRepo.startsWith('file://')) {
     if (normalizedRepo.includes('/') && !normalizedRepo.includes(' ')) {
-      normalizedRepo = `${String(getConfigValue('github_url'))}/${normalizedRepo}`;
+      normalizedRepo = `${String(configAccess.getConfigValue('github_url'))}/${normalizedRepo}`;
     }
   }
   validateInputs(normalizedRepo, skillName);
@@ -434,7 +433,7 @@ async function addSkill(nameOrUrl: string, optionalName?: string, options: Skill
     const results = await searchRegistry(skillName);
     const found = results && results.find((item) => item.skillId === skillName || item.name === skillName);
     if (found && found.source) {
-      const repoUrl = `${String(getConfigValue('github_url'))}/${found.source}`;
+      const repoUrl = `${String(configAccess.getConfigValue('github_url'))}/${found.source}`;
       process.stderr.write(`📦 Found skill in registry: ${repoUrl}\n`);
       return addSkillDirect(repoUrl, skillName, options);
     }
@@ -481,42 +480,7 @@ function unembedSkillFromAgent(skillName: string, agentName: string): boolean {
   return agentManager.unembedSkill(agentName, skillName);
 }
 
-function syncAllClientSkills(options: SkillInstallOptions = {}): { synced: number; targets: string[] } {
-  const silent = options.silent !== false;
-  const effectiveHome = options.home || process.env.HOME || process.env.USERPROFILE || HOME || os.homedir();
-  const sourceSkillsDir = options.sourceSkillsDir || (
-    fs.existsSync(path.join(__dirname, 'templates', 'skills'))
-      ? path.join(__dirname, 'templates', 'skills')
-      : (fs.existsSync(path.join(__dirname, '..', 'src', 'templates', 'skills'))
-          ? path.join(__dirname, '..', 'src', 'templates', 'skills')
-          : (fs.existsSync(path.join(effectiveHome, '.agents', 'skills'))
-              ? path.join(effectiveHome, '.agents', 'skills')
-              : path.join(__dirname, '..', '.agents', 'skills')))
-  );
-
-  if (!fs.existsSync(sourceSkillsDir)) return { synced: 0, targets: [] };
-
-  const targetDirs = [
-    path.resolve(effectiveHome, '.agents', 'skills')
-  ].filter((dir) => fs.existsSync(path.dirname(dir)));
-
-  const sourceFp = deployUtils.treeFingerprint(sourceSkillsDir);
-  const syncedTargets: string[] = [];
-  for (const target of targetDirs) {
-    try {
-      deployUtils.copySkillsDirFast(sourceSkillsDir, target, sourceFp);
-      syncedTargets.push(target);
-    } catch (_) {
-      // Ignore if directory permissions restrict write
-    }
-  }
-
-  if (!silent) {
-    process.stderr.write(`✓ Synchronized skills to ${syncedTargets.length} mirror location(s)\n`);
-  }
-
-  return { synced: syncedTargets.length, targets: syncedTargets };
-}
+const syncAllClientSkills = deployUtils.syncAllClientSkills;
 
 function autoMigrateProjectSkills(projectRoot?: string | null): { migrated: number; skills?: string[]; dirs: string[] } {
   const ws = projectRoot || currentCwd;

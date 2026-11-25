@@ -15,8 +15,8 @@ import {
 } from './sdlc_readiness';
 import type Database = require('../../sqlite_driver');
 
-type ClientDetectionMod = typeof import('../../mcp/client_detection');
-type RuntimeStateMod = typeof import('../../mcp/runtime_state');
+type ClientDetectionMod = typeof import('../../client_detection');
+type RuntimeStateMod = typeof import('../../runtime_state');
 type DbOrPath = string | null;
 
 export interface TaskScope {
@@ -135,7 +135,7 @@ function safeJsonParse(str: unknown, fallback: Record<string, unknown> = {}): Re
 function _resolveSessionId(data: TaskDataInput | string | null | undefined, projectPath?: string): string {
   if (data && typeof data === 'object' && data.session_id) return data.session_id;
   try {
-    const cd = require('../../mcp/client_detection') as ClientDetectionMod;
+    const cd = require('../../client_detection') as ClientDetectionMod;
     return cd.getActiveSessionId(projectPath || null) || '';
   } catch (_) {
     return '';
@@ -145,12 +145,12 @@ function _resolveSessionId(data: TaskDataInput | string | null | undefined, proj
 function _resolveClient(data: TaskDataInput = {}): string {
   if (data.client) return data.client;
   try {
-    const runtimeState = require('../../mcp/runtime_state') as RuntimeStateMod;
+    const runtimeState = require('../../runtime_state') as RuntimeStateMod;
     const detected = runtimeState.getActiveClient();
     if (detected) return detected;
   } catch (_) { /* fall through to detection */ }
   try {
-    const cd = require('../../mcp/client_detection') as ClientDetectionMod;
+    const cd = require('../../client_detection') as ClientDetectionMod;
     return typeof cd.detectActiveClient === 'function' ? (cd.detectActiveClient() || '') : '';
   } catch (_) {
     return '';

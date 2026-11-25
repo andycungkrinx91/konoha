@@ -12,7 +12,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { PROJECT_ROOT } = require('./paths');
+const { PROJECT_ROOT, SKILLS_DB_DIR } = require('./paths');
 
 /** A gradient is a list of RGB stops. */
 type Theme = number[][];
@@ -444,14 +444,21 @@ function header(msg: string): void {
 }
 
 function getCliVersion(): string {
-  try {
-    const pkgPath = path.join(PROJECT_ROOT, 'package.json');
-    if (fs.existsSync(pkgPath)) {
-      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-      if (pkg.version) return pkg.version;
-    }
-  } catch (_) { /* intentional fallback */ }
-  return '2.2.23';
+  const candidates = [
+    path.join(PROJECT_ROOT, 'package.json'),
+    path.resolve(__dirname, '..', '..', 'package.json'),
+    path.resolve(__dirname, '..', '..', '..', 'package.json'),
+    path.join(SKILLS_DB_DIR, 'package.json')
+  ];
+  for (const pkgPath of candidates) {
+    try {
+      if (fs.existsSync(pkgPath)) {
+        const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+        if (pkg.version) return String(pkg.version);
+      }
+    } catch (_) { /* try next candidate */ }
+  }
+  throw new Error('Cannot resolve Konoha CLI version: package.json missing.');
 }
 
 function drawLogo(): void {

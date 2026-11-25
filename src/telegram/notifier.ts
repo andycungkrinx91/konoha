@@ -13,7 +13,8 @@ if (typeof dns.setDefaultResultOrder === 'function') {
 
 import configModule = require('./config');
 import { getConfigValue } from '../config_access';
-import type ClientDetectionMod = require('../mcp/client_detection');
+import taskNotificationBus = require('../task_notification_bus');
+import type ClientDetectionMod = require('../client_detection');
 
 interface TaskReportInput {
   title?: string;
@@ -97,7 +98,7 @@ function formatTaskReport({
       clientName = CLIENT_NAMES[String(client).toLowerCase()] || String(client).replace(/^[^\w\s]+\s*/, '');
     } else {
       try {
-        const cd: typeof ClientDetectionMod = require('../mcp/client_detection');
+        const cd: typeof ClientDetectionMod = require('../client_detection');
         const detected = cd.detectActiveClient();
         if (detected && detected !== 'unattributed') {
           clientName = CLIENT_NAMES[detected.toLowerCase()] || detected;
@@ -553,5 +554,9 @@ const notifierExports = {
   isRecentlyNotified,
   recordNotificationSent
 };
+
+taskNotificationBus.registerTaskCompletedNotifier((payload) =>
+  notifierExports.sendTaskCompletedNotification(payload as TaskReportInput & TelegramSendOptions)
+);
 
 export = notifierExports;

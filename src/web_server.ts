@@ -13,6 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import webAuth = require('./auth');
 import deployUtils = require('./deploy_utils');
 import configAccess = require('./config_access');
+import { generateSessionToken, persistSessionToken, readPersistedTokenAgeMs } from './session_token';
 import authController = require('./web/controllers/auth_controller');
 import coreController = require('./web/controllers/core_controller');
 import sdlcController = require('./web/controllers/sdlc_controller');
@@ -38,7 +39,7 @@ import staticFiles = require('./web/static_files');
 import uiSecurityHeaders = require('./web/ui_security_headers');
 
 const { getConfigValue } = configAccess;
-const { SKILLS_DB_DIR, UI_PORT } = configAccess.loadBinLib<{ SKILLS_DB_DIR: string; UI_PORT: number }>('paths');
+const { UI_PORT } = configAccess.loadBinLib<{ UI_PORT: number }>('paths');
 const { MAX_BODY_BYTES, sendJson, getClientSessionId } = common;
 const { WEB_UI_DIR, getDistDir, serveAssetFile, serveDistFile } = staticFiles;
 const { applyUiSecurityHeaders } = uiSecurityHeaders;
@@ -257,17 +258,8 @@ async function handleWebServerRequest(req: IncomingMessage, res: ServerResponse,
   serveDistFile(res, pathname, port);
 }
 
-const TOKEN_FILE_NAME = 'web_token';
 const TOKEN_ROTATION_TTL_MS = Number.parseInt(process.env.KONOHA_WEB_TOKEN_TTL_MS || '', 10) || Number(getConfigValue('web_token_ttl_ms'));
 const TOKEN_GRACE_WINDOW_MS = Number.parseInt(process.env.KONOHA_WEB_TOKEN_GRACE_MS || '', 10) || Number(getConfigValue('web_token_grace_ms'));
-
-function getTokenFilePath(): string {
-  return path.join(SKILLS_DB_DIR, TOKEN_FILE_NAME);
-}
-
-function generateSessionToken(): string {
-  return crypto.randomBytes(16).toString('hex');
-}
 
 /**
  * A CSRF token is proof that the caller can read a same-origin response, which is what
@@ -292,29 +284,6 @@ function isValidCsrfToken(candidate: unknown, ctx: Partial<WebServerContext> | n
     if (previous && candidate === previous && Date.now() < (state.previousTokenExpiresAt || 0)) return true;
   }
   return false;
-}
-
-function persistSessionToken(token: string): boolean {
-  const tokenFile = getTokenFilePath();
-  try {
-    if (!fs.existsSync(SKILLS_DB_DIR)) fs.mkdirSync(SKILLS_DB_DIR, { recursive: true });
-    fs.writeFileSync(tokenFile, token, { encoding: 'utf8', mode: 0o600 });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function readPersistedTokenAgeMs(): { token: string; ageMs: number } | null {
-  try {
-    const tokenFile = getTokenFilePath();
-    if (!fs.existsSync(tokenFile)) return null;
-    const cached = fs.readFileSync(tokenFile, 'utf8').trim();
-    if (!cached || cached.length < 16) return null;
-    return { token: cached, ageMs: Date.now() - fs.statSync(tokenFile).mtimeMs };
-  } catch {
-    return null;
-  }
 }
 
 interface TokenState {

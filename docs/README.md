@@ -11,7 +11,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/canonical-api` | [architecture/CANONICAL-API.md](architecture/CANONICAL-API.md) | Authoritative exported API and MCP tool signatures |
 | `architecture/canonical-cli` | [architecture/CANONICAL-CLI.md](architecture/CANONICAL-CLI.md) | Authoritative CLI command tree and flags |
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
-| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.25 |
+| `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.26 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and the phased modularization plan |
 | `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: the five layer rules and the direction dependencies may point, enforced by `scripts/check_layers.js` |
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
@@ -26,7 +26,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 
 | Topic key | Document | Answers |
 |---|---|---|
-| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.25 ingress, auth, Telegram, and queue controls |
+| `security/architecture` | [SECURITY.md](SECURITY.md) | v2.2.26 ingress, auth, Telegram, and queue controls |
 | `security/database-isolation` | [security/DATABASE-ISOLATION-INVENTORY.md](security/DATABASE-ISOLATION-INVENTORY.md) | Which database every lab and skill may touch |
 | `security/kali-tools-provenance` | [security/DB-KALI-TOOLS-PROVENANCE.md](security/DB-KALI-TOOLS-PROVENANCE.md) | Provenance and disposition of every `kali_tools` row |
 | `security/red-skill-inventory` | [security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md) | Opt-in red pack contents and authorization model |

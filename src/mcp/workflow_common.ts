@@ -6,6 +6,11 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import clientDetection = require('./client_detection');
 import { getConfigValue } from '../config_access';
+import {
+  WORKFLOW_PHASES,
+  HITL_GATES,
+  VALIDATION_EVIDENCE_PATTERN
+} from '../workflow_constants';
 
 export interface ParsedWorkflowTask {
   id: string;
@@ -31,40 +36,14 @@ export interface WorkflowStatusRecord {
   [key: string]: unknown;
 }
 
-export const WORKFLOW_PHASES = Object.freeze([
-  'route',
-  'explore',
-  'plan',
-  'research',
-  'execute',
-  'document',
-  'review',
-  'synthesize',
-  'done'
-]);
-
-export const HITL_GATES = Object.freeze(['plan_approval', 'delivery_signoff']);
+export {
+  WORKFLOW_PHASES,
+  HITL_GATES,
+  VALIDATION_EVIDENCE_PATTERN
+};
 
 export const AISLOP_GATE_TIMEOUT_MS = Number(getConfigValue('aislop_gate_timeout_ms'));
 export const MINIMUM_CONFIDENCE = Number(getConfigValue('minimum_confidence'));
-
-export const VALIDATION_EVIDENCE_PATTERN = new RegExp(
-  '(exit(?:ed)?(?:\\s+with)?(?:\\s+code)?\\s*[:=]?\\s*0\\b' +
-  '|0\\s+errors?(?:\\s+and\\s+0\\s+warnings?)?' +
-  '|\\bpassed\\b' +
-  '|\\bpassthrough\\b' +
-  '|✓' +
-  '|\\bOK\\b' +
-  '|\\bsucceeded\\b' +
-  '|\\bcompleted successfully\\b' +
-  '|\\bpentest(?:ing)?\\s+completed\\b' +
-  '|\\bscan(?:ning)?\\s+completed\\b' +
-  '|\\bsecurity\\s+audit\\s+completed\\b' +
-  '|\\bvulnerability\\s+assessment\\s+completed\\b' +
-  '|\\b0\\s+critical\\s+vulnerabilities\\b' +
-  '|\\b0\\s+unhandled\\s+exploits\\b)',
-  'i'
-);
 
 function _realpathExistingPrefix(targetPath: string): string {
   let cur = path.resolve(targetPath);

@@ -4,16 +4,15 @@
 /**
  * scripts/audit_src_boundaries.js — Issue #25 dependency audit.
  *
- * Builds a source-derived dependency graph over src/**\/*.js (excluding
- * src/templates/, which is vendored packaging rather than runtime code), then
- * reports the facts an architecture proposal has to be grounded in:
+ * Builds a source-derived dependency graph over canonical src/**\/*.ts modules
+ * (and any unmigrated non-shim src/**\/*.js files, excluding src/templates/,
+ * declaration files, and compiled-output shims), then reports:
  *
  *   - in-degree hubs (modules many others reach into),
- *   - cycles (Tarjan SCC over the resolved edges),
+ *   - cycles (Tarjan SCC over the resolved runtime edges),
  *   - cross-domain edges and the direction they run,
  *   - dynamic/computed requires that a static graph cannot resolve,
- *   - root-level src/*.js files by in-degree, i.e. the actual coupling cost of
- *     leaving them at the root.
+ *   - root-level src/*.ts files by in-degree.
  *
  * Read-only: writes nothing unless --json is passed, which prints the graph.
  */
@@ -24,8 +23,49 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
 
-const STATIC_REQUIRE_RE = /require\(\s*['"](\.[^'"]+)['"]\s*\)/g;
-const DYNAMIC_REQUIRE_RE = /require\(\s*(?!['"])/g;
+const ENTRY_ROOT_MODULES = new Set([
+  'server.ts',
+  'file_tools_mcp.ts',
+  'file_tools_mcp_bridges.ts',
+  'file_tools_launcher.ts',
+  'web_server.ts',
+  'prompt_hook.ts'
+]);
+
+const HARNESS_ROOT_MODULES = new Set([
+  'agent_crud.ts',
+  'agent_deployer.ts',
+  'agent_manager.ts',
+  'agent_storage.ts',
+  'antigravity_agent_types.ts',
+  'antigravity_agents.ts',
+  'antigravity_manager.ts',
+  'antigravity_subagent_hook.ts',
+  'antigravity_tool_sanitize_hook.ts',
+  'codex_manager.ts',
+  'codex_manager_helpers.ts',
+  'cursor_bootstrap.ts',
+  'cursor_manager.ts',
+  'cursor_rules.ts',
+  'doctor.ts',
+  'doctor_3d.ts',
+  'file_tools_router.ts',
+  'mcp_clients_manager.ts',
+  'omp_manager.ts',
+  'omp_templates.ts',
+  'opencode_manager.ts',
+  'pi_blocker_template.ts',
+  'pi_manager.ts',
+  'pi_workflow_mandate.ts',
+  'project_konoha_mcp_guardrail.ts',
+  'skill_manager.ts'
+]);
+
+const IMPORT_FROM_RE = /\b(?:import|export)\s+[^'"\n]*?\bfrom\s+['"](\.[^'"]+)['"]/g;
+const SIDE_EFFECT_IMPORT_RE = /^\s*import\s+['"](\.[^'"]+)['"]/gm;
+const STATIC_REQUIRE_RE = /\brequire\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+const DYNAMIC_IMPORT_RE = /\bimport\(\s*['"](\.[^'"]+)['"]\s*\)/g;
+const DYNAMIC_REQUIRE_RE = /\brequire\(\s*(?!['"])/g;
 
 function walk(dir, out = []) {
   let entries;
@@ -34,6 +74,11 @@ function walk(dir, out = []) {
   } catch (_) {
     return out;
   }
+  const tsStems = new Set(
+    entries
+      .filter(e => e.isFile() && e.name.endsWith('.ts') && !e.name.endsWith('.d.ts') && !e.name.endsWith('.test.ts'))
+      .map(e => e.name.slice(0, -3))
+  );
   for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
@@ -41,28 +86,125 @@ function walk(dir, out = []) {
       walk(full, out);
       continue;
     }
-    if (entry.isFile() && entry.name.endsWith('.js')) out.push(full);
+    if (!entry.isFile()) continue;
+    if (entry.name.endsWith('.ts') && !entry.name.endsWith('.d.ts') && !entry.name.endsWith('.test.ts')) {
+      out.push(full);
+    } else if (entry.name.endsWith('.js') && !tsStems.has(entry.name.slice(0, -3))) {
+      out.push(full);
+    }
   }
   return out;
 }
 
-function resolveSpecifier(fromFile, specifier) {
-  const base = path.resolve(path.dirname(fromFile), specifier);
-  const candidates = [base, `${base}.js`, `${base}.json`, path.join(base, 'index.js')];
-  for (const candidate of candidates) {
-    try {
-      if (fs.statSync(candidate).isFile()) return candidate;
-    } catch (_) {
-      /* try next */
+function skipQuotedLiteral(source, start) {
+  const quote = source[start];
+  let i = start + 1;
+  while (i < source.length) {
+    if (source[i] === '\\' && i + 1 < source.length) {
+      i += 2;
+      continue;
     }
+    if (source[i] === quote) return { slice: source.slice(start, i + 1), nextIndex: i + 1 };
+    i += 1;
+  }
+  return { slice: source.slice(start), nextIndex: source.length };
+}
+
+function skipCommentToken(source, start) {
+  const next = source[start + 1];
+  if (next === '/') {
+    let end = source.indexOf('\n', start + 2);
+    if (end === -1) end = source.length;
+    return { newlines: '', nextIndex: end };
+  }
+  if (next === '*') {
+    let i = start + 2;
+    let newlines = '';
+    while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) {
+      if (source[i] === '\n') newlines += '\n';
+      i += 1;
+    }
+    return { newlines, nextIndex: Math.min(source.length, i + 2) };
+  }
+  return null;
+}
+
+function stripCommentsAndTypeOnlyImports(source) {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const lit = skipQuotedLiteral(source, i);
+      out += lit.slice;
+      i = lit.nextIndex;
+      continue;
+    }
+    if (ch === '/') {
+      const cmt = skipCommentToken(source, i);
+      if (cmt) {
+        out += cmt.newlines;
+        i = cmt.nextIndex;
+        continue;
+      }
+    }
+    out += ch;
+    i += 1;
+  }
+  return out
+    .replace(/^\s*(?:import|export)\s+type\s+[\s\S]*?(?:from\s+['"][^'"]+['"]|require\s*\(\s*['"][^'"]+['"]\s*\))\s*;?/gm, '')
+    .replace(/\btypeof\s+import\s*\(\s*['"][^'"]+['"]\s*\)/g, 'unknown');
+}
+
+function extractLocalSpecifiers(source) {
+  const cleaned = stripCommentsAndTypeOnlyImports(source);
+  const specs = new Set();
+  for (const re of [IMPORT_FROM_RE, SIDE_EFFECT_IMPORT_RE, STATIC_REQUIRE_RE, DYNAMIC_IMPORT_RE]) {
+    re.lastIndex = 0;
+    let match;
+    while ((match = re.exec(cleaned)) !== null) {
+      specs.add(match[1]);
+    }
+  }
+  DYNAMIC_REQUIRE_RE.lastIndex = 0;
+  const dynamicCount = (cleaned.match(DYNAMIC_REQUIRE_RE) || []).length;
+  return { specifiers: [...specs], dynamicCount };
+}
+
+function resolveCandidateTarget(candidate) {
+  try {
+    if (!fs.statSync(candidate).isFile()) return null;
+  } catch (_) {
+    return null;
+  }
+  if (!candidate.endsWith('.js')) return candidate;
+  const tsSibling = `${candidate.slice(0, -3)}.ts`;
+  return fs.existsSync(tsSibling) ? tsSibling : candidate;
+}
+
+function resolveSpecifier(fromFile, specifier) {
+  const rawBase = path.resolve(path.dirname(fromFile), specifier);
+  const noExt = rawBase.replace(/\.(js|ts)$/, '');
+  const candidates = /\.(js|ts)$/.test(rawBase)
+    ? [`${noExt}.ts`, rawBase]
+    : [`${rawBase}.ts`, rawBase, `${rawBase}.js`, `${rawBase}.json`, path.join(rawBase, 'index.ts'), path.join(rawBase, 'index.js')];
+
+  for (const candidate of candidates) {
+    const resolved = resolveCandidateTarget(candidate);
+    if (resolved) return resolved;
   }
   return null;
 }
 
 function domainOf(absPath) {
-  const rel = path.relative(SRC, absPath).split(path.sep);
-  if (rel.length === 1) return '(root)';
-  return rel[0];
+  const parts = path.relative(SRC, absPath).split(path.sep);
+  if (parts.length === 1) {
+    if (ENTRY_ROOT_MODULES.has(parts[0])) return 'entry';
+    if (HARNESS_ROOT_MODULES.has(parts[0])) return 'harness';
+    return '(root)';
+  }
+  if (parts[0] === 'mcp' && parts[1] === 'three_asset') return 'three_asset';
+  return parts[0];
 }
 
 function buildGraph() {
@@ -80,19 +222,18 @@ function buildGraph() {
     } catch (_) {
       continue;
     }
-    STATIC_REQUIRE_RE.lastIndex = 0;
-    let match;
-    while ((match = STATIC_REQUIRE_RE.exec(source)) !== null) {
-      const target = resolveSpecifier(file, match[1]);
+    const { specifiers, dynamicCount } = extractLocalSpecifiers(source);
+    for (const spec of specifiers) {
+      const target = resolveSpecifier(file, spec);
       if (!target || !target.startsWith(SRC)) {
-        if (!target) unresolved.push({ from: file, specifier: match[1] });
+        if (!target) unresolved.push({ from: file, specifier: spec });
         continue;
       }
+      if (target === file) continue;
       edges.push({ from: file, to: target });
       inDegree.set(target, (inDegree.get(target) || 0) + 1);
       outDegree.set(file, (outDegree.get(file) || 0) + 1);
     }
-    const dynamicCount = (source.match(DYNAMIC_REQUIRE_RE) || []).length;
     if (dynamicCount > 0) dynamic.push({ file, count: dynamicCount });
   }
 

@@ -5,7 +5,7 @@ import path = require('path');
 import crypto = require('crypto');
 import { getConfigValue } from './config_access';
 import { slicePreservingHeadMiddleTail } from './context_budget';
-import { redactSecrets as bridgeRedactSecrets } from './bridge/utils';
+import { redactSecrets as bridgeRedactSecrets } from './secret_redaction';
 import type Database = require('./sqlite_driver');
 
 interface CompactionTodoItem {
@@ -157,7 +157,7 @@ interface PrepareTurnEnvelopeInput {
 }
 
 type DbModule = typeof import('./db');
-type CheckpointerModule = typeof import('./mcp/langgraph/checkpointer');
+type CheckpointerModule = typeof import('./langgraph_checkpointer');
 type SwallowedErrorModule = typeof import('./swallowed_error');
 
 interface CompactionStateOptions {
@@ -336,7 +336,7 @@ function captureLangGraphCompactionState({
   let conn: Database | null = null;
   try {
     const db = require('./db') as DbModule;
-    const { KonohaCheckpointSaver } = require('./mcp/langgraph/checkpointer') as CheckpointerModule;
+    const { KonohaCheckpointSaver } = require('./langgraph_checkpointer') as CheckpointerModule;
     conn = db.getDb(dbPath);
     const saver = new KonohaCheckpointSaver(conn);
     const saved = saver.putCheckpointSync({
@@ -392,7 +392,7 @@ function getLatestLangGraphCompactionState({
   let row: ReturnType<InstanceType<CheckpointerModule['KonohaCheckpointSaver']>['getLatestCheckpointSync']> = null;
   try {
     const db = require('./db') as DbModule;
-    const { KonohaCheckpointSaver } = require('./mcp/langgraph/checkpointer') as CheckpointerModule;
+    const { KonohaCheckpointSaver } = require('./langgraph_checkpointer') as CheckpointerModule;
     conn = db.getDb(dbPath);
     row = new KonohaCheckpointSaver(conn).getLatestCheckpointSync({ threadId: ref.thread_id, checkpointNs: ref.checkpoint_ns });
   } catch (_) {

@@ -339,6 +339,14 @@ async function ensureAutoSetup(force = false) {
 
   const _forceRefresh = { force: force || versionChanged };
 
+  if (_forceRefresh.force) {
+    try {
+      const deployUtils = require('../../src/deploy_utils');
+      deployUtils.cleanKonohaRuntimeDir({ silent: true, vacuumDatabase: versionChanged });
+    } catch (_) { /* best-effort runtime cleanup */ }
+    installFileTools(true);
+  }
+
   if (!fileExists(DB_PATH) || versionChanged || _forceRefresh.force) {
     if (!hasCanonicalGeninSkill(pkgSkillsDir)) {
       throw new Error(`Packaged canonical skill missing: ${path.join(pkgSkillsDir, 'genin-skill', 'SKILL.md')}`);

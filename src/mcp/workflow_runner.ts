@@ -1,37 +1,26 @@
 'use strict';
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { slicePreservingHeadMiddleTail } from '../context_budget';
-import {
-  getResolvedTaskDir,
-  loadWorkflowStatus,
-  saveWorkflowStatus,
-  cleanupTransientScratchFiles
-} from './workflow_common';
-import {
-  workflowDispatch,
-  workflowDispatchCompleted,
-  workflowReviewApproved,
-  type WorkflowDispatchRecord,
-  type WorkflowStatusLike,
-  type WorkflowTaskLike
-} from './workflow_dispatch';
-import {
-  handleWorkflowCompletion,
-  handleWorkflowSynthesis
-} from './workflow_completion';
-import {
-  buildGate1Prompt,
-  buildGate2Prompt,
-  parseGateChoice,
-  applyGate1Choice,
-  applyGate2Choice,
-  type GateStatus,
-  type GateSdlcManager
-} from './workflow_gates';
-import { logToolCall } from './skills';
+import fs = require('node:fs');
+import path = require('node:path');
+import contextBudget = require('../context_budget');
+import workflowCommon = require('./workflow_common');
+import workflowDispatchMod = require('./workflow_dispatch');
+import workflowCompletionMod = require('./workflow_completion');
+import workflowGatesMod = require('./workflow_gates');
+import skillsMod = require('./skills');
 import worktree = require('./worktree_isolation');
+
+const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, cleanupTransientScratchFiles } = workflowCommon;
+const { workflowDispatch, workflowDispatchCompleted, workflowReviewApproved } = workflowDispatchMod;
+const { handleWorkflowCompletion, handleWorkflowSynthesis } = workflowCompletionMod;
+const { parseGateChoice, applyGate1Choice, applyGate2Choice } = workflowGatesMod;
+const { logToolCall } = skillsMod;
+
+type WorkflowDispatchRecord = workflowDispatchMod.WorkflowDispatchRecord;
+type WorkflowStatusLike = workflowDispatchMod.WorkflowStatusLike;
+type WorkflowTaskLike = workflowDispatchMod.WorkflowTaskLike;
+type GateStatus = workflowGatesMod.GateStatus;
+type GateSdlcManager = workflowGatesMod.GateSdlcManager;
 
 export interface RunnerTask extends WorkflowTaskLike {
   id: string;
@@ -130,7 +119,7 @@ function _checkPlanApproval(
     return null;
   }
 
-  const res = buildGate1Prompt(status, resolvedTaskDir, rootTaskId, status.plan);
+  const res = workflowGatesMod.buildGate1Prompt(status, resolvedTaskDir, rootTaskId, status.plan);
   logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
   return res;
 }
@@ -157,7 +146,7 @@ function _checkDeliverySignoff(
     return res;
   }
 
-  const res = buildGate2Prompt(status, resolvedTaskDir, rootId, { confidence: status.confidence || 100, report: status.report });
+  const res = workflowGatesMod.buildGate2Prompt(status, resolvedTaskDir, rootId, { confidence: status.confidence || 100, report: status.report });
   logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
   return res;
 }
@@ -168,7 +157,7 @@ function _dispatchPlanPhase(status: RunnerStatus, resolvedTaskDir: string): stri
   if (status.plan_refinement) {
     findingsRaw += `\n\n### Plan Refinement Feedback\n${status.plan_refinement}`;
   }
-  const findingsSummary = slicePreservingHeadMiddleTail(findingsRaw, 500, { markerLabel: 'findings-anchor' });
+  const findingsSummary = contextBudget.slicePreservingHeadMiddleTail(findingsRaw, 500, { markerLabel: 'findings-anchor' });
   status.assigned_agent = 'kage';
   saveWorkflowStatus(resolvedTaskDir, status);
   return JSON.stringify({ status: 'ready', phase: 'plan', agent: 'kage', dispatch_id: dispatch.id, task_dir: resolvedTaskDir, findings: findingsSummary, skill_directive: SKILL_RETRIEVAL_DIRECTIVE });

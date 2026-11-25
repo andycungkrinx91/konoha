@@ -351,7 +351,7 @@ function resolveMemoryAgent(explicitAgent: unknown): string {
   const explicit = canonicalAgents.normalizeAgentName(explicitAgent);
   if (explicit && canonicalAgents.isCanonicalAgent(explicit)) return explicit;
   try {
-    const detection = _requireWithSrcFallback<ClientDetectionModule>('./mcp/client_detection', '../src/mcp/client_detection');
+    const detection = _requireWithSrcFallback<ClientDetectionModule>('./client_detection', '../src/client_detection');
     const detected = canonicalAgents.normalizeAgentName(detection.detectActiveAgent());
     if (detected && canonicalAgents.isCanonicalAgent(detected)) return detected;
   } catch (_) {

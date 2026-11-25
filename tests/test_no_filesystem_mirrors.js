@@ -148,9 +148,15 @@ test('skills_common.getMirrorRoots prioritizes canonical ~/.agents/skills read r
   }
 });
 test('skill_manager.syncAllClientSkills writes exclusively to canonical ~/.agents/skills', () => {
-  const src = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'skill_manager.ts'), 'utf8');
+  const { syncAllClientSkills: exportedFromSkillMgr } = require('../src/skill_manager');
+  const { syncAllClientSkills: exportedFromDeployUtils } = require('../src/deploy_utils');
+  if (exportedFromSkillMgr !== exportedFromDeployUtils) {
+    throw new Error('skill_manager.syncAllClientSkills must re-export deploy_utils.syncAllClientSkills');
+  }
+  const src = fs.readFileSync(require('path').join(__dirname, '..', 'src', 'deploy_utils.ts'), 'utf8');
   const start = src.indexOf('function syncAllClientSkills');
-  const end = src.indexOf('function autoMigrateProjectSkills');
+  if (start === -1) throw new Error('function syncAllClientSkills not found in src/deploy_utils.ts');
+  const end = src.indexOf('\nexport {', start);
   const body = src.slice(start, end === -1 ? start + 2500 : end);
   if (!body.includes("'.agents', 'skills'") && !body.includes('.agents/skills')) throw new Error('sync target must be canonical skills dir');
   for (const legacy of ['.cursor', '.claude', '.codex', '.gemini', '.opencode', '.commandcode', '.omp', '.pi']) {

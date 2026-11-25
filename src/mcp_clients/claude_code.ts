@@ -1,9 +1,9 @@
 'use strict';
 
-import * as fs from 'node:fs';
-import * as path from 'node:path';
-import { getCanonicalAgentNames } from '../canonical_agents';
-import { ensureClientAislopConfig } from '../aislop_config';
+import fs = require('node:fs');
+import path = require('node:path');
+import canonicalAgents = require('../canonical_agents');
+import aislopConfig = require('../aislop_config');
 import deployUtils = require('../deploy_utils');
 import platformUtils = require('../platform_utils');
 import agentFileSafety = require('../agent_file_safety');
@@ -372,7 +372,7 @@ function ensureClaudeCodeSetup(options: ClaudeCodeOptions = {}): { ok: boolean; 
   registerClaudeCodeWorkflowReminder(silent, options);
   deployClaudeCodeRtkRule(silent, options);
   initRtkHook(silent);
-  ensureClientAislopConfig('claudecode', { home: options.home, konohaHome: options.konohaHome, force, silent });
+  aislopConfig.ensureClientAislopConfig('claudecode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
   const agentManager = require('../agent_manager') as AgentManagerLike;
   const effectiveAgents = (agents && agents.length > 0) ? agents : agentManager.loadAgents();
@@ -431,7 +431,7 @@ function getClaudeCodeStatus(): ClaudeCodeStatus {
   }
 
   const claudeAgentsDir = path.join(HOME, '.claude', 'agents');
-  const official = getCanonicalAgentNames();
+  const official = canonicalAgents.getCanonicalAgentNames();
   for (const name of official) {
     if (fileExists(path.join(claudeAgentsDir, `${name}.md`))) {
       status.agentsCount++;

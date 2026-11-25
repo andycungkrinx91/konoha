@@ -136,4 +136,48 @@ function resolveUpgradeTargetOverride() {
   return { tarballPath, targetVer, targetTag: `v${targetVer}` };
 }
 
-export { resolvePathKonoha, readPathKonohaVersion, failUpgradeVerification, assertPathVersionMatches, resolveUpgradeTargetOverride };
+/**
+ * Clean stale runtime caches/artifacts, sync CLI + file-tools runtime files,
+ * run SQLite migrations, and refresh template skills from the package root.
+ */
+async function runForcedRuntimeSync(
+  globalPkgRoot: string,
+  purgePackageCaches?: (opts?: { silent?: boolean }) => void
+): Promise<{ ok: boolean; missingRequired?: unknown; reason?: string }> {
+  if (typeof purgePackageCaches === 'function') {
+    purgePackageCaches({ silent: true });
+  }
+  const deployUtils = require('../../src/deploy_utils');
+  deployUtils.cleanKonohaRuntimeDir({ silent: true, vacuumDatabase: true });
+  const { installFileTools } = require('../../src/deploy_installer');
+  installFileTools(true);
+  try {
+    const { installCliRuntime } = require('./runtime');
+    installCliRuntime({ sourceRoot: globalPkgRoot });
+  } catch { /* best-effort */ }
+
+  let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string } = { ok: false };
+  try {
+    const result = await require('../../src/migrate').runMigration({ requireSkill: ['genin-skill'] });
+    migrationResult = {
+      ok: Boolean(result && result.ok !== false),
+      missingRequired: result ? result.missingRequired : undefined
+    };
+  } catch (err) {
+    migrationResult = { ok: false, reason: messageOf(err) };
+  }
+
+  try {
+    require('./runtime_lifecycle').syncTemplateSkills();
+  } catch { /* best-effort template skill sync */ }
+  return migrationResult;
+}
+
+export {
+  resolvePathKonoha,
+  readPathKonohaVersion,
+  failUpgradeVerification,
+  assertPathVersionMatches,
+  resolveUpgradeTargetOverride,
+  runForcedRuntimeSync
+};

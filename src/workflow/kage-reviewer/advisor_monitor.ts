@@ -2,7 +2,7 @@
 
 import fs = require('fs');
 import path = require('path');
-import workflowCommon = require('../../mcp/workflow_common');
+import workflowConstants = require('../../workflow_constants');
 import contextBudget = require('../../context_budget');
 import advisorSteering = require('./advisor_steering');
 
@@ -285,7 +285,7 @@ function evaluateWorkerTurn(event: MonitorWorkerEvent = {}, options: MonitorEval
 
   if (event.status === 'completed' && !isReadOnlyAgent) {
     const valList = Array.isArray(event.validation) ? event.validation.filter((v): v is string => typeof v === 'string' && Boolean(v.trim())) : [];
-    const hasValidMarker = valList.some((v) => workflowCommon.VALIDATION_EVIDENCE_PATTERN.test(v));
+    const hasValidMarker = valList.some((v) => workflowConstants.VALIDATION_EVIDENCE_PATTERN.test(v));
     if (!hasValidMarker) {
       violations.push({
         type: 'unverified_claim',
@@ -502,11 +502,15 @@ function isDriftAmbiguous(goal: unknown, summary: unknown): boolean {
 }
 
 function _loadStructuredJudgment(): { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> } | null {
-  const srcCandidate = path.resolve(__dirname, '../../../src/mcp/structured_judgment.js');
-  for (const candidate of fs.existsSync(srcCandidate) ? [srcCandidate, '../../mcp/structured_judgment'] : ['../../mcp/structured_judgment']) {
-    try {
-      return require(candidate) as { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> };
-    } catch (_) { /* try next candidate */ }
+  try {
+    return require('./structured_judgment') as { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> };
+  } catch (_) {
+    const srcCandidate = path.resolve(__dirname, '../../../src/workflow/kage-reviewer/structured_judgment.js');
+    if (fs.existsSync(srcCandidate)) {
+      try {
+        return require(srcCandidate) as { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> };
+      } catch (_) { /* try fallback */ }
+    }
   }
   return null;
 }

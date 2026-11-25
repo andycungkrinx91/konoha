@@ -33,6 +33,7 @@ type AnyRec = Record<string, any>;
 function getServerVersion(): string {
   const candidates = [
     path.resolve(__dirname, '..', '..', 'package.json'),
+    path.resolve(__dirname, '..', '..', '..', 'package.json'),
     path.resolve(__dirname, '..', 'package.json'),
     path.join(HOME, '.konoha', 'package.json')
   ];
@@ -44,7 +45,11 @@ function getServerVersion(): string {
       } catch (_) { /* ignore */ }
     }
   }
-  return '2.0.0';
+  try {
+    return String(require('../config_access').loadBinLib('format').getCliVersion());
+  } catch {
+    throw new Error('Cannot determine Konoha MCP server version: package.json missing.');
+  }
 }
 
 const SERVER_VERSION = getServerVersion();

@@ -109,24 +109,4 @@ export function buildAnthropicBetaHeader({ extendedTtl }: { extendedTtl?: boolea
   return extendedTtl ? 'prompt-caching-2024-07-31,extended-cache-ttl-2025-04-11' : 'prompt-caching-2024-07-31';
 }
 
-/**
- * Extract cached-token usage from a provider response when present.
- * Returns null when the provider reported nothing, so callers can record
- * an explicit unknown rather than a fabricated zero.
- */
-export function extractCachedTokens(usage: unknown): number | null {
-  if (!usage || typeof usage !== 'object') return null;
-  const record = usage as Record<string, unknown>;
-  const details = record.prompt_tokens_details as Record<string, unknown> | undefined;
-  const candidates = [
-    record.cache_read_input_tokens,
-    record.cached_tokens,
-    details?.cached_tokens,
-    record.prompt_cache_hit_tokens,
-    record.cachedContentTokenCount
-  ];
-  for (const value of candidates) {
-    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
-  }
-  return null;
-}
+export { extractCachedTokens } from '../token_usage';

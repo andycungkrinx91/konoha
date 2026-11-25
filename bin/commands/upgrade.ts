@@ -16,7 +16,7 @@ const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime")
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
-const { assertPathVersionMatches, resolveUpgradeTargetOverride } = require("../lib/upgrade_verify");
+const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync } = require("../lib/upgrade_verify");
 import { messageOf } from '../lib/cli_types.js';
 
 
@@ -224,7 +224,7 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean): PmCan
 
   const addPnpm = () => {
     if (pnpmAvailable && !pmCandidates.some(c => c.name === 'pnpm')) {
-      pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', pkgTarget] });
+      pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
     }
   };
   const addNpm = () => {
@@ -247,7 +247,7 @@ function buildPackageManagerCandidates(pkgTarget: string, isWin: boolean): PmCan
   addYarn();
 
   if (pmCandidates.length === 0) {
-    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', pkgTarget] });
+    pmCandidates.push({ name: 'pnpm', cmd: pnpmCmd, args: ['add', '--global', '--force', pkgTarget] });
     pmCandidates.push({ name: 'npm', cmd: npmCmd, args: ['install', '--global', '--force', '--prefer-online', '--no-cache', pkgTarget] });
   }
   return pmCandidates;
@@ -441,22 +441,6 @@ function readInstalledVersion(preferredRoot: string | null = null): { version: s
   }
 }
 
-function syncRuntimeAndMigrate(globalPkgRoot: string): Promise<{ ok: boolean; missingRequired?: unknown; reason?: string }> {
-  try {
-    const { installCliRuntime } = require('../lib/runtime');
-    installCliRuntime({ sourceRoot: globalPkgRoot });
-  } catch { /* best-effort */ }
-
-  return (async () => {
-    try {
-      const result = await require('../../src/migrate').runMigration({ requireSkill: ['genin-skill'] });
-      return { ok: Boolean(result && result.ok !== false), missingRequired: result ? result.missingRequired : undefined };
-    } catch (err) {
-      return { ok: false, reason: messageOf(err) };
-    }
-  })();
-}
-
 function deployOptionalRtkAndRepairShims(pbar: UpgradeBar, rtk: boolean, globalPkgRoot: string | null, mcpChoices: { injectConfigs?: boolean; aislop?: boolean } | null): void {
   if (mcpChoices && mcpChoices.injectConfigs) {
     if (rtk) {
@@ -503,10 +487,12 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
     pbar.logStep('Syncing Konoha runtime and SQLite database (no client config injection; use "konoha init --client=<name>" to append client configs)');
     // No resolvable package root means there is nothing to sync; skip the step
     // rather than run the install against an empty source.
-    if (globalPkgRoot) await syncRuntimeAndMigrate(globalPkgRoot);
+    if (globalPkgRoot) {
+      await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches);
+    }
     return;
   }
-  await cmdInit(['--yes'], {
+  await cmdInit(['--yes', '--force'], {
     onProgress: (stepNum: number, stepTitle: string, stepDetail: string) => {
       const stageNum = Math.min(6, 2 + stepNum);
       pbar.update(stageNum - 1, `${C.cyan}[Stage ${stageNum}/7]${C.reset} ${stepTitle}: ${stepDetail}`);

@@ -8,7 +8,27 @@
  * number where a measurement belongs.
  */
 
-import { extractCachedTokens } from './bridge/cache_capability';
+/**
+ * Extract cached-token usage from a provider response when present.
+ * Returns null when the provider reported nothing, so callers can record
+ * an explicit unknown rather than a fabricated zero.
+ */
+export function extractCachedTokens(usage: unknown): number | null {
+  if (!usage || typeof usage !== 'object') return null;
+  const record = usage as Record<string, unknown>;
+  const details = record.prompt_tokens_details as Record<string, unknown> | undefined;
+  const candidates = [
+    record.cache_read_input_tokens,
+    record.cached_tokens,
+    details?.cached_tokens,
+    record.prompt_cache_hit_tokens,
+    record.cachedContentTokenCount
+  ];
+  for (const value of candidates) {
+    if (typeof value === 'number' && Number.isFinite(value) && value >= 0) return value;
+  }
+  return null;
+}
 
 /** Provider field spellings that carry a real prompt/completion count. */
 const INPUT_KEYS = ['prompt_tokens', 'input_tokens', 'promptTokenCount'];

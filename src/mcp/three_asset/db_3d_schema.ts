@@ -1,10 +1,8 @@
 'use strict';
 
-import fs = require('fs');
-import path = require('path');
 import crypto = require('crypto');
 import db3dQueries = require('./db_3d_queries');
-import qualityLadder = require('./db_3d_quality_ladder');
+import threeAssetDdl = require('../../three_asset_db_ddl');
 
 export interface SqlitePreparedStmt {
   get: (...args: unknown[]) => Record<string, unknown> | undefined;
@@ -102,223 +100,19 @@ export interface PromotionInput {
 }
 
 const { listReadyAssets, getAssetById, getAssetFileByRole, getJobById } = db3dQueries;
-
-const MIGRATION_ID = '20261103_001_yamanaka_3d_canonical';
-
-const CANONICAL_3D_TABLES = Object.freeze([
-  'schema_migrations',
-  'generation_jobs',
-  'assets',
-  'asset_files',
-  'validation_results',
-  'llm_requests_3d'
-]);
-
-const FORBIDDEN_LEGACY_PATTERNS = Object.freeze([
-  /^(yamanaka_models_old|three_assets_v1|mesh_cache_alias|roblox_models|assets_backup_v.*|model_assets|model_asset_chunks)$/i
-]);
-
-/** Gate 1: Read-Only Pre-Check Audit */
-function runGate1PreCheckAudit(conn: SqliteDbConnection): {
-  ok: boolean;
-  existingTables: string[];
-  foreignKeyCheck: Record<string, unknown>[];
-  integrityCheck: string;
-} {
-  if (!conn || typeof conn.prepare !== 'function') {
-    throw new Error('Valid SQLite connection required for Gate 1 Pre-Check Audit');
-  }
-  const existingTables = conn.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => String(r.name));
-  const foreignKeyCheck = conn.prepare('PRAGMA foreign_key_check').all();
-  const integrityRow = conn.prepare('PRAGMA integrity_check').get();
-  const integrityCheck = integrityRow
-    ? String(integrityRow.integrity_check || Object.values(integrityRow)[0] || 'unknown')
-    : 'unknown';
-
-  return {
-    ok: integrityCheck === 'ok' && foreignKeyCheck.length === 0,
-    existingTables,
-    foreignKeyCheck,
-    integrityCheck
-  };
-}
-
-/** Cleanly purge any deprecated or legacy 3D schema tables */
-function purgeLegacy3DTables(conn: SqliteDbConnection): void {
-  if (!conn || typeof conn.prepare !== 'function') return;
-  const existingTables = conn.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => String(r.name));
-  for (const tbl of existingTables) {
-    switch (tbl) {
-      case 'yamanaka_models_old':
-        conn.exec('DROP TABLE IF EXISTS yamanaka_models_old');
-        break;
-      case 'three_assets_v1':
-        conn.exec('DROP TABLE IF EXISTS three_assets_v1');
-        break;
-      case 'mesh_cache_alias':
-        conn.exec('DROP TABLE IF EXISTS mesh_cache_alias');
-        break;
-      case 'roblox_models':
-        conn.exec('DROP TABLE IF EXISTS roblox_models');
-        break;
-      case 'model_assets':
-        conn.exec('DROP TABLE IF EXISTS model_assets');
-        break;
-      case 'model_asset_chunks':
-        conn.exec('DROP TABLE IF EXISTS model_asset_chunks');
-        break;
-      default:
-        break;
-    }
-  }
-}
-
-const ADDITIVE_COLUMNS: ReadonlyArray<readonly [string, string, string]> = Object.freeze([
-  ['assets', 'dcc_mcp_version', 'TEXT'],
-  ['assets', 'output_width', 'INTEGER'],
-  ['assets', 'output_height', 'INTEGER'],
-  ['assets', 'output_aspect_ratio', 'TEXT'],
-  ['assets', 'output_orientation', 'TEXT'],
-  ['assets', 'object_brief_json', 'TEXT'],
-  ['assets', 'reference_analysis_json', 'TEXT'],
-  ['assets', 'iteration_history_json', 'TEXT'],
-  ['assets', 'final_score', 'REAL'],
-  ['generation_jobs', 'output_width', 'INTEGER'],
-  ['generation_jobs', 'output_height', 'INTEGER'],
-  ['generation_jobs', 'output_aspect_ratio', 'TEXT'],
-  ['generation_jobs', 'output_orientation', 'TEXT'],
-  ['generation_jobs', 'object_brief_json', 'TEXT'],
-  ['generation_jobs', 'reference_analysis_json', 'TEXT'],
-  ['generation_jobs', 'iteration_history_json', 'TEXT'],
-  ['generation_jobs', 'parent_job_id', 'TEXT'],
-  ['generation_jobs', 'parent_asset_id', 'TEXT'],
-  ['generation_jobs', 'refine_instruction', 'TEXT'],
-  ['generation_jobs', 'reference_sources_json', 'TEXT'],
-  ['assets', 'parent_asset_id', 'TEXT'],
-  ['assets', 'refine_instruction', 'TEXT']
-]);
-
-/**
- * Adds columns introduced after a migration was first applied without mutating
- * the recorded migration checksum. Additive-only and fully idempotent.
- */
-function ensureAdditiveColumns(conn: SqliteDbConnection): string[] {
-  if (!conn || typeof conn.prepare !== 'function') return [];
-  const added: string[] = [];
-  for (const [table, column, ddlType] of ADDITIVE_COLUMNS) {
-    const tableRow = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name = ?").get(table);
-    if (!tableRow) continue;
-    const columns = conn.prepare(`PRAGMA table_info(${table})`).all().map((c) => String(c.name));
-    if (!columns.includes(column)) {
-      const statement = ['ALTER TABLE', table, 'ADD COLUMN', column, ddlType].join(' ');
-      conn.exec(statement);
-      added.push(`${table}.${column}`);
-    }
-  }
-  return added;
-}
-
-function _resolveCanonicalMigrationPath(migrationId: string): string {
-  const filename = `${migrationId}.sql`;
-  const candidates = [
-    path.join(__dirname, '..', '..', '..', 'migrations', filename),
-    path.join(__dirname, '..', '..', 'migrations', filename)
-  ];
-  try {
-    const configAccess = require('../../config_access') as typeof import('../../config_access');
-    const pathsMod = configAccess.loadBinLib('paths') as { PROJECT_ROOT?: string };
-    if (pathsMod.PROJECT_ROOT) candidates.push(path.join(pathsMod.PROJECT_ROOT, 'migrations', filename));
-  } catch (_) { /* optional config fallback */ }
-  for (const candidate of candidates) {
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return candidates[0];
-}
-
-function _applyCanonicalDdl(conn: SqliteDbConnection, migrationId: string, ddlSql: string, checksumSha256: string, startMs: number): void {
-  const hasMigrationsTable = conn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='schema_migrations'").get();
-  if (hasMigrationsTable) {
-    const existing = conn.prepare('SELECT migration_id, checksum_sha256 FROM schema_migrations WHERE migration_id = ?').get(migrationId);
-    if (existing) {
-      if (existing.checksum_sha256 !== checksumSha256) {
-        throw new Error(`[SCHEMA DRIFT ERROR]: Checksum mismatch for migration '${migrationId}'. Expected ${checksumSha256}, found ${existing.checksum_sha256}`);
-      }
-      return;
-    }
-  }
-
-  conn.exec(ddlSql);
-
-  const execMs = Math.max(0, Date.now() - startMs);
-  const nowIso = new Date().toISOString();
-  conn.prepare(`
-    INSERT OR REPLACE INTO schema_migrations (migration_id, checksum_sha256, applied_at, execution_ms)
-    VALUES (?, ?, ?, ?)
-  `).run(migrationId, checksumSha256, nowIso, execMs);
-}
-
-/** Gate 2 & Gate 3: Check-Before-Apply Canonical Schema Migration */
-function verifyAndApplyCanonicalSchema(
-  conn: SqliteDbConnection,
-  migrationId = MIGRATION_ID,
-  canonicalDdlSql: string | null = null
-): { success: boolean; migrationId: string; checksumSha256: string } {
-  if (!conn || typeof conn.prepare !== 'function') {
-    throw new Error('Valid SQLite connection required for verifyAndApplyCanonicalSchema');
-  }
-
-  let ddlSql = canonicalDdlSql;
-  if (!ddlSql) {
-    const migrationPath = _resolveCanonicalMigrationPath(migrationId);
-    if (!fs.existsSync(migrationPath)) {
-      throw new Error(`Canonical migration SQL file not found at ${migrationPath}`);
-    }
-    ddlSql = fs.readFileSync(migrationPath, 'utf8');
-  }
-
-  const checksumSha256 = crypto.createHash('sha256').update(ddlSql).digest('hex');
-
-  const existingTables = new Set(conn.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => String(r.name)));
-  for (const tbl of existingTables) {
-    for (const pattern of FORBIDDEN_LEGACY_PATTERNS) {
-      if (pattern.test(tbl)) {
-        throw new Error(`[FORBIDDEN LEGACY TABLE DETECTED]: Table '${tbl}' must be removed before applying canonical 3D schema`);
-      }
-    }
-  }
-
-  const startMs = Date.now();
-  const sqlToApply = ddlSql;
-  const applyTx = typeof conn.transaction === 'function'
-    ? conn.transaction(() => {
-        _applyCanonicalDdl(conn, migrationId, sqlToApply, checksumSha256, startMs);
-      })
-    : () => {
-        conn.exec('BEGIN IMMEDIATE;');
-        try {
-          _applyCanonicalDdl(conn, migrationId, sqlToApply, checksumSha256, startMs);
-          conn.exec('COMMIT;');
-        } catch (err) {
-          try { conn.exec('ROLLBACK;'); } catch { /* intentional best-effort fallback: schema drift is corrected on the next migration */ }
-          throw err;
-        }
-      };
-
-  applyTx();
-  ensureAdditiveColumns(conn);
-
-  const fkCheck = conn.prepare('PRAGMA foreign_key_check').all();
-  if (fkCheck.length > 0) {
-    throw new Error(`[FOREIGN KEY VIOLATION]: Post-migration foreign key check failed with ${fkCheck.length} violations`);
-  }
-  const integRow = conn.prepare('PRAGMA integrity_check').get();
-  const integVal = integRow ? String(integRow.integrity_check || Object.values(integRow)[0] || 'unknown') : 'unknown';
-  if (integVal !== 'ok') {
-    throw new Error(`[INTEGRITY ERROR]: Post-migration database integrity check returned '${integVal}'`);
-  }
-
-  return { success: true, migrationId, checksumSha256 };
-}
+const {
+  MIGRATION_ID,
+  CANONICAL_3D_TABLES,
+  FORBIDDEN_LEGACY_PATTERNS,
+  QUALITY_LADDER_MIGRATION_ID,
+  QUALITY_LADDER_TABLES,
+  safeIdent,
+  runGate1PreCheckAudit,
+  purgeLegacy3DTables,
+  ensureAdditiveColumns,
+  verifyAndApplyCanonicalSchema,
+  applyQualityLadderMigration
+} = threeAssetDdl;
 
 /** Record per-request LLM token and cost telemetry */
 function record3DLlmRequest(conn: SqliteDbConnection, reqRecord: Llm3DRequestInput | null | undefined): void {
@@ -568,14 +362,6 @@ function promoteAssetTransaction(conn: SqliteDbConnection, { job, asset, files =
     return conn.transaction(runPromotion)();
   }
   return _runImmediateTransaction(conn, runPromotion);
-}
-
-const { QUALITY_LADDER_MIGRATION_ID, QUALITY_LADDER_TABLES, safeIdent } = qualityLadder;
-
-function applyQualityLadderMigration(conn: SqliteDbConnection): { applied: boolean; tables: string[]; execution_ms?: number } {
-  return qualityLadder.applyQualityLadderMigration(conn, (dbConn) =>
-    ensureAdditiveColumns(dbConn as SqliteDbConnection)
-  );
 }
 
 export {

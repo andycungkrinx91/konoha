@@ -9,7 +9,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { autoMigrateProjectSkills } from '../../mcp/skills_search';
+import { autoMigrateProjectSkills } from '../../project_skill_indexer';
 import personaMemoryProjects = require('../../persona_memory_projects');
 import { getConfigValue } from '../../config_access';
 import type MigrateMod = require('../../migrate');

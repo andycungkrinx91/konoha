@@ -71,13 +71,13 @@ export interface RouterOptions {
 }
 
 function loadCommonControllers(): { discoverClientModels: () => DiscoveredClientModel[] } {
-  for (const rel of ['../../../src/web/controllers/common', '../../web/controllers/common']) {
+  for (const rel of ['../../../src/client_model_discovery', '../../client_model_discovery']) {
     const abs = path.resolve(__dirname, rel);
     if (fs.existsSync(abs) || fs.existsSync(`${abs}.js`)) {
       return require(abs) as { discoverClientModels: () => DiscoveredClientModel[] };
     }
   }
-  return require('../../web/controllers/common') as { discoverClientModels: () => DiscoveredClientModel[] };
+  return require('../../client_model_discovery') as { discoverClientModels: () => DiscoveredClientModel[] };
 }
 
 const REQUESTED_9ROUTER_HOSTS = new RegExp(`(?:9router|:${getConfigValue('nine_router_port')})`, 'i');

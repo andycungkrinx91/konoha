@@ -9,7 +9,7 @@ import {
   hasCanonicalCodeChunksLayout,
   ensureCodeChunksCanonicalLayout,
   ensureCodeChunksFts
-} from './code_intel/ddl';
+} from './code_intel_ddl';
 import { CORE_SCHEMA_DDL } from './schema_ddl';
 import {
   createAndVerifyPreMigrationBackup,
@@ -20,7 +20,7 @@ import { hasCanonicalMemoryBrainLayout, applyMemoryBrainMigration } from './memo
 import { applyChuninKnowledgeSchema } from './chunin_knowledge_ddl';
 import { _renameLegacyClaudeHarnessLabel, _mergeLegacyAgyClientRows } from './db_schema_repairs';
 import { swallow } from './swallowed_error';
-import { applyProfileVocabularyMigration } from './mcp/three_asset/profile_vocabulary_migration';
+import { applyProfileVocabularyMigration } from './three_asset_profile_migration';
 
 export interface DbSchemaConnection extends BackupConnLike {
   pragma(source: string): unknown;
@@ -554,11 +554,11 @@ function setupSchema(conn: DbSchemaConnection, backupDatabaseFn: BackupDatabaseF
 
     // Yamanaka 3D Subsystem Canonical Schema & Legacy Table Purge
     const threeDSchema = _loadOptionalModule<ThreeDSchemaModule>([
-      './mcp/three_asset/db_3d_schema',
-      '../src/mcp/three_asset/db_3d_schema'
+      './three_asset_db_ddl',
+      '../src/three_asset_db_ddl'
     ]);
     if (!threeDSchema) {
-      throw new Error('Cannot resolve mcp/three_asset/db_3d_schema');
+      throw new Error('Cannot resolve three_asset_db_ddl');
     }
     threeDSchema.purgeLegacy3DTables(conn);
     threeDSchema.verifyAndApplyCanonicalSchema(conn);

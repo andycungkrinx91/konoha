@@ -17,7 +17,7 @@ import fs = require('fs');
 import path = require('path');
 import dbMod = require('../../db');
 
-type ImageSearchModule = typeof import('../../mcp/image_search');
+type ImageSearchModule = typeof import('../../image_search');
 type Db3dSchemaModule = typeof import('../../mcp/three_asset/db_3d_schema');
 
 
@@ -48,13 +48,13 @@ const MAX_RESULTS = 5;
 const ROUTINE_QUERIES = 2;
 
 function loadImageSearch(): ImageSearchModule {
-  for (const rel of ['../../../src/mcp/image_search.js', '../../mcp/image_search.js']) {
+  for (const rel of ['../../../src/image_search.js', '../../image_search.js']) {
     const abs = path.resolve(__dirname, rel);
     if (fs.existsSync(abs)) {
       return require(abs) as ImageSearchModule;
     }
   }
-  return require('../../mcp/image_search') as ImageSearchModule;
+  return require('../../image_search') as ImageSearchModule;
 }
 
 function loadDb3dSchema(): Db3dSchemaModule {

@@ -47,11 +47,14 @@ const PROVISIONAL_DOMAIN_LAYERS = {
   workflow: 'domain',
   code_intel: 'domain',
   queue: 'domain',
+  three_asset: 'domain',
   mcp: 'adapters',
   mcp_clients: 'adapters',
   web: 'adapters',
   bridge: 'adapters',
-  telegram: 'adapters'
+  telegram: 'adapters',
+  harness: 'adapters',
+  entry: 'apps'
 };
 
 function readGraph(graphPath) {

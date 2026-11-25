@@ -10,6 +10,16 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 const { sendJson, isAuthorizedRequest } = require('./common');
 const db = require('../../db');
+const configAccess = require('../../config_access');
+
+function _resolveFallbackServerVersion(): string {
+  try {
+    const formatMod = configAccess.loadBinLib('format') as { getCliVersion: () => string };
+    return String(formatMod.getCliVersion());
+  } catch {
+    return '0.0.0';
+  }
+}
 
 /** The bootstrap routes read this slice of the server context. */
 export interface TokenContext {
@@ -64,7 +74,7 @@ function _handleCsrfAndHealth(
       rotated_at: new Date(rotatedAt).toISOString(),
       expires_at: new Date(rotatedAt + ttlMs).toISOString(),
       ttl_ms: ttlMs,
-      version: String(ctx.SERVER_VERSION || '2.2.22').replace(/^v+/, ''),
+      version: String(ctx.SERVER_VERSION || _resolveFallbackServerVersion()).replace(/^v+/, ''),
       port: ctx.PORT,
       uptime: Math.round(process.uptime())
     });
@@ -89,7 +99,7 @@ function _handleCsrfAndHealth(
     if (!isAuth) {
       return sendJson(res, 200, {
         status: 'healthy',
-        version: String(ctx.SERVER_VERSION || '2.2.22').replace(/^v+/, ''),
+        version: String(ctx.SERVER_VERSION || _resolveFallbackServerVersion()).replace(/^v+/, ''),
         uptime: Math.round(process.uptime()),
         node: process.version,
         platform: process.platform
@@ -105,7 +115,7 @@ function _handleCsrfAndHealth(
     } catch (_) { /* intentional best-effort fallback */ }
     return sendJson(res, 200, {
       status: 'healthy',
-      version: String(ctx.SERVER_VERSION || '2.2.22').replace(/^v+/, ''),
+      version: String(ctx.SERVER_VERSION || _resolveFallbackServerVersion()).replace(/^v+/, ''),
       uptime: Math.round(process.uptime()),
       port: ctx.PORT,
       db_path: db.DB_PATH,

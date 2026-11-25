@@ -15,21 +15,16 @@ const antigravityManager = require('../../src/antigravity_manager');
 const deployUtils = require('../../src/deploy_utils');
 const { installFileTools } = require('../../src/deploy_installer');
 const {
-  HOME,
-  SRC_DIR,
   SKILLS_DB_DIR,
   SERVER_PATH,
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
-  UI_PORT,
-  BRIDGE_PORT,
-  GATEWAY_PORT
+  UI_PORT
 } = require('../lib/paths');
 const { fileExists, ensureDir } = require('../../src/platform_utils');
 const {
   C,
   header,
   log,
-  success,
   warn,
   error,
   drawLogo
@@ -44,13 +39,10 @@ const {
   hasCanonicalGeninSkill
 } = require('../lib/runtime_lifecycle');
 const {
-  installCliRuntime,
-  copyIfDifferent
+  installCliRuntime
 } = require('../lib/runtime_install');
 const { purgePackageCaches } = require('../lib/runtime_mcp');
 const { installUv } = require('../lib/extension');
-const { checkPortActive } = require('../lib/ui_commands');
-const { cmdBridgeStart } = require('./bridge');
 const { parseRequestedClients, setupClientIntegrations } = require('./init_clients');
 const { executeInitMigration, renderInitSummary, measureEmbeddingCoverage, verifyRuntimeDeployment } = require('./init_migration');
 const { createEmbedProgress, INIT_PHASES } = require('../lib/embed_progress');
@@ -124,57 +116,8 @@ function checkNodeAndToolchains(options: InitOptions): void {
 
 }
 
-async function refreshExistingInstallation(flags: ClientFlags, options: InitOptions): Promise<void> {
-  const refreshFiles = ['server.js', 'vector_search.js', 'db.js', 'migrate.js', 'canonical_skills.js', 'db_stats.js', 'db_savings.js', 'db_bridges.js', 'agent_stats.js', 'tools_savings_logger.js', 'circuit_breaker.js', 'persona_memory.js', 'yaml_utils.js', 'prompt_hook.js', 'antigravity_subagent_hook.js', 'antigravity_tool_sanitize_hook.js', 'hook-base.js', 'guardrails.js', 'antigravity_manager.js', 'agent_contract.js', 'cursor_bootstrap.js', 'ai_detector.js', 'docs_ai_detector.js', 'web_server.js', 'sdlc_manager.js', 'mcp_tool_manifest.json'];
-  refreshFiles.forEach((f: string) => {
-    const src = path.join(SRC_DIR, f);
-    const dest = path.join(SKILLS_DB_DIR, f);
-    if (fileExists(src)) copyIfDifferent(src, dest);
-  });
-  copyIfDifferent(path.join(SRC_DIR, 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'), path.join(SKILLS_DB_DIR, 'workflow_reminder.js'));
-  installFileTools(true);
-  installCliRuntime();
-
-  try {
-    const bridgeActive = await checkPortActive(BRIDGE_PORT);
-    const gatewayActive = await checkPortActive(GATEWAY_PORT);
-    if (!bridgeActive || !gatewayActive) await cmdBridgeStart();
-  } catch { /* intentional fallback */ }
-
-  try {
-    deployUtils.ensureGlobalGitExcludes();
-    deployUtils.sanitizePollutedProjectGitignore(process.cwd());
-    const { syncAllGlobalClientSkills } = require('../../src/global_skill_sync');
-    syncAllGlobalClientSkills({ clients: flags.requestedClients || ['all'] });
-  } catch (_) { /* intentional fallback */ }
-
-  const hasClientsToSetup = flags.explicitSelection || (
-    flags.allowAntigravity || flags.allowCursor || flags.allowClaudeCode ||
-    flags.allowOpenCode || flags.allowCommandCode || flags.allowCodex ||
-    flags.allowPi || flags.allowOmp
-  );
-
-  if (hasClientsToSetup) {
-    const setupAgents = agentManager.loadAgents();
-    const currentCwd = path.resolve(process.cwd());
-    setupClientIntegrations({
-      ...flags,
-      setupAgents,
-      currentCwd,
-      onProgress: options.onProgress
-    });
-    if (flags.allowAntigravity) {
-      deployRtkRules([]);
-    }
-  }
-
-  success('Integrations refreshed.');
-
-  recordAutoSetupState();
-}
-
-function cleanStaleFilesIfForced(args: string[]): void {
-  if (!args.includes('--force')) return;
+function cleanStaleRuntimeFiles(): void {
+  purgePackageCaches({ silent: true });
   const cleanSpinner = startSpinner('Cleaning stale runtime files from ~/.konoha/...');
   const cleanResult = deployUtils.cleanKonohaRuntimeDir({ silent: true, vacuumDatabase: true });
   if (cleanResult.purgedFiles > 0) {
@@ -237,24 +180,12 @@ function detectAllClientFlags(args: string[]): ClientFlags {
   };
 }
 
-async function handleExistingInstallation(clientFlags: ClientFlags, args: string[], options: InitOptions): Promise<boolean> {
+async function handleExistingInstallation(clientFlags: ClientFlags, _args: string[], _options: InitOptions): Promise<boolean> {
   if (!fileExists(SERVER_PATH) || !hasCompleteDatabaseSchema(clientFlags.python)) {
     return false;
   }
-  warn('Konoha MCP already installed.');
-  if (args.includes('--force')) {
-    return false;
-  }
-  await refreshExistingInstallation(clientFlags, options);
-  // An existing install can still carry pre-2.2.20 residue (e.g. the 817
-  // legacy cyber-pack rows from issue #2). `refreshExistingInstallation`
-  // only refreshes runtime files and client configs — it never migrates
-  // the database — so re-running `init --yes` after an upgrade silently
-  // kept the old state. Run the same in-process migration `konoha
-  // migrate` runs, so the purge and re-index happen here too. The purge
-  // itself backs the database up first (see purgeLegacyResidue).
-  await migrateExistingInstallation({ skipEmbeddings: args.includes('--no-embed') });
-  return true;
+  warn('Konoha MCP already installed; enforcing clean update to latest runtime.');
+  return false;
 }
 
 /**
@@ -358,17 +289,16 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
   if (await handleExistingInstallation(clientFlags, args, options)) return;
 
   const templateSkillsDir = path.resolve(__dirname, '..', '..', 'src', 'templates', 'skills');
+  const packagedAgentsSkillsDir = path.resolve(__dirname, '..', '..', '.agents', 'skills');
   const pkgSkillsDir = fileExists(templateSkillsDir)
     ? templateSkillsDir
-    : (fileExists(path.resolve(__dirname, '..', '..', '.agents', 'skills'))
-        ? path.resolve(__dirname, '..', '..', '.agents', 'skills')
-        : path.join(HOME, '.agents', 'skills'));
+    : packagedAgentsSkillsDir;
   if (!hasCanonicalGeninSkill(pkgSkillsDir)) {
     error(`Packaged canonical skill missing: ${path.join(pkgSkillsDir, 'genin-skill', 'SKILL.md')}`);
     process.exit(1);
   }
 
-  cleanStaleFilesIfForced(args);
+  cleanStaleRuntimeFiles();
   installFileTools(true);
   installCliRuntime();
 

@@ -55,6 +55,7 @@ const SERVER_NAME = 'konoha';
 const SERVER_VERSION = ((): string => {
   const candidates = [
     path.join(__dirname, '..', 'package.json'),
+    path.join(__dirname, '..', '..', 'package.json'),
     path.join(__dirname, 'package.json'),
     path.join(os.homedir(), '.konoha', 'package.json')
   ];
@@ -66,7 +67,11 @@ const SERVER_VERSION = ((): string => {
       } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
     }
   }
-  return '2.0.0';
+  try {
+    return String(require('../bin/lib/format').getCliVersion());
+  } catch {
+    throw new Error('Cannot determine Konoha file-tools MCP server version: package.json missing.');
+  }
 })();
 
 // Support both dev (require bin/lib/paths) and deployed (~/.konoha/) contexts.

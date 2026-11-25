@@ -11,7 +11,7 @@ import * as path from 'path';
 import * as os from 'os';
 import { execFile, spawnSync } from 'child_process';
 import inboxModule = require('./inbox');
-import notifierModule = require('../telegram/notifier');
+import taskNotificationBus = require('../task_notification_bus');
 import { checkCommandGuardrails } from '../guardrails';
 
 const CLIENT_DISPLAY_NAMES: Record<string, string> = {
@@ -123,7 +123,7 @@ async function finalizeTaskResult(
   });
 
   try {
-    await notifierModule.sendTaskCompletedNotification({
+    await taskNotificationBus.emitTaskCompletedNotification({
       title: prompt,
       taskId: task.id,
       summary: outcome.summary,

@@ -26,7 +26,7 @@ interface HitlControllerLike {
   ) => Promise<boolean> | boolean;
 }
 
-interface WebServerTokenHelpers {
+interface SessionTokenHelpers {
   generateSessionToken: () => string;
   persistSessionToken: (token: string) => void;
 }
@@ -58,15 +58,15 @@ function ensureSessionToken(): void {
   // The flat install has no `~/.konoha/web/`, so `../web_server` there is a copy
   // whose own `./web/controllers/*` imports throw; `../src/web_server` is the one
   // with the tree beside it.
-  let web: WebServerTokenHelpers | null = null;
-  for (const candidate of ['../web_server', '../../src/web_server', '../src/web_server']) {
+  let sessionTokenMod: SessionTokenHelpers | null = null;
+  for (const candidate of ['../session_token', '../../src/session_token', '../src/session_token']) {
     try {
-      web = require(candidate) as WebServerTokenHelpers;
+      sessionTokenMod = require(candidate) as SessionTokenHelpers;
       break;
     } catch (_) { /* layout without that path */ }
   }
-  if (!web) throw new Error('web_server is unreachable; the install is incomplete — re-run `konoha upgrade`.');
-  web.persistSessionToken(web.generateSessionToken());
+  if (!sessionTokenMod) throw new Error('session_token is unreachable; the install is incomplete — re-run `konoha upgrade`.');
+  sessionTokenMod.persistSessionToken(sessionTokenMod.generateSessionToken());
 }
 
 function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> | void {

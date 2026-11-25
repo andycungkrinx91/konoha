@@ -35,7 +35,7 @@ async function test(name, fn) {
 }
 
 function installSearchMock(runner) {
-  const searchPath = require.resolve('../src/mcp/image_search');
+  const searchPath = require.resolve('../src/image_search');
   const stagePath = require.resolve('../src/workflow/yamanaka/image_search_stage');
   const prevSearch = require.cache[searchPath];
   const prevStage = require.cache[stagePath];

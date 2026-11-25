@@ -425,7 +425,7 @@ function scanSkillDirectory(skillDir: string, skillName = path.basename(skillDir
 function recordGuardianFindingToKnowledge(scanResult: GuardianScanResult, sourceUrl: unknown): void {
   try {
     const personaMemory = require('../../persona_memory') as typeof import('../../persona_memory');
-    const cd = require('../../mcp/client_detection') as typeof import('../../mcp/client_detection');
+    const cd = require('../../client_detection') as typeof import('../../client_detection');
     const db = require('../../db') as typeof import('../../db');
     const projectPath = process.cwd();
     const sessionId = cd.getActiveSessionId(projectPath);
@@ -517,15 +517,6 @@ function _handleScanResultVerdict(scanResult: GuardianScanResult, skillName: str
   );
 }
 
-function _loadSkillManager(): { syncAllClientSkills?: (opts: { silent?: boolean }) => unknown } {
-  for (const candidate of ['../../skill_manager', '../../../src/skill_manager']) {
-    try {
-      return require(candidate) as { syncAllClientSkills?: (opts: { silent?: boolean }) => unknown };
-    } catch (_) { /* try next layout */ }
-  }
-  return {};
-}
-
 function _deploySkillTargets(stagedPath: string, skillName: string, _options?: Record<string, unknown>): string {
   const configAccess = require('../../config_access') as typeof import('../../config_access');
   const { AGENTS } = configAccess.loadBinLib<{ AGENTS: string }>('paths');
@@ -535,9 +526,8 @@ function _deploySkillTargets(stagedPath: string, skillName: string, _options?: R
   fs.mkdirSync(path.dirname(globalTargetDir), { recursive: true });
   deployUtils.copySkillsDirFast(stagedPath, globalTargetDir);
 
-  const skillManager = _loadSkillManager();
-  if (typeof skillManager.syncAllClientSkills === 'function') {
-    skillManager.syncAllClientSkills({ silent: false });
+  if (typeof deployUtils.syncAllClientSkills === 'function') {
+    deployUtils.syncAllClientSkills({ silent: false });
   }
   return globalTargetDir;
 }

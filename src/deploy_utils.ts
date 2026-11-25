@@ -483,6 +483,50 @@ function pruneWorkspacePollution(_workspaceRoot?: unknown, _options: Record<stri
   return { removed: [], skipped: true, reason: 'protected_user_workspace' };
 }
 
+export interface ClientSkillSyncOptions {
+  silent?: boolean;
+  home?: string;
+  sourceSkillsDir?: string;
+  skipGuardian?: boolean;
+  projectRoot?: string | null;
+}
+
+/** Sync packaged or primary `.agents/skills` cleanly without importing harness managers. */
+function syncAllClientSkills(options: ClientSkillSyncOptions = {}): { synced: number; targets: string[] } {
+  const silent = options.silent !== false;
+  const effectiveHome = options.home || process.env.HOME || process.env.USERPROFILE || HOME;
+  const sourceSkillsDir = options.sourceSkillsDir || (
+    fs.existsSync(path.join(__dirname, 'templates', 'skills'))
+      ? path.join(__dirname, 'templates', 'skills')
+      : (fs.existsSync(path.join(__dirname, '..', 'src', 'templates', 'skills'))
+          ? path.join(__dirname, '..', 'src', 'templates', 'skills')
+          : (fs.existsSync(path.join(effectiveHome, '.agents', 'skills'))
+              ? path.join(effectiveHome, '.agents', 'skills')
+              : path.join(__dirname, '..', '.agents', 'skills')))
+  );
+
+  if (!fs.existsSync(sourceSkillsDir)) return { synced: 0, targets: [] };
+
+  const targetDirs = [
+    path.resolve(effectiveHome, '.agents', 'skills')
+  ].filter((dir) => fs.existsSync(path.dirname(dir)));
+
+  const sourceFp = treeFingerprint(sourceSkillsDir);
+  const syncedTargets: string[] = [];
+  for (const target of targetDirs) {
+    try {
+      copySkillsDirFast(sourceSkillsDir, target, sourceFp);
+      syncedTargets.push(target);
+    } catch (_) { /* best effort mirror sync */ }
+  }
+
+  if (!silent) {
+    process.stderr.write(`✓ Synchronized skills to ${syncedTargets.length} mirror location(s)\n`);
+  }
+
+  return { synced: syncedTargets.length, targets: syncedTargets };
+}
+
 export {
   HOME,
   SRC_DIR,
@@ -509,6 +553,7 @@ export {
   isKonohaRepository,
   sanitizePollutedProjectGitignore,
   pruneWorkspacePollution,
+  syncAllClientSkills,
   writeNodeExecPathRecord,
   writePythonCmdRecord,
   buildKonohaFilesMcpEntry,

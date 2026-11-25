@@ -33,7 +33,7 @@
   // HIDE ONLY (v2.2.18): routes under /3d/* remain intact, nav menu stays gated off
   const SHOW_3D_STUDIO_MENU = false;
 
-  let health = $state({ status: 'checking', port: 1404, version: '2.2.25' });
+  let health = $state({ status: 'checking', port: 1404, version: '2.2.26' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
 

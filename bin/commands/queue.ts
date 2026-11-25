@@ -23,6 +23,7 @@ async function cmdQueue(args: string[]) {
   }
 
   if (sub === 'run') {
+    require('../../src/telegram/notifier');
     const worker = require('../../src/queue/worker');
     await worker.pollAndExecute();
     success('Queue execution tick finished.');
@@ -30,6 +31,7 @@ async function cmdQueue(args: string[]) {
   }
 
   if (sub === 'start-worker') {
+    require('../../src/telegram/notifier');
     const worker = require('../../src/queue/worker');
     worker.startWorker();
     success('Autonomous queue worker started. Press Ctrl+C to exit.');

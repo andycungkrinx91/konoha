@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import * as runtimeState from '../runtime_state';
+import * as runtimeState from '../../runtime_state';
 import * as headlessShim from './headless_shim';
 import * as specSchema from './spec_schema';
 import * as promptSynthesizer from './prompt_synthesizer';

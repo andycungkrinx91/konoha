@@ -92,10 +92,10 @@ function _realpathOrResolve(target: unknown, depth = 0): string {
 }
 
 function _router(): FileToolsRouterLike {
-  for (const cand of ['../file_tools_router', '../../src/file_tools_router']) {
+  for (const cand of ['../file_tools_router_paths', '../../src/file_tools_router_paths']) {
     try { return require(cand) as FileToolsRouterLike; } catch (_) { /* layout without candidate */ }
   }
-  throw new Error('file_tools_router is unreachable');
+  throw new Error('file_tools_router_paths is unreachable');
 }
 
 function _validateRootPath(raw: unknown): string {

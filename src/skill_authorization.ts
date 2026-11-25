@@ -123,7 +123,7 @@ function _extractDetectedAgent(detected: unknown): string | null {
 function _resolveIdentity(params: AuthorizeSkillParams): string | null {
   const raw = params && (params.agentName || params.agent_name);
   if (typeof raw === 'string' && raw.trim()) return raw.trim();
-  for (const candidate of ['./mcp/client_detection', '../src/mcp/client_detection']) {
+  for (const candidate of ['./client_detection', '../src/client_detection']) {
     try {
       const detection = require(candidate) as { detectActiveAgent?: () => unknown };
       if (detection && typeof detection.detectActiveAgent === 'function') {

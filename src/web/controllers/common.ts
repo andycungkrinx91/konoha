@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import { spawn, type ChildProcess } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import configAccess = require('../../config_access');
-import type Database = require('../../sqlite_driver');
+import { discoverClientModels, type DiscoveredModel } from '../../client_model_discovery';
 import { sendSafeError, resolveSdlcProjectPath, PRIVATE_TARGET_PATTERNS, allowsPrivateBridgeTargets } from './safety';
 
 interface PathsLib {
@@ -17,15 +17,6 @@ export interface ChunkLimitState {
   bytesCount: number;
   destroyed: boolean;
   maxBytes?: number;
-}
-
-export interface DiscoveredModel {
-  id: string;
-  model_name: string;
-  bridge: string;
-  owned_by: string;
-  source: string;
-  [key: string]: unknown;
 }
 
 export type BridgeUrlValidation =
@@ -311,235 +302,6 @@ function isAuthorizedRequest(
   return extractRequestTokens(req).some((candidate) => validator(candidate));
 }
 
-function _addDiscoveredModel(discovered: DiscoveredModel[], seenIds: Set<string>, item: {
-  id?: unknown;
-  model_name?: unknown;
-  bridge: string;
-  owned_by: string;
-  source: string;
-}): void {
-  const id = typeof item.id === 'string' ? item.id : '';
-  if (id && !seenIds.has(id)) {
-    seenIds.add(id);
-    discovered.push({
-      id,
-      model_name: typeof item.model_name === 'string' && item.model_name ? item.model_name : id,
-      bridge: item.bridge,
-      owned_by: item.owned_by,
-      source: item.source
-    });
-  }
-}
-
-function _parseOmpRowModels(row: Record<string, unknown>, discovered: DiscoveredModel[], seenIds: Set<string>): void {
-  if (typeof row.models !== 'string' || !row.models) return;
-  try {
-    const list: unknown = JSON.parse(row.models);
-    if (!Array.isArray(list)) return;
-    for (const raw of list) {
-      const m = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
-      if (!m) continue;
-      _addDiscoveredModel(discovered, seenIds, {
-        id: m.id,
-        model_name: m.name || m.id,
-        bridge: typeof m.provider === 'string' && m.provider ? m.provider : 'omp',
-        owned_by: typeof m.provider === 'string' && m.provider ? m.provider : 'omp',
-        source: 'client:omp'
-      });
-    }
-  } catch (_) { /* ignore */ }
-}
-
-function _discoverOmpModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  const ompDbPath = path.join(home, '.omp', 'agent', 'models.db');
-  if (!fs.existsSync(ompDbPath)) return;
-  const DatabaseCtor = require('../../sqlite_driver') as new (p: string) => Database;
-  const ompConn = new DatabaseCtor(ompDbPath);
-  try {
-    const rows = ompConn.prepare('SELECT models FROM model_cache').all();
-    for (const row of rows) _parseOmpRowModels(row, discovered, seenIds);
-  } finally {
-    ompConn.close();
-  }
-}
-
-function _discoverClaudeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  const claudeJsonPath = path.join(home, '.claude.json');
-  if (!fs.existsSync(claudeJsonPath)) return;
-  const data = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8')) as { models?: unknown; customModels?: unknown } | null;
-  const cModels = data?.models || data?.customModels || [];
-  if (!Array.isArray(cModels)) return;
-  for (const m of cModels) {
-    const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-    const id = typeof m === 'string' ? m : obj?.id;
-    _addDiscoveredModel(discovered, seenIds, {
-      id,
-      model_name: obj && obj.name ? obj.name : id,
-      bridge: 'claude',
-      owned_by: 'claude',
-      source: 'client:claudecode'
-    });
-  }
-}
-
-function _discoverOpenCodeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  const opencodePath = path.join(home, '.config', 'opencode', 'opencode.json');
-  if (!fs.existsSync(opencodePath)) return;
-  const data = JSON.parse(fs.readFileSync(opencodePath, 'utf8')) as { models?: unknown } | null;
-  if (!Array.isArray(data?.models)) return;
-  for (const m of data.models) {
-    const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-    const id = typeof m === 'string' ? m : obj?.id;
-    _addDiscoveredModel(discovered, seenIds, {
-      id,
-      model_name: id,
-      bridge: 'opencode',
-      owned_by: 'opencode',
-      source: 'client:opencode'
-    });
-  }
-}
-
-function _collectPathModels(
-  discovered: DiscoveredModel[],
-  seenIds: Set<string>,
-  paths: readonly string[],
-  fields: readonly string[],
-  meta: { bridge: string; owned_by: string; source: string }
-): void {
-  for (const candidate of paths) {
-    if (!fs.existsSync(candidate)) continue;
-    try {
-      const data = JSON.parse(fs.readFileSync(candidate, 'utf8')) as Record<string, unknown>;
-      const extra = Array.isArray(data.models) ? data.models : [];
-      const models = [...fields.map((field) => data[field]), ...extra].filter(Boolean);
-      for (const m of models) {
-        const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-        const id = typeof m === 'string' ? m : obj?.id;
-        _addDiscoveredModel(discovered, seenIds, {
-          id,
-          model_name: obj && obj.name ? obj.name : id,
-          bridge: meta.bridge,
-          owned_by: meta.owned_by,
-          source: meta.source
-        });
-      }
-    } catch (err) {
-      process.stderr.write(`[common] model discovery skipped for ${candidate}: ${errMessage(err)}\n`);
-    }
-  }
-}
-
-function _discoverCursorModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.cursor', 'argv.json'),
-      path.join(home, '.cursor', 'mcp.json'),
-      path.join(home, '.config', 'Cursor', 'User', 'settings.json')
-    ],
-    ['cursor.general.model', 'cursor.chat.defaultModel', 'model'],
-    { bridge: 'cursor', owned_by: 'cursor', source: 'client:cursor' }
-  );
-}
-
-function _discoverAntigravityModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.gemini', 'settings.json'),
-      path.join(home, '.gemini', 'antigravity', 'config.json'),
-      path.join(home, '.gemini', 'antigravity-cli', 'settings.json')
-    ],
-    ['model', 'defaultModel'],
-    { bridge: 'antigravity', owned_by: 'antigravity', source: 'client:antigravity' }
-  );
-}
-
-function _discoverCodexModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  const tomlPath = path.join(home, '.codex', 'config.toml');
-  if (fs.existsSync(tomlPath)) {
-    try {
-      const text = fs.readFileSync(tomlPath, 'utf8');
-      const match = text.match(/model\s*=\s*["']([^"']+)["']/);
-      if (match && match[1]) {
-        _addDiscoveredModel(discovered, seenIds, {
-          id: match[1],
-          model_name: match[1],
-          bridge: 'codex',
-          owned_by: 'codex',
-          source: 'client:codex'
-        });
-      }
-    } catch { /* intentional best-effort fallback: response already sent or client disconnected; nothing left to do */ }
-  }
-}
-
-function _discoverCommandCodeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.commandcode', 'config.json'),
-      path.join(home, '.commandcode', 'settings.json')
-    ],
-    ['model'],
-    { bridge: 'commandcode', owned_by: 'commandcode', source: 'client:command-code' }
-  );
-}
-
-function _discoverPiModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.pi', 'agent', 'settings.json'),
-      path.join(home, '.pi', 'agent', 'models.json')
-    ],
-    ['defaultModel'],
-    { bridge: 'pi', owned_by: 'pi', source: 'client:pi' }
-  );
-}
-
-function _discoverKonohaAgentModels(discovered: DiscoveredModel[], seenIds: Set<string>): void {
-  try {
-    const { getConnection } = require('../../db') as typeof import('../../db');
-    const conn = getConnection();
-    const rows = conn.prepare("SELECT DISTINCT model FROM agents WHERE model IS NOT NULL AND model != ''").all();
-    for (const r of rows) {
-      if (r.model) {
-        _addDiscoveredModel(discovered, seenIds, {
-          id: r.model,
-          model_name: r.model,
-          bridge: 'konoha-agent',
-          owned_by: 'konoha',
-          source: 'client:konoha-agents'
-        });
-      }
-    }
-  } catch { /* intentional best-effort fallback: response already sent or client disconnected; nothing left to do */ }
-}
-
-function discoverClientModels(): DiscoveredModel[] {
-  const discovered: DiscoveredModel[] = [];
-  const seenIds = new Set<string>();
-  const home = os.homedir();
-
-  try { _discoverOmpModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverClaudeModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverCursorModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverAntigravityModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverCodexModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverOpenCodeModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverCommandCodeModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverPiModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverKonohaAgentModels(discovered, seenIds); } catch (_) { /* non-fatal */ }
-
-  return discovered;
-}
-
 export {
   MAX_BODY_BYTES,
   sendJson,
@@ -557,3 +319,4 @@ export {
   isAuthorizedRequest,
   discoverClientModels
 };
+export type { DiscoveredModel };

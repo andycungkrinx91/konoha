@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { hasCanonicalCodeChunksLayout } from './code_intel/ddl';
+import { hasCanonicalCodeChunksLayout } from './code_intel_ddl';
 import { hasCanonicalMemoryBrainLayout, type SqliteConnectionLike } from './memory_brain_ddl';
 
 const SQLITE_HEADER_MAGIC = 'SQLite format 3\0';

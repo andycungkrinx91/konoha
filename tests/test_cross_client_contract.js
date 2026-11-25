@@ -86,7 +86,15 @@ const cliSource = readImplementation(path.join('bin', 'cli.js')) +
   readImplementation(path.join('bin', 'commands', 'init.js'));
 assert.doesNotMatch(cliSource, /refreshSemblePackage/);
 assert.match(cliSource, /refreshRtk/);
-assert.match(cliSource, /agent_contract\.js/);
+assert.match(cliSource, /installFileTools/);
 assert.doesNotMatch(cliSource, /autoInstallKonohaBridgeExtension/);
+
+const installerSource = readImplementation(path.join('src', 'deploy_installer.js'));
+assert.match(installerSource, /syncRuntimeJsFiles/);
+assert.match(cursorBootstrap, /agent_contract\.js/);
+assert.ok(
+  fs.existsSync(path.join(root, 'src', 'agent_contract.js')),
+  'src/agent_contract.js must exist for runtime deploy'
+);
 
 console.log('Cross-client Konoha/RTK contract passed for all official agents and supported clients.');

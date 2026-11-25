@@ -41,7 +41,7 @@ function resolveInstalledVersion() {
       if (v) return v;
     } catch (_) { /* intentional best-effort fallback */ }
   }
-  return '2.0.0';
+  return require('../lib/format').getCliVersion();
 }
 
 async function cmdVersion(args: string[] = []): Promise<void> {
@@ -56,7 +56,7 @@ async function cmdVersion(args: string[] = []): Promise<void> {
 
   const spinner = startSpinner('Checking for latest release from npm registry...');
   try {
-    const latestVersion = await getLatestVersion();
+    const latestVersion = await getLatestVersion({ bypassCache: true });
     const cleanLatest = latestVersion.replace(/^v/, '');
     const cleanCurrent = currentVersion.replace(/^v/, '');
     const cmp = semverCompare(cleanLatest, cleanCurrent);

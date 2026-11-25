@@ -10,7 +10,7 @@ import path = require('path');
 import crypto = require('crypto');
 import db = require('./db');
 import vectorPipeline = require('./vector_pipeline');
-const { classifySemanticStatus } = require('./code_intel/provenance');
+const { classifySemanticStatus } = require('./semantic_status');
 const { getDb, initMemoryTables, computeProjectHash, saveOrUpdateProject } = require('./persona_memory_projects');
 const {
   VALID_DOMAINS, VALID_VERIFICATION_STATUSES, VALID_LIFECYCLE_STATUSES,
@@ -21,7 +21,7 @@ const { runMemoryMaintenance, revertMaintenanceRun } = require('./memory_brain_m
 import type Database = require('./sqlite_driver');
 
 type DbOrPath = string | Database | null;
-type ClientDetectionMod = typeof import('./mcp/client_detection');
+type ClientDetectionMod = typeof import('./client_detection');
 type SwallowedErrorMod = typeof import('./swallowed_error');
 
 export interface RememberOptions {
@@ -108,7 +108,7 @@ function _inferDomain({ domain, memoryType, projectHash, sessionId }: {
 function _resolveSessionString(sessionId: string | null | undefined, projectPath: string | null | undefined): string {
   if (sessionId || sessionId === '') return String(sessionId).trim();
   try {
-    const { getActiveSessionId } = require('./mcp/client_detection') as ClientDetectionMod;
+    const { getActiveSessionId } = require('./client_detection') as ClientDetectionMod;
     return String(getActiveSessionId(projectPath) || '').trim();
   } catch (_) {
     return '';

@@ -100,7 +100,7 @@ export function detectWorkspaceRoot(): string | null {
 
   let curClient = '';
   try {
-    const runtimeState = require('./mcp/runtime_state') as typeof import('./mcp/runtime_state');
+    const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
     curClient = runtimeState.getActiveClient() || '';
   } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
 
@@ -127,7 +127,7 @@ export function setWorkspaceRoot(root: unknown): void {
   }
   workspaceRoot = root ? platform.stripWinExtendedPrefix(root as string) : null;
   try {
-    const runtimeState = require('./mcp/runtime_state') as typeof import('./mcp/runtime_state');
+    const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
     runtimeState.setWorkspaceRoot(workspaceRoot);
   } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
 }
