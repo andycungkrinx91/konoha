@@ -407,9 +407,16 @@ function _handlePendingGateSannin(
     return runMcpWorkflow(resolvedTaskDir);
   }
 
+  const gateClient = (options && typeof options.client === 'string' && options.client)
+    || (status && typeof status.client === 'string' && status.client)
+    || undefined;
   const res = isGate1
-    ? buildGate1Prompt(status, resolvedTaskDir, taskId, status.plan)
-    : buildGate2Prompt(status, resolvedTaskDir, taskId, { confidence: status.confidence || 100, report: status.report });
+    ? buildGate1Prompt(status, resolvedTaskDir, taskId, status.plan, gateClient ? { client: gateClient } : undefined)
+    : buildGate2Prompt(status, resolvedTaskDir, taskId, {
+      confidence: status.confidence || 100,
+      report: status.report,
+      ...(gateClient ? { client: gateClient } : {})
+    });
   const { redactSecrets } = require('../bridge/utils') as { redactSecrets: (s: string) => string };
   logToolCall('sannin', redactSecrets(`task_dir=${resolvedTaskDir}`), redactSecrets(res), 'sannin');
   return res;

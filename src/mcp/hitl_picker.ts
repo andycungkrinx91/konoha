@@ -14,6 +14,12 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type PickerServerMod = require('./hitl_picker_server');
+import {
+  buildAskQuestionPreview,
+  buildGatePreviewMarkdown,
+  renderGatePreviewHtml,
+  type HitlGatePromptLike
+} from './gate_payload';
 
 export interface PickerOption {
   label: string;
@@ -21,18 +27,12 @@ export interface PickerOption {
   accepts_text?: boolean;
 }
 
-export interface HitlGatePrompt {
-  gate?: string;
-  gate_name?: string;
-  title?: string;
-  question?: string;
-  refinement_option?: string | null;
-  options?: PickerOption[];
-}
+export type HitlGatePrompt = HitlGatePromptLike;
 
 export interface PickerBindingDef {
   transport: 'native_tool' | 'web_picker';
-  tool?: 'ask' | 'AskUserQuestion';
+  tool?: 'ask' | 'AskUserQuestion' | 'ask_question';
+  includeWebUrl?: boolean;
 }
 
 export interface PickerPayload {
@@ -44,6 +44,7 @@ export interface PickerPayload {
   call?: Record<string, unknown>;
   url?: string;
   open_when?: string;
+  preview?: string;
   instruction: string;
 }
 
@@ -102,12 +103,13 @@ function verifyTaskDirSignature(
 }
 
 const PICKER_BINDINGS: Readonly<Record<string, PickerBindingDef>> = Object.freeze({
-  // Harnesses with a documented structured-question tool.
+  // Harnesses with a documented structured-question tool. Antigravity uses
+  // `ask_question` and also retains the signed web picker fallback link.
   omp: { transport: 'native_tool', tool: 'ask' },
   claudecode: { transport: 'native_tool', tool: 'AskUserQuestion' },
+  antigravity: { transport: 'native_tool', tool: 'ask_question', includeWebUrl: true },
   // Harnesses Konoha drives through a file/config surface with no question tool
   // of its own; the Konoha picker page is the control.
-  antigravity: { transport: 'web_picker' },
   cursor: { transport: 'web_picker' },
   codex: { transport: 'web_picker' },
   opencode: { transport: 'web_picker' },
@@ -121,7 +123,8 @@ const FALLBACK_BINDING: Readonly<PickerBindingDef> = Object.freeze({ transport: 
 const VERDICT_ENDPOINT = '/api/v1/hitl/verdict';
 
 function resolvePickerBinding(client?: string | null): PickerBindingDef {
-  const key = String(client || '').trim().toLowerCase();
+  const raw = String(client || '').trim().toLowerCase();
+  const key = raw === 'agy' ? 'antigravity' : raw;
   return PICKER_BINDINGS[key] || FALLBACK_BINDING;
 }
 
@@ -137,6 +140,7 @@ function escapeHtml(value: unknown): string {
 function renderInlineForm(prompt: HitlGatePrompt): string {
   const options = prompt.options || [];
   const gateName = prompt.gate_name || prompt.title || 'HITL Gate';
+  const previewHtml = renderGatePreviewHtml(prompt, escapeHtml);
   const radios = options.map((opt) => {
     const description = opt.description ? ` — ${escapeHtml(opt.description)}` : '';
     return `<label><input type="radio" name="choice" value="${escapeHtml(opt.label)}"> ${escapeHtml(opt.label)}${description}</label>`;
@@ -145,6 +149,7 @@ function renderInlineForm(prompt: HitlGatePrompt): string {
     ? '<label>Custom instruction <textarea name="refinement"></textarea></label>'
     : '';
   return `<form>
+${previewHtml}
 <fieldset>
 <legend>${escapeHtml(gateName)}: ${escapeHtml(prompt.question || '')}</legend>
 ${radios}
@@ -158,9 +163,24 @@ function gateHeader(prompt: HitlGatePrompt): string {
   return prompt.gate === 'gate_2' ? 'Gate 2' : 'Gate 1';
 }
 
-function buildNativeToolCall(prompt: HitlGatePrompt, tool: string): Record<string, unknown> {
+function buildNativeToolCall(
+  prompt: HitlGatePrompt,
+  tool: string,
+  options: { pickerUrl?: string } = {}
+): Record<string, unknown> {
   if (tool === 'ask') {
     return { html: renderInlineForm(prompt), i: `${prompt.gate_name || 'HITL gate'} verdict` };
+  }
+  if (tool === 'ask_question') {
+    return {
+      questions: [
+        {
+          question: buildAskQuestionPreview(prompt, { webPickerUrl: options.pickerUrl }),
+          options: (prompt.options || []).map((opt) => opt.label),
+          is_multi_select: false
+        }
+      ]
+    };
   }
   return {
     questions: [
@@ -205,11 +225,17 @@ function buildPickerBinding(
   options: { client?: string | null; baseUrl?: string; taskDir?: string } = {}
 ): PickerPayload {
   const binding = resolvePickerBinding(options.client);
+  const pickerUrl = (binding.transport !== 'native_tool' || binding.includeWebUrl)
+    ? buildPickerUrl(options)
+    : undefined;
+  const preview = buildGatePreviewMarkdown(prompt, { webPickerUrl: pickerUrl });
   let instruction: string;
   if (binding.transport !== 'native_tool') {
-    instruction = 'Raise picker.url; the page posts the verdict itself. Do not print a numbered list for the human to retype.';
+    instruction = 'Render picker.preview verbatim and raise picker.url; the page posts the verdict itself. Do not print a numbered list for the human to retype.';
   } else if (binding.tool === 'ask') {
     instruction = 'Call ask with picker.call; it returns {choice, refinement}. Pass both to sannin({task_dir, choice, refinement}); do not print a numbered list for the human to retype.';
+  } else if (binding.tool === 'ask_question') {
+    instruction = 'Print picker.preview verbatim first (OMP-style review panel), then call ask_question with picker.call (which keeps options 1-3 + Write-in and picker.url intact). Pass the selected option (plus any write-in text as refinement) to sannin({task_dir, choice, refinement}). Do not print a manual numbered reply list.';
   } else {
     instruction = `Call ${binding.tool} with picker.call; do not print a numbered list for the human to retype.`;
   }
@@ -219,14 +245,16 @@ function buildPickerBinding(
     submit_tool: 'sannin',
     submit_args: ['task_dir', 'choice', 'refinement'],
     custom_choice_label: prompt.refinement_option || null,
+    preview,
     instruction
   };
 
   if (binding.transport === 'native_tool' && binding.tool) {
     picker.tool = binding.tool;
-    picker.call = buildNativeToolCall(prompt, binding.tool);
+    picker.call = buildNativeToolCall(prompt, binding.tool, { pickerUrl });
+    if (pickerUrl) picker.url = pickerUrl;
   } else {
-    picker.url = buildPickerUrl(options);
+    picker.url = pickerUrl;
     picker.open_when = 'A gate is pending and this harness has no question tool.';
   }
 
@@ -241,6 +269,7 @@ function renderPickerPage(
   const taskDir = options.taskDir || '';
   const signature = options.signature || signTaskDir(taskDir) || '';
   const gateName = prompt.gate_name || prompt.title || 'HITL Gate';
+  const previewHtml = renderGatePreviewHtml(prompt, escapeHtml);
 
   const cards = choices.map((opt, index) => {
     const id = `opt-${index}`;
@@ -261,7 +290,18 @@ function renderPickerPage(
 body{margin:0;padding:2rem 1rem;font:16px/1.5 system-ui,sans-serif;background:#0f172a;color:#f8fafc}
 main{max-width:44rem;margin:0 auto}
 h1{font-size:1.15rem;letter-spacing:.02em;margin:0 0 .35rem}
-p.q{margin:0 0 1.5rem;color:#cbd5e1}
+p.q{margin:0 0 1.25rem;color:#cbd5e1}
+.preview{border:1px solid #334155;border-radius:.75rem;padding:1rem;margin:0 0 1.4rem;background:#111827}
+.preview-head{border-bottom:1px solid #334155;padding-bottom:.7rem;margin-bottom:.85rem}
+.preview-head h2{font-size:1rem;margin:0 0 .45rem;color:#fbbf24;text-decoration:underline;text-underline-offset:4px}
+.meta{display:flex;flex-wrap:wrap;gap:.4rem;font-size:.8rem}
+.pill{display:inline-block;padding:.15rem .5rem;border-radius:999px;border:1px solid #334155;background:#0f172a;color:#cbd5e1;font-family:ui-monospace,monospace;font-size:.78rem;word-break:break-all}
+.pill.warn{border-color:#d97706;color:#fbbf24}
+.preview-sec{margin-top:.85rem}
+.preview-sec h3{font-size:.85rem;text-transform:uppercase;letter-spacing:.04em;color:#94a3b8;margin:0 0 .35rem}
+.pre-plan{margin:0;padding:.7rem;border-radius:.5rem;border:1px solid #1e293b;background:#0f172a;color:#e2e8f0;font:13px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-word}
+.preview-list{margin:0;padding-left:1.2rem;color:#cbd5e1;font-size:.88rem}
+.preview-list li{margin:.25rem 0;word-break:break-word}
 .card{display:block;border:1px solid #334155;border-radius:.6rem;padding:.85rem 1rem;margin-bottom:.6rem;cursor:pointer}
 .card:hover{border-color:#64748b}
 .card input{margin-right:.6rem}
@@ -275,6 +315,7 @@ button:disabled{opacity:.6;cursor:default}
 <body><main>
 <h1>${escapeHtml(gateName)}</h1>
 <p class="q">${escapeHtml(prompt.question || '')}</p>
+${previewHtml}
 <form id="picker">
 ${cards}
 ${needsText ? '<textarea id="refinement" placeholder="Custom instruction (used only when you pick the free-text option)"></textarea>' : ''}

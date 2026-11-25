@@ -431,10 +431,12 @@ Gate 1 (`src/mcp/workflow_runner.js:380`). If a harness cannot render the prompt
 proceeding.
 
 **The gate is a picker, not a numbered list.** Each gate payload carries a `picker` block naming the control the active
-harness actually has. OMP gets a native `ask` call carrying an HTML form built from the gate's own options — `ask` takes
-`{ html, i }`, so the options are rendered as radios rather than handed over as a questions array — and [CC] gets
-`AskUserQuestion`. Every other harness gets `transport: web_picker` with a loopback URL to `/api/v1/hitl/picker`, which
-serves a self-contained HTML form — one card per option plus a custom-instruction field — that posts its own verdict to
+harness actually has plus an OMP-style `preview`. OMP gets a native `ask` call carrying an HTML form built from the
+gate's own preview and options (`{ html, i }`, rendered as radios rather than a questions array), `[CC]` gets
+`AskUserQuestion`, and Antigravity gets `ask_question` with the OMP-style TUI preview, unnumbered 1–3 options (which the
+UI numbers 1–4 with `Write-in...`), and its signed `picker.url` link intact. Every other harness gets
+`transport: web_picker` with a loopback URL to `/api/v1/hitl/picker`, which serves a self-contained HTML form — the
+review preview, one card per option, and a custom-instruction field — that posts its own verdict to
 `/api/v1/hitl/verdict`. The MCP process serves those two routes itself (`src/mcp/hitl_picker_server.js`), so the link
 works without `konoha ui` running. It listens on the port above `ui_port` rather than on `ui_port` itself, so a pending
 gate never makes the dashboard report a phantom instance; both answer with the same token and the same checks. No tool

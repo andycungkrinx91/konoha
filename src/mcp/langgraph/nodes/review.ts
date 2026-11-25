@@ -330,7 +330,11 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   status.phase = 'review';
   status.hitl_gate = 'pending_human_signoff';
 
-  const prompt = buildGate2Prompt(status, taskDir, rootId, { confidence, report: status.report });
+  const prompt = buildGate2Prompt(status, taskDir, rootId, {
+    confidence,
+    report: status.report,
+    ...(state.client ? { client: String(state.client) } : {})
+  });
   const payload = _attachTodoSync(status, state, taskDir, {
     status,
     phase: 'review',

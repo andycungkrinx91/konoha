@@ -50,6 +50,113 @@ export interface DeliveryRiskInput {
   confidence?: number;
 }
 
+export interface HitlCompletedWorkLike {
+  id?: string;
+  agent?: string;
+  task?: string;
+  summary?: string;
+  files_modified?: string[];
+}
+
+export interface HitlPickerOptionLike {
+  label: string;
+  description?: string;
+  accepts_text?: boolean;
+}
+
+export interface HitlGatePromptLike {
+  gate?: string;
+  gate_name?: string;
+  title?: string;
+  question?: string;
+  refinement_option?: string | null;
+  options?: HitlPickerOptionLike[];
+  plan?: string;
+  plan_path?: string | null;
+  plan_sections?: PlanSection[];
+  plan_source?: string;
+  tasks?: DeliveryTaskLike[];
+  implemented?: string;
+  modified_files?: string[];
+  completed_work?: HitlCompletedWorkLike[];
+  validation_evidence?: ValidationEvidence[];
+  risks?: string[];
+  report_path?: string | null;
+  confidence?: number;
+}
+
+interface NormalizedGatePreview {
+  isGate2: boolean;
+  heading: string;
+  questionLine: string;
+  planText: string;
+  planPath: string | null;
+  planSource: string;
+  sections: PlanSection[];
+  tasks: Array<{ id: string; agent: string; task: string; status: string }>;
+  implemented: string;
+  completedWork: HitlCompletedWorkLike[];
+  modifiedFiles: string[];
+  validationEvidence: ValidationEvidence[];
+  risks: string[];
+  confidence: number | null;
+  reportPath: string | null;
+}
+
+function _normalizeGatePreview(prompt: HitlGatePromptLike): NormalizedGatePreview {
+  const isGate2 = prompt.gate === 'gate_2' || /Gate 2/i.test(String(prompt.gate_name || prompt.title || ''));
+  const heading = isGate2
+    ? 'Gate 2 · Delivery Review — Delivery Sign-Off Required'
+    : 'Gate 1 · Plan Review — Plan Approval Required';
+  const rawQuestion = String(prompt.question || '').trim();
+  const questionLine = rawQuestion && !/^(Action plan compiled|Kage review completed)/.test(rawQuestion)
+    ? rawQuestion
+    : 'How would you like to proceed?';
+  const planText = String(prompt.plan || '').trim();
+  const sections = Array.isArray(prompt.plan_sections) && prompt.plan_sections.length > 0
+    ? prompt.plan_sections
+    : (planText ? buildPlanSections(planText) : []);
+  const tasks = Array.isArray(prompt.tasks)
+    ? prompt.tasks
+      .filter((t) => Boolean(t && (t.task || t.id)))
+      .map((t, idx) => ({
+        id: String(t.id || `task-${idx + 1}`),
+        agent: String(t.agent || 'agent'),
+        task: String(t.task || ''),
+        status: String(t.status || 'pending')
+      }))
+    : [];
+  const rawEvidence = Array.isArray(prompt.validation_evidence) ? prompt.validation_evidence : [];
+  return {
+    isGate2,
+    heading,
+    questionLine,
+    planText,
+    planPath: typeof prompt.plan_path === 'string' && prompt.plan_path ? prompt.plan_path : null,
+    planSource: String(prompt.plan_source || (planText ? 'status' : 'not_recorded')),
+    sections,
+    tasks,
+    implemented: String(prompt.implemented || '').trim(),
+    completedWork: Array.isArray(prompt.completed_work) ? prompt.completed_work : [],
+    modifiedFiles: Array.isArray(prompt.modified_files) ? prompt.modified_files : [],
+    validationEvidence: rawEvidence,
+    risks: Array.isArray(prompt.risks) ? prompt.risks : [],
+    confidence: typeof prompt.confidence === 'number' ? prompt.confidence : null,
+    reportPath: typeof prompt.report_path === 'string' && prompt.report_path ? prompt.report_path : null
+  };
+}
+
+function _clipPreviewText(text: string, maxChars: number, artifactPath: string | null): string {
+  const normalized = String(text || '').trim();
+  if (normalized.length <= maxChars) return normalized;
+  const suffix = artifactPath ? `\n... (truncated; full artifact at ${artifactPath})` : '\n... (truncated)';
+  return normalized.slice(0, Math.max(80, maxChars - suffix.length)).trimEnd() + suffix;
+}
+
+function _formatEvidenceChecks(ev: ValidationEvidence): string {
+  return Array.isArray(ev.checks) && ev.checks.length > 0 ? ev.checks.join('; ') : 'No verification entries recorded';
+}
+
 /**
  * Read back an already-persisted `plan.md`. Gate prompts are re-rendered from
  * `status.json` (which may have been compacted, or written by another process),
@@ -182,4 +289,157 @@ export function buildDeliveryRisks({ tasks = [], review = null, confidence }: De
     risks.push(`Kage confidence below 100 (${confidence}%).`);
   }
   return risks.length > 0 ? risks : ['No risks recorded in workflow state.'];
+}
+
+function _buildGate1MarkdownLines(data: NormalizedGatePreview): string[] {
+  const lines: string[] = [
+    `### ${data.heading}`,
+    '',
+    `- **Source:** \`${data.planSource}\``,
+    `- **Plan Artifact:** ${data.planPath ? `\`${data.planPath}\`` : '`plan_path: null (not persisted)`'}`
+  ];
+  if (data.sections.length > 0) {
+    for (const sec of data.sections) {
+      lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 2000, data.planPath) : '_No details recorded in this section._');
+    }
+  } else {
+    lines.push('', '#### Action Plan', _clipPreviewText(data.planText || PLAN_MISSING_NOTICE, 3000, data.planPath));
+  }
+  if (data.tasks.length > 0) {
+    lines.push('', `#### Parsed Execution Subtasks (${data.tasks.length})`);
+    for (const item of data.tasks.slice(0, 16)) {
+      lines.push(`- \`@${item.agent}\` \`${item.id}\` — ${item.task} \`[${item.status}]\``);
+    }
+    if (data.tasks.length > 16) lines.push(`- ... (+${data.tasks.length - 16} more)`);
+  }
+  return lines;
+}
+
+function _buildGate2MarkdownLines(data: NormalizedGatePreview): string[] {
+  const confLabel = data.confidence !== null ? `${data.confidence}%` : 'unrecorded';
+  const lines: string[] = [
+    `### ${data.heading}`,
+    '',
+    `- **Confidence:** ${confLabel}`
+  ];
+  if (data.reportPath) lines.push(`- **Report Artifact:** \`${data.reportPath}\``);
+  lines.push('', '#### Implemented Summary', _clipPreviewText(data.implemented || 'No completed tasks recorded.', 1800, data.reportPath));
+  lines.push('', `#### Completed Agent Work (${data.completedWork.length})`);
+  if (data.completedWork.length === 0) {
+    lines.push('- No completed agent subtasks recorded in workflow state.');
+  } else {
+    for (const item of data.completedWork.slice(0, 16)) {
+      const detail = item.summary ? ` — ${item.summary}` : '';
+      lines.push(`- \`@${item.agent || 'agent'}\` \`${item.id || 'task'}\` — ${item.task || '(untitled)'}${detail}`);
+    }
+    if (data.completedWork.length > 16) lines.push(`- ... (+${data.completedWork.length - 16} more)`);
+  }
+  lines.push('', `#### Changed Files (${data.modifiedFiles.length})`);
+  if (data.modifiedFiles.length === 0) {
+    lines.push('- none reported');
+  } else {
+    for (const filePath of data.modifiedFiles.slice(0, 20)) lines.push(`- \`${filePath}\``);
+    if (data.modifiedFiles.length > 20) lines.push(`- ... (+${data.modifiedFiles.length - 20} more)`);
+  }
+  lines.push('', '#### Verification Evidence');
+  if (data.validationEvidence.length === 0) {
+    lines.push('- No validation entries recorded in workflow state.');
+  } else {
+    for (const ev of data.validationEvidence.slice(0, 16)) {
+      lines.push(`- \`${ev.task_id}\` (\`@${ev.agent}\`): ${_formatEvidenceChecks(ev)}`);
+    }
+    if (data.validationEvidence.length > 16) lines.push(`- ... (+${data.validationEvidence.length - 16} more)`);
+  }
+  lines.push('', '#### Risks & Findings');
+  if (data.risks.length === 0) {
+    lines.push('- No risks recorded in workflow state.');
+  } else {
+    for (const risk of data.risks.slice(0, 16)) lines.push(`- ${risk}`);
+    if (data.risks.length > 16) lines.push(`- ... (+${data.risks.length - 16} more)`);
+  }
+  return lines;
+}
+
+/**
+ * Render an OMP-style Markdown preview panel for Gate 1 or Gate 2, reusing the
+ * canonical gate payload fields so every harness displays identical evidence.
+ */
+export function buildGatePreviewMarkdown(
+  prompt: HitlGatePromptLike,
+  options: { webPickerUrl?: string } = {}
+): string {
+  const data = _normalizeGatePreview(prompt);
+  const lines = data.isGate2 ? _buildGate2MarkdownLines(data) : _buildGate1MarkdownLines(data);
+  if (options.webPickerUrl) {
+    lines.push('', `- **Web picker:** ${options.webPickerUrl}`);
+  }
+  return lines.join('\n');
+}
+
+/**
+ * Render a structured review block for Antigravity `ask_question`,
+ * formatted in canonical OMP-style Markdown with sections, artifact links,
+ * and Web Picker URL intact.
+ */
+export function buildAskQuestionPreview(
+  prompt: HitlGatePromptLike,
+  options: { webPickerUrl?: string } = {}
+): string {
+  const data = _normalizeGatePreview(prompt);
+  const markdown = buildGatePreviewMarkdown(prompt, options);
+  return `${markdown}\n\n**${data.questionLine}**`;
+}
+
+function _renderGate1PreviewHtml(data: NormalizedGatePreview, esc: (value: unknown) => string): string {
+  const pathHtml = data.planPath
+    ? `<code class="pill">${esc(data.planPath)}</code>`
+    : '<span class="pill warn">plan_path: null</span>';
+  const sectionsHtml = data.sections.length > 0
+    ? data.sections.map((sec) => `<div class="preview-sec"><h3>${esc(sec.title || 'Plan')}</h3><pre class="pre-plan">${esc(sec.content || 'No details recorded in this section.')}</pre></div>`).join('\n')
+    : `<div class="preview-sec"><h3>Action Plan</h3><pre class="pre-plan">${esc(data.planText || PLAN_MISSING_NOTICE)}</pre></div>`;
+  const tasksHtml = data.tasks.length > 0
+    ? `<div class="preview-sec"><h3>Parsed Execution Subtasks (${data.tasks.length})</h3><ul class="preview-list">${data.tasks.map((t) => `<li><span class="pill">@${esc(t.agent)}</span> <code>${esc(t.id)}</code> ${esc(t.task)} <span class="pill">${esc(t.status)}</span></li>`).join('\n')}</ul></div>`
+    : '';
+  return `<section class="preview" aria-label="Plan Review">
+<div class="preview-head"><h2>${esc(data.heading)}</h2><div class="meta"><span class="pill">source: ${esc(data.planSource)}</span> ${pathHtml}</div></div>
+${sectionsHtml}
+${tasksHtml}
+</section>`;
+}
+
+function _renderGate2PreviewHtml(data: NormalizedGatePreview, esc: (value: unknown) => string): string {
+  const confLabel = data.confidence !== null ? `${data.confidence}%` : 'unrecorded';
+  const reportHtml = data.reportPath ? `<code class="pill">${esc(data.reportPath)}</code>` : '';
+  const workHtml = data.completedWork.length > 0
+    ? data.completedWork.map((w) => `<li><span class="pill">@${esc(w.agent || 'agent')}</span> <code>${esc(w.id || 'task')}</code> ${esc(w.task || '')}${w.summary ? ` — ${esc(w.summary)}` : ''}</li>`).join('\n')
+    : '<li>No completed agent subtasks recorded in workflow state.</li>';
+  const filesHtml = data.modifiedFiles.length > 0
+    ? data.modifiedFiles.map((f) => `<li><code>${esc(f)}</code></li>`).join('\n')
+    : '<li>none reported</li>';
+  const evidenceHtml = data.validationEvidence.length > 0
+    ? data.validationEvidence.map((ev) => `<li><code>${esc(ev.task_id)}</code> (@${esc(ev.agent)}): ${esc(_formatEvidenceChecks(ev))}</li>`).join('\n')
+    : '<li>No validation entries recorded in workflow state.</li>';
+  const risksList = data.risks.length > 0 ? data.risks : ['No risks recorded in workflow state.'];
+  const risksHtml = risksList.map((r) => `<li>${esc(r)}</li>`).join('\n');
+  return `<section class="preview" aria-label="Delivery Review">
+<div class="preview-head"><h2>${esc(data.heading)}</h2><div class="meta"><span class="pill">Confidence: ${esc(confLabel)}</span> ${reportHtml}</div></div>
+<div class="preview-sec"><h3>Implemented Summary</h3><pre class="pre-plan">${esc(data.implemented || 'No completed tasks recorded.')}</pre></div>
+<div class="preview-sec"><h3>Completed Agent Work (${data.completedWork.length})</h3><ul class="preview-list">${workHtml}</ul></div>
+<div class="preview-sec"><h3>Changed Files (${data.modifiedFiles.length})</h3><ul class="preview-list">${filesHtml}</ul></div>
+<div class="preview-sec"><h3>Verification Evidence</h3><ul class="preview-list">${evidenceHtml}</ul></div>
+<div class="preview-sec"><h3>Risks &amp; Findings</h3><ul class="preview-list">${risksHtml}</ul></div>
+</section>`;
+}
+
+/**
+ * Render an HTML review preview block for OMP `ask` forms and the Web Picker
+ * page. Note: never emit the word "checked" in static labels/markup so the
+ * fail-closed radio selection test stays unambiguous.
+ */
+export function renderGatePreviewHtml(
+  prompt: HitlGatePromptLike,
+  escapeHtml: (value: unknown) => string
+): string {
+  const data = _normalizeGatePreview(prompt);
+  return data.isGate2 ? _renderGate2PreviewHtml(data, escapeHtml) : _renderGate1PreviewHtml(data, escapeHtml);
 }

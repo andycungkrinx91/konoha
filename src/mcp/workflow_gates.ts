@@ -140,9 +140,9 @@ function renderChoiceList(labels: readonly string[]): string {
 }
 
 const OPTIONAL_PAYLOAD_KEYS = [
-  'plan', 'plan_path', 'plan_sections', 'plan_source',
+  'plan', 'plan_path', 'plan_sections', 'plan_source', 'tasks',
   'implemented', 'modified_files', 'completed_work',
-  'validation_evidence', 'risks', 'report_path'
+  'validation_evidence', 'risks', 'report_path', 'confidence'
 ] as const;
 
 function buildPromptPayload(input: {
@@ -151,24 +151,33 @@ function buildPromptPayload(input: {
   [key: string]: unknown;
 }): HitlGatePrompt & Record<string, unknown> {
   const { gate, gateName, title, question, choices, options, ...extras } = input;
-  const payload: HitlGatePrompt & Record<string, unknown> = {
-    gate, gate_name: gateName, title, question,
-    input_mode: 'reply_with_option_label', choices, refinement_option: CUSTOM_CHOICE_LABEL
-  };
+  const extraFields: Record<string, unknown> = {};
   for (const key of OPTIONAL_PAYLOAD_KEYS) {
-    if (extras[key] !== undefined) payload[key] = extras[key];
+    if (extras[key] !== undefined) extraFields[key] = extras[key];
   }
-  payload.options = options;
-  return payload;
+  return {
+    gate, gate_name: gateName, title, question,
+    input_mode: 'reply_with_option_label', choices, refinement_option: CUSTOM_CHOICE_LABEL,
+    ...extraFields,
+    options
+  };
 }
 
-function _resolvePickerClient(options: { client?: string } = {}): string | null {
+function _resolvePickerClient(options: { client?: string } = {}, status?: GateStatus | null): string | null {
   if (options.client) return options.client;
   try {
     const { getActiveClient } = require('./runtime_state') as typeof import('./runtime_state');
     const active = typeof getActiveClient === 'function' ? getActiveClient() : null;
     if (active) return active;
   } catch (_) { /* detection is best-effort; the binding falls back to web_picker */ }
+  if (status && typeof status.client === 'string' && status.client.trim()) {
+    return status.client.trim();
+  }
+  try {
+    const cd = require('../client_detection') as typeof import('../client_detection');
+    const detected = typeof cd.detectActiveClient === 'function' ? cd.detectActiveClient() : null;
+    if (detected && detected !== 'unattributed' && detected !== 'unknown') return detected;
+  } catch (_) { /* fallback to web_picker */ }
   return null;
 }
 
@@ -183,7 +192,7 @@ function _serializeHitlPromptEnvelope(
   const { stage, gateName, choices, status, resolvedTaskDir, taskId, message, promptPayload, client } = meta;
   const syncBundle = syncTodoAndWalkthrough(status, { taskDir: resolvedTaskDir });
   const picker = buildPickerBinding(promptPayload, {
-    client: _resolvePickerClient({ client }),
+    client: _resolvePickerClient({ client }, status),
     taskDir: resolvedTaskDir,
     baseUrl: options_baseUrl()
   });
@@ -270,6 +279,7 @@ function buildGate1Prompt(
     gate: 'gate_1', gateName: 'Gate 1 (Plan Approval)', title: 'Gate 1: Action Plan Approval Required',
     question: 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1). How would you like to proceed?',
     choices, plan: planText, plan_path: planPath, plan_sections: planSections, plan_source: resolved.source,
+    tasks: Array.isArray(status.tasks) ? status.tasks : [],
     options: [
       { id: '1', label: GATE1_CHOICES[0], action: 'approve', description: 'Approve the action plan and advance directly to Phase 2 (Foundation & Tooling).' },
       { id: '2', label: GATE1_CHOICES[1], action: 'regenerate', description: 'Reject the action plan and instruct Kage to regenerate the Phase 1 action plan.' },
@@ -317,7 +327,7 @@ function buildGate2Prompt(
     gate: 'gate_2', gateName: 'Gate 2 (Delivery Sign-Off)', title: 'Gate 2: Delivery Sign-Off Required',
     question: `Kage review completed (${confidenceVal}% Confidence). Delivery paused awaiting human sign-off (Gate 2). How would you like to proceed?`,
     choices, implemented, modified_files: modifiedFiles, completed_work: completedWork,
-    validation_evidence: validationEvidence, risks, report_path: finalReport || null,
+    validation_evidence: validationEvidence, risks, report_path: finalReport || null, confidence: confidenceVal,
     options: [
       { id: '1', label: GATE2_CHOICES[0], action: 'approve', description: 'Sign off on delivery and conclude task execution.' },
       { id: '2', label: GATE2_CHOICES[1], action: 'remediation', description: 'Reject delivery and dispatch remediation task to Anbu/Jonin with Kage findings.' },

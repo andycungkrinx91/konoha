@@ -63,7 +63,7 @@ For structured non-website engineering tasks, Sannin routes execution through th
 
 ### Authoritative Two-Stage HITL Gates & Picker Protocol
 - **Fail-Closed Gates (`src/mcp/workflow_gates.js`, `src/mcp/hitl_picker.js`)**: Both Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) block unconditionally across all 8 clients. Blanket auto-approvals or YOLO flags never bypass them.
-- **Picker Rendering**: Render the returned `picker` block (`transport: native_tool` -> invoke `picker.tool` with `picker.call`; `transport: web_picker` -> surface `picker.url`). Submit the human's answer verbatim via `sannin({ task_dir, choice, refinement })`.
+- **Picker Rendering**: Render the returned `picker` block (`picker.preview` when present; `transport: native_tool` -> invoke `picker.tool` with `picker.call` — OMP `ask`, [CC] `AskUserQuestion`, Antigravity `ask_question` with `picker.url` intact; `transport: web_picker` -> surface `picker.url`). Submit the human's answer verbatim via `sannin({ task_dir, choice, refinement })`.
 
 ### Parallel Worktree Isolation & `@advisor` Watchdog
 - **Parallel Slices (`src/mcp/worktree_isolation.js`)**: Tasks sharing a `parallel_group` (up to 8 per wave) run in isolated git worktrees (`worktree_path`, branch `konoha/wt/...`) with disjoint `owned_files`, `syntaxGateForFiles`, and deterministic 3-way merge-back (`merge_blocked` halts on conflict).

@@ -88,11 +88,95 @@ test('binding map names only tools that exist', () => {
     .filter((b) => b.transport === 'native_tool')
     .map((b) => b.tool)
     .sort();
-  assert.deepEqual(toolNames, ['AskUserQuestion', 'ask'], 'a guessed tool name fails at call time; the map must stay honest');
+  assert.deepEqual(toolNames, ['AskUserQuestion', 'ask', 'ask_question'], 'a guessed tool name fails at call time; the map must stay honest');
   for (const [client, binding] of Object.entries(picker.PICKER_BINDINGS)) {
     assert.ok(binding.transport === 'native_tool' || binding.transport === 'web_picker', `${client} names a transport with no renderer`);
   }
 });
+
+test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_question options 1-4 and web picker URL', () => withTaskDir((dir) => {
+  const realDir = fs.realpathSync(dir);
+  const g1Plan = '## Phase 1 UI\n- [jonin] (task_1) create simple html page for scrape web';
+  const g1 = JSON.parse(gates.buildGate1Prompt({
+    plan: g1Plan,
+    tasks: [{ id: 'task_1', agent: 'jonin', task: 'create simple html page for scrape web', status: 'pending' }]
+  }, dir, 'root-agy-1', g1Plan, { client: 'antigravity' }));
+
+  assert.equal(g1.picker.transport, 'native_tool');
+  assert.equal(g1.picker.tool, 'ask_question');
+  assert.ok(Array.isArray(g1.picker.call.questions) && g1.picker.call.questions.length === 1);
+  const g1Question = g1.picker.call.questions[0];
+  assert.equal(g1Question.is_multi_select, false);
+  assert.deepEqual(g1Question.options, ['Compact and approve', 'Reject and Regenerate PLAN', 'Input your own choice'],
+    'antigravity UI numbers options 1-3 and adds 4. Write-in... automatically');
+  assert.match(g1.picker.url, /\/api\/v1\/hitl\/picker\?/);
+  assert.ok(g1.picker.url.includes(encodeURIComponent(path.basename(dir))));
+  assert.ok(g1.picker.preview.includes('Gate 1 · Plan Review'));
+  assert.ok(g1.picker.preview.includes(path.join(realDir, 'plan.md')));
+  assert.ok(g1.picker.preview.includes('Phase 1 UI'));
+  assert.ok(g1.picker.preview.includes('create simple html page for scrape web'));
+  assert.ok(g1.picker.preview.includes(g1.picker.url));
+  assert.ok(g1Question.question.includes('Gate 1 · Plan Review'));
+  assert.ok(g1Question.question.includes('\n'), 'ask_question prompt must be structured multi-line preview, not collapsed onto one line');
+  assert.ok(g1Question.question.includes('Phase 1 UI'));
+  assert.ok(g1Question.question.includes('Parsed Execution Subtasks (1)'));
+  assert.ok(g1Question.question.includes(g1.picker.url));
+  assert.ok(g1Question.question.includes('How would you like to proceed?'));
+  assert.match(g1.picker.instruction, /picker\.preview/);
+  assert.match(g1.picker.instruction, /ask_question/);
+
+  // Negative case: empty Gate 1 state still builds non-empty OMP preview and valid options.
+  const emptyDir = path.join(dir, 'empty-agy-gate1');
+  const g1Empty = JSON.parse(gates.buildGate1Prompt({ tasks: [] }, emptyDir, 'root-agy-empty', undefined, { client: 'antigravity' }));
+  assert.equal(g1Empty.picker.tool, 'ask_question');
+  assert.ok(g1Empty.picker.call.questions[0].question.includes('not_recorded'));
+  assert.ok(g1Empty.picker.preview.includes('Plan text was not recorded'));
+
+  // Alias tolerance: `agy` resolves to `antigravity` without duplicating PICKER_BINDINGS keys.
+  assert.equal(Object.hasOwn(picker.PICKER_BINDINGS, 'agy'), false);
+  assert.equal(picker.resolvePickerBinding('agy').tool, 'ask_question');
+
+  // Gate 2 delivery sign-off for antigravity
+  const g2 = JSON.parse(gates.buildGate2Prompt({
+    report: path.join(realDir, 'final_report.md'),
+    review: { approved: true, findings: ['Check edge timeout handling'] },
+    tasks: [
+      {
+        id: 'task_1',
+        agent: 'jonin',
+        task: 'create simple html page for scrape web',
+        status: 'completed',
+        result: 'Created scraper HTML page',
+        files_modified: ['index.html'],
+        validation: ['aislop scan score 100/100 exit 0']
+      }
+    ]
+  }, dir, 'root-agy-2', { confidence: 99, report: path.join(realDir, 'final_report.md'), client: 'antigravity' }));
+
+  assert.equal(g2.picker.transport, 'native_tool');
+  assert.equal(g2.picker.tool, 'ask_question');
+  assert.deepEqual(g2.picker.call.questions[0].options, ['Compact and approve', 'Remediation', 'Input your own choice']);
+  assert.match(g2.picker.url, /\/api\/v1\/hitl\/picker\?/);
+  assert.ok(g2.picker.preview.includes('Gate 2 · Delivery Review'));
+  assert.ok(g2.picker.preview.includes('Confidence:** 99%'));
+  assert.ok(g2.picker.preview.includes('index.html'));
+  assert.ok(g2.picker.preview.includes('aislop scan score 100/100 exit 0'));
+  assert.ok(g2.picker.preview.includes('Check edge timeout handling'));
+  assert.ok(g2.picker.preview.includes(g2.picker.url));
+  assert.ok(g2.picker.call.questions[0].question.includes('Gate 2 · Delivery Review'));
+  assert.ok(g2.picker.call.questions[0].question.includes('Confidence:** 99%'));
+  assert.ok(g2.picker.call.questions[0].question.includes('Implemented Summary'));
+  assert.ok(g2.picker.call.questions[0].question.includes('Completed Agent Work (1)'));
+  assert.ok(g2.picker.call.questions[0].question.includes('Changed Files (1)'));
+  assert.ok(g2.picker.call.questions[0].question.includes('Verification Evidence'));
+  assert.ok(g2.picker.call.questions[0].question.includes(g2.picker.url));
+  assert.ok(g2.picker.call.questions[0].question.includes('How would you like to proceed?'));
+
+  // Negative case: empty Gate 2 state degrades explicitly without hiding missing evidence.
+  const g2Empty = JSON.parse(gates.buildGate2Prompt({ tasks: [] }, dir, 'root-agy-2-empty', { confidence: 100, client: 'antigravity' }));
+  assert.ok(g2Empty.picker.call.questions[0].question.includes('No completed tasks recorded.'));
+  assert.ok(g2Empty.picker.call.questions[0].question.includes('No risks recorded in workflow state.'));
+}));
 
 test('picker page is a form that posts the verdict, not a dead document', () => {
   const html = picker.renderPickerPage({
@@ -124,11 +208,17 @@ test('picker page escapes hostile gate content', () => {
   const html = picker.renderPickerPage({
     gate_name: '<img src=x onerror=alert(1)>',
     question: '"><script>alert(2)</script>',
+    plan_sections: [{ title: '<svg onload=alert(3)>', content: '<script>alert(4)</script>' }],
+    tasks: [{ id: 't1', agent: '<b>jonin</b>', task: '<img src=y onerror=alert(5)>', status: 'pending' }],
     options: [{ label: '<b>bold</b>', description: '&' }]
   }, {});
   assert.ok(!html.includes('<img src=x'), 'gate name must be escaped');
   assert.ok(!html.includes('<script>alert(2)'), 'question must be escaped');
+  assert.ok(!html.includes('<svg onload=alert(3)'), 'section heading must be escaped');
+  assert.ok(!html.includes('<script>alert(4)'), 'section content must be escaped');
+  assert.ok(!html.includes('<img src=y'), 'task text must be escaped');
   assert.ok(html.includes('&lt;b&gt;bold&lt;/b&gt;'));
+  assert.match(html, /class="preview"/, 'picker page must include structured preview section');
 });
 
 test('the picker is served only to a signed link and refuses an unsigned verdict', async () => {

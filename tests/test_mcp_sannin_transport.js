@@ -251,6 +251,59 @@ async function run() {
     fs.rmSync(m3TaskDir, { recursive: true, force: true });
   }
 
+  // Antigravity (agy) transport parity: sannin Gate 1 and Gate 2 carry ask_question preview + 1-3 options + web picker URL
+  const runtimeState = require(path.join(REPO, 'src', 'runtime_state.js'));
+  const prevRuntimeClient = runtimeState.getActiveClient();
+  const prevEnvActive = process.env.ACTIVE_CLIENT;
+  const prevEnvKonoha = process.env.KONOHA_CLIENT;
+  try {
+    process.env.ACTIVE_CLIENT = 'antigravity';
+    process.env.KONOHA_CLIENT = 'antigravity';
+    runtimeState.setActiveClient('antigravity');
+
+    const agyG1 = await sannin({
+      prompt: 'Build an HTML preview dashboard with unit tests',
+      project_path: workspace,
+      session_id: 'transport-agy-1'
+    });
+    assert.equal(agyG1.status, 'awaiting_human');
+    assert.equal(agyG1.hitlStage, 'gate1');
+    assert.equal(agyG1.picker.transport, 'native_tool');
+    assert.equal(agyG1.picker.tool, 'ask_question');
+    assert.ok(agyG1.picker.url && agyG1.picker.url.includes('/api/v1/hitl/picker?'));
+    assert.ok(agyG1.picker.preview && agyG1.picker.preview.includes('Gate 1 · Plan Review'));
+    assert.deepEqual(agyG1.picker.call.questions[0].options, ['Compact and approve', 'Reject and Regenerate PLAN', 'Input your own choice']);
+    assert.ok(agyG1.picker.call.questions[0].question.includes('Gate 1 · Plan Review'));
+    assert.ok(agyG1.picker.call.questions[0].question.includes(agyG1.picker.url));
+
+    const agyAfterG1 = await sannin({
+      prompt: 'Build an HTML preview dashboard with unit tests',
+      task_dir: agyG1.task_dir,
+      choice: 'Compact and approve'
+    });
+    await spawnAndReport(agyAfterG1, agyG1.task_dir, 'antigravity answered Gate 1');
+
+    const agyG2 = await sannin({
+      prompt: 'Build an HTML preview dashboard with unit tests',
+      task_dir: agyG1.task_dir
+    });
+    assert.equal(agyG2.status, 'awaiting_human');
+    assert.equal(agyG2.hitlStage, 'gate2');
+    assert.equal(agyG2.picker.transport, 'native_tool');
+    assert.equal(agyG2.picker.tool, 'ask_question');
+    assert.ok(agyG2.picker.url && agyG2.picker.url.includes('/api/v1/hitl/picker?'));
+    assert.ok(agyG2.picker.preview && agyG2.picker.preview.includes('Gate 2 · Delivery Review'));
+    assert.deepEqual(agyG2.picker.call.questions[0].options, ['Compact and approve', 'Remediation', 'Input your own choice']);
+    assert.ok(agyG2.picker.call.questions[0].question.includes('Gate 2 · Delivery Review'));
+    assert.ok(agyG2.picker.call.questions[0].question.includes(agyG2.picker.url));
+  } finally {
+    if (prevEnvActive === undefined) delete process.env.ACTIVE_CLIENT;
+    else process.env.ACTIVE_CLIENT = prevEnvActive;
+    if (prevEnvKonoha === undefined) delete process.env.KONOHA_CLIENT;
+    else process.env.KONOHA_CLIENT = prevEnvKonoha;
+    runtimeState.setActiveClient(prevRuntimeClient);
+  }
+
   console.log('\nMCP sannin transport: Gate 1 → Gate 2 → completion + security regression checks verified');
 }
 

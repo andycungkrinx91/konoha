@@ -661,9 +661,11 @@ Konoha's canonical orchestration pipeline (`src/mcp/workflow_runner.js`) is an 8
    - `pending_human_signoff` (Gate 2): Authoritative pre-delivery human signoff; choice 1 finalizes delivery, choice 2 loops back for remediation.
 
    **Gate presentation is a picker, not prose.** Every gate payload carries a `picker` block naming the control the active
-   harness actually has (`src/mcp/hitl_picker.js`). Harnesses with a structured-question tool get `transport: native_tool` plus the
-   exact call to make (OMP `ask` with an `{ html, i }` form, `[CC]` `AskUserQuestion`); every other harness gets `transport: web_picker`
-   with a loopback URL to `/api/v1/hitl/picker`, an HTML form of option cards and a custom-instruction field that posts to
+   harness actually has (`src/mcp/hitl_picker.js`) plus a shared OMP-style `preview` built by `src/mcp/gate_payload.js`.
+   Harnesses with a structured-question tool get `transport: native_tool` plus the exact call to make (OMP `ask` with an
+   `{ html, i }` form including review preview, `[CC]` `AskUserQuestion`, Antigravity `ask_question` with an OMP-style TUI
+   preview plus its signed `picker.url` intact); every other harness gets `transport: web_picker` with a loopback URL to
+   `/api/v1/hitl/picker`, an HTML form carrying the review preview, option cards, and a custom-instruction field that posts to
    `/api/v1/hitl/verdict`. Those two routes are served from the MCP process itself by `src/mcp/hitl_picker_server.js` — a bare
    `http.createServer` over `handleHitlRoutes` with no assets, no banner on stdout, and an unref'd listener — because the dashboard is
    manual-only and a gate URL to a port nobody listens on is not a control. It binds the port *above* `ui_port`, not `ui_port` itself,

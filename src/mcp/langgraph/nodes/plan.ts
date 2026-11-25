@@ -11,6 +11,34 @@ const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typ
 
 type AnyRec = Record<string, any>;
 
+function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskId: string, clearChoice = false): AnyRec {
+  saveWorkflowStatus(taskDir, status);
+  const prompt = buildGate1Prompt(
+    status,
+    taskDir,
+    rootTaskId,
+    status.plan,
+    state.client ? { client: String(state.client) } : undefined
+  );
+  const payload: AnyRec = {
+    status,
+    plan: status.plan,
+    phase: 'plan',
+    hitlPending: true,
+    hitlStage: 'gate1',
+    result: prompt
+  };
+  if (clearChoice) {
+    payload.hitlChoice = null;
+    payload.hitlRefinement = null;
+  }
+  return finalizeNodeResult(state, payload, 'node_brief', {
+    selfResume: true,
+    selfNode: 'node_plan',
+    source: prompt
+  });
+}
+
 export async function planNode(state: AnyRec): Promise<AnyRec> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
@@ -54,24 +82,7 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
 
       status.plan_approved = false;
       status.hitl_gate = 'pending_plan_approval';
-      saveWorkflowStatus(taskDir, status);
-
-      const prompt = buildGate1Prompt(status, taskDir, rootTaskId, status.plan);
-      const payload = {
-        status,
-        plan: status.plan,
-        phase: 'plan',
-        hitlPending: true,
-        hitlStage: 'gate1',
-        hitlChoice: null,
-        hitlRefinement: null,
-        result: prompt,
-      };
-      return finalizeNodeResult(state, payload, 'node_brief', {
-        selfResume: true,
-        selfNode: 'node_plan',
-        source: prompt,
-      });
+      return _pauseAtGate1(state, status, taskDir, rootTaskId, true);
     }
   }
 
@@ -104,22 +115,7 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
 
   status.phase = 'plan';
   status.hitl_gate = 'pending_plan_approval';
-  saveWorkflowStatus(taskDir, status);
-
-  const prompt = buildGate1Prompt(status, taskDir, rootTaskId, status.plan);
-  const payload = {
-    status,
-    plan: status.plan,
-    phase: 'plan',
-    hitlPending: true,
-    hitlStage: 'gate1',
-    result: prompt,
-  };
-  return finalizeNodeResult(state, payload, 'node_brief', {
-    selfResume: true,
-    selfNode: 'node_plan',
-    source: prompt,
-  });
+  return _pauseAtGate1(state, status, taskDir, rootTaskId);
 }
 
 module.exports = { planNode };
