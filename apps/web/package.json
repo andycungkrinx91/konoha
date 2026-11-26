@@ -13,7 +13,7 @@
     "start": "node build/index.js",
     "check": "svelte-kit sync && svelte-check --threshold error",
     "lint": "svelte-kit sync && svelte-check --threshold error",
-    "test:unit": "node tests/design_motion_and_structure.test.mjs && node tests/gate_review.test.mjs && node tests/village_activity.test.mjs",
+    "test:unit": "node tests/design_motion_and_structure.test.mjs && node tests/gate_review.test.mjs && node tests/village_activity.test.mjs && node tests/threlte_anime.test.mjs",
     "test:e2e": "KONOHA_BOOTSTRAP_PASSWORD=konohagakure playwright test"
   },
   "imports": {
@@ -25,6 +25,8 @@
     "@sveltejs/kit": "^3.4.0",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.5",
+    "@threlte/core": "8.7.0",
+    "@threlte/extras": "9.23.1",
     "@types/three": "^0.187.0",
     "svelte": "^5.59.1",
     "svelte-check": "^4.7.8",

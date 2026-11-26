@@ -1,13 +1,15 @@
 <script lang="ts">
   /**
-   * NinjaSquadBar.svelte — Atmosphere tactile soft-clay 9-ninja anime-film stage for the Dashboard.
-   * Showcases all 9 shinobi models on sculptural clay keycap pedestals with kinetic hover lunges.
+   * NinjaSquadBar.svelte — Atmosphere tactile soft-clay 9-ninja 2D anime Threlte stage for the Dashboard.
+   * Showcases all 9 shinobi models on sculptural clay keycap pedestals with a live Threlte 2D anime spotlight.
    */
-  import { NINJA_ROSTER } from './ninjaRoster.ts';
+  import { NINJA_ROSTER, type AnimeMotionMode } from './ninjaRoster.ts';
   import { motionReveal, magneticHover } from '#lib/shared/motion/index.ts';
+  import ThrelteNinja2DStage from './ThrelteNinja2DStage.svelte';
 
   let activeId = $state('01_sannin');
   let hoveredId = $state('');
+  let motionMode = $state<AnimeMotionMode>('idle');
 
   const selectedNinja = $derived(
     NINJA_ROSTER.find((n) => n.id === activeId) || NINJA_ROSTER[0]
@@ -17,21 +19,31 @@
 <section
   use:motionReveal={{ y: 18, duration: 460, staggerSelector: '.ninja-squad-card', staggerMs: 42 }}
   data-testid="dashboard-ninja-squad-stage"
-  class="glass-card-3d p-6 h-full flex flex-col justify-between relative overflow-hidden"
+  class="glass-card-3d p-6 h-full flex flex-col justify-between gap-4 relative overflow-hidden"
 >
-  <div class="relative z-10 flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-    <div class="space-y-1">
+  <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+    <div class="lg:col-span-8 space-y-2">
       <div class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[10.5px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
         <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-4gradient);"></span>
-        <span>Shinobi Live Ensemble · 9 Active Models</span>
+        <span>Shinobi Live Ensemble · 9 Animated 2D Threlte Models</span>
       </div>
       <h3 class="font-display text-lg sm:text-xl font-extrabold tracking-tight" style="color: var(--am-ink);">
         {selectedNinja.name} — <span style="color: var(--theme-focus);">{selectedNinja.role}</span>
       </h3>
+      <p class="text-[12.5px] font-medium max-w-xl" style="color: var(--am-ink-2);">
+        {selectedNinja.tagline} · Station: <strong style="color: var(--am-ink);">{selectedNinja.stationName}</strong> · Weapon: <strong style="color: var(--am-ink);">{selectedNinja.weaponName}</strong>
+      </p>
     </div>
-    <p class="text-[12.5px] font-medium max-w-md" style="color: var(--am-ink-2);">
-      {selectedNinja.tagline}
-    </p>
+
+    <div class="lg:col-span-4">
+      <ThrelteNinja2DStage
+        ninja={selectedNinja}
+        mode={motionMode}
+        height="196px"
+        showControls={true}
+        onModeChange={(next) => { motionMode = next; }}
+      />
+    </div>
   </div>
 
   <div class="relative z-10 am-well p-2.5 grid grid-cols-3 sm:grid-cols-5 lg:grid-cols-9 gap-2">

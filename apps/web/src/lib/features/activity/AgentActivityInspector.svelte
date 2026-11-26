@@ -1,6 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import { getNinjaBySlug } from '#lib/shared/ui/ninjaRoster.ts';
+  import ThrelteNinja2DStage from '#lib/shared/ui/ThrelteNinja2DStage.svelte';
   import { isNodeWorking, classifyToolWeapon } from './spiderLayout.ts';
 
   let {
@@ -94,6 +95,15 @@
           {selectedNode.execution_status || selectedNode.status || (selectedWorking ? 'running' : 'paused')}
         </span>
       </div>
+
+      {#if selectedNinja}
+        <ThrelteNinja2DStage
+          ninja={selectedNinja}
+          mode={selectedWorking ? 'combat' : 'idle'}
+          height="196px"
+          showControls={true}
+        />
+      {/if}
 
       <div class="grid grid-cols-2 gap-2.5 text-xs">
         <div class="p-2.5 rounded-[4px] border theme-bg-surface" style="border-color: var(--color-border);">

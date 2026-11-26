@@ -25,6 +25,7 @@
     panY = 0,
     isPanning = false,
     spiderFlipped = false,
+    animeFrameTick = 0,
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
     onWheel = (() => {}) as (e: any) => void,
@@ -172,9 +173,16 @@
         {@const ninja = node.ninja || getNinjaBySlug(node.key)}
         {@const isHub = node.id === 'agent:sannin'}
         {@const showCombatPose = working || spiderFlipped}
-        {@const spriteW = showCombatPose ? (isHub ? 132 : 112) : (isHub ? 94 : 80)}
-        {@const spriteH = showCombatPose ? (isHub ? 106 : 92) : (isHub ? 114 : 98)}
-        {@const spriteHref = showCombatPose ? ninja.workSrc : ninja.frontSrc}
+        {@const combatFrames = [ninja.workSrc, ninja.ultSrc, ninja.actionSrc]}
+        {@const idleFrames = [ninja.frontSrc, ninja.frontSrc, ninja.actionSrc, ninja.walkSrc]}
+        {@const nodePhaseOffset = ninja.id ? Number(ninja.id.slice(0, 2)) || 0 : 0}
+        {@const spriteW = showCombatPose ? (isHub ? 142 : 122) : (isHub ? 104 : 90)}
+        {@const spriteH = showCombatPose ? (isHub ? 112 : 98) : (isHub ? 116 : 102)}
+        {@const spriteHref = reducedMotion
+          ? (showCombatPose ? ninja.workSrc : ninja.frontSrc)
+          : showCombatPose
+            ? combatFrames[animeFrameTick % combatFrames.length]
+            : idleFrames[(animeFrameTick + nodePhaseOffset) % idleFrames.length]}
         <g
           transform="translate({node.x}, {node.y})"
           class="cursor-pointer village-ninja-node"

@@ -47,6 +47,7 @@
   let patrolPaused = $state(false);
   let activeFocusNodeId = $state('agent:sannin');
   let chakraPhase = $state(0);
+  let animeFrameTick = $state(0);
 
   const focusX = new Spring(CENTER_X, { stiffness: 0.08, damping: 0.65 });
   const focusY = new Spring(CENTER_Y, { stiffness: 0.08, damping: 0.65 });
@@ -193,6 +194,9 @@
     loadActivity();
     const pollTimer = setInterval(loadActivity, POLL_MS);
     const patrolTimer = setInterval(stepVillageFocus, 3200);
+    const animeTimer = setInterval(() => {
+      if (!reducedMotion) animeFrameTick += 1;
+    }, 850);
 
     let animFrame: number;
     function tickPhase() {
@@ -223,6 +227,7 @@
       stopReduced();
       clearInterval(pollTimer);
       clearInterval(patrolTimer);
+      clearInterval(animeTimer);
       if (animFrame) cancelAnimationFrame(animFrame);
       if (eventSource) eventSource.close();
     };
@@ -358,6 +363,7 @@
             {panY}
             {isPanning}
             {spiderFlipped}
+            {animeFrameTick}
             spiderScaleVal={sealScale.current}
             spiderFlipAngleVal={sealAngle.current}
             onWheel={handleWheel}
@@ -416,6 +422,7 @@
       {reducedMotion}
       {spiderFlipped}
       {spiderFlipCount}
+      {animeFrameTick}
       spiderScaleVal={sealScale.current}
       spiderFlipAngleVal={sealAngle.current}
       {lastUpdated}

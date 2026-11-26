@@ -12,7 +12,7 @@ export default defineConfig({
     })
   ],
   ssr: {
-    noExternal: ['three']
+    noExternal: ['three', '@threlte/core', '@threlte/extras']
   },
   build: {
     chunkSizeWarningLimit: 1200

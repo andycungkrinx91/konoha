@@ -1,9 +1,17 @@
 /**
- * Canonical 9-ninja squad 2D asset registry, Konoha Village station map, and route choreography.
- * All sprites live locally under /ninjas/*.webp (front, q34 action, work combat, and vfx aura).
+ * Canonical 9-ninja squad 2D asset registry, anime frame sequences, depth layers,
+ * Konoha Village station map, and route choreography.
+ * All sprites live locally under /ninjas/*.webp.
  */
 
 export type WeaponArchetype = 'kunai' | 'shuriken' | 'scroll' | 'katana' | 'seal';
+export type AnimeMotionMode = 'idle' | 'patrol' | 'combat';
+
+export interface NinjaDepthLayers {
+  bg: string;
+  mid: string;
+  fg: string;
+}
 
 export interface NinjaProfile {
   id: string;
@@ -12,8 +20,11 @@ export interface NinjaProfile {
   role: string;
   frontSrc: string;
   actionSrc: string;
+  walkSrc: string;
   workSrc: string;
+  ultSrc: string;
   vfxSrc: string;
+  depthLayers?: NinjaDepthLayers;
   stationName: string;
   stationZone: string;
   weaponName: string;
@@ -30,7 +41,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Village Orchestrator',
     frontSrc: '/ninjas/01_sannin_front.webp',
     actionSrc: '/ninjas/01_sannin_q34.webp',
+    walkSrc: '/ninjas/01_sannin_walk.webp',
     workSrc: '/ninjas/01_sannin_work.webp',
+    ultSrc: '/ninjas/01_sannin_ult.webp',
     vfxSrc: '/ninjas/01_sannin_vfx.webp',
     stationName: 'Hokage Command Tower',
     stationZone: 'Central Plaza',
@@ -46,7 +59,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Codebase Scout',
     frontSrc: '/ninjas/02_genin_front.webp',
     actionSrc: '/ninjas/02_genin_q34.webp',
+    walkSrc: '/ninjas/02_genin_walk.webp',
     workSrc: '/ninjas/02_genin_work.webp',
+    ultSrc: '/ninjas/02_genin_ult.webp',
     vfxSrc: '/ninjas/02_genin_vfx.webp',
     stationName: 'Scout Training Grounds',
     stationZone: 'West Dojo',
@@ -62,8 +77,15 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Chief Architect',
     frontSrc: '/ninjas/03_kage_front.webp',
     actionSrc: '/ninjas/03_kage_q34.webp',
+    walkSrc: '/ninjas/03_kage_walk.webp',
     workSrc: '/ninjas/03_kage_work.webp',
+    ultSrc: '/ninjas/03_kage_ult.webp',
     vfxSrc: '/ninjas/03_kage_vfx.webp',
+    depthLayers: {
+      bg: '/ninjas/03_kage_depth_bg.webp',
+      mid: '/ninjas/03_kage_depth_mid.webp',
+      fg: '/ninjas/03_kage_depth_fg.webp'
+    },
     stationName: 'Kage Council Spire',
     stationZone: 'North Terrace',
     weaponName: 'Sovereign Chakra Staff',
@@ -78,7 +100,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Spatial Artist',
     frontSrc: '/ninjas/04_yamanaka_front.webp',
     actionSrc: '/ninjas/04_yamanaka_q34.webp',
+    walkSrc: '/ninjas/04_yamanaka_walk.webp',
     workSrc: '/ninjas/04_yamanaka_work.webp',
+    ultSrc: '/ninjas/04_yamanaka_ult.webp',
     vfxSrc: '/ninjas/04_yamanaka_vfx.webp',
     stationName: 'Illusion Atelier',
     stationZone: 'South Pavilion',
@@ -94,7 +118,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Intel & Search',
     frontSrc: '/ninjas/05_chunin_front.webp',
     actionSrc: '/ninjas/05_chunin_q34.webp',
+    walkSrc: '/ninjas/05_chunin_walk.webp',
     workSrc: '/ninjas/05_chunin_work.webp',
+    ultSrc: '/ninjas/05_chunin_ult.webp',
     vfxSrc: '/ninjas/05_chunin_vfx.webp',
     stationName: 'Intel Courtyard',
     stationZone: 'East Quarter',
@@ -110,7 +136,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'UI & Motion Lead',
     frontSrc: '/ninjas/06_jonin_front.webp',
     actionSrc: '/ninjas/06_jonin_q34.webp',
+    walkSrc: '/ninjas/06_jonin_walk.webp',
     workSrc: '/ninjas/06_jonin_work.webp',
+    ultSrc: '/ninjas/06_jonin_ult.webp',
     vfxSrc: '/ninjas/06_jonin_vfx.webp',
     stationName: 'Craft & Motion Pavilion',
     stationZone: 'East Terrace',
@@ -126,7 +154,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Systems & Bridges',
     frontSrc: '/ninjas/07_anbu_front.webp',
     actionSrc: '/ninjas/07_anbu_q34.webp',
+    walkSrc: '/ninjas/07_anbu_walk.webp',
     workSrc: '/ninjas/07_anbu_work.webp',
+    ultSrc: '/ninjas/07_anbu_ult.webp',
     vfxSrc: '/ninjas/07_anbu_vfx.webp',
     stationName: 'ANBU Shadow Barracks',
     stationZone: 'West Fortress',
@@ -142,7 +172,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Chronicle Scribe',
     frontSrc: '/ninjas/08_tokubetsu_front.webp',
     actionSrc: '/ninjas/08_tokubetsu_q34.webp',
+    walkSrc: '/ninjas/08_tokubetsu_walk.webp',
     workSrc: '/ninjas/08_tokubetsu_work.webp',
+    ultSrc: '/ninjas/08_tokubetsu_ult.webp',
     vfxSrc: '/ninjas/08_tokubetsu_vfx.webp',
     stationName: 'Archive Library',
     stationZone: 'South-East Hall',
@@ -158,7 +190,9 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     role: 'Security Sentinel',
     frontSrc: '/ninjas/09_akatsuki_front.webp',
     actionSrc: '/ninjas/09_akatsuki_q34.webp',
+    walkSrc: '/ninjas/09_akatsuki_walk.webp',
     workSrc: '/ninjas/09_akatsuki_work.webp',
+    ultSrc: '/ninjas/09_akatsuki_ult.webp',
     vfxSrc: '/ninjas/09_akatsuki_vfx.webp',
     stationName: 'Barrier Watchtower',
     stationZone: 'South-West Gate',
@@ -215,6 +249,20 @@ export function getNinjaBySlug(rawSlug: string | null | undefined): NinjaProfile
   if (clean.includes('anbu')) return BY_SLUG.get('anbu') || NINJA_ROSTER[0];
   if (clean.includes('akatsuki')) return BY_SLUG.get('akatsuki') || NINJA_ROSTER[0];
   return BY_SLUG.get(clean) || NINJA_ROSTER[0];
+}
+
+export function getNinjaAnimeFrames(
+  ninja: NinjaProfile | null | undefined,
+  mode: AnimeMotionMode | string = 'idle'
+): string[] {
+  const profile = ninja || NINJA_ROSTER[0];
+  if (mode === 'combat') {
+    return [profile.workSrc, profile.actionSrc, profile.ultSrc, profile.workSrc];
+  }
+  if (mode === 'patrol') {
+    return [profile.frontSrc, profile.walkSrc, profile.actionSrc, profile.walkSrc];
+  }
+  return [profile.frontSrc, profile.actionSrc, profile.frontSrc];
 }
 
 export function getNinjasForRoute(pathname: string | null | undefined): NinjaProfile[] {

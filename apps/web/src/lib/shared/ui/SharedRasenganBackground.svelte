@@ -19,50 +19,50 @@
 
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { Canvas } from '@threlte/core';
   import { themeState } from '#lib/state/themeState.svelte.ts';
   import { authState } from '#lib/state/authState.svelte.ts';
+  import ThrelteRasenganScene from '#lib/rasengan/ThrelteRasenganScene.svelte';
   import { createEmberFieldEngine, type EmberEngineHandle } from './EmberFieldCanvas.ts';
 
-  let canvasEl: HTMLCanvasElement | null = $state(null);
   let emberCanvasEl: HTMLCanvasElement | null = $state(null);
-  let scene: any = null;
   let emberEngine: EmberEngineHandle | null = null;
   let reducedMotion = $state(false);
+  let mounted = $state(false);
+  let webglAvailable = $state(true);
 
   const activePalette = $derived(themeState.currentRasengan);
-  const isDark = $derived(themeState.currentMode === 'dark');
+  const activeMode = $derived(themeState.currentMode);
+  const isDark = $derived(activeMode === 'dark');
   const isAuthenticated = $derived(authState.isAuthenticated);
 
-  // Keep the 3D Rasengan & cinematic ember field in sync with live theme/mode switches
   $effect(() => {
-    const palette = activePalette;
-    const mode = themeState.currentMode;
     const darkFlag = isDark;
-    if (scene) {
-      scene.updatePalette(palette, mode);
-    }
+    const authFlag = isAuthenticated;
     if (emberEngine) {
       emberEngine.setMode(darkFlag);
-      emberEngine.setIntensity(isAuthenticated ? (darkFlag ? 0.84 : 0.7) : (darkFlag ? 1.0 : 0.82));
+      emberEngine.setIntensity(authFlag ? (darkFlag ? 0.84 : 0.7) : (darkFlag ? 1.0 : 0.82));
     }
   });
 
-  // Switch between 8s login Supernova cycle and peaceful post-login cosmic orbit
-  $effect(() => {
-    const isAuth = isAuthenticated;
-    if (scene && typeof scene.setPostLoginMode === 'function') {
-      scene.setPostLoginMode(isAuth);
-    }
-  });
+  function handleSceneReady(handle: any) {
+    backgroundScene.instance = handle;
+  }
 
   onMount(() => {
+    mounted = true;
     const mq = typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
     reducedMotion = Boolean(mq?.matches);
 
-    let disposed = false;
-    let resizeObserver: ResizeObserver | null = null;
+    try {
+      const testCanvas = document.createElement('canvas');
+      webglAvailable = Boolean(testCanvas.getContext('webgl2') || testCanvas.getContext('webgl'));
+    } catch (_) {
+      webglAvailable = false;
+    }
+
     const onResizeEmbers = () => emberEngine?.resize();
 
     if (emberCanvasEl) {
@@ -76,54 +76,20 @@
       }
     }
 
-    if (canvasEl) {
-      import('#lib/RasenganScene.ts')
-        .then(({ RasenganScene }) => {
-          if (disposed || !canvasEl) return;
-          scene = new RasenganScene(canvasEl, {
-            colors: activePalette,
-            mode: themeState.currentMode,
-            transparent: true,
-            bloom: isDark,
-            pixelRatioCap: 1.5,
-            phaseDuration: 8.0,
-            isPostLogin: Boolean(authState.isAuthenticated)
-          });
-          backgroundScene.instance = scene;
-
-          if (typeof ResizeObserver !== 'undefined') {
-            resizeObserver = new ResizeObserver(() => {
-              if (scene && !disposed) scene.resize();
-            });
-            resizeObserver.observe(canvasEl);
-          }
-        })
-        .catch(() => {
-          if (canvasEl) canvasEl.hidden = true;
-        });
-    }
-
     const onMotionChange = (ev: MediaQueryListEvent) => {
       reducedMotion = ev.matches;
-      if (scene) scene.reducedMotion = reducedMotion;
       if (emberEngine) emberEngine.setReducedMotion(reducedMotion);
     };
     mq?.addEventListener?.('change', onMotionChange);
 
     return () => {
-      disposed = true;
       mq?.removeEventListener?.('change', onMotionChange);
       if (typeof window !== 'undefined') {
         window.removeEventListener('resize', onResizeEmbers);
       }
-      if (resizeObserver) resizeObserver.disconnect();
       if (emberEngine) {
         emberEngine.dispose();
         emberEngine = null;
-      }
-      if (scene) {
-        scene.dispose();
-        scene = null;
       }
       backgroundScene.instance = null;
     };
@@ -159,13 +125,25 @@
     aria-hidden="true"
   ></div>
 
-  <!-- Single shared WebGL 3D Rasengan canvas across login and console -->
-  <canvas
-    bind:this={canvasEl}
-    class="absolute inset-0 w-full h-full block pointer-events-none z-0 transition-opacity duration-500"
-    style="opacity: {isAuthenticated ? (isDark ? 0.09 : 0.06) : (isDark ? 0.16 : 0.10)};"
-    aria-hidden="true"
-  ></canvas>
+  <!-- Declarative Threlte WebGL 3D Rasengan Canvas shared across login and console -->
+  {#if mounted && webglAvailable}
+    <div
+      class="absolute inset-0 w-full h-full block pointer-events-none z-0 transition-opacity duration-500"
+      style="opacity: {isAuthenticated ? (isDark ? 0.09 : 0.06) : (isDark ? 0.16 : 0.10)};"
+      data-testid="threlte-rasengan-canvas"
+      aria-hidden="true"
+    >
+      <Canvas dpr={1.5}>
+        <ThrelteRasenganScene
+          colors={activePalette}
+          mode={activeMode}
+          isPostLogin={isAuthenticated}
+          {reducedMotion}
+          onReady={handleSceneReady}
+        />
+      </Canvas>
+    </div>
+  {/if}
 
   <!-- Cinematic transparent 9-Tailed Fox Key Art shared across Login & Dashboard -->
   <div

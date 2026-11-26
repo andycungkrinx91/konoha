@@ -19,6 +19,7 @@
     reducedMotion = false,
     spiderFlipped = false,
     spiderFlipCount = 0,
+    animeFrameTick = 0,
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
     lastUpdated = null,
@@ -121,6 +122,7 @@
           {panY}
           {isPanning}
           {spiderFlipped}
+          {animeFrameTick}
           {spiderScaleVal}
           {spiderFlipAngleVal}
           {onWheel}
