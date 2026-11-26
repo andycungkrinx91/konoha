@@ -1,9 +1,17 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Canvas } from '@threlte/core';
-  import { NINJA_ROSTER } from '#lib/shared/ui/ninjaRoster.ts';
+  import { NINJA_ROSTER, type AnimeMotionMode } from '#lib/shared/ui/ninjaRoster.ts';
   import ThrelteNinja2DStage from '#lib/shared/ui/ThrelteNinja2DStage.svelte';
   import ThreeViewportScene from './ThreeViewportScene.svelte';
+  import {
+    CAMERA_ANGLE_PRESETS,
+    STUDIO_LIGHT_PRESETS,
+    type StudioCameraPresetId,
+    type StudioLightingPresetId
+  } from './animeStudioShaders.ts';
+
+  type ViewportDisplayMode = '3d' | 'split' | '2d';
 
   let {
     glbUrl = null,
@@ -12,27 +20,24 @@
     triangleCount = 0,
     vertexCount = 0,
     isWatertight = true,
-    turnaroundMode = false
+    turnaroundMode = false,
+    initialMode = '3d' as ViewportDisplayMode
   }: Record<string, any> = $props();
 
   let loading = $state(false);
   let errorMessage = $state<string | null>(null);
   let wireframe = $state(false);
-  let autoRotate = $state(false);
-  let lightingPreset = $state('studio');
+  let autoRotate = $state(true);
+  let celShading = $state(true);
+  let inkOutline = $state(true);
+  let lightingPreset = $state<StudioLightingPresetId>('anime-cel');
+  let cameraPreset = $state<StudioCameraPresetId>('hero');
   let fourViewEnabled = $state(false);
-  let anime2DPreview = $state(false);
+  let displayMode = $state<ViewportDisplayMode>('3d');
   let selectedAnimeNinjaId = $state('01_sannin');
+  let anime2DMode = $state<AnimeMotionMode>('run');
   let resetSeq = $state(0);
   let mounted = $state(false);
-
-  onMount(() => {
-    mounted = true;
-  });
-
-  const selectedAnimeNinja = $derived(
-    NINJA_ROSTER.find((n) => n.id === selectedAnimeNinjaId) || NINJA_ROSTER[0]
-  );
 
   const TURNAROUND_VIEWS = [
     { key: 'front', label: 'FRONT' },
@@ -41,6 +46,22 @@
     { key: 'top', label: 'TOP' }
   ];
 
+  const CAMERA_PRESET_LIST = Object.values(CAMERA_ANGLE_PRESETS);
+  const LIGHTING_PRESET_LIST = Object.values(STUDIO_LIGHT_PRESETS);
+
+  const selectedAnimeNinja = $derived(
+    NINJA_ROSTER.find((n) => n.id === selectedAnimeNinjaId) || NINJA_ROSTER[0]
+  );
+  const show3D = $derived(displayMode === '3d' || displayMode === 'split');
+  const show2D = $derived(displayMode === '2d' || displayMode === 'split');
+
+  onMount(() => {
+    mounted = true;
+    if (initialMode === 'split' || initialMode === '2d' || initialMode === '3d') {
+      displayMode = initialMode;
+    }
+  });
+
   $effect(() => {
     const shouldEnable = Boolean(turnaroundMode);
     if (shouldEnable !== fourViewEnabled) {
@@ -48,144 +69,213 @@
     }
   });
 
+  function selectCameraAngle(next: StudioCameraPresetId) {
+    fourViewEnabled = false;
+    cameraPreset = next;
+    resetSeq += 1;
+  }
+
   function resetCamera() {
+    cameraPreset = 'hero';
     resetSeq += 1;
   }
 </script>
 
 <div
-  class="relative w-full rounded-[5px] overflow-hidden border"
+  class="relative w-full rounded-[6px] overflow-hidden border flex flex-col"
   style="height: {height}; border-color: var(--color-border); background-color: #0f172a;"
   data-testid="threlte-studio-viewport"
+  data-viewport-mode={displayMode}
+  data-cel-shading={celShading ? 'true' : 'false'}
+  data-ink-outline={inkOutline ? 'true' : 'false'}
 >
-  {#if anime2DPreview}
-    <div class="w-full h-full flex flex-col">
-      <div class="flex-1 min-h-0">
-        <ThrelteNinja2DStage ninja={selectedAnimeNinja} mode="combat" height="100%" showControls={true} />
+  <!-- Top Bar: Seamless 3D GLTF / Split 2D+3D / 2D Anime Switcher + Shader & Lighting Controls -->
+  <div class="relative z-20 px-2.5 py-2 border-b bg-slate-950/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-2" style="border-color: var(--color-border);">
+    <div class="inline-flex items-center gap-1 rounded-[5px] border border-slate-700/70 bg-slate-900/90 p-0.5">
+      {#each [
+        { id: '3d' as ViewportDisplayMode, label: '3D GLTF' },
+        { id: 'split' as ViewportDisplayMode, label: 'Split 2D + 3D' },
+        { id: '2d' as ViewportDisplayMode, label: '2D Anime' }
+      ] as tab (tab.id)}
+        <button
+          type="button"
+          onclick={() => { displayMode = tab.id; }}
+          data-testid="viewport-mode-{tab.id}"
+          class="px-2.5 py-1 text-[11px] font-bold rounded-[4px] transition-all cursor-pointer {displayMode === tab.id ? 'bg-action-primary text-white shadow-xs' : 'text-slate-300 hover:text-white'}"
+        >
+          {tab.label}
+        </button>
+      {/each}
+    </div>
+
+    {#if show3D}
+      <div class="flex flex-wrap items-center gap-1.5">
+        <button
+          type="button"
+          onclick={() => { celShading = !celShading; }}
+          data-testid="viewport-toggle-cel"
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] border transition-all cursor-pointer {celShading ? 'bg-sky-500/20 border-sky-400 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-300'}"
+          title="Toggle 4-Band Anime Cel-Shading (MeshToonMaterial)"
+        >
+          Cel-Shade
+        </button>
+
+        <button
+          type="button"
+          onclick={() => { inkOutline = !inkOutline; }}
+          data-testid="viewport-toggle-outline"
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] border transition-all cursor-pointer {inkOutline ? 'bg-pink-500/20 border-pink-400 text-pink-200' : 'bg-slate-800 border-slate-700 text-slate-300'}"
+          title="Toggle Inverted-Hull GLSL Anime Ink Outline Shader"
+        >
+          Ink Outline
+        </button>
+
+        <button
+          type="button"
+          onclick={() => { fourViewEnabled = !fourViewEnabled; }}
+          data-testid="viewport-toggle-4view"
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] border transition-all cursor-pointer {fourViewEnabled ? 'bg-indigo-500/25 border-indigo-400 text-indigo-200' : 'bg-slate-800 border-slate-700 text-slate-300'}"
+          title="Toggle 4-View Orthographic Turnaround"
+        >
+          4-View
+        </button>
+
+        <button
+          type="button"
+          onclick={() => { autoRotate = !autoRotate; }}
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] border transition-all cursor-pointer {autoRotate ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-slate-800 border-slate-700 text-slate-300'}"
+          title="Toggle Turntable Auto-Rotation"
+        >
+          Rotate
+        </button>
+
+        <button
+          type="button"
+          onclick={() => { wireframe = !wireframe; }}
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] border transition-all cursor-pointer {wireframe ? 'bg-amber-500/20 border-amber-400 text-amber-200' : 'bg-slate-800 border-slate-700 text-slate-300'}"
+          title="Toggle Wireframe Overlay"
+        >
+          Wire
+        </button>
+
+        <select
+          bind:value={lightingPreset}
+          aria-label="Threlte studio lighting preset"
+          data-testid="viewport-lighting-select"
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer focus:outline-hidden"
+        >
+          {#each LIGHTING_PRESET_LIST as preset (preset.id)}
+            <option value={preset.id}>{preset.label}</option>
+          {/each}
+        </select>
+
+        <button
+          type="button"
+          onclick={resetCamera}
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] bg-slate-800 text-slate-300 hover:text-white border border-slate-700 cursor-pointer"
+          title="Reset Orbit Camera to Hero Angle"
+        >
+          Reset
+        </button>
       </div>
-      <div class="p-2 border-t flex flex-wrap items-center justify-center gap-1.5 bg-slate-900/90" style="border-color: var(--color-border);">
-        {#each NINJA_ROSTER as n (n.id)}
-          <button
-            type="button"
-            onclick={() => { selectedAnimeNinjaId = n.id; }}
-            class="px-2 py-0.5 rounded text-[10px] font-bold cursor-pointer {selectedAnimeNinjaId === n.id ? 'bg-action-primary text-white' : 'bg-slate-800 text-slate-300'}"
-          >
-            {n.name}
-          </button>
-        {/each}
-      </div>
-    </div>
-  {:else if mounted}
-    <div class="w-full h-full cursor-grab active:cursor-grabbing">
-      <Canvas>
-        <ThreeViewportScene
-          {glbUrl}
-          {liveKey}
-          {wireframe}
-          {autoRotate}
-          {lightingPreset}
-          {fourViewEnabled}
-          {resetSeq}
-          onLoadingChange={(v) => { loading = v; }}
-          onErrorChange={(m) => { errorMessage = m; }}
-        />
-      </Canvas>
-    </div>
-  {/if}
-
-  {#if loading && !anime2DPreview}
-    <div class="absolute inset-0 flex flex-col items-center justify-center bg-black/60 backdrop-blur-xs z-20">
-      <div class="w-10 h-10 border-4 border-accent-themed border-t-transparent rounded-full animate-spin"></div>
-      <span class="mt-3 text-xs font-bold text-accent-themed uppercase tracking-widest">Hot-Reloading Threlte Viewport...</span>
-    </div>
-  {/if}
-
-  {#if errorMessage && !anime2DPreview}
-    <div class="absolute inset-0 flex items-center justify-center bg-red-950/70 p-6 z-20">
-      <div class="text-center max-w-md">
-        <p class="text-xs font-bold text-status-danger">{errorMessage}</p>
-      </div>
-    </div>
-  {/if}
-
-  <!-- Top-Right Controls Toolbar -->
-  <div class="absolute top-3 right-3 flex items-center gap-2 bg-slate-900/80 backdrop-blur-md p-1.5 rounded-[5px] border border-slate-700/60 z-10 shadow-lg">
-    <button
-      type="button"
-      onclick={() => { anime2DPreview = !anime2DPreview; }}
-      class="px-2 py-1 text-[11px] font-bold rounded transition-all cursor-pointer {anime2DPreview ? 'bg-action-primary text-surface-contrast font-bold' : 'text-muted-themed hover:text-foreground-themed bg-surface-muted'}"
-      title="Switch between Threlte 3D GLB mesh and Threlte 2D Anime Ninja Stage"
-      data-testid="viewport-toggle-2d-anime"
-    >
-      2D Anime
-    </button>
-
-    {#if !anime2DPreview}
-      <button
-        type="button"
-        onclick={() => { fourViewEnabled = !fourViewEnabled; }}
-        class="px-2 py-1 text-[11px] font-bold rounded transition-all cursor-pointer {fourViewEnabled ? 'bg-action-primary text-surface-contrast font-bold' : 'text-muted-themed hover:text-foreground-themed bg-surface-muted'}"
-        title="Toggle 4-View Orthographic Turnaround (Front / Side / Back / Top)"
-      >
-        4-View
-      </button>
-
-      <button
-        type="button"
-        onclick={() => { autoRotate = !autoRotate; }}
-        class="px-2 py-1 text-[11px] font-bold rounded transition-all cursor-pointer {autoRotate ? 'bg-action-primary text-surface-contrast font-bold' : 'text-muted-themed hover:text-foreground-themed bg-surface-muted'}"
-        title="Toggle Turntable Auto-Rotation"
-      >
-        Rotate
-      </button>
-
-      <button
-        type="button"
-        onclick={() => { wireframe = !wireframe; }}
-        class="px-2 py-1 text-[11px] font-bold rounded transition-all cursor-pointer {wireframe ? 'bg-action-primary text-surface-contrast font-bold' : 'text-muted-themed hover:text-foreground-themed bg-surface-muted'}"
-        title="Toggle Mesh Wireframe Mode"
-      >
-        Wireframe
-      </button>
-
-      <select
-        bind:value={lightingPreset}
-        class="px-2 py-1 text-[11px] font-bold rounded bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer focus:outline-hidden"
-      >
-        <option value="studio">Studio</option>
-        <option value="sunset">Sunset</option>
-        <option value="cyberpunk">Cyberpunk</option>
-      </select>
-
-      <button
-        type="button"
-        onclick={resetCamera}
-        class="px-2 py-1 text-[11px] font-bold rounded bg-slate-800 text-slate-300 hover:text-white transition-all cursor-pointer"
-        title="Reset Viewport Camera"
-      >
-        Reset
-      </button>
     {/if}
   </div>
 
-  {#if fourViewEnabled && !anime2DPreview}
-    <div class="absolute top-3 left-3 right-44 flex gap-1 z-10 pointer-events-none">
-      {#each TURNAROUND_VIEWS as view}
-        <span class="flex-1 text-center text-[10px] font-bold tracking-widest text-foreground-themed bg-surface-tint backdrop-blur-xs py-0.5 rounded-[3px]">{view.label}</span>
-      {/each}
-    </div>
-  {/if}
+  <!-- Main Stage Body: Full 3D, Full 2D, or Synchronized Split 2D + 3D -->
+  <div class="relative flex-1 min-h-0 grid {displayMode === 'split' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}">
+    {#if show3D}
+      <div class="relative w-full h-full min-h-[240px] cursor-grab active:cursor-grabbing {displayMode === 'split' ? 'border-b lg:border-b-0 lg:border-r border-slate-800' : ''}">
+        {#if mounted}
+          <Canvas>
+            <ThreeViewportScene
+              {glbUrl}
+              {liveKey}
+              {wireframe}
+              {autoRotate}
+              {celShading}
+              {inkOutline}
+              {lightingPreset}
+              {cameraPreset}
+              {fourViewEnabled}
+              {resetSeq}
+              onLoadingChange={(v) => { loading = v; }}
+              onErrorChange={(m) => { errorMessage = m; }}
+            />
+          </Canvas>
+        {/if}
 
-  {#if !anime2DPreview}
-    <div class="absolute bottom-3 left-3 flex items-center gap-2 bg-slate-900/85 backdrop-blur-md px-3 py-1.5 rounded-[5px] border border-slate-700/60 z-10 text-[11px] font-mono text-slate-300">
-      <div class="flex items-center gap-1.5">
-        <span class="w-2 h-2 rounded-full {isWatertight ? 'bg-status-success animate-pulse' : 'bg-status-warning'}"></span>
-        <span class="font-bold">{isWatertight ? 'Threlte Manifold' : 'Mesh Warning'}</span>
+        {#if fourViewEnabled}
+          <div class="absolute top-2.5 inset-x-3 flex gap-1 z-10 pointer-events-none">
+            {#each TURNAROUND_VIEWS as view (view.key)}
+              <span class="flex-1 text-center text-[10px] font-bold tracking-widest text-white bg-slate-900/75 backdrop-blur-xs py-0.5 rounded-[3px]">{view.label}</span>
+            {/each}
+          </div>
+        {:else}
+          <!-- Smooth Damped Orbit Camera Angle Pills -->
+          <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 bg-slate-950/75 backdrop-blur-md p-1 rounded-[5px] border border-slate-700/60">
+            {#each CAMERA_PRESET_LIST as pose (pose.id)}
+              <button
+                type="button"
+                onclick={() => selectCameraAngle(pose.id)}
+                data-testid="viewport-cam-{pose.id}"
+                class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded-[3px] cursor-pointer transition-colors {cameraPreset === pose.id ? 'bg-sky-500/30 text-sky-200' : 'text-slate-400 hover:text-white'}"
+              >
+                {pose.label}
+              </button>
+            {/each}
+          </div>
+        {/if}
+
+        {#if loading}
+          <div class="absolute inset-0 flex flex-col items-center justify-center bg-black/60 backdrop-blur-xs z-20">
+            <div class="w-9 h-9 border-4 border-accent-themed border-t-transparent rounded-full animate-spin"></div>
+            <span class="mt-2.5 text-[11px] font-bold text-accent-themed uppercase tracking-widest">Loading Threlte 3D Mesh...</span>
+          </div>
+        {/if}
+
+        {#if errorMessage}
+          <div class="absolute inset-0 flex items-center justify-center bg-red-950/75 p-5 z-20">
+            <p class="text-xs font-bold text-status-danger text-center max-w-md">{errorMessage}</p>
+          </div>
+        {/if}
+
+        <div class="absolute bottom-2.5 left-2.5 flex items-center gap-2 bg-slate-950/85 backdrop-blur-md px-2.5 py-1 rounded-[5px] border border-slate-700/60 z-10 text-[10.5px] font-mono text-slate-300">
+          <span class="w-2 h-2 rounded-full {isWatertight ? 'bg-status-success animate-pulse' : 'bg-status-warning'}"></span>
+          <span class="font-bold">{glbUrl ? (isWatertight ? 'Threlte GLTF' : 'Mesh Warning') : 'Threlte Prototype'}</span>
+          {#if glbUrl}
+            <span class="text-slate-500">|</span>
+            <span><strong>{(triangleCount || 0).toLocaleString()}</strong> Δ</span>
+            <span class="text-slate-500">|</span>
+            <span><strong>{(vertexCount || 0).toLocaleString()}</strong> vtx</span>
+          {/if}
+        </div>
       </div>
-      <span class="text-muted-themed">|</span>
-      <span><strong>{(triangleCount || 0).toLocaleString()}</strong> Δ tris</span>
-      <span class="text-muted-themed">|</span>
-      <span><strong>{(vertexCount || 0).toLocaleString()}</strong> vertices</span>
-    </div>
-  {/if}
+    {/if}
+
+    {#if show2D}
+      <div class="relative w-full h-full min-h-[240px] flex flex-col bg-slate-950/70">
+        <div class="flex-1 min-h-0">
+          <ThrelteNinja2DStage
+            ninja={selectedAnimeNinja}
+            mode={anime2DMode}
+            height="100%"
+            showControls={true}
+            onModeChange={(next) => { anime2DMode = next; }}
+          />
+        </div>
+        <div class="px-2 py-1.5 border-t border-slate-800 flex flex-wrap items-center justify-center gap-1 bg-slate-950/90">
+          {#each NINJA_ROSTER as n (n.id)}
+            <button
+              type="button"
+              onclick={() => { selectedAnimeNinjaId = n.id; }}
+              data-testid="studio-anime-ninja-{n.slug}"
+              class="px-2 py-0.5 rounded-[4px] text-[10px] font-bold cursor-pointer transition-colors {selectedAnimeNinjaId === n.id ? 'bg-action-primary text-white' : 'bg-slate-800 text-slate-300 hover:text-white'}"
+            >
+              {n.name}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {/if}
+  </div>
 </div>

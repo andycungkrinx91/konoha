@@ -29,6 +29,17 @@ const {
   resolveNinjaPoseUrl,
   evaluateNinjaKinematics
 } = await import(path.join(SRC_ROOT, 'lib/shared/ui/ninjaKinematics.ts'));
+const THREE = await import('three');
+const {
+  STUDIO_LIGHT_PRESETS,
+  CAMERA_ANGLE_PRESETS,
+  resolveStudioPreset,
+  resolveCameraPreset,
+  createAnimeToonGradient,
+  createInvertedHullOutlineMaterial,
+  applyAnimeShadingMode,
+  lerpCameraPose
+} = await import(path.join(SRC_ROOT, 'lib/features/studio3d/animeStudioShaders.ts'));
 
 function walkFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -192,4 +203,78 @@ assert.equal(resolveNinjaPoseUrl(sannin, 'work'), sannin.workSrc);
 assert.equal(resolveNinjaPoseUrl(sannin, 'ult'), sannin.ultSrc);
 assert.equal(resolveNinjaPoseUrl(sannin, 'unknown-pose'), sannin.frontSrc, 'Unknown pose key must safely fall back to frontSrc');
 
-console.log('✅ threlte_anime: Threlte v8/v9 + 60fps 2D kinematics verified, 0 imperative WebGLRenderers, 93 valid WebP frames/depth layers & cross-fade contracts clean');
+// Verify Yamanaka Threlte 3D anime shaders, cel-shading toggle, inverted-hull outline, lighting & orbit camera presets
+assert.deepEqual(Object.keys(STUDIO_LIGHT_PRESETS), ['studio', 'anime-cel', 'sunset', 'cyberpunk']);
+assert.deepEqual(Object.keys(CAMERA_ANGLE_PRESETS), ['hero', 'front', 'side', 'back', 'top']);
+assert.equal(resolveStudioPreset('anime-cel').id, 'anime-cel');
+assert.equal(resolveStudioPreset('unknown-preset').id, 'studio');
+assert.equal(resolveCameraPreset('side').id, 'side');
+assert.equal(resolveCameraPreset('invalid-angle').id, 'hero');
+
+const toonGrad = createAnimeToonGradient(4);
+assert.equal(toonGrad.image.width, 4, 'Toon gradient DataTexture must have 4 cel bands');
+assert.equal(toonGrad.minFilter, THREE.NearestFilter, 'Toon gradient must use NearestFilter for crisp anime cel bands');
+
+const outlineMat = createInvertedHullOutlineMaterial(0x090d16, 0.025);
+assert.equal(outlineMat.side, THREE.BackSide, 'Inverted-hull ink outline shader must render BackSide');
+assert.ok(outlineMat.vertexShader.includes('normalize(normal)'), 'Outline vertex shader must extrude along mesh normals');
+
+const testGroup = new THREE.Group();
+const origMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+const testMesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), origMat);
+testGroup.add(testMesh);
+
+applyAnimeShadingMode(testGroup, {
+  celShading: true,
+  inkOutline: true,
+  wireframe: false,
+  gradientMap: toonGrad,
+  outlineMaterial: outlineMat
+});
+assert.ok(testMesh.material instanceof THREE.MeshToonMaterial, 'Cel-shading mode must swap MeshStandardMaterial to MeshToonMaterial');
+const outlineChild = testMesh.children.find((c) => c.userData?.__animeOutline);
+assert.ok(outlineChild && outlineChild.visible, 'Ink outline mode must attach visible inverted-hull outline child mesh');
+
+applyAnimeShadingMode(testGroup, {
+  celShading: false,
+  inkOutline: false,
+  wireframe: true,
+  gradientMap: toonGrad,
+  outlineMaterial: outlineMat
+});
+assert.equal(testMesh.material, origMat, 'Disabling cel-shading must restore original PBR material non-destructively');
+assert.equal(origMat.wireframe, true, 'Wireframe toggle must propagate to active material');
+assert.equal(outlineChild.visible, false, 'Disabling ink outline must hide outline mesh');
+
+// Smooth orbit camera lerp convergence
+const camPos = new THREE.Vector3(0, 0, 5);
+const camTarget = new THREE.Vector3(0, 0, 0);
+let converged = false;
+for (let step = 0; step < 60; step++) {
+  if (lerpCameraPose(camPos, camTarget, [3.85, 0.95, 0], [0, 0.72, 0], 0.2)) {
+    converged = true;
+    break;
+  }
+}
+assert.equal(converged, true, 'lerpCameraPose must converge cleanly onto target orbit angle');
+assert.ok(Math.abs(camPos.x - 3.85) < 1e-4 && Math.abs(camTarget.y - 0.72) < 1e-4);
+
+// Verify studio3d viewport exposes seamless 3D / Split 2D+3D / 2D Anime modes & stays <= 700 lines
+const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThreeViewport.svelte'), 'utf8');
+assert.ok(viewportSrc.includes('ThrelteNinja2DStage') && viewportSrc.includes('Split 2D + 3D'), 'ThreeViewport must support synchronized Split 2D + 3D anime preview');
+assert.ok(viewportSrc.includes('viewport-toggle-cel') && viewportSrc.includes('viewport-toggle-outline'), 'ThreeViewport must expose cel-shade and ink-outline toggles');
+for (const rel of [
+  'lib/features/studio3d/animeStudioShaders.ts',
+  'lib/features/studio3d/Model3DDesign.svelte',
+  'lib/features/studio3d/SynthesisModal.svelte'
+]) {
+  const lines = fs.readFileSync(path.join(SRC_ROOT, rel), 'utf8').split('\n').length;
+  assert.ok(lines <= 700, `${rel} exceeds 700-line cap (${lines} lines)`);
+}
+
+toonGrad.dispose();
+outlineMat.dispose();
+testMesh.geometry.dispose();
+origMat.dispose();
+
+console.log('✅ threlte_anime: Threlte v8/v9 + 60fps 2D kinematics + studio3d cel/outline shaders verified, 0 imperative WebGLRenderers, 93 valid WebP frames/depth layers clean');

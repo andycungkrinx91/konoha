@@ -1,6 +1,7 @@
 <script lang="ts">
   import { useScrollLock } from "#lib/scrollLock.svelte.ts";
-    import RefinePanel from './RefinePanel.svelte';
+  import RefinePanel from './RefinePanel.svelte';
+  import ThreeViewport from './ThreeViewport.svelte';
 
   let {
     open = false,
@@ -10,6 +11,7 @@
     assetId = null,
     glbUrl = null,
     glbKey = 0,
+    turnaroundMode = false,
     stats = { triangleCount: 0, vertexCount: 0, isWatertight: true },
     error = null,
     onClose = (() => {}) as (e?: any) => void,
@@ -209,27 +211,15 @@
               </div>
             {:else}
               {#key glbKey}
-                {#await import('./ThreeViewport.svelte')}
-                  <div class="h-[clamp(240px,52vh,520px)] flex items-center justify-center text-xs font-mono" style="color: var(--color-text-muted);">
-                    <div class="flex items-center gap-2">
-                      <div class="w-4 h-4 border-2 border-t-transparent rounded-full animate-spin" style="border-color: var(--theme-info); border-top-color: transparent;"></div>
-                      <span>Mounting WebGL 3D Viewport...</span>
-                    </div>
-                  </div>
-                {:then { default: ThreeViewport }}
-                  <ThreeViewport
-                    {glbUrl}
-                    liveKey={glbKey}
-                    height="clamp(240px, 52vh, 520px)"
-                    triangleCount={stats?.triangleCount || 0}
-                    vertexCount={stats?.vertexCount || 0}
-                    isWatertight={stats?.isWatertight ?? true}
-                  />
-                {:catch err}
-                  <div class="h-[clamp(240px,52vh,520px)] flex flex-col items-center justify-center text-xs font-mono text-status-danger p-4">
-                    <p>Failed to mount 3D viewport: {err?.message || err}</p>
-                  </div>
-                {/await}
+                <ThreeViewport
+                  {glbUrl}
+                  liveKey={glbKey}
+                  height="clamp(280px, 56vh, 540px)"
+                  triangleCount={stats?.triangleCount || 0}
+                  vertexCount={stats?.vertexCount || 0}
+                  isWatertight={stats?.isWatertight ?? true}
+                  {turnaroundMode}
+                />
               {/key}
             {/if}
           </div>

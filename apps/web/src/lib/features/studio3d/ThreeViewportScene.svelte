@@ -5,6 +5,16 @@
   import * as THREE from 'three';
   import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
   import { ensureValidToken } from '#lib/shared/api/index.ts';
+  import {
+    applyAnimeShadingMode,
+    createAnimeToonGradient,
+    createInvertedHullOutlineMaterial,
+    lerpCameraPose,
+    resolveCameraPreset,
+    resolveStudioPreset,
+    type StudioCameraPresetId,
+    type StudioLightingPresetId
+  } from './animeStudioShaders.ts';
 
   const TURNAROUND_VIEWS = [
     { key: 'front', dir: [0, 0, 1] },
@@ -13,18 +23,15 @@
     { key: 'top', dir: [0, 1, 0] }
   ];
 
-  const PRESETS: Record<string, { bg: number; ambient: [number, number]; key: [number, number]; fill: [number, number] }> = {
-    studio: { bg: 0x0f172a, ambient: [0xffffff, 0.8], key: [0xffffff, 2.0], fill: [0x38bdf8, 1.0] },
-    sunset: { bg: 0x1a0b1e, ambient: [0xffedd5, 0.6], key: [0xf97316, 2.4], fill: [0xc084fc, 1.2] },
-    cyberpunk: { bg: 0x060913, ambient: [0x06b6d4, 0.5], key: [0x06b6d4, 2.2], fill: [0xf43f5e, 1.8] }
-  };
-
   let {
     glbUrl = null as string | null,
     liveKey = 0,
     wireframe = false,
     autoRotate = false,
-    lightingPreset = 'studio',
+    celShading = true,
+    inkOutline = true,
+    lightingPreset = 'anime-cel' as StudioLightingPresetId,
+    cameraPreset = 'hero' as StudioCameraPresetId,
     fourViewEnabled = false,
     resetSeq = 0,
     onLoadingChange = (() => {}) as (loading: boolean) => void,
@@ -36,42 +43,52 @@
   let cameraRef = $state<THREE.PerspectiveCamera | undefined>(undefined);
   let controlsRef = $state<any>(undefined);
   let currentModel = $state<THREE.Object3D | null>(null);
+  let prototypeGroupRef = $state<THREE.Group | undefined>(undefined);
   let loadSeq = 0;
 
-  const activePreset = $derived(PRESETS[lightingPreset] || PRESETS.studio);
+  let transitionActive = false;
+  let desiredCamPos: [number, number, number] = [1.6, 1.45, 3.35];
+  let desiredCamTarget: [number, number, number] = [0, 0.72, 0];
+
+  let elapsed = 0;
+  let rimOrbitX = $state(0);
+  let rimOrbitZ = $state(-7.5);
+  let protoRotY = $state(0);
+  let protoFloatY = $state(0.88);
+  let haloRotZ = $state(0);
+
+  const toonGradient = createAnimeToonGradient(4);
+  const outlineMat = createInvertedHullOutlineMaterial(0x090d16, 0.022);
+
+  const activePreset = $derived(resolveStudioPreset(lightingPreset));
 
   function disposeObjectTree(root: THREE.Object3D) {
     root.traverse((child: any) => {
+      if (child.userData?.__animeOutline) return;
       if (child.geometry) child.geometry.dispose();
-      if (!child.material) return;
-      const mats = Array.isArray(child.material) ? child.material : [child.material];
-      mats.forEach((mat: any) => {
-        if (mat.map) mat.map.dispose();
-        mat.dispose();
-      });
-    });
-  }
-
-  function applyWireframeFlag(model: THREE.Object3D | null, enabled: boolean) {
-    if (!model) return;
-    model.traverse((child: any) => {
-      if (!child.isMesh || !child.material) return;
-      if (Array.isArray(child.material)) {
-        child.material.forEach((m: any) => { m.wireframe = enabled; });
-      } else {
-        child.material.wireframe = enabled;
+      const disposeMat = (m: any) => {
+        if (!m) return;
+        if (m.map && !m.userData?.__isAnimeToon) m.map.dispose();
+        m.dispose();
+      };
+      const orig = child.userData?.__origMaterial;
+      const toon = child.userData?.__toonMaterial;
+      if (toon) {
+        (Array.isArray(toon) ? toon : [toon]).forEach(disposeMat);
+      }
+      if (orig) {
+        (Array.isArray(orig) ? orig : [orig]).forEach(disposeMat);
+      } else if (child.material) {
+        (Array.isArray(child.material) ? child.material : [child.material]).forEach(disposeMat);
       }
     });
   }
 
-  function resetCameraPosition() {
-    if (cameraRef) {
-      cameraRef.position.set(0, 1.5, 3.5);
-    }
-    if (controlsRef?.target) {
-      controlsRef.target.set(0, 0.7, 0);
-      controlsRef.update?.();
-    }
+  function requestSmoothCamera(presetId: StudioCameraPresetId) {
+    const pose = resolveCameraPreset(presetId);
+    desiredCamPos = [...pose.position];
+    desiredCamTarget = [...pose.target];
+    transitionActive = true;
   }
 
   async function loadGlb(url: string, preserveCamera = false) {
@@ -113,9 +130,15 @@
             child.castShadow = true;
             child.receiveShadow = true;
           });
-          applyWireframeFlag(model, wireframe);
+          applyAnimeShadingMode(model, {
+            celShading,
+            inkOutline,
+            wireframe,
+            gradientMap: toonGradient,
+            outlineMaterial: outlineMat
+          });
           currentModel = model;
-          if (!preserveCamera) resetCameraPosition();
+          if (!preserveCamera) requestSmoothCamera(cameraPreset);
           onLoadingChange(false);
         },
         (err: any) => {
@@ -135,10 +158,20 @@
     if (scene) {
       scene.background = new THREE.Color(fourViewEnabled ? 0xd4d4d8 : activePreset.bg);
     }
+    if (outlineMat.uniforms?.uColor?.value) {
+      outlineMat.uniforms.uColor.value.setHex(activePreset.outlineHex);
+    }
   });
 
   $effect(() => {
-    applyWireframeFlag(currentModel, wireframe);
+    const targetRoot = currentModel || prototypeGroupRef || null;
+    applyAnimeShadingMode(targetRoot, {
+      celShading,
+      inkOutline,
+      wireframe,
+      gradientMap: toonGradient,
+      outlineMaterial: outlineMat
+    });
   });
 
   $effect(() => {
@@ -146,15 +179,39 @@
     const key = liveKey;
     if (url) {
       loadGlb(url, Boolean(currentModel) && key > 0);
+    } else if (currentModel) {
+      disposeObjectTree(currentModel);
+      currentModel = null;
     }
   });
 
   $effect(() => {
-    if (resetSeq > 0) resetCameraPosition();
+    const _seq = resetSeq;
+    requestSmoothCamera(cameraPreset);
   });
 
-  // Render 4-view orthographic-style turnaround split when enabled
-  useTask(() => {
+  // Smooth orbit camera transitions, dynamic studio rim lighting, prototype idle motion, and 4-view turnaround
+  useTask((delta) => {
+    const dt = Math.min(delta, 0.05);
+    elapsed += dt;
+
+    // Gentle dynamic studio rim light orbit for lively anime specular edges
+    rimOrbitX = Math.sin(elapsed * 0.65) * 4.2;
+    rimOrbitZ = -6.8 + Math.cos(elapsed * 0.65) * 1.4;
+
+    if (!currentModel) {
+      protoRotY = elapsed * 0.65;
+      protoFloatY = 0.88 + Math.sin(elapsed * 2.1) * 0.08;
+      haloRotZ = -elapsed * 0.9;
+    }
+
+    if (transitionActive && !fourViewEnabled && cameraRef && controlsRef?.target) {
+      const alpha = 1 - Math.exp(-dt * 7.5);
+      const finished = lerpCameraPose(cameraRef.position, controlsRef.target, desiredCamPos, desiredCamTarget, alpha);
+      controlsRef.update?.();
+      if (finished) transitionActive = false;
+    }
+
     if (!fourViewEnabled || !renderer || !scene || !cameraRef) return;
     const w = $size.width || 600;
     const h = $size.height || 500;
@@ -165,7 +222,7 @@
       const left = index * plotW;
       const width = index === TURNAROUND_VIEWS.length - 1 ? w - left : plotW;
       cameraRef!.position.set(view.dir[0] * 4.2, view.dir[1] * 4.2 + (view.dir[1] === 0 ? 1.0 : 0), view.dir[2] * 4.2);
-      cameraRef!.lookAt(0, 0.7, 0);
+      cameraRef!.lookAt(0, 0.72, 0);
       cameraRef!.updateMatrixWorld();
       renderer.setViewport(left, 0, width, h);
       renderer.setScissor(left, 0, width, h);
@@ -182,30 +239,55 @@
       disposeObjectTree(currentModel);
       currentModel = null;
     }
+    toonGradient.dispose();
+    outlineMat.dispose();
   });
 </script>
 
-<T.PerspectiveCamera bind:ref={cameraRef} makeDefault fov={45} near={0.1} far={1000} position={[0, 1.5, 3.5]}>
+<T.PerspectiveCamera bind:ref={cameraRef} makeDefault fov={44} near={0.1} far={1000} position={[1.6, 1.45, 3.35]}>
   <OrbitControls
     bind:ref={controlsRef}
     enableDamping
-    dampingFactor={0.05}
+    dampingFactor={0.06}
     enabled={!fourViewEnabled}
     autoRotate={autoRotate && !fourViewEnabled}
-    autoRotateSpeed={2.0}
-    target={[0, 0.7, 0]}
+    autoRotateSpeed={1.85}
+    target={[0, 0.72, 0]}
+    onstart={() => { transitionActive = false; }}
   />
 </T.PerspectiveCamera>
 
 {#if !fourViewEnabled}
-  <T.GridHelper args={[10, 20, 0x0284c7, 0x1e293b]} position={[0, -0.01, 0]} />
+  <T.GridHelper args={[10, 20, activePreset.gridPrimary, activePreset.gridSecondary]} position={[0, -0.01, 0]} />
 {/if}
 
+<!-- Dynamic Declarative Threlte Studio Lighting Rig -->
 <T.AmbientLight color={activePreset.ambient[0]} intensity={activePreset.ambient[1]} />
-<T.DirectionalLight color={activePreset.key[0]} intensity={activePreset.key[1]} position={[5, 10, 7]} />
-<T.DirectionalLight color={activePreset.fill[0]} intensity={activePreset.fill[1]} position={[-5, 5, -5]} />
-<T.DirectionalLight color={0x818cf8} intensity={1.5} position={[0, 8, -8]} />
+<T.HemisphereLight args={[activePreset.hemi[0], activePreset.hemi[1], activePreset.hemi[2]]} />
+<T.DirectionalLight color={activePreset.key[0]} intensity={activePreset.key[1]} position={activePreset.key[2]} />
+<T.DirectionalLight color={activePreset.fill[0]} intensity={activePreset.fill[1]} position={activePreset.fill[2]} />
+<T.DirectionalLight
+  color={activePreset.rim[0]}
+  intensity={activePreset.rim[1]}
+  position={[rimOrbitX, activePreset.rim[2][1], rimOrbitZ]}
+/>
 
 {#if currentModel}
   <T is={currentModel} />
+{:else}
+  <!-- Declarative Threlte Cel-Shaded Yamanaka Prototype Totem when no GLB is loaded yet -->
+  <T.Group bind:ref={prototypeGroupRef} position={[0, protoFloatY, 0]} rotation={[0, protoRotY, 0]}>
+    <T.Mesh>
+      <T.IcosahedronGeometry args={[0.52, 1]} />
+      <T.MeshStandardMaterial color="#38bdf8" roughness={0.28} metalness={0.35} />
+    </T.Mesh>
+    <T.Mesh rotation={[Math.PI / 2.6, 0, haloRotZ]}>
+      <T.TorusGeometry args={[0.84, 0.06, 16, 48]} />
+      <T.MeshStandardMaterial color="#f472b6" roughness={0.22} metalness={0.5} />
+    </T.Mesh>
+    <T.Mesh position={[0, -0.68, 0]}>
+      <T.CylinderGeometry args={[0.42, 0.56, 0.16, 24]} />
+      <T.MeshStandardMaterial color="#6366f1" roughness={0.35} metalness={0.4} />
+    </T.Mesh>
+  </T.Group>
 {/if}

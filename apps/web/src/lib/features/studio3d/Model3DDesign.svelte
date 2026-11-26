@@ -7,6 +7,7 @@
   import RecentAssetsCard from './RecentAssetsCard.svelte';
   import RefinePanel from './RefinePanel.svelte';
   import SynthesisModal from './SynthesisModal.svelte';
+  import ThreeViewport from './ThreeViewport.svelte';
 
   // Telemetry State
   let telemetryPeriod = $state('today'); // 'today' | '24h' | '7d' | '30d' | '60d' | 'all'
@@ -510,6 +511,44 @@
     onGenerate={startGeneration}
   />
 
+  <!-- Interactive Threlte 2D / 3D Anime Prototype Stage (Cel-Shaded 3D + 60fps 2D Kinematics) -->
+  <section
+    class="glass-card-3d p-4 rounded-[6px] border space-y-3"
+    style="background-color: var(--color-surface); border-color: var(--color-border); box-shadow: var(--shadow-3d);"
+    data-testid="yamanaka-threlte-prototype-stage"
+  >
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <div>
+        <h3 class="text-sm font-black tracking-tight" style="color: var(--color-text);">
+          Yamanaka Threlte 2D / 3D Anime Stage
+        </h3>
+        <p class="text-[11.5px]" style="color: var(--color-text-muted);">
+          Inspect cel-shaded &amp; ink-outlined 3D GLTF geometry alongside 60fps 2D anime kinematics (Idle, Run, Jump/Fall, Dash) across all 9 ninjas.
+        </p>
+      </div>
+      {#if currentAssetId && !isGenerating}
+        <button
+          type="button"
+          onclick={() => { modalOpen = true; }}
+          class="btn-3d px-3 py-1.5 rounded-[5px] text-xs font-bold cursor-pointer border"
+          style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+        >
+          Open Full Synthesis Modal
+        </button>
+      {/if}
+    </div>
+    <ThreeViewport
+      glbUrl={currentGlbUrl}
+      {liveKey}
+      height="420px"
+      {triangleCount}
+      {vertexCount}
+      {isWatertight}
+      turnaroundMode={turnaroundRequested}
+      initialMode="split"
+    />
+  </section>
+
   <!-- Summary Strip: View 3D Model / Open Synthesis -->
   {#if currentAssetId || isGenerating}
     <div
@@ -553,4 +592,4 @@
   <RecentAssetsCard assets={recentAssets} total={assetsTotal} loading={loadingAssets} error={assetsError} hasMore={hasMoreAssets} onLoadMore={handleLoadMoreAssets} currentAssetId={currentAssetId} onSelect={selectAsset} />
 </div>
 
-<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />
+<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} turnaroundMode={turnaroundRequested} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />
