@@ -5,6 +5,7 @@
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
+  import { getNinjaBySlug } from "#lib/shared/ui/ninjaRoster.ts";
   import CreateAgentModal from "./CreateAgentModal.svelte";
 
   let agents = $state([]);
@@ -334,11 +335,27 @@
             <!-- Agent Header -->
             <div class="flex items-start justify-between gap-4 mb-4">
               <div class="flex items-center gap-3">
-                <div class="w-11 h-11 rounded-[3px] flex items-center justify-center shadow-md text-white shrink-0" style="background: var(--theme-4gradient); box-shadow: 0 4px 14px color-mix(in srgb, var(--theme-grad-1) 35%, transparent);">
-                  <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={rankIcons[agent.name] || "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"} />
-                  </svg>
-                </div>
+                {#if isOfficialAgent(agent.name)}
+                  {@const ninjaAsset = getNinjaBySlug(agent.name)}
+                  <div
+                    class="w-13 h-13 rounded-[10px] border flex items-end justify-center overflow-hidden shadow-md shrink-0 theme-bg-surface group"
+                    style="border-color: color-mix(in srgb, var(--theme-grad-2) 45%, var(--color-border));"
+                    data-testid="agent-avatar-2d-{agent.name}"
+                  >
+                    <img
+                      src={ninjaAsset.frontSrc}
+                      alt="@{agent.name} 2D ninja"
+                      class="h-12 w-auto object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110"
+                      loading="lazy"
+                    />
+                  </div>
+                {:else}
+                  <div class="w-11 h-11 rounded-[3px] flex items-center justify-center shadow-md text-white shrink-0" style="background: var(--theme-4gradient); box-shadow: 0 4px 14px color-mix(in srgb, var(--theme-grad-1) 35%, transparent);">
+                    <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={rankIcons[agent.name] || "M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"} />
+                    </svg>
+                  </div>
+                {/if}
                 <div>
                   <h3 class="text-base font-black tracking-tight" style="color: var(--color-text);">
                     @{agent.name}

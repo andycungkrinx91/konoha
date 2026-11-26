@@ -15,14 +15,14 @@
     CENTER_X,
     CENTER_Y,
     computeGraphPositions,
-    computeSpiderLegs,
+    computeVillageChakras,
     formatRelativeTime
   } from '#lib/features/activity/spiderLayout.ts';
 
   let { embedded = false } = $props();
 
-  let snapshot = $state(null);
-  let lastUpdated = $state(null);
+  let snapshot = $state<any>(null);
+  let lastUpdated = $state<Date | null>(null);
   let isDisconnected = $state(false);
   let streamError = $state('');
   let viewMode = $state('spider');
@@ -30,8 +30,8 @@
   let selectedNodeId = $state('agent:sannin');
   let filterType = $state('all');
   let filterState = $state('all');
-  let lastFocusedEl = null;
-  let fullscreenCloseBtnEl = $state(null);
+  let lastFocusedEl: HTMLElement | null = null;
+  let fullscreenCloseBtnEl = $state<HTMLButtonElement | null>(null);
 
   let zoomLevel = $state(1);
   let panX = $state(0);
@@ -42,20 +42,20 @@
 
   let isFullScreen = $state(false);
   let spiderFlipped = $state(false);
-  let isSpiderFlipped = $derived(spiderFlipped);
+  let isCombatFormation = $derived(spiderFlipped);
   let spiderFlipCount = $state(0);
-  let spiderPatrolPaused = $state(false);
-  let spiderTargetNodeId = $state('agent:sannin');
-  let spiderPhase = $state(0);
+  let patrolPaused = $state(false);
+  let activeFocusNodeId = $state('agent:sannin');
+  let chakraPhase = $state(0);
 
-  const spiderX = new Spring(CENTER_X, { stiffness: 0.08, damping: 0.65 });
-  const spiderY = new Spring(CENTER_Y, { stiffness: 0.08, damping: 0.65 });
-  const spiderFlipAngle = new Spring(0, { stiffness: 0.14, damping: 0.52 });
-  const spiderScale = new Spring(1, { stiffness: 0.2, damping: 0.58 });
+  const focusX = new Spring(CENTER_X, { stiffness: 0.08, damping: 0.65 });
+  const focusY = new Spring(CENTER_Y, { stiffness: 0.08, damping: 0.65 });
+  const sealAngle = new Spring(0, { stiffness: 0.14, damping: 0.52 });
+  const sealScale = new Spring(1, { stiffness: 0.2, damping: 0.58 });
 
   const graphLayout = $derived(computeGraphPositions(snapshot));
   const visibleNodes = $derived(
-    graphLayout.nodes.filter((n) => {
+    graphLayout.nodes.filter((n: any) => {
       if (n.id === 'agent:sannin') return true;
       const typeOk = filterType === 'all' || n.type === filterType;
       const nodeState = n.execution_status || n.status || 'paused';
@@ -63,23 +63,27 @@
       return typeOk && stateOk;
     })
   );
-  const visibleNodeIds = $derived(new Set(visibleNodes.map((n) => n.id)));
-  const visibleEdges = $derived(graphLayout.edges.filter((e) => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target)));
-  const selectedNode = $derived(graphLayout.nodeById.get(selectedNodeId) || graphLayout.nodeById.get('agent:sannin') || null);
-  const spiderLegs = $derived(
-    computeSpiderLegs({
+  const visibleNodeIds = $derived(new Set(visibleNodes.map((n: any) => n.id)));
+  const visibleEdges = $derived(
+    graphLayout.edges.filter((e: any) => visibleNodeIds.has(e.source) && visibleNodeIds.has(e.target))
+  );
+  const selectedNode = $derived(
+    graphLayout.nodeById.get(selectedNodeId) || graphLayout.nodeById.get('agent:sannin') || null
+  );
+  const chakraLinks = $derived(
+    computeVillageChakras({
       graphLayout,
       snapshot,
-      sx: spiderX.current,
-      sy: spiderY.current,
-      phase: spiderPhase,
-      targetNodeId: spiderTargetNodeId,
+      sx: focusX.current,
+      sy: focusY.current,
+      phase: chakraPhase,
+      targetNodeId: activeFocusNodeId,
       reducedMotion
     })
   );
 
   function openFullScreen() {
-    if (typeof document !== 'undefined') lastFocusedEl = document.activeElement;
+    if (typeof document !== 'undefined') lastFocusedEl = document.activeElement as HTMLElement | null;
     isFullScreen = true;
     setTimeout(() => fullscreenCloseBtnEl?.focus(), 30);
   }
@@ -91,7 +95,7 @@
     }, 30);
   }
 
-  function handleGlobalKeydown(e) {
+  function handleGlobalKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && isFullScreen) {
       e.preventDefault();
       closeFullScreen();
@@ -121,62 +125,62 @@
     }
   }
 
-  function triggerSpiderFlip(e) {
+  function triggerSpiderFlip(e?: Event) {
     if (e) e.stopPropagation();
     spiderFlipped = !spiderFlipped;
     spiderFlipCount += 1;
-    spiderPatrolPaused = true;
+    patrolPaused = true;
     const targetDeg = spiderFlipCount * 180;
     if (reducedMotion) {
-      spiderFlipAngle.set(targetDeg, { instant: true });
+      sealAngle.set(targetDeg, { instant: true });
     } else {
-      spiderScale.set(1.26);
-      spiderFlipAngle.set(targetDeg);
-      setTimeout(() => spiderScale.set(1), 360);
+      sealScale.set(1.22);
+      sealAngle.set(targetDeg);
+      setTimeout(() => sealScale.set(1), 360);
     }
-    setTimeout(() => { spiderPatrolPaused = false; }, 1400);
+    setTimeout(() => { patrolPaused = false; }, 1400);
   }
 
-  function stepSpiderPatrol() {
-    if (spiderPatrolPaused || !graphLayout.nodes.length) return;
-    const activeNodes = graphLayout.nodes.filter((n) => n.active);
-    const pool = activeNodes.length > 0 ? activeNodes : graphLayout.nodes.filter((n) => n.ring <= 1);
+  function stepVillageFocus() {
+    if (patrolPaused || !graphLayout.nodes.length) return;
+    const activeNodes = graphLayout.nodes.filter((n: any) => n.active && n.type === 'agent');
+    const pool = activeNodes.length > 0 ? activeNodes : graphLayout.nodes.filter((n: any) => n.type === 'agent');
     const nextTarget = pool[Math.floor(Math.random() * pool.length)];
     if (!nextTarget) return;
-    spiderTargetNodeId = nextTarget.id;
-    spiderX.set(CENTER_X + (nextTarget.x - CENTER_X) * 0.46, reducedMotion ? { instant: true } : undefined);
-    spiderY.set(CENTER_Y + (nextTarget.y - CENTER_Y) * 0.46, reducedMotion ? { instant: true } : undefined);
+    activeFocusNodeId = nextTarget.id;
+    focusX.set(nextTarget.x, reducedMotion ? { instant: true } : undefined);
+    focusY.set(nextTarget.y, reducedMotion ? { instant: true } : undefined);
   }
 
   function selectNode(node: any, e?: Event) {
     if (e) e.stopPropagation();
     selectedNodeId = node.id;
-    spiderTargetNodeId = node.id;
-    spiderX.set(CENTER_X + (node.x - CENTER_X) * 0.42, reducedMotion ? { instant: true } : undefined);
-    spiderY.set(CENTER_Y + (node.y - CENTER_Y) * 0.42, reducedMotion ? { instant: true } : undefined);
+    activeFocusNodeId = node.id;
+    focusX.set(node.x, reducedMotion ? { instant: true } : undefined);
+    focusY.set(node.y, reducedMotion ? { instant: true } : undefined);
   }
 
-  function zoomIn() { zoomLevel = Math.min(2.6, Number((zoomLevel + 0.2).toFixed(2))); }
+  function zoomIn() { zoomLevel = Math.min(2.8, Number((zoomLevel + 0.2).toFixed(2))); }
   function zoomOut() { zoomLevel = Math.max(0.5, Number((zoomLevel - 0.2).toFixed(2))); }
   function resetViewport() {
     zoomLevel = 1;
     panX = 0;
     panY = 0;
-    spiderX.set(CENTER_X, reducedMotion ? { instant: true } : undefined);
-    spiderY.set(CENTER_Y, reducedMotion ? { instant: true } : undefined);
+    focusX.set(CENTER_X, reducedMotion ? { instant: true } : undefined);
+    focusY.set(CENTER_Y, reducedMotion ? { instant: true } : undefined);
   }
 
-  function handleWheel(e) {
+  function handleWheel(e: WheelEvent) {
     e.preventDefault();
-    zoomLevel = Math.min(2.6, Math.max(0.5, Number((zoomLevel + (e.deltaY < 0 ? 0.12 : -0.12)).toFixed(2))));
+    zoomLevel = Math.min(2.8, Math.max(0.5, Number((zoomLevel + (e.deltaY < 0 ? 0.12 : -0.12)).toFixed(2))));
   }
-  function handlePointerDown(e) {
+  function handlePointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
     isPanning = true;
     panStartX = e.clientX - panX;
     panStartY = e.clientY - panY;
   }
-  function handlePointerMove(e) {
+  function handlePointerMove(e: PointerEvent) {
     if (isPanning) {
       panX = e.clientX - panStartX;
       panY = e.clientY - panStartY;
@@ -185,19 +189,19 @@
   function handlePointerUp() { isPanning = false; }
 
   onMount(() => {
-    const stopReduced = observeReducedMotion((v) => { reducedMotion = v; });
+    const stopReduced = observeReducedMotion((v: boolean) => { reducedMotion = v; });
     loadActivity();
     const pollTimer = setInterval(loadActivity, POLL_MS);
-    const patrolTimer = setInterval(stepSpiderPatrol, 3200);
+    const patrolTimer = setInterval(stepVillageFocus, 3200);
 
-    let animFrame;
+    let animFrame: number;
     function tickPhase() {
-      if (!reducedMotion && !spiderPatrolPaused) spiderPhase += 0.035;
+      if (!reducedMotion && !patrolPaused) chakraPhase += 0.035;
       animFrame = requestAnimationFrame(tickPhase);
     }
     animFrame = requestAnimationFrame(tickPhase);
 
-    let eventSource;
+    let eventSource: EventSource | null = null;
     try {
       eventSource = new EventSource('/api/v1/events');
       eventSource.addEventListener('agent_activity_updated', loadActivity);
@@ -229,9 +233,9 @@
 
 <div class="space-y-6 animate-in fade-in duration-300" data-testid="agent-activity-page" data-embedded={embedded ? 'true' : 'false'}>
   <PageHero
-    title="Live Agent Activity & Spider Network"
-    badgeText="Runtime Execution Graph"
-    description="Real-time neural spider topology mapping active ninja agents, MCP tool invocations, SDLC task boundaries, and connected client harnesses. Click the kinetic spider core to trigger a 180-degree chakra inversion flip."
+    title="Konoha Village Live Operations"
+    badgeText="Real-Time 2D Shinobi Grounds"
+    description="Interactive, zoomable 2D Konoha Village with all ninja specialists stationed across village grounds and MCP tools forged as shinobi weapons. Active agents automatically enter combat stance with live chakra VFX."
   >
     {#snippet actions()}
       <div class="flex flex-wrap items-center gap-2">
@@ -242,7 +246,7 @@
             class="px-3 py-1.5 rounded-[4px] text-xs font-bold transition-all cursor-pointer {viewMode === 'spider' ? 'text-white shadow-sm' : ''}"
             style={viewMode === 'spider' ? 'background: var(--theme-4gradient);' : 'color: var(--color-text-muted);'}
             data-testid="view-mode-spider"
-          >Spider Canvas</button>
+          >Village Map</button>
           <button
             type="button"
             onclick={() => { viewMode = 'table'; }}
@@ -258,12 +262,12 @@
           class="btn-3d px-3.5 py-2 rounded-[5px] text-xs font-extrabold border flex items-center gap-2 cursor-pointer"
           style="background: var(--color-surface); border-color: var(--color-primary); color: var(--color-primary);"
           data-testid="spider-flip-btn"
-          aria-label="Trigger 180-degree spider flip animation"
+          aria-label="Toggle Konoha Village Combat Formation"
         >
-          <svg class="w-4 h-4 transition-transform duration-500 {isSpiderFlipped ? 'rotate-180' : ''}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          <svg class="w-4 h-4 transition-transform duration-500 {isCombatFormation ? 'rotate-180' : ''}" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
           </svg>
-          <span>Flip Spider ({isSpiderFlipped ? 'Inverted 180°' : 'Normal 0°'})</span>
+          <span>{isCombatFormation ? 'Combat Drill (Active)' : 'Village Patrol'}</span>
         </button>
 
         <button
@@ -271,7 +275,7 @@
           onclick={loadActivity}
           class="btn-3d px-3 py-2 rounded-[5px] text-xs font-bold border flex items-center gap-1.5 cursor-pointer theme-bg-surface"
           style="border-color: var(--color-border); color: var(--color-text);"
-          title="Refresh live activity snapshot"
+          title="Refresh live village snapshot"
         >
           <span>Sync</span>
         </button>
@@ -286,14 +290,14 @@
     </div>
   {/if}
 
-  <SpiderSummaryStrip {snapshot} spiderLegsCount={spiderLegs.length} />
+  <SpiderSummaryStrip {snapshot} spiderLegsCount={chakraLinks.length} />
 
   {#if viewMode === 'spider'}
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
       <div class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none flex flex-col justify-between h-full" style="border-color: var(--color-border); min-height: 620px;">
         <div class="p-3 border-b flex flex-wrap items-center justify-between gap-2 glass-frost z-20 relative" style="border-color: var(--color-border);">
           <div class="flex flex-wrap items-center gap-1.5">
-            {#each [{ id: 'all', label: 'All Nodes' }, { id: 'agent', label: 'Agents' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'MCP Tools' }] as tab}
+            {#each [{ id: 'all', label: 'All Grounds' }, { id: 'agent', label: 'Ninjas' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'Weapons' }] as tab}
               <button
                 type="button"
                 onclick={() => { filterType = tab.id; }}
@@ -331,7 +335,7 @@
               class="btn-3d px-3 py-1 rounded-[4px] border text-[11px] font-extrabold flex items-center gap-1.5 cursor-pointer text-white"
               style="background: var(--theme-4gradient); border-color: transparent;"
               data-testid="activity-fullscreen-btn"
-              aria-label="Open Full Screen Agent Activity"
+              aria-label="Open Full Screen Konoha Village"
             >
               <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" />
@@ -346,17 +350,16 @@
             isModal={false}
             {visibleNodes}
             {visibleEdges}
-            {spiderLegs}
+            spiderLegs={chakraLinks}
             {selectedNodeId}
             {reducedMotion}
             {zoomLevel}
             {panX}
             {panY}
             {isPanning}
-            spiderXVal={spiderX.current}
-            spiderYVal={spiderY.current}
-            spiderScaleVal={spiderScale.current}
-            spiderFlipAngleVal={spiderFlipAngle.current}
+            {spiderFlipped}
+            spiderScaleVal={sealScale.current}
+            spiderFlipAngleVal={sealAngle.current}
             onWheel={handleWheel}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -368,12 +371,12 @@
 
         <div class="px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-3 text-[11px] glass-frost" style="border-color: var(--color-border); color: var(--color-text-muted);">
           <div class="flex flex-wrap items-center gap-4">
-            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-grad-1);"></span>Ninja Agent</span>
-            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-success);"></span>Client Harness</span>
-            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-grad-3);"></span>MCP Tool Call</span>
+            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-grad-1);"></span>2D Ninja Station</span>
+            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-success);"></span>West Gate Client</span>
+            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-grad-3);"></span>Armory Weapon Tool</span>
           </div>
           <div class="font-mono font-bold" data-testid="spider-flip-status">
-            Spider Orientation: {isSpiderFlipped ? 'INVERTED (180°)' : 'UPRIGHT (0°)'} · Flips: {spiderFlipCount}
+            Formation: {isCombatFormation ? 'COMBAT DRILL' : 'VILLAGE PATROL'} · Shifts: {spiderFlipCount}
           </div>
         </div>
       </div>
@@ -392,7 +395,7 @@
       nodes={graphLayout.nodes}
       tasks={snapshot?.tasks || []}
       {selectedNodeId}
-      onSelectNode={(n) => selectNode(n)}
+      onSelectNode={(n: any) => selectNode(n)}
       {formatRelativeTime}
     />
   {/if}
@@ -402,7 +405,7 @@
       {snapshot}
       {visibleNodes}
       {visibleEdges}
-      {spiderLegs}
+      spiderLegs={chakraLinks}
       {selectedNodeId}
       {selectedNode}
       {filterType}
@@ -413,13 +416,11 @@
       {reducedMotion}
       {spiderFlipped}
       {spiderFlipCount}
-      spiderXVal={spiderX.current}
-      spiderYVal={spiderY.current}
-      spiderScaleVal={spiderScale.current}
-      spiderFlipAngleVal={spiderFlipAngle.current}
+      spiderScaleVal={sealScale.current}
+      spiderFlipAngleVal={sealAngle.current}
       {lastUpdated}
       {formatRelativeTime}
-      onSetFilterType={(t) => { filterType = t; }}
+      onSetFilterType={(t: string) => { filterType = t; }}
       onTriggerSpiderFlip={triggerSpiderFlip}
       onZoomIn={zoomIn}
       onZoomOut={zoomOut}

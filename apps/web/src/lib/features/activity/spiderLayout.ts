@@ -1,21 +1,105 @@
+/**
+ * Konoha 2D Village spatial layout, weapon-tool classification, and chakra tether calculation.
+ * Maps live activity nodes into village stations, West Client Gateposts, and East Shinobi Armory weapons.
+ */
+
+import { getNinjaBySlug, type WeaponArchetype } from '#lib/shared/ui/ninjaRoster.ts';
+
 export const POLL_MS = 4500;
-export const VIEW_W = 1200;
-export const VIEW_H = 740;
-export const CENTER_X = 600;
-export const CENTER_Y = 370;
+export const VIEW_W = 1280;
+export const VIEW_H = 760;
+export const CENTER_X = 640;
+export const CENTER_Y = 380;
 
-export function computeGraphPositions(snap) {
-  if (!snap?.graph?.nodes) return { nodes: [], edges: [], nodeById: new Map() };
-  const rawNodes = snap.graph.nodes;
-  const rawEdges = snap.graph.edges || [];
-  const agentNodes = rawNodes.filter((n) => n.type === 'agent' && n.id !== 'agent:sannin');
-  const clientNodes = rawNodes.filter((n) => n.type === 'client');
-  const toolNodes = rawNodes.filter((n) => n.type === 'tool');
+export interface VillageStationAnchor {
+  slug: string;
+  x: number;
+  y: number;
+  station: string;
+  zone: string;
+}
 
-  const positioned = [];
-  const nodeById = new Map();
+export const VILLAGE_STATIONS: Record<string, VillageStationAnchor> = {
+  sannin: { slug: 'sannin', x: 640, y: 372, station: 'Hokage Command Tower', zone: 'Central Plaza' },
+  kage: { slug: 'kage', x: 640, y: 170, station: 'Kage Council Spire', zone: 'North Terrace' },
+  anbu: { slug: 'anbu', x: 422, y: 248, station: 'ANBU Shadow Barracks', zone: 'West Fortress' },
+  jonin: { slug: 'jonin', x: 858, y: 248, station: 'Craft & Motion Pavilion', zone: 'East Terrace' },
+  genin: { slug: 'genin', x: 408, y: 492, station: 'Scout Training Grounds', zone: 'West Dojo' },
+  chunin: { slug: 'chunin', x: 872, y: 492, station: 'Intel Courtyard', zone: 'East Quarter' },
+  akatsuki: { slug: 'akatsuki', x: 525, y: 618, station: 'Barrier Watchtower', zone: 'South-West Gate' },
+  'tokubetsu-jonin': { slug: 'tokubetsu-jonin', x: 755, y: 618, station: 'Archive Library', zone: 'South-East Hall' },
+  tokubetsu: { slug: 'tokubetsu', x: 755, y: 618, station: 'Archive Library', zone: 'South-East Hall' },
+  yamanaka: { slug: 'yamanaka', x: 640, y: 545, station: 'Illusion Atelier', zone: 'South Pavilion' }
+};
 
-  const hub = rawNodes.find((n) => n.id === 'agent:sannin') || {
+export interface ToolWeaponSpec {
+  type: WeaponArchetype;
+  label: string;
+  color: string;
+}
+
+const WEAPON_META: Record<WeaponArchetype, ToolWeaponSpec> = {
+  kunai: { type: 'kunai', label: 'Kunai Blade', color: 'var(--theme-grad-1)' },
+  shuriken: { type: 'shuriken', label: 'Wind Shuriken', color: 'var(--theme-grad-2)' },
+  scroll: { type: 'scroll', label: 'Summoning Scroll', color: 'var(--theme-grad-3)' },
+  katana: { type: 'katana', label: 'Shinobi Katana', color: 'var(--theme-grad-4)' },
+  seal: { type: 'seal', label: 'Chakra Seal', color: 'var(--theme-success)' }
+};
+
+export function classifyToolWeapon(rawTool: string | null | undefined): ToolWeaponSpec {
+  const name = String(rawTool || '').trim().toLowerCase();
+  if (!name) return WEAPON_META.kunai;
+  if (/(slop|security|akatsuki|audit|guard|auth|check|readiness|gate|lint|verify)/.test(name)) {
+    return WEAPON_META.seal;
+  }
+  if (/(skill|doc|memory|context|plan|report|soul|presentation|spreadsheet|scribe|scroll)/.test(name)) {
+    return WEAPON_META.scroll;
+  }
+  if (/(code_|search|symbol|impact|related|grep|find|index|web_|image_)/.test(name)) {
+    return WEAPON_META.shuriken;
+  }
+  if (/(build|sannin|kage|anbu|jonin|deploy|qa_|codify|exec|run|write|edit)/.test(name)) {
+    return WEAPON_META.katana;
+  }
+  return WEAPON_META.kunai;
+}
+
+export function clientLogoHref(clientKey: string | null | undefined): string {
+  const key = String(clientKey || '').trim().toLowerCase();
+  const map: Record<string, string> = {
+    antigravity: '/logos/antigravity.svg',
+    cursor: '/logos/cursor.svg',
+    claudecode: '/logos/claude.svg',
+    opencode: '/logos/opencode.svg',
+    commandcode: '/logos/commandcode.svg',
+    codex: '/logos/codex.svg',
+    pi: '/logos/pi.svg',
+    omp: '/logos/omp.svg'
+  };
+  return map[key] || '';
+}
+
+export function isNodeWorking(node: Record<string, any> | null | undefined): boolean {
+  if (!node) return false;
+  if (node.active) return true;
+  const st = String(node.execution_status || node.status || '').trim().toLowerCase();
+  return st === 'running' || st === 'executing' || st === 'in_progress' || st === 'orchestrating';
+}
+
+export function computeGraphPositions(snap: any) {
+  if (!snap?.graph?.nodes || !Array.isArray(snap.graph.nodes)) {
+    return { nodes: [], edges: [], nodeById: new Map<string, any>() };
+  }
+  const rawNodes: any[] = snap.graph.nodes;
+  const rawEdges: any[] = Array.isArray(snap.graph.edges) ? snap.graph.edges : [];
+  const agentNodes = rawNodes.filter((n) => n && n.type === 'agent' && n.id !== 'agent:sannin');
+  const clientNodes = rawNodes.filter((n) => n && n.type === 'client');
+  const toolNodes = rawNodes.filter((n) => n && n.type === 'tool');
+
+  const positioned: any[] = [];
+  const nodeById = new Map<string, any>();
+
+  const hubRaw = rawNodes.find((n) => n?.id === 'agent:sannin') || {
     id: 'agent:sannin',
     key: 'sannin',
     type: 'agent',
@@ -26,92 +110,169 @@ export function computeGraphPositions(snap) {
     call_count: 0,
     tokens_saved: 0
   };
-  const hubNode = { ...hub, x: CENTER_X, y: CENTER_Y, ring: 0 };
+  const sanninProfile = getNinjaBySlug('sannin');
+  const hubAnchor = VILLAGE_STATIONS.sannin;
+  const hubNode = {
+    ...hubRaw,
+    x: hubAnchor.x,
+    y: hubAnchor.y,
+    ring: 0,
+    station: hubAnchor.station,
+    zone: hubAnchor.zone,
+    ninja: sanninProfile
+  };
   positioned.push(hubNode);
   nodeById.set(hubNode.id, hubNode);
 
-  const agentCount = Math.max(1, agentNodes.length);
-  agentNodes.forEach((node, idx) => {
-    const angle = (-Math.PI / 2) + ((idx / agentCount) * Math.PI * 2);
-    const item = { ...node, x: CENTER_X + Math.cos(angle) * 172, y: CENTER_Y + Math.sin(angle) * 156, angle, ring: 1 };
+  let extraIdx = 0;
+  agentNodes.forEach((node) => {
+    const key = String(node.key || node.id || '').replace(/^agent:/, '').toLowerCase();
+    const anchor = VILLAGE_STATIONS[key];
+    const ninja = getNinjaBySlug(key);
+    let x = CENTER_X;
+    let y = CENTER_Y;
+    let station = ninja.stationName;
+    let zone = ninja.stationZone;
+    if (anchor) {
+      x = anchor.x;
+      y = anchor.y;
+      station = anchor.station;
+      zone = anchor.zone;
+    } else {
+      const angle = (-Math.PI / 2) + ((extraIdx++ / Math.max(1, agentNodes.length)) * Math.PI * 2);
+      x = Math.round(CENTER_X + Math.cos(angle) * 215);
+      y = Math.round(CENTER_Y + Math.sin(angle) * 195);
+    }
+    const item = { ...node, x, y, ring: 1, station, zone, ninja };
     positioned.push(item);
     nodeById.set(item.id, item);
   });
 
-  const clientCount = Math.max(1, clientNodes.length);
+  // West Village Gate — Client Harnesses staggered cleanly in two columns if > 6
+  const clientCount = clientNodes.length;
   clientNodes.forEach((node, idx) => {
-    const t = clientCount === 1 ? 0.5 : idx / (clientCount - 1);
-    const angle = (Math.PI * 0.62) + t * (Math.PI * 0.76);
-    const item = { ...node, x: CENTER_X + Math.cos(angle) * 430, y: CENTER_Y + Math.sin(angle) * 265, angle, ring: 2 };
+    const t = clientCount <= 1 ? 0.5 : idx / (clientCount - 1);
+    const y = Math.round(138 + t * 504);
+    const curveOffset = Math.sin(t * Math.PI) * 34;
+    const x = Math.round(118 + curveOffset);
+    const item = {
+      ...node,
+      x,
+      y,
+      ring: 2,
+      logoSrc: clientLogoHref(node.key),
+      station: 'West Village Gate'
+    };
     positioned.push(item);
     nodeById.set(item.id, item);
   });
 
-  const toolCount = Math.max(1, toolNodes.length);
+  // East Shinobi Armory — MCP Tool Weapons arranged in clean vertical armory columns
+  const toolCount = toolNodes.length;
+  const useTwoCols = toolCount > 8;
   toolNodes.forEach((node, idx) => {
-    const t = toolCount === 1 ? 0.5 : idx / (toolCount - 1);
-    const angle = (-Math.PI * 0.38) + t * (Math.PI * 0.76);
-    const item = { ...node, x: CENTER_X + Math.cos(angle) * 440, y: CENTER_Y + Math.sin(angle) * 270, angle, ring: 2 };
+    const col = useTwoCols ? idx % 2 : 0;
+    const rowsInCol = useTwoCols ? Math.ceil(toolCount / 2) : toolCount;
+    const row = useTwoCols ? Math.floor(idx / 2) : idx;
+    const t = rowsInCol <= 1 ? 0.5 : row / (rowsInCol - 1);
+    const y = Math.round(136 + t * 508 + (col === 1 ? 18 : 0));
+    const curveOffset = Math.sin(t * Math.PI) * 24;
+    const x = Math.round((useTwoCols ? (col === 0 ? 1052 : 1170) : 1136) - curveOffset);
+    const weapon = classifyToolWeapon(node.key || node.label);
+    const item = {
+      ...node,
+      x,
+      y,
+      ring: 2,
+      weapon,
+      station: `Armory · ${weapon.label}`
+    };
     positioned.push(item);
     nodeById.set(item.id, item);
   });
 
   const positionedEdges = rawEdges
     .map((edge) => {
+      if (!edge) return null;
       const src = nodeById.get(edge.source);
       const tgt = nodeById.get(edge.target);
-      return src && tgt ? { ...edge, x1: src.x, y1: src.y, x2: tgt.x, y2: tgt.y } : null;
+      if (!src || !tgt) return null;
+      const mx = (src.x + tgt.x) / 2;
+      const my = (src.y + tgt.y) / 2 - 22;
+      return {
+        ...edge,
+        x1: src.x,
+        y1: src.y,
+        x2: tgt.x,
+        y2: tgt.y,
+        curvePath: `M ${src.x.toFixed(1)} ${src.y.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${tgt.x.toFixed(1)} ${tgt.y.toFixed(1)}`
+      };
     })
     .filter(Boolean);
 
   return { nodes: positioned, edges: positionedEdges, nodeById };
 }
 
-export function computeSpiderLegs({ graphLayout, snapshot, sx, sy, phase, targetNodeId, reducedMotion }) {
-  const allNodes = graphLayout.nodes.filter((n) => n.id !== targetNodeId);
-  const activeTargets = allNodes.filter((n) => n.active);
-  const candidates = activeTargets.length >= 4 ? activeTargets : allNodes;
-  const legCount = Math.max(8, Math.min(12, snapshot?.summary?.spider_leg_count || 8));
+/**
+ * Computes chakra weapon-tether vectors from working/focused ninjas to connected tools and stations.
+ * Exported as both computeVillageChakras and computeSpiderLegs for seamless compatibility.
+ */
+export function computeVillageChakras({
+  graphLayout,
+  snapshot,
+  sx,
+  sy,
+  phase,
+  targetNodeId,
+  reducedMotion
+}: {
+  graphLayout: { nodes: any[]; edges: any[] };
+  snapshot: any;
+  sx: number;
+  sy: number;
+  phase: number;
+  targetNodeId: string;
+  reducedMotion: boolean;
+}) {
+  const nodes = graphLayout?.nodes || [];
+  const toolAndAgentNodes = nodes.filter((n) => n.id !== targetNodeId && (n.type === 'tool' || n.type === 'agent'));
+  const activeTargets = toolAndAgentNodes.filter((n) => isNodeWorking(n));
+  const candidates = activeTargets.length >= 3 ? activeTargets : toolAndAgentNodes;
+  const maxLinks = Math.max(6, Math.min(12, snapshot?.summary?.spider_leg_count || 8));
 
   const sorted = [...candidates]
     .map((n) => ({ node: n, dist: Math.hypot(n.x - sx, n.y - sy) }))
-    .sort((a, b) => (b.node.active ? 1 : 0) - (a.node.active ? 1 : 0) || a.dist - b.dist)
-    .slice(0, legCount);
+    .sort((a, b) => (isNodeWorking(b.node) ? 1 : 0) - (isNodeWorking(a.node) ? 1 : 0) || a.dist - b.dist)
+    .slice(0, maxLinks);
 
   return sorted.map((entry, idx) => {
-    const side = idx % 2 === 0 ? 1 : -1;
     const tx = entry.node.x;
     const ty = entry.node.y;
-    const dx = tx - sx;
-    const dy = ty - sy;
-    const reach = Math.min(Math.max(40, Math.hypot(dx, dy)) * 0.68, 155);
-    const baseAngle = Math.atan2(dy, dx);
-    const stride = reducedMotion ? 0 : Math.sin(phase * 2.4 + idx * 0.85) * 9;
-    const footX = sx + Math.cos(baseAngle) * reach + Math.cos(baseAngle + Math.PI / 2) * stride;
-    const footY = sy + Math.sin(baseAngle) * reach + Math.sin(baseAngle + Math.PI / 2) * stride;
-    const kneeDist = reach * 0.54;
-    const kneeLift = 26 * side + (reducedMotion ? 0 : Math.cos(phase * 2.4 + idx) * 6);
-    const kneeX = sx + Math.cos(baseAngle) * kneeDist - Math.sin(baseAngle) * kneeLift;
-    const kneeY = sy + Math.sin(baseAngle) * kneeDist + Math.cos(baseAngle) * kneeLift;
+    const mx = (sx + tx) / 2;
+    const wave = reducedMotion ? 0 : Math.sin(phase * 1.9 + idx * 0.9) * 14;
+    const my = (sy + ty) / 2 - 28 + wave;
+    const active = isNodeWorking(entry.node);
 
     return {
-      id: `leg-${idx}-${entry.node.id}`,
-      path: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${kneeX.toFixed(1)} ${kneeY.toFixed(1)} ${footX.toFixed(1)} ${footY.toFixed(1)}`,
-      filamentPath: `M ${footX.toFixed(1)} ${footY.toFixed(1)} L ${tx.toFixed(1)} ${ty.toFixed(1)}`,
-      footX,
-      footY,
-      active: entry.node.active
+      id: `chakra-${idx}-${entry.node.id}`,
+      path: `M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${mx.toFixed(1)} ${my.toFixed(1)} ${tx.toFixed(1)} ${ty.toFixed(1)}`,
+      filamentPath: `M ${sx.toFixed(1)} ${sy.toFixed(1)} L ${tx.toFixed(1)} ${ty.toFixed(1)}`,
+      footX: tx,
+      footY: ty,
+      active,
+      weaponType: entry.node.weapon?.type || 'kunai'
     };
   });
 }
 
-export function nodeTone(node) {
-  if (node.type === 'agent') return node.active ? 'var(--theme-grad-1)' : 'var(--color-primary)';
+export function nodeTone(node: any): string {
+  if (!node) return 'var(--color-primary)';
+  if (node.type === 'agent') return isNodeWorking(node) ? 'var(--theme-grad-1)' : 'var(--color-primary)';
   if (node.type === 'client') return node.active ? 'var(--theme-success)' : 'var(--theme-grad-2)';
   return node.active ? 'var(--theme-grad-3)' : 'var(--theme-grad-4)';
 }
 
-export function formatRelativeTime(ts) {
+export function formatRelativeTime(ts: unknown): string {
   if (!ts) return 'Standby';
   const raw = String(ts).trim();
   const ms = Date.parse(raw.includes('T') ? raw : `${raw.replace(' ', 'T')}Z`);

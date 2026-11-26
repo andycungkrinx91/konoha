@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 import { loginAndUnlock } from './auth_helper.js';
 
-test.describe('Konoha v2.2.18 Agent Activity Spider, Bottom Dock & Hidden Menus', () => {
-  test('Overview -> Agent Activity spider visualization, 180-degree flip, zoom/pan, node inspection, Bottom Dock, and hidden Yamanaka/3D Studio menus', async ({ page }) => {
+test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden Menus', () => {
+  test('Overview -> 2D Konoha Village visualization, combat formation, zoom/pan, node inspection, Bottom Dock, and hidden Yamanaka/3D Studio menus', async ({ page }) => {
     test.setTimeout(60000);
     await loginAndUnlock(page);
 
@@ -22,56 +22,154 @@ test.describe('Konoha v2.2.18 Agent Activity Spider, Bottom Dock & Hidden Menus'
 
     // Navigate to Agent Activity via Bottom Dock
     await dockActivityBtn.click();
-    await expect(page).toHaveURL(/\/activity$/);
+    await expect(page).toHaveURL(/\/activity$/, { timeout: 15000 });
     await page.setViewportSize({ width: 1280, height: 720 });
-    await expect(page.getByTestId('agent-activity-page')).toBeVisible();
+    await expect(page.getByTestId('agent-activity-page')).toBeVisible({ timeout: 15000 });
 
-    // Verify Spider SVG & live nodes render
-    const spiderSvg = page.getByTestId('agent-activity-spider-svg');
-    await expect(spiderSvg).toBeVisible();
+    // Verify 2D Konoha Village SVG & real 2D ninja sprites render
+    const villageSvg = page.getByTestId('agent-activity-spider-svg');
+    await expect(villageSvg).toBeVisible();
+    await expect(villageSvg).toHaveAttribute('data-village-mode', 'konoha-2d');
     await expect(page.getByTestId('activity-node-agent:sannin')).toBeVisible();
 
-    // Verify clicking the spider triggers the 180-degree flip animation & preserves network state
-    const flipStatus = page.getByTestId('spider-flip-status');
-    await expect(flipStatus).toContainText('UPRIGHT (0°)');
+    const sanninSprite = page.getByTestId('ninja-sprite-sannin');
+    await expect(sanninSprite).toBeVisible();
+    const initialHref = await sanninSprite.getAttribute('href');
+    expect(initialHref).toMatch(/\/ninjas\/01_sannin_(front|work)\.webp$/);
 
-    const flipBtn = page.getByTestId('spider-flip-btn');
-    await flipBtn.click();
-    await expect(flipStatus).toContainText('INVERTED (180°)');
-    await expect(flipStatus).toContainText('Flips: 1');
+    // Verify clicking Combat Formation toggles battle-ready 2D weapon stances & preserves village state
+    const formationStatus = page.getByTestId('spider-flip-status');
+    await expect(formationStatus).toContainText('VILLAGE PATROL');
 
-    // Click the spider core directly on the SVG canvas to flip back
-    const spiderCore = page.getByTestId('interactive-spider-core');
-    await spiderCore.click({ force: true });
-    await expect(flipStatus).toContainText('UPRIGHT (0°)');
-    await expect(flipStatus).toContainText('Flips: 2');
+    const formationBtn = page.getByTestId('spider-flip-btn');
+    await formationBtn.click();
+    await expect(formationStatus).toContainText('COMBAT DRILL');
+    await expect(formationStatus).toContainText('Shifts: 1');
+    await expect(sanninSprite).toHaveAttribute('href', '/ninjas/01_sannin_work.webp');
+    await expect(page.getByTestId('ninja-vfx-sannin')).toBeVisible();
+
+    // Click the central Hokage Leaf Crest directly on the SVG canvas to return to Village Patrol
+    const hokageCrest = page.getByTestId('interactive-spider-core');
+    await hokageCrest.click({ force: true });
+    await expect(formationStatus).toContainText('VILLAGE PATROL');
+    await expect(formationStatus).toContainText('Shifts: 2');
 
     // Verify Zoom In / Zoom Out / Reset View controls
     const zoomLabel = page.getByTestId('spider-zoom-level');
     await expect(zoomLabel).toHaveText('100%');
     await page.getByTestId('spider-zoom-in').click();
     await expect(zoomLabel).toHaveText('120%');
+    await page.getByTestId('spider-zoom-out').click();
+    await expect(zoomLabel).toHaveText('100%');
+    await page.getByTestId('spider-zoom-in').click();
     await page.getByTestId('spider-reset-view').click();
     await expect(zoomLabel).toHaveText('100%');
 
-    // Verify Node Inspection Drawer updates when clicking an agent node
+    // Verify Fullscreen Konoha Village modal & zoom controls
+    await page.getByTestId('activity-fullscreen-btn').click();
+    await expect(page.getByTestId('activity-fullscreen-modal')).toBeVisible();
+    await expect(page.getByTestId('agent-activity-spider-svg-fullscreen')).toHaveAttribute('data-village-mode', 'konoha-2d');
+    await page.getByTestId('fullscreen-zoom-in').click();
+    await expect(page.getByTestId('fullscreen-zoom-level')).toHaveText('120%');
+    await page.getByTestId('fullscreen-zoom-reset').click();
+    await expect(page.getByTestId('fullscreen-zoom-level')).toHaveText('100%');
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('activity-fullscreen-modal')).toHaveCount(0);
+
+    // Verify Node Inspection Drawer updates with 2D ninja portrait when clicking an agent station
     const kageNode = page.getByTestId('activity-node-agent:kage');
     if (await kageNode.count() > 0) {
       await kageNode.click({ force: true });
       await expect(page.getByTestId('inspector-node-label')).toContainText('@kage');
+      await expect(page.getByTestId('inspector-ninja-portrait')).toBeVisible();
     }
 
     // Verify Accessible Table toggle works
     await page.getByTestId('view-mode-table').click();
     await expect(page.getByTestId('activity-accessible-table')).toBeVisible();
     await page.getByTestId('view-mode-spider').click();
-    await expect(spiderSvg).toBeVisible();
+    await expect(villageSvg).toBeVisible();
 
-    // Verify Yamanaka is also hidden on the Ninja Agents page while @sannin and @kage are visible
+    // Verify Yamanaka is also hidden on the Ninja Agents page while @sannin and @kage render 2D portraits
     await page.goto('http://127.0.0.1:4173/agents');
-    // /agents hydrates its roster from the API, so the first paint is the empty shell.
     await expect(page.getByText('@sannin').first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('@kage').first()).toBeVisible();
+    await expect(page.getByTestId('agent-avatar-2d-sannin')).toBeVisible();
     await expect(page.getByText('@yamanaka')).toHaveCount(0);
+  });
+
+  test('Realtime active agent renders 2D combat working pose, VFX aura, and weapon-anchored MCP tools', async ({ page }) => {
+    test.setTimeout(60000);
+    await loginAndUnlock(page);
+
+    await page.route('**/api/v1/activity/live**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          seq: 42,
+          timestamp: new Date().toISOString(),
+          summary: {
+            runtime_state: 'executing',
+            active_agents: 2,
+            total_agents: 8,
+            active_tools: 2,
+            total_tools: 3,
+            connected_clients: 1,
+            total_clients: 8,
+            active_edges: 3,
+            recent_calls_count: 4,
+            recent_tokens_saved: 12450,
+            spider_leg_count: 8,
+            state_counts: { queued: 0, running: 2, completed: 1, failed: 0, paused: 6, 'awaiting-approval': 0 }
+          },
+          graph: {
+            hub_id: 'agent:sannin',
+            nodes: [
+              { id: 'agent:sannin', key: 'sannin', type: 'agent', label: '@sannin', role: 'MCP Router', status: 'executing', execution_status: 'running', active: true, call_count: 3, tokens_saved: 4200 },
+              { id: 'agent:jonin', key: 'jonin', type: 'agent', label: '@jonin', role: 'UI Specialist', status: 'executing', execution_status: 'running', active: true, call_count: 5, tokens_saved: 6100 },
+              { id: 'agent:kage', key: 'kage', type: 'agent', label: '@kage', role: 'Chief Architect', status: 'standby', execution_status: 'paused', active: false, call_count: 0, tokens_saved: 0 },
+              { id: 'client:antigravity', key: 'antigravity', type: 'client', label: 'Antigravity', status: 'executing', active: true, configured: true },
+              { id: 'tool:code_search', key: 'code_search', type: 'tool', label: 'code_search', status: 'executing', active: true, call_count: 4, tokens_saved: 3200 },
+              { id: 'tool:anti_slop', key: 'anti_slop', type: 'tool', label: 'anti_slop', status: 'executing', active: true, call_count: 2, tokens_saved: 1100 },
+              { id: 'tool:find_skill', key: 'find_skill', type: 'tool', label: 'find_skill', status: 'standby', active: false, call_count: 1, tokens_saved: 800 }
+            ],
+            edges: [
+              { id: 'client:antigravity->agent:sannin', source: 'client:antigravity', target: 'agent:sannin', active: true },
+              { id: 'agent:sannin->agent:jonin', source: 'agent:sannin', target: 'agent:jonin', active: true },
+              { id: 'agent:jonin->tool:code_search', source: 'agent:jonin', target: 'tool:code_search', active: true }
+            ]
+          },
+          clients: [],
+          tasks: [],
+          recent_calls: [
+            { id: 1, agent: 'jonin', tool: 'code_search', client: 'antigravity', query: 'SpiderCanvas', tokens_saved: 3200 }
+          ]
+        })
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('http://127.0.0.1:4173/activity');
+    await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
+
+    // Active working ninja (@jonin) automatically renders 2D combat work sprite + VFX aura + WORKING badge
+    const joninNode = page.getByTestId('activity-node-agent:jonin');
+    await expect(joninNode).toHaveAttribute('data-ninja-working', 'true');
+    await expect(joninNode).toHaveAttribute('data-ninja-pose', 'work');
+    await expect(page.getByTestId('ninja-sprite-jonin')).toHaveAttribute('href', '/ninjas/06_jonin_work.webp');
+    await expect(page.getByTestId('ninja-vfx-jonin')).toBeVisible();
+
+    // Standby ninja (@kage) stays in standing 2D front pose
+    const kageNode = page.getByTestId('activity-node-agent:kage');
+    await expect(kageNode).toHaveAttribute('data-ninja-working', 'false');
+    await expect(kageNode).toHaveAttribute('data-ninja-pose', 'idle');
+    await expect(page.getByTestId('ninja-sprite-kage')).toHaveAttribute('href', '/ninjas/03_kage_front.webp');
+
+    // MCP Tools render as distinct classified ninja weapon nodes
+    await expect(page.getByTestId('activity-node-tool:code_search')).toHaveAttribute('data-weapon-type', 'shuriken');
+    await expect(page.getByTestId('activity-node-tool:anti_slop')).toHaveAttribute('data-weapon-type', 'seal');
+    await expect(page.getByTestId('activity-node-tool:find_skill')).toHaveAttribute('data-weapon-type', 'scroll');
   });
 });

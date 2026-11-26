@@ -421,9 +421,71 @@ select.login-field-effect:focus-visible,
   will-change: transform, opacity;
 }
 
+/* 2D Konoha Village character stances, combat VFX auras, and active weapon animations */
+@keyframes village-ninja-idle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes village-ninja-working {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  35% { transform: translateY(-7px) scale(1.045); }
+  70% { transform: translateY(-2px) scale(1.015); }
+}
+
+@keyframes village-vfx-pulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.72; }
+  50% { transform: scale(1.06); opacity: 0.98; }
+}
+
+@keyframes village-shuriken-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes village-weapon-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+.village-ninja-idle {
+  animation: village-ninja-idle 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.village-ninja-working {
+  animation: village-ninja-working 1.35s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.village-vfx-pulse {
+  animation: village-vfx-pulse 2.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.village-weapon-active {
+  animation: village-weapon-pulse 1.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.village-shuriken-spin {
+  animation: village-shuriken-spin 1.8s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kyubi-fox-cinematic,
-  .kyubi-ground-glow {
+  .kyubi-ground-glow,
+  .village-ninja-idle,
+  .village-ninja-working,
+  .village-vfx-pulse,
+  .village-weapon-active,
+  .village-shuriken-spin {
     animation: none !important;
   }
 

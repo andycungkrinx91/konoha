@@ -1,5 +1,7 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
+  import { getNinjaBySlug } from '#lib/shared/ui/ninjaRoster.ts';
+  import { isNodeWorking, classifyToolWeapon } from './spiderLayout.ts';
 
   let {
     selectedNode = null,
@@ -7,10 +9,18 @@
     tasks = [],
     lastUpdated = null,
     reducedMotion = false,
-    formatRelativeTime = (ts) => ts || 'Standby'
+    formatRelativeTime = (ts: any) => ts || 'Standby'
   } = $props();
 
-  function formatDuration(ms) {
+  const selectedNinja = $derived(
+    selectedNode?.type === 'agent' ? (selectedNode.ninja || getNinjaBySlug(selectedNode.key)) : null
+  );
+  const selectedWorking = $derived(isNodeWorking(selectedNode));
+  const selectedWeapon = $derived(
+    selectedNode?.type === 'tool' ? (selectedNode.weapon || classifyToolWeapon(selectedNode.key || selectedNode.label)) : null
+  );
+
+  function formatDuration(ms: any) {
     const val = Number(ms || 0);
     if (!val || val <= 0) return '< 1s';
     if (val < 1000) return `${val}ms`;
@@ -23,11 +33,11 @@
   const correlatedTask = $derived.by(() => {
     if (!selectedNode) return null;
     if (selectedNode.task_id && tasks.length > 0) {
-      const found = tasks.find((t) => String(t.id) === String(selectedNode.task_id));
+      const found = tasks.find((t: any) => String(t.id) === String(selectedNode.task_id));
       if (found) return found;
     }
     if (selectedNode.type === 'agent' && tasks.length > 0) {
-      return tasks.find((t) => t.agent === selectedNode.key) || null;
+      return tasks.find((t: any) => t.agent === selectedNode.key) || null;
     }
     return null;
   });
@@ -42,23 +52,46 @@
       in:fly={{ y: 10, duration: reducedMotion ? 0 : 220 }}
     >
       <div class="flex items-start justify-between gap-3 border-b pb-3" style="border-color: var(--color-border);">
-        <div>
-          <span class="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-glow);">
-            {selectedNode.type}
-          </span>
-          <h3 class="text-lg font-black mt-1.5" style="color: var(--color-text);" data-testid="inspector-node-label">
-            {selectedNode.label}
-          </h3>
-          <p class="text-xs font-medium" style="color: var(--color-text-muted);">
-            {selectedNode.role || selectedNode.category || 'Runtime Execution Node'}
-          </p>
+        <div class="flex items-center gap-3 min-w-0">
+          {#if selectedNinja}
+            <div
+              class="relative w-14 h-14 rounded-[12px] border flex items-end justify-center overflow-hidden shrink-0 theme-bg-surface"
+              style="border-color: {selectedWorking ? 'var(--theme-success)' : 'var(--color-border)'};"
+              data-testid="inspector-ninja-portrait"
+            >
+              {#if selectedWorking}
+                <img
+                  src={selectedNinja.vfxSrc}
+                  alt=""
+                  aria-hidden="true"
+                  class="absolute inset-0 w-full h-full object-contain opacity-65 pointer-events-none"
+                />
+              {/if}
+              <img
+                src={selectedWorking ? selectedNinja.workSrc : selectedNinja.frontSrc}
+                alt="{selectedNinja.name} 2D character"
+                class="relative z-10 h-13 w-auto object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)]"
+              />
+            </div>
+          {/if}
+          <div class="min-w-0">
+            <span class="text-[10px] font-mono font-bold uppercase px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-primary); color: var(--color-primary); background: var(--color-primary-glow);">
+              {selectedNode.type === 'tool' && selectedWeapon ? `weapon · ${selectedWeapon.type}` : selectedNode.type}
+            </span>
+            <h3 class="text-lg font-black mt-1.5 truncate" style="color: var(--color-text);" data-testid="inspector-node-label">
+              {selectedNode.label}
+            </h3>
+            <p class="text-xs font-medium truncate" style="color: var(--color-text-muted);">
+              {selectedNode.station || selectedNode.role || selectedNode.category || 'Village Station'}
+            </p>
+          </div>
         </div>
         <span
-          class="px-2.5 py-1 rounded-[4px] text-[10px] font-mono font-bold uppercase border"
-          style="border-color: {selectedNode.active ? 'var(--theme-success)' : 'var(--color-border)'}; color: {selectedNode.active ? 'var(--theme-success)' : 'var(--color-text-muted)'};"
+          class="px-2.5 py-1 rounded-[4px] text-[10px] font-mono font-bold uppercase border shrink-0"
+          style="border-color: {selectedWorking ? 'var(--theme-success)' : 'var(--color-border)'}; color: {selectedWorking ? 'var(--theme-success)' : 'var(--color-text-muted)'};"
           data-testid="inspector-node-status"
         >
-          {selectedNode.execution_status || selectedNode.status || (selectedNode.active ? 'running' : 'paused')}
+          {selectedNode.execution_status || selectedNode.status || (selectedWorking ? 'running' : 'paused')}
         </span>
       </div>
 
@@ -90,6 +123,12 @@
       </div>
 
       <div class="p-3 rounded-[4px] border space-y-1.5 text-[11px] font-mono theme-bg-surface" style="border-color: var(--color-border);" data-testid="inspector-execution-metadata">
+        {#if selectedNinja}
+          <div class="flex items-center justify-between gap-2">
+            <span style="color: var(--color-text-muted);">Weapon Loadout:</span>
+            <span class="font-bold truncate" style="color: var(--color-text);">{selectedNinja.weaponName}</span>
+          </div>
+        {/if}
         <div class="flex items-center justify-between gap-2">
           <span style="color: var(--color-text-muted);">Agent / Client:</span>
           <span class="font-bold" style="color: var(--color-text);">
@@ -130,7 +169,7 @@
 
   <div class="glass-card-3d p-6 rounded-[5px] border space-y-3 flex-1" style="border-color: var(--color-border);">
     <div class="flex items-center justify-between">
-      <h3 class="text-xs font-black uppercase tracking-wider" style="color: var(--color-text);">Live MCP Execution Stream</h3>
+      <h3 class="text-xs font-black uppercase tracking-wider" style="color: var(--color-text);">Live Weapon &amp; Tool Stream</h3>
       <span class="text-[10px] font-mono" style="color: var(--color-text-muted);">
         {lastUpdated ? lastUpdated.toLocaleTimeString() : 'Syncing...'}
       </span>

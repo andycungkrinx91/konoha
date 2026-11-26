@@ -19,8 +19,6 @@
     reducedMotion = false,
     spiderFlipped = false,
     spiderFlipCount = 0,
-    spiderXVal = 600,
-    spiderYVal = 370,
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
     lastUpdated = null,
@@ -34,7 +32,7 @@
     onPointerDown = (() => {}) as (e?: any) => void,
     onPointerMove = (() => {}) as (e?: any) => void,
     onPointerUp = (() => {}) as (e?: any) => void,
-    onSelectNode = (() => {}) as (n?: any) => void,
+    onSelectNode = (() => {}) as (n?: any, e?: any) => void,
     onClose = (() => {}) as (e?: any) => void,
     closeBtnRef = $bindable(null)
   }: Record<string, any> = $props();
@@ -44,7 +42,7 @@
   transition:fade={{ duration: motionDuration(180) }}
   role="dialog"
   aria-modal="true"
-  aria-label="Full Screen Agent Activity Spider Topology"
+  aria-label="Full Screen Konoha Village Live Activity"
   data-testid="activity-fullscreen-modal"
   class="fixed inset-0 z-[120] w-screen h-[100dvh] flex flex-col select-none konoha-modal-enter"
   style="background: var(--color-bg); color: var(--color-text);"
@@ -53,12 +51,12 @@
     <div class="flex flex-wrap items-center gap-3">
       <div class="flex items-center gap-2">
         <span class="w-2.5 h-2.5 rounded-full {snapshot?.summary?.runtime_state === 'executing' ? 'animate-ping' : ''}" style="background: {snapshot?.summary?.runtime_state === 'executing' ? 'var(--theme-success)' : 'var(--theme-grad-1)'};"></span>
-        <h2 class="text-sm sm:text-base font-black tracking-tight" style="color: var(--color-text);">Full Screen Spider Topology</h2>
+        <h2 class="text-sm sm:text-base font-black tracking-tight" style="color: var(--color-text);">Konoha Village — Full Screen Live View</h2>
       </div>
       {#if snapshot?.summary}
         <div class="hidden md:flex items-center gap-2 text-[11px] font-mono">
-          <span class="px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-border);">Agents: <strong>{snapshot.summary.active_agents}/{snapshot.summary.total_agents}</strong></span>
-          <span class="px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-border);">Tools: <strong>{snapshot.summary.active_tools}/{snapshot.summary.total_tools}</strong></span>
+          <span class="px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-border);">Ninjas: <strong>{snapshot.summary.active_agents}/{snapshot.summary.total_agents}</strong></span>
+          <span class="px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-border);">Weapons: <strong>{snapshot.summary.active_tools}/{snapshot.summary.total_tools}</strong></span>
           <span class="px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-border);">Clients: <strong>{snapshot.summary.connected_clients}/{snapshot.summary.total_clients}</strong></span>
           <span class="px-2 py-0.5 rounded-[4px] border" style="border-color: var(--color-border);">Saved: <strong>{(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok</strong></span>
         </div>
@@ -67,7 +65,7 @@
 
     <div class="flex flex-wrap items-center gap-2">
       <div class="flex items-center gap-1">
-        {#each [{ id: 'all', label: 'All' }, { id: 'agent', label: 'Agents' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'Tools' }] as tab}
+        {#each [{ id: 'all', label: 'All' }, { id: 'agent', label: 'Ninjas' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'Weapons' }] as tab}
           <button
             type="button"
             onclick={() => onSetFilterType(tab.id)}
@@ -84,14 +82,14 @@
         style="border-color: var(--color-primary); color: var(--color-primary);"
         data-testid="fullscreen-spider-flip-btn"
       >
-        Flip 180° ({spiderFlipped ? 'Inverted' : 'Upright'})
+        {spiderFlipped ? 'Combat Formation' : 'Village Patrol'}
       </button>
 
       <div class="flex items-center gap-1">
-        <button type="button" onclick={onZoomOut} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom out">−</button>
-        <span class="text-[11px] font-mono font-bold px-1.5">{Math.round(zoomLevel * 100)}%</span>
-        <button type="button" onclick={onZoomIn} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom in">+</button>
-        <button type="button" onclick={onResetViewport} class="px-2 py-1 rounded-[4px] border text-[11px] font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text-muted);">Reset</button>
+        <button type="button" onclick={onZoomOut} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom out" data-testid="fullscreen-zoom-out">−</button>
+        <span class="text-[11px] font-mono font-bold px-1.5" data-testid="fullscreen-zoom-level">{Math.round(zoomLevel * 100)}%</span>
+        <button type="button" onclick={onZoomIn} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom in" data-testid="fullscreen-zoom-in">+</button>
+        <button type="button" onclick={onResetViewport} class="px-2 py-1 rounded-[4px] border text-[11px] font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text-muted);" data-testid="fullscreen-zoom-reset">Reset</button>
       </div>
 
       <button
@@ -122,8 +120,7 @@
           {panX}
           {panY}
           {isPanning}
-          {spiderXVal}
-          {spiderYVal}
+          {spiderFlipped}
           {spiderScaleVal}
           {spiderFlipAngleVal}
           {onWheel}
@@ -135,8 +132,8 @@
         />
       </div>
       <div class="px-4 py-2 border-t flex flex-wrap items-center justify-between gap-2 text-[11px] glass-frost" style="border-color: var(--color-border); color: var(--color-text-muted);">
-        <span>Click any Spider, Ninja Agent, Client Harness, or MCP Tool node to inspect live telemetry</span>
-        <span class="font-mono font-bold">Orientation: {spiderFlipped ? 'INVERTED (180°)' : 'UPRIGHT (0°)'} · Flips: {spiderFlipCount}</span>
+        <span>Drag to pan · Scroll or use +/− to zoom · Click any Ninja, Armory Weapon, or Client Gatepost to inspect telemetry</span>
+        <span class="font-mono font-bold">Formation: {spiderFlipped ? 'COMBAT DRILL' : 'VILLAGE PATROL'} · Shifts: {spiderFlipCount}</span>
       </div>
     </div>
     <div class="lg:col-span-4 xl:col-span-3 h-full overflow-y-auto border-t lg:border-t-0 lg:border-l p-4 theme-bg-surface" style="border-color: var(--color-border);" data-testid="activity-fullscreen-inspector">

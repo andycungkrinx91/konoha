@@ -1,9 +1,28 @@
 /**
- * Canonical 9-ninja squad asset registry and route choreography map.
- * All sprites live locally under /ninjas/*.webp (front + q34 action poses).
+ * Canonical 9-ninja squad 2D asset registry, Konoha Village station map, and route choreography.
+ * All sprites live locally under /ninjas/*.webp (front, q34 action, work combat, and vfx aura).
  */
 
-export const NINJA_ROSTER = [
+export type WeaponArchetype = 'kunai' | 'shuriken' | 'scroll' | 'katana' | 'seal';
+
+export interface NinjaProfile {
+  id: string;
+  slug: string;
+  name: string;
+  role: string;
+  frontSrc: string;
+  actionSrc: string;
+  workSrc: string;
+  vfxSrc: string;
+  stationName: string;
+  stationZone: string;
+  weaponName: string;
+  weaponType: WeaponArchetype;
+  gradientVar: string;
+  tagline: string;
+}
+
+export const NINJA_ROSTER: NinjaProfile[] = [
   {
     id: '01_sannin',
     slug: 'sannin',
@@ -11,6 +30,12 @@ export const NINJA_ROSTER = [
     role: 'Village Orchestrator',
     frontSrc: '/ninjas/01_sannin_front.webp',
     actionSrc: '/ninjas/01_sannin_q34.webp',
+    workSrc: '/ninjas/01_sannin_work.webp',
+    vfxSrc: '/ninjas/01_sannin_vfx.webp',
+    stationName: 'Hokage Command Tower',
+    stationZone: 'Central Plaza',
+    weaponName: 'Command Katana & Summoning Scroll',
+    weaponType: 'katana',
     gradientVar: 'var(--theme-grad-1)',
     tagline: 'Coordinating every scroll and gateway stream.'
   },
@@ -21,6 +46,12 @@ export const NINJA_ROSTER = [
     role: 'Codebase Scout',
     frontSrc: '/ninjas/02_genin_front.webp',
     actionSrc: '/ninjas/02_genin_q34.webp',
+    workSrc: '/ninjas/02_genin_work.webp',
+    vfxSrc: '/ninjas/02_genin_vfx.webp',
+    stationName: 'Scout Training Grounds',
+    stationZone: 'West Dojo',
+    weaponName: 'Recon Kunai',
+    weaponType: 'kunai',
     gradientVar: 'var(--theme-grad-2)',
     tagline: 'Mapping symbols and repository trails at speed.'
   },
@@ -31,6 +62,12 @@ export const NINJA_ROSTER = [
     role: 'Chief Architect',
     frontSrc: '/ninjas/03_kage_front.webp',
     actionSrc: '/ninjas/03_kage_q34.webp',
+    workSrc: '/ninjas/03_kage_work.webp',
+    vfxSrc: '/ninjas/03_kage_vfx.webp',
+    stationName: 'Kage Council Spire',
+    stationZone: 'North Terrace',
+    weaponName: 'Sovereign Chakra Staff',
+    weaponType: 'seal',
     gradientVar: 'var(--theme-grad-3)',
     tagline: 'Holding architecture boundaries and zero-slop gates.'
   },
@@ -41,6 +78,12 @@ export const NINJA_ROSTER = [
     role: 'Spatial Artist',
     frontSrc: '/ninjas/04_yamanaka_front.webp',
     actionSrc: '/ninjas/04_yamanaka_q34.webp',
+    workSrc: '/ninjas/04_yamanaka_work.webp',
+    vfxSrc: '/ninjas/04_yamanaka_vfx.webp',
+    stationName: 'Illusion Atelier',
+    stationZone: 'South Pavilion',
+    weaponName: 'Illusion Brush & Codex',
+    weaponType: 'scroll',
     gradientVar: 'var(--theme-grad-4)',
     tagline: 'Weaving kinetic light, color, and spatial depth.'
   },
@@ -51,6 +94,12 @@ export const NINJA_ROSTER = [
     role: 'Intel & Search',
     frontSrc: '/ninjas/05_chunin_front.webp',
     actionSrc: '/ninjas/05_chunin_q34.webp',
+    workSrc: '/ninjas/05_chunin_work.webp',
+    vfxSrc: '/ninjas/05_chunin_vfx.webp',
+    stationName: 'Intel Courtyard',
+    stationZone: 'East Quarter',
+    weaponName: 'Sealing Blade & Talismans',
+    weaponType: 'shuriken',
     gradientVar: 'var(--theme-grad-1)',
     tagline: 'Cross-referencing knowledge scrolls and live feeds.'
   },
@@ -61,6 +110,12 @@ export const NINJA_ROSTER = [
     role: 'UI & Motion Lead',
     frontSrc: '/ninjas/06_jonin_front.webp',
     actionSrc: '/ninjas/06_jonin_q34.webp',
+    workSrc: '/ninjas/06_jonin_work.webp',
+    vfxSrc: '/ninjas/06_jonin_vfx.webp',
+    stationName: 'Craft & Motion Pavilion',
+    stationZone: 'East Terrace',
+    weaponName: 'Tempest War Fan',
+    weaponType: 'shuriken',
     gradientVar: 'var(--theme-grad-2)',
     tagline: 'Choreographing tactile surfaces and fluid frames.'
   },
@@ -71,6 +126,12 @@ export const NINJA_ROSTER = [
     role: 'Systems & Bridges',
     frontSrc: '/ninjas/07_anbu_front.webp',
     actionSrc: '/ninjas/07_anbu_q34.webp',
+    workSrc: '/ninjas/07_anbu_work.webp',
+    vfxSrc: '/ninjas/07_anbu_vfx.webp',
+    stationName: 'ANBU Shadow Barracks',
+    stationZone: 'West Fortress',
+    weaponName: 'Twin Shadow Tantō',
+    weaponType: 'katana',
     gradientVar: 'var(--theme-grad-3)',
     tagline: 'Keeping gateways, tunnels, and processes airtight.'
   },
@@ -81,6 +142,12 @@ export const NINJA_ROSTER = [
     role: 'Chronicle Scribe',
     frontSrc: '/ninjas/08_tokubetsu_front.webp',
     actionSrc: '/ninjas/08_tokubetsu_q34.webp',
+    workSrc: '/ninjas/08_tokubetsu_work.webp',
+    vfxSrc: '/ninjas/08_tokubetsu_vfx.webp',
+    stationName: 'Archive Library',
+    stationZone: 'South-East Hall',
+    weaponName: 'Imperial Chronicle Scroll',
+    weaponType: 'scroll',
     gradientVar: 'var(--theme-grad-4)',
     tagline: 'Recording living architecture maps and runbooks.'
   },
@@ -91,12 +158,18 @@ export const NINJA_ROSTER = [
     role: 'Security Sentinel',
     frontSrc: '/ninjas/09_akatsuki_front.webp',
     actionSrc: '/ninjas/09_akatsuki_q34.webp',
+    workSrc: '/ninjas/09_akatsuki_work.webp',
+    vfxSrc: '/ninjas/09_akatsuki_vfx.webp',
+    stationName: 'Barrier Watchtower',
+    stationZone: 'South-West Gate',
+    weaponName: 'Crimson Barrier Scythe',
+    weaponType: 'seal',
     gradientVar: 'var(--theme-grad-1)',
     tagline: 'Testing defenses and guarding every perimeter.'
   }
 ];
 
-const ROUTE_NINJA_MAP = {
+const ROUTE_NINJA_MAP: Record<string, string[]> = {
   '/dashboard': ['01_sannin', '03_kage', '06_jonin'],
   '/activity': ['01_sannin', '07_anbu'],
   '/agents': ['03_kage', '01_sannin'],
@@ -116,13 +189,35 @@ const ROUTE_NINJA_MAP = {
   '/settings': ['03_kage', '09_akatsuki']
 };
 
-const BY_ID = new Map(NINJA_ROSTER.map((n) => [n.id, n]));
+const BY_ID = new Map<string, NinjaProfile>(NINJA_ROSTER.map((n) => [n.id, n]));
+const BY_SLUG = new Map<string, NinjaProfile>(NINJA_ROSTER.map((n) => [n.slug, n]));
 
-export function getNinjaById(id) {
+export function getNinjaById(id: string | null | undefined): NinjaProfile {
+  if (!id) return NINJA_ROSTER[0];
   return BY_ID.get(id) || NINJA_ROSTER[0];
 }
 
-export function getNinjasForRoute(pathname) {
+export function getNinjaBySlug(rawSlug: string | null | undefined): NinjaProfile {
+  const clean = String(rawSlug || '')
+    .trim()
+    .toLowerCase()
+    .replace(/^@/, '')
+    .replace(/^agent:/, '')
+    .replace(/_/g, '-');
+  if (!clean) return NINJA_ROSTER[0];
+  if (clean.includes('tokubetsu')) return BY_SLUG.get('tokubetsu') || NINJA_ROSTER[0];
+  if (clean.includes('sannin')) return BY_SLUG.get('sannin') || NINJA_ROSTER[0];
+  if (clean.includes('genin')) return BY_SLUG.get('genin') || NINJA_ROSTER[0];
+  if (clean.includes('kage')) return BY_SLUG.get('kage') || NINJA_ROSTER[0];
+  if (clean.includes('yamanaka')) return BY_SLUG.get('yamanaka') || NINJA_ROSTER[0];
+  if (clean.includes('chunin')) return BY_SLUG.get('chunin') || NINJA_ROSTER[0];
+  if (clean.includes('jonin')) return BY_SLUG.get('jonin') || NINJA_ROSTER[0];
+  if (clean.includes('anbu')) return BY_SLUG.get('anbu') || NINJA_ROSTER[0];
+  if (clean.includes('akatsuki')) return BY_SLUG.get('akatsuki') || NINJA_ROSTER[0];
+  return BY_SLUG.get(clean) || NINJA_ROSTER[0];
+}
+
+export function getNinjasForRoute(pathname: string | null | undefined): NinjaProfile[] {
   const clean = typeof pathname === 'string' && pathname.trim()
     ? pathname.trim().replace(/\/+$/, '') || '/dashboard'
     : '/dashboard';
@@ -137,7 +232,7 @@ export function getNinjasForRoute(pathname) {
   return [first, second];
 }
 
-export function pickRandomNinja(excludeId = '') {
+export function pickRandomNinja(excludeId = ''): NinjaProfile {
   const pool = excludeId
     ? NINJA_ROSTER.filter((n) => n.id !== excludeId)
     : NINJA_ROSTER;
