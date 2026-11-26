@@ -11,6 +11,8 @@ Requires: Python 3.8+ (stdlib only)
 import argparse
 import concurrent.futures
 import json
+import re
+from collections import defaultdict
 import sys
 import time
 from dataclasses import dataclass, field, asdict

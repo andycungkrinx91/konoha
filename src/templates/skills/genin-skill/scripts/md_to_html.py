@@ -286,8 +286,6 @@ def _convert_paragraphs(html: str) -> str:
 def _close_sections(html: str) -> str:
     """Close all open section divs"""
     # Count open and closed divs
-    open_divs = html.count('<div class="section">')
-    closed_divs = html.count("</div>")
 
     # Add closing divs for sections
     # Each section should be closed before the next section starts

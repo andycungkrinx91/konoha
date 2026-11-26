@@ -373,7 +373,6 @@ class ComplexityAnalyzer:
 
         # Count comments and blanks
         comment_pats = _get_patterns(COMMENT_PATTERNS, language)
-        in_block_comment = False
 
         for line in lines:
             stripped = line.strip()
@@ -458,7 +457,7 @@ class ComplexityAnalyzer:
                 end_line = self._find_indent_block_end(lines, start_line)
 
             func_lines = lines[start_line : end_line + 1]
-            loc = len([l for l in func_lines if l.strip()])
+            loc = len([line for line in func_lines if line.strip()])
 
             # Calculate cyclomatic complexity
             cyclomatic = 1  # Base complexity
@@ -485,7 +484,7 @@ class ComplexityAnalyzer:
 
             # Count return points
             return_count = sum(
-                1 for l in func_lines if re.search(r"\breturn\b", l.strip())
+                1 for line in func_lines if re.search(r"\breturn\b", line.strip())
             )
 
             metrics = FunctionMetrics(
