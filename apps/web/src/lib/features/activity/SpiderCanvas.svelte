@@ -1,5 +1,6 @@
 <script lang="ts">
   import { getNinjaBySlug } from '#lib/shared/ui/ninjaRoster.ts';
+  import { evaluateNinjaKinematics, resolveNinjaPoseUrl } from '#lib/shared/ui/ninjaKinematics.ts';
   import {
     VIEW_W,
     VIEW_H,
@@ -25,7 +26,8 @@
     panY = 0,
     isPanning = false,
     spiderFlipped = false,
-    animeFrameTick = 0,
+    villageTime = 0,
+    villageMotionMode = 'auto',
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
     onWheel = (() => {}) as (e: any) => void,
@@ -172,17 +174,23 @@
       {#if node.type === 'agent'}
         {@const ninja = node.ninja || getNinjaBySlug(node.key)}
         {@const isHub = node.id === 'agent:sannin'}
-        {@const showCombatPose = working || spiderFlipped}
-        {@const combatFrames = [ninja.workSrc, ninja.ultSrc, ninja.actionSrc]}
-        {@const idleFrames = [ninja.frontSrc, ninja.frontSrc, ninja.actionSrc, ninja.walkSrc]}
+        {@const showCombatPose = working || spiderFlipped || villageMotionMode === 'combat'}
         {@const nodePhaseOffset = ninja.id ? Number(ninja.id.slice(0, 2)) || 0 : 0}
+        {@const effectiveMode =
+          villageMotionMode !== 'auto'
+            ? villageMotionMode
+            : showCombatPose
+              ? 'combat'
+              : (nodePhaseOffset % 2 === 0 ? 'run' : 'idle')}
+        {@const kin = evaluateNinjaKinematics(effectiveMode, villageTime + nodePhaseOffset * 0.43, 0, 0, reducedMotion)}
         {@const spriteW = showCombatPose ? (isHub ? 142 : 122) : (isHub ? 104 : 90)}
         {@const spriteH = showCombatPose ? (isHub ? 112 : 98) : (isHub ? 116 : 102)}
-        {@const spriteHref = reducedMotion
-          ? (showCombatPose ? ninja.workSrc : ninja.frontSrc)
-          : showCombatPose
-            ? combatFrames[animeFrameTick % combatFrames.length]
-            : idleFrames[(animeFrameTick + nodePhaseOffset) % idleFrames.length]}
+        {@const spriteHref = resolveNinjaPoseUrl(ninja, kin.poseKey)}
+        {@const dx = kin.x * (isHub ? 20 : 16)}
+        {@const dy = -kin.y * (isHub ? 34 : 28)}
+        {@const rotDeg = (-kin.rotZ * 180) / Math.PI}
+        {@const scaleX = kin.facing * kin.scaleX}
+        {@const scaleY = kin.scaleY}
         <g
           transform="translate({node.x}, {node.y})"
           class="cursor-pointer village-ninja-node"
@@ -192,15 +200,17 @@
           data-testid="{isModal ? 'fullscreen-' : ''}activity-node-{node.id}"
           data-ninja-working={working ? 'true' : 'false'}
           data-ninja-pose={showCombatPose ? 'work' : 'idle'}
+          data-ninja-motion={effectiveMode}
+          data-ninja-phase={kin.phaseLabel}
           onclick={(e) => onSelectNode(node, e)}
           onkeydown={(e) => handleNodeKeydown(node, e)}
         >
-          <!-- Ground selection / working chakra ring -->
+          <!-- Ground selection / working chakra ring responding continuously to jump height & sprint X -->
           <ellipse
-            cx="0"
+            cx={dx * 0.85}
             cy="20"
-            rx={isHub ? 52 : 42}
-            ry={isHub ? 20 : 16}
+            rx={(isHub ? 52 : 42) * kin.shadowScaleX}
+            ry={(isHub ? 20 : 16) * Math.max(0.7, kin.shadowScaleX)}
             fill={working ? tone : 'var(--color-surface)'}
             fill-opacity={working ? '0.24' : '0.45'}
             stroke={isSelected || working ? tone : 'var(--color-border)'}
@@ -208,9 +218,12 @@
             stroke-dasharray={working ? '5 3' : 'none'}
           />
 
-          <!-- 2D Combat Aura VFX behind working ninja -->
+          <!-- 2D Combat Aura VFX behind active / dashing ninja -->
           {#if showCombatPose}
-            <g class={!reducedMotion ? 'village-vfx-pulse' : ''} opacity={working ? '0.94' : '0.58'}>
+            <g
+              transform="translate({dx * 0.6}, {dy * 0.5})"
+              opacity={Math.min(0.95, working ? kin.vfxOpacity : kin.vfxOpacity * 0.7)}
+            >
               <image
                 href={ninja.vfxSrc}
                 x={-(isHub ? 68 : 56)}
@@ -223,9 +236,27 @@
             </g>
           {/if}
 
-          <!-- Real 2D Ninja Character Model Sprite -->
+          <!-- Velocity-Trailing Anime Speed Afterimage Ghost -->
+          {#if !reducedMotion && kin.afterimageOpacity > 0.08}
+            <g
+              transform="translate({dx - kin.vx * 6.5}, {dy + kin.vy * 4.5}) translate(0, 22) rotate({rotDeg * 0.9}) scale({scaleX}, {scaleY}) translate(0, -22)"
+              opacity={kin.afterimageOpacity * 0.42}
+              pointer-events="none"
+            >
+              <image
+                href={spriteHref}
+                x={-spriteW / 2}
+                y={22 - spriteH}
+                width={spriteW}
+                height={spriteH}
+                preserveAspectRatio="xMidYMax meet"
+              />
+            </g>
+          {/if}
+
+          <!-- Real 2D Ninja Character Model Sprite with Foot-Anchored 60fps Kinematics -->
           <g
-            class={!reducedMotion ? (showCombatPose ? 'village-ninja-working' : 'village-ninja-idle') : ''}
+            transform="translate({dx}, {dy}) translate(0, 22) rotate({rotDeg}) scale({scaleX}, {scaleY}) translate(0, -22)"
             filter="url(#ninja-drop-shadow-{gradSuffix})"
           >
             <image

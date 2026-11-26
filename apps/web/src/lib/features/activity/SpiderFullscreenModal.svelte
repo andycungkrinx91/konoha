@@ -19,12 +19,14 @@
     reducedMotion = false,
     spiderFlipped = false,
     spiderFlipCount = 0,
-    animeFrameTick = 0,
+    villageTime = 0,
+    villageMotionMode = 'auto',
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
     lastUpdated = null,
     formatRelativeTime = (ts: any) => ts,
     onSetFilterType = (() => {}) as (t: any) => void,
+    onSetVillageMotionMode = (() => {}) as (m: any) => void,
     onTriggerSpiderFlip = (() => {}) as (e?: any) => void,
     onZoomIn = (() => {}) as (e?: any) => void,
     onZoomOut = (() => {}) as (e?: any) => void,
@@ -76,6 +78,17 @@
         {/each}
       </div>
 
+      <div class="flex items-center gap-1 rounded-[5px] border p-0.5 theme-bg-surface" style="border-color: var(--color-border);">
+        {#each [{ id: 'auto', label: 'Auto' }, { id: 'run', label: 'Run' }, { id: 'jump', label: 'Jump' }, { id: 'combat', label: 'Dash' }] as m}
+          <button
+            type="button"
+            onclick={() => onSetVillageMotionMode(m.id)}
+            class="px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold transition-colors cursor-pointer {villageMotionMode === m.id ? 'text-white' : ''}"
+            style={villageMotionMode === m.id ? 'background: var(--theme-4gradient);' : 'color: var(--color-text-muted);'}
+          >{m.label}</button>
+        {/each}
+      </div>
+
       <button
         type="button"
         onclick={onTriggerSpiderFlip}
@@ -122,7 +135,8 @@
           {panY}
           {isPanning}
           {spiderFlipped}
-          {animeFrameTick}
+          {villageTime}
+          {villageMotionMode}
           {spiderScaleVal}
           {spiderFlipAngleVal}
           {onWheel}

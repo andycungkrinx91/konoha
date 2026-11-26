@@ -35,15 +35,24 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     const sanninSprite = page.getByTestId('ninja-sprite-sannin');
     await expect(sanninSprite).toBeVisible();
     const initialHref = await sanninSprite.getAttribute('href');
-    expect(initialHref).toMatch(/\/ninjas\/01_sannin_(front|q34|walk|work|ult)\.webp$/);
+    expect(initialHref).toMatch(/\/ninjas\/01_sannin_(front|q34|walk|crouch|jump|fall|dash|work|ult)\.webp$/);
 
-    // Verify Threlte 2D anime ninja stage renders in the inspector and supports mode switching
+    // Verify Threlte 2D anime ninja stage renders in the inspector and supports continuous physics modes (Idle, Run, Jump/Fall, Dash)
     const threlteStage = page.getByTestId('threlte-ninja-2d-stage').first();
     await expect(threlteStage).toBeVisible();
     await page.getByTestId('threlte-mode-combat').first().click();
     await expect(threlteStage).toHaveAttribute('data-threlte-mode', 'combat');
-    await page.getByTestId('threlte-mode-patrol').first().click();
-    await expect(threlteStage).toHaveAttribute('data-threlte-mode', 'patrol');
+    await page.getByTestId('threlte-mode-jump').first().click();
+    await expect(threlteStage).toHaveAttribute('data-threlte-mode', 'jump');
+    await page.getByTestId('threlte-mode-run').first().click();
+    await expect(threlteStage).toHaveAttribute('data-threlte-mode', 'run');
+    await page.getByTestId('threlte-mode-idle').first().click();
+    await expect(threlteStage).toHaveAttribute('data-threlte-mode', 'idle');
+
+    // Verify Konoha Village interactive continuous motion switcher (Jump -> Auto)
+    await page.getByTestId('village-motion-jump').click();
+    await expect(page.getByTestId('activity-node-agent:sannin')).toHaveAttribute('data-ninja-motion', 'jump');
+    await page.getByTestId('village-motion-auto').click();
 
     // Verify clicking Combat Formation toggles battle-ready 2D weapon stances & preserves village state
     const formationStatus = page.getByTestId('spider-flip-status');
@@ -54,7 +63,7 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await expect(formationStatus).toContainText('COMBAT DRILL');
     await expect(formationStatus).toContainText('Shifts: 1');
     const combatHref = await sanninSprite.getAttribute('href');
-    expect(combatHref).toMatch(/\/ninjas\/01_sannin_(work|ult|q34)\.webp$/);
+    expect(combatHref).toMatch(/\/ninjas\/01_sannin_(work|ult|q34|dash)\.webp$/);
     await expect(page.getByTestId('ninja-vfx-sannin')).toBeVisible();
 
     // Click the central Hokage Leaf Crest directly on the SVG canvas to return to Village Patrol
@@ -168,7 +177,7 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await expect(joninNode).toHaveAttribute('data-ninja-working', 'true');
     await expect(joninNode).toHaveAttribute('data-ninja-pose', 'work');
     const joninHref = await page.getByTestId('ninja-sprite-jonin').getAttribute('href');
-    expect(joninHref).toMatch(/\/ninjas\/06_jonin_(work|ult|q34)\.webp$/);
+    expect(joninHref).toMatch(/\/ninjas\/06_jonin_(work|ult|q34|dash)\.webp$/);
     await expect(page.getByTestId('ninja-vfx-jonin')).toBeVisible();
 
     // Standby ninja (@kage) stays in standing/patrol 2D anime pose

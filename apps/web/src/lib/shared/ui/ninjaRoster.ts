@@ -1,11 +1,11 @@
 /**
- * Canonical 9-ninja squad 2D asset registry, anime frame sequences, depth layers,
+ * Canonical 9-ninja squad 2D asset registry, anime pose frames, depth layers,
  * Konoha Village station map, and route choreography.
  * All sprites live locally under /ninjas/*.webp.
  */
 
 export type WeaponArchetype = 'kunai' | 'shuriken' | 'scroll' | 'katana' | 'seal';
-export type AnimeMotionMode = 'idle' | 'patrol' | 'combat';
+export type AnimeMotionMode = 'idle' | 'run' | 'patrol' | 'jump' | 'combat';
 
 export interface NinjaDepthLayers {
   bg: string;
@@ -21,6 +21,10 @@ export interface NinjaProfile {
   frontSrc: string;
   actionSrc: string;
   walkSrc: string;
+  crouchSrc: string;
+  jumpSrc: string;
+  fallSrc: string;
+  dashSrc: string;
   workSrc: string;
   ultSrc: string;
   vfxSrc: string;
@@ -42,6 +46,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/01_sannin_front.webp',
     actionSrc: '/ninjas/01_sannin_q34.webp',
     walkSrc: '/ninjas/01_sannin_walk.webp',
+    crouchSrc: '/ninjas/01_sannin_crouch.webp',
+    jumpSrc: '/ninjas/01_sannin_jump.webp',
+    fallSrc: '/ninjas/01_sannin_fall.webp',
+    dashSrc: '/ninjas/01_sannin_dash.webp',
     workSrc: '/ninjas/01_sannin_work.webp',
     ultSrc: '/ninjas/01_sannin_ult.webp',
     vfxSrc: '/ninjas/01_sannin_vfx.webp',
@@ -60,6 +68,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/02_genin_front.webp',
     actionSrc: '/ninjas/02_genin_q34.webp',
     walkSrc: '/ninjas/02_genin_walk.webp',
+    crouchSrc: '/ninjas/02_genin_crouch.webp',
+    jumpSrc: '/ninjas/02_genin_jump.webp',
+    fallSrc: '/ninjas/02_genin_fall.webp',
+    dashSrc: '/ninjas/02_genin_dash.webp',
     workSrc: '/ninjas/02_genin_work.webp',
     ultSrc: '/ninjas/02_genin_ult.webp',
     vfxSrc: '/ninjas/02_genin_vfx.webp',
@@ -78,6 +90,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/03_kage_front.webp',
     actionSrc: '/ninjas/03_kage_q34.webp',
     walkSrc: '/ninjas/03_kage_walk.webp',
+    crouchSrc: '/ninjas/03_kage_crouch.webp',
+    jumpSrc: '/ninjas/03_kage_jump.webp',
+    fallSrc: '/ninjas/03_kage_fall.webp',
+    dashSrc: '/ninjas/03_kage_dash.webp',
     workSrc: '/ninjas/03_kage_work.webp',
     ultSrc: '/ninjas/03_kage_ult.webp',
     vfxSrc: '/ninjas/03_kage_vfx.webp',
@@ -101,6 +117,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/04_yamanaka_front.webp',
     actionSrc: '/ninjas/04_yamanaka_q34.webp',
     walkSrc: '/ninjas/04_yamanaka_walk.webp',
+    crouchSrc: '/ninjas/04_yamanaka_crouch.webp',
+    jumpSrc: '/ninjas/04_yamanaka_jump.webp',
+    fallSrc: '/ninjas/04_yamanaka_fall.webp',
+    dashSrc: '/ninjas/04_yamanaka_dash.webp',
     workSrc: '/ninjas/04_yamanaka_work.webp',
     ultSrc: '/ninjas/04_yamanaka_ult.webp',
     vfxSrc: '/ninjas/04_yamanaka_vfx.webp',
@@ -119,6 +139,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/05_chunin_front.webp',
     actionSrc: '/ninjas/05_chunin_q34.webp',
     walkSrc: '/ninjas/05_chunin_walk.webp',
+    crouchSrc: '/ninjas/05_chunin_crouch.webp',
+    jumpSrc: '/ninjas/05_chunin_jump.webp',
+    fallSrc: '/ninjas/05_chunin_fall.webp',
+    dashSrc: '/ninjas/05_chunin_dash.webp',
     workSrc: '/ninjas/05_chunin_work.webp',
     ultSrc: '/ninjas/05_chunin_ult.webp',
     vfxSrc: '/ninjas/05_chunin_vfx.webp',
@@ -137,6 +161,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/06_jonin_front.webp',
     actionSrc: '/ninjas/06_jonin_q34.webp',
     walkSrc: '/ninjas/06_jonin_walk.webp',
+    crouchSrc: '/ninjas/06_jonin_crouch.webp',
+    jumpSrc: '/ninjas/06_jonin_jump.webp',
+    fallSrc: '/ninjas/06_jonin_fall.webp',
+    dashSrc: '/ninjas/06_jonin_dash.webp',
     workSrc: '/ninjas/06_jonin_work.webp',
     ultSrc: '/ninjas/06_jonin_ult.webp',
     vfxSrc: '/ninjas/06_jonin_vfx.webp',
@@ -155,6 +183,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/07_anbu_front.webp',
     actionSrc: '/ninjas/07_anbu_q34.webp',
     walkSrc: '/ninjas/07_anbu_walk.webp',
+    crouchSrc: '/ninjas/07_anbu_crouch.webp',
+    jumpSrc: '/ninjas/07_anbu_jump.webp',
+    fallSrc: '/ninjas/07_anbu_fall.webp',
+    dashSrc: '/ninjas/07_anbu_dash.webp',
     workSrc: '/ninjas/07_anbu_work.webp',
     ultSrc: '/ninjas/07_anbu_ult.webp',
     vfxSrc: '/ninjas/07_anbu_vfx.webp',
@@ -173,6 +205,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/08_tokubetsu_front.webp',
     actionSrc: '/ninjas/08_tokubetsu_q34.webp',
     walkSrc: '/ninjas/08_tokubetsu_walk.webp',
+    crouchSrc: '/ninjas/08_tokubetsu_crouch.webp',
+    jumpSrc: '/ninjas/08_tokubetsu_jump.webp',
+    fallSrc: '/ninjas/08_tokubetsu_fall.webp',
+    dashSrc: '/ninjas/08_tokubetsu_dash.webp',
     workSrc: '/ninjas/08_tokubetsu_work.webp',
     ultSrc: '/ninjas/08_tokubetsu_ult.webp',
     vfxSrc: '/ninjas/08_tokubetsu_vfx.webp',
@@ -191,6 +227,10 @@ export const NINJA_ROSTER: NinjaProfile[] = [
     frontSrc: '/ninjas/09_akatsuki_front.webp',
     actionSrc: '/ninjas/09_akatsuki_q34.webp',
     walkSrc: '/ninjas/09_akatsuki_walk.webp',
+    crouchSrc: '/ninjas/09_akatsuki_crouch.webp',
+    jumpSrc: '/ninjas/09_akatsuki_jump.webp',
+    fallSrc: '/ninjas/09_akatsuki_fall.webp',
+    dashSrc: '/ninjas/09_akatsuki_dash.webp',
     workSrc: '/ninjas/09_akatsuki_work.webp',
     ultSrc: '/ninjas/09_akatsuki_ult.webp',
     vfxSrc: '/ninjas/09_akatsuki_vfx.webp',
@@ -249,20 +289,6 @@ export function getNinjaBySlug(rawSlug: string | null | undefined): NinjaProfile
   if (clean.includes('anbu')) return BY_SLUG.get('anbu') || NINJA_ROSTER[0];
   if (clean.includes('akatsuki')) return BY_SLUG.get('akatsuki') || NINJA_ROSTER[0];
   return BY_SLUG.get(clean) || NINJA_ROSTER[0];
-}
-
-export function getNinjaAnimeFrames(
-  ninja: NinjaProfile | null | undefined,
-  mode: AnimeMotionMode | string = 'idle'
-): string[] {
-  const profile = ninja || NINJA_ROSTER[0];
-  if (mode === 'combat') {
-    return [profile.workSrc, profile.actionSrc, profile.ultSrc, profile.workSrc];
-  }
-  if (mode === 'patrol') {
-    return [profile.frontSrc, profile.walkSrc, profile.actionSrc, profile.walkSrc];
-  }
-  return [profile.frontSrc, profile.actionSrc, profile.frontSrc];
 }
 
 export function getNinjasForRoute(pathname: string | null | undefined): NinjaProfile[] {

@@ -2,7 +2,15 @@
   import { onDestroy } from 'svelte';
   import { T, useTask } from '@threlte/core';
   import * as THREE from 'three';
-  import { getNinjaAnimeFrames, type AnimeMotionMode, type NinjaProfile } from './ninjaRoster.ts';
+  import type { AnimeMotionMode, NinjaProfile } from './ninjaRoster.ts';
+  import {
+    computeContainFit,
+    evaluateNinjaKinematics,
+    normalizeMotionMode,
+    resolveNinjaPoseUrl,
+    smoothstep,
+    type NinjaPoseKey
+  } from './ninjaKinematics.ts';
 
   let {
     ninja,
@@ -10,7 +18,8 @@
     pointerX = 0,
     pointerY = 0,
     reducedMotion = false,
-    accentHex = '#38bdf8'
+    accentHex = '#38bdf8',
+    onPhaseChange = null as ((phase: string) => void) | null
   }: {
     ninja: NinjaProfile;
     mode?: AnimeMotionMode;
@@ -18,44 +27,62 @@
     pointerY?: number;
     reducedMotion?: boolean;
     accentHex?: string;
+    onPhaseChange?: ((phase: string) => void) | null;
   } = $props();
+
+  const CROSSFADE_SEC = 0.2;
+  const ALL_POSE_KEYS: NinjaPoseKey[] = ['front', 'action', 'walk', 'crouch', 'jump', 'fall', 'dash', 'work', 'ult'];
 
   const loader = new THREE.TextureLoader();
   const textureCache = new Map<string, { tex: THREE.Texture; aspect: number }>();
 
-  let activeTex = $state<THREE.Texture | null>(null);
-  let activeAspect = $state(0.75);
+  let currPoseKey = $state<NinjaPoseKey>('front');
+  let currTex = $state<THREE.Texture | null>(null);
+  let currAspect = $state(0.75);
+  let prevTex = $state<THREE.Texture | null>(null);
+  let prevAspect = $state(0.75);
+  let blendAlpha = $state(1);
+
   let vfxTex = $state<THREE.Texture | null>(null);
   let depthBgTex = $state<THREE.Texture | null>(null);
   let depthMidTex = $state<THREE.Texture | null>(null);
   let depthFgTex = $state<THREE.Texture | null>(null);
 
-  // Live 2D anime rig transforms updated inside Threlte useTask
+  // Continuous 60fps 2D anime kinematics state
   let rigPosX = $state(0);
   let rigPosY = $state(0);
+  let rigVx = $state(0);
+  let rigVy = $state(0);
+  let rigFacing = $state(1);
   let rigRotZ = $state(0);
   let rigScaleX = $state(1);
   let rigScaleY = $state(1);
 
   let vfxRotZ = $state(0);
-  let vfxScale = $state(1.9);
-  let vfxOpacity = $state(0.45);
+  let vfxScale = $state(1.7);
+  let vfxOpacity = $state(0.32);
 
-  let shadowScaleX = $state(1);
-  let shadowOpacity = $state(0.32);
+  let shadowScaleX = $state(0.95);
+  let shadowOpacity = $state(0.3);
+  let afterimageOpacity = $state(0);
 
   let sparkGroupRotY = $state(0);
   let sparkGroupPosY = $state(0);
 
   let elapsed = 0;
-  let frameTimer = 0;
-  let frameIndex = $state(0);
+  let blendElapsed = CROSSFADE_SEC;
+  let lastReportedPhase = '';
 
-  const frameUrls = $derived(getNinjaAnimeFrames(ninja, mode));
-  const useDepthRig = $derived(mode === 'idle' && Boolean(ninja.depthLayers && depthBgTex && depthMidTex && depthFgTex));
+  const canonicalMode = $derived(normalizeMotionMode(mode));
+  const useDepthRig = $derived(
+    canonicalMode === 'idle' && Boolean(ninja.depthLayers && depthBgTex && depthMidTex && depthFgTex)
+  );
+
+  const currDims = $derived(computeContainFit(currAspect, 2.42, 1.98));
+  const prevDims = $derived(computeContainFit(prevAspect, 2.42, 1.98));
 
   // Orbiting 2D chakra spark cloud
-  const SPARK_COUNT = 26;
+  const SPARK_COUNT = 28;
   const sparkPositions = new Float32Array(SPARK_COUNT * 3);
   for (let i = 0; i < SPARK_COUNT; i++) {
     const angle = (i / SPARK_COUNT) * Math.PI * 2;
@@ -67,11 +94,11 @@
   const sparkGeometry = new THREE.BufferGeometry();
   sparkGeometry.setAttribute('position', new THREE.BufferAttribute(sparkPositions, 3));
 
-  function loadCachedTexture(url: string, onReady: (tex: THREE.Texture, aspect: number) => void) {
+  function loadCachedTexture(url: string, onReady?: (tex: THREE.Texture, aspect: number) => void) {
     if (!url) return;
     const hit = textureCache.get(url);
     if (hit) {
-      onReady(hit.tex, hit.aspect);
+      if (onReady) onReady(hit.tex, hit.aspect);
       return;
     }
     loader.load(
@@ -84,7 +111,7 @@
         const img = tex.image as { width?: number; height?: number } | undefined;
         const aspect = img && img.width && img.height ? img.width / img.height : 0.75;
         textureCache.set(url, { tex, aspect });
-        onReady(tex, aspect);
+        if (onReady) onReady(tex, aspect);
       },
       undefined,
       (err) => {
@@ -93,26 +120,57 @@
     );
   }
 
-  // Preload all frames for current ninja & mode + VFX + optional depth layers
+  function transitionToPose(nextKey: NinjaPoseKey) {
+    if (nextKey === currPoseKey && currTex) return;
+    const targetUrl = resolveNinjaPoseUrl(ninja, nextKey);
+    const prevSnapshot = currTex;
+    const prevAspectSnapshot = currAspect;
+    currPoseKey = nextKey;
+
+    loadCachedTexture(targetUrl, (tex, aspect) => {
+      // Ignore stale async callbacks if pose already moved on
+      if (currPoseKey !== nextKey) return;
+      if (prevSnapshot && prevSnapshot !== tex && !reducedMotion) {
+        prevTex = prevSnapshot;
+        prevAspect = prevAspectSnapshot;
+        blendElapsed = 0;
+        blendAlpha = 0;
+      } else {
+        prevTex = null;
+        blendElapsed = CROSSFADE_SEC;
+        blendAlpha = 1;
+      }
+      currTex = tex;
+      currAspect = aspect;
+    });
+  }
+
+  // Preload every kinematic pose + VFX + depth layers whenever ninja switches
   $effect(() => {
-    const urls = frameUrls;
-    frameIndex = 0;
-    frameTimer = 0;
-    urls.forEach((url, idx) => {
+    const activeNinja = ninja;
+    const initialKin = evaluateNinjaKinematics(canonicalMode, 0, 0, 0, reducedMotion);
+    elapsed = 0;
+    prevTex = null;
+    blendElapsed = CROSSFADE_SEC;
+    blendAlpha = 1;
+    currPoseKey = initialKin.poseKey;
+
+    for (const key of ALL_POSE_KEYS) {
+      const url = resolveNinjaPoseUrl(activeNinja, key);
       loadCachedTexture(url, (tex, aspect) => {
-        if (idx === frameIndex) {
-          activeTex = tex;
-          activeAspect = aspect;
+        if (key === currPoseKey) {
+          currTex = tex;
+          currAspect = aspect;
         }
       });
-    });
-    loadCachedTexture(ninja.vfxSrc, (tex) => {
+    }
+    loadCachedTexture(activeNinja.vfxSrc, (tex) => {
       vfxTex = tex;
     });
-    if (ninja.depthLayers) {
-      loadCachedTexture(ninja.depthLayers.bg, (tex) => { depthBgTex = tex; });
-      loadCachedTexture(ninja.depthLayers.mid, (tex) => { depthMidTex = tex; });
-      loadCachedTexture(ninja.depthLayers.fg, (tex) => { depthFgTex = tex; });
+    if (activeNinja.depthLayers) {
+      loadCachedTexture(activeNinja.depthLayers.bg, (tex) => { depthBgTex = tex; });
+      loadCachedTexture(activeNinja.depthLayers.mid, (tex) => { depthMidTex = tex; });
+      loadCachedTexture(activeNinja.depthLayers.fg, (tex) => { depthFgTex = tex; });
     } else {
       depthBgTex = null;
       depthMidTex = null;
@@ -120,81 +178,53 @@
     }
   });
 
-  // Sync active sprite texture whenever frameIndex ticks
-  $effect(() => {
-    const url = frameUrls[frameIndex % frameUrls.length] || ninja.frontSrc;
-    loadCachedTexture(url, (tex, aspect) => {
-      activeTex = tex;
-      activeAspect = aspect;
-    });
-  });
-
   useTask((delta) => {
     const dt = Math.min(delta, 0.05);
-    if (reducedMotion) {
-      rigPosX = 0;
-      rigPosY = 0;
-      rigRotZ = 0;
-      rigScaleX = 1;
-      rigScaleY = 1;
-      vfxOpacity = mode === 'combat' ? 0.6 : 0.25;
-      return;
+    if (!reducedMotion) {
+      elapsed += dt;
     }
 
-    elapsed += dt;
-    const frameInterval = mode === 'combat' ? 0.55 : (mode === 'patrol' ? 0.42 : 1.75);
-    frameTimer += dt;
-    if (frameTimer >= frameInterval) {
-      frameTimer = 0;
-      frameIndex = (frameIndex + 1) % frameUrls.length;
+    const kin = evaluateNinjaKinematics(canonicalMode, elapsed, pointerX, pointerY, reducedMotion);
+
+    if (kin.poseKey !== currPoseKey || !currTex) {
+      transitionToPose(kin.poseKey);
     }
 
-    const px = pointerX * 0.14;
-    const py = pointerY * 0.08;
-
-    if (mode === 'combat') {
-      const strikeWave = Math.sin(elapsed * 6.4);
-      const breath = Math.sin(elapsed * 3.8);
-      rigPosX = px + Math.sin(elapsed * 4.8) * 0.09;
-      rigPosY = py + Math.abs(strikeWave) * 0.15;
-      rigRotZ = -px * 0.35 + Math.cos(elapsed * 5.2) * 0.065;
-      rigScaleX = 1.04 + breath * 0.032;
-      rigScaleY = 1.02 - breath * 0.025 + Math.abs(strikeWave) * 0.04;
-      vfxRotZ = elapsed * 1.45;
-      vfxScale = 2.18 + Math.sin(elapsed * 5.4) * 0.18;
-      vfxOpacity = 0.78 + Math.sin(elapsed * 6.0) * 0.16;
-      shadowScaleX = 1.08 - Math.abs(strikeWave) * 0.22;
-      shadowOpacity = 0.36 - Math.abs(strikeWave) * 0.1;
-      sparkGroupRotY = elapsed * 1.9;
-      sparkGroupPosY = Math.sin(elapsed * 4.2) * 0.12;
-    } else if (mode === 'patrol') {
-      const stride = Math.sin(elapsed * 7.2);
-      rigPosX = px + Math.cos(elapsed * 3.6) * 0.11;
-      rigPosY = py + Math.abs(stride) * 0.11;
-      rigRotZ = -px * 0.25 + stride * 0.055;
-      rigScaleX = 1.0 + Math.cos(elapsed * 7.2) * 0.025;
-      rigScaleY = 1.0 - Math.cos(elapsed * 7.2) * 0.02;
-      vfxRotZ = elapsed * 0.55;
-      vfxScale = 1.72 + Math.sin(elapsed * 2.8) * 0.08;
-      vfxOpacity = 0.36;
-      shadowScaleX = 0.96 - Math.abs(stride) * 0.14;
-      shadowOpacity = 0.3;
-      sparkGroupRotY = elapsed * 0.9;
-      sparkGroupPosY = Math.sin(elapsed * 2.4) * 0.07;
+    if (blendElapsed < CROSSFADE_SEC && prevTex) {
+      blendElapsed = Math.min(CROSSFADE_SEC, blendElapsed + dt);
+      blendAlpha = smoothstep(0, 1, blendElapsed / CROSSFADE_SEC);
+      if (blendElapsed >= CROSSFADE_SEC) {
+        prevTex = null;
+        blendAlpha = 1;
+      }
     } else {
-      const breath = Math.sin(elapsed * 2.5);
-      rigPosX = px * 0.8;
-      rigPosY = py * 0.6 + breath * 0.045;
-      rigRotZ = -px * 0.18 + Math.sin(elapsed * 1.35) * 0.018;
-      rigScaleX = 1.0 - breath * 0.014;
-      rigScaleY = 1.0 + breath * 0.022;
-      vfxRotZ = elapsed * 0.32;
-      vfxScale = 1.65 + breath * 0.07;
-      vfxOpacity = 0.26 + (breath + 1) * 0.07;
-      shadowScaleX = 0.92 - breath * 0.05;
-      shadowOpacity = 0.28;
-      sparkGroupRotY = elapsed * 0.45;
-      sparkGroupPosY = breath * 0.05;
+      blendAlpha = 1;
+    }
+
+    rigPosX = kin.x;
+    rigPosY = kin.y;
+    rigVx = kin.vx;
+    rigVy = kin.vy;
+    rigFacing = kin.facing;
+    rigRotZ = kin.rotZ;
+    rigScaleX = kin.scaleX;
+    rigScaleY = kin.scaleY;
+
+    vfxRotZ = kin.vfxRotZ;
+    vfxScale = kin.vfxScale;
+    vfxOpacity = kin.vfxOpacity;
+    shadowScaleX = kin.shadowScaleX;
+    shadowOpacity = kin.shadowOpacity;
+    afterimageOpacity = kin.afterimageOpacity;
+
+    if (!reducedMotion) {
+      sparkGroupRotY += dt * kin.sparkSpeed;
+      sparkGroupPosY = Math.sin(elapsed * 3.1) * 0.1 + kin.y * 0.25;
+    }
+
+    if (kin.phaseLabel !== lastReportedPhase) {
+      lastReportedPhase = kin.phaseLabel;
+      if (onPhaseChange) onPhaseChange(kin.phaseLabel);
     }
   });
 
@@ -203,69 +233,112 @@
     textureCache.forEach(({ tex }) => tex.dispose());
     textureCache.clear();
   });
-
-  const fitDims = $derived.by(() => {
-    const maxW = 2.55;
-    const maxH = 2.05;
-    const ar = Math.max(0.25, Math.min(4, activeAspect || 0.75));
-    if (maxH * ar <= maxW) {
-      return { w: maxH * ar, h: maxH };
-    }
-    return { w: maxW, h: maxW / ar };
-  });
 </script>
 
-<T.PerspectiveCamera makeDefault position={[0, 0.04, 3.85]} fov={38} />
+<T.PerspectiveCamera makeDefault position={[0, 0.08, 4.15]} fov={39} />
 <T.AmbientLight intensity={1.25} />
 
-<!-- Ground Contact Shadow responding to anime jump/breathing height -->
-<T.Mesh position={[rigPosX * 0.55, -1.04, -0.1]} rotation={[-Math.PI / 2, 0, 0]} scale={[shadowScaleX, 0.46, 1]}>
+<!-- Ground Contact Shadow continuously tracking jump height, sprint X, and landing squash -->
+<T.Mesh position={[rigPosX * 0.92, -1.04, -0.1]} rotation={[-Math.PI / 2, 0, 0]} scale={[shadowScaleX, 0.46, 1]}>
   <T.CircleGeometry args={[0.68, 28]} />
   <T.MeshBasicMaterial color="#050811" transparent opacity={shadowOpacity} depthWrite={false} />
 </T.Mesh>
 
-<!-- 2D Combat VFX Aura Plane (06_COMBAT_VFX) behind Ninja -->
+<!-- 2D Combat / Chakra VFX Aura Plane behind Ninja -->
 {#if vfxTex}
-  <T.Mesh position={[rigPosX * 0.4, rigPosY * 0.35 - 0.02, -0.35]} rotation={[0, 0, vfxRotZ]} scale={[vfxScale, vfxScale, 1]}>
+  <T.Mesh position={[rigPosX * 0.65, rigPosY * 0.55 - 0.02, -0.35]} rotation={[0, 0, vfxRotZ]} scale={[vfxScale, vfxScale, 1]}>
     <T.PlaneGeometry args={[1, 1]} />
     <T.MeshBasicMaterial map={vfxTex} transparent opacity={vfxOpacity} depthWrite={false} />
   </T.Mesh>
 {/if}
 
-<!-- Main 2D Anime Character Rig (Real 3-plane 07_DEPTH_LAYERS parallax or Multi-Frame Sprite) -->
+<!-- Velocity-Trailing Anime Motion Afterimages during Sprint, Jump/Fall, and Shadow Dash -->
+{#if !reducedMotion && !useDepthRig && currTex && afterimageOpacity > 0.04}
+  <T.Group
+    position={[rigPosX - rigVx * 0.085, rigPosY - rigVy * 0.055, -0.08]}
+    rotation={[0, 0, rigRotZ * 0.92]}
+    scale={[rigFacing * rigScaleX, rigScaleY, 1]}
+  >
+    <T.Mesh>
+      <T.PlaneGeometry args={[currDims.w, currDims.h]} />
+      <T.MeshBasicMaterial
+        map={currTex}
+        color={accentHex}
+        transparent
+        opacity={afterimageOpacity * 0.52}
+        depthWrite={false}
+      />
+    </T.Mesh>
+  </T.Group>
+  <T.Group
+    position={[rigPosX - rigVx * 0.17, rigPosY - rigVy * 0.11, -0.14]}
+    rotation={[0, 0, rigRotZ * 0.84]}
+    scale={[rigFacing * rigScaleX * 0.98, rigScaleY * 0.98, 1]}
+  >
+    <T.Mesh>
+      <T.PlaneGeometry args={[currDims.w, currDims.h]} />
+      <T.MeshBasicMaterial
+        map={currTex}
+        color={accentHex}
+        transparent
+        opacity={afterimageOpacity * 0.25}
+        depthWrite={false}
+      />
+    </T.Mesh>
+  </T.Group>
+{/if}
+
+<!-- Main 2D Anime Character Rig: Real 3-plane 07_DEPTH_LAYERS parallax (Kage Idle) or Smooth Dual-Plane Cross-Fade Rig -->
 {#if useDepthRig && depthBgTex && depthMidTex && depthFgTex}
-  <T.Group position={[rigPosX, rigPosY, 0]} rotation={[0, 0, rigRotZ]} scale={[rigScaleX, rigScaleY, 1]}>
-    <!-- Background cloak & legs depth layer -->
+  <T.Group position={[rigPosX, rigPosY, 0]} rotation={[0, 0, rigRotZ]} scale={[rigFacing * rigScaleX, rigScaleY, 1]}>
     <T.Mesh position={[-pointerX * 0.09, -pointerY * 0.04, -0.14]}>
-      <T.PlaneGeometry args={[2.1, 2.1]} />
+      <T.PlaneGeometry args={[2.05, 2.05]} />
       <T.MeshBasicMaterial map={depthBgTex} transparent alphaTest={0.02} depthWrite={false} />
     </T.Mesh>
-    <!-- Middle torso & arms depth layer -->
     <T.Mesh position={[0, 0, 0]}>
-      <T.PlaneGeometry args={[2.1, 2.1]} />
+      <T.PlaneGeometry args={[2.05, 2.05]} />
       <T.MeshBasicMaterial map={depthMidTex} transparent alphaTest={0.02} depthWrite={false} />
     </T.Mesh>
-    <!-- Foreground head & hair depth layer -->
     <T.Mesh position={[pointerX * 0.11, pointerY * 0.06, 0.14]}>
-      <T.PlaneGeometry args={[2.1, 2.1]} />
+      <T.PlaneGeometry args={[2.05, 2.05]} />
       <T.MeshBasicMaterial map={depthFgTex} transparent alphaTest={0.02} depthWrite={false} />
     </T.Mesh>
   </T.Group>
-{:else if activeTex}
-  <T.Mesh position={[rigPosX, rigPosY, 0]} rotation={[0, 0, rigRotZ]} scale={[rigScaleX, rigScaleY, 1]}>
-    <T.PlaneGeometry args={[fitDims.w, fitDims.h]} />
-    <T.MeshBasicMaterial map={activeTex} transparent alphaTest={0.02} depthWrite={false} />
-  </T.Mesh>
+{:else}
+  <T.Group position={[rigPosX, rigPosY, 0]} rotation={[0, 0, rigRotZ]} scale={[rigFacing * rigScaleX, rigScaleY, 1]}>
+    {#if prevTex && blendAlpha < 0.995}
+      <T.Mesh position={[0, 0, -0.01]}>
+        <T.PlaneGeometry args={[prevDims.w, prevDims.h]} />
+        <T.MeshBasicMaterial
+          map={prevTex}
+          transparent
+          opacity={1 - blendAlpha}
+          depthWrite={false}
+        />
+      </T.Mesh>
+    {/if}
+    {#if currTex}
+      <T.Mesh position={[0, 0, 0]}>
+        <T.PlaneGeometry args={[currDims.w, currDims.h]} />
+        <T.MeshBasicMaterial
+          map={currTex}
+          transparent
+          opacity={blendAlpha}
+          depthWrite={false}
+        />
+      </T.Mesh>
+    {/if}
+  </T.Group>
 {/if}
 
 <!-- Rising Orbiting Chakra Spark Particles -->
-<T.Group position={[0, sparkGroupPosY, 0.18]} rotation={[0, sparkGroupRotY, 0]}>
+<T.Group position={[rigPosX * 0.4, sparkGroupPosY, 0.18]} rotation={[0, sparkGroupRotY, 0]}>
   <T.Points geometry={sparkGeometry}>
     <T.PointsMaterial
       color={accentHex}
-      size={mode === 'combat' ? 0.075 : 0.048}
+      size={canonicalMode === 'combat' ? 0.075 : (canonicalMode === 'jump' ? 0.062 : 0.048)}
       transparent
-      opacity={mode === 'combat' ? 0.88 : 0.46}
+      opacity={canonicalMode === 'combat' ? 0.88 : (canonicalMode === 'idle' ? 0.44 : 0.68)}
       depthWrite={false}
       sizeAttenuation
     />

@@ -131,7 +131,7 @@ assert.ok(links.some((l) => l.active), 'At least one chakra link must be active 
 // 6. Verify SpiderCanvas uses real 2D ninja sprites & weapons with no abstract spider body primitives
 const canvasSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/SpiderCanvas.svelte'), 'utf8');
 assert.ok(canvasSrc.includes('VillageBackdropSvg') && canvasSrc.includes('WeaponIconSvg'), 'SpiderCanvas must render Konoha Village backdrop and WeaponIconSvg');
-assert.ok(canvasSrc.includes('ninja.workSrc') && canvasSrc.includes('ninja.frontSrc') && canvasSrc.includes('ninja.vfxSrc'), 'SpiderCanvas must swap 2D front/work/vfx ninja sprites');
+assert.ok(canvasSrc.includes('evaluateNinjaKinematics') && canvasSrc.includes('resolveNinjaPoseUrl') && canvasSrc.includes('ninja.vfxSrc'), 'SpiderCanvas must drive 2D ninja sprites via evaluateNinjaKinematics, resolveNinjaPoseUrl, and ninja.vfxSrc');
 assert.ok(!canvasSrc.includes('spider-body-gradient') && !canvasSrc.includes('spider-leg-gradient'), 'Abstract spider body/leg gradients must be removed');
 
 console.log('✅ village_activity: 9x4=36 2D WebP sprites verified, village stations/weapons/fallbacks/DOM contract clean');

@@ -47,7 +47,8 @@
   let patrolPaused = $state(false);
   let activeFocusNodeId = $state('agent:sannin');
   let chakraPhase = $state(0);
-  let animeFrameTick = $state(0);
+  let villageTime = $state(0);
+  let villageMotionMode = $state<'auto' | 'idle' | 'run' | 'jump' | 'combat'>('auto');
 
   const focusX = new Spring(CENTER_X, { stiffness: 0.08, damping: 0.65 });
   const focusY = new Spring(CENTER_Y, { stiffness: 0.08, damping: 0.65 });
@@ -194,13 +195,16 @@
     loadActivity();
     const pollTimer = setInterval(loadActivity, POLL_MS);
     const patrolTimer = setInterval(stepVillageFocus, 3200);
-    const animeTimer = setInterval(() => {
-      if (!reducedMotion) animeFrameTick += 1;
-    }, 850);
 
     let animFrame: number;
-    function tickPhase() {
-      if (!reducedMotion && !patrolPaused) chakraPhase += 0.035;
+    let lastTs = typeof performance !== 'undefined' ? performance.now() : 0;
+    function tickPhase(now: number) {
+      const dt = lastTs > 0 ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) : 0.016;
+      lastTs = now;
+      if (!reducedMotion && viewMode === 'spider') {
+        villageTime += dt;
+        if (!patrolPaused) chakraPhase += dt * 2.1;
+      }
       animFrame = requestAnimationFrame(tickPhase);
     }
     animFrame = requestAnimationFrame(tickPhase);
@@ -227,7 +231,6 @@
       stopReduced();
       clearInterval(pollTimer);
       clearInterval(patrolTimer);
-      clearInterval(animeTimer);
       if (animFrame) cancelAnimationFrame(animFrame);
       if (eventSource) eventSource.close();
     };
@@ -327,6 +330,22 @@
             </select>
           </div>
           <div class="flex flex-wrap items-center gap-1.5">
+            <div class="inline-flex items-center gap-0.5 rounded-[5px] border p-0.5 theme-bg-surface" style="border-color: var(--color-border);">
+              {#each [
+                { id: 'auto' as const, label: 'Auto' },
+                { id: 'run' as const, label: 'Run' },
+                { id: 'jump' as const, label: 'Jump' },
+                { id: 'combat' as const, label: 'Dash' }
+              ] as motionTab (motionTab.id)}
+                <button
+                  type="button"
+                  onclick={() => { villageMotionMode = motionTab.id; }}
+                  data-testid="village-motion-{motionTab.id}"
+                  class="px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold transition-colors cursor-pointer {villageMotionMode === motionTab.id ? 'text-white' : ''}"
+                  style={villageMotionMode === motionTab.id ? 'background: var(--theme-4gradient);' : 'color: var(--color-text-muted);'}
+                >{motionTab.label}</button>
+              {/each}
+            </div>
             {#if isDisconnected}
               <span class="px-2 py-0.5 rounded-[4px] border text-[10px] font-mono font-bold uppercase" style="border-color: var(--theme-warning, #f59e0b); color: var(--theme-warning, #f59e0b);">Reconnecting…</span>
             {/if}
@@ -363,7 +382,8 @@
             {panY}
             {isPanning}
             {spiderFlipped}
-            {animeFrameTick}
+            {villageTime}
+            {villageMotionMode}
             spiderScaleVal={sealScale.current}
             spiderFlipAngleVal={sealAngle.current}
             onWheel={handleWheel}
@@ -422,12 +442,14 @@
       {reducedMotion}
       {spiderFlipped}
       {spiderFlipCount}
-      {animeFrameTick}
+      {villageTime}
+      {villageMotionMode}
       spiderScaleVal={sealScale.current}
       spiderFlipAngleVal={sealAngle.current}
       {lastUpdated}
       {formatRelativeTime}
       onSetFilterType={(t: string) => { filterType = t; }}
+      onSetVillageMotionMode={(m: 'auto' | 'idle' | 'run' | 'jump' | 'combat') => { villageMotionMode = m; }}
       onTriggerSpiderFlip={triggerSpiderFlip}
       onZoomIn={zoomIn}
       onZoomOut={zoomOut}

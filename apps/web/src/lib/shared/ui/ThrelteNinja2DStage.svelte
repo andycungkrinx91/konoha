@@ -5,6 +5,7 @@
   import { observeReducedMotion } from '#lib/shared/motion/index.ts';
   import { themeState } from '#lib/state/themeState.svelte.ts';
   import { getNinjaBySlug, type AnimeMotionMode, type NinjaProfile } from './ninjaRoster.ts';
+  import { normalizeMotionMode } from './ninjaKinematics.ts';
   import ThrelteNinja2DScene from './ThrelteNinja2DScene.svelte';
 
   let {
@@ -23,6 +24,13 @@
     onModeChange?: ((m: AnimeMotionMode) => void) | null;
   } = $props();
 
+  const MOTION_TABS: Array<{ id: 'idle' | 'run' | 'jump' | 'combat'; label: string }> = [
+    { id: 'idle', label: 'Idle' },
+    { id: 'run', label: 'Run' },
+    { id: 'jump', label: 'Jump' },
+    { id: 'combat', label: 'Dash' }
+  ];
+
   let internalMode = $state<AnimeMotionMode>('idle');
   let manualOverride = $state(false);
   let reducedMotion = $state(false);
@@ -30,6 +38,7 @@
   let pointerY = $state(0);
   let mounted = $state(false);
   let webglAvailable = $state(true);
+  let livePhase = $state('Breathing');
 
   $effect(() => {
     if (!manualOverride) {
@@ -44,10 +53,21 @@
     }
   });
 
-  const activeMode = $derived<AnimeMotionMode>(manualOverride ? internalMode : mode);
+  const activeMode = $derived<'idle' | 'run' | 'jump' | 'combat'>(
+    normalizeMotionMode(manualOverride ? internalMode : mode)
+  );
   const accentHex = $derived(themeState.currentRasengan?.[1] || '#38bdf8');
+  const fallbackSpriteSrc = $derived(
+    activeMode === 'combat'
+      ? ninja.workSrc
+      : activeMode === 'jump'
+        ? ninja.jumpSrc
+        : activeMode === 'run'
+          ? ninja.walkSrc
+          : ninja.frontSrc
+  );
 
-  function selectMode(next: AnimeMotionMode) {
+  function selectMode(next: 'idle' | 'run' | 'jump' | 'combat') {
     manualOverride = true;
     internalMode = next;
     if (onModeChange) onModeChange(next);
@@ -87,6 +107,7 @@
   data-testid="threlte-ninja-2d-stage"
   data-ninja-id={ninja.id}
   data-threlte-mode={activeMode}
+  data-threlte-phase={livePhase}
   onpointermove={handlePointerMove}
   onpointerleave={handlePointerLeave}
 >
@@ -106,13 +127,14 @@
           {pointerY}
           {reducedMotion}
           {accentHex}
+          onPhaseChange={(phase) => { livePhase = phase; }}
         />
       </Canvas>
     </div>
   {:else}
     <div class="relative z-10 w-full h-full flex items-center justify-center p-2">
       <img
-        src={activeMode === 'combat' ? ninja.workSrc : (activeMode === 'patrol' ? ninja.walkSrc : ninja.frontSrc)}
+        src={fallbackSpriteSrc}
         alt="{ninja.name} 2D anime character"
         class="h-full w-auto object-contain ninja-float-kinetic drop-shadow-[0_8px_14px_rgba(0,0,0,0.4)]"
       />
@@ -121,17 +143,13 @@
 
   {#if !compact}
     <div class="absolute top-2 left-2 z-20 px-2 py-0.5 rounded-[5px] border text-[9.5px] font-mono font-bold uppercase tracking-wider glass-frost" style="border-color: var(--color-border); color: var(--color-primary);">
-      Threlte 2D · {activeMode}
+      Threlte 2D · {activeMode} · {livePhase}
     </div>
   {/if}
 
   {#if showControls}
     <div class="absolute bottom-2 inset-x-2 z-20 flex items-center justify-center gap-1">
-      {#each [
-        { id: 'idle' as AnimeMotionMode, label: 'Idle' },
-        { id: 'patrol' as AnimeMotionMode, label: 'Patrol' },
-        { id: 'combat' as AnimeMotionMode, label: 'Combat' }
-      ] as tab}
+      {#each MOTION_TABS as tab (tab.id)}
         <button
           type="button"
           onclick={() => selectMode(tab.id)}
