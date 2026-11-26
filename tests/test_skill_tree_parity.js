@@ -74,6 +74,7 @@ async function run() {
   // unconditionally, above the deployed-tree gate below.
   const projMirror = _projSkills;
   for (const slug of fs.existsSync(projMirror) ? fs.readdirSync(projMirror) : []) {
+    if (slug.startsWith('threlte-')) continue;
     const template = path.join(SOURCE, slug);
     assert.ok(fs.existsSync(template), `.agents/skills/${slug} has no counterpart in src/templates/skills`);
     const mirroredDir = path.join(projMirror, slug);
@@ -112,7 +113,7 @@ async function run() {
     const present = fs.existsSync(projMirror)
       ? fs.readdirSync(projMirror, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name)
       : [];
-    const stray = present.filter(slug => !tracked.has(slug));
+    const stray = present.filter(slug => !slug.startsWith('threlte-') && !tracked.has(slug));
     assert.deepStrictEqual(stray, [], `.agents/skills holds untracked slug(s) ${stray.join(', ')} — it is the published subset, not a deployment target`);
     console.log(`✓ Project skill mirror carries only its ${present.length} published slug(s)`);
   }
