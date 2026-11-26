@@ -225,59 +225,53 @@ function getTask(id: string | null | undefined, dbPath: DbOrPath = null, scope: 
   }
 }
 
-function _applyReconcileUpdates(conn: Database, staleRows: Record<string, unknown>[], maxAgeMs: number): string[] {
+function _statusContract(taskId: string, row: Record<string, unknown>, status: string, evidence: Record<string, unknown>): contractStore.RecordContractInput {
+  return { task_id: taskId, session_id: String(row.session_id || ''), client: String(row.client || ''), record_type: `status_${status}`, payload: { status, evidence } };
+}
+
+function _applyReconcileUpdates(conn: Database, staleRows: Record<string, unknown>[], maxAgeMs: number): contractStore.RecordContractInput[] {
   const now = new Date().toISOString();
-  const updateStmt = conn.prepare(`
-    UPDATE sdlc_tasks SET status = 'timed_out', evidence = ?, updated_at = ? WHERE id = ?
-  `);
-  const reconciledIds: string[] = [];
+  const updateStmt = conn.prepare(`UPDATE sdlc_tasks SET status = 'timed_out', evidence = ?, updated_at = ? WHERE id = ?`);
+  const contractEvents: contractStore.RecordContractInput[] = [];
   for (const row of staleRows) {
     const ev = safeJsonParse(row.evidence, {});
-    ev.reconciliation = {
-      previous_status: row.status,
-      reconciled_at: now,
-      reason: `Task lease expired (inactivity > ${Math.round(maxAgeMs / 60000)}m)`,
-      last_heartbeat_at: row.updated_at
-    };
+    ev.reconciliation = { previous_status: row.status, reconciled_at: now, reason: `Task lease expired (inactivity > ${Math.round(maxAgeMs / 60000)}m)`, last_heartbeat_at: row.updated_at };
     const rowId = String(row.id);
     updateStmt.run(JSON.stringify(ev), now, rowId);
-    reconciledIds.push(rowId);
+    contractEvents.push(_statusContract(rowId, row, 'timed_out', ev));
   }
-  return reconciledIds;
+  return contractEvents;
 }
 
 const HUMAN_GATED_STATUSES = Object.freeze(['pending_plan_approval', 'pending_human_signoff']);
 const LEASE_STATUSES = Object.freeze(['in_progress', 'remediating']);
 
-function reconcileStaleTasks(
-  options: { maxAgeMs?: number } | number = {},
-  dbPath: DbOrPath = null
-): { reconciled_count: number; reconciled_ids: string[] } {
+function reconcileStaleTasks(options: { maxAgeMs?: number } | number = {}, dbPath: DbOrPath = null): { reconciled_count: number; reconciled_ids: string[] } {
   const maxAgeMs = typeof options === 'number' ? options : (options.maxAgeMs || 30 * 60 * 1000);
   const conn = getDbConn(dbPath);
+  let contractEvents: contractStore.RecordContractInput[] = [];
   try {
     const cutoff = new Date(Date.now() - maxAgeMs).toISOString();
-    const candidateRows = conn.prepare(`
-      SELECT id, status, evidence, updated_at FROM sdlc_tasks
-      WHERE status IN (${LEASE_STATUSES.map(() => '?').join(', ')})
-    `).all(...LEASE_STATUSES);
-
+    const candidateRows = conn.prepare(
+      `SELECT id, status, evidence, updated_at, session_id, client FROM sdlc_tasks WHERE status IN (${LEASE_STATUSES.map(() => '?').join(', ')})`
+    ).all(...LEASE_STATUSES);
     const claimable = candidateRows.filter((row) => {
       if (HUMAN_GATED_STATUSES.includes(String(row.status))) return false;
       const ev = safeJsonParse(row.evidence, {});
       const heartbeat = typeof ev.last_heartbeat_at === 'string' && ev.last_heartbeat_at ? ev.last_heartbeat_at : String(row.updated_at || '');
       return heartbeat < cutoff;
     });
-
-    const reconciledIds = claimable.length > 0 ? _applyReconcileUpdates(conn, claimable, maxAgeMs) : [];
-    return { reconciled_count: reconciledIds.length, reconciled_ids: reconciledIds };
+    if (claimable.length > 0) contractEvents = _applyReconcileUpdates(conn, claimable, maxAgeMs);
   } finally {
     try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
   }
+  for (const event of contractEvents) contractStore.recordContract(event, dbPath);
+  return { reconciled_count: contractEvents.length, reconciled_ids: contractEvents.map((e) => e.task_id) };
 }
 
 function restartTask(taskId: string, options: { status?: string } = {}, dbPath: DbOrPath = null): SdlcTaskRecord | null {
   const conn = getDbConn(dbPath);
+  let contractInput: contractStore.RecordContractInput | null = null;
   try {
     const task = conn.prepare('SELECT * FROM sdlc_tasks WHERE id = ?').get(taskId);
     if (!task) return null;
@@ -286,16 +280,13 @@ function restartTask(taskId: string, options: { status?: string } = {}, dbPath: 
     ev.restarts = (Number(ev.restarts) || 0) + 1;
     ev.last_restart_at = now;
     const newStatus = options.status || 'in_progress';
-    conn.prepare('UPDATE sdlc_tasks SET status = ?, evidence = ?, updated_at = ? WHERE id = ?').run(
-      newStatus,
-      JSON.stringify(ev),
-      now,
-      taskId
-    );
-    return getTask(taskId, dbPath);
+    conn.prepare('UPDATE sdlc_tasks SET status = ?, evidence = ?, updated_at = ? WHERE id = ?').run(newStatus, JSON.stringify(ev), now, taskId);
+    contractInput = _statusContract(taskId, task, newStatus, ev);
   } finally {
-    try { conn.close(); } catch (_) { /* ignore */ }
+    try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
   }
+  if (contractInput) contractStore.recordContract(contractInput, dbPath);
+  return getTask(taskId, dbPath);
 }
 
 function listTasks(

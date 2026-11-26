@@ -114,6 +114,12 @@ async function run() {
     assert.strictEqual(staleTask.evidence.reconciliation.previous_status, 'in_progress');
     assert.ok(staleTask.evidence.reconciliation.reason.includes('lease expired'));
 
+    const reconciledContracts = sdlcManager.getContracts('task-stale-1', taskDbPath);
+    const timeoutContract = reconciledContracts.find((c) => c.record_type === 'status_timed_out');
+    assert.ok(timeoutContract, 'reconcileStaleTasks must persist status_timed_out contract in sdlc_contracts');
+    assert.strictEqual(timeoutContract.payload.status, 'timed_out');
+    assert.ok(timeoutContract.payload.evidence && timeoutContract.payload.evidence.reconciliation);
+
     // Verify active task remained in_progress
     const activeTask = sdlcManager.getTask('task-active-1', taskDbPath);
     assert.strictEqual(activeTask.status, 'in_progress', 'Active task must NOT be reset');
@@ -127,6 +133,13 @@ async function run() {
     assert.strictEqual(restarted.status, 'in_progress', 'Restarted task status must be in_progress');
     assert.strictEqual(restarted.evidence.restarts, 1, 'Restart counter must increment');
     assert.ok(restarted.evidence.last_restart_at, 'last_restart_at must be recorded');
+
+    const restartedContracts = sdlcManager.getContracts('task-stale-1', taskDbPath);
+    const restartContract = restartedContracts.find((c) => c.record_type === 'status_in_progress');
+    assert.ok(restartContract, 'restartTask must persist status_in_progress contract in sdlc_contracts');
+    assert.strictEqual(restartContract.payload.status, 'in_progress');
+    assert.strictEqual(restartContract.payload.evidence.restarts, 1);
+    assert.strictEqual(sdlcManager.restartTask('task-does-not-exist', { status: 'in_progress' }, taskDbPath), null);
 
     // Only src/db_schema.js may write PRAGMA user_version. A second writer is how
     // the app version (2218) leaked into the schema version.

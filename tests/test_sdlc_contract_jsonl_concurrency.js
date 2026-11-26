@@ -193,6 +193,34 @@ async function runSuite() {
   assert.ok(resumedTask, 'Resuming task must succeed');
   assert.ok(resumedTask.evidence && resumedTask.evidence.resumed_at, 'Resumed task must have updated heartbeat');
 
+  // Verify stale lease reconciliation and restart emit scoped contract records
+  const staleScopedId = 'task_stale_scoped_a';
+  sdlc.createTask({
+    id: staleScopedId,
+    description: 'Scoped stale task for reconciliation contract test',
+    status: 'in_progress',
+    project_path: workspace,
+    session_id: sessA,
+    client: 'antigravity'
+  });
+  const staleDb = db.getConnection();
+  staleDb.prepare('UPDATE sdlc_tasks SET updated_at = ? WHERE id = ?').run(new Date(Date.now() - 45 * 60 * 1000).toISOString(), staleScopedId);
+  staleDb.close();
+
+  const recon = sdlc.reconcileStaleTasks({ maxAgeMs: 30 * 60 * 1000 });
+  assert.ok(recon.reconciled_ids.includes(staleScopedId), 'Scoped stale task must be reconciled');
+  const reconContract = sdlc.getContracts(staleScopedId).find((c) => c.record_type === 'status_timed_out');
+  assert.ok(reconContract, 'reconcileStaleTasks must write status_timed_out contract');
+  assert.strictEqual(reconContract.session_id, sessA);
+  assert.strictEqual(reconContract.client, 'antigravity');
+
+  const restartedScoped = sdlc.restartTask(staleScopedId, { status: 'in_progress' });
+  assert.ok(restartedScoped && restartedScoped.status === 'in_progress');
+  const restartContract = sdlc.getContracts(staleScopedId).find((c) => c.record_type === 'status_in_progress');
+  assert.ok(restartContract, 'restartTask must write status_in_progress contract');
+  assert.strictEqual(restartContract.session_id, sessA);
+  assert.strictEqual(restartContract.client, 'antigravity');
+
   console.log('test_sdlc_contract_jsonl_concurrency: ALL TESTS PASSED ✓');
 }
 
