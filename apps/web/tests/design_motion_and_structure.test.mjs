@@ -136,7 +136,7 @@ for (const featureRel of [
 }
 const activitySrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AgentActivity.svelte'), 'utf8');
 assert.ok(activitySrc.includes('items-stretch') && !activitySrc.includes('gap-6 items-start'), 'AgentActivity split grid must stretch columns to equal height');
-assert.ok(tokensCss.includes('--content-max-width: 80rem') && layoutSrc.includes('console-content-container') && layoutSrc.includes('isCustomLayoutRoute'), 'Layout must keep 80rem console container with explicit custom opt-out routes');
+assert.ok(tokensCss.includes('--content-max-width: 100%') && !tokensCss.includes('--content-max-width: 80rem') && layoutSrc.includes('console-content-container') && layoutSrc.includes('isCustomLayoutRoute'), 'Layout must use full-width 100% desktop console container with explicit custom opt-out routes');
 
 // Zero hidden/empty catch blocks in audited SSE/3D/Docs/Layout components
 const hasEmptyCatch = (src) => /\bcatch\s*(?:\([^)]*\))?\s*\{\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/)?\s*\}/.test(src);

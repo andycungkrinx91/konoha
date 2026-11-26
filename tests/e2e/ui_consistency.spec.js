@@ -23,7 +23,7 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
     await loginAndUnlock(page);
   });
 
-  test('All standard console pages share authoritative max-width and center alignment', async ({ page }) => {
+  test('All standard console pages fill full available desktop width beside the left navigation rail', async ({ page }) => {
     test.setTimeout(120000);
     await page.setViewportSize({ width: 1920, height: 1080 });
 
@@ -35,23 +35,30 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
         const container = document.querySelector('.console-content-container');
         const main = document.querySelector('main');
         const leftNav = document.querySelector('[data-testid="konoha-desktop-left-nav"]');
-        if (!container) return null;
+        if (!container || !main) return null;
         const rect = container.getBoundingClientRect();
         const style = window.getComputedStyle(container);
-        const mainRect = main?.getBoundingClientRect();
+        const mainRect = main.getBoundingClientRect();
         const navRect = leftNav?.getBoundingClientRect();
         return {
           width: Math.round(rect.width),
+          mainWidth: Math.round(mainRect.width),
           left: Math.round(rect.left),
+          mainLeft: Math.round(mainRect.left),
           maxWidth: style.maxWidth,
-          navOnLeft: Boolean(mainRect && navRect && navRect.right <= mainRect.left + 2)
+          paddingLeft: style.paddingLeft,
+          paddingRight: style.paddingRight,
+          navOnLeft: Boolean(navRect && navRect.right <= mainRect.left + 2)
         };
       });
 
       expect(metrics, `Route ${route} must have .console-content-container`).not.toBeNull();
-      expect(metrics.width, `Route ${route} container width`).toBe(1280);
-      expect(metrics.maxWidth, `Route ${route} max-width`).toBe('1280px');
-      expect(metrics.left, `Route ${route} container left offset (centered right of 256px left nav)`).toBe(448);
+      expect(metrics.width, `Route ${route} container width must fill main desktop workspace`).toBeGreaterThanOrEqual(1600);
+      expect(Math.abs(metrics.width - metrics.mainWidth), `Route ${route} container width must match main pane`).toBeLessThanOrEqual(2);
+      expect(Math.abs(metrics.left - metrics.mainLeft), `Route ${route} container left must align with main pane`).toBeLessThanOrEqual(2);
+      expect(metrics.maxWidth, `Route ${route} max-width`).toBe('100%');
+      expect(metrics.paddingLeft, `Route ${route} desktop left gutter`).toBe('32px');
+      expect(metrics.paddingRight, `Route ${route} desktop right gutter`).toBe('32px');
       expect(metrics.navOnLeft, `Route ${route} desktop navigation rail must sit on the left`).toBe(true);
     }
   });

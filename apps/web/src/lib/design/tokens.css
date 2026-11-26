@@ -1,7 +1,7 @@
 /* Atmosphere-inspired Tactile Soft-Clay Design System + Konoha 4-Color Gradient Tokens */
 
 :root {
-  --content-max-width: 80rem;
+  --content-max-width: 100%;
   --content-gutter: 2rem;
   --content-gutter-mobile: 1rem;
   --am-page-gap: 1.5rem;
@@ -326,7 +326,7 @@ a:focus-visible,
 
 /* Authoritative Console Content Container */
 .console-content-container {
-  max-width: var(--content-max-width, 80rem);
+  max-width: var(--content-max-width, 100%);
   width: 100%;
   margin-left: auto;
   margin-right: auto;
