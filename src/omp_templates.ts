@@ -74,7 +74,7 @@ export function buildOmpWorkflowAddendum(): string {
   return `
 ## Konoha Workflow Mandate (OMP) — MANDATORY
 
-- **OMP Auto-Enable & Auto-Use Mandate**: OMP uses the Konoha MCP tools (\`konoha.find_skill\`, \`konoha.get_skill\`, \`konoha.code_search\`) as its primary execution tools on every new or resumed session.
+- **OMP Auto-Enable & Auto-Use Mandate**: OMP uses the Konoha MCP tools (\`konoha.find_skill\`, \`konoha.get_skill\`, \`konoha.code_search\`) as its primary execution tools within active \`/konoha\` or \`/@<ninja>\` sessions (including resume).
 - **Advisor Preservation**: OMP's advisor review (\`reviewMode: agent-end\`) runs after every Konoha workflow, subagent delegation, and Kage gate. Never abort a turn early or bypass it.
 - **Route through the village, never free-run**: for any non-trivial task, start from \`konoha.sannin\` (triage + \`get_resolved_task_dir\`), then explore with \`genin\`, plan with \`kage\`, execute with \`jonin\`/\`anbu\`/\`chunin\`, document with \`tokubetsu-jonin\`, review with \`kage\`. Do NOT decompose and execute multi-step engineering work yourself.
 - **Step 0: Classify request — ALWAYS FIRST (Branch A vs Branch B)**:

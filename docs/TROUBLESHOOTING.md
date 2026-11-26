@@ -540,7 +540,7 @@ chmod 644 ~/.konoha/konoha.db
 ### 🚫 Resumed sessions stop using the Konoha workflow (`fixed in v2.0.0-beta.7`)
 
 - **Cause**: Contracts/rules are injected at session **start**; on `--resume`/`--continue` the existing conversation history dominated and nothing re-engaged the Konoha workflow mechanically.
-- **Fix**: Claude Code now runs the Konoha **workflow reminder** on `UserPromptSubmit` (every prompt, all sessions) and on `SessionStart` with matcher `resume|compact|clear`. Pi/Codex re-read the deployed `AGENTS.md` (contract + Workflow Mandate) on every startup; Cursor's `konoha.mdc` uses `alwaysApply: true`; Antigravity's per-prompt `prompt_hook` emits structured workflow reminders without writing any session files.
+- **Fix**: Claude Code runs the Konoha **workflow reminder** on `UserPromptSubmit` and `SessionStart` (`resume|compact|clear`), gated by `hook-base` so it activates for `/konoha` / `/@<ninja>` invocations and stays sticky across subsequent turns and resumed sessions while passing non-Konoha prompts through untouched. Pi/Codex re-read the deployed `AGENTS.md` (contract + Workflow Mandate) on startup; Cursor's `konoha.mdc` uses `alwaysApply: true`; Antigravity's per-prompt `prompt_hook` emits scoped workflow reminders without writing session files.
 - **If it persists**: re-run `konoha init --client=claude` (or `konoha init --client=all`), fully restart the client, and confirm `~/.claude/settings.json` contains a `UserPromptSubmit` entry with `workflow_reminder.js`. Hooks re-arm it.
 
 ---

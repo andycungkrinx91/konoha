@@ -118,35 +118,100 @@ function brainDirFromTranscript(transcriptPath: string | null | undefined): stri
   return path.dirname(sysDir);
 }
 
-const KONOHA_COMMAND_PREFIX_RE = /(?:^|\s|>)(\/(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)\b|@(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)\b)/i;
+function extractUserPromptText(raw: string): string {
+  if (!raw || typeof raw !== 'string') return '';
+  const msgMatch = raw.match(/---\s*message\s*---\s*([\s\S]*?)(?:<\/USER_REQUEST>|$)/i);
+  let extracted = msgMatch && msgMatch[1] ? msgMatch[1].trim() : '';
+  if (!extracted) {
+    const reqMatch = raw.match(/<USER_REQUEST>([\s\S]*?)<\/USER_REQUEST>/i);
+    extracted = reqMatch && reqMatch[1] ? reqMatch[1].trim() : raw.trim();
+  }
+  while (/^<([a-zA-Z0-9_-]+)(?:\s[^>]*)?>[\s\S]*?<\/\1>\s*/.test(extracted)) {
+    extracted = extracted.replace(/^<([a-zA-Z0-9_-]+)(?:\s[^>]*)?>[\s\S]*?<\/\1>\s*/, '').trim();
+  }
+  return extracted;
+}
+
+const STRICT_KONOHA_INVOCATION_RE = /^\s*(?:>\s*)?(\/(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)|\/?@(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka))(?=$|[\s:,!?.])/i;
+
+const KONOHA_COMMAND_PREFIX_RE = STRICT_KONOHA_INVOCATION_RE;
 
 function isKonohaInvocationPrompt(promptText: unknown): boolean {
   if (!promptText || typeof promptText !== 'string') return false;
-  return KONOHA_COMMAND_PREFIX_RE.test(promptText.trim());
+  const clean = extractUserPromptText(promptText);
+  return STRICT_KONOHA_INVOCATION_RE.test(clean);
+}
+
+function _extractRowText(rawContent: unknown): string {
+  if (typeof rawContent === 'string') return rawContent;
+  if (Array.isArray(rawContent)) {
+    return rawContent
+      .map((part) => {
+        if (typeof part === 'string') return part;
+        if (part && typeof part === 'object') {
+          const obj = part as Record<string, unknown>;
+          return typeof obj.text === 'string' ? obj.text : (typeof obj.content === 'string' ? obj.content : '');
+        }
+        return '';
+      })
+      .filter(Boolean)
+      .join('\n');
+  }
+  return '';
+}
+
+function _isKonohaTranscriptLine(line: string): boolean {
+  if (!line.trim()) return false;
+  let row: Record<string, unknown>;
+  try {
+    row = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return false;
+  }
+  if (!row || typeof row !== 'object') return false;
+  const msgObj = row.message && typeof row.message === 'object' ? (row.message as Record<string, unknown>) : null;
+  const isUserRow = (
+    row.type === 'USER_INPUT' ||
+    row.type === 'user' ||
+    row.role === 'user' ||
+    Boolean(msgObj && msgObj.role === 'user')
+  );
+  if (!isUserRow || row.isMeta === true) return false;
+  if (row.source && row.source !== 'USER_EXPLICIT' && row.source !== 'user') return false;
+  const content = _extractRowText(row.content ?? row.text ?? (msgObj ? msgObj.content : ''));
+  return Boolean(content && isKonohaInvocationPrompt(content));
+}
+
+function _transcriptHasKonohaInvocation(transcriptPath: string): boolean {
+  const fullPath = transcriptPath.endsWith('transcript.jsonl')
+    ? transcriptPath.replace(/transcript\.jsonl$/, 'transcript_full.jsonl')
+    : transcriptPath;
+  const targetPath = fs.existsSync(fullPath) ? fullPath : transcriptPath;
+  if (!fs.existsSync(targetPath)) return false;
+  try {
+    const lines = fs.readFileSync(targetPath, 'utf-8').split('\n');
+    return lines.some(_isKonohaTranscriptLine);
+  } catch {
+    return false;
+  }
 }
 
 function isKonohaSessionActive(contextOrPath: HookSessionContext | string | null = null): boolean {
   if (process.env.KONOHA_MANAGED_CONTEXT === '1' || process.env.KONOHA_TASK_ID || process.env.KONOHA_ACTIVE_SESSION === '1') {
     return true;
   }
-  const transcriptPath = typeof contextOrPath === 'string'
-    ? contextOrPath
-    : (contextOrPath && (contextOrPath.transcriptPath || contextOrPath.transcript_path));
-  if (transcriptPath && fs.existsSync(transcriptPath)) {
-    try {
-      const raw = fs.readFileSync(transcriptPath, 'utf-8');
-      if (KONOHA_COMMAND_PREFIX_RE.test(raw) || raw.includes('task_mw') || raw.includes('sannin') || raw.includes('konoha.')) {
-        return true;
-      }
-    } catch { /* ignore */ }
-  }
   const promptText = contextOrPath && typeof contextOrPath === 'object'
-    ? (contextOrPath.prompt || contextOrPath.user_prompt || contextOrPath.content || contextOrPath.message)
+    ? (contextOrPath.prompt || contextOrPath.user_prompt || (contextOrPath as Record<string, unknown>).userPrompt || contextOrPath.content || contextOrPath.message || (contextOrPath as Record<string, unknown>).lastUserInput)
     : undefined;
   if (typeof promptText === 'string' && isKonohaInvocationPrompt(promptText)) {
     return true;
   }
-  return false;
+  const transcriptPath = typeof contextOrPath === 'string'
+    ? contextOrPath
+    : (contextOrPath && (contextOrPath.transcriptPath || contextOrPath.transcript_path));
+  return typeof transcriptPath === 'string' && transcriptPath.length > 0
+    ? _transcriptHasKonohaInvocation(transcriptPath)
+    : false;
 }
 
 const TRUSTED_KONOHA_TASK_FILE_RE = /(?:^|\/)(?:\.konoha\/tmp|konoha-tmp)\/([a-zA-Z0-9_-]{1,32})\/([a-zA-Z0-9._-]{1,64})\/([a-zA-Z0-9._-]{1,96})\/scratch\/tasks\/([a-zA-Z0-9._-]{1,96})\/(walkthrough_todos\.json|status\.json|walkthrough\.md|compact_checkpoint\.json|plan\.md|final_report\.md)$/;

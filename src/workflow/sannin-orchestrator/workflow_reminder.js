@@ -9,13 +9,32 @@
  *  - Command Code (SessionStart): prints the JSON envelope with
  *    `additionalContext` (detected via COMMANDCODE_HOOK_EVENT=SessionStart).
  *
- * The reminder re-engages the Konoha workflow on EVERY prompt and on
- * resumed/compacted/cleared sessions, where the original contract would
- * otherwise be buried in history or compacted away.
+ * The reminder re-engages the Konoha workflow ONLY inside active `/konoha`
+ * or `/<subagent-name>` sessions (including resumed/compacted/cleared turns),
+ * leaving normal non-Konoha prompts unintercepted.
  */
 
 
 const fs = require('fs');
+
+function loadHookBase() {
+  const candidates = [
+    './dist/hook-base',
+    '../../../dist/hook-base',
+    './hook-base',
+    '../../hook-base'
+  ];
+  for (const candidate of candidates) {
+    try {
+      return require(candidate);
+    } catch (err) {
+      const msg = err && err.message ? String(err.message) : '';
+      const isMissing = err && (err.code === 'MODULE_NOT_FOUND' || msg.includes('Compiled TypeScript output is missing'));
+      if (!isMissing) throw err;
+    }
+  }
+  return null;
+}
 
 const REMINDER = [
   '[konoha] Scoped Workflow Contract (active when invoked via `/konoha <prompt>` or `/<subagent-name> <prompt>`):',
@@ -28,23 +47,25 @@ const REMINDER = [
   'completion requires kage review (confidence >= 98%, ai_slop_findings = 0, aislop score 100/100) and @advisor approval review before final delivery sign-off. Keep @advisor idle from turn 0 (<= 8,192 tok/turn) to watch plan/TODO/goal compliance and directly steer drifted agents.'
 ].join(' ');
 
-// Check if stdin provides a UserPromptSubmit payload without `/konoha` or `/<subagent-name>`
+// Check if stdin provides a UserPromptSubmit/SessionStart payload without `/konoha` or `/<subagent-name>`
 let shouldSkipReminder = false;
 try {
-  if (!process.stdin.isTTY) {
+  const hb = loadHookBase();
+  if (process.env.KONOHA_MANAGED_CONTEXT === '1' || process.env.KONOHA_TASK_ID || process.env.KONOHA_ACTIVE_SESSION === '1') {
+    shouldSkipReminder = false;
+  } else if (hb && !process.stdin.isTTY) {
     const rawStdin = fs.readFileSync(0, 'utf-8').trim();
     if (rawStdin) {
       const parsed = JSON.parse(rawStdin);
-      const userPrompt = parsed && (parsed.prompt || parsed.user_prompt || parsed.message || parsed.content);
-      if (typeof userPrompt === 'string' && userPrompt.trim().length > 0) {
-        const isKonohaCmd = /(?:^|\s|>)(\/(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)\b|@(?:konoha|sannin|genin|kage|chunin|jonin|anbu|tokubetsu-jonin|tokubetsu_jonin|akatsuki|yamanaka)\b)/i.test(userPrompt);
-        if (!isKonohaCmd && process.env.KONOHA_MANAGED_CONTEXT !== '1' && !process.env.KONOHA_TASK_ID) {
-          shouldSkipReminder = true;
-        }
+      const userPrompt = parsed && (parsed.prompt || parsed.user_prompt || parsed.userPrompt || parsed.message || parsed.content || parsed.lastUserInput);
+      const isCmd = typeof userPrompt === 'string' && hb.isKonohaInvocationPrompt(userPrompt);
+      const isSession = parsed && hb.isKonohaSessionActive(parsed);
+      if (!isCmd && !isSession) {
+        shouldSkipReminder = true;
       }
     }
   }
-} catch (_) { /* non-blocking stdin check */ }
+} catch (_) { /* non-blocking check */ }
 
 if (shouldSkipReminder) {
   process.exit(0);
@@ -76,7 +97,6 @@ if (process.env.COMMANDCODE_HOOK_EVENT === 'SessionStart') {
   process.exit(0);
 }
 
-// Universal output: ALL clients (Claude Code, Antigravity, Cursor, OpenCode,
-// Pi, Codex, generic) receive the workflow reminder on stdout. This ensures
-// the konoha workflow is always active regardless of client detection.
+// Universal output: active Konoha sessions across all clients receive the
+// scoped workflow reminder on stdout.
 process.stdout.write(REMINDER + '\n');

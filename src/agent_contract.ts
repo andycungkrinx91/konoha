@@ -51,8 +51,10 @@ function buildAgentContract(options: BuildContractOptions = {}): string {
   return `${CONTRACT_START}
 ## Konoha runtime contract (${CONTRACT_VERSION})
 
-You are the ${roleLabel} running through ${clientLabel}. This contract is mandatory on every new session, resumed session, and follow-up turn.
-
+You are the ${roleLabel} running through ${clientLabel}.
+- **Invocation trigger**: Konoha orchestrator activates ONLY when a prompt invokes \`/konoha\` or \`/@<ninja>\`. Once invoked, Konoha workflow remains sticky and active for all subsequent turns until the session ends.
+- **When NOT invoked**: For sessions without \`/konoha\`, operate as standard assistant with normal tools and zero Konoha MCP routing.
+- **When Konoha is active**: follow the canonical JSONL workflow, dual-track execution, HITL gates, bounded tools, and verification rules below.
 - **Canonical JSONL & Structured MCP Context**: user requests and session state flow natively through JSONL transcripts, \`sdlc_tasks\`, and structured MCP tool arguments (\`task\`, \`context\`, \`constraints\`, \`skills\`). Never look for or rely on retired file-based contracts.
 - **Dual-Track Execution Engine (Direct Request Fast-Track vs Full SDLC Pipeline)**:
   - **Direct Request (Fast-Track)**: Slash commands (\`/anbu <prompt>\`, \`/jonin <prompt>\`, \`/genin <prompt>\`, \`/chunin <prompt>\`, \`/kage <prompt>\`, \`/tokubetsu-jonin <prompt>\`, \`/sannin <prompt>\`, \`/akatsuki <prompt>\`, \`/yamanaka <prompt>\`), quick questions, single-file targeted edits, isolated bug fixes, typo fixes, and ad-hoc inspection requests execute with **Zero Pipeline Overhead** (targeted subagent dispatch, zero DAG overhead, instant turnaround; all workflow gates remain authoritative).
@@ -208,16 +210,16 @@ function buildLightweightContract(options: BuildContractOptions | string = {}): 
 
   return `${CONTRACT_START}
 ## Konoha runtime contract (${CONTRACT_VERSION})
-${roleLabel} on ${clientLabel}. Mandatory every turn.
+${roleLabel} on ${clientLabel}.
+- **Scope**: activate ONLY on \`/konoha\` or \`/@<ninja>\` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: \`find_skill\`/\`get_skill\`; no raw cat/grep.
 - **Code intelligence is mandatory**: \`code_search\`/\`code_symbol\`/\`code_impact\`, absolute root.
-- **Project skills are additive**: \`.agents/skills\` + skill DB; project rules outside markers preserved.
-- **Cross-platform e2e is mandatory**: 3-OS local CI (Linux sandbox/act, Windows VM, macOS container/CI).
+- **Project rules/skills**: additive (\`.agents/skills\` + skill DB; outside markers preserved).
+- **3-OS e2e**: Linux sandbox/act, Windows VM, macOS container/CI.
 - **RTK is mandatory**: prefix shell commands with \`rtk\`.
-- **Resume safety**: restore the Konoha/RTK workflow.
-- **HITL gates**: picker on every client; reply via \`sannin({task_dir,choice,refinement})\`; fail closed.
-- **Worktree/@advisor guard**: stay in \`owned_files\`; turn-0 idle \`@advisor\` steers Plan/TODO/Goal drift.
-- **@advisor review**: delivery needs approval.
+- **Resume safety**: restore Konoha/RTK workflow.
+- **HITL gates**: picker on all clients; \`sannin({task_dir,choice,refinement})\`; fail closed.
+- **Worktree/@advisor**: stay in \`owned_files\`; idle \`@advisor\` guards Plan/TODO/Goal + delivery approval.
 - **Zero-AI-Slop & Kage gate**: 100/100 + ≥98% confidence.
 - **Full contract**: \`get_skill('konoha/contract')\`.
 ${prohibited ? `${prohibited}\n` : ''}${CONTRACT_END}`;

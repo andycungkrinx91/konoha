@@ -32,10 +32,11 @@ function extractToolCall(payload: Record<string, unknown> | null): { name: strin
   const tcRaw = payload.toolCall || payload.ToolCall || payload;
   if (!tcRaw || typeof tcRaw !== 'object') return null;
   const tc = tcRaw as Record<string, unknown>;
-  if (typeof tc.name !== 'string' || !tc.name) return null;
-  const rawArgs = tc.args || tc.Args || tc.arguments || {};
+  const rawName = tc.name ?? tc.tool_name ?? tc.tool;
+  if (typeof rawName !== 'string' || !rawName) return null;
+  const rawArgs = tc.args || tc.Args || tc.arguments || tc.tool_input || tc.input || {};
   const args = (rawArgs && typeof rawArgs === 'object' ? rawArgs : {}) as Record<string, unknown>;
-  return { name: tc.name, args };
+  return { name: rawName, args };
 }
 
 function _checkRunCommandViolation(rawArgs: Record<string, unknown>): { category: string; reason: string } | null {

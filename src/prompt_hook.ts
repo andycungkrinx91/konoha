@@ -66,7 +66,9 @@ async function main(): Promise<void> {
     const context = await readStdinJson();
     if (!context) process.exit(0);
 
-    const transcriptPath = typeof context.transcriptPath === 'string' ? context.transcriptPath : '';
+    const transcriptPath = typeof context.transcriptPath === 'string'
+      ? context.transcriptPath
+      : (typeof context.transcript_path === 'string' ? context.transcript_path : '');
     if (!transcriptPath) process.exit(0);
 
     const { lastInput, isNewInput } = await getLastUserInput(transcriptPath);

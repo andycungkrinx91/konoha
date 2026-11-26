@@ -18,16 +18,16 @@ NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (
 
 <!-- KONOHA-CONTRACT-START -->
 ## Konoha runtime contract (2.2.26)
-main agent on Antigravity IDE/CLI. Mandatory every turn.
+main agent on Antigravity IDE/CLI.
+- **Scope**: activate ONLY on `/konoha` or `/@<ninja>` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.
 - **Code intelligence is mandatory**: `code_search`/`code_symbol`/`code_impact`, absolute root.
-- **Project skills are additive**: `.agents/skills` + skill DB; project rules outside markers preserved.
-- **Cross-platform e2e is mandatory**: 3-OS local CI (Linux sandbox/act, Windows VM, macOS container/CI).
+- **Project rules/skills**: additive (`.agents/skills` + skill DB; outside markers preserved).
+- **3-OS e2e**: Linux sandbox/act, Windows VM, macOS container/CI.
 - **RTK is mandatory**: prefix shell commands with `rtk`.
-- **Resume safety**: restore the Konoha/RTK workflow.
-- **HITL gates**: picker on every client; reply via `sannin({task_dir,choice,refinement})`; fail closed.
-- **Worktree/@advisor guard**: stay in `owned_files`; turn-0 idle `@advisor` steers Plan/TODO/Goal drift.
-- **@advisor review**: delivery needs approval.
+- **Resume safety**: restore Konoha/RTK workflow.
+- **HITL gates**: picker on all clients; `sannin({task_dir,choice,refinement})`; fail closed.
+- **Worktree/@advisor**: stay in `owned_files`; idle `@advisor` guards Plan/TODO/Goal + delivery approval.
 - **Zero-AI-Slop & Kage gate**: 100/100 + ≥98% confidence.
 - **Full contract**: `get_skill('konoha/contract')`.
 <!-- KONOHA-CONTRACT-END -->
