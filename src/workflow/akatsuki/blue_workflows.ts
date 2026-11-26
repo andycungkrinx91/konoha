@@ -5,6 +5,7 @@ import path = require('path');
 import { spawnSync } from 'node:child_process';
 import skillGuardian = require('../kage-reviewer/skill_guardian');
 import { swallow } from '../../swallowed_error';
+import { auditErrorSuppression, scanSourceForHiddenErrors } from './error_suppression_audit';
 
 export interface BlueTeamFinding {
   id: string;
@@ -22,6 +23,9 @@ export interface BlueTeamWorkflowParams {
   projectPath?: string;
   project_path?: string;
   scope?: string;
+  changed_files?: string[];
+  scan_files?: string[];
+  scan_project?: boolean;
   test_findings?: BlueTeamFinding[];
   force_scanner_failure?: boolean;
   remediation_applied?: boolean;
@@ -175,6 +179,38 @@ function _auditDependencies(
   }
 }
 
+function _auditErrorSuppression(
+  projectPath: string,
+  params: BlueTeamWorkflowParams,
+  findings: BlueTeamFinding[],
+  evidenceReferences: string[],
+  recordScannerFailure: FailureRecorder
+): void {
+  try {
+    const changedFiles = Array.isArray(params.changed_files)
+      ? params.changed_files
+      : (Array.isArray(params.scan_files) ? params.scan_files : undefined);
+    const auditRes = auditErrorSuppression(projectPath, {
+      changedFiles,
+      explicitScanProject: params.scan_project === true
+    });
+    for (const finding of auditRes.findings) {
+      findings.push(finding);
+    }
+    evidenceReferences.push(`error_suppression_audit_completed:${auditRes.scannedFiles.length}_files`);
+    evidenceReferences.push('sast_hygiene_rules_evaluated');
+  } catch (err) {
+    recordScannerFailure(
+      'ERROR_SUPPRESSION_AUDIT_FAILURE',
+      'high',
+      'error_suppression_audit',
+      'Error suppression SAST audit failed to execute',
+      err,
+      'Inspect target paths and re-run Akatsuki error-suppression audit.'
+    );
+  }
+}
+
 function runBlueTeamWorkflow(params: BlueTeamWorkflowParams = {}, options: BlueTeamWorkflowOptions = {}): BlueTeamWorkflowResult {
   // runAkatsukiFinalGate passes `projectPath` (camelCase); other callers pass
   // `project_path`. Reading only the snake_case key silently audited process.cwd()
@@ -209,7 +245,7 @@ function runBlueTeamWorkflow(params: BlueTeamWorkflowParams = {}, options: BlueT
   _auditSkillGuardian(params, findings, evidenceReferences, recordScannerFailure);
   _auditSecrets(projectPath, findings, evidenceReferences, recordScannerFailure);
   _auditDependencies(projectPath, findings, evidenceReferences, recordScannerFailure);
-  evidenceReferences.push('sast_hygiene_rules_evaluated');
+  _auditErrorSuppression(projectPath, params, findings, evidenceReferences, recordScannerFailure);
 
   if (Array.isArray(params.test_findings)) {
     findings.push(...params.test_findings);
@@ -255,4 +291,4 @@ function runBlueTeamWorkflow(params: BlueTeamWorkflowParams = {}, options: BlueT
   };
 }
 
-export { runBlueTeamWorkflow };
+export { runBlueTeamWorkflow, auditErrorSuppression, scanSourceForHiddenErrors };

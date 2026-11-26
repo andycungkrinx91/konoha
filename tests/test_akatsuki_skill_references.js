@@ -89,7 +89,7 @@ const MIRROR_TREES = [
   path.join(os.homedir(), '.gemini', 'skills', 'akatsuki-skill'),
   path.join(os.homedir(), '.commandcode', 'skills', 'akatsuki-skill'),
   path.join(os.homedir(), '.claude', 'skills', 'akatsuki-skill'),
-  path.join(os.homedir(), '.omp', 'skills', 'akatsuki-skill')
+  path.join(os.homedir(), '.omp', 'agent', 'skills', 'akatsuki-skill')
 ];
 
 function getAllFiles(dir) {

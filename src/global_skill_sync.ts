@@ -148,7 +148,13 @@ function _hasKonohaAuthoredSkillSignature(
       raw.includes('i-have-adhd')
     );
   }
-  return /konoha/i.test(raw) || raw.includes('antislop') || raw.includes('i-have-adhd');
+  return (
+    /konoha/i.test(raw) ||
+    raw.includes('antislop') ||
+    raw.includes('i-have-adhd') ||
+    raw.includes('src/workflow/') ||
+    (sourceItem.topSkill === 'akatsuki-skill' && /akatsuki/i.test(raw))
+  );
 }
 
 function _isImplicitlyKonohaManagedSkillFile(
@@ -383,6 +389,17 @@ export function syncAllGlobalClientSkills(options: SyncGlobalSkillsOptions = {})
     if (!stats.clientsSynced.includes(target.client)) stats.clientsSynced.push(target.client);
     _syncSkillFiles(target, canonicalFiles, manifest, ctx);
     _syncSoul(target, soul, manifest, ctx);
+  }
+  const legacyMirrors: GlobalHarnessSkillTarget[] = [
+    { client: 'opencode', skillsDir: path.join(home, '.opencode', 'skills'), soulPath: null },
+    { client: 'omp', skillsDir: path.join(home, '.omp', 'skills'), soulPath: null },
+    { client: 'pi', skillsDir: path.join(home, '.pi', 'skills'), soulPath: null }
+  ];
+  for (const legacy of legacyMirrors) {
+    if (requestedClients && !requestedClients.has(legacy.client)) continue;
+    if (fs.existsSync(path.join(legacy.skillsDir, 'konoha'))) {
+      _syncSkillFiles(legacy, canonicalFiles, manifest, ctx);
+    }
   }
   saveOwnershipManifest(manifest, { ...options, home });
   return stats;

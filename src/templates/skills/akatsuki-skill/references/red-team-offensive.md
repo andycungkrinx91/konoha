@@ -14,5 +14,8 @@ The Red-Team workflow executes authorized ethical security assessments to verify
   - Never view, store, or exfiltrate real credentials or personal data.
 - **Zero Destructive Actions**:
   - Never delete user data (`DROP TABLE`, `rm -rf`), never wipe disks, never kill external services.
+- **Zero-Hidden-Errors & Failure Injection Probes**:
+  - Actively probe fault paths to catch swallowed exceptions (empty `catch` blocks, ignored promise rejections, silenced logs), bypassed error checks, fake happy-path returns, and suppressed build/test/runtime errors.
+  - Treat any hidden or swallowed error as a severe integrity defect and fail closed until fixed at root cause.
 - **Clean Post-Assessment State**:
   - Delete all mock test accounts, temporary test scripts, and test payloads immediately after proving exploitability.

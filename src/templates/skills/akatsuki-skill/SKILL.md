@@ -26,16 +26,16 @@ requires_lab: true
 1. **Authorization & Scope Mandatory**: Red-team actions require explicit written authorization (`authorized: true` / RoE) and local/dev/staging scope only. Missing or ambiguous consent blocks immediately.
 2. **Container Quarantine Only**: Provision and run offensive tools exclusively inside unprivileged `akatsuki-lab` via `konoha.akatsuki_init` or `rtk konoha akatsuki`. Direct host execution is denied fail-closed.
 3. **Non-Destructive PoC & Cleanup**: Minimal non-destructive proof only; never destroy data, exfiltrate real secrets, or establish persistence; delete all test payloads and scratch files immediately after testing.
-4. **Fail-Closed Delivery Gate**: Delivery is strictly BLOCKED until Akatsuki marks `security_reviewed: true` with 0 High/Critical CVEs, 0 leaked secrets, and Skill Guardian clean. Any scanner error fails closed.
+4. **Fail-Closed Delivery Gate**: Delivery is strictly BLOCKED until Akatsuki marks `security_reviewed: true` with 0 High/Critical CVEs, 0 leaked secrets, 0 hidden/swallowed errors (empty catches, silenced rejections/logs, fake happy-path fallbacks, or masked warnings/exit codes), and Skill Guardian clean. Any scanner error fails closed.
 5. **Access Control**: Offensive skills are restricted to `@akatsuki`; non-Akatsuki agents receive authorization denial fail-closed.
 
 ## Input / Output Contract
 - **Input**: `workflow_type` (`"blue" | "red"`), `project_path` / target scope, changed files, and (for Red Mode) explicit written RoE authorization.
-- **Output**: `security_reviewed` boolean, CVE/SAST/secret/Skill Guardian findings with severity, remediation handoff to `@anbu`/`@jonin` if blocked, and cleanup confirmation.
+- **Output**: `security_reviewed` boolean, CVE/SAST/secret/error-suppression/Skill Guardian findings with severity, remediation handoff to `@anbu`/`@jonin` if blocked, and cleanup confirmation.
 
 ## Core SOPs
-1. **Blue-Team Security Final Gate**: Run SAST on changed files -> audit secrets (`.env*`, keys, tokens) -> verify 0 High/Critical CVEs (`pnpm audit`/`pip audit`/`cargo audit`) -> run Skill Guardian (`skill_guardian.js`, score `< 30`, 0 critical) -> emit `security_reviewed: true` or block.
-2. **Red-Team RoE & Lab Workflow**: Verify written RoE & local/dev scope -> initialize `akatsuki-lab` via `konoha.akatsuki_init` -> execute non-destructive validation inside container -> purge artifacts and confirm cleanup.
+1. **Blue-Team Security Final Gate**: Run SAST + Zero-Hidden-Errors error-suppression audit (`auditErrorSuppression` for empty catches, unhandled/swallowed promise rejections, silenced logs, bypassed error checks/fake happy paths, and suppressed build/test/runtime warnings) on changed/target files -> audit secrets (`.env*`, keys, tokens) -> verify 0 High/Critical CVEs (`pnpm audit`/`pip audit`/`cargo audit`) -> run Skill Guardian (`skill_guardian.js`, score `< 30`, 0 critical) -> emit `security_reviewed: true` or block.
+2. **Red-Team RoE & Lab Workflow**: Verify written RoE & local/dev scope -> initialize `akatsuki-lab` via `konoha.akatsuki_init` -> execute non-destructive validation inside container (including failure-injection probes to expose suppressed errors or fake-success bypasses) -> purge artifacts and confirm cleanup.
 
 ## Domain Routing & References
 Load via `konoha.get_skill("akatsuki-skill/<ref>")`:

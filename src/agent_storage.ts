@@ -252,8 +252,9 @@ function _upgradeAgentInstructions(a: AgentRecord, defAgent: AgentRecord, isAlre
     const needsCompactUpgrade = a.instructions.length > 400 && a.instructions.includes('At the start of your response, output a log line like');
     const needsSkillRoutingUpgrade = !isAlreadyUpgraded && Boolean(defAgent.skills?.[0]) && !a.instructions.includes(String(defAgent.skills?.[0] ?? ''));
     const needsReferenceLoadingUpgrade = !a.instructions.includes('exact reference names') && defInst.includes('exact reference names');
+    const needsZeroHiddenErrorsUpgrade = !a.instructions.includes('ZERO-HIDDEN-ERRORS') && defInst.includes('ZERO-HIDDEN-ERRORS');
 
-    if ((needsAgentUpgrade || needsContextUpgrade || needsCompactUpgrade || needsSkillRoutingUpgrade || needsReferenceLoadingUpgrade) && a.instructions !== defInst) {
+    if ((needsAgentUpgrade || needsContextUpgrade || needsCompactUpgrade || needsSkillRoutingUpgrade || needsReferenceLoadingUpgrade || needsZeroHiddenErrorsUpgrade) && a.instructions !== defInst) {
       a.instructions = defInst;
       return true;
     }
@@ -302,7 +303,12 @@ function _upgradeSingleAgent(a: AgentRecord, defAgent: AgentRecord | undefined, 
     changed = true;
   }
   if (typeof defAgent.constraints === 'string') {
-    if (typeof a.constraints !== 'string' || (!a.constraints.includes('code_search') && defAgent.constraints.includes('code_search')) || (defAgent.constraints.includes('NEVER use grep') && !a.constraints.includes('NEVER use grep'))) {
+    if (
+      typeof a.constraints !== 'string' ||
+      (!a.constraints.includes('code_search') && defAgent.constraints.includes('code_search')) ||
+      (defAgent.constraints.includes('NEVER use grep') && !a.constraints.includes('NEVER use grep')) ||
+      (defAgent.constraints.includes('ZERO-HIDDEN-ERRORS') && !a.constraints.includes('ZERO-HIDDEN-ERRORS'))
+    ) {
       a.constraints = defAgent.constraints;
       changed = true;
     }

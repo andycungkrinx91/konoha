@@ -321,7 +321,9 @@ function _generateTokubetsuPdfReport(reportParams: {
     reportMod.generateRedTeamReportPdf(reportContext, { output_path: pdfPath, task_dir: targetDir });
     evidenceReferences.push('report_pdf_generated');
     return { format: 'pdf', path: pdfPath, sections: model.sections.length };
-  } catch (_) {
+  } catch (err) {
+    require('../../swallowed_error').swallow(err, 'akatsuki_workflows:red_team_report_pdf');
+    process.stderr.write(`[akatsuki] Red-team PDF report generation failed: ${err instanceof Error ? err.message : String(err)}\n`);
     return null;
   }
 }
@@ -609,7 +611,12 @@ function runAkatsukiFinalGate(
   }
 
   const executedAt = new Date().toISOString();
-  const blueResult = blueWorkflows.runBlueTeamWorkflow({ projectPath, scope: 'local-repository', ...options });
+  const blueResult = blueWorkflows.runBlueTeamWorkflow({
+    projectPath,
+    scope: 'local-repository',
+    changed_files: changedFiles,
+    ...options
+  });
   blueResult.mode = 'blue';
   blueResult.executed_at = executedAt;
   blueResult.executed_before_kage = true;
@@ -621,7 +628,9 @@ function runAkatsukiFinalGate(
       fs.mkdirSync(taskDir, { recursive: true });
       evidencePath = path.join(taskDir, 'akatsuki_review.json');
       fs.writeFileSync(evidencePath, JSON.stringify(blueResult, null, 2), 'utf8');
-    } catch (_) {
+    } catch (err) {
+      require('../../swallowed_error').swallow(err, 'akatsuki_workflows:write_final_gate_review');
+      process.stderr.write(`[akatsuki] Failed to persist akatsuki_review.json: ${err instanceof Error ? err.message : String(err)}\n`);
       evidencePath = null;
     }
   }
@@ -651,7 +660,10 @@ function dispatchAkatsuki(params: RedTeamParams = {}, options: RedTeamOptions = 
   if (params.task_dir && fs.existsSync(params.task_dir)) {
     try {
       fs.writeFileSync(path.join(params.task_dir, 'akatsuki_review.json'), JSON.stringify(result, null, 2), 'utf8');
-    } catch (_) { /* best-effort write */ }
+    } catch (err) {
+      require('../../swallowed_error').swallow(err, 'akatsuki_workflows:dispatch_write_review');
+      process.stderr.write(`[akatsuki] Failed to write dispatch akatsuki_review.json: ${err instanceof Error ? err.message : String(err)}\n`);
+    }
   }
   return JSON.stringify(result);
 }
@@ -660,7 +672,7 @@ const {
   DEFAULT_LAB_NAME, DECLINE_NO_ENGINE, HOST_EXECUTION_DENIED_REASON, INVALID_LAB_NAME_REASON,
   getRequiredEngine, checkEngineInstalled, getLabStatus, validateLabPrerequisites, executeInLab, teardownLab
 } = lab;
-const { runBlueTeamWorkflow } = blueWorkflows;
+const { runBlueTeamWorkflow, auditErrorSuppression, scanSourceForHiddenErrors } = blueWorkflows;
 const { evaluateAkatsukiReview: _evaluateAkatsukiReview } = reviewGate;
 const {
   CURATED_TOOL_REGISTRY, VALID_CATEGORIES, VALID_SAFETY_CLASSES,
@@ -671,7 +683,8 @@ const { isRedTeamEnabled, loadAkatsukiConfig, setRedTeamEnabled } = akatsukiConf
 export {
   DEFAULT_LAB_NAME, DECLINE_NO_ENGINE, HOST_EXECUTION_DENIED_REASON, INVALID_LAB_NAME_REASON,
   getRequiredEngine, checkEngineInstalled, getLabStatus, validateLabPrerequisites, executeInLab, teardownLab,
-  validateAuthorization, runBlueTeamWorkflow, runRedTeamWorkflow, runAkatsukiFinalGate, _evaluateAkatsukiReview,
+  validateAuthorization, runBlueTeamWorkflow, auditErrorSuppression, scanSourceForHiddenErrors,
+  runRedTeamWorkflow, runAkatsukiFinalGate, _evaluateAkatsukiReview,
   dispatchAkatsuki, isSecurityApplicable, CURATED_TOOL_REGISTRY, VALID_CATEGORIES, VALID_SAFETY_CLASSES,
   validateCustomToolProfile, getToolProfile, listSupportedTools, planToolExecution,
   isRedTeamEnabled, loadAkatsukiConfig, setRedTeamEnabled

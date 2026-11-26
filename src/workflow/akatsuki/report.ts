@@ -12,6 +12,7 @@
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
+import { swallow } from '../../swallowed_error';
 
 export interface RedTeamReportFinding {
   id?: string;
@@ -374,7 +375,9 @@ async function generateRedTeamReportPdf(
         sections: reportModel.sections.length
       };
     }
-  } catch (_err) {
+  } catch (err) {
+    swallow(err, 'akatsuki_report:doc_engine_pdf_fallback');
+    process.stderr.write(`[akatsuki-report] Document engine failed (${err instanceof Error ? err.message : String(err)}); writing fallback PDF.\n`);
     return _writeFallbackPdf(reportModel, outputPath);
   }
 

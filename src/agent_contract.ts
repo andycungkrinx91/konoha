@@ -104,6 +104,7 @@ You are the ${roleLabel} running through ${clientLabel}.
   - NEVER fabricate, simulate, or lie about running tests, executing tools, auditing docs, or completing tasks.
   - NEVER claim an agent, tool, or command succeeded or ran if it produced 0 output, 0 tokens, or was never actually executed.
   - NEVER pretend a review or test suite passed without inspecting and verifying real, verifiable output evidence.
+  - NEVER hide, suppress, swallow, or skip error messages or warnings (empty catches, silenced rejections/logs, bypassed checks, or fake happy-path fallbacks); capture errors verbatim and fix root causes immediately.
   - Always report factual evidence, exact line counts, errors, warnings, and limitations transparently. If a task or review was not executed, state it clearly and execute it directly.
 - **Post-approval cleanup gate**: Clean up all transient debug scripts, scratch files, and temporary test patches (\`debug_*\`, \`temp_*\`, \`test_patch.py\`, \`scratch/*\`) upon approval before concluding work.
 - **Delegation remains mandatory**: the main agent must spawn a lazy native subagent or CLI runner per lazy subagent rules and must not role-play the subagent inline; wait for its structured report via \`konoha.report_from_agent\`. Each official subagent follows this same Konoha and RTK contract directly.
@@ -211,16 +212,16 @@ function buildLightweightContract(options: BuildContractOptions | string = {}): 
   return `${CONTRACT_START}
 ## Konoha runtime contract (${CONTRACT_VERSION})
 ${roleLabel} on ${clientLabel}.
-- **Scope**: activate ONLY on \`/konoha\` or \`/@<ninja>\` (sticky in session); else normal assistant.
+- **Scope**: activate on \`/konoha\` or \`/@<ninja>\` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: \`find_skill\`/\`get_skill\`; no raw cat/grep.
 - **Code intelligence is mandatory**: \`code_search\`/\`code_symbol\`/\`code_impact\`, absolute root.
-- **Project rules/skills**: additive (\`.agents/skills\` + skill DB; outside markers preserved).
+- **Project rules/skills**: additive (\`.agents/skills\` + DB; outside markers kept).
 - **3-OS e2e**: Linux sandbox/act, Windows VM, macOS container/CI.
 - **RTK is mandatory**: prefix shell commands with \`rtk\`.
 - **Resume safety**: restore Konoha/RTK workflow.
 - **HITL gates**: picker on all clients; \`sannin({task_dir,choice,refinement})\`; fail closed.
-- **Worktree/@advisor**: stay in \`owned_files\`; idle \`@advisor\` guards Plan/TODO/Goal + delivery approval.
-- **Zero-AI-Slop & Kage gate**: 100/100 + ≥98% confidence.
+- **Worktree/@advisor**: stay in \`owned_files\`; \`@advisor\` guards Plan/TODO/Goal + delivery.
+- **Zero-AI-Slop & Kage gate**: never hide/swallow errors (fix root cause); 100/100 + ≥98% confidence.
 - **Full contract**: \`get_skill('konoha/contract')\`.
 ${prohibited ? `${prohibited}\n` : ''}${CONTRACT_END}`;
 }
