@@ -19,3 +19,13 @@ The Red-Team workflow executes authorized ethical security assessments to verify
   - Treat any hidden or swallowed error as a severe integrity defect and fail closed until fixed at root cause.
 - **Clean Post-Assessment State**:
   - Delete all mock test accounts, temporary test scripts, and test payloads immediately after proving exploitability.
+
+## Domain Audit Playbooks (Claude-BugHunter MIT)
+Load the domain-specific playbook via `konoha.get_skill("<ref>")` when executing authorized assessments in `akatsuki-lab`:
+- `akatsuki-skill/red-team/bug-hunting-methodology`: Mode confirmation, multi-perspective threat modeling, Zero-Hidden-Errors discipline, and cookie/PII evidence redaction.
+- `akatsuki-skill/red-team/xss-audit`: Reflected, Stored, DOM & Blind XSS verification (unique canary markers, HTML/URL encoding false-positive gates, OOB browser confirmation).
+- `akatsuki-skill/red-team/sqli-audit`: SQLi & NoSQLi differential probing, raw ORM fragments, search/filter vectors, bounded sandbox confirmation.
+- `akatsuki-skill/red-team/ssrf-audit`: Cloud IMDS / DNS rebinding, OOB-Or-It-Didn't-Happen gate, single-parameter attribution with negative controls.
+- `akatsuki-skill/red-team/idor-audit`: Horizontal/vertical BOLA differential tests across REST/GraphQL and tenant boundaries.
+- `akatsuki-skill/red-team/api-security-audit`: Mass assignment, server-side prototype pollution, parameter pollution, JWT, GraphQL, and CORS origin reflection checks.
+- `akatsuki-skill/red-team/cloud-iam-audit`: AWS/Azure/GCP/Cognito RUM credential fingerprints, IAM privilege-escalation matrix, Trust/Bucket posture, LocalStack verification.

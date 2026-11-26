@@ -8,6 +8,7 @@ import * as lab from './lab';
 import * as toolRegistry from './tool_registry';
 import * as akatsukiConfig from './config';
 import * as blueWorkflows from './blue_workflows';
+import * as recon from './recon';
 import * as reviewGate from './review_gate';
 
 /**
@@ -447,6 +448,8 @@ function _buildRedTeamResponse(props: {
     tools_available: toolsAvailable.map(t => t.id),
     tools_blocked: toolsBlocked,
     phases: toolPlan.phases,
+    audit_domains: (reconDirective as { audit_domains?: unknown }).audit_domains || [],
+    recommended_skill_references: (reconDirective as { recommended_skill_references?: unknown }).recommended_skill_references || [],
     recon_directive: reconDirective,
     recon_sources: reconSources,
     chunin_dispatch: chuninDispatch,
@@ -479,7 +482,6 @@ function runRedTeamWorkflow(params: RedTeamParams = {}, options: RedTeamOptions 
 
   labAudit.auditRedSkill({ skillName: 'akatsuki-skill', agentName: agentIdentity, decision: 'allowed', surface: 'runRedTeamWorkflow' }, options);
 
-  const recon = require('./recon') as typeof import('./recon');
   const reconDirective = recon.buildReconDirective({ scope: auth.scope, task: params.task || params.prompt || params.instructions });
   const reconSources = recon.gatherKnowledge(reconDirective.queries, options as import('./recon').GatherKnowledgeOptions);
   const chuninDispatch = { agent: 'chunin', task: reconDirective.chunin_task };
@@ -680,10 +682,13 @@ const {
 } = toolRegistry;
 const { isRedTeamEnabled, loadAkatsukiConfig, setRedTeamEnabled } = akatsukiConfig;
 
+const { AUDIT_DOMAIN_CATALOG, resolveAuditDomains, buildReconDirective } = recon;
+
 export {
   DEFAULT_LAB_NAME, DECLINE_NO_ENGINE, HOST_EXECUTION_DENIED_REASON, INVALID_LAB_NAME_REASON,
   getRequiredEngine, checkEngineInstalled, getLabStatus, validateLabPrerequisites, executeInLab, teardownLab,
   validateAuthorization, runBlueTeamWorkflow, auditErrorSuppression, scanSourceForHiddenErrors,
+  AUDIT_DOMAIN_CATALOG, resolveAuditDomains, buildReconDirective,
   runRedTeamWorkflow, runAkatsukiFinalGate, _evaluateAkatsukiReview,
   dispatchAkatsuki, isSecurityApplicable, CURATED_TOOL_REGISTRY, VALID_CATEGORIES, VALID_SAFETY_CLASSES,
   validateCustomToolProfile, getToolProfile, listSupportedTools, planToolExecution,

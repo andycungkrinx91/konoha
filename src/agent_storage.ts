@@ -253,8 +253,9 @@ function _upgradeAgentInstructions(a: AgentRecord, defAgent: AgentRecord, isAlre
     const needsSkillRoutingUpgrade = !isAlreadyUpgraded && Boolean(defAgent.skills?.[0]) && !a.instructions.includes(String(defAgent.skills?.[0] ?? ''));
     const needsReferenceLoadingUpgrade = !a.instructions.includes('exact reference names') && defInst.includes('exact reference names');
     const needsZeroHiddenErrorsUpgrade = !a.instructions.includes('ZERO-HIDDEN-ERRORS') && defInst.includes('ZERO-HIDDEN-ERRORS');
+    const needsRedTeamAuditUpgrade = !a.instructions.includes('akatsuki-skill/red-team/') && defInst.includes('akatsuki-skill/red-team/');
 
-    if ((needsAgentUpgrade || needsContextUpgrade || needsCompactUpgrade || needsSkillRoutingUpgrade || needsReferenceLoadingUpgrade || needsZeroHiddenErrorsUpgrade) && a.instructions !== defInst) {
+    if ((needsAgentUpgrade || needsContextUpgrade || needsCompactUpgrade || needsSkillRoutingUpgrade || needsReferenceLoadingUpgrade || needsZeroHiddenErrorsUpgrade || needsRedTeamAuditUpgrade) && a.instructions !== defInst) {
       a.instructions = defInst;
       return true;
     }

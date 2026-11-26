@@ -13,6 +13,7 @@ import path = require('path');
 import os = require('os');
 import toolProfiles = require('./tool_profiles');
 import akatsukiConfig = require('./config');
+import { swallow } from '../../swallowed_error';
 
 export interface RegistryToolProfile {
   id: string;
@@ -118,7 +119,8 @@ function loadPersistedCustomTools(): Record<string, RegistryToolProfile> {
     _cachedCustomTools = (parsed && typeof parsed === 'object') ? (parsed as Record<string, RegistryToolProfile>) : {};
     _cachedCustomToolsMtime = stat.mtimeMs;
     return _cachedCustomTools;
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'akatsuki_tool_registry:load_custom_tools');
     return _cachedCustomTools || {};
   }
 }
@@ -254,7 +256,8 @@ function _lookupKaliCatalogProfile(normalizedId: string): RegistryToolProfile | 
       is_kali_catalog: true,
       kali_url: kaliMatch.url
     };
-  } catch (_) {
+  } catch (err) {
+    swallow(err, 'akatsuki_tool_registry:lookup_kali_catalog');
     return null;
   }
 }

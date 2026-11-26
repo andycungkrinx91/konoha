@@ -20,10 +20,12 @@ const CANONICAL_DIR = path.join(ROOT, 'src', 'templates', 'skills', 'akatsuki-sk
 const CANONICAL_SKILL_MD = path.join(CANONICAL_DIR, 'SKILL.md');
 const TOOLS_DIR = path.join(CANONICAL_DIR, 'references', 'tools');
 const BLUE_DIR = path.join(CANONICAL_DIR, 'references', 'blue-team');
+const RED_DIR = path.join(CANONICAL_DIR, 'references', 'red-team');
 
 assert.ok(fs.existsSync(CANONICAL_SKILL_MD), 'Canonical akatsuki-skill/SKILL.md must exist');
 assert.ok(fs.existsSync(TOOLS_DIR), 'akatsuki-skill/references/tools must exist');
 assert.ok(fs.existsSync(BLUE_DIR), 'akatsuki-skill/references/blue-team must exist');
+assert.ok(fs.existsSync(RED_DIR), 'akatsuki-skill/references/red-team must exist');
 
 // Verify 1:1 tool registry mapping
 const registryToolIds = new Set(Object.keys(CURATED_TOOL_REGISTRY));
@@ -61,6 +63,22 @@ for (const blueFile of EXPECTED_BLUE_TEAM) {
 }
 console.log(`  ✓ All ${EXPECTED_BLUE_TEAM.length} blue-team capability references present`);
 
+const EXPECTED_RED_TEAM = [
+  'xss-audit.md',
+  'sqli-audit.md',
+  'ssrf-audit.md',
+  'idor-audit.md',
+  'api-security-audit.md',
+  'cloud-iam-audit.md',
+  'bug-hunting-methodology.md'
+];
+
+for (const redFile of EXPECTED_RED_TEAM) {
+  const full = path.join(RED_DIR, redFile);
+  assert.ok(fs.existsSync(full), `Red-team audit reference missing: ${redFile}`);
+}
+console.log(`  ✓ All ${EXPECTED_RED_TEAM.length} red-team audit references present`);
+
 // Verify Domain Routing table in canonical SKILL.md
 const skillMdContent = fs.readFileSync(CANONICAL_SKILL_MD, 'utf8');
 
@@ -80,7 +98,15 @@ for (const blueFile of EXPECTED_BLUE_TEAM) {
     `SKILL.md domain routing table missing route for blue-team: ${route}`
   );
 }
-console.log('  ✓ Domain routing table contains all tools and blue-team capability routes');
+for (const redFile of EXPECTED_RED_TEAM) {
+  const slug = redFile.replace(/\.md$/, '');
+  const route = `akatsuki-skill/red-team/${slug}`;
+  assert.ok(
+    skillMdContent.includes(route),
+    `SKILL.md domain routing table missing route for red-team: ${route}`
+  );
+}
+console.log('  ✓ Domain routing table contains all tools, blue-team, and red-team audit routes');
 
 // Verify byte-identical synchronization across all client mirror trees
 const MIRROR_TREES = [
