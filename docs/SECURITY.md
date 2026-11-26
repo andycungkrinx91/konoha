@@ -297,7 +297,7 @@ Both files are machine-local runtime state and are gitignored (`.konoha/guardrai
 An operator who has already decided can skip the prompt:
 
 ```bash
-echo '{"tool_name":"Read","tool_input":{"file_path":"src/server.js"},"cwd":"'$PWD'"}' \
+echo '{"tool_name":"Read","tool_input":{"file_path":"src/server.ts"},"cwd":"'$PWD'"}' \
   | node scripts/konoha_project_mcp_guard.js --harness omp \
       --accept-with-risk --justification "auditing the guard for the CI fix" --ttl-minutes 15
 ```

@@ -114,7 +114,7 @@ Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CU
 
 ## 4. Canonical CLI Interfaces
 
-Command names below come from `bin/cli.js` dispatch. See `docs/architecture/CANONICAL-CLI.md` for flags and failure semantics.
+Command names below come from `bin/cli.ts` dispatch. See `docs/architecture/CANONICAL-CLI.md` for flags and failure semantics.
 
 * `konoha init [--force] [--yes]`
 * `konoha reinstall` (same handler as `init`, implies `--force`)

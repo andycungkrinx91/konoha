@@ -66,7 +66,7 @@ flowchart TB
 
 ## 🔴 Red Skills (Offensive)
 
-A skill is classified red by `src/skill_authorization.js` when its name matches `RED_SKILL_PATTERN` (`pentest-*`, `patch-diff-exploit-*`), is listed in `RED_SKILLS`, or carries a `red-team` / `pentest` / `offensive` tag.
+A skill is classified red by `src/skill_authorization.ts` when its name matches `RED_SKILL_PATTERN` (`pentest-*`, `patch-diff-exploit-*`), is listed in `RED_SKILLS`, or carries a `red-team` / `pentest` / `offensive` tag.
 
 - Only `@akatsuki` may retrieve or invoke a red skill; every other caller gets `SKILL_AUTHORIZATION_DENIED` at discovery, retrieval, dispatch, delegation, and runtime.
 - Discovery returns metadata with `content: '[REDACTED]'`, never the file body.
@@ -106,7 +106,7 @@ konoha skill add https://github.com/pageai-pro/ralph-loop prd-creator
 
 ### Step 3: Run the Migration (Optional)
 
-A skill dropped into `.agents/skills/` is already discoverable: `find_skill`, `list_skills`, and `get_skill` read the project tree directly (`getSkillReadRoots()` in `src/mcp/skills_common.js`), merging those rows with the database on every lookup. Migration is what adds ranked FTS5 search and ONNX reranking:
+A skill dropped into `.agents/skills/` is already discoverable: `find_skill`, `list_skills`, and `get_skill` read the project tree directly (`getSkillReadRoots()` in `src/mcp/skills_common.ts`), merging those rows with the database on every lookup. Migration is what adds ranked FTS5 search and ONNX reranking:
 
 ```bash
 konoha migrate
@@ -171,7 +171,7 @@ Your agent team is now ready to use the skill on-demand. When you prompt the age
 
 The built-in `i-have-adhd` skill (adapted from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd), MIT) shows the full cross-agent pattern used by first-party skills:
 
-1. Content lives in `src/templates/skills/i-have-adhd/SKILL.md` and is copied verbatim into every participating agent skill as `references/i-have-adhd.md`. Two trees are verified byte-identical: the shipped template tree (`src/templates/skills/`) and the deployed tree that `src/skill_manager.js` writes to (`~/.agents/skills/`, or the project `./.agents/skills/` when one exists). Per-client skill directories are scanned, not mirrored.
+1. Content lives in `src/templates/skills/i-have-adhd/SKILL.md` and is copied verbatim into every participating agent skill as `references/i-have-adhd.md`. Two trees are verified byte-identical: the shipped template tree (`src/templates/skills/`) and the deployed tree that `src/skill_manager.ts` writes to (`~/.agents/skills/`, or the project `./.agents/skills/` when one exists). Per-client skill directories are scanned, not mirrored.
 2. Agent mapping is declared once in `src/templates/agents.yaml` (`skills:` lists) and mirrored into the `src/templates/AGENTS.md` / `GEMINI.md` routing tables — it is embedded into exactly six agents (genin, chunin, jonin, anbu, tokubetsu-jonin, akatsuki) while sannin (router), kage (reviewer), and yamanaka (3D) stay out of scope.
 3. Each of the six agent skills carries a Domain-Routing row pointing to `i-have-adhd`, so those agents load it when shaping final responses. Independently of this per-agent mapping, dispatched subagent prompts also receive the inline anti-slop + ADHD discipline contract from `src/mcp/discipline_contract.js`.
 4. The contract is enforced by `tests/test_i_have_adhd_skill.js` (byte parity between the template and deployed trees, exact 6-agent mapping, all 10 output rules present).

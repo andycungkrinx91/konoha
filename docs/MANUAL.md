@@ -90,7 +90,7 @@ the "83–98%" figure in the CLI banner actually covers.
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
 The `konoha` server exposes 58 canonical tools — 58 manifest entries in
-total (`src/file_tools_router.js`, checked by `scripts/sync_canonical_api.js --check` and `tests/test_tool_count_repo_wide_sync.js`). Chapter 10 lists them by group.
+total (`src/file_tools_router.ts`, checked by `scripts/sync_canonical_api.js --check` and `tests/test_tool_count_repo_wide_sync.js`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
 `aislop` server needs no install — `npx` fetches it on first use.
@@ -203,7 +203,7 @@ is the same mechanism without touching an existing npm setup:
 ```bash
 HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.26.tgz
 # added 39 packages in 12s
-# /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.js
+# /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.ts
 ```
 
 39 packages, no lifecycle-script failure, no permission escalation.
@@ -219,7 +219,7 @@ automatically (6.5).
 
 ### 2.5 Windows
 
-Windows path handling lives in `src/deploy_utils.js:48`. When `process.platform === 'win32'`, Konoha probes `npm.cmd root -g` with `shell: true, windowsHide: true`, and standard global installs land directly in `%APPDATA%\npm` on the user's default `PATH`:
+Windows path handling lives in `src/deploy_utils.ts:48`. When `process.platform === 'win32'`, Konoha probes `npm.cmd root -g` with `shell: true, windowsHide: true`, and standard global installs land directly in `%APPDATA%\npm` on the user's default `PATH`:
 
 ```powershell
 node -v
@@ -350,7 +350,7 @@ The flow, as observed against the running server:
 | Login | `POST /api/v1/auth/login` with `{"password":"konohagakure"}` | `200`, body includes `"is_bootstrap":true,"requires_password_change":true` |
 | Forced change | `POST /api/v1/auth/change-password` | the only API reachable while the bootstrap flag is set |
 
-Bootstrap mode locks down almost the entire HTTP surface (`src/web_server.js:103`). Until you set a custom password, every endpoint except login, logout, and change-password is blocked, unauthenticated `GET /` requests return a `307` login redirect, and cookies expire after 12 hours (43,200,000 ms).
+Bootstrap mode locks down almost the entire HTTP surface (`src/web_server.ts:103`). Until you set a custom password, every endpoint except login, logout, and change-password is blocked, unauthenticated `GET /` requests return a `307` login redirect, and cookies expire after 12 hours (43,200,000 ms).
 
 Change the password immediately after the first login. `konohagakure` is public knowledge; it protects nothing.
 
@@ -372,7 +372,7 @@ themselves still pass; the counter is broken, not the data.
 
 ### 3.6 Changing the listening port
 
-The Web UI port is the `ui_port` configuration value, defaulting to `1404` (`bin/lib/paths.js:70`). Set it before
+The Web UI port is the `ui_port` configuration value, defaulting to `1404` (`bin/lib/paths.ts:70`). Set it before
 starting the UI if 1404 is taken; chapter 5 covers the `config` command, and chapter 12 covers stopping and
 restarting the listener.
 
@@ -662,7 +662,7 @@ exits cleanly with no changes (see Section 12.1 for full output).
 ## 6. TUI
 
 `konoha tui` is the subagent console. It is not a separate application: the command is a thin alias for
-`konoha agent list --tui` (`bin/cli.js:131`).
+`konoha agent list --tui` (`bin/cli.ts:131`).
 
 ### 6.1 What you see
 
@@ -788,7 +788,7 @@ the page with your system browser rather than launching a second instance.
 
 The login page is the only unauthenticated content. The session is a cookie plus a CSRF token, both with a 12-hour
 lifetime. During bootstrap — before the password has ever been changed — the server accepts `konohagakure` and
-blocks every route except login, logout and change-password (`src/web_server.js:103`). The UI detects that state and
+blocks every route except login, logout and change-password (`src/web_server.ts:103`). The UI detects that state and
 opens the password modal instead of the dashboard.
 
 Practical sequence:
@@ -869,7 +869,7 @@ alerts ever work".
 
 Settings live in the `telegram_config` table, one row (`id = 1`), not in environment variables and not in a
 `.env` file. The bot token and the webhook secret are encrypted with the local vault before storage
-(`src/telegram/config.js:55-56`, `vault.encryptSecret`). Reading the database therefore does not reveal the token.
+(`src/telegram/config.ts:55-56`, `vault.encryptSecret`). Reading the database therefore does not reveal the token.
 
 Guard the BotFather token like any production secret. Anyone who obtains it can impersonate your bot, so revoke leaked tokens in BotFather immediately and run `konoha telegram config --token <new>`.
 
@@ -1022,7 +1022,7 @@ uninstall asymmetry.
 
 ### 10.2 Transport and protocol
 
-Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.js` speaks newline-delimited JSON-RPC 2.0 directly over standard input and output through Node's built-in `readline` module, handling four core methods:
+Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.ts` speaks newline-delimited JSON-RPC 2.0 directly over standard input and output through Node's built-in `readline` module, handling four core methods:
 
 | Method | Behaviour |
 |---|---|
@@ -1032,14 +1032,14 @@ Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.js` speaks 
 | `tools/call` | dispatches by name through `tool_dispatch.js` |
 
 Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported protocol versions come from
-`src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
+`src/mcp_tool_manifest.jsonon`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
 `1.0.0`.
 
 The manifest declares **58** canonical tools, and `tools/list` serves all **58**.
 
 ### 10.3 Dispatch
 
-`executeTool` in `src/mcp/tool_dispatch.js` is the single choke point. Three things happen before a tool body runs:
+`executeTool` in `src/mcp/tool_dispatch.ts` is the single choke point. Three things happen before a tool body runs:
 
 1. argument validation against the manifest schema (`validateManifestArguments`);
 2. classification — bounded file tools and skill-read tools are marked so the workflow layer can require retrieval
@@ -1134,7 +1134,7 @@ knowing:
 - long `konoha test` runs and the MCP servers touch the same tables; avoid mutating commands during a run;
 - `~/.konoha/tmp/` is shared scratch. A crashed run can leave files there; they are safe to clear between runs.
 
-Nothing else reaps these processes, so each server exits on its own terms (`src/mcp_orphan_guard.js`):
+Nothing else reaps these processes, so each server exits on its own terms (`src/mcp_orphan_guard.ts`):
 
 | Entry point | Exit trigger | Knob |
 |---|---|---|
@@ -1202,7 +1202,7 @@ Without a TTY this is the only form that works; in a TTY `konoha agent models` o
 
 Task routing starts with the `sannin` orchestrator. Given a prompt, `sannin` matches `delegateWhen` and `delegationKeywords` to select the target specialist, and `lazy_subagent.js` returns a harness-native subagent spawn directive — task, context, constraints, worktree isolation, and attached skills — rather than relying on retired `prompt.md` / `result.md` files. When native spawning is unavailable in a harness (for instance Pi without `pi-subagents`), it fails closed with an explicit `UNSUPPORTED_NATIVE_SPAWN` error instead of silently emulating it.
 
-Nine agent tools appear in the MCP manifest (`sannin` router + eight spawnable specialists: `kage`, `jonin`, `anbu`, `akatsuki`, `yamanaka`, `chunin`, `tokubetsu_jonin`, `genin`) alongside `report_from_agent` for recording task outcomes in the ledger. Outside MCP, `konoha run-agent --agent <agent>` (or `--parallel --agents <list>`) spawns real child processes directly (`src/mcp/subagent_spawner.js`) with workspace `cwd`, permission guards (`KONOHA_READONLY=1`), timeout termination (`SIGTERM`/`SIGKILL`), cancellation cleanup, and concurrent fan-out.
+Nine agent tools appear in the MCP manifest (`sannin` router + eight spawnable specialists: `kage`, `jonin`, `anbu`, `akatsuki`, `yamanaka`, `chunin`, `tokubetsu_jonin`, `genin`) alongside `report_from_agent` for recording task outcomes in the ledger. Outside MCP, `konoha run-agent --agent <agent>` (or `--parallel --agents <list>`) spawns real child processes directly (`src/mcp/subagent_spawner.ts`) with workspace `cwd`, permission guards (`KONOHA_READONLY=1`), timeout termination (`SIGTERM`/`SIGKILL`), cancellation cleanup, and concurrent fan-out.
 
 ### 11.5 Editing an agent
 
@@ -1234,7 +1234,7 @@ YAML is what the next command reads, and the database catches up on the next sav
 
 Every form is followed by the same sentence: report structured outcomes via `konoha.report_from_agent`. The
 CLI fallback is
-`rtk node ~/.konoha/bin/cli.js run-agent --agent <agent> --task "<task>" --execute` (plus `--cwd <worktree>` when a worktree path exists). `--execute` is what makes it a real child process: it resolves the installed harness binary (`omp`, `claude`, `codex`, `cursor-agent`, `opencode`, `command-code`, `agy`, `pi`), runs it headlessly with timeout and abort cleanup, and returns the child's `child_pid`. Without `--execute` the same command only prints another spawn directive, which is useful for inspection and useless as a fallback.
+`rtk node ~/.konoha/bin/cli.ts run-agent --agent <agent> --task "<task>" --execute` (plus `--cwd <worktree>` when a worktree path exists). `--execute` is what makes it a real child process: it resolves the installed harness binary (`omp`, `claude`, `codex`, `cursor-agent`, `opencode`, `command-code`, `agy`, `pi`), runs it headlessly with timeout and abort cleanup, and returns the child's `child_pid`. Without `--execute` the same command only prints another spawn directive, which is useful for inspection and useless as a fallback.
 
 Client identity is inferred, so `--client` is only needed to override it. OMP exports PI's variable names verbatim (`PI_SESSION_FILE`, `PI_CODING_AGENT_DIR`) and no `OMP_*` marker of its own, so detection reads the state directory those variables point at: a path under `~/.omp/` is OMP, a path under `~/.pi/` is Pi. A session that resolves to `pi` without the `pi-subagents` extension still fails closed with `UNSUPPORTED_NATIVE_SPAWN`; passing `--client cli --execute` selects the installed harness instead.
 
@@ -1555,7 +1555,7 @@ Deleting `konoha-mcp/` is safe; deleting the config backups removes your restore
 
 Semantic embeddings (`onnx-community/granite-embedding-97m-multilingual-r2-ONNX`) and cross-encoder reranking (`Xenova/ms-marco-MiniLM-L-6-v2`) run through `@huggingface/transformers` and use its native Hugging Face `FileCache` rather than a Konoha-managed model directory.
 
-If `KONOHA_SEMANTIC_SEARCH` is enabled (the default) and the ONNX runtime or model weights cannot load, low-level embedding helpers raise `EmbeddingRuntimeUnavailableError` instead of fabricating hash vectors. `src/vector_pipeline.js#getRuntimeStatus()` exposes runtime readiness so code-intelligence queries (`code_search`, `code_related`, and `/api/v1/code/{search,related}`) degrade cleanly to FTS5/lexical and structural graph results (`degraded: true`, `semantic_applied: false`, and `reason`), while `code_index` marks `semantic_skipped: true` and keeps the indexed root `fresh`. To opt out explicitly and run pure FTS5 / lexical retrieval with zero model downloads:
+If `KONOHA_SEMANTIC_SEARCH` is enabled (the default) and the ONNX runtime or model weights cannot load, low-level embedding helpers raise `EmbeddingRuntimeUnavailableError` instead of fabricating hash vectors. `src/vector_pipeline.ts#getRuntimeStatus()` exposes runtime readiness so code-intelligence queries (`code_search`, `code_related`, and `/api/v1/code/{search,related}`) degrade cleanly to FTS5/lexical and structural graph results (`degraded: true`, `semantic_applied: false`, and `reason`), while `code_index` marks `semantic_skipped: true` and keeps the indexed root `fresh`. To opt out explicitly and run pure FTS5 / lexical retrieval with zero model downloads:
 
 ```bash
 export KONOHA_SEMANTIC_SEARCH=0
@@ -1566,7 +1566,7 @@ In air-gapped or metered environments where pre-populated Hugging Face cache wei
 ### 14.5 Windows
 
 Installation is verified in the dockur/QEMU Windows VM and by the `windows-latest` CI leg, not on physical Windows
-hardware or on Docker Desktop for Windows, and path handling differs from POSIX (`src/deploy_utils.js:48`). A failure
+hardware or on Docker Desktop for Windows, and path handling differs from POSIX (`src/deploy_utils.ts:48`). A failure
 outside those two environments is a plausible new find rather than a surprise; report it with the output of
 `konoha doctor`.
 
@@ -1675,7 +1675,7 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 ### 16.2 Configuration keys
 
 `~/.konoha/config.json`, read at call time (no caching), so `konoha config set` takes effect immediately. The 71 keys
-declared in `bin/lib/config_defaults.js` are the compiled defaults; the table lists the ones you are likely to tune.
+declared in `bin/lib/config_defaults.ts` are the compiled defaults; the table lists the ones you are likely to tune.
 `konoha config list` prints only the keys actually present in the file — a key you never set still reads its default
 from code, and `konoha config get <key>` shows which of the two answered.
 

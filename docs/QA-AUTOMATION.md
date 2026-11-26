@@ -173,7 +173,7 @@ Every QA claim in Konoha must be backed by concrete tool execution output:
 
 ### Database Concurrency, Mutation Atomicity & Client Config Preservation (G-08, G-02a, G-16)
 - **SQLite Concurrency & Upfront Write Locking (G-08):** `Database.prototype.transaction()` acquires a write lock upfront at transaction entry using `BEGIN IMMEDIATE`. In SQLite WAL mode, this prevents concurrent processes from interleaving read-modify-write workflows, eliminating `SQLITE_BUSY` ("database is locked") deadlocks. Nested transaction calls cleanly map to SQLite savepoints (`SAVEPOINT konoha_sp_${depth}`).
-- **Atomic Multi-Statement Writes (G-02a):** Multi-statement data modifications across `src/persona_memory.js` (`saveOrUpdateProject`, `saveMemory`, `deleteProject`, `pruneAllProjects`, `pruneProjectMemories`) and `src/db_agents.js` (`importYamlToDb`, `autoMigrateYamlToDb`, `bulkImportAgents`) execute inside atomic transactions (`conn.transaction(...)`), preventing partial mutations or table wipeouts on process interruption or transient failures.
+- **Atomic Multi-Statement Writes (G-02a):** Multi-statement data modifications across `src/persona_memory.ts` (`saveOrUpdateProject`, `saveMemory`, `deleteProject`, `pruneAllProjects`, `pruneProjectMemories`) and `src/db_agents.ts` (`importYamlToDb`, `autoMigrateYamlToDb`, `bulkImportAgents`) execute inside atomic transactions (`conn.transaction(...)`), preventing partial mutations or table wipeouts on process interruption or transient failures.
 - **Client Configuration Preservation & Pristine Backup (G-16):** Writers for OpenAI Codex (`~/.codex/config.toml`) and OpenCode (`~/.config/opencode/opencode.json`) automatically create a pristine backup copy (`.bak`) before modifying developer configurations, creating the backup only if it does not already exist so that subsequent runs never overwrite the initial user backup. Furthermore, Codex config generation preserves user-defined custom agent tables and top-level user settings byte-for-byte without emitting duplicate tables.
 
 ---
@@ -325,7 +325,7 @@ CLI flag:
 
 | Capability | Who sets it | How |
 |---|---|---|
-| Trace | **Konoha** | `--trace retain-on-failure` on every `qa_e2e_run`, `qa_codify` pre-verification and `verifyPlaywrightSpec` run (`PLAYWRIGHT_ARTIFACT_ARGS` in `src/workflow/qa-automation/qa_runner.js`) |
+| Trace | **Konoha** | `--trace retain-on-failure` on every `qa_e2e_run`, `qa_codify` pre-verification and `verifyPlaywrightSpec` run (`PLAYWRIGHT_ARTIFACT_ARGS` in `src/workflow/qa-automation/qa_runner.ts`) |
 | Screenshot | project config | `use.screenshot: 'only-on-failure'` — `apps/web/playwright.config.js` sets it |
 | Video | project config | `use.video: 'retain-on-failure'` |
 | Viewport | project config | `use.viewport` or per-project `projects[].use.viewport` |

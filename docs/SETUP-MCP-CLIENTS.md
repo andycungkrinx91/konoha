@@ -49,7 +49,7 @@ cd konoha
 pnpm install
 
 # 3. Initialize Konoha runtime & SQLite database (no client config injection by default)
-node bin/cli.js init --yes
+node bin/cli.ts init --yes
 
 # 4. Append Konoha configuration per coding client (global user harness config only, IDE + CLI):
 konoha init --client=cursor

@@ -205,7 +205,7 @@ config:
 ---
 flowchart TD
     Trigger["Task Dispatch Trigger"] --> Inspect["Inspect Task Definition<br/>(title, prompt, context, parameters)"]
-    Inspect --> Engine["DoR Assessment Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.js`)"]
+    Inspect --> Engine["DoR Assessment Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.ts`)"]
 
     subgraph AssessmentRules ["Multi-Rule Verification Engine"]
         R1["Length &amp; Context Rule<br/>• Prompt &gt; 4 words<br/>• Explicit functional directive"]
@@ -417,7 +417,7 @@ flowchart TD
 
     CheckBreaker -- "YES (> 7 cycles)" --> Tripped["TRIP CIRCUIT BREAKER<br/>• Halt autonomous recursion<br/>• Set status = 'blocked'<br/>• Surface findings to user"]
 
-    CheckBreaker -- "NO (<= 7 cycles)" --> Triage["Autonomous Triage Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.js`)"]
+    CheckBreaker -- "NO (<= 7 cycles)" --> Triage["Autonomous Triage Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.ts`)"]
     Triage --> CheckType{"Are findings<br/>UI / Frontend related?"}
 
     CheckType -- "YES" --> AssignJonin["Dispatch Fix Task to ♦ JONIN<br/>• Priority: High<br/>• Focus: CSS / Component / Tailwind fixes"]
@@ -528,7 +528,7 @@ flowchart TB
 
     SyncScript --> MirrorTrees
 
-    SourceTree --> FTS5Migrate["SQLite FTS5 & Dense Vector Ingestion<br/>`src/migrate.js` (FTS5 BM25 + Granite RAG)"]
+    SourceTree --> FTS5Migrate["SQLite FTS5 & Dense Vector Ingestion<br/>`src/migrate.ts` (FTS5 BM25 + Granite RAG)"]
     FTS5Migrate --> SQLiteDB[("Unified Database: `~/.konoha/konoha.db`<br/>• skills (primary store: content, byte_size)<br/>• skills_fts (BM25 token index)<br/>• skill_chunks (384d semantic vectors)")]
 
     subgraph ClientQueries ["On-Demand Retrieval Pipeline (DB Primary, Mirror Fallback)"]
@@ -541,7 +541,7 @@ flowchart TB
 
     subgraph AutoCompaction ["Quota-Triggered LangGraph State Compaction (Default 100k Input Quota)"]
         AC1["LangGraph Checkpoint State<br/>(task, todo, work, progress, latest_condition)"]
-        AC2["Head+Middle+Tail Compaction<br/>(src/context_budget.js + reset baseline)"]
+        AC2["Head+Middle+Tail Compaction<br/>(src/context_budget.ts + reset baseline)"]
         AC3["Auto-Continue + Live TODO Sync<br/>(Native TODOs across all 8 harnesses)"]
     end
 
@@ -596,7 +596,7 @@ flowchart TB
 
     OuterGateway --> Intercept["Request Multiplexer &amp; Model Classifier<br/>• Maps model names from SQLite bridges table<br/>• Pure JavaScript routing (Zero native binaries)"]
 
-    subgraph SidecarProtocol ["Sidecar Binary Serialization (`src/bridge/sidecar/proto.js`)"]
+    subgraph SidecarProtocol ["Sidecar Binary Serialization (`src/bridge/sidecar/proto.ts`)"]
         ProtoEncoder["Protobuf Binary Serialization<br/>• Hand-crafted descriptors (StartCascade, Messages)<br/>• Uses @bufbuild/protobuf@2.16.0<br/>• Reads BUF_BIGINT_DISABLE for runtime fallback"]
     end
 
@@ -781,14 +781,14 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    subgraph OutboundReporting ["Outbound Task Status Reporter (src/telegram/notifier.js)"]
+    subgraph OutboundReporting ["Outbound Task Status Reporter (src/telegram/notifier.ts)"]
         SDLCEvent["SDLC Task Event<br/>(Task Completed / Failed / Queued)"] --> FormatReport["Format Zero-Emoji Notice<br/>• [KONOHA TASK REPORT]<br/>• Status: [SUCCESS] / [FAILED] / [QUEUED]<br/>• Duration, Agent, Evidence summary"]
         FormatReport --> CheckEnabled{"telegram_config<br/>enabled == 1?"}
         CheckEnabled -- "Yes" --> PostTelegram["HTTPS POST api.telegram.org<br/>/bot&lt;TOKEN&gt;/sendMessage<br/>to authorized chat_id"]
         CheckEnabled -- "No" --> SilentSkip["Silent No-Op<br/>(Telemetry preserved locally)"]
     end
 
-    subgraph InboundLongPolling ["Inbound Long Polling Daemon (src/telegram/poller.js)"]
+    subgraph InboundLongPolling ["Inbound Long Polling Daemon (src/telegram/poller.ts)"]
         PollerLoop["Native HTTPS Poller Loop<br/>GET /getUpdates?offset=N&amp;timeout=30"] --> UserMessage["User Message Received<br/>from Telegram Client"]
         UserMessage --> WhitelistCheck{"Is message.chat.id ==<br/>telegram_config.chat_id?"}
         WhitelistCheck -- "No" --> DropMsg["Drop Message &amp; Log Warning<br/>(Unauthorized sender rejected)"]
@@ -856,7 +856,7 @@ config:
 flowchart TD
     subgraph IngressLayer ["Ingress Layer (Local HTTP & Telegram Bot)"]
         WebClient["Web UI Dashboard Operator<br/>(http://127.0.0.1:1404)"] --> WebServer["Konoha Web Server<br/>POST /api/v1/queue/prompts"]
-        TgUser["Authorized Telegram Operator"] --> TgBot["Telegram Long Polling Daemon<br/>(src/telegram/poller.js)"]
+        TgUser["Authorized Telegram Operator"] --> TgBot["Telegram Long Polling Daemon<br/>(src/telegram/poller.ts)"]
     end
 
     subgraph SecurityGate ["Ingress Security Validation"]
@@ -868,7 +868,7 @@ flowchart TD
         TgAuthCheck -- "No" --> DropTg["Drop & Log Unauthorized Message"]
     end
 
-    subgraph PromptQueueLifecycle ["Unified Prompt Queue Engine (src/queue/inbox.js)"]
+    subgraph PromptQueueLifecycle ["Unified Prompt Queue Engine (src/queue/inbox.ts)"]
         Authenticated --> SubmitPrompt["Stage Inbound Prompt<br/>Payload + task context"]
         SubmitPrompt --> SQLiteInsert[("Insert SQLite prompt_queue<br/>• status: 'pending'<br/>• source: 'remote_ui' | 'telegram'<br/>• priority: 0, retry_count: 0")]
         SQLiteInsert --> FileMirror["Atomic Mirror Write<br/>• ~/.konoha/inbox/&lt;session_id&gt;.json<br/>• ~/.konoha/inbox/latest.json"]
@@ -926,11 +926,11 @@ config:
 ---
 flowchart TD
     subgraph RequestRouting ["Tokubetsu-Jonin Technical Scribe Dispatch"]
-        UserReq["User Prompt / Technical Deliverable Request"] --> TJ["Tokubetsu-Jonin Scribe Subagent<br/>(src/mcp/tool_dispatch.js)"]
+        UserReq["User Prompt / Technical Deliverable Request"] --> TJ["Tokubetsu-Jonin Scribe Subagent<br/>(src/mcp/tool_dispatch.ts)"]
         TJ --> RouteCheck{"Deliverable Type?"}
     end
 
-    subgraph OfficePipeline ["Office Document Generation (src/workflow/tokubetsu-scribe/document_engine.js)"]
+    subgraph OfficePipeline ["Office Document Generation (src/workflow/tokubetsu-scribe/document_engine.ts)"]
         RouteCheck -- "DOCX / PDF" --> DocCreate["document_create()<br/>• 4 Generative Cover Art Models<br/>• Discrete per-page Word sections<br/>• Static TextRun page numbers (No grey shading)"]
         RouteCheck -- "Spreadsheet XLSX" --> SheetCreate["spreadsheet_create()<br/>• 10 Curated Palettes<br/>• Summary KPI Cards + Formulas<br/>• Auto-Fit Column Widths"]
         RouteCheck -- "Presentation PPTX" --> PresCreate["presentation_create()<br/>• 16:9 Widescreen Layouts<br/>• Pure Light Mode &amp; Gradient Accent Slides"]
@@ -1257,7 +1257,7 @@ flowchart TD
 1. **Turn vs Workflow Scoping**: Reaching a per-turn token ceiling (8k, 16k, 32k, or 64k) suspends the **current turn** rather than terminating the workflow. The node cursor is cleanly persisted in SQLite checkpoint storage via `resumeNode`.
 2. **Deterministic Resumption Routing**: When the caller resumes via `sannin`, `entryRouter` evaluates `state.resumeNode` against the allowlist `RESUMABLE_NODES` and dispatches directly to the resume point. Earlier nodes are skipped, preserving monotonic progress.
 3. **No Caller Overhead**: Resuming turns do not require re-supplying `token_budget` or prior-turn arguments; persisted ceilings survive across turn boundaries automatically.
-4. **Single-Owner Token Metering**: Every node update passes through `finalizeNodeResult` in `src/mcp/langgraph/budget.js`, which computes `tokensUsed`, `turnTokensUsed`, `budgetExceeded`, and `resumeNode` in one place.
+4. **Single-Owner Token Metering**: Every node update passes through `finalizeNodeResult` in `src/mcp/langgraph/budget.ts`, which computes `tokensUsed`, `turnTokensUsed`, `budgetExceeded`, and `resumeNode` in one place.
 5. **Per-Thread Circuit Breaker**: Error edges are guarded by thread-scoped breakers (`workflow:${threadId}`). When `node_remediate` trips the breaker it sets `gateVerdict = 'circuit_open'`, and `reviewRouter`/`remediateRouter` route to `node_error`. The 3-consecutive-failure trip count and the wiring itself live in the guard/breaker modules; only the routing consequence is asserted here.
 6. **HITL resume is a self-resume**: a Gate pause is produced by `finalizeNodeResult(..., { selfResume: true, selfNode })`, so `resumeNode` names the same node that paused. `node_plan` pauses Gate 1; `node_review` pauses Gate 2. Budget exhaustion instead records the **successor** node.
 7. **Early-exit ordering**: `node_execute` loops back to `node_dispatch` (not to itself) when `phase === 'document'`, and `node_remediate` always returns to `node_dispatch`. The graph never loops `node_execute → node_execute` or `node_remediate → node_review`.
@@ -1334,7 +1334,7 @@ flowchart TD
 
 ### Architectural Guarantees & Operational Lifecycle
 
-1. **14-Node Pipeline Sequencing**: Text-to-3D executes the full LangGraph in `src/workflow/yamanaka/graph.js` — `init` → `refine_request` → (`settle_refine_failure`) → `chunin_search` → `object_brief` → `synthesize_dsl` → `validate_pre` → `build_base` → `refine_blender` → `inspect` → (`fix` back to `build_base`) → `validate_post` → `promote`, with `repair` looping back to `build_base` on a pre-gate scoreSpec defect and back to `validate_post` on a post-gate defect (the post-gate pass is routed through `repair_post` and charged to its own `postRepairAttempts` budget). `settle_refine_failure` and `fix` are conditional branches, not optional extras.
+1. **14-Node Pipeline Sequencing**: Text-to-3D executes the full LangGraph in `src/workflow/yamanaka/graph.ts` — `init` → `refine_request` → (`settle_refine_failure`) → `chunin_search` → `object_brief` → `synthesize_dsl` → `validate_pre` → `build_base` → `refine_blender` → `inspect` → (`fix` back to `build_base`) → `validate_post` → `promote`, with `repair` looping back to `build_base` on a pre-gate scoreSpec defect and back to `validate_post` on a post-gate defect (the post-gate pass is routed through `repair_post` and charged to its own `postRepairAttempts` budget). `settle_refine_failure` and `fix` are conditional branches, not optional extras.
 2. **Watertight Manifold Invariant**: Geometry generated by Manifold-3D is mathematically guaranteed watertight (zero self-intersections, watertight non-manifold edge count = 0) prior to Blender hand-off.
 3. **Agentic 6-Step Blender Processing**: `dcc-mcp-blender` applies deterministic bevel modifiers, smart UV unwrapping, principled PBR BSDF material networks, studio three-point lighting, and export verification.
 4. **11-Row scoreSpec Validation Gate**: `validate_post` enforces Production geometric and shading tolerances before promoting staging assets to production (`~/.konoha/3d-output/`).

@@ -24,10 +24,10 @@ pinned by `.nvmrc`, reusing pnpm 12.16.1 setup from `publish.yml`. Every workflo
 
 - `pnpm install --frozen-lockfile`
 - `pnpm lint`
-- Fresh-install smoke test — `node bin/cli.js init --yes --no-project`, then
-   `node bin/cli.js migrate --skip-embeddings`, then `node bin/cli.js version`, with a
+- Fresh-install smoke test — `node bin/cli.ts init --yes --no-project`, then
+   `node bin/cli.ts migrate --skip-embeddings`, then `node bin/cli.ts version`, with a
    throwaway `HOME`/`USERPROFILE`. The CLI entry point is invoked directly (`bin:
-   konoha -> bin/cli.js`) so no global install or PATH resolution is involved.
+   konoha -> bin/cli.ts`) so no global install or PATH resolution is involved.
    `--skip-embeddings` keeps the gate about the CLI: embedding coverage is asserted
    by the suite job, and an unbounded Hugging Face download here would turn a
    network hiccup into a fake cross-platform failure.
@@ -194,7 +194,7 @@ node -e "require('child_process').spawn(require('child_process').execSync('where
 ```
 
 Node refuses to spawn a `.cmd`/`.bat` without a shell (the CVE-2024-27980 mitigation), and
-npm/pnpm install these CLIs as `.cmd` shims. `src/mcp/subagent_spawner.js` therefore resolves
+npm/pnpm install these CLIs as `.cmd` shims. `src/mcp/subagent_spawner.ts` therefore resolves
 the binary to its absolute `PATH` location and routes a `.cmd`/`.bat` through
 `ComSpec /d /s /c` with `windowsVerbatimArguments`; a real `.exe` is spawned directly. The
 process held is then `cmd.exe`, so cancellation uses `taskkill /T` rather than `kill()`.
@@ -266,7 +266,7 @@ was classified. Every row below is now green; see
   `PLAYWRIGHT_BROWSERS_PATH`, defaulting to `~/.cache/ms-playwright`
   (`:116-122`). The host cache holds chromium builds, so browser suites pass
   locally; bare CI runners lack that cache, so the workflow installs browsers.
-- Cause D (engine gate): `src/workflow/akatsuki/lab.js:34-38` requires LXC on
+- Cause D (engine gate): `src/workflow/akatsuki/lab.ts:34-38` requires LXC on
   Linux and Docker on macOS/Windows with no silent fallback; `:424-430`
   declines with `DECLINE_NO_ENGINE`. The host has both (`lxc` at
   `/snap/bin/lxc`, `docker` at `/usr/bin/docker`); GitHub ubuntu ships Docker
@@ -290,7 +290,7 @@ was classified. Every row below is now green; see
 | test_yamanaka_refine_fork | PASS | PASS | double-green | — |
 | test_yamanaka_web_api | PASS | PASS | double-green | — |
 | test_cli_implied_flags | FAIL | FAIL | double-red | README must document that embed implies --rebuild-embeddings |
-| test_cli_removed_aliases_router | FAIL | FAIL | double-red | Router in bin/cli.js must NOT contain removed label: case 'update': |
+| test_cli_removed_aliases_router | FAIL | FAIL | double-red | Router in bin/cli.ts must NOT contain removed label: case 'update': |
 | test_client_parity_without_9router | FAIL | FAIL | double-red | konoha server block differs between modes |
 | test_diagram_sync | FAIL | FAIL | double-red | README.md intro must state 48 canonical tools |
 | test_docs_currency | FAIL | FAIL | double-red | README must document master extension path |
@@ -300,7 +300,7 @@ was classified. Every row below is now green; see
 | test_lightweight_contracts | FAIL | FAIL | double-red | .cursor/rules/konoha.mdc must exist on disk |
 | test_maintenance_skill_contract | FAIL | FAIL | double-red | src/templates/skills/konoha/SKILL.md missing: Konoha does not maintain filesystem mirrors |
 | test_manifest_invariants | FAIL | FAIL | double-red | Unexpected root devDependencies (only the allowlisted test tooling is permitted): marked |
-| test_no_hardcoded_homedir | FAIL | FAIL | double-red | Found hardcoded homedir violations: bin/lib/extension.js C:\Users\First |
+| test_no_hardcoded_homedir | FAIL | FAIL | double-red | Found hardcoded homedir violations: bin/lib/extension.ts C:\Users\First |
 | test_persona_memory | FAIL | FAIL | double-red | Web UI query with allSessions: true finds memories across sessions |
 | test_project_skills_auto_migrate.test | FAIL | FAIL | double-red | Expected at least 1 match, got found:0 for test-project-ops |
 | test_remediation_contract | FAIL | FAIL | double-red | jonin prompt is missing "Fixing remediation" |
@@ -322,7 +322,7 @@ expectation, and no `continue-on-error` was added anywhere.
   the comparison, so it measures what it claims: the Claude Code registration is
   identical whether or not 9router is installed.
 - **Skill retrieval (test_fts5_fallback, test_skill_retrieval_precedence)** —
-  `src/mcp/skills_common.js` gained `isSkillRowVisible`. Retrieval treats a
+  `src/mcp/skills_common.ts` gained `isSkillRowVisible`. Retrieval treats a
   registered SQLite row as served, while `isPathVisible` stays the
   discovery-only filesystem guard, so per-project scoping survives and
   `migrate`-registered rows are no longer dropped.
@@ -330,7 +330,7 @@ expectation, and no `continue-on-error` was added anywhere.
   empty clause when `allSessions` is set without a project hash, instead of
   emitting `AND session_id = ?` with no bound parameter.
 - **Prompt budget (test_remediation_contract, test_structured_delegation,
-  test_taste_skill_jonin)** — `src/mcp/memory_subagent_runner.js` dropped the
+  test_taste_skill_jonin)** — `src/mcp/memory_subagent_runner.ts` dropped the
   duplicated base-personality block and tightened the taste-skill brief. The
   8000-byte ceiling was not raised; the worst agent prompt is now 7962 B and
   still carries every remediation stage.
@@ -348,7 +348,7 @@ expectation, and no `continue-on-error` was added anywhere.
   mermaid blocks are back, and `embed`/`reinstall` implications are documented.
 - **Manual PDF build (test_manifest_invariants)** — `marked` is a managed root
   dependency resolved through the lockfile, not a vendored UMD copy.
-- **`test_web_ui` teardown exit 1 (`src/doctor_3d.js`)** — diagnostics called the
+- **`test_web_ui` teardown exit 1 (`src/doctor_3d.ts`)** — diagnostics called the
   async `resolveLatestDccMcpVersion()` without awaiting it, so its `fetch` stayed
   alive behind a 20 s `AbortSignal.timeout`. Under parallel load the timeout fired
   after the suite printed its final `✓` and the unhandled rejection killed the
@@ -597,7 +597,7 @@ expectation, and no `continue-on-error` was added anywhere.
  dropped, and the cap is now 3 400 bytes measured across all ten clients with the worst one
  named in the failure message. Mutation-proven: restoring the `directive` field fails it.
 
-The engine gate (`src/workflow/akatsuki/lab.js`) still fails closed on a host with
+The engine gate (`src/workflow/akatsuki/lab.ts`) still fails closed on a host with
 neither LXC nor Docker. Because that is product behavior, the suite supplies a mocked
 engine instead of weakening the gate. Fail-closed stays intact.
 
@@ -863,9 +863,9 @@ Then the fresh-install smoke with an isolated home, exactly as the workflow runs
 
 ```bash
 export HOME="$TMPDIR/konoha-smoke-home" USERPROFILE="$HOME"
-node bin/cli.js init --yes --no-project
-node bin/cli.js migrate --skip-embeddings
-node bin/cli.js version
+node bin/cli.ts init --yes --no-project
+node bin/cli.ts migrate --skip-embeddings
+node bin/cli.ts version
 ```
 
 The suite is the part that finds macOS host semantics — `/var/folders/...` resolving to
@@ -1045,7 +1045,7 @@ Operational notes for the local Windows leg:
 - A step can look hung while the product has already finished: `execSync`'s `timeout` kills
   the `cmd.exe` wrapper, not its grandchildren, so a stray `winget` keeps the step's stdout
   pipe open and `Tee-Object` waits for EOF forever. Run 7 stalled this way right after `init`
-  printed its summary. `bin/lib/extension.js` now runs the `winget` fallback with
+  printed its summary. `bin/lib/extension.ts` now runs the `winget` fallback with
   `stdio: 'ignore'`; if a step ever stalls with a frozen log, check `Get-Process winget` in
   the guest before suspecting the suite.
 - The same download also drops with `read ECONNRESET` mid-transfer on this link. Playwright
@@ -1095,7 +1095,7 @@ Operational notes for the local Windows leg:
 Coverage gaps, by design:
 
 - The six `tests/test_yamanaka_*.js` suites and Playwright `tests/e2e/yamanaka_3d_studio.spec.js` are skipped across all `2.2.*` versions (`/^2\.2\./`): Yamanaka 3D is planned/unreleased in `2.2.*`, so its suites are not part of the gate on this guest, on GitHub Actions, in `pnpm test`, or in `pnpm test:e2e`. The harness names every held-back suite in the run banner, so the log states what was skipped, and naming a unit suite on the command line still runs it: `node tests/run_all.js test_yamanaka_langgraph_pipeline`. Nothing is deleted.
-- The F42 Akatsuki lab declines to run in the guest: `src/workflow/akatsuki/lab.js` requires
+- The F42 Akatsuki lab declines to run in the guest: `src/workflow/akatsuki/lab.ts` requires
   Docker on Windows, and the guest has no Docker. That is a fail-closed decline, not a suite
   failure.
 - `tests/e2e/*.spec.js` are not part of `pnpm test` (`tests/run_all.js` reads the directory

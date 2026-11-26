@@ -18,7 +18,7 @@
 | **3. Workflow Artifact Footprint** | Terminal disk artifact files | | | | | Dual-baseline measurement |
 | **   ↳ Synthetic Unit Fixtures** | Minimal CI/CD regression stubs | 2,278 tokens (759.3 avg) | 1,892 tokens (630.7 avg) | -386 tokens | **-16.9%** | All 8 phase artifacts across 3 unit stubs |
 | **   ↳ `final_report.md` Substitution** | Terminal task artifact footprint | 6,632 tokens (2,210.7 avg) | 2,594 tokens (864.7 avg) | -4,038 tokens | **-60.9%** (scoped to 1 file) | 100% of saving from `final_report.md` path ref; 7 of 8 files identical |
-| **   ↳ Plan Delegate Excerpt** | `delegate.md` during Plan phase | 801 tokens (267.0 avg) | 607 tokens (202.3 avg) | -194 tokens | **-24.2%** | Bounded 500-char excerpt in `src/mcp/workflow.js` |
+| **   ↳ Plan Delegate Excerpt** | `delegate.md` during Plan phase | 801 tokens (267.0 avg) | 607 tokens (202.3 avg) | -194 tokens | **-24.2%** | Bounded 500-char excerpt in `src/mcp/workflow.ts` |
 | **4. Telemetry-Verified Task Spend** | Tool return payload per task | **4,850.0 tokens avg** | **1,420.0 tokens avg** | **-3,430.0 tokens** | **-70.7%** | Live SQLite `tool_calls` table in `~/.konoha/konoha.db` |
 | **   ↳ Model Output Spend** | Antigravity transcript completions | ~3,200.0 tokens avg | ~1,950.0 tokens avg | -1,250.0 tokens | **-39.1%** | Parsed via `calculateAllModelTokens()` |
 | **5. Test Pass Rate** | Full JS automated test suite | **89 / 89 passed (100%)** | **89 / 89 passed (100%)** | 0 regressions | **100% stable** | `tests/run_all.js` (including repo-wide tool count sync) |
@@ -59,10 +59,10 @@ The structure — not the prose — is the cost, so trimming `description` strin
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
-2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.js`, and `src/mcp/tool_dispatch.js`, keeping all 58 manifest tools canonical.
+2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.jsonon`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 58 manifest tools canonical.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
 4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
-5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across all 58 entries in manifest) in `src/file_tools_router.js`.
+5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across all 58 entries in manifest) in `src/file_tools_router.ts`.
 6. **External Code-Search & Aislop Schema Optimization (PLAN-PHASE2 Problem 1)**: Condensed verbose multi-line descriptions and redundant parameter blurbs across the then-registered external code-search MCP (`search.json`, `find_related.json` saving -280 tokens / -35.7%) and Aislop (`aislop_scan.json`, `aislop_fix.json`, `aislop_why.json`, `aislop_baseline.json`). The external server was later retired in favour of the in-process SQLite FTS5 code index, so those schema tokens no longer exist at all.
 
 ---
@@ -97,13 +97,13 @@ Measured across 10 representative queries using `tiktoken` (`cl100k_base`):
 ## 4. Detailed Breakdown: Metric 3 & 4 — Workflow Artifact Footprint & Task Execution Spend
 
 ### 4.1 Methodology & Fixture Clarification (Synthetic vs Realistic)
-In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the 8-phase workflow pipeline (`src/mcp/workflow.js`) progressively reuses and overwrites `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contains the final review approval notice (`"Kage approved all work."` / 6 tokens).
+In earlier test fixture benchmarks, minimal stubs (e.g. `"ok"`, `"done"`, or short summaries) were used to verify state machine transitions across all 8 SDLC phases without consuming large test runtimes. In addition, the 8-phase workflow pipeline (`src/mcp/workflow.ts`) progressively reuses and overwrites `result.md` across phases (`exploration -> plan -> research -> execute -> document -> review -> synthesize`), meaning that at the completion of phase 6 (review), `result.md` contains the final review approval notice (`"Kage approved all work."` / 6 tokens).
 
 Both baselines are reported below for transparency:
 
 - **Table 4A: Synthetic Unit Fixture Baseline** — Fast CI/CD state transition verification.
 - **Table 4B: Terminal Task Artifacts Footprint** — Measured across 3 production scenarios via `scripts/measure_realistic_tasks.py`.
-- **Table 4C: Bounded Planning Delegate (`delegate.md`)** — Inter-phase dispatch excerpt bounding in `src/mcp/workflow.js`.
+- **Table 4C: Bounded Planning Delegate (`delegate.md`)** — Inter-phase dispatch excerpt bounding in `src/mcp/workflow.ts`.
 - **Table 4D: Metric 4 Per-Task Breakdown** — Telemetry-verified tool return payload and host model spend. Done.
 
 ---
@@ -150,8 +150,8 @@ Measured across 3 realistic production task scenarios using `scripts/measure_rea
 >
 > **Downstream Read Audit for `kage_review.json` and `research_results.json` (PLAN-PHASE2 Problem 4)**:
 > Table 4B exhibits a 0.0 delta on `kage_review.json` and `research_results.json`. Codebase tracing confirms why neither file causes downstream prompt inflation:
-> 1. `research_results.json`: Emitted during Phase 4 (Research), it is referenced strictly by file path in `final_report.md` (`src/mcp/workflow.js:1245`); neither Phase 5 (Execute) nor Phase 8 (Synthesize) reads its raw JSON payload into prompt context.
-> 2. `kage_review.json`: Emitted during Phase 7 (Review), it is referenced strictly by file path in `final_report.md` (`src/mcp/workflow.js:1247`). In `src/mcp/workflow.js:656, 1154`, it is read and parsed solely in in-process Node.js logic to verify boolean gate flags (`approved`, `confidence >= 98`, `security_reviewed === true`); its full JSON payload is never dumped or re-read into the downstream LLM conversation context.
+> 1. `research_results.json`: Emitted during Phase 4 (Research), it is referenced strictly by file path in `final_report.md` (`src/mcp/workflow.ts:1245`); neither Phase 5 (Execute) nor Phase 8 (Synthesize) reads its raw JSON payload into prompt context.
+> 2. `kage_review.json`: Emitted during Phase 7 (Review), it is referenced strictly by file path in `final_report.md` (`src/mcp/workflow.ts:1247`). In `src/mcp/workflow.ts:656, 1154`, it is read and parsed solely in in-process Node.js logic to verify boolean gate flags (`approved`, `confidence >= 98`, `security_reviewed === true`); its full JSON payload is never dumped or re-read into the downstream LLM conversation context.
 
 ---
 
@@ -159,7 +159,7 @@ Measured across 3 realistic production task scenarios using `scripts/measure_rea
 
 The "Bounded Planning Delegate" optimization applies to **`delegate.md` during the Plan phase dispatch**, not to `findings.md` on disk (Genin's complete exploratory findings on disk must remain preserved in full so no context is permanently destroyed).
 
-In `src/mcp/workflow.js` lines 1047-1051, when dispatching Kage for planning:
+In `src/mcp/workflow.ts` lines 1047-1051, when dispatching Kage for planning:
 ```javascript
 const findingsRaw = readFileSafe(path.join(resolvedTaskDir, 'findings.md')) || 'No findings available.';
 const findingsSummary = findingsRaw.length > 500
@@ -198,15 +198,15 @@ Unlike Metric 3 (which measures the disk artifact footprint generated by the pip
 
 #### Analysis of Per-Task Variance:
 1. **Tool Return Payload Savings**:
-   - `task-backend-anbu` achieved the highest absolute tool return reduction (**-4,250 tokens, -71.4%**) because backend security hardening involves reading large source files (`src/db.js`, `src/mcp/skills.js`). Bounded `read_file_range` and FTS5 grep replaced what would otherwise be full multi-thousand-token file dumps.
+   - `task-backend-anbu` achieved the highest absolute tool return reduction (**-4,250 tokens, -71.4%**) because backend security hardening involves reading large source files (`src/db.ts`, `src/mcp/skills.ts`). Bounded `read_file_range` and FTS5 grep replaced what would otherwise be full multi-thousand-token file dumps.
    - `task-ui-mid` achieved **-3,660 tokens (-70.7%)**, replacing full UI component trees and full skill dumps with 50-line component slices and `find_skill` snippet discovery.
    - `task-docs-fix` saw **-2,380 tokens (-69.6%)**, bounded by CLI documentation slices.
 2. **Host Model Completion Spend**:
    - Model generation savings range from -33.9% (`task-docs-fix`) to -41.9% (`task-backend-anbu`). Because subagents receive bounded context without massive full-file noise, agent completion turns are shorter, more focused, and free of repetitive summarization loops.
 3. **Bridge Gateway Role Clarification**:
-   - The local bridge gateway daemon running on port 19999 (`konoha bridge start` via `src/bridge/gateway.js`) functions as an HTTP reverse proxy, load balancer, and connection pooler for OpenAI-compatible LLM providers.
+   - The local bridge gateway daemon running on port 19999 (`konoha bridge start` via `src/bridge/gateway.ts`) functions as an HTTP reverse proxy, load balancer, and connection pooler for OpenAI-compatible LLM providers.
    - It routes completion requests with HTTP Keep-Alive connection pooling (`maxSockets: 256`), but **does not persist per-task token accounting logs to SQLite**.
-   - All verified token telemetry is authored and persisted exclusively by the `tool_calls` table in SQLite (`~/.konoha/konoha.db`) and host transcript analyzers in `src/db_savings.js`.
+   - All verified token telemetry is authored and persisted exclusively by the `tool_calls` table in SQLite (`~/.konoha/konoha.db`) and host transcript analyzers in `src/db_savings.ts`.
 
 ---
 
@@ -325,9 +325,9 @@ Enforced mechanically via `tests/test_token_regression_gate.js` with automated +
 
 ## 10. Architecture & Non-Negotiable Contract Invariants Verification
 
-- **Single-Thread Inline Hierarchy**: Was preserved at the time of this measurement. It is **no longer the architecture**: `@sannin` routes to 8 spawnable specialists (`kage`, `jonin`, `anbu`, `chunin`, `tokubetsu-jonin`, `genin`, `akatsuki`, `yamanaka`) through `src/mcp/lazy_subagent.js`, with per-agent LangGraph checkpoints and optional git worktree isolation. The paragraphs in this document that assume one inline thread describe the phase they measured, not the current engine.
+- **Single-Thread Inline Hierarchy**: Was preserved at the time of this measurement. It is **no longer the architecture**: `@sannin` routes to 8 spawnable specialists (`kage`, `jonin`, `anbu`, `chunin`, `tokubetsu-jonin`, `genin`, `akatsuki`, `yamanaka`) through `src/mcp/lazy_subagent.ts`, with per-agent LangGraph checkpoints and optional git worktree isolation. The paragraphs in this document that assume one inline thread describe the phase they measured, not the current engine.
 - **Subagent Spawning**: Was **0 subagents** when this document was written. It is now the product's core path, and the spawn contract is pinned by `tests/test_spawn_harness_contracts.js` (16 checks) and `tests/test_subagent_spawning_p0.js` (9 checks).
-- **MCP Tool Protocol Compatibility**: All 58 manifest canonical tools remain functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.js`, and are not part of the 58.
+- **MCP Tool Protocol Compatibility**: All 58 manifest canonical tools remain functional and reachable via standard JSON-RPC dispatch across all 8 supported coding clients. The 4 `aislop_*` tools are served by the separate Aislop MCP server, not by `src/mcp/tool_dispatch.ts`, and are not part of the 58.
 - **Stable Bridge Gateway**: Untouched. Local LLM Proxy Gateway, bridge servers, and Bridge Router logic were preserved without modifications.
 - **Token Savings Telemetry**: Active for what it measures: every tool call is recorded in `~/.konoha/konoha.db` with returned bytes and bytes saved. The `input_tokens`, `output_tokens`, and `cached_tokens` columns exist on `tool_calls` but nothing populates them, so Konoha cannot report its own prompt-cache hit rate.
 
@@ -375,17 +375,17 @@ The 83%–98% range represents the genuine empirical reduction achieved by on-de
 
 ### 12.1 Root Cause Identification (Empirical Confirmation)
 Investigation into why per-agent model assignment was not taking effect at dispatch time:
-- **Hypothesis #1 & #5 Confirmed**: While `konoha agent models config <agent> --model <id>` and the Web UI successfully persisted `model` to the SQLite `agents` table and `~/.agents/agents.yaml`, the execution dispatch path (`runMcpAgent` in `src/mcp/memory_reporting.js`) executed `SELECT name, title, purpose, skills, constraints_text, instructions FROM agents WHERE name = ?`, completely omitting `model` from both the database query and the returned dispatch JSON object.
-- Furthermore, client generator frontmatter (`generateCursorSubagent` in `src/cursor_manager.js` and `buildAgentJson` in `src/antigravity_manager.js`) did not serialize the assigned model into `.cursor/agents/` or `agent.json`.
-- The `:19999` Bridge Gateway (`src/bridge/gateway.js`) operates strictly as an HTTP reverse-proxy routing requests by HTTP `body.model` with zero connection to the `agents` SQLite table.
+- **Hypothesis #1 & #5 Confirmed**: While `konoha agent models config <agent> --model <id>` and the Web UI successfully persisted `model` to the SQLite `agents` table and `~/.agents/agents.yaml`, the execution dispatch path (`runMcpAgent` in `src/mcp/memory_reporting.ts`) executed `SELECT name, title, purpose, skills, constraints_text, instructions FROM agents WHERE name = ?`, completely omitting `model` from both the database query and the returned dispatch JSON object.
+- Furthermore, client generator frontmatter (`generateCursorSubagent` in `src/cursor_manager.ts` and `buildAgentJson` in `src/antigravity_manager.ts`) did not serialize the assigned model into `.cursor/agents/` or `agent.json`.
+- The `:19999` Bridge Gateway (`src/bridge/gateway.ts`) operates strictly as an HTTP reverse-proxy routing requests by HTTP `body.model` with zero connection to the `agents` SQLite table.
 
 ### 12.2 Implementation & Fixes
-1. **`src/mcp/memory_reporting.js`**:
+1. **`src/mcp/memory_reporting.ts`**:
    - Updated `runMcpAgent` to query `model` from the `agents` table with backward-compatible fallback for mock test databases.
    - Added `model: assignedModel` (e.g. `'claude-3-7-sonnet'` or `'inherit'`) to the dispatch response payload returned to the host caller.
-2. **`src/cursor_manager.js`**:
+2. **`src/cursor_manager.ts`**:
    - Updated `generateCursorSubagent` to serialize `model: ${agent.model}` into Cursor agent frontmatter when assigned.
-3. **`src/antigravity_manager.js`**:
+3. **`src/antigravity_manager.ts`**:
    - Updated `buildAgentJson` to assign `customAgent.model = agent.model` in `agent.json`.
 4. **Permanent Regression Guard (`tests/test_agent_model_dispatch.js`)**:
    - Programmatically assigns `'claude-3-7-sonnet'` to `anbu` and verifies that `server.runMcpAgent('anbu', ...)` returns `model: 'claude-3-7-sonnet'`.

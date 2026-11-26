@@ -51,7 +51,7 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 #### Skill Intelligence & Retrieval
 - `find_skill(keyword, limit?)` — Canonical FTS5 + semantic skill search across the indexed SQLite database and unmigrated workspace `.agents/skills` trees
 - `list_skills(limit?)` — Canonical skill listing
-- `get_skill(name, section?)` — Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.js`); no duplicated alias files are written.
+- `get_skill(name, section?)` — Canonical skill loader. Subpath URIs resolve as `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>` and `<skill>/references/<file>.md` through one resolver (`_findSubpathInMirror` in `src/mcp/skills_common.ts`); no duplicated alias files are written.
 - `optimize_report(keyword?)` — Canonical skill-to-prompt optimizer
 - `migrate_skills(force?, skills_dir?)` — Canonical migration trigger. Optional accelerator: skill lookup reads the project tree (`.agents/skills` and sixteen siblings) alongside the database, so an unmigrated skill still resolves.
 
@@ -135,8 +135,8 @@ All MCP tools served by the `konoha` server follow strict canonical snake_case n
 
 Two naming layers exist and MUST NOT be conflated:
 
-- **Agent-facing phases** (`src/mcp/workflow_runner.js` and the MCP prompt contract): `route`, `explore`, `plan`, `pending_plan_approval`, `research`, `execute`, `document`, `review`, `pending_human_signoff`, `synthesize`.
-- **Graph nodes** (`src/mcp/langgraph/index.js`): only the `node_*` identifiers below are canonical. Retired names such as `node_route`, `node_explore`, `node_research`, `node_document`, `node_remediation`, `node_synthesize`, `node_fast_track`, `gate_plan_approval`, and `gate_delivery_signoff` must never appear in code.
+- **Agent-facing phases** (`src/mcp/workflow_runner.ts` and the MCP prompt contract): `route`, `explore`, `plan`, `pending_plan_approval`, `research`, `execute`, `document`, `review`, `pending_human_signoff`, `synthesize`.
+- **Graph nodes** (`src/mcp/langgraph/index.ts`): only the `node_*` identifiers below are canonical. Retired names such as `node_route`, `node_explore`, `node_research`, `node_document`, `node_remediation`, `node_synthesize`, `node_fast_track`, `gate_plan_approval`, and `gate_delivery_signoff` must never appear in code.
 
 | Graph Node | Owner | Router / Next |
 |---|---|---|
@@ -152,7 +152,7 @@ Two naming layers exist and MUST NOT be conflated:
 | `node_budget_exceeded` | governor | `__end__` |
 | `node_error` | governor | `__end__` |
 
-Edge router module: `src/mcp/langgraph/edges/router.js`, exporting `RESUMABLE_NODES` plus `entryRouter` and one router per stateful node. `entryRouter` dispatches `__start__` to `state.resumeNode` when it is in `RESUMABLE_NODES` (`node_classify`, `node_plan`, `node_brief`, `node_todo`, `node_dispatch`, `node_execute`, `node_review`, `node_remediate`, `node_complete`), otherwise to `node_classify`.
+Edge router module: `src/mcp/langgraph/edges/router.ts`, exporting `RESUMABLE_NODES` plus `entryRouter` and one router per stateful node. `entryRouter` dispatches `__start__` to `state.resumeNode` when it is in `RESUMABLE_NODES` (`node_classify`, `node_plan`, `node_brief`, `node_todo`, `node_dispatch`, `node_execute`, `node_review`, `node_remediate`, `node_complete`), otherwise to `node_classify`.
 
 #### Canonical Task States:
 - `PENDING`: Task initialized.

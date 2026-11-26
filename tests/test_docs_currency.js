@@ -245,6 +245,30 @@ async function run() {
     }
   }
 
+  // Check Canonical TypeScript source path currency in LIVE_DOCS
+  const PRESERVED_JS = new Set([
+    'bin/lib/yaml_utils.js',
+    'src/mcp/discipline_contract.js',
+    'src/workflow/sannin-orchestrator/workflow_reminder.js',
+    'src/workflow/yamanaka/state_annotation.js'
+  ]);
+  const staleJsPaths = [];
+  const jsPathRe = /(?:src|bin)\/[a-zA-Z0-9_\-\/]+\.js(?![a-zA-Z0-9_])/g;
+  for (const rel of LIVE_DOCS) {
+    const full = path.join(ROOT_DIR, rel);
+    if (!fs.existsSync(full)) continue;
+    const content = fs.readFileSync(full, 'utf8');
+    let m;
+    while ((m = jsPathRe.exec(content)) !== null) {
+      if (PRESERVED_JS.has(m[0])) continue;
+      const ts = m[0].replace(/\.js$/, '.ts');
+      if (fs.existsSync(path.join(ROOT_DIR, ts))) {
+        staleJsPaths.push(`${rel} references stale ${m[0]} (use canonical ${ts})`);
+      }
+    }
+  }
+  assert.strictEqual(staleJsPaths.length, 0, `Stale .js references found:\n${staleJsPaths.join('\n')}`);
+
   console.log('✓ All documentation is consistent with source code.');
 }
 

@@ -55,7 +55,7 @@ Konoha will auto-configure Cursor if it is detected (`~/.cursor/` or `cursor` bi
 | Path | Purpose |
 |------|---------|
 | `~/.cursor/mcp.json` | **Backed up** to `mcp.json.back` (first install only), then merged with `konoha` + `aislop` while preserving unrelated servers |
-| `~/.agents/skills/` | Canonical agent skill source indexed and served through Konoha FTS5 (`~/.cursor/skills/` receives ownership-aware Konoha skill sync via `src/global_skill_sync.js`) |
+| `~/.agents/skills/` | Canonical agent skill source indexed and served through Konoha FTS5 (`~/.cursor/skills/` receives ownership-aware Konoha skill sync via `src/global_skill_sync.ts`) |
 | `~/.cursor/hooks.json` | `sessionStart` → `cursor_bootstrap.js` (fail-open) |
 | `~/.cursor/cli-config.json` | MCP allowlist for Cursor CLI |
 | `~/.cursor/rules/rtk.mdc` | **RTK (Rust Token Killer) rule** — deployed automatically when `rtk` binary is on PATH |
@@ -75,7 +75,7 @@ konoha test
 konoha status
 ```
 
-Confirm the **Cursor IDE/CLI Integrations** section shows **ACTIVE** for MCP, subagents, hooks, CLI permissions, and the indexed skill source (`konoha init` synchronizes Konoha skills to `~/.cursor/skills/` via `src/global_skill_sync.js` alongside `~/.agents/skills/`).
+Confirm the **Cursor IDE/CLI Integrations** section shows **ACTIVE** for MCP, subagents, hooks, CLI permissions, and the indexed skill source (`konoha init` synchronizes Konoha skills to `~/.cursor/skills/` via `src/global_skill_sync.ts` alongside `~/.agents/skills/`).
 
 ## Step 3: Restart Cursor
 

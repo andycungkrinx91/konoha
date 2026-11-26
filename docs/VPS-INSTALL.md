@@ -122,7 +122,7 @@ Both are idempotent. `--clean-cyber-pack` never restores the pack.
 | `pnpm: command not found` | pnpm missing | `npm i -g pnpm` |
 | `ENOSPC` during `init` | < 2 GiB free | Free space or set `KONOHA_HOME` to a larger volume |
 | `EACCES` on `~/.konoha` | `$HOME` not writable | Fix ownership |
-| Port 1404/1405 in use | Another service bound | Stop the conflicting service; `bin/lib/ui_service.js` hardcodes 1404 for the web UI, and the MCP server takes `--port` |
+| Port 1404/1405 in use | Another service bound | Stop the conflicting service; `bin/lib/ui_service.ts` hardcodes 1404 for the web UI, and the MCP server takes `--port` |
 | `Cyber pack checksum mismatch` | Corrupt or tampered archive | Re-download; do not bypass |
 | `CYBER_PACK_CONFIRM_REQUIRED` | Missing `--confirm` | Re-run with `--confirm` after reading the consent text |
 | `LAB_DB_ISOLATION_VIOLATION` | Lab DB path aliases the main DB | Remove the symlink/hardlink; use the default lab path |

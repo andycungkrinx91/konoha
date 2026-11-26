@@ -60,7 +60,7 @@ konoha ui start
    │
    ├── Embedded API Server (src/web_server.ts + src/web/controllers/*.ts via compiled .js shims)
    │     ├── Bound to 127.0.0.1:1404 (Localhost only)
-   │     ├── Password-only authentication via Argon2id encryption with timing-safe verification (src/auth.js)
+   │     ├── Password-only authentication via Argon2id encryption with timing-safe verification (src/auth.ts)
    │     ├── Bootstrap credential ('konohagakure') with mandatory password change enforcement
    │     ├── Serves session token via HttpOnly cookie; exposes CSRF token via GET /api/v1/csrf
    │     ├── Requires X-Konoha-Web-Token on POST / PATCH / DELETE
@@ -78,7 +78,7 @@ konoha ui start
 ### Security & Authentication Hardening
 - **Localhost Bound**: The server binds strictly to `127.0.0.1` by default.
 - **Argon2id Password Encryption**: Passwords are encrypted server-side using Argon2id (`$argon2id$v=19$m=65536,p=4,t=3$...`) for maximum resistance to offline cracking, with timing-safe comparison and backward compatibility for existing salted scrypt hashes. Plaintext passwords are never stored or logged, and password arguments are passed via stdin rather than argv to prevent process inspection leaks.
-- **Bootstrap Password Gating**: On first run `src/auth.js` provisions the bootstrap credential `konohagakure` (provisioning input only — never compared in the browser or echoed by the API) and persists only its encrypted verifier to `~/.konoha/web_auth.json` (mode `0600`). While `GET /api/v1/auth/status` reports `is_bootstrap: true` the login page renders only the two-field set-new-password form — the sign-in form is not shown and the default value is never displayed. `POST /api/v1/auth/setup-password` is reachable from the browser only with the required `X-Konoha-Web-Token` CSRF header and returns `403` once `is_bootstrap` is false. Sessions created from the bootstrap credential are gated (`403 requires_password_change`) until the password change is persisted; `/api/v1/auth/change-password` requires the current password and clears the flag only after the new verifier is durably written (in place + `fsync`, mode `0600`). Failed changes never clear the flag.
+- **Bootstrap Password Gating**: On first run `src/auth.ts` provisions the bootstrap credential `konohagakure` (provisioning input only — never compared in the browser or echoed by the API) and persists only its encrypted verifier to `~/.konoha/web_auth.json` (mode `0600`). While `GET /api/v1/auth/status` reports `is_bootstrap: true` the login page renders only the two-field set-new-password form — the sign-in form is not shown and the default value is never displayed. `POST /api/v1/auth/setup-password` is reachable from the browser only with the required `X-Konoha-Web-Token` CSRF header and returns `403` once `is_bootstrap` is false. Sessions created from the bootstrap credential are gated (`403 requires_password_change`) until the password change is persisted; `/api/v1/auth/change-password` requires the current password and clears the flag only after the new verifier is durably written (in place + `fsync`, mode `0600`). Failed changes never clear the flag.
 - **Credential Store Fail-Closed**: A present-but-unreadable or malformed `web_auth.json` never silently reinstalls the bootstrap credential; login returns `401`/`500`-class failures without leaking internals.
 - **Authorized Password Reset & Session Invalidation**: Changing passwords or resetting to default from `/settings` requires valid current password authentication. Upon password update or reset, all active sessions are immediately invalidated (`destroyAllSessions()`) and the user is securely returned to the login screen.
 - **Emergency CLI Password Reset**: If locked out, `konoha auth reset` atomically restores `web_auth.json` to the default bootstrap credential (`konohagakure`) with `is_bootstrap: true` and purges existing sessions without requiring an active web session.
@@ -94,9 +94,9 @@ konoha ui start
 ### 1. 📊 System Dashboard & Live Agent Activity Spider (`Dashboard.svelte` & `AgentActivity.svelte`)
 
 - Real-time CPU, RAM, disk mount metrics, and active daemon statuses.
-- **Live GPU Telemetry Card**: Hardware probe via `src/gpu_telemetry.js` (10 s TTL) reporting GPU model name, utilization percentage, VRAM usage/capacity, and temperature across NVIDIA (`nvidia-smi`), AMD ROCm (`rocm-smi`), Apple Silicon (`system_profiler`), or Windows WMI; displays `CPU compute only` (`no_data`) when no GPU probe responds.
+- **Live GPU Telemetry Card**: Hardware probe via `src/gpu_telemetry.ts` (10 s TTL) reporting GPU model name, utilization percentage, VRAM usage/capacity, and temperature across NVIDIA (`nvidia-smi`), AMD ROCm (`rocm-smi`), Apple Silicon (`system_profiler`), or Windows WMI; displays `CPU compute only` (`no_data`) when no GPU probe responds.
 - **Live Agent Activity & Spider Network (`/activity` under `Overview`)**:
-  - Powered by `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.js`) and real-time Server-Sent Events (`/api/v1/events`).
+  - Powered by `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.ts`) and real-time Server-Sent Events (`/api/v1/events`).
   - Interactive neural spider topology mapping connected client harnesses (8), active ninja agents, SDLC task boundaries, and MCP tool invocations.
   - **180-Degree Chakra Inversion Flip**: Clicking the kinetic spider core or the `Flip Spider` toolbar control triggers a smooth 180-degree spring flip animation while preserving all graph state and resuming autonomous patrol afterward.
   - **Viewport & Inspection Controls**: Smooth zoom (`50%`–`260%`), drag pan, `Reset View`, node inspection drawer with live token savings and query telemetry, and an **Accessible Table** view for `prefers-reduced-motion` and screen readers.
@@ -290,6 +290,6 @@ When every candidate is rejected, `resolveWebBuildSource` returns `null` and `in
 
 - **Headed QA runs on the host**:
   - `qa_e2e_run({ headed: true })` launches the project's own Chromium with a visible window; `CI=1` drops the flag. No container, viewer process, or second browser is involved, so nothing new appears on the network.
-  - `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.js`) keeps its existing graph payload and introduces no REST route for browser sessions.
+  - `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.ts`) keeps its existing graph payload and introduces no REST route for browser sessions.
 - **Provenance-Aware Memory API Compatibility (`/api/v1/persona`)**:
-  - Existing `/api/v1/persona` routes (`src/web/controllers/skills_controller.js`) delegate cleanly to `src/persona_memory.js` / `src/memory_brain.js` (returning provenance metadata on `GET`, filtering active records by default, and supporting optional `action: 'correct'` or provenance fields on `POST /api/v1/persona` without expanding REST route surface).
+  - Existing `/api/v1/persona` routes (`src/web/controllers/skills_controller.ts`) delegate cleanly to `src/persona_memory.ts` / `src/memory_brain.ts` (returning provenance metadata on `GET`, filtering active records by default, and supporting optional `action: 'correct'` or provenance fields on `POST /api/v1/persona` without expanding REST route surface).

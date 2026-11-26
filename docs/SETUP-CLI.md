@@ -49,16 +49,16 @@ cd konoha
 pnpm install
 
 # 3. Append Konoha MCP & agent config for your target coding client(s) (with automatic backup):
-node bin/cli.js init --client=cursor
-node bin/cli.js init --client=claude
-node bin/cli.js init --client=opencode
-node bin/cli.js init --client=omp
-node bin/cli.js init --client=codex
-node bin/cli.js init --client=pi
-node bin/cli.js init --client=antigravity
-node bin/cli.js init --client=commandcode
+node bin/cli.ts init --client=cursor
+node bin/cli.ts init --client=claude
+node bin/cli.ts init --client=opencode
+node bin/cli.ts init --client=omp
+node bin/cli.ts init --client=codex
+node bin/cli.ts init --client=pi
+node bin/cli.ts init --client=antigravity
+node bin/cli.ts init --client=commandcode
 # Or initialize all 8 supported clients at once:
-node bin/cli.js init --client=all
+node bin/cli.ts init --client=all
 ```
 
 ### Installation Modes — Pick Exactly One
@@ -118,11 +118,11 @@ This installs the MCP server and migrates your skills. The CLI should output:
 ✓ Runtime mirrored: ~/.konoha/src (mcp/ langgraph/ nodes/ workflow/ intact)
 ✓ Database: ~/.konoha/konoha.db (created if missing)
 ✓ Migration Complete: skills indexed, FTS5 ready
-✓ Global command 'konoha' → ~/.konoha/bin/cli.js
+✓ Global command 'konoha' → ~/.konoha/bin/cli.ts
 ✅ Installation Complete!
 ```
 
-> On Node < 24 the CLI never reaches this output: `bin/cli.js` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `src/sqlite_driver.js` requires the Node 24 built-in `node:sqlite`.
+> On Node < 24 the CLI never reaches this output: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `src/sqlite_driver.ts` requires the Node 24 built-in `node:sqlite`.
 
 ### Cross-Platform: Windows PowerShell
 On Windows, the same registry commands work in PowerShell:
@@ -507,7 +507,7 @@ To optimize CLI sessions and enable frictionless automation, the `init` script c
 
 ### 1. Command Whitelisting
 The installer registers whitelisted command prefixes in `~/.gemini/antigravity-cli/settings.json`:
-- `node bin/cli.js`
+- `node bin/cli.ts`
 - `konoha`
 
 This allows the CLI agent to run status checks and test validations without triggering interactive terminal prompts.

@@ -211,15 +211,15 @@ The gateway supports automatic sidecar discovery for detecting local LLM instanc
 
 The gateway itself does **not** rotate across bridges mid-request. Per request:
 
-1. `resolveBridgeAndModel()` picks **one** bridge using a 3-step priority: (a) `<bridge_name>-<model>` prefix match, (b) exact model-name match across the combined bridge model cache, (c) fallback to the first active bridge (see `src/bridge/gateway.js:65-110`).
+1. `resolveBridgeAndModel()` picks **one** bridge using a 3-step priority: (a) `<bridge_name>-<model>` prefix match, (b) exact model-name match across the combined bridge model cache, (c) fallback to the first active bridge (see `src/bridge/gateway.ts:65-110`).
 2. The gateway forwards the request to that single bridge and **pipes the response verbatim** (status code, headers, body) back to the client. No 429 rotation loop runs here. A 429 from the bridge passes straight through to the caller.
 
 **Where retries actually happen:**
 
-- **Sidecar raw inference path** (`src/bridge/sidecar/raw.js:268-275`): `callRawInference` runs its own retry loop — up to 4 attempts with a 2-second backoff between each — for transient gRPC / connection / sidecar-discoverable / `RESOURCE_EXHAUSTED` errors. This happens inside the sidecar bridge process before the gateway ever sees the response.
-- **Cascade path** (`src/bridge/sidecar/cascade.js:75-82`): up to 3 retries with 10s backoff, restarting the cascade on each attempt.
-- **RPC path** (`src/bridge/sidecar/rpc.js:277-292`): `_withRetry` wraps transient H2 connect/timeout errors (2 retries).
-- **Per-handler error translation**: format adapters such as `src/bridge/handlers/gemini.js:259-304` detect rate-limit-style errors (`429`, `RESOURCE_EXHAUSTED`, `capacity`, `H2 timeout`, `Sidecar not discovered`, etc.) and translate them into a proper 429 response with a `Retry-After` header for the client. They do not retry.
+- **Sidecar raw inference path** (`src/bridge/sidecar/raw.ts:268-275`): `callRawInference` runs its own retry loop — up to 4 attempts with a 2-second backoff between each — for transient gRPC / connection / sidecar-discoverable / `RESOURCE_EXHAUSTED` errors. This happens inside the sidecar bridge process before the gateway ever sees the response.
+- **Cascade path** (`src/bridge/sidecar/cascade.ts:75-82`): up to 3 retries with 10s backoff, restarting the cascade on each attempt.
+- **RPC path** (`src/bridge/sidecar/rpc.ts:277-292`): `_withRetry` wraps transient H2 connect/timeout errors (2 retries).
+- **Per-handler error translation**: format adapters such as `src/bridge/handlers/gemini.ts:259-304` detect rate-limit-style errors (`429`, `RESOURCE_EXHAUSTED`, `capacity`, `H2 timeout`, `Sidecar not discovered`, etc.) and translate them into a proper 429 response with a `Retry-After` header for the client. They do not retry.
 
 **No global round-robin rotator**: the gateway has no mechanism that, on 429, picks the next bridge and re-sends the same request. Multi-bridge availability is a routing-time concern (model-to-bridge mapping), not a runtime failover concern. If you need cross-bridge failover, the caller (client SDK) must implement it.
 
@@ -263,14 +263,14 @@ CREATE TABLE bridges (
 
 `antigravity-extension` is an IDE-owned endpoint at `http://127.0.0.1:1313` and is disabled by default when explicitly created. Konoha never starts that extension process; enable it only after Antigravity IDE and the extension are running. No external bridge row is seeded automatically.
 
-### Database CLI: `src/db_bridges.js`
+### Database CLI: `src/db_bridges.ts`
 
 ```bash
-node src/db_bridges.js --list
-node src/db_bridges.js --upsert '{"name":"my-bridge","port":11437,...}'
-node src/db_bridges.js --delete my-bridge
-node src/db_bridges.js --enable my-bridge
-node src/db_bridges.js --disable my-bridge
+node src/db_bridges.ts --list
+node src/db_bridges.ts --upsert '{"name":"my-bridge","port":11437,...}'
+node src/db_bridges.ts --delete my-bridge
+node src/db_bridges.ts --enable my-bridge
+node src/db_bridges.ts --disable my-bridge
 ```
 
 ### Gateway Lifecycle Management
@@ -282,68 +282,68 @@ konoha bridge restart  # Cleanly frees port 19999 before re-spawning gateway dae
 konoha bridge status   # Checks port 19999 socket binding and bridge health
 ```
 
-The Web UI `/bridges` and CLI use cross-platform port termination (`killProcessOnPort` in `src/platform_utils.js`). Linux/macOS resolves listening PIDs via `lsof`/`fuser` and escalates from `SIGTERM` to `SIGKILL` if still bound; Windows queries PIDs via `netstat` and executes `taskkill /F`. Socket status is verified via `checkPortActive(19999)` before returning state.
+The Web UI `/bridges` and CLI use cross-platform port termination (`killProcessOnPort` in `src/platform_utils.ts`). Linux/macOS resolves listening PIDs via `lsof`/`fuser` and escalates from `SIGTERM` to `SIGKILL` if still bound; Windows queries PIDs via `netstat` and executes `taskkill /F`. Socket status is verified via `checkPortActive(19999)` before returning state.
 
 ## Token-Burn Guards
 
 A custom endpoint that silently ignores cache hints can bill the same prefix on every turn; that is how a single unattended session reaches a billion tokens. The gateway now resolves capability instead of assuming it, and refuses oversized turns before they reach the upstream.
 
-### Cache capability (`src/bridge/cache_capability.js`)
+### Cache capability (`src/bridge/cache_capability.ts`)
 
 - Capability is resolved from the concrete upstream host (`api.anthropic.com`, OpenAI/Azure OpenAI, `*.googleapis.com`). Anything else is treated as unknown rather than optimistically cached.
 - Anthropic constraints are enforced when building cache hints: a prefix needs at least 1,024 cacheable tokens and at most 4 breakpoints.
 - When caching is unavailable, billed telemetry records cached tokens as **unknown** instead of reporting a saving that never happened.
 
-### Prefix stability (`src/bridge/prefix_stability.js`)
+### Prefix stability (`src/bridge/prefix_stability.ts`)
 
 - Prefix caches key on an exact byte match of the leading messages. Volatile values — ISO timestamps, UUIDs, epoch-millisecond stamps, crypto job ids — invalidate that prefix and re-bill it in full.
 - The detector scans leading messages for those patterns and stable-stringifies tool schemas (sorted keys) so identical requests stay byte-identical across turns.
 - Cache misses report the exact changed value. Debugging stays concrete.
 
-### Request budget (`src/bridge/request_budget.js`)
+### Request budget (`src/bridge/request_budget.ts`)
 
 - Pre-flight limits: `MAX_BODY_BYTES` 32 MB, `MAX_INPUT_TOKENS` 200,000, `MAX_MESSAGES` 2,000, with tokens estimated at ~3.5 characters per token.
-- `rejectOversizedByHeader()` (in `src/bridge/gateway_adapters.js`) answers from the `Content-Length` header before the body is read, so a runaway request cannot allocate the payload at all.
+- `rejectOversizedByHeader()` (in `src/bridge/gateway_adapters.ts`) answers from the `Content-Length` header before the body is read, so a runaway request cannot allocate the payload at all.
 - Rejections carry the reason and the active limit instead of stalling the connection.
 
-### Tool-output hygiene (`src/bridge/tool_payload.js`)
+### Tool-output hygiene (`src/bridge/tool_payload.ts`)
 
 Tool definitions and tool results are re-billed on every turn of a conversation, so the adapter rewrites them before dispatch. Order is preserved because reordering tool definitions changes tool selection.
 
 - Duplicate tool definitions are dropped by name, keeping the caller's first occurrence.
-- HTML tool results are reduced to readable text (`src/bridge/web_content.js`) with citation URLs kept: measured 75,159 B to 16,259 B on a realistic page.
+- HTML tool results are reduced to readable text (`src/bridge/web_content.ts`) with citation URLs kept: measured 75,159 B to 16,259 B on a realistic page.
 - Pretty-printed JSON results are minified without changing a single value: measured 8,578 B to 4,824 B on twelve tool schemas (43.8 %) and 7,612 B to 5,811 B on sixty telemetry rows (23.7 %).
 - Only then does the 24,000-character cap apply; `KONOHA_BRIDGE_MAX_TOOL_OUTPUT_CHARS` raises or lowers it. Capped content always carries a marker naming how many characters were dropped.
 - Only `role: 'tool'` string content is rewritten. User and assistant messages pass through untouched, and a payload with nothing to reclaim is returned as the same array.
 
 ### Usage accounting
 
-Streaming and non-streaming Anthropic responses both derive usage from `buildAnthropicUsage()` in `src/bridge/gateway_adapters.js`, which reads the upstream usage block rather than estimating from the outgoing prompt. Recorded rows keep `NULL` where a provider does not report a field; a missing number is never coerced to zero.
+Streaming and non-streaming Anthropic responses both derive usage from `buildAnthropicUsage()` in `src/bridge/gateway_adapters.ts`, which reads the upstream usage block rather than estimating from the outgoing prompt. Recorded rows keep `NULL` where a provider does not report a field; a missing number is never coerced to zero.
 
 ## Gateway Source Files
 
 | File | Role |
 |---|---|
-| `src/bridge/server.js` | HTTP server entrypoint, request routing |
-| `src/bridge/gateway.js` | Proxy gateway logic, model resolution, concurrent request guard |
-| `src/bridge/tool_payload.js` | Tool-definition dedupe, HTML/JSON compaction, output cap |
-| `src/bridge/web_content.js` | HTML-to-text reduction that keeps citations |
-| `src/bridge/handlers/openai.js` | OpenAI `/v1/chat/completions` handler |
-| `src/bridge/handlers/anthropic.js` | Anthropic `/v1/messages` handler |
-| `src/bridge/handlers/gemini.js` | Google Gemini API handler |
-| `src/bridge/handlers/proxy.js` | Generic reverse-proxy handler |
-| `src/bridge/sidecar/discovery.js` | Sidecar discovery via process command line (`wmic` / `netstat -ano`) |
-| `src/bridge/sidecar/cascade.js` | Cascade failover chain (proto → raw → gRPC) |
-| `src/bridge/sidecar/proto.js` | Protobuf codec using `@bufbuild/protobuf` |
-| `src/bridge/sidecar/raw.js` | Raw inference codec |
-| `src/bridge/sidecar/rpc.js` | RPC client for sidecar communication |
-| `src/bridge/context.js` | Bridge context management (per-bridge state) |
-| `src/bridge/models.js` | Model mapping utilities |
-| `src/bridge/utils.js` | Shared utilities (logging, streaming helpers, readBody) |
-| `src/bridge/cache_capability.js` | Upstream prompt-cache capability detection and cache-hint construction |
-| `src/bridge/prefix_stability.js` | Prompt-prefix volatility detection and deterministic serialization |
-| `src/bridge/request_budget.js` | Pre-flight body/token/message limits for runaway-spend protection |
-| `src/db_bridges.js` | SQLite bridge CRUD |
+| `src/bridge/server.ts` | HTTP server entrypoint, request routing |
+| `src/bridge/gateway.ts` | Proxy gateway logic, model resolution, concurrent request guard |
+| `src/bridge/tool_payload.ts` | Tool-definition dedupe, HTML/JSON compaction, output cap |
+| `src/bridge/web_content.ts` | HTML-to-text reduction that keeps citations |
+| `src/bridge/handlers/openai.ts` | OpenAI `/v1/chat/completions` handler |
+| `src/bridge/handlers/anthropic.ts` | Anthropic `/v1/messages` handler |
+| `src/bridge/handlers/gemini.ts` | Google Gemini API handler |
+| `src/bridge/handlers/proxy.ts` | Generic reverse-proxy handler |
+| `src/bridge/sidecar/discovery.ts` | Sidecar discovery via process command line (`wmic` / `netstat -ano`) |
+| `src/bridge/sidecar/cascade.ts` | Cascade failover chain (proto → raw → gRPC) |
+| `src/bridge/sidecar/proto.ts` | Protobuf codec using `@bufbuild/protobuf` |
+| `src/bridge/sidecar/raw.ts` | Raw inference codec |
+| `src/bridge/sidecar/rpc.ts` | RPC client for sidecar communication |
+| `src/bridge/context.ts` | Bridge context management (per-bridge state) |
+| `src/bridge/models.ts` | Model mapping utilities |
+| `src/bridge/utils.ts` | Shared utilities (logging, streaming helpers, readBody) |
+| `src/bridge/cache_capability.ts` | Upstream prompt-cache capability detection and cache-hint construction |
+| `src/bridge/prefix_stability.ts` | Prompt-prefix volatility detection and deterministic serialization |
+| `src/bridge/request_budget.ts` | Pre-flight body/token/message limits for runaway-spend protection |
+| `src/db_bridges.ts` | SQLite bridge CRUD |
 
 ---
 

@@ -44,14 +44,14 @@ nvm use stable
 
 Konoha runs on a 100% pure Node.js runtime and requires **Node.js ≥ 24.0.0**. Python is not required or used.
 
-The concrete failure is `bin/cli.js` exiting before any runtime module loads:
+The concrete failure is `bin/cli.ts` exiting before any runtime module loads:
 
 ```
 Konoha requires Node.js >= 24.0.0 (found v22.x.x).
 Install Node 24: https://nodejs.org/
 ```
 
-Exit code is `1`. `engines.node` is `>=24.0.0` and must stay that way: `src/sqlite_driver.js` requires the built-in `node:sqlite`, which only ships in Node 24+. Do not widen it to `>=20`.
+Exit code is `1`. `engines.node` is `>=24.0.0` and must stay that way: `src/sqlite_driver.ts` requires the built-in `node:sqlite`, which only ships in Node 24+. Do not widen it to `>=20`.
 
 To install or update Node.js:
 * **Linux/macOS (via nvm)**: `nvm install 24 && nvm use 24`
@@ -69,13 +69,13 @@ node --version  # Must be >= 24.0.0
 
 - **Cause**: a legacy *flattened* mirror. An older `konoha doctor` copied only top-level `.js` files into `~/.konoha/mcp/`, `~/.konoha/file_tools/`, and `~/.konoha/workflow/`, dropping `langgraph/nodes/`, `langgraph/edges/`, `qa-automation/`, and `three_asset/`. The copied `index.js` then required siblings that were never copied.
 - **Important**: `~/.konoha/mcp`, `~/.konoha/file_tools`, and `~/.konoha/workflow` are **not obsolete** — when present with their nested directories they are required, because the deployed `file_tools_router.js` requires `./mcp/runtime_state` and `./workflow/qa-automation/qa_tools`. Only flattened trees are invalid.
-- **Fix**: run `konoha doctor --yes`. It purges the flattened mirrors (`Removed flattened mirror missing langgraph/index.js`) and keeps intact trees. Confirm `~/.konoha/src/mcp/langgraph/nodes/plan.js` exists afterwards; `node -e "require(require('os').homedir()+'/.konoha/src/mcp/langgraph/index.js')"` must not throw.
+- **Fix**: run `konoha doctor --yes`. It purges the flattened mirrors (`Removed flattened mirror missing langgraph/index.js`) and keeps intact trees. Confirm `~/.konoha/src/mcp/langgraph/nodes/plan.ts` exists afterwards; `node -e "require(require('os').homedir()+'/.konoha/src/mcp/langgraph/index.ts')"` must not throw.
 
 ---
 
 ### ❌ `Runtime not initialized. Run "konoha init --yes" first.`
 
-- **Cause**: the package is installed but `~/.konoha` has no runtime yet. `bin/cli.js` detects `Cannot find module '…/.konoha/…'` and replaces the raw stack with this message.
+- **Cause**: the package is installed but `~/.konoha` has no runtime yet. `bin/cli.ts` detects `Cannot find module '…/.konoha/…'` and replaces the raw stack with this message.
 - **Fix**: `konoha init --yes`. Install mode notes: `npm install -g konoha-mcp@latest` (or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs no install-time script at all, so it cannot initialize the runtime for you — and it never will.
 
 ---
@@ -385,7 +385,7 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
 
 ### 📊 `konoha agent status` Shows Wrong Counts
 
-Agent attribution when the `agent` MCP parameter is omitted is resolved by `detectActiveAgent()` in `src/mcp/client_detection.js`:
+Agent attribution when the `agent` MCP parameter is omitted is resolved by `detectActiveAgent()` in `src/mcp/client_detection.ts`:
 
 - **Antigravity**: Scans `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` using recent `PLANNER_RESPONSE` transcripts (ignores `VIEW_FILE` noise). If `ANTIGRAVITY_CONVERSATION_ID` is set, scans stay isolated to the active session folder (Cursor projects excluded) so telemetry never leaks across sessions. Clean isolation.
 - **Cursor**: Scans `~/.cursor/projects/*/agent-transcripts/` for `Task` `subagent_type`, subagent `[Agent] active` logs, or `[Konoha] orchestrator active`.
@@ -522,8 +522,8 @@ chmod 644 ~/.konoha/konoha.db
 
 - **Cause**: The client's `konoha` MCP entry pointed at `~/.konoha/server.js`, whose tool manifest advertises the bounded file tools but whose dispatcher did not implement them (they live in `file_tools_router.js`). Pi's initial registration hit exactly this.
 - **Fix**: Two-layer:
-  1. `src/mcp/tool_dispatch.js` now delegates the six bounded file tools to `file_tools_router.dispatchTool`, so `server.js` serves every tool it advertises (verified live via JSON-RPC).
-  2. `src/pi_manager.js` registers Pi's `konoha` entry against `~/.konoha/file_tools_launcher.js` (the same topology as Antigravity/Cursor/Claude Code), which serves all 58 canonical tools.
+  1. `src/mcp/tool_dispatch.ts` now delegates the six bounded file tools to `file_tools_router.dispatchTool`, so `server.js` serves every tool it advertises (verified live via JSON-RPC).
+  2. `src/pi_manager.ts` registers Pi's `konoha` entry against `~/.konoha/file_tools_launcher.js` (the same topology as Antigravity/Cursor/Claude Code), which serves all 58 canonical tools.
 - **If it persists**: re-run `konoha init --client=pi` (or `konoha init --client=all`), fully restart the client, and verify `~/.pi/agent/mcp.json` (or the client's MCP config) points `konoha` at `file_tools_launcher.js`.
 
 ---
@@ -574,7 +574,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   cache key derived from the string misses.
   - **Symptom**: `build_from_source` returns `Source directory outside workspace: <path>`, or a sandbox test reports two
     identical project hashes for different projects.
-  - **Fix**: resolve real paths before comparing — `src/mcp/build_spec_common.js` applies `fs.realpathSync` to both the
+  - **Fix**: resolve real paths before comparing — `src/mcp/build_spec_common.ts` applies `fs.realpathSync` to both the
     workspace and `~/.konoha` before building `allowedRoots`. Anything comparing `HOME`-derived paths must do the same.
 * **Blender toolchain install stops at `Manual Install Required`**: Blender publishes macOS builds only as a `.dmg`,
   which the installer does not mount. This is reported, not swallowed: the progress stage is `Manual Install Required`
@@ -613,11 +613,11 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **`Token Efficient Grep: FAILED` with Proxy Gateway Output on Port 20000**:
   - **Symptom**: Running `konoha test` displays `✗ Token Efficient Grep: FAILED - [gateway] Proxy Gateway running on http://127.0.0.1:20000`.
   - **Reason**: The test runner subprocess inherited `KONOHA_DAEMON=1` from the environment, triggering an attempt to spawn the local proxy gateway server during unit tests. Additionally, unnormalized Windows backslashes with trailing separators caused python argument parsing failures.
-  - **Fix**: `bin/cli.js test` sanitizes the test environment (`delete testEnv.KONOHA_DAEMON`), path separators are normalized to forward slashes with trailing separators stripped, and Python launcher resolution prioritizes `py -3`.
+  - **Fix**: `bin/cli.ts test` sanitizes the test environment (`delete testEnv.KONOHA_DAEMON`), path separators are normalized to forward slashes with trailing separators stripped, and Python launcher resolution prioritizes `py -3`.
 * **`Failed to initialize skills database: spawnSync py -3 ENOENT` on Windows**:
   - **Symptom**: During `konoha upgrade`, `konoha init`, or `konoha migrate` on Windows, execution fails with `✗ Failed to initialize skills database: spawnSync py -3 ENOENT`.
   - **Reason**: Windows systems using the Python launcher (`py.exe`) returned `'py -3'` from detection. Passing this string directly into `child_process.spawnSync` caused Node to look for an executable literally named `py -3.exe`.
-  - **Fix**: Resolved in `v2.0.0-beta.4` by introducing `spawnPythonSync` and `normalizeCommand` in `src/platform_utils.js`, ensuring commands with prefix arguments are automatically separated into the base executable (`py`) and prefix arguments (`-3`).
+  - **Fix**: Resolved in `v2.0.0-beta.4` by introducing `spawnPythonSync` and `normalizeCommand` in `src/platform_utils.ts`, ensuring commands with prefix arguments are automatically separated into the base executable (`py`) and prefix arguments (`-3`).
 * **`konoha upgrade` or `init` Still Displays Previous Version Due to Git/Package Caches**:
   - **Symptom**: After running `konoha upgrade` or `konoha init --force`, the version displayed remains on an older pre-release (e.g. `2.0.0-beta.3`).
   - **Reason**: Global package managers (`pnpm`, `npm`) cache git checkouts in their global store links (e.g. `pnpm/store/v11/links/@/Konoha/`), or reuse dirty temporary git repositories.
@@ -640,11 +640,11 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   - **Fix**: Resolved in `v2.0.0-beta.5` by applying dependent-rows-first deletion at all four delete sites in `_migrate_skill` (matching the canonical pattern already used in `src/migrate.py` since beta.2). If the error persists after upgrading, run `konoha init --force` to redeploy the fixed `server.py` to `~/.konoha/`.
 * **`The value of "timeout" is out of range. It must be an unsigned integer. Received NaN` on `konoha migrate --rebuild-embeddings` (`v2.2.3`)**:
   - **Symptom**: Running `konoha migrate --rebuild-embeddings` or `konoha embed` aborts with `✗ Migration failed: The value of "timeout" is out of range. It must be an unsigned integer. Received NaN` followed by `↯ Migration timed out; run "konoha migrate" again to finish remaining references.`
-  - **Reason**: `MIGRATION_TIMEOUT_MS` was omitted from the exports of `bin/lib/paths.js`, evaluating to `undefined` in `bin/commands/migrate.js`. The expression `Math.max(MIGRATION_TIMEOUT_MS, 300000)` produced `NaN`, causing Node.js `child_process.spawnSync` to throw `ERR_OUT_OF_RANGE`.
-  - **Fix**: Resolved in `v2.2.3` by exporting `MIGRATION_TIMEOUT_MS = 180000` from `bin/lib/paths.js` and adding defensive normalization (`Number.isFinite(raw) && raw > 0 ? raw : 180000`) across `migrate.js`, `init.js`, `doctor.js`, and `runtime.js`, allocating 600s for dense vector embedding generation. The hardcoded 180000 literal is superseded in 2.2.20: `MIGRATION_TIMEOUT_MS` now resolves from `install_build_migrate_timeout_ms` (900000 ms default) through `bin/lib/config_defaults.js`.
+  - **Reason**: `MIGRATION_TIMEOUT_MS` was omitted from the exports of `bin/lib/paths.ts`, evaluating to `undefined` in `bin/commands/migrate.ts`. The expression `Math.max(MIGRATION_TIMEOUT_MS, 300000)` produced `NaN`, causing Node.js `child_process.spawnSync` to throw `ERR_OUT_OF_RANGE`.
+  - **Fix**: Resolved in `v2.2.3` by exporting `MIGRATION_TIMEOUT_MS = 180000` from `bin/lib/paths.ts` and adding defensive normalization (`Number.isFinite(raw) && raw > 0 ? raw : 180000`) across `migrate.js`, `init.js`, `doctor.js`, and `runtime.js`, allocating 600s for dense vector embedding generation. The hardcoded 180000 literal is superseded in 2.2.20: `MIGRATION_TIMEOUT_MS` now resolves from `install_build_migrate_timeout_ms` (900000 ms default) through `bin/lib/config_defaults.ts`.
 * **`↯ Migration timed out; run "konoha migrate" again to finish remaining references` on a large skill tree**:
   - **Symptom**: `konoha migrate`, `konoha embed`, or the migrate stage of `konoha upgrade` stops partway and asks to be re-run, even though the surrounding step waited 15 minutes.
-  - **Reason**: the embedding pass inside `src/migrate.js` had its own 300 s cap, independent of the caller's `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (900000 ms). A caller waiting 900 s still saw the embedding stage truncated at 300 s, so the tail of the reference set was deferred.
+  - **Reason**: the embedding pass inside `src/migrate.ts` had its own 300 s cap, independent of the caller's `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (900000 ms). A caller waiting 900 s still saw the embedding stage truncated at 300 s, so the tail of the reference set was deferred.
   - **Fix**: in 2.2.20 the pass defaults to 900 s. On a slow or loaded machine, raise it with `KONOHA_MIGRATE_TIME_BUDGET=1800 konoha migrate` (the embedding pass reads that variable directly). `konoha migrate` is resumable: it indexes only what is missing, so re-running continues rather than restarting.
 
 * **Severe Token-Burn on Website & Mockup Build Requests (`build_from_text` / `build_from_source`)**:
@@ -654,8 +654,8 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 
 * **`Execution error: a.instructions.includes is not a function` in `konoha status` (`v2.0.0-beta.6`)**:
   - **Symptom**: Running `konoha status` fails to list subagents and displays `Subagents (Naruto Ninja Ranks): ✗ Execution error: a.instructions.includes is not a function`.
-  - **Reason**: The lightweight YAML parser in `bin/lib/yaml_utils.js` and `src/db_agents.js` treated unindented following keys (e.g. `instructions:\ntools:`) as empty object dictionaries `{}` or arrays `[]` rather than empty strings `""` when evaluating empty scalar YAML fields.
-  - **Fix**: Resolved in `v2.0.0-beta.6` by fixing empty scalar termination logic in `bin/lib/yaml_utils.js` and `src/db_agents.js`, and adding defensive type guards `(typeof a.instructions === 'string' ? a.instructions : '')` in `src/agent_manager.js`.
+  - **Reason**: The lightweight YAML parser in `bin/lib/yaml_utils.js` and `src/db_agents.ts` treated unindented following keys (e.g. `instructions:\ntools:`) as empty object dictionaries `{}` or arrays `[]` rather than empty strings `""` when evaluating empty scalar YAML fields.
+  - **Fix**: Resolved in `v2.0.0-beta.6` by fixing empty scalar termination logic in `bin/lib/yaml_utils.js` and `src/db_agents.ts`, and adding defensive type guards `(typeof a.instructions === 'string' ? a.instructions : '')` in `src/agent_manager.ts`.
 * **High CLI Latency & Slow Execution on Every `konoha <command>` (`v2.0.0-beta.6`)**:
   - **Symptom**: Commands like `konoha status`, `konoha list`, or `konoha test` take 7–10 seconds to respond even when idle.
   - **Reason**: `needsReferenceLoadingUpgrade()` checked if instructions were non-empty but lacked the check for `'exact reference names'`, causing `sannin` to continuously detect an upgrade needed on every single CLI run. This triggered full multi-client re-deploy loops, repeated SQLite queries, and expensive child-process spawning on every invocation.
@@ -666,16 +666,16 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
   - **Fix**: Resolved in `v2.0.0-beta.6` by preserving existing binaries during pnpm global installation, removing `--prefer-online`, and introducing automated post-upgrade global symlink reconciliation.
 * **`MCP server connection closed unexpectedly: signal: terminated` during startup / migration (`v2.0.0-beta.7`)**:
   - **Symptom**: When Antigravity or another MCP host launches `konoha`, the server crashes or closes with `signal: terminated`.
-  - **Reason**: Background skill auto-migration in `src/migrate.js` output status messages (e.g. `✓ references/...`) via `console.log` directly onto `process.stdout`. In MCP stdio mode, `stdout` is strictly reserved for JSON-RPC messages; raw plaintext corrupts the stream and causes host disconnect.
+  - **Reason**: Background skill auto-migration in `src/migrate.ts` output status messages (e.g. `✓ references/...`) via `console.log` directly onto `process.stdout`. In MCP stdio mode, `stdout` is strictly reserved for JSON-RPC messages; raw plaintext corrupts the stream and causes host disconnect.
   - **Fix**: Resolved in `v2.0.0-beta.7` by routing all non-protocol diagnostics and auto-migration logs to `process.stderr` whenever running in MCP server or client mode, keeping `process.stdout` 100% clean for JSON-RPC frames.
 * **`Forbidden: Invalid or missing X-Konoha-Web-Token CSRF header` in Web UI (`v2.0.0-beta.7`)**:
   - **Symptom**: Saving bridges, embedding skills, or editing persona memories in the Web UI returns HTTP 403 Forbidden.
   - **Reason**: All state-mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) require the session CSRF token to prevent cross-site request forgery attacks.
-  - **Fix**: Resolved in `v2.0.0-beta.7` by issuing the session token as an `HttpOnly` + `SameSite=Strict` cookie (`konoha-web-token`) and exposing the CSRF token through `GET /api/v1/csrf`; the Web UI (`apps/web/src/lib/api.js`) fetches the token at runtime, keeps it in memory only, and attaches it via `X-Konoha-Web-Token` on all API mutations. The token is no longer injected into `index.html`, so it never leaks through the served HTML.
+  - **Fix**: Resolved in `v2.0.0-beta.7` by issuing the session token as an `HttpOnly` + `SameSite=Strict` cookie (`konoha-web-token`) and exposing the CSRF token through `GET /api/v1/csrf`; the Web UI (`apps/web/apps/web/src/lib/api.ts`) fetches the token at runtime, keeps it in memory only, and attaches it via `X-Konoha-Web-Token` on all API mutations. The token is no longer injected into `index.html`, so it never leaks through the served HTML.
 * **`ENOENT: no such file or directory` when running `konoha ui start` / `ui build` from installed runtime (`v2.0.0-beta.7`)**:
   - **Symptom**: Running `konoha ui start` from an arbitrary directory fails with `spawn ENOENT`.
-  - **Reason**: The CLI resolved `apps/web` relative to the installed runtime location (`~/.konoha/bin/cli.js`), pointing to a non-existent `$HOME/apps/web`.
-  - **Fix**: Resolved in `v2.0.0-beta.7` by pre-building the Web UI production distribution (`apps/web/build`), copying it into `~/.konoha/apps/web/build` during `init`, and introducing `resolveWebUiDir()` in `src/deploy_utils.js`.
+  - **Reason**: The CLI resolved `apps/web` relative to the installed runtime location (`~/.konoha/bin/cli.ts`), pointing to a non-existent `$HOME/apps/web`.
+  - **Fix**: Resolved in `v2.0.0-beta.7` by pre-building the Web UI production distribution (`apps/web/build`), copying it into `~/.konoha/apps/web/build` during `init`, and introducing `resolveWebUiDir()` in `src/deploy_utils.ts`.
 * **Pi (pi.dev) free-running multi-step work without sannin router (`v2.0.0-beta.7`)**:
   - **Symptom**: The Pi coding agent does not route tasks through the `sannin` structured workflow.
   - **Reason**: Pi lacked the Konoha runtime contract and workflow mandate in its global context file.
@@ -691,7 +691,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **Orphaned `konoha` MCP servers pile up in `ps` (`v2.2.20`)**:
   - **Symptom**: `ps aux | grep file_tools_launcher` shows several `konoha` MCP processes, each holding over a gigabyte, after switching clients or restarting an IDE.
   - **Reason**: the server's only exit was the stdio `readline` `close` event. A client that dies without closing its stdin (inherited stdio, or another process holding the pipe write end) left the server running with no client behind it; daemon mode had no exit at all, so one accumulated per `init` or gateway restart.
-  - **Fix**: resolved in `2.2.20` by `src/mcp_orphan_guard.js`. The stdio server exits when its parent disappears (`ppid` becomes 1, polled every `mcp_orphan_parent_poll_ms` = 30 s) or after `mcp_stdio_idle_timeout_ms` = 4 h with no request line; the bridge daemon exits when a newer live daemon claims `bridge.pid` (`mcp_daemon_superseded_poll_ms` = 30 s). Windows does not reparent children, so the idle budget is the safety net there. Killing the leftovers manually is still safe: `konoha clean` prunes dead PIDs.
+  - **Fix**: resolved in `2.2.20` by `src/mcp_orphan_guard.ts`. The stdio server exits when its parent disappears (`ppid` becomes 1, polled every `mcp_orphan_parent_poll_ms` = 30 s) or after `mcp_stdio_idle_timeout_ms` = 4 h with no request line; the bridge daemon exits when a newer live daemon claims `bridge.pid` (`mcp_daemon_superseded_poll_ms` = 30 s). Windows does not reparent children, so the idle budget is the safety net there. Killing the leftovers manually is still safe: `konoha clean` prunes dead PIDs.
 * **Web UI keeps serving the previous build after `npm install -g` + `konoha init` (`v2.2.20`)**:
   - **Symptom**: The runtime under `~/.konoha` is current (`konoha version` is right), but the browser still loads the old UI, and `/` references asset hashes that no longer exist on disk.
   - **Reason**: the daemon caches the SvelteKit handler in-process at startup. `init` treated an active port as "already started" and skipped the restart, so the old build stayed in memory.
@@ -921,7 +921,7 @@ Settings Warning
 ```
 **Cause:** Claude Code requires permission rules to follow `mcp__<server>__*` (double underscores) and rejects colon wildcards (`mcp:konoha:*`) or bare command wildcards (`rtk *`).
 
-**Fix:** Run `konoha doctor --yes` or `node bin/cli.js init --yes --force` so Konoha prunes legacy invalid entries and writes valid syntax (`mcp__konoha__*`, `mcp__aislop__*`, `Bash(...)`). Run doctor.
+**Fix:** Run `konoha doctor --yes` or `node bin/cli.ts init --yes --force` so Konoha prunes legacy invalid entries and writes valid syntax (`mcp__konoha__*`, `mcp__aislop__*`, `Bash(...)`). Run doctor.
 
 ---
 
@@ -943,7 +943,7 @@ Configuration is invalid at ~/.config/opencode/opencode.json
 If running `get_file_structure` with `{"dir_path": "."}` on Windows outputs IDE binaries (`Antigravity IDE.exe`, `dxcompiler.dll`, `resources.pak`, `vulkan-1.dll`):
 **Cause:** Electron child processes on Windows inherit `C:\Users\<user>\AppData\Local\Programs\Antigravity IDE\` as `process.cwd()` when no explicit `rootUri` is provided during MCP initialize.
 
-**Fix:** Konoha incorporates strict `isIdeInstallationDirectory` guards in `file_tools_router.js` and `src/file_tools/common.js`. Access to IDE program directories is permanently blocked, and `detectWorkspaceRoot()` automatically resolves the real project directory from session cache (`last_conversations.json`, `projects.json`) or `WORKSPACE_ROOT`. Run `konoha doctor --yes` to ensure all latest file tools are synced to `~/.konoha/`.
+**Fix:** Konoha incorporates strict `isIdeInstallationDirectory` guards in `file_tools_router.js` and `src/file_tools/common.ts`. Access to IDE program directories is permanently blocked, and `detectWorkspaceRoot()` automatically resolves the real project directory from session cache (`last_conversations.json`, `projects.json`) or `WORKSPACE_ROOT`. Run `konoha doctor --yes` to ensure all latest file tools are synced to `~/.konoha/`.
 
 ---
 

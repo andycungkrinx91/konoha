@@ -37,9 +37,9 @@ flowchart TB
         CodeIntel["Native Code Intelligence Engine<br/>(code_index · code_search · code_symbol · code_context · code_impact · code_related · code_status · code_remove)<br/>Tree-sitter WASM AST + SQLite FTS5 + Granite/MiniLM"]
         AislopMCP["aislop MCP Server<br/>(Zero-AI-Slop Code Hygiene, Scan & Auto-Fix)"]
         
-        subgraph PersistenceLayer ["Consolidated Single-DB Access Layer (src/db.js)"]
+        subgraph PersistenceLayer ["Consolidated Single-DB Access Layer (src/db.ts)"]
             SQLiteDB[("Unified SQLite Skills & Vector DB<br/>~/.konoha/konoha.db<br/>(PRAGMA WAL · busy_timeout=5000 · foreign_keys=ON)")]
-            VectorEngine["Hybrid Semantic Vector Engine (src/vector_search.js)<br/>• Pure Node.js / @huggingface/transformers<br/>• IBM Granite 97M Multilingual Embedder<br/>• MS MARCO MiniLM Neural Cross-Encoder Reranker<br/>• Reciprocal Rank Fusion (RRF, k=60)"]
+            VectorEngine["Hybrid Semantic Vector Engine (src/vector_search.ts)<br/>• Pure Node.js / @huggingface/transformers<br/>• IBM Granite 97M Multilingual Embedder<br/>• MS MARCO MiniLM Neural Cross-Encoder Reranker<br/>• Reciprocal Rank Fusion (RRF, k=60)"]
         end
         
         KonohaMCP <--> PersistenceLayer
@@ -90,7 +90,7 @@ flowchart TB
 
 ## 🛠️ Canonical Konoha MCP Tools Matrix (58 Canonical Tools)
 
-`TOOL_HANDLERS` in `src/file_tools_router.js` and `src/mcp_tool_manifest.json` declare the exact **58** canonical tools advertised by `listToolSchemas()`.
+`TOOL_HANDLERS` in `src/file_tools_router.ts` and `src/mcp_tool_manifest.jsonon` declare the exact **58** canonical tools advertised by `listToolSchemas()`.
 
 | Tool Category | Registered Tools (58 Total) | Description |
 | :--- | :--- | :--- |
@@ -106,38 +106,38 @@ flowchart TB
 | **Skills Migration & Administration (2)** | `get_resolved_task_dir`, `migrate_skills` | Isolated session task directory resolution and cross-workspace skill synchronization. |
 | **QA Automation (2)** | `qa_codify`, `qa_e2e_run` | Deterministic Playwright spec compilation from declarative flow JSON and bounded test execution (<2,000 chars output cap). |
 | **Native Document Engineering (6)** | `document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export` | Office deliverable creation (DOCX, PDF, XLSX, PPTX, SVG) and diagram output in both Mermaid and Animated WebP, with pure Node.js structural bitstream verification and a loop-seam-aligned capture. |
-| **Code Intelligence (8)** | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Native SQLite code index (`web-tree-sitter` WASM AST, FTS5, Granite 97M embeddings, MiniLM L-6 reranker, bounded LRU/keyset-paged vector cache in `src/code_intel/vector_cache.js`): `code_index` walks a repository read-only (keeping roots `fresh` with `semantic_skipped` if ONNX weights are unavailable offline, and marking incomplete walks `stale` without deleting unvisited rows), `code_search` runs capability-gated hybrid BM25 + semantic + reranked retrieval (degrading cleanly to FTS5/lexical with `degraded: true`), `code_symbol` resolves definitions, `code_context` returns indexed source (returning `out_of_range: true`, `text: ''` when lines miss), `code_impact` walks reverse dependencies, `code_related` finds structurally and semantically related files, `code_status` lists indexed roots and runtime status, `code_remove` drops one. Indexing and static parsing never write to or execute analyzed repository code; optional stdio LSP enrichment (`src/code_intel/lsp_client.js`) runs only on query calls with `shell: false` and allowlisted binaries. |
+| **Code Intelligence (8)** | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Native SQLite code index (`web-tree-sitter` WASM AST, FTS5, Granite 97M embeddings, MiniLM L-6 reranker, bounded LRU/keyset-paged vector cache in `src/code_intel/vector_cache.ts`): `code_index` walks a repository read-only (keeping roots `fresh` with `semantic_skipped` if ONNX weights are unavailable offline, and marking incomplete walks `stale` without deleting unvisited rows), `code_search` runs capability-gated hybrid BM25 + semantic + reranked retrieval (degrading cleanly to FTS5/lexical with `degraded: true`), `code_symbol` resolves definitions, `code_context` returns indexed source (returning `out_of_range: true`, `text: ''` when lines miss), `code_impact` walks reverse dependencies, `code_related` finds structurally and semantically related files, `code_status` lists indexed roots and runtime status, `code_remove` drops one. Indexing and static parsing never write to or execute analyzed repository code; optional stdio LSP enrichment (`src/code_intel/lsp_client.ts`) runs only on query calls with `shell: false` and allowlisted binaries. |
 
 
 ### 🧭 Canonical Roster & Runtime Surfaces (v2.2.19)
 
-Nine ninja agents ship as first-class MCP tools and as per-client agent definitions: `sannin` (router), `genin` (scout), `chunin` (research), `jonin` (frontend), `anbu` (backend/QA), `tokubetsu_jonin` (docs), `kage` (review/quality gate), `akatsuki` (security), and `yamanaka` (generative 3D). `src/canonical_agents.js` is the single roster source consumed by the tool manifest, contract generators, client bootstrappers, Telegram routing, and the Web UI, so a roster change cannot silently miss a surface.
+Nine ninja agents ship as first-class MCP tools and as per-client agent definitions: `sannin` (router), `genin` (scout), `chunin` (research), `jonin` (frontend), `anbu` (backend/QA), `tokubetsu_jonin` (docs), `kage` (review/quality gate), `akatsuki` (security), and `yamanaka` (generative 3D). `src/canonical_agents.ts` is the single roster source consumed by the tool manifest, contract generators, client bootstrappers, Telegram routing, and the Web UI, so a roster change cannot silently miss a surface.
 
-Eight coding clients are provisioned from that roster: Antigravity, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP (`src/agent_manager.js`, `SUPPORTED_CLIENTS`).
+Eight coding clients are provisioned from that roster: Antigravity, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP (`src/agent_manager.ts`, `SUPPORTED_CLIENTS`).
 
 Runtime surfaces added for this release:
 
 - **Generative 3D** — `POST /api/v1/3d/upload-image` accepts a reference image (magic-byte sniff, 12 MB cap), `POST /api/v1/3d/generate` runs the Yamanaka graph (intake → manifold geometry → PBR shading → Blender refinement → GLB export), and `GET /api/v1/3d/generate/:jobId/stream` relays progress over SSE. `POST /api/v1/3d/generate` accepts `quality_preset` from the four-level ladder (`low` / `normal` / `high` / `ultra`, legacy `draft` / `standard` / `medium` / `max` / `maximum` still resolve); the value is validated before the `202` and flattened into `target_polycount`, the single knob `scene_builder.resolveSegments` genuinely reads, so an unknown level is rejected with `400` and `allowed_quality_levels` instead of silently defaulting.
-- **GPU telemetry** — `src/gpu_telemetry.js` probes the host GPU with a 10 s TTL and a 2.5 s timeout, exposing `system.gpu` on the status payload; the dashboard renders `no_data` rather than inferring a device.
+- **GPU telemetry** — `src/gpu_telemetry.ts` probes the host GPU with a 10 s TTL and a 2.5 s timeout, exposing `system.gpu` on the status payload; the dashboard renders `no_data` rather than inferring a device.
 - **Docs drift** — `GET /api/v1/docs/drift` compares each documentation file mtime against the `package.json` release cut and classifies it `current`, `review_pending`, `historical`, or `unknown`. `GET /api/v1/tools` serves the live tool catalog so the docs page never hardcodes a roster.
 - **Savings accounting** — byte-weighted savings are computed from recorded call telemetry; projects without measurements report `no_data` and a null percentage instead of a floor value.
 
 ### 🗂️ Runtime Layout Rules (`~/.konoha/`)
 
-The runtime root is `~/.konoha/` (`SKILLS_DB_DIR` in `bin/lib/paths.js`). `src/` is mirrored into it whole, nested directories included.
+The runtime root is `~/.konoha/` (`SKILLS_DB_DIR` in `bin/lib/paths.ts`). `src/` is mirrored into it whole, nested directories included.
 
 - **Valid subsystem mirrors:** `~/.konoha/mcp/` and `~/.konoha/workflow/` are legitimate and load-bearing. The deployed `file_tools_router.js` requires `./mcp/runtime_state` and `./workflow/qa-automation/qa_tools` **from the runtime root**, so those trees must be complete copies, not flat file dumps.
-- **The purge rule is narrow:** `konoha doctor` removes a mirror only when it is *flattened* — it lost the nested path its own code requires (`mcp/langgraph/index.js`, `workflow/qa-automation/qa_tools.js`) while still holding loose files in its place. That flat layout is the residue of a retired installer pass and cannot load. `purgeInvalidRuntimeMirrors` in `bin/commands/doctor_runtime.js` implements exactly this check; a complete mirror is never touched.
+- **The purge rule is narrow:** `konoha doctor` removes a mirror only when it is *flattened* — it lost the nested path its own code requires (`mcp/langgraph/index.js`, `workflow/qa-automation/qa_tools.js`) while still holding loose files in its place. That flat layout is the residue of a retired installer pass and cannot load. `purgeInvalidRuntimeMirrors` in `bin/commands/doctor_runtime.ts` implements exactly this check; a complete mirror is never touched.
 - **`~/.konoha/bridge/` is not a runtime mirror.** Bridge state lives elsewhere; the purge list covers `mcp` and `workflow` only.
-- **Case-exact module names:** `src/mcp/langgraph/index.js` asserts at load time that every `require('./nodes/<name>')` has an exact-case `.js` on disk, so a case-insensitive filesystem (macOS, Windows) cannot hide a mismatch that Linux CI would reject.
+- **Case-exact module names:** `src/mcp/langgraph/index.ts` asserts at load time that every `require('./nodes/<name>')` has an exact-case `.js` on disk, so a case-insensitive filesystem (macOS, Windows) cannot hide a mismatch that Linux CI would reject.
 - **Skills are installed once, resolved by several URI shapes:** `get_skill` resolves `<skill>/<file>`, `<skill>/<file>.md`, `<skill>/references/<file>`, and `<skill>/references/<file>.md` through `_findSubpathInMirror`, staying inside the skills root. No alias copies are written.
-- **Every long-lived process exits itself (`src/mcp_orphan_guard.js`) and scopes MCP serialization (`src/mcp/request_scheduler.js`):** `setupStdioMcpListener` in `src/file_tools_mcp.js` serializes only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) so `tools/list`, `code_*`, and bounded file tools stay concurrent even during a long `code_index`. `startStdioOrphanGuard` polls `process.ppid === 1` every `mcp_orphan_parent_poll_ms` and exits when the spawning client is gone, with `mcp_stdio_idle_timeout_ms` as the Windows safety net because Windows does not reparent children; `noteActivity()` on each `readline` line feeds that budget. `startDaemonOrphanGuard` claims `bridge.pid` and exits when a newer live daemon takes it over (`mcp_daemon_superseded_poll_ms`), so detached gateway daemons do not accumulate one per `init`. Stdin EOF alone is not a usable signal — a launcher that exits closes the pipe it handed the child, which is exactly why the poll exists. Guard: `tests/test_mcp_orphan_guard.js`, `tests/test_code_intel_hardening.js`.
+- **Every long-lived process exits itself (`src/mcp_orphan_guard.ts`) and scopes MCP serialization (`src/mcp/request_scheduler.ts`):** `setupStdioMcpListener` in `src/file_tools_mcp.ts` serializes only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) so `tools/list`, `code_*`, and bounded file tools stay concurrent even during a long `code_index`. `startStdioOrphanGuard` polls `process.ppid === 1` every `mcp_orphan_parent_poll_ms` and exits when the spawning client is gone, with `mcp_stdio_idle_timeout_ms` as the Windows safety net because Windows does not reparent children; `noteActivity()` on each `readline` line feeds that budget. `startDaemonOrphanGuard` claims `bridge.pid` and exits when a newer live daemon takes it over (`mcp_daemon_superseded_poll_ms`), so detached gateway daemons do not accumulate one per `init`. Stdin EOF alone is not a usable signal — a launcher that exits closes the pipe it handed the child, which is exactly why the poll exists. Guard: `tests/test_mcp_orphan_guard.js`, `tests/test_code_intel_hardening.js`.
 - **The UI reloads only when restarted:** `apps/web` is served through a SvelteKit handler cached in the server process, so a refreshed `~/.konoha/apps/web/build` is invisible until it restarts. Nothing restarts it for you — `init` and `upgrade` never touch it; Ctrl+C the terminal and run `konoha ui start` again. `tests/test_ui_manual_only.js` guards that no autostart path returns and that a second `start` on a live port exits 1.
-- **A query for a directory indexes it on first use, but only on the calling path:** `store.getRoot` alone made `root not indexed: <path>` the normal answer for any tree named for the first time, so `src/code_intel/auto_index.js` stats the directory and runs a lexical-only pass (`embed: false`, `maxFiles: 5000`, `timeoutMs: 15000`) from `resolveRoot`; `code_index` still adds vectors later. The async handlers never take that blocking pass — `prepareSearchSetupAsync` and `_resolveAnchorAsync` await `indexRepositoryAsync` first, which is what keeps the concurrency promise above intact. `code_status` deliberately keeps `store.getRoot`: it reports what is indexed, and indexing there would resurrect a root `code_remove` just cleared.
+- **A query for a directory indexes it on first use, but only on the calling path:** `store.getRoot` alone made `root not indexed: <path>` the normal answer for any tree named for the first time, so `src/code_intel/auto_index.ts` stats the directory and runs a lexical-only pass (`embed: false`, `maxFiles: 5000`, `timeoutMs: 15000`) from `resolveRoot`; `code_index` still adds vectors later. The async handlers never take that blocking pass — `prepareSearchSetupAsync` and `_resolveAnchorAsync` await `indexRepositoryAsync` first, which is what keeps the concurrency promise above intact. `code_status` deliberately keeps `store.getRoot`: it reports what is indexed, and indexing there would resurrect a root `code_remove` just cleared.
 - **A root row is only usable when a pass finished, and only a writer may create one:** `ensureRoot` inserts `stale` with `indexed_at NULL` *before* the walk, so a timed-out first-use pass leaves a row that would answer every later query from an empty index — `isUsableRoot` therefore requires `fresh`, or `stale` with a completion time, and retries anything else. `@genin` and `@advisor` are read-only by role, and `checkGeninToolAccess` guards `code_index` but not `code_search`, so the first-use pass is skipped for them; a read that would have indexed returns the actionable error instead. Concurrent first-use queries on one root share a single pass through a module-level in-flight map, and a `stale` root that a completed walk left partial is reported as `index_incomplete` rather than passing for a small repo. The retry is observable: after an aborted pass marks a root `failed`, the next `search()` re-indexes from the current tree, so a caller cannot use it to inspect what a rollback preserved — pin the row with `options.rootResolved` to read the tables as they stand.
-- **A command spec is not whitespace-delimited (`src/code_intel/lsp_manager.js#_parseCommandSpec`):** the override parser split on `/\s+/` and took element 0, which is correct for `/usr/bin/node /tmp/mock.js` and wrong for the Windows default `C:\Program Files\nodejs\node.exe` — it resolved `C:\Program`, so every LSP enrichment leg reported `server binary missing` on Windows while passing on Linux and macOS. It now takes an array as the unambiguous form (element 0 verbatim), honours `"…"`/`'…'` quoting in the string form, and reports an unquoted spaced path as a missing binary rather than resolving a prefix — a wrong-but-plausible command is worse than a refusal. `src/platform_utils.js#normalizeCommand` already had this shape; copy it instead of writing another splitter.
+- **A command spec is not whitespace-delimited (`src/code_intel/lsp_manager.ts#_parseCommandSpec`):** the override parser split on `/\s+/` and took element 0, which is correct for `/usr/bin/node /tmp/mock.js` and wrong for the Windows default `C:\Program Files\nodejs\node.exe` — it resolved `C:\Program`, so every LSP enrichment leg reported `server binary missing` on Windows while passing on Linux and macOS. It now takes an array as the unambiguous form (element 0 verbatim), honours `"…"`/`'…'` quoting in the string form, and reports an unquoted spaced path as a missing binary rather than resolving a prefix — a wrong-but-plausible command is worse than a refusal. `src/platform_utils.ts#normalizeCommand` already had this shape; copy it instead of writing another splitter.
 
-- **Strict TypeScript core and enforced layer boundaries (`src/`, `bin/`, `packages/contracts/`):** In v2.2.26, backend and CLI modules are authored in strict TypeScript (`src/**/*.ts` compiling to `dist/`, `bin/**/*.ts` compiling to `dist/bin/`) behind thin compiled-output `.js` shims, with four legacy CommonJS exceptions (`src/mcp/discipline_contract.js`, `src/mcp/langgraph/state.js`, `src/workflow/sannin-orchestrator/workflow_reminder.js`, `src/workflow/yamanaka/state_annotation.js`). Cross-tree imports resolve through `requireSrcModule` (in `bin/commands/run_agent.ts`) and `platform_utils.resolveRepoAsset`. Both builds set `noEmitOnError`, and `pnpm typecheck`, `pnpm build:ts`, and `pnpm check:layers` (`scripts/check_layers.js --enforce`, 0 violations across 43 cross-domain edges) gate the tree. `packages/contracts/` (`@konoha/contracts`) holds zero-runtime TypeScript port interfaces (`DbPort`, `GatePort`, `SkillIndexPort`, `TaskStorePort`, `ToolRegistryPort`). Active HTTP, SSE, and HITL endpoints run through `src/web_server.ts` and modular TypeScript controllers (`src/web/controllers/*.ts`). The optional NestJS daemon (`apps/api`, Phase P6 under ADR-0002) is not yet in this tree.
+- **Strict TypeScript core and enforced layer boundaries (`src/`, `bin/`, `packages/contracts/`):** In v2.2.26, backend and CLI modules are authored in strict TypeScript (`src/**/*.ts` compiling to `dist/`, `bin/**/*.ts` compiling to `dist/bin/`) behind thin compiled-output `.js` shims, with four legacy CommonJS exceptions (`src/mcp/discipline_contract.js`, `src/mcp/langgraph/state.ts`, `src/workflow/sannin-orchestrator/workflow_reminder.js`, `src/workflow/yamanaka/state_annotation.js`). Cross-tree imports resolve through `requireSrcModule` (in `bin/commands/run_agent.ts`) and `platform_utils.resolveRepoAsset`. Both builds set `noEmitOnError`, and `pnpm typecheck`, `pnpm build:ts`, and `pnpm check:layers` (`scripts/check_layers.js --enforce`, 0 violations across 43 cross-domain edges) gate the tree. `packages/contracts/` (`@konoha/contracts`) holds zero-runtime TypeScript port interfaces (`DbPort`, `GatePort`, `SkillIndexPort`, `TaskStorePort`, `ToolRegistryPort`). Active HTTP, SSE, and HITL endpoints run through `src/web_server.ts` and modular TypeScript controllers (`src/web/controllers/*.ts`). The optional NestJS daemon (`apps/api`, Phase P6 under ADR-0002) is not yet in this tree.
 ### 🖥️ Cross-Platform Install Verification Status
 
 | Platform | Status |
@@ -157,11 +157,11 @@ Agent-to-skill mapping is declared in `src/templates/agents.yaml` and surfaced t
 
 ---
 
-## 💾 Consolidated Single-Database Access Layer (`src/db.js`)
+## 💾 Consolidated Single-Database Access Layer (`src/db.ts`)
 
-All database interactions across the entire Konoha codebase are consolidated under `src/db.js`, ensuring consistent connection setup, unified schema definitions, and eliminating schema drift:
+All database interactions across the entire Konoha codebase are consolidated under `src/db.ts`, ensuring consistent connection setup, unified schema definitions, and eliminating schema drift:
 
-1. **Canonical Path Ownership**: `DB_PATH = path.join(os.homedir(), ".konoha", "konoha.db")` is defined exclusively in `src/db.js` (with automatic one-time legacy migration from `skills.db`).
+1. **Canonical Path Ownership**: `DB_PATH = path.join(os.homedir(), ".konoha", "konoha.db")` is defined exclusively in `src/db.ts` (with automatic one-time legacy migration from `skills.db`).
 2. **Unified Pragmas**: Every connection opened via `db.getConnection()` automatically configures:
    - Built-in `node:sqlite` driver (zero native C++ build addons)
    - `PRAGMA journal_mode=WAL;` (Write-Ahead Logging for high-concurrency read/write)
@@ -175,20 +175,20 @@ All database interactions across the entire Konoha codebase are consolidated und
    - **Retention Pruning (`konoha data prune --retention <days>`)**: Prunes older execution logs from `tool_calls` beyond the retention window (default 90 days) while preserving all-time summary counters.
    - **Agent Name Normalization (`normalizeAgentName`)**: Maps runtime aliases (e.g. `mcp_kage`, `delegate_to_jonin`) to canonical agent identities across telemetry reporting.
    - **Foreign Key Cascade Integrity**: Enforces `ON DELETE CASCADE` from `projects` to `persona_memories` with `PRAGMA foreign_keys = ON`, eliminating orphaned records.
-5. **Akatsuki Lab Segregation**: The Kali catalog and all lab execution records live in a separate file (`~/.konoha/akatsuki-lab/lab.db`) opened only through `src/workflow/akatsuki/lab_db.js#openLabDb`. `getConnection()` throws `LAB_DB_ISOLATION_VIOLATION` for any lab path, and `openRawConnection(path)` skips the main schema, migration, and vector setup. The lab store has four tables (`lab_runs`, `lab_tool_invocations`, `kali_tools`, `red_skill_audit`) and is purged on confirmed teardown. See `docs/security/DATABASE-ISOLATION-INVENTORY.md` and the schema diagram in `docs/DATABASE-ERD.md`.
+5. **Akatsuki Lab Segregation**: The Kali catalog and all lab execution records live in a separate file (`~/.konoha/akatsuki-lab/lab.db`) opened only through `src/workflow/akatsuki/lab_db.ts#openLabDb`. `getConnection()` throws `LAB_DB_ISOLATION_VIOLATION` for any lab path, and `openRawConnection(path)` skips the main schema, migration, and vector setup. The lab store has four tables (`lab_runs`, `lab_tool_invocations`, `kali_tools`, `red_skill_audit`) and is purged on confirmed teardown. See `docs/security/DATABASE-ISOLATION-INVENTORY.md` and the schema diagram in `docs/DATABASE-ERD.md`.
 
 ### 🔎 Skill Resolution: Project Tree First, Database Second
 
 The SQLite index is an **accelerator over the project's skill tree, not a replacement for it**. Every lookup reads both sources and merges the result, so a skill that was never migrated is still discoverable and loadable.
 
-- **Read roots**: `getSkillReadRoots()` in `src/mcp/skills_common.js` returns the project's own skill directories first — `.agents/skills` and sixteen sibling locations (`PROJECT_SKILL_SUBDIRS`) — then the canonical client mirrors from `getMirrorRoots()`. A root is skipped when it resolves to `HOME` or to an IDE installation directory, so an editor's bundled resources are never mistaken for project skills.
-- **Merge points**: `findSkill` and `listSkills` in `src/mcp/skills_search.js` append project-tree rows after the database rows, de-duplicated on skill name, and `getSkill` in `src/mcp/skills_retrieval.js` falls back to the tree when the row is absent. Authorization still gates the result — an agent that may not read a skill does not see it from either source.
+- **Read roots**: `getSkillReadRoots()` in `src/mcp/skills_common.ts` returns the project's own skill directories first — `.agents/skills` and sixteen sibling locations (`PROJECT_SKILL_SUBDIRS`) — then the canonical client mirrors from `getMirrorRoots()`. A root is skipped when it resolves to `HOME` or to an IDE installation directory, so an editor's bundled resources are never mistaken for project skills.
+- **Merge points**: `findSkill` and `listSkills` in `src/mcp/skills_search.ts` append project-tree rows after the database rows, de-duplicated on skill name, and `getSkill` in `src/mcp/skills_retrieval.ts` falls back to the tree when the row is absent. Authorization still gates the result — an agent that may not read a skill does not see it from either source.
 - **What `migrate_skills` buys**: ranked FTS5 search, ONNX reranking, and token-budgeted `get_skill` output. It is an optimisation, not a prerequisite. `KONOHA_DB_PATH` pointing at an unopenable file degrades to tree-only reads rather than failing the lookup; `tests/test_project_skills_dual_source.js` asserts exactly that path.
-- **Project rules are additive too**: text a project wrote into `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md` outside the `<!-- KONOHA-CONTRACT-START/END -->` markers survives re-deployment verbatim (`injectManagedConfig` in `src/agent_deployer.js`).
+- **Project rules are additive too**: text a project wrote into `AGENTS.md`, `CLAUDE.md`, or `GEMINI.md` outside the `<!-- KONOHA-CONTRACT-START/END -->` markers survives re-deployment verbatim (`injectManagedConfig` in `src/agent_deployer.ts`).
 
 ---
 
-## 🧠 Hybrid Vector Search & Multilingual Retrieval (`src/vector_search.js`)
+## 🧠 Hybrid Vector Search & Multilingual Retrieval (`src/vector_search.ts`)
 
 Konoha provides cross-lingual semantic retrieval fused with FTS5 BM25 keyword matching:
 
@@ -202,7 +202,7 @@ Konoha provides cross-lingual semantic retrieval fused with FTS5 BM25 keyword ma
    - Lazily downloads platform-specific prebuilt binary (`linux-x64`, `linux-arm64`, `darwin-arm64`, `darwin-x64`, `windows-x64`) to `~/.konoha/vendor/sqlite-vector/`.
    - Build-time capability detection: if dynamic extension loading is disabled or unsupported in SQLite, falls back to in-memory cosine similarity calculation without errors.
 4. **Markdown Heading & Code AST Chunkers**:
-   - Skill documentation is chunked by section headers (`#`, `##`, `###`); source code is chunked cleanly across Tree-sitter WASM AST symbol boundaries (`src/code_intel/chunker.js`).
+   - Skill documentation is chunked by section headers (`#`, `##`, `###`); source code is chunked cleanly across Tree-sitter WASM AST symbol boundaries (`src/code_intel/chunker.ts`).
 5. **Reciprocal Rank Fusion (RRF)**:
    - Merges vector similarity rankings with FTS5 BM25 ranks using standard `RRF(d) = sum(1.0 / (60 + rank))`.
 6. **Cross-Lingual Evaluation Benchmark**:
@@ -211,7 +211,7 @@ Konoha provides cross-lingual semantic retrieval fused with FTS5 BM25 keyword ma
      - **Indonesian**: 95.0% Recall@5 (MRR 0.879)
      - **Overall**: 97.5% Recall@5 (MRR 0.885 vs FTS5 0.769)
 7. **Native Hugging Face Cache, Capability Gate & Explicit Opt-Out (`KONOHA_SEMANTIC_SEARCH`)**:
-   - Semantic retrieval is enabled by default via `@huggingface/transformers` and its native Hugging Face `FileCache` (`HF_HOME`, `HF_HUB_CACHE`, `HF_HUB_OFFLINE=1`). `src/vector_pipeline.js#getRuntimeStatus()` gates code-intelligence semantic search and reranking on runtime capability, so unavailable ONNX weights or offline uncached environments degrade cleanly to FTS5/lexical + structural results (`degraded: true`, `semantic_applied: false`) without throwing `500`s or marking indexed roots `failed`. Set `KONOHA_SEMANTIC_SEARCH=0` to explicitly disable semantic embeddings/reranking and run FTS5-only retrieval. `src/code_intel/vector_cache.js` bounds in-memory `_vectorSlabs` to 4 roots × 16,384 chunks (`64 MB` ceiling) with SQLite keyset-paged cosine streaming (`2,048` rows/page).
+   - Semantic retrieval is enabled by default via `@huggingface/transformers` and its native Hugging Face `FileCache` (`HF_HOME`, `HF_HUB_CACHE`, `HF_HUB_OFFLINE=1`). `src/vector_pipeline.ts#getRuntimeStatus()` gates code-intelligence semantic search and reranking on runtime capability, so unavailable ONNX weights or offline uncached environments degrade cleanly to FTS5/lexical + structural results (`degraded: true`, `semantic_applied: false`) without throwing `500`s or marking indexed roots `failed`. Set `KONOHA_SEMANTIC_SEARCH=0` to explicitly disable semantic embeddings/reranking and run FTS5-only retrieval. `src/code_intel/vector_cache.ts` bounds in-memory `_vectorSlabs` to 4 roots × 16,384 chunks (`64 MB` ceiling) with SQLite keyset-paged cosine streaming (`2,048` rows/page).
 8. **4-Tier Embedding Feature Deduplication**:
    - **Chunk-Level**: Document sections hashed via SHA-256 over normalized whitespace in `chunk_document()`, pruning duplicate markdown blocks before vectorization.
    - **In-Memory Cache**: `_EMBED_CACHE` (4,096 capacity) serves cached dense vectors in 0 ms with zero redundant ONNX compute.
@@ -225,9 +225,9 @@ Konoha provides cross-lingual semantic retrieval fused with FTS5 BM25 keyword ma
 ### 🧠 Provenance-Aware Native Knowledge Brain (`src/memory_brain*.js`, Schema v8)
 
 - **Canonical Storage**: All durable knowledge across `persona`, `project`, `episodic`, `session`, and `knowledge` domains lives inside `~/.konoha/konoha.db` (`persona_memories` enriched with provenance/lifecycle columns, plus `memory_audit_events` and `memory_relations`), making `45` raw (`33` declared) tables under `CURRENT_SCHEMA_VERSION = 9`. Existing `persona_memory*`, `project_context`, and `chunin_knowledge` APIs delegate cleanly while filtering `lifecycle_status = 'active'` by default.
-- **Provenance, Corrections & Reversible Maintenance**: Tracks `source_type`, `source_ref`, `creator_agent`, `confidence`, `verification_status` (`confirmed`, `unverified`, `inferred`, `disputed`), and `lifecycle_status` (`active`, `superseded`, `withdrawn`, `archived`, `deleted`). Mutations record append-only audit rows in `memory_audit_events` supporting correction, supersession, withdrawal, confirmation, restore, conservative dry-run/apply maintenance (`src/memory_brain_maintenance.js`), and revert without mutating confirmed facts.
-- **Deterministic Knowledge Graph & Optional Adapter Boundary**: `src/memory_brain_graph.js` creates explicit and deterministic evidence-backed `memory_relations` (`supersedes`, `contradicts`, `depends_on`, `applies_to`, `derived_from`) while keeping inferred edges separate from confirmed facts. `src/memory_provider_adapter.js` defaults to `NativeSqliteMemoryProvider` and supports an opt-in `GBrainMemoryAdapter` fallback/sync adapter without requiring external GBrain tooling.
-- **Boundary Guard, Retrieval & CLI/MCP/Existing API Parity**: Rejects secrets and transient workflow status payloads (`assertDurableKnowledgeSafe`), ranks confirmed phrase/AND FTS5 hits above inferred notes (lexical FTS5/LIKE retrieval only today: `persona_memories` has an `embedding` column in DDL, but `src/memory_brain.js` omits `embedding` on `INSERT` and `src/vector_backfill.js` only backfills `skill_chunks`, so `_fuseVectorScores` selects zero rows and `recallAsync` reports `semantic_applied: false`; `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'`, and unavailable offline cache reports `semantic_status: 'degraded'`), and exposes export/import/rebuild/benchmark + CLI (`konoha data correct|withdraw|history|graph|maintain|revert`) and extended existing `/api/v1/persona` behavior (`src/web/controllers/skills_controller.js`) without adding new REST endpoints.
+- **Provenance, Corrections & Reversible Maintenance**: Tracks `source_type`, `source_ref`, `creator_agent`, `confidence`, `verification_status` (`confirmed`, `unverified`, `inferred`, `disputed`), and `lifecycle_status` (`active`, `superseded`, `withdrawn`, `archived`, `deleted`). Mutations record append-only audit rows in `memory_audit_events` supporting correction, supersession, withdrawal, confirmation, restore, conservative dry-run/apply maintenance (`src/memory_brain_maintenance.ts`), and revert without mutating confirmed facts.
+- **Deterministic Knowledge Graph & Optional Adapter Boundary**: `src/memory_brain_graph.ts` creates explicit and deterministic evidence-backed `memory_relations` (`supersedes`, `contradicts`, `depends_on`, `applies_to`, `derived_from`) while keeping inferred edges separate from confirmed facts. `src/memory_provider_adapter.ts` defaults to `NativeSqliteMemoryProvider` and supports an opt-in `GBrainMemoryAdapter` fallback/sync adapter without requiring external GBrain tooling.
+- **Boundary Guard, Retrieval & CLI/MCP/Existing API Parity**: Rejects secrets and transient workflow status payloads (`assertDurableKnowledgeSafe`), ranks confirmed phrase/AND FTS5 hits above inferred notes (lexical FTS5/LIKE retrieval only today: `persona_memories` has an `embedding` column in DDL, but `src/memory_brain.ts` omits `embedding` on `INSERT` and `src/vector_backfill.ts` only backfills `skill_chunks`, so `_fuseVectorScores` selects zero rows and `recallAsync` reports `semantic_applied: false`; `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'`, and unavailable offline cache reports `semantic_status: 'degraded'`), and exposes export/import/rebuild/benchmark + CLI (`konoha data correct|withdraw|history|graph|maintain|revert`) and extended existing `/api/v1/persona` behavior (`src/web/controllers/skills_controller.ts`) without adding new REST endpoints.
 
 ---
 
@@ -240,13 +240,13 @@ release asset, owned by exactly one skill, and it lives outside the main databas
 | :--- | :--- | :--- |
 | Pack archive | release asset `akatsuki-cyber-pack-<version>.tar.zst` + `manifest.json` | release pipeline |
 | Extracted files | `~/.konoha/akatsuki-lab/cyber-pack/` | `akatsuki-skill` |
-| Consent record | `~/.konoha/akatsuki-lab/cyber-pack/consent.json` | `src/cyber_pack.js` |
-| Indexed rows | main DB `skills` / `skill_chunks`, `skill_name = 'akatsuki-skill'` | `src/migrate_references.js` |
-| Lab execution records | `~/.konoha/akatsuki-lab/lab.db` | `src/workflow/akatsuki/lab_db.js` |
+| Consent record | `~/.konoha/akatsuki-lab/cyber-pack/consent.json` | `src/cyber_pack.ts` |
+| Indexed rows | main DB `skills` / `skill_chunks`, `skill_name = 'akatsuki-skill'` | `src/migrate_references.ts` |
+| Lab execution records | `~/.konoha/akatsuki-lab/lab.db` | `src/workflow/akatsuki/lab_db.ts` |
 
 **Boundary rules.**
 
-1. `src/cyber_pack.js` exports `PACK_OWNER = 'akatsuki-skill'`. `src/migrate_references.js`
+1. `src/cyber_pack.ts` exports `PACK_OWNER = 'akatsuki-skill'`. `src/migrate_references.ts`
    refuses to index the pack under any other skill, so a full `konoha migrate` cannot
    re-attribute those rows to `anbu-skill` the way pre-2.2.19 releases did.
 2. `install` requires `--confirm` and a sha256 match against `manifest.json` before
@@ -259,7 +259,7 @@ release asset, owned by exactly one skill, and it lives outside the main databas
    `konoha migrate` or `konoha upgrade` on a non-opted-in tree now purges legacy
    residue in the same pass, because 2.2.19 removed only 3 of the 11 on-disk copies
    (its hardcoded list missed the client skill dirs).
-5. Red execution stays gated independently of the pack: `src/skill_authorization.js`
+5. Red execution stays gated independently of the pack: `src/skill_authorization.ts`
    classifies `akatsuki-skill` and its `@global-*` / `@proj-*` / `<ref>` forms as red,
    and only `@akatsuki` may invoke them, inside the lab DB.
 
@@ -293,12 +293,12 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
 
 ## 🛡️ Quality & Verification Gates
 
-1. **Real-Time Idle `@advisor` Session Supervisor & Direct Steer Engine (`src/workflow/kage-reviewer/advisor_monitor.js`, `src/workflow/kage-reviewer/advisor_steering.js`)**:
+1. **Real-Time Idle `@advisor` Session Supervisor & Direct Steer Engine (`src/workflow/kage-reviewer/advisor_monitor.ts`, `src/workflow/kage-reviewer/advisor_steering.ts`)**:
    - Deployed as a resident read-only supervisor profile (`advisor`) across all 8 coding clients while preserving the 9-ninja canonical roster and 8 spawnable worker subagents.
-   - Starts idle from turn 0 (`started_from_beginning: true`, `state: 'idle'`, `0 tokens` when compliant; capped at `<= 8,192 tokens` / `32,768 bytes` when triggered) via `sannin`, LangGraph `classifyNode`, and `buildAdvisorStartupDirective`, with Head+Middle+Tail context preservation (`src/context_budget.js`) so intermediate rules, TODOs, and goals are never lost in the middle.
+   - Starts idle from turn 0 (`started_from_beginning: true`, `state: 'idle'`, `0 tokens` when compliant; capped at `<= 8,192 tokens` / `32,768 bytes` when triggered) via `sannin`, LangGraph `classifyNode`, and `buildAdvisorStartupDirective`, with Head+Middle+Tail context preservation (`src/context_budget.ts`) so intermediate rules, TODOs, and goals are never lost in the middle.
    - Monitors **all active agents** (in-progress turns, reports, and lifecycle stages) for: (a) User Goal, approved Plan, and TODO scope drift (`goal_drift`, `plan_drift`, `todo_drift`), (b) `owned_files` / `worktree_path` escape, (c) fabricated files or git conflict markers, (d) unverified completion claims, and (e) placeholder/slop artifacts.
    - Immediately issues a direct client-native `[ADVISOR STEER]` call (`send_message`, `SendMessage`, `send_input`, `task`/`Task`, `subagent`, or `konoha run-agent`) and persists pending steer directives (`.konoha_advisor_steers.json`) injected into subsequent `dispatchNode`, `subagent_spawner`, and `runMcpAgent` calls until acknowledged.
-2. **Per-Agent Contract & Git Worktree (`git worktree`) Parallel Isolation (`src/mcp/worktree_isolation.js`)**:
+2. **Per-Agent Contract & Git Worktree (`git worktree`) Parallel Isolation (`src/mcp/worktree_isolation.ts`)**:
    - Every parallel worker slice is isolated in a dedicated git worktree (`~/.konoha/tmp/<client>/<session>/worktrees/<task_id>_<agent>_<slice>/`) with disjoint `owned_files`, pre-merge `syntaxGateForFiles`, and 3-way conflict-free merge-back.
 3. **Zero-AI-Slop Pre-Gate with `aislop` MCP**:
    - Hard pre-gate: `kage` executes `aislop_scan` scoped to all changed files before any confidence percentage is assessed.
@@ -309,13 +309,13 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
    - Evaluates real recorded task evidence in `status.json` and writes structured `kage_review.json`. If confidence < 98% (Minimum Required: ≥ 98% across all verification categories), delivery is blocked and tasks are re-delegated for remediation.
 5. **Zero Errors & Zero Warnings**:
    - Validation requires `pnpm run build`, `pnpm run lint`, and `pnpm run check` (for SvelteKit) to complete with 0 errors and 0 warnings.
-6. **Dynamic Per-Agent Input Token Quota, LangGraph State Compaction & Live TODO Sync (`src/context_compaction.js`, `src/mcp/langgraph/checkpointer.js`, `src/mcp/todo_walkthrough_sync.js`)**:
+6. **Dynamic Per-Agent Input Token Quota, LangGraph State Compaction & Live TODO Sync (`src/context_compaction.ts`, `src/mcp/langgraph/checkpointer.ts`, `src/mcp/todo_walkthrough_sync.ts`)**:
    - Replaces legacy per-2-turn truncation with a user-configurable per-agent input token quota (`agent_input_token_quota`, default `100,000`, configurable via `KONOHA_AGENT_INPUT_TOKEN_QUOTA`, CLI config, SQLite `projects.agent_input_token_quota`, and Web UI SDLC settings).
-   - When an agent reaches its input token quota, Konoha persists a per-agent LangGraph state checkpoint (`lg_checkpoints` namespace `agent:<name>` and `KonohaWorkflowState.agentSnapshots`) containing `agent`, `task_id`, `task`, `todo`, `work`, `progress`, `latest_condition`, `quota_tokens`, and `observed_input_tokens`, compacts with Head+Middle+Tail preservation (`src/context_budget.js`), resets the post-compaction baseline, and auto-continues from `## LATEST CONDITION CHECKPOINT (Auto-Continue)`.
+   - When an agent reaches its input token quota, Konoha persists a per-agent LangGraph state checkpoint (`lg_checkpoints` namespace `agent:<name>` and `KonohaWorkflowState.agentSnapshots`) containing `agent`, `task_id`, `task`, `todo`, `work`, `progress`, `latest_condition`, `quota_tokens`, and `observed_input_tokens`, compacts with Head+Middle+Tail preservation (`src/context_budget.ts`), resets the post-compaction baseline, and auto-continues from `## LATEST CONDITION CHECKPOINT (Auto-Continue)`.
    - Keeps `@advisor` idle from turn 0 with an `8,192`-token per-turn guard (`advisor_max_tokens = 8192`) and syncs `client_todo_directive` (`native_payload`), `walkthrough_steps`, `TODO.md`, and `sdlc_tasks` in real time across all 8 harnesses.
    - Enforces a 30-minute idle reset (`SESSION_IDLE_RESET_SECONDS = 1800`) preventing stale session accumulation in long-lived MCP server processes.
 7. **Append-Only Prompt History & Original Task Authority**:
-   - `src/prompt_hook.js` records user inputs in an append-only format (`# Session Prompts`) with `## Original Task` as the authoritative goal.
+   - `src/prompt_hook.ts` records user inputs in an append-only format (`# Session Prompts`) with `## Original Task` as the authoritative goal.
    - Subsequent user messages or pasted errors are recorded as timestamped `## Follow-up N` refinements that never replace, delete, or overwrite the original bug task.
 8. **Real Validation Evidence Assessment in `report_from_agent`**:
    - `report_from_agent()` verifies that completion claims contain real command output evidence matching passing markers (`exit code 0`, `0 errors`, `passed`, `succeeded`).
@@ -332,7 +332,7 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
    - Animated Terminal Feedback: `startSpinner()` renders a 10-frame braille spinner (90ms interval) with in-place line redraw (`\r\x1b[2K`) on TTY; automatically falls back to static `›` lines on non-TTY, CI, or `NO_COLOR` environments, with `KONOHA_SPINNERS=0` as an explicit opt-out.
    - Unicode-Accurate Table Widths: `getVisualLength()` implements East Asian Width accounting (CJK ideographs, Hangul, kana, fullwidth forms) plus emoji-presentation BMP symbols that render as 2 columns in modern terminals, and `truncateVisual()` strips ANSI escapes before measuring/cutting — eliminating column overlap in agent/skill/status tables.
    - 7-Stage Upgrade Lifecycle: Detects package managers (`pnpm`/`npm`), streams GitHub downloads, synchronizes `~/.konoha/` runtime assets, indexes SQLite FTS5 skills, registers all 8 MCP client configs, and verifies extension bridges.
-   - **Non-Destructive User Skills & Config Preservation (v2.0.2)**: `copySkillsDirFast` executes additive-only synchronization without destination pruning, safeguarding pre-existing custom skills in all 8 client skill directories. SQLite FTS5 migration (`src/migrate.js`) operates via non-destructive upserts (`INSERT OR REPLACE`), avoiding table wipes unless `--clean` is explicitly passed. Instruction files (`GEMINI.md`, `AGENTS.md`, `CODEX.md`, `instructions.md`) inject Konoha directives within managed boundary tags (`<!-- KONOHA-START -->...<!-- KONOHA-END -->`) preserving 100% of existing user prompts, rules, and preambles, while `agents.yaml` performs union-merge to protect user custom agent definitions.
+   - **Non-Destructive User Skills & Config Preservation (v2.0.2)**: `copySkillsDirFast` executes additive-only synchronization without destination pruning, safeguarding pre-existing custom skills in all 8 client skill directories. SQLite FTS5 migration (`src/migrate.ts`) operates via non-destructive upserts (`INSERT OR REPLACE`), avoiding table wipes unless `--clean` is explicitly passed. Instruction files (`GEMINI.md`, `AGENTS.md`, `CODEX.md`, `instructions.md`) inject Konoha directives within managed boundary tags (`<!-- KONOHA-START -->...<!-- KONOHA-END -->`) preserving 100% of existing user prompts, rules, and preambles, while `agents.yaml` performs union-merge to protect user custom agent definitions.
    - Subprocess & Daemon Isolation: `cmdTest` strictly sanitizes `KONOHA_DAEMON` from testing environments, while pure Node.js execution and normalized path separators (`/`) are preserved across all handlers.
 10. **Multi-IDE Auto-Approval & Granular Tool Permissions Engine**:
    - Zero-Interruption Execution: Automates permission whitelisting across all 8 supported environments (Antigravity IDE/CLI, Cursor, Claude Code, Command Code, OpenCode, Codex, Pi/pi.dev, OMP), eliminating manual approval popups for routine reads, searches, and tests.
@@ -362,19 +362,19 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
    - Removed `--skip-embeddings` from explicit skill install flows (`addSkillDirect`, `createSkillFromTemplate`), ensuring newly added skills are fully queryable via both FTS5 text search and IBM Granite vector embeddings.
 16. **Strict Non-Destructive Preservation & Union-Merge (v2.0.2)**:
    - User custom skills and configuration are never pruned or overwritten during fresh installs or upgrades (`copySkillsDirFast` additive-only, `--clean` removed from default migrations, `injectManagedConfig` preserving custom user rule blocks, and custom agent union-merge in `agents.yaml`).
-   - "Never overwritten" means user-owned content. A deployed file whose manifest record says `created_by_konoha` with the whole resource owned and no user keys is Konoha's own stale copy from an older release, so `src/global_skill_sync.js` replaces it wholesale; anything with a user edit stays. A three-way merge whose recorded baseline sha no longer matches the file on disk is refused rather than guessed.
+   - "Never overwritten" means user-owned content. A deployed file whose manifest record says `created_by_konoha` with the whole resource owned and no user keys is Konoha's own stale copy from an older release, so `src/global_skill_sync.ts` replaces it wholesale; anything with a user edit stays. A three-way merge whose recorded baseline sha no longer matches the file on disk is refused rather than guessed.
 17. **Cross-Platform Windows Web UI Resilience (v2.0.2)**:
    - Headless browser launch via `cmd.exe /c start ""` with `windowsHide: true`, 30-attempt polling window, port-scoped daemon management, process tree cleanup via `taskkill /F /T /PID`, PowerShell `-Unique` ownership kill, `netstat -ano` fallback, and Windows `SIGBREAK` support.
 18. **Architectural Modularization & Strict Zero-Exclusions Gate (v2.0.2)**:
-   - Extracted 1,068 lines of UI CLI commands into `bin/lib/ui_commands.js` to preserve the < 9,000 lines complexity threshold. Enforces strict zero-exclusions across application code — `aislop-ignore` and config suppressions are strictly forbidden on codebase files, mandating root-cause architectural resolution.
+   - Extracted 1,068 lines of UI CLI commands into `bin/lib/ui_commands.ts` to preserve the < 9,000 lines complexity threshold. Enforces strict zero-exclusions across application code — `aislop-ignore` and config suppressions are strictly forbidden on codebase files, mandating root-cause architectural resolution.
 19. **QA Automation Workflow & Bounded Browser Loop (v2.1.0)**:
    - Integrates deterministic Playwright Test execution owned by `anbu`. Interactive exploration is bounded to scoped snapshots (< 500 tokens), codified deterministically via `qa_codify` with zero LLM tokens, and executed headless via `qa_e2e_run` with strict 2,000 character output capping and cryptographic `run_id` tracking.
 20. **13-Page Cloud Architecture & Universal High-Contrast Visual Standards (v2.1.0)**:
    - Full 13-page Draw.io cloud model in `docs/diagrams/konoha-infrastructure-architecture.drawio` using official AWS/GCP cloud boundary stencils and service color hierarchy with 0 geometric collisions. All Mermaid documentation diagrams enforce pure white background (`#ffffff`) with high-contrast `#334155` arrows and matching arrowhead markers.
 21. **Canonical Skills Single Source of Truth & Database Parity (v2.1.13 - v2.1.14)**:
-   - Centralizes canonical skill definitions into `src/canonical_skills.js` (17 canonical ninja and core skills, with `helm-chart-scaffolding` consolidated into `anbu-skill`). Prevents duplicate standalone skill indexing during auto-detection across project, client, and mirror directories while strictly preserving all global skills and client mirror trees.
+   - Centralizes canonical skill definitions into `src/canonical_skills.ts` (17 canonical ninja and core skills, with `helm-chart-scaffolding` consolidated into `anbu-skill`). Prevents duplicate standalone skill indexing during auto-detection across project, client, and mirror directories while strictly preserving all global skills and client mirror trees.
 22. **Least-Privilege Security Boundaries & Scoped Client Tool Permissions (v2.1.13)**:
-   - Hardens client configuration managers (`src/mcp_clients_manager.js`, `src/cursor_manager.js`) by eliminating dangerous wildcard grants (`*`, `Bash(*)`) in favor of explicit, bounded tool manifests. Auto-approvals are strictly constrained to declared MCP tools without granting unconstrained shell or ambient system execution.
+   - Hardens client configuration managers (`src/mcp_clients_manager.ts`, `src/cursor_manager.ts`) by eliminating dangerous wildcard grants (`*`, `Bash(*)`) in favor of explicit, bounded tool manifests. Auto-approvals are strictly constrained to declared MCP tools without granting unconstrained shell or ambient system execution.
 23. **Native LibreOffice Shim Integrity & Supply Chain Hardening (v2.1.13)**:
    - Protects document compilation pipelines against runtime DLL/SO injection and interposition attacks in `soffice.py` through cryptographically verified trusted shims, isolated execution environments, and zero dynamic C compilation at invocation time.
 24. **Deterministic Accurate Skill Resolution via `use_skills` (v2.1.14)**:
@@ -386,20 +386,20 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
 27. **Windows Silent Execution & Background Resolution Caching Invariant (v2.1.15)**:
    - Eliminates terminal window popping and command flashing on Windows by enforcing `windowsHide: true` across all background `child_process` spawns (`spawn`, `spawnSync`, `execSync`). Memoizes Web UI static asset directory resolution (`resolveWebUiDir`, `getDistDir`) and npm root lookups to prevent unneeded process executions during HTTP route navigation.
 28. **Telegram Remote Task Reporting & Whitelist Long Polling Invariant (v2.1.17)**:
-   - Implements outbound asynchronous task reports (`src/telegram/notifier.js`) and inbound long polling daemon (`src/telegram/poller.js`) adhering strictly to the zero-emoji standard (`[KONOHA TASK REPORT]`, `[SUCCESS]`, `[FAILED]`, `[QUEUED]`, `[ERROR]`). All inbound prompts are strictly gated behind authorized chat ID whitelisting (`telegram_config.chat_id`), immediately dropping unauthorized interactions. Supports commands `/run`, `/status`, `/savings`, `/kage`, `/cancel`, `/help`.
+   - Implements outbound asynchronous task reports (`src/telegram/notifier.ts`) and inbound long polling daemon (`src/telegram/poller.ts`) adhering strictly to the zero-emoji standard (`[KONOHA TASK REPORT]`, `[SUCCESS]`, `[FAILED]`, `[QUEUED]`, `[ERROR]`). All inbound prompts are strictly gated behind authorized chat ID whitelisting (`telegram_config.chat_id`), immediately dropping unauthorized interactions. Supports commands `/run`, `/status`, `/savings`, `/kage`, `/cancel`, `/help`.
 29. **Unified Prompt Inbox Invariant (v2.1.17)**:
    - Inbound prompts are staged into SQLite `prompt_queue` and mirrored into `~/.konoha/inbox/latest.json` for asynchronous client pickup, fully monitored via the SvelteKit Remote Access dashboard (`/remote`). Direct stdio MCP and authenticated local HTTP console (`127.0.0.1:1404`) serve as the canonical ingress paths.
 30. **Telegram One-Way Local Session Kage Review Gate Notification & Agent List Non-Blocking Invariant (v2.1.17)**:
-   - In Telegram One-Way Mode, whenever a local workstation session (terminal, IDE, CLI) passes the Kage Final Gate Review (`APPROVED` with 100/100 zero-slop and ≥98% confidence score), `notifyKageReviewPassed` in `src/telegram/notifier.js` is automatically triggered via `src/mcp/memory_reporting.js` to dispatch outbound real-time notifications to Telegram.
+   - In Telegram One-Way Mode, whenever a local workstation session (terminal, IDE, CLI) passes the Kage Final Gate Review (`APPROVED` with 100/100 zero-slop and ≥98% confidence score), `notifyKageReviewPassed` in `src/telegram/notifier.ts` is automatically triggered via `src/mcp/memory_reporting.ts` to dispatch outbound real-time notifications to Telegram.
    - `konoha agent list` renders a fast non-blocking table (<0.2s) by default, while interactive raw-mode TUI is strictly scoped behind `--tui`, `--interactive`, or `-i`, ensuring zero hangs in automated test runners and PTY environments.
-   - Headless task execution in `src/queue/worker.js` enforces `execFile(agyBin, agyArgs, ...)` with structured arguments and dynamic `resolveAgyBin()`, completely eliminating command injection risks.
+   - Headless task execution in `src/queue/worker.ts` enforces `execFile(agyBin, agyArgs, ...)` with structured arguments and dynamic `resolveAgyBin()`, completely eliminating command injection risks.
 31. **Crypto Vault & AES-256-GCM Secret Encryption at Rest (v2.1.17)**:
-   - Provides authenticated symmetric encryption (`src/crypto_vault.js`) for sensitive credentials stored in SQLite at rest, including Telegram Bot tokens (`telegram_config.bot_token`) and webhook secrets.
+   - Provides authenticated symmetric encryption (`src/crypto_vault.ts`) for sensitive credentials stored in SQLite at rest, including Telegram Bot tokens (`telegram_config.bot_token`) and webhook secrets.
    - Uses NIST-standard AES-256-GCM AEAD with 96-bit unique random initialization vectors and 128-bit GMAC authentication tags (`enc:v1:<iv>:<tag>:<ciphertext>`).
    - Key derivation uses the persistent host machine identity (`~/.konoha/.vault_key` with `0600` permissions, scrypt PBKDF fallback, or explicit `KONOHA_MASTER_KEY` override).
    - Features transparent decryption on read, automatic re-encryption on save, tampering rejection, and legacy plaintext backward-compatibility without breaking existing workflows or external dependencies.
 32. **CLI Router Consolidation & Direct Subagent MCP Invocation (v2.1.18)**:
-   - Removed 27 legacy top-level router aliases in `bin/cli.js`, requiring canonical command syntax and exiting with code 1 for unknown aliases.
+   - Removed 27 legacy top-level router aliases in `bin/cli.ts`, requiring canonical command syntax and exiting with code 1 for unknown aliases.
    - Consolidated MCP subagent dispatch directly into specialist tools (`sannin`, `genin`, `kage`, `chunin`, `jonin`, `anbu`, `tokubetsu_jonin`, `akatsuki`), eliminating deprecated `delegate_to_*` wrappers and enforcing strict caller validation in `report_from_agent`.
 33. **Dual-Target Website AI Detector & Operational Database Hardening (v2.1.18)**:
    - `konoha detect-ai` and `website_ai_detector` support both directory trees and single-file targets (`package.json`, source files, `.html`, assets) with bounded line extraction.
@@ -412,32 +412,32 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
    - Cleans sidebar section headers (`OPRATION & DIAGNOSTICS`) with explicit left-margin alignment (`ml-1`, `text-left`, `justify-start`) and replaces hardcoded dashboard header placeholders with dynamic active section and route name breadcrumbs.
    - Adds responsive mobile menu sidebar toggle on the far left of the mobile header (`lg:hidden`) with slide-out drawer navigation and backdrop dismissal, cleanly eliminating bottom dock clutter, and permanently embeds author attribution: `Created by Andy Setiyawan` with verified profile link in the sidebar footer.
 35. **OMP Client Architecture & Workflow Contract (v2.2.0)**:
-   - Deep integration for the OMP coding agent via `src/omp_manager.js`, configuring MCP servers in `~/.omp/agent/mcp.json` (`konoha`, `aislop`) with strict schema validation (`$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`), `"type": "stdio"`, the absolute `node` and `~/.konoha/file_tools_launcher.js` paths resolved at write time, and auto-wired setup during agent initialization in `src/agent_manager.js`.
+   - Deep integration for the OMP coding agent via `src/omp_manager.ts`, configuring MCP servers in `~/.omp/agent/mcp.json` (`konoha`, `aislop`) with strict schema validation (`$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`), `"type": "stdio"`, the absolute `node` and `~/.konoha/file_tools_launcher.js` paths resolved at write time, and auto-wired setup during agent initialization in `src/agent_manager.ts`.
    - A caller under a temporary `HOME` (test suite, container sandbox) never writes the checkout's `.omp/mcp.json`: `ensureOmpSetup` compares the requested home against `os.userInfo().homedir` and skips project auto-detection, so a sandboxed run cannot leave delegated agents pointing at a launcher that died with it.
    - Supports bounded file tools through `file_tools_launcher.js`, active client auto-detection (`OMP_CLIENT`, `OMP_SESSION`, `ACTIVE_CLIENT=omp`), and token-efficient native codebase search.
    - Starts `@advisor` idle from turn 0 (`startedFromBeginning: true`, `reviewScope: 'all_agents'`, `directSteer: true`) and preserves host-native final review continuity (`reviewMode: agent-end`) after Konoha workflows and Kage gates conclude.
    - Preserves user custom configuration while strictly synchronizing global and project skills across mirror trees.
 36. **Proxy Gateway Process Lifecycle, Savings Telemetry Performance & Prompt Token Optimization (v2.1.18)**:
-   - **Proxy Gateway Stop Resilience**: Implemented cross-platform port-targeted termination (`killProcessOnPort` in `src/platform_utils.js`) for the Bridge Proxy Gateway (port 19999). Resolves listening PIDs via `lsof`/`fuser` on Linux/macOS and escalates from `SIGTERM` to `SIGKILL` if still bound; Windows queries PIDs via `netstat` and executes `taskkill /F`. Synchronized the Web UI `/bridges` and CLI lifecycle endpoints with verified socket checks (`checkPortActive(19999)`).
+   - **Proxy Gateway Stop Resilience**: Implemented cross-platform port-targeted termination (`killProcessOnPort` in `src/platform_utils.ts`) for the Bridge Proxy Gateway (port 19999). Resolves listening PIDs via `lsof`/`fuser` on Linux/macOS and escalates from `SIGTERM` to `SIGKILL` if still bound; Windows queries PIDs via `netstat` and executes `taskkill /F`. Synchronized the Web UI `/bridges` and CLI lifecycle endpoints with verified socket checks (`checkPortActive(19999)`).
    - **Incremental Transcript Cache & Dynamic Savings Telemetry**: Refactored `calculateAllModelTokens()` with `{ mtime, size }` persistent transcript caching (`~/.konoha/transcript_cache.json`) and in-memory TTL, slashing execution time from 9.35s to < 30ms. Replaced the static 15,000-byte baseline fallback in `find_skill` with dynamic `SUM(byte_size)` candidate metrics and cleaned legacy database normalizations, allowing savings ratios to accurately fluctuate between 83% and 98% based on real payload sizes.
-   - **Prompt Token Optimization**: Decoupled canonical agent skills from raw database reference expansion in `src/agent_manager.js`, keeping agent prompts strictly scoped to top-level canonical skills. Emits concise on-demand discovery instructions in generated subagents and rules, shrinking `AGENTS.md`, `.cursorrules`, and subagent markdowns by > 85% (> 35,000 tokens saved per turn).
+   - **Prompt Token Optimization**: Decoupled canonical agent skills from raw database reference expansion in `src/agent_manager.ts`, keeping agent prompts strictly scoped to top-level canonical skills. Emits concise on-demand discovery instructions in generated subagents and rules, shrinking `AGENTS.md`, `.cursorrules`, and subagent markdowns by > 85% (> 35,000 tokens saved per turn).
 37. **Console Content Width, PageHero Shell & Post-Login Form Field Harmonization (v2.1.18)**:
    - **Authoritative Shared Width & Gutter Tokens**: Implemented `--content-max-width: 80rem` (1280px), `--content-gutter: 2rem` (32px), and `--content-gutter-mobile: 1rem` (16px) in `apps/web/src/app.css`. Applied uniformly through `.console-content-container` in `apps/web/src/routes/+layout.svelte` to all standard console routes (`/clients`, `/bridges`, `/remote`, `/savings`, `/agents`, `/skills`, `/persona`, `/context`, `/search`, `/code`, `/detector`, `/tasks`, `/doctor`, `/settings`), centering with symmetric margins to the right of the sidebar.
    - **Explicit Route Layout Exceptions**: Preserved `/dashboard` and `/docs` as explicit exceptions via `isCustomLayoutRoute` in `+layout.svelte`, retaining their full content stage width and custom scrolling behavior.
    - **Unified PageHero Component**: Created reusable `apps/web/src/components/PageHero.svelte` implementing the measured `/remote` reference hero (`glass-card-3d rounded-[5px] p-8 border`, 3D gradient, `var(--color-border)`, `var(--shadow-3d)`, high-contrast typography, and responsive badge/actions/stats snippets) across all standard routes and `/docs`.
    - **Post-Login Form Field Styling**: Applied `.login-field-effect` across all post-login form inputs, selects, and textareas, matching `Login.svelte` reference (`rounded-[3px]`, `background-color: var(--color-surface)`, `border: 1px solid var(--theme-border-strong)`, and travelling neon focus border sweep with ambient glow).
 38. **Atomic Authentication Reset, Travelling Neon Focus & Dynamic Toast Theming (v2.2.0)**:
-   - **Atomic Bootstrap Reset & Recovery**: Implemented `resetAuthToDefault()` in `src/auth.js` to restore default credentials (`konohagakure`, `is_bootstrap: true`) and purge stale sessions without requiring authenticated state. Added the CLI command `konoha auth reset`.
+   - **Atomic Bootstrap Reset & Recovery**: Implemented `resetAuthToDefault()` in `src/auth.ts` to restore default credentials (`konohagakure`, `is_bootstrap: true`) and purge stale sessions without requiring authenticated state. Added the CLI command `konoha auth reset`.
    - **Credential Isolation**: Configured `apps/web/playwright.config.js` with `reuseExistingServer: false` and isolated test credentials (`KONOHA_AUTH_FILE: '/tmp/konoha_test_web_auth.json'`), eliminating test runner credential pollution on user environments.
    - **Travelling Neon Focus Sweep**: Replaced heavy multi-layer box shadows with an animated 1.5px travelling neon border sweep (`@keyframes neonBorderSweep`) using double-background clipping (`padding-box, border-box`) and ambient breathing pulse (`@keyframes neonGlowPulse`), standardizing input corner radius to 3px.
    - **Dynamic Glass Toasts**: Added `--theme-surface-glass` token to `themeState.svelte.js` and updated `ToastHost.svelte` with dynamic theme backgrounds and 4-gradient accent bars.
 
 39. **In-Process Migration, Centralized Config & Script-Free Install (v2.2.20)**:
-   - **Migrate and Embed Are Function Calls**: `bin/lib/install_lifecycle.js`, `bin/commands/migrate.js`, `bin/commands/upgrade.js`, `bin/lib/runtime_install.js`, `bin/commands/init_migration.js`, `bin/commands/doctor_services.js`, `src/skill_manager.js`, and `src/web/controllers/skills_controller.js` call `require('../../src/migrate').runMigration({...})` and await the result instead of `spawnSync(process.execPath, [migrate.js, ...])`. A non-zero child status can no longer be discarded silently, and no process boundary exists for the migrate/embed path.
+   - **Migrate and Embed Are Function Calls**: `bin/lib/install_lifecycle.ts`, `bin/commands/migrate.ts`, `bin/commands/upgrade.ts`, `bin/lib/runtime_install.ts`, `bin/commands/init_migration.ts`, `bin/commands/doctor_services.ts`, `src/skill_manager.ts`, and `src/web/controllers/skills_controller.ts` call `require('../../src/migrate').runMigration({...})` and await the result instead of `spawnSync(process.execPath, [migrate.js, ...])`. A non-zero child status can no longer be discarded silently, and no process boundary exists for the migrate/embed path.
    - **`runMigration` Returns a Result, Never Exits**: When invoked as a function it returns `{ ok, missingRequired, remainingLegacy }` instead of calling `process.exit(1)`; only `main()` keeps the exit. It also restores the module-level `DB_PATH` after the call, so repeated in-process invocations do not leak a previous `options.dbPath`.
-   - **Time Budget**: `src/migrate.js` defaults the embedding pass to 900 s, overridable through `options.timeBudgetSeconds` or `KONOHA_MIGRATE_TIME_BUDGET`; the same value is published as the `migrate_time_budget_seconds` default. Callers wait `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (900000 ms) — no local literal, no `|| 180000` fallback — so the embedding stage is no longer truncated to 300 s underneath a 900 s wait.
-   - **Centralized Tunables (`bin/lib/config_defaults.js`)**: 70 documented defaults live in code, never in a shipped file. The ones that matter most: `migrate_time_budget_seconds` 900, `install_build_migrate_timeout_ms` 900000, `git_timeout_ms` 30000, `sqlite_busy_timeout_ms` 5000, `inference_timeout_ms` 900000, `stream_timeout_ms` 300000, `url_timeout_ms` 20000, `probe_timeout_ms` 1500, `aislop_gate_timeout_ms` 180000, `live_glb_poll_timeout_ms` 15000, `notify_dedupe_ttl_ms` 180000, `mcp_orphan_parent_poll_ms` 30000, `mcp_stdio_idle_timeout_ms` 14400000, `mcp_daemon_superseded_poll_ms` 30000, `minimum_confidence` 98, `skill_top_k` 5, `skill_candidate_k` 25, `semantic_top_k` 10, `ui_port` 1404, `gateway_port` 19999, `bridge_port` 1313, `nine_router_port` 20128. The loader is dependency-free so `bin/lib/paths.js` can consume it without the `bin/lib/paths.js` → `bin/commands/config.js` require cycle; `paths.js` derives `UI_PORT`, `GATEWAY_PORT`, `BRIDGE_PORT`, `NINE_ROUTER_PORT`, `MIGRATION_TIMEOUT_MS`, and `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` from it. User overrides stay in `~/.konoha/config.json`; `konoha upgrade` never writes that file.
-   - **`konoha config get` Reports Provenance (`bin/commands/config.js`)**: plain output is `value<TAB>[default|user]`, `--json` returns `{key, value, source}`. Keys backed only by code print their effective value rather than `(unset)`.
+   - **Time Budget**: `src/migrate.ts` defaults the embedding pass to 900 s, overridable through `options.timeBudgetSeconds` or `KONOHA_MIGRATE_TIME_BUDGET`; the same value is published as the `migrate_time_budget_seconds` default. Callers wait `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` (900000 ms) — no local literal, no `|| 180000` fallback — so the embedding stage is no longer truncated to 300 s underneath a 900 s wait.
+   - **Centralized Tunables (`bin/lib/config_defaults.ts`)**: 70 documented defaults live in code, never in a shipped file. The ones that matter most: `migrate_time_budget_seconds` 900, `install_build_migrate_timeout_ms` 900000, `git_timeout_ms` 30000, `sqlite_busy_timeout_ms` 5000, `inference_timeout_ms` 900000, `stream_timeout_ms` 300000, `url_timeout_ms` 20000, `probe_timeout_ms` 1500, `aislop_gate_timeout_ms` 180000, `live_glb_poll_timeout_ms` 15000, `notify_dedupe_ttl_ms` 180000, `mcp_orphan_parent_poll_ms` 30000, `mcp_stdio_idle_timeout_ms` 14400000, `mcp_daemon_superseded_poll_ms` 30000, `minimum_confidence` 98, `skill_top_k` 5, `skill_candidate_k` 25, `semantic_top_k` 10, `ui_port` 1404, `gateway_port` 19999, `bridge_port` 1313, `nine_router_port` 20128. The loader is dependency-free so `bin/lib/paths.ts` can consume it without the `bin/lib/paths.ts` → `bin/commands/config.ts` require cycle; `paths.js` derives `UI_PORT`, `GATEWAY_PORT`, `BRIDGE_PORT`, `NINE_ROUTER_PORT`, `MIGRATION_TIMEOUT_MS`, and `INSTALL_BUILD_MIGRATE_TIMEOUT_MS` from it. User overrides stay in `~/.konoha/config.json`; `konoha upgrade` never writes that file.
+   - **`konoha config get` Reports Provenance (`bin/commands/config.ts`)**: plain output is `value<TAB>[default|user]`, `--json` returns `{key, value, source}`. Keys backed only by code print their effective value rather than `(unset)`.
    - **No Lifecycle Scripts**: the package declares no install-time lifecycle script; the guidance-only shim it used to run is deleted along with the manifest entry. That hook made stock npm abort a global install with `npm error code EALLOWSCRIPTS` while the script itself never ran, so removing both fixes installs and drops nothing load-bearing. Runtime setup is explicit: `konoha init --yes` for a fresh tree, `konoha upgrade` for an existing one.
 
 40. **`image-size` CVE Remediation & Cyber-Pack Residue Purge (v2.2.20)**:
@@ -445,7 +445,7 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
    - **Three-part fix**: `package.json#overrides.image-size` is `>=2.0.3` (npm ignores a dependency's own `overrides`), `bundleDependencies: ["pptxgenjs"]` ships the patched subtree, and `patches/pptxgenjs@4.0.1.patch` rewrites that dependency line to `">=2.0.3"` so the bundled tree is self-consistent. `pnpm-workspace.yaml` keeps its stricter `>=2.0.4` floor.
    - **`cfb` follows the same rule, and needs its consumer bundled with it**: `patches/cfb@1.2.2.patch` strips the `\u0001Sh33tJ5` seed artifact, but `pnpm-workspace.yaml#patchedDependencies` only takes effect inside the workspace — a consumer's tree gets the stock tarball. `cfb` is therefore a direct dependency pinned at `1.2.2` and listed in `bundleDependencies`. Bundling `cfb` alone is a no-op: `xlsx-populate` sits at the consumer's top level and its `require('cfb')` resolves the stock registry copy, so `xlsx-populate` is bundled too and both resolve inside `konoha-mcp/node_modules/`. `tests/test_global_install.js` asserts the patched copy ships *and* that `xlsx-populate` resolves it, then writes an XLSX from the installed tree.
    - **`pnpm pack`, not `npm pack`**: `bundleDependencies` needs a real `node_modules`, and `npm pack` on the repo's default symlink layout emits a `.pnpm`-only tree that fails at runtime with `Cannot find module 'jszip'`. `pack:tgz` runs `pnpm pack`; CI publishes the resulting `konoha-mcp-<version>.tgz`.
-   - **Cyber residue**: `src/cyber_pack.js` `remove()` deleted 3 hardcoded client dirs while `bin/lib/paths.js#DEFAULT_SKILLS_DIRS` and `src/global_skill_sync.js#getGlobalHarnessSkillTargets()` describe overlapping sets (`DEFAULT_SKILLS_DIRS` also carries the legacy `~/.opencode/skills`), leaving copies on disk in whichever roots the shorter list missed. Removal now iterates the deduped union of both lists plus `~/.konoha/skills` and the pack dir, and `runMigration` calls the purge after `seedSoulArchetypes`. Opted-in installs are skipped, non-cyber rows are preserved, and the database is backed up before any deletion.
+   - **Cyber residue**: `src/cyber_pack.ts` `remove()` deleted 3 hardcoded client dirs while `bin/lib/paths.ts#DEFAULT_SKILLS_DIRS` and `src/global_skill_sync.ts#getGlobalHarnessSkillTargets()` describe overlapping sets (`DEFAULT_SKILLS_DIRS` also carries the legacy `~/.opencode/skills`), leaving copies on disk in whichever roots the shorter list missed. Removal now iterates the deduped union of both lists plus `~/.konoha/skills` and the pack dir, and `runMigration` calls the purge after `seedSoulArchetypes`. Opted-in installs are skipped, non-cyber rows are preserved, and the database is backed up before any deletion.
 
 41. **Supply-Chain & Dynamic-Execution Hardening (v2.2.23)**:
    - **`lodash` was shipped but never called**: it reached the tree only as a transitive dependency of `xlsx-populate@1.21.0`, and its `template()` compiles strings with `Function`. Konoha calls 27 of its helpers and never `template`, so the eval sink was statically present in the published tarball (1051 of 3128 files) without being reachable. `patches/xlsx-populate@1.21.0.patch` replaces all 19 `require("lodash")` sites with `lib/lodash-lite.js` — 27 helpers, lodash-4-faithful semantics, including object-shorthand iteratees (`isMatch`), `sortBy`'s identity default and iteratee-list flattening, `remove`'s source mutation, `includes` SameValueZero, and cycle-safe `cloneDeep` — and drops the dependency. A 146-case harness against real `lodash@4.18.1` matched on every case before the shim was accepted; `tests/test_xlsx_populate_lodash_lite.js` keeps 74 of those semantics plus a full XLSX round-trip as the regression.
@@ -459,7 +459,7 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
 
 
 42. **Guardrail Denial Becomes a Human Decision (v2.2.23)**:
-   - **A hook cannot ask, so the prompt lives beside it**: every harness runs `PreToolUse` non-interactively and expects one JSON answer, so `scripts/konoha_project_mcp_guard.js` keeps that contract and exposes the interactive path behind `--hitl` (`src/guardrail_hitl.js`). With `--hitl` and no controlling terminal the run fails closed — briefing on stderr, exit `2`, nothing recorded — which is the path a hook, a pipeline, or CI takes.
+   - **A hook cannot ask, so the prompt lives beside it**: every harness runs `PreToolUse` non-interactively and expects one JSON answer, so `scripts/konoha_project_mcp_guard.js` keeps that contract and exposes the interactive path behind `--hitl` (`src/guardrail_hitl.ts`). With `--hitl` and no controlling terminal the run fails closed — briefing on stderr, exit `2`, nothing recorded — which is the path a hook, a pipeline, or CI takes.
    - **The menu reads the terminal, not stdin**: the denial payload arrives on stdin, so stdin is a pipe whenever `--hitl` runs in a pipeline and a pipe cannot answer a prompt. `askHitlDecision` therefore prompts on the controlling terminal (`/dev/tty`, or `CONIN$`/`CONOUT$` on Windows) and ends those streams rather than closing their descriptors, because a raw close under a pending write emits `EBADF` and kills the process after the answer. `KONOHA_GUARD_NO_TTY=1` forces the no-terminal branch so a script can reach it deterministically; the override can only force a block, never an allow.
    - **Every denial names the route that satisfies it, or says there is none**: `describeGuardrailRemediation(code)` maps all eleven denial codes to the Konoha alternative (`read_file_range`, `code_search`, `find_files_clean`, `get_file_structure`, an `rtk` prefix, a delegated edit) and states outright when a rule has no alternative, so an agent ends the retry loop in one step instead of re-issuing the blocked call.
    - **The menu is three-way and honest**: block and try another way, accept with risk, or cancel (treated as block). EOF and a missing TTY resolve to block; accepting requires a written justification of at least 8 characters and never happens on a default.
@@ -479,7 +479,7 @@ Konoha features an autonomous multi-archetype generator (`konoha.build_from_text
 
 ## 🔄 8-Phase Multi-Agent Workflow & Native SDLC Governance Lifecycle
 
-Konoha coordinates all software development through an autonomous, state-driven 8-phase orchestration pipeline governed by `src/mcp/workflow.js` and backed by the native SDLC task engine in `src/workflow/kage-reviewer/sdlc_manager.js` (visualized in Draw.io diagram [Page 11: Kage Pre-Delivery Reviewer Workflow Gate](diagrams/README.md#manifest)):
+Konoha coordinates all software development through an autonomous, state-driven 8-phase orchestration pipeline governed by `src/mcp/workflow.ts` and backed by the native SDLC task engine in `src/workflow/kage-reviewer/sdlc_manager.ts` (visualized in Draw.io diagram [Page 11: Kage Pre-Delivery Reviewer Workflow Gate](diagrams/README.md#manifest)):
 
 ```mermaid
 ---
@@ -550,7 +550,7 @@ flowchart TD
 
 ### 📋 Workflow Phase Matrix (Canonical 8-Phase SDLC Lifecycle)
 
-The Konoha orchestration engine executes through 8 canonical runtime phases in `src/mcp/workflow_runner.js`:
+The Konoha orchestration engine executes through 8 canonical runtime phases in `src/mcp/workflow_runner.ts`:
 
 | Phase | Assigned Agent | Core Mandate & Actions | Dispatch / Input Mode | Output / Reporting Mode | Phase Exit Gate |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -572,7 +572,7 @@ The Konoha orchestration engine executes through 8 canonical runtime phases in `
 2. **Hierarchical Task Structure & Session Deadlock Immunity**:
    - **Root Task Container (`task_id`)**: Created by Sannin upon prompt receipt. Represents the overarching user request. Maintained with `status: 'in_progress'` throughout the workflow lifecycle, and marked `'completed'` only when Sannin finishes final synthesis.
    - **Unit Subtasks (`status.tasks`)**: Created during the `plan` phase from contracted plan evidence (`status.plan`), persisted into SQLite `sdlc_tasks` with `project_path: resolvedTaskDir`. Each subtask is executed independently, captures verified validation evidence, and transitions to `'completed'`.
-   - **Delivery Gate Isolation**: In `src/mcp/workflow.js`, Kage's review gate strictly validates that all unit subtasks belonging to the active workflow are `'completed'` in both `status.json` and SQLite `sdlc_tasks`. It checks the root container to ensure it is not `'blocked'` or `'failed'` while deliberately excluding it from self-completion checks. This guarantees that long-running persistent client sessions (Antigravity IDE/CLI, Cursor, Claude Code) never deadlock or block new workflows due to orphan tasks from earlier prompts.
+   - **Delivery Gate Isolation**: In `src/mcp/workflow.ts`, Kage's review gate strictly validates that all unit subtasks belonging to the active workflow are `'completed'` in both `status.json` and SQLite `sdlc_tasks`. It checks the root container to ensure it is not `'blocked'` or `'failed'` while deliberately excluding it from self-completion checks. This guarantees that long-running persistent client sessions (Antigravity IDE/CLI, Cursor, Claude Code) never deadlock or block new workflows due to orphan tasks from earlier prompts.
 
 3. **Autonomous Remediation Loop with Circuit Breaker**:
    - If Kage's Zero-AI-Slop Pre-Gate detects any AI slop findings (`ai_slop_findings > 0`), the workflow automatically synthesizes a high-priority remediation task and dispatches `anbu` (or `jonin` for UI files).
@@ -584,10 +584,10 @@ The Konoha orchestration engine executes through 8 canonical runtime phases in `
 
 5. **Strict Zero-Exclusions Invariant**:
    - Application codebase must NEVER be suppressed, ignored, or excluded via `aislop-ignore`, comments, or config directives (only external `node_modules`, `vendor/`, and cache directories may be excluded).
-   - Slop, complexity, or lint issues must be resolved architecturally (e.g. modularizing the 1,068-line UI subsystem from `bin/cli.js` into `bin/lib/ui_commands.js` to strictly adhere to the < 9,000 line threshold).
+   - Slop, complexity, or lint issues must be resolved architecturally (e.g. modularizing the 1,068-line UI subsystem from `bin/cli.ts` into `bin/lib/ui_commands.ts` to strictly adhere to the < 9,000 line threshold).
 
 6. **Cross-Platform Web UI Subsystem Architecture**:
-   - Modularized command execution in `bin/lib/ui_commands.js` provides cross-platform background daemon controls (`start`, `stop`, `restart`, `status`, `daemon`, `service`, `build`, `preview`, `open`).
+   - Modularized command execution in `bin/lib/ui_commands.ts` provides cross-platform background daemon controls (`start`, `stop`, `restart`, `status`, `daemon`, `service`, `build`, `preview`, `open`).
    - Hardened for Windows with `windowsHide: true` on browser and daemon spawn, 30-attempt port polling, port-scoped process tree cleanup (`taskkill /F /T /PID`), PowerShell `-Unique` ownership kill, and `netstat -ano` fallback. Supports Windows `SIGBREAK` alongside POSIX `SIGINT`/`SIGTERM`.
    - Native OS background daemon service support via Linux `systemd --user` (`konoha-ui.service`) and macOS `launchd` (`com.konoha.ui.plist`).
 
@@ -609,7 +609,7 @@ The Konoha orchestration engine executes through 8 canonical runtime phases in `
    - **Pure Svelte 5 Runes Feedback System (`apps/web/src/lib/state/toast.svelte.ts`, `dialog.svelte.ts`)**: Permanent eradication of SweetAlert and legacy alerts. Built on native Svelte 5 runes (`$state`, `$derived`). The toast notification host (`ToastHost.svelte`) handles auto-dismiss countdowns, hover/focus pausing, and queue management with palette-driven 4-gradient accent strips. The confirm modal (`ConfirmModal.svelte`) uses the native HTML5 `<dialog>` API with `.showModal()` for focus trapping, backdrop blur, and Escape dismissal.
    - **Secure Form Dialogs (`FormDialogModal.svelte`)**: Interactive dialog supporting multi-field inputs, dynamic validation, password visibility toggle, dirty-state confirmation, and secret clearing on close.
    - **Animated Error Experience (`apps/web/src/routes/+error.svelte`)**: Universal error view rendered inside the full application layout with persistent header and sidebar navigation. Features animated SVG themes (radar sweep for 404, security lock for 401/403, hourglass for 429 cooldown, reactor core for 5xx), sanitized "Copy Details" action, and automatic HTTP 307 redirect for `/skill` -> `/skills`.
-   - **True Hybrid RRF Skill Search (`src/vector_search.js`, `apps/web/src/components/Skills.svelte`)**: Consolidated search interface combining SQLite FTS5 BM25 keyword matching with IBM Granite 97M ONNX 384-dimensional dense neural vector embeddings fused via Reciprocal Rank Fusion (`k=60`). Provides transparent engine badges (`FTS5 + Vector`, `Vector`, `FTS5`) and relevance scores.
+   - **True Hybrid RRF Skill Search (`src/vector_search.ts`, `apps/web/src/components/Skills.svelte`)**: Consolidated search interface combining SQLite FTS5 BM25 keyword matching with IBM Granite 97M ONNX 384-dimensional dense neural vector embeddings fused via Reciprocal Rank Fusion (`k=60`). Provides transparent engine badges (`FTS5 + Vector`, `Vector`, `FTS5`) and relevance scores.
    - **Universal Themed Scrollbars & Visual Parity (`apps/web/src/app.css`)**: Standards-compliant `scrollbar-color` and `::-webkit-scrollbar` variables eliminating white scrollbar tracks in dark mode. Full `.login-field-effect` harmonization across all post-login form elements with standardized 3px input border-radius parity.
 
 10. **Dual-Track Execution Engine, Polyglot Stack Detection & 2-Way HITL Approvals (v2.2.0)**:
@@ -617,32 +617,32 @@ The Konoha orchestration engine executes through 8 canonical runtime phases in `
    - **Authoritative Two-Stage HITL Gates**: Enforces Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) authoritatively across all execution modes (including YOLO and autonomous settings). Keywords in prompts never self-bypass gates; unavailable approval transport fails closed.
    - **Telegram 2-Way Interactive Approvals**: Inline keyboard buttons `[✅ Approve]` and `[❌ Reject]` dispatched to Telegram mobile bot. Supports `/approval list` and `/approval <id>`. Enforces strict mutual exclusion between 1-way and 2-way modes to eliminate duplicate notifications. Broadcasts completion alerts across all clients.
    - **Complete Elimination of File-Based IPC**: Zero usage of `prompt.md`, `delegate.md`, or `result.md`. Task inputs are ingested from `<USER_REQUEST>` / `sdlc_tasks.description`, dispatches pass structured tool arguments, and results are reported directly via `konoha.report_from_agent`.
-   - **Dynamic Polyglot Stack Detector (`src/mcp/stack_detector.js`)**: Inspects workspace manifests and dynamically selects native ecosystem commands across Node/TS, Python, Go, Rust, PHP, and Java.
-   - **RTK Boundary Anti-cat/Anti-grep Guardrail (`src/guardrails.js`)**: Rejects all shell file readers (`rtk cat`, `rtk head`, `rtk grep`, etc.) at the tool-call boundary with 100% redirection to `konoha.read_file_range` and `konoha.code_search`.
+   - **Dynamic Polyglot Stack Detector (`src/mcp/stack_detector.ts`)**: Inspects workspace manifests and dynamically selects native ecosystem commands across Node/TS, Python, Go, Rust, PHP, and Java.
+   - **RTK Boundary Anti-cat/Anti-grep Guardrail (`src/guardrails.ts`)**: Rejects all shell file readers (`rtk cat`, `rtk head`, `rtk grep`, etc.) at the tool-call boundary with 100% redirection to `konoha.read_file_range` and `konoha.code_search`.
 
 11. **Hardened Runtime, Universal Project Sync & SQLite Primary Skill Authority (v2.2.3)**:
-   - **Migration Timeout & NaN Crash Prevention (`bin/lib/paths.js`, `bin/commands/migrate.js`)**: Increased baseline migration timeout to 180s (3 minutes) to accommodate large SQLite FTS5 re-indexing and neural vector embedding generation across multi-core systems. Hardened `MIGRATION_TIMEOUT_MS` resolution against `NaN` crashes using defensive `Number.isFinite()` normalization. Superseded in 2.2.20 — see invariant 39: the budget is 900s from centralized config, and the embedding pass honors it.
-   - **SQLite FTS5 & Neural Vector Primary Authority (`src/mcp/skills.js`)**: Enforced SQLite FTS5 and dense neural vector RAG as the single primary authority for all skill lookups across all IDE clients. On-disk markdown mirrors serve strictly as fallbacks when SQLite is unavailable.
+   - **Migration Timeout & NaN Crash Prevention (`bin/lib/paths.ts`, `bin/commands/migrate.ts`)**: Increased baseline migration timeout to 180s (3 minutes) to accommodate large SQLite FTS5 re-indexing and neural vector embedding generation across multi-core systems. Hardened `MIGRATION_TIMEOUT_MS` resolution against `NaN` crashes using defensive `Number.isFinite()` normalization. Superseded in 2.2.20 — see invariant 39: the budget is 900s from centralized config, and the embedding pass honors it.
+   - **SQLite FTS5 & Neural Vector Primary Authority (`src/mcp/skills.ts`)**: Enforced SQLite FTS5 and dense neural vector RAG as the single primary authority for all skill lookups across all IDE clients. On-disk markdown mirrors serve strictly as fallbacks when SQLite is unavailable.
    - **Universal Workspace Synchronization (historical v2.2.3, superseded in v2.2.26)**: Historically `deployProjectWorkspace` wrote harness files and `.gitignore`/`.dockerignore` blocks into consumer repositories. **Superseded in v2.2.26**: Konoha enforces a zero-project-injection invariant across all 8 harnesses (`Antigravity`, `Cursor`, `Claude Code`, `OpenCode`, `Command Code`, `Codex`, `Pi`, `OMP`) and `aislop`. Client configuration, rules, commands, and per-harness `aislop` files (`config.yml`, `.aislopignore`) live strictly under `$HOME` (`src/aislop_config.ts`, `deployUtils.sanitizePollutedProjectGitignore`), while per-project metadata stays inside SQLite (`konoha project` / MCP tools).
    - **End-to-End Test Automation Matrix**: 100% test pass rate across 12 Playwright specs (46 test scenarios) and live Playwright automation verifying Web UI, chat interactions, theme switches, and mobile dock responsiveness.
 
 12. **Unified Deterministic Prompt Architecture (< 8 KB), Lightweight Contracts (< 1.2 KB) & Alphabetized CLI Governance (v2.2.4)**:
-   - **Single Deterministic Token-Bounded Prompt Architecture (`src/mcp/memory_reporting.js`)**: Eradicated legacy Turn 2 auto-compaction branching (`isAutoCompact`). Every turn (Turn 1, Turn 2, Turn 3, ...) generates a unified, token-bounded prompt format strictly < 8,000 bytes (< 8 KB, ~1,800 tokens) with 100% prefix determinism ($T_1 == T_2 == T_3$) for maximum provider KV prompt caching. Dynamic task inputs are placed strictly at the prompt suffix (`## TASK INSTRUCTIONS`).
-   - **Lightweight On-Demand Contract Architecture (`src/agent_contract.js`, `src/agent_manager.js`, `src/cursor_manager.js`)**: Replaced 45 KB monolithic on-disk markdown instruction files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`, etc.) and bundled templates with lightweight pointer contracts strictly < 1.2 KB (1,097–1,211 bytes, saving > 97% file I/O tokens per cold start). Full multi-agent specifications, framework invariants, and operational guidelines are retrieved dynamically on-demand via `konoha.get_skill('konoha/contract')` and `getClientContract(client)`.
-   - **Alphabetized CLI Architecture (`bin/commands/help.js`, `bin/cli.js`)**: Reorganized all 30 CLI commands alphabetically (A–Z) with `agent` 1st. Exposed SDLC Governance and `hitl_mode` (`enabled` vs `disabled`) in `konoha project context` output and provided configuration via `konoha mode yolo/hitl (alias: konoha project set hitl-mode) <enabled|disabled>`.
-   - **9-Ninja Team Parity**: Shipped default templates (`src/templates/agents.yaml`, `src/templates/AGENTS.md`, `src/templates/GEMINI.md`) and contract generators uniformly enforce the complete 9-ninja team roster (`@sannin`, `@genin`, `@kage`, `@chunin`, `@jonin`, `@anbu`, `@tokubetsu-jonin`, `@akatsuki`, `@yamanaka`) with canonical distributed skills and zero unbundled host references. `src/canonical_agents.js` is the single roster source.
+   - **Single Deterministic Token-Bounded Prompt Architecture (`src/mcp/memory_reporting.ts`)**: Eradicated legacy Turn 2 auto-compaction branching (`isAutoCompact`). Every turn (Turn 1, Turn 2, Turn 3, ...) generates a unified, token-bounded prompt format strictly < 8,000 bytes (< 8 KB, ~1,800 tokens) with 100% prefix determinism ($T_1 == T_2 == T_3$) for maximum provider KV prompt caching. Dynamic task inputs are placed strictly at the prompt suffix (`## TASK INSTRUCTIONS`).
+   - **Lightweight On-Demand Contract Architecture (`src/agent_contract.ts`, `src/agent_manager.ts`, `src/cursor_manager.ts`)**: Replaced 45 KB monolithic on-disk markdown instruction files (`AGENTS.md`, `GEMINI.md`, `CLAUDE.md`, `.cursorrules`, etc.) and bundled templates with lightweight pointer contracts strictly < 1.2 KB (1,097–1,211 bytes, saving > 97% file I/O tokens per cold start). Full multi-agent specifications, framework invariants, and operational guidelines are retrieved dynamically on-demand via `konoha.get_skill('konoha/contract')` and `getClientContract(client)`.
+   - **Alphabetized CLI Architecture (`bin/commands/help.ts`, `bin/cli.ts`)**: Reorganized all 30 CLI commands alphabetically (A–Z) with `agent` 1st. Exposed SDLC Governance and `hitl_mode` (`enabled` vs `disabled`) in `konoha project context` output and provided configuration via `konoha mode yolo/hitl (alias: konoha project set hitl-mode) <enabled|disabled>`.
+   - **9-Ninja Team Parity**: Shipped default templates (`src/templates/agents.yaml`, `src/templates/AGENTS.md`, `src/templates/GEMINI.md`) and contract generators uniformly enforce the complete 9-ninja team roster (`@sannin`, `@genin`, `@kage`, `@chunin`, `@jonin`, `@anbu`, `@tokubetsu-jonin`, `@akatsuki`, `@yamanaka`) with canonical distributed skills and zero unbundled host references. `src/canonical_agents.ts` is the single roster source.
 
 ---
 
 ## 🔬 LangGraph.js Workflow Orchestration Engine (v2.2.19 Production Architecture)
 
 > **Architectural Specification & Runtime Architecture (Release 2.2.19)**:
-> LangGraph.js is the primary workflow orchestration engine located in `src/mcp/langgraph/`. Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, it provides a cyclic `StateGraph` state machine with `KonohaCheckpointSaver` backed by Node's built-in `node:sqlite` driver via `src/sqlite_driver.js`. Node 24 or newer is therefore a hard requirement. Key runtime guarantees include mandatory CLASSIFY → PLAN → BRIEF → TODO → DISPATCH before EXECUTE, turn-by-turn hard token budget governor (8k default, configurable 16k/32k/64k), a per-thread circuit breaker with remediation loop cap (max 7 cycles), lazy dynamic subagent invocation, and two-stage HITL gates (`pending_plan_approval`, `pending_human_signoff`).
+> LangGraph.js is the primary workflow orchestration engine located in `src/mcp/langgraph/`. Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, it provides a cyclic `StateGraph` state machine with `KonohaCheckpointSaver` backed by Node's built-in `node:sqlite` driver via `src/sqlite_driver.ts`. Node 24 or newer is therefore a hard requirement. Key runtime guarantees include mandatory CLASSIFY → PLAN → BRIEF → TODO → DISPATCH before EXECUTE, turn-by-turn hard token budget governor (8k default, configurable 16k/32k/64k), a per-thread circuit breaker with remediation loop cap (max 7 cycles), lazy dynamic subagent invocation, and two-stage HITL gates (`pending_plan_approval`, `pending_human_signoff`).
 ---
 
 ### 1. Phase 1: Inventory of Current Routing & Runtime Invariants
 
-Konoha's canonical orchestration pipeline (`src/mcp/workflow_runner.js`) is an 8-phase finite state machine with two authoritative Human-in-the-Loop (HITL) gates:
+Konoha's canonical orchestration pipeline (`src/mcp/workflow_runner.ts`) is an 8-phase finite state machine with two authoritative Human-in-the-Loop (HITL) gates:
 
 1. **State Transitions & Agent Routing**:
    - `route` (`sannin`): Definition-of-Readiness check (`checkReadiness`), execution classification (`fast_track` direct execution vs `full_sdlc` 8-phase DAG), root task registration in SQLite `sdlc_tasks`, isolated scratch workspace creation (`scratch/tasks/<task_id>/`).
@@ -661,12 +661,12 @@ Konoha's canonical orchestration pipeline (`src/mcp/workflow_runner.js`) is an 8
    - `pending_human_signoff` (Gate 2): Authoritative pre-delivery human signoff; choice 1 finalizes delivery, choice 2 loops back for remediation.
 
    **Gate presentation is a picker, not prose.** Every gate payload carries a `picker` block naming the control the active
-   harness actually has (`src/mcp/hitl_picker.js`) plus a shared OMP-style `preview` built by `src/mcp/gate_payload.js`.
+   harness actually has (`src/mcp/hitl_picker.ts`) plus a shared OMP-style `preview` built by `src/mcp/gate_payload.ts`.
    Harnesses with a structured-question tool get `transport: native_tool` plus the exact call to make (OMP `ask` with an
    `{ html, i }` form including review preview, `[CC]` `AskUserQuestion`, Antigravity `ask_question` with an OMP-style TUI
    preview plus its signed `picker.url` intact); every other harness gets `transport: web_picker` with a loopback URL to
    `/api/v1/hitl/picker`, an HTML form carrying the review preview, option cards, and a custom-instruction field that posts to
-   `/api/v1/hitl/verdict`. Those two routes are served from the MCP process itself by `src/mcp/hitl_picker_server.js` — a bare
+   `/api/v1/hitl/verdict`. Those two routes are served from the MCP process itself by `src/mcp/hitl_picker_server.ts` — a bare
    `http.createServer` over `handleHitlRoutes` with no assets, no banner on stdout, and an unref'd listener — because the dashboard is
    manual-only and a gate URL to a port nobody listens on is not a control. It binds the port *above* `ui_port`, not `ui_port` itself,
    so a pending gate never makes `konoha ui` report a phantom instance; a dashboard the human started still serves the same routes
@@ -772,10 +772,10 @@ flowchart TD
     class NodeRemediate,NodeBudget,NodeError redShape;
 ```
 
-Budget edges are present only where the router in `src/mcp/langgraph/edges/router.js` declares `node_budget_exceeded`; `node_brief`, `node_todo`, and `node_plan` declare it too, and are omitted from the dashed set above only to keep the diagram readable.
+Budget edges are present only where the router in `src/mcp/langgraph/edges/router.ts` declares `node_budget_exceeded`; `node_brief`, `node_todo`, and `node_plan` declare it too, and are omitted from the dashed set above only to keep the diagram readable.
 
 #### Graph State Schema (`KonohaWorkflowState`)
-The real state channels are declared in `src/mcp/langgraph/state.js` as a LangGraph annotation object. The runtime keys the routers read are:
+The real state channels are declared in `src/mcp/langgraph/state.ts` as a LangGraph annotation object. The runtime keys the routers read are:
 ```text
 taskDir, threadId, turnIndex, turnTokensUsed, tokenBudget,
 phase ('route' | 'executing' | 'document' | 'review' | 'done' | 'error'),
@@ -809,7 +809,7 @@ circuitOpen, budgetExceeded, error, resumeNode, autoSignoff, report
 LangGraph.js provides native parallel branch execution through the `Send` API and fan-out/fan-in conditional edges over state channels with reducer functions.
 
 1. **Theoretical Opportunities**:
-   - **Independent Execution Slices**: Subtasks with statically disjoint file sets (e.g., Jonin modifying `apps/web/src/components/Navbar.svelte` and Anbu modifying `src/db.js`) could execute concurrently via `return [new Send("node_execute", taskA), new Send("node_execute", taskB)]`.
+   - **Independent Execution Slices**: Subtasks with statically disjoint file sets (e.g., Jonin modifying `apps/web/src/components/Navbar.svelte` and Anbu modifying `src/db.ts`) could execute concurrently via `return [new Send("node_execute", taskA), new Send("node_execute", taskB)]`.
    - **Dual Reconnaissance**: Genin local symbol exploration and Chunin external documentation search could execute concurrently during the exploration phase.
 2. **Evaluated Architectural Hazards**:
    - **Filesystem Race Conditions**: Without distributed filesystem locking or transactional file buffers, parallel subagents writing to shared paths risk patch clobbering, race conditions in Git working trees, and broken diff matching.
@@ -817,7 +817,7 @@ LangGraph.js provides native parallel branch execution through the `Send` API an
    - **SDLC Ordering Invariants**: Core dependencies (database schema DDL migration -> backend API routing -> frontend UI binding) strictly require sequential barriers.
 3. **Architectural Implementation (v2.2.18)**:
    - **STATUS: ACTIVE IN v2.2.18 (`src/mcp/langgraph/`)**.
-   - Subagents are invoked dynamically on demand per active task slice (`src/mcp/langgraph/nodes/dispatch.js`) with role-filtered tool manifests inherited from Konoha, aislop, and RTK.
+   - Subagents are invoked dynamically on demand per active task slice (`src/mcp/langgraph/nodes/dispatch.ts`) with role-filtered tool manifests inherited from Konoha, aislop, and RTK.
 
 ---
 
@@ -859,7 +859,7 @@ Before any graph-based engine can be introduced beyond research, it must clear n
 
 2. **Instant Zero-Downtime Rollback Mechanism**:
    - The documented `KONOHA_ORCHESTRATOR_ENGINE` / `KONOHA_EXPERIMENTAL_GRAPH` dual opt-in switches **do not exist in the current source**; `grep -rn "KONOHA_ORCHESTRATOR_ENGINE\|KONOHA_EXPERIMENTAL_GRAPH" src/ bin/` returns nothing. LangGraph is the only orchestrator engine.
-   - Backward compatibility is provided at the API surface instead: `src/mcp/workflow.js` re-exports the facade functions (`sanninWorkflowInit`, `sanninWorkflowNext`, `sanninWorkflowStatus`, `sanninWorkflowReset`, `runMcpWorkflow`, `runSannin`) over the graph engine.
+   - Backward compatibility is provided at the API surface instead: `src/mcp/workflow.ts` re-exports the facade functions (`sanninWorkflowInit`, `sanninWorkflowNext`, `sanninWorkflowStatus`, `sanninWorkflowReset`, `runMcpWorkflow`, `runSannin`) over the graph engine.
    - Do not document an environment-variable rollback until such a switch is implemented and tested.
 
 3. **Lifecycle & Resource Cleanup**:
@@ -872,7 +872,7 @@ Before any graph-based engine can be introduced beyond research, it must clear n
 
 1. **Production activation (v2.2.18, unchanged in v2.2.19)**:
    - Integrated as the production state-machine orchestrator in `src/mcp/langgraph/`.
-   - Backward compatibility preserved via `src/mcp/workflow.js` facade functions (`sanninWorkflowInit`, `sanninWorkflowNext`, `sanninWorkflowStatus`, `sanninWorkflowReset`, `runMcpWorkflow`, `runSannin`).
+   - Backward compatibility preserved via `src/mcp/workflow.ts` facade functions (`sanninWorkflowInit`, `sanninWorkflowNext`, `sanninWorkflowStatus`, `sanninWorkflowReset`, `runMcpWorkflow`, `runSannin`).
 2. **Zero-Native Pure Node Checkpointer**:
    - `KonohaCheckpointSaver` implements `BaseCheckpointSaver` on `node:sqlite`, eliminating native C++ dependencies while providing WAL mode, atomic commits, and thread-level state isolation across `lg_checkpoints` and `lg_writes`.
 
@@ -890,7 +890,7 @@ In v2.2.18, the token budget governor moved from workflow-scoped termination to 
    - **Budget Exhaustion**: Resumes at the **successor node** (side effects of completed node already persisted).
    - **HITL Gate Pause**: Resumes at the **gate node itself** (consumes human decision on resume).
    - **Node Error / Exception**: Resumes at the **failed node** (retries with circuit breaker protection).
-5. **Single Metering Owner**: Standardized `finalizeNodeResult(state, payload, nextNode, opts)` in `src/mcp/langgraph/budget.js` eliminates divergent token counting across nodes.
+5. **Single Metering Owner**: Standardized `finalizeNodeResult(state, payload, nextNode, opts)` in `src/mcp/langgraph/budget.ts` eliminates divergent token counting across nodes.
 6. **Per-Thread Fault Isolation**: Circuit breakers are scoped per thread (`workflow:${threadId}`) with consecutive-failure accounting, preventing cascade failures across concurrent workflows.
 7. **Deterministic Pure-JS Tokenizer**: Pure-JS `gpt-tokenizer` (`cl100k_base`) replaces Python child-process forks with ~0 ms hot-path in-process tokenization and exact golden corpus parity.
 
@@ -983,7 +983,7 @@ The Yamanaka 3D graph validates twice: `validate_pre` before Blender refines the
 
 Two token sinks are addressed without adding a provider, a model, or a tool.
 
-### 1. Shared Context Layer (`src/mcp/shared_context.js`)
+### 1. Shared Context Layer (`src/mcp/shared_context.ts`)
 
 Every specialist in a task re-derives facts its siblings already established, and the re-derivation is billed twice: once in the sibling's prompt, once in its output. Verified findings are now published to the task and replayed to later specialists.
 
@@ -996,7 +996,7 @@ Every specialist in a task re-derives facts its siblings already established, an
 | Budget | 5 items, 320 chars per snippet, ≤ 700 B hard cap; header bytes counted against the cap |
 | Isolation | Findings are excluded from every agent-facing generic recall (`excludeDomains: ['shared_task']`) so the same content is never billed twice |
 
-### 2. Structured Judgment (`src/mcp/structured_judgment.js`)
+### 2. Structured Judgment (`src/mcp/structured_judgment.ts`)
 
 Keyword routing is deterministic, free, and right most of the time. Sometimes it is provably unsure when the top two candidates sit within 15% of each other, so the orchestrator asks the host's own model through the existing bridge to break the tie. Rare fallback.
 
@@ -1018,18 +1018,18 @@ Three separate mechanisms exist because "the agent did it" is not evidence that 
 | Concern | Mechanism | Failure it prevents |
 |---|---|---|
 | Did a child agent actually run? | `child_execution_verified` on every branch result; `spawn_pending` is the only state an unverified branch may hold | An MCP runner that built a prompt and returned `completed` without spawning |
-| Does `/konoha` exist in a client? | `src/client_commands.js` writes a prompt file only into a config root it can confirm | A command file in a directory the client never reads |
+| Does `/konoha` exist in a client? | `src/client_commands.ts` writes a prompt file only into a config root it can confirm | A command file in a directory the client never reads |
 | Is the prompt head stable? | `tests/test_prefix_determinism.js` hashes every client contract twice | A timestamp in the contract turning every cached read into a full-price read |
 
-**Spawn verification.** `src/mcp/memory_subagent_async.js` composes a prompt and returns a `spawn_directive`; it never
-starts a process. The execute node (`src/mcp/langgraph/nodes/execute.js`) therefore marks such a branch
+**Spawn verification.** `src/mcp/memory_subagent_async.ts` composes a prompt and returns a `spawn_directive`; it never
+starts a process. The execute node (`src/mcp/langgraph/nodes/execute.ts`) therefore marks such a branch
 `status: 'spawn_pending'`, `child_execution_verified: false`, `validation: []`, and carries the directive forward.
 `completePendingTasks` completes a task only on `child_execution_verified === true`, which the real resume path
 (`report_from_agent` → `_updateWorkflowStatus` → `applyAgentReportToTodos`) supplies. A caller-supplied
 `sliceExecutor` is trusted code: a result that omits the field is honoured as `completed`, and only an explicit
 `false` blocks. `parallel_execution_proof` requires every branch to be verified. Because LangGraph rebuilds
 `config.configurable` for its own runtime keys and the checkpointer cannot serialise a function, the executor reaches
-the node through `src/mcp/langgraph/slice_executor_registry.js`, keyed by thread id and restored on exit.
+the node through `src/mcp/langgraph/slice_executor_registry.ts`, keyed by thread id and restored on exit.
 
 **Command deployment.** The prompt-file contract for each client was read from its installed bundle, not assumed:
 `~/.claude/commands/`, `~/.cursor/commands/`, `~/.config/opencode/command/`, `~/.commandcode/commands/`, and
@@ -1037,7 +1037,7 @@ the node through `src/mcp/langgraph/slice_executor_registry.js`, keyed by thread
 guessed. A file without Konoha's marker is user-owned and skipped.
 
 **Prefix determinism.** The contract block sits at the head of every request, so providers can cache it only while it
-is byte-identical. `src/agent_contract.js` builds it from constants and the client label; nothing volatile is
+is byte-identical. `src/agent_contract.ts` builds it from constants and the client label; nothing volatile is
 interpolated. The test hashes two builds per client, asserts marker framing, rejects dates, clock times, uuids, pids,
 and per-request ids, and checks that a re-deploy over an existing block reproduces the same bytes.
 

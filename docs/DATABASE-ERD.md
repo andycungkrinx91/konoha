@@ -4,10 +4,10 @@ Two physically separate SQLite files. Nothing joins across them, and no write pa
 
 | Store | Path | Owner module |
 |---|---|---|
-| Main DB | `~/.konoha/konoha.db` (override `KONOHA_DB_PATH`) | `src/db.js` → `getConnection()` |
-| Akatsuki Lab DB | `~/.konoha/akatsuki-lab/lab.db` (override `KONOHA_LAB_DB_ROOT`) | `src/workflow/akatsuki/lab_db.js` → `openLabDb()` |
+| Main DB | `~/.konoha/konoha.db` (override `KONOHA_DB_PATH`) | `src/db.ts` → `getConnection()` |
+| Akatsuki Lab DB | `~/.konoha/akatsuki-lab/lab.db` (override `KONOHA_LAB_DB_ROOT`) | `src/workflow/akatsuki/lab_db.ts` → `openLabDb()` |
 
-`src/db.js#getConnection()` throws `LAB_DB_ISOLATION_VIOLATION` for any lab path; `getLabDbPath()` throws unless the path is inside the lab root and is not the main DB. The boundary is structural, not a config flag.
+`src/db.ts#getConnection()` throws `LAB_DB_ISOLATION_VIOLATION` for any lab path; `getLabDbPath()` throws unless the path is inside the lab root and is not the main DB. The boundary is structural, not a config flag.
 
 ## Main DB
 
@@ -481,7 +481,7 @@ erDiagram
     }
 ```
 
-`kali_tools` is a standalone reference table: no foreign keys, seeded from `src/templates/akatsuki_lab/kali_tools.json` when empty.
+`kali_tools` is a standalone reference table: no foreign keys, seeded from `src/templates/akatsuki_lab/kali_tools.jsonon` when empty.
 
 ## Why these do not merge
 

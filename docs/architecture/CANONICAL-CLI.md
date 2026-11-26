@@ -8,7 +8,7 @@
 
 ## 0. Runtime Prerequisite
 
-`konoha` requires **Node.js >= 24.0.0**. `src/sqlite_driver.js` loads `node:sqlite`, which ships only in Node 24 and later. `bin/cli.js` checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
+`konoha` requires **Node.js >= 24.0.0**. `src/sqlite_driver.ts` loads `node:sqlite`, which ships only in Node 24 and later. `bin/cli.ts` checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
 
 Package manager for development and builds: `pnpm@12.16.1`, pinned through `package.json#packageManager`.
 
@@ -16,7 +16,7 @@ Package manager for development and builds: `pnpm@12.16.1`, pinned through `pack
 
 ## 1. Primary Commands
 
-The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical command per operation. Dispatch order is `dispatchCoreCommand` → `dispatchServiceCommand` → `dispatchAgentCommand` in `bin/cli.js`; an unhandled command prints `Unknown command: <cmd>` and exits 1.
+The Konoha CLI (`konoha` or `node bin/cli.ts`) exposes strictly one canonical command per operation. Dispatch order is `dispatchCoreCommand` → `dispatchServiceCommand` → `dispatchAgentCommand` in `bin/cli.ts`; an unhandled command prints `Unknown command: <cmd>` and exits 1.
 
 | Command | Arguments / Flags | Description |
 |---|---|---|
@@ -143,7 +143,7 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha data rebuild-fts` — Rebuild all FTS5 full-text search indexes (`skills_fts`, `persona_memories_fts`).
 - `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than the retention period (default 90 days) while preserving memories; `konoha data prune` deletes immediately with no confirmation or automatic backup, so run `konoha data backup` first. The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
 - `konoha data vacuum` — Defragment and compress SQLite database file.
-- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `src/db_recovery.js`.
+- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `src/db_recovery.ts`.
 - `konoha db check [path]` — Run `PRAGMA integrity_check` and quick check on target DB.
 - `konoha db restore [path] [--from <backup>] [--force]` — Restore database from verified backup or salvage damaged tables.
 
