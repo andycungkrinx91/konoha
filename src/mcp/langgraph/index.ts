@@ -173,8 +173,10 @@ function getDefaultCheckpointer(): unknown {
     try {
       const db = getDb();
       defaultSaver = new KonohaCheckpointSaver(db);
-    } catch {
-      defaultSaver = null;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`[langgraph] Failed to initialize SQLite checkpointer: ${msg}\n`);
+      throw err instanceof Error ? err : new Error(msg);
     }
   }
   return defaultSaver;
@@ -222,6 +224,7 @@ function getWorkflowGraph(options: GraphOptions = {}): any {
   return compiledGraphInstance;
 }
 
+const MAX_IN_MEMORY_TURN_COUNTERS = 1000;
 const inMemoryTurnCounters = new Map<string, number>();
 
 async function resolveTurnIndex(graph: any, config: Record<string, unknown>, threadId: string): Promise<number> {
@@ -231,13 +234,19 @@ async function resolveTurnIndex(graph: any, config: Record<string, unknown>, thr
     if (snapshot && snapshot.values && typeof snapshot.values.turnIndex === 'number') {
       prevTurnIndex = snapshot.values.turnIndex;
     }
-  } catch (_) { /* intentional snapshot read fallback */ }
+  } catch (err) {
+    process.stderr.write(`[langgraph] getState fallback for ${threadId}: ${err instanceof Error ? err.message : String(err)}\n`);
+  }
 
   if (!prevTurnIndex && inMemoryTurnCounters.has(threadId)) {
     prevTurnIndex = inMemoryTurnCounters.get(threadId) ?? 0;
   }
 
   const nextTurnIndex = prevTurnIndex + 1;
+  if (!inMemoryTurnCounters.has(threadId) && inMemoryTurnCounters.size >= MAX_IN_MEMORY_TURN_COUNTERS) {
+    const oldestKey = inMemoryTurnCounters.keys().next().value;
+    if (oldestKey !== undefined) inMemoryTurnCounters.delete(oldestKey);
+  }
   inMemoryTurnCounters.set(threadId, nextTurnIndex);
   return nextTurnIndex;
 }

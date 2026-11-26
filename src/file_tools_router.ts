@@ -64,14 +64,17 @@ function formatToolResult(data: ToolResult): { text: string; isError: boolean } 
         ? ' (auto-clamped to chunk window; use next range to continue)'
         : '';
       const footer = `\n\n[Showing lines ${start}-${end} of ${data.total_lines}${clampedHint}. Next range: [${data.next_range.join(', ')}]. Remaining: ${data.remaining_lines} lines.]`;
-      return { text: data.text + footer, isError: false };
+      return { text: data.text + footer, isError: Boolean(data.isError) };
     }
-    return { text: data.text, isError: false };
+    return { text: data.text, isError: Boolean(data.isError) };
   }
   if (Array.isArray(data.files)) {
-    return { text: JSON.stringify(data), isError: false };
+    return { text: JSON.stringify(data), isError: Boolean(data.isError) };
   }
-  return { text: JSON.stringify(data), isError: false };
+  return {
+    text: JSON.stringify(data),
+    isError: Boolean(data.isError || data.status === 'error' || data.ok === false)
+  };
 }
 
 function readFileRange(args: AnyRec = {}): ToolResult {
@@ -208,9 +211,13 @@ function _formatSkillToolText(raw: unknown): { text: string; isError: boolean } 
   const text = typeof raw === 'string' ? raw : JSON.stringify(raw);
   let isError = false;
   try {
-    const parsed = JSON.parse(text);
-    isError = typeof parsed === 'object' && parsed !== null && parsed.error !== undefined;
-  } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+    const parsed = JSON.parse(text) as { error?: unknown; status?: unknown; ok?: unknown } | null;
+    isError = Boolean(
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      (Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false)
+    );
+  } catch (_) { /* non-JSON tool output */ }
   return { text, isError };
 }
 

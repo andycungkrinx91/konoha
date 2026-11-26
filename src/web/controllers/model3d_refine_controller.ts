@@ -231,11 +231,16 @@ async function handleRefineAsset(req: IncomingMessage, res: ServerResponse, ctx:
       return sendJson(res, 400, { success: false, error: level.error, allowed_quality_levels: level.allowed });
     }
 
-    const conn = getConnection();
     if (!assetId) {
       return sendJson(res, 400, { success: false, error_code: 'REFINE_ASSET_ID_REQUIRED', error: 'assetId is required' });
     }
-    const parent = loadRefineParent(conn, assetId);
+    const conn = getConnection();
+    let parent: ReturnType<typeof loadRefineParent>;
+    try {
+      parent = loadRefineParent(conn, assetId);
+    } finally {
+      conn.close();
+    }
     if (!parent.ok) return sendJson(res, parent.statusCode, parent.body);
 
     const preflight = preflightRefineInstruction(parent.job, parent.asset, instruction);
@@ -279,7 +284,13 @@ async function handleRefineAsset(req: IncomingMessage, res: ServerResponse, ctx:
 /** GET /api/v1/3d/assets/:assetId/refine/stream — fork progress for a refine job. */
 function handleRefineStream(_req: IncomingMessage, res: ServerResponse, ctx: RefineRoutingContext): boolean {
   const [, jobId] = ctx.routeArgs;
-  const job = getJobById(getConnection(), jobId);
+  const conn = getConnection();
+  let job: unknown;
+  try {
+    job = getJobById(conn, jobId);
+  } finally {
+    conn.close();
+  }
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
     'Cache-Control': 'no-cache, no-transform',

@@ -351,8 +351,9 @@ class KonohaCheckpointSaver extends BaseCheckpointSaver {
       Object.entries(filter ?? {}).filter(([, value]) => value !== undefined)
     );
     for (const [key, value] of Object.entries(sanitizedFilter)) {
+      const escapedKey = key.replace(/"/g, '\\"');
       whereClause.push('json_extract(CAST(checkpoints.metadata AS TEXT), ?) = ?');
-      args.push(`$.${key}`, value);
+      args.push(`$."${escapedKey}"`, value);
     }
 
     if (whereClause.length > 0) {
@@ -497,8 +498,8 @@ class KonohaCheckpointSaver extends BaseCheckpointSaver {
         checkpoint,
         metadata
       };
-    } catch {
-      return null;
+    } catch (err) {
+      throw new Error(`Corrupt checkpoint for thread '${threadId}': ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 

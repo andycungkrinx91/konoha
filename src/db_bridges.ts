@@ -201,16 +201,28 @@ function upsertBridge(bridgeDict: BridgeInput, dbPath: string | null = null): vo
     if (!name) {
       throw new Error('Bridge name is required');
     }
-    const provider = bridgeDict.provider || 'openai';
+    const existingRow = conn.prepare(
+      'SELECT port, provider, enabled, target_url, api_key, supports_stream_usage FROM bridges WHERE name = ?'
+    ).get(name) as Record<string, unknown> | undefined;
+    const provider = bridgeDict.provider || (typeof existingRow?.provider === 'string' && existingRow.provider) || 'openai';
     const isExternalAntigravity = provider === EXTERNAL_ANTIGRAVITY_PROVIDER;
     const defaultPort = isExternalAntigravity ? EXTERNAL_ANTIGRAVITY_PORT : 11435;
-    const port = parseInt(String(bridgeDict.port !== undefined ? bridgeDict.port : defaultPort), 10);
+    const rawPort = bridgeDict.port !== undefined
+      ? bridgeDict.port
+      : (typeof existingRow?.port === 'number' ? existingRow.port : defaultPort);
+    const port = Number(rawPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+      throw new Error(`Invalid bridge port: ${String(rawPort)}`);
+    }
     if (isExternalAntigravity && port !== EXTERNAL_ANTIGRAVITY_PORT) {
       throw new Error(`${EXTERNAL_ANTIGRAVITY_PROVIDER} must use port ${EXTERNAL_ANTIGRAVITY_PORT}`);
     }
-    const enabledDefault = !isExternalAntigravity;
+    const enabledDefault = existingRow ? Boolean(existingRow.enabled) : !isExternalAntigravity;
     const enabled = (bridgeDict.enabled !== undefined ? bridgeDict.enabled : enabledDefault) ? 1 : 0;
-    let targetUrl = bridgeDict.targetUrl || bridgeDict.target_url || null;
+    const hasExplicitTarget = bridgeDict.targetUrl !== undefined || bridgeDict.target_url !== undefined;
+    let targetUrl = hasExplicitTarget
+      ? (bridgeDict.targetUrl || bridgeDict.target_url || null)
+      : (typeof existingRow?.target_url === 'string' ? existingRow.target_url : null);
     if (isExternalAntigravity && !targetUrl) {
       targetUrl = EXTERNAL_ANTIGRAVITY_URL;
     }
@@ -220,18 +232,18 @@ function upsertBridge(bridgeDict: BridgeInput, dbPath: string | null = null): vo
         throw new Error(`${EXTERNAL_ANTIGRAVITY_PROVIDER} targetUrl must be a loopback http URL`);
       }
     }
-    const rawKey = bridgeDict.apiKey || bridgeDict.api_key || null;
-    const apiKey = encryptApiKey(rawKey);
+    const hasExplicitKey = bridgeDict.apiKey !== undefined || bridgeDict.api_key !== undefined;
+    const rawKey = bridgeDict.apiKey ?? bridgeDict.api_key;
+    const apiKey = hasExplicitKey
+      ? encryptApiKey(rawKey)
+      : (typeof existingRow?.api_key === 'string' ? existingRow.api_key : null);
     const streamUsage = _parseStreamUsage(
       bridgeDict.supportsStreamUsage !== undefined ? bridgeDict.supportsStreamUsage : bridgeDict.supports_stream_usage
     );
     // A partial upsert (nothing said about stream usage) must not silently
     // reset an operator's override: absence means "leave it as stored".
-    const existingStreamRow = streamUsage === null
-      ? conn.prepare('SELECT supports_stream_usage AS v FROM bridges WHERE name = ?').get(name)
-      : null;
     const storedStreamUsage = streamUsage === null
-      ? (existingStreamRow && typeof existingStreamRow.v === 'number' ? existingStreamRow.v : null)
+      ? (existingRow && typeof existingRow.supports_stream_usage === 'number' ? existingRow.supports_stream_usage : null)
       : (streamUsage ? 1 : 0);
 
     conn.prepare(`

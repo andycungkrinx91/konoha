@@ -284,6 +284,7 @@ export function createBridgeDaemonManager(opts: {
   const activeBridges = new Map<string, ActiveBridgeEntry>();
   let isSyncing = false;
   let syncPending = false;
+  let lastConfigSignature = '';
 
   async function syncBridges(): Promise<void> {
     if (isSyncing) {
@@ -293,18 +294,25 @@ export function createBridgeDaemonManager(opts: {
     isSyncing = true;
 
     try {
-      for (const key of Object.keys(require.cache)) {
-        if (key.includes('/bridge/') || key.includes('\\bridge\\')) {
-          delete require.cache[key];
-        }
+      const bridges = loadBridgesFromMcp(serverName, bridgePort);
+      const nextSignature = JSON.stringify(bridges.map((b) => ({
+        name: b.name,
+        enabled: b.enabled,
+        port: b.port,
+        provider: b.provider,
+        targetUrl: b.targetUrl,
+        apiKey: b.apiKey
+      })));
+      if (nextSignature === lastConfigSignature && activeBridges.size === bridges.filter((b) => b.enabled).length) {
+        return;
       }
+      lastConfigSignature = nextSignature;
       const { createContext } = require('./bridge/context') as { createContext: () => BridgeContext };
       const { startServer, stopServer } = require('./bridge/server') as {
         startServer: (ctx: BridgeContext) => Promise<void>;
         stopServer: (ctx: BridgeContext) => Promise<void>;
       };
 
-      const bridges = loadBridgesFromMcp(serverName, bridgePort);
       const enabledBridges = bridges.filter((b) => b.enabled);
       const embeddedBridges = enabledBridges.filter((b) => b.provider !== 'antigravity-extension');
       const externalBridges = enabledBridges.filter((b) => b.provider === 'antigravity-extension');
@@ -324,15 +332,20 @@ export function createBridgeDaemonManager(opts: {
     }
   }
 
+  function _onDbWatchEvent(eventType: string): void {
+    if (eventType !== 'change') return;
+    syncBridges().catch((err: Error) => {
+      process.stderr.write(`[bridge] Watcher sync failed: ${err.message}\n`);
+    });
+  }
+
   function setupDbWatcher(pathStr: string): fs.FSWatcher | null {
     if (!fs.existsSync(pathStr)) return null;
-    try {
-      return fs.watch(pathStr, (eventType) => {
-        if (eventType === 'change') syncBridges().catch(() => {});
-      });
-    } catch (_) {
-      return null;
-    }
+    const watcher = fs.watch(pathStr, _onDbWatchEvent);
+    watcher.on('error', (err: Error) => {
+      process.stderr.write(`[bridge] Watcher error on ${pathStr}: ${err.message}\n`);
+    });
+    return watcher;
   }
 
   function startDaemonBackgroundServices(): DaemonHandles {
@@ -353,7 +366,12 @@ export function createBridgeDaemonManager(opts: {
       });
     }, 5000);
 
-    const watcher = setupDbWatcher(dbPath);
+    let watcher: fs.FSWatcher | null = null;
+    try {
+      watcher = setupDbWatcher(dbPath);
+    } catch (err) {
+      require('./swallowed_error').swallow(err, 'bridge#setupDbWatcher');
+    }
     return { pollInterval, watcher };
   }
 

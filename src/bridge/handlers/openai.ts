@@ -250,6 +250,7 @@ function streamOpenAiDirect(
     headers,
     body: JSON.stringify(reqBody),
     res,
+    signal: abortController.signal,
   })
     .then(async (forwarded) => {
       if (!forwarded.delivered) {

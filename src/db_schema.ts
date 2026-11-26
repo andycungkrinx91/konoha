@@ -1,6 +1,7 @@
 'use strict';
 
 import * as fs from 'fs';
+import * as path from 'path';
 import {
   CODE_INTELLIGENCE_DDL,
   CODE_INTELLIGENCE_V7_DDL,
@@ -125,7 +126,8 @@ function _hasAllRequiredTables(conn: DbSchemaConnection): boolean {
 }
 
 function ensureSchema(conn: DbSchemaConnection, backupDatabaseFn: BackupDatabaseFn | null = null): void {
-  const dbPath = conn && typeof conn.name === 'string' ? conn.name : null;
+  const rawDbPath = conn && typeof conn.name === 'string' ? conn.name : null;
+  const dbPath = rawDbPath && rawDbPath !== ':memory:' ? path.resolve(rawDbPath) : rawDbPath;
   const identity = _getDbFileIdentity(dbPath);
   if (identity && getCurrentUserVersion(conn) === CURRENT_SCHEMA_VERSION) {
     if (dbPath && _ensuredSchemaInodes.get(dbPath) === identity) return;
@@ -585,7 +587,13 @@ function setupSchema(conn: DbSchemaConnection, backupDatabaseFn: BackupDatabaseF
   } catch (err) {
     try {
       conn.exec('ROLLBACK TO konoha_setup_schema; RELEASE konoha_setup_schema;');
-    } catch (_) { /* ignore rollback error */ }
+    } catch (rollbackErr) {
+      const rbMsg = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
+      process.stderr.write(`[db_schema] rollback failed during setupSchema: ${rbMsg}\n`);
+      if (err && typeof err === 'object') {
+        (err as Error & { rollbackError?: string }).rollbackError = rbMsg;
+      }
+    }
     if (backupInfo && backupInfo.backupPath && err && typeof err === 'object') {
       (err as Error & { backupPath?: string }).backupPath = backupInfo.backupPath;
     }
@@ -630,6 +638,11 @@ function validateCanonicalSchema(conn: DbSchemaConnection): { valid: boolean; er
     ];
     for (const req of requiredTables) {
       if (!tables.has(req)) errors.push(`Required canonical table '${req}' is missing`);
+    }
+    if (hasFts5Support(conn)) {
+      for (const fts of ['skills_fts', 'persona_memories_fts', 'code_chunks_fts']) {
+        if (!tables.has(fts)) errors.push(`Required FTS5 table '${fts}' is missing`);
+      }
     }
 
     if (tables.has('persona_memories') && !hasCanonicalMemoryBrainLayout(conn)) {

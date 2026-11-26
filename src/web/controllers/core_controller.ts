@@ -48,6 +48,16 @@ interface CoreRouteContext {
   deriveCsrfToken?: () => string;
 
 }
+
+function _decodeSegment(res: ServerResponse, raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch (_) {
+    sendJson(res, 400, { error: 'Malformed URL parameter' });
+    return null;
+  }
+}
+
 function _computeCpuStats(systemMetrics: SystemMetricsState): { systemCpuPct: number | null; processCpuPct: number | null } {
   const cpuTimesNow = os.cpus().reduce((acc, c) => {
     acc.idle += c.times.idle;
@@ -273,26 +283,48 @@ function _updateBridge(bridgeName: string, body: AnyRec): string | null {
   if (Object.prototype.hasOwnProperty.call(body, 'supports_stream_usage')) {
     dbBridges.setStreamUsage(bridgeName, body.supports_stream_usage);
   }
-  if (typeof body.enabled === 'boolean') {
-    dbBridges.setEnabled(bridgeName, body.enabled);
-    return null;
-  }
-  if (!body.port && !body.provider && !body.target_url) {
-    // Capability-only patch: forwarding it into upsertBridge would send NaN
-    // port/provider and replace the row with garbage.
-    return null;
+  const hasPort = body.port !== undefined && body.port !== null && body.port !== '';
+  let parsedPort: number | undefined;
+  if (hasPort) {
+    parsedPort = Number(body.port);
+    if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+      return 'Invalid bridge port (expected integer 1-65535)';
+    }
   }
   if (body.target_url) {
     const check = validateBridgeTargetUrl(body.target_url);
     if (!check.ok) return check.reason || 'Invalid bridge target URL';
   }
+  const hasConfigPatch =
+    hasPort ||
+    body.provider !== undefined ||
+    body.target_url !== undefined ||
+    body.api_key !== undefined;
+  if (!hasConfigPatch) {
+    if (typeof body.enabled === 'boolean') {
+      dbBridges.setEnabled(bridgeName, body.enabled);
+    }
+    return null;
+  }
+  const existing = dbBridges.listBridges().find((b) => b.name === bridgeName);
+  const nextPort = hasPort ? parsedPort : existing?.port;
+  if (!Number.isInteger(nextPort) || (nextPort as number) < 1 || (nextPort as number) > 65535) {
+    return 'Invalid bridge port (expected integer 1-65535)';
+  }
+  const nextProvider = body.provider !== undefined
+    ? String(body.provider).trim()
+    : String(existing?.provider || '').trim();
+  if (!nextProvider) {
+    return 'Bridge provider is required';
+  }
   dbBridges.upsertBridge({
     name: bridgeName,
-    port: parseInt(String(body.port), 10),
-    provider: String(body.provider || ''),
-    enabled: body.enabled !== false,
-    target_url: body.target_url ? String(body.target_url) : null,
-    api_key: body.api_key ? String(body.api_key) : null
+    port: nextPort as number,
+    provider: nextProvider,
+    enabled: typeof body.enabled === 'boolean' ? body.enabled : (existing ? Boolean(existing.enabled) : true),
+    target_url: body.target_url !== undefined ? (body.target_url ? String(body.target_url) : null) : undefined,
+    api_key: body.api_key !== undefined ? (body.api_key ? String(body.api_key) : null) : undefined,
+    supports_stream_usage: typeof body.supports_stream_usage === 'boolean' ? body.supports_stream_usage : undefined
   });
   return null;
 }
@@ -317,12 +349,16 @@ async function _handleBridges(req: IncomingMessage, res: ServerResponse, pathnam
       if (!body.name || !body.port || !body.provider) {
         return sendJson(res, 400, { error: 'Missing required fields: name, port, provider' });
       }
+      const parsedPort = Number(body.port);
+      if (!Number.isInteger(parsedPort) || parsedPort < 1 || parsedPort > 65535) {
+        return sendJson(res, 400, { error: 'Invalid bridge port (expected integer 1-65535)' });
+      }
       if (body.target_url) {
         const check = validateBridgeTargetUrl(body.target_url);
         if (!check.ok) return sendJson(res, 400, { error: check.reason });
       }
       dbBridges.upsertBridge({
-        name: String(body.name), port: parseInt(String(body.port), 10), provider: String(body.provider),
+        name: String(body.name), port: parsedPort, provider: String(body.provider),
         enabled: body.enabled !== false, target_url: body.target_url ? String(body.target_url) : null,
         api_key: body.api_key ? String(body.api_key) : null, supports_stream_usage: typeof body.supports_stream_usage === 'boolean' ? body.supports_stream_usage : undefined
       });
@@ -334,7 +370,8 @@ async function _handleBridges(req: IncomingMessage, res: ServerResponse, pathnam
   }
 
   if (method === 'PATCH' && pathname.startsWith('/api/v1/bridges/')) {
-    const bridgeName = decodeURIComponent(pathname.slice('/api/v1/bridges/'.length));
+    const bridgeName = _decodeSegment(res, pathname.slice('/api/v1/bridges/'.length));
+    if (bridgeName === null) return true;
     try {
       const body = (await parseBody(req)) ?? {};
       const errReason = _updateBridge(bridgeName, body);
@@ -347,7 +384,8 @@ async function _handleBridges(req: IncomingMessage, res: ServerResponse, pathnam
   }
 
   if (method === 'DELETE' && pathname.startsWith('/api/v1/bridges/')) {
-    const bridgeName = decodeURIComponent(pathname.slice('/api/v1/bridges/'.length));
+    const bridgeName = _decodeSegment(res, pathname.slice('/api/v1/bridges/'.length));
+    if (bridgeName === null) return true;
     try {
       dbBridges.deleteBridge(bridgeName);
       broadcastEvent('bridges_updated', { action: 'delete', name: bridgeName });
@@ -439,8 +477,10 @@ async function _handleGateway(req: IncomingMessage, res: ServerResponse, pathnam
 async function _handleEmbedSkill(req: IncomingMessage, res: ServerResponse, pathname: string, broadcastEvent: (event: string, payload?: unknown) => void): Promise<boolean> {
   const parts = pathname.slice('/api/v1/agents/'.length).split('/skills/');
   if (parts.length !== 2) return false;
-  const agentName = decodeURIComponent(parts[0]);
-  const skillName = decodeURIComponent(parts[1]);
+  const agentName = _decodeSegment(res, parts[0]);
+  if (agentName === null) return true;
+  const skillName = _decodeSegment(res, parts[1]);
+  if (skillName === null) return true;
   try {
     const body = (await parseBody(req)) ?? {};
     if (body.embedded) agentManager.embedSkill(agentName, skillName);
@@ -462,29 +502,33 @@ async function _handleCreateAgent(req: IncomingMessage, res: ServerResponse, bro
       model: body.model || null
     });
     if (body.model) {
-      try { agentManager.updateAgentModel(created.name, String(body.model)); } catch (_) { /* ignore */ }
+      agentManager.updateAgentModel(created.name, String(body.model));
     }
     broadcastEvent('agents_updated', { action: 'create', agent: created.name });
     return sendJson(res, 201, { ok: true, agent: created });
   } catch (err) {
+    if (err && typeof err === 'object' && 'statusCode' in err) return sendSafeError(res, err, 'core#fail');
     return sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
   }
 }
 
 async function _handleUpdateAgent(req: IncomingMessage, res: ServerResponse, pathname: string, broadcastEvent: (event: string, payload?: unknown) => void): Promise<boolean> {
-  const agentName = decodeURIComponent(pathname.slice('/api/v1/agents/'.length));
+  const agentName = _decodeSegment(res, pathname.slice('/api/v1/agents/'.length));
+  if (agentName === null) return true;
   try {
     const body = (await parseBody(req)) ?? {};
     const updated = agentManager.updateAgent(agentName, body);
     broadcastEvent('agents_updated', { action: 'update', agent: agentName });
     return sendJson(res, 200, { ok: true, agent: updated });
   } catch (err) {
+    if (err && typeof err === 'object' && 'statusCode' in err) return sendSafeError(res, err, 'core#fail');
     return sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
   }
 }
 
 async function _handleUpdateAgentModel(req: IncomingMessage, res: ServerResponse, pathname: string, broadcastEvent: (event: string, payload?: unknown) => void): Promise<boolean> {
-  const agentName = decodeURIComponent(pathname.slice('/api/v1/agents/'.length, -'/model'.length));
+  const agentName = _decodeSegment(res, pathname.slice('/api/v1/agents/'.length, -'/model'.length));
+  if (agentName === null) return true;
   try {
     const body = (await parseBody(req)) ?? {};
     if (typeof body.model !== 'string' && body.model !== null) {
@@ -499,7 +543,8 @@ async function _handleUpdateAgentModel(req: IncomingMessage, res: ServerResponse
 }
 
 function _handleDeleteAgent(res: ServerResponse, pathname: string, broadcastEvent: (event: string, payload?: unknown) => void): boolean {
-  const agentName = decodeURIComponent(pathname.slice('/api/v1/agents/'.length));
+  const agentName = _decodeSegment(res, pathname.slice('/api/v1/agents/'.length));
+  if (agentName === null) return true;
   try {
     agentManager.deleteAgent(agentName);
     broadcastEvent('agents_updated', { agent: agentName, action: 'delete' });

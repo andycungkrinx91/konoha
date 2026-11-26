@@ -40,8 +40,11 @@ async function handleTelegramRoutes(
       const body = await parseBody(req);
       const updated = tgConfig.saveTelegramConfig(body);
       if (updated.enabled && updated.mode === 'two_way' && updated.bot_token) {
-        poller.stopPoller(); poller.startPoller();
-      } else { poller.stopPoller(); }
+        await poller.stopPoller();
+        poller.startPoller();
+      } else {
+        await poller.stopPoller();
+      }
       const maskedToken = updated.bot_token ? `${updated.bot_token.slice(0, 8)}...` : '';
       const maskedConfig = { ...updated, bot_token: maskedToken, bot_token_masked: maskedToken, webhook_secret: updated.webhook_secret ? '******' : '', has_token: Boolean(updated.bot_token) };
       broadcastEvent('telegram_updated', { action: 'config', config: maskedConfig, poller_running: poller.isPollerRunning() });
@@ -54,7 +57,7 @@ async function handleTelegramRoutes(
     lastTelegramPingTime = now;
     try {
       const tgNotifier = require('../../telegram/notifier');
-      const body = await parseBody(req).catch(() => ({}));
+      const body = await parseBody(req);
       return sendJson(res, 200, await tgNotifier.sendTestPing(body.chat_id || null, body.bot_token || null));
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
@@ -64,7 +67,7 @@ async function handleTelegramRoutes(
       const poller = require('../../telegram/poller');
       tgConfig.setTelegramEnabled(true);
       const cfg = tgConfig.getTelegramConfig();
-      if (cfg.mode === 'two_way' && cfg.bot_token) { poller.stopPoller(); poller.startPoller(); }
+      if (cfg.mode === 'two_way' && cfg.bot_token) { await poller.stopPoller(); poller.startPoller(); }
       broadcastEvent('telegram_updated', { action: 'enable', poller_running: poller.isPollerRunning() });
       return sendJson(res, 200, { ok: true, enabled: 1, poller_running: poller.isPollerRunning() });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
@@ -74,12 +77,26 @@ async function handleTelegramRoutes(
       const tgConfig = require('../../telegram/config');
       const poller = require('../../telegram/poller');
       tgConfig.setTelegramEnabled(false);
-      poller.stopPoller();
+      await poller.stopPoller();
       broadcastEvent('telegram_updated', { action: 'disable' });
       return sendJson(res, 200, { ok: true, enabled: 0 });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   return false;
+}
+
+function _safeWebhookId(res: ServerResponse, pathname: string): string | null {
+  try {
+    return decodeURIComponent(pathname.split('/')[4] || '');
+  } catch {
+    sendJson(res, 400, { error: 'Invalid webhook ID encoding' });
+    return null;
+  }
+}
+
+function _isWebhookValidationError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : '';
+  return /Webhook name is required|Webhook URL is required|Invalid URL:|URL must start with|Webhook not found/i.test(msg);
 }
 
 async function handleWebhookRoutes(
@@ -99,27 +116,40 @@ async function handleWebhookRoutes(
       const created = wm.createWebhook(body);
       broadcastEvent('webhooks_updated', { action: 'create', webhook: created });
       return sendJson(res, 201, { ok: true, webhook: created });
-    } catch (err) { return sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) }); }
+    } catch (err) {
+      if (_isWebhookValidationError(err)) return sendJson(res, 400, { error: (err as Error).message });
+      return sendSafeError(res, err, 'services_integrations#webhookCreate');
+    }
   }
   if (method === 'PUT' && pathname.startsWith('/api/v1/webhooks/') && !pathname.endsWith('/test')) {
-    const webhookId = pathname.split('/')[4];
+    const webhookId = _safeWebhookId(res, pathname);
+    if (webhookId === null) return true;
     try {
       const body = await parseBody(req);
       const updated = wm.updateWebhook(webhookId, body);
       broadcastEvent('webhooks_updated', { action: 'update', webhook: updated });
       return sendJson(res, 200, { ok: true, webhook: updated });
-    } catch (err) { return sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) }); }
+    } catch (err) {
+      if (_isWebhookValidationError(err)) {
+        const status = /not found/i.test((err as Error).message) ? 404 : 400;
+        return sendJson(res, status, { error: (err as Error).message });
+      }
+      return sendSafeError(res, err, 'services_integrations#webhookUpdate');
+    }
   }
   if (method === 'DELETE' && pathname.startsWith('/api/v1/webhooks/')) {
-    const webhookId = pathname.split('/')[4];
+    const webhookId = _safeWebhookId(res, pathname);
+    if (webhookId === null) return true;
     try {
       const success = wm.deleteWebhook(webhookId);
+      if (!success) return sendJson(res, 404, { ok: false, error: 'Webhook not found' });
       broadcastEvent('webhooks_updated', { action: 'delete', id: webhookId });
-      return sendJson(res, 200, { ok: success });
+      return sendJson(res, 200, { ok: true });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   if (method === 'POST' && pathname.startsWith('/api/v1/webhooks/') && pathname.endsWith('/test')) {
-    const webhookId = pathname.split('/')[4];
+    const webhookId = _safeWebhookId(res, pathname);
+    if (webhookId === null) return true;
     try {
       const target = wm.getWebhook(webhookId);
       if (!target) return sendJson(res, 404, { error: 'Webhook not found' });

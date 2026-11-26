@@ -352,20 +352,31 @@ function buildOpenAiPayloadFromAnthropic(
 }
 
 function sendAnthropicUpstreamError(raw: string, statusCode: number, isStream: boolean, res: http.ServerResponse): void {
-  if (res.headersSent) return;
-  if (isStream) res.writeHead(statusCode, { 'Content-Type': 'text/event-stream' });
+  if (res.writableEnded) return;
+  if (!res.headersSent && isStream) {
+    res.writeHead(statusCode, { 'Content-Type': 'text/event-stream' });
+  }
+  const emitStreamError = (errType: string, msg: string): void => {
+    if (res.writableEnded) return;
+    res.write(`event: error\ndata: ${JSON.stringify({ type: 'error', error: { type: errType, message: msg } })}\n\n`);
+    res.end();
+  };
   try {
     const parsed = JSON.parse(raw) as { error?: { message?: string } };
     const errType = statusCode === 429 ? 'rate_limit_error' : 'api_error';
     const msg = parsed.error?.message || `Bridge returned ${statusCode}`;
-    if (isStream) {
-      res.write(`event: error\ndata: ${JSON.stringify({ type: 'error', error: { type: errType, message: msg } })}\n\n`);
-      res.end();
+    if (isStream || res.headersSent) {
+      emitStreamError(errType, msg);
       return;
     }
     gatewayRouter.sendJson(res, statusCode, { type: 'error', error: { type: errType, message: msg } });
   } catch {
-    gatewayRouter.sendJson(res, statusCode, { type: 'error', error: { type: 'api_error', message: raw.slice(0, 500) } });
+    const fallbackMsg = raw.slice(0, 500) || `Bridge returned ${statusCode}`;
+    if (isStream || res.headersSent) {
+      emitStreamError('api_error', fallbackMsg);
+      return;
+    }
+    gatewayRouter.sendJson(res, statusCode, { type: 'error', error: { type: 'api_error', message: fallbackMsg } });
   }
 }
 
@@ -373,6 +384,9 @@ function handleAnthropicUpstreamError(forwardRes: http.IncomingMessage, isStream
   let raw = '';
   forwardRes.on('data', (c: Buffer) => { raw += c.toString('utf8'); });
   forwardRes.on('end', () => sendAnthropicUpstreamError(raw, forwardRes.statusCode || 502, isStream, res));
+  forwardRes.on('error', (err: Error) => {
+    sendAnthropicUpstreamError(`Upstream error: ${err.message}`, forwardRes.statusCode || 502, isStream, res);
+  });
 }
 
 function accumulateToolCallDeltas(delta: { tool_calls?: StreamDeltaToolCall[] }, toolCalls: OpenAiToolCallLike[]): void {
@@ -419,7 +433,7 @@ function pipeAnthropicStreamResponse(
   forwardRes.on('data', (chunk: Buffer) => { resetStreamTimeout(); buffer += chunk.toString('utf8'); });
   forwardRes.on('end', () => coalesceOpenAiStreamToAnthropic(buffer, targetModel, msgId, res, usageMeta));
   forwardRes.on('error', (err: Error) => {
-    if (!res.headersSent) gatewayRouter.sendJson(res, 502, { type: 'error', error: { type: 'api_error', message: `Upstream stream error: ${err.message}` } });
+    sendAnthropicUpstreamError(`Upstream stream error: ${err.message}`, 502, true, res);
   });
 }
 
@@ -432,6 +446,7 @@ function handleAnthropicNonStreamData(raw: string, targetModel: string, res: htt
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (!res.headersSent) gatewayRouter.sendJson(res, 502, { type: 'error', error: { type: 'api_error', message: `Malformed bridge response: ${msg}` } });
+    else if (!res.writableEnded) res.end();
   }
 }
 
@@ -440,7 +455,11 @@ function pipeAnthropicNonStreamResponse(forwardRes: http.IncomingMessage, target
   forwardRes.on('data', (c: Buffer) => { raw += c.toString('utf8'); });
   forwardRes.on('end', () => handleAnthropicNonStreamData(raw, targetModel, res, usageMeta));
   forwardRes.on('error', (err: Error) => {
-    if (!res.headersSent) gatewayRouter.sendJson(res, 502, { type: 'error', error: { type: 'api_error', message: `Upstream error: ${err.message}` } });
+    if (!res.headersSent) {
+      gatewayRouter.sendJson(res, 502, { type: 'error', error: { type: 'api_error', message: `Upstream error: ${err.message}` } });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   });
 }
 
@@ -460,10 +479,10 @@ function handleAnthropicResponse(
   pipeAnthropicNonStreamResponse(forwardRes, targetModel, res, usageMeta);
 }
 
-function setupStreamEvents(forwardReq: http.ClientRequest, res: http.ServerResponse, options: { bridgeName: string; getLastActivity: () => number }): void {
-  const { bridgeName, getLastActivity } = options;
+function setupStreamEvents(forwardReq: http.ClientRequest, res: http.ServerResponse, options: { bridgeName: string; getLastActivity: () => number; isStream?: boolean }): void {
+  const { bridgeName, getLastActivity, isStream = false } = options;
   forwardReq.on('error', (err: Error) => {
-    if (!res.headersSent) gatewayRouter.sendJson(res, 502, { error: { type: 'error', error: { type: 'api_error', message: `Gateway failed to reach bridge "${bridgeName}": ${err.message}` } } });
+    sendAnthropicUpstreamError(`Gateway failed to reach bridge "${bridgeName}": ${err.message}`, 502, isStream, res);
   });
   forwardReq.on('timeout', () => {
     const inactivityMs = Date.now() - getLastActivity();
@@ -472,7 +491,7 @@ function setupStreamEvents(forwardReq: http.ClientRequest, res: http.ServerRespo
       return;
     }
     forwardReq.destroy();
-    if (!res.headersSent) gatewayRouter.sendJson(res, 504, { error: { type: 'error', error: { type: 'cancelled', message: `Bridge request timed out: no data for ${inactivityMs}ms` } } });
+    sendAnthropicUpstreamError(`Bridge request timed out: no data for ${inactivityMs}ms`, 504, isStream, res);
   });
 }
 
@@ -550,7 +569,7 @@ async function handleAnthropicMessages(activeBridges: Map<string, gatewayRouter.
         }
       });
     });
-    setupStreamEvents(forwardReq, res, { bridgeName, getLastActivity: () => lastActivityTime });
+    setupStreamEvents(forwardReq, res, { bridgeName, getLastActivity: () => lastActivityTime, isStream });
     forwardReq.write(rewrittenBody);
     forwardReq.end();
     return undefined;
@@ -564,7 +583,11 @@ async function handleAnthropicMessages(activeBridges: Map<string, gatewayRouter.
 function setupGeminiStreamEvents(forwardReq: http.ClientRequest, res: http.ServerResponse, options: { bridgeName: string; getLastActivity: () => number }): void {
   const { bridgeName, getLastActivity } = options;
   forwardReq.on('error', (err: Error) => {
-    if (!res.headersSent) gatewayRouter.sendJson(res, 502, { error: { code: 502, message: `Gateway failed to reach bridge "${bridgeName}": ${err.message}`, status: 'INTERNAL' } });
+    if (!res.headersSent) {
+      gatewayRouter.sendJson(res, 502, { error: { code: 502, message: `Gateway failed to reach bridge "${bridgeName}": ${err.message}`, status: 'INTERNAL' } });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   });
   forwardReq.on('timeout', () => {
     const inactivityMs = Date.now() - getLastActivity();
@@ -573,7 +596,11 @@ function setupGeminiStreamEvents(forwardReq: http.ClientRequest, res: http.Serve
       return;
     }
     forwardReq.destroy();
-    if (!res.headersSent) gatewayRouter.sendJson(res, 504, { error: { code: 504, message: `Bridge request timed out: no data for ${inactivityMs}ms`, status: 'DEADLINE_EXCEEDED' } });
+    if (!res.headersSent) {
+      gatewayRouter.sendJson(res, 504, { error: { code: 504, message: `Bridge request timed out: no data for ${inactivityMs}ms`, status: 'DEADLINE_EXCEEDED' } });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   });
 }
 
@@ -584,17 +611,18 @@ async function handleGeminiRequest(activeBridges: Map<string, gatewayRouter.Acti
   const match = pathname.match(/\/v1beta\/models\/([^/:]+)(?::(\w+))?/);
   if (!match) return gatewayRouter.sendJson(res, 400, { error: { code: 400, message: 'Invalid pathname format', status: 'INVALID_ARGUMENT' } });
   const model = match[1];
-  const resolved = await gatewayRouter.resolveBridgeAndModel(model, activeBridges);
-  if (!resolved) return gatewayRouter.sendJson(res, 404, { error: { code: 404, message: `No suitable bridge found for model: "${model}"`, status: 'NOT_FOUND' } });
-  const { active, bridgeName, targetModel } = resolved;
   try {
-    const rewrittenPath = pathname.replace(model, targetModel);
+    const resolved = await gatewayRouter.resolveBridgeAndModel(model, activeBridges);
+    if (!resolved) return gatewayRouter.sendJson(res, 404, { error: { code: 404, message: `No suitable bridge found for model: "${model}"`, status: 'NOT_FOUND' } });
+    const { active, bridgeName, targetModel } = resolved;
+    const rewrittenPath = pathname.replace(/(\/v1beta\/models\/)[^/:]+/, `$1${targetModel}`);
     const rewrittenBody = await gatewayRouter.readBody(req);
-    const headers: http.OutgoingHttpHeaders = { ...req.headers };
-    delete headers['accept-encoding'];
-    delete headers['Accept-Encoding'];
+    const headers: http.OutgoingHttpHeaders = gatewayRouter.sanitizeForwardHeaders(req.headers);
     headers.host = `127.0.0.1:${active.bridgeConfig.port}`;
     headers['content-length'] = Buffer.byteLength(rewrittenBody);
+    if (typeof active.bridgeConfig.apiKey === 'string' && active.bridgeConfig.apiKey) {
+      headers['authorization'] = `Bearer ${active.bridgeConfig.apiKey}`;
+    }
     const forwardReq = http.request({
       hostname: '127.0.0.1',
       port: active.bridgeConfig.port,
@@ -615,6 +643,8 @@ async function handleGeminiRequest(activeBridges: Map<string, gatewayRouter.Acti
     if (!res.headersSent) {
       const status = msg === 'PAYLOAD_TOO_LARGE' ? 413 : 500;
       gatewayRouter.sendJson(res, status, { error: { code: status, message: msg, status: 'INTERNAL' } });
+    } else if (!res.writableEnded) {
+      res.end();
     }
     return undefined;
   }

@@ -56,7 +56,7 @@ async function runTests() {
     const cipher = vault.encryptSecret('konoha-secret-token-1234');
     assert.ok(vault.isEncrypted(cipher));
     assert.strictEqual(vault.decryptSecret(cipher), 'konoha-secret-token-1234');
-    assert.strictEqual(vault.decryptSecret('enc:v1:invalid:tag:cipher'), '');
+    assert.throws(() => vault.decryptSecret('enc:v1:invalid:tag:cipher'), /Crypto vault key unavailable or corrupted/i);
 
     const statsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'src', 'db_stats.js'), dbPath], { encoding: 'utf8' });
     assert.strictEqual(statsCli.status, 0, statsCli.stderr);

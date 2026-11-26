@@ -560,6 +560,16 @@ function parseGateChoice(rawInput: unknown, rawRefinement: unknown = ''): Parsed
   return { action: 'custom', choice: 3, custom: true, refinement: str, raw: str };
 }
 
+function _recordGateSyncWarning(status: GateStatus, stage: string, err: unknown): void {
+  const msg = err instanceof Error ? err.message : String(err);
+  process.stderr.write(`[workflow_gates] ${stage} SDLC sync failed: ${msg}\n`);
+  const warnings = Array.isArray((status as Record<string, unknown>).gate_sync_warnings)
+    ? ((status as Record<string, unknown>).gate_sync_warnings as string[])
+    : [];
+  warnings.push(`${stage}: ${msg}`);
+  (status as Record<string, unknown>).gate_sync_warnings = warnings;
+}
+
 function applyGate1Choice(
   choiceObj: ParsedGateChoice | null | undefined,
   status: GateStatus,
@@ -585,7 +595,9 @@ function applyGate1Choice(
       contractStore.recordContract({
         task_id: rootTaskId, record_type: 'gate1_verdict', payload: { verdict: 'approved', choice: choiceObj.raw || '1. Compact and approve' }
       });
-    } catch (_) { /* best-effort update */ }
+    } catch (err) {
+      _recordGateSyncWarning(status, 'gate1_approve', err);
+    }
     saveWorkflowStatus(resolvedTaskDir, status);
     return {
       ok: true, status, nextPhase: 'execute', approved: true, compaction,
@@ -604,7 +616,9 @@ function applyGate1Choice(
     if (feedbackNotes) status.plan_refinement = feedbackNotes;
     try {
       sdlcManager.updateTask(rootTaskId, { status: 'pending_plan_approval', evidence: { gate1_verdict: 'rejected_for_regeneration', feedback: feedbackNotes, iteration: status.plan_rejected_count } });
-    } catch (_) { /* best-effort update */ }
+    } catch (err) {
+      _recordGateSyncWarning(status, 'gate1_reject', err);
+    }
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'plan', regenerated: true, feedback: feedbackNotes };
   }
@@ -639,7 +653,9 @@ function applyGate2Choice(
       contractStore.recordContract({
         task_id: rootId, record_type: 'gate2_verdict', payload: { verdict: 'signed_off', choice: choiceObj.raw || '1. Compact and approve' }
       });
-    } catch (_) { /* best-effort update */ }
+    } catch (err) {
+      _recordGateSyncWarning(status, 'gate2_approve', err);
+    }
     saveWorkflowStatus(resolvedTaskDir, status);
     cleanupTransientScratchFiles(resolvedTaskDir);
     return { ok: true, status, nextPhase: 'done', signed_off: true };
@@ -656,7 +672,9 @@ function applyGate2Choice(
     const outcome = handleAdvisorRemediation({ status, resolvedTaskDir, sdlcManager, reason: feedbackNotes });
     try {
       sdlcManager.updateTask(rootId, { status: 'remediating', evidence: { gate2_verdict: 'remediation_requested', feedback: feedbackNotes, cycle: status.remediation_cycles } });
-    } catch (_) { /* best-effort update */ }
+    } catch (err) {
+      _recordGateSyncWarning(status, 'gate2_remediate', err);
+    }
     saveWorkflowStatus(resolvedTaskDir, status);
     return { ok: true, status, nextPhase: 'execute', remediation: true, outcome };
   }

@@ -34,12 +34,7 @@ function asText(value: unknown, fallback = ''): string {
   return typeof value === 'string' ? value : String(value);
 }
 
-/**
- * Loads the persisted Telegram configuration row, decrypting credentials.
- */
-function getTelegramConfig(): TelegramConfigRecord {
-  const conn = dbModule.getConnection();
-  const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get();
+function _rowToTelegramConfig(row: Record<string, unknown> | undefined): TelegramConfigRecord {
   if (!row) {
     return {
       id: 1,
@@ -60,12 +55,25 @@ function getTelegramConfig(): TelegramConfigRecord {
     enabled: typeof row.enabled === 'number' ? row.enabled : Number(row.enabled ?? 0),
     mode: asText(row.mode, 'one_way'),
     transport: asText(row.transport, 'polling'),
-    bot_token: vault.decryptSecret(rawToken) || '',
+    bot_token: rawToken ? vault.decryptSecret(rawToken) : '',
     chat_id: asText(row.chat_id),
-    webhook_secret: vault.decryptSecret(rawSecret) || '',
+    webhook_secret: rawSecret ? vault.decryptSecret(rawSecret) : '',
     last_notified_at: typeof row.last_notified_at === 'string' ? row.last_notified_at : null,
     updated_at: asText(row.updated_at, new Date().toISOString())
   };
+}
+
+/**
+ * Loads the persisted Telegram configuration row, decrypting credentials.
+ */
+function getTelegramConfig(): TelegramConfigRecord {
+  const conn = dbModule.getConnection();
+  try {
+    const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get();
+    return _rowToTelegramConfig(row);
+  } finally {
+    conn.close();
+  }
 }
 
 /**
@@ -80,38 +88,49 @@ function saveTelegramConfig({
   webhook_secret
 }: SaveTelegramConfigInput = {}): TelegramConfigRecord {
   const conn = dbModule.getConnection();
-  const existing = getTelegramConfig();
-  const now = new Date().toISOString();
+  try {
+    const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get() as Record<string, unknown> | undefined;
+    const now = new Date().toISOString();
 
-  const newEnabled = enabled !== undefined ? (enabled ? 1 : 0) : existing.enabled;
-  const newMode = mode && ['one_way', 'two_way'].includes(mode) ? mode : existing.mode;
-  const newTransport = transport && ['polling'].includes(transport) ? transport : existing.transport;
-  const isMaskedToken = typeof bot_token === 'string' && bot_token.includes('...');
-  const newToken = bot_token !== undefined && !isMaskedToken ? asText(bot_token).trim() : existing.bot_token;
-  const newChatId = chat_id !== undefined ? asText(chat_id).trim() : existing.chat_id;
-  const isMaskedSecret = typeof webhook_secret === 'string' && webhook_secret.includes('***');
-  const newSecret = webhook_secret !== undefined && !isMaskedSecret
-    ? asText(webhook_secret).trim()
-    : existing.webhook_secret;
+    const newEnabled = enabled !== undefined ? (enabled ? 1 : 0) : Number(row?.enabled ?? 0);
+    const existingMode = asText(row?.mode, 'one_way');
+    const newMode = mode && ['one_way', 'two_way'].includes(mode) ? mode : existingMode;
+    const existingTransport = asText(row?.transport, 'polling');
+    const newTransport = transport && ['polling'].includes(transport) ? transport : existingTransport;
 
-  const encryptedToken = vault.encryptSecret(newToken);
-  const encryptedSecret = vault.encryptSecret(newSecret);
+    const existingRawToken = typeof row?.bot_token === 'string' ? row.bot_token : '';
+    const isMaskedToken = typeof bot_token === 'string' && bot_token.includes('...');
+    const encryptedToken = bot_token !== undefined && !isMaskedToken
+      ? vault.encryptSecret(asText(bot_token).trim())
+      : (existingRawToken && !vault.isEncrypted(existingRawToken) ? vault.encryptSecret(existingRawToken) : existingRawToken);
 
-  conn.prepare(`
-    INSERT INTO telegram_config (
-      id, enabled, mode, transport, bot_token, chat_id, webhook_secret, updated_at
-    ) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(id) DO UPDATE SET
-      enabled = excluded.enabled,
-      mode = excluded.mode,
-      transport = excluded.transport,
-      bot_token = excluded.bot_token,
-      chat_id = excluded.chat_id,
-      webhook_secret = excluded.webhook_secret,
-      updated_at = excluded.updated_at
-  `).run(newEnabled, newMode, newTransport, encryptedToken, newChatId, encryptedSecret, now);
+    const newChatId = chat_id !== undefined ? asText(chat_id).trim() : asText(row?.chat_id);
 
-  return getTelegramConfig();
+    const existingRawSecret = typeof row?.webhook_secret === 'string' ? row.webhook_secret : '';
+    const isMaskedSecret = typeof webhook_secret === 'string' && webhook_secret.includes('***');
+    const encryptedSecret = webhook_secret !== undefined && !isMaskedSecret
+      ? vault.encryptSecret(asText(webhook_secret).trim())
+      : (existingRawSecret && !vault.isEncrypted(existingRawSecret) ? vault.encryptSecret(existingRawSecret) : existingRawSecret);
+
+    conn.prepare(`
+      INSERT INTO telegram_config (
+        id, enabled, mode, transport, bot_token, chat_id, webhook_secret, updated_at
+      ) VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        enabled = excluded.enabled,
+        mode = excluded.mode,
+        transport = excluded.transport,
+        bot_token = excluded.bot_token,
+        chat_id = excluded.chat_id,
+        webhook_secret = excluded.webhook_secret,
+        updated_at = excluded.updated_at
+    `).run(newEnabled, newMode, newTransport, encryptedToken, newChatId, encryptedSecret, now);
+
+    const savedRow = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get();
+    return _rowToTelegramConfig(savedRow);
+  } finally {
+    conn.close();
+  }
 }
 
 /**
@@ -119,13 +138,18 @@ function saveTelegramConfig({
  */
 function setTelegramEnabled(enabled: boolean): TelegramConfigRecord {
   const conn = dbModule.getConnection();
-  const now = new Date().toISOString();
-  conn.prepare(`
-    UPDATE telegram_config
-    SET enabled = ?, updated_at = ?
-    WHERE id = 1
-  `).run(enabled ? 1 : 0, now);
-  return getTelegramConfig();
+  try {
+    const now = new Date().toISOString();
+    conn.prepare(`
+      UPDATE telegram_config
+      SET enabled = ?, updated_at = ?
+      WHERE id = 1
+    `).run(enabled ? 1 : 0, now);
+    const row = conn.prepare('SELECT * FROM telegram_config WHERE id = 1').get();
+    return _rowToTelegramConfig(row);
+  } finally {
+    conn.close();
+  }
 }
 
 /**
@@ -133,12 +157,16 @@ function setTelegramEnabled(enabled: boolean): TelegramConfigRecord {
  */
 function recordLastNotified(): void {
   const conn = dbModule.getConnection();
-  const now = new Date().toISOString();
-  conn.prepare(`
-    UPDATE telegram_config
-    SET last_notified_at = ?
-    WHERE id = 1
-  `).run(now);
+  try {
+    const now = new Date().toISOString();
+    conn.prepare(`
+      UPDATE telegram_config
+      SET last_notified_at = ?
+      WHERE id = 1
+    `).run(now);
+  } finally {
+    conn.close();
+  }
 }
 
 export = {

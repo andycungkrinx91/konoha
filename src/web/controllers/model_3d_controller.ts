@@ -131,18 +131,22 @@ function _broadcastJobEvent(jobId: string, eventData: AnyRec): void {
 async function _handleGetSetupStatus(res: ServerResponse): Promise<unknown> {
   try {
     const conn = getConnection();
-    const hardware = detectComputeHardware();
-    const toolchain = getToolchainStatus();
-    const liveSession = getLiveBlenderStatus();
-    const telemetry = get3DTokenTelemetry(conn, 'all');
+    try {
+      const hardware = detectComputeHardware();
+      const toolchain = getToolchainStatus();
+      const liveSession = getLiveBlenderStatus();
+      const telemetry = get3DTokenTelemetry(conn, 'all');
 
-    return sendJson(res, 200, {
-      success: true,
-      hardware,
-      toolchain,
-      live_session: liveSession,
-      telemetry
-    });
+      return sendJson(res, 200, {
+        success: true,
+        hardware,
+        toolchain,
+        live_session: liveSession,
+        telemetry
+      });
+    } finally {
+      conn.close();
+    }
   } catch (err) {
     return sendSafeError(res, err, 'model3d#fail');
   }
@@ -450,7 +454,12 @@ async function _handleGenerate(req: IncomingMessage & { _res?: ServerResponse | 
 
 function _handleJobStream(req: IncomingMessage, res: ServerResponse, jobId: string): unknown {
   const conn = getConnection();
-  const job = getJobById(conn, jobId);
+  let job: unknown;
+  try {
+    job = getJobById(conn, jobId);
+  } finally {
+    conn.close();
+  }
 
   res.writeHead(200, {
     'Content-Type': 'text/event-stream; charset=utf-8',
@@ -467,22 +476,26 @@ function _handleJobStream(req: IncomingMessage, res: ServerResponse, jobId: stri
 function _handleListJobs(res: ServerResponse, parsedUrl: URL): unknown {
   try {
     const conn = getConnection();
-    const limit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
-    const offset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
+    try {
+      const limit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
+      const offset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
 
-    const rows = conn.prepare(`
-      SELECT job_id, source_mode, status, prompt, profile, quality_preset,
-             requested_compute_mode, effective_compute_mode, model_used,
-             domain_archetype, input_tokens, output_tokens, total_tokens,
-             est_cost_usd, created_at, completed_at
-      FROM generation_jobs
-      ORDER BY created_at DESC
-      LIMIT ? OFFSET ?
-    `).all(limit, offset);
+      const rows = conn.prepare(`
+        SELECT job_id, source_mode, status, prompt, profile, quality_preset,
+               requested_compute_mode, effective_compute_mode, model_used,
+               domain_archetype, input_tokens, output_tokens, total_tokens,
+               est_cost_usd, created_at, completed_at
+        FROM generation_jobs
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+      `).all(limit, offset);
 
-    const total = (conn.prepare('SELECT COUNT(*) as count FROM generation_jobs').get() as { count: number }).count;
+      const total = (conn.prepare('SELECT COUNT(*) as count FROM generation_jobs').get() as { count: number }).count;
 
-    return sendJson(res, 200, { success: true, jobs: rows, total, limit, offset });
+      return sendJson(res, 200, { success: true, jobs: rows, total, limit, offset });
+    } finally {
+      conn.close();
+    }
   } catch (err) {
     return sendSafeError(res, err, 'model3d#fail');
   }
@@ -491,11 +504,15 @@ function _handleListJobs(res: ServerResponse, parsedUrl: URL): unknown {
 function _handleGetJob(res: ServerResponse, jobId: string): unknown {
   try {
     const conn = getConnection();
-    const job = getJobById(conn, jobId);
-    if (!job) {
-      return sendJson(res, 404, { success: false, error: `Job '${jobId}' not found` });
+    try {
+      const job = getJobById(conn, jobId);
+      if (!job) {
+        return sendJson(res, 404, { success: false, error: `Job '${jobId}' not found` });
+      }
+      return sendJson(res, 200, { success: true, job });
+    } finally {
+      conn.close();
     }
-    return sendJson(res, 200, { success: true, job });
   } catch (err) {
     return sendSafeError(res, err, 'model3d#fail');
   }
@@ -504,25 +521,29 @@ function _handleGetJob(res: ServerResponse, jobId: string): unknown {
 function _handleListAssets(res: ServerResponse, parsedUrl: URL): unknown {
   try {
     const conn = getConnection();
-    const limit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
-    const offset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
+    try {
+      const limit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
+      const offset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
 
-    const rows = conn.prepare(`
-      SELECT asset_id, job_id, display_name, source_mode, profile, quality_preset,
-             domain_archetype, refinement_backend, effective_compute_mode,
-             model_used, vertex_count, triangle_count, is_watertight_manifold,
-             pre_blender_score, final_score, output_width, output_height,
-             output_aspect_ratio, output_orientation,
-             input_tokens, output_tokens, total_tokens,
-             est_cost_usd, asset_status, created_at
-      FROM assets
-      ORDER BY created_at DESC
-      LIMIT ? OFFSET ?
-    `).all(limit, offset);
+      const rows = conn.prepare(`
+        SELECT asset_id, job_id, display_name, source_mode, profile, quality_preset,
+               domain_archetype, refinement_backend, effective_compute_mode,
+               model_used, vertex_count, triangle_count, is_watertight_manifold,
+               pre_blender_score, final_score, output_width, output_height,
+               output_aspect_ratio, output_orientation,
+               input_tokens, output_tokens, total_tokens,
+               est_cost_usd, asset_status, created_at
+        FROM assets
+        ORDER BY created_at DESC
+        LIMIT ? OFFSET ?
+      `).all(limit, offset);
 
-    const total = (conn.prepare('SELECT COUNT(*) as count FROM assets').get() as { count: number }).count;
+      const total = (conn.prepare('SELECT COUNT(*) as count FROM assets').get() as { count: number }).count;
 
-    return sendJson(res, 200, { success: true, assets: rows, total, limit, offset });
+      return sendJson(res, 200, { success: true, assets: rows, total, limit, offset });
+    } finally {
+      conn.close();
+    }
   } catch (err) {
     return sendSafeError(res, err, 'model3d#fail');
   }
@@ -531,11 +552,15 @@ function _handleListAssets(res: ServerResponse, parsedUrl: URL): unknown {
 function _handleGetAsset(res: ServerResponse, assetId: string): unknown {
   try {
     const conn = getConnection();
-    const asset = getAssetById(conn, assetId);
-    if (!asset) {
-      return sendJson(res, 404, { success: false, error: `Asset '${assetId}' not found` });
+    try {
+      const asset = getAssetById(conn, assetId);
+      if (!asset) {
+        return sendJson(res, 404, { success: false, error: `Asset '${assetId}' not found` });
+      }
+      return sendJson(res, 200, { success: true, asset });
+    } finally {
+      conn.close();
     }
-    return sendJson(res, 200, { success: true, asset });
   } catch (err) {
     return sendSafeError(res, err, 'model3d#fail');
   }
@@ -544,14 +569,18 @@ function _handleGetAsset(res: ServerResponse, assetId: string): unknown {
 function _handleGetTelemetry(res: ServerResponse, parsedUrl: URL): unknown {
   try {
     const conn = getConnection();
-    const period = parsedUrl.searchParams.get('period') || 'today';
-    const telemetry = get3DTokenTelemetry(conn, period);
+    try {
+      const period = parsedUrl.searchParams.get('period') || 'today';
+      const telemetry = get3DTokenTelemetry(conn, period);
 
-    return sendJson(res, 200, {
-      success: true,
-      period,
-      ...telemetry
-    });
+      return sendJson(res, 200, {
+        success: true,
+        period,
+        ...telemetry
+      });
+    } finally {
+      conn.close();
+    }
   } catch (err) {
     return sendSafeError(res, err, 'model3d#fail');
   }

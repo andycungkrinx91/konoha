@@ -254,6 +254,9 @@ class LspClient {
     child.on('error', (err) => {
       this._rejectAllPending(new Error(`LSP_PROCESS_ERROR: ${err.message}`));
     });
+    child.stdin?.on('error', (err) => {
+      this._rejectAllPending(new Error(`LSP_STDIN_ERROR: ${err.message}`));
+    });
     child.on('exit', (code, signal) => {
       this._exitCode = code !== null ? code : signal;
       this.initialized = false;

@@ -63,10 +63,14 @@ function _getDbSkills(): string[] {
       return __cachedDbSkills;
     }
     const conn = dbMod.getDb(dbPath);
-    const rows = conn.prepare('SELECT DISTINCT name FROM skills').all() as Array<{ name?: unknown }>;
-    __cachedDbSkills = rows.map((r) => String(r.name));
-    __cachedDbSkillsTs = ts;
-    return __cachedDbSkills;
+    try {
+      const rows = conn.prepare('SELECT DISTINCT name FROM skills').all() as Array<{ name?: unknown }>;
+      __cachedDbSkills = rows.map((r) => String(r.name));
+      __cachedDbSkillsTs = ts;
+      return __cachedDbSkills;
+    } finally {
+      try { conn.close(); } catch (_) { /* already closed */ }
+    }
   } catch (_) { /* intentional best-effort fallback */ }
   return [];
 }

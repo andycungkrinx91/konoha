@@ -45,10 +45,6 @@ interface ControllersCommonMod {
   MAX_BODY_BYTES: number;
 }
 
-interface SwallowedErrorMod {
-  swallow: (err: unknown, where: string) => void;
-}
-
 interface ToolDispatchMod {
   executeTool: (name: string, args: Record<string, unknown>) => Promise<string>;
 }
@@ -108,24 +104,43 @@ async function readBody(
   maxBytes: number = MAX_BODY_BYTES
 ): Promise<VerdictBody | null> {
   const targetRes = res || req._res || null;
-  return new Promise((resolve) => {
+  const { BodyParseError } = require('./safety') as { BodyParseError: new (m: string, c?: number) => Error };
+  return new Promise((resolve, reject) => {
     let raw = '';
+    let settled = false;
     const state: ChunkState = { bytesCount: 0, destroyed: false, maxBytes };
+    const settleResolve = (val: VerdictBody | null): void => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const settleReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', (chunk) => {
       // The HMAC is verified only after the whole body is read, so an unbounded buffer
       // here lets an unauthenticated caller exhaust memory before the check runs.
       if (handleChunkLimit(chunk, state, targetRes, req)) raw += chunk;
     });
     req.on('end', () => {
-      if (state.destroyed) return resolve(null);
-      try { resolve(raw ? JSON.parse(raw) as VerdictBody : {}); } catch (err) {
-        (require('../../swallowed_error') as SwallowedErrorMod).swallow(err, 'hitl_controller#readBody');
-        resolve({});
+      if (state.destroyed) return settleResolve(null);
+      if (!raw) return settleResolve({});
+      try {
+        settleResolve(JSON.parse(raw) as VerdictBody);
+      } catch (err) {
+        settleReject(new BodyParseError(err instanceof Error ? err.message : 'Invalid JSON body', 400));
       }
     });
     req.on('error', (err) => {
-      (require('../../swallowed_error') as SwallowedErrorMod).swallow(err, 'hitl_controller#readBodyError');
-      resolve(null);
+      settleReject(err);
+    });
+    req.on('close', () => {
+      if (!settled) {
+        if (state.destroyed) settleResolve(null);
+        else settleReject(new BodyParseError('Request aborted before body completed', 400));
+      }
     });
   });
 }
@@ -200,7 +215,13 @@ async function handleHitlRoutes(
   }
 
   if (pathname === VERDICT_ENDPOINT && method === 'POST') {
-    const body = await readBody(req, res);
+    let body: VerdictBody | null;
+    try {
+      body = await readBody(req, res);
+    } catch (err) {
+      sendSafeError(res, err, 'hitl#readBody');
+      return true;
+    }
     // null means the streaming byte cap fired; the 413 is already written.
     if (!body) return true;
     const taskDir = resolveTaskDir(body.task_dir);

@@ -257,19 +257,33 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
   return tasks;
 }
 
-function _tryMergeActiveParallelGroup(status: ExecuteStatus): unknown {
-  if (!status.active_parallel_group) return;
+function _tryMergeActiveParallelGroup(status: ExecuteStatus): { ok: boolean; error?: string } {
+  if (!status.active_parallel_group) return { ok: true };
+  const groupName = status.active_parallel_group;
   try {
-    const mergeBack = worktree.mergeBackParallelGroup({ status, groupName: status.active_parallel_group });
-    if (!mergeBack || !mergeBack.ok) return;
-    (status.tasks || []).filter(t => t.parallel_group === status.active_parallel_group).forEach(t => { t.worktree_merged = true; });
+    const mergeBack = worktree.mergeBackParallelGroup({ status, groupName });
+    if (!mergeBack || !mergeBack.ok) {
+      const reason = (mergeBack && 'reason' in mergeBack && mergeBack.reason)
+        ? String(mergeBack.reason)
+        : `Failed to merge parallel worktree group '${groupName}'`;
+      (status as Record<string, unknown>).last_group_merge_error = reason;
+      return { ok: false, error: reason };
+    }
+    (status.tasks || []).filter(t => t.parallel_group === groupName).forEach(t => { t.worktree_merged = true; });
     status.last_group_merge = {
       group: mergeBack.group,
       results: (mergeBack.results || []).map((r: { task_id?: unknown; merged?: unknown; reason?: unknown } | string) => (typeof r === 'string' ? { task_id: r, merged: false, reason: null } : { task_id: r.task_id, merged: r.merged, reason: r.reason }))
     };
+    delete (status as Record<string, unknown>).last_group_merge_error;
     status.active_parallel_group = null;
     status.active_parallel_group_order = null;
-  } catch (_) { /* best effort merge-back */ }
+    return { ok: true };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    (status as Record<string, unknown>).last_group_merge_error = msg;
+    process.stderr.write(`[workflow execute] worktree merge-back error (${groupName}): ${msg}\n`);
+    return { ok: false, error: msg };
+  }
 }
 
 function _runMandatoryAkatsukiPreReview(status: ExecuteStatus, state: ExecuteState, taskDir: string): unknown {
@@ -296,7 +310,10 @@ function _runMandatoryAkatsukiPreReview(status: ExecuteStatus, state: ExecuteSta
 function advancePostExecutionPhase(status: ExecuteStatus, state: ExecuteState, allCompleted: boolean, taskDir: string): void {
   const defaultReport = 'Documentation synthesized according to Tokubetsu-Jonin engineering standard.';
   if (allCompleted) {
-    _tryMergeActiveParallelGroup(status);
+    const mergeOutcome = _tryMergeActiveParallelGroup(status);
+    if (!mergeOutcome.ok) {
+      throw new Error(mergeOutcome.error || 'Parallel worktree merge-back failed');
+    }
     const isRemediating = status.slop_cycles && status.slop_cycles > 0;
     const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
     if (isRemediating || isDirectSubagent || status.report || state.report) {
@@ -376,7 +393,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
 
   const nextNode = spawnPending
     ? '__end__'
-    : (outputPayload.phase === 'document' ? 'node_dispatch' : 'node_review');
+    : (executionError ? 'node_error' : (outputPayload.phase === 'document' ? 'node_dispatch' : 'node_review'));
   return finalizeNodeResult(state, outputPayload, nextNode, {
     resumeNode: spawnPending ? 'node_execute' : undefined,
     source: {

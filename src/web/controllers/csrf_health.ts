@@ -103,14 +103,23 @@ function _handleCsrfAndHealth(
     }
     let skillsCount = 0;
     let agentsCount = 0;
+    let dbError: string | null = null;
+    let conn: ReturnType<typeof db.getConnection> | null = null;
     try {
-      const conn = db.getConnection(null, false);
+      conn = db.getConnection(null, false);
       skillsCount = conn.prepare('SELECT COUNT(*) as c FROM skills').get().c;
       agentsCount = conn.prepare('SELECT COUNT(*) as c FROM agents').get().c;
-      conn.close();
-    } catch (_) { /* intentional best-effort fallback */ }
-    return sendJson(res, 200, {
-      status: 'healthy',
+    } catch (err) {
+      dbError = err instanceof Error ? err.message : String(err);
+      require('../../swallowed_error').swallow(err, 'csrf_health#healthDb', { fatal: true });
+    } finally {
+      if (conn) {
+        try { conn.close(); } catch (closeErr) { require('../../swallowed_error').swallow(closeErr, 'csrf_health#close'); }
+      }
+    }
+    return sendJson(res, dbError ? 503 : 200, {
+      status: dbError ? 'degraded' : 'healthy',
+      ...(dbError ? { db_error: 'Database unavailable' } : {}),
       version: String(ctx.SERVER_VERSION || _resolveFallbackServerVersion()).replace(/^v+/, ''),
       uptime: Math.round(process.uptime()),
       port: ctx.PORT,

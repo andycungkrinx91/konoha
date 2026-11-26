@@ -264,7 +264,8 @@ export function pipeWithModelRewrite(
   forwardRes.on('error', (err: Error) => {
     if (!res.headersSent) {
       sendJson(res, 502, { error: { message: `Upstream bridge stream error: ${err.message}`, type: 'gateway_error' } });
+      return;
     }
-    res.end();
+    if (!res.writableEnded) res.end();
   });
 }

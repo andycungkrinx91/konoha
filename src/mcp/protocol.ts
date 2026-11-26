@@ -20,7 +20,7 @@ const { detectActiveClient } = require('./client_detection') as typeof import('.
 const { autoMigrateProjectSkills } = require('./skills') as typeof import('./skills');
 interface ToolDispatchBoundary {
   executeTool(toolName: string, args: Record<string, unknown>): Promise<string>;
-  validateManifestArguments(toolName: string, args: Record<string, unknown>): Record<string, unknown>;
+  validateManifestArguments(toolName: string, args: unknown): unknown;
   readonly WORKFLOW_GRAPH_TOOLS: readonly string[];
 }
 // tool_dispatch.ts declares its surface via `module.exports`, which leaves no
@@ -134,17 +134,19 @@ function _handleInitialize(p: AnyRec, rid: unknown): AnyRec {
   };
 }
 
-function _normalizeToolArgs(rawArgs: unknown, toolName: string): AnyRec {
+function _normalizeToolArgs(rawArgs: unknown, toolName: string): unknown {
   const args = rawArgs ?? {};
-  if (typeof args !== 'string') return args as AnyRec;
+  if (typeof args !== 'string') return args;
+  const trimmed = args.trim();
+  if (!trimmed) return {};
   try {
-    return JSON.parse(args);
+    return JSON.parse(trimmed);
   } catch (_) {
     const AGENT_DELEGATION_TOOLS = ['genin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'sannin', 'akatsuki', 'yamanaka'];
     if (AGENT_DELEGATION_TOOLS.includes(toolName)) {
-      return { task: args.trim() };
+      return { task: trimmed };
     }
-    return {};
+    return args;
   }
 }
 
@@ -171,7 +173,7 @@ async function _handleToolsCall(p: AnyRec, rid: unknown): Promise<AnyRec> {
 
   let resultText: string;
   try {
-    resultText = await executeTool(toolName, args);
+    resultText = await executeTool(toolName, (args || {}) as Record<string, unknown>);
   } catch (e) {
     return {
       jsonrpc: '2.0',
@@ -185,9 +187,13 @@ async function _handleToolsCall(p: AnyRec, rid: unknown): Promise<AnyRec> {
 
   let isError = false;
   try {
-    const parsed = JSON.parse(resultText);
-    isError = typeof parsed === 'object' && parsed !== null && 'error' in parsed;
-  } catch (_) { /* ignore */ }
+    const parsed = JSON.parse(resultText) as { error?: unknown; status?: unknown; ok?: unknown } | null;
+    isError = Boolean(
+      typeof parsed === 'object' &&
+      parsed !== null &&
+      (Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false)
+    );
+  } catch (_) { /* non-JSON output */ }
 
   return {
     jsonrpc: '2.0',

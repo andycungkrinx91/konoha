@@ -287,8 +287,10 @@ function _checkSdlcTasksComplete(taskDir: string, status: WorkflowStatusLike, ta
       }
     }
     return true;
-  } catch (_) {
-    return true;
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'workflow_dispatch#checkSdlcTasksComplete', { fatal: true });
+    status.sdlc_task_check_error = err instanceof Error ? err.message : String(err);
+    return false;
   }
 }
 
@@ -307,7 +309,10 @@ function _syncTaskSdlcStatus(taskDir: string, status: WorkflowStatusLike, tasks:
       });
       sdlcManager.recordSlopResult(t.id, slopGate, status.slop_cycles || 0);
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'workflow_dispatch#syncTaskSdlcStatus');
+    status.sdlc_sync_error = err instanceof Error ? err.message : String(err);
+  }
 }
 
 function _verifyTaskCoverage(tasks: WorkflowTaskLike[], verifiedTasks: Set<string>, aiSlopPass: boolean, advisorPass: boolean): boolean {
@@ -351,7 +356,10 @@ function _evaluateReviewFile(taskDir: string, status: WorkflowStatusLike, tasks:
       const slopGate = sdlcManager.evaluateAntiSlopDeliveryGate(review);
       status.slop_result = slopGate;
       _syncTaskSdlcStatus(taskDir, status, tasks, slopGate);
-    } catch (_) { /* intentional best-effort fallback */ }
+    } catch (err) {
+      require('../swallowed_error').swallow(err, 'workflow_dispatch#evaluateAntiSlopDeliveryGate');
+      status.slop_sync_error = err instanceof Error ? err.message : String(err);
+    }
 
     const tasksMatch = _verifyTaskCoverage(tasks, verifiedTasks, aiSlopPass, advisorPass);
     const sdlcTasksComplete = _checkSdlcTasksComplete(taskDir, status, tasks);
@@ -362,7 +370,9 @@ function _evaluateReviewFile(taskDir: string, status: WorkflowStatusLike, tasks:
       sdlcTasksComplete && securityVerified && rollbackVerified && confidencePass &&
       aiSlopPass && categoriesPass && akatsukiGatePass
     );
-  } catch (_) {
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'workflow_dispatch#evaluateReviewFile', { fatal: true });
+    status.review_evaluation_error = err instanceof Error ? err.message : String(err);
     return false;
   }
 }

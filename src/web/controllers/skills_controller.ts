@@ -47,6 +47,15 @@ function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+function _decodeSkillParam(res: ServerResponse, raw: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch (_) {
+    sendJson(res, 400, { error: 'Malformed URL parameter' });
+    return null;
+  }
+}
+
 async function _handleVectorRoutes(
   res: ServerResponse,
   pathname: string,
@@ -57,10 +66,16 @@ async function _handleVectorRoutes(
   if (method === 'GET' && pathname === '/api/v1/vectors/stats') {
     try {
       const conn = db.getConnection(null, false);
-      const totalChunks = (conn.prepare('SELECT count(*) as c FROM skill_chunks').get() as { c?: number } | undefined)?.c ?? 0;
-      const totalEmbedded = (conn.prepare('SELECT count(*) as c FROM skill_chunks WHERE embedding IS NOT NULL').get() as { c?: number } | undefined)?.c ?? 0;
-      const skillsCount = (conn.prepare('SELECT count(DISTINCT skill_name) as c FROM skill_chunks').get() as { c?: number } | undefined)?.c ?? 0;
-      conn.close();
+      let totalChunks = 0;
+      let totalEmbedded = 0;
+      let skillsCount = 0;
+      try {
+        totalChunks = (conn.prepare('SELECT count(*) as c FROM skill_chunks').get() as { c?: number } | undefined)?.c ?? 0;
+        totalEmbedded = (conn.prepare('SELECT count(*) as c FROM skill_chunks WHERE embedding IS NOT NULL').get() as { c?: number } | undefined)?.c ?? 0;
+        skillsCount = (conn.prepare('SELECT count(DISTINCT skill_name) as c FROM skill_chunks').get() as { c?: number } | undefined)?.c ?? 0;
+      } finally {
+        conn.close();
+      }
       return sendJson(res, 200, {
         model: 'IBM Granite Multilingual (384-dim)',
         dimension: 384,
@@ -230,20 +245,35 @@ async function _handleCreateSkill(req: IncomingMessage, res: ServerResponse, bro
 
     const migrate = require('../../migrate') as typeof import('../../migrate');
     const conn = db.getConnection(null, false);
-    const migrated = migrate.migrateSkill(conn, name, false, path.dirname(targetDir));
-    conn.close();
+    let migrated = 0;
+    try {
+      migrated = migrate.migrateSkill(conn, name, false, path.dirname(targetDir));
+    } finally {
+      conn.close();
+    }
 
     let embedded = false;
+    let embedError: string | null = null;
     const embedAgent = String(body.embed_agent || body.embedAgent || '').trim();
     if (embedAgent) {
       try {
         const skillManager = require('../../skill_manager') as typeof import('../../skill_manager');
         embedded = skillManager.embedSkillInAgent(name, embedAgent);
-      } catch (_) { /* ignore */ }
+      } catch (embedErr) {
+        embedError = errMessage(embedErr);
+        process.stderr.write(`[skills_controller] embedSkillInAgent(${name}, ${embedAgent}) failed: ${embedError}\n`);
+      }
     }
 
     broadcastEvent('skills_updated', { action: 'create', name });
-    return sendJson(res, 201, { ok: true, name, file_path: targetFile, migrated: migrated > 0, embedded_in: embedded ? embedAgent : null });
+    return sendJson(res, 201, {
+      ok: true,
+      name,
+      file_path: targetFile,
+      migrated: migrated > 0,
+      embedded_in: embedded ? embedAgent : null,
+      ...(embedError ? { embed_error: embedError } : {})
+    });
   } catch (err) {
     return sendSafeError(res, err, 'skills#fail');
   }
@@ -257,7 +287,8 @@ async function _handleEmbedSkillInAgent(
 ): Promise<true> {
   try {
     const isEmbed = pathname.endsWith('/embed');
-    const skillName = decodeURIComponent(pathname.split('/')[4]);
+    const skillName = _decodeSkillParam(res, pathname.split('/')[4] || '');
+    if (skillName === null) return true;
     const body = await parseBody(req);
     const agentName = String(body.agent || body.agent_name || '').trim();
     if (!agentName) return sendJson(res, 400, { error: 'Agent name is required' });
@@ -272,41 +303,38 @@ async function _handleEmbedSkillInAgent(
 }
 
 function _parseSkillChunks(conn: Database, skillName: string): ParsedSkillChunk[] {
-  try {
-    const chunkRows = conn.prepare('SELECT id, chunk_index, chunk_text, embedding FROM skill_chunks WHERE skill_name = ? ORDER BY chunk_index ASC').all(skillName);
-    return chunkRows.map((c) => {
-      let vectorSample: number[] = [];
-      const emb = Buffer.isBuffer(c.embedding) ? c.embedding : null;
-      if (emb && emb.length >= 20) {
-        const f32 = new Float32Array(emb.buffer, emb.byteOffset, Math.min(8, Math.floor(emb.byteLength / 4)));
-        vectorSample = Array.from(f32).map((v) => Number(v.toFixed(4)));
-      }
-      return {
-        id: c.id,
-        chunk_index: c.chunk_index,
-        chunk_text: c.chunk_text,
-        has_embedding: Boolean(emb),
-        embedding_dim: emb ? Math.floor(emb.byteLength / 4) : 0,
-        vector_sample: vectorSample
-      };
-    });
-  } catch (_) {
-    return [];
-  }
+  const chunkRows = conn.prepare('SELECT id, chunk_index, chunk_text, embedding FROM skill_chunks WHERE skill_name = ? ORDER BY chunk_index ASC').all(skillName);
+  return chunkRows.map((c) => {
+    let vectorSample: number[] = [];
+    const emb = Buffer.isBuffer(c.embedding) ? c.embedding : null;
+    if (emb && emb.length >= 20) {
+      const f32 = new Float32Array(emb.buffer, emb.byteOffset, Math.min(8, Math.floor(emb.byteLength / 4)));
+      vectorSample = Array.from(f32).map((v) => Number(v.toFixed(4)));
+    }
+    return {
+      id: c.id,
+      chunk_index: c.chunk_index,
+      chunk_text: c.chunk_text,
+      has_embedding: Boolean(emb),
+      embedding_dim: emb ? Math.floor(emb.byteLength / 4) : 0,
+      vector_sample: vectorSample
+    };
+  });
 }
 
 function _handleGetSingleSkill(res: ServerResponse, pathname: string): true {
-  const skillName = decodeURIComponent(pathname.slice('/api/v1/skills/'.length));
+  const skillName = _decodeSkillParam(res, pathname.slice('/api/v1/skills/'.length));
+  if (skillName === null) return true;
   try {
     const conn = db.getConnection(null, false);
-    const skill = conn.prepare('SELECT * FROM skills WHERE name = ?').get(skillName);
-    if (!skill) {
+    try {
+      const skill = conn.prepare('SELECT * FROM skills WHERE name = ?').get(skillName);
+      if (!skill) return sendJson(res, 404, { error: 'Skill not found' });
+      const chunks = _parseSkillChunks(conn, skillName);
+      return sendJson(res, 200, { ...skill, chunks, chunks_count: chunks.length });
+    } finally {
       conn.close();
-      return sendJson(res, 404, { error: 'Skill not found' });
     }
-    const chunks = _parseSkillChunks(conn, skillName);
-    conn.close();
-    return sendJson(res, 200, { ...skill, chunks, chunks_count: chunks.length });
   } catch (err) {
     return sendSafeError(res, err, 'skills#fail');
   }
@@ -314,15 +342,23 @@ function _handleGetSingleSkill(res: ServerResponse, pathname: string): true {
 
 function _handleDeleteSingleSkill(res: ServerResponse, pathname: string, broadcastEvent: BroadcastEventFn): true {
   try {
-    const skillName = decodeURIComponent(pathname.slice('/api/v1/skills/'.length));
+    const skillName = _decodeSkillParam(res, pathname.slice('/api/v1/skills/'.length));
+    if (skillName === null) return true;
     const skillManager = require('../../skill_manager') as typeof import('../../skill_manager');
-    try { skillManager.removeSkill(skillName); } catch (_) { /* ignore */ }
+    try {
+      skillManager.removeSkill(skillName);
+    } catch (rmErr) {
+      process.stderr.write(`[skills_controller] removeSkill(${skillName}) failed: ${errMessage(rmErr)}\n`);
+    }
     const projectDir = _skillDirFor(skillName);
     if (projectDir) fs.rmSync(projectDir, { recursive: true, force: true });
     const conn = db.getConnection(null, false);
-    conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(skillName);
-    conn.prepare('DELETE FROM skills WHERE name = ? OR skill_name = ?').run(skillName, skillName);
-    conn.close();
+    try {
+      conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(skillName);
+      conn.prepare('DELETE FROM skills WHERE name = ? OR skill_name = ?').run(skillName, skillName);
+    } finally {
+      conn.close();
+    }
     broadcastEvent('skills_updated', { action: 'delete', name: skillName });
     return sendJson(res, 200, { ok: true, name: skillName });
   } catch (err) {
@@ -466,7 +502,7 @@ async function _handlePersonaRoutes(
   }
   if (method === 'POST' && pathname === '/api/v1/persona/prune') {
     try {
-      const body = await parseBody(req).catch(() => ({} as Record<string, unknown>));
+      const body = await parseBody(req);
       const resPrune = personaMemory.pruneMemories(body);
       broadcastEvent('persona_updated', { action: 'prune', ...resPrune });
       return sendJson(res, 200, { ok: true, ...resPrune });
@@ -603,7 +639,7 @@ async function _handleProjectRoutes(
   }
   if (method === 'POST' && ((pathname.startsWith('/api/v1/projects/') && pathname.endsWith('/prune')) || pathname === '/api/v1/projects/prune')) {
     try {
-      const body = await parseBody(req).catch(() => ({} as Record<string, unknown>));
+      const body = await parseBody(req);
       const parts = pathname.split('/');
       const projectHash = (pathname !== '/api/v1/projects/prune') ? parts[4] : String(body.projectHash || body.projectPath || process.cwd());
       const result = personaMemory.pruneProjectMemories(projectHash, body);

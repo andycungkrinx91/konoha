@@ -168,9 +168,13 @@ class Database {
     this.name = filename;
     this.readonly = readOnly;
     this.memory = filename === ':memory:';
-    const timeout = typeof options.timeout === 'number' && Number.isInteger(options.timeout)
-      ? options.timeout
-      : DEFAULT_BUSY_TIMEOUT_MS;
+    let timeout = DEFAULT_BUSY_TIMEOUT_MS;
+    if (options.timeout !== undefined) {
+      if (typeof options.timeout !== 'number' || !Number.isInteger(options.timeout) || options.timeout < 0) {
+        throw new RangeError(`Invalid SQLite busy timeout: ${String(options.timeout)}`);
+      }
+      timeout = options.timeout;
+    }
     this._execSql(`PRAGMA busy_timeout = ${timeout}`);
     this._execSql('PRAGMA foreign_keys = ON');
   }
@@ -221,7 +225,11 @@ class Database {
       return result;
     } catch (err) {
       if (this._db.isTransaction) {
-        this._execSql(nested ? `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}` : 'ROLLBACK');
+        try {
+          this._execSql(nested ? `ROLLBACK TO ${savepoint}; RELEASE ${savepoint}` : 'ROLLBACK');
+        } catch (rollbackErr) {
+          process.stderr.write(`[sqlite_driver] Rollback failed after transaction error: ${rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr)}\n`);
+        }
       }
       throw err;
     } finally {

@@ -286,26 +286,35 @@ function backupDatabase(
     try { fs.chmodSync(destDir, 0o700); } catch (_) { /* ignore chmod error */ }
   }
 
-  if (fs.existsSync(dest)) {
-    if (overwrite) {
-      fs.unlinkSync(dest);
-    } else {
-      throw new Error(`Backup target file already exists: ${dest}`);
-    }
+  if (fs.existsSync(dest) && !overwrite) {
+    throw new Error(`Backup target file already exists: ${dest}`);
   }
 
+  const tempDest = path.join(
+    destDir,
+    `.konoha_backup_tmp_${process.pid}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}.db`
+  );
   const conn = getConnection(src, false);
   try {
-    conn.prepare('VACUUM INTO ?').run(dest);
-    try { fs.chmodSync(dest, 0o600); } catch (_) { /* ignore chmod error */ }
+    conn.prepare('VACUUM INTO ?').run(tempDest);
+    try { fs.chmodSync(tempDest, 0o600); } catch (err) { require('./swallowed_error').swallow(err, 'db#backupChmod'); }
+    if (fs.existsSync(dest)) fs.unlinkSync(dest);
+    fs.renameSync(tempDest, dest);
     const stat = fs.statSync(dest);
     return {
       success: true,
       targetPath: dest,
       sizeBytes: stat.size
     };
+  } catch (err) {
+    try {
+      if (fs.existsSync(tempDest)) fs.unlinkSync(tempDest);
+    } catch (cleanupErr) {
+      require('./swallowed_error').swallow(cleanupErr, 'db#backupCleanup');
+    }
+    throw err;
   } finally {
-    try { conn.close(); } catch (_) { /* ignore close error */ }
+    try { conn.close(); } catch (closeErr) { require('./swallowed_error').swallow(closeErr, 'db#backupClose'); }
   }
 }
 

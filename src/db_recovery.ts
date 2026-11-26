@@ -371,13 +371,11 @@ function archiveDatabaseWithSidecars(dbPath: string): string | null {
 
 function rollbackFromArchive(archivePath: string | null, dbPath: string): void {
   if (!archivePath || !fs.existsSync(archivePath)) return;
-  try {
-    fs.copyFileSync(archivePath, dbPath);
-    for (const suffix of ['-wal', '-shm', '-journal']) {
-      const archivedSidecar = `${archivePath}${suffix}`;
-      if (fs.existsSync(archivedSidecar)) fs.copyFileSync(archivedSidecar, `${dbPath}${suffix}`);
-    }
-  } catch (_) { /* best-effort rollback */ }
+  fs.copyFileSync(archivePath, dbPath);
+  for (const suffix of ['-wal', '-shm', '-journal']) {
+    const archivedSidecar = `${archivePath}${suffix}`;
+    if (fs.existsSync(archivedSidecar)) fs.copyFileSync(archivedSidecar, `${dbPath}${suffix}`);
+  }
 }
 
 function removeResidualSidecars(resolvedTarget: string): void {
@@ -385,7 +383,9 @@ function removeResidualSidecars(resolvedTarget: string): void {
     try {
       const targetSidecar = `${resolvedTarget}${suffix}`;
       if (fs.existsSync(targetSidecar)) fs.unlinkSync(targetSidecar);
-    } catch (_) { /* ignore */ }
+    } catch (err) {
+      require('./swallowed_error').swallow(err, 'db_recovery#removeResidualSidecars');
+    }
   }
 }
 
@@ -402,13 +402,19 @@ function commitStagedDatabase(
   try {
     if (options._simulateAtomicFailure === true) throw new Error('Simulated atomic replacement failure');
     fs.renameSync(stagedFile, resolvedTarget);
-    try { fs.chmodSync(resolvedTarget, 0o600); } catch (_) { /* ignore */ }
+    try { fs.chmodSync(resolvedTarget, 0o600); } catch (err) { require('./swallowed_error').swallow(err, 'db_recovery#chmod'); }
     if (!checkIntegrity(resolvedTarget).ok) throw new Error('Post-replacement integrity check failed');
     return archivePath || targetArchive;
   } catch (err) {
-    rollbackFromArchive(archivePath, resolvedDb);
-    if (targetArchive) rollbackFromArchive(targetArchive, resolvedTarget);
-    throw new Error(`Restore replacement failed; original database preserved (${err instanceof Error ? err.message : String(err)})`);
+    const baseMsg = err instanceof Error ? err.message : String(err);
+    try {
+      rollbackFromArchive(archivePath, resolvedDb);
+      if (targetArchive) rollbackFromArchive(targetArchive, resolvedTarget);
+    } catch (rollbackErr) {
+      const rbMsg = rollbackErr instanceof Error ? rollbackErr.message : String(rollbackErr);
+      throw new Error(`Restore replacement failed (${baseMsg}) AND rollback failed (${rbMsg}); archive at ${archivePath || targetArchive || 'none'}`);
+    }
+    throw new Error(`Restore replacement failed; original database preserved (${baseMsg})`);
   }
 }
 

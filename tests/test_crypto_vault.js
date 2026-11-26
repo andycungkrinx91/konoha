@@ -57,8 +57,11 @@ async function runTests() {
   const tamperedParts = [...parts];
   tamperedParts[4] = '00' + tamperedParts[4].slice(2); // alter 1 byte of ciphertext
   const tampered = tamperedParts.join(':');
-  const tamperedResult = vault.decryptSecret(tampered);
-  assert.strictEqual(tamperedResult, '', 'Tampered ciphertext must fail authentication and return empty string');
+  assert.throws(
+    () => vault.decryptSecret(tampered),
+    /Crypto vault key unavailable or corrupted/i,
+    'Tampered ciphertext must fail authentication and throw explicitly'
+  );
 
   // Null and empty handling
   assert.strictEqual(vault.encryptSecret(''), '', 'Empty string encryption must be empty string');

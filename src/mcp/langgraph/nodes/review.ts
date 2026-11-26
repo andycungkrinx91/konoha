@@ -25,6 +25,38 @@ function _attachTodoSync(status: AnyRec, state: AnyRec, taskDir: string, payload
   };
 }
 
+function _pauseAtGate2(
+  status: AnyRec,
+  state: AnyRec,
+  taskDir: string,
+  rootId: string,
+  confidence: number,
+  gateError: string | null = null
+): AnyRec {
+  status.phase = 'review';
+  status.hitl_gate = 'pending_human_signoff';
+  const prompt = buildGate2Prompt(status, taskDir, rootId, {
+    confidence,
+    report: status.report,
+    ...(state.client ? { client: String(state.client) } : {})
+  });
+  const payload = _attachTodoSync(status, state, taskDir, {
+    status,
+    phase: 'review',
+    confidence,
+    hitlPending: true,
+    hitlStage: 'gate2',
+    ...(gateError ? { hitlChoice: null, hitlRefinement: null, gateError } : {}),
+    gateVerdict: 'pending_signoff',
+    result: prompt,
+  });
+  return finalizeNodeResult(state, payload, 'node_complete', {
+    selfResume: true,
+    selfNode: 'node_review',
+    source: gateError ? { gate2Error: gateError } : prompt,
+  });
+}
+
 function createPassResult(status: AnyRec, taskDir: string, state: AnyRec, payload: unknown): AnyRec {
   status.human_signed_off = true;
   status.hitl_gate = null;
@@ -132,13 +164,12 @@ function _evaluateAkatsukiPreGate(state: AnyRec, status: AnyRec, projectPath: st
       status.akatsuki_final_gate = akatsukiGate;
     }
   }
-  const akatsukiPassed = !skipRequested && (
-    !akatsukiGate || (
-      akatsukiGate.decision !== 'block' &&
-      akatsukiGate.decision !== 'error' &&
-      akatsukiGate.decision !== 'skipped_violation' &&
-      akatsukiGate.passed !== false
-    )
+  const akatsukiPassed = Boolean(
+    !skipRequested &&
+    akatsukiGate &&
+    isRecognizedAkatsukiGate(akatsukiGate) &&
+    akatsukiGate.passed === true &&
+    (akatsukiGate.decision === 'passed' || akatsukiGate.decision === 'not_applicable')
   );
   if (akatsukiPassed) {
     status.blue_mode_before_kage_verified = true;
@@ -308,6 +339,8 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
         source: { verdict: 'remediate', choiceObj, g2Res },
       });
     }
+    const g2Err = (g2Res && typeof g2Res.error === 'string' && g2Res.error) || 'Invalid Gate 2 Delivery Sign-Off choice.';
+    return _pauseAtGate2(status, state, taskDir, rootId, confidence, g2Err);
   }
 
   const isSignedOffInDb = Boolean(rootRecord && rootRecord.status === 'completed' && rootEvidence && rootEvidence.gate2_verdict === 'signed_off');
@@ -327,28 +360,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
     return createPassResult(status, taskDir, state, { verdict: 'pass', auto_signoff: autoSignoffActive });
   }
 
-  status.phase = 'review';
-  status.hitl_gate = 'pending_human_signoff';
-
-  const prompt = buildGate2Prompt(status, taskDir, rootId, {
-    confidence,
-    report: status.report,
-    ...(state.client ? { client: String(state.client) } : {})
-  });
-  const payload = _attachTodoSync(status, state, taskDir, {
-    status,
-    phase: 'review',
-    confidence,
-    hitlPending: true,
-    hitlStage: 'gate2',
-    gateVerdict: 'pending_signoff',
-    result: prompt,
-  });
-  return finalizeNodeResult(state, payload, 'node_complete', {
-    selfResume: true,
-    selfNode: 'node_review',
-    source: prompt,
-  });
+  return _pauseAtGate2(status, state, taskDir, rootId, confidence);
 }
 
 module.exports = { reviewNode };

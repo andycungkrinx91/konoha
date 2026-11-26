@@ -138,11 +138,25 @@ async function startServer(ctx: BridgeServerContext): Promise<void> {
 
 function stopServer(ctx: Pick<BridgeServerContext, 'server' | 'outputChannel' | 'statusBarItem'>): Promise<void> {
   return new Promise((resolve) => {
-    if (!ctx.server) {
+    const server = ctx.server as (http.Server & {
+      closeIdleConnections?: () => void;
+      closeAllConnections?: () => void;
+    }) | null;
+    if (!server) {
       resolve();
       return;
     }
-    ctx.server.close(() => {
+    if (typeof server.closeIdleConnections === 'function') {
+      server.closeIdleConnections();
+    }
+    const forceTimer = setTimeout(() => {
+      if (typeof server.closeAllConnections === 'function') {
+        server.closeAllConnections();
+      }
+    }, 2000);
+    if (typeof forceTimer.unref === 'function') forceTimer.unref();
+    server.close(() => {
+      clearTimeout(forceTimer);
       ctx.server = null;
       utils.updateStatusBar(ctx, false);
       resolve();

@@ -355,7 +355,11 @@ function _cleanDeletedSkills(conn: Database, options: MigrationOptions): void {
 
   log('\n🗑️  Cleaning up deleted skills from database:');
   for (const sName of Array.from(deletedSkills).sort()) {
-    try { conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(sName); } catch (_) { /* ignore */ }
+    try {
+      conn.prepare('DELETE FROM skill_chunks WHERE skill_name = ?').run(sName);
+    } catch (err) {
+      log(`  ⚠ Warning: failed to prune chunks for ${sName}: ${err instanceof Error ? err.message : String(err)}`);
+    }
     conn.prepare('DELETE FROM skills WHERE skill_name = ?').run(sName);
     log(`  ✓ Cleaned up: ${sName}`);
   }
@@ -502,54 +506,58 @@ async function _runMigration(options: MigrationOptions = {}): Promise<Record<str
   if (!fs.existsSync(dbDir)) fs.mkdirSync(dbDir, { recursive: true });
 
   const conn = setupDb(DB_PATH);
-  conn.pragma('foreign_keys = OFF');
-  seedAgents(conn);
-  log(`  ✓ Seeded ${soulSeeds.seedSoulArchetypes(conn)} soul archetypes into soul_archetypes (SQLite-first).`);
-
+  let total = 0;
+  let embed: unknown = null;
   try {
-    const purge = (require('./cyber_pack') as CyberPackMod).purgeLegacyResidue(conn, { dbPath: DB_PATH });
-    if (purge) log(`  ✓ Purged cyber-pack residue: ${purge.removedRows} rows, ${purge.removedDirs.length} dirs.`);
-  } catch (_) { /* optional cleanup must never break migration */ }
+    conn.pragma('foreign_keys = OFF');
+    seedAgents(conn);
+    log(`  ✓ Seeded ${soulSeeds.seedSoulArchetypes(conn)} soul archetypes into soul_archetypes (SQLite-first).`);
 
-  _purgeExistingSkills(conn, options);
-  _emitPhase(options, 'migrate skills');
-  let total = migrateReferences._migrateDocumentation(conn, Boolean(options.skillsOnly), { log });
-  for (const item of skillsToMigrate) {
-    if (!requiredSet.has(item.name) && timeBudget > 0 && (Date.now() - startTime) / 1000 > timeBudget) {
-      deferredSkills += 1;
-      continue;
+    try {
+      const purge = (require('./cyber_pack') as CyberPackMod).purgeLegacyResidue(conn, { dbPath: DB_PATH });
+      if (purge) log(`  ✓ Purged cyber-pack residue: ${purge.removedRows} rows, ${purge.removedDirs.length} dirs.`);
+    } catch (err) {
+      log(`  ⚠ Warning: cyber-pack residue cleanup failed: ${err instanceof Error ? err.message : String(err)}`);
     }
-    log(`\n📦 Migrating: ${item.name}`);
-    total += migrateSkill(conn, item.name, Boolean(options.skillsOnly), item.dir);
-  }
-  if (deferredSkills) log(`\n  ⏭ Time budget reached; ${deferredSkills} skills deferred to on-demand indexing`);
 
-  const { migrated: migratedLegacy, removed: removedLegacy } = migrateHelpers.normalizeLegacySkillNames(conn);
-  if (migratedLegacy || removedLegacy) log(`  Canonicalized legacy skill rows: ${migratedLegacy} migrated, ${removedLegacy} duplicates removed.`);
+    _purgeExistingSkills(conn, options);
+    _emitPhase(options, 'migrate skills');
+    total = migrateReferences._migrateDocumentation(conn, Boolean(options.skillsOnly), { log });
+    for (const item of skillsToMigrate) {
+      if (!requiredSet.has(item.name) && timeBudget > 0 && (Date.now() - startTime) / 1000 > timeBudget) {
+        deferredSkills += 1;
+        continue;
+      }
+      log(`\n📦 Migrating: ${item.name}`);
+      total += migrateSkill(conn, item.name, Boolean(options.skillsOnly), item.dir);
+    }
+    if (deferredSkills) log(`\n  ⏭ Time budget reached; ${deferredSkills} skills deferred to on-demand indexing`);
 
-  const { missing: missingRequired, remainingLegacy } = migrateHelpers.verifyRequiredSkills(conn, options.requireSkill || undefined);
-  if (missingRequired.length || remainingLegacy.length) {
-    if (missingRequired.length) log(`  ✗ Required canonical skills missing: ${missingRequired.join(', ')}`);
-    if (remainingLegacy.length) log(`  ✗ Legacy skill rows remain: ${remainingLegacy.join(', ')}`);
-    conn.close();
-    return { ok: false, reason: 'required_skills_missing', missingRequired, remainingLegacy, indexed: total };
-  }
+    const { migrated: migratedLegacy, removed: removedLegacy } = migrateHelpers.normalizeLegacySkillNames(conn);
+    if (migratedLegacy || removedLegacy) log(`  Canonicalized legacy skill rows: ${migratedLegacy} migrated, ${removedLegacy} duplicates removed.`);
 
-  _cleanDeletedSkills(conn, options);
-  _cleanStaleEmbeddedSkills(conn);
+    const { missing: missingRequired, remainingLegacy } = migrateHelpers.verifyRequiredSkills(conn, options.requireSkill || undefined);
+    if (missingRequired.length || remainingLegacy.length) {
+      if (missingRequired.length) log(`  ✗ Required canonical skills missing: ${missingRequired.join(', ')}`);
+      if (remainingLegacy.length) log(`  ✗ Legacy skill rows remain: ${remainingLegacy.join(', ')}`);
+      return { ok: false, reason: 'required_skills_missing', missingRequired, remainingLegacy, indexed: total };
+    }
 
-  try {
-    const orphanRes = conn.prepare('DELETE FROM skill_chunks WHERE skill_name NOT IN (SELECT name FROM skills)').run();
-    if (orphanRes && Number(orphanRes.changes) > 0) log(`  ✓ Pruned ${Number(orphanRes.changes)} orphaned vector chunks.`);
-  } catch (_) { /* ignore */ }
+    _cleanDeletedSkills(conn, options);
+    _cleanStaleEmbeddedSkills(conn);
 
-  _verifyFtsQueries(conn);
-  const embed = await _syncVectorEmbeddings(conn, options, timeBudget);
+    try {
+      const orphanRes = conn.prepare('DELETE FROM skill_chunks WHERE skill_name NOT IN (SELECT name FROM skills)').run();
+      if (orphanRes && Number(orphanRes.changes) > 0) log(`  ✓ Pruned ${Number(orphanRes.changes)} orphaned vector chunks.`);
+    } catch (err) {
+      log(`  ⚠ Warning: failed to prune orphaned vector chunks: ${err instanceof Error ? err.message : String(err)}`);
+    }
 
-  try {
+    _verifyFtsQueries(conn);
+    embed = await _syncVectorEmbeddings(conn, options, timeBudget);
     printSummary(conn);
-    conn.pragma('foreign_keys = ON');
   } finally {
+    try { conn.pragma('foreign_keys = ON'); } catch (_) { /* closing connection */ }
     conn.close();
   }
   log(`\n✅ Migration complete! ${total} entries indexed.`);

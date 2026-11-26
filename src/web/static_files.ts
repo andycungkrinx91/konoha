@@ -54,26 +54,38 @@ function _pipeFile(res: http.ServerResponse, filePath: string, contentType: stri
   return stream.pipe(res);
 }
 
+function _isRegularFileSafe(filePath: string): boolean {
+  try {
+    return fs.statSync(filePath).isFile();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') swallow(err, 'static_files#stat');
+    return false;
+  }
+}
+
 /**
  * Serve a file from the repository's `assets/` directory. Returns false when the path is
  * not a file there, so the caller can fall through to the UI handler.
  */
 function serveAssetFile(res: http.ServerResponse, pathname: string): boolean {
-  const assetRel = pathname.slice('/assets/'.length);
-  const rootAssetPath = path.resolve(__dirname, '..', '..', 'assets', assetRel);
-  if (!fs.existsSync(rootAssetPath) || fs.statSync(rootAssetPath).isDirectory()) return false;
+  const assetRel = pathname.slice('/assets/'.length).replace(/^\/+/, '');
+  const assetsRoot = path.resolve(__dirname, '..', '..', 'assets');
+  const rootAssetPath = path.resolve(assetsRoot, assetRel);
+  if (!rootAssetPath.startsWith(assetsRoot + path.sep)) return false;
+  if (!_isRegularFileSafe(rootAssetPath)) return false;
   _pipeFile(res, rootAssetPath, _contentTypeFor(rootAssetPath));
   return true;
 }
 
 function serveDistFile(res: http.ServerResponse, pathname: string, port: number): unknown {
-  const distDir = getDistDir();
-  let filePath = path.join(distDir, pathname === '/' ? 'index.html' : pathname);
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+  const distDir = path.resolve(getDistDir());
+  const relPath = (pathname === '/' ? 'index.html' : pathname).replace(/^\/+/, '');
+  let filePath = path.resolve(distDir, relPath);
+  if ((!filePath.startsWith(distDir + path.sep) && filePath !== path.join(distDir, 'index.html')) || !_isRegularFileSafe(filePath)) {
     filePath = path.join(distDir, 'index.html');
   }
 
-  if (fs.existsSync(filePath)) {
+  if (_isRegularFileSafe(filePath)) {
     if (path.extname(filePath).toLowerCase() === '.html') {
       res.writeHead(200, { 'Content-Type': _contentTypeFor(filePath) });
       return res.end(fs.readFileSync(filePath, 'utf-8'));

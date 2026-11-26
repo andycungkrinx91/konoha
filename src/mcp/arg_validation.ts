@@ -20,9 +20,31 @@ export interface JsonSchemaNode {
   anyOf?: readonly { required?: readonly string[] }[];
 }
 
+function _validateObjectValue(value: unknown, schema: JsonSchemaNode, key: string): void {
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${key} must be an object`);
+  const obj = value as Record<string, unknown>;
+  for (const reqKey of schema.required || []) {
+    if (!(reqKey in obj) || obj[reqKey] === undefined) throw new Error(`${key}.${reqKey} is required`);
+  }
+  if (schema.additionalProperties === false) {
+    for (const propKey of Object.keys(obj)) {
+      if (!schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, propKey)) {
+        throw new Error(`Unknown argument: ${key}.${propKey}`);
+      }
+    }
+  }
+  for (const [propKey, propValue] of Object.entries(obj)) {
+    const propSchema = schema.properties && schema.properties[propKey];
+    if (propSchema) validateSchemaValue(propValue, propSchema, `${key}.${propKey}`);
+  }
+}
+
 export function validateSchemaValue(value: unknown, schema: JsonSchemaNode, key: string): void {
+  if (schema.enum && !schema.enum.includes(value)) {
+    throw new Error(`${key} must be one of: ${schema.enum.join(', ')}`);
+  }
   if (schema.type === 'object') {
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${key} must be an object`);
+    _validateObjectValue(value, schema, key);
     return;
   }
   if (schema.type === 'array') {
@@ -120,7 +142,9 @@ export function validateToolArguments(name: string, args: unknown): void {
     throw new Error(`Tool "${name}" expects a JSON args object with schema { ${expectedProps} }, received ${typeof args}`);
   }
   for (const required of schema.required || []) {
-    if (!(required in args)) throw new Error(`${required} is required`);
+    if (!(required in args) || (args as Record<string, unknown>)[required] === undefined) {
+      throw new Error(`${required} is required`);
+    }
   }
   if (schema.additionalProperties === false) {
     for (const key of Object.keys(args)) {
@@ -131,10 +155,9 @@ export function validateToolArguments(name: string, args: unknown): void {
     const property = schema.properties && schema.properties[key];
     if (property) {
       validateSchemaValue(value, property, key);
-      if (property.enum && !property.enum.includes(value)) throw new Error(`${key} must be one of: ${property.enum.join(', ')}`);
     }
   }
-  if (schema.anyOf && !schema.anyOf.some((option) => (option.required || []).every((key) => key in args))) {
+  if (schema.anyOf && !schema.anyOf.some((option) => (option.required || []).every((key) => key in args && (args as Record<string, unknown>)[key] !== undefined))) {
     throw new Error('one of the supported path arguments is required');
   }
 }

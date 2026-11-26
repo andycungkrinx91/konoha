@@ -184,41 +184,50 @@ async function cmdData(args: string[]) {
 }
 
 
-async function cmdDataView() {
+function _readDbStats(conn: any) {
+  let skillsCount = 0;
+  let toolCallsCount = 0;
+  let sessionsCount = 0;
+  let freelistSize = 0;
+  try { skillsCount = conn.prepare("SELECT COUNT(*) as c FROM skills").get().c; } catch (_) { /* optional stats fallback */ }
+  try { toolCallsCount = conn.prepare("SELECT COUNT(*) as c FROM tool_calls").get().c; } catch (_) { /* optional stats fallback */ }
+  try { sessionsCount = conn.prepare("SELECT COUNT(*) as c FROM active_sessions").get().c; } catch (_) { /* optional stats fallback */ }
   try {
-    if (fileExists(DB_PATH)) {
-      const { getDb } = require('../../src/db');
-      const conn = getDb(DB_PATH);
-      const dbSize = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
-      let skillsCount = 0;
-      try { skillsCount = conn.prepare("SELECT COUNT(*) as c FROM skills").get().c; } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
-      let toolCallsCount = 0;
-      try { toolCallsCount = conn.prepare("SELECT COUNT(*) as c FROM tool_calls").get().c; } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
-      let sessionsCount = 0;
-      try { sessionsCount = conn.prepare("SELECT COUNT(*) as c FROM active_sessions").get().c; } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
-      let freelistSize = 0;
-      try {
-        const freelistCount = conn.pragma("freelist_count", { simple: true });
-        const pageSize = conn.pragma("page_size", { simple: true });
-        freelistSize = freelistCount * pageSize;
-      } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+    const freelistCount = conn.pragma("freelist_count", { simple: true });
+    const pageSize = conn.pragma("page_size", { simple: true });
+    freelistSize = freelistCount * pageSize;
+  } catch (_) { /* optional stats fallback */ }
+  return { skillsCount, toolCallsCount, sessionsCount, freelistSize };
+}
 
-      const sizeMb = (dbSize / (1024 * 1024)).toFixed(2);
-      const freeMb = (freelistSize / (1024 * 1024)).toFixed(2);
-
-      log(`\n${C.cyan}📊 Konoha Database Statistics${C.reset}`);
-      log(`════════════════════════════════════════════════════════════`);
-      log(`  ${C.bold}Database path:${C.reset}  ${DB_PATH}`);
-      log(`  ${C.bold}Disk Size:${C.reset}      ${sizeMb} MB`);
-      log(`  ${C.bold}Indexed Skills:${C.reset} ${skillsCount} skills`);
-      log(`  ${C.bold}Usage Logs:${C.reset}     ${toolCallsCount} records`);
-      log(`  ${C.bold}Active Sessions:${C.reset} ${sessionsCount} sessions`);
-      log(`  ${C.bold}Prunable Space:${C.reset}  ${freeMb} MB (vacuumable)`);
-      log(`════════════════════════════════════════════════════════════`);
-      log(`Use ${C.cyan}konoha data prune${C.reset} to clear usage logs and shrink database size.\n`);
-    } else {
-      error('SQLite database not found.');
+async function cmdDataView() {
+  if (!fileExists(DB_PATH)) {
+    error('SQLite database not found.');
+    return;
+  }
+  try {
+    const { getDb } = require('../../src/db');
+    const conn = getDb(DB_PATH);
+    let stats: { skillsCount: number; toolCallsCount: number; sessionsCount: number; freelistSize: number };
+    try {
+      stats = _readDbStats(conn);
+    } finally {
+      try { conn.close(); } catch (_) { /* already closed */ }
     }
+    const dbSize = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
+    const sizeMb = (dbSize / (1024 * 1024)).toFixed(2);
+    const freeMb = (stats.freelistSize / (1024 * 1024)).toFixed(2);
+
+    log(`\n${C.cyan}📊 Konoha Database Statistics${C.reset}`);
+    log(`════════════════════════════════════════════════════════════`);
+    log(`  ${C.bold}Database path:${C.reset}  ${DB_PATH}`);
+    log(`  ${C.bold}Disk Size:${C.reset}      ${sizeMb} MB`);
+    log(`  ${C.bold}Indexed Skills:${C.reset} ${stats.skillsCount} skills`);
+    log(`  ${C.bold}Usage Logs:${C.reset}     ${stats.toolCallsCount} records`);
+    log(`  ${C.bold}Active Sessions:${C.reset} ${stats.sessionsCount} sessions`);
+    log(`  ${C.bold}Prunable Space:${C.reset}  ${freeMb} MB (vacuumable)`);
+    log(`════════════════════════════════════════════════════════════`);
+    log(`Use ${C.cyan}konoha data prune${C.reset} to clear usage logs and shrink database size.\n`);
   } catch (err) {
     error(`Failed to view database statistics: ${messageOf(err)}`);
   }
@@ -275,16 +284,18 @@ async function cmdDataPrune(args: string[] = []) {
     const sizeBefore = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
     const { getDb } = require('../../src/db');
     const conn = getDb(DB_PATH);
-    if (hasRetention) {
-      try {
+    try {
+      if (hasRetention) {
         const { pruneToolCalls } = require('../../src/tools_savings_logger');
         pruneToolCalls(retentionDays, DB_PATH);
-      } catch (_) { /* best-effort */ }
-    } else {
-      try { conn.prepare("DELETE FROM tool_calls;").run(); } catch (_) { /* best-effort */ }
+      } else {
+        conn.prepare("DELETE FROM tool_calls;").run();
+      }
+      conn.prepare("DELETE FROM active_sessions;").run();
+      conn.exec("VACUUM");
+    } finally {
+      try { conn.close(); } catch (_) { /* already closed */ }
     }
-    try { conn.prepare("DELETE FROM active_sessions;").run(); } catch (_) { /* best-effort */ }
-    try { conn.exec("VACUUM"); } catch (_) { /* best-effort */ }
     const sizeAfter = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
     const saved = Math.max(sizeBefore - sizeAfter, 0);
 
@@ -304,27 +315,27 @@ async function cmdDataPrune(args: string[] = []) {
 }
 
 async function cmdDataVacuum() {
+  if (!fileExists(DB_PATH)) {
+    error('SQLite database not found.');
+    return;
+  }
   try {
-    if (fileExists(DB_PATH)) {
-      info('Vacuuming database (compressing SQLite files and reclaiming disk space)...');
-      const sizeBefore = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
-      const { getDb } = require('../../src/db');
-      const conn = getDb(DB_PATH);
-      try { conn.exec("VACUUM"); } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
-      const sizeAfter = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
-      const saved = Math.max(sizeBefore - sizeAfter, 0);
+    info('Vacuuming database (compressing SQLite files and reclaiming disk space)...');
+    const sizeBefore = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
+    const { getDb } = require('../../src/db');
+    const conn = getDb(DB_PATH);
+    try { conn.exec("VACUUM"); } finally { try { conn.close(); } catch (_) { /* already closed */ } }
+    const sizeAfter = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
+    const saved = Math.max(sizeBefore - sizeAfter, 0);
 
-      const sizeBeforeMb = (sizeBefore / (1024 * 1024)).toFixed(2);
-      const sizeAfterMb = (sizeAfter / (1024 * 1024)).toFixed(2);
-      const savedMb = (saved / (1024 * 1024)).toFixed(2);
+    const sizeBeforeMb = (sizeBefore / (1024 * 1024)).toFixed(2);
+    const sizeAfterMb = (sizeAfter / (1024 * 1024)).toFixed(2);
+    const savedMb = (saved / (1024 * 1024)).toFixed(2);
 
-      success('Successfully vacuumed database!');
-      log(`  ${C.bold}Size Before:${C.reset} ${sizeBeforeMb} MB`);
-      log(`  ${C.bold}Size After:${C.reset}  ${sizeAfterMb} MB`);
-      log(`  ${C.bold}Disk Reclaimed:${C.reset} ${C.green}${savedMb} MB${C.reset}`);
-    } else {
-      error('SQLite database not found.');
-    }
+    success('Successfully vacuumed database!');
+    log(`  ${C.bold}Size Before:${C.reset} ${sizeBeforeMb} MB`);
+    log(`  ${C.bold}Size After:${C.reset}  ${sizeAfterMb} MB`);
+    log(`  ${C.bold}Disk Reclaimed:${C.reset} ${C.green}${savedMb} MB${C.reset}`);
   } catch (err) {
     error(`Failed to vacuum database: ${messageOf(err)}`);
   }
@@ -440,7 +451,12 @@ async function cmdDataExport() {
     info(`Exporting database to Markdown at ${exportPath}...`);
     const { getDb } = require('../../src/db');
     const conn = getDb(DB_PATH);
-    const content = buildExportMarkdown(conn);
+    let content = '';
+    try {
+      content = buildExportMarkdown(conn);
+    } finally {
+      try { conn.close(); } catch (_) { /* already closed */ }
+    }
 
     fs.writeFileSync(exportPath, content, 'utf-8');
     success(`Successfully exported database knowledge base to ${exportPath}!`);

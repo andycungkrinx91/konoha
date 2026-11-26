@@ -20,13 +20,14 @@ const {
 } = require('./services_integrations');
 
 function _detectDocsFromText(text: string): { error?: string; [key: string]: unknown } {
-  const tmpFile = path.join(os.tmpdir(), `konoha_docs_detect_${Date.now()}.txt`);
+  const cryptoMod = require('crypto') as typeof import('crypto');
+  const tmpFile = path.join(os.tmpdir(), `konoha_docs_detect_${process.pid}_${cryptoMod.randomUUID()}.txt`);
   fs.writeFileSync(tmpFile, text, 'utf8');
   try {
     const { detectDocsAi } = require('../../workflow/kage-reviewer/docs_ai_detector');
     return detectDocsAi(tmpFile);
   } finally {
-    try { fs.unlinkSync(tmpFile); } catch (_) { /* cleanup */ }
+    try { fs.unlinkSync(tmpFile); } catch (err) { require('../../swallowed_error').swallow(err, 'services_controller#unlinkTmpDocs'); }
   }
 }
 

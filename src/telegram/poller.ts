@@ -5,9 +5,19 @@
  * Long-polls Telegram getUpdates and queues authorized prompts/tasks for autonomous worker execution.
  */
 
+import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { getConfigValue } from '../config_access';
 import configModule = require('./config');
 import { toDisplayStatus } from '../mcp/gate_status';
+import {
+  buildPendingGatePayload,
+  parseGateChoice,
+  applyGate1Choice,
+  applyGate2Choice,
+  type GateStatus
+} from '../mcp/workflow_gates';
+import { loadWorkflowStatus } from '../mcp/workflow_common';
 import inboxModule = require('../queue/inbox');
 import notifierModule = require('./notifier');
 import sessionManager = require('./session_manager');
@@ -42,16 +52,65 @@ interface TelegramUpdate {
   callback_query?: TelegramCallbackQuery;
 }
 
+interface SdlcTaskLike {
+  id: string;
+  status: string;
+  description: string;
+  client?: string;
+  project_path?: string;
+  evidence?: { task_dir?: string; [key: string]: unknown };
+}
+
 interface SdlcManagerMod {
-  listTasks: (opts: { statuses: string[] }) => Array<{ id: string; status: string; description: string; client?: string; evidence?: Record<string, unknown> }>;
-  getTask: (id: string) => { id: string; status: string; description: string; client?: string; evidence?: Record<string, unknown> } | null;
-  updateTask: (id: string, patch: { status: string }) => void;
+  listTasks: (opts: { statuses: string[] }) => Array<SdlcTaskLike>;
+  getTask: (id: string) => SdlcTaskLike | null;
+  updateTask: (id: string, patch: { status: string; evidence?: Record<string, unknown> }) => void;
 }
 
 let isRunning = false;
 let shouldStop = false;
 let currentOffset = 0;
 let _pollLoopPromise: Promise<void> | null = null;
+let _pollGeneration = 0;
+
+function _tryApplyWorkflowGateVerdict(
+  task: SdlcTaskLike,
+  isApprove: boolean
+): { handled: false } | { handled: true; ok: boolean; newStatus?: string; error?: string } {
+  const rawDir = task.project_path || (task.evidence && task.evidence.task_dir) || '';
+  if (!rawDir) return { handled: false };
+  const resolvedDir = path.resolve(String(rawDir));
+  try {
+    if (!fs.statSync(path.join(resolvedDir, 'status.json')).isFile()) return { handled: false };
+  } catch (_) {
+    return { handled: false };
+  }
+  const gate = buildPendingGatePayload({ resolvedTaskDir: resolvedDir, taskId: task.id });
+  if (!gate) return { handled: false };
+
+  const choiceText = isApprove
+    ? '1. Compact and approve'
+    : (gate.gate === 'gate_2' ? '2. Remediation' : '2. Reject and Regenerate PLAN');
+  const choice = parseGateChoice(choiceText, '');
+  if (!choice) return { handled: true, ok: false, error: 'Failed to parse Telegram gate verdict.' };
+
+  const status = loadWorkflowStatus(resolvedDir) as GateStatus;
+  const applier = gate.gate === 'gate_2' ? applyGate2Choice : applyGate1Choice;
+  const sdlcTyped = require('../workflow/kage-reviewer/sdlc_manager') as typeof import('../workflow/kage-reviewer/sdlc_manager');
+  const result = applier(
+    choice,
+    status,
+    resolvedDir,
+    sdlcTyped
+  );
+  if (!result || result.ok !== true) {
+    return { handled: true, ok: false, error: (result && result.error) || 'Gate verdict was rejected.' };
+  }
+  const newStatus = isApprove
+    ? (gate.gate === 'gate_2' ? 'completed' : 'in_progress')
+    : (gate.gate === 'gate_2' ? 'remediating' : 'pending_plan_approval');
+  return { handled: true, ok: true, newStatus };
+}
 
 function isPollerRunning(): boolean {
   return isRunning;
@@ -191,10 +250,22 @@ async function _handleApproveRejectCommand(rawText: string, chatId: number | str
     return;
   }
 
-  const newStatus = isApprove
+  let newStatus = isApprove
     ? (task.status === 'pending_human_signoff' ? 'completed' : 'in_progress')
     : (task.status === 'pending_human_signoff' ? 'remediating' : 'blocked');
-  sdlcManager.updateTask(taskId, { status: newStatus });
+  const gateOutcome = _tryApplyWorkflowGateVerdict(task, isApprove);
+  if (gateOutcome.handled) {
+    if (!gateOutcome.ok) {
+      await notifierModule.sendTelegramMessage(
+        `<b>⚠️ [GATE VERDICT REJECTED]</b>\nTask <code>${escapeHtml(taskId)}</code>: ${escapeHtml(gateOutcome.error || 'Rejected')}`,
+        { force: true, chat_id: chatId, parse_mode: 'HTML' }
+      );
+      return;
+    }
+    if (gateOutcome.newStatus) newStatus = gateOutcome.newStatus;
+  } else {
+    sdlcManager.updateTask(taskId, { status: newStatus });
+  }
   const icon = isApprove ? '✅ [TASK APPROVED]' : '❌ [TASK REJECTED]';
   await notifierModule.sendTelegramMessage(
     `<b>${icon}</b>\nTask <code>${escapeHtml(taskId)}</code> status updated to <b>${newStatus}</b>.`,
@@ -220,6 +291,7 @@ interface DoctorDbStatement {
 
 interface DoctorDbConnection {
   prepare: (sql: string) => DoctorDbStatement;
+  close: () => void;
 }
 
 interface DoctorDbModule {
@@ -229,9 +301,15 @@ interface DoctorDbModule {
 function _countIndexedSkills(): string {
   try {
     const dbMod = require('../db') as DoctorDbModule;
-    const row = dbMod.getConnection().prepare('SELECT COUNT(*) AS total FROM skills').get();
-    return row && typeof row.total === 'number' ? row.total.toLocaleString('en-US') : 'unavailable';
-  } catch (_) {
+    const conn = dbMod.getConnection();
+    try {
+      const row = conn.prepare('SELECT COUNT(*) AS total FROM skills').get();
+      return row && typeof row.total === 'number' ? row.total.toLocaleString('en-US') : 'unavailable';
+    } finally {
+      conn.close();
+    }
+  } catch (err) {
+    process.stderr.write(`[telegram poller] _countIndexedSkills failed: ${err instanceof Error ? err.message : String(err)}\n`);
     return 'unavailable';
   }
 }
@@ -437,7 +515,22 @@ async function applyTaskVerdict(
 ): Promise<void> {
   const { chatId, messageId } = targetMsg;
   const sdlcManager = require('../workflow/kage-reviewer/sdlc_manager') as SdlcManagerMod;
-  sdlcManager.updateTask(taskId, { status: newStatus });
+  const existingTask = sdlcManager.getTask(taskId);
+  let effectiveStatus = newStatus;
+  if (existingTask) {
+    const gateOutcome = _tryApplyWorkflowGateVerdict(existingTask, isApproved);
+    if (gateOutcome.handled) {
+      if (!gateOutcome.ok) {
+        await notifierModule.answerCallbackQuery(cb.id, gateOutcome.error || 'Gate verdict rejected.');
+        return;
+      }
+      if (gateOutcome.newStatus) effectiveStatus = gateOutcome.newStatus;
+    } else {
+      sdlcManager.updateTask(taskId, { status: effectiveStatus });
+    }
+  } else {
+    sdlcManager.updateTask(taskId, { status: effectiveStatus });
+  }
   await notifierModule.answerCallbackQuery(
     cb.id,
     isApproved ? `Task ${taskId} approved!` : `Task ${taskId} rejected.`
@@ -446,7 +539,7 @@ async function applyTaskVerdict(
     `<b>${isApproved ? '✅ [TASK APPROVED]' : '❌ [TASK REJECTED]'}</b>`,
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━',
     `<b>🔖 Task ID:</b> <code>${escapeHtml(taskId)}</code>`,
-    `<b>📊 Status:</b> ${escapeHtml(toDisplayStatus(newStatus))}`,
+    `<b>📊 Status:</b> ${escapeHtml(toDisplayStatus(effectiveStatus))}`,
     `<b>⚡ Decision:</b> ${isApproved ? 'Approved by operator via Telegram' : 'Rejected by operator via Telegram'}`,
     '━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
   ].join('\n');
@@ -529,6 +622,23 @@ async function _processSingleUpdate(update: TelegramUpdate, allowedChatId: strin
   }
 }
 
+async function _runPollLoop(generation: number): Promise<void> {
+  while (!shouldStop && generation === _pollGeneration) {
+    const cfg = configModule.getTelegramConfig();
+    if (!cfg.enabled || cfg.mode !== 'two_way' || !cfg.bot_token) {
+      break;
+    }
+    const updates = await pollOnce(cfg.bot_token, 15);
+    if (shouldStop || generation !== _pollGeneration) break;
+    const allowedChatId = String(cfg.chat_id || '').trim();
+    for (const update of updates) {
+      await _processSingleUpdate(update, allowedChatId);
+    }
+    if (shouldStop || generation !== _pollGeneration) break;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 /**
  * Start the polling loop.
  */
@@ -542,34 +652,32 @@ function startPoller(): void {
 
   isRunning = true;
   shouldStop = false;
+  const generation = ++_pollGeneration;
 
-  _pollLoopPromise = (async () => {
-    while (!shouldStop) {
-      const cfg = configModule.getTelegramConfig();
-      if (!cfg.enabled || cfg.mode !== 'two_way' || !cfg.bot_token) {
-        break;
-      }
-
-      const updates = await pollOnce(cfg.bot_token, 15);
-      const allowedChatId = String(cfg.chat_id || '').trim();
-      for (const update of updates) {
-        await _processSingleUpdate(update, allowedChatId);
-      }
-
-      if (shouldStop) break;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
-    isRunning = false;
-  })();
-  void _pollLoopPromise;
+  let loopPromise: Promise<void> | null = null;
+  loopPromise = _runPollLoop(generation)
+    .catch((loopErr) => {
+      process.stderr.write(`[telegram poller] Poll loop crashed: ${loopErr instanceof Error ? loopErr.stack || loopErr.message : String(loopErr)}\n`);
+    })
+    .finally(() => {
+      if (generation === _pollGeneration) isRunning = false;
+      if (_pollLoopPromise === loopPromise) _pollLoopPromise = null;
+    });
+  _pollLoopPromise = loopPromise;
 }
 
 /**
  * Stop polling loop.
  */
-function stopPoller(): void {
+async function stopPoller(): Promise<void> {
   shouldStop = true;
+  ++_pollGeneration;
   isRunning = false;
+  const activePromise = _pollLoopPromise;
+  _pollLoopPromise = null;
+  if (activePromise) {
+    await activePromise.catch(() => {});
+  }
 }
 
 export {

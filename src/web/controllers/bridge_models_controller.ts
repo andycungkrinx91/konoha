@@ -140,7 +140,10 @@ async function handleBridgesModels(res: ServerResponse, pathname: string): Promi
       Promise.all(enabledBridges.map(_fetchBridgeModels)),
       nineRouter.discover9RouterModels(),
       nineRouter.get9RouterStatus(),
-      _probeCompatibleSources(nineRouter).catch(() => [])
+      _probeCompatibleSources(nineRouter).catch((probeErr) => {
+        process.stderr.write(`[bridge_models_controller] probe failed: ${probeErr instanceof Error ? probeErr.message : String(probeErr)}\n`);
+        return [];
+      })
     ]);
     const models = [];
     for (const resItem of results) {

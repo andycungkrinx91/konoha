@@ -175,6 +175,7 @@ class LspManager {
   idleTtlMs: number | null;
   timeoutMs: number | null;
   pool: Map<string, LspPoolEntry>;
+  inFlightAcquires: Map<string, Promise<AcquireClientResult>>;
   _exitHookInstalled: boolean;
 
   constructor(options: LspManagerOptions = {}) {
@@ -182,6 +183,7 @@ class LspManager {
     this.idleTtlMs = options.idleTtlMs ?? null;
     this.timeoutMs = options.timeoutMs ?? null;
     this.pool = new Map();
+    this.inFlightAcquires = new Map();
     this._exitHookInstalled = false;
   }
 
@@ -307,34 +309,44 @@ class LspManager {
 
     await this._evictIfFull(key);
     this._installExitHooks();
-    const effectiveTimeout = options.timeoutMs ?? this.timeoutMs ?? undefined;
-    const client = new LspClient({
-      command: spec.command,
-      args: spec.args,
-      rootPath: absRoot,
-      timeoutMs: effectiveTimeout
-    });
-    try {
-      await client.start();
-    } catch (err) {
-      await client.close().catch(() => {});
-      const msg = err instanceof Error ? err.message : String(err);
-      return { available: false, reason: msg };
-    }
+    const pendingAcquire = this.inFlightAcquires.get(key);
+    if (pendingAcquire) return pendingAcquire;
 
-    const entry: LspPoolEntry = {
-      key,
-      rootPath: absRoot,
-      language: spec.language,
-      command: spec.command,
-      client,
-      idleTimer: null,
-      startedAt: client.startedAt,
-      lastUsedAt: Date.now()
-    };
-    this.pool.set(key, entry);
-    this._resetIdleTimer(entry);
-    return { available: true, client, spec };
+    const effectiveTimeout = options.timeoutMs ?? this.timeoutMs ?? undefined;
+    const acquirePromise = (async (): Promise<AcquireClientResult> => {
+      const client = new LspClient({
+        command: spec.command,
+        args: spec.args,
+        rootPath: absRoot,
+        timeoutMs: effectiveTimeout
+      });
+      try {
+        await client.start();
+      } catch (err) {
+        await client.close().catch(() => {});
+        const msg = err instanceof Error ? err.message : String(err);
+        return { available: false, reason: msg };
+      }
+
+      const entry: LspPoolEntry = {
+        key,
+        rootPath: absRoot,
+        language: spec.language,
+        command: spec.command,
+        client,
+        idleTimer: null,
+        startedAt: client.startedAt,
+        lastUsedAt: Date.now()
+      };
+      this.pool.set(key, entry);
+      this._resetIdleTimer(entry);
+      return { available: true, client, spec };
+    })().finally(() => {
+      this.inFlightAcquires.delete(key);
+    });
+
+    this.inFlightAcquires.set(key, acquirePromise);
+    return acquirePromise;
   }
 
   async _openDocumentFromRoot(
@@ -345,7 +357,13 @@ class LspManager {
   ): Promise<{ uri: string; text: string } | null> {
     const abs = _resolveSafeFile(rootPath, relPath);
     if (!abs || !fs.existsSync(abs)) return null;
-    const text = fs.readFileSync(abs, 'utf8');
+    let text: string;
+    try {
+      text = fs.readFileSync(abs, 'utf8');
+    } catch (err) {
+      process.stderr.write(`[lsp_manager] Failed to read ${abs}: ${err instanceof Error ? err.message : String(err)}\n`);
+      return null;
+    }
     const uri = client.ensureDocumentOpen(abs, languageId, text);
     return { uri, text };
   }

@@ -7,7 +7,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import configAccess = require('../../config_access');
 import { discoverClientModels, type DiscoveredModel } from '../../client_model_discovery';
-import { sendSafeError, resolveSdlcProjectPath, PRIVATE_TARGET_PATTERNS, allowsPrivateBridgeTargets } from './safety';
+import { BodyParseError, sendSafeError, resolveSdlcProjectPath, PRIVATE_TARGET_PATTERNS, allowsPrivateBridgeTargets } from './safety';
 
 interface PathsLib {
   SKILLS_DB_DIR: string;
@@ -67,24 +67,50 @@ function parseBody(
   const targetRes = res || req._res || null;
   return new Promise((resolve, reject) => {
     let raw = '';
+    let settled = false;
     const state: ChunkLimitState = { bytesCount: 0, destroyed: false, maxBytes };
+    const settleResolve = (val: Record<string, unknown>): void => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const settleReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', (chunk: Buffer | string) => {
-      if (handleChunkLimit(chunk, state, targetRes, req)) raw += String(chunk);
+      if (!handleChunkLimit(chunk, state, targetRes, req)) {
+        settleReject(new BodyParseError('Request body exceeds size limit', 413));
+        return;
+      }
+      raw += String(chunk);
     });
     req.on('end', () => {
-      if (state.destroyed || state.bytesCount > (state.maxBytes ?? MAX_BODY_BYTES)) return;
+      if (state.destroyed || state.bytesCount > (state.maxBytes ?? MAX_BODY_BYTES)) {
+        settleReject(new BodyParseError('Request body exceeds size limit', 413));
+        return;
+      }
       if (!raw) {
-        resolve({});
+        settleResolve({});
         return;
       }
       try {
-        resolve(JSON.parse(raw) as Record<string, unknown>);
-      } catch (_) {
-        resolve({});
+        settleResolve(JSON.parse(raw) as Record<string, unknown>);
+      } catch (err) {
+        settleReject(new BodyParseError(err instanceof Error ? err.message : 'Invalid JSON body', 400));
       }
     });
     req.on('error', (err) => {
-      if (!state.destroyed) reject(err);
+      settleReject(state.destroyed ? new BodyParseError('Request body exceeds size limit', 413) : err);
+    });
+    req.on('close', () => {
+      if (!settled) {
+        settleReject(new BodyParseError(
+          state.destroyed ? 'Request body exceeds size limit' : 'Request aborted before body completed',
+          state.destroyed ? 413 : 400
+        ));
+      }
     });
   });
 }

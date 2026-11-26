@@ -296,7 +296,13 @@ function applyConfigEnv(options: ApplyConfigEnvOptions = {}): string[] {
     if (isEncryptedValue(value)) {
       // Without the vault key the ciphertext is useless; the caller opts in.
       if (typeof options.decrypt !== 'function') continue;
-      value = options.decrypt(value);
+      try {
+        value = options.decrypt(value);
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.emitWarning(`konoha: cannot decrypt config key "${key}" (${msg})`, 'KonohaConfigWarning');
+        continue;
+      }
     }
     const str = toEnvString(value);
     if (str === null) continue;

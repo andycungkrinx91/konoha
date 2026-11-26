@@ -23,26 +23,42 @@ interface AssetFileRoleMap {
   [format: string]: string;
 }
 
+function _pipeFileStream(res: ServerResponse, absPath: string): void {
+  const stream = fs.createReadStream(absPath);
+  stream.on('error', (err) => {
+    require('../../swallowed_error').swallow(err, 'model3d_assets#stream');
+    if (!res.writableEnded) {
+      try { res.end(); } catch (_) { /* socket closed */ }
+    }
+  });
+  stream.pipe(res);
+}
+
 function _handleDownloadAssetFile(res: ServerResponse, assetId: string, format: string): boolean {
   try {
     const conn = getConnection();
-    const roleMap: AssetFileRoleMap = {
-      glb: 'primary_glb',
-      primary_glb: 'primary_glb',
-      preview: 'preview_png',
-      png: 'preview_png',
-      gltf: 'export_gltf',
-      export_gltf: 'export_gltf',
-      usdz: 'usdz',
-      obj: 'export_obj',
-      export_obj: 'export_obj',
-      stl: 'export_stl',
-      export_stl: 'export_stl',
-      ply: 'ply'
-    };
+    let resolved: ReturnType<typeof resolveSafeAssetDownloadPath>;
+    try {
+      const roleMap: AssetFileRoleMap = {
+        glb: 'primary_glb',
+        primary_glb: 'primary_glb',
+        preview: 'preview_png',
+        png: 'preview_png',
+        gltf: 'export_gltf',
+        export_gltf: 'export_gltf',
+        usdz: 'usdz',
+        obj: 'export_obj',
+        export_obj: 'export_obj',
+        stl: 'export_stl',
+        export_stl: 'export_stl',
+        ply: 'ply'
+      };
 
-    const targetRole = roleMap[format.toLowerCase()] || format;
-    const resolved = resolveSafeAssetDownloadPath(assetId, targetRole, conn);
+      const targetRole = roleMap[format.toLowerCase()] || format;
+      resolved = resolveSafeAssetDownloadPath(assetId, targetRole, conn);
+    } finally {
+      conn.close();
+    }
 
     if (!resolved || !fs.existsSync(resolved.absPath)) {
       return sendJson(res, 404, { success: false, error: `File for format '${format}' not found on asset '${assetId}'` });
@@ -55,8 +71,7 @@ function _handleDownloadAssetFile(res: ServerResponse, assetId: string, format: 
       'Content-Disposition': `${(format === 'preview' || format === 'glb') ? 'inline' : 'attachment'}; filename="${filename}"`
     });
 
-    const stream = fs.createReadStream(resolved.absPath);
-    stream.pipe(res);
+    _pipeFileStream(res, resolved.absPath);
     return true;
   } catch (err) {
     // The file row exists but the artifact is gone from disk: this is a missing
@@ -112,7 +127,12 @@ async function awaitLiveStagingGlb(
 async function _handleLiveStagingGlb(res: ServerResponse, jobId: string): Promise<boolean> {
   try {
     const conn = getConnection();
-    const resolved = await awaitLiveStagingGlb(jobId, conn);
+    let resolved: Awaited<ReturnType<typeof awaitLiveStagingGlb>>;
+    try {
+      resolved = await awaitLiveStagingGlb(jobId, conn);
+    } finally {
+      conn.close();
+    }
 
     if (!resolved) {
       return sendJson(res, 404, { success: false, error: `Live staging GLB not ready for job '${jobId}'` });
@@ -125,8 +145,7 @@ async function _handleLiveStagingGlb(res: ServerResponse, jobId: string): Promis
       'Pragma': 'no-cache'
     });
 
-    const stream = fs.createReadStream(resolved.absPath);
-    stream.pipe(res);
+    _pipeFileStream(res, resolved.absPath);
     return true;
   } catch (err) {
     return sendSafeError(res, err, 'model3d_assets#fail');
@@ -136,7 +155,12 @@ async function _handleLiveStagingGlb(res: ServerResponse, jobId: string): Promis
 async function _handleLiveStagingPng(res: ServerResponse, jobId: string): Promise<boolean> {
   try {
     const conn = getConnection();
-    const resolved = resolveSafeAssetDownloadPath(jobId, 'live_staging_png', conn);
+    let resolved: ReturnType<typeof resolveSafeAssetDownloadPath>;
+    try {
+      resolved = resolveSafeAssetDownloadPath(jobId, 'live_staging_png', conn);
+    } finally {
+      conn.close();
+    }
     if (!resolved || !fs.existsSync(resolved.absPath)) {
       return sendJson(res, 404, { success: false, error: `Live Blender render not ready for job '${jobId}'` });
     }
@@ -146,7 +170,7 @@ async function _handleLiveStagingPng(res: ServerResponse, jobId: string): Promis
       'Cache-Control': 'no-cache, no-store, must-revalidate',
       'Pragma': 'no-cache'
     });
-    fs.createReadStream(resolved.absPath).pipe(res);
+    _pipeFileStream(res, resolved.absPath);
     return true;
   } catch (err) {
     return sendSafeError(res, err, 'model3d_assets#fail');

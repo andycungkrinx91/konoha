@@ -91,7 +91,7 @@ function toWebhookRecord(row: Record<string, unknown>): WebhookRecord {
     url: String(row.url || ''),
     enabled: Boolean(row.enabled),
     auth_type: String(row.auth_type || 'none'),
-    auth_token: rawToken ? (vault.decryptSecret(rawToken) || '') : '',
+    auth_token: rawToken ? vault.decryptSecret(rawToken) : '',
     auth_token_masked: rawToken ? '******' : '',
     custom_header: String(row.custom_header || ''),
     events: String(row.events || 'all'),
@@ -107,9 +107,13 @@ function toWebhookRecord(row: Record<string, unknown>): WebhookRecord {
  */
 function listWebhooks(): WebhookRecord[] {
   const conn = getDb();
-  ensureTable(conn);
-  const rows = conn.prepare('SELECT * FROM webhooks ORDER BY created_at DESC').all();
-  return rows.map(toWebhookRecord);
+  try {
+    ensureTable(conn);
+    const rows = conn.prepare('SELECT * FROM webhooks ORDER BY created_at DESC').all();
+    return rows.map(toWebhookRecord);
+  } finally {
+    conn.close();
+  }
 }
 
 /**
@@ -118,10 +122,14 @@ function listWebhooks(): WebhookRecord[] {
 function getWebhook(id: string | number | null | undefined): WebhookRecord | null {
   if (!id) return null;
   const conn = getDb();
-  ensureTable(conn);
-  const row = conn.prepare('SELECT * FROM webhooks WHERE id = ?').get(String(id));
-  if (!row) return null;
-  return toWebhookRecord(row);
+  try {
+    ensureTable(conn);
+    const row = conn.prepare('SELECT * FROM webhooks WHERE id = ?').get(String(id));
+    if (!row) return null;
+    return toWebhookRecord(row);
+  } finally {
+    conn.close();
+  }
 }
 
 /**
@@ -153,64 +161,79 @@ function createWebhook({
   }
 
   const cleanAuthType = VALID_AUTH_TYPES.includes(auth_type) ? auth_type : 'none';
-  const conn = getDb();
-  ensureTable(conn);
   const id = `wh_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
   const now = new Date().toISOString();
-  const encryptedToken = auth_token ? (vault.encryptSecret(auth_token.trim()) || '') : '';
+  const encryptedToken = auth_token ? vault.encryptSecret(auth_token.trim()) : '';
 
-  conn.prepare(`
-    INSERT INTO webhooks (id, name, url, enabled, auth_type, auth_token, custom_header, events, created_at, updated_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(id, name.trim(), cleanUrl, enabled ? 1 : 0, cleanAuthType, encryptedToken, (custom_header || '').trim(), (events || 'all').trim(), now, now);
+  const conn = getDb();
+  try {
+    ensureTable(conn);
+    conn.prepare(`
+      INSERT INTO webhooks (id, name, url, enabled, auth_type, auth_token, custom_header, events, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, name.trim(), cleanUrl, enabled ? 1 : 0, cleanAuthType, encryptedToken, (custom_header || '').trim(), (events || 'all').trim(), now, now);
 
-  return getWebhook(id);
+    const createdRow = conn.prepare('SELECT * FROM webhooks WHERE id = ?').get(id);
+    return createdRow ? toWebhookRecord(createdRow) : null;
+  } finally {
+    conn.close();
+  }
 }
 
 /**
  * Updates fields of an existing webhook configuration by ID.
  */
 function updateWebhook(id: string, data: UpdateWebhookInput = {}): WebhookRecord | null {
-  const existing = getWebhook(id);
-  if (!existing) {
-    throw new Error(`Webhook not found: ${id}`);
-  }
-
-  const cleanName = data.name !== undefined ? String(data.name).trim() : existing.name;
-  let cleanUrl = existing.url;
-  if (data.url !== undefined) {
-    cleanUrl = String(data.url).trim();
-    const parsed = new URL(cleanUrl);
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      throw new Error('URL must start with http:// or https://');
-    }
-  }
-
-  const cleanAuthType = data.auth_type !== undefined && VALID_AUTH_TYPES.includes(data.auth_type)
-    ? data.auth_type
-    : existing.auth_type;
-
-  let encryptedToken = existing.auth_token ? (vault.encryptSecret(existing.auth_token) || '') : '';
-  if (data.auth_token !== undefined) {
-    const tokenStr = String(data.auth_token).trim();
-    if (!tokenStr.includes('***')) {
-      encryptedToken = tokenStr ? (vault.encryptSecret(tokenStr) || '') : '';
-    }
-  }
-
-  const cleanHeader = data.custom_header !== undefined ? String(data.custom_header).trim() : existing.custom_header;
-  const cleanEvents = data.events !== undefined ? String(data.events).trim() : existing.events;
-  const cleanEnabled = data.enabled !== undefined ? (data.enabled ? 1 : 0) : (existing.enabled ? 1 : 0);
-  const now = new Date().toISOString();
-
   const conn = getDb();
-  conn.prepare(`
-    UPDATE webhooks
-    SET name = ?, url = ?, enabled = ?, auth_type = ?, auth_token = ?, custom_header = ?, events = ?, updated_at = ?
-    WHERE id = ?
-  `).run(cleanName, cleanUrl, cleanEnabled, cleanAuthType, encryptedToken, cleanHeader, cleanEvents, now, id);
+  try {
+    ensureTable(conn);
+    const row = conn.prepare('SELECT * FROM webhooks WHERE id = ?').get(id) as Record<string, unknown> | undefined;
+    if (!row) {
+      throw new Error(`Webhook not found: ${id}`);
+    }
 
-  return getWebhook(id);
+    const cleanName = data.name !== undefined ? String(data.name).trim() : String(row.name || '');
+    let cleanUrl = String(row.url || '');
+    if (data.url !== undefined) {
+      cleanUrl = String(data.url).trim();
+      const parsed = new URL(cleanUrl);
+      if (!['http:', 'https:'].includes(parsed.protocol)) {
+        throw new Error('URL must start with http:// or https://');
+      }
+    }
+
+    const existingAuthType = String(row.auth_type || 'none');
+    const cleanAuthType = data.auth_type !== undefined && VALID_AUTH_TYPES.includes(data.auth_type)
+      ? data.auth_type
+      : existingAuthType;
+
+    const existingRawToken = typeof row.auth_token === 'string' ? row.auth_token : '';
+    let encryptedToken = existingRawToken && !vault.isEncrypted(existingRawToken)
+      ? vault.encryptSecret(existingRawToken)
+      : existingRawToken;
+    if (data.auth_token !== undefined) {
+      const tokenStr = String(data.auth_token).trim();
+      if (!tokenStr.includes('***')) {
+        encryptedToken = tokenStr ? vault.encryptSecret(tokenStr) : '';
+      }
+    }
+
+    const cleanHeader = data.custom_header !== undefined ? String(data.custom_header).trim() : String(row.custom_header || '');
+    const cleanEvents = data.events !== undefined ? String(data.events).trim() : String(row.events || 'all');
+    const cleanEnabled = data.enabled !== undefined ? (data.enabled ? 1 : 0) : (row.enabled ? 1 : 0);
+    const now = new Date().toISOString();
+
+    conn.prepare(`
+      UPDATE webhooks
+      SET name = ?, url = ?, enabled = ?, auth_type = ?, auth_token = ?, custom_header = ?, events = ?, updated_at = ?
+      WHERE id = ?
+    `).run(cleanName, cleanUrl, cleanEnabled, cleanAuthType, encryptedToken, cleanHeader, cleanEvents, now, id);
+
+    const updatedRow = conn.prepare('SELECT * FROM webhooks WHERE id = ?').get(id);
+    return updatedRow ? toWebhookRecord(updatedRow) : null;
+  } finally {
+    conn.close();
+  }
 }
 
 /**
@@ -218,9 +241,13 @@ function updateWebhook(id: string, data: UpdateWebhookInput = {}): WebhookRecord
  */
 function deleteWebhook(id: string | number): boolean {
   const conn = getDb();
-  ensureTable(conn);
-  const res = conn.prepare('DELETE FROM webhooks WHERE id = ?').run(String(id));
-  return res.changes > 0;
+  try {
+    ensureTable(conn);
+    const res = conn.prepare('DELETE FROM webhooks WHERE id = ?').run(String(id));
+    return res.changes > 0;
+  } finally {
+    conn.close();
+  }
 }
 
 let _pkgVer = '2.2.22';
@@ -247,15 +274,20 @@ function _buildWebhookHeaders(webhook: WebhookRecord): Record<string, string | n
 }
 
 function _recordWebhookDelivery(webhookId: string, status: number): void {
+  let conn: Database | null = null;
   try {
-    const conn = getDb();
+    conn = getDb();
     conn.prepare(`
       UPDATE webhooks
       SET last_status = ?, last_delivered_at = ?
       WHERE id = ?
     `).run(status, new Date().toISOString(), webhookId);
-  } catch (_) {
-    // Non-critical audit timestamp update failure
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'webhook_manager#recordDelivery');
+  } finally {
+    if (conn) {
+      try { conn.close(); } catch (closeErr) { require('./swallowed_error').swallow(closeErr, 'webhook_manager#closeDeliveryConn'); }
+    }
   }
 }
 

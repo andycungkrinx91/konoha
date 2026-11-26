@@ -28,6 +28,18 @@ const AUTO_INDEX_TIMEOUT_MS = 15000;
 // Concurrent first-use queries on the same root share one pass; the indexer has
 // no lock of its own, and both would otherwise walk and write the whole tree.
 const inFlightIndexes = new Map<string, Promise<Record<string, unknown> | null>>();
+const _lastIndexErrors = new Map<string, string>();
+
+function _recordIndexError(rootPath: string, err: unknown): void {
+  const key = path.resolve(rootPath);
+  const msg = err instanceof Error ? err.message : String(err);
+  _lastIndexErrors.set(key, msg);
+  process.stderr.write(`[auto_index] Failed to index ${key}: ${msg}\n`);
+}
+
+function _clearIndexError(rootPath: string): void {
+  _lastIndexErrors.delete(path.resolve(rootPath));
+}
 
 // `store.getRoot` returns a row whatever its status. `ensureRoot` creates one as
 // `stale` with `indexed_at NULL` before the first pass finishes, so status alone
@@ -96,52 +108,73 @@ function _indexer(): typeof IndexerMod | null {
  */
 function ensureRootIndexed(conn: Database, rootPath: string, timeoutMs?: number): Record<string, unknown> | null {
   if (!rootPath) return null;
-  const existing = store.getRoot(conn, rootPath);
+  const activeConn = (conn && (conn as { open?: boolean }).open !== false) ? conn : store.openConnection();
+  const existing = store.getRoot(activeConn, rootPath);
   if (isUsableRoot(existing)) return existing || null;
   if (!_shouldIndex(rootPath)) return null;
   const indexer = _indexer();
   if (!indexer) return null;
   try {
-    indexer.indexRepository(_indexOptions(rootPath, conn, timeoutMs));
-  } catch (_) {
+    indexer.indexRepository(_indexOptions(rootPath, activeConn, timeoutMs));
+    _clearIndexError(rootPath);
+  } catch (err) {
+    _recordIndexError(rootPath, err);
     return null;
   }
-  const row = store.getRoot(conn, rootPath);
+  const row = store.getRoot(activeConn, rootPath);
   return isUsableRoot(row) ? (row || null) : null;
 }
 
 /** Async twin of `ensureRootIndexed`: yields so other tools stay responsive. */
 async function ensureRootIndexedAsync(conn: Database, rootPath: string, timeoutMs?: number): Promise<Record<string, unknown> | null> {
   if (!rootPath) return null;
-  const existing = store.getRoot(conn, rootPath);
+  const callerConn = (conn && (conn as { open?: boolean }).open !== false) ? conn : store.openConnection();
+  const existing = store.getRoot(callerConn, rootPath);
   if (isUsableRoot(existing)) return existing || null;
   if (!_shouldIndex(rootPath)) return null;
   const key = path.resolve(rootPath);
   const pending = inFlightIndexes.get(key);
-  if (pending) return pending;
+  if (pending) {
+    await pending;
+    const targetConn = (callerConn && (callerConn as { open?: boolean }).open !== false) ? callerConn : store.openConnection();
+    const row = store.getRoot(targetConn, rootPath);
+    return isUsableRoot(row) ? (row || null) : null;
+  }
   const run = (async (): Promise<Record<string, unknown> | null> => {
+    const sharedConn = store.openConnection();
     try {
       const indexer = _indexer();
       if (!indexer) return null;
-      await indexer.indexRepositoryAsync(_indexOptions(rootPath, conn, timeoutMs));
-    } catch (_) {
+      await indexer.indexRepositoryAsync(_indexOptions(rootPath, sharedConn, timeoutMs));
+      _clearIndexError(rootPath);
+    } catch (err) {
+      _recordIndexError(rootPath, err);
       return null;
     } finally {
       inFlightIndexes.delete(key);
     }
-    const row = store.getRoot(conn, rootPath);
+    const row = store.getRoot(sharedConn, rootPath);
     return isUsableRoot(row) ? (row || null) : null;
   })();
   inFlightIndexes.set(key, run);
-  return run;
+  const result = await run;
+  if (!result) return null;
+  const verifyConn = (callerConn && (callerConn as { open?: boolean }).open !== false) ? callerConn : store.openConnection();
+  const row = store.getRoot(verifyConn, rootPath);
+  return isUsableRoot(row) ? (row || null) : result;
 }
 
 /** Actionable replacement for a bare `root not indexed: <path>`. */
 function describeMissingRoot(conn: Database, rootPath: string): string {
-  const base = `root not indexed: ${rootPath}`;
+  const key = rootPath ? path.resolve(rootPath) : '';
+  const lastErr = key ? _lastIndexErrors.get(key) : undefined;
+  const base = lastErr
+    ? `root not indexed: ${rootPath} (index error: ${lastErr})`
+    : `root not indexed: ${rootPath}`;
   let roots: string[] = [];
   try {
-    roots = store.listRoots(conn).map((r) => String(r.root_path || '')).filter(Boolean);
+    const activeConn = (conn && (conn as { open?: boolean }).open !== false) ? conn : store.openConnection();
+    roots = store.listRoots(activeConn).map((r) => String(r.root_path || '')).filter(Boolean);
   } catch (_) {
     return base;
   }

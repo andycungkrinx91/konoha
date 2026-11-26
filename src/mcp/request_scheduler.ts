@@ -82,7 +82,9 @@ export function createRequestScheduler(options: SchedulerOptions): RequestSchedu
   function scheduleTask(req: JsonRpcRequest): Promise<void> {
     if (!isSerializedRequest(req)) return runOne(req);
     const task = workflowQueue.then(() => runOne(req));
-    workflowQueue = task.catch(() => {});
+    workflowQueue = task.catch((err) => {
+      process.stderr.write(`[mcp request_scheduler] queued workflow error: ${err instanceof Error ? err.stack || err.message : String(err)}\n`);
+    });
     return task;
   }
 

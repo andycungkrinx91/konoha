@@ -68,11 +68,7 @@ function _resolveGateDir(task: sdlcManager.SdlcTaskRecord | null | undefined): s
 function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): PendingGatePayload | null {
   const dir = _resolveGateDir(task);
   if (!dir || !task) return null;
-  try {
-    return buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
-  } catch (_) {
-    return null;
-  }
+  return buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
 }
 
 /**
@@ -217,7 +213,7 @@ async function _handleApproveTask(
     const existing = sdlcManager.getTask(taskId);
     if (!existing) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
 
-    const body = await parseBody(req).catch(() => ({} as Record<string, unknown>));
+    const body = await parseBody(req);
 
     const gate = _gateForTask(existing);
     const verdict = _applyGateVerdict({ task: existing, gate, body });
@@ -330,7 +326,11 @@ function _executeClientRemove(clientName: string): void {
   if (clientName === 'omp') (require('../../omp_manager') as typeof import('../../omp_manager')).removeOmpConfig(true);
 }
 
-function _handleClients(res: ServerResponse, pathname: string, method: string, broadcastEvent: BroadcastEventFn): true {
+const SUPPORTED_WEB_CLIENTS = new Set([
+  'antigravity', 'cursor', 'claudecode', 'commandcode', 'opencode', 'codex', 'pi', 'omp'
+]);
+
+function _handleClients(res: ServerResponse, pathname: string, method: string, broadcastEvent: BroadcastEventFn): true | false {
   if (method === 'GET') {
     const clientsList = [
       { id: 'antigravity', name: 'Antigravity IDE / CLI', configPath: '~/.gemini/config/mcp_config.json', configured: isClientConfigured('antigravity') },
@@ -344,8 +344,14 @@ function _handleClients(res: ServerResponse, pathname: string, method: string, b
     ];
     return sendJson(res, 200, clientsList);
   }
+  if (method !== 'POST') return false;
   const isSetup = pathname.endsWith('/setup');
-  const clientName = pathname.split('/')[4];
+  const isRemove = pathname.endsWith('/remove');
+  if (!isSetup && !isRemove) return false;
+  const clientName = pathname.split('/')[4] || '';
+  if (!SUPPORTED_WEB_CLIENTS.has(clientName)) {
+    return sendJson(res, 400, { ok: false, error: `Unknown client '${clientName}'` });
+  }
   try {
     if (isSetup) _executeClientSetup(clientName);
     else _executeClientRemove(clientName);

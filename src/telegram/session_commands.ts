@@ -130,59 +130,65 @@ function createSession(
   }
 
   const conn = dbModule.getConnection();
-  ensureTableFn(conn);
-  const now = new Date().toISOString();
-  const sessionId = `sess_${canonicalClient}_${Date.now()}`;
-  const pHash = personaMemory.computeProjectHash(resolvedPath);
   try {
-    personaMemory.saveOrUpdateProject(resolvedPath);
-  } catch (_) { /* non-fatal best effort */ }
+    ensureTableFn(conn);
+    const now = new Date().toISOString();
+    const sessionId = `sess_${canonicalClient}_${Date.now()}`;
+    const pHash = personaMemory.computeProjectHash(resolvedPath);
+    try {
+      personaMemory.saveOrUpdateProject(resolvedPath);
+    } catch (err) {
+      require('../swallowed_error').swallow(err, 'session_commands#saveOrUpdateProject');
+    }
 
-  try {
-    conn.prepare(`
-      INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, transcript_path, last_active_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-      ON CONFLICT(client, workspace_root, session_id) DO UPDATE SET
-        last_active_at = excluded.last_active_at,
-        project_hash = excluded.project_hash
-    `).run(canonicalClient, resolvedPath, sessionId, pHash, null, now);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
+    try {
+      conn.prepare(`
+        INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, transcript_path, last_active_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(client, workspace_root, session_id) DO UPDATE SET
+          last_active_at = excluded.last_active_at,
+          project_hash = excluded.project_hash
+      `).run(canonicalClient, resolvedPath, sessionId, pHash, null, now);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        success: false,
+        error: `Failed to save session to active_sessions: ${msg}`
+      };
+    }
+
+    try {
+      conn.prepare(`
+        INSERT OR REPLACE INTO telegram_session_targets (chat_id, client, workspace_root, session_id, updated_at)
+        VALUES (?, ?, ?, ?, ?)
+      `).run(String(chatId), canonicalClient, resolvedPath, sessionId, now);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      return {
+        success: false,
+        error: `Failed to save session target: ${msg}`
+      };
+    }
+
+    const sessions = getActiveSessionsFn();
+    const found = sessions.find((s) => s.session_id === sessionId) ||
+                  sessions.find((s) => s.workspace_root === resolvedPath && s.client === canonicalClient);
+    const idx = found ? found.index : 1;
+
     return {
-      success: false,
-      error: `Failed to save session to active_sessions: ${msg}`
+      success: true,
+      session: {
+        client: canonicalClient,
+        workspace_root: resolvedPath,
+        session_id: sessionId,
+        project_hash: pHash
+      },
+      index: idx,
+      totalSessions: sessions.length
     };
+  } finally {
+    try { conn.close(); } catch (closeErr) { require('../swallowed_error').swallow(closeErr, 'session_commands#closeCreate'); }
   }
-
-  try {
-    conn.prepare(`
-      INSERT OR REPLACE INTO telegram_session_targets (chat_id, client, workspace_root, session_id, updated_at)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(String(chatId), canonicalClient, resolvedPath, sessionId, now);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      success: false,
-      error: `Failed to save session target: ${msg}`
-    };
-  }
-
-  const sessions = getActiveSessionsFn();
-  const found = sessions.find((s) => s.session_id === sessionId) ||
-                sessions.find((s) => s.workspace_root === resolvedPath && s.client === canonicalClient);
-  const idx = found ? found.index : 1;
-
-  return {
-    success: true,
-    session: {
-      client: canonicalClient,
-      workspace_root: resolvedPath,
-      session_id: sessionId,
-      project_hash: pHash
-    },
-    index: idx,
-    totalSessions: sessions.length
-  };
 }
 
 /**
@@ -244,6 +250,8 @@ function deleteSession(chatId: unknown, selector: unknown, helpers: SessionComma
       success: false,
       error: `Failed to delete session: ${msg}`
     };
+  } finally {
+    try { conn.close(); } catch (closeErr) { require('../swallowed_error').swallow(closeErr, 'session_commands#closeDelete'); }
   }
 }
 

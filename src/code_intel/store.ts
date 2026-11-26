@@ -76,7 +76,16 @@ let _conn: Database | null = null;
 let _connPath: string | null = null;
 
 function openConnection(): Database {
-  if (_conn && _connPath === dbModule.DB_PATH) return _conn;
+  const isOpen = Boolean(_conn && (_conn as { open?: boolean }).open !== false);
+  if (isOpen && _conn && _connPath === dbModule.DB_PATH) return _conn;
+  if (_conn) {
+    try {
+      if ((_conn as { open?: boolean }).open !== false) _conn.close();
+    } catch (_) { /* ignore close error on switch */ }
+    _conn = null;
+    _connPath = null;
+    vectorCache.invalidateVectorSlab();
+  }
   const conn = dbModule.getConnection();
   _conn = conn;
   _connPath = dbModule.DB_PATH;

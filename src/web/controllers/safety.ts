@@ -16,6 +16,15 @@ const { swallow } = require('../../swallowed_error') as {
   swallow: (err: unknown, site: string, options?: { fatal?: boolean }) => unknown;
 };
 
+export class BodyParseError extends Error {
+  readonly statusCode: number;
+  constructor(message: string, statusCode = 400) {
+    super(message);
+    this.name = 'BodyParseError';
+    this.statusCode = statusCode;
+  }
+}
+
 /**
  * A 500 body used to carry `err.message`, which routinely contains an absolute path or a
  * SQL fragment. Log the detail where an operator can see it and return a fixed message.
@@ -27,7 +36,17 @@ export function sendSafeError(
   extra: Record<string, unknown> | null = null
 ): true {
   swallow(err, site, { fatal: true });
-  const body = { ...(extra && typeof extra === 'object' ? extra : {}), error: 'Internal server error' };
+  if (res.headersSent || res.writableEnded) {
+    return true;
+  }
+  const extraFields = extra && typeof extra === 'object' ? extra : {};
+  if (err instanceof BodyParseError) {
+    const safeMsg = err.statusCode === 413 ? 'Request body exceeds size limit' : 'Invalid JSON request body';
+    res.writeHead(err.statusCode, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ...extraFields, error: safeMsg }));
+    return true;
+  }
+  const body = { ...extraFields, error: 'Internal server error' };
   res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(body));
   return true;
