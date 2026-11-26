@@ -63,6 +63,19 @@ flowchart LR
 
 ---
 
+## QA Engineering Roles & Division of Responsibilities
+
+QA engineering in Konoha is an integrated discipline distributed across four specialized agents:
+
+| Agent | QA Engineering Specialization | Core Responsibilities & Verification Gates |
+|---|---|---|
+| **Anbu** (`@anbu`) | **Test Execution & Backend QA Lead** | - Owns end-to-end QA flow execution (`qa_e2e_run`, `qa_codify`).<br/>- Executes test suites (`pnpm test`, `tests/run_all.js`) and remediation loops.<br/>- Manages Docker container sandboxes and backend regression checks.<br/>- Records deterministic test run IDs and evidence artifacts. |
+| **Jonin** (`@jonin`) | **Frontend, UI & Browser QA** | - Validates web application UI state, layout reflow, and accessibility.<br/>- Implements browser test fixtures and visual regression checks (`pnpm test:e2e`).<br/>- Enforces TypeScript frontend checks (`pnpm --dir apps/web run check`, `pnpm build:web`).<br/>- Repairs DOM, component styling, and client-side bugs flagged by QA runs. |
+| **Kage** (`@kage`) | **Architectural QA Gatekeeper** | - Enforces SDLC Gate 2 human/system sign-off and zero-error tolerance.<br/>- Verifies zero-AI-slop compliance (`konoha.anti_slop`, 100/100 score, $\ge 98\%$ confidence).<br/>- Audits multi-agent test coverage and rejects bypasses (`test.skip`, fake assertions).<br/>- Prevents architectural regressions across all subsystem boundaries. |
+| **Akatsuki** (`@akatsuki`) | **Security QA & Penetration Testing** | - Executes authorized red-team vulnerability assessments and attack-surface probes.<br/>- Scans for CVEs, outdated dependencies, and container escape vectors.<br/>- Audits credential safety (verifying zero secret exposure) and isolation boundaries.<br/>- Operates isolated Akatsuki lab containers (`docker`, `lxc`) for exploit validation. |
+
+---
+
 ## Canonical Flow Diagram
 
 ```mermaid
