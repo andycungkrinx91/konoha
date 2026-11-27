@@ -12,6 +12,7 @@ const WIN_EXTENDED_PREFIXES = [
   '//?/unc/',
   '//?/',
   '\\??\\UNC\\',
+  '\\??\\unc\\',
   '\\??\\'
 ] as const;
 

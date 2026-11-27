@@ -254,6 +254,13 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   if (fileExists(distSrc) && path.resolve(distSrc) !== path.resolve(distDest)) {
     synced += copyRecursiveIfDifferent(distSrc, distDest);
   }
+  for (const pkg of ['contracts', 'primitives', 'kernel', 'domain', 'adapters']) {
+    const pkgSrc = path.join(rootDir, 'packages', pkg);
+    const pkgDest = path.join(destDir, 'packages', pkg);
+    if (copyIfDifferent(path.join(pkgSrc, 'package.json'), path.join(pkgDest, 'package.json'))) synced++;
+    const sub = pkg === 'contracts' ? 'src' : 'dist';
+    synced += copyRecursiveIfDifferent(path.join(pkgSrc, sub), path.join(pkgDest, sub));
+  }
   const subdirs = listRuntimeSubdirectories(srcDir).map((name) => ({
     src: name,
     // The Python file tools keep their own destination; every other

@@ -312,6 +312,166 @@ async function checkCompiledLayerPackagesAndApps() {
   console.log('  ok   @konoha/kernel, @konoha/domain, @konoha/adapters, @konoha/cli, and @konoha/mcp-server verified at runtime');
 }
 
+function checkPhysicalExtractionReexports() {
+  const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  const buildTsScript = String((rootPkg.scripts && rootPkg.scripts['build:ts']) || '');
+  const wsBuildIdx = buildTsScript.indexOf('scripts/build_workspaces.js');
+  const rootTscIdx = buildTsScript.indexOf('tsconfig.build.json');
+  assert.ok(wsBuildIdx !== -1 && rootTscIdx !== -1 && wsBuildIdx < rootTscIdx,
+    'package.json build:ts must run scripts/build_workspaces.js before root tsconfig.build.json');
+
+  const { TOPOLOGICAL_BUILD_ORDER, WORKSPACE_LINKS } = require(path.join(ROOT, 'scripts', 'build_workspaces.js'));
+  assert.ok(
+    TOPOLOGICAL_BUILD_ORDER.indexOf('packages/primitives') < TOPOLOGICAL_BUILD_ORDER.indexOf('packages/kernel') &&
+    TOPOLOGICAL_BUILD_ORDER.indexOf('packages/kernel') < TOPOLOGICAL_BUILD_ORDER.indexOf('packages/domain') &&
+    TOPOLOGICAL_BUILD_ORDER.indexOf('packages/domain') < TOPOLOGICAL_BUILD_ORDER.indexOf('packages/adapters'),
+    'build_workspaces.js must compile packages in ADR-0001 topological order'
+  );
+  for (const [pkgName] of WORKSPACE_LINKS) {
+    const shortName = pkgName.split('/')[1];
+    assert.ok(
+      fs.existsSync(path.join(ROOT, 'node_modules', '@konoha', shortName, 'package.json')),
+      `missing node_modules workspace link for ${pkgName}`
+    );
+  }
+  const filesList = Array.isArray(rootPkg.files) ? rootPkg.files : [];
+  for (const pkg of ['primitives', 'kernel', 'domain', 'adapters']) {
+    assert.ok(
+      filesList.some((entry) => entry.startsWith(`packages/${pkg}/dist`)),
+      `package.json files must include packages/${pkg}/dist outputs`
+    );
+  }
+
+  const extractedModules = [
+    {
+      srcRel: 'yaml_utils',
+      pkgName: '@konoha/primitives',
+      pkgDist: path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'),
+      expectedKeys: ['parseYaml', 'stringifyYaml']
+    },
+    {
+      srcRel: 'circuit_breaker',
+      pkgName: '@konoha/kernel',
+      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
+      expectedKeys: ['CircuitBreaker', 'CircuitBreakerRegistry', 'CircuitState', 'globalCircuitRegistry'],
+      shimOnlyKeys: ['global_circuit_registry']
+    },
+    {
+      srcRel: 'swallowed_error',
+      pkgName: '@konoha/kernel',
+      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
+      expectedKeys: ['MAX_RECORDS', 'getSwallowed', 'getSwallowedCounts', 'hasFatalSwallowed', 'resetSwallowed', 'swallow']
+    },
+    {
+      srcRel: 'platform_utils',
+      pkgName: '@konoha/kernel',
+      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
+      expectedKeys: [
+        'IS_WIN', 'checkPortActive', 'clearFileStatCache', 'detectPython',
+        'detectPythonOrDefault', 'ensureDir', 'ensureUserBinInPath', 'expandUser',
+        'fileExists', 'fileExistsCached', 'getRtkCommand', 'getUvCommand',
+        'isCommandAvailable', 'isRtkInstalled', 'killProcessOnPort', 'normPath',
+        'normalizeCommand', 'normalizePath', 'resolveRepoAsset', 'safeSymlink',
+        'stripWinExtendedPrefix', 'uriToPath'
+      ]
+    },
+    {
+      srcRel: 'canonical_agents',
+      pkgName: '@konoha/kernel',
+      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
+      expectedKeys: [
+        'ADVISOR_AGENT_DEFINITION', 'CANONICAL_AGENT_NAMES', 'CANONICAL_AGENT_SET',
+        'CANONICAL_NINJAS', 'FALLBACK_AGENT_NAMES', 'RESIDENT_SUPERVISOR_AGENTS',
+        'RESIDENT_SUPERVISOR_SET', 'getAdvisorAgentDefinition', 'getCanonicalAgent',
+        'getCanonicalAgentNames', 'getCanonicalIdentitySkills', 'getDeployableAgentNames',
+        'getDeployableAgents', 'isCanonicalAgent', 'isResidentSupervisorAgent',
+        'normalizeAgentName', 'resetCanonicalAgentCache'
+      ]
+    }
+  ];
+
+  const disallowedImplPatterns = [
+    /\bfunction\s+\w+\s*\(/,
+    /\bclass\s+\w+/,
+    /\bfor\s*\(/,
+    /\bwhile\s*\(/,
+    /\bswitch\s*\(/,
+    /=>\s*\{/
+  ];
+
+  for (const mod of extractedModules) {
+    const tsPath = path.join(ROOT, 'src', `${mod.srcRel}.ts`);
+    const tsSource = fs.readFileSync(tsPath, 'utf8');
+    const lineCount = tsSource.split('\n').length;
+    assert.ok(lineCount <= 55, `src/${mod.srcRel}.ts must stay a thin re-export (got ${lineCount} lines)`);
+    assert.ok(tsSource.includes(mod.pkgName), `src/${mod.srcRel}.ts must delegate to ${mod.pkgName}`);
+    const tsBody = tsSource
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|[^:])\/\/.*$/gm, '$1');
+    for (const pattern of disallowedImplPatterns) {
+      assert.ok(!pattern.test(tsBody), `src/${mod.srcRel}.ts must not retain implementation logic (${pattern})`);
+    }
+
+    const pkgMod = require(mod.pkgDist);
+    const linkedPkgMod = require(mod.pkgName);
+    const distMod = require(path.join(ROOT, 'dist', `${mod.srcRel}.js`));
+    const shimMod = require(path.join(ROOT, 'src', `${mod.srcRel}.js`));
+    assert.strictEqual(linkedPkgMod, pkgMod, `${mod.pkgName} workspace link must resolve to ${mod.pkgDist}`);
+
+    const expectedSorted = [...mod.expectedKeys].sort();
+    const expectedShimSorted = [...mod.expectedKeys, ...(mod.shimOnlyKeys || [])].sort();
+    assert.deepStrictEqual(Object.keys(distMod).sort(), expectedSorted, `dist/${mod.srcRel}.js export mismatch`);
+    assert.deepStrictEqual(Object.keys(shimMod).sort(), expectedShimSorted, `src/${mod.srcRel}.js shim export mismatch`);
+    for (const key of mod.expectedKeys) {
+      assert.strictEqual(distMod[key], pkgMod[key], `dist/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+      assert.strictEqual(shimMod[key], pkgMod[key], `src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+    }
+  }
+
+  const primitives = require('@konoha/primitives');
+  const kernel = require('@konoha/kernel');
+  const srcYaml = require(path.join(ROOT, 'src', 'yaml_utils'));
+  const binYaml = require(path.join(ROOT, 'bin', 'lib', 'yaml_utils'));
+  assert.strictEqual(srcYaml.parseYaml, primitives.parseYaml);
+  assert.strictEqual(binYaml.parseYaml, primitives.parseYaml);
+  const pollutedCheck = srcYaml.parseYaml('__proto__: bad\nsafe: 1\n');
+  assert.strictEqual(({}).bad, undefined);
+  assert.strictEqual(Object.hasOwn(pollutedCheck, '__proto__'), false);
+
+  const srcCb = require(path.join(ROOT, 'src', 'circuit_breaker'));
+  const sharedBreaker = srcCb.globalCircuitRegistry.getOrCreate('phase3-shared-cb', 1, 60);
+  sharedBreaker.recordFailure();
+  assert.strictEqual(kernel.globalCircuitRegistry.getOrCreate('phase3-shared-cb').getStatus().state, 'OPEN');
+  assert.strictEqual(kernel.loadCircuitBreaker().globalCircuitRegistry.getOrCreate('phase3-shared-cb').allowRequest(), false);
+  assert.ok(sharedBreaker instanceof kernel.CircuitBreaker);
+  kernel.globalCircuitRegistry.resetAll();
+
+  const srcSwallow = require(path.join(ROOT, 'src', 'swallowed_error'));
+  kernel.resetSwallowed();
+  srcSwallow.swallow(new Error('phase3-trace'), 'phase3#reexport', { fatal: true });
+  assert.strictEqual(kernel.getSwallowed().length, 1);
+  assert.strictEqual(kernel.hasFatalSwallowed(), true);
+  kernel.resetSwallowed();
+  assert.strictEqual(srcSwallow.getSwallowed().length, 0);
+
+  const srcPlatform = require(path.join(ROOT, 'src', 'platform_utils'));
+  assert.ok(srcPlatform.resolveRepoAsset(['templates', 'rules', 'rtk-rules.md']));
+  assert.strictEqual(srcPlatform.resolveRepoAsset(['__nonexistent_phase3_asset__']), null);
+  assert.strictEqual(srcPlatform.stripWinExtendedPrefix('\\??\\unc\\srv\\share'), '\\\\srv\\share');
+  assert.strictEqual(srcPlatform.stripWinExtendedPrefix(null), null);
+
+  const srcCanon = require(path.join(ROOT, 'src', 'canonical_agents'));
+  assert.strictEqual(srcCanon.normalizeAgentName('tokubetsu_jonin'), 'tokubetsu-jonin');
+  assert.strictEqual(srcCanon.isCanonicalAgent('nonexistent-ninja'), false);
+  assert.strictEqual(srcCanon.getCanonicalAgent('nonexistent-ninja'), null);
+  assert.ok(srcCanon.getDeployableAgentNames().includes('advisor'));
+
+  const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
+  assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);
+
+  console.log(`  ok   ${extractedModules.length} physically extracted modules verified as thin 1:1 re-exports`);
+}
+
 async function main() {
   console.log('Running test_monorepo_layer_packages...');
   checkManifestsAndZeroNestjs();
@@ -319,6 +479,7 @@ async function main() {
   compileBuildPackages();
   checkPrimitivesHardening();
   await checkCompiledLayerPackagesAndApps();
+  checkPhysicalExtractionReexports();
   console.log('\nAll test_monorepo_layer_packages checks passed!');
 }
 

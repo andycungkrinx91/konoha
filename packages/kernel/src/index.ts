@@ -6,6 +6,72 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import * as circuitBreakerModule from './circuit_breaker.js';
+
+export {
+  CircuitState,
+  CircuitBreaker,
+  CircuitBreakerRegistry,
+  globalCircuitRegistry
+} from './circuit_breaker.js';
+export type { CircuitStateValue, CircuitStatus } from './circuit_breaker.js';
+
+export {
+  MAX_RECORDS,
+  swallow,
+  getSwallowed,
+  getSwallowedCounts,
+  hasFatalSwallowed,
+  resetSwallowed
+} from './swallowed_error.js';
+export type { SwallowedRecord, SwallowOptions } from './swallowed_error.js';
+
+export {
+  IS_WIN,
+  fileExists,
+  fileExistsCached,
+  clearFileStatCache,
+  ensureDir,
+  checkPortActive,
+  killProcessOnPort,
+  stripWinExtendedPrefix,
+  normPath,
+  normalizePath,
+  safeSymlink,
+  expandUser,
+  uriToPath,
+  detectPython,
+  getUvCommand,
+  getRtkCommand,
+  isRtkInstalled,
+  resolveRepoAsset,
+  ensureUserBinInPath,
+  isCommandAvailable,
+  detectPythonOrDefault,
+  normalizeCommand
+} from './platform_utils.js';
+export type { SafeSymlinkResult, CommandSpecObject, NormalizedCommand } from './platform_utils.js';
+
+export {
+  FALLBACK_AGENT_NAMES,
+  CANONICAL_NINJAS,
+  CANONICAL_AGENT_NAMES,
+  CANONICAL_AGENT_SET,
+  RESIDENT_SUPERVISOR_AGENTS,
+  RESIDENT_SUPERVISOR_SET,
+  ADVISOR_AGENT_DEFINITION,
+  getAdvisorAgentDefinition,
+  isResidentSupervisorAgent,
+  getDeployableAgentNames,
+  getDeployableAgents,
+  normalizeAgentName,
+  getCanonicalAgentNames,
+  isCanonicalAgent,
+  getCanonicalAgent,
+  getCanonicalIdentitySkills,
+  resetCanonicalAgentCache
+} from './canonical_agents.js';
+export type { CanonicalNinjaDescriptor, CanonicalAgentDefinition } from './canonical_agents.js';
 
 export const KERNEL_LAYER = 'kernel' as const;
 export const KERNEL_ALLOWED_LAYER_DEPS = ['contracts', 'primitives'] as const;
@@ -237,7 +303,15 @@ export function resolveKernelModulePath(moduleId: KernelModuleId, repoRoot?: str
   return target;
 }
 
+const DIRECT_KERNEL_MODULES: { [K in KernelModuleId]?: KernelModuleMap[K] } = {
+  circuit_breaker: circuitBreakerModule
+};
+
 export function loadKernelModule<K extends KernelModuleId>(moduleId: K, repoRoot?: string): KernelModuleMap[K] {
+  if (!repoRoot) {
+    const direct = DIRECT_KERNEL_MODULES[moduleId];
+    if (direct) return direct;
+  }
   const resolvedPath = resolveKernelModulePath(moduleId, repoRoot);
   return require(resolvedPath) as KernelModuleMap[K];
 }

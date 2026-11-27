@@ -64,7 +64,10 @@
         "lodash",
         "jszip",
         // SvelteKit 3 virtual tsconfig extends target (`apps/web/tsconfig.json` -> `$app/tsconfig`); regex-escaped `$`.
-        "\\$app"
+        "\\$app",
+        // Local workspace packages linked into node_modules/@konoha/* by scripts/build_workspaces.js;
+        // root package.json stays free of private workspace deps per test_manifest_invariants.js.
+        "^@konoha/"
       ]
     },
 
@@ -89,7 +92,9 @@
     "packages/kernel": {
       "entry": ["src/index.ts"],
       "project": ["src/**/*.ts"],
-      "ignoreDependencies": ["^@konoha/"]
+      "ignoreDependencies": ["^@konoha/"],
+      // System CLI binaries probed/invoked at runtime by platform_utils.ts across Linux/macOS/Windows.
+      "ignoreBinaries": ["uv", "rtk", "netstat", "findstr"]
     },
     "packages/domain": {
       "entry": ["src/index.ts"],
