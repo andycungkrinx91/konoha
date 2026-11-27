@@ -243,6 +243,13 @@ async function checkCompiledLayerPackagesAndApps() {
   const agentsMod = domain.loadAgentsDomain();
   assert.ok(agentsMod.getOfficialAgentNames().includes('anbu'));
   assert.strictEqual(agentsMod.validateWorkflowDispatch({ prompt: '' }).ok, false);
+  const queueMod = domain.loadQueueDomain();
+  assert.strictEqual(queueMod, domain.queueWorker);
+  assert.strictEqual(queueMod.isOperationalCommand('npm test'), true);
+  assert.ok(Array.isArray(queueMod.DANGEROUS_PATTERNS) && queueMod.DANGEROUS_PATTERNS.length > 0);
+  const codeIntelMod = domain.loadCodeIntelDomain();
+  assert.strictEqual(codeIntelMod, domain.codeIntelIndexer);
+  assert.strictEqual(typeof codeIntelMod.indexRepository, 'function');
   assert.throws(() => domain.loadDomainContext('unknown_ctx'), /Unknown domain bounded context/);
 
   const adapters = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'index.js'));
@@ -344,8 +351,10 @@ function checkPhysicalExtractionReexports() {
 
   const PRIMITIVES_DIST = path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js');
   const KERNEL_DIST = path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js');
+  const DOMAIN_DIST = path.join(ROOT, 'packages', 'domain', 'dist', 'index.js');
   const primSpec = (srcRel, expectedKeys) => ({ srcRel, pkgName: '@konoha/primitives', pkgDist: PRIMITIVES_DIST, expectedKeys });
   const kernelSpec = (srcRel, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/kernel', pkgDist: KERNEL_DIST, expectedKeys, ...extra });
+  const domainSpec = (srcRel, nsKey, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/domain', pkgDist: DOMAIN_DIST, pkgSelect: (pkg) => pkg[nsKey], expectedKeys, ...extra });
 
   const extractedModules = [
     primSpec('yaml_utils', ['parseYaml', 'stringifyYaml']),
@@ -427,7 +436,32 @@ function checkPhysicalExtractionReexports() {
       'has_fts5_support', 'openRawConnection', 'rebuildAllFts',
       'sanitizeFts5Query', 'sanitize_fts5_query', 'setupSchema',
       'setup_schema', 'validateCanonicalSchema'
-    ], { pkgSelect: (pkg) => pkg.dbFacade, strictIdentity: true })
+    ], { pkgSelect: (pkg) => pkg.dbFacade, strictIdentity: true }),
+    domainSpec('queue/inbox', 'queueInbox', ['claimNextPendingPrompt', 'completePrompt', 'enqueuePrompt', 'getInboxDir', 'getNextPendingPrompt', 'getPromptById', 'listPrompts', 'markPromptProcessing']),
+    domainSpec('queue/worker', 'queueWorker', ['DANGEROUS_PATTERNS', 'detectExecutingAgent', 'extractCommand', 'extractKageScore', 'extractSshInnerCommand', 'extractTaskSummary', 'formatDuration', 'isOperationalCommand', 'isWorkerRunning', 'pollAndExecute', 'startWorker', 'stopWorker']),
+    domainSpec('code_intel/ast_inspectors', 'codeIntelAstInspectors', ['parseConfigStructured', 'parseMarkdownStructured', 'walkAst']),
+    domainSpec('code_intel/auto_index', 'codeIntelAutoIndex', ['AUTO_INDEX_MAX_FILES', 'AUTO_INDEX_TIMEOUT_MS', 'describeMissingRoot', 'ensureRootIndexed', 'ensureRootIndexedAsync', 'isUsableRoot']),
+    domainSpec('code_intel/capabilities', 'codeIntelCapabilities', ['BRACE_LANGUAGES', 'EXCLUDED_EXTENSIONS', 'EXCLUDED_LANGUAGES', 'FALLBACK_SUPPORTED_LANGUAGES', 'GRAMMAR_BY_EXT', 'GRAMMAR_BY_LANG', 'LANGUAGE_CAPABILITIES', 'LANG_BY_EXT', 'RESOLVE_EXTENSIONS', 'STRUCTURED_DOC_CAPABILITIES', 'STRUCTURED_FORMATS', 'SUPPORTED_LANGUAGES', 'detectLanguageByPath', 'getCapability', 'getExcludedLanguages', 'getLspCandidates', 'getWasmGrammarKey', 'isIndexableLanguage', 'isLanguageExcluded', 'isLanguageSupported', 'isStructuredFormat']),
+    domainSpec('code_intel/chunker', 'codeIntelChunker', ['CHUNK_SCHEMA_VERSION', 'buildChunks']),
+    domainSpec('code_intel/config', 'codeIntelConfig', ['CHUNK_MAX_CHARS', 'CHUNK_MAX_LINES', 'CHUNK_OVERLAP_LINES', 'CHUNK_TOKEN_MIN', 'CHUNK_TOKEN_TARGET', 'CONTENT_KINDS', 'EXCLUDED_BASENAMES', 'EXCLUDED_DIRS', 'EXCLUDED_EXTENSIONS', 'IMPACT_MAX_DEPTH', 'IMPACT_MAX_NODES', 'MAX_FILES_PER_ROOT', 'MAX_FILE_BYTES', 'MAX_REFS_PER_FILE', 'MAX_SYMBOLS_PER_FILE', 'SEARCH_MAX_HITS', 'SEARCH_SNIPPET_MAX_CHARS', 'isExcludedDir', 'isExcludedFile']),
+    domainSpec('code_intel/ddl', 'codeIntelDdl', ['CODE_CHUNKS_CANONICAL_COLUMNS', 'CODE_INTELLIGENCE_DDL', 'CODE_INTELLIGENCE_FTS_DDL', 'CODE_INTELLIGENCE_V7_DDL', 'V7_ADDITIVE_COLUMNS', 'applyV7AdditiveColumns', 'ensureCodeChunksCanonicalLayout', 'ensureCodeChunksFts', 'hasCanonicalCodeChunksLayout']),
+    domainSpec('code_intel/genin_retrieval', 'codeIntelGeninRetrieval', ['DEFAULT_MAX_CHARS', '_extractCandidateSymbols', 'ensureCodeIndexFresh', 'ensureCodeIndexFreshAsync', 'retrieveUnifiedContextAsync', 'retrieveUnifiedContextSync', 'syncCodebaseMemory']),
+    domainSpec('code_intel/graph_resolver', 'codeIntelGraphResolver', ['loadProjectAliases', 'resolveEdgesForRoot', 'resolveModuleSpecifier']),
+    domainSpec('code_intel/impact', 'codeIntelImpact', ['impact']),
+    domainSpec('code_intel/indexer', 'codeIntelIndexer', ['indexRepository', 'indexRepositoryAsync'], { strictIdentity: true }),
+    domainSpec('code_intel/lexer_fallback', 'codeIntelLexerFallback', ['BRACE_LANGS', 'FALLBACK_PARSER_VERSION', 'KEYWORDS', 'SUPPORTED', 'matchDelimiters', 'parseFile', 'tokenize']),
+    domainSpec('code_intel/lsp_client', 'codeIntelLspClient', ['LspClient', '_encodeJsonRpc', '_safeUriToRelPath']),
+    domainSpec('code_intel/lsp_manager', 'codeIntelLspManager', ['LspManager', '_findExecutable', 'defaultManager']),
+    domainSpec('code_intel/parser', 'codeIntelParser', ['FALLBACK_PARSER_VERSION', 'LANG_BY_EXT', 'buildChunks', 'detectContentKind', 'detectLanguage', 'parseFile', 'tokenize']),
+    domainSpec('code_intel/parser_wasm', 'codeIntelParserWasm', ['EXTRACTOR_VERSION', 'GRAMMAR_BY_EXT', 'GRAMMAR_BY_LANG', 'getBundledGrammarsDir', 'getParserVersion', 'parseFileAsync']),
+    domainSpec('code_intel/provenance', 'codeIntelProvenance', ['assembleContextText', 'buildFileProvenance', 'buildHitProvenance', 'buildSnapshotMetadata', 'classifyEngineProvenance', 'classifySemanticStatus', 'formatAsyncHit', 'formatSyncHit', 'mergeSemanticStatuses', 'parseMetricsJson', 'resolveEdgeProvenance', 'resolveRefProvenance']),
+    domainSpec('code_intel/query', 'codeIntelQuery', ['findSymbol', 'getContext', 'impact', 'related', 'relatedAsync', 'search', 'searchAsync', 'status', 'toFtsOrQuery', 'toFtsQuery']),
+    domainSpec('code_intel/related', 'codeIntelRelated', ['related', 'relatedAsync']),
+    domainSpec('code_intel/search_setup', 'codeIntelSearchSetup', ['describeMissingRoot', 'prepareSearchSetup', 'prepareSearchSetupAsync', 'resolveRoot']),
+    domainSpec('code_intel/store', 'codeIntelStore', ['VECTOR_SCAN_PAGE_SIZE', 'VECTOR_SLAB_MAX_BYTES', 'VECTOR_SLAB_MAX_CHUNKS_PER_ROOT', 'VECTOR_SLAB_MAX_ROOTS', '_vectorSlabs', 'attachEmbeddings', 'clearRoot', 'closeConnection', 'computeRootHash', 'contentHash', 'ensureRoot', 'finalizeRoot', 'ftsAvailable', 'getFileGraphNeighbors', 'getFileRecord', 'getFileSummariesByRoot', 'getRoot', 'getUnembeddedChunks', 'getVectorSlab', 'invalidateVectorSlab', 'listRoots', 'markRootStatus', 'normalizeContentFilter', 'openConnection', 'removeRoot', 'resolveGitHeadSha', 'searchVectorCandidates', 'touchFileStats', 'writeChunkEmbeddingsById', 'writeFile'], { strictIdentity: true }),
+    domainSpec('code_intel/tools', 'codeIntelTools', ['code_context', 'code_context_async', 'code_impact', 'code_impact_async', 'code_index', 'code_index_async', 'code_related', 'code_related_async', 'code_remove', 'code_search', 'code_search_async', 'code_status', 'code_symbol', 'code_symbol_async']),
+    domainSpec('code_intel/vector_cache', 'codeIntelVectorCache', ['VECTOR_SCAN_PAGE_SIZE', 'VECTOR_SLAB_MAX_BYTES', 'VECTOR_SLAB_MAX_CHUNKS_PER_ROOT', 'VECTOR_SLAB_MAX_ROOTS', '_vectorSlabs', 'getVectorSlab', 'invalidateVectorSlab', 'searchVectorCandidates']),
+    domainSpec('code_intel/walker', 'codeIntelWalker', ['walk', 'walkAsync'])
   ];
 
   const disallowedImplPatterns = [
@@ -570,6 +604,25 @@ function checkPhysicalExtractionReexports() {
     else process.env.KONOHA_MASTER_KEY = prevMaster;
     srcVault.resetVaultKeyCache();
   }
+
+  const domain = require('@konoha/domain');
+  const srcQueueWorker = require(path.join(ROOT, 'src', 'queue', 'worker'));
+  assert.strictEqual(srcQueueWorker.isOperationalCommand, domain.queueWorker.isOperationalCommand);
+  assert.strictEqual(srcQueueWorker.isOperationalCommand('npm test'), true);
+  assert.ok(srcQueueWorker.DANGEROUS_PATTERNS.length > 0);
+  const srcQueueInbox = require(path.join(ROOT, 'src', 'queue', 'inbox'));
+  assert.strictEqual(srcQueueInbox.getInboxDir, domain.queueInbox.getInboxDir);
+  const srcCodeCap = require(path.join(ROOT, 'src', 'code_intel', 'capabilities'));
+  assert.strictEqual(srcCodeCap.detectLanguageByPath('app.ts'), 'typescript');
+  assert.strictEqual(srcCodeCap.getCapability('tsx').id, 'typescript');
+  const srcCodeParser = require(path.join(ROOT, 'src', 'code_intel', 'parser'));
+  assert.strictEqual(srcCodeParser.detectLanguage('app.ts'), 'typescript');
+  const srcCodeWasm = require(path.join(ROOT, 'src', 'code_intel', 'parser_wasm'));
+  assert.ok(fs.existsSync(srcCodeWasm.getBundledGrammarsDir()));
+  const srcCodeDdl = require(path.join(ROOT, 'src', 'code_intel', 'ddl'));
+  assert.ok(srcCodeDdl.CODE_CHUNKS_CANONICAL_COLUMNS.includes('chunk_kind'));
+  const srcCodeTools = require(path.join(ROOT, 'src', 'code_intel', 'tools'));
+  assert.strictEqual(srcCodeTools.code_status, domain.codeIntelTools.code_status);
 
   const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);

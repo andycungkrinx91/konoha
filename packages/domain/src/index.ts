@@ -1,11 +1,116 @@
 /**
- * @konoha/domain — ADR-0001 domain bounded-context descriptors and loaders.
+ * @konoha/domain — ADR-0001 domain bounded-context descriptors, loaders, and extracted contexts.
  *
  * Layer: domain — allowed dependencies: contracts, primitives, kernel.
  */
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { resolveDomainRepoRoot } from './repo_root.js';
+import * as queueInbox from './queue/inbox.js';
+import * as queueWorker from './queue/worker.js';
+import * as codeIntelAstInspectors from './code_intel/ast_inspectors.js';
+import * as codeIntelAutoIndex from './code_intel/auto_index.js';
+import * as codeIntelCapabilities from './code_intel/capabilities.js';
+import * as codeIntelChunker from './code_intel/chunker.js';
+import * as codeIntelConfig from './code_intel/config.js';
+import * as codeIntelDdl from './code_intel/ddl.js';
+import * as codeIntelGeninRetrieval from './code_intel/genin_retrieval.js';
+import * as codeIntelGraphResolver from './code_intel/graph_resolver.js';
+import * as codeIntelImpact from './code_intel/impact.js';
+import codeIntelIndexer = require('./code_intel/indexer.js');
+import * as codeIntelLexerFallback from './code_intel/lexer_fallback.js';
+import * as codeIntelLspClient from './code_intel/lsp_client.js';
+import * as codeIntelLspManager from './code_intel/lsp_manager.js';
+import * as codeIntelParser from './code_intel/parser.js';
+import * as codeIntelParserWasm from './code_intel/parser_wasm.js';
+import * as codeIntelProvenance from './code_intel/provenance.js';
+import * as codeIntelQuery from './code_intel/query.js';
+import * as codeIntelRelated from './code_intel/related.js';
+import * as codeIntelSearchSetup from './code_intel/search_setup.js';
+import codeIntelStore = require('./code_intel/store.js');
+import * as codeIntelTools from './code_intel/tools.js';
+import * as codeIntelVectorCache from './code_intel/vector_cache.js';
+import * as codeIntelWalker from './code_intel/walker.js';
+
+export type { EnqueuePromptInput, PromptQueueRecord } from './queue/inbox.js';
+export type { SyntaxNodeLike, SyntaxTreeLike, AstRef, AstParseResult } from './code_intel/ast_inspectors.js';
+export type { AdditiveColumnSpec } from './code_intel/ddl.js';
+export type { LangCapOptions, LangCapability } from './code_intel/capabilities.js';
+export type { ImpactNode } from './code_intel/impact.js';
+export type {
+  FallbackToken,
+  PositionedToken,
+  FallbackSymbol,
+  FallbackRef,
+  FallbackImportEdge,
+  FallbackParseResult
+} from './code_intel/lexer_fallback.js';
+export type {
+  LspPosition,
+  LspRange,
+  LspLocationLike,
+  NormalizedLocation,
+  LspTaggedError,
+  LspPendingEntry,
+  LspClientOptions,
+  LspRequestOptions,
+  IncomingCallItem
+} from './code_intel/lsp_client.js';
+export type {
+  LspCommandSpecInput,
+  LspManagerOptions,
+  AcquireClientOptions,
+  ServerSpecSuccess,
+  ServerSpecFailure,
+  ServerSpecResult,
+  AcquireClientResult,
+  AnchorSymbolLike,
+  LspPoolEntry
+} from './code_intel/lsp_manager.js';
+export type { ContentKind } from './code_intel/parser.js';
+export type { LexerOrUnsupportedParseResult } from './code_intel/parser_wasm.js';
+export type { SearchSetupOptions, SearchEarlyReturn, PreparedSearchSetup } from './code_intel/search_setup.js';
+export type { CodeIntelToolArgs } from './code_intel/tools.js';
+export type {
+  VectorSlabMeta,
+  VectorSlab,
+  ScoredCandidate,
+  VectorCacheStatementLike,
+  VectorCacheConnLike,
+  ExcludeSetLike,
+  VectorSearchOptions
+} from './code_intel/vector_cache.js';
+export type { WalkOptions, WalkedFileEntry, WalkSkippedEntry, WalkResult } from './code_intel/walker.js';
+
+export {
+  resolveDomainRepoRoot,
+  queueInbox,
+  queueWorker,
+  codeIntelAstInspectors,
+  codeIntelAutoIndex,
+  codeIntelCapabilities,
+  codeIntelChunker,
+  codeIntelConfig,
+  codeIntelDdl,
+  codeIntelGeninRetrieval,
+  codeIntelGraphResolver,
+  codeIntelImpact,
+  codeIntelIndexer,
+  codeIntelLexerFallback,
+  codeIntelLspClient,
+  codeIntelLspManager,
+  codeIntelParser,
+  codeIntelParserWasm,
+  codeIntelProvenance,
+  codeIntelQuery,
+  codeIntelRelated,
+  codeIntelSearchSetup,
+  codeIntelStore,
+  codeIntelTools,
+  codeIntelVectorCache,
+  codeIntelWalker
+};
 
 export const DOMAIN_LAYER = 'domain' as const;
 export const DOMAIN_ALLOWED_LAYER_DEPS = ['contracts', 'primitives', 'kernel'] as const;
@@ -50,7 +155,7 @@ export interface WorkflowDomainFacade {
   readonly HITL_GATES: Readonly<Record<string, unknown>>;
   getResolvedTaskDir(taskDir?: string | null, projectPath?: string | null, sessionId?: string | null, client?: string | null): string;
   runSannin(prompt: unknown, taskDir?: unknown, projectPath?: unknown, sessionId?: unknown, options?: Record<string, unknown>): unknown;
-  runMcpWorkflow(taskDir?: string | null, options?: Record<string, unknown>): string;
+  runMcpWorkflow(taskDir?: unknown, options?: Record<string, unknown>): string;
   sanninWorkflowInit(taskDir: string, options?: Record<string, unknown>): Promise<unknown>;
   sanninWorkflowNext(taskDir: string, options?: Record<string, unknown>): Promise<unknown>;
   sanninWorkflowStatus(taskDir: string): unknown;
@@ -58,12 +163,12 @@ export interface WorkflowDomainFacade {
 }
 
 export interface QueueDomainFacade {
-  startWorker(intervalMs?: number): void;
+  startWorker(options?: { intervalMs?: number }): void;
   stopWorker(): void;
   isWorkerRunning(): boolean;
   pollAndExecute(): Promise<void>;
-  isOperationalCommand(prompt: string): boolean;
-  readonly DANGEROUS_PATTERNS: readonly RegExp[];
+  isOperationalCommand(prompt: unknown): boolean;
+  readonly DANGEROUS_PATTERNS: readonly string[];
 }
 
 export interface DomainContextMap {
@@ -136,24 +241,6 @@ export const DOMAIN_CONTEXTS: Readonly<Record<DomainContextId, DomainContextDesc
   }
 });
 
-/** Resolve the Konoha repository root from source or compiled dist locations. */
-export function resolveDomainRepoRoot(startDir: string = __dirname): string {
-  let cursor = path.resolve(startDir);
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (
-      fs.existsSync(path.join(cursor, 'package.json')) &&
-      fs.existsSync(path.join(cursor, 'pnpm-workspace.yaml')) &&
-      fs.existsSync(path.join(cursor, 'src'))
-    ) {
-      return cursor;
-    }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
-  }
-  return path.resolve(startDir, '..', '..', '..');
-}
-
 export function listDomainContexts(): readonly DomainContextDescriptor[] {
   return Object.values(DOMAIN_CONTEXTS);
 }
@@ -176,7 +263,16 @@ export function resolveDomainEntrypoint(contextId: DomainContextId, repoRoot?: s
   return target;
 }
 
+const DIRECT_DOMAIN_MODULES: { [K in DomainContextId]?: DomainContextMap[K] } = {
+  code_intel: codeIntelIndexer,
+  queue: queueWorker
+};
+
 export function loadDomainContext<K extends DomainContextId>(contextId: K, repoRoot?: string): DomainContextMap[K] {
+  if (!repoRoot) {
+    const direct = DIRECT_DOMAIN_MODULES[contextId];
+    if (direct) return direct;
+  }
   const resolvedPath = resolveDomainEntrypoint(contextId, repoRoot);
   return require(resolvedPath) as DomainContextMap[K];
 }
