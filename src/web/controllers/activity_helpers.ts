@@ -92,3 +92,107 @@ export function normalizeExecutionStatus(rawStatus: unknown): string {
   if (s === 'pending_plan_approval' || s === 'pending_human_signoff' || s === 'awaiting-approval' || s === 'awaiting_approval') return 'awaiting-approval';
   return 'queued';
 }
+
+export const CLIENT_DEFINITIONS = [
+  { id: 'antigravity', name: 'Antigravity', category: 'IDE / CLI' },
+  { id: 'cursor', name: 'Cursor', category: 'IDE' },
+  { id: 'claudecode', name: 'Claude Code', category: 'CLI' },
+  { id: 'opencode', name: 'OpenCode', category: 'CLI' },
+  { id: 'commandcode', name: 'CommandCode', category: 'CLI' },
+  { id: 'codex', name: 'Codex', category: 'CLI / App' },
+  { id: 'pi', name: 'Pi', category: 'CLI' },
+  { id: 'omp', name: 'OMP', category: 'CLI' }
+];
+
+export interface GraphNode {
+  id: string;
+  key?: string;
+  type?: string;
+  label?: string;
+  category?: string;
+  status?: string;
+  active?: boolean;
+  configured?: boolean;
+  call_count?: number;
+  tokens_saved?: number;
+  returned_bytes?: number;
+  execution_status?: string;
+  last_active_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface GraphEdge {
+  id: string;
+  source: string;
+  target: string;
+  kind: string;
+  status: string;
+  active: boolean;
+  weight: number;
+  tokens_saved: number;
+  last_timestamp: string | null;
+  label: string;
+}
+
+export interface GraphHelpers {
+  nodes: GraphNode[];
+  edges: GraphEdge[];
+  nodeMap: Map<string, GraphNode>;
+  edgeMap: Map<string, GraphEdge>;
+  upsertNode: (node: GraphNode) => GraphNode;
+  upsertEdge: (source: string, target: string, meta?: Partial<GraphEdge> & { weight?: number }) => GraphEdge | null;
+}
+
+export function createGraphHelpers(): GraphHelpers {
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
+  const nodeMap = new Map<string, GraphNode>();
+  const edgeMap = new Map<string, GraphEdge>();
+
+  function upsertNode(node: GraphNode): GraphNode {
+    const existing = nodeMap.get(node.id);
+    if (!existing) {
+      nodeMap.set(node.id, node);
+      nodes.push(node);
+      return node;
+    }
+    Object.assign(existing, node, {
+      active: Boolean(existing.active || node.active),
+      call_count: (existing.call_count || 0) + (node.call_count || 0),
+      tokens_saved: (existing.tokens_saved || 0) + (node.tokens_saved || 0)
+    });
+    return existing;
+  }
+
+  function upsertEdge(source: string, target: string, meta: Partial<GraphEdge> & { weight?: number } = {}): GraphEdge | null {
+    if (!source || !target || source === target) return null;
+    const id = meta.kind === 'handoff' ? `${source}->${target}#handoff` : `${source}->${target}`;
+    const existing = edgeMap.get(id);
+    if (!existing) {
+      const edge: GraphEdge = {
+        id, source, target,
+        kind: meta.kind || 'execution',
+        status: meta.status || 'idle',
+        active: Boolean(meta.active),
+        weight: meta.weight || 1,
+        tokens_saved: meta.tokens_saved || 0,
+        last_timestamp: meta.last_timestamp || null,
+        label: meta.label || ''
+      };
+      edgeMap.set(id, edge);
+      edges.push(edge);
+      return edge;
+    }
+    existing.weight += (meta.weight || 1);
+    existing.tokens_saved += (meta.tokens_saved || 0);
+    if (meta.active) existing.active = true;
+    if (meta.status && (existing.status === 'idle' || meta.active)) existing.status = meta.status;
+    if (meta.last_timestamp && (!existing.last_timestamp || meta.last_timestamp > existing.last_timestamp)) {
+      existing.last_timestamp = meta.last_timestamp;
+    }
+    if (meta.label) existing.label = meta.label;
+    return existing;
+  }
+
+  return { nodes, edges, nodeMap, edgeMap, upsertNode, upsertEdge };
+}

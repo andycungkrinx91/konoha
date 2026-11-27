@@ -527,6 +527,43 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
   return null;
 }
 
+function _inspectToolResultState(text: string): {
+  needsLook: boolean;
+  waitingForUser: boolean;
+  handoffTarget: string;
+  detail: string;
+} {
+  try {
+    const parsed = JSON.parse(text) as {
+      error?: unknown;
+      status?: unknown;
+      ok?: unknown;
+      hitl_gate?: unknown;
+      assigned_agent?: unknown;
+      delegated_to?: unknown;
+    } | null;
+    if (!parsed || typeof parsed !== 'object') {
+      return { needsLook: false, waitingForUser: false, handoffTarget: '', detail: '' };
+    }
+    const statusStr = String(parsed.status || '').toLowerCase();
+    const waitingForUser = statusStr === 'pending_plan_approval'
+      || statusStr === 'pending_human_signoff'
+      || Boolean(parsed.hitl_gate);
+    const needsLook = Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false;
+    const rawTarget = String(parsed.delegated_to || parsed.assigned_agent || '').trim();
+    const detail = String(parsed.hitl_gate || parsed.status || parsed.error || '').slice(0, 120);
+    return {
+      needsLook,
+      waitingForUser,
+      handoffTarget: rawTarget ? normalizeAgentName(rawTarget) : '',
+      detail
+    };
+  } catch (err) {
+    swallow(err, 'mcp.tool_dispatch.inspect_result_state');
+    return { needsLook: false, waitingForUser: false, handoffTarget: '', detail: '' };
+  }
+}
+
 async function executeTool(toolName: string, args: AnyRec = {}): Promise<string> {
   const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
   const agent = _resolveAgentIdentity(args);
@@ -538,12 +575,32 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
   const effectiveAgent = (agent && !liveActivity.isUnattributedAgent(agent))
     ? agent
     : _resolveCallAgent(toolName, boundedArgs);
+  const dispatchClient = (typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : '')
+    || clientDetection.detectActiveClient()
+    || 'antigravity';
+  const dispatchSessionId = (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : '') || '';
+  const dispatchWorkspace = (typeof runtimeState.getWorkspaceRoot === 'function' ? runtimeState.getWorkspaceRoot() : '') || '';
   const liveToken = liveActivity.beginLiveToolExecution({
     agent: effectiveAgent,
+    client: dispatchClient,
+    sessionId: dispatchSessionId,
+    workspaceRoot: dispatchWorkspace,
     tool: toolName,
     source: 'tool_dispatch'
   });
   let succeeded = true;
+  let resultState = { needsLook: false, waitingForUser: false, handoffTarget: '', detail: '' };
+  const recordOutcome = (text: string): string => {
+    resultState = _inspectToolResultState(text);
+    if (resultState.handoffTarget) {
+      liveActivity.recordLiveAgentHandoff(effectiveAgent || 'sannin', resultState.handoffTarget, {
+        tool: toolName,
+        task_id: String(boundedArgs.task_id || boundedArgs.taskId || ''),
+        detail: resultState.detail || `${toolName} delegation`
+      });
+    }
+    return text;
+  };
   try {
     if (toolName.startsWith('code_')) {
       const dispatched = await require('../file_tools_router').dispatchToolAsync(toolName, boundedArgs);
@@ -554,35 +611,45 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
       } catch (err) {
         require('../swallowed_error').swallow(err, 'tool_dispatch:log_code_tool');
       }
-      return dispatched.text;
+      return recordOutcome(dispatched.text);
     }
 
     const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, agent);
-    if (heavyRes !== null) return heavyRes;
+    if (heavyRes !== null) return recordOutcome(heavyRes);
 
     const graphRes = await _dispatchWorkflowGraphAsync(toolName, boundedArgs, agent);
     if (graphRes !== null) {
-      return typeof graphRes === 'object' ? JSON.stringify(graphRes) : graphRes as string;
+      return recordOutcome(typeof graphRes === 'object' ? JSON.stringify(graphRes) : graphRes as string);
     }
 
+    const normTarget = normalizeAgentName(toolName);
+    if (getCanonicalAgentNames().filter((n) => n !== 'sannin').includes(normTarget)) {
+      liveActivity.recordLiveAgentHandoff(effectiveAgent || 'sannin', normTarget, {
+        tool: toolName,
+        task_id: String(boundedArgs.task_id || boundedArgs.taskId || ''),
+        detail: String(boundedArgs.task || boundedArgs.prompt || boundedArgs.instructions || '').slice(0, 120)
+      });
+    }
     const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync);
     if (delegationRes !== null) {
-      return typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string;
+      return recordOutcome(typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string);
     }
 
     const memoryRes = await _dispatchMemoryAsync(toolName, boundedArgs, agent);
-    if (memoryRes !== null) return memoryRes;
+    if (memoryRes !== null) return recordOutcome(memoryRes);
 
     const res = _executeToolInternal(toolName, boundedArgs, agent);
-    if (typeof res === 'object' && res !== null) {
-      return JSON.stringify(res);
-    }
-    return res;
+    return recordOutcome(typeof res === 'object' && res !== null ? JSON.stringify(res) : res);
   } catch (err) {
     succeeded = false;
+    resultState = { needsLook: true, waitingForUser: false, handoffTarget: '', detail: err instanceof Error ? err.message : String(err) };
     throw err;
   } finally {
-    liveActivity.endLiveToolExecution(liveToken, succeeded);
+    liveActivity.endLiveToolExecution(liveToken, succeeded, {
+      needsLook: resultState.needsLook,
+      waitingForUser: resultState.waitingForUser,
+      detail: resultState.detail
+    });
   }
 }
 

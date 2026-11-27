@@ -658,10 +658,19 @@ export function logToolCall(
       safeQuery = redactSecrets(safeQuery);
     } catch (_) { /* fallback */ }
 
+    const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
+    let candidateAgent = agentName;
+    if (!candidateAgent || liveActivity.isUnattributedAgent(candidateAgent)) {
+      const clientDetection = require('./client_detection') as { detectActiveAgent?: () => string | null };
+      const detected = typeof clientDetection.detectActiveAgent === 'function' ? clientDetection.detectActiveAgent() : null;
+      if (detected) candidateAgent = detected;
+    }
+    const resolvedAgent = liveActivity.resolveAttributedAgent(candidateAgent, toolName, safeQuery, 'sannin');
+
     conn.prepare(`
       INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(toolName, safeQuery, returnedBytes, baselineBytes, bytesSaved, tokensSaved, agentName, clientName);
+    `).run(toolName, safeQuery, returnedBytes, baselineBytes, bytesSaved, tokensSaved, resolvedAgent, clientName);
   } catch (_) {
     // Fail silently on logging errors
   } finally {

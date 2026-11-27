@@ -22,8 +22,12 @@ type PersonaMemoryMod = typeof import('./persona_memory');
 
 const ANTIGRAVITY_CLI = path.join(runtimeState.GEMINI_DIR, 'antigravity-cli');
 const ANTIGRAVITY_IDE = path.join(runtimeState.GEMINI_DIR, 'antigravity-ide');
+const ANTIGRAVITY_ACP = path.join(runtimeState.GEMINI_DIR, 'antigravity-acp');
+const ANTIGRAVITY = path.join(runtimeState.GEMINI_DIR, 'antigravity');
 const ANTIGRAVITY_CLI_BRAIN = path.join(ANTIGRAVITY_CLI, 'brain');
 const ANTIGRAVITY_IDE_BRAIN = path.join(ANTIGRAVITY_IDE, 'brain');
+const ANTIGRAVITY_ACP_BRAIN = path.join(ANTIGRAVITY_ACP, 'brain');
+const ANTIGRAVITY_BRAIN = path.join(ANTIGRAVITY, 'brain');
 const CURSOR_PROJECTS = path.join(runtimeState.CURSOR_DIR, 'projects');
 const CLAUDE_PROJECTS = path.join(runtimeState.CLAUDE_DIR, 'projects');
 
@@ -129,11 +133,15 @@ function detectActiveClient(): string {
   }
 }
 
+function _isSandboxRestrictedAppData(): boolean {
+  return process.env.KONOHA_TEST_SANDBOX === '1' && process.env.KONOHA_TEST_ALLOW_APPDATA !== '1';
+}
+
 function _resolveAllowedAppDataDir(): string {
   const raw = process.env.ANTIGRAVITY_APP_DATA_DIR;
   if (!raw || !raw.trim()) return '';
   const resolved = path.resolve(raw.trim());
-  if (process.env.KONOHA_TEST_SANDBOX === '1' && process.env.KONOHA_TEST_ALLOW_APPDATA !== '1') {
+  if (_isSandboxRestrictedAppData()) {
     const homeResolved = path.resolve(os.homedir());
     if (resolved !== homeResolved && !resolved.startsWith(homeResolved + path.sep)) {
       return '';
@@ -146,74 +154,41 @@ function _resolveConvBrainDirs(convId: string): string[] {
   const dirs: string[] = [];
   const appDataDir = _resolveAllowedAppDataDir();
   if (appDataDir) dirs.push(path.join(appDataDir, 'brain', convId));
-  dirs.push(path.join(ANTIGRAVITY_IDE_BRAIN, convId));
-  dirs.push(path.join(ANTIGRAVITY_CLI_BRAIN, convId));
+  for (const base of [ANTIGRAVITY_IDE_BRAIN, ANTIGRAVITY_CLI_BRAIN, ANTIGRAVITY_ACP_BRAIN, ANTIGRAVITY_BRAIN]) {
+    const candidate = path.join(base, convId);
+    if (!dirs.includes(candidate)) dirs.push(candidate);
+  }
   return dirs;
 }
 
-function _extractNameFromProfileChunk(chunk: string): string | null {
-  const { isCanonicalAgent, normalizeAgentName } = require('./canonical_agents') as typeof import('./canonical_agents');
-  const { swallow } = require('./swallowed_error') as typeof import('./swallowed_error');
-  const firstLine = chunk.split('\n')[0] || '';
-  let searchText = chunk;
-  if (firstLine.trim().startsWith('{')) {
-    try {
-      const lineObj = JSON.parse(firstLine) as { content?: string };
-      if (typeof lineObj?.content === 'string') searchText = lineObj.content;
-    } catch (parseErr) {
-      swallow(parseErr, 'client_detection:parse_transcript_head');
-    }
-  }
-
-  let profileMatch = searchText.match(/<agent_profile>\s*([\s\S]*?)\s*<\/agent_profile>/i);
-  if (!profileMatch && searchText !== chunk) {
-    profileMatch = chunk.match(/<agent_profile>\s*([\s\S]*?)\s*<\/agent_profile>/i);
-  }
-  if (!profileMatch) return null;
-  const unescaped = profileMatch[1]
-    .replace(/\\r\\n/g, '\n')
-    .replace(/\\n/g, '\n')
-    .replace(/\\"/g, '"');
-
-  let candidateName = '';
-  try {
-    const parsed = JSON.parse(unescaped) as { name?: string };
-    candidateName = String(parsed?.name || '');
-  } catch (parseErr) {
-    swallow(parseErr, 'client_detection:parse_agent_profile');
-    const nameMatch = unescaped.match(/"name"\s*:\s*"@?([^"]+)"/i);
-    candidateName = nameMatch ? nameMatch[1] : '';
-  }
-  const normalized = normalizeAgentName(candidateName);
-  return isCanonicalAgent(normalized) ? normalized : null;
+function _extractAgentProfileFromConvDir(convDir: string): string | null {
+  const profiles = require('./client_detection_profiles') as typeof import('./client_detection_profiles');
+  return profiles.extractAgentProfileFromConvDir(convDir)?.agent || null;
 }
 
-function _extractAgentProfileFromConvDir(convDir: string): string | null {
-  const logsDir = path.join(convDir, '.system_generated', 'logs');
-  const candidates = [
-    path.join(logsDir, 'transcript_full.jsonl'),
-    path.join(logsDir, 'transcript.jsonl')
-  ];
-  const { swallow } = require('./swallowed_error') as typeof import('./swallowed_error');
-  for (const filePath of candidates) {
-    try {
-      if (!fs.existsSync(filePath)) continue;
-      const fd = fs.openSync(filePath, 'r');
-      let chunk = '';
-      try {
-        const buf = Buffer.alloc(65536);
-        const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
-        chunk = buf.toString('utf8', 0, bytesRead);
-      } finally {
-        fs.closeSync(fd);
-      }
-      const detected = _extractNameFromProfileChunk(chunk);
-      if (detected) return detected;
-    } catch (err) {
-      swallow(err, 'client_detection:read_agent_profile');
+function _detectOpenBotAgentFromWorkspace(): string | null {
+  const profiles = require('./client_detection_profiles') as typeof import('./client_detection_profiles');
+  const candidates = [runtimeState.getWorkspaceRoot(), process.cwd()];
+  let openbotAgentId = '';
+  for (const candidate of candidates) {
+    openbotAgentId = profiles.extractOpenBotAgentIdFromPath(candidate);
+    if (openbotAgentId) break;
+  }
+  if (!openbotAgentId) return null;
+
+  const brainRoots: string[] = [];
+  const appDataDir = _resolveAllowedAppDataDir();
+  if (appDataDir) brainRoots.push(path.join(appDataDir, 'brain'));
+  if (!_isSandboxRestrictedAppData() || !appDataDir) {
+    for (const base of [ANTIGRAVITY_ACP_BRAIN, ANTIGRAVITY_CLI_BRAIN, ANTIGRAVITY_IDE_BRAIN, ANTIGRAVITY_BRAIN]) {
+      if (!brainRoots.includes(base)) brainRoots.push(base);
     }
   }
-  return null;
+
+  const matched = profiles.findOpenBotAgentTranscript(openbotAgentId, brainRoots);
+  if (!matched) return null;
+  _saveActiveSession(matched.transcriptPath, matched.convId);
+  return matched.agent;
 }
 
 function _collectBrainFiles(client: string, convId: string | null | undefined): string[] {
@@ -229,7 +204,10 @@ function _collectBrainFiles(client: string, convId: string | null | undefined): 
   } else if (client === 'cursor') {
     brainDirs.push(CURSOR_PROJECTS);
   } else {
-    for (const d of [CURSOR_PROJECTS, CLAUDE_PROJECTS, ANTIGRAVITY_IDE_BRAIN, ANTIGRAVITY_CLI_BRAIN]) {
+    for (const d of [
+      CURSOR_PROJECTS, CLAUDE_PROJECTS,
+      ANTIGRAVITY_IDE_BRAIN, ANTIGRAVITY_CLI_BRAIN, ANTIGRAVITY_ACP_BRAIN, ANTIGRAVITY_BRAIN
+    ]) {
       if (!brainDirs.includes(d)) brainDirs.push(d);
     }
   }
@@ -241,12 +219,12 @@ function _collectBrainFiles(client: string, convId: string | null | undefined): 
       allFiles.push(...globSync(path.join(bDir, '*.jsonl')));
     } else if (
       convId &&
-      (bDir.endsWith(path.sep + convId) || bDir.includes('antigravity-ide') || bDir.includes('antigravity-cli') || bDir.includes('antigravity-acp'))
+      (bDir.endsWith(path.sep + convId) || /(?:^|[\\/])antigravity(?:-ide|-cli|-acp)?(?:$|[\\/])/i.test(bDir))
     ) {
       const p2 = path.join(bDir, '.system_generated', 'logs', 'transcript.jsonl');
       if (fs.existsSync(p2)) allFiles.push(p2);
     } else {
-      allFiles.push(...globSync(path.join(bDir, 'transcript.jsonl')));
+      allFiles.push(...globSync(path.join(bDir, '*', 'transcript.jsonl')));
     }
   }
 
@@ -437,6 +415,9 @@ function detectActiveAgent(): string | null {
       const profileDetected = _detectFromConvDirsProfile(convId);
       if (profileDetected) return profileDetected;
     }
+
+    const openbotWorkspaceAgent = _detectOpenBotAgentFromWorkspace();
+    if (openbotWorkspaceAgent) return openbotWorkspaceAgent;
 
     const existingFiles = _collectBrainFiles(client, convId);
     const visitedDirs = new Set<string>();

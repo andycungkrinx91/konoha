@@ -10,63 +10,34 @@
 import type { IncomingMessage, ServerResponse } from 'http';
 import db = require('../../db');
 import common = require('./common');
-import { normalizeAgentId, normalizeClientId, parseTimestampMs, loadCanonicalAgents, normalizeExecutionStatus } from './activity_helpers';
+import {
+  normalizeAgentId,
+  normalizeClientId,
+  parseTimestampMs,
+  loadCanonicalAgents,
+  normalizeExecutionStatus,
+  CLIENT_DEFINITIONS,
+  createGraphHelpers,
+  type GraphNode,
+  type GraphEdge,
+  type GraphHelpers
+} from './activity_helpers';
+import {
+  resolveNinjaSquad,
+  collectServerTelemetry,
+  deriveOperationsSummary,
+  overlaySdlcHarnessStates,
+  collectHandoffTelemetry,
+  type OperationsSummary,
+  type ServerTelemetryMetrics,
+  type LiveAgentHandoffSnapshot
+} from './activity_telemetry';
 
 const { sendSafeError, sendJson, isClientConfigured } = common;
 
 type AnyRec = Record<string, unknown>;
 
 let _activitySeq = 0;
-
-const CLIENT_DEFINITIONS = [
-  { id: 'antigravity', name: 'Antigravity', category: 'IDE / CLI' },
-  { id: 'cursor', name: 'Cursor', category: 'IDE' },
-  { id: 'claudecode', name: 'Claude Code', category: 'CLI' },
-  { id: 'opencode', name: 'OpenCode', category: 'CLI' },
-  { id: 'commandcode', name: 'CommandCode', category: 'CLI' },
-  { id: 'codex', name: 'Codex', category: 'CLI / App' },
-  { id: 'pi', name: 'Pi', category: 'CLI' },
-  { id: 'omp', name: 'OMP', category: 'CLI' }
-];
-
-interface GraphNode {
-  id: string;
-  key?: string;
-  type?: string;
-  label?: string;
-  category?: string;
-  status?: string;
-  active?: boolean;
-  configured?: boolean;
-  call_count?: number;
-  tokens_saved?: number;
-  returned_bytes?: number;
-  execution_status?: string;
-  last_active_at?: string | null;
-  [key: string]: unknown;
-}
-
-interface GraphEdge {
-  id: string;
-  source: string;
-  target: string;
-  kind: string;
-  status: string;
-  active: boolean;
-  weight: number;
-  tokens_saved: number;
-  last_timestamp: string | null;
-  label: string;
-}
-
-interface GraphHelpers {
-  nodes: GraphNode[];
-  edges: GraphEdge[];
-  nodeMap: Map<string, GraphNode>;
-  edgeMap: Map<string, GraphEdge>;
-  upsertNode: (node: GraphNode) => GraphNode;
-  upsertEdge: (source: string, target: string, meta?: Partial<GraphEdge> & { weight?: number }) => GraphEdge | null;
-}
 
 interface ActivityRawData {
   nowMs: number;
@@ -83,6 +54,9 @@ interface ActivitySnapshot {
   seq: number;
   timestamp: string;
   summary: AnyRec;
+  operations: OperationsSummary;
+  server: ServerTelemetryMetrics;
+  handoffs: LiveAgentHandoffSnapshot[];
   graph: { hub_id: string; nodes: GraphNode[]; edges: GraphEdge[] };
   clients: AnyRec[];
   tasks: AnyRec[];
@@ -200,59 +174,6 @@ function parseTaskRow(row: AnyRec): AnyRec {
   };
 }
 
-function createGraphHelpers(): GraphHelpers {
-  const nodes: GraphNode[] = [];
-  const edges: GraphEdge[] = [];
-  const nodeMap = new Map<string, GraphNode>();
-  const edgeMap = new Map<string, GraphEdge>();
-
-  function upsertNode(node: GraphNode): GraphNode {
-    const existing = nodeMap.get(node.id);
-    if (!existing) {
-      nodeMap.set(node.id, node);
-      nodes.push(node);
-      return node;
-    }
-    Object.assign(existing, node, {
-      active: Boolean(existing.active || node.active),
-      call_count: (existing.call_count || 0) + (node.call_count || 0),
-      tokens_saved: (existing.tokens_saved || 0) + (node.tokens_saved || 0)
-    });
-    return existing;
-  }
-
-  function upsertEdge(source: string, target: string, meta: Partial<GraphEdge> & { weight?: number } = {}): GraphEdge | null {
-    if (!source || !target || source === target) return null;
-    const id = `${source}->${target}`;
-    const existing = edgeMap.get(id);
-    if (!existing) {
-      const edge: GraphEdge = {
-        id, source, target,
-        kind: meta.kind || 'execution',
-        status: meta.status || 'idle',
-        active: Boolean(meta.active),
-        weight: meta.weight || 1,
-        tokens_saved: meta.tokens_saved || 0,
-        last_timestamp: meta.last_timestamp || null,
-        label: meta.label || ''
-      };
-      edgeMap.set(id, edge);
-      edges.push(edge);
-      return edge;
-    }
-    existing.weight += (meta.weight || 1);
-    existing.tokens_saved += (meta.tokens_saved || 0);
-    if (meta.active) existing.active = true;
-    if (meta.status && (existing.status === 'idle' || meta.active)) existing.status = meta.status;
-    if (meta.last_timestamp && (!existing.last_timestamp || meta.last_timestamp > existing.last_timestamp)) {
-      existing.last_timestamp = meta.last_timestamp;
-    }
-    return existing;
-  }
-
-  return { nodes, edges, nodeMap, edgeMap, upsertNode, upsertEdge };
-}
-
 function populateClientAndAgentNodes(graph: GraphHelpers, rawData: ActivityRawData, canonicalAgents: AnyRec[]): AnyRec[] {
   const { activeSessions, activeCutoffMs } = rawData;
   const sessionByClient = new Map<string, AnyRec & { tsMs: number }>();
@@ -298,10 +219,12 @@ function populateClientAndAgentNodes(graph: GraphHelpers, rawData: ActivityRawDa
 
   for (const agent of canonicalAgents) {
     const agentNodeId = `agent:${agent.id}`;
+    const squadMeta = resolveNinjaSquad(agent.id);
     graph.upsertNode({
       id: agentNodeId, key: agent.id as string, type: 'agent', label: `@${agent.id}`,
       role: agent.role, model: agent.model || 'inherit', skills_count: agent.skills_count || 0,
-      status: 'standby', active: false, task_id: null, task_title: null,
+      squad: squadMeta.squad, island: squadMeta.island, island_label: squadMeta.island_label,
+      harness_state: 'standby', status: 'standby', active: false, task_id: null, task_title: null,
       phase: null, confidence_score: null, call_count: 0, tokens_saved: 0, last_active_at: null
     });
     if (agent.id !== 'sannin') {
@@ -407,6 +330,7 @@ function populateTasksAndTools(graph: GraphHelpers, rawData: ActivityRawData): {
       if (isLive) {
         agentNode.active = true;
         agentNode.status = 'executing';
+        agentNode.harness_state = 'working';
         agentNode.execution_status = 'running';
       }
     }
@@ -489,12 +413,25 @@ function applyLiveRecordToGraph(
 
   const agentNode = graph.nodeMap.get(`agent:${agentId}`);
   if (agentNode) {
-    agentNode.active = true;
-    agentNode.status = rec.state === 'executing' ? 'executing' : 'active';
-    agentNode.execution_status = 'running';
+    const harnessState = rec.harness_state || (rec.state === 'executing' ? 'working' : 'working');
+    agentNode.harness_state = harnessState;
+    if (harnessState === 'waiting_for_user') {
+      agentNode.active = false;
+      agentNode.status = 'waiting_for_user';
+      agentNode.execution_status = 'awaiting-approval';
+    } else if (harnessState === 'needs_look') {
+      agentNode.active = false;
+      agentNode.status = 'needs_look';
+      agentNode.execution_status = 'failed';
+    } else {
+      agentNode.active = true;
+      agentNode.status = rec.state === 'executing' ? 'executing' : 'active';
+      agentNode.execution_status = 'running';
+    }
     agentNode.in_flight = Math.max(Number(agentNode.in_flight || 0), rec.in_flight);
     agentNode.live_source = rec.source;
     agentNode.client = clientId;
+    if (rec.detail) agentNode.detail = rec.detail;
     if (rec.tool) agentNode.tool = rec.tool;
     if (!agentNode.last_active_at || liveIso > String(agentNode.last_active_at)) {
       agentNode.last_active_at = liveIso;
@@ -533,56 +470,58 @@ function overlayLiveAgentHeartbeats(graph: GraphHelpers, nowMs: number): void {
   }
 }
 
-function buildExecutionGraph(rawData: ActivityRawData, canonicalAgents: AnyRec[]): ActivitySnapshot {
+function buildExecutionGraph(
+  rawData: ActivityRawData,
+  canonicalAgents: AnyRec[],
+  activeConnections: number = 0
+): ActivitySnapshot {
   const liveActivity = require('../../live_activity_state') as typeof import('../../live_activity_state');
   const graph = createGraphHelpers();
   const clientsPayload = populateClientAndAgentNodes(graph, rawData, canonicalAgents);
   const { formattedTasks, formattedToolCalls } = populateTasksAndTools(graph, rawData);
   overlayLiveAgentHeartbeats(graph, rawData.nowMs);
+  overlaySdlcHarnessStates(graph.nodeMap, formattedTasks, rawData.nowMs);
+  const handoffs = collectHandoffTelemetry(graph.nodeMap, graph.upsertEdge, rawData.nowMs);
 
   const sanninNode = graph.nodeMap.get('agent:sannin');
-  const hasActiveTaskDelegation = graph.edges.some((e) => e.kind === 'sdlc_task' && e.active);
+  const hasActiveTaskDelegation = graph.edges.some((e) => (e.kind === 'sdlc_task' || e.kind === 'handoff') && e.active);
   if (sanninNode && hasActiveTaskDelegation) {
     sanninNode.active = true;
     if (sanninNode.status === 'standby') sanninNode.status = 'orchestrating';
+    if (!sanninNode.harness_state || sanninNode.harness_state === 'standby') sanninNode.harness_state = 'working';
   }
   const activeEdgesCount = graph.edges.filter((e) => e.active).length;
 
   const stateCounts: Record<string, number> = {
-    queued: 0,
-    running: 0,
-    completed: 0,
-    failed: 0,
-    paused: 0,
-    'awaiting-approval': 0
+    queued: 0, running: 0, completed: 0, failed: 0, paused: 0, 'awaiting-approval': 0
   };
   for (const t of formattedTasks) {
     const st = String(t.execution_status || normalizeExecutionStatus(t.status));
     if (stateCounts[st] !== undefined) stateCounts[st] += 1;
   }
+  const agentNodes: GraphNode[] = [];
   for (const n of graph.nodes) {
-    if (!n.execution_status) {
-      n.execution_status = n.active ? 'running' : normalizeExecutionStatus(n.status);
-    }
+    if (!n.execution_status) n.execution_status = n.active ? 'running' : normalizeExecutionStatus(n.status);
     if (n.type === 'agent') {
-      n.working = Boolean(n.active);
+      if (!n.harness_state || (n.active && n.harness_state === 'standby')) n.harness_state = n.active ? 'working' : 'standby';
+      n.working = n.harness_state === 'working' || (Boolean(n.active) && n.harness_state !== 'standby');
+      agentNodes.push(n);
     }
   }
 
-  const activeAgentNodes = graph.nodes.filter((n) => n.type === 'agent' && n.active);
+  const activeAgentNodes = agentNodes.filter((n) => n.active);
   const isSystemExecuting = activeAgentNodes.length > 0 || activeEdgesCount > 0;
+  const operations = deriveOperationsSummary(agentNodes, canonicalAgents.length);
+  const server = collectServerTelemetry(activeConnections);
   const syncedClients = clientsPayload.map((c: AnyRec) => {
     const node = graph.nodeMap.get(`client:${String(c.id || '')}`);
-    if (!node) return c;
-    return {
-      ...c,
-      status: node.status,
-      active: Boolean(node.active),
-      execution_status: node.execution_status,
-      call_count: Number(node.call_count || 0),
-      tokens_saved: Number(node.tokens_saved || 0),
-      last_active_at: node.last_active_at || c.last_active_at
-    };
+    return node
+      ? {
+          ...c, status: node.status, active: Boolean(node.active), execution_status: node.execution_status,
+          call_count: Number(node.call_count || 0), tokens_saved: Number(node.tokens_saved || 0),
+          last_active_at: node.last_active_at || c.last_active_at
+        }
+      : c;
   });
   _activitySeq += 1;
 
@@ -591,58 +530,53 @@ function buildExecutionGraph(rawData: ActivityRawData, canonicalAgents: AnyRec[]
     seq: _activitySeq,
     timestamp: new Date(rawData.nowMs).toISOString(),
     summary: {
-      active_agents: activeAgentNodes.length,
-      active_live_agents: activeAgentNodes.length,
-      live_agents: activeAgentNodes.map((n) => String(n.key)),
-      live_window_ms: liveActivity.TOOL_CALL_LIVE_BURST_MS,
+      active_agents: activeAgentNodes.length, active_live_agents: activeAgentNodes.length,
+      live_agents: activeAgentNodes.map((n) => String(n.key)), live_window_ms: liveActivity.TOOL_CALL_LIVE_BURST_MS,
       total_agents: canonicalAgents.length,
       active_tools: graph.nodes.filter((n) => n.type === 'tool' && n.active).length,
       total_tools: graph.nodes.filter((n) => n.type === 'tool').length,
       connected_clients: graph.nodes.filter((n) => n.type === 'client' && (n.active || n.configured)).length,
       total_clients: CLIENT_DEFINITIONS.length,
-      active_tasks: formattedTasks.filter((t) => t.active).length,
-      total_tasks: formattedTasks.length,
-      active_edges: activeEdgesCount,
-      total_edges: graph.edges.length,
+      active_tasks: formattedTasks.filter((t) => t.active).length, total_tasks: formattedTasks.length,
+      active_edges: activeEdgesCount, total_edges: graph.edges.length,
       spider_leg_count: Math.max(6, Math.min(14, activeEdgesCount > 0 ? activeEdgesCount + 2 : 8)),
       recent_tokens_saved: formattedToolCalls.reduce((sum, c) => sum + ((c.tokens_saved as number) || 0), 0),
       recent_calls_count: formattedToolCalls.length,
-      runtime_state: isSystemExecuting ? 'executing' : 'standby',
-      state_counts: stateCounts
+      runtime_state: isSystemExecuting ? 'executing' : 'standby', state_counts: stateCounts
     },
-    graph: {
-      hub_id: 'agent:sannin',
-      nodes: graph.nodes,
-      edges: graph.edges
-    },
+    operations,
+    server,
+    handoffs,
+    graph: { hub_id: 'agent:sannin', nodes: graph.nodes, edges: graph.edges },
     clients: syncedClients,
     tasks: formattedTasks.slice(0, 20),
     recent_calls: formattedToolCalls.slice(0, 25)
   };
 }
 
-function getLiveActivitySnapshot(options: { windowMinutes?: number; limit?: number } = {}): ActivitySnapshot {
+function getLiveActivitySnapshot(options: { windowMinutes?: number; limit?: number; activeConnections?: number } = {}): ActivitySnapshot {
   const windowMinutes = Number(options.windowMinutes) || 60;
   const limit = Number(options.limit) || 60;
   const canonicalAgents = loadCanonicalAgents();
   const rawData = queryDatabaseActivity(windowMinutes, limit);
-  return buildExecutionGraph(rawData, canonicalAgents);
+  return buildExecutionGraph(rawData, canonicalAgents, Number(options.activeConnections || 0));
 }
 
 async function handleActivityRoutes(
   req: IncomingMessage,
   res: ServerResponse,
-  ctx: { broadcastEvent?: (event: string, payload: AnyRec) => void } | null | undefined,
+  ctx: { broadcastEvent?: (event: string, payload: AnyRec) => void; sseClients?: Set<unknown> } | null | undefined,
   parsedUrl: { searchParams?: URLSearchParams; query?: AnyRec } | null | undefined,
   ...rest: unknown[]
 ): Promise<boolean> {
   const [pathname, method] = rest as [string, string];
+  const activeConnections = ctx?.sseClients instanceof Set ? ctx.sseClients.size : 0;
   if (method === 'GET' && pathname === '/api/v1/activity/live') {
     try {
       const searchParams = parsedUrl?.searchParams;
       const windowMinutes = Number(searchParams ? searchParams.get('window') : (parsedUrl?.query?.window || 60)) || 60;
       const limit = Number(searchParams ? searchParams.get('limit') : (parsedUrl?.query?.limit || 60)) || 60;
-      const payload = getLiveActivitySnapshot({ windowMinutes, limit });
+      const payload = getLiveActivitySnapshot({ windowMinutes, limit, activeConnections });
       return sendJson(res, 200, payload);
     } catch (err) {
       return sendSafeError(res, err, 'activity#fail');
@@ -651,12 +585,15 @@ async function handleActivityRoutes(
 
   if (method === 'POST' && pathname === '/api/v1/activity/ping') {
     try {
-      const payload = getLiveActivitySnapshot({ windowMinutes: 60, limit: 40 });
+      const payload = getLiveActivitySnapshot({ windowMinutes: 60, limit: 40, activeConnections });
       if (ctx && typeof ctx.broadcastEvent === 'function') {
         ctx.broadcastEvent('agent_activity_updated', {
           seq: payload.seq,
           timestamp: payload.timestamp,
-          summary: payload.summary
+          summary: payload.summary,
+          operations: payload.operations,
+          server: payload.server,
+          handoffs: payload.handoffs
         });
       }
       return sendJson(res, 200, payload);

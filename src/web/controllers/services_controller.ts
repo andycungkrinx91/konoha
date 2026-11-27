@@ -430,10 +430,49 @@ async function _handleQueueAndEvents(req: IncomingMessage, res: ServerResponse, 
     }
   }
   if (method === 'GET' && pathname === '/api/v1/events') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
-    res.write('event: connected\ndata: ' + JSON.stringify({ ok: true, time: Date.now() }) + '\n\n');
+    if (typeof req.setTimeout === 'function') req.setTimeout(0);
+    if (typeof res.setTimeout === 'function') res.setTimeout(0);
+    res.writeHead(200, {
+      'Content-Type': 'text/event-stream',
+      'Cache-Control': 'no-cache',
+      'Connection': 'keep-alive',
+      'X-Accel-Buffering': 'no'
+    });
+    const connectedPayload: Record<string, unknown> = { ok: true, time: Date.now() };
+    try {
+      const telemetry = require('./activity_telemetry') as typeof import('./activity_telemetry');
+      connectedPayload.server = telemetry.collectServerTelemetry(ctx.sseClients.size + 1);
+    } catch (err) {
+      require('../../swallowed_error').swallow(err, 'services_controller:sse_connected_telemetry');
+    }
+    res.write('event: connected\ndata: ' + JSON.stringify(connectedPayload) + '\n\n');
     ctx.sseClients.add(res);
-    req.on('close', () => { ctx.sseClients.delete(res); });
+    let cleaned = false;
+    let keepaliveTimer: NodeJS.Timeout | null = null;
+    const cleanup = (): void => {
+      if (cleaned) return;
+      cleaned = true;
+      if (keepaliveTimer) {
+        clearInterval(keepaliveTimer);
+        keepaliveTimer = null;
+      }
+      ctx.sseClients.delete(res);
+    };
+    keepaliveTimer = setInterval(() => {
+      if (res.writableEnded || res.destroyed) {
+        cleanup();
+        return;
+      }
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        cleanup();
+      }
+    }, 25000);
+    if (typeof keepaliveTimer.unref === 'function') keepaliveTimer.unref();
+    req.on('close', cleanup);
+    res.on('close', cleanup);
+    res.on('error', cleanup);
     return true;
   }
   return false;

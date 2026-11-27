@@ -164,14 +164,18 @@ function resolveCallAgent(toolName: string, args: Record<string, unknown>): stri
   return liveActivity.inferAgentFromTool(toolName, args, 'sannin');
 }
 
+function resolveEffectiveSessionId(client: string): string {
+  const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
+  return (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : null)
+    || resolveSessionIdForClient(client);
+}
+
 function touchActiveSessionHeartbeat(client: string): void {
   const now = Date.now();
   if (now - _lastSessionTouchMs < 5000) return;
   _lastSessionTouchMs = now;
   try {
-    const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
-    const sessionId = (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : null)
-      || resolveSessionIdForClient(client);
+    const sessionId = resolveEffectiveSessionId(client);
     const dbMod = require('./db') as typeof import('./db');
     const conn = dbMod.getConnection();
     try {
@@ -419,19 +423,22 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
   const liveToken = liveActivity.beginLiveToolExecution({
     agent: resolvedAgent,
     client,
-    sessionId: resolveSessionIdForClient(client),
+    sessionId: resolveEffectiveSessionId(client),
     workspaceRoot: router.getWorkspaceRoot(),
     tool: toolName,
     source: 'mcp_stdio'
   });
 
   let outcome: { text: string; isError?: boolean };
+  let toolErrored = false;
   try {
     outcome = await _dispatchToolText(toolName, args);
+    toolErrored = Boolean(outcome.isError) || _toolErrorFlag(outcome.text);
   } catch (err) {
+    toolErrored = true;
     outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
   } finally {
-    liveActivity.endLiveToolExecution(liveToken, true);
+    liveActivity.endLiveToolExecution(liveToken, true, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
   }
   const { text } = outcome;
   const isError = outcome.isError;
