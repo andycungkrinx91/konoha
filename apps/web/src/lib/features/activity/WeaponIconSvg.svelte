@@ -73,31 +73,32 @@
       <rect x="-2.2" y="6.8" width="3.4" height="8" rx="1" fill="var(--theme-grad-2)" />
     </g>
   {:else}
-    <!-- Chakra Barrier Seal Talisman -->
+    <!-- Security Barrier Shield Emblem -->
     <g>
-      <circle
-        cx="0"
-        cy="0"
-        r="12"
-        fill={active ? 'var(--theme-success)' : 'var(--color-surface)'}
-        fill-opacity={active ? '0.22' : '0.9'}
-        stroke={active ? 'var(--theme-success)' : 'var(--theme-grad-1)'}
+      <path
+        d="M 0,-12.5 L 10.5,-8.5 V -1.2 C 10.5,5.6 5.9,10.5 0,13 C -5.9,10.5 -10.5,5.6 -10.5,-1.2 V -8.5 Z"
+        fill={active ? 'var(--theme-success)' : 'var(--theme-focus)'}
+        fill-opacity={active ? '0.24' : '0.16'}
+        stroke={active ? 'var(--theme-success)' : 'var(--color-text)'}
         stroke-width="1.8"
+        stroke-linejoin="round"
       />
-      <polygon
-        points="0,-9 8,5 -8,5"
+      <path
+        d="M 0,-8.5 L 6.8,-5.7 V -1.1 C 6.8,3.6 3.9,6.9 0,8.8 C -3.9,6.9 -6.8,3.6 -6.8,-1.1 V -5.7 Z"
         fill="none"
-        stroke={active ? 'var(--theme-success)' : 'var(--theme-grad-2)'}
-        stroke-width="1.4"
-      />
-      <polygon
-        points="0,9 8,-5 -8,-5"
-        fill="none"
-        stroke={active ? 'var(--theme-grad-1)' : 'var(--theme-grad-3)'}
-        stroke-width="1.2"
+        stroke={active ? 'var(--theme-success)' : 'var(--theme-focus)'}
+        stroke-width="1.25"
+        stroke-linejoin="round"
         opacity="0.85"
       />
-      <circle cx="0" cy="0" r="2.6" fill={active ? 'var(--theme-success)' : 'var(--theme-grad-1)'} />
+      <path
+        d="M -3.2,0.1 L -0.9,2.4 L 3.5,-2.3"
+        fill="none"
+        stroke={active ? 'var(--theme-success)' : 'var(--color-text)'}
+        stroke-width="1.7"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
     </g>
   {/if}
 </g>

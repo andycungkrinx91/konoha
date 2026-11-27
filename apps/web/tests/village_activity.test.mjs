@@ -521,4 +521,8 @@ assert.ok(districtSrc.includes('konoha-2d-districts') && districtSrc.includes('k
 assert.ok(petalSrc.includes('village-petal-canvas') && petalSrc.includes('reducedMotion'), 'VillagePetalCanvas must render sakura petals & fireflies with reducedMotion guard');
 assert.ok(canvasSrc.includes('working-ring-') && canvasSrc.includes('working-foot-dust-') && canvasSrc.includes('village-dash-trail') && canvasSrc.includes('landing-dust-puff') && canvasSrc.includes('data-ninja-blink-cycle="5s"') && canvasSrc.includes('token-burst-layer') && canvasSrc.includes('data-nameplate-glow') && canvasSrc.includes('village-ground-surface') && canvasSrc.includes('VillagePetalCanvas'), 'SpiderCanvas must render working ring, circling foot dust, yellow dash trail, landing dust puff, 5s blink, token bursts, hover glow, ground surface & petal atmosphere');
 
+const weaponIconSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/WeaponIconSvg.svelte'), 'utf8');
+assert.ok(!weaponIconSrc.includes('0,-9 8,5 -8,5') && !weaponIconSrc.includes('0,9 8,-5 -8,-5'), 'WeaponIconSvg must not render a six-pointed hexagram star for seal/akatsuki');
+assert.ok(weaponIconSrc.includes('M 0,-12.5 L 10.5,-8.5') && weaponIconSrc.includes('var(--theme-focus)') && weaponIconSrc.includes('var(--theme-success)'), 'WeaponIconSvg must render a theme-token security shield emblem');
+
 console.log('✅ village_activity: 9x4=36 2D WebP sprites, strict live contract, SSE coalescing, anti-slop cleanup & living ninja dynamics clean');
