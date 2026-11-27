@@ -1,5 +1,5 @@
 /**
- * @konoha/kernel — ADR-0001 kernel infrastructure facade and lazy module loaders.
+ * @konoha/kernel — ADR-0001 kernel infrastructure facade and core runtime modules.
  *
  * Layer: kernel — allowed dependencies: contracts, primitives.
  */
@@ -7,6 +7,12 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as circuitBreakerModule from './circuit_breaker.js';
+import * as configAccessModule from './config_access.js';
+import * as cryptoVaultModule from './crypto_vault.js';
+import * as dbSchemaModule from './db_schema.js';
+import dbModule = require('./db.js');
+import SqliteDatabase = require('./sqlite_driver.js');
+import { resolveKernelRepoRoot } from './host_module_loader.js';
 
 export {
   CircuitState,
@@ -73,6 +79,132 @@ export {
 } from './canonical_agents.js';
 export type { CanonicalNinjaDescriptor, CanonicalAgentDefinition } from './canonical_agents.js';
 
+export { CORE_SCHEMA_DDL } from './schema_ddl.js';
+export { _renameLegacyClaudeHarnessLabel, _mergeLegacyAgyClientRows } from './db_schema_repairs.js';
+export type {
+  SqliteStatementLike as RepairSqliteStatementLike,
+  SqliteConnectionLike as RepairSqliteConnectionLike
+} from './db_schema_repairs.js';
+export {
+  CODE_INTELLIGENCE_DDL,
+  CODE_INTELLIGENCE_V7_DDL,
+  CODE_INTELLIGENCE_FTS_DDL,
+  CODE_CHUNKS_CANONICAL_COLUMNS,
+  V7_ADDITIVE_COLUMNS,
+  applyV7AdditiveColumns,
+  hasCanonicalCodeChunksLayout,
+  ensureCodeChunksCanonicalLayout,
+  ensureCodeChunksFts
+} from './code_intel_ddl.js';
+export type { AdditiveColumnSpec } from './code_intel_ddl.js';
+export {
+  PERSONA_MEMORY_V8_COLUMNS,
+  MEMORY_BRAIN_V8_DDL,
+  applyMemoryBrainAdditiveColumns,
+  hasCanonicalMemoryBrainLayout,
+  backfillExistingPersonaMemories,
+  applyMemoryBrainMigration
+} from './memory_brain_ddl.js';
+export {
+  CHUNIN_KNOWLEDGE_TABLE,
+  CHUNIN_KNOWLEDGE_FTS,
+  CHUNIN_KNOWLEDGE_V11_DDL,
+  CHUNIN_KNOWLEDGE_COLUMNS,
+  applyChuninKnowledgeSchema
+} from './chunin_knowledge_ddl.js';
+export type { SqliteExecConnectionLike } from './chunin_knowledge_ddl.js';
+export {
+  PROFILE_VOCABULARY_MIGRATION_ID,
+  PROFILE_TABLES,
+  PROFILE_WIDE,
+  applyProfileVocabularyMigration
+} from './three_asset_profile_migration.js';
+export {
+  MIGRATION_ID,
+  CANONICAL_3D_TABLES,
+  FORBIDDEN_LEGACY_PATTERNS,
+  QUALITY_LADDER_MIGRATION_ID,
+  QUALITY_LADDER_TABLES,
+  safeIdent,
+  runGate1PreCheckAudit,
+  purgeLegacy3DTables,
+  ensureAdditiveColumns,
+  verifyAndApplyCanonicalSchema,
+  applyQualityLadderMigration
+} from './three_asset_db_ddl.js';
+export type { SqliteDdlStmt, SqliteDdlConnection } from './three_asset_db_ddl.js';
+export {
+  verifySqliteBackupFile,
+  needsSchemaMigrationOrRepair,
+  createAndVerifyPreMigrationBackup,
+  restoreFromVerifiedBackupFile
+} from './db_migration_safety.js';
+export type {
+  BackupConnLike,
+  VerifyBackupResult,
+  PreMigrationBackupOptions,
+  PreMigrationBackupResult,
+  BackupProviderResult,
+  BackupDatabaseFn
+} from './db_migration_safety.js';
+
+export {
+  CONFIG_DEFAULTS,
+  DEFAULT_KEYS,
+  SECRET_KEYS,
+  ENV_ALIASES,
+  ALLOWED_KEYS,
+  loadBinLib,
+  applyConfigEnv,
+  getConfigValue,
+  getConfig,
+  readUserConfig,
+  isEncryptedValue
+} from './config_access.js';
+export type { ApplyConfigEnvOptions } from './config_access.js';
+
+export {
+  getKeyFilePath,
+  encryptSecret,
+  decryptSecret,
+  isEncrypted,
+  maskSecret,
+  getVaultKey,
+  resetVaultKeyCache
+} from './crypto_vault.js';
+
+export {
+  CURRENT_SCHEMA_VERSION,
+  getCurrentUserVersion,
+  setUserVersion,
+  verifyIntegrity
+} from './db_schema.js';
+export type { DbSchemaConnection } from './db_schema.js';
+
+export {
+  SqliteDatabase,
+  dbSchemaModule as dbSchemaFacade,
+  resolveKernelRepoRoot
+};
+
+export interface KernelOpenRawConnectionOptions {
+  fileMustExist?: boolean;
+}
+
+export const dbFacade: KernelDbFacade = dbModule;
+
+export const getConnection: KernelDbFacade['getConnection'] = dbModule.getConnection;
+export const getDb: KernelDbFacade['getDb'] = dbModule.getDb;
+export const openRawConnection: KernelDbFacade['openRawConnection'] = dbModule.openRawConnection;
+export const sanitizeFts5Query: KernelDbFacade['sanitizeFts5Query'] = dbModule.sanitizeFts5Query;
+export const rebuildAllFts: KernelDbFacade['rebuildAllFts'] = dbModule.rebuildAllFts;
+export const backupDatabase: KernelDbFacade['backupDatabase'] = dbModule.backupDatabase;
+export const hasFts5Support: KernelDbFacade['hasFts5Support'] = dbModule.hasFts5Support;
+export const setupSchema: KernelDbFacade['setupSchema'] = dbModule.setupSchema;
+export const ensureSchema: KernelDbFacade['ensureSchema'] = dbModule.ensureSchema;
+export const validateCanonicalSchema: KernelDbFacade['validateCanonicalSchema'] =
+  dbModule.validateCanonicalSchema;
+
 export const KERNEL_LAYER = 'kernel' as const;
 export const KERNEL_ALLOWED_LAYER_DEPS = ['contracts', 'primitives'] as const;
 
@@ -99,6 +231,7 @@ export interface KernelSqlStatement {
 export interface KernelSqlConnection {
   prepare(sql: string): KernelSqlStatement;
   exec(sql: string): void;
+  pragma(source: string, options?: { simple?: boolean }): unknown;
   close(): void;
 }
 
@@ -116,16 +249,25 @@ export interface KernelRebuildFtsResult {
 
 export interface KernelDbFacade {
   DB_PATH: string;
-  getConnection(dbPath?: string | null, ensureSchemaFlag?: boolean): KernelSqlConnection;
-  getDb(dbPath?: string | null, ensureSchemaFlag?: boolean): KernelSqlConnection;
-  openRawConnection(dbPath?: string | null, options?: { fileMustExist?: boolean }): KernelSqlConnection;
-  hasFts5Support(): boolean;
+  getConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  get_connection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
+  openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;
+  hasFts5Support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
+  has_fts5_support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
   sanitizeFts5Query(input: unknown): string;
-  setupSchema(conn: KernelSqlConnection): void;
-  ensureSchema(conn: KernelSqlConnection): void;
-  backupDatabase(targetPath?: string): KernelBackupResult;
-  rebuildAllFts(dbPath?: string | null): KernelRebuildFtsResult;
-  validateCanonicalSchema(conn: KernelSqlConnection): unknown;
+  sanitize_fts5_query(input: unknown): string;
+  setupSchema(conn: dbSchemaModule.DbSchemaConnection): dbSchemaModule.DbSchemaConnection;
+  setup_schema(conn: dbSchemaModule.DbSchemaConnection): dbSchemaModule.DbSchemaConnection;
+  ensureSchema(conn: dbSchemaModule.DbSchemaConnection): void;
+  ensure_schema(conn: dbSchemaModule.DbSchemaConnection): void;
+  backupDatabase(
+    targetPath?: string | null,
+    sourceDbPath?: string | null,
+    overwrite?: boolean
+  ): KernelBackupResult;
+  rebuildAllFts(conn?: SqliteDatabase | null): KernelRebuildFtsResult;
+  validateCanonicalSchema(conn: dbSchemaModule.DbSchemaConnection): { valid: boolean; errors: string[] };
 }
 
 export interface KernelSqliteDatabaseInstance {
@@ -138,7 +280,7 @@ export interface KernelSqliteDatabaseInstance {
 }
 
 export type KernelSqliteDriverConstructor = new (
-  filename: string,
+  filename?: string,
   options?: {
     readonly?: boolean;
     readOnly?: boolean;
@@ -155,7 +297,7 @@ export interface KernelConfigAccessFacade {
   readonly ENV_ALIASES: Readonly<Record<string, unknown>>;
   readonly ALLOWED_KEYS: readonly string[];
   loadBinLib<T = Record<string, unknown>>(moduleName: unknown): T;
-  applyConfigEnv(options?: Record<string, unknown>): unknown;
+  applyConfigEnv(options?: configAccessModule.ApplyConfigEnvOptions): unknown;
   getConfigValue(key: string, fallback?: unknown): unknown;
   getConfig(options?: Record<string, unknown>): Record<string, unknown>;
   readUserConfig(options?: Record<string, unknown>): Record<string, unknown>;
@@ -268,24 +410,6 @@ export const KERNEL_MODULES: Readonly<Record<KernelModuleId, KernelModuleDescrip
   }
 });
 
-/** Resolve the Konoha repository root from source or compiled dist locations. */
-export function resolveKernelRepoRoot(startDir: string = __dirname): string {
-  let cursor = path.resolve(startDir);
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (
-      fs.existsSync(path.join(cursor, 'package.json')) &&
-      fs.existsSync(path.join(cursor, 'pnpm-workspace.yaml')) &&
-      fs.existsSync(path.join(cursor, 'src'))
-    ) {
-      return cursor;
-    }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
-  }
-  return path.resolve(startDir, '..', '..', '..');
-}
-
 export function listKernelModules(): readonly KernelModuleDescriptor[] {
   return Object.values(KERNEL_MODULES);
 }
@@ -304,6 +428,10 @@ export function resolveKernelModulePath(moduleId: KernelModuleId, repoRoot?: str
 }
 
 const DIRECT_KERNEL_MODULES: { [K in KernelModuleId]?: KernelModuleMap[K] } = {
+  db: dbModule,
+  sqlite_driver: SqliteDatabase,
+  config_access: configAccessModule,
+  crypto_vault: cryptoVaultModule,
   circuit_breaker: circuitBreakerModule
 };
 

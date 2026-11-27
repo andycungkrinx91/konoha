@@ -342,52 +342,92 @@ function checkPhysicalExtractionReexports() {
     );
   }
 
+  const PRIMITIVES_DIST = path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js');
+  const KERNEL_DIST = path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js');
+  const primSpec = (srcRel, expectedKeys) => ({ srcRel, pkgName: '@konoha/primitives', pkgDist: PRIMITIVES_DIST, expectedKeys });
+  const kernelSpec = (srcRel, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/kernel', pkgDist: KERNEL_DIST, expectedKeys, ...extra });
+
   const extractedModules = [
-    {
-      srcRel: 'yaml_utils',
-      pkgName: '@konoha/primitives',
-      pkgDist: path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'),
-      expectedKeys: ['parseYaml', 'stringifyYaml']
-    },
-    {
-      srcRel: 'circuit_breaker',
-      pkgName: '@konoha/kernel',
-      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
-      expectedKeys: ['CircuitBreaker', 'CircuitBreakerRegistry', 'CircuitState', 'globalCircuitRegistry'],
-      shimOnlyKeys: ['global_circuit_registry']
-    },
-    {
-      srcRel: 'swallowed_error',
-      pkgName: '@konoha/kernel',
-      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
-      expectedKeys: ['MAX_RECORDS', 'getSwallowed', 'getSwallowedCounts', 'hasFatalSwallowed', 'resetSwallowed', 'swallow']
-    },
-    {
-      srcRel: 'platform_utils',
-      pkgName: '@konoha/kernel',
-      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
-      expectedKeys: [
-        'IS_WIN', 'checkPortActive', 'clearFileStatCache', 'detectPython',
-        'detectPythonOrDefault', 'ensureDir', 'ensureUserBinInPath', 'expandUser',
-        'fileExists', 'fileExistsCached', 'getRtkCommand', 'getUvCommand',
-        'isCommandAvailable', 'isRtkInstalled', 'killProcessOnPort', 'normPath',
-        'normalizeCommand', 'normalizePath', 'resolveRepoAsset', 'safeSymlink',
-        'stripWinExtendedPrefix', 'uriToPath'
-      ]
-    },
-    {
-      srcRel: 'canonical_agents',
-      pkgName: '@konoha/kernel',
-      pkgDist: path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'),
-      expectedKeys: [
-        'ADVISOR_AGENT_DEFINITION', 'CANONICAL_AGENT_NAMES', 'CANONICAL_AGENT_SET',
-        'CANONICAL_NINJAS', 'FALLBACK_AGENT_NAMES', 'RESIDENT_SUPERVISOR_AGENTS',
-        'RESIDENT_SUPERVISOR_SET', 'getAdvisorAgentDefinition', 'getCanonicalAgent',
-        'getCanonicalAgentNames', 'getCanonicalIdentitySkills', 'getDeployableAgentNames',
-        'getDeployableAgents', 'isCanonicalAgent', 'isResidentSupervisorAgent',
-        'normalizeAgentName', 'resetCanonicalAgentCache'
-      ]
-    }
+    primSpec('yaml_utils', ['parseYaml', 'stringifyYaml']),
+    primSpec('url_canonical', ['TRACKING_PARAM_RE', 'canonicalizeUrl']),
+    primSpec('token_usage', ['extractCachedTokens', 'normalizeUsage']),
+    primSpec('secret_redaction', ['redactPayloadKeys', 'redactSecrets']),
+    primSpec('search_policy', [
+      'CODE_SEARCH_CONSTRAINT', 'FILE_TOOLS_CONSTRAINT', 'buildCodeSearchPolicy',
+      'buildCodeSearchPolicyCompact', 'buildFileToolsPolicy', 'buildFileToolsPolicyCompact'
+    ]),
+    primSpec('semantic_status', ['classifySemanticStatus', 'mergeSemanticStatuses']),
+    primSpec('workflow_constants', ['HITL_GATES', 'VALIDATION_EVIDENCE_PATTERN', 'WORKFLOW_PHASES']),
+    primSpec('guardrails', ['buildGuardrailCheckerSource', 'checkCommandGuardrails']),
+    kernelSpec('circuit_breaker', ['CircuitBreaker', 'CircuitBreakerRegistry', 'CircuitState', 'globalCircuitRegistry'], { shimOnlyKeys: ['global_circuit_registry'] }),
+    kernelSpec('swallowed_error', ['MAX_RECORDS', 'getSwallowed', 'getSwallowedCounts', 'hasFatalSwallowed', 'resetSwallowed', 'swallow']),
+    kernelSpec('platform_utils', [
+      'IS_WIN', 'checkPortActive', 'clearFileStatCache', 'detectPython',
+      'detectPythonOrDefault', 'ensureDir', 'ensureUserBinInPath', 'expandUser',
+      'fileExists', 'fileExistsCached', 'getRtkCommand', 'getUvCommand',
+      'isCommandAvailable', 'isRtkInstalled', 'killProcessOnPort', 'normPath',
+      'normalizeCommand', 'normalizePath', 'resolveRepoAsset', 'safeSymlink',
+      'stripWinExtendedPrefix', 'uriToPath'
+    ]),
+    kernelSpec('canonical_agents', [
+      'ADVISOR_AGENT_DEFINITION', 'CANONICAL_AGENT_NAMES', 'CANONICAL_AGENT_SET',
+      'CANONICAL_NINJAS', 'FALLBACK_AGENT_NAMES', 'RESIDENT_SUPERVISOR_AGENTS',
+      'RESIDENT_SUPERVISOR_SET', 'getAdvisorAgentDefinition', 'getCanonicalAgent',
+      'getCanonicalAgentNames', 'getCanonicalIdentitySkills', 'getDeployableAgentNames',
+      'getDeployableAgents', 'isCanonicalAgent', 'isResidentSupervisorAgent',
+      'normalizeAgentName', 'resetCanonicalAgentCache'
+    ]),
+    kernelSpec('schema_ddl', ['CORE_SCHEMA_DDL']),
+    kernelSpec('db_schema_repairs', ['_mergeLegacyAgyClientRows', '_renameLegacyClaudeHarnessLabel']),
+    kernelSpec('code_intel_ddl', [
+      'CODE_CHUNKS_CANONICAL_COLUMNS', 'CODE_INTELLIGENCE_DDL', 'CODE_INTELLIGENCE_FTS_DDL',
+      'CODE_INTELLIGENCE_V7_DDL', 'V7_ADDITIVE_COLUMNS', 'applyV7AdditiveColumns',
+      'ensureCodeChunksCanonicalLayout', 'ensureCodeChunksFts', 'hasCanonicalCodeChunksLayout'
+    ]),
+    kernelSpec('memory_brain_ddl', [
+      'MEMORY_BRAIN_V8_DDL', 'PERSONA_MEMORY_V8_COLUMNS', 'applyMemoryBrainAdditiveColumns',
+      'applyMemoryBrainMigration', 'backfillExistingPersonaMemories', 'hasCanonicalMemoryBrainLayout'
+    ]),
+    kernelSpec('chunin_knowledge_ddl', [
+      'CHUNIN_KNOWLEDGE_COLUMNS', 'CHUNIN_KNOWLEDGE_FTS', 'CHUNIN_KNOWLEDGE_TABLE',
+      'CHUNIN_KNOWLEDGE_V11_DDL', 'applyChuninKnowledgeSchema'
+    ]),
+    kernelSpec('three_asset_profile_migration', [
+      'PROFILE_TABLES', 'PROFILE_VOCABULARY_MIGRATION_ID',
+      'PROFILE_WIDE', 'applyProfileVocabularyMigration'
+    ]),
+    kernelSpec('three_asset_db_ddl', [
+      'CANONICAL_3D_TABLES', 'FORBIDDEN_LEGACY_PATTERNS', 'MIGRATION_ID',
+      'QUALITY_LADDER_MIGRATION_ID', 'QUALITY_LADDER_TABLES', 'applyQualityLadderMigration',
+      'ensureAdditiveColumns', 'purgeLegacy3DTables', 'runGate1PreCheckAudit',
+      'safeIdent', 'verifyAndApplyCanonicalSchema'
+    ]),
+    kernelSpec('db_migration_safety', [
+      'createAndVerifyPreMigrationBackup', 'needsSchemaMigrationOrRepair',
+      'restoreFromVerifiedBackupFile', 'verifySqliteBackupFile'
+    ]),
+    kernelSpec('config_access', [
+      'ALLOWED_KEYS', 'CONFIG_DEFAULTS', 'DEFAULT_KEYS', 'ENV_ALIASES', 'SECRET_KEYS',
+      'applyConfigEnv', 'getConfig', 'getConfigValue', 'isEncryptedValue', 'loadBinLib',
+      'readUserConfig'
+    ]),
+    kernelSpec('crypto_vault', [
+      'decryptSecret', 'encryptSecret', 'getKeyFilePath', 'getVaultKey',
+      'isEncrypted', 'maskSecret', 'resetVaultKeyCache'
+    ]),
+    kernelSpec('db_schema', [
+      'CURRENT_SCHEMA_VERSION', 'ensureSchema', 'getCurrentUserVersion',
+      'hasFts5Support', 'setUserVersion', 'setupSchema',
+      'validateCanonicalSchema', 'verifyIntegrity'
+    ], { pkgSelect: (pkg) => pkg.dbSchemaFacade }),
+    kernelSpec('sqlite_driver', ['Database', 'normalizeRow'], { pkgSelect: (pkg) => pkg.SqliteDatabase, strictIdentity: true }),
+    kernelSpec('db', [
+      'DB_PATH', 'backupDatabase', 'ensureSchema', 'ensure_schema',
+      'getConnection', 'getDb', 'get_connection', 'hasFts5Support',
+      'has_fts5_support', 'openRawConnection', 'rebuildAllFts',
+      'sanitizeFts5Query', 'sanitize_fts5_query', 'setupSchema',
+      'setup_schema', 'validateCanonicalSchema'
+    ], { pkgSelect: (pkg) => pkg.dbFacade, strictIdentity: true })
   ];
 
   const disallowedImplPatterns = [
@@ -413,18 +453,23 @@ function checkPhysicalExtractionReexports() {
     }
 
     const pkgMod = require(mod.pkgDist);
+    const targetPkgMod = mod.pkgSelect ? mod.pkgSelect(pkgMod) : pkgMod;
     const linkedPkgMod = require(mod.pkgName);
     const distMod = require(path.join(ROOT, 'dist', `${mod.srcRel}.js`));
     const shimMod = require(path.join(ROOT, 'src', `${mod.srcRel}.js`));
     assert.strictEqual(linkedPkgMod, pkgMod, `${mod.pkgName} workspace link must resolve to ${mod.pkgDist}`);
+    if (mod.strictIdentity) {
+      assert.strictEqual(distMod, targetPkgMod, `dist/${mod.srcRel}.js must strictly equal ${mod.pkgName} target`);
+      assert.strictEqual(shimMod, targetPkgMod, `src/${mod.srcRel}.js must strictly equal ${mod.pkgName} target`);
+    }
 
     const expectedSorted = [...mod.expectedKeys].sort();
     const expectedShimSorted = [...mod.expectedKeys, ...(mod.shimOnlyKeys || [])].sort();
     assert.deepStrictEqual(Object.keys(distMod).sort(), expectedSorted, `dist/${mod.srcRel}.js export mismatch`);
     assert.deepStrictEqual(Object.keys(shimMod).sort(), expectedShimSorted, `src/${mod.srcRel}.js shim export mismatch`);
     for (const key of mod.expectedKeys) {
-      assert.strictEqual(distMod[key], pkgMod[key], `dist/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
-      assert.strictEqual(shimMod[key], pkgMod[key], `src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+      assert.strictEqual(distMod[key], targetPkgMod[key], `dist/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+      assert.strictEqual(shimMod[key], targetPkgMod[key], `src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
     }
   }
 
@@ -465,6 +510,66 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(srcCanon.isCanonicalAgent('nonexistent-ninja'), false);
   assert.strictEqual(srcCanon.getCanonicalAgent('nonexistent-ninja'), null);
   assert.ok(srcCanon.getDeployableAgentNames().includes('advisor'));
+
+  const srcUrl = require(path.join(ROOT, 'src', 'url_canonical'));
+  assert.strictEqual(srcUrl.canonicalizeUrl('http://Example.com/docs/?utm_source=x&a=1#frag'), 'https://example.com/docs?a=1');
+  const srcUsage = require(path.join(ROOT, 'src', 'token_usage'));
+  assert.strictEqual(srcUsage.normalizeUsage({ prompt_tokens: 12, completion_tokens: 8 }).total_tokens, 20);
+  const srcRedact = require(path.join(ROOT, 'src', 'secret_redaction'));
+  assert.strictEqual(srcRedact.redactSecrets('Bearer secret_token_123456'), 'Bearer [REDACTED]');
+  const srcPolicy = require(path.join(ROOT, 'src', 'search_policy'));
+  assert.ok(srcPolicy.buildCodeSearchPolicyCompact().includes('code_search'));
+  const srcSem = require(path.join(ROOT, 'src', 'semantic_status'));
+  assert.strictEqual(srcSem.classifySemanticStatus({ enabled: false }).semanticStatus, 'disabled');
+  const srcConst = require(path.join(ROOT, 'src', 'workflow_constants'));
+  assert.ok(srcConst.WORKFLOW_PHASES.includes('review'));
+  const srcGuard = require(path.join(ROOT, 'src', 'guardrails'));
+  assert.strictEqual(srcGuard.checkCommandGuardrails('cat .env.local').category, 'secrets');
+  assert.ok(srcGuard.buildGuardrailCheckerSource().includes('checkCommandGuardrails'));
+
+  const srcSqlite = require(path.join(ROOT, 'src', 'sqlite_driver'));
+  assert.strictEqual(srcSqlite, kernel.loadSqliteDriver());
+  const memConn = new srcSqlite(':memory:');
+  assert.ok(memConn instanceof kernel.SqliteDatabase);
+  assert.strictEqual(memConn.prepare('SELECT 1 AS n').get().n, 1);
+  memConn.close();
+
+  const srcDb = require(path.join(ROOT, 'src', 'db'));
+  const distDb = require(path.join(ROOT, 'dist', 'db'));
+  assert.strictEqual(srcDb, kernel.loadDbFacade());
+  const prevDbPath = srcDb.DB_PATH;
+  const probeDbPath = path.join(os.tmpdir(), 'konoha-phase4a-probe.db');
+  try {
+    srcDb.DB_PATH = probeDbPath;
+    assert.strictEqual(kernel.dbFacade.DB_PATH, probeDbPath);
+    assert.strictEqual(distDb.DB_PATH, probeDbPath);
+  } finally {
+    srcDb.DB_PATH = prevDbPath;
+  }
+
+  const schemaConn = srcDb.getConnection(':memory:', false);
+  srcDb.setupSchema(schemaConn);
+  assert.strictEqual(srcDb.validateCanonicalSchema(schemaConn).valid, true);
+  schemaConn.close();
+
+  const srcConfig = require(path.join(ROOT, 'src', 'config_access'));
+  assert.strictEqual(srcConfig.isEncryptedValue, kernel.loadConfigAccess().isEncryptedValue);
+  assert.strictEqual(srcConfig.getConfigValue('nonexistent_phase4a_key', 'fallback'), 'fallback');
+
+  const srcVault = require(path.join(ROOT, 'src', 'crypto_vault'));
+  assert.strictEqual(srcVault.encryptSecret, kernel.loadCryptoVault().encryptSecret);
+  const prevMaster = process.env.KONOHA_MASTER_KEY;
+  try {
+    process.env.KONOHA_MASTER_KEY = 'phase4a-master-probe';
+    srcVault.resetVaultKeyCache();
+    const cipher = srcVault.encryptSecret('phase4a-secret');
+    assert.strictEqual(srcVault.isEncrypted(cipher), true);
+    assert.strictEqual(srcVault.decryptSecret(cipher), 'phase4a-secret');
+  } finally {
+    if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
+    else process.env.KONOHA_MASTER_KEY = prevMaster;
+    srcVault.resetVaultKeyCache();
+  }
 
   const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);

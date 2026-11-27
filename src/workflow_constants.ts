@@ -1,33 +1,14 @@
-'use strict';
+/**
+ * src/workflow_constants.ts — thin re-export delegating to `@konoha/primitives`.
+ */
 
-export const WORKFLOW_PHASES = Object.freeze([
-  'route',
-  'explore',
-  'plan',
-  'research',
-  'execute',
-  'document',
-  'review',
-  'synthesize',
-  'done'
-]);
+import type * as PrimitivesApi from '@konoha/primitives';
+import { loadWorkspacePackage } from './workspace_pkg';
 
-export const HITL_GATES = Object.freeze(['plan_approval', 'delivery_signoff']);
+const primitives = loadWorkspacePackage<typeof PrimitivesApi>('@konoha/primitives', 'primitives');
 
-export const VALIDATION_EVIDENCE_PATTERN = new RegExp(
-  '(exit(?:ed)?(?:\\s+with)?(?:\\s+code)?\\s*[:=]?\\s*0\\b' +
-  '|0\\s+errors?(?:\\s+and\\s+0\\s+warnings?)?' +
-  '|\\bpassed\\b' +
-  '|\\bpassthrough\\b' +
-  '|✓' +
-  '|\\bOK\\b' +
-  '|\\bsucceeded\\b' +
-  '|\\bcompleted successfully\\b' +
-  '|\\bpentest(?:ing)?\\s+completed\\b' +
-  '|\\bscan(?:ning)?\\s+completed\\b' +
-  '|\\bsecurity\\s+audit\\s+completed\\b' +
-  '|\\bvulnerability\\s+assessment\\s+completed\\b' +
-  '|\\b0\\s+critical\\s+vulnerabilities\\b' +
-  '|\\b0\\s+unhandled\\s+exploits\\b)',
-  'i'
-);
+export const {
+  WORKFLOW_PHASES,
+  HITL_GATES,
+  VALIDATION_EVIDENCE_PATTERN
+} = primitives;

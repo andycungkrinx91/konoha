@@ -143,7 +143,10 @@ function checkLayerPackagesAndPrimitivesRuntime() {
     const code = fs.readFileSync(path.join(primSrcDir, file), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/(^|[^:])\/\/.*$/gm, '$1');
-    assert.ok(!/['"](?:\.\.\/)*(?:src|apps)\//.test(code), `packages/primitives/src/${file} must not import src/ or apps/`);
+    assert.ok(
+      !/(?:(?:from|import)\s+|(?:import|require)\s*\(\s*)['"](?:\.\.\/)*(?:src|apps)\//.test(code),
+      `packages/primitives/src/${file} must not import src/ or apps/`
+    );
     assert.ok(!/@konoha\/(?:kernel|domain|adapters|apps)/.test(code), `packages/primitives/src/${file} must have 0 upward layer imports`);
     assert.ok(!/node:(?:fs|child_process)/.test(code), `packages/primitives/src/${file} must stay free of fs/subprocess side effects`);
   }

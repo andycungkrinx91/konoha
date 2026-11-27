@@ -1,74 +1,18 @@
-export interface SqliteExecConnectionLike {
-  exec(sql: string): unknown;
-}
+/**
+ * src/chunin_knowledge_ddl.ts — thin re-export delegating to `@konoha/kernel`.
+ */
 
-export const CHUNIN_KNOWLEDGE_TABLE = 'chunin_knowledge';
-export const CHUNIN_KNOWLEDGE_FTS = 'chunin_knowledge_fts';
+import type * as KernelApi from '@konoha/kernel';
+import { loadWorkspacePackage } from './workspace_pkg';
 
-export const CHUNIN_KNOWLEDGE_V11_DDL = `
-  CREATE TABLE IF NOT EXISTS chunin_knowledge (
-    id TEXT PRIMARY KEY,
-    query_topic TEXT NOT NULL,
-    learning_text TEXT NOT NULL,
-    canonical_url TEXT NOT NULL DEFAULT '',
-    source_title TEXT NOT NULL DEFAULT '',
-    content_hash TEXT NOT NULL,
-    citation_id TEXT NOT NULL DEFAULT '',
-    confidence_tier TEXT NOT NULL DEFAULT 'unverified',
-    created_at TEXT NOT NULL,
-    last_verified_at TEXT NOT NULL DEFAULT '',
-    embedding BLOB DEFAULT NULL
-  );
+export type { SqliteExecConnectionLike } from '@konoha/kernel';
 
-  CREATE UNIQUE INDEX IF NOT EXISTS idx_chunin_knowledge_hash
-    ON chunin_knowledge(content_hash);
+const kernel = loadWorkspacePackage<typeof KernelApi>('@konoha/kernel', 'kernel');
 
-  CREATE INDEX IF NOT EXISTS idx_chunin_knowledge_topic
-    ON chunin_knowledge(query_topic);
-
-  CREATE INDEX IF NOT EXISTS idx_chunin_knowledge_url
-    ON chunin_knowledge(canonical_url);
-
-  CREATE VIRTUAL TABLE IF NOT EXISTS chunin_knowledge_fts USING fts5(
-    learning_text,
-    source_title,
-    query_topic,
-    content='chunin_knowledge',
-    content_rowid='rowid'
-  );
-
-  CREATE TRIGGER IF NOT EXISTS chunin_knowledge_fts_ai AFTER INSERT ON chunin_knowledge BEGIN
-    INSERT INTO chunin_knowledge_fts(rowid, learning_text, source_title, query_topic)
-    VALUES (new.rowid, new.learning_text, new.source_title, new.query_topic);
-  END;
-
-  CREATE TRIGGER IF NOT EXISTS chunin_knowledge_fts_ad AFTER DELETE ON chunin_knowledge BEGIN
-    INSERT INTO chunin_knowledge_fts(chunin_knowledge_fts, rowid, learning_text, source_title, query_topic)
-    VALUES ('delete', old.rowid, old.learning_text, old.source_title, old.query_topic);
-  END;
-
-  CREATE TRIGGER IF NOT EXISTS chunin_knowledge_fts_au AFTER UPDATE ON chunin_knowledge BEGIN
-    INSERT INTO chunin_knowledge_fts(chunin_knowledge_fts, rowid, learning_text, source_title, query_topic)
-    VALUES ('delete', old.rowid, old.learning_text, old.source_title, old.query_topic);
-    INSERT INTO chunin_knowledge_fts(rowid, learning_text, source_title, query_topic)
-    VALUES (new.rowid, new.learning_text, new.source_title, new.query_topic);
-  END;
-`;
-
-export const CHUNIN_KNOWLEDGE_COLUMNS: string[] = [
-  'id',
-  'query_topic',
-  'learning_text',
-  'canonical_url',
-  'source_title',
-  'content_hash',
-  'citation_id',
-  'confidence_tier',
-  'created_at',
-  'last_verified_at'
-];
-
-export function applyChuninKnowledgeSchema(conn: SqliteExecConnectionLike): boolean {
-  conn.exec(CHUNIN_KNOWLEDGE_V11_DDL);
-  return true;
-}
+export const {
+  CHUNIN_KNOWLEDGE_TABLE,
+  CHUNIN_KNOWLEDGE_FTS,
+  CHUNIN_KNOWLEDGE_V11_DDL,
+  CHUNIN_KNOWLEDGE_COLUMNS,
+  applyChuninKnowledgeSchema
+} = kernel;

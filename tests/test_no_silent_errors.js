@@ -146,8 +146,8 @@ function checkFatalSitesAreWired() {
     ['src/memory_brain.ts', 'memory_brain#parseJsonObj'],
     ['src/memory_brain_maintenance.ts', 'memory_brain_maintenance#parseJson'],
     ['src/db_recovery.ts', 'db_recovery#preRestoreArchive'],
-    ['src/db_schema.ts', 'db_schema#verifyIntegrity'],
-    ['src/db_schema.ts', 'db_schema#getCurrentUserVersion'],
+    ['packages/kernel/src/db_schema.ts', 'db_schema#verifyIntegrity'],
+    ['packages/kernel/src/db_schema.ts', 'db_schema#getCurrentUserVersion'],
     ['src/context_compaction.ts', 'context_compaction#saveStatus']
   ];
   for (const [file, site] of expectations) {

@@ -11,6 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const ts = require('typescript');
 
 const ROOT = path.resolve(__dirname, '..');
 const WEB_SRC = path.join(ROOT, 'apps', 'web', 'src');
@@ -42,9 +43,14 @@ async function run() {
   const tokensFile = read('lib/state/themeTokens.ts');
   const appCss = read('app.css');
 
-  // Evaluate the module with a stubbed rune (using Node 24 built-in TS stripping) so plain Node can read THEMES.
-  const { stripTypeScriptTypes } = require('module');
-  const strippedTheme = stripTypeScriptTypes(themeFile);
+  // Evaluate the module with a stubbed rune via TypeScript transpilation so plain Node reads THEMES with zero experimental warnings.
+  const strippedTheme = ts.transpileModule(themeFile, {
+    compilerOptions: {
+      module: ts.ModuleKind.ESNext,
+      target: ts.ScriptTarget.ES2022
+    },
+    fileName: path.join(WEB_SRC, 'lib', 'state', 'themeState.svelte.ts')
+  }).outputText;
   const runnable = strippedTheme
     .replace(/^\/\* eslint-disable no-undef \*\/\n/, '')
     .replace(/^import\s+[\s\S]*?from\s+['"][^'"]+['"];?/gm, '')

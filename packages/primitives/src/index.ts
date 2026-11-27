@@ -14,3 +14,21 @@ export {
   isSecretFilePath,
   stripWinExtendedPrefix
 } from './path_safety.js';
+
+export { TRACKING_PARAM_RE, canonicalizeUrl } from './url_canonical.js';
+export { extractCachedTokens, normalizeUsage } from './token_usage.js';
+export type { TokenUsage } from './token_usage.js';
+export { redactSecrets, redactPayloadKeys } from './secret_redaction.js';
+export {
+  CODE_SEARCH_CONSTRAINT,
+  FILE_TOOLS_CONSTRAINT,
+  buildCodeSearchPolicy,
+  buildCodeSearchPolicyCompact,
+  buildFileToolsPolicy,
+  buildFileToolsPolicyCompact
+} from './search_policy.js';
+export { classifySemanticStatus, mergeSemanticStatuses } from './semantic_status.js';
+export type { SemanticStatusInput } from './semantic_status.js';
+export { WORKFLOW_PHASES, HITL_GATES, VALIDATION_EVIDENCE_PATTERN } from './workflow_constants.js';
+export { checkCommandGuardrails, buildGuardrailCheckerSource } from './guardrails.js';
+export type { GuardrailViolation } from './guardrails.js';
