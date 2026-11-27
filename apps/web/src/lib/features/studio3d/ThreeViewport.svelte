@@ -110,7 +110,7 @@
   data-ink-outline={inkOutline ? 'true' : 'false'}
 >
   <!-- Top Bar: Seamless 3D GLTF / Split 2D+3D / 2D Anime Switcher + Shader & Lighting Controls -->
-  <div class="relative z-20 px-2.5 py-2 border-b bg-slate-950/90 backdrop-blur-md flex flex-wrap items-center justify-between gap-2" style="border-color: var(--color-border);">
+  <div class="relative z-20 px-2.5 py-2 border-b bg-slate-950/95 flex flex-wrap items-center justify-between gap-2" style="border-color: var(--color-border);">
     <div class="inline-flex items-center gap-1 rounded-[5px] border border-slate-700/70 bg-slate-900/90 p-0.5">
       {#each [
         { id: '3d' as ViewportDisplayMode, label: '3D GLTF' },
@@ -182,7 +182,7 @@
           bind:value={lightingPreset}
           aria-label="Threlte studio lighting preset"
           data-testid="viewport-lighting-select"
-          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer focus:outline-hidden"
+          class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] bg-slate-800 text-slate-200 border border-slate-700 cursor-pointer"
         >
           {#each LIGHTING_PRESET_LIST as preset (preset.id)}
             <option value={preset.id}>{preset.label}</option>
@@ -262,12 +262,12 @@
         {#if fourViewEnabled}
           <div class="absolute top-2.5 inset-x-3 flex gap-1 z-10 pointer-events-none">
             {#each TURNAROUND_VIEWS as view (view.key)}
-              <span class="flex-1 text-center text-[10px] font-bold tracking-widest text-white bg-slate-900/75 backdrop-blur-xs py-0.5 rounded-[3px]">{view.label}</span>
+              <span class="flex-1 text-center text-[10px] font-bold tracking-widest text-white bg-slate-900/90 py-0.5 rounded-[3px]">{view.label}</span>
             {/each}
           </div>
         {:else}
           <!-- Smooth Damped Orbit Camera Angle Pills -->
-          <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 bg-slate-950/75 backdrop-blur-md p-1 rounded-[5px] border border-slate-700/60">
+          <div class="absolute top-2.5 left-2.5 z-10 flex items-center gap-1 bg-slate-950/90 p-1 rounded-[5px] border border-slate-700/60">
             {#each CAMERA_PRESET_LIST as pose (pose.id)}
               <button
                 type="button"
@@ -282,7 +282,7 @@
         {/if}
 
         {#if loading}
-          <div class="absolute inset-0 flex flex-col items-center justify-center bg-black/60 backdrop-blur-xs z-20">
+          <div class="absolute inset-0 flex flex-col items-center justify-center bg-black/75 z-20">
             <div class="w-9 h-9 border-4 border-accent-themed border-t-transparent rounded-full animate-spin"></div>
             <span class="mt-2.5 text-[11px] font-bold text-accent-themed uppercase tracking-widest">Loading Threlte 3D Mesh...</span>
           </div>
@@ -294,7 +294,7 @@
           </div>
         {/if}
 
-        <div class="absolute bottom-2.5 left-2.5 flex items-center gap-2 bg-slate-950/85 backdrop-blur-md px-2.5 py-1 rounded-[5px] border border-slate-700/60 z-10 text-[10.5px] font-mono text-slate-300">
+        <div class="absolute bottom-2.5 left-2.5 flex items-center gap-2 bg-slate-950/92 px-2.5 py-1 rounded-[5px] border border-slate-700/60 z-10 text-[10.5px] font-mono text-slate-300">
           <span class="font-bold">{glbUrl ? (isWatertight ? 'Threlte GLTF' : 'Mesh Warning') : 'Threlte Prototype'}</span>
           {#if glbUrl}
             <span class="text-slate-500">|</span>

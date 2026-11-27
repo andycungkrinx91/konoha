@@ -90,7 +90,7 @@
             <select
               id="skill-embed"
               bind:value={newSkill.embed_agent}
-              class="w-full px-3.5 py-2.5 rounded-[3px] border text-xs font-semibold login-field-effect focus:outline-none"
+              class="w-full px-3.5 py-2.5 rounded-[3px] border text-xs font-semibold login-field-effect"
               style="background: var(--color-surface); border-color: var(--color-border); color: var(--color-text);"
             >
               <option value="">None (Global standalone skill)</option>

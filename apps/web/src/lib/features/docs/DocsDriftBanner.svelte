@@ -38,7 +38,7 @@
           <summary class="cursor-pointer">Pending review ({pending.length})</summary>
           <ul class="mt-1 space-y-0.5">
             {#each pending as doc}
-              <li>{doc.file} — {doc.reason}</li>
+              <li>{doc.file}: {doc.reason}</li>
             {/each}
           </ul>
         </details>
@@ -53,6 +53,6 @@
   </div>
 {:else if failed}
   <div class="rounded-2xl border px-4 py-3" style="border-color: var(--color-border);">
-    <p class="text-xs leading-relaxed" style="color: var(--color-text-muted);">Drift report unavailable — <code class="text-[11px] font-mono">/api/v1/docs/drift</code> did not answer.</p>
+    <p class="text-xs leading-relaxed" style="color: var(--color-text-muted);">Drift report unavailable: <code class="text-[11px] font-mono">/api/v1/docs/drift</code> did not answer.</p>
   </div>
 {/if}

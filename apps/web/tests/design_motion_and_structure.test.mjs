@@ -215,9 +215,12 @@ for (const asset of expectedStaticAssets) {
 }
 
 const appHtml = fs.readFileSync(path.join(SRC_ROOT, 'app.html'), 'utf8');
-assert.ok(appHtml.includes('/favicon.ico') && appHtml.includes('/fox_kyubi_logo.webp') && appHtml.includes('/fox_kyubi_bg.webp'), 'app.html must reference new favicon and WebP assets');
-const sharedBgSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/ui/SharedRasenganBackground.svelte'), 'utf8');
-assert.ok(sharedBgSrc.includes('/fox_kyubi_bg.webp') && sharedBgSrc.includes('createEmberFieldEngine') && sharedBgSrc.includes('prefers-reduced-motion'), 'SharedRasenganBackground must render kyubi WebP and fire ember engine');
+assert.ok(appHtml.includes('/favicon.ico') && appHtml.includes('/fox_kyubi_logo.webp') && appHtml.includes('/fox_kyubi_bg.webp'), 'app.html must reference favicon, logo, and Kyubi background WebP');
+assert.equal(fs.existsSync(path.join(SRC_ROOT, 'lib/shared/ui/SharedRasenganBackground.svelte')), false, 'SharedRasenganBackground must be removed');
+assert.equal(fs.existsSync(path.join(SRC_ROOT, 'lib/rasengan')), false, 'lib/rasengan directory must be removed');
+const kyubiBgSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/ui/KyubiBackground.svelte'), 'utf8');
+assert.ok(kyubiBgSrc.includes('/fox_kyubi_bg.webp') && kyubiBgSrc.includes('createEmberFieldEngine') && kyubiBgSrc.includes('prefers-reduced-motion'), 'KyubiBackground must render Kyubi WebP and fire ember engine');
+assert.ok(!kyubiBgSrc.includes('@threlte/core') && !kyubiBgSrc.includes('ThrelteRasenganScene'), 'KyubiBackground must not render Rasengan 3D WebGL');
 assert.ok(layoutSrc.includes('/fox_kyubi_logo.webp') && loginSrc.includes('/fox_kyubi_logo.webp'), 'Sidebar and Login logo badges must use transparent /fox_kyubi_logo.webp');
 
 const { classifyEmberPalette, spawnEmberParticle, stepEmberParticle } = await import(
@@ -243,5 +246,13 @@ assert.equal(contrastRatio('invalid', 'invalid'), 1);
 // Zero new runtime npm dependencies
 const pkg = JSON.parse(fs.readFileSync(path.join(WEB_ROOT, 'package.json'), 'utf8'));
 assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'apps/web must keep zero runtime npm dependencies');
+
+assert.ok(!surfacesCss.includes('backdrop-filter'), 'surfaces.css cards must stay within R-10 blur dose cap');
+assert.ok(appCssExists(SRC_ROOT) && fs.readFileSync(path.join(SRC_ROOT, 'app.css'), 'utf8').includes('cursor: pointer'), 'app.css base layer must define cursor: pointer');
+assert.ok(!heroSrc.includes('ninja-aura-pulse'), 'PageHero must avoid endless pulsing background orbs');
+
+function appCssExists(root) {
+  return fs.existsSync(path.join(root, 'app.css'));
+}
 
 console.log(`✅ design_motion_and_structure: ${allSrcFiles.length} src files <=700 lines, ${routePages.length} thin routes, 9 ninjas (18 sprites), Atmosphere clay + left-nav + mobile dock, NestJS contracts verified`);

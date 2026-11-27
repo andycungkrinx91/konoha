@@ -39,12 +39,12 @@
           : 'Syncing'
   );
 
-  const streamToneClass = $derived(
+  const streamStyle = $derived(
     streamStatus === 'connected'
-      ? 'text-emerald-300 border-emerald-500/40 bg-emerald-950/50'
+      ? 'color: var(--theme-success); border-color: color-mix(in srgb, var(--theme-success) 42%, var(--color-border)); background: color-mix(in srgb, var(--theme-success) 12%, var(--am-surface, var(--color-surface)));'
       : streamStatus === 'reconnecting'
-        ? 'text-amber-300 border-amber-500/40 bg-amber-950/50'
-        : 'text-slate-300 border-slate-600/50 bg-slate-900/70'
+        ? 'color: var(--theme-warning); border-color: color-mix(in srgb, var(--theme-warning) 42%, var(--color-border)); background: color-mix(in srgb, var(--theme-warning) 12%, var(--am-surface, var(--color-surface)));'
+        : 'color: var(--color-text-muted); border-color: var(--color-border); background: var(--am-well-bg, var(--color-surface));'
   );
 
   const engineBadge = $derived(
@@ -57,17 +57,18 @@
 </script>
 
 <header
-  class="pointer-events-auto flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[10px] border text-slate-100"
-  style="background: rgba(7, 11, 22, 0.86); border-color: rgba(148, 163, 184, 0.24); backdrop-filter: blur(12px);"
+  class="pointer-events-auto flex flex-wrap items-center justify-between gap-2 px-3.5 py-2 rounded-[10px] border shadow-lg"
+  style="background: var(--am-glass-card-bg, var(--color-surface)); border-color: var(--color-border); color: var(--color-text);"
   data-testid="activity-top-bar"
 >
   <div class="flex flex-wrap items-center gap-2.5">
-    <h2 class="text-xs sm:text-[13px] font-black tracking-tight text-slate-50 whitespace-nowrap">
+    <h2 class="text-xs sm:text-[13px] font-black tracking-tight whitespace-nowrap" style="color: var(--color-text);">
       Konoha Village
     </h2>
 
     <span
-      class="px-2 py-0.5 rounded-[5px] border text-[10.5px] font-mono font-bold {streamToneClass}"
+      class="px-2 py-0.5 rounded-[5px] border text-[10.5px] font-mono font-bold"
+      style={streamStyle}
       data-testid="activity-top-stream-state"
       data-stream-status={streamStatus}
     >
@@ -75,7 +76,8 @@
     </span>
 
     <span
-      class="px-2 py-0.5 rounded-[5px] border border-sky-500/35 bg-sky-950/45 text-[10.5px] font-mono font-bold text-sky-200 tabular-nums"
+      class="px-2 py-0.5 rounded-[5px] border text-[10.5px] font-mono font-bold tabular-nums"
+      style="border-color: color-mix(in srgb, var(--theme-focus) 38%, var(--color-border)); background: color-mix(in srgb, var(--theme-focus) 12%, var(--am-surface, var(--color-surface))); color: var(--theme-focus);"
       data-testid="activity-top-active-count"
     >
       Active {operations.working}/{operations.total_agents}
@@ -84,7 +86,8 @@
 
   <div class="flex flex-wrap items-center gap-1.5">
     <div
-      class="inline-flex items-center rounded-[6px] border border-slate-700/80 bg-slate-950/80 p-0.5"
+      class="inline-flex items-center rounded-[6px] border p-0.5"
+      style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-bg));"
       role="tablist"
       aria-label="Village view mode"
     >
@@ -99,8 +102,8 @@
           aria-selected={viewMode === tab.id}
           onclick={() => onChangeViewMode(tab.id)}
           data-testid={tab.testId}
-          class="px-2.5 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer {viewMode === tab.id ? 'text-white' : 'text-slate-300 hover:text-white'}"
-          style={viewMode === tab.id ? 'background: var(--theme-4gradient);' : 'background: transparent;'}
+          class="px-2.5 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer"
+          style={viewMode === tab.id ? 'background: var(--theme-4gradient); color: #ffffff;' : 'background: transparent; color: var(--color-text-muted);'}
         >
           {tab.label}
         </button>
@@ -113,7 +116,8 @@
         data-testid="activity-3d-render-mode"
         value={renderMode}
         onchange={(e) => onChangeRenderMode((e.currentTarget as HTMLSelectElement).value as ClientRenderMode)}
-        class="px-2 py-1 rounded-[5px] border border-slate-700 bg-slate-900/90 text-[10.5px] font-mono font-bold text-slate-200 cursor-pointer"
+        class="px-2 py-1 rounded-[5px] border text-[10.5px] font-mono font-bold cursor-pointer"
+        style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-surface)); color: var(--color-text);"
         title={renderProfile?.reason || 'Adaptive render tier'}
       >
         <option value="auto">Auto ({engineBadge})</option>
@@ -126,7 +130,8 @@
     <button
       type="button"
       onclick={onRefresh}
-      class="px-2.5 py-1 rounded-[5px] border border-slate-700 bg-slate-900/90 text-[11px] font-bold text-slate-200 hover:border-slate-500 cursor-pointer"
+      class="px-2.5 py-1 rounded-[5px] border text-[11px] font-bold cursor-pointer"
+      style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-surface)); color: var(--color-text);"
       data-testid="activity-top-sync-btn"
     >
       Sync

@@ -378,7 +378,7 @@
                   </span>
                 </td>
                 <td class="py-4 px-6 theme-text-secondary font-mono text-[11px]">
-                  {b.target_url || "—"}
+                  {b.target_url || "-"}
                 </td>
                 <td class="py-4 px-6">
                   {#if b.running}

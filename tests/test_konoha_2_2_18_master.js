@@ -354,7 +354,8 @@ function testJoninModesAndWebUiContracts() {
   assert.ok(modalSrc.includes('{#if !authState.requiresPasswordChange}'), 'PasswordChangeModal must hide current-password during initial setup');
 
   const activitySrc = fs.readFileSync(path.join(REPO_ROOT, 'apps/web/src/components/AgentActivity.svelte'), 'utf8');
-  assert.ok(activitySrc.includes('activity-fullscreen-btn') && activitySrc.includes('isFullScreen'), 'AgentActivity must provide full-screen modal');
+  const topBarSrc = fs.readFileSync(path.join(REPO_ROOT, 'apps/web/src/lib/features/activity/ActivityTopBar.svelte'), 'utf8');
+  assert.ok((activitySrc + topBarSrc).includes('activity-fullscreen-btn') && activitySrc.includes('isFullScreen'), 'AgentActivity must provide full-screen modal');
   assert.ok(
     activitySrc.includes('spiderFlipped') &&
     activitySrc.includes('triggerSpiderFlip') &&

@@ -80,7 +80,7 @@
           Mission Control Dashboard
         </h2>
         <p class="text-[13.5px] font-medium" style="color: var(--am-ink-2);">
-          Real-time system &amp; village telemetry — refreshed every {POLL_MS / 1000}s
+          Real-time system &amp; village telemetry, refreshed every {POLL_MS / 1000}s
         </p>
       </div>
 
@@ -215,13 +215,13 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-grad-1);">
+            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-focus);">
               CPU {metrics.system.cpu.system_pct ?? 0}%
             </span>
-            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-grad-4);">
+            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-link);">
               RAM {metrics.system.memory.used_pct}%
             </span>
-            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-grad-2);">
+            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-success);">
               Proc {metrics.system.cpu.process_pct ?? 0}%
             </span>
           </div>

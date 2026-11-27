@@ -42,7 +42,7 @@
     onpointerenter={() => { isActionStance = true; }}
     onpointerleave={() => { isActionStance = false; }}
     aria-label="Inspect {leadNinja.name} ({leadNinja.role})"
-    title="{leadNinja.name} — {leadNinja.tagline} (click to switch stance/partner)"
+    title="{leadNinja.name}: {leadNinja.tagline} (click to switch stance/partner)"
     class="btn-3d group relative flex items-center gap-2.5 rounded-[16px] px-3 py-1.5 cursor-pointer overflow-visible"
   >
     {#key `${leadNinja.id}-${page.url.pathname}`}
@@ -52,7 +52,7 @@
       >
         <AnimatedNinjaSprite
           src={isActionStance ? leadNinja.actionSrc : leadNinja.frontSrc}
-          alt="{leadNinja.name} — {leadNinja.role}"
+          alt="{leadNinja.name}: {leadNinja.role}"
           working={isActionStance}
           phaseIndex={activeIdx}
           showFootDust={!compact}

@@ -588,14 +588,17 @@ select.login-field-effect:focus-visible,
   transition: filter 0.2s ease, opacity 0.2s ease;
 }
 
-.village-ninja-node:focus,
+.village-ninja-node:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .village-ninja-node:focus-visible {
   outline: none;
 }
 
 .village-ninja-node:focus-visible .village-nameplate rect {
-  stroke: #38bdf8;
-  stroke-width: 2.4;
+  stroke: var(--theme-focus, #38bdf8);
+  stroke-width: 2.6;
 }
 
 @media (prefers-reduced-motion: reduce) {

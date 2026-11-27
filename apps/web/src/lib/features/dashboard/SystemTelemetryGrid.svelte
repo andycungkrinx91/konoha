@@ -42,7 +42,7 @@
       </div>
       <div class="flex items-baseline gap-1.5">
         <span class="font-display text-[42px] font-extrabold tabular-nums leading-none tracking-tight" style="color: var(--am-ink);">
-          {metrics.system.cpu.system_pct ?? '—'}
+          {metrics.system.cpu.system_pct ?? '-'}
         </span>
         <span class="text-base font-bold" style="color: var(--am-ink-3);">%</span>
       </div>
@@ -122,7 +122,7 @@
       <p class="text-[13px] font-semibold" style="color: var(--am-ink-2);">Disk (Root)</p>
       <div class="flex items-baseline gap-1.5">
         <span class="font-display text-[42px] font-extrabold tabular-nums leading-none tracking-tight" style="color: {pctTone(rootDisk?.used_pct)};">
-          {rootDisk?.used_pct ?? '—'}
+          {rootDisk?.used_pct ?? '-'}
         </span>
         <span class="text-base font-bold" style="color: var(--am-ink-3);">%</span>
       </div>

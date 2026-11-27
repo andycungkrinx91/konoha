@@ -24,12 +24,6 @@
   use:motionReveal={{ y: 14, duration: 380, immediate: true }}
   class="glass-card-3d relative overflow-hidden p-6 sm:p-7 transition-all duration-300"
 >
-  <div
-    class="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full blur-3xl opacity-18 ninja-aura-pulse"
-    style="background: var(--theme-4gradient);"
-    aria-hidden="true"
-  ></div>
-
   <div class="relative z-10 flex flex-col gap-5">
     <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
       <div class="space-y-2 flex-1 min-w-0">

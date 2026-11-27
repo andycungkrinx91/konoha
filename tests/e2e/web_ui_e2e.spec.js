@@ -165,8 +165,9 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
     await expect(page.getByTestId('nav-item-yamanaka')).toContainText('2D Studio');
     await expect(page.getByTestId('nav-item-yamanaka-3d')).toContainText('3D Studio');
 
-    // Navigate to Agent Activity page and verify Full Screen modal + Spider 180 flip + 6-state filter
+    // Navigate to Agent Activity page and verify 2D Village Full Screen modal + Spider 180 flip + 6-state filter
     await page.goto('/activity');
+    await page.getByTestId('view-mode-spider').click();
     const stateFilter = page.getByTestId('activity-state-filter');
     await expect(stateFilter).toBeVisible({ timeout: 10000 });
     const fullScreenBtn = page.getByTestId('activity-fullscreen-btn');

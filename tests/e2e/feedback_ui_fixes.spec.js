@@ -27,7 +27,7 @@ test.describe("Feedback UI Fixes E2E", () => {
     await expect(soulTabBtn).toBeVisible({ timeout: 15000 });
     await soulTabBtn.click();
 
-    const doctrineTitle = page.getByText("Konohagakure Core Doctrine — Ninja's Soul");
+    const doctrineTitle = page.getByText("Konohagakure Core Doctrine: Ninja's Soul");
     await expect(doctrineTitle).toBeVisible({ timeout: 15000 });
 
     // Verify computed visibility and color style

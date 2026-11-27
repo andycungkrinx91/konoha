@@ -355,8 +355,8 @@
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-lg font-bold theme-text">Tasks ({tasks.length})</h2>
       <div class="flex items-center gap-2">
-        <input type="text" bind:value={projectFilter} placeholder="Filter by project path…" title="Leave empty to show tasks from every project" class="w-48 px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect focus:outline-none" onkeydown={(e) => { if (e.key === 'Enter') loadTasks(); }} onblur={() => loadTasks()} />
-        <select bind:value={statusFilter} onchange={loadTasks} class="px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect focus:outline-none">
+        <input type="text" bind:value={projectFilter} placeholder="Filter by project path…" title="Leave empty to show tasks from every project" class="w-48 px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect" onkeydown={(e) => { if (e.key === 'Enter') loadTasks(); }} onblur={() => loadTasks()} />
+        <select bind:value={statusFilter} onchange={loadTasks} class="px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect">
           <option value="">All Statuses</option>
           <option value="draft">Draft</option>
           <option value="pending">Pending</option>
@@ -451,7 +451,7 @@
             <div class="w-full p-4 sm:p-5 flex flex-wrap items-start justify-between gap-3 hover-bg-muted transition-colors">
               <button
                 type="button"
-                class="min-w-0 flex-1 space-y-1.5 text-left cursor-pointer focus:outline-none"
+                class="min-w-0 flex-1 space-y-1.5 text-left cursor-pointer rounded-[4px]"
                 onclick={() => toggleExpand(task.id)}
               >
                 <div class="flex flex-wrap items-center gap-2">
@@ -571,7 +571,12 @@
                 {#if task.evidence && task.evidence.reconciliation}
                   <div class="p-3 rounded-[3px] border badge-status badge-status-warning text-xs font-semibold space-y-1">
                     <div class="flex items-center justify-between">
-                      <span class="font-bold">⚠️ Reconciled Stale Task</span>
+                      <span class="inline-flex items-center gap-1.5 font-bold">
+                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z" />
+                        </svg>
+                        <span>Reconciled Stale Task</span>
+                      </span>
                       <span class="font-mono text-[11px]">{task.evidence.reconciliation.reconciled_at || ''}</span>
                     </div>
                     <p class="theme-text-secondary">

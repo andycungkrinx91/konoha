@@ -20,7 +20,7 @@
 
   const ROUTES = [
     { method: 'POST', path: '/api/v1/3d/generate', desc: 'Start a generation job. Image mode passes image_path from a prior upload; optional Blender refinement.' },
-    { method: 'POST', path: '/api/v1/3d/upload-image', desc: 'Upload a reference image (PNG, JPEG, WebP — 12 MB cap, magic-byte validated).' },
+    { method: 'POST', path: '/api/v1/3d/upload-image', desc: 'Upload a reference image (PNG, JPEG, WebP; 12 MB cap, magic-byte validated).' },
     { method: 'GET', path: '/api/v1/3d/generate/:jobId/stream', desc: 'Server-sent events for stage progress, narratives, and stage timings.' },
     { method: 'GET', path: '/api/v1/3d/jobs', desc: 'Generation jobs with status, compute mode, and mesh statistics.' },
     { method: 'GET', path: '/api/v1/3d/assets', desc: 'Generated assets with GLB, PNG preview, and export downloads.' },

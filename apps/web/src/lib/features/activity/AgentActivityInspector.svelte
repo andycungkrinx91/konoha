@@ -119,7 +119,7 @@
         </div>
         <div class="p-2.5 rounded-[4px] border theme-bg-surface" style="border-color: var(--color-border);">
           <p class="text-[10px] uppercase font-bold" style="color: var(--color-text-muted);">Tokens Saved</p>
-          <p class="text-base font-black font-mono mt-0.5" style="color: var(--theme-grad-1);">
+          <p class="text-base font-black font-mono mt-0.5" style="color: var(--theme-focus);">
             {(selectedNode.tokens_saved || 0).toLocaleString()}
           </p>
         </div>
@@ -217,7 +217,7 @@
               {/if}
             </div>
             <div class="text-right shrink-0">
-              <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[3px] border" style="border-color: var(--color-border); color: var(--theme-grad-1);">
+              <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded-[3px] border" style="border-color: var(--color-border); color: var(--theme-focus);">
                 +{(call.tokens_saved || 0).toLocaleString()} tok
               </span>
               <p class="text-[9px] font-mono mt-0.5" style="color: var(--color-text-muted);">{call.client}</p>

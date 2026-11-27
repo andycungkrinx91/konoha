@@ -39,7 +39,7 @@
         />
       </svg>
       <div class="absolute inset-0 m-auto w-24 h-24 flex flex-col items-center justify-center rounded-full gauge-center-3d pointer-events-none">
-        <span class="font-display text-2xl font-extrabold tabular-nums" style="color: var(--am-ink);">{metrics.system.cpu.system_pct ?? '—'}%</span>
+        <span class="font-display text-2xl font-extrabold tabular-nums" style="color: var(--am-ink);">{metrics.system.cpu.system_pct ?? '-'}%</span>
         <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--am-ink-3);">System</span>
       </div>
     </div>
@@ -51,7 +51,7 @@
       ] as load}
         <div class="am-well py-2 px-1.5">
           <p class="text-[10px] font-semibold uppercase" style="color: var(--am-ink-3);">{load.label}</p>
-          <p class="font-mono text-xs font-bold tabular-nums mt-0.5" style="color: var(--am-ink);">{load.val ?? '—'}</p>
+          <p class="font-mono text-xs font-bold tabular-nums mt-0.5" style="color: var(--am-ink);">{load.val ?? '-'}</p>
         </div>
       {/each}
     </div>
@@ -113,7 +113,7 @@
         />
       </svg>
       <div class="absolute inset-0 m-auto w-24 h-24 flex flex-col items-center justify-center rounded-full gauge-center-3d pointer-events-none">
-        <span class="font-display text-2xl font-extrabold tabular-nums" style="color: var(--am-ink);">{rootDisk?.used_pct ?? '—'}%</span>
+        <span class="font-display text-2xl font-extrabold tabular-nums" style="color: var(--am-ink);">{rootDisk?.used_pct ?? '-'}%</span>
         <span class="text-[10px] font-semibold uppercase tracking-wider" style="color: var(--am-ink-3);">Root FS</span>
       </div>
     </div>
@@ -166,7 +166,7 @@
 
     <div class="mt-4 pt-3.5 border-t" style="border-color: var(--am-line);">
       <p class="text-[10.5px] font-semibold uppercase tracking-wider mb-1" style="color: var(--am-ink-3);">CPU Model</p>
-      <p class="text-xs font-mono leading-relaxed" style="color: var(--am-ink);">{metrics.system.cpu.model || '—'}</p>
+      <p class="text-xs font-mono leading-relaxed" style="color: var(--am-ink);">{metrics.system.cpu.model || '-'}</p>
     </div>
   </div>
 </div>

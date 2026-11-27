@@ -152,7 +152,7 @@
 
     {#if refineResult && refineResult.status === 'completed'}
       <p class="text-[11px] font-mono" style="color: rgb(16,185,129);">
-        Fork completed — job {refineResult.jobId}. Open it from Recent 3D Assets.
+        Fork completed (job {refineResult.jobId}). Open it from Recent 3D Assets.
       </p>
     {/if}
     {#if refineError}

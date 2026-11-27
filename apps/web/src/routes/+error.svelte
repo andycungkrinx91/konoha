@@ -32,7 +32,7 @@
     is404 ? 'The requested scroll or village route could not be located. All 9 Konoha shinobi have fanned out across the perimeter.'
       : status === 401 ? 'Your ninja session has expired or requires a valid authentication token. Please log in again.'
         : status === 403 ? 'You do not have the required clearance level to access this restricted jutsu or endpoint.'
-          : isRateLimit ? 'Rate limit exceeded. The gateway is cooling down — please wait a brief moment before issuing more commands.'
+          : isRateLimit ? 'Rate limit exceeded. The gateway is cooling down; please wait a brief moment before issuing more commands.'
             : isTimeout ? 'The gateway upstream server took too long to respond. The background service might be busy.'
               : status === 502 ? 'The backend bridge or gateway received an invalid upstream response.'
                 : status === 503 ? 'The service is temporarily unavailable or undergoing routine maintenance.'
@@ -87,7 +87,7 @@
   }
 </script>
 
-<div class="min-h-[72vh] flex flex-col items-center justify-center p-4 sm:p-6 text-center select-text">
+<div class="min-h-[72dvh] flex flex-col items-center justify-center p-4 sm:p-6 text-center select-text">
   <div
     use:motionReveal={{ y: 20, duration: 480, immediate: true }}
     data-testid="konoha-error-stage"
@@ -166,7 +166,7 @@
           >
             <AnimatedNinjaSprite
               src={isAction ? ninja.actionSrc : ninja.frontSrc}
-              alt="{ninja.name} — {ninja.role}"
+              alt="{ninja.name}: {ninja.role}"
               working={isActive}
               phaseIndex={idx}
               wrapperClass="relative z-10"

@@ -15,13 +15,13 @@
     <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 w-full">
       <div class="flex items-baseline justify-between sm:justify-start gap-2">
         <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Ninjas:</span>
-        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-grad-1);">
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-focus);">
           <span data-testid="activity-working-count">{workingCount}</span>/{snapshot.summary.total_agents}
         </span>
       </div>
       <div class="flex items-baseline justify-between sm:justify-start gap-2">
         <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Weapons:</span>
-        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-grad-2);">
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-link);">
           {snapshot.summary.active_tools}/{snapshot.summary.total_tools}
         </span>
       </div>
@@ -33,7 +33,7 @@
       </div>
       <div class="flex items-baseline justify-between sm:justify-start gap-2">
         <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Saved:</span>
-        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-grad-4);">
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-warning);">
           {(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok
         </span>
       </div>

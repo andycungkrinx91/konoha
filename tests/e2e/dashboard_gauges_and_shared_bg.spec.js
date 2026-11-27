@@ -298,13 +298,9 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
   // ---------------------------------------------------------------------------
   // TEST 4: Full-Screen Theme Switch Rasengan Effect
   // ---------------------------------------------------------------------------
-  test("Theme switch rasengan transition: 3D supernova trigger, newly selected palette, and clean disposal", async ({ page }) => {
+  test("Theme switch applies newly selected palette cleanly without background WebGL overhead", async ({ page }) => {
     await loginAndUnlock(page);
     await page.goto("http://127.0.0.1:4173/dashboard");
-
-    // selectTheme() drives the supernova through the shared WebGL scene, so the
-    // click is a no-op until that scene exists; wait for it instead of racing init.
-    await page.waitForFunction(() => Boolean(window.backgroundScene?.instance), { timeout: 15000 });
 
     // Open theme switcher modal
     const themeFab = page.getByRole("button", { name: "Toggle Theme Selection Modal" });
@@ -315,79 +311,51 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
     await expect(hokageBtn).toBeVisible();
     await hokageBtn.click();
 
-    // Verify 3D transition state in backgroundScene
-    const transitionState = await page.evaluate(() => {
-      const inst = window.backgroundScene?.instance;
-      return {
-        isTransitioning: inst?.isThemeTransitioning,
-        supernovaVisible: inst?.supernovaGroup?.visible
-      };
-    });
-    expect(transitionState.isTransitioning).toBe(true);
-
-    // Wait for transition to complete
-    await page.waitForFunction(() => window.backgroundScene?.instance?.isThemeTransitioning === false, { timeout: 4000 });
-
-    // Verify settled
-    const settledState = await page.evaluate(() => {
-      const inst = window.backgroundScene?.instance;
-      return {
-        isTransitioning: inst?.isThemeTransitioning,
-        theme: document.documentElement.getAttribute('data-theme')
-      };
-    });
-    expect(settledState.isTransitioning).toBe(false);
-    expect(settledState.theme).toBe('hokage-gold');
+    // Verify theme applied immediately and legacy shared rasengan background is absent
+    await expect(page.locator('#shared-rasengan-bg-root')).toHaveCount(0);
+    const theme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    expect(theme).toBe('hokage-gold');
   });
 
   // ---------------------------------------------------------------------------
-  // TEST 5: Shared Rasengan Background Across Login and Dashboard
+  // TEST 5: Kyubi Motion Backdrop Across Routes (Zero Rasengan WebGL)
   // ---------------------------------------------------------------------------
-  test("Shared Rasengan Background: persists across route changes, renders on login and dashboard with performance budget", async ({ page }) => {
-    // Visit Login page (unauthenticated state)
+  test("Kyubi motion backdrop persists across routes while Rasengan 3D background stays removed", async ({ page }) => {
     await page.goto("http://127.0.0.1:4173/");
+    await expect(page.locator('#shared-rasengan-bg-root')).toHaveCount(0);
+    await expect(page.getByTestId('threlte-rasengan-canvas')).toHaveCount(0);
 
-    // Check shared background root element + 9-tailed fox backdrop + animated ground fire embers
-    const sharedBg = page.locator('#shared-rasengan-bg-root');
-    await expect(sharedBg).toBeVisible({ timeout: 10000 });
+    const kyubiBg = page.locator('#kyubi-bg-root');
     const kyubiBackdrop = page.getByTestId('kyubi-cinematic-backdrop');
     const emberCanvas = page.getByTestId('kyubi-fire-embers-canvas');
+    await expect(kyubiBg).toHaveCount(1);
     await expect(kyubiBackdrop).toBeVisible();
     await expect(emberCanvas).toBeVisible();
-    const bgLoaded = await page.evaluate(() => {
-      const img = document.querySelector('[data-testid="kyubi-cinematic-backdrop"] img');
-      return Boolean(img && img.complete && img.naturalWidth > 0 && img.src.includes('fox_kyubi_bg.webp'));
-    });
-    expect(bgLoaded).toBe(true);
+
+    const foxBgRes = await page.request.get('http://127.0.0.1:4173/fox_kyubi_bg.webp');
+    expect(foxBgRes.status()).toBe(200);
     const logoRes = await page.request.get('http://127.0.0.1:4173/fox_kyubi_logo.webp');
     expect(logoRes.status()).toBe(200);
     const favRes = await page.request.get('http://127.0.0.1:4173/favicon.ico');
     expect(favRes.status()).toBe(200);
 
-    // Capture login screenshot
-    await page.screenshot({ path: 'tests/e2e/screenshots/shared-bg-login-page.png' });
-
-    // Log in and verify shared background persists on dashboard
     await loginAndUnlock(page);
     await page.goto("http://127.0.0.1:4173/dashboard");
-
-    await expect(sharedBg).toBeVisible();
+    await expect(page.locator('#shared-rasengan-bg-root')).toHaveCount(0);
+    await expect(kyubiBg).toBeVisible();
     await expect(kyubiBackdrop).toBeVisible();
     await expect(emberCanvas).toBeVisible();
-    await page.screenshot({ path: 'tests/e2e/screenshots/shared-bg-dashboard-page.png' });
 
-    // Navigate to /agents, /clients, /skills — verify background is unchanged and single instance
-    await page.goto("http://127.0.0.1:4173/agents");
-    await expect(sharedBg).toHaveCount(1);
+    for (const routePath of ['/agents', '/clients', '/skills']) {
+      await page.goto(`http://127.0.0.1:4173${routePath}`);
+      await expect(page.locator('#shared-rasengan-bg-root')).toHaveCount(0);
+      await expect(kyubiBg).toHaveCount(1);
+    }
 
-    await page.goto("http://127.0.0.1:4173/clients");
-    await expect(sharedBg).toHaveCount(1);
-
-    await page.goto("http://127.0.0.1:4173/skills");
-    await expect(sharedBg).toHaveCount(1);
-
-    // Measure CDP performance metrics on /dashboard
+    // Measure CDP performance metrics on /dashboard after GC clears detached navigation docs
     const client = await page.context().newCDPSession(page);
+    await client.send('HeapProfiler.enable');
+    await client.send('HeapProfiler.collectGarbage');
     await client.send('Performance.enable');
     const perfMetrics = await client.send('Performance.getMetrics');
 

@@ -46,11 +46,11 @@
     onclick={onSelectOverview}
     data-testid="team-jump-overview"
     data-active={activePreset === 'overview' ? 'true' : 'false'}
-    class="px-3 py-2 rounded-[10px] border text-left transition-all cursor-pointer flex flex-col justify-between min-w-[92px]"
-    style="background: {activePreset === 'overview' ? 'rgba(14, 165, 233, 0.24)' : 'rgba(7, 11, 22, 0.84)'}; border-color: {activePreset === 'overview' ? '#38bdf8' : 'rgba(148, 163, 184, 0.24)'}; backdrop-filter: blur(12px);"
+    class="px-3 py-2 rounded-[10px] border text-left transition-all cursor-pointer flex flex-col justify-between min-w-[92px] shadow-md"
+    style="background: {activePreset === 'overview' ? 'color-mix(in srgb, var(--theme-focus) 16%, var(--am-surface, var(--color-surface)))' : 'var(--am-glass-card-bg, var(--color-surface))'}; border-color: {activePreset === 'overview' ? 'var(--theme-focus)' : 'var(--color-border)'};"
   >
-    <span class="text-[10px] font-black uppercase tracking-wider text-sky-300">Vista</span>
-    <span class="text-[11.5px] font-extrabold text-slate-50">Overview</span>
+    <span class="text-[10px] font-black uppercase tracking-wider" style="color: var(--theme-focus);">Vista</span>
+    <span class="text-[11.5px] font-extrabold" style="color: var(--color-text);">Overview</span>
   </button>
 
   {#each islandCards as card (card.island.id)}
@@ -60,19 +60,19 @@
       onclick={() => onSelectIsland(card.island.id)}
       data-testid="team-jump-{card.island.id}"
       data-active={isActive ? 'true' : 'false'}
-      class="px-3 py-2 rounded-[10px] border text-left transition-all cursor-pointer min-w-[148px] max-w-[196px]"
-      style="background: {isActive ? 'rgba(15, 23, 42, 0.94)' : 'rgba(7, 11, 22, 0.84)'}; border-color: {isActive ? card.island.accent : 'rgba(148, 163, 184, 0.24)'}; border-top: 2px solid {card.island.accent}; backdrop-filter: blur(12px);"
+      class="px-3 py-2 rounded-[10px] border text-left transition-all cursor-pointer min-w-[148px] max-w-[196px] shadow-md"
+      style="background: {isActive ? 'color-mix(in srgb, var(--theme-focus) 12%, var(--am-surface, var(--color-surface)))' : 'var(--am-glass-card-bg, var(--color-surface))'}; border-color: {isActive ? card.island.accent : 'var(--color-border)'}; border-top: 2px solid {card.island.accent};"
     >
       <div class="flex items-center justify-between gap-2">
-        <span class="text-[11px] font-extrabold text-slate-50 truncate">{card.island.title}</span>
+        <span class="text-[11px] font-extrabold truncate" style="color: var(--color-text);">{card.island.title}</span>
         <span
           class="text-[10px] font-mono font-bold tabular-nums shrink-0"
-          style="color: {card.workingCount > 0 ? '#6ee7b7' : '#94a3b8'};"
+          style="color: {card.workingCount > 0 ? 'var(--theme-success)' : 'var(--color-text-muted)'};"
         >
           {card.workingCount}/{card.totalCount}
         </span>
       </div>
-      <div class="text-[9.5px] font-mono text-slate-400 truncate mt-0.5">
+      <div class="text-[9.5px] font-mono truncate mt-0.5" style="color: var(--color-text-muted);">
         {card.memberLabels}
       </div>
     </button>

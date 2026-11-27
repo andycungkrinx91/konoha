@@ -172,7 +172,7 @@
         placeholder={gateKind === 'gate_1'
           ? 'Specify concrete plan changes (e.g. "split auth middleware from session store and add CSRF test")…'
           : 'Specify what needs fixing before sign-off (e.g. "add negative test for expired CSRF token")…'}
-        class="w-full px-3 py-2 rounded-[12px] border text-xs font-semibold theme-text login-field-effect focus:outline-none resize-y"
+        class="w-full px-3 py-2 rounded-[12px] border text-xs font-semibold theme-text login-field-effect resize-y"
         data-testid="gate-refinement-input"
       ></textarea>
     </div>

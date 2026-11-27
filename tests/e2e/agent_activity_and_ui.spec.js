@@ -391,6 +391,15 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await expect(page.getByTestId('fullscreen-village-dash-trail')).toBeVisible({ timeout: 3000 });
     await expect(page.getByTestId('fullscreen-token-burst-layer')).toBeVisible({ timeout: 8000 });
 
+    // Choosing a Light Mode theme updates 2D full screen live instead of forcing dark mode
+    await page.evaluate(() => { window.__themeState?.applyTheme('hokage-gold', 'light'); });
+    await expect(modal).toHaveAttribute('data-theme-mode', 'light');
+    await expect(modal).toHaveAttribute('data-night-atmosphere', 'false');
+    await expect(modal).toHaveAttribute('data-active-theme', 'hokage-gold');
+    const fsLightBg = await modal.evaluate((el) => window.getComputedStyle(el).backgroundColor);
+    expect(fsLightBg).not.toBe('rgb(5, 8, 17)');
+    await page.evaluate(() => { window.__themeState?.applyTheme('sharingan', 'dark'); });
+
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
 
@@ -523,6 +532,13 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await page.getByTestId('team-jump-overview').click();
     await expect(stage).toHaveAttribute('data-camera-preset', 'overview');
     await expect(page.getByTestId('floating-detail-card')).toHaveCount(0);
+
+    // Mount live 3D WebGL Threlte <Canvas> via iGPU profile (catches any Svelte 5 / Three.js runtime errors)
+    await page.getByTestId('activity-3d-render-mode').selectOption('igpu');
+    await expect(stage).toHaveAttribute('data-render-engine', 'threlte-igpu');
+    await expect(stage.locator('canvas').first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByTestId('hud-perf-fps')).toContainText('fps', { timeout: 10000 });
+    await expect(page.getByTestId('hud-perf-3d-load')).toContainText('dc', { timeout: 10000 });
 
     // Explicit CPU fallback renders 2D Village cleanly without errors, and view switcher toggles 3D <-> 2D <-> Table
     await page.getByTestId('activity-3d-render-mode').selectOption('cpu');

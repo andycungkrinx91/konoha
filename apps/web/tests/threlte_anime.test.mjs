@@ -80,8 +80,8 @@ assert.deepEqual(imperativeRenderers, [], `Found imperative THREE.WebGLRenderer 
 
 // Verify Threlte declarative scenes exist, import @threlte/core, and stay <= 700 lines
 for (const rel of [
-  'lib/shared/ui/SharedRasenganBackground.svelte',
-  'lib/rasengan/ThrelteRasenganScene.svelte',
+  'lib/features/activity/FloatingVillageCanvas.svelte',
+  'lib/features/activity/FloatingVillageScene.svelte',
   'lib/features/studio3d/ThreeViewport.svelte',
   'lib/features/studio3d/ThreeViewportScene.svelte',
   'lib/shared/ui/ThrelteNinja2DStage.svelte',

@@ -15,11 +15,11 @@
   } = $props();
 
   let elapsed = 0;
-  let crystalRotY = $state(0);
-  let crystalBobY = $state(8.8);
-  let outerRingRotZ = $state(0);
-  let innerRingRotX = $state(0.5);
-  let innerRingRotY = $state(0);
+  let crystalRef = $state<THREE.Mesh | undefined>(undefined);
+  let outerRingRef = $state<THREE.Mesh | undefined>(undefined);
+  let innerRingRef = $state<THREE.Mesh | undefined>(undefined);
+  let haloRef = $state<THREE.Mesh | undefined>(undefined);
+  let crestRef = $state<THREE.Mesh | undefined>(undefined);
 
   const primaryHex = $derived(STATE_COLORS[villageState] || '#38bdf8');
   const isElevated = $derived(villageState === 'working' || villageState === 'needs_look');
@@ -27,47 +27,47 @@
   function createKonohaCrestTexture(): THREE.CanvasTexture | null {
     if (typeof document === 'undefined') return null;
     const canvas = document.createElement('canvas');
-    canvas.width = 256;
-    canvas.height = 256;
+    canvas.width = 128;
+    canvas.height = 128;
     const ctx = canvas.getContext('2d');
     if (!ctx) return null;
 
-    ctx.clearRect(0, 0, 256, 256);
-    const grad = ctx.createRadialGradient(128, 128, 12, 128, 128, 118);
-    grad.addColorStop(0, 'rgba(56, 189, 248, 0.45)');
-    grad.addColorStop(0.6, 'rgba(14, 165, 233, 0.16)');
+    ctx.clearRect(0, 0, 128, 128);
+    const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 59);
+    grad.addColorStop(0, 'rgba(251, 191, 36, 0.45)');
+    grad.addColorStop(0.6, 'rgba(56, 189, 248, 0.18)');
     grad.addColorStop(1, 'rgba(14, 165, 233, 0)');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(128, 128, 118, 0, Math.PI * 2);
+    ctx.arc(64, 64, 59, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.strokeStyle = '#e0f2fe';
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#fef3c7';
+    ctx.lineWidth = 4;
     ctx.lineCap = 'round';
     ctx.beginPath();
-    ctx.arc(128, 128, 86, 0, Math.PI * 2);
+    ctx.arc(64, 64, 43, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 10;
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    for (let i = 0; i <= 90; i += 1) {
-      const t = i / 90;
+    for (let i = 0; i <= 60; i += 1) {
+      const t = i / 60;
       const angle = t * Math.PI * 3.1 - Math.PI * 0.4;
-      const r = 8 + t * 44;
-      const px = 128 + Math.cos(angle) * r;
-      const py = 128 + Math.sin(angle) * r;
+      const r = 4 + t * 22;
+      const px = 64 + Math.cos(angle) * r;
+      const py = 64 + Math.sin(angle) * r;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.stroke();
 
     ctx.beginPath();
-    ctx.moveTo(154, 78);
-    ctx.lineTo(188, 60);
-    ctx.moveTo(92, 164);
-    ctx.lineTo(66, 188);
+    ctx.moveTo(77, 39);
+    ctx.lineTo(94, 30);
+    ctx.moveTo(46, 82);
+    ctx.lineTo(33, 94);
     ctx.stroke();
 
     const tex = new THREE.CanvasTexture(canvas);
@@ -80,13 +80,30 @@
 
   useTask((delta) => {
     if (reducedMotion) return;
-    const speed = isElevated ? 1.55 : 0.85;
+    const speed = isElevated ? 1.55 : 0.82;
     elapsed += Math.min(0.05, delta) * speed;
-    crystalRotY = elapsed * 0.75;
-    crystalBobY = 8.8 + Math.sin(elapsed * 1.8) * 0.42;
-    outerRingRotZ = elapsed * 0.48;
-    innerRingRotY = -elapsed * 0.65;
-    innerRingRotX = 0.55 + Math.sin(elapsed * 0.9) * 0.14;
+    const bobY = 4.6 + Math.sin(elapsed * 1.8) * 0.34;
+
+    if (crystalRef) {
+      crystalRef.position.y = bobY;
+      crystalRef.rotation.y = elapsed * 0.72;
+    }
+    if (outerRingRef) {
+      outerRingRef.position.y = bobY;
+      outerRingRef.rotation.z = elapsed * 0.48;
+    }
+    if (innerRingRef) {
+      innerRingRef.position.y = bobY;
+      innerRingRef.rotation.y = -elapsed * 0.65;
+      innerRingRef.rotation.x = 0.55 + Math.sin(elapsed * 0.9) * 0.14;
+    }
+    if (haloRef) {
+      haloRef.rotation.z = elapsed * 0.48;
+    }
+    if (crestRef) {
+      crestRef.position.y = bobY + 3.2;
+      crestRef.rotation.y = elapsed * 0.35;
+    }
   });
 
   onDestroy(() => {
@@ -94,74 +111,53 @@
   });
 </script>
 
+<!-- Holographic Hokage War-Table Seal & Spinning Konoha Crest floating above the central dojo table -->
 <T.Group
-  position={[0, 0.9, 0]}
+  position={[0, 1.85, 0]}
   onclick={(e: any) => {
     e?.stopPropagation?.();
     onSelectCommand();
   }}
 >
-  <!-- Stepped Obsidian Monolith Base -->
-  <T.Mesh position={[0, 0.55, 0]}>
-    <T.CylinderGeometry args={[4.4, 5.2, 1.1, 8]} />
-    <T.MeshStandardMaterial color="#111827" roughness={0.42} metalness={0.62} />
-  </T.Mesh>
-  <T.Mesh position={[0, 1.35, 0]}>
-    <T.CylinderGeometry args={[3.1, 3.8, 0.6, 8]} />
-    <T.MeshStandardMaterial color="#1e293b" roughness={0.35} metalness={0.7} />
-  </T.Mesh>
-
-  <!-- Glowing Ground Rune Halo -->
-  <T.Mesh position={[0, 1.14, 0]} rotation.x={-Math.PI / 2} rotation.z={outerRingRotZ}>
-    <T.RingGeometry args={[4.6, 5.25, 32]} />
+  <T.Mesh bind:ref={haloRef} position={[0, 0.12, 0]} rotation.x={-Math.PI / 2}>
+    <T.RingGeometry args={[3.1, 3.85, 24]} />
     <T.MeshBasicMaterial color={primaryHex} transparent opacity={0.62} side={THREE.DoubleSide} />
   </T.Mesh>
 
-  <!-- Vertical Translucent Holographic Energy Beam -->
-  <T.Mesh position={[0, 5.2, 0]}>
-    <T.CylinderGeometry args={[1.25, 2.15, 7.6, 8, 1, true]} />
+  <T.Mesh position={[0, 2.35, 0]}>
+    <T.CylinderGeometry args={[0.9, 1.65, 4.4, 8, 1, true]} />
     <T.MeshBasicMaterial
       color={primaryHex}
       transparent
-      opacity={isElevated ? 0.26 : 0.16}
+      opacity={isElevated ? 0.24 : 0.14}
       side={THREE.DoubleSide}
       depthWrite={false}
       blending={THREE.AdditiveBlending}
     />
   </T.Mesh>
 
-  <!-- Central Levitating Chakra Crystal -->
-  <T.Mesh position={[0, crystalBobY, 0]} rotation.y={crystalRotY}>
-    <T.OctahedronGeometry args={[2.1, 0]} />
-    <T.MeshStandardMaterial
-      color={primaryHex}
-      emissive={primaryHex}
-      emissiveIntensity={isElevated ? 1.45 : 0.95}
-      roughness={0.18}
-      metalness={0.35}
-      transparent
-      opacity={0.9}
-    />
+  <T.Mesh bind:ref={crystalRef} position={[0, 4.6, 0]}>
+    <T.OctahedronGeometry args={[1.35, 0]} />
+    <T.MeshLambertMaterial color={primaryHex} emissive={primaryHex} emissiveIntensity={isElevated ? 1.25 : 0.85} />
   </T.Mesh>
 
-  <!-- Dual Counter-Rotating Holographic Rune Rings -->
-  <T.Mesh position={[0, crystalBobY, 0]} rotation.x={Math.PI / 2 - 0.25} rotation.z={outerRingRotZ}>
-    <T.TorusGeometry args={[4.3, 0.11, 10, 48]} />
+  <T.Mesh bind:ref={outerRingRef} position={[0, 4.6, 0]} rotation.x={Math.PI / 2 - 0.25}>
+    <T.TorusGeometry args={[2.95, 0.08, 8, 32]} />
     <T.MeshBasicMaterial color={primaryHex} transparent opacity={0.82} />
   </T.Mesh>
-  <T.Mesh position={[0, crystalBobY, 0]} rotation.x={innerRingRotX} rotation.y={innerRingRotY}>
-    <T.TorusGeometry args={[3.35, 0.08, 10, 40]} />
-    <T.MeshBasicMaterial color="#e0f2fe" transparent opacity={0.65} />
+
+  <T.Mesh bind:ref={innerRingRef} position={[0, 4.6, 0]} rotation.x={0.55}>
+    <T.TorusGeometry args={[2.25, 0.06, 8, 28]} />
+    <T.MeshBasicMaterial color="#fef3c7" transparent opacity={0.7} />
   </T.Mesh>
 
-  <!-- Floating Konoha Emblem Crown -->
   {#if crestTexture}
-    <T.Mesh position={[0, crystalBobY + 4.1, 0]} rotation.y={crystalRotY * 0.5}>
-      <T.PlaneGeometry args={[4.4, 4.4]} />
+    <T.Mesh bind:ref={crestRef} position={[0, 7.8, 0]}>
+      <T.PlaneGeometry args={[3.4, 3.4]} />
       <T.MeshBasicMaterial
         map={crestTexture}
         transparent
-        opacity={0.92}
+        opacity={0.94}
         side={THREE.DoubleSide}
         depthWrite={false}
         blending={THREE.AdditiveBlending}

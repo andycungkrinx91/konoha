@@ -88,7 +88,7 @@ test.describe("Login Page & Theme Switch Rasengan End-to-End Verification", () =
         // Verify Light Mode clean white background
         if (mode === 'light') {
           const bgEvaluation = await page.evaluate(() => {
-            const container = document.querySelector('#shared-rasengan-bg-root') || document.querySelector('div.relative.min-h-screen');
+            const container = document.querySelector('#kyubi-bg-root') || document.querySelector('#shared-rasengan-bg-root') || document.querySelector('div.relative.min-h-dvh');
             const style = window.getComputedStyle(container);
             const docStyle = window.getComputedStyle(document.documentElement);
             return {
@@ -198,23 +198,13 @@ test.describe("Login Page & Theme Switch Rasengan End-to-End Verification", () =
     const hokageOption = page.locator("button").filter({ hasText: "Hokage Crimson Flame" }).first();
     await hokageOption.click();
 
-    // Verify modal closes immediately
+    // Verify modal closes immediately and theme applied cleanly without background WebGL scene
     await expect(modal).not.toBeVisible({ timeout: 1500 });
+    await expect(page.locator('#shared-rasengan-bg-root')).toHaveCount(0);
+    const activeTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    expect(activeTheme).toBe('hokage-gold');
 
-    // Verify 3D transition state in backgroundScene
-    const transitionState = await page.evaluate(() => {
-      const inst = window.backgroundScene?.instance;
-      return {
-        isTransitioning: inst?.isThemeTransitioning,
-        supernovaVisible: inst?.supernovaGroup?.visible
-      };
-    });
-    expect(transitionState.isTransitioning).toBe(true);
-
-    // Wait for transition to complete (~1.1s)
-    await page.waitForTimeout(1100);
-
-    // Verify UI is interactive again: click password input and type
+    // Verify UI is interactive immediately: click password input and type
     const passwordInput = page.locator("#login-password");
     await passwordInput.click();
     await passwordInput.fill(CUSTOM_PASSWORD);

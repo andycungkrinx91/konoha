@@ -62,7 +62,7 @@
               <div class="flex items-center gap-2 w-full sm:w-auto">
                 <select
                   bind:value={selectedAgentToEmbed}
-                  class="px-3 py-1.5 rounded-[3px] border text-xs font-semibold focus:outline-none login-field-effect"
+                  class="px-3 py-1.5 rounded-[3px] border text-xs font-semibold login-field-effect"
                   style="background: var(--color-surface); color: var(--color-text);"
                 >
                   {#each agentsList as ag}

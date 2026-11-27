@@ -395,7 +395,7 @@
 
         if (payload.event === 'base_mesh_ready') {
           currentStep = Math.max(1, currentStep);
-          activeNarrative = 'Base mesh exported — staging generated GLB...';
+          activeNarrative = 'Base mesh exported; staging generated GLB...';
           synthesisProgress = Math.max(synthesisProgress, STAGE_WEIGHTS.base_mesh_ready);
           if (pendingLiveGlbUrl) {
             currentGlbUrl = pendingLiveGlbUrl;

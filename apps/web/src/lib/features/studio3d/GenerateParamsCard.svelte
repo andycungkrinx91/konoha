@@ -256,7 +256,7 @@
       id="synthesizer-model-select"
       value={isCustom ? '__custom__' : selectedModel}
       onchange={(e) => handleModelSelect(e.currentTarget.value)}
-      class="w-full text-xs font-mono p-2.5 rounded-[5px] border focus:outline-hidden"
+      class="w-full text-xs font-mono p-2.5 rounded-[5px] border"
       style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
     >
       <option value="">⤺ Inherited Priority (Automatic Smart Router)</option>
@@ -282,7 +282,7 @@
           <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Active'})</option>
         {/each}
       {/if}
-      <option value="__custom__">✎ Custom model string...</option>
+      <option value="__custom__">Custom model string...</option>
     </select>
 
     {#if isCustom}
@@ -292,7 +292,7 @@
           bind:value={customModelValue}
           oninput={handleCustomModelCommit}
           placeholder="e.g. ag/gemini-3.8-flash-high, cx/gpt-6-luna[1m]"
-          class="flex-1 text-xs font-mono p-1.5 rounded-[3px] border focus:outline-hidden"
+          class="flex-1 text-xs font-mono p-1.5 rounded-[3px] border"
           style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
         />
         <button
@@ -317,7 +317,7 @@
       bind:value={prompt}
       rows="3"
       placeholder="Describe the 3D asset in detail..."
-      class="w-full text-xs p-2.5 rounded-[5px] border focus:outline-hidden resize-none"
+      class="w-full text-xs p-2.5 rounded-[5px] border resize-none"
       style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
     ></textarea>
   </div>
@@ -399,7 +399,7 @@
     </div>
     {#if activeLevel}
       <p class="text-[10px] leading-snug" style="color: var(--color-text-muted);">
-        {activeLevel.summary} — poly budget {activeLevel.targetPolycount.toLocaleString()}. Editing the numbers below overrides the level.
+        {activeLevel.summary}: poly budget {activeLevel.targetPolycount.toLocaleString()}. Editing the numbers below overrides the level.
       </p>
     {/if}
   </div>
@@ -415,7 +415,7 @@
         max="200000"
         step="500"
         bind:value={targetPolycount}
-        class="w-full text-xs font-mono p-2 rounded-[5px] border focus:outline-hidden"
+        class="w-full text-xs font-mono p-2 rounded-[5px] border"
         style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
       />
     </div>
@@ -424,7 +424,7 @@
       <select
         id="texture-input"
         bind:value={textureResolution}
-        class="w-full text-xs p-2 rounded-[5px] border focus:outline-hidden"
+        class="w-full text-xs p-2 rounded-[5px] border"
         style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
       >
         <option value={512}>512 × 512</option>
@@ -470,7 +470,7 @@
           id="output-size-aspect-select"
           value={outputSize.aspect_ratio || '16:9'}
           onchange={(e) => setAspectRatio(e.currentTarget.value)}
-          class="w-full text-xs p-1.5 rounded-[4px] border focus:outline-hidden"
+          class="w-full text-xs p-1.5 rounded-[4px] border"
           style="background-color: var(--color-surface); border-color: var(--color-border); color: var(--color-text);"
         >
           {#each Object.keys(ASPECT_PRESETS) as aspect}
@@ -485,7 +485,7 @@
           id="output-size-long-edge-select"
           value={outputSize.long_edge || 1024}
           onchange={(e) => setLongEdge(e.currentTarget.value)}
-          class="w-full text-xs p-1.5 rounded-[4px] border focus:outline-hidden"
+          class="w-full text-xs p-1.5 rounded-[4px] border"
           style="background-color: var(--color-surface); border-color: var(--color-border); color: var(--color-text);"
         >
           {#each LONG_EDGE_PRESETS as edge}
@@ -507,7 +507,7 @@
           step="2"
           value={outputSize.width}
           oninput={(e) => setCustomDimension(e.currentTarget.value, outputSize.height)}
-          class="w-full text-xs font-mono p-1.5 rounded-[4px] border focus:outline-hidden"
+          class="w-full text-xs font-mono p-1.5 rounded-[4px] border"
           style="background-color: var(--color-surface); border-color: var(--color-border); color: var(--color-text);"
         />
       </div>
@@ -521,7 +521,7 @@
           step="2"
           value={outputSize.height}
           oninput={(e) => setCustomDimension(outputSize.width, e.currentTarget.value)}
-          class="w-full text-xs font-mono p-1.5 rounded-[4px] border focus:outline-hidden"
+          class="w-full text-xs font-mono p-1.5 rounded-[4px] border"
           style="background-color: var(--color-surface); border-color: var(--color-border); color: var(--color-text);"
         />
       </div>
@@ -549,7 +549,7 @@
       <select
         id="archetype-select"
         bind:value={archetype}
-        class="w-full text-xs p-2 rounded-[5px] border focus:outline-hidden"
+        class="w-full text-xs p-2 rounded-[5px] border"
         style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
       >
         {#each archetypes as a}
@@ -563,7 +563,7 @@
       <select
         id="profile-select"
         bind:value={profile}
-        class="w-full text-xs p-2 rounded-[5px] border focus:outline-hidden"
+        class="w-full text-xs p-2 rounded-[5px] border"
         style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
       >
         {#each profiles as p}
@@ -579,7 +579,7 @@
     <select
       id="compute-mode-select"
       bind:value={requestedComputeMode}
-      class="w-full text-xs p-2 rounded-[5px] border focus:outline-hidden"
+      class="w-full text-xs p-2 rounded-[5px] border"
       style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
     >
       {#each computeModes as cm}

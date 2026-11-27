@@ -141,11 +141,11 @@ export const AGENT_ISLAND_SLOTS: Record<string, AgentIslandSlot> = {
 };
 
 export const CAMERA_PRESETS: Record<CameraPresetId, CameraPose> = {
-  overview: { position: [0, 74, 128], target: [0, -1, 2] },
+  overview: { position: [0, 78, 138], target: [0, -2, 8] },
   command: { position: [0, 22, 36], target: [0, 3, 0] },
   engineering: { position: [-76, 27, -2], target: [-56, 9.5, -36] },
   intel: { position: [76, 24, -2], target: [56, 6.5, -36] },
-  security: { position: [0, 12, 88], target: [0, -8.5, 56] }
+  security: { position: [0, 13, 88], target: [0, -8, 56] }
 };
 
 export function normalizeNinjaSlug(raw: unknown): string {

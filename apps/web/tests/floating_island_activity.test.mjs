@@ -237,6 +237,7 @@ const moduleFiles = [
   'lib/features/activity/FloatingVillageCanvas.svelte',
   'lib/features/activity/FloatingVillageScene.svelte',
   'lib/features/activity/IslandPlatform.svelte',
+  'lib/features/activity/SakuraAtmosphere.svelte',
   'lib/features/activity/ChakraSplineArc.svelte',
   'lib/features/activity/HokageMonolith.svelte',
   'lib/features/activity/NinjaAvatar3D.svelte',
@@ -257,15 +258,33 @@ for (const rel of moduleFiles) {
   assert.ok(!emptyCatchRe.test(src), `${rel} must not contain silent empty catch blocks`);
   assert.ok(!src.includes('animate-ping') && !src.includes('Live SSE'), `${rel} must remain zero-slop`);
 }
+const canvasSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/FloatingVillageCanvas.svelte'), 'utf8');
+assert.ok(canvasSrc.includes('themeState') && !canvasSrc.includes('nightMode={true}') && !canvasSrc.includes('#05070e'), 'FloatingVillageCanvas must respect chosen light/dark theme in 3D, fullscreen & 2D fallback');
 for (const rel of [
+  'lib/features/activity/IslandPlatform.svelte',
+  'lib/features/activity/SakuraAtmosphere.svelte',
   'lib/features/activity/HokageMonolith.svelte',
   'lib/features/activity/ChakraSplineArc.svelte',
-  'lib/features/activity/NinjaAvatar3D.svelte',
-  'lib/features/activity/FloatingVillageScene.svelte'
+  'lib/features/activity/NinjaAvatar3D.svelte'
 ]) {
   const src = fs.readFileSync(path.join(SRC_ROOT, rel), 'utf8');
   assert.ok(src.includes('.dispose()'), `${rel} must dispose Three.js GPU resources on unmount`);
 }
+
+// 8. Verify Blender-authored Konohagakure 3D GLB districts & twilight sky panorama assets
+const MODELS_DIR = path.join(WEB_ROOT, 'static', 'models');
+for (const glbName of ['konoha_command.glb', 'konoha_engineering.glb', 'konoha_intel.glb', 'konoha_security.glb']) {
+  const full = path.join(MODELS_DIR, glbName);
+  assert.ok(fs.existsSync(full), `Missing 3D village model: ${glbName}`);
+  const buf = fs.readFileSync(full);
+  assert.ok(buf.length > 5000 && buf.length < 600_000, `${glbName} size ${buf.length} outside expected web budget`);
+  assert.equal(buf.subarray(0, 4).toString('ascii'), 'glTF', `${glbName} must carry valid glTF binary header`);
+}
+const skyPath = path.join(MODELS_DIR, 'konoha_sky.webp');
+assert.ok(fs.existsSync(skyPath), 'Missing Konoha twilight sky panorama WebP');
+const skyBuf = fs.readFileSync(skyPath);
+assert.equal(skyBuf.subarray(0, 4).toString('ascii'), 'RIFF', 'konoha_sky.webp must carry valid WebP header');
+assert.ok(skyBuf.length > 5000 && skyBuf.length < 350_000, `konoha_sky.webp size ${skyBuf.length} outside budget`);
 
 const layoutSrc = fs.readFileSync(path.join(SRC_ROOT, 'routes/+layout.svelte'), 'utf8');
 assert.ok(layoutSrc.includes('!authState.isAuthenticated') && layoutSrc.includes('new EventSource(konohaApi.eventsUrl()'), '+layout.svelte must gate /api/v1/events EventSource on authState.isAuthenticated');

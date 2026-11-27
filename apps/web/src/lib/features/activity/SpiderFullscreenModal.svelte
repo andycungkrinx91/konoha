@@ -1,8 +1,11 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
   import { motionDuration } from '#lib/shared/motion/index.ts';
+  import { themeState } from '#lib/state/themeState.svelte.ts';
   import SpiderCanvas from './SpiderCanvas.svelte';
   import AgentActivityInspector from './AgentActivityInspector.svelte';
+
+  const isDark = $derived(themeState.currentMode === 'dark');
 
   function portalToBody(node: HTMLElement) {
     if (typeof document === 'undefined' || !document.body) return {};
@@ -68,17 +71,19 @@
   transition:fade={{ duration: motionDuration(180) }}
   role="dialog"
   aria-modal="true"
-  aria-label="Full Screen Konoha Night Mission Village"
+  aria-label={isDark ? 'Full Screen Konoha Night Mission Village' : 'Full Screen Konoha Village'}
   data-testid="activity-fullscreen-modal"
-  data-night-atmosphere="true"
-  class="fixed inset-0 z-[200] w-[100vw] h-[100vh] h-[100dvh] overflow-clip select-none"
-  style="background: #050811; color: #f8fafc; overflow: clip;"
+  data-night-atmosphere={isDark ? 'true' : 'false'}
+  data-theme-mode={themeState.currentMode}
+  data-active-theme={themeState.currentTheme}
+  class="fixed inset-0 z-[200] w-[100vw] h-[100dvh] overflow-clip select-none"
+  style="background: var(--am-canvas, var(--color-bg)); color: var(--color-text); overflow: clip;"
 >
-  <!-- Edge-to-Edge 100vw/100vh Living Miniature Night Village Stage -->
+  <!-- Edge-to-Edge 100vw/100dvh Living Konoha Village Stage following chosen theme -->
   <div class="absolute inset-0 w-full h-full overflow-clip">
     <SpiderCanvas
       isModal={true}
-      nightMode={true}
+      nightMode={isDark}
       {visibleNodes}
       {visibleEdges}
       {spiderLegs}
@@ -109,56 +114,61 @@
     />
   </div>
 
-  <!-- Dark Edge Vignette Atmosphere Overlay -->
+  <!-- Theme-Adaptive Edge Vignette Overlay -->
   <div
     aria-hidden="true"
     data-testid="village-night-vignette"
     class="pointer-events-none absolute inset-0 z-10"
-    style="background: radial-gradient(ellipse 76% 72% at 50% 48%, rgba(5, 8, 17, 0) 42%, rgba(4, 7, 15, 0.42) 78%, rgba(2, 4, 10, 0.84) 100%);"
+    style={isDark
+      ? 'background: radial-gradient(ellipse 76% 72% at 50% 48%, rgba(5, 8, 17, 0) 42%, rgba(4, 7, 15, 0.42) 78%, rgba(2, 4, 10, 0.84) 100%);'
+      : 'background: radial-gradient(ellipse 80% 76% at 50% 48%, transparent 54%, color-mix(in srgb, var(--theme-grad-1, #0284c7) 7%, transparent) 84%, color-mix(in srgb, var(--am-ink, #1f2733) 12%, transparent) 100%);'}
   ></div>
 
-  <!-- Floating Top HUD Bar (Non-obstructive, zero clipping across 1280px–1440px+) -->
+  <!-- Floating Top HUD Bar (Non-obstructive, zero clipping across 1280px+) -->
   <div class="pointer-events-none absolute top-0 inset-x-0 z-20 p-2.5 sm:p-3 flex flex-wrap items-start justify-between gap-2">
     <div
-      class="pointer-events-auto flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-[10px] border max-w-full"
-      style="background: rgba(9, 14, 26, 0.86); border-color: rgba(148, 163, 184, 0.24); backdrop-filter: blur(8px);"
+      class="pointer-events-auto flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-[10px] border max-w-full shadow-lg"
+      style="background: var(--am-glass-card-bg, var(--color-surface)); border-color: var(--color-border); color: var(--color-text);"
     >
-      <h2 class="text-xs sm:text-[13px] font-black tracking-tight text-slate-50 whitespace-nowrap">Konoha Night Mission Village</h2>
+      <h2 class="text-xs sm:text-[13px] font-black tracking-tight whitespace-nowrap" style="color: var(--color-text);">
+        {isDark ? 'Konoha Night Mission Village' : 'Konoha Village'}
+      </h2>
       {#if snapshot?.summary}
         <div
-          class="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-200 pl-3 border-l border-slate-700/70"
+          class="hidden lg:flex items-center gap-3 text-[11px] font-mono pl-3 border-l"
+          style="color: var(--color-text-muted); border-color: var(--color-border);"
           data-testid="fullscreen-clean-counters"
         >
-          <span>Ninjas: <strong class="text-slate-50">{snapshot.summary.active_live_agents ?? snapshot.summary.active_agents}/{snapshot.summary.total_agents}</strong></span>
-          <span>Weapons: <strong class="text-slate-50">{snapshot.summary.active_tools}/{snapshot.summary.total_tools}</strong></span>
-          <span>Clients: <strong class="text-slate-50">{snapshot.summary.connected_clients}/{snapshot.summary.total_clients}</strong></span>
-          <span class="text-amber-200">Saved: <strong class="text-amber-100">{(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok</strong></span>
+          <span>Ninjas: <strong style="color: var(--color-text);">{snapshot.summary.active_live_agents ?? snapshot.summary.active_agents}/{snapshot.summary.total_agents}</strong></span>
+          <span>Weapons: <strong style="color: var(--color-text);">{snapshot.summary.active_tools}/{snapshot.summary.total_tools}</strong></span>
+          <span>Clients: <strong style="color: var(--color-text);">{snapshot.summary.connected_clients}/{snapshot.summary.total_clients}</strong></span>
+          <span style="color: var(--theme-warning);">Saved: <strong>{(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok</strong></span>
         </div>
       {/if}
     </div>
 
     <div
-      class="pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] border max-w-full"
-      style="background: rgba(9, 14, 26, 0.84); border-color: rgba(148, 163, 184, 0.24); backdrop-filter: blur(8px);"
+      class="pointer-events-auto flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-[10px] border max-w-full shadow-lg"
+      style="background: var(--am-glass-card-bg, var(--color-surface)); border-color: var(--color-border); color: var(--color-text);"
     >
       <div class="hidden sm:flex items-center gap-1">
         {#each [{ id: 'all', label: 'All' }, { id: 'agent', label: 'Ninjas' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'Weapons' }] as tab}
           <button
             type="button"
             onclick={() => onSetFilterType(tab.id)}
-            class="px-2 py-1 rounded-[5px] text-[11px] font-bold transition-colors cursor-pointer {filterType === tab.id ? 'text-white' : 'text-slate-300 hover:text-white'}"
-            style={filterType === tab.id ? 'background: var(--theme-4gradient);' : 'background: transparent;'}
+            class="px-2 py-1 rounded-[5px] text-[11px] font-bold transition-colors cursor-pointer"
+            style={filterType === tab.id ? 'background: var(--theme-4gradient); color: #ffffff;' : 'background: transparent; color: var(--color-text-muted);'}
           >{tab.label}</button>
         {/each}
       </div>
 
-      <div class="hidden 2xl:flex items-center gap-0.5 rounded-[6px] border border-slate-700/80 p-0.5 bg-slate-950/70">
+      <div class="hidden 2xl:flex items-center gap-0.5 rounded-[6px] border p-0.5" style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-bg));">
         {#each [{ id: 'auto', label: 'Auto' }, { id: 'run', label: 'Run' }, { id: 'jump', label: 'Jump' }, { id: 'combat', label: 'Dash' }] as m}
           <button
             type="button"
             onclick={() => onSetVillageMotionMode(m.id)}
-            class="px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold transition-colors cursor-pointer {villageMotionMode === m.id ? 'text-white' : 'text-slate-300 hover:text-white'}"
-            style={villageMotionMode === m.id ? 'background: var(--theme-4gradient);' : 'background: transparent;'}
+            class="px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold transition-colors cursor-pointer"
+            style={villageMotionMode === m.id ? 'background: var(--theme-4gradient); color: #ffffff;' : 'background: transparent; color: var(--color-text-muted);'}
           >{m.label}</button>
         {/each}
       </div>
@@ -166,7 +176,8 @@
       <button
         type="button"
         onclick={onTriggerSpiderFlip}
-        class="px-2.5 py-1 rounded-[5px] border text-[11px] font-extrabold cursor-pointer bg-slate-900/90 text-sky-300 border-sky-500/50 hover:border-sky-400"
+        class="px-2.5 py-1 rounded-[5px] border text-[11px] font-extrabold cursor-pointer"
+        style="background: var(--am-well-bg, var(--color-surface)); border-color: color-mix(in srgb, var(--theme-focus) 55%, var(--color-border)); color: var(--theme-focus);"
         data-testid="fullscreen-spider-flip-btn"
       >
         {spiderFlipped ? 'Combat Formation' : 'Village Patrol'}
@@ -176,22 +187,25 @@
         <button
           type="button"
           onclick={onZoomOut}
-          class="w-7 h-7 rounded-[5px] border border-slate-700 bg-slate-900/90 text-slate-100 flex items-center justify-center text-xs font-bold cursor-pointer hover:border-slate-500"
+          class="w-7 h-7 rounded-[5px] border flex items-center justify-center text-xs font-bold cursor-pointer"
+          style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-surface)); color: var(--color-text);"
           aria-label="Zoom out"
           data-testid="fullscreen-zoom-out"
         >−</button>
-        <span class="text-[11px] font-mono font-bold px-1 text-slate-100 min-w-[40px] text-center" data-testid="fullscreen-zoom-level">{Math.round(zoomLevel * 100)}%</span>
+        <span class="text-[11px] font-mono font-bold px-1 min-w-[40px] text-center" style="color: var(--color-text);" data-testid="fullscreen-zoom-level">{Math.round(zoomLevel * 100)}%</span>
         <button
           type="button"
           onclick={onZoomIn}
-          class="w-7 h-7 rounded-[5px] border border-slate-700 bg-slate-900/90 text-slate-100 flex items-center justify-center text-xs font-bold cursor-pointer hover:border-slate-500"
+          class="w-7 h-7 rounded-[5px] border flex items-center justify-center text-xs font-bold cursor-pointer"
+          style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-surface)); color: var(--color-text);"
           aria-label="Zoom in"
           data-testid="fullscreen-zoom-in"
         >+</button>
         <button
           type="button"
           onclick={onResetViewport}
-          class="px-2 py-1 rounded-[5px] border border-slate-700 bg-slate-900/90 text-slate-200 text-[11px] font-bold cursor-pointer hover:border-slate-500"
+          class="px-2 py-1 rounded-[5px] border text-[11px] font-bold cursor-pointer"
+          style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-surface)); color: var(--color-text-muted);"
           data-testid="fullscreen-zoom-reset"
         >Reset</button>
       </div>
@@ -199,7 +213,10 @@
       <button
         type="button"
         onclick={onToggleDetailCard}
-        class="px-2.5 py-1 rounded-[5px] border text-[11px] font-bold cursor-pointer {detailCardOpen ? 'bg-sky-950/90 border-sky-400/70 text-sky-200' : 'bg-slate-900/90 border-slate-700 text-slate-200 hover:border-slate-500'}"
+        class="px-2.5 py-1 rounded-[5px] border text-[11px] font-bold cursor-pointer"
+        style={detailCardOpen
+          ? 'background: color-mix(in srgb, var(--theme-focus) 18%, var(--am-well-bg, var(--color-surface))); border-color: var(--theme-focus); color: var(--theme-focus);'
+          : 'background: var(--am-well-bg, var(--color-surface)); border-color: var(--color-border); color: var(--color-text);'}
         data-testid="fullscreen-detail-toggle"
         aria-expanded={detailCardOpen}
       >
@@ -210,7 +227,8 @@
         type="button"
         bind:this={closeBtnRef}
         onclick={onClose}
-        class="px-2.5 py-1 rounded-[5px] border border-slate-600 bg-slate-900/95 text-slate-50 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer hover:border-sky-400 whitespace-nowrap"
+        class="px-2.5 py-1 rounded-[5px] border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+        style="border-color: color-mix(in srgb, var(--theme-focus) 45%, var(--color-border)); background: var(--am-surface, var(--color-surface)); color: var(--color-text);"
         data-testid="activity-fullscreen-close"
         aria-label="Exit Full Screen"
       >
@@ -222,14 +240,14 @@
   <!-- Floating Bottom Hint Strip -->
   <div class="pointer-events-none absolute bottom-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2">
     <div
-      class="px-3 py-1.5 rounded-[8px] border text-[11px] text-slate-300"
-      style="background: rgba(9, 14, 26, 0.78); border-color: rgba(148, 163, 184, 0.2);"
+      class="px-3 py-1.5 rounded-[8px] border text-[11px] shadow-md"
+      style="background: var(--am-glass-card-bg, var(--color-surface)); border-color: var(--color-border); color: var(--color-text-muted);"
     >
       Click a ninja to zoom &amp; inspect · Click ground to zoom out · Drag to pan · Scroll to zoom
     </div>
     <div
-      class="px-3 py-1.5 rounded-[8px] border text-[11px] font-mono font-bold text-slate-200"
-      style="background: rgba(9, 14, 26, 0.78); border-color: rgba(148, 163, 184, 0.2);"
+      class="px-3 py-1.5 rounded-[8px] border text-[11px] font-mono font-bold shadow-md"
+      style="background: var(--am-glass-card-bg, var(--color-surface)); border-color: var(--color-border); color: var(--color-text);"
     >
       Formation: {spiderFlipped ? 'COMBAT DRILL' : 'VILLAGE PATROL'} · Shifts: {spiderFlipCount}
     </div>
@@ -244,16 +262,17 @@
       data-testid="fullscreen-detail-card"
       data-open={detailCardOpen ? 'true' : 'false'}
       class="absolute top-[64px] right-4 bottom-14 w-[min(390px,calc(100vw-2rem))] rounded-[14px] border flex flex-col overflow-hidden shadow-2xl transition-all duration-300 ease-out {detailCardOpen ? 'translate-x-0 opacity-100 pointer-events-auto' : 'translate-x-[calc(100%+2rem)] opacity-0 pointer-events-none'}"
-      style="contain: layout paint; background: rgba(11, 17, 30, 0.95); border-color: rgba(56, 189, 248, 0.36); color: #f1f5f9; --color-text: #f1f5f9; --color-text-muted: #cbd5e1; --color-surface: #131c2e; --color-border: #334155; --color-primary: #38bdf8; --color-primary-glow: rgba(56, 189, 248, 0.14); --theme-grad-1: #38bdf8; --am-surface: #131c2e; --am-glass-card-bg: rgba(19, 28, 46, 0.94); --am-line-strong: rgba(148, 163, 184, 0.24); --am-ink: #f1f5f9; --am-ink-2: #cbd5e1; --theme-surface: #131c2e;"
+      style="contain: layout paint; background: var(--am-surface, var(--color-surface)); border-color: color-mix(in srgb, var(--theme-grad-1) 36%, var(--color-border)); color: var(--color-text);"
     >
-      <div class="px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0" style="border-color: rgba(148, 163, 184, 0.2); background: rgba(15, 23, 42, 0.9);">
-        <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-sky-300">
+      <div class="px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0" style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-bg));">
+        <span class="text-[11px] font-mono font-bold uppercase tracking-wider" style="color: var(--theme-focus);">
           Mission Dossier
         </span>
         <button
           type="button"
           onclick={onGroundClick}
-          class="px-2.5 py-1 rounded-[5px] border border-slate-700 bg-slate-900 text-slate-200 text-[11px] font-bold cursor-pointer hover:border-sky-400"
+          class="px-2.5 py-1 rounded-[5px] border text-[11px] font-bold cursor-pointer"
+          style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);"
           data-testid="fullscreen-detail-close"
         >
           Zoom Out

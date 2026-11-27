@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { themeState } from '#lib/state/themeState.svelte.ts';
   import {
     ISLAND_BY_ID,
     ISLAND_DEFINITIONS,
@@ -65,11 +66,12 @@
   );
 
   const headingDeg = $derived((cameraHeadingRad * 180) / Math.PI);
+  const isDark = $derived(themeState.currentMode === 'dark');
 </script>
 
 <div
   class="pointer-events-auto rounded-full p-1.5 border shadow-2xl select-none"
-  style="background: rgba(7, 11, 22, 0.84); border-color: rgba(148, 163, 184, 0.28); backdrop-filter: blur(12px);"
+  style="background: var(--am-glass-card-bg, var(--color-surface)); border-color: var(--color-border);"
   data-testid="activity-radar-minimap"
 >
   <svg
@@ -82,21 +84,21 @@
   >
     <defs>
       <radialGradient id="konoha-radar-bg" cx="50%" cy="50%" r="50%">
-        <stop offset="0%" stop-color="#0f172a" stop-opacity="0.95" />
-        <stop offset="100%" stop-color="#050811" stop-opacity="0.98" />
+        <stop offset="0%" stop-color={isDark ? '#0f172a' : '#f8fafc'} stop-opacity="0.96" />
+        <stop offset="100%" stop-color={isDark ? '#050811' : '#e2e8f0'} stop-opacity="0.98" />
       </radialGradient>
     </defs>
 
     <!-- Radar Disc & Concentric Range Rings -->
-    <circle cx={HALF} cy={HALF} r={HALF - 2} fill="url(#konoha-radar-bg)" stroke="#334155" stroke-width="1.2" />
-    <circle cx={HALF} cy={HALF} r={HALF * 0.66} fill="none" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3" />
-    <circle cx={HALF} cy={HALF} r={HALF * 0.34} fill="none" stroke="#1e293b" stroke-width="1" stroke-dasharray="3 3" />
-    <line x1={HALF} y1="8" x2={HALF} y2={SIZE - 8} stroke="#1e293b" stroke-width="0.9" />
-    <line x1="8" y1={HALF} x2={SIZE - 8} y2={HALF} stroke="#1e293b" stroke-width="0.9" />
+    <circle cx={HALF} cy={HALF} r={HALF - 2} fill="url(#konoha-radar-bg)" stroke={isDark ? '#334155' : '#94a3b8'} stroke-width="1.2" />
+    <circle cx={HALF} cy={HALF} r={HALF * 0.66} fill="none" stroke={isDark ? '#1e293b' : '#cbd5e1'} stroke-width="1" stroke-dasharray="3 3" />
+    <circle cx={HALF} cy={HALF} r={HALF * 0.34} fill="none" stroke={isDark ? '#1e293b' : '#cbd5e1'} stroke-width="1" stroke-dasharray="3 3" />
+    <line x1={HALF} y1="8" x2={HALF} y2={SIZE - 8} stroke={isDark ? '#1e293b' : '#cbd5e1'} stroke-width="0.9" />
+    <line x1="8" y1={HALF} x2={SIZE - 8} y2={HALF} stroke={isDark ? '#1e293b' : '#cbd5e1'} stroke-width="0.9" />
 
     <!-- Camera Heading Cone -->
     <g transform="translate({HALF}, {HALF}) rotate({headingDeg})" pointer-events="none">
-      <path d="M 0 0 L -16 -56 A 58 58 0 0 1 16 -56 Z" fill="#38bdf8" fill-opacity="0.12" />
+      <path d="M 0 0 L -16 -56 A 58 58 0 0 1 16 -56 Z" fill="var(--theme-focus, #38bdf8)" fill-opacity="0.16" />
     </g>
 
     <!-- Inter-Island Spline Links -->
@@ -138,7 +140,7 @@
           text-anchor="middle"
           font-size="7.5"
           font-weight="800"
-          fill="#cbd5e1"
+          fill="var(--color-text)"
         >
           {item.island.shortLabel}
         </text>
@@ -152,7 +154,7 @@
         cy={dot.pt.y}
         r={dot.working ? 3.5 : 2.6}
         fill={dot.color}
-        stroke="#020617"
+        stroke={isDark ? '#020617' : '#ffffff'}
         stroke-width="0.9"
         pointer-events="none"
       >
@@ -171,7 +173,7 @@
       onclick={onResetOverview}
       onkeydown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onResetOverview(); } }}
     >
-      <text text-anchor="middle" font-size="8.5" font-weight="900" fill="#7dd3fc">N</text>
+      <text text-anchor="middle" font-size="8.5" font-weight="900" fill="var(--theme-focus, #38bdf8)">N</text>
     </g>
   </svg>
 </div>

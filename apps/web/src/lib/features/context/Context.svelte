@@ -366,7 +366,7 @@
               <h5 class="text-sm font-black theme-text truncate">{ws.project_name}</h5>
               <p class="text-[11px] font-mono theme-text-secondary truncate mt-0.5">{ws.workspace_root}</p>
               <div class="mt-2.5 pt-2 border-t theme-border flex items-center justify-between text-[10px] font-semibold theme-text-muted">
-                <span>{stackLabel(ws.framework, "Stack not detected")} • {stackLabel(ws.styling, "—")}</span>
+                <span>{stackLabel(ws.framework, "Stack not detected")} • {stackLabel(ws.styling, "none")}</span>
                 <span>{ws.package_manager}</span>
               </div>
             </button>

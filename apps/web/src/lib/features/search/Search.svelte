@@ -275,7 +275,7 @@
         <!-- Depth Selector -->
         <select
           bind:value={searchDepth}
-          class="px-3 py-3 rounded-[3px] border text-xs font-semibold login-field-effect focus:outline-none"
+          class="px-3 py-3 rounded-[3px] border text-xs font-semibold login-field-effect"
           style="background: var(--color-surface); color: var(--color-text);"
         >
           <option value="standard">Standard (Fast)</option>
@@ -285,7 +285,7 @@
         <!-- Count Selector -->
         <select
           bind:value={numResults}
-          class="px-3 py-3 rounded-[3px] border text-xs font-semibold login-field-effect focus:outline-none"
+          class="px-3 py-3 rounded-[3px] border text-xs font-semibold login-field-effect"
           style="background: var(--color-surface); color: var(--color-text);"
         >
           <option value={5}>5 results</option>

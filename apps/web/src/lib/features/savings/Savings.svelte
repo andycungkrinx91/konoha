@@ -208,7 +208,7 @@
         <div class="metric-card-3d p-6 rounded-2xl border transition-all" style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-2 text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">
             <span>Today</span>
-            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-bold gradient-badge">{today.no_data ? "—" : (today.pct_saved ?? today.pct ?? 0) + "%"}</span>
+            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-bold gradient-badge">{today.no_data ? "-" : (today.pct_saved ?? today.pct ?? 0) + "%"}</span>
           </div>
           <div class="text-3xl font-black font-mono tabular-nums tracking-tight mb-1" style="color: var(--color-text);">{formatBytes(today.tokens_saved_bytes ?? today.bytes ?? 0)}</div>
           <div class="text-xs font-semibold flex items-center justify-between" style="color: var(--color-text-muted);">
@@ -216,7 +216,7 @@
             <span class="font-bold" style="color: var(--color-primary);">~{formatTokens(today.tokens_saved_approx ?? today.tokens ?? 0)} tokens</span>
           </div>
           <div class="w-full h-2 rounded-full mt-3 overflow-hidden progress-track-3d">
-            <div class="h-full rounded-full transition-all progress-fill-3d" style="width: {today.no_data ? "—" : (today.pct_saved ?? today.pct ?? 0) + "%"};"></div>
+            <div class="h-full rounded-full transition-all progress-fill-3d" style="width: {today.no_data ? "0%" : (today.pct_saved ?? today.pct ?? 0) + "%"};"></div>
           </div>
         </div>
 
@@ -276,7 +276,7 @@
                 <td class="py-3 px-4">
                   <div class="flex items-center gap-2">
                     <span class="font-mono text-[var(--theme-success)] text-xs tracking-tight">[{formatTuiBar(today.pct_saved ?? today.pct ?? 0)}]</span>
-                    <span class="font-mono text-xs font-bold text-status-success">{today.no_data ? "—" : (today.pct_saved ?? today.pct ?? 0) + "%"}</span>
+                    <span class="font-mono text-xs font-bold text-status-success">{today.no_data ? "-" : (today.pct_saved ?? today.pct ?? 0) + "%"}</span>
                   </div>
                 </td>
                 <td class="py-3 px-4 font-mono theme-text font-bold">~{formatTokens(today.tokens || 0)}</td>
@@ -376,7 +376,7 @@
                 type="text"
                 bind:value={toolSearchQuery}
                 placeholder="Search tools (e.g. find_skill, anbu)..."
-                class="w-full pl-10 pr-4 py-2 rounded-[3px] text-xs border font-medium login-field-effect focus:outline-none transition-all"
+                class="w-full pl-10 pr-4 py-2 rounded-[3px] text-xs border font-medium login-field-effect transition-all"
                 style="background-color: var(--color-bg); color: var(--color-text);"
               />
             </div>

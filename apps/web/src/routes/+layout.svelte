@@ -18,7 +18,7 @@
     ConfirmModal,
     FormDialogModal,
     PasswordChangeModal,
-    SharedRasenganBackground,
+    KyubiBackground,
     NinjaLoader,
     NinjaCompanionStage,
     AnimatedNinjaSprite,
@@ -211,7 +211,7 @@
   });
 </script>
 
-<SharedRasenganBackground />
+<KyubiBackground />
 <ToastHost />
 <ConfirmModal />
 <FormDialogModal />
@@ -222,7 +222,7 @@
   <Login />
   <ThemeSwitcher />
 {:else}
-<div id="konoha-app-root" class="relative z-10 flex h-screen overflow-hidden transition-colors duration-200" style="background-color: transparent; color: var(--am-ink);">
+<div id="konoha-app-root" class="relative z-10 flex h-[100dvh] overflow-hidden transition-colors duration-200" style="background-color: transparent; color: var(--am-ink);">
   {#if isMobileSidebarOpen}
     <div
       transition:fade={{ duration: motionDuration(180) }}
@@ -260,7 +260,7 @@
             <h1 class="font-display text-base font-extrabold tracking-tight flex items-center gap-1.5" style="color: var(--am-ink);">
               Konoha
               <span class="text-[9.5px] px-1.5 py-0.5 rounded-full font-mono font-bold gradient-badge">
-                v{health.version ? String(health.version).replace(/^v+/, '') : '—'}
+                v{health.version ? String(health.version).replace(/^v+/, '') : '--'}
               </span>
             </h1>
             <p class="text-[10.5px] font-medium truncate" style="color: var(--am-ink-3);">Konoha MCP Orchestrator</p>

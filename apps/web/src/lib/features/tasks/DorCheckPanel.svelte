@@ -38,13 +38,13 @@
 <section class="metric-card-3d rounded-[5px] p-6 space-y-4 border" style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));">
   <h2 class="text-lg font-bold theme-text mb-2">Definition of Ready Check</h2>
   <p class="text-xs font-semibold theme-text-muted mb-4">
-    Validate a task description before delegation — substance, placeholders, file references, and domain alignment.
+    Validate a task description before delegation: substance, placeholders, file references, and domain alignment.
   </p>
   <textarea
     bind:value={dorText}
     rows="3"
     placeholder="Describe the task to check against Definition of Ready gates..."
-    class="w-full px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect focus:outline-none"
+    class="w-full px-3 py-2 rounded-[3px] border text-xs font-bold theme-text-secondary theme-bg-surface login-field-effect"
   ></textarea>
   <div class="mt-3">
     <button

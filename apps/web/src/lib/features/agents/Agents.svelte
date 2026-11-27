@@ -458,7 +458,7 @@
                       {/each}
                     </optgroup>
                   {/if}
-                  <option value="__custom__">✎ Custom model string...</option>
+                  <option value="__custom__">Custom model string...</option>
                 </select>
 
                 {#if nineRouterStatus?.running}
@@ -467,7 +467,7 @@
                   </div>
                 {:else if nineRouterStatus?.installed}
                   <div class="flex items-center gap-1.5 text-[10px] font-mono text-status-warning pt-0.5">
-                    <span>9router installed (service offline — run `9router` to activate)</span>
+                    <span>9router installed (service offline: run `9router` to activate)</span>
                   </div>
                 {:else}
                   <div class="flex items-center gap-1.5 text-[10px] font-mono theme-text-muted pt-0.5">
@@ -596,7 +596,7 @@
             type="text"
             bind:value={editTitle}
             placeholder="e.g. Visual Ninja Specialist"
-            class="w-full px-3 py-2 text-xs rounded-[3px] border focus:outline-hidden login-field-effect"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
         </div>
@@ -608,7 +608,7 @@
             type="text"
             bind:value={editPurpose}
             placeholder="e.g. Specialized UI component generator"
-            class="w-full px-3 py-2 text-xs rounded-[3px] border focus:outline-hidden login-field-effect"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
         </div>
@@ -620,7 +620,7 @@
             rows="2"
             bind:value={editDescription}
             placeholder="Brief explanation of when to dispatch this subagent..."
-            class="w-full px-3 py-2 text-xs rounded-[3px] border focus:outline-hidden resize-y login-field-effect"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border resize-y login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           ></textarea>
         </div>
@@ -632,7 +632,7 @@
             rows="3"
             bind:value={editInstructions}
             placeholder="Prompt and standard operating procedures for this agent..."
-            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border focus:outline-hidden resize-y login-field-effect"
+            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border resize-y login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           ></textarea>
         </div>

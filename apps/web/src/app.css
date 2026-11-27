@@ -77,6 +77,32 @@ html.theme-dark {
 
 /* Palette-driven neutrals and semantic status utilities */
 @layer base {
+  a[href],
+  button:not(:disabled),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  [role="tab"]:not([aria-disabled="true"]),
+  [role="switch"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  select:disabled,
+  input:disabled,
+  textarea:disabled,
+  [aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
+    outline: 2px solid var(--theme-focus, #38bdf8);
+    outline-offset: 2px;
+  }
+
   .theme-bg-surface { background-color: var(--am-surface, var(--theme-surface)); }
   .theme-bg-muted { background-color: var(--am-well-bg, var(--theme-surface-hover)); }
   .theme-bg-subtle { background-color: var(--am-surface-2, var(--theme-surface-hover)); }

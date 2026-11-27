@@ -3,10 +3,12 @@
   import { Spring } from 'svelte/motion';
   import { api } from '#lib/shared/api/index.ts';
   import { observeReducedMotion } from '#lib/shared/motion/index.ts';
+  import { themeState } from '#lib/state/themeState.svelte.ts';
   import AgentActivityInspector from '#lib/features/activity/AgentActivityInspector.svelte';
   import AgentActivityTable from '#lib/features/activity/AgentActivityTable.svelte';
   import SpiderSummaryStrip from '#lib/features/activity/SpiderSummaryStrip.svelte';
   import SpiderCanvas from '#lib/features/activity/SpiderCanvas.svelte';
+  import SpiderToolbar from '#lib/features/activity/SpiderToolbar.svelte';
   import SpiderFullscreenModal from '#lib/features/activity/SpiderFullscreenModal.svelte';
   import FloatingVillageCanvas from '#lib/features/activity/FloatingVillageCanvas.svelte';
   import ActivityTopBar, { type ActivityViewMode } from '#lib/features/activity/ActivityTopBar.svelte';
@@ -51,6 +53,10 @@
     type TokenBurstCallout,
     type TokenBurstParticle
   } from '#lib/features/activity/villageDynamics.ts';
+  import {
+    computeCursorZoomTarget,
+    stepSmoothCamera
+  } from '#lib/features/activity/villageSmoothMotion.ts';
 
   let { embedded = false } = $props();
 
@@ -72,9 +78,13 @@
   let zoomLevel = $state(1);
   let panX = $state(0);
   let panY = $state(0);
+  let renderedZoom = $state(1);
+  let renderedPanX = $state(0);
+  let renderedPanY = $state(0);
   let isPanning = $state(false);
   let panStartX = 0;
   let panStartY = 0;
+  let engine2dFallbackActive = $state(false);
 
   let isFullScreen = $state(false);
   let fullscreenDetailOpen = $state(false);
@@ -102,9 +112,6 @@
   const focusY = new Spring(CENTER_Y, { stiffness: 0.08, damping: 0.65 });
   const sealAngle = new Spring(0, { stiffness: 0.14, damping: 0.52 });
   const sealScale = new Spring(1, { stiffness: 0.2, damping: 0.58 });
-  const cameraZoom = new Spring(1, { stiffness: 0.14, damping: 0.74 });
-  const cameraPanX = new Spring(0, { stiffness: 0.14, damping: 0.74 });
-  const cameraPanY = new Spring(0, { stiffness: 0.14, damping: 0.74 });
 
   const graphLayout = $derived(computeGraphPositions(snapshot));
   const visibleNodes = $derived(
@@ -156,10 +163,11 @@
     zoomLevel = nextZoom;
     panX = nextPanX;
     panY = nextPanY;
-    const opts = instant || reducedMotion ? { instant: true } : undefined;
-    cameraZoom.set(nextZoom, opts);
-    cameraPanX.set(nextPanX, opts);
-    cameraPanY.set(nextPanY, opts);
+    if (instant || reducedMotion) {
+      renderedZoom = nextZoom;
+      renderedPanX = nextPanX;
+      renderedPanY = nextPanY;
+    }
   }
 
   function startAgentDash(fromNode: any, toNode: any) {
@@ -352,8 +360,17 @@
   }
   function handleWheel(e: WheelEvent) {
     e.preventDefault();
-    const next = Math.min(2.8, Math.max(0.5, Number((zoomLevel + (e.deltaY < 0 ? 0.12 : -0.12)).toFixed(2))));
-    syncCamera(next, panX, panY);
+    const target = (e.currentTarget as Element | null)?.getBoundingClientRect?.() ?? null;
+    const nextCam = computeCursorZoomTarget({
+      clientX: e.clientX,
+      clientY: e.clientY,
+      rect: target,
+      currentZoom: zoomLevel,
+      currentPanX: panX,
+      currentPanY: panY,
+      deltaY: e.deltaY
+    });
+    syncCamera(nextCam.zoom, nextCam.panX, nextCam.panY);
   }
   function handlePointerDown(e: PointerEvent) {
     if (e.button !== 0) return;
@@ -375,9 +392,19 @@
     function tickPhase(now: number) {
       const dt = lastTs > 0 ? Math.min(0.05, Math.max(0, (now - lastTs) / 1000)) : 0.016;
       lastTs = now;
-      if (viewMode === 'spider' || viewMode === '3d') {
+      // Tick 2D dynamics in 2D Village or CPU 2D fallback; active 3D WebGL runs natively inside Threlte useTask
+      if (viewMode === 'spider' || engine2dFallbackActive) {
         villageTime += dt;
         if (!reducedMotion && !patrolPaused) chakraPhase += dt * 2.1;
+        const damped = stepSmoothCamera(
+          { zoom: renderedZoom, panX: renderedPanX, panY: renderedPanY },
+          { zoom: zoomLevel, panX, panY },
+          dt,
+          reducedMotion || isPanning
+        );
+        renderedZoom = damped.zoom;
+        renderedPanX = damped.panX;
+        renderedPanY = damped.panY;
         const step = stepVillageDynamicsFrame({
           villageTime,
           reducedMotion,
@@ -473,6 +500,16 @@
         {spiderFlipped}
         spiderScaleVal={sealScale.current}
         spiderFlipAngleVal={sealAngle.current}
+        activeDash={activeDashFrame}
+        dashTrail={dashTrailFrame}
+        screenShake={screenShakeFrame}
+        tokenParticles={tokenParticlesFrame}
+        tokenCallouts={tokenCalloutsFrame}
+        landingDustPuffs={landingDustFrame}
+        zoomLevel={renderedZoom}
+        panX={renderedPanX}
+        panY={renderedPanY}
+        {isPanning}
         {formatRelativeTime}
         onChangeViewMode={(m: ActivityViewMode) => { isFullScreen = false; viewMode = m; }}
         onToggleFullScreen={toggleFullScreen}
@@ -480,6 +517,11 @@
         onRefresh={loadActivity}
         onFrameSample={(dt: number, info: any, maxDpr: number) => telemetry.recordFrameSample(dt, info, maxDpr)}
         onTriggerSpiderFlip={triggerSpiderFlip}
+        onWheel={handleWheel}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onEngine2dChange={(active: boolean) => { engine2dFallbackActive = active; }}
       />
     {:else if viewMode === 'spider'}
       <div class="space-y-4">
@@ -495,80 +537,38 @@
 
         <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
           <div
-            class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none flex flex-col justify-between h-full"
-            style="border-color: var(--color-border); min-height: 620px;"
+            class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none flex flex-col justify-between h-full lg:min-h-[620px]"
+            style="border-color: var(--color-border);"
           >
-            <div class="p-3 border-b flex flex-wrap items-center justify-between gap-2 glass-frost z-20 relative" style="border-color: var(--color-border);">
-              <div class="flex flex-wrap items-center gap-1.5">
-                {#each [{ id: 'all', label: 'All Grounds' }, { id: 'agent', label: 'Ninjas' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'Weapons' }] as tab}
-                  <button
-                    type="button"
-                    onclick={() => { filterType = tab.id; }}
-                    class="px-2.5 py-1 rounded-[4px] text-[11px] font-bold transition-colors cursor-pointer {filterType === tab.id ? 'text-white' : ''}"
-                    style={filterType === tab.id ? 'background: var(--theme-4gradient);' : 'color: var(--color-text-muted);'}
-                  >{tab.label}</button>
-                {/each}
-                <select
-                  aria-label="Filter by execution state"
-                  data-testid="activity-state-filter"
-                  bind:value={filterState}
-                  class="px-2 py-1 rounded-[4px] border text-[11px] font-mono font-bold theme-bg-surface cursor-pointer"
-                  style="border-color: var(--color-border); color: var(--color-text);"
-                >
-                  <option value="all">All States</option>
-                  <option value="queued">queued ({snapshot?.summary?.state_counts?.queued ?? 0})</option>
-                  <option value="running">running ({snapshot?.summary?.state_counts?.running ?? 0})</option>
-                  <option value="completed">completed ({snapshot?.summary?.state_counts?.completed ?? 0})</option>
-                  <option value="failed">failed ({snapshot?.summary?.state_counts?.failed ?? 0})</option>
-                  <option value="paused">paused ({snapshot?.summary?.state_counts?.paused ?? 0})</option>
-                  <option value="awaiting-approval">awaiting-approval ({snapshot?.summary?.state_counts?.['awaiting-approval'] ?? 0})</option>
-                </select>
-              </div>
-              <div class="flex flex-wrap items-center gap-1.5">
-                <div class="inline-flex items-center gap-0.5 rounded-[5px] border p-0.5 theme-bg-surface" style="border-color: var(--color-border);">
-                  {#each [
-                    { id: 'auto' as const, label: 'Auto' },
-                    { id: 'run' as const, label: 'Run' },
-                    { id: 'jump' as const, label: 'Jump' },
-                    { id: 'combat' as const, label: 'Dash' }
-                  ] as motionTab (motionTab.id)}
-                    <button
-                      type="button"
-                      onclick={() => { villageMotionMode = motionTab.id; }}
-                      data-testid="village-motion-{motionTab.id}"
-                      class="px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold transition-colors cursor-pointer {villageMotionMode === motionTab.id ? 'text-white' : ''}"
-                      style={villageMotionMode === motionTab.id ? 'background: var(--theme-4gradient);' : 'color: var(--color-text-muted);'}
-                    >{motionTab.label}</button>
-                  {/each}
-                </div>
-                <button
-                  type="button"
-                  onclick={triggerSpiderFlip}
-                  class="px-2.5 py-1 rounded-[4px] border text-[11px] font-extrabold cursor-pointer theme-bg-surface"
-                  style="border-color: var(--color-primary); color: var(--color-primary);"
-                  data-testid="spider-flip-btn"
-                >
-                  {isCombatFormation ? 'Combat Drill' : 'Village Patrol'}
-                </button>
-                <button type="button" onclick={zoomOut} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom out" data-testid="spider-zoom-out">−</button>
-                <span class="text-[11px] font-mono font-bold px-2" style="color: var(--color-text);" data-testid="spider-zoom-level">{Math.round(zoomLevel * 100)}%</span>
-                <button type="button" onclick={zoomIn} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom in" data-testid="spider-zoom-in">+</button>
-                <button type="button" onclick={resetViewport} class="px-2.5 py-1 rounded-[4px] border text-[11px] font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text-muted);" data-testid="spider-reset-view">Reset View</button>
-              </div>
-            </div>
+            <SpiderToolbar
+              mode="header"
+              {filterType}
+              {filterState}
+              {villageMotionMode}
+              {isCombatFormation}
+              {zoomLevel}
+              stateCounts={snapshot?.summary?.state_counts || {}}
+              onFilterType={(t: string) => { filterType = t; }}
+              onFilterState={(s: string) => { filterState = s; }}
+              onMotionMode={(m: 'auto' | 'idle' | 'run' | 'jump' | 'combat') => { villageMotionMode = m; }}
+              onFlip={triggerSpiderFlip}
+              onZoomOut={zoomOut}
+              onZoomIn={zoomIn}
+              onReset={resetViewport}
+            />
 
-            <div class="flex-1 flex items-center min-h-[560px]">
+            <div class="flex-1 flex items-stretch min-h-[340px] sm:min-h-[580px]">
               <SpiderCanvas
                 isModal={false}
-                nightMode={false}
+                nightMode={themeState.currentMode === 'dark'}
                 {visibleNodes}
                 {visibleEdges}
                 spiderLegs={chakraLinks}
                 {selectedNodeId}
                 reducedMotion={reducedMotion || isFullScreen}
-                zoomLevel={cameraZoom.current}
-                panX={cameraPanX.current}
-                panY={cameraPanY.current}
+                zoomLevel={renderedZoom}
+                panX={renderedPanX}
+                panY={renderedPanY}
                 {isPanning}
                 {spiderFlipped}
                 {villageTime}
@@ -591,16 +591,7 @@
               />
             </div>
 
-            <div class="px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-3 text-[11px] glass-frost" style="border-color: var(--color-border); color: var(--color-text-muted);">
-              <div class="flex flex-wrap items-center gap-4 font-semibold">
-                <span style="color: var(--theme-grad-1);">2D Ninja Station</span>
-                <span style="color: var(--theme-success);">West Gate Client</span>
-                <span style="color: var(--theme-grad-3);">Armory Weapon Tool</span>
-              </div>
-              <div class="font-mono font-bold" data-testid="spider-flip-status">
-                Formation: {isCombatFormation ? 'COMBAT DRILL' : 'VILLAGE PATROL'} · Shifts: {spiderFlipCount}
-              </div>
-            </div>
+            <SpiderToolbar mode="footer" {isCombatFormation} {spiderFlipCount} />
           </div>
 
           <AgentActivityInspector
@@ -646,9 +637,9 @@
       detailCardOpen={fullscreenDetailOpen}
       {filterType}
       {zoomLevel}
-      renderedZoom={cameraZoom.current}
-      panX={cameraPanX.current}
-      panY={cameraPanY.current}
+      {renderedZoom}
+      panX={renderedPanX}
+      panY={renderedPanY}
       {isPanning}
       {reducedMotion}
       {spiderFlipped}

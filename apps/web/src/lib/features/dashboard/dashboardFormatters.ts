@@ -28,7 +28,7 @@ export function formatBytes(bytes) {
 }
 
 export function formatUptime(seconds) {
-  if (!seconds || seconds <= 0) return '—';
+  if (!seconds || seconds <= 0) return '-';
   const d = Math.floor(seconds / 86400);
   const h = Math.floor((seconds % 86400) / 3600);
   const m = Math.floor((seconds % 3600) / 60);
@@ -78,12 +78,12 @@ export function pctTone(pct) {
 }
 
 export function formatPct(pct) {
-  if (typeof pct !== 'number' || !Number.isFinite(pct)) return '—';
+  if (typeof pct !== 'number' || !Number.isFinite(pct)) return '-';
   return pct + '%';
 }
 
 export function formatUsd(usd) {
-  if (typeof usd !== 'number' || !Number.isFinite(usd)) return '—';
+  if (typeof usd !== 'number' || !Number.isFinite(usd)) return '-';
   const abs = Math.abs(usd);
   const sign = usd < 0 ? '−' : '';
   return abs >= 1000 ? sign + '$' + (abs / 1000).toFixed(1) + 'k' : sign + '$' + abs.toFixed(2);

@@ -9,6 +9,7 @@
   import TeamQuickJumpBar from './TeamQuickJumpBar.svelte';
   import AgentActivityInspector from './AgentActivityInspector.svelte';
   import SpiderCanvas from './SpiderCanvas.svelte';
+  import { themeState } from '#lib/state/themeState.svelte.ts';
   import {
     CAMERA_PRESETS,
     computeAgentFocusCamera,
@@ -78,13 +79,28 @@
     spiderFlipped = false,
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
+    activeDash = null,
+    dashTrail = [],
+    screenShake = { x: 0, y: 0, active: false },
+    tokenParticles = [],
+    tokenCallouts = [],
+    landingDustPuffs = [],
+    zoomLevel = 1,
+    panX = 0,
+    panY = 0,
+    isPanning = false,
     formatRelativeTime = (ts: any) => String(ts || ''),
     onChangeViewMode = (() => {}) as (mode: ActivityViewMode) => void,
     onToggleFullScreen = (() => {}) as () => void,
     onSelectNode = (() => {}) as (node: any, e?: any) => void,
     onRefresh = (() => {}) as () => void,
     onFrameSample = (() => {}) as (deltaSec: number, info: any, maxDpr: number) => void,
-    onTriggerSpiderFlip = (() => {}) as (e?: any) => void
+    onTriggerSpiderFlip = (() => {}) as (e?: any) => void,
+    onWheel = (() => {}) as (e: any) => void,
+    onPointerDown = (() => {}) as (e: any) => void,
+    onPointerMove = (() => {}) as (e: any) => void,
+    onPointerUp = (() => {}) as (e: any) => void,
+    onEngine2dChange = (() => {}) as (active: boolean) => void
   }: Record<string, any> = $props();
 
   let mounted = $state(false);
@@ -113,9 +129,12 @@
     contextLost || effectiveProfile.effectiveEngine === 'canvas-2d-cpu'
   );
   const lowPower = $derived(effectiveProfile.effectiveEngine === 'threlte-igpu' || reducedMotion);
-  const effectiveDpr = $derived(
-    Math.min(effectiveProfile.dpr || 1, browserMetrics?.adaptiveDpr || 1.5)
-  );
+  // Keep canvas DPR lean and stable per profile (avoids WebGL buffer reallocations & over-shading)
+  const effectiveDpr = $derived(lowPower ? 0.85 : Math.min(1.25, effectiveProfile.dpr || 1));
+
+  $effect(() => {
+    onEngine2dChange(Boolean(!mounted || use2dFallback));
+  });
 
   const agentNodes = $derived(
     visibleNodes.filter((n: any) => n && n.type === 'agent')
@@ -177,18 +196,21 @@
       host.removeEventListener('webglcontextrestored', onRestored, true);
     };
   });
+
+  const isDark = $derived(themeState.currentMode === 'dark');
 </script>
 
 <div
   use:portalToBody={isFullScreen}
   class={isFullScreen
-    ? 'fixed inset-0 z-[200] w-[100vw] h-[100vh] h-[100dvh] overflow-clip select-none'
+    ? 'fixed inset-0 z-[200] w-[100vw] h-[100dvh] overflow-clip select-none'
     : 'relative w-full h-[680px] rounded-[12px] border overflow-hidden select-none'}
-  style="background: #05070e; border-color: var(--color-border); color: #f8fafc;"
+  style="background: var(--am-canvas, var(--color-bg)); border-color: var(--color-border); color: var(--color-text);"
   data-testid="floating-village-stage"
   data-render-engine={use2dFallback ? 'canvas-2d-cpu' : effectiveProfile.effectiveEngine}
   data-camera-preset={activePreset}
   data-fullscreen={isFullScreen ? 'true' : 'false'}
+  data-theme-mode={themeState.currentMode}
 >
   <!-- 3D Floating-Island Stage (with automatic CPU/WebGL-lost 2D Village fallback) -->
   <div bind:this={canvasHostEl} class="absolute inset-0 w-full h-full">
@@ -203,6 +225,7 @@
           {cameraFlightSeq}
           {reducedMotion}
           {lowPower}
+          {isDark}
           onSelectIsland={focusIsland}
           onSelectNode={handleSelectNode3D}
           onBackgroundClick={focusOverview}
@@ -217,21 +240,32 @@
       >
         <SpiderCanvas
           isModal={isFullScreen}
-          nightMode={true}
+          fillParent={true}
+          nightMode={isDark}
           {visibleNodes}
           {visibleEdges}
           {spiderLegs}
           {selectedNodeId}
           {reducedMotion}
-          zoomLevel={1}
-          panX={0}
-          panY={0}
-          isPanning={false}
+          {zoomLevel}
+          {panX}
+          {panY}
+          {isPanning}
           {spiderFlipped}
           {villageTime}
           {villageMotionMode}
           {spiderScaleVal}
           {spiderFlipAngleVal}
+          {activeDash}
+          {dashTrail}
+          {screenShake}
+          {tokenParticles}
+          {tokenCallouts}
+          {landingDustPuffs}
+          {onWheel}
+          {onPointerDown}
+          {onPointerMove}
+          {onPointerUp}
           onSelectNode={handleSelectNode3D}
           onGroundClick={focusOverview}
           {onTriggerSpiderFlip}
@@ -240,11 +274,13 @@
     {/if}
   </div>
 
-  <!-- Subtle Cosmic Vignette -->
+  <!-- Theme-Adaptive Subtle Vignette -->
   <div
     aria-hidden="true"
     class="pointer-events-none absolute inset-0 z-10"
-    style="background: radial-gradient(ellipse 78% 74% at 50% 48%, rgba(5, 7, 14, 0) 48%, rgba(3, 5, 11, 0.72) 100%);"
+    style={isDark
+      ? 'background: radial-gradient(ellipse 78% 74% at 50% 48%, rgba(5, 7, 14, 0) 48%, rgba(3, 5, 11, 0.72) 100%);'
+      : 'background: radial-gradient(ellipse 80% 76% at 50% 48%, transparent 56%, color-mix(in srgb, var(--am-ink, #1f2733) 10%, transparent) 100%);'}
   ></div>
 
   <!-- Top Status & Navigation Bar -->
@@ -288,17 +324,18 @@
   {#if inspectorOpen && selectedNode}
     <div
       class="pointer-events-auto absolute top-[68px] right-3 bottom-[84px] z-30 w-[330px] max-w-[calc(100vw-24px)] rounded-[12px] border overflow-hidden shadow-2xl flex flex-col"
-      style="background: rgba(7, 11, 22, 0.94); border-color: rgba(148, 163, 184, 0.3); backdrop-filter: blur(14px);"
+      style="background: var(--am-surface, var(--color-surface)); border-color: color-mix(in srgb, var(--theme-grad-1) 36%, var(--color-border)); color: var(--color-text);"
       data-testid="floating-detail-card"
     >
-      <div class="px-3.5 py-2 border-b border-slate-800 flex items-center justify-between">
-        <span class="text-[11px] font-black uppercase tracking-wider text-sky-300">
+      <div class="px-3.5 py-2 border-b flex items-center justify-between" style="border-color: var(--color-border); background: var(--am-well-bg, var(--color-bg));">
+        <span class="text-[11px] font-black uppercase tracking-wider" style="color: var(--theme-focus);">
           Ninja Dossier
         </span>
         <button
           type="button"
           onclick={focusOverview}
-          class="px-2 py-0.5 rounded-[5px] border border-slate-700 text-[10.5px] font-bold text-slate-200 hover:border-slate-500 cursor-pointer"
+          class="px-2 py-0.5 rounded-[5px] border text-[10.5px] font-bold cursor-pointer"
+          style="border-color: var(--color-border); background: var(--color-surface); color: var(--color-text);"
           data-testid="floating-detail-close"
         >
           Overview

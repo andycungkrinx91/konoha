@@ -28,7 +28,7 @@
         <span>Shinobi Squad · 9 Animated 2D Models</span>
       </div>
       <h3 class="font-display text-lg sm:text-xl font-extrabold tracking-tight" style="color: var(--am-ink);">
-        {selectedNinja.name} — <span style="color: var(--theme-focus);">{selectedNinja.role}</span>
+        {selectedNinja.name}: <span style="color: var(--theme-focus);">{selectedNinja.role}</span>
       </h3>
       <p class="text-[12.5px] font-medium max-w-xl" style="color: var(--am-ink-2);">
         {selectedNinja.tagline} · Station: <strong style="color: var(--am-ink);">{selectedNinja.stationName}</strong> · Weapon: <strong style="color: var(--am-ink);">{selectedNinja.weaponName}</strong>
@@ -78,7 +78,7 @@
         <div class="relative z-10 h-20 sm:h-24 flex items-end justify-center">
           <AnimatedNinjaSprite
             src={isAction ? ninja.actionSrc : ninja.frontSrc}
-            alt="{ninja.name} — {ninja.role}"
+            alt="{ninja.name}: {ninja.role}"
             working={isSelected}
             phaseIndex={idx}
             imgClass="h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 group-hover:scale-110 drop-shadow-[0_8px_12px_rgba(0,0,0,0.35)]"

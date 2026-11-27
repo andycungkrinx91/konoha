@@ -62,7 +62,7 @@
   {#snippet heroStats()}
     <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Indexed Files</div>
-      <div class="text-xl font-black text-[var(--theme-success)]">{indexedRoot ? indexedRoot.files : "—"}</div>
+      <div class="text-xl font-black text-[var(--theme-success)]">{indexedRoot ? indexedRoot.files : "0"}</div>
     </div>
     <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Engine Type</div>
@@ -74,7 +74,7 @@
     title="Native Code Intelligence"
     badgeText="Built-in Index · No External Server"
     badgeIcon={heroBadgeIcon}
-    description="Hybrid Tree-sitter WASM AST, SQLite FTS5, IBM Granite 97M embeddings, and MiniLM L-6 reranking in-process over the local Konoha database — no Python runtime or sidecar MCP server."
+    description="Hybrid Tree-sitter WASM AST, SQLite FTS5, IBM Granite 97M embeddings, and MiniLM L-6 reranking in-process over the local Konoha database, with no Python runtime or sidecar MCP server."
     stats={heroStats}
   />
 
@@ -114,7 +114,7 @@
           <span>Chunks</span>
         </div>
         <div class="text-3xl font-black theme-text tracking-tight mb-1">{indexedRoot.chunks}</div>
-        <div class="text-xs font-semibold theme-text-secondary">indexed {indexedRoot.indexed_at ?? "—"}</div>
+        <div class="text-xs font-semibold theme-text-secondary">indexed {indexedRoot.indexed_at ?? "pending"}</div>
       </div>
     </div>
   {/if}

@@ -3,7 +3,6 @@
   import { fly, fade } from 'svelte/transition';
   import { authState } from '#lib/state/authState.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
-  import { backgroundScene } from '#lib/shared/ui/SharedRasenganBackground.svelte';
   import {
     createChakraSpring,
     triggerSubmitShockwave,
@@ -154,7 +153,6 @@
     authPhase = 'charging';
     cardTilt.set({ x: 0, y: 0, scale: 1.015 });
     triggerSubmitShockwave(submitBtnEl);
-    backgroundScene.playImpact();
 
     const fractureTimer = setTimeout(() => {
       if (attempt === authAttempt && authPhase === 'charging') authPhase = 'fracture';
@@ -196,7 +194,7 @@
       const status = outcome.error?.status;
       if (status === 429) {
         const retryAfter = outcome.error?.data?.retry_after || '60';
-        errorMessage = `Too many attempts. Gateway cooling down — retry in ${retryAfter}s.`;
+        errorMessage = `Too many attempts. Gateway cooling down, retry in ${retryAfter}s.`;
         toast.warning(errorMessage);
       } else if (status === 0 || outcome.error?.errorId === 'err_offline') {
         errorMessage = 'Gateway server is unreachable or offline.';
@@ -248,7 +246,7 @@
 
 <!-- Atmosphere Tactile Soft-Clay Login Console (1:1 Design Parity with Dashboard) -->
 <div
-  class="relative min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 lg:p-10 overflow-hidden"
+  class="relative min-h-dvh w-full flex flex-col items-center justify-center p-4 sm:p-6 lg:p-10 overflow-hidden"
   style="background: transparent; color: var(--am-ink);"
 >
   <div
@@ -260,7 +258,7 @@
       <div
         role="region"
         aria-label="Konoha Console Authentication"
-        class="glass-card-3d grid grid-cols-1 lg:grid-cols-12 overflow-hidden backdrop-blur-md {shakeKey > 0 ? 'animate-anime-shake' : ''}"
+        class="glass-card-3d grid grid-cols-1 lg:grid-cols-12 overflow-hidden {shakeKey > 0 ? 'animate-anime-shake' : ''}"
         style="background-color: var(--am-glass-card-bg, var(--am-surface)); color: var(--am-ink);"
       >
         <!-- Left Atmosphere Clay Showcase Panel (matches Dashboard Shinobi Stage) -->
@@ -295,7 +293,7 @@
               onclick={cycleSentinel}
               title="Click to summon another Konoha sentinel"
               aria-label="Switch Konoha sentinel ({sentinel.name})"
-              class="group relative w-28 h-28 mb-3 flex items-center justify-center cursor-pointer focus:outline-none"
+              class="group relative w-28 h-28 mb-3 flex items-center justify-center cursor-pointer focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
             >
               <div
                 class="absolute inset-0 rounded-full p-[3px] ninja-chakra-orbit"
@@ -504,7 +502,7 @@
                   <button
                     type="button"
                     onclick={() => { showPassword = !showPassword; }}
-                    class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] cursor-pointer transition-colors hover-bg-muted focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)]"
+                    class="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 rounded-[8px] cursor-pointer transition-colors hover-bg-muted focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)]"
                     style="color: var(--am-ink-2);"
                     aria-label={showPassword ? 'Hide password' : 'Show password'}
                     aria-pressed={showPassword}
@@ -529,7 +527,7 @@
                 use:magneticHover={{ strength: 3, lift: 2 }}
                 type="submit"
                 disabled={isSubmitting}
-                class="btn-3d-primary w-full py-3.5 text-xs font-extrabold tracking-widest uppercase text-white cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus:outline-none focus:ring-2 focus:ring-[var(--theme-focus)] focus:ring-offset-2"
+                class="btn-3d-primary w-full py-3.5 text-xs font-extrabold tracking-widest uppercase text-white cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 focus-visible:ring-2 focus-visible:ring-[var(--theme-focus)] focus-visible:ring-offset-2"
               >
                 {#if isSubmitting}
                   <svg class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24" aria-hidden="true">

@@ -60,7 +60,7 @@
             type="text"
             bind:value={createName}
             placeholder="e.g. shinobi-coder"
-            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect focus:outline-hidden"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
           <p class="text-[11px] mt-1" style="color: var(--color-text-muted);">
@@ -75,7 +75,7 @@
             type="text"
             bind:value={createTitle}
             placeholder="e.g. Visual Ninja Specialist"
-            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect focus:outline-hidden"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
         </div>
@@ -87,7 +87,7 @@
             type="text"
             bind:value={createPurpose}
             placeholder="e.g. Specialized UI component generator"
-            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect focus:outline-hidden"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
         </div>
@@ -99,7 +99,7 @@
             rows="2"
             bind:value={createDescription}
             placeholder="Brief explanation of when to dispatch this subagent..."
-            class="w-full px-3 py-2 text-xs rounded-[3px] border focus:outline-hidden resize-y login-field-effect"
+            class="w-full px-3 py-2 text-xs rounded-[3px] border resize-y login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           ></textarea>
         </div>
@@ -111,7 +111,7 @@
             rows="3"
             bind:value={createInstructions}
             placeholder="Prompt and standard operating procedures for this agent..."
-            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border focus:outline-hidden resize-y login-field-effect"
+            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border resize-y login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           ></textarea>
         </div>
@@ -122,7 +122,7 @@
             <select
               id="create-ninja-model"
               bind:value={createModel}
-              class="w-full px-3 py-2 text-xs rounded-[3px] border focus:outline-hidden login-field-effect"
+              class="w-full px-3 py-2 text-xs rounded-[3px] border login-field-effect"
               style="background: var(--color-surface); color: var(--color-text);"
             >
               <option value="">⤺ Inherit (host client default)</option>
@@ -138,7 +138,7 @@
               type="text"
               bind:value={createModel}
               placeholder="Or custom model string..."
-              class="w-full px-3 py-1.5 text-xs font-mono rounded-[3px] border focus:outline-hidden login-field-effect"
+              class="w-full px-3 py-1.5 text-xs font-mono rounded-[3px] border login-field-effect"
               style="background: var(--color-surface); color: var(--color-text);"
             />
           </div>

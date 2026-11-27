@@ -96,7 +96,7 @@ function handleApiError(res, data, endpoint) {
   }
   if (res.status === 429) {
     const retryAfter = res.headers.get('Retry-After') || data?.retry_after || 'a few';
-    toast.warning(`Rate limit exceeded. Gateway cooling down — retry in ${retryAfter}s.`);
+    toast.warning(`Rate limit exceeded. Gateway cooling down, retry in ${retryAfter}s.`);
   }
   if (res.status >= 500) {
     toast.error(`Gateway error (${res.status}): ${errorMsg} [${errorId}]`);

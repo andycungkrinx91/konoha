@@ -1,37 +1,13 @@
-<script module lang="ts">
-  export const backgroundScene = {
-    instance: null as any,
-    playImpact() {
-      if (this.instance && typeof this.instance.playImpact === 'function') {
-        this.instance.playImpact();
-      }
-    },
-    triggerThemeSupernova(palette: string[], mode: string) {
-      if (this.instance && typeof this.instance.triggerThemeSupernova === 'function') {
-        this.instance.triggerThemeSupernova(palette, mode);
-      }
-    }
-  };
-  if (typeof window !== 'undefined') {
-    window.backgroundScene = backgroundScene;
-  }
-</script>
-
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Canvas } from '@threlte/core';
   import { themeState } from '#lib/state/themeState.svelte.ts';
   import { authState } from '#lib/state/authState.svelte.ts';
-  import ThrelteRasenganScene from '#lib/rasengan/ThrelteRasenganScene.svelte';
   import { createEmberFieldEngine, type EmberEngineHandle } from './EmberFieldCanvas.ts';
 
   let emberCanvasEl: HTMLCanvasElement | null = $state(null);
   let emberEngine: EmberEngineHandle | null = null;
   let reducedMotion = $state(false);
-  let mounted = $state(false);
-  let webglAvailable = $state(true);
 
-  const activePalette = $derived(themeState.currentRasengan);
   const activeMode = $derived(themeState.currentMode);
   const isDark = $derived(activeMode === 'dark');
   const isAuthenticated = $derived(authState.isAuthenticated);
@@ -45,23 +21,11 @@
     }
   });
 
-  function handleSceneReady(handle: any) {
-    backgroundScene.instance = handle;
-  }
-
   onMount(() => {
-    mounted = true;
     const mq = typeof window !== 'undefined' && window.matchMedia
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
     reducedMotion = Boolean(mq?.matches);
-
-    try {
-      const testCanvas = document.createElement('canvas');
-      webglAvailable = Boolean(testCanvas.getContext('webgl2') || testCanvas.getContext('webgl'));
-    } catch (_) {
-      webglAvailable = false;
-    }
 
     const onResizeEmbers = () => emberEngine?.resize();
 
@@ -91,14 +55,14 @@
         emberEngine.dispose();
         emberEngine = null;
       }
-      backgroundScene.instance = null;
     };
   });
 </script>
 
 <div
-  id="shared-rasengan-bg-root"
-  class="fixed inset-0 w-screen h-screen pointer-events-none z-0 overflow-hidden select-none"
+  id="kyubi-bg-root"
+  data-testid="kyubi-bg-root"
+  class="fixed inset-0 w-screen h-[100dvh] pointer-events-none z-0 overflow-hidden select-none"
   style="background-color: {!isAuthenticated && !isDark ? 'var(--bg-login, #ffffff)' : 'var(--am-canvas, var(--theme-bg))'};"
   aria-hidden="true"
 >
@@ -115,7 +79,7 @@
 
   <!-- Animated basal ground magma / fire horizon band -->
   <div
-    class="absolute inset-x-0 bottom-0 h-[30vh] z-0 pointer-events-none kyubi-ground-glow"
+    class="absolute inset-x-0 bottom-0 h-[30dvh] z-0 pointer-events-none kyubi-ground-glow"
     style="
       background: {isDark
         ? 'radial-gradient(ellipse 88% 70% at 62% 105%, rgba(255, 115, 29, 0.34) 0%, rgba(220, 38, 38, 0.14) 48%, transparent 78%)'
@@ -124,26 +88,6 @@
     "
     aria-hidden="true"
   ></div>
-
-  <!-- Declarative Threlte WebGL 3D Rasengan Canvas shared across login and console -->
-  {#if mounted && webglAvailable}
-    <div
-      class="absolute inset-0 w-full h-full block pointer-events-none z-0 transition-opacity duration-500"
-      style="opacity: {isAuthenticated ? (isDark ? 0.09 : 0.06) : (isDark ? 0.16 : 0.10)};"
-      data-testid="threlte-rasengan-canvas"
-      aria-hidden="true"
-    >
-      <Canvas dpr={1.5}>
-        <ThrelteRasenganScene
-          colors={activePalette}
-          mode={activeMode}
-          isPostLogin={isAuthenticated}
-          {reducedMotion}
-          onReady={handleSceneReady}
-        />
-      </Canvas>
-    </div>
-  {/if}
 
   <!-- Cinematic transparent 9-Tailed Fox Key Art shared across Login & Dashboard -->
   <div
@@ -159,8 +103,8 @@
       draggable="false"
       class="kyubi-fox-cinematic select-none pointer-events-none object-contain transition-all duration-700"
       style="
-        width: {isAuthenticated ? 'min(74vh, 720px)' : 'min(84vh, 840px)'};
-        height: {isAuthenticated ? 'min(74vh, 720px)' : 'min(84vh, 840px)'};
+        width: {isAuthenticated ? 'min(74dvh, 720px)' : 'min(84dvh, 840px)'};
+        height: {isAuthenticated ? 'min(74dvh, 720px)' : 'min(84dvh, 840px)'};
         max-width: {isAuthenticated ? '68vw' : '88vw'};
         transform: translate3d({isAuthenticated ? '4%' : '2%'}, 3%, 0);
         opacity: {isAuthenticated ? (isDark ? 0.44 : 0.28) : (isDark ? 0.68 : 0.46)};

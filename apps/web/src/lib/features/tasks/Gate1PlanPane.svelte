@@ -36,7 +36,7 @@
     <div class="min-w-0 flex-1 space-y-1.5">
       <h3
         class="font-display text-base sm:text-lg font-extrabold tracking-tight underline decoration-2 underline-offset-4 break-words [overflow-wrap:anywhere]"
-        style="color: var(--theme-grad-3, var(--theme-focus)); text-decoration-color: color-mix(in srgb, var(--theme-grad-3, var(--theme-focus)) 65%, transparent);"
+        style="color: var(--theme-focus); text-decoration-color: color-mix(in srgb, var(--theme-focus) 65%, transparent);"
         data-testid="gate1-plan-title"
       >
         Plan: {task?.description || task?.title || task?.id || 'Execution Plan'}

@@ -17,8 +17,8 @@
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">Overview</h3>
   <p class="text-sm leading-relaxed mb-4" style="color: var(--color-text-muted);">
     Konoha is a multi-client AI agent orchestrator ("Konoha MCP Orchestrator") that turns a single prompt into a governed
-    engineering workflow: exploration, planning, execution, review, and documentation — each phase owned by a
-    specialized agent, each delivery gated by mechanical quality checks.
+    engineering workflow: exploration, planning, execution, review, and documentation, with each phase owned by a
+    specialized agent and each delivery gated by mechanical quality checks.
   </p>
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
     <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
@@ -49,11 +49,11 @@
     {/if}
   </div>
   <p class="text-sm leading-relaxed mb-5" style="color: var(--color-text-muted);">
-    The main agent is an orchestrator only — it never implements directly. Work is delegated through MCP subagent
+    The main agent is an orchestrator only and never implements directly. Work is delegated through MCP subagent
     tools with structured task arguments, with workflow artifacts (<code class="text-xs font-mono px-1.5 py-0.5 rounded" style="background: var(--color-primary-glow); color: var(--color-primary);">status.json</code>,
     <code class="text-xs font-mono px-1.5 py-0.5 rounded" style="background: var(--color-primary-glow); color: var(--color-primary);">plan.md</code>,
     <code class="text-xs font-mono px-1.5 py-0.5 rounded" style="background: var(--color-primary-glow); color: var(--color-primary);">final_report.md</code>)
-    kept in an isolated task directory under <code class="text-xs font-mono">~/.konoha/tmp/</code> — never inside the project workspace.
+    kept in an isolated task directory under <code class="text-xs font-mono">~/.konoha/tmp/</code> rather than inside the project workspace.
   </p>
   <div class="space-y-3">
     {#each (liveAgents.length > 0 ? liveAgents : CANONICAL_AGENTS) as a}
@@ -75,7 +75,7 @@
   <h3 class="text-xl font-black tracking-tight mb-3" style="color: var(--color-text);">MCP Servers &amp; Tools</h3>
   <p class="text-sm leading-relaxed mb-5" style="color: var(--color-text-muted);">
     Every client is wired with two stdio MCP servers, plus code intelligence that runs inside the `konoha`
-    server over its own SQLite index. All file reads, code search, and skill lookups go through them —
+    server over its own SQLite index. All file reads, code search, and skill lookups go through them, so
     native shell tools are bypassed for bounded, token-efficient operations.
   </p>
   <div class="space-y-3">
@@ -106,8 +106,8 @@
     <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
       <p class="text-xs font-bold uppercase tracking-wider mb-2" style="color: var(--color-text-muted);">DoR Modes</p>
       <p class="text-xs leading-relaxed" style="color: var(--color-text-muted);">
-        <span class="font-mono font-bold" style="color: var(--color-primary);">advisory</span> — readiness is reported but does not block ·
-        <span class="font-mono font-bold" style="color: var(--color-primary);">enforced</span> — unready tasks are blocked with a remediation hint
+        <span class="font-mono font-bold" style="color: var(--color-primary);">advisory</span>: readiness is reported but does not block ·
+        <span class="font-mono font-bold" style="color: var(--color-primary);">enforced</span>: unready tasks are blocked with a remediation hint
       </p>
     </div>
     <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
@@ -126,16 +126,16 @@
   </p>
   <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
     <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
-      <p class="text-xs font-black mb-1" style="color: var(--color-primary);">Step 1 — aislop_scan</p>
+      <p class="text-xs font-black mb-1" style="color: var(--color-primary);">Step 1: aislop_scan</p>
       <p class="text-xs leading-relaxed" style="color: var(--color-text-muted);">Scoped scan on changed files only (never unscoped full-repo). Any diagnostic above zero severity blocks the review.</p>
     </div>
     <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
-      <p class="text-xs font-black mb-1" style="color: var(--color-primary);">Step 2 — anti-slop rules</p>
+      <p class="text-xs font-black mb-1" style="color: var(--color-primary);">Step 2: anti-slop rules</p>
       <p class="text-xs leading-relaxed" style="color: var(--color-text-muted);">The vendored anti-slop skill review (code, UI, copywriting, human, layout filters) loaded via konoha.get_skill.</p>
     </div>
   </div>
   <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
-    <p class="text-xs font-black mb-2" style="color: var(--color-text);">On FAIL — Kage → Anbu/Jonin remediation loop</p>
+    <p class="text-xs font-black mb-2" style="color: var(--color-text);">On FAIL: Kage → Anbu/Jonin remediation loop</p>
     <p class="text-xs leading-relaxed" style="color: var(--color-text-muted);">
       Findings are converted into concrete fix tasks delegated to <strong>anbu</strong> (or <strong>jonin</strong> for UI findings), re-scanned from scratch after every fix, bounded by a 7-cycle circuit breaker.
     </p>
@@ -218,7 +218,7 @@
     {#each CLI_COMMANDS as item}
       <div class="rounded-xl border px-4 py-3" style="border-color: var(--color-border);">
         <span class="font-bold" style="color: var(--color-primary);">{item.cmd}</span>
-        <span style="color: var(--color-text-muted);"> — {item.desc}</span>
+        <span style="color: var(--color-text-muted);"> - {item.desc}</span>
       </div>
     {/each}
   </div>

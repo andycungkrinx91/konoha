@@ -214,20 +214,8 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     // Click "Sharingan Royal Indigo"
     await page.getByText("Sharingan Royal Indigo").click();
 
-    // Verify 3D transition state in backgroundScene
-    const transitionState = await page.evaluate(() => {
-      const inst = window.backgroundScene?.instance;
-      return {
-        isTransitioning: inst?.isThemeTransitioning,
-        supernovaVisible: inst?.supernovaGroup?.visible
-      };
-    });
-    expect(transitionState.isTransitioning).toBe(true);
-
-    // Wait 1.1s for transition to complete
-    await page.waitForTimeout(1100);
-
-    // Verify theme was applied to document element
+    // Verify theme was applied immediately without heavy background WebGL canvas
+    await expect(page.locator('#shared-rasengan-bg-root')).toHaveCount(0);
     const dataTheme = await page.evaluate(() => document.documentElement.getAttribute('data-theme'));
     expect(dataTheme).toBe('sharingan');
 
@@ -259,14 +247,14 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("Footer attribution displays 'Created by Andy Setiyawan' with verified LinkedIn link under Listen on 127.0.0.1:1404", async ({ page }) => {
+  test("Footer attribution displays 'Created by Andy Setiyawan' with verified LinkedIn link under 127.0.0.1:1404", async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', err => pageErrors.push(err.message));
 
     await page.goto("http://127.0.0.1:4173/dashboard");
 
-    // Verify footer status block exists with Listen on 127.0.0.1:1404
-    const statusFooter = page.locator("aside").locator("text=Listen on 127.0.0.1:1404");
+    // Verify footer status block exists with 127.0.0.1:1404
+    const statusFooter = page.locator("aside").locator("text=127.0.0.1:1404");
     await expect(statusFooter).toBeVisible();
 
     // Verify Localhost is removed

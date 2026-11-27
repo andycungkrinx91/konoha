@@ -83,7 +83,7 @@
             </td>
             <td class="py-2.5 px-3 text-right font-mono" style="color: var(--color-text-muted);">{formatDuration(node.duration_ms)}</td>
             <td class="py-2.5 px-3 text-right font-mono">{(node.call_count || 0).toLocaleString()}</td>
-            <td class="py-2.5 px-3 text-right font-mono font-bold" style="color: var(--theme-grad-1);">{(node.tokens_saved || 0).toLocaleString()}</td>
+            <td class="py-2.5 px-3 text-right font-mono font-bold" style="color: var(--theme-focus);">{(node.tokens_saved || 0).toLocaleString()}</td>
             <td class="py-2.5 px-3 text-right font-mono" style="color: var(--color-text-muted);">{formatRelativeTime(node.last_active_at)}</td>
           </tr>
         {/each}

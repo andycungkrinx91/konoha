@@ -444,12 +444,6 @@ export function createThemeState() {
   };
 }
 
-export function getRasenganTokens(themeId, mode = 'light') {
-  const found = THEMES.find(t => t.id === themeId) || THEMES[0];
-  const isDark = mode === 'dark';
-  return found.rasengan ? (isDark ? found.rasengan.dark : found.rasengan.light) : [found.color, found.accent, found.color, found.accent];
-}
-
 export const themeState = createThemeState();
 
 if (typeof window !== 'undefined') {

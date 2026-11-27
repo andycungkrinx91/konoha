@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { themeState, groupThemes, THEME_CATEGORIES, getRasenganTokens } from '#lib/state/themeState.svelte.ts';
+  import { themeState, groupThemes, THEME_CATEGORIES } from '#lib/state/themeState.svelte.ts';
   import { useScrollLock } from '#lib/scrollLock.svelte.ts';
-  import { backgroundScene } from '#lib/shared/ui/SharedRasenganBackground.svelte';
 
   const MODES = [
     {
@@ -82,15 +81,7 @@
 
   function selectTheme(id) {
     closeModal();
-
-    // Read selected theme gradient tokens
     const mode = themeState.currentMode;
-    const targetPalette = getRasenganTokens(id, mode);
-
-    // Trigger supernova animation
-    backgroundScene.triggerThemeSupernova(targetPalette, mode);
-
-    // Apply new theme tokens to page
     themeState.applyTheme(id, mode);
     announce(`Theme changed to ${themeState.themes.find(t => t.id === id)?.name || id}`);
   }
@@ -210,7 +201,7 @@
     type="button"
     onclick={toggleModal}
     class="btn-3d w-12 h-12 rounded-[16px] flex items-center justify-center cursor-pointer group"
-    title="Switch Theme ({activeTheme?.name || themeState.currentTheme}) — Rasengan Theme Selector"
+    title="Switch Theme ({activeTheme?.name || themeState.currentTheme}) - Theme Selector"
     aria-label="Toggle Theme Selection Modal"
     aria-haspopup="dialog"
     aria-expanded={isModalOpen}
@@ -331,7 +322,7 @@
             type="search"
             bind:value={searchQuery}
             placeholder="Search 10 palettes (Byakugan, Hokage, Emerald)..."
-            class="w-full pl-8 pr-7 py-1.5 rounded-[4px] text-xs border theme-bg-surface theme-border theme-text placeholder:theme-text-secondary focus:outline-none focus:ring-1 focus:ring-[var(--theme-focus)]"
+            class="w-full pl-8 pr-7 py-1.5 rounded-[4px] text-xs border theme-bg-surface theme-border theme-text placeholder:theme-text-secondary focus-visible:ring-1 focus-visible:ring-[var(--theme-focus)]"
             aria-label="Search theme palettes"
           />
           {#if searchQuery}

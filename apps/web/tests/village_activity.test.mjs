@@ -71,6 +71,18 @@ const {
   path.join(SRC_ROOT, 'lib/features/activity/villageDynamics.ts')
 );
 
+const {
+  CROSSFADE_SEC,
+  evaluateCourtyardPatrol,
+  stepSpriteCrossfades,
+  resolveCrossfadeOpacities,
+  stepSmoothCamera,
+  computeCursorZoomTarget,
+  buildSpiderAgentMotionStates
+} = await import(
+  path.join(SRC_ROOT, 'lib/features/activity/villageSmoothMotion.ts')
+);
+
 const WEBP_RIFF = [0x52, 0x49, 0x46, 0x46];
 
 // 1. All 9 ninjas have front, q34, work, and vfx WebP files with real RIFF headers
@@ -429,21 +441,84 @@ assert.equal(camTarget.zoom, FOCUS_ZOOM_LEVEL);
 assert.ok(camTarget.panX > 0 && camTarget.panY > 0, 'Focusing north-west station must pan camera smoothly toward it');
 assert.deepEqual(computeNodeCameraTarget(null), { zoom: 1, panX: 0, panY: 0 });
 
-// 9. Structural verification of fullscreen night mission village, anti-slop cleanup & living ninja animations
+// 9. Smooth 60fps courtyard patrol, sprite cross-fading, damped camera & 2D Konoha dojo-office architecture
+assert.equal(CROSSFADE_SEC, 0.22);
+const patrolWalk = evaluateCourtyardPatrol({ slug: 'kage', timeSec: 1.8, working: false, reducedMotion: false });
+const patrolWork = evaluateCourtyardPatrol({ slug: 'jonin', timeSec: 1.2, working: true, reducedMotion: false });
+const patrolReduced = evaluateCourtyardPatrol({ slug: 'jonin', timeSec: 1.2, working: true, reducedMotion: true });
+assert.ok(Number.isFinite(patrolWalk.offsetX) && Number.isFinite(patrolWalk.turnScaleX));
+assert.equal(patrolWork.poseKey, 'work');
+assert.deepEqual(
+  { x: patrolReduced.offsetX, y: patrolReduced.offsetY, pose: patrolReduced.poseKey },
+  { x: 0, y: 0, pose: 'work' }
+);
+const invalidPatrol = evaluateCourtyardPatrol({ slug: '', timeSec: Number.NaN, working: false, reducedMotion: false });
+assert.ok(Number.isFinite(invalidPatrol.offsetX) && Number.isFinite(invalidPatrol.offsetY), 'NaN time must resolve safely');
+
+let xf = stepSpriteCrossfades({}, { 'agent:sannin': '/ninjas/01_sannin_front.webp' }, 0.016, false);
+xf = stepSpriteCrossfades(xf, { 'agent:sannin': '/ninjas/01_sannin_work.webp' }, 0.05, false);
+const midBlend = resolveCrossfadeOpacities(xf['agent:sannin'], '/ninjas/01_sannin_front.webp');
+assert.equal(midBlend.prevHref, '/ninjas/01_sannin_front.webp');
+assert.equal(midBlend.currHref, '/ninjas/01_sannin_work.webp');
+assert.ok(midBlend.prevOpacity > 0 && midBlend.currOpacity > 0 && midBlend.currOpacity < 1, 'Sprite transition must cross-fade smoothly');
+xf = stepSpriteCrossfades(xf, { 'agent:sannin': '/ninjas/01_sannin_work.webp' }, 0.25, true);
+assert.equal(resolveCrossfadeOpacities(xf['agent:sannin'], '').prevOpacity, 0, 'Reduced motion cross-fade must complete immediately');
+
+const camMid = stepSmoothCamera({ zoom: 1, panX: 0, panY: 0 }, { zoom: 1.65, panX: 120, panY: -80 }, 0.05, false);
+assert.ok(camMid.zoom > 1 && camMid.zoom < 1.65, 'Damped camera must interpolate smoothly toward target');
+const camReduced = stepSmoothCamera({ zoom: 1, panX: 0, panY: 0 }, { zoom: 1.65, panX: 120, panY: -80 }, 0.05, true);
+assert.equal(camReduced.zoom, 1.65, 'Reduced motion camera must snap cleanly');
+const wheelZoom = computeCursorZoomTarget({
+  clientX: 400,
+  clientY: 220,
+  rect: { left: 0, top: 0, width: 1280, height: 760 },
+  currentZoom: 1,
+  currentPanX: 0,
+  currentPanY: 0,
+  deltaY: -120
+});
+assert.ok(wheelZoom.zoom > 1 && Number.isFinite(wheelZoom.panX) && Number.isFinite(wheelZoom.panY));
+const fallbackZoom = computeCursorZoomTarget({
+  clientX: Number.NaN,
+  clientY: Number.NaN,
+  rect: null,
+  currentZoom: 1,
+  currentPanX: 0,
+  currentPanY: 0,
+  deltaY: -120
+});
+assert.ok(fallbackZoom.zoom > 1 && fallbackZoom.panX === 0 && fallbackZoom.panY === 0, 'Null rect / NaN pointer must fall back safely');
+
+const motionFrames = buildSpiderAgentMotionStates({
+  visibleNodes: layout.nodes,
+  villageTime: 1.5,
+  villageMotionMode: 'auto',
+  spiderFlipped: false,
+  reducedMotion: false,
+  activeDash: null
+});
+assert.ok(motionFrames['agent:sannin'] && motionFrames['agent:jonin']);
+
+// 10. Structural verification of fullscreen night mission village, anti-slop cleanup & living ninja animations
 const modalSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/SpiderFullscreenModal.svelte'), 'utf8');
 const summarySrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/SpiderSummaryStrip.svelte'), 'utf8');
 const backdropSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/VillageBackdropSvg.svelte'), 'utf8');
+const districtSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/VillageDistrictBuildings.svelte'), 'utf8');
+const petalSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/VillagePetalCanvas.svelte'), 'utf8');
 const dashSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/Dashboard.svelte'), 'utf8');
 const activitySrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AgentActivity.svelte'), 'utf8');
 const layoutSrc = fs.readFileSync(path.join(SRC_ROOT, 'routes/+layout.svelte'), 'utf8');
 const heroSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/ui/PageHero.svelte'), 'utf8');
 assert.ok(modalSrc.includes('portalToBody') && modalSrc.includes('w-[100vw]') && modalSrc.includes('h-[100dvh]') && modalSrc.includes('overflow-clip'), 'Fullscreen modal must portal to body and cover 100vw/100vh without scrollbars');
-assert.ok(modalSrc.includes('village-night-vignette') && modalSrc.includes('fullscreen-detail-card') && modalSrc.includes('fullscreen-clean-counters'), 'Fullscreen modal must include dark edge vignette, slide-in detail card & clean counters');
+assert.ok(modalSrc.includes('themeState') && !modalSrc.includes('nightMode={true}') && !modalSrc.includes('#050811'), 'Fullscreen modal must follow chosen theme appearance instead of forcing dark mode');
+assert.ok(modalSrc.includes('village-night-vignette') && modalSrc.includes('fullscreen-detail-card') && modalSrc.includes('fullscreen-clean-counters'), 'Fullscreen modal must include theme edge vignette, slide-in detail card & clean counters');
 assert.ok(!modalSrc.includes('animate-ping') && !modalSrc.includes('rounded-full'), 'Fullscreen header must have zero pulsing/colored status dots');
 assert.ok(!summarySrc.includes('animate-ping') && !summarySrc.includes('rounded-full') && summarySrc.includes('Ninjas:') && summarySrc.includes('Weapons:') && summarySrc.includes('Clients:') && summarySrc.includes('Saved:'), 'Summary strip must render clean Ninjas/Weapons/Clients/Saved counters with zero dots');
 assert.ok(!dashSrc.includes('Pulse Active') && !dashSrc.includes('telemetry-lamp-beacon') && !dashSrc.includes('>LIVE<') && !activitySrc.includes('Live SSE'), 'Overview and Activity must remove debug LIVE/Live SSE/Pulse Active slop');
 assert.ok(!layoutSrc.includes('w-1.5 h-1.5 rounded-full') && !layoutSrc.includes('w-2 h-2 rounded-full') && !heroSrc.includes('w-1.5 h-1.5 rounded-full'), 'Shared layout and PageHero must have zero decorative title dots');
-assert.ok(backdropSrc.includes('village-depth-fog') && backdropSrc.includes('desk-soft-shadow') && backdropSrc.includes('data-village-tree-sway') && backdropSrc.includes('data-village-lamp') && backdropSrc.includes('ambient-particles'), 'VillageBackdropSvg must render depth fog, soft desk shadows, tree sway, lamp flicker & ambient particles');
-assert.ok(canvasSrc.includes('working-ring-') && canvasSrc.includes('working-foot-dust-') && canvasSrc.includes('village-dash-trail') && canvasSrc.includes('landing-dust-puff') && canvasSrc.includes('data-ninja-blink-cycle="5s"') && canvasSrc.includes('token-burst-layer') && canvasSrc.includes('data-nameplate-glow') && canvasSrc.includes('village-ground-surface'), 'SpiderCanvas must render working ring, circling foot dust, yellow dash trail, landing dust puff, 5s blink, token bursts, hover glow & ground surface');
+assert.ok(backdropSrc.includes('village-depth-fog') && backdropSrc.includes('desk-soft-shadow') && backdropSrc.includes('data-village-tree-sway') && backdropSrc.includes('data-village-lamp') && backdropSrc.includes('ambient-particles') && backdropSrc.includes('VillageDistrictBuildings'), 'VillageBackdropSvg must render depth fog, soft desk shadows, tree sway, lamp flicker, ambient particles & dojo-office districts');
+assert.ok(districtSrc.includes('konoha-2d-districts') && districtSrc.includes('konoha-southern-river'), 'VillageDistrictBuildings must render Konoha dojo-office buildings & river');
+assert.ok(petalSrc.includes('village-petal-canvas') && petalSrc.includes('reducedMotion'), 'VillagePetalCanvas must render sakura petals & fireflies with reducedMotion guard');
+assert.ok(canvasSrc.includes('working-ring-') && canvasSrc.includes('working-foot-dust-') && canvasSrc.includes('village-dash-trail') && canvasSrc.includes('landing-dust-puff') && canvasSrc.includes('data-ninja-blink-cycle="5s"') && canvasSrc.includes('token-burst-layer') && canvasSrc.includes('data-nameplate-glow') && canvasSrc.includes('village-ground-surface') && canvasSrc.includes('VillagePetalCanvas'), 'SpiderCanvas must render working ring, circling foot dust, yellow dash trail, landing dust puff, 5s blink, token bursts, hover glow, ground surface & petal atmosphere');
 
 console.log('✅ village_activity: 9x4=36 2D WebP sprites, strict live contract, SSE coalescing, anti-slop cleanup & living ninja dynamics clean');

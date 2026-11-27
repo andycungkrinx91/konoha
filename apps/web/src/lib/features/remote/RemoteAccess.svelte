@@ -316,7 +316,7 @@
               type={showToken ? "text" : "password"}
               bind:value={tgTokenInput}
               placeholder="e.g. 123456789:AAExampleBotTokenPlaceholder"
-              class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border pr-16 login-field-effect focus:outline-hidden transition-colors"
+              class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border pr-16 login-field-effect transition-colors"
               style="background: var(--color-surface); color: var(--color-text);"
             />
             <button
@@ -339,7 +339,7 @@
             type="text"
             bind:value={tgChatIdInput}
             placeholder="e.g. 123456789"
-            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect focus:outline-hidden transition-colors"
+            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect transition-colors"
             style="background: var(--color-surface); color: var(--color-text);"
           />
           <p class="text-[11px] font-medium mt-1" style="color: var(--color-text-muted);">
@@ -403,7 +403,7 @@
         type="text"
         bind:value={newPromptText}
         placeholder="Type a prompt to queue for your workstation (e.g. run unit tests and fix lints)..."
-        class="flex-1 px-3.5 py-2.5 text-xs rounded-[3px] border login-field-effect focus:outline-hidden transition-colors"
+        class="flex-1 px-3.5 py-2.5 text-xs rounded-[3px] border login-field-effect transition-colors"
         style="background: var(--color-surface); color: var(--color-text);"
         onkeydown={(e) => { if (e.key === "Enter") submitQueuePrompt(); }}
       />
@@ -510,7 +510,7 @@
             type="text"
             bind:value={whNameInput}
             placeholder="e.g. Discord Village Alerts or CI/CD Pipeline"
-            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect focus:outline-hidden"
+            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
         </div>
@@ -521,7 +521,7 @@
             type="url"
             bind:value={whUrlInput}
             placeholder="https://example.com/api/webhook or Discord/Slack URL"
-            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect focus:outline-hidden"
+            class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect"
             style="background: var(--color-surface); color: var(--color-text);"
           />
         </div>
@@ -533,7 +533,7 @@
           <select
             id="wh-auth-type"
             bind:value={whAuthType}
-            class="w-full px-3 py-2 text-xs font-bold rounded-[3px] border focus:outline-hidden cursor-pointer"
+            class="w-full px-3 py-2 text-xs font-bold rounded-[3px] border cursor-pointer"
             style="background: var(--color-surface); color: var(--color-text);"
           >
             <option value="none">No Auth (Public / Webhook URL)</option>
@@ -554,7 +554,7 @@
               type="password"
               bind:value={whTokenInput}
               placeholder="Enter secret token or key"
-              class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect focus:outline-hidden"
+              class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect"
               style="background: var(--color-surface); color: var(--color-text);"
             />
           </div>
@@ -568,7 +568,7 @@
               type="text"
               bind:value={whCustomHeader}
               placeholder="e.g. X-Webhook-Secret"
-              class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect focus:outline-hidden"
+              class="w-full px-3 py-2 text-xs font-mono rounded-[3px] border login-field-effect"
               style="background: var(--color-surface); color: var(--color-text);"
             />
           </div>

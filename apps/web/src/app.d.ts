@@ -13,7 +13,6 @@ declare global {
     toast?: unknown;
     confirmModal?: unknown;
     formDialogModal?: unknown;
-    backgroundScene?: unknown;
     __themeState?: unknown;
   }
 }
