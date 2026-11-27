@@ -1,10 +1,34 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
 
-  let status = $state(null);
+  interface CodeRoot {
+    status?: string;
+    files?: number;
+    path?: string;
+    [key: string]: any;
+  }
+
+  interface CodeStatusResponse {
+    roots?: CodeRoot[];
+    fts_available?: boolean;
+    semantic_enabled?: boolean;
+    [key: string]: any;
+  }
+
+  interface CodeSearchResponse {
+    total?: number;
+    semantic_applied?: boolean;
+    reranked?: boolean;
+    degraded?: boolean;
+    hits?: Record<string, any>[];
+    [key: string]: any;
+  }
+
+  let status = $state<CodeStatusResponse | null>(null);
   let loading = $state(true);
   let error = $state("");
 
@@ -12,7 +36,7 @@
   let searchLimit = $state(5);
   let searchFilter = $state("all");
   let isSearching = $state(false);
-  let searchResults = $state(null);
+  let searchResults = $state<CodeSearchResponse | null>(null);
   let searchError = $state("");
 
   async function loadStatus() {
@@ -20,14 +44,14 @@
     error = "";
     try {
       status = await api.get("/api/v1/code/status");
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
   }
 
-  async function executeSearch(e) {
+  async function executeSearch(e?: SubmitEvent) {
     if (e) e.preventDefault();
     if (!searchQuery.trim()) return;
     isSearching = true;
@@ -39,9 +63,10 @@
         limit: searchLimit,
         filter: searchFilter
       });
-    } catch (err) {
-      searchError = err.message;
-      toast.error("Search failed: " + err.message);
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err);
+      searchError = msg;
+      toast.error("Search failed: " + msg);
     } finally {
       isSearching = false;
     }

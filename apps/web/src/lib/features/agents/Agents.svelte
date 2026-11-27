@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api, apiRequest } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
@@ -9,10 +10,21 @@
   import { getNinjaBySlug } from "#lib/shared/ui/ninjaRoster.ts";
   import CreateAgentModal from "./CreateAgentModal.svelte";
 
-  let agents = $state([]);
-  let allSkills = $state([]);
-  let bridgeModels = $state([]);
-  let nineRouterStatus = $state(null);
+  interface NinjaAgentItem {
+    name: string;
+    title?: string;
+    purpose?: string;
+    description?: string;
+    instructions?: string;
+    model?: string;
+    skills?: string[];
+    [key: string]: any;
+  }
+
+  let agents = $state<NinjaAgentItem[]>([]);
+  let allSkills = $state<string[]>([]);
+  let bridgeModels = $state<Record<string, any>[]>([]);
+  let nineRouterStatus = $state<Record<string, any> | null>(null);
   let loading = $state(true);
   let error = $state("");
 
@@ -23,7 +35,7 @@
   );
   let otherModels = $derived(bridgeModels.filter(m => m.bridge !== '9router' && m.source !== '9router'));
 
-  const rankIcons = {
+  const rankIcons: Record<string, string> = {
     sannin: "M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z",
     kage: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z",
     jonin: "M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01",
@@ -47,7 +59,7 @@
     'yamanaka'
   ]);
 
-  function isOfficialAgent(name) {
+  function isOfficialAgent(name: string): boolean {
     if (!name) return false;
     const clean = String(name).toLowerCase().replace(/^(mcp_|_mcp_|mcp-)/, '');
     return OFFICIAL_AGENTS.has(clean);
@@ -67,7 +79,7 @@
     "i-have-adhd"
   ];
 
-  function getSkillsForAgent(agent) {
+  function getSkillsForAgent(agent: NinjaAgentItem): string[] {
     const activeList = agent.skills || [];
     const activeSet = new Set(activeList);
     const result = [...activeList];
@@ -85,9 +97,10 @@
     try {
       const skillsPromise = api.get("/api/v1/skills?limit=1000").catch(() => null);
       const modelsPromise = api.get("/api/v1/bridges/models").catch(() => null);
-      agents = await api.get("/api/v1/agents");
+      const loadedAgents: NinjaAgentItem[] = await api.get("/api/v1/agents");
+      agents = loadedAgents;
       const baseSet = new Set(OFFICIAL_SKILLS);
-      (agents || []).forEach(a => {
+      (loadedAgents || []).forEach(a => {
         (a.skills || []).forEach(s => baseSet.add(s));
       });
       allSkills = Array.from(baseSet).sort();
@@ -109,14 +122,14 @@
         bridgeModels = [];
         nineRouterStatus = null;
       }
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
   }
 
-  async function toggleSkill(agent, skillName, currentChecked) {
+  async function toggleSkill(agent: NinjaAgentItem, skillName: string, currentChecked: boolean | undefined) {
     const targetState = !currentChecked;
     try {
       await api.patch(
@@ -130,12 +143,12 @@
         agent.skills = agent.skills.filter(s => s !== skillName);
       }
       agents = [...agents];
-    } catch (err) {
-      toast.error("Toggle failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Toggle failed: " + getErrorMessage(err));
     }
   }
 
-  async function setAgentModel(agent, modelId) {
+  async function setAgentModel(agent: NinjaAgentItem, modelId: string) {
     const target = modelId === "" ? null : modelId;
     try {
       await api.patch(
@@ -149,14 +162,14 @@
       }
       agents = [...agents];
       toast.success(`Model updated for @${agent.name}`);
-    } catch (err) {
-      toast.error("Model assignment failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Model assignment failed: " + getErrorMessage(err));
     }
   }
 
-  let customModelInputs = $state({});
+  let customModelInputs = $state<Record<string, string>>({});
 
-  async function applyCustomModel(agent) {
+  async function applyCustomModel(agent: NinjaAgentItem) {
     const val = (customModelInputs[agent.name] || "").trim();
     await setAgentModel(agent, val);
   }
@@ -171,7 +184,7 @@
   let createSubmitting = $state(false);
 
   let showEditModal = $state(false);
-  let editAgentTarget = $state(null);
+  let editAgentTarget = $state<NinjaAgentItem | null>(null);
   let editTitle = $state("");
   let editPurpose = $state("");
   let editDescription = $state("");
@@ -189,7 +202,7 @@
     showCreateModal = true;
   }
 
-  function openEditModal(agent) {
+  function openEditModal(agent: NinjaAgentItem) {
     if (isOfficialAgent(agent.name)) {
       toast.info(`Subagent "@${agent.name}" is a protected official Konoha ninja agent. Core attributes are immutable. You can toggle models and skills directly on the card.`);
       return;
@@ -221,8 +234,8 @@
       toast.success(`Custom subagent "@${createName.trim()}" has been created.`);
       showCreateModal = false;
       await loadData();
-    } catch (err) {
-      toast.error("Creation failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Creation failed: " + getErrorMessage(err));
     } finally {
       createSubmitting = false;
     }
@@ -242,14 +255,14 @@
       toast.success(`Custom subagent "@${editAgentTarget.name}" updated successfully.`);
       showEditModal = false;
       await loadData();
-    } catch (err) {
-      toast.error("Update failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Update failed: " + getErrorMessage(err));
     } finally {
       editSubmitting = false;
     }
   }
 
-  async function deleteCustomAgent(name) {
+  async function deleteCustomAgent(name: string) {
     if (isOfficialAgent(name)) {
       toast.warning(`Subagent "@${name}" is a protected official Konoha ninja agent and cannot be deleted.`);
       return;
@@ -268,8 +281,8 @@
       await api.delete(`/api/v1/agents/${encodeURIComponent(name)}`);
       toast.success(`Custom agent "@${name}" has been deleted.`);
       await loadData();
-    } catch (err) {
-      toast.error("Deletion failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Deletion failed: " + getErrorMessage(err));
     }
   }
 

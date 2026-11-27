@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getErrorMessage } from '#lib/api.ts';
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
 
   let loading = $state(true);
   let installing = $state(false);
-  let statusData = $state(null);
-  let installLogs = $state([]);
+  let statusData = $state<Record<string, any> | null>(null);
+  let installLogs = $state<string[]>([]);
   let showLogModal = $state(false);
 
   async function loadStatus() {
@@ -15,8 +16,8 @@
     try {
       const data = await apiRequest('/api/v1/3d/setup/status');
       statusData = data;
-    } catch (err) {
-      toast.error('Failed to load 3D setup status: ' + (err.message || err));
+    } catch (err: unknown) {
+      toast.error('Failed to load 3D setup status: ' + getErrorMessage(err, String(err)));
     } finally {
       loading = false;
     }
@@ -38,9 +39,10 @@
       }
       toast.success('3D Toolchain installation verified successfully!');
       await loadStatus();
-    } catch (err) {
-      installLogs = [...installLogs, `ERROR: ${err.message || err}`];
-      toast.error('Installation failed: ' + (err.message || err));
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, String(err));
+      installLogs = [...installLogs, `ERROR: ${msg}`];
+      toast.error('Installation failed: ' + msg);
     } finally {
       installing = false;
     }
@@ -58,8 +60,8 @@
         toast.warning(res.session?.reason || 'Could not launch Blender GUI');
       }
       await loadStatus();
-    } catch (err) {
-      toast.error('Failed to launch Blender: ' + (err.message || err));
+    } catch (err: unknown) {
+      toast.error('Failed to launch Blender: ' + getErrorMessage(err, String(err)));
     }
   }
 
@@ -71,8 +73,8 @@
       });
       toast.success('Live Blender session closed cleanly.');
       await loadStatus();
-    } catch (err) {
-      toast.error('Failed to close Blender session: ' + (err.message || err));
+    } catch (err: unknown) {
+      toast.error('Failed to close Blender session: ' + getErrorMessage(err, String(err)));
     }
   }
 

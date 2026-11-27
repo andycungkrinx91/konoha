@@ -42,7 +42,7 @@ function createAuthState() {
 
   // Resolves with the server-confirmed result; `deferCommit` lets the caller
   // finish its animation timeline before committing state.
-  async function login(password, deferCommit = false) {
+  async function login(password: string, deferCommit = false) {
     const data = await apiLogin(password);
     if (!deferCommit) {
       commitLogin(data);
@@ -50,7 +50,7 @@ function createAuthState() {
     return data;
   }
 
-  function commitLogin(data) {
+  function commitLogin(data: Record<string, unknown> | null | undefined) {
     if (!data || typeof data !== 'object') return;
     isAuthenticated = true;
     isBootstrap = Boolean(data.is_bootstrap);
@@ -69,7 +69,7 @@ function createAuthState() {
     return result;
   }
 
-  async function setupInitialPassword(newPassword, confirmPassword) {
+  async function setupInitialPassword(newPassword: string, confirmPassword: string) {
     const result = await apiSetupInitialPassword(newPassword, confirmPassword);
     if (result && result.ok) {
       resetSession();
@@ -78,7 +78,7 @@ function createAuthState() {
     return result;
   }
 
-  async function resetPassword(currentPassword) {
+  async function resetPassword(currentPassword: string) {
     const result = await apiResetPassword(currentPassword);
     if (result && result.ok) {
       resetSession();

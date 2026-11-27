@@ -56,7 +56,7 @@ async function runTests() {
     assert.ok(KONOHA_COMMAND_BODY.includes('awaiting_human'), 'KONOHA_COMMAND_BODY must pause on awaiting_human');
     assert.ok(KONOHA_COMMAND_BODY.includes('picker.tool') && KONOHA_COMMAND_BODY.includes('choice'), 'KONOHA_COMMAND_BODY must instruct picker rendering and sannin verdict submission');
 
-    const reminderSrc = fs.readFileSync(path.join(REPO, 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'), 'utf8');
+    const reminderSrc = fs.readFileSync(path.join(REPO, 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.ts'), 'utf8');
     assert.ok(reminderSrc.includes('awaiting_human') && reminderSrc.includes('picker'), 'workflow_reminder must reinforce HITL picker stopping');
     const promptHookSrc = fs.readFileSync(path.join(REPO, 'src', 'prompt_hook.ts'), 'utf8');
     assert.ok(promptHookSrc.includes('awaiting_human'), 'SELF_NUDGE in prompt_hook must reinforce HITL picker stopping');

@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getErrorMessage } from '#lib/api.ts';
   import { konohaApi } from '#lib/shared/api/index.ts';
+  import type { SystemMetricsResponse } from '#lib/shared/api/contracts.ts';
   import AgentActivity from './AgentActivity.svelte';
   import SystemTelemetryGrid from '#lib/features/dashboard/SystemTelemetryGrid.svelte';
   import SystemGaugesGrid from '#lib/features/dashboard/SystemGaugesGrid.svelte';
@@ -9,14 +11,14 @@
   import { NinjaLoader, NinjaSquadBar } from '#lib/shared/ui/index.ts';
   import { motionReveal, magneticHover } from '#lib/shared/motion/index.ts';
 
-  let metrics = $state(null);
+  let metrics = $state<SystemMetricsResponse | null>(null);
   let loading = $state(true);
   let error = $state('');
-  let lastUpdated = $state(null);
+  let lastUpdated = $state<Date | null>(null);
 
-  let cpuHistory = $state([]);
-  let procCpuHistory = $state([]);
-  let memHistory = $state([]);
+  let cpuHistory = $state<number[]>([]);
+  let procCpuHistory = $state<number[]>([]);
+  let memHistory = $state<number[]>([]);
   let activeLens = $state('all');
 
   const LENSES = [
@@ -42,8 +44,8 @@
       cpuHistory = pushSample(cpuHistory, data.system?.cpu?.system_pct ?? 0);
       procCpuHistory = pushSample(procCpuHistory, data.system?.cpu?.process_pct ?? 0);
       memHistory = pushSample(memHistory, data.system?.memory?.used_pct ?? 0);
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
@@ -216,13 +218,13 @@
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
             <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-focus);">
-              CPU {metrics.system.cpu.system_pct ?? 0}%
+              CPU {metrics.system?.cpu?.system_pct ?? 0}%
             </span>
             <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-link);">
-              RAM {metrics.system.memory.used_pct}%
+              RAM {metrics.system?.memory?.used_pct ?? 0}%
             </span>
             <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-success);">
-              Proc {metrics.system.cpu.process_pct ?? 0}%
+              Proc {metrics.system?.cpu?.process_pct ?? 0}%
             </span>
           </div>
         </div>
@@ -234,7 +236,7 @@
         <SystemGaugesGrid {metrics} {rootDisk} />
       </div>
       <div use:motionReveal={{ y: 16, duration: 440, delay: 80 }}>
-        <KonohaMetricsGrid features={metrics.features} />
+        <KonohaMetricsGrid features={metrics.features || {}} />
       </div>
     {/if}
 

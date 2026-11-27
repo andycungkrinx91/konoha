@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getErrorMessage } from '#lib/api.ts';
   import { authState } from '#lib/state/authState.svelte.ts';
   import PasswordChangeModal from '../../../components/PasswordChangeModal.svelte';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
@@ -19,7 +20,7 @@
   let resetStatusMessage = $state('');
   let isResetError = $state(false);
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     statusMessage = '';
     isError = false;
@@ -50,16 +51,17 @@
       currentPassword = '';
       newPassword = '';
       confirmPassword = '';
-    } catch (err) {
-      statusMessage = err.message || 'Failed to update password.';
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Failed to update password.');
+      statusMessage = msg;
       isError = true;
-      toast.error('Failed to update password: ' + (err.message || 'Error'));
+      toast.error('Failed to update password: ' + msg);
     } finally {
       isSubmitting = false;
     }
   }
 
-  async function handleResetPassword(e) {
+  async function handleResetPassword(e: SubmitEvent) {
     e.preventDefault();
     resetStatusMessage = '';
     isResetError = false;
@@ -83,10 +85,11 @@
       await authState.resetPassword(resetCurrentPassword);
       toast.success('Password reset to default (konohagakure). Logging out to login page...');
       resetCurrentPassword = '';
-    } catch (err) {
-      resetStatusMessage = err.message || 'Failed to reset password.';
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Failed to reset password.');
+      resetStatusMessage = msg;
       isResetError = true;
-      toast.error('Failed to reset password: ' + (err.message || 'Error'));
+      toast.error('Failed to reset password: ' + msg);
     } finally {
       isResetting = false;
     }

@@ -213,7 +213,7 @@ function buildManagedBody() {
     '- **Transcript Cross-Check**: any recorded payload can be re-measured against the transcript entry that produced it.',
     '',
     '### B. Live Tiktoken (`cl100k_base`) Sampling vs. the `/4` Heuristic',
-    '- **Sampling**: `src/token_sampler.js` tokenizes real JSON, Markdown and JavaScript payloads with `cl100k_base` and compares the result with the `bytes / 4` heuristic.',
+    '- **Sampling**: `src/token_sampler.ts` tokenizes real JSON, Markdown and JavaScript payloads with `cl100k_base` and compares the result with the `bytes / 4` heuristic.',
     '- **Divergence**: the sampler reports the empirical bytes-per-token ratio and the heuristic error; it stores the measurement, not a committed number.',
     '- **Telemetry Status**: read the sampler status from `node scripts/generate_benchmark.js --measure`.',
     '',

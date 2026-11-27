@@ -2,7 +2,7 @@
   "name": "@konoha/contracts",
   "version": "0.0.0",
   "private": true,
-  "description": "Runtime-free ports and DTOs shared once across the primary TypeScript stdio MCP/CLI runner, the Web UI, and the optional OpenBot-mirrored HTTP/Streamable-HTTP NestJS daemon (Phase P6).",
+  "description": "Runtime-free ports and DTOs shared once across the pure TypeScript stdio MCP/CLI runner, the native TypeScript HTTP/SSE Web server, and the Svelte 5 Web UI.",
   "license": "Apache-2.0",
   "types": "src/index.ts",
   "files": [

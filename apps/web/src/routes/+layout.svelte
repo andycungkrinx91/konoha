@@ -57,7 +57,8 @@
           : 'HITL mode ON: Gate 1/2 authoritative'
       );
     } catch (err) {
-      toast.error('Failed to switch mode: ' + (err.message || err));
+      const msg = err instanceof Error && err.message ? err.message : String(err);
+      toast.error('Failed to switch mode: ' + msg);
     } finally {
       yoloLoading = false;
     }
@@ -95,7 +96,7 @@
   let isMobileSidebarOpen = $state(false);
   let openSections = $state(new Set(navSections.map((s) => s.title)));
 
-  function toggleSection(title) {
+  function toggleSection(title: string) {
     if (openSections.has(title)) {
       openSections.delete(title);
     } else {

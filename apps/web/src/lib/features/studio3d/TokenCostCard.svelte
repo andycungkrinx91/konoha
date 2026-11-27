@@ -1,7 +1,31 @@
 <script lang="ts">
-  let { telemetry = {}, period = 'today', periods = [], loading = false, onSelectPeriod = () => {} } = $props();
+  interface TelemetryStats {
+    total_requests?: number;
+    total_input_tokens?: number;
+    total_output_tokens?: number;
+    est_cost_usd?: number;
+  }
 
-  function formatCount(value) {
+  interface TelemetryPeriod {
+    id: string;
+    label: string;
+  }
+
+  let {
+    telemetry = {},
+    period = 'today',
+    periods = [],
+    loading = false,
+    onSelectPeriod = () => {}
+  }: {
+    telemetry?: TelemetryStats;
+    period?: string;
+    periods?: TelemetryPeriod[];
+    loading?: boolean;
+    onSelectPeriod?: (id: string) => void;
+  } = $props();
+
+  function formatCount(value: unknown): string {
     const n = Number(value) || 0;
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(2)}M`;
     if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;

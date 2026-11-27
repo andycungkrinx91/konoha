@@ -8,14 +8,23 @@
     error = '',
     hasMore = false,
     onLoadMore = () => {}
+  }: {
+    assets?: Record<string, any>[];
+    currentAssetId?: string | null;
+    onSelect?: (ast: Record<string, any>) => void;
+    total?: number;
+    loading?: boolean;
+    error?: string;
+    hasMore?: boolean;
+    onLoadMore?: () => void;
   } = $props();
 
-  let sentinelRef = $state(null);
+  let sentinelRef = $state<HTMLDivElement | null>(null);
   // Assets whose preview thumbnail failed to load (missing file, 404, corrupt PNG).
   // Tracked per asset so each card can show an explicit fallback instead of blank space.
-  let brokenPreviews = $state({});
+  let brokenPreviews = $state<Record<string, boolean>>({});
 
-  function markBroken(assetId) {
+  function markBroken(assetId: string) {
     if (!assetId || brokenPreviews[assetId]) return;
     brokenPreviews = { ...brokenPreviews, [assetId]: true };
   }

@@ -1,9 +1,14 @@
 <script lang="ts">
   let {
     features = {},
-    formatTokens = (v) => String(v || 0),
-    formatPct = (v) => `${Number(v || 0).toFixed(1)}%`,
-    formatUsd = (v) => `$${Number(v || 0).toFixed(2)}`
+    formatTokens = (v: unknown) => String(v || 0),
+    formatPct = (v: unknown) => `${Number(v || 0).toFixed(1)}%`,
+    formatUsd = (v: unknown) => `$${Number(v || 0).toFixed(2)}`
+  }: {
+    features?: Record<string, any>;
+    formatTokens?: (v: unknown) => string;
+    formatPct?: (v: unknown) => string;
+    formatUsd?: (v: unknown) => string;
   } = $props();
 </script>
 

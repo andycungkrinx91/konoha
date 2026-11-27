@@ -7,10 +7,16 @@
     tasks = [],
     selectedNodeId = '',
     onSelectNode = () => {},
-    formatRelativeTime = (ts) => ts || 'Standby'
+    formatRelativeTime = (ts: unknown) => String(ts || 'Standby')
+  }: {
+    nodes?: Record<string, any>[];
+    tasks?: Record<string, any>[];
+    selectedNodeId?: string;
+    onSelectNode?: (node: Record<string, any>) => void;
+    formatRelativeTime?: (ts: unknown) => string;
   } = $props();
 
-  function formatDuration(ms) {
+  function formatDuration(ms: unknown): string {
     const val = Number(ms || 0);
     if (!val || val <= 0) return '< 1s';
     if (val < 1000) return `${val}ms`;
@@ -20,7 +26,7 @@
     return `${min}m ${sec % 60}s`;
   }
 
-  function statusBadgeColor(status) {
+  function statusBadgeColor(status: unknown): string {
     const s = String(status || '').toLowerCase();
     if (s === 'running' || s === 'executing' || s === 'active' || s === 'orchestrating' || s === 'in_progress') return 'var(--theme-success)';
     if (s === 'completed' || s === 'verified') return 'var(--theme-grad-1)';

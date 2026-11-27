@@ -1,15 +1,17 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
+  import type { ClientRecord } from "#lib/shared/api/contracts.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
 
-  let clients = $state([]);
+  let clients = $state<ClientRecord[]>([]);
   let loading = $state(true);
   let error = $state("");
-  let actionInProgress = $state(null);
+  let actionInProgress = $state<string | null>(null);
 
   let clientCount = $derived(clients.length);
   let configuredCount = $derived(clients.filter(c => c.configured).length);
@@ -26,14 +28,14 @@
     error = "";
     try {
       clients = await api.get("/api/v1/clients");
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
   }
 
-  async function setupClient(id, name) {
+  async function setupClient(id: string, name: string) {
     if (actionInProgress) return;
     actionInProgress = id;
     try {
@@ -42,14 +44,14 @@
       if (target) target.configured = true;
       toast.success(`Connected Konoha MCP tools for ${name}!`);
       await loadClients();
-    } catch (err) {
-      toast.error(`Setup failed for ${name}: ${err.message}`);
+    } catch (err: unknown) {
+      toast.error(`Setup failed for ${name}: ${getErrorMessage(err)}`);
     } finally {
       actionInProgress = null;
     }
   }
 
-  async function removeClient(id, name) {
+  async function removeClient(id: string, name: string) {
     if (actionInProgress) return;
     const confirmed = await confirm({
       title: `Disconnect ${name}?`,
@@ -66,8 +68,8 @@
       if (target) target.configured = false;
       toast.info(`Disconnected Konoha MCP tools from ${name}.`);
       await loadClients();
-    } catch (err) {
-      toast.error(`Disconnect failed for ${name}: ${err.message}`);
+    } catch (err: unknown) {
+      toast.error(`Disconnect failed for ${name}: ${getErrorMessage(err)}`);
     } finally {
       actionInProgress = null;
     }

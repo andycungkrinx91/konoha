@@ -24,15 +24,15 @@
   let isModalOpen = $state(false);
   let reducedMotion = $state(false);
   let liveMessage = $state('');
-  let dialogEl = $state(null);
-  let liveTimer = null;
+  let dialogEl = $state<HTMLDivElement | null>(null);
+  let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let searchQuery = $state('');
   let selectedCategory = $state('All');
 
   onMount(() => {
     const mq = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
     reducedMotion = Boolean(mq?.matches);
-    const onChange = (e) => { reducedMotion = e.matches; };
+    const onChange = (e: MediaQueryListEvent) => { reducedMotion = e.matches; };
     mq?.addEventListener?.('change', onChange);
     return () => {
       mq?.removeEventListener?.('change', onChange);
@@ -63,7 +63,7 @@
       : [{ category: selectedCategory === 'All' ? 'Filtered Palettes' : selectedCategory, themes: filteredThemes }]
   );
 
-  function themeGradient(t) {
+  function themeGradient(t: { gradient?: string[]; color?: string; accent?: string }) {
     return t.gradient && t.gradient.length >= 4
       ? `linear-gradient(135deg, ${t.gradient[0]} 0%, ${t.gradient[1]} 33%, ${t.gradient[2]} 66%, ${t.gradient[3]} 100%)`
       : `linear-gradient(135deg, ${t.color}, ${t.accent})`;
@@ -73,13 +73,13 @@
     isModalOpen = false;
     searchQuery = '';
     selectedCategory = 'All';
-    if (lastFocused && typeof lastFocused.focus === 'function') {
+    if (lastFocused instanceof HTMLElement) {
       lastFocused.focus();
       lastFocused = null;
     }
   }
 
-  function selectTheme(id) {
+  function selectTheme(id: string) {
     closeModal();
     const mode = themeState.currentMode;
     themeState.applyTheme(id, mode);
@@ -91,7 +91,7 @@
     selectTheme('byakugan');
   }
 
-  function selectMode(mode) {
+  function selectMode(mode: string) {
     if (themeState.currentMode === mode) return;
     themeState.setMode(mode);
     announce(`${mode === 'dark' ? 'Dark' : 'Light'} appearance mode enabled`);
@@ -102,7 +102,7 @@
     announce(`${themeState.currentMode === 'dark' ? 'Dark' : 'Light'} appearance mode enabled`);
   }
 
-  function announce(message) {
+  function announce(message: string) {
     if (liveTimer) clearTimeout(liveTimer);
     liveMessage = '';
     liveTimer = setTimeout(() => {
@@ -111,14 +111,14 @@
     }, 50);
   }
 
-  let lastFocused = null;
+  let lastFocused: Element | null = null;
 
   function toggleModal() {
     if (!isModalOpen) lastFocused = typeof document !== 'undefined' ? document.activeElement : null;
     isModalOpen = !isModalOpen;
   }
 
-  function handleModalKeydown(e) {
+  function handleModalKeydown(e: KeyboardEvent) {
     if (!isModalOpen) return;
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -168,8 +168,9 @@
     if (!isModalOpen) return;
     queueMicrotask(() => {
       if (!dialogEl) return;
-      const target = dialogEl.querySelector(`button[data-theme-id="${themeState.currentTheme}"]`);
-      (target || dialogEl.querySelector('button[aria-label="Close theme modal"]'))?.focus();
+      const target = dialogEl.querySelector(`button[data-theme-id="${themeState.currentTheme}"]`)
+        || dialogEl.querySelector('button[aria-label="Close theme modal"]');
+      if (target instanceof HTMLElement) target.focus();
     });
   });
 </script>

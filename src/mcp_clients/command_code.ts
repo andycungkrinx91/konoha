@@ -346,8 +346,10 @@ function _loadCommandCodeSettingsSafe(settingsPath: string, isSilent: boolean): 
 function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
   if (platformUtils.fileExists(reminderPath)) return true;
   const cands = [
-    path.join(konohaDir, 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(konohaDir, 'dist', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(__dirname, '..', '..', 'dist', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
     path.join(__dirname, '..', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(konohaDir, 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
     path.join(__dirname, '..', '..', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js')
   ];
   for (const c of cands) {

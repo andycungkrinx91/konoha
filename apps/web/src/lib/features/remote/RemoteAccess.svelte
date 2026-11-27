@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { uiState } from "#lib/state/uiState.svelte.ts";
@@ -25,19 +26,19 @@
   let tgTesting = $state(false);
 
   // Queue State
-  let prompts = $state([]);
+  let prompts = $state<Record<string, any>[]>([]);
   let newPromptText = $state("");
   let submittingPrompt = $state(false);
 
   // Webhook State (Feedback 6)
-  let webhooks = $state([]);
+  let webhooks = $state<Record<string, any>[]>([]);
   let whNameInput = $state("");
   let whUrlInput = $state("");
   let whAuthType = $state("none");
   let whTokenInput = $state("");
   let whCustomHeader = $state("");
   let whSaving = $state(false);
-  let whTesting = $state(null);
+  let whTesting = $state<string | number | null>(null);
 
   let showGuideModal = $state(false);
 
@@ -69,8 +70,8 @@
       if (whRes && whRes.ok) {
         webhooks = whRes.webhooks || [];
       }
-    } catch (err) {
-      uiState.addNotification(`Failed to load remote access data: ${err.message}`, "error");
+    } catch (err: unknown) {
+      uiState.addNotification(`Failed to load remote access data: ${getErrorMessage(err)}`, "error");
     }
   }
 
@@ -98,14 +99,14 @@
         whCustomHeader = "";
         await loadData();
       }
-    } catch (err) {
-      toast.error("Failed to add webhook: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to add webhook: " + getErrorMessage(err));
     } finally {
       whSaving = false;
     }
   }
 
-  async function testWebhook(id) {
+  async function testWebhook(id: string | number) {
     whTesting = id;
     try {
       const res = await api.post(`/api/v1/webhooks/${id}/test`, {});
@@ -115,20 +116,20 @@
         toast.error(`Webhook test failed: ${res.error || `HTTP ${res.status}`}`);
       }
       await loadData();
-    } catch (err) {
-      toast.error("Test failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Test failed: " + getErrorMessage(err));
     } finally {
       whTesting = null;
     }
   }
 
-  async function deleteWebhook(id, name) {
+  async function deleteWebhook(id: string | number, name: string) {
     try {
       await api.delete(`/api/v1/webhooks/${id}`);
       toast.info(`Webhook "${name}" deleted.`);
       await loadData();
-    } catch (err) {
-      toast.error("Delete failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Delete failed: " + getErrorMessage(err));
     }
   }
 
@@ -153,8 +154,8 @@
         toast.success("Telegram bot configuration persisted to SQLite.");
         await loadData();
       }
-    } catch (err) {
-      toast.error("Save failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Save failed: " + getErrorMessage(err));
     } finally {
       tgSaving = false;
     }
@@ -166,8 +167,8 @@
       await api.post(endpoint, {});
       toast.success(tgConfig.enabled ? "Telegram task reports and poller turned off." : "Telegram notifications active.");
       await loadData();
-    } catch (err) {
-      toast.error("Toggle action failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Toggle action failed: " + getErrorMessage(err));
     }
   }
 
@@ -185,8 +186,8 @@
       } else {
         progressToast.error(res?.error || "Could not deliver message to Telegram. Check bot token and chat ID.");
       }
-    } catch (err) {
-      progressToast.error("Test request failed: " + err.message);
+    } catch (err: unknown) {
+      progressToast.error("Test request failed: " + getErrorMessage(err));
     } finally {
       tgTesting = false;
     }
@@ -205,8 +206,8 @@
         toast.success(`Task #${res.prompt?.id || ""} dispatched to task queue!`);
         await loadData();
       }
-    } catch (err) {
-      toast.error("Queue failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Queue failed: " + getErrorMessage(err));
     } finally {
       submittingPrompt = false;
     }

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { fly, fade } from 'svelte/transition';
+  import { getErrorMessage } from '#lib/api.ts';
   import { authState } from '#lib/state/authState.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import {
@@ -31,8 +32,8 @@
   let isFocused = $state(false);
   let shakeKey = $state(0);
   let sentinel = $state(NINJA_ROSTER[0]);
-  let submitBtnEl = $state(null);
-  let setupBtnEl = $state(null);
+  let submitBtnEl = $state<HTMLButtonElement | null>(null);
+  let setupBtnEl = $state<HTMLButtonElement | null>(null);
 
   const cardTilt = createChakraSpring({ x: 0, y: 0, scale: 1 }, { stiffness: 0.16, damping: 0.72 });
 
@@ -67,7 +68,7 @@
     shakeKey += 1;
   }
 
-  async function handleInitialSetupSubmit(e) {
+  async function handleInitialSetupSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (isSubmitting) return;
     errorMessage = '';
@@ -87,8 +88,8 @@
       setupConfirmPassword = '';
       successMessage = 'Initial administrator password configured. Sign in with your new passphrase.';
       toast.success(successMessage);
-    } catch (err) {
-      errorMessage = err?.message || 'Failed to initialize administrator password.';
+    } catch (err: unknown) {
+      errorMessage = getErrorMessage(err, 'Failed to initialize administrator password.');
       triggerErrorShake();
       toast.error(errorMessage);
     } finally {
@@ -97,8 +98,8 @@
     }
   }
 
-  let passwordInputEl = $state(null);
-  let setupPasswordEl = $state(null);
+  let passwordInputEl = $state<HTMLInputElement | null>(null);
+  let setupPasswordEl = $state<HTMLInputElement | null>(null);
   let authAttempt = 0;
 
   const phaseLabel = $derived(
@@ -110,14 +111,14 @@
               : ''
   );
 
-  function handlePointerMove(e) {
+  function handlePointerMove(e: PointerEvent) {
     if (reducedMotion || typeof window === 'undefined') return;
     const x = (e.clientX / window.innerWidth - 0.5) * 2;
     const y = (e.clientY / window.innerHeight - 0.5) * 2;
     cardTilt.set({ x: x * 3.5, y: -y * 3.5, scale: 1 });
   }
 
-  function handleTouchMove(e) {
+  function handleTouchMove(e: TouchEvent) {
     if (reducedMotion || !e.touches || !e.touches[0] || typeof window === 'undefined') return;
     const touch = e.touches[0];
     const x = (touch.clientX / window.innerWidth - 0.5) * 2;
@@ -134,7 +135,7 @@
     });
   }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (isSubmitting) return;
 
@@ -231,7 +232,7 @@
       ? window.matchMedia('(prefers-reduced-motion: reduce)')
       : null;
     reducedMotion = Boolean(motionQuery?.matches);
-    const onMotionChange = (ev) => { reducedMotion = ev.matches; };
+    const onMotionChange = (ev: MediaQueryListEvent) => { reducedMotion = ev.matches; };
     motionQuery?.addEventListener?.('change', onMotionChange);
 
     (setupPasswordEl ?? passwordInputEl)?.focus();

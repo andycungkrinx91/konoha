@@ -24,7 +24,7 @@
   let clampedProgress = $derived(Math.min(100, Math.max(0, Number(progress) || 0)));
   let dashOffset = $derived(circumference * (1 - clampedProgress / 100));
 
-  function handleBackdropClick(event) {
+  function handleBackdropClick(event: MouseEvent) {
     if (event.target === event.currentTarget && !isGenerating) {
       onClose();
     }
@@ -40,7 +40,7 @@
     }
   });
 
-  function handleKeyDown(event) {
+  function handleKeyDown(event: KeyboardEvent) {
     if (event.key === 'Escape' && !isGenerating && open) {
       onClose();
     }

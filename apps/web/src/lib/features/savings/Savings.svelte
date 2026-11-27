@@ -1,10 +1,29 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getErrorMessage } from '#lib/api.ts';
   import { api } from '#lib/shared/api/index.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import NinjaLoader from '#lib/shared/ui/NinjaLoader.svelte';
 
-  let savings = $state(null);
+  interface SavingsToolEntry {
+    tool?: string;
+    calls?: number;
+    [key: string]: any;
+  }
+
+  interface SavingsReport {
+    today?: Record<string, any>;
+    last_7_days?: Record<string, any>;
+    last7days?: Record<string, any>;
+    all_time?: Record<string, any>;
+    alltime?: Record<string, any>;
+    by_call_type?: SavingsToolEntry[];
+    by_tool?: SavingsToolEntry[];
+    combined?: Record<string, any>;
+    [key: string]: any;
+  }
+
+  let savings = $state<SavingsReport | null>(null);
   let loading = $state(true);
   let error = $state('');
 
@@ -18,14 +37,14 @@
     error = '';
     try {
       savings = await api.get('/api/v1/savings');
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
   }
 
-  function formatBytes(bytes) {
+  function formatBytes(bytes: number | null | undefined): string {
     if (!bytes || bytes === 0) return '0 KB';
     const kb = bytes / 1024;
     if (kb < 1024) return kb.toFixed(1) + ' KB';
@@ -35,7 +54,7 @@
     return gb.toFixed(2) + ' GB';
   }
 
-  function formatTokens(t) {
+  function formatTokens(t: number | null | undefined): string {
     if (!t || t === 0) return '0';
     if (t >= 1000000000) return (t / 1000000000).toFixed(2) + 'B';
     if (t >= 1000000) return (t / 1000000).toFixed(1) + 'M';
@@ -43,7 +62,7 @@
     return String(t);
   }
 
-  function formatTuiBar(pct, width = 12) {
+  function formatTuiBar(pct: number | null | undefined, width = 12): string {
     const p = Math.min(100, Math.max(0, pct || 0));
     const filled = Math.min(width, Math.max(0, Math.round((p / 100) * width)));
     const finalFilled = (p > 0 && filled === 0) ? 1 : filled;
@@ -51,7 +70,7 @@
   }
 
 
-  function getFilteredTools(list) {
+  function getFilteredTools(list: SavingsToolEntry[] | undefined): SavingsToolEntry[] {
     if (!list) return [];
     return list.filter((t) => {
       const name = (t.tool || '').toLowerCase();

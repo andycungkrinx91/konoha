@@ -3,7 +3,7 @@
 // Accepts a getter so the $effect tracks reactive state instead of
 // capturing the initial (always false) value.
 
-export function useScrollLock(getIsActive) {
+export function useScrollLock(getIsActive: () => boolean) {
   $effect(() => {
     if (!getIsActive() || typeof document === 'undefined') return;
     const previous = document.body.style.overflow;

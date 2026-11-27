@@ -2,14 +2,24 @@
   import { onMount } from 'svelte';
   import { api } from '#lib/shared/api/index.ts';
 
-  let catalog = $state(null);
+  interface ToolCatalog {
+    count: number;
+    tools: string[];
+    deprecated: string[];
+  }
+
+  let catalog = $state<ToolCatalog | null>(null);
   let failed = $state(false);
 
   onMount(async () => {
     try {
       const res = await api.get('/api/v1/tools');
       if (res && Array.isArray(res.tools)) {
-        catalog = res;
+        catalog = {
+          count: Number(res.count ?? res.tools.length),
+          tools: res.tools,
+          deprecated: Array.isArray(res.deprecated) ? res.deprecated : []
+        };
       } else {
         failed = true;
       }

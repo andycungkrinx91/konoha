@@ -1,6 +1,7 @@
 <script lang="ts">
   import BridgeSourcesPanel from './BridgeSourcesPanel.svelte';
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
@@ -8,14 +9,21 @@
   import PageHero from "#lib/shared/ui/PageHero.svelte";
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
 
-  let bridges = $state([]);
-  let status = $state(null);
+  interface BridgeStatus {
+    gateway_running?: boolean;
+    router_port?: number;
+    sources?: Array<Record<string, any>>;
+    [key: string]: any;
+  }
+
+  let bridges = $state<Record<string, any>[]>([]);
+  let status = $state<BridgeStatus | null>(null);
   let loading = $state(true);
   let error = $state("");
   let showCreateModal = $state(false);
   let gatewayBusy = $state(false);
   let showModelsModal = $state(false);
-  let models = $state([]);
+  let models = $state<Record<string, any>[]>([]);
   let loadingModels = $state(false);
   let modelsSearch = $state("");
   let selectedBridgeFilter = $state("all");
@@ -38,8 +46,8 @@
     try {
       bridges = await api.get("/api/v1/bridges");
       status = await api.get("/api/v1/bridges/status");
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
@@ -51,8 +59,8 @@
       await api.post("/api/v1/bridges/gateway/start");
       toast.success("Bridge Proxy Gateway is running on port 19999.");
       await loadData();
-    } catch (err) {
-      toast.error("Gateway start failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Gateway start failed: " + getErrorMessage(err));
     } finally {
       gatewayBusy = false;
     }
@@ -79,8 +87,8 @@
         status.gateway_running = res ? !!res.gateway_running : false;
       }
       await loadData();
-    } catch (err) {
-      toast.error("Failed to stop gateway: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to stop gateway: " + getErrorMessage(err));
       await loadData();
     } finally {
       gatewayBusy = false;
@@ -93,8 +101,8 @@
       await api.post("/api/v1/bridges/gateway/restart");
       toast.success("Bridge Proxy Gateway restarted successfully on port 19999.");
       await loadData();
-    } catch (err) {
-      toast.error("Gateway restart failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Gateway restart failed: " + getErrorMessage(err));
     } finally {
       gatewayBusy = false;
     }
@@ -106,15 +114,15 @@
     try {
       const res = await api.get("/api/v1/bridges/models");
       models = res.models || [];
-    } catch (err) {
+    } catch (err: unknown) {
       models = [];
-      toast.error("Failed to fetch models: " + err.message);
+      toast.error("Failed to fetch models: " + getErrorMessage(err));
     } finally {
       loadingModels = false;
     }
   }
 
-  async function copyToClipboard(text) {
+  async function copyToClipboard(text: string) {
     try {
       await navigator.clipboard.writeText(text);
       toast.success(`Model ID copied to clipboard: ${text}`);
@@ -137,19 +145,19 @@
     ...new Set(models.map(m => m.bridge))
   ]);
 
-  async function toggleBridge(bridge) {
+  async function toggleBridge(bridge: Record<string, any>) {
     try {
       await api.patch("/api/v1/bridges/" + encodeURIComponent(bridge.name), {
         enabled: !bridge.enabled
       });
       toast.success(`Bridge "${bridge.name}" ${!bridge.enabled ? 'enabled' : 'disabled'}.`);
       await loadData();
-    } catch (err) {
-      toast.error("Update failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Update failed: " + getErrorMessage(err));
     }
   }
 
-  async function deleteBridge(name) {
+  async function deleteBridge(name: string) {
     const confirmed = await confirm({
       title: "Delete Bridge?",
       message: `Are you sure you want to permanently delete bridge "${name}"?`,
@@ -162,12 +170,12 @@
       await api.del("/api/v1/bridges/" + encodeURIComponent(name));
       toast.success(`Bridge "${name}" was successfully removed.`);
       await loadData();
-    } catch (err) {
-      toast.error("Delete failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Delete failed: " + getErrorMessage(err));
     }
   }
 
-  async function createBridge(e) {
+  async function createBridge(e: SubmitEvent) {
     e.preventDefault();
     if (!newBridge.name || !newBridge.port) {
       toast.warning("Bridge name and port are required.");
@@ -185,8 +193,8 @@
       };
       toast.success("New LLM proxy bridge configured and registered!");
       await loadData();
-    } catch (err) {
-      toast.error("Creation failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Creation failed: " + getErrorMessage(err));
     }
   }
 
@@ -195,7 +203,7 @@
   useScrollLock(() => showCreateModal);
   useScrollLock(() => showModelsModal);
 
-  function handleModalKeydown(e) {
+  function handleModalKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       showCreateModal = false;
       showModelsModal = false;

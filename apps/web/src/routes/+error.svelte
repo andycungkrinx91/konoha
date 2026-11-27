@@ -55,7 +55,8 @@
       await invalidateAll();
       toast.success('Synchronized successfully');
     } catch (err) {
-      toast.error('Retry failed: ' + (err.message || 'Server unreachable'));
+      const msg = err instanceof Error && err.message ? err.message : 'Server unreachable';
+      toast.error('Retry failed: ' + msg);
     } finally {
       isRetrying = false;
     }

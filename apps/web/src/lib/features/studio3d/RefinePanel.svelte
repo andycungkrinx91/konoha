@@ -4,12 +4,22 @@
    * `assetId` via POST /api/v1/3d/assets/:assetId/refine. The parent asset is read only,
    * so the new asset id is reported upward for selection instead of replacing the parent.
    */
+  import { getErrorMessage } from '#lib/api.ts';
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
+
+  interface RefinePlan {
+    targets?: string[];
+    error_code?: string | null;
+    [key: string]: any;
+  }
 
   let {
     assetId = null,
     onRefined = () => {}
+  }: {
+    assetId?: string | null;
+    onRefined?: (asset: any, jobId: string) => void;
   } = $props();
 
   const EXAMPLE_PROMPTS = [
@@ -21,14 +31,14 @@
 
   let instruction = $state('');
   let isRefining = $state(false);
-  let refineError = $state(null);
-  let refinePlan = $state(null);
-  let refineResult = $state(null);
+  let refineError = $state<string | null>(null);
+  let refinePlan = $state<RefinePlan | null>(null);
+  let refineResult = $state<{ jobId: string; status: string } | null>(null);
 
   const canSubmit = $derived(Boolean(assetId) && instruction.trim().length > 0 && !isRefining);
 
   async function submitRefine() {
-    if (!canSubmit) return;
+    if (!canSubmit || !assetId) return;
     isRefining = true;
     refineError = null;
     refinePlan = null;
@@ -41,8 +51,8 @@
       refinePlan = payload.refine_plan || null;
       toast.success(`Refine fork queued: ${payload.job_id}`);
       await pollRefineJob(payload.job_id);
-    } catch (err) {
-      refineError = err?.message || String(err);
+    } catch (err: unknown) {
+      refineError = getErrorMessage(err, String(err));
       toast.error('Refine failed: ' + refineError);
     } finally {
       isRefining = false;
@@ -53,7 +63,7 @@
    * Follows the forked job through GET /api/v1/3d/jobs/:id. A job that ends in `failed`
    * surfaces its stored error_code so an inexpressible instruction is never a silent no-op.
    */
-  async function pollRefineJob(jobId) {
+  async function pollRefineJob(jobId: string) {
     const deadline = Date.now() + 10 * 60 * 1000;
     for (;;) {
       let job = null;
@@ -84,7 +94,7 @@
     }
   }
 
-  function applyExample(text) {
+  function applyExample(text: string) {
     instruction = text;
   }
 </script>

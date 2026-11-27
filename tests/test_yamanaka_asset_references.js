@@ -338,9 +338,9 @@ check('the brief stage passes the asset context to the brief prompt', () => {
 });
 
 check('graph state declares the asset channels', () => {
-  const state = fs.readFileSync(path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'state_annotation.js'), 'utf8');
+  const state = fs.readFileSync(path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'state_annotation.ts'), 'utf8');
   for (const channel of ['assetDocketPath', 'assetReferences', 'assetAttributionManifest', 'assetReferenceStatus', 'assetReferenceContext']) {
-    assert.ok(state.includes(`${channel}:`), `state_annotation.js must declare ${channel}`);
+    assert.ok(state.includes(`${channel}:`), `state_annotation.ts must declare ${channel}`);
   }
 });
 

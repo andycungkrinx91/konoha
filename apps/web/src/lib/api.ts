@@ -45,6 +45,19 @@ export async function ensureValidToken() {
   return memoryToken;
 }
 
+export interface ApiRequestOptions extends RequestInit {
+  _retried?: boolean;
+}
+
+export function getErrorMessage(err: unknown, fallback = 'Unknown error'): string {
+  if (err instanceof Error && err.message) return err.message;
+  if (err && typeof err === 'object' && 'message' in err) {
+    const msg = (err as { message?: unknown }).message;
+    if (typeof msg === 'string' && msg.length > 0) return msg;
+  }
+  return typeof err === 'string' && err.length > 0 ? err : fallback;
+}
+
 export class ApiError extends Error {
   status: number;
   data: any;
@@ -59,7 +72,7 @@ export class ApiError extends Error {
   }
 }
 
-async function retryWithFreshToken(endpoint, options) {
+async function retryWithFreshToken(endpoint: string, options: ApiRequestOptions): Promise<Response | null> {
   memoryToken = '';
   tokenExpiresAt = 0;
   const freshToken = await initToken();
@@ -67,26 +80,27 @@ async function retryWithFreshToken(endpoint, options) {
   const retryHeaders = {
     'Content-Type': 'application/json',
     'X-Konoha-Web-Token': freshToken,
-    ...(options.headers)
+    ...(options.headers as Record<string, string> | undefined)
   };
+  const { _retried: _, ...fetchOpts } = options;
   try {
     return await fetch(endpoint, {
-      ...options,
-      _retried: true,
+      ...fetchOpts,
       headers: retryHeaders
     });
   } catch (retryErr) {
-    const safeRetryMsg = retryErr?.message || 'Network connection failed during retry';
+    const safeRetryMsg = getErrorMessage(retryErr, 'Network connection failed during retry');
     toast.error('Network connection failed during retry.');
     throw new ApiError(safeRetryMsg, 0, null, 'err_offline');
   }
 }
 
-function handleApiError(res, data, endpoint) {
-  const errorMsg = (data && (data.message || data.error))
-    ? (data.message || data.error)
+function handleApiError(res: Response, data: Record<string, any> | string | null, endpoint: string): never {
+  const rec = data && typeof data === 'object' ? data : null;
+  const errorMsg = (rec && (rec.message || rec.error))
+    ? String(rec.message || rec.error)
     : ('Request failed with status ' + res.status);
-  const errorId = (data && data.error_id) ? data.error_id : ('err_' + Date.now().toString(36));
+  const errorId = (rec && rec.error_id) ? String(rec.error_id) : ('err_' + Date.now().toString(36));
 
   if (res.status === 401 && !endpoint.includes('/api/v1/auth/status') && !endpoint.includes('/api/v1/auth/login')) {
     toast.warning('Session expired. Please log in again.');
@@ -95,7 +109,7 @@ function handleApiError(res, data, endpoint) {
     }
   }
   if (res.status === 429) {
-    const retryAfter = res.headers.get('Retry-After') || data?.retry_after || 'a few';
+    const retryAfter = res.headers.get('Retry-After') || rec?.retry_after || 'a few';
     toast.warning(`Rate limit exceeded. Gateway cooling down, retry in ${retryAfter}s.`);
   }
   if (res.status >= 500) {
@@ -105,19 +119,19 @@ function handleApiError(res, data, endpoint) {
   throw new ApiError(errorMsg, res.status, data, errorId);
 }
 
-async function parseResponseBody(res) {
+async function parseResponseBody(res: Response): Promise<Record<string, any> | string | null> {
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) {
     return await res.text();
   }
   try {
-    return await res.json();
+    return (await res.json()) as Record<string, any>;
   } catch (_) {
     return null;
   }
 }
 
-export async function apiRequest(endpoint: string, options: RequestInit & { _retried?: boolean } = {}): Promise<any> {
+export async function apiRequest(endpoint: string, options: ApiRequestOptions = {}): Promise<any> {
   attachOnlineRecoveryListener();
 
   const token = await ensureValidToken();
@@ -125,24 +139,25 @@ export async function apiRequest(endpoint: string, options: RequestInit & { _ret
   const headers = {
     'Content-Type': 'application/json',
     ...(token ? { 'X-Konoha-Web-Token': token } : {}),
-    ...(options.headers)
+    ...(options.headers as Record<string, string> | undefined)
   };
+  const { _retried: alreadyRetried, ...fetchOptions } = options;
 
-  let res;
+  let res: Response;
   try {
     res = await fetch(endpoint, {
-      ...options,
+      ...fetchOptions,
       headers
     });
   } catch (networkErr) {
-    if (networkErr?.name === 'AbortError') throw networkErr;
-    const safeMsg = networkErr?.message || 'Network connection failed';
+    if (networkErr instanceof Error && networkErr.name === 'AbortError') throw networkErr;
+    const safeMsg = getErrorMessage(networkErr, 'Network connection failed');
     toast.error('Network connection failed. Unable to reach gateway.');
     throw new ApiError(safeMsg, 0, null, 'err_offline');
   }
 
-  if ((res.status === 401 || res.status === 403) && !options._retried) {
-    const retriedRes = await retryWithFreshToken(endpoint, options);
+  if ((res.status === 401 || res.status === 403) && !alreadyRetried) {
+    const retriedRes = await retryWithFreshToken(endpoint, { ...options, _retried: true });
     if (retriedRes) res = retriedRes;
   }
 
@@ -163,17 +178,17 @@ export const api = {
   del: (url: string, body?: unknown) => apiRequest(url, { method: 'DELETE', ...(body !== undefined ? { body: JSON.stringify(body) } : {}) })
 };
 
-async function readJson(res) {
+async function readJson(res: Response): Promise<Record<string, any> | null> {
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.includes('application/json')) return null;
   try {
-    return await res.json();
+    return (await res.json()) as Record<string, any>;
   } catch (_) {
     return null;
   }
 }
 
-export async function login(password) {
+export async function login(password: string) {
   let res;
   try {
     res = await fetch('/api/v1/auth/login', {
@@ -251,7 +266,7 @@ export async function changePassword(currentPassword: string, newPassword: strin
   return data;
 }
 
-export async function setupInitialPassword(newPassword, confirmPassword) {
+export async function setupInitialPassword(newPassword: string, confirmPassword: string) {
   let res;
   try {
     res = await fetch('/api/v1/auth/setup-password', {
@@ -271,7 +286,7 @@ export async function setupInitialPassword(newPassword, confirmPassword) {
   return data;
 }
 
-export async function resetPassword(currentPassword) {
+export async function resetPassword(currentPassword: string) {
   let res;
   try {
     res = await fetch('/api/v1/auth/reset-password', {

@@ -14,7 +14,7 @@ export function prefersReducedMotion() {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function observeReducedMotion(onChange) {
+export function observeReducedMotion(onChange: (reduced: boolean) => void): () => void {
   if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
     return () => {
       // No-op cleanup during SSR or environments without matchMedia
@@ -22,7 +22,7 @@ export function observeReducedMotion(onChange) {
   }
   const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
   onChange(Boolean(mq.matches));
-  const handler = (ev) => onChange(Boolean(ev.matches));
+  const handler = (ev: MediaQueryListEvent) => onChange(Boolean(ev.matches));
   mq.addEventListener?.('change', handler);
   return () => mq.removeEventListener?.('change', handler);
 }
@@ -84,12 +84,12 @@ export function motionReveal(node: HTMLElement, options: MotionRevealOptions = {
     return {};
   }
 
-  const yOffset = Number.isFinite(options.y) ? options.y : 18;
-  const xOffset = Number.isFinite(options.x) ? options.x : 0;
-  const scaleFrom = Number.isFinite(options.scale) ? options.scale : 0.975;
-  const duration = Number.isFinite(options.duration) ? options.duration : 420;
-  const baseDelay = Number.isFinite(options.delay) ? options.delay : 0;
-  const staggerMs = Number.isFinite(options.staggerMs) ? options.staggerMs : 55;
+  const yOffset = typeof options.y === 'number' && Number.isFinite(options.y) ? options.y : 18;
+  const xOffset = typeof options.x === 'number' && Number.isFinite(options.x) ? options.x : 0;
+  const scaleFrom = typeof options.scale === 'number' && Number.isFinite(options.scale) ? options.scale : 0.975;
+  const duration = typeof options.duration === 'number' && Number.isFinite(options.duration) ? options.duration : 420;
+  const baseDelay = typeof options.delay === 'number' && Number.isFinite(options.delay) ? options.delay : 0;
+  const staggerMs = typeof options.staggerMs === 'number' && Number.isFinite(options.staggerMs) ? options.staggerMs : 55;
   const staggerSelector = options.staggerSelector || '';
 
   const runAnimate = () => {
@@ -155,11 +155,11 @@ export function animeEntrance(node: HTMLElement, options: AnimeEntranceOptions =
     return {};
   }
   const dir = options.direction || 'right';
-  const dist = Number.isFinite(options.distance) ? options.distance : 36;
+  const dist = typeof options.distance === 'number' && Number.isFinite(options.distance) ? options.distance : 36;
   const x = dir === 'left' ? -dist : dir === 'right' ? dist : 0;
   const y = dir === 'up' ? dist : dir === 'down' ? -dist : 6;
-  const duration = Number.isFinite(options.duration) ? options.duration : 520;
-  const delay = Number.isFinite(options.delay) ? options.delay : 0;
+  const duration = typeof options.duration === 'number' && Number.isFinite(options.duration) ? options.duration : 520;
+  const delay = typeof options.delay === 'number' && Number.isFinite(options.delay) ? options.delay : 0;
 
   const anim = node.animate(
     [
@@ -199,10 +199,10 @@ export function magneticHover(node: HTMLElement, options: MagneticHoverOptions =
   if (typeof window === 'undefined' || prefersReducedMotion()) {
     return {};
   }
-  const strength = Number.isFinite(options.strength) ? options.strength : 5;
-  const lift = Number.isFinite(options.lift) ? options.lift : 3;
+  const strength = typeof options.strength === 'number' && Number.isFinite(options.strength) ? options.strength : 5;
+  const lift = typeof options.lift === 'number' && Number.isFinite(options.lift) ? options.lift : 3;
 
-  const onMove = (e) => {
+  const onMove = (e: PointerEvent) => {
     const rect = node.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     const rx = ((e.clientX - rect.left) / rect.width - 0.5) * 2;
@@ -236,7 +236,7 @@ export function magneticHover(node: HTMLElement, options: MagneticHoverOptions =
 /**
  * Emit a brief 4-color gradient chakra shockwave ring from an interactive element (e.g., Login submit).
  */
-export function triggerSubmitShockwave(originEl) {
+export function triggerSubmitShockwave(originEl: Element | null | undefined): void {
   if (typeof window === 'undefined' || typeof document === 'undefined' || prefersReducedMotion() || !originEl) {
     return;
   }
@@ -277,7 +277,15 @@ export function triggerSubmitShockwave(originEl) {
  * Progressive View Transitions hook for SvelteKit onNavigate.
  * Skips view transitions when reduced motion is enabled or unsupported.
  */
-export function registerViewTransitions(onNavigateFn) {
+export function registerViewTransitions(
+  onNavigateFn: (
+    cb: (navigation: {
+      from?: { url?: URL | null } | null;
+      to?: { url?: URL | null } | null;
+      complete: Promise<void>;
+    }) => void | Promise<void>
+  ) => void
+): void {
   if (typeof onNavigateFn !== 'function') return;
   onNavigateFn((navigation) => {
     if (
@@ -302,6 +310,6 @@ export function registerViewTransitions(onNavigateFn) {
 /**
  * Reduced-motion-safe transition duration helper for Svelte transition directives.
  */
-export function motionDuration(ms) {
+export function motionDuration(ms: number): number {
   return prefersReducedMotion() ? 0 : ms;
 }

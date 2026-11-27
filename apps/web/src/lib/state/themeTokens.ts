@@ -1,4 +1,31 @@
-function hexToRgb(hex) {
+export interface ThemeSurfaceTokens {
+  bg: string;
+  surface: string;
+  surfaceHover: string;
+  surfaceActive?: string;
+  border: string;
+  text: string;
+  textMuted: string;
+  cardBg: string;
+  cardBorder: string;
+}
+
+export interface ThemeDefinition {
+  id: string;
+  name?: string;
+  color: string;
+  accent: string;
+  glow: string;
+  gradient?: string[];
+  rasengan?: {
+    light: string[];
+    dark: string[];
+  };
+  light: ThemeSurfaceTokens;
+  dark: ThemeSurfaceTokens;
+}
+
+function hexToRgb(hex: string) {
   const clean = String(hex || '').replace('#', '');
   const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean;
   const value = Number.parseInt(full, 16);
@@ -6,23 +33,23 @@ function hexToRgb(hex) {
   return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 };
 }
 
-function luminance(hex) {
+function luminance(hex: string) {
   const rgb = hexToRgb(hex);
   if (!rgb) return 0;
-  const channel = (v) => {
+  const channel = (v: number) => {
     const c = v / 255;
     return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
   };
   return 0.2126 * channel(rgb.r) + 0.7152 * channel(rgb.g) + 0.0722 * channel(rgb.b);
 }
 
-export function contrastRatio(a, b) {
+export function contrastRatio(a: string, b: string) {
   const la = luminance(a);
   const lb = luminance(b);
   return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
 }
 
-export function readableAccent(found, tokens, isDark) {
+export function readableAccent(found: ThemeDefinition, tokens: ThemeSurfaceTokens, isDark: boolean) {
   const candidates = isDark
     ? [found.accent, found.color, found.gradient?.[3], found.gradient?.[2]]
     : [found.color, found.gradient?.[2], found.gradient?.[1], tokens.text];
@@ -35,7 +62,7 @@ export function readableAccent(found, tokens, isDark) {
   return tokens.text;
 }
 
-export function computeGlassTokens(found, tokens, isDark) {
+export function computeGlassTokens(found: ThemeDefinition, tokens: ThemeSurfaceTokens, isDark: boolean) {
   const ratio = contrastRatio(tokens.text, tokens.surface);
   const overlayOpacity = ratio >= 7 ? (isDark ? '90%' : '92%') : (isDark ? '94%' : '96%');
   const dockOpacity = ratio >= 7 ? (isDark ? '88%' : '91%') : (isDark ? '93%' : '95%');
@@ -50,22 +77,22 @@ export function computeGlassTokens(found, tokens, isDark) {
   };
 }
 
-export function computeGaugeTokens(found, tokens, isDark) {
+export function computeGaugeTokens(found: ThemeDefinition, tokens: ThemeSurfaceTokens, isDark: boolean) {
   if (isDark) {
     const gaugeTrack = `color-mix(in srgb, ${tokens.border} 20%, rgba(255, 255, 255, 0.58))`;
-    const arcCandidates = [found.accent, found.gradient?.[3], found.color, found.gradient?.[2], '#38bdf8'].filter(Boolean);
+    const arcCandidates = [found.accent, found.gradient?.[3], found.color, found.gradient?.[2], '#38bdf8'].filter((c): c is string => Boolean(c));
     const gaugeArcStart = arcCandidates.find(c => contrastRatio(c, tokens.surface) >= 3.5) || found.accent || '#38bdf8';
     const gaugeArcEnd = found.accent || found.gradient?.[3] || '#36dfff';
     return { gaugeTrack, gaugeArcStart, gaugeArcEnd };
   }
   const gaugeTrack = `color-mix(in srgb, ${tokens.border} 20%, #475569)`;
-  const arcCandidates = [found.color, found.gradient?.[1], found.gradient?.[0], '#0f172a'].filter(Boolean);
+  const arcCandidates = [found.color, found.gradient?.[1], found.gradient?.[0], '#0f172a'].filter((c): c is string => Boolean(c));
   const gaugeArcStart = arcCandidates.find(c => contrastRatio(c, '#ffffff') >= 3.5) || found.color || '#0284c7';
   const gaugeArcEnd = found.gradient?.[0] || found.color || '#0369a1';
   return { gaugeTrack, gaugeArcStart, gaugeArcEnd };
 }
 
-function applyDomClasses(found, currentMode, isDark) {
+function applyDomClasses(found: ThemeDefinition, currentMode: string, isDark: boolean) {
   const root = document.documentElement;
   root.setAttribute('data-theme', found.id);
   root.setAttribute('data-mode', currentMode);
@@ -79,7 +106,7 @@ function applyDomClasses(found, currentMode, isDark) {
   }
 }
 
-function applyBaseSurfaceTokens(found, tokens, isDark) {
+function applyBaseSurfaceTokens(found: ThemeDefinition, tokens: ThemeSurfaceTokens, isDark: boolean) {
   const root = document.documentElement;
   root.style.setProperty('--color-primary', found.color);
   root.style.setProperty('--color-accent', found.accent);
@@ -119,7 +146,7 @@ function applyBaseSurfaceTokens(found, tokens, isDark) {
   root.style.setProperty('--theme-info', '#0ea5e9');
 }
 
-function applyGradientPalette(found, tokens, isDark) {
+function applyGradientPalette(found: ThemeDefinition, tokens: ThemeSurfaceTokens, isDark: boolean) {
   if (!found.gradient || found.gradient.length < 4) return;
   const root = document.documentElement;
   const [g1, g2, g3, g4] = found.gradient;
@@ -202,7 +229,7 @@ function applyGradientPalette(found, tokens, isDark) {
   root.style.setProperty('--theme-badge-subtle-text', isDark ? found.accent : g1);
 }
 
-function applyCardAndShadowTokens(found, tokens, isDark) {
+function applyCardAndShadowTokens(found: ThemeDefinition, tokens: ThemeSurfaceTokens, isDark: boolean) {
   const root = document.documentElement;
   const crumbActive = isDark
     ? (contrastRatio(found.accent, tokens.surface) >= 4.5 ? found.accent : tokens.text)
@@ -252,7 +279,7 @@ function applyCardAndShadowTokens(found, tokens, isDark) {
   }
 }
 
-export function applyDomTheme(found, currentMode) {
+export function applyDomTheme(found: ThemeDefinition, currentMode: string) {
   if (typeof document === 'undefined') return;
   const isDark = currentMode === 'dark';
   const tokens = isDark ? found.dark : found.light;

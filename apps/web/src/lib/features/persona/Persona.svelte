@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
@@ -8,7 +9,7 @@
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
   import CreateMemoryModal from "./CreateMemoryModal.svelte";
 
-  let memories = $state([]);
+  let memories = $state<Record<string, any>[]>([]);
   let loading = $state(true);
   let error = $state("");
   let selectedAgent = $state("");
@@ -68,8 +69,8 @@
       if (searchQuery.trim()) url += `search=${encodeURIComponent(searchQuery.trim())}&`;
       const res = await api.get(url);
       memories = res.memories || [];
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
@@ -88,12 +89,12 @@
       newMemory.tags = "";
       toast.success("Persona memory added successfully!");
       await loadMemories();
-    } catch (err) {
-      toast.error("Save failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Save failed: " + getErrorMessage(err));
     }
   }
 
-  async function deleteMemory(id) {
+  async function deleteMemory(id: string | number) {
     const confirmed = await confirm({
       title: "Delete Memory?",
       message: "Are you sure you want to permanently delete this persona memory item?",
@@ -106,8 +107,8 @@
       await api.delete("/api/v1/persona/" + id);
       toast.success("Memory item removed successfully.");
       await loadMemories();
-    } catch (err) {
-      toast.error("Delete failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Delete failed: " + getErrorMessage(err));
     }
   }
 
@@ -131,8 +132,8 @@
       const res = await api.post("/api/v1/persona/prune", payload);
       toast.success(`Successfully pruned ${res.deleted || 0} memory item(s).`);
       await loadMemories();
-    } catch (err) {
-      toast.error("Prune failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Prune failed: " + getErrorMessage(err));
     }
   }
 
@@ -230,8 +231,8 @@
       } else if (res && res.title) {
         soulData = res;
       }
-    } catch (err) {
-      soulError = err.message;
+    } catch (err: unknown) {
+      soulError = getErrorMessage(err);
     } finally {
       loadingSoul = false;
     }
@@ -245,7 +246,7 @@
 
   useScrollLock(() => isCreateModalOpen);
 
-  function handleModalKeydown(e) {
+  function handleModalKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape' && isCreateModalOpen) isCreateModalOpen = false;
   }
 </script>

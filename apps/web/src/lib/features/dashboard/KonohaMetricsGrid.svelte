@@ -2,7 +2,7 @@
   import DashboardFeaturePanels from './DashboardFeaturePanels.svelte';
   import { formatTokens, formatPct, formatUsd, sdlcStatusColors } from './dashboardFormatters.ts';
 
-  let { features } = $props();
+  let { features }: { features: Record<string, any> } = $props();
 </script>
 
 <div class="metric-card-3d p-6">

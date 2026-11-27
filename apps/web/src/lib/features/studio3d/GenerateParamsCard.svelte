@@ -1,4 +1,10 @@
 <script lang="ts">
+  interface QualityLevelItem {
+    id: string;
+    targetPolycount: number;
+    [key: string]: any;
+  }
+
   let {
     modelsCatalog = [],
     qualityPreset = $bindable('normal'),
@@ -27,7 +33,36 @@
     onUploadImage = (() => {}) as (e: any) => void,
     onClearImage = (() => {}) as (e?: any) => void,
     onGenerate = (() => {}) as (e?: any) => void
-  }: Record<string, any> = $props();
+  }: {
+    modelsCatalog?: Array<Record<string, any>>;
+    qualityPreset?: string;
+    qualityLevels?: QualityLevelItem[];
+    selectedModel?: string;
+    prompt?: string;
+    sourceMode?: string;
+    imagePath?: string | null;
+    imagePreviewUrl?: string | null;
+    imageFileName?: string;
+    isUploadingImage?: boolean;
+    targetPolycount?: number;
+    textureResolution?: number;
+    outputSize?: Record<string, any>;
+    outputSizeWarning?: string | null;
+    resolvedArchetype?: string | null;
+    archetypeMode?: string | null;
+    enablePbr?: boolean;
+    archetype?: string;
+    profile?: string;
+    archetypes?: Array<Record<string, any>>;
+    profiles?: Array<Record<string, any>>;
+    requestedComputeMode?: string;
+    computeModes?: Array<Record<string, any>>;
+    isGenerating?: boolean;
+    onUploadImage?: (e: any) => void;
+    onClearImage?: (e?: any) => void;
+    onGenerate?: (e?: any) => void;
+    [key: string]: any;
+  } = $props();
 
   let activeLevel = $derived(qualityLevels.find((level) => level.id === qualityPreset) || null);
   let customModelValue = $state('');
@@ -49,7 +84,7 @@
     }
   }
 
-  function handleModelSelect(val) {
+  function handleModelSelect(val: string) {
     if (val === '__custom__') {
       isCustom = true;
       customModelValue = selectedModel && selectedModel !== '__custom__' ? selectedModel : '';
@@ -66,14 +101,14 @@
     persistSelectedModel(trimmed);
   }
 
-  function selectQualityLevel(level) {
+  function selectQualityLevel(level: QualityLevelItem) {
     qualityPreset = level.id;
     targetPolycount = level.targetPolycount;
   }
 
   // Local mirror of src/mcp/three_asset/output_size.js
   const ORIENTATIONS = ['portrait', 'landscape', 'square'];
-  const ASPECT_PRESETS = {
+  const ASPECT_PRESETS: Record<string, [number, number]> = {
     '1:1': [1, 1],
     '4:3': [4, 3],
     '3:4': [3, 4],
@@ -87,12 +122,12 @@
   const DEFAULT_ASPECT = '16:9';
   const DEFAULT_LONG_EDGE = 1024;
 
-  function ensureEven(value) {
+  function ensureEven(value: number): number {
     const clamped = Math.max(MIN_EDGE, Math.min(MAX_EDGE, Math.round(Number(value) || MIN_EDGE)));
     return clamped % 2 === 0 ? clamped : (clamped + 1 > MAX_EDGE ? clamped - 1 : clamped + 1);
   }
 
-  function orientationForAspect(aspectRatio) {
+  function orientationForAspect(aspectRatio: string): string {
     const match = /^\s*(\d+(?:\.\d+)?)\s*[:x/]\s*(\d+(?:\.\d+)?)\s*$/.exec(String(aspectRatio || ''));
     if (!match) return DEFAULT_ORIENTATION;
     const w = Number(match[1]);
@@ -102,13 +137,13 @@
     return w > h ? 'landscape' : 'portrait';
   }
 
-  function defaultAspectForOrientation(orientation) {
+  function defaultAspectForOrientation(orientation: string): string {
     if (orientation === 'portrait') return '9:16';
     if (orientation === 'square') return '1:1';
     return DEFAULT_ASPECT;
   }
 
-  function snapAspect(width, height) {
+  function snapAspect(width: number, height: number): string {
     const ratio = width / height;
     let best = null;
     let bestDelta = Infinity;
@@ -124,12 +159,12 @@
     return `${width}:${height}`;
   }
 
-  function resolvePresetSize(aspectRatio, longEdge) {
+  function resolvePresetSize(aspectRatio: string, longEdge: number): { width: number; height: number } {
     const pair = ASPECT_PRESETS[aspectRatio] || ASPECT_PRESETS[DEFAULT_ASPECT];
     const [aw, ah] = pair;
     const aspectRatioValue = aw / ah;
-    let width;
-    let height;
+    let width: number;
+    let height: number;
     if (aspectRatioValue >= 1) {
       width = longEdge;
       height = longEdge / aspectRatioValue;
@@ -142,7 +177,7 @@
 
   function localResolveOutputSize(options: Record<string, any> = {}) {
     const opts: Record<string, any> = options || {};
-    const isFinitePos = (v) => typeof v === 'number' && Number.isFinite(v) && v > 0;
+    const isFinitePos = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
     if (isFinitePos(opts.width) && isFinitePos(opts.height) && opts.source === 'custom') {
       const width = ensureEven(opts.width);
       const height = ensureEven(opts.height);
@@ -182,7 +217,7 @@
     };
   }
 
-  function setOrientation(newOrientation) {
+  function setOrientation(newOrientation: string) {
     outputSize = localResolveOutputSize({
       ...outputSize,
       orientation: newOrientation,
@@ -190,7 +225,7 @@
     });
   }
 
-  function setAspectRatio(newAspect) {
+  function setAspectRatio(newAspect: string) {
     outputSize = localResolveOutputSize({
       ...outputSize,
       aspect_ratio: newAspect,
@@ -199,7 +234,7 @@
     });
   }
 
-  function setLongEdge(newLongEdge) {
+  function setLongEdge(newLongEdge: number | string) {
     outputSize = localResolveOutputSize({
       ...outputSize,
       long_edge: Number(newLongEdge),
@@ -207,7 +242,7 @@
     });
   }
 
-  function setCustomDimension(w, h) {
+  function setCustomDimension(w: number | string, h: number | string) {
     outputSize = localResolveOutputSize({
       width: Number(w),
       height: Number(h),

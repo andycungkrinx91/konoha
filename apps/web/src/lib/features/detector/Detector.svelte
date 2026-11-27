@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { getErrorMessage } from '#lib/api.ts';
   import { api } from '#lib/shared/api/index.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
 
@@ -7,16 +8,16 @@
   let target = $state('');
   let docText = $state('');
   let scanning = $state(false);
-  let result = $state(null);
-  let error = $state(null);
+  let result = $state<Record<string, any> | null>(null);
+  let error = $state<string | null>(null);
 
-  const SEVERITY_STYLES = {
+  const SEVERITY_STYLES: Record<string, string> = {
     high: 'badge-status badge-status-danger',
     medium: 'badge-status badge-status-warning',
     low: 'theme-bg-subtle theme-text-secondary theme-border'
   };
 
-  function scoreColor(score) {
+  function scoreColor(score: number): string {
     if (score <= 20) return '#059669';
     if (score <= 40) return '#d97706';
     return '#dc2626';
@@ -41,8 +42,8 @@
         const res = await api.get(endpoint);
         result = res;
       }
-    } catch (err) {
-      error = err?.message || String(err);
+    } catch (err: unknown) {
+      error = getErrorMessage(err, String(err));
     } finally {
       scanning = false;
     }

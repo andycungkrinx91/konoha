@@ -1,14 +1,15 @@
 <script lang="ts">
+  import { getErrorMessage } from "#lib/api.ts";
   import { dialogManager } from "#lib/state/dialog.svelte.ts";
   import { useScrollLock } from "#lib/scrollLock.svelte.ts";
 
-  let dialogEl = $state(null);
-  let firstInputEl = $state(null);
-  let formValues = $state({});
-  let fieldErrors = $state({});
-  let passwordVisible = $state({});
+  let dialogEl = $state<HTMLDialogElement | null>(null);
+  let firstInputEl = $state<HTMLElement | null>(null);
+  let formValues = $state<Record<string, any>>({});
+  let fieldErrors = $state<Record<string, string | null>>({});
+  let passwordVisible = $state<Record<string, boolean>>({});
   let isDirty = $state(false);
-  function autofocusFirst(node, isFirst) {
+  function autofocusFirst(node: HTMLElement, isFirst: boolean) {
     if (isFirst) {
       firstInputEl = node;
     }
@@ -25,9 +26,9 @@
   // Initialize form state when a new form dialog opens
   $effect(() => {
     if (isForm && options) {
-      const initial = {};
-      const errors = {};
-      const pVisible = {};
+      const initial: Record<string, any> = {};
+      const errors: Record<string, string | null> = {};
+      const pVisible: Record<string, boolean> = {};
 
       for (const f of options.fields || []) {
         initial[f.name] = f.defaultValue !== undefined
@@ -63,7 +64,7 @@
     }
   });
 
-  function validateField(field, value) {
+  function validateField(field: Record<string, any>, value?: unknown): string | null {
     const val = value !== undefined ? value : formValues[field.name];
 
     if (field.required) {
@@ -97,12 +98,12 @@
     return null;
   }
 
-  function handleBlur(field) {
+  function handleBlur(field: Record<string, any>) {
     const err = validateField(field, formValues[field.name]);
     fieldErrors[field.name] = err;
   }
 
-  function handleInputChange(fieldName) {
+  function handleInputChange(fieldName: string) {
     isDirty = true;
     dialogManager.errorMessage = null;
     if (fieldErrors[fieldName]) {
@@ -110,18 +111,18 @@
     }
   }
 
-  function togglePassword(fieldName) {
+  function togglePassword(fieldName: string) {
     passwordVisible[fieldName] = !passwordVisible[fieldName];
   }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e?: SubmitEvent) {
     if (e) e.preventDefault();
     if (isLoading || !options) return;
 
     // Validate all fields
     let hasError = false;
-    let firstErrorField = null;
-    const newErrors = {};
+    let firstErrorField: string | null = null;
+    const newErrors: Record<string, string | null> = {};
 
     for (const f of options.fields || []) {
       const err = validateField(f, formValues[f.name]);
@@ -139,7 +140,7 @@
     if (hasError) {
       if (firstErrorField && dialogEl) {
         const el = dialogEl.querySelector(`[name="${firstErrorField}"]`);
-        if (el && typeof el.focus === "function") {
+        if (el instanceof HTMLElement) {
           el.focus();
         }
       }
@@ -162,8 +163,8 @@
         }
       }
       await dialogManager.resolveCurrent(valuesToReturn);
-    } catch (err) {
-      dialogManager.errorMessage = err.message || "Failed to submit form";
+    } catch (err: unknown) {
+      dialogManager.errorMessage = getErrorMessage(err, "Failed to submit form");
     } finally {
       dialogManager.isLoading = false;
     }
@@ -187,14 +188,14 @@
     dialogManager.cancelCurrent();
   }
 
-  function handleBackdropClick(e) {
+  function handleBackdropClick(e: MouseEvent) {
     if (isLoading) return;
     if (e.target === dialogEl) {
       handleCancel();
     }
   }
 
-  function handleKeydown(e) {
+  function handleKeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
       handleCancel();

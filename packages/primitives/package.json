@@ -1,0 +1,32 @@
+{
+  "name": "@konoha/primitives",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zero-dependency, pure TypeScript leaf primitives (YAML parser/serializer and path-safety helpers) at the ADR-0001 primitives layer.",
+  "license": "Apache-2.0",
+  "types": "src/index.ts",
+  "main": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "konoha": {
+    "layer": "primitives",
+    "runtimeFree": false
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andycungkrinx91/konoha.git",
+    "directory": "packages/primitives"
+  }
+}

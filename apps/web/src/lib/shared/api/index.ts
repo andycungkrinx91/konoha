@@ -7,7 +7,7 @@ const defaultTransport = {
   post: api.post,
   put: api.put,
   delete: api.delete,
-  resolveUrl: (path) => `${resolveApiBaseUrl()}${path}`
+  resolveUrl: (path: string) => `${resolveApiBaseUrl()}${path}`
 };
 
 export const konohaApi = createKonohaApiAdapter(defaultTransport);

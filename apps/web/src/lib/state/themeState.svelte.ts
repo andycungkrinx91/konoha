@@ -414,7 +414,7 @@ export function createThemeState() {
     applyTheme(currentTheme, nextMode);
   }
 
-  function setMode(mode) {
+  function setMode(mode: string) {
     if (mode === 'dark' || mode === 'light') {
       applyTheme(currentTheme, mode);
     }

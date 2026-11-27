@@ -1,22 +1,40 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getErrorMessage } from '#lib/api.ts';
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { uiState } from '#lib/state/uiState.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { confirm } from '#lib/state/dialog.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
 
+  interface SearchResultItem {
+    citation_id?: number | string;
+    title?: string;
+    url: string;
+    source?: string;
+    snippet?: string;
+    [key: string]: any;
+  }
+
+  interface SearchEngineStatus {
+    best_instance?: string;
+    custom_url?: string;
+    cached_candidates_count?: number;
+    fallbacks?: Array<Record<string, any>>;
+    [key: string]: any;
+  }
+
   let query = $state('');
   let searchDepth = $state('standard');
   let numResults = $state(5);
   let selectedSource = $state('all');
   let isLoading = $state(false);
-  let searchResults = $state([]);
+  let searchResults = $state<SearchResultItem[]>([]);
   let searchedQuery = $state('');
-  let engineStatus = $state(null);
-  let searchLogs = $state([]);
+  let engineStatus = $state<SearchEngineStatus | null>(null);
+  let searchLogs = $state<Record<string, any>[]>([]);
   let showDiagnostics = $state(false);
-  let searchError = $state(null);
+  let searchError = $state<string | null>(null);
 
   const searchSources = [
     { id: 'all', label: 'All Sources', icon: 'ALL' },
@@ -51,7 +69,7 @@
     }
   }
 
-  async function handleSearch(targetQuery = null) {
+  async function handleSearch(targetQuery: string | null = null) {
     const q = (targetQuery !== null ? targetQuery : query).trim();
     if (!q) return;
     if (targetQuery !== null) query = targetQuery;
@@ -70,8 +88,11 @@
         })
       });
 
-      if (res.status === 'success' && Array.isArray(res.results) && res.results.filter(r => r && r.url).length > 0) {
-        searchResults = res.results.filter(r => r && r.url);
+      const validResults = Array.isArray(res.results)
+        ? res.results.filter((r: Partial<SearchResultItem>): r is SearchResultItem => Boolean(r && r.url))
+        : [];
+      if (res.status === 'success' && validResults.length > 0) {
+        searchResults = validResults;
         searchedQuery = q;
       } else {
         searchResults = [];
@@ -79,10 +100,11 @@
       }
       loadStatus();
       loadLogs();
-    } catch (err) {
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err, 'Search request failed.');
       searchResults = [];
-      searchError = err.message || 'Search request failed.';
-      uiState.addNotification('Web search failed: ' + err.message, 'error');
+      searchError = msg;
+      uiState.addNotification('Web search failed: ' + msg, 'error');
     } finally {
       isLoading = false;
     }
@@ -101,12 +123,12 @@
       await apiRequest('/api/v1/search/clear-cache', { method: 'POST' });
       toast.success('SearXNG candidate instances will re-resolve on next query.');
       loadStatus();
-    } catch (err) {
-      toast.error('Failed to clear cache: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to clear cache: ' + getErrorMessage(err));
     }
   }
 
-  async function copyCitation(item) {
+  async function copyCitation(item: SearchResultItem) {
     const text = `[#${item.citation_id}] [${item.title}](${item.url}) - ${item.source}`;
     try {
       await navigator.clipboard.writeText(text);
@@ -116,7 +138,7 @@
     }
   }
 
-  async function copyUrl(url) {
+  async function copyUrl(url: string) {
     try {
       await navigator.clipboard.writeText(url);
       uiState.addNotification('Copied URL to clipboard', 'success');
@@ -125,7 +147,7 @@
     }
   }
 
-  function sourceBadgeClass(source) {
+  function sourceBadgeClass(source: unknown) {
     const s = String(source || '').toLowerCase();
     if (s.includes('duckduckgo')) return 'text-status-success border-status-success-soft bg-status-success-soft';
     if (s.includes('wikipedia')) return 'text-status-info border-status-info-soft bg-status-info-soft';

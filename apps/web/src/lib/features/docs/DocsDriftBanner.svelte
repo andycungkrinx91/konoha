@@ -2,7 +2,25 @@
   import { onMount } from 'svelte';
   import { api } from '#lib/shared/api/index.ts';
 
-  let drift = $state(null);
+  interface DriftDoc {
+    file: string;
+    status: string;
+    reason?: string;
+  }
+
+  interface DocsDriftReport {
+    version?: string;
+    cutAt?: string | null;
+    total: number;
+    counts: {
+      current: number;
+      historical: number;
+      unknown: number;
+    };
+    docs: DriftDoc[];
+  }
+
+  let drift = $state<DocsDriftReport | null>(null);
   let failed = $state(false);
 
   onMount(async () => {

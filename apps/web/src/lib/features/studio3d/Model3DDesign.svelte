@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getErrorMessage } from '#lib/api.ts';
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import TokenCostCard from './TokenCostCard.svelte';
@@ -9,6 +10,18 @@
   import SynthesisModal from './SynthesisModal.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
   import type { ClientRenderMode } from './renderCapabilities.ts';
+
+  interface CatalogOption {
+    id: string;
+    label: string;
+    [key: string]: any;
+  }
+
+  interface QualityLevelOption {
+    id: string;
+    targetPolycount: number;
+    [key: string]: any;
+  }
 
   let {
     preferredComputeMode = null as ClientRenderMode | null,
@@ -24,7 +37,7 @@
   let loadingTelemetry = $state(false);
 
   // Models Catalog
-  let modelsCatalog = $state([]);
+  let modelsCatalog = $state<Record<string, any>[]>([]);
   let selectedModel = $state('');
 
   // Generation Form State
@@ -34,9 +47,9 @@
   let profile = $state('production_pbr');
   let qualityPreset = $state('normal');
   let requestedComputeMode = $state('auto');
-  let imagePath = $state(null);
+  let imagePath = $state<string | null>(null);
   let sourceMode = $state('text_to_3d');
-  let imagePreviewUrl = $state(null);
+  let imagePreviewUrl = $state<string | null>(null);
   let imageFileName = $state('');
   let isUploadingImage = $state(false);
   let targetPolycount = $state(12000);
@@ -46,27 +59,27 @@
 
   // Output Size State (Preview & Inspection Render)
   let outputSize = $state({ width: 1024, height: 576, aspect_ratio: '16:9', orientation: 'landscape', long_edge: 1024, source: 'preset' });
-  let outputSizeWarning = $state(null);
-  let resolvedArchetype = $state(null);
-  let archetypeMode = $state(null);
+  let outputSizeWarning = $state<string | null>(null);
+  let resolvedArchetype = $state<string | null>(null);
+  let archetypeMode = $state<string | null>(null);
   let catalogError = $state('');
   let assetsError = $state('');
 
   // Live Job & Modal State
   let modalOpen = $state(false);
   let synthesisProgress = $state(0);
-  let synthesisError = $state(null);
-  let progressInterval = null;
+  let synthesisError = $state<string | null>(null);
+  let progressInterval: ReturnType<typeof setInterval> | null = null;
 
-  let currentJobId = $state(null);
-  let currentAssetId = $state(null);
-  let currentGlbUrl = $state(null);
-  let pendingLiveGlbUrl = null;
+  let currentJobId = $state<string | null>(null);
+  let currentAssetId = $state<string | null>(null);
+  let currentGlbUrl = $state<string | null>(null);
+  let pendingLiveGlbUrl: string | null = null;
   let liveKey = $state(0);
   let currentStep = $state(0);
   let activeTool = $state('');
   let activeNarrative = $state('');
-  let eventSource = $state(null);
+  let eventSource = $state<EventSource | null>(null);
   let turnaroundRequested = $state(false);
 
   const TURNAROUND_PROMPT_PATTERN = /\b(turnaround|orthographic|front view|side view|back view|top view|reference sheet|model sheet)\b/i;
@@ -77,7 +90,7 @@
   let isWatertight = $state(true);
 
   // Recent Assets List (Infinite Scroll)
-  let recentAssets = $state([]);
+  let recentAssets = $state<Record<string, any>[]>([]);
   let loadingAssets = $state(false);
   let assetsPage = $state(1);
   let assetsTotal = $state(0);
@@ -85,10 +98,10 @@
 
   let hasMoreAssets = $derived(recentAssets.length < assetsTotal);
 
-  let archetypes = $state([]);
-  let profiles = $state([]);
-  let computeModes = $state([]);
-  let qualityLevels = $state([]);
+  let archetypes = $state<CatalogOption[]>([]);
+  let profiles = $state<CatalogOption[]>([]);
+  let computeModes = $state<CatalogOption[]>([]);
+  let qualityLevels = $state<QualityLevelOption[]>([]);
 
   const COMPUTE_MODE_LABELS = {
     auto: 'Auto (GPU, iGPU, or CPU Fallback)',
@@ -122,7 +135,7 @@
     job_failed: 100
   };
 
-  function humanizeCatalogId(id) {
+  function humanizeCatalogId(id: string): string {
     return String(id || '')
       .split(/[-_]/)
       .filter(Boolean)
@@ -130,7 +143,7 @@
       .join(' ');
   }
 
-  function toOptions(ids, labelMap = {}) {
+  function toOptions(ids: string[] | undefined, labelMap: Record<string, string> = {}): CatalogOption[] {
     return (ids || []).map((id) => ({ id, label: labelMap[id] || humanizeCatalogId(id) }));
   }
 
@@ -159,7 +172,7 @@
     }
   }
 
-  async function loadTelemetry(period) {
+  async function loadTelemetry(period: string) {
     telemetryPeriod = period;
     loadingTelemetry = true;
     try {
@@ -242,7 +255,7 @@
     loadRecentAssets(assetsPage + 1, true);
   }
 
-  function selectAsset(asset) {
+  function selectAsset(asset: Record<string, any>) {
     if (!asset || !asset.asset_id) return;
     // Reset stale state so a previous failure cannot bleed into the new preview.
     synthesisError = null;
@@ -256,23 +269,24 @@
     modalOpen = true;
   }
 
-  function handleRefinedAsset(asset) {
+  function handleRefinedAsset(asset: Record<string, any>) {
     loadRecentAssets(1, false);
     loadTelemetry(telemetryPeriod);
     if (asset && asset.asset_id) selectAsset(asset);
   }
 
-  async function handleImageUpload(event) {
-    const file = event.target.files && event.target.files[0];
+  async function handleImageUpload(event: Event) {
+    const input = event.target instanceof HTMLInputElement ? event.target : null;
+    const file = input?.files?.[0];
     if (!file) return;
     if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
       toast.error('Unsupported image type. Use PNG, JPEG, or WebP.');
-      event.target.value = '';
+      if (input) input.value = '';
       return;
     }
     isUploadingImage = true;
     try {
-      const dataBase64 = await new Promise((resolve, reject) => {
+      const dataBase64 = await new Promise<string>((resolve, reject) => {
         const reader = new FileReader();
         reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
         reader.onerror = () => reject(new Error('Could not read the selected file'));
@@ -291,14 +305,14 @@
       imageFileName = file.name;
       sourceMode = 'image_to_3d';
       toast.success('Reference image uploaded');
-    } catch (err) {
-      toast.error('Upload failed: ' + (err.message || err));
+    } catch (err: unknown) {
+      toast.error('Upload failed: ' + getErrorMessage(err, String(err)));
       imagePath = null;
       imagePreviewUrl = null;
       imageFileName = '';
     } finally {
       isUploadingImage = false;
-      event.target.value = '';
+      if (input) input.value = '';
     }
   }
 
@@ -369,19 +383,21 @@
       currentGlbUrl = null;
 
       connectJobStream(res.stream_url);
-    } catch (err) {
+    } catch (err: unknown) {
       isGenerating = false;
       stopProgressCreep();
-      synthesisError = err.message || String(err);
-      toast.error('Failed to start generation: ' + (err.message || err));
+      const msg = getErrorMessage(err, String(err));
+      synthesisError = msg;
+      toast.error('Failed to start generation: ' + msg);
     }
   }
 
-  function connectJobStream(streamUrl) {
+  function connectJobStream(streamUrl: string) {
     if (typeof window === 'undefined') return;
-    eventSource = new EventSource(streamUrl);
+    const es = new EventSource(streamUrl);
+    eventSource = es;
 
-    eventSource.onmessage = (event) => {
+    es.onmessage = (event: MessageEvent) => {
       try {
         const payload = JSON.parse(event.data);
         if (!payload || !payload.event) return;
@@ -444,8 +460,8 @@
       }
     };
 
-    eventSource.onerror = () => {
-      if (eventSource?.readyState !== EventSource.CLOSED) {
+    es.onerror = () => {
+      if (es.readyState !== EventSource.CLOSED) {
         console.warn('[3D SSE] Live synthesis stream disconnected; waiting for browser retry');
         return;
       }

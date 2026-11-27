@@ -12,7 +12,7 @@ export function createUiState() {
     get notifications() { return notifications; },
     get isConnected() { return isConnected; },
     set isConnected(val) { isConnected = val; },
-    addNotification(text, type = 'info') {
+    addNotification(text: string, type: 'info' | 'success' | 'error' | 'warning' = 'info') {
       if (type === 'success') {
         toast.success(text);
       } else if (type === 'error') {

@@ -71,16 +71,16 @@
     }
   ];
 
-  let hoveredId = $state(null);
-  let itemRefs = $state({});
+  let hoveredId = $state<string | null>(null);
+  let itemRefs = $state<Record<string, HTMLAnchorElement | undefined>>({});
 
-  function focusIndex(idx) {
+  function focusIndex(idx: number) {
     const wrapped = (idx + DOCK_ITEMS.length) % DOCK_ITEMS.length;
     const target = itemRefs[DOCK_ITEMS[wrapped].id];
     target?.focus();
   }
 
-  function handleDockKeydown(e, idx) {
+  function handleDockKeydown(e: KeyboardEvent, idx: number) {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
       focusIndex(idx + 1);
@@ -95,7 +95,7 @@
       focusIndex(DOCK_ITEMS.length - 1);
     } else if (e.key === 'Escape') {
       hoveredId = null;
-      e.currentTarget?.blur?.();
+      if (e.currentTarget instanceof HTMLElement) e.currentTarget.blur();
     }
   }
 </script>

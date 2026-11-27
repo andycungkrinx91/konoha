@@ -76,7 +76,8 @@ export interface StoryboardGenerateResponse {
   panels: StoryboardPanelItem[];
 }
 
-export interface AnimeGeneratePayload extends StoryboardGeneratePayload {
+export interface AnimeGeneratePayload extends Omit<StoryboardGeneratePayload, 'prompt'> {
+  prompt?: string;
   storySpec?: EpisodeSpec & Record<string, unknown>;
   computeMode?: ClientRenderMode;
   width?: number;

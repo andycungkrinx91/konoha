@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { ApiError, getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
@@ -11,11 +12,11 @@
   import CreateSkillModal from "./CreateSkillModal.svelte";
   import SkillRegistryModal from "./SkillRegistryModal.svelte";
 
-  let skills = $state([]);
+  let skills = $state<Record<string, any>[]>([]);
   let searchQuery = $state("");
   let loading = $state(true);
   let error = $state("");
-  let selectedSkill = $state(null);
+  let selectedSkill = $state<Record<string, any> | null>(null);
   let skillDetailLoading = $state(false);
   let vectorStats = $state({
     total_chunks: 0,
@@ -57,7 +58,7 @@
     } catch (_) { /* best effort */ }
   }
 
-  let activeSearchController = null;
+  let activeSearchController: AbortController | null = null;
 
   async function loadSkills() {
     if (activeSearchController) {
@@ -78,10 +79,11 @@
         skills = res || [];
         loadVectorStats();
       }
-    } catch (err) {
-      if (err.name !== "AbortError") {
-        error = err.message;
-        toast.error("Failed to load skills: " + err.message);
+    } catch (err: unknown) {
+      if (!(err instanceof Error && err.name === "AbortError")) {
+        const msg = getErrorMessage(err);
+        error = msg;
+        toast.error("Failed to load skills: " + msg);
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -90,13 +92,13 @@
     }
   }
 
-  async function openSkill(name) {
+  async function openSkill(name: string) {
     skillDetailLoading = true;
     activeTab = "instructions";
     try {
       selectedSkill = await api.get("/api/v1/skills/" + encodeURIComponent(name));
-    } catch (err) {
-      toast.error("Failed to load skill: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to load skill: " + getErrorMessage(err));
     } finally {
       skillDetailLoading = false;
     }
@@ -135,32 +137,32 @@
       toast.success(`Skill "${res.name}" successfully created and indexed into SQLite FTS5${res.embedded_in ? ` (embedded into @${res.embedded_in})` : ''}.`);
       await loadSkills();
       await openSkill(slug);
-    } catch (err) {
-      toast.error("Creation failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Creation failed: " + getErrorMessage(err));
     } finally {
       isSubmitting = false;
     }
   }
 
-  async function embedSkillInAgent(skillName, agentName) {
+  async function embedSkillInAgent(skillName: string, agentName: string) {
     try {
       await api.post(`/api/v1/skills/${encodeURIComponent(skillName)}/embed`, { agent: agentName });
       toast.success(`Skill "${skillName}" is now active for subagent @${agentName}.`);
-    } catch (err) {
-      toast.error("Failed to embed skill: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to embed skill: " + getErrorMessage(err));
     }
   }
 
-  async function unembedSkillFromAgent(skillName, agentName) {
+  async function unembedSkillFromAgent(skillName: string, agentName: string) {
     try {
       await api.post(`/api/v1/skills/${encodeURIComponent(skillName)}/unembed`, { agent: agentName });
       toast.info(`Skill "${skillName}" removed from @${agentName}.`);
-    } catch (err) {
-      toast.error("Failed to unembed skill: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to unembed skill: " + getErrorMessage(err));
     }
   }
 
-  async function deleteSkill(skillName) {
+  async function deleteSkill(skillName: string) {
     const confirmed = await confirm({
       title: `Delete Skill "${skillName}"?`,
       message: "This will remove the skill file from your village and delete its SQLite FTS5 and neural vector chunk indexes.",
@@ -175,8 +177,8 @@
       selectedSkill = null;
       toast.success(`Skill "${skillName}" has been removed.`);
       await loadSkills();
-    } catch (err) {
-      toast.error("Failed to delete skill: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to delete skill: " + getErrorMessage(err));
     }
   }
 
@@ -186,8 +188,8 @@
       await api.post("/api/v1/skills/reindex", {});
       progressToast.success("SQLite FTS5 database successfully re-indexed all skills.");
       await loadSkills();
-    } catch (err) {
-      progressToast.error("Reindex failed: " + err.message);
+    } catch (err: unknown) {
+      progressToast.error("Reindex failed: " + getErrorMessage(err));
     }
   }
 
@@ -202,14 +204,14 @@
       progressToast.success(res.message || `Successfully generated vector embeddings for ${res.vectorized_chunks || 0} chunks.`);
       await loadSkills();
       await loadVectorStats();
-    } catch (err) {
-      progressToast.error("Vector embedding failed: " + err.message);
+    } catch (err: unknown) {
+      progressToast.error("Vector embedding failed: " + getErrorMessage(err));
     } finally {
       isEmbedding = false;
     }
   }
 
-  let debounceTimer;
+  let debounceTimer: ReturnType<typeof setTimeout> | undefined;
   function handleSearchInput() {
     clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
@@ -221,13 +223,13 @@
     }, 250);
   }
 
-  let installedSkillNames = $state(new Set());
+  let installedSkillNames = $state<Set<string>>(new Set());
 
   async function loadAllInstalledSkillNames() {
     try {
       const all = await api.get("/api/v1/skills?limit=1000");
       if (Array.isArray(all)) {
-        const names = new Set();
+        const names = new Set<string>();
         for (const s of all) {
           if (s.name) names.add(s.name.toLowerCase());
           if (s.skill_name) names.add(s.skill_name.toLowerCase());
@@ -259,13 +261,13 @@
   // Registry Search & Install State
   let isRegistryModalOpen = $state(false);
   let registryQuery = $state("");
-  let registryResults = $state([]);
+  let registryResults = $state<Record<string, any>[]>([]);
   let registryLoading = $state(false);
   let registryError = $state("");
   let installingSkill = $state("");
-  let registryDebounceTimer;
+  let registryDebounceTimer: ReturnType<typeof setTimeout> | undefined;
 
-  function isSkillInstalled(skillName) {
+  function isSkillInstalled(skillName: string) {
     if (!skillName) return false;
     const lower = skillName.toLowerCase();
     if (installedSkillNames && installedSkillNames.has(lower)) return true;
@@ -275,22 +277,22 @@
     return false;
   }
 
-  async function searchRegistrySkills(customQuery) {
+  async function searchRegistrySkills(customQuery?: string) {
     registryLoading = true;
     registryError = "";
     try {
       const q = (customQuery !== undefined ? customQuery : (searchMode === "registry" ? searchQuery : registryQuery)).trim() || "react";
       const res = await api.get("/api/v1/skills/registry?q=" + encodeURIComponent(q));
       registryResults = res && res.results ? res.results : (Array.isArray(res) ? res : []);
-    } catch (err) {
-      registryError = err.message;
+    } catch (err: unknown) {
+      registryError = getErrorMessage(err);
       registryResults = [];
     } finally {
       registryLoading = false;
     }
   }
 
-  function switchToRegistryMode(query) {
+  function switchToRegistryMode(query?: string) {
     searchMode = "registry";
     if (query !== undefined) {
       searchQuery = query;
@@ -305,7 +307,7 @@
     }, 300);
   }
 
-  async function installRegistrySkill(item) {
+  async function installRegistrySkill(item: Record<string, any>) {
     const skillName = item.skillId || item.name;
     let repoUrl = item.source ? item.source.trim() : "";
     if (repoUrl && !repoUrl.startsWith("http://") && !repoUrl.startsWith("https://") && !repoUrl.startsWith("git@")) {
@@ -334,19 +336,20 @@
       if (searchMode !== "registry") {
         await openSkill(skillName);
       }
-    } catch (err) {
-      const isBlocked = err.data?.guardian_blocked || (err.message && err.message.includes('BLOCKED by Guardian'));
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err);
+      const isBlocked = (err instanceof ApiError && err.data?.guardian_blocked) || msg.includes('BLOCKED by Guardian');
       if (isBlocked) {
-        progressToast.error(err.message, { duration: 8000 });
+        progressToast.error(msg, { duration: 8000 });
       } else {
-        progressToast.error("Installation failed: " + err.message);
+        progressToast.error("Installation failed: " + msg);
       }
     } finally {
       installingSkill = "";
     }
   }
 
-  function handleModalKeydown(e) {
+  function handleModalKeydown(e: KeyboardEvent) {
     if (e.key === 'Escape') {
       if (isCreateModalOpen) isCreateModalOpen = false;
       if (isRegistryModalOpen) isRegistryModalOpen = false;

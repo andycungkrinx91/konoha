@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { getErrorMessage } from '#lib/api.ts';
   import { api } from '#lib/shared/api/index.ts';
   import type { TaskRecord } from '#lib/shared/api/contracts.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
@@ -7,6 +8,8 @@
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import DorCheckPanel from './DorCheckPanel.svelte';
   import GateReviewModal from './GateReviewModal.svelte';
+
+  type UiTaskRecord = Omit<TaskRecord, 'evidence'> & { evidence?: Record<string, any> };
 
   let configPath = $state('');
   let dorMode = $state('advisory');
@@ -18,14 +21,14 @@
   let configLoading = $state(false);
   let savingConfig = $state(false);
 
-  let tasks = $state([]);
+  let tasks = $state<UiTaskRecord[]>([]);
   let tasksLoading = $state(false);
   let statusFilter = $state('');
   let projectFilter = $state('');
-  let expandedId = $state(null);
+  let expandedId = $state<string | null>(null);
 
   // Canonical SDLC task statuses (matches src/sdlc_manager.js + src/mcp/workflow.js).
-  const statusColors = {
+  const statusColors: Record<string, string> = {
     draft: 'theme-bg-subtle theme-text-secondary theme-border', pending: 'badge-status badge-status-warning',
     pending_plan_approval: 'badge-status badge-status-warning', in_progress: 'badge-status badge-status-info',
     remediating: 'badge-status badge-status-warning', pending_human_signoff: 'badge-status badge-status-warning',
@@ -34,25 +37,25 @@
     stale: 'badge-status badge-status-danger', failed: 'badge-status badge-status-danger'
   };
 
-  const DISPLAY_STATUS = {
+  const DISPLAY_STATUS: Record<string, string> = {
     pending_plan_approval: 'Pending Gate 1', pending_human_signoff: 'Pending Gate 2',
     pending: 'Processing', processing: 'Processing', in_progress: 'Processing',
     remediating: 'Remediate', remediation: 'Remediate', remediate: 'Remediate', blocked: 'Remediate',
     plan_approved: 'Approved', approved: 'Approved', completed: 'Completed'
   };
-  function displayStatus(status) {
+  function displayStatus(status: unknown): string {
     return DISPLAY_STATUS[String(status || '').toLowerCase()] || String(status || '').toUpperCase();
   }
 
-  function statusClass(status) {
-    return statusColors[status] || 'theme-bg-subtle theme-text-secondary theme-border';
+  function statusClass(status: string | undefined): string {
+    return (status && statusColors[status]) || 'theme-bg-subtle theme-text-secondary theme-border';
   }
 
-  const CLIENT_LABELS = {
+  const CLIENT_LABELS: Record<string, string> = {
     antigravity: 'Antigravity', cursor: 'Cursor', claude: 'Claude Code', claudecode: 'Claude Code',
     omp: 'OMP', codex: 'Codex', opendevin: 'OpenDevin', cline: 'Cline', universal: 'Universal'
   };
-  function clientLabel(c) {
+  function clientLabel(c: string | undefined): string {
     if (!c) return 'Universal';
     const key = String(c).toLowerCase().trim();
     return CLIENT_LABELS[key] || (c.charAt(0).toUpperCase() + c.slice(1));
@@ -80,8 +83,8 @@
       advisorMode = data.advisor_mode || 'realtime-idle';
       advisorMaxTokens = data.advisor_max_tokens || 8192;
       agentInputTokenQuota = data.agent_input_token_quota || 100000;
-    } catch (err) {
-      toast.error('Failed to load SDLC config: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to load SDLC config: ' + getErrorMessage(err));
     } finally {
       configLoading = false;
     }
@@ -111,8 +114,8 @@
       advisorMaxTokens = data.advisor_max_tokens || advisorMaxTokens;
       agentInputTokenQuota = data.agent_input_token_quota || normalizedQuota;
       toast.success('SDLC configuration saved');
-    } catch (err) {
-      toast.error('Failed to save SDLC config: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to save SDLC config: ' + getErrorMessage(err));
     } finally {
       savingConfig = false;
     }
@@ -133,18 +136,18 @@
       params.set('limit', '200');
       const data = await api.get(`/api/v1/sdlc/tasks?${params.toString()}`);
       tasks = data.tasks || [];
-    } catch (err) {
-      toast.error('Failed to load tasks: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to load tasks: ' + getErrorMessage(err));
     } finally {
       tasksLoading = false;
     }
   }
 
-  function toggleExpand(id) {
+  function toggleExpand(id: string) {
     expandedId = expandedId === id ? null : id;
   }
 
-  async function deleteTask(id, e) {
+  async function deleteTask(id: string, e?: Event) {
     if (e) e.stopPropagation();
     const confirmed = await confirm({
       title: 'Delete SDLC Task?',
@@ -158,19 +161,19 @@
       await api.delete(`/api/v1/sdlc/tasks/${encodeURIComponent(id)}`);
       toast.success('Task deleted successfully');
       await loadTasks();
-    } catch (err) {
-      toast.error('Failed to delete task: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to delete task: ' + getErrorMessage(err));
     }
   }
 
-  async function restartTask(id, e) {
+  async function restartTask(id: string, e?: Event) {
     if (e) e.stopPropagation();
     try {
       await api.post(`/api/v1/sdlc/tasks/${encodeURIComponent(id)}/restart`, {});
       toast.success(`Task "${id}" restarted`);
       await loadTasks();
-    } catch (err) {
-      toast.error('Failed to restart task: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to restart task: ' + getErrorMessage(err));
     }
   }
 
@@ -199,8 +202,8 @@
       const data = await api.delete(`/api/v1/sdlc/tasks?${params.toString()}`);
       toast.success(`Cleared ${data.deleted || 0} task(s)`);
       await loadTasks();
-    } catch (err) {
-      toast.error('Failed to clear tasks: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Failed to clear tasks: ' + getErrorMessage(err));
     }
   }
 
@@ -214,8 +217,8 @@
         toast.info('No stale tasks found. All active tasks have live heartbeats.');
       }
       await loadTasks();
-    } catch (err) {
-      toast.error('Reconciliation failed: ' + err.message);
+    } catch (err: unknown) {
+      toast.error('Reconciliation failed: ' + getErrorMessage(err));
     } finally {
       tasksLoading = false;
     }
@@ -475,7 +478,7 @@
                       Slop: {task.slop_result.pass ? 'clean' : 'findings'}
                     </span>
                   {/if}
-                  {#if task.slop_cycles > 0}
+                  {#if (task.slop_cycles ?? 0) > 0}
                     <span class="px-2 py-0.5 rounded-[3px] text-xs font-bold border badge-status badge-status-warning">
                       {task.slop_cycles} cycle{task.slop_cycles === 1 ? '' : 's'}
                     </span>

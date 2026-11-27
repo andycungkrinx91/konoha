@@ -10,13 +10,13 @@
   import DocsSections from './DocsSections.svelte';
   import { DOC_SECTIONS } from './docsData.ts';
 
-  let health = $state(null);
-  let liveAgents = $state([]);
-  let liveDocs = $state([]);
-  let selectedDoc = $state(null);
+  let health = $state<Record<string, any> | null>(null);
+  let liveAgents = $state<Record<string, any>[]>([]);
+  let liveDocs = $state<Record<string, any>[]>([]);
+  let selectedDoc = $state<Record<string, any> | null>(null);
   let docQuery = $state('');
   let isSearching = $state(false);
-  let liveSkillsCount = $state(null);
+  let liveSkillsCount = $state<number | null>(null);
   let activeSection = $state('overview');
   let docsError = $state('');
 
@@ -54,7 +54,7 @@
     }
   });
 
-  async function searchDocs(q) {
+  async function searchDocs(q: string) {
     docQuery = q;
     docsError = '';
     if (!q.trim()) {
@@ -77,7 +77,7 @@
     }
   }
 
-  async function viewDoc(doc) {
+  async function viewDoc(doc: Record<string, any>) {
     docsError = '';
     try {
       const full = await api.get(`/api/v1/skills/${encodeURIComponent(doc.name)}`);

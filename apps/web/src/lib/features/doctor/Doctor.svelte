@@ -1,11 +1,28 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
 
-  let doctor = $state(null);
+  interface DoctorCheckResult {
+    component: string;
+    status?: string;
+    healthy?: boolean;
+    message?: string;
+    details?: string;
+    [key: string]: any;
+  }
+
+  interface DoctorReport {
+    healthy?: boolean;
+    results?: DoctorCheckResult[];
+    repairsDone?: number;
+    [key: string]: any;
+  }
+
+  let doctor = $state<DoctorReport | null>(null);
   let loading = $state(true);
   let repairing = $state(false);
   let error = $state("");
@@ -15,8 +32,8 @@
     error = "";
     try {
       doctor = await api.get("/api/v1/doctor");
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
@@ -27,9 +44,9 @@
     const progressToast = toast.loading("Running environment auto-repair...");
     try {
       doctor = await api.post("/api/v1/doctor/repair", { check: "all" });
-      progressToast.success(`Diagnostic audit completed! ${doctor.repairsDone || 0} automated fixes applied.`);
-    } catch (err) {
-      progressToast.error("Repair failed: " + err.message);
+      progressToast.success(`Diagnostic audit completed! ${doctor?.repairsDone || 0} automated fixes applied.`);
+    } catch (err: unknown) {
+      progressToast.error("Repair failed: " + getErrorMessage(err));
     } finally {
       repairing = false;
     }

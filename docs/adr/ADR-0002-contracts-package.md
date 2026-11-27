@@ -1,36 +1,26 @@
 # ADR-0002 — `packages/contracts` as a separate, runtime-free package
 
-- **Status:** Accepted, Implemented in v2.2.26 (`packages/contracts/` in-tree with `DbPort`, `GatePort`, `SkillIndexPort`, `TaskStorePort`, `ToolRegistryPort`; optional `apps/api` NestJS daemon remains Phase P6 target)
-- **Date:** 2026-11-22
+- **Status:** Accepted, Implemented in v2.2.26 (`packages/contracts/` in-tree with `DbPort`, `GatePort`, `SkillIndexPort`, `TaskStorePort`, `ToolRegistryPort`; updated 2026-11-27 to permanently retire the optional NestJS daemon in favor of a pure TypeScript + Svelte 5 pnpm monorepo)
+- **Date:** 2026-11-22 (amended 2026-11-27)
 - **Issue:** #37 (Konoha v3 migration plan, §3.2)
 
 ## Context
 
-Two goals from issue #37 depend on the same artefact: a TypeScript-capable
-domain, and an OpenBot-mirrored Dual-Mode / Dual-Transport architecture with a
-NestJS-ready composition root:
+Two goals from issue #37 depend on the same artefact: a strict TypeScript domain and a fast Dual-Transport architecture with a pure TypeScript composition root (zero NestJS):
 
 - **Primary Runner — Pure TypeScript Core / CLI / `stdio` MCP (`src/` + `bin/`):**
   Self-contained engine on the local harness machine supporting ultra-fast
   `stdio` MCP (`<5-30ms`) and local CLI/harness calls for file tools, AST/code
-  intel, skills, and local subagent delegation with zero HTTP overhead when
-  NestJS is disabled.
-- **Optional HTTP Daemon — NestJS Backend (`apps/api`, Phase P6, enable/disable):**
-  When enabled in full daemon mode ("11-12 like OpenBot"), mirrors OpenBot
-  Server as a persistent daemon (managing the 9-agent roster, states, isolated
-  workspaces + shared folder, single-writer SQLite, warm ONNX embeddings,
-  Bridge provider gateway, routines/scheduler, HITL waits, async per-agent
-  turn/message queue + steer, Process Supervisor child kill-trees, and live
-  SSE/WS Web UI streaming) while exposing the **same shared TypeScript MCP
-  tools over reusable HTTP / Streamable-HTTP endpoints** (`/mcp` /
-  `/api/v1/mcp/tools/:toolName`) alongside the Web UI (`apps/web/`), LLM Bridge
-  proxy, 2D/3D GPU generators, and AI detectors without touching local folders on
-  remote client machines.
+  intel, skills, and local subagent delegation with zero framework overhead.
+- **Native TypeScript HTTP / SSE Server + Svelte 5 Web UI (`src/web_server.ts`, `src/web/controllers/*.ts`, `apps/web/`):**
+  Serves the Svelte 5 / SvelteKit Web UI, live SSE event streams, HITL endpoints,
+  and Bridge gateway using lightweight native TypeScript modules without NestJS
+  cold-start latency, RSS bloat, or legacy decorator-metadata lock-in.
 
 All entrypoints need types and tool contracts (`ToolRegistryPort`,
 `TaskRepository`, `GatePort`, `WorkflowPort`, `SkillIndex`, `DbPort`) that
 outlive CommonJS shims — shared once between superfast `stdio` MCP, the CLI,
-the HTTP / Streamable-HTTP NestJS surface, and the Web UI.
+the native TypeScript HTTP/SSE server, and the Svelte 5 Web UI.
 
 Today those shapes live implicitly inside `src/` modules as JSDoc. Every
 consumer reaches into the implementation to get them, which is why `mcp` and
@@ -75,10 +65,9 @@ graph.
 ## Consequences
 
 - The domain can be migrated to TypeScript package by package without a second
-  move of its types, and an optional enable/disable OpenBot-mirrored NestJS
-  `@Injectable()` daemon later satisfies an existing interface instead of
-  defining a new one while serving reusable HTTP / Streamable-HTTP MCP endpoints,
-  Bridge proxy, 2D/3D jobs, AI detectors, and the Web UI alongside the primary
+  move of its types, and native TypeScript HTTP/SSE controllers satisfy existing
+  port interfaces directly without introducing NestJS runtime or decorator
+  overhead while serving the Svelte 5 Web UI (`apps/web/`), Bridge proxy, and
   superfast `stdio` TypeScript CLI/MCP runner.
 - Breaking the `mcp <-> workflow` cycle becomes mechanical: `mcp` receives a
   `WorkflowPort` from the composition root rather than requiring `workflow`.

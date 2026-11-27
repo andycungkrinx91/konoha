@@ -53,7 +53,7 @@ Measured call types. Each one reports the source size it replaced, so the reduct
 - **Transcript Cross-Check**: any recorded payload can be re-measured against the transcript entry that produced it.
 
 ### B. Live Tiktoken (`cl100k_base`) Sampling vs. the `/4` Heuristic
-- **Sampling**: `src/token_sampler.js` tokenizes real JSON, Markdown and JavaScript payloads with `cl100k_base` and compares the result with the `bytes / 4` heuristic.
+- **Sampling**: `src/token_sampler.ts` tokenizes real JSON, Markdown and JavaScript payloads with `cl100k_base` and compares the result with the `bytes / 4` heuristic.
 - **Divergence**: the sampler reports the empirical bytes-per-token ratio and the heuristic error; it stores the measurement, not a committed number.
 - **Telemetry Status**: read the sampler status from `node scripts/generate_benchmark.js --measure`.
 
@@ -170,7 +170,7 @@ This section compares three operating modes using verified repository invariants
 
 | Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.26) |
 |---|---|---|---|
-| **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/` and `bin/` (`tsc --noEmit`, `noEmitOnError`), 4 legacy CJS exceptions, `packages/contracts/` port interfaces |
+| **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/`, `bin/`, and `apps/web/` (`tsc --noEmit`, `noEmitOnError`), 0 handwritten legacy CJS exceptions, `packages/contracts/` and `packages/primitives/` workspace packages |
 | **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.js --enforce`); 43 cross-domain edges, 0 violating edges |
 | **MCP tool surface** | Unbounded host file and shell calls | 57 tools plus 2 deprecated aliases and legacy fallbacks | 58 canonical tools in `src/mcp_tool_manifest.jsonon`, zero deprecated aliases |
 | **Context and file retrieval** | Full-file reads (`cat`, raw `grep`); unbounded prompt growth | Bounded `read_file_head` / `read_file_range` and SQLite FTS5 skill search | Same bounded reads plus hard-capped native code intel (`40 lines / 2,000 chars` per hit, max 20 hits) and deterministic `< 8 KB` prompts |

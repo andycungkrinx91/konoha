@@ -1,8 +1,9 @@
 <script lang="ts">
+  import { getErrorMessage } from "#lib/api.ts";
   import { dialogManager } from "#lib/state/dialog.svelte.ts";
   import { useScrollLock } from "#lib/scrollLock.svelte.ts";
 
-  let dialogEl = $state(null);
+  let dialogEl = $state<HTMLDialogElement | null>(null);
 
   const current = $derived(dialogManager.current);
   const isConfirm = $derived(current?.type === "confirm");
@@ -28,8 +29,8 @@
       try {
         await options.onConfirm();
         await dialogManager.resolveCurrent(true);
-      } catch (err) {
-        dialogManager.errorMessage = err.message || "Action failed";
+      } catch (err: unknown) {
+        dialogManager.errorMessage = getErrorMessage(err, "Action failed");
       } finally {
         dialogManager.isLoading = false;
       }
@@ -43,14 +44,14 @@
     dialogManager.cancelCurrent();
   }
 
-  function handleBackdropClick(e) {
+  function handleBackdropClick(e: MouseEvent) {
     if (isLoading) return;
     if (e.target === dialogEl) {
       dialogManager.cancelCurrent();
     }
   }
 
-  function handleKeydown(e) {
+  function handleKeydown(e: KeyboardEvent) {
     if (e.key === "Escape") {
       e.preventDefault();
       handleCancelClick();

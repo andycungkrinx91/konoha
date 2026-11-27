@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getErrorMessage } from "#lib/api.ts";
   import { api } from "#lib/shared/api/index.ts";
   import { toast } from "#lib/state/toast.svelte.ts";
   import { confirm } from "#lib/state/dialog.svelte.ts";
@@ -8,10 +9,10 @@
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
   import AddLearningModal from "./AddLearningModal.svelte";
 
-  let currentProject = $state(null);
-  let projectMemories = $state([]);
-  let allProjects = $state([]);
-  let activeWorkspaces = $state([]);
+  let currentProject = $state<Record<string, any> | null>(null);
+  let projectMemories = $state<Record<string, any>[]>([]);
+  let allProjects = $state<Record<string, any>[]>([]);
+  let activeWorkspaces = $state<Record<string, any>[]>([]);
   let loading = $state(true);
   let saving = $state(false);
   let error = $state("");
@@ -30,12 +31,12 @@
 
   // Placeholder values from the detector are rendered honestly rather than as
   // a confident-looking stack chip when nothing was actually detected.
-  function stackLabel(value, fallback) {
+  function stackLabel(value: string | null | undefined, fallback: string): string {
     if (!value || value === "Unknown" || value === "Standard CSS") return fallback;
     return value;
   }
 
-  function handleModalKeydown(e) {
+  function handleModalKeydown(e: KeyboardEvent) {
     if (e.key === "Escape" && isAddLearningOpen) {
       isAddLearningOpen = false;
     }
@@ -53,7 +54,7 @@
     { id: "global", name: "@global (All Agents)" }
   ];
 
-  async function loadContext(targetPath = null) {
+  async function loadContext(targetPath: string | null = null) {
     loading = true;
     error = "";
     try {
@@ -63,22 +64,23 @@
         api.get(curUrl),
         api.get("/api/v1/projects")
       ]);
-      currentProject = curRes.profile || {};
+      const profile = curRes.profile || {};
+      currentProject = profile;
       projectMemories = curRes.memories || [];
-      contextSummary = currentProject.context_summary || "";
+      contextSummary = profile.context_summary || "";
       activeWorkspaces = curRes.active_workspaces || [];
       allProjects = allRes.projects || [];
-      if (currentProject.project_path) {
-        selectedWorkspacePath = currentProject.project_path;
+      if (profile.project_path) {
+        selectedWorkspacePath = profile.project_path;
       }
-    } catch (err) {
-      error = err.message;
+    } catch (err: unknown) {
+      error = getErrorMessage(err);
     } finally {
       loading = false;
     }
   }
 
-  async function switchWorkspace(wsPath) {
+  async function switchWorkspace(wsPath: string) {
     if (!wsPath) return;
     selectedWorkspacePath = wsPath;
     await loadContext(wsPath);
@@ -97,8 +99,8 @@
       });
       toast.success("Project architectural invariants updated and synced to Konoha memory!");
       await loadContext();
-    } catch (err) {
-      toast.error("Save failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Save failed: " + getErrorMessage(err));
     } finally {
       saving = false;
     }
@@ -120,14 +122,14 @@
       contextSummary = "";
       toast.success("Architectural invariants have been cleared for this workspace.");
       await loadContext();
-    } catch (err) {
-      toast.error("Clear failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Clear failed: " + getErrorMessage(err));
     } finally {
       saving = false;
     }
   }
 
-  async function deleteProjectContext(hash) {
+  async function deleteProjectContext(hash: string) {
     const confirmed = await confirm({
       title: "Remove Project?",
       message: "Are you sure you want to remove this project workspace profile?",
@@ -140,12 +142,12 @@
       await api.delete("/api/v1/projects/" + hash);
       toast.success("Project profile removed successfully.");
       await loadContext();
-    } catch (err) {
-      toast.error("Remove failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Remove failed: " + getErrorMessage(err));
     }
   }
 
-  async function deleteProjectMemory(memId) {
+  async function deleteProjectMemory(memId: string | number) {
     const confirmed = await confirm({
       title: "Delete Learning?",
       message: `Are you sure you want to delete this memory item (ID: ${memId})?`,
@@ -159,8 +161,8 @@
       await api.delete(`/api/v1/projects/${hash}/memories/${memId}`);
       toast.success("Project memory item removed successfully.");
       await loadContext();
-    } catch (err) {
-      toast.error("Delete failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Delete failed: " + getErrorMessage(err));
     }
   }
 
@@ -184,8 +186,8 @@
       newLearning = { agentName: "jonin", content: "", memoryType: "rule" };
       toast.success("Project-scoped learning recorded successfully.");
       await loadContext();
-    } catch (err) {
-      toast.error("Failed to add learning: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Failed to add learning: " + getErrorMessage(err));
     }
   }
 
@@ -208,8 +210,8 @@
       const res = await api.post(`/api/v1/projects/${hash}/prune`, {});
       toast.success(`Successfully pruned ${res.deleted || 0} episodic learning(s).`);
       await loadContext();
-    } catch (err) {
-      toast.error("Prune failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Prune failed: " + getErrorMessage(err));
     }
   }
 
@@ -233,8 +235,8 @@
       allProjects = [];
       toast.success(`Successfully pruned ${res.deleted || count} registered workspace(s).`);
       await loadContext();
-    } catch (err) {
-      toast.error("Prune failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Prune failed: " + getErrorMessage(err));
     }
   }
 
@@ -259,12 +261,14 @@
       projectMemories = [];
       toast.success(`Successfully pruned ${resProjects.deleted || wsCount} workspace profile(s) and cleared context memory.`);
       await loadContext();
-    } catch (err) {
-      toast.error("Prune failed: " + err.message);
+    } catch (err: unknown) {
+      toast.error("Prune failed: " + getErrorMessage(err));
     }
   }
 
-  onMount(loadContext);
+  onMount(() => {
+    void loadContext();
+  });
 </script>
 
 <svelte:window onkeydown={handleModalKeydown} />
@@ -291,7 +295,7 @@
 
     <button
       type="button"
-      onclick={loadContext}
+      onclick={() => loadContext()}
       class="btn-3d btn-3d-secondary inline-flex items-center gap-2 px-4 py-2.5 rounded-[3px] font-bold text-xs transition-all shadow-sm cursor-pointer"
     >
       <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">

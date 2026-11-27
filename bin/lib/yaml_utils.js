@@ -1,12 +1,17 @@
-/**
- * bin/lib/yaml_utils.js — re-export of the typed parser in `src/yaml_utils.ts`.
- *
- * This file used to carry a second copy of the parser, kept in step by hand with
- * the one in `src/`. Two implementations of a parser that must round-trip the
- * same files is a drift bug waiting to happen, so there is now one
- * implementation and this path exists only for `loadBinLib('yaml_utils')` and
- * the installer's flat `~/.konoha/yaml_utils.js` layout.
- */
 'use strict';
 
-module.exports = require('../../src/yaml_utils');
+/**
+ * Compiled-output shim for bin/lib/yaml_utils.ts.
+ * Edit the TypeScript source and run `pnpm build:ts`.
+ */
+let compiled;
+try {
+  compiled = require('../../dist/bin/lib/yaml_utils');
+} catch (err) {
+  if (err && err.code === 'MODULE_NOT_FOUND') {
+    throw new Error('Compiled TypeScript output is missing: dist/bin/lib/yaml_utils.js. Run `pnpm build:ts`.');
+  }
+  throw err;
+}
+
+module.exports = compiled;
