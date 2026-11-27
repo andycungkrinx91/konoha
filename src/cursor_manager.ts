@@ -257,6 +257,7 @@ function _updateSingleCursorSettingsPath(sPath: string, grants: string[], option
     fs.writeFileSync(sPath, JSON.stringify(sObj, null, 2) + '\n');
   } catch (err) {
     if (err && /backup/i.test((err as Error).message)) throw err;
+    require('./swallowed_error').swallow(err, 'cursor_manager:updateSettings');
   }
 }
 
@@ -292,6 +293,7 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
     ? [...new Set([...config.autoApprove, ...konohaAutoApprove])]
     : konohaAutoApprove;
 
+  let cliConfigUpdated = true;
   try {
     fs.writeFileSync(cursorCliConfig, JSON.stringify(config, null, 2) + '\n');
     backupMgr().recordOwnership(cursorCliConfig, {
@@ -301,7 +303,11 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
       ownedArrayItems: { 'permissions.allow': grants, autoApprove: konohaAutoApprove }
     }, opts.konohaHome);
     if (updated && !isSilent) process.stderr.write(`✓ Cursor CLI permissions updated: ${cursorCliConfig}\n`);
-  } catch { /* best-effort */ }
+  } catch (err) {
+    cliConfigUpdated = false;
+    require('./swallowed_error').swallow(err, 'cursor_manager:registerCursorCliPermissions');
+    if (!isSilent) process.stderr.write(`✗ Failed to write Cursor CLI permissions at ${cursorCliConfig}: ${(err as Error).message}\n`);
+  }
 
   const appdata = (opts.appdata as string) || process.env.APPDATA;
   const cursorSettingsPaths = [
@@ -315,7 +321,7 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
   for (const sPath of Array.from(new Set(cursorSettingsPaths))) {
     _updateSingleCursorSettingsPath(sPath, grants, opts);
   }
-  return true;
+  return cliConfigUpdated;
 }
 
 function _cleanupCursorSessionStartHook(hooksFilePath: string): void {

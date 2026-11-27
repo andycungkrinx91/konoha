@@ -150,15 +150,17 @@ function copyIfDifferent(src: string, dest: string): boolean {
     copyFile(src, dest);
     return true;
   }
+  let filesEqual = false;
   try {
     const srcContent = fs.readFileSync(src);
     const destContent = fs.readFileSync(dest);
-    if (!srcContent.equals(destContent)) {
-      copyFile(src, dest);
-      return true;
-    }
-  } catch (_) {
-    try { copyFile(src, dest); return true; } catch { /* intentional best-effort fallback */ }
+    filesEqual = srcContent.equals(destContent);
+  } catch (readErr) {
+    warn(`copyIfDifferent compare fallback for ${dest}: ${messageOf(readErr)}`);
+  }
+  if (!filesEqual) {
+    copyFile(src, dest);
+    return true;
   }
   return false;
 }

@@ -63,18 +63,25 @@ async function main() {
     const webhooks = require('../src/webhook_manager');
     assert.throws(() => webhooks.createWebhook({ name: '', url: 'https://example.com' }), /required/i);
     assert.throws(() => webhooks.createWebhook({ name: 'bad', url: 'ftp://example.com' }), /Invalid URL/i);
-    const createdWh = webhooks.createWebhook({
-      name: 'batch12-hook',
-      url: 'https://127.0.0.1:9999/hook',
-      auth_type: 'bearer',
-      auth_token: 'secret-token-123'
-    });
-    assert.strictEqual(createdWh.auth_token, 'secret-token-123');
-    assert.strictEqual(webhooks.listWebhooks().length, 1);
-    const updatedWh = webhooks.updateWebhook(createdWh.id, { auth_token: '******', enabled: false });
-    assert.strictEqual(updatedWh.auth_token, 'secret-token-123');
-    assert.strictEqual(updatedWh.enabled, false);
-    assert.strictEqual(webhooks.deleteWebhook(createdWh.id), true);
+    const prevAllowPrivate = process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+    process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = '1';
+    try {
+      const createdWh = webhooks.createWebhook({
+        name: 'batch12-hook',
+        url: 'https://127.0.0.1:9999/hook',
+        auth_type: 'bearer',
+        auth_token: 'secret-token-123'
+      });
+      assert.strictEqual(createdWh.auth_token, 'secret-token-123');
+      assert.strictEqual(webhooks.listWebhooks().length, 1);
+      const updatedWh = webhooks.updateWebhook(createdWh.id, { auth_token: '******', enabled: false });
+      assert.strictEqual(updatedWh.auth_token, 'secret-token-123');
+      assert.strictEqual(updatedWh.enabled, false);
+      assert.strictEqual(webhooks.deleteWebhook(createdWh.id), true);
+    } finally {
+      if (prevAllowPrivate === undefined) delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+      else process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = prevAllowPrivate;
+    }
 
     // Telegram config CRUD & masking
     const tgConfig = require('../src/telegram/config');

@@ -399,7 +399,9 @@ function resolveInstalledCliPath(preferredRoot: string | null): string | null {
       // is never acceptable here.
       if (!isUnderRuntimeMirror(shimReport.sourceCli)) return shimReport.sourceCli;
     }
-  } catch { /* fallback */ }
+  } catch (err) {
+    warn(`Global CLI shim reconciliation failed: ${messageOf(err)}`);
+  }
   // No package root and no shim outside the runtime mirror means the global
   // package could not be located. Returning this repo's own CLI here would report
   // a version for a package that was never installed, so fail closed instead.
@@ -586,7 +588,9 @@ async function resolveTargetVersion(localVer: string | null): Promise<{ targetVe
         targetTag = latest.startsWith('v') ? latest : `v${latest}`;
       }
     }
-  } catch { /* best-effort */ }
+  } catch (err) {
+    warn(`Latest version lookup failed (${messageOf(err)}); using local version ${targetTag}`);
+  }
   return { targetVer, targetTag };
 }
 

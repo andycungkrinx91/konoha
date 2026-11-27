@@ -367,10 +367,9 @@ function _resolveCurrentWorkspaceSession(cwd: string): { client: string; sessId:
  */
 export function getActiveSessions(): ActiveSessionEntry[] {
   const conn = dbModule.getConnection();
-  ensureTable(conn);
-  touchCurrentSession(conn);
-
   try {
+    ensureTable(conn);
+    touchCurrentSession(conn);
     const rows = conn.prepare(`
       SELECT client, workspace_root, session_id, project_hash, transcript_path, last_active_at
       FROM active_sessions
@@ -445,6 +444,8 @@ export function getActiveSessions(): ActiveSessionEntry[] {
       project_hash: personaMemory.computeProjectHash(cwd),
       last_active_at: new Date().toISOString()
     }];
+  } finally {
+    try { conn.close(); } catch (_) { /* ignore close error */ }
   }
 }
 
@@ -452,12 +453,12 @@ export function getActiveSessions(): ActiveSessionEntry[] {
  * Get active target session for a Telegram chat.
  */
 export function getTargetSession(chatId: unknown): SessionTarget {
-  const conn = dbModule.getConnection();
-  ensureTable(conn);
   const cId = String(chatId);
   const sessions = getActiveSessions();
+  const conn = dbModule.getConnection();
 
   try {
+    ensureTable(conn);
     const row = conn.prepare(`
       SELECT client, workspace_root, session_id, updated_at
       FROM telegram_session_targets
@@ -480,7 +481,11 @@ export function getTargetSession(chatId: unknown): SessionTarget {
         session_id: row.session_id
       };
     }
-  } catch (_) { /* ignore */ }
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'telegram_session_manager:getTargetSession');
+  } finally {
+    try { conn.close(); } catch (_) { /* ignore close error */ }
+  }
 
   if (sessions.length > 0) {
     return {
@@ -529,10 +534,10 @@ export function setTargetSession(
 
   const matched = sessions[idx - 1];
   const conn = dbModule.getConnection();
-  ensureTable(conn);
   const now = new Date().toISOString();
 
   try {
+    ensureTable(conn);
     conn.prepare(`
       INSERT OR REPLACE INTO telegram_session_targets (chat_id, client, workspace_root, session_id, updated_at)
       VALUES (?, ?, ?, ?, ?)
@@ -548,6 +553,8 @@ export function setTargetSession(
       success: false,
       error: `Failed to save session: ${(err as Error).message}`
     };
+  } finally {
+    try { conn.close(); } catch (_) { /* ignore close error */ }
   }
 }
 

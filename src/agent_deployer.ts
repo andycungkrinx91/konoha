@@ -362,25 +362,34 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
   try {
     fs.mkdirSync(path.dirname(agentsMdPath), { recursive: true });
     fs.writeFileSync(agentsMdPath, injectManagedConfig(agentsMdPath, generateAgentsMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome }), 'utf8');
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    if (err instanceof Error && /backup/i.test(err.message)) throw err;
+    require('./swallowed_error').swallow(err, 'agent_deployer:writeAgentsMd');
+  }
 
   try {
     cursorManager.ensureCursorSetup({
       pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, appendProject: false,
       silent: true, allowHooks: true, ruleContent: null, home: effectiveHome, force
     });
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'agent_deployer:ensureCursorSetup');
+  }
 
   try {
     antigravityManager.ensureAntigravityMcpSchemas({ home: effectiveHome });
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'agent_deployer:ensureAntigravityMcpSchemas');
+  }
 
   cleanObsoleteAgentDirs(effectiveHome);
   const deployment = deployGlobalClientConfigs({ pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, home: effectiveHome, force });
 
   try {
     deployUtils.syncSoulAcrossClients({ home: effectiveHome, silent: silent === true });
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'agent_deployer:syncSoulAcrossClients');
+  }
 
   try {
     const { ensureProjectKonohaGuardPlugin } = require('./project_konoha_mcp_guardrail') as { ensureProjectKonohaGuardPlugin: (root: string) => unknown };
@@ -391,7 +400,9 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     try {
       fs.mkdirSync(path.dirname(fingerprintPath), { recursive: true });
       fs.writeFileSync(fingerprintPath, fingerprint);
-    } catch { /* intentional fallback */ }
+    } catch (err) {
+      require('./swallowed_error').swallow(err, 'agent_deployer:writeFingerprint');
+    }
   }
 
   return { ok: deployment.failures.length === 0, failures: deployment.failures, commands: deployment.commands };

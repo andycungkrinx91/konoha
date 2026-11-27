@@ -32,7 +32,7 @@ generated_by: konoha
 Run the Konoha workflow for: $ARGUMENTS
 
 1. Classify the request. Website build intent (build/create/scaffold/make + website, web app, landing page, UI, frontend, dashboard, storefront, portfolio, or a named framework) is Branch B; everything else is Branch A.
-2. Branch A: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage and the resolved task dir, then explore (\`genin\`), plan (\`kage\`), execute (\`jonin\`/\`anbu\`/\`chunin\`), document (\`tokubetsu_jonin\`), review (\`kage\`).
+2. Branch A: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage and the resolved task dir, then explore (\`genin\`), plan (\`kage\`), execute (\`jonin\`/\`anbu\`/\`chunin\`/\`yamanaka\`), security (\`akatsuki\`), document (\`tokubetsu_jonin\`), review (\`kage\`).
 3. Branch B: call \`konoha.sannin\` first with \`prompt: "/konoha $ARGUMENTS"\` (preserve the \`/konoha\` prefix) for triage and Gate 1 Plan Approval and call \`konoha.build_from_text\` (or \`build_from_source\` for mockups), then delegate directly to \`konoha.jonin\` skipping Chunin/Genin planning. Conclude via \`konoha.sannin({ task_dir })\` for Kage review and Gate 2 delivery sign-off.
 4. Spawn each specialist with the \`spawn_directive\` the MCP tool returns, using this client's native subagent tool, or the CLI fallback \`rtk konoha run-agent\` when the client has none.
 5. A slice is complete only after \`konoha.report_from_agent\` records it with real validation evidence, then call \`konoha.sannin({ task_dir })\` to run Kage review and Gate 2 delivery sign-off.

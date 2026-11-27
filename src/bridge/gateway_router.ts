@@ -59,15 +59,22 @@ function sendBridgeModelsRequest(
   agent: http.Agent,
   resolve: (models: Array<{ id: string }> | null) => void
 ): void {
+  let settled = false;
+  const finish = (models: Array<{ id: string }> | null): void => {
+    if (settled) return;
+    settled = true;
+    resolve(models);
+  };
   const clientReq = http.get(`http://127.0.0.1:${port}/v1/models`, { agent }, (clientRes) => {
     const chunks: Buffer[] = [];
     clientRes.on('data', (chunk: Buffer) => { chunks.push(chunk); });
-    clientRes.on('end', () => resolve(parseBridgeModelsBuffer(chunks)));
+    clientRes.on('error', () => finish(null));
+    clientRes.on('end', () => finish(parseBridgeModelsBuffer(chunks)));
   });
-  clientReq.on('error', () => resolve(null));
+  clientReq.on('error', () => finish(null));
   clientReq.setTimeout(3000, () => {
     clientReq.destroy();
-    resolve(null);
+    finish(null);
   });
 }
 
@@ -180,11 +187,28 @@ function trackBodyChunk(chunk: Buffer, state: BodyReadState, maxBytes: number, r
 export function readBody(req: http.IncomingMessage, maxBytes: number = 200 * 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const state: BodyReadState = { chunks: [], totalBytes: 0, overflow: false };
+    let settled = false;
+    const finishResolve = (val: string): void => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const finishReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
     req.on('data', (chunk: Buffer) => {
-      if (!trackBodyChunk(chunk, state, maxBytes, req)) reject(new Error('PAYLOAD_TOO_LARGE'));
+      if (!trackBodyChunk(chunk, state, maxBytes, req)) finishReject(new Error('PAYLOAD_TOO_LARGE'));
     });
-    req.on('end', () => resolve(Buffer.concat(state.chunks).toString('utf8')));
-    req.on('error', (err: Error) => reject(err));
+    req.on('end', () => finishResolve(Buffer.concat(state.chunks).toString('utf8')));
+    req.on('aborted', () => finishReject(new Error('Request aborted')));
+    req.on('close', () => {
+      if (!state.overflow && !req.complete) {
+        finishReject(new Error('Request closed before completion'));
+      }
+    });
+    req.on('error', (err: Error) => finishReject(err));
   });
 }
 

@@ -269,18 +269,20 @@ function _armShardTimeoutIfNeeded() {
 // results: `detectActiveClient()` returns `pi`, `runMcpAgent` answers
 // `unsupported_native_spawn`, and delegation suites fail on a clean checkout.
 const CLIENT_IDENTITY_ENV = [
-  'ACTIVE_CLIENT', 'KONOHA_CLIENT',
-  'ANTIGRAVITY_CONVERSATION_ID',
+  'ACTIVE_CLIENT', 'KONOHA_CLIENT', 'KONOHA_AGENT', 'KONOHA_SUBAGENT',
+  'SESSION_ID', 'KONOHA_SESSION_ID',
+  'OPENBOT_AGENT_PROCESS', 'OPENBOT_AGENT_NAME',
+  'ANTIGRAVITY_CONVERSATION_ID', 'ANTIGRAVITY_SESSION',
   'CODEX_SESSION', 'CODEX_THREAD_ID', 'CODEX_CI',
   'OMP_SESSION', 'OMP_SESSION_ID', 'OMP_CLIENT', 'OMP_AGENT',
   'OPENCODE_CLIENT', 'OPENCODE_SESSION', 'OPENCODE_SESSION_ID',
   'COMMANDCODE_CLIENT', 'COMMANDCODE_SESSION', 'COMMANDCODE_SESSION_ID',
-  'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CONVERSATION_ID',
+  'CLAUDE_CODE_CHILD_SESSION', 'CLAUDE_CONVERSATION_ID', 'CLAUDE_CODE_HOOK', 'CLAUDE_CODE_SESSION', 'CLAUDECODE',
   'PI_CODING_AGENT', 'PI_SESSION_FILE', 'PI_SESSION_ID',
   // OMP reuses PI's names, so the state-directory variables also identify a
   // harness and must be stripped for the suite to reproduce CI.
   'PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR', 'OMP_SESSION_FILE', 'OMP_HOME',
-  'CURSOR_SESSION_ID'
+  'CURSOR_SESSION_ID', 'CURSOR_SESSION', 'CURSOR_TRACE_ID'
 ];
 
 function createSuiteSnapshot(name) {
@@ -312,6 +314,9 @@ function createSuiteSnapshot(name) {
     NODE_PATH: suiteNodePath
   };
   for (const key of CLIENT_IDENTITY_ENV) delete env[key];
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('AGY_') || key.startsWith('ANTIGRAVITY_')) delete env[key];
+  }
 
   return {
     home: suiteHome,

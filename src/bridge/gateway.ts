@@ -158,15 +158,22 @@ function parseBridgeModelsResponse(data: string, name: string): RawModelItem[] {
 }
 
 function requestBridgeModels(port: number, name: string, resolve: (items: RawModelItem[]) => void): void {
+  let settled = false;
+  const finish = (items: RawModelItem[]): void => {
+    if (settled) return;
+    settled = true;
+    resolve(items);
+  };
   const clientReq = http.get(`http://127.0.0.1:${port}/v1/models`, (clientRes) => {
     let data = '';
     clientRes.on('data', (chunk: Buffer) => { data += chunk.toString(); });
-    clientRes.on('end', () => resolve(parseBridgeModelsResponse(data, name)));
+    clientRes.on('error', () => finish([]));
+    clientRes.on('end', () => finish(parseBridgeModelsResponse(data, name)));
   });
-  clientReq.on('error', () => resolve([]));
+  clientReq.on('error', () => finish([]));
   clientReq.setTimeout(10000, () => {
     clientReq.destroy();
-    resolve([]);
+    finish([]);
   });
 }
 

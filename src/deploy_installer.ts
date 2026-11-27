@@ -200,12 +200,12 @@ function copyJsFileIfMatching(entry: fs.Dirent, srcDir: string, destDir: string)
 }
 
 function syncRuntimeJsFiles(srcDir: string, destDir: string): void {
-  try {
+  if (fs.existsSync(srcDir)) {
     const entries = fs.readdirSync(srcDir, { withFileTypes: true });
     for (const entry of entries) {
       copyJsFileIfMatching(entry, srcDir, destDir);
     }
-  } catch { /* non-fatal */ }
+  }
   // Repoint the flat root modules at the mirrored src/ tree; the copy above is
   // what a partial install (no src/ mirror yet) still needs.
   ensureMirroredRootFileLinks(destDir);

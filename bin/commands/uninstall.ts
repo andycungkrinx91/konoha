@@ -64,7 +64,7 @@ function cleanServerFiles(): void {
   const preservedDbs = new Set<string>([
     'konoha.db', 'konoha.db-journal', 'konoha.db-wal', 'konoha.db-shm',
     'skills.db', 'skills.db-journal', 'skills.db-wal', 'skills.db-shm',
-    'backups', 'outputs', 'data', 'logs'
+    '.vault_key', 'backups', 'outputs', 'data', 'logs'
   ]);
   files.forEach((file: string) => {
     if (preservedDbs.has(file)) return;
@@ -73,7 +73,7 @@ function cleanServerFiles(): void {
       _removeSingleServerFile(filePath);
     } catch (_) { /* non-fatal */ }
   });
-  success(`Cleaned server files in: ${SKILLS_DB_DIR} (preserved konoha.db and backups)`);
+  success(`Cleaned server files in: ${SKILLS_DB_DIR} (preserved konoha.db, .vault_key, and backups)`);
 }
 
 function cleanCommandCodeHooks(): void {
@@ -290,4 +290,4 @@ async function cmdUninstall(args: string[] = []): Promise<void> {
 
 
 
-export { cmdUninstall, cmdUninstallHelp };
+export { cmdUninstall, cmdUninstallHelp, cleanServerFiles };

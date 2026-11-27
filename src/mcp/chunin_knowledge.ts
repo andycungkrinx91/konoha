@@ -189,45 +189,52 @@ async function retrieveRelevant(
   { topic, topK = DEFAULT_TOP_K, conn = null }: RetrieveRelevantOptions = {}
 ): Promise<Array<Omit<ChuninKnowledgeRow, 'embedding'>>> {
   if (!topic || typeof topic !== 'string') return [];
+  const ownsConn = !conn;
   const db = openDb({ conn });
   const limit = Math.max(1, Math.min(Number(topK) || DEFAULT_TOP_K, 25));
 
-  let rows: ChuninKnowledgeRow[] = [];
   try {
-    rows = db.prepare(
-      `SELECT k.id, k.query_topic, k.learning_text, k.canonical_url, k.source_title,
-              k.content_hash, k.citation_id, k.confidence_tier, k.created_at, k.embedding
-         FROM ${CHUNIN_KNOWLEDGE_TABLE} k
-         JOIN ${CHUNIN_KNOWLEDGE_TABLE}_fts f ON f.rowid = k.rowid
-        WHERE ${CHUNIN_KNOWLEDGE_TABLE}_fts MATCH ?
-        ORDER BY bm25(${CHUNIN_KNOWLEDGE_TABLE}_fts)
-        LIMIT ?`
-    ).all(buildFtsQuery(topic), limit * 4).map(toKnowledgeRow);
-  } catch (err) {
-    if (!isMissingTableError(err)) throw err;
-    return [];
-  }
-
-  if (!rows.length) {
-    // No keyword overlap: fall back to the most recent learnings for the topic so
-    // an unembedded or freshly seeded store still seeds visitedUrls.
+    let rows: ChuninKnowledgeRow[] = [];
     try {
       rows = db.prepare(
-        `SELECT id, query_topic, learning_text, canonical_url, source_title,
-                content_hash, citation_id, confidence_tier, created_at, embedding
-           FROM ${CHUNIN_KNOWLEDGE_TABLE}
-          WHERE query_topic = ?
-          ORDER BY created_at DESC
+        `SELECT k.id, k.query_topic, k.learning_text, k.canonical_url, k.source_title,
+                k.content_hash, k.citation_id, k.confidence_tier, k.created_at, k.embedding
+           FROM ${CHUNIN_KNOWLEDGE_TABLE} k
+           JOIN ${CHUNIN_KNOWLEDGE_TABLE}_fts f ON f.rowid = k.rowid
+          WHERE ${CHUNIN_KNOWLEDGE_TABLE}_fts MATCH ?
+          ORDER BY bm25(${CHUNIN_KNOWLEDGE_TABLE}_fts)
           LIMIT ?`
-      ).all(topic, limit).map(toKnowledgeRow);
+      ).all(buildFtsQuery(topic), limit * 4).map(toKnowledgeRow);
     } catch (err) {
       if (!isMissingTableError(err)) throw err;
       return [];
     }
-  }
 
-  const ranked = await rerankIfPossible(topic, rows);
-  return ranked.slice(0, limit).map(stripEmbedding);
+    if (!rows.length) {
+      // No keyword overlap: fall back to the most recent learnings for the topic so
+      // an unembedded or freshly seeded store still seeds visitedUrls.
+      try {
+        rows = db.prepare(
+          `SELECT id, query_topic, learning_text, canonical_url, source_title,
+                  content_hash, citation_id, confidence_tier, created_at, embedding
+             FROM ${CHUNIN_KNOWLEDGE_TABLE}
+            WHERE query_topic = ?
+            ORDER BY created_at DESC
+            LIMIT ?`
+        ).all(topic, limit).map(toKnowledgeRow);
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        return [];
+      }
+    }
+
+    const ranked = await rerankIfPossible(topic, rows);
+    return ranked.slice(0, limit).map(stripEmbedding);
+  } finally {
+    if (ownsConn && typeof db.close === 'function') {
+      try { db.close(); } catch (_) { /* ignore close error */ }
+    }
+  }
 }
 
 function loadExistingKeys(
@@ -325,112 +332,119 @@ async function storeLearnings({
   batchSize,
   semanticThreshold = DEFAULT_SEMANTIC_THRESHOLD
 }: StoreLearningsOptions = {}): Promise<StoreLearningsResult> {
+  const ownsConn = !conn;
   const db = openDb({ conn });
   const reasons: DuplicateReasons = { duplicate_hash: 0, duplicate_url: 0, duplicate_semantic: 0, invalid: 0 };
-  if (!Array.isArray(learnings) || !learnings.length) {
-    return { inserted: 0, skipped: 0, reasons };
-  }
-
-  const existing = loadExistingKeys(db, topic);
-  const survivors: Array<Omit<ChuninKnowledgeRow, 'embedding'> & { last_verified_at: string }> = [];
-
-  for (const raw of learnings) {
-    const rawObj = (raw && typeof raw === 'object' ? raw : null) as LearningInput | null;
-    const text = typeof raw === 'string' ? raw : rawObj && (rawObj.learning_text || rawObj.text || rawObj.learning);
-    if (!text || typeof text !== 'string' || !text.trim()) {
-      reasons.invalid += 1;
-      continue;
+  try {
+    if (!Array.isArray(learnings) || !learnings.length) {
+      return { inserted: 0, skipped: 0, reasons };
     }
-    const contentHash = hashLearning(text);
-    const canonicalUrl = canonicalizeUrl(rawObj && (rawObj.canonical_url || rawObj.url));
-    if (existing.hashes.has(contentHash) || survivors.some((item) => item.content_hash === contentHash)) {
-      reasons.duplicate_hash += 1;
-      continue;
-    }
-    if (canonicalUrl && (existing.urls.has(canonicalUrl) || survivors.some((item) => item.canonical_url === canonicalUrl))) {
-      reasons.duplicate_url += 1;
-      continue;
-    }
-    survivors.push({
-      id: newId(),
-      query_topic: topic,
-      learning_text: text.trim(),
-      canonical_url: canonicalUrl,
-      source_title: (rawObj && (rawObj.source_title || rawObj.title)) || '',
-      content_hash: contentHash,
-      citation_id: (rawObj && (rawObj.citation_id || rawObj.citation)) || '',
-      confidence_tier: clampConfidence(rawObj && rawObj.confidence_tier),
-      created_at: nowIso(),
-      last_verified_at: (rawObj && rawObj.last_verified_at) || ''
-    });
-  }
 
-  if (!survivors.length) {
-    return { inserted: 0, skipped: _sumReasons(reasons), reasons };
-  }
+    const existing = loadExistingKeys(db, topic);
+    const survivors: Array<Omit<ChuninKnowledgeRow, 'embedding'> & { last_verified_at: string }> = [];
 
-  const vectors = await embedSurvivors(survivors.map((item) => item.learning_text), { batchSize });
-  const accepted: Array<ChuninKnowledgeRow & { last_verified_at: string }> = [];
-  // The embedder's raw cosine is highly anisotropic: two unrelated sentences score
-  // ~0.997 and identical text scores 1.0, so a fixed threshold on the raw vectors
-  // would call everything a duplicate. Mean-centering the candidate set first is
-  // the standard remedy and restores separation (measured: unrelated pairs -0.46
-  // to 0.41, identical text 1.0), which is what makes 0.90 a meaningful cut.
-  const allVectors = vectors ? [...existing.vectors, ...vectors.filter(Boolean)] : [];
-  const centered = allVectors.length > 1 ? centerVectors(allVectors) : allVectors;
-  const existingCentered = centered.slice(0, existing.vectors.length);
-
-  for (let i = 0; i < survivors.length; i++) {
-    const vec = vectors ? vectors[i] : null;
-    if (vec && existingCentered.length) {
-      const candidate = centered[existing.vectors.length + i];
-      const near = candidate && existingCentered.find((prev) => cosine(candidate, prev) >= semanticThreshold);
-      if (near) {
-        reasons.duplicate_semantic += 1;
+    for (const raw of learnings) {
+      const rawObj = (raw && typeof raw === 'object' ? raw : null) as LearningInput | null;
+      const text = typeof raw === 'string' ? raw : rawObj && (rawObj.learning_text || rawObj.text || rawObj.learning);
+      if (!text || typeof text !== 'string' || !text.trim()) {
+        reasons.invalid += 1;
         continue;
       }
+      const contentHash = hashLearning(text);
+      const canonicalUrl = canonicalizeUrl(rawObj && (rawObj.canonical_url || rawObj.url));
+      if (existing.hashes.has(contentHash) || survivors.some((item) => item.content_hash === contentHash)) {
+        reasons.duplicate_hash += 1;
+        continue;
+      }
+      if (canonicalUrl && (existing.urls.has(canonicalUrl) || survivors.some((item) => item.canonical_url === canonicalUrl))) {
+        reasons.duplicate_url += 1;
+        continue;
+      }
+      survivors.push({
+        id: newId(),
+        query_topic: topic,
+        learning_text: text.trim(),
+        canonical_url: canonicalUrl,
+        source_title: (rawObj && (rawObj.source_title || rawObj.title)) || '',
+        content_hash: contentHash,
+        citation_id: (rawObj && (rawObj.citation_id || rawObj.citation)) || '',
+        confidence_tier: clampConfidence(rawObj && rawObj.confidence_tier),
+        created_at: nowIso(),
+        last_verified_at: (rawObj && rawObj.last_verified_at) || ''
+      });
     }
-    accepted.push({ ...survivors[i], embedding: vec ? float32ToBuffer(vec) : null });
-  }
 
-  if (!accepted.length) {
-    return { inserted: 0, skipped: _sumReasons(reasons), reasons };
-  }
-
-  // One transaction with a prepared statement: a batch of 50 learnings is 50
-  // bound executions, not 50 implicit transactions. `node:sqlite` has no
-  // `.transaction()` helper (the repo's sqlite_driver wrapper adds one), so this
-  // uses an explicit BEGIN/COMMIT that works on both.
-  const insert = db.prepare(
-    `INSERT INTO ${CHUNIN_KNOWLEDGE_TABLE}
-       (id, query_topic, learning_text, canonical_url, source_title,
-        content_hash, citation_id, confidence_tier, created_at, last_verified_at, embedding)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  );
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    for (const row of accepted) {
-      insert.run(
-        row.id,
-        row.query_topic,
-        row.learning_text,
-        row.canonical_url,
-        row.source_title,
-        row.content_hash,
-        row.citation_id,
-        row.confidence_tier,
-        row.created_at,
-        row.last_verified_at,
-        row.embedding
-      );
+    if (!survivors.length) {
+      return { inserted: 0, skipped: _sumReasons(reasons), reasons };
     }
-    db.exec('COMMIT');
-  } catch (err) {
-    try { db.exec('ROLLBACK'); } catch (_) { /* best effort */ }
-    throw err;
-  }
 
-  return { inserted: accepted.length, skipped: _sumReasons(reasons), reasons };
+    const vectors = await embedSurvivors(survivors.map((item) => item.learning_text), { batchSize });
+    const accepted: Array<ChuninKnowledgeRow & { last_verified_at: string }> = [];
+    // The embedder's raw cosine is highly anisotropic: two unrelated sentences score
+    // ~0.997 and identical text scores 1.0, so a fixed threshold on the raw vectors
+    // would call everything a duplicate. Mean-centering the candidate set first is
+    // the standard remedy and restores separation (measured: unrelated pairs -0.46
+    // to 0.41, identical text 1.0), which is what makes 0.90 a meaningful cut.
+    const allVectors = vectors ? [...existing.vectors, ...vectors.filter(Boolean)] : [];
+    const centered = allVectors.length > 1 ? centerVectors(allVectors) : allVectors;
+    const existingCentered = centered.slice(0, existing.vectors.length);
+
+    for (let i = 0; i < survivors.length; i++) {
+      const vec = vectors ? vectors[i] : null;
+      if (vec && existingCentered.length) {
+        const candidate = centered[existing.vectors.length + i];
+        const near = candidate && existingCentered.find((prev) => cosine(candidate, prev) >= semanticThreshold);
+        if (near) {
+          reasons.duplicate_semantic += 1;
+          continue;
+        }
+      }
+      accepted.push({ ...survivors[i], embedding: vec ? float32ToBuffer(vec) : null });
+    }
+
+    if (!accepted.length) {
+      return { inserted: 0, skipped: _sumReasons(reasons), reasons };
+    }
+
+    // One transaction with a prepared statement: a batch of 50 learnings is 50
+    // bound executions, not 50 implicit transactions. `node:sqlite` has no
+    // `.transaction()` helper (the repo's sqlite_driver wrapper adds one), so this
+    // uses an explicit BEGIN/COMMIT that works on both.
+    const insert = db.prepare(
+      `INSERT INTO ${CHUNIN_KNOWLEDGE_TABLE}
+         (id, query_topic, learning_text, canonical_url, source_title,
+          content_hash, citation_id, confidence_tier, created_at, last_verified_at, embedding)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const row of accepted) {
+        insert.run(
+          row.id,
+          row.query_topic,
+          row.learning_text,
+          row.canonical_url,
+          row.source_title,
+          row.content_hash,
+          row.citation_id,
+          row.confidence_tier,
+          row.created_at,
+          row.last_verified_at,
+          row.embedding
+        );
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      try { db.exec('ROLLBACK'); } catch (_) { /* best effort */ }
+      throw err;
+    }
+
+    return { inserted: accepted.length, skipped: _sumReasons(reasons), reasons };
+  } finally {
+    if (ownsConn && typeof db.close === 'function') {
+      try { db.close(); } catch (_) { /* ignore close error */ }
+    }
+  }
 }
 
 export {

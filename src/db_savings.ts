@@ -10,6 +10,7 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import db = require('./db');
+import SqliteDriver = require('./sqlite_driver');
 import type Database = require('./sqlite_driver');
 
 type TokenSamplerModule = typeof import('./token_sampler');
@@ -395,7 +396,7 @@ function sanitizeLegacyRecords(conn: Database): void {
     conn.prepare("DELETE FROM tool_calls WHERE tool LIKE 'test_%' OR query LIKE '%test_tool%'").run();
     conn.prepare(`
       UPDATE tool_calls SET total_library_bytes = returned_bytes, bytes_saved = 0, tokens_saved = 0
-      WHERE tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes
+      WHERE tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'chunin', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes
     `).run();
     conn.prepare(`
       UPDATE tool_calls SET total_library_bytes = returned_bytes, bytes_saved = 0, tokens_saved = 0
@@ -432,15 +433,24 @@ function backfillFabricatedFloors(conn: Database): { reset: number; error?: bool
   return { reset };
 }
 
-function getSavingsReport(dbPath: string | null = null): SavingsReportResult {
+function getSavingsReport(
+  dbPath: string | null = null,
+  options: { sanitize?: boolean } = {}
+): SavingsReportResult {
   const targetPath = dbPath || db.DB_PATH;
   if (!fs.existsSync(targetPath)) throw new Error(`Database not found at ${targetPath}`);
 
-  const conn = db.getConnection(targetPath, false);
+  const readOnly = options.sanitize !== true;
+  const resolvedTarget = targetPath === ':memory:' ? ':memory:' : path.normalize(targetPath);
+  const conn: Database = readOnly
+    ? new SqliteDriver(resolvedTarget, { readonly: true, fileMustExist: true })
+    : db.getConnection(targetPath, false);
   try {
-    (db.ensureSchema || db.setupSchema)(conn);
-    sanitizeLegacyRecords(conn);
-    backfillFabricatedFloors(conn);
+    if (!readOnly) {
+      (db.ensureSchema || db.setupSchema)(conn);
+      sanitizeLegacyRecords(conn);
+      backfillFabricatedFloors(conn);
+    }
 
     const allModelTokens = calculateAllModelTokens();
     const rows = conn.prepare(`

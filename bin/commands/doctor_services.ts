@@ -404,10 +404,16 @@ function inspectGovernanceConn(conn: DbConn, context: DoctorContext): void {
 
 function checkDatabaseGovernance(context: DoctorContext): void {
   try {
+    if (!fs.existsSync(DB_PATH)) {
+      context.record('Database Governance', 'WARNING', 'Konoha database not initialized yet (run: konoha init)');
+      return;
+    }
     const dbModule = require('../../src/db');
     const conn = dbModule.getConnection(DB_PATH);
     inspectGovernanceConn(conn, context);
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    context.record('Database Governance', 'WARNING', `Unable to inspect database: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 async function _tryRepairWebUiService(context: DoctorContext): Promise<boolean> {
@@ -440,7 +446,9 @@ async function checkWebUiDaemon(context: DoctorContext): Promise<void> {
       return;
     }
     context.record(`Konoha Web UI (http://127.0.0.1:${UI_PORT}/)`, 'WARNING', 'Web UI not running (run: konoha ui start or konoha service install)');
-  } catch (_) { /* intentional fallback */ }
+  } catch (err) {
+    context.record(`Konoha Web UI (http://127.0.0.1:${UI_PORT}/)`, 'WARNING', `Unable to check Web UI daemon: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 /**

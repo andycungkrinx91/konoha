@@ -91,8 +91,14 @@ function getDbConn(dbPath: DbOrPath = null): Database {
       "ALTER TABLE projects ADD COLUMN advisor_mode TEXT DEFAULT 'realtime-idle';",
       "ALTER TABLE projects ADD COLUMN advisor_max_tokens INTEGER DEFAULT 8192;",
       "ALTER TABLE projects ADD COLUMN agent_input_token_quota INTEGER DEFAULT 100000;"
-    ]) { try { conn.exec(s); } catch (_) { /* column exists */ } }
-  } catch (_) { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
+    ]) {
+      try { conn.exec(s); } catch (alterErr) {
+        if (!/duplicate column name/i.test(alterErr instanceof Error ? alterErr.message : String(alterErr))) {
+          require('../../swallowed_error').swallow(alterErr, 'sdlc_manager:alterTable');
+        }
+      }
+    }
+  } catch (err) { require('../../swallowed_error').swallow(err, 'sdlc_manager:getDbConn'); }
   return conn;
 }
 
@@ -299,7 +305,9 @@ function listTasks(
   } = {},
   dbPath: DbOrPath = null
 ): SdlcTaskRecord[] {
-  try { reconcileStaleTasks({}, dbPath); } catch (_) { /* ignore */ }
+  try { reconcileStaleTasks({}, dbPath); } catch (err) {
+    require('../../swallowed_error').swallow(err, 'sdlc_manager:listTasks_reconcile');
+  }
   const conn = getDbConn(dbPath);
   try {
     let sql = 'SELECT * FROM sdlc_tasks WHERE 1=1';
@@ -590,7 +598,8 @@ function getProjectSdlcConfig(projectPath: string | null | undefined, dbPath: Db
         ? Math.min(8192, Math.max(250, Number(row.advisor_max_tokens))) : 8192,
       agent_input_token_quota: envQuota !== null ? envQuota : (rowQuota !== null ? rowQuota : defaultQuota)
     };
-  } catch (_) {
+  } catch (err) {
+    require('../../swallowed_error').swallow(err, 'sdlc_manager:getProjectSdlcConfig');
     return fallbackCfg();
   } finally {
     try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }

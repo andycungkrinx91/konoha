@@ -217,6 +217,21 @@ function repairKageAntislopSkill(record: RecordFn): boolean {
   return false;
 }
 
+function _readDoctorQueryFlag(
+  conn: { prepare: (sql: string) => { get: () => Record<string, unknown> | undefined } },
+  sql: string,
+  site: string
+): Record<string, unknown> | undefined {
+  try {
+    return conn.prepare(sql).get();
+  } catch (err) {
+    if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) {
+      require('./swallowed_error').swallow(err, site);
+    }
+    return undefined;
+  }
+}
+
 function checkSdlcGovernance(record: RecordFn, autoRepair: boolean): void {
   try {
     const dbModule = require('./db') as {
@@ -237,19 +252,14 @@ function checkSdlcGovernance(record: RecordFn, autoRepair: boolean): void {
         record('Cross-Provider Review Setup', 'HEALTHY', `${bridgeCount} bridges enabled for independent second-opinion reviews`);
       }
 
-      let hasAntislopInDb = false;
-      try {
-        const row = conn.prepare("SELECT 1 FROM skills WHERE name = 'antislop' OR name = 'kage-skill/antislop' OR name LIKE '%antislop%' LIMIT 1").get();
-        hasAntislopInDb = Boolean(row);
-      } catch { /* best-effort */ }
-
-      let kageSkills = '';
-      try {
-        const kageRow = conn.prepare("SELECT skills FROM agents WHERE name = 'kage'").get();
-        kageSkills = (kageRow && typeof kageRow.skills === 'string') ? kageRow.skills.toLowerCase() : '';
-      } catch { /* best-effort */ }
-
-      let hasAntislopSkill = kageSkills.includes('antislop') || kageSkills.includes('anti-slop') || kageSkills.includes('aislop') || (kageSkills.includes('kage-skill') && hasAntislopInDb);
+      const antislopRow = _readDoctorQueryFlag(
+        conn,
+        "SELECT 1 FROM skills WHERE name = 'antislop' OR name = 'kage-skill/antislop' OR name LIKE '%antislop%' LIMIT 1",
+        'doctor:antislop_skill_query'
+      );
+      const kageRow = _readDoctorQueryFlag(conn, "SELECT skills FROM agents WHERE name = 'kage'", 'doctor:kage_skills_query');
+      const kageSkills = (kageRow && typeof kageRow.skills === 'string') ? kageRow.skills.toLowerCase() : '';
+      let hasAntislopSkill = kageSkills.includes('antislop') || kageSkills.includes('anti-slop') || kageSkills.includes('aislop') || (kageSkills.includes('kage-skill') && Boolean(antislopRow));
       if (!hasAntislopSkill && autoRepair) {
         hasAntislopSkill = repairKageAntislopSkill(record);
       }
@@ -262,7 +272,9 @@ function checkSdlcGovernance(record: RecordFn, autoRepair: boolean): void {
     } finally {
       try { conn.close(); } catch (_) { /* best-effort */ }
     }
-  } catch (_) { /* best-effort */ }
+  } catch (err) {
+    record('SDLC Governance', 'WARNING', `Unable to inspect SDLC governance database: ${err instanceof Error ? err.message : String(err)}`);
+  }
 }
 
 function getDiagnostics(autoRepair = false): { results: DoctorResult[]; repairsDone: number; hasErrors: boolean; healthy: boolean } {

@@ -106,16 +106,18 @@ async function handleWebhookRoutes(
   method: string,
   broadcastEvent: BroadcastEvent
 ): Promise<boolean> {
-  const wm = require('../../webhook_manager');
+  const wm = require('../../webhook_manager') as typeof import('../../webhook_manager');
   if (method === 'GET' && pathname === '/api/v1/webhooks') {
-    try { return sendJson(res, 200, { ok: true, webhooks: wm.listWebhooks() }); } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
+    try { return sendJson(res, 200, { ok: true, webhooks: wm.listWebhooks().map(wm.toPublicWebhook) }); } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }
   }
   if (method === 'POST' && pathname === '/api/v1/webhooks') {
     try {
       const body = await parseBody(req);
       const created = wm.createWebhook(body);
-      broadcastEvent('webhooks_updated', { action: 'create', webhook: created });
-      return sendJson(res, 201, { ok: true, webhook: created });
+      if (!created) return sendJson(res, 500, { error: 'Failed to create webhook' });
+      const publicWebhook = wm.toPublicWebhook(created);
+      broadcastEvent('webhooks_updated', { action: 'create', webhook: publicWebhook });
+      return sendJson(res, 201, { ok: true, webhook: publicWebhook });
     } catch (err) {
       if (_isWebhookValidationError(err)) return sendJson(res, 400, { error: (err as Error).message });
       return sendSafeError(res, err, 'services_integrations#webhookCreate');
@@ -127,8 +129,10 @@ async function handleWebhookRoutes(
     try {
       const body = await parseBody(req);
       const updated = wm.updateWebhook(webhookId, body);
-      broadcastEvent('webhooks_updated', { action: 'update', webhook: updated });
-      return sendJson(res, 200, { ok: true, webhook: updated });
+      if (!updated) return sendJson(res, 404, { error: 'Webhook not found' });
+      const publicWebhook = wm.toPublicWebhook(updated);
+      broadcastEvent('webhooks_updated', { action: 'update', webhook: publicWebhook });
+      return sendJson(res, 200, { ok: true, webhook: publicWebhook });
     } catch (err) {
       if (_isWebhookValidationError(err)) {
         const status = /not found/i.test((err as Error).message) ? 404 : 400;
@@ -153,6 +157,10 @@ async function handleWebhookRoutes(
     try {
       const target = wm.getWebhook(webhookId);
       if (!target) return sendJson(res, 404, { error: 'Webhook not found' });
+      const urlCheck = wm.validateWebhookUrl(target.url);
+      if (!urlCheck.ok) {
+        return sendJson(res, 400, { ok: false, error: urlCheck.reason || 'Webhook target URL blocked by SSRF policy' });
+      }
       const testRes = await wm.sendWebhookPayload(target, { event: 'test_ping', message: 'Konoha Village Webhook Integration Test Ping', timestamp: new Date().toISOString(), status: 'SUCCESS' });
       return sendJson(res, 200, { ok: testRes.ok, ...testRes });
     } catch (err) { return sendSafeError(res, err, 'services_integrations#fail'); }

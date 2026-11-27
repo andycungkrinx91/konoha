@@ -170,7 +170,11 @@ function uriToPath(uri: unknown): string | null {
       p = uri.replace(/^file:\/\//, '');
     }
   } else if (uri.startsWith('file:/')) {
-    p = decodeURIComponent(uri.slice(5));
+    try {
+      p = decodeURIComponent(uri.slice(5));
+    } catch {
+      p = uri.slice(5);
+    }
   }
   if (IS_WIN && /^\/[A-Za-z]:/.test(p)) {
     p = p.slice(1);

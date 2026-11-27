@@ -153,7 +153,8 @@ function _hasKonohaAuthoredSkillSignature(
     raw.includes('antislop') ||
     raw.includes('i-have-adhd') ||
     raw.includes('src/workflow/') ||
-    (sourceItem.topSkill === 'akatsuki-skill' && /akatsuki/i.test(raw))
+    (sourceItem.topSkill === 'akatsuki-skill' && /akatsuki/i.test(raw)) ||
+    (sourceItem.topSkill === 'yamanaka-skill' && /yamanaka/i.test(raw))
   );
 }
 

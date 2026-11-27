@@ -185,20 +185,18 @@ function copyIfDifferent(src: string, dest: string, options: { strategy?: 'overw
     copyFile(src, dest);
     return true;
   }
+  let filesEqual = false;
   try {
     const a = fs.readFileSync(src);
     const b = fs.readFileSync(dest);
-    if (!a.equals(b)) {
-      if (options.strategy === 'backup') backupOnce(dest);
-      copyFile(src, dest);
-      return true;
-    }
-  } catch {
-    try {
-      if (options.strategy === 'backup') backupOnce(dest);
-      copyFile(src, dest);
-      return true;
-    } catch { /* intentional fallback */ }
+    filesEqual = a.equals(b);
+  } catch (readErr) {
+    require('./swallowed_error').swallow(readErr, 'deploy_utils:copyIfDifferent_compare');
+  }
+  if (!filesEqual) {
+    if (options.strategy === 'backup') backupOnce(dest);
+    copyFile(src, dest);
+    return true;
   }
   return false;
 }

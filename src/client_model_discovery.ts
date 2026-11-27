@@ -73,37 +73,45 @@ function _discoverOmpModels(discovered: DiscoveredModel[], seenIds: Set<string>,
 function _discoverClaudeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const claudeJsonPath = path.join(home, '.claude.json');
   if (!fs.existsSync(claudeJsonPath)) return;
-  const data = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8')) as { models?: unknown; customModels?: unknown } | null;
-  const cModels = data?.models || data?.customModels || [];
-  if (!Array.isArray(cModels)) return;
-  for (const m of cModels) {
-    const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-    const id = typeof m === 'string' ? m : obj?.id;
-    _addDiscoveredModel(discovered, seenIds, {
-      id,
-      model_name: obj && obj.name ? obj.name : id,
-      bridge: 'claude',
-      owned_by: 'claude',
-      source: 'client:claudecode'
-    });
+  try {
+    const data = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8')) as { models?: unknown; customModels?: unknown } | null;
+    const cModels = data?.models || data?.customModels || [];
+    if (!Array.isArray(cModels)) return;
+    for (const m of cModels) {
+      const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
+      const id = typeof m === 'string' ? m : obj?.id;
+      _addDiscoveredModel(discovered, seenIds, {
+        id,
+        model_name: obj && obj.name ? obj.name : id,
+        bridge: 'claude',
+        owned_by: 'claude',
+        source: 'client:claudecode'
+      });
+    }
+  } catch (err) {
+    process.stderr.write(`[common] model discovery skipped for ${claudeJsonPath}: ${errMessage(err)}\n`);
   }
 }
 
 function _discoverOpenCodeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const opencodePath = path.join(home, '.config', 'opencode', 'opencode.json');
   if (!fs.existsSync(opencodePath)) return;
-  const data = JSON.parse(fs.readFileSync(opencodePath, 'utf8')) as { models?: unknown } | null;
-  if (!Array.isArray(data?.models)) return;
-  for (const m of data.models) {
-    const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-    const id = typeof m === 'string' ? m : obj?.id;
-    _addDiscoveredModel(discovered, seenIds, {
-      id,
-      model_name: id,
-      bridge: 'opencode',
-      owned_by: 'opencode',
-      source: 'client:opencode'
-    });
+  try {
+    const data = JSON.parse(fs.readFileSync(opencodePath, 'utf8')) as { models?: unknown } | null;
+    if (!Array.isArray(data?.models)) return;
+    for (const m of data.models) {
+      const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
+      const id = typeof m === 'string' ? m : obj?.id;
+      _addDiscoveredModel(discovered, seenIds, {
+        id,
+        model_name: id,
+        bridge: 'opencode',
+        owned_by: 'opencode',
+        source: 'client:opencode'
+      });
+    }
+  } catch (err) {
+    process.stderr.write(`[common] model discovery skipped for ${opencodePath}: ${errMessage(err)}\n`);
   }
 }
 
@@ -210,23 +218,34 @@ function _discoverPiModels(discovered: DiscoveredModel[], seenIds: Set<string>, 
   );
 }
 
-function _discoverKonohaAgentModels(discovered: DiscoveredModel[], seenIds: Set<string>): void {
+function _readAgentModelsFromDb(): Array<{ model?: string }> {
+  const { getConnection } = require('./db') as typeof import('./db');
+  const conn = getConnection();
   try {
-    const { getConnection } = require('./db') as typeof import('./db');
-    const conn = getConnection();
-    const rows = conn.prepare("SELECT DISTINCT model FROM agents WHERE model IS NOT NULL AND model != ''").all();
-    for (const r of rows) {
-      if (r.model) {
-        _addDiscoveredModel(discovered, seenIds, {
-          id: r.model,
-          model_name: r.model,
-          bridge: 'konoha-agent',
-          owned_by: 'konoha',
-          source: 'client:konoha-agents'
-        });
-      }
-    }
-  } catch { /* intentional best-effort fallback */ }
+    return conn.prepare("SELECT DISTINCT model FROM agents WHERE model IS NOT NULL AND model != ''").all() as Array<{ model?: string }>;
+  } finally {
+    conn.close();
+  }
+}
+
+function _discoverKonohaAgentModels(discovered: DiscoveredModel[], seenIds: Set<string>): void {
+  let rows: Array<{ model?: string }>;
+  try {
+    rows = _readAgentModelsFromDb();
+  } catch (err) {
+    process.stderr.write(`[common] konoha agent model discovery skipped: ${errMessage(err)}\n`);
+    return;
+  }
+  for (const r of rows) {
+    if (!r.model) continue;
+    _addDiscoveredModel(discovered, seenIds, {
+      id: r.model,
+      model_name: r.model,
+      bridge: 'konoha-agent',
+      owned_by: 'konoha',
+      source: 'client:konoha-agents'
+    });
+  }
 }
 
 /** Discover configured model identifiers across local client coding agents and konoha.db. */

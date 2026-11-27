@@ -13,6 +13,7 @@ import * as nineRouter from '../../nine_router';
 import * as dbMod from '../../db';
 import * as yamlUtils from '../../yaml_utils';
 import * as configAccess from '../../config_access';
+import * as cryptoVault from '../../crypto_vault';
 import * as chatTransport from './model_router_chat';
 
 const { is9RouterInstalled, discover9RouterModels, get9RouterStatus, DEFAULT_9ROUTER_PORT, DEFAULT_9ROUTER_HOST } = nineRouter;
@@ -55,6 +56,7 @@ export interface RouterSqliteConn {
     get: (...args: unknown[]) => Record<string, unknown> | undefined;
     all: (...args: unknown[]) => Record<string, unknown>[];
   };
+  close?: () => void;
 }
 
 export interface RouterOptions {
@@ -263,10 +265,15 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
   }
 
   try {
+    const ownsConn = !options.conn;
     const conn = options.conn || getConnection();
-    const row = conn.prepare("SELECT model FROM agents WHERE name = 'yamanaka'").get() as { model?: string } | undefined;
-    if (row && row.model && row.model.trim() !== '') {
-      return row.model.trim();
+    try {
+      const row = conn.prepare("SELECT model FROM agents WHERE name = 'yamanaka'").get() as { model?: string } | undefined;
+      if (row && row.model && row.model.trim() !== '') {
+        return row.model.trim();
+      }
+    } finally {
+      if (ownsConn && typeof conn.close === 'function') conn.close();
     }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 
@@ -277,10 +284,15 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
   }
 
   try {
+    const ownsConn = !options.conn;
     const conn = options.conn || getConnection();
-    const bridgeRow = conn.prepare('SELECT name FROM bridges WHERE enabled = 1 LIMIT 1').get() as { name?: string } | undefined;
-    if (bridgeRow && bridgeRow.name) {
-      return bridgeRow.name;
+    try {
+      const bridgeRow = conn.prepare('SELECT name FROM bridges WHERE enabled = 1 LIMIT 1').get() as { name?: string } | undefined;
+      if (bridgeRow && bridgeRow.name) {
+        return bridgeRow.name;
+      }
+    } finally {
+      if (ownsConn && typeof conn.close === 'function') conn.close();
     }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 
@@ -356,15 +368,20 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
 
   let bridgeModels: DiscoveredClientModel[] = [];
   try {
+    const ownsConn = !options.conn;
     const conn = options.conn || getConnection();
-    const rows = conn.prepare('SELECT name as id, name as model_name, target_url, provider, enabled FROM bridges WHERE enabled = 1').all() as Array<Record<string, unknown>>;
-    bridgeModels = rows.map((r) => ({
-      id: String(r.id || r.model_name || ''),
-      model_name: String(r.model_name || ''),
-      bridge: String(r.provider || 'bridge'),
-      owned_by: String(r.provider || 'custom'),
-      source: 'bridge:sqlite'
-    }));
+    try {
+      const rows = conn.prepare('SELECT name as id, name as model_name, target_url, provider, enabled FROM bridges WHERE enabled = 1').all() as Array<Record<string, unknown>>;
+      bridgeModels = rows.map((r) => ({
+        id: String(r.id || r.model_name || ''),
+        model_name: String(r.model_name || ''),
+        bridge: String(r.provider || 'bridge'),
+        owned_by: String(r.provider || 'custom'),
+        source: 'bridge:sqlite'
+      }));
+    } finally {
+      if (ownsConn && typeof conn.close === 'function') conn.close();
+    }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 
   const seenIds = new Set<string>();
@@ -413,21 +430,27 @@ function addUniqueTarget(targets: ChatTarget[], seenUrls: Set<string>, target: C
 
 function resolveBridgeTargets(options: RouterOptions, resolvedModel: string | null, addTarget: (t: ChatTarget) => void): void {
   try {
-    const conn = options.conn || getConnection();
     if (!resolvedModel) return;
-    const bridge = conn
-      .prepare('SELECT target_url, api_key as auth_token, provider FROM bridges WHERE name = ? AND enabled = 1')
-      .get(resolvedModel) as { target_url?: string; auth_token?: string; provider?: string } | undefined;
-    if (bridge && bridge.target_url) {
-      const clean = bridge.target_url.replace(/\/+$/, '');
-      addTarget({
-        kind: bridge.provider || 'bridge',
-        target_url: clean,
-        baseUrl: clean,
-        api_key: bridge.auth_token || '',
-        apiKey: bridge.auth_token || '',
-        model: resolvedModel
-      });
+    const ownsConn = !options.conn;
+    const conn = options.conn || getConnection();
+    try {
+      const bridge = conn
+        .prepare('SELECT target_url, api_key as auth_token, provider FROM bridges WHERE name = ? AND enabled = 1')
+        .get(resolvedModel) as { target_url?: string; auth_token?: string; provider?: string } | undefined;
+      if (bridge && bridge.target_url) {
+        const clean = bridge.target_url.replace(/\/+$/, '');
+        const decryptedApiKey = bridge.auth_token ? cryptoVault.decryptSecret(bridge.auth_token) : '';
+        addTarget({
+          kind: bridge.provider || 'bridge',
+          target_url: clean,
+          baseUrl: clean,
+          api_key: decryptedApiKey,
+          apiKey: decryptedApiKey,
+          model: resolvedModel
+        });
+      }
+    } finally {
+      if (ownsConn && typeof conn.close === 'function') conn.close();
     }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 }

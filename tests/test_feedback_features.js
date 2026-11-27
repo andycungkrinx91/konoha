@@ -120,35 +120,42 @@ async function run() {
       });
     });
 
-    await new Promise(resolve => testServer.listen(0, '127.0.0.1', resolve));
-    const testPort = testServer.address().port;
-    const webhookUrl = `http://127.0.0.1:${testPort}/webhook-target`;
+    const prevAllowPrivate = process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+    process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = '1';
+    try {
+      await new Promise(resolve => testServer.listen(0, '127.0.0.1', resolve));
+      const testPort = testServer.address().port;
+      const webhookUrl = `http://127.0.0.1:${testPort}/webhook-target`;
 
-    // Test Bearer Auth
-    const whBearer = wm.createWebhook({
-      name: 'Test Bearer Webhook',
-      url: webhookUrl,
-      auth_type: 'bearer',
-      auth_token: 'secret-bearer-token',
-      events: 'task_completed'
-    });
-    assert.ok(whBearer.id);
-    assert.strictEqual(whBearer.auth_type, 'bearer');
+      // Test Bearer Auth
+      const whBearer = wm.createWebhook({
+        name: 'Test Bearer Webhook',
+        url: webhookUrl,
+        auth_type: 'bearer',
+        auth_token: 'secret-bearer-token',
+        events: 'task_completed'
+      });
+      assert.ok(whBearer.id);
+      assert.strictEqual(whBearer.auth_type, 'bearer');
 
-    const dispatchRes = await wm.sendWebhookPayload(whBearer, {
-      event: 'task_completed',
-      title: 'Test Task',
-      status: 'SUCCESS'
-    });
-    assert.strictEqual(dispatchRes.ok, true);
-    assert.strictEqual(dispatchRes.status, 200);
-    assert.strictEqual(receivedAuth, 'Bearer secret-bearer-token');
-    assert.strictEqual(receivedPayload.event, 'task_completed');
-    assert.strictEqual(receivedPayload.title, 'Test Task');
+      const dispatchRes = await wm.sendWebhookPayload(whBearer, {
+        event: 'task_completed',
+        title: 'Test Task',
+        status: 'SUCCESS'
+      });
+      assert.strictEqual(dispatchRes.ok, true);
+      assert.strictEqual(dispatchRes.status, 200);
+      assert.strictEqual(receivedAuth, 'Bearer secret-bearer-token');
+      assert.strictEqual(receivedPayload.event, 'task_completed');
+      assert.strictEqual(receivedPayload.title, 'Test Task');
 
-    // Clean up webhook
-    assert.strictEqual(wm.deleteWebhook(whBearer.id), true);
-    testServer.close();
+      // Clean up webhook
+      assert.strictEqual(wm.deleteWebhook(whBearer.id), true);
+    } finally {
+      if (prevAllowPrivate === undefined) delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+      else process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = prevAllowPrivate;
+      testServer.close();
+    }
     console.log('✓ Webhook outbound integration creation, delivery, and auth passed');
 
     // ── 5. Feedback 7: OMP MCP Configuration Isolation ─────────────────────────

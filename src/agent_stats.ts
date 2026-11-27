@@ -122,19 +122,10 @@ function _runCli(): void {
   if (process.argv.includes('--prune')) {
     const pruneIdx = process.argv.indexOf('--prune');
     const agentToPrune = process.argv[pruneIdx + 1];
-    try {
-      if (!fs.existsSync(cliDbPath)) {
-        console.log(JSON.stringify({ error: `Database not found at ${cliDbPath}` }));
-        process.exit(1);
-      }
-      const conn = db.getDb(cliDbPath);
-      const info = conn.prepare('DELETE FROM tool_calls WHERE LOWER(agent) = LOWER(?)').run(agentToPrune);
-      console.log(JSON.stringify({ success: true, deleted_count: info.changes }));
-      process.exit(0);
-    } catch (e) {
-      console.log(JSON.stringify({ error: (e as Error).message }));
-      process.exit(1);
-    }
+    const res = pruneAgentStats(agentToPrune, cliDbPath);
+    console.log(JSON.stringify(res));
+    if ('error' in res) process.exit(1);
+    process.exit(0);
   }
   const stats = getAgentStats(cliDbPath);
   console.log(JSON.stringify(stats));

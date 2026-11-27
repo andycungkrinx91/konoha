@@ -41,8 +41,19 @@ type GateVerdictResult =
       remediation: boolean;
     };
 
+const ALLOWED_APPROVE_STATUSES = new Set(['draft', 'in_progress', 'remediating', 'completed']);
+
 function optString(value: unknown): string | null {
   return value === undefined || value === null ? null : String(value);
+}
+
+function _decodeRouteParam(res: ServerResponse, raw: string, label: string): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch (_) {
+    sendJson(res, 400, { error: `Malformed URL parameter${label ? ` (${label})` : ''}.` });
+    return null;
+  }
 }
 
 /**
@@ -133,7 +144,8 @@ function _handleListTasks(res: ServerResponse, parsedUrl: URL): true {
 function _handleGetTask(res: ServerResponse, pathname: string): true {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
-    const taskId = decodeURIComponent(pathname.slice(prefix.length));
+    const taskId = _decodeRouteParam(res, pathname.slice(prefix.length), 'task_id');
+    if (taskId === null) return true;
     if (!taskId) return sendJson(res, 400, { error: 'SDLC task id is required.' });
     const task = sdlcManager.getTask(taskId);
     if (!task) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
@@ -162,7 +174,8 @@ function _handleDeleteTasks(res: ServerResponse, parsedUrl: URL, broadcastEvent:
 function _handleDeleteSingleTask(res: ServerResponse, pathname: string, broadcastEvent: BroadcastEventFn): true {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
-    const taskId = decodeURIComponent(pathname.slice(prefix.length));
+    const taskId = _decodeRouteParam(res, pathname.slice(prefix.length), 'task_id');
+    if (taskId === null) return true;
     if (!taskId) return sendJson(res, 400, { error: 'SDLC task id is required.' });
     const deleted = sdlcManager.deleteTask(taskId);
     if (!deleted) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
@@ -178,7 +191,11 @@ async function _handleCheckReadiness(req: IncomingMessage, res: ServerResponse):
     const body = await parseBody(req);
     const taskText = String(body.task || body.description || '').trim();
     if (!taskText) return sendJson(res, 400, { error: 'Task text is required for a readiness check.' });
-    const projectPath = String(body.project_path || body.projectPath || process.cwd());
+    const rawProjectPath = body.project_path || body.projectPath || process.cwd();
+    const projectPath = resolveSdlcProjectPath(rawProjectPath);
+    if (!projectPath) {
+      return sendJson(res, 400, { error: 'project_path must be an existing directory inside your home directory' });
+    }
     const dor = sdlcManager.checkReadiness(taskText, projectPath);
     return sendJson(res, 200, { ...dor, project_path: projectPath });
   } catch (err) {
@@ -189,7 +206,8 @@ async function _handleCheckReadiness(req: IncomingMessage, res: ServerResponse):
 function _handleRestartTask(res: ServerResponse, pathname: string, broadcastEvent: BroadcastEventFn): true {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
-    const taskId = decodeURIComponent(pathname.slice(prefix.length).replace(/\/restart$/, ''));
+    const taskId = _decodeRouteParam(res, pathname.slice(prefix.length).replace(/\/restart$/, ''), 'task_id');
+    if (taskId === null) return true;
     if (!taskId) return sendJson(res, 400, { error: 'SDLC task id is required.' });
     const task = sdlcManager.restartTask(taskId);
     if (!task) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
@@ -208,7 +226,8 @@ async function _handleApproveTask(
 ): Promise<true> {
   try {
     const prefix = pathname.startsWith('/api/v1/sdlc/tasks/') ? '/api/v1/sdlc/tasks/' : '/api/v1/tasks/';
-    const taskId = decodeURIComponent(pathname.slice(prefix.length).replace(/\/approve$/, ''));
+    const taskId = _decodeRouteParam(res, pathname.slice(prefix.length).replace(/\/approve$/, ''), 'task_id');
+    if (taskId === null) return true;
     if (!taskId) return sendJson(res, 400, { error: 'SDLC task id is required.' });
     const existing = sdlcManager.getTask(taskId);
     if (!existing) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
@@ -216,6 +235,13 @@ async function _handleApproveTask(
     const body = await parseBody(req);
 
     const gate = _gateForTask(existing);
+    const evObj = (typeof existing.evidence === 'object' && existing.evidence !== null) ? (existing.evidence as Record<string, unknown>) : {};
+    const hasWorkflowTaskDir = typeof evObj.task_dir === 'string' && evObj.task_dir.trim() !== '';
+    if (!gate && hasWorkflowTaskDir && (existing.status === 'pending_plan_approval' || existing.status === 'pending_human_signoff')) {
+      return sendJson(res, 409, {
+        error: 'Cannot approve gated task: gate status.json directory is missing or outside home directory.'
+      });
+    }
     const verdict = _applyGateVerdict({ task: existing, gate, body });
     if (typeof verdict.error === 'string') {
       return sendJson(res, 409, { error: verdict.error, gate });
@@ -235,7 +261,12 @@ async function _handleApproveTask(
       targetStatus = 'completed';
     }
 
-    if (typeof body.status === 'string' && body.status) targetStatus = body.status;
+    if (body.status !== undefined) {
+      if (typeof body.status !== 'string' || !ALLOWED_APPROVE_STATUSES.has(body.status)) {
+        return sendJson(res, 400, { error: `Invalid approval target status '${String(body.status)}'.` });
+      }
+      targetStatus = body.status;
+    }
 
     const ev: Record<string, unknown> = (typeof existing.evidence === 'object' && existing.evidence !== null) ? { ...existing.evidence } : {};
     ev.approved_at = new Date().toISOString();
@@ -345,10 +376,11 @@ function _handleClients(res: ServerResponse, pathname: string, method: string, b
     return sendJson(res, 200, clientsList);
   }
   if (method !== 'POST') return false;
-  const isSetup = pathname.endsWith('/setup');
-  const isRemove = pathname.endsWith('/remove');
-  if (!isSetup && !isRemove) return false;
-  const clientName = pathname.split('/')[4] || '';
+  const match = /^\/api\/v1\/clients\/([^/]+)\/(setup|remove)$/.exec(pathname);
+  if (!match) return false;
+  const clientName = _decodeRouteParam(res, match[1], 'client');
+  if (clientName === null) return true;
+  const isSetup = match[2] === 'setup';
   if (!SUPPORTED_WEB_CLIENTS.has(clientName)) {
     return sendJson(res, 400, { ok: false, error: `Unknown client '${clientName}'` });
   }

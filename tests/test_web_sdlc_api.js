@@ -94,10 +94,10 @@ async function run() {
     assert.strictEqual(csrfRes.status, 403, 'unauthenticated POST must be rejected by CSRF gate');
     console.log('✓ POST /api/v1/sdlc/check-readiness CSRF gate passed');
 
-    // POST /api/v1/sdlc/check-readiness — ready task (references real repo file)
+    // POST /api/v1/sdlc/check-readiness — ready task (valid home-scoped project_path)
     const readyRes = await request(
       { ...base, path: '/api/v1/sdlc/check-readiness', method: 'POST', headers: authHeaders },
-      { task: `Add unit tests for src/sdlc_manager.js covering the checkReadiness validation logic`, project_path: repoRoot }
+      { task: `Add unit tests for src/sdlc_manager.js covering the checkReadiness validation logic`, project_path: testProject }
     );
     assert.strictEqual(readyRes.status, 200, 'check-readiness must return 200');
     assert.ok(typeof readyRes.data.ready === 'boolean', 'ready must be boolean');
@@ -108,7 +108,7 @@ async function run() {
     // POST /api/v1/sdlc/check-readiness — substance check (too-short task)
     const shortRes = await request(
       { ...base, path: '/api/v1/sdlc/check-readiness', method: 'POST', headers: authHeaders },
-      { task: 'fix it', project_path: repoRoot }
+      { task: 'fix it', project_path: testProject }
     );
     assert.strictEqual(shortRes.status, 200);
     assert.strictEqual(shortRes.data.ready, false, 'insubstantial task must not be ready');

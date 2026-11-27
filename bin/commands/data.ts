@@ -185,19 +185,24 @@ async function cmdData(args: string[]) {
 
 
 function _readDbStats(conn: any) {
-  let skillsCount = 0;
-  let toolCallsCount = 0;
-  let sessionsCount = 0;
+  const count = (sql: string, label: string): number => {
+    try {
+      return Number(conn.prepare(sql).get()?.c || 0);
+    } catch (err) {
+      if (!/no such table/i.test(messageOf(err))) warn(`Stats lookup (${label}) failed: ${messageOf(err)}`);
+      return 0;
+    }
+  };
   let freelistSize = 0;
-  try { skillsCount = conn.prepare("SELECT COUNT(*) as c FROM skills").get().c; } catch (_) { /* optional stats fallback */ }
-  try { toolCallsCount = conn.prepare("SELECT COUNT(*) as c FROM tool_calls").get().c; } catch (_) { /* optional stats fallback */ }
-  try { sessionsCount = conn.prepare("SELECT COUNT(*) as c FROM active_sessions").get().c; } catch (_) { /* optional stats fallback */ }
   try {
-    const freelistCount = conn.pragma("freelist_count", { simple: true });
-    const pageSize = conn.pragma("page_size", { simple: true });
-    freelistSize = freelistCount * pageSize;
-  } catch (_) { /* optional stats fallback */ }
-  return { skillsCount, toolCallsCount, sessionsCount, freelistSize };
+    freelistSize = conn.pragma('freelist_count', { simple: true }) * conn.pragma('page_size', { simple: true });
+  } catch (err) { warn(`Freelist inspection failed: ${messageOf(err)}`); }
+  return {
+    skillsCount: count('SELECT COUNT(*) as c FROM skills', 'skills'),
+    toolCallsCount: count('SELECT COUNT(*) as c FROM tool_calls', 'tool_calls'),
+    sessionsCount: count('SELECT COUNT(*) as c FROM active_sessions', 'active_sessions'),
+    freelistSize
+  };
 }
 
 async function cmdDataView() {
@@ -239,10 +244,9 @@ function pruneSearxngLogs() {
   let searxngSavedBytes = 0;
   pruneFiles.forEach(f => {
     const fp = path.join(searxngDir, f);
-    if (fs.existsSync(fp)) {
-      searxngSavedBytes += fs.statSync(fp).size;
-      try { fs.unlinkSync(fp); } catch { /* best-effort */ }
-    }
+    if (!fs.existsSync(fp)) return;
+    const size = fs.statSync(fp).size;
+    try { fs.unlinkSync(fp); searxngSavedBytes += size; } catch (err) { warn(`Could not remove ${fp}: ${messageOf(err)}`); }
   });
   return searxngSavedBytes;
 }

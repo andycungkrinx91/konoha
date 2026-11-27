@@ -192,7 +192,9 @@ function deleteAgent(name: string): boolean {
     const dbAgents = require('./db_agents') as { deleteAgent: (n: string) => void };
     dbAgents.deleteAgent(searchName);
     dbAgents.deleteAgent(name);
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'agent_crud:deleteAgent');
+  }
 
   saveAgents(filtered);
   deployerMod().regenerateAndDeploy();

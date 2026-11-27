@@ -96,7 +96,8 @@ const AGENT_NAME_MAP: Record<string, string> = {
   chunin: 'Intel Ninja Chunin',
   'tokubetsu-jonin': 'Scribe Tokubetsu Jonin',
   sannin: 'Master Orchestrator Sannin',
-  akatsuki: 'Security Specialist Akatsuki'
+  akatsuki: 'Security Specialist Akatsuki',
+  yamanaka: '3D Specialist Yamanaka'
 };
 
 async function finalizeTaskResult(
@@ -324,7 +325,7 @@ export function detectExecutingAgent(prompt = '', output = '', fallback: string 
   const p = (prompt || '').trim();
 
   // Direct slash command prefix
-  const directMatch = p.match(/^\/(kage|anbu|jonin|genin|chunin|tokubetsu[-_]jonin|sannin|akatsuki)/i);
+  const directMatch = p.match(/^\/(kage|anbu|jonin|genin|chunin|tokubetsu[-_]jonin|sannin|akatsuki|yamanaka)/i);
   if (directMatch) {
     const raw = directMatch[1].toLowerCase().replace('_', '-');
     if (AGENT_NAME_MAP[raw]) return AGENT_NAME_MAP[raw];
@@ -359,6 +360,9 @@ export function detectExecutingAgent(prompt = '', output = '', fallback: string 
   }
   if (lower.includes('explore') || lower.includes('search') || lower.includes('trace') || lower.includes('find')) {
     return 'Scout Genin';
+  }
+  if (lower.includes('3d') || lower.includes('blender') || lower.includes('glb') || lower.includes('gltf') || lower.includes('manifold') || lower.includes('yamanaka')) {
+    return '3D Specialist Yamanaka';
   }
 
   return fallback || 'Master Orchestrator Sannin';

@@ -22,12 +22,19 @@ interface WebhookRecord {
   auth_type: string;
   auth_token: string;
   auth_token_masked: string;
+  has_auth_token?: boolean;
   custom_header: string;
   events: string;
   last_status: number | null;
   last_delivered_at: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface WebhookUrlValidation {
+  ok: boolean;
+  parsed?: URL;
+  reason?: string;
 }
 
 interface CreateWebhookInput {
@@ -59,6 +66,83 @@ interface WebhookDeliveryResult {
 }
 
 const VALID_AUTH_TYPES = ['none', 'bearer', 'api_key', 'jwt', 'custom_header'];
+
+const BLOCKED_WEBHOOK_HOSTS: readonly RegExp[] = [
+  /^169\.254\./,
+  /^metadata\.google\.internal$/i,
+  /^metadata\./i,
+  /^instance-data$/i,
+  /^100\.100\.100\.200$/,
+  /^fd00:/i,
+  /^fe80:/i,
+  /^::ffff:169\.254\./i,
+  /^0\.0\.0\.0$/
+];
+
+const PRIVATE_WEBHOOK_HOSTS: readonly RegExp[] = [
+  /^(localhost|127\.0\.0\.1|::1|::)$/,
+  /^127\./,
+  /^0\./,
+  /^10\./,
+  /^192\.168\./,
+  /^172\.(1[6-9]|2\d|3[0-1])\./,
+  /^fc00:/i,
+  /^::ffff:127\./i,
+  /^::ffff:10\./i,
+  /^::ffff:192\.168\./i,
+  /^::ffff:172\.(1[6-9]|2\d|3[0-1])\./i,
+  /\.local$/i,
+  /\.internal$/i
+];
+
+function validateWebhookUrl(urlString: unknown): WebhookUrlValidation {
+  if (typeof urlString !== 'string' || !urlString.trim()) {
+    return { ok: false, reason: 'Webhook URL is required' };
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(urlString.trim());
+  } catch (err) {
+    return { ok: false, reason: `Invalid URL: ${err instanceof Error ? err.message : String(err)}` };
+  }
+  if (!['http:', 'https:'].includes(parsed.protocol)) {
+    return { ok: false, reason: 'Invalid URL: URL must start with http:// or https://' };
+  }
+  const hostname = parsed.hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  if (!hostname) {
+    return { ok: false, reason: 'Invalid URL: Missing target hostname' };
+  }
+  for (const pattern of BLOCKED_WEBHOOK_HOSTS) {
+    if (pattern.test(hostname)) {
+      return { ok: false, reason: `Invalid URL: Target host "${hostname}" blocked by SSRF protection policy` };
+    }
+  }
+  if (process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS !== '1') {
+    for (const pattern of PRIVATE_WEBHOOK_HOSTS) {
+      if (pattern.test(hostname)) {
+        return {
+          ok: false,
+          reason: `Invalid URL: Target host "${hostname}" is a loopback or private address; set KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS=1 to permit local targets`
+        };
+      }
+    }
+  }
+  const port = parsed.port ? parseInt(parsed.port, 10) : (parsed.protocol === 'https:' ? 443 : 80);
+  if (Number.isNaN(port) || port < 80 || (port > 80 && port < 1024 && port !== 443)) {
+    return { ok: false, reason: `Invalid URL: Target port ${port} is a restricted system port` };
+  }
+  return { ok: true, parsed };
+}
+
+function toPublicWebhook(record: WebhookRecord): WebhookRecord {
+  const hasToken = Boolean(record.auth_token);
+  return {
+    ...record,
+    auth_token: hasToken ? (record.auth_token_masked || '******') : '',
+    auth_token_masked: hasToken ? (record.auth_token_masked || '******') : '',
+    has_auth_token: hasToken
+  };
+}
 
 function getDb(): Database {
   return dbModule.getConnection();
@@ -151,13 +235,9 @@ function createWebhook({
     throw new Error('Webhook URL is required');
   }
   const cleanUrl = url.trim();
-  try {
-    const parsed = new URL(cleanUrl);
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      throw new Error('URL must start with http:// or https://');
-    }
-  } catch (err) {
-    throw new Error(`Invalid URL: ${err instanceof Error ? err.message : String(err)}`);
+  const urlCheck = validateWebhookUrl(cleanUrl);
+  if (!urlCheck.ok) {
+    throw new Error(urlCheck.reason || 'Invalid URL: Webhook URL rejected');
   }
 
   const cleanAuthType = VALID_AUTH_TYPES.includes(auth_type) ? auth_type : 'none';
@@ -196,9 +276,9 @@ function updateWebhook(id: string, data: UpdateWebhookInput = {}): WebhookRecord
     let cleanUrl = String(row.url || '');
     if (data.url !== undefined) {
       cleanUrl = String(data.url).trim();
-      const parsed = new URL(cleanUrl);
-      if (!['http:', 'https:'].includes(parsed.protocol)) {
-        throw new Error('URL must start with http:// or https://');
+      const urlCheck = validateWebhookUrl(cleanUrl);
+      if (!urlCheck.ok) {
+        throw new Error(urlCheck.reason || 'Invalid URL: Webhook URL rejected');
       }
     }
 
@@ -297,14 +377,23 @@ function _handleWebhookResponse(
   resolve: (result: WebhookDeliveryResult) => void
 ): void {
   let respData = '';
+  let settled = false;
+  const finish = (result: WebhookDeliveryResult): void => {
+    if (settled) return;
+    settled = true;
+    resolve(result);
+  };
   res.on('data', (chunk: Buffer | string) => {
     respData += String(chunk);
+  });
+  res.on('error', (err: Error) => {
+    finish({ ok: false, error: err.message });
   });
   res.on('end', () => {
     const status = res.statusCode ?? 0;
     const ok = status >= 200 && status < 300;
     _recordWebhookDelivery(webhookId, status);
-    resolve({ ok, status, data: respData.slice(0, 500) });
+    finish({ ok, status, data: respData.slice(0, 500) });
   });
 }
 
@@ -314,7 +403,12 @@ function _handleWebhookResponse(
 function sendWebhookPayload(webhook: WebhookRecord, payload: unknown): Promise<WebhookDeliveryResult> {
   return new Promise((resolve) => {
     try {
-      const urlObj = new URL(webhook.url);
+      const urlCheck = validateWebhookUrl(webhook.url);
+      if (!urlCheck.ok || !urlCheck.parsed) {
+        resolve({ ok: false, error: urlCheck.reason || 'Blocked webhook target URL' });
+        return;
+      }
+      const urlObj = urlCheck.parsed;
       const isHttps = urlObj.protocol === 'https:';
       const transport = isHttps ? https : http;
       const headers = _buildWebhookHeaders(webhook);
@@ -323,7 +417,7 @@ function sendWebhookPayload(webhook: WebhookRecord, payload: unknown): Promise<W
       headers['Content-Length'] = Buffer.byteLength(bodyData);
 
       const reqOpts: https.RequestOptions = {
-        hostname: urlObj.hostname,
+        hostname: urlObj.hostname.replace(/^\[(.*)\]$/, '$1'),
         port: urlObj.port || (isHttps ? 443 : 80),
         path: `${urlObj.pathname || '/'}${urlObj.search || ''}`,
         method: 'POST',
@@ -377,6 +471,8 @@ async function dispatchWebhookEvent(eventType: string, eventData: unknown): Prom
 }
 
 export = {
+  validateWebhookUrl,
+  toPublicWebhook,
   listWebhooks,
   getWebhook,
   createWebhook,

@@ -264,7 +264,9 @@ function copyRuntimeConfigFiles() {
   if (fileExists(docsSrc)) {
     try {
       fs.cpSync(docsSrc, docsDest, { recursive: true, force: true });
-    } catch (_) { /* best-effort */ }
+    } catch (err) {
+      warn(`Failed to copy docs from ${docsSrc} to ${docsDest}: ${messageOf(err)}`);
+    }
   }
 }
 
@@ -315,7 +317,9 @@ async function bootstrapSkillsMigration(pkgSkillsDir: string): Promise<unknown> 
       skipEmbeddings,
       rebuildEmbeddings: !skipEmbeddings
     });
-  } catch (_) { /* best-effort */ }
+  } catch (err) {
+    warn(`Skills bootstrap migration skipped: ${messageOf(err)}`);
+  }
 }
 
 async function ensureAutoSetup(force = false) {

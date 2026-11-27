@@ -122,9 +122,10 @@ async function runCustomDirMigration(
     success('Migration complete!');
     return result;
   } catch (e) {
-    warn(`Migration timed out or partially failed: ${errorMessage(e)}`);
+    const msg = errorMessage(e);
+    warn(`Migration timed out or partially failed: ${msg}`);
     warn('Run "konoha migrate" again to finish remaining references.');
-    return null;
+    return { ok: false, error: msg };
   }
 }
 
@@ -149,8 +150,9 @@ async function runAutoDirsMigration(
     success('Migration complete for all skill directories!');
     return last;
   } catch (e) {
-    error(`Migration failed: ${errorMessage(e)}`);
-    return null;
+    const msg = errorMessage(e);
+    error(`Migration failed: ${msg}`);
+    return { ok: false, error: msg };
   }
 }
 
@@ -203,11 +205,8 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
     : await runAutoDirsMigration(detectSkillsDirs(), cleanArgs, flags, progress);
 
   const embed = run ? (run.embed as Record<string, unknown> | undefined) : undefined;
-  if (!run) {
-    // The helpers swallow their own exceptions and return null; without this the
-    // bar would stay mid-flight. The cause was already printed by the helper, so
-    // no diagnosis block here.
-    progress.abort('migration failed; see the errors above');
+  if (!run || run.ok === false) {
+    progress.abort(`migration failed: ${typeof run?.error === 'string' ? run.error : 'see the errors above'}`);
   } else if (embed && embed.ok === false && embed.failure) {
     // Skills are searchable through FTS5; only vectors are missing. Print the
     // cause and remedies, keep the exit code at 0 so scripts do not treat a

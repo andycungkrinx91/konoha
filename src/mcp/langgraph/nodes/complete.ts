@@ -44,11 +44,11 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
   const completedDispatches = Array.isArray(status.completed_dispatches) ? status.completed_dispatches : [];
   const hasDelegatedWork = completedDispatches.length > 0 || allTasksDone;
   try {
-    if (hasDelegatedWork) {
+    if (hasDelegatedWork && rootId) {
       sdlcManager.updateTask(rootId, { status: 'completed' });
     }
-  } catch {
-    // optional db update
+  } catch (err) {
+    require('../../../swallowed_error').swallow(err, 'langgraph:complete:updateTask');
   }
 
   const confidence = typeof status.confidence === 'number' ? status.confidence : undefined;

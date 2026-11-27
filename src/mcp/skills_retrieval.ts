@@ -536,55 +536,57 @@ export function useSkills(
   let conn: Database | null = null;
   try { conn = db.getDb(); } catch (err) { allWarnings.push(`Database connection failed: ${(err as Error).message}. Falling back to mirror skills.`); }
 
-  for (let idx = 0; idx < skillNames.length; idx++) {
-    const normName = normalizeLegacySkillName(skillNames[idx]);
-    const alreadyServed = hasExplicitSessionKey && !forceFull && !requestedSection && servedSet.has(normName);
+  try {
+    for (let idx = 0; idx < skillNames.length; idx++) {
+      const normName = normalizeLegacySkillName(skillNames[idx]);
+      const alreadyServed = hasExplicitSessionKey && !forceFull && !requestedSection && servedSet.has(normName);
 
-    const loaded = _loadSingleSkill(conn, normName, agentName, allWarnings);
-    if (!loaded.content) {
-      loadedSkills.push({ name: normName, status: loaded.status || 'not_found', error: loaded.error, source: loaded.source || 'none' });
-      continue;
+      const loaded = _loadSingleSkill(conn, normName, agentName, allWarnings);
+      if (!loaded.content) {
+        loadedSkills.push({ name: normName, status: loaded.status || 'not_found', error: loaded.error, source: loaded.source || 'none' });
+        continue;
+      }
+
+      totalRawBaselineBytes += Buffer.byteLength(loaded.content, 'utf8');
+      servedSet.add(normName);
+
+      if (alreadyServed) {
+        loadedSkills.push(_buildDeduplicatedSkillItem(normName, loaded, loaded.content));
+        continue;
+      }
+
+      let finalContent: string;
+      let truncated: boolean;
+      let remainingSections: string[];
+      let hash: string;
+
+      if (skillNames.length > 1 && !forceFull && !requestedSection) {
+        const shielded = migrate.shieldPromptInjection(loaded.content);
+        const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx]);
+        finalContent = digest.text;
+        truncated = digest.truncated;
+        remainingSections = digest.remainingSections;
+        hash = contentHash(shielded);
+      } else {
+        const trunc = truncateSkillContent(loaded.content, normName, tokenBudget, requestedSection);
+        finalContent = trunc.finalContent;
+        truncated = trunc.truncated;
+        remainingSections = trunc.remainingSections;
+        hash = trunc.hash;
+      }
+
+      const item: LoadedSkillEntry = {
+        name: normName, type: loaded.skillType, status: 'loaded', source: loaded.source,
+        content: finalContent, byte_size: Buffer.byteLength(finalContent, 'utf8'),
+        line_count: (finalContent.match(/\n/g) || []).length + 1, truncated, hash
+      };
+      if (loaded.warning) item.warning = loaded.warning;
+      if (remainingSections.length > 0) item.remaining_sections = remainingSections;
+      loadedSkills.push(item);
     }
-
-    totalRawBaselineBytes += Buffer.byteLength(loaded.content, 'utf8');
-    servedSet.add(normName);
-
-    if (alreadyServed) {
-      loadedSkills.push(_buildDeduplicatedSkillItem(normName, loaded, loaded.content));
-      continue;
-    }
-
-    let finalContent: string;
-    let truncated: boolean;
-    let remainingSections: string[];
-    let hash: string;
-
-    if (skillNames.length > 1 && !forceFull && !requestedSection) {
-      const shielded = migrate.shieldPromptInjection(loaded.content);
-      const digest = compileSkillDigest(shielded, normName, perSkillBudgets[idx]);
-      finalContent = digest.text;
-      truncated = digest.truncated;
-      remainingSections = digest.remainingSections;
-      hash = contentHash(shielded);
-    } else {
-      const trunc = truncateSkillContent(loaded.content, normName, tokenBudget, requestedSection);
-      finalContent = trunc.finalContent;
-      truncated = trunc.truncated;
-      remainingSections = trunc.remainingSections;
-      hash = trunc.hash;
-    }
-
-    const item: LoadedSkillEntry = {
-      name: normName, type: loaded.skillType, status: 'loaded', source: loaded.source,
-      content: finalContent, byte_size: Buffer.byteLength(finalContent, 'utf8'),
-      line_count: (finalContent.match(/\n/g) || []).length + 1, truncated, hash
-    };
-    if (loaded.warning) item.warning = loaded.warning;
-    if (remainingSections.length > 0) item.remaining_sections = remainingSections;
-    loadedSkills.push(item);
+  } finally {
+    _safeCloseDb(conn);
   }
-
-  _safeCloseDb(conn);
 
   const effFlowHash = resolveFlowHashFromTask(flowHash, taskId);
   _recordFlowSkillsAndEvidence(effFlowHash, taskId, sessionId, loadedSkills, agentName);
