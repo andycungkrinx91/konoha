@@ -99,7 +99,9 @@
     "packages/domain": {
       "entry": ["src/index.ts"],
       "project": ["src/**/*.ts"],
-      "ignoreDependencies": ["^@konoha/"]
+      "ignoreDependencies": ["^@konoha/"],
+      // Optional OS binaries invoked at runtime by docs_ai_extractors.ts and doc_engine_animation.ts when present on PATH.
+      "ignoreBinaries": ["pdftotext", "pdfinfo", "ffmpeg"]
     },
     "packages/adapters": {
       "entry": ["src/index.ts"],

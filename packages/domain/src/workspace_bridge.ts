@@ -81,3 +81,17 @@ export function loadHostNodePackage<T>(packageName: string): T {
   const resolved = require.resolve(packageName, { paths: searchPaths });
   return require(resolved) as T;
 }
+
+/** Load an optional external npm package from the host runtime, returning null only when missing. */
+export function loadHostNodePackageOptional<T>(packageName: string): T | null {
+  const searchPaths = [resolveDomainRepoRoot(), path.resolve(__dirname, '..', '..'), __dirname];
+  let resolved: string;
+  try {
+    resolved = require.resolve(packageName, { paths: searchPaths });
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code === 'MODULE_NOT_FOUND') return null;
+    throw err;
+  }
+  return require(resolved) as T;
+}

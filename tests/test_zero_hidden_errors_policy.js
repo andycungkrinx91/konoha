@@ -167,8 +167,8 @@ try {
   // Self-audit Akatsuki core error-suppression & blue workflow modules cleanly
   const selfAudit = auditErrorSuppression(ROOT, {
     changedFiles: [
-      'src/workflow/akatsuki/error_suppression_audit.ts',
-      'src/workflow/akatsuki/blue_workflows.ts'
+      'packages/domain/src/workflow/akatsuki/error_suppression_audit.ts',
+      'packages/domain/src/workflow/akatsuki/blue_workflows.ts'
     ]
   });
   assert.deepStrictEqual(

@@ -13,6 +13,7 @@ const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { buildPhase4b2DomainSpecs } = require('./helpers/phase4b2_domain_specs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -461,7 +462,8 @@ function checkPhysicalExtractionReexports() {
     domainSpec('code_intel/store', 'codeIntelStore', ['VECTOR_SCAN_PAGE_SIZE', 'VECTOR_SLAB_MAX_BYTES', 'VECTOR_SLAB_MAX_CHUNKS_PER_ROOT', 'VECTOR_SLAB_MAX_ROOTS', '_vectorSlabs', 'attachEmbeddings', 'clearRoot', 'closeConnection', 'computeRootHash', 'contentHash', 'ensureRoot', 'finalizeRoot', 'ftsAvailable', 'getFileGraphNeighbors', 'getFileRecord', 'getFileSummariesByRoot', 'getRoot', 'getUnembeddedChunks', 'getVectorSlab', 'invalidateVectorSlab', 'listRoots', 'markRootStatus', 'normalizeContentFilter', 'openConnection', 'removeRoot', 'resolveGitHeadSha', 'searchVectorCandidates', 'touchFileStats', 'writeChunkEmbeddingsById', 'writeFile'], { strictIdentity: true }),
     domainSpec('code_intel/tools', 'codeIntelTools', ['code_context', 'code_context_async', 'code_impact', 'code_impact_async', 'code_index', 'code_index_async', 'code_related', 'code_related_async', 'code_remove', 'code_search', 'code_search_async', 'code_status', 'code_symbol', 'code_symbol_async']),
     domainSpec('code_intel/vector_cache', 'codeIntelVectorCache', ['VECTOR_SCAN_PAGE_SIZE', 'VECTOR_SLAB_MAX_BYTES', 'VECTOR_SLAB_MAX_CHUNKS_PER_ROOT', 'VECTOR_SLAB_MAX_ROOTS', '_vectorSlabs', 'getVectorSlab', 'invalidateVectorSlab', 'searchVectorCandidates']),
-    domainSpec('code_intel/walker', 'codeIntelWalker', ['walk', 'walkAsync'])
+    domainSpec('code_intel/walker', 'codeIntelWalker', ['walk', 'walkAsync']),
+    ...buildPhase4b2DomainSpecs(DOMAIN_DIST)
   ];
 
   const disallowedImplPatterns = [
@@ -623,6 +625,19 @@ function checkPhysicalExtractionReexports() {
   assert.ok(srcCodeDdl.CODE_CHUNKS_CANONICAL_COLUMNS.includes('chunk_kind'));
   const srcCodeTools = require(path.join(ROOT, 'src', 'code_intel', 'tools'));
   assert.strictEqual(srcCodeTools.code_status, domain.codeIntelTools.code_status);
+  const srcFileCommon = require(path.join(ROOT, 'src', 'file_tools', 'common'));
+  assert.strictEqual(srcFileCommon.stripWinPrefix('\\\\?\\/tmp'), '/tmp');
+  const srcReadHead = require(path.join(ROOT, 'src', 'file_tools', 'read_file_head'));
+  assert.strictEqual(srcReadHead.readFileHead({ path: path.join(ROOT, 'package.json'), max_lines: 3 }).line_count, 3);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'chunin-intel', 'chunin_knowledge')), domain.workflowChuninKnowledge);
+  const srcPsg = require(path.join(ROOT, 'src', 'workflow', 'jonin-builder', 'project_skill_generator'));
+  assert.strictEqual(srcPsg, domain.workflowJoninProjectSkillGenerator);
+  assert.strictEqual(srcPsg.toProjectSlug('My App'), 'my-app');
+  assert.ok(require(path.join(ROOT, 'src', 'workflow', 'akatsuki', 'init')).loadKaliToolsCatalog().length >= 360);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'sdlc_readiness')).isKonohaRepository(ROOT), true);
+  assert.deepStrictEqual(require(path.join(ROOT, 'src', 'workflow', 'qa-automation', 'qa_runner')).PLAYWRIGHT_ARTIFACT_ARGS, ['--trace', 'retain-on-failure']);
+  assert.ok(require(path.join(ROOT, 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder')).REMINDER.includes('awaiting_human'));
+  assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet')).sanitizeFormula('=SUM(A1:A2)'), 'SUM(A1:A2)');
 
   const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);

@@ -42,7 +42,7 @@ test('client is auto-detected when not supplied', () => {
 });
 
 test('source never reaches for a non-existent helper module', () => {
-  const src = fs.readFileSync(require.resolve('../src/workflow/kage-reviewer/sdlc_manager.ts'), 'utf8');
+  const src = fs.readFileSync(require.resolve('../packages/domain/src/workflow/kage-reviewer/sdlc_manager.ts'), 'utf8');
   assert.ok(
     !/client_detection'\);\s*\n\s*return cd\.getActiveClient\(\)/.test(src),
     'getActiveClient must not be called on client_detection'
@@ -50,7 +50,7 @@ test('source never reaches for a non-existent helper module', () => {
 });
 
 test('runtime_state is the source of the active client', () => {
-  const src = fs.readFileSync(require.resolve('../src/workflow/kage-reviewer/sdlc_manager.ts'), 'utf8');
+  const src = fs.readFileSync(require.resolve('../packages/domain/src/workflow/kage-reviewer/sdlc_manager.ts'), 'utf8');
   assert.ok(src.includes('runtime_state'), 'client resolution must consult runtime_state');
 });
 

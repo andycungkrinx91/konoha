@@ -43,7 +43,7 @@ const LAYER_DEPENDENCIES = {
 // package.json-derived map once packages/* exist.
 const PROVISIONAL_DOMAIN_LAYERS = {
   '(root)': 'kernel',
-  file_tools: 'primitives',
+  file_tools: 'domain',
   workflow: 'domain',
   code_intel: 'domain',
   queue: 'domain',

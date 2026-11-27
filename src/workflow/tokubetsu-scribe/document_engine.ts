@@ -1,20 +1,19 @@
-'use strict';
+/**
+ * src/workflow/tokubetsu-scribe/document_engine.ts — thin re-export delegating to `@konoha/domain`.
+ */
 
-import { documentCreate } from './doc_engine_docx_pdf';
-import { spreadsheetCreate } from './doc_engine_spreadsheet';
-import { presentationCreate } from './doc_engine_presentation';
-import { diagramCreate } from './doc_engine_diagram';
-import { diagramExport } from './doc_engine_diagram_export';
-import { buildMermaid } from './doc_engine_mermaid';
-import { animationExport, validateAnimatedWebP } from './doc_engine_animation';
+import type * as DomainApi from '@konoha/domain';
+import { loadWorkspacePackage } from '../../workspace_pkg';
 
-export {
-  documentCreate,
-  spreadsheetCreate,
-  presentationCreate,
+const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain');
+
+export const {
+  animationExport,
+  buildMermaid,
   diagramCreate,
   diagramExport,
-  buildMermaid,
-  animationExport,
+  documentCreate,
+  presentationCreate,
+  spreadsheetCreate,
   validateAnimatedWebP
-};
+} = domain.workflowDocEngine;

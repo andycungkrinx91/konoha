@@ -108,7 +108,7 @@ check('handleToolCall parses a JSON string before dispatch', async () => {
 // implementations live in `.ts`; the `.js` files there are thin dist/ shims.)
 const { tokenEfficientGrep } = require('../src/file_tools/token_efficient_grep.js');
 const grepCount = (glob) => tokenEfficientGrep({
-  pattern: 'function ', dir: 'src/file_tools', glob, max_matches: 50
+  pattern: 'function ', dir: 'packages/domain/src/file_tools', glob, max_matches: 50
 }).count;
 
 check('recursive doublestar glob matches files one level down', () => {

@@ -50,6 +50,7 @@ const HARNESS_ROOT_MODULES = new Set([
   'doctor.ts',
   'doctor_3d.ts',
   'file_tools_router.ts',
+  'file_tools_router_paths.ts',
   'mcp_clients_manager.ts',
   'omp_manager.ts',
   'omp_templates.ts',

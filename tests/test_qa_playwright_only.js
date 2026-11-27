@@ -101,18 +101,19 @@ assert.deepStrictEqual(
 
 // qa_runner is now a TypeScript module behind a .js shim, so the implementation text is
 // the .ts file; reading the shim would find nothing and read as a missing flag.
-const runnerImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_runner.ts'))
+const qaDomainDir = path.join(root, 'packages', 'domain', 'src', 'workflow', 'qa-automation');
+const runnerImpl = fs.existsSync(path.join(qaDomainDir, 'qa_runner.ts'))
   ? 'qa_runner.ts'
   : 'qa_runner.js';
-const runnerSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', runnerImpl), 'utf8');
-const toolsImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_tools.ts'))
+const runnerSource = fs.readFileSync(path.join(qaDomainDir, runnerImpl), 'utf8');
+const toolsImpl = fs.existsSync(path.join(qaDomainDir, 'qa_tools.ts'))
   ? 'qa_tools.ts'
   : 'qa_tools.js';
-const toolsSource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', toolsImpl), 'utf8');
-const codifyImpl = fs.existsSync(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_codify.ts'))
+const toolsSource = fs.readFileSync(path.join(qaDomainDir, toolsImpl), 'utf8');
+const codifyImpl = fs.existsSync(path.join(qaDomainDir, 'qa_codify.ts'))
   ? 'qa_codify.ts'
   : 'qa_codify.js';
-const codifySource = fs.readFileSync(path.join(root, 'src', 'workflow', 'qa-automation', codifyImpl), 'utf8');
+const codifySource = fs.readFileSync(path.join(qaDomainDir, codifyImpl), 'utf8');
 
 assert.ok(
   runnerSource.includes('...PLAYWRIGHT_ARTIFACT_ARGS'),

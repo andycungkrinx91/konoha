@@ -32,6 +32,63 @@ import codeIntelStore = require('./code_intel/store.js');
 import * as codeIntelTools from './code_intel/tools.js';
 import * as codeIntelVectorCache from './code_intel/vector_cache.js';
 import * as codeIntelWalker from './code_intel/walker.js';
+import * as fileToolsCommon from './file_tools/common.js';
+import * as fileToolsInfo from './file_tools/file_info.js';
+import * as fileToolsFindFilesClean from './file_tools/find_files_clean.js';
+import * as fileToolsStructure from './file_tools/get_file_structure.js';
+import * as fileToolsReadHead from './file_tools/read_file_head.js';
+import * as fileToolsReadRange from './file_tools/read_file_range.js';
+import * as fileToolsGrep from './file_tools/token_efficient_grep.js';
+import * as workflowAkatsukiBlue from './workflow/akatsuki/blue_workflows.js';
+import * as workflowAkatsukiConfig from './workflow/akatsuki/config.js';
+import * as workflowAkatsukiErrorSuppressionAudit from './workflow/akatsuki/error_suppression_audit.js';
+import * as workflowAkatsukiInit from './workflow/akatsuki/init.js';
+import * as workflowAkatsukiLabAudit from './workflow/akatsuki/lab_audit.js';
+import * as workflowAkatsukiLabDb from './workflow/akatsuki/lab_db.js';
+import * as workflowAkatsukiLab from './workflow/akatsuki/lab.js';
+import * as workflowAkatsukiRecon from './workflow/akatsuki/recon.js';
+import * as workflowAkatsukiReport from './workflow/akatsuki/report.js';
+import * as workflowAkatsukiReviewGate from './workflow/akatsuki/review_gate.js';
+import * as workflowAkatsukiToolProfiles from './workflow/akatsuki/tool_profiles.js';
+import * as workflowAkatsukiToolRegistry from './workflow/akatsuki/tool_registry.js';
+import * as workflowAkatsukiWorkflows from './workflow/akatsuki/workflows.js';
+import workflowChuninKnowledge = require('./workflow/chunin-intel/chunin_knowledge.js');
+import * as workflowChuninFramerRea from './workflow/chunin-intel/framer_marketplace_rea.js';
+import * as workflowJoninAiDetector from './workflow/jonin-builder/ai_detector.js';
+import * as workflowJoninLiveBrowserMonitor from './workflow/jonin-builder/live_browser_monitor.js';
+import * as workflowJoninLiveBrowserPlaywright from './workflow/jonin-builder/live_browser_playwright.js';
+import workflowJoninProjectSkillGenerator = require('./workflow/jonin-builder/project_skill_generator.js');
+import * as workflowKageAdvisorMonitor from './workflow/kage-reviewer/advisor_monitor.js';
+import * as workflowKageAdvisorSteering from './workflow/kage-reviewer/advisor_steering.js';
+import * as workflowKageDocsAiConstants from './workflow/kage-reviewer/docs_ai_constants.js';
+import * as workflowKageDocsAiDetector from './workflow/kage-reviewer/docs_ai_detector.js';
+import * as workflowKageDocsAiExtractors from './workflow/kage-reviewer/docs_ai_extractors.js';
+import * as workflowKageDocsAiHeuristics from './workflow/kage-reviewer/docs_ai_heuristics.js';
+import * as workflowKageSdlcContractStore from './workflow/kage-reviewer/sdlc_contract_store.js';
+import * as workflowKageSdlcManager from './workflow/kage-reviewer/sdlc_manager.js';
+import * as workflowKageSdlcReadiness from './workflow/kage-reviewer/sdlc_readiness.js';
+import * as workflowKageSkillGuardian from './workflow/kage-reviewer/skill_guardian.js';
+import * as workflowKageStructuredJudgment from './workflow/kage-reviewer/structured_judgment.js';
+import * as workflowQaCodify from './workflow/qa-automation/qa_codify.js';
+import * as workflowQaRetention from './workflow/qa-automation/qa_retention.js';
+import * as workflowQaRunner from './workflow/qa-automation/qa_runner.js';
+import * as workflowQaTools from './workflow/qa-automation/qa_tools.js';
+import * as workflowSanninReminder from './workflow/sannin-orchestrator/workflow_reminder.js';
+import * as workflowDocChromiumUtils from './workflow/tokubetsu-scribe/chromium_utils.js';
+import * as workflowDocAnimation from './workflow/tokubetsu-scribe/doc_engine_animation.js';
+import * as workflowDocDiagramExport from './workflow/tokubetsu-scribe/doc_engine_diagram_export.js';
+import * as workflowDocDiagram from './workflow/tokubetsu-scribe/doc_engine_diagram.js';
+import * as workflowDocDocxPdf from './workflow/tokubetsu-scribe/doc_engine_docx_pdf.js';
+import * as workflowDocDocx from './workflow/tokubetsu-scribe/doc_engine_docx.js';
+import * as workflowDocMermaid from './workflow/tokubetsu-scribe/doc_engine_mermaid.js';
+import * as workflowDocPdf from './workflow/tokubetsu-scribe/doc_engine_pdf.js';
+import * as workflowDocPresentation from './workflow/tokubetsu-scribe/doc_engine_presentation.js';
+import * as workflowDocSpreadsheet from './workflow/tokubetsu-scribe/doc_engine_spreadsheet.js';
+import * as workflowDocCoverDocx from './workflow/tokubetsu-scribe/document_cover_docx.js';
+import * as workflowDocCoverSvg from './workflow/tokubetsu-scribe/document_cover_svg.js';
+import * as workflowDocCover from './workflow/tokubetsu-scribe/document_cover.js';
+import * as workflowDocEngineCommon from './workflow/tokubetsu-scribe/document_engine_common.js';
+import * as workflowDocEngine from './workflow/tokubetsu-scribe/document_engine.js';
 
 export type { EnqueuePromptInput, PromptQueueRecord } from './queue/inbox.js';
 export type { SyntaxNodeLike, SyntaxTreeLike, AstRef, AstParseResult } from './code_intel/ast_inspectors.js';
@@ -82,6 +139,19 @@ export type {
   VectorSearchOptions
 } from './code_intel/vector_cache.js';
 export type { WalkOptions, WalkedFileEntry, WalkSkippedEntry, WalkResult } from './code_intel/walker.js';
+export type { TodoItemLike } from './workflow/kage-reviewer/advisor_steering.js';
+export type { SdlcTaskRecord, TaskScope, TaskDataInput, ProjectSdlcConfig } from './workflow/kage-reviewer/sdlc_manager.js';
+export type {
+  JudgmentUsage,
+  RouteCandidateInput,
+  JudgeRouteInput,
+  JudgeRouteResult,
+  TodoEntryInput,
+  JudgeDriftInput,
+  JudgeDriftResult
+} from './workflow/kage-reviewer/structured_judgment.js';
+export type { GuardianPatternRule, GuardianFinding, GuardianScanResult } from './workflow/kage-reviewer/skill_guardian.js';
+export type { SignalCollection, DetectorFinding, DetectionResult, DetectionError } from './workflow/jonin-builder/ai_detector.js';
 
 export {
   resolveDomainRepoRoot,
@@ -109,7 +179,64 @@ export {
   codeIntelStore,
   codeIntelTools,
   codeIntelVectorCache,
-  codeIntelWalker
+  codeIntelWalker,
+  fileToolsCommon,
+  fileToolsInfo,
+  fileToolsFindFilesClean,
+  fileToolsStructure,
+  fileToolsReadHead,
+  fileToolsReadRange,
+  fileToolsGrep,
+  workflowAkatsukiBlue,
+  workflowAkatsukiConfig,
+  workflowAkatsukiErrorSuppressionAudit,
+  workflowAkatsukiInit,
+  workflowAkatsukiLabAudit,
+  workflowAkatsukiLabDb,
+  workflowAkatsukiLab,
+  workflowAkatsukiRecon,
+  workflowAkatsukiReport,
+  workflowAkatsukiReviewGate,
+  workflowAkatsukiToolProfiles,
+  workflowAkatsukiToolRegistry,
+  workflowAkatsukiWorkflows,
+  workflowChuninKnowledge,
+  workflowChuninFramerRea,
+  workflowJoninAiDetector,
+  workflowJoninLiveBrowserMonitor,
+  workflowJoninLiveBrowserPlaywright,
+  workflowJoninProjectSkillGenerator,
+  workflowKageAdvisorMonitor,
+  workflowKageAdvisorSteering,
+  workflowKageDocsAiConstants,
+  workflowKageDocsAiDetector,
+  workflowKageDocsAiExtractors,
+  workflowKageDocsAiHeuristics,
+  workflowKageSdlcContractStore,
+  workflowKageSdlcManager,
+  workflowKageSdlcReadiness,
+  workflowKageSkillGuardian,
+  workflowKageStructuredJudgment,
+  workflowQaCodify,
+  workflowQaRetention,
+  workflowQaRunner,
+  workflowQaTools,
+  workflowSanninReminder,
+  workflowDocChromiumUtils,
+  workflowDocAnimation,
+  workflowDocDiagramExport,
+  workflowDocDiagram,
+  workflowDocDocxPdf,
+  workflowDocDocx,
+  workflowDocMermaid,
+  workflowDocPdf,
+  workflowDocPresentation,
+  workflowDocSpreadsheet,
+  workflowDocCoverDocx,
+  workflowDocCoverSvg,
+  workflowDocCover,
+  workflowDocEngineCommon,
+  workflowDocEngine
 };
 
 export const DOMAIN_LAYER = 'domain' as const;
