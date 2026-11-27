@@ -10,6 +10,7 @@ export const VIEW_W = 1280;
 export const VIEW_H = 760;
 export const CENTER_X = 640;
 export const CENTER_Y = 380;
+export const VILLAGE_RING = { cx: 640, cy: 400, rx: 264, ry: 234 } as const;
 
 export interface VillageStationAnchor {
   slug: string;
@@ -21,15 +22,15 @@ export interface VillageStationAnchor {
 
 export const VILLAGE_STATIONS: Record<string, VillageStationAnchor> = {
   sannin: { slug: 'sannin', x: 640, y: 372, station: 'Hokage Command Tower', zone: 'Central Plaza' },
-  kage: { slug: 'kage', x: 640, y: 170, station: 'Kage Council Spire', zone: 'North Terrace' },
-  anbu: { slug: 'anbu', x: 422, y: 248, station: 'ANBU Shadow Barracks', zone: 'West Fortress' },
-  jonin: { slug: 'jonin', x: 858, y: 248, station: 'Craft & Motion Pavilion', zone: 'East Terrace' },
-  genin: { slug: 'genin', x: 408, y: 492, station: 'Scout Training Grounds', zone: 'West Dojo' },
-  chunin: { slug: 'chunin', x: 872, y: 492, station: 'Intel Courtyard', zone: 'East Quarter' },
-  akatsuki: { slug: 'akatsuki', x: 525, y: 618, station: 'Barrier Watchtower', zone: 'South-West Gate' },
-  'tokubetsu-jonin': { slug: 'tokubetsu-jonin', x: 755, y: 618, station: 'Archive Library', zone: 'South-East Hall' },
-  tokubetsu: { slug: 'tokubetsu', x: 755, y: 618, station: 'Archive Library', zone: 'South-East Hall' },
-  yamanaka: { slug: 'yamanaka', x: 640, y: 545, station: 'Illusion Atelier', zone: 'South Pavilion' }
+  kage: { slug: 'kage', x: 640, y: 166, station: 'Kage Council Spire', zone: 'North Terrace' },
+  anbu: { slug: 'anbu', x: 453, y: 235, station: 'ANBU Shadow Barracks', zone: 'West Fortress' },
+  jonin: { slug: 'jonin', x: 827, y: 235, station: 'Craft & Motion Pavilion', zone: 'East Terrace' },
+  genin: { slug: 'genin', x: 376, y: 400, station: 'Scout Training Grounds', zone: 'West Dojo' },
+  chunin: { slug: 'chunin', x: 904, y: 400, station: 'Intel Courtyard', zone: 'East Quarter' },
+  akatsuki: { slug: 'akatsuki', x: 453, y: 565, station: 'Barrier Watchtower', zone: 'South-West Gate' },
+  'tokubetsu-jonin': { slug: 'tokubetsu-jonin', x: 827, y: 565, station: 'Archive Library', zone: 'South-East Hall' },
+  tokubetsu: { slug: 'tokubetsu', x: 827, y: 565, station: 'Archive Library', zone: 'South-East Hall' },
+  yamanaka: { slug: 'yamanaka', x: 640, y: 634, station: 'Illusion Atelier', zone: 'South Pavilion' }
 };
 
 export interface ToolWeaponSpec {

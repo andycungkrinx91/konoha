@@ -244,6 +244,9 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
               { id: 'agent:jonin', key: 'jonin', type: 'agent', label: '@jonin', role: 'UI Specialist', status: isSecondPhase ? 'standby' : 'executing', active: !isSecondPhase, working: !isSecondPhase, call_count: 5, tokens_saved: 6000 },
               { id: 'agent:anbu', key: 'anbu', type: 'agent', label: '@anbu', role: 'Backend Ops', status: isSecondPhase ? 'executing' : 'standby', active: isSecondPhase, working: isSecondPhase, call_count: isSecondPhase ? 4 : 1, tokens_saved: isSecondPhase ? 7800 : 3000 },
               { id: 'agent:kage', key: 'kage', type: 'agent', label: '@kage', role: 'Chief Architect', status: 'standby', active: false, working: false, call_count: 1, tokens_saved: 0 },
+              { id: 'agent:akatsuki', key: 'akatsuki', type: 'agent', label: '@akatsuki', role: 'Security Auditor', status: 'standby', active: false, working: false, call_count: 0, tokens_saved: 0 },
+              { id: 'agent:tokubetsu-jonin', key: 'tokubetsu-jonin', type: 'agent', label: '@tokubetsu-jonin', role: 'Technical Scribe', status: 'standby', active: false, working: false, call_count: 0, tokens_saved: 0 },
+              { id: 'agent:yamanaka', key: 'yamanaka', type: 'agent', label: '@yamanaka', role: 'Spatial Artist', status: 'standby', active: false, working: false, call_count: 0, tokens_saved: 0 },
               { id: 'client:antigravity', key: 'antigravity', type: 'client', label: 'Antigravity', status: 'executing', active: true, configured: true },
               { id: 'tool:code_search', key: 'code_search', type: 'tool', label: 'code_search', status: 'executing', active: true, call_count: 4, tokens_saved: 3200 }
             ],
@@ -333,6 +336,18 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await expect(kageNameplate).toHaveAttribute('data-nameplate-glow', 'false');
     await fsKage.hover({ force: true });
     await expect(kageNameplate).toHaveAttribute('data-nameplate-glow', 'true');
+
+    // @yamanaka aligns on the South perimeter arc below @akatsuki & @tokubetsu-jonin, clear of the Hokage Leaf Seal and neighboring nameplates
+    const sealBox = await page.getByTestId('fullscreen-interactive-spider-core').boundingBox();
+    const yamanakaPlate = await page.getByTestId('fullscreen-nameplate-agent:yamanaka').boundingBox();
+    const akatsukiPlate = await page.getByTestId('fullscreen-nameplate-agent:akatsuki').boundingBox();
+    const tokubetsuPlate = await page.getByTestId('fullscreen-nameplate-agent:tokubetsu-jonin').boundingBox();
+    expect(sealBox && yamanakaPlate && akatsukiPlate && tokubetsuPlate).toBeTruthy();
+    expect(yamanakaPlate.y).toBeGreaterThan(akatsukiPlate.y);
+    expect(yamanakaPlate.y).toBeGreaterThan(tokubetsuPlate.y);
+    expect(yamanakaPlate.y).toBeGreaterThan(sealBox.y + sealBox.height + 80);
+    expect(akatsukiPlate.x + akatsukiPlate.width).toBeLessThan(yamanakaPlate.x);
+    expect(yamanakaPlate.x + yamanakaPlate.width).toBeLessThan(tokubetsuPlate.x);
 
     // Character click: smooth camera zoom-in + slide-in detail card
     const detailCard = page.getByTestId('fullscreen-detail-card');

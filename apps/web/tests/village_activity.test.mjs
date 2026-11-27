@@ -24,6 +24,8 @@ const {
   VIEW_H,
   CENTER_X,
   CENTER_Y,
+  VILLAGE_RING,
+  VILLAGE_STATIONS,
   classifyToolWeapon,
   computeGraphPositions,
   computeVillageChakras,
@@ -137,6 +139,7 @@ const mockSnapshot = {
       { id: 'agent:genin', key: 'genin', type: 'agent', label: '@genin', status: 'standby', active: false },
       { id: 'agent:tokubetsu-jonin', key: 'tokubetsu-jonin', type: 'agent', label: '@tokubetsu-jonin', status: 'standby', active: false },
       { id: 'agent:akatsuki', key: 'akatsuki', type: 'agent', label: '@akatsuki', status: 'standby', active: false },
+      { id: 'agent:yamanaka', key: 'yamanaka', type: 'agent', label: '@yamanaka', status: 'standby', active: false },
       { id: 'client:antigravity', key: 'antigravity', type: 'client', label: 'Antigravity', status: 'executing', active: true },
       { id: 'tool:code_search', key: 'code_search', type: 'tool', label: 'code_search', status: 'executing', active: true },
       { id: 'tool:anti_slop', key: 'anti_slop', type: 'tool', label: 'anti_slop', status: 'standby', active: false }
@@ -150,7 +153,7 @@ const mockSnapshot = {
 };
 
 const layout = computeGraphPositions(mockSnapshot);
-assert.equal(layout.nodes.length, 11);
+assert.equal(layout.nodes.length, 12);
 assert.equal(layout.edges.length, 2, 'Broken edge with missing endpoints must be filtered out');
 
 const coordSet = new Set();
@@ -160,6 +163,32 @@ for (const n of layout.nodes) {
   coordSet.add(`${n.x},${n.y}`);
 }
 assert.equal(coordSet.size, layout.nodes.length, 'All village stations, clients, and weapons must have distinct coordinates');
+
+// 5b. All 8 outer ninjas (including @yamanaka on the South arc) must sit on the perimeter circle with non-overlapping nameplates
+const outerSlugs = ['kage', 'anbu', 'jonin', 'genin', 'chunin', 'akatsuki', 'tokubetsu-jonin', 'yamanaka'];
+const outerStations = outerSlugs.map((slug) => VILLAGE_STATIONS[slug]);
+for (const st of outerStations) {
+  const normR = Math.hypot((st.x - VILLAGE_RING.cx) / VILLAGE_RING.rx, (st.y - VILLAGE_RING.cy) / VILLAGE_RING.ry);
+  assert.ok(normR >= 0.98 && normR <= 1.02, `Outer station ${st.slug} (${st.x},${st.y}) must lie on perimeter ellipse (normR=${normR.toFixed(3)})`);
+}
+assert.equal(VILLAGE_STATIONS.yamanaka.x, VILLAGE_RING.cx, '@yamanaka must sit centered on the South perimeter arc');
+assert.ok(
+  VILLAGE_STATIONS.yamanaka.y > VILLAGE_STATIONS.akatsuki.y && VILLAGE_STATIONS.yamanaka.y > VILLAGE_STATIONS['tokubetsu-jonin'].y,
+  '@yamanaka must sit on the South perimeter below @akatsuki and @tokubetsu-jonin, not inside the central plaza'
+);
+assert.ok(
+  VILLAGE_STATIONS.yamanaka.y - (CENTER_Y + 76) >= 150,
+  '@yamanaka must stay clear of the central Hokage Leaf Seal'
+);
+for (let i = 0; i < outerStations.length; i += 1) {
+  for (let j = i + 1; j < outerStations.length; j += 1) {
+    const a = outerStations[i];
+    const b = outerStations[j];
+    const xOverlap = Math.abs(a.x - b.x) < 118;
+    const yOverlap = Math.abs(a.y - b.y) < 30;
+    assert.ok(!(xOverlap && yOverlap), `Outer stations ${a.slug} and ${b.slug} nameplates must not overlap`);
+  }
+}
 assert.equal(layout.nodeById.get('tool:code_search').weapon.type, 'shuriken');
 assert.equal(layout.nodeById.get('tool:anti_slop').weapon.type, 'seal');
 

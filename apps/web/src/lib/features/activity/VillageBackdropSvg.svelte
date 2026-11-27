@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { VIEW_W, VIEW_H, CENTER_X, CENTER_Y, VILLAGE_STATIONS } from './spiderLayout.ts';
+  import { VIEW_W, VIEW_H, CENTER_X, CENTER_Y, VILLAGE_RING, VILLAGE_STATIONS } from './spiderLayout.ts';
   import {
     createAmbientMoteSeeds,
     evaluateAmbientMotes,
@@ -169,7 +169,7 @@
 
   <!-- Winding Chakra River & Wooden Footbridge (South-West to South-East) -->
   <path
-    d="M 210 738 C 340 676, 470 712, 640 692 C 810 672, 920 718, 1040 744"
+    d="M 210 742 C 340 698, 470 726, 640 714 C 810 702, 920 730, 1040 746"
     fill="none"
     stroke="var(--theme-grad-2)"
     stroke-width="26"
@@ -177,7 +177,7 @@
     opacity={nightMode ? '0.18' : '0.12'}
   />
   <path
-    d="M 210 738 C 340 676, 470 712, 640 692 C 810 672, 920 718, 1040 744"
+    d="M 210 742 C 340 698, 470 726, 640 714 C 810 702, 920 730, 1040 746"
     fill="none"
     stroke="var(--theme-grad-1)"
     stroke-width="3"
@@ -236,18 +236,18 @@
   <!-- Cobblestone Village Roads radiating from Hokage Command Tower -->
   <g stroke={nightMode ? '#334155' : 'var(--color-border)'} stroke-linecap="round" fill="none">
     {#each stationPads as pad}
-      <line x1={CENTER_X} y1={CENTER_Y - 8} x2={pad.x} y2={pad.y} stroke-width="14" opacity={nightMode ? '0.26' : '0.16'} />
-      <line x1={CENTER_X} y1={CENTER_Y - 8} x2={pad.x} y2={pad.y} stroke-width="1.4" stroke-dasharray="5 7" opacity={nightMode ? '0.52' : '0.46'} />
+      <line x1={CENTER_X} y1={CENTER_Y - 8} x2={pad.x} y2={pad.y + 18} stroke-width="14" opacity={nightMode ? '0.26' : '0.16'} />
+      <line x1={CENTER_X} y1={CENTER_Y - 8} x2={pad.x} y2={pad.y + 18} stroke-width="1.4" stroke-dasharray="5 7" opacity={nightMode ? '0.52' : '0.46'} />
     {/each}
     <line x1="236" y1={CENTER_Y - 8} x2="998" y2={CENTER_Y - 8} stroke-width="18" opacity={nightMode ? '0.22' : '0.14'} />
   </g>
 
-  <!-- Village Outer Perimeter Courtyard Ring -->
+  <!-- Village Outer Perimeter Courtyard Ring (aligned center-to-center through all 8 outer pads) -->
   <ellipse
-    cx={CENTER_X}
-    cy={CENTER_Y + 8}
-    rx="292"
-    ry="258"
+    cx={VILLAGE_RING.cx}
+    cy={VILLAGE_RING.cy + 20}
+    rx={VILLAGE_RING.rx}
+    ry={VILLAGE_RING.ry}
     fill="none"
     stroke={nightMode ? '#334155' : 'var(--color-border)'}
     stroke-width="1.5"
