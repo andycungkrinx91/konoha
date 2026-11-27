@@ -187,6 +187,8 @@ export {
   resolveKernelRepoRoot
 };
 
+export * from './kernel_modules.js';
+
 export interface KernelOpenRawConnectionOptions {
   fileMustExist?: boolean;
 }

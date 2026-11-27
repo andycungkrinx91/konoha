@@ -43,7 +43,7 @@ function run() {
     'the empty catch on the count_tokens read must be gone');
 
   // LSP enrichment failure is visible to the caller.
-  const retrieval = read('src/code_intel/genin_retrieval.ts');
+  const retrieval = read('packages/domain/src/code_intel/genin_retrieval.ts');
   assert.ok(/genin_retrieval#lspEnrich/.test(retrieval), 'an LSP failure must be recorded');
   assert.ok(/lsp_degraded/.test(retrieval), 'the result must carry a lsp_degraded field');
   assert.ok(!/\.catch\(\(\) => null\)/.test(retrieval), 'the silent LSP catch must be gone');

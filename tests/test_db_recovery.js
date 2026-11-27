@@ -631,15 +631,17 @@ console.log('10. Verifying atomic rollback, WAL/SHM sidecars, staging cleanup, a
 
 // Source invariants for the salvage engine: no shell execution, constrained SQLite.
 {
-  const recImpl = fs.existsSync(path.join(__dirname, '..', 'src', 'db_recovery.ts'))
-    ? 'db_recovery.ts'
-    : 'db_recovery.js';
-  const recSrc = fs.readFileSync(path.join(__dirname, '..', 'src', recImpl), 'utf8');
-  const salvageImpl = fs.existsSync(path.join(__dirname, '..', 'src', 'db_recovery_salvage.ts'))
-    ? 'db_recovery_salvage.ts'
-    : 'db_recovery_salvage.js';
-  const salvageSrc = fs.readFileSync(path.join(__dirname, '..', 'src', salvageImpl), 'utf8');
-  for (const [label, src] of [[`src/${recImpl}`, recSrc], [`src/${salvageImpl}`, salvageSrc]]) {
+  const kernelRecPath = path.join(__dirname, '..', 'packages', 'kernel', 'src', 'db_recovery.ts');
+  const recImpl = fs.existsSync(kernelRecPath)
+    ? path.join('packages', 'kernel', 'src', 'db_recovery.ts')
+    : (fs.existsSync(path.join(__dirname, '..', 'src', 'db_recovery.ts')) ? 'src/db_recovery.ts' : 'src/db_recovery.js');
+  const recSrc = fs.readFileSync(path.join(__dirname, '..', recImpl), 'utf8');
+  const kernelSalvagePath = path.join(__dirname, '..', 'packages', 'kernel', 'src', 'db_recovery_salvage.ts');
+  const salvageImpl = fs.existsSync(kernelSalvagePath)
+    ? path.join('packages', 'kernel', 'src', 'db_recovery_salvage.ts')
+    : (fs.existsSync(path.join(__dirname, '..', 'src', 'db_recovery_salvage.ts')) ? 'src/db_recovery_salvage.ts' : 'src/db_recovery_salvage.js');
+  const salvageSrc = fs.readFileSync(path.join(__dirname, '..', salvageImpl), 'utf8');
+  for (const [label, src] of [[recImpl, recSrc], [salvageImpl, salvageSrc]]) {
     assert.ok(!src.includes("require('child_process')") && !src.includes('require("child_process")'), `${label} must not import child_process`);
     assert.ok(!/\bexecSync\s*\(/.test(src), `${label} must not invoke execSync`);
     assert.ok(!/\bspawnSync\s*\(/.test(src), `${label} must not invoke spawnSync`);

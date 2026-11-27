@@ -14,6 +14,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { buildPhase4b2DomainSpecs } = require('./helpers/phase4b2_domain_specs');
+const { buildPhase4b3KernelSpecs } = require('./helpers/phase4b3_kernel_specs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -463,7 +464,8 @@ function checkPhysicalExtractionReexports() {
     domainSpec('code_intel/tools', 'codeIntelTools', ['code_context', 'code_context_async', 'code_impact', 'code_impact_async', 'code_index', 'code_index_async', 'code_related', 'code_related_async', 'code_remove', 'code_search', 'code_search_async', 'code_status', 'code_symbol', 'code_symbol_async']),
     domainSpec('code_intel/vector_cache', 'codeIntelVectorCache', ['VECTOR_SCAN_PAGE_SIZE', 'VECTOR_SLAB_MAX_BYTES', 'VECTOR_SLAB_MAX_CHUNKS_PER_ROOT', 'VECTOR_SLAB_MAX_ROOTS', '_vectorSlabs', 'getVectorSlab', 'invalidateVectorSlab', 'searchVectorCandidates']),
     domainSpec('code_intel/walker', 'codeIntelWalker', ['walk', 'walkAsync']),
-    ...buildPhase4b2DomainSpecs(DOMAIN_DIST)
+    ...buildPhase4b2DomainSpecs(DOMAIN_DIST),
+    ...buildPhase4b3KernelSpecs(KERNEL_DIST)
   ];
 
   const disallowedImplPatterns = [
@@ -638,6 +640,15 @@ function checkPhysicalExtractionReexports() {
   assert.deepStrictEqual(require(path.join(ROOT, 'src', 'workflow', 'qa-automation', 'qa_runner')).PLAYWRIGHT_ARTIFACT_ARGS, ['--trace', 'retain-on-failure']);
   assert.ok(require(path.join(ROOT, 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder')).REMINDER.includes('awaiting_human'));
   assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet')).sanitizeFormula('=SUM(A1:A2)'), 'SUM(A1:A2)');
+
+  assert.strictEqual(require(path.join(ROOT, 'src', 'auth_rate_limit')).RATE_LIMIT_MAX_ENTRIES, kernel.authRateLimit.RATE_LIMIT_MAX_ENTRIES);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'network_guard')).isLoopbackHost('127.0.0.1'), true);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'context_budget')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
+  assert.strictEqual(require(path.join(ROOT, 'src', 'docs_freshness')).REPO_ROOT, ROOT);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'aislop_config')).normalizeAislopClient('agy'), 'antigravity');
+  assert.strictEqual(require(path.join(ROOT, 'src', 'vector_chunker')).reciprocalRankFusion([['a', 'b']])[0][0], 'a');
+  assert.strictEqual(require(path.join(ROOT, 'src', 'db_bridges')), kernel.dbBridges);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'webhook_manager')), kernel.webhookManager);
 
   const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);

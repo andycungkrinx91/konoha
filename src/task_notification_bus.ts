@@ -1,16 +1,14 @@
-'use strict';
+/**
+ * src/task_notification_bus.ts — thin re-export delegating to `@konoha/kernel`.
+ */
 
-export type TaskCompletedHandler = (payload: Record<string, unknown>) => Promise<unknown>;
+import type * as KernelApi from '@konoha/kernel';
+import { loadWorkspacePackage } from './workspace_pkg';
 
-let registeredHandler: TaskCompletedHandler | null = null;
+export type { TaskCompletedHandler } from '@konoha/kernel';
 
-/** Register the active outbound completion notifier handler (wired by telegram/notifier). */
-export function registerTaskCompletedNotifier(handler: TaskCompletedHandler): void {
-  registeredHandler = handler;
-}
+const kernel = loadWorkspacePackage<typeof KernelApi>('@konoha/kernel', 'kernel');
 
-/** Emit a task completion notification to whichever notifier handler is registered. */
-export async function emitTaskCompletedNotification(payload: Record<string, unknown>): Promise<unknown> {
-  if (!registeredHandler) return null;
-  return registeredHandler(payload);
-}
+export const {
+  emitTaskCompletedNotification, registerTaskCompletedNotifier
+} = kernel.taskNotificationBus;

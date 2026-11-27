@@ -140,7 +140,7 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
   const net = report.alltime.net_saved_usd;
   const expectedNet = Number((report.alltime.saved_usd - report.alltime.output_cost_usd).toFixed(6));
   assert.strictEqual(net, expectedNet, `all-time net must equal saved minus output cost (got ${net}, expected ${expectedNet})`);
-  assert.ok(!/Math\.max\(0(\.0)?,\s*savedUsd/.test(fs.readFileSync(path.join(__dirname, '..', 'src', 'db_savings.ts'), 'utf8')),
+  assert.ok(!/Math\.max\(0(\.0)?,\s*savedUsd/.test(fs.readFileSync(path.join(__dirname, '..', 'packages', 'kernel', 'src', 'db_savings.ts'), 'utf8')),
     'net savings must not clamp losses to zero');
   console.log(`  ✓ Net all-time savings reported honestly (${net})`);
 }

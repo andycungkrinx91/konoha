@@ -305,7 +305,7 @@ async function run() {
     // 6b. Native code intelligence endpoints. Index a small real root first so
     // the search assertion proves the endpoint answers, not just that it returns 200.
     const codeIntel = require('../src/code_intel/tools');
-    const codeRoot = require('path').resolve(__dirname, '..', 'src', 'code_intel');
+    const codeRoot = require('path').resolve(__dirname, '..', 'packages', 'domain', 'src', 'code_intel');
     const indexed = codeIntel.code_index({ root: codeRoot });
     assert.ok(indexed.files > 0, 'code index must record files');
 
