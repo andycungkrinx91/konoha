@@ -1,0 +1,36 @@
+{
+  "name": "@konoha/kernel",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ADR-0001 kernel infrastructure layer: typed facade and loaders for db, sqlite_driver, config_access, crypto_vault, and circuit_breaker.",
+  "license": "Apache-2.0",
+  "types": "src/index.ts",
+  "main": "src/index.ts",
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "src/"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@konoha/contracts": "workspace:*",
+    "@konoha/primitives": "workspace:*"
+  },
+  "konoha": {
+    "layer": "kernel",
+    "runtimeFree": false
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/andycungkrinx91/konoha.git",
+    "directory": "packages/kernel"
+  }
+}

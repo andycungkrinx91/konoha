@@ -122,11 +122,127 @@ function classify(graph) {
   };
 }
 
+const WORKSPACE_DEP_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
+
+function collectWorkspaceManifests(rootDir = ROOT) {
+  const packages = [];
+  for (const group of ['packages', 'apps']) {
+    const groupDir = path.join(rootDir, group);
+    if (!fs.existsSync(groupDir)) continue;
+    for (const entry of fs.readdirSync(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const pkgPath = path.join(groupDir, entry.name, 'package.json');
+      if (!fs.existsSync(pkgPath)) continue;
+      const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+      const declaredLayer = pkg.konoha && typeof pkg.konoha.layer === 'string' ? pkg.konoha.layer : null;
+      let layer = 'unclassified';
+      if (declaredLayer) {
+        layer = Object.prototype.hasOwnProperty.call(LAYER_DEPENDENCIES, declaredLayer) ? declaredLayer : 'unclassified';
+      } else if (group === 'apps') {
+        layer = 'apps';
+      }
+      packages.push({
+        name: typeof pkg.name === 'string' ? pkg.name : '',
+        group,
+        dir: path.join(groupDir, entry.name),
+        relPath: path.relative(rootDir, pkgPath),
+        layer,
+        pkg
+      });
+    }
+  }
+  return packages.sort((a, b) => a.relPath.localeCompare(b.relPath));
+}
+
+function buildWorkspaceEdge(pkgMeta, depName, field, byName) {
+  const target = byName.get(depName);
+  if (!target) {
+    return {
+      from: pkgMeta.name || pkgMeta.relPath,
+      to: depName,
+      field,
+      fromLayer: pkgMeta.layer,
+      toLayer: 'unclassified',
+      allowed: null
+    };
+  }
+  const selfDep = pkgMeta.name === target.name;
+  const classified = pkgMeta.layer !== 'unclassified' && target.layer !== 'unclassified';
+  return {
+    from: pkgMeta.name,
+    to: target.name,
+    field,
+    fromLayer: pkgMeta.layer,
+    toLayer: target.layer,
+    allowed: selfDep ? false : (classified ? isAllowed(pkgMeta.layer, target.layer) : null)
+  };
+}
+
+function collectPackageWorkspaceEdges(pkgMeta, byName) {
+  const edges = [];
+  for (const field of WORKSPACE_DEP_FIELDS) {
+    const section = pkgMeta.pkg[field];
+    if (!section || typeof section !== 'object') continue;
+    for (const depName of Object.keys(section)) {
+      if (!depName.startsWith('@konoha/') && !byName.has(depName)) continue;
+      edges.push(buildWorkspaceEdge(pkgMeta, depName, field, byName));
+    }
+  }
+  return edges;
+}
+
+function checkWorkspacePackages(rootDir = ROOT) {
+  const manifests = collectWorkspaceManifests(rootDir);
+  const byName = new Map(manifests.filter((m) => m.name).map((m) => [m.name, m]));
+  const edges = [];
+  const unclassified = [];
+
+  for (const pkgMeta of manifests) {
+    if (pkgMeta.layer === 'unclassified' || !pkgMeta.name) {
+      unclassified.push({
+        from: pkgMeta.name || pkgMeta.relPath,
+        to: null,
+        field: 'konoha.layer',
+        fromLayer: pkgMeta.layer,
+        toLayer: null,
+        allowed: null
+      });
+    }
+    edges.push(...collectPackageWorkspaceEdges(pkgMeta, byName));
+  }
+
+  const violations = edges.filter((edge) => edge.allowed === false);
+  const unclassifiedEdges = edges.filter((edge) => edge.allowed === null);
+  unclassified.push(...unclassifiedEdges);
+  return {
+    packages: manifests.map((m) => ({ name: m.name, relPath: m.relPath, layer: m.layer })),
+    edges,
+    violations,
+    unclassified,
+    summary: {
+      packages: manifests.length,
+      workspaceEdges: edges.length,
+      violatingEdges: violations.length,
+      unclassifiedEdges: unclassified.length
+    }
+  };
+}
+
 function main(argv) {
   const enforce = argv.includes('--enforce');
   const asJson = argv.includes('--json');
   const graphFlag = argv.indexOf('--graph');
   const graphPath = graphFlag === -1 ? null : argv[graphFlag + 1];
+  const wsFlag = argv.indexOf('--workspace-root');
+  let workspaceRoot = ROOT;
+  if (wsFlag !== -1) {
+    const rawWs = argv[wsFlag + 1];
+    if (!rawWs || !fs.existsSync(path.resolve(ROOT, rawWs))) {
+      console.error('✖ Layer check received invalid --workspace-root path.');
+      return 2;
+    }
+    workspaceRoot = path.resolve(ROOT, rawWs);
+  }
 
   let graph;
   try {
@@ -137,24 +253,34 @@ function main(argv) {
   }
 
   const result = classify(graph);
+  const workspace = checkWorkspacePackages(workspaceRoot);
   const mode = enforce ? 'enforce' : 'warn';
+  const hasViolations = result.violations.length > 0 || workspace.violations.length > 0;
+  const hasUnclassified = result.unclassified.length > 0 || workspace.unclassified.length > 0;
   const report = {
     mode,
     rules: LAYER_DEPENDENCIES,
     domainLayers: result.domainLayers,
     summary: result.summary,
     violations: result.violations,
-    unclassified: result.unclassified
+    unclassified: result.unclassified,
+    workspace
   };
 
   if (asJson) {
     console.log(JSON.stringify(report, null, 2));
-    return enforce && result.violations.length > 0 ? 1 : 0;
+    return enforce && (hasViolations || hasUnclassified) ? 1 : 0;
   }
 
   console.log(`v3 layer boundary check — mode: ${mode}`);
   console.log(`Cross-domain edges: ${result.summary.crossDomainEdges}`);
   console.log(`Violating edges: ${result.summary.violatingEdges} (${result.summary.violatingRequires} requires)`);
+  console.log(
+    `Workspace packages: ${workspace.summary.packages} checked, ` +
+    `${workspace.summary.workspaceEdges} edges, ` +
+    `${workspace.summary.violatingEdges} violating, ` +
+    `${workspace.summary.unclassifiedEdges} unclassified`
+  );
   if (result.unclassified.length > 0) {
     console.log(`Unclassified edges: ${result.summary.unclassifiedEdges} — add the domain to PROVISIONAL_DOMAIN_LAYERS`);
     for (const edge of result.unclassified.slice(0, 10)) {
@@ -167,9 +293,15 @@ function main(argv) {
   if (result.violations.length > 15) {
     console.log(`  ... ${result.violations.length - 15} more violating edges (use --json for the full list)`);
   }
+  for (const item of workspace.unclassified.slice(0, 10)) {
+    console.log(`  ?  workspace ${item.from}${item.to ? ` -> ${item.to}` : ''} [${item.field}]`);
+  }
+  for (const edge of workspace.violations.slice(0, 15)) {
+    console.log(`  ✖  workspace ${edge.from} (${edge.fromLayer}) -> ${edge.to} (${edge.toLayer}) [${edge.field}]`);
+  }
 
-  if (result.violations.length === 0 && result.unclassified.length === 0) {
-    console.log('✔ Every cross-domain edge respects the v3 layer rules.');
+  if (!hasViolations && !hasUnclassified) {
+    console.log('✔ Every cross-domain and workspace edge respects the v3 layer rules.');
     return 0;
   }
   if (!enforce) {
@@ -188,6 +320,8 @@ module.exports = {
   LAYER_DEPENDENCIES,
   PROVISIONAL_DOMAIN_LAYERS,
   classify,
+  collectWorkspaceManifests,
+  checkWorkspacePackages,
   isAllowed,
   main
 };

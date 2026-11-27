@@ -31,6 +31,22 @@ interface ParseContext {
   key: string;
 }
 
+const FORBIDDEN_OBJECT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeYamlKey(key: string): boolean {
+  return !FORBIDDEN_OBJECT_KEYS.has(key);
+}
+
+function assignYamlProperty(target: YamlObject, key: string, value: YamlValue): void {
+  if (!isSafeYamlKey(key)) return;
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true
+  });
+}
+
 function coerceScalar(raw: string): YamlScalar {
   if (raw.startsWith('"') && raw.endsWith('"')) {
     try {
@@ -56,7 +72,7 @@ function handleMultiLineState(line: string, state: MultiLineState): boolean {
     return true;
   }
   if (state.multiLineNode && state.multiLineKey) {
-    state.multiLineNode[state.multiLineKey] = state.multiLineValue.join('\n').replace(/\r/g, '');
+    assignYamlProperty(state.multiLineNode, state.multiLineKey, state.multiLineValue.join('\n').replace(/\r/g, ''));
   }
   state.inMultiLine = false;
   return false;
@@ -73,7 +89,8 @@ function handleYamlArrayItem(
   if (colonIdx !== -1) {
     const key = rest.slice(0, colonIdx).trim();
     const val = coerceScalar(rest.slice(colonIdx + 1).trim());
-    const obj: YamlObject = { [key]: val };
+    const obj: YamlObject = {};
+    assignYamlProperty(obj, key, val);
     if (Array.isArray(current)) current.push(obj);
     stack.push({ indent, value: obj });
     return;
@@ -92,20 +109,20 @@ function resolveEmptyValBlock(ctx: ParseContext, stack: StackEntry[]): void {
     if (nextIndent > indent) {
       const isNextArray = lines[nextIdx].trim().startsWith('-');
       const nextVal: YamlValue[] | YamlObject = isNextArray ? [] : {};
-      current[key] = nextVal;
+      assignYamlProperty(current, key, nextVal);
       stack.push({ indent, value: nextVal });
       return;
     }
   }
-  current[key] = '';
+  assignYamlProperty(current, key, '');
 }
 
 function initMultiLineBlock(ctx: ParseContext, state: MultiLineState): void {
   const { lines, i, indent, current, key } = ctx;
   state.inMultiLine = true;
   state.multiLineValue = [];
-  state.multiLineNode = current;
-  state.multiLineKey = key;
+  state.multiLineNode = isSafeYamlKey(key) ? current : null;
+  state.multiLineKey = isSafeYamlKey(key) ? key : null;
   let nextIdx = i + 1;
   while (nextIdx < lines.length && lines[nextIdx].trim() === '') nextIdx++;
   if (nextIdx < lines.length) {
@@ -167,23 +184,29 @@ export function parseYaml(yamlStr: string | null | undefined): YamlValue {
       initMultiLineBlock({ lines, i, indent, current, key }, mlState);
       continue;
     }
+    if (!isSafeYamlKey(key)) {
+      if (val === '') {
+        resolveEmptyValBlock({ lines, i, indent, current, key }, stack);
+      }
+      continue;
+    }
     if (val === '[]') {
-      current[key] = [];
+      assignYamlProperty(current, key, []);
       continue;
     }
     if (val === '{}') {
-      current[key] = {};
+      assignYamlProperty(current, key, {});
       continue;
     }
     if (val === '') {
       resolveEmptyValBlock({ lines, i, indent, current, key }, stack);
       continue;
     }
-    current[key] = coerceScalar(val);
+    assignYamlProperty(current, key, coerceScalar(val));
   }
 
   if (mlState.inMultiLine && mlState.multiLineNode && mlState.multiLineKey) {
-    mlState.multiLineNode[mlState.multiLineKey] = mlState.multiLineValue.join('\n').replace(/\r/g, '');
+    assignYamlProperty(mlState.multiLineNode, mlState.multiLineKey, mlState.multiLineValue.join('\n').replace(/\r/g, ''));
   }
   return isRootArray ? rootArray : root;
 }

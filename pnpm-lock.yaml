@@ -321,6 +321,42 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  apps/cli:
+    dependencies:
+      '@konoha/adapters':
+        specifier: workspace:*
+        version: link:../../packages/adapters
+      '@konoha/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@konoha/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@konoha/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@konoha/primitives':
+        specifier: workspace:*
+        version: link:../../packages/primitives
+
+  apps/mcp-server:
+    dependencies:
+      '@konoha/adapters':
+        specifier: workspace:*
+        version: link:../../packages/adapters
+      '@konoha/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@konoha/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
+      '@konoha/kernel':
+        specifier: workspace:*
+        version: link:../../packages/kernel
+      '@konoha/primitives':
+        specifier: workspace:*
+        version: link:../../packages/primitives
+
   apps/web:
     devDependencies:
       '@playwright/test':
@@ -363,9 +399,47 @@ importers:
         specifier: ^8.3.8
         version: 8.3.8(@types/node@24.19.2)(jiti@2.7.0)
 
+  packages/adapters:
+    dependencies:
+      '@konoha/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@konoha/domain':
+        specifier: workspace:*
+        version: link:../domain
+      '@konoha/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@konoha/primitives':
+        specifier: workspace:*
+        version: link:../primitives
+
   packages/contracts: {}
 
+  packages/domain:
+    dependencies:
+      '@konoha/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@konoha/kernel':
+        specifier: workspace:*
+        version: link:../kernel
+      '@konoha/primitives':
+        specifier: workspace:*
+        version: link:../primitives
+
+  packages/kernel:
+    dependencies:
+      '@konoha/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@konoha/primitives':
+        specifier: workspace:*
+        version: link:../primitives
+
   packages/motion: {}
+
+  packages/primitives: {}
 
   packages/skills/konoha:
     dependencies:

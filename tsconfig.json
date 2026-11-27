@@ -20,7 +20,12 @@
   "include": [
     "packages/contracts/src/**/*.ts",
     "packages/motion/src/**/*.ts",
-    "packages/primitives/src/**/*.ts"
+    "packages/primitives/src/**/*.ts",
+    "packages/kernel/src/**/*.ts",
+    "packages/domain/src/**/*.ts",
+    "packages/adapters/src/**/*.ts",
+    "apps/cli/src/**/*.ts",
+    "apps/mcp-server/src/**/*.ts"
   ],
   "exclude": ["node_modules", "dist", "src/templates", "apps/web"]
 }

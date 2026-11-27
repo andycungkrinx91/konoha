@@ -80,6 +80,36 @@
       // is resolved by Vite/SvelteKit, not npm; exclude apps/web/tsconfig.json from knip's npm-package scan.
       "ignore": ["tsconfig.json"],
       "ignoreDependencies": ["^\\$app$"]
+    },
+
+    // Phase 2 ADR-0001 layer facades declare workspace `@konoha/*` dependencies in
+    // package.json so `scripts/check_layers.js --enforce` validates the layer DAG,
+    // while `src/index.ts` loads `src/` and `bin/` modules lazily without cross-package
+    // static imports (which would violate `tsconfig.build.json` `rootDir: "src"`).
+    "packages/kernel": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["^@konoha/"]
+    },
+    "packages/domain": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["^@konoha/"]
+    },
+    "packages/adapters": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["^@konoha/"]
+    },
+    "apps/cli": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["^@konoha/"]
+    },
+    "apps/mcp-server": {
+      "entry": ["src/index.ts"],
+      "project": ["src/**/*.ts"],
+      "ignoreDependencies": ["^@konoha/"]
     }
   }
 }

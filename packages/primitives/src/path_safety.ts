@@ -48,7 +48,7 @@ export function isSecretFilePath(rawPath: unknown): boolean {
   if (typeof rawPath !== 'string') return false;
   const cleaned = stripWinExtendedPrefix(rawPath).trim().replace(/\\/g, '/');
   if (!cleaned) return false;
-  if (cleaned.includes('/.konoha/keys/') || cleaned.endsWith('/.konoha/keys')) return true;
+  if (/(?:^|\/)\.konoha\/keys(?:\/|$)/i.test(cleaned)) return true;
 
   const parts = cleaned.split('/').filter(Boolean);
   for (const part of parts) {
