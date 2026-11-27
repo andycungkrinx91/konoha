@@ -27,9 +27,39 @@ const {
   classifyToolWeapon,
   computeGraphPositions,
   computeVillageChakras,
-  isNodeWorking
+  isNodeWorking,
+  resolveNodeDisplayStatus,
+  resolveNodeFilterState
 } = await import(
   path.join(SRC_ROOT, 'lib/features/activity/spiderLayout.ts')
+);
+const {
+  parseSseActivityPayload,
+  applySseActivityHint,
+  createActivityRealtimeController
+} = await import(
+  path.join(SRC_ROOT, 'lib/features/activity/liveActivityStream.ts')
+);
+const {
+  DASH_DURATION_SEC,
+  TRAIL_DURATION_SEC,
+  FOCUS_ZOOM_LEVEL,
+  createAgentDash,
+  evaluateAgentDash,
+  pruneAndFadeTrail,
+  triggerLandingShake,
+  evaluateScreenShake,
+  createTokenBurst,
+  evaluateTokenParticles,
+  evaluateTokenCallouts,
+  evaluateTreeSwayDeg,
+  evaluateLampFlicker,
+  createAmbientMoteSeeds,
+  evaluateAmbientMotes,
+  computeNodeCameraTarget,
+  evaluateBreathingMod
+} = await import(
+  path.join(SRC_ROOT, 'lib/features/activity/villageDynamics.ts')
 );
 
 const WEBP_RIFF = [0x52, 0x49, 0x46, 0x46];
@@ -66,12 +96,22 @@ assert.equal(classifyToolWeapon('read_file_range').type, 'kunai');
 assert.equal(classifyToolWeapon('').type, 'kunai', 'Empty tool name must fall back to kunai');
 assert.equal(classifyToolWeapon(null).type, 'kunai', 'Null tool name must fall back to kunai');
 
-// 4. Working state detection (happy + negative cases)
-assert.equal(isNodeWorking({ active: true, status: 'standby' }), true);
-assert.equal(isNodeWorking({ active: false, execution_status: 'running' }), true);
-assert.equal(isNodeWorking({ active: false, status: 'executing' }), true);
+// 4. Strict live working state detection (backend live contract + negative/stale cases)
+assert.equal(isNodeWorking({ active: true, working: true, status: 'executing' }), true);
+assert.equal(isNodeWorking({ active: true, working: true, status: 'active' }), true);
+assert.equal(isNodeWorking({ active: false, working: false, in_flight: 1, status: 'standby' }), true);
+assert.equal(isNodeWorking({ active: false, working: false, status: 'standby', execution_status: 'running' }), false, 'Stale execution_status=running must NEVER trigger combat mode when working=false');
+assert.equal(isNodeWorking({ active: false, status: 'standby', execution_status: 'running' }), false, 'active=false must NOT trigger combat mode from stale execution_status');
+assert.equal(isNodeWorking({ active: false, working: false, status: 'standby', execution_status: 'awaiting-approval' }), false);
+assert.equal(isNodeWorking({ status: 'executing' }), true, 'Partial node without boolean flags falls back to status');
 assert.equal(isNodeWorking({ active: false, status: 'standby' }), false);
 assert.equal(isNodeWorking(null), false);
+
+assert.equal(resolveNodeDisplayStatus({ type: 'agent', active: true, working: true, status: 'executing', execution_status: 'running' }), 'executing');
+assert.equal(resolveNodeDisplayStatus({ type: 'agent', active: false, working: false, status: 'standby', execution_status: 'running' }), 'standby');
+assert.equal(resolveNodeDisplayStatus({ type: 'agent', active: false, working: false, status: 'standby', execution_status: 'awaiting-approval' }), 'awaiting-approval');
+assert.equal(resolveNodeFilterState({ type: 'agent', active: false, working: false, status: 'standby', execution_status: 'running' }), 'paused');
+assert.equal(resolveNodeFilterState({ type: 'agent', active: true, working: true, status: 'executing' }), 'running');
 
 // 5. Village graph positioning & malformed input resilience
 const emptyLayout = computeGraphPositions(null);
@@ -134,4 +174,205 @@ assert.ok(canvasSrc.includes('VillageBackdropSvg') && canvasSrc.includes('Weapon
 assert.ok(canvasSrc.includes('evaluateNinjaKinematics') && canvasSrc.includes('resolveNinjaPoseUrl') && canvasSrc.includes('ninja.vfxSrc'), 'SpiderCanvas must drive 2D ninja sprites via evaluateNinjaKinematics, resolveNinjaPoseUrl, and ninja.vfxSrc');
 assert.ok(!canvasSrc.includes('spider-body-gradient') && !canvasSrc.includes('spider-leg-gradient'), 'Abstract spider body/leg gradients must be removed');
 
-console.log('✅ village_activity: 9x4=36 2D WebP sprites verified, village stations/weapons/fallbacks/DOM contract clean');
+// 7. Realtime SSE payload parsing, optimistic delta hint, out-of-order fetch guard & reconnect backoff
+assert.equal(parseSseActivityPayload('{not-json'), null, 'Malformed SSE JSON must return null safely');
+assert.equal(parseSseActivityPayload(''), null);
+const parsedHint = parseSseActivityPayload(JSON.stringify({
+  reason: 'live_agents_fs',
+  live_agents: ['chunin'],
+  active_count: 1,
+  timestamp: '2026-11-26T12:00:00.000Z'
+}));
+assert.deepEqual(parsedHint.live_agents, ['chunin']);
+
+const standbySnap = {
+  ok: true,
+  seq: 1,
+  timestamp: '2026-11-26T11:59:00.000Z',
+  summary: { active_agents: 0, active_live_agents: 0, live_agents: [], runtime_state: 'standby' },
+  graph: {
+    nodes: [
+      { id: 'agent:sannin', key: 'sannin', type: 'agent', label: '@sannin', status: 'standby', active: false, working: false, task_id: 'T-1' },
+      { id: 'agent:chunin', key: 'chunin', type: 'agent', label: '@chunin', status: 'standby', active: false, working: false, call_count: 7, live_source: 'openbot_mcp' }
+    ],
+    edges: []
+  }
+};
+const afterChuninLive = applySseActivityHint(standbySnap, parsedHint);
+const chuninHintNode = afterChuninLive.graph.nodes.find((n) => n.id === 'agent:chunin');
+const sanninHintNode = afterChuninLive.graph.nodes.find((n) => n.id === 'agent:sannin');
+assert.equal(chuninHintNode.working, true, 'SSE live_agents hint must immediately promote @chunin');
+assert.equal(chuninHintNode.call_count, 7, 'SSE hint must preserve existing node metadata');
+assert.equal(sanninHintNode.working, false, 'SSE live_agents hint for @chunin must NOT promote @sannin');
+assert.equal(afterChuninLive.summary.active_live_agents, 1);
+assert.equal(afterChuninLive.summary.runtime_state, 'executing');
+
+const afterDecay = applySseActivityHint(afterChuninLive, {
+  reason: 'live_agents_fs',
+  live_agents: [],
+  active_count: 0,
+  timestamp: '2026-11-26T12:00:10.000Z'
+});
+assert.equal(afterDecay.graph.nodes.find((n) => n.id === 'agent:chunin').working, false, 'SSE heartbeat removal must clear @chunin');
+assert.equal(afterDecay.summary.runtime_state, 'standby');
+assert.equal(applySseActivityHint(null, parsedHint), null);
+
+// Controller test: coalesced refreshes, SSE hint + reconnect backoff + clean destroy
+const fakeSources = [];
+const receivedSnapshots = [];
+const receivedHints = [];
+const statusEvents = [];
+let fetchCalls = 0;
+
+const ctrl = createActivityRealtimeController({
+  pollMs: 60_000,
+  maxReconnectDelayMs: 1000,
+  targetWindow: null,
+  targetDocument: null,
+  createEventSource: () => {
+    const listeners = new Map();
+    const es = {
+      readyState: 1,
+      onopen: null,
+      onerror: null,
+      closed: false,
+      addEventListener(type, fn) {
+        if (!listeners.has(type)) listeners.set(type, []);
+        listeners.get(type).push(fn);
+      },
+      emit(type, payload) {
+        for (const fn of listeners.get(type) || []) fn(payload);
+      },
+      close() {
+        this.closed = true;
+        this.readyState = 2;
+      }
+    };
+    fakeSources.push(es);
+    return es;
+  },
+  fetchSnapshot: async () => {
+    fetchCalls += 1;
+    const seq = fetchCalls;
+    await new Promise((r) => setTimeout(r, 10));
+    return { ok: true, seq, summary: { active_live_agents: seq } };
+  },
+  onSnapshot: (snap) => receivedSnapshots.push(snap),
+  onSseHint: (hint) => receivedHints.push(hint),
+  onStreamStatus: (st) => statusEvents.push(st)
+});
+
+ctrl.start();
+assert.equal(fakeSources.length, 1);
+fakeSources[0].emit('connected', { data: '{"ok":true}' });
+assert.equal(statusEvents.at(-1), 'connected');
+
+// Burst 3 SSE events while initial fetch is in-flight -> coalesces cleanly with trailing fetch
+fakeSources[0].emit('agent_activity_updated', { data: JSON.stringify({ reason: 'live_agents_fs', live_agents: ['chunin'], active_count: 1 }) });
+fakeSources[0].emit('agent_activity_updated', { data: JSON.stringify({ reason: 'live_agents_fs', live_agents: ['chunin'], active_count: 1 }) });
+await new Promise((r) => setTimeout(r, 60));
+assert.equal(receivedHints.length, 2);
+assert.equal(fetchCalls, 2, 'Rapid SSE bursts during in-flight fetch must coalesce into one follow-up fetch');
+assert.equal(receivedSnapshots.at(-1).seq, 2, 'Latest applied snapshot must be monotonic');
+
+// Simulate EventSource close error -> switches to reconnecting
+fakeSources[0].readyState = 2;
+fakeSources[0].onerror();
+assert.equal(statusEvents.at(-1), 'reconnecting');
+
+ctrl.destroy();
+assert.equal(fakeSources[0].closed, true, 'destroy() must close EventSource cleanly');
+
+// 8. Night Mission Village Dynamics: physical dash, 1s trail, landing micro-shake, token bursts, ambient micro-motion & camera framing
+assert.equal(
+  createAgentDash({ agentId: 'agent:kage', agentKey: 'kage', fromX: 640, fromY: 170, toX: 642, toY: 171, nowSec: 1.0 }),
+  null,
+  'Tiny movement (<6px) must not spawn a dash transition'
+);
+const dash = createAgentDash({
+  agentId: 'agent:jonin',
+  agentKey: 'jonin',
+  fromX: 640,
+  fromY: 372,
+  toX: 858,
+  toY: 248,
+  nowSec: 2.0,
+  tone: '#38bdf8'
+});
+assert.ok(dash, 'Cross-village agent shift must create physical dash transition');
+const midDash = evaluateAgentDash(dash, 2.0 + DASH_DURATION_SEC * 0.5, false);
+assert.equal(midDash.active, true, 'Dash mid-flight must be active (no instant teleport)');
+assert.ok(midDash.x > 640 && midDash.x < 858, `Mid-flight x=${midDash.x} must interpolate smoothly between desks`);
+assert.equal(midDash.facing, 1);
+const endDash = evaluateAgentDash(dash, 2.0 + DASH_DURATION_SEC + 0.05, false);
+assert.equal(endDash.active, false);
+assert.equal(endDash.justLanded, true);
+assert.equal(endDash.x, 858);
+assert.equal(endDash.y, 248);
+const reducedDash = evaluateAgentDash(dash, 2.1, true);
+assert.equal(reducedDash.active, false, 'Reduced motion must resolve dash without transit animation');
+assert.equal(evaluateAgentDash(null, 1.0, false).active, false);
+
+const trailSamples = [
+  { id: 't1', agentId: 'agent:jonin', x: 660, y: 350, createdAt: 1.5, tone: '#38bdf8', radius: 5 },
+  { id: 't2', agentId: 'agent:jonin', x: 740, y: 300, createdAt: 2.2, tone: '#38bdf8', radius: 5 },
+  { id: 't3', agentId: 'agent:jonin', x: 820, y: 260, createdAt: 2.8, tone: '#38bdf8', radius: 5 }
+];
+const fadedTrail = pruneAndFadeTrail(trailSamples, 2.5 + 0.01, TRAIL_DURATION_SEC);
+assert.equal(fadedTrail.length, 1, 'Trail samples older than 1.0s or in the future must be pruned');
+assert.equal(fadedTrail[0].id, 't2');
+assert.ok(fadedTrail[0].opacity > 0 && fadedTrail[0].opacity < 0.85, 'Fading trail must smoothly decay over 1s');
+
+const shake = triggerLandingShake(4.0);
+const activeShake = evaluateScreenShake(shake, 4.05, false);
+assert.equal(activeShake.active, true, 'Landing shake must be active right after landing');
+assert.ok(Math.abs(activeShake.x) <= 3.5 && Math.abs(activeShake.y) <= 3.5, 'Micro screen-shake must stay subtle');
+assert.equal(evaluateScreenShake(shake, 4.5, false).active, false, 'Micro screen-shake must expire cleanly');
+assert.equal(evaluateScreenShake(shake, 4.05, true).active, false, 'Reduced motion must suppress screen-shake');
+
+const emptyBurst = createTokenBurst({ x: 640, y: 372, delta: 0, nowSec: 5.0 });
+assert.deepEqual(emptyBurst.particles, []);
+assert.equal(emptyBurst.callout, null, 'Non-positive token delta must not spawn burst');
+const liveBurst = createTokenBurst({ x: 858, y: 248, delta: 2400, nowSec: 5.0, seq: 1, reducedMotion: false });
+assert.ok(liveBurst.particles.length >= 10 && liveBurst.particles.length <= 18);
+assert.equal(liveBurst.callout.delta, 2400);
+const burstFrame = evaluateTokenParticles(liveBurst.particles, 5.25);
+assert.equal(burstFrame.length, liveBurst.particles.length);
+assert.equal(evaluateTokenParticles(liveBurst.particles, 8.0).length, 0, 'Expired burst particles must clear');
+const calloutFrame = evaluateTokenCallouts([liveBurst.callout], 5.3);
+assert.equal(calloutFrame.length, 1);
+assert.ok(calloutFrame[0].y < liveBurst.callout.y, 'Token callout must float upward');
+const reducedBurst = createTokenBurst({ x: 858, y: 248, delta: 500, nowSec: 5.0, reducedMotion: true });
+assert.equal(reducedBurst.particles.length, 0, 'Reduced motion must omit burst particles while keeping callout');
+assert.ok(reducedBurst.callout);
+
+for (let i = 0; i < 6; i += 1) {
+  const sway = evaluateTreeSwayDeg(3.2, i, false);
+  assert.ok(Math.abs(sway) <= 1.25, `Tree sway ${sway} deg must stay gentle (~1 deg)`);
+  const flick = evaluateLampFlicker(3.2, i, false);
+  assert.ok(flick >= 0.72 && flick <= 1.0, `Lamp flicker ${flick} must stay in [0.72, 1.0]`);
+}
+assert.equal(evaluateTreeSwayDeg(3.2, 0, true), 0);
+assert.equal(evaluateLampFlicker(3.2, 0, true), 0.92);
+
+const motes = evaluateAmbientMotes(createAmbientMoteSeeds(18), 4.5, false);
+assert.equal(motes.length, 18);
+assert.ok(motes.some((m) => m.kind === 'dust') && motes.some((m) => m.kind === 'grass'), 'Ambient motes must include dust and grass');
+const breath = evaluateBreathingMod(1.2, 0, false);
+assert.ok(breath.scaleY > 0.97 && breath.scaleY < 1.03);
+assert.deepEqual(evaluateBreathingMod(1.2, 0, true), { scaleY: 1, offsetY: 0 });
+
+const camTarget = computeNodeCameraTarget({ x: 422, y: 248 }, { offsetLeftPx: 140 });
+assert.equal(camTarget.zoom, FOCUS_ZOOM_LEVEL);
+assert.ok(camTarget.panX > 0 && camTarget.panY > 0, 'Focusing north-west station must pan camera smoothly toward it');
+assert.deepEqual(computeNodeCameraTarget(null), { zoom: 1, panX: 0, panY: 0 });
+
+// 9. Structural verification of fullscreen night mission village modal, backdrop & canvas contracts
+const modalSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/SpiderFullscreenModal.svelte'), 'utf8');
+const backdropSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/VillageBackdropSvg.svelte'), 'utf8');
+assert.ok(modalSrc.includes('portalToBody') && modalSrc.includes('w-[100vw]') && modalSrc.includes('h-[100dvh]') && modalSrc.includes('overflow-clip'), 'Fullscreen modal must portal to body and cover 100vw/100vh without scrollbars');
+assert.ok(modalSrc.includes('village-night-vignette') && modalSrc.includes('fullscreen-detail-card'), 'Fullscreen modal must include dark edge vignette and slide-in detail card');
+assert.ok(backdropSrc.includes('village-depth-fog') && backdropSrc.includes('desk-soft-shadow') && backdropSrc.includes('data-village-tree-sway') && backdropSrc.includes('data-village-lamp') && backdropSrc.includes('ambient-particles'), 'VillageBackdropSvg must render depth fog, soft desk shadows, tree sway, lamp flicker & ambient particles');
+assert.ok(canvasSrc.includes('working-ring-') && canvasSrc.includes('village-dash-trail') && canvasSrc.includes('token-burst-layer') && canvasSrc.includes('data-nameplate-glow') && canvasSrc.includes('village-ground-surface'), 'SpiderCanvas must render working ring, dash trail, token bursts, hover nameplate glow & ground click surface');
+
+console.log('✅ village_activity: 9x4=36 2D WebP sprites, strict live contract, SSE stream coalescing, night village dynamics & DOM checks clean');

@@ -192,4 +192,151 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await expect(page.getByTestId('activity-node-tool:anti_slop')).toHaveAttribute('data-weapon-type', 'seal');
     await expect(page.getByTestId('activity-node-tool:find_skill')).toHaveAttribute('data-weapon-type', 'scroll');
   });
+
+  test('Fullscreen Night Mission Village: 100vw/100vh coverage, atmosphere, working desk reactions, dash trail, token burst, camera zoom & hover glow', async ({ page }) => {
+    test.setTimeout(60000);
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+    await loginAndUnlock(page);
+
+    let phase = 0;
+    await page.route('**/api/v1/activity/live**', async (route) => {
+      const isSecondPhase = phase >= 1;
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          seq: isSecondPhase ? 88 : 87,
+          timestamp: new Date().toISOString(),
+          summary: {
+            runtime_state: 'executing',
+            active_agents: 1,
+            active_live_agents: 1,
+            total_agents: 8,
+            active_tools: 1,
+            total_tools: 2,
+            connected_clients: 1,
+            total_clients: 8,
+            active_edges: 2,
+            recent_calls_count: isSecondPhase ? 6 : 4,
+            recent_tokens_saved: isSecondPhase ? 16800 : 12000,
+            spider_leg_count: 8,
+            state_counts: { queued: 0, running: 1, completed: 1, failed: 0, paused: 7, 'awaiting-approval': 0 }
+          },
+          graph: {
+            hub_id: 'agent:sannin',
+            nodes: [
+              { id: 'agent:sannin', key: 'sannin', type: 'agent', label: '@sannin', role: 'MCP Router', status: 'standby', active: false, working: false, call_count: 2, tokens_saved: 3000 },
+              { id: 'agent:jonin', key: 'jonin', type: 'agent', label: '@jonin', role: 'UI Specialist', status: isSecondPhase ? 'standby' : 'executing', active: !isSecondPhase, working: !isSecondPhase, call_count: 5, tokens_saved: 6000 },
+              { id: 'agent:anbu', key: 'anbu', type: 'agent', label: '@anbu', role: 'Backend Ops', status: isSecondPhase ? 'executing' : 'standby', active: isSecondPhase, working: isSecondPhase, call_count: isSecondPhase ? 4 : 1, tokens_saved: isSecondPhase ? 7800 : 3000 },
+              { id: 'agent:kage', key: 'kage', type: 'agent', label: '@kage', role: 'Chief Architect', status: 'standby', active: false, working: false, call_count: 1, tokens_saved: 0 },
+              { id: 'client:antigravity', key: 'antigravity', type: 'client', label: 'Antigravity', status: 'executing', active: true, configured: true },
+              { id: 'tool:code_search', key: 'code_search', type: 'tool', label: 'code_search', status: 'executing', active: true, call_count: 4, tokens_saved: 3200 }
+            ],
+            edges: [
+              { id: 'client:antigravity->agent:sannin', source: 'client:antigravity', target: 'agent:sannin', active: true },
+              { id: 'agent:sannin->agent:jonin', source: 'agent:sannin', target: 'agent:jonin', active: !isSecondPhase },
+              { id: 'agent:sannin->agent:anbu', source: 'agent:sannin', target: 'agent:anbu', active: isSecondPhase }
+            ]
+          },
+          clients: [],
+          tasks: [],
+          recent_calls: [
+            { id: 1, agent: isSecondPhase ? 'anbu' : 'jonin', tool: 'code_search', client: 'antigravity', query: 'SpiderFullscreenModal', tokens_saved: 4800 }
+          ]
+        })
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('http://127.0.0.1:4173/activity');
+    await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
+
+    // Open true 100vw/100vh fullscreen night mission village
+    await page.getByTestId('activity-fullscreen-btn').click();
+    const modal = page.getByTestId('activity-fullscreen-modal');
+    await expect(modal).toBeVisible();
+    await expect(modal).toHaveAttribute('data-night-atmosphere', 'true');
+
+    // Verify 100vw/100vh exact viewport coverage, portaled directly to document.body, zero scrollbars
+    const layoutMetrics = await modal.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return {
+        parentTag: el.parentElement?.tagName || '',
+        left: Math.round(rect.left),
+        top: Math.round(rect.top),
+        width: Math.round(rect.width),
+        height: Math.round(rect.height),
+        innerWidth: window.innerWidth,
+        innerHeight: window.innerHeight,
+        modalScrollX: el.scrollWidth - el.clientWidth,
+        modalScrollY: el.scrollHeight - el.clientHeight,
+        docOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
+    });
+    expect(layoutMetrics.parentTag).toBe('BODY');
+    expect(layoutMetrics.left).toBe(0);
+    expect(layoutMetrics.top).toBe(0);
+    expect(layoutMetrics.width).toBe(layoutMetrics.innerWidth);
+    expect(layoutMetrics.height).toBe(layoutMetrics.innerHeight);
+    expect(layoutMetrics.modalScrollX).toBeLessThanOrEqual(0);
+    expect(layoutMetrics.modalScrollY).toBeLessThanOrEqual(0);
+    expect(layoutMetrics.docOverflowX).toBeLessThanOrEqual(0);
+    const closeBox = await page.getByTestId('activity-fullscreen-close').boundingBox();
+    expect(closeBox).not.toBeNull();
+    expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(layoutMetrics.innerWidth);
+
+    // Night mission atmosphere & environmental micro-motion elements
+    await expect(page.getByTestId('village-night-vignette')).toBeVisible();
+    await expect(page.getByTestId('fullscreen-village-depth-fog')).toBeVisible();
+    await expect(page.getByTestId('fullscreen-ambient-particles')).toBeVisible();
+    expect(await modal.locator('[data-village-tree-sway="true"]').count()).toBeGreaterThanOrEqual(9);
+    expect(await modal.locator('[data-village-lamp="true"]').count()).toBeGreaterThanOrEqual(8);
+
+    // WORKING status reactions on @jonin: internal desk glow, pulsing ground ring, subtle breathing
+    const fsJonin = page.getByTestId('fullscreen-activity-node-agent:jonin');
+    await expect(fsJonin).toHaveAttribute('data-ninja-working', 'true');
+    await expect(fsJonin).toHaveAttribute('data-ninja-breathing', 'true');
+    await expect(page.getByTestId('fullscreen-desk-glow-jonin')).toBeVisible();
+    await expect(page.getByTestId('fullscreen-working-ring-jonin')).toBeVisible();
+
+    // Hover nameplate glow on @kage
+    const fsKage = page.getByTestId('fullscreen-activity-node-agent:kage');
+    const kageNameplate = page.getByTestId('fullscreen-nameplate-agent:kage');
+    await expect(kageNameplate).toHaveAttribute('data-nameplate-glow', 'false');
+    await fsKage.hover({ force: true });
+    await expect(kageNameplate).toHaveAttribute('data-nameplate-glow', 'true');
+
+    // Character click: smooth camera zoom-in + slide-in detail card
+    const detailCard = page.getByTestId('fullscreen-detail-card');
+    await expect(detailCard).toHaveAttribute('data-open', 'false');
+    await fsKage.click({ force: true });
+    await expect(page.getByTestId('fullscreen-zoom-level')).toHaveText('165%');
+    await expect(detailCard).toHaveAttribute('data-open', 'true');
+    await expect(detailCard.getByTestId('inspector-node-label')).toContainText('@kage');
+
+    // Ground click: zoom back out & slide detail card closed (open upper-left night terrain)
+    const fsSvg = page.getByTestId('agent-activity-spider-svg-fullscreen');
+    await fsSvg.click({ position: { x: 240, y: 200 } });
+    await expect(page.getByTestId('fullscreen-zoom-level')).toHaveText('100%');
+    await expect(detailCard).toHaveAttribute('data-open', 'false');
+
+    // Active agent shift & token saved increase -> physical dash trail + token particle burst
+    phase = 1;
+    await page.getByTestId('fullscreen-spider-flip-btn').click();
+    await expect(page.getByTestId('fullscreen-village-dash-trail')).toBeVisible({ timeout: 3000 });
+    await expect(page.getByTestId('fullscreen-token-burst-layer')).toBeVisible({ timeout: 8000 });
+
+    await page.keyboard.press('Escape');
+    await expect(modal).toHaveCount(0);
+
+    expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+    expect(pageErrors, `Unexpected page errors: ${pageErrors.join('; ')}`).toEqual([]);
+  });
 });

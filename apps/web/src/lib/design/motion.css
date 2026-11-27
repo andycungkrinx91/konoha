@@ -478,6 +478,26 @@ select.login-field-effect:focus-visible,
   transform-origin: center;
 }
 
+.village-working-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 0.25s ease;
+}
+
+.village-nameplate {
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.village-ninja-node:focus,
+.village-ninja-node:focus-visible {
+  outline: none;
+}
+
+.village-ninja-node:focus-visible .village-nameplate rect {
+  stroke: #38bdf8;
+  stroke-width: 2.4;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .kyubi-fox-cinematic,
   .kyubi-ground-glow,
@@ -485,7 +505,8 @@ select.login-field-effect:focus-visible,
   .village-ninja-working,
   .village-vfx-pulse,
   .village-weapon-active,
-  .village-shuriken-spin {
+  .village-shuriken-spin,
+  .village-working-ring {
     animation: none !important;
   }
 

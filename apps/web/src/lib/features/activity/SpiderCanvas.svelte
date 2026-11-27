@@ -11,11 +11,13 @@
     classifyToolWeapon,
     clientLogoHref
   } from './spiderLayout.ts';
+  import { evaluateBreathingMod } from './villageDynamics.ts';
   import VillageBackdropSvg from './VillageBackdropSvg.svelte';
   import WeaponIconSvg from './WeaponIconSvg.svelte';
 
   let {
     isModal = false,
+    nightMode = false,
     visibleNodes = [],
     visibleEdges = [],
     spiderLegs = [],
@@ -30,18 +32,32 @@
     villageMotionMode = 'auto',
     spiderScaleVal = 1,
     spiderFlipAngleVal = 0,
+    activeDash = null,
+    dashTrail = [],
+    screenShake = { x: 0, y: 0, active: false },
+    tokenParticles = [],
+    tokenCallouts = [],
     onWheel = (() => {}) as (e: any) => void,
     onPointerDown = (() => {}) as (e: any) => void,
     onPointerMove = (() => {}) as (e: any) => void,
     onPointerUp = (() => {}) as (e: any) => void,
     onSelectNode = (() => {}) as (node: any, e?: any) => void,
+    onGroundClick = (() => {}) as (e?: any) => void,
     onTriggerSpiderFlip = (() => {}) as (e?: any) => void
   }: Record<string, any> = $props();
 
+  let hoveredNodeId = $state<string | null>(null);
+  let focusedNodeId = $state<string | null>(null);
+  let downPoint = { x: 0, y: 0 };
+
   const gradSuffix = $derived(isModal ? 'fs' : 'main');
-  const activeAgentCount = $derived(
-    visibleNodes.filter((n: any) => n?.type === 'agent' && isNodeWorking(n)).length
+  const prefix = $derived(isModal ? 'fullscreen-' : '');
+  const workingAgentSlugs = $derived(
+    visibleNodes
+      .filter((n: any) => n?.type === 'agent' && isNodeWorking(n))
+      .map((n: any) => String(n.key || n.id || '').replace(/^agent:/, '').toLowerCase())
   );
+  const activeAgentCount = $derived(workingAgentSlugs.length);
 
   function handleNodeKeydown(node: any, e: KeyboardEvent) {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -56,18 +72,38 @@
       onTriggerSpiderFlip(e);
     }
   }
+
+  function handleSvgPointerDown(e: PointerEvent) {
+    downPoint = { x: e.clientX, y: e.clientY };
+    onPointerDown(e);
+  }
+
+  function handleSvgClick(e: MouseEvent) {
+    const target = e.target as Element | null;
+    if (target && typeof target.closest === 'function' && target.closest('[role="button"]')) {
+      return;
+    }
+    const moved = Math.hypot(e.clientX - downPoint.x, e.clientY - downPoint.y);
+    if (moved < 6) {
+      onGroundClick(e);
+    }
+  }
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<!-- svelte-ignore a11y_click_events_have_key_events -->
 <svg
   viewBox="0 0 {VIEW_W} {VIEW_H}"
-  class="w-full {isModal ? 'h-full min-h-[480px]' : 'h-[580px]'} block select-none {isPanning ? 'cursor-grabbing' : 'cursor-grab'}"
+  preserveAspectRatio="xMidYMid meet"
+  class="w-full {isModal ? 'h-full overflow-visible' : 'h-[580px]'} block select-none {isPanning ? 'cursor-grabbing' : 'cursor-grab'}"
   role="application"
   aria-label="Interactive 2D Konoha Village Agent Activity Map"
   data-testid={isModal ? 'agent-activity-spider-svg-fullscreen' : 'agent-activity-spider-svg'}
   data-village-mode="konoha-2d"
+  data-screen-shaking={screenShake?.active ? 'true' : 'false'}
+  onclick={handleSvgClick}
   onwheel={onWheel}
-  onpointerdown={onPointerDown}
+  onpointerdown={handleSvgPointerDown}
   onpointermove={onPointerMove}
   onpointerup={onPointerUp}
   onpointerleave={onPointerUp}
@@ -78,10 +114,25 @@
       <stop offset="68%" stop-color="var(--color-bg)" stop-opacity="0.88" />
       <stop offset="100%" stop-color="var(--color-surface)" stop-opacity="0.96" />
     </radialGradient>
+    <radialGradient id="village-night-ground-{gradSuffix}" cx="50%" cy="44%" r="62%">
+      <stop offset="0%" stop-color="#142038" stop-opacity="1" />
+      <stop offset="52%" stop-color="#0b1222" stop-opacity="1" />
+      <stop offset="100%" stop-color="#050811" stop-opacity="1" />
+    </radialGradient>
+    <linearGradient id="village-depth-fog-{gradSuffix}" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color={nightMode ? '#1e293b' : 'var(--color-surface)'} stop-opacity="0.78" />
+      <stop offset="58%" stop-color={nightMode ? '#0f172a' : 'var(--color-bg)'} stop-opacity="0.26" />
+      <stop offset="100%" stop-color={nightMode ? '#050811' : 'var(--color-bg)'} stop-opacity="0" />
+    </linearGradient>
     <radialGradient id="village-plaza-glow-{gradSuffix}" cx="50%" cy="50%" r="50%">
-      <stop offset="0%" stop-color="var(--theme-grad-1)" stop-opacity="0.32" />
-      <stop offset="55%" stop-color="var(--theme-grad-2)" stop-opacity="0.12" />
+      <stop offset="0%" stop-color="var(--theme-grad-1)" stop-opacity="0.34" />
+      <stop offset="55%" stop-color="var(--theme-grad-2)" stop-opacity="0.14" />
       <stop offset="100%" stop-color="var(--theme-grad-4)" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="desk-warm-glow-{gradSuffix}" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fde68a" stop-opacity="0.78" />
+      <stop offset="48%" stop-color="#38bdf8" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0" />
     </radialGradient>
     <linearGradient id="chakra-conduit-{gradSuffix}" x1="0%" y1="0%" x2="100%" y2="100%">
       <stop offset="0%" stop-color="var(--theme-grad-1)" />
@@ -93,23 +144,41 @@
       <stop offset="50%" stop-color="var(--theme-grad-2)" />
       <stop offset="100%" stop-color="var(--theme-grad-4)" />
     </linearGradient>
+    <filter id="desk-soft-shadow-{gradSuffix}" x="-35%" y="-35%" width="170%" height="170%">
+      <feGaussianBlur stdDeviation="5.5" />
+    </filter>
     <filter id="ninja-drop-shadow-{gradSuffix}" x="-25%" y="-20%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="5" stdDeviation="3.5" flood-color="#050811" flood-opacity="0.45" />
+      <feDropShadow dx="0" dy="5" stdDeviation="3.8" flood-color="#020617" flood-opacity={nightMode ? '0.68' : '0.45'} />
+    </filter>
+    <filter id="nameplate-glow-{gradSuffix}" x="-35%" y="-60%" width="170%" height="220%">
+      <feDropShadow dx="0" dy="0" stdDeviation="4.5" flood-color="#38bdf8" flood-opacity="0.82" />
     </filter>
   </defs>
 
-  <g transform="translate({panX}, {panY}) translate({CENTER_X}, {CENTER_Y}) scale({zoomLevel}) translate({-CENTER_X}, {-CENTER_Y})">
-    <VillageBackdropSvg {gradSuffix} activeAgentsCount={activeAgentCount} />
+  <g
+    transform="translate({panX + (screenShake?.x || 0)}, {panY + (screenShake?.y || 0)}) translate({CENTER_X}, {CENTER_Y}) scale({zoomLevel}) translate({-CENTER_X}, {-CENTER_Y})"
+  >
+    <!-- Clickable village ground surface (zooms back out on ground click via SVG handler) -->
+    <g data-testid="{prefix}village-ground-surface">
+      <VillageBackdropSvg
+        {gradSuffix}
+        activeAgentsCount={activeAgentCount}
+        {nightMode}
+        {workingAgentSlugs}
+        {villageTime}
+        {reducedMotion}
+      />
+    </g>
 
     <!-- Chakra Energy Conduits connecting Clients, Ninjas, and Armory Weapons -->
     {#each visibleEdges as edge (edge.id)}
-      <g>
+      <g pointer-events="none">
         <path
           d={edge.curvePath || `M ${edge.x1} ${edge.y1} L ${edge.x2} ${edge.y2}`}
           fill="none"
-          stroke={edge.active ? `url(#chakra-conduit-${gradSuffix})` : 'var(--color-border)'}
+          stroke={edge.active ? `url(#chakra-conduit-${gradSuffix})` : (nightMode ? '#334155' : 'var(--color-border)')}
           stroke-width={edge.active ? '2.6' : '1.15'}
-          stroke-opacity={edge.active ? '0.88' : '0.35'}
+          stroke-opacity={edge.active ? '0.88' : (nightMode ? '0.46' : '0.35')}
           stroke-dasharray={edge.active ? '7 5' : '3 5'}
         />
         {#if edge.active && !reducedMotion}
@@ -127,7 +196,7 @@
     <!-- Active Chakra Weapon Tethers radiating from working ninjas -->
     {#each spiderLegs as link (link.id)}
       {#if link.active}
-        <g opacity="0.72">
+        <g opacity="0.72" pointer-events="none">
           <path
             d={link.path}
             fill="none"
@@ -141,6 +210,41 @@
       {/if}
     {/each}
 
+    <!-- 1-Second Fading Dash Trail across Village Ground -->
+    {#if dashTrail.length > 0}
+      <g data-testid="{prefix}village-dash-trail" pointer-events="none">
+        {#each dashTrail as sample, idx (sample.id)}
+          {#if idx > 0 && dashTrail[idx - 1]?.agentId === sample.agentId}
+            <line
+              x1={dashTrail[idx - 1].x}
+              y1={dashTrail[idx - 1].y + 12}
+              x2={sample.x}
+              y2={sample.y + 12}
+              stroke={sample.tone}
+              stroke-width={Math.max(2, sample.radius * 1.4)}
+              stroke-linecap="round"
+              opacity={sample.opacity * 0.72}
+            />
+          {/if}
+          <ellipse
+            cx={sample.x}
+            cy={sample.y + 14}
+            rx={sample.radius * 1.9}
+            ry={sample.radius * 0.78}
+            fill={sample.tone}
+            opacity={sample.opacity * 0.65}
+          />
+          <circle
+            cx={sample.x}
+            cy={sample.y + 4}
+            r={sample.radius * 0.7}
+            fill="#fde68a"
+            opacity={sample.opacity * 0.8}
+          />
+        {/each}
+      </g>
+    {/if}
+
     <!-- Interactive Konoha Hokage Leaf Seal (Toggles Battle Readiness / Combat Drill View) -->
     <g
       transform="translate({CENTER_X}, {CENTER_Y + 76}) scale({spiderScaleVal}) rotate({spiderFlipAngleVal})"
@@ -152,9 +256,8 @@
       onclick={onTriggerSpiderFlip}
       onkeydown={handleSealKeydown}
     >
-      <circle r="24" fill="var(--color-surface)" stroke="url(#seal-crest-grad-{gradSuffix})" stroke-width="2.4" />
-      <circle r="19" fill="url(#village-plaza-glow-{gradSuffix})" stroke="var(--color-border)" stroke-width="1" stroke-dasharray="3 3" />
-      <!-- Hidden Leaf Swirl Emblem -->
+      <circle r="24" fill={nightMode ? '#0f172a' : 'var(--color-surface)'} stroke="url(#seal-crest-grad-{gradSuffix})" stroke-width="2.4" />
+      <circle r="19" fill="url(#village-plaza-glow-{gradSuffix})" stroke={nightMode ? '#334155' : 'var(--color-border)'} stroke-width="1" stroke-dasharray="3 3" />
       <path
         d="M -7 4 C -10 -4, -3 -11, 5 -9 C 11 -7, 12 2, 5 6 C 0 8, -4 5, -3 0 C -2 -4, 3 -4, 4 0 M 5 -9 L 12 -11 M -7 4 L -12 8"
         fill="none"
@@ -168,53 +271,87 @@
     <!-- Render Client Gateposts, Armory Weapons, and 2D Ninja Characters -->
     {#each visibleNodes as node (node.id)}
       {@const isSelected = selectedNodeId === node.id}
+      {@const isHovered = hoveredNodeId === node.id || focusedNodeId === node.id}
       {@const tone = nodeTone(node)}
       {@const working = isNodeWorking(node)}
 
       {#if node.type === 'agent'}
         {@const ninja = node.ninja || getNinjaBySlug(node.key)}
         {@const isHub = node.id === 'agent:sannin'}
-        {@const showCombatPose = working || spiderFlipped || villageMotionMode === 'combat'}
+        {@const isDashing = Boolean(activeDash?.active && activeDash.agentId === node.id)}
+        {@const renderX = isDashing ? activeDash.x : node.x}
+        {@const renderY = isDashing ? activeDash.y : node.y}
+        {@const showCombatPose = working || spiderFlipped || villageMotionMode === 'combat' || isDashing}
         {@const nodePhaseOffset = ninja.id ? Number(ninja.id.slice(0, 2)) || 0 : 0}
         {@const effectiveMode =
-          villageMotionMode !== 'auto'
-            ? villageMotionMode
-            : showCombatPose
-              ? 'combat'
-              : (nodePhaseOffset % 2 === 0 ? 'run' : 'idle')}
+          isDashing
+            ? 'combat'
+            : villageMotionMode !== 'auto'
+              ? villageMotionMode
+              : showCombatPose
+                ? 'combat'
+                : (nodePhaseOffset % 2 === 0 ? 'run' : 'idle')}
         {@const kin = evaluateNinjaKinematics(effectiveMode, villageTime + nodePhaseOffset * 0.43, 0, 0, reducedMotion)}
+        {@const breath = evaluateBreathingMod(villageTime, nodePhaseOffset * 0.61, reducedMotion)}
         {@const spriteW = showCombatPose ? (isHub ? 142 : 122) : (isHub ? 104 : 90)}
         {@const spriteH = showCombatPose ? (isHub ? 112 : 98) : (isHub ? 116 : 102)}
-        {@const spriteHref = resolveNinjaPoseUrl(ninja, kin.poseKey)}
-        {@const dx = kin.x * (isHub ? 20 : 16)}
-        {@const dy = -kin.y * (isHub ? 34 : 28)}
-        {@const rotDeg = (-kin.rotZ * 180) / Math.PI}
-        {@const scaleX = kin.facing * kin.scaleX}
-        {@const scaleY = kin.scaleY}
+        {@const spriteHref = resolveNinjaPoseUrl(ninja, isDashing ? 'dash' : kin.poseKey)}
+        {@const dx = isDashing ? 0 : kin.x * (isHub ? 20 : 16)}
+        {@const dy = (isDashing ? 0 : -kin.y * (isHub ? 34 : 28)) + breath.offsetY}
+        {@const rotDeg = isDashing ? activeDash.facing * -8 : (-kin.rotZ * 180) / Math.PI}
+        {@const scaleX = (isDashing ? activeDash.facing : kin.facing) * kin.scaleX}
+        {@const scaleY = kin.scaleY * breath.scaleY}
+        {@const ringPulse = reducedMotion ? 1 : 0.94 + 0.14 * Math.sin(villageTime * 2.0 + nodePhaseOffset)}
         <g
-          transform="translate({node.x}, {node.y})"
+          transform="translate({renderX}, {renderY})"
           class="cursor-pointer village-ninja-node"
           role="button"
           tabindex="0"
           aria-label="Ninja {node.label} at {node.station || ninja.stationName} ({working ? 'working' : node.status})"
-          data-testid="{isModal ? 'fullscreen-' : ''}activity-node-{node.id}"
+          data-testid="{prefix}activity-node-{node.id}"
           data-ninja-working={working ? 'true' : 'false'}
           data-ninja-pose={showCombatPose ? 'work' : 'idle'}
           data-ninja-motion={effectiveMode}
-          data-ninja-phase={kin.phaseLabel}
+          data-ninja-phase={isDashing ? 'Village Dash' : kin.phaseLabel}
+          data-ninja-breathing={working && !reducedMotion ? 'true' : 'false'}
+          data-ninja-dashing={isDashing ? 'true' : 'false'}
+          data-hovered={isHovered ? 'true' : 'false'}
+          data-ninja-in-flight={String(Number(node.in_flight || 0))}
+          data-ninja-live-source={String(node.live_source || '')}
           onclick={(e) => onSelectNode(node, e)}
           onkeydown={(e) => handleNodeKeydown(node, e)}
+          onpointerenter={() => { hoveredNodeId = node.id; }}
+          onpointerleave={() => { if (hoveredNodeId === node.id) hoveredNodeId = null; }}
+          onfocusin={() => { focusedNodeId = node.id; }}
+          onfocusout={() => { if (focusedNodeId === node.id) focusedNodeId = null; }}
         >
-          <!-- Ground selection / working chakra ring responding continuously to jump height & sprint X -->
+          <!-- Slow pulsing chakra ground ring for WORKING status -->
+          {#if working}
+            <ellipse
+              cx={dx * 0.85}
+              cy="20"
+              rx={(isHub ? 64 : 52) * ringPulse}
+              ry={(isHub ? 25 : 20) * ringPulse}
+              fill="none"
+              stroke="var(--theme-success)"
+              stroke-width="2"
+              stroke-dasharray="7 5"
+              opacity={reducedMotion ? 0.62 : 0.34 + 0.38 * ((ringPulse - 0.8) / 0.3)}
+              class="village-working-ring"
+              data-testid="{prefix}working-ring-{node.key}"
+            />
+          {/if}
+
+          <!-- Ground selection / working chakra pad responding continuously to jump height & sprint X -->
           <ellipse
             cx={dx * 0.85}
             cy="20"
             rx={(isHub ? 52 : 42) * kin.shadowScaleX}
             ry={(isHub ? 20 : 16) * Math.max(0.7, kin.shadowScaleX)}
-            fill={working ? tone : 'var(--color-surface)'}
-            fill-opacity={working ? '0.24' : '0.45'}
-            stroke={isSelected || working ? tone : 'var(--color-border)'}
-            stroke-width={isSelected ? '2.6' : (working ? '2.2' : '1.3')}
+            fill={working ? tone : (nightMode ? '#1e293b' : 'var(--color-surface)')}
+            fill-opacity={working ? '0.28' : (nightMode ? '0.62' : '0.45')}
+            stroke={isSelected || working || isHovered ? tone : (nightMode ? '#475569' : 'var(--color-border)')}
+            stroke-width={isSelected ? '2.6' : (working || isHovered ? '2.2' : '1.3')}
             stroke-dasharray={working ? '5 3' : 'none'}
           />
 
@@ -231,16 +368,16 @@
                 width={isHub ? 136 : 112}
                 height={isHub ? 124 : 104}
                 preserveAspectRatio="xMidYMid meet"
-                data-testid="{isModal ? 'fullscreen-' : ''}ninja-vfx-{node.key}"
+                data-testid="{prefix}ninja-vfx-{node.key}"
               />
             </g>
           {/if}
 
           <!-- Velocity-Trailing Anime Speed Afterimage Ghost -->
-          {#if !reducedMotion && kin.afterimageOpacity > 0.08}
+          {#if !reducedMotion && (kin.afterimageOpacity > 0.08 || isDashing)}
             <g
-              transform="translate({dx - kin.vx * 6.5}, {dy + kin.vy * 4.5}) translate(0, 22) rotate({rotDeg * 0.9}) scale({scaleX}, {scaleY}) translate(0, -22)"
-              opacity={kin.afterimageOpacity * 0.42}
+              transform="translate({dx - (isDashing ? activeDash.facing * 18 : kin.vx * 6.5)}, {dy + kin.vy * 4.5}) translate(0, 22) rotate({rotDeg * 0.9}) scale({scaleX}, {scaleY}) translate(0, -22)"
+              opacity={isDashing ? 0.42 : kin.afterimageOpacity * 0.42}
               pointer-events="none"
             >
               <image
@@ -254,7 +391,7 @@
             </g>
           {/if}
 
-          <!-- Real 2D Ninja Character Model Sprite with Foot-Anchored 60fps Kinematics -->
+          <!-- Real 2D Ninja Character Model Sprite with Foot-Anchored 60fps Kinematics & Subtle Breathing -->
           <g
             transform="translate({dx}, {dy}) translate(0, 22) rotate({rotDeg}) scale({scaleX}, {scaleY}) translate(0, -22)"
             filter="url(#ninja-drop-shadow-{gradSuffix})"
@@ -266,7 +403,7 @@
               width={spriteW}
               height={spriteH}
               preserveAspectRatio="xMidYMax meet"
-              data-testid="{isModal ? 'fullscreen-' : ''}ninja-sprite-{node.key}"
+              data-testid="{prefix}ninja-sprite-{node.key}"
             />
           </g>
 
@@ -274,8 +411,8 @@
           <g transform="translate({isHub ? 48 : 40}, -36)">
             <circle
               r="13"
-              fill="var(--color-surface)"
-              stroke={working ? tone : 'var(--color-border)'}
+              fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
+              stroke={working ? tone : (nightMode ? '#475569' : 'var(--color-border)')}
               stroke-width={working ? '2' : '1.2'}
             />
             <WeaponIconSvg type={ninja.weaponType} active={showCombatPose} size={18} />
@@ -285,29 +422,35 @@
           {#if working}
             <g transform="translate(0, {22 - spriteH - 12})">
               <rect x="-34" y="-9" width="68" height="17" rx="8.5" fill="var(--theme-success)" />
-              <text y="3" text-anchor="middle" font-size="8.5" font-weight="900" letter-spacing="0.9" fill="#ffffff">
+              <text y="3" text-anchor="middle" font-size="8.5" font-weight="900" letter-spacing="0.9" fill="#04130c">
                 WORKING
               </text>
             </g>
           {/if}
 
-          <!-- Nameplate & Village Station Banner -->
-          <g transform="translate(0, 34)">
+          <!-- Nameplate & Village Station Banner with Hover Glow -->
+          <g
+            transform="translate(0, 34)"
+            class="village-nameplate"
+            data-testid="{prefix}nameplate-{node.id}"
+            data-nameplate-glow={isHovered ? 'true' : 'false'}
+            filter={isHovered ? `url(#nameplate-glow-${gradSuffix})` : undefined}
+          >
             <rect
               x="-58"
               y="-11"
               width="116"
               height="28"
               rx="6"
-              fill="var(--color-surface)"
-              stroke={isSelected ? tone : 'var(--color-border)'}
-              stroke-width={isSelected ? '1.8' : '1'}
+              fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
+              stroke={isHovered ? '#38bdf8' : (isSelected ? tone : (nightMode ? '#475569' : 'var(--color-border)'))}
+              stroke-width={isHovered || isSelected ? '1.9' : '1'}
               opacity="0.96"
             />
-            <text y="0.5" text-anchor="middle" font-size="10.5" font-weight="900" fill="var(--color-text)">
+            <text y="0.5" text-anchor="middle" font-size="10.5" font-weight="900" fill={nightMode ? '#f8fafc' : 'var(--color-text)'}>
               {node.label}
             </text>
-            <text y="11.5" text-anchor="middle" font-size="8" font-weight="700" fill="var(--color-text-muted)">
+            <text y="11.5" text-anchor="middle" font-size="8" font-weight="700" fill={nightMode ? '#cbd5e1' : 'var(--color-text-muted)'}>
               {(node.station || ninja.stationName).slice(0, 20)}
             </text>
           </g>
@@ -321,10 +464,15 @@
           role="button"
           tabindex="0"
           aria-label="Weapon tool {node.label} ({weapon.label}, {node.status})"
-          data-testid="{isModal ? 'fullscreen-' : ''}activity-node-{node.id}"
+          data-testid="{prefix}activity-node-{node.id}"
           data-weapon-type={weapon.type}
+          data-hovered={isHovered ? 'true' : 'false'}
           onclick={(e) => onSelectNode(node, e)}
           onkeydown={(e) => handleNodeKeydown(node, e)}
+          onpointerenter={() => { hoveredNodeId = node.id; }}
+          onpointerleave={() => { if (hoveredNodeId === node.id) hoveredNodeId = null; }}
+          onfocusin={() => { focusedNodeId = node.id; }}
+          onfocusout={() => { if (focusedNodeId === node.id) focusedNodeId = null; }}
         >
           {#if working || isSelected}
             <circle
@@ -342,24 +490,29 @@
             width="40"
             height="40"
             rx="10"
-            fill="var(--color-surface)"
-            stroke={working || isSelected ? weapon.color : 'var(--color-border)'}
-            stroke-width={working || isSelected ? '2.2' : '1.3'}
+            fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
+            stroke={working || isSelected || isHovered ? weapon.color : (nightMode ? '#475569' : 'var(--color-border)')}
+            stroke-width={working || isSelected || isHovered ? '2.2' : '1.3'}
           />
           <WeaponIconSvg type={weapon.type} active={working} size={26} />
-          <g transform="translate(0, 30)">
+          <g
+            transform="translate(0, 30)"
+            data-testid="{prefix}nameplate-{node.id}"
+            data-nameplate-glow={isHovered ? 'true' : 'false'}
+            filter={isHovered ? `url(#nameplate-glow-${gradSuffix})` : undefined}
+          >
             <rect
               x="-52"
               y="-9"
               width="104"
               height="17"
               rx="4.5"
-              fill="var(--color-surface)"
-              stroke={isSelected ? weapon.color : 'var(--color-border)'}
-              stroke-width="1"
+              fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
+              stroke={isHovered ? '#38bdf8' : (isSelected ? weapon.color : (nightMode ? '#475569' : 'var(--color-border)'))}
+              stroke-width={isHovered ? '1.6' : '1'}
               opacity="0.95"
             />
-            <text y="2.5" text-anchor="middle" font-size="9" font-weight="800" font-family="monospace" fill="var(--color-text)">
+            <text y="2.5" text-anchor="middle" font-size="9" font-weight="800" font-family="monospace" fill={nightMode ? '#f8fafc' : 'var(--color-text)'}>
               {String(node.label || node.key).length > 15 ? `${String(node.label || node.key).slice(0, 14)}…` : (node.label || node.key)}
             </text>
           </g>
@@ -373,9 +526,14 @@
           role="button"
           tabindex="0"
           aria-label="Client harness {node.label} ({node.status})"
-          data-testid="{isModal ? 'fullscreen-' : ''}activity-node-{node.id}"
+          data-testid="{prefix}activity-node-{node.id}"
+          data-hovered={isHovered ? 'true' : 'false'}
           onclick={(e) => onSelectNode(node, e)}
           onkeydown={(e) => handleNodeKeydown(node, e)}
+          onpointerenter={() => { hoveredNodeId = node.id; }}
+          onpointerleave={() => { if (hoveredNodeId === node.id) hoveredNodeId = null; }}
+          onfocusin={() => { focusedNodeId = node.id; }}
+          onfocusout={() => { if (focusedNodeId === node.id) focusedNodeId = null; }}
         >
           {#if node.active || isSelected}
             <circle
@@ -388,14 +546,14 @@
           {/if}
           <circle
             r="18"
-            fill="var(--color-surface)"
-            stroke={node.active || isSelected ? tone : 'var(--color-border)'}
-            stroke-width={node.active || isSelected ? '2.2' : '1.4'}
+            fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
+            stroke={node.active || isSelected || isHovered ? tone : (nightMode ? '#475569' : 'var(--color-border)')}
+            stroke-width={node.active || isSelected || isHovered ? '2.2' : '1.4'}
           />
           {#if logoHref}
             <image href={logoHref} x="-10" y="-10" width="20" height="20" preserveAspectRatio="xMidYMid meet" />
           {:else}
-            <text y="3.5" text-anchor="middle" font-size="9.5" font-weight="900" font-family="monospace" fill="var(--color-text)">
+            <text y="3.5" text-anchor="middle" font-size="9.5" font-weight="900" font-family="monospace" fill={nightMode ? '#f8fafc' : 'var(--color-text)'}>
               CLI
             </text>
           {/if}
@@ -403,28 +561,56 @@
             cx="14"
             cy="-12"
             r="4"
-            fill={node.active ? 'var(--theme-success)' : 'var(--color-border)'}
-            stroke="var(--color-surface)"
+            fill={node.active ? 'var(--theme-success)' : (nightMode ? '#475569' : 'var(--color-border)')}
+            stroke={nightMode ? '#0f172a' : 'var(--color-surface)'}
             stroke-width="1.2"
           />
-          <g transform="translate(0, 29)">
+          <g
+            transform="translate(0, 29)"
+            data-testid="{prefix}nameplate-{node.id}"
+            data-nameplate-glow={isHovered ? 'true' : 'false'}
+            filter={isHovered ? `url(#nameplate-glow-${gradSuffix})` : undefined}
+          >
             <rect
               x="-48"
               y="-9"
               width="96"
               height="16"
               rx="4"
-              fill="var(--color-surface)"
-              stroke="var(--color-border)"
-              stroke-width="1"
+              fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
+              stroke={isHovered ? '#38bdf8' : (nightMode ? '#475569' : 'var(--color-border)')}
+              stroke-width={isHovered ? '1.6' : '1'}
               opacity="0.94"
             />
-            <text y="2" text-anchor="middle" font-size="9.5" font-weight="800" fill="var(--color-text)">
+            <text y="2" text-anchor="middle" font-size="9.5" font-weight="800" fill={nightMode ? '#f8fafc' : 'var(--color-text)'}>
               {String(node.label || '').length > 14 ? `${String(node.label).slice(0, 13)}…` : node.label}
             </text>
           </g>
         </g>
       {/if}
     {/each}
+
+    <!-- Token-Saved Particle Burst & Floating Delta Callouts -->
+    {#if tokenParticles.length > 0 || tokenCallouts.length > 0}
+      <g data-testid="{prefix}token-burst-layer" pointer-events="none">
+        {#each tokenParticles as particle (particle.id)}
+          <circle
+            cx={particle.x}
+            cy={particle.y}
+            r={particle.radius}
+            fill={particle.color}
+            opacity={particle.opacity}
+          />
+        {/each}
+        {#each tokenCallouts as callout (callout.id)}
+          <g transform="translate({callout.x}, {callout.y})" opacity={callout.opacity}>
+            <rect x="-42" y="-11" width="84" height="20" rx="10" fill="#0f172a" stroke="#fbbf24" stroke-width="1.2" />
+            <text y="3" text-anchor="middle" font-size="9.5" font-weight="900" font-family="monospace" fill="#fde68a">
+              +{callout.delta.toLocaleString()} tok
+            </text>
+          </g>
+        {/each}
+      </g>
+    {/if}
   </g>
 </svg>
