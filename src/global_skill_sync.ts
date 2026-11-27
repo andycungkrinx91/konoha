@@ -378,7 +378,7 @@ export function syncAllGlobalClientSkills(options: SyncGlobalSkillsOptions = {})
     conflicts: [], clientsSynced: []
   };
   const requestedClients = Array.isArray(options.clients) && !options.clients.includes('all')
-    ? new Set(['global', ...options.clients])
+    ? new Set(['global', ...options.clients.map((c) => (c === 'claudecode' ? 'claude' : c))])
     : null;
   const soulSrcPath = path.resolve(templatesRoot, '..', 'SOUL.md');
   const soulContent = fs.existsSync(soulSrcPath) ? fs.readFileSync(soulSrcPath, 'utf8') : null;

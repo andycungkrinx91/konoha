@@ -1,13 +1,14 @@
 /**
- * LangGraph StateGraph orchestrator for Yamanaka v4 story-driven 2D anime production.
+ * LangGraph StateGraph orchestrator for Yamanaka v4 story-driven anime production.
  * Pure workflow layer: zero src/mcp imports, Adapter-First execution, per-shot remediation.
  */
 import * as fs from 'fs';
 import * as path from 'path';
 import { Annotation, END, MemorySaver, START, StateGraph } from '@langchain/langgraph';
 import { AgentHandoff } from '../video_v3/souls';
-import { StorySpecV4, StoryValidationV4, validateStorySpecV4 } from './story_schema';
+import { AssetQuerySpecV4, StorySpecV4, StoryValidationV4, validateStorySpecV4 } from './story_schema';
 import { ReferenceAssetContract, ReferenceValidationResult, validateChuninReferenceManifest } from './reference_contract';
+import { compilePromptToStorySpecV4 } from './prompt_to_spec';
 import { YAMANAKA_V4_DOCTRINE, buildVideoV4Handoff } from './souls';
 import {
   routeV4AfterChunin,
@@ -19,10 +20,14 @@ import {
 
 export const VideoV4Annotation = Annotation.Root({
   threadId: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => '' }),
+  prompt: Annotation<string | null>({ reducer: (x, y) => y ?? x, default: () => null }),
   storySpec: Annotation<StorySpecV4 | null>({ reducer: (x, y) => y ?? x, default: () => null }),
   storyValidation: Annotation<StoryValidationV4 | null>({ reducer: (x, y) => y ?? x, default: () => null }),
+  assetQueries: Annotation<readonly AssetQuerySpecV4[]>({ reducer: (x, y) => y ?? x, default: () => [] }),
   references: Annotation<readonly Partial<ReferenceAssetContract>[] | null>({ reducer: (x, y) => y ?? x, default: () => null }),
+  audioAssets: Annotation<readonly Partial<ReferenceAssetContract>[]>({ reducer: (x, y) => y ?? x, default: () => [] }),
   referenceValidation: Annotation<ReferenceValidationResult | null>({ reducer: (x, y) => y ?? x, default: () => null }),
+  masterAudioPath: Annotation<string | null>({ reducer: (x, y) => y ?? x, default: () => null }),
   soundLanguage: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => 'ja' }),
   translateTo: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => 'id' }),
   skipImagePrep: Annotation<boolean>({ reducer: (x, y) => y ?? x, default: () => false }),
@@ -35,12 +40,28 @@ export const VideoV4Annotation = Annotation.Root({
   stageStatus: Annotation<Record<string, string>>({ reducer: (x, y) => ({ ...x, ...y }), default: () => ({}) }),
   injectedDefectStage: Annotation<string | null>({ reducer: (x, y) => y ?? x, default: () => null }),
   injectedTargetShot: Annotation<number | null>({ reducer: (x, y) => y ?? x, default: () => null }),
+  contactFrames: Annotation<number[]>({ reducer: (x, y) => y ?? x, default: () => [] }),
+  renderedVideoPath: Annotation<string | null>({ reducer: (x, y) => y ?? x, default: () => null }),
+  computeBackend: Annotation<string | null>({ reducer: (x, y) => y ?? x, default: () => null }),
   deliveryStatus: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => 'pending' }),
 });
 
 export interface VideoV4Adapters {
   onStage?: (
     stage: string,
+    state: typeof VideoV4Annotation.State,
+  ) => Promise<Partial<typeof VideoV4Annotation.State>> | Partial<typeof VideoV4Annotation.State>;
+  compilePrompt?: (
+    prompt: string,
+    state: typeof VideoV4Annotation.State,
+  ) => Promise<StorySpecV4> | StorySpecV4;
+  discoverAssets?: (
+    state: typeof VideoV4Annotation.State,
+  ) => Promise<Partial<typeof VideoV4Annotation.State>> | Partial<typeof VideoV4Annotation.State>;
+  masterAudio?: (
+    state: typeof VideoV4Annotation.State,
+  ) => Promise<Partial<typeof VideoV4Annotation.State>> | Partial<typeof VideoV4Annotation.State>;
+  renderVisual?: (
     state: typeof VideoV4Annotation.State,
   ) => Promise<Partial<typeof VideoV4Annotation.State>> | Partial<typeof VideoV4Annotation.State>;
   checkpointDir?: string;
@@ -74,29 +95,56 @@ export function buildYamanakaVideoV4Graph(adapters: VideoV4Adapters = {}) {
 
   const graph = new StateGraph(VideoV4Annotation)
     .addNode('yamanaka_intake', async (st) => {
-      const invalid = validateIntakeState(st);
-      if (invalid) return invalid;
-      const extra = await runHook('yamanaka_intake', st);
-      persistV4Checkpoint(adapters.checkpointDir, st, 'yamanaka_intake');
+      let effectiveSpec = st.storySpec;
+      if (st.prompt && !effectiveSpec) {
+        effectiveSpec = adapters.compilePrompt
+          ? await adapters.compilePrompt(st.prompt, st)
+          : compilePromptToStorySpecV4(st.prompt, {
+              soundLanguage: st.soundLanguage,
+              translateTo: st.translateTo,
+            });
+      }
+      const effectiveQueries = st.assetQueries && st.assetQueries.length > 0
+        ? st.assetQueries
+        : (effectiveSpec?.assetQueries || []);
+      const effectiveState: typeof VideoV4Annotation.State = {
+        ...st,
+        storySpec: effectiveSpec,
+        assetQueries: effectiveQueries,
+      };
+
+      const invalid = validateIntakeState(effectiveState);
+      if (invalid) {
+        return { storySpec: effectiveSpec, assetQueries: effectiveQueries, ...invalid };
+      }
+      const extra = await runHook('yamanaka_intake', effectiveState);
+      persistV4Checkpoint(adapters.checkpointDir, effectiveState, 'yamanaka_intake');
       return {
+        storySpec: effectiveSpec,
+        assetQueries: effectiveQueries,
         handoffs: [buildVideoV4Handoff({ task_id: `${st.threadId}:chunin`, source_agent: 'yamanaka', target_agent: 'yamanaka:chunin', objective: 'Search and license-verify editable internet references' })],
         stageStatus: { yamanaka_intake: 'completed' },
         ...extra,
       };
     })
     .addNode('chunin_reference_search', async (st) => {
-      const referenceValidation = st.references ? validateChuninReferenceManifest(st.references) : null;
+      const discovered = adapters.discoverAssets ? await adapters.discoverAssets(st) : {};
+      const mergedState: typeof VideoV4Annotation.State = { ...st, ...discovered };
+      const allReferences = mergedState.references;
+      const referenceValidation = allReferences ? validateChuninReferenceManifest(allReferences) : null;
       if (referenceValidation && !referenceValidation.ok) {
         return {
+          ...discovered,
           referenceValidation,
           errorClass: 'invalid_reference_license',
           handoffs: [buildVideoV4Handoff({ task_id: `${st.threadId}:chunin_fail`, source_agent: 'yamanaka:chunin', target_agent: 'yamanaka', objective: 'Reject non-editable or incomplete internet reference metadata', status: 'rejected', error: referenceValidation.errors.join('; ') })],
           stageStatus: { chunin_reference_search: 'failed' },
         };
       }
-      const extra = await runHook('chunin_reference_search', st);
-      persistV4Checkpoint(adapters.checkpointDir, st, 'chunin_reference_search');
+      const extra = await runHook('chunin_reference_search', mergedState);
+      persistV4Checkpoint(adapters.checkpointDir, mergedState, 'chunin_reference_search');
       return {
+        ...discovered,
         referenceValidation,
         handoffs: [buildVideoV4Handoff({ task_id: `${st.threadId}:chunin_done`, source_agent: 'yamanaka:chunin', target_agent: 'yamanaka', objective: 'Deliver verified editable internet references for Yamanaka adaptation' })],
         stageStatus: { chunin_reference_search: 'completed' },
@@ -134,14 +182,19 @@ export function buildYamanakaVideoV4Graph(adapters: VideoV4Adapters = {}) {
       };
     })
     .addNode('sai_audio_master', async (st) => {
-      const extra = await runHook('sai_audio_master', st);
-      persistV4Checkpoint(adapters.checkpointDir, st, 'sai_audio_master');
-      return { stageStatus: { sai_audio_master: 'completed' }, ...extra };
+      const audioOut = adapters.masterAudio ? await adapters.masterAudio(st) : {};
+      const hookState: typeof VideoV4Annotation.State = { ...st, ...audioOut };
+      const extra = await runHook('sai_audio_master', hookState);
+      persistV4Checkpoint(adapters.checkpointDir, hookState, 'sai_audio_master');
+      return { ...audioOut, stageStatus: { sai_audio_master: 'completed' }, ...extra };
     })
     .addNode('sai_visual_render', async (st) => {
-      const extra = await runHook('sai_visual_render', st);
-      persistV4Checkpoint(adapters.checkpointDir, st, 'sai_visual_render');
+      const visualOut = adapters.renderVisual ? await adapters.renderVisual(st) : {};
+      const hookState = { ...st, ...visualOut };
+      const extra = await runHook('sai_visual_render', hookState);
+      persistV4Checkpoint(adapters.checkpointDir, hookState, 'sai_visual_render');
       return {
+        ...visualOut,
         handoffs: [buildVideoV4Handoff({ task_id: `${st.threadId}:qa`, source_agent: 'yamanaka:sai', target_agent: 'yamanaka:inojin', objective: 'Submit v4 render, water wakes, and contact sheet for QA' })],
         stageStatus: { sai_visual_render: 'completed' },
         ...extra,

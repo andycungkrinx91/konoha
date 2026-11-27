@@ -93,8 +93,8 @@ function cleanCommandCodeHooks(): void {
   } catch (_) { /* non-fatal */ }
 }
 
-function cleanClaudeHooks(): void {
-  const claudeSettingsPath = path.join(HOME, '.claude', 'settings.json');
+function cleanClaudeHooks(homeDir = HOME) {
+  const claudeSettingsPath = path.join(homeDir, '.claude', 'settings.json');
   if (!fileExists(claudeSettingsPath)) return;
   try {
     const cfg = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf-8'));
@@ -105,14 +105,18 @@ function cleanClaudeHooks(): void {
       cfg.hooks[eventName] = cfg.hooks[eventName].filter(
         (e: HookEntry) => !(e.hooks || []).some((h: HookEntry) => h.command && h.command.includes('workflow_reminder'))
       );
-      if (cfg.hooks[eventName].length === 0) delete cfg.hooks[eventName];
-      if (cfg.hooks[eventName].length !== before) changed = true;
+      const after = cfg.hooks[eventName].length;
+      if (after === 0) delete cfg.hooks[eventName];
+      if (after !== before) changed = true;
     }
     if (changed) {
       fs.writeFileSync(claudeSettingsPath, JSON.stringify(cfg, null, 2) + '\n');
       success('Removed Konoha workflow reminder from Claude Code hooks');
     }
-  } catch (_) { /* non-fatal */ }
+  } catch (err: any) {
+    require('../../src/swallowed_error').swallow(err, 'uninstall#cleanClaudeHooks');
+    warn(`Could not clean Claude Code hooks: ${err && err.message ? err.message : String(err)}`);
+  }
 }
 
 function removeShimIfTargetMatches(dir: string, name: string, konohaPrefix: string): void {
@@ -290,4 +294,4 @@ async function cmdUninstall(args: string[] = []): Promise<void> {
 
 
 
-export { cmdUninstall, cmdUninstallHelp, cleanServerFiles };
+export { cmdUninstall, cmdUninstallHelp, cleanServerFiles, cleanClaudeHooks };

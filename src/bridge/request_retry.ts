@@ -22,6 +22,7 @@ const BASE_BACKOFF_MS = 250;
 const MAX_BACKOFF_MS = 2000;
 const RETRY_JITTER_RATIO = 0.25;
 const DEFAULT_MAX_RETRY_BUDGET_MS = 120000;
+const DEFAULT_REQUEST_TIMEOUT_MS = 60000;
 
 // Connection refused: the TCP handshake never completed, so zero requests
 // reached the provider.
@@ -148,6 +149,7 @@ export interface ForwardWithRetryOptions {
   signal?: AbortSignal | null;
   maxAttempts?: number;
   maxRetryBudgetMs?: number;
+  timeoutMs?: number;
   onRetry?: (info: { attempt: number; delayMs: number; source: 'backoff' | 'retry_after'; decision: RetryDecision }) => void;
   random?: () => number;
   now?: () => number;
@@ -292,12 +294,14 @@ function classifyRetryDecision({
  */
 function buildExhaustedError({
   attempts,
+  maxAttempts,
   statusCode,
   code,
   upstreamMessage,
   decision
 }: {
   attempts: number;
+  maxAttempts?: number;
   statusCode?: number | null;
   code?: string | null;
   upstreamMessage?: string | null;
@@ -309,7 +313,7 @@ function buildExhaustedError({
       message,
       type: 'upstream_error',
       attempts_made: attempts,
-      max_attempts: MAX_ATTEMPTS,
+      max_attempts: maxAttempts || MAX_ATTEMPTS,
       final_status: Number.isInteger(statusCode) ? (statusCode as number) : null,
       final_transport_code: code || null,
       retry_exhausted: Boolean(decision && decision.exhausted),
@@ -339,9 +343,15 @@ function buildRequestOptions(
   };
 }
 
-function createAttemptDispatcher(onProgress?: (status: Record<string, unknown>) => void): DispatchAttemptFn {
+function createAttemptDispatcher(
+  onProgress?: (status: Record<string, unknown>) => void,
+  requestTimeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS
+): DispatchAttemptFn {
   const _noop = (status: Record<string, unknown>): Record<string, unknown> => status;
   const report = typeof onProgress === 'function' ? onProgress : _noop;
+  const timeoutMs = Number.isFinite(requestTimeoutMs) && requestTimeoutMs > 0
+    ? requestTimeoutMs
+    : DEFAULT_REQUEST_TIMEOUT_MS;
 
   return function dispatchAttempt(attemptNumber, url, headers, body, signal): Promise<DispatchAttemptOutcome> {
     if (signal?.aborted) {
@@ -372,6 +382,15 @@ function createAttemptDispatcher(onProgress?: (status: Record<string, unknown>) 
         });
       });
 
+      req.setTimeout(timeoutMs, () => {
+        const timeoutErr = Object.assign(
+          new Error(`Upstream request timed out after ${timeoutMs}ms`),
+          { code: 'ETIMEDOUT' }
+        );
+        report({ type: 'transport_error', attemptNumber, code: 'ETIMEDOUT' });
+        req.destroy(timeoutErr);
+      });
+
       req.on('error', (err: Error & TransportErrorLike) => {
         const code = err.name === 'AbortError' ? 'ABORT_ERR' : (err.code || null);
         report({ type: 'transport_error', attemptNumber, code });
@@ -390,13 +409,31 @@ function createAttemptDispatcher(onProgress?: (status: Record<string, unknown>) 
 function readUpstreamBody(stream: Readable, limit = 4000): Promise<string> {
   return new Promise((resolve) => {
     let raw = '';
-    const finish = (): void => resolve(raw);
-    stream.on('data', (chunk: Buffer | string) => {
-      if (raw.length >= limit) return;
+    let settled = false;
+    const onData = (chunk: Buffer | string): void => {
+      if (settled || raw.length >= limit) return;
       raw += chunk.toString('utf8').slice(0, limit - raw.length);
-    });
+    };
+    const cleanup = (): void => {
+      if (typeof stream.removeListener === 'function') {
+        stream.removeListener('data', onData);
+        stream.removeListener('end', finish);
+        stream.removeListener('error', finish);
+        stream.removeListener('aborted', finish);
+        stream.removeListener('close', finish);
+      }
+    };
+    const finish = (): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(raw);
+    };
+    stream.on('data', onData);
     stream.on('end', finish);
     stream.on('error', finish);
+    stream.on('aborted', finish);
+    stream.on('close', finish);
   });
 }
 
@@ -429,7 +466,7 @@ async function forwardWithRetry(options: ForwardWithRetryOptions): Promise<Forwa
     onRetry,
     random,
     sleep,
-    dispatch = createAttemptDispatcher()
+    dispatch = createAttemptDispatcher(undefined, options.timeoutMs)
   } = options;
   const attemptsAllowed = Math.min(options.maxAttempts || MAX_ATTEMPTS, MAX_ATTEMPTS);
   const budgetMs = options.maxRetryBudgetMs || DEFAULT_MAX_RETRY_BUDGET_MS;
@@ -439,20 +476,29 @@ async function forwardWithRetry(options: ForwardWithRetryOptions): Promise<Forwa
   const waitMs = sleep || ((ms: number) => defaultSleep(ms, signal));
 
   for (let attempt = 1; attempt <= attemptsAllowed; attempt += 1) {
-    if (signal?.aborted) return suppressed(retried, attempt - 1, 'client_aborted');
-    if (hasFlushed(res)) return suppressed(retried, attempt - 1, 'response_already_flushed');
+    if (signal?.aborted) return suppressed(retried, attempt - 1, 'client_aborted', attemptsAllowed);
+    if (hasFlushed(res)) return suppressed(retried, attempt - 1, 'response_already_flushed', attemptsAllowed);
 
     const outcome = await dispatch(attempt, url, headers, body, signal);
-    if (signal?.aborted) return suppressed(retried, attempt, 'client_aborted');
+    if (signal?.aborted) {
+      if (outcome.kind === 'response' && outcome.body && typeof outcome.body.destroy === 'function') {
+        outcome.body.destroy();
+      }
+      return suppressed(retried, attempt, 'client_aborted', attemptsAllowed);
+    }
 
     if (outcome.kind === 'response' && outcome.statusCode !== undefined && outcome.statusCode < 400) {
       return { delivered: true, attempts: attempt, retried, response: outcome };
     }
 
-    const upstreamMessage = outcome.kind === 'response'
-      ? extractUpstreamMessage(await readUpstreamBody(outcome.body))
-      : null;
-    if (signal?.aborted) return suppressed(retried, attempt, 'client_aborted');
+    let upstreamMessage: string | null = null;
+    if (outcome.kind === 'response') {
+      upstreamMessage = extractUpstreamMessage(await readUpstreamBody(outcome.body));
+      if (outcome.body && typeof outcome.body.destroy === 'function') {
+        outcome.body.destroy();
+      }
+    }
+    if (signal?.aborted) return suppressed(retried, attempt, 'client_aborted', attemptsAllowed);
 
     const decision = classifyRetryDecision({
       attempt,
@@ -464,11 +510,11 @@ async function forwardWithRetry(options: ForwardWithRetryOptions): Promise<Forwa
     });
     decision.upstreamMessage = upstreamMessage;
 
-    if (!decision.retry || decision.exhausted) return failed(decision, retried, decision.reason);
+    if (!decision.retry || decision.exhausted) return failed(decision, retried, decision.reason, attemptsAllowed);
 
     const { delayMs, source } = computeRetryDelay(attempt, decision.retryAfter, random);
     if (now() - startedAt + delayMs > budgetMs) {
-      return failed(decision, retried, 'retry_budget_exceeded');
+      return failed(decision, retried, 'retry_budget_exceeded', attemptsAllowed);
     }
 
     retried.push({
@@ -481,10 +527,10 @@ async function forwardWithRetry(options: ForwardWithRetryOptions): Promise<Forwa
     });
     if (typeof onRetry === 'function') onRetry({ attempt, delayMs, source, decision });
     await waitMs(delayMs);
-    if (signal?.aborted) return suppressed(retried, attempt, 'client_aborted');
+    if (signal?.aborted) return suppressed(retried, attempt, 'client_aborted', attemptsAllowed);
   }
 
-  return suppressed(retried, attemptsAllowed, 'attempts_exhausted');
+  return suppressed(retried, attemptsAllowed, 'attempts_exhausted', attemptsAllowed);
 }
 
 function defaultSleep(ms: number, signal?: AbortSignal | null): Promise<void> {
@@ -503,7 +549,12 @@ function defaultSleep(ms: number, signal?: AbortSignal | null): Promise<void> {
   });
 }
 
-function failed(decision: RetryDecision, retried: RetryRecord[], suppressedReason: string): ForwardWithRetryResult {
+function failed(
+  decision: RetryDecision,
+  retried: RetryRecord[],
+  suppressedReason: string,
+  maxAttempts?: number
+): ForwardWithRetryResult {
   return {
     delivered: false,
     attempts: decision.attempts,
@@ -511,6 +562,7 @@ function failed(decision: RetryDecision, retried: RetryRecord[], suppressedReaso
     error: {
       ...buildExhaustedError({
         attempts: decision.attempts,
+        maxAttempts,
         statusCode: decision.statusCode,
         code: decision.code,
         upstreamMessage: decision.upstreamMessage,
@@ -521,13 +573,22 @@ function failed(decision: RetryDecision, retried: RetryRecord[], suppressedReaso
   };
 }
 
-function suppressed(retried: RetryRecord[], attempts: number, suppressedReason: string): ForwardWithRetryResult {
+function suppressed(
+  retried: RetryRecord[],
+  attempts: number,
+  suppressedReason: string,
+  maxAttempts?: number
+): ForwardWithRetryResult {
   return {
     delivered: false,
     attempts,
     retried,
     error: {
-      ...buildExhaustedError({ attempts, decision: { reason: suppressedReason, exhausted: false } }),
+      ...buildExhaustedError({
+        attempts,
+        maxAttempts,
+        decision: { reason: suppressedReason, exhausted: false }
+      }),
       retry_suppressed_reason: suppressedReason
     }
   };
@@ -538,6 +599,7 @@ export {
   BASE_BACKOFF_MS,
   MAX_BACKOFF_MS,
   DEFAULT_MAX_RETRY_BUDGET_MS,
+  DEFAULT_REQUEST_TIMEOUT_MS,
   RETRYABLE_TRANSPORT_CODES,
   RETRYABLE_HTTP_STATUSES,
   INDETERMINATE_TRANSPORT_CODES,

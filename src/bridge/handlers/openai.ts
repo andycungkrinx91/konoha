@@ -30,6 +30,7 @@ export interface OpenAiResponse extends JsonResponseLike, StreamResponseLike, Fl
   write(chunk: string): boolean;
   end(): void;
   on?(event: 'close', listener: () => void): unknown;
+  removeListener?(event: 'close', listener: () => void): unknown;
 }
 
 interface OpenAiMessage {
@@ -48,7 +49,12 @@ interface OpenAiRequestPayload {
 }
 
 interface StreamReaderLike {
-  read(): unknown;
+  read?(size?: number): unknown;
+  getReader?(): { read(): unknown; cancel?(reason?: unknown): unknown };
+  on?(event: string, listener: (...args: any[]) => void): unknown;
+  removeListener?(event: string, listener: (...args: any[]) => void): unknown;
+  destroy?(err?: Error): void;
+  complete?: boolean;
 }
 
 function _resolveUpstreamTarget(bridgeConfig: OpenAiBridgeConfig): {
@@ -78,7 +84,14 @@ async function handleChatCompletions(
   req: ReadableRequestLike,
   res: OpenAiResponse
 ): Promise<void> {
-  const body = await readBody(req);
+  let body: string;
+  try {
+    body = await readBody(req);
+  } catch (err) {
+    const errObj = err as { statusCode?: number; message?: string };
+    const status = errObj?.statusCode === 413 ? 413 : 400;
+    return sendJson(res, status, { error: { message: errObj?.message || 'Failed to read request body', type: 'invalid_request' } });
+  }
   let payload: OpenAiRequestPayload;
   try {
     payload = JSON.parse(body) as OpenAiRequestPayload;
@@ -127,7 +140,7 @@ async function handleOpenAiDirect(
   } catch { /* intentional best-effort fallback: failure here must never crash the runtime */ }
 
   if (isStream) {
-    return streamOpenAiDirect(ctx, req, res, messages, completionId, tools, images, payload.stream_options);
+    return await streamOpenAiDirect(ctx, req, res, messages, completionId, tools, images, payload.stream_options);
   }
 
   try {
@@ -181,20 +194,28 @@ function _writeStreamLine(line: string, res: OpenAiResponse, state: { sawDone: b
   }
 }
 
-async function _pipeReaderToResponse(reader: StreamReaderLike, res: OpenAiResponse): Promise<void> {
+async function _pipeWebReaderToResponse(
+  reader: { read(): unknown; cancel?(reason?: unknown): unknown },
+  res: OpenAiResponse
+): Promise<void> {
   const decoder = new TextDecoder();
   let buffer = '';
   const state = { sawDone: false };
   while (true) {
-    const step = (await reader.read()) as { value?: Uint8Array; done?: boolean };
+    const step = (await reader.read()) as { value?: Uint8Array | Buffer | string; done?: boolean };
     if (step.done) break;
-    buffer += decoder.decode(step.value, { stream: true });
+    if (typeof step.value === 'string') {
+      buffer += step.value;
+    } else if (step.value) {
+      buffer += decoder.decode(step.value, { stream: true });
+    }
     const lines = buffer.split('\n');
     buffer = lines.pop() || '';
     for (const line of lines) {
       _writeStreamLine(line, res, state);
     }
   }
+  buffer += decoder.decode();
   if (buffer && buffer.trim()) {
     _writeStreamLine(buffer, res, state);
   }
@@ -202,6 +223,110 @@ async function _pipeReaderToResponse(reader: StreamReaderLike, res: OpenAiRespon
     res.write('data: [DONE]\n\n');
   }
   if (!res.writableEnded) res.end();
+}
+
+function _detachNodeStream(
+  stream: StreamReaderLike,
+  res: OpenAiResponse,
+  handlers: {
+    onData: (c: unknown) => void;
+    onEnd: () => void;
+    onError: (e: unknown) => void;
+    onAborted: () => void;
+    onClose: () => void;
+    onResClose: () => void;
+  }
+): void {
+  if (typeof stream.removeListener === 'function') {
+    stream.removeListener('data', handlers.onData);
+    stream.removeListener('end', handlers.onEnd);
+    stream.removeListener('error', handlers.onError);
+    stream.removeListener('aborted', handlers.onAborted);
+    stream.removeListener('close', handlers.onClose);
+  }
+  if (typeof res.removeListener === 'function') {
+    res.removeListener('close', handlers.onResClose);
+  }
+}
+
+function _pipeNodeStreamToResponse(stream: StreamReaderLike, res: OpenAiResponse): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const decoder = new TextDecoder();
+    let buffer = '';
+    const state = { sawDone: false };
+    let settled = false;
+    let endedCleanly = false;
+    let clientClosed = false;
+
+    const finish = (err: Error | null = null): void => {
+      if (settled) return;
+      settled = true;
+      _detachNodeStream(stream, res, handlers);
+      if (err && !clientClosed && !res.writableEnded) {
+        reject(err);
+        return;
+      }
+      resolve();
+    };
+
+    const onData = (chunk: unknown): void => {
+      if (settled || clientClosed || res.writableEnded) return;
+      if (typeof chunk === 'string') buffer += chunk;
+      else if (chunk instanceof Uint8Array) buffer += decoder.decode(chunk, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const line of lines) _writeStreamLine(line, res, state);
+    };
+
+    const onEnd = (): void => {
+      if (settled) return;
+      endedCleanly = true;
+      buffer += decoder.decode();
+      if (buffer && buffer.trim()) {
+        for (const line of buffer.split('\n')) _writeStreamLine(line, res, state);
+      }
+      buffer = '';
+      if (!state.sawDone && !res.writableEnded) res.write('data: [DONE]\n\n');
+      if (!res.writableEnded) res.end();
+      finish(null);
+    };
+
+    const onError = (err: unknown): void => finish(err instanceof Error ? err : new Error(String(err || 'Upstream stream error')));
+    const onAborted = (): void => finish(new Error('Upstream stream aborted'));
+    const onClose = (): void => (endedCleanly || stream.complete === true ? onEnd() : finish(new Error('Upstream stream closed unexpectedly')));
+    const onResClose = (): void => {
+      if (res.writableEnded) return;
+      clientClosed = true;
+      if (typeof stream.destroy === 'function') stream.destroy();
+      finish(null);
+    };
+    const handlers = { onData, onEnd, onError, onAborted, onClose, onResClose };
+
+    if (typeof res.on === 'function') res.on('close', onResClose);
+    if (typeof stream.on === 'function') {
+      stream.on('data', onData);
+      stream.on('end', onEnd);
+      stream.on('error', onError);
+      stream.on('aborted', onAborted);
+      stream.on('close', onClose);
+    }
+  });
+}
+
+async function _pipeReaderToResponse(reader: StreamReaderLike, res: OpenAiResponse): Promise<void> {
+  if (reader && typeof reader.on === 'function') {
+    await _pipeNodeStreamToResponse(reader, res);
+    return;
+  }
+  if (reader && typeof reader.getReader === 'function') {
+    await _pipeWebReaderToResponse(reader.getReader(), res);
+    return;
+  }
+  if (reader && typeof reader.read === 'function') {
+    await _pipeWebReaderToResponse(reader as { read(): unknown }, res);
+    return;
+  }
+  throw new Error('Unsupported upstream stream type');
 }
 
 /**
@@ -222,51 +347,87 @@ function buildStreamRequestBody(
   return reqBody;
 }
 
-function streamOpenAiDirect(
+async function streamOpenAiDirect(
   ctx: OpenAiHandlerContext,
   _req: ReadableRequestLike,
   res: OpenAiResponse,
   messages: OpenAiMessage[],
   ...rest: [string, unknown[] | null, unknown[], unknown]
-): void {
+): Promise<void> {
   const [_completionId, tools, _, streamOptions] = rest;
-  setupStreamResponse(res);
 
   const bridgeConfig = ctx.bridgeConfig || {};
   const { requestUrl, headers } = _resolveUpstreamTarget(bridgeConfig);
   const reqBody = buildStreamRequestBody(ctx, messages, tools, streamOptions);
 
   const abortController = new AbortController();
+  const onAbortClose = (): void => {
+    if (!res.writableEnded) {
+      abortController.abort();
+    }
+  };
   if (typeof res.on === 'function') {
-    res.on('close', () => {
-      if (!res.writableEnded) {
-        abortController.abort();
-      }
-    });
+    res.on('close', onAbortClose);
+  }
+  const reqAny = _req as ReadableRequestLike & {
+    on?(ev: string, fn: () => void): void;
+    removeListener?(ev: string, fn: () => void): void;
+  };
+  if (typeof reqAny.on === 'function') {
+    reqAny.on('aborted', onAbortClose);
   }
 
-  forwardWithRetry({
-    url: requestUrl,
-    headers,
-    body: JSON.stringify(reqBody),
-    res,
-    signal: abortController.signal,
-  })
-    .then(async (forwarded) => {
-      if (!forwarded.delivered) {
-        const msg = forwarded.error?.error?.message || 'Upstream request failed';
-        return _writeStreamError(res, msg, forwarded.error);
-      }
-      const resp = forwarded.response;
-      if (resp && resp.kind === 'response') {
-        await _pipeReaderToResponse(resp.body, res);
-      }
-    })
-    .catch((err: unknown) => {
-      const errObj = err as { name?: string; message?: string };
-      if (errObj && errObj.name === 'AbortError') return;
-      _writeStreamError(res, (errObj?.message || 'Stream error').substring(0, 4000));
+  try {
+    const forwarded = await forwardWithRetry({
+      url: requestUrl,
+      headers,
+      body: JSON.stringify(reqBody),
+      res,
+      signal: abortController.signal,
     });
+    if (abortController.signal.aborted || res.writableEnded) return;
+
+    if (!forwarded.delivered) {
+      const errBody = forwarded.error || { error: { message: 'Upstream request failed', type: 'upstream_error', final_status: 502 } };
+      const msg = errBody.error?.message || 'Upstream request failed';
+      if (!res.headersSent) {
+        sendJson(res, errBody.error?.final_status || 502, errBody);
+        return;
+      }
+      _writeStreamError(res, msg, errBody);
+      return;
+    }
+
+    const resp = forwarded.response;
+    const respBody: StreamReaderLike | null = resp && resp.kind === 'response' ? resp.body : null;
+    if (!respBody) {
+      if (!res.headersSent) {
+        sendJson(res, 502, { error: { message: 'Empty upstream response', type: 'upstream_error' } });
+        return;
+      }
+      _writeStreamError(res, 'Empty upstream response');
+      return;
+    }
+
+    if (!res.headersSent) setupStreamResponse(res);
+    await _pipeReaderToResponse(respBody, res);
+  } catch (err: unknown) {
+    const errObj = err as { name?: string; message?: string; statusCode?: number };
+    if ((errObj && errObj.name === 'AbortError') || abortController.signal.aborted) return;
+    const msg = (errObj?.message || 'Stream error').substring(0, 4000);
+    if (!res.headersSent) {
+      sendJson(res, errObj?.statusCode || 502, { error: { message: msg, type: 'upstream_error' } });
+      return;
+    }
+    _writeStreamError(res, msg);
+  } finally {
+    if (typeof res.removeListener === 'function') {
+      res.removeListener('close', onAbortClose);
+    }
+    if (typeof reqAny.removeListener === 'function') {
+      reqAny.removeListener('aborted', onAbortClose);
+    }
+  }
 }
 
 function _writeStreamError(res: OpenAiResponse, message: string, detail?: unknown): void {

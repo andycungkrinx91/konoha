@@ -99,7 +99,7 @@ function saveTelegramConfig({
     const newTransport = transport && ['polling'].includes(transport) ? transport : existingTransport;
 
     const existingRawToken = typeof row?.bot_token === 'string' ? row.bot_token : '';
-    const isMaskedToken = typeof bot_token === 'string' && bot_token.includes('...');
+    const isMaskedToken = typeof bot_token === 'string' && (bot_token.includes('...') || bot_token === '***' || /^\*+$/.test(bot_token));
     const encryptedToken = bot_token !== undefined && !isMaskedToken
       ? vault.encryptSecret(asText(bot_token).trim())
       : (existingRawToken && !vault.isEncrypted(existingRawToken) ? vault.encryptSecret(existingRawToken) : existingRawToken);

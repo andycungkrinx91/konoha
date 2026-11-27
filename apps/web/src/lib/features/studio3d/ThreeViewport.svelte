@@ -5,6 +5,12 @@
   import ThrelteNinja2DStage from '#lib/shared/ui/ThrelteNinja2DStage.svelte';
   import ThreeViewportScene from './ThreeViewportScene.svelte';
   import {
+    probeClientRenderCapabilities,
+    resolveEffectiveClientProfile,
+    type ClientRenderCapabilities,
+    type ClientRenderMode
+  } from './renderCapabilities.ts';
+  import {
     CAMERA_ANGLE_PRESETS,
     STUDIO_LIGHT_PRESETS,
     type StudioCameraPresetId,
@@ -21,7 +27,8 @@
     vertexCount = 0,
     isWatertight = true,
     turnaroundMode = false,
-    initialMode = '3d' as ViewportDisplayMode
+    initialMode = '3d' as ViewportDisplayMode,
+    renderProfile = 'auto' as ClientRenderMode
   }: Record<string, any> = $props();
 
   let loading = $state(false);
@@ -38,6 +45,18 @@
   let anime2DMode = $state<AnimeMotionMode>('run');
   let resetSeq = $state(0);
   let mounted = $state(false);
+  let clientCaps = $state<ClientRenderCapabilities>({
+    webgl2: true,
+    webgl1: true,
+    tier: 'igpu',
+    rendererName: 'Detecting renderer',
+    vendorName: 'Browser',
+    recommendedMode: 'igpu',
+    dprCap: 1
+  });
+
+  const effectiveProfile = $derived(resolveEffectiveClientProfile(renderProfile, clientCaps));
+  const useCpuFallback = $derived(effectiveProfile.effectiveEngine === 'canvas-2d-cpu');
 
   const TURNAROUND_VIEWS = [
     { key: 'front', label: 'FRONT' },
@@ -56,6 +75,7 @@
   const show2D = $derived(displayMode === '2d' || displayMode === 'split');
 
   onMount(() => {
+    clientCaps = probeClientRenderCapabilities();
     mounted = true;
     if (initialMode === 'split' || initialMode === '2d' || initialMode === '3d') {
       displayMode = initialMode;
@@ -185,8 +205,43 @@
   <div class="relative flex-1 min-h-0 grid {displayMode === 'split' ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1'}">
     {#if show3D}
       <div class="relative w-full h-full min-h-[240px] cursor-grab active:cursor-grabbing {displayMode === 'split' ? 'border-b lg:border-b-0 lg:border-r border-slate-800' : ''}">
-        {#if mounted}
-          <Canvas>
+        {#if mounted && useCpuFallback}
+          <div
+            class="w-full h-full flex flex-col items-center justify-center gap-3 p-6 text-center bg-slate-950 text-slate-200"
+            data-testid="viewport-cpu-fallback"
+          >
+            <img
+              src={selectedAnimeNinja.frontSrc}
+              alt="{selectedAnimeNinja.name} software preview"
+              class="h-32 w-auto object-contain"
+              width="128"
+              height="128"
+            />
+            <div class="space-y-1 max-w-md">
+              <p class="text-xs font-bold uppercase tracking-wider text-amber-300">
+                {effectiveProfile.label}
+              </p>
+              <p class="text-xs text-slate-300 leading-relaxed">
+                {effectiveProfile.reason}
+              </p>
+              {#if glbUrl}
+                <p class="text-[11px] font-mono text-slate-400">
+                  Mesh ready: {(triangleCount || 0).toLocaleString()} triangles, {(vertexCount || 0).toLocaleString()} vertices
+                </p>
+              {/if}
+            </div>
+            {#if glbUrl}
+              <a
+                href={glbUrl}
+                download
+                class="px-3 py-1.5 rounded-[5px] text-xs font-bold bg-slate-800 text-white border border-slate-600 hover:bg-slate-700"
+              >
+                Download GLB Mesh
+              </a>
+            {/if}
+          </div>
+        {:else if mounted}
+          <Canvas dpr={effectiveProfile.dpr}>
             <ThreeViewportScene
               {glbUrl}
               {liveKey}

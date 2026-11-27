@@ -33,11 +33,17 @@ export type {
   ArtSourceKind,
   BeatAction,
   CameraMove,
+  CameraRailEasing,
+  CameraRailKeyframe,
+  CameraRailSpec,
   FighterArtResolution,
   FighterPalette,
   FighterSpecV4,
   FighterSpecies,
   StageLight,
+  ThrelteLightingPreset,
+  ThrelteRenderMode,
+  ThrelteStageSpec,
   WeaponKind
 } from './schema.js';
 

@@ -8,6 +8,15 @@
   import RefinePanel from './RefinePanel.svelte';
   import SynthesisModal from './SynthesisModal.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
+  import type { ClientRenderMode } from './renderCapabilities.ts';
+
+  let {
+    preferredComputeMode = null as ClientRenderMode | null,
+    renderProfile = 'auto' as ClientRenderMode
+  }: {
+    preferredComputeMode?: ClientRenderMode | null;
+    renderProfile?: ClientRenderMode;
+  } = $props();
 
   // Telemetry State
   let telemetryPeriod = $state('today'); // 'today' | '24h' | '7d' | '30d' | '60d' | 'all'
@@ -82,10 +91,17 @@
   let qualityLevels = $state([]);
 
   const COMPUTE_MODE_LABELS = {
-    auto: 'Auto (Detect GPU or Fallback to CPU)',
-    gpu: 'Force GPU (Automatic CPU Fallback if absent)',
-    cpu: 'Force CPU Engine'
+    auto: 'Auto (GPU, iGPU, or CPU Fallback)',
+    gpu: 'Discrete GPU (Automatic CPU Fallback)',
+    igpu: 'Integrated GPU (iGPU Low-Power + CPU Fallback)',
+    cpu: 'CPU Software Engine'
   };
+
+  $effect(() => {
+    if (preferredComputeMode && ['auto', 'gpu', 'igpu', 'cpu'].includes(preferredComputeMode)) {
+      requestedComputeMode = preferredComputeMode;
+    }
+  });
 
   const PROFILE_LABELS = {
     production_pbr: 'Production PBR (Dielectric + Metallic + Micro-Bevel)',
@@ -546,6 +562,7 @@
       {isWatertight}
       turnaroundMode={turnaroundRequested}
       initialMode="split"
+      {renderProfile}
     />
   </section>
 

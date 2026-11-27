@@ -110,51 +110,60 @@ function streamRawAnthropicResponse(
     sendUsageUnavailable(res, true);
     return;
   }
+  _writeAnthropicStreamBody(res, responseText, msgId, model, wireUsage, raw.toolCalls);
+}
+
+function _writeAnthropicStreamBody(
+  res: GatewayAdapterResponse,
+  responseText: string,
+  msgId: string,
+  model: string,
+  wireUsage: Record<string, number>,
+  toolCalls?: RawToolCall[] | null
+): void {
   ensureAnthropicStreamHeaders(res);
   writeAnthropicEvent(res, 'message_start', {
     type: 'message_start',
     message: anthropicFormat.buildAnthropicMessage(msgId, model, wireUsage)
   });
-  if (raw.toolCalls && raw.toolCalls.length > 0) {
-    for (let i = 0; i < raw.toolCalls.length; i++) {
-      const tc = raw.toolCalls[i];
+  let blockIndex = 0;
+  const hasTools = Boolean(toolCalls && toolCalls.length > 0);
+  if (hasTools && toolCalls) {
+    for (const tc of toolCalls) {
       writeAnthropicEvent(res, 'content_block_start', {
         type: 'content_block_start',
-        index: i,
+        index: blockIndex,
         content_block: { type: 'tool_use', id: tc.id, name: tc.function?.name, input: {} }
       });
       writeAnthropicEvent(res, 'content_block_delta', {
         type: 'content_block_delta',
-        index: i,
+        index: blockIndex,
         delta: { type: 'input_json_delta', partial_json: tc.function?.arguments || '{}' }
       });
-      writeAnthropicEvent(res, 'content_block_stop', { type: 'content_block_stop', index: i });
+      writeAnthropicEvent(res, 'content_block_stop', { type: 'content_block_stop', index: blockIndex });
+      blockIndex += 1;
     }
-    writeAnthropicEvent(res, 'message_delta', {
-      type: 'message_delta',
-      delta: { stop_reason: 'tool_use', stop_sequence: null },
-      usage: wireUsage
-    });
-  } else {
+  }
+  if (responseText || !hasTools) {
     writeAnthropicEvent(res, 'content_block_start', {
       type: 'content_block_start',
-      index: 0,
+      index: blockIndex,
       content_block: { type: 'text', text: '' }
     });
     if (responseText) {
       writeAnthropicEvent(res, 'content_block_delta', {
         type: 'content_block_delta',
-        index: 0,
+        index: blockIndex,
         delta: { type: 'text_delta', text: responseText }
       });
     }
-    writeAnthropicEvent(res, 'content_block_stop', { type: 'content_block_stop', index: 0 });
-    writeAnthropicEvent(res, 'message_delta', {
-      type: 'message_delta',
-      delta: { stop_reason: 'end_turn', stop_sequence: null },
-      usage: wireUsage
-    });
+    writeAnthropicEvent(res, 'content_block_stop', { type: 'content_block_stop', index: blockIndex });
   }
+  writeAnthropicEvent(res, 'message_delta', {
+    type: 'message_delta',
+    delta: { stop_reason: hasTools ? 'tool_use' : 'end_turn', stop_sequence: null },
+    usage: wireUsage
+  });
   writeAnthropicEvent(res, 'message_stop', { type: 'message_stop' });
   res.end();
 }
@@ -251,7 +260,14 @@ async function handleAnthropicMessages(
   req: AnthropicMessagesRequest,
   res: GatewayAdapterResponse
 ): Promise<unknown> {
-  const body = await utils.readBody(req);
+  let body: string;
+  try {
+    body = await utils.readBody(req);
+  } catch (readErr) {
+    const errObj = readErr as { statusCode?: number; message?: string };
+    const status = errObj?.statusCode === 413 ? 413 : 400;
+    return utils.sendJson(res, status, { type: 'error', error: { type: 'invalid_request_error', message: errObj?.message || 'Failed to read request body' } });
+  }
   let payload: AnthropicIncomingPayload;
   try {
     payload = JSON.parse(body) as AnthropicIncomingPayload;
@@ -264,8 +280,22 @@ async function handleAnthropicMessages(
   const resolved = models.resolveModel(payload.model);
   ctx.requestedModel = payload.model;
 
+  const now = Date.now();
+  if (now - ctx.lastResponseTimestamp < ctx.MIN_REQUEST_INTERVAL_MS) {
+    return utils.sendJson(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'Rate limited — please wait.' } });
+  }
+  if (ctx.chatRequestsInFlight >= ctx.MAX_CONCURRENT_REQUESTS) {
+    return utils.sendJson(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'Too many concurrent requests.' } });
+  }
+
   if (ctx.bridgeConfig?.provider === 'openai') {
-    return handleAnthropicToOpenAi(ctx, req, res, isStream, payload, msgId);
+    ctx.chatRequestsInFlight++;
+    try {
+      return await handleAnthropicToOpenAi(ctx, req, res, isStream, payload, msgId);
+    } finally {
+      ctx.chatRequestsInFlight--;
+      ctx.lastResponseTimestamp = Date.now();
+    }
   }
 
   utils.log(ctx, `📡 [Anthropic] Model: ${resolved.key} (enum=${resolved.value})`);
@@ -273,11 +303,6 @@ async function handleAnthropicMessages(
   if (!modelEnum) {
     const msg = `No raw model enum mapping for value ${resolved.value}.`;
     return utils.sendJson(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: msg } });
-  }
-
-  const now = Date.now();
-  if (now - ctx.lastResponseTimestamp < ctx.MIN_REQUEST_INTERVAL_MS) {
-    return utils.sendJson(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'Rate limited — please wait.' } });
   }
 
   let openAiMessages = anthropicFormat.anthropicMessagesToOpenAi(payload.system, payload.messages || []) as RawChatMessage[];
@@ -289,10 +314,6 @@ async function handleAnthropicMessages(
   openAiMessages = sanitized.messages;
   openAiTools = sanitized.tools;
 
-  if (ctx.chatRequestsInFlight >= ctx.MAX_CONCURRENT_REQUESTS) {
-    return utils.sendJson(res, 429, { type: 'error', error: { type: 'rate_limit_error', message: 'Too many concurrent requests.' } });
-  }
-
   ctx.chatRequestsInFlight++;
   utils.log(ctx, `📡 [Anthropic] Requests in flight: ${ctx.chatRequestsInFlight}`);
 
@@ -300,18 +321,37 @@ async function handleAnthropicMessages(
   let preStreamTimer: NodeJS.Timeout | null = null;
   let headersSentForStream = false;
 
+  const clearTimers = (): void => {
+    if (keepAliveTimer) { clearInterval(keepAliveTimer); keepAliveTimer = null; }
+    if (preStreamTimer) { clearTimeout(preStreamTimer); preStreamTimer = null; }
+  };
+
   const initiateStream = (): void => {
+    if (res.writableEnded) return;
     if (isStream && !headersSentForStream) {
       ensureAnthropicStreamHeaders(res);
       headersSentForStream = true;
     }
   };
 
+  const resWithEvents = res as GatewayAdapterResponse & {
+    on?(ev: string, fn: () => void): void;
+    removeListener?(ev: string, fn: () => void): void;
+  };
   if (isStream) {
+    if (typeof resWithEvents.on === 'function') {
+      resWithEvents.on('close', clearTimers);
+    }
     preStreamTimer = setTimeout(() => initiateStream(), 2000);
     keepAliveTimer = setInterval(() => {
+      if (res.writableEnded) {
+        clearTimers();
+        return;
+      }
       initiateStream();
-      writeAnthropicEvent(res, 'ping', { type: 'ping' });
+      if (!res.writableEnded) {
+        writeAnthropicEvent(res, 'ping', { type: 'ping' });
+      }
     }, 4500);
   }
 
@@ -334,6 +374,7 @@ async function handleAnthropicMessages(
     utils.log(ctx, `✅ [Anthropic] Raw inference succeeded (${responseText.length} chars)`);
     recordUsage(ctx, raw, isStream);
 
+    clearTimers();
     if (isStream) {
       initiateStream();
       streamRawAnthropicResponse(res, raw, responseText, msgId, resolved.key);
@@ -343,8 +384,10 @@ async function handleAnthropicMessages(
   } catch (err) {
     handleAnthropicError(ctx, err, res);
   } finally {
-    if (keepAliveTimer) clearInterval(keepAliveTimer);
-    if (preStreamTimer) clearTimeout(preStreamTimer);
+    clearTimers();
+    if (typeof resWithEvents.removeListener === 'function') {
+      resWithEvents.removeListener('close', clearTimers);
+    }
     ctx.chatRequestsInFlight--;
     ctx.lastResponseTimestamp = Date.now();
   }
@@ -370,32 +413,14 @@ function streamAnthropicToOpenAi(
   responseText: string,
   msgId: string,
   model: string,
-  usage: Record<string, number> | null
+  usage: Record<string, number> | null,
+  toolCalls?: RawToolCall[] | null
 ): void {
   if (!usage) {
     sendUsageUnavailable(res, true);
     return;
   }
-  ensureAnthropicStreamHeaders(res);
-
-  writeAnthropicEvent(res, 'message_start', {
-    type: 'message_start',
-    message: anthropicFormat.buildAnthropicMessage(msgId, model, usage)
-  });
-  writeAnthropicEvent(res, 'content_block_start', {
-    type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' }
-  });
-  writeAnthropicEvent(res, 'content_block_delta', {
-    type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: responseText }
-  });
-  writeAnthropicEvent(res, 'content_block_stop', { type: 'content_block_stop', index: 0 });
-  writeAnthropicEvent(res, 'message_delta', {
-    type: 'message_delta',
-    delta: { stop_reason: responseText ? 'end_turn' : 'tool_use', stop_sequence: null },
-    usage
-  });
-  writeAnthropicEvent(res, 'message_stop', { type: 'message_stop' });
-  res.end();
+  _writeAnthropicStreamBody(res, responseText, msgId, model, usage, toolCalls);
 }
 
 async function handleAnthropicToOpenAi(
@@ -425,7 +450,7 @@ async function handleAnthropicToOpenAi(
     const responseText = raw.content || '';
     recordUsage(ctx, raw, isStream);
     if (isStream) {
-      streamAnthropicToOpenAi(res, responseText, msgId, modelKey, usageWire(raw));
+      streamAnthropicToOpenAi(res, responseText, msgId, modelKey, usageWire(raw), raw.toolCalls);
     } else {
       sendNonStreamAnthropicResponse(res, raw, responseText, msgId, modelKey);
     }

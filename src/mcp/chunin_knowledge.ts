@@ -117,11 +117,12 @@ function isMissingTableError(err: unknown): boolean {
 function buildFtsQuery(topic: string): string {
   // FTS5 treats punctuation as syntax; quote each token so a topic containing a
   // hyphen or colon cannot become a syntax error.
-  const tokens = topic
+  const allTokens = topic
     .toLowerCase()
     .split(/[^\p{L}\p{N}]+/u)
-    .filter((token) => token.length > 2)
-    .slice(0, 12);
+    .filter((token) => token.length > 0);
+  const longTokens = allTokens.filter((token) => token.length > 2);
+  const tokens = (longTokens.length ? longTokens : allTokens).slice(0, 12);
   if (!tokens.length) return '""';
   return tokens.map((token) => `"${token}"`).join(' OR ');
 }
@@ -385,14 +386,28 @@ async function storeLearnings({
     // would call everything a duplicate. Mean-centering the candidate set first is
     // the standard remedy and restores separation (measured: unrelated pairs -0.46
     // to 0.41, identical text 1.0), which is what makes 0.90 a meaningful cut.
-    const allVectors = vectors ? [...existing.vectors, ...vectors.filter(Boolean)] : [];
+    const nonNullSurvivorVectors: Float32Array[] = [];
+    const survivorVectorIdx: Array<number | null> = [];
+    if (vectors) {
+      for (let i = 0; i < survivors.length; i++) {
+        const v = vectors[i];
+        if (v) {
+          survivorVectorIdx.push(existing.vectors.length + nonNullSurvivorVectors.length);
+          nonNullSurvivorVectors.push(v);
+        } else {
+          survivorVectorIdx.push(null);
+        }
+      }
+    }
+    const allVectors = vectors ? [...existing.vectors, ...nonNullSurvivorVectors] : [];
     const centered = allVectors.length > 1 ? centerVectors(allVectors) : allVectors;
     const existingCentered = centered.slice(0, existing.vectors.length);
 
     for (let i = 0; i < survivors.length; i++) {
       const vec = vectors ? vectors[i] : null;
-      if (vec && existingCentered.length) {
-        const candidate = centered[existing.vectors.length + i];
+      const centeredIdx = survivorVectorIdx[i];
+      if (vec && centeredIdx !== null && existingCentered.length) {
+        const candidate = centered[centeredIdx];
         const near = candidate && existingCentered.find((prev) => cosine(candidate, prev) >= semanticThreshold);
         if (near) {
           reasons.duplicate_semantic += 1;

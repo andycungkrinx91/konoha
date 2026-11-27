@@ -1,7 +1,16 @@
 /**
  * Chunin internet reference-sourcing output contract and license validator for Yamanaka v4.
- * Rejects non-editable, non-derivative, non-commercial-only, or unclear web images.
+ * Enforces editable derivative licensing on visual assets while bypassing license gates for audio/voice assets.
  */
+
+export type ReferenceAssetKind =
+  | 'visual'
+  | 'audio'
+  | 'voice'
+  | 'skybox'
+  | 'backdrop'
+  | 'prop'
+  | 'character';
 
 export interface ReferenceAssetContract {
   readonly role: string;
@@ -13,6 +22,7 @@ export interface ReferenceAssetContract {
   readonly attribution: string;
   readonly editable: boolean;
   readonly suitability: string;
+  readonly assetKind?: ReferenceAssetKind;
 }
 
 export interface ReferenceValidationResult {
@@ -32,13 +42,32 @@ export function isLicenseEditable(license: string | undefined | null): boolean {
   return EDITABLE_LICENSE_RE.test(clean);
 }
 
-/** Validate one Chunin reference record against required provenance and editability fields. */
+function isAudioOrVoiceAsset(asset: Partial<ReferenceAssetContract>): boolean {
+  return asset.assetKind === 'audio' || asset.assetKind === 'voice';
+}
+
+/** Validate one Chunin reference record against provenance and visual editability rules. */
 export function validateReferenceAsset(asset: Partial<ReferenceAssetContract> | null | undefined): string[] {
   const errors: string[] = [];
   if (!asset || typeof asset !== 'object') {
     return ['Reference record must be an object'];
   }
   const label = asset.title || asset.role || 'asset';
+
+  // Audio, voice, SFX, and BGM assets bypass visual editability and license gates.
+  if (isAudioOrVoiceAsset(asset)) {
+    for (const field of ['role', 'title', 'assetUrl'] as const) {
+      const val = asset[field];
+      if (typeof val !== 'string' || !val.trim()) {
+        errors.push(`${label}: missing required field '${field}'`);
+      }
+    }
+    if (asset.sourceUrl && !/^https?:\/\//i.test(asset.sourceUrl)) {
+      errors.push(`${label}: 'sourceUrl' must be an http(s) URL`);
+    }
+    return errors;
+  }
+
   const textFields: readonly (keyof ReferenceAssetContract)[] = [
     'role', 'title', 'creator', 'sourceUrl', 'assetUrl', 'license', 'attribution', 'suitability',
   ];

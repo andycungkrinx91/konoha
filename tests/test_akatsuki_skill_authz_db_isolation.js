@@ -222,9 +222,21 @@ runTest('C15 tool dispatch denies get_skill for a non-akatsuki agent', () => {
   assert.ok(!raw.includes(SECRET_MARKER));
 });
 
-runTest('C16 tool dispatch serves red skills to @akatsuki', () => {
-  const raw = toolDispatch.executeToolSync('get_skill', { name: RED_SKILL, agent: 'akatsuki' });
-  assert.ok(!raw.includes('SKILL_AUTHORIZATION_DENIED'), 'akatsuki must be allowed');
+runTest('C16 tool dispatch serves red skills to authenticated @akatsuki and rejects unauthenticated self-elevation', () => {
+  const prevDispatchAgent = process.env.KONOHA_DISPATCH_AGENT;
+  try {
+    delete process.env.KONOHA_DISPATCH_AGENT;
+    const unauthenticated = toolDispatch.executeToolSync('get_skill', { name: RED_SKILL, agent: 'akatsuki' });
+    assert.strictEqual(JSON.parse(unauthenticated).code, 'SKILL_AUTHORIZATION_DENIED', 'unauthenticated caller must not self-elevate to @akatsuki via args');
+    assert.ok(!unauthenticated.includes(SECRET_MARKER), 'unauthenticated caller must never see red skill body');
+
+    process.env.KONOHA_DISPATCH_AGENT = 'akatsuki';
+    const raw = toolDispatch.executeToolSync('get_skill', { name: RED_SKILL, agent: 'akatsuki' });
+    assert.ok(!raw.includes('SKILL_AUTHORIZATION_DENIED'), 'authenticated @akatsuki must be allowed');
+  } finally {
+    if (prevDispatchAgent === undefined) delete process.env.KONOHA_DISPATCH_AGENT;
+    else process.env.KONOHA_DISPATCH_AGENT = prevDispatchAgent;
+  }
 });
 
 runTest('C17 delegation spawn denies red skills for a non-akatsuki target', () => {

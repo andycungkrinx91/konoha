@@ -542,7 +542,7 @@ function evaluatePurgeReason(name: string, src: string): string | null {
   if (name.endsWith('.vsix') || name === 'hook-wrapper') return 'misplaced or deprecated artifact';
   if (name === 'cli.js') return 'obsolete root cli.js (canonical in bin/cli.js)';
   if (name.endsWith('.js')) {
-    const isKnown = (name === 'server.js' || name === 'file_tools_launcher.js');
+    const isKnown = (name === 'server.js' || name === 'file_tools_launcher.js' || name === 'workflow_reminder.js');
     if (!isKnown && !fs.existsSync(path.join(src, name))) {
       return 'orphaned module (not in src/)';
     }
@@ -651,7 +651,7 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   cleanTmpScratchEntries(path.join(target, 'tmp'), result);
 
   const preserveDirs = new Set(['transformers_cache', 'node_modules', 'vendor', 'searxng', 'assets', 'apps', 'bin', 'bridge', 'code_intel', 'file_tools', 'mcp', 'mcp_clients', 'migrations', 'queue', 'src', '.agents', 'tmp', 'workflow', 'patches', 'docs']);
-  const preserveFiles = new Set(['konoha.db', 'konoha.db-wal', 'konoha.db-shm', 'package.json', 'pnpm-lock.yaml', 'web_token', 'bridges.json', 'konoha-bridge.json', '.python_cmd', '.node_exec_path', '.deploy-fingerprint', '.gitignore']);
+  const preserveFiles = new Set(['konoha.db', 'konoha.db-wal', 'konoha.db-shm', 'package.json', 'pnpm-lock.yaml', 'web_token', 'bridges.json', 'konoha-bridge.json', 'workflow_reminder.js', '.python_cmd', '.node_exec_path', '.deploy-fingerprint', '.gitignore']);
 
   let entries: fs.Dirent[] = [];
   try {

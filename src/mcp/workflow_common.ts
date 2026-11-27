@@ -164,6 +164,20 @@ export function loadWorkflowStatus(taskDir: string): WorkflowStatusRecord {
   };
 }
 
+export function resolveWorkflowNodeStatus(
+  taskDir: string,
+  stateStatus: unknown,
+  fallback: Record<string, unknown> = {}
+): Record<string, unknown> {
+  if (taskDir && fs.existsSync(path.join(taskDir, 'status.json'))) {
+    return loadWorkflowStatus(taskDir) as Record<string, unknown>;
+  }
+  if (stateStatus && typeof stateStatus === 'object') {
+    return stateStatus as Record<string, unknown>;
+  }
+  return taskDir ? (loadWorkflowStatus(taskDir) as Record<string, unknown>) : fallback;
+}
+
 export function saveWorkflowStatus(taskDir: string, status: unknown): void {
   const statusPath = path.join(path.resolve(taskDir), 'status.json');
   if (fs.existsSync(statusPath) && fs.lstatSync(statusPath).isSymbolicLink()) {

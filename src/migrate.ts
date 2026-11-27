@@ -471,7 +471,9 @@ async function _runMigration(options: MigrationOptions = {}): Promise<Record<str
   if (effectiveTemplateDir && (!options.skillsDir || path.resolve(options.skillsDir) === path.resolve(globalSkillsDir))) {
     try {
       (require('./deploy_utils') as DeployUtilsMod).copySkillsDirFast(effectiveTemplateDir, globalSkillsDir);
-    } catch (_) { /* best-effort sync */ }
+    } catch (err) {
+      require('./swallowed_error').swallow(err, 'migrate:copySkillsDirFast');
+    }
   }
 
   const detectedSkillsDirs = _resolveDetectedSkillsDirs(options, globalSkillsDir);

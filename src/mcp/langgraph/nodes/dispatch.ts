@@ -1,7 +1,7 @@
 'use strict';
 
 const fs = require('fs');
-const { loadWorkflowStatus, saveWorkflowStatus } = require('../../workflow_common');
+const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
 const { _dispatchExecutePhase, _dispatchDocumentPhase } = require('../../workflow_runner');
 const { finalizeNodeResult } = require('../budget');
 const { getActiveClient, getWorkspaceRoot } = require('../../runtime_state');
@@ -22,7 +22,7 @@ interface DispatchState {
 async function dispatchNode(state: DispatchState): Promise<unknown> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
-  const status = loadWorkflowStatus(taskDir) || state.status || { tasks: state.todos || [] };
+  const status = resolveWorkflowNodeStatus(taskDir, state.status, { tasks: state.todos || [] });
 
   let dispatchResult = null;
   const targetPhase = status.phase || 'execute';
@@ -35,7 +35,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
 
   if (!dispatchResult) {
     const nextPhase = status.phase || 'review';
-    saveWorkflowStatus(taskDir, status);
+    if (taskDir) saveWorkflowStatus(taskDir, status);
     const payload = {
       status,
       phase: nextPhase,

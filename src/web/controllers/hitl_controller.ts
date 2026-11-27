@@ -145,10 +145,15 @@ async function readBody(
   });
 }
 
-function resolveTaskDir(candidate: unknown): string | null {
+function resolveTaskDirPath(candidate: unknown): string | null {
   const raw = String(candidate || '').trim();
   if (!raw) return null;
-  const resolved = path.resolve(raw);
+  return path.resolve(raw);
+}
+
+function resolveTaskDir(candidate: unknown): string | null {
+  const resolved = resolveTaskDirPath(candidate);
+  if (!resolved) return null;
   // A verdict endpoint that accepts any path is a way to make the server read
   // arbitrary workflow state; only directories that actually hold a status file
   // are gates.
@@ -201,12 +206,14 @@ async function handleHitlRoutes(
 ): Promise<boolean> {
   const { parsedUrl, pathname, method } = route;
   if (pathname === '/api/v1/hitl/picker' && method === 'GET') {
-    const taskDir = resolveTaskDir(parsedUrl.searchParams.get('task_dir'));
-    if (!taskDir) { sendJson(res, 404, { error: 'No pending gate for that task directory.' }); return true; }
-    if (!verifyTaskDirSignature(taskDir, parsedUrl.searchParams.get('sig'), _gateSecrets(ctx))) {
+    const candidateDir = resolveTaskDirPath(parsedUrl.searchParams.get('task_dir'));
+    if (!candidateDir) { sendJson(res, 404, { error: 'No pending gate for that task directory.' }); return true; }
+    if (!verifyTaskDirSignature(candidateDir, parsedUrl.searchParams.get('sig'), _gateSecrets(ctx))) {
       sendJson(res, 403, { error: 'Forbidden: the picker link is missing or has a stale signature.' });
       return true;
     }
+    const taskDir = resolveTaskDir(candidateDir);
+    if (!taskDir) { sendJson(res, 404, { error: 'No pending gate for that task directory.' }); return true; }
     const status = _statusFor(taskDir);
     const prompt = status ? _pendingPrompt(status, taskDir) : null;
     if (!prompt) { sendJson(res, 409, { error: 'That task has no pending HITL gate.' }); return true; }
@@ -222,14 +229,19 @@ async function handleHitlRoutes(
       sendSafeError(res, err, 'hitl#readBody');
       return true;
     }
-    // null means the streaming byte cap fired; the 413 is already written.
-    if (!body) return true;
-    const taskDir = resolveTaskDir(body.task_dir);
-    if (!taskDir) { sendJson(res, 400, { error: 'task_dir must name a task holding a pending gate.' }); return true; }
-    if (!verifyTaskDirSignature(taskDir, body.sig, _gateSecrets(ctx))) {
+    // null when the streaming byte cap already sent 413; reject non-object JSON literals cleanly.
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      if (!res.writableEnded) sendJson(res, 400, { error: 'JSON object body is required.' });
+      return true;
+    }
+    const candidateDir = resolveTaskDirPath(body.task_dir);
+    if (!candidateDir) { sendJson(res, 400, { error: 'task_dir must name a task holding a pending gate.' }); return true; }
+    if (!verifyTaskDirSignature(candidateDir, body.sig, _gateSecrets(ctx))) {
       sendJson(res, 403, { error: 'Forbidden: this verdict was not submitted from a signed picker page.' });
       return true;
     }
+    const taskDir = resolveTaskDir(candidateDir);
+    if (!taskDir) { sendJson(res, 400, { error: 'task_dir must name a task holding a pending gate.' }); return true; }
     const choice = parseGateChoice(body.choice, body.refinement);
     if (!choice) { sendJson(res, 400, { error: 'choice is required; submit one of the rendered option labels.' }); return true; }
 

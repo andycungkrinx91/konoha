@@ -402,7 +402,8 @@ function _stripKonohaFromJsonObject(obj: Record<string, unknown>): void {
 
 function _removeKonohaFromToml(absPath: string, record: { owned_sections?: string[] } | undefined) {
   const raw = fs.readFileSync(absPath, 'utf8');
-  const owned = new Set((record && record.owned_sections) || ['mcp_servers.konoha', 'mcp_servers.semble']);
+  const rawOwned = (record && record.owned_sections) || ['mcp_servers.konoha', 'mcp_servers.aislop', 'mcp_servers.semble'];
+  const owned = new Set(rawOwned.map((s) => String(s || '').trim().replace(/^\[|\]$/g, '').trim()));
   const lines = raw.split(/\r?\n/);
   const kept: string[] = [];
   let skipping = false;
@@ -410,7 +411,14 @@ function _removeKonohaFromToml(absPath: string, record: { owned_sections?: strin
     const m = line.trim().match(/^\[([^\]]+)\]$/);
     if (m) {
       const sec = m[1].trim();
-      skipping = owned.has(sec) || sec === 'mcp_servers.konoha' || sec === 'mcp_servers.semble';
+      skipping =
+        owned.has(sec) ||
+        sec === 'mcp_servers.konoha' ||
+        sec === 'mcp_servers.aislop' ||
+        sec === 'mcp_servers.semble' ||
+        sec.startsWith('mcp_servers.konoha.') ||
+        sec.startsWith('mcp_servers.aislop.') ||
+        sec.startsWith('mcp_servers.semble.');
     }
     if (!skipping) kept.push(line);
   }

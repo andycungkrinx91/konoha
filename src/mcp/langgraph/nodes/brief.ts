@@ -29,7 +29,7 @@ export interface BriefNodeState {
 
 export async function briefNode(state: BriefNodeState): Promise<Record<string, unknown>> {
   const taskDir = state.taskDir || '';
-  const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const status: Record<string, unknown> = workflowCommon.resolveWorkflowNodeStatus(taskDir, state.status, {});
 
   const planText = typeof state.plan === 'string'
     ? state.plan

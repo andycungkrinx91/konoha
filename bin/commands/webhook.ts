@@ -62,7 +62,8 @@ async function cmdWebhook(args: string[] = []): Promise<void> {
     const url = subArgs[1];
     if (!name || !url) {
       error('Usage: konoha webhook add <name> <url> [--auth <type>] [--token <key>] [--header <custom_header>]');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
 
     let authType = 'none';
@@ -91,7 +92,7 @@ async function cmdWebhook(args: string[] = []): Promise<void> {
       info(`Name: ${created.name} | URL: ${created.url} | Auth: ${created.auth_type}`);
     } catch (err) {
       error(`Failed to create webhook: ${errorMessage(err)}`);
-      process.exit(1);
+      process.exitCode = 1;
     }
     return;
   }
@@ -100,12 +101,14 @@ async function cmdWebhook(args: string[] = []): Promise<void> {
     const id = subArgs[0];
     if (!id) {
       error('Usage: konoha webhook test <id>');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     const target = wm.getWebhook(id);
     if (!target) {
       error(`Webhook not found: ${id}`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     info(`Dispatching test payload to ${target.name} (${target.url})...`);
     const res = await wm.sendWebhookPayload(target, {
@@ -117,6 +120,7 @@ async function cmdWebhook(args: string[] = []): Promise<void> {
       success(`Test delivery succeeded! Status: HTTP ${res.status}`);
     } else {
       error(`Test delivery failed: ${res.error || `HTTP ${res.status}`}`);
+      process.exitCode = 1;
     }
     return;
   }
@@ -125,13 +129,15 @@ async function cmdWebhook(args: string[] = []): Promise<void> {
     const id = subArgs[0];
     if (!id) {
       error('Usage: konoha webhook delete <id>');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     const deleted = wm.deleteWebhook(id);
     if (deleted) {
       success(`Webhook ${id} removed.`);
     } else {
       error(`Webhook not found: ${id}`);
+      process.exitCode = 1;
     }
     return;
   }
@@ -140,18 +146,21 @@ async function cmdWebhook(args: string[] = []): Promise<void> {
     const id = subArgs[0];
     if (!id) {
       error(`Usage: konoha webhook ${sub} <id>`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     try {
       const updated = wm.updateWebhook(id, { enabled: sub === 'enable' ? 1 : 0 });
       success(`Webhook ${id} is now ${updated.enabled ? 'ENABLED' : 'DISABLED'}.`);
     } catch (err) {
       error(errorMessage(err));
+      process.exitCode = 1;
     }
     return;
   }
 
   error(`Unknown webhook command: ${sub}. Run "konoha webhook help" for usage.`);
+  process.exitCode = 1;
 }
 
 export { cmdWebhook };

@@ -1,192 +1,190 @@
 /**
- * Headless 3D Asset Preview Renderer using Playwright and Three.js r187.
- * Renders high-fidelity preview PNGs of exported GLB models at the requested
- * output size (default 512x512, portrait/landscape supported).
+ * Headless 3D Asset Preview Renderer using Playwright and the declarative Threlte `/3d/preview` route.
+ * Renders preview PNGs of exported GLB models at the requested output size without raw Three.js renderers.
  */
 
-// `window` is the browser global inside Playwright's page callbacks, not Node's.
+import * as fs from 'fs';
+import * as http from 'http';
+import * as path from 'path';
+import { resolveStageCompute } from './compute_selector';
+import {
+  GPU_CHROMIUM_ARGS,
+  IGPU_CHROMIUM_ARGS,
+  SWIFTSHADER_CHROMIUM_ARGS,
+  captureCanvasPng,
+  closeEpisodeResources,
+  ensurePlaywrightBrowsersPath,
+  isLocalhostRouteUrl,
+  loadOptionalSvelteKitHandler,
+  probePageWebgl,
+  resolveChromeExecutable,
+  resolveEffectiveWebUiDir,
+  startSvelteKitLoopbackServer,
+  validatePngHeader,
+  type PlaywrightBrowserLike,
+  type PlaywrightLike
+} from './threlte_video_server';
+import { swallow } from '../../swallowed_error';
+
 declare const window: {
   __READY__?: unknown;
   __ERROR__?: unknown;
 };
 
-import * as http from 'http';
-import * as fs from 'fs';
-import * as path from 'path';
+const PREVIEW_CANVAS_SELECTORS: readonly string[] = Object.freeze([
+  '[data-testid="threlte-glb-preview-stage"] canvas',
+  'canvas'
+]);
 
-const GPU_CHROMIUM_ARGS = ['--enable-gpu', '--use-gl=egl', '--enable-webgl', '--ignore-gpu-blocklist', '--no-sandbox'];
-const SWIFTSHADER_CHROMIUM_ARGS = ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--no-sandbox'];
-
-function validatePngHeader(buffer: Buffer): boolean {
-  if (!buffer || buffer.length < 8) return false;
-  return buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+export interface PreviewRenderOptions {
+  width?: unknown;
+  height?: unknown;
+  timeoutMs?: unknown;
+  computeMode?: unknown;
+  preferredBackend?: unknown;
+  hardwareOverrides?: Record<string, unknown>;
+  webUiDir?: string;
+  previewUrl?: string;
+  chromePath?: string;
+  playwright?: PlaywrightLike;
+  [key: string]: unknown;
 }
 
-function resolvePreviewSize(options: Record<string, unknown>): Record<string, number> {
+export interface PreviewRenderResult {
+  previewPath: string | null;
+  bytes?: number;
+  width?: number;
+  height?: number;
+  error?: string;
+}
+
+function resolvePreviewSize(options: Record<string, unknown> = {}): { width: number; height: number } {
   const width = Math.max(64, Math.min(8192, Math.round(Number(options.width) || 512)));
   const height = Math.max(64, Math.min(8192, Math.round(Number(options.height) || 512)));
   return { width, height };
 }
 
-function buildPreviewHtml(outWidth: number, outHeight: number, aspect: number): string {
-  return `<!DOCTYPE html>
-<html>
-<head>
-<style>body { margin:0; background:#eef2f7; overflow:hidden; }</style>
-<script type="importmap">
-{ "imports": { "three": "/three/build/three.module.js", "three/addons/": "/three/examples/jsm/" } }
-</script>
-</head>
-<body>
-<canvas id="c" width="${outWidth}" height="${outHeight}" style="width:${outWidth}px;height:${outHeight}px;"></canvas>
-<script type="module">
-import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-
-const canvas = document.getElementById('c');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setSize(${outWidth}, ${outHeight});
-renderer.setClearColor(0xeef2f7, 1.0);
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.0;
-
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, ${aspect}, 0.1, 100);
-camera.position.set(2.5, 2.0, 3.2);
-camera.lookAt(0, 0.5, 0);
-
-const pmrem = new THREE.PMREMGenerator(renderer);
-scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-if ('environmentIntensity' in scene) scene.environmentIntensity = 0.5;
-
-scene.add(new THREE.HemisphereLight(0xffffff, 0xd7dde5, 0.45));
-const dir1 = new THREE.DirectionalLight(0xffffff, 2.4);
-dir1.position.set(4, 8, 6);
-scene.add(dir1);
-
-const dir2 = new THREE.DirectionalLight(0xffffff, 0.6);
-dir2.position.set(-5, 4, -5);
-scene.add(dir2);
-const loader = new GLTFLoader();
-loader.load('/model.glb', (gltf) => {
-  scene.add(gltf.scene);
-  const box = new THREE.Box3().setFromObject(gltf.scene);
-  const center = box.getCenter(new THREE.Vector3());
-  const size = box.getSize(new THREE.Vector3());
-  const maxDim = Math.max(size.x, size.y, size.z) || 1;
-  const fitDistance = (maxDim / (2 * Math.tan((camera.fov * Math.PI) / 360))) * 1.35;
-  const viewDir = new THREE.Vector3(0.62, 0.48, 0.78).normalize();
-  camera.position.copy(center).addScaledVector(viewDir, fitDistance);
-  camera.near = Math.max(fitDistance / 200, 0.01);
-  camera.far = fitDistance * 20;
-  camera.updateProjectionMatrix();
-  camera.lookAt(center);
-  for (const light of [dir1, dir2]) {
-    light.position.copy(center).addScaledVector(
-      light.position.clone().sub(center).normalize(), maxDim * 3 + 2
-    );
-    light.target.position.copy(center);
-    if (!light.target.parent) scene.add(light.target);
-  }
-  renderer.render(scene, camera);
-  window.__READY__ = true;
-}, undefined, (e) => {
-  window.__ERROR__ = e.message;
-});
-</script>
-</body>
-</html>`;
+function resolvePreviewMode(options: PreviewRenderOptions): 'gpu' | 'igpu' | 'cpu' {
+  const requested = String(options.computeMode || '').trim().toLowerCase();
+  if (!requested || requested === 'cpu') return 'cpu';
+  const mode = resolveStageCompute(requested, options as Record<string, unknown>).effectiveMode;
+  return mode === 'gpu' ? 'gpu' : mode === 'igpu' ? 'igpu' : 'cpu';
 }
 
-function createPreviewServer(glbPath: string, threeDir: string, html: string): http.Server {
-  return http.createServer((req, res) => {
-    const url = req.url || '';
-    if (url === '/') {
-      res.writeHead(200, { 'Content-Type': 'text/html' });
-      res.end(html);
-      return;
-    }
-    if (url === '/model.glb') {
-      res.writeHead(200, { 'Content-Type': 'model/gltf-binary' });
-      res.end(fs.readFileSync(glbPath));
-      return;
-    }
-    if (url.startsWith('/three/')) {
-      const filePath = path.join(threeDir, url.slice('/three/'.length));
-      if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-        res.writeHead(200, { 'Content-Type': 'application/javascript' });
-        res.end(fs.readFileSync(filePath));
-        return;
-      }
-    }
-    res.writeHead(404);
-    res.end();
+async function capturePreviewWithArgs(
+  playwright: PlaywrightLike,
+  launchArgs: readonly string[],
+  opts: { previewUrl: string; outWidth: number; outHeight: number; timeoutMs: number; chromePath?: string }
+): Promise<Buffer> {
+  const executablePath = resolveChromeExecutable(opts.chromePath);
+  const browser: PlaywrightBrowserLike = await playwright.chromium.launch({
+    headless: true,
+    args: [...launchArgs],
+    ...(executablePath ? { executablePath } : {})
   });
-}
-
-async function captureWithChromium(chromium: any, launchArgs: readonly string[], opts: Record<string, unknown>): Promise<unknown> {
-  const { port, outWidth, outHeight, timeoutMs } = opts;
-  const inst = await chromium.launch({ headless: true, args: launchArgs });
   try {
-    const page = await inst.newPage({ viewport: { width: outWidth, height: outHeight } });
-    await page.goto(`http://127.0.0.1:${port}/`);
-    await page.waitForFunction(() => window.__READY__ || window.__ERROR__, { timeout: timeoutMs });
-    const error = await page.evaluate(() => window.__ERROR__);
-    if (error) {
-      throw new Error(`WebGL GLTFLoader client error: ${error}`);
+    const page = await browser.newPage({
+      viewport: { width: opts.outWidth, height: opts.outHeight },
+      deviceScaleFactor: 1
+    });
+    await page.route('**', (route) => (isLocalhostRouteUrl(route.request().url()) ? route.continue() : route.abort()));
+
+    const response = await page.goto(opts.previewUrl, { waitUntil: 'domcontentloaded', timeout: opts.timeoutMs });
+    if (response && response.status() >= 400) {
+      throw new Error(`Threlte /3d/preview route returned HTTP ${response.status()} at ${opts.previewUrl}`);
     }
-    return await page.locator('#c').screenshot();
+
+    const hasWebgl = await probePageWebgl(page);
+    if (!hasWebgl) {
+      throw new Error('Chromium WebGL/WebGL2 context initialization failed');
+    }
+
+    await page.waitForFunction(
+      () => window.__READY__ === true || Boolean(window.__ERROR__),
+      null,
+      { timeout: opts.timeoutMs }
+    );
+    const clientError = await page.evaluate(() => window.__ERROR__, null);
+    if (clientError) {
+      throw new Error(`Threlte /3d/preview GLB load error: ${String(clientError)}`);
+    }
+
+    return await captureCanvasPng(page, PREVIEW_CANVAS_SELECTORS);
   } finally {
-    try { await inst.close(); } catch (_) { /* best-effort fallback: ignored by design */ }
+    await closeEpisodeResources(browser, null);
   }
 }
 
-async function capturePreviewPng(chromium: any, wantGpu: boolean, opts: Record<string, unknown>): Promise<unknown> {
-  if (!wantGpu) {
-    return captureWithChromium(chromium, SWIFTSHADER_CHROMIUM_ARGS, opts);
+async function capturePreviewPng(
+  playwright: PlaywrightLike,
+  previewMode: 'gpu' | 'igpu' | 'cpu',
+  opts: { previewUrl: string; outWidth: number; outHeight: number; timeoutMs: number; chromePath?: string }
+): Promise<Buffer> {
+  if (previewMode === 'cpu') {
+    return capturePreviewWithArgs(playwright, SWIFTSHADER_CHROMIUM_ARGS, opts);
   }
+  const primaryArgs = previewMode === 'igpu' ? IGPU_CHROMIUM_ARGS : GPU_CHROMIUM_ARGS;
   try {
-    return await captureWithChromium(chromium, GPU_CHROMIUM_ARGS, opts);
-  } catch (_) {
-    return captureWithChromium(chromium, SWIFTSHADER_CHROMIUM_ARGS, opts);
+    return await capturePreviewWithArgs(playwright, primaryArgs, opts);
+  } catch (err) {
+    swallow(err, 'preview_renderer#gpuCaptureFallback');
+    return capturePreviewWithArgs(playwright, SWIFTSHADER_CHROMIUM_ARGS, opts);
   }
-}
-function closeServerSafe(server: http.Server | null | undefined): void {
-  if (!server) return;
-  try { server.close(); } catch (_) { /* best-effort fallback: ignored by design */ }
 }
 
 async function renderPreview(
   glbPath: string,
   outDir: string,
   name: string,
-  options: Record<string, unknown> = {}
-): Promise<Record<string, unknown> | null> {
-  const timeoutMs = options.timeoutMs || 10000;
-  const { width: outWidth, height: outHeight } = resolvePreviewSize(options);
-  const aspect = outWidth / outHeight;
-  const wantGpu = String(options.computeMode || '').toLowerCase() === 'gpu';
+  options: PreviewRenderOptions = {}
+): Promise<PreviewRenderResult> {
+  const timeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : 10000;
+  const { width: outWidth, height: outHeight } = resolvePreviewSize(options as Record<string, unknown>);
+  const previewMode = resolvePreviewMode(options);
+
   if (!glbPath || !fs.existsSync(glbPath)) {
     return { previewPath: null, error: 'GLB file does not exist' };
+  }
+  if (options.previewUrl && !isLocalhostRouteUrl(options.previewUrl)) {
+    return { previewPath: null, error: `Refusing non-localhost previewUrl: ${options.previewUrl}` };
   }
 
   let server: http.Server | null = null;
   try {
-    const { chromium } = require('playwright');
-    const threeDir = path.dirname(path.dirname(require.resolve('three')));
-    server = createPreviewServer(glbPath, threeDir, buildPreviewHtml(outWidth, outHeight, aspect));
-    await new Promise<void>((resolve) => {
-      (server as http.Server).listen(0, '127.0.0.1', () => resolve());
-    });
-    const address = (server as http.Server).address();
-    const port = typeof address === 'object' && address !== null ? address.port : 0;
-    const pngBuf = (await capturePreviewPng(chromium, wantGpu, {
-      port,
+    let previewUrl = options.previewUrl || '';
+    if (!previewUrl) {
+      const webUiDir = resolveEffectiveWebUiDir(options.webUiDir);
+      const skHandler = await loadOptionalSvelteKitHandler(webUiDir);
+      if (!skHandler) {
+        throw new Error(
+          `Threlte /3d/preview stage is unavailable (missing ${path.join(webUiDir, 'build', 'handler.js')}); run \`pnpm build:web\``
+        );
+      }
+      const glbBuffer = fs.readFileSync(glbPath);
+      const started = await startSvelteKitLoopbackServer({
+        webUiDir,
+        skHandler,
+        beforeRequest: (_req, res, pathname) => {
+          if (pathname !== '/model.glb') return false;
+          res.writeHead(200, { 'Content-Type': 'model/gltf-binary' });
+          res.end(glbBuffer);
+          return true;
+        }
+      });
+      server = started.server;
+      previewUrl = `${started.baseUrl}/3d/preview?glb=/model.glb`;
+    }
+
+    ensurePlaywrightBrowsersPath();
+    const playwright = options.playwright || (require('playwright') as PlaywrightLike);
+    const pngBuf = await capturePreviewPng(playwright, previewMode, {
+      previewUrl,
       outWidth,
       outHeight,
-      timeoutMs
-    })) as Buffer;
+      timeoutMs,
+      chromePath: options.chromePath
+    });
+
     if (!validatePngHeader(pngBuf)) {
       throw new Error('Screenshot did not produce valid PNG magic bytes');
     }
@@ -203,7 +201,7 @@ async function renderPreview(
     );
     return { previewPath: null, error: detail };
   } finally {
-    closeServerSafe(server);
+    await closeEpisodeResources(null, server);
   }
 }
 

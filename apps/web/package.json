@@ -13,7 +13,7 @@
     "start": "node build/index.js",
     "check": "svelte-kit sync && svelte-check --threshold error",
     "lint": "svelte-kit sync && svelte-check --threshold error",
-    "test:unit": "node tests/design_motion_and_structure.test.mjs && node tests/gate_review.test.mjs && node tests/village_activity.test.mjs && node tests/threlte_anime.test.mjs",
+    "test:unit": "node tests/design_motion_and_structure.test.mjs && node tests/gate_review.test.mjs && node tests/village_activity.test.mjs && node tests/threlte_anime.test.mjs && node tests/yamanaka_studio.test.mjs",
     "test:e2e": "KONOHA_BOOTSTRAP_PASSWORD=konohagakure playwright test"
   },
   "imports": {

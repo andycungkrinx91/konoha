@@ -433,22 +433,25 @@ function smokeTestKonohaFilesMcp(useLauncher = false) {
   ].join('\n');
 
   let run;
+  let usedLauncher = false;
   if (useLauncher) {
     const entry = deployUtils.buildKonohaFilesMcpEntry('execPath');
     if (entry) {
+      usedLauncher = true;
       run = spawnSync(entry.command, entry.args, {
         input, encoding: 'utf-8', timeout: 60000, env: cleanEnv, windowsHide: true
       });
     }
   }
-  if (!run || run.status !== 0) {
+  if (!usedLauncher && !run) {
     run = spawnSync(process.execPath, [FILE_TOOLS_MCP_PATH], {
       input, encoding: 'utf-8', timeout: 60000, env: cleanEnv
     });
   }
 
-  if (run.status !== 0) {
-    return { ok: false, error: (run.stderr || '').trim() || `exit code ${run.status}` };
+  if (!run || run.status !== 0) {
+    const errText = run ? ((run.stderr || '').trim() || run.error?.message || `exit code ${run.status}`) : 'smoke command failed';
+    return { ok: false, error: usedLauncher ? `launcher failed: ${errText}` : errText };
   }
 
   const tools = parseToolsFromSmokeStdout(run.stdout);

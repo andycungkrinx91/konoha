@@ -56,7 +56,8 @@ function loadBridges(): BridgeRecord[] {
   try {
     const dbBridges = require('../../src/db_bridges');
     return dbBridges.listBridges();
-  } catch (_) {
+  } catch (err) {
+    require('../../src/swallowed_error').swallow(err, 'cli_bridge:loadBridges');
     return [];
   }
 }
@@ -78,7 +79,8 @@ function saveBridgeSqlite(action: string, data: string | Record<string, unknown>
       return true;
     }
     return false;
-  } catch (_) {
+  } catch (err) {
+    require('../../src/swallowed_error').swallow(err, `cli_bridge:saveBridgeSqlite:${action}`);
     return false;
   }
 }
@@ -341,14 +343,15 @@ async function cmdBridgeModels() {
 
   const targets = await Promise.all(bridgeList.map((b: BridgeRecord) => fetchBridgeModels(b)));
 
-  const models: Array<{ id: string; owned_by?: string }> = [];
+  const models: Array<{ id: string; bridgeName: string; baseModel: string; owned_by?: string }> = [];
   for (let i = 0; i < targets.length; i++) {
     const bridge = bridgeList[i];
     const target = targets[i] as { data?: Array<{ id?: string; owned_by?: string }> } | null;
     if (!target || !Array.isArray(target.data)) continue;
     for (const m of target.data) {
-      const prefixedId = `${bridge.name}-${String(m.id)}`;
-      models.push({ id: prefixedId, owned_by: m.owned_by || bridge.name });
+      const baseModel = String(m.id);
+      const prefixedId = `${bridge.name}-${baseModel}`;
+      models.push({ id: prefixedId, bridgeName: bridge.name, baseModel, owned_by: m.owned_by || bridge.name });
     }
   }
 
@@ -359,16 +362,9 @@ async function cmdBridgeModels() {
 
   const rows = [];
   for (const m of models) {
-    const idx = m.id.indexOf('-');
-    let bridge = '-';
-    let baseModel = m.id;
-    if (idx !== -1) {
-      bridge = m.id.substring(0, idx);
-      baseModel = m.id.substring(idx + 1);
-    }
     rows.push([
-      bridge,
-      baseModel,
+      m.bridgeName || '-',
+      m.baseModel || m.id,
       m.id,
       m.owned_by || '-'
     ]);
@@ -442,20 +438,23 @@ async function cmdBridgeDelete(name: string): Promise<void> {
   if (!name) {
     error('Please specify a bridge name to delete.');
     log(`Usage: ${C.cyan}konoha bridge delete <bridge name>${C.reset}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const bridges = loadBridges();
   const index = bridges.findIndex(b => b.name === name);
   if (index === -1) {
     error(`Bridge "${name}" not found.`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const deleted = bridges.splice(index, 1)[0];
   if (!saveBridgeSqlite('delete', deleted.name)) {
     error(`Failed to delete bridge "${deleted.name}".`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   success(`Deleted bridge "${deleted.name}".`);
 }
@@ -464,14 +463,16 @@ async function cmdBridgeEnable(name: string): Promise<void> {
   if (!name) {
     error('Please specify a bridge name to enable.');
     log(`Usage: ${C.cyan}konoha bridge enable <bridge name>${C.reset}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const bridges = loadBridges();
   const bridge = bridges.find((b: BridgeRecord) => b.name === name);
   if (!bridge) {
     error(`Bridge "${name}" not found.`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   if (bridge.enabled) {
@@ -481,7 +482,8 @@ async function cmdBridgeEnable(name: string): Promise<void> {
 
   if (!saveBridgeSqlite('enable', name)) {
     error(`Failed to enable bridge "${name}".`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   success(`Enabled bridge "${name}". The runtime has been started automatically.`);
 }
@@ -490,14 +492,16 @@ async function cmdBridgeDisable(name: string): Promise<void> {
   if (!name) {
     error('Please specify a bridge name to disable.');
     log(`Usage: ${C.cyan}konoha bridge disable <bridge name>${C.reset}`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const bridges = loadBridges();
   const bridge = bridges.find((b: BridgeRecord) => b.name === name);
   if (!bridge) {
     error(`Bridge "${name}" not found.`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   if (!bridge.enabled) {
@@ -507,7 +511,8 @@ async function cmdBridgeDisable(name: string): Promise<void> {
 
   if (!saveBridgeSqlite('disable', name)) {
     error(`Failed to disable bridge "${name}".`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   success(`Disabled bridge "${name}". The runtime has been stopped automatically.`);
 }
@@ -523,15 +528,17 @@ async function cmdBridgeCreate(name: string): Promise<void> {
   let bridgeName = name;
   if (!bridgeName) {
     bridgeName = await askQuestion('  Bridge name: ');
-    if (!bridgeName) { error('Bridge name is required.'); process.exit(1); }
+    if (!bridgeName) { error('Bridge name is required.'); process.exitCode = 1; return; }
   }
   if (!nameRegex.test(bridgeName)) {
     error('Invalid bridge name. Use only alphanumeric, hyphens, underscores.');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   if (bridges.some(b => b.name === bridgeName)) {
     error(`Bridge "${bridgeName}" already exists.`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const providerChoice = (await askQuestion('  Provider [1=OpenAI-compatible, 2=Antigravity extension]: ')).trim() || '1';
@@ -543,10 +550,11 @@ async function cmdBridgeCreate(name: string): Promise<void> {
       targetUrl: `http://127.0.0.1:${BRIDGE_PORT}`,
       enabled: false
     };
-    if (bridges.some(b => b.port === newBridge.port)) { error(`Port ${newBridge.port} already in use.`); process.exit(1); }
+    if (bridges.some(b => b.port === newBridge.port)) { error(`Port ${newBridge.port} already in use.`); process.exitCode = 1; return; }
     if (!saveBridgeSqlite('upsert', newBridge)) {
       error(`Failed to create bridge "${bridgeName}".`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     log('');
     success(`Bridge "${bridgeName}" created disabled.`);
@@ -558,8 +566,8 @@ async function cmdBridgeCreate(name: string): Promise<void> {
   const defaultPort = getNextAvailablePort(bridges);
   const portStr = await askQuestion(`  Listen port [${defaultPort}]: `);
   const port = portStr ? parseInt(portStr, 10) : defaultPort;
-  if (isNaN(port) || port <= 0 || port > 65535) { error('Invalid port.'); process.exit(1); }
-  if (bridges.some(b => b.port === port)) { error(`Port ${port} already in use.`); process.exit(1); }
+  if (isNaN(port) || port <= 0 || port > 65535) { error('Invalid port.'); process.exitCode = 1; return; }
+  if (bridges.some(b => b.port === port)) { error(`Port ${port} already in use.`); process.exitCode = 1; return; }
 
   // Target URL
   let targetUrl = '';
@@ -572,7 +580,7 @@ async function cmdBridgeCreate(name: string): Promise<void> {
 
   // API Key
   const apiKey = await askQuestion('  API Key (required for most APIs): ');
-  if (!apiKey?.trim()) { error('API Key is required.'); process.exit(1); }
+  if (!apiKey?.trim()) { error('API Key is required.'); process.exitCode = 1; return; }
 
   // Some OpenAI-compatible servers validate unknown parameters and reject the
   // whole request over stream_options, so the capability is explicit per bridge.
@@ -580,7 +588,8 @@ async function cmdBridgeCreate(name: string): Promise<void> {
   const streamUsage = parseStreamUsageAnswer(usageAnswer);
   if (streamUsage === undefined) {
     error('Invalid answer. Use auto, always, or never.');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   const newBridge: BridgeRecord = {
@@ -595,7 +604,8 @@ async function cmdBridgeCreate(name: string): Promise<void> {
 
   if (!saveBridgeSqlite('upsert', newBridge)) {
     error(`Failed to create bridge "${bridgeName}".`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   log('');
   success(`Bridge "${bridgeName}" created!`);

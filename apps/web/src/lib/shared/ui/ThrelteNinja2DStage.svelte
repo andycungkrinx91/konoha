@@ -33,6 +33,7 @@
 
   let internalMode = $state<AnimeMotionMode>('idle');
   let manualOverride = $state(false);
+  let lastNinjaId = $state('');
   let reducedMotion = $state(false);
   let pointerX = $state(0);
   let pointerY = $state(0);
@@ -41,14 +42,15 @@
   let livePhase = $state('Breathing');
 
   $effect(() => {
-    if (!manualOverride) {
-      internalMode = mode;
+    const nextId = ninja?.id || '';
+    if (nextId && nextId !== lastNinjaId) {
+      lastNinjaId = nextId;
+      manualOverride = false;
     }
   });
 
   $effect(() => {
-    if (ninja?.id) {
-      manualOverride = false;
+    if (!manualOverride) {
       internalMode = mode;
     }
   });

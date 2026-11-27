@@ -12,6 +12,7 @@ import https = require('https');
 import { URL } from 'url';
 import dbModule = require('./db');
 import vault = require('./crypto_vault');
+import networkGuard = require('./network_guard');
 import type Database = require('./sqlite_driver');
 
 interface WebhookRecord {
@@ -66,72 +67,24 @@ interface WebhookDeliveryResult {
 }
 
 const VALID_AUTH_TYPES = ['none', 'bearer', 'api_key', 'jwt', 'custom_header'];
-
-const BLOCKED_WEBHOOK_HOSTS: readonly RegExp[] = [
-  /^169\.254\./,
-  /^metadata\.google\.internal$/i,
-  /^metadata\./i,
-  /^instance-data$/i,
-  /^100\.100\.100\.200$/,
-  /^fd00:/i,
-  /^fe80:/i,
-  /^::ffff:169\.254\./i,
-  /^0\.0\.0\.0$/
-];
-
-const PRIVATE_WEBHOOK_HOSTS: readonly RegExp[] = [
-  /^(localhost|127\.0\.0\.1|::1|::)$/,
-  /^127\./,
-  /^0\./,
-  /^10\./,
-  /^192\.168\./,
-  /^172\.(1[6-9]|2\d|3[0-1])\./,
-  /^fc00:/i,
-  /^::ffff:127\./i,
-  /^::ffff:10\./i,
-  /^::ffff:192\.168\./i,
-  /^::ffff:172\.(1[6-9]|2\d|3[0-1])\./i,
-  /\.local$/i,
-  /\.internal$/i
-];
+const MAX_WEBHOOK_RESPONSE_BYTES = 1024 * 1024;
 
 function validateWebhookUrl(urlString: unknown): WebhookUrlValidation {
   if (typeof urlString !== 'string' || !urlString.trim()) {
     return { ok: false, reason: 'Webhook URL is required' };
   }
-  let parsed: URL;
-  try {
-    parsed = new URL(urlString.trim());
-  } catch (err) {
-    return { ok: false, reason: `Invalid URL: ${err instanceof Error ? err.message : String(err)}` };
-  }
-  if (!['http:', 'https:'].includes(parsed.protocol)) {
-    return { ok: false, reason: 'Invalid URL: URL must start with http:// or https://' };
-  }
-  const hostname = parsed.hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1');
-  if (!hostname) {
-    return { ok: false, reason: 'Invalid URL: Missing target hostname' };
-  }
-  for (const pattern of BLOCKED_WEBHOOK_HOSTS) {
-    if (pattern.test(hostname)) {
-      return { ok: false, reason: `Invalid URL: Target host "${hostname}" blocked by SSRF protection policy` };
+  const checked = networkGuard.validateSafeHttpUrl(urlString, {
+    allowPrivate: process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS === '1',
+    errorPrefix: 'Invalid URL: ',
+    blockLocalHostnames: true
+  });
+  if (!checked.ok) {
+    if (checked.reason.includes('Disallowed protocol scheme')) {
+      return { ok: false, reason: 'Invalid URL: URL must start with http:// or https://' };
     }
+    return { ok: false, reason: checked.reason };
   }
-  if (process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS !== '1') {
-    for (const pattern of PRIVATE_WEBHOOK_HOSTS) {
-      if (pattern.test(hostname)) {
-        return {
-          ok: false,
-          reason: `Invalid URL: Target host "${hostname}" is a loopback or private address; set KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS=1 to permit local targets`
-        };
-      }
-    }
-  }
-  const port = parsed.port ? parseInt(parsed.port, 10) : (parsed.protocol === 'https:' ? 443 : 80);
-  if (Number.isNaN(port) || port < 80 || (port > 80 && port < 1024 && port !== 443)) {
-    return { ok: false, reason: `Invalid URL: Target port ${port} is a restricted system port` };
-  }
-  return { ok: true, parsed };
+  return { ok: true, parsed: checked.parsed };
 }
 
 function toPublicWebhook(record: WebhookRecord): WebhookRecord {
@@ -291,7 +244,9 @@ function updateWebhook(id: string, data: UpdateWebhookInput = {}): WebhookRecord
     let encryptedToken = existingRawToken && !vault.isEncrypted(existingRawToken)
       ? vault.encryptSecret(existingRawToken)
       : existingRawToken;
-    if (data.auth_token !== undefined) {
+    if (data.auth_token === null) {
+      encryptedToken = '';
+    } else if (data.auth_token !== undefined) {
       const tokenStr = String(data.auth_token).trim();
       if (!tokenStr.includes('***')) {
         encryptedToken = tokenStr ? vault.encryptSecret(tokenStr) : '';
@@ -376,24 +331,43 @@ function _handleWebhookResponse(
   webhookId: string,
   resolve: (result: WebhookDeliveryResult) => void
 ): void {
-  let respData = '';
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
   let settled = false;
+  let ended = false;
   const finish = (result: WebhookDeliveryResult): void => {
     if (settled) return;
     settled = true;
     resolve(result);
   };
   res.on('data', (chunk: Buffer | string) => {
-    respData += String(chunk);
+    if (settled) return;
+    const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_WEBHOOK_RESPONSE_BYTES) {
+      res.destroy();
+      finish({ ok: false, error: `Webhook response exceeds ${MAX_WEBHOOK_RESPONSE_BYTES} bytes limit` });
+      return;
+    }
+    if (totalBytes <= 4096) chunks.push(buf);
   });
   res.on('error', (err: Error) => {
     finish({ ok: false, error: err.message });
   });
+  res.on('aborted', () => {
+    finish({ ok: false, error: 'Webhook response aborted' });
+  });
   res.on('end', () => {
+    ended = true;
+    if (settled) return;
     const status = res.statusCode ?? 0;
     const ok = status >= 200 && status < 300;
     _recordWebhookDelivery(webhookId, status);
-    finish({ ok, status, data: respData.slice(0, 500) });
+    const respText = Buffer.concat(chunks).toString('utf8').slice(0, 500);
+    finish({ ok, status, data: respText });
+  });
+  res.on('close', () => {
+    if (!ended) finish({ ok: false, error: 'Webhook response closed prematurely' });
   });
 }
 
@@ -417,12 +391,16 @@ function sendWebhookPayload(webhook: WebhookRecord, payload: unknown): Promise<W
       headers['Content-Length'] = Buffer.byteLength(bodyData);
 
       const reqOpts: https.RequestOptions = {
-        hostname: urlObj.hostname.replace(/^\[(.*)\]$/, '$1'),
+        hostname: networkGuard.normalizeHostname(urlObj.hostname),
         port: urlObj.port || (isHttps ? 443 : 80),
         path: `${urlObj.pathname || '/'}${urlObj.search || ''}`,
         method: 'POST',
         headers,
-        timeout: 10000
+        timeout: 10000,
+        lookup: networkGuard.createSsrfSafeLookup({
+          allowPrivate: process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS === '1',
+          errorPrefix: 'Blocked webhook target: '
+        }) as http.RequestOptions['lookup']
       };
 
       const req = transport.request(reqOpts, (res) => _handleWebhookResponse(res, webhook.id, resolve));
@@ -464,8 +442,8 @@ async function dispatchWebhookEvent(eventType: string, eventData: unknown): Prom
       })
     );
     return results;
-  } catch (_) {
-    // Non-fatal broadcast failure
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'webhook_manager#dispatchWebhookEvent');
     return [];
   }
 }

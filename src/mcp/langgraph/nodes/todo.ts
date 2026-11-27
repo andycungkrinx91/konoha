@@ -55,13 +55,14 @@ const { syncTodoAndWalkthrough } = _requireModule<{
   ) => { todos: Record<string, unknown>[]; walkthrough_steps: unknown[]; client_todo_directive: Record<string, unknown> };
 }>(['../../todo_walkthrough_sync', '../../../../src/mcp/todo_walkthrough_sync']);
 const budget = _requireModule<{ finalizeNodeResult: (state: unknown, payload: Record<string, unknown>, nextNode?: string, opts?: Record<string, unknown>) => Record<string, unknown> }>([
+  '../budget',
   '../../budget',
   '../../../../dist/mcp/langgraph/budget'
 ]);
 
 export async function todoNode(state: TodoNodeState): Promise<Record<string, unknown>> {
   const taskDir = state.taskDir || '';
-  const status: Record<string, unknown> = workflowCommon.loadWorkflowStatus(taskDir) || state.status || {};
+  const status: Record<string, unknown> = workflowCommon.resolveWorkflowNodeStatus(taskDir, state.status, {});
 
   let tasks = (Array.isArray(status.tasks) ? status.tasks : []) as TodoItemInput[];
   if (!tasks.length && status.plan) {
@@ -83,9 +84,15 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
         parallel_group: ws.parallel_group || 'parallel_group_1',
       }));
     } else {
-      const assignedAgent = (state.intent === 'pentest') ? 'akatsuki' : ((status.assigned_agent as string) || 'anbu');
+      const singleWorkstreamAgent = workstreams.length === 1 && workstreams[0]?.agent ? workstreams[0].agent : null;
+      const assignedAgent = (state.intent === 'pentest')
+        ? 'akatsuki'
+        : (singleWorkstreamAgent || (status.assigned_agent as string) || 'anbu');
+      const taskText = (workstreams.length === 1 && workstreams[0]?.task)
+        ? workstreams[0].task
+        : ((state.prompt as string) || 'Execute core task');
       tasks = [
-        { id: 'task_1', task: (state.prompt as string) || 'Execute core task', agent: assignedAgent, status: 'pending' },
+        { id: 'task_1', task: taskText, agent: assignedAgent, status: 'pending' },
       ];
     }
   }

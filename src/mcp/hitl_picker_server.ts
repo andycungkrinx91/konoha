@@ -70,7 +70,16 @@ function ensureSessionToken(): void {
 }
 
 function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> | void {
-  const parsedUrl = new URL(req.url || '/', 'http://127.0.0.1');
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(req.url || '/', 'http://127.0.0.1');
+  } catch {
+    if (!res.writableEnded) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ error: 'Malformed request URL.' }));
+    }
+    return;
+  }
   const route = { parsedUrl, pathname: parsedUrl.pathname, method: (req.method || 'GET').toUpperCase() };
   const notFound = (): void => {
     if (res.writableEnded) return;

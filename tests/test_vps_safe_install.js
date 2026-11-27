@@ -84,7 +84,7 @@ function assertAnbuIntact() {
   const parsed = JSON.parse(routed);
   assert.ok(parsed.found > 0, 'ANBU must be routable for backend work');
   assert.ok(
-    parsed.results.some((r) => r.name.startsWith('anbu-skill/')),
+    parsed.results.some((r) => r.name === 'anbu-skill' || r.name.startsWith('anbu-skill/')),
     'Backend routing must resolve to anbu-skill'
   );
   assert.strictEqual(cyberRowCount('anbu-skill'), 0, 'ANBU must never own cyber rows');

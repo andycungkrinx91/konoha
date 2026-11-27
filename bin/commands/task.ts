@@ -111,11 +111,13 @@ function parseTaskFilterFlags(args: string[]): TaskFilterFlags {
 function resolveTaskOrExit(sdlcManager: SdlcManagerLike, id: string, cmdName: string) {
   if (!id) {
     error(`Usage: konoha task ${cmdName} <id>`);
+    process.exitCode = 1;
     return null;
   }
   const task = sdlcManager.getTask(id, DB_PATH);
   if (!task) {
     error(`Task not found: ${id}`);
+    process.exitCode = 1;
     return null;
   }
   return task;
@@ -153,6 +155,7 @@ function handleTaskList(sdlcManager: SdlcManagerLike, subArgs: string[]): void {
     success(`Total: ${tasks.length} task(s).`);
   } catch (e) {
     error(`Failed to list tasks: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -209,6 +212,7 @@ function handleTaskShow(sdlcManager: SdlcManagerLike, subArgs: string[]): void {
     printTaskSlopResult(task.slop_result);
   } catch (e) {
     error(`Failed to show task: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -235,25 +239,29 @@ function handleTaskSlop(sdlcManager: SdlcManagerLike, subArgs: string[]): void {
     info(`Run remediation cycle or delegate to Anbu to fix flagged violations.`);
   } catch (e) {
     error(`Failed to get slop report for task: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
 function handleTaskDelete(sdlcManager: SdlcManagerLike, subArgs: string[]): void {
   const { allFlag, statusFilter, projectFilter, targetId } = parseTaskFilterFlags(subArgs);
   if (!targetId && !allFlag && !statusFilter && !projectFilter) {
-    return error('Usage: konoha task delete <id> | konoha task delete --all | konoha task delete --status <status>');
+    error('Usage: konoha task delete <id> | konoha task delete --all | konoha task delete --status <status>');
+    process.exitCode = 1;
+    return;
   }
   try {
     if (targetId) {
       const deleted = sdlcManager.deleteTask(targetId, DB_PATH);
       if (deleted) success(`Task '${targetId}' deleted successfully.`);
-      else error(`Task '${targetId}' not found.`);
+      else { error(`Task '${targetId}' not found.`); process.exitCode = 1; }
       return;
     }
     const result = sdlcManager.deleteTasks({ all: allFlag, status: statusFilter, projectPath: projectFilter }, DB_PATH);
     success(`Deleted ${result.deleted} SDLC task(s).`);
   } catch (e) {
     error(`Failed to delete task(s): ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -268,6 +276,7 @@ function handleTaskClear(sdlcManager: SdlcManagerLike, subArgs: string[]): void 
     success(`Cleared ${result.deleted} SDLC task(s).`);
   } catch (e) {
     error(`Failed to clear task(s): ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -281,7 +290,7 @@ async function cmdTask(args: string[] = []): Promise<void> {
   if (sub === 'list') return handleTaskList(sdlcManager, subArgs);
   if (sub === 'show') return handleTaskShow(sdlcManager, subArgs);
   if (sub === 'slop') return handleTaskSlop(sdlcManager, subArgs);
-  if (sub === 'rm') { error(removedSynonymMessage('task', sub)); process.exit(1); }
+  if (sub === 'rm') { error(removedSynonymMessage('task', sub)); process.exitCode = 1; return; }
   if (sub === 'delete') return handleTaskDelete(sdlcManager, subArgs);
   if (sub === 'clear') return handleTaskClear(sdlcManager, subArgs);
 

@@ -66,6 +66,7 @@ async function cmdQueue(args: string[]) {
     const id = args[1];
     if (!id) {
       error('Usage: konoha queue complete <task_id> [result_summary]');
+      process.exitCode = 1;
       return;
     }
     const summary = args.slice(2).join(' ') || 'Completed via CLI';
@@ -78,6 +79,7 @@ async function cmdQueue(args: string[]) {
     const id = args[1];
     if (!id) {
       error('Usage: konoha queue cancel <task_id>');
+      process.exitCode = 1;
       return;
     }
     inbox.completePrompt(id, { status: 'cancelled', result_summary: 'Cancelled via CLI' });
@@ -86,6 +88,7 @@ async function cmdQueue(args: string[]) {
   }
 
   error(`Unknown queue command: ${sub}. Run "konoha queue help" for usage.`);
+  process.exitCode = 1;
 }
 
 

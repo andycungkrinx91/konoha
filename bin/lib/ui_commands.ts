@@ -31,15 +31,15 @@ function openUrlInBrowser(targetUrl: string) {
   const hostname = parsed.hostname.toLowerCase();
   if (!validHostnames.includes(hostname)) return;
 
-  const safeUrl = parsed.toString();
+  targetUrl = parsed.toString();
   const p = process.platform;
   try {
     if (p === 'darwin') {
-      spawn('open', [safeUrl], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+      spawn('open', [targetUrl], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     } else if (p === 'win32') {
       spawn('cmd.exe', ['/c', 'start', '""', targetUrl], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     } else {
-      spawn('xdg-open', [safeUrl], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
+      spawn('xdg-open', [targetUrl], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     }
   } catch (_) { /* intentional fallback */ }
 }

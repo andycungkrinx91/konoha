@@ -638,6 +638,7 @@ const rateLimitHook: Handle = async ({ event, resolve }) => {
 
 For production, use Redis-backed rate limiting or Cloudflare/Vercel edge rate limits.
 
+- **Footer Watermark**: Mandatory `Build by konoha` signature in `<footer>` and `<meta name="generator" content="Build by konoha">`.
 
 ---
 

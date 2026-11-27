@@ -2,6 +2,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import * as http2 from 'node:http2';
+import { swallow } from '../../swallowed_error';
 
 interface ErrorWithCode {
   code?: string;
@@ -19,6 +20,7 @@ interface SidecarConnection {
   isFallback(): boolean;
   getActive(): http2.ClientHttp2Session | null;
   close(): void;
+  destroy(): void;
   reportError(err: unknown): void;
   onFirstError(handler: (err: unknown) => void): void;
 }
@@ -69,18 +71,38 @@ function _handleHttpResponseStream(
   reject: (err: Error) => void
 ): void {
   const chunks: Buffer[] = [];
-  res.on('data', (c: Buffer | string) => chunks.push(typeof c === 'string' ? Buffer.from(c) : c));
+  let settled = false;
+  let ended = false;
+  const finishResolve = (val: unknown): void => {
+    if (settled) return;
+    settled = true;
+    resolve(val);
+  };
+  const finishReject = (err: Error): void => {
+    if (settled) return;
+    settled = true;
+    reject(err);
+  };
+  res.on('data', (c: Buffer | string) => {
+    if (!settled) chunks.push(typeof c === 'string' ? Buffer.from(c) : c);
+  });
+  res.on('error', (err: Error) => finishReject(err));
+  res.on('aborted', () => finishReject(new Error('Sidecar HTTP response aborted')));
   res.on('end', () => {
+    ended = true;
     const body = Buffer.concat(chunks).toString('utf8');
     if (res.statusCode === 200) {
       try {
-        resolve(JSON.parse(body) as unknown);
+        finishResolve(JSON.parse(body) as unknown);
       } catch {
-        resolve(body);
+        finishResolve(body);
       }
     } else {
-      reject(new Error(`HTTP ${res.statusCode}: ${body.substring(0, 1000)}`));
+      finishReject(new Error(`HTTP ${res.statusCode}: ${body.substring(0, 1000)}`));
     }
+  });
+  res.on('close', () => {
+    if (!ended) finishReject(new Error('Sidecar HTTP response closed unexpectedly'));
   });
 }
 
@@ -183,15 +205,13 @@ function _isTlsFallbackError(err: unknown): boolean {
  */
 function _connectSidecar(port: number, certPath?: string | null): SidecarConnection {
   let ca: Buffer | undefined;
-  let rejectCert = false;
+  const rejectCert = process.env.KONOHA_SIDECAR_INSECURE !== '1';
   if (certPath) {
     try {
       ca = fs.readFileSync(certPath);
     } catch {
-      rejectCert = true;
+      ca = undefined;
     }
-  } else {
-    rejectCert = true;
   }
 
   const client = http2.connect(`https://localhost:${port}`, {
@@ -225,11 +245,29 @@ function _connectSidecar(port: number, certPath?: string | null): SidecarConnect
     close: () => {
       try {
         client.close();
-      } catch { /* intentional best-effort fallback: failure here must never crash the runtime */ }
+      } catch (err) {
+        swallow(err, 'bridge.sidecar.rpc.close_primary');
+      }
       if (fallbackClient) {
         try {
           fallbackClient.close();
-        } catch { /* intentional best-effort fallback: failure here must never crash the runtime */ }
+        } catch (err) {
+          swallow(err, 'bridge.sidecar.rpc.close_fallback');
+        }
+      }
+    },
+    destroy: () => {
+      try {
+        client.destroy();
+      } catch (err) {
+        swallow(err, 'bridge.sidecar.rpc.destroy_primary');
+      }
+      if (fallbackClient) {
+        try {
+          fallbackClient.destroy();
+        } catch (err) {
+          swallow(err, 'bridge.sidecar.rpc.destroy_fallback');
+        }
       }
     },
     reportError: (err: unknown) => {
@@ -374,14 +412,20 @@ function _runH2ConnectCall<T>(
     const wireClient = (c: http2.ClientHttp2Session): void => {
       c.on('error', onConnectError);
       c.on('connect', () => {
-        if (client) dispatch(client, reqHeaders, settleResolve, settleReject);
+        if (!settled && c && c === conn.getActive()) {
+          dispatch(c, reqHeaders, settleResolve, settleReject);
+        }
       });
     };
     const onConnectError = (err: unknown): void => {
       _handleH2ConnectError(err, conn, wireClient, settleReject, (c) => { client = c; });
     };
     wireClient(client);
-    timer = setTimeout(() => onTimeout(client, settleResolve, settleReject), timeoutMs);
+    timer = setTimeout(() => {
+      if (settled) return;
+      conn.destroy();
+      onTimeout(client, settleResolve, settleReject);
+    }, timeoutMs);
   });
 }
 
@@ -401,7 +445,10 @@ function _makeH2UnaryCallOnce(
     method,
     contentType,
     timeoutMs,
-    (_client, _resolve, reject) => reject(new Error('H2 timeout')),
+    (client, _resolve, reject) => {
+      try { client?.destroy(); } catch { /* intentional best-effort cleanup */ }
+      reject(new Error('H2 timeout'));
+    },
     (client, reqHeaders, resolve, reject) => {
       _wireH2UnaryRequest(client, reqHeaders, payload, { resolve, reject });
     }

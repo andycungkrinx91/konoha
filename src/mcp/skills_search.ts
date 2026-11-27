@@ -242,9 +242,13 @@ export function findSkill(
 
   const normKeyword = normalizeLegacySkillName(keyword);
   const trackingKey = flowHash || taskId || 'default_session';
-  const cacheKey = `${normKeyword}:${limit}:${compact}:${agentName || ''}:${trackingKey}`;
+  const activeDbPath = String((db as { DB_PATH?: string }).DB_PATH || '');
+  const cacheKey = `${activeDbPath}:${process.cwd()}:${normKeyword}:${limit}:${compact}:${agentName || ''}:${trackingKey}`;
   const cached = _SKILL_QUERY_CACHE.get(cacheKey);
-  if (cached !== undefined) return cached;
+  if (cached !== undefined) {
+    logToolCall('find_skill', normKeyword || keyword, cached, agentName);
+    return cached;
+  }
 
   const keywordDenied = denyIfUnauthorized(normKeyword, null, agentName);
   if (keywordDenied) {

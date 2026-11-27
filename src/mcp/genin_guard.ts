@@ -69,8 +69,8 @@ export function resolveAgentIdentity(
   const explicit = safeArgs.agent || safeArgs.agent_name;
   if (explicit) {
     const explicitNorm = normalizeAgentName(explicit);
-    // Prevent a detected non-akatsuki session from self-elevating to @akatsuki via args
-    if (explicitNorm === 'akatsuki' && detected && detected !== 'akatsuki') {
+    // Prevent an unauthenticated or non-akatsuki session from self-elevating to @akatsuki via args
+    if (explicitNorm === 'akatsuki' && detected !== 'akatsuki') {
       return detected;
     }
     return explicitNorm;

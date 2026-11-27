@@ -226,7 +226,18 @@ function calculateAllModelTokens(): AllModelTokensResult {
   return res;
 }
 
+function _hasToolCallsTable(conn: Database): boolean {
+  try {
+    return Boolean(
+      conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_calls' LIMIT 1").get()
+    );
+  } catch (_) {
+    return false;
+  }
+}
+
 function queryInputSavingsCost(conn: Database, timeFilter: string | null = null): number {
+  if (!_hasToolCallsTable(conn)) return 0.0;
   let whereClause = '';
   if (timeFilter === 'today') whereClause = "WHERE date(timestamp, 'localtime') >= date('now', 'localtime')";
   else if (timeFilter === '7days') whereClause = "WHERE date(timestamp, 'localtime') >= date('now', '-7 days', 'localtime')";
@@ -289,11 +300,14 @@ function queryStats(conn: Database, timeFilter: string | null = null, modelToken
     if (baselineRow && baselineRow.b) libraryBaselineBytes = Number(baselineRow.b);
   } catch (_) { /* skills table absent: baseline stays 0 (unknown, not fabricated) */ }
 
-  const row = conn.prepare(`
+  const hasToolCallsTable = _hasToolCallsTable(conn);
+  const row = hasToolCallsTable
+    ? (conn.prepare(`
     SELECT COUNT(*) as calls, COALESCE(SUM(bytes_saved), 0) as bytes, COALESCE(SUM(tokens_saved), 0) as tokens,
            COALESCE(SUM(bytes_saved + returned_bytes), 0) as total_tool_calls_bytes
     FROM tool_calls ${whereClause}
-  `).get() || {};
+  `).get() || {})
+    : {};
   const calls = Number(row.calls || 0);
   const bytes = Number(row.bytes || 0);
   const tokens = Number(row.tokens || 0);
@@ -438,10 +452,11 @@ function getSavingsReport(
   options: { sanitize?: boolean } = {}
 ): SavingsReportResult {
   const targetPath = dbPath || db.DB_PATH;
-  if (!fs.existsSync(targetPath)) throw new Error(`Database not found at ${targetPath}`);
+  const isMemoryTarget = targetPath === ':memory:';
+  if (!isMemoryTarget && !fs.existsSync(targetPath)) throw new Error(`Database not found at ${targetPath}`);
 
-  const readOnly = options.sanitize !== true;
-  const resolvedTarget = targetPath === ':memory:' ? ':memory:' : path.normalize(targetPath);
+  const readOnly = !isMemoryTarget && options.sanitize !== true;
+  const resolvedTarget = isMemoryTarget ? ':memory:' : path.normalize(targetPath);
   const conn: Database = readOnly
     ? new SqliteDriver(resolvedTarget, { readonly: true, fileMustExist: true })
     : db.getConnection(targetPath, false);
@@ -453,10 +468,15 @@ function getSavingsReport(
     }
 
     const allModelTokens = calculateAllModelTokens();
-    const rows = conn.prepare(`
+    const hasToolCallsTable = Boolean(
+      conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tool_calls' LIMIT 1").get()
+    );
+    const rows = hasToolCallsTable
+      ? conn.prepare(`
       SELECT tool, COUNT(*) as calls, COALESCE(SUM(bytes_saved), 0) as bytes, COALESCE(SUM(bytes_saved + returned_bytes), 0) as total_bytes
       FROM tool_calls GROUP BY tool ORDER BY calls DESC
-    `).all();
+    `).all()
+      : [];
 
     const byCallType: CallTypeBucket[] = rows.map((r) => {
       const calls = Number(r.calls || 0);

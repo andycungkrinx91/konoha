@@ -285,7 +285,7 @@
       {#if node.type === 'agent'}
         {@const ninja = node.ninja || getNinjaBySlug(node.key)}
         {@const isHub = node.id === 'agent:sannin'}
-        {@const isDashing = Boolean(activeDash?.active && activeDash.agentId === node.id)}
+        {@const isDashing = Boolean(activeDash?.active && !activeDash?.landed && activeDash.agentId === node.id)}
         {@const renderX = isDashing ? activeDash.x : node.x}
         {@const renderY = isDashing ? activeDash.y : node.y}
         {@const showCombatPose = working || spiderFlipped || villageMotionMode === 'combat' || isDashing}

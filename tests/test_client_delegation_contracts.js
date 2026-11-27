@@ -108,7 +108,9 @@ test('pi contract names every canonical agent', () => {
   const fs = require('fs');
   const path = require('path');
   const implTs = path.join(__dirname, '..', 'src', 'pi_manager.ts');
-  const src = fs.readFileSync(fs.existsSync(implTs) ? implTs : require.resolve('../src/pi_manager'), 'utf8');
+  const mandateTs = path.join(__dirname, '..', 'src', 'pi_workflow_mandate.ts');
+  const src = (fs.existsSync(implTs) ? fs.readFileSync(implTs, 'utf8') : '') +
+              (fs.existsSync(mandateTs) ? fs.readFileSync(mandateTs, 'utf8') : '');
   const missing = canonical.filter((name) => !src.includes(name));
   assert.deepStrictEqual(missing, [], `pi contract never names: ${missing.join(', ')}`);
 });

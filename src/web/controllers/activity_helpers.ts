@@ -73,14 +73,12 @@ export function loadCanonicalAgents(): AnyRec[] {
         role: AGENT_ROLE_LABELS[normalizeAgentId(a.name || a.id)] || (a.description as string) || 'Specialist Agent',
         model: (a.model || 'inherit') as string,
         skills_count: Array.isArray(a.skills) ? a.skills.length : 0
-      }))
-      .filter((a) => a.id !== 'yamanaka');
+      }));
     if (filtered.length > 0) return filtered;
   } catch (_) {
     // Fallback to default list
   }
   return Object.entries(AGENT_ROLE_LABELS)
-    .filter(([id]) => id !== 'yamanaka')
     .map(([id, role]) => ({ id, name: id, icon: '*', role, model: 'inherit', skills_count: 1 }));
 }
 

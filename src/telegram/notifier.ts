@@ -46,6 +46,7 @@ interface TelegramApiResponse {
   result?: unknown;
   description?: string;
   error_code?: number;
+  [key: string]: unknown;
 }
 
 const CLIENT_NAMES: Record<string, string> = {
@@ -209,6 +210,28 @@ function formatTaskReport({
   return lines.join('\n');
 }
 
+function _redactBotToken(msg: unknown): string {
+  return String(msg || '').replace(/bot[^/\s]+/gi, 'bot[REDACTED]');
+}
+
+async function _parseTelegramResponse(res: Response): Promise<TelegramApiResponse> {
+  let parsed: TelegramApiResponse | null = null;
+  try {
+    parsed = (await res.json()) as TelegramApiResponse;
+  } catch {
+    parsed = null;
+  }
+  if (res.ok === false) {
+    if (parsed && parsed.ok === false) return parsed;
+    return {
+      ok: false,
+      error_code: (parsed && typeof parsed.error_code === 'number') ? parsed.error_code : res.status,
+      description: _redactBotToken((parsed && parsed.description) || `HTTP ${res.status || 'error'}`)
+    };
+  }
+  return parsed || { ok: false, description: 'Invalid Telegram API response' };
+}
+
 async function _postTelegramPayload(url: string, body: Record<string, unknown>): Promise<TelegramApiResponse> {
   const res = await fetch(url, {
     method: 'POST',
@@ -216,7 +239,7 @@ async function _postTelegramPayload(url: string, body: Record<string, unknown>):
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(15000)
   });
-  return res.json() as Promise<TelegramApiResponse>;
+  return _parseTelegramResponse(res);
 }
 
 async function _retryAsPlainText(
@@ -307,10 +330,11 @@ async function sendTelegramMessage(
   }
 
   const msg = lastError instanceof Error ? lastError.message : (lastError ? String(lastError) : 'Network fetch failed');
-  return { ok: false, error: msg || 'Network fetch failed' };
+  return { ok: false, error: _redactBotToken(msg) || 'Network fetch failed' };
 }
 
 const sentNotifications = new Map<string, number>();
+const MAX_SENT_NOTIFICATIONS = 200;
 
 /**
  * Check if a task completion notification was recently sent.
@@ -326,11 +350,17 @@ function isRecentlyNotified(taskId: string): boolean {
  */
 function recordNotificationSent(taskId: string): void {
   if (!taskId) return;
+  sentNotifications.delete(taskId);
   sentNotifications.set(taskId, Date.now());
-  if (sentNotifications.size > 200) {
+  if (sentNotifications.size > MAX_SENT_NOTIFICATIONS) {
     const cutoff = Date.now() - 300000;
     for (const [key, ts] of sentNotifications.entries()) {
       if (ts < cutoff) sentNotifications.delete(key);
+    }
+    while (sentNotifications.size > MAX_SENT_NOTIFICATIONS) {
+      const oldestKey = sentNotifications.keys().next().value;
+      if (oldestKey === undefined) break;
+      sentNotifications.delete(oldestKey);
     }
   }
 }
@@ -429,10 +459,10 @@ async function answerCallbackQuery(
       body: JSON.stringify({ callback_query_id: callbackQueryId, text: text }),
       signal: AbortSignal.timeout(10000)
     });
-    return await res.json() as Record<string, unknown>;
+    return await _parseTelegramResponse(res);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: msg };
+    return { ok: false, error: _redactBotToken(msg) };
   }
 }
 
@@ -465,10 +495,10 @@ async function editMessageText(
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(10000)
     });
-    return await res.json() as Record<string, unknown>;
+    return await _parseTelegramResponse(res);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, error: msg };
+    return { ok: false, error: _redactBotToken(msg) };
   }
 }
 

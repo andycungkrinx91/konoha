@@ -252,16 +252,18 @@ function getClientContract(client = 'generic', options: BuildContractOptions = {
   const mainContract = numberRules(buildAgentContract({ client, role }));
   const ruleCount = countRules(mainContract);
   let agentsList: AgentRosterRow[] = [];
+  let conn: { prepare: (sql: string) => { all: () => Record<string, unknown>[] }; close: () => void } | null = null;
   try {
     const db = require('./db') as DbModule;
-    const conn = db.getConnection();
+    conn = db.getConnection();
     agentsList = conn
       .prepare('SELECT name, title, purpose, skills, delegate_when, constraints_text FROM agents')
       .all()
       .map(toAgentRosterRow);
-    conn.close();
   } catch (_) {
     /* fallback to standard team */
+  } finally {
+    try { if (conn) conn.close(); } catch (_) { /* best-effort close */ }
   }
 
   const roster = agentsList.length > 0

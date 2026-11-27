@@ -150,6 +150,10 @@ ${C.bold}EXAMPLES${C.reset}
 `);
 }
 
+function quoteSystemdToken(token: string): string {
+  return /\s/.test(token) ? `"${token}"` : token;
+}
+
 function buildSystemdServiceUnit(nodePath: string, cliPath: string): string {
   return `[Unit]
 Description=Konoha Web Configuration UI Daemon
@@ -157,7 +161,7 @@ After=network.target
 
 [Service]
 Type=simple
-ExecStart=${nodePath} ${cliPath} ui start --port=${UI_PORT} --host=127.0.0.1 --no-open
+ExecStart=${quoteSystemdToken(nodePath)} ${quoteSystemdToken(cliPath)} ui start --port=${UI_PORT} --host=127.0.0.1 --no-open
 Restart=always
 RestartSec=3s
 Environment=NODE_ENV=production
@@ -332,7 +336,8 @@ async function cmdUiService(args = [], checkPortActive = defaultCheckPortActive)
     else {
       error('OS daemon service installation is supported on Linux (systemd) and macOS (launchd).');
       log(`On Windows, use ${C.cyan}konoha ui start${C.reset} to run as a background daemon process.`);
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     return;
   }
@@ -342,7 +347,8 @@ async function cmdUiService(args = [], checkPortActive = defaultCheckPortActive)
     else if (isMac) uninstallLaunchdService();
     else {
       error('OS daemon service uninstall is supported on Linux (systemd) and macOS (launchd).');
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     }
     return;
   }
@@ -353,7 +359,7 @@ async function cmdUiService(args = [], checkPortActive = defaultCheckPortActive)
 
   error(`Unknown service subcommand: ${subcommand}`);
   log(`Run ${C.cyan}konoha service help${C.reset} for usage.`);
-  process.exit(1);
+  process.exitCode = 1;
 }
 
 function _reloadBestEffort(commands: string[]): void {
@@ -394,4 +400,4 @@ function repairInstalledServiceIfStale(options: { servicePath?: string; platform
   return { repaired: false };
 }
 
-export { getSystemdUserServicePath, getLaunchdPlistPath, isSystemdAvailable, isLaunchdAvailable, getServiceStatus, cmdUiServiceHelp, cmdUiService, detectStaleServiceUnitReason, repairInstalledServiceIfStale };
+export { getSystemdUserServicePath, getLaunchdPlistPath, isSystemdAvailable, isLaunchdAvailable, getServiceStatus, cmdUiServiceHelp, cmdUiService, detectStaleServiceUnitReason, repairInstalledServiceIfStale, buildSystemdServiceUnit };

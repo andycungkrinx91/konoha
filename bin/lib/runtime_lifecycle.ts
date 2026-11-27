@@ -41,12 +41,12 @@ try {
 
 function hasCompleteDatabaseSchema(_ = null) {
   if (!fileExists(DB_PATH)) return false;
+  const Database = require('../../src/sqlite_driver');
+  let db: { prepare: (s: string) => { all: () => Array<{ name: string }> }; close: () => void } | null = null;
   try {
-    const Database = require('../../src/sqlite_driver');
-    const db = new Database(DB_PATH, { readonly: true });
+    db = new Database(DB_PATH, { readonly: true });
     const required = ['skills', 'skills_fts', 'tool_calls', 'active_sessions', 'agents', 'bridges'];
-    const rows = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
-    db.close();
+    const rows = db!.prepare("SELECT name FROM sqlite_master WHERE type='table'").all();
     const actual = new Set(rows.map((r: { name: string }) => r.name));
     for (const req of required) {
       if (!actual.has(req)) return false;
@@ -54,6 +54,8 @@ function hasCompleteDatabaseSchema(_ = null) {
     return true;
   } catch {
     return false;
+  } finally {
+    try { if (db) db.close(); } catch { /* best-effort close */ }
   }
 }
 
@@ -104,12 +106,12 @@ function verifySkillDatabaseContract(python = null, requiredSkill = 'genin-skill
   if (!fileExists(DB_PATH)) {
     return { ok: false, reason: 'skills database is unavailable' };
   }
+  const Database = require('../../src/sqlite_driver');
+  let db: { prepare: (s: string) => { get: (v?: string) => unknown; all: () => Array<{ name: string }> }; close: () => void } | null = null;
   try {
-    const Database = require('../../src/sqlite_driver');
-    const db = new Database(DB_PATH, { readonly: true });
-    const hasRequired = !!db.prepare('SELECT 1 FROM skills WHERE name = ?').get(requiredSkill);
-    const legacy = db.prepare("SELECT name FROM skills WHERE name LIKE 'deep-code-explorer%' OR skill_name = 'deep-code-explorer'").all().map((r: { name: string }) => r.name);
-    db.close();
+    db = new Database(DB_PATH, { readonly: true });
+    const hasRequired = !!db!.prepare('SELECT 1 FROM skills WHERE name = ?').get(requiredSkill);
+    const legacy = db!.prepare("SELECT name FROM skills WHERE name LIKE 'deep-code-explorer%' OR skill_name = 'deep-code-explorer'").all().map((r: { name: string }) => r.name);
     if (!hasRequired) {
       return { ok: false, reason: `required skill ${requiredSkill} is not indexed` };
     }
@@ -119,6 +121,8 @@ function verifySkillDatabaseContract(python = null, requiredSkill = 'genin-skill
     return { ok: true };
   } catch (err) {
     return { ok: false, reason: messageOf(err) };
+  } finally {
+    try { if (db) db.close(); } catch { /* best-effort close */ }
   }
 }
 
@@ -282,14 +286,14 @@ function runBootstrapProcess(bootstrapOptions: Record<string, unknown>): Promise
   return (async () => {
     let result = await attempt(bootstrapOptions);
     if (result && result.ok !== false) return true;
-    await attempt({
+    const fallbackResult = await attempt({
       skillsDir: bootstrapOptions.skillsDir,
       skills: bootstrapOptions.skills,
       requireSkill: bootstrapOptions.requireSkill,
       skillsOnly: true,
       skipEmbeddings: true
     });
-    return false;
+    return Boolean(fallbackResult && fallbackResult.ok !== false);
   })();
 }
 

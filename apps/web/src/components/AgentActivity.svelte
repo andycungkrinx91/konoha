@@ -187,7 +187,10 @@
       totalTokensSaved: Number(nextSnap.summary?.recent_tokens_saved || 0),
       isWorking: isNodeWorking
     });
-    if (delta.dashTo) startAgentDash(delta.dashFrom, delta.dashTo);
+    if (delta.dashTo) {
+      activeFocusNodeId = delta.dashTo.id;
+      startAgentDash(delta.dashFrom, delta.dashTo);
+    }
     if (delta.tokenDelta > 0) {
       burstSeq += 1;
       const burst = createTokenBurst({
@@ -298,13 +301,9 @@
     const pool = activeNodes.length > 0 ? activeNodes : graphLayout.nodes.filter((n: any) => n.type === 'agent');
     const nextTarget = pool[Math.floor(Math.random() * pool.length)];
     if (!nextTarget) return;
-    const prevTarget = graphLayout.nodeById.get(activeFocusNodeId);
     activeFocusNodeId = nextTarget.id;
     focusX.set(nextTarget.x, reducedMotion ? { instant: true } : undefined);
     focusY.set(nextTarget.y, reducedMotion ? { instant: true } : undefined);
-    if (!reducedMotion && prevTarget && prevTarget.id !== nextTarget.id) {
-      startAgentDash(prevTarget, nextTarget);
-    }
   }
 
   function selectNode(node: any, e?: Event) {

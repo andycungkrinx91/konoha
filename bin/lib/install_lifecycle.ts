@@ -80,23 +80,26 @@ function executePreInstallBackup(options: InstallLifecycleOptions = {}) {
 function runTransactionalDatabaseMigration(options: InstallLifecycleOptions = {}) {
   const konohaRoot = options.konohaRoot || getKonohaRoot();
   fs.mkdirSync(konohaRoot, { recursive: true });
+  let conn: { prepare: (s: string) => { get: () => { user_version?: number } | undefined }; close: () => void } | null = null;
   try {
     const db = require('../../src/db');
     const { CURRENT_SCHEMA_VERSION } = require('../../src/db_schema');
-    const conn = db.getDb();
+    const targetDbPath = options.konohaRoot ? path.join(konohaRoot, 'konoha.db') : undefined;
+    conn = targetDbPath ? db.getDb(targetDbPath) : db.getDb();
     db.setupSchema(conn);
-    const versionRow = conn.prepare('PRAGMA user_version').get();
+    const versionRow = conn!.prepare('PRAGMA user_version').get();
     const schemaVersion = versionRow ? (versionRow.user_version || 0) : 0;
-    try { conn.close(); } catch (_) { /* ignore */ }
     return {
       ok: true,
       schemaVersion,
       expectedSchemaVersion: CURRENT_SCHEMA_VERSION,
       appVersion: require('../../package.json').version,
-      dbPath: db.DB_PATH
+      dbPath: targetDbPath || db.DB_PATH
     };
   } catch (err) {
     return { ok: false, reason: messageOf(err) };
+  } finally {
+    try { if (conn) conn.close(); } catch (_) { /* ignore */ }
   }
 }
 

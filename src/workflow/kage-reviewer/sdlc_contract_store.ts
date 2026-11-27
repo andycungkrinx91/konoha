@@ -36,7 +36,7 @@ export interface RecordContractInput {
   payload?: Record<string, unknown>;
 }
 
-type DbOrPath = string | null;
+type DbOrPath = string | Database | null;
 
 export function ensureContractsTable(conn: Database): void {
   try {
@@ -96,7 +96,8 @@ export function recordContract(
   dbPath: DbOrPath = null
 ): SdlcContractRecord | null {
   if (!input || !input.task_id || !input.record_type) return null;
-  const conn = db.getConnection(dbPath);
+  const ownConn = typeof dbPath === 'string' || dbPath === null;
+  const conn = ownConn ? db.getConnection(dbPath) : (dbPath as Database);
   try {
     ensureContractsTable(conn);
     const id = input.id || `ctr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
@@ -124,7 +125,9 @@ export function recordContract(
       updated_at: now
     };
   } finally {
-    try { conn.close(); } catch (err) { swallow(err, 'sdlc_contract_store.closeConn'); }
+    if (ownConn) {
+      try { conn.close(); } catch (err) { swallow(err, 'sdlc_contract_store.closeConn'); }
+    }
   }
 }
 
@@ -133,7 +136,8 @@ export function getContracts(
   dbPath: DbOrPath = null
 ): SdlcContractRecord[] {
   if (!taskId) return [];
-  const conn = db.getConnection(dbPath);
+  const ownConn = typeof dbPath === 'string' || dbPath === null;
+  const conn = ownConn ? db.getConnection(dbPath) : (dbPath as Database);
   try {
     ensureContractsTable(conn);
     const rows = conn.prepare(`
@@ -141,7 +145,9 @@ export function getContracts(
     `).all(taskId);
     return rows.map((r) => _parseContractRow(r as Record<string, unknown>));
   } finally {
-    try { conn.close(); } catch (err) { swallow(err, 'sdlc_contract_store.closeConn'); }
+    if (ownConn) {
+      try { conn.close(); } catch (err) { swallow(err, 'sdlc_contract_store.closeConn'); }
+    }
   }
 }
 
@@ -151,7 +157,8 @@ export function getLatestContract(
   dbPath: DbOrPath = null
 ): SdlcContractRecord | null {
   if (!taskId) return null;
-  const conn = db.getConnection(dbPath);
+  const ownConn = typeof dbPath === 'string' || dbPath === null;
+  const conn = ownConn ? db.getConnection(dbPath) : (dbPath as Database);
   try {
     ensureContractsTable(conn);
     let row: Record<string, unknown> | null = null;
@@ -166,7 +173,9 @@ export function getLatestContract(
     }
     return row ? _parseContractRow(row) : null;
   } finally {
-    try { conn.close(); } catch (err) { swallow(err, 'sdlc_contract_store.closeConn'); }
+    if (ownConn) {
+      try { conn.close(); } catch (err) { swallow(err, 'sdlc_contract_store.closeConn'); }
+    }
   }
 }
 

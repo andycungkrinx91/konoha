@@ -369,8 +369,9 @@ async function codeImpactAsync(args: CodeIntelToolArgs = {}): Promise<Record<str
   if (base.error || args.lsp === false) return base;
   const conn = _conn();
   const baseName = typeof base.name === 'string' ? base.name : '';
-  const rootPathOpt = args.root || args.dir || args.directory || args.repo
-    ? _validateRootPath(args.root || args.dir || args.directory || args.repo)
+  const rawRootArg = args.root || args.dir || args.directory || args.repo || args.path;
+  const rootPathOpt = rawRootArg
+    ? _validateRootPath(rawRootArg)
     : undefined;
   const symRes = query.findSymbol({ name: baseName, conn, rootPath: rootPathOpt });
   const symList = Array.isArray(symRes && symRes.symbols) ? (symRes.symbols as lspMod.AnchorSymbolLike[]) : [];

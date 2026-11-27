@@ -1,10 +1,92 @@
 /**
  * Declarative StorySpecV4 schema and deterministic validator for Yamanaka v4.
- * Supports multi-species procedural rigs, biomes, multi-speaker cues, and water physics.
+ * Supports multi-species procedural rigs, biomes, multi-speaker cues, prompt metadata, and backdrop plates.
  */
 
-export type BiomeKind = 'river_meadow' | 'sky_tower' | 'village_bridge';
-export type SpeciesKind = 'duckling' | 'mother_duck' | 'human_apprentice' | 'firefly' | 'prop';
+export type BiomeKind =
+  | 'river_meadow'
+  | 'sky_tower'
+  | 'village_bridge'
+  | 'study_room'
+  | 'indoor_hall'
+  | 'dialogue_stage'
+  | 'slice_of_life'
+  | 'drama_stage'
+  | 'ambient_garden'
+  | (string & {});
+export type SpeciesKind =
+  | 'duckling'
+  | 'mother_duck'
+  | 'human_apprentice'
+  | 'shinobi'
+  | 'civilian'
+  | 'scholar'
+  | 'firefly'
+  | 'prop'
+  | (string & {});
+export type AnimeSceneType =
+  | 'dialogue'
+  | 'slice_of_life'
+  | 'drama'
+  | 'study'
+  | 'indoor'
+  | 'ambient'
+  | 'action'
+  | 'combat'
+  | (string & {});
+export type VfxThemeKind = 'none' | 'ambient' | 'dust_motes' | 'petals' | 'rain' | 'embers' | 'runic';
+export type ThrelteLightingPreset = 'studio' | 'anime-cel' | 'sunset' | 'cyberpunk';
+export type CameraRailEasing = 'linear' | 'quintic';
+export type ThrelteRenderMode = 'manual' | 'always';
+export type AssetQueryKindV4 = 'audio' | 'voice' | 'skybox' | 'backdrop' | 'prop' | 'character';
+
+export interface BackdropPlateSpecV4 {
+  readonly id: string;
+  readonly url: string;
+  readonly position?: readonly [number, number, number];
+  readonly scale?: readonly [number, number];
+  readonly parallaxFactor?: number;
+}
+
+export interface AssetQuerySpecV4 {
+  readonly role: string;
+  readonly kind: AssetQueryKindV4;
+  readonly query: string;
+  readonly tags?: readonly string[];
+}
+
+export interface CameraRailKeyframe {
+  readonly frame: number;
+  readonly position: readonly [number, number, number];
+  readonly target: readonly [number, number, number];
+  readonly dutchDeg?: number;
+  readonly fov?: number;
+}
+
+export interface CameraRailSpec {
+  readonly keyframes: readonly CameraRailKeyframe[];
+  readonly easing?: CameraRailEasing;
+  readonly trauma?: number;
+}
+
+export interface ThrelteStageSpec {
+  readonly preset?: ThrelteLightingPreset;
+  readonly vfxTheme?: VfxThemeKind;
+  readonly environment?: string;
+  readonly anamorphic?: boolean;
+  readonly bloomStrength?: number;
+  readonly dofFocus?: number;
+  readonly dofAperture?: number;
+  readonly renderMode?: ThrelteRenderMode;
+}
+
+export interface MotionCueV4 {
+  readonly id: string;
+  readonly actor: string;
+  readonly motion: string;
+  readonly start: number;
+  readonly end: number;
+}
 
 export interface CharacterSpecV4 {
   readonly id: string;
@@ -20,6 +102,10 @@ export interface ShotSpecV4 {
   readonly a: number;
   readonly b: number;
   readonly light: string;
+  readonly sceneType?: AnimeSceneType;
+  readonly vfxTheme?: VfxThemeKind;
+  readonly skyboxUrl?: string;
+  readonly backdropPlates?: readonly BackdropPlateSpecV4[];
 }
 
 export interface DialogueCueV4 {
@@ -27,19 +113,168 @@ export interface DialogueCueV4 {
   readonly speaker: string;
   readonly start: number;
   readonly end: number;
+  readonly text?: string;
+  readonly subtitle?: string;
+  readonly voiceUrl?: string;
+  readonly voiceFile?: string;
 }
 
 export interface StorySpecV4 {
   readonly title: string;
   readonly version: '4.0';
   readonly biome: BiomeKind;
+  readonly sceneType?: AnimeSceneType;
   readonly fps: number;
   readonly totalFrames: number;
+  readonly width?: number;
+  readonly height?: number;
   readonly aiImageGeneration: false;
   readonly waterWakePhysics: boolean;
   readonly characters: readonly CharacterSpecV4[];
   readonly shots: readonly ShotSpecV4[];
   readonly cues: readonly DialogueCueV4[];
+  readonly motionCues?: readonly MotionCueV4[];
+  readonly lightingPreset?: ThrelteLightingPreset;
+  readonly cameraRail?: CameraRailSpec;
+  readonly threlteStage?: ThrelteStageSpec;
+  readonly prompt?: string;
+  readonly skyboxUrl?: string;
+  readonly backdropPlates?: readonly BackdropPlateSpecV4[];
+  readonly assetQueries?: readonly AssetQuerySpecV4[];
+  readonly audioMixPath?: string;
+}
+
+export interface ThrelteCinemaFields {
+  readonly lightingPreset?: ThrelteLightingPreset;
+  readonly cameraRail?: CameraRailSpec;
+  readonly threlteStage?: ThrelteStageSpec;
+}
+
+export const BIOME_KINDS: readonly string[] = Object.freeze([
+  'river_meadow',
+  'sky_tower',
+  'village_bridge',
+  'study_room',
+  'indoor_hall',
+  'dialogue_stage',
+  'slice_of_life',
+  'drama_stage',
+  'ambient_garden',
+  'desert_dunes',
+  'forest_glade'
+]);
+export const SCENE_TYPES: readonly string[] = Object.freeze([
+  'dialogue',
+  'slice_of_life',
+  'drama',
+  'study',
+  'indoor',
+  'ambient',
+  'action',
+  'combat'
+]);
+export const LIGHTING_PRESETS: readonly ThrelteLightingPreset[] = Object.freeze(['studio', 'anime-cel', 'sunset', 'cyberpunk']);
+export const VFX_THEMES: readonly VfxThemeKind[] = Object.freeze(['none', 'ambient', 'dust_motes', 'petals', 'rain', 'embers', 'runic']);
+
+const VALID_LIGHTING_PRESETS = new Set<string>(LIGHTING_PRESETS);
+const VALID_RAIL_EASINGS = new Set<string>(['linear', 'quintic']);
+const VALID_RENDER_MODES = new Set<string>(['manual', 'always']);
+const VALID_VFX_THEMES = new Set<string>(VFX_THEMES);
+const VALID_ASSET_QUERY_KINDS = new Set<string>(['audio', 'voice', 'skybox', 'backdrop', 'prop', 'character']);
+
+function isFiniteVec2(v: unknown): v is readonly [number, number] {
+  return Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+}
+
+function isFiniteVec3(v: unknown): v is readonly [number, number, number] {
+  return Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+}
+
+function validateBackdropPlates(
+  plates: readonly BackdropPlateSpecV4[] | undefined,
+  scope: string,
+  problems: string[],
+): void {
+  if (!plates) return;
+  for (let i = 0; i < plates.length; i += 1) {
+    const plate = plates[i];
+    if (!plate || typeof plate.id !== 'string' || !plate.id.trim()) {
+      problems.push(`${scope}.backdropPlates[${i}].id must be a non-empty string`);
+    }
+    if (!plate || typeof plate.url !== 'string' || !plate.url.trim()) {
+      problems.push(`${scope}.backdropPlates[${i}].url must be a non-empty string`);
+    }
+    if (plate?.position !== undefined && !isFiniteVec3(plate.position)) {
+      problems.push(`${scope}.backdropPlates[${i}].position must be [x,y,z]`);
+    }
+    if (plate?.scale !== undefined && !isFiniteVec2(plate.scale)) {
+      problems.push(`${scope}.backdropPlates[${i}].scale must be [w,h]`);
+    }
+    if (plate?.parallaxFactor !== undefined && !(typeof plate.parallaxFactor === 'number' && Number.isFinite(plate.parallaxFactor))) {
+      problems.push(`${scope}.backdropPlates[${i}].parallaxFactor must be finite`);
+    }
+  }
+}
+
+export function validateThrelteCinemaFields(
+  spec: ThrelteCinemaFields,
+  totalFrames: number,
+  problems: string[],
+): void {
+  if (spec.lightingPreset !== undefined && !VALID_LIGHTING_PRESETS.has(String(spec.lightingPreset))) {
+    problems.push(`Invalid lightingPreset '${String(spec.lightingPreset)}'`);
+  }
+  if (spec.cameraRail !== undefined) {
+    const rail = spec.cameraRail;
+    if (!rail || !Array.isArray(rail.keyframes) || rail.keyframes.length < 2) {
+      problems.push('cameraRail.keyframes must contain at least 2 keyframes');
+    } else {
+      let prevFrame = -1;
+      for (let i = 0; i < rail.keyframes.length; i += 1) {
+        const kf = rail.keyframes[i];
+        if (!Number.isInteger(kf.frame) || kf.frame < 0 || kf.frame > totalFrames) {
+          problems.push(`cameraRail.keyframes[${i}].frame (${kf.frame}) must be an integer in [0, ${totalFrames}]`);
+        }
+        if (kf.frame <= prevFrame) {
+          problems.push(`cameraRail.keyframes[${i}].frame (${kf.frame}) must strictly increase`);
+        }
+        prevFrame = kf.frame;
+        if (!isFiniteVec3(kf.position)) problems.push(`cameraRail.keyframes[${i}].position must be [x,y,z]`);
+        if (!isFiniteVec3(kf.target)) problems.push(`cameraRail.keyframes[${i}].target must be [x,y,z]`);
+        if (kf.fov !== undefined && (!(kf.fov > 5 && kf.fov < 160))) {
+          problems.push(`cameraRail.keyframes[${i}].fov must be in (5, 160)`);
+        }
+      }
+    }
+    if (rail?.easing !== undefined && !VALID_RAIL_EASINGS.has(String(rail.easing))) {
+      problems.push(`Invalid cameraRail.easing '${String(rail.easing)}'`);
+    }
+    if (rail?.trauma !== undefined && (!(typeof rail.trauma === 'number' && rail.trauma >= 0 && rail.trauma <= 1))) {
+      problems.push('cameraRail.trauma must be in [0, 1]');
+    }
+  }
+  if (spec.threlteStage !== undefined) {
+    const stage = spec.threlteStage;
+    if (!stage || typeof stage !== 'object') {
+      problems.push('threlteStage must be an object');
+    } else {
+      if (stage.preset !== undefined && !VALID_LIGHTING_PRESETS.has(String(stage.preset))) {
+        problems.push(`Invalid threlteStage.preset '${String(stage.preset)}'`);
+      }
+      if (stage.vfxTheme !== undefined && !VALID_VFX_THEMES.has(String(stage.vfxTheme))) {
+        problems.push(`Invalid threlteStage.vfxTheme '${String(stage.vfxTheme)}'`);
+      }
+      if (stage.renderMode !== undefined && !VALID_RENDER_MODES.has(String(stage.renderMode))) {
+        problems.push(`Invalid threlteStage.renderMode '${String(stage.renderMode)}'`);
+      }
+      if (stage.bloomStrength !== undefined && (!(typeof stage.bloomStrength === 'number' && stage.bloomStrength >= 0))) {
+        problems.push('threlteStage.bloomStrength must be >= 0');
+      }
+      if (stage.dofAperture !== undefined && (!(typeof stage.dofAperture === 'number' && stage.dofAperture >= 0))) {
+        problems.push('threlteStage.dofAperture must be >= 0');
+      }
+    }
+  }
 }
 
 export interface StoryValidationV4 {
@@ -69,6 +304,10 @@ export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
     if (shot.a !== cursor) {
       problems.push(`Timeline gap or overlap at frame ${cursor} before shot ${shot.id}`);
     }
+    if (shot.vfxTheme !== undefined && !VALID_VFX_THEMES.has(String(shot.vfxTheme))) {
+      problems.push(`Invalid shot ${shot.id} vfxTheme '${String(shot.vfxTheme)}'`);
+    }
+    validateBackdropPlates(shot.backdropPlates, `shots[${shot.id}]`, problems);
     cursor = shot.b;
   }
   if (cursor !== spec.totalFrames) {
@@ -98,6 +337,35 @@ export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
     }
     prevEnd = cue.end;
   }
+
+  for (const mc of spec.motionCues || []) {
+    if (!charIds.has(mc.actor)) {
+      problems.push(`MotionCue ${mc.id} references unknown actor '${mc.actor}'`);
+    }
+    if (!mc.motion || !String(mc.motion).trim()) {
+      problems.push(`MotionCue ${mc.id} requires a non-empty motion`);
+    }
+    if (mc.end <= mc.start || mc.start < 0 || mc.end > durationSeconds) {
+      problems.push(`MotionCue ${mc.id} interval [${mc.start}, ${mc.end}] out of [0, ${durationSeconds}]`);
+    }
+  }
+
+  validateBackdropPlates(spec.backdropPlates, 'storySpec', problems);
+
+  for (let i = 0; i < (spec.assetQueries || []).length; i += 1) {
+    const q = spec.assetQueries![i];
+    if (!q || typeof q.role !== 'string' || !q.role.trim()) {
+      problems.push(`assetQueries[${i}].role must be a non-empty string`);
+    }
+    if (!q || !VALID_ASSET_QUERY_KINDS.has(String(q.kind))) {
+      problems.push(`assetQueries[${i}].kind '${String(q?.kind)}' is invalid`);
+    }
+    if (!q || typeof q.query !== 'string' || !q.query.trim()) {
+      problems.push(`assetQueries[${i}].query must be a non-empty string`);
+    }
+  }
+
+  validateThrelteCinemaFields(spec, spec.totalFrames, problems);
 
   return {
     ok: problems.length === 0,

@@ -5,9 +5,14 @@ const {
   sendSafeError,
   sendJson,
   validateBridgeTargetUrl,
+  createSsrfSafeLookup,
+  isLoopbackHost,
+  allowsPrivateBridgeTargets,
   discoverClientModels
 } = require('./common');
 const { probeOpenAiCompatibleEndpoint } = require('../../provider_sources');
+
+const MAX_BRIDGE_MODELS_BYTES = 2 * 1024 * 1024;
 
 interface BridgeTargetRecord {
   name: string;
@@ -19,7 +24,8 @@ interface BridgeTargetRecord {
   [key: string]: unknown;
 }
 interface HttpResponseLike {
-  on: (event: 'data' | 'end', listener: (chunk?: unknown) => void) => void;
+  on: (event: 'data' | 'end' | 'error' | 'aborted' | 'close', listener: (chunk?: unknown) => void) => void;
+  destroy?: () => void;
 }
 interface HttpRequestLike {
   on: (event: 'error', listener: () => void) => void;
@@ -29,7 +35,7 @@ interface HttpRequestLike {
 interface HttpModuleLike {
   get: (
     url: string,
-    options: { headers: Record<string, string> },
+    options: { headers: Record<string, string>; lookup?: unknown },
     onResponse: (res: HttpResponseLike) => void
   ) => HttpRequestLike;
 }
@@ -41,6 +47,35 @@ function _parseBridgeModelsResponse(d: string, bridgeName: string): { bridge: st
   } catch {
     return { bridge: bridgeName, data: [] };
   }
+}
+
+function _collectBridgeModelResponse(
+  r: HttpResponseLike,
+  bridgeName: string,
+  state: { isSettled: () => boolean; done: (res: { bridge: string; data: unknown[] }) => void }
+): void {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  let ended = false;
+  const fail = (): void => state.done({ bridge: bridgeName, data: [] });
+  r.on('data', (c) => {
+    if (state.isSettled()) return;
+    const buf = Buffer.isBuffer(c) ? c : Buffer.from(String(c ?? ''));
+    totalBytes += buf.length;
+    if (totalBytes > MAX_BRIDGE_MODELS_BYTES) {
+      if (typeof r.destroy === 'function') r.destroy();
+      fail();
+      return;
+    }
+    chunks.push(buf);
+  });
+  r.on('error', fail);
+  r.on('aborted', fail);
+  r.on('end', () => {
+    ended = true;
+    state.done(_parseBridgeModelsResponse(Buffer.concat(chunks).toString('utf8'), bridgeName));
+  });
+  r.on('close', () => { if (!ended) fail(); });
 }
 
 function _fetchBridgeModels(bridge: BridgeTargetRecord): Promise<{ bridge: string; data: unknown[] }> {
@@ -58,18 +93,22 @@ function _fetchBridgeModels(bridge: BridgeTargetRecord): Promise<{ bridge: strin
     const url = `${parsed.protocol}//${parsed.host}${parsed.pathname}${parsed.search}`;
     const headers: Record<string, string> = {};
     const key = bridge.api_key || bridge.apiKey;
-    const isLoopback = ['127.0.0.1', 'localhost', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
-    if (key && (parsed.protocol === 'https:' || isLoopback)) {
+    if (key && (parsed.protocol === 'https:' || isLoopbackHost(parsed.hostname))) {
       headers['Authorization'] = `Bearer ${key}`;
     }
+    const lookup = createSsrfSafeLookup({ allowPrivate: allowsPrivateBridgeTargets() });
     return new Promise((resolve) => {
-      const reqMod = mod.get(url, { headers }, (r: HttpResponseLike) => {
-        let d = '';
-        r.on('data', (c) => d += String(c ?? ''));
-        r.on('end', () => resolve(_parseBridgeModelsResponse(d, bridge.name)));
-      });
-      reqMod.on('error', () => resolve({ bridge: bridge.name, data: [] }));
-      reqMod.setTimeout(5000, () => { reqMod.destroy(); resolve({ bridge: bridge.name, data: [] }); });
+      let settled = false;
+      const done = (result: { bridge: string; data: unknown[] }): void => {
+        if (settled) return;
+        settled = true;
+        resolve(result);
+      };
+      const reqMod = mod.get(url, { headers, lookup }, (r: HttpResponseLike) =>
+        _collectBridgeModelResponse(r, bridge.name, { isSettled: () => settled, done })
+      );
+      reqMod.on('error', () => done({ bridge: bridge.name, data: [] }));
+      reqMod.setTimeout(5000, () => { reqMod.destroy(); done({ bridge: bridge.name, data: [] }); });
     });
   } catch {
     return Promise.resolve({ bridge: bridge.name, data: [] });

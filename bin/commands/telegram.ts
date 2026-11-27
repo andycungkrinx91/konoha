@@ -45,7 +45,8 @@ async function cmdTelegram(args: string[] = []): Promise<void> {
 
   if (sub === 'edit') {
     error(removedSynonymMessage('telegram', 'edit'));
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
 
   if (sub === 'config') {
@@ -104,6 +105,7 @@ async function cmdTelegram(args: string[] = []): Promise<void> {
       success('Test message sent successfully! Check your Telegram chat.');
     } else {
       error(`Failed to send test message: ${res.error || 'Unknown error'}`);
+      process.exitCode = 1;
     }
     return;
   }
@@ -121,6 +123,7 @@ async function cmdTelegram(args: string[] = []): Promise<void> {
       success('Kage review gate notification delivered to Telegram!');
     } else {
       error(`Failed to send gate notification: ${res.error || 'Unknown error'}`);
+      process.exitCode = 1;
     }
     return;
   }
@@ -138,6 +141,7 @@ async function cmdTelegram(args: string[] = []): Promise<void> {
   }
 
   error(`Unknown telegram command: ${sub}. Run "konoha telegram help" for usage.`);
+  process.exitCode = 1;
 }
 
 

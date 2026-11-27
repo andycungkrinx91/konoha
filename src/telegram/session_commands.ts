@@ -290,16 +290,21 @@ function formatSessionList(chatId: unknown, helpers: SessionCommandHelpers = {})
     }
   }
 
+  const escHtml = (val: unknown): string => String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+
   sessions.forEach((s, idx) => {
     const isCurrent = (idx === targetIndex);
     const clientName = displayNames[s.client.toLowerCase()] || s.client;
     const badge = isCurrent ? ' <b>(CURRENT TARGET)</b>' : '';
     const timeAgo = formatTimeAgoFn(s.last_active_at);
 
-    lines.push(`<b>[${s.index}] ${clientName}</b>${badge}`);
-    lines.push(`    🔖 <b>Session ID:</b> <code>${s.session_id}</code>`);
-    lines.push(`    📂 <code>${s.workspace_root}</code>`);
-    lines.push(`    🕒 Active: ${timeAgo}`);
+    lines.push(`<b>[${escHtml(s.index)}] ${escHtml(clientName)}</b>${badge}`);
+    lines.push(`    🔖 <b>Session ID:</b> <code>${escHtml(s.session_id)}</code>`);
+    lines.push(`    📂 <code>${escHtml(s.workspace_root)}</code>`);
+    lines.push(`    🕒 Active: ${escHtml(timeAgo)}`);
     lines.push('');
   });
 

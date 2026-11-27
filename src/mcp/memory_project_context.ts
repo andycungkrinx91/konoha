@@ -169,13 +169,16 @@ function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null
   // also complete here so the workflow engine can advance without any file IPC.
   const cleanAgent = agentName.replace(/_/g, '-').toLowerCase();
   const todoUpdated = applyAgentReportToTodos(workflowStatus as SyncStatusBoundary, cleanAgent, dispatchId, finalStatus, updateData);
-  if ((finalStatus === 'completed' || finalStatus === 'unverified') && (dispatch as AnyRec).id) {
+  const dispatchIdValue = (dispatch as AnyRec).id;
+  if (finalStatus === 'completed' && dispatchIdValue) {
     workflowStatus.completed_dispatches = workflowStatus.completed_dispatches || [];
-    if (!(workflowStatus.completed_dispatches as string[]).includes((dispatch as AnyRec).id as string)) {
-      (workflowStatus.completed_dispatches as string[]).push((dispatch as AnyRec).id as string);
+    if (!(workflowStatus.completed_dispatches as string[]).includes(dispatchIdValue as string)) {
+      (workflowStatus.completed_dispatches as string[]).push(dispatchIdValue as string);
     }
+  }
+  if ((finalStatus === 'completed' || finalStatus === 'unverified') && dispatchIdValue) {
     workflowStatus.dispatch_results = workflowStatus.dispatch_results || {};
-    (workflowStatus.dispatch_results as AnyRec)[(dispatch as AnyRec).id as string] = updateData.summary;
+    (workflowStatus.dispatch_results as AnyRec)[dispatchIdValue as string] = updateData.summary;
     saveWorkflowStatus(taskDir, workflowStatus);
   } else if (todoUpdated) {
     saveWorkflowStatus(taskDir, workflowStatus);

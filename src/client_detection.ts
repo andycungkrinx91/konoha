@@ -129,15 +129,106 @@ function detectActiveClient(): string {
   }
 }
 
+function _resolveAllowedAppDataDir(): string {
+  const raw = process.env.ANTIGRAVITY_APP_DATA_DIR;
+  if (!raw || !raw.trim()) return '';
+  const resolved = path.resolve(raw.trim());
+  if (process.env.KONOHA_TEST_SANDBOX === '1' && process.env.KONOHA_TEST_ALLOW_APPDATA !== '1') {
+    const homeResolved = path.resolve(os.homedir());
+    if (resolved !== homeResolved && !resolved.startsWith(homeResolved + path.sep)) {
+      return '';
+    }
+  }
+  return resolved;
+}
+
+function _resolveConvBrainDirs(convId: string): string[] {
+  const dirs: string[] = [];
+  const appDataDir = _resolveAllowedAppDataDir();
+  if (appDataDir) dirs.push(path.join(appDataDir, 'brain', convId));
+  dirs.push(path.join(ANTIGRAVITY_IDE_BRAIN, convId));
+  dirs.push(path.join(ANTIGRAVITY_CLI_BRAIN, convId));
+  return dirs;
+}
+
+function _extractNameFromProfileChunk(chunk: string): string | null {
+  const { isCanonicalAgent, normalizeAgentName } = require('./canonical_agents') as typeof import('./canonical_agents');
+  const { swallow } = require('./swallowed_error') as typeof import('./swallowed_error');
+  const firstLine = chunk.split('\n')[0] || '';
+  let searchText = chunk;
+  if (firstLine.trim().startsWith('{')) {
+    try {
+      const lineObj = JSON.parse(firstLine) as { content?: string };
+      if (typeof lineObj?.content === 'string') searchText = lineObj.content;
+    } catch (parseErr) {
+      swallow(parseErr, 'client_detection:parse_transcript_head');
+    }
+  }
+
+  let profileMatch = searchText.match(/<agent_profile>\s*([\s\S]*?)\s*<\/agent_profile>/i);
+  if (!profileMatch && searchText !== chunk) {
+    profileMatch = chunk.match(/<agent_profile>\s*([\s\S]*?)\s*<\/agent_profile>/i);
+  }
+  if (!profileMatch) return null;
+  const unescaped = profileMatch[1]
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\\"/g, '"');
+
+  let candidateName = '';
+  try {
+    const parsed = JSON.parse(unescaped) as { name?: string };
+    candidateName = String(parsed?.name || '');
+  } catch (parseErr) {
+    swallow(parseErr, 'client_detection:parse_agent_profile');
+    const nameMatch = unescaped.match(/"name"\s*:\s*"@?([^"]+)"/i);
+    candidateName = nameMatch ? nameMatch[1] : '';
+  }
+  const normalized = normalizeAgentName(candidateName);
+  return isCanonicalAgent(normalized) ? normalized : null;
+}
+
+function _extractAgentProfileFromConvDir(convDir: string): string | null {
+  const logsDir = path.join(convDir, '.system_generated', 'logs');
+  const candidates = [
+    path.join(logsDir, 'transcript_full.jsonl'),
+    path.join(logsDir, 'transcript.jsonl')
+  ];
+  const { swallow } = require('./swallowed_error') as typeof import('./swallowed_error');
+  for (const filePath of candidates) {
+    try {
+      if (!fs.existsSync(filePath)) continue;
+      const fd = fs.openSync(filePath, 'r');
+      let chunk = '';
+      try {
+        const buf = Buffer.alloc(65536);
+        const bytesRead = fs.readSync(fd, buf, 0, buf.length, 0);
+        chunk = buf.toString('utf8', 0, bytesRead);
+      } finally {
+        fs.closeSync(fd);
+      }
+      const detected = _extractNameFromProfileChunk(chunk);
+      if (detected) return detected;
+    } catch (err) {
+      swallow(err, 'client_detection:read_agent_profile');
+    }
+  }
+  return null;
+}
+
 function _collectBrainFiles(client: string, convId: string | null | undefined): string[] {
   const brainDirs: string[] = [];
   if (convId) {
-    brainDirs.push(path.join(ANTIGRAVITY_IDE_BRAIN, convId));
-    brainDirs.push(path.join(ANTIGRAVITY_CLI_BRAIN, convId));
-  }
-  if (client === 'claudecode') brainDirs.push(CLAUDE_PROJECTS);
-  else if (client === 'cursor') brainDirs.push(CURSOR_PROJECTS);
-  else {
+    for (const d of _resolveConvBrainDirs(convId)) {
+      if (!brainDirs.includes(d)) brainDirs.push(d);
+    }
+  } else if (process.env.OPENBOT_AGENT_PROCESS === '1') {
+    return [];
+  } else if (client === 'claudecode') {
+    brainDirs.push(CLAUDE_PROJECTS);
+  } else if (client === 'cursor') {
+    brainDirs.push(CURSOR_PROJECTS);
+  } else {
     for (const d of [CURSOR_PROJECTS, CLAUDE_PROJECTS, ANTIGRAVITY_IDE_BRAIN, ANTIGRAVITY_CLI_BRAIN]) {
       if (!brainDirs.includes(d)) brainDirs.push(d);
     }
@@ -146,9 +237,12 @@ function _collectBrainFiles(client: string, convId: string | null | undefined): 
   const allFiles: string[] = [];
   for (const bDir of brainDirs) {
     if (!fs.existsSync(bDir)) continue;
-    if (bDir.includes('cursor') || bDir.includes('claude')) {
+    if (/(?:^|[\\/])\.?(?:cursor|claude)(?:$|[\\/])/i.test(bDir)) {
       allFiles.push(...globSync(path.join(bDir, '*.jsonl')));
-    } else if (convId && (bDir.includes('antigravity-ide') || bDir.includes('antigravity-cli'))) {
+    } else if (
+      convId &&
+      (bDir.endsWith(path.sep + convId) || bDir.includes('antigravity-ide') || bDir.includes('antigravity-cli') || bDir.includes('antigravity-acp'))
+    ) {
       const p2 = path.join(bDir, '.system_generated', 'logs', 'transcript.jsonl');
       if (fs.existsSync(p2)) allFiles.push(p2);
     } else {
@@ -208,7 +302,7 @@ function _parseTranscriptLine(line: string): string | null {
 }
 
 function _detectFromTranscriptFile(fpath: string, convDir: string): string | null {
-  const isDirectTranscript = (fpath.includes('agent-transcripts') || fpath.includes('claude')) && fpath.endsWith('.jsonl');
+  const isDirectTranscript = (/(?:^|[\\/])agent-transcripts(?:$|[\\/])/.test(fpath) || /(?:^|[\\/])\.?claude(?:$|[\\/])/i.test(fpath)) && fpath.endsWith('.jsonl');
   const transcriptPath = isDirectTranscript ? fpath : path.join(convDir, '.system_generated', 'logs', 'transcript.jsonl');
   if (!fs.existsSync(transcriptPath)) return null;
 
@@ -304,19 +398,44 @@ function _detectFromSessionDb(): string | null {
 }
 
 function resolveConvDir(fpath: string): string {
-  if (fpath.includes('agent-transcripts')) return path.dirname(path.dirname(fpath));
-  if (fpath.includes('claude')) return path.dirname(fpath);
+  if (/(?:^|[\\/])agent-transcripts(?:$|[\\/])/.test(fpath)) return path.dirname(path.dirname(fpath));
+  if (/(?:^|[\\/])\.?claude(?:$|[\\/])/i.test(fpath)) return path.dirname(fpath);
   return path.dirname(path.dirname(path.dirname(fpath)));
+}
+
+function _detectFromConvDirsProfile(convId: string): string | null {
+  for (const convDir of _resolveConvBrainDirs(convId)) {
+    if (!fs.existsSync(convDir)) continue;
+    const profileAgent = _extractAgentProfileFromConvDir(convDir);
+    if (!profileAgent) continue;
+    const tPath = path.join(convDir, '.system_generated', 'logs', 'transcript.jsonl');
+    _saveActiveSession(tPath, convId);
+    return profileAgent;
+  }
+  return null;
 }
 
 function detectActiveAgent(): string | null {
   try {
+    const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+    const { isCanonicalAgent, normalizeAgentName } = require('./canonical_agents') as typeof import('./canonical_agents');
+    const envAgentRaw = process.env.KONOHA_AGENT || process.env.OPENBOT_AGENT_NAME || '';
+    if (envAgentRaw && !liveActivity.isUnattributedAgent(envAgentRaw)) {
+      const normEnv = normalizeAgentName(envAgentRaw);
+      if (isCanonicalAgent(normEnv)) return normEnv;
+    }
+
     const client = detectActiveClient();
     const activeClient = runtimeState.getActiveClient() || '';
     let convId: string | null | undefined = client === 'antigravity' ? process.env.ANTIGRAVITY_CONVERSATION_ID : null;
     const explicitClients = ['cursor', 'claudecode', 'opencode', 'commandcode', 'omp'];
     if (explicitClients.includes(activeClient) || explicitClients.includes(client)) {
       convId = null;
+    }
+
+    if (convId) {
+      const profileDetected = _detectFromConvDirsProfile(convId);
+      if (profileDetected) return profileDetected;
     }
 
     const existingFiles = _collectBrainFiles(client, convId);
@@ -334,6 +453,9 @@ function detectActiveAgent(): string | null {
       }
       if (visitedDirs.size >= 15) break;
     }
+
+    const override = liveActivity.getSessionAgentOverride();
+    if (override) return override;
 
     const dbDetected = _detectFromSessionDb();
     if (dbDetected) return dbDetected;

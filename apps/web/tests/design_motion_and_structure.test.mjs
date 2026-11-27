@@ -129,7 +129,8 @@ for (const featureRel of [
   'lib/features/skills/Skills.svelte',
   'lib/features/tasks/Tasks.svelte',
   'lib/features/studio3d/Tools3DSetup.svelte',
-  'lib/features/studio3d/Model3DDesign.svelte'
+  'lib/features/studio3d/Model3DDesign.svelte',
+  'lib/features/yamanaka/YamanakaStudio.svelte'
 ]) {
   const fSrc = fs.readFileSync(path.join(SRC_ROOT, featureRel), 'utf8');
   assert.ok(hasConsistentPageShell(fSrc), `Console view ${featureRel} must use canonical space-y-6 shell without nested max-w-7xl container`);
@@ -151,7 +152,10 @@ for (const guardedRel of [
   'lib/features/tasks/Gate1PlanPane.svelte',
   'lib/features/tasks/Gate2DeliveryPane.svelte',
   'lib/features/tasks/GateVerdictDock.svelte',
-  'lib/features/tasks/DorCheckPanel.svelte'
+  'lib/features/tasks/DorCheckPanel.svelte',
+  'lib/features/yamanaka/YamanakaStudio.svelte',
+  'lib/features/yamanaka/StoryboardGenerator.svelte',
+  'lib/features/yamanaka/AnimeGenerator.svelte'
 ]) {
   const gSrc = fs.readFileSync(path.join(SRC_ROOT, guardedRel), 'utf8');
   assert.equal(hasEmptyCatch(gSrc), false, `${guardedRel} must handle errors explicitly without empty catch blocks`);

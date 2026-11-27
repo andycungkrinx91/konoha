@@ -2,7 +2,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { loadWorkflowStatus, saveWorkflowStatus } = require('../../workflow_common') as typeof import('../../workflow_common');
+const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common') as typeof import('../../workflow_common');
 
 const { applyGate1Choice, buildGate1Prompt, parseGateChoice } = require('../../workflow_gates') as { applyGate1Choice: typeof import('../../workflow_gates').applyGate1Choice; buildGate1Prompt: typeof import('../../workflow_gates').buildGate1Prompt; parseGateChoice: typeof import('../../workflow_gates').parseGateChoice };
 const sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager') as typeof import('../../../workflow/kage-reviewer/sdlc_manager');
@@ -12,7 +12,7 @@ const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typ
 type AnyRec = Record<string, any>;
 
 function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskId: string, clearChoice = false): AnyRec {
-  saveWorkflowStatus(taskDir, status);
+  if (taskDir) saveWorkflowStatus(taskDir, status);
   const prompt = buildGate1Prompt(
     status,
     taskDir,
@@ -42,7 +42,7 @@ function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskI
 export async function planNode(state: AnyRec): Promise<AnyRec> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
-  const status = (loadWorkflowStatus(taskDir) || state.status || { phase: 'plan' }) as AnyRec;
+  const status = resolveWorkflowNodeStatus(taskDir, state.status, { phase: 'plan' }) as AnyRec;
   const rootTaskId = (typeof status.task_id === 'string' && status.task_id) || path.basename(taskDir) || state.threadId;
 
   if (state.hitlChoice && (state.hitlStage === 'gate1' || !status.plan_approved)) {
@@ -61,7 +61,7 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
           client: status.client || state.client,
           compaction: choiceResult.compaction || status.compaction
         });
-        saveWorkflowStatus(taskDir, status);
+        if (taskDir) saveWorkflowStatus(taskDir, status);
 
         const payload = {
           status,
@@ -98,7 +98,7 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
     status.plan_approved = true;
     status.hitl_gate = null;
     status.phase = 'brief';
-    saveWorkflowStatus(taskDir, status);
+    if (taskDir) saveWorkflowStatus(taskDir, status);
 
     const planData = status.plan || 'Plan approved.';
     const payload = {

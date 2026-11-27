@@ -109,6 +109,7 @@ function handleProjectList(personaMemory: PersonaMemoryLike): void {
     success(`Total: ${projs.length} project workspace(s).`);
   } catch (e) {
     error(`Failed to list projects: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -141,17 +142,19 @@ function handleProjectContext(personaMemory: PersonaMemoryLike, subArgs: string[
     success('Project context is active and will be auto-injected to subagents.');
   } catch (e) {
     error(`Failed to get project context: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
 async function handleProjectMemory(personaMemory: PersonaMemoryLike, subArgs: string[]): Promise<void> {
   if (subArgs[0] === 'rm') {
     error("Unknown subcommand 'rm' for 'konoha project memory'. Use canonical subcommand 'konoha project memory delete'.");
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   if (subArgs[0] === 'delete') {
     const memId = subArgs[1];
-    if (!memId) return error('Usage: konoha project memory delete <id>');
+    if (!memId) { error('Usage: konoha project memory delete <id>'); process.exitCode = 1; return; }
     const deleted = personaMemory.deleteMemory(memId, DB_PATH);
     if (deleted) success(`Deleted project memory item ID: ${memId}`);
     else warn(`Memory item ID "${memId}" not found.`);
@@ -174,6 +177,7 @@ function handleProjectPrune(personaMemory: PersonaMemoryLike, subArgs: string[],
       success(`Pruned all registered workspace profiles (${res.deleted} deleted).`);
     } catch (e) {
       error(`Failed to prune workspaces: ${messageOf(e)}`);
+      process.exitCode = 1;
     }
     return;
   }
@@ -187,11 +191,12 @@ function handleProjectPrune(personaMemory: PersonaMemoryLike, subArgs: string[],
     success(msg);
   } catch (e) {
     error(`Failed to prune project context: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
 function handleProjectAdd(personaMemory: PersonaMemoryLike, subArgs: string[]): void {
-  if (subArgs.length === 0) return error('Usage: konoha project add [path] "<summary>"');
+  if (subArgs.length === 0) { error('Usage: konoha project add [path] "<summary>"'); process.exitCode = 1; return; }
   const targetPath = subArgs.length === 1 ? process.cwd() : subArgs[0];
   const summary = subArgs.length === 1 ? subArgs[0] : subArgs.slice(1).join(' ');
   const resolvedPath = path.resolve(targetPath);
@@ -200,11 +205,12 @@ function handleProjectAdd(personaMemory: PersonaMemoryLike, subArgs: string[]): 
     success(`Saved architectural invariants for project (${pHash} · ${resolvedPath}).`);
   } catch (e) {
     error(`Failed to save project invariants: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
 function handleProjectDelete(personaMemory: PersonaMemoryLike, subArgs: string[]): void {
-  if (subArgs.length === 0) return error('Usage: konoha project delete <path|hash>');
+  if (subArgs.length === 0) { error('Usage: konoha project delete <path|hash>'); process.exitCode = 1; return; }
   if (subArgs[0] === '--memory' || subArgs[0] === '-m') {
     const memId = subArgs[1];
     const deleted = personaMemory.deleteMemory(memId, DB_PATH);
@@ -220,14 +226,15 @@ function handleProjectDelete(personaMemory: PersonaMemoryLike, subArgs: string[]
       if (deleted) return success(`Deleted memory item ID: ${target}`);
     }
     if (deleted) success(`Deleted project profile: ${target}`);
-    else error(`Project profile not found or could not be deleted: ${target}`);
+    else { error(`Project profile not found or could not be deleted: ${target}`); process.exitCode = 1; }
   } catch (e) {
     error(`Project profile delete failed: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
 function handleProjectSet(subArgs: string[]): void {
-  if (subArgs.length < 2) return error('Usage: konoha project set <dor-mode|review-mode|hitl-mode> <value> [path]');
+  if (subArgs.length < 2) { error('Usage: konoha project set <dor-mode|review-mode|hitl-mode> <value> [path]'); process.exitCode = 1; return; }
   const settingKey = subArgs[0].toLowerCase();
   const settingVal = subArgs[1].toLowerCase();
   const targetPath = subArgs[2] || process.cwd();
@@ -235,16 +242,16 @@ function handleProjectSet(subArgs: string[]): void {
 
   try {
     if (settingKey === 'dor-mode' || settingKey === 'dor') {
-      if (!['advisory', 'enforced', 'soft-mandatory', 'hard-mandatory'].includes(settingVal)) return error('Invalid dor-mode. Must be "advisory" or "enforced".');
+      if (!['advisory', 'enforced', 'soft-mandatory', 'hard-mandatory'].includes(settingVal)) { error('Invalid dor-mode. Must be "advisory" or "enforced".'); process.exitCode = 1; return; }
       const updated = sdlcManager.setProjectSdlcConfig(targetPath, { dor_mode: settingVal }, DB_PATH);
       success(`Project dor-mode set to "${updated.dor_mode}" for ${targetPath}.`);
     } else if (settingKey === 'review-mode' || settingKey === 'review') {
-      if (!['self', 'cross-provider'].includes(settingVal)) return error('Invalid review-mode. Must be "self" or "cross-provider".');
+      if (!['self', 'cross-provider'].includes(settingVal)) { error('Invalid review-mode. Must be "self" or "cross-provider".'); process.exitCode = 1; return; }
       const updated = sdlcManager.setProjectSdlcConfig(targetPath, { review_mode: settingVal }, DB_PATH);
       success(`Project review-mode set to "${updated.review_mode}" for ${targetPath}.`);
       if (updated.review_mode === 'cross-provider') info('Note: Cross-provider review requires 2+ enabled bridges or different Model Assignments.');
     } else if (settingKey === 'hitl-mode' || settingKey === 'hitl') {
-      if (!['enabled', 'disabled', 'safe', 'autonomous'].includes(settingVal)) return error('Invalid hitl-mode. Must be "enabled" or "disabled".');
+      if (!['enabled', 'disabled', 'safe', 'autonomous'].includes(settingVal)) { error('Invalid hitl-mode. Must be "enabled" or "disabled".'); process.exitCode = 1; return; }
       const updated = sdlcManager.setProjectSdlcConfig(targetPath, { hitl_mode: settingVal }, DB_PATH);
       success(`Project hitl-mode set to "${updated.hitl_mode}" for ${targetPath}.`);
       if (updated.hitl_mode === 'disabled' || settingVal === 'autonomous') {
@@ -252,9 +259,11 @@ function handleProjectSet(subArgs: string[]): void {
       }
     } else {
       error(`Unknown project setting: ${settingKey}. Supported: dor-mode, review-mode, hitl-mode`);
+      process.exitCode = 1;
     }
   } catch (e) {
     error(`Failed to set project setting: ${messageOf(e)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -264,16 +273,16 @@ async function cmdProject(args: string[] = []): Promise<void> {
   const subArgs = args.slice(1);
 
   if (sub === 'help' || sub === '--help' || sub === '-h') return cmdProjectHelp();
-  if (sub === 'show') { error(removedSynonymMessage('project', sub)); process.exit(1); }
-  if (sub === 'rm') { error(removedSynonymMessage('project', sub)); process.exit(1); }
-  if (!fileExists(DB_PATH)) return error('SQLite database not found.');
+  if (sub === 'show') { error(removedSynonymMessage('project', sub)); process.exitCode = 1; return; }
+  if (sub === 'rm') { error(removedSynonymMessage('project', sub)); process.exitCode = 1; return; }
+  if (!fileExists(DB_PATH)) { error('SQLite database not found.'); process.exitCode = 1; return; }
 
   const personaMemory = require('../../src/persona_memory');
   if (sub === 'list') return handleProjectList(personaMemory);
   if (sub === 'context') return handleProjectContext(personaMemory, subArgs);
   if (sub === 'memory') return await handleProjectMemory(personaMemory, subArgs);
   if (sub === 'delete-memory') {
-    if (subArgs.length === 0) return error('Usage: konoha project delete-memory <id>');
+    if (subArgs.length === 0) { error('Usage: konoha project delete-memory <id>'); process.exitCode = 1; return; }
     const deleted = personaMemory.deleteMemory(subArgs[0], DB_PATH);
     if (deleted) success(`Deleted memory item ID: ${subArgs[0]}`);
     else warn(`Memory item ID "${subArgs[0]}" not found.`);

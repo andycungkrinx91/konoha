@@ -274,7 +274,10 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
   let config: AnyRec = {};
   if (fileExists(cursorCliConfig)) {
     backupMgr().ensureBackupBeforeModify(cursorCliConfig, { client: 'cursor', scope: 'global', ...opts });
-    try { config = JSON.parse(fs.readFileSync(cursorCliConfig, 'utf-8')) || {}; } catch { return false; }
+    try { config = JSON.parse(fs.readFileSync(cursorCliConfig, 'utf-8')) || {}; } catch (err) {
+      require('./swallowed_error').swallow(err, 'cursor_manager:parseCursorCliConfig');
+      return false;
+    }
   }
 
   if (!config.permissions) config.permissions = {};
@@ -397,6 +400,7 @@ function deployCursorGlobalRule(agents: AgentLike[] | null | undefined, silent: 
     return true;
   } catch (err) {
     if (err && /backup/i.test((err as Error).message)) throw err;
+    require('./swallowed_error').swallow(err, 'cursor_manager:deployCursorGlobalRule');
     return false;
   }
 }
@@ -423,7 +427,8 @@ function deployCursorGlobalAgents(agents: AgentLike[] | null | undefined, silent
     }
     if (!isSilent) process.stderr.write(`✓ Deployed global Cursor subagents: ${cursorAgentsGlobal}\n`);
     return true;
-  } catch {
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'cursor_manager:deployCursorGlobalAgents');
     return false;
   }
 }
@@ -445,7 +450,9 @@ function copyCursorHelperScripts(home: string | null = null): boolean {
       fs.writeFileSync(dest, srcContent);
       return true;
     }
-  } catch { /* intentional best-effort fallback */ }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'cursor_manager:copyCursorHelperScripts');
+  }
   return false;
 }
 
@@ -462,22 +469,38 @@ function ensureCursorSetup(options: Record<string, unknown> = {}): Record<string
   };
 
   copyCursorHelperScripts(options.home as string | undefined);
-  deployUtils.installFileTools(silent as boolean, pythonCmd);
+  const helperRes = deployUtils.installFileTools(silent as boolean, pythonCmd);
+  if (helperRes === false) {
+    require('./swallowed_error').swallow(new Error('installFileTools returned false'), 'cursor_manager:ensureCursorSetup:installFileTools');
+  }
 
   if (!fileExists(serverPath)) {
     return { ok: false, reason: 'konoha server not installed' };
   }
 
-  registerCursorMcp(pythonCmd, serverPath, silent as boolean, options);
-  registerCursorCliPermissions(silent as boolean, options);
-  registerCursorHooks(silent as boolean, allowHooks as boolean, options);
-  deployCursorRtkRule(silent as boolean, options);
+  const mcpOk = Boolean(registerCursorMcp(pythonCmd, serverPath, silent as boolean, options));
+  const permsOk = Boolean(registerCursorCliPermissions(silent as boolean, options));
+  const hooksOk = registerCursorHooks(silent as boolean, allowHooks as boolean, options);
+  const rtkRes = deployCursorRtkRule(silent as boolean, options);
+  const rtkOk = typeof rtkRes === 'object' && rtkRes !== null ? Boolean(rtkRes.ok !== false) : Boolean(rtkRes);
   ensureClientAislopConfig('cursor', { home: options.home as string | null | undefined, konohaHome: options.konohaHome as string | null | undefined, force: options.force as boolean | undefined, silent });
   const effectiveAgents = (agents && agents.length > 0) ? agents : (require('./agent_manager') as { loadAgents: () => AgentLike[] }).loadAgents();
-  deployCursorGlobalRule(effectiveAgents, silent as boolean, options);
-  deployCursorGlobalAgents(effectiveAgents, silent as boolean, options);
+  const ruleOk = deployCursorGlobalRule(effectiveAgents, silent as boolean, options);
+  const agentsOk = deployCursorGlobalAgents(effectiveAgents, silent as boolean, options);
+  const agentsDeployed = effectiveAgents.length === 0 || (ruleOk && agentsOk);
+  const ok = mcpOk && permsOk && (allowHooks ? hooksOk : true) && rtkOk && agentsDeployed;
 
-  return { ok: true };
+  return {
+    ok,
+    steps: {
+      mcp: mcpOk,
+      permissions: permsOk,
+      hooks: hooksOk,
+      rtk: rtkOk,
+      rule: ruleOk,
+      agents: agentsOk
+    }
+  };
 }
 
 const CURSOR_REMOVAL_GRANTS = new Set([
@@ -517,26 +540,33 @@ function _removeCursorBridgeExtension(cursorExtDir: string, silent: boolean): vo
   } catch { /* best-effort */ }
 }
 
-function _cleanCursorCliPermissions(silent: boolean): void {
-  if (!fileExists(CURSOR_CLI_CONFIG)) return;
+function _cleanCursorCliPermissions(silent: boolean, home: string = HOME): void {
+  const cliConfig = home === HOME ? CURSOR_CLI_CONFIG : path.join(home, '.cursor', 'cli-config.json');
+  if (!fileExists(cliConfig)) return;
   try {
-    const config = JSON.parse(fs.readFileSync(CURSOR_CLI_CONFIG, 'utf-8')) as AnyRec;
+    const config = JSON.parse(fs.readFileSync(cliConfig, 'utf-8')) as AnyRec;
     const allowArr = config.permissions && Array.isArray(config.permissions.allow) ? config.permissions.allow : [];
     if (allowArr.length === 0) return;
     const filtered = allowArr.filter((p: string) => !CURSOR_REMOVAL_GRANTS.has(p));
     if (filtered.length !== allowArr.length) {
       config.permissions.allow = filtered;
-      fs.writeFileSync(CURSOR_CLI_CONFIG, JSON.stringify(config, null, 2) + '\n');
+      fs.writeFileSync(cliConfig, JSON.stringify(config, null, 2) + '\n');
       if (!silent) process.stderr.write('✓ Removed Konoha permissions from ~/.cursor/cli-config.json\n');
     }
-  } catch { /* best-effort */ }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'cursor_manager:cleanCursorCliPermissions');
+  }
 }
 
 function _removeGlobalCursorAgents(agentsGlobal: string): void {
   const official = getDeployableAgentNames();
   for (const name of official) {
     const p = path.join(agentsGlobal, `${name}.md`);
-    if (fileExists(p)) { try { fs.unlinkSync(p); } catch { /* best-effort */ } }
+    if (fileExists(p)) {
+      try { fs.unlinkSync(p); } catch (err) {
+        require('./swallowed_error').swallow(err, 'cursor_manager:removeGlobalCursorAgents');
+      }
+    }
   }
 }
 
@@ -547,8 +577,8 @@ function removeCursorConfig(silent = true, options: Record<string, unknown> = {}
   _removeCursorMcpServers(cursorMcp, silent);
   _removeCursorBridgeExtension((options.extensionsDir as string) || path.join(home, '.cursor', 'extensions'), silent);
   _removeGlobalCursorAgents(path.join(home, '.cursor', 'agents'));
-  _cleanCursorCliPermissions(silent);
-  registerCursorHooks(silent, false);
+  _cleanCursorCliPermissions(silent, home);
+  registerCursorHooks(silent, false, options);
 }
 
 function getCursorStatus(): AnyRec {

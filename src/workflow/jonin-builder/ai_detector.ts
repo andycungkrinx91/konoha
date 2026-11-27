@@ -14,6 +14,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getConfigValue } from '../../config_access';
+import { httpGetWithSsrfProtection, MAX_HTTP_RESPONSE_BYTES, MAX_SSRF_REDIRECT_HOPS } from '../../network_guard';
 
 const MAX_FILES = 1500;
 const MAX_FILE_BYTES = 768 * 1024;
@@ -315,23 +316,28 @@ async function collectUrlSignals(url: string): Promise<SignalCollection> {
     html: [], sources: [], packageJsons: [],
     assets: [], componentUiDirs: [], vercelDir: null
   };
-  const res = await fetch(url, {
-    redirect: 'follow',
-    signal: AbortSignal.timeout(URL_TIMEOUT_MS),
+  const res = await httpGetWithSsrfProtection(url, {
+    allowPrivate: process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS === '1',
+    maxBytes: MAX_HTTP_RESPONSE_BYTES,
+    timeoutMs: URL_TIMEOUT_MS,
+    maxRedirects: MAX_SSRF_REDIRECT_HOPS,
     headers: { 'user-agent': 'Konoha-AiDetector/2.0 (+https://github.com/andycungkrinx91/konoha)' }
   });
-  if (!res.ok) {
+  if (res.status < 200 || res.status >= 300) {
     const err = new Error(`Fetch failed: HTTP ${res.status}`) as Error & { httpStatus?: number };
     err.httpStatus = res.status;
     throw err;
   }
   const headerBits: string[] = [];
   for (const h of ['server', 'x-vercel-' + 'id', 'x-vercel-' + 'cache', 'x-nf-' + 'request-id', 'x-amz-cf-id']) {
-    if (res.headers.get(h)) headerBits.push(`${h}: ${res.headers.get(h)}`);
+    const val = res.headers[h];
+    if (val) headerBits.push(`${h}: ${Array.isArray(val) ? val.join(', ') : val}`);
   }
-  if (res.url && /vercel\.app|netlify\.app/i.test(res.url)) headerBits.push(`final URL hosted on ${res.url}`);
+  if (res.finalUrl && /vercel\.app|netlify\.app/i.test(res.finalUrl)) {
+    headerBits.push(`final URL hosted on ${res.finalUrl}`);
+  }
   for (const bit of headerBits) ctx.sources.push({ file: '(response headers)', line_no: 0, line: bit });
-  const body = await res.text();
+  const body = res.body;
   const lines = body.split('\n').slice(0, 800);
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].slice(0, 300);

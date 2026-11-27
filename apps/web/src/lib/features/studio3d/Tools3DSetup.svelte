@@ -132,17 +132,21 @@
           GPU
         </div>
         <div>
-          <h2 class="text-sm font-bold" style="color: var(--color-text);">Hardware Acceleration & Compute Engine</h2>
-          <p class="text-xs" style="color: var(--color-text-muted);">Real-time device detection with Force GPU and automatic seamless CPU fallback</p>
+          <h2 class="text-sm font-bold" style="color: var(--color-text);">Hardware Acceleration &amp; Compute Engine</h2>
+          <p class="text-xs" style="color: var(--color-text-muted);">Real-time device detection across discrete GPU, integrated GPU (iGPU), and automatic CPU software fallback</p>
         </div>
       </div>
       {#if statusData?.hardware?.hasGpu}
         <span class="px-2.5 py-1 text-xs font-bold rounded-[5px] badge-status-success">
           GPU Acceleration Detected ({statusData.hardware.primaryBackend})
         </span>
+      {:else if statusData?.hardware?.hasIgpu}
+        <span class="px-2.5 py-1 text-xs font-bold rounded-[5px] badge-status-info">
+          Integrated GPU Active ({statusData.hardware.igpuName || statusData.hardware.primaryBackend})
+        </span>
       {:else}
         <span class="px-2.5 py-1 text-xs font-bold rounded-[5px] badge-status-info">
-          CPU Engine Active (High Performance)
+          CPU Software Engine Active
         </span>
       {/if}
     </div>

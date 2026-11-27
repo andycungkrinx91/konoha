@@ -492,6 +492,7 @@ async function callOpenAiInference(
     method: 'POST',
     headers,
     body: JSON.stringify(reqBody),
+    signal: AbortSignal.timeout(120000),
   });
 
   if (!response.ok) {

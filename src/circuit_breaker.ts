@@ -38,6 +38,7 @@ export class CircuitBreaker {
   state: CircuitStateValue = CircuitState.CLOSED;
   failureCount = 0;
   successCount = 0;
+  halfOpenInFlight = 0;
   lastStateChange: number = Date.now() / 1000;
   lastFailureTime = 0;
 
@@ -66,12 +67,21 @@ export class CircuitBreaker {
         this.state = CircuitState.HALF_OPEN;
         this.lastStateChange = now;
         this.successCount = 0;
+        this.halfOpenInFlight = 1;
         return true;
       }
       return false;
     }
 
-    return this.state === CircuitState.HALF_OPEN;
+    if (this.state === CircuitState.HALF_OPEN) {
+      if (this.halfOpenInFlight < this.halfOpenMaxProbes) {
+        this.halfOpenInFlight += 1;
+        return true;
+      }
+      return false;
+    }
+
+    return false;
   }
 
   allow_request(): boolean {
@@ -79,11 +89,17 @@ export class CircuitBreaker {
   }
 
   recordSuccess(): void {
+    if (this.state === CircuitState.CLOSED) {
+      this.failureCount = 0;
+      return;
+    }
     if (this.state === CircuitState.HALF_OPEN) {
+      this.halfOpenInFlight = Math.max(0, this.halfOpenInFlight - 1);
       this.successCount += 1;
       if (this.successCount >= this.halfOpenMaxProbes) {
         this.state = CircuitState.CLOSED;
         this.failureCount = 0;
+        this.halfOpenInFlight = 0;
         this.lastStateChange = Date.now() / 1000;
       }
     }
@@ -101,10 +117,12 @@ export class CircuitBreaker {
     if (this.state === CircuitState.CLOSED) {
       if (this.failureCount >= this.failureThreshold) {
         this.state = CircuitState.OPEN;
+        this.halfOpenInFlight = 0;
         this.lastStateChange = now;
       }
     } else if (this.state === CircuitState.HALF_OPEN) {
       this.state = CircuitState.OPEN;
+      this.halfOpenInFlight = 0;
       this.lastStateChange = now;
     }
   }
@@ -117,6 +135,7 @@ export class CircuitBreaker {
     this.state = CircuitState.CLOSED;
     this.failureCount = 0;
     this.successCount = 0;
+    this.halfOpenInFlight = 0;
     this.lastStateChange = Date.now() / 1000;
   }
 

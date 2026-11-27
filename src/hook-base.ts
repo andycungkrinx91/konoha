@@ -79,7 +79,7 @@ function _isSubagentRow(row: TranscriptRow): boolean {
  */
 function isConfirmedSelf(transcriptPath: string | null | undefined): boolean {
   if (!transcriptPath) return false;
-  if (transcriptPath.includes('/subagents/')) return false;
+  if (transcriptPath.includes('/subagents/') || transcriptPath.includes('\\subagents\\')) return false;
 
   try {
     const fullPath = transcriptPath.replace('transcript.jsonl', 'transcript_full.jsonl');

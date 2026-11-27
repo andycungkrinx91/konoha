@@ -81,10 +81,15 @@ function _executePromotion(
     )
   `);
 
+  const normEffectiveMode = String(asset.effective_compute_mode || 'cpu').trim().toLowerCase() === 'gpu'
+    || String(asset.effective_compute_mode || '').trim().toLowerCase() === 'igpu'
+    ? 'gpu'
+    : 'cpu';
+
   assetStmt.run(
     asset.asset_id, asset.job_id, asset.nonce, asset.display_name, asset.source_mode, asset.profile,
     asset.quality_preset, asset.domain_archetype, asset.dsl_version, asset.refinement_backend,
-    asset.blender_version || null, asset.dcc_mcp_version || null, asset.effective_compute_mode || 'cpu', asset.model_used || null, asset.vertex_count,
+    asset.blender_version || null, asset.dcc_mcp_version || null, normEffectiveMode, asset.model_used || null, asset.vertex_count,
     asset.triangle_count, asset.is_watertight_manifold ? 1 : 0, asset.pre_blender_score || 0.0,
     asset.post_blender_score || 0.0, asset.input_tokens || 0, asset.output_tokens || 0, asset.total_tokens || 0,
     asset.est_cost_usd || 0.0, asset.asset_status || 'ready', asset.created_at || new Date().toISOString()

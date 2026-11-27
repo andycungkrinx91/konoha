@@ -82,12 +82,18 @@ function _isPortFree(port: number): Promise<boolean> {
   });
 }
 
+function _clearBridgeModelsCache(): void {
+  const { bridgeModelsCache } = require('./gateway_router') as typeof gatewayRouter;
+  bridgeModelsCache.clear();
+}
+
 async function startBridge(config: BridgeConfigRecord): Promise<{ name: string; port: number; status: string; error?: string }> {
   const port = config.port || 11435;
   if (config.provider === 'antigravity-extension') {
     const isListening = !(await _isPortFree(port));
     if (isListening) {
       _bridgeProcesses.set(config.name, { config, external: true });
+      _clearBridgeModelsCache();
       process.stderr.write(`[bridge:${config.name}] External Antigravity extension active on port ${port}.\n`);
       return { name: config.name, port, status: 'external' };
     }
@@ -110,12 +116,14 @@ async function startBridge(config: BridgeConfigRecord): Promise<{ name: string; 
   try {
     await startServer(ctx);
     _bridgeProcesses.set(config.name, { ctx, config });
+    _clearBridgeModelsCache();
     process.stderr.write(`[bridge:${config.name}] ✅ Started on port ${port}\n`);
     return { name: config.name, port, status: 'running' };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (msg.includes('EADDRINUSE') && config.provider === 'antigravity-extension') {
       _bridgeProcesses.set(config.name, { config, external: true });
+      _clearBridgeModelsCache();
       return { name: config.name, port, status: 'external' };
     }
     process.stderr.write(`[bridge:${config.name}] ❌ Failed to start on port ${port}: ${msg}\n`);
@@ -133,6 +141,8 @@ async function stopBridge(name: string): Promise<{ name: string; status: string;
       await stopServer(entry.ctx);
     }
     _bridgeProcesses.delete(name);
+    const { bridgeModelsCache } = require('./gateway_router') as typeof gatewayRouter;
+    bridgeModelsCache.delete(name);
     process.stderr.write(`[bridge:${name}] ⏹️  Stopped\n`);
     return { name, status: 'stopped' };
   } catch (err) {
@@ -152,24 +162,25 @@ let _gatewayActiveBridges: Map<string, gatewayRouter.ActiveBridgeEntry> | null =
 
 async function startGateway(): Promise<{ port: number; status: string; error?: string }> {
   const { startGateway: _start } = require('./gateway') as typeof gatewayMod;
-  _gatewayActiveBridges = new Map<string, gatewayRouter.ActiveBridgeEntry>();
+  const activeBridges = new Map<string, gatewayRouter.ActiveBridgeEntry>();
   const bridges = listBridges().filter((b) => b.enabled);
   for (const b of bridges) {
     const entry = _bridgeProcesses.get(b.name);
     if (entry) {
-      _gatewayActiveBridges.set(b.name, {
+      activeBridges.set(b.name, {
         bridgeConfig: { ...b, port: b.port || 11435 }
       });
     } else if (b.provider === 'antigravity-extension') {
-      _gatewayActiveBridges.set(b.name, {
+      activeBridges.set(b.name, {
         bridgeConfig: { ...b, port: b.port || 11435 },
         external: true
       });
     }
   }
   try {
-    await _start(_gatewayActiveBridges, GATEWAY_PORT);
-    _gatewayServer = _gatewayActiveBridges;
+    await _start(activeBridges, GATEWAY_PORT);
+    _gatewayActiveBridges = activeBridges;
+    _gatewayServer = activeBridges;
     process.stderr.write(`[gateway] ✅ Running on port ${GATEWAY_PORT}\n`);
     return { port: GATEWAY_PORT, status: 'running' };
   } catch (err) {

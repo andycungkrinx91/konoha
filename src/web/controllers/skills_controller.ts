@@ -7,7 +7,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import db = require('../../db');
 import type Database = require('../../sqlite_driver');
 import { getConfigValue } from '../../config_access';
-import { sendSafeError, sendJson, parseBody } from './common';
+import { sendSafeError, sendJson, parseBody, resolveSdlcProjectPath } from './common';
 import type { BroadcastEventFn } from './sdlc_controller';
 import {
   collectActiveWorkspaces,
@@ -420,7 +420,11 @@ function _handleGetSoul(res: ServerResponse, parsedUrl: URL): true {
     const personaMemory = require('../../persona_memory') as PersonaMemoryMod;
     const agentFilter = parsedUrl.searchParams.get('agent') || null;
     const raw = parsedUrl.searchParams.get('raw') === 'true';
-    const projectPath = parsedUrl.searchParams.get('project') || null;
+    const rawProject = parsedUrl.searchParams.get('project') || null;
+    const projectPath = rawProject ? resolveSdlcProjectPath(rawProject) : null;
+    if (rawProject && !projectPath) {
+      return sendJson(res, 400, { error: 'Project directory must be an existing directory within home directory.' });
+    }
     const soul = personaMemory.getSoul({ agentName: agentFilter, projectPath, raw });
     if (raw) {
       res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' });
@@ -473,6 +477,13 @@ async function _handlePersonaRoutes(
         return sendJson(res, 200, resCorrect);
       }
       if (!body.agentName || !body.content) return sendJson(res, 400, { error: 'Missing required fields: agentName, content' });
+      let safeProjectPath: string | null = null;
+      if (typeof body.projectPath === 'string' && body.projectPath.trim()) {
+        safeProjectPath = resolveSdlcProjectPath(body.projectPath);
+        if (!safeProjectPath) {
+          return sendJson(res, 400, { error: 'Project directory must be an existing directory within home directory.' });
+        }
+      }
       const saved = personaMemory.remember({
         agentName: String(body.agentName),
         content: String(body.content),
@@ -484,7 +495,7 @@ async function _handlePersonaRoutes(
         sourceType: String(body.sourceType || 'agent'),
         sourceRef: String(body.sourceRef || ''),
         verificationStatus: typeof body.verificationStatus === 'string' ? body.verificationStatus : undefined,
-        projectPath: typeof body.projectPath === 'string' ? body.projectPath : null
+        projectPath: safeProjectPath
       });
       broadcastEvent('persona_updated', { action: 'create', id: saved.id, agent: body.agentName });
       return sendJson(res, 201, { id: saved.id, ok: true, provenance: saved.provenance });

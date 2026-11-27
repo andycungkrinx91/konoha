@@ -470,13 +470,17 @@ async function handleGeminiToOpenAi(
     const upErr = err as UpstreamError;
     const statusCode = upErr.statusCode || 502;
     const msg = upErr instanceof Error ? upErr.message : String(err);
-    sendJson(res, statusCode, {
-      error: {
-        code: statusCode,
-        message: msg || 'OpenAI provider error',
-        status: statusCode === 401 || statusCode === 403 ? 'UNAUTHENTICATED' : 'INTERNAL',
-      },
-    });
+    if (!res.headersSent) {
+      sendJson(res, statusCode, {
+        error: {
+          code: statusCode,
+          message: msg || 'OpenAI provider error',
+          status: statusCode === 401 || statusCode === 403 ? 'UNAUTHENTICATED' : 'INTERNAL',
+        },
+      });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   }
 }
 

@@ -282,6 +282,7 @@ async function callSidecarChat(
 
     const pollStart = Date.now();
     const maxWait = 300000;
+    let shouldAbortRetries = false;
     while (Date.now() - pollStart < maxWait) {
       await new Promise((r) => setTimeout(r, 1500));
       const elapsed = Math.round((Date.now() - pollStart) / 1000);
@@ -308,6 +309,7 @@ async function callSidecarChat(
           );
           if (isCapacity) {
             log(ctx, `  🛑 Capacity error (attempt ${attempt + 1}), failing fast (no retry to preserve quota)`);
+            shouldAbortRetries = true;
           } else {
             log(ctx, `  ⚠️ IDLE with no PLANNER_RESPONSE after ${elapsed}s`);
           }
@@ -318,7 +320,8 @@ async function callSidecarChat(
         vlog(`  [poll error] ${errorMessage(err).substring(0, 80)}`);
       }
     }
-    break;
+    if (shouldAbortRetries) break;
+    ctx.activeCascades.delete(convKey);
   }
 
   throw new Error(`Cascade failed after ${MAX_RETRIES} attempts (model capacity exhausted)`);

@@ -339,11 +339,14 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     includeProject: false
   });
 
+  const configFailures: Array<{ client?: string; error: string }> = [];
   try {
     fs.mkdirSync(path.dirname(geminiMdPath), { recursive: true });
     fs.writeFileSync(geminiMdPath, injectManagedConfig(geminiMdPath, generateGeminiMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome }), 'utf8');
   } catch (err) {
     if (err instanceof Error && /backup/i.test(err.message)) throw err;
+    require('./swallowed_error').swallow(err, 'agent_deployer:writeGeminiMd');
+    configFailures.push({ client: 'antigravity', error: err instanceof Error ? err.message : String(err) });
   }
 
   try {
@@ -357,6 +360,8 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     }
   } catch (err) {
     if (err instanceof Error && /backup/i.test(err.message)) throw err;
+    require('./swallowed_error').swallow(err, 'agent_deployer:writeGeminiConfigMd');
+    configFailures.push({ client: 'antigravity', error: err instanceof Error ? err.message : String(err) });
   }
 
   try {
@@ -384,6 +389,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
 
   cleanObsoleteAgentDirs(effectiveHome);
   const deployment = deployGlobalClientConfigs({ pythonCmd, serverPath, agents, projectRoot: null, deployProject: false, home: effectiveHome, force });
+  const allFailures = [...configFailures, ...deployment.failures];
 
   try {
     deployUtils.syncSoulAcrossClients({ home: effectiveHome, silent: silent === true });
@@ -396,7 +402,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     ensureProjectKonohaGuardPlugin(process.cwd());
   } catch (_) { /* strict Konoha-repo-only guard helper */ }
 
-  if (fingerprint) {
+  if (fingerprint && allFailures.length === 0) {
     try {
       fs.mkdirSync(path.dirname(fingerprintPath), { recursive: true });
       fs.writeFileSync(fingerprintPath, fingerprint);
@@ -405,7 +411,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     }
   }
 
-  return { ok: deployment.failures.length === 0, failures: deployment.failures, commands: deployment.commands };
+  return { ok: allFailures.length === 0, failures: allFailures, commands: deployment.commands };
 }
 
 function deployProjectWorkspace(_projectRoot: unknown, _options: Record<string, unknown> = {}) {

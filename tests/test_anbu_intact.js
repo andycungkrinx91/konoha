@@ -55,7 +55,7 @@ function assertAnbuLoadsAndRoutes() {
   const routed = JSON.parse(skillsModule.findSkill('backend devops bug fix', 5, 'anbu'));
   assert.ok(routed.found > 0, 'ANBU must be routable');
   assert.ok(
-    routed.results.some((r) => r.name.startsWith('anbu-skill/')),
+    routed.results.some((r) => r.name === 'anbu-skill' || r.name.startsWith('anbu-skill/')),
     'Backend routing must resolve to anbu-skill'
   );
 

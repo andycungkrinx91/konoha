@@ -161,7 +161,7 @@ function _resolveCorpusBaseline(conn: Database, tool: string, query: unknown, re
   const ret = returnedBytes || 0;
   try {
     if (tool === TOOL_TOKEN_GREP || tool === TOOL_FIND_CLEAN) {
-      return Math.max(ret, _resolveSkillSearchBaseline(conn, query, ret));
+      return _resolveFileToolBaseline(query, ret);
     }
     const row = conn.prepare('SELECT COALESCE(SUM(byte_size), 0) AS b FROM skills').get() as { b?: number } | undefined;
     return Math.max(ret, row && row.b ? Number(row.b) : 0);
@@ -170,7 +170,17 @@ function _resolveCorpusBaseline(conn: Database, tool: string, query: unknown, re
   }
 }
 
-function _calculateBaseline(conn: Database, tool: string, query: unknown, returnedBytes: number): number {
+function _calculateBaseline(
+  conn: Database,
+  tool: string,
+  query: unknown,
+  returnedBytes: number,
+  explicitBaseline?: number | null
+): number {
+  const ret = returnedBytes || 0;
+  if (typeof explicitBaseline === 'number' && Number.isFinite(explicitBaseline) && explicitBaseline > 0) {
+    return Math.max(ret, explicitBaseline);
+  }
   if ([TOOL_READ_HEAD, TOOL_READ_RANGE, TOOL_FILE_INFO, TOOL_STRUCTURE].includes(tool)) {
     return _resolveFileToolBaseline(query, returnedBytes);
   }
@@ -183,10 +193,11 @@ function _calculateBaseline(conn: Database, tool: string, query: unknown, return
   if (tool === TOOL_TOKEN_GREP || tool === TOOL_FIND_CLEAN || ['list_skills', 'optimize_report'].includes(tool)) {
     return _resolveCorpusBaseline(conn, tool, query, returnedBytes);
   }
-  return returnedBytes || 0;
+  return ret;
 }
 
 export interface ToolLogOptions {
+  agent?: string | null;
   client?: string | null;
   usage?: unknown;
 }
@@ -205,10 +216,12 @@ function log(
   const optObj = fromOptions ? (opts as ToolLogOptions) : null;
   const client = (optObj ? optObj.client : (typeof opts === 'string' ? opts : null)) || detectActiveClient();
   const usage = optObj ? (optObj.usage ?? null) : null;
+  const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+  const agent = liveActivity.resolveAttributedAgent(optObj ? optObj.agent : null, tool, query);
   const conn = getDb();
   try {
     const retBytes = typeof returnedBytes === 'number' && Number.isFinite(returnedBytes) ? returnedBytes : 0;
-    const baseline = _calculateBaseline(conn, tool, query, retBytes);
+    const baseline = _calculateBaseline(conn, tool, query, retBytes, _baselineBytes);
     const bytesSaved = Math.max(baseline - retBytes, 0);
     const tokensSaved = Math.floor(bytesSaved / 4);
 
@@ -216,9 +229,9 @@ function log(
     const measured = tokenUsage.normalizeUsage(usage);
     const info = conn.prepare(`
       INSERT INTO tool_calls
-      (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, client,
+      (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client,
        input_tokens, output_tokens, cached_tokens)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       String(tool || '').slice(0, 200),
       String(query || '').slice(0, 2000),
@@ -226,15 +239,20 @@ function log(
       baseline,
       bytesSaved,
       tokensSaved,
+      String(agent || 'sannin').slice(0, 100),
       String(client || 'unattributed').slice(0, 100),
       measured.available ? measured.input_tokens : null,
       measured.available ? measured.output_tokens : null,
       measured.available ? measured.cache_read_input_tokens : null
     );
     return info;
-  } catch (_) {
-    // Fail-open: telemetry logging must never crash the tool runtime
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'tools_savings_logger:log');
     return undefined;
+  } finally {
+    try { conn.close(); } catch (closeErr) {
+      require('./swallowed_error').swallow(closeErr, 'tools_savings_logger:close');
+    }
   }
 }
 
@@ -288,7 +306,7 @@ if (isDirectToolsSavingsCli) {
   } catch (exc) {
     const msg = exc instanceof Error ? exc.message : String(exc);
     process.stderr.write(`[tools_savings_logger] ${msg}\n`);
-    process.exit(0);
+    process.exit(1);
   }
 }
 

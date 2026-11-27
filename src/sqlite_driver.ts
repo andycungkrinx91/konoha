@@ -49,8 +49,11 @@ const { DatabaseSync } = loadNodeSqlite();
 function isNamedParameterObject(value: unknown): value is Record<string, unknown> {
   return value !== null
     && typeof value === 'object'
+    && !Array.isArray(value)
     && !ArrayBuffer.isView(value)
-    && !(value instanceof ArrayBuffer);
+    && !(value instanceof ArrayBuffer)
+    && !(value instanceof Date)
+    && !(value instanceof RegExp);
 }
 
 function toBindable(value: unknown): NodeSqlite.SQLInputValue {
@@ -161,7 +164,8 @@ class Database {
 
   constructor(filename = ':memory:', options: DatabaseOptions = {}) {
     const readOnly = Boolean(options.readonly || options.readOnly);
-    if (options.fileMustExist && filename !== ':memory:' && !fs.existsSync(filename)) {
+    const isUriOrMemory = Boolean(options.uri) || filename === ':memory:' || filename.startsWith('file:');
+    if (options.fileMustExist && !isUriOrMemory && !fs.existsSync(filename)) {
       throw new Error(`unable to open database file: ${filename}`);
     }
     this._db = new DatabaseSync(filename, { readOnly, allowExtension: true });

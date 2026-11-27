@@ -273,7 +273,7 @@ function _updateUserPromptSubmitHook(config: ClaudeSettingsConfig, reminderComma
 function _updateSessionStartHook(config: ClaudeSettingsConfig, reminderCommand: string, ssMatcher: string): boolean {
   const list = config.hooks?.SessionStart || [];
   const ssEntry = list.find(
-    (e) => e.matcher === ssMatcher && e.hooks && e.hooks.some((h) => h.command && h.command.includes('workflow_reminder'))
+    (e) => e.matcher === ssMatcher && e.hooks && e.hooks.some((h) => h.command === reminderCommand)
   );
   if (ssEntry) return false;
 

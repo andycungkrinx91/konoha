@@ -5,8 +5,8 @@
 
 'use strict';
 
-import * as fs from 'fs';
-import * as path from 'path';
+import fs = require('fs');
+import path = require('path');
 import os = require('os');
 import dbModule = require('../db');
 import type Database = require('../sqlite_driver');
@@ -52,12 +52,29 @@ function _db(): Database {
   if (_conn) {
     try {
       if ((_conn as { open?: boolean }).open !== false) _conn.close();
-    } catch (_) { /* connection already closed */ }
+    } catch (closeErr) {
+      require('../swallowed_error').swallow(closeErr, 'inbox#closeStaleConn');
+    }
     _conn = null;
   }
   _conn = dbModule.getConnection();
   _connPath = dbModule.DB_PATH;
+  dbModule.setupSchema(_conn);
   return _conn;
+}
+
+const SAFE_SESSION_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+function _resolveInboxMirrorPath(inboxDir: string, sessionId: unknown): string {
+  if (typeof sessionId !== 'string' || !SAFE_SESSION_ID_RE.test(sessionId)) {
+    throw new Error('Invalid session_id: must match ^[A-Za-z0-9_-]{1,64}$');
+  }
+  const baseDir = path.resolve(inboxDir);
+  const candidate = path.resolve(baseDir, `${sessionId}.json`);
+  if (path.dirname(candidate) !== baseDir) {
+    throw new Error('Invalid session_id: path escapes inbox directory');
+  }
+  return candidate;
 }
 
 function getInboxDir(): string {
@@ -93,7 +110,12 @@ function enqueuePrompt({
   const id = generateTaskId();
   const now = new Date().toISOString();
   const cleanPrompt = prompt.trim();
-  const cleanSession = session_id || 'default';
+  const cleanSession = (typeof session_id === 'string' && session_id.trim()) ? session_id.trim() : 'default';
+  if (!SAFE_SESSION_ID_RE.test(cleanSession)) {
+    throw new Error('Invalid session_id: must match ^[A-Za-z0-9_-]{1,64}$');
+  }
+  const inboxDir = getInboxDir();
+  const sessionMirrorPath = _resolveInboxMirrorPath(inboxDir, cleanSession);
   const cleanWs = workspace_root || '';
   const cleanClient = client || '';
 
@@ -104,7 +126,6 @@ function enqueuePrompt({
   `).run(id, source, String(sender_info || ''), cleanPrompt, cleanSession, cleanWs, cleanClient, now);
 
   try {
-    const inboxDir = getInboxDir();
     const payload = JSON.stringify({
       id,
       prompt: cleanPrompt,
@@ -117,9 +138,11 @@ function enqueuePrompt({
       created_at: now
     }, null, 2);
 
-    fs.writeFileSync(path.join(inboxDir, `${cleanSession}.json`), payload, 'utf8');
+    fs.writeFileSync(sessionMirrorPath, payload, 'utf8');
     fs.writeFileSync(path.join(inboxDir, 'latest.json'), payload, 'utf8');
-  } catch (_) { /* best-effort filesystem mirror */ }
+  } catch (mirrorErr) {
+    require('../swallowed_error').swallow(mirrorErr, 'inbox#writeMirror');
+  }
 
   return {
     id,
@@ -173,8 +196,7 @@ function claimNextPendingPrompt(
         WHERE status = 'pending' AND (session_id = ? OR session_id = 'default' OR session_id = '')
         ORDER BY created_at ASC LIMIT 1
       `).get(session_id) as PromptQueueRecord | undefined;
-    }
-    if (!row) {
+    } else {
       row = conn.prepare(`
         SELECT * FROM prompt_queue
         WHERE status = 'pending'
@@ -250,20 +272,20 @@ function completePrompt(
   try {
     const row = conn.prepare('SELECT session_id FROM prompt_queue WHERE id = ?').get(id) as { session_id?: string } | undefined;
     if (row && row.session_id) {
-      const inboxFile = path.join(getInboxDir(), `${row.session_id}.json`);
+      const inboxFile = _resolveInboxMirrorPath(getInboxDir(), row.session_id);
       if (fs.existsSync(inboxFile)) {
         try {
           const current = JSON.parse(fs.readFileSync(inboxFile, 'utf8')) as { id?: string };
           if (current.id === id) {
             fs.unlinkSync(inboxFile);
           }
-        } catch (_fileErr) {
-          /* ignore unlinking error */
+        } catch (fileErr) {
+          require('../swallowed_error').swallow(fileErr, 'inbox#unlinkMirror');
         }
       }
     }
-  } catch (_dbErr) {
-    /* ignore session lookup error */
+  } catch (dbErr) {
+    require('../swallowed_error').swallow(dbErr, 'inbox#completePromptCleanup');
   }
 }
 

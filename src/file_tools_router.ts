@@ -324,6 +324,27 @@ const ASYNC_TOOL_HANDLERS: Record<string, ToolHandler> = {
 
 const { checkGeninToolAccess, applyGeninCodeIndexBounds, normalizeAgentName } = require('./mcp/genin_guard') as typeof import('./mcp/genin_guard');
 
+function sanitizeValidationArgsForSchema(
+  name: string,
+  schema: JsonSchemaNode | undefined,
+  validationArgs: unknown
+): void {
+  if (!schema || schema.additionalProperties !== false || !validationArgs || typeof validationArgs !== 'object' || Array.isArray(validationArgs)) {
+    return;
+  }
+  const obj = validationArgs as AnyRec;
+  // Preserve undeclared self-attribution checks specifically on the `akatsuki` tool
+  const keepStrictAkatsukiAttr = name === 'akatsuki';
+  if ((!schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, 'agent'))
+      && (!keepStrictAkatsukiAttr || normalizeAgentName(obj.agent) !== 'akatsuki')) {
+    delete obj.agent;
+  }
+  if ((!schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, 'agent_name'))
+      && (!keepStrictAkatsukiAttr || normalizeAgentName(obj.agent_name) !== 'akatsuki')) {
+    delete obj.agent_name;
+  }
+}
+
 function prepareToolCall(name: string, rawArgs: unknown): { args: any; error: string | null } {
   const args = normalizeToolArguments(name, (rawArgs || {}) as AnyRec) as AnyRec;
   const geninCheck = checkGeninToolAccess(name, args);
@@ -332,16 +353,7 @@ function prepareToolCall(name: string, rawArgs: unknown): { args: any; error: st
   }
   const schema = (MCP_MANIFEST.tools as { name: string; inputSchema?: JsonSchemaNode }[]).find((t) => t.name === name)?.inputSchema;
   const validationArgs = (args && typeof args === 'object' && !Array.isArray(args)) ? { ...args } : args;
-  if (schema && schema.additionalProperties === false && validationArgs && typeof validationArgs === 'object') {
-    if ((!schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, 'agent'))
-        && normalizeAgentName(validationArgs.agent) !== 'akatsuki') {
-      delete validationArgs.agent;
-    }
-    if ((!schema.properties || !Object.prototype.hasOwnProperty.call(schema.properties, 'agent_name'))
-        && normalizeAgentName(validationArgs.agent_name) !== 'akatsuki') {
-      delete validationArgs.agent_name;
-    }
-  }
+  sanitizeValidationArgsForSchema(name, schema, validationArgs);
   try {
     validateToolArguments(name, validationArgs);
   } catch (err) {
@@ -429,5 +441,6 @@ module.exports = {
   TOOL_HANDLERS,
   normalizeToolArguments,
   validateToolArguments,
+  sanitizeValidationArgsForSchema,
   MCP_MANIFEST
 };

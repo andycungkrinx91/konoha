@@ -360,13 +360,21 @@ function checkAntiSlopGate(conn: DbConn, context: DoctorContext): void {
   try {
     const row = conn.prepare("SELECT 1 FROM skills WHERE name = 'antislop' OR name = 'kage-skill/antislop' OR name LIKE '%antislop%' LIMIT 1").get();
     hasAntislopInDb = Boolean(row);
-  } catch { /* intentional fallback */ }
+  } catch (err) {
+    if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) {
+      require('../../src/swallowed_error').swallow(err, 'doctor_services:checkAntiSlopGate:skills');
+    }
+  }
 
   let kageSkills = '';
   try {
     const kageRow = conn.prepare("SELECT skills FROM agents WHERE name = 'kage'").get();
     kageSkills = (kageRow && (kageRow as { skills?: string }).skills) ? String((kageRow as { skills: string }).skills).toLowerCase() : '';
-  } catch { /* intentional fallback */ }
+  } catch (err) {
+    if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) {
+      require('../../src/swallowed_error').swallow(err, 'doctor_services:checkAntiSlopGate:agents');
+    }
+  }
 
   let hasAntislopSkill = kageSkills.includes('antislop') || kageSkills.includes('anti-slop') || kageSkills.includes('aislop') || (kageSkills.includes('kage-skill') && hasAntislopInDb);
 

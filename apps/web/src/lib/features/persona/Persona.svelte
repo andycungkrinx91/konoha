@@ -35,6 +35,7 @@
     { id: "sannin", name: "@sannin", title: "Router" },
     { id: "tokubetsu-jonin", name: "@tokubetsu-jonin", title: "Docs" },
     { id: "akatsuki", name: "@akatsuki", title: "Red-Team, Blue-Team & Gate" },
+    { id: "yamanaka", name: "@yamanaka", title: "Generative 3D Subsystem" },
     { id: "global", name: "@global", title: "All Agents" }
   ];
   let agents = $state(fallbackAgents);
@@ -43,16 +44,14 @@
     try {
       const rows = await api.get("/api/v1/agents");
       if (Array.isArray(rows) && rows.length) {
-        const filteredRows = rows.filter(a => a.name !== "yamanaka" && a.id !== "yamanaka");
-        const ids = new Set(filteredRows.map(a => a.name));
-        const list = filteredRows
-          .map(a => ({ id: a.name, name: "@" + a.name, title: a.title || "" }))
-          .filter(a => a.id !== "yamanaka" && a.name !== "@yamanaka");
+        const ids = new Set(rows.map(a => a.name));
+        const list = rows
+          .map(a => ({ id: a.name, name: "@" + a.name, title: a.title || "" }));
         if (!ids.has("global")) list.push({ id: "global", name: "@global", title: "All Agents" });
-        if (newMemory.agentName !== "yamanaka" && !ids.has(newMemory.agentName)) {
+        if (newMemory.agentName && !ids.has(newMemory.agentName)) {
           list.push({ id: newMemory.agentName, name: "@" + newMemory.agentName, title: "" });
         }
-        agents = [{ id: "", name: "All Agents", title: "" }, ...list.filter(a => a.id !== "yamanaka" && a.name !== "@yamanaka")];
+        agents = [{ id: "", name: "All Agents", title: "" }, ...list];
       }
     } catch (_) {
       // keep fallback list

@@ -5,6 +5,7 @@ import path = require('node:path');
 import canonicalAgents = require('../canonical_agents');
 import aislopConfig = require('../aislop_config');
 import deployUtils = require('../deploy_utils');
+import swallowedError = require('../swallowed_error');
 import platformUtils = require('../platform_utils');
 import agentFileSafety = require('../agent_file_safety');
 import common = require('./common');
@@ -274,9 +275,6 @@ function registerClaudeCodePermissions(
   const primarySettings = opts.settingsPath ||
     (opts.home ? path.join(opts.home, '.claude', 'settings.json') : CLAUDE_SETTINGS);
   const settingsTargets = [primarySettings];
-  if (!opts.settingsPath && CLAUDE_SETTINGS && CLAUDE_SETTINGS !== primarySettings) {
-    settingsTargets.push(CLAUDE_SETTINGS);
-  }
   const grants = [
     ...buildClientToolGrants('mcp__'),
     'Bash(rtk)',
@@ -313,7 +311,9 @@ function deployClaudeCodeRules(
   if (fileExists(claudeMd)) {
     try {
       existing = fs.readFileSync(claudeMd, 'utf-8');
-    } catch { /* ignore */ }
+    } catch (err) {
+      swallowedError.swallow(err, 'mcp_clients.claude_code.read_claude_md');
+    }
   }
 
   const cleanContent = existing.replace(/\n?<!-- KONOHA-START -->[\s\S]*?<!-- KONOHA-END -->\n?/g, '\n');
@@ -409,7 +409,9 @@ function getClaudeCodeStatus(): ClaudeCodeStatus {
       status.mcpKonoha = health.konoha;
       status.mcpAislop = health.aislop;
       status.mcpSkillsDb = health.skillsDb;
-    } catch { /* ignore */ }
+    } catch (err) {
+      swallowedError.swallow(err, 'mcp_clients.claude_code.status_json');
+    }
   }
 
   if (fileExists(CLAUDE_SETTINGS)) {
@@ -427,7 +429,9 @@ function getClaudeCodeStatus(): ClaudeCodeStatus {
       const hasKonoha = allowed.includes('mcp__konoha__*') || allowed.some((a) => typeof a === 'string' && a.startsWith('mcp__konoha__'));
       const hasAislop = allowed.includes('mcp__aislop__*') || allowed.some((a) => typeof a === 'string' && a.startsWith('mcp__aislop__'));
       status.permissionsAllowed = hasKonoha && hasAislop;
-    } catch { /* ignore */ }
+    } catch (err) {
+      swallowedError.swallow(err, 'mcp_clients.claude_code.status_settings');
+    }
   }
 
   const claudeAgentsDir = path.join(HOME, '.claude', 'agents');
@@ -446,46 +450,67 @@ function _filterClaudePermissions(config: Record<string, unknown>): boolean {
   const allowArr = perms && Array.isArray(perms.allow) ? perms.allow : [];
   if (!allowArr.length || !perms) return false;
   const initialLength = allowArr.length;
-  const filtered = allowArr.filter(
-    (p) => p !== 'mcp__skills-db__*' && p !== 'mcp__konoha-files__*' && p !== 'mcp__konoha__*' && p !== 'mcp__semble__*' && p !== 'mcp__aislop__*'
-  );
+  const filtered = allowArr.filter((p) => {
+    if (typeof p !== 'string') return true;
+    return !(
+      p === 'mcp__skills-db__*' ||
+      p === 'mcp__konoha-files__*' ||
+      p === 'mcp__konoha__*' ||
+      p === 'mcp__semble__*' ||
+      p === 'mcp__aislop__*' ||
+      p.startsWith('mcp__konoha__') ||
+      p.startsWith('mcp__aislop__') ||
+      p.startsWith('mcp__skills-db__') ||
+      p.startsWith('mcp__konoha-files__') ||
+      p.startsWith('mcp__semble__')
+    );
+  });
   perms.allow = filtered;
   return filtered.length !== initialLength;
 }
 
-function _cleanClaudeSettingsPermissions(silent: boolean): void {
-  if (!fileExists(CLAUDE_SETTINGS)) return;
+function _cleanClaudeSettingsPermissions(silent: boolean, options: ClaudeCodeOptions = {}): void {
+  const settingsPath = options.settingsPath ||
+    (options.home ? path.join(options.home, '.claude', 'settings.json') : CLAUDE_SETTINGS);
+  if (!fileExists(settingsPath)) return;
   try {
-    mergeJsonFile(CLAUDE_SETTINGS, _filterClaudePermissions, silent);
-  } catch { /* ignore */ }
+    mergeJsonFile(settingsPath, _filterClaudePermissions, silent, { client: 'claude', ...options });
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'claude_code#cleanSettingsPermissions');
+  }
 }
 
-function _removeClaudeInstructions(silent: boolean): void {
-  const claudeMd = path.join(HOME, '.claude', 'CLAUDE.md');
+function _removeClaudeInstructions(silent: boolean, options: ClaudeCodeOptions = {}): void {
+  const targetHome = options.home || HOME;
+  const claudeMd = options.rulesPath || path.join(targetHome, '.claude', 'CLAUDE.md');
   if (!fileExists(claudeMd)) return;
   try {
     const content = fs.readFileSync(claudeMd, 'utf-8');
-    const startMarker = '\n<!-- KONOHA-START -->\n';
-    const endMarker = '\n<!-- KONOHA-END -->\n';
-    const startIndex = content.indexOf(startMarker);
-    const endIndex = content.indexOf(endMarker);
-    if (startIndex !== -1 && endIndex !== -1) {
-      const cleanContent = content.slice(0, startIndex) + content.slice(endIndex + endMarker.length);
-      fs.writeFileSync(claudeMd, cleanContent.trim() + '\n', 'utf-8');
+    const cleanContent = content.replace(/\r?\n?<!-- KONOHA-START -->[\s\S]*?<!-- KONOHA-END -->\r?\n?/g, '\n');
+    if (cleanContent !== content) {
+      const normalized = cleanContent.trim();
+      fs.writeFileSync(claudeMd, normalized ? normalized + '\n' : '', 'utf-8');
       if (!silent) process.stderr.write(`✓ Removed Konoha instructions from ${claudeMd}\n`);
     }
-  } catch { /* ignore */ }
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'claude_code#removeInstructions');
+  }
 }
 
-function _restoreClaudeAgents(silent: boolean): void {
+function _restoreClaudeAgents(silent: boolean, options: ClaudeCodeOptions = {}): void {
   const { getDeployableAgentNames } = require('../canonical_agents') as typeof import('../canonical_agents');
-  const claudeAgentsDir = path.join(HOME, '.claude', 'agents');
-  const backupDir = path.join(HOME, '.claude', 'agents_backup');
+  const targetHome = options.home || HOME;
+  const claudeAgentsDir = options.agentsDir || path.join(targetHome, '.claude', 'agents');
+  const backupDir = path.join(targetHome, '.claude', 'agents_backup');
   const official = getDeployableAgentNames();
   for (const name of official) {
     const p = path.join(claudeAgentsDir, `${name}.md`);
     if (fileExists(p)) {
-      try { fs.unlinkSync(p); } catch { /* ignore */ }
+      try {
+        fs.unlinkSync(p);
+      } catch (err) {
+        require('../swallowed_error').swallow(err, 'claude_code#unlinkAgent');
+      }
     }
   }
 
@@ -502,23 +527,30 @@ function _restoreClaudeAgents(silent: boolean): void {
       }
     });
     fs.rmdirSync(backupDir);
-  } catch { /* ignore */ }
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'claude_code#restoreAgents');
+  }
 }
 
-function removeClaudeCodeConfig(silent = true, _options: ClaudeCodeOptions = {}): boolean {
-  if (fileExists(CLAUDE_JSON)) {
+function removeClaudeCodeConfig(silent = true, options: ClaudeCodeOptions = {}): boolean {
+  const { opts, isSilent } = resolveOpts(silent, options);
+  const claudeJsonPath = opts.configPath || (opts.home ? path.join(opts.home, '.claude.json') : CLAUDE_JSON);
+  if (fileExists(claudeJsonPath)) {
     try {
       mergeJsonFile(
-        CLAUDE_JSON,
+        claudeJsonPath,
         (config) => removeKonohaFromMcpBlock(config.mcpServers),
-        silent
+        isSilent,
+        { client: 'claude', ...opts }
       );
-    } catch { /* ignore */ }
+    } catch (err) {
+      require('../swallowed_error').swallow(err, 'claude_code#removeMcpConfig');
+    }
   }
 
-  _cleanClaudeSettingsPermissions(silent);
-  _removeClaudeInstructions(silent);
-  _restoreClaudeAgents(silent);
+  _cleanClaudeSettingsPermissions(isSilent, opts);
+  _removeClaudeInstructions(isSilent, opts);
+  _restoreClaudeAgents(isSilent, opts);
 
   return true;
 }

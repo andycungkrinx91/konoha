@@ -84,6 +84,7 @@ async function runMigrationWithFallback(options: MigrationOptions = {}) {
   if (first && first.ok !== false) return first;
   return runInProcessMigration({
     skillsDir: options.skillsDir || null,
+    skillsDirs: options.skillsDirs,
     clean: options.clean || false,
     skipEmbeddings: true,
     skillsOnly: true,
@@ -207,6 +208,8 @@ async function cmdMigrate(args: string[] = []): Promise<void> {
   const embed = run ? (run.embed as Record<string, unknown> | undefined) : undefined;
   if (!run || run.ok === false) {
     progress.abort(`migration failed: ${typeof run?.error === 'string' ? run.error : 'see the errors above'}`);
+    process.exitCode = 1;
+    return;
   } else if (embed && embed.ok === false && embed.failure) {
     // Skills are searchable through FTS5; only vectors are missing. Print the
     // cause and remedies, keep the exit code at 0 so scripts do not treat a

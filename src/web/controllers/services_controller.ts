@@ -31,30 +31,70 @@ function _detectDocsFromText(text: string): { error?: string; [key: string]: unk
   }
 }
 
-async function _handleAiDetect(req: IncomingMessage, res: ServerResponse, pathname: string, method: string, parsedUrl: URL): Promise<boolean> {
-  if (method === 'GET' && pathname === '/api/v1/detect-ai') {
-    const target = (parsedUrl.searchParams.get('target') || parsedUrl.searchParams.get('path') || parsedUrl.searchParams.get('url') || '').trim();
-    if (!target) return sendJson(res, 400, { error: 'Missing required query parameter: target (site directory path or http(s) URL)' });
-    try {
-      const { detectWebsiteAiAsync } = require('../../workflow/jonin-builder/ai_detector');
-      const result = await detectWebsiteAiAsync(target);
-      return sendJson(res, result?.error ? 400 : 200, result);
-    } catch (err) {
-      return sendSafeError(res, err, 'services_controller#fail');
-    }
+function _resolveHomeTarget(
+  candidate: string,
+  requireFile: boolean
+): { path?: string; error?: string } {
+  const resolved = path.resolve(candidate);
+  let real: string;
+  try {
+    real = fs.realpathSync(resolved);
+  } catch {
+    return { error: `Target not found: ${candidate}` };
   }
+  const home = path.resolve(os.homedir());
+  if (real !== home && !real.startsWith(home + path.sep)) {
+    return { error: 'Target path must reside within home directory' };
+  }
+  try {
+    const st = fs.statSync(real);
+    if (requireFile && !st.isFile()) {
+      return { error: `Target must be an existing file: ${candidate}` };
+    }
+    if (!requireFile && !st.isFile() && !st.isDirectory()) {
+      return { error: `Target must be a file or directory: ${candidate}` };
+    }
+  } catch {
+    return { error: `Target not found: ${candidate}` };
+  }
+  return { path: real };
+}
 
-  if (method === 'GET' && pathname === '/api/v1/detect-docs') {
-    const filePath = (parsedUrl.searchParams.get('file_path') || parsedUrl.searchParams.get('path') || parsedUrl.searchParams.get('target') || '').trim();
-    if (!filePath) return sendJson(res, 400, { error: 'Missing required query parameter: file_path (document file path)' });
-    try {
-      const { detectDocsAi } = require('../../workflow/kage-reviewer/docs_ai_detector');
-      const result = detectDocsAi(filePath);
-      return sendJson(res, result?.error ? 400 : 200, result);
-    } catch (err) {
-      return sendSafeError(res, err, 'services_controller#fail');
+async function _handleDetectAiGet(res: ServerResponse, parsedUrl: URL): Promise<boolean> {
+  const target = (parsedUrl.searchParams.get('target') || parsedUrl.searchParams.get('path') || parsedUrl.searchParams.get('url') || '').trim();
+  if (!target) return sendJson(res, 400, { error: 'Missing required query parameter: target (site directory path or http(s) URL)' });
+  try {
+    let scanTarget = target;
+    if (!/^https?:\/\//i.test(target)) {
+      const homeCheck = _resolveHomeTarget(target, false);
+      if (!homeCheck.path) return sendJson(res, 400, { error: homeCheck.error || 'Target path rejected' });
+      scanTarget = homeCheck.path;
     }
+    const { detectWebsiteAiAsync } = require('../../workflow/jonin-builder/ai_detector');
+    const result = await detectWebsiteAiAsync(scanTarget);
+    return sendJson(res, result?.error ? 400 : 200, result);
+  } catch (err) {
+    return sendSafeError(res, err, 'services_controller#fail');
   }
+}
+
+function _handleDetectDocsGet(res: ServerResponse, parsedUrl: URL): boolean {
+  const filePath = (parsedUrl.searchParams.get('file_path') || parsedUrl.searchParams.get('path') || parsedUrl.searchParams.get('target') || '').trim();
+  if (!filePath) return sendJson(res, 400, { error: 'Missing required query parameter: file_path (document file path)' });
+  try {
+    const homeCheck = _resolveHomeTarget(filePath, true);
+    if (!homeCheck.path) return sendJson(res, 400, { error: homeCheck.error || 'Document path rejected' });
+    const { detectDocsAi } = require('../../workflow/kage-reviewer/docs_ai_detector');
+    const result = detectDocsAi(homeCheck.path);
+    return sendJson(res, result?.error ? 400 : 200, result);
+  } catch (err) {
+    return sendSafeError(res, err, 'services_controller#fail');
+  }
+}
+
+async function _handleAiDetect(req: IncomingMessage, res: ServerResponse, pathname: string, method: string, parsedUrl: URL): Promise<boolean> {
+  if (method === 'GET' && pathname === '/api/v1/detect-ai') return _handleDetectAiGet(res, parsedUrl);
+  if (method === 'GET' && pathname === '/api/v1/detect-docs') return _handleDetectDocsGet(res, parsedUrl);
 
   if (method === 'POST' && pathname === '/api/v1/detect-docs/text') {
     try {
@@ -283,15 +323,23 @@ async function _handleSearch(req: IncomingMessage, res: ServerResponse, pathname
       const logPath = path.join(os.homedir(), '.konoha', 'searxng', 'search.log');
       const logs = fs.existsSync(logPath) ? fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean).slice(-100).reverse() : [];
       return sendJson(res, 200, { logs, count: logs.length });
-    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/^Invalid session_id/i.test(msg)) {
+        return sendJson(res, 400, { error: msg });
+      }
+      return sendSafeError(res, err, 'services_controller#fail');
+    }
   }
   if (method === 'POST' && pathname === '/api/v1/search') {
     try {
-      const body = await parseBody(req);
-      if (!body.query?.trim()) return sendJson(res, 400, { error: 'Search query is required.' });
-      const cleanQuery = body.query.trim();
-      const numResults = Math.min(Math.max(parseInt(body.num_results || body.numResults || 5, 10), 1), 50);
-      const searchDepth = ['standard', 'deep'].includes(body.search_depth || body.searchDepth) ? (body.search_depth || body.searchDepth) : 'standard';
+      const body = await parseBody(req) as { query?: unknown; num_results?: unknown; numResults?: unknown; search_depth?: unknown; searchDepth?: unknown; source?: unknown; engine?: unknown };
+      const rawQuery = typeof body.query === 'string' ? body.query.trim() : '';
+      if (!rawQuery) return sendJson(res, 400, { error: 'Search query must be a non-empty string.' });
+      const cleanQuery = rawQuery;
+      const rawDepth = String(body.search_depth || body.searchDepth || 'standard');
+      const numResults = Math.min(Math.max(parseInt(String(body.num_results || body.numResults || 5), 10) || 5, 1), 50);
+      const searchDepth = ['standard', 'deep'].includes(rawDepth) ? rawDepth : 'standard';
       const source = String(body.source || body.engine || 'all').toLowerCase();
       if (source === 'skills') return sendJson(res, 200, await _executeSkillsSearch(cleanQuery, numResults));
       if (source === 'all') return sendJson(res, 200, await _executeBlendedSearch(cleanQuery, numResults, searchDepth));
@@ -300,7 +348,13 @@ async function _handleSearch(req: IncomingMessage, res: ServerResponse, pathname
       let parsed = null;
       try { parsed = JSON.parse(rawRes); } catch (_) { parsed = { status: 'success', results: [] }; }
       return sendJson(res, 200, parsed);
-    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/^Invalid session_id/i.test(msg)) {
+        return sendJson(res, 400, { error: msg });
+      }
+      return sendSafeError(res, err, 'services_controller#fail');
+    }
   }
   if (method === 'POST' && pathname === '/api/v1/search/clear-cache') {
     try {
@@ -311,7 +365,13 @@ async function _handleSearch(req: IncomingMessage, res: ServerResponse, pathname
       if (fs.existsSync(bestPath)) { fs.unlinkSync(bestPath); cleared++; }
       if (fs.existsSync(instPath)) { fs.unlinkSync(instPath); cleared++; }
       return sendJson(res, 200, { ok: true, cleared });
-    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/^Invalid session_id/i.test(msg)) {
+        return sendJson(res, 400, { error: msg });
+      }
+      return sendSafeError(res, err, 'services_controller#fail');
+    }
   }
   return false;
 }
@@ -326,7 +386,13 @@ async function _handleDoctor(req: IncomingMessage, res: ServerResponse, pathname
       const report = doctor.runRepairs(body.check || 'all');
       broadcastEvent('doctor_repaired', report);
       return sendJson(res, 200, report);
-    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/^Invalid session_id/i.test(msg)) {
+        return sendJson(res, 400, { error: msg });
+      }
+      return sendSafeError(res, err, 'services_controller#fail');
+    }
   }
   return false;
 }
@@ -339,7 +405,13 @@ async function _handleQueueAndEvents(req: IncomingMessage, res: ServerResponse, 
       const limit = parseInt(parsedUrl.searchParams.get('limit') || '20', 10);
       const status = parsedUrl.searchParams.get('status') || null;
       return sendJson(res, 200, { ok: true, prompts: inbox.listPrompts({ limit, status }) });
-    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/^Invalid session_id/i.test(msg)) {
+        return sendJson(res, 400, { error: msg });
+      }
+      return sendSafeError(res, err, 'services_controller#fail');
+    }
   }
   if (method === 'POST' && pathname === '/api/v1/queue/prompts') {
     try {
@@ -349,10 +421,16 @@ async function _handleQueueAndEvents(req: IncomingMessage, res: ServerResponse, 
       const task = inbox.enqueuePrompt({ prompt: body.prompt, source: body.source || 'web_ui', sender_info: body.sender || 'web_dashboard', session_id: body.session_id || 'default' });
       ctx.broadcastEvent('queue_updated', { action: 'enqueue', task });
       return sendJson(res, 200, { ok: true, task });
-    } catch (err) { return sendSafeError(res, err, 'services_controller#fail'); }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/^Invalid session_id/i.test(msg)) {
+        return sendJson(res, 400, { error: msg });
+      }
+      return sendSafeError(res, err, 'services_controller#fail');
+    }
   }
   if (method === 'GET' && pathname === '/api/v1/events') {
-    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive', 'Access-Control-Allow-Origin': '*' });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', 'Connection': 'keep-alive' });
     res.write('event: connected\ndata: ' + JSON.stringify({ ok: true, time: Date.now() }) + '\n\n');
     ctx.sseClients.add(res);
     req.on('close', () => { ctx.sseClients.delete(res); });

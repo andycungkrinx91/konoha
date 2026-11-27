@@ -7,6 +7,7 @@ import tokenUsage = require('../token_usage');
 import providerUsageLogger = require('../provider_usage_logger');
 import requestBudget = require('./request_budget');
 import streamUsage = require('./stream_usage');
+import { handleGeminiRequest } from './gateway_gemini_adapter';
 
 const USAGE_UNAVAILABLE_MESSAGE =
   'Upstream reported no token usage; refusing to emit a schema-invalid Anthropic response';
@@ -380,13 +381,23 @@ function sendAnthropicUpstreamError(raw: string, statusCode: number, isStream: b
   }
 }
 
+const MAX_ADAPTER_BUFFER_BYTES = 16 * 1024 * 1024;
+
 function handleAnthropicUpstreamError(forwardRes: http.IncomingMessage, isStream: boolean, res: http.ServerResponse): void {
   let raw = '';
-  forwardRes.on('data', (c: Buffer) => { raw += c.toString('utf8'); });
-  forwardRes.on('end', () => sendAnthropicUpstreamError(raw, forwardRes.statusCode || 502, isStream, res));
-  forwardRes.on('error', (err: Error) => {
-    sendAnthropicUpstreamError(`Upstream error: ${err.message}`, forwardRes.statusCode || 502, isStream, res);
+  let settled = false;
+  const finish = (bodyText: string): void => {
+    if (settled) return;
+    settled = true;
+    sendAnthropicUpstreamError(bodyText, forwardRes.statusCode || 502, isStream, res);
+  };
+  forwardRes.on('data', (c: Buffer) => {
+    if (settled || raw.length >= 8192) return;
+    raw += c.toString('utf8').slice(0, 8192 - raw.length);
   });
+  forwardRes.on('end', () => finish(raw));
+  forwardRes.on('error', (err: Error) => finish(`Upstream error: ${err.message}`));
+  forwardRes.on('aborted', () => finish('Upstream error stream aborted'));
 }
 
 function accumulateToolCallDeltas(delta: { tool_calls?: StreamDeltaToolCall[] }, toolCalls: OpenAiToolCallLike[]): void {
@@ -418,7 +429,10 @@ function coalesceOpenAiStreamToAnthropic(buffer: string, targetModel: string, ms
     } catch { /* ignore malformed SSE chunks */ }
   }
   const openAiResp: OpenAiRespLike = {
-    choices: [{ message: { content, tool_calls: toolCalls }, finish_reason: toolCalls.length > 0 ? 'tool_calls' : 'stop' }]
+    choices: [{
+      message: toolCalls.length > 0 ? { content, tool_calls: toolCalls } : { content },
+      finish_reason: toolCalls.length > 0 ? 'tool_calls' : 'stop'
+    }]
   };
   if (streamUsageObj) openAiResp.usage = streamUsageObj;
   recordUpstreamUsage(streamUsageObj, { ...usageMeta, model: targetModel, stream: true });
@@ -429,11 +443,43 @@ function pipeAnthropicStreamResponse(
   forwardRes: http.IncomingMessage, targetModel: string, res: http.ServerResponse, resetStreamTimeout: () => void, usageMeta: Record<string, unknown>
 ): void {
   let buffer = '';
+  let bufferBytes = 0;
+  let settled = false;
+  let ended = false;
   const msgId = `${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
-  forwardRes.on('data', (chunk: Buffer) => { resetStreamTimeout(); buffer += chunk.toString('utf8'); });
-  forwardRes.on('end', () => coalesceOpenAiStreamToAnthropic(buffer, targetModel, msgId, res, usageMeta));
+  forwardRes.on('data', (chunk: Buffer) => {
+    if (settled) return;
+    resetStreamTimeout();
+    bufferBytes += chunk.length;
+    if (bufferBytes > MAX_ADAPTER_BUFFER_BYTES) {
+      settled = true;
+      forwardRes.destroy();
+      sendAnthropicUpstreamError('Upstream stream exceeded buffer cap', 502, true, res);
+      return;
+    }
+    buffer += chunk.toString('utf8');
+  });
+  forwardRes.on('end', () => {
+    ended = true;
+    if (settled) return;
+    settled = true;
+    coalesceOpenAiStreamToAnthropic(buffer, targetModel, msgId, res, usageMeta);
+  });
   forwardRes.on('error', (err: Error) => {
+    if (settled) return;
+    settled = true;
     sendAnthropicUpstreamError(`Upstream stream error: ${err.message}`, 502, true, res);
+  });
+  forwardRes.on('aborted', () => {
+    if (settled) return;
+    settled = true;
+    sendAnthropicUpstreamError('Upstream stream aborted', 502, true, res);
+  });
+  forwardRes.on('close', () => {
+    if (!ended && !settled) {
+      settled = true;
+      sendAnthropicUpstreamError('Upstream stream closed unexpectedly', 502, true, res);
+    }
   });
 }
 
@@ -450,15 +496,53 @@ function handleAnthropicNonStreamData(raw: string, targetModel: string, res: htt
   }
 }
 
-function pipeAnthropicNonStreamResponse(forwardRes: http.IncomingMessage, targetModel: string, res: http.ServerResponse, usageMeta: Record<string, unknown>): void {
-  let raw = '';
-  forwardRes.on('data', (c: Buffer) => { raw += c.toString('utf8'); });
-  forwardRes.on('end', () => handleAnthropicNonStreamData(raw, targetModel, res, usageMeta));
+function pipeAnthropicNonStreamResponse(
+  forwardRes: http.IncomingMessage,
+  targetModel: string,
+  res: http.ServerResponse,
+  usageMeta: Record<string, unknown>,
+  resetStreamTimeout?: () => void
+): void {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  let settled = false;
+  let ended = false;
+  forwardRes.on('data', (c: Buffer) => {
+    if (settled) return;
+    if (resetStreamTimeout) resetStreamTimeout();
+    totalBytes += c.length;
+    if (totalBytes > MAX_ADAPTER_BUFFER_BYTES) {
+      settled = true;
+      forwardRes.destroy();
+      sendAnthropicUpstreamError('Upstream response exceeded buffer cap', 502, false, res);
+      return;
+    }
+    chunks.push(c);
+  });
+  forwardRes.on('end', () => {
+    ended = true;
+    if (settled) return;
+    settled = true;
+    handleAnthropicNonStreamData(Buffer.concat(chunks).toString('utf8'), targetModel, res, usageMeta);
+  });
   forwardRes.on('error', (err: Error) => {
+    if (settled) return;
+    settled = true;
     if (!res.headersSent) {
       gatewayRouter.sendJson(res, 502, { type: 'error', error: { type: 'api_error', message: `Upstream error: ${err.message}` } });
     } else if (!res.writableEnded) {
       res.end();
+    }
+  });
+  forwardRes.on('aborted', () => {
+    if (settled) return;
+    settled = true;
+    sendAnthropicUpstreamError('Upstream response aborted', 502, false, res);
+  });
+  forwardRes.on('close', () => {
+    if (!ended && !settled) {
+      settled = true;
+      sendAnthropicUpstreamError('Upstream response closed unexpectedly', 502, false, res);
     }
   });
 }
@@ -476,7 +560,7 @@ function handleAnthropicResponse(
     pipeAnthropicStreamResponse(forwardRes, targetModel, res, resetStreamTimeout, usageMeta);
     return;
   }
-  pipeAnthropicNonStreamResponse(forwardRes, targetModel, res, usageMeta);
+  pipeAnthropicNonStreamResponse(forwardRes, targetModel, res, usageMeta, resetStreamTimeout);
 }
 
 function setupStreamEvents(forwardReq: http.ClientRequest, res: http.ServerResponse, options: { bridgeName: string; getLastActivity: () => number; isStream?: boolean }): void {
@@ -511,7 +595,14 @@ async function handleAnthropicMessages(activeBridges: Map<string, gatewayRouter.
     const maxBodyBytes = requestBudget.LIMITS.MAX_BODY_BYTES;
     if (rejectOversizedByHeader(req, res, maxBodyBytes)) return false;
     const bodyStr = await gatewayRouter.readBody(req, maxBodyBytes);
-    const body = JSON.parse(bodyStr) as AnthropicBodyInput;
+    let parsedBody: unknown;
+    try { parsedBody = JSON.parse(bodyStr); } catch {
+      return gatewayRouter.sendJson(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'Invalid JSON request body' } });
+    }
+    if (!parsedBody || typeof parsedBody !== 'object' || Array.isArray(parsedBody)) {
+      return gatewayRouter.sendJson(res, 400, { type: 'error', error: { type: 'invalid_request_error', message: 'Request body must be a JSON object' } });
+    }
+    const body = parsedBody as AnthropicBodyInput;
     const model = body.model;
     if (!model || typeof model !== 'string') {
       return gatewayRouter.sendJson(res, 400, { error: { type: 'error', error: { type: 'invalid_request_error', message: 'Missing model parameter' } } });
@@ -570,82 +661,21 @@ async function handleAnthropicMessages(activeBridges: Map<string, gatewayRouter.
       });
     });
     setupStreamEvents(forwardReq, res, { bridgeName, getLastActivity: () => lastActivityTime, isStream });
+    const onDownstreamClose = (): void => {
+      if (!res.writableEnded) forwardReq.destroy();
+    };
+    if (typeof req.on === 'function') req.on('aborted', onDownstreamClose);
+    if (typeof res.on === 'function') res.on('close', onDownstreamClose);
+    forwardReq.on('close', () => {
+      if (typeof req.removeListener === 'function') req.removeListener('aborted', onDownstreamClose);
+      if (typeof res.removeListener === 'function') res.removeListener('close', onDownstreamClose);
+    });
     forwardReq.write(rewrittenBody);
     forwardReq.end();
     return undefined;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (!res.headersSent) gatewayRouter.sendJson(res, msg === 'PAYLOAD_TOO_LARGE' ? 413 : 500, { error: { type: 'error', error: { type: 'api_error', message: msg } } });
-    return undefined;
-  }
-}
-
-function setupGeminiStreamEvents(forwardReq: http.ClientRequest, res: http.ServerResponse, options: { bridgeName: string; getLastActivity: () => number }): void {
-  const { bridgeName, getLastActivity } = options;
-  forwardReq.on('error', (err: Error) => {
-    if (!res.headersSent) {
-      gatewayRouter.sendJson(res, 502, { error: { code: 502, message: `Gateway failed to reach bridge "${bridgeName}": ${err.message}`, status: 'INTERNAL' } });
-    } else if (!res.writableEnded) {
-      res.end();
-    }
-  });
-  forwardReq.on('timeout', () => {
-    const inactivityMs = Date.now() - getLastActivity();
-    if (inactivityMs <= gatewayRouter.STREAM_INACTIVITY_MS) {
-      forwardReq.setTimeout(gatewayRouter.STREAM_TIMEOUT_MS);
-      return;
-    }
-    forwardReq.destroy();
-    if (!res.headersSent) {
-      gatewayRouter.sendJson(res, 504, { error: { code: 504, message: `Bridge request timed out: no data for ${inactivityMs}ms`, status: 'DEADLINE_EXCEEDED' } });
-    } else if (!res.writableEnded) {
-      res.end();
-    }
-  });
-}
-
-async function handleGeminiRequest(activeBridges: Map<string, gatewayRouter.ActiveBridgeEntry>, req: http.IncomingMessage, res: http.ServerResponse): Promise<unknown> {
-  let lastActivityTime = Date.now();
-  const resetStreamTimeout = (): void => { lastActivityTime = Date.now(); };
-  const pathname = req.url || '';
-  const match = pathname.match(/\/v1beta\/models\/([^/:]+)(?::(\w+))?/);
-  if (!match) return gatewayRouter.sendJson(res, 400, { error: { code: 400, message: 'Invalid pathname format', status: 'INVALID_ARGUMENT' } });
-  const model = match[1];
-  try {
-    const resolved = await gatewayRouter.resolveBridgeAndModel(model, activeBridges);
-    if (!resolved) return gatewayRouter.sendJson(res, 404, { error: { code: 404, message: `No suitable bridge found for model: "${model}"`, status: 'NOT_FOUND' } });
-    const { active, bridgeName, targetModel } = resolved;
-    const rewrittenPath = pathname.replace(/(\/v1beta\/models\/)[^/:]+/, `$1${targetModel}`);
-    const rewrittenBody = await gatewayRouter.readBody(req);
-    const headers: http.OutgoingHttpHeaders = gatewayRouter.sanitizeForwardHeaders(req.headers);
-    headers.host = `127.0.0.1:${active.bridgeConfig.port}`;
-    headers['content-length'] = Buffer.byteLength(rewrittenBody);
-    if (typeof active.bridgeConfig.apiKey === 'string' && active.bridgeConfig.apiKey) {
-      headers['authorization'] = `Bearer ${active.bridgeConfig.apiKey}`;
-    }
-    const forwardReq = http.request({
-      hostname: '127.0.0.1',
-      port: active.bridgeConfig.port,
-      path: rewrittenPath,
-      method: req.method,
-      headers,
-      agent: gatewayRouter.httpAgent,
-      timeout: gatewayRouter.STREAM_TIMEOUT_MS
-    }, (forwardRes) => {
-      gatewayRouter.pipeWithModelRewrite(forwardRes, res, { baseModel: targetModel, originalModel: model, onActivity: resetStreamTimeout });
-    });
-    setupGeminiStreamEvents(forwardReq, res, { bridgeName, getLastActivity: () => lastActivityTime });
-    forwardReq.write(rewrittenBody);
-    forwardReq.end();
-    return undefined;
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (!res.headersSent) {
-      const status = msg === 'PAYLOAD_TOO_LARGE' ? 413 : 500;
-      gatewayRouter.sendJson(res, status, { error: { code: status, message: msg, status: 'INTERNAL' } });
-    } else if (!res.writableEnded) {
-      res.end();
-    }
     return undefined;
   }
 }

@@ -122,6 +122,96 @@ async function main() {
   assert.strictEqual(remShot.targetShot, 2);
   assert.strictEqual(remShot.deliveryStatus, 'delivered_pending_human_signoff');
 
+  const threlteSpec = {
+    ...DUCKLING_SPEC,
+    lightingPreset: 'sunset',
+    cameraRail: {
+      easing: 'quintic',
+      trauma: 0.25,
+      keyframes: [
+        { frame: 0, position: [0, 1.5, 5], target: [0, 0.7, 0], dutchDeg: -2, fov: 42 },
+        { frame: 576, position: [2.4, 1.8, 4.2], target: [0, 0.8, 0], dutchDeg: 3, fov: 38 },
+      ],
+    },
+    threlteStage: {
+      preset: 'sunset',
+      vfxTheme: 'petals',
+      environment: 'study_room',
+      anamorphic: true,
+      bloomStrength: 0.65,
+      dofFocus: 4.5,
+      dofAperture: 0.0008,
+      renderMode: 'manual',
+    },
+  };
+  assert.strictEqual(videoV4.validateStorySpecV4(threlteSpec).ok, true);
+
+  const sliceOfLifeSpec = {
+    title: 'Afternoon Study & Tea Dialogue',
+    version: '4.0',
+    biome: 'study_room',
+    sceneType: 'slice_of_life',
+    fps: 24,
+    totalFrames: 240,
+    aiImageGeneration: false,
+    waterWakePhysics: false,
+    characters: [
+      { id: 'scholar_a', name: 'Aoi', species: 'scholar', sourceType: 'procedural_svg' },
+      { id: 'scholar_b', name: 'Ren', species: 'civilian', sourceType: 'procedural_svg' },
+    ],
+    shots: [
+      { id: 1, name: 'window_sunlight_study', a: 0, b: 120, light: 'day' },
+      { id: 2, name: 'tea_table_dialogue', a: 120, b: 240, light: 'golden' },
+    ],
+    cues: [
+      { id: 'd1', speaker: 'scholar_a', start: 0.5, end: 4.0 },
+      { id: 'd2', speaker: 'scholar_b', start: 4.5, end: 9.0 },
+    ],
+    motionCues: [
+      { id: 'm1', actor: 'scholar_a', motion: 'work', start: 0, end: 5.0 },
+      { id: 'm2', actor: 'scholar_b', motion: 'speak', start: 4.5, end: 9.5 },
+    ],
+    lightingPreset: 'anime-cel',
+    threlteStage: {
+      preset: 'anime-cel',
+      vfxTheme: 'dust_motes',
+      environment: 'indoor_study',
+      renderMode: 'manual',
+    },
+  };
+  assert.strictEqual(videoV4.validateStorySpecV4(sliceOfLifeSpec).ok, true);
+  assert.strictEqual(
+    videoV4.validateStorySpecV4({ ...threlteSpec, lightingPreset: 'neon-invalid' }).ok,
+    false,
+  );
+  assert.strictEqual(
+    videoV4.validateStorySpecV4({
+      ...threlteSpec,
+      cameraRail: { keyframes: [{ frame: 0, position: [0, 0, 1], target: [0, 0, 0] }] },
+    }).ok,
+    false,
+  );
+
+  let qaSawContactFrames = null;
+  const threlteApp = videoV4.buildYamanakaVideoV4Graph({
+    renderVisual: async () => ({
+      renderedVideoPath: 'out/episode.mp4',
+      computeBackend: 'CUDA',
+      contactFrames: [0, 144, 288, 432, 575],
+    }),
+    onStage: async (stage, state) => {
+      if (stage === 'inojin_qa_review') qaSawContactFrames = state.contactFrames;
+      return {};
+    },
+  });
+  const threlteRun = await threlteApp.invoke(
+    { threadId: 'v4_threlte_render', storySpec: threlteSpec, soundLanguage: 'ja', translateTo: 'id' },
+    { configurable: { thread_id: 'v4_threlte_render' } },
+  );
+  assert.strictEqual(threlteRun.deliveryStatus, 'delivered_pending_human_signoff');
+  assert.deepStrictEqual(qaSawContactFrames, [0, 144, 288, 432, 575]);
+  assert.strictEqual(threlteRun.computeBackend, 'CUDA');
+
   console.log('test_yamanaka_video_v4.js PASSED');
 }
 

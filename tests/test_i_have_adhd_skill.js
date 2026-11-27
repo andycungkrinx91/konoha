@@ -144,7 +144,7 @@ async function run() {
   // Target agent skills route to i-have-adhd; sannin-skill and kage-skill stay clean
   for (const agent of expectedAgents) {
     const content = fs.readFileSync(AGENT_SKILLS[agent], 'utf-8');
-    assert.ok(content.includes('`i-have-adhd`'), `${agent}-skill SKILL.md must reference i-have-adhd`);
+    assert.ok(content.includes('i-have-adhd'), `${agent}-skill SKILL.md must reference i-have-adhd`);
   }
   for (const forbidden of ['sannin', 'kage']) {
     const content = fs.readFileSync(AGENT_SKILLS[forbidden], 'utf-8');

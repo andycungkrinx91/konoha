@@ -648,7 +648,7 @@ function getCommandCodeStatus(options: CommandCodeOptions = {}): CommandCodeStat
     status.mcpSkillsDb = health.skillsDb;
     status.mcpServers = (config.mcpServers as Record<string, unknown> | undefined) || {};
 
-    _readCommandCodeSettingsStatus(status);
+    _readCommandCodeSettingsStatus(status, home);
 
     if (health.konoha && health.aislop) {
       status.status = 'ok';

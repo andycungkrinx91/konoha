@@ -165,21 +165,26 @@ async function cmdData(args: string[]) {
     case 'memories':
     case 'list':
       error(removedSynonymMessage('data', subcommand));
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     case 'save':
       error(removedSynonymMessage('data', 'save'));
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     case 'find':
       error(removedSynonymMessage('data', 'find'));
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     case 'remove':
     case 'rm':
       error(removedSynonymMessage('data', subcommand));
-      process.exit(1);
+      process.exitCode = 1;
+      return;
     default:
       error(`Unknown data subcommand: ${subcommand}`);
       cmdDataHelp();
-      process.exit(1);
+      process.exitCode = 1;
+      return;
   }
 }
 
@@ -245,8 +250,13 @@ function pruneSearxngLogs() {
   pruneFiles.forEach(f => {
     const fp = path.join(searxngDir, f);
     if (!fs.existsSync(fp)) return;
-    const size = fs.statSync(fp).size;
-    try { fs.unlinkSync(fp); searxngSavedBytes += size; } catch (err) { warn(`Could not remove ${fp}: ${messageOf(err)}`); }
+    try {
+      const size = fs.statSync(fp).size;
+      fs.unlinkSync(fp);
+      searxngSavedBytes += size;
+    } catch (err) {
+      warn(`Could not remove ${fp}: ${messageOf(err)}`);
+    }
   });
   return searxngSavedBytes;
 }
@@ -286,13 +296,14 @@ async function cmdDataPrune(args: string[] = []) {
 
     info('Pruning database (clearing session history, old usage logs)...');
     const sizeBefore = fs.existsSync(DB_PATH) ? fs.statSync(DB_PATH).size : 0;
+    if (hasRetention) {
+      const { pruneToolCalls } = require('../../src/tools_savings_logger');
+      pruneToolCalls(retentionDays, DB_PATH);
+    }
     const { getDb } = require('../../src/db');
     const conn = getDb(DB_PATH);
     try {
-      if (hasRetention) {
-        const { pruneToolCalls } = require('../../src/tools_savings_logger');
-        pruneToolCalls(retentionDays, DB_PATH);
-      } else {
+      if (!hasRetention) {
         conn.prepare("DELETE FROM tool_calls;").run();
       }
       conn.prepare("DELETE FROM active_sessions;").run();
@@ -342,6 +353,7 @@ async function cmdDataVacuum() {
     log(`  ${C.bold}Disk Reclaimed:${C.reset} ${C.green}${savedMb} MB${C.reset}`);
   } catch (err) {
     error(`Failed to vacuum database: ${messageOf(err)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -361,7 +373,7 @@ async function cmdDataRebuildFts() {
     }
   } catch (err) {
     error(`Failed to rebuild FTS5 indexes: ${messageOf(err)}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
@@ -376,71 +388,43 @@ async function cmdDataBackup(args: string[] = []) {
     log(`  ${C.bold}Destination:${C.reset} ${result.targetPath}`);
   } catch (err) {
     error(`Failed to create database backup: ${messageOf(err)}`);
-    process.exit(1);
+    process.exitCode = 1;
+  }
+}
+
+function _safeExportQuery<T>(fn: () => T, fallback: T, site: string): { value: T; error: string | null } {
+  try {
+    return { value: fn(), error: null };
+  } catch (err) {
+    require('../../src/swallowed_error').swallow(err, `data:export:${site}`);
+    return { value: fallback, error: messageOf(err) };
   }
 }
 
 function buildExportMarkdown(conn: ConnLike) {
-  let skills: Array<Record<string, unknown>> = [];
-  try {
-    skills = conn.prepare("SELECT name, skill_name, type, tags, content, byte_size, line_count FROM skills ORDER BY name ASC").all();
-  } catch (_) { /* best-effort */ }
+  const skillsQ = _safeExportQuery(() => conn.prepare("SELECT name, skill_name, type, tags, content, byte_size, line_count FROM skills ORDER BY name ASC").all(), [] as Array<Record<string, unknown>>, 'skills');
+  const sessionsQ = _safeExportQuery(() => conn.prepare("SELECT client, workspace_root, session_id, last_active_at FROM active_sessions ORDER BY last_active_at DESC").all(), [] as Array<Record<string, unknown>>, 'sessions');
+  const defaultStats = { count: 0, bytes_saved: 0, tokens_saved: 0 };
+  const telemetryQ = _safeExportQuery(() => (conn.prepare("SELECT COUNT(*) as count, COALESCE(SUM(bytes_saved), 0) as bytes_saved, COALESCE(SUM(tokens_saved), 0) as tokens_saved FROM tool_calls").get() || defaultStats) as typeof defaultStats, defaultStats, 'tool_calls');
+  const agentsQ = _safeExportQuery(() => conn.prepare("SELECT name, icon, model_tier, description FROM agents").all(), [] as Array<Record<string, unknown>>, 'agents');
+  const brainQ = _safeExportQuery(() => (require('../../src/memory_brain_export') as { exportMemoryBrain: (o: Record<string, unknown>) => string }).exportMemoryBrain({ format: 'markdown', includeInactive: true, dbPath: DB_PATH }), '', 'memory_brain');
 
-  let sessions: Array<Record<string, unknown>> = [];
-  try {
-    sessions = conn.prepare("SELECT client, workspace_root, session_id, last_active_at FROM active_sessions ORDER BY last_active_at DESC").all();
-  } catch (_) { /* best-effort */ }
-
-  let toolCallsSum: { count: number; bytes_saved: number; tokens_saved: number } = { count: 0, bytes_saved: 0, tokens_saved: 0 };
-  try {
-    toolCallsSum = (conn.prepare("SELECT COUNT(*) as count, COALESCE(SUM(bytes_saved), 0) as bytes_saved, COALESCE(SUM(tokens_saved), 0) as tokens_saved FROM tool_calls").get() || toolCallsSum) as { count: number; bytes_saved: number; tokens_saved: number };
-  } catch (_) { /* best-effort */ }
-
-  let content = `# 🍃 Konoha Persona & Knowledge Export\n\n`;
-  content += `Generated Database Dump: ${DB_PATH}\n`;
-  content += `This file contains the structured skills, agent identities, and active sessions database.\n\n`;
-
-  content += `## 👤 Special Agent Village Roster\n`;
-  try {
-    const agentsData = conn.prepare("SELECT name, icon, model_tier, description FROM agents").all();
-    for (const a of agentsData) {
-      content += `- **${a.icon || '👤'} ${a.name}** (Model: ${a.model_tier}): ${a.description}\n`;
-    }
-  } catch (_) {
-    content += `Failed to load agents configuration from database.\n`;
-  }
+  let content = `# 🍃 Konoha Persona & Knowledge Export\n\nGenerated Database Dump: ${DB_PATH}\nThis file contains the structured skills, agent identities, and active sessions database.\n\n## 👤 Special Agent Village Roster\n`;
+  content += agentsQ.error ? `Failed to load agents configuration from database: ${agentsQ.error}.\n` : agentsQ.value.map((a) => `- **${a.icon || '👤'} ${a.name}** (Model: ${a.model_tier}): ${a.description}\n`).join('');
   content += `\n## 📚 Indexed Reference Skills\n`;
-  if (!skills || skills.length === 0) {
-    content += `No skills currently indexed in the SQLite database.\n`;
-  } else {
-    for (const s of skills) {
-      content += `### 📦 ${s.name} (${s.type})\n- **Skill Group**: ${s.skill_name}\n- **Tags**: ${s.tags || ''}\n- **Size**: ${s.byte_size} bytes (${s.line_count} lines)\n\n#### Instruction Content:\n\`\`\`markdown\n${String(s.content ?? '').trim()}\n\`\`\`\n\n---\n\n`;
-    }
-  }
-
+  content += skillsQ.error ? `Failed to load indexed skills: ${skillsQ.error}.\n` : (!skillsQ.value.length ? `No skills currently indexed in the SQLite database.\n` : skillsQ.value.map((s) => `### 📦 ${s.name} (${s.type})\n- **Skill Group**: ${s.skill_name}\n- **Tags**: ${s.tags || ''}\n- **Size**: ${s.byte_size} bytes (${s.line_count} lines)\n\n#### Instruction Content:\n\`\`\`markdown\n${String(s.content ?? '').trim()}\n\`\`\`\n\n---\n\n`).join(''));
   content += `## 📊 Active Workspace Sessions\n`;
-  if (!sessions || sessions.length === 0) {
-    content += `No active workspace sessions recorded.\n`;
-  } else {
-    content += `| Client | Workspace Root | Session ID | Last Active |\n| --- | --- | --- | --- |\n`;
-    for (const sess of sessions) {
-      content += `| ${sess.client} | ${sess.workspace_root} | ${sess.session_id} | ${sess.last_active_at} |\n`;
-    }
-  }
+  content += sessionsQ.error ? `Failed to load active sessions: ${sessionsQ.error}.\n` : (!sessionsQ.value.length ? `No active workspace sessions recorded.\n` : `| Client | Workspace Root | Session ID | Last Active |\n| --- | --- | --- | --- |\n` + sessionsQ.value.map((sess) => `| ${sess.client} | ${sess.workspace_root} | ${sess.session_id} | ${sess.last_active_at} |\n`).join(''));
   content += `\n## 📉 Token Telemetry Summary\n`;
-  content += `- **Total Tool Invocations**: ${toolCallsSum.count || 0}\n`;
-  content += `- **Cumulative Bytes Saved**: ${toolCallsSum.bytes_saved || 0} bytes\n`;
-  content += `- **Cumulative Tokens Saved**: ${toolCallsSum.tokens_saved || 0} tokens\n\n`;
-  try {
-    const { exportMemoryBrain } = require('../../src/memory_brain_export');
-    content += exportMemoryBrain({ format: 'markdown', includeInactive: true, dbPath: DB_PATH }) + '\n';
-  } catch (_) { /* best-effort */ }
+  content += telemetryQ.error ? `- **Error loading telemetry**: ${telemetryQ.error}\n\n` : `- **Total Tool Invocations**: ${telemetryQ.value.count || 0}\n- **Cumulative Bytes Saved**: ${telemetryQ.value.bytes_saved || 0} bytes\n- **Cumulative Tokens Saved**: ${telemetryQ.value.tokens_saved || 0} tokens\n\n`;
+  content += brainQ.error ? `Failed to export persona memory brain: ${brainQ.error}.\n` : (brainQ.value ? `${brainQ.value}\n` : '');
   return content;
 }
 
 async function cmdDataExport() {
   if (!fileExists(DB_PATH)) {
     error('SQLite database not found.');
+    process.exitCode = 1;
     return;
   }
   try {
@@ -466,6 +450,7 @@ async function cmdDataExport() {
     success(`Successfully exported database knowledge base to ${exportPath}!`);
   } catch (err) {
     error(`Failed to export database: ${messageOf(err)}`);
+    process.exitCode = 1;
   }
 }
 
@@ -519,7 +504,8 @@ async function cmdDataMemory(args: string[]) {
 async function cmdDataAdd(args: string[]) {
   if (args.length < 2) {
     error('Usage: konoha data add <agent> <content> [--title <title>] [--type <type>] [--tags <tags>]');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   const agent = args[0];
   let content = '';
@@ -558,16 +544,19 @@ async function cmdDataAdd(args: string[]) {
       log(`  ${C.bold}Content:${C.reset} ${content}\n`);
     } else {
       error('SQLite database not found.');
+      process.exitCode = 1;
     }
   } catch (err) {
     error(`Failed to add persona memory: ${messageOf(err)}`);
+    process.exitCode = 1;
   }
 }
 
 async function cmdDataSearch(args: string[]) {
   if (args.length === 0) {
     error('Usage: konoha data search <query> [--agent <name>]');
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   let query = '';
   let agentFilter = 'global';

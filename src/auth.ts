@@ -197,8 +197,8 @@ function _healBootstrapConfig(parsed: AuthConfigRecord): void {
   parsed.updated_at = new Date().toISOString();
   try {
     saveAuthConfig(parsed);
-  } catch {
-    // Ignore persistence errors during opportunistic auto-healing
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'auth:healBootstrapConfig');
   }
   const healedKey = `${parsed.format || ''}:${parsed.salt || ''}:${parsed.hash || ''}:${currentBootstrap}`;
   if (_verifiedBootstrapHashes.size >= 32) _verifiedBootstrapHashes.clear();
@@ -251,17 +251,35 @@ function saveAuthConfig(config: AuthConfigRecord): void {
   if (!fs.existsSync(authDir)) {
     fs.mkdirSync(authDir, { recursive: true });
   }
+  const targetFile = (() => {
+    try {
+      if (fs.lstatSync(configFile).isSymbolicLink()) return fs.realpathSync(configFile);
+    } catch { /* file does not exist yet */ }
+    return configFile;
+  })();
+  if (fs.existsSync(targetFile)) {
+    const checkFd = fs.openSync(targetFile, 'r+');
+    fs.closeSync(checkFd);
+  }
   const payload = JSON.stringify(config, null, 2);
-  // Write in place (O_TRUNC) instead of temp-file + rename to preserve file permissions/symlinks.
-  const fd = fs.openSync(configFile, 'w', 0o600);
+  const tmpPath = `${targetFile}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
+  let fd: number | null = null;
   try {
+    fd = fs.openSync(tmpPath, 'wx', 0o600);
     fs.writeSync(fd, payload, null, 'utf8');
     fs.fsyncSync(fd);
-  } finally {
     fs.closeSync(fd);
+    fd = null;
+    fs.renameSync(tmpPath, targetFile);
+  } catch (err) {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { /* ignore */ }
+    }
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    throw err;
   }
   try {
-    fs.chmodSync(configFile, 0o600);
+    fs.chmodSync(targetFile, 0o600);
   } catch {
     // Best effort: keep credential file owner-only where supported.
   }
@@ -301,7 +319,9 @@ function authenticate(password: unknown, clientIp = '127.0.0.1'): AuthenticateRe
         config.hash = rehashed.hash;
         config.updated_at = new Date().toISOString();
         saveAuthConfig(config);
-      } catch { /* ignore auto-heal error */ }
+      } catch (err) {
+        require('./swallowed_error').swallow(err, 'auth:authenticateHealBootstrap');
+      }
     }
   }
 
@@ -312,6 +332,9 @@ function authenticate(password: unknown, clientIp = '127.0.0.1'): AuthenticateRe
 
   resetLoginRateLimit(clientIp);
   const now = Date.now();
+  for (const [id, sess] of activeSessions.entries()) {
+    if (now > sess.expiresAt) activeSessions.delete(id);
+  }
   const sessionId = crypto.randomBytes(32).toString('hex');
   const session: AuthSession = {
     sessionId,

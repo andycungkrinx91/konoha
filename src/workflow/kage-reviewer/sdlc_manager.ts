@@ -187,7 +187,6 @@ function createTask(data: TaskDataInput = {}, dbPath: DbOrPath = null): SdlcTask
     const sessionId = _resolveSessionId(data, projectPath);
     const client = _resolveClient(data);
     const now = new Date().toISOString();
-
     const stmt = conn.prepare(`
       INSERT OR REPLACE INTO sdlc_tasks
       (id, description, status, dor_result, review_mode, evidence, slop_result, slop_cycles, project_path, session_id, client, created_at, updated_at)
@@ -195,13 +194,11 @@ function createTask(data: TaskDataInput = {}, dbPath: DbOrPath = null): SdlcTask
     `);
     stmt.run(id, description, status, dorResult, reviewMode, evidence, slopResult, slopCycles, projectPath, sessionId, client, now, now);
     contractStore.recordContract({
-      task_id: id,
-      session_id: sessionId,
-      client,
-      record_type: 'task_created',
-      payload: { description, status, project_path: projectPath }
-    }, dbPath);
-    return getTask(id, dbPath);
+      task_id: id, session_id: sessionId, client,
+      record_type: 'task_created', payload: { description, status, project_path: projectPath }
+    }, dbPath === ':memory:' ? conn : dbPath);
+    const row = conn.prepare('SELECT * FROM sdlc_tasks WHERE id = ?').get(id);
+    return row ? _parseRow(row) : null;
   } finally {
     try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
   }
@@ -362,7 +359,7 @@ function updateTask(
         slop_result: updates.slop_result || null,
         slop_cycles: updates.slop_cycles || 0,
         project_path: updates.project_path || '',
-        session_id: updates.session_id || _resolveSessionId(updates.project_path),
+        session_id: updates.session_id || _resolveSessionId(updates, updates.project_path || ''),
         client: updates.client || _resolveClient()
       }, dbPath);
     }
@@ -407,9 +404,10 @@ function updateTask(
           status: updates.status || existing.status,
           evidence: updates.evidence !== undefined ? updates.evidence : safeJsonParse(existing.evidence, {})
         }
-      }, dbPath);
+      }, dbPath === ':memory:' ? conn : dbPath);
     }
-    return getTask(id, dbPath);
+    const updatedRow = conn.prepare('SELECT * FROM sdlc_tasks WHERE id = ?').get(id);
+    return updatedRow ? _parseRow(updatedRow) : null;
   } finally {
     try { conn.close(); } catch (_) { /* intentional best-effort fallback */ }
   }

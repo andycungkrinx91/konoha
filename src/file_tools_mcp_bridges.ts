@@ -2,6 +2,7 @@
 
 import * as fs from 'node:fs';
 import * as net from 'node:net';
+import { swallow } from './swallowed_error';
 
 export interface BridgeRecord {
   name: string;
@@ -49,41 +50,62 @@ interface BridgeRow {
 }
 
 export function validateBridgeTargetUrl(b: BridgeRecord, serverName: string): void {
-  if (!b.targetUrl || b.provider !== 'openai') return;
+  if (!b.targetUrl || (b.provider !== 'openai' && b.provider !== 'openai-compatible')) return;
   try {
     const u = new URL(b.targetUrl);
-    const isLoopback = u.hostname === 'localhost' || u.hostname === '127.0.0.1' || u.hostname === '::1';
+    const host = u.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase();
+    const isLoopback = host === 'localhost' || host === '127.0.0.1' || host === '::1';
     if (u.protocol !== 'https:' && !isLoopback) {
       process.stderr.write(`[mcp ${serverName}] bridge "${b.name}" targetUrl must be https:// — refusing to load (got ${u.protocol})\n`);
       b.disabled = true;
     }
-  } catch {
+  } catch (urlErr) {
+    swallow(urlErr, 'file_tools_mcp_bridges.validate_target_url');
     b.disabled = true;
   }
+}
+
+function _rowToBridgeRecord(
+  r: BridgeRow,
+  serverName: string,
+  vault: typeof import('./crypto_vault')
+): BridgeRecord {
+  let apiKey = r.apiKey;
+  let decryptFailed = false;
+  if (apiKey && vault.isEncrypted(apiKey)) {
+    try {
+      apiKey = vault.decryptSecret(apiKey);
+    } catch (decErr) {
+      decryptFailed = true;
+      process.stderr.write(`[mcp ${serverName}] bridge "${r.name}" apiKey decryption failed: ${(decErr as Error).message}\n`);
+      apiKey = null;
+    }
+  }
+  const bridge: BridgeRecord = {
+    name: r.name,
+    port: r.port,
+    provider: r.provider,
+    enabled: Boolean(r.enabled),
+    targetUrl: r.targetUrl,
+    apiKey
+  };
+  if (decryptFailed) bridge.disabled = true;
+  if (r.supportsStreamUsage !== null && r.supportsStreamUsage !== undefined) {
+    bridge.supportsStreamUsage = Boolean(r.supportsStreamUsage);
+  }
+  return bridge;
 }
 
 export function loadBridgesFromMcp(serverName: string, bridgePort: number): BridgeRecord[] {
   let conn: { prepare: (sql: string) => { all: () => BridgeRow[] }; close: () => void } | null = null;
   try {
     const db = require('./db') as { getConnection: () => typeof conn };
+    const vault = require('./crypto_vault') as typeof import('./crypto_vault');
     conn = db.getConnection();
     const rows = conn!.prepare(
       'SELECT name, port, provider, enabled, target_url AS targetUrl, api_key AS apiKey, supports_stream_usage AS supportsStreamUsage FROM bridges'
     ).all();
-    const existing: BridgeRecord[] = rows.map((r) => {
-      const bridge: BridgeRecord = {
-        name: r.name,
-        port: r.port,
-        provider: r.provider,
-        enabled: Boolean(r.enabled),
-        targetUrl: r.targetUrl,
-        apiKey: r.apiKey
-      };
-      if (r.supportsStreamUsage !== null && r.supportsStreamUsage !== undefined) {
-        bridge.supportsStreamUsage = Boolean(r.supportsStreamUsage);
-      }
-      return bridge;
-    });
+    const existing: BridgeRecord[] = rows.map((r) => _rowToBridgeRecord(r, serverName, vault));
     for (const b of existing) {
       validateBridgeTargetUrl(b, serverName);
     }
@@ -98,7 +120,7 @@ export function loadBridgesFromMcp(serverName: string, bridgePort: number): Brid
     return [];
   } finally {
     if (conn) {
-      try { conn.close(); } catch (_) { /* best-effort */ }
+      try { conn.close(); } catch (closeErr) { swallow(closeErr, 'file_tools_mcp_bridges.close_conn'); }
     }
   }
 }

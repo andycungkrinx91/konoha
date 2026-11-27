@@ -52,6 +52,14 @@
       label: 'Client IDEs',
       shortLabel: 'Clients',
       iconSvg: 'M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'
+    },
+    {
+      id: 'yamanaka',
+      path: '/yamanaka',
+      label: 'Yamanaka (Beta)',
+      shortLabel: 'Yamanaka',
+      badge: 'Beta',
+      iconSvg: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4-2v16m8-16v16M4 10h4m8 0h4M4 14h4m8 0h4'
     }
   ];
 

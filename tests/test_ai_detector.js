@@ -129,8 +129,19 @@ function buildHumanSite(dir) {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const port = server.address().port;
-  const r4 = await detectWebsiteAiAsync(`http://127.0.0.1:${port}/`);
-  server.close();
+  const prevAllowPrivate = process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+  let r4;
+  try {
+    delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+    const blocked = await detectWebsiteAiAsync(`http://127.0.0.1:${port}/`);
+    check('T4 SSRF blocks loopback by default', typeof blocked.error === 'string' && blocked.error.includes('KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS=1'));
+    process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = '1';
+    r4 = await detectWebsiteAiAsync(`http://127.0.0.1:${port}/`);
+  } finally {
+    if (prevAllowPrivate === undefined) delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
+    else process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS = prevAllowPrivate;
+    server.close();
+  }
   check('T4 url mode returns result', !r4.error, JSON.stringify(r4.error || ''));
   check('T4 url mode mode=url', r4.mode === 'url');
   const rules4 = r4.findings.map((f) => f.rule);

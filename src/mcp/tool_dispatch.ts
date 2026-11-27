@@ -3,6 +3,7 @@
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { getCanonicalAgentNames, normalizeAgentName } from '../canonical_agents';
+import { swallow } from '../swallowed_error';
 import runtimeState = require('./runtime_state');
 import clientDetection = require('./client_detection');
 import skillsMod = require('./skills');
@@ -10,6 +11,7 @@ import antiSlop = require('./anti_slop');
 import buildSpec = require('./build_spec');
 import workflowMod = require('./workflow');
 import webSearchMod = require('./web_search');
+import imageSearchMod = require('../image_search');
 import aiDetectorMod = require('./ai_detector');
 import docsAiDetectorMod = require('./docs_ai_detector');
 import memoryReporting = require('./memory_reporting');
@@ -34,6 +36,7 @@ const { runAntiSlopAudit } = antiSlop;
 const { buildFromSource, buildFromText } = buildSpec;
 const { getResolvedTaskDir, runSannin } = workflowMod;
 const { runWebSearch } = webSearchMod;
+const { runImageSearch } = imageSearchMod;
 const { runWebsiteAiDetector, runWebsiteAiDetectorSync } = aiDetectorMod;
 const { runDocsAiDetector, runDocsAiDetectorSync } = docsAiDetectorMod;
 const {
@@ -83,16 +86,31 @@ function boundPersonaMemories(mems: unknown): MemRecord[] {
   }));
 }
 
-function _dispatchFileTool(toolName: string, args: AnyRec): string | null {
+function _resolveCallAgent(toolName: string, args: AnyRec): string {
+  const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
+  const resolved = _resolveAgentIdentity(args);
+  if (resolved && !liveActivity.isUnattributedAgent(resolved)) {
+    return resolved;
+  }
+  const ownerHint = liveActivity.inferSessionOwnerHint(toolName, args || {});
+  if (ownerHint) {
+    if (!liveActivity.getSessionAgentOverride()) liveActivity.setSessionAgentOverride(ownerHint);
+    return ownerHint;
+  }
+  return liveActivity.inferAgentFromTool(toolName, args || {}, 'sannin');
+}
+
+function _dispatchFileTool(toolName: string, args: AnyRec, agent?: string): string | null {
   if (!FILE_TOOLS.has(toolName)) return null;
   const router = require('../file_tools_router') as typeof import('../file_tools_router');
   const { text } = router.dispatchTool(toolName, args || {});
   try {
     const retBytes = Buffer.byteLength(text || '', 'utf8');
     const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
-    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes);
-  } catch (_) {
-    // Best-effort savings logging
+    const attributed = agent || _resolveCallAgent(toolName, args || {});
+    logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed });
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'tool_dispatch:log_file_tool');
   }
   return annotateWorkflowFileHint(text);
 }
@@ -199,7 +217,9 @@ function _resolveFlowHash(args: AnyRec, taskDir: unknown): string | null {
         const ev = typeof t.evidence === 'string' ? JSON.parse(t.evidence) : t.evidence;
         if ((ev as AnyRec)?.flow_hash) flowHash = (ev as AnyRec).flow_hash as string;
       }
-    } catch (_) { /* ignore */ }
+    } catch (err) {
+      swallow(err, 'mcp.tool_dispatch.flow_hash_lookup');
+    }
   }
   return flowHash as string | null;
 }
@@ -352,8 +372,11 @@ function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: strin
     const syncRes = runWebsiteAiDetectorSync(String(target), agent);
     if (syncRes !== null) return syncRes;
     const serverJsPath = path.resolve(__dirname, '..', 'server.js');
-    const res = spawnSync(process.execPath, [serverJsPath, '--tool', 'website_ai_detector', JSON.stringify({ target: String(target) })], {
-      encoding: 'utf-8', timeout: 30000, maxBuffer: 10 * 1024 * 1024
+    const res = spawnSync(process.execPath, [serverJsPath, '--tool', 'website_ai_detector', JSON.stringify({ ...args, target: String(target) })], {
+      encoding: 'utf-8',
+      timeout: 30000,
+      maxBuffer: 10 * 1024 * 1024,
+      env: { ...process.env, KONOHA_DISPATCH_AGENT: agent }
     });
     if (res.error) return JSON.stringify({ error: res.error.message || String(res.error) });
     return (res.stdout || '').trim() || (res.stderr || '').trim() || JSON.stringify({ status: 'error', message: 'No output from website_ai_detector' });
@@ -411,29 +434,58 @@ function _resolveAgentIdentity(args: AnyRec): string {
   return resolveAgentIdentity(args, clientDetection.detectActiveAgent);
 }
 
+function _isStructuredErrorOutput(text: string): boolean {
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown; status?: unknown; ok?: unknown } | null;
+    return Boolean(
+      parsed &&
+      typeof parsed === 'object' &&
+      (Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false)
+    );
+  } catch (err) {
+    swallow(err, 'mcp.tool_dispatch.parse_structured_error');
+    return false;
+  }
+}
+
+function _formatSpawnToolOutput(res: ReturnType<typeof spawnSync>, toolName: string): string {
+  if (res.error) return JSON.stringify({ error: res.error.message || String(res.error), tool: toolName });
+  const stdout = (res.stdout ? String(res.stdout) : '').trim();
+  const stderr = (res.stderr ? String(res.stderr) : '').trim();
+  if (res.signal || (typeof res.status === 'number' && res.status !== 0)) {
+    if (stdout && _isStructuredErrorOutput(stdout)) return stdout;
+    return JSON.stringify({
+      error: stderr || stdout || `${toolName} exited with status ${res.status ?? res.signal}`,
+      status: res.status,
+      signal: res.signal,
+      tool: toolName
+    });
+  }
+  return stdout || stderr || JSON.stringify({ error: `No output from ${toolName}`, tool: toolName });
+}
+
 function executeToolSync(toolName: string, args: AnyRec = {}): string {
   const agent = _resolveAgentIdentity(args);
   const geninCheck = checkGeninToolAccess(toolName, args, () => agent);
   if (!geninCheck.allowed) {
     return JSON.stringify({ error: geninCheck.error });
   }
-  const boundedArgs = applyGeninCodeIndexBounds(toolName, args, agent);
+  const boundedArgs = applyGeninCodeIndexBounds(toolName, args, agent) as AnyRec;
   if (toolName.startsWith('code_')) {
     return require('../file_tools_router').dispatchTool(toolName, boundedArgs).text;
   }
 
-  if (['web_search', 'document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export', 'animation_export'].includes(toolName)) {
+  if (['web_search', 'image_search', 'document_create', 'spreadsheet_create', 'presentation_create', 'diagram_create', 'diagram_export', 'animation_export'].includes(toolName)) {
     const serverJsPath = path.resolve(__dirname, '..', 'server.js');
-    const res = spawnSync(process.execPath, [serverJsPath, '--tool', toolName, JSON.stringify(args || {})], {
+    const res = spawnSync(process.execPath, [serverJsPath, '--tool', toolName, JSON.stringify(boundedArgs || {})], {
       encoding: 'utf-8',
       timeout: 60000,
       maxBuffer: 15 * 1024 * 1024, env: { ...process.env, KONOHA_DISPATCH_AGENT: agent || 'none' }
     });
-    if (res.error) return JSON.stringify({ error: res.error.message || String(res.error) });
-    return (res.stdout || '').trim() || (res.stderr || '').trim() || JSON.stringify({ status: 'error', message: `No output from ${toolName}` });
+    return _formatSpawnToolOutput(res, toolName);
   }
 
-  return _executeToolInternal(toolName, args, agent);
+  return _executeToolInternal(toolName, boundedArgs, agent);
 }
 
 async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: string): Promise<string | null> {
@@ -443,6 +495,12 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
     const searchDepth = ['standard', 'deep'].includes(String(args.search_depth)) ? String(args.search_depth) : 'standard';
     const excludeUrls = Array.isArray(args.exclude_urls) ? (args.exclude_urls as string[]) : undefined;
     return await runWebSearch(query, numResults, searchDepth, agent, { excludeUrls });
+  }
+  if (toolName === 'image_search') {
+    const query = String(args.query || '');
+    const parsedLimit = parseInt(String(args.num_results || 5), 10);
+    const numResults = Math.min(Math.max(Number.isFinite(parsedLimit) ? parsedLimit : 5, 1), 50);
+    return await runImageSearch(query, numResults, agent || null);
   }
   const docEngineMethod = {
     document_create: 'documentCreate',
@@ -470,38 +528,62 @@ async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: str
 }
 
 async function executeTool(toolName: string, args: AnyRec = {}): Promise<string> {
+  const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
   const agent = _resolveAgentIdentity(args);
   const geninCheck = checkGeninToolAccess(toolName, args, () => agent);
   if (!geninCheck.allowed) {
     return JSON.stringify({ error: geninCheck.error });
   }
   const boundedArgs: AnyRec = applyGeninCodeIndexBounds(toolName, args, agent) as AnyRec;
-  if (toolName.startsWith('code_')) {
-    const dispatched = await require('../file_tools_router').dispatchToolAsync(toolName, boundedArgs);
-    return dispatched.text;
+  const effectiveAgent = (agent && !liveActivity.isUnattributedAgent(agent))
+    ? agent
+    : _resolveCallAgent(toolName, boundedArgs);
+  const liveToken = liveActivity.beginLiveToolExecution({
+    agent: effectiveAgent,
+    tool: toolName,
+    source: 'tool_dispatch'
+  });
+  let succeeded = true;
+  try {
+    if (toolName.startsWith('code_')) {
+      const dispatched = await require('../file_tools_router').dispatchToolAsync(toolName, boundedArgs);
+      try {
+        const retBytes = Buffer.byteLength(dispatched.text || '', 'utf8');
+        const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
+        logger.log(toolName, JSON.stringify(boundedArgs || {}).slice(0, 500), retBytes, { agent: effectiveAgent });
+      } catch (err) {
+        require('../swallowed_error').swallow(err, 'tool_dispatch:log_code_tool');
+      }
+      return dispatched.text;
+    }
+
+    const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, agent);
+    if (heavyRes !== null) return heavyRes;
+
+    const graphRes = await _dispatchWorkflowGraphAsync(toolName, boundedArgs, agent);
+    if (graphRes !== null) {
+      return typeof graphRes === 'object' ? JSON.stringify(graphRes) : graphRes as string;
+    }
+
+    const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync);
+    if (delegationRes !== null) {
+      return typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string;
+    }
+
+    const memoryRes = await _dispatchMemoryAsync(toolName, boundedArgs, agent);
+    if (memoryRes !== null) return memoryRes;
+
+    const res = _executeToolInternal(toolName, boundedArgs, agent);
+    if (typeof res === 'object' && res !== null) {
+      return JSON.stringify(res);
+    }
+    return res;
+  } catch (err) {
+    succeeded = false;
+    throw err;
+  } finally {
+    liveActivity.endLiveToolExecution(liveToken, succeeded);
   }
-
-  const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, agent);
-  if (heavyRes !== null) return heavyRes;
-
-  const graphRes = await _dispatchWorkflowGraphAsync(toolName, boundedArgs, agent);
-  if (graphRes !== null) {
-    return typeof graphRes === 'object' ? JSON.stringify(graphRes) : graphRes as string;
-  }
-
-  const delegationRes = await _dispatchAgentDelegation(toolName, boundedArgs, agent, runMcpAgentAsync);
-  if (delegationRes !== null) {
-    return typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string;
-  }
-
-  const memoryRes = await _dispatchMemoryAsync(toolName, boundedArgs, agent);
-  if (memoryRes !== null) return memoryRes;
-
-  const res = _executeToolInternal(toolName, boundedArgs, agent);
-  if (typeof res === 'object' && res !== null) {
-    return JSON.stringify(res);
-  }
-  return res;
 }
 
 function validateManifestArguments(toolName: string, args: AnyRec): AnyRec {
@@ -511,7 +593,15 @@ function validateManifestArguments(toolName: string, args: AnyRec): AnyRec {
     delete args[k];
   }
   Object.assign(args, normalized);
-  fileTools.validateToolArguments(toolName, args);
+  const manifestTools = (fileTools.MCP_MANIFEST && fileTools.MCP_MANIFEST.tools) || [];
+  const schema = manifestTools.find((t: { name: string }) => t.name === toolName)?.inputSchema;
+  const validationCopy = (normalized && typeof normalized === 'object' && !Array.isArray(normalized))
+    ? { ...normalized }
+    : normalized;
+  if (typeof fileTools.sanitizeValidationArgsForSchema === 'function') {
+    fileTools.sanitizeValidationArgsForSchema(toolName, schema, validationCopy);
+  }
+  fileTools.validateToolArguments(toolName, validationCopy);
   return args;
 }
 

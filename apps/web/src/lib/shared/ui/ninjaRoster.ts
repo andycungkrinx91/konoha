@@ -260,7 +260,10 @@ const ROUTE_NINJA_MAP: Record<string, string[]> = {
   '/tasks': ['01_sannin', '06_jonin'],
   '/doctor': ['07_anbu', '08_tokubetsu'],
   '/docs': ['08_tokubetsu', '05_chunin'],
-  '/settings': ['03_kage', '09_akatsuki']
+  '/settings': ['03_kage', '09_akatsuki'],
+  '/yamanaka': ['04_yamanaka', '06_jonin'],
+  '/3d/maker': ['04_yamanaka', '06_jonin'],
+  '/3d/setup': ['04_yamanaka', '07_anbu']
 };
 
 const BY_ID = new Map<string, NinjaProfile>(NINJA_ROSTER.map((n) => [n.id, n]));

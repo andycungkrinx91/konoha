@@ -7,7 +7,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { ServerResponse } from 'http';
+import type { IncomingMessage, ServerResponse } from 'http';
 import dbModule = require('../../db');
 import db3dSchema = require('../../mcp/three_asset/db_3d_schema');
 import storageManager = require('../../mcp/three_asset/storage_manager');
@@ -99,40 +99,61 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-async function awaitLiveStagingGlb(
+function _probeStagingGlbTick(
   jobId: string,
-  conn: db3dSchema.SqliteDbConnection | null | undefined
-): Promise<storageManager.ResolvedAssetDownloadPath | null> {
-  const deadline = Date.now() + LIVE_GLB_POLL_TIMEOUT_MS;
-  for (;;) {
+  injectedConn: db3dSchema.SqliteDbConnection | null | undefined
+): { done: boolean; resolved: storageManager.ResolvedAssetDownloadPath | null } {
+  const ownConn = !injectedConn;
+  const conn = injectedConn || getConnection();
+  try {
     const resolved = resolveSafeAssetDownloadPath(jobId, 'live_staging_glb', conn);
-    if (resolved && fs.existsSync(resolved.absPath)) return resolved;
-    if (Date.now() >= deadline) return null;
+    if (resolved && fs.existsSync(resolved.absPath)) return { done: true, resolved };
     let job: Record<string, unknown> | undefined = undefined;
     try {
       job = getJobById(conn as db3dSchema.SqliteDbConnection, jobId);
     } catch {
       job = undefined;
     }
-    if (!job) return null;
+    if (!job) return { done: true, resolved: null };
     if (job.status === 'failed' || job.status === 'completed') {
       const settled = resolveSafeAssetDownloadPath(jobId, 'live_staging_glb', conn);
-      return settled && fs.existsSync(settled.absPath) ? settled : null;
+      return { done: true, resolved: settled && fs.existsSync(settled.absPath) ? settled : null };
     }
-    if (!ACTIVE_JOB_STAGES.has(String(job.status))) return null;
+    if (!ACTIVE_JOB_STAGES.has(String(job.status))) return { done: true, resolved: null };
+    return { done: false, resolved: null };
+  } finally {
+    if (ownConn) {
+      const closable = (conn as { close?: () => void });
+      try { if (typeof closable.close === 'function') closable.close(); } catch (_) { /* ignore close error */ }
+    }
+  }
+}
+
+async function awaitLiveStagingGlb(
+  jobId: string,
+  conn?: db3dSchema.SqliteDbConnection | null,
+  signal?: AbortSignal
+): Promise<storageManager.ResolvedAssetDownloadPath | null> {
+  const deadline = Date.now() + LIVE_GLB_POLL_TIMEOUT_MS;
+  for (;;) {
+    if (signal?.aborted) return null;
+    const tick = _probeStagingGlbTick(jobId, conn);
+    if (tick.done) return tick.resolved;
+    if (Date.now() >= deadline) return null;
     await delay(LIVE_GLB_POLL_INTERVAL_MS);
   }
 }
 
-async function _handleLiveStagingGlb(res: ServerResponse, jobId: string): Promise<boolean> {
+async function _handleLiveStagingGlb(res: ServerResponse, jobId: string, req?: IncomingMessage): Promise<boolean> {
+  const ac = new AbortController();
+  const onDisconnect = (): void => {
+    if (!res.writableEnded) ac.abort();
+  };
+  if (typeof res.on === 'function') res.on('close', onDisconnect);
+  if (req && typeof req.on === 'function') req.on('close', onDisconnect);
   try {
-    const conn = getConnection();
-    let resolved: Awaited<ReturnType<typeof awaitLiveStagingGlb>>;
-    try {
-      resolved = await awaitLiveStagingGlb(jobId, conn);
-    } finally {
-      conn.close();
-    }
+    const resolved = await awaitLiveStagingGlb(jobId, null, ac.signal);
+    if (ac.signal.aborted || res.writableEnded) return true;
 
     if (!resolved) {
       return sendJson(res, 404, { success: false, error: `Live staging GLB not ready for job '${jobId}'` });
@@ -149,6 +170,9 @@ async function _handleLiveStagingGlb(res: ServerResponse, jobId: string): Promis
     return true;
   } catch (err) {
     return sendSafeError(res, err, 'model3d_assets#fail');
+  } finally {
+    if (typeof res.removeListener === 'function') res.removeListener('close', onDisconnect);
+    if (req && typeof req.removeListener === 'function') req.removeListener('close', onDisconnect);
   }
 }
 

@@ -548,7 +548,7 @@ function copyTreeEntry(entry: DirEntry, src: string, dest: string, copyTree: (sr
   if (entry.isSymbolicLink()) {
     try {
       const target = fs.readlinkSync(s);
-      if (fs.existsSync(d)) fs.unlinkSync(d);
+      try { fs.lstatSync(d); fs.unlinkSync(d); } catch (_) { /* not present */ }
       return fs.symlinkSync(target, d);
     } catch (_) {
       return copyFile(s, d);
@@ -573,7 +573,8 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     installWebUiRuntime(copyTree, sourceRoot);
     ensureRuntimeDependencies(sourceRoot);
     return cliDest;
-  } catch (_) {
+  } catch (err) {
+    require('../../src/swallowed_error').swallow(err, 'runtime_install:installCliRuntime');
     return path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
   }
 }

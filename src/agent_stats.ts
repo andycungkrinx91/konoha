@@ -59,7 +59,10 @@ function getAgentStats(targetDbPath: string = _resolveDefaultDbPath()): AgentSta
         bytes_saved INTEGER,
         tokens_saved INTEGER,
         agent TEXT,
-        client TEXT
+        client TEXT,
+        input_tokens INTEGER DEFAULT 0,
+        output_tokens INTEGER DEFAULT 0,
+        cached_tokens INTEGER DEFAULT 0
       );
     `);
 
@@ -122,6 +125,10 @@ function _runCli(): void {
   if (process.argv.includes('--prune')) {
     const pruneIdx = process.argv.indexOf('--prune');
     const agentToPrune = process.argv[pruneIdx + 1];
+    if (!agentToPrune || agentToPrune.startsWith('--')) {
+      console.log(JSON.stringify({ error: 'Missing required agent name after --prune' }));
+      process.exit(1);
+    }
     const res = pruneAgentStats(agentToPrune, cliDbPath);
     console.log(JSON.stringify(res));
     if ('error' in res) process.exit(1);

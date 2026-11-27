@@ -49,7 +49,8 @@ interface BridgeModelEntry {
   [key: string]: unknown;
 }
 interface HttpResponseLike {
-  on: (event: 'data' | 'end', listener: (chunk?: unknown) => void) => void;
+  on: (event: string, listener: (...args: unknown[]) => void) => void;
+  destroy?: () => void;
 }
 interface HttpRequestLike {
   on: (event: 'error', listener: () => void) => void;
@@ -64,32 +65,55 @@ interface HttpModuleLike {
   ) => HttpRequestLike;
 }
 
+const MAX_BRIDGE_MODELS_BYTES = 2 * 1024 * 1024;
+
 function loadBridges(): BridgeRecord[] {
   if (!fileExists(DB_PATH)) return [];
+  let db: { prepare: (s: string) => { all: () => BridgeRecord[] }; close: () => void } | null = null;
   try {
     const Database = require('../../src/sqlite_driver');
-    const db = new Database(DB_PATH, { readonly: true });
-    const rows = db.prepare('SELECT * FROM bridges ORDER BY name ASC').all();
-    db.close();
-    return rows;
+    db = new Database(DB_PATH, { readonly: true, fileMustExist: true });
+    return db!.prepare('SELECT * FROM bridges ORDER BY name ASC').all();
   } catch {
     return [];
+  } finally {
+    try { if (db) db.close(); } catch { /* best-effort close */ }
   }
 }
 
 function handleBridgeModelsResponse(
-  res: HttpResponseLike,
+  res: HttpResponseLike & { on: (event: string, listener: (...args: unknown[]) => void) => void; destroy?: () => void },
   resolveInner: (value: unknown) => void
 ): void {
   let d = '';
-  res.on('data', (c) => { d += String(c ?? ''); });
+  let bytes = 0;
+  let settled = false;
+  const finish = (val: unknown): void => {
+    if (settled) return;
+    settled = true;
+    resolveInner(val);
+  };
+  res.on('data', (c) => {
+    if (settled) return;
+    const chunk = String(c ?? '');
+    bytes += Buffer.byteLength(chunk, 'utf8');
+    if (bytes > MAX_BRIDGE_MODELS_BYTES) {
+      if (typeof res.destroy === 'function') res.destroy();
+      finish(null);
+      return;
+    }
+    d += chunk;
+  });
+  res.on('error', () => finish(null));
+  res.on('aborted', () => finish(null));
   res.on('end', () => {
     try {
-      resolveInner(JSON.parse(d));
+      finish(JSON.parse(d));
     } catch {
-      resolveInner(null);
+      finish(null);
     }
   });
+  res.on('close', () => finish(null));
 }
 
 function sendBridgeModelsRequest(

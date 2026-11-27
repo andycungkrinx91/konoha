@@ -66,6 +66,7 @@ function loadHitlController(): AnyController {
 
 let _model3DController: AnyController | null = null;
 let _model3DRefineController: AnyController | null = null;
+let _yamanakaStudioController: AnyController | null = null;
 
 function getModel3DController(): AnyController {
   if (!_model3DController) {
@@ -79,6 +80,13 @@ function getModel3DRefineController(): AnyController {
     _model3DRefineController = _loadController(['./web/controllers/model3d_refine_controller', '../src/web/controllers/model3d_refine_controller']);
   }
   return _model3DRefineController;
+}
+
+function getYamanakaStudioController(): AnyController {
+  if (!_yamanakaStudioController) {
+    _yamanakaStudioController = _loadController(['./web/controllers/yamanaka_studio_controller', '../src/web/controllers/yamanaka_studio_controller']);
+  }
+  return _yamanakaStudioController;
 }
 
 function _extractHostWithoutPort(rawHost: unknown): string {
@@ -128,9 +136,11 @@ interface AuthCheckResult {
   requires_password_change?: boolean;
 }
 
+const MAX_IMAGE_UPLOAD_BODY_BYTES = 24 * 1024 * 1024;
+
 function _verifyApiAuthentication(req: IncomingMessage, pathname: string, method: string, ctx: WebServerContext): AuthCheckResult {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && pathname.startsWith('/api/v1/') && !CAPABILITY_ROUTES.has(pathname)) {
-    if (pathname !== '/api/v1/auth/login' && pathname !== '/api/v1/auth/logout') {
+    if (pathname !== '/api/v1/auth/login') {
       const tokenHeader = req.headers['x-konoha-web-token'];
       // Double-submit: a session/master token proves both, a derived CSRF token proves
       // only same-origin access and still has to pass the auth gate below.
@@ -184,6 +194,10 @@ async function _dispatchApiControllers(req: IncomingMessage, res: ServerResponse
     if (await (m3d.handleModel3DRoutes as (r: IncomingMessage, s: ServerResponse, c: WebServerContext, p: URL, pn: string, m: string) => Promise<boolean>)(req, res, ctx, parsedUrl, pathname, method)) return true;
     if (await (m3dRefine.routeRefineForkRequests as (r: IncomingMessage, s: ServerResponse, c: WebServerContext, pn: string, m: string) => Promise<boolean>)(req, res, ctx, pathname, method)) return true;
   }
+  if (pathname.startsWith('/api/v1/yamanaka')) {
+    const yamanakaStudio = getYamanakaStudioController();
+    if (await (yamanakaStudio.handleYamanakaStudioRoutes as WebRoutesFn)(req, res, ctx, parsedUrl, pathname, method)) return true;
+  }
 
   const error_id = 'err_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   return sendJson(res, 404, {
@@ -197,14 +211,21 @@ async function _dispatchApiControllers(req: IncomingMessage, res: ServerResponse
 async function handleWebServerRequest(req: IncomingMessage, res: ServerResponse, ctx: WebServerContext): Promise<unknown> {
   (req as IncomingMessage & { _res?: ServerResponse | null })._res = res;
   const { port, host, sessionToken, getSvelteKitHandler } = ctx;
-  const parsedUrl = new URL(req.url || '/', 'http://' + host + ':' + port);
+  const urlHost = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  let parsedUrl: URL;
+  try {
+    parsedUrl = new URL(req.url || '/', 'http://' + urlHost + ':' + port);
+  } catch {
+    return sendJson(res, 400, { error: 'Bad Request: Malformed request URL' });
+  }
   const pathname = parsedUrl.pathname;
   const method = (req.method || 'GET').toUpperCase();
 
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const rawCl = req.headers['content-length'];
-    if (rawCl !== undefined && parseInt(rawCl, 10) > MAX_BODY_BYTES) {
-      return sendJson(res, 413, { error: 'Request body exceeds 1 MiB limit' });
+    const earlyMaxBytes = pathname === '/api/v1/3d/upload-image' ? MAX_IMAGE_UPLOAD_BODY_BYTES : MAX_BODY_BYTES;
+    if (rawCl !== undefined && parseInt(rawCl, 10) > earlyMaxBytes) {
+      return sendJson(res, 413, { error: `Request body exceeds ${Math.round(earlyMaxBytes / (1024 * 1024))} MiB limit` });
     }
   }
 
@@ -401,16 +422,36 @@ interface StartResult {
   stop: () => Promise<void>;
 }
 
+function _syncBoundPort(instance: WebServerInstance | undefined, server: http.Server, fallbackPort: number): number {
+  const addr = server.address();
+  const boundPort = typeof addr === 'object' && addr !== null ? addr.port : fallbackPort;
+  if (!instance) return boundPort;
+  instance.port = boundPort;
+  if (!instance.ctx) return boundPort;
+  instance.ctx.port = boundPort;
+  instance.ctx.PORT = boundPort;
+  return boundPort;
+}
+
 function _startServer(server: http.Server, port: number, host: string, sessionToken: string, instance: WebServerInstance): Promise<StartResult> {
   return new Promise((resolve, reject) => {
-    server.listen(port, host, () => {
+    const onListenError = (err: Error): void => {
+      server.removeListener('listening', onListening);
+      reject(err);
+    };
+    const onListening = (): void => {
+      server.removeListener('error', onListenError);
+      server.on('error', (err: Error) => {
+        require('./swallowed_error').swallow(err, 'web_server#runtime', { fatal: true });
+      });
+      const boundPort = _syncBoundPort(instance, server, port);
       resolve({
-        port,
+        port: boundPort,
         host,
         token: sessionToken,
         // The token is not put in the URL: a printed or logged URL keeps it in shell
         // history and terminal scrollback, and `getToken()` already exposes it to callers.
-        url: `http://${host}:${port}`,
+        url: `http://${host}:${boundPort}`,
         // Exposed so a caller can reach the live context (rotation hooks, broadcastEvent)
         // instead of holding a stale copy of the token.
         ctx: instance && instance.ctx ? instance.ctx : undefined,
@@ -418,8 +459,10 @@ function _startServer(server: http.Server, port: number, host: string, sessionTo
         instance,
         stop: instance ? instance.stop : () => new Promise<void>(r => server.close(() => r()))
       });
-    });
-    server.on('error', reject);
+    };
+    server.once('error', onListenError);
+    server.once('listening', onListening);
+    server.listen(port, host);
   });
 }
 
@@ -491,7 +534,10 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
   } as WebServerContext;
 
   resolveOrRotateTokenState(ctx);
-  scheduleTokenRotation(ctx);
+  const rotationTimer = scheduleTokenRotation(ctx);
+
+  const { createActivitySseWatcher } = require('./web/activity_sse_watcher') as typeof import('./web/activity_sse_watcher');
+  const activityWatcher = createActivitySseWatcher(ctx);
 
   const server = http.createServer((req, res) => {
     handleWebServerRequest(req, res, ctx).catch((err: Error) => _onServerError(err, res));
@@ -505,8 +551,14 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
     getToken: (): string => ctx.sessionToken,
     broadcastEvent,
     ctx,
-    start: (): Promise<StartResult> => _startServer(server, port, host, ctx.sessionToken, instance),
+    start: async (): Promise<StartResult> => {
+      const res = await _startServer(server, port, host, ctx.sessionToken, instance);
+      activityWatcher.start();
+      return res;
+    },
     stop: (): Promise<void> => new Promise(resolve => {
+      clearInterval(rotationTimer);
+      activityWatcher.stop();
       const srv = server as typeof server & { closeIdleConnections?: () => void; closeAllConnections?: () => void };
       if (typeof srv.closeIdleConnections === 'function') srv.closeIdleConnections();
       if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();

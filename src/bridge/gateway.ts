@@ -35,7 +35,7 @@ async function findAvailablePort(startPort: number, maxRetries = 10): Promise<nu
 
 function handleCorsHeaders(req: http.IncomingMessage, res: http.ServerResponse): void {
   const origin = req.headers['origin'];
-  if (origin && /^(https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?))$|^null$/i.test(origin)) {
+  if (typeof origin === 'string' && /^https?:\/\/(localhost(:\d+)?|127\.0\.0\.1(:\d+)?)$/i.test(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Vary', 'Origin');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -49,7 +49,13 @@ function routeIncomingRequest(
   res: http.ServerResponse,
   activeBridges: Map<string, gatewayRouter.ActiveBridgeEntry>
 ): void {
-  const reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  let reqUrl: URL;
+  try {
+    reqUrl = new URL(req.url || '/', `http://${req.headers.host || 'localhost'}`);
+  } catch {
+    gatewayRouter.sendJson(res, 400, { error: { message: 'Malformed request URL or Host header', type: 'invalid_request_error' } });
+    return;
+  }
   if (reqUrl.pathname === '/healthz') {
     gatewayRouter.sendJson(res, 200, { ok: true });
     return;
@@ -103,37 +109,58 @@ function listenGatewayServer(server: http.Server, boundPort: number): Promise<vo
     server.once('error', reject);
     server.listen(boundPort, '127.0.0.1', () => {
       server.removeListener('error', reject);
-      process.stderr.write(`[gateway] Proxy Gateway running on http://127.0.0.1:${boundPort}\n`);
+      const addr = server.address();
+      const actualPort = addr && typeof addr === 'object' ? addr.port : boundPort;
+      process.stderr.write(`[gateway] Proxy Gateway running on http://127.0.0.1:${actualPort}\n`);
       resolve();
     });
   });
 }
+
+function getGatewayServer(): http.Server | null {
+  return gatewayServer;
+}
+
+let gatewayStartPromise: Promise<void> | null = null;
 
 async function startGateway(
   activeBridges: Map<string, gatewayRouter.ActiveBridgeEntry>,
   port: number = Number(configAccess.getConfigValue('gateway_port'))
 ): Promise<void> {
-  if (gatewayServer) {
-    await stopGateway();
+  if (gatewayStartPromise) {
+    return gatewayStartPromise;
   }
-
-  const boundPort = await findAvailablePort(port);
-  gatewayServer = http.createServer((req, res) => {
-    routeIncomingRequest(req, res, activeBridges);
-  });
-
-  return listenGatewayServer(gatewayServer, boundPort);
+  gatewayStartPromise = (async () => {
+    if (gatewayServer) {
+      await stopGateway();
+    }
+    const boundPort = await findAvailablePort(port);
+    gatewayServer = http.createServer((req, res) => {
+      routeIncomingRequest(req, res, activeBridges);
+    });
+    await listenGatewayServer(gatewayServer, boundPort);
+  })();
+  try {
+    return await gatewayStartPromise;
+  } finally {
+    gatewayStartPromise = null;
+  }
 }
 
 async function stopGateway(): Promise<void> {
   if (!gatewayServer) return;
-  const srv = gatewayServer;
+  const srv = gatewayServer as http.Server & {
+    closeIdleConnections?: () => void;
+    closeAllConnections?: () => void;
+  };
   return new Promise((resolve) => {
     srv.close(() => {
       process.stderr.write('[gateway] Proxy Gateway server stopped.\n');
-      gatewayServer = null;
+      if (gatewayServer === srv) gatewayServer = null;
       resolve();
     });
+    if (typeof srv.closeIdleConnections === 'function') srv.closeIdleConnections();
+    if (typeof srv.closeAllConnections === 'function') srv.closeAllConnections();
   });
 }
 
@@ -153,7 +180,9 @@ function parseBridgeModelsResponse(data: string, name: string): RawModelItem[] {
       gatewayRouter.bridgeModelsCache.set(name, { data: json.data, timestamp: Date.now() });
       return json.data.map((m) => ({ ...m, id: `${name}-${m.id}` }));
     }
-  } catch (_) { /* non-fatal */ }
+  } catch (err) {
+    swallowedError.swallow(err, 'bridge.gateway.parse_models');
+  }
   return [];
 }
 
@@ -178,9 +207,9 @@ function requestBridgeModels(port: number, name: string, resolve: (items: RawMod
 }
 
 function fetchBridgeModelsCached(name: string, port: number): Promise<RawModelItem[]> {
-  if (gatewayRouter.bridgeModelsCache.has(name)) {
-    const cached = gatewayRouter.bridgeModelsCache.get(name);
-    const cachedData = (cached && Array.isArray(cached.data)) ? cached.data : [];
+  const cached = gatewayRouter.bridgeModelsCache.get(name);
+  if (cached && (Date.now() - cached.timestamp) < gatewayRouter.CACHE_TTL_MS) {
+    const cachedData = Array.isArray(cached.data) ? cached.data : [];
     return Promise.resolve(cachedData.map((m) => ({ ...m, id: `${name}-${m.id}` })));
   }
 
@@ -248,7 +277,15 @@ async function handleChatCompletions(
 ): Promise<unknown> {
   try {
     const bodyStr = await gatewayRouter.readBody(req);
-    const body = JSON.parse(bodyStr) as { model?: unknown };
+    let body: { model?: unknown };
+    try {
+      body = JSON.parse(bodyStr) as { model?: unknown };
+    } catch {
+      return gatewayRouter.sendJson(res, 400, { error: { message: 'Invalid JSON request body', type: 'invalid_request_error' } });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return gatewayRouter.sendJson(res, 400, { error: { message: 'Request body must be a JSON object', type: 'invalid_request_error' } });
+    }
     const model = body.model;
     if (!model || typeof model !== 'string') {
       return gatewayRouter.sendJson(res, 400, { error: { message: 'Missing model parameter', type: 'invalid_request_error' } });
@@ -270,28 +307,41 @@ async function handleChatCompletions(
       headers['authorization'] = `Bearer ${active.bridgeConfig.apiKey}`;
     }
 
-    const forwardUrl = `http://127.0.0.1:${active.bridgeConfig.port}${req.url || '/v1/chat/completions'}`;
-    const result = await requestRetry.forwardWithRetry({
-      url: forwardUrl,
-      headers,
-      body: rewrittenBody,
-      res,
-      onRetry: ({ attempt, delayMs, decision }) => {
-        if (!requestRetry.hasFlushed(res)) {
-          process.stderr.write(`[gateway] retrying "${bridgeName}" (attempt ${attempt + 1}) after ${decision.reason} in ${delayMs}ms\n`);
-        }
-      }
-    });
+    const abortController = new AbortController();
+    const onCloseAbort = (): void => {
+      if (!res.writableEnded) abortController.abort();
+    };
+    if (typeof req.on === 'function') req.on('aborted', onCloseAbort);
+    if (typeof res.on === 'function') res.on('close', onCloseAbort);
 
-    if (result.delivered && result.response && result.response.kind === 'response') {
-      gatewayRouter.pipeWithModelRewrite(result.response.body, res, { baseModel: targetModel, originalModel: model });
+    const forwardUrl = `http://127.0.0.1:${active.bridgeConfig.port}${req.url || '/v1/chat/completions'}`;
+    try {
+      const result = await requestRetry.forwardWithRetry({
+        url: forwardUrl,
+        headers,
+        body: rewrittenBody,
+        res,
+        signal: abortController.signal,
+        onRetry: ({ attempt, delayMs, decision }) => {
+          if (!requestRetry.hasFlushed(res)) {
+            process.stderr.write(`[gateway] retrying "${bridgeName}" (attempt ${attempt + 1}) after ${decision.reason} in ${delayMs}ms\n`);
+          }
+        }
+      });
+
+      if (result.delivered && result.response && result.response.kind === 'response') {
+        gatewayRouter.pipeWithModelRewrite(result.response.body, res, { baseModel: targetModel, originalModel: model });
+        return undefined;
+      }
+      if (!res.headersSent && result.error) {
+        return gatewayRouter.sendJson(res, result.error.error.final_status || 502, result.error);
+      }
+      if (!res.writableEnded) res.end();
       return undefined;
+    } finally {
+      if (typeof req.removeListener === 'function') req.removeListener('aborted', onCloseAbort);
+      if (typeof res.removeListener === 'function') res.removeListener('close', onCloseAbort);
     }
-    if (!res.headersSent && result.error) {
-      return gatewayRouter.sendJson(res, result.error.error.final_status || 502, result.error);
-    }
-    res.end();
-    return undefined;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     if (!res.headersSent) {
@@ -314,6 +364,7 @@ const pipeWithModelRewrite = gatewayRouter.pipeWithModelRewrite;
 export {
   startGateway,
   stopGateway,
+  getGatewayServer,
   handleGetModels,
   handleChatCompletions,
   anthropicMessagesToOpenAi,

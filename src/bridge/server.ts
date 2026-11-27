@@ -121,6 +121,7 @@ async function startServer(ctx: BridgeServerContext): Promise<void> {
         break;
       }
     } catch (err) {
+      ctx.server = null;
       const msg = err instanceof Error ? err.message : String(err);
       utils.log(ctx, `❌ Server startup failed: ${msg}`, true);
       utils.updateStatusBar(ctx, false);
@@ -129,6 +130,7 @@ async function startServer(ctx: BridgeServerContext): Promise<void> {
   }
 
   if (!bound) {
+    ctx.server = null;
     const errMsg = `listen EADDRINUSE: Exhausted ${maxRetries} sequential ports starting at ${basePort}`;
     utils.log(ctx, `❌ Server failed: ${errMsg}`, true);
     utils.updateStatusBar(ctx, false);

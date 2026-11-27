@@ -60,7 +60,7 @@ interface ExecuteConfig {
 }
 
 const fs = require('fs');
-const { loadWorkflowStatus, saveWorkflowStatus } = require('../../workflow_common');
+const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
 const { globalCircuitRegistry } = require('../../../circuit_breaker');
 const { superviseLifecycleStage, evaluateWorkerTurnAsync } = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { runAkatsukiFinalGate } = require('../../../workflow/akatsuki/workflows');
@@ -199,7 +199,7 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
   // because LangGraph rebuilds `configurable` and would drop a caller's function.
   const sliceExecutor = state.sliceExecutor || getSliceExecutor(state.threadId || config?.configurable?.thread_id);
   if ((state.requireExplicitDelegation || status.require_explicit_delegation) && !sliceExecutor) {
-    return tasks;
+    throw new Error('Explicit delegation required: provide a sliceExecutor or delegated dispatch for pending tasks.');
   }
 
   const branchOutcomes = await Promise.all(
@@ -340,7 +340,7 @@ function advancePostExecutionPhase(status: ExecuteStatus, state: ExecuteState, a
 
 async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Promise<unknown> {
   const taskDir = state.taskDir || '';
-  const status = loadWorkflowStatus(taskDir) || state.status || {};
+  const status = resolveWorkflowNodeStatus(taskDir, state.status, {});
   const threadId = state.threadId || config?.configurable?.thread_id || '';
   const breakerKey = threadId ? `workflow:${threadId}` : 'workflow';
   const breaker = globalCircuitRegistry.getOrCreate(breakerKey);
@@ -350,7 +350,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
   let todoSync = null;
   try {
     const tasks = await completePendingTasks(status, state, config);
-    const allCompleted = tasks.every(t => t.status === 'completed');
+    const allCompleted = tasks.length > 0 && tasks.every(t => t.status === 'completed');
     advancePostExecutionPhase(status, state, allCompleted, taskDir);
     superviseLifecycleStage('execute', {
       status,
@@ -374,7 +374,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
   const spawnPending = Array.isArray(status.spawn_pending) && status.spawn_pending.length > 0;
   const outputPayload = {
     status,
-    phase: status.phase || 'review',
+    phase: status.phase || (executionError ? 'error' : 'execute'),
     report: status.report || state.report || '',
     todos: todoSync ? todoSync.todos : undefined,
     walkthrough_steps: todoSync ? todoSync.walkthrough_steps : undefined,

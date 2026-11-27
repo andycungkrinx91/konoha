@@ -187,8 +187,9 @@ function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCr
   const providers: Record<string, ProviderCredentialEntry> = {};
   const preferredModels: string[] = [];
 
-  if (process.env.KONOHA_3D_MODEL) {
-    const norm = normalizeModelId(process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model'));
+  const configured3d = process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model');
+  if (configured3d) {
+    const norm = normalizeModelId(configured3d);
     if (norm) preferredModels.push(norm);
   }
 

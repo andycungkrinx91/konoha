@@ -54,12 +54,16 @@ function parseBridgeModelsBuffer(chunks: Buffer[]): Array<{ id: string }> | null
   }
 }
 
+const MAX_BRIDGE_MODELS_BYTES = 2 * 1024 * 1024;
+const MAX_STREAM_LINE_BUFFER_BYTES = 16 * 1024 * 1024;
+
 function sendBridgeModelsRequest(
   port: number,
   agent: http.Agent,
   resolve: (models: Array<{ id: string }> | null) => void
 ): void {
   let settled = false;
+  let ended = false;
   const finish = (models: Array<{ id: string }> | null): void => {
     if (settled) return;
     settled = true;
@@ -67,9 +71,26 @@ function sendBridgeModelsRequest(
   };
   const clientReq = http.get(`http://127.0.0.1:${port}/v1/models`, { agent }, (clientRes) => {
     const chunks: Buffer[] = [];
-    clientRes.on('data', (chunk: Buffer) => { chunks.push(chunk); });
+    let totalBytes = 0;
+    clientRes.on('data', (chunk: Buffer) => {
+      if (settled) return;
+      totalBytes += chunk.length;
+      if (totalBytes > MAX_BRIDGE_MODELS_BYTES) {
+        clientRes.destroy();
+        finish(null);
+        return;
+      }
+      chunks.push(chunk);
+    });
     clientRes.on('error', () => finish(null));
-    clientRes.on('end', () => finish(parseBridgeModelsBuffer(chunks)));
+    clientRes.on('aborted', () => finish(null));
+    clientRes.on('end', () => {
+      ended = true;
+      finish(parseBridgeModelsBuffer(chunks));
+    });
+    clientRes.on('close', () => {
+      if (!ended) finish(null);
+    });
   });
   clientReq.on('error', () => finish(null));
   clientReq.setTimeout(3000, () => {
@@ -213,19 +234,43 @@ export function readBody(req: http.IncomingMessage, maxBytes: number = 200 * 102
 }
 
 function handleUnmodifiedStream(forwardRes: http.IncomingMessage, res: http.ServerResponse, onActivity?: () => void): void {
+  let ended = false;
+  const onDownstreamClose = (): void => {
+    if (!res.writableEnded && typeof forwardRes.destroy === 'function') forwardRes.destroy();
+  };
+  const cleanup = (): void => {
+    if (typeof res.removeListener === 'function') res.removeListener('close', onDownstreamClose);
+  };
+  if (typeof res.on === 'function') res.on('close', onDownstreamClose);
   forwardRes.pipe(res, { end: false });
   forwardRes.on('data', () => { if (onActivity) onActivity(); });
-  forwardRes.on('end', () => res.end());
+  forwardRes.on('end', () => {
+    ended = true;
+    cleanup();
+    if (!res.writableEnded) res.end();
+  });
+  forwardRes.on('aborted', () => {
+    cleanup();
+    if (!res.writableEnded) res.end();
+  });
+  forwardRes.on('close', () => {
+    cleanup();
+    if (!ended && !res.writableEnded) res.end();
+  });
   forwardRes.on('error', () => {
+    cleanup();
     if (!res.headersSent) {
       sendJson(res, 502, { error: { message: 'Upstream bridge stream error', type: 'gateway_error' } });
+      return;
     }
-    res.end();
+    if (!res.writableEnded) res.end();
   });
 }
 
 function rewriteChunkLine(line: string, modelRegex: RegExp, modelRegexSSE: RegExp, originalModel: string): string {
-  return line.replace(modelRegex, `$1"${originalModel}"`).replace(modelRegexSSE, `$1"${originalModel}"`);
+  return line
+    .replace(modelRegex, (_m, prefix: string) => `${prefix}"${originalModel}"`)
+    .replace(modelRegexSSE, (_m, prefix: string) => `${prefix}"${originalModel}"`);
 }
 
 interface StreamContext {
@@ -237,23 +282,29 @@ interface StreamContext {
   onActivity?: () => void;
 }
 
-function handleChunkData(chunk: Buffer, state: { buffer: string }, context: StreamContext): void {
+function handleChunkData(chunk: Buffer, state: { buffer: string; overflow?: boolean }, context: StreamContext): boolean {
   state.buffer += chunk.toString('utf8');
   if (context.onActivity) context.onActivity();
+  if (Buffer.byteLength(state.buffer, 'utf8') > MAX_STREAM_LINE_BUFFER_BYTES) {
+    state.overflow = true;
+    return false;
+  }
   const lines = state.buffer.split('\n');
   state.buffer = lines.pop() ?? '';
   for (const line of lines) {
+    if (context.res.writableEnded) break;
     context.res.write(`${rewriteChunkLine(line, context.modelRegex, context.modelRegexSSE, context.originalModel)}\n`);
   }
+  return true;
 }
 
 function handleStreamEnd(state: { buffer: string }, context: StreamContext): void {
-  if (state.buffer) {
+  if (state.buffer && !context.res.writableEnded) {
     let rewritten = rewriteChunkLine(state.buffer, context.modelRegex, context.modelRegexSSE, context.originalModel);
     if (rewritten === state.buffer) rewritten = state.buffer.replaceAll(context.baseModel, context.originalModel);
     context.res.write(rewritten);
   }
-  context.res.end();
+  if (!context.res.writableEnded) context.res.end();
 }
 
 export function pipeWithModelRewrite(
@@ -281,15 +332,50 @@ export function pipeWithModelRewrite(
     originalModel,
     onActivity
   };
-  const state = { buffer: '' };
+  const state = { buffer: '', overflow: false };
+  let settled = false;
+  let ended = false;
+  const onDownstreamClose = (): void => {
+    if (!res.writableEnded && typeof forwardRes.destroy === 'function') forwardRes.destroy();
+  };
+  const cleanup = (): void => {
+    if (typeof res.removeListener === 'function') res.removeListener('close', onDownstreamClose);
+  };
+  if (typeof res.on === 'function') res.on('close', onDownstreamClose);
 
-  forwardRes.on('data', (chunk: Buffer) => handleChunkData(chunk, state, context));
-  forwardRes.on('end', () => handleStreamEnd(state, context));
-  forwardRes.on('error', (err: Error) => {
-    if (!res.headersSent) {
-      sendJson(res, 502, { error: { message: `Upstream bridge stream error: ${err.message}`, type: 'gateway_error' } });
-      return;
+  forwardRes.on('data', (chunk: Buffer) => {
+    if (settled) return;
+    if (!handleChunkData(chunk, state, context)) {
+      settled = true;
+      cleanup();
+      if (typeof forwardRes.destroy === 'function') forwardRes.destroy();
+      if (!res.writableEnded) res.end();
     }
+  });
+  forwardRes.on('end', () => {
+    ended = true;
+    if (settled) return;
+    settled = true;
+    cleanup();
+    handleStreamEnd(state, context);
+  });
+  forwardRes.on('aborted', () => {
+    if (settled) return;
+    settled = true;
+    cleanup();
+    if (!res.writableEnded) res.end();
+  });
+  forwardRes.on('close', () => {
+    if (!ended && !settled) {
+      settled = true;
+      cleanup();
+      if (!res.writableEnded) res.end();
+    }
+  });
+  forwardRes.on('error', () => {
+    if (settled) return;
+    settled = true;
+    cleanup();
     if (!res.writableEnded) res.end();
   });
 }

@@ -293,27 +293,20 @@ class LspManager {
 
     const absRoot = path.resolve(rootPath);
     const key = `${absRoot}::${spec.command}::${spec.args.join(' ')}`;
-    if (this.pool.has(key)) {
-      const existing = this.pool.get(key) as LspPoolEntry;
-      if (existing.client.isAlive()) {
-        this.pool.delete(key);
-        this.pool.set(key, existing);
-        existing.lastUsedAt = Date.now();
-        this._resetIdleTimer(existing);
-        return { available: true, client: existing.client, spec };
-      }
-      if (existing.idleTimer) clearTimeout(existing.idleTimer);
-      this.pool.delete(key);
-      await existing.client.close().catch(() => {});
-    }
-
-    await this._evictIfFull(key);
     this._installExitHooks();
     const pendingAcquire = this.inFlightAcquires.get(key);
     if (pendingAcquire) return pendingAcquire;
 
     const effectiveTimeout = options.timeoutMs ?? this.timeoutMs ?? undefined;
     const acquirePromise = (async (): Promise<AcquireClientResult> => {
+      const deadExisting = this.pool.get(key);
+      if (deadExisting && !deadExisting.client.isAlive()) {
+        if (deadExisting.idleTimer) clearTimeout(deadExisting.idleTimer);
+        this.pool.delete(key);
+        await deadExisting.client.close().catch(() => {});
+      }
+      await this._evictIfFull(key);
+
       const client = new LspClient({
         command: spec.command,
         args: spec.args,

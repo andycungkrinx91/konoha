@@ -60,8 +60,8 @@ function _parseOmpRowModels(row: Record<string, unknown>, discovered: Discovered
 function _discoverOmpModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const ompDbPath = path.join(home, '.omp', 'agent', 'models.db');
   if (!fs.existsSync(ompDbPath)) return;
-  const DatabaseCtor = require('./sqlite_driver') as new (p: string) => Database;
-  const ompConn = new DatabaseCtor(ompDbPath);
+  const DatabaseCtor = require('./sqlite_driver') as new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => Database;
+  const ompConn = new DatabaseCtor(ompDbPath, { readonly: true, fileMustExist: true });
   try {
     const rows = ompConn.prepare('SELECT models FROM model_cache').all();
     for (const row of rows) _parseOmpRowModels(row, discovered, seenIds);
@@ -146,13 +146,17 @@ function _collectPathModels(
 }
 
 function _discoverCursorModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
+  const winAppData = process.env.APPDATA ? [path.join(process.env.APPDATA, 'Cursor', 'User', 'settings.json')] : [];
   _collectPathModels(
     discovered,
     seenIds,
     [
       path.join(home, '.cursor', 'argv.json'),
       path.join(home, '.cursor', 'mcp.json'),
-      path.join(home, '.config', 'Cursor', 'User', 'settings.json')
+      path.join(home, '.config', 'Cursor', 'User', 'settings.json'),
+      path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'settings.json'),
+      ...winAppData,
+      path.join(home, 'AppData', 'Roaming', 'Cursor', 'User', 'settings.json')
     ],
     ['cursor.general.model', 'cursor.chat.defaultModel', 'model'],
     { bridge: 'cursor', owned_by: 'cursor', source: 'client:cursor' }
@@ -253,16 +257,20 @@ function discoverClientModels(): DiscoveredModel[] {
   const discovered: DiscoveredModel[] = [];
   const seenIds = new Set<string>();
   const home = os.homedir();
+  const { swallow } = require('./swallowed_error') as { swallow: (err: unknown, site: string) => void };
 
-  try { _discoverOmpModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverClaudeModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverCursorModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverAntigravityModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverCodexModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverOpenCodeModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverCommandCodeModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverPiModels(discovered, seenIds, home); } catch (_) { /* non-fatal */ }
-  try { _discoverKonohaAgentModels(discovered, seenIds); } catch (_) { /* non-fatal */ }
+  const runStep = (site: string, fn: () => void): void => {
+    try { fn(); } catch (err) { swallow(err, `client_model_discovery:${site}`); }
+  };
+  runStep('omp', () => _discoverOmpModels(discovered, seenIds, home));
+  runStep('claude', () => _discoverClaudeModels(discovered, seenIds, home));
+  runStep('cursor', () => _discoverCursorModels(discovered, seenIds, home));
+  runStep('antigravity', () => _discoverAntigravityModels(discovered, seenIds, home));
+  runStep('codex', () => _discoverCodexModels(discovered, seenIds, home));
+  runStep('opencode', () => _discoverOpenCodeModels(discovered, seenIds, home));
+  runStep('commandcode', () => _discoverCommandCodeModels(discovered, seenIds, home));
+  runStep('pi', () => _discoverPiModels(discovered, seenIds, home));
+  runStep('konoha_agents', () => _discoverKonohaAgentModels(discovered, seenIds));
 
   return discovered;
 }

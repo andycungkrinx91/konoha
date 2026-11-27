@@ -1,5 +1,8 @@
-import { MODEL_MAP as staticModelMap, ModelDefinition } from '../models';
-import { BridgeUiContext, JsonResponseLike, log, sendJson } from '../utils';
+import type { ModelDefinition } from '../models';
+import * as models from '../models';
+import type { BridgeUiContext } from '../utils';
+import { JsonResponseLike, log, redactPayloadKeys, sendJson } from '../utils';
+import networkGuard = require('../../network_guard');
 
 export interface BridgeModelsConfig {
   provider?: string;
@@ -19,10 +22,14 @@ function getModelMap(): Readonly<Record<string, ModelDefinition>> {
   try {
     const modelsPath = require.resolve('../models');
     delete require.cache[modelsPath];
-    return (require('../models') as typeof import('../models')).MODEL_MAP;
-  } catch {
-    return staticModelMap;
+    const reloaded = require('../models');
+    if (reloaded && reloaded.MODEL_MAP) {
+      return reloaded.MODEL_MAP;
+    }
+  } catch (_) {
+    // Fall back to statically imported MODEL_MAP
   }
+  return models.MODEL_MAP;
 }
 
 function resolveModelsUrl(targetUrl: string): string {
@@ -59,6 +66,8 @@ function resolveAuthHeader(
   return headers;
 }
 
+const MAX_MODELS_RESPONSE_BYTES = 2 * 1024 * 1024;
+
 async function handleOpenAiModels(
   ctx: ModelsHandlerContext,
   bridgeConfig: BridgeModelsConfig,
@@ -72,15 +81,31 @@ async function handleOpenAiModels(
   }
 
   const requestUrl = resolveModelsUrl(targetUrl);
+  let isLoopbackTarget = false;
+  try {
+    isLoopbackTarget = networkGuard.isLoopbackHost(new URL(requestUrl).hostname);
+  } catch { /* validateSafeHttpUrl handles malformed URLs below */ }
+  const urlCheck = networkGuard.validateSafeHttpUrl(requestUrl, {
+    allowPrivate: process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS === '1' || isLoopbackTarget,
+    errorPrefix: '[models] '
+  });
+  if (!urlCheck.ok) {
+    log(ctx, `⚠️ Blocked unsafe OpenAI models URL: ${urlCheck.reason}`, true);
+    sendJson(res, 200, { object: 'list', data: [] });
+    return;
+  }
+
   const headers = resolveAuthHeader(bridgeConfig, req);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 3000);
 
   try {
-    log(ctx, `📡 Fetching OpenAI models from: ${requestUrl}`);
+    const safeUrlSummary = urlCheck.parsed ? `${urlCheck.parsed.origin}${urlCheck.parsed.pathname}` : '[invalid-url]';
+    log(ctx, `📡 Fetching OpenAI models from: ${safeUrlSummary}`);
     const response = await fetch(requestUrl, {
       method: 'GET',
       headers,
+      redirect: 'error',
       signal: controller.signal
     });
     clearTimeout(timer);
@@ -89,7 +114,18 @@ async function handleOpenAiModels(
       throw new Error(`Upstream returned HTTP ${response.status}`);
     }
 
-    const json = (await response.json()) as { data?: unknown } | null;
+    const contentLen = Number(response.headers?.get?.('content-length') || '0');
+    if (Number.isFinite(contentLen) && contentLen > MAX_MODELS_RESPONSE_BYTES) {
+      throw new Error(`Models response too large (${contentLen} bytes)`);
+    }
+
+    const rawText = typeof response.text === 'function'
+      ? await response.text()
+      : JSON.stringify(await response.json());
+    if (Buffer.byteLength(rawText, 'utf8') > MAX_MODELS_RESPONSE_BYTES) {
+      throw new Error(`Models response exceeded ${MAX_MODELS_RESPONSE_BYTES} bytes limit`);
+    }
+    const json = JSON.parse(rawText) as { data?: unknown } | null;
     if (json && Array.isArray(json.data)) {
       sendJson(res, 200, json);
       return;
@@ -110,7 +146,7 @@ async function handleModels(
   res: JsonResponseLike
 ): Promise<void> {
   const bridgeConfig: BridgeModelsConfig = ctx.bridgeConfig || {};
-  log(ctx, `DEBUG handleModels: bridgeConfig = ${JSON.stringify(bridgeConfig)}`);
+  log(ctx, `DEBUG handleModels: bridgeConfig = ${JSON.stringify(redactPayloadKeys(bridgeConfig))}`);
   if (bridgeConfig.provider === 'openai' || bridgeConfig.provider === 'openai-compatible') {
     await handleOpenAiModels(ctx, bridgeConfig, req, res);
     return;

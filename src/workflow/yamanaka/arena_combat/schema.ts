@@ -8,6 +8,16 @@
  * refuses an unproven claim and falls back instead of failing the run.
  */
 
+import {
+  validateThrelteCinemaFields,
+  type CameraRailEasing,
+  type CameraRailKeyframe,
+  type CameraRailSpec,
+  type ThrelteLightingPreset,
+  type ThrelteRenderMode,
+  type ThrelteStageSpec
+} from '../video_v4/story_schema.js';
+
 export type ArenaBiome = 'arena_combat';
 export type FighterSpecies = 'shadow_monarch' | 'shinobi' | 'generic';
 export type ArtSourceKind = 'procedural_svg' | 'canon_editable';
@@ -122,7 +132,19 @@ export interface ArenaCombatSpecV4 {
   readonly cues: readonly ArenaCueV4[];
   /** The storyboard this scene follows; when present it must cover the whole film. */
   readonly storyboard?: readonly StoryboardPanelV4[];
+  readonly lightingPreset?: ThrelteLightingPreset;
+  readonly cameraRail?: CameraRailSpec;
+  readonly threlteStage?: ThrelteStageSpec;
 }
+
+export type {
+  CameraRailEasing,
+  CameraRailKeyframe,
+  CameraRailSpec,
+  ThrelteLightingPreset,
+  ThrelteRenderMode,
+  ThrelteStageSpec
+};
 
 export interface FighterArtResolution {
   readonly fighterId: string;
@@ -313,6 +335,7 @@ export function validateArenaCombatSpec(spec: ArenaCombatSpecV4): ArenaValidatio
   validateBeats(spec, problems, durationSeconds);
   validateCues(spec, problems, durationSeconds);
   validateStoryboard(spec, problems, durationSeconds);
+  validateThrelteCinemaFields(spec, spec.totalFrames, problems);
 
   return {
     ok: problems.length === 0,

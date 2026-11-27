@@ -5,6 +5,7 @@ export interface NavItem {
   label: string;
   iconSvg: string;
   badge?: string;
+  badgeTone?: 'default' | 'beta' | 'danger';
 }
 
 export interface NavSection {
@@ -50,6 +51,19 @@ export function getNavSections(show3dStudioMenu = false): NavSection[] {
         { id: 'search', path: '/search', label: 'Web Search', iconSvg: 'M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z', badge: 'SearXNG' },
         { id: 'code-intel', path: '/code', label: 'Code Intelligence', iconSvg: 'M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4', badge: 'FTS5' },
         { id: 'detector', path: '/detector', label: 'AI Detector', iconSvg: 'M10 6H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V8a2 2 0 00-2-2h-5m-4 0V5a2 2 0 114 0v1m-4 0a2 2 0 104 0m-5 8a2 2 0 100-4 2 2 0 000 4zm0 0c.5.633 1.2 1 2 1s1.5-.367 2-1m2-3a2 2 0 100-4 2 2 0 000 4z', badge: 'Web & Docs' }
+      ]
+    },
+    {
+      title: 'Creative Studio',
+      items: [
+        {
+          id: 'yamanaka',
+          path: '/yamanaka',
+          label: 'Yamanaka',
+          iconSvg: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4-2v16m8-16v16M4 10h4m8 0h4M4 14h4m8 0h4',
+          badge: 'Beta',
+          badgeTone: 'beta'
+        }
       ]
     },
     ...(show3dStudioMenu ? [{

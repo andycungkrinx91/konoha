@@ -43,7 +43,9 @@ function resolveAgyBin(): string {
     if (whichRes.status === 0 && whichRes.stdout.trim() && fs.existsSync(whichRes.stdout.trim())) {
       return whichRes.stdout.trim();
     }
-  } catch (_) { /* fallback */ }
+  } catch (err) {
+    require('../swallowed_error').swallow(err, 'worker#resolveAgyBin');
+  }
   return 'agy';
 }
 
@@ -66,7 +68,7 @@ function sanitizeExecutionEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.
     'KONOHA_TASK_ID',
     'KONOHA_SESSION_ID'
   ]);
-  const sensitivePattern = /(token|secret|password|passwd|auth|api_?key|credential|private_?key|webhook)/i;
+  const sensitivePattern = /(token|secret|password|passwd|auth|api_?key|credential|private_?key|webhook|master_?key|vault_?key)/i;
   const sanitized: NodeJS.ProcessEnv = {};
   for (const [key, value] of Object.entries(baseEnv || {})) {
     if (allowedExact.has(key)) {
@@ -344,8 +346,11 @@ export function detectExecutingAgent(prompt = '', output = '', fallback: string 
     }
   }
 
-  // Fallback heuristic from prompt keywords
+  // Fallback heuristic from prompt keywords (check specialized 3D/security before generic bug/fix/design)
   const lower = p.toLowerCase();
+  if (lower.includes('3d') || lower.includes('blender') || lower.includes('glb') || lower.includes('gltf') || lower.includes('manifold') || lower.includes('yamanaka')) {
+    return '3D Specialist Yamanaka';
+  }
   if (lower.includes('backend') || lower.includes('bug') || lower.includes('fix') || lower.includes('docker') || lower.includes('api') || lower.includes('server')) {
     return 'Backend & DevOps Anbu';
   }
@@ -360,9 +365,6 @@ export function detectExecutingAgent(prompt = '', output = '', fallback: string 
   }
   if (lower.includes('explore') || lower.includes('search') || lower.includes('trace') || lower.includes('find')) {
     return 'Scout Genin';
-  }
-  if (lower.includes('3d') || lower.includes('blender') || lower.includes('glb') || lower.includes('gltf') || lower.includes('manifold') || lower.includes('yamanaka')) {
-    return '3D Specialist Yamanaka';
   }
 
   return fallback || 'Master Orchestrator Sannin';
@@ -418,14 +420,14 @@ async function runOperationalTask(task: PromptQueueTask, prompt: string): Promis
     return;
   }
 
-  const output = await runShellCommand(execCwd, cmd);
+  const { ok, output } = await runShellCommand(execCwd, cmd);
   const duration = formatDuration(Date.now() - startTime);
   const agentName = detectExecutingAgent(prompt, output, 'Backend & DevOps Anbu');
   const clientName = task.client ? (CLIENT_DISPLAY_NAMES[task.client.toLowerCase()] || task.client) : 'Konoha Autonomous Worker (Operational)';
 
   await finalizeTaskResult(task, {
-    isSuccess: true,
-    summary: output || '(Command completed with 0 output)',
+    isSuccess: ok,
+    summary: output || (ok ? '(Command completed with 0 output)' : '(Command failed with 0 output)'),
     duration,
     client: clientName,
     agent: agentName,
@@ -433,7 +435,7 @@ async function runOperationalTask(task: PromptQueueTask, prompt: string): Promis
   });
 }
 
-function runShellCommand(cwd: string, cmd: string): Promise<string> {
+function runShellCommand(cwd: string, cmd: string): Promise<{ ok: boolean; output: string }> {
   // Windows has no /bin/sh; cmd.exe is the only shell guaranteed present.
   const userShell = process.platform === 'win32'
     ? (process.env.ComSpec || 'cmd.exe')
@@ -445,9 +447,12 @@ function runShellCommand(cwd: string, cmd: string): Promise<string> {
   const spawnOpts: Parameters<typeof execFile>[2] = { cwd, timeout: 30 * 60 * 1000, maxBuffer: 5 * 1024 * 1024, env: opEnv };
   if (process.platform === 'win32') spawnOpts.windowsVerbatimArguments = true;
 
-  return new Promise<string>((resolve) => {
+  return new Promise<{ ok: boolean; output: string }>((resolve) => {
     execFile(userShell, shellArgs, spawnOpts, (err, stdout, stderr) => {
-      resolve(String(stdout || stderr || (err ? err.message : '')).trim());
+      resolve({
+        ok: !err,
+        output: String(stdout || stderr || (err ? err.message : '')).trim()
+      });
     });
   });
 }

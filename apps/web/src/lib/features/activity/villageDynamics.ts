@@ -147,7 +147,7 @@ export function evaluateAgentDash(
   }
   const dx = dash.toX - dash.fromX;
   const facing = dx >= 0 ? 1 : -1;
-  if (reducedMotion || dash.durationSec <= 0) {
+  if (reducedMotion || dash.durationSec <= 0 || dash.landed) {
     return {
       x: dash.toX,
       y: dash.toY,

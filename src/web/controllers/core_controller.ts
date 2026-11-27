@@ -115,22 +115,25 @@ function _collectDiskMounts(): Array<Record<string, unknown>> {
 function _collectDbFeatures(features: AnyRec): void {
   try {
     const conn = db.getConnection(null, false);
-    // COUNT(*) aggregates always return a row; `?.` only narrows the typed result.
-    features.agents = Number(conn.prepare('SELECT COUNT(*) as c FROM agents').get()?.c) || 0;
-    features.agent_names = conn.prepare('SELECT name FROM agents ORDER BY name').all().map((r: AnyRec) => r.name);
-    features.skills = Number(conn.prepare('SELECT COUNT(*) as c FROM skills').get()?.c) || 0;
-    features.skills_by_type = conn.prepare('SELECT type, COUNT(*) as c FROM skills GROUP BY type ORDER BY c DESC').all()
-      .reduce((acc: AnyRec, r: AnyRec) => { acc[r.type as string] = r.c; return acc; }, {});
     try {
-      features.vectors_total_chunks = Number(conn.prepare('SELECT COUNT(*) as c FROM skill_chunks').get()?.c) || 0;
-      features.vectorized_skills = Number(conn.prepare('SELECT count(DISTINCT skill_name) as c FROM skill_chunks WHERE embedding IS NOT NULL').get()?.c) || 0;
-      features.embedded_chunks = Number(conn.prepare('SELECT count(*) as c FROM skill_chunks WHERE embedding IS NOT NULL').get()?.c) || 0;
-    } catch (_) { features.vectors_total_chunks = 0; features.vectorized_skills = 0; features.embedded_chunks = 0; }
-    try {
-      features.persona_memories = Number(conn.prepare('SELECT COUNT(*) as c FROM persona_memories').get()?.c) || 0;
-      features.persona_projects = Number(conn.prepare('SELECT COUNT(DISTINCT project_hash) as c FROM persona_memories').get()?.c) || 0;
-    } catch (_) { features.persona_memories = 0; features.persona_projects = 0; }
-    conn.close();
+      // COUNT(*) aggregates always return a row; `?.` only narrows the typed result.
+      features.agents = Number(conn.prepare('SELECT COUNT(*) as c FROM agents').get()?.c) || 0;
+      features.agent_names = conn.prepare('SELECT name FROM agents ORDER BY name').all().map((r: AnyRec) => r.name);
+      features.skills = Number(conn.prepare('SELECT COUNT(*) as c FROM skills').get()?.c) || 0;
+      features.skills_by_type = conn.prepare('SELECT type, COUNT(*) as c FROM skills GROUP BY type ORDER BY c DESC').all()
+        .reduce((acc: AnyRec, r: AnyRec) => { acc[r.type as string] = r.c; return acc; }, {});
+      try {
+        features.vectors_total_chunks = Number(conn.prepare('SELECT COUNT(*) as c FROM skill_chunks').get()?.c) || 0;
+        features.vectorized_skills = Number(conn.prepare('SELECT count(DISTINCT skill_name) as c FROM skill_chunks WHERE embedding IS NOT NULL').get()?.c) || 0;
+        features.embedded_chunks = Number(conn.prepare('SELECT count(*) as c FROM skill_chunks WHERE embedding IS NOT NULL').get()?.c) || 0;
+      } catch (_) { features.vectors_total_chunks = 0; features.vectorized_skills = 0; features.embedded_chunks = 0; }
+      try {
+        features.persona_memories = Number(conn.prepare('SELECT COUNT(*) as c FROM persona_memories').get()?.c) || 0;
+        features.persona_projects = Number(conn.prepare('SELECT COUNT(DISTINCT project_hash) as c FROM persona_memories').get()?.c) || 0;
+      } catch (_) { features.persona_memories = 0; features.persona_projects = 0; }
+    } finally {
+      try { conn.close(); } catch (_) { /* ignore close error */ }
+    }
   } catch (_) { /* intentional best-effort fallback */ }
 }
 

@@ -249,10 +249,30 @@ async function _resizeUploadedImageBuffer(buf: Buffer, ext: string, maxTargetEdg
   }
 }
 
+function _parsePageParams(parsedUrl: URL): { limit: number; offset: number } {
+  const rawLimit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
+  const rawOffset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
+  return {
+    limit: Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(rawLimit, 500) : 50,
+    offset: Number.isFinite(rawOffset) && rawOffset >= 0 ? rawOffset : 0
+  };
+}
+
+function _safeDecodeSeg(raw: string, res: ServerResponse): string | null {
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    sendJson(res, 400, { success: false, error: 'Malformed URL encoding' });
+    return null;
+  }
+}
+
 async function _handleUploadImage(req: IncomingMessage & { _res?: ServerResponse | null }, res: ServerResponse): Promise<unknown> {
   try {
     const body = await parseJsonBody(req, res, IMAGE_UPLOAD_MAX_BYTES * 2);
-    if (!body) return false;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.writableEnded ? true : sendJsonResponse(res, 400, { success: false, error: 'JSON object body is required' });
+    }
     const { data_base64: dataBase64, filename, output_size: rawOutputSize } = body as AnyRec;
     if (!dataBase64 || typeof dataBase64 !== 'string') {
       return sendJsonResponse(res, 400, { success: false, error: 'data_base64 is required' });
@@ -477,8 +497,7 @@ function _handleListJobs(res: ServerResponse, parsedUrl: URL): unknown {
   try {
     const conn = getConnection();
     try {
-      const limit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
-      const offset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
+      const { limit, offset } = _parsePageParams(parsedUrl);
 
       const rows = conn.prepare(`
         SELECT job_id, source_mode, status, prompt, profile, quality_preset,
@@ -522,8 +541,7 @@ function _handleListAssets(res: ServerResponse, parsedUrl: URL): unknown {
   try {
     const conn = getConnection();
     try {
-      const limit = parseInt(parsedUrl.searchParams.get('limit') || '50', 10);
-      const offset = parseInt(parsedUrl.searchParams.get('offset') || '0', 10);
+      const { limit, offset } = _parsePageParams(parsedUrl);
 
       const rows = conn.prepare(`
         SELECT asset_id, job_id, display_name, source_mode, profile, quality_preset,
@@ -602,12 +620,20 @@ async function handleModel3DRoutes(req: IncomingMessage & { _res?: ServerRespons
     return _handleGetModels(res);
   }
   if (pathname === '/api/v1/3d/setup/blender/launch' && method === 'POST') {
-    const session = await ensureLiveBlenderSession({ gui: true });
-    return sendJson(res, 200, { success: true, session });
+    try {
+      const session = await ensureLiveBlenderSession({ gui: true });
+      return sendJson(res, 200, { success: true, session });
+    } catch (err) {
+      return sendSafeError(res, err, 'model3d#blender_launch');
+    }
   }
   if (pathname === '/api/v1/3d/setup/blender/close' && method === 'POST') {
-    const closeRes = closeLiveBlenderSession();
-    return sendJson(res, 200, { success: true, ...(closeRes as AnyRec) });
+    try {
+      const closeRes = closeLiveBlenderSession();
+      return sendJson(res, 200, { success: true, ...(closeRes as AnyRec) });
+    } catch (err) {
+      return sendSafeError(res, err, 'model3d#blender_close');
+    }
   }
 
   if (pathname === '/api/v1/3d/upload-image' && method === 'POST') {
@@ -623,7 +649,7 @@ async function handleModel3DRoutes(req: IncomingMessage & { _res?: ServerRespons
 
   if (pathname.startsWith('/api/v1/3d/staging/') && pathname.endsWith('/live.glb') && method === 'GET') {
     const jobId = pathname.slice('/api/v1/3d/staging/'.length, -'/live.glb'.length);
-    return handleLiveStagingGlb(res, jobId);
+    return (handleLiveStagingGlb as (r: ServerResponse, j: string, rq?: IncomingMessage) => Promise<boolean>)(res, jobId, req);
   }
 
   if (pathname.startsWith('/api/v1/3d/staging/') && pathname.endsWith('/live.png') && method === 'GET') {
@@ -635,24 +661,24 @@ async function handleModel3DRoutes(req: IncomingMessage & { _res?: ServerRespons
     return _handleListJobs(res, parsedUrl);
   }
   if (pathname.startsWith('/api/v1/3d/jobs/') && method === 'GET') {
-    const jobId = decodeURIComponent(pathname.slice('/api/v1/3d/jobs/'.length));
-    return _handleGetJob(res, jobId);
+    const jobId = _safeDecodeSeg(pathname.slice('/api/v1/3d/jobs/'.length), res);
+    return jobId === null ? true : _handleGetJob(res, jobId);
   }
   if (pathname === '/api/v1/3d/assets' && method === 'GET') {
     return _handleListAssets(res, parsedUrl);
   }
   if (pathname.startsWith('/api/v1/3d/assets/') && pathname.includes('/download/') && method === 'GET') {
-    const parts = pathname.slice('/api/v1/3d/assets/'.length).split('/download/');
-    const assetId = decodeURIComponent(parts[0]);
-    const format = decodeURIComponent(parts[1] || 'glb');
-    return handleDownloadAssetFile(res, assetId, format);
+    const [rawAssetId, rawFormat] = pathname.slice('/api/v1/3d/assets/'.length).split('/download/');
+    const assetId = _safeDecodeSeg(rawAssetId, res);
+    const format = assetId === null ? null : _safeDecodeSeg(rawFormat || 'glb', res);
+    return format === null ? true : handleDownloadAssetFile(res, assetId as string, format);
   }
   if (pathname.startsWith('/api/v1/3d/assets/') && method === 'GET') {
     // `/refine` and `/refine/stream` belong to the refine-fork controller; matching them here
     // would answer the fork route with an asset row instead of letting its own router reply.
     if (/\/refine(\/|$)/.test(pathname)) return false;
-    const assetId = decodeURIComponent(pathname.slice('/api/v1/3d/assets/'.length));
-    return _handleGetAsset(res, assetId);
+    const assetId = _safeDecodeSeg(pathname.slice('/api/v1/3d/assets/'.length), res);
+    return assetId === null ? true : _handleGetAsset(res, assetId);
   }
 
   if (pathname === '/api/v1/3d/telemetry' && method === 'GET') {
@@ -662,10 +688,4 @@ async function handleModel3DRoutes(req: IncomingMessage & { _res?: ServerRespons
   return false;
 }
 
-// Preserve the CommonJS export surface: the web server requires this module as
-// a plain key bag and feature-detects handleModel3DRoutes.
-const model3dExports = {
-  handleModel3DRoutes: handleModel3DRoutes as unknown
-};
-
-export = model3dExports as { handleModel3DRoutes: typeof handleModel3DRoutes };
+export = { handleModel3DRoutes: handleModel3DRoutes as unknown } as { handleModel3DRoutes: typeof handleModel3DRoutes };

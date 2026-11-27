@@ -579,4 +579,35 @@ check('the example config ships beside the renderer', () => {
   assert.ok(fs.existsSync(SPEC_PATH), 'the 90s example must stay in the tree for Yamanaka');
 });
 
+check('optional Threlte lightingPreset, cameraRail, and threlteStage validate cleanly', () => {
+  const withThrelte = clone(SPEC);
+  withThrelte.lightingPreset = 'cyberpunk';
+  withThrelte.cameraRail = {
+    easing: 'quintic',
+    trauma: 0.3,
+    keyframes: [
+      { frame: 0, position: [0, 1.4, 4.5], target: [0, 0.7, 0], dutchDeg: 0, fov: 44 },
+      { frame: SPEC.totalFrames, position: [1.8, 1.6, 3.2], target: [0, 0.75, 0], dutchDeg: 4, fov: 36 }
+    ]
+  };
+  withThrelte.threlteStage = {
+    preset: 'cyberpunk',
+    anamorphic: true,
+    bloomStrength: 0.7,
+    dofFocus: 4.0,
+    dofAperture: 0.001,
+    renderMode: 'manual'
+  };
+  const valid = arena.validateArenaCombatSpec(withThrelte);
+  assert.strictEqual(valid.ok, true, `problems: ${valid.problems.join('; ')}`);
+
+  const badPreset = clone(withThrelte);
+  badPreset.lightingPreset = 'invalid-preset';
+  assert.strictEqual(arena.validateArenaCombatSpec(badPreset).ok, false);
+
+  const badRailOrder = clone(withThrelte);
+  badRailOrder.cameraRail.keyframes[1].frame = 0;
+  assert.strictEqual(arena.validateArenaCombatSpec(badRailOrder).ok, false);
+});
+
 console.log(`test_yamanaka_arena_combat: ${passed} checks passed`);

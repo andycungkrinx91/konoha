@@ -377,7 +377,8 @@ function _findSkillInDb(conn: Database | null, normName: string): RetrievalRow |
   try {
     let row = conn.prepare('SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name = ?').get(normName) as RetrievalRow | undefined;
     if (!row) {
-      row = conn.prepare('SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name LIKE ? LIMIT 1').get(`%/${normName}`) as RetrievalRow | undefined;
+      const escapedName = normName.replace(/[\\%_]/g, '\\$&');
+      row = conn.prepare("SELECT name, skill_name, type, tags, content, byte_size, line_count, file_path FROM skills WHERE name LIKE ? ESCAPE '\\' LIMIT 1").get(`%/${escapedName}`) as RetrievalRow | undefined;
     }
     return isSkillRowVisible(row) ? (row || null) : null;
   } catch (dbErr) {

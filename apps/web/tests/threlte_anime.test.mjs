@@ -40,6 +40,14 @@ const {
   applyAnimeShadingMode,
   lerpCameraPose
 } = await import(path.join(SRC_ROOT, 'lib/features/studio3d/animeStudioShaders.ts'));
+const {
+  DEFAULT_EPISODE_SPEC,
+  normalizeEpisodeSpec,
+  inferVfxTheme,
+  easeQuinticInOut,
+  evaluateEpisodeFrame,
+  disposeObjectTree
+} = await import(path.join(SRC_ROOT, 'lib/features/studio3d/threlteEpisodeDirector.ts'));
 
 function walkFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
@@ -277,4 +285,296 @@ outlineMat.dispose();
 testMesh.geometry.dispose();
 origMat.dispose();
 
-console.log('✅ threlte_anime: Threlte v8/v9 + 60fps 2D kinematics + studio3d cel/outline shaders verified, 0 imperative WebGLRenderers, 93 valid WebP frames/depth layers clean');
+// Yamanaka 2D Cinematic Anime modular Threlte Episode components, Director, GLB Preview & Route checks
+assert.equal(
+  fs.existsSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThrelteEpisodeStage.svelte')),
+  false,
+  'Superseded monolithic ThrelteEpisodeStage.svelte must be removed'
+);
+assert.equal(
+  fs.existsSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThrelteEpisodeScene.svelte')),
+  false,
+  'Superseded monolithic ThrelteEpisodeScene.svelte must be removed'
+);
+
+const MODULAR_ANIME_COMPONENTS = [
+  'lib/features/studio3d/AnimeEpisodeStage.svelte',
+  'lib/features/studio3d/AnimeEpisodeScene.svelte',
+  'lib/features/studio3d/AnimeCameraDirector.svelte',
+  'lib/features/studio3d/AnimeLightingRig.svelte',
+  'lib/features/studio3d/AnimeEnvironmentStage.svelte',
+  'lib/features/studio3d/AnimeCharacterRig.svelte',
+  'lib/features/studio3d/AnimeVfxEmitter.svelte',
+  'lib/features/studio3d/AnimePostComposer.svelte'
+];
+
+for (const rel of [
+  'lib/features/studio3d/threlteEpisodeAssets.ts',
+  'lib/features/studio3d/threlteEpisodeDirector.ts',
+  ...MODULAR_ANIME_COMPONENTS,
+  'lib/features/studio3d/ThrelteGlbPreviewScene.svelte',
+  'lib/features/studio3d/ThrelteGlbPreviewStage.svelte',
+  'routes/3d/episode/+page.svelte',
+  'routes/3d/preview/+page.svelte'
+]) {
+  const abs = path.join(SRC_ROOT, rel);
+  assert.ok(fs.existsSync(abs), `Missing Yamanaka Threlte module: ${rel}`);
+  const src = fs.readFileSync(abs, 'utf8');
+  const lineCount = src.split('\n').length;
+  assert.ok(lineCount <= 700, `${rel} exceeds 700-line cap (${lineCount} lines)`);
+  assert.equal(/new\s+THREE\.WebGLRenderer\s*\(/.test(src), false, `${rel} must not instantiate WebGLRenderer`);
+  if (rel.endsWith('.svelte')) {
+    assert.equal(/^\s*\$:/m.test(src), false, `${rel} must use Svelte 5 runes only (no $: reactive labels)`);
+  }
+  if (MODULAR_ANIME_COMPONENTS.includes(rel)) {
+    assert.ok(src.includes('@threlte/core'), `${rel} must import from @threlte/core`);
+  }
+}
+
+const glbPreviewSceneSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThrelteGlbPreviewScene.svelte'), 'utf8');
+assert.ok(glbPreviewSceneSrc.includes('@threlte/core') && glbPreviewSceneSrc.includes('GLTFLoader') && glbPreviewSceneSrc.includes('RoomEnvironment') && glbPreviewSceneSrc.includes('__READY__') && glbPreviewSceneSrc.includes('__ERROR__'), 'ThrelteGlbPreviewScene must use declarative Threlte + GLTFLoader + RoomEnvironment + __READY__/__ERROR__');
+const glbPreviewStageSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThrelteGlbPreviewStage.svelte'), 'utf8');
+assert.ok(glbPreviewStageSrc.includes('@threlte/core') && glbPreviewStageSrc.includes('renderMode="manual"'), 'ThrelteGlbPreviewStage must mount declarative Threlte <Canvas renderMode="manual">');
+
+const episodeRouteSrc = fs.readFileSync(path.join(SRC_ROOT, 'routes/3d/episode/+page.svelte'), 'utf8');
+assert.ok(episodeRouteSrc.includes('AnimeEpisodeStage'), 'routes/3d/episode/+page.svelte must mount AnimeEpisodeStage');
+
+const animeStageSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeEpisodeStage.svelte'), 'utf8');
+assert.ok(
+  animeStageSrc.includes('data-testid="anime-episode-stage"')
+    && animeStageSrc.includes('__loadEpisodeSpec')
+    && animeStageSrc.includes('__renderFrame')
+    && animeStageSrc.includes('ACESFilmicToneMapping'),
+  'AnimeEpisodeStage must mount Threlte Canvas with anime-episode-stage testid and __loadEpisodeSpec/__renderFrame'
+);
+assert.ok(
+  animeStageSrc.includes('mix-blend-difference')
+    && animeStageSrc.includes('episode-letterbox-top')
+    && animeStageSrc.includes('data-testid="episode-subtitle"')
+    && animeStageSrc.includes('activeSubtitle'),
+  'AnimeEpisodeStage must include 2.39:1 letterbox bars, 1-frame impact flash, and synchronized subtitle overlay'
+);
+
+const animeSceneSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeEpisodeScene.svelte'), 'utf8');
+for (const childName of [
+  'AnimeCameraDirector',
+  'AnimeLightingRig',
+  'AnimeEnvironmentStage',
+  'AnimeCharacterRig',
+  'AnimeVfxEmitter',
+  'AnimePostComposer'
+]) {
+  assert.ok(animeSceneSrc.includes(childName), `AnimeEpisodeScene must compose ${childName}`);
+}
+assert.ok(
+  animeSceneSrc.includes('evaluateEpisodeFrame')
+    && animeSceneSrc.includes('useTask')
+    && animeSceneSrc.includes('renderDeterministicFrame')
+    && animeSceneSrc.includes('skyboxUrl={frameState.skyboxUrl}')
+    && animeSceneSrc.includes('backdropPlates={frameState.backdropPlates}')
+    && animeSceneSrc.includes('cameraX={frameState.cameraPosition[0]}')
+    && animeSceneSrc.includes('cameraY={frameState.cameraPosition[1]}'),
+  'AnimeEpisodeScene must orchestrate evaluateEpisodeFrame, useTask, renderDeterministicFrame, and pass skybox/parallax props'
+);
+
+const animeCameraSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeCameraDirector.svelte'), 'utf8');
+assert.ok(
+  animeCameraSrc.includes('T.PerspectiveCamera')
+    && animeCameraSrc.includes('CatmullRomCurve3')
+    && animeCameraSrc.includes('rotateZ')
+    && animeCameraSrc.includes('far={1000}'),
+  'AnimeCameraDirector must manage declarative PerspectiveCamera (far >= 450 for skybox), CatmullRomCurve3 rail, and Dutch tilt'
+);
+
+const animeLightSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeLightingRig.svelte'), 'utf8');
+assert.ok(
+  animeLightSrc.includes('T.AmbientLight') && animeLightSrc.includes('T.HemisphereLight') && animeLightSrc.includes('T.DirectionalLight') && animeLightSrc.includes('FogExp2'),
+  'AnimeLightingRig must drive declarative lights and FogExp2 from STUDIO_LIGHT_PRESETS'
+);
+
+const animeEnvSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeEnvironmentStage.svelte'), 'utf8');
+assert.ok(
+  animeEnvSrc.includes('applyAnimeShadingMode')
+    && animeEnvSrc.includes('disposeObjectTree')
+    && animeEnvSrc.includes('renderOrder={100}')
+    && animeEnvSrc.includes('T.SphereGeometry args={[450, 32, 32]}')
+    && animeEnvSrc.includes('THREE.BackSide')
+    && animeEnvSrc.includes('parallaxFactor')
+    && animeEnvSrc.includes('loadedTextures')
+    && animeEnvSrc.includes('textureRevision'),
+  'AnimeEnvironmentStage must support equirectangular skybox, parallax backdropPlates with non-reactive texture map, cel-shading, renderOrder=100, and GPU cleanup'
+);
+
+const animeCharSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeCharacterRig.svelte'), 'utf8');
+assert.ok(
+  animeCharSrc.includes('textureCache') && animeCharSrc.includes('prevTex') && animeCharSrc.includes('currTex') && animeCharSrc.includes('computeContainFit'),
+  'AnimeCharacterRig must use pre-warmed textureCache, dual-plane cross-fade, and computeContainFit'
+);
+
+const animeVfxSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeVfxEmitter.svelte'), 'utf8');
+assert.ok(
+  animeVfxSrc.includes('T.InstancedMesh') && animeVfxSrc.includes('T.RingGeometry') && animeVfxSrc.includes('scratchDummy'),
+  'AnimeVfxEmitter must render InstancedMesh particles, HDR RingGeometry seals, and pre-allocated scratchDummy'
+);
+
+const animePostSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimePostComposer.svelte'), 'utf8');
+assert.ok(
+  animePostSrc.includes('EffectComposer') && animePostSrc.includes('RenderPass') && animePostSrc.includes('UnrealBloomPass') && animePostSrc.includes('BokehPass') && animePostSrc.includes('OutputPass'),
+  'AnimePostComposer must wire three postprocessing EffectComposer pipeline'
+);
+assert.ok(
+  animePostSrc.includes('autoRender.set(false)') && animePostSrc.includes('renderStage') && animePostSrc.includes('renderPostFrame'),
+  'AnimePostComposer must take renderStage ownership with autoRender.set(false) and expose renderPostFrame'
+);
+
+// Multi-genre StorySpecV4 + EpisodeSpec normalization, determinism & VFX theme gating
+const fDefault1 = evaluateEpisodeFrame(DEFAULT_EPISODE_SPEC, 48, 144, 24);
+const fDefault2 = evaluateEpisodeFrame(DEFAULT_EPISODE_SPEC, 48, 144, 24);
+assert.deepEqual(fDefault1, fDefault2, 'evaluateEpisodeFrame must be bit-for-bit deterministic for identical inputs');
+assert.equal(fDefault1.timeSec, 2);
+assert.equal(fDefault1.sceneType, 'study_room');
+assert.equal(fDefault1.vfxTheme, 'dust_motes');
+assert.equal(fDefault1.impactFlash, false, 'Ordinary study/dialogue beatFrames must NEVER trigger monochrome impactFlash');
+assert.equal(fDefault1.lightingPreset, 'sunset');
+
+const fShot2 = evaluateEpisodeFrame(DEFAULT_EPISODE_SPEC, 96, 144, 24);
+assert.equal(fShot2.shotId, 'shot-courtyard-dialogue');
+assert.equal(fShot2.sceneType, 'dialogue');
+assert.equal(fShot2.vfxTheme, 'petals');
+assert.equal(fShot2.impactFlash, false);
+for (const actor of fShot2.actors) {
+  const area = actor.scaleX * actor.scaleY;
+  assert.ok(Math.abs(area - 1.0) < 1e-6, `Actor ${actor.id} must preserve area Sx*Sy=1.0 (got ${area})`);
+  assert.ok(Number.isFinite(actor.x) && Number.isFinite(actor.y) && Number.isFinite(actor.rotZ));
+}
+
+// StorySpecV4 normalization across slice-of-life, rain drama, and explicit action impact cues
+const storyV4Rain = normalizeEpisodeSpec({
+  id: 'rainy-drama-ep',
+  sceneType: 'drama',
+  biome: 'rain_alley',
+  characters: ['kage', { id: 'lead-2', slug: 'chunin', mode: 'idle' }],
+  shots: [{ id: 's1', name: 'Rain Walk', a: 0, b: 4, light: 'night' }],
+  beatFrames: [24],
+  motionCues: [{ type: 'dialogue_pause', time: 1.0 }]
+});
+const fRain = evaluateEpisodeFrame(storyV4Rain, 24, 96, 24);
+assert.equal(fRain.vfxTheme, 'rain');
+assert.equal(fRain.lightingPreset, 'cyberpunk');
+assert.equal(fRain.impactFlash, false, 'Dialogue/drama beats must never flash');
+assert.equal(fRain.actors.length, 2);
+
+const actionSpec = normalizeEpisodeSpec({
+  id: 'action-burst',
+  sceneType: 'action',
+  vfxTheme: 'runic',
+  shots: [{ id: 'clash', a: 0, b: 4, light: 'cyberpunk' }],
+  motionCues: [{ type: 'impact_strike', frame: 30 }]
+});
+const fImpact = evaluateEpisodeFrame(actionSpec, 30, 96, 24);
+assert.equal(fImpact.vfxTheme, 'runic');
+assert.equal(fImpact.impactFlash, true, 'Explicit high-energy impact cue frame must trigger 1-frame impactFlash');
+assert.ok(fImpact.trauma >= 0.9 && fImpact.beatPulse === 1);
+const fPostImpact = evaluateEpisodeFrame(actionSpec, 31, 96, 24);
+assert.equal(fPostImpact.impactFlash, false, 'Frame after impact must clear 1-frame impactFlash');
+assert.ok(fPostImpact.trauma < fImpact.trauma);
+
+assert.equal(inferVfxTheme('none', 'dialogue', ''), 'none');
+assert.equal(inferVfxTheme(undefined, 'study_room', 'indoor'), 'dust_motes');
+assert.equal(inferVfxTheme(undefined, 'slice_of_life', 'sakura_park'), 'petals');
+assert.equal(inferVfxTheme(undefined, 'drama', 'rain_street'), 'rain');
+assert.equal(inferVfxTheme(undefined, 'action', 'forge_embers'), 'embers');
+assert.equal(inferVfxTheme(undefined, 'action', 'runic_shrine'), 'runic');
+
+assert.ok(animeVfxSrc.includes('showRunicSeal') && animeVfxSrc.includes("vfxTheme !== 'none'"), 'AnimeVfxEmitter must gate runic seals and particles by frameState.vfxTheme');
+
+// Quintic easing & negative/invalid input resilience
+assert.equal(easeQuinticInOut(0), 0);
+assert.equal(easeQuinticInOut(0.5), 0.5);
+assert.equal(easeQuinticInOut(1), 1);
+const fNeg = evaluateEpisodeFrame(null, -10, 0, -5);
+assert.equal(fNeg.frameIndex, 0);
+assert.ok(fNeg.fps > 0 && Number.isFinite(fNeg.fov) && fNeg.cameraPosition.every(Number.isFinite));
+
+// Recursive GPU tree disposal preserves shared singletons while disposing mesh/material/PBR maps
+let disposedGeo = 0;
+let disposedMat = 0;
+let disposedTex = 0;
+let disposedShared = 0;
+const sharedSingleton = { dispose: () => { disposedShared += 1; } };
+const mockPbrMat = {
+  map: { dispose: () => { disposedTex += 1; } },
+  normalMap: { dispose: () => { disposedTex += 1; } },
+  roughnessMap: { dispose: () => { disposedTex += 1; } },
+  metalnessMap: { dispose: () => { disposedTex += 1; } },
+  aoMap: { dispose: () => { disposedTex += 1; } },
+  emissiveMap: { dispose: () => { disposedTex += 1; } },
+  alphaMap: { dispose: () => { disposedTex += 1; } },
+  dispose: () => { disposedMat += 1; }
+};
+const mockRoot = new THREE.Group();
+const mockChild = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), mockPbrMat);
+const origGeoDispose = mockChild.geometry.dispose.bind(mockChild.geometry);
+mockChild.geometry.dispose = () => { disposedGeo += 1; origGeoDispose(); };
+mockChild.userData.__toonMaterial = sharedSingleton;
+mockRoot.add(mockChild);
+disposeObjectTree(mockRoot, new Set([sharedSingleton]));
+assert.equal(disposedGeo, 1);
+assert.equal(disposedMat, 1);
+assert.equal(disposedTex, 7, 'disposeObjectTree must dispose all 7 PBR texture slots');
+assert.equal(disposedShared, 0, 'disposeObjectTree must skip shared scene singletons');
+
+// Verify skyboxUrl, backdropPlates, and deterministic activeSubtitle evaluation across shots & cues
+const promptAnimeSpec = normalizeEpisodeSpec({
+  id: 'prompt-to-anime-sky-plates',
+  fps: 24,
+  durationSec: 6,
+  skyboxUrl: '/assets/sky_dusk.webp',
+  backdropPlates: [
+    { id: 'far-mountains', url: '/assets/mountains.webp', z: -42, width: 32, height: 16, parallaxFactor: 0.12 },
+    { id: 'invalid-no-url', z: -20 }
+  ],
+  cues: [
+    { id: 'c1', speaker: 'Sensei', text: 'The wind shifts before sunset.', start: 0.5, end: 2.5 },
+    { id: 'c2', speaker: 'Aoi', subtitle: 'Let us walk along the river.', start: 2.5, end: 4.5 },
+    { id: 'c3', speaker: 'Empty', text: '   ', start: 4.5, end: 5.5 }
+  ],
+  shots: [
+    { id: 'shot-a', startSec: 0, endSec: 3, light: 'sunset' },
+    {
+      id: 'shot-b',
+      startSec: 3,
+      endSec: 6,
+      light: 'night',
+      skyboxUrl: '/assets/sky_night.webp',
+      backdropPlates: [
+        { id: 'night-bridge', url: '/assets/bridge.webp', z: -26, width: 24, height: 12, parallaxFactor: 0.25 }
+      ]
+    }
+  ]
+});
+const fBeforeSub = evaluateEpisodeFrame(promptAnimeSpec, 0, 144, 24);
+assert.equal(fBeforeSub.skyboxUrl, '/assets/sky_dusk.webp');
+assert.equal(fBeforeSub.backdropPlates?.length, 1, 'Invalid backdropPlate without URL must be filtered out');
+assert.equal(fBeforeSub.backdropPlates?.[0]?.parallaxFactor, 0.12);
+assert.equal(fBeforeSub.activeSubtitle, null, 'Subtitle must be null before first cue startSec');
+
+const fSub1A = evaluateEpisodeFrame(promptAnimeSpec, 24, 144, 24);
+const fSub1B = evaluateEpisodeFrame(promptAnimeSpec, 24, 144, 24);
+assert.deepEqual(fSub1A, fSub1B, 'Prompt-to-anime frame evaluation must be bit-for-bit deterministic');
+assert.deepEqual(fSub1A.activeSubtitle, { speaker: 'Sensei', text: 'The wind shifts before sunset.' });
+
+const fSub2 = evaluateEpisodeFrame(promptAnimeSpec, 84, 144, 24);
+assert.equal(fSub2.shotId, 'shot-b');
+assert.equal(fSub2.skyboxUrl, '/assets/sky_night.webp', 'Shot-level skyboxUrl must override episode skyboxUrl');
+assert.equal(fSub2.backdropPlates?.[0]?.id, 'night-bridge', 'Shot-level backdropPlates must override root plates');
+assert.deepEqual(fSub2.activeSubtitle, { speaker: 'Aoi', text: 'Let us walk along the river.' });
+
+const fAfterSub = evaluateEpisodeFrame(promptAnimeSpec, 120, 144, 24);
+assert.equal(fAfterSub.activeSubtitle, null, 'Whitespace-only subtitle cues must be ignored');
+
+assert.equal(fDefault1.skyboxUrl, undefined);
+assert.equal(fDefault1.backdropPlates, undefined);
+assert.equal(fDefault1.activeSubtitle, null);
+
+console.log('✅ threlte_anime: Threlte v8/v9 + 60fps 2D kinematics + studio3d cel/outline shaders + episode stage/director/assets verified, 0 imperative WebGLRenderers, 93 valid WebP frames/depth layers clean');

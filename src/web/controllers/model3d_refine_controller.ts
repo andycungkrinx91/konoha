@@ -87,11 +87,6 @@ function safeDecode(value: string): string | null {
   }
 }
 
-function matchRefinePath(pathname: unknown): string | null {
-  const match = String(pathname || '').match(REFINE_ROUTE_PATTERN);
-  return match ? safeDecode(match[1]) : null;
-}
-
 /**
  * Resolves the parent asset + job and validates that a fork is possible. Returns either
  * `{ statusCode, body }` for an HTTP rejection or `{ asset, job }` for a valid parent.
@@ -212,7 +207,9 @@ async function handleRefineAsset(req: IncomingMessage, res: ServerResponse, ctx:
   const [assetId] = ctx.routeArgs;
   try {
     const body = await parseBody(req, res);
-    if (!body) return true;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.writableEnded ? true : sendJson(res, 400, { success: false, error: 'JSON object body is required' });
+    }
 
     const instruction = typeof body.instruction === 'string' ? body.instruction.trim() : '';
     if (!instruction) {
@@ -311,13 +308,21 @@ async function routeRefineForkRequests(req: IncomingMessage, res: ServerResponse
     if (method !== 'GET') {
       return sendJson(res, 405, { success: false, error_code: 'METHOD_NOT_ALLOWED', error: 'Use GET to stream a refine job' });
     }
-    return handleRefineStream(req, res, { routeArgs: [safeDecode(streamMatch[1]) ?? ''] });
+    const decodedAssetId = safeDecode(streamMatch[1]);
+    if (decodedAssetId === null) {
+      return sendJson(res, 400, { success: false, error_code: 'INVALID_ASSET_ID', error: 'Malformed URL encoding in assetId' });
+    }
+    return handleRefineStream(req, res, { routeArgs: [decodedAssetId] });
   }
 
-  const assetId = matchRefinePath(pathname);
-  if (!assetId) return false;
+  const refineMatch = String(pathname).match(REFINE_ROUTE_PATTERN);
+  if (!refineMatch) return false;
   if (method !== 'POST') {
     return sendJson(res, 405, { success: false, error_code: 'METHOD_NOT_ALLOWED', error: 'Use POST to refine an asset' });
+  }
+  const assetId = safeDecode(refineMatch[1]);
+  if (assetId === null) {
+    return sendJson(res, 400, { success: false, error_code: 'INVALID_ASSET_ID', error: 'Malformed URL encoding in assetId' });
   }
   return handleRefineAsset(req, res, { routeArgs: [assetId] });
 }

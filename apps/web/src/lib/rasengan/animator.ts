@@ -284,11 +284,11 @@ export function updateLoginCycle(ctx, dt, t, rotMultiplier) {
   const params = calculatePhaseTimings(t, 8.0);
   ctx.phase = params.phase;
 
-  if (t >= params.recoveryEnd && ctx.options.autoLoop) {
+  if (t >= params.recoveryEnd && ctx.options?.autoLoop) {
     ctx.elapsed = 0;
   }
 
-  if (ctx.options.onPhaseChange && ctx.lastReportedPhase !== ctx.phase) {
+  if (ctx.options?.onPhaseChange && ctx.lastReportedPhase !== ctx.phase) {
     ctx.lastReportedPhase = ctx.phase;
     ctx.options.onPhaseChange(ctx.phase);
   }

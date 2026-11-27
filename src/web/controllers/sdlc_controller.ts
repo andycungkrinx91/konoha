@@ -64,16 +64,29 @@ function _decodeRouteParam(res: ServerResponse, raw: string, label: string): str
  */
 function _resolveGateDir(task: sdlcManager.SdlcTaskRecord | null | undefined): string | null {
   if (!task) return null;
-  const raw = task.project_path || (task.evidence && task.evidence.task_dir) || '';
-  if (!raw) return null;
-  const safe = resolveSdlcProjectPath(String(raw));
-  if (!safe) return null;
-  try {
-    if (!fs.statSync(path.join(safe, 'status.json')).isFile()) return null;
-  } catch (_) {
-    return null;
+  const ev = task.evidence && typeof task.evidence === 'object' ? (task.evidence as Record<string, unknown>) : null;
+  const candidates = [ev && ev.task_dir, task.project_path].filter(
+    (v): v is string => typeof v === 'string' && v.trim() !== ''
+  );
+  for (const raw of candidates) {
+    const safe = resolveSdlcProjectPath(raw);
+    if (!safe) continue;
+    try {
+      if (fs.statSync(path.join(safe, 'status.json')).isFile()) return safe;
+    } catch (_) {
+      // Candidate directory may be a code repo lacking status.json; inspect next candidate
+    }
   }
-  return safe;
+  return null;
+}
+
+function _isWorkflowGatedCandidate(task: sdlcManager.SdlcTaskRecord, evObj: Record<string, unknown>): boolean {
+  if (typeof evObj.task_dir === 'string' && evObj.task_dir.trim() !== '') return true;
+  if (evObj.gate || evObj.workflow) return true;
+  if (typeof task.project_path !== 'string' || !task.project_path.trim()) return false;
+  const proj = task.project_path.trim();
+  if (/(?:^|[\\/])(?:scratch[\\/])?tasks[\\/]task_/i.test(proj)) return true;
+  return !resolveSdlcProjectPath(proj) && fs.existsSync(path.join(path.resolve(proj), 'status.json'));
 }
 
 function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): PendingGatePayload | null {
@@ -236,7 +249,7 @@ async function _handleApproveTask(
 
     const gate = _gateForTask(existing);
     const evObj = (typeof existing.evidence === 'object' && existing.evidence !== null) ? (existing.evidence as Record<string, unknown>) : {};
-    const hasWorkflowTaskDir = typeof evObj.task_dir === 'string' && evObj.task_dir.trim() !== '';
+    const hasWorkflowTaskDir = _isWorkflowGatedCandidate(existing, evObj);
     if (!gate && hasWorkflowTaskDir && (existing.status === 'pending_plan_approval' || existing.status === 'pending_human_signoff')) {
       return sendJson(res, 409, {
         error: 'Cannot approve gated task: gate status.json directory is missing or outside home directory.'

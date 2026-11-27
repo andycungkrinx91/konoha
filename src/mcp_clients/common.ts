@@ -93,7 +93,8 @@ function initRtkHook(silent = true): { ok: boolean; reason?: string; error?: str
       if (!silent) process.stderr.write('  ✓ RTK hook initialized globally for Claude Code\n');
       return { ok: true };
     }
-    return { ok: true };
+    const errOut = String(res.stderr || res.stdout || '').trim();
+    return { ok: false, reason: 'rtk-init-failed', error: errOut || `exit status ${String(res.status)}` };
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     return { ok: false, reason: 'rtk-init-failed', error: msg };

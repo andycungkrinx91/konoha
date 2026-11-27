@@ -1,7 +1,12 @@
 import * as http from 'http';
 import * as https from 'https';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
+import * as networkGuard from '../network_guard';
+
+const MAX_IMAGE_REDIRECT_HOPS = 5;
+const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 
 // Text Extraction
 
@@ -73,6 +78,40 @@ export type ExtractedImageItem = SidecarImagePayload | RemoteImagePayload;
  * Returns array of sidecar ImageData objects: { base64Data, mimeType }
  * (JSON field names use camelCase for ConnectRPC JSON mapping)
  */
+function _extractLocalImagePart(
+  url: string,
+  outputChannel?: OutputChannelLike
+): ExtractedImageItem | null {
+  if (process.env.KONOHA_ALLOW_LOCAL_IMAGE_FILES !== '1') {
+    if (outputChannel) outputChannel.appendLine('Blocked local file:// image reference (set KONOHA_ALLOW_LOCAL_IMAGE_FILES=1 to enable)');
+    return null;
+  }
+  try {
+    const filePath = url.startsWith('file:///') ? decodeURIComponent(url.slice(7)) : url.slice(8);
+    const normalizedPath = process.platform === 'win32' && /^\/[A-Za-z]:/.test(filePath) ? filePath.slice(1) : filePath;
+    const realPath = fs.realpathSync(path.resolve(normalizedPath));
+    const homeDir = path.resolve(os.homedir());
+    if (realPath !== homeDir && !realPath.startsWith(homeDir + path.sep)) {
+      if (outputChannel) outputChannel.appendLine('Blocked local image outside home directory');
+      return null;
+    }
+    const data = fs.readFileSync(realPath);
+    if (data.length > MAX_IMAGE_BYTES) {
+      if (outputChannel) outputChannel.appendLine(`Skipped oversized local image (${data.length} bytes)`);
+      return null;
+    }
+    const ext = path.extname(realPath).toLowerCase();
+    const mimeMap: Record<string, string> = {
+      '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+      '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.bmp': 'image/bmp'
+    };
+    return { base64Data: data.toString('base64'), mimeType: mimeMap[ext] || 'image/png' };
+  } catch (e) {
+    if (outputChannel) outputChannel.appendLine(`Failed to read image file: ${message(e)}`);
+    return null;
+  }
+}
+
 function extractImages(ctx: unknown, content: unknown): ExtractedImageItem[] {
   const outputChannel = (ctx as { outputChannel?: OutputChannelLike } | null)?.outputChannel;
   if (!content || !Array.isArray(content)) return [];
@@ -82,36 +121,13 @@ function extractImages(ctx: unknown, content: unknown): ExtractedImageItem[] {
     const urlObj = (part as { image_url?: { url?: unknown } }).image_url;
     if (!urlObj || typeof urlObj.url !== 'string' || !urlObj.url) continue;
     const url = urlObj.url;
-
     if (url.startsWith('data:')) {
-      // data:image/png;base64,iVBOR...
       const match = url.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-      if (match) {
-        images.push({ base64Data: match[2], mimeType: match[1] });
-      }
+      if (match) images.push({ base64Data: match[2], mimeType: match[1] });
     } else if (url.startsWith('file:///') || url.startsWith('file:\\\\\\\\')) {
-      // Local file URI — read from disk
-      try {
-        const filePath = url.startsWith('file:///')
-          ? url.slice(8).replace(/\//g, path.sep) // file:///C:/foo → C:\foo
-          : url.slice(8);
-        const data = fs.readFileSync(filePath);
-        const ext = path.extname(filePath).toLowerCase();
-        const mimeMap: Record<string, string> = {
-          '.png': 'image/png',
-          '.jpg': 'image/jpeg',
-          '.jpeg': 'image/jpeg',
-          '.gif': 'image/gif',
-          '.webp': 'image/webp',
-          '.svg': 'image/svg+xml',
-          '.bmp': 'image/bmp',
-        };
-        images.push({ base64Data: data.toString('base64'), mimeType: mimeMap[ext] || 'image/png' });
-      } catch (e) {
-        if (outputChannel) outputChannel.appendLine(`Failed to read image file: ${message(e)}`);
-      }
+      const localItem = _extractLocalImagePart(url, outputChannel);
+      if (localItem) images.push(localItem);
     } else if (url.startsWith('http://') || url.startsWith('https://')) {
-      // Remote URL — will be fetched asynchronously later
       images.push({ remoteUrl: url });
     }
   }
@@ -159,32 +175,93 @@ async function extractAllImages(ctx: unknown, messages: unknown): Promise<Sideca
  * Fetch a remote image URL and return as { base64Data, mimeType }.
  * Uses Node's built-in https/http modules.
  */
-function fetchImageAsBase64(url: string): Promise<SidecarImagePayload> {
+function _handleImageHttpResponse(
+  res: http.IncomingMessage,
+  parsedUrl: URL,
+  hop: number,
+  callbacks: { isSettled: () => boolean; finishResolve: (v: SidecarImagePayload) => void; finishReject: (e: Error) => void }
+): void {
+  const { isSettled, finishResolve, finishReject } = callbacks;
+  const status = res.statusCode ?? 0;
+  if (status >= 300 && status < 400 && res.headers.location) {
+    res.resume();
+    let nextUrl: string;
+    try { nextUrl = new URL(res.headers.location, parsedUrl).toString(); } catch (redirErr) {
+      finishReject(redirErr instanceof Error ? redirErr : new Error('Invalid image redirect URL'));
+      return;
+    }
+    fetchImageAsBase64(nextUrl, hop + 1).then(finishResolve, finishReject);
+    return;
+  }
+  if (status !== 200) {
+    res.resume();
+    finishReject(new Error(`HTTP ${status} fetching image`));
+    return;
+  }
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  let ended = false;
+  res.on('data', (d: Buffer | string) => {
+    if (isSettled()) return;
+    const buf = Buffer.isBuffer(d) ? d : Buffer.from(d);
+    totalBytes += buf.length;
+    if (totalBytes > MAX_IMAGE_BYTES) {
+      res.destroy();
+      finishReject(new Error(`Image payload exceeds ${MAX_IMAGE_BYTES} bytes limit`));
+      return;
+    }
+    chunks.push(buf);
+  });
+  res.on('end', () => {
+    ended = true;
+    const mimeType = (res.headers['content-type'] || 'image/png').split(';')[0].trim();
+    finishResolve({ base64Data: Buffer.concat(chunks).toString('base64'), mimeType });
+  });
+  res.on('error', finishReject);
+  res.on('aborted', () => finishReject(new Error('Image fetch aborted')));
+  res.on('close', () => { if (!ended) finishReject(new Error('Image response closed before end')); });
+}
+
+function fetchImageAsBase64(url: string, hop = 0): Promise<SidecarImagePayload> {
+  if (hop > MAX_IMAGE_REDIRECT_HOPS) {
+    return Promise.reject(new Error(`Too many image redirects (${MAX_IMAGE_REDIRECT_HOPS})`));
+  }
+  const urlCheck = networkGuard.validateSafeHttpUrl(url, { allowPrivate: false });
+  if (!urlCheck.ok) {
+    return Promise.reject(new Error(urlCheck.reason));
+  }
+  const parsed = urlCheck.parsed;
+  const isHttps = parsed.protocol === 'https:';
+  const mod = isHttps ? https : http;
+  const safeLookup = networkGuard.createSsrfSafeLookup({ allowPrivate: false });
+
   return new Promise((resolve, reject) => {
-    const mod = url.startsWith('https') ? https : http;
-    const req = mod.get(url, { timeout: 15000 }, (res) => {
-      const status = res.statusCode ?? 0;
-      if (status >= 300 && status < 400 && res.headers.location) {
-        // Follow redirect
-        return fetchImageAsBase64(res.headers.location).then(resolve, reject);
-      }
-      if (status !== 200) {
-        return reject(new Error(`HTTP ${status} fetching image`));
-      }
-      const chunks: Buffer[] = [];
-      res.on('data', (d: Buffer) => chunks.push(d));
-      res.on('end', () => {
-        const buf = Buffer.concat(chunks);
-        const contentType = res.headers['content-type'] || 'image/png';
-        const mimeType = contentType.split(';')[0].trim();
-        resolve({ base64Data: buf.toString('base64'), mimeType });
-      });
-      res.on('error', reject);
-    });
-    req.on('error', reject);
+    let settled = false;
+    const finishResolve = (val: SidecarImagePayload): void => {
+      if (settled) return;
+      settled = true;
+      resolve(val);
+    };
+    const finishReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+
+    const req = mod.get(
+      {
+        hostname: networkGuard.normalizeHostname(parsed.hostname),
+        port: parsed.port || (isHttps ? 443 : 80),
+        path: `${parsed.pathname || '/'}${parsed.search || ''}`,
+        timeout: 15000,
+        lookup: safeLookup as http.RequestOptions['lookup']
+      },
+      (res) => _handleImageHttpResponse(res, parsed, hop, { isSettled: () => settled, finishResolve, finishReject })
+    );
+    req.on('error', finishReject);
     req.on('timeout', () => {
       req.destroy();
-      reject(new Error('Image fetch timeout'));
+      finishReject(new Error('Image fetch timeout'));
     });
   });
 }

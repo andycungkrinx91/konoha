@@ -101,19 +101,26 @@ function checkCoreFiles(record: RecordFn, autoRepair: boolean): void {
 
 function checkMcpConfigJson(record: RecordFn, autoRepair: boolean): void {
   if (fileExists(MCP_CONFIG_PATH)) {
+    let cfg: { mcpServers?: Record<string, unknown> };
     try {
-      const cfg = JSON.parse(fs.readFileSync(MCP_CONFIG_PATH, 'utf-8')) as { mcpServers?: Record<string, unknown> };
-      const servers = cfg.mcpServers || {};
-      if (servers.konoha && servers.aislop) {
-        record('MCP Config (mcp_config.json)', 'HEALTHY', 'konoha and aislop are active');
-      } else if (autoRepair) {
-        (require('./antigravity_manager') as { ensureAntigravitySetup: (opts: { silent: boolean }) => void }).ensureAntigravitySetup({ silent: true });
-        record('MCP Config (mcp_config.json)', 'REPAIRED', 'Registered konoha and aislop in config');
-      } else {
-        record('MCP Config (mcp_config.json)', 'WARNING', 'Some MCP servers not registered');
-      }
+      cfg = JSON.parse(fs.readFileSync(MCP_CONFIG_PATH, 'utf-8')) as { mcpServers?: Record<string, unknown> };
     } catch {
       record('MCP Config (mcp_config.json)', 'FAILED', 'Invalid JSON config');
+      return;
+    }
+    const servers = cfg.mcpServers || {};
+    if (servers.konoha && servers.aislop) {
+      record('MCP Config (mcp_config.json)', 'HEALTHY', 'konoha and aislop are active');
+    } else if (autoRepair) {
+      try {
+        (require('./antigravity_manager') as { ensureAntigravitySetup: (opts: { silent: boolean }) => void }).ensureAntigravitySetup({ silent: true });
+        record('MCP Config (mcp_config.json)', 'REPAIRED', 'Registered konoha and aislop in config');
+      } catch (repairErr) {
+        const msg = repairErr instanceof Error ? repairErr.message : String(repairErr);
+        record('MCP Config (mcp_config.json)', 'FAILED', `Repair failed for mcp_config.json: ${msg}`);
+      }
+    } else {
+      record('MCP Config (mcp_config.json)', 'WARNING', 'Some MCP servers not registered');
     }
   } else if (autoRepair) {
     try {
@@ -233,6 +240,10 @@ function _readDoctorQueryFlag(
 }
 
 function checkSdlcGovernance(record: RecordFn, autoRepair: boolean): void {
+  if (!autoRepair && !fileExists(DB_PATH)) {
+    record('SDLC Governance', 'WARNING', 'Database file missing; skipped SDLC inspection (run konoha doctor --fix to initialize)');
+    return;
+  }
   try {
     const dbModule = require('./db') as {
       getConnection: (dbPath: string) => {
@@ -241,11 +252,17 @@ function checkSdlcGovernance(record: RecordFn, autoRepair: boolean): void {
       };
       setupSchema: (conn: unknown) => void;
     };
-    const conn = dbModule.getConnection(DB_PATH);
+    const SqliteDriver = require('./sqlite_driver') as new (p: string, o?: { readonly?: boolean; fileMustExist?: boolean }) => {
+      prepare: (sql: string) => { get: () => Record<string, unknown> | undefined };
+      close: () => void;
+    };
+    const conn = autoRepair
+      ? dbModule.getConnection(DB_PATH)
+      : new SqliteDriver(DB_PATH, { readonly: true, fileMustExist: true });
     try {
-      dbModule.setupSchema(conn);
-      const enabledBridges = conn.prepare('SELECT count(*) as count FROM bridges WHERE enabled = 1').get();
-      const bridgeCount = enabledBridges ? Number(enabledBridges.count) : 0;
+      if (autoRepair) dbModule.setupSchema(conn);
+      const enabledBridges = _readDoctorQueryFlag(conn, 'SELECT count(*) as count FROM bridges WHERE enabled = 1', 'doctor:bridges_query');
+      const bridgeCount = enabledBridges ? Number(enabledBridges.count || 0) : 0;
       if (bridgeCount < 2) {
         record('Cross-Provider Review Setup', 'INFO', `${bridgeCount} bridge(s) enabled. Cross-provider review falls back to same-provider if configured.`);
       } else {

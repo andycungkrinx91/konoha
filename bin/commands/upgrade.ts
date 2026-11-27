@@ -267,8 +267,9 @@ interface InstallAttempt {
 
 function tryInstallCandidate(pm: PmCandidate, args: string[], spawnOptions: Record<string, unknown>, isWin = false): InstallAttempt {
   try {
+    const quotedArgs = args.map((a) => `"${String(a).replace(/"/g, '\\"')}"`).join(' ');
     const res = isWin
-      ? spawnSync(`"${pm.cmd}" ${args.join(' ')}`, { stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, shell: true, windowsHide: true })
+      ? spawnSync(`"${pm.cmd}" ${quotedArgs}`, { stdio: spawnOptions.stdio, timeout: spawnOptions.timeout, shell: true, windowsHide: true })
       : spawnSync(pm.cmd, args, spawnOptions);
     if (res.status === 0) return { success: true };
     const raw = `${res.stderr || ''}${res.stdout || ''}`;
@@ -351,7 +352,12 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
       const out = ((res.stdout || '') + '').trim().split(/\r?\n/).filter(Boolean).pop();
       // A root that never contained konoha-mcp (a stale store path, a pnpm home
       // with no install) is not the installation; check the package is there.
-      if (out && expandGlobalPackageRoots([out]).some((r: string) => fileExists(path.join(r, 'konoha-mcp', 'package.json')))) {
+      if (
+        out &&
+        expandGlobalPackageRoots([out]).some((r: string) =>
+          fileExists(path.join(r, 'konoha-mcp', 'package.json')) || fileExists(path.join(r, 'konoha', 'package.json'))
+        )
+      ) {
         roots.add(out);
       }
     } catch { /* best-effort */ }
@@ -514,7 +520,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
     await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot);
-    deployOptionalRtkAndRepairShims(pbar, rtk, globalPkgRoot, { aislop });
+    deployOptionalRtkAndRepairShims(pbar, rtk, globalPkgRoot, { aislop, injectConfigs });
     pbar.logStep(`Web UI bundle is ready; run "konoha ui start" to serve it on port ${UI_PORT}`);
 
     const installed = readInstalledVersion(globalPkgRoot);
@@ -534,6 +540,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
       error('  Run "konoha --version" to confirm. If it still reports the previous');
       error(`  version, re-run "konoha upgrade --yes" or install directly:`);
       error(`    npm install -g konoha-mcp@${cleanTarget}`);
+      delete process.env.KONOHA_UPGRADE_SOURCE_ROOT;
       process.exit(1);
     }
 
@@ -549,6 +556,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
       error('  Recovery:');
       error(`    npm install -g konoha-mcp@${cleanTarget}`);
       error('    konoha upgrade --yes');
+      delete process.env.KONOHA_UPGRADE_SOURCE_ROOT;
       process.exit(1);
     }
 

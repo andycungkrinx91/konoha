@@ -18,10 +18,10 @@ function getDistDir(): string {
   const resolved = deployUtils.resolveWebUiDir();
   if (resolved) {
     const candidateDist = path.join(resolved, 'dist');
-    if (fs.existsSync(candidateDist)) return candidateDist;
+    if (fs.existsSync(candidateDist)) return path.resolve(candidateDist);
   }
   const localDist = path.join(WEB_UI_DIR, 'dist');
-  return localDist;
+  return path.resolve(localDist);
 }
 
 const MIME_TYPES: Record<string, string> = {
@@ -78,7 +78,7 @@ function serveAssetFile(res: http.ServerResponse, pathname: string): boolean {
 }
 
 function serveDistFile(res: http.ServerResponse, pathname: string, port: number): unknown {
-  const distDir = path.resolve(getDistDir());
+  const distDir = getDistDir();
   const relPath = (pathname === '/' ? 'index.html' : pathname).replace(/^\/+/, '');
   let filePath = path.resolve(distDir, relPath);
   if ((!filePath.startsWith(distDir + path.sep) && filePath !== path.join(distDir, 'index.html')) || !_isRegularFileSafe(filePath)) {

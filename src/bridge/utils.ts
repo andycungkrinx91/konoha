@@ -223,20 +223,66 @@ function sendJson(res: JsonResponseLike, code: number, payload: unknown): void {
   res.end(body);
 }
 
-function readBody(req: ReadableRequestLike, maxBytes = 200 * 1024 * 1024): Promise<string> {
+function readBody(req: ReadableRequestLike, maxBytes = 32 * 1024 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let totalBytes = 0;
-    req.on('data', (c: Buffer) => {
-      totalBytes += c.length;
+    let settled = false;
+    const reqAny = req as ReadableRequestLike & {
+      on(event: string, listener: (...args: unknown[]) => void): unknown;
+      removeListener?(event: string, listener: (...args: unknown[]) => void): unknown;
+    };
+
+    const cleanup = (): void => {
+      if (typeof reqAny.removeListener === 'function') {
+        reqAny.removeListener('data', onData as (...args: unknown[]) => void);
+        reqAny.removeListener('end', onEnd);
+        reqAny.removeListener('error', settleReject as (...args: unknown[]) => void);
+        reqAny.removeListener('aborted', onAbort);
+        reqAny.removeListener('close', onAbort);
+      }
+    };
+
+    const settleResolve = (value: string): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      resolve(value);
+    };
+
+    const settleReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      reject(err);
+    };
+
+    const onData = (c: Buffer | string): void => {
+      if (settled) return;
+      const buf = Buffer.isBuffer(c) ? c : Buffer.from(c);
+      totalBytes += buf.length;
       if (totalBytes > maxBytes) {
-        req.destroy(new Error(`Request body exceeds ${maxBytes} bytes`));
+        const limitErr = Object.assign(
+          new Error(`Request body exceeds ${maxBytes} bytes`),
+          { statusCode: 413 }
+        );
+        req.destroy(limitErr);
+        settleReject(limitErr);
         return;
       }
-      chunks.push(c);
-    });
-    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
-    req.on('error', reject);
+      chunks.push(buf);
+    };
+
+    const onEnd = (): void => settleResolve(Buffer.concat(chunks).toString('utf8'));
+    const onAbort = (): void => settleReject(new Error('Client request aborted'));
+
+    req.on('data', onData as (chunk: Buffer) => void);
+    req.on('end', onEnd);
+    req.on('error', settleReject);
+    if (typeof reqAny.on === 'function') {
+      reqAny.on('aborted', onAbort);
+      reqAny.on('close', onAbort);
+    }
   });
 }
 

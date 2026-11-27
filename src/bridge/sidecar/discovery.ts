@@ -441,7 +441,10 @@ async function _discoverSidecarOnce(ctx: SidecarDiscoveryContext): Promise<Sidec
     const extPortVal = extPortMatch ? parseInt(extPortMatch[1], 10) : null;
     if (!extPortVal && actualPorts.length === 0) {
       log(ctx, `⚠️ Could not find sidecar listening port (PID=${pid}, cmdLine=${commandLine.length} chars)`);
-      log(ctx, `⚠️ CommandLine: ${commandLine.substring(0, 300)}`);
+      const redactedCmd = commandLine
+        .replace(/(--(?:extension_server_)?csrf_token[=\s]+)\S+/gi, '$1[REDACTED]')
+        .replace(/(--(?:api[-_]?key|token|secret)[=\s]+)\S+/gi, '$1[REDACTED]');
+      log(ctx, `⚠️ CommandLine: ${redactedCmd.substring(0, 300)}`);
       return null;
     }
 

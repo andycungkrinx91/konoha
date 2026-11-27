@@ -17,35 +17,57 @@ const SALT = 'konoha-vault-salt-v1';
 const PREFIX = 'enc:v1:';
 
 let cachedKey: Buffer | null = null;
+let cachedKeyScope: string | null = null;
+const MEMORY_VAULT_KEY_DIR = path.join(os.tmpdir(), `konoha-vault-mem-${process.pid}`);
+
+function _resolveRawDbPath(): string {
+  const dbModule = require('./db') as { DB_PATH?: string };
+  return dbModule.DB_PATH || path.join(os.homedir(), '.konoha', 'konoha.db');
+}
+
+function _isMemoryDbPath(dbPath: string): boolean {
+  return dbPath === ':memory:' || dbPath.startsWith('file::memory:');
+}
 
 function getKeyFilePath(): string {
-  const dbModule = require('./db') as { DB_PATH?: string };
-  const dbDir = path.dirname(dbModule.DB_PATH || path.join(os.homedir(), '.konoha', 'konoha.db'));
-  return path.join(dbDir, '.vault_key');
+  const rawDbPath = _resolveRawDbPath();
+  if (_isMemoryDbPath(rawDbPath)) {
+    return path.join(MEMORY_VAULT_KEY_DIR, '.vault_key');
+  }
+  return path.join(path.dirname(rawDbPath), '.vault_key');
+}
+
+function _readValidatedKeyFile(keyFilePath: string): Buffer {
+  let raw: string;
+  try {
+    raw = fs.readFileSync(keyFilePath, 'utf8').trim();
+  } catch (err) {
+    throw new Error(`Crypto vault key unavailable: failed to read ${keyFilePath}: ${err instanceof Error ? err.message : String(err)}`);
+  }
+  if (!/^[0-9a-fA-F]{64}$/.test(raw)) {
+    throw new Error(`Crypto vault key unavailable or corrupted: invalid key format in ${keyFilePath}`);
+  }
+  return Buffer.from(raw, 'hex');
 }
 
 function getVaultKey(): Buffer {
-  if (cachedKey) {
-    return cachedKey;
-  }
-
-  if (process.env.KONOHA_MASTER_KEY) {
-    cachedKey = crypto.scryptSync(process.env.KONOHA_MASTER_KEY, SALT, KEY_LENGTH, { N: 16384, r: 8, p: 1 });
-    return cachedKey;
-  }
-
+  const masterKey = process.env.KONOHA_MASTER_KEY || '';
   const keyFilePath = getKeyFilePath();
+  const scopeKey = masterKey ? `master:${masterKey}` : `file:${keyFilePath}`;
+
+  if (cachedKey && cachedKeyScope === scopeKey) {
+    return cachedKey;
+  }
+
+  if (masterKey) {
+    cachedKey = crypto.scryptSync(masterKey, SALT, KEY_LENGTH, { N: 16384, r: 8, p: 1 });
+    cachedKeyScope = scopeKey;
+    return cachedKey;
+  }
+
   if (fs.existsSync(keyFilePath)) {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(keyFilePath, 'utf8').trim();
-    } catch (err) {
-      throw new Error(`Crypto vault key unavailable: failed to read ${keyFilePath}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-    if (!/^[0-9a-fA-F]{64}$/.test(raw)) {
-      throw new Error(`Crypto vault key unavailable or corrupted: invalid key format in ${keyFilePath}`);
-    }
-    cachedKey = Buffer.from(raw, 'hex');
+    cachedKey = _readValidatedKeyFile(keyFilePath);
+    cachedKeyScope = scopeKey;
     return cachedKey;
   }
 
@@ -55,9 +77,19 @@ function getVaultKey(): Buffer {
       fs.mkdirSync(dir, { recursive: true });
     }
     const newKey = crypto.randomBytes(KEY_LENGTH);
-    fs.writeFileSync(keyFilePath, newKey.toString('hex') + '\n', { mode: 0o600 });
-    cachedKey = newKey;
-    return cachedKey;
+    try {
+      fs.writeFileSync(keyFilePath, newKey.toString('hex') + '\n', { flag: 'wx', mode: 0o600 });
+      cachedKey = newKey;
+      cachedKeyScope = scopeKey;
+      return cachedKey;
+    } catch (writeErr) {
+      if ((writeErr as NodeJS.ErrnoException)?.code === 'EEXIST') {
+        cachedKey = _readValidatedKeyFile(keyFilePath);
+        cachedKeyScope = scopeKey;
+        return cachedKey;
+      }
+      throw writeErr;
+    }
   } catch (err) {
     throw new Error(`Crypto vault key unavailable: failed to initialize ${keyFilePath}: ${err instanceof Error ? err.message : String(err)}`);
   }
@@ -65,6 +97,7 @@ function getVaultKey(): Buffer {
 
 function resetVaultKeyCache(): void {
   cachedKey = null;
+  cachedKeyScope = null;
 }
 
 function isEncrypted(value: unknown): boolean {

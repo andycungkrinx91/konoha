@@ -64,7 +64,12 @@
     themeTransitionDuration: 1.0,
     elapsed: 0,
     phase: 'CHARGING',
+    lastReportedPhase: null as string | null,
     phaseDuration: 8.0,
+    options: {
+      autoLoop: true,
+      onPhaseChange: null as ((phase: string) => void) | null
+    },
     reducedMotion: false,
     camera: new THREE.PerspectiveCamera(42, 1, 0.1, 100),
     resetParticle(i: number, initial = false) {

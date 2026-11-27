@@ -115,24 +115,91 @@ function detect_active_client_from_env(): string {
   }
 }
 
-let _savingsLogger: { log: (tool: string, query: string, bytes: number, client: string, baseline: number) => void } | null = null;
-function getSavingsLogger(): { log: (tool: string, query: string, bytes: number, client: string, baseline: number) => void } {
+let _savingsLogger: { log: (tool: string, query: string, bytes: number, opts: unknown, baseline: number) => void } | null = null;
+function getSavingsLogger(): { log: (tool: string, query: string, bytes: number, opts: unknown, baseline: number) => void } {
   if (!_savingsLogger) {
     _savingsLogger = require('./tools_savings_logger') as {
-      log: (tool: string, query: string, bytes: number, client: string, baseline: number) => void;
+      log: (tool: string, query: string, bytes: number, opts: unknown, baseline: number) => void;
     };
   }
   return _savingsLogger;
 }
 
-function logToolCallSavings(toolName: string, args: Record<string, unknown>, returnedBytes: number): void {
+let _lastSessionTouchMs = 0;
+
+function resolveCallAgent(toolName: string, args: Record<string, unknown>): string {
+  const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+  const { isCanonicalAgent, normalizeAgentName } = require('./canonical_agents') as typeof import('./canonical_agents');
+  const clientDetection = require('./mcp/client_detection') as typeof import('./mcp/client_detection');
+
+  const explicitArg = args.agent || args.agent_name;
+  if (typeof explicitArg === 'string' && !liveActivity.isUnattributedAgent(explicitArg)) {
+    const normExplicit = normalizeAgentName(explicitArg);
+    if (isCanonicalAgent(normExplicit)) {
+      if (!liveActivity.getSessionAgentOverride()) liveActivity.setSessionAgentOverride(normExplicit);
+      return normExplicit;
+    }
+  }
+
+  const normTool = String(toolName || '').trim().toLowerCase();
+  if (['find_skill', 'get_skill', 'use_skills', 'get_soul', 'report_from_agent'].includes(normTool)) {
+    const skillHint = liveActivity.inferSessionOwnerHint(normTool, args);
+    if (skillHint && !liveActivity.getSessionAgentOverride()) {
+      liveActivity.setSessionAgentOverride(skillHint);
+    }
+  }
+
+  const delegationTargets = new Set([
+    'sannin', 'kage', 'genin', 'chunin', 'jonin', 'anbu', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin'
+  ]);
+  if (delegationTargets.has(normTool)) {
+    return normalizeAgentName(normTool);
+  }
+
+  const detected = clientDetection.detectActiveAgent();
+  if (detected && !liveActivity.isUnattributedAgent(detected)) {
+    return normalizeAgentName(detected);
+  }
+
+  return liveActivity.inferAgentFromTool(toolName, args, 'sannin');
+}
+
+function touchActiveSessionHeartbeat(client: string): void {
+  const now = Date.now();
+  if (now - _lastSessionTouchMs < 5000) return;
+  _lastSessionTouchMs = now;
   try {
+    const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
+    const sessionId = (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : null)
+      || resolveSessionIdForClient(client);
+    const dbMod = require('./db') as typeof import('./db');
+    const conn = dbMod.getConnection();
+    try {
+      conn.prepare("UPDATE active_sessions SET last_active_at = datetime('now') WHERE session_id = ?").run(sessionId);
+    } finally {
+      conn.close();
+    }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'file_tools_mcp:touch_session');
+  }
+}
+
+function logToolCallSavings(
+  toolName: string,
+  args: Record<string, unknown>,
+  returnedBytes: number,
+  agent?: string
+): void {
+  try {
+    const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+    if (liveActivity.isSelfLoggingTool(toolName)) return;
     const queryStr = JSON.stringify(args || {}).slice(0, 500);
     const baselineBytes = getBaselineBytesForTool(toolName, args || {});
     const client = activeClient || detect_active_client_from_env() || '';
-    getSavingsLogger().log(toolName, queryStr, returnedBytes, client, baselineBytes);
-  } catch (_) {
-    /* router must never break because the logger hiccupped */
+    const resolvedAgent = agent || resolveCallAgent(toolName, args || {});
+    getSavingsLogger().log(toolName, queryStr, returnedBytes, { client, agent: resolvedAgent }, baselineBytes);
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'file_tools_mcp:log_savings');
   }
 }
 
@@ -237,15 +304,20 @@ function recordActiveSession(client: string, root: string | null): void {
       };
     };
     const conn = db.getConnection();
-    conn.prepare(`
-      INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, last_active_at)
-      VALUES (?, ?, ?, ?, datetime('now'))
-      ON CONFLICT(client, workspace_root, session_id) DO UPDATE SET
-        last_active_at = excluded.last_active_at,
-        project_hash = COALESCE(excluded.project_hash, active_sessions.project_hash)
-    `).run(client || 'unknown', effectiveRoot, sessId, pHash);
-    conn.close();
-  } catch (_) { /* best-effort */ }
+    try {
+      conn.prepare(`
+        INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, last_active_at)
+        VALUES (?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(client, workspace_root, session_id) DO UPDATE SET
+          last_active_at = excluded.last_active_at,
+          project_hash = COALESCE(excluded.project_hash, active_sessions.project_hash)
+      `).run(client || 'unknown', effectiveRoot, sessId, pHash);
+    } finally {
+      conn.close();
+    }
+  } catch (err) {
+    require('./swallowed_error').swallow(err, 'file_tools_mcp:record_active_session');
+  }
 }
 
 function handleInitialize(id: unknown, params: Record<string, unknown>): Record<string, unknown> {
@@ -300,8 +372,9 @@ function parseToolArguments(toolName: string, rawArgs: unknown): { args: Record<
 
 function _toolErrorFlag(text: string): boolean {
   try {
-    const parsed = JSON.parse(text) as { error?: unknown } | null;
-    return Boolean(parsed && typeof parsed === 'object' && parsed.error !== undefined);
+    const parsed = JSON.parse(text) as { error?: unknown; status?: unknown; ok?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object') return false;
+    return Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false;
   } catch (_) {
     return false;
   }
@@ -339,16 +412,31 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
 
   process.stderr.write(`[mcp ${SERVER_NAME}] tool_call: ${toolName}(${JSON.stringify(args)})\n`);
 
+  const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+  const client = activeClient || detect_active_client_from_env() || 'antigravity';
+  const resolvedAgent = resolveCallAgent(toolName, args);
+  touchActiveSessionHeartbeat(client);
+  const liveToken = liveActivity.beginLiveToolExecution({
+    agent: resolvedAgent,
+    client,
+    sessionId: resolveSessionIdForClient(client),
+    workspaceRoot: router.getWorkspaceRoot(),
+    tool: toolName,
+    source: 'mcp_stdio'
+  });
+
   let outcome: { text: string; isError?: boolean };
   try {
     outcome = await _dispatchToolText(toolName, args);
   } catch (err) {
     outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
+  } finally {
+    liveActivity.endLiveToolExecution(liveToken, true);
   }
   const { text } = outcome;
   const isError = outcome.isError;
   const retBytes = Buffer.byteLength(text, 'utf8');
-  logToolCallSavings(toolName, args, retBytes);
+  logToolCallSavings(toolName, args, retBytes, resolvedAgent);
   return {
     jsonrpc: '2.0',
     id,
@@ -408,14 +496,36 @@ function setupStdioMcpListener(handles: DaemonHandles): void {
     onIdleClose: () => process.exit(0)
   });
 
+  const clearOwnLiveHeartbeats = (): void => {
+    try {
+      (require('./live_activity_state') as typeof import('./live_activity_state')).clearLiveAgentPid(process.pid);
+    } catch (err) {
+      require('./swallowed_error').swallow(err, 'file_tools_mcp:clear_live_pid');
+    }
+  };
+
+  process.once('exit', clearOwnLiveHeartbeats);
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    const onSignal = (): void => {
+      clearOwnLiveHeartbeats();
+      process.kill(process.pid, sig);
+    };
+    process.once(sig, onSignal);
+  }
+
   rl.on('close', () => {
+    clearOwnLiveHeartbeats();
     orphanGuard.stop();
     if (handles.pollInterval) clearInterval(handles.pollInterval);
     if (handles.watcher) handles.watcher.close();
     try {
       const { stopGateway } = require('./bridge/gateway') as { stopGateway: () => Promise<void> };
-      stopGateway().catch(() => {});
-    } catch (_) { /* best-effort */ }
+      stopGateway().catch((err: unknown) => {
+        require('./swallowed_error').swallow(err, 'file_tools_mcp:stop_gateway');
+      });
+    } catch (err) {
+      require('./swallowed_error').swallow(err, 'file_tools_mcp:stop_gateway_require');
+    }
     scheduler.markClosing();
   });
 
@@ -435,7 +545,8 @@ function main(): void {
   }
 
   process.on('uncaughtException', (err: Error) => {
-    process.stderr.write(`[mcp ${SERVER_NAME}] uncaughtException: ${err.message}\n`);
+    process.stderr.write(`[mcp ${SERVER_NAME}] uncaughtException: ${err.stack || err.message}\n`);
+    process.exit(1);
   });
 }
 

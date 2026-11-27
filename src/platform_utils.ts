@@ -101,9 +101,13 @@ function normalizePath(p: unknown): unknown {
 }
 
 function _removeExistingLink(linkPath: string): void {
-  if (!fs.existsSync(linkPath)) return;
+  let stat: fs.Stats;
   try {
-    const stat = fs.lstatSync(linkPath);
+    stat = fs.lstatSync(linkPath);
+  } catch {
+    return;
+  }
+  try {
     if (stat.isSymbolicLink() || stat.isDirectory()) {
       fs.rmSync(linkPath, { recursive: true, force: true });
     } else {
@@ -343,7 +347,7 @@ function getRtkCommand(): string | null {
     : [
         path.join(home, '.local', 'bin', 'rtk'),
         path.join(home, '.cargo', 'bin', 'rtk'),
-        '/usr/local/bin',
+        '/usr/local/bin/rtk',
         '/usr/bin/rtk',
         '/opt/homebrew/bin/rtk'
       ];
@@ -420,13 +424,6 @@ function _getPidsOnPortUnix(port: number, pids: Set<number>): void {
       _parseNumericPids(out, pids);
     } catch { /* intentional best-effort fallback */ }
   }
-
-  if (pids.size === 0) {
-    try {
-      const out = execSync('pgrep -f "file_tools_mcp.js"', { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-      _parseNumericPids(out, pids);
-    } catch { /* intentional best-effort fallback */ }
-  }
 }
 
 function getPidsOnPort(port: number): number[] {
@@ -469,9 +466,6 @@ async function killProcessOnPort(port: number): Promise<boolean> {
     for (const pid of remainingPids) {
       _killSinglePid(pid, 'SIGKILL');
     }
-    try {
-      execSync('pkill -9 -f "file_tools_mcp.js"', { stdio: 'ignore' });
-    } catch { /* intentional best-effort fallback */ }
 
     await new Promise((r) => setTimeout(r, 200));
     return !(await checkPortActive(port));

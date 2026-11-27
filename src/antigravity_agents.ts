@@ -225,7 +225,8 @@ function removeAntigravityAgents(options: { home?: string } = {}): void {
   const official = canonicalAgents.getDeployableAgentNames() as string[];
   const dirs = [
     path.join(home, '.gemini', 'antigravity-cli', 'agents'),
-    path.join(home, '.gemini', 'antigravity-ide', 'agents')
+    path.join(home, '.gemini', 'antigravity-ide', 'agents'),
+    path.join(home, '.gemini', 'config', 'agents')
   ];
 
   for (const baseDir of dirs) {

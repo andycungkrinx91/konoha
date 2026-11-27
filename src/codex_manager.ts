@@ -176,7 +176,7 @@ function writeCodexConfig(content: string, options: CodexOptions = {}): void {
     backupMgr.recordOwnership(configPath, {
       client: 'codex',
       scope: 'global',
-      ownedSections: ['[mcp_servers.konoha]', '[mcp_servers.aislop]', '[mcp_servers.semble]']
+      ownedSections: ['mcp_servers.konoha', 'mcp_servers.aislop', 'mcp_servers.semble']
     }, options);
   } catch (_) { /* best-effort */ }
 }
@@ -355,7 +355,7 @@ function _buildCodexAgentApprovalKeys(): string {
 }
 
 function _escapeTomlBasicMultiline(text: string): string {
-  return String(text || '').replace(/"""/g, '\\"\\"\\"');
+  return String(text || '').replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"');
 }
 
 function generateCodexSubagentToml(agent: CodexAgentInput): string {

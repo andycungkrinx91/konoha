@@ -39,11 +39,11 @@ function assertExactCaseRequires(): void {
   const fs = require('fs');
   const dir = path.join(__dirname, 'nodes');
   const onDisk = new Set(fs.readdirSync(dir));
-  const source = fs.readFileSync(path.join(__dirname, 'index.js'), 'utf8');
+  const source = fs.readFileSync(__filename, 'utf8');
   const withoutComments = source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
   const missing: string[] = [];
   for (const match of withoutComments.matchAll(/require\('\.\/nodes\/([A-Za-z0-9_-]+)'\)/g)) {
-    if (!onDisk.has(`${match[1]}.js`)) missing.push(match[1]);
+    if (!onDisk.has(`${match[1]}.js`) && !onDisk.has(`${match[1]}.ts`)) missing.push(match[1]);
   }
   if (missing.length > 0) {
     throw new Error(`langgraph node modules missing (case/existence mismatch): ${missing.join(', ')}`);
@@ -166,13 +166,20 @@ function createGraphBuilder(): any {
   return workflow;
 }
 
-let defaultSaver: unknown = null;
+let defaultSaver: { db?: { close?: () => void } } | null = null;
+let defaultSaverDbPath: string | null = null;
 
 function getDefaultCheckpointer(): unknown {
-  if (!defaultSaver) {
+  const dbModule = require('../../db') as { DB_PATH?: string };
+  const currentDbPath = String(dbModule.DB_PATH || '');
+  if (!defaultSaver || (defaultSaverDbPath !== null && defaultSaverDbPath !== currentDbPath)) {
+    if (defaultSaver && defaultSaver.db && typeof defaultSaver.db.close === 'function') {
+      try { defaultSaver.db.close(); } catch (_) { /* best-effort close stale handle */ }
+    }
     try {
       const db = getDb();
       defaultSaver = new KonohaCheckpointSaver(db);
+      defaultSaverDbPath = currentDbPath;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       process.stderr.write(`[langgraph] Failed to initialize SQLite checkpointer: ${msg}\n`);

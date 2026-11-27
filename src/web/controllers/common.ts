@@ -7,7 +7,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import configAccess = require('../../config_access');
 import { discoverClientModels, type DiscoveredModel } from '../../client_model_discovery';
-import { BodyParseError, sendSafeError, resolveSdlcProjectPath, PRIVATE_TARGET_PATTERNS, allowsPrivateBridgeTargets } from './safety';
+import { validateSafeHttpUrl, createSsrfSafeLookup, isLoopbackHost } from '../../network_guard';
+import { BodyParseError, sendSafeError, resolveSdlcProjectPath, allowsPrivateBridgeTargets } from './safety';
 
 interface PathsLib {
   SKILLS_DB_DIR: string;
@@ -26,10 +27,6 @@ export type BridgeUrlValidation =
 const { SKILLS_DB_DIR } = configAccess.loadBinLib<PathsLib>('paths');
 
 const MAX_BODY_BYTES = 1024 * 1024; // 1 MiB body size cap
-
-function errMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 function sendJson(res: ServerResponse, statusCode: number, data: unknown): true {
   res.writeHead(statusCode, {
@@ -201,7 +198,13 @@ function getClientSessionId(req: IncomingMessage | null | undefined): string | n
   if (!req || !req.headers) return null;
   const cookieHeader = req.headers.cookie || '';
   const match = cookieHeader.match(/konoha_session=([^;]+)/);
-  if (match) return decodeURIComponent(match[1].trim());
+  if (match) {
+    try {
+      return decodeURIComponent(match[1].trim());
+    } catch {
+      return null;
+    }
+  }
   const authHeader = req.headers.authorization;
   if (authHeader && authHeader.startsWith('Bearer ')) {
     return authHeader.slice(7).trim();
@@ -238,54 +241,11 @@ function spawnGatewayDaemon(): ChildProcess {
   return child;
 }
 
-const BLOCKED_HOST_PATTERNS: readonly RegExp[] = [
-  /^169\.254\./,
-  /^metadata\.google\.internal$/i,
-  /^instance-data$/i,
-  /^100\.100\.100\.200$/,
-  /^fd00:/i,
-  /^fe80:/i,
-  /^::ffff:169\.254\./i
-];
-
 function validateBridgeTargetUrl(urlString: unknown): BridgeUrlValidation {
-  if (typeof urlString !== 'string' || !urlString.trim()) {
-    return { ok: false, reason: 'Empty or missing target URL' };
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(urlString.trim());
-  } catch (err) {
-    return { ok: false, reason: `Malformed URL: ${errMessage(err)}` };
-  }
-
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { ok: false, reason: `Disallowed protocol scheme "${parsed.protocol}"` };
-  }
-
-  const hostname = parsed.hostname.toLowerCase();
-  for (const pattern of BLOCKED_HOST_PATTERNS) {
-    if (pattern.test(hostname)) {
-      return { ok: false, reason: `Target host "${hostname}" blocked by SSRF protection policy` };
-    }
-  }
-  if (!allowsPrivateBridgeTargets()) {
-    for (const pattern of PRIVATE_TARGET_PATTERNS) {
-      if (pattern.test(hostname)) {
-        return {
-          ok: false,
-          reason: `Target host "${hostname}" is a loopback or private address; set KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS=1 to permit local routers`
-        };
-      }
-    }
-  }
-
-  const port = parsed.port ? parseInt(parsed.port, 10) : (parsed.protocol === 'https:' ? 443 : 80);
-  if (port < 80 || (port > 80 && port < 1024 && port !== 443)) {
-    return { ok: false, reason: `Target port ${port} is a restricted system port` };
-  }
-
-  return { ok: true, parsed };
+  return validateSafeHttpUrl(urlString, {
+    allowPrivate: allowsPrivateBridgeTargets(),
+    blockLocalHostnames: !allowsPrivateBridgeTargets()
+  });
 }
 
 function resolveTokenValidator(sessionToken: string | ((candidate: string) => boolean)): (candidate: string) => boolean {
@@ -342,6 +302,9 @@ export {
   isBrowserClient,
   spawnGatewayDaemon,
   validateBridgeTargetUrl,
+  createSsrfSafeLookup,
+  isLoopbackHost,
+  allowsPrivateBridgeTargets,
   isAuthorizedRequest,
   discoverClientModels
 };

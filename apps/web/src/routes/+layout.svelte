@@ -319,21 +319,25 @@
                       {/if}
                     </button>
                   {:else}
-                    {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/')}
+                    {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/') || (item.path === '/yamanaka' && page.url.pathname.startsWith('/yamanaka'))}
                     <a
                       href={item.path}
                       onclick={closeMobileSidebar}
+                      data-testid="nav-item-{item.id}"
                       class="nav-depth gradient-sidemenu-item flex items-center justify-between px-3 py-2 text-[12.5px] font-semibold {isActive ? 'gradient-sidemenu-active' : ''}"
                       style="{isActive ? '' : 'color: var(--am-ink-2);'}"
                     >
                       <div class="flex items-center gap-2.5 min-w-0">
-                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.iconSvg} />
                         </svg>
                         <span class="truncate">{item.label}</span>
                       </div>
                       {#if item.badge}
-                        <span class="px-2 py-0.5 rounded-full text-[9.5px] font-mono shrink-0 {isActive ? 'active-sidemenu-neon-badge' : 'badge-status badge-status-success border'}">{item.badge}</span>
+                        <span
+                          data-testid="nav-badge-{item.id}"
+                          class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 {isActive ? 'active-sidemenu-neon-badge' : item.badgeTone === 'beta' ? 'badge-status badge-status-warning border' : 'badge-status badge-status-success border'}"
+                        >{item.badge}</span>
                       {/if}
                     </a>
                   {/if}
