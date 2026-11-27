@@ -23,7 +23,7 @@ tags:
 ## Hard Invariants
 1. **Framework Styling & Icon Policy (`src/mcp/build_spec_common.js`)**:
    - **Next.js**: Custom-themed Tailwind v4 + custom `components/primitives` (no stock scales or shadcn `components/ui` shapes).
-   - **SvelteKit**: Scoped `<style>` + one global CSS variables sheet (never install `tailwindcss`, `shadcn-svelte`, or Skeleton).
+   - **SvelteKit**: Tailwind CSS v4 (`@tailwindcss/vite` + custom `@theme` tokens) and/or scoped `<style>` + global CSS variables sheet (avoid stock unstyled defaults; keep `apps/web/package.json` `dependencies: {}` when building Konoha Web UI).
    - **Nuxt**: Custom Tailwind theme or CSS/SCSS modules (avoid Nuxt UI defaults).
    - **Angular**: Hand-written SCSS (not Tailwind).
    - **Icons**: Phosphor Icons (`@phosphor-icons/*`) or inline SVGs ONLY — never install `lucide-*`.
@@ -45,5 +45,6 @@ Load on demand via `konoha.get_skill("jonin-skill/<ref>")`:
 | Brief-driven design systems, tokens & semantic scales | `jonin-skill/design-system-architect` |
 | All framework, React/Next/Svelte/Nuxt/Angular/Astro/CSS/a11y/mobile refs (38) | `jonin-skill/index-frameworks` |
 | All motion, Framer, SVG, WebGL/GLSL, Spline & 3D game refs (11) | `jonin-skill/index-motion-3d` |
+| 3D floating-island virtual office, spline arcs, HUD & radar minimap | `threlte-3d-virtual-office` |
 
 **Closing Invariant: Every UI deliverable must pass the Anti-Template Gate, `website_ai_detector`, `anti_slop` (100/100), and clean `pnpm` build/lint/check.**
