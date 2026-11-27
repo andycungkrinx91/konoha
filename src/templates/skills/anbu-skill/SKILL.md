@@ -53,5 +53,6 @@ Load on demand via `konoha.get_skill("anbu-skill/<ref>")`:
 | Backend languages, APIs, GraphQL, DB/ORM, auth, payments, CMS (39 refs) | `anbu-skill/index-languages` |
 | DevOps, Docker, K8s/Helm, queues, Prometheus/Grafana, E2E/PWA/Web3 (23 refs) | `anbu-skill/index-infra-qa` |
 | AI/LLM, RAG, prompts, ETL data pipelines, viz, ADHD output (14 refs) | `anbu-skill/index-ai-data` |
+| Concise ADHD-friendly action-first output | `anbu-skill/i-have-adhd` |
 
 **Closing Invariant: Reproduce first, ship a permanent regression test, verify 0 High/Critical CVEs, and escalate all security audits to `@akatsuki`.**

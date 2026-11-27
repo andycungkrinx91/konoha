@@ -46,5 +46,6 @@ Load on demand via `konoha.get_skill("jonin-skill/<ref>")`:
 | All framework, React/Next/Svelte/Nuxt/Angular/Astro/CSS/a11y/mobile refs (38) | `jonin-skill/index-frameworks` |
 | All motion, Framer, SVG, WebGL/GLSL, Spline & 3D game refs (11) | `jonin-skill/index-motion-3d` |
 | 3D floating-island virtual office, spline arcs, HUD & radar minimap | `threlte-3d-virtual-office` |
+| Concise ADHD-friendly action-first output | `jonin-skill/i-have-adhd` |
 
 **Closing Invariant: Every UI deliverable must pass the Anti-Template Gate, `website_ai_detector`, `anti_slop` (100/100), and clean `pnpm` build/lint/check.**

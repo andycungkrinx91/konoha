@@ -327,7 +327,8 @@
 
   {#if lastFrameState?.impactFlash && !compact}
     <div
-      class="pointer-events-none absolute inset-0 z-20 bg-white mix-blend-difference"
+      class="pointer-events-none absolute inset-0 z-20 mix-blend-difference"
+      style="background-color: #ffffff;"
       aria-hidden="true"
     ></div>
   {/if}
@@ -340,7 +341,10 @@
     >
       <div class="max-w-[84%] rounded-[6px] bg-black/80 px-3.5 py-1.5 text-center border border-white/15">
         {#if activeSubtitle.speaker}
-          <span class="block text-[10.5px] font-bold uppercase tracking-wider text-amber-300">
+          <span
+            class="block text-[10.5px] font-bold uppercase tracking-wider"
+            style="color: color-mix(in srgb, var(--theme-warning, #f5c232) 35%, #fef08a);"
+          >
             {activeSubtitle.speaker}
           </span>
         {/if}

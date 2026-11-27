@@ -77,17 +77,21 @@ function resolveRtkRuleTemplate(): string | null {
   return candidates.find((p) => platformUtils.fileExists(p)) || null;
 }
 
-function initRtkHook(silent = true): { ok: boolean; reason?: string; error?: string } {
+function initRtkHook(silent = true, options: { home?: string | null } = {}): { ok: boolean; reason?: string; error?: string } {
   const rtkCmd = platformUtils.getRtkCommand();
   if (!rtkCmd) {
     return { ok: false, reason: 'rtk-not-installed' };
   }
+  const env = options && options.home
+    ? { ...process.env, HOME: options.home, USERPROFILE: options.home }
+    : process.env;
   try {
     const res = childProcess.spawnSync(rtkCmd, ['init', '-g', '--agent', 'claude', '--auto-patch', '--trust-filters'], {
       encoding: 'utf-8',
       timeout: 10000,
       stdio: silent ? 'ignore' : 'inherit',
-      windowsHide: true
+      windowsHide: true,
+      env
     });
     if (res.status === 0) {
       if (!silent) process.stderr.write('  ✓ RTK hook initialized globally for Claude Code\n');

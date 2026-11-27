@@ -338,9 +338,10 @@ test('claude_code: every Class-1 MCP grant in settings is present in the generat
   const res = claudeCode.ensureClaudeCodeSetup({ home, force: true, silent: true, agents: AGENTS });
   assert.ok(res && res.ok, `setup failed: ${res && res.reason}`);
 
-  const settingsPath = common.CLAUDE_SETTINGS;
+  const settingsPath = path.join(home, '.claude', 'settings.json');
   assert.ok(settingsPath.startsWith(TEMP_ROOT),
     `refusing to read settings outside the sandbox: ${settingsPath}`);
+  assert.ok(fs.existsSync(settingsPath), `claude_code setup did not write settings at ${settingsPath}`);
   const artifact = readSettingsArtifact(settingsPath);
   artifacts.claude = { home, ...artifact };
 
@@ -433,9 +434,12 @@ test('negative control: a fake Class-1 grant absent from the subagent makes the 
 test('a PROVEN MCP claim must name a settings file actually read this run', () => {
   for (const row of DECLARED_STATE.filter((c) => c.mcp_grants === PROVEN)) {
     assert.ok(row.artifactPath, `${row.client} claims ${PROVEN} without an artifactPath`);
-    const abs = row.artifactPath.replace(/^~/, SANDBOX_HOME);
+    const recorded = artifacts[row.client];
+    assert.ok(recorded, `${row.client} claims ${PROVEN} but no artifact was recorded`);
+    const abs = row.artifactPath.replace(/^~/, recorded.home || SANDBOX_HOME);
     assert.ok(fs.existsSync(abs), `${row.client} claims ${PROVEN} but ${abs} was never written`);
-    assert.ok(artifacts[row.client], `${row.client} claims ${PROVEN} but no artifact was recorded`);
+    assert.strictEqual(path.resolve(abs), path.resolve(recorded.settingsPath),
+      `${row.client} settingsPath mismatch against declared artifactPath`);
   }
 });
 

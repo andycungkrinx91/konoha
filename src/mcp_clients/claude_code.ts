@@ -371,7 +371,7 @@ function ensureClaudeCodeSetup(options: ClaudeCodeOptions = {}): { ok: boolean; 
   registerClaudeCodeBashGuard(silent, options);
   registerClaudeCodeWorkflowReminder(silent, options);
   deployClaudeCodeRtkRule(silent, options);
-  initRtkHook(silent);
+  initRtkHook(silent, options);
   aislopConfig.ensureClientAislopConfig('claudecode', { home: options.home, konohaHome: options.konohaHome, force, silent });
 
   const agentManager = require('../agent_manager') as AgentManagerLike;

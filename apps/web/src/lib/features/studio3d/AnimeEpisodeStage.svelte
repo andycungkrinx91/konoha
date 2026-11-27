@@ -204,7 +204,8 @@
 
   {#if showImpactFlash && !useCpuCanvas}
     <div
-      class="pointer-events-none absolute inset-0 z-30 bg-white mix-blend-difference"
+      class="pointer-events-none absolute inset-0 z-30 mix-blend-difference"
+      style="background-color: #ffffff;"
       aria-hidden="true"
       data-testid="episode-impact-flash"
     ></div>
@@ -218,7 +219,10 @@
     >
       <div class="max-w-[82%] rounded-[6px] bg-black/75 px-4 py-2 text-center shadow-lg border border-white/15">
         {#if activeSubtitle.speaker}
-          <span class="block text-[11px] font-bold uppercase tracking-wider text-amber-300">
+          <span
+            class="block text-[11px] font-bold uppercase tracking-wider"
+            style="color: color-mix(in srgb, var(--theme-warning, #f5c232) 35%, #fef08a);"
+          >
             {activeSubtitle.speaker}
           </span>
         {/if}

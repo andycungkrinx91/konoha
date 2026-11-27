@@ -401,8 +401,8 @@
             </div>
 
             <div class="flex flex-wrap gap-1.5 text-[10.5px] font-mono" style="color: var(--am-ink-2);">
-              <span class="px-2 py-0.5 rounded bg-black/5 dark:bg-white/5">{panel.sceneType}</span>
-              <span class="px-2 py-0.5 rounded bg-black/5 dark:bg-white/5">vfx: {panel.vfxTheme}</span>
+              <span class="px-2 py-0.5 rounded theme-bg-muted">{panel.sceneType}</span>
+              <span class="px-2 py-0.5 rounded theme-bg-muted">vfx: {panel.vfxTheme}</span>
             </div>
 
             {#if panel.subtitleText}

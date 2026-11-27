@@ -239,6 +239,39 @@ function packageDirsIn(nodeModules) {
  * A package reachable *only* through a link is still inspected: its realpath is
  * evaluated the first time any path reaches it.
  */
+const LICENSE_FILES = ['LICENSE.md', 'LICENSE', 'LICENSE.txt', 'LICENCE.md', 'LICENCE'];
+const COPYLEFT_TEXT_RE = /GNU\s+(?:GENERAL|LESSER|AFFERO)\s+PUBLIC\s+LICENSE|\b(?:GPL|LGPL|AGPL|MPL)-[0-9]/i;
+
+/**
+ * When a package omits `license` in package.json (e.g. `@threejs-kit/instanced-sprite-mesh`),
+ * verify whether a shipped LICENSE file unambiguously matches a permissive header.
+ */
+function inferPermissiveLicenseFromFile(pkgDir) {
+  for (const filename of LICENSE_FILES) {
+    const filePath = path.join(pkgDir, filename);
+    if (!fs.existsSync(filePath)) continue;
+    const text = fs.readFileSync(filePath, 'utf8');
+    if (COPYLEFT_TEXT_RE.test(text)) return null;
+    if (
+      /BSD\s+3-Clause/i.test(text) &&
+      /Redistribution and use in source and binary forms/i.test(text) &&
+      /Neither the name of/i.test(text)
+    ) {
+      return 'BSD-3-CLAUSE';
+    }
+    if (/BSD\s+2-Clause/i.test(text) && /Redistribution and use in source and binary forms/i.test(text)) {
+      return 'BSD-2-CLAUSE';
+    }
+    if (/\bMIT License\b/i.test(text) && /Permission is hereby granted, free of charge/i.test(text)) {
+      return 'MIT';
+    }
+    if (/Apache License,\s*Version 2\.0/i.test(text)) {
+      return 'APACHE-2.0';
+    }
+  }
+  return null;
+}
+
 function scanCopyleftPackages(storeDir) {
   const found = [];
   const seen = new Set();
@@ -252,10 +285,13 @@ function scanCopyleftPackages(storeDir) {
       if (seen.has(identity)) continue;
       seen.add(identity);
       const license = JSON.parse(fs.readFileSync(manifest, 'utf8')).license;
-      // A missing or non-string license is not evidence of permission, so it fails
-      //    the gate the same way an unlisted copyleft expression does.
-      if (typeof license !== 'string' || !license.trim()) found.push({ name, license: null });
-      else if (!isPermissive(license)) found.push({ name, license });
+      if (typeof license === 'string' && license.trim()) {
+        if (!isPermissive(license)) found.push({ name, license });
+        continue;
+      }
+      const inferred = inferPermissiveLicenseFromFile(identity);
+      // A missing manifest license without a verified permissive LICENSE file fails the gate.
+      if (!inferred) found.push({ name, license: null });
     }
   }
   return found;
@@ -331,6 +367,17 @@ assertCopyleftAllowlisted();
       fs.mkdirSync(path.dirname(externalLink), { recursive: true });
       fs.symlinkSync(external, externalLink, 'junction');
 
+      // Package missing package.json#license passes only when LICENSE.md verifies a permissive header.
+      const bsdDir = writePkg(path.join('bsd-no-field@1.0.0', 'node_modules', 'bsd-no-field'), 'bsd-no-field', undefined);
+      fs.writeFileSync(
+        path.join(bsdDir, 'LICENSE.md'),
+        'BSD 3-Clause "New" or "Revised" License\n\nRedistribution and use in source and binary forms, with or without modification, are permitted.\nNeither the name of the copyright holder may be used to endorse.\n',
+        'utf8'
+      );
+      writePkg(path.join('truly-unlicensed@1.0.0', 'node_modules', 'truly-unlicensed'), 'truly-unlicensed', undefined);
+      const gplFileDir = writePkg(path.join('gpl-in-file@1.0.0', 'node_modules', 'gpl-in-file'), 'gpl-in-file', undefined);
+      fs.writeFileSync(path.join(gplFileDir, 'LICENSE.md'), 'GNU GENERAL PUBLIC LICENSE Version 3', 'utf8');
+
       const scanned = scanCopyleftPackages(tmpStore);
       const names = scanned.map((hit) => hit.name);
       assert.deepStrictEqual(
@@ -339,7 +386,10 @@ assertCopyleftAllowlisted();
         'a linked duplicate must be inspected once, not reported twice'
       );
       assert.ok(names.includes('hidden'), 'a package reachable only through a link must still be inspected');
-      console.log('  ok   store walk dedupes linked duplicates and keeps link-only packages');
+      assert.ok(!names.includes('bsd-no-field'), 'a package with verified BSD-3-Clause LICENSE.md must pass');
+      assert.ok(names.includes('truly-unlicensed'), 'a package with neither license field nor LICENSE file must fail');
+      assert.ok(names.includes('gpl-in-file'), 'a package with GPL in LICENSE.md must still fail');
+      console.log('  ok   store walk dedupes linked duplicates, keeps link-only packages, and verifies LICENSE.md fallback');
     } finally {
       // Unlink the junctions before the recursive delete: a junction resolves to
       // a directory outside the temp store, and removing the tree must never

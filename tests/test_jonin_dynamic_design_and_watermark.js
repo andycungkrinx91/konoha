@@ -20,13 +20,23 @@ async function runTests() {
 
   const layoutPath = path.join(__dirname, '..', 'apps', 'web', 'src', 'routes', '+layout.svelte');
   const layoutContent = fs.readFileSync(layoutPath, 'utf8');
+  const navConfigPath = path.join(__dirname, '..', 'apps', 'web', 'src', 'lib', 'shared', 'ui', 'navConfig.ts');
+  const navConfigContent = fs.readFileSync(navConfigPath, 'utf8');
   assert.ok(
-    layoutContent.includes('const SHOW_3D_STUDIO_MENU = false;'),
-    '+layout.svelte must gate 3D Studio behind SHOW_3D_STUDIO_MENU = false'
+    layoutContent.includes('getNavSections()') && layoutContent.includes("pathname.startsWith('/3d/')"),
+    '+layout.svelte must render navigation sections from navConfig.ts with /3d/ route matching'
+  );
+  assert.ok(
+    navConfigContent.includes("id: 'yamanaka-studio'") &&
+      navConfigContent.includes("path: '/yamanaka'") &&
+      navConfigContent.includes("path: '/3d/maker'") &&
+      navConfigContent.includes("label: '3D Studio'") &&
+      navConfigContent.includes("badge: 'Beta'"),
+    'navConfig.ts must expose unified Yamanaka Studio section with /yamanaka (2D Studio) and /3d/maker (3D Studio Beta)'
   );
   assert.ok(
     fs.existsSync(path.join(__dirname, '..', 'apps', 'web', 'src', 'routes', '3d', 'maker', '+page.svelte')),
-    '3D Studio maker route must remain intact (HIDE ONLY, not deleted)'
+    '3D Studio maker route must remain intact'
   );
 
   const specRaw = buildFromText('astra-cloud', 'Modern AI cloud observability platform', 'nextjs');
