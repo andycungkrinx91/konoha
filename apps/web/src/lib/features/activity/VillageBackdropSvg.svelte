@@ -30,7 +30,8 @@
     VILLAGE_STATIONS.genin,
     VILLAGE_STATIONS.chunin,
     VILLAGE_STATIONS.akatsuki,
-    VILLAGE_STATIONS['tokubetsu-jonin']
+    VILLAGE_STATIONS['tokubetsu-jonin'],
+    VILLAGE_STATIONS.yamanaka
   ];
 
   const pineTrees = [
@@ -259,11 +260,10 @@
     <ellipse
       cx="0"
       cy="28"
-      rx="102"
-      ry="52"
-      fill="#020617"
-      opacity={nightMode ? '0.62' : '0.24'}
-      filter="url(#desk-soft-shadow-{gradSuffix})"
+      rx="108"
+      ry="56"
+      fill="url(#desk-soft-shadow-{gradSuffix})"
+      opacity={nightMode ? '0.82' : '0.36'}
     />
     <ellipse cx="0" cy="14" rx="112" ry="88" fill="url(#village-plaza-glow-{gradSuffix})" />
     <ellipse
@@ -314,11 +314,10 @@
       <ellipse
         cx="0"
         cy="27"
-        rx="62"
-        ry="26"
-        fill="#020617"
-        opacity={nightMode ? '0.62' : '0.22'}
-        filter="url(#desk-soft-shadow-{gradSuffix})"
+        rx="68"
+        ry="30"
+        fill="url(#desk-soft-shadow-{gradSuffix})"
+        opacity={nightMode ? '0.82' : '0.34'}
       />
       <ellipse
         cx="0"

@@ -556,7 +556,6 @@
       style="background-color: var(--color-surface); border-color: var(--color-border); box-shadow: var(--shadow-3d);"
     >
       <div class="flex items-center gap-3">
-        <div class="w-2.5 h-2.5 rounded-full {isGenerating ? 'bg-status-warning animate-pulse' : 'bg-status-success'}"></div>
         <div>
           <span class="text-xs font-bold block" style="color: var(--color-text);">
             {isGenerating ? 'Synthesis in progress...' : 'Active 3D Asset'}

@@ -7,15 +7,21 @@
 
 import { VIEW_W, VIEW_H, CENTER_X, CENTER_Y } from './spiderLayout.ts';
 
-export const DASH_DURATION_SEC = 0.68;
+export const DASH_DURATION_SEC = 0.5;
 export const TRAIL_DURATION_SEC = 1.0;
 export const LANDING_SHAKE_DURATION_SEC = 0.28;
 export const LANDING_SHAKE_AMPLITUDE_PX = 3.2;
 export const FOCUS_ZOOM_LEVEL = 1.65;
+export const IDLE_BREATH_PERIOD_SEC = 3.0;
+export const BLINK_PERIOD_SEC = 5.0;
+export const LANDING_DUST_LIFE_SEC = 0.48;
 
-export interface Point2D {
-  x: number;
-  y: number;
+export interface Point2D { x: number; y: number; }
+export interface ScreenShakeState { startedAt: number; durationSec: number; amplitudePx: number; }
+export interface ScreenShakeSample { x: number; y: number; active: boolean; }
+export interface CameraTarget { zoom: number; panX: number; panY: number; }
+export interface LandingDustParticle {
+  id: string; x: number; y: number; vx: number; vy: number; createdAt: number; lifeSec: number; radius: number;
 }
 
 export interface AgentDashTransition {
@@ -62,18 +68,6 @@ export interface TokenBurstCallout {
   lifeSec: number;
 }
 
-export interface ScreenShakeState {
-  startedAt: number;
-  durationSec: number;
-  amplitudePx: number;
-}
-
-export interface ScreenShakeSample {
-  x: number;
-  y: number;
-  active: boolean;
-}
-
 export interface AmbientMoteSeed {
   id: number;
   baseX: number;
@@ -96,12 +90,6 @@ export interface AmbientMoteFrame {
   opacity: number;
   rotationDeg: number;
   kind: 'dust' | 'grass';
-}
-
-export interface CameraTarget {
-  zoom: number;
-  panX: number;
-  panY: number;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -420,17 +408,123 @@ export function computeNodeCameraTarget(
   return { zoom, panX, panY };
 }
 
-export function evaluateBreathingMod(timeSec: number, phaseOffset: number, reducedMotion = false): {
+export function createLandingDustPuff(params: {
+  x: number;
+  y: number;
+  nowSec: number;
+  seq?: number;
+  reducedMotion?: boolean;
+}): LandingDustParticle[] {
+  if (params.reducedMotion || !Number.isFinite(params.x) || !Number.isFinite(params.y)) return [];
+  const safeNow = Number.isFinite(params.nowSec) ? params.nowSec : 0;
+  const seq = Number.isFinite(params.seq) ? Number(params.seq) : 0;
+  const out: LandingDustParticle[] = [];
+  for (let i = 0; i < 8; i += 1) {
+    const dir = i < 4 ? -1 : 1;
+    const lane = i % 4;
+    out.push({
+      id: `dust-puff-${seq}-${i}-${Math.round(safeNow * 1000)}`,
+      x: params.x + dir * (6 + lane * 4),
+      y: params.y + 18 + (lane % 2 === 0 ? 1 : -2),
+      vx: dir * (28 + lane * 14),
+      vy: -(10 + (lane % 3) * 7),
+      createdAt: safeNow,
+      lifeSec: LANDING_DUST_LIFE_SEC,
+      radius: 4.2 + (lane % 3) * 1.4
+    });
+  }
+  return out;
+}
+
+export function resolveDashRunPoseKey(progress: number): 'walk' | 'dash' {
+  const p = clamp(progress, 0, 1);
+  return (p < 0.22 || (p >= 0.48 && p < 0.7)) ? 'walk' : 'dash';
+}
+
+export function evaluateLandingDustPuffs(
+  particles: LandingDustParticle[],
+  nowSec: number
+): Array<{ id: string; x: number; y: number; radius: number; opacity: number }> {
+  if (!Array.isArray(particles) || particles.length === 0) return [];
+  const safeNow = Number.isFinite(nowSec) ? nowSec : 0;
+  const out: Array<{ id: string; x: number; y: number; radius: number; opacity: number }> = [];
+  for (const p of particles) {
+    const age = safeNow - p.createdAt;
+    if (age < 0 || age >= p.lifeSec) continue;
+    const t = age / p.lifeSec;
+    const eased = easeOutCubic(t);
+    out.push({
+      id: p.id,
+      x: Number((p.x + p.vx * eased * p.lifeSec).toFixed(1)),
+      y: Number((p.y + p.vy * eased * p.lifeSec).toFixed(1)),
+      radius: Number((p.radius * (1 + eased * 0.7)).toFixed(2)),
+      opacity: Number(Math.max(0, (1 - t) * 0.62).toFixed(3))
+    });
+  }
+  return out;
+}
+
+export function evaluateBlinkState(
+  timeSec: number,
+  phaseOffset: number,
+  reducedMotion = false
+): { blinking: boolean; opacity: number } {
+  if (reducedMotion || !Number.isFinite(timeSec)) return { blinking: false, opacity: 0 };
+  const raw = (((timeSec + phaseOffset) % BLINK_PERIOD_SEC) + BLINK_PERIOD_SEC) % BLINK_PERIOD_SEC;
+  const u = raw / BLINK_PERIOD_SEC;
+  if (u >= 0.94 && u < 0.97) {
+    const local = Math.sin(((u - 0.94) / 0.03) * Math.PI);
+    return { blinking: true, opacity: Number((local * 0.72).toFixed(3)) };
+  }
+  return { blinking: false, opacity: 0 };
+}
+
+export function evaluateFootDustOrbit(
+  timeSec: number,
+  phaseOffset: number,
+  reducedMotion = false
+): Array<{ id: number; x: number; y: number; radius: number; opacity: number }> {
+  if (reducedMotion || !Number.isFinite(timeSec)) return [];
+  const out: Array<{ id: number; x: number; y: number; radius: number; opacity: number }> = [];
+  for (let i = 0; i < 6; i += 1) {
+    const angle = timeSec * 2.4 + phaseOffset + (i / 6) * Math.PI * 2;
+    const depth = (Math.sin(angle) + 1) * 0.5;
+    out.push({
+      id: i,
+      x: Number((Math.cos(angle) * 34).toFixed(1)),
+      y: Number((18 + Math.sin(angle) * 10).toFixed(1)),
+      radius: Number((1.6 + depth * 1.4).toFixed(2)),
+      opacity: Number((0.18 + depth * 0.34).toFixed(3))
+    });
+  }
+  return out;
+}
+
+export function evaluateBreathingMod(
+  timeSec: number,
+  phaseOffset: number,
+  reducedMotion = false,
+  isWorking = false
+): {
   scaleY: number;
   offsetY: number;
 } {
   if (reducedMotion || !Number.isFinite(timeSec)) {
     return { scaleY: 1, offsetY: 0 };
   }
-  const wave = Math.sin(timeSec * 2.45 + phaseOffset);
+  if (isWorking) {
+    const fastPhase = ((timeSec + phaseOffset) * Math.PI * 2) / 1.15;
+    const bounce = Math.abs(Math.sin(fastPhase * 0.5));
+    const stretch = 0.5 - 0.5 * Math.cos(fastPhase);
+    return {
+      scaleY: Number((0.99 + stretch * 0.055).toFixed(4)),
+      offsetY: Number((-bounce * 5.2).toFixed(2))
+    };
+  }
+  const idleWave01 = 0.5 - 0.5 * Math.cos(((timeSec + phaseOffset) * Math.PI * 2) / IDLE_BREATH_PERIOD_SEC);
   return {
-    scaleY: Number((1 + wave * 0.022).toFixed(4)),
-    offsetY: Number((-wave * 1.6).toFixed(2))
+    scaleY: Number((1 + idleWave01 * 0.03).toFixed(4)),
+    offsetY: Number((-idleWave01 * 1.1).toFixed(2))
   };
 }
 
@@ -513,6 +607,7 @@ export function stepVillageDynamicsFrame(params: {
   trailSeq: number;
   tokenParticlePool: TokenBurstParticle[];
   tokenCalloutPool: TokenBurstCallout[];
+  landingDustPool?: LandingDustParticle[];
 }): {
   currentDash: AgentDashTransition | null;
   dashTrailPool: DashTrailSample[];
@@ -521,37 +616,49 @@ export function stepVillageDynamicsFrame(params: {
   newShake: ScreenShakeState | null;
   tokenParticlePool: TokenBurstParticle[];
   tokenCalloutPool: TokenBurstCallout[];
+  landingDustPool: LandingDustParticle[];
 } {
   let { currentDash, dashTrailPool, lastTrailSampleAt, trailSeq, tokenParticlePool, tokenCalloutPool } = params;
+  let landingDustPool = params.landingDustPool ? [...params.landingDustPool] : [];
   const { villageTime, reducedMotion } = params;
   let newShake: ScreenShakeState | null = null;
 
   if (currentDash && !currentDash.landed) {
     const evalDash = evaluateAgentDash(currentDash, villageTime, reducedMotion);
-    if (!reducedMotion && evalDash.active && villageTime - lastTrailSampleAt >= 0.03) {
+    if (!reducedMotion && evalDash.active && villageTime - lastTrailSampleAt >= 0.025) {
       lastTrailSampleAt = villageTime;
       trailSeq += 1;
       dashTrailPool = [
-        ...dashTrailPool.filter((s) => villageTime - s.createdAt < 1.05).slice(-32),
+        ...dashTrailPool.filter((s) => villageTime - s.createdAt < 0.95).slice(-32),
         {
           id: `trail-${trailSeq}`,
           agentId: currentDash.agentId,
           x: evalDash.x,
           y: evalDash.y,
           createdAt: villageTime,
-          tone: currentDash.tone,
+          tone: '#facc15',
           radius: 5.5
         }
       ];
     }
     if (evalDash.justLanded) {
       currentDash = { ...currentDash, landed: true };
-      if (!reducedMotion) newShake = triggerLandingShake(villageTime);
+      if (!reducedMotion) {
+        newShake = triggerLandingShake(villageTime);
+        const puff = createLandingDustPuff({
+          x: currentDash.toX,
+          y: currentDash.toY,
+          nowSec: villageTime,
+          seq: trailSeq + 1,
+          reducedMotion
+        });
+        if (puff.length > 0) landingDustPool = [...landingDustPool.slice(-24), ...puff];
+      }
     }
   }
 
-  if (dashTrailPool.length > 0 && villageTime - dashTrailPool[0].createdAt > 1.2) {
-    dashTrailPool = dashTrailPool.filter((s) => villageTime - s.createdAt < 1.05);
+  if (dashTrailPool.length > 0 && villageTime - dashTrailPool[0].createdAt > 1.0) {
+    dashTrailPool = dashTrailPool.filter((s) => villageTime - s.createdAt < 0.95);
   }
   if (tokenParticlePool.length > 0 && villageTime - tokenParticlePool[0].createdAt > 1.8) {
     tokenParticlePool = tokenParticlePool.filter((p) => villageTime - p.createdAt < p.lifeSec);
@@ -559,8 +666,11 @@ export function stepVillageDynamicsFrame(params: {
   if (tokenCalloutPool.length > 0 && villageTime - tokenCalloutPool[0].createdAt > 2.0) {
     tokenCalloutPool = tokenCalloutPool.filter((c) => villageTime - c.createdAt < c.lifeSec);
   }
+  if (landingDustPool.length > 0 && villageTime - landingDustPool[0].createdAt > LANDING_DUST_LIFE_SEC + 0.1) {
+    landingDustPool = landingDustPool.filter((d) => villageTime - d.createdAt < d.lifeSec);
+  }
 
-  return { currentDash, dashTrailPool, lastTrailSampleAt, trailSeq, newShake, tokenParticlePool, tokenCalloutPool };
+  return { currentDash, dashTrailPool, lastTrailSampleAt, trailSeq, newShake, tokenParticlePool, tokenCalloutPool, landingDustPool };
 }
 
 

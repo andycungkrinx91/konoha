@@ -65,6 +65,7 @@
   let shadowScaleX = $state(0.95);
   let shadowOpacity = $state(0.3);
   let afterimageOpacity = $state(0);
+  let blinkOpacity = $state(0);
 
   let sparkGroupRotY = $state(0);
   let sparkGroupPosY = $state(0);
@@ -216,6 +217,7 @@
     shadowScaleX = kin.shadowScaleX;
     shadowOpacity = kin.shadowOpacity;
     afterimageOpacity = kin.afterimageOpacity;
+    blinkOpacity = kin.blinkOpacity || 0;
 
     if (!reducedMotion) {
       sparkGroupRotY += dt * kin.sparkSpeed;
@@ -327,6 +329,12 @@
           depthWrite={false}
         />
       </T.Mesh>
+      {#if blinkOpacity > 0.04}
+        <T.Mesh position={[0, currDims.h * 0.22, 0.02]}>
+          <T.PlaneGeometry args={[currDims.w * 0.28, currDims.h * 0.045]} />
+          <T.MeshBasicMaterial color="#0f172a" transparent opacity={blinkOpacity * 0.65} depthWrite={false} />
+        </T.Mesh>
+      {/if}
     {/if}
   </T.Group>
 {/if}

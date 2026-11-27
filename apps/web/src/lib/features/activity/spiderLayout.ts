@@ -81,9 +81,50 @@ export function clientLogoHref(clientKey: string | null | undefined): string {
 
 export function isNodeWorking(node: Record<string, any> | null | undefined): boolean {
   if (!node) return false;
-  if (node.active) return true;
-  const st = String(node.execution_status || node.status || '').trim().toLowerCase();
-  return st === 'running' || st === 'executing' || st === 'in_progress' || st === 'orchestrating';
+  if (Number(node.in_flight || 0) > 0) return true;
+  if (typeof node.working === 'boolean') return node.working;
+  if (typeof node.active === 'boolean') return node.active;
+  const st = String(node.status || '').trim().toLowerCase();
+  return st === 'running' || st === 'executing' || st === 'active' || st === 'in_progress' || st === 'orchestrating';
+}
+
+export function resolveNodeDisplayStatus(node: Record<string, any> | null | undefined): string {
+  if (!node) return 'standby';
+  const working = isNodeWorking(node);
+  const rawStatus = String(node.status || '').trim().toLowerCase();
+  const rawExec = String(node.execution_status || '').trim().toLowerCase();
+
+  if (working) {
+    if (rawStatus === 'executing' || rawStatus === 'active' || rawStatus === 'orchestrating' || rawStatus === 'running') {
+      return rawStatus;
+    }
+    return 'executing';
+  }
+
+  if (node.type === 'agent') {
+    if (rawExec === 'awaiting-approval' || rawExec === 'queued' || rawExec === 'failed') {
+      return rawExec;
+    }
+    if (rawStatus && rawStatus !== 'running' && rawStatus !== 'executing' && rawStatus !== 'active') {
+      return rawStatus;
+    }
+    return 'standby';
+  }
+
+  if (rawStatus && rawStatus !== 'running' && rawStatus !== 'executing') {
+    return rawStatus;
+  }
+  return 'idle';
+}
+
+export function resolveNodeFilterState(node: Record<string, any> | null | undefined): string {
+  if (!node) return 'paused';
+  if (isNodeWorking(node)) return 'running';
+  const rawExec = String(node.execution_status || '').trim().toLowerCase();
+  if (rawExec === 'awaiting-approval' || rawExec === 'queued' || rawExec === 'completed' || rawExec === 'failed' || rawExec === 'paused') {
+    return rawExec;
+  }
+  return 'paused';
 }
 
 export function computeGraphPositions(snap: any) {

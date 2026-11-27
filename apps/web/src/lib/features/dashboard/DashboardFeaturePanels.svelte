@@ -11,7 +11,7 @@
   <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
     <p class="text-[10px] font-bold uppercase tracking-wider mb-2.5" style="color: var(--color-text-muted);">Agent Roster</p>
     <div class="flex flex-wrap gap-1.5">
-      {#each (features.agent_names || []).filter((n) => String(n).toLowerCase() !== 'yamanaka') as name}
+      {#each features.agent_names || [] as name}
         <span class="text-[10px] font-bold px-2 py-1 rounded-lg font-mono badge-3d-subtle">{name}</span>
       {/each}
       {#if !(features.agent_names || []).length}
@@ -26,7 +26,6 @@
       {#each features.bridges_detail || [] as b}
         <div class="flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5" style="border-color: var(--color-border);">
           <div class="flex items-center gap-2 min-w-0">
-            <span class="w-2 h-2 rounded-full shrink-0" style="background: {b.running ? '#059669' : (b.enabled ? '#d97706' : '#94a3b8')};"></span>
             <span class="text-xs font-bold font-mono truncate" style="color: var(--color-text);">{b.name}</span>
           </div>
           <div class="flex items-center gap-2 shrink-0">
@@ -61,17 +60,17 @@
   <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
     <p class="text-[10px] font-bold uppercase tracking-wider mb-3" style="color: var(--color-text-muted);">Token Savings Detail</p>
     <div class="grid grid-cols-3 gap-2 text-center">
-      <div class="rounded-xl border p-2" style="border-color: var(--color-border);">
+      <div class="am-well p-2">
         <p class="text-[9px] font-bold uppercase" style="color: var(--color-text-muted);">Today</p>
         <p class="text-base font-black tabular-nums" style="color: var(--color-accent);">{formatTokens(features.savings_today_tokens)}</p>
         <p class="text-[9px] font-mono" style="color: var(--color-text-muted);">{features.savings_today_calls ?? 0} calls · {formatPct(features.savings_today_pct)}</p>
       </div>
-      <div class="rounded-xl border p-2" style="border-color: var(--color-border);">
+      <div class="am-well p-2">
         <p class="text-[9px] font-bold uppercase" style="color: var(--color-text-muted);">7 Days</p>
         <p class="text-base font-black tabular-nums" style="color: var(--color-accent);">{formatTokens(features.savings_7d_tokens)}</p>
         <p class="text-[9px] font-mono" style="color: var(--color-text-muted);">{features.savings_7d_calls ?? 0} calls · {formatPct(features.savings_7d_pct)}</p>
       </div>
-      <div class="rounded-xl border p-2" style="border-color: var(--color-border);">
+      <div class="am-well p-2">
         <p class="text-[9px] font-bold uppercase" style="color: var(--color-text-muted);">All-Time</p>
         <p class="text-base font-black tabular-nums" style="color: var(--color-accent);">{formatTokens(features.savings_alltime_tokens)}</p>
         <p class="text-[9px] font-mono" style="color: var(--color-text-muted);">{features.savings_alltime_calls ?? 0} calls · {formatPct(features.savings_alltime_pct)}</p>

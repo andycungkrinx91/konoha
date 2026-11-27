@@ -1,5 +1,6 @@
 <script lang="ts">
   import { fade } from 'svelte/transition';
+  import { resolveNodeDisplayStatus } from './spiderLayout.ts';
 
   let {
     nodes = [],
@@ -21,7 +22,7 @@
 
   function statusBadgeColor(status) {
     const s = String(status || '').toLowerCase();
-    if (s === 'running' || s === 'executing' || s === 'in_progress') return 'var(--theme-success)';
+    if (s === 'running' || s === 'executing' || s === 'active' || s === 'orchestrating' || s === 'in_progress') return 'var(--theme-success)';
     if (s === 'completed' || s === 'verified') return 'var(--theme-grad-1)';
     if (s === 'failed' || s === 'error') return 'var(--theme-danger, #ef4444)';
     if (s === 'awaiting-approval' || s.includes('pending_')) return 'var(--theme-warning, #f59e0b)';
@@ -58,7 +59,8 @@
       </thead>
       <tbody>
         {#each nodes as node (node.id)}
-          {@const badgeTone = statusBadgeColor(node.execution_status || node.status)}
+          {@const displayStatus = resolveNodeDisplayStatus(node)}
+          {@const badgeTone = statusBadgeColor(displayStatus)}
           <tr
             class="border-b hover-bg-subtle transition-colors cursor-pointer {selectedNodeId === node.id ? 'theme-bg-surface' : ''}"
             style="border-color: var(--color-border);"
@@ -76,7 +78,7 @@
             </td>
             <td class="py-2.5 px-3">
               <span class="px-2 py-0.5 rounded-[4px] font-mono text-[10px] font-bold border uppercase" style="border-color: {badgeTone}; color: {badgeTone};">
-                {node.execution_status || node.status}
+                {displayStatus}
               </span>
             </td>
             <td class="py-2.5 px-3 text-right font-mono" style="color: var(--color-text-muted);">{formatDuration(node.duration_ms)}</td>

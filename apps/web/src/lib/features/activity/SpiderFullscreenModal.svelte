@@ -42,6 +42,7 @@
     screenShake = { x: 0, y: 0, active: false },
     tokenParticles = [],
     tokenCallouts = [],
+    landingDustPuffs = [],
     lastUpdated = null,
     formatRelativeTime = (ts: any) => ts,
     onSetFilterType = (() => {}) as (t: any) => void,
@@ -67,7 +68,7 @@
   transition:fade={{ duration: motionDuration(180) }}
   role="dialog"
   aria-modal="true"
-  aria-label="Full Screen Konoha Village Live Activity"
+  aria-label="Full Screen Konoha Night Mission Village"
   data-testid="activity-fullscreen-modal"
   data-night-atmosphere="true"
   class="fixed inset-0 z-[200] w-[100vw] h-[100vh] h-[100dvh] overflow-clip select-none"
@@ -97,6 +98,7 @@
       {screenShake}
       {tokenParticles}
       {tokenCallouts}
+      {landingDustPuffs}
       {onWheel}
       {onPointerDown}
       {onPointerMove}
@@ -118,22 +120,19 @@
   <!-- Floating Top HUD Bar (Non-obstructive, zero clipping across 1280px–1440px+) -->
   <div class="pointer-events-none absolute top-0 inset-x-0 z-20 p-2.5 sm:p-3 flex flex-wrap items-start justify-between gap-2">
     <div
-      class="pointer-events-auto flex flex-wrap items-center gap-2 px-3 py-1.5 rounded-[10px] border max-w-full"
-      style="background: rgba(9, 14, 26, 0.84); border-color: rgba(148, 163, 184, 0.24); backdrop-filter: blur(8px);"
+      class="pointer-events-auto flex flex-wrap items-center gap-3 px-3.5 py-2 rounded-[10px] border max-w-full"
+      style="background: rgba(9, 14, 26, 0.86); border-color: rgba(148, 163, 184, 0.24); backdrop-filter: blur(8px);"
     >
-      <div class="flex items-center gap-2">
-        <span
-          class="w-2.5 h-2.5 rounded-full {snapshot?.summary?.runtime_state === 'executing' ? 'animate-ping' : ''}"
-          style="background: {snapshot?.summary?.runtime_state === 'executing' ? '#34d399' : '#38bdf8'};"
-        ></span>
-        <h2 class="text-xs sm:text-[13px] font-black tracking-tight text-slate-50 whitespace-nowrap">Konoha Night Mission Village</h2>
-      </div>
+      <h2 class="text-xs sm:text-[13px] font-black tracking-tight text-slate-50 whitespace-nowrap">Konoha Night Mission Village</h2>
       {#if snapshot?.summary}
-        <div class="hidden lg:flex items-center gap-1.5 text-[10.5px] font-mono text-slate-200">
-          <span class="px-1.5 py-0.5 rounded-[5px] border border-slate-700/80 bg-slate-900/70">Ninjas: <strong>{snapshot.summary.active_live_agents ?? snapshot.summary.active_agents}/{snapshot.summary.total_agents}</strong></span>
-          <span class="px-1.5 py-0.5 rounded-[5px] border border-slate-700/80 bg-slate-900/70">Weapons: <strong>{snapshot.summary.active_tools}/{snapshot.summary.total_tools}</strong></span>
-          <span class="px-1.5 py-0.5 rounded-[5px] border border-slate-700/80 bg-slate-900/70">Clients: <strong>{snapshot.summary.connected_clients}/{snapshot.summary.total_clients}</strong></span>
-          <span class="px-1.5 py-0.5 rounded-[5px] border border-amber-500/40 bg-slate-900/70 text-amber-200">Saved: <strong>{(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok</strong></span>
+        <div
+          class="hidden lg:flex items-center gap-3 text-[11px] font-mono text-slate-200 pl-3 border-l border-slate-700/70"
+          data-testid="fullscreen-clean-counters"
+        >
+          <span>Ninjas: <strong class="text-slate-50">{snapshot.summary.active_live_agents ?? snapshot.summary.active_agents}/{snapshot.summary.total_agents}</strong></span>
+          <span>Weapons: <strong class="text-slate-50">{snapshot.summary.active_tools}/{snapshot.summary.total_tools}</strong></span>
+          <span>Clients: <strong class="text-slate-50">{snapshot.summary.connected_clients}/{snapshot.summary.total_clients}</strong></span>
+          <span class="text-amber-200">Saved: <strong class="text-amber-100">{(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok</strong></span>
         </div>
       {/if}
     </div>
@@ -236,38 +235,40 @@
     </div>
   </div>
 
-  <!-- Slide-In Character Detail Card (Opens smoothly on character click; closes on ground click) -->
-  <aside
-    aria-label="Agent Mission Detail Card"
-    aria-hidden={!detailCardOpen}
-    inert={!detailCardOpen}
-    data-testid="fullscreen-detail-card"
-    data-open={detailCardOpen ? 'true' : 'false'}
-    class="absolute top-[64px] right-4 bottom-14 z-30 w-[min(390px,calc(100vw-2rem))] rounded-[14px] border flex flex-col overflow-hidden shadow-2xl transition-all duration-300 ease-out {detailCardOpen ? 'translate-x-0 scale-100 opacity-100 pointer-events-auto' : 'translate-x-4 scale-[0.97] opacity-0 pointer-events-none'}"
-    style="contain: layout paint; background: rgba(11, 17, 30, 0.95); border-color: rgba(56, 189, 248, 0.36); color: #f1f5f9; --color-text: #f1f5f9; --color-text-muted: #cbd5e1; --color-surface: #131c2e; --color-border: #334155; --color-primary: #38bdf8; --color-primary-glow: rgba(56, 189, 248, 0.14); --theme-grad-1: #38bdf8; --am-surface: #131c2e; --am-glass-card-bg: rgba(19, 28, 46, 0.94); --am-line-strong: rgba(148, 163, 184, 0.24); --am-ink: #f1f5f9; --am-ink-2: #cbd5e1; --theme-surface: #131c2e;"
-  >
-    <div class="px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0" style="border-color: rgba(148, 163, 184, 0.2); background: rgba(15, 23, 42, 0.9);">
-      <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-sky-300">
-        Mission Dossier
-      </span>
-      <button
-        type="button"
-        onclick={onGroundClick}
-        class="px-2.5 py-1 rounded-[5px] border border-slate-700 bg-slate-900 text-slate-200 text-[11px] font-bold cursor-pointer hover:border-sky-400"
-        data-testid="fullscreen-detail-close"
-      >
-        Zoom Out
-      </button>
-    </div>
-    <div class="flex-1 overflow-y-auto p-3.5" data-testid="activity-fullscreen-inspector">
-      <AgentActivityInspector
-        {selectedNode}
-        recentCalls={snapshot?.recent_calls || []}
-        tasks={snapshot?.tasks || []}
-        {lastUpdated}
-        {reducedMotion}
-        {formatRelativeTime}
-      />
-    </div>
-  </aside>
+  <!-- Slide-In Character Detail Card (Clipped in overflow-hidden layer so offscreen card never expands modal scrollWidth) -->
+  <div class="pointer-events-none absolute inset-0 z-30 overflow-hidden">
+    <aside
+      aria-label="Agent Mission Detail Card"
+      aria-hidden={!detailCardOpen}
+      inert={!detailCardOpen}
+      data-testid="fullscreen-detail-card"
+      data-open={detailCardOpen ? 'true' : 'false'}
+      class="absolute top-[64px] right-4 bottom-14 w-[min(390px,calc(100vw-2rem))] rounded-[14px] border flex flex-col overflow-hidden shadow-2xl transition-all duration-300 ease-out {detailCardOpen ? 'translate-x-0 opacity-100 pointer-events-auto' : 'translate-x-[calc(100%+2rem)] opacity-0 pointer-events-none'}"
+      style="contain: layout paint; background: rgba(11, 17, 30, 0.95); border-color: rgba(56, 189, 248, 0.36); color: #f1f5f9; --color-text: #f1f5f9; --color-text-muted: #cbd5e1; --color-surface: #131c2e; --color-border: #334155; --color-primary: #38bdf8; --color-primary-glow: rgba(56, 189, 248, 0.14); --theme-grad-1: #38bdf8; --am-surface: #131c2e; --am-glass-card-bg: rgba(19, 28, 46, 0.94); --am-line-strong: rgba(148, 163, 184, 0.24); --am-ink: #f1f5f9; --am-ink-2: #cbd5e1; --theme-surface: #131c2e;"
+    >
+      <div class="px-4 py-2.5 border-b flex items-center justify-between gap-2 shrink-0" style="border-color: rgba(148, 163, 184, 0.2); background: rgba(15, 23, 42, 0.9);">
+        <span class="text-[11px] font-mono font-bold uppercase tracking-wider text-sky-300">
+          Mission Dossier
+        </span>
+        <button
+          type="button"
+          onclick={onGroundClick}
+          class="px-2.5 py-1 rounded-[5px] border border-slate-700 bg-slate-900 text-slate-200 text-[11px] font-bold cursor-pointer hover:border-sky-400"
+          data-testid="fullscreen-detail-close"
+        >
+          Zoom Out
+        </button>
+      </div>
+      <div class="flex-1 overflow-y-auto p-3.5" data-testid="activity-fullscreen-inspector">
+        <AgentActivityInspector
+          {selectedNode}
+          recentCalls={snapshot?.recent_calls || []}
+          tasks={snapshot?.tasks || []}
+          {lastUpdated}
+          {reducedMotion}
+          {formatRelativeTime}
+        />
+      </div>
+    </aside>
+  </div>
 </div>

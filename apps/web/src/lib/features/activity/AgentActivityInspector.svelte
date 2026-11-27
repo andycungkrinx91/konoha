@@ -1,8 +1,9 @@
 <script lang="ts">
   import { fly } from 'svelte/transition';
   import { getNinjaBySlug } from '#lib/shared/ui/ninjaRoster.ts';
+  import AnimatedNinjaSprite from '#lib/shared/ui/AnimatedNinjaSprite.svelte';
   import ThrelteNinja2DStage from '#lib/shared/ui/ThrelteNinja2DStage.svelte';
-  import { isNodeWorking, classifyToolWeapon } from './spiderLayout.ts';
+  import { isNodeWorking, resolveNodeDisplayStatus, classifyToolWeapon } from './spiderLayout.ts';
 
   let {
     selectedNode = null,
@@ -17,6 +18,7 @@
     selectedNode?.type === 'agent' ? (selectedNode.ninja || getNinjaBySlug(selectedNode.key)) : null
   );
   const selectedWorking = $derived(isNodeWorking(selectedNode));
+  const selectedDisplayStatus = $derived(resolveNodeDisplayStatus(selectedNode));
   const selectedWeapon = $derived(
     selectedNode?.type === 'tool' ? (selectedNode.weapon || classifyToolWeapon(selectedNode.key || selectedNode.label)) : null
   );
@@ -68,10 +70,13 @@
                   class="absolute inset-0 w-full h-full object-contain opacity-65 pointer-events-none"
                 />
               {/if}
-              <img
+              <AnimatedNinjaSprite
                 src={selectedWorking ? selectedNinja.workSrc : selectedNinja.frontSrc}
                 alt="{selectedNinja.name} 2D character"
-                class="relative z-10 h-13 w-auto object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)]"
+                working={selectedWorking}
+                phaseIndex={2}
+                wrapperClass="relative z-10"
+                imgClass="h-13 w-auto object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)]"
               />
             </div>
           {/if}
@@ -92,7 +97,7 @@
           style="border-color: {selectedWorking ? 'var(--theme-success)' : 'var(--color-border)'}; color: {selectedWorking ? 'var(--theme-success)' : 'var(--color-text-muted)'};"
           data-testid="inspector-node-status"
         >
-          {selectedNode.execution_status || selectedNode.status || (selectedWorking ? 'running' : 'paused')}
+          {selectedDisplayStatus}
         </span>
       </div>
 
@@ -139,6 +144,14 @@
             <span class="font-bold truncate" style="color: var(--color-text);">{selectedNinja.weaponName}</span>
           </div>
         {/if}
+        {#if selectedWorking || selectedNode.live_source || Number(selectedNode.in_flight || 0) > 0}
+          <div class="flex items-center justify-between gap-2" data-testid="inspector-live-telemetry">
+            <span style="color: var(--color-text-muted);">Active Channel:</span>
+            <span class="font-bold truncate" style="color: var(--theme-success);">
+              {selectedNode.live_source || 'live_burst'} · {Number(selectedNode.in_flight || 0)} in-flight
+            </span>
+          </div>
+        {/if}
         <div class="flex items-center justify-between gap-2">
           <span style="color: var(--color-text-muted);">Agent / Client:</span>
           <span class="font-bold" style="color: var(--color-text);">
@@ -179,7 +192,7 @@
 
   <div class="glass-card-3d p-6 rounded-[5px] border space-y-3 flex-1" style="border-color: var(--color-border);">
     <div class="flex items-center justify-between">
-      <h3 class="text-xs font-black uppercase tracking-wider" style="color: var(--color-text);">Live Weapon &amp; Tool Stream</h3>
+      <h3 class="text-xs font-black uppercase tracking-wider" style="color: var(--color-text);">Weapon &amp; Tool Stream</h3>
       <span class="text-[10px] font-mono" style="color: var(--color-text-muted);">
         {lastUpdated ? lastUpdated.toLocaleTimeString() : 'Syncing...'}
       </span>

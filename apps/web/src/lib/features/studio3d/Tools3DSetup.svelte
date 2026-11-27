@@ -226,9 +226,8 @@
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div>
         <div class="flex items-center gap-2">
-          <span class="w-2.5 h-2.5 rounded-full {statusData?.live_session?.running ? 'bg-status-success animate-pulse' : 'bg-slate-400'}"></span>
           <h3 class="text-sm font-bold" style="color: var(--color-text);">
-            Live Agentic Blender Session: {statusData?.live_session?.running ? `Running (PID ${statusData.live_session.pid})` : 'Inactive'}
+            Agentic Blender Session: {statusData?.live_session?.running ? `Running (PID ${statusData.live_session.pid})` : 'Inactive'}
           </h3>
         </div>
         <p class="text-xs mt-1" style="color: var(--color-text-muted);">

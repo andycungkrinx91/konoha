@@ -82,7 +82,6 @@
     {#each MCP_SERVERS as m}
       <div class="rounded-2xl border p-4" style="border-color: var(--color-border);">
         <div class="flex items-center gap-2 mb-1.5">
-          <span class="w-2 h-2 rounded-full" style="background: var(--color-primary);"></span>
           <span class="text-sm font-black font-mono" style="color: var(--color-text);">{m.name}</span>
         </div>
         <p class="text-xs leading-relaxed mb-2" style="color: var(--color-text-muted);">{m.detail}</p>

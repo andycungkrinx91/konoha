@@ -95,8 +95,7 @@
 
 <div class="space-y-6 w-full">
   {#snippet heroActions()}
-    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-[3px] text-xs font-semibold border {authState.isBootstrap ? 'bg-status-warning-soft text-status-warning border-status-warning-soft' : 'bg-status-success-soft text-status-success border-status-success-soft'}">
-      <span class="w-2 h-2 rounded-full {authState.isBootstrap ? 'bg-status-warning' : 'bg-status-success'}"></span>
+    <span class="inline-flex items-center px-3 py-1 rounded-[3px] text-xs font-semibold border {authState.isBootstrap ? 'bg-status-warning-soft text-status-warning border-status-warning-soft' : 'bg-status-success-soft text-status-success border-status-success-soft'}">
       {authState.isBootstrap ? 'Bootstrap Credential Active' : 'Hardened Argon2 Password Active'}
     </span>
   {/snippet}

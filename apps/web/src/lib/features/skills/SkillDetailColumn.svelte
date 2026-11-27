@@ -56,7 +56,6 @@
             <!-- Embed Into Agent Controller -->
             <div class="p-4 rounded-2xl border flex flex-col sm:flex-row items-center justify-between gap-4" style="background: var(--color-surface-hover); border-color: var(--color-border);">
               <div class="flex items-center gap-2">
-                <span class="w-2 h-2 rounded-full bg-status-success-soft animate-pulse"></span>
                 <span class="text-xs font-bold" style="color: var(--color-text);">Embed / Unembed for Ninja Subagent:</span>
               </div>
 
@@ -147,7 +146,6 @@
                   <!-- Model Info Banner -->
                   <div class="p-3.5 rounded-xl border flex flex-wrap items-center justify-between gap-3 text-xs" style="background: var(--color-surface-hover); border-color: var(--color-border);">
                     <div class="flex items-center gap-2">
-                      <span class="w-2 h-2 rounded-full bg-status-success-soft animate-pulse"></span>
                       <span class="font-bold" style="color: var(--color-text);">Models:</span>
                       <span class="font-mono text-[var(--theme-success)] font-bold">IBM Granite 97M (ONNX) + MS MARCO MiniLM</span>
                     </div>

@@ -12,6 +12,7 @@
     motionDuration
   } from '#lib/shared/motion/index.ts';
   import { NINJA_ROSTER, pickRandomNinja } from '#lib/shared/ui/ninjaRoster.ts';
+  import AnimatedNinjaSprite from '#lib/shared/ui/AnimatedNinjaSprite.svelte';
 
   const PHASE_FRACTURE_MS = 900;
   const PHASE_IMPACT_MS = 1400;
@@ -285,10 +286,6 @@
                 <p class="font-display text-sm font-extrabold" style="color: var(--am-ink);">MCP Orchestrator</p>
               </div>
             </div>
-            <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-[10px] font-mono font-bold badge-status badge-status-success">
-              <span class="w-1.5 h-1.5 rounded-full bg-status-success"></span>
-              LIVE
-            </span>
           </div>
 
           <!-- Interactive Carved-Well Sentinel Pedestal -->
@@ -313,13 +310,16 @@
                 aria-hidden="true"
               ></div>
               {#key sentinel.id}
-                <img
-                  use:animeEntrance={{ direction: 'up', distance: 16, duration: 380 }}
-                  src={sentinelInAction ? sentinel.actionSrc : sentinel.frontSrc}
-                  alt="{sentinel.name} gateway sentinel"
-                  class="relative z-10 h-24 w-auto object-contain select-none transition-transform duration-300 ninja-float-kinetic {sentinelInAction ? 'scale-110 -translate-y-0.5' : 'group-hover:scale-105'} drop-shadow-[0_10px_16px_rgba(0,0,0,0.38)]"
-                  loading="eager"
-                />
+                <div use:animeEntrance={{ direction: 'up', distance: 16, duration: 380 }} class="relative z-10 flex items-end justify-center">
+                  <AnimatedNinjaSprite
+                    src={sentinelInAction ? sentinel.actionSrc : sentinel.frontSrc}
+                    alt="{sentinel.name} gateway sentinel"
+                    working={sentinelInAction}
+                    phaseIndex={0}
+                    imgClass="h-24 w-auto object-contain select-none transition-transform duration-300 {sentinelInAction ? 'scale-110 -translate-y-0.5' : 'group-hover:scale-105'} drop-shadow-[0_10px_16px_rgba(0,0,0,0.38)]"
+                    loading="eager"
+                  />
+                </div>
               {/key}
             </button>
 
@@ -353,8 +353,7 @@
         <!-- Right Atmosphere Auth Form Panel -->
         <div class="lg:col-span-7 p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
           <header class="mb-6 space-y-1.5">
-            <div class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[10.5px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
-              <span class="telemetry-lamp-beacon" aria-hidden="true"></span>
+            <div class="am-well-pill inline-flex items-center px-3 py-1 text-[10.5px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
               <span>{authState.isBootstrap ? 'First-Run Initialization' : 'Secure Village Access'}</span>
             </div>
             <h1 class="font-display text-3xl font-extrabold tracking-tight leading-tight pt-1" style="color: var(--am-ink);">
@@ -557,14 +556,9 @@
       aria-atomic="true"
     >
       <div
-        class="glass-overlay px-5 py-2.5 rounded-full text-xs sm:text-sm font-mono tracking-widest uppercase font-semibold flex items-center gap-3"
+        class="glass-overlay px-5 py-2.5 rounded-full text-xs sm:text-sm font-mono tracking-widest uppercase font-semibold flex items-center"
         style="color: var(--am-ink);"
       >
-        <span
-          class="w-2.5 h-2.5 rounded-full animate-pulse"
-          style="background: var(--theme-4gradient);"
-          aria-hidden="true"
-        ></span>
         <span>{phaseLabel}…</span>
       </div>
     </div>

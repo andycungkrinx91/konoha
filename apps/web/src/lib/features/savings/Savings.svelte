@@ -141,7 +141,6 @@
         <div class="metric-card-3d p-6 rounded-2xl border transition-all h-full flex flex-col justify-between" style="border-color: color-mix(in srgb, var(--theme-grad-1) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-1">
             <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Today</div>
-            <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-1);"></span>
           </div>
           <div class="text-2xl font-black font-mono tabular-nums mb-1" style="color: var(--color-text);">
             ~{formatTokens(combToday.tokens)} <span class="text-xs font-bold" style="color: var(--color-text-muted);">tokens</span>
@@ -154,7 +153,6 @@
         <div class="metric-card-3d p-6 rounded-2xl border transition-all h-full flex flex-col justify-between" style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-1">
             <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Last 7 Days</div>
-            <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-2);"></span>
           </div>
           <div class="text-2xl font-black font-mono tabular-nums mb-1" style="color: var(--color-text);">
             ~{formatTokens(combLast7.tokens)} <span class="text-xs font-bold" style="color: var(--color-text-muted);">tokens</span>
@@ -167,7 +165,6 @@
         <div class="metric-card-3d p-6 rounded-2xl border transition-all h-full flex flex-col justify-between" style="border-color: color-mix(in srgb, var(--theme-grad-3) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-1">
             <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">All Time</div>
-            <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-3);"></span>
           </div>
           <div class="text-2xl font-black font-mono tabular-nums mb-1" style="color: var(--color-text);">
             ~{formatTokens(combAllTime.tokens)} <span class="text-xs font-bold" style="color: var(--color-text-muted);">tokens</span>
@@ -180,11 +177,10 @@
 
       <div class="p-3 rounded-xl border flex items-center justify-between text-xs font-semibold" style="background-color: var(--color-surface); border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border)); color: var(--color-text);">
         <span class="flex items-center gap-2">
-          <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-grad-1);"></span>
           <span>Actual savings per query:</span>
           <span class="font-bold">{combined.avg_pct ?? combAllTime.pct ?? 0}% average reduction per query</span>
         </span>
-        <span class="text-[11px] font-mono" style="color: var(--color-text-muted);">Computed live from SQLite telemetry</span>
+        <span class="text-[11px] font-mono" style="color: var(--color-text-muted);">Computed from SQLite telemetry</span>
       </div>
     </div>
 

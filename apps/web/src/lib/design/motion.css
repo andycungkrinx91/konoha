@@ -83,13 +83,136 @@
   80% { transform: translate3d(5px, 0, 0); }
 }
 
+@keyframes ninja-breathe-idle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -1px, 0) scaleY(1.03);
+  }
+}
+
+@keyframes ninja-breathe-working {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  42% {
+    transform: translate3d(0, -5px, 0) scaleY(1.045);
+  }
+  72% {
+    transform: translate3d(0, -1px, 0) scaleY(0.99);
+  }
+}
+
+@keyframes ninja-eye-blink {
+  0%, 93%, 98%, 100% {
+    transform: translateX(-50%) scaleY(0);
+    opacity: 0;
+  }
+  95%, 96.5% {
+    transform: translateX(-50%) scaleY(1);
+    opacity: 0.62;
+  }
+}
+
+@keyframes ninja-foot-dust-orbit {
+  0% {
+    transform: translate(-50%, 0) rotate(0deg) translateX(16px) rotate(0deg);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate(-50%, 0) rotate(180deg) translateX(16px) rotate(-180deg);
+    opacity: 0.58;
+  }
+  100% {
+    transform: translate(-50%, 0) rotate(360deg) translateX(16px) rotate(-360deg);
+    opacity: 0.25;
+  }
+}
+
+.ninja-alive-wrapper {
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.ninja-breathe-idle {
+  animation: ninja-breathe-idle 3s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.ninja-breathe-working {
+  animation: ninja-breathe-working 1.15s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.ninja-eye-blink-band {
+  position: absolute;
+  top: 23%;
+  left: 50%;
+  width: 34%;
+  height: 5%;
+  min-height: 2px;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.28) 65%, transparent 100%);
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: center;
+  opacity: 0;
+  z-index: 20;
+  animation: ninja-eye-blink 5s ease-in-out infinite;
+}
+
+.ninja-foot-dust-ring {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 100%;
+  height: 12px;
+  transform: translateX(-50%);
+  z-index: 15;
+}
+
+.ninja-foot-dust-mote {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #fde68a;
+  filter: blur(0.4px);
+  animation: ninja-foot-dust-orbit 1.9s linear infinite;
+}
+
+.ninja-foot-dust-mote-b {
+  width: 3px;
+  height: 3px;
+  background: #fef3c7;
+  animation-delay: -0.48s;
+}
+
+.ninja-foot-dust-mote-c {
+  width: 3.5px;
+  height: 3.5px;
+  background: #fbbf24;
+  animation-delay: -0.95s;
+}
+
+.ninja-foot-dust-mote-d {
+  width: 2.5px;
+  height: 2.5px;
+  background: #fef9c3;
+  animation-delay: -1.42s;
+}
+
 .ninja-float-kinetic {
-  animation: ninja-float-kinetic 3.3s ease-in-out infinite;
+  animation: ninja-breathe-idle 3s ease-in-out infinite;
+  transform-origin: bottom center;
   will-change: transform;
 }
 
 .ninja-float-delayed {
-  animation: ninja-float-delayed 3.8s ease-in-out 0.6s infinite;
+  animation: ninja-breathe-idle 3s ease-in-out 0.65s infinite;
+  transform-origin: bottom center;
   will-change: transform;
 }
 
@@ -333,29 +456,6 @@ select.login-field-effect:focus-visible,
   animation: gauge-lamp-glow 4s ease-in-out infinite;
 }
 
-@keyframes telemetry-lamp-glow {
-  0%, 100% {
-    transform: scale(1);
-    opacity: 0.88;
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--theme-grad-1) 55%, transparent);
-  }
-  50% {
-    transform: scale(1.12);
-    opacity: 1;
-    box-shadow: 0 0 0 6px color-mix(in srgb, var(--theme-grad-1) 0%, transparent);
-  }
-}
-
-.telemetry-lamp-beacon {
-  width: 9px;
-  height: 9px;
-  border-radius: 9999px;
-  background: var(--theme-4gradient);
-  display: inline-block;
-  animation: telemetry-lamp-glow 2.4s ease-in-out infinite;
-  transform-origin: center;
-}
-
 /* Rasengan Vortex & Lightning */
 @keyframes pulse-rasengan-chakra {
   0%, 100% { transform: scale(1); opacity: 0.9; filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.75)); }
@@ -501,6 +601,10 @@ select.login-field-effect:focus-visible,
 @media (prefers-reduced-motion: reduce) {
   .kyubi-fox-cinematic,
   .kyubi-ground-glow,
+  .ninja-breathe-idle,
+  .ninja-breathe-working,
+  .ninja-eye-blink-band,
+  .ninja-foot-dust-mote,
   .village-ninja-idle,
   .village-ninja-working,
   .village-vfx-pulse,
@@ -525,8 +629,7 @@ select.login-field-effect:focus-visible,
     box-shadow: 0 0 0 1px var(--theme-grad-1), var(--am-well-sm) !important;
   }
 
-  .metric-gauge-3d,
-  .telemetry-lamp-beacon {
+  .metric-gauge-3d {
     animation: none !important;
     opacity: 1 !important;
   }

@@ -16,7 +16,6 @@
       path: '/activity',
       label: 'Agent Activity',
       shortLabel: 'Activity',
-      badge: 'Live',
       iconSvg: 'M13 10V3L4 14h7v7l9-11h-7z'
     },
     {
@@ -139,13 +138,6 @@
               <svg class="w-[18px] h-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isActive ? '2.2' : '1.8'}>
                 <path stroke-linecap="round" stroke-linejoin="round" d={item.iconSvg} />
               </svg>
-              {#if item.badge}
-                <span
-                  class="absolute -top-0.5 -right-1 w-1.5 h-1.5 rounded-full"
-                  style="background: var(--theme-success);"
-                  aria-hidden="true"
-                ></span>
-              {/if}
             </span>
 
             <span class="mt-0.5 text-[10px] leading-none font-semibold tracking-tight hidden sm:inline">

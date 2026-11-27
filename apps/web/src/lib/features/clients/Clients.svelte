@@ -105,7 +105,7 @@
       </div>
     </div>
     <div class="am-well px-4 py-2.5 text-center">
-      <div class="text-xs font-bold theme-text-secondary">Connected</div>
+      <div class="text-xs font-bold theme-text-secondary">Configured</div>
       <div class="text-xl font-black text-[var(--theme-success)]">
         {#if loading && clientCount === 0}
           ...
@@ -165,8 +165,7 @@
                 </h3>
               </div>
 
-              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border {client.configured ? 'badge-status badge-status-success' : 'theme-bg-subtle theme-text-secondary theme-border-strong-b'}">
-                <span class="w-1.5 h-1.5 rounded-full {client.configured ? 'bg-status-success-soft' : 'bg-indicator-idle'}"></span>
+              <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase border {client.configured ? 'badge-status badge-status-success' : 'theme-bg-subtle theme-text-secondary theme-border-strong-b'}">
                 {client.configured ? 'Active' : 'Unconfigured'}
               </span>
             </div>

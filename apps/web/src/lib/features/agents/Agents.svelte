@@ -5,6 +5,7 @@
   import { confirm } from "#lib/state/dialog.svelte.ts";
   import PageHero from "#lib/shared/ui/PageHero.svelte";
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
+  import AnimatedNinjaSprite from "#lib/shared/ui/AnimatedNinjaSprite.svelte";
   import { getNinjaBySlug } from "#lib/shared/ui/ninjaRoster.ts";
   import CreateAgentModal from "./CreateAgentModal.svelte";
 
@@ -16,7 +17,7 @@
   let error = $state("");
 
   let nineRouterModels = $derived(bridgeModels.filter(m => m.bridge === '9router' || m.source === '9router'));
-  const SHOW_YAMANAKA_AGENT = false;
+  const SHOW_YAMANAKA_AGENT = true;
   let visibleAgents = $derived(
     (agents || []).filter((a) => SHOW_YAMANAKA_AGENT || String(a.name || '').toLowerCase() !== 'yamanaka')
   );
@@ -326,7 +327,7 @@
     <NinjaLoader message="Loading Ninja roster…" />
   {:else}
     <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 perspective-container">
-      {#each visibleAgents as agent}
+      {#each visibleAgents as agent, idx}
         <div
           class="metric-card-3d flex flex-col justify-between p-6 rounded-[5px] border"
           style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));"
@@ -342,10 +343,12 @@
                     style="border-color: color-mix(in srgb, var(--theme-grad-2) 45%, var(--color-border));"
                     data-testid="agent-avatar-2d-{agent.name}"
                   >
-                    <img
+                    <AnimatedNinjaSprite
                       src={ninjaAsset.frontSrc}
                       alt="@{agent.name} 2D ninja"
-                      class="h-12 w-auto object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110"
+                      phaseIndex={idx}
+                      showFootDust={false}
+                      imgClass="h-12 w-auto object-contain drop-shadow-[0_4px_6px_rgba(0,0,0,0.35)] transition-transform duration-200 group-hover:scale-110"
                       loading="lazy"
                     />
                   </div>
@@ -460,12 +463,10 @@
 
                 {#if nineRouterStatus?.running}
                   <div class="flex items-center gap-1.5 text-[10px] font-mono text-status-success pt-0.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-status-success"></span>
                     <span>9router active ({nineRouterModels.length} endpoints on :{nineRouterStatus.port})</span>
                   </div>
                 {:else if nineRouterStatus?.installed}
                   <div class="flex items-center gap-1.5 text-[10px] font-mono text-status-warning pt-0.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-status-warning"></span>
                     <span>9router installed (service offline — run `9router` to activate)</span>
                   </div>
                 {:else}

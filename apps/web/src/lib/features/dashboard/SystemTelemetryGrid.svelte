@@ -167,16 +167,13 @@
 
     <div class="space-y-2">
       <div class="flex flex-wrap gap-1.5">
-        <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink);">
-          <span class="w-1.5 h-1.5 rounded-full" style="background: var(--theme-grad-1);"></span>
+        <span class="am-well-pill inline-flex items-center px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink);">
           GPU {gpuAvailable ? `${metrics.system.gpu.utilization_pct ?? 0}%` : 'n/a'}
         </span>
-        <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink);">
-          <span class="w-1.5 h-1.5 rounded-full" style="background: var(--theme-grad-3);"></span>
+        <span class="am-well-pill inline-flex items-center px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink);">
           Heap {formatBytes(metrics.system.memory.process_heap_used_bytes)}
         </span>
-        <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink);">
-          <span class="w-1.5 h-1.5 rounded-full" style="background: var(--theme-grad-4);"></span>
+        <span class="am-well-pill inline-flex items-center px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink);">
           RSS {formatBytes(metrics.system.memory.process_rss_bytes)}
         </span>
       </div>

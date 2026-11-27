@@ -44,6 +44,8 @@ const {
   DASH_DURATION_SEC,
   TRAIL_DURATION_SEC,
   FOCUS_ZOOM_LEVEL,
+  IDLE_BREATH_PERIOD_SEC,
+  BLINK_PERIOD_SEC,
   createAgentDash,
   evaluateAgentDash,
   pruneAndFadeTrail,
@@ -52,6 +54,11 @@ const {
   createTokenBurst,
   evaluateTokenParticles,
   evaluateTokenCallouts,
+  createLandingDustPuff,
+  evaluateLandingDustPuffs,
+  resolveDashRunPoseKey,
+  evaluateBlinkState,
+  evaluateFootDustOrbit,
   evaluateTreeSwayDeg,
   evaluateLampFlicker,
   createAmbientMoteSeeds,
@@ -314,14 +321,28 @@ assert.equal(reducedDash.active, false, 'Reduced motion must resolve dash withou
 assert.equal(evaluateAgentDash(null, 1.0, false).active, false);
 
 const trailSamples = [
-  { id: 't1', agentId: 'agent:jonin', x: 660, y: 350, createdAt: 1.5, tone: '#38bdf8', radius: 5 },
-  { id: 't2', agentId: 'agent:jonin', x: 740, y: 300, createdAt: 2.2, tone: '#38bdf8', radius: 5 },
-  { id: 't3', agentId: 'agent:jonin', x: 820, y: 260, createdAt: 2.8, tone: '#38bdf8', radius: 5 }
+  { id: 't1', agentId: 'agent:jonin', x: 660, y: 350, createdAt: 1.5, tone: '#facc15', radius: 5 },
+  { id: 't2', agentId: 'agent:jonin', x: 740, y: 300, createdAt: 2.2, tone: '#facc15', radius: 5 },
+  { id: 't3', agentId: 'agent:jonin', x: 820, y: 260, createdAt: 2.8, tone: '#facc15', radius: 5 }
 ];
 const fadedTrail = pruneAndFadeTrail(trailSamples, 2.5 + 0.01, TRAIL_DURATION_SEC);
-assert.equal(fadedTrail.length, 1, 'Trail samples older than 1.0s or in the future must be pruned');
+assert.equal(fadedTrail.length, 1, 'Trail samples older than TTL or in the future must be pruned');
 assert.equal(fadedTrail[0].id, 't2');
-assert.ok(fadedTrail[0].opacity > 0 && fadedTrail[0].opacity < 0.85, 'Fading trail must smoothly decay over 1s');
+assert.ok(fadedTrail[0].opacity > 0 && fadedTrail[0].opacity < 0.85, 'Fading trail must smoothly decay over TTL');
+assert.equal(DASH_DURATION_SEC, 0.5, 'Tower dash duration must be 0.5s ease-out');
+assert.equal(IDLE_BREATH_PERIOD_SEC, 3.0, 'Idle breathing loop period must be 3.0s');
+assert.equal(BLINK_PERIOD_SEC, 5.0, 'Eye blink cycle period must be 5.0s');
+assert.equal(resolveDashRunPoseKey(0.1), 'walk');
+assert.equal(resolveDashRunPoseKey(0.35), 'dash');
+assert.equal(resolveDashRunPoseKey(0.6), 'walk');
+assert.equal(resolveDashRunPoseKey(0.85), 'dash');
+
+const dustPuffs = createLandingDustPuff({ x: 858, y: 248, nowSec: 3.0, seq: 1, reducedMotion: false });
+assert.equal(dustPuffs.length, 8, 'Landing dust puff must spawn 8 radial foot dust particles');
+assert.equal(evaluateLandingDustPuffs(dustPuffs, 3.15).length, 8, 'Active landing dust puffs must expand smoothly');
+assert.equal(evaluateLandingDustPuffs(dustPuffs, 4.0).length, 0, 'Expired landing dust puffs must clear');
+assert.deepEqual(createLandingDustPuff({ x: 858, y: 248, nowSec: 3.0, reducedMotion: true }), [], 'Reduced motion must suppress landing dust puffs');
+assert.deepEqual(createLandingDustPuff({ x: Number.NaN, y: 248, nowSec: 3.0 }), [], 'Invalid coordinates must safely produce empty dust puffs');
 
 const shake = triggerLandingShake(4.0);
 const activeShake = evaluateScreenShake(shake, 4.05, false);
@@ -358,21 +379,42 @@ assert.equal(evaluateLampFlicker(3.2, 0, true), 0.92);
 const motes = evaluateAmbientMotes(createAmbientMoteSeeds(18), 4.5, false);
 assert.equal(motes.length, 18);
 assert.ok(motes.some((m) => m.kind === 'dust') && motes.some((m) => m.kind === 'grass'), 'Ambient motes must include dust and grass');
-const breath = evaluateBreathingMod(1.2, 0, false);
-assert.ok(breath.scaleY > 0.97 && breath.scaleY < 1.03);
-assert.deepEqual(evaluateBreathingMod(1.2, 0, true), { scaleY: 1, offsetY: 0 });
+const idleBreathLow = evaluateBreathingMod(0, 0, false, false);
+const idleBreathPeak = evaluateBreathingMod(1.5, 0, false, false);
+assert.equal(idleBreathLow.scaleY, 1, 'Idle breathing must start at scaleY 1.0');
+assert.equal(idleBreathPeak.scaleY, 1.03, 'Idle breathing must peak at scaleY 1.03 at half of 3.0s loop');
+const workBreath = evaluateBreathingMod(0.575, 0, false, true);
+assert.ok(workBreath.offsetY < -3 && workBreath.scaleY > 1.02, 'Working state must bounce and breathe faster');
+assert.deepEqual(evaluateBreathingMod(1.2, 0, true, true), { scaleY: 1, offsetY: 0 });
+
+assert.equal(evaluateBlinkState(1.0, 0, false).blinking, false, 'Eyes stay open between 5s blink windows');
+assert.equal(evaluateBlinkState(4.775, 0, false).blinking, true, 'Eyes must blink during the 5s blink window');
+assert.equal(evaluateBlinkState(4.775, 0, true).blinking, false, 'Reduced motion must suppress eye blink');
+
+const footDust = evaluateFootDustOrbit(1.2, 0, false);
+assert.equal(footDust.length, 6, 'Working ninja must have 6 faint dust particles circling feet');
+assert.deepEqual(evaluateFootDustOrbit(1.2, 0, true), [], 'Reduced motion must suppress circling foot dust');
 
 const camTarget = computeNodeCameraTarget({ x: 422, y: 248 }, { offsetLeftPx: 140 });
 assert.equal(camTarget.zoom, FOCUS_ZOOM_LEVEL);
 assert.ok(camTarget.panX > 0 && camTarget.panY > 0, 'Focusing north-west station must pan camera smoothly toward it');
 assert.deepEqual(computeNodeCameraTarget(null), { zoom: 1, panX: 0, panY: 0 });
 
-// 9. Structural verification of fullscreen night mission village modal, backdrop & canvas contracts
+// 9. Structural verification of fullscreen night mission village, anti-slop cleanup & living ninja animations
 const modalSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/SpiderFullscreenModal.svelte'), 'utf8');
+const summarySrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/SpiderSummaryStrip.svelte'), 'utf8');
 const backdropSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/activity/VillageBackdropSvg.svelte'), 'utf8');
+const dashSrc = fs.readFileSync(path.join(SRC_ROOT, 'components/Dashboard.svelte'), 'utf8');
+const activitySrc = fs.readFileSync(path.join(SRC_ROOT, 'components/AgentActivity.svelte'), 'utf8');
+const layoutSrc = fs.readFileSync(path.join(SRC_ROOT, 'routes/+layout.svelte'), 'utf8');
+const heroSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/shared/ui/PageHero.svelte'), 'utf8');
 assert.ok(modalSrc.includes('portalToBody') && modalSrc.includes('w-[100vw]') && modalSrc.includes('h-[100dvh]') && modalSrc.includes('overflow-clip'), 'Fullscreen modal must portal to body and cover 100vw/100vh without scrollbars');
-assert.ok(modalSrc.includes('village-night-vignette') && modalSrc.includes('fullscreen-detail-card'), 'Fullscreen modal must include dark edge vignette and slide-in detail card');
+assert.ok(modalSrc.includes('village-night-vignette') && modalSrc.includes('fullscreen-detail-card') && modalSrc.includes('fullscreen-clean-counters'), 'Fullscreen modal must include dark edge vignette, slide-in detail card & clean counters');
+assert.ok(!modalSrc.includes('animate-ping') && !modalSrc.includes('rounded-full'), 'Fullscreen header must have zero pulsing/colored status dots');
+assert.ok(!summarySrc.includes('animate-ping') && !summarySrc.includes('rounded-full') && summarySrc.includes('Ninjas:') && summarySrc.includes('Weapons:') && summarySrc.includes('Clients:') && summarySrc.includes('Saved:'), 'Summary strip must render clean Ninjas/Weapons/Clients/Saved counters with zero dots');
+assert.ok(!dashSrc.includes('Pulse Active') && !dashSrc.includes('telemetry-lamp-beacon') && !dashSrc.includes('>LIVE<') && !activitySrc.includes('Live SSE'), 'Overview and Activity must remove debug LIVE/Live SSE/Pulse Active slop');
+assert.ok(!layoutSrc.includes('w-1.5 h-1.5 rounded-full') && !layoutSrc.includes('w-2 h-2 rounded-full') && !heroSrc.includes('w-1.5 h-1.5 rounded-full'), 'Shared layout and PageHero must have zero decorative title dots');
 assert.ok(backdropSrc.includes('village-depth-fog') && backdropSrc.includes('desk-soft-shadow') && backdropSrc.includes('data-village-tree-sway') && backdropSrc.includes('data-village-lamp') && backdropSrc.includes('ambient-particles'), 'VillageBackdropSvg must render depth fog, soft desk shadows, tree sway, lamp flicker & ambient particles');
-assert.ok(canvasSrc.includes('working-ring-') && canvasSrc.includes('village-dash-trail') && canvasSrc.includes('token-burst-layer') && canvasSrc.includes('data-nameplate-glow') && canvasSrc.includes('village-ground-surface'), 'SpiderCanvas must render working ring, dash trail, token bursts, hover nameplate glow & ground click surface');
+assert.ok(canvasSrc.includes('working-ring-') && canvasSrc.includes('working-foot-dust-') && canvasSrc.includes('village-dash-trail') && canvasSrc.includes('landing-dust-puff') && canvasSrc.includes('data-ninja-blink-cycle="5s"') && canvasSrc.includes('token-burst-layer') && canvasSrc.includes('data-nameplate-glow') && canvasSrc.includes('village-ground-surface'), 'SpiderCanvas must render working ring, circling foot dust, yellow dash trail, landing dust puff, 5s blink, token bursts, hover glow & ground surface');
 
-console.log('✅ village_activity: 9x4=36 2D WebP sprites, strict live contract, SSE stream coalescing, night village dynamics & DOM checks clean');
+console.log('✅ village_activity: 9x4=36 2D WebP sprites, strict live contract, SSE coalescing, anti-slop cleanup & living ninja dynamics clean');

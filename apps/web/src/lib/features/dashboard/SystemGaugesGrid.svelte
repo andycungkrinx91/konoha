@@ -139,7 +139,6 @@
     <div>
       <div class="flex items-center justify-between mb-4">
         <p class="font-display text-[15px] font-bold" style="color: var(--am-ink);">Host Information</p>
-        <span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-4gradient);"></span>
       </div>
       <dl class="space-y-2.5 text-[13px]">
         <div class="flex justify-between gap-4">

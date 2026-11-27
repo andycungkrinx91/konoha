@@ -11,7 +11,12 @@
     classifyToolWeapon,
     clientLogoHref
   } from './spiderLayout.ts';
-  import { evaluateBreathingMod } from './villageDynamics.ts';
+  import {
+    evaluateBlinkState,
+    evaluateBreathingMod,
+    evaluateFootDustOrbit,
+    resolveDashRunPoseKey
+  } from './villageDynamics.ts';
   import VillageBackdropSvg from './VillageBackdropSvg.svelte';
   import WeaponIconSvg from './WeaponIconSvg.svelte';
 
@@ -37,6 +42,7 @@
     screenShake = { x: 0, y: 0, active: false },
     tokenParticles = [],
     tokenCallouts = [],
+    landingDustPuffs = [],
     onWheel = (() => {}) as (e: any) => void,
     onPointerDown = (() => {}) as (e: any) => void,
     onPointerMove = (() => {}) as (e: any) => void,
@@ -144,12 +150,11 @@
       <stop offset="50%" stop-color="var(--theme-grad-2)" />
       <stop offset="100%" stop-color="var(--theme-grad-4)" />
     </linearGradient>
-    <filter id="desk-soft-shadow-{gradSuffix}" x="-35%" y="-35%" width="170%" height="170%">
-      <feGaussianBlur stdDeviation="5.5" />
-    </filter>
-    <filter id="ninja-drop-shadow-{gradSuffix}" x="-25%" y="-20%" width="150%" height="150%">
-      <feDropShadow dx="0" dy="5" stdDeviation="3.8" flood-color="#020617" flood-opacity={nightMode ? '0.68' : '0.45'} />
-    </filter>
+    <radialGradient id="desk-soft-shadow-{gradSuffix}" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#020617" stop-opacity="0.72" />
+      <stop offset="65%" stop-color="#020617" stop-opacity="0.28" />
+      <stop offset="100%" stop-color="#020617" stop-opacity="0" />
+    </radialGradient>
     <filter id="nameplate-glow-{gradSuffix}" x="-35%" y="-60%" width="170%" height="220%">
       <feDropShadow dx="0" dy="0" stdDeviation="4.5" flood-color="#38bdf8" flood-opacity="0.82" />
     </filter>
@@ -210,63 +215,65 @@
       {/if}
     {/each}
 
-    <!-- 1-Second Fading Dash Trail across Village Ground -->
+    <!-- Yellow Wind Dash Trail across Village Ground (0.5s ease-out patrol/dash) -->
     {#if dashTrail.length > 0}
       <g data-testid="{prefix}village-dash-trail" pointer-events="none">
         {#each dashTrail as sample, idx (sample.id)}
           {#if idx > 0 && dashTrail[idx - 1]?.agentId === sample.agentId}
             <line
               x1={dashTrail[idx - 1].x}
-              y1={dashTrail[idx - 1].y + 12}
+              y1={dashTrail[idx - 1].y + 8}
               x2={sample.x}
-              y2={sample.y + 12}
-              stroke={sample.tone}
-              stroke-width={Math.max(2, sample.radius * 1.4)}
+              y2={sample.y + 8}
+              stroke="#facc15"
+              stroke-width={Math.max(2.4, sample.radius * 1.65)}
               stroke-linecap="round"
-              opacity={sample.opacity * 0.72}
+              opacity={sample.opacity * 0.78}
+            />
+            <line
+              x1={dashTrail[idx - 1].x}
+              y1={dashTrail[idx - 1].y - 10}
+              x2={sample.x}
+              y2={sample.y - 10}
+              stroke="#fef08a"
+              stroke-width={Math.max(1.4, sample.radius * 0.8)}
+              stroke-linecap="round"
+              opacity={sample.opacity * 0.62}
             />
           {/if}
           <ellipse
             cx={sample.x}
             cy={sample.y + 14}
-            rx={sample.radius * 1.9}
-            ry={sample.radius * 0.78}
-            fill={sample.tone}
-            opacity={sample.opacity * 0.65}
+            rx={sample.radius * 2.1}
+            ry={sample.radius * 0.72}
+            fill="#fde047"
+            opacity={sample.opacity * 0.56}
           />
           <circle
             cx={sample.x}
-            cy={sample.y + 4}
-            r={sample.radius * 0.7}
-            fill="#fde68a"
-            opacity={sample.opacity * 0.8}
+            cy={sample.y + 2}
+            r={sample.radius * 0.75}
+            fill="#fef9c3"
+            opacity={sample.opacity * 0.85}
           />
         {/each}
       </g>
     {/if}
 
-    <!-- Interactive Konoha Hokage Leaf Seal (Toggles Battle Readiness / Combat Drill View) -->
-    <g
-      transform="translate({CENTER_X}, {CENTER_Y + 76}) scale({spiderScaleVal}) rotate({spiderFlipAngleVal})"
-      class="cursor-pointer"
-      role="button"
-      tabindex="0"
-      aria-label="Konoha Village Hokage Crest — Click to toggle Combat Formation"
-      data-testid={isModal ? 'fullscreen-interactive-spider-core' : 'interactive-spider-core'}
-      onclick={onTriggerSpiderFlip}
-      onkeydown={handleSealKeydown}
-    >
-      <circle r="24" fill={nightMode ? '#0f172a' : 'var(--color-surface)'} stroke="url(#seal-crest-grad-{gradSuffix})" stroke-width="2.4" />
-      <circle r="19" fill="url(#village-plaza-glow-{gradSuffix})" stroke={nightMode ? '#334155' : 'var(--color-border)'} stroke-width="1" stroke-dasharray="3 3" />
-      <path
-        d="M -7 4 C -10 -4, -3 -11, 5 -9 C 11 -7, 12 2, 5 6 C 0 8, -4 5, -3 0 C -2 -4, 3 -4, 4 0 M 5 -9 L 12 -11 M -7 4 L -12 8"
-        fill="none"
-        stroke="url(#seal-crest-grad-{gradSuffix})"
-        stroke-width="2.2"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </g>
+    <!-- Landing Dust Puff Particles when a Ninja Completes a Dash -->
+    {#if landingDustPuffs.length > 0}
+      <g data-testid="{prefix}landing-dust-puff" pointer-events="none">
+        {#each landingDustPuffs as puff (puff.id)}
+          <circle
+            cx={puff.x}
+            cy={puff.y}
+            r={puff.radius}
+            fill="#fef3c7"
+            opacity={puff.opacity}
+          />
+        {/each}
+      </g>
+    {/if}
 
     <!-- Render Client Gateposts, Armory Weapons, and 2D Ninja Characters -->
     {#each visibleNodes as node (node.id)}
@@ -292,16 +299,18 @@
                 ? 'combat'
                 : (nodePhaseOffset % 2 === 0 ? 'run' : 'idle')}
         {@const kin = evaluateNinjaKinematics(effectiveMode, villageTime + nodePhaseOffset * 0.43, 0, 0, reducedMotion)}
-        {@const breath = evaluateBreathingMod(villageTime, nodePhaseOffset * 0.61, reducedMotion)}
+        {@const breath = evaluateBreathingMod(villageTime, nodePhaseOffset * 0.61, reducedMotion, working)}
+        {@const blink = evaluateBlinkState(villageTime, nodePhaseOffset * 0.93, reducedMotion)}
+        {@const footDust = working ? evaluateFootDustOrbit(villageTime, nodePhaseOffset * 0.77, reducedMotion) : []}
         {@const spriteW = showCombatPose ? (isHub ? 142 : 122) : (isHub ? 104 : 90)}
         {@const spriteH = showCombatPose ? (isHub ? 112 : 98) : (isHub ? 116 : 102)}
-        {@const spriteHref = resolveNinjaPoseUrl(ninja, isDashing ? 'dash' : kin.poseKey)}
+        {@const spriteHref = resolveNinjaPoseUrl(ninja, isDashing ? resolveDashRunPoseKey(activeDash.progress) : kin.poseKey)}
         {@const dx = isDashing ? 0 : kin.x * (isHub ? 20 : 16)}
         {@const dy = (isDashing ? 0 : -kin.y * (isHub ? 34 : 28)) + breath.offsetY}
         {@const rotDeg = isDashing ? activeDash.facing * -8 : (-kin.rotZ * 180) / Math.PI}
         {@const scaleX = (isDashing ? activeDash.facing : kin.facing) * kin.scaleX}
         {@const scaleY = kin.scaleY * breath.scaleY}
-        {@const ringPulse = reducedMotion ? 1 : 0.94 + 0.14 * Math.sin(villageTime * 2.0 + nodePhaseOffset)}
+        {@const ringPulse = reducedMotion ? 1 : 0.94 + 0.14 * Math.sin(villageTime * 2.2 + nodePhaseOffset)}
         <g
           transform="translate({renderX}, {renderY})"
           class="cursor-pointer village-ninja-node"
@@ -313,7 +322,8 @@
           data-ninja-pose={showCombatPose ? 'work' : 'idle'}
           data-ninja-motion={effectiveMode}
           data-ninja-phase={isDashing ? 'Village Dash' : kin.phaseLabel}
-          data-ninja-breathing={working && !reducedMotion ? 'true' : 'false'}
+          data-ninja-breathing={reducedMotion ? 'false' : 'true'}
+          data-ninja-blink-cycle="5s"
           data-ninja-dashing={isDashing ? 'true' : 'false'}
           data-hovered={isHovered ? 'true' : 'false'}
           data-ninja-in-flight={String(Number(node.in_flight || 0))}
@@ -325,7 +335,7 @@
           onfocusin={() => { focusedNodeId = node.id; }}
           onfocusout={() => { if (focusedNodeId === node.id) focusedNodeId = null; }}
         >
-          <!-- Slow pulsing chakra ground ring for WORKING status -->
+          <!-- Warm golden pulsing ground ring & circling foot dust for WORKING status -->
           {#if working}
             <ellipse
               cx={dx * 0.85}
@@ -333,13 +343,26 @@
               rx={(isHub ? 64 : 52) * ringPulse}
               ry={(isHub ? 25 : 20) * ringPulse}
               fill="none"
-              stroke="var(--theme-success)"
-              stroke-width="2"
+              stroke="#fbbf24"
+              stroke-width="2.2"
               stroke-dasharray="7 5"
-              opacity={reducedMotion ? 0.62 : 0.34 + 0.38 * ((ringPulse - 0.8) / 0.3)}
+              opacity={reducedMotion ? 0.68 : 0.42 + 0.38 * ((ringPulse - 0.8) / 0.3)}
               class="village-working-ring"
               data-testid="{prefix}working-ring-{node.key}"
             />
+            {#if footDust.length > 0}
+              <g data-testid="{prefix}working-foot-dust-{node.key}" pointer-events="none">
+                {#each footDust as mote (mote.id)}
+                  <circle
+                    cx={dx * 0.85 + mote.x}
+                    cy={mote.y}
+                    r={mote.radius}
+                    fill="#fde68a"
+                    opacity={mote.opacity}
+                  />
+                {/each}
+              </g>
+            {/if}
           {/if}
 
           <!-- Ground selection / working chakra pad responding continuously to jump height & sprint X -->
@@ -391,10 +414,9 @@
             </g>
           {/if}
 
-          <!-- Real 2D Ninja Character Model Sprite with Foot-Anchored 60fps Kinematics & Subtle Breathing -->
+          <!-- Real 2D Ninja Character Model Sprite with Foot-Anchored Breathing & 5s Eye Blink -->
           <g
             transform="translate({dx}, {dy}) translate(0, 22) rotate({rotDeg}) scale({scaleX}, {scaleY}) translate(0, -22)"
-            filter="url(#ninja-drop-shadow-{gradSuffix})"
           >
             <image
               href={spriteHref}
@@ -405,6 +427,17 @@
               preserveAspectRatio="xMidYMax meet"
               data-testid="{prefix}ninja-sprite-{node.key}"
             />
+            {#if blink.blinking}
+              <ellipse
+                cx="0"
+                cy={22 - spriteH * 0.74}
+                rx={spriteW * 0.14}
+                ry="2.2"
+                fill="#0f172a"
+                opacity={blink.opacity}
+                pointer-events="none"
+              />
+            {/if}
           </g>
 
           <!-- Equipped Signature Weapon Badge beside Ninja -->
@@ -412,17 +445,17 @@
             <circle
               r="13"
               fill={nightMode ? '#0f172a' : 'var(--color-surface)'}
-              stroke={working ? tone : (nightMode ? '#475569' : 'var(--color-border)')}
+              stroke={working ? '#fbbf24' : (nightMode ? '#475569' : 'var(--color-border)')}
               stroke-width={working ? '2' : '1.2'}
             />
             <WeaponIconSvg type={ninja.weaponType} active={showCombatPose} size={18} />
           </g>
 
-          <!-- Live Working Status Pill -->
+          <!-- Working Status Pill (Warm Yellow Highlight) -->
           {#if working}
             <g transform="translate(0, {22 - spriteH - 12})">
-              <rect x="-34" y="-9" width="68" height="17" rx="8.5" fill="var(--theme-success)" />
-              <text y="3" text-anchor="middle" font-size="8.5" font-weight="900" letter-spacing="0.9" fill="#04130c">
+              <rect x="-34" y="-9" width="68" height="17" rx="8.5" fill="#fbbf24" />
+              <text y="3" text-anchor="middle" font-size="8.5" font-weight="900" letter-spacing="0.9" fill="#0b1120">
                 WORKING
               </text>
             </g>
@@ -557,14 +590,6 @@
               CLI
             </text>
           {/if}
-          <circle
-            cx="14"
-            cy="-12"
-            r="4"
-            fill={node.active ? 'var(--theme-success)' : (nightMode ? '#475569' : 'var(--color-border)')}
-            stroke={nightMode ? '#0f172a' : 'var(--color-surface)'}
-            stroke-width="1.2"
-          />
           <g
             transform="translate(0, 29)"
             data-testid="{prefix}nameplate-{node.id}"
@@ -589,6 +614,29 @@
         </g>
       {/if}
     {/each}
+
+    <!-- Interactive Konoha Hokage Leaf Seal rendered above stations so nearby ninjas never block clicks -->
+    <g
+      transform="translate({CENTER_X}, {CENTER_Y + 76}) scale({spiderScaleVal}) rotate({spiderFlipAngleVal})"
+      class="cursor-pointer"
+      role="button"
+      tabindex="0"
+      aria-label="Konoha Village Hokage Crest — Click to toggle Combat Formation"
+      data-testid={isModal ? 'fullscreen-interactive-spider-core' : 'interactive-spider-core'}
+      onclick={onTriggerSpiderFlip}
+      onkeydown={handleSealKeydown}
+    >
+      <circle r="24" fill={nightMode ? '#0f172a' : 'var(--color-surface)'} stroke="url(#seal-crest-grad-{gradSuffix})" stroke-width="2.4" />
+      <circle r="19" fill="url(#village-plaza-glow-{gradSuffix})" stroke={nightMode ? '#334155' : 'var(--color-border)'} stroke-width="1" stroke-dasharray="3 3" />
+      <path
+        d="M -7 4 C -10 -4, -3 -11, 5 -9 C 11 -7, 12 2, 5 6 C 0 8, -4 5, -3 0 C -2 -4, 3 -4, 4 0 M 5 -9 L 12 -11 M -7 4 L -12 8"
+        fill="none"
+        stroke="url(#seal-crest-grad-{gradSuffix})"
+        stroke-width="2.2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </g>
 
     <!-- Token-Saved Particle Burst & Floating Delta Callouts -->
     {#if tokenParticles.length > 0 || tokenCallouts.length > 0}

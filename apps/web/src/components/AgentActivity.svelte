@@ -34,6 +34,7 @@
     createTokenBurst,
     detectSnapshotDynamicsUpdate,
     evaluateAgentDash,
+    evaluateLandingDustPuffs,
     evaluateScreenShake,
     evaluateTokenCallouts,
     evaluateTokenParticles,
@@ -41,6 +42,7 @@
     stepVillageDynamicsFrame,
     type AgentDashTransition,
     type DashTrailSample,
+    type LandingDustParticle,
     type ScreenShakeState,
     type TokenBurstCallout,
     type TokenBurstParticle
@@ -52,7 +54,6 @@
   let lastUpdated = $state<Date | null>(null);
   let streamStatus = $state<ActivityStreamStatus>('connecting');
   let streamError = $state('');
-  let isDisconnected = $derived(streamStatus === 'reconnecting' || streamStatus === 'offline');
   let realtimeCtrl: ActivityRealtimeController | null = null;
   let viewMode = $state('spider');
   let reducedMotion = $state(false);
@@ -87,6 +88,7 @@
   let shakeState = $state<ScreenShakeState | null>(null);
   let tokenParticlePool = $state<TokenBurstParticle[]>([]);
   let tokenCalloutPool = $state<TokenBurstCallout[]>([]);
+  let landingDustPool = $state<LandingDustParticle[]>([]);
   let burstSeq = 0;
   const dynamicsTracker = createSnapshotDynamicsTracker();
 
@@ -141,6 +143,7 @@
   const screenShakeFrame = $derived(evaluateScreenShake(shakeState, villageTime, reducedMotion));
   const tokenParticlesFrame = $derived(evaluateTokenParticles(tokenParticlePool, villageTime));
   const tokenCalloutsFrame = $derived(evaluateTokenCallouts(tokenCalloutPool, villageTime));
+  const landingDustFrame = $derived(evaluateLandingDustPuffs(landingDustPool, villageTime));
 
   function syncCamera(nextZoom: number, nextPanX: number, nextPanY: number, instant = false) {
     zoomLevel = nextZoom;
@@ -299,7 +302,7 @@
     activeFocusNodeId = nextTarget.id;
     focusX.set(nextTarget.x, reducedMotion ? { instant: true } : undefined);
     focusY.set(nextTarget.y, reducedMotion ? { instant: true } : undefined);
-    if (activeNodes.length > 1 && prevTarget && prevTarget.id !== nextTarget.id) {
+    if (!reducedMotion && prevTarget && prevTarget.id !== nextTarget.id) {
       startAgentDash(prevTarget, nextTarget);
     }
   }
@@ -385,7 +388,8 @@
           lastTrailSampleAt,
           trailSeq,
           tokenParticlePool,
-          tokenCalloutPool
+          tokenCalloutPool,
+          landingDustPool
         });
         currentDash = step.currentDash;
         dashTrailPool = step.dashTrailPool;
@@ -394,6 +398,7 @@
         if (step.newShake) shakeState = step.newShake;
         tokenParticlePool = step.tokenParticlePool;
         tokenCalloutPool = step.tokenCalloutPool;
+        landingDustPool = step.landingDustPool;
       }
       animFrame = requestAnimationFrame(tickPhase);
     }
@@ -435,9 +440,9 @@
 
 <div class="space-y-6 animate-in fade-in duration-300" data-testid="agent-activity-page" data-embedded={embedded ? 'true' : 'false'}>
   <PageHero
-    title="Konoha Village Live Operations"
-    badgeText="Real-Time 2D Shinobi Grounds"
-    description="Interactive, zoomable 2D Konoha Village with all ninja specialists stationed across village grounds and MCP tools forged as shinobi weapons. Active agents automatically enter combat stance with live chakra VFX."
+    title="Konoha Village Operations"
+    badgeText="2D Shinobi Grounds"
+    description="Interactive, zoomable 2D Konoha Village with all ninja specialists stationed across village grounds and MCP tools forged as shinobi weapons. Active agents enter combat stance with desk illumination and chakra VFX."
   >
     {#snippet actions()}
       <div class="flex flex-wrap items-center gap-2">
@@ -492,11 +497,16 @@
     </div>
   {/if}
 
-  <SpiderSummaryStrip {snapshot} spiderLegsCount={chakraLinks.length} />
+  <SpiderSummaryStrip {snapshot} />
 
   {#if viewMode === 'spider'}
     <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-      <div class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none flex flex-col justify-between h-full" style="border-color: var(--color-border); min-height: 620px;">
+      <div
+        class="xl:col-span-8 glass-card-3d rounded-[5px] border overflow-hidden relative select-none flex flex-col justify-between h-full"
+        style="border-color: var(--color-border); min-height: 620px;"
+        data-testid="activity-stream-status"
+        data-stream-status={streamStatus}
+      >
         <div class="p-3 border-b flex flex-wrap items-center justify-between gap-2 glass-frost z-20 relative" style="border-color: var(--color-border);">
           <div class="flex flex-wrap items-center gap-1.5">
             {#each [{ id: 'all', label: 'All Grounds' }, { id: 'agent', label: 'Ninjas' }, { id: 'client', label: 'Clients' }, { id: 'tool', label: 'Weapons' }] as tab}
@@ -540,18 +550,6 @@
                 >{motionTab.label}</button>
               {/each}
             </div>
-            <span
-              data-testid="activity-stream-status"
-              data-stream-status={streamStatus}
-              class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[4px] border text-[10px] font-mono font-bold uppercase"
-              style="border-color: {isDisconnected ? 'var(--theme-warning, #f59e0b)' : (streamStatus === 'connected' ? 'var(--theme-success)' : 'var(--color-border)')}; color: {isDisconnected ? 'var(--theme-warning, #f59e0b)' : (streamStatus === 'connected' ? 'var(--theme-success)' : 'var(--color-text-muted)')};"
-            >
-              <span
-                class="w-1.5 h-1.5 rounded-full {streamStatus === 'connected' ? 'animate-pulse' : ''}"
-                style="background: {isDisconnected ? 'var(--theme-warning, #f59e0b)' : (streamStatus === 'connected' ? 'var(--theme-success)' : 'var(--color-text-muted)')};"
-              ></span>
-              <span>{streamStatus === 'connected' ? 'Live SSE' : (streamStatus === 'connecting' ? 'Connecting…' : 'Reconnecting…')}</span>
-            </span>
             <button type="button" onclick={zoomOut} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom out" data-testid="spider-zoom-out">−</button>
             <span class="text-[11px] font-mono font-bold px-2" style="color: var(--color-text);" data-testid="spider-zoom-level">{Math.round(zoomLevel * 100)}%</span>
             <button type="button" onclick={zoomIn} class="w-7 h-7 rounded-[4px] border flex items-center justify-center text-xs font-bold cursor-pointer theme-bg-surface" style="border-color: var(--color-border); color: var(--color-text);" aria-label="Zoom in" data-testid="spider-zoom-in">+</button>
@@ -580,7 +578,7 @@
             {visibleEdges}
             spiderLegs={chakraLinks}
             {selectedNodeId}
-            {reducedMotion}
+            reducedMotion={reducedMotion || isFullScreen}
             zoomLevel={cameraZoom.current}
             panX={cameraPanX.current}
             panY={cameraPanY.current}
@@ -595,6 +593,7 @@
             screenShake={screenShakeFrame}
             tokenParticles={tokenParticlesFrame}
             tokenCallouts={tokenCalloutsFrame}
+            landingDustPuffs={landingDustFrame}
             onWheel={handleWheel}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -606,10 +605,10 @@
         </div>
 
         <div class="px-4 py-2.5 border-t flex flex-wrap items-center justify-between gap-3 text-[11px] glass-frost" style="border-color: var(--color-border); color: var(--color-text-muted);">
-          <div class="flex flex-wrap items-center gap-4">
-            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-grad-1);"></span>2D Ninja Station</span>
-            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-success);"></span>West Gate Client</span>
-            <span class="flex items-center gap-1.5 font-semibold"><span class="w-2.5 h-2.5 rounded-full" style="background: var(--theme-grad-3);"></span>Armory Weapon Tool</span>
+          <div class="flex flex-wrap items-center gap-4 font-semibold">
+            <span style="color: var(--theme-grad-1);">2D Ninja Station</span>
+            <span style="color: var(--theme-success);">West Gate Client</span>
+            <span style="color: var(--theme-grad-3);">Armory Weapon Tool</span>
           </div>
           <div class="font-mono font-bold" data-testid="spider-flip-status">
             Formation: {isCombatFormation ? 'COMBAT DRILL' : 'VILLAGE PATROL'} · Shifts: {spiderFlipCount}
@@ -663,6 +662,7 @@
       screenShake={screenShakeFrame}
       tokenParticles={tokenParticlesFrame}
       tokenCallouts={tokenCalloutsFrame}
+      landingDustPuffs={landingDustFrame}
       {lastUpdated}
       {formatRelativeTime}
       onSetFilterType={(t: string) => { filterType = t; }}

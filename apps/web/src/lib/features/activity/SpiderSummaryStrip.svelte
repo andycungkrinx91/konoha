@@ -1,31 +1,42 @@
 <script lang="ts">
-  let { snapshot, spiderLegsCount = 8 } = $props();
+  let { snapshot } = $props();
+
+  const workingCount = $derived(
+    snapshot?.summary?.active_live_agents ?? snapshot?.summary?.active_agents ?? 0
+  );
 </script>
 
 {#if snapshot?.summary}
-  <div class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-    <div class="metric-card-3d p-4 rounded-[5px] border" style="border-color: var(--color-border);">
-      <p class="text-[10px] font-bold uppercase tracking-widest" style="color: var(--color-text-muted);">Village State</p>
-      <div class="flex items-center gap-2 mt-1.5">
-        <span class="w-2.5 h-2.5 rounded-full {snapshot.summary.runtime_state === 'executing' ? 'animate-ping' : ''}" style="background: {snapshot.summary.runtime_state === 'executing' ? 'var(--theme-success)' : 'var(--theme-grad-1)'};"></span>
-        <span class="text-lg font-black uppercase tracking-tight font-mono" style="color: var(--color-text);" data-testid="activity-runtime-state">{snapshot.summary.runtime_state}</span>
+  <div
+    class="glass-card-3d px-4 py-3 flex flex-wrap items-center justify-between gap-4"
+    data-testid="activity-summary-counters"
+  >
+    <span class="sr-only" data-testid="activity-runtime-state">{snapshot.summary.runtime_state}</span>
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 w-full">
+      <div class="flex items-baseline justify-between sm:justify-start gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Ninjas:</span>
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-grad-1);">
+          <span data-testid="activity-working-count">{workingCount}</span>/{snapshot.summary.total_agents}
+        </span>
       </div>
-      <p class="text-[11px] mt-1 font-medium" style="color: var(--color-text-muted);">Seq #{snapshot.seq}</p>
+      <div class="flex items-baseline justify-between sm:justify-start gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Weapons:</span>
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-grad-2);">
+          {snapshot.summary.active_tools}/{snapshot.summary.total_tools}
+        </span>
+      </div>
+      <div class="flex items-baseline justify-between sm:justify-start gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Clients:</span>
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-success);">
+          {snapshot.summary.connected_clients}/{snapshot.summary.total_clients}
+        </span>
+      </div>
+      <div class="flex items-baseline justify-between sm:justify-start gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">Saved:</span>
+        <span class="text-lg font-black font-mono tabular-nums" style="color: var(--theme-grad-4);">
+          {(snapshot.summary.recent_tokens_saved || 0).toLocaleString()} tok
+        </span>
+      </div>
     </div>
-    {#each [
-      { label: 'Working Ninjas', val: snapshot.summary.active_agents, max: snapshot.summary.total_agents, sub: '2D Village Stations', color: 'var(--theme-grad-1)' },
-      { label: 'Active Weapons', val: snapshot.summary.active_tools, max: snapshot.summary.total_tools, sub: `${snapshot.summary.recent_calls_count} tool strikes`, color: 'var(--theme-grad-2)' },
-      { label: 'West Gate Clients', val: snapshot.summary.connected_clients, max: snapshot.summary.total_clients, sub: 'Global MCP synced', color: 'var(--theme-success)' },
-      { label: 'Chakra Tethers', val: spiderLegsCount, max: 'links', sub: `${snapshot.summary.active_edges} active paths`, color: 'var(--theme-grad-3)' },
-      { label: 'Window Token Savings', val: (snapshot.summary.recent_tokens_saved || 0).toLocaleString(), max: null, sub: 'Bounded MCP reads', color: 'var(--theme-grad-4)' }
-    ] as card}
-      <div class="metric-card-3d p-4 rounded-[5px] border" style="border-color: var(--color-border);">
-        <p class="text-[10px] font-bold uppercase tracking-widest" style="color: var(--color-text-muted);">{card.label}</p>
-        <p class="text-2xl font-black font-mono mt-1 tabular-nums" style="color: {card.color};">
-          {card.val}{#if card.max !== null}<span class="text-xs font-semibold" style="color: var(--color-text-muted);"> {card.max === 'links' ? 'links' : `/ ${card.max}`}</span>{/if}
-        </p>
-        <p class="text-[11px] mt-1 font-medium" style="color: var(--color-text-muted);">{card.sub}</p>
-      </div>
-    {/each}
   </div>
 {/if}

@@ -35,15 +35,13 @@
       <div class="space-y-2 flex-1 min-w-0">
         {#if badge}
           {@render badge()}
-        {:else if badgeText}
+        {:else if badgeText && String(badgeText).trim()}
           <div
             class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[11px] font-mono font-bold uppercase tracking-wider"
             style="color: var(--theme-focus);"
           >
             {#if badgeIcon}
               {@render badgeIcon()}
-            {:else}
-              <span class="w-1.5 h-1.5 rounded-full" style="background: var(--theme-4gradient);"></span>
             {/if}
             <span>{badgeText}</span>
           </div>

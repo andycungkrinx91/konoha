@@ -21,6 +21,7 @@
     SharedRasenganBackground,
     NinjaLoader,
     NinjaCompanionStage,
+    AnimatedNinjaSprite,
     getNavSections,
     getNinjasForRoute
   } from '#lib/shared/ui/index.ts';
@@ -291,7 +292,6 @@
               aria-expanded={isExpanded}
             >
               <div class="flex items-center gap-2 min-w-0">
-                <span class="w-1.5 h-1.5 rounded-full shrink-0" style="background: {hasActiveChild ? 'var(--theme-4gradient)' : 'var(--am-ink-3)'}; opacity: {hasActiveChild ? 1 : 0.45};"></span>
                 <span class="truncate">{section.title}</span>
               </div>
               <svg class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 {isExpanded ? 'rotate-90' : 'rotate-0'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -348,10 +348,12 @@
     <!-- Active route Shinobi Sentry + Gateway Footer -->
     <div class="p-3 border-t shrink-0 transition-colors duration-200 w-full" style="border-color: var(--am-line); background: var(--theme-sidebar-footer-bg);">
       <div class="am-well flex items-center gap-2.5 mb-3 px-2.5 py-2">
-        <img
+        <AnimatedNinjaSprite
           src={railNinja.frontSrc}
           alt="{railNinja.name} sentry"
-          class="h-11 w-auto object-contain ninja-float-kinetic shrink-0 drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
+          phaseIndex={1}
+          wrapperClass="shrink-0"
+          imgClass="h-11 w-auto object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.35)]"
           loading="lazy"
         />
         <div class="min-w-0">
@@ -360,9 +362,11 @@
         </div>
       </div>
 
-      <div class="flex items-center gap-2 text-xs mb-2" style="color: var(--am-ink-2);">
-        <span class="w-2 h-2 rounded-full {uiState.isConnected ? 'bg-status-success shadow-[0_0_8px_rgba(52,211,153,0.7)]' : 'bg-status-danger'}"></span>
-        <span class="text-[11.5px] font-medium">Listen on 127.0.0.1:1404</span>
+      <div class="flex items-center justify-between gap-2 text-xs mb-2" style="color: var(--am-ink-2);">
+        <span class="text-[11.5px] font-medium font-mono">127.0.0.1:1404</span>
+        {#if !uiState.isConnected}
+          <span class="text-[10px] font-mono font-bold text-status-danger">Offline</span>
+        {/if}
       </div>
       <div class="text-[10.5px] flex items-center justify-between pt-2 border-t" style="border-color: var(--am-line); color: var(--am-ink-3);">
         <span>Created by</span>

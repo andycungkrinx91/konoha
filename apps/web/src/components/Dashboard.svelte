@@ -122,29 +122,13 @@
         {/each}
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
-        <div
-          class="am-well-pill flex items-center gap-2 px-3.5 py-1.5 select-none"
-          title="Active Telemetry Lamp — Looping Theme Pulse"
-        >
-          <span class="telemetry-lamp-beacon" aria-hidden="true"></span>
-          <span class="text-[11.5px] font-mono font-bold tracking-wide" style="color: var(--theme-focus);">Pulse Active</span>
-        </div>
-
-        {#if lastUpdated}
+      {#if lastUpdated}
+        <div class="flex flex-wrap items-center gap-2">
           <span class="am-well-pill text-[11.5px] font-mono px-3.5 py-1.5" style="color: var(--am-ink-2);">
             Updated {lastUpdated.toLocaleTimeString()}
           </span>
-        {/if}
-
-        <span class="flex items-center gap-2 text-[11.5px] font-bold px-3.5 py-1.5 rounded-full border badge-status badge-status-success">
-          <span class="relative flex h-2 w-2">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-status-success opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-2 w-2 bg-status-success"></span>
-          </span>
-          LIVE
-        </span>
-      </div>
+        </div>
+      {/if}
     </div>
   </div>
 
@@ -210,7 +194,7 @@
         <div class="xl:col-span-4 glass-card-3d p-6 flex flex-col justify-between gap-4">
           <div class="flex items-center justify-between gap-2">
             <div>
-              <h3 class="font-display text-[17px] font-bold" style="color: var(--am-ink);">Live Telemetry Wave</h3>
+              <h3 class="font-display text-[17px] font-bold" style="color: var(--am-ink);">Telemetry Wave</h3>
               <p class="text-[11.5px]" style="color: var(--am-ink-3);">CPU, Process &amp; Memory pulse</p>
             </div>
             <span class="am-well-pill px-2.5 py-1 text-[10.5px] font-mono font-semibold" style="color: var(--theme-focus);">
@@ -231,16 +215,13 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-            <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1" style="color: var(--am-ink-2);">
-              <span class="w-2 h-2 rounded-full" style="background: var(--theme-grad-1);"></span>
+            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-grad-1);">
               CPU {metrics.system.cpu.system_pct ?? 0}%
             </span>
-            <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1" style="color: var(--am-ink-2);">
-              <span class="w-2 h-2 rounded-full" style="background: var(--theme-grad-4);"></span>
+            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-grad-4);">
               RAM {metrics.system.memory.used_pct}%
             </span>
-            <span class="am-well-pill inline-flex items-center gap-1.5 px-2.5 py-1" style="color: var(--am-ink-2);">
-              <span class="w-2 h-2 rounded-full" style="background: var(--theme-grad-2);"></span>
+            <span class="am-well-pill inline-flex items-center px-2.5 py-1 font-semibold" style="color: var(--theme-grad-2);">
               Proc {metrics.system.cpu.process_pct ?? 0}%
             </span>
           </div>

@@ -240,7 +240,6 @@
         {/if}
 
         <div class="absolute bottom-2.5 left-2.5 flex items-center gap-2 bg-slate-950/85 backdrop-blur-md px-2.5 py-1 rounded-[5px] border border-slate-700/60 z-10 text-[10.5px] font-mono text-slate-300">
-          <span class="w-2 h-2 rounded-full {isWatertight ? 'bg-status-success animate-pulse' : 'bg-status-warning'}"></span>
           <span class="font-bold">{glbUrl ? (isWatertight ? 'Threlte GLTF' : 'Mesh Warning') : 'Threlte Prototype'}</span>
           {#if glbUrl}
             <span class="text-slate-500">|</span>

@@ -15,7 +15,6 @@
 >
   <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-[var(--color-border)]">
     <div class="flex items-center gap-2">
-      <span class="w-2.5 h-2.5 rounded-full bg-pulse-accent animate-pulse"></span>
       <h2 class="text-xs font-extrabold uppercase tracking-widest text-accent-themed">
         Real 3D Token &amp; Cost Counter
       </h2>

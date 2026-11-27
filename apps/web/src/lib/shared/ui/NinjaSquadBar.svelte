@@ -6,6 +6,7 @@
   import { NINJA_ROSTER, type AnimeMotionMode } from './ninjaRoster.ts';
   import { motionReveal, magneticHover } from '#lib/shared/motion/index.ts';
   import ThrelteNinja2DStage from './ThrelteNinja2DStage.svelte';
+  import AnimatedNinjaSprite from './AnimatedNinjaSprite.svelte';
 
   let activeId = $state('01_sannin');
   let hoveredId = $state('');
@@ -24,8 +25,7 @@
   <div class="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
     <div class="lg:col-span-8 space-y-2">
       <div class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[10.5px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
-        <span class="w-2 h-2 rounded-full animate-pulse" style="background: var(--theme-4gradient);"></span>
-        <span>Shinobi Live Ensemble · 9 Animated 2D Threlte Models</span>
+        <span>Shinobi Squad · 9 Animated 2D Models</span>
       </div>
       <h3 class="font-display text-lg sm:text-xl font-extrabold tracking-tight" style="color: var(--am-ink);">
         {selectedNinja.name} — <span style="color: var(--theme-focus);">{selectedNinja.role}</span>
@@ -76,10 +76,12 @@
         ></div>
 
         <div class="relative z-10 h-20 sm:h-24 flex items-end justify-center">
-          <img
+          <AnimatedNinjaSprite
             src={isAction ? ninja.actionSrc : ninja.frontSrc}
             alt="{ninja.name} — {ninja.role}"
-            class="h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 {idx % 2 === 0 ? 'ninja-float-kinetic' : 'ninja-float-delayed'} group-hover:scale-110 drop-shadow-[0_8px_12px_rgba(0,0,0,0.35)]"
+            working={isSelected}
+            phaseIndex={idx}
+            imgClass="h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 group-hover:scale-110 drop-shadow-[0_8px_12px_rgba(0,0,0,0.35)]"
             loading="lazy"
           />
         </div>

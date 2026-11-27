@@ -3,8 +3,13 @@ import { loginAndUnlock } from './auth_helper.js';
 
 test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden Menus', () => {
   test('Overview -> 2D Konoha Village visualization, combat formation, zoom/pan, node inspection, Bottom Dock, and hidden Yamanaka/3D Studio menus', async ({ page }) => {
-    test.setTimeout(60000);
+    test.setTimeout(90000);
     await loginAndUnlock(page);
+
+    // Overview has zero debug LIVE / Pulse Active slop badges or pulsing dots
+    await expect(page.locator('.telemetry-lamp-beacon')).toHaveCount(0);
+    await expect(page.getByText('Pulse Active')).toHaveCount(0);
+    await expect(page.getByText('Live SSE')).toHaveCount(0);
 
     // Verify Yamanaka & 3D Studio remain hidden in the sidebar menu while Agent Activity is visible under Overview
     const sidebar = page.locator('aside');
@@ -108,12 +113,14 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await page.getByTestId('view-mode-spider').click();
     await expect(villageSvg).toBeVisible();
 
-    // Verify Yamanaka is also hidden on the Ninja Agents page while @sannin and @kage render 2D portraits
+    // Verify Ninja Agents page renders living animated 2D portraits across roster including @sannin, @kage, and @yamanaka
     await page.goto('http://127.0.0.1:4173/agents');
     await expect(page.getByText('@sannin').first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('@kage').first()).toBeVisible();
     await expect(page.getByTestId('agent-avatar-2d-sannin')).toBeVisible();
-    await expect(page.getByText('@yamanaka')).toHaveCount(0);
+    await expect(page.getByTestId('agent-avatar-2d-sannin').locator('[data-ninja-alive="true"]')).toHaveCount(1);
+    await expect(page.getByTestId('agent-avatar-2d-yamanaka')).toBeVisible();
+    await expect(page.getByTestId('agent-avatar-2d-yamanaka').locator('[data-ninja-alive="true"]')).toHaveCount(1);
   });
 
   test('Realtime active agent renders 2D combat working pose, VFX aura, and weapon-anchored MCP tools', async ({ page }) => {
@@ -172,10 +179,11 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await page.goto('http://127.0.0.1:4173/activity');
     await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
 
-    // Active working ninja (@jonin) automatically renders 2D combat anime sequence + VFX aura + WORKING badge
+    // Active working ninja (@jonin) completes its 0.5s arrival dash then renders 2D combat working pose + VFX aura
     const joninNode = page.getByTestId('activity-node-agent:jonin');
     await expect(joninNode).toHaveAttribute('data-ninja-working', 'true');
     await expect(joninNode).toHaveAttribute('data-ninja-pose', 'work');
+    await expect(joninNode).toHaveAttribute('data-ninja-dashing', 'false', { timeout: 5000 });
     const joninHref = await page.getByTestId('ninja-sprite-jonin').getAttribute('href');
     expect(joninHref).toMatch(/\/ninjas\/06_jonin_(work|ult|q34|dash)\.webp$/);
     await expect(page.getByTestId('ninja-vfx-jonin')).toBeVisible();
@@ -292,6 +300,15 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     expect(closeBox).not.toBeNull();
     expect(closeBox.x + closeBox.width).toBeLessThanOrEqual(layoutMetrics.innerWidth);
 
+    // Clean header & counters: zero pulsing/status dots, zero debug LIVE/Live SSE text, clean Ninjas/Weapons/Clients/Saved counters
+    await expect(modal.locator('.animate-ping')).toHaveCount(0);
+    await expect(modal.getByText('Live SSE')).toHaveCount(0);
+    const counters = page.getByTestId('fullscreen-clean-counters');
+    await expect(counters).toContainText('Ninjas:');
+    await expect(counters).toContainText('Weapons:');
+    await expect(counters).toContainText('Clients:');
+    await expect(counters).toContainText('Saved:');
+
     // Night mission atmosphere & environmental micro-motion elements
     await expect(page.getByTestId('village-night-vignette')).toBeVisible();
     await expect(page.getByTestId('fullscreen-village-depth-fog')).toBeVisible();
@@ -299,15 +316,19 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     expect(await modal.locator('[data-village-tree-sway="true"]').count()).toBeGreaterThanOrEqual(9);
     expect(await modal.locator('[data-village-lamp="true"]').count()).toBeGreaterThanOrEqual(8);
 
-    // WORKING status reactions on @jonin: internal desk glow, pulsing ground ring, subtle breathing
+    // WORKING status reactions on @jonin: internal desk glow, yellow pulsing ring, circling foot dust & breathing + 5s blink
     const fsJonin = page.getByTestId('fullscreen-activity-node-agent:jonin');
     await expect(fsJonin).toHaveAttribute('data-ninja-working', 'true');
     await expect(fsJonin).toHaveAttribute('data-ninja-breathing', 'true');
+    await expect(fsJonin).toHaveAttribute('data-ninja-blink-cycle', '5s');
     await expect(page.getByTestId('fullscreen-desk-glow-jonin')).toBeVisible();
     await expect(page.getByTestId('fullscreen-working-ring-jonin')).toBeVisible();
+    await expect(page.getByTestId('fullscreen-working-foot-dust-jonin')).toBeVisible();
 
-    // Hover nameplate glow on @kage
+    // IDLE ninja (@kage) never freezes: breathing & 5s blink remain active, hover illuminates nameplate
     const fsKage = page.getByTestId('fullscreen-activity-node-agent:kage');
+    await expect(fsKage).toHaveAttribute('data-ninja-breathing', 'true');
+    await expect(fsKage).toHaveAttribute('data-ninja-blink-cycle', '5s');
     const kageNameplate = page.getByTestId('fullscreen-nameplate-agent:kage');
     await expect(kageNameplate).toHaveAttribute('data-nameplate-glow', 'false');
     await fsKage.hover({ force: true });

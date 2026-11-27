@@ -189,7 +189,6 @@
           <span class="text-xs font-mono font-bold" style="color: var(--color-primary);">
             {engineStatus?.best_instance || engineStatus?.custom_url || 'Dynamic Public Selector'}
           </span>
-          <span class="w-2 h-2 rounded-full bg-status-success-soft animate-pulse"></span>
         </div>
         <div class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
           Cached Candidates: <span class="font-semibold" style="color: var(--color-text);">{engineStatus?.cached_candidates_count || 0}</span> ·

@@ -129,12 +129,10 @@
       </div>
       {#if status}
         <div class="flex items-center gap-2">
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border {status.fts_available ? 'badge-status badge-status-success' : 'badge-status badge-status-danger'}">
-            <span class="w-1.5 h-1.5 rounded-full {status.fts_available ? 'bg-status-success-soft' : 'bg-status-danger-soft'}"></span>
+          <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border {status.fts_available ? 'badge-status badge-status-success' : 'badge-status badge-status-danger'}">
             {status.fts_available ? "FTS5 Online" : "FTS5 Unavailable"}
           </span>
-          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border {status.semantic_enabled ? 'badge-status badge-status-success' : 'badge-status badge-status-warning'}">
-            <span class="w-1.5 h-1.5 rounded-full {status.semantic_enabled ? 'bg-status-success-soft' : 'bg-status-warning-soft'}"></span>
+          <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold border {status.semantic_enabled ? 'badge-status badge-status-success' : 'badge-status badge-status-warning'}">
             {status.semantic_enabled ? "Semantic Online" : "Lexical Only"}
           </span>
         </div>

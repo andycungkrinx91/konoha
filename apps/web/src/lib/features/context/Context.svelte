@@ -324,12 +324,11 @@
       <div class="glass-card-3d rounded-3xl p-6 border space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b theme-border">
           <div>
-            <h4 class="text-sm font-black uppercase tracking-wider theme-text flex items-center gap-2">
-              <span class="inline-block w-2.5 h-2.5 rounded-full bg-[var(--theme-info)] animate-pulse"></span>
+            <h4 class="text-sm font-black uppercase tracking-wider theme-text">
               Active Client Workspaces ({activeWorkspaces.length})
             </h4>
             <p class="text-xs font-semibold theme-text-secondary mt-0.5">
-              Live sessions detected across OMP, Claude Code, Antigravity, and active IDEs
+              Active sessions detected across OMP, Claude Code, Antigravity, and active IDEs
             </p>
           </div>
           <span class="text-[11px] font-mono theme-text-muted self-start sm:self-auto">
@@ -359,8 +358,8 @@
                   {/if}
                 </div>
                 {#if selectedWorkspacePath === ws.workspace_root}
-                  <span class="text-[10px] font-bold text-status-success flex items-center gap-1">
-                    ● Active View
+                  <span class="text-[10px] font-bold text-status-success">
+                    Active View
                   </span>
                 {/if}
               </div>

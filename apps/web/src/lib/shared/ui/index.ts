@@ -8,5 +8,6 @@ export { default as PasswordChangeModal } from '../../../components/PasswordChan
 export { default as NinjaLoader } from './NinjaLoader.svelte';
 export { default as NinjaCompanionStage } from './NinjaCompanionStage.svelte';
 export { default as NinjaSquadBar } from './NinjaSquadBar.svelte';
+export { default as AnimatedNinjaSprite } from './AnimatedNinjaSprite.svelte';
 export { getNinjasForRoute } from './ninjaRoster.ts';
 export { getNavSections } from './navConfig.ts';

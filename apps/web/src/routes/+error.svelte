@@ -3,6 +3,7 @@
   import { goto, invalidateAll } from '$app/navigation';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { NINJA_ROSTER } from '#lib/shared/ui/ninjaRoster.ts';
+  import AnimatedNinjaSprite from '#lib/shared/ui/AnimatedNinjaSprite.svelte';
   import { motionReveal, magneticHover, animeEntrance } from '#lib/shared/motion/index.ts';
 
   const status = $derived(page.status || 500);
@@ -163,10 +164,13 @@
                 : 'var(--am-key-shadow-sm)'};
             "
           >
-            <img
+            <AnimatedNinjaSprite
               src={isAction ? ninja.actionSrc : ninja.frontSrc}
               alt="{ninja.name} — {ninja.role}"
-              class="relative z-10 h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 {idx % 2 === 0 ? 'ninja-float-kinetic' : 'ninja-float-delayed'} group-hover:scale-110 drop-shadow-[0_6px_10px_rgba(0,0,0,0.4)]"
+              working={isActive}
+              phaseIndex={idx}
+              wrapperClass="relative z-10"
+              imgClass="h-20 sm:h-24 w-auto object-contain select-none transition-transform duration-300 group-hover:scale-110 drop-shadow-[0_6px_10px_rgba(0,0,0,0.4)]"
               loading="eager"
             />
             <span class="relative z-10 mt-1 text-[10px] font-bold truncate w-full" style="color: {isActive ? '#ffffff' : 'var(--am-ink)'};">

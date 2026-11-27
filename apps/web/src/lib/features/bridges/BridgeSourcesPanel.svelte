@@ -24,7 +24,6 @@
         <div class="flex items-start justify-between gap-2 p-3 rounded-xl border theme-border">
           <div class="min-w-0">
             <div class="flex items-center gap-1.5">
-              <span class="h-1.5 w-1.5 rounded-full {s.running ? 'bg-status-success-soft' : 'bg-indicator-idle'}"></span>
               <span class="text-xs font-bold theme-text truncate">{s.label}</span>
             </div>
             <p class="text-[10px] font-mono theme-text-muted truncate mt-0.5">{s.base_url}</p>

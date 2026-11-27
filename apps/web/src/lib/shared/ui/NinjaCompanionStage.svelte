@@ -6,6 +6,7 @@
   import { page } from '$app/state';
   import { getNinjasForRoute } from './ninjaRoster.ts';
   import { animeEntrance } from '#lib/shared/motion/index.ts';
+  import AnimatedNinjaSprite from './AnimatedNinjaSprite.svelte';
 
   let { compact = false, showDuo = false } = $props();
 
@@ -49,10 +50,13 @@
         use:animeEntrance={{ direction: 'right', distance: 18, duration: 380 }}
         class="relative z-10 flex items-end {compact ? 'h-10 w-10' : 'h-16 w-14'} justify-center"
       >
-        <img
+        <AnimatedNinjaSprite
           src={isActionStance ? leadNinja.actionSrc : leadNinja.frontSrc}
           alt="{leadNinja.name} — {leadNinja.role}"
-          class="{compact ? 'h-10' : 'h-16'} w-auto object-contain ninja-float-kinetic transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-0.5 drop-shadow-[0_6px_10px_rgba(0,0,0,0.35)]"
+          working={isActionStance}
+          phaseIndex={activeIdx}
+          showFootDust={!compact}
+          imgClass="{compact ? 'h-10' : 'h-16'} w-auto object-contain transition-transform duration-300 group-hover:scale-110 group-hover:-translate-y-0.5 drop-shadow-[0_6px_10px_rgba(0,0,0,0.35)]"
           loading="lazy"
         />
       </div>
@@ -71,10 +75,13 @@
 
     {#if showDuo && routeNinjas.length > 1}
       {@const partner = routeNinjas[(activeIdx + 1) % routeNinjas.length]}
-      <img
+      <AnimatedNinjaSprite
         src={partner.frontSrc}
         alt="{partner.name} companion"
-        class="relative z-10 hidden md:block h-12 w-auto object-contain opacity-85 group-hover:opacity-100 ninja-float-delayed transition-transform duration-300 group-hover:scale-105"
+        phaseIndex={activeIdx + 2}
+        showFootDust={false}
+        wrapperClass="relative z-10 hidden md:inline-flex"
+        imgClass="h-12 w-auto object-contain opacity-85 group-hover:opacity-100 transition-transform duration-300 group-hover:scale-105"
         loading="lazy"
       />
     {/if}

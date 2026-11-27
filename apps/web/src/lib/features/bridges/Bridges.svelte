@@ -250,10 +250,6 @@
     <div class="glass-card-3d p-6 rounded-2xl border flex flex-col sm:flex-row sm:items-center justify-between gap-4">
       <div class="flex items-center gap-3.5">
         {#if status.gateway_running}
-          <span class="relative flex h-3.5 w-3.5">
-            <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-status-success opacity-75"></span>
-            <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-status-success-soft"></span>
-          </span>
           <div>
             <div class="flex items-center gap-2">
               <span class="text-xs font-black text-status-success uppercase tracking-wide">Proxy Gateway Online</span>
@@ -266,7 +262,6 @@
             </p>
           </div>
         {:else}
-          <span class="relative inline-flex rounded-full h-3.5 w-3.5 bg-status-warning-soft"></span>
           <div>
             <div class="flex items-center gap-2">
               <span class="text-xs font-black text-status-warning uppercase tracking-wide">Proxy Gateway Stopped</span>
@@ -387,13 +382,11 @@
                 </td>
                 <td class="py-4 px-6">
                   {#if b.running}
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold badge-status badge-status-success">
-                      <span class="h-1.5 w-1.5 rounded-full bg-status-success-soft"></span>
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold badge-status badge-status-success">
                       Listening :{b.port}
                     </span>
                   {:else}
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[10px] font-bold theme-bg-subtle theme-text-secondary border theme-border">
-                      <span class="h-1.5 w-1.5 rounded-full bg-indicator-idle"></span>
+                    <span class="inline-flex items-center px-2.5 py-1 rounded-md text-[10px] font-bold theme-bg-subtle theme-text-secondary border theme-border">
                       Inactive
                     </span>
                   {/if}

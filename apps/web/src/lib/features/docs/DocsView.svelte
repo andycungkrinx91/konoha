@@ -134,15 +134,13 @@
             onclick={() => (activeSection = s.id)}
           >
             <span>{s.label}</span>
-            <span class="w-1.5 h-1.5 rounded-full transition-opacity {activeSection === s.id ? 'opacity-100 bg-current' : 'opacity-0'}"></span>
           </a>
         {/each}
       </nav>
 
       <div class="mt-auto pt-6 border-t" style="border-color: var(--color-border);">
         <GlassSurface variant="frost" className="rounded-2xl p-3 border" style="border-color: var(--color-border);">
-          <div class="flex items-center gap-2 mb-1">
-            <span class="w-2 h-2 rounded-full {health?.status === 'healthy' ? 'bg-status-success animate-pulse' : 'bg-status-warning'}"></span>
+          <div class="flex items-center justify-between gap-2 mb-1">
             <span class="text-[11px] font-mono font-bold" style="color: var(--color-text);">Konoha Engine</span>
           </div>
           <p class="text-[10px]" style="color: var(--color-text-muted);">

@@ -18,7 +18,7 @@ export function getNavSections(show3dStudioMenu = false): NavSection[] {
       title: 'Overview',
       items: [
         { id: 'dashboard', path: '/dashboard', label: 'Dashboard', iconSvg: 'M3 3v7h7M21 21v-7h-7M3 10a9 9 0 0115-5.7L21 8M21 14a9 9 0 01-15 5.7L3 16' },
-        { id: 'activity', path: '/activity', label: 'Agent Activity', iconSvg: 'M13 10V3L4 14h7v7l9-11h-7z', badge: 'Live' }
+        { id: 'activity', path: '/activity', label: 'Agent Activity', iconSvg: 'M13 10V3L4 14h7v7l9-11h-7z' }
       ]
     },
     {

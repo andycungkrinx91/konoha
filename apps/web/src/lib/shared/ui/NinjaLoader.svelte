@@ -7,6 +7,7 @@
   import { fade, scale } from 'svelte/transition';
   import { pickRandomNinja } from './ninjaRoster.ts';
   import { motionDuration, animeEntrance } from '#lib/shared/motion/index.ts';
+  import AnimatedNinjaSprite from './AnimatedNinjaSprite.svelte';
 
   let {
     message = 'Synchronizing Konoha chakra streams…',
@@ -79,17 +80,20 @@
         aria-hidden="true"
       ></div>
 
-      <img
+      <AnimatedNinjaSprite
         src={actionPose ? activeNinja.actionSrc : activeNinja.frontSrc}
         alt="{activeNinja.name} loading animation"
-        class="relative z-10 {compact ? 'h-14' : 'h-28 sm:h-32'} w-auto object-contain select-none ninja-float-kinetic drop-shadow-[0_10px_16px_rgba(0,0,0,0.4)]"
+        working={true}
+        phaseIndex={0}
+        showFootDust={!compact}
+        wrapperClass="relative z-10"
+        imgClass="{compact ? 'h-14' : 'h-28 sm:h-32'} w-auto object-contain select-none drop-shadow-[0_10px_16px_rgba(0,0,0,0.4)]"
         loading="eager"
       />
     </div>
 
     <div class="{compact ? 'text-left' : 'text-center'} space-y-2 max-w-sm">
       <div class="am-well-pill inline-flex items-center gap-2 px-3 py-1 text-[10.5px] font-mono font-bold uppercase tracking-widest" style="color: var(--theme-focus);">
-        <span class="w-1.5 h-1.5 rounded-full animate-ping" style="background: var(--theme-grad-2);"></span>
         <span>{activeNinja.name} · {activeNinja.role}</span>
       </div>
       <p class="font-display text-sm sm:text-base font-bold tracking-tight" style="color: var(--am-ink);">

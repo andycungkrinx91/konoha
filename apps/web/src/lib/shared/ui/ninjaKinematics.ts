@@ -37,6 +37,7 @@ export interface NinjaKinematicState {
   vfxRotZ: number;
   afterimageOpacity: number;
   sparkSpeed: number;
+  blinkOpacity?: number;
 }
 
 export function normalizeMotionMode(mode: string | null | undefined): 'idle' | 'run' | 'jump' | 'combat' {
@@ -78,27 +79,33 @@ export function resolveNinjaPoseUrl(ninja: NinjaProfile, poseKey: NinjaPoseKey):
 }
 
 function evalIdle(t: number, px: number, py: number): NinjaKinematicState {
-  const breath = Math.sin(t * 2.35);
+  const breath01 = 0.5 - 0.5 * Math.cos((t * Math.PI * 2) / 3.0);
+  const breath = breath01 * 2 - 1;
   const sway = Math.sin(t * 1.15);
+  const blinkU = (((t % 5.0) + 5.0) % 5.0) / 5.0;
+  const blinkOpacity = blinkU >= 0.94 && blinkU < 0.97
+    ? Math.sin(((blinkU - 0.94) / 0.03) * Math.PI) * 0.65
+    : 0;
   return {
     x: px * 0.1 + sway * 0.035,
-    y: py * 0.05 + breath * 0.042,
+    y: py * 0.05 + breath01 * 0.036,
     vx: Math.cos(t * 1.15) * 0.04,
-    vy: Math.cos(t * 2.35) * 0.1,
+    vy: Math.sin((t * Math.PI * 2) / 3.0) * 0.08,
     facing: 1,
     turnScaleX: 1,
     rotZ: -px * 0.06 + sway * 0.022,
-    scaleX: 1 - breath * 0.016,
-    scaleY: 1 + breath * 0.024,
+    scaleX: 1 - breath01 * 0.01,
+    scaleY: 1 + breath01 * 0.03,
     poseKey: 'front',
     phaseLabel: 'Breathing',
-    shadowScaleX: 0.94 - breath * 0.045,
+    shadowScaleX: 0.95 - breath01 * 0.04,
     shadowOpacity: 0.3,
     vfxScale: 1.6 + breath * 0.07,
-    vfxOpacity: 0.24 + (breath + 1) * 0.06,
+    vfxOpacity: 0.24 + breath01 * 0.12,
     vfxRotZ: t * 0.28,
     afterimageOpacity: 0,
-    sparkSpeed: 0.45
+    sparkSpeed: 0.45,
+    blinkOpacity
   };
 }
 
