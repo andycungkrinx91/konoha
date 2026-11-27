@@ -31,12 +31,18 @@
 
   registerViewTransitions(onNavigate);
 
-  // HIDE ONLY (v2.2.18): routes under /3d/* remain intact, nav menu stays gated off
-  const SHOW_3D_STUDIO_MENU = false;
-
   let health = $state({ status: 'checking', port: 1404, version: '2.2.26' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
+
+  function isNavItemActive(itemPath: string | undefined, pathname: string): boolean {
+    if (!itemPath) return false;
+    if (pathname === itemPath) return true;
+    if (itemPath === '/dashboard' && pathname === '/') return true;
+    if (itemPath === '/yamanaka' && pathname.startsWith('/yamanaka')) return true;
+    if (itemPath === '/3d/maker' && pathname.startsWith('/3d/')) return true;
+    return false;
+  }
 
   async function toggleYoloMode() {
     if (yoloLoading) return;
@@ -57,10 +63,10 @@
     }
   }
 
-  const navSections = getNavSections(SHOW_3D_STUDIO_MENU);
+  const navSections = getNavSections();
   const allNavItems = navSections.flatMap((s) => s.items);
   const activeNavItem = $derived(
-    allNavItems.find((it) => it.path === page.url.pathname || (it.path === '/dashboard' && page.url.pathname === '/'))
+    allNavItems.find((it) => isNavItemActive(it.path, page.url.pathname))
   );
   const breadcrumbLabel = $derived.by(() => {
     if (page.status === 404) return 'Not Found';
@@ -75,7 +81,7 @@
   const currentSection = $derived.by(() => {
     if (page.status >= 400) return { title: 'System' };
     return navSections.find((s) =>
-      s.items.some((it) => it.path === page.url.pathname || (it.path === '/dashboard' && page.url.pathname === '/'))
+      s.items.some((it) => isNavItemActive(it.path, page.url.pathname))
     );
   });
 
@@ -108,7 +114,7 @@
 
   $effect(() => {
     const activeSection = navSections.find((s) =>
-      s.items.some((it) => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))
+      s.items.some((it) => isNavItemActive(it.path, page.url.pathname))
     );
     if (activeSection && !openSections.has(activeSection.title)) {
       openSections.add(activeSection.title);
@@ -280,8 +286,9 @@
       <nav class="p-3 space-y-2" aria-label="Primary Console Navigation">
         {#each navSections as section}
           {@const isExpanded = openSections.has(section.title)}
-          {@const hasActiveChild = section.items.some((it) => page.url.pathname === it.path || (it.path === '/dashboard' && page.url.pathname === '/'))}
+          {@const hasActiveChild = section.items.some((it) => isNavItemActive(it.path, page.url.pathname))}
           <div
+            data-testid={section.id ? `nav-section-${section.id}` : undefined}
             class="rounded-[16px] overflow-hidden transition-all duration-200 {hasActiveChild ? 'am-well p-1' : 'px-0.5'}"
           >
             <button
@@ -293,6 +300,12 @@
             >
               <div class="flex items-center gap-2 min-w-0">
                 <span class="truncate">{section.title}</span>
+                {#if section.badge}
+                  <span
+                    data-testid={section.id ? `nav-section-badge-${section.id}` : undefined}
+                    class="px-1.5 py-0.5 rounded-full text-[9px] font-mono font-bold shrink-0 normal-case tracking-normal {section.badgeTone === 'beta' ? 'badge-status badge-status-warning border' : 'badge-status badge-status-success border'}"
+                  >{section.badge}</span>
+                {/if}
               </div>
               <svg class="w-3.5 h-3.5 shrink-0 transition-transform duration-200 {isExpanded ? 'rotate-90' : 'rotate-0'}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" />
@@ -319,7 +332,7 @@
                       {/if}
                     </button>
                   {:else}
-                    {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/') || (item.path === '/yamanaka' && page.url.pathname.startsWith('/yamanaka'))}
+                    {@const isActive = isNavItemActive(item.path, page.url.pathname)}
                     <a
                       href={item.path}
                       onclick={closeMobileSidebar}

@@ -13,16 +13,27 @@ test.describe('Standalone Yamanaka Creative Studio Menu, Beta Badge & CPU/iGPU S
 
     await loginAndUnlock(page);
 
-    // Standalone Yamanaka menu entry with prominent Beta badge is visible in desktop sidebar
-    const navItem = page.getByTestId('nav-item-yamanaka');
-    await expect(navItem).toBeVisible({ timeout: 15000 });
-    await expect(navItem).toContainText('Yamanaka');
-    const navBetaBadge = page.getByTestId('nav-badge-yamanaka');
-    await expect(navBetaBadge).toBeVisible();
-    await expect(navBetaBadge).toHaveText('Beta');
+    // Unified Yamanaka Studio main menu section with Beta badge and 2D Studio + 3D Studio submenus
+    const studioSection = page.getByTestId('nav-section-yamanaka-studio');
+    await expect(studioSection).toBeVisible({ timeout: 15000 });
+    await expect(studioSection).toContainText('Yamanaka Studio');
+    await expect(page.getByTestId('nav-section-badge-yamanaka-studio')).toHaveText('Beta');
 
-    // Navigate directly via sidebar link
-    await navItem.click();
+    const nav2d = page.getByTestId('nav-item-yamanaka');
+    await expect(nav2d).toBeVisible({ timeout: 15000 });
+    await expect(nav2d).toContainText('2D Studio');
+    await expect(page.getByTestId('nav-badge-yamanaka')).toHaveText('Beta');
+
+    const nav3d = page.getByTestId('nav-item-yamanaka-3d');
+    await expect(nav3d).toBeVisible({ timeout: 15000 });
+    await expect(nav3d).toContainText('3D Studio');
+    await expect(page.getByTestId('nav-badge-yamanaka-3d')).toHaveText('Beta');
+
+    // Navigate to 3D Studio submenu first, then switch to 2D Studio submenu
+    await nav3d.click();
+    await expect(page).toHaveURL(/\/3d\/maker$/, { timeout: 15000 });
+
+    await nav2d.click();
     await expect(page).toHaveURL(/\/yamanaka$/, { timeout: 15000 });
     await expect(page.getByTestId('yamanaka-studio-page')).toBeVisible({ timeout: 15000 });
 
@@ -79,6 +90,7 @@ test.describe('Standalone Yamanaka Creative Studio Menu, Beta Badge & CPU/iGPU S
     );
     expect(hasOverflow).toBe(false);
     await expect(page.getByTestId('dock-item-yamanaka')).toBeVisible();
+    await expect(page.getByTestId('dock-item-yamanaka-3d')).toBeVisible();
 
     expect(pageErrors).toEqual([]);
     expect(consoleErrors).toEqual([]);

@@ -56,10 +56,18 @@
     {
       id: 'yamanaka',
       path: '/yamanaka',
-      label: 'Yamanaka (Beta)',
-      shortLabel: 'Yamanaka',
+      label: 'Yamanaka 2D Studio (Beta)',
+      shortLabel: '2D Studio',
       badge: 'Beta',
       iconSvg: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4-2v16m8-16v16M4 10h4m8 0h4M4 14h4m8 0h4'
+    },
+    {
+      id: 'yamanaka-3d',
+      path: '/3d/maker',
+      label: 'Yamanaka 3D Studio (Beta)',
+      shortLabel: '3D Studio',
+      badge: 'Beta',
+      iconSvg: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4'
     }
   ];
 
@@ -104,7 +112,11 @@
       class="flex items-center gap-1.5 overflow-x-auto scrollbar-none px-0.5 py-0.5"
     >
       {#each DOCK_ITEMS as item, idx (item.id)}
-        {@const isActive = page.url.pathname === item.path || (item.path === '/dashboard' && page.url.pathname === '/')}
+        {@const isActive =
+          page.url.pathname === item.path ||
+          (item.path === '/dashboard' && page.url.pathname === '/') ||
+          (item.path === '/yamanaka' && page.url.pathname.startsWith('/yamanaka')) ||
+          (item.path === '/3d/maker' && page.url.pathname.startsWith('/3d/'))}
         <li class="relative shrink-0">
           {#if hoveredId === item.id}
             <div

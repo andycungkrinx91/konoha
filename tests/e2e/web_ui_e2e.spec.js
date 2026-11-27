@@ -158,9 +158,12 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
     const bottomDock = page.getByTestId('konoha-bottom-dock');
     await expect(bottomDock).toBeHidden();
 
-    // Yamanaka and 3D Studio must remain hidden in navigation
-    const navText = await page.locator('body').innerText();
-    expect(navText).not.toContain('3D Studio');
+    // Unified Yamanaka Studio navigation section exposes 2D Studio and 3D Studio submenus
+    const studioNavSection = page.getByTestId('nav-section-yamanaka-studio');
+    await expect(studioNavSection).toBeVisible();
+    await expect(studioNavSection).toContainText('Yamanaka Studio');
+    await expect(page.getByTestId('nav-item-yamanaka')).toContainText('2D Studio');
+    await expect(page.getByTestId('nav-item-yamanaka-3d')).toContainText('3D Studio');
 
     // Navigate to Agent Activity page and verify Full Screen modal + Spider 180 flip + 6-state filter
     await page.goto('/activity');

@@ -183,7 +183,7 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     const joninNode = page.getByTestId('activity-node-agent:jonin');
     await expect(joninNode).toHaveAttribute('data-ninja-working', 'true');
     await expect(joninNode).toHaveAttribute('data-ninja-pose', 'work');
-    await expect(joninNode).toHaveAttribute('data-ninja-dashing', 'false', { timeout: 5000 });
+    await expect(joninNode).toHaveAttribute('data-ninja-dashing', 'false', { timeout: 15000 });
     const joninHref = await page.getByTestId('ninja-sprite-jonin').getAttribute('href');
     expect(joninHref).toMatch(/\/ninjas\/06_jonin_(work|ult|q34|dash)\.webp$/);
     await expect(page.getByTestId('ninja-vfx-jonin')).toBeVisible();

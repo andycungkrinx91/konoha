@@ -9,11 +9,14 @@ export interface NavItem {
 }
 
 export interface NavSection {
+  id?: string;
   title: string;
+  badge?: string;
+  badgeTone?: 'default' | 'beta' | 'danger';
   items: NavItem[];
 }
 
-export function getNavSections(show3dStudioMenu = false): NavSection[] {
+export function getNavSections(): NavSection[] {
   return [
     {
       title: 'Overview',
@@ -54,25 +57,29 @@ export function getNavSections(show3dStudioMenu = false): NavSection[] {
       ]
     },
     {
-      title: 'Creative Studio',
+      id: 'yamanaka-studio',
+      title: 'Yamanaka Studio',
+      badge: 'Beta',
+      badgeTone: 'beta',
       items: [
         {
           id: 'yamanaka',
           path: '/yamanaka',
-          label: 'Yamanaka',
+          label: '2D Studio',
           iconSvg: 'M4 6a2 2 0 012-2h12a2 2 0 012 2v12a2 2 0 01-2 2H6a2 2 0 01-2-2V6zm4-2v16m8-16v16M4 10h4m8 0h4M4 14h4m8 0h4',
+          badge: 'Beta',
+          badgeTone: 'beta'
+        },
+        {
+          id: 'yamanaka-3d',
+          path: '/3d/maker',
+          label: '3D Studio',
+          iconSvg: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
           badge: 'Beta',
           badgeTone: 'beta'
         }
       ]
     },
-    ...(show3dStudioMenu ? [{
-      title: 'Yamanaka 3D Studio · Beta',
-      items: [
-        { id: '3d-setup', path: '/3d/setup', label: '3D Setup Tools', iconSvg: 'M14 10l-2 1m0 0l-2-1m2 1v2.5M20 7l-2 1m2-1l-2-1m2 1v2.5M14 4l-2-1-2 1M4 7l2-1M4 7l2 1M4 7v2.5M12 21l-2-1m2 1l2-1m-2 1v-2.5M6 18l-2-1v-2.5M18 18l-2-1v-2.5', badge: 'Toolchain' },
-        { id: '3d-maker', path: '/3d/maker', label: '3D Model Maker', iconSvg: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4', badge: 'Beta' }
-      ]
-    }] : []),
     {
       title: 'OPERATIONS & DIAGNOSTICS',
       items: [
