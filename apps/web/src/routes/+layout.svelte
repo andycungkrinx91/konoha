@@ -145,9 +145,17 @@
     checkHealth();
     const interval = setInterval(checkHealth, 10000);
 
-    let eventSource;
+    return () => {
+      clearInterval(interval);
+    };
+  });
+
+  // Open /api/v1/events only after authentication succeeds so a pre-login 401 never kills SSE
+  $effect(() => {
+    if (typeof window === 'undefined' || !authState.isAuthenticated) return;
+    let eventSource: EventSource | null = null;
     try {
-      eventSource = new EventSource(konohaApi.eventsUrl());
+      eventSource = new EventSource(konohaApi.eventsUrl(), { withCredentials: true });
       eventSource.onopen = () => { uiState.isConnected = true; };
       eventSource.onerror = () => {
         console.warn('[Layout SSE] Event stream interrupted; awaiting reconnect');
@@ -165,9 +173,7 @@
       eventSource.addEventListener('skills_updated', (e) => {
         try {
           const payload = JSON.parse(e.data);
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('konoha:skills-updated', { detail: payload }));
-          }
+          window.dispatchEvent(new CustomEvent('konoha:skills-updated', { detail: payload }));
         } catch (err) {
           console.error('[Layout SSE] Malformed skills_updated payload:', err);
           toast.error('Malformed skills update event received');
@@ -176,9 +182,7 @@
       eventSource.addEventListener('auth_state_changed', async () => {
         try {
           await authState.checkAuth();
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('konoha:auth-refreshed'));
-          }
+          window.dispatchEvent(new CustomEvent('konoha:auth-refreshed'));
         } catch (err) {
           console.error('[Layout SSE] Auth state refresh failed:', err);
           toast.error('Session refresh failed: ' + (err instanceof Error ? err.message : String(err)));
@@ -187,9 +191,7 @@
       const forwardSdlcEvent = (eventName: string) => (e: MessageEvent) => {
         try {
           const payload = e.data ? JSON.parse(e.data) : {};
-          if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('konoha:sdlc-updated', { detail: { event: eventName, ...payload } }));
-          }
+          window.dispatchEvent(new CustomEvent('konoha:sdlc-updated', { detail: { event: eventName, ...payload } }));
         } catch (err) {
           console.error(`[Layout SSE] Malformed ${eventName} payload:`, err);
           toast.error('Malformed SDLC task update event received');
@@ -204,7 +206,6 @@
     }
 
     return () => {
-      clearInterval(interval);
       if (eventSource) eventSource.close();
     };
   });

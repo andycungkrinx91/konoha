@@ -3,7 +3,7 @@ import { loginAndUnlock } from './auth_helper.js';
 
 test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden Menus', () => {
   test('Overview -> 2D Konoha Village visualization, combat formation, zoom/pan, node inspection, Bottom Dock, and hidden Yamanaka/3D Studio menus', async ({ page }) => {
-    test.setTimeout(90000);
+    test.setTimeout(120000);
     await loginAndUnlock(page);
 
     // Overview has zero debug LIVE / Pulse Active slop badges or pulsing dots
@@ -25,13 +25,16 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     const dockActivityBtn = page.getByTestId('dock-item-activity');
     await expect(dockActivityBtn).toBeVisible();
 
-    // Navigate to Agent Activity via Bottom Dock
+    // Navigate to Agent Activity via Bottom Dock (defaults to 3D Floating-Island Village Vista)
     await dockActivityBtn.click();
     await expect(page).toHaveURL(/\/activity$/, { timeout: 15000 });
     await page.setViewportSize({ width: 1280, height: 720 });
     await expect(page.getByTestId('agent-activity-page')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('floating-village-stage')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByTestId('floating-village-stage')).toHaveAttribute('data-camera-preset', 'overview');
 
-    // Verify 2D Konoha Village SVG & real 2D ninja sprites render
+    // Switch to 2D Konoha Village view to exercise 2D SVG sprites, combat formation, zoom/pan & fullscreen
+    await page.getByTestId('view-mode-spider').click();
     const villageSvg = page.getByTestId('agent-activity-spider-svg');
     await expect(villageSvg).toBeVisible();
     await expect(villageSvg).toHaveAttribute('data-village-mode', 'konoha-2d');
@@ -114,7 +117,7 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
     await expect(villageSvg).toBeVisible();
 
     // Verify Ninja Agents page renders living animated 2D portraits across roster including @sannin, @kage, and @yamanaka
-    await page.goto('http://127.0.0.1:4173/agents');
+    await page.goto('http://127.0.0.1:4173/agents', { waitUntil: 'domcontentloaded' });
     await expect(page.getByText('@sannin').first()).toBeVisible({ timeout: 15000 });
     await expect(page.getByText('@kage').first()).toBeVisible();
     await expect(page.getByTestId('agent-avatar-2d-sannin')).toBeVisible();
@@ -126,6 +129,21 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
   test('Realtime active agent renders 2D combat working pose, VFX aura, and weapon-anchored MCP tools', async ({ page }) => {
     test.setTimeout(60000);
     await loginAndUnlock(page);
+
+    // Keep SSE deterministic for this mocked 3D HUD/navigation scenario so live idle heartbeats don't overwrite mocked counts
+    await page.route('**/api/v1/events**', async (route) => {
+      const payload = JSON.stringify({
+        seq: 101,
+        timestamp: new Date().toISOString(),
+        operations: { working: 2, waiting_for_user: 1, needs_look: 1, standby: 5, team_load: 4, total_agents: 9 },
+        server: { cpu_pct: 17.6, delay_ms: 1.9, rss_mb: 164, heap_mb: 88, active_connections: 4 }
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: `event: connected\ndata: ${payload}\n\nevent: server_metrics_updated\ndata: ${payload}\n\n`
+      });
+    });
 
     await page.route('**/api/v1/activity/live**', async (route) => {
       await route.fulfill({
@@ -177,6 +195,8 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('http://127.0.0.1:4173/activity');
+    await expect(page.getByTestId('floating-village-stage')).toBeVisible({ timeout: 15000 });
+    await page.getByTestId('view-mode-spider').click();
     await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
 
     // Active working ninja (@jonin) completes its 0.5s arrival dash then renders 2D combat working pose + VFX aura
@@ -267,6 +287,8 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
 
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('http://127.0.0.1:4173/activity');
+    await expect(page.getByTestId('floating-village-stage')).toBeVisible({ timeout: 15000 });
+    await page.getByTestId('view-mode-spider').click();
     await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
 
     // Open true 100vw/100vh fullscreen night mission village
@@ -371,6 +393,148 @@ test.describe('Konoha 2D Village Agent Activity, Weapons, Bottom Dock & Hidden M
 
     await page.keyboard.press('Escape');
     await expect(modal).toHaveCount(0);
+
+    expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
+    expect(pageErrors, `Unexpected page errors: ${pageErrors.join('; ')}`).toEqual([]);
+  });
+
+  test('3D Floating-Island Ninja Village: overview vista, Operations & Server HUD, Radar Minimap, Division Quick-Jump & CPU fallback', async ({ page }) => {
+    test.setTimeout(60000);
+    const consoleErrors = [];
+    const pageErrors = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(String(err)));
+
+    await loginAndUnlock(page);
+
+    // Keep SSE deterministic for this mocked 3D HUD/navigation scenario so live idle heartbeats don't overwrite mocked counts
+    await page.route('**/api/v1/events**', async (route) => {
+      const payload = JSON.stringify({
+        seq: 101,
+        timestamp: new Date().toISOString(),
+        operations: { working: 2, waiting_for_user: 1, needs_look: 1, standby: 5, team_load: 4, total_agents: 9 },
+        server: { cpu_pct: 17.6, delay_ms: 1.9, rss_mb: 164, heap_mb: 88, active_connections: 4 }
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/event-stream',
+        body: `event: connected\ndata: ${payload}\n\nevent: server_metrics_updated\ndata: ${payload}\n\n`
+      });
+    });
+
+    await page.route('**/api/v1/activity/live**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          ok: true,
+          seq: 101,
+          timestamp: new Date().toISOString(),
+          operations: {
+            working: 2,
+            waiting_for_user: 1,
+            needs_look: 1,
+            standby: 5,
+            team_load: 4,
+            total_agents: 9
+          },
+          server: {
+            cpu_pct: 17.6,
+            delay_ms: 1.9,
+            rss_mb: 164,
+            heap_mb: 88,
+            active_connections: 4
+          },
+          handoffs: [
+            { from_agent: 'sannin', to_agent: 'jonin', tool: 'code_search', timestamp: new Date().toISOString() }
+          ],
+          summary: {
+            runtime_state: 'executing',
+            active_agents: 2,
+            active_live_agents: 2,
+            total_agents: 9,
+            active_tools: 1,
+            total_tools: 2,
+            connected_clients: 1,
+            total_clients: 8,
+            active_edges: 2,
+            recent_calls_count: 5,
+            recent_tokens_saved: 14200,
+            spider_leg_count: 8,
+            state_counts: { queued: 0, running: 2, completed: 1, failed: 1, paused: 4, 'awaiting-approval': 1 }
+          },
+          graph: {
+            hub_id: 'agent:sannin',
+            nodes: [
+              { id: 'agent:sannin', key: 'sannin', type: 'agent', label: '@sannin', squad: 'command', status: 'standby', active: false, working: false },
+              { id: 'agent:kage', key: 'kage', type: 'agent', label: '@kage', squad: 'command', status: 'standby', active: false, working: false, execution_status: 'awaiting-approval' },
+              { id: 'agent:jonin', key: 'jonin', type: 'agent', label: '@jonin', squad: 'engineering', status: 'executing', active: true, working: true, last_tool: 'code_search' },
+              { id: 'agent:anbu', key: 'anbu', type: 'agent', label: '@anbu', squad: 'engineering', status: 'executing', active: true, working: true, last_tool: 'lint' },
+              { id: 'agent:yamanaka', key: 'yamanaka', type: 'agent', label: '@yamanaka', squad: 'engineering', status: 'standby', active: false, working: false },
+              { id: 'agent:chunin', key: 'chunin', type: 'agent', label: '@chunin', squad: 'intel', status: 'standby', active: false, working: false },
+              { id: 'agent:genin', key: 'genin', type: 'agent', label: '@genin', squad: 'intel', status: 'standby', active: false, working: false },
+              { id: 'agent:tokubetsu-jonin', key: 'tokubetsu-jonin', type: 'agent', label: '@tokubetsu-jonin', squad: 'command', status: 'standby', active: false, working: false },
+              { id: 'agent:akatsuki', key: 'akatsuki', type: 'agent', label: '@akatsuki', squad: 'security', status: 'failed', active: false, working: false, execution_status: 'failed' },
+              { id: 'client:antigravity', key: 'antigravity', type: 'client', label: 'Antigravity', status: 'executing', active: true, configured: true },
+              { id: 'tool:code_search', key: 'code_search', type: 'tool', label: 'code_search', status: 'executing', active: true }
+            ],
+            edges: [
+              { id: 'e1', source: 'agent:sannin', target: 'agent:jonin', active: true }
+            ]
+          },
+          clients: [],
+          tasks: [],
+          recent_calls: []
+        })
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto('http://127.0.0.1:4173/activity');
+
+    // Default view is the 3D Floating-Island Vista at Overview preset
+    const stage = page.getByTestId('floating-village-stage');
+    await expect(stage).toBeVisible({ timeout: 15000 });
+    await expect(stage).toHaveAttribute('data-camera-preset', 'overview');
+
+    // Top Status Bar & Left Glass HUD display live Operations + Office Server metrics
+    await expect(page.getByTestId('activity-top-bar')).toContainText('Konoha Village');
+    await expect(page.getByTestId('activity-top-active-count')).toContainText('Active 2/9');
+    await expect(page.getByTestId('hud-ops-working')).toHaveText('2');
+    await expect(page.getByTestId('hud-ops-waiting')).toHaveText('1');
+    await expect(page.getByTestId('hud-ops-needs-look')).toHaveText('1');
+    await expect(page.getByTestId('hud-ops-standby')).toHaveText('5');
+    await expect(page.getByTestId('hud-ops-team-load')).toHaveText('4/9');
+    await expect(page.getByTestId('hud-server-cpu')).toHaveText('17.6%');
+    await expect(page.getByTestId('hud-server-delay')).toHaveText('1.9 ms');
+    await expect(page.getByTestId('hud-server-mem')).toHaveText('164 MB');
+
+    // Radar Minimap island click flies camera to Engineering & opens detail card
+    await expect(page.getByTestId('activity-radar-minimap')).toBeVisible();
+    await page.getByTestId('radar-island-engineering').click();
+    await expect(stage).toHaveAttribute('data-camera-preset', 'engineering');
+    await expect(page.getByTestId('floating-detail-card')).toBeVisible();
+
+    // Bottom Division Quick-Jump Bar switches islands & Overview zooms back out
+    await page.getByTestId('team-jump-security').click();
+    await expect(stage).toHaveAttribute('data-camera-preset', 'security');
+    await page.getByTestId('team-jump-overview').click();
+    await expect(stage).toHaveAttribute('data-camera-preset', 'overview');
+    await expect(page.getByTestId('floating-detail-card')).toHaveCount(0);
+
+    // Explicit CPU fallback renders 2D Village cleanly without errors, and view switcher toggles 3D <-> 2D <-> Table
+    await page.getByTestId('activity-3d-render-mode').selectOption('cpu');
+    await expect(stage).toHaveAttribute('data-render-engine', 'canvas-2d-cpu');
+    await expect(page.getByTestId('floating-village-2d-fallback')).toBeVisible();
+
+    await page.getByTestId('view-mode-spider').click();
+    await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible();
+    await page.getByTestId('view-mode-table').click();
+    await expect(page.getByTestId('activity-accessible-table')).toBeVisible();
+    await page.getByTestId('view-mode-3d').click();
+    await expect(stage).toBeVisible();
 
     expect(consoleErrors, `Unexpected console errors: ${consoleErrors.join('; ')}`).toEqual([]);
     expect(pageErrors, `Unexpected page errors: ${pageErrors.join('; ')}`).toEqual([]);

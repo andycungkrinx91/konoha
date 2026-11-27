@@ -7,12 +7,30 @@
 
 export type ActivityStreamStatus = 'connecting' | 'connected' | 'reconnecting' | 'offline';
 
+export interface SseServerMetricsEvent {
+  seq?: number;
+  cpu_pct?: number;
+  rss_mb?: number;
+  heap_mb?: number;
+  delay_ms?: number;
+  active_connections?: number;
+  timestamp?: string;
+  server?: Omit<SseServerMetricsEvent, 'server' | 'operations'>;
+  operations?: Record<string, any>;
+}
+
 export interface SseActivityEvent {
   reason?: string;
   live_agents?: string[];
   active_count?: number;
   timestamp?: string;
   seq?: number;
+  full_state?: boolean;
+  operations?: Record<string, any>;
+  server?: SseServerMetricsEvent;
+  handoffs?: Array<Record<string, any>>;
+  graph?: { nodes?: any[]; edges?: any[] };
+  summary?: Record<string, any>;
 }
 
 export interface ActivityEventSourceLike {
@@ -27,6 +45,7 @@ export interface ActivityRealtimeOptions {
   fetchSnapshot: () => Promise<any>;
   onSnapshot: (snapshot: any) => void;
   onSseHint?: (event: SseActivityEvent) => void;
+  onServerMetrics?: (metrics: SseServerMetricsEvent) => void;
   onStreamStatus?: (status: ActivityStreamStatus, errorMessage: string) => void;
   eventsUrl?: string;
   pollMs?: number;
@@ -62,55 +81,77 @@ export function parseSseActivityPayload(raw: unknown): SseActivityEvent | null {
   }
 }
 
+export function applyServerMetricsUpdate(snapshot: any, metrics: SseServerMetricsEvent | null): any {
+  if (!snapshot || !metrics || typeof metrics !== 'object') return snapshot;
+  const serverPayload = metrics.server && typeof metrics.server === 'object' ? metrics.server : metrics;
+  const prevServer = snapshot.server && typeof snapshot.server === 'object' ? snapshot.server : {};
+  return {
+    ...snapshot,
+    server: {
+      ...prevServer,
+      ...serverPayload
+    },
+    operations: metrics.operations && typeof metrics.operations === 'object'
+      ? { ...snapshot.operations, ...metrics.operations }
+      : snapshot.operations
+  };
+}
+
 /**
  * Applies an optimistic live-state delta from `event: agent_activity_updated`
  * onto the current snapshot before the follow-up `/api/v1/activity/live` fetch resolves.
- * Preserves existing node metadata and only decays agents whose heartbeat/burst cleared.
+ * Preserves existing node metadata and merges rich SSE operations/server/handoffs fields when present.
  */
 export function applySseActivityHint(snapshot: any, payload: SseActivityEvent | null): any {
   if (!snapshot?.graph?.nodes || !Array.isArray(snapshot.graph.nodes)) return snapshot;
-  if (!payload || !Array.isArray(payload.live_agents)) return snapshot;
+  if (!payload || typeof payload !== 'object') return snapshot;
 
-  const liveSet = new Set(payload.live_agents.map(normalizeAgentKey).filter(Boolean));
+  const hasLiveAgents = Array.isArray(payload.live_agents);
+  const hasRichFields = Boolean(payload.operations || payload.server || payload.handoffs);
+  if (!hasLiveAgents && !hasRichFields) return snapshot;
+
+  const liveSet = new Set((payload.live_agents || []).map(normalizeAgentKey).filter(Boolean));
   const reason = String(payload.reason || '').toLowerCase();
   const isFsHeartbeatUpdate = reason === 'live_agents_fs' || reason === 'poll';
   const isFullDecay = reason === 'burst_decay' && Number(payload.active_count || 0) === 0 && liveSet.size === 0;
 
-  let changed = false;
-  const nextNodes = snapshot.graph.nodes.map((node: any) => {
-    if (!node || node.type !== 'agent') return node;
-    const key = normalizeAgentKey(node.key || node.id);
-    if (!key) return node;
+  let changed = hasRichFields;
+  const nextNodes = hasLiveAgents
+    ? snapshot.graph.nodes.map((node: any) => {
+        if (!node || node.type !== 'agent') return node;
+        const key = normalizeAgentKey(node.key || node.id);
+        if (!key) return node;
 
-    if (liveSet.has(key)) {
-      const nextStatus = node.status === 'standby' || !node.status ? 'executing' : node.status;
-      if (node.active === true && node.working === true && node.status === nextStatus) return node;
-      changed = true;
-      return {
-        ...node,
-        active: true,
-        working: true,
-        status: nextStatus,
-        execution_status: 'running',
-        last_active_at: payload.timestamp || node.last_active_at
-      };
-    }
+        if (liveSet.has(key)) {
+          const nextStatus = node.status === 'standby' || !node.status ? 'executing' : node.status;
+          if (node.active === true && node.working === true && node.status === nextStatus) return node;
+          changed = true;
+          return {
+            ...node,
+            active: true,
+            working: true,
+            status: nextStatus,
+            execution_status: 'running',
+            last_active_at: payload.timestamp || node.last_active_at
+          };
+        }
 
-    const hadHeartbeat = Boolean(node.live_source) || Number(node.in_flight || 0) > 0;
-    if ((isFullDecay || (isFsHeartbeatUpdate && hadHeartbeat)) && (node.active || node.working)) {
-      changed = true;
-      return {
-        ...node,
-        active: false,
-        working: false,
-        status: 'standby',
-        in_flight: 0,
-        live_source: undefined,
-        execution_status: node.execution_status === 'running' ? 'paused' : node.execution_status
-      };
-    }
-    return node;
-  });
+        const hadHeartbeat = Boolean(node.live_source) || Number(node.in_flight || 0) > 0;
+        if ((isFullDecay || (isFsHeartbeatUpdate && hadHeartbeat)) && (node.active || node.working)) {
+          changed = true;
+          return {
+            ...node,
+            active: false,
+            working: false,
+            status: 'standby',
+            in_flight: 0,
+            live_source: undefined,
+            execution_status: node.execution_status === 'running' ? 'paused' : node.execution_status
+          };
+        }
+        return node;
+      })
+    : snapshot.graph.nodes;
 
   if (!changed) return snapshot;
 
@@ -121,8 +162,12 @@ export function applySseActivityHint(snapshot: any, payload: SseActivityEvent | 
   return {
     ...snapshot,
     timestamp: payload.timestamp || snapshot.timestamp,
+    operations: payload.operations ? { ...snapshot.operations, ...payload.operations } : snapshot.operations,
+    server: payload.server ? { ...snapshot.server, ...payload.server } : snapshot.server,
+    handoffs: Array.isArray(payload.handoffs) ? payload.handoffs : snapshot.handoffs,
     summary: {
       ...prevSummary,
+      ...payload.summary,
       active_agents: activeAgents.length,
       active_live_agents: activeAgents.length,
       live_agents: activeAgentKeys,
@@ -179,20 +224,25 @@ function attachActivityStreamHandlers(
   es: ActivityEventSourceLike,
   isCurrent: () => boolean,
   callbacks: {
-    onConnected: () => void;
+    onConnected: (raw?: unknown) => void;
     onActivityEvent: (raw: unknown) => void;
+    onServerMetricsEvent: (raw: unknown) => void;
     onRefresh: (reason: string) => void;
     onTokenRotated: () => void;
     onError: (closed: boolean) => void;
   }
 ): void {
-  const handleConnected = () => {
+  es.onopen = () => {
     if (isCurrent()) callbacks.onConnected();
   };
-  es.onopen = handleConnected;
-  es.addEventListener('connected', handleConnected);
+  es.addEventListener('connected', (ev: any) => {
+    if (isCurrent()) callbacks.onConnected(ev?.data);
+  });
   es.addEventListener('agent_activity_updated', (ev: any) => {
     if (isCurrent()) callbacks.onActivityEvent(ev?.data);
+  });
+  es.addEventListener('server_metrics_updated', (ev: any) => {
+    if (isCurrent()) callbacks.onServerMetricsEvent(ev?.data);
   });
   es.addEventListener('sdlc_updated', () => {
     if (isCurrent()) callbacks.onRefresh('sse_sdlc');
@@ -208,6 +258,24 @@ function attachActivityStreamHandlers(
   };
 }
 
+function bindWindowLifecycleListeners(
+  win: Window | null,
+  doc: Document | null,
+  handlers: { onOnline: () => void; onAuthRefreshed: () => void; onVisible: () => void }
+): () => void {
+  const handleVisibility = () => {
+    if (doc && doc.visibilityState === 'visible') handlers.onVisible();
+  };
+  win?.addEventListener('online', handlers.onOnline);
+  win?.addEventListener('konoha:auth-refreshed', handlers.onAuthRefreshed);
+  doc?.addEventListener('visibilitychange', handleVisibility);
+  return () => {
+    win?.removeEventListener('online', handlers.onOnline);
+    win?.removeEventListener('konoha:auth-refreshed', handlers.onAuthRefreshed);
+    doc?.removeEventListener('visibilitychange', handleVisibility);
+  };
+}
+
 export function createActivityRealtimeController(options: ActivityRealtimeOptions): ActivityRealtimeController {
   const eventsUrl = options.eventsUrl || '/api/v1/events';
   const pollMs = Math.max(500, options.pollMs ?? 4500);
@@ -220,6 +288,7 @@ export function createActivityRealtimeController(options: ActivityRealtimeOption
   let pollTimer: ReturnType<typeof setInterval> | null = null;
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   let reconnectAttempt = 0;
+  let unbindLifecycle: (() => void) | null = null;
 
   const setStatus = (status: ActivityStreamStatus, errorMessage = '') => {
     if (!destroyed) options.onStreamStatus?.(status, errorMessage);
@@ -275,17 +344,28 @@ export function createActivityRealtimeController(options: ActivityRealtimeOption
     setStatus(reconnectAttempt > 0 ? 'reconnecting' : 'connecting', '');
 
     attachActivityStreamHandlers(es, () => !destroyed && eventSource === es, {
-      onConnected: () => {
+      onConnected: (rawData) => {
         const wasReconnect = reconnectAttempt > 0;
         reconnectAttempt = 0;
         clearReconnectTimer();
         setStatus('connected', '');
+        const parsed = parseSseActivityPayload(rawData);
+        if (parsed?.server && options.onServerMetrics) options.onServerMetrics(parsed.server);
         if (wasReconnect) void refresh('sse_reconnected');
       },
       onActivityEvent: (rawData) => {
         const parsed = parseSseActivityPayload(rawData);
+        if (parsed?.server && options.onServerMetrics) options.onServerMetrics(parsed.server);
         if (parsed && options.onSseHint) options.onSseHint(parsed);
+        if (parsed?.full_state === true && Array.isArray(parsed.graph?.nodes)) {
+          options.onSnapshot({ ok: true, ...parsed });
+          return;
+        }
         void refresh('sse_activity');
+      },
+      onServerMetricsEvent: (rawData) => {
+        const parsed = parseSseActivityPayload(rawData) as SseServerMetricsEvent | null;
+        if (parsed && options.onServerMetrics) options.onServerMetrics(parsed);
       },
       onRefresh: (reason) => { void refresh(reason); },
       onTokenRotated: () => {
@@ -304,38 +384,34 @@ export function createActivityRealtimeController(options: ActivityRealtimeOption
     });
   }
 
-  const handleOnline = () => {
-    if (destroyed) return;
-    reconnectAttempt = 0;
-    void refresh('online');
-    if (!eventSource || eventSource.readyState === ES_CLOSED) connectEventSource();
-  };
-
-  const handleAuthRefreshed = () => {
-    if (destroyed) return;
-    reconnectAttempt = 0;
-    connectEventSource();
-    void refresh('auth_refreshed');
-  };
-
-  const handleVisibilityChange = () => {
-    if (destroyed || !doc || doc.visibilityState !== 'visible') return;
-    void refresh('visibility');
-    if (!eventSource || eventSource.readyState === ES_CLOSED) {
-      reconnectAttempt = 0;
-      connectEventSource();
-    }
-  };
-
   return {
     start() {
       if (destroyed) return;
       void refresh('initial');
       pollTimer = setInterval(() => { void refresh('poll'); }, pollMs);
       connectEventSource();
-      win?.addEventListener('online', handleOnline);
-      win?.addEventListener('konoha:auth-refreshed', handleAuthRefreshed);
-      doc?.addEventListener('visibilitychange', handleVisibilityChange);
+      unbindLifecycle = bindWindowLifecycleListeners(win, doc, {
+        onOnline: () => {
+          if (destroyed) return;
+          reconnectAttempt = 0;
+          void refresh('online');
+          if (!eventSource || eventSource.readyState === ES_CLOSED) connectEventSource();
+        },
+        onAuthRefreshed: () => {
+          if (destroyed) return;
+          reconnectAttempt = 0;
+          connectEventSource();
+          void refresh('auth_refreshed');
+        },
+        onVisible: () => {
+          if (destroyed) return;
+          void refresh('visibility');
+          if (!eventSource || eventSource.readyState === ES_CLOSED) {
+            reconnectAttempt = 0;
+            connectEventSource();
+          }
+        }
+      });
     },
     refresh,
     reconnect() {
@@ -352,9 +428,10 @@ export function createActivityRealtimeController(options: ActivityRealtimeOption
         pollTimer = null;
       }
       closeEventSource();
-      win?.removeEventListener('online', handleOnline);
-      win?.removeEventListener('konoha:auth-refreshed', handleAuthRefreshed);
-      doc?.removeEventListener('visibilitychange', handleVisibilityChange);
+      if (unbindLifecycle) {
+        unbindLifecycle();
+        unbindLifecycle = null;
+      }
     }
   };
 }

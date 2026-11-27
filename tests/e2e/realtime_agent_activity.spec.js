@@ -86,10 +86,15 @@ test.describe('Realtime Agent Activity Combat Mode & SSE End-to-End', () => {
 
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(`${baseUrl}/activity`);
-      await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('floating-village-stage')).toBeVisible({ timeout: 15000 });
 
-      // Real SSE stream must report Live SSE connected
+      // Real SSE stream must connect and HUD Operations must reflect standby state in default 3D Village view
       await expect(page.getByTestId('activity-stream-status')).toHaveAttribute('data-stream-status', 'connected', { timeout: 10000 });
+      await expect(page.getByTestId('hud-ops-working')).toHaveText('0');
+
+      // Switch to 2D Village to verify 2D ninja sprite poses, VFX & inspector selection preservation
+      await page.getByTestId('view-mode-spider').click();
+      await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
 
       // Stale history + pending approval + old in_progress task must NOT light any ninja in combat mode
       await expect(page.getByTestId('activity-runtime-state')).toHaveText('standby');
@@ -163,7 +168,7 @@ test.describe('Realtime Agent Activity Combat Mode & SSE End-to-End', () => {
         await route.continue();
       });
       await page.goto(`${baseUrl}/activity`);
-      await expect(page.getByTestId('agent-activity-spider-svg')).toBeVisible({ timeout: 15000 });
+      await expect(page.getByTestId('floating-village-stage')).toBeVisible({ timeout: 15000 });
       await expect(page.getByTestId('activity-stream-status')).toHaveAttribute('data-stream-status', 'connected', { timeout: 10000 });
     } finally {
       if (activeTok) {
