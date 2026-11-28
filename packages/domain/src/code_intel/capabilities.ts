@@ -131,6 +131,10 @@ const STRUCTURED_DOC_CAPABILITIES = Object.freeze({
   toml: Object.freeze({ id: 'toml', extensions: Object.freeze(['.toml']), contentKind: 'config' })
 });
 
+const SFC_COMPONENT_CAPABILITIES = Object.freeze({
+  svelte: Object.freeze({ id: 'svelte', extensions: Object.freeze(['.svelte']), contentKind: 'code' })
+});
+
 const STRUCTURED_FORMATS = Object.freeze(Object.keys(STRUCTURED_DOC_CAPABILITIES));
 const STRUCTURED_SET = new Set(STRUCTURED_FORMATS);
 
@@ -151,6 +155,12 @@ for (const cap of Object.values(LANGUAGE_CAPABILITIES)) {
 for (const docCap of Object.values(STRUCTURED_DOC_CAPABILITIES)) {
   for (const ext of docCap.extensions) {
     langByExtMutable[ext] = docCap.id;
+  }
+}
+
+for (const sfcCap of Object.values(SFC_COMPONENT_CAPABILITIES)) {
+  for (const ext of sfcCap.extensions) {
+    langByExtMutable[ext] = sfcCap.id;
   }
 }
 
@@ -207,7 +217,7 @@ function isLanguageSupported(lang: unknown): boolean {
 function isIndexableLanguage(lang: unknown): boolean {
   const norm = normalizeLang(lang);
   if (!norm || EXCLUDED_ALIAS_SET.has(norm)) return false;
-  if (norm === 'tsx' || norm === 'bash') return true;
+  if (norm === 'tsx' || norm === 'bash' || norm === 'svelte') return true;
   return SUPPORTED_SET.has(norm) || STRUCTURED_SET.has(norm);
 }
 

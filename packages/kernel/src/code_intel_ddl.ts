@@ -109,6 +109,7 @@ const CODE_INTELLIGENCE_DDL = `
   CREATE INDEX IF NOT EXISTS idx_code_symbols_file ON code_symbols(file_id);
   CREATE INDEX IF NOT EXISTS idx_code_refs_target ON code_refs(root_hash, target_name);
   CREATE INDEX IF NOT EXISTS idx_code_refs_file ON code_refs(file_id);
+  CREATE INDEX IF NOT EXISTS idx_fk_code_refs_target_sym ON code_refs(target_symbol_id);
   CREATE INDEX IF NOT EXISTS idx_code_chunks_root ON code_chunks(root_hash);
 `;
 
@@ -127,8 +128,13 @@ const CODE_INTELLIGENCE_V7_DDL = `
   );
 
   CREATE INDEX IF NOT EXISTS idx_code_chunks_reuse ON code_chunks(root_hash, content_hash, embedding_model);
+  CREATE INDEX IF NOT EXISTS idx_fk_code_chunks_sym ON code_chunks(symbol_id);
   CREATE INDEX IF NOT EXISTS idx_code_edges_src ON code_edges(root_hash, source_file_id);
   CREATE INDEX IF NOT EXISTS idx_code_edges_dst ON code_edges(root_hash, target_file_id, edge_kind);
+  CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_file ON code_edges(source_file_id);
+  CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_file ON code_edges(target_file_id);
+  CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_sym ON code_edges(source_symbol_id);
+  CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_sym ON code_edges(target_symbol_id);
 `;
 
 const TABLE_INFO_QUERIES: Record<CodeIntelTableKey, string> = {
@@ -317,6 +323,7 @@ function ensureCodeChunksCanonicalLayout(conn: SqliteConnectionLike, ftsSupporte
       'DROP TABLE code_chunks;',
       'ALTER TABLE code_chunks_canonical_migrated RENAME TO code_chunks;',
       'CREATE INDEX IF NOT EXISTS idx_code_chunks_root ON code_chunks(root_hash);',
+      'CREATE INDEX IF NOT EXISTS idx_fk_code_chunks_sym ON code_chunks(symbol_id);',
       'CREATE INDEX IF NOT EXISTS idx_code_chunks_reuse ON code_chunks(root_hash, content_hash, embedding_model);'
     ].join('\n');
     conn.exec(migrateSql);

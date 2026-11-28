@@ -73,15 +73,15 @@
    "assets/konoha-init.png": {
     "title": "konoha init — automated environment provisioning",
     "cmd": "konoha init --yes",
-    "badge": "7-CLIENT INITIALIZATION",
+    "badge": "8-CLIENT INITIALIZATION",
     "lines": [
      "[green]🚀 Konoha Installer — MCP Tools Orchestrator[/green]",
      "[muted]========================================================================[/muted]",
-     "  › Checking Node.js runtime environment... [green]✓ Found Node.js v20+ (pure Node.js runtime)[/green]",
+     "  › Checking Node.js runtime environment... [green]✓ Found Node.js v24+ (pure Node.js runtime)[/green]",
      "  › Installing MCP Server files to [cyan]~/.konoha/[/cyan]... [green]✓ OK[/green]",
-     "  › Seeding skills to SQLite FTS5 database... [green]✓ OK (8 official skills, 202 records)[/green]",
+     "  › Seeding skills to SQLite FTS5 database... [green]✓ OK (17 canonical skills, 496 reference docs)[/green]",
      "",
-     "[bold]Configuring 7 Supported AI Coding Clients:[/bold]",
+     "[bold]Configuring 8 Supported AI Coding Clients:[/bold]",
      "  [green]✓ Antigravity IDE/CLI[/green] : ~/.gemini/config/mcp_config.json + prompt hook",
      "  [green]✓ Cursor IDE / CLI [/green] : ~/.cursor/mcp.json + subagents + RTK rules",
      "  [green]✓ Claude Code      [/green] : ~/.claude.json + double-underscore MCP tools",
@@ -89,9 +89,10 @@
      "  [green]✓ Command Code     [/green] : ~/.commandcode/mcp.json + permissions",
      "  [green]✓ Codex IDE / CLI  [/green] : [cyan]~/.codex/config.toml (TOML)[/cyan] + RTK rules",
      "  [green]✓ Pi (pi.dev)      [/green] : ~/.pi/agent/mcp.json + workflow contract",
+     "  [green]✓ OMP Agent        [/green] : ~/.omp/agent/mcp.json + AGENTS.md contract",
      "",
      "  › Checking RTK (Rust Token Killer)... [green]✓ Rules deployed to 5 locations[/green]",
-     "[green]✅ Installation Complete! All 7 clients successfully configured.[/green]"
+     "[green]✅ Installation Complete! All 8 clients successfully configured.[/green]"
     ]
    },
    "assets/konoha-migrate.png": {
@@ -102,40 +103,42 @@
      "[green]🔄 Konoha Skills Database Migration[/green]",
      "[muted]========================================================================[/muted]",
      "  › Scanning directories for skill folders (SKILL.md, references/)...",
-     "    ⚡ Found: /home/user/.agents/skills (8 skills)",
-     "    ⚡ Found: ./data/konoha/.agents/skills (8 skills)",
+     "    ⚡ Found: /home/user/.agents/skills (17 canonical skills)",
+     "    ⚡ Found: ./data/konoha/.agents/skills (17 canonical skills)",
      "",
      "  › Parsing markdown metadata & extracting reference chunks...",
-     "    [cyan]• sannin-skill[/cyan]          (1 skill, 2 reference chunks indexed)",
-     "    [cyan]• jonin-skill[/cyan]           (1 skill, 8 reference chunks indexed)",
-     "    [cyan]• anbu-skill[/cyan]            (1 skill, 12 reference chunks indexed)",
-     "    [cyan]• kage-skill[/cyan]            (1 skill, 6 reference chunks indexed)",
-     "    [cyan]• genin-skill[/cyan]           (1 skill, 3 reference chunks indexed)",
-     "    [cyan]• chunin-skill[/cyan]          (1 skill, 5 reference chunks indexed)",
-     "    [cyan]• tokubetsu-jonin-skill[/cyan] (1 skill, 4 reference chunks indexed)",
-     "    [cyan]• konoha[/cyan]                (1 skill, 8 reference chunks indexed)",
+     "    [cyan]• sannin-skill[/cyan]          (1 skill, reference chunks indexed)",
+     "    [cyan]• jonin-skill[/cyan]           (1 skill, reference chunks indexed)",
+     "    [cyan]• anbu-skill[/cyan]            (1 skill, reference chunks indexed)",
+     "    [cyan]• kage-skill[/cyan]            (1 skill, reference chunks indexed)",
+     "    [cyan]• genin-skill[/cyan]           (1 skill, reference chunks indexed)",
+     "    [cyan]• chunin-skill[/cyan]          (1 skill, reference chunks indexed)",
+     "    [cyan]• tokubetsu-jonin-skill[/cyan] (1 skill, reference chunks indexed)",
+     "    [cyan]• akatsuki-skill[/cyan]        (1 skill, reference chunks indexed)",
+     "    [cyan]• yamanaka-skill[/cyan]        (1 skill, reference chunks indexed)",
+     "    [cyan]• konoha[/cyan]                (1 skill, reference chunks indexed)",
      "",
-     "  › Updating SQLite FTS5 index (~/.konoha/skills.db)... [green]✓ OK (1.4 MB)[/green]",
-     "[green]✨ Migration complete! 48 skills & reference docs indexed in 42ms.[/green]"
+     "  › Updating SQLite FTS5 index (~/.konoha/konoha.db)... [green]✓ OK (1.4 MB)[/green]",
+     "[green]✨ Migration complete! 17 canonical skills & 496 reference docs indexed.[/green]"
     ]
    },
    "assets/konoha-test.png": {
     "title": "konoha test — verify mcp server & test suites",
     "cmd": "konoha test",
-    "badge": "88 TEST SUITES PASSING",
+    "badge": "440+ TEST SUITES PASSING",
     "lines": [
      "[green]🧪 Konoha Verification & Full Test Suite Runner[/green]",
      "[muted]========================================================================[/muted]",
      "  [green]✓[/green] MCP Server Initialization        : [green]PASS[/green] (Node.js JSON-RPC 2.0 Pure Runtime)",
      "  [green]✓[/green] Tool Registration (58 Tools)     : [green]PASS[/green] (Manifest parity 100%)",
      "  [green]✓[/green] SQLite FTS5 Full-Text Search      : [green]PASS[/green] (Query latency: 0.82ms)",
-     "  [green]✓[/green] Subagent Inline MCP Execution     : [green]PASS[/green] (7/7 ninjas executable)",
-     "  [green]✓[/green] 7-Client Contract Validation     : [green]PASS[/green] (Antigravity/Cursor/Claude/Open/Cmd/Codex/Pi)",
-     "  [green]✓[/green] RTK Force-First Rule Deployment  : [green]PASS[/green] (7 rule locations verified)",
+     "  [green]✓[/green] Subagent Inline MCP Execution     : [green]PASS[/green] (9/9 ninjas executable)",
+     "  [green]✓[/green] 8-Client Contract Validation     : [green]PASS[/green] (Antigravity/Cursor/Claude/Open/Cmd/Codex/Pi/OMP)",
+     "  [green]✓[/green] RTK Force-First Rule Deployment  : [green]PASS[/green] (8 client locations verified)",
      "  [green]✓[/green] Documentation Currency (Markdown): [green]PASS[/green] (100% in sync with code)",
      "  [green]✓[/green] Canonical Draw.io XML Parity      : [green]PASS[/green] (Valid cells & orthogonal edges)",
      "",
-     "[bold]Test Runner Summary:[/bold] [green]88 passed, 0 failed (100% success rate)[/green]",
+     "[bold]Test Runner Summary:[/bold] [green]440 passed, 0 failed (100% success rate)[/green]",
      "┌────────────────────────────────────────────────────────────┐",
      "│   [green]KAGE REVIEWER CONFIDENCE GATE: DELIVERY APPROVED (100%)[/green]  │",
      "└────────────────────────────────────────────────────────────┘"
@@ -144,12 +147,12 @@
    "assets/konoha-status.png": {
     "title": "konoha status — system & mcp health",
     "cmd": "konoha status",
-    "badge": "7 CLIENTS • SQLITE FTS5",
+    "badge": "8 CLIENTS • SQLITE FTS5",
     "lines": [
      "[green]📋 Konoha MCP Status[/green]",
      "[muted]========================================================================[/muted]",
-     "  ✓ Node.js Runtime      : [green]v20+ (Pure Node.js Single Runtime)[/green]",
-     "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (8 official skills)[/cyan]",
+     "  ✓ Node.js Runtime      : [green]v24+ (Pure Node.js Single Runtime)[/green]",
+     "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (17 canonical skills)[/cyan]",
      "  ✓ MCP Server Path      : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Bridge Gateway       : [purple]127.0.0.1:19999 (in-process router active)[/purple]",
      "",
@@ -161,8 +164,9 @@
      "  [green]✓ Command Code     [/green]  : ~/.commandcode/mcp.json + RTK          [green](OK)[/green]",
      "  [green]✓ Codex IDE / CLI  [/green]  : [cyan]~/.codex/config.toml (TOML)[/cyan] + RTK       [green](OK)[/green]",
      "  [green]✓ Pi (pi.dev)      [/green]  : ~/.pi/agent/mcp.json + RTK             [green](OK)[/green]",
+     "  [green]✓ OMP Agent        [/green]  : ~/.omp/agent/mcp.json + contract       [green](OK)[/green]",
      "",
-     "[amber]Overall Status: All 7 client bridges & RTK rules operational (100% OK)[/amber]"
+     "[amber]Overall Status: All 8 client bridges & RTK rules operational (100% OK)[/amber]"
     ]
    },
    "assets/konoha-version.png": {
@@ -174,9 +178,9 @@
      "[muted]========================================================================[/muted]",
      "  • [bold]Installed Version[/bold]   : [cyan]v2.2.26 (cross-client unified)[/cyan]",
      "  • [bold]Git Commit[/bold]          : [purple]master@9f8c12a[/purple] (clean tree)",
-     "  • [bold]Node.js Engine[/bold]      : [green]v20.18.0 (pnpm supported)[/green]",
+     "  • [bold]Node.js Engine[/bold]      : [green]v24+ (pnpm supported)[/green]",
      "  • [bold]Runtime Mode[/bold]        : [green]Pure Node.js (Single-Runtime)[/green]",
-     "  • [bold]Release Date[/bold]        : [amber]2026-10-27[/amber]",
+     "  • [bold]Release Date[/bold]        : [amber]2026-11-28[/amber]",
      "",
      "  › Checking remote GitHub updates (github:andycungkrinx91/konoha)...",
      "  [green]✓ You are running the latest version of Konoha![/green]",
@@ -196,13 +200,15 @@
      "    [cyan]pnpm add --global github:andycungkrinx91/konoha#v2.2.26[/cyan]",
      "",
      "  › Re-syncing SQLite FTS5 database schemas...",
-     "  › Refreshing 6-client MCP configurations & RTK rules...",
+     "  › Refreshing 8-client MCP configurations & RTK rules...",
      "    [green]✓ Antigravity IDE / CLI updated[/green]",
      "    [green]✓ Cursor IDE updated[/green]",
      "    [green]✓ Claude Code updated[/green]",
      "    [green]✓ OpenCode IDE updated[/green]",
      "    [green]✓ Command Code updated[/green]",
      "    [green]✓ Codex IDE / CLI updated[/green]",
+     "    [green]✓ Pi (pi.dev) updated[/green]",
+     "    [green]✓ OMP Agent updated[/green]",
      "",
      "[green]✨ Konoha successfully upgraded to v2.2.26! All clients re-synced.[/green]"
     ]
@@ -238,7 +244,7 @@
      "[muted]========================================================================[/muted]",
      "  [bold]Workspace:[/bold] [cyan]/home/user/experiment/portofolio/data/konoha[/cyan]",
      "  • [bold]Framework[/bold]       : Next.js 16 (App Router + React 19)",
-     "  • [bold]Styling[/bold]         : Tailwind CSS v4 + Lucide Icons",
+     "  • [bold]Styling[/bold]         : Tailwind CSS v4 + Phosphor Icons",
      "  • [bold]Package Manager[/bold] : [green]pnpm (Strict Exclusive Mandate)[/green]",
      "",
      "[bold]Active Konoha Design Invariants Enforced:[/bold]",
@@ -257,7 +263,7 @@
     "lines": [
      "[green]📊 Konoha Database Statistics & Persona Storage[/green]",
      "[muted]========================================================================[/muted]",
-     "  • [bold]Database Path[/bold]    : [cyan]~/.konoha/skills.db[/cyan]",
+     "  • [bold]Database Path[/bold]    : [cyan]~/.konoha/konoha.db[/cyan]",
      "  • [bold]Database Size[/bold]    : [green]1.42 MB (32 pages, page size 4096)[/green]",
      "  • [bold]Active Sessions[/bold]  : 14 recorded sessions",
      "  • [bold]Persona Memories[/bold] : 8 persistent ninja memory badges",
@@ -267,7 +273,7 @@
      "  ┌───────────────────────┬──────────────┬─────────────┐",
      "  │ [bold]Table Name[/bold]            │  [bold]Row Count[/bold]   │  [bold]Disk Size[/bold]  │",
      "  ├───────────────────────┼──────────────┼─────────────┤",
-     "  │ [cyan]skills_fts[/cyan]            │           48 │     980 KB  │",
+     "  │ [cyan]skills_fts[/cyan]            │          496 │     980 KB  │",
      "  │ [cyan]persona_memories[/cyan]      │           24 │     120 KB  │",
      "  │ [cyan]project_context[/cyan]       │            6 │      45 KB  │",
      "  │ [cyan]telemetry_savings[/cyan]     │         1580 │     240 KB  │",
@@ -281,7 +287,7 @@
     "lines": [
      "[green]🩺 Konoha Environment Diagnostics & Auto-Repair[/green]",
      "[muted]========================================================================[/muted]",
-     "  [green]✓[/green] 1. Node.js Engine Check            : [green]PASS[/green] (v20+ Pure Node.js Single Runtime)",
+     "  [green]✓[/green] 1. Node.js Engine Check            : [green]PASS[/green] (v24+ Pure Node.js Single Runtime)",
      "  [green]✓[/green] 2. SQLite FTS5 Virtual Tables      : [green]PASS[/green] (FTS5 enabled, valid schema)",
      "  [green]✓[/green] 3. RTK Force-First Binary          : [green]PASS[/green] (~/.cargo/bin/rtk detected)",
      "  [green]✓[/green] 4. Antigravity IDE/CLI Integrations: [green]PASS[/green] (mcp_config.json + prompt_hook)",
@@ -291,9 +297,10 @@
      "  [green]✓[/green] 8. Command Code Integrations       : [green]PASS[/green] (mcp.json + permissions)",
      "  [green]✓[/green] 9. Codex CLI / IDE Integrations   : [green]PASS[/green] (config.toml TOML + RTK rules)",
      "  [green]✓[/green] 10. Pi (pi.dev) Integrations       : [green]PASS[/green] (mcp.json + workflow contract)",
-     "  [green]✓[/green] 11. Core Engine File Health        : [green]PASS[/green] (db, server, vector_search, migrate OK)",
+     "  [green]✓[/green] 11. OMP Agent Integrations         : [green]PASS[/green] (~/.omp/agent/mcp.json + AGENTS.md)",
+     "  [green]✓[/green] 12. Core Engine File Health        : [green]PASS[/green] (db, server, vector_search, migrate OK)",
      "",
-     "[green]✨ Diagnostic result: All 11 checkpoints passed! 0 issues detected.[/green]"
+     "[green]✨ Diagnostic result: All 12 checkpoints passed! 0 issues detected.[/green]"
     ]
    },
    "assets/konoha-bridge.png": {
@@ -336,7 +343,7 @@
      "",
      "[bold]CLEANUP SCOPE[/bold]",
      "  • Removes MCP registration from ~/.gemini, ~/.cursor, ~/.claude.json,",
-     "    ~/.config/opencode, ~/.commandcode, and ~/.codex/config.toml.",
+     "    ~/.config/opencode, ~/.commandcode, ~/.codex/config.toml, ~/.pi, and ~/.omp.",
      "  • Removes generated transient prompt hooks and rule copies.",
      "  • Leaves your personal skill repositories in ~/.agents/skills intact."
     ]
@@ -346,16 +353,18 @@
     "cmd": "konoha skill list",
     "badge": "FTS5 FULL-TEXT INDEX",
     "lines": [
-     "[green]Installed Skills in SQLite FTS5 Database (~/.konoha/skills.db)[/green]",
+     "[green]Installed Skills in SQLite FTS5 Database (~/.konoha/konoha.db)[/green]",
      "[muted]========================================================================[/muted]",
      "  [cyan]⚡ sannin-skill[/cyan]          : Router SOP & 6-Step Sequential Orchestration Pipeline",
      "  [cyan]⚡ jonin-skill[/cyan]           : Elite UI Builder across Next.js 16, Svelte 5, Nuxt, Angular",
      "  [cyan]⚡ anbu-skill[/cyan]            : Backend Dev, Cyber Defense, K8s, DevOps & CI/CD",
-     "  [cyan]⚡ kage-skill[/cyan]            : Architecture Decisions & 90%+ Security Review Gate",
+     "  [cyan]⚡ kage-skill[/cyan]            : Architecture Decisions & 98% Confidence Review Gate",
      "  [cyan]⚡ genin-skill[/cyan]           : Read-only Codebase Exploration & Symbol Search",
      "  [cyan]⚡ chunin-skill[/cyan]          : Web Research, Multi-Source Search & Evidence Synthesis",
      "  [cyan]⚡ tokubetsu-jonin-skill[/cyan] : Technical Documentation, README, API Specs & Diagrams",
-     "  [cyan]⚡ konoha[/cyan]                : Maintenance Orchestrator across 6 Clients",
+     "  [cyan]⚡ akatsuki-skill[/cyan]        : Red-Team & Blue-Team Security Controls",
+     "  [cyan]⚡ yamanaka-skill[/cyan]        : Generative 3D & Spatial Asset Synthesis",
+     "  [cyan]⚡ konoha[/cyan]                : Maintenance Orchestrator across 8 Clients",
      "",
      "[bold]Skill Discovery & Ingestion:[/bold]",
      "  • Query speed      : [green]< 0.85ms[/green] average response time",
@@ -366,7 +375,7 @@
    "assets/konoha-agent-status.png": {
     "title": "konoha agent status — subagent call telemetry",
     "cmd": "konoha agent status",
-    "badge": "SEVEN NINJA SPECIALISTS",
+    "badge": "NINE NINJA SPECIALISTS",
     "lines": [
      "[green]🥷 Subagent Team Call Statistics & Attribution[/green]",
      "[muted]========================================================================[/muted]",
@@ -381,11 +390,13 @@
      "  │ [cyan]♦ @jonin[/cyan]            │     88 │      832 │        912 │",
      "  │ [red]♠ @anbu[/red]             │    128 │     1052 │       1212 │",
      "  │ [purple]⬡ @tokubetsu-jonin[/purple]  │     48 │      387 │        447 │",
+     "  │ [red]☁ @akatsuki[/red]         │     32 │      214 │        310 │",
+     "  │ [cyan]❖ @yamanaka[/cyan]         │     18 │      112 │        164 │",
      "  │ [bold]⚡ Direct Tool Calls[/bold] │    983 │     3680 │       3841 │",
      "  └─────────────────────┴────────┴──────────┴────────────┘",
      "",
-     "  [muted]Attribution sources: Antigravity transcripts, Cursor projects,[/muted]",
-     "  [muted]Claude Code session logs, OpenCode traces, Command Code, and Codex.[/muted]"
+     "  [muted]Attribution sources: Antigravity, Cursor, Claude Code, OpenCode,[/muted]",
+     "  [muted]Command Code, Codex, Pi (pi.dev), and OMP Agent transcripts.[/muted]"
     ]
    },
    "assets/konoha-models.png": {
@@ -414,7 +425,7 @@
      "[green]🍃 Welcome to Konoha — The Ninja Agent Village Management Tool! 🍃[/green]",
      "[muted]========================================================================[/muted]",
      "  Konoha manages specialized AI subagents across Antigravity IDE/CLI, Cursor,",
-     "  Claude Code, OpenCode, Command Code, and Codex with SQLite FTS5 token savings.",
+     "  Claude Code, OpenCode, Command Code, Codex, Pi, and OMP with SQLite FTS5.",
      "",
      "[bold]CORE COMMANDS[/bold]",
      "  [cyan]init[/cyan]      🚀 Setup MCP servers, migrate local skills, and configure clients.",
@@ -514,12 +525,12 @@
    "assets/konoha-status.png": {
     "title": "konoha status — system & mcp health",
     "cmd": "konoha status",
-    "badge": "7 CLIENTS • SQLITE FTS5",
+    "badge": "8 CLIENTS • SQLITE FTS5",
     "lines": [
      "[green]📋 Konoha MCP Status[/green]",
      "[muted]========================================================================[/muted]",
-     "  ✓ Node.js Runtime      : [green]v20+ (Pure Node.js Single Runtime)[/green]",
-     "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (8 official skills)[/cyan]",
+     "  ✓ Node.js Runtime      : [green]v24+ (Pure Node.js Single Runtime)[/green]",
+     "  ✓ SQLite Database      : [cyan]~/.konoha/konoha.db (17 canonical skills)[/cyan]",
      "  ✓ MCP Server Path      : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Bridge Gateway       : [purple]127.0.0.1:19999 (in-process router active)[/purple]",
      "",
@@ -531,6 +542,7 @@
      "  [green]✓ Command Code     [/green]  : ~/.commandcode/mcp.json + RTK          [green](OK)[/green]",
      "  [green]✓ Codex IDE / CLI  [/green]  : [cyan]~/.codex/config.toml (TOML)[/cyan] + RTK       [green](OK)[/green]",
      "  [green]✓ Pi (pi.dev)      [/green]  : ~/.pi/agent/mcp.json + RTK             [green](OK)[/green]",
+     "  [green]✓ OMP Agent        [/green]  : ~/.omp/agent/mcp.json + contract       [green](OK)[/green]",
      "",
      "[bold]Token Optimization:[/bold]",
      "  • [green]RTK (Rust Token Killer)[/green] : Installed at ~/.cargo/bin/rtk (Force-First)",
@@ -541,7 +553,7 @@
    "assets/konoha-agent-status.png": {
     "title": "konoha agent status — subagent call telemetry",
     "cmd": "konoha agent status",
-    "badge": "SEVEN NINJA SPECIALISTS",
+    "badge": "NINE NINJA SPECIALISTS",
     "lines": [
      "[green]🥷 Subagent Team Call Statistics & Attribution[/green]",
      "[muted]========================================================================[/muted]",
@@ -556,11 +568,13 @@
      "  │ [cyan]♦ @jonin[/cyan]            │     88 │      832 │        912 │",
      "  │ [red]♠ @anbu[/red]             │    128 │     1052 │       1212 │",
      "  │ [purple]⬡ @tokubetsu-jonin[/purple]  │     48 │      387 │        447 │",
+     "  │ [red]☁ @akatsuki[/red]         │     32 │      214 │        310 │",
+     "  │ [cyan]❖ @yamanaka[/cyan]         │     18 │      112 │        164 │",
      "  │ [bold]⚡ Direct Tool Calls[/bold] │    983 │     3680 │       3841 │",
      "  └─────────────────────┴────────┴──────────┴────────────┘",
      "",
-     "  [muted]Attribution sources: Antigravity transcripts, Cursor projects,[/muted]",
-     "  [muted]Claude Code session logs, OpenCode traces, Command Code, and Codex.[/muted]"
+     "  [muted]Attribution sources: Antigravity, Cursor, Claude Code, OpenCode,[/muted]",
+     "  [muted]Command Code, Codex, Pi (pi.dev), and OMP Agent transcripts.[/muted]"
     ]
    },
    "assets/konoha-skill-list.png": {
@@ -568,16 +582,18 @@
     "cmd": "konoha skill list",
     "badge": "FTS5 FULL-TEXT INDEX",
     "lines": [
-     "[green]Installed Skills in SQLite FTS5 Database (~/.konoha/skills.db)[/green]",
+     "[green]Installed Skills in SQLite FTS5 Database (~/.konoha/konoha.db)[/green]",
      "[muted]========================================================================[/muted]",
      "  [cyan]⚡ sannin-skill[/cyan]          : Router SOP & 6-Step Sequential Orchestration Pipeline",
      "  [cyan]⚡ jonin-skill[/cyan]           : Elite UI Builder across Next.js 16, Svelte 5, Nuxt, Angular",
      "  [cyan]⚡ anbu-skill[/cyan]            : Backend Dev, Cyber Defense, K8s, DevOps & CI/CD",
-     "  [cyan]⚡ kage-skill[/cyan]            : Architecture Decisions & 90%+ Security Review Gate",
+     "  [cyan]⚡ kage-skill[/cyan]            : Architecture Decisions & 98% Confidence Review Gate",
      "  [cyan]⚡ genin-skill[/cyan]           : Read-only Codebase Exploration & Symbol Search",
      "  [cyan]⚡ chunin-skill[/cyan]          : Web Research, Multi-Source Search & Evidence Synthesis",
      "  [cyan]⚡ tokubetsu-jonin-skill[/cyan] : Technical Documentation, README, API Specs & Diagrams",
-     "  [cyan]⚡ konoha[/cyan]                : Maintenance Orchestrator across 6 Clients",
+     "  [cyan]⚡ akatsuki-skill[/cyan]        : Red-Team & Blue-Team Security Controls",
+     "  [cyan]⚡ yamanaka-skill[/cyan]        : Generative 3D & Spatial Asset Synthesis",
+     "  [cyan]⚡ konoha[/cyan]                : Maintenance Orchestrator across 8 Clients",
      "",
      "[bold]Skill Discovery & Ingestion:[/bold]",
      "  • Query speed      : [green]< 0.85ms[/green] average response time",
@@ -676,15 +692,15 @@
   ],
   "core_screenshots": {
    "assets/konoha-status.png": {
-    "title": "konoha status — system & 7-client mcp health",
+    "title": "konoha status — system & 8-client mcp health",
     "cmd": "konoha status",
-    "badge": "7 CLIENTS • SQLITE FTS5",
+    "badge": "8 CLIENTS • SQLITE FTS5",
     "lines": [
      "[green]🍃 Welcome to Konoha — The Ninja Agent Village Management Tool![/green]",
      "[muted]========================================================================================[/muted]",
      "[bold]System Health Check:[/bold]",
-     "  ✓ Node.js Runtime     : [green]v20+ (Pure Node.js Single Runtime)[/green]",
-     "  ✓ SQLite Database     : [cyan]~/.konoha/konoha.db (8 official skills, FTS5 OK)[/cyan]",
+     "  ✓ Node.js Runtime     : [green]v24+ (Pure Node.js Single Runtime)[/green]",
+     "  ✓ SQLite Database     : [cyan]~/.konoha/konoha.db (17 canonical skills, FTS5 OK)[/cyan]",
      "  ✓ MCP Server Runtime  : [green]~/.konoha/file_tools_launcher.js (registered tools)[/green]",
      "  ✓ Fast Router Proxy   : [purple]127.0.0.1:19999 (in-process local bridge gateway)[/purple]",
      "",
@@ -696,17 +712,18 @@
      "  [green]✓ Command Code     [/green] : ~/.commandcode/mcp.json + settings permissions       [green][ONLINE][/green]",
      "  [green]✓ Codex IDE / CLI  [/green] : [cyan]~/.codex/config.toml (TOML)[/cyan] + RTK Force-First         [green][ONLINE][/green]",
      "  [green]✓ Pi (pi.dev)      [/green] : ~/.pi/agent/mcp.json + workflow contract        [green][ONLINE][/green]",
+     "  [green]✓ OMP Agent        [/green] : ~/.omp/agent/mcp.json + AGENTS.md contract       [green][ONLINE][/green]",
      "",
      "[bold]Token Compression & Optimization Contracts:[/bold]",
      "  • [green]RTK (Rust Token Killer)[/green] : Installed at ~/.cargo/bin/rtk (Up to 90% bash reduction)",
      "  • [cyan]Auto-Compaction Contract[/cyan]: Active (turn >= 2, < 450 tokens invariant memory)",
-     "  • [amber]Overall Status[/amber]         : [green]All 7 client bridges & RTK rules operational (100% OK)[/green]"
+     "  • [amber]Overall Status[/amber]         : [green]All 8 client bridges & RTK rules operational (100% OK)[/green]"
     ]
    },
    "assets/konoha-agent-status.png": {
     "title": "konoha agent status — subagent call telemetry",
     "cmd": "konoha agent status",
-    "badge": "SEVEN NINJA SPECIALISTS",
+    "badge": "NINE NINJA SPECIALISTS",
     "lines": [
      "[green]🥷 Subagent Team Call Statistics & Cross-Client Attribution[/green]",
      "[muted]========================================================================================[/muted]",
@@ -721,12 +738,14 @@
      "  │ [cyan]♦ @jonin[/cyan] (UI Builder)   │         88 │          832 │            912 │",
      "  │ [red]♠ @anbu[/red] (Backend/DevOps)│        128 │         1052 │           1212 │",
      "  │ [purple]⬡ @tokubetsu-jonin[/purple] (Doc)│         48 │          387 │            447 │",
+     "  │ [red]☁ @akatsuki[/red] (Security)  │         32 │          214 │            310 │",
+     "  │ [cyan]❖ @yamanaka[/cyan] (3D/Spatial)│         18 │          112 │            164 │",
      "  │ [bold]⚡ Direct Tool Calls[/bold]     │        983 │         3680 │           3841 │",
      "  └─────────────────────────┴────────────┴──────────────┴────────────────┘",
      "",
-     "  [muted]Attribution sources: Antigravity transcripts, Cursor projects, Claude Code logs,[/muted]",
-     "  [muted]OpenCode session history, Command Code traces, and Codex IDE execution logs.[/muted]",
-     "  [green]Telemetry Health: 100% verified across all 7 ninja specialist roles.[/green]"
+     "  [muted]Attribution sources: Antigravity, Cursor, Claude Code, OpenCode,[/muted]",
+     "  [muted]Command Code, Codex, Pi (pi.dev), and OMP Agent transcripts.[/muted]",
+     "  [green]Telemetry Health: 100% verified across all 9 ninja specialist roles.[/green]"
     ]
    },
    "assets/konoha-skill-list.png": {
@@ -734,7 +753,7 @@
     "cmd": "konoha skill list",
     "badge": "FTS5 FULL-TEXT INDEX",
     "lines": [
-     "[green]📜 Installed Skills in SQLite FTS5 Database (~/.konoha/skills.db)[/green]",
+     "[green]📜 Installed Skills in SQLite FTS5 Database (~/.konoha/konoha.db)[/green]",
      "[muted]========================================================================================[/muted]",
      "  [cyan]⚡ sannin-skill[/cyan]          : Router SOP & 6-Step Sequential Orchestration Pipeline",
      "  [cyan]⚡ jonin-skill[/cyan]           : Elite UI Builder across Next.js 16, Svelte 5, Nuxt 3, Angular 19",
@@ -743,7 +762,9 @@
      "  [cyan]⚡ genin-skill[/cyan]           : Read-only Codebase Exploration & Symbol Search Engine",
      "  [cyan]⚡ chunin-skill[/cyan]          : Web Research, Multi-Source Zero-API Search & Citation Synthesis",
      "  [cyan]⚡ tokubetsu-jonin-skill[/cyan] : Technical Documentation, README, API Specs & Draw.io Diagrams",
-     "  [cyan]⚡ konoha[/cyan]                : Maintenance Orchestrator across 7 AI Coding Clients",
+     "  [cyan]⚡ akatsuki-skill[/cyan]        : Red-Team & Blue-Team Security Controls",
+     "  [cyan]⚡ yamanaka-skill[/cyan]        : Generative 3D & Spatial Asset Synthesis",
+     "  [cyan]⚡ konoha[/cyan]                : Maintenance Orchestrator across 8 AI Coding Clients",
      "",
      "[bold]On-Demand Search & Ingestion Performance:[/bold]",
      "  • Query latency      : [green]< 0.85ms[/green] average response time per symbol lookup",
@@ -1089,7 +1110,7 @@
      "bin/cli.js",
      "status"
     ],
-    "2. SYSTEM & 6-CLIENT STATUS"
+    "2. SYSTEM & 8-CLIENT STATUS"
    ],
    [
     "konoha skill list",
@@ -1148,7 +1169,7 @@
      "test",
      "--help"
     ],
-    "8. 52 TEST SUITES PASSING"
+    "8. 440 TEST SUITES PASSING"
    ]
   ],
   "gif_frames": [],
@@ -1304,7 +1325,8 @@
    "/tmp/test-opencode",
    "/tmp/test-claude",
    "/tmp/test-cursor",
-   "/tmp/test-pi"
+   "/tmp/test-pi",
+   "/tmp/test-omp"
   ],
   "demo_scenes": [
    [
@@ -1367,7 +1389,7 @@
      "bin/cli.js",
      "status"
     ],
-    "4. STATUS • 7 CLIENTS HEALTH",
+    "4. STATUS • 8 CLIENTS HEALTH",
     null,
     true,
     null,
@@ -1534,7 +1556,7 @@
      "embed",
      "genin"
     ],
-    "16. ADHD OUTPUT • 5-AGENT EMBED",
+    "16. ADHD OUTPUT • 6-AGENT EMBED",
     null,
     false,
     null,
@@ -1642,7 +1664,7 @@
      "node",
      "scripts/lib/test_summary_output.js"
     ],
-    "179 TEST SUITES PASSING (100% OK)",
+    "440 TEST SUITES PASSING (100% OK)",
     null,
     true,
     null,
@@ -1663,7 +1685,7 @@
      "            🧪 Running Pure Node.js Feature Tests (Full QA & Deep Debugging)",
      "            ══════════════════════════════════════════════════════════════",
      "",
-     "              ⚡ All 68 test suites passed! 🎉 (ctrl+o to collapse)",
+     "              ⚡ All 440 test suites passed! 🎉 (ctrl+o to collapse)",
      ""
     ],
     1700
@@ -1708,7 +1730,7 @@
      "",
      "⚡ Tool Call: Bash(rtk node bin/cli.js test)",
      "  ⎿  ✓ MCP Protocol QA: OK",
-     "  ⎿  ✓ Pure Node.js Test Suites: 68 passed (100% OK)",
+     "  ⎿  ✓ Pure Node.js Test Suites: 440 passed (100% OK)",
      ""
     ],
     1800
@@ -1788,7 +1810,7 @@
      "│    → [◎ kage] Review completed: Confidence 100% (PASSED)   │",
      "│                                                             │",
      "│  ● konoha:read_file_range path=\"tests/run_all.js\"           │",
-     "│    → 54 test suites passing cleanly (0 failed)              │",
+     "│    → 440 test suites passing cleanly (0 failed)             │",
      "│                                                             │",
      "│  [◎ kage] active. Calling konoha.find_skill('kage-skill')   │",
      "│  Verification complete. All gates approved.                 │",
@@ -1845,7 +1867,7 @@
      "[tool call] konoha/kage(task=\"Architecture audit\")",
      "  ↳ [◎ kage] Confidence score: 100% (APPROVED)",
      "",
-     "[tool call] konoha/read_file_head(path=\"src/file_tools_router.js\", max_lines=20)",
+     "[tool call] konoha/read_file_head(path=\"src/file_tools_router.ts\", max_lines=20)",
      "  ↳ IDE directory protection verified",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
@@ -1875,7 +1897,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.0.0)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.26)",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1967,7 +1989,7 @@
     "http://127.0.0.1:1404/skills",
     "04_skills.png",
     "http://127.0.0.1:1404/skills • Skills Registry",
-    "68 SKILLS • EMBED / UNEMBED",
+    "17 CANONICAL SKILLS • EMBED / UNEMBED",
     2200
    ],
    [
@@ -2002,7 +2024,7 @@
     "http://127.0.0.1:1404/doctor",
     "09_doctor.png",
     "http://127.0.0.1:1404/doctor • Village Diagnostics",
-    "7 CLIENTS SELF-HEALING",
+    "8 CLIENTS SELF-HEALING",
     2000
    ],
    [

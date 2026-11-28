@@ -7,11 +7,11 @@ const ROOT_DIR = path.resolve(__dirname, '..', '..');
 const { roundCorners } = require('./flow_path_geometry');
 
 const PKG_VERSION = (() => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version || '2.2.23';
-  } catch (_) {
-    return '2.2.23';
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  if (!pkg.version) {
+    throw new Error('package.json must declare a version');
   }
+  return pkg.version;
 })();
 
 const C = {
@@ -455,7 +455,7 @@ function generateQaHtml() {
     renderCard([510, 125, 190, 68], C.violet, '3. CODIFY', 'qa_codify (0 LLM tokens)', 'anbu'),
     renderCard([740, 125, 200, 68], C.amber, '4. HOST EXEC', 'qa_e2e_run · headless / headed', 'anbu'),
     renderCard([980, 125, 170, 68], C.crimson, '5. RED / GREEN', 'verify test & aislop 100%', 'kage'),
-    renderCard([890, 285, 260, 64], C.violet, 'AUTONOMOUS TRIAGE', 'src/sdlc_manager.js · cap ≤ 7', 'sannin'),
+    renderCard([890, 285, 260, 64], C.violet, 'AUTONOMOUS TRIAGE', 'kage-reviewer/sdlc_manager.ts · cap ≤ 7', 'sannin'),
     renderCard([540, 300, 280, 64], C.violet, 'BACKEND / DB FIX (♠ ANBU)', 're-run qa_e2e_run & db check', 'anbu'),
     renderCard([540, 395, 280, 64], C.azure, 'UI / 3D BUG FIX (♦ JONIN / ❖)', 'Tailwind CSS / Three.js / GLB fix', 'jonin'),
     renderCard([50, 550, 330, 72], C.teal, '6. EVIDENCE & PRUNE', 'Save run_id to sdlc_tasks · retain ≤20 runs', 'anbu'),
@@ -513,6 +513,5 @@ module.exports = {
   generateQaHtml,
   generateTelegramHtml: () => require('./tokubetsu_flow_anbu').generateTelegramHtml(),
   generateAkatsukiHtml: () => require('./tokubetsu_flow_anbu').generateAkatsukiHtml(),
-  generateYamanakaHtml: () => require('./tokubetsu_flow_anbu').generateYamanakaHtml(),
   generateAnbuHtml: () => require('./tokubetsu_flow_anbu').generateAnbuHtml()
 };

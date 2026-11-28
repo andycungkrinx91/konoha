@@ -23,7 +23,7 @@ import type IndexerMod = require('./indexer');
 // ponytail: cap the first-use pass so a query cannot stall on a 20k-file tree.
 // Raise it, or raise `timeoutMs`, once a caller needs a large root inline.
 const AUTO_INDEX_MAX_FILES = 5000;
-const AUTO_INDEX_TIMEOUT_MS = 15000;
+const AUTO_INDEX_TIMEOUT_MS = 60000;
 
 // Concurrent first-use queries on the same root share one pass; the indexer has
 // no lock of its own, and both would otherwise walk and write the whole tree.

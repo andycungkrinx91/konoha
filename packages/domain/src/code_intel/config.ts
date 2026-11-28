@@ -13,6 +13,7 @@
 export const EXCLUDED_DIRS = new Set([
   'node_modules', '.git', '.hg', '.svn', 'vendor', 'dist', 'build', 'out',
   'target', 'coverage', '.next', '.nuxt', '.svelte-kit', '.turbo', '.cache',
+  '.vite', '.parcel-cache', 'test-results', 'playwright-report',
   '__pycache__', '.venv', 'venv', 'env', '.tox', '.mypy_cache', '.pytest_cache',
   'Pods', '.gradle', '.idea', '.vs', 'obj', '.terraform'
 ]);

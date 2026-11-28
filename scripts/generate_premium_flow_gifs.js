@@ -28,11 +28,9 @@ const fs = require('fs'); const { saveOwnedAsset } = require('./lib/asset_owners
 const path = require('path');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const PKG_VERSION = (() => {
-  try {
-    return JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version || '2.2.17';
-  } catch (_) {
-    return '2.2.17';
-  }
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+  if (!pkg.version) throw new Error('package.json must declare a version');
+  return pkg.version;
 })();
 
 const EXT = process.argv.includes('--gif') ? '.gif' : '.webp';
@@ -211,7 +209,7 @@ function joninScene() {
 
   const defs = [
     { title: 'USER PROMPT', detail: 'build portfolio website', accent: THEME.blue },
-    { title: 'BUILD SPEC GENERATION', detail: 'framework · archetype · taste dials', accent: THEME.violet, note: 'src/mcp/build_spec.js' },
+    { title: 'BUILD SPEC GENERATION', detail: 'framework · archetype · taste dials', accent: THEME.violet, note: 'src/mcp/build_spec.ts' },
     { title: 'TASTE-SKILL DESIGN ENGINE', chips: ['DESIGN_VARIANCE 8', 'MOTION_INTENSITY 7', 'VISUAL_DENSITY 6'], accent: THEME.violet, note: 'tasteskill.dev' },
     { title: 'SCAFFOLD & COMPOSE', detail: 'pnpm · 10 themes · hero carousel', accent: THEME.cyan },
     { title: 'HUMAN-BUILT FINGERPRINT', detail: 'Phosphor icons · custom assets · no generator tags', accent: THEME.emerald, note: 'PLAN_HUMAN_BUILT' },

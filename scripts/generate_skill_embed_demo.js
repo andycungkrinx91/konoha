@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generate 100% Authentic, Real Terminal Animated GIF for Konoha Skill & Agent Embed Flow.
+ * Generate 100% Authentic, Real Terminal Animated WebP (or GIF with --gif) for Konoha Skill & Agent Embed Flow.
  * Executes the exact 5-step workflow:
  * 1. konoha skill search helm
  * 2. konoha skill add helm-chart-scaffolding

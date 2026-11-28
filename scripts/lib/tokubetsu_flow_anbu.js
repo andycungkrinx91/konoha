@@ -35,7 +35,7 @@ function generateTelegramHtml() {
   const bottomTrackContainer = `
     <g transform="translate(50, 415)">
       <rect width="1100" height="260" rx="14" fill="${C.containerBg}" stroke="${C.violet}" stroke-width="1.5" />
-      <text x="24" y="28" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">INBOUND LONG POLLING DAEMON &amp; COMMAND ROUTER (src/telegram/poller.ts &amp; session_manager.js)</text>
+      <text x="24" y="28" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">INBOUND LONG POLLING DAEMON &amp; COMMAND ROUTER (src/telegram/poller.ts &amp; session_manager.ts)</text>
     </g>
   `;
 
@@ -56,7 +56,7 @@ function generateTelegramHtml() {
     renderCard([80, 475, 220, 72], C.azure, 'OPERATOR COMMANDS', '/approval, /doctor, /kage..yamanaka', 'host'),
     renderCard([350, 475, 230, 72], C.violet, 'WHITELISTED POLLER', 'GET /getUpdates · chat_id check', 'anbu'),
     renderCard([630, 475, 230, 72], C.amber, 'LANGGRAPH HITL RESOLUTION', 'pending_plan_approval & sign-off', 'sannin'),
-    renderCard([910, 475, 210, 72], C.emerald, 'AUTONOMOUS QUEUE WORKER', 'worker.js resumes StateGraph DAG', 'anbu')
+    renderCard([910, 475, 210, 72], C.emerald, 'AUTONOMOUS QUEUE WORKER', 'worker.ts resumes StateGraph DAG', 'anbu')
   ].join('\n');
 
   const paths = `
@@ -129,7 +129,7 @@ function generateAkatsukiHtml() {
     renderCard([600, 236, 270, 62], C.amber, '8. AUTO-PROVISION (akatsuki_init)', 'docker | lxc auto-detect · dual setup', 'akatsuki'),
     renderCard([900, 236, 240, 62], C.violet, '9. CHUNIN RECON', 'passive OSINT & ATT&CK intel', 'chunin'),
     renderCard([60, 362, 210, 64], C.amber, '10. MULTI-ENGINE SANDBOX', 'akatsuki-lab on docker | lxc', 'akatsuki'),
-    renderCard([300, 362, 230, 64], C.crimson, '11. APPROVED 10-TOOL SUITE', 'nmap · nuclei · zap · trivy · ffuf', 'akatsuki'),
+    renderCard([300, 362, 230, 64], C.crimson, '11. APPROVED 20-TOOL SUITE', 'nmap · nuclei · zap · trivy · ffuf', 'akatsuki'),
     renderCard([560, 362, 200, 64], C.teal, '12. EVIDENCE HARVEST', 'non-destructive PoC probes', 'akatsuki'),
     renderCard([120, 460, 290, 64], C.emerald, '13. DIAGNOSTIC CLEANUP', 'purge /tmp/akatsuki_* upon exit', 'akatsuki'),
     renderCard([440, 460, 280, 64], C.azure, '14. TOKUBETSU-JONIN PDF REPORT', 'publication-grade 8-section report', 'tokubetsu'),
@@ -188,7 +188,7 @@ function generateAnbuHtml() {
   const footer = renderFooter(
     W,
     H,
-    'v2.2.23: konoha db check / konoha db restore · checkIntegrity + detectCorruption (header magic, size floor) · damaged DB archived before any write · constrained node:sqlite salvage'
+    `v${PKG_VERSION}: konoha db check / konoha db restore · checkIntegrity + detectCorruption (header magic, size floor) · damaged DB archived before any write · constrained node:sqlite salvage`
   );
 
   const lanes = [

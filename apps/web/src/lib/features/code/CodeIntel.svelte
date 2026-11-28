@@ -8,7 +8,12 @@
   interface CodeRoot {
     status?: string;
     files?: number;
+    symbols?: number;
+    chunks?: number;
+    root?: string;
     path?: string;
+    indexed_at?: string | null;
+    error?: string | null;
     [key: string]: any;
   }
 
@@ -16,6 +21,9 @@
     roots?: CodeRoot[];
     fts_available?: boolean;
     semantic_enabled?: boolean;
+    failed_roots?: number;
+    failed_files?: number;
+    fresh_roots?: number;
     [key: string]: any;
   }
 
@@ -31,6 +39,7 @@
   let status = $state<CodeStatusResponse | null>(null);
   let loading = $state(true);
   let error = $state("");
+  let reindexingRoot = $state<string | null>(null);
 
   let searchQuery = $state("");
   let searchLimit = $state(5);
@@ -38,6 +47,12 @@
   let isSearching = $state(false);
   let searchResults = $state<CodeSearchResponse | null>(null);
   let searchError = $state("");
+
+  function rootStatusBadgeClass(rawStatus?: string): string {
+    if (rawStatus === "fresh" || rawStatus === "ready") return "badge-status badge-status-success";
+    if (rawStatus === "failed") return "badge-status badge-status-danger";
+    return "badge-status badge-status-warning";
+  }
 
   async function loadStatus() {
     loading = true;
@@ -48,6 +63,26 @@
       error = getErrorMessage(err);
     } finally {
       loading = false;
+    }
+  }
+
+  async function reindexRoot(rootPath?: string, force = false) {
+    if (reindexingRoot !== null) return;
+    reindexingRoot = rootPath || "__default__";
+    try {
+      await api.post("/api/v1/code/index", {
+        ...(rootPath ? { root: rootPath } : {}),
+        force,
+        embed: false
+      });
+      toast.success(rootPath ? `Re-indexed ${rootPath}` : "Repository re-indexed");
+      await loadStatus();
+    } catch (err: unknown) {
+      const msg = getErrorMessage(err);
+      toast.error("Re-index failed: " + msg);
+      await loadStatus();
+    } finally {
+      reindexingRoot = null;
     }
   }
 
@@ -72,7 +107,13 @@
     }
   }
 
-  const indexedRoot = $derived(status?.roots?.find((r) => r.status === "ready") ?? status?.roots?.[0] ?? null);
+  const indexedRoot = $derived(
+    status?.roots?.find((r) => r.status === "fresh" || r.status === "ready") ?? status?.roots?.[0] ?? null
+  );
+  const failedRoots = $derived((status?.roots ?? []).filter((r) => r.status === "failed"));
+  const failedFilesCount = $derived(
+    status?.failed_files ?? failedRoots.reduce((sum, r) => sum + Number(r.files || 0), 0)
+  );
 
   onMount(loadStatus);
 </script>
@@ -87,7 +128,15 @@
   {#snippet heroStats()}
     <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Indexed Files</div>
-      <div class="text-xl font-black text-[var(--theme-success)]">{indexedRoot ? indexedRoot.files : "0"}</div>
+      <div class="text-xl font-black {indexedRoot?.status === 'failed' ? 'text-[var(--theme-danger)]' : 'text-[var(--theme-success)]'}">
+        {indexedRoot ? indexedRoot.files : "0"}
+      </div>
+    </div>
+    <div class="am-well px-4 py-2.5 text-center">
+      <div class="text-xs font-bold theme-text-secondary">Failed Files</div>
+      <div class="text-xl font-black {failedFilesCount > 0 ? 'text-[var(--theme-danger)]' : 'text-[var(--theme-success)]'}">
+        {failedFilesCount}
+      </div>
     </div>
     <div class="am-well px-4 py-2.5 text-center">
       <div class="text-xs font-bold theme-text-secondary">Engine Type</div>
@@ -110,8 +159,39 @@
   {/if}
 
   {#if !loading && status && (!status.roots || status.roots.length === 0)}
-    <div class="p-4 rounded-2xl border theme-border theme-bg-surface text-xs font-semibold theme-text-secondary">
-      No repository indexed yet. Run <code class="font-mono">code_index</code> from any MCP client to build the index.
+    <div class="p-4 rounded-2xl border theme-border theme-bg-surface text-xs font-semibold theme-text-secondary flex flex-wrap items-center justify-between gap-3">
+      <span>No repository indexed yet. Run <code class="font-mono">code_index</code> from any MCP client to build the index.</span>
+      <button
+        type="button"
+        onclick={() => reindexRoot()}
+        disabled={reindexingRoot !== null}
+        class="btn-3d btn-3d-primary px-4 py-2 rounded-xl text-xs font-bold text-white cursor-pointer disabled:opacity-50"
+      >
+        {reindexingRoot !== null ? "Indexing..." : "Index Workspace"}
+      </button>
+    </div>
+  {/if}
+
+  {#if failedRoots.length > 0}
+    <div class="p-4 rounded-2xl border badge-status badge-status-danger text-xs font-semibold flex flex-wrap items-center justify-between gap-3">
+      <div class="space-y-1">
+        <div class="font-bold">
+          {failedRoots.length} indexed root(s) reported failures ({failedFilesCount} files affected)
+        </div>
+        {#each failedRoots as fr}
+          <div class="font-mono break-all">
+            {fr.root}: {fr.error || "Indexing failed"}
+          </div>
+        {/each}
+      </div>
+      <button
+        type="button"
+        onclick={() => reindexRoot(failedRoots[0].root)}
+        disabled={reindexingRoot !== null}
+        class="px-3.5 py-2 rounded-xl border border-current text-xs font-bold cursor-pointer disabled:opacity-50 shrink-0"
+      >
+        {reindexingRoot === failedRoots[0].root ? "Re-indexing..." : "Re-index Failed Root"}
+      </button>
     </div>
   {/if}
 
@@ -120,10 +200,13 @@
       <div class="glass-card-3d p-6 rounded-2xl border">
         <div class="flex items-center justify-between mb-3 text-xs font-bold theme-text-secondary uppercase tracking-wider">
           <span>Files</span>
-          <span class="px-2 py-0.5 rounded-full badge-status badge-status-success font-mono font-bold">{indexedRoot.status}</span>
+          <span class="px-2 py-0.5 rounded-full {rootStatusBadgeClass(indexedRoot.status)} font-mono font-bold">{indexedRoot.status}</span>
         </div>
         <div class="text-3xl font-black theme-text tracking-tight mb-1">{indexedRoot.files}</div>
         <div class="text-xs font-semibold theme-text-secondary break-all">{indexedRoot.root}</div>
+        {#if indexedRoot.status === "failed" && indexedRoot.error}
+          <div class="mt-2 text-xs font-mono text-[var(--theme-danger)] break-all">{indexedRoot.error}</div>
+        {/if}
       </div>
 
       <div class="glass-card-3d p-6 rounded-2xl border">
@@ -137,11 +220,54 @@
       <div class="glass-card-3d p-6 rounded-2xl border">
         <div class="flex items-center justify-between mb-3 text-xs font-bold theme-text-secondary uppercase tracking-wider">
           <span>Chunks</span>
+          <button
+            type="button"
+            onclick={() => reindexRoot(indexedRoot.root)}
+            disabled={reindexingRoot !== null}
+            class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border theme-border theme-text hover:opacity-80 cursor-pointer disabled:opacity-50"
+          >
+            {reindexingRoot === indexedRoot.root ? "Indexing..." : "Re-index"}
+          </button>
         </div>
         <div class="text-3xl font-black theme-text tracking-tight mb-1">{indexedRoot.chunks}</div>
         <div class="text-xs font-semibold theme-text-secondary">indexed {indexedRoot.indexed_at ?? "pending"}</div>
       </div>
     </div>
+
+    {#if (status?.roots?.length ?? 0) > 1}
+      <div class="glass-card-3d rounded-2xl p-5 border space-y-3">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-black theme-text">Indexed Repositories ({status?.roots?.length})</h3>
+          <span class="text-xs font-bold theme-text-secondary">
+            {status?.fresh_roots ?? 0} fresh · {failedRoots.length} failed
+          </span>
+        </div>
+        <div class="space-y-2">
+          {#each status?.roots || [] as r}
+            <div class="p-3 rounded-xl border theme-border theme-bg-surface flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div class="space-y-0.5 min-w-0 flex-1">
+                <div class="font-mono font-bold theme-text break-all">{r.root}</div>
+                {#if r.error}
+                  <div class="font-mono text-[11px] text-[var(--theme-danger)] break-all">{r.error}</div>
+                {/if}
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <span class="font-mono theme-text-secondary">{r.files}f · {r.symbols}s · {r.chunks}c</span>
+                <span class="px-2 py-0.5 rounded-full {rootStatusBadgeClass(r.status)} font-mono font-bold">{r.status}</span>
+                <button
+                  type="button"
+                  onclick={() => reindexRoot(r.root)}
+                  disabled={reindexingRoot !== null}
+                  class="px-2.5 py-1 rounded-lg border theme-border text-[11px] font-bold theme-text cursor-pointer disabled:opacity-50"
+                >
+                  {reindexingRoot === r.root ? "..." : "Re-index"}
+                </button>
+              </div>
+            </div>
+          {/each}
+        </div>
+      </div>
+    {/if}
   {/if}
 
   <div class="glass-card-3d rounded-3xl p-6 border space-y-6">

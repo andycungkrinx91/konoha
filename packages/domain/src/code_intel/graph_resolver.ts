@@ -339,10 +339,11 @@ function _applyResolvedEdge(edge: EdgeRow, ctx: ResolveContext): number {
 }
 
 function _resolveCrossFileRefs(conn: Database, rootHash: string, ctx: ResolveContext): void {
-  const refs = conn.prepare('SELECT id, file_id, target_name, target_symbol_id FROM code_refs WHERE root_hash = ?').all(rootHash);
+  const refs = conn.prepare(
+    'SELECT id, file_id, target_name, provenance, confidence FROM code_refs WHERE root_hash = ? AND target_symbol_id IS NULL'
+  ).all(rootHash);
   const updateRef = conn.prepare('UPDATE code_refs SET target_symbol_id = ?, provenance = ?, confidence = ? WHERE id = ?');
   for (const ref of refs) {
-    if (ref.target_symbol_id) continue;
     const fileId = Number(ref.file_id);
     const srcFile = ctx.fileById.get(fileId);
     const srcEngine = srcFile ? String(provenance.parseMetricsJson(srcFile.metrics_json).engine || 'lexer') : 'lexer';
@@ -350,7 +351,9 @@ function _resolveCrossFileRefs(conn: Database, rootHash: string, ctx: ResolveCon
     const hit = _resolveTargetSymbol(String(ref.target_name || ''), preferredFiles, ctx.symbolLookup);
     if (!hit) {
       const prov = provenance.resolveRefProvenance(srcEngine, null, 0.35);
-      updateRef.run(null, prov.provenance, prov.confidence, Number(ref.id));
+      if (String(ref.provenance || '') !== prov.provenance || Number(ref.confidence) !== prov.confidence) {
+        updateRef.run(null, prov.provenance, prov.confidence, Number(ref.id));
+      }
       continue;
     }
     const prov = provenance.resolveRefProvenance(srcEngine, hit.symbolId, hit.confidence);

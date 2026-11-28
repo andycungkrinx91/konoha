@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** Legacy redirect to 100% authentic demo GIF generator. */
+/** Redirect wrapper to the authentic demo WebP/GIF generator (defaults to .webp; pass --gif for GIF). */
 'use strict';
 
 const path = require('path');

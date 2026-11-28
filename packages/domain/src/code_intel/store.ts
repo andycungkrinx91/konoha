@@ -77,6 +77,21 @@ interface ChunkInput {
 let _conn: Database | null = null;
 let _connPath: string | null = null;
 
+function _ensureFkIndexes(conn: Database): void {
+  const ready = conn.prepare(
+    "SELECT 1 AS ok FROM sqlite_master WHERE type = 'index' AND name = 'idx_fk_code_edges_dst_sym'"
+  ).get();
+  if (ready) return;
+  conn.exec([
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_refs_target_sym ON code_refs(target_symbol_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_chunks_sym ON code_chunks(symbol_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_file ON code_edges(source_file_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_file ON code_edges(target_file_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_sym ON code_edges(source_symbol_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_sym ON code_edges(target_symbol_id);'
+  ].join('\n'));
+}
+
 function openConnection(): Database {
   const isOpen = Boolean(_conn && (_conn as { open?: boolean }).open !== false);
   if (isOpen && _conn && _connPath === dbModule.DB_PATH) return _conn;
@@ -95,6 +110,7 @@ function openConnection(): Database {
     "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'code_index_roots'"
   ).get();
   if (!present) dbModule.setupSchema(conn);
+  else _ensureFkIndexes(conn);
   return conn;
 }
 
@@ -316,9 +332,9 @@ function writeFile(
               content_kind = ?, metrics_json = ?, indexed_at = ?
           WHERE id = ?`)
         .run(...fileMetaArgs, fileRowId);
-      conn.prepare('DELETE FROM code_symbols WHERE file_id = ?').run(fileRowId);
       conn.prepare('DELETE FROM code_refs WHERE file_id = ?').run(fileRowId);
       conn.prepare('DELETE FROM code_chunks WHERE file_id = ?').run(fileRowId);
+      conn.prepare('DELETE FROM code_symbols WHERE file_id = ?').run(fileRowId);
     } else {
       const res = conn.prepare(`INSERT INTO code_files
           (root_hash, rel_path, language, byte_size, line_count, content_hash,

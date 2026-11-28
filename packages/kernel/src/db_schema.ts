@@ -271,6 +271,25 @@ function _repairCodeChunksFts(conn: DbSchemaConnection): void {
   ensureCodeChunksFts(conn);
 }
 
+function _ensureCodeIntelFkIndexes(conn: DbSchemaConnection): void {
+  const hasChunks = Boolean(
+    conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'code_chunks'").get()
+  );
+  if (hasChunks) {
+    conn.exec('CREATE INDEX IF NOT EXISTS idx_fk_code_chunks_sym ON code_chunks(symbol_id);');
+  }
+  const hasEdges = Boolean(
+    conn.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'code_edges'").get()
+  );
+  if (!hasEdges) return;
+  conn.exec([
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_file ON code_edges(source_file_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_file ON code_edges(target_file_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_src_sym ON code_edges(source_symbol_id);',
+    'CREATE INDEX IF NOT EXISTS idx_fk_code_edges_dst_sym ON code_edges(target_symbol_id);'
+  ].join('\n'));
+}
+
 function _applyCodeIntelligenceMigration(conn: DbSchemaConnection, ftsSupported = hasFts5Support(conn)): void {
   if (getCurrentUserVersion(conn) >= CURRENT_SCHEMA_VERSION) {
     conn.exec(CODE_INTELLIGENCE_DDL);
@@ -279,6 +298,7 @@ function _applyCodeIntelligenceMigration(conn: DbSchemaConnection, ftsSupported 
       conn.exec(CODE_INTELLIGENCE_V7_DDL);
       ensureCodeChunksCanonicalLayout(conn, ftsSupported);
     }
+    _ensureCodeIntelFkIndexes(conn);
     _repairCodeChunksFts(conn);
     return;
   }

@@ -8,7 +8,7 @@
 
 ## 1. Canonical MCP Tools (Active Advertised Roster)
 
-All tools (58 active) are served through the `konoha` MCP server (`@konoha/mcp-server` in `apps/mcp-server/`, `4` extracted entrypoints) over stdio JSON-RPC.
+All tools (58 active) are served through the `konoha` MCP server over stdio JSON-RPC.
 
 | Tool Name | Parameters | Purpose | Return Schema |
 |---|---|---|---|

@@ -4,7 +4,7 @@
 /**
  * sync_canonical_api.js
  * Automatically generates and verifies Section 1 of docs/architecture/CANONICAL-API.md
- * from the live listToolSchemas() definition in src/file_tools_router.js.
+ * from the live listToolSchemas() definition in src/file_tools_router.ts.
  *
  * Usage:
  *   node scripts/sync_canonical_api.js         # Updates CANONICAL-API.md in-place

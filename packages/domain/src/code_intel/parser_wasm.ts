@@ -212,12 +212,78 @@ async function _loadGrammar(grammarKey: string): Promise<{ wts: WtsModule; langO
   return { wts, langObj, fromCache: false };
 }
 
+async function _parseWithGrammar(
+  text: string,
+  effectiveLang: string,
+  grammarKey: string
+): Promise<AstParseResult | LexerOrUnsupportedParseResult> {
+  try {
+    const { wts, langObj, fromCache } = await _loadGrammar(grammarKey);
+    await _yieldAfterWarmHit(fromCache);
+    const parser = new wts.Parser();
+    parser.setLanguage(langObj);
+    const tree = parser.parse(text);
+    try {
+      if (!tree) {
+        return { symbols: [], refs: [], imports: [], parserVersion: getParserVersion(), parseEngine: 'tree-sitter-wasm' };
+      }
+      return walkAst(tree, text, effectiveLang, grammarKey, getParserVersion());
+    } finally {
+      if (tree && typeof tree.delete === 'function') tree.delete();
+      if (typeof parser.delete === 'function') parser.delete();
+    }
+  } catch (_) {
+    const fb = parseFallback(text, effectiveLang === 'svelte' ? 'typescript' : effectiveLang);
+    return {
+      ...fb,
+      imports: Array.isArray(fb.imports) ? fb.imports : [],
+      parserVersion: 'fallback-lexer-v1',
+      parseEngine: 'lexer'
+    };
+  }
+}
+
+async function _parseSvelteComponentAsync(
+  text: string
+): Promise<AstParseResult | LexerOrUnsupportedParseResult> {
+  const scriptRe = /<script(\b[^>]*)?>([\s\S]*?)<\/script>/gi;
+  const symbols: AstParseResult['symbols'] = [];
+  const refs: AstParseResult['refs'] = [];
+  const imports: AstParseResult['imports'] = [];
+  let match: RegExpExecArray | null;
+  let parsedAny = false;
+  let parseEngine: AstParseResult['parseEngine'] | 'lexer' = 'tree-sitter-wasm';
+
+  while ((match = scriptRe.exec(text)) !== null) {
+    parsedAny = true;
+    const attrs = match[1] || '';
+    const body = match[2] || '';
+    const openTagEnd = match.index + match[0].indexOf('>') + 1;
+    const prefixNewlines = (text.slice(0, openTagEnd).match(/\n/g) || []).length;
+    const scriptLang = /\blang\s*=\s*["'](?:ts|typescript)["']/i.test(attrs) ? 'typescript' : 'javascript';
+    const padded = '\n'.repeat(prefixNewlines) + body;
+    const part = await _parseWithGrammar(padded, scriptLang, scriptLang);
+    if (part.parseEngine === 'lexer') parseEngine = 'lexer';
+    for (const sym of part.symbols) symbols.push({ ...sym, language: 'svelte' });
+    for (const ref of part.refs) refs.push(ref);
+    for (const imp of part.imports) imports.push(imp);
+  }
+
+  return {
+    symbols,
+    refs,
+    imports,
+    parserVersion: getParserVersion(),
+    parseEngine: parsedAny ? parseEngine : 'tree-sitter-wasm'
+  };
+}
+
 /**
  * Parses `source` asynchronously using bundled MIT `web-tree-sitter` WASM grammars
- * for the 10 active WASM grammars (covering JS, TS/TSX, Python, Go, Rust, C, C++, Bash, SQL),
- * structured extractors for Markdown/JSON/YAML/TOML, or lexical fallback for the remaining
- * supported languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig). Excluded languages
- * (Java, C#, Lua) return an empty unsupported result.
+ * for the 10 active WASM grammars (covering JS, TS/TSX, Svelte script blocks, Python,
+ * Go, Rust, C, C++, Bash, SQL), structured extractors for Markdown/JSON/YAML/TOML, or
+ * lexical fallback for the remaining supported languages (PHP, Ruby, Kotlin, Swift, Dart,
+ * Elixir, Zig). Excluded languages (Java, C#, Lua) return an empty unsupported result.
  */
 async function parseFileAsync(
   source: string | null | undefined,
@@ -238,6 +304,7 @@ async function parseFileAsync(
   if (effectiveLang === 'json' || effectiveLang === 'yaml' || effectiveLang === 'toml') {
     return parseConfigStructured(text, effectiveLang);
   }
+  if (effectiveLang === 'svelte') return _parseSvelteComponentAsync(text);
   const grammarKey = getWasmGrammarKey(effectiveLang, relPath);
   if (!grammarKey) {
     const fb = parseFallback(text, effectiveLang);
@@ -248,20 +315,7 @@ async function parseFileAsync(
       parseEngine: 'lexer'
     };
   }
-  const { wts, langObj, fromCache } = await _loadGrammar(grammarKey);
-  await _yieldAfterWarmHit(fromCache);
-  const parser = new wts.Parser();
-  parser.setLanguage(langObj);
-  const tree = parser.parse(text);
-  try {
-    if (!tree) {
-      return { symbols: [], refs: [], imports: [], parserVersion: getParserVersion(), parseEngine: 'tree-sitter-wasm' };
-    }
-    return walkAst(tree, text, effectiveLang, grammarKey, getParserVersion());
-  } finally {
-    if (tree && typeof tree.delete === 'function') tree.delete();
-    if (typeof parser.delete === 'function') parser.delete();
-  }
+  return _parseWithGrammar(text, effectiveLang, grammarKey);
 }
 
 export {

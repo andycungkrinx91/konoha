@@ -29,6 +29,7 @@ ${C.bold}CORE COMMANDS${C.reset}
   ${C.cyan}auth${C.reset}              🔐 Manage web console authentication credentials and password reset.
   ${C.cyan}bridge${C.reset}            🌉 Manage Konoha Bridge Router (status, list, create, delete, enable, disable).
   ${C.cyan}clean${C.reset}             🧹 Clean stale backups, dead PIDs, and reclaim disk space in ~/.konoha.
+  ${C.cyan}code${C.reset}              🔎 Inspect or refresh the native AST + FTS5 code-intelligence index.
   ${C.cyan}config${C.reset}            ⚙️  View and manage CLI configurations (list, get, set, unset).
   ${C.cyan}data${C.reset}              🧠 Manage SQLite active session history, persona memories, and database size.
   ${C.cyan}db${C.reset}                🛠️  SQLite database integrity checks and disaster recovery (check, restore).

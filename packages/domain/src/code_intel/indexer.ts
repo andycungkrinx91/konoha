@@ -97,11 +97,22 @@ function _expectedParserVersion(language: string, relPath: string, useWasm: bool
   if (language === 'json' || language === 'yaml' || language === 'toml') {
     return `structured-cfg-v1-${chunker.CHUNK_SCHEMA_VERSION}`;
   }
+  if (language === 'svelte') return parserWasm.getParserVersion();
   const ext = relPath ? path.extname(relPath).toLowerCase() : '';
   if ((ext && Object.hasOwn(parserWasm.GRAMMAR_BY_EXT, ext)) || Object.hasOwn(parserWasm.GRAMMAR_BY_LANG, language)) {
     return parserWasm.getParserVersion();
   }
   return parser.FALLBACK_PARSER_VERSION;
+}
+
+function _loadExistingFileMap(conn: Database, rootHash: string): Map<string, Record<string, unknown>> {
+  const rows = conn.prepare('SELECT * FROM code_files WHERE root_hash = ?').all(rootHash);
+  const byPath = new Map<string, Record<string, unknown>>();
+  for (const row of rows) {
+    const rel = String(row.rel_path || '');
+    if (rel) byPath.set(rel, row);
+  }
+  return byPath;
 }
 
 function _hasStatDrift(existing: Record<string, unknown> | undefined, file: WalkFileEntry): boolean {
@@ -185,10 +196,11 @@ function _buildPreparedWriteOp({ existing, file, source, hash, parsed, parserVer
   };
 }
 
-function _prepareFileOpSync({ conn, rootHash, file, options, stats, scanTracker }: {
-  conn: Database; rootHash: string; file: WalkFileEntry; options: IndexOptions; stats: IndexStats; scanTracker: ScanTracker;
+function _prepareFileOpSync({ conn, rootHash, file, existingMap, options, stats, scanTracker }: {
+  conn: Database; rootHash: string; file: WalkFileEntry; existingMap?: Map<string, Record<string, unknown>>;
+  options: IndexOptions; stats: IndexStats; scanTracker: ScanTracker;
 }): PreparedOp | null {
-  const existing = store.getFileRecord(conn, rootHash, file.relPath);
+  const existing = existingMap ? existingMap.get(file.relPath) : store.getFileRecord(conn, rootHash, file.relPath);
   const versionOk = _isParserVersionCompatible(existing, file, false);
   if (_canSkipByFastStat(existing, file, versionOk, options)) { stats.skippedUnchanged += 1; return null; }
 
@@ -212,11 +224,12 @@ function _prepareFileOpSync({ conn, rootHash, file, options, stats, scanTracker 
   return _buildPreparedWriteOp({ existing, file, source, hash, parsed, parserVersion: parser.FALLBACK_PARSER_VERSION, options });
 }
 
-async function _prepareFileOpAsync({ conn, rootHash, file, options, stats, scanTracker }: {
-  conn: Database; rootHash: string; file: WalkFileEntry; options: IndexOptions; stats: IndexStats; scanTracker: ScanTracker;
+async function _prepareFileOpAsync({ conn, rootHash, file, existingMap, options, stats, scanTracker }: {
+  conn: Database; rootHash: string; file: WalkFileEntry; existingMap?: Map<string, Record<string, unknown>>;
+  options: IndexOptions; stats: IndexStats; scanTracker: ScanTracker;
 }): Promise<PreparedOp | null> {
   const expectedVer = _expectedParserVersion(file.language, file.relPath, true);
-  const existing = store.getFileRecord(conn, rootHash, file.relPath);
+  const existing = existingMap ? existingMap.get(file.relPath) : store.getFileRecord(conn, rootHash, file.relPath);
   const versionOk = _isParserVersionCompatible(existing, file, true);
   if (_canSkipByFastStat(existing, file, versionOk, options)) { stats.skippedUnchanged += 1; return null; }
 
@@ -448,19 +461,24 @@ async function _preparePendingEmbeddings(
   const existingChunkEmbeddings: Array<{ chunkId: number; vector: Float32Array | number[] }> = [];
   let embeddedChunks = 0;
 
+  const COMMIT_HEADROOM_MS = 2500;
   for (let start = 0; start < workItems.length; start += EMBED_SLAB_SIZE) {
     if (start > 0) await _yieldEventLoop();
-    _checkAbort(options.signal, ctx.deadlineMs);
+    if (options.signal && options.signal.aborted) _checkAbort(options.signal, 0);
+    if (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs) {
+      const reason = 'embedding time budget reached; AST and FTS5 index committed';
+      return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
+    }
     const slice = workItems.slice(start, start + EMBED_SLAB_SIZE);
     const texts = slice.map((item) => _formatChunkForEmbed(item.payload));
     let vectors: Float32Array[];
     try { vectors = await vectorPipeline.embedBatch(texts, { modelRepo }); } catch (err) {
       const e = err as NodeJS.ErrnoException;
-      if (e && (e.code === 'ABORT_ERR' || e.code === 'ETIMEDOUT')) throw err;
+      if (e && e.code === 'ABORT_ERR') throw err;
       const reason = (e && e.message) || 'embedding runtime unavailable';
       return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
     }
-    _checkAbort(options.signal, ctx.deadlineMs);
+    if (options.signal && options.signal.aborted) _checkAbort(options.signal, 0);
     for (let idx = 0; idx < slice.length; idx++) {
       const item = slice[idx];
       if (item.type === 'new') { item.chunk.embedding = vectors[idx]; item.chunk.embeddingModel = modelRepo; }
@@ -468,6 +486,10 @@ async function _preparePendingEmbeddings(
       embeddedChunks += 1;
     }
     if (typeof options.onProgress === 'function') options.onProgress(`embedded ${embeddedChunks}/${workItems.length} chunks`);
+    if (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs) {
+      const reason = 'embedding time budget reached; AST and FTS5 index committed';
+      return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
+    }
   }
   return { embedStats: { embeddedChunks, embeddingModel: modelRepo }, existingChunkEmbeddings };
 }
@@ -475,10 +497,11 @@ async function _preparePendingEmbeddings(
 function indexRepository(options: IndexOptions = {}): Record<string, unknown> {
   const ctx = _prepareIndexContext(options);
   try {
+    const existingMap = _loadExistingFileMap(ctx.conn, ctx.rootHash);
     const ops: PreparedOp[] = [];
     for (const file of ctx.files) {
       _checkAbort(options.signal, ctx.deadlineMs);
-      const op = _prepareFileOpSync({ conn: ctx.conn, rootHash: ctx.rootHash, file, options, stats: ctx.stats, scanTracker: ctx.scanTracker });
+      const op = _prepareFileOpSync({ conn: ctx.conn, rootHash: ctx.rootHash, file, existingMap, options, stats: ctx.stats, scanTracker: ctx.scanTracker });
       if (op) ops.push(op);
     }
     const { counts, removed, edgesResolved } = _commitIndexTransaction(ctx, ops, [], null, options);
@@ -491,12 +514,13 @@ function indexRepository(options: IndexOptions = {}): Record<string, unknown> {
 }
 
 async function _indexFilesAsync(ctx: IndexContext, options: IndexOptions, fileDelayMs: number, ops: PreparedOp[]): Promise<void> {
+  const existingMap = _loadExistingFileMap(ctx.conn, ctx.rootHash);
   let lastYieldAt = Date.now();
   for (let idx = 0; idx < ctx.files.length; idx++) {
     _checkAbort(options.signal, ctx.deadlineMs);
     const file = ctx.files[idx];
     if (fileDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, fileDelayMs));
-    const op = await _prepareFileOpAsync({ conn: ctx.conn, rootHash: ctx.rootHash, file, options, stats: ctx.stats, scanTracker: ctx.scanTracker });
+    const op = await _prepareFileOpAsync({ conn: ctx.conn, rootHash: ctx.rootHash, file, existingMap, options, stats: ctx.stats, scanTracker: ctx.scanTracker });
     if (op) ops.push(op);
     if (typeof options.onProgress === 'function' && (idx === 0 || (idx + 1) % 25 === 0 || idx + 1 === ctx.files.length)) {
       options.onProgress(`parsed ${idx + 1}/${ctx.files.length}`);

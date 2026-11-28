@@ -337,24 +337,18 @@ function main() {
   for (const td of G.test_dirs) fs.mkdirSync(td, { recursive: true });
 
   const pkgVersion = (() => {
-    try {
-      return JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8')).version || '2.2.17';
-    } catch (_) {
-      return '2.2.17';
-    }
+    const pkg = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
+    if (!pkg.version) throw new Error('package.json must declare a version');
+    return pkg.version;
   })();
 
   const suiteCount = (() => {
-    try {
-      const testsDir = path.join(ROOT_DIR, 'tests');
-      return fs.readdirSync(testsDir).filter(f =>
-        (f.endsWith('.test.js') || f.startsWith('test_') || f.startsWith('verify_')) &&
-        f.endsWith('.js') &&
-        f !== 'run_all.js'
-      ).length;
-    } catch (_) {
-      return 142;
-    }
+    const testsDir = path.join(ROOT_DIR, 'tests');
+    return fs.readdirSync(testsDir).filter(f =>
+      (f.endsWith('.test.js') || f.startsWith('test_') || f.startsWith('verify_')) &&
+      f.endsWith('.js') &&
+      f !== 'run_all.js'
+    ).length;
   })();
 
   const generateFramesForScenes = (scenes, titlePrefix, badgeResolver) => {
@@ -374,8 +368,8 @@ function main() {
     return frames;
   };
 
-  // Flagship demo GIF: assets/demo.gif — commands from help menu.
-  console.log('▶ Generating Flagship Demo GIF: assets/demo.gif (ALL 18 HELP COMMANDS) ...');
+  // Flagship demo WebP/GIF: assets/demo.webp — commands from help menu.
+  console.log(`▶ Generating Flagship Demo Asset: assets/demo (ALL ${G.demo_scenes.length} CLI SCENES) ...`);
   const allDemoFrames = generateFramesForScenes(
     G.demo_scenes,
     'konoha',

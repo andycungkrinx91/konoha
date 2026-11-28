@@ -115,6 +115,7 @@ const { cmdMode } = requireHostBinModule<{ cmdMode: CommandHandler }>('commands/
 const { cmdConfig } = requireHostBinModule<{ cmdConfig: CommandHandler }>('commands/config');
 const { cmdTelegram } = requireHostBinModule<{ cmdTelegram: CommandHandler }>('commands/telegram');
 const { cmdQueue } = requireHostBinModule<{ cmdQueue: CommandHandler }>('commands/queue');
+const { cmdCode } = requireHostBinModule<{ cmdCode: CommandHandler }>('commands/code');
 const { cmdHelp } = requireHostBinModule<{ cmdHelp: () => Promise<void> | void }>('commands/help');
 
 async function dispatchCoreCommand(cmd: string | undefined, cmdArgs: string[]): Promise<boolean> {
@@ -258,6 +259,9 @@ async function dispatchAgentCommand(cmd: string | undefined, cmdArgs: string[]):
       return true;
     case 'config':
       await cmdConfig(cmdArgs);
+      return true;
+    case 'code':
+      await cmdCode(cmdArgs);
       return true;
     default:
       return false;

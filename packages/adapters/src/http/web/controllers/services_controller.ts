@@ -7,7 +7,7 @@ const os = require('os');
 const { requireHostModule } = require('../../../host_bridges.js');
 const doctor = requireHostModule('doctor');
 const { dbSavings, vectorPipeline, dbFacade: db, swallow, vectorSearch } = require('@konoha/kernel');
-const { codeIntelTools, queueInbox: inbox } = require('@konoha/domain');
+const { codeIntelIndexer, codeIntelStore, codeIntelTools, queueInbox: inbox } = require('@konoha/domain');
 const {
   sendSafeError,
   sendJson,
@@ -174,12 +174,56 @@ function _sendCodeIntelError(res: ServerResponse, err: unknown): boolean {
   return sendJson(res, isClientError ? 400 : 500, { error: msg });
 }
 
-async function _handleCodeIntel(req: IncomingMessage, res: ServerResponse, pathname: string, method: string): Promise<boolean> {
+function _normalizeCodeIntelPath(pathname: string): string {
+  if (pathname.startsWith('/api/v1/code-intel/')) {
+    return `/api/v1/code/${pathname.slice('/api/v1/code-intel/'.length)}`;
+  }
+  if (pathname === '/api/v1/code-intel') return '/api/v1/code/status';
+  return pathname;
+}
+
+function _buildCodeStatusSummary(rawStatus: Record<string, unknown>) {
+  const roots = Array.isArray(rawStatus.roots) ? (rawStatus.roots as Array<Record<string, unknown>>) : [];
+  let freshRoots = 0;
+  let staleRoots = 0;
+  let failedRoots = 0;
+  let failedFiles = 0;
+  let totalFiles = 0;
+  let totalSymbols = 0;
+  let totalChunks = 0;
+  for (const r of roots) {
+    const st = String(r.status || '');
+    const f = Number(r.files || 0);
+    const s = Number(r.symbols || 0);
+    const c = Number(r.chunks || 0);
+    totalFiles += f;
+    totalSymbols += s;
+    totalChunks += c;
+    if (st === 'fresh' || st === 'ready') freshRoots += 1;
+    else if (st === 'failed') { failedRoots += 1; failedFiles += f; }
+    else staleRoots += 1;
+  }
+  return {
+    total_roots: roots.length,
+    fresh_roots: freshRoots,
+    stale_roots: staleRoots,
+    failed_roots: failedRoots,
+    total_files: totalFiles,
+    failed_files: failedFiles,
+    total_symbols: totalSymbols,
+    total_chunks: totalChunks
+  };
+}
+
+async function _handleCodeIntel(req: IncomingMessage, res: ServerResponse, rawPathname: string, method: string): Promise<boolean> {
+  const pathname = _normalizeCodeIntelPath(rawPathname);
   if (method === 'GET' && pathname === '/api/v1/code/status') {
     try {
       const runtime = vectorPipeline.getRuntimeStatus();
+      const rawStatus = codeIntelTools.code_status({}) as Record<string, unknown>;
       return sendJson(res, 200, {
-        ...codeIntelTools.code_status({}),
+        ...rawStatus,
+        ..._buildCodeStatusSummary(rawStatus),
         engine: 'Tree-sitter AST + FTS5 + Granite 97M + MiniLM L-6',
         semantic_enabled: runtime.available,
         semantic_status: runtime.semanticStatus,
@@ -189,6 +233,46 @@ async function _handleCodeIntel(req: IncomingMessage, res: ServerResponse, pathn
       });
     } catch (err) {
       return sendSafeError(res, err, 'services_controller#fail');
+    }
+  }
+  if (method === 'POST' && pathname === '/api/v1/code/index') {
+    try {
+      const body = await parseBody(req);
+      let targetRoot = typeof body.root === 'string' && body.root.trim() ? body.root.trim() : '';
+      if (targetRoot) {
+        const homeCheck = _resolveHomeTarget(targetRoot, false);
+        if (!homeCheck.path) return sendJson(res, 400, { error: homeCheck.error || 'Target path rejected' });
+        targetRoot = homeCheck.path;
+        // Web UI indexes any verified home-contained repository even when daemon CWD differs.
+        const raw = await codeIntelIndexer.indexRepositoryAsync({
+          rootPath: targetRoot,
+          conn: codeIntelStore.openConnection(),
+          force: body.force === true,
+          embed: body.embed === true
+        }) as Record<string, unknown>;
+        return sendJson(res, 200, {
+          root: raw.rootPath,
+          root_hash: raw.rootHash,
+          status: raw.status,
+          verify_mode: raw.verifyMode || 'strict',
+          files: raw.files,
+          symbols: raw.symbols,
+          chunks: raw.chunks,
+          edges: raw.edges || 0,
+          indexed_now: raw.indexed,
+          removed: raw.removed,
+          unchanged: raw.skippedUnchanged,
+          errors: raw.errors,
+          duration_ms: raw.durationMs
+        });
+      }
+      const result = await codeIntelTools.code_index_async({
+        force: body.force === true,
+        embed: body.embed === true
+      });
+      return sendJson(res, 200, result);
+    } catch (err) {
+      return _sendCodeIntelError(res, err);
     }
   }
   if (method === 'POST' && pathname === '/api/v1/code/search') {
