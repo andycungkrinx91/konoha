@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { getConfigValue, swallow, dbFacade } from '@konoha/kernel';
 import * as configModule from './config.js';
 import { loadGateStatus, loadAgentManager } from '../host_bridges.js';
-import { resolveAdaptersRepoRoot } from '../index.js';
+import { resolveAdaptersRepoRoot } from '../repo_root.js';
 import { queueInbox as inboxModule, workflowKageSdlcManager as sdlcTyped } from '@konoha/domain';
 import * as notifierModule from './notifier.js';
 import * as sessionManager from './session_manager.js';

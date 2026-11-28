@@ -15,10 +15,10 @@ import { requireHostModule } from '../host_bridges.js';
 
 const deployUtils = requireHostModule<{ resolveWebUiDir: () => string | null }>('deploy_utils');
 const { generateSessionToken, persistSessionToken, readPersistedTokenAgeMs } = sessionToken;
-import authController = require('./web/controllers/auth_controller');
-import coreController = require('./web/controllers/core_controller');
-import sdlcController = require('./web/controllers/sdlc_controller');
-import common = require('./web/controllers/common');
+const authController = require('./web/controllers/auth_controller') as typeof import('./web/controllers/auth_controller');
+const coreController = require('./web/controllers/core_controller') as typeof import('./web/controllers/core_controller');
+const sdlcController = require('./web/controllers/sdlc_controller') as typeof import('./web/controllers/sdlc_controller');
+const common = require('./web/controllers/common') as typeof import('./web/controllers/common');
 
 type WebRoutesFn = (req: IncomingMessage, res: ServerResponse, ctx: WebServerContext, parsedUrl: URL, ...rest: unknown[]) => Promise<boolean>;
 type AnyController2 = Record<string, unknown>;
@@ -36,8 +36,8 @@ const servicesController = {
   handleServicesRoutes: (req: IncomingMessage, res: ServerResponse, ctx: WebServerContext, parsedUrl: URL, ...rest: unknown[]) =>
     (loadServicesController().handleServicesRoutes as WebRoutesFn)(req, res, ctx, parsedUrl, ...rest)
 };
-import staticFiles = require('./web/static_files');
-import uiSecurityHeaders = require('./web/ui_security_headers');
+const staticFiles = require('./web/static_files') as typeof import('./web/static_files');
+const uiSecurityHeaders = require('./web/ui_security_headers') as typeof import('./web/ui_security_headers');
 
 const pathsLib = loadBinLib('paths') as { UI_PORT: number };
 const { UI_PORT } = pathsLib;

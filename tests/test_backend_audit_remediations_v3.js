@@ -491,76 +491,51 @@ async function testH8ToH13Remediations() {
   }
 
   // H11 Anthropic toolCalls streaming + rate-limit before openai delegation
-  const rawModPath = require.resolve('../src/bridge/sidecar/raw');
-  const prevRawCache = require.cache[rawModPath];
-  require.cache[rawModPath] = {
-    id: rawModPath,
-    filename: rawModPath,
-    loaded: true,
-    exports: {
-      callRawInference: async () => ({
-        content: '',
-        toolCalls: [{ id: 'tc_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"Tokyo"}' } }],
+  const { bridge } = require('@konoha/adapters');
+  const anthropic = bridge.handlers.anthropic;
+  assert.strictEqual(require('../src/bridge/handlers/anthropic'), anthropic);
+
+  let upstreamHits = 0;
+  const openAiUpstream = http.createServer((req, res) => {
+    upstreamHits += 1;
+    let rawBody = '';
+    req.on('data', (chunk) => { rawBody += chunk; });
+    req.on('end', () => {
+      const parsed = JSON.parse(rawBody || '{}');
+      assert.strictEqual(req.url, '/v1/chat/completions');
+      assert.strictEqual(parsed.model, 'claude-3-5-sonnet-20241022');
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({
+        choices: [{ message: { content: '', tool_calls: [{ id: 'tc_1', type: 'function', function: { name: 'get_weather', arguments: '{"city":"Tokyo"}' } }] } }],
         usage: { prompt_tokens: 5, completion_tokens: 7 }
-      })
-    }
-  };
+      }));
+    });
+  });
+  await new Promise((resolve) => openAiUpstream.listen(0, '127.0.0.1', resolve));
   try {
-    const anthropic = require('../src/bridge/handlers/anthropic');
+    const targetUrl = `http://127.0.0.1:${openAiUpstream.address().port}`;
     const sseEvents = [];
-    const mockRes = {
-      headersSent: false,
-      writableEnded: false,
-      setHeader() {},
-      writeHead() { this.headersSent = true; },
-      write(chunk) { sseEvents.push(String(chunk)); },
-      end() { this.writableEnded = true; }
-    };
+    const mockRes = { headersSent: false, writableEnded: false, setHeader() {}, writeHead() { this.headersSent = true; }, write(chunk) { sseEvents.push(String(chunk)); }, end() { this.writableEnded = true; } };
     const body = JSON.stringify({ model: 'claude-3-5-sonnet-20241022', stream: true, messages: [{ role: 'user', content: 'hi' }] });
-    const req1 = new EventEmitter();
-    req1.destroy = () => {};
-    const p1 = anthropic.handleAnthropicMessages(
-      {
-        bridgeConfig: { provider: 'openai' },
-        chatRequestsInFlight: 0,
-        MAX_CONCURRENT_REQUESTS: 5,
-        lastResponseTimestamp: 0,
-        MIN_REQUEST_INTERVAL_MS: 0
-      },
-      req1,
-      mockRes
-    );
+    const req1 = Object.assign(new EventEmitter(), { destroy() {} });
+    const p1 = anthropic.handleAnthropicMessages({ bridgeConfig: { provider: 'openai', targetUrl }, chatRequestsInFlight: 0, MAX_CONCURRENT_REQUESTS: 5, lastResponseTimestamp: 0, MIN_REQUEST_INTERVAL_MS: 0 }, req1, mockRes);
     req1.emit('data', Buffer.from(body));
     req1.emit('end');
     await p1;
     const wire = sseEvents.join('');
     assert.ok(wire.includes('"type":"tool_use"') && wire.includes('"name":"get_weather"'));
+    assert.strictEqual(upstreamHits, 1);
 
     let rateCode = 0;
-    const req2 = new EventEmitter();
-    req2.destroy = () => {};
-    const p2 = anthropic.handleAnthropicMessages(
-      {
-        bridgeConfig: { provider: 'openai' },
-        chatRequestsInFlight: 0,
-        MAX_CONCURRENT_REQUESTS: 5,
-        lastResponseTimestamp: Date.now(),
-        MIN_REQUEST_INTERVAL_MS: 5000
-      },
-      req2,
-      {
-        setHeader() {},
-        writeHead(c) { rateCode = c; },
-        end() {}
-      }
-    );
+    const req2 = Object.assign(new EventEmitter(), { destroy() {} });
+    const p2 = anthropic.handleAnthropicMessages({ bridgeConfig: { provider: 'openai', targetUrl }, chatRequestsInFlight: 0, MAX_CONCURRENT_REQUESTS: 5, lastResponseTimestamp: Date.now(), MIN_REQUEST_INTERVAL_MS: 5000 }, req2, { setHeader() {}, writeHead(c) { rateCode = c; }, end() {} });
     req2.emit('data', Buffer.from(body));
     req2.emit('end');
     await p2;
     assert.strictEqual(rateCode, 429);
+    assert.strictEqual(upstreamHits, 1, 'rate-limited request must reject before upstream delegation');
   } finally {
-    if (prevRawCache) require.cache[rawModPath] = prevRawCache;
-    else delete require.cache[rawModPath];
+    await new Promise((resolve) => openAiUpstream.close(resolve));
   }
 
   // H12 CircuitBreaker halfOpenMaxProbes + CLOSED failureCount reset

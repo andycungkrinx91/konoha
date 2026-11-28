@@ -3,6 +3,9 @@
  * Supports multi-species procedural rigs, biomes, multi-speaker cues, prompt metadata, and backdrop plates.
  */
 
+import type { ThrelteLightingPreset, VfxThemeKind } from '@konoha/contracts';
+export type { ThrelteLightingPreset, VfxThemeKind };
+
 export type BiomeKind =
   | 'river_meadow'
   | 'sky_tower'
@@ -34,8 +37,6 @@ export type AnimeSceneType =
   | 'action'
   | 'combat'
   | (string & {});
-export type VfxThemeKind = 'none' | 'ambient' | 'dust_motes' | 'petals' | 'rain' | 'embers' | 'runic';
-export type ThrelteLightingPreset = 'studio' | 'anime-cel' | 'sunset' | 'cyberpunk';
 export type CameraRailEasing = 'linear' | 'quintic';
 export type ThrelteRenderMode = 'manual' | 'always';
 export type AssetQueryKindV4 = 'audio' | 'voice' | 'skybox' | 'backdrop' | 'prop' | 'character';

@@ -1,4 +1,4 @@
-import type { SqliteDatabase } from '@konoha/kernel';
+import type { RerankDocInput, SqliteDatabase } from '@konoha/kernel';
 import type { SyntaxTreeLike } from './code_intel/ast_inspectors.js';
 import {
   loadHostNodePackage,
@@ -8,20 +8,7 @@ import {
   loadKernel
 } from './workspace_bridge.js';
 
-export interface RerankDocInput {
-  chunk_text?: string;
-  content?: string;
-  matched_chunk?: string;
-  text?: string;
-  snippet?: string;
-  relative_path?: string;
-  file_path?: string;
-  symbol_name?: string;
-  qualified_name?: string;
-  start_line?: number | null;
-  end_line?: number | null;
-  [key: string]: unknown;
-}
+export type { RerankDocInput };
 
 export interface VectorPipelineHost {
   readonly EMBED_MODEL_REPO: string;

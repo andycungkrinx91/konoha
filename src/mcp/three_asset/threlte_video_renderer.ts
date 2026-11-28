@@ -153,6 +153,22 @@ export interface SaiVisualRenderAdapterOptions extends ThrelteRenderOptions {
   ) => Promise<ThrelteRenderResult>;
 }
 
+export function isFfmpegAvailable(ffmpegBin = 'ffmpeg'): boolean {
+  const bin = String(ffmpegBin || 'ffmpeg').trim() || 'ffmpeg';
+  try {
+    const res = spawnSync(bin, ['-version'], {
+      encoding: 'utf8',
+      timeout: 2000,
+      windowsHide: true,
+      stdio: ['ignore', 'pipe', 'ignore']
+    });
+    return !res.error && res.status === 0;
+  } catch (err) {
+    swallow(err, 'threlte_video_renderer#probeFfmpeg');
+    return false;
+  }
+}
+
 export function isFfmpegNvencAvailable(ffmpegBin = 'ffmpeg'): boolean {
   const bin = String(ffmpegBin || 'ffmpeg').trim() || 'ffmpeg';
   if (nvencProbeCache.has(bin)) return nvencProbeCache.get(bin)!;

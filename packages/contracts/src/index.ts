@@ -19,6 +19,7 @@ export type {
 } from './task-store.port';
 export type { GatePort } from './gate.port';
 export type { ToolDefinition, ToolManifest, ToolRegistryPort } from './tool-registry.port';
+export type { VfxThemeKind, ThrelteLightingPreset } from './yamanaka.types';
 
 /**
  * Machine-checkable description of one port.

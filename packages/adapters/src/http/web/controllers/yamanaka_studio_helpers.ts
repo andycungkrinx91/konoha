@@ -7,21 +7,22 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { spawnSync } from 'child_process';
+import type { ThrelteLightingPreset, VfxThemeKind } from '@konoha/contracts';
 import { swallow } from '@konoha/kernel';
 import { requireHostModule, loadOptionalHostModule } from '../../../host_bridges.js';
 
 const threlteServer = requireHostModule<any>('mcp/three_asset/threlte_video_server');
+const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
 const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
 
 const { ensurePlaywrightBrowsersPath, resolveChromeExecutable } = threlteServer;
+const { isFfmpegAvailable } = threlteRenderer;
 const { getOutputRoot } = storageManager;
 const { LIGHTING_PRESETS, VFX_THEMES } = storySchema;
 
+export type { ThrelteLightingPreset, VfxThemeKind };
 export type AnyRec = Record<string, unknown>;
-export type ThrelteLightingPreset = 'studio' | 'anime-cel' | 'sunset' | 'cyberpunk';
-export type VfxThemeKind = 'none' | 'ambient' | 'dust_motes' | 'petals' | 'rain' | 'embers' | 'runic';
 
 export interface PromptToSpecOptions {
   title?: string;
@@ -135,13 +136,7 @@ export function resolveStudioAnimeRoot(): string {
 
 export function checkFfmpegAvailable(): boolean {
   try {
-    const res = spawnSync('ffmpeg', ['-version'], {
-      encoding: 'utf8',
-      timeout: 2000,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'ignore']
-    });
-    return !res.error && res.status === 0;
+    return Boolean(isFfmpegAvailable());
   } catch (err) {
     swallow(err, 'yamanaka_studio#checkFfmpeg');
     return false;
