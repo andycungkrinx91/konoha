@@ -125,6 +125,34 @@ check('glob with no matches still reports zero rather than throwing', () => {
   assert.strictEqual(grepCount('**/*.tsx'), 0);
 });
 
+const { normalizeToolArguments } = require('../src/mcp/arg_validation.js');
+
+check('report_from_agent normalizes legacy agent and result aliases to agent_name and summary', () => {
+  const norm = normalizeToolArguments('report_from_agent', {
+    agent: 'jonin',
+    result: 'UI polish verified cleanly',
+    status: 'completed',
+    task_dir: '/tmp/task_1',
+    task_id: 'task_1'
+  });
+  assert.strictEqual(norm.agent_name, 'jonin');
+  assert.strictEqual(norm.summary, 'UI polish verified cleanly');
+  assert.strictEqual(norm.agent, undefined);
+  assert.strictEqual(norm.result, undefined);
+});
+
+check('report_from_agent preserves canonical agent_name and summary over legacy aliases', () => {
+  const norm = normalizeToolArguments('report_from_agent', {
+    agent_name: 'anbu',
+    agent: 'legacy_ignored',
+    summary: 'Canonical summary',
+    result: 'Legacy ignored',
+    status: 'completed'
+  });
+  assert.strictEqual(norm.agent_name, 'anbu');
+  assert.strictEqual(norm.summary, 'Canonical summary');
+});
+
 // Release the sqlite handle before deleting its directory: Windows refuses to
 // remove a file that is still open, and the handle is what kept this teardown
 // green on Linux and red on the guest leg.
