@@ -1,6 +1,6 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-This document defines all active architectural workflows within **Konoha** (`konoha-mcp`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
+This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.26 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters}` + `apps/{cli,mcp-server,web}`, `241` canonical workspace modules) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
 
 ---
 

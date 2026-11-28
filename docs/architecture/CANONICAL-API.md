@@ -8,7 +8,7 @@
 
 ## 1. Canonical MCP Tools (Active Advertised Roster)
 
-All tools (58 active) are served through the `konoha` MCP server over stdio JSON-RPC.
+All tools (58 active) are served through the `konoha` MCP server (`@konoha/mcp-server` in `apps/mcp-server/`, `4` extracted entrypoints) over stdio JSON-RPC.
 
 | Tool Name | Parameters | Purpose | Return Schema |
 |---|---|---|---|
@@ -90,7 +90,7 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 
 ## 3. Canonical Storage Architecture
 
-Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CURRENT_SCHEMA_VERSION = 9`, `45` base tables: `33` declared + `12` FTS5 shadow tables). Akatsuki Lab isolation resides in a physically separate store at `~/.konoha/akatsuki-lab/lab.db` (`lab_runs`, `lab_tool_invocations`, `kali_tools`, `red_skill_audit`):
+Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CURRENT_SCHEMA_VERSION = 11`, `53` base tables: `37` declared + `16` FTS5 shadow tables, managed by `@konoha/kernel` in `packages/kernel/`). Akatsuki Lab isolation resides in a physically separate store at `~/.konoha/akatsuki-lab/lab.db` (`lab_runs`, `lab_tool_invocations`, `kali_tools`, `red_skill_audit`):
 
 | Table | Engine | Purpose |
 |---|---|---|

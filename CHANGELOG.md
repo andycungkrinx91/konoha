@@ -1,4 +1,11 @@
-## [2.2.26] - 2026-11-25
+## [2.2.26] - 2026-11-28
+
+### Architecture & Monorepo (Phases 1–6)
+
+- **Phase 1 — Strict TypeScript and Svelte 5 migration**: paired all `504/504` `.js` runtime files with canonical `.ts` twins behind thin compiled-output shims, enabled `"strict": true` in `apps/web/tsconfig.json`, and removed all `@nestjs` dependencies (`0` `@nestjs` deps).
+- **Phases 2–5 — ADR-0001 workspace monorepo extraction (`packages/{contracts,primitives,kernel,domain,adapters}`)**: extracted `235` modules into `@konoha/contracts`, `@konoha/primitives`, `@konoha/kernel`, `@konoha/domain`, and `@konoha/adapters` with `0` ADR-0001 layer violations (`27` cross-domain edges + `19` workspace edges under `node scripts/check_layers.js --enforce`), `0` `@konoha/adapters` barrel cycles, and pure `db_paths.ts` kernel isolation.
+- **Phase 6 — App composition roots (`apps/mcp-server/`, `apps/cli/`)**: extracted `@konoha/mcp-server` (`4` entrypoints serving all `58` canonical stdio tools) and `@konoha/cli` (`bin/cli.ts` and `src/splash.ts`), bringing the workspace to **`241` canonical workspace modules** verified with 100% strict shim identity and `0` cycles in both app roots.
+- **Dependency and quality posture**: applied 9 safe dependency upgrades, updated `@types/node` to `^24.19.4`, pinned `three@0.187.0` in `apps/web` (holding `typescript` at `^6.0.3`), and verified `0` vulnerabilities across `295` root + `146` web dependencies, `100/100` `npx aislop` (`0` errors, `0` warnings across `1,861` files), `428/428` PASS (`0` failed) on host-isolated CI, and Docker `node:24-slim` fresh-install smoke PASS. (`2.2.26` is local/unreleased; `npm` latest remains `2.2.25`.)
 
 ### Fixed
 

@@ -8,7 +8,7 @@
 
 ## 0. Runtime Prerequisite
 
-`konoha` requires **Node.js >= 24.0.0**. `src/sqlite_driver.ts` loads `node:sqlite`, which ships only in Node 24 and later. `bin/cli.ts` checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
+`konoha` requires **Node.js >= 24.0.0**. `packages/kernel/src/sqlite_driver.ts` (re-exported via `src/sqlite_driver.ts`) loads `node:sqlite`, which ships only in Node 24 and later. `apps/cli/src/cli.ts` (`@konoha/cli`, invoked via the root `bin/cli.ts` shim) checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
 
 Package manager for development and builds: `pnpm@12.16.1`, pinned through `package.json#packageManager`.
 
@@ -16,7 +16,7 @@ Package manager for development and builds: `pnpm@12.16.1`, pinned through `pack
 
 ## 1. Primary Commands
 
-The Konoha CLI (`konoha` or `node bin/cli.ts`) exposes strictly one canonical command per operation. Dispatch order is `dispatchCoreCommand` → `dispatchServiceCommand` → `dispatchAgentCommand` in `bin/cli.ts`; an unhandled command prints `Unknown command: <cmd>` and exits 1.
+The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/cli/`) exposes strictly one canonical command per operation. Dispatch order is `dispatchCoreCommand` → `dispatchServiceCommand` → `dispatchAgentCommand` in `apps/cli/src/cli.ts` (shimmed by `bin/cli.ts`); an unhandled command prints `Unknown command: <cmd>` and exits 1.
 
 | Command | Arguments / Flags | Description |
 |---|---|---|

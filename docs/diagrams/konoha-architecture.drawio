@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.26 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -46,7 +46,7 @@
                 <mxCell id="p1-l3" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#34d399;fontColor=#065f46;fontStyle=1;" value="MCP middleware" vertex="1">
                     <mxGeometry height="140" width="1520" x="40" y="540" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;;overflow=visible;" value="Konoha MCP&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
+                <mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;;overflow=visible;" value="Konoha MCP (@konoha/mcp-server · apps/mcp-server)&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
                     <mxGeometry height="80" width="400" x="230" y="40" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-codeintel" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ccfbf1;strokeColor=#0f766e;fontColor=#134e4a;fontStyle=1;" value="Code Intelligence (8 MCP Tools)&#10;code_index | code_search | code_symbol | code_context&#10;code_impact | code_related | code_status | code_remove" vertex="1">
@@ -58,10 +58,10 @@
                 <mxCell id="p1-l4" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#fff7ed;strokeColor=#fb923c;fontColor=#9a3412;fontStyle=1;" value="Persistence and workspace boundary" vertex="1">
                     <mxGeometry height="180" width="1520" x="40" y="720" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-db" parent="p1-l4" style="shape=cylinder3;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;;overflow=visible;" value="SQLite konoha.db (src/db.ts)&#10;skills | skill_chunks | agents | bridges | memories | telemetry | sessions&#10;CLI: data backup (VACUUM INTO), rebuild-fts, prune" vertex="1">
+                <mxCell id="p1-db" parent="p1-l4" style="shape=cylinder3;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;;overflow=visible;" value="SQLite konoha.db (@konoha/kernel · packages/kernel)&#10;skills | skill_chunks | agents | bridges | memories | telemetry | sessions&#10;CLI: data backup (VACUUM INTO), rebuild-fts, prune" vertex="1">
                     <mxGeometry height="90" width="400" x="160" y="50" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-fts" parent="p1-l4" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;" value="SQLite FTS5 &amp; Vector Search (src/vector_search.ts)&#10;BM25-ranked index + IBM Granite 97M Embeddings + MS MARCO MiniLM Neural Reranker + RRF" vertex="1">
+                <mxCell id="p1-fts" parent="p1-l4" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;" value="SQLite FTS5 &amp; Vector Search (@konoha/kernel)&#10;BM25-ranked index + IBM Granite 97M Embeddings + MS MARCO MiniLM Neural Reranker + RRF" vertex="1">
                     <mxGeometry height="80" width="260" x="680" y="55" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-code" parent="p1-l4" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f1f5f9;strokeColor=#64748b;fontColor=#334155;" value="Workspace Files&#10;Source code, docs, tests, task artifacts" vertex="1">

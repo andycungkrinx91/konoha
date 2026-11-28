@@ -999,7 +999,7 @@ list for the lifetime of the process.
 
 ### 10.1 Two trees, one binary name
 
-The repository you clone is the source tree. `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
+The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters}` and `apps/{cli,mcp-server,web}`, `241` canonical workspace modules exposed behind root `src/` and `bin/` shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
 generated state:
 
 ```
@@ -1032,7 +1032,7 @@ Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.ts` speaks 
 | `tools/call` | dispatches by name through `tool_dispatch.js` |
 
 Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported protocol versions come from
-`src/mcp_tool_manifest.jsonon`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
+`src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
 `1.0.0`.
 
 The manifest declares **58** canonical tools, and `tools/list` serves all **58**.
