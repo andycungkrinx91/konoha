@@ -5,8 +5,8 @@ const path = require('path');
 const os = require('os');
 
 require('./helpers/isolate_db');
-const skillManager = require('../src/skill_manager');
-const agentManager = require('../src/agent_manager');
+const skillManager = require('../dist/src/skill_manager');
+const agentManager = require('../dist/src/agent_manager');
 
 describe('Project Skills Auto-Migration & Cross-Client Sync', () => {
   let tmpProjectDir;
@@ -43,7 +43,7 @@ Reference instructions for project ops deployment.
 `;
     fs.writeFileSync(path.join(projectSkillDir, 'references', 'deploy.md'), refMd, 'utf8');
 
-    const server = require('../src/server');
+    const server = require('../dist/src/server');
     const migrated = server.autoMigrateProjectSkills(tmpProjectDir);
     assert.ok(Array.isArray(migrated), 'autoMigrateProjectSkills must return an array');
     const res = JSON.parse(server.executeToolSync('find_skill', { keyword: 'test-project-ops' }));
@@ -122,7 +122,7 @@ Reference instructions for project ops deployment.
   });
 
   test('4. Skips symlinks pointing to global ~/.agents/skills mirrors during project auto-detection', () => {
-    const ssp = require('../src/mcp/skills_search_project');
+    const ssp = require('../dist/src/mcp/skills_search_project');
     const globalMirror = path.join(os.homedir(), '.agents', 'skills', 'global-mirrored-skill');
     fs.mkdirSync(globalMirror, { recursive: true });
     fs.writeFileSync(path.join(globalMirror, 'SKILL.md'), '---\nname: global-mirrored-skill\n---\n# Global\n', 'utf8');
@@ -141,7 +141,7 @@ Reference instructions for project ops deployment.
   });
 
   test('5. Avoids overwriting identical project skills across .agents/skills and .claude/skills', () => {
-    const ssp = require('../src/mcp/skills_search_project');
+    const ssp = require('../dist/src/mcp/skills_search_project');
     const sharedBody = '---\nname: shared-local-dup\n---\n# Identical Across Harnesses\n';
     const agentsSkill = path.join(tmpProjectDir, '.agents', 'skills', 'shared-local-dup');
     const claudeSkill = path.join(tmpProjectDir, '.claude', 'skills', 'shared-local-dup');

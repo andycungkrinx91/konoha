@@ -13,8 +13,8 @@ const path = require('path');
 // still blocks a real @genin session.
 process.env.KONOHA_DISPATCH_AGENT = 'tokubetsu-jonin';
 
-const { executeToolSync, executeTool } = require('../src/mcp/tool_dispatch.js');
-const { validateAnimatedWebP } = require('../src/workflow/tokubetsu-scribe/document_engine');
+const { executeToolSync, executeTool } = require('../dist/src/mcp/tool_dispatch.js');
+const { validateAnimatedWebP } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 
 const TMP_DIR = path.resolve(__dirname, '.tmp_doctools');
 

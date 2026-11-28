@@ -57,7 +57,7 @@ function restore() {
 
 function testDanglingFileJunctionKeepsTheFile() {
   installWindowsSemantics();
-  const installer = require('../src/deploy_installer');
+  const installer = require('../dist/src/deploy_installer');
   const linked = installer.ensureMirroredRootFileLinks(dest);
   restore();
 
@@ -80,7 +80,7 @@ function testDanglingFileJunctionKeepsTheFile() {
 
 function testDirectoryJunctionStillLinks() {
   installWindowsSemantics();
-  const installer = require('../src/deploy_installer');
+  const installer = require('../dist/src/deploy_installer');
   const linked = installer.ensureMirroredSubdirLinks(dest);
   restore();
 

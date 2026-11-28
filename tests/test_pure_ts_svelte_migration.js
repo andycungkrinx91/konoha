@@ -77,41 +77,31 @@ function checkZeroNestjs() {
 }
 
 function checkZeroStandaloneJsInSrcAndBin() {
-  const vendoredSkillsRoot = path.join(ROOT, 'src', 'templates', 'skills');
   const srcJs = collectJsFiles(
     path.join(ROOT, 'src'),
-    (full, name) => name === 'node_modules' || full === vendoredSkillsRoot || full.startsWith(vendoredSkillsRoot + path.sep)
+    (_full, name) => name === 'node_modules'
   );
   const binJs = collectJsFiles(
     path.join(ROOT, 'bin'),
     (_full, name) => name === 'node_modules'
   );
+  const allJs = [...srcJs, ...binJs].map((p) => path.relative(ROOT, p));
+  assert.deepStrictEqual(allJs, [], `Legacy .js files must not exist in src/ or bin/: ${allJs.join(', ')}`);
 
-  const orphanJs = [];
-  for (const jsPath of [...srcJs, ...binJs]) {
-    const tsPath = jsPath.replace(/\.js$/, '.ts');
-    if (!fs.existsSync(tsPath)) {
-      orphanJs.push(path.relative(ROOT, jsPath));
-    }
-  }
-  assert.deepStrictEqual(orphanJs, [], `Standalone .js files missing .ts twins: ${orphanJs.join(', ')}`);
-
-  const newlyConverted = [
-    'src/mcp/discipline_contract',
-    'src/workflow/sannin-orchestrator/workflow_reminder',
-    'src/workflow/yamanaka/state_annotation',
-    'bin/lib/yaml_utils'
+  const compiledChecks = [
+    ['src/mcp/discipline_contract.ts', 'dist/src/mcp/discipline_contract.js'],
+    ['src/workflow/sannin-orchestrator/workflow_reminder.ts', 'dist/src/workflow/sannin-orchestrator/workflow_reminder.js'],
+    ['src/workflow/yamanaka/state_annotation.ts', 'dist/src/workflow/yamanaka/state_annotation.js'],
+    ['bin/lib/yaml_utils.ts', 'dist/bin/lib/yaml_utils.js'],
+    ['bin/cli.ts', 'dist/bin/cli.js']
   ];
-  for (const base of newlyConverted) {
-    const tsFile = path.join(ROOT, `${base}.ts`);
-    const jsFile = path.join(ROOT, `${base}.js`);
-    assert.ok(fs.existsSync(tsFile), `missing converted TS file: ${base}.ts`);
-    assert.ok(fs.existsSync(jsFile), `missing shim JS file: ${base}.js`);
-    const shimLines = fs.readFileSync(jsFile, 'utf8').split('\n');
-    assert.ok(shimLines.length <= 35, `${base}.js shim exceeded 35 lines (${shimLines.length})`);
-    assert.ok(shimLines.join('\n').includes('dist/'), `${base}.js shim must forward to compiled dist/ output`);
+  for (const [tsRel, distRel] of compiledChecks) {
+    assert.ok(fs.existsSync(path.join(ROOT, tsRel)), `missing TS source: ${tsRel}`);
+    assert.ok(fs.existsSync(path.join(ROOT, distRel)), `missing compiled dist output: ${distRel}`);
   }
-  console.log(`  ok   ${srcJs.length + binJs.length} .js files in src/ and bin/ all have .ts twins (0 standalone JS files)`);
+  assert.ok(!fs.existsSync(path.join(ROOT, 'scripts', 'link_dist_roots.js')), 'scripts/link_dist_roots.js must be removed');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'scripts', 'mirror_bin_runtime.js')), 'scripts/mirror_bin_runtime.js must be removed');
+  console.log('  ok   0 .js files in src/ and bin/ (all 505 shims eliminated; unified dist/src + dist/bin verified)');
 }
 
 function checkLayerPackagesAndPrimitivesRuntime() {
@@ -194,23 +184,23 @@ function checkLayerPackagesAndPrimitivesRuntime() {
 }
 
 function checkConvertedModulesRuntime() {
-  const dc = require(path.join(ROOT, 'src', 'mcp', 'discipline_contract'));
+  const dc = require(path.join(ROOT, 'dist', 'src', 'mcp', 'discipline_contract'));
   const contract = dc.buildDisciplineContract();
   assert.ok(contract.includes('Anti-Slop Mandate') && contract.includes('ASD-STE100'));
   assert.ok(Buffer.byteLength(contract, 'utf8') <= dc.MAX_CONTRACT_BYTES);
   assert.strictEqual(dc.buildDisciplineContract({ maxBytes: 0 }), '');
 
-  const { Yamanaka3DStateAnnotation } = require(path.join(ROOT, 'src', 'workflow', 'yamanaka', 'state_annotation'));
+  const { Yamanaka3DStateAnnotation } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'state_annotation'));
   assert.ok(Yamanaka3DStateAnnotation && Yamanaka3DStateAnnotation.spec);
   assert.ok(Yamanaka3DStateAnnotation.spec.jobId && Yamanaka3DStateAnnotation.spec.assetDocketPath);
 
-  const srcYaml = require(path.join(ROOT, 'src', 'yaml_utils'));
-  const binYaml = require(path.join(ROOT, 'bin', 'lib', 'yaml_utils'));
+  const srcYaml = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+  const binYaml = require(path.join(ROOT, 'dist', 'bin', 'lib', 'yaml_utils'));
   const sample = 'name: konoha\nmodes:\n  - fast\n  - safe\n';
   assert.deepStrictEqual(binYaml.parseYaml(sample), srcYaml.parseYaml(sample));
   assert.strictEqual(binYaml.stringifyYaml({ ok: true }), srcYaml.stringifyYaml({ ok: true }));
 
-  const reminderPath = path.join(ROOT, 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
+  const reminderPath = path.join(ROOT, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
   const cleanEnv = { ...process.env };
   delete cleanEnv.KONOHA_MANAGED_CONTEXT;
   delete cleanEnv.KONOHA_TASK_ID;

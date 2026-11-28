@@ -8,10 +8,10 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 
-const dbmod = require('../src/db');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
-const { ingestClientTasks, resetIngestMemo } = require('../src/client_task_ingest');
-const { startWebServer } = require('../src/web_server');
+const dbmod = require('../dist/src/db');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const { ingestClientTasks, resetIngestMemo } = require('../dist/src/client_task_ingest');
+const { startWebServer } = require('../dist/src/web_server');
 
 // Reads need a credential since the H-1 hardening (an unauthenticated GET answers 401 so
 // a probe cannot enumerate routes), so the server's token is merged in by default.

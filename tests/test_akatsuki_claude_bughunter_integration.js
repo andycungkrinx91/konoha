@@ -29,22 +29,22 @@ process.env.KONOHA_AKATSUKI_REDTEAM = '1';
 const ROOT = path.resolve(__dirname, '..');
 const AKATSUKI_SKILL_DIR = path.join(ROOT, 'src', 'templates', 'skills', 'akatsuki-skill');
 
-const skillGuardian = require('../src/workflow/kage-reviewer/skill_guardian');
-const { getSkill } = require('../src/mcp/skills_retrieval');
-const { syncAllGlobalClientSkills, getGlobalHarnessSkillTargets } = require('../src/global_skill_sync');
-const ompManager = require('../src/omp_manager');
-const piManager = require('../src/pi_manager');
+const skillGuardian = require('../dist/src/workflow/kage-reviewer/skill_guardian');
+const { getSkill } = require('../dist/src/mcp/skills_retrieval');
+const { syncAllGlobalClientSkills, getGlobalHarnessSkillTargets } = require('../dist/src/global_skill_sync');
+const ompManager = require('../dist/src/omp_manager');
+const piManager = require('../dist/src/pi_manager');
 const {
   AUDIT_DOMAIN_CATALOG,
   STANDARD_ATTACK_METHODS,
   STANDARD_PAYLOAD_LIBRARY,
   resolveAuditDomains,
   buildReconDirective
-} = require('../src/workflow/akatsuki/recon');
+} = require('../dist/src/workflow/akatsuki/recon');
 const {
   runRedTeamWorkflow,
   auditErrorSuppression
-} = require('../src/workflow/akatsuki/workflows');
+} = require('../dist/src/workflow/akatsuki/workflows');
 
 const EXPECTED_DOMAINS = [
   'xss-audit',

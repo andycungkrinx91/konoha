@@ -8,7 +8,7 @@ const assert = require('assert');
 const fsMod = require('fs');
 const pathMod = require('path');
 const http = require('http');
-const { startWebServer } = require('../src/web_server');
+const { startWebServer } = require('../dist/src/web_server');
 
 // POST /api/v1/skills writes SKILL.md into the project .agents/skills tree, and
 // DELETE only clears the DB row, so the fixture has to be removed by hand or it
@@ -185,7 +185,7 @@ async function run() {
     assert.ok(Array.isArray(bridgeModels.data.models));
     assert.ok(Array.isArray(bridgeModels.data.sources), 'Bridge sources must be surfaced');
     assert.ok(bridgeModels.data.sources.some(s => s.id === '9router'), '9router must be listed as a provider source');
-    const { findCredentialLeaks } = require('../src/provider_sources');
+    const { findCredentialLeaks } = require('../dist/src/provider_sources');
     assert.deepStrictEqual(findCredentialLeaks(bridgeModels.data), [], 'Bridge sources must never expose credentials');
     console.log('✓ GET /api/v1/bridges/models passed (sources credential-free)');
 
@@ -304,7 +304,7 @@ async function run() {
 
     // 6b. Native code intelligence endpoints. Index a small real root first so
     // the search assertion proves the endpoint answers, not just that it returns 200.
-    const codeIntel = require('../src/code_intel/tools');
+    const codeIntel = require('../dist/src/code_intel/tools');
     const codeRoot = require('path').resolve(__dirname, '..', 'packages', 'domain', 'src', 'code_intel');
     const indexed = codeIntel.code_index({ root: codeRoot });
     assert.ok(indexed.files > 0, 'code index must record files');

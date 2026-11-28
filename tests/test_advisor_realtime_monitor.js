@@ -10,7 +10,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const advisorMonitor = require('../src/workflow/kage-reviewer/advisor_monitor');
+const advisorMonitor = require('../dist/src/workflow/kage-reviewer/advisor_monitor');
 const {
   MAX_ADVISOR_TURN_TOKENS,
   MAX_ADVISOR_TURN_BYTES,
@@ -87,7 +87,7 @@ async function runTests() {
     consumeAdvisorSteerContext,
     formatSteerInjectionBlock
   } = advisorMonitor;
-  const { reportFromAgent } = require('../src/mcp/memory_project_context');
+  const { reportFromAgent } = require('../dist/src/mcp/memory_project_context');
 
   const taskDir = path.join(tmpDir, 'task-steer-1');
   fs.mkdirSync(taskDir, { recursive: true });
@@ -187,8 +187,8 @@ async function runTests() {
   assert.ok(rep.advisor_directive.includes('[ADVISOR STEER]'));
 
   // Test 8: Security hardening regressions (shell quoting, MCP read-only advisor block, relative traversal & task_dir containment)
-  const { checkGeninToolAccess } = require('../src/mcp/genin_guard');
-  const { getResolvedTaskDir } = require('../src/mcp/workflow_common');
+  const { checkGeninToolAccess } = require('../dist/src/mcp/genin_guard');
+  const { getResolvedTaskDir } = require('../dist/src/mcp/workflow_common');
 
   const injCall = buildClientSteerCall({
     client: 'pi',
@@ -221,14 +221,14 @@ async function runTests() {
   assert.throws(() => getResolvedTaskDir('../../escape-root', tmpDir), /escapes tasks root/);
 
   // Test 9: 8K Advisor budget, SDLC ceiling, & Anti-Lost-in-the-Middle workflow budget preservation
-  const dbModule = require('../src/db');
-  const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
-  const workflowGates = require('../src/mcp/workflow_gates');
-  const skillsCommon = require('../src/mcp/skills_common');
-  const requestBudget = require('../src/bridge/request_budget');
-  const toolPayload = require('../src/bridge/tool_payload');
-  const { planRouter } = require('../src/mcp/langgraph/edges/router');
-  const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
+  const dbModule = require('../dist/src/db');
+  const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+  const workflowGates = require('../dist/src/mcp/workflow_gates');
+  const skillsCommon = require('../dist/src/mcp/skills_common');
+  const requestBudget = require('../dist/src/bridge/request_budget');
+  const toolPayload = require('../dist/src/bridge/tool_payload');
+  const { planRouter } = require('../dist/src/mcp/langgraph/edges/router');
+  const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
 
   const budgetProjDir = path.join(tmpDir, 'budget-proj');
   fs.mkdirSync(budgetProjDir, { recursive: true });

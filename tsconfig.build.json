@@ -10,7 +10,7 @@
     "noImplicitOverride": true,
     "allowJs": false,
     "declaration": true,
-    "outDir": "dist",
+    "outDir": "dist/src",
     "rootDir": "src",
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true,

@@ -16,29 +16,29 @@ process.env.KONOHA_HOME = path.join(tmpHome, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpHome, 'audit.db');
 require('./helpers/isolate_db');
 
-const db = require('../src/db');
-const dbRecovery = require('../src/db_recovery');
-const dbBridges = require('../src/db_bridges');
-const vault = require('../src/crypto_vault');
-const tgConfig = require('../src/telegram/config');
-const tgPoller = require('../src/telegram/poller');
-const webhookManager = require('../src/webhook_manager');
-const coreController = require('../src/web/controllers/core_controller');
-const csrfHealth = require('../src/web/controllers/csrf_health');
-const staticFiles = require('../src/web/static_files');
-const { parseBody } = require('../src/web/controllers/common');
-const { BodyParseError, sendSafeError } = require('../src/web/controllers/safety');
-const gatewayAdapters = require('../src/bridge/gateway_adapters');
-const { forwardWithRetry } = require('../src/bridge/request_retry');
-const bridgeServer = require('../src/bridge/server');
-const { reviewNode } = require('../src/mcp/langgraph/nodes/review');
-const { executeNode } = require('../src/mcp/langgraph/nodes/execute');
-const { handleRequest } = require('../src/mcp/protocol');
-const { validateSchemaValue } = require('../src/mcp/arg_validation');
-const router = require('../src/file_tools_router');
-const { LspManager } = require('../src/code_intel/lsp_manager');
-const Database = require('../src/sqlite_driver');
-const { KonohaCheckpointSaver } = require('../src/langgraph_checkpointer');
+const db = require('../dist/src/db');
+const dbRecovery = require('../dist/src/db_recovery');
+const dbBridges = require('../dist/src/db_bridges');
+const vault = require('../dist/src/crypto_vault');
+const tgConfig = require('../dist/src/telegram/config');
+const tgPoller = require('../dist/src/telegram/poller');
+const webhookManager = require('../dist/src/webhook_manager');
+const coreController = require('../dist/src/web/controllers/core_controller');
+const csrfHealth = require('../dist/src/web/controllers/csrf_health');
+const staticFiles = require('../dist/src/web/static_files');
+const { parseBody } = require('../dist/src/web/controllers/common');
+const { BodyParseError, sendSafeError } = require('../dist/src/web/controllers/safety');
+const gatewayAdapters = require('../dist/src/bridge/gateway_adapters');
+const { forwardWithRetry } = require('../dist/src/bridge/request_retry');
+const bridgeServer = require('../dist/src/bridge/server');
+const { reviewNode } = require('../dist/src/mcp/langgraph/nodes/review');
+const { executeNode } = require('../dist/src/mcp/langgraph/nodes/execute');
+const { handleRequest } = require('../dist/src/mcp/protocol');
+const { validateSchemaValue } = require('../dist/src/mcp/arg_validation');
+const router = require('../dist/src/file_tools_router');
+const { LspManager } = require('../dist/src/code_intel/lsp_manager');
+const Database = require('../dist/src/sqlite_driver');
+const { KonohaCheckpointSaver } = require('../dist/src/langgraph_checkpointer');
 
 function createMockRes() {
   const res = new EventEmitter();
@@ -201,7 +201,7 @@ async function testGatewayAnthropicAndGemini() {
     const gemBadPath = await httpRequest(gwPort, 'POST', '/v1beta/invalid', '{}');
     assert.strictEqual(gemBadPath.status, 400);
   } finally {
-    require('../src/bridge/gateway_router').httpAgent.destroy();
+    require('../dist/src/bridge/gateway_router').httpAgent.destroy();
     await closeServer(gateway);
     await closeServer(upstream);
   }

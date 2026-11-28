@@ -9,9 +9,9 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const server = require('../src/server');
-const personaMemory = require('../src/persona_memory');
+const db = require('../dist/src/db');
+const server = require('../dist/src/server');
+const personaMemory = require('../dist/src/persona_memory');
 
 async function run() {
   console.log('Running test_auto_compaction tests...');
@@ -156,7 +156,7 @@ async function run() {
     server.SESSION_TURN_LAST_ACCESS.clear();
     server.ACTIVE_CLIENT = 'antigravity';
 
-    const cd = require('../src/mcp/client_detection');
+    const cd = require('../dist/src/mcp/client_detection');
     const sessKey = cd.getSessionKey(projectDir);
     const t1 = cd.getAndIncrementSessionTurn(sessKey);
     const t2 = cd.getAndIncrementSessionTurn(sessKey);
@@ -210,8 +210,8 @@ async function run() {
       resetAgentInputTokens,
       resolveDynamicInputQuota,
       getLatestLangGraphCompactionState
-    } = require('../src/context_compaction');
-    const { KonohaCheckpointSaver } = require('../src/mcp/langgraph/checkpointer');
+    } = require('../dist/src/context_compaction');
+    const { KonohaCheckpointSaver } = require('../dist/src/mcp/langgraph/checkpointer');
     const prevEnvQuota = process.env.KONOHA_AGENT_INPUT_TOKEN_QUOTA;
     try {
       process.env.KONOHA_AGENT_INPUT_TOKEN_QUOTA = '120000';
@@ -288,7 +288,7 @@ async function run() {
       assert.strictEqual(nextTurnRes.quota_compaction.triggered, false, 'Subsequent below-quota turn after reset must not re-trigger');
 
       // Security: prototype-polluting agent key must sanitize safely without mutating Object.prototype
-      const { resolveCompactionThreadRef } = require('../src/context_compaction');
+      const { resolveCompactionThreadRef } = require('../dist/src/context_compaction');
       const protoRef = resolveCompactionThreadRef({ taskId: 'quota_t1', agent: '__proto__' });
       assert.strictEqual(protoRef.clean_agent, 'sannin');
       assert.strictEqual(protoRef.checkpoint_ns, 'agent:sannin');
@@ -302,7 +302,7 @@ async function run() {
       }), /Invalid/i, 'runMcpAgent must reject path-traversal task_dir');
 
       // Security: secrets must be redacted before persisting to LangGraph compaction state
-      const { captureLangGraphCompactionState } = require('../src/context_compaction');
+      const { captureLangGraphCompactionState } = require('../dist/src/context_compaction');
       const secSnap = captureLangGraphCompactionState({
         taskId: 'sec_redact_t1',
         agent: 'anbu',
@@ -322,8 +322,8 @@ async function run() {
       assert.ok(dumpedSec.includes('[REDACTED]'), 'Redaction marker must be stored');
 
       // Security (L4/M5): compactAndBuildLatestCondition redacts status.compaction/checkpoint_block and expands bridge redactSecrets/redactPayloadKeys
-      const { compactAndBuildLatestCondition } = require('../src/context_compaction');
-      const { redactSecrets, redactPayloadKeys } = require('../src/bridge/utils');
+      const { compactAndBuildLatestCondition } = require('../dist/src/context_compaction');
+      const { redactSecrets, redactPayloadKeys } = require('../dist/src/bridge/utils');
       assert.strictEqual(resolveDynamicInputQuota({ explicitQuota: 100 }), 100000, 'Below-floor explicit quota (100 < 1000) must be ignored and fall back to default');
       const redactedStatusObj = { task_id: 'sec_compact_t2' };
       const compactSecRes = compactAndBuildLatestCondition({

@@ -21,8 +21,8 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 
 async function testBridgeGeminiAndConfigMerger(tmpRoot) {
-  const gemini = require(path.join(ROOT, 'src', 'bridge', 'handlers', 'gemini'));
-  const merger = require(path.join(ROOT, 'src', 'config_merger'));
+  const gemini = require(path.join(ROOT, 'dist', 'src', 'bridge', 'handlers', 'gemini'));
+  const merger = require(path.join(ROOT, 'dist', 'src', 'config_merger'));
 
   const emptyReq = new EventEmitter();
   emptyReq.url = '/v1beta/models/gemini-2.5-flash:generateContent';
@@ -70,8 +70,8 @@ async function testBridgeGeminiAndConfigMerger(tmpRoot) {
 }
 
 function testSoulAndGlobalSkillSync(tmpRoot) {
-  const soulSync = require(path.join(ROOT, 'src', 'soul_sync'));
-  const gss = require(path.join(ROOT, 'src', 'global_skill_sync'));
+  const soulSync = require(path.join(ROOT, 'dist', 'src', 'soul_sync'));
+  const gss = require(path.join(ROOT, 'dist', 'src', 'global_skill_sync'));
 
   assert.ok(fs.existsSync(soulSync.resolveSoulSource()), 'resolveSoulSource must resolve SOUL.md from dist');
   const soulHome = path.join(tmpRoot, 'soul-home');
@@ -90,7 +90,7 @@ function testSoulAndGlobalSkillSync(tmpRoot) {
 
   const userSkillPath = path.join(syncHome, '.codex', 'skills', 'anbu-skill', 'SKILL.md');
   fs.writeFileSync(userSkillPath, '# My own custom skill without konoha markers\n', 'utf8');
-  const manifest = require(path.join(ROOT, 'src', 'config_backup_manager')).loadOwnershipManifest({ home: syncHome });
+  const manifest = require(path.join(ROOT, 'dist', 'src', 'config_backup_manager')).loadOwnershipManifest({ home: syncHome });
   delete manifest.files[path.resolve(userSkillPath)];
   const skippedRes = gss.syncSingleManagedResource(
     {
@@ -107,7 +107,7 @@ function testSoulAndGlobalSkillSync(tmpRoot) {
 }
 
 async function testVectorPipelineAndBlenderRefinerAndDeployUtils(tmpRoot) {
-  const vp = require(path.join(ROOT, 'src', 'vector_pipeline'));
+  const vp = require(path.join(ROOT, 'dist', 'src', 'vector_pipeline'));
   const prevSem = process.env.KONOHA_SEMANTIC_SEARCH;
   process.env.KONOHA_SEMANTIC_SEARCH = '0';
   try {
@@ -130,7 +130,7 @@ async function testVectorPipelineAndBlenderRefinerAndDeployUtils(tmpRoot) {
     else process.env.KONOHA_SEMANTIC_SEARCH = prevSem;
   }
 
-  const refiner = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'blender_refiner'));
+  const refiner = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'blender_refiner'));
   assert.ok(fs.existsSync(refiner.WORKER_SCRIPT), `blender_refiner.WORKER_SCRIPT must exist on disk: ${refiner.WORKER_SCRIPT}`);
   const cfg = refiner.buildWorkerConfig({
     baseGlbPath: path.join(tmpRoot, 'base.glb'),
@@ -149,7 +149,7 @@ async function testVectorPipelineAndBlenderRefinerAndDeployUtils(tmpRoot) {
   assert.strictEqual(missingGlbRes.success, false);
   assert.strictEqual(missingGlbRes.mode, 'missing_base_glb');
 
-  const deployUtils = require(path.join(ROOT, 'src', 'deploy_utils'));
+  const deployUtils = require(path.join(ROOT, 'dist', 'src', 'deploy_utils'));
   assert.strictEqual(deployUtils.isKonohaRepository(ROOT), true);
   assert.strictEqual(deployUtils.isKonohaRepository(tmpRoot), false);
   const extProj = path.join(tmpRoot, 'ext-proj');

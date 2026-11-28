@@ -10,7 +10,7 @@ const path = require('path');
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 function assertShimParity(relModule) {
-  const shim = require(path.join(REPO_ROOT, 'src', `${relModule}.js`));
+  const shim = require(path.join(REPO_ROOT, 'dist', 'src', `${relModule}.js`));
   const dist = require(path.join(REPO_ROOT, 'dist', `${relModule}.js`));
   assert.deepStrictEqual(
     Object.keys(shim).sort(),
@@ -45,13 +45,13 @@ async function runTests() {
     ];
     for (const mod of modules) assertShimParity(mod);
 
-    const db = require('../src/db');
+    const db = require('../dist/src/db');
     db.DB_PATH = dbPath;
     const conn = db.getConnection(dbPath, false);
     db.setupSchema(conn);
     conn.close();
 
-    const vault = require('../src/crypto_vault');
+    const vault = require('../dist/src/crypto_vault');
     vault.resetVaultKeyCache();
     const cipher = vault.encryptSecret('konoha-secret-token-1234');
     assert.ok(vault.isEncrypted(cipher));
@@ -63,7 +63,7 @@ async function runTests() {
     const parsedStats = JSON.parse(statsCli.stdout);
     assert.strictEqual(typeof parsedStats.total, 'number');
 
-    const dbAgents = require('../src/db_agents');
+    const dbAgents = require('../dist/src/db_agents');
     assert.throws(() => dbAgents.upsertAgent({}, dbPath), /Agent name is required/i);
     dbAgents.upsertAgent({ name: 'anbu', title: 'Anbu Test', purpose: 'backend', skills: ['anbu-skill'] }, dbPath);
     const agentsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'src', 'db_agents.js'), '--list-compact'], {
@@ -73,24 +73,24 @@ async function runTests() {
     assert.strictEqual(agentsCli.status, 0, agentsCli.stderr);
     assert.ok(JSON.parse(agentsCli.stdout).some((a) => a.name === 'anbu'));
 
-    const agentStats = require('../src/agent_stats');
+    const agentStats = require('../dist/src/agent_stats');
     assert.strictEqual(agentStats.normalizeAgentName('delegate_to_tokubetsu_jonin'), 'tokubetsu-jonin');
     const missingStats = agentStats.getAgentStats(path.join(tmpRoot, 'missing.db'));
     assert.ok(missingStats.error);
     const agentStatsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'src', 'agent_stats.js'), dbPath], { encoding: 'utf8' });
     assert.strictEqual(agentStatsCli.status, 0, agentStatsCli.stderr);
 
-    const ingest = require('../src/client_task_ingest');
+    const ingest = require('../dist/src/client_task_ingest');
     ingest.resetIngestMemo();
     const firstIngest = ingest.ingestClientTasks({ dbPath, force: true });
     assert.strictEqual(typeof firstIngest.ingested_count, 'number');
     assert.strictEqual(ingest.ingestClientTasks({ dbPath }).memoized, true);
 
-    const hitl = require('../src/guardrail_hitl');
+    const hitl = require('../dist/src/guardrail_hitl');
     assert.strictEqual(hitl.hasControllingTerminal(), false);
     await assert.rejects(() => hitl.askHitlDecision({}), /requires the Konoha repository root/i);
 
-    const inbox = require('../src/queue/inbox');
+    const inbox = require('../dist/src/queue/inbox');
     assert.throws(() => inbox.enqueuePrompt({ prompt: '   ' }), /Prompt cannot be empty/i);
     const queued = inbox.enqueuePrompt({ prompt: 'Verify TS Batch 11 inbox', session_id: 's-b11' });
     assert.ok(queued.id.startsWith('task_'));
@@ -98,16 +98,16 @@ async function runTests() {
     assert.strictEqual(claimed.id, queued.id);
     inbox.completePrompt(queued.id, { status: 'completed', result_summary: 'ok' });
 
-    const tokenGuard = require('../src/mcp/langgraph/token_guard');
+    const tokenGuard = require('../dist/src/mcp/langgraph/token_guard');
     assert.strictEqual(tokenGuard.normalizeTokenBudget(9000), 16384);
     assert.strictEqual(tokenGuard.estimateTokens('konoha batch 11') > 0, true);
     assert.strictEqual(tokenGuard.checkBudget(8000, 500, 8192).budgetExceeded, true);
 
-    const readiness = require('../src/workflow/kage-reviewer/sdlc_readiness');
+    const readiness = require('../dist/src/workflow/kage-reviewer/sdlc_readiness');
     assert.strictEqual(readiness.isKonohaRepository(REPO_ROOT), true);
     assert.strictEqual(readiness.evaluateAntiSlopDeliveryGate(null).pass, false);
 
-    const chunin = require('../src/mcp/chunin_knowledge');
+    const chunin = require('../dist/src/mcp/chunin_knowledge');
     const kConn = db.getConnection(dbPath, false);
     const stored = await chunin.storeLearnings({
       topic: 'batch11-ts-check',

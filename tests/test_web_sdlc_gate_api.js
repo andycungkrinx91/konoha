@@ -15,8 +15,8 @@ const fs = require('fs');
 const http = require('http');
 const os = require('os');
 const path = require('path');
-const { startWebServer } = require('../src/web_server');
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+const { startWebServer } = require('../dist/src/web_server');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 let token = '';
 

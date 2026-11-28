@@ -5,7 +5,7 @@ const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
 const cp = require('child_process');
-const { countTiktoken, getLastEstimatorUsed } = require('../src/token_sampler');
+const { countTiktoken, getLastEstimatorUsed } = require('../dist/src/token_sampler');
 
 function testGoldenCorpusParity() {
   const fixturePath = path.join(__dirname, 'fixtures', 'tiktoken_golden_corpus.json');

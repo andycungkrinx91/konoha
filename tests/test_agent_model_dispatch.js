@@ -5,8 +5,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const server = require('../src/server');
+const db = require('../dist/src/db');
+const server = require('../dist/src/server');
 
 async function testAgentModelDispatch() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-agent-model-test-'));
@@ -69,7 +69,7 @@ async function testAgentModelDispatch() {
 
     // Client configuration serialization check (Hop 2)
     // 3a. Cursor subagent generator must preserve assigned model in frontmatter
-    const cursorManager = require('../src/cursor_manager');
+    const cursorManager = require('../dist/src/cursor_manager');
     const cursorMd = cursorManager.generateCursorSubagent({
       name: 'anbu',
       model: resAnbu.model,
@@ -85,7 +85,7 @@ async function testAgentModelDispatch() {
     );
 
     // 3b. Antigravity subagent JSON builder must preserve assigned model
-    const antigravityManager = require('../src/antigravity_manager');
+    const antigravityManager = require('../dist/src/antigravity_manager');
     const agyJson = antigravityManager.buildAgentJson({
       name: 'anbu',
       model: resAnbu.model,

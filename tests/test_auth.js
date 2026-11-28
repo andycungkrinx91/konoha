@@ -11,8 +11,8 @@ const fs = require('fs');
 const net = require('net');
 const path = require('path');
 const http = require('http');
-const { startWebServer } = require('../src/web_server');
-const { hashPassword } = require('../src/auth');
+const { startWebServer } = require('../dist/src/web_server');
+const { hashPassword } = require('../dist/src/auth');
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 

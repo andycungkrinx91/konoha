@@ -53,7 +53,7 @@ async function run() {
 
   try {
     // Fresh Install Simulation via ensureAutoSetup
-    const { ensureAutoSetup } = require('../bin/lib/runtime');
+    const { ensureAutoSetup } = require('../dist/bin/lib/runtime');
     console.log('1. Executing ensureAutoSetup for fresh install...');
     ensureAutoSetup(true);
 
@@ -61,7 +61,7 @@ async function run() {
     assert.ok(fs.existsSync(dbPath), 'konoha.db must be created automatically on fresh install');
 
     // Start web server in fresh isolated environment
-    const webServerMod = require('../src/web_server');
+    const webServerMod = require('../dist/src/web_server');
     const port = 1488;
     console.log(`2. Starting web server on port ${port}...`);
     srv = await webServerMod.startWebServer({ port, host: '127.0.0.1' });

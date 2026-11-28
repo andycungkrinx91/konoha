@@ -52,14 +52,14 @@ fs.mkdirSync(SANDBOX_HOME, { recursive: true });
 process.env.HOME = SANDBOX_HOME;
 process.env.USERPROFILE = SANDBOX_HOME;
 
-const common = require('../src/mcp_clients/common');
-const agentContract = require('../src/agent_contract');
-const claudeCode = require('../src/mcp_clients/claude_code');
-const commandCode = require('../src/mcp_clients/command_code');
-const codexManager = require('../src/codex_manager');
-const openCodeManager = require('../src/opencode_manager');
-const ompManager = require('../src/omp_manager');
-const antigravityAgents = require('../src/antigravity_agents');
+const common = require('../dist/src/mcp_clients/common');
+const agentContract = require('../dist/src/agent_contract');
+const claudeCode = require('../dist/src/mcp_clients/claude_code');
+const commandCode = require('../dist/src/mcp_clients/command_code');
+const codexManager = require('../dist/src/codex_manager');
+const openCodeManager = require('../dist/src/opencode_manager');
+const ompManager = require('../dist/src/omp_manager');
+const antigravityAgents = require('../dist/src/antigravity_agents');
 
 const TEST_FILE = __filename;
 

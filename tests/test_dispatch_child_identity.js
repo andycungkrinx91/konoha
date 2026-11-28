@@ -54,7 +54,7 @@ function run() {
 
     // Identity normalisation survives the handoff, so `@Tokubetsu_Jonin` arrives as the
     // canonical name the roster uses.
-    const { resolveAgentIdentity } = require('../src/mcp/genin_guard');
+    const { resolveAgentIdentity } = require('../dist/src/mcp/genin_guard');
     const previous = process.env.KONOHA_DISPATCH_AGENT;
     try {
       process.env.KONOHA_DISPATCH_AGENT = '@Tokubetsu_Jonin';
@@ -71,7 +71,7 @@ function run() {
     // End to end through the real spawn path: the parent's identity reaches the child.
     process.env.KONOHA_DISPATCH_AGENT = 'tokubetsu-jonin';
     try {
-      const { executeToolSync } = require('../src/mcp/tool_dispatch');
+      const { executeToolSync } = require('../dist/src/mcp/tool_dispatch');
       const out = JSON.parse(executeToolSync('diagram_create', {
         output_path: path.join(workDir, 'spawned.svg'),
         title: 'Spawned',

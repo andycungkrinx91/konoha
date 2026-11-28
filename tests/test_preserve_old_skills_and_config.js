@@ -16,10 +16,10 @@ const os = require('os');
 const path = require('path');
 require('./helpers/isolate_db');
 
-const db = require('../src/db');
-const migrate = require('../src/migrate');
-const deployUtils = require('../src/deploy_utils');
-const agentManager = require('../src/agent_manager');
+const db = require('../dist/src/db');
+const migrate = require('../dist/src/migrate');
+const deployUtils = require('../dist/src/deploy_utils');
+const agentManager = require('../dist/src/agent_manager');
 
 function runTests() {
   console.log('--- Testing Pre-Existing Skills & Config Preservation Across Install & Upgrade ---');

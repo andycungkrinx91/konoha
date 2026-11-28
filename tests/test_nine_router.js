@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('assert');
-const nineRouter = require('../src/nine_router');
+const nineRouter = require('../dist/src/nine_router');
 
 console.log('Running test_nine_router.js...');
 

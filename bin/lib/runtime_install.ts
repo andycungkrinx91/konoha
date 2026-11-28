@@ -224,8 +224,8 @@ function copyRuntimeAssets(assetsSrc: string, copyTree: (src: string, dest: stri
 }
 
 function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceRoot: string = REPO_ROOT): void {
-  const cliDest = path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
-  ensureDir(path.join(SKILLS_DB_DIR, 'bin'));
+  const cliDest = path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js');
+  ensureDir(path.join(SKILLS_DB_DIR, 'dist', 'bin'));
 
   const destPkgPath = path.join(SKILLS_DB_DIR, 'package.json');
   const pkgSrc = path.join(sourceRoot, 'package.json');
@@ -280,7 +280,9 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
 
   copyRuntimeAssets(path.join(sourceRoot, 'assets'), copyTree);
 
-  const sourceCliPath = path.join(sourceRoot, 'bin', 'cli.js');
+  const sourceCliPath = fileExists(path.join(sourceRoot, 'dist', 'bin', 'cli.js'))
+    ? path.join(sourceRoot, 'dist', 'bin', 'cli.js')
+    : path.join(sourceRoot, 'bin', 'cli.js');
   if (fileExists(sourceCliPath) && path.resolve(sourceCliPath) !== path.resolve(cliDest)) {
     copyFile(sourceCliPath, cliDest);
   }
@@ -301,8 +303,10 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     copyTree(migrationsSrc, migrationsDest);
   }
 
-  copyDirectoryFiles(path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'bin', 'lib'));
-  copyDirectoryFiles(path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'bin', 'commands'));
+  const compiledBinLib = path.join(sourceRoot, 'dist', 'bin', 'lib');
+  const compiledBinCommands = path.join(sourceRoot, 'dist', 'bin', 'commands');
+  copyDirectoryFiles(fileExists(compiledBinLib) ? compiledBinLib : path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'lib'));
+  copyDirectoryFiles(fileExists(compiledBinCommands) ? compiledBinCommands : path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'commands'));
 
   const cliAppSrc = path.join(sourceRoot, 'apps', 'cli');
   const cliAppDest = path.join(SKILLS_DB_DIR, 'apps', 'cli');

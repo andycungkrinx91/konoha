@@ -6,8 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const agentManager = require('../src/agent_manager');
-const agentContract = require('../src/agent_contract');
+const agentManager = require('../dist/src/agent_manager');
+const agentContract = require('../dist/src/agent_contract');
 
 const testRoot = path.join(os.tmpdir(), `konoha-test-bootstrap-${Date.now()}`);
 fs.mkdirSync(testRoot, { recursive: true });
@@ -108,7 +108,7 @@ for (const client of CLIENTS) {
 const freshProj = path.join(testRoot, 'fresh-workspace');
 fs.mkdirSync(freshProj, { recursive: true });
 
-const { deployProjectWorkspace } = require('../src/agent_deployer');
+const { deployProjectWorkspace } = require('../dist/src/agent_deployer');
 const deployRes = deployProjectWorkspace(freshProj, { silent: true, force: true });
 assert.strictEqual(deployRes.ok, true, 'Workspace deployment must succeed');
 assert.strictEqual(deployRes.skipped, true, 'Workspace deployment must be skipped');

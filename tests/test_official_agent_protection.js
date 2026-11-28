@@ -4,7 +4,7 @@ const { assertSandbox } = require('./helpers/sandbox_guard');
 assertSandbox();
 
 const assert = require('assert');
-const agentManager = require('../src/agent_manager');
+const agentManager = require('../dist/src/agent_manager');
 
 console.log('Running test_official_agent_protection.js...');
 

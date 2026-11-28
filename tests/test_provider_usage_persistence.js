@@ -17,8 +17,8 @@ require('./helpers/isolate_db');
  */
 
 const assert = require('assert');
-const { getDb } = require('../src/db');
-const { recordProviderUsage } = require('../src/provider_usage_logger');
+const { getDb } = require('../dist/src/db');
+const { recordProviderUsage } = require('../dist/src/provider_usage_logger');
 const { reportedUsage } = require('../scripts/measure_context_budget');
 
 let passed = 0;

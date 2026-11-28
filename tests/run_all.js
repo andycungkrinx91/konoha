@@ -215,7 +215,7 @@ function getGoldenSeed() {
       KONOHA_SKIP_RTK_INSTALL: process.env.KONOHA_SKIP_RTK_INSTALL || '1'
     };
     const seedTimeoutMs = parsePositiveTimeoutMs([process.env.KONOHA_TEST_TIMEOUT], 3600000);
-    const res = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'cli.js'), 'init', '--yes'], {
+    const res = spawnSync(process.execPath, [path.join(__dirname, '..', 'dist', 'bin', 'cli.js'), 'init', '--yes'], {
       cwd: seedDir,
       env,
       encoding: 'utf-8',

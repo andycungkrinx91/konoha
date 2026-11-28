@@ -11,12 +11,12 @@ const {
   isSpawnableSubagent,
   buildSpawnDirective,
   buildParallelSpawnDirective
-} = require('../src/mcp/lazy_subagent');
+} = require('../dist/src/mcp/lazy_subagent');
 const {
   parseKonohaCommandInvocation,
   detectParallelWorkstreams,
   runSannin
-} = require('../src/mcp/workflow_sannin');
+} = require('../dist/src/mcp/workflow_sannin');
 
 async function runTests() {
   console.log('Running test_langgraph_parallel_and_konoha.js...');

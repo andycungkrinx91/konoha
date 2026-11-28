@@ -17,7 +17,7 @@ const fs = require('fs');
 const tempDb = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_args_')), 'test.db');
 process.env.KONOHA_DB_PATH = tempDb;
 
-const { parseToolArguments, handleToolCall } = require('../src/file_tools_mcp.js');
+const { parseToolArguments, handleToolCall } = require('../dist/src/file_tools_mcp.js');
 
 let failures = 0;
 // Checks run in registration order; the chain keeps the synchronous ones from
@@ -106,7 +106,7 @@ check('handleToolCall parses a JSON string before dispatch', async () => {
 // match files one level down, not only two or more. Windows callers write the
 // separator as a backslash and must get the same result. (`src/file_tools/`
 // implementations live in `.ts`; the `.js` files there are thin dist/ shims.)
-const { tokenEfficientGrep } = require('../src/file_tools/token_efficient_grep.js');
+const { tokenEfficientGrep } = require('../dist/src/file_tools/token_efficient_grep.js');
 const grepCount = (glob) => tokenEfficientGrep({
   pattern: 'function ', dir: 'packages/domain/src/file_tools', glob, max_matches: 50
 }).count;
@@ -125,7 +125,7 @@ check('glob with no matches still reports zero rather than throwing', () => {
   assert.strictEqual(grepCount('**/*.tsx'), 0);
 });
 
-const { normalizeToolArguments } = require('../src/mcp/arg_validation.js');
+const { normalizeToolArguments } = require('../dist/src/mcp/arg_validation.js');
 
 check('report_from_agent normalizes legacy agent and result aliases to agent_name and summary', () => {
   const norm = normalizeToolArguments('report_from_agent', {
@@ -157,7 +157,7 @@ check('report_from_agent preserves canonical agent_name and summary over legacy 
 // remove a file that is still open, and the handle is what kept this teardown
 // green on Linux and red on the guest leg.
 chain.then(() => {
-  try { require('../src/db').getConnection().close(); } catch (_) { /* never opened */ }
+  try { require('../dist/src/db').getConnection().close(); } catch (_) { /* never opened */ }
   try {
     fs.rmSync(path.dirname(tempDb), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   } catch (_) { /* best-effort: the OS temp dir is reaped anyway */ }

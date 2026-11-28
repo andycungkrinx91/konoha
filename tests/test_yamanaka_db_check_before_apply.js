@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { getConnection, setupSchema, validateCanonicalSchema } = require('../src/db');
+const { getConnection, setupSchema, validateCanonicalSchema } = require('../dist/src/db');
 const {
   MIGRATION_ID,
   CANONICAL_3D_TABLES,
@@ -23,7 +23,7 @@ const {
   getAssetById,
   getAssetFileByRole,
   getJobById
-} = require('../src/mcp/three_asset/db_3d_schema');
+} = require('../dist/src/mcp/three_asset/db_3d_schema');
 
 console.log('Running test_yamanaka_db_check_before_apply.js...');
 

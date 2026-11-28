@@ -19,8 +19,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { parseRequestedClients, KNOWN_CLIENTS } = require('../bin/commands/init_clients');
-const { deployKonohaCommands, UNSUPPORTED_CLIENTS } = require('../src/client_commands');
+const { parseRequestedClients, KNOWN_CLIENTS } = require('../dist/bin/commands/init_clients');
+const { deployKonohaCommands, UNSUPPORTED_CLIENTS } = require('../dist/src/client_commands');
 
 let passed = 0;
 
@@ -128,7 +128,7 @@ check('konoha init --client= exits 1 and creates nothing', () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_sel_cli_'));
   try {
     const { spawnSync } = require('child_process');
-    const res = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'cli.js'), 'init', '--yes', '--client='], {
+    const res = spawnSync(process.execPath, [path.join(__dirname, '..', 'dist', 'bin', 'cli.js'), 'init', '--yes', '--client='], {
       cwd: path.join(__dirname, '..'),
       env: { ...process.env, HOME: home, USERPROFILE: home, KONOHA_SKIP_UV_INSTALL: '1', KONOHA_SKIP_RTK_INSTALL: '1' },
       encoding: 'utf8',
@@ -147,7 +147,7 @@ check('an invalid selection is rejected before the --force cleanup runs', () => 
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_sel_force_'));
   try {
     const { spawnSync } = require('child_process');
-    const res = spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'cli.js'), 'init', '--yes', '--force', '--client='], {
+    const res = spawnSync(process.execPath, [path.join(__dirname, '..', 'dist', 'bin', 'cli.js'), 'init', '--yes', '--force', '--client='], {
       cwd: path.join(__dirname, '..'),
       env: { ...process.env, HOME: home, USERPROFILE: home, KONOHA_SKIP_UV_INSTALL: '1', KONOHA_SKIP_RTK_INSTALL: '1' },
       encoding: 'utf8',

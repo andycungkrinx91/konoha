@@ -2,7 +2,7 @@
 'use strict';
 
 const assert = require('assert');
-const { CircuitBreaker, CircuitState, CircuitBreakerRegistry } = require('../src/circuit_breaker');
+const { CircuitBreaker, CircuitState, CircuitBreakerRegistry } = require('../dist/src/circuit_breaker');
 
 function testInitialStateClosed() {
   const cb = new CircuitBreaker('test-service', 3, 1.0);

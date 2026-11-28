@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { readFileRange } = require('../src/file_tools/read_file_range');
+const { readFileRange } = require('../dist/src/file_tools/read_file_range');
 
 function run() {
   const tmpDir = os.tmpdir();

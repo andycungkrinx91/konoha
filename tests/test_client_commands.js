@@ -23,8 +23,8 @@ const os = require('os');
 const path = require('path');
 
 const { deployKonohaCommands, KONOHA_COMMAND_BODY, LEGACY_COMMAND_BODY, COMMAND_TARGETS, UNSUPPORTED_CLIENTS } =
-  require('../src/client_commands');
-const { listAgentConflicts } = require('../src/agent_file_safety');
+  require('../dist/src/client_commands');
+const { listAgentConflicts } = require('../dist/src/agent_file_safety');
 
 let passed = 0;
 
@@ -190,9 +190,9 @@ check('a throwing client is reported as a failure, the others still deploy', () 
   const compiledStub = path.join(__dirname, '..', 'dist', 'mcp_clients_manager.js');
   const stubPath = fs.existsSync(compiledStub)
     ? require.resolve('../dist/mcp_clients_manager')
-    : require.resolve('../src/mcp_clients_manager');
+    : require.resolve('../dist/src/mcp_clients_manager');
   const savedStub = require.cache[stubPath];
-  const deployerPath = require.resolve('../src/agent_deployer');
+  const deployerPath = require.resolve('../dist/src/agent_deployer');
   const savedDeployer = require.cache[deployerPath];
   delete require.cache[deployerPath];
   require.cache[stubPath] = {
@@ -206,7 +206,7 @@ check('a throwing client is reported as a failure, the others still deploy', () 
   };
 
   try {
-    const deployer = require('../src/agent_deployer');
+    const deployer = require('../dist/src/agent_deployer');
     const result = deployer.deployGlobalClientConfigs({
       pythonCmd: 'python3',
       serverPath: '/tmp/server.js',
@@ -245,12 +245,12 @@ check('deployGlobalClientConfigs never writes project command files even when de
     saved[resolved] = require.cache[resolved];
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
   }
-  const deployerPath = require.resolve('../src/agent_deployer');
+  const deployerPath = require.resolve('../dist/src/agent_deployer');
   saved[deployerPath] = require.cache[deployerPath];
   delete require.cache[deployerPath];
 
   try {
-    const deployer = require('../src/agent_deployer');
+    const deployer = require('../dist/src/agent_deployer');
     const result = deployer.deployGlobalClientConfigs({
       pythonCmd: 'python3',
       serverPath: '/tmp/server.js',
@@ -305,14 +305,14 @@ check('konoha init installs /konoha globally only, never into the project', () =
     saved[resolved] = require.cache[resolved];
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
   }
-  const initPath = require.resolve('../bin/commands/init_clients');
+  const initPath = require.resolve('../dist/bin/commands/init_clients');
   saved[initPath] = require.cache[initPath];
   delete require.cache[initPath];
 
   const quiet = console.log;
   console.log = () => {};
   try {
-    const { setupClientIntegrations } = require('../bin/commands/init_clients');
+    const { setupClientIntegrations } = require('../dist/bin/commands/init_clients');
     setupClientIntegrations({
       home,
       currentCwd: project,
@@ -364,14 +364,14 @@ check('an explicit selection of only unsupported clients writes nothing', () => 
     saved[resolved] = require.cache[resolved];
     require.cache[resolved] = { id: resolved, filename: resolved, loaded: true, exports };
   }
-  const initPath = require.resolve('../bin/commands/init_clients');
+  const initPath = require.resolve('../dist/bin/commands/init_clients');
   saved[initPath] = require.cache[initPath];
   delete require.cache[initPath];
 
   const quiet = console.log;
   console.log = () => {};
   try {
-    const { setupClientIntegrations } = require('../bin/commands/init_clients');
+    const { setupClientIntegrations } = require('../dist/bin/commands/init_clients');
     // `--client=pi` sets explicitSelection; pi has no prompt directory, so no
     // client may be written. An empty list must not be read as "no filter".
     setupClientIntegrations({

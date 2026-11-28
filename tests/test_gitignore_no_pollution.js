@@ -16,11 +16,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { detectAllClientFlags } = require('../bin/commands/init');
-const deployUtils = require('../src/deploy_utils');
-const { stripLegacyKonohaPreamble } = require('../src/agent_deployer');
-const { resolveProjectAcceptanceCriteria, isKonohaRepository } = require('../src/workflow/kage-reviewer/sdlc_readiness');
-const { appendSessionFilter } = require('../src/persona_memory_items');
+const { detectAllClientFlags } = require('../dist/bin/commands/init');
+const deployUtils = require('../dist/src/deploy_utils');
+const { stripLegacyKonohaPreamble } = require('../dist/src/agent_deployer');
+const { resolveProjectAcceptanceCriteria, isKonohaRepository } = require('../dist/src/workflow/kage-reviewer/sdlc_readiness');
+const { appendSessionFilter } = require('../dist/src/persona_memory_items');
 
 function runTests() {
   // CLI init flags default to global-only

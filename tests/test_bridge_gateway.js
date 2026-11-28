@@ -9,7 +9,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
+const db = require('../dist/src/db');
 
 async function run() {
   console.log('Running test_bridge_gateway tests...');

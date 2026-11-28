@@ -14,7 +14,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const SKILLS_DIR = path.join(ROOT, 'src', 'templates', 'skills');
-const { MAX_CONTENT_SIZE, smartTruncate } = require(path.join(ROOT, 'src', 'mcp', 'skills_common'));
+const { MAX_CONTENT_SIZE, smartTruncate } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
 
 const ARCHETYPES = [
   'sannin-skill',

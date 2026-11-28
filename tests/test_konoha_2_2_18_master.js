@@ -6,30 +6,30 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { executeTool } = require('../src/mcp/tool_dispatch');
-const { runKonohaGraph } = require('../src/mcp/workflow');
-const { parseKonohaCommandInvocation, classifyExecutionTrack } = require('../src/mcp/workflow_sannin');
+const { executeTool } = require('../dist/src/mcp/tool_dispatch');
+const { runKonohaGraph } = require('../dist/src/mcp/workflow');
+const { parseKonohaCommandInvocation, classifyExecutionTrack } = require('../dist/src/mcp/workflow_sannin');
 const {
   MAX_ADVISOR_TURN_TOKENS,
   buildAdvisorCoreCharter,
   retrieveAdvisorDynamicContext
-} = require('../src/workflow/kage-reviewer/advisor_monitor');
-const { isTrustedKonohaTaskReadPath, isCanonicalKonohaSubagentName } = require('../src/hook-base');
-const { assertWithinAllowed } = require('../src/file_tools_router');
-const { readFileHead } = require('../src/file_tools/read_file_head');
-const { readFileRange } = require('../src/file_tools/read_file_range');
-const { sanitizePollutedProjectGitignore } = require('../src/deploy_utils');
-const { computeProjectHash } = require('../src/persona_memory_projects');
-const { buildFromText, buildFromSource } = require('../src/mcp/build_spec');
-const webAuth = require('../src/auth');
-const { getLiveActivitySnapshot, normalizeExecutionStatus } = require('../src/web/controllers/activity_controller');
+} = require('../dist/src/workflow/kage-reviewer/advisor_monitor');
+const { isTrustedKonohaTaskReadPath, isCanonicalKonohaSubagentName } = require('../dist/src/hook-base');
+const { assertWithinAllowed } = require('../dist/src/file_tools_router');
+const { readFileHead } = require('../dist/src/file_tools/read_file_head');
+const { readFileRange } = require('../dist/src/file_tools/read_file_range');
+const { sanitizePollutedProjectGitignore } = require('../dist/src/deploy_utils');
+const { computeProjectHash } = require('../dist/src/persona_memory_projects');
+const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
+const webAuth = require('../dist/src/auth');
+const { getLiveActivitySnapshot, normalizeExecutionStatus } = require('../dist/src/web/controllers/activity_controller');
 const {
   FRAMER_MARKETPLACE_URL,
   discoverFramerMarketplaceComponents,
   performFramerComponentREA,
   adaptFramerComponentToFramework
-} = require('../src/workflow/chunin-intel/framer_marketplace_rea');
-const { buildFrontendMaintenanceSkillMarkdown } = require('../src/workflow/jonin-builder/project_skill_generator');
+} = require('../dist/src/workflow/chunin-intel/framer_marketplace_rea');
+const { buildFrontendMaintenanceSkillMarkdown } = require('../dist/src/workflow/jonin-builder/project_skill_generator');
 const { spawnSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -42,7 +42,7 @@ async function testTokenSavingsBenchmark() {
   // sandbox) has an empty skills table, so an unindexed call returns a tiny
   // "not_found" blob that scores as ~99% savings — a fake pass that hides a
   // broken bundle. Index the template skills the measurement reads first.
-  require('../src/migrate').migrate_skills({ skills_dir: TEMPLATE_SKILLS_DIR });
+  require('../dist/src/migrate').migrate_skills({ skills_dir: TEMPLATE_SKILLS_DIR });
   let rawBytes = 0;
   for (const s of geninSkills) {
     const p = path.join(REPO_ROOT, 'src', 'templates', 'skills', s, 'SKILL.md');
@@ -384,15 +384,15 @@ function testJoninModesAndWebUiContracts() {
 }
 
 async function testNineAgentEightClientSpawnAndAkatsukiBlueMode() {
-  const { CANONICAL_AGENT_NAMES } = require('../src/canonical_agents');
-  const { SPAWNABLE_SUBAGENTS } = require('../src/mcp/lazy_subagent');
+  const { CANONICAL_AGENT_NAMES } = require('../dist/src/canonical_agents');
+  const { SPAWNABLE_SUBAGENTS } = require('../dist/src/mcp/lazy_subagent');
   const specialists = ['akatsuki', 'kage', 'tokubetsu-jonin', 'anbu', 'chunin', 'genin', 'jonin', 'yamanaka'];
   assert.strictEqual(CANONICAL_AGENT_NAMES.length, 9, 'Canonical Konoha roster must have 9 agents (@sannin router + 8 specialists)');
   assert.deepStrictEqual([...SPAWNABLE_SUBAGENTS].sort(), [...specialists].sort(), 'Spawnable specialists must include all 8 specialists including jonin and yamanaka');
   const clients = ['antigravity', 'cursor', 'claude', 'opencode', 'commandcode', 'codex', 'pi', 'omp'];
-  const cliPath = path.join(REPO_ROOT, 'bin', 'cli.js');
+  const cliPath = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
   const { execFile } = require('child_process');
-  const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
+  const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
   const spawnTaskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_spawn_matrix_'));
   const piSupportedHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pi_ext_home_'));
   const barePiHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pi_bare_home_'));
@@ -647,10 +647,10 @@ function testSafeInstallationAndCleanup() {
   fs.writeFileSync(userGitignore, 'node_modules/\ndist/\n', 'utf8');
 
   try {
-    const antigravityManager = require('../src/antigravity_manager');
-    const cursorManager = require('../src/cursor_manager');
-    const mcpClientsManager = require('../src/mcp_clients_manager');
-    const agentManager = require('../src/agent_manager');
+    const antigravityManager = require('../dist/src/antigravity_manager');
+    const cursorManager = require('../dist/src/cursor_manager');
+    const mcpClientsManager = require('../dist/src/mcp_clients_manager');
+    const agentManager = require('../dist/src/agent_manager');
 
     const setupAgents = agentManager.loadAgents();
     const serverPath = path.join(REPO_ROOT, 'src', 'server.js');

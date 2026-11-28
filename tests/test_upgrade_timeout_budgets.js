@@ -246,7 +246,7 @@ expectTimeout('paths', /const INSTALL_BUILD_MIGRATE_TIMEOUT_MS = (?:Number\()?ge
 
 checks += 1;
 {
-  const defaults = require(path.join(ROOT, 'bin', 'lib', 'config_defaults'));
+  const defaults = require(path.join(ROOT, 'dist', 'bin', 'lib', 'config_defaults'));
   const declared = defaults.CONFIG_DEFAULTS.install_build_migrate_timeout_ms;
   if (declared !== SLOW_NETWORK_MS) {
     failures += 1;

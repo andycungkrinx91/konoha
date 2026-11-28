@@ -24,8 +24,8 @@ const CANONICAL_TOOL_COUNT = 58;
 const LIMIT_CANONICAL_SCHEMA_TOKENS = 7300;
 const SPAWNABLE = ['genin', 'kage', 'chunin', 'jonin', 'anbu', 'tokubetsu-jonin', 'akatsuki', 'yamanaka'];
 
-const { runMcpAgent } = require(path.join(ROOT, 'src', 'mcp', 'memory_subagent_runner'));
-const listToolSchemas = require(path.join(ROOT, 'src', 'file_tools_router')).listToolSchemas;
+const { runMcpAgent } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'memory_subagent_runner'));
+const listToolSchemas = require(path.join(ROOT, 'dist', 'src', 'file_tools_router')).listToolSchemas;
 
 console.log('Running test_token_budget_gate.js...');
 
@@ -56,7 +56,7 @@ const repeat = JSON.parse(runMcpAgent('genin', { task: 'Budget gate probe for ge
 assert.strictEqual(repeat, built.get('genin'), 'repeat dispatch of the same task must be byte-identical for prefix caching');
 
 // Delegation envelope carries no stringified objects and no workflow bookkeeping.
-const { buildDelegationEnvelope } = require(path.join(ROOT, 'src', 'mcp', 'sannin_router'));
+const { buildDelegationEnvelope } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'sannin_router'));
 const envelope = buildDelegationEnvelope({ agentName: 'genin', projectPath, prompt: 'map the routing module', routedSkills: [] });
 assert(!envelope.text.includes('[object Object]'), 'soul tenets must render, not stringify');
 assert(!envelope.recall.some((line) => line.includes('[flow_skill]')), 'workflow bookkeeping rows must not consume recall slots');
@@ -65,8 +65,8 @@ assert(encode(envelope.text).length <= 900, `delegation envelope ${encode(envelo
 // Sibling findings must never push a prompt past the ceiling. Agents run
 //    close to 8000 bytes, so the block has to shrink (or vanish) instead of
 //    letting clampToBytes eat the system prompt.
-const sharedContext = require(path.join(ROOT, 'src', 'mcp', 'shared_context'));
-const { getResolvedTaskDir } = require(path.join(ROOT, 'src', 'mcp', 'workflow_common'));
+const sharedContext = require(path.join(ROOT, 'dist', 'src', 'mcp', 'shared_context'));
+const { getResolvedTaskDir } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_common'));
 const probeTaskId = 'task-budget-shared-probe';
 for (const agent of SPAWNABLE) {
   sharedContext.recordFinding({ agent, taskId: probeTaskId, summary: 'x'.repeat(400), verified: true, projectPath });

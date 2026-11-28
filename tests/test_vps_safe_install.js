@@ -27,10 +27,10 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const PACK_ROW_WHERE = 'file_path LIKE ? OR file_path LIKE ?';
 const PACK_ROW_ARGS = [`%${PACK_ASSET_DIR}%`, '%cyber-pack%skills%'];
 
-const db = require('../src/db');
-const cyberPack = require('../src/cyber_pack');
-const migrate = require('../src/migrate');
-const skillsModule = require('../src/mcp/skills');
+const db = require('../dist/src/db');
+const cyberPack = require('../dist/src/cyber_pack');
+const migrate = require('../dist/src/migrate');
+const skillsModule = require('../dist/src/mcp/skills');
 
 const conn = db.getConnection();
 db.setupSchema(conn);

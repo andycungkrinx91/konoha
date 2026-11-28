@@ -10,7 +10,7 @@
 const assert = require('assert');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { listToolSchemas } = require('../src/file_tools_router');
+const { listToolSchemas } = require('../dist/src/file_tools_router');
 const { syncCanonicalApi } = require('../scripts/sync_canonical_api');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -23,7 +23,7 @@ assert.strictEqual(schemas.length, 58, `Expected exactly 58 canonical MCP tools,
 console.log('  ✓ Canonical tool count is locked at 58.');
 
 // Canonical-only manifest integrity (58 canonical tools, 0 deprecated aliases)
-const manifestTools = require('../src/mcp_tool_manifest.json').tools;
+const manifestTools = require('../dist/src/mcp_tool_manifest.json').tools;
 const deprecatedTools = manifestTools.filter(t => t.deprecated);
 assert.strictEqual(manifestTools.length, 58, `Expected 58 tools in manifest (58 canonical, 0 deprecated), found ${manifestTools.length}`);
 assert.strictEqual(deprecatedTools.length, 0, `Expected 0 deprecated tools in manifest, found ${deprecatedTools.length}`);

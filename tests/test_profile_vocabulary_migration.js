@@ -5,11 +5,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const Database = require('../src/sqlite_driver');
+const Database = require('../dist/src/sqlite_driver');
 const {
   applyProfileVocabularyMigration,
   PROFILE_VOCABULARY_MIGRATION_ID
-} = require('../src/mcp/three_asset/profile_vocabulary_migration');
+} = require('../dist/src/mcp/three_asset/profile_vocabulary_migration');
 
 let passed = 0;
 function check(label, fn) {

@@ -28,7 +28,7 @@ const fakeRouter = {
 };
 require.cache[mrPath] = { id: mrPath, filename: mrPath, loaded: true, exports: fakeRouter, children: [], paths: [] };
 
-const sj = require(path.join(ROOT, 'src', 'mcp', 'structured_judgment'));
+const sj = require(path.join(ROOT, 'dist', 'src', 'mcp', 'structured_judgment'));
 
 function reset(text) {
   reply = text;

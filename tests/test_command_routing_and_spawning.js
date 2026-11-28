@@ -11,11 +11,11 @@ const {
   routeByKeywordsWithPrompt,
   classifyExecutionTrack,
   runSannin
-} = require('../src/mcp/workflow_sannin');
-const { runMcpWorkflow } = require('../src/mcp/workflow_runner');
-const { reportFromAgent } = require('../src/mcp/memory_project_context');
-const { resolveSpawnDescriptor, buildSpawnDirective } = require('../src/mcp/lazy_subagent');
-const { ensureAntigravityMcpSchemas } = require('../src/antigravity_manager');
+} = require('../dist/src/mcp/workflow_sannin');
+const { runMcpWorkflow } = require('../dist/src/mcp/workflow_runner');
+const { reportFromAgent } = require('../dist/src/mcp/memory_project_context');
+const { resolveSpawnDescriptor, buildSpawnDirective } = require('../dist/src/mcp/lazy_subagent');
+const { ensureAntigravityMcpSchemas } = require('../dist/src/antigravity_manager');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-routing-'));
@@ -87,7 +87,7 @@ function runTests() {
     const piExtDirective = buildSpawnDirective({ client: 'pi', agent: 'anbu', prompt: 'test', piSubagentSupported: true });
     assert.ok(piExtDirective.includes('subagent(agent="anbu"'), 'Pi with pi-subagents must emit subagent(...) directive');
 
-    const cliPath = path.resolve(__dirname, '..', 'bin', 'cli.js');
+    const cliPath = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
     const runAgentRes = spawnSync(process.execPath, [
       cliPath, 'run-agent', '--agent', 'anbu', '--task', 'Verify backend health check endpoint', '--project-path', tmpBase
     ], { encoding: 'utf8' });

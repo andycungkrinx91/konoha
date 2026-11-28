@@ -55,7 +55,7 @@ function check() {
     console.log('  ok   no residue → null (no backup taken, no work done)');
 
     // --- Case 2: legacy residue on disk, user never opted in.
-    const { getGlobalHarnessSkillTargets } = require('../src/global_skill_sync');
+    const { getGlobalHarnessSkillTargets } = require('../dist/src/global_skill_sync');
     const targets = getGlobalHarnessSkillTargets(home);
     assert.ok(targets.length > 0, 'sandbox must expose client skill targets');
     const residueDirs = targets.slice(0, 3).map((t) =>

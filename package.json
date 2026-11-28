@@ -32,13 +32,14 @@
   "author": "Andy Setiyawan | The shadow ninja with coffee (https://www.linkedin.com/in/andy-setiyawan-452396170/)",
   "license": "Apache-2.0",
   "bin": {
-    "konoha": "bin/cli.js"
+    "konoha": "dist/bin/cli.js"
   },
   "files": [
-    "bin/",
-    "src/",
-    "dist/**/*.js",
-    "dist/**/*.d.ts",
+    "dist/bin/**/*.js",
+    "dist/src/**/*.js",
+    "dist/src/**/*.d.ts",
+    "src/mcp_tool_manifest.json",
+    "src/templates/",
     "packages/contracts/package.json",
     "packages/contracts/src/**/*.ts",
     "packages/primitives/package.json",
@@ -107,14 +108,14 @@
     "xlsx-populate"
   ],
   "scripts": {
-    "build": "node bin/cli.js ui build",
-    "build:ts": "node scripts/build_workspaces.js && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json && node scripts/link_dist_roots.js && node scripts/mirror_bin_runtime.js",
+    "build": "node dist/bin/cli.js ui build",
+    "build:ts": "node scripts/build_workspaces.js && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json",
     "pretest": "npm run build:ts",
     "prepack": "npm run build:ts",
     "lint": "node scripts/rtk_exec.js node scripts/lint.js",
     "typecheck": "node scripts/rtk_exec.js node ./node_modules/typescript/bin/tsc --noEmit",
     "check:layers": "node scripts/rtk_exec.js node scripts/check_layers.js --enforce",
-    "start": "node bin/cli.js ui start",
+    "start": "node dist/bin/cli.js ui start",
     "test": "node scripts/rtk_exec.js node tests/run_all.js",
     "test:e2e": "node scripts/rtk_exec.js pnpm --dir apps/web run test:e2e",
     "test:parallel": "node scripts/rtk_exec.js node tests/run_all.js --parallel",

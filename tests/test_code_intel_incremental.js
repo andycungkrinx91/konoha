@@ -17,9 +17,9 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'inc.db');
 
-const db = require('../src/db');
-const store = require('../src/code_intel/store');
-const { indexRepositoryAsync } = require('../src/code_intel/indexer');
+const db = require('../dist/src/db');
+const store = require('../dist/src/code_intel/store');
+const { indexRepositoryAsync } = require('../dist/src/code_intel/indexer');
 
 function testGitWorktreeAndPackedRefs() {
   const packedRepo = path.join(tmpRoot, 'git_packed');

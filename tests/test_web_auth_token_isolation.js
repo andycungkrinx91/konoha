@@ -5,7 +5,7 @@ require('./helpers/isolate_db');
 
 const assert = require('assert');
 const http = require('http');
-const { startWebServer } = require('../src/web_server');
+const { startWebServer } = require('../dist/src/web_server');
 
 function request(options, body = null) {
   return new Promise((resolve, reject) => {

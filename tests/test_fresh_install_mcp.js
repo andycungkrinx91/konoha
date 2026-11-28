@@ -6,9 +6,9 @@ const assert = require('assert');
 const os = require('os');
 const { spawn } = require('child_process');
 
-const { ensureCursorSetup } = require('../src/cursor_manager');
-const { ensureOmpSetup, buildOmpMcpServers } = require('../src/omp_manager');
-const { FILE_TOOLS_LAUNCHER_JS, SERVER_PATH } = require('../bin/lib/paths');
+const { ensureCursorSetup } = require('../dist/src/cursor_manager');
+const { ensureOmpSetup, buildOmpMcpServers } = require('../dist/src/omp_manager');
+const { FILE_TOOLS_LAUNCHER_JS, SERVER_PATH } = require('../dist/bin/lib/paths');
 
 async function runMcpStdioHandshake(command, args, env) {
   return new Promise((resolve, reject) => {

@@ -16,11 +16,11 @@ fs.mkdirSync(tmpDir, { recursive: true });
 const testDbPath = path.join(tmpDir, 'test.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const db = require('../src/db');
+const db = require('../dist/src/db');
 db.setupSchema(db.getConnection());
 
-const vault = require('../src/crypto_vault');
-const tgConfig = require('../src/telegram/config');
+const vault = require('../dist/src/crypto_vault');
+const tgConfig = require('../dist/src/telegram/config');
 
 async function runTests() {
   console.log('Running test_crypto_vault.js...');

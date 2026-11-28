@@ -13,7 +13,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const readline = require('readline');
 
-const SERVER_PATH = path.join(__dirname, '..', 'src', 'server.js');
+const SERVER_PATH = path.join(__dirname, '..', 'dist', 'src', 'server.js');
 
 class McpClient {
   constructor(serverPath) {

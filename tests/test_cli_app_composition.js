@@ -6,8 +6,8 @@ require('./helpers/isolate_db');
 /**
  * Phase 6B composition suite for `@konoha/cli`:
  * verifies extracted exports, strict `===` shim identity for `src/splash.js`
- * and `bin/cli.js`, deployed fallback loading, `0` intra-package cycles in
- * `apps/cli/src/`, and live CLI subprocess execution (`bin/cli.js` and `@konoha/cli`).
+ * and `dist/bin/cli.js`, deployed fallback loading, `0` intra-package cycles in
+ * `apps/cli/src/`, and live CLI subprocess execution (`dist/bin/cli.js` and `@konoha/cli`).
  */
 
 const assert = require('node:assert/strict');
@@ -36,26 +36,24 @@ function assertCompositionExportsAndIdentity() {
   assert.strictEqual(typeof pkg.runCliEntrypoint, 'function');
 
   const appSplash = require(path.join(CLI_APP_DIST, 'splash.js'));
-  const rootDistSplash = require(path.join(ROOT, 'dist', 'splash.js'));
-  const rootSrcSplash = require(path.join(ROOT, 'src', 'splash.js'));
+  const rootDistSplash = require(path.join(ROOT, 'dist', 'src', 'splash.js'));
   assert.strictEqual(pkg.splash, appSplash, '@konoha/cli.splash must equal apps/cli/dist/splash.js');
-  assert.strictEqual(rootDistSplash, appSplash, 'dist/splash.js must strictly equal apps/cli/dist/splash.js');
-  assert.strictEqual(rootSrcSplash, appSplash, 'src/splash.js must strictly equal apps/cli/dist/splash.js');
+  assert.strictEqual(rootDistSplash, appSplash, 'dist/src/splash.js must strictly equal apps/cli/dist/splash.js');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'splash.js')), 'legacy src/splash.js shim must not exist');
   assert.strictEqual(pkg.runSplashScreen, appSplash.runSplashScreen);
 
   const appCli = require(path.join(CLI_APP_DIST, 'cli.js'));
   const binDistCli = require(path.join(ROOT, 'dist', 'bin', 'cli.js'));
-  const binSrcCli = require(path.join(ROOT, 'bin', 'cli.js'));
   assert.strictEqual(pkg.cli, appCli, '@konoha/cli.cli must equal apps/cli/dist/cli.js');
   assert.strictEqual(binDistCli, appCli, 'dist/bin/cli.js must strictly equal apps/cli/dist/cli.js');
-  assert.strictEqual(binSrcCli, appCli, 'bin/cli.js must strictly equal apps/cli/dist/cli.js');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'bin', 'cli.js')), 'legacy bin/cli.js shim must not exist');
   assert.strictEqual(pkg.loadCliModule(), appCli, 'loadCliModule() must resolve strictly equal cli module');
 
   const expectedCliKeys = ['cmdHelp', 'installCliRuntime', 'reconcileGlobalCommand', 'syncTemplateSkills'];
-  assert.deepStrictEqual(Object.keys(binSrcCli).sort(), expectedCliKeys);
+  assert.deepStrictEqual(Object.keys(binDistCli).sort(), expectedCliKeys);
   for (const key of expectedCliKeys) {
     assert.strictEqual(pkg[key], appCli[key], `@konoha/cli.${key} must strictly equal cli.${key}`);
-    assert.strictEqual(binSrcCli[key], appCli[key], `bin/cli.js.${key} must strictly equal cli.${key}`);
+    assert.strictEqual(binDistCli[key], appCli[key], `dist/bin/cli.js.${key} must strictly equal cli.${key}`);
   }
 
   const binCliTsSource = fs.readFileSync(path.join(ROOT, 'bin', 'cli.ts'), 'utf8');
@@ -87,7 +85,7 @@ function assertHostLoaderAndDeployedFallback() {
 
     fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(deployRoot, 'package.json'));
     fs.copyFileSync(path.join(ROOT, 'apps', 'cli', 'package.json'), path.join(deployRoot, 'apps', 'cli', 'package.json'));
-    fs.copyFileSync(path.join(ROOT, 'dist', 'workspace_pkg.js'), path.join(deployRoot, 'dist', 'workspace_pkg.js'));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'src', 'workspace_pkg.js'), path.join(deployRoot, 'dist', 'workspace_pkg.js'));
 
     const sentinel = { marker: 'deployed-apps-cli' };
     fs.writeFileSync(path.join(deployedAppDist, 'index.js'), `module.exports = { sentinel: ${JSON.stringify(sentinel)} };\n`);
@@ -152,11 +150,11 @@ function assertZeroIntraPackageCycles() {
 
 async function assertLiveCliExecution() {
   const expectedVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
-  const binEntry = path.join(ROOT, 'bin', 'cli.js');
+  const binEntry = path.join(ROOT, 'dist', 'bin', 'cli.js');
   const distBinEntry = path.join(ROOT, 'dist', 'bin', 'cli.js');
 
   const verRes = spawnSync(process.execPath, [binEntry, '--version'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
-  assert.strictEqual(verRes.status, 0, `bin/cli.js --version failed: ${verRes.stderr}`);
+  assert.strictEqual(verRes.status, 0, `dist/bin/cli.js --version failed: ${verRes.stderr}`);
   assert.ok(verRes.stdout.includes(expectedVersion), `Expected version ${expectedVersion} in: ${verRes.stdout}`);
 
   const distVerRes = spawnSync(process.execPath, [distBinEntry, '--version'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
@@ -164,7 +162,7 @@ async function assertLiveCliExecution() {
   assert.ok(distVerRes.stdout.includes(expectedVersion));
 
   const helpRes = spawnSync(process.execPath, [binEntry, 'help'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
-  assert.strictEqual(helpRes.status, 0, `bin/cli.js help failed: ${helpRes.stderr}`);
+  assert.strictEqual(helpRes.status, 0, `dist/bin/cli.js help failed: ${helpRes.stderr}`);
   assert.ok(helpRes.stdout.includes('CORE COMMANDS'), 'help output must include CORE COMMANDS');
 
   const cliPkg = require('@konoha/cli');

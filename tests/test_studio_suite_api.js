@@ -29,12 +29,12 @@ process.env.KONOHA_DB_PATH = path.join(QA_ROOT, 'studio_test.db');
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 process.env.KONOHA_BLENDER_DISABLED = '1';
 
-const { getConnection, setupSchema } = require(path.join(ROOT, 'src', 'db'));
-const db3dSchema = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'db_3d_schema'));
-const computeSelector = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'compute_selector'));
-const threlteRenderer = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
-const { startWebServer } = require(path.join(ROOT, 'src', 'web_server'));
-const { createYamanakaStudioController } = require(path.join(ROOT, 'src', 'web', 'controllers', 'yamanaka_studio_controller'));
+const { getConnection, setupSchema } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const db3dSchema = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'db_3d_schema'));
+const computeSelector = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'compute_selector'));
+const threlteRenderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
+const { startWebServer } = require(path.join(ROOT, 'dist', 'src', 'web_server'));
+const { createYamanakaStudioController } = require(path.join(ROOT, 'dist', 'src', 'web', 'controllers', 'yamanaka_studio_controller'));
 
 function requestJson(base, pathname, method = 'GET', body = null, headers = {}) {
   return new Promise((resolve, reject) => {

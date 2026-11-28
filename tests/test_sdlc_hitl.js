@@ -16,13 +16,13 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_sdlc_hitl_'));
 const dbPath = path.join(tmpDir, 'test.db');
 process.env.KONOHA_DB_PATH = dbPath;
 
-const db = require('../src/db');
+const db = require('../dist/src/db');
 db.DB_PATH = dbPath;
 const initConn = db.getConnection(dbPath);
 db.setupSchema(initConn);
 initConn.close();
 
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 console.log('Running test_sdlc_hitl tests...');
 
@@ -46,7 +46,7 @@ try {
 
   // CLI command: konoha project set hitl-mode disabled
   const cliRes = spawnSync(process.execPath, [
-    path.join(__dirname, '..', 'bin', 'cli.js'),
+    path.join(__dirname, '..', 'dist', 'bin', 'cli.js'),
     'project', 'set', 'hitl-mode', 'disabled', tmpDir
   ], {
     env: { ...process.env, KONOHA_DB_PATH: dbPath },
@@ -59,7 +59,7 @@ try {
 
   // Restore hitl_mode to enabled for workflow gate testing
   sdlc.setProjectSdlcConfig(tmpDir, { hitl_mode: 'enabled' }, dbPath);
-  const { runMcpWorkflow, saveWorkflowStatus } = require('../src/mcp/workflow');
+  const { runMcpWorkflow, saveWorkflowStatus } = require('../dist/src/mcp/workflow');
 
   // Workflow Gate 1 (Plan Approval) blocking in enabled mode
   console.log('  Testing Workflow Gate 1 (Plan Approval)...');
@@ -112,7 +112,7 @@ try {
 
   // Simulate Kage compiling refined plan and re-pausing at Gate 1
   fs.writeFileSync(path.join(taskDirGate1, 'plan.md'), '# Refined Plan\n- [anbu]: Build auth API with rate limiting\n', 'utf8');
-  { const stx = JSON.parse(fs.readFileSync(path.join(taskDirGate1, 'status.json'), 'utf8')); const { reportFromAgent } = require('../src/mcp/memory_project_context'); reportFromAgent('kage', 'Refined action plan written', 'completed', null, null, null, null, taskDirGate1, stx.current_dispatch.id, ['plan refined, exit 0']); }
+  { const stx = JSON.parse(fs.readFileSync(path.join(taskDirGate1, 'status.json'), 'utf8')); const { reportFromAgent } = require('../dist/src/mcp/memory_project_context'); reportFromAgent('kage', 'Refined action plan written', 'completed', null, null, null, null, taskDirGate1, stx.current_dispatch.id, ['plan refined, exit 0']); }
   const gate1RePrompt = JSON.parse(runMcpWorkflow(taskDirGate1));
   assert.strictEqual(gate1RePrompt.status, 'pending_plan_approval');
 
@@ -231,7 +231,7 @@ try {
 
   // Simulate Kage compiling updated plan
   fs.writeFileSync(path.join(taskDirAuto1, 'plan.md'), '# Refined Auto Plan\n- [anbu]: Build backend with validation\n', 'utf8');
-  { const stx = JSON.parse(fs.readFileSync(path.join(taskDirAuto1, 'status.json'), 'utf8')); const { reportFromAgent } = require('../src/mcp/memory_project_context'); reportFromAgent('kage', 'Refined action plan written', 'completed', null, null, null, null, taskDirAuto1, stx.current_dispatch.id, ['plan refined, exit 0']); }
+  { const stx = JSON.parse(fs.readFileSync(path.join(taskDirAuto1, 'status.json'), 'utf8')); const { reportFromAgent } = require('../dist/src/mcp/memory_project_context'); reportFromAgent('kage', 'Refined action plan written', 'completed', null, null, null, null, taskDirAuto1, stx.current_dispatch.id, ['plan refined, exit 0']); }
   const auto1RePrompt = JSON.parse(runMcpWorkflow(taskDirAuto1));
   assert.strictEqual(auto1RePrompt.status, 'pending_plan_approval', 'Must re-pause at Gate 1 after plan regeneration');
 
@@ -399,7 +399,7 @@ try {
 
   // Fast-Track Direct Request (Point 1.3: Dual-Track Execution Engine)
   console.log('  Testing Dual-Track Execution Engine (Fast-Track vs Full SDLC)...');
-  const { classifyExecutionTrack, routeByKeywordsWithPrompt } = require('../src/mcp/workflow');
+  const { classifyExecutionTrack, routeByKeywordsWithPrompt } = require('../dist/src/mcp/workflow');
 
   // 9a. Slash commands and targeted fixes classified as fast_track
   assert.strictEqual(classifyExecutionTrack('/anbu fix the auth endpoint'), 'fast_track');
@@ -476,7 +476,7 @@ try {
   saveWorkflowStatus(taskDirFailClose1, statusFc1);
   sdlc.createTask({ id: 'task_fail_close_1', description: statusFc1.prompt, status: 'in_progress', project_path: tmpDir });
 
-  const notifier = require('../src/telegram/notifier');
+  const notifier = require('../dist/src/telegram/notifier');
   const origSendInteractive = notifier.sendInteractiveApproval;
   try {
     // Simulate failing/unavailable transport throwing an error

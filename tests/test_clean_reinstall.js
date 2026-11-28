@@ -21,8 +21,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { cleanKonohaRuntimeDir, mirrorSkillsDirectory, syncCursorSkillsFromAgents } = require('../src/deploy_utils');
-const { SRC_DIR, HOME: KONOHA_HOME } = require('../bin/lib/paths');
+const { cleanKonohaRuntimeDir, mirrorSkillsDirectory, syncCursorSkillsFromAgents } = require('../dist/src/deploy_utils');
+const { SRC_DIR, HOME: KONOHA_HOME } = require('../dist/bin/lib/paths');
 
 function runTest() {
   console.log('\n--- Testing Clean Reinstallation & Runtime Directory Sanitization ---');
@@ -59,7 +59,7 @@ function runTest() {
 
     // Create a real SQLite database to verify vacuum / WAL truncation
     const dbPath = path.join(mockKonoha, 'konoha.db');
-    const Database = require('../src/sqlite_driver');
+    const Database = require('../dist/src/sqlite_driver');
     const db = new Database(dbPath);
     db.exec('CREATE TABLE test_data (id INTEGER PRIMARY KEY, note TEXT);');
     db.exec("INSERT INTO test_data (note) VALUES ('active-user-agent-data');");
@@ -181,7 +181,7 @@ function testPristineReinstallContract() {
     fs.writeFileSync(path.join(mockKonoha, 'server.js'), '// canonical server\n', 'utf8');
     fs.writeFileSync(path.join(mockKonoha, 'package.json'), '{"name":"konoha"}\n', 'utf8');
     fs.mkdirSync(path.join(mockKonoha, 'bin'), { recursive: true });
-    fs.writeFileSync(path.join(mockKonoha, 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');
+    fs.writeFileSync(path.join(mockKonoha, 'dist', 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');
 
     // Invoke skill mirror functions to assert they remain strict no-ops
     const mirrorRes = mirrorSkillsDirectory(path.join(SRC_DIR, 'templates', 'skills'), path.join(mockKonoha, 'skills_mirror'));

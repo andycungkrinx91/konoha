@@ -17,14 +17,14 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const contract = require('../src/agent_contract');
-const deploy = require('../src/agent_deployer');
-const cursorManager = require('../src/cursor_manager');
-const codexManager = require('../src/codex_manager');
-const ompManager = require('../src/omp_manager');
-const piManager = require('../src/pi_manager');
-const { getSkill } = require('../src/mcp/skills');
-const { getCanonicalAgentNames } = require('../src/canonical_agents');
+const contract = require('../dist/src/agent_contract');
+const deploy = require('../dist/src/agent_deployer');
+const cursorManager = require('../dist/src/cursor_manager');
+const codexManager = require('../dist/src/codex_manager');
+const ompManager = require('../dist/src/omp_manager');
+const piManager = require('../dist/src/pi_manager');
+const { getSkill } = require('../dist/src/mcp/skills');
+const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
 
 const ROOT = path.resolve(__dirname, '..');
 

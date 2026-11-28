@@ -27,7 +27,7 @@ const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-pi-contract-'));
 process.env.HOME = TEST_HOME;
 if (process.env.USERPROFILE) process.env.USERPROFILE = TEST_HOME;
 
-const piManager = require('../src/pi_manager');
+const piManager = require('../dist/src/pi_manager');
 
 let passed = 0;
 let failed = 0;

@@ -35,7 +35,7 @@ function assertCompositionExportsAndIdentity() {
   for (const [nsKey, modName] of pairs) {
     const appSubmod = require(path.join(MCP_APP_DIST, `${modName}.js`));
     const rootDistShim = require(path.join(ROOT, 'dist', `${modName}.js`));
-    const rootSrcShim = require(path.join(ROOT, 'src', `${modName}.js`));
+    const rootSrcShim = require(path.join(ROOT, 'dist', 'src', `${modName}.js`));
     assert.strictEqual(pkg[nsKey], appSubmod, `@konoha/mcp-server.${nsKey} must equal apps/mcp-server/dist/${modName}.js`);
     assert.strictEqual(rootDistShim, appSubmod, `dist/${modName}.js must strictly equal apps/mcp-server/dist/${modName}.js`);
     assert.strictEqual(rootSrcShim, appSubmod, `src/${modName}.js must strictly equal apps/mcp-server/dist/${modName}.js`);
@@ -93,7 +93,7 @@ function assertHostLoaderAndVscodeHook() {
 
     fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(deployRoot, 'package.json'));
     fs.copyFileSync(path.join(ROOT, 'apps', 'mcp-server', 'package.json'), path.join(deployRoot, 'apps', 'mcp-server', 'package.json'));
-    fs.copyFileSync(path.join(ROOT, 'dist', 'workspace_pkg.js'), path.join(deployRoot, 'dist', 'workspace_pkg.js'));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'src', 'workspace_pkg.js'), path.join(deployRoot, 'dist', 'workspace_pkg.js'));
     fs.copyFileSync(path.join(ROOT, 'src', 'bridge', 'vscode-mock.js'), path.join(deployRoot, 'src', 'bridge', 'vscode-mock.js'));
     fs.copyFileSync(path.join(ROOT, 'packages', 'adapters', 'dist', 'bridge', 'vscode-mock.js'), path.join(deployRoot, 'packages', 'adapters', 'dist', 'bridge', 'vscode-mock.js'));
 
@@ -112,7 +112,7 @@ function assertHostLoaderAndVscodeHook() {
     assert.strictEqual(probe.status, 0, `Deployed workspace_pkg probe failed: ${probe.stderr}`);
     assert.deepStrictEqual(JSON.parse(probe.stdout.trim()).launcher, fakeMarker);
 
-    const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg.js'));
+    const { loadWorkspacePackage } = require(path.join(ROOT, 'dist', 'src', 'workspace_pkg.js'));
     assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase6a', 'apps/nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);
   } finally {
     fs.rmSync(deployRoot, { recursive: true, force: true });

@@ -21,7 +21,7 @@ require('./helpers/isolate_db');
 const assert = require('assert');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { listToolSchemas } = require('../src/file_tools_router');
+const { listToolSchemas } = require('../dist/src/file_tools_router');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 

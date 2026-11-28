@@ -25,11 +25,11 @@ const {
   runAkatsukiFinalGate,
   auditErrorSuppression,
   scanSourceForHiddenErrors
-} = require('../src/workflow/akatsuki/workflows');
-const contract = require('../src/agent_contract');
-const { buildOmpWorkflowAddendum } = require('../src/omp_manager');
-const { buildPiWorkflowAddendum } = require('../src/pi_manager');
-const piMandate = require('../src/pi_workflow_mandate');
+} = require('../dist/src/workflow/akatsuki/workflows');
+const contract = require('../dist/src/agent_contract');
+const { buildOmpWorkflowAddendum } = require('../dist/src/omp_manager');
+const { buildPiWorkflowAddendum } = require('../dist/src/pi_manager');
+const piMandate = require('../dist/src/pi_workflow_mandate');
 
 console.log('Running test_zero_hidden_errors_policy.js...\n');
 

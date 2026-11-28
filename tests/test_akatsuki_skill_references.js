@@ -11,7 +11,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { CURATED_TOOL_REGISTRY } = require('../src/workflow/akatsuki/tool_profiles');
+const { CURATED_TOOL_REGISTRY } = require('../dist/src/workflow/akatsuki/tool_profiles');
 
 console.log('Running test_akatsuki_skill_references.js...');
 

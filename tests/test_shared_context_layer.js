@@ -17,10 +17,10 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const sc = require(path.join(ROOT, 'src', 'mcp', 'shared_context'));
-const { reportFromAgent, getProjectContext, queryProjectMemory } = require(path.join(ROOT, 'src', 'mcp', 'memory_project_context'));
-const { runMcpAgent } = require(path.join(ROOT, 'src', 'mcp', 'memory_subagent_runner'));
-const { saveWorkflowStatus, getResolvedTaskDir } = require(path.join(ROOT, 'src', 'mcp', 'workflow_common'));
+const sc = require(path.join(ROOT, 'dist', 'src', 'mcp', 'shared_context'));
+const { reportFromAgent, getProjectContext, queryProjectMemory } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'memory_project_context'));
+const { runMcpAgent } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'memory_subagent_runner'));
+const { saveWorkflowStatus, getResolvedTaskDir } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_common'));
 
 console.log('Running test_shared_context_layer.js...');
 

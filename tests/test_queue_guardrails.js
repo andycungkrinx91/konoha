@@ -4,8 +4,8 @@ require('./helpers/isolate_db');
 'use strict';
 
 const assert = require('assert');
-const worker = require('../src/queue/worker');
-const { checkCommandGuardrails } = require('../src/guardrails');
+const worker = require('../dist/src/queue/worker');
+const { checkCommandGuardrails } = require('../dist/src/guardrails');
 
 function run() {
   // Verify DANGEROUS_PATTERNS includes new 2.2.1 patterns

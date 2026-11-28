@@ -3,7 +3,7 @@ const assert = require('assert');
 const path = require('path');
 const { spawn } = require('child_process');
 
-const serverPath = path.join(__dirname, '..', 'src', 'file_tools_mcp.js');
+const serverPath = path.join(__dirname, '..', 'dist', 'src', 'file_tools_mcp.js');
 const child = spawn(process.execPath, [serverPath], { stdio: ['pipe', 'pipe', 'pipe'] });
 let stdout = '';
 let stderr = '';

@@ -10,7 +10,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const server = require('../src/server');
+const server = require('../dist/src/server');
 
 const _origReport = server.reportFromAgent;
 server.reportFromAgent = function(agent, summary, status, fc, fm, l, iss, taskDir, did, val) {
@@ -124,7 +124,7 @@ async function run() {
     const approved = JSON.parse(server.runMcpWorkflow(root3, { choice: '1. Compact and approve' }));
     assert.strictEqual(approved.phase, 'done');
     assert.ok(fs.existsSync(path.join(root3, 'contract.jsonl')));
-    const recs3 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root3);
+    const recs3 = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root3);
     assert.ok(recs3.some((r) => r.record_type === 'final_report'), 'contract.jsonl must record final_report');
     const delivered = JSON.parse(server.runMcpWorkflow(root3));
     assert.strictEqual(delivered.phase, 'done');
@@ -237,7 +237,7 @@ async function run() {
     const doneState = JSON.parse(server.runMcpWorkflow(root6, { choice: '1. Compact and approve' }));
     assert.strictEqual(doneState.phase, 'done');
     assert.ok(fs.existsSync(path.join(root6, 'contract.jsonl')));
-    const recs6 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root6);
+    const recs6 = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root6);
     assert.ok(recs6.some((r) => r.record_type === 'final_report'), 'contract.jsonl must record final_report');
     console.log('✓ Anbu pentest dev local workflow approval passed');
   } finally {
@@ -249,7 +249,7 @@ async function run() {
   const root7 = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_'));
   server.WORKSPACE_ROOT = root7;
   try {
-    const workflow = require('../src/mcp/workflow');
+    const workflow = require('../dist/src/mcp/workflow');
     assert.ok(Array.isArray(workflow.WORKFLOW_PHASES), 'WORKFLOW_PHASES must be exported as an array');
     assert.deepStrictEqual(
       workflow.WORKFLOW_PHASES,
@@ -329,7 +329,7 @@ async function run() {
 
     // Verify final report generated in contract.jsonl and history recorded synthesize phase
     assert.ok(fs.existsSync(path.join(root7, 'contract.jsonl')));
-    const recs7 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root7);
+    const recs7 = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(root7);
     assert.ok(recs7.some((r) => r.record_type === 'final_report'), 'contract.jsonl must record final_report');
     const finalStatus = JSON.parse(fs.readFileSync(path.join(root7, 'status.json'), 'utf8'));
     assert.strictEqual(finalStatus.phase, 'done');
@@ -381,7 +381,7 @@ async function run() {
   const origHitlMode = process.env.KONOHA_HITL_MODE;
   process.env.KONOHA_HITL_MODE = 'enabled';
   try {
-    const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+    const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
     const taskId = path.basename(root8);
     seedPrompt(root8, 'Feature with HITL gates');
     const r1 = JSON.parse(server.runMcpWorkflow(root8));

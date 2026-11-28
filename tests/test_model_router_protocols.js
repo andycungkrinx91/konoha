@@ -2,7 +2,7 @@
 
 const assert = require('assert');
 const http = require('http');
-const { sendChatMessage } = require('../src/mcp/three_asset/model_router');
+const { sendChatMessage } = require('../dist/src/mcp/three_asset/model_router');
 
 function assertRegisteredWithRunner() {
   const pkg = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, '..', 'package.json'), 'utf8'));

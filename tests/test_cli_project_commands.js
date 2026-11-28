@@ -12,7 +12,7 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const CLI_JS = path.join(REPO_ROOT, 'bin', 'cli.js');
+const CLI_JS = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
 
 function stripAnsi(text) {
   return text.replace(/\x1b\[[0-9;]*[mGKF]/g, '');
@@ -89,8 +89,8 @@ async function run() {
   process.env.USERPROFILE = testHome;
   process.env.KONOHA_DB_PATH = testDbPath;
 
-  const personaMemory = require('../src/persona_memory');
-  const db = require('../src/db');
+  const personaMemory = require('../dist/src/persona_memory');
+  const db = require('../dist/src/db');
   personaMemory.DB_PATH = testDbPath;
   db.DB_PATH = testDbPath;
   const conn = db.getConnection(testDbPath);
@@ -130,12 +130,12 @@ async function run() {
     assert.ok(!fs.existsSync(dockerignorePath), '.dockerignore must NOT be created in consumer project');
 
     // Assert external konoha fixture repo deploy is skipped per global-only config
-    const agentManager = require('../src/agent_manager');
+    const agentManager = require('../dist/src/agent_manager');
     const konohaFixtureDir = path.join(tmpDir, 'konoha-fixture-repo');
     fs.mkdirSync(path.join(konohaFixtureDir, 'bin'), { recursive: true });
     fs.mkdirSync(path.join(konohaFixtureDir, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(konohaFixtureDir, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.4' }), 'utf8');
-    fs.writeFileSync(path.join(konohaFixtureDir, 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');
+    fs.writeFileSync(path.join(konohaFixtureDir, 'dist', 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');
     fs.writeFileSync(path.join(konohaFixtureDir, 'scripts', 'lint.js'), 'console.log("ok");\n', 'utf8');
     const fixtureDeploy = agentManager.deployProjectWorkspace(konohaFixtureDir, { silent: true, home: testHome });
     assert.strictEqual(fixtureDeploy.ok, true, 'deployProjectWorkspace should succeed');
@@ -196,8 +196,8 @@ async function run() {
     else delete process.env.KONOHA_DB_PATH;
     activeTestDbPath = null;
     activeTestHome = null;
-    const personaMemory = require('../src/persona_memory');
-    const db = require('../src/db');
+    const personaMemory = require('../dist/src/persona_memory');
+    const db = require('../dist/src/db');
     personaMemory.DB_PATH = null;
     db.DB_PATH = null;
     try {

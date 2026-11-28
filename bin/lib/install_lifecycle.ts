@@ -93,7 +93,7 @@ function runTransactionalDatabaseMigration(options: InstallLifecycleOptions = {}
       ok: true,
       schemaVersion,
       expectedSchemaVersion: CURRENT_SCHEMA_VERSION,
-      appVersion: require('../../package.json').version,
+      appVersion: require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version,
       dbPath: targetDbPath || db.DB_PATH
     };
   } catch (err) {

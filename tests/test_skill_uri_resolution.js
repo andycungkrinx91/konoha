@@ -17,8 +17,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const deployUtils = require('../src/deploy_utils');
-const skillsCommon = require('../src/mcp/skills_common');
+const deployUtils = require('../dist/src/deploy_utils');
+const skillsCommon = require('../dist/src/mcp/skills_common');
 
 let failures = 0;
 function check(label, fn) {

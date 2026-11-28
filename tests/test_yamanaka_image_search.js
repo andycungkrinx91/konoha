@@ -16,9 +16,9 @@ const {
   normalizeSources,
   formatReferenceContext,
   MAX_RESULTS
-} = require('../src/workflow/yamanaka/image_search_stage');
+} = require('../dist/src/workflow/yamanaka/image_search_stage');
 
-function stage() { return require('../src/workflow/yamanaka/image_search_stage'); }
+function stage() { return require('../dist/src/workflow/yamanaka/image_search_stage'); }
 
 let passed = 0;
 let failed = 0;
@@ -35,8 +35,8 @@ async function test(name, fn) {
 }
 
 function installSearchMock(runner) {
-  const searchPath = require.resolve('../src/image_search');
-  const stagePath = require.resolve('../src/workflow/yamanaka/image_search_stage');
+  const searchPath = require.resolve('../dist/src/image_search');
+  const stagePath = require.resolve('../dist/src/workflow/yamanaka/image_search_stage');
   const prevSearch = require.cache[searchPath];
   const prevStage = require.cache[stagePath];
   require.cache[searchPath] = { id: searchPath, filename: searchPath, loaded: true, exports: { runImageSearch: runner } };
@@ -104,7 +104,7 @@ async function run() {
       { title: 'Rice cooker reference', image_url: 'https://a.example/rice.jpg', thumbnail_url: 'https://a.example/rice_t.jpg', source_page: 'https://a.example/rice', source: 'DuckDuckGo Images' }
     ]);
     const calls = [];
-    const dbSchemaPath = require.resolve('../src/mcp/three_asset/db_3d_schema');
+    const dbSchemaPath = require.resolve('../dist/src/mcp/three_asset/db_3d_schema');
     const previousSchema = require.cache[dbSchemaPath];
     require.cache[dbSchemaPath] = {
       id: dbSchemaPath,
@@ -161,12 +161,12 @@ async function run() {
 
   await test('the workflow graph wires image_search after init, with no chunin node', () => {
     const fs = require('fs');
-    const graph = fs.readFileSync(require.resolve('../src/workflow/yamanaka/graph').replace(/\.js$/, '.ts'), 'utf8');
-    const routing = fs.readFileSync(require.resolve('../src/workflow/yamanaka/routing').replace(/\.js$/, '.ts'), 'utf8');
+    const graph = fs.readFileSync(require.resolve('../dist/src/workflow/yamanaka/graph').replace(/\.js$/, '.ts'), 'utf8');
+    const routing = fs.readFileSync(require.resolve('../dist/src/workflow/yamanaka/routing').replace(/\.js$/, '.ts'), 'utf8');
     assert.ok(graph.includes(".addNode('image_search', nodeImageSearch"), 'image_search node must be registered');
     assert.ok(!graph.includes('chunin_search'), 'the chunin node must be removed from the workflow');
     assert.ok(graph.includes(".addEdge('image_search', 'asset_references')"), 'the node must run before asset references');
-    assert.strictEqual(require('../src/workflow/yamanaka/routing').routeAfterInit({ refineMode: false }), 'image_search');
+    assert.strictEqual(require('../dist/src/workflow/yamanaka/routing').routeAfterInit({ refineMode: false }), 'image_search');
     assert.ok(!/chunin/i.test(routing), 'routing must not reference chunin');
   });
 

@@ -10,7 +10,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const server = require('../src/server');
+const server = require('../dist/src/server');
 
 function setupTask(taskRoot, name, promptText = null) {
   const d = path.join(taskRoot, name);
@@ -239,7 +239,7 @@ async function run() {
     assert.strictEqual(resT11.phase, 'done');
     assert.ok(resT11.final_report_path);
     assert.ok(fs.existsSync(path.join(taskT11, 'contract.jsonl')));
-    const recsT11 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(taskT11);
+    const recsT11 = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(taskT11);
     const finalRepT11 = recsT11.find((r) => r.record_type === 'final_report');
     const reportT11 = String((finalRepT11 && (finalRepT11.content || finalRepT11.report)) || '');
     assert.ok(reportT11.includes('Build feature X'));

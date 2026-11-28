@@ -5,8 +5,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const vector_search = require('../src/vector_search');
+const db = require('../dist/src/db');
+const vector_search = require('../dist/src/vector_search');
 
 async function testRrfDeterministicOrdering() {
   const list1 = ['item-a', 'item-b', 'item-c'];

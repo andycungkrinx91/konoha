@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
-const HOOK = path.join(__dirname, '..', 'src', 'prompt_hook.js');
+const HOOK = path.join(__dirname, '..', 'dist', 'src', 'prompt_hook.js');
 
 function runHook(context) {
   const stdin = JSON.stringify(context);

@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
-const { check3DToolchain, record3DChecks } = require('../src/doctor_3d');
+const { check3DToolchain, record3DChecks } = require('../dist/src/doctor_3d');
 
 console.log('Running test_doctor_3d_isolation...');
 
@@ -36,7 +36,7 @@ const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_doc3d_'));
 const fakeOutputDir = path.join(tmpHome, 'nonexistent_3d_dir');
 
 // Mock storage_manager to return non-existent dir
-const storageManager = require('../src/mcp/three_asset/storage_manager');
+const storageManager = require('../dist/src/mcp/three_asset/storage_manager');
 const origGetOutputRoot = storageManager.getOutputRoot;
 storageManager.getOutputRoot = () => fakeOutputDir;
 

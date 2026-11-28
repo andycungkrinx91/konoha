@@ -19,7 +19,7 @@ const {
   readBuildVersion,
   _syncWebBuildOutput,
   shouldBuildWebUiOnDemand
-} = require('../bin/lib/runtime_install');
+} = require('../dist/bin/lib/runtime_install');
 
 const VERSION = '2.2.23';
 const tempDirs = [];

@@ -6,7 +6,7 @@
  * the Node event loop and return valid structured payloads with cache reset.
  */
 const assert = require('node:assert');
-const gpuMod = require('../src/gpu_telemetry');
+const gpuMod = require('../dist/src/gpu_telemetry');
 
 async function main() {
   gpuMod.resetGpuTelemetryCache();

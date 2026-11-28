@@ -7,12 +7,12 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const db = require('../src/db');
-const server = require('../src/server');
-const migrate = require('../src/migrate');
-const db_agents = require('../src/db_agents');
-const db_bridges = require('../src/db_bridges');
-const persona_memory = require('../src/persona_memory');
+const db = require('../dist/src/db');
+const server = require('../dist/src/server');
+const migrate = require('../dist/src/migrate');
+const db_agents = require('../dist/src/db_agents');
+const db_bridges = require('../dist/src/db_bridges');
+const persona_memory = require('../dist/src/persona_memory');
 
 function testCanonicalDbPathOwnership() {
   assert.strictEqual(typeof db.DB_PATH, 'string');
@@ -79,7 +79,7 @@ function testDbStatsStandaloneUsesCanonicalSchema() {
     `).run('test-skill', 'test-skill', 'skill', 'test', 'content', 'path', 100, 10);
     conn.close();
 
-    const statsScript = path.join(__dirname, '..', 'src', 'db_stats.js');
+    const statsScript = path.join(__dirname, '..', 'dist', 'src', 'db_stats.js');
     const res = spawnSync(process.execPath, [statsScript, testDb], { encoding: 'utf-8', timeout: 5000 });
     assert.strictEqual(res.status, 0, `db_stats.js failed: ${res.stderr}`);
     const data = JSON.parse(res.stdout.trim());

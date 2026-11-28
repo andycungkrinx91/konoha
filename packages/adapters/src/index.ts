@@ -89,13 +89,13 @@ export const ADAPTER_DESCRIPTORS: Readonly<Record<AdapterId, AdapterDescriptor>>
   mcp: {
     id: 'mcp',
     layer: ADAPTERS_LAYER,
-    entryPath: 'src/file_tools_mcp.js',
+    entryPath: 'dist/src/file_tools_mcp.js',
     backingModules: [
-      'src/file_tools_mcp.js',
-      'src/server.js',
-      'src/mcp/protocol.js',
-      'src/mcp/manifest.js',
-      'src/mcp/tool_dispatch.js'
+      'dist/src/file_tools_mcp.js',
+      'dist/src/server.js',
+      'dist/src/mcp/protocol.js',
+      'dist/src/mcp/manifest.js',
+      'dist/src/mcp/tool_dispatch.js'
     ],
     transport: 'stdio-jsonrpc',
     summary: 'Stdio JSON-RPC MCP transport, request scheduler, and 58-tool manifest dispatch.'
@@ -103,11 +103,11 @@ export const ADAPTER_DESCRIPTORS: Readonly<Record<AdapterId, AdapterDescriptor>>
   http: {
     id: 'http',
     layer: ADAPTERS_LAYER,
-    entryPath: 'src/web_server.js',
+    entryPath: 'dist/src/web_server.js',
     backingModules: [
-      'src/web_server.js',
-      'src/web/activity_sse_watcher.js',
-      'src/web/controllers/activity_controller.js'
+      'dist/src/web_server.js',
+      'dist/src/web/activity_sse_watcher.js',
+      'dist/src/web/controllers/activity_controller.js'
     ],
     transport: 'http-sse',
     summary: 'Native TypeScript HTTP/SSE Web UI server, CSRF/auth endpoints, and live telemetry stream.'
@@ -115,28 +115,28 @@ export const ADAPTER_DESCRIPTORS: Readonly<Record<AdapterId, AdapterDescriptor>>
   bridge: {
     id: 'bridge',
     layer: ADAPTERS_LAYER,
-    entryPath: 'src/bridge/server.js',
-    backingModules: ['src/bridge/server.js', 'src/bridge/gateway.js', 'src/bridge/gateway_router.js'],
+    entryPath: 'dist/src/bridge/server.js',
+    backingModules: ['dist/src/bridge/server.js', 'dist/src/bridge/gateway.js', 'dist/src/bridge/gateway_router.js'],
     transport: 'http-proxy',
     summary: 'Localhost OpenAI/Anthropic/Gemini LLM bridge HTTP server and gateway.'
   },
   telegram: {
     id: 'telegram',
     layer: ADAPTERS_LAYER,
-    entryPath: 'src/telegram/poller.js',
-    backingModules: ['src/telegram/poller.js', 'src/telegram/notifier.js', 'src/telegram/config.js'],
+    entryPath: 'dist/src/telegram/poller.js',
+    backingModules: ['dist/src/telegram/poller.js', 'dist/src/telegram/notifier.js', 'dist/src/telegram/config.js'],
     transport: 'telegram-long-poll',
     summary: 'Two-way Telegram bot long-poller, HITL gate approval actions, and session commands.'
   },
   mcp_clients: {
     id: 'mcp_clients',
     layer: ADAPTERS_LAYER,
-    entryPath: 'src/mcp_clients_manager.js',
+    entryPath: 'dist/src/mcp_clients_manager.js',
     backingModules: [
-      'src/mcp_clients_manager.js',
-      'src/mcp_clients/common.js',
-      'src/mcp_clients/claude_code.js',
-      'src/mcp_clients/command_code.js'
+      'dist/src/mcp_clients_manager.js',
+      'dist/src/mcp_clients/common.js',
+      'dist/src/mcp_clients/claude_code.js',
+      'dist/src/mcp_clients/command_code.js'
     ],
     transport: 'client-config-sync',
     summary: 'Client harness configuration adapters for Claude Code, Command Code, Cursor, Codex, and peers.'

@@ -10,7 +10,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { detectStack } = require('../src/mcp/stack_detector');
+const { detectStack } = require('../dist/src/mcp/stack_detector');
 
 console.log('Running test_stack_detector.js tests...');
 

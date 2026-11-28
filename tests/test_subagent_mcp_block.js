@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 require('./helpers/isolate_db');
-const server = require('../src/server');
+const server = require('../dist/src/server');
 
 const SUBAGENTS = ['genin', 'chunin', 'kage', 'jonin', 'anbu', 'tokubetsu-jonin'];
 

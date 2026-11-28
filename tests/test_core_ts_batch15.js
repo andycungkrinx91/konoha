@@ -41,7 +41,7 @@ function runBatch15Tests() {
   const prevTmp = process.env.KONOHA_TMP_ROOT;
   const prevWorkspace = process.env.KONOHA_WORKSPACE;
 
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const origDbPath = db.DB_PATH;
 
   try {
@@ -77,7 +77,7 @@ function runBatch15Tests() {
     assert.strictEqual(bootstrapRes.status, 0);
 
     // Workflow common guards & task parsing
-    const wc = require('../src/mcp/workflow_common');
+    const wc = require('../dist/src/mcp/workflow_common');
     assert.throws(() => wc.getResolvedTaskDir('../escape', tmpRoot), /escapes tasks root/);
     assert.throws(() => wc.getResolvedTaskDir('bad\0dir', tmpRoot), /null byte/);
     const parsedTasks = wc.workflowParseTasks('- [anbu]: Implement batch tests parallel_group:g1');
@@ -87,7 +87,7 @@ function runBatch15Tests() {
     assert.strictEqual(wc.isCleanValidation(['Fatal compiler error'], false), false);
 
     // SDLC manager persistence & fail-closed checks
-    const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
+    const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
     const created = sdlc.createTask({ description: 'Batch 15 task', project_path: tmpRoot }, testDbPath);
     assert.ok(created && created.id);
     const updated = sdlc.updateTask(created.id, { status: 'completed' }, testDbPath);
@@ -96,8 +96,8 @@ function runBatch15Tests() {
     assert.throws(() => sdlc.setProjectSdlcConfig('', {}, testDbPath), /Project path is required/);
 
     // Skills facade, traversal guard, and red-skill authorization boundary
-    const skills = require('../src/mcp/skills');
-    const skillsCommon = require('../src/mcp/skills_common');
+    const skills = require('../dist/src/mcp/skills');
+    const skillsCommon = require('../dist/src/mcp/skills_common');
     assert.strictEqual(skillsCommon.validateSkillPath('../secret').error, 'invalid_skill_path');
     assert.strictEqual(skillsCommon.normalizeLegacySkillName('deep-code-explorer/ref'), 'genin-skill/ref');
 
@@ -112,7 +112,7 @@ function runBatch15Tests() {
     assert.strictEqual(denied.code, 'SKILL_AUTHORIZATION_DENIED');
 
     // Anti-slop mocked engine + semantic detector
-    const antiSlop = require('../src/mcp/anti_slop');
+    const antiSlop = require('../dist/src/mcp/anti_slop');
     const badScan = antiSlop.executeAislopScan(tmpRoot, {
       mockOutput: JSON.stringify({ score: 85, diagnostics: [{ rule: 'test', severity: 'warning', message: 'warn' }] })
     });
@@ -123,7 +123,7 @@ function runBatch15Tests() {
     assert.strictEqual(audit.clean, false);
 
     // Asset reference docket validation (valid & invalid)
-    const assets = require('../src/workflow/yamanaka/asset_reference_stage');
+    const assets = require('../dist/src/workflow/yamanaka/asset_reference_stage');
     const valid = assets.validateAssetReference({
       role: 'mallard_ref',
       title: 'Mallard',

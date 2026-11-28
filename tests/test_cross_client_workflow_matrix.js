@@ -25,12 +25,12 @@ const QA_ROOT = path.join(os.tmpdir(), `konoha-qa-matrix-${Date.now()}`);
 fs.mkdirSync(QA_ROOT, { recursive: true });
 process.env.KONOHA_DB_PATH = path.join(os.tmpdir(), 'konoha-qa', 'skills.db');
 
-const agentManager = require('../src/agent_manager');
-const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
-const { reportFromAgent } = require('../src/mcp/memory_project_context');
-const { runMcpWorkflow } = require('../src/mcp/workflow_runner');
-const { resolveSpawnDescriptor } = require('../src/mcp/lazy_subagent');
-const { saveWorkflowStatus, loadWorkflowStatus } = require('../src/mcp/workflow_common');
+const agentManager = require('../dist/src/agent_manager');
+const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
+const { reportFromAgent } = require('../dist/src/mcp/memory_project_context');
+const { runMcpWorkflow } = require('../dist/src/mcp/workflow_runner');
+const { resolveSpawnDescriptor } = require('../dist/src/mcp/lazy_subagent');
+const { saveWorkflowStatus, loadWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 
 console.log('Running cross-client workflow enforcement test matrix...');
 console.log(`Isolated fixture root: ${QA_ROOT}`);
@@ -198,7 +198,7 @@ for (const client of CLIENTS) {
 
   // E. Direct MCP argument enforcement & bypass rejection
   // Queue an advisor steer for anbu and confirm direct MCP agent runner injects it automatically
-  const { enqueueAdvisorSteer } = require('../src/workflow/kage-reviewer/advisor_monitor');
+  const { enqueueAdvisorSteer } = require('../dist/src/workflow/kage-reviewer/advisor_monitor');
   enqueueAdvisorSteer({
     taskDir: sanninRes.task_dir,
     client,

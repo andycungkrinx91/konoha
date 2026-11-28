@@ -27,7 +27,7 @@ const {
   guardrailAuditPath,
   createHarnessInterceptor,
   ensureProjectKonohaGuardPlugin
-} = require('../src/project_konoha_mcp_guardrail');
+} = require('../dist/src/project_konoha_mcp_guardrail');
 
 function createTempKonohaFixture(prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -232,7 +232,7 @@ runTest('5. Plugin manifest, hooks.json, JS interceptors, and CLI runner work en
 });
 
 runTest('6. ensureProjectKonohaGuardPlugin skips user repos and supports copied nested plugin scripts', () => {
-  const { ensureProjectKonohaGuardPlugin } = require('../src/project_konoha_mcp_guardrail');
+  const { ensureProjectKonohaGuardPlugin } = require('../dist/src/project_konoha_mcp_guardrail');
 
   const userProject = fs.mkdtempSync(path.join(os.tmpdir(), 'external-guard-noop-'));
   try {
@@ -508,7 +508,7 @@ runTest('12. The CLI fails closed on --hitl without a TTY and records a risk onl
 });
 
 runTest('13. The interactive menu offers both resolutions, defaults to block on EOF, and refuses a short justification', async () => {
-  const { askHitlDecision } = require('../src/guardrail_hitl');
+  const { askHitlDecision } = require('../dist/src/guardrail_hitl');
   const { PassThrough } = require('stream');
   const store = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-guard-hitl-menu-'));
   const drive = (answers) => {
@@ -569,7 +569,7 @@ runTest('14. A piped payload still prompts: the menu reads the controlling termi
   // This drives the CLI under a real pty: payload on a file redirect, answers on
   // the terminal. Windows has no `script`, so the pty leg is skipped there and
   // the fail-closed leg still runs everywhere.
-  const { hasControllingTerminal } = require('../src/guardrail_hitl');
+  const { hasControllingTerminal } = require('../dist/src/guardrail_hitl');
   const { spawnSync } = require('child_process');
   assert.strictEqual(typeof hasControllingTerminal(), 'boolean', 'the terminal probe must always answer');
 

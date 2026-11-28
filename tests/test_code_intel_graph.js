@@ -21,11 +21,11 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'graph.db');
 
-const db = require('../src/db');
-const store = require('../src/code_intel/store');
-const tools = require('../src/code_intel/tools');
-require('../src/file_tools_router').setWorkspaceRoot(tmpRoot);
-const { IMPACT_MAX_DEPTH, IMPACT_MAX_NODES } = require('../src/code_intel/config');
+const db = require('../dist/src/db');
+const store = require('../dist/src/code_intel/store');
+const tools = require('../dist/src/code_intel/tools');
+require('../dist/src/file_tools_router').setWorkspaceRoot(tmpRoot);
+const { IMPACT_MAX_DEPTH, IMPACT_MAX_NODES } = require('../dist/src/code_intel/config');
 
 const _setupConn = db.getConnection();
 try {
@@ -162,8 +162,8 @@ function run() {
 }
 
 async function runAsyncCrossFileEdges() {
-  const { indexRepositoryAsync } = require('../src/code_intel/indexer');
-  const query = require('../src/code_intel/query');
+  const { indexRepositoryAsync } = require('../dist/src/code_intel/indexer');
+  const query = require('../dist/src/code_intel/query');
   const tsRepo = path.join(tmpRoot, 'ts_edges_repo');
   fs.mkdirSync(path.join(tsRepo, 'src', 'auth'), { recursive: true });
   fs.writeFileSync(

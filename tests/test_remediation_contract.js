@@ -15,10 +15,10 @@ const {
   REMEDIATION_INVARIANT,
   formatRemediationProtocol,
   assertRemediationOrder
-} = require('../src/mcp/remediation_contract');
-const { buildDisciplineContract } = require('../src/mcp/discipline_contract');
-const { runMcpAgent } = require('../src/mcp/memory_reporting');
-const { getCanonicalAgentNames } = require('../src/canonical_agents');
+} = require('../dist/src/mcp/remediation_contract');
+const { buildDisciplineContract } = require('../dist/src/mcp/discipline_contract');
+const { runMcpAgent } = require('../dist/src/mcp/memory_reporting');
+const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
 
 const PROMPT_CEILING_BYTES = 8000;
 

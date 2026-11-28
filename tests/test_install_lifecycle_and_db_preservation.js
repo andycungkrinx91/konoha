@@ -8,9 +8,9 @@ const assert = require('assert');
 const {
   runFullInstallationLifecycle,
   runTransactionalDatabaseMigration
-} = require('../bin/lib/install_lifecycle');
-const { collectUpgradeChoices } = require('../bin/lib/upgrade_prompts');
-const { syncTemplateSkills } = require('../bin/lib/runtime_lifecycle');
+} = require('../dist/bin/lib/install_lifecycle');
+const { collectUpgradeChoices } = require('../dist/bin/lib/upgrade_prompts');
+const { syncTemplateSkills } = require('../dist/bin/lib/runtime_lifecycle');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-lifecycle-'));

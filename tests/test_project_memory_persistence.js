@@ -10,8 +10,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const personaMemory = require('../src/persona_memory');
-const db = require('../src/db');
+const personaMemory = require('../dist/src/persona_memory');
+const db = require('../dist/src/db');
 
 async function run() {
   console.log('Running test_project_memory_persistence tests...');

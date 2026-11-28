@@ -50,9 +50,9 @@ export function loadBinLib<T = Record<string, unknown>>(moduleName: unknown): T 
   const cleanName = String(moduleName || '').replace(/^\/+/, '');
   const root = resolveKernelRepoRoot(__dirname);
   const candidates: string[] = [
+    path.join(root, 'dist', 'bin', 'lib', cleanName),
     ...BIN_LIB_PREFIXES.map((prefix) => `${prefix}${cleanName}`),
     path.join(root, 'bin', 'lib', cleanName),
-    path.join(root, 'dist', 'bin', 'lib', cleanName),
     path.join(root, cleanName)
   ];
   const tried: string[] = [];

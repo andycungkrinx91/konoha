@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 
-const routerPath = path.join(__dirname, '..', 'src', 'file_tools_router.js');
+const routerPath = path.join(__dirname, '..', 'dist', 'src', 'file_tools_router.js');
 const router = require(routerPath);
 
 console.log('Testing IDE Directory Guard & Windows Workspace Isolation...');

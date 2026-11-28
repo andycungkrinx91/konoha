@@ -21,9 +21,9 @@ fs.mkdirSync(QA_ROOT, { recursive: true });
 const testDbPath = path.join(QA_ROOT, 'test_skills.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const { getSkill, findSkill, listSkills } = require('../src/mcp/skills');
-const { getDb } = require('../src/db');
-const { setupSchema } = require('../src/db_schema');
+const { getSkill, findSkill, listSkills } = require('../dist/src/mcp/skills');
+const { getDb } = require('../dist/src/db');
+const { setupSchema } = require('../dist/src/db_schema');
 
 console.log('Running test_skill_retrieval_precedence.js...');
 console.log(`Isolated QA Root: ${QA_ROOT}`);
@@ -66,7 +66,7 @@ const mockSkillMd = path.join(mockMirrorDir, 'SKILL.md');
 fs.writeFileSync(mockSkillMd, '# Mock Mirror Skill\n\nRetrieved from offline filesystem mirror fallback.\n', 'utf8');
 
 // Set workspace root to mock project
-const { setWorkspaceRoot } = require('../src/mcp/runtime_state');
+const { setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
 setWorkspaceRoot(mockProjDir);
 
 // Request skill that only exists in filesystem mirror

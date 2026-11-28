@@ -16,10 +16,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { ensureHeadlessShim } = require('../src/mcp/three_asset/headless_shim');
-const { generate3DAsset } = require('../src/mcp/three_asset/index');
-const { validateGlbHeader } = require('../src/mcp/three_asset/exporter');
-const { loadThree } = require('../src/mcp/three_asset/dep_loader');
+const { ensureHeadlessShim } = require('../dist/src/mcp/three_asset/headless_shim');
+const { generate3DAsset } = require('../dist/src/mcp/three_asset/index');
+const { validateGlbHeader } = require('../dist/src/mcp/three_asset/exporter');
+const { loadThree } = require('../dist/src/mcp/three_asset/dep_loader');
 
 const TMP_OUTPUT_DIR = path.join(os.tmpdir(), `konoha-viewport-test-${Date.now()}`);
 fs.mkdirSync(TMP_OUTPUT_DIR, { recursive: true });

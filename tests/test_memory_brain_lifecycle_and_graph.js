@@ -6,8 +6,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const personaMemory = require('../src/persona_memory');
+const db = require('../dist/src/db');
+const personaMemory = require('../dist/src/persona_memory');
 
 function run() {
   console.log('Running test_memory_brain_lifecycle_and_graph...');

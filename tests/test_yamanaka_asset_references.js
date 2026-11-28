@@ -18,7 +18,7 @@ const {
   nodeAssetReferences,
   normalizeLicense,
   validateAssetReference
-} = require('../src/workflow/yamanaka/asset_reference_stage');
+} = require('../dist/src/workflow/yamanaka/asset_reference_stage');
 
 const DOCKET_PATH = path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'references', 'duck-art-docket.json');
 

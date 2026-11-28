@@ -97,7 +97,7 @@ check('every langgraph node module is present in the repo', () => {
 });
 
 check('resolveWebBuildSource signals null when every candidate is stale', () => {
-  const { resolveWebBuildSource } = require(path.join(ROOT, 'bin', 'lib', 'runtime_install.js'));
+  const { resolveWebBuildSource } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_install.js'));
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_webbuild_'));
   try {
     const buildDir = path.join(tmp, 'apps', 'web', 'build');

@@ -8,7 +8,7 @@
  */
 
 const assert = require('assert');
-const { CLIENT_SPAWN, buildSpawnDirective, buildParallelSpawnDirective } = require('../src/mcp/lazy_subagent');
+const { CLIENT_SPAWN, buildSpawnDirective, buildParallelSpawnDirective } = require('../dist/src/mcp/lazy_subagent');
 
 const TASK = 'Fix the auth middleware: token expiry check uses < not <=, and keep the quoted case.';
 const QUOTED_TASK = 'Keep the "quoted" case and a\nnewline intact.';

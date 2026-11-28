@@ -27,13 +27,13 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'test.db');
 
-const db = require('../src/db');
+const db = require('../dist/src/db');
 const conn = db.getConnection();
 db.setupSchema(conn);
 
-const migrate = require('../src/migrate');
-const skillsModule = require('../src/mcp/skills');
-const cyberPack = require('../src/cyber_pack');
+const migrate = require('../dist/src/migrate');
+const skillsModule = require('../dist/src/mcp/skills');
+const cyberPack = require('../dist/src/cyber_pack');
 
 function cyberRows(skillName) {
   return conn.prepare(

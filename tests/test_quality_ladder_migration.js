@@ -6,8 +6,8 @@ const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const { safeIdent, QUALITY_LADDER_TABLES, applyQualityLadderMigration } = require('../src/mcp/three_asset/db_3d_schema');
-const Database = require('../src/sqlite_driver');
+const { safeIdent, QUALITY_LADDER_TABLES, applyQualityLadderMigration } = require('../dist/src/mcp/three_asset/db_3d_schema');
+const Database = require('../dist/src/sqlite_driver');
 
 let passed = 0;
 function check(label, fn) {

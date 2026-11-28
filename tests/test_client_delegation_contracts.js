@@ -14,10 +14,10 @@ require('./helpers/isolate_db');
  */
 
 const assert = require('assert');
-const { SUPPORTED_CLIENTS } = require('../src/agent_manager');
-const { getCanonicalAgentNames } = require('../src/canonical_agents');
-const { buildDisciplineContract } = require('../src/mcp/discipline_contract');
-const { buildDefineSubagentArgs } = require('../src/antigravity_agents');
+const { SUPPORTED_CLIENTS } = require('../dist/src/agent_manager');
+const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
+const { buildDisciplineContract } = require('../dist/src/mcp/discipline_contract');
+const { buildDefineSubagentArgs } = require('../dist/src/antigravity_agents');
 
 let passed = 0;
 let failed = 0;
@@ -85,8 +85,8 @@ console.log('antigravity deployment');
 test('deployed Antigravity agent.json grants spawning to the router only', () => {
   const os = require('os');
   const path = require('path');
-  const { buildAgentJson } = require('../src/antigravity_agents');
-  const { loadAgents } = require('../src/agent_manager');
+  const { buildAgentJson } = require('../dist/src/antigravity_agents');
+  const { loadAgents } = require('../dist/src/agent_manager');
   const agents = loadAgents();
   const enabled = agents
     .map((a) => [a.name, buildAgentJson(a).config.customAgent.enable_subagent_tools])
@@ -96,7 +96,7 @@ test('deployed Antigravity agent.json grants spawning to the router only', () =>
 });
 
 test('deployed agents carry the canonical roster', () => {
-  const { loadAgents } = require('../src/agent_manager');
+  const { loadAgents } = require('../dist/src/agent_manager');
   const names = loadAgents().map((a) => a.name).sort();
   assert.deepStrictEqual(names, [...canonical].sort());
 });

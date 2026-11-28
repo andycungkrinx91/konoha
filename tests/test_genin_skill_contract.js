@@ -10,8 +10,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
-const db = require('../src/db');
-const migrate = require('../src/migrate');
+const db = require('../dist/src/db');
+const migrate = require('../dist/src/migrate');
 
 const ROOT = path.resolve(__dirname, '..');
 

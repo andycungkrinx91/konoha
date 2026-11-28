@@ -10,8 +10,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const personaMemory = require('../src/persona_memory');
-const db = require('../src/db');
+const personaMemory = require('../dist/src/persona_memory');
+const db = require('../dist/src/db');
 
 function run() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-persona-cats-'));
@@ -92,7 +92,7 @@ function run() {
     }
 
     // Verify report_from_agent classifies and persists all four buckets accurately.
-    const { reportFromAgent } = require('../src/mcp/memory_project_context');
+    const { reportFromAgent } = require('../dist/src/mcp/memory_project_context');
     const reportRes = JSON.parse(reportFromAgent({
       agent_name: 'anbu',
       status: 'completed',

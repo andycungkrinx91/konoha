@@ -6,7 +6,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const root = path.resolve(__dirname, '..');
-const antigravity = require('../src/antigravity_manager');
+const antigravity = require('../dist/src/antigravity_manager');
 
 const absentHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-no-ag-'));
 try {
@@ -84,7 +84,7 @@ try {
   fs.rmSync(tempHome, { recursive: true, force: true });
 }
 
-const cliSource = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8') +
+const cliSource = fs.readFileSync(path.join(root, 'dist', 'bin', 'cli.js'), 'utf8') +
   fs.readFileSync(path.join(root, 'bin', 'lib', 'extension.js'), 'utf8');
 assert.doesNotMatch(cliSource, /autoInstallKonohaBridgeExtension/);
 assert.doesNotMatch(cliSource, /andycungkrinx91\.konoha-bridge/);

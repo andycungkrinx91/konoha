@@ -6,9 +6,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 require('./helpers/isolate_db');
-const db = require('../src/db');
-const server = require('../src/server');
-const personaMemory = require('../src/persona_memory');
+const db = require('../dist/src/db');
+const server = require('../dist/src/server');
+const personaMemory = require('../dist/src/persona_memory');
 
 async function run() {
   console.log('Running test_taste_skill_jonin tests...');

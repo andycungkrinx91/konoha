@@ -159,7 +159,7 @@ check('the module that broke the server is present and required through the guar
 
 check('the guarded loader still loads when aislop_config is missing', () => {
   const optionalPath = path.join(SRC, 'aislop_config_optional.js');
-  const optionalDistPath = path.join(ROOT, 'dist', 'aislop_config_optional.js');
+  const optionalDistPath = path.join(ROOT, 'dist', 'src', 'aislop_config_optional.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === './aislop_config' || request.endsWith('aislop_config')) {

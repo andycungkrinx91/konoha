@@ -20,9 +20,9 @@ const {
   loadOwnershipManifest,
   restoreFromBackupSnapshot,
   getBackupRoot
-} = require('../src/config_backup_manager');
-const { executePreInstallBackup } = require('../bin/lib/install_lifecycle');
-const { parseRequestedClients } = require('../bin/commands/init_clients');
+} = require('../dist/src/config_backup_manager');
+const { executePreInstallBackup } = require('../dist/bin/lib/install_lifecycle');
+const { parseRequestedClients } = require('../dist/bin/commands/init_clients');
 
 const {
   mergeJsonConfigAppendOnly,
@@ -31,7 +31,7 @@ const {
   mergeXmlConfigAppendOnly,
   mergePlainTextAppendOnly,
   removeKonohaOwnedEntries
-} = require('../src/config_merger');
+} = require('../dist/src/config_merger');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-backup-'));
@@ -350,8 +350,8 @@ function runTests() {
     fs.mkdirSync(path.dirname(userCustomAgentFile), { recursive: true });
     fs.writeFileSync(userCustomAgentFile, '# Custom User Agent\nDo not delete.\n', 'utf8');
 
-    const { ensureClaudeCodeSetup } = require('../src/mcp_clients/claude_code');
-    const { ensurePiSetup } = require('../src/pi_manager');
+    const { ensureClaudeCodeSetup } = require('../dist/src/mcp_clients/claude_code');
+    const { ensurePiSetup } = require('../dist/src/pi_manager');
     ensureClaudeCodeSetup({ home: homeDir, konohaHome: process.env.KONOHA_HOME, silent: true, force: true });
     ensureClaudeCodeSetup({ home: homeDir, konohaHome: process.env.KONOHA_HOME, silent: true, force: true });
     ensurePiSetup({ home: homeDir, konohaHome: process.env.KONOHA_HOME, silent: true, force: true });

@@ -6,10 +6,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const Database = require('../src/sqlite_driver');
-const db = require('../src/db');
-const personaMemory = require('../src/persona_memory');
-const { computeProjectHash } = require('../src/persona_memory_projects');
+const Database = require('../dist/src/sqlite_driver');
+const db = require('../dist/src/db');
+const personaMemory = require('../dist/src/persona_memory');
+const { computeProjectHash } = require('../dist/src/persona_memory_projects');
 
 test('Batch 2: SQLite driver enforces foreign_keys = ON by default', (t) => {
   const memDb = new Database(':memory:');
@@ -183,7 +183,7 @@ test('Batch 2: rebuildAllFts rebuilds skills and persona memories FTS indexes', 
 });
 
 test('Batch 2: konoha data rebuild-fts CLI command executes successfully', (t) => {
-  const cliPath = path.resolve(__dirname, '../bin/cli.js');
+  const cliPath = path.resolve(__dirname, '../dist/bin/cli.js');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-cli-fts-'));
   const testDbPath = path.join(tmpDir, 'test_cli_fts.db');
   try {

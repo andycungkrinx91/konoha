@@ -13,9 +13,9 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 
-const doctor = require('../src/doctor');
-const { SUPPORTED_CLIENTS } = require('../src/agent_manager');
-const doctor3d = require('../src/doctor_3d');
+const doctor = require('../dist/src/doctor');
+const { SUPPORTED_CLIENTS } = require('../dist/src/agent_manager');
+const doctor3d = require('../dist/src/doctor_3d');
 
 const report = doctor.getDiagnostics();
 const rows = Array.isArray(report) ? report : (report.checks || report.results || []);

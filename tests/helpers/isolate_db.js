@@ -26,14 +26,14 @@ if (!process.env.KONOHA_DB_PATH) {
 // tables; production DBs were initialized at install time).
 let dbPath = process.env.KONOHA_DB_PATH;
 try {
-  const db = require('../../src/db');
+  const db = require('../../dist/src/db');
   const conn = db.getConnection(null, false);
   db.setupSchema(conn);
 
   // Assert 100% schema parity against live production DB if present
   const prodPath = path.normalize(path.join(os.homedir(), '.konoha', 'konoha.db'));
   if (fs.existsSync(prodPath)) {
-    const Database = require('../../src/sqlite_driver');
+    const Database = require('../../dist/src/sqlite_driver');
     const prodConn = new Database(prodPath, { readonly: true });
     try {
       const prodTables = prodConn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '_sqliteai%' AND name NOT LIKE 'vector0_%' ORDER BY name").all().map(r => r.name);

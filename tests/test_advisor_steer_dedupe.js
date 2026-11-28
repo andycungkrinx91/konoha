@@ -16,8 +16,8 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 require(path.join(ROOT, 'tests', 'helpers', 'isolate_db'));
 
-const steering = require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'advisor_steering'));
-const monitor = require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'advisor_monitor'));
+const steering = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'advisor_steering'));
+const monitor = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'advisor_monitor'));
 
 const taskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'advisor-dedupe-'));
 

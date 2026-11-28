@@ -17,7 +17,7 @@ const testDbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-session-test-'))
 const testDbPath = path.join(testDbDir, 'konoha.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const dbModule = require('../src/db');
+const dbModule = require('../dist/src/db');
 const conn = dbModule.getConnection(testDbPath);
 dbModule.setupSchema(conn);
 
@@ -50,9 +50,9 @@ conn.prepare(`
   VALUES (?, ?, ?, ?, ?)
 `).run('claudecode', projC, 'sess_claude_projC_333', null, t3);
 
-const sessionManager = require('../src/telegram/session_manager');
-const workerModule = require('../src/queue/worker');
-const inboxModule = require('../src/queue/inbox');
+const sessionManager = require('../dist/src/telegram/session_manager');
+const workerModule = require('../dist/src/queue/worker');
+const inboxModule = require('../dist/src/queue/inbox');
 
 async function run() {
   console.log('Running test_telegram_session_manager.js...');

@@ -39,13 +39,13 @@ function makeResRecorder() {
 }
 
 async function checkBridgeProxyAndModels() {
-  const { handleProxy } = require(path.join(ROOT, 'src', 'bridge', 'handlers', 'proxy'));
+  const { handleProxy } = require(path.join(ROOT, 'dist', 'src', 'bridge', 'handlers', 'proxy'));
   const proxyRes = makeResRecorder();
   await handleProxy({}, {}, proxyRes);
   assert.strictEqual(proxyRes.statusCode, 404);
   assert.strictEqual(JSON.parse(proxyRes.body).error.type, 'not_found');
 
-  const { handleModels } = require(path.join(ROOT, 'src', 'bridge', 'handlers', 'models'));
+  const { handleModels } = require(path.join(ROOT, 'dist', 'src', 'bridge', 'handlers', 'models'));
   const logs = [];
   const ctx = { outputChannel: { appendLine: (line) => logs.push(line) }, bridgeConfig: {} };
 
@@ -79,7 +79,7 @@ async function checkBridgeProxyAndModels() {
 }
 
 function checkBridgeWorkspace() {
-  const { resolveWorkspace } = require(path.join(ROOT, 'src', 'bridge', 'workspace'));
+  const { resolveWorkspace } = require(path.join(ROOT, 'dist', 'src', 'bridge', 'workspace'));
   const logs = [];
   const ctx = { outputChannel: { appendLine: (l) => logs.push(l) } };
 
@@ -97,7 +97,7 @@ function checkBridgeWorkspace() {
 }
 
 async function checkBridgeSidecarRpc() {
-  const { makeH2JsonCall, makeConnectRpcCallOnPort } = require(path.join(ROOT, 'src', 'bridge', 'sidecar', 'rpc'));
+  const { makeH2JsonCall, makeConnectRpcCallOnPort } = require(path.join(ROOT, 'dist', 'src', 'bridge', 'sidecar', 'rpc'));
 
   const h2Server = http2.createServer((req, res) => {
     const chunks = [];
@@ -148,8 +148,8 @@ async function checkBridgeSidecarRpc() {
 }
 
 function checkYamlUtils() {
-  const srcYaml = require(path.join(ROOT, 'src', 'yaml_utils'));
-  const binYaml = require(path.join(ROOT, 'bin', 'lib', 'yaml_utils'));
+  const srcYaml = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+  const binYaml = require(path.join(ROOT, 'dist', 'bin', 'lib', 'yaml_utils'));
   const sample = '- name: kage\n  skills:\n    - lead\n    - follow\n  notes: |\n    line1\n    line2\n';
   assert.deepStrictEqual(srcYaml.parseYaml(sample), binYaml.parseYaml(sample));
   assert.strictEqual(srcYaml.parseYaml(''), null);
@@ -159,7 +159,7 @@ function checkYamlUtils() {
 }
 
 async function checkLspClientAndAdvisor(tmpRoot) {
-  const { LspClient, _encodeJsonRpc, _safeUriToRelPath } = require(path.join(ROOT, 'src', 'code_intel', 'lsp_client'));
+  const { LspClient, _encodeJsonRpc, _safeUriToRelPath } = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'lsp_client'));
   const frame = _encodeJsonRpc({ jsonrpc: '2.0', id: 1 }).toString('utf8');
   assert.ok(frame.startsWith('Content-Length: ') && frame.includes('\r\n\r\n'));
   assert.strictEqual(_safeUriToRelPath(pathToFileURL(path.join(ROOT, 'src', 'db.js')).href, ROOT), 'src/db.js');
@@ -172,7 +172,7 @@ async function checkLspClientAndAdvisor(tmpRoot) {
   missingCmd.forceKillSync();
   await assert.rejects(() => missingCmd.start(), /LSP_CLIENT_CLOSED/);
 
-  const steering = require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'advisor_steering'));
+  const steering = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'advisor_steering'));
   const driftViolations = steering.checkPlanTodoGoalDrift({
     agent: 'anbu',
     goal: 'avoid leftpad in this project',
@@ -196,7 +196,7 @@ async function checkLspClientAndAdvisor(tmpRoot) {
 }
 
 async function checkPlatformUtils(tmpRoot) {
-  const platform = require(path.join(ROOT, 'src', 'platform_utils'));
+  const platform = require(path.join(ROOT, 'dist', 'src', 'platform_utils'));
   assert.strictEqual(typeof platform.fileExists, 'function');
   assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\UNC\\srv\\share\\f.txt'), '\\\\srv\\share\\f.txt');
   assert.strictEqual(platform.stripWinExtendedPrefix('//?/C:/repo'), 'C:/repo');

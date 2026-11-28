@@ -12,7 +12,7 @@ const { execFileSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const SOURCE = path.join(ROOT, 'src', 'templates', 'skills');
-const { getSkillsScanDirs } = require(path.join(ROOT, 'src', 'skill_manager'));
+const { getSkillsScanDirs } = require(path.join(ROOT, 'dist', 'src', 'skill_manager'));
 const _homeSkills = path.join(require('os').homedir(), '.agents', 'skills');
 const _projSkills = path.join(ROOT, '.agents', 'skills');
 function _treeComplete(dir) {

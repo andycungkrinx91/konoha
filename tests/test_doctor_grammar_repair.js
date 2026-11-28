@@ -9,8 +9,8 @@ const path = require('path');
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 if (process.argv.includes('--child')) {
-  const { repairFileToolsSubsystem } = require('../bin/commands/doctor_runtime');
-  const { SKILLS_DB_DIR } = require('../bin/lib/paths');
+  const { repairFileToolsSubsystem } = require('../dist/bin/commands/doctor_runtime');
+  const { SKILLS_DB_DIR } = require('../dist/bin/lib/paths');
 
   const records = [];
   let repairs = 0;

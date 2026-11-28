@@ -21,9 +21,9 @@
 const assert = require('assert');
 const { DatabaseSync } = require('node:sqlite');
 
-const { applyChuninKnowledgeSchema } = require('../src/chunin_knowledge_ddl');
-const knowledge = require('../src/mcp/chunin_knowledge');
-const { canonicalizeUrl } = require('../src/url_canonical');
+const { applyChuninKnowledgeSchema } = require('../dist/src/chunin_knowledge_ddl');
+const knowledge = require('../dist/src/mcp/chunin_knowledge');
+const { canonicalizeUrl } = require('../dist/src/url_canonical');
 
 function freshDb() {
   const db = new DatabaseSync(':memory:');
@@ -158,7 +158,7 @@ async function testDeepResearchLoop() {
 }
 
 async function testWebSearchExclusion() {
-  const { runWebSearch } = require('../src/mcp/web_search');
+  const { runWebSearch } = require('../dist/src/mcp/web_search');
   // The deterministic mock path answers without network access.
   const raw = await runWebSearch('konoha mcp orchestrator', 5, 'standard', 'test', {
     excludeUrls: ['https://example.com/known/?utm_source=x']

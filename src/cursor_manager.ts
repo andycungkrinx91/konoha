@@ -509,7 +509,7 @@ const CURSOR_REMOVAL_GRANTS = new Set([
   'Mcp(konoha, read_file_head)', 'Mcp(konoha, read_file_range)', 'Mcp(konoha, file_info)', 'Mcp(konoha, token_efficient_grep)',
   'Mcp(konoha, get_file_structure)', 'Mcp(konoha, find_files_clean)', 'Mcp(konoha-files)', 'Mcp(konoha-files, read_file_head)',
   'Mcp(konoha-files, read_file_range)', 'Mcp(konoha-files, file_info)', 'Mcp(konoha-files, token_efficient_grep)',
-  'Mcp(konoha-files, get_file_structure)', 'Mcp(konoha-files, find_files_clean)', 'Shell(konoha)', 'Shell(node bin/cli.js)', 'Shell(node */.konoha/cursor_bootstrap.js)'
+  'Mcp(konoha-files, get_file_structure)', 'Mcp(konoha-files, find_files_clean)', 'Shell(konoha)', 'Shell(node dist/bin/cli.js)', 'Shell(node bin/cli.js)', 'Shell(node */.konoha/cursor_bootstrap.js)'
 ]);
 
 function _removeCursorMcpServers(cursorMcp: string, silent: boolean): void {

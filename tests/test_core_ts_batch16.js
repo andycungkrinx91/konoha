@@ -37,8 +37,8 @@ async function runBatch16Tests() {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b16-'));
   const prevHome = process.env.HOME;
   const prevDbPath = process.env.KONOHA_DB_PATH;
-  const db = require('../src/db');
-  const runtimeState = require('../src/mcp/runtime_state');
+  const db = require('../dist/src/db');
+  const runtimeState = require('../dist/src/mcp/runtime_state');
   const origDbPath = db.DB_PATH;
   const origWorkspace = runtimeState.getWorkspaceRoot();
 
@@ -55,7 +55,7 @@ async function runBatch16Tests() {
     conn.close();
 
     // Detectors + web search validation
-    const aiDet = require('../src/mcp/ai_detector');
+    const aiDet = require('../dist/src/mcp/ai_detector');
     assert.strictEqual(aiDet.runWebsiteAiDetectorSync('https://example.com'), null);
     const aiErr = JSON.parse(await aiDet.runWebsiteAiDetector(''));
     assert.ok(aiErr.error);
@@ -66,17 +66,17 @@ async function runBatch16Tests() {
     const aiOk = JSON.parse(aiDet.runWebsiteAiDetectorSync(siteDir));
     assert.strictEqual(typeof aiOk.score, 'number');
 
-    const docsDet = require('../src/mcp/docs_ai_detector');
+    const docsDet = require('../dist/src/mcp/docs_ai_detector');
     assert.ok(JSON.parse(docsDet.runDocsAiDetector('')).error);
     const mdPath = path.join(tmpRoot, 'note.md');
     fs.writeFileSync(mdPath, '# Engineering Note\n\nConcrete measured latency was 12ms across 4 nodes.\n');
     assert.strictEqual(typeof JSON.parse(docsDet.runDocsAiDetectorSync(mdPath)).score, 'number');
 
-    const webSearch = require('../src/mcp/web_search');
+    const webSearch = require('../dist/src/mcp/web_search');
     assert.strictEqual(JSON.parse(await webSearch.runWebSearch('')).status, 'error');
 
     // Build spec common, source, and text
-    const buildSpec = require('../src/mcp/build_spec');
+    const buildSpec = require('../dist/src/mcp/build_spec');
     assert.throws(() => buildSpec.validateBuildInput('../bad', 'desc', 'nextjs'), /name must contain/);
     assert.throws(() => buildSpec.validateBuildInput('good-app', 'desc', 'unknownfw'), /framework must be one of/);
     assert.throws(() => buildSpec.resolveBuildSourceDir('/etc'), /outside workspace/);
@@ -92,7 +92,7 @@ async function runBatch16Tests() {
     assert.strictEqual(srcRes.source_fidelity, true);
 
     // Shared context + project store + persona dispatch
-    const sharedCtx = require('../src/mcp/shared_context');
+    const sharedCtx = require('../dist/src/mcp/shared_context');
     const savedFindingId = sharedCtx.recordFinding({
       agent: 'genin',
       taskId: 'task-b16',
@@ -107,12 +107,12 @@ async function runBatch16Tests() {
     assert.strictEqual(findings.length, 1);
     assert.ok(sharedCtx.formatSharedContextBlock(findings).includes('@genin'));
 
-    const projectStore = require('../src/mcp/memory_project_store');
+    const projectStore = require('../dist/src/mcp/memory_project_store');
     assert.strictEqual(JSON.parse(projectStore.saveProjectContext(tmpRoot, 'Konoha B16 context', null, 'sess-b16')).status, 'saved');
     assert.strictEqual(JSON.parse(projectStore.getProjectContext(tmpRoot, 'sess-b16')).status, 'ok');
     assert.strictEqual(JSON.parse(projectStore.queryProjectMemory('Konoha', tmpRoot, null, null, 5, 'sess-b16')).status, 'ok');
 
-    const personaDispatch = require('../src/mcp/persona_memory_dispatch');
+    const personaDispatch = require('../dist/src/mcp/persona_memory_dispatch');
     const bound = (m) => (Array.isArray(m) ? m : []);
     const pmSaved = JSON.parse(personaDispatch.dispatchPersonaMemory('save_persona_memory', {
       agent_name: 'anbu', content: 'Always run build before shims', project_path: tmpRoot, session_id: 'sess-b16'
@@ -125,7 +125,7 @@ async function runBatch16Tests() {
     assert.strictEqual(personaDispatch.dispatchPersonaMemory('unknown_tool', {}, 'anbu', bound), null);
 
     // Todo walkthrough sync
-    const todoSync = require('../src/mcp/todo_walkthrough_sync');
+    const todoSync = require('../dist/src/mcp/todo_walkthrough_sync');
     const taskDir = path.join(tmpRoot, 'tasks', 'b16');
     const normalized = todoSync.normalizeTodoItems([{ id: 't1', task: 'Run build', status: 'spawn_pending' }]);
     assert.strictEqual(normalized[0].status, 'spawn_pending');
@@ -134,7 +134,7 @@ async function runBatch16Tests() {
     assert.strictEqual(synced.client_todo_directive.native_tool, 'update_plan');
 
     // Chunin knowledge
-    const chuninKnowledge = require('../src/workflow/chunin-intel/chunin_knowledge');
+    const chuninKnowledge = require('../dist/src/workflow/chunin-intel/chunin_knowledge');
     assert.strictEqual(chuninKnowledge.saveChuninKnowledge({ content: '   ', dbPath: testDbPath }), null);
     const ckId = chuninKnowledge.saveChuninKnowledge({
       title: 'TS Node16 Exports',
@@ -148,7 +148,7 @@ async function runBatch16Tests() {
     assert.ok(chuninKnowledge.findSimilarChuninKnowledge({ query: 'Node16', projectPath: tmpRoot, sessionId: 'sess-b16', dbPath: testDbPath }).length >= 1);
 
     // QA retention
-    const qaRetention = require('../src/workflow/qa-automation/qa_retention');
+    const qaRetention = require('../dist/src/workflow/qa-automation/qa_retention');
     const qaBase = path.join(tmpRoot, '.konoha', 'tmp', 'qa');
     const oldRunDir = path.join(qaBase, 'qa-100-abcdef');
     const curRunDir = path.join(qaBase, 'qa-200-123456');

@@ -11,7 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { listToolSchemas } = require('../src/file_tools_router');
+const { listToolSchemas } = require('../dist/src/file_tools_router');
 
 console.log('Running test_tool_count_repo_wide_sync.js...');
 

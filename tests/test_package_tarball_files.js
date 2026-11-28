@@ -8,7 +8,7 @@ const { execSync } = require("child_process");
 // also the only packer that reads a pnpm symlink tree once bundleDependencies is
 // set: `npm pack` aborts there with "Exit handler never called", which is an npm
 // defect, not a packaging failure. Assert against the tool that ships.
-test("pnpm pack excludes docs/ and preserves bin/cli.js, apps/web/build, src/templates/skills, bundled cfb", () => {
+test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, bundled cfb", () => {
   const root = path.resolve(__dirname, "..");
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -46,7 +46,7 @@ test("pnpm pack excludes docs/ and preserves bin/cli.js, apps/web/build, src/tem
     "tarball must contain 0 docs/ paths"
   );
 
-  for (const required of ["bin/cli.js", "apps/web/build", "src/templates/skills"]) {
+  for (const required of ["dist/bin/cli.js", "apps/web/build", "src/templates/skills"]) {
     assert.ok(paths.some((p) => p.startsWith(required)), `tarball must preserve ${required}`);
   }
 

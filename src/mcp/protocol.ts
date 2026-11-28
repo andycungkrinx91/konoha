@@ -31,7 +31,9 @@ const { createRequestScheduler } = require('./request_scheduler') as typeof impo
 type AnyRec = Record<string, any>;
 
 function getServerVersion(): string {
+  const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
   const candidates = [
+    path.join(pkgRoot, 'package.json'),
     path.resolve(__dirname, '..', '..', 'package.json'),
     path.resolve(__dirname, '..', '..', '..', 'package.json'),
     path.resolve(__dirname, '..', 'package.json'),

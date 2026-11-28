@@ -19,7 +19,7 @@ const dbPath = path.join(tmpDbDir, 'test.db');
 process.env.KONOHA_DB_PATH = dbPath;
 
 try {
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const conn = db.getConnection(dbPath, false);
   db.setupSchema(conn);
 
@@ -36,7 +36,7 @@ try {
 }
 
 // Assert CLI command rejection
-const cliRes = spawnSync(process.execPath, [path.join(ROOT_DIR, 'bin', 'cli.js'), 'tunnel'], {
+const cliRes = spawnSync(process.execPath, [path.join(ROOT_DIR, 'dist', 'bin', 'cli.js'), 'tunnel'], {
   encoding: 'utf8'
 });
 assert.strictEqual(cliRes.status, 1, 'konoha tunnel must exit with code 1');

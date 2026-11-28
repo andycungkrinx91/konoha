@@ -10,11 +10,11 @@
 const assert = require('assert');
 const path = require('path');
 
-const { computeFlowHash, runSannin } = require('../src/mcp/workflow');
-const { runMcpAgent } = require('../src/mcp/memory_reporting');
-const { useSkills } = require('../src/mcp/skills');
-const { executeToolSync } = require('../src/mcp/tool_dispatch');
-const personaMemory = require('../src/persona_memory');
+const { computeFlowHash, runSannin } = require('../dist/src/mcp/workflow');
+const { runMcpAgent } = require('../dist/src/mcp/memory_reporting');
+const { useSkills } = require('../dist/src/mcp/skills');
+const { executeToolSync } = require('../dist/src/mcp/tool_dispatch');
+const personaMemory = require('../dist/src/persona_memory');
 
 const ROOT = path.resolve(__dirname, '..');
 const TEST_SESSION = 'test-session-' + Date.now();

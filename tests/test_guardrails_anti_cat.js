@@ -7,7 +7,7 @@
  */
 
 const assert = require('assert');
-const { checkCommandGuardrails } = require('../src/guardrails');
+const { checkCommandGuardrails } = require('../dist/src/guardrails');
 
 console.log('Running test_guardrails_anti_cat tests...');
 

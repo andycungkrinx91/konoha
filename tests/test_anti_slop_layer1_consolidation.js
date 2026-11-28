@@ -2,8 +2,8 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 
-const { executeAislopScan } = require("../src/mcp/anti_slop");
-const workflow = require("../src/mcp/workflow");
+const { executeAislopScan } = require("../dist/src/mcp/anti_slop");
+const workflow = require("../dist/src/mcp/workflow");
 
 test("Layer 1 anti-slop scanner gate fails closed on missing scanner, timeout, corrupt output, warnings, and breaker trip", async (t) => {
   assert.strictEqual(typeof executeAislopScan, "function", "executeAislopScan must be exported from anti_slop.js");

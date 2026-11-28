@@ -635,7 +635,7 @@ async function cmdDataCheck() {
     const result = checkDatabase(DB_PATH);
     log(`  ${C.bold}Database:${C.reset} ${DB_PATH}`);
     log(`  ${C.bold}Integrity:${C.reset} ${result.ok ? 'OK' : 'DAMAGED'}`);
-    const appVersion = require('../../package.json').version;
+    const appVersion = require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version;
     log(`  ${C.bold}Schema:${C.reset} v${result.userVersion} (current v${result.schemaVersion})`);
     log(`  ${C.bold}App:${C.reset} v${appVersion}`);
     if (result.userVersion !== result.schemaVersion) {

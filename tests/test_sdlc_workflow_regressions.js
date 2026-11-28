@@ -21,17 +21,17 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'konoha.db');
 process.env.KONOHA_SEMANTIC_SEARCH = '0';
 
-const db = require('../src/db');
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+const db = require('../dist/src/db');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 const {
   getResolvedTaskDir,
   loadWorkflowStatus,
   saveWorkflowStatus
-} = require('../src/mcp/workflow_common');
-const { compactPostApprovalContext } = require('../src/mcp/workflow_gates');
-const { runMcpWorkflow } = require('../src/mcp/workflow_runner');
-const { runSannin } = require('../src/mcp/workflow_sannin');
-const { setWorkspaceRoot } = require('../src/mcp/runtime_state');
+} = require('../dist/src/mcp/workflow_common');
+const { compactPostApprovalContext } = require('../dist/src/mcp/workflow_gates');
+const { runMcpWorkflow } = require('../dist/src/mcp/workflow_runner');
+const { runSannin } = require('../dist/src/mcp/workflow_sannin');
+const { setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
 
 function trySymlinkDir(target, linkPath) {
   try {
@@ -144,7 +144,7 @@ function run() {
   assert.ok(statusObj.findings.includes('HEAD_FINDINGS') && statusObj.findings.includes('TAIL_FINDINGS'), 'Compacted findings must preserve head and tail');
 
   // workflow_runner: findingsSummary preserves head & tail anchor slicing (>500 chars)
-  const server = require('../src/server');
+  const server = require('../dist/src/server');
   const runnerDir = getResolvedTaskDir('runner_hmt_task', proj, 's4');
   fs.mkdirSync(runnerDir, { recursive: true });
   const bigFinding = `HEAD_RUNNER_ANCHOR ${'X'.repeat(350)} MID_RUNNER_ANCHOR ${'Y'.repeat(350)} TAIL_RUNNER_ANCHOR`;

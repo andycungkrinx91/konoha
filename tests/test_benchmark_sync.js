@@ -22,7 +22,7 @@ const {
   MANAGED_END,
   TOOL_COUNTS
 } = require('../scripts/generate_benchmark');
-const { listToolSchemas } = require('../src/file_tools_router');
+const { listToolSchemas } = require('../dist/src/file_tools_router');
 
 const ROOT = path.resolve(__dirname, '..');
 const BENCHMARK_PATH = path.join(ROOT, 'docs', 'BENCHMARK.md');
@@ -71,7 +71,7 @@ assert.strictEqual(
 );
 assert.strictEqual(
   TOOL_COUNTS.manifest,
-  require('../src/mcp_tool_manifest.json').tools.length,
+  require('../dist/src/mcp_tool_manifest.json').tools.length,
   'Benchmark generator must read the manifest entry count from mcp_tool_manifest.json'
 );
 assert.ok(
@@ -162,7 +162,7 @@ try {
 }
 
 // Detector compliance: the committed document must clear the documentation gate.
-const { detectDocsAi } = require('../src/workflow/kage-reviewer/docs_ai_detector');
+const { detectDocsAi } = require('../dist/src/workflow/kage-reviewer/docs_ai_detector');
 const detector = detectDocsAi(BENCHMARK_PATH);
 assert.ok(!detector.error, `Benchmark detector failed: ${detector.error || ''}`);
 assert.strictEqual(detector.watermark_detected, false, 'Benchmark must not carry a generator watermark');

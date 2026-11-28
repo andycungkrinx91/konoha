@@ -14,16 +14,16 @@ process.env.HOME = tempRoot;
 process.env.USERPROFILE = tempRoot;
 
 const ROOT = path.resolve(__dirname, '..');
-const deployUtils = require(path.join(ROOT, 'src', 'deploy_utils'));
-const skillsCommon = require(path.join(ROOT, 'src', 'mcp', 'skills_common'));
-const antigravityManager = require(path.join(ROOT, 'src', 'antigravity_manager'));
-const cursorManager = require(path.join(ROOT, 'src', 'cursor_manager'));
-const mcpClientsManager = require(path.join(ROOT, 'src', 'mcp_clients_manager'));
-const opencodeManager = require(path.join(ROOT, 'src', 'opencode_manager'));
-const codexManager = require(path.join(ROOT, 'src', 'codex_manager'));
-const piManager = require(path.join(ROOT, 'src', 'pi_manager'));
-const ompManager = require(path.join(ROOT, 'src', 'omp_manager'));
-const agentManager = require(path.join(ROOT, 'src', 'agent_manager'));
+const deployUtils = require(path.join(ROOT, 'dist', 'src', 'deploy_utils'));
+const skillsCommon = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
+const antigravityManager = require(path.join(ROOT, 'dist', 'src', 'antigravity_manager'));
+const cursorManager = require(path.join(ROOT, 'dist', 'src', 'cursor_manager'));
+const mcpClientsManager = require(path.join(ROOT, 'dist', 'src', 'mcp_clients_manager'));
+const opencodeManager = require(path.join(ROOT, 'dist', 'src', 'opencode_manager'));
+const codexManager = require(path.join(ROOT, 'dist', 'src', 'codex_manager'));
+const piManager = require(path.join(ROOT, 'dist', 'src', 'pi_manager'));
+const ompManager = require(path.join(ROOT, 'dist', 'src', 'omp_manager'));
+const agentManager = require(path.join(ROOT, 'dist', 'src', 'agent_manager'));
 
 function run() {
   console.log('Running test_fresh_install_cross_platform_sync...');
@@ -238,12 +238,12 @@ function run() {
     const hookEnv = { ...process.env, HOME: tempRoot, USERPROFILE: tempRoot };
     spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js')], { cwd: workspaceDir, env: hookEnv });
     spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js')], { cwd: chartSubdir, env: hookEnv });
-    spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'prompt_hook.js')], {
+    spawnSync(process.execPath, [path.join(__dirname, '..', 'dist', 'src', 'prompt_hook.js')], {
       cwd: workspaceDir,
       env: hookEnv,
       input: JSON.stringify({ workspaceDirectory: workspaceDir })
     });
-    spawnSync(process.execPath, [path.join(__dirname, '..', 'src', 'prompt_hook.js')], {
+    spawnSync(process.execPath, [path.join(__dirname, '..', 'dist', 'src', 'prompt_hook.js')], {
       cwd: chartSubdir,
       env: hookEnv,
       input: JSON.stringify({ workspaceDirectory: chartSubdir })

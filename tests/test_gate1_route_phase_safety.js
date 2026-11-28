@@ -61,7 +61,7 @@ check('a planless routed task is left unapproved by runSannin', () => {
     tasks: [],
   }, null, 2));
   try {
-    const { runSannin } = require('../src/mcp/workflow_sannin.js');
+    const { runSannin } = require('../dist/src/mcp/workflow_sannin.js');
     runSannin(undefined, taskDir, ROOT, 'sess-route-only', { choice: '1', refinement: 'approve' });
     const after = JSON.parse(fs.readFileSync(path.join(taskDir, 'status.json'), 'utf8'));
     assert.ok(!after.plan_approved, 'route-phase choice must not set plan_approved');
@@ -76,7 +76,7 @@ check('a planless routed task is left unapproved by runSannin', () => {
 });
 
 check('workflow_runner rejects a route-phase choice behaviorally', () => {
-  const { _handleGateOptions } = require('../src/mcp/workflow_runner.js');
+  const { _handleGateOptions } = require('../dist/src/mcp/workflow_runner.js');
   const status = {
     schema_version: 2,
     phase: 'route',

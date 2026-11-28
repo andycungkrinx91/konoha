@@ -60,7 +60,7 @@ function testRepoVsMirror() {
 function testStaleSourceRootGuard() {
   console.log('\n--- 2. Stale-sourceRoot guard ---');
   // Requiring the install module must not mutate the live runtime.
-  const install = require('../bin/lib/runtime_install.js');
+  const install = require('../dist/bin/lib/runtime_install.js');
   assert.strictEqual(typeof install.assessSourceRootFreshness, 'function', 'assessSourceRootFreshness must be exported');
   assert.strictEqual(typeof install.copyRuntimeFiles, 'function', 'copyRuntimeFiles must be exported');
 

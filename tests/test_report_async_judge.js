@@ -33,9 +33,9 @@ const fakeRouter = {
 };
 require.cache[mrPath] = { id: mrPath, filename: mrPath, loaded: true, exports: fakeRouter, children: [], paths: [] };
 
-const { reportFromAgent, reportFromAgentAsync } = require(path.join(ROOT, 'src', 'mcp', 'memory_project_context'));
-const { executeTool, executeToolSync } = require(path.join(ROOT, 'src', 'mcp', 'tool_dispatch'));
-const { getResolvedTaskDir, saveWorkflowStatus } = require(path.join(ROOT, 'src', 'mcp', 'workflow_common'));
+const { reportFromAgent, reportFromAgentAsync } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'memory_project_context'));
+const { executeTool, executeToolSync } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'tool_dispatch'));
+const { getResolvedTaskDir, saveWorkflowStatus } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_common'));
 
 console.log('Running test_report_async_judge.js...');
 

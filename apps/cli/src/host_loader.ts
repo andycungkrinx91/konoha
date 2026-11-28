@@ -11,7 +11,7 @@ function isMonorepoRoot(dir: string): boolean {
   return (
     fs.existsSync(path.join(dir, 'package.json')) &&
     fs.existsSync(path.join(dir, 'pnpm-workspace.yaml')) &&
-    fs.existsSync(path.join(dir, 'bin', 'cli.js'))
+    (fs.existsSync(path.join(dir, 'dist', 'bin', 'cli.js')) || fs.existsSync(path.join(dir, 'bin', 'cli.ts')))
   );
 }
 

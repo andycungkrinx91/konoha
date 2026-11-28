@@ -14,7 +14,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 
-const { getCanonicalAgentNames } = require('../src/canonical_agents');
+const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
 const NINJAS = getCanonicalAgentNames();
 
 function freshDbPath(tag) {
@@ -33,9 +33,9 @@ async function run() {
   // Fresh-process souls without any prior setup call.
   const soulDb = freshDbPath('soul');
   process.env.KONOHA_DB_PATH = soulDb;
-  try { delete require.cache[require.resolve('../src/db')]; } catch (_) { /* ignore */ }
-  try { delete require.cache[require.resolve('../src/persona_memory_soul')]; } catch (_) { /* ignore */ }
-  const { getSoul } = require('../src/persona_memory_soul');
+  try { delete require.cache[require.resolve('../dist/src/db')]; } catch (_) { /* ignore */ }
+  try { delete require.cache[require.resolve('../dist/src/persona_memory_soul')]; } catch (_) { /* ignore */ }
+  const { getSoul } = require('../dist/src/persona_memory_soul');
   for (const agent of NINJAS) {
     const soul = getSoul({ agentName: agent });
     const src = soul.source || (soul.archetype && soul.archetype.source) || 'NONE';
@@ -78,7 +78,7 @@ async function run() {
   fs.writeFileSync(path.join(staleAgentsDir, 'agents.yaml'), staleYaml);
   const staleDb = freshDbPath('staleroster');
   const mergedSkills = JSON.parse(execFileSync(process.execPath, ['-e',
-    `const {loadAgents}=require(${JSON.stringify(path.join(__dirname, '..', 'src', 'agent_manager.js'))});` +
+    `const {loadAgents}=require(${JSON.stringify(path.join(__dirname, '..', 'dist', 'src', 'agent_manager.js'))});` +
     "const a=loadAgents(true,true).find(x=>x.name==='akatsuki');" +
     "console.log(JSON.stringify(a?a.skills:[]));"
   ], {
@@ -97,7 +97,7 @@ async function run() {
   console.log('✓ Stale Akatsuki roster gains i-have-adhd and keeps user-only skills via loadAgents');
   fs.rmSync(staleHome, { recursive: true, force: true });
   cleanup(staleDb);
-  const { parseYaml } = require('../bin/lib/yaml_utils');
+  const { parseYaml } = require('../dist/bin/lib/yaml_utils');
   const templateAgents = parseYaml(fs.readFileSync(path.join(ROOT, 'src', 'templates', 'agents.yaml'), 'utf-8'));
   const templateAkatsuki = templateAgents.find(a => a && a.name === 'akatsuki');
   assert.ok(
@@ -108,7 +108,7 @@ async function run() {
 
   // Skill provenance distinguishes database rows from mirror fallback.
   const skillDb = freshDbPath('skill');
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   db.DB_PATH = skillDb;
   const conn = db.getConnection(skillDb, false);
   db.setupSchema(conn);
@@ -117,8 +117,8 @@ async function run() {
   ).run('i-have-adhd', 'i-have-adhd', 'skill', 'adhd', '# i-have-adhd\nDB copy', 'src/templates/skills/i-have-adhd/SKILL.md', 24, 2);
   conn.close();
 
-  try { delete require.cache[require.resolve('../src/mcp/skills_retrieval')]; } catch (_) { /* ignore */ }
-  const { getSkill, useSkills } = require('../src/mcp/skills_retrieval');
+  try { delete require.cache[require.resolve('../dist/src/mcp/skills_retrieval')]; } catch (_) { /* ignore */ }
+  const { getSkill, useSkills } = require('../dist/src/mcp/skills_retrieval');
   const dbRes = JSON.parse(getSkill('i-have-adhd'));
   assert.strictEqual(dbRes.source, 'sqlite_fts5', `DB-resident skill must report sqlite_fts5 (got ${dbRes.source})`);
   console.log('✓ DB-resident skill reports source=sqlite_fts5 via get_skill');

@@ -50,11 +50,11 @@ function cleanup() {
   try { fs.rmSync(TMP_ROOT, { recursive: true, force: true }); } catch (_) { /* best effort */ }
 }
 
-const dbModule = require('../src/db');
-const authz = require('../src/skill_authorization');
-const toolDispatch = require('../src/mcp/tool_dispatch');
-const { getSkill, useSkills } = require('../src/mcp/skills_retrieval');
-const { findSkill } = require('../src/mcp/skills_search');
+const dbModule = require('../dist/src/db');
+const authz = require('../dist/src/skill_authorization');
+const toolDispatch = require('../dist/src/mcp/tool_dispatch');
+const { getSkill, useSkills } = require('../dist/src/mcp/skills_retrieval');
+const { findSkill } = require('../dist/src/mcp/skills_search');
 
 const RED_NAME_FORMS = [
   RED_SKILL,

@@ -312,60 +312,60 @@ export const DOMAIN_CONTEXTS: Readonly<Record<DomainContextId, DomainContextDesc
   agents: {
     id: 'agents',
     layer: DOMAIN_LAYER,
-    entryPath: 'src/agent_manager.js',
+    entryPath: 'dist/src/agent_manager.js',
     backingModules: [
-      'src/agent_manager.js',
-      'src/agent_storage.js',
-      'src/agent_deployer.js',
-      'src/agent_crud.js',
-      'src/agent_contract.js',
-      'src/agent_file_safety.js'
+      'dist/src/agent_manager.js',
+      'dist/src/agent_storage.js',
+      'dist/src/agent_deployer.js',
+      'dist/src/agent_crud.js',
+      'dist/src/agent_contract.js',
+      'dist/src/agent_file_safety.js'
     ],
     summary: 'Agent lifecycle, canonical roster definitions, client deployment, and dispatch validation.'
   },
   skills: {
     id: 'skills',
     layer: DOMAIN_LAYER,
-    entryPath: 'src/skill_manager.js',
+    entryPath: 'dist/src/skill_manager.js',
     backingModules: [
-      'src/skill_manager.js',
-      'src/mcp/skills.js',
-      'src/mcp/skills_common.js',
-      'src/mcp/skills_search.js',
-      'src/mcp/skills_retrieval.js'
+      'dist/src/skill_manager.js',
+      'dist/src/mcp/skills.js',
+      'dist/src/mcp/skills_common.js',
+      'dist/src/mcp/skills_search.js',
+      'dist/src/mcp/skills_retrieval.js'
     ],
     summary: 'Skill registry management, guardian checks, FTS5 migration, and keyword/semantic retrieval.'
   },
   code_intel: {
     id: 'code_intel',
     layer: DOMAIN_LAYER,
-    entryPath: 'src/code_intel/indexer.js',
+    entryPath: 'dist/src/code_intel/indexer.js',
     backingModules: [
-      'src/code_intel/indexer.js',
-      'src/code_intel/parser.js',
-      'src/code_intel/impact.js',
-      'src/code_intel/genin_retrieval.js',
-      'src/code_intel/capabilities.js'
+      'dist/src/code_intel/indexer.js',
+      'dist/src/code_intel/parser.js',
+      'dist/src/code_intel/impact.js',
+      'dist/src/code_intel/genin_retrieval.js',
+      'dist/src/code_intel/capabilities.js'
     ],
     summary: 'AST/WASM indexing, symbol lookup, reverse impact traversal, and hybrid code retrieval.'
   },
   workflow: {
     id: 'workflow',
     layer: DOMAIN_LAYER,
-    entryPath: 'src/mcp/workflow.js',
+    entryPath: 'dist/src/mcp/workflow.js',
     backingModules: [
-      'src/mcp/workflow.js',
-      'src/workflow/kage-reviewer/sdlc_manager.js',
-      'src/workflow/sannin-orchestrator/workflow_reminder.js',
-      'src/workflow/yamanaka/state_annotation.js'
+      'dist/src/mcp/workflow.js',
+      'dist/src/workflow/kage-reviewer/sdlc_manager.js',
+      'dist/src/workflow/sannin-orchestrator/workflow_reminder.js',
+      'dist/src/workflow/yamanaka/state_annotation.js'
     ],
     summary: 'LangGraph orchestration, HITL gate transitions, SDLC task tracking, and Kage verification.'
   },
   queue: {
     id: 'queue',
     layer: DOMAIN_LAYER,
-    entryPath: 'src/queue/worker.js',
-    backingModules: ['src/queue/worker.js', 'src/queue/inbox.js'],
+    entryPath: 'dist/src/queue/worker.js',
+    backingModules: ['dist/src/queue/worker.js', 'dist/src/queue/inbox.js'],
     summary: 'Inbound prompt inbox synchronization and background queue worker execution.'
   }
 });

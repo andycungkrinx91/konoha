@@ -8,7 +8,7 @@
  * 2. Multi-client synchronization via scripts/sync_skills.js
  * 3. personaMemory.getSoul API (structured, archetype filter, raw mode)
  * 4. MCP tool dispatch via executeToolSync('get_soul', ...)
- * 5. CLI execution via bin/cli.js soul
+ * 5. CLI execution via dist/bin/cli.js soul
  */
 
 const assert = require('assert');
@@ -17,8 +17,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const personaMemory = require('../src/persona_memory');
-const { dispatchTool } = require('../src/file_tools_router');
+const personaMemory = require('../dist/src/persona_memory');
+const { dispatchTool } = require('../dist/src/file_tools_router');
 const { syncSoul } = require('../scripts/sync_skills');
 
 console.log('Running test_soul_engine.js...');
@@ -131,8 +131,8 @@ assert.strictEqual(mcpRaw.isError, false, 'get_soul MCP tool with raw mode must 
 assert.ok(mcpRaw.text.includes('The Soul of Konoha'), 'MCP raw output must contain document title');
 console.log('  ✓ dispatchTool("get_soul", ...) handles general, filtered, and raw invocations.');
 
-// CLI execution via bin/cli.js soul
-const cliGeneral = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'cli.js'), 'soul'], {
+// CLI execution via dist/bin/cli.js soul
+const cliGeneral = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'bin', 'cli.js'), 'soul'], {
   cwd: ROOT,
   encoding: 'utf8'
 });
@@ -142,7 +142,7 @@ assert.ok(cliGeneral.stdout.includes('Universal i-have-adhd Standard:'), 'konoha
 assert.ok(cliGeneral.stdout.includes('Universal Tenets:'), 'konoha soul stdout must list tenets');
 assert.ok(cliGeneral.stdout.includes('Ninja Archetype Spirits'), 'konoha soul stdout must list archetypes');
 
-const cliJson = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'cli.js'), 'soul', '--json'], {
+const cliJson = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'bin', 'cli.js'), 'soul', '--json'], {
   cwd: ROOT,
   encoding: 'utf8'
 });
@@ -151,7 +151,7 @@ const cliParsed = JSON.parse(cliJson.stdout.trim());
 assert.strictEqual(cliParsed.tenets.length, 5, 'konoha soul --json must parse with 5 tenets');
 assert.ok(cliParsed.universal_adhd_standard.includes('i-have-adhd'), 'json output must include universal_adhd_standard');
 
-const cliJonin = spawnSync(process.execPath, [path.join(ROOT, 'bin', 'cli.js'), 'soul', 'jonin'], {
+const cliJonin = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'bin', 'cli.js'), 'soul', 'jonin'], {
   cwd: ROOT,
   encoding: 'utf8'
 });

@@ -19,14 +19,14 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'search.db');
 
-const db = require('../src/db');
-require('../src/file_tools_router').setWorkspaceRoot(tmpRoot);
-const tools = require('../src/code_intel/tools');
-const store = require('../src/code_intel/store');
-const { indexRepositoryAsync } = require('../src/code_intel/indexer');
-const { search, searchAsync, getContext, related, relatedAsync } = require('../src/code_intel/query');
-const { EMBED_MODEL_REPO } = require('../src/vector_pipeline');
-const { SEARCH_MAX_HITS, SEARCH_SNIPPET_MAX_CHARS } = require('../src/code_intel/config');
+const db = require('../dist/src/db');
+require('../dist/src/file_tools_router').setWorkspaceRoot(tmpRoot);
+const tools = require('../dist/src/code_intel/tools');
+const store = require('../dist/src/code_intel/store');
+const { indexRepositoryAsync } = require('../dist/src/code_intel/indexer');
+const { search, searchAsync, getContext, related, relatedAsync } = require('../dist/src/code_intel/query');
+const { EMBED_MODEL_REPO } = require('../dist/src/vector_pipeline');
+const { SEARCH_MAX_HITS, SEARCH_SNIPPET_MAX_CHARS } = require('../dist/src/code_intel/config');
 
 const _setupConn = db.getConnection();
 try {
@@ -132,7 +132,7 @@ async function verifyHybridRelatedAndOverlap(conn) {
       ''
     ].join('\n'),
     'tests/jwt_guard.test.js': [
-      "const { verifyJwtSignature } = require('../src/jwt_guard');",
+      "const { verifyJwtSignature } = require('../dist/src/jwt_guard');",
       'function runJwtCheck() {',
       '  return verifyJwtSignature("header.payload.sig", "kid-1");',
       '}',
@@ -311,7 +311,7 @@ async function run() {
   // FTS5 is present on this platform, so the fallback is reached by making
   // ftsAvailable() lie for one call. The contract under test: same hit shape,
   // degraded: true, and a LIKE match that does not throw on hostile input.
-  const store = require('../src/code_intel/store');
+  const store = require('../dist/src/code_intel/store');
   const realFtsAvailable = store.ftsAvailable;
   store.ftsAvailable = () => false;
   const fallbackConn = db.getConnection();

@@ -19,8 +19,8 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
-const { runMcpWorkflow } = require('../src/mcp/workflow');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const { runMcpWorkflow } = require('../dist/src/mcp/workflow');
 
 async function run() {
   console.log('Running test_sdlc_remediation_loop tests...');

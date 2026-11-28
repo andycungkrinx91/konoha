@@ -57,12 +57,12 @@ process.env.KONOHA_CYCLES_SAMPLES = '4';
 process.env.KONOHA_HOME = path.join(QA_ROOT, 'konoha-home');
 fs.mkdirSync(path.join(QA_ROOT, 'konoha-home', 'toolchains'), { recursive: true });
 
-const { getConnection, setupSchema } = require('../src/db');
-const { globalCircuitRegistry } = require('../src/circuit_breaker');
+const { getConnection, setupSchema } = require('../dist/src/db');
+const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
 globalCircuitRegistry.resetAll();
-const db3d = require('../src/mcp/three_asset/db_3d_schema');
-const graphModulePath = require.resolve('../src/workflow/yamanaka/graph');
-const refineStagePath = require.resolve('../src/workflow/yamanaka/refine_stage');
+const db3d = require('../dist/src/mcp/three_asset/db_3d_schema');
+const graphModulePath = require.resolve('../dist/src/workflow/yamanaka/graph');
+const refineStagePath = require.resolve('../dist/src/workflow/yamanaka/refine_stage');
 
 console.log('Running test_yamanaka_refine_fork.js...');
 
@@ -88,7 +88,7 @@ function loadChainedGraph() {
 }
 
 async function createParentAsset(jobId, nonce, prompt) {
-  const graph = require('../src/workflow/yamanaka/graph');
+  const graph = require('../dist/src/workflow/yamanaka/graph');
   // Pin CUDA explicitly through the graph input so the fork path never selects
   // OPTIX: this test must pass on the CONFIGURED backend path, never because a
   // render-time fallback happened to fire.
@@ -160,7 +160,7 @@ function isNoOpInstruction(instruction, node, refineDsl, spec = { nodes: [node] 
  * like box_105) can never prove a targeted patch. Fail loudly and re-run instead of asserting on it.
  */
 function assertParentFixture(job) {
-  const refineDsl = require('../src/mcp/three_asset/refine_dsl');
+  const refineDsl = require('../dist/src/mcp/three_asset/refine_dsl');
   const spec = JSON.parse(job.dsl_payload_json);
   if (pickUniqueTarget(spec, refineDsl)) return;
   const names = (spec.nodes || []).map((n) => String(n.name));
@@ -203,7 +203,7 @@ function request(server, method, pathname, body = null, headers = {}) {
 }
 
 async function startServer() {
-  const { handleWebServerRequest } = require('../src/web_server');
+  const { handleWebServerRequest } = require('../dist/src/web_server');
   const tokenState = {
     sessionToken: 'test_token',
     tokenRotatedAt: Date.now(),
@@ -238,8 +238,8 @@ async function waitForJob(jobId, timeoutMs = 300000) {
 }
 
 async function runTests() {
-  const graph = require('../src/workflow/yamanaka/graph');
-  const stage = require('../src/workflow/yamanaka/refine_stage');
+  const graph = require('../dist/src/workflow/yamanaka/graph');
+  const stage = require('../dist/src/workflow/yamanaka/refine_stage');
 
   console.log('\n--- A. Additive refine columns ---');
   for (const [table, columns] of Object.entries(REFINE_COLUMNS)) {
@@ -253,7 +253,7 @@ async function runTests() {
   assertParentFixture(parent.job);
   const parentSpec = JSON.parse(parent.job.dsl_payload_json);
   assert.ok(Array.isArray(parentSpec.nodes) && parentSpec.nodes.length > 0, 'parent job must persist its scene spec');
-  const refineDsl = require('../src/mcp/three_asset/refine_dsl');
+  const refineDsl = require('../dist/src/mcp/three_asset/refine_dsl');
   const slug = (node) => humanizeNodeName(node.name);
   const target = pickUniqueTarget(parentSpec, refineDsl);
   assert.ok(target, 'the parent must expose at least one unambiguously named part to restyle');

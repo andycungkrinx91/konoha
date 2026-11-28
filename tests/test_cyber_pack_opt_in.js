@@ -28,10 +28,10 @@ const PACK_ASSET_DIR = 'anthropic-cybersecurity-skills-assets';
 const PACK_ROW_WHERE = 'file_path LIKE ? OR file_path LIKE ?';
 const PACK_ROW_ARGS = [`%${PACK_ASSET_DIR}%`, '%cyber-pack%skills%'];
 
-const db = require('../src/db');
-const cyberPack = require('../src/cyber_pack');
-const migrate = require('../src/migrate');
-const skillsModule = require('../src/mcp/skills');
+const db = require('../dist/src/db');
+const cyberPack = require('../dist/src/cyber_pack');
+const migrate = require('../dist/src/migrate');
+const skillsModule = require('../dist/src/mcp/skills');
 
 const conn = db.getConnection();
 db.setupSchema(conn);
@@ -148,7 +148,7 @@ async function assertLegacyRowsPurged() {
 
   // The purge is destructive: it must abort when the pre-delete snapshot fails,
   // never delete rows it could not back up.
-  const dbMod = require('../src/db');
+  const dbMod = require('../dist/src/db');
   const realBackup = dbMod.backupDatabase;
   const probePath = `${cyberPack.getPackDir()}/skills/legacy-probe2/SKILL.md`;
   insert.run('legacy-probe2-anbu', 'legacy-probe2-anbu', 'reference', null, '# Legacy 2', probePath, 10, 1);

@@ -38,8 +38,8 @@ async function main() {
   const prevSemantic = process.env.KONOHA_SEMANTIC_SEARCH;
   const prevClient = process.env.ACTIVE_CLIENT;
 
-  const db = require('../src/db');
-  const personaMemory = require('../src/persona_memory');
+  const db = require('../dist/src/db');
+  const personaMemory = require('../dist/src/persona_memory');
   const origDbPath = db.DB_PATH;
 
   try {
@@ -53,16 +53,16 @@ async function main() {
     assert.strictEqual(db.DB_PATH, testDbPath, 'personaMemory.DB_PATH setter must update db.DB_PATH');
 
     // Soul resolution and prompt formatting
-    const soulMod = require('../src/persona_memory_soul');
+    const soulMod = require('../dist/src/persona_memory_soul');
     const soul = soulMod.getSoul({ agentName: 'anbu' });
     assert.ok(soul.archetype && soul.archetype.name.includes('Anbu'));
     assert.ok(soulMod.formatSoulBehavior(soul.archetype).includes('ASD-STE100'));
     assert.ok(soulMod.formatMemoriesForPrompt([{ memory_type: 'rule', content: 'Always test.' }]).includes('Always test.'));
 
     // Memory Brain, export/import, benchmark, and provider adapter
-    const brain = require('../src/memory_brain');
-    const exporter = require('../src/memory_brain_export');
-    const adapter = require('../src/memory_provider_adapter');
+    const brain = require('../dist/src/memory_brain');
+    const exporter = require('../dist/src/memory_brain_export');
+    const adapter = require('../dist/src/memory_provider_adapter');
     const projDir = path.join(tmpRoot, 'proj');
     fs.mkdirSync(projDir, { recursive: true });
 
@@ -103,7 +103,7 @@ async function main() {
     assert.strictEqual(provider.status().optional_external.enabled, false);
 
     // Client detection helpers
-    const clientDet = require('../src/mcp/client_detection');
+    const clientDet = require('../dist/src/mcp/client_detection');
     process.env.ACTIVE_CLIENT = 'codex';
     assert.strictEqual(clientDet.detectActiveClient(), 'codex');
     assert.strictEqual(clientDet.resolveDetectedSpawnClient('unattributed', 'universal'), 'universal');
@@ -111,7 +111,7 @@ async function main() {
     assert.ok(clientDet.getSessionKey(projDir, 'sess-14').includes(':sess-14'));
 
     // Antigravity agent builder & deployment
-    const agyAgents = require('../src/antigravity_agents');
+    const agyAgents = require('../dist/src/antigravity_agents');
     assert.strictEqual(agyAgents.validateAgentName('../evil'), false);
     const sanninJson = agyAgents.buildAgentJson({ name: 'sannin', description: 'Router', instructions: 'Route.', skills: ['konoha'] });
     assert.strictEqual(sanninJson.config.customAgent.enable_subagent_tools, true);
@@ -121,7 +121,7 @@ async function main() {
     assert.strictEqual(deployRes.deployed, 1);
 
     // Bridge request budget validation & compaction
-    const budget = require('../src/bridge/request_budget');
+    const budget = require('../dist/src/bridge/request_budget');
     assert.strictEqual(budget.validateRequestBudget(null).reason, 'invalid_payload');
     const huge = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 === 0 ? 'user' : 'assistant', content: 'x'.repeat(30000) }));
     const compactRes = budget.validateRequestBudget({ model: 'gemini-2.5-pro', messages: huge }, { COMPACT_THRESHOLD_TOKENS: 1000 });
@@ -131,7 +131,7 @@ async function main() {
     assert.strictEqual(sb.record(120).exhausted, true);
 
     // Code intelligence indexer sync & async + failure path
-    const indexer = require('../src/code_intel/indexer');
+    const indexer = require('../dist/src/code_intel/indexer');
     assert.throws(() => indexer.indexRepository({ rootPath: path.join(tmpRoot, 'missing-dir') }), /not a directory/);
     fs.writeFileSync(path.join(projDir, 'app.js'), 'function greet(name) { return "hi " + name; }\nmodule.exports = { greet };\n');
     const syncIdx = indexer.indexRepository({ rootPath: projDir });
@@ -142,12 +142,12 @@ async function main() {
     assert.ok(asyncIdx.symbols >= 1);
 
     // Project skill detection & keyword search
-    const ssp = require('../src/mcp/skills_search_project');
+    const ssp = require('../dist/src/mcp/skills_search_project');
     const projSkillsRoot = path.join(projDir, '.agents', 'skills');
     fs.mkdirSync(path.join(projSkillsRoot, 'demo-proj-skill'), { recursive: true });
     fs.writeFileSync(path.join(projSkillsRoot, 'demo-proj-skill', 'SKILL.md'), '---\nname: demo-proj-skill\ndescription: Demo\n---\n# Demo\n');
     assert.deepStrictEqual(ssp.autoDetectSkills(projSkillsRoot), ['demo-proj-skill']);
-    const mig = require('../src/migrate');
+    const mig = require('../dist/src/migrate');
     const migConn = mig.setupDb(testDbPath);
     try {
       mig.migrateSkill(migConn, 'demo-proj-skill', true, projSkillsRoot);

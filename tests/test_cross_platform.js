@@ -9,8 +9,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const vectorSearch = require('../src/vector_search');
+const db = require('../dist/src/db');
+const vectorSearch = require('../dist/src/vector_search');
 
 async function run() {
   console.log('Running test_cross_platform tests...');

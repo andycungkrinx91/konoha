@@ -8,12 +8,12 @@ const os = require('os');
 
 console.log('Running test_token_hygiene_and_platform.js...');
 
-const { findFilesClean } = require('../src/file_tools/find_files_clean');
-const { readFileHead } = require('../src/file_tools/read_file_head');
-const { readFileRange } = require('../src/file_tools/read_file_range');
-const common = require('../src/file_tools/common');
-const router = require('../src/file_tools_router');
-const contract = require('../src/agent_contract');
+const { findFilesClean } = require('../dist/src/file_tools/find_files_clean');
+const { readFileHead } = require('../dist/src/file_tools/read_file_head');
+const { readFileRange } = require('../dist/src/file_tools/read_file_range');
+const common = require('../dist/src/file_tools/common');
+const router = require('../dist/src/file_tools_router');
+const contract = require('../dist/src/agent_contract');
 
 // Verify findFilesClean bounds results and respects limit
 const repoDir = path.resolve(__dirname, '..');

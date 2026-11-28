@@ -12,8 +12,8 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const db = require('../src/db');
-const { getSavingsReport, sanitizeLegacyRecords } = require('../src/db_savings');
+const db = require('../dist/src/db');
+const { getSavingsReport, sanitizeLegacyRecords } = require('../dist/src/db_savings');
 
 console.log('Running test_combined_savings_formula.js...');
 
@@ -148,7 +148,7 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
 // The loss branch is exercised deterministically rather than depending on
 // whatever the local database happens to contain.
 {
-  const { computeNetSavings } = require('../src/db_savings');
+  const { computeNetSavings } = require('../dist/src/db_savings');
   assert.strictEqual(computeNetSavings(10, 25), -15, 'loss is reported as negative, not clamped to zero');
   assert.strictEqual(computeNetSavings(30, 5), 25, 'profit is reported as a positive net');
   assert.strictEqual(computeNetSavings(0, 0), 0, 'true break-even stays zero');

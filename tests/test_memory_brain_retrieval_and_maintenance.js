@@ -8,9 +8,9 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const db = require('../src/db');
-const personaMemory = require('../src/persona_memory');
-const { startWebServer } = require('../src/web_server');
+const db = require('../dist/src/db');
+const personaMemory = require('../dist/src/persona_memory');
+const { startWebServer } = require('../dist/src/web_server');
 
 function httpRequest(options, body = null) {
   return new Promise((resolve, reject) => {
@@ -200,7 +200,7 @@ async function run() {
     assert.ok(!listHttp.data.memories.some((m) => m.id === unverifiedPos.id), 'Superseded memory must not remain active in GET /api/v1/persona');
 
     const cliOut = execFileSync(process.execPath, [
-      path.resolve(__dirname, '..', 'bin', 'cli.js'),
+      path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js'),
       'data', 'history', correctHttp.data.new_id
     ], { env: { ...process.env, KONOHA_DB_PATH: dbPath }, encoding: 'utf8' });
     assert.ok(cliOut.includes('corrected') || cliOut.includes('Status:'));

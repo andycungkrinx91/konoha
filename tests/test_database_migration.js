@@ -6,12 +6,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const Database = require('../src/sqlite_driver');
-const { DB_PATH } = require('../src/db');
+const Database = require('../dist/src/sqlite_driver');
+const { DB_PATH } = require('../dist/src/db');
 
 const MIGRATE_SCRIPT = fs.existsSync(path.join(os.homedir(), '.konoha', 'migrate.js'))
   ? path.join(os.homedir(), '.konoha', 'migrate.js')
-  : path.join(__dirname, '..', 'src', 'migrate.js');
+  : path.join(__dirname, '..', 'dist', 'src', 'migrate.js');
 
 function testSchemaTables() {
   assert.ok(fs.existsSync(DB_PATH), `Database not found at ${DB_PATH}. Run migration first.`);

@@ -24,10 +24,10 @@ const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-ag-roster-'));
 process.env.HOME = TEST_HOME;
 if (process.env.USERPROFILE) process.env.USERPROFILE = TEST_HOME;
 
-const { buildAgentJson } = require('../src/antigravity_agents');
-const { getDeployableAgents } = require('../src/canonical_agents');
-const { isReadOnlyAgent } = require('../src/agent_file_safety');
-const { cleanStaleSessionAgents } = require('../src/antigravity_subagent_hook');
+const { buildAgentJson } = require('../dist/src/antigravity_agents');
+const { getDeployableAgents } = require('../dist/src/canonical_agents');
+const { isReadOnlyAgent } = require('../dist/src/agent_file_safety');
+const { cleanStaleSessionAgents } = require('../dist/src/antigravity_subagent_hook');
 
 let passed = 0;
 let failed = 0;

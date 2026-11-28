@@ -61,7 +61,7 @@ function check() {
     const tgzPath = path.join(packDir, tgz);
 
     const entries = sh('tar', ['-tzf', tgzPath]);
-    assert.ok(entries.includes('package/bin/cli.js'), 'tarball must ship bin/cli.js');
+    assert.ok(entries.includes('package/dist/bin/cli.js'), 'tarball must ship dist/bin/cli.js');
     assert.ok(entries.includes('package/src/migrate.js'), 'tarball must ship src/');
     assert.ok(
       entries.includes('package/node_modules/pptxgenjs/package.json'),

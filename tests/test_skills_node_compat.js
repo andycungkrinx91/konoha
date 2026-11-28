@@ -5,7 +5,7 @@ const path = require('path');
 const fs = require('fs');
 const { spawnSync } = require('child_process');
 
-const deployUtils = require('../src/deploy_utils');
+const deployUtils = require('../dist/src/deploy_utils');
 
 async function testSkillsNodeCompat() {
   console.log('Running test_skills_node_compat...');

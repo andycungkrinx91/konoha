@@ -5,14 +5,14 @@ const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const Database = require('../src/sqlite_driver');
+const Database = require('../dist/src/sqlite_driver');
 const {
   CURRENT_SCHEMA_VERSION,
   getCurrentUserVersion,
   verifyIntegrity,
   setupSchema
-} = require('../src/db_schema');
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+} = require('../dist/src/db_schema');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 async function run() {
   console.log('Running test_schema_migrations_and_lifecycle...');
@@ -153,7 +153,7 @@ async function run() {
           if (!/\.(js|ts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
           const resolvedFull = path.resolve(full);
           if (resolvedFull === path.resolve(__dirname, '..', 'src', 'db_schema.ts')
-            || resolvedFull === path.resolve(__dirname, '..', 'src', 'db_schema.js')) continue;
+            || resolvedFull === path.resolve(__dirname, '..', 'dist', 'src', 'db_schema.js')) continue;
           const src = fs.readFileSync(full, 'utf8');
           if (/user_version\s*=\s*\d/.test(src) || /PRAGMA\s+user_version\s*=\s*\d/.test(src)) {
             offenders.push(path.relative(path.join(__dirname, '..'), full));
@@ -179,7 +179,7 @@ async function run() {
       assert.ok(!freshTables.includes(labTable), `fresh schema must not define lab table ${labTable}`);
     }
     assert.ok(!freshTables.includes('_sqliteai_vector'), '_sqliteai_vector is extension-owned runtime state, not base DDL');
-    const canonical = require('../src/db_schema').validateCanonicalSchema(new Database(freshDbPath, { readonly: true }));
+    const canonical = require('../dist/src/db_schema').validateCanonicalSchema(new Database(freshDbPath, { readonly: true }));
     assert.strictEqual(canonical.valid, true, `validateCanonicalSchema errors: ${canonical.errors.join('; ')}`);
 
     console.log('✓ All schema migrations, indexes, integrity checks, and task lifecycle tests passed!');

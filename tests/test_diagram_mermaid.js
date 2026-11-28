@@ -7,7 +7,7 @@
  */
 
 const assert = require('assert');
-const { buildMermaid } = require('../src/workflow/tokubetsu-scribe/document_engine');
+const { buildMermaid } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 
 function run() {
   console.log('Running test_diagram_mermaid tests...');

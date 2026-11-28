@@ -23,10 +23,10 @@ const {
   getEmbeddedReferenceSkills,
   isEmbeddedReference,
   isCanonicalSkill
-} = require('../src/canonical_skills');
-const migrate = require('../src/migrate');
-const db = require('../src/db');
-const deployUtils = require('../src/deploy_utils');
+} = require('../dist/src/canonical_skills');
+const migrate = require('../dist/src/migrate');
+const db = require('../dist/src/db');
+const deployUtils = require('../dist/src/deploy_utils');
 
 function runTest() {
   console.log('Running test_canonical_skills_and_embedded_refs.js...');

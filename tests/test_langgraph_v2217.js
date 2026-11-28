@@ -10,15 +10,15 @@ const {
   sanninWorkflowInit,
   sanninWorkflowNext,
   KonohaCheckpointSaver,
-} = require('../src/mcp/workflow');
-const { executeTool } = require('../src/mcp/tool_dispatch');
-const Database = require('../src/sqlite_driver');
-const { normalizeTokenBudget } = require('../src/mcp/langgraph/token_guard');
-const { wrapGuardedNode } = require('../src/mcp/langgraph/node_guard');
+} = require('../dist/src/mcp/workflow');
+const { executeTool } = require('../dist/src/mcp/tool_dispatch');
+const Database = require('../dist/src/sqlite_driver');
+const { normalizeTokenBudget } = require('../dist/src/mcp/langgraph/token_guard');
+const { wrapGuardedNode } = require('../dist/src/mcp/langgraph/node_guard');
 const { StateGraph } = require('@langchain/langgraph');
-const { KonohaWorkflowState } = require('../src/mcp/langgraph/state');
-const { errorNode } = require('../src/mcp/langgraph/nodes/error');
-const { setSliceExecutor, clearSliceExecutor } = require('../src/mcp/langgraph/slice_executor_registry');
+const { KonohaWorkflowState } = require('../dist/src/mcp/langgraph/state');
+const { errorNode } = require('../dist/src/mcp/langgraph/nodes/error');
+const { setSliceExecutor, clearSliceExecutor } = require('../dist/src/mcp/langgraph/slice_executor_registry');
 
 async function runTests() {
   console.log('Running test_langgraph_v2217 tests...');

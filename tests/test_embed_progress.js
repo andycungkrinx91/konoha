@@ -11,7 +11,7 @@
  */
 
 const assert = require('assert');
-const { createEmbedProgress, MIGRATION_PHASES } = require('../bin/lib/embed_progress');
+const { createEmbedProgress, MIGRATION_PHASES } = require('../dist/bin/lib/embed_progress');
 
 /** Runs `fn` with stdout captured; returns everything it printed. */
 function capture(fn) {
@@ -110,7 +110,7 @@ function capture(fn) {
 
 // --- the summary must not contradict the diagnosis ---------------------------
 {
-  const { renderInitSummary } = require('../bin/commands/init_migration');
+  const { renderInitSummary } = require('../dist/bin/commands/init_migration');
   const coverage = { canonicalPending: 5, referencePending: 2 };
   const base = { skipEmbed: false, embedCoverage: coverage };
 
@@ -129,7 +129,7 @@ function capture(fn) {
 
 // --- the run announces the stages it passes through ------------------------
 {
-  const { INIT_PHASES } = require('../bin/lib/embed_progress');
+  const { INIT_PHASES } = require('../dist/bin/lib/embed_progress');
   const progress = createEmbedProgress('Installing Konoha', INIT_PHASES);
   const out = capture(() => {
     progress.onProgress({ phase: 'migrate skills' });
@@ -151,7 +151,7 @@ function capture(fn) {
 
   // Phases only move forward: a retry that re-announces an earlier stage must
   // not un-tick the one already finished.
-  const bar = new (require('../bin/lib/prompt').KonohaProgressBar)({ phases: ['a', 'b', 'c'] });
+  const bar = new (require('../dist/bin/lib/prompt').KonohaProgressBar)({ phases: ['a', 'b', 'c'] });
   capture(() => {
     bar.setPhase('c');
     bar.setPhase('a');
@@ -176,7 +176,7 @@ function capture(fn) {
   assert.ok(!out.includes('optimized'),
     'the byte-delta tail is noise and must be stripped');
 
-  const bar = new (require('../bin/lib/prompt').KonohaProgressBar)({ total: 100 });
+  const bar = new (require('../dist/bin/lib/prompt').KonohaProgressBar)({ total: 100 });
   capture(() => {
     bar.setStatus('✓ references/authentication-identity-expert.md');
   });

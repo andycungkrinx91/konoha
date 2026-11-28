@@ -172,19 +172,19 @@ async function run() {
   delete process.env.OPENBOT_AGENT_NAME;
   process.env.ACTIVE_CLIENT = 'antigravity';
 
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const initConn = db.getConnection();
   db.setupSchema(initConn);
   initConn.close();
-  const runtimeState = require('../src/runtime_state');
-  const profiles = require('../src/client_detection_profiles');
-  const clientDetection = require('../src/client_detection');
-  const liveActivity = require('../src/live_activity_state');
-  const toolDispatch = require('../src/mcp/tool_dispatch');
-  const activityCtrl = require('../src/web/controllers/activity_controller');
-  const activityTelemetry = require('../src/web/controllers/activity_telemetry');
-  const { createActivitySseWatcher } = require('../src/web/activity_sse_watcher');
-  const { startWebServer } = require('../src/web_server');
+  const runtimeState = require('../dist/src/runtime_state');
+  const profiles = require('../dist/src/client_detection_profiles');
+  const clientDetection = require('../dist/src/client_detection');
+  const liveActivity = require('../dist/src/live_activity_state');
+  const toolDispatch = require('../dist/src/mcp/tool_dispatch');
+  const activityCtrl = require('../dist/src/web/controllers/activity_controller');
+  const activityTelemetry = require('../dist/src/web/controllers/activity_telemetry');
+  const { createActivitySseWatcher } = require('../dist/src/web/activity_sse_watcher');
+  const { startWebServer } = require('../dist/src/web_server');
 
   let srv = null;
   let sseConn = null;

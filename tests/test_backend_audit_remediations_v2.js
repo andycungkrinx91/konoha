@@ -10,7 +10,7 @@ const path = require('path');
 if (process.argv[2] === '--uninstall-child') {
   const childHome = process.argv[3];
   process.env.HOME = childHome;
-  const uninstall = require('../bin/commands/uninstall');
+  const uninstall = require('../dist/bin/commands/uninstall');
   uninstall.cleanServerFiles();
   process.exit(0);
 }
@@ -80,9 +80,9 @@ async function run() {
   process.env.KONOHA_LIVE_AGENTS_DIR = path.join(konohaDir, 'live_agents');
   delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
 
-  const db = require('../src/db');
-  const vault = require('../src/crypto_vault');
-  const personaMemory = require('../src/persona_memory');
+  const db = require('../dist/src/db');
+  const vault = require('../dist/src/crypto_vault');
+  const personaMemory = require('../dist/src/persona_memory');
   const origDbPath = db.DB_PATH;
   const origPersonaDbPath = personaMemory.DB_PATH;
   db.DB_PATH = testDbPath;
@@ -95,8 +95,8 @@ async function run() {
     initConn.close();
 
     // NEW-C1 & M9: Webhook masking + SSRF protection
-    const wm = require('../src/webhook_manager');
-    const { handleWebhookRoutes } = require('../src/web/controllers/services_integrations');
+    const wm = require('../dist/src/webhook_manager');
+    const { handleWebhookRoutes } = require('../dist/src/web/controllers/services_integrations');
     const broadcasts = [];
     const broadcastEvent = (ev, data) => broadcasts.push({ ev, data });
 
@@ -166,8 +166,8 @@ async function run() {
     console.log('✓ NEW-C1 & M9 webhook secret masking + SSRF validation passed');
 
     // NEW-C2: copyIfDifferent failure propagation
-    const deployUtils = require('../src/deploy_utils');
-    const runtimeInstall = require('../bin/lib/runtime_install');
+    const deployUtils = require('../dist/src/deploy_utils');
+    const runtimeInstall = require('../dist/bin/lib/runtime_install');
     const srcCopyFile = path.join(tmpRoot, 'src_copy.txt');
     const dirTarget = path.join(tmpRoot, 'dir_dest');
     fs.writeFileSync(srcCopyFile, 'hello-konoha', 'utf8');
@@ -184,7 +184,7 @@ async function run() {
     connLogConn.prepare("INSERT OR REPLACE INTO agents (name, title, purpose, skills, model) VALUES ('yamanaka', '3D', '3D', '[]', 'bridge-3d')").run();
     connLogConn.close();
 
-    const dbSavings = require('../src/db_savings');
+    const dbSavings = require('../dist/src/db_savings');
     dbSavings.getSavingsReport(testDbPath);
     const verifyRoConn = db.getConnection(testDbPath, false);
     const rowAfterRo = verifyRoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'yamanaka'").get();
@@ -198,17 +198,17 @@ async function run() {
     assert.strictEqual(rowAfterSanitize.total_library_bytes, 10, 'yamanaka row must sanitize when sanitize:true is passed');
     assert.strictEqual(rowAfterSanitize.bytes_saved, 0);
 
-    const modelRouter = require('../src/mcp/three_asset/model_router');
+    const modelRouter = require('../dist/src/mcp/three_asset/model_router');
     const targets = modelRouter.resolveChatTargets({ homeDir: tmpRoot });
     const bridgeTarget = targets.find((t) => t.kind === 'openai' && t.model === 'bridge-3d');
     assert.ok(bridgeTarget, `model_router must resolve openai bridge-3d target (got ${JSON.stringify(targets)})`);
     assert.strictEqual(bridgeTarget.api_key, 'bridge-secret-val', 'model_router must decrypt encrypted bridges.api_key');
 
-    const savingsLogger = require('../src/tools_savings_logger');
+    const savingsLogger = require('../dist/src/tools_savings_logger');
     savingsLogger.log('read_file_head', 'test', 42, { client: 'opencode', agent: 'genin' });
-    const chuninKnowledge = require('../src/mcp/chunin_knowledge');
+    const chuninKnowledge = require('../dist/src/mcp/chunin_knowledge');
     await chuninKnowledge.retrieveRelevant({ topic: 'konoha-v2-check' });
-    const clientDiscovery = require('../src/client_model_discovery');
+    const clientDiscovery = require('../dist/src/client_model_discovery');
     assert.ok(Array.isArray(clientDiscovery.discoverClientModels()));
     console.log('✓ NEW-H1..H3 & M10 DB connection hygiene, decryption, and read-only savings passed');
 
@@ -230,9 +230,9 @@ async function run() {
     console.log('✓ NEW-H6 .vault_key preservation on uninstall passed');
 
     // NEW-H7 & L5: SDLC/Projects containment, gate enforcement, malformed URIs
-    const { handleSdlcRoutes } = require('../src/web/controllers/sdlc_controller');
-    const { handleSkillsRoutes } = require('../src/web/controllers/skills_controller');
-    const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+    const { handleSdlcRoutes } = require('../dist/src/web/controllers/sdlc_controller');
+    const { handleSkillsRoutes } = require('../dist/src/web/controllers/skills_controller');
+    const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
     const dorBadRes = makeRes();
     await handleSdlcRoutes(
@@ -305,7 +305,7 @@ async function run() {
     console.log('✓ NEW-H7 & L5 containment, gate enforcement, and URI/404 validation passed');
 
     // NEW-H4 & M11: stream readBody close rejection & watcher start/stop
-    const gatewayRouter = require('../src/bridge/gateway_router');
+    const gatewayRouter = require('../dist/src/bridge/gateway_router');
     const mockCloseReq = new EventEmitter();
     mockCloseReq.complete = false;
     mockCloseReq.destroy = () => {};
@@ -313,7 +313,7 @@ async function run() {
     process.nextTick(() => mockCloseReq.emit('close'));
     await assert.rejects(() => bodyPromise, /closed|aborted/i, 'M11: readBody must reject when stream closes prematurely');
 
-    const { createActivitySseWatcher } = require('../src/web/activity_sse_watcher');
+    const { createActivitySseWatcher } = require('../dist/src/web/activity_sse_watcher');
     fs.mkdirSync(process.env.KONOHA_LIVE_AGENTS_DIR, { recursive: true });
     const watcher = createActivitySseWatcher({ sseClients: new Set([{}]), broadcastEvent });
     watcher.start();

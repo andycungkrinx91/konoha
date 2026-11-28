@@ -16,8 +16,8 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 
-const { startWebServer } = require('../src/web_server');
-const common = require('../src/web/controllers/common');
+const { startWebServer } = require('../dist/src/web_server');
+const common = require('../dist/src/web/controllers/common');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -100,7 +100,7 @@ async function run() {
     }
 
     // M-1 (second half): the lockout map must not grow without bound.
-    const auth = require('../src/auth');
+    const auth = require('../dist/src/auth');
     const sizeBefore = auth.getLoginRateLimitSize();
     for (let i = 0; i < 400; i++) auth.authenticate('wrong-password', `198.51.100.${i % 250}`);
     const sizeAfter = auth.getLoginRateLimitSize();

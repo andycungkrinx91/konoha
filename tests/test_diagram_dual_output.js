@@ -15,7 +15,7 @@ const {
   diagramExport,
   diagramCreate,
   validateAnimatedWebP
-} = require('../src/workflow/tokubetsu-scribe/document_engine');
+} = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 
 const MODEL = {
   title: 'Dual Output',

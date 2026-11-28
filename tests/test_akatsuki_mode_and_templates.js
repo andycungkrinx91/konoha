@@ -11,17 +11,17 @@ const {
   getAkatsukiMode,
   setRedTeamEnabled,
   loadAkatsukiConfig
-} = require('../src/workflow/akatsuki/config');
+} = require('../dist/src/workflow/akatsuki/config');
 
 const {
   getRequiredEngine,
   provisionLab,
   stopLab,
   DEFAULT_LAB_NAME
-} = require('../src/workflow/akatsuki/lab');
+} = require('../dist/src/workflow/akatsuki/lab');
 
-const { getSkill } = require('../src/mcp/skills_retrieval');
-const { findSkill } = require('../src/mcp/skills_search');
+const { getSkill } = require('../dist/src/mcp/skills_retrieval');
+const { findSkill } = require('../dist/src/mcp/skills_search');
 
 async function run() {
   console.log('Running test_akatsuki_mode_and_templates...');
@@ -31,7 +31,7 @@ async function run() {
   process.env.KONOHA_AKATSUKI_CONFIG = tmpConfig;
 
   try {
-    const { getAkatsukiEnv, setAkatsukiEnv } = require('../src/workflow/akatsuki/config');
+    const { getAkatsukiEnv, setAkatsukiEnv } = require('../dist/src/workflow/akatsuki/config');
     const defaultMode = getAkatsukiMode();
     assert.strictEqual(defaultMode, 'blue', 'Default mode must be blue');
     const defaultEnv = getAkatsukiEnv();

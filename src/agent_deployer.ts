@@ -100,7 +100,9 @@ function readPkgVersion(p: string): string | null {
 }
 
 function getCliVersion(): string {
+  const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
   const candidatePkgPaths = [
+    path.join(pkgRoot, 'package.json'),
     path.join(__dirname, '..', 'package.json'),
     path.join(HOME, '.konoha', 'package.json')
   ];

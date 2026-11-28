@@ -37,7 +37,7 @@ async function main() {
   const prevDbPath = process.env.KONOHA_DB_PATH;
   const prevSemantic = process.env.KONOHA_SEMANTIC_SEARCH;
 
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const origDbPath = db.DB_PATH;
 
   try {
@@ -50,7 +50,7 @@ async function main() {
     db.DB_PATH = testDbPath;
 
     // Code intelligence provenance, store, and cross-file graph resolver
-    const provenance = require('../src/code_intel/provenance');
+    const provenance = require('../dist/src/code_intel/provenance');
     assert.strictEqual(provenance.classifyEngineProvenance('tree-sitter-wasm').provenance, 'parser');
     assert.strictEqual(provenance.classifyEngineProvenance('lexer').verified, false);
     assert.strictEqual(provenance.resolveRefProvenance('lexer', null).resolved, false);
@@ -59,8 +59,8 @@ async function main() {
       'disabled'
     );
 
-    const store = require('../src/code_intel/store');
-    const graphResolver = require('../src/code_intel/graph_resolver');
+    const store = require('../dist/src/code_intel/store');
+    const graphResolver = require('../dist/src/code_intel/graph_resolver');
     const codeRepo = path.join(tmpRoot, 'sample-repo');
     fs.mkdirSync(path.join(codeRepo, 'lib'), { recursive: true });
     fs.writeFileSync(path.join(codeRepo, 'lib', 'util.js'), 'exports.helper = () => 1;\n');
@@ -124,10 +124,10 @@ async function main() {
 
     // Memory items, lifecycle, knowledge graph, and maintenance
     const memDbPath = path.join(tmpRoot, 'memory.db');
-    const items = require('../src/persona_memory_items');
-    const lifecycle = require('../src/memory_brain_lifecycle');
-    const graph = require('../src/memory_brain_graph');
-    const maintenance = require('../src/memory_brain_maintenance');
+    const items = require('../dist/src/persona_memory_items');
+    const lifecycle = require('../dist/src/memory_brain_lifecycle');
+    const graph = require('../dist/src/memory_brain_graph');
+    const maintenance = require('../dist/src/memory_brain_maintenance');
 
     const mem1 = items.saveMemory('anbu', 'Always validate API input schemas.', 'Input Guard', 'rule', 'security', 2, codeRepo, null, 'sess-1', memDbPath);
     const mem2 = items.saveMemory({
@@ -168,8 +168,8 @@ async function main() {
     assert.strictEqual(revertedMaint.ok, true);
 
     // Migrate references, migrate API, and CLI shim entrypoint
-    const migrateRefs = require('../src/migrate_references');
-    const migrate = require('../src/migrate');
+    const migrateRefs = require('../dist/src/migrate_references');
+    const migrate = require('../dist/src/migrate');
     const skillsDir = path.join(tmpRoot, 'skills');
     const skillFolder = path.join(skillsDir, 'genin-skill');
     fs.mkdirSync(path.join(skillFolder, 'references'), { recursive: true });
@@ -218,7 +218,7 @@ async function main() {
     assert.ok(cliHelp.stdout.includes('Usage: migrate.js'));
 
     // Requiring bin/commands/migrate.js directly must not trigger src/migrate.ts CLI entrypoint
-    const cmdMigrate = require('../bin/commands/migrate');
+    const cmdMigrate = require('../dist/bin/commands/migrate');
     assert.strictEqual(typeof cmdMigrate.cmdMigrate, 'function');
 
     console.log('✓ All test_core_ts_batch13 checks passed cleanly!');

@@ -4,9 +4,9 @@ const { assertSandbox } = require('./helpers/sandbox_guard');
 assertSandbox();
 
 const assert = require('assert');
-const { reportFromAgent } = require('../src/mcp/memory_reporting');
-const { detectReviewIndependence } = require('../src/workflow/kage-reviewer/sdlc_manager');
-const db = require('../src/db');
+const { reportFromAgent } = require('../dist/src/mcp/memory_reporting');
+const { detectReviewIndependence } = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const db = require('../dist/src/db');
 
 // Setup DB connection
 const dbConn = db.getDb();

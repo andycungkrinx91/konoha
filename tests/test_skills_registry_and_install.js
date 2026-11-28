@@ -8,7 +8,7 @@ const path = require('path');
 async function testSkillsRegistryAndInstall() {
   console.log('Running test_skills_registry_and_install...');
 
-  const skillManager = require('../src/skill_manager');
+  const skillManager = require('../dist/src/skill_manager');
   assert.strictEqual(typeof skillManager.searchRegistry, 'function', 'skillManager.searchRegistry should be exported');
   assert.strictEqual(typeof skillManager.addSkill, 'function', 'skillManager.addSkill should be exported');
   assert.strictEqual(typeof skillManager.addSkillDirect, 'function', 'skillManager.addSkillDirect should be exported');
@@ -58,14 +58,14 @@ async function testSkillsRegistryAndInstall() {
     }
   }
 
-  const vectorSearch = require('../src/vector_search');
+  const vectorSearch = require('../dist/src/vector_search');
   assert.strictEqual(typeof vectorSearch.backfillAllEmbeddings, 'function', 'backfillAllEmbeddings must exist');
   console.log('✓ vectorSearch methods verified');
 
   // Skills that arrive inside an npm package must be attributable: the indexer tags
   // them `pkg:<name>@<version>` so a retrieved answer can name its source instead of
   // looking like a local mirror file.
-  const { classifySkillSourceProvenance } = require('../src/migrate_helpers');
+  const { classifySkillSourceProvenance } = require('../dist/src/migrate_helpers');
   const fakePackageSkills = path.join(os.tmpdir(), 'probe_project', 'node_modules', '@konoha', 'skill-probe', 'skills');
   fs.mkdirSync(fakePackageSkills, { recursive: true });
   fs.writeFileSync(path.join(fakePackageSkills, '..', 'package.json'),

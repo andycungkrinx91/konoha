@@ -14,7 +14,7 @@
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
-const { parseYaml, stringifyYaml } = require('../bin/lib/yaml_utils');
+const { parseYaml, stringifyYaml } = require('../dist/bin/lib/yaml_utils');
 
 let passed = 0, failed = 0;
 function test(name, fn) {

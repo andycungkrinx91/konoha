@@ -19,8 +19,8 @@ if (fs.existsSync(webPkgPath)) {
   assert.strictEqual(webPkg.version, expectedVersion, `apps/web/package.json version (${webPkg.version}) must match package.json (${expectedVersion})`);
 }
 
-// CLI version via bin/cli.js version
-const cliPath = path.join(ROOT, 'bin', 'cli.js');
+// CLI version via dist/bin/cli.js version
+const cliPath = path.join(ROOT, 'dist', 'bin', 'cli.js');
 const cliRun = spawnSync(process.execPath, [cliPath, 'version'], { encoding: 'utf8' });
 assert.strictEqual(cliRun.status, 0, `cli.js version should exit 0: ${cliRun.stderr}`);
 assert.ok(cliRun.stdout.includes(expectedVersion), `cli.js version output (${cliRun.stdout.trim()}) must contain ${expectedVersion}`);

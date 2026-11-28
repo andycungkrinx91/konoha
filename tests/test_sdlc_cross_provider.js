@@ -19,9 +19,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
-const Database = require('../src/sqlite_driver');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
-const { getDiagnostics } = require('../src/doctor');
+const Database = require('../dist/src/sqlite_driver');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const { getDiagnostics } = require('../dist/src/doctor');
 
 async function run() {
   console.log('Running test_sdlc_cross_provider tests...');
@@ -113,11 +113,11 @@ async function run() {
     console.log('✓ Project SDLC review_mode persistence passed');
 
     // CLI: konoha project set review-mode
-    const cliRes = execSync('node bin/cli.js project set review-mode cross-provider', { encoding: 'utf8' });
+    const cliRes = execSync('node dist/bin/cli.js project set review-mode cross-provider', { encoding: 'utf8' });
     const cleanCliRes = cliRes.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(cleanCliRes.includes('Set review-mode') || cleanCliRes.includes('cross-provider'));
 
-    const cliReset = execSync('node bin/cli.js project set review-mode self', { encoding: 'utf8' });
+    const cliReset = execSync('node dist/bin/cli.js project set review-mode self', { encoding: 'utf8' });
     const cleanCliReset = cliReset.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(cleanCliReset.includes('Set review-mode') || cleanCliReset.includes('self'));
     console.log('✓ CLI konoha project set review-mode passed');

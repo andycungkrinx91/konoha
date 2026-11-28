@@ -42,9 +42,9 @@ function httpRequest(port, options, body = null) {
 }
 
 async function testC1OpenAiDirectStreamingAndRetry() {
-  const { handleChatCompletions } = require('../src/bridge/handlers/openai');
-  const utils = require('../src/bridge/utils');
-  const retry = require('../src/bridge/request_retry');
+  const { handleChatCompletions } = require('../dist/src/bridge/handlers/openai');
+  const utils = require('../dist/src/bridge/utils');
+  const retry = require('../dist/src/bridge/request_retry');
   const { Readable } = require('stream');
 
   // 1a: Stream happy path against live HTTP server returning OpenAI SSE (Node IncomingMessage)
@@ -160,7 +160,7 @@ async function testC1OpenAiDirectStreamingAndRetry() {
 }
 
 function testC2CleanClaudeHooks() {
-  const { cleanClaudeHooks } = require('../bin/commands/uninstall');
+  const { cleanClaudeHooks } = require('../dist/bin/commands/uninstall');
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-c2-hooks-'));
   try {
     const claudeDir = path.join(tmpHome, '.claude');
@@ -188,7 +188,7 @@ function testC2CleanClaudeHooks() {
 }
 
 function testC3PreserveWorkflowReminder() {
-  const { cleanKonohaRuntimeDir } = require('../src/deploy_installer');
+  const { cleanKonohaRuntimeDir } = require('../dist/src/deploy_installer');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-c3-preserve-'));
   const runtimeDir = path.join(tmpRoot, '.konoha');
   fs.mkdirSync(runtimeDir, { recursive: true });
@@ -206,10 +206,10 @@ function testC3PreserveWorkflowReminder() {
 }
 
 async function testH1H2M1SsrfAndSessionDecode() {
-  const networkGuard = require('../src/network_guard');
-  const wm = require('../src/webhook_manager');
-  const common = require('../src/web/controllers/common');
-  const aiDetector = require('../src/workflow/jonin-builder/ai_detector');
+  const networkGuard = require('../dist/src/network_guard');
+  const wm = require('../dist/src/webhook_manager');
+  const common = require('../dist/src/web/controllers/common');
+  const aiDetector = require('../dist/src/workflow/jonin-builder/ai_detector');
 
   const prevPriv = process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
   delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
@@ -259,8 +259,8 @@ async function testH1H2M1SsrfAndSessionDecode() {
 }
 
 async function testH2H4M1WebEndpoints() {
-  const { startWebServer } = require('../src/web_server');
-  const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+  const { startWebServer } = require('../dist/src/web_server');
+  const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
   const srv = await startWebServer({ port: 0, host: '127.0.0.1' });
   const port = srv.port;
   const authHeaders = { 'X-Konoha-Web-Token': srv.token, 'Content-Type': 'application/json' };
@@ -358,7 +358,7 @@ async function testH2H4M1WebEndpoints() {
 
 async function testH3H5H6H7BackendModules() {
   // H3 inbox
-  const inbox = require('../src/queue/inbox');
+  const inbox = require('../dist/src/queue/inbox');
   assert.throws(() => inbox.enqueuePrompt({ prompt: 'hi', session_id: '../evil' }), /Invalid session_id/);
   const queuedB = inbox.enqueuePrompt({ prompt: 'for-session-B', session_id: 'session_B_only' });
   const stolen = inbox.claimNextPendingPrompt({ client: 'cli', session_id: 'session_A_isolated' });
@@ -366,9 +366,9 @@ async function testH3H5H6H7BackendModules() {
   inbox.completePrompt(queuedB.id, { status: 'completed', result_summary: 'H3 cleanup' });
 
   // H5 akatsuki elevation + manifest attribution + image_search dispatch
-  const { resolveAgentIdentity } = require('../src/mcp/genin_guard');
-  const { prepareToolCall } = require('../src/file_tools_router');
-  const { validateManifestArguments, executeTool } = require('../src/mcp/tool_dispatch');
+  const { resolveAgentIdentity } = require('../dist/src/mcp/genin_guard');
+  const { prepareToolCall } = require('../dist/src/file_tools_router');
+  const { validateManifestArguments, executeTool } = require('../dist/src/mcp/tool_dispatch');
   const prevDispatch = process.env.KONOHA_DISPATCH_AGENT;
   delete process.env.KONOHA_DISPATCH_AGENT;
   try {
@@ -390,7 +390,7 @@ async function testH3H5H6H7BackendModules() {
   assert.ok(!String(imgErr.error || imgErr.message || '').includes('Unknown tool'), 'image_search must route to handler');
 
   // H6 worker env scrubbing + non-zero exit status via pollAndExecute
-  const worker = require('../src/queue/worker');
+  const worker = require('../dist/src/queue/worker');
   const prevMaster = process.env.KONOHA_MASTER_KEY;
   const prevVault = process.env.KONOHA_VAULT_KEY_PATH;
   process.env.KONOHA_MASTER_KEY = 'secret-master-v3-only';
@@ -420,9 +420,9 @@ async function testH3H5H6H7BackendModules() {
   }
 
   // H7 crypto_vault :memory: isolation & file_tools_mcp_bridges
-  const dbMod = require('../src/db');
-  const vault = require('../src/crypto_vault');
-  const bridges = require('../src/file_tools_mcp_bridges');
+  const dbMod = require('../dist/src/db');
+  const vault = require('../dist/src/crypto_vault');
+  const bridges = require('../dist/src/file_tools_mcp_bridges');
   const origDbPath = dbMod.DB_PATH;
   const memCwdBefore = fs.existsSync(path.join(process.cwd(), '.vault_key'));
   try {
@@ -443,7 +443,7 @@ async function testH3H5H6H7BackendModules() {
   const compatV6Loop = { name: 'v6', port: 1, provider: 'openai-compatible', enabled: true, targetUrl: 'http://[::1]:8080/v1', apiKey: null };
   bridges.validateBridgeTargetUrl(compatV6Loop, 'test');
   assert.notStrictEqual(compatV6Loop.disabled, true);
-  const dbBridges = require('../src/db_bridges');
+  const dbBridges = require('../dist/src/db_bridges');
   dbBridges.upsertBridge({ name: 'enc_mcp_bridge', port: 19001, provider: 'openai-compatible', enabled: true, target_url: 'http://127.0.0.1:19001/v1', api_key: 'plain-api-secret' });
   const loaded = bridges.loadBridgesFromMcp('test', 19001).find((b) => b.name === 'enc_mcp_bridge');
   assert.strictEqual(loaded.apiKey, 'plain-api-secret');
@@ -453,7 +453,7 @@ async function testH3H5H6H7BackendModules() {
 
 async function testH8ToH13Remediations() {
   // H8 images file:// block + SSRF block
-  const bridgeImages = require('../src/bridge/images');
+  const bridgeImages = require('../dist/src/bridge/images');
   const prevLocal = process.env.KONOHA_ALLOW_LOCAL_IMAGE_FILES;
   delete process.env.KONOHA_ALLOW_LOCAL_IMAGE_FILES;
   try {
@@ -468,7 +468,7 @@ async function testH8ToH13Remediations() {
   await assert.rejects(bridgeImages.fetchImageAsBase64('http://127.0.0.1:9999/img.png'), /loopback|private/i);
 
   // H10 gateway malformed Host + null origin CORS
-  const gateway = require('../src/bridge/gateway');
+  const gateway = require('../dist/src/bridge/gateway');
   const activeBridges = new Map();
   await gateway.startGateway(activeBridges, 0);
   try {
@@ -493,7 +493,7 @@ async function testH8ToH13Remediations() {
   // H11 Anthropic toolCalls streaming + rate-limit before openai delegation
   const { bridge } = require('@konoha/adapters');
   const anthropic = bridge.handlers.anthropic;
-  assert.strictEqual(require('../src/bridge/handlers/anthropic'), anthropic);
+  assert.strictEqual(require('../dist/src/bridge/handlers/anthropic'), anthropic);
 
   let upstreamHits = 0;
   const openAiUpstream = http.createServer((req, res) => {
@@ -539,7 +539,7 @@ async function testH8ToH13Remediations() {
   }
 
   // H12 CircuitBreaker halfOpenMaxProbes + CLOSED failureCount reset
-  const { CircuitBreaker, CircuitState } = require('../src/circuit_breaker');
+  const { CircuitBreaker, CircuitState } = require('../dist/src/circuit_breaker');
   const cb = new CircuitBreaker('test', 1, 0, 1);
   cb.recordFailure();
   assert.strictEqual(cb.state, CircuitState.OPEN);
@@ -554,7 +554,7 @@ async function testH8ToH13Remediations() {
   assert.strictEqual(cbClosed.failureCount, 0);
 
   // H12 poller_gates out-of-home / missing status.json fail-closed
-  const { isGatedWorkflowTask, tryApplyWorkflowGateVerdict } = require('../src/telegram/poller_gates');
+  const { isGatedWorkflowTask, tryApplyWorkflowGateVerdict } = require('../dist/src/telegram/poller_gates');
   const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-h12-out-'));
   try {
     fs.writeFileSync(path.join(outsideDir, 'status.json'), JSON.stringify({ hitl_gate: 'pending_plan_approval', phase: 'plan_approval', plan: 'p' }));
@@ -592,7 +592,7 @@ async function testH8ToH13Remediations() {
       stream.end(JSON.stringify({ ok: true }));
     });
     await new Promise((r) => h2Server.listen(0, '127.0.0.1', r));
-    const rpc = require('../src/bridge/sidecar/rpc');
+    const rpc = require('../dist/src/bridge/sidecar/rpc');
     const h2Port = h2Server.address().port;
     const okRes = await rpc.makeH2JsonCall(h2Port, 'csrf', certPath, '/TestService/Ping', {}, 0, 3000);
     assert.strictEqual(okRes.ok, true, 'valid certPath CA must succeed');
@@ -607,8 +607,8 @@ async function testH8ToH13Remediations() {
   }
 
   // H13 Claude isolated home cleanup & Codex bracketed TOML removal
-  const claudeCode = require('../src/mcp_clients/claude_code');
-  const configMerger = require('../src/config_merger');
+  const claudeCode = require('../dist/src/mcp_clients/claude_code');
+  const configMerger = require('../dist/src/config_merger');
   const isoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-h13-'));
   try {
     claudeCode.registerClaudeCodePermissions(true, { home: isoHome });
@@ -632,7 +632,7 @@ async function testH8ToH13Remediations() {
       '[user_section]',
       'keep = true'
     ].join('\n'));
-    require('../src/config_backup_manager').recordOwnership(tomlPath, {
+    require('../dist/src/config_backup_manager').recordOwnership(tomlPath, {
       client: 'codex',
       scope: 'global',
       ownedSections: ['[mcp_servers.konoha]', '[mcp_servers.aislop]']

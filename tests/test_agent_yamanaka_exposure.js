@@ -37,13 +37,13 @@ async function run() {
   }
 
   // MCP schemas, protocol tools/list, file tools router, arg validation, and sannin routing
-  const fileToolsRouter = require('../src/file_tools_router');
-  const protocol = require('../src/mcp/protocol');
-  const argValidation = require('../src/mcp/arg_validation');
-  const routing = require('../src/mcp/workflow_sannin_routing');
-  const deployInstaller = require('../src/deploy_installer');
-  const canonicalAgents = require('../src/canonical_agents');
-  const liveActivity = require('../src/live_activity_state');
+  const fileToolsRouter = require('../dist/src/file_tools_router');
+  const protocol = require('../dist/src/mcp/protocol');
+  const argValidation = require('../dist/src/mcp/arg_validation');
+  const routing = require('../dist/src/mcp/workflow_sannin_routing');
+  const deployInstaller = require('../dist/src/deploy_installer');
+  const canonicalAgents = require('../dist/src/canonical_agents');
+  const liveActivity = require('../dist/src/live_activity_state');
 
   const toolNames = fileToolsRouter.listToolSchemas().map((t) => t.name);
   assert.ok(toolNames.includes('yamanaka'), 'file_tools_router schemas must expose yamanaka');
@@ -63,14 +63,14 @@ async function run() {
   assert.strictEqual(slashYamanaka.targetAgent, 'yamanaka');
 
   // Claude Code instructions adaptation + subagent deployment
-  const claudeFiles = require('../src/mcp_clients/claude_agent_files');
+  const claudeFiles = require('../dist/src/mcp_clients/claude_agent_files');
   const adapted = claudeFiles.adaptInstructionsForClaudeCode('Use konoha.yamanaka and delegate to yamanaka for 3D.');
   assert.ok(adapted.includes('mcp__konoha__yamanaka'), 'claude_agent_files must map konoha.yamanaka -> mcp__konoha__yamanaka');
   assert.ok(!/(?<!mcp__konoha__)\byamanaka\b/.test(adapted), 'bare yamanaka token must rewrite to mcp__konoha__yamanaka');
 
   const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-yamanaka-exp-'));
   try {
-    const agentManager = require('../src/agent_manager');
+    const agentManager = require('../dist/src/agent_manager');
     const agents = agentManager.loadAgents();
     assert.ok(agents.some((a) => a.name === 'yamanaka'), 'agent_manager.loadAgents() must include yamanaka');
 
@@ -78,7 +78,7 @@ async function run() {
     const claudeYamanakaMd = path.join(tmpHome, '.claude', 'agents', 'yamanaka.md');
     assert.ok(fs.existsSync(claudeYamanakaMd), 'yamanaka.md must be deployed to Claude agents');
 
-    const antigravityMgr = require('../src/antigravity_manager');
+    const antigravityMgr = require('../dist/src/antigravity_manager');
     antigravityMgr.ensureAntigravityMcpSchemas({ home: tmpHome });
     assert.ok(
       fs.existsSync(path.join(tmpHome, '.gemini', 'antigravity-cli', 'mcp', 'konoha', 'yamanaka.json')),
@@ -89,14 +89,14 @@ async function run() {
   }
 
   // Queue worker detection, /konoha command body, and global skill signature check
-  const worker = require('../src/queue/worker');
+  const worker = require('../dist/src/queue/worker');
   assert.strictEqual(worker.detectExecutingAgent('/yamanaka render chair'), '3D Specialist Yamanaka');
   assert.strictEqual(worker.detectExecutingAgent('', '[❖ Yamanaka] active'), '3D Specialist Yamanaka');
 
-  const { KONOHA_COMMAND_BODY } = require('../src/client_commands');
+  const { KONOHA_COMMAND_BODY } = require('../dist/src/client_commands');
   assert.ok(KONOHA_COMMAND_BODY.includes('yamanaka'), 'KONOHA_COMMAND_BODY must include yamanaka');
 
-  const globalSync = require('../src/global_skill_sync');
+  const globalSync = require('../dist/src/global_skill_sync');
   const syncHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-yamanaka-sync-'));
   try {
     const syncStats = globalSync.syncAllGlobalClientSkills({

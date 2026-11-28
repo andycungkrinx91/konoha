@@ -11,7 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { buildFromText } = require('../src/mcp/build_spec');
+const { buildFromText } = require('../dist/src/mcp/build_spec');
 
 function runTests() {
   const frameworks = [

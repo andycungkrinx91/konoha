@@ -445,7 +445,7 @@ function ensureAntigravityPermissions(silent: boolean | AnyRec = true, options: 
   try { fs.mkdirSync(path.join(home, '.konoha', 'tmp'), { recursive: true }); } catch (_) { /* ignore */ }
   const konohaToolGrants = (KONOHA_CANONICAL_TOOLS || []).map(t => 'mcp(konoha/' + t + ')');
   const requiredGrants = [
-    'command(rtk)', 'command(rtk *)', 'command(rtk:*)', 'command(node bin/cli.js)', 'command(konoha)', 'command(konoha *)',
+    'command(rtk)', 'command(rtk *)', 'command(rtk:*)', 'command(node dist/bin/cli.js)', 'command(node bin/cli.js)', 'command(konoha)', 'command(konoha *)',
     'command(node "' + path.join(home, '.konoha', 'prompt_hook.js') + '")',
     'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'prompt_hook.js') + '")',
     'command("' + process.execPath + '" "' + path.join(home, '.konoha', 'antigravity_subagent_hook.js') + '")',

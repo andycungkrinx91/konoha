@@ -45,7 +45,7 @@ async function runTests() {
   const cliSource = readImpl('bin', 'cli.js') +
     readImpl('bin', 'lib', 'ui_commands.js') +
     readImpl('bin', 'lib', 'ui_build.js');
-  const deployUtils = require('../src/deploy_utils');
+  const deployUtils = require('../dist/src/deploy_utils');
   // Static file serving moved to src/web/static_files.ts when web_server was divided
   // under the line cap, so the serving logic is read from whichever module owns it.
   const webServerSource = [
@@ -141,8 +141,8 @@ async function runTests() {
   // Stale OS service unit detection and repair (ui daemon / missing binaries -> ui start)
   {
     const os = require('os');
-    const uiService = require('../bin/lib/ui_service');
-    const cliEntry = path.resolve(__dirname, '..', 'bin', 'cli.js');
+    const uiService = require('../dist/bin/lib/ui_service');
+    const cliEntry = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
     const staleUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${process.execPath} ${cliEntry} ui daemon --port=1404 --host=127.0.0.1\n`;
     const validUnit = `[Unit]\nDescription=Konoha\n[Service]\nExecStart=${process.execPath} ${cliEntry} ui start --port=1404 --host=127.0.0.1 --no-open\n`;
     ok(

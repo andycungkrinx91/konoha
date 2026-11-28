@@ -25,25 +25,25 @@ async function main() {
 
   let pickerServer = null;
   try {
-    const db = require('../src/db');
+    const db = require('../dist/src/db');
     const conn = db.getConnection(dbPath);
     db.setupSchema(conn);
     conn.close();
 
     // LangGraph leaf nodes
-    const { briefNode } = require('../src/mcp/langgraph/nodes/brief');
+    const { briefNode } = require('../dist/src/mcp/langgraph/nodes/brief');
     const briefRes = await briefNode({ taskDir, prompt: 'Verify brief', plan: 'Step 1', tokenBudget: 4096 });
     assert.strictEqual(briefRes.phase, 'todo');
     assert.strictEqual(briefRes.resumeNode, 'node_todo');
     assert.strictEqual(briefRes.brief.objective, 'Verify brief');
 
-    const { errorNode } = require('../src/mcp/langgraph/nodes/error');
+    const { errorNode } = require('../dist/src/mcp/langgraph/nodes/error');
     const errRes = await errorNode({ taskDir, error: 'Boom', circuitOpen: true, turnIndex: 2, threadId: 't-err' });
     assert.strictEqual(errRes.phase, 'error');
     assert.strictEqual(errRes.circuitOpen, true);
     assert.strictEqual(errRes.result.error, 'Boom');
 
-    const { budgetExceededNode } = require('../src/mcp/langgraph/nodes/budget_exceeded');
+    const { budgetExceededNode } = require('../dist/src/mcp/langgraph/nodes/budget_exceeded');
     const budgetRes = await budgetExceededNode({
       taskDir,
       projectPath: tempRoot,
@@ -57,7 +57,7 @@ async function main() {
     assert.strictEqual(budgetRes.budgetExceeded, true);
     assert.strictEqual(budgetRes.result.status, 'paused_budget_exceeded');
 
-    const { remediateNode } = require('../src/mcp/langgraph/nodes/remediate');
+    const { remediateNode } = require('../dist/src/mcp/langgraph/nodes/remediate');
     const remRes = await remediateNode({ taskDir, client: 'codex' }, { configurable: { thread_id: 't-rem-1' } });
     assert.strictEqual(remRes.phase, 'execute');
     assert.strictEqual(remRes.remediationCount, 1);
@@ -71,13 +71,13 @@ async function main() {
     assert.strictEqual(trippedRes.phase, 'error');
     assert.strictEqual(trippedRes.circuitOpen, true);
 
-    const { completeNode } = require('../src/mcp/langgraph/nodes/complete');
+    const { completeNode } = require('../dist/src/mcp/langgraph/nodes/complete');
     const compRes = await completeNode({ taskDir, threadId: 't-done', client: 'codex', tokensUsed: 120 });
     assert.strictEqual(compRes.phase, 'done');
     assert.strictEqual(compRes.result.status, 'completed');
 
     // Document engine diagram + export facade
-    const docEngine = require('../src/workflow/tokubetsu-scribe/document_engine');
+    const docEngine = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
     for (const fn of ['documentCreate', 'spreadsheetCreate', 'presentationCreate', 'diagramCreate', 'diagramExport', 'buildMermaid', 'animationExport', 'validateAnimatedWebP']) {
       assert.strictEqual(typeof docEngine[fn], 'function');
     }
@@ -96,7 +96,7 @@ async function main() {
     assert.strictEqual(emptyExp.success, false);
 
     // workflow_completion_helpers
-    const wch = require('../src/mcp/workflow_completion_helpers');
+    const wch = require('../dist/src/mcp/workflow_completion_helpers');
     const slopGate = wch.checkAiSlopGate({ slopResult: { score: 100, findingsCount: 0, passed: true }, reviewData: {}, status: {} });
     assert.strictEqual(slopGate.aiSlopOk, true);
     const secGate = wch.checkSecurityReview({ reviewData: { security_reviewed: true, rollback_reviewed: true, findings: [] } });
@@ -118,8 +118,8 @@ async function main() {
     wch.sendTelegramCompletion({ rootId: 't-b18', confidenceVal: 100, uniqueFiles: ['a.ts'], taskSummaryText: 'ok' });
 
     // hitl_picker + hitl_picker_server
-    const picker = require('../src/mcp/hitl_picker');
-    const { ensurePickerServer } = require('../src/mcp/hitl_picker_server');
+    const picker = require('../dist/src/mcp/hitl_picker');
+    const { ensurePickerServer } = require('../dist/src/mcp/hitl_picker_server');
     assert.strictEqual(ensurePickerServer({ port: 80 }), null);
     assert.strictEqual(picker.resolvePickerBinding('omp').transport, 'native_tool');
     assert.strictEqual(picker.resolvePickerBinding('cursor').transport, 'web_picker');
@@ -132,7 +132,7 @@ async function main() {
     assert.ok(pickerServer && typeof pickerServer.close === 'function');
 
     // akatsuki/recon
-    const recon = require('../src/workflow/akatsuki/recon');
+    const recon = require('../dist/src/workflow/akatsuki/recon');
     assert.ok(Array.isArray(recon.STANDARD_ATTACK_METHODS) && recon.STANDARD_ATTACK_METHODS.length >= 6);
     const directive = recon.buildReconDirective({ scope: 'api.local', task: 'Audit auth' });
     assert.strictEqual(directive.phase, 'reconnaissance');

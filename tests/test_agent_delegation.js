@@ -10,8 +10,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const server = require('../src/server');
+const db = require('../dist/src/db');
+const server = require('../dist/src/server');
 
 const DB_PATH = process.env.KONOHA_DB_PATH || path.join(os.homedir(), '.konoha', 'konoha.db');
 
@@ -150,7 +150,7 @@ async function run() {
     // Phase 5: Compact Mode Persona Budget & Constraints Invariant
     console.log('Testing Phase 5: Compact mode Constraints preservation across all official agents...');
     const officialAgents = ['kage', 'jonin', 'anbu', 'chunin', 'genin', 'tokubetsu_jonin', 'akatsuki', 'yamanaka', 'sannin'];
-    const { runMcpAgent } = require('../src/mcp/memory_reporting');
+    const { runMcpAgent } = require('../dist/src/mcp/memory_reporting');
 
     // Seed realistic instructions and constraints to test compact budget under load
     const connSeed = db.getConnection(DB_PATH);

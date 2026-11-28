@@ -12,7 +12,7 @@ const {
   runMcpWorkflow,
   saveWorkflowStatus,
   workflowReviewApproved
-} = require('../src/mcp/workflow');
+} = require('../dist/src/mcp/workflow');
 
 function run() {
   console.log('Running test_workflow_advisor_loop...');
@@ -73,7 +73,7 @@ function run() {
     };
 
     saveWorkflowStatus(tmpDir, workflowStatus);
-    { const { reportFromAgent } = require('../src/mcp/memory_project_context'); reportFromAgent('kage', 'Kage review finished', 'completed', null, null, null, null, tmpDir, 'dispatch-review-1', ['review executed, exit 0']); }
+    { const { reportFromAgent } = require('../dist/src/mcp/memory_project_context'); reportFromAgent('kage', 'Kage review finished', 'completed', null, null, null, null, tmpDir, 'dispatch-review-1', ['review executed, exit 0']); }
     const routeResultRaw = runMcpWorkflow(tmpDir);
     const routeResult = JSON.parse(routeResultRaw);
 
@@ -116,7 +116,7 @@ function run() {
     };
 
     saveWorkflowStatus(tmpDir, uiWorkflowStatus);
-    { const { reportFromAgent } = require('../src/mcp/memory_project_context'); reportFromAgent('kage', 'Kage review finished', 'completed', null, null, null, null, tmpDir, 'dispatch-review-2', ['review executed, exit 0']); }
+    { const { reportFromAgent } = require('../dist/src/mcp/memory_project_context'); reportFromAgent('kage', 'Kage review finished', 'completed', null, null, null, null, tmpDir, 'dispatch-review-2', ['review executed, exit 0']); }
     const uiRouteResultRaw = runMcpWorkflow(tmpDir);
     const uiRouteResult = JSON.parse(uiRouteResultRaw);
 
@@ -170,7 +170,7 @@ function run() {
     };
 
     saveWorkflowStatus(tmpDir, excessiveCyclesStatus);
-    { const { reportFromAgent } = require('../src/mcp/memory_project_context'); reportFromAgent('kage', 'Kage review finished', 'completed', null, null, null, null, tmpDir, 'dispatch-review-overflow', ['review executed, exit 0']); }
+    { const { reportFromAgent } = require('../dist/src/mcp/memory_project_context'); reportFromAgent('kage', 'Kage review finished', 'completed', null, null, null, null, tmpDir, 'dispatch-review-overflow', ['review executed, exit 0']); }
     const overflowResult = JSON.parse(runMcpWorkflow(tmpDir));
     assert.strictEqual(overflowResult.status, 'blocked', 'Circuit breaker must block when advisor_cycles > 7');
     assert.strictEqual(overflowResult.advisor_cycles, 8);

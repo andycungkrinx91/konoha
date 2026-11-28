@@ -361,15 +361,15 @@ function buildClientSteerCall(options: BuildClientSteerCallOptions = {}): Client
   if (normClient === 'pi' && piSubagentSupported) return pack('pi_subagent_steer', 'subagent', { agent: targetAgent, task: directive });
 
   const cleanDirective = stripControlChars(directive);
-  const cliArgs = ['node', '~/.konoha/bin/cli.js', 'run-agent', '--agent', targetAgent, '--task', cleanDirective];
+  const cliArgs = ['node', '~/.konoha/dist/bin/cli.js', 'run-agent', '--agent', targetAgent, '--task', cleanDirective];
   return {
     client: normClient,
     target_agent: targetAgent,
     transport: 'cli_steer',
     tool: 'run_command',
     args: cliArgs,
-    command: `rtk node ~/.konoha/bin/cli.js run-agent --agent ${targetAgent} --task ${shellQuotePosix(cleanDirective)}`,
-    summary: `rtk node ~/.konoha/bin/cli.js run-agent --agent ${targetAgent} --task "..."`
+    command: `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task ${shellQuotePosix(cleanDirective)}`,
+    summary: `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task "..."`
   };
 }
 

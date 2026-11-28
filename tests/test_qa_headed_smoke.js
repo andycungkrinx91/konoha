@@ -14,7 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const qaTools = require('../src/workflow/qa-automation/qa_tools');
+const qaTools = require('../dist/src/workflow/qa-automation/qa_tools');
 const { createLocalQaFixture } = require('./helpers/local_qa_fixture');
 
 const CONFIG = `module.exports = {

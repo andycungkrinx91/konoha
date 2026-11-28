@@ -319,7 +319,7 @@ check('13. Windows `.cmd` harness shims are launched through ComSpec, not spawne
 });
 
 check('14. A reported MCP client name cannot resolve OMP to Pi', () => {
-  const { resolveClientFromInfo } = require(path.join(REPO_ROOT, 'src', 'mcp', 'protocol.js'));
+  const { resolveClientFromInfo } = require(path.join(REPO_ROOT, 'dist', 'src', 'mcp', 'protocol.js'));
   assert.strictEqual(resolveClientFromInfo({ name: 'omp' }), 'omp');
   assert.strictEqual(resolveClientFromInfo({ name: 'OMP' }), 'omp');
   assert.strictEqual(resolveClientFromInfo({ name: 'pi' }), 'pi');

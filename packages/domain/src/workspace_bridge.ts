@@ -37,8 +37,8 @@ function buildHostCandidates(relFromRoot: string, preferSrc = false): string[] {
   const root = resolveDomainRepoRoot();
   const normalized = relFromRoot.replace(/^\/+/, '');
   const ordered = preferSrc
-    ? [path.join(root, 'src', normalized), path.join(root, 'dist', normalized), path.join(root, normalized)]
-    : [path.join(root, 'dist', normalized), path.join(root, 'src', normalized), path.join(root, normalized)];
+    ? [path.join(root, 'dist', 'src', normalized), path.join(root, 'src', normalized), path.join(root, 'dist', normalized), path.join(root, normalized)]
+    : [path.join(root, 'dist', 'src', normalized), path.join(root, 'dist', normalized), path.join(root, 'src', normalized), path.join(root, normalized)];
   return [...new Set(ordered)];
 }
 

@@ -9,7 +9,7 @@ const os = require('os');
 
 console.log('Running test_file_tools_router_errors.js...');
 
-const router = require('../src/file_tools_router');
+const router = require('../dist/src/file_tools_router');
 
 // Test resolveInputPath with non-existent file (should throw due to path security)
 assert.throws(

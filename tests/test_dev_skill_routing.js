@@ -27,7 +27,7 @@ const ROOT = path.resolve(__dirname, '..');
 process.env.KONOHA_WORKSPACE = ROOT;
 process.chdir(ROOT);
 
-const skillsCommon = require(path.join(ROOT, 'src', 'mcp', 'skills_common'));
+const skillsCommon = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
 const DEV_SKILL = path.join(ROOT, '.agents', 'dev-skills', 'konoha-maintenance');
 
 function run() {

@@ -11,9 +11,9 @@
 const assert = require('assert');
 require('./helpers/isolate_db');
 
-const bridges = require('../src/db_bridges');
-const { buildOpenAiPayloadFromAnthropic } = require('../src/bridge/gateway_adapters');
-const { cmdBridge } = require('../bin/commands/bridge');
+const bridges = require('../dist/src/db_bridges');
+const { buildOpenAiPayloadFromAnthropic } = require('../dist/src/bridge/gateway_adapters');
+const { cmdBridge } = require('../dist/bin/commands/bridge');
 
 const BODY = { stream: true, max_tokens: 16, messages: [{ role: 'user', content: 'hi' }] };
 const STRICT_PROVIDER = 'groq';

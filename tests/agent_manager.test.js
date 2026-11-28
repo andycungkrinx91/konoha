@@ -47,7 +47,7 @@ function test(name, fn) {
 // Helper: mirrors model resolution logic from agent_manager
 function resolveModel(config) {
   // Use the actual implementation from cursor_manager
-  const cursorMgr = require('../src/cursor_manager');
+  const cursorMgr = require('../dist/src/cursor_manager');
   return cursorMgr.resolveCursorModel(config);
 }
 
@@ -63,7 +63,7 @@ console.log('\n[Model Resolution]');
 
 console.log('\n[AgentManager Functions]');
 {
-  const am = require('../src/agent_manager');
+  const am = require('../dist/src/agent_manager');
   const { loadAgents, createSubagent, deleteAgent } = am;
 
   let TEST_AGENT_CREATED = false;
@@ -171,7 +171,7 @@ console.log('\n[db_agents.js]');
 
 console.log('\n[Template Integrity]');
 {
-  const { parseYaml } = require('../src/agent_manager');
+  const { parseYaml } = require('../dist/src/agent_manager');
   const templatePath = path.join(
     __dirname,
     '../src/templates/agents.yaml'
@@ -207,7 +207,7 @@ console.log('\n[Template Integrity]');
 
 console.log('\n[Exports]');
 {
-  const am = require('../src/agent_manager');
+  const am = require('../dist/src/agent_manager');
   test('exports loadAgents', function () {
     assert.strictEqual(typeof am.loadAgents, 'function');
   });
@@ -237,8 +237,8 @@ console.log('\n[Exports]');
 
 console.log('\n[MCP Tool Name Mapping]');
 {
-  const am = require('../src/agent_manager');
-  const mcp = require('../src/mcp_clients_manager');
+  const am = require('../dist/src/agent_manager');
+  const mcp = require('../dist/src/mcp_clients_manager');
 
   test('generateClaudeCodeMd produces lightweight contract (< 1.2 KB)', () => {
     const result = am.generateClaudeCodeMd([{
@@ -361,7 +361,7 @@ console.log('\n[MCP Tool Name Mapping]');
   });
 
   test('generateClaudeCodeSubagent (mcp_clients_manager) prefixes bare code_search', () => {
-    const mcpClients = require('../src/mcp_clients_manager');
+    const mcpClients = require('../dist/src/mcp_clients_manager');
     const result = mcpClients.generateClaudeCodeSubagent({
       name: 'kage',
       description: 'Architecture agent',
@@ -373,7 +373,7 @@ console.log('\n[MCP Tool Name Mapping]');
   });
 
   test('generateClaudeCodeSubagent grants code intelligence tools explicitly (no wildcard)', () => {
-    const mcpClients = require('../src/mcp_clients_manager');
+    const mcpClients = require('../dist/src/mcp_clients_manager');
     const result = mcpClients.generateClaudeCodeSubagent({
       name: 'kage',
       description: 'Architecture agent',

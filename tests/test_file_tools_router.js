@@ -7,7 +7,7 @@ const path = require('path');
 
 console.log('Running test_file_tools_router.js...');
 
-const router = require('../src/file_tools_router');
+const router = require('../dist/src/file_tools_router');
 assert.strictEqual(typeof router.resolveInputPath, 'function', 'resolveInputPath should be exported');
 assert.strictEqual(typeof router.getWorkspaceRoot, 'function', 'getWorkspaceRoot should be exported');
 assert.strictEqual(typeof router.setWorkspaceRoot, 'function', 'setWorkspaceRoot should be exported');
@@ -25,7 +25,7 @@ const p3 = router.resolveInputPath({ filepath: sampleFile });
 assert.strictEqual(p3, sampleFile, 'Should resolve { filepath }');
 
 // Test Windows extended path stripping
-const platform = require('../src/platform_utils');
+const platform = require('../dist/src/platform_utils');
 assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\D:\\konoha\\src'), 'D:\\konoha\\src');
 assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\UNC\\server\\share'), '\\\\server\\share');
 assert.strictEqual(platform.stripWinExtendedPrefix('//?/D:/konoha/src'), 'D:/konoha/src');

@@ -6,12 +6,12 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
-const contract = require('../src/agent_contract');
-const agentManager = require('../src/agent_manager');
-const antigravity = require('../src/antigravity_manager');
-const cursor = require('../src/cursor_manager');
-const clients = require('../src/mcp_clients_manager');
-const opencode = require('../src/opencode_manager');
+const contract = require('../dist/src/agent_contract');
+const agentManager = require('../dist/src/agent_manager');
+const antigravity = require('../dist/src/antigravity_manager');
+const cursor = require('../dist/src/cursor_manager');
+const clients = require('../dist/src/mcp_clients_manager');
+const opencode = require('../dist/src/opencode_manager');
 
 const agents = [
   'genin', 'kage', 'chunin', 'jonin', 'anbu', 'tokubetsu-jonin', 'akatsuki', 'yamanaka', 'sannin'
@@ -39,7 +39,7 @@ const generated = {
   commandRule: contract.buildMainAgentContract('commandcode'),
   openCodeRule: contract.buildMainAgentContract('opencode'),
   codexRule: contract.buildMainAgentContract('codex'),
-  ompRule: require('../src/omp_manager').buildOmpManagedContract()
+  ompRule: require('../dist/src/omp_manager').buildOmpManagedContract()
 };
 
 for (const [name, text] of Object.entries(generated)) {

@@ -39,14 +39,14 @@ function make1x1Png(r, g, b, a) {
 }
 
 async function checkStreamUsageAndToolPayload() {
-  const su = require(path.join(ROOT, 'src', 'bridge', 'stream_usage'));
+  const su = require(path.join(ROOT, 'dist', 'src', 'bridge', 'stream_usage'));
   assert.strictEqual(su.supportsStreamUsage(null), false);
   assert.strictEqual(su.supportsStreamUsage({ provider: 'openai' }), true);
   assert.strictEqual(su.supportsStreamUsage({ provider: 'openai', supportsStreamUsage: false }), false);
   assert.strictEqual(su.supportsStreamUsage({ provider: 'custom' }, 'openai,custom'), true);
   assert.strictEqual(su.supportsStreamUsage({ provider: 'antigravity-extension' }), false);
 
-  const tp = require(path.join(ROOT, 'src', 'bridge', 'tool_payload'));
+  const tp = require(path.join(ROOT, 'dist', 'src', 'bridge', 'tool_payload'));
   assert.strictEqual(tp.resolveMaxToolOutputChars({ maxToolOutputChars: 1234 }), 1234);
   const deduped = tp.dedupeToolDefinitions([
     { function: { name: 'a' } },
@@ -70,7 +70,7 @@ async function checkStreamUsageAndToolPayload() {
 }
 
 async function checkRasterAndChromium(tmpRoot) {
-  const { decodeRasterToPixels } = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'raster_decoder'));
+  const { decodeRasterToPixels } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'raster_decoder'));
   await assert.rejects(() => decodeRasterToPixels(path.join(tmpRoot, 'missing.png')), /File not found/);
   const badPng = path.join(tmpRoot, 'bad.png');
   fs.writeFileSync(badPng, Buffer.from('not-png'));
@@ -83,7 +83,7 @@ async function checkRasterAndChromium(tmpRoot) {
   assert.strictEqual(decoded.height, 1);
   assert.deepStrictEqual(Array.from(decoded.rgba), [12, 34, 56, 255]);
 
-  const cu = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'chromium_utils'));
+  const cu = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'chromium_utils'));
   assert.strictEqual(cu.escapeHtml('<a & "b">\'c\''), '&lt;a &amp; &quot;b&quot;&gt;&#39;c&#39;');
   assert.strictEqual(cu.escapeHtml(null), '');
   const actions = [];
@@ -97,7 +97,7 @@ async function checkRasterAndChromium(tmpRoot) {
 }
 
 function checkVectorRtkAndOrphan(tmpRoot) {
-  const vec = require(path.join(ROOT, 'src', 'vector_extension'));
+  const vec = require(path.join(ROOT, 'dist', 'src', 'vector_extension'));
   assert.strictEqual(vec.getPlatformTag('win32', 'amd64'), 'windows-x64');
   assert.deepStrictEqual(vec.getPlatformAssetInfo('darwin', 'arm64'), [`vector-macos-arm64-${vec.SQLITE_VECTOR_VERSION}.tar.gz`, 'vector.dylib']);
   assert.deepStrictEqual(vec.getPlatformAssetInfo('plan9', 'mips'), [null, null]);
@@ -106,7 +106,7 @@ function checkVectorRtkAndOrphan(tmpRoot) {
   assert.strictEqual(vec.enableLoadExtensionSafe({ loadExtension: (x) => { loadedArg = x; } }), true);
   assert.strictEqual(loadedArg, '');
 
-  const rtkInst = require(path.join(ROOT, 'src', 'rtk_installer'));
+  const rtkInst = require(path.join(ROOT, 'dist', 'src', 'rtk_installer'));
   const prevSkip = process.env.KONOHA_SKIP_RTK_INSTALL;
   const prevPath = process.env.PATH;
   try {
@@ -125,7 +125,7 @@ function checkVectorRtkAndOrphan(tmpRoot) {
     process.env.PATH = prevPath;
   }
 
-  const guard = require(path.join(ROOT, 'src', 'mcp_orphan_guard'));
+  const guard = require(path.join(ROOT, 'dist', 'src', 'mcp_orphan_guard'));
   assert.strictEqual(guard.pidAlive(process.pid), true);
   assert.strictEqual(guard.pidAlive(-1), false);
   assert.strictEqual(guard.readPidFile(path.join(tmpRoot, 'missing.pid')), null);
@@ -135,7 +135,7 @@ function checkVectorRtkAndOrphan(tmpRoot) {
 }
 
 async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
-  const Database = require(path.join(ROOT, 'src', 'sqlite_driver'));
+  const Database = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
   assert.strictEqual(Database.Database, Database);
   assert.strictEqual(typeof Database.normalizeRow, 'function');
   assert.throws(() => new Database(path.join(tmpRoot, 'nope.db'), { fileMustExist: true }), /unable to open database file/);
@@ -151,7 +151,7 @@ async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
     db.close();
   }
 
-  const rr = require(path.join(ROOT, 'src', 'runtime_resolver'));
+  const rr = require(path.join(ROOT, 'dist', 'src', 'runtime_resolver'));
   assert.deepStrictEqual(rr.parseNodeVersion('v24.2.1'), { major: 24, minor: 2, patch: 1 });
   assert.strictEqual(rr.parseNodeVersion('bad'), null);
   assert.strictEqual(rr.isNodeVersionCompatible('v22.0.0', 24, 0), false);
@@ -166,10 +166,10 @@ async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   try {
     const port = server.address().port;
-    const nr = require(path.join(ROOT, 'src', 'nine_router'));
+    const nr = require(path.join(ROOT, 'dist', 'src', 'nine_router'));
     const discovered = await nr.discover9RouterModels({ port, host: '127.0.0.1' });
     assert.deepStrictEqual(discovered.map((m) => m.id), ['9router-test-model']);
-    const gr = require(path.join(ROOT, 'src', 'bridge', 'gateway_router'));
+    const gr = require(path.join(ROOT, 'dist', 'src', 'bridge', 'gateway_router'));
     const headers = gr.sanitizeForwardHeaders({ Authorization: 'secret', Cookie: 'x', 'X-Custom': ['a', 'b'], 'Accept-Encoding': 'gzip' });
     assert.deepStrictEqual(headers, { 'X-Custom': 'a, b' });
     const bigReq = new EventEmitter();
@@ -187,7 +187,7 @@ async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
     await new Promise((r) => server.close(r));
   }
 
-  const safety = require(path.join(ROOT, 'src', 'agent_file_safety'));
+  const safety = require(path.join(ROOT, 'dist', 'src', 'agent_file_safety'));
   assert.strictEqual(safety.isReadOnlyAgent('genin'), true);
   assert.strictEqual(safety.isReadOnlyAgent({ name: 'custom', constraints: 'Strict read-only mode' }), true);
   assert.strictEqual(safety.isRouterAgent('sannin'), true);

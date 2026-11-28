@@ -15,11 +15,11 @@ const testDbPath = path.join(sandboxDir, "skills.db");
 
 // Set environment for database isolation
 process.env.KONOHA_DB_PATH = testDbPath;
-const db = require("../src/db");
+const db = require("../dist/src/db");
 db.DB_PATH = testDbPath;
 
-const dbBridges = require("../src/db_bridges");
-const vault = require("../src/crypto_vault");
+const dbBridges = require("../dist/src/db_bridges");
+const vault = require("../dist/src/crypto_vault");
 
 test("Bridges API Key Encryption and Migration", async (t) => {
   t.after(() => {

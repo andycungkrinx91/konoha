@@ -10,7 +10,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_test_upsert_atomic_
 const dbPath = path.join(tmpDir, 'test_memory.db');
 
 try {
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const conn = db.getConnection(dbPath);
   db.setupSchema(conn);
   conn.close();
@@ -77,7 +77,7 @@ try {
 
   // Test 3: Nested transaction (SAVEPOINT) execution with saveOrUpdateProject & saveMemory
   {
-    const { saveOrUpdateProject, saveMemory, getDb } = require('../src/persona_memory');
+    const { saveOrUpdateProject, saveMemory, getDb } = require('../dist/src/persona_memory');
     const nestConn = getDb(dbPath);
 
     // Run within an outer transaction

@@ -32,7 +32,7 @@ function check(label, fn) {
 }
 
 try {
-  const { purgeInvalidRuntimeMirrors } = require(path.join(ROOT, 'bin', 'commands', 'doctor_runtime.js'));
+  const { purgeInvalidRuntimeMirrors } = require(path.join(ROOT, 'dist', 'bin', 'commands', 'doctor_runtime.js'));
 
   const context = {
     records: [],
@@ -92,7 +92,7 @@ try {
   check('langgraph index and nested nodes load', () => {
     const index = path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.js');
     require(index);
-    require(path.join(ROOT, 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
+    require(path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
   });
 
   check('every ./nodes/* require resolves to an exact-case file', () => {

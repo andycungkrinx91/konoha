@@ -290,6 +290,7 @@ function unregisterPermissions(silent = false) {
   ];
 
   const requiredGrants = [
+    'command(node dist/bin/cli.js)',
     'command(node bin/cli.js)',
     'command(konoha)',
     'command(node "' + path.join(SKILLS_DB_DIR, 'prompt_hook.js') + '")',

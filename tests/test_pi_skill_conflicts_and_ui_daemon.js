@@ -121,7 +121,7 @@ async function run() {
   }
 
   console.log('2. Testing Konoha UI start & duplicate start guard...');
-  const cliPath = path.resolve(__dirname, '..', 'bin', 'cli.js');
+  const cliPath = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
   // Dedicated test port: a bare default-port start here would collide with a
   // production server already serving on 1404.
   const testPort = 1406;

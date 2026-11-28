@@ -13,19 +13,19 @@ const _modeTmp = require('os'), _modeFs = require('fs'), _modePath = require('pa
 const _modeDir = _modeFs.mkdtempSync(_modePath.join(_modeTmp.tmpdir(), 'konoha_mode_test_'));
 const _modeDbPath = _modePath.join(_modeDir, 'test.db');
 process.env.KONOHA_DB_PATH = _modeDbPath;
-const _modeDb = require('../src/db');
+const _modeDb = require('../dist/src/db');
 _modeDb.DB_PATH = _modeDbPath;
 try {
-  const _schema = require('../src/db_schema');
+  const _schema = require('../dist/src/db_schema');
   const _cc = _modeDb.getConnection(_modeDbPath);
   if (typeof _schema.setupSchema === 'function') _schema.setupSchema(_cc);
   else _modeDb.setupSchema(_cc);
   _cc.close();
 } catch (e) { console.error('seed warn:', e.message); }
 
-const { toDisplayStatus } = require('../src/mcp/gate_status');
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
-const { normalizeModeArg, describeMode } = require('../bin/commands/mode');
+const { toDisplayStatus } = require('../dist/src/mcp/gate_status');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const { normalizeModeArg, describeMode } = require('../dist/bin/commands/mode');
 
 async function run() {
   console.log('Running test_mode_switch tests...');
@@ -67,7 +67,7 @@ async function run() {
   console.log('✓ Mode persistence round-trip verified');
 
   // YOLO invariant: disabled mode still pauses at Gate 1
-  const { buildGate1Prompt, buildGate2Prompt } = require('../src/mcp/workflow_gates');
+  const { buildGate1Prompt, buildGate2Prompt } = require('../dist/src/mcp/workflow_gates');
   const fakeStatus = { task_id: 'task_yolo', tasks: [], plan_approved: false };
   const g1 = JSON.parse(buildGate1Prompt(fakeStatus, tmpDir, 'task_yolo', '# plan'));
   assert.strictEqual(g1.status, 'pending_plan_approval');

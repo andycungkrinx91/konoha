@@ -4,9 +4,9 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const { readFileRange } = require('../src/file_tools/read_file_range');
-const { readFileHead } = require('../src/file_tools/read_file_head');
-const { getFileStructure } = require('../src/file_tools/get_file_structure');
+const { readFileRange } = require('../dist/src/file_tools/read_file_range');
+const { readFileHead } = require('../dist/src/file_tools/read_file_head');
+const { getFileStructure } = require('../dist/src/file_tools/get_file_structure');
 
 async function testFileToolsAccuracy() {
   console.log('Running test_file_tools_accuracy...');

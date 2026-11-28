@@ -11,9 +11,9 @@ const path = require('path');
 const os = require('os');
 const assert = require('assert');
 
-const { detectDocsAi } = require('../src/workflow/kage-reviewer/docs_ai_detector');
-const { runDocsAiDetectorSync } = require('../src/mcp/docs_ai_detector');
-const { executeToolSync } = require('../src/mcp/tool_dispatch');
+const { detectDocsAi } = require('../dist/src/workflow/kage-reviewer/docs_ai_detector');
+const { runDocsAiDetectorSync } = require('../dist/src/mcp/docs_ai_detector');
+const { executeToolSync } = require('../dist/src/mcp/tool_dispatch');
 
 let passed = 0;
 let failed = 0;

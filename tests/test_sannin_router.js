@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const router = require('../src/mcp/sannin_router');
+const router = require('../dist/src/mcp/sannin_router');
 
 let passed = 0;
 
@@ -171,7 +171,7 @@ function run() {
   });
 
   section('Integration with runSannin');
-  const server = require('../src/server');
+  const server = require('../dist/src/server');
   const taskRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_router_'));
 
   function routePrompt(prompt, name) {
@@ -202,7 +202,7 @@ function run() {
   });
 
   check('route_mode is recorded in task evidence and workflow status', () => {
-    const db = require('../src/db');
+    const db = require('../dist/src/db');
     const conn = db.getConnection(null, false);
     const row = conn.prepare('SELECT evidence FROM sdlc_tasks WHERE id = ?').get(delegatedRun.task_id);
     assert.ok(row, 'sdlc task row written');

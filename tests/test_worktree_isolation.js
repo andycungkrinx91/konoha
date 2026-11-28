@@ -29,12 +29,12 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const worktree = require('../src/mcp/worktree_isolation');
+const worktree = require('../dist/src/mcp/worktree_isolation');
 const {
   _dispatchExecutePhase,
   _dispatchParallelGroup,
   _applyWorktreePayload
-} = require('../src/mcp/workflow_runner');
+} = require('../dist/src/mcp/workflow_runner');
 
 const FIXTURES = [];
 

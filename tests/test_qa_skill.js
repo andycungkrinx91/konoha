@@ -51,7 +51,7 @@ if (fs.existsSync(globalMirror)) {
 
 // Verify database indexing and bounded retrieval via skills module
 try {
-  const skillsModule = require('../src/mcp/skills');
+  const skillsModule = require('../dist/src/mcp/skills');
   const rawGet = skillsModule.getSkill('anbu-skill/qa-automation');
   const getRes = typeof rawGet === 'string' ? JSON.parse(rawGet) : rawGet;
   assert.ok(getRes && !getRes.error, 'get_skill must return qa-automation content');

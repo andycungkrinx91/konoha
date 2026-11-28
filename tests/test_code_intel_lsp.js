@@ -21,13 +21,13 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'lsp.db');
 process.env.KONOHA_SEMANTIC_SEARCH = '0';
 
-const db = require('../src/db');
-const store = require('../src/code_intel/store');
-const { indexRepository } = require('../src/code_intel/indexer');
-const { LspClient } = require('../src/code_intel/lsp_client');
-const { LspManager, defaultManager } = require('../src/code_intel/lsp_manager');
-const tools = require('../src/code_intel/tools');
-const router = require('../src/file_tools_router');
+const db = require('../dist/src/db');
+const store = require('../dist/src/code_intel/store');
+const { indexRepository } = require('../dist/src/code_intel/indexer');
+const { LspClient } = require('../dist/src/code_intel/lsp_client');
+const { LspManager, defaultManager } = require('../dist/src/code_intel/lsp_manager');
+const tools = require('../dist/src/code_intel/tools');
+const router = require('../dist/src/file_tools_router');
 
 router.setWorkspaceRoot(tmpRoot);
 

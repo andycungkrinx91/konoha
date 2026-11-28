@@ -21,10 +21,10 @@ require('./helpers/isolate_db');
 const assert = require('assert');
 const path = require('path');
 
-const { normalizeUsage } = require('../src/token_usage');
-const { log } = require('../src/tools_savings_logger');
+const { normalizeUsage } = require('../dist/src/token_usage');
+const { log } = require('../dist/src/tools_savings_logger');
 const { reportedUsage, ESTIMATE_METHOD } = require('../scripts/measure_context_budget');
-const { getDb } = require('../src/db');
+const { getDb } = require('../dist/src/db');
 
 let passed = 0;
 

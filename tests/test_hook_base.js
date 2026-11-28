@@ -16,7 +16,7 @@ const os = require('os');
 const path = require('path');
 const assert = require('assert');
 
-const hookBase = require('../src/hook-base');
+const hookBase = require('../dist/src/hook-base');
 
 let passed = 0, failed = 0;
 function test(name, fn) {

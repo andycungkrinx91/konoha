@@ -18,12 +18,12 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'ast.db');
 
-const capabilities = require('../src/code_intel/capabilities');
-const { detectLanguage } = require('../src/code_intel/parser');
-const { parseFileAsync, getParserVersion } = require('../src/code_intel/parser_wasm');
-const { buildChunks } = require('../src/code_intel/chunker');
-const { CHUNK_MAX_LINES, CHUNK_MAX_CHARS, CHUNK_OVERLAP_LINES } = require('../src/code_intel/config');
-const { walk } = require('../src/code_intel/walker');
+const capabilities = require('../dist/src/code_intel/capabilities');
+const { detectLanguage } = require('../dist/src/code_intel/parser');
+const { parseFileAsync, getParserVersion } = require('../dist/src/code_intel/parser_wasm');
+const { buildChunks } = require('../dist/src/code_intel/chunker');
+const { CHUNK_MAX_LINES, CHUNK_MAX_CHARS, CHUNK_OVERLAP_LINES } = require('../dist/src/code_intel/config');
+const { walk } = require('../dist/src/code_intel/walker');
 
 const GRAMMAR_SAMPLES = [
   {

@@ -15,14 +15,14 @@ require('./helpers/isolate_db');
  */
 
 const assert = require('assert');
-const { getDeployableAgentNames, normalizeAgentName } = require('../src/canonical_agents');
+const { getDeployableAgentNames, normalizeAgentName } = require('../dist/src/canonical_agents');
 const {
   CLIENT_SPAWN,
   SPAWNABLE_SUBAGENTS,
   buildSpawnDirective,
   buildParallelSpawnDirective,
   buildAdvisorStartupDirective
-} = require('../src/mcp/lazy_subagent');
+} = require('../dist/src/mcp/lazy_subagent');
 
 let passed = 0;
 

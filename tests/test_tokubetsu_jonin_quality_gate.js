@@ -17,9 +17,9 @@ const {
   evaluateDeliverable,
   evaluateDeliverablesGate,
   THRESHOLDS
-} = require('../src/mcp/doc_quality_gate');
-const { runMcpWorkflow } = require('../src/mcp/workflow');
-const { reportFromAgent } = require('../src/mcp/memory_reporting');
+} = require('../dist/src/mcp/doc_quality_gate');
+const { runMcpWorkflow } = require('../dist/src/mcp/workflow');
+const { reportFromAgent } = require('../dist/src/mcp/memory_reporting');
 
 let passed = 0;
 let failed = 0;

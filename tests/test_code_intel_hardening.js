@@ -28,18 +28,18 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'hardening.db');
 
-const db = require('../src/db');
-const { getCurrentUserVersion } = require('../src/db_schema');
-const store = require('../src/code_intel/store');
-const query = require('../src/code_intel/query');
-const related = require('../src/code_intel/related');
-const tools = require('../src/code_intel/tools');
-const { indexRepository, indexRepositoryAsync } = require('../src/code_intel/indexer');
-const { parseFileAsync } = require('../src/code_intel/parser_wasm');
-const vectorPipeline = require('../src/vector_pipeline');
-const router = require('../src/file_tools_router');
-const { createRequestScheduler } = require('../src/mcp/request_scheduler');
-const { handleServicesRoutes } = require('../src/web/controllers/services_controller');
+const db = require('../dist/src/db');
+const { getCurrentUserVersion } = require('../dist/src/db_schema');
+const store = require('../dist/src/code_intel/store');
+const query = require('../dist/src/code_intel/query');
+const related = require('../dist/src/code_intel/related');
+const tools = require('../dist/src/code_intel/tools');
+const { indexRepository, indexRepositoryAsync } = require('../dist/src/code_intel/indexer');
+const { parseFileAsync } = require('../dist/src/code_intel/parser_wasm');
+const vectorPipeline = require('../dist/src/vector_pipeline');
+const router = require('../dist/src/file_tools_router');
+const { createRequestScheduler } = require('../dist/src/mcp/request_scheduler');
+const { handleServicesRoutes } = require('../dist/src/web/controllers/services_controller');
 
 router.setWorkspaceRoot(tmpRoot);
 
@@ -420,7 +420,7 @@ async function testMcpConcurrencyParityAndBoundedVectors(conn) {
     Object.fromEntries(Array.from({ length: 180 }, (_, idx) => [`mod_${idx}.js`, `export function m${idx}() { return ${idx}; }\n`]))
   );
   const responseOrder = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'file_tools_mcp.js')], {
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'dist', 'src', 'file_tools_mcp.js')], {
       cwd: tmpRoot,
       env: { ...process.env, KONOHA_SEMANTIC_SEARCH: '0' },
       stdio: ['pipe', 'pipe', 'pipe']
@@ -557,7 +557,7 @@ async function testWarmedParserMcpResponsiveness(conn) {
 
   // Subprocess MCP test: warm Tree-sitter grammar first (id=2), then verify tools/list (id=4) beats sustained indexing (id=3)
   const mcpResult = await new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [path.join(__dirname, '..', 'src', 'file_tools_mcp.js')], {
+    const child = spawn(process.execPath, [path.join(__dirname, '..', 'dist', 'src', 'file_tools_mcp.js')], {
       cwd: tmpRoot,
       // Pace indexing so 260 files cannot finish before the assertion on a fast
       // runner: the invariant under test is that tools/list is answered while

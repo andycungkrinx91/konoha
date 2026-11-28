@@ -9,7 +9,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const server = require('../src/server');
+const server = require('../dist/src/server');
 
 async function run() {
   console.log('Running test_scratch_path tests...');

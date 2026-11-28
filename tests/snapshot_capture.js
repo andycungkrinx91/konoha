@@ -89,7 +89,7 @@ function captureCli() {
   for (const [name, args] of CLI_CMDS) {
     const file = path.join(outDir, `cli_${name}.txt`);
     try {
-      const data = run('node', ['bin/cli.js', ...args]);
+      const data = run('node', ['dist/bin/cli.js', ...args]);
       fs.writeFileSync(file, normalize(data));
       process.stdout.write(`  cli ${name} → ${path.relative(REPO_ROOT, file)}\n`);
     } catch (e) {

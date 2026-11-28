@@ -17,9 +17,9 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const CLI = path.join(ROOT, 'bin', 'cli.js');
+const CLI = path.join(ROOT, 'dist', 'bin', 'cli.js');
 
-const { CONFIG_DEFAULTS, DEFAULT_KEYS, getConfigValue } = require('../bin/lib/config_defaults');
+const { CONFIG_DEFAULTS, DEFAULT_KEYS, getConfigValue } = require('../dist/bin/lib/config_defaults');
 
 function run(args, env = {}) {
   return execFileSync(process.execPath, [CLI, ...args], {
@@ -41,7 +41,7 @@ function check() {
       loaderDeps.add(rel);
       if (rel.startsWith('bin') || rel.startsWith('src')) walk(child);
     }
-  })(require.cache[require.resolve('../bin/lib/config_defaults')]);
+  })(require.cache[require.resolve('../dist/bin/lib/config_defaults')]);
   assert.ok(
     !loaderDeps.has(path.join('bin', 'lib', 'paths.js')),
     'config_defaults must not require bin/lib/paths.js (cycle)'
@@ -97,7 +97,7 @@ function check() {
     // applyConfigEnv bridges config.json to the many `process.env.X` readers.
     // Defaults are never seeded (the consumer owns them), explicit env wins,
     // and ciphertext is skipped unless a decryptor is supplied.
-    const { applyConfigEnv } = require('../bin/lib/config_defaults');
+    const { applyConfigEnv } = require('../dist/bin/lib/config_defaults');
     const fakeEnv = {};
     const seeded = applyConfigEnv({
       env: fakeEnv,

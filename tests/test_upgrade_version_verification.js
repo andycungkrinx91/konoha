@@ -23,7 +23,7 @@ const {
   resolvePathKonoha,
   readPathKonohaVersion,
   assertPathVersionMatches
-} = require('../bin/lib/upgrade_verify');
+} = require('../dist/bin/lib/upgrade_verify');
 
 function plantShim(dir, version, isWin = process.platform === 'win32') {
   const name = isWin ? 'konoha.cmd' : 'konoha';
@@ -145,12 +145,12 @@ function main() {
     const pkgRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_vv_pkg_'));
     fs.mkdirSync(path.join(pkgRoot, 'bin'), { recursive: true });
     fs.writeFileSync(path.join(pkgRoot, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.20' }));
-    fs.writeFileSync(path.join(pkgRoot, 'bin', 'cli.js'), [
+    fs.writeFileSync(path.join(pkgRoot, 'dist', 'bin', 'cli.js'), [
       "process.stdout.write('  Update available! Latest: 2.2.22\\n');",
       "process.stdout.write('  Current Version:  2.2.20\\n');"
     ].join('\n'));
     {
-      const { readInstalledVersion } = require('../bin/commands/upgrade');
+      const { readInstalledVersion } = require('../dist/bin/commands/upgrade');
       const installed = readInstalledVersion(pkgRoot);
       assert.strictEqual(installed.source, 'installed');
       assert.strictEqual(

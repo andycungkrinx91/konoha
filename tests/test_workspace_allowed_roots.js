@@ -24,8 +24,8 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const router = require(path.join(ROOT, 'src', 'file_tools_router.js'));
-const common = require(path.join(ROOT, 'src', 'file_tools', 'common.js'));
+const router = require(path.join(ROOT, 'dist', 'src', 'file_tools_router.js'));
+const common = require(path.join(ROOT, 'dist', 'src', 'file_tools', 'common.js'));
 
 const sandbox = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-allowed-roots-'));
 const projectRoot = path.join(sandbox, 'konoha');

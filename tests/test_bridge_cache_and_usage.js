@@ -23,14 +23,14 @@ const {
   detectCacheCapability,
   applyAnthropicCacheHint,
   extractCachedTokens
-} = require('../src/bridge/cache_capability');
+} = require('../dist/src/bridge/cache_capability');
 const {
   sortToolsStable,
   findVolatileSegments,
   summarizePrefixReuse
-} = require('../src/bridge/prefix_stability');
-const { compressContext } = require('../src/bridge/sanitize');
-const { validateRequestBudget, clampMaxTokens, createSessionBudget, LIMITS } = require('../src/bridge/request_budget');
+} = require('../dist/src/bridge/prefix_stability');
+const { compressContext } = require('../dist/src/bridge/sanitize');
+const { validateRequestBudget, clampMaxTokens, createSessionBudget, LIMITS } = require('../dist/src/bridge/request_budget');
 
 function getGatewayAdaptersSrc() {
   const pkgPath = path.join(__dirname, '..', 'packages', 'adapters', 'src', 'bridge', 'gateway_adapters.ts');
@@ -128,7 +128,7 @@ test('bridge no longer hardcodes zero usage', () => {
 });
 
 test('translated usage carries provider counts and fails when counts are missing', () => {
-  const { openAIResponseToAnthropic } = require('../src/bridge/gateway_adapters');
+  const { openAIResponseToAnthropic } = require('../dist/src/bridge/gateway_adapters');
   const call = (upstream) => {
     let body = null;
     const res = { writeHead() {}, end(chunk) { body = JSON.parse(chunk); } };
@@ -161,7 +161,7 @@ test('translated usage carries provider counts and fails when counts are missing
 });
 
 test('stream usage carries provider counts in message_delta and omits when unreported', () => {
-  const { openAIResponseToAnthropic } = require('../src/bridge/gateway_adapters');
+  const { openAIResponseToAnthropic } = require('../dist/src/bridge/gateway_adapters');
 
   const capture = (upstream) => {
     const events = [];

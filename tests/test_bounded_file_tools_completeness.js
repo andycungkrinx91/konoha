@@ -4,9 +4,9 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 
-const { readFileRange } = require("../src/file_tools/read_file_range");
-const { readFileHead } = require("../src/file_tools/read_file_head");
-const { getFileStructure } = require("../src/file_tools/get_file_structure");
+const { readFileRange } = require("../dist/src/file_tools/read_file_range");
+const { readFileHead } = require("../dist/src/file_tools/read_file_head");
+const { getFileStructure } = require("../dist/src/file_tools/get_file_structure");
 
 test("Bounded file tools completeness: metadata, 15,000-line fixture reading without gaps/overlaps, and get_file_structure pagination", () => {
   const tmpDir = path.join(os.tmpdir(), "konoha-file-tools-test-" + Date.now());

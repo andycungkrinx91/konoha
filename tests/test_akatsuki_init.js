@@ -9,10 +9,10 @@ const {
   addTool,
   removeTool,
   listKaliTools
-} = require('../src/workflow/akatsuki/init.js');
-const { getConnection, setupSchema } = require('../src/db.js');
-const { _executeToolInternal } = require('../src/mcp/tool_dispatch.js');
-const { TOOL_HANDLERS } = require('../src/file_tools_router.js');
+} = require('../dist/src/workflow/akatsuki/init.js');
+const { getConnection, setupSchema } = require('../dist/src/db.js');
+const { _executeToolInternal } = require('../dist/src/mcp/tool_dispatch.js');
+const { TOOL_HANDLERS } = require('../dist/src/file_tools_router.js');
 
 async function runAkatsukiInitTests() {
   console.log('Running test_akatsuki_init test suite...');
@@ -26,7 +26,7 @@ async function runAkatsukiInitTests() {
   let conn = null;
 
   try {
-    const { openLabDb, closeLabDb } = require('../src/workflow/akatsuki/lab_db.js');
+    const { openLabDb, closeLabDb } = require('../dist/src/workflow/akatsuki/lab_db.js');
     conn = openLabDb();
 
     // Count tools in the lab-local catalog
@@ -153,7 +153,7 @@ async function runAkatsukiInitTests() {
     assert.equal(listRes.custom_fuzzer.id, 'custom_fuzzer');
 
     // Verify registry picks up custom tool via KONOHA_CUSTOM_TOOLS_PATH
-    const { listSupportedTools, getToolProfile } = require('../src/workflow/akatsuki/tool_registry.js');
+    const { listSupportedTools, getToolProfile } = require('../dist/src/workflow/akatsuki/tool_registry.js');
     const supportedWithCustom = listSupportedTools({ includeCustom: true });
     assert.ok(supportedWithCustom.some(t => t.id === 'custom_fuzzer'), 'listSupportedTools must include custom_fuzzer');
     const profileCustom = getToolProfile('custom_fuzzer');

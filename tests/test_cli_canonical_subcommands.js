@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const CLI_PATH = path.resolve(__dirname, '../bin/cli.js');
+const CLI_PATH = path.resolve(__dirname, '../dist/bin/cli.js');
 
 test('CLI rejects removed subcommand synonyms and errors naming canonical forms', () => {
   // task rm -> task delete

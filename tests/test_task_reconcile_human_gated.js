@@ -14,8 +14,8 @@ const os = require('os');
 const path = require('path');
 const fs = require('fs');
 
-const dbmod = require('../src/db');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
+const dbmod = require('../dist/src/db');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 const tmpDb = path.join(os.tmpdir(), `konoha-reconcile-${Date.now()}.db`);
 const conn = dbmod.getConnection(tmpDb, false);

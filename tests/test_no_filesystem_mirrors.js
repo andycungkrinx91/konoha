@@ -33,13 +33,13 @@ console.log('\n=== Konoha Filesystem Mirror Regression Tests ===\n');
 
 // Test 1: deploy_utils.mirrorSkillsDirectory is a no-op
 test('mirrorSkillsDirectory returns 0 (no-op)', () => {
-  const { mirrorSkillsDirectory } = require('../src/deploy_utils');
+  const { mirrorSkillsDirectory } = require('../dist/src/deploy_utils');
   const result = mirrorSkillsDirectory('/tmp/fake/src', '/tmp/fake/dest');
   if (result !== 0) throw new Error(`Expected 0, got ${result}`);
 });
 
 test('mirrorSkillsDirectory does not create dest dir', () => {
-  const { mirrorSkillsDirectory } = require('../src/deploy_utils');
+  const { mirrorSkillsDirectory } = require('../dist/src/deploy_utils');
   const dest = '/tmp/konoha_test_should_not_exist';
   if (fileExists(dest)) fs.rmSync(dest, { recursive: true, force: true });
   mirrorSkillsDirectory('/tmp/fake/src', dest);
@@ -48,7 +48,7 @@ test('mirrorSkillsDirectory does not create dest dir', () => {
 
 // Test 2: deploy_utils.syncCursorSkillsFromAgents is a no-op
 test('syncCursorSkillsFromAgents returns 0 (no-op)', () => {
-  const { syncCursorSkillsFromAgents } = require('../src/deploy_utils');
+  const { syncCursorSkillsFromAgents } = require('../dist/src/deploy_utils');
   const result = syncCursorSkillsFromAgents({
     projectRoot: '/tmp/fake/project',
     deployProject: true,
@@ -59,7 +59,7 @@ test('syncCursorSkillsFromAgents returns 0 (no-op)', () => {
 
 // Test 3: cursor_manager.getCursorStatus reads skills from canonical source, not mirror
 test('getCursorStatus counts skills from ~/.agents/skills (canonical source)', () => {
-  const { getCursorStatus } = require('../src/cursor_manager');
+  const { getCursorStatus } = require('../dist/src/cursor_manager');
   const status = getCursorStatus();
   if (typeof status.skillsGlobal !== 'number') {
     throw new Error('skillsGlobal not a number');
@@ -82,7 +82,7 @@ test('getCursorStatus counts skills from ~/.agents/skills (canonical source)', (
 
 // Test 4: skillsProject is always 0 (no mirror)
 test('getCursorStatus.skillsProject is 0 (no project mirror)', () => {
-  const { getCursorStatus } = require('../src/cursor_manager');
+  const { getCursorStatus } = require('../dist/src/cursor_manager');
   const status = getCursorStatus();
   if (status.skillsProject !== 0) {
     throw new Error(`Expected 0, got ${status.skillsProject}`);
@@ -133,7 +133,7 @@ test('skill_manager.removeSkill only removes canonical path', () => {
 
 // Test 8: skills_common.getMirrorRoots returns strictly ~/.agents/skills
 test('skills_common.getMirrorRoots prioritizes canonical ~/.agents/skills read root', () => {
-  const { getMirrorRoots } = require('../src/mcp/skills_common');
+  const { getMirrorRoots } = require('../dist/src/mcp/skills_common');
   const roots = getMirrorRoots();
   if (!Array.isArray(roots) || roots.length === 0) {
     throw new Error(`Expected at least 1 mirror root, got ${JSON.stringify(roots)}`);
@@ -148,8 +148,8 @@ test('skills_common.getMirrorRoots prioritizes canonical ~/.agents/skills read r
   }
 });
 test('skill_manager.syncAllClientSkills writes exclusively to canonical ~/.agents/skills', () => {
-  const { syncAllClientSkills: exportedFromSkillMgr } = require('../src/skill_manager');
-  const { syncAllClientSkills: exportedFromDeployUtils } = require('../src/deploy_utils');
+  const { syncAllClientSkills: exportedFromSkillMgr } = require('../dist/src/skill_manager');
+  const { syncAllClientSkills: exportedFromDeployUtils } = require('../dist/src/deploy_utils');
   if (exportedFromSkillMgr !== exportedFromDeployUtils) {
     throw new Error('skill_manager.syncAllClientSkills must re-export deploy_utils.syncAllClientSkills');
   }

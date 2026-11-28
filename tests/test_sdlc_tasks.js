@@ -18,9 +18,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
-const server = require('../src/server');
-const { executeTool } = require('../src/mcp/tool_dispatch');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const server = require('../dist/src/server');
+const { executeTool } = require('../dist/src/mcp/tool_dispatch');
 
 async function run() {
   console.log('Running test_sdlc_tasks tests...');
@@ -117,20 +117,20 @@ async function run() {
     console.log('✓ get_slop_findings tool passed');
 
     // CLI: konoha task list
-    const listOut = execSync('node bin/cli.js task list', { encoding: 'utf8' });
+    const listOut = execSync('node dist/bin/cli.js task list', { encoding: 'utf8' });
     const cleanListOut = listOut.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(cleanListOut.includes('SDLC Governance Tasks'));
     console.log('✓ CLI konoha task list passed');
 
     // CLI: konoha task show
-    const showOut = execSync('node bin/cli.js task show task_sdlc_crud_1', { encoding: 'utf8' });
+    const showOut = execSync('node dist/bin/cli.js task show task_sdlc_crud_1', { encoding: 'utf8' });
     const cleanShowOut = showOut.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(cleanShowOut.includes('task_sdlc_crud_1'));
     assert.ok(cleanShowOut.includes('Validation Evidence') || cleanShowOut.includes('Status'));
     console.log('✓ CLI konoha task show passed');
 
     // CLI: konoha task slop
-    const slopOut = execSync('node bin/cli.js task slop task_sdlc_crud_1', { encoding: 'utf8' });
+    const slopOut = execSync('node dist/bin/cli.js task slop task_sdlc_crud_1', { encoding: 'utf8' });
     const cleanSlopOut = slopOut.replace(/\x1b\[[0-9;]*m/g, '');
     assert.ok(cleanSlopOut.includes('Anti-Slop Audit for Task: task_sdlc_crud_1'));
     console.log('✓ CLI konoha task slop passed');
@@ -160,7 +160,7 @@ async function run() {
 
     // CLI: konoha task delete <id>
     sdlc.createTask({ id: 'task_cli_del_1', description: 'CLI delete test', status: 'draft' }, testDbPath);
-    const cliDelOut = execSync('node bin/cli.js task delete task_cli_del_1', { encoding: 'utf8' });
+    const cliDelOut = execSync('node dist/bin/cli.js task delete task_cli_del_1', { encoding: 'utf8' });
     assert.ok(cliDelOut.includes("deleted successfully"), 'CLI task delete output must confirm deletion');
     assert.strictEqual(sdlc.getTask('task_cli_del_1', testDbPath), null, 'CLI deleted task must not exist');
     console.log('✓ CLI konoha task delete passed');
@@ -168,7 +168,7 @@ async function run() {
     // CLI: konoha task clear
     sdlc.createTask({ id: 'task_cli_clear_1', description: 'CLI clear test 1' }, testDbPath);
     sdlc.createTask({ id: 'task_cli_clear_2', description: 'CLI clear test 2' }, testDbPath);
-    const cliClearOut = execSync('node bin/cli.js task clear', { encoding: 'utf8' });
+    const cliClearOut = execSync('node dist/bin/cli.js task clear', { encoding: 'utf8' });
     assert.ok(cliClearOut.includes('Cleared'), 'CLI task clear output must report cleared tasks');
     assert.strictEqual(sdlc.listTasks({}, testDbPath).length, 0, 'CLI clear must leave task list empty');
     console.log('✓ CLI konoha task clear passed');

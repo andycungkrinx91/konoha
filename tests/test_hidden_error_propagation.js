@@ -17,7 +17,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const sink = require('../src/swallowed_error');
+const sink = require('../dist/src/swallowed_error');
 
 function read(rel) {
   if (rel === 'src/web_server.ts') {

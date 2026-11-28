@@ -6,8 +6,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const ompManager = require('../src/omp_manager');
-const { validateContractText } = require('../src/agent_contract');
+const ompManager = require('../dist/src/omp_manager');
+const { validateContractText } = require('../dist/src/agent_contract');
 
 console.log('Running test_omp_manager.js...');
 
@@ -57,7 +57,7 @@ console.log('  ✓ Managed contract syntax and markers verified.');
 // Redeploy must collapse every managed block, not just rewrite the first one.
 // A file that gained a second block during an upgrade keeps the stale copy
 // forever otherwise: the agent then reads two contract versions per turn.
-const contractModule = require('../src/agent_contract');
+const contractModule = require('../dist/src/agent_contract');
 const freshBlock = ompManager.buildOmpManagedContract();
 const staleBlock = freshBlock.replace(/Konoha runtime contract \([\d.]+\)/, 'Konoha runtime contract (0.0.1)');
 const accumulated = `${staleBlock}\n\nuser note kept verbatim\n\n${freshBlock}\n`;
@@ -141,7 +141,7 @@ try {
   const envHome = path.join(tmpDir, 'sandbox-home');
   fs.mkdirSync(envHome, { recursive: true });
   const childScript = `
-    const manager = require(${JSON.stringify(path.join(__dirname, '..', 'src', 'omp_manager.js'))});
+    const manager = require(${JSON.stringify(path.join(__dirname, '..', 'dist', 'src', 'omp_manager.js'))});
     manager.ensureOmpSetup({ silent: true });
   `;
   const child = require('child_process').spawnSync(process.execPath, ['-e', childScript], {

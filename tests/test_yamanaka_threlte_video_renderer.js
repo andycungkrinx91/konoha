@@ -9,8 +9,8 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const renderer = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
-const previewRenderer = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'preview_renderer'));
+const renderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
+const previewRenderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'preview_renderer'));
 const videoV4 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4'));
 const arena = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'arena_combat'));
 const { validateSceneSpec, createDefaultSceneSpec } = require(path.join(ROOT, 'dist', 'mcp', 'three_asset', 'spec_schema'));

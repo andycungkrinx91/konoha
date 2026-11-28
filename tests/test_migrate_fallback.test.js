@@ -54,7 +54,7 @@ describe('Migrate Progressive Fallback & Deferred Indexing', () => {
     assert.match(out, /References deferred \(--skills-only\): \d+ files skipped/, 'expected deferred-reference output');
     assert.doesNotMatch(out, /✓ references\//, 'references must not be migrated under --skills-only');
 
-    const Database = require('../src/sqlite_driver');
+    const Database = require('../dist/src/sqlite_driver');
     const db = new Database(tmpDbPath);
     const rows = db.prepare("SELECT DISTINCT name FROM skills").all().map(r => r.name);
     db.close();
@@ -98,7 +98,7 @@ describe('Migrate Progressive Fallback & Deferred Indexing', () => {
       const ts = path.join(REPO_ROOT, rel.replace(/\.js$/, '.ts'));
       return fs.existsSync(ts) ? fs.readFileSync(ts, 'utf-8') : (fs.existsSync(path.join(REPO_ROOT, rel)) ? fs.readFileSync(path.join(REPO_ROOT, rel), 'utf-8') : '');
     };
-    const cli = readImpl('bin/cli.js') +
+    const cli = readImpl('dist/bin/cli.js') +
       readImpl('bin/commands/init.js') +
       readImpl('bin/commands/init_migration.js') +
       readImpl('bin/commands/migrate.js');

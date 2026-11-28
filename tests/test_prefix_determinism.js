@@ -25,7 +25,7 @@ const {
   buildSubagentContract,
   buildContractManifest,
   validateContractText,
-} = require(path.join(ROOT, 'src', 'agent_contract'));
+} = require(path.join(ROOT, 'dist', 'src', 'agent_contract'));
 
 const VOLATILE = [
   [/\b\d{4}-\d{2}-\d{2}\b/, 'an ISO date'],

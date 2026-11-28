@@ -1,4 +1,5 @@
 
+import * as fs from 'node:fs';
 import { messageOf } from '../lib/cli_types.js';
 import type { ClientCheckOptions, DoctorContext } from '../lib/cli_types.js';
 
@@ -12,7 +13,16 @@ const antigravityManager = require('../../src/antigravity_manager');
 const agentManager = require('../../src/agent_manager');
 const deployUtils = require('../../src/deploy_utils');
 const { checkPython } = require('../lib/runtime_lifecycle');
-const { SERVER_PATH } = require('../lib/paths');
+const {
+  SERVER_PATH,
+  MCP_CONFIG_PATH,
+  CURSOR_MCP_GLOBAL,
+  CLAUDE_JSON,
+  COMMANDCODE_JSON,
+  OPENCODE_CONFIG,
+  CODEX_CONFIG,
+  OMP_MCP_CONFIG
+} = require('../lib/paths');
 
 function checkCursorClient(clientOptions: ClientCheckOptions, context: DoctorContext): void {
   if (!cursorManager.isCursorInstalled()) return;
@@ -228,10 +238,62 @@ function check3DReadiness(context: DoctorContext): void {
   }
 }
 
+function rewriteLegacyRuntimePathsText(raw: string): { updated: string; changed: boolean } {
+  let updated = raw
+    .replace(/(\.konoha)([\\/])bin([\\/]cli\.js)/g, '$1$2dist$2bin$3')
+    .replace(/(\.konoha)([\\/])src([\\/]file_tools_mcp\.js)/g, '$1$2dist$2src$3')
+    .replace(/(\.konoha)([\\/])src([\\/]index\.js)/g, '$1$2dist$2src$2file_tools_mcp.js');
+  return { updated, changed: updated !== raw };
+}
+
+function migrateLegacyClientConfigPaths(configPaths?: string[]): { migrated: string[]; skipped: string[]; errors: string[] } {
+  const targets = configPaths || [
+    MCP_CONFIG_PATH,
+    CURSOR_MCP_GLOBAL,
+    CLAUDE_JSON,
+    COMMANDCODE_JSON,
+    OPENCODE_CONFIG,
+    CODEX_CONFIG,
+    OMP_MCP_CONFIG
+  ].filter((p): p is string => typeof p === 'string' && p.length > 0);
+  const migrated: string[] = [];
+  const skipped: string[] = [];
+  const errors: string[] = [];
+
+  for (const cfgPath of targets) {
+    if (!fs.existsSync(cfgPath)) {
+      skipped.push(cfgPath);
+      continue;
+    }
+    try {
+      const original = fs.readFileSync(cfgPath, 'utf8');
+      const { updated, changed } = rewriteLegacyRuntimePathsText(original);
+      if (!changed) {
+        skipped.push(cfgPath);
+        continue;
+      }
+      fs.writeFileSync(cfgPath, updated, 'utf8');
+      migrated.push(cfgPath);
+    } catch (err) {
+      errors.push(`${cfgPath}: ${messageOf(err)}`);
+    }
+  }
+  return { migrated, skipped, errors };
+}
+
 function checkAndRepairClientConfigs(clientOptions: ClientCheckOptions, context: DoctorContext): void {
   try {
     deployUtils.ensureGlobalGitExcludes();
   } catch (_) { /* best-effort global git excludes */ }
+  const pathMigration = migrateLegacyClientConfigPaths();
+  if (pathMigration.migrated.length > 0) {
+    context.record(
+      'Legacy Client Runtime Paths',
+      'REPAIRED',
+      `Migrated ${pathMigration.migrated.length} config(s) to dist/bin and dist/src`
+    );
+    context.incrementRepairs();
+  }
   checkCursorClient(clientOptions, context);
   checkClaudeCodeClient(context);
   checkOpenCodeClient(clientOptions, context);
@@ -243,4 +305,4 @@ function checkAndRepairClientConfigs(clientOptions: ClientCheckOptions, context:
   check3DReadiness(context);
 }
 
-export { checkAndRepairClientConfigs };
+export { checkAndRepairClientConfigs, migrateLegacyClientConfigPaths, rewriteLegacyRuntimePathsText };

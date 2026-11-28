@@ -4,8 +4,8 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const Database = require('../src/sqlite_driver');
-const personaMemory = require('../src/persona_memory');
+const Database = require('../dist/src/sqlite_driver');
+const personaMemory = require('../dist/src/persona_memory');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_tx_test_'));
 const dbPath = path.join(tmpDir, 'test_tx.db');

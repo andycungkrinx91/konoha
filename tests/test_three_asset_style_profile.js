@@ -15,8 +15,8 @@ const {
   applyStylizedProfile,
   scoreSpec,
   getNodeBounds
-} = require('../src/mcp/three_asset/style_profile');
-const { createDefaultSceneSpec } = require('../src/mcp/three_asset/spec_schema');
+} = require('../dist/src/mcp/three_asset/style_profile');
+const { createDefaultSceneSpec } = require('../dist/src/mcp/three_asset/spec_schema');
 
 console.log('Running test_three_asset_style_profile.js...');
 

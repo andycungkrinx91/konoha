@@ -6,7 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const cp = require('child_process');
 
-const CLI_PATH = path.join(__dirname, '..', 'bin', 'cli.js');
+const CLI_PATH = path.join(__dirname, '..', 'dist', 'bin', 'cli.js');
 
 function runCli(args = []) {
   const res = cp.spawnSync('node', [CLI_PATH, 'config', ...args], {

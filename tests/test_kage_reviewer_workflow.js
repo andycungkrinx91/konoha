@@ -8,7 +8,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const server = require('../src/server');
+const server = require('../dist/src/server');
 
 async function run() {
   console.log('Running test_kage_reviewer_workflow tests...');
@@ -137,7 +137,7 @@ async function run() {
 
     const res4 = JSON.parse(server.runMcpWorkflow(tmpDir));
     if (res4.status === 'pending_human_signoff') {
-      const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
+      const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
       const rootId = path.basename(tmpDir);
       sdlc.updateTask(rootId, { status: 'completed', evidence: { gate2_verdict: 'signed_off' } });
       const res4Final = JSON.parse(server.runMcpWorkflow(tmpDir));
@@ -148,7 +148,7 @@ async function run() {
       assert.strictEqual(res4.phase, 'done');
     }
     assert.ok(fs.existsSync(path.join(tmpDir, 'contract.jsonl')));
-    const recs4 = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(tmpDir);
+    const recs4 = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(tmpDir);
     const finalRep4 = recs4.find((r) => r.record_type === 'final_report');
     const finalReportContent = String((finalRep4 && (finalRep4.content || finalRep4.report)) || '');
     assert.ok(finalReportContent.includes('Minimum Required: ≥ 98%'), 'Report must specify Minimum Required: ≥ 98%');

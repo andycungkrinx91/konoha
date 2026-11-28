@@ -20,13 +20,13 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const cd = require('../src/mcp/client_detection');
-const runtimeState = require('../src/mcp/runtime_state');
-const { getResolvedTaskDir, runSannin } = require('../src/mcp/workflow');
-const { executeTool } = require('../src/mcp/tool_dispatch');
-const persona = require('../src/persona_memory');
-const { computeProjectHash } = require('../src/persona_memory_projects');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
+const cd = require('../dist/src/mcp/client_detection');
+const runtimeState = require('../dist/src/mcp/runtime_state');
+const { getResolvedTaskDir, runSannin } = require('../dist/src/mcp/workflow');
+const { executeTool } = require('../dist/src/mcp/tool_dispatch');
+const persona = require('../dist/src/persona_memory');
+const { computeProjectHash } = require('../dist/src/persona_memory_projects');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 async function run() {
   console.log('Running test_session_sandbox_isolation tests...');

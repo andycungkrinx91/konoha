@@ -12,7 +12,7 @@
 const assert = require('assert');
 const path = require('path');
 
-const { truncateSkillContent } = require(path.join(__dirname, '..', 'src', 'mcp', 'skills_retrieval'));
+const { truncateSkillContent } = require(path.join(__dirname, '..', 'dist', 'src', 'mcp', 'skills_retrieval'));
 
 const SECTION_BYTES = 3000;
 const body = [

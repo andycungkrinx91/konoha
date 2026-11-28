@@ -25,12 +25,12 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'isolation.db');
 process.env.KONOHA_LAB_DB_ROOT = path.join(tmpRoot, 'lab-root');
 
-const db = require('../src/db');
-require('../src/file_tools_router').setWorkspaceRoot(tmpRoot);
-const authz = require('../src/skill_authorization');
-const labDb = require('../src/workflow/akatsuki/lab_db');
-const store = require('../src/code_intel/store');
-const { toFtsQuery, search } = require('../src/code_intel/query');
+const db = require('../dist/src/db');
+require('../dist/src/file_tools_router').setWorkspaceRoot(tmpRoot);
+const authz = require('../dist/src/skill_authorization');
+const labDb = require('../dist/src/workflow/akatsuki/lab_db');
+const store = require('../dist/src/code_intel/store');
+const { toFtsQuery, search } = require('../dist/src/code_intel/query');
 
 db.setupSchema(db.getConnection());
 
@@ -73,7 +73,7 @@ function run() {
   const repo = path.join(tmpRoot, 'repo');
   fs.mkdirSync(repo, { recursive: true });
   fs.writeFileSync(path.join(repo, 'a.js'), 'function alpha() { return 1; }\n', 'utf8');
-  const tools = require('../src/code_intel/tools');
+  const tools = require('../dist/src/code_intel/tools');
   const indexed = tools.code_index({ root: repo });
   assert.strictEqual(indexed.status, 'fresh');
 
@@ -116,12 +116,12 @@ function run() {
   fs.writeFileSync(path.join(repo, '.env.local'), 'OTHER=def\n', 'utf8');
   fs.writeFileSync(path.join(repo, 'id_rsa'), 'PRIVATE\n', 'utf8');
   fs.writeFileSync(path.join(repo, 'server.pem'), 'CERT\n', 'utf8');
-  const { isExcludedFile } = require('../src/code_intel/config');
+  const { isExcludedFile } = require('../dist/src/code_intel/config');
   for (const name of ['.env', '.env.local', '.npmrc', '.netrc', 'id_rsa', 'id_ed25519', 'server.pem', 'a.key', 'store.p12']) {
     assert.strictEqual(isExcludedFile(name), true, `${name} must never be indexed`);
   }
   assert.strictEqual(isExcludedFile('index.js'), false, 'Ordinary source must not be excluded');
-  const { walk } = require('../src/code_intel/walker');
+  const { walk } = require('../dist/src/code_intel/walker');
   const walked = walk(repo);
   assert.deepStrictEqual(
     walked.files.map((f) => f.relPath),

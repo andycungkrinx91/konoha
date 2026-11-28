@@ -53,8 +53,8 @@ async function runBatch17Tests() {
       );
     }
 
-    db = require('../src/db');
-    store = require('../src/code_intel/store');
+    db = require('../dist/src/db');
+    store = require('../dist/src/code_intel/store');
     origDbPath = db.DB_PATH;
     db.DB_PATH = testDbPath;
     conn = db.getConnection(testDbPath, false);
@@ -66,7 +66,7 @@ async function runBatch17Tests() {
     fs.writeFileSync(path.join(repoDir, 'src', 'beta.js'), 'const { computeWidgetTotal } = require("./alpha");\nfunction runBeta() { return computeWidgetTotal(1, 2); }\nmodule.exports = { runBeta };\n');
 
     // auto_index + search_setup
-    const autoIndex = require('../src/code_intel/auto_index');
+    const autoIndex = require('../dist/src/code_intel/auto_index');
     assert.strictEqual(autoIndex.isUsableRoot({ status: 'fresh' }), true);
     assert.strictEqual(autoIndex.isUsableRoot({ status: 'stale', indexed_at: null }), false);
     assert.strictEqual(autoIndex.isUsableRoot({ status: 'stale', indexed_at: '2026-01-01' }), true);
@@ -79,12 +79,12 @@ async function runBatch17Tests() {
     assert.ok(rootRow && rootRow.root_hash);
     assert.ok(autoIndex.describeMissingRoot(conn, '/missing/dir').includes('root not indexed'));
 
-    const searchSetup = require('../src/code_intel/search_setup');
+    const searchSetup = require('../dist/src/code_intel/search_setup');
     const emptySetup = searchSetup.prepareSearchSetup({ query: '   ', conn }, 'disabled');
     assert.ok(emptySetup.earlyReturn && emptySetup.earlyReturn.total === 0);
 
     // query + related + genin_retrieval
-    const query = require('../src/code_intel/query');
+    const query = require('../dist/src/code_intel/query');
     assert.strictEqual(query.toFtsQuery('compute_widget!'), '"compute_widget"*');
     const searchRes = query.search({ conn, rootPath: repoDir, query: 'computeWidgetTotal' });
     assert.ok(searchRes.total >= 1);
@@ -99,14 +99,14 @@ async function runBatch17Tests() {
     const impRes = query.impact({ conn, rootPath: repoDir, name: 'computeWidgetTotal' });
     assert.strictEqual(impRes.name, 'computeWidgetTotal');
 
-    const relatedMod = require('../src/code_intel/related');
+    const relatedMod = require('../dist/src/code_intel/related');
     const relRes = relatedMod.related({ conn, rootPath: repoDir, file: 'src/alpha.js' });
     assert.ok(Array.isArray(relRes.related));
     const relAsyncRes = await relatedMod.relatedAsync({ conn, rootPath: repoDir, file: 'src/alpha.js', semantic: false, rerank: false });
     assert.ok(Array.isArray(relAsyncRes.related));
     assert.ok(query.status({ conn, rootPath: repoDir }).roots.length === 1);
 
-    const retrieval = require('../src/code_intel/genin_retrieval');
+    const retrieval = require('../dist/src/code_intel/genin_retrieval');
     assert.strictEqual(retrieval.retrieveUnifiedContextSync({ projectPath: '/' }).available, false);
     const retSync = retrieval.retrieveUnifiedContextSync({
       conn, projectPath: repoDir, query: 'computeWidgetTotal', maxChars: 600, dbPath: testDbPath
@@ -119,7 +119,7 @@ async function runBatch17Tests() {
     assert.strictEqual(retAsync.available, true);
 
     // memory_subagent_async
-    const subagentAsync = require('../src/mcp/memory_subagent_async');
+    const subagentAsync = require('../dist/src/mcp/memory_subagent_async');
     const badSubagent = JSON.parse(await subagentAsync.runMcpAgentAsync('genin', '', null, null, { projectPath: repoDir }));
     assert.strictEqual(badSubagent.status, 'error');
     assert.ok(badSubagent.error);
@@ -128,7 +128,7 @@ async function runBatch17Tests() {
     assert.ok(typeof geninAsyncRes.instructions === 'string' || typeof geninAsyncRes.prompt === 'string');
 
     // project_skill_generator
-    const psg = require('../src/workflow/jonin-builder/project_skill_generator');
+    const psg = require('../dist/src/workflow/jonin-builder/project_skill_generator');
     assert.strictEqual(psg.toProjectSlug('My Cool App!'), 'my-cool-app');
     const genSkill = psg.generateAndIndexProjectFrontendSkill({
       projectPath: repoDir,
@@ -140,7 +140,7 @@ async function runBatch17Tests() {
     assert.ok(fs.readFileSync(genSkill.skill_path, 'utf8').includes('Build by konoha'));
 
     // qa_tools
-    const qaTools = require('../src/workflow/qa-automation/qa_tools');
+    const qaTools = require('../dist/src/workflow/qa-automation/qa_tools');
     const qaAbort = qaTools.qaE2eRun({
       project_path: repoDir,
       mock_report: { errors: [{ message: 'Config syntax failure' }], suites: [] }
@@ -154,13 +154,13 @@ async function runBatch17Tests() {
     assert.strictEqual(qaTools.cancelQaRun('missing-run').found, false);
 
     // session_commands
-    const sessCmds = require('../src/telegram/session_commands');
+    const sessCmds = require('../dist/src/telegram/session_commands');
     assert.strictEqual(sessCmds.createSession('123', 'unknown', repoDir).success, false);
     assert.strictEqual(sessCmds.createSession('123', 'codex', tmpRoot, { canonicalMap: { codex: 'codex' } }).success, false);
     assert.ok(sessCmds.formatSessionList('123').includes('ACTIVE SESSIONS'));
 
     // notifier
-    const notifier = require('../src/telegram/notifier');
+    const notifier = require('../dist/src/telegram/notifier');
     const reportText = notifier.formatTaskReport({ title: 'Batch 17 Check', status: 'SUCCESS', slopFindings: 0 });
     assert.ok(reportText.includes('[KONOHA TASK REPORT]'));
     const origSend = notifier.sendTelegramMessage;

@@ -20,18 +20,18 @@ const { DatabaseSync } = require('node:sqlite');
 
 const ROOT = path.resolve(__dirname, '..');
 
-const common = require('../src/file_tools/common');
-const fileInfoMod = require('../src/file_tools/file_info');
-const findFilesMod = require('../src/file_tools/find_files_clean');
-const readHeadMod = require('../src/file_tools/read_file_head');
-const readRangeMod = require('../src/file_tools/read_file_range');
-const grepMod = require('../src/file_tools/token_efficient_grep');
-const structMod = require('../src/file_tools/get_file_structure');
-const ddlMod = require('../src/code_intel/ddl');
-const migrationSafety = require('../src/db_migration_safety');
-const subagentOutput = require('../src/mcp/subagent_output');
-const canonicalSkills = require('../src/canonical_skills');
-const bridgeUtils = require('../src/bridge/utils');
+const common = require('../dist/src/file_tools/common');
+const fileInfoMod = require('../dist/src/file_tools/file_info');
+const findFilesMod = require('../dist/src/file_tools/find_files_clean');
+const readHeadMod = require('../dist/src/file_tools/read_file_head');
+const readRangeMod = require('../dist/src/file_tools/read_file_range');
+const grepMod = require('../dist/src/file_tools/token_efficient_grep');
+const structMod = require('../dist/src/file_tools/get_file_structure');
+const ddlMod = require('../dist/src/code_intel/ddl');
+const migrationSafety = require('../dist/src/db_migration_safety');
+const subagentOutput = require('../dist/src/mcp/subagent_output');
+const canonicalSkills = require('../dist/src/canonical_skills');
+const bridgeUtils = require('../dist/src/bridge/utils');
 
 let passed = 0;
 function check(name, fn) {

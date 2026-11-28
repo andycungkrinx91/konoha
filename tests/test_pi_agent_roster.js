@@ -23,9 +23,9 @@ const TEST_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-pi-roster-'));
 process.env.HOME = TEST_HOME;
 if (process.env.USERPROFILE) process.env.USERPROFILE = TEST_HOME;
 
-const piManager = require('../src/pi_manager');
-const { getDeployableAgents } = require('../src/canonical_agents');
-const { isReadOnlyAgent } = require('../src/agent_file_safety');
+const piManager = require('../dist/src/pi_manager');
+const { getDeployableAgents } = require('../dist/src/canonical_agents');
+const { isReadOnlyAgent } = require('../dist/src/agent_file_safety');
 
 let passed = 0;
 let failed = 0;

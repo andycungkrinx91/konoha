@@ -58,7 +58,7 @@ async function main() {
   console.log('Running test_ui_manual_only tests...');
 
   const uiSrc = read('bin/lib/ui_commands.js');
-  const cliSrc = read('bin/cli.js');
+  const cliSrc = read('dist/bin/cli.js');
   const initSrc = read('bin/commands/init.js');
   const upgradeSrc = read('bin/commands/upgrade.js');
   const serverSrc = read('apps/mcp-server/src/server.ts') + '\n' + read('src/server.ts');
@@ -92,7 +92,7 @@ async function main() {
     });
     const { execFile } = require('child_process');
     const out = await new Promise((resolve) => {
-      execFile(process.execPath, [path.join(ROOT, 'bin', 'cli.js'), 'ui', 'start', `--port=${port}`, '--no-open'],
+      execFile(process.execPath, [path.join(ROOT, 'dist', 'bin', 'cli.js'), 'ui', 'start', `--port=${port}`, '--no-open'],
         { cwd: ROOT, timeout: 30000, env: process.env },
         (err, stdout, stderr) => resolve({ code: err ? err.code : 0, text: `${stdout}${stderr}` }));
     });
@@ -109,8 +109,8 @@ async function main() {
   // T4: the guard does not trip on a free port (no false positive).
   {
     const port = await freePort();
-    const cli = require(path.join(ROOT, 'bin', 'cli.js'));
-    const mod = require(path.join(ROOT, 'bin', 'lib', 'ui_commands.js'));
+    const cli = require(path.join(ROOT, 'dist', 'bin', 'cli.js'));
+    const mod = require(path.join(ROOT, 'dist', 'bin', 'lib', 'ui_commands.js'));
     ok('T4: cli.js exports cmdUi', typeof cli.cmdHelp === 'function');
     ok('T4: ui module no longer exports daemon helpers',
       typeof mod.ensureUiDaemonAutoStart === 'undefined'

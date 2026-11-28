@@ -13,7 +13,7 @@ const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-scope-test-'));
 
 try {
   // Test antigravity_manager removeAntigravityConfig and ensureAntigravitySetup
-  const agManager = require('../src/antigravity_manager');
+  const agManager = require('../dist/src/antigravity_manager');
   assert.strictEqual(typeof agManager.removeAntigravityConfig, 'function', 'removeAntigravityConfig should be exported');
   assert.strictEqual(typeof agManager.ensureAntigravitySetup, 'function', 'ensureAntigravitySetup should be exported');
 
@@ -47,7 +47,7 @@ try {
   console.log('  ✓ antigravity_manager removeAntigravityConfig verified.');
 
   // Test mcp_clients_manager removeCommandCodeConfig
-  const mcpClients = require('../src/mcp_clients_manager');
+  const mcpClients = require('../dist/src/mcp_clients_manager');
   assert.strictEqual(typeof mcpClients.removeCommandCodeConfig, 'function', 'removeCommandCodeConfig should be exported');
 
   const ccDir = path.join(tempHome, '.commandcode');
@@ -70,7 +70,7 @@ try {
   console.log('  ✓ mcp_clients_manager removeCommandCodeConfig verified.');
 
   // Test cursor_manager removeCursorConfig cleans up accidental konoha-bridge
-  const cursorMgr = require('../src/cursor_manager');
+  const cursorMgr = require('../dist/src/cursor_manager');
   const cursorExtDir = path.join(tempHome, '.cursor', 'extensions');
   fs.mkdirSync(cursorExtDir, { recursive: true });
   const dummyBridgeExt = path.join(cursorExtDir, 'andycungkrinx91.konoha-bridge-test');
@@ -81,8 +81,8 @@ try {
   assert.strictEqual(fs.existsSync(dummyBridgeExt), false, 'konoha-bridge extension should be purged from ~/.cursor/extensions');
   console.log('  ✓ cursor_manager removeCursorConfig purges konoha-bridge extension from Cursor.');
 
-  // Test bin/cli.js invariants: konoha-bridge VSIX auto-installer is removed in 2.2.1
-  const extensionLib = require('../bin/lib/extension');
+  // Test dist/bin/cli.js invariants: konoha-bridge VSIX auto-installer is removed in 2.2.1
+  const extensionLib = require('../dist/bin/lib/extension');
   assert.strictEqual(extensionLib.installExtensionViaCli, undefined, 'installExtensionViaCli must be removed in 2.2.1');
   assert.strictEqual(extensionLib.autoInstallKonohaBridgeExtension, undefined, 'autoInstallKonohaBridgeExtension must be removed in 2.2.1');
   console.log('  ✓ bin/lib/extension.js VSIX installer removal verified.');

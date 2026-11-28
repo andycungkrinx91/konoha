@@ -19,18 +19,18 @@ const {
   parseSoulMarkdown,
   UNIVERSAL_STE100_STANDARD,
   UNIVERSAL_ADHD_STANDARD
-} = require(path.join(ROOT, 'src', 'persona_memory_soul'));
+} = require(path.join(ROOT, 'dist', 'src', 'persona_memory_soul'));
 const {
   ADHD_RULES,
   STE100_RULES,
   COMPACT_REMINDER,
   MAX_CONTRACT_BYTES,
   buildDisciplineContract
-} = require(path.join(ROOT, 'src', 'mcp', 'discipline_contract'));
+} = require(path.join(ROOT, 'dist', 'src', 'mcp', 'discipline_contract'));
 const { buildDelegationEnvelope, SOUL_SNIPPET_BYTES } = require(
-  path.join(ROOT, 'src', 'mcp', 'sannin_router')
+  path.join(ROOT, 'dist', 'src', 'mcp', 'sannin_router')
 );
-const { runMcpAgent } = require(path.join(ROOT, 'src', 'mcp', 'memory_subagent_runner'));
+const { runMcpAgent } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'memory_subagent_runner'));
 
 const ALL_NINE = [
   'sannin',

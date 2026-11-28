@@ -17,8 +17,8 @@ process.env.HOME = tmpDir;
 process.env.USERPROFILE = tmpDir;
 
 try {
-  const db = require('../src/db');
-  const dbAgents = require('../src/db_agents');
+  const db = require('../dist/src/db');
+  const dbAgents = require('../dist/src/db_agents');
 
   // Test 1: importYamlToDb rollback on failure halfway through
   {

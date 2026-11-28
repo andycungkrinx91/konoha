@@ -9,8 +9,8 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { syncTodoAndWalkthrough, buildClientTodoDirective } = require('../src/mcp/todo_walkthrough_sync');
-const { buildGate1Prompt, parseGateChoice, applyGate1Choice } = require('../src/mcp/workflow_gates');
+const { syncTodoAndWalkthrough, buildClientTodoDirective } = require('../dist/src/mcp/todo_walkthrough_sync');
+const { buildGate1Prompt, parseGateChoice, applyGate1Choice } = require('../dist/src/mcp/workflow_gates');
 
 async function runTests() {
   console.log('Running test_hitl_compaction_and_todos.js...');
@@ -57,7 +57,7 @@ async function runTests() {
   assert.ok(todoMd.includes('step_2'), 'TODO.md must render current task checklist');
   assert.ok(liveSynced.client_todo_directive.native_payload && Array.isArray(liveSynced.client_todo_directive.native_payload.todos));
 
-  const { reportFromAgent } = require('../src/mcp/memory_project_context');
+  const { reportFromAgent } = require('../dist/src/mcp/memory_project_context');
   const liveTaskDir = path.join(tmpTaskDir, 'live-sync');
   fs.mkdirSync(liveTaskDir, { recursive: true });
   fs.writeFileSync(path.join(liveTaskDir, 'status.json'), JSON.stringify({

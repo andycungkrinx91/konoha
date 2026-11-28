@@ -23,7 +23,7 @@ const MIRROR_DIR = path.join(ROOT, '.agents', 'skills', 'konoha');
 const MAINT_DIR = path.join(ROOT, '.agents', 'dev-skills', 'konoha-maintenance');
 const SKILL_PATH = path.join(SKILL_DIR, 'SKILL.md');
 const ENTRY_BUDGET_BYTES = 10000;
-const { MAX_CONTENT_SIZE, smartTruncate } = require(path.join(ROOT, 'src', 'mcp', 'skills_common'));
+const { MAX_CONTENT_SIZE, smartTruncate } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
 
 /** `konoha/<slug>` pointers, ignoring real filesystem paths like `~/.konoha/backups`. */
 function pointers(text) {

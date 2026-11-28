@@ -21,7 +21,7 @@ process.env.HOME = tempHome;
 process.env.USERPROFILE = tempHome;
 process.env.KONOHA_DB_PATH = path.join(tempHome, 'test.db');
 
-const upgrade = require('../bin/commands/upgrade.js');
+const upgrade = require('../dist/bin/commands/upgrade.js');
 
 let failures = 0;
 function check(label, fn) {
@@ -63,9 +63,9 @@ check('runtime mirror is never accepted as upgrade proof', () => {
     process.env.HOME = tmpHome;
     process.env.USERPROFILE = tmpHome;
     process.env.KONOHA_DB_PATH = path.join(tmpHome, 'test.db');
-    const { SKILLS_DB_DIR } = require(path.join(ROOT, 'bin', 'lib', 'paths'));
+    const { SKILLS_DB_DIR } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'paths'));
     fs.mkdirSync(path.join(SKILLS_DB_DIR, 'bin'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, 'bin', 'cli.js'), path.join(SKILLS_DB_DIR, 'bin', 'cli.js'));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'bin', 'cli.js'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js'));
 
     const result = upgrade.readInstalledVersion(null);
     assert.strictEqual(result.version, null, `mirror was accepted as proof: ${result.version}`);
@@ -168,7 +168,7 @@ check('a root-owned global prefix is reported as a permission failure', () => {
   // renaming /usr/bin/konoha with EACCES. Generic "no package manager could
   // install" text sends the user hunting for a registry problem, so the failure
   // must carry the permission flag and name sudo / a user prefix as recovery.
-  const mod = require('../bin/commands/upgrade.js');
+  const mod = require('../dist/bin/commands/upgrade.js');
   assert.strictEqual(typeof mod.executePackageInstall, 'function');
   const pbar = { stopPulse() {}, logStep() {} };
   const result = mod.executePackageInstall(

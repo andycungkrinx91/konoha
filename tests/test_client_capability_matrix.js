@@ -21,9 +21,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { COMMAND_TARGETS, UNSUPPORTED_CLIENTS } = require('../src/client_commands');
-const { getGlobalHarnessSkillTargets } = require('../src/global_skill_sync');
-const { resolveSpawnDescriptor } = require('../src/mcp/lazy_subagent');
+const { COMMAND_TARGETS, UNSUPPORTED_CLIENTS } = require('../dist/src/client_commands');
+const { getGlobalHarnessSkillTargets } = require('../dist/src/global_skill_sync');
+const { resolveSpawnDescriptor } = require('../dist/src/mcp/lazy_subagent');
 
 const DOC = path.join(__dirname, '..', 'docs', 'SETUP-MCP-CLIENTS.md');
 const HEADING = /^## Native `\/konoha` command and subagent support$/;

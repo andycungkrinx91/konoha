@@ -1,7 +1,7 @@
 'use strict';
 
 const assert = require('assert');
-const { BANNED_PATTERNS } = require('../src/mcp/anti_slop');
+const { BANNED_PATTERNS } = require('../dist/src/mcp/anti_slop');
 
 const placeholderRule = BANNED_PATTERNS.find(p => p.rule === 'placeholder-code');
 assert.ok(placeholderRule, 'placeholder-code rule must be present');

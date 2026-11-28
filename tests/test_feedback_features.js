@@ -19,10 +19,10 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const auth = require('../src/auth');
-const wm = require('../src/webhook_manager');
-const sessionManager = require('../src/telegram/session_manager');
-const ompManager = require('../src/omp_manager');
+const auth = require('../dist/src/auth');
+const wm = require('../dist/src/webhook_manager');
+const sessionManager = require('../dist/src/telegram/session_manager');
+const ompManager = require('../dist/src/omp_manager');
 
 async function run() {
   console.log('Running test_feedback_features...');

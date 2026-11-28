@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 require('./helpers/isolate_db');
-const server = require('../src/server');
+const server = require('../dist/src/server');
 
 async function run() {
   console.log('Running test_build_workflows tests...');

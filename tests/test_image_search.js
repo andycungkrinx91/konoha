@@ -26,7 +26,7 @@ async function test(name, fn) {
 
 async function run() {
   console.log('image_search tool');
-  const imageSearch = require('../src/mcp/image_search');
+  const imageSearch = require('../dist/src/mcp/image_search');
 
   await test('buildImagesUrl preserves the mandated DuckDuckGo Images format', () => {
     const url = imageSearch.buildImagesUrl('forest background 2d');

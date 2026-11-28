@@ -14,11 +14,11 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const server = require('../src/server');
-const personaMemory = require('../src/persona_memory');
+const server = require('../dist/src/server');
+const personaMemory = require('../dist/src/persona_memory');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const CLI_PATH = path.join(REPO_ROOT, 'bin', 'cli.js');
+const CLI_PATH = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
 
 async function run() {
   console.log('Running test_commandcode_and_argument_aliases tests...');

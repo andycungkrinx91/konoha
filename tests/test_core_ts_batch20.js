@@ -20,16 +20,16 @@ async function run() {
   process.env.KONOHA_LAB_DB_ROOT = path.join(tmpDir, 'lab-root');
 
   try {
-    const labDb = require('../src/workflow/akatsuki/lab_db');
-    const labAudit = require('../src/workflow/akatsuki/lab_audit');
-    const lab = require('../src/workflow/akatsuki/lab');
-    const toolReg = require('../src/workflow/akatsuki/tool_registry');
-    const initMod = require('../src/workflow/akatsuki/init');
-    const reportMod = require('../src/workflow/akatsuki/report');
-    const blueMod = require('../src/workflow/akatsuki/blue_workflows');
-    const workflows = require('../src/workflow/akatsuki/workflows');
-    const skillGuardian = require('../src/workflow/kage-reviewer/skill_guardian');
-    const advisorMonitor = require('../src/workflow/kage-reviewer/advisor_monitor');
+    const labDb = require('../dist/src/workflow/akatsuki/lab_db');
+    const labAudit = require('../dist/src/workflow/akatsuki/lab_audit');
+    const lab = require('../dist/src/workflow/akatsuki/lab');
+    const toolReg = require('../dist/src/workflow/akatsuki/tool_registry');
+    const initMod = require('../dist/src/workflow/akatsuki/init');
+    const reportMod = require('../dist/src/workflow/akatsuki/report');
+    const blueMod = require('../dist/src/workflow/akatsuki/blue_workflows');
+    const workflows = require('../dist/src/workflow/akatsuki/workflows');
+    const skillGuardian = require('../dist/src/workflow/kage-reviewer/skill_guardian');
+    const advisorMonitor = require('../dist/src/workflow/kage-reviewer/advisor_monitor');
 
     checkExportsMatch(labDb, ['LAB_DB_ENV', 'getLabDbPath', 'openLabDb', 'openLabAuditConnection', 'closeLabDb', 'setupLabSchema', 'purgeLabDb', 'recordRedSkillAudit'], 'akatsuki/lab_db');
     checkExportsMatch(labAudit, ['auditRedSkill'], 'akatsuki/lab_audit');

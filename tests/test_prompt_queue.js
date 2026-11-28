@@ -9,11 +9,11 @@ const os = require('os');
 const testDbPath = path.join(os.tmpdir(), `konoha_test_queue_${Date.now()}.db`);
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const dbModule = require('../src/db');
+const dbModule = require('../dist/src/db');
 const conn = dbModule.getConnection(testDbPath);
 dbModule.setupSchema(conn);
 
-const inboxModule = require('../src/queue/inbox');
+const inboxModule = require('../dist/src/queue/inbox');
 
 console.log('Running test_prompt_queue.js...');
 

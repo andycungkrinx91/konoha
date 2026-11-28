@@ -7,7 +7,7 @@ const {
   diagramCreate,
   animationExport,
   validateAnimatedWebP
-} = require('../src/workflow/tokubetsu-scribe/document_engine');
+} = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 
 async function runBenchmark() {
   console.log('Running GIF vs Animated WebP Compression Benchmark...');
@@ -20,7 +20,7 @@ async function runBenchmark() {
       orientation: 'LR',
       gradient_theme: 'cyber_teal',
       nodes: [
-        { id: 'cli', label: 'CLI Tool', subtext: 'bin/cli.js' },
+        { id: 'cli', label: 'CLI Tool', subtext: 'dist/bin/cli.js' },
         { id: 'router', label: 'Command Router', subtext: 'bin/commands/' },
         { id: 'mcp', label: 'MCP Dispatch', subtext: 'stdio JSON-RPC' }
       ],

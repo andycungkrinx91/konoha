@@ -20,15 +20,15 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'deploy.db');
 
-const deployUtils = require('../src/deploy_utils');
+const deployUtils = require('../dist/src/deploy_utils');
 const {
   generateClaudeCodeSubagent,
   isKonohaOwnedAgentFile,
   AGENT_OWNERSHIP_MARKER,
   _cleanMcpAgentFiles
-} = require('../src/mcp_clients/claude_code');
-const { KONOHA_START_TAG, KONOHA_END_TAG } = require('../src/config_merger');
-const { writeAgentFileSafe } = require('../src/agent_file_safety');
+} = require('../dist/src/mcp_clients/claude_code');
+const { KONOHA_START_TAG, KONOHA_END_TAG } = require('../dist/src/config_merger');
+const { writeAgentFileSafe } = require('../dist/src/agent_file_safety');
 
 const HOME_DIR = path.join(tmpRoot, 'home');
 
@@ -166,15 +166,15 @@ function run() {
     'Conflicting SOUL.md must write proposed content to .konoha-proposed');
 
   // --- Rule files across harnesses never clobber user-authored content ---
-  const cursorManager = require('../src/cursor_manager');
-  const commandCode = require('../src/mcp_clients/command_code');
-  const openCodeManager = require('../src/opencode_manager');
-  const codexManager = require('../src/codex_manager');
-  const ompManager = require('../src/omp_manager');
-  const claudeCode = require('../src/mcp_clients/claude_code');
-  const antigravityManager = require('../src/antigravity_manager');
-  const { generateCursorRule } = require('../src/cursor_rules');
-  const { buildMainAgentContract } = require('../src/agent_contract');
+  const cursorManager = require('../dist/src/cursor_manager');
+  const commandCode = require('../dist/src/mcp_clients/command_code');
+  const openCodeManager = require('../dist/src/opencode_manager');
+  const codexManager = require('../dist/src/codex_manager');
+  const ompManager = require('../dist/src/omp_manager');
+  const claudeCode = require('../dist/src/mcp_clients/claude_code');
+  const antigravityManager = require('../dist/src/antigravity_manager');
+  const { generateCursorRule } = require('../dist/src/cursor_rules');
+  const { buildMainAgentContract } = require('../dist/src/agent_contract');
 
   const ruleHome = path.join(tmpRoot, 'rule-safety-home');
   const customRuleBody = '# User Custom Rule\nDo not delete me.\n';
@@ -278,7 +278,7 @@ function run() {
     'Foreign opencode agent must stay untouched');
 
   // --- syncRuntimeSubdirectories also keeps compiled dist/ in sync with shims ---
-  const { syncRuntimeSubdirectories } = require('../src/deploy_installer');
+  const { syncRuntimeSubdirectories } = require('../dist/src/deploy_installer');
   const mirrorDest = path.join(tmpRoot, 'runtime-mirror');
   const repoSrc = path.join(__dirname, '..', 'src');
   syncRuntimeSubdirectories(repoSrc, mirrorDest);

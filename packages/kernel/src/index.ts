@@ -401,31 +401,31 @@ export const KERNEL_MODULES: Readonly<Record<KernelModuleId, KernelModuleDescrip
   db: {
     id: 'db',
     layer: KERNEL_LAYER,
-    relativePath: 'src/db.js',
+    relativePath: 'dist/src/db.js',
     summary: 'Canonical SQLite database lifecycle, schema management, FTS5 helpers, and backup.'
   },
   sqlite_driver: {
     id: 'sqlite_driver',
     layer: KERNEL_LAYER,
-    relativePath: 'src/sqlite_driver.js',
+    relativePath: 'dist/src/sqlite_driver.js',
     summary: 'Synchronous node:sqlite driver wrapper exposing prepared statements and transactions.'
   },
   config_access: {
     id: 'config_access',
     layer: KERNEL_LAYER,
-    relativePath: 'src/config_access.js',
+    relativePath: 'dist/src/config_access.js',
     summary: 'Layout-tolerant configuration loader and secret-decrypting environment seeding.'
   },
   crypto_vault: {
     id: 'crypto_vault',
     layer: KERNEL_LAYER,
-    relativePath: 'src/crypto_vault.js',
+    relativePath: 'dist/src/crypto_vault.js',
     summary: 'AES-256-GCM symmetric credential encryption and masking vault.'
   },
   circuit_breaker: {
     id: 'circuit_breaker',
     layer: KERNEL_LAYER,
-    relativePath: 'src/circuit_breaker.js',
+    relativePath: 'dist/src/circuit_breaker.js',
     summary: 'Resilience circuit breaker registry for external services and subagent calls.'
   }
 });
@@ -499,5 +499,6 @@ export function createKernelFacade(repoRoot?: string): KernelFacade {
 }
 
 export { getMainDbPath, getLabDbDir, isLabDbPath } from './db_paths.js';
+export { resolvePackageRoot } from './host_module_loader.js';
 export * from './kernel_modules.js';
 

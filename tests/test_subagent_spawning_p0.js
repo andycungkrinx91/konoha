@@ -38,31 +38,31 @@ process.env.USERPROFILE = SANDBOX_HOME;
 
 require('./helpers/isolate_db');
 
-const claudeCode = require('../src/mcp_clients/claude_code');
-const commandCode = require('../src/mcp_clients/command_code');
-const codexManager = require('../src/codex_manager');
-const openCodeManager = require('../src/opencode_manager');
-const ompManager = require('../src/omp_manager');
-const cursorManager = require('../src/cursor_manager');
-const antigravityAgents = require('../src/antigravity_agents');
-const piManager = require('../src/pi_manager');
-const { CANONICAL_AGENT_NAMES } = require('../src/canonical_agents');
+const claudeCode = require('../dist/src/mcp_clients/claude_code');
+const commandCode = require('../dist/src/mcp_clients/command_code');
+const codexManager = require('../dist/src/codex_manager');
+const openCodeManager = require('../dist/src/opencode_manager');
+const ompManager = require('../dist/src/omp_manager');
+const cursorManager = require('../dist/src/cursor_manager');
+const antigravityAgents = require('../dist/src/antigravity_agents');
+const piManager = require('../dist/src/pi_manager');
+const { CANONICAL_AGENT_NAMES } = require('../dist/src/canonical_agents');
 const {
   SPAWNABLE_SUBAGENTS,
   resolveSpawnDescriptor,
   buildSpawnDirective,
   buildParallelSpawnDirective
-} = require('../src/mcp/lazy_subagent');
-const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
+} = require('../dist/src/mcp/lazy_subagent');
+const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
 const {
   getActiveChildCount,
   validateSpawnCapability,
   spawnSubagent,
   spawnParallelSubagents
-} = require('../src/mcp/subagent_spawner');
-const { getDb } = require('../src/db');
+} = require('../dist/src/mcp/subagent_spawner');
+const { getDb } = require('../dist/src/db');
 
-const CLI_PATH = path.resolve(__dirname, '..', 'bin', 'cli.js');
+const CLI_PATH = path.resolve(__dirname, '..', 'dist', 'bin', 'cli.js');
 let passed = 0;
 
 function check(label, fn) {
@@ -182,7 +182,7 @@ async function main() {
 
     // OpenCode: mode: subagent + permission map + agents/*.md
     const ocHome = path.join(SANDBOX_HOME, 'c_opencode');
-    openCodeManager.registerOpenCodeMcp('node', path.join(__dirname, '..', 'src', 'file_tools_mcp.js'), true, { home: ocHome });
+    openCodeManager.registerOpenCodeMcp('node', path.join(__dirname, '..', 'dist', 'src', 'file_tools_mcp.js'), true, { home: ocHome });
     openCodeManager.deployOpenCodeRules(true, { home: ocHome });
     const ocJson = JSON.parse(fs.readFileSync(path.join(ocHome, '.config', 'opencode', 'opencode.json'), 'utf8'));
     assert.strictEqual(ocJson.agent.genin.mode, 'subagent');
@@ -631,8 +631,8 @@ async function main() {
   });
 
   await check('8. Turn-0 idle @advisor profile deployed across all 8 harnesses & CLI --idle supervisor', async () => {
-    const { CANONICAL_AGENT_NAMES: nine, getDeployableAgentNames, isResidentSupervisorAgent } = require('../src/canonical_agents');
-    const { buildAdvisorStartupDirective, isSpawnableAdvisor } = require('../src/mcp/lazy_subagent');
+    const { CANONICAL_AGENT_NAMES: nine, getDeployableAgentNames, isResidentSupervisorAgent } = require('../dist/src/canonical_agents');
+    const { buildAdvisorStartupDirective, isSpawnableAdvisor } = require('../dist/src/mcp/lazy_subagent');
     assert.strictEqual(nine.length, 9, 'Canonical ninja roster stays 9');
     assert.strictEqual(SPAWNABLE_SUBAGENTS.length, 8, 'Spawnable worker subagent count stays 8');
     assert.ok(getDeployableAgentNames().includes('advisor') && isResidentSupervisorAgent('advisor') && isSpawnableAdvisor('advisor'));

@@ -60,6 +60,7 @@ function buildSrcCandidates(relFromSrc: string, repoRoot?: string): string[] {
   const root = repoRoot ? path.resolve(repoRoot) : resolveMcpServerRepoRoot();
   const normalized = relFromSrc.replace(/^\/+/, '').replace(/^\.\//, '');
   return [...new Set([
+    path.join(root, 'dist', 'src', normalized),
     path.join(root, 'dist', normalized),
     path.join(root, 'src', normalized),
     path.join(root, normalized)

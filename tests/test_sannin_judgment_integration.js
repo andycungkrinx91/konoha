@@ -16,9 +16,9 @@ const os = require('os');
 const ROOT = path.resolve(__dirname, '..');
 require(path.join(ROOT, 'tests', 'helpers', 'isolate_db'));
 
-const { getDb } = require(path.join(ROOT, 'src', 'db'));
-const { executeTool } = require(path.join(ROOT, 'src', 'mcp', 'tool_dispatch'));
-const { runSanninAsync } = require(path.join(ROOT, 'src', 'mcp', 'workflow_sannin'));
+const { getDb } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const { executeTool } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'tool_dispatch'));
+const { runSanninAsync } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_sannin'));
 
 const sjPath = require.resolve(path.join(ROOT, 'src', 'mcp', 'structured_judgment'));
 const projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'sj-integ-'));

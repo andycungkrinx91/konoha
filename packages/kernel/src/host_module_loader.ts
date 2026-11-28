@@ -2,6 +2,47 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
+function readPackageName(pkgPath: string): string | null {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { name?: string };
+    return parsed && typeof parsed.name === 'string' ? parsed.name : null;
+  } catch {
+    return null;
+  }
+}
+
+function hasKonohaLayoutMarker(dir: string): boolean {
+  return (
+    fs.existsSync(path.join(dir, 'dist')) ||
+    fs.existsSync(path.join(dir, 'src')) ||
+    fs.existsSync(path.join(dir, 'bin'))
+  );
+}
+
+/**
+ * Walk upward from `fromDir` to find the nearest Konoha package root (`package.json`
+ * with `name === 'konoha-mcp'`, or fallback to a directory with `package.json` and
+ * `dist`/`src`/`bin`). Works identically from `src/`, `bin/`, `dist/src/`, `dist/bin/`,
+ * `packages/<pkg>/dist/`, and installed `~/.konoha/` layouts.
+ */
+export function resolvePackageRoot(fromDir: string = __dirname): string {
+  let cursor = path.resolve(fromDir);
+  let fallback: string | null = null;
+
+  for (let depth = 0; depth < 10; depth += 1) {
+    const pkgPath = path.join(cursor, 'package.json');
+    if (fs.existsSync(pkgPath)) {
+      if (readPackageName(pkgPath) === 'konoha-mcp') return cursor;
+      if (!fallback && hasKonohaLayoutMarker(cursor)) fallback = cursor;
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+
+  return fallback || path.resolve(fromDir, '..', '..');
+}
+
 /** Resolve the Konoha repository or installed runtime root from source or compiled dist locations. */
 export function resolveKernelRepoRoot(startDir: string = __dirname): string {
   let cursor = path.resolve(startDir);
@@ -23,8 +64,20 @@ export function resolveKernelRepoRoot(startDir: string = __dirname): string {
 function buildHostCandidates(moduleName: string, preferSrc = false): string[] {
   const root = resolveKernelRepoRoot();
   const ordered = preferSrc
-    ? [path.join(__dirname, moduleName), path.join(root, 'src', moduleName), path.join(root, 'dist', moduleName), path.join(root, moduleName)]
-    : [path.join(__dirname, moduleName), path.join(root, 'dist', moduleName), path.join(root, 'src', moduleName), path.join(root, moduleName)];
+    ? [
+        path.join(__dirname, moduleName),
+        path.join(root, 'dist', 'src', moduleName),
+        path.join(root, 'dist', moduleName),
+        path.join(root, 'src', moduleName),
+        path.join(root, moduleName)
+      ]
+    : [
+        path.join(__dirname, moduleName),
+        path.join(root, 'dist', 'src', moduleName),
+        path.join(root, 'dist', moduleName),
+        path.join(root, 'src', moduleName),
+        path.join(root, moduleName)
+      ];
   return [...new Set(ordered)];
 }
 

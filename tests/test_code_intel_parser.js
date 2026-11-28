@@ -11,7 +11,7 @@
 'use strict';
 
 const assert = require('assert');
-const { detectLanguage, parseFile, buildChunks, tokenize } = require('../src/code_intel/parser');
+const { detectLanguage, parseFile, buildChunks, tokenize } = require('../dist/src/code_intel/parser');
 
 const LIMITS = { CHUNK_MAX_LINES: 40, CHUNK_MAX_CHARS: 2000, CHUNK_OVERLAP_LINES: 8 };
 

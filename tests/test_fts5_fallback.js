@@ -4,7 +4,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const db = require('../src/db');
+const db = require('../dist/src/db');
 const { getDb, setupSchema, hasFts5Support } = db;
 
 function runTests() {
@@ -119,7 +119,7 @@ function runTests() {
     };
 
     try {
-      const { optimizeReport } = require('../src/mcp/skills');
+      const { optimizeReport } = require('../dist/src/mcp/skills');
       const optStr = optimizeReport('architecture');
       const optRes = JSON.parse(optStr);
       assert.strictEqual(optRes.found, 1, 'optimizeReport must find skill via fallback search');

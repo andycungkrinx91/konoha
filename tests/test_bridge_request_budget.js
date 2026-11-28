@@ -16,11 +16,11 @@ const {
   validateRequestBudget,
   clampMaxTokens,
   createSessionBudget
-} = require('../src/bridge/request_budget');
+} = require('../dist/src/bridge/request_budget');
 const {
   buildOpenAiPayloadFromAnthropic,
   handleAnthropicMessages
-} = require('../src/bridge/gateway_adapters');
+} = require('../dist/src/bridge/gateway_adapters');
 
 async function run() {
   console.log('Running test_bridge_request_budget.js...');
@@ -224,8 +224,8 @@ async function run() {
   const os = require('os');
   const fs = require('fs');
   const path = require('path');
-  const db = require('../src/db');
-  const { getLatestLangGraphCompactionState } = require('../src/context_compaction');
+  const db = require('../dist/src/db');
+  const { getLatestLangGraphCompactionState } = require('../dist/src/context_compaction');
   const prevBridgeDb = db.DB_PATH;
   const budgetTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-bridge-quota-'));
   db.DB_PATH = path.join(budgetTmpDir, 'bridge_quota.db');

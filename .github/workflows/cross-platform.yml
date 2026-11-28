@@ -125,7 +125,7 @@ jobs:
         run: node scripts/check_layers.js --enforce
 
       # Fresh-install smoke test, invoking the CLI entry point directly
-      # (bin: konoha -> bin/cli.js) so no global install or PATH resolution is
+      # (bin: konoha -> dist/bin/cli.js) so no global install or PATH resolution is
       # involved on any OS. --no-project mirrors the release review's verified
       # fresh-install command and keeps init from dirtying the checkout.
       # `migrate --skip-embeddings` keeps this gate about the CLI, not about
@@ -140,9 +140,9 @@ jobs:
           HOME: ${{ runner.temp }}/konoha-smoke-home
           USERPROFILE: ${{ runner.temp }}/konoha-smoke-home
         run: |
-          node bin/cli.js init --yes --no-project
-          node bin/cli.js migrate --skip-embeddings
-          node bin/cli.js version
+          node dist/bin/cli.js init --yes --no-project
+          node dist/bin/cli.js migrate --skip-embeddings
+          node dist/bin/cli.js version
 
   seed:
     name: Build golden seed (${{ matrix.os }})
@@ -181,7 +181,7 @@ jobs:
             node_modules/@huggingface/transformers/.cache
             ~/.cache/huggingface
             ~/.konoha/models
-          key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/vector_pipeline.js') }}
+          key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','dist/src/vector_pipeline.js') }}
           restore-keys: |
             konoha-hf-models-${{ runner.os }}-
 

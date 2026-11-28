@@ -20,7 +20,7 @@ async function run() {
   console.log('Running test_rtk_cross_client tests...');
 
   // RTK binary detection
-  const { getRtkCommand, isRtkInstalled } = require('../src/platform_utils');
+  const { getRtkCommand, isRtkInstalled } = require('../dist/src/platform_utils');
   const rtkCmd = getRtkCommand();
   const installed = isRtkInstalled();
   if (!installed) {
@@ -33,7 +33,7 @@ async function run() {
   }
 
   // Antigravity RTK deployment
-  const { deployAntigravityRtkRule } = require('../src/antigravity_manager');
+  const { deployAntigravityRtkRule } = require('../dist/src/antigravity_manager');
   const resAgy = deployAntigravityRtkRule(true);
   assert.ok(resAgy && resAgy.ok, 'Antigravity RTK deployment failed: ' + JSON.stringify(resAgy));
   const agyCliRule = path.join(HOME, '.gemini', 'antigravity-cli', 'rules', 'rtk.md');
@@ -45,7 +45,7 @@ async function run() {
   console.log('✓ Antigravity RTK deployment passed');
 
   // Claude Code RTK deployment
-  const { deployClaudeCodeRtkRule, initRtkHook } = require('../src/mcp_clients_manager');
+  const { deployClaudeCodeRtkRule, initRtkHook } = require('../dist/src/mcp_clients_manager');
   const r1 = deployClaudeCodeRtkRule(true);
   const r2 = initRtkHook(true);
   assert.ok(r1 && r1.ok, 'Claude Code RTK deployment failed');
@@ -60,14 +60,14 @@ async function run() {
   console.log('✓ Claude Code RTK deployment passed');
 
   // Cursor RTK deployment
-  const { deployCursorRtkRule } = require('../src/cursor_manager');
+  const { deployCursorRtkRule } = require('../dist/src/cursor_manager');
   const resCursor = deployCursorRtkRule(true);
   assert.ok(resCursor && resCursor.ok, 'Cursor RTK deployment failed');
   assert.ok(fs.existsSync(path.join(HOME, '.cursor', 'rules', 'rtk.mdc')));
   console.log('✓ Cursor RTK deployment passed');
 
   // OpenCode RTK deployment
-  const { deployOpenCodeRtkRule } = require('../src/opencode_manager');
+  const { deployOpenCodeRtkRule } = require('../dist/src/opencode_manager');
   const resOpenCode = deployOpenCodeRtkRule(true);
   assert.ok(resOpenCode && resOpenCode.ok, 'OpenCode RTK deployment failed');
   const opencodeRule1 = path.join(HOME, '.config', 'opencode', 'rules', 'rtk.md');
@@ -76,7 +76,7 @@ async function run() {
   console.log('✓ OpenCode RTK deployment passed');
 
   // CommandCode RTK deployment
-  const { deployCommandCodeRtkRule, registerCommandCodePermissions } = require('../src/mcp_clients_manager');
+  const { deployCommandCodeRtkRule, registerCommandCodePermissions } = require('../dist/src/mcp_clients_manager');
   const resCc = deployCommandCodeRtkRule(true);
   registerCommandCodePermissions(true);
   assert.ok(resCc && resCc.ok, 'CommandCode RTK deployment failed');
@@ -84,7 +84,7 @@ async function run() {
   console.log('✓ CommandCode RTK deployment passed');
 
   // Codex RTK deployment
-  const { deployCodexRtkRule } = require('../src/codex_manager');
+  const { deployCodexRtkRule } = require('../dist/src/codex_manager');
   const resCodex = deployCodexRtkRule(true);
   assert.ok(resCodex && resCodex.ok, 'Codex RTK deployment failed');
   assert.ok(fs.existsSync(path.join(HOME, '.codex', 'rules', 'rtk.md')));
@@ -94,7 +94,7 @@ async function run() {
   const geminiRule = fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf-8');
   assert.ok(geminiRule.includes('RTK is mandatory'));
   assert.ok(geminiRule.includes('prefix shell commands with `rtk`'));
-  const { getClientContract } = require('../src/agent_contract');
+  const { getClientContract } = require('../dist/src/agent_contract');
   const fullContract = getClientContract('antigravity');
   assert.ok(fullContract.includes('prefix shell/command execution with `rtk`'));
   console.log('✓ RTK contract in rules and prompts passed');

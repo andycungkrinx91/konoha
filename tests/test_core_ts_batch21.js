@@ -55,16 +55,16 @@ function run() {
     }
   }
 
-  const visionSpec = require('../src/mcp/three_asset/vision_spec');
+  const visionSpec = require('../dist/src/mcp/three_asset/vision_spec');
   assert.ok(visionSpec.DSL_SYSTEM_PROMPT.includes('KONOHA 3D DSL'), 'DSL skill markdown must be loaded into prompt');
 
-  const imageStage = require('../src/workflow/yamanaka/image_search_stage');
+  const imageStage = require('../dist/src/workflow/yamanaka/image_search_stage');
   assert.deepStrictEqual(imageStage.buildImageQueries({ prompt: 'ceramic teapot' }), [
     'ceramic teapot reference images 2d',
     'ceramic teapot concept art reference'
   ]);
 
-  const sj = require('../src/mcp/structured_judgment');
+  const sj = require('../dist/src/mcp/structured_judgment');
   assert.strictEqual(typeof sj.clearJudgmentCache, 'function');
 
   console.log('✓ All test_core_ts_batch21 checks passed cleanly!');

@@ -6,9 +6,9 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const db = require('../src/db');
-const dbSchema = require('../src/db_schema');
-const personaMemory = require('../src/persona_memory');
+const db = require('../dist/src/db');
+const dbSchema = require('../dist/src/db_schema');
+const personaMemory = require('../dist/src/persona_memory');
 
 async function run() {
   console.log('Running test_memory_brain_migration_and_api...');

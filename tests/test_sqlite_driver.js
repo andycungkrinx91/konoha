@@ -4,7 +4,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const Database = require('../src/sqlite_driver');
+const Database = require('../dist/src/sqlite_driver');
 
 console.log('Running test_sqlite_driver.js...');
 

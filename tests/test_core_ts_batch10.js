@@ -9,7 +9,7 @@ const path = require('path');
 const REPO_ROOT = path.resolve(__dirname, '..');
 
 function assertShimParity(relModule) {
-  const shim = require(path.join(REPO_ROOT, 'src', `${relModule}.js`));
+  const shim = require(path.join(REPO_ROOT, 'dist', 'src', `${relModule}.js`));
   const dist = require(path.join(REPO_ROOT, 'dist', `${relModule}.js`));
   assert.deepStrictEqual(
     Object.keys(shim).sort(),
@@ -41,7 +41,7 @@ async function runTests() {
     ];
     for (const mod of modules) assertShimParity(mod);
 
-    const db = require('../src/db');
+    const db = require('../dist/src/db');
     const distDb = require('../dist/db');
     const dbPath = path.join(tmpRoot, 'test.db');
     db.DB_PATH = dbPath;
@@ -57,7 +57,7 @@ async function runTests() {
     assert.strictEqual(db.sanitizeFts5Query('AND *foo OR'), 'and foo or');
     conn.close();
 
-    const authz = require('../src/skill_authorization');
+    const authz = require('../dist/src/skill_authorization');
     assert.strictEqual(authz.classifySkill('anbu-skill').red, false);
     assert.strictEqual(authz.classifySkill('akatsuki-skill').red, true);
     assert.strictEqual(authz.authorizeSkillAccess({ skillName: 'akatsuki-skill', agentName: 'genin' }).authorized, false);
@@ -67,8 +67,8 @@ async function runTests() {
       (err) => err && err.code === authz.LAB_DB_ISOLATION_VIOLATION
     );
 
-    const vb = require('../src/vector_backfill');
-    const vs = require('../src/vector_search');
+    const vb = require('../dist/src/vector_backfill');
+    const vs = require('../dist/src/vector_search');
     const memConn = db.getConnection(':memory:', false);
     db.setupSchema(memConn);
     assert.strictEqual(await vb.backfillAllEmbeddings(memConn, false), 0);
@@ -76,9 +76,9 @@ async function runTests() {
     assert.ok(vs.reciprocalRankFusion([['a', 'b'], ['b', 'a']], 60).length === 2);
     memConn.close();
 
-    const templates = require('../src/guardrail_plugin_templates');
+    const templates = require('../dist/src/guardrail_plugin_templates');
     assert.ok(templates.PLUGIN_MANIFEST_JSON.includes('konoha-mcp-guard'));
-    const guard = require('../src/project_konoha_mcp_guardrail');
+    const guard = require('../dist/src/project_konoha_mcp_guardrail');
     const outsideEval = guard.evaluateProjectMcpGuardrail(
       { tool_name: 'read_file', tool_input: { path: path.join(tmpRoot, 'x.txt') }, cwd: tmpRoot },
       { projectRoot: tmpRoot }
@@ -92,7 +92,7 @@ async function runTests() {
     assert.strictEqual(secretWrite.allowed, false);
     assert.strictEqual(secretWrite.code, 'SECRET_FILE_WRITE_DENIED');
 
-    const staticFiles = require('../src/web/static_files');
+    const staticFiles = require('../dist/src/web/static_files');
     assert.ok(staticFiles.MIME_TYPES['.html'].includes('text/html'));
     const mockRes = { writeHead() {}, end() {} };
     assert.strictEqual(staticFiles.serveAssetFile(mockRes, '/assets/nonexistent-batch10-probe.png'), false);

@@ -25,9 +25,9 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const TEMPLATES = path.join(REPO_ROOT, 'src', 'templates', 'skills');
 const ANBU_DIR = path.join(TEMPLATES, 'anbu-skill');
 
-const db = require('../src/db');
-const migrate = require('../src/migrate');
-const skillsModule = require('../src/mcp/skills');
+const db = require('../dist/src/db');
+const migrate = require('../dist/src/migrate');
+const skillsModule = require('../dist/src/mcp/skills');
 
 const conn = db.getConnection();
 db.setupSchema(conn);

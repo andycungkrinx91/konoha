@@ -7,8 +7,8 @@ const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
 
-const { getConnection, setupSchema } = require('../src/db');
-const { createJobRecord } = require('../src/mcp/three_asset/db_3d_schema');
+const { getConnection, setupSchema } = require('../dist/src/db');
+const { createJobRecord } = require('../dist/src/mcp/three_asset/db_3d_schema');
 const {
   getOutputRoot,
   initJobDirectories,
@@ -17,7 +17,7 @@ const {
   promoteStagingToAsset,
   recoverJobFromStaging,
   resolveSafeAssetDownloadPath
-} = require('../src/mcp/three_asset/storage_manager');
+} = require('../dist/src/mcp/three_asset/storage_manager');
 
 console.log('Running test_three_asset_storage_manager.js...');
 

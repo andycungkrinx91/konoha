@@ -20,8 +20,8 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
-const server = require('../src/server');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const server = require('../dist/src/server');
 
 async function run() {
   console.log('Running test_sdlc_dor tests...');
@@ -96,7 +96,7 @@ async function run() {
     console.log('✓ Enforced mode routing ready task passed');
 
     // MCP check_readiness tool
-    const { executeTool } = require('../src/mcp/tool_dispatch');
+    const { executeTool } = require('../dist/src/mcp/tool_dispatch');
     const mcpRes = JSON.parse(await executeTool('check_readiness', { task: 'build ui component with tailwind', project_path: tmpProject }));
     assert.strictEqual(mcpRes.ready, true);
     assert.strictEqual(mcpRes.confidence, 'high');

@@ -18,8 +18,8 @@ const {
   MAX_CONTRACT_BYTES,
   ADHD_RULES,
   ANTISLOP_RULES
-} = require('../src/mcp/discipline_contract');
-const runner = require('../src/mcp/memory_subagent_runner');
+} = require('../dist/src/mcp/discipline_contract');
+const runner = require('../dist/src/mcp/memory_subagent_runner');
 
 let passed = 0;
 let failed = 0;

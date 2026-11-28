@@ -15,16 +15,16 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 
-const { buildFromText, buildFromSource } = require('../src/mcp/build_spec');
+const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
 const {
   performFramerComponentREA,
   getFrameworkMotion3dBlueprint,
   adaptFramerComponentToFramework
-} = require('../src/workflow/chunin-intel/framer_marketplace_rea');
+} = require('../dist/src/workflow/chunin-intel/framer_marketplace_rea');
 const {
   inspectMotionAnd3dCapabilities,
   verifyInteractiveExperienceWithPlaywright
-} = require('../src/workflow/jonin-builder/live_browser_monitor');
+} = require('../dist/src/workflow/jonin-builder/live_browser_monitor');
 
 const FRAMEWORKS = [
   {

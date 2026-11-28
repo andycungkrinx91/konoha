@@ -95,7 +95,7 @@ function makeAnimatedWebpBytes(frames = 2) {
 }
 
 function checkGuardrailsAndSalvage(tmpRoot) {
-  const guardrails = require(path.join(ROOT, 'src', 'guardrails'));
+  const guardrails = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
   assert.strictEqual(guardrails.checkCommandGuardrails('rtk pnpm test'), null);
   assert.strictEqual(guardrails.checkCommandGuardrails('cat package.json').category, 'read-bypass');
   assert.strictEqual(guardrails.checkCommandGuardrails('node -e "1"').category, 'interpreter-bypass');
@@ -106,7 +106,7 @@ function checkGuardrailsAndSalvage(tmpRoot) {
   assert.strictEqual(checkerFn('cat foo.txt').category, 'read-bypass');
   assert.strictEqual(checkerFn('rtk pnpm lint'), null);
 
-  const salvage = require(path.join(ROOT, 'src', 'db_recovery_salvage'));
+  const salvage = require(path.join(ROOT, 'dist', 'src', 'db_recovery_salvage'));
   assert.throws(() => salvage.quoteIdent('bad;ident'), /Invalid SQLite identifier/);
   assert.strictEqual(salvage.quoteIdent('tasks'), '"tasks"');
 
@@ -130,7 +130,7 @@ function checkGuardrailsAndSalvage(tmpRoot) {
 }
 
 async function checkDocEnginesAndCover(tmpRoot) {
-  const anim = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_animation'));
+  const anim = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_animation'));
   assert.strictEqual(anim.resolveDurationSec({ duration_ms: 4800 }), 4.8);
   assert.strictEqual(anim.resolveDurationSec({}), 3);
   assert.strictEqual(anim.EDGE_PERIOD_SEC, 2.4);
@@ -150,7 +150,7 @@ async function checkDocEnginesAndCover(tmpRoot) {
   const missingAnimRes = await anim.animationExport({ input_path: path.join(tmpRoot, 'absent.svg') });
   assert.strictEqual(missingAnimRes.success, false);
 
-  const ext = require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'docs_ai_extractors'));
+  const ext = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'docs_ai_extractors'));
   const docxPath = path.join(tmpRoot, 'sample.docx');
   fs.writeFileSync(
     docxPath,
@@ -169,7 +169,7 @@ async function checkDocEnginesAndCover(tmpRoot) {
   const parsedPdf = ext.extractPdf(corruptPdf);
   assert.ok(parsedPdf.error && parsedPdf.error.includes('Unable to extract readable text layer'));
 
-  const sheet = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet'));
+  const sheet = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet'));
   assert.strictEqual(sheet.sanitizeFormula('=SUM(A1:A3)'), 'SUM(A1:A3)');
   assert.strictEqual(sheet.sanitizeFormula('="a|b"'), '"a|b"');
   assert.throws(() => sheet.sanitizeFormula('=WEBSERVICE("https://x.test")'), /function not allowed/);
@@ -184,7 +184,7 @@ async function checkDocEnginesAndCover(tmpRoot) {
   assert.ok(fs.existsSync(xlsxPath));
   assert.ok(ext.extractXlsx(xlsxPath).lowercaseFormulas.includes('sum(B2:B2)'));
 
-  const cover = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'document_cover'));
+  const cover = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'document_cover'));
   assert.strictEqual(cover.selectCoverModel('orbital_quantum_rings'), 'orbital_quantum_rings');
   assert.strictEqual(cover.selectGradientTheme('ocean_teal').key, 'theme_01');
   const coverHtml = cover.renderCoverArtworkHtml(cover.GRADIENT_THEMES.theme_01, { title: 'System: Overview' }, true);
@@ -193,7 +193,7 @@ async function checkDocEnginesAndCover(tmpRoot) {
 }
 
 async function checkQaSearchAiDetectorAndRetry(tmpRoot) {
-  const codify = require(path.join(ROOT, 'src', 'workflow', 'qa-automation', 'qa_codify'));
+  const codify = require(path.join(ROOT, 'dist', 'src', 'workflow', 'qa-automation', 'qa_codify'));
   assert.strictEqual(codify.stripAnsi('\u001b[32mPASS\u001b[0m'), 'PASS');
   assert.strictEqual(codify.getSha256('abc').length, 64);
 
@@ -212,7 +212,7 @@ async function checkQaSearchAiDetectorAndRetry(tmpRoot) {
   assert.strictEqual(codifyRes.verified, true);
   assert.ok(fs.existsSync(specOut));
 
-  const search = require(path.join(ROOT, 'src', 'mcp', 'web_search_engines'));
+  const search = require(path.join(ROOT, 'dist', 'src', 'mcp', 'web_search_engines'));
   const prevEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'test';
   try {
@@ -231,7 +231,7 @@ async function checkQaSearchAiDetectorAndRetry(tmpRoot) {
     else process.env.NODE_ENV = prevEnv;
   }
 
-  const ai = require(path.join(ROOT, 'src', 'workflow', 'jonin-builder', 'ai_detector'));
+  const ai = require(path.join(ROOT, 'dist', 'src', 'workflow', 'jonin-builder', 'ai_detector'));
   assert.strictEqual(ai.classify(15), 'Human-Built');
   assert.strictEqual(ai.classify(70), 'AI-Generated');
   assert.ok(ai.detectWebsiteAi('').error);
@@ -247,7 +247,7 @@ async function checkQaSearchAiDetectorAndRetry(tmpRoot) {
   const aiOut = ai.detectWebsiteAi(aiSite);
   assert.ok(aiOut.score >= 30 && aiOut.findings.some((f) => f.rule === 'ICON-01'));
 
-  const retry = require(path.join(ROOT, 'src', 'bridge', 'request_retry'));
+  const retry = require(path.join(ROOT, 'dist', 'src', 'bridge', 'request_retry'));
   assert.strictEqual(retry.isTransportRetryable('ECONNREFUSED'), true);
   assert.strictEqual(retry.isTransportRetryable('ECONNRESET'), false);
   assert.strictEqual(retry.parseRetryAfterHeader('5'), 5000);
@@ -274,7 +274,7 @@ async function checkQaSearchAiDetectorAndRetry(tmpRoot) {
 }
 
 async function checkLspAndCheckpointer() {
-  const { LspManager, _findExecutable } = require(path.join(ROOT, 'src', 'code_intel', 'lsp_manager'));
+  const { LspManager, _findExecutable } = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'lsp_manager'));
   assert.strictEqual(_findExecutable(''), null);
   const mgr = new LspManager({ maxClients: 2, idleTtlMs: 5000 });
   const prevEnable = process.env.KONOHA_LSP_ENABLE;
@@ -296,8 +296,8 @@ async function checkLspAndCheckpointer() {
     await mgr.shutdownAll();
   }
 
-  const Database = require(path.join(ROOT, 'src', 'sqlite_driver'));
-  const { KonohaCheckpointSaver } = require(path.join(ROOT, 'src', 'mcp', 'langgraph', 'checkpointer'));
+  const Database = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
+  const { KonohaCheckpointSaver } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'checkpointer'));
   const db = new Database(':memory:');
   try {
     const saver = new KonohaCheckpointSaver(db);

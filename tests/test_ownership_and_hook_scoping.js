@@ -6,13 +6,13 @@ const os = require('os');
 const assert = require('assert');
 const { spawnSync } = require('child_process');
 
-const { cleanObsoleteAgentDirs, injectManagedConfig, isProtectedUserPath } = require('../src/agent_deployer');
-const { _pruneStaleAgentDirs } = require('../src/antigravity_agents');
-const { cleanStaleSessionAgents } = require('../src/antigravity_subagent_hook');
-const { pruneWorkspacePollution } = require('../src/deploy_utils');
-const { isKonohaInvocationPrompt, isKonohaSessionActive } = require('../src/hook-base');
-const { buildClaudeCodeBashGuardSource } = require('../src/mcp_clients/claude_code_hooks');
-const { buildPiBlockerExtensionSource } = require('../src/pi_blocker_template');
+const { cleanObsoleteAgentDirs, injectManagedConfig, isProtectedUserPath } = require('../dist/src/agent_deployer');
+const { _pruneStaleAgentDirs } = require('../dist/src/antigravity_agents');
+const { cleanStaleSessionAgents } = require('../dist/src/antigravity_subagent_hook');
+const { pruneWorkspacePollution } = require('../dist/src/deploy_utils');
+const { isKonohaInvocationPrompt, isKonohaSessionActive } = require('../dist/src/hook-base');
+const { buildClaudeCodeBashGuardSource } = require('../dist/src/mcp_clients/claude_code_hooks');
+const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_template');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-ownership-'));
@@ -114,7 +114,7 @@ function runTests() {
     cleanHookEnv.KONOHA_HOME = process.env.KONOHA_HOME;
 
     // prompt_hook: silent on non-Konoha, injects nudge on sticky Turn 2+
-    const promptHookPath = path.resolve(__dirname, '..', 'src', 'prompt_hook.js');
+    const promptHookPath = path.resolve(__dirname, '..', 'dist', 'src', 'prompt_hook.js');
     const normalPromptRes = spawnSync(process.execPath, [promptHookPath], {
       input: JSON.stringify({ transcriptPath: normalTranscript }),
       encoding: 'utf8',
@@ -181,7 +181,7 @@ function runTests() {
     assert.ok(ccStickyJson.hookSpecificOutput && ccStickyJson.hookSpecificOutput.additionalContext.includes('[konoha]'), 'Command Code SessionStart on sticky /konoha transcript must emit envelope');
 
     // antigravity_tool_sanitize_hook: non-Konoha tools pass through, sticky /konoha Turn 2+ enforces MCP
-    const sanitizeHookPath = path.resolve(__dirname, '..', 'src', 'antigravity_tool_sanitize_hook.js');
+    const sanitizeHookPath = path.resolve(__dirname, '..', 'dist', 'src', 'antigravity_tool_sanitize_hook.js');
     for (const normalToolCall of [
       { tool_name: 'grep_search', tool_input: { query: 'foo' }, transcriptPath: normalTranscript },
       { toolCall: { name: 'run_command', args: { CommandLine: 'cat package.json' } }, transcriptPath: normalTranscript }
@@ -214,7 +214,7 @@ function runTests() {
     const invokeSubagentOut = JSON.parse(invokeSubagentRes.stdout.trim());
     assert.strictEqual(invokeSubagentOut.decision, 'allow', 'invoke_subagent must be allowed inside Antigravity');
 
-    const agentContract = require('../src/agent_contract');
+    const agentContract = require('../dist/src/agent_contract');
     for (const text of [
       agentContract.buildAgentContract({ client: 'antigravity' }),
       agentContract.buildLightweightContract({ client: 'antigravity' })

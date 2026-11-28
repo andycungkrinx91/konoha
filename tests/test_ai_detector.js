@@ -17,7 +17,7 @@ const os = require('os');
 const http = require('http');
 const assert = require('assert');
 
-const { detectWebsiteAi, detectWebsiteAiAsync, evaluateRules, classify } = require('../src/workflow/jonin-builder/ai_detector');
+const { detectWebsiteAi, detectWebsiteAiAsync, evaluateRules, classify } = require('../dist/src/workflow/jonin-builder/ai_detector');
 
 let passed = 0;
 let failed = 0;
@@ -167,7 +167,7 @@ function buildHumanSite(dir) {
   check('T7 classify 100', classify(100) === 'AI-Generated');
 
   // T8: MCP wrapper contract (via tool_dispatch path used by clients).
-  const { _executeToolInternal } = require('../src/mcp/tool_dispatch');
+  const { _executeToolInternal } = require('../dist/src/mcp/tool_dispatch');
   const r8 = JSON.parse(_executeToolInternal('website_ai_detector', { target: aiSite }, 'kage'));
   check('T8 MCP dispatch returns detector result', r8.score !== undefined && Array.isArray(r8.findings));
   check('T8 MCP dispatch scores AI site high', r8.score > 40, `score=${r8.score}`);

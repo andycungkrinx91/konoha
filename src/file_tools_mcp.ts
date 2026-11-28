@@ -10,4 +10,8 @@ const mcpExports: typeof McpServerApi.fileToolsMcp = loadWorkspacePackage<typeof
   'apps/mcp-server'
 ).fileToolsMcp;
 
+if (require.main === module && typeof mcpExports.main === 'function') {
+  mcpExports.main();
+}
+
 export = mcpExports;

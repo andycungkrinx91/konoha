@@ -6,7 +6,7 @@ const os = require('os');
 const { spawnSync } = require('child_process');
 
 const repoDir = path.resolve(__dirname, '..');
-const cliPath = path.join(repoDir, 'bin', 'cli.js');
+const cliPath = path.join(repoDir, 'dist', 'bin', 'cli.js');
 
 const removedLabels = [
   'web',
@@ -57,7 +57,7 @@ const cliSrc = fs.readFileSync(cliPath, 'utf8');
 for (const label of removedLabels) {
   assert.ok(
     !cliSrc.includes(`case '${label}':`),
-    `Router in bin/cli.js must NOT contain removed label: case '${label}':`
+    `Router in dist/bin/cli.js must NOT contain removed label: case '${label}':`
   );
 }
 

@@ -175,7 +175,7 @@ function resolveSpawnDescriptor(client: string | null | undefined, options: Spaw
       tool: 'run-agent',
       generic: true,
       headlessBin: 'konoha',
-      args: (d) => `rtk node ~/.konoha/bin/cli.js run-agent --agent ${_safeAgentToken(d.agent)}${d.worktreePath ? ` --cwd ${_shellQuotePosix(d.worktreePath)}` : ''} --task ${_cliTaskExcerpt(d.prompt)} --execute`
+      args: (d) => `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${_safeAgentToken(d.agent)}${d.worktreePath ? ` --cwd ${_shellQuotePosix(d.worktreePath)}` : ''} --task ${_cliTaskExcerpt(d.prompt)} --execute`
     };
   }
   if (canonical === 'pi' || canonical === 'pi-dev' || canonical === 'pi.dev') {
@@ -269,7 +269,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   // (the case this fallback exists for) would loop forever. `--task` is required
   // by the parser, and the raw text is POSIX-quoted instead of reusing the
   // JSON-encoded taskArg, whose `$` and backticks a shell would expand.
-  const cliBase = `rtk node ~/.konoha/bin/cli.js run-agent --agent ${targetAgent} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
+  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
   const skillAuthz = require('../skill_authorization');
@@ -367,7 +367,7 @@ function buildParallelSpawnDirective(input: {
 
   const agentNames = validDispatches.map((d) => _safeAgentToken((d.agent || d.name || '').replace(/_/g, '-')));
   const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
-  const cliParallel = `rtk node ~/.konoha/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
+  const cliParallel = `rtk node ~/.konoha/dist/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
 
   const lines = [
     '## Parallel Spawn Wave (mandatory concurrent execution)',
@@ -412,7 +412,7 @@ function buildAdvisorStartupDirective(input: {
   // spawn directive, so the harnesses that fall back here (pi, gemini,
   // universal, cli) would be handed a command that never starts a supervisor.
   // `--idle` supplies the task text for an advisor, so no `--task` is needed.
-  const cliFallback = 'rtk node ~/.konoha/bin/cli.js run-agent --agent advisor --idle --execute';
+  const cliFallback = 'rtk node ~/.konoha/dist/bin/cli.js run-agent --agent advisor --idle --execute';
   const sampleSteer = buildClientSteerCall({
     client: client || 'universal',
     targetAgent: '<drifting-agent>',

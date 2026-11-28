@@ -58,14 +58,14 @@ function makeMockRes() {
 }
 
 function checkPiBlockerAndHookBase(tmpRoot) {
-  const pi = require(path.join(ROOT, 'src', 'pi_blocker_template'));
-  const guardrails = require(path.join(ROOT, 'src', 'guardrails'));
+  const pi = require(path.join(ROOT, 'dist', 'src', 'pi_blocker_template'));
+  const guardrails = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
   const extSrc = pi.buildPiBlockerExtensionSource();
   assert.ok(extSrc.includes('export default function konohaBlocker'));
   assert.ok(extSrc.includes(guardrails.buildGuardrailCheckerSource()));
   assert.ok(!/new\s+Function\s*\(/.test(extSrc));
 
-  const hb = require(path.join(ROOT, 'src', 'hook-base'));
+  const hb = require(path.join(ROOT, 'dist', 'src', 'hook-base'));
   assert.strictEqual(hb.isConfirmedSelf, hb.isConfirmedOrchestrator);
   assert.strictEqual(hb.isConfirmedSelf(null), false);
   assert.strictEqual(hb.isConfirmedSelf('/a/subagents/b/transcript.jsonl'), false);
@@ -103,7 +103,7 @@ function checkPiBlockerAndHookBase(tmpRoot) {
 }
 
 async function checkOpenAiAndDiscovery() {
-  const openai = require(path.join(ROOT, 'src', 'bridge', 'handlers', 'openai'));
+  const openai = require(path.join(ROOT, 'dist', 'src', 'bridge', 'handlers', 'openai'));
   const bodySupported = openai.buildStreamRequestBody(
     { requestedModel: 'gpt-4o', bridgeConfig: { supportsStreamUsage: true } },
     [{ role: 'user', content: 'hi' }],
@@ -134,7 +134,7 @@ async function checkOpenAiAndDiscovery() {
   assert.strictEqual(resCorrupt.statusCode, 400);
   assert.ok(resCorrupt.bodyChunks.join('').includes('[object Object]'));
 
-  const disc = require(path.join(ROOT, 'src', 'bridge', 'sidecar', 'discovery'));
+  const disc = require(path.join(ROOT, 'dist', 'src', 'bridge', 'sidecar', 'discovery'));
   assert.strictEqual(
     disc.encodeWorkspaceId('x:/code/marcodiniz/ag-local-bridge'),
     'file_x_3A_code_marcodiniz_ag_local_bridge'
@@ -157,12 +157,12 @@ async function checkOpenAiAndDiscovery() {
 }
 
 async function checkDocEnginesAndDetector(tmpRoot) {
-  const { selectGradientTheme } = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'document_cover'));
-  const ext = require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'docs_ai_extractors'));
-  const detector = require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'docs_ai_detector'));
-  const docxEngine = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_docx'));
-  const pptxEngine = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_presentation'));
-  const pdfEngine = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_pdf'));
+  const { selectGradientTheme } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'document_cover'));
+  const ext = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'docs_ai_extractors'));
+  const detector = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'docs_ai_detector'));
+  const docxEngine = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_docx'));
+  const pptxEngine = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_presentation'));
+  const pdfEngine = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_pdf'));
 
   const theme = selectGradientTheme('ocean_teal');
   const docxPath = path.join(tmpRoot, 'batch6.docx');
@@ -289,7 +289,7 @@ async function checkDocEnginesAndDetector(tmpRoot) {
 }
 
 async function checkReaMigrateToolsAndLexer(tmpRoot) {
-  const rea = require(path.join(ROOT, 'src', 'workflow', 'chunin-intel', 'framer_marketplace_rea'));
+  const rea = require(path.join(ROOT, 'dist', 'src', 'workflow', 'chunin-intel', 'framer_marketplace_rea'));
   assert.strictEqual(rea.normalizeTargetFramework('Vue 3'), 'nuxt');
   assert.strictEqual(rea.normalizeTargetFramework('SvelteKit'), 'svelte');
   assert.strictEqual(rea.getFrameworkMotion3dBlueprint('angular').framework, 'angular');
@@ -310,8 +310,8 @@ async function checkReaMigrateToolsAndLexer(tmpRoot) {
   assert.strictEqual(adapted.framework, 'nuxt');
   assert.ok(adapted.code.includes('motion-v'));
 
-  const helpers = require(path.join(ROOT, 'src', 'migrate_helpers'));
-  const Database = require(path.join(ROOT, 'src', 'sqlite_driver'));
+  const helpers = require(path.join(ROOT, 'dist', 'src', 'migrate_helpers'));
+  const Database = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
   const db = new Database(':memory:');
   try {
     db.exec(`
@@ -359,7 +359,7 @@ async function checkReaMigrateToolsAndLexer(tmpRoot) {
   assert.strictEqual(prov.scope, 'project');
   assert.strictEqual(prov.harness, 'agents');
 
-  const { CURATED_TOOL_REGISTRY } = require(path.join(ROOT, 'src', 'workflow', 'akatsuki', 'tool_profiles'));
+  const { CURATED_TOOL_REGISTRY } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'akatsuki', 'tool_profiles'));
   assert.ok(CURATED_TOOL_REGISTRY.nmap && CURATED_TOOL_REGISTRY.trivy);
   assert.strictEqual(CURATED_TOOL_REGISTRY.nonexistent_tool, undefined);
   for (const [id, prof] of Object.entries(CURATED_TOOL_REGISTRY)) {
@@ -367,7 +367,7 @@ async function checkReaMigrateToolsAndLexer(tmpRoot) {
     assert.ok(Array.isArray(prof.allowed_operations) && prof.timeout_ms > 0);
   }
 
-  const lexer = require(path.join(ROOT, 'src', 'code_intel', 'lexer_fallback'));
+  const lexer = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'lexer_fallback'));
   const tsSrc = [
     "import { foo } from './bar';",
     'class Engine extends BaseEngine {',

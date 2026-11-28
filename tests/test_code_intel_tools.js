@@ -21,10 +21,10 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'tools.db');
 
-const db = require('../src/db');
-const store = require('../src/code_intel/store');
-const tools = require('../src/code_intel/tools');
-const router = require('../src/file_tools_router');
+const db = require('../dist/src/db');
+const store = require('../dist/src/code_intel/store');
+const tools = require('../dist/src/code_intel/tools');
+const router = require('../dist/src/file_tools_router');
 const { dispatchTool, dispatchToolAsync, prepareToolCall } = router;
 
 router.setWorkspaceRoot(tmpRoot);
@@ -253,7 +253,7 @@ async function run() {
   assert.strictEqual(geninBlockedRouter.isError, true);
   assert.ok(/Permission denied: @genin/i.test(geninBlockedRouter.text));
 
-  const toolDispatch = require('../src/mcp/tool_dispatch');
+  const toolDispatch = require('../dist/src/mcp/tool_dispatch');
   const geninBlockedSync = JSON.parse(toolDispatch.executeToolSync('code_remove', { root: REPO, agent: '@genin' }));
   assert.ok(/Permission denied: @genin/i.test(geninBlockedSync.error));
   const geninBlockedAsync = JSON.parse(await toolDispatch.executeTool('code_remove', { root: REPO, agent: 'genin' }));
@@ -268,7 +268,7 @@ async function run() {
   assert.strictEqual(boundedDefault.args.max_files, 5000);
   assert.strictEqual(boundedDefault.args.timeout_ms, 30000);
 
-  const geninGuard = require('../src/mcp/genin_guard');
+  const geninGuard = require('../dist/src/mcp/genin_guard');
   assert.strictEqual(geninGuard.resolveAgentIdentity({ agent: 'anbu' }, () => 'genin'), 'genin');
   assert.strictEqual(geninGuard.checkGeninToolAccess('code_remove', { agent: 'anbu' }, () => 'genin').allowed, false);
   assert.strictEqual(geninGuard.checkGeninToolAccess('save_project_context', {}, () => 'genin').allowed, false);
@@ -301,7 +301,7 @@ async function run() {
   for (let idx = 0; idx < 40; idx += 1) {
     fs.writeFileSync(path.join(ASYNC_ROOT, `svc_${idx}.js`), `function fn_${idx}(v) { return v + ${idx}; }\n`, 'utf8');
   }
-  const indexer = require('../src/code_intel/indexer');
+  const indexer = require('../dist/src/code_intel/indexer');
   const syncIndex = indexer.indexRepository;
   indexer.indexRepository = () => {
     throw new Error('the async path must not run the blocking indexer');
@@ -327,7 +327,7 @@ async function run() {
   // --- a row that a pass never finished must be indexed, not answered from --
   // `ensureRoot` inserts `stale` with `indexed_at NULL` before the walk starts,
   // so a timed-out first-use pass leaves exactly this row behind.
-  const codeStore = require('../src/code_intel/store');
+  const codeStore = require('../dist/src/code_intel/store');
   const conn = codeStore.openConnection();
   const UNFINISHED = path.join(tmpRoot, 'unfinished-repo');
   fs.mkdirSync(UNFINISHED, { recursive: true });
@@ -371,7 +371,7 @@ async function run() {
 
   // An enforced read-only *agent* carries the same prohibition, even with the
   // env var absent: `@genin` and `@advisor` are read-only by role.
-  const detection = require('../src/mcp/client_detection');
+  const detection = require('../dist/src/mcp/client_detection');
   const realDetect = detection.detectActiveAgent;
   detection.detectActiveAgent = () => 'genin';
   try {
@@ -420,7 +420,7 @@ async function run() {
 
 run()
   .finally(async () => {
-    try { await require('../src/code_intel/lsp_manager').defaultManager.shutdownAll(); } catch (_) {}
+    try { await require('../dist/src/code_intel/lsp_manager').defaultManager.shutdownAll(); } catch (_) {}
     store.closeConnection();
     try {
       fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });

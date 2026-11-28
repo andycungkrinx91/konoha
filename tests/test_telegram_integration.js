@@ -12,14 +12,14 @@ const os = require('os');
 const testDbPath = path.join(os.tmpdir(), `konoha_test_telegram_${Date.now()}.db`);
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const dbModule = require('../src/db');
+const dbModule = require('../dist/src/db');
 const conn = dbModule.getConnection(testDbPath);
 dbModule.setupSchema(conn);
 
-const tgConfig = require('../src/telegram/config');
-const tgNotifier = require('../src/telegram/notifier');
-const tgPoller = require('../src/telegram/poller');
-const inboxModule = require('../src/queue/inbox');
+const tgConfig = require('../dist/src/telegram/config');
+const tgNotifier = require('../dist/src/telegram/notifier');
+const tgPoller = require('../dist/src/telegram/poller');
+const inboxModule = require('../dist/src/queue/inbox');
 
 console.log('Running test_telegram_integration.js...');
 

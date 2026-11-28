@@ -19,13 +19,13 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = dbFile;
 process.env.KONOHA_SEMANTIC_SEARCH = '0';
 
-const db = require('../src/db');
-const store = require('../src/code_intel/store');
-const geninRetrieval = require('../src/code_intel/genin_retrieval');
-const { defaultManager: lspManager } = require('../src/code_intel/lsp_manager');
-const { buildDelegationEnvelope } = require('../src/mcp/sannin_router');
-const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
-const { setWorkspaceRoot } = require('../src/mcp/runtime_state');
+const db = require('../dist/src/db');
+const store = require('../dist/src/code_intel/store');
+const geninRetrieval = require('../dist/src/code_intel/genin_retrieval');
+const { defaultManager: lspManager } = require('../dist/src/code_intel/lsp_manager');
+const { buildDelegationEnvelope } = require('../dist/src/mcp/sannin_router');
+const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
+const { setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
 
 setWorkspaceRoot(tmpRoot);
 

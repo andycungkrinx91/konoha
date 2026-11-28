@@ -18,14 +18,14 @@ const {
   getToolProfile,
   listSupportedTools,
   planToolExecution
-} = require('../src/workflow/akatsuki/tool_registry');
+} = require('../dist/src/workflow/akatsuki/tool_registry');
 const {
   runRedTeamWorkflow,
   runAkatsukiFinalGate,
   isRedTeamEnabled,
   setRedTeamEnabled
-} = require('../src/workflow/akatsuki/workflows');
-const { cmdAkatsuki } = require('../bin/commands/akatsuki');
+} = require('../dist/src/workflow/akatsuki/workflows');
+const { cmdAkatsuki } = require('../dist/bin/commands/akatsuki');
 
 // Red-team workflows refuse to run without an installed container engine. CI runners
 // have neither LXC nor Docker, so every workflow call injects a mocked lab instead of

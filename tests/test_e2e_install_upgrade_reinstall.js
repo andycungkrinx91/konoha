@@ -18,21 +18,21 @@ const path = require('path');
 require('./helpers/isolate_db');
 require('./helpers/seed_agents');
 
-const db = require('../src/db');
-const migrate = require('../src/migrate');
-const server = require('../src/server');
-const vectorSearch = require('../src/vector_search');
-const common = require('../src/file_tools/common');
-const router = require('../src/file_tools_router');
-const agentContract = require('../src/agent_contract');
-const piManager = require('../src/pi_manager');
-const cursorManager = require('../src/cursor_manager');
-const mcpClients = require('../src/mcp_clients_manager');
-const { buildFromText, buildFromSource } = require('../src/mcp/build_spec');
-const { runMcpAgent } = require('../src/mcp/memory_reporting');
-const { runSannin, runAislopGate } = require('../src/mcp/workflow');
-const { installCliRuntime } = require('../bin/cli');
-const deployUtils = require('../src/deploy_utils');
+const db = require('../dist/src/db');
+const migrate = require('../dist/src/migrate');
+const server = require('../dist/src/server');
+const vectorSearch = require('../dist/src/vector_search');
+const common = require('../dist/src/file_tools/common');
+const router = require('../dist/src/file_tools_router');
+const agentContract = require('../dist/src/agent_contract');
+const piManager = require('../dist/src/pi_manager');
+const cursorManager = require('../dist/src/cursor_manager');
+const mcpClients = require('../dist/src/mcp_clients_manager');
+const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
+const { runMcpAgent } = require('../dist/src/mcp/memory_reporting');
+const { runSannin, runAislopGate } = require('../dist/src/mcp/workflow');
+const { installCliRuntime } = require('../dist/bin/cli');
+const deployUtils = require('../dist/src/deploy_utils');
 const { cleanKonohaRuntimeDir } = deployUtils;
 
 async function testFreshInstall(sandboxDir) {
@@ -50,9 +50,9 @@ async function testFreshInstall(sandboxDir) {
   fs.mkdirSync(commandcodeHome, { recursive: true });
 
   // Verify installCliRuntime populates runtime files
-  const cliDest = path.join(konohaHome, 'bin', 'cli.js');
+  const cliDest = path.join(konohaHome, 'dist', 'bin', 'cli.js');
   fs.mkdirSync(path.dirname(cliDest), { recursive: true });
-  fs.copyFileSync(path.join(__dirname, '..', 'bin', 'cli.js'), cliDest);
+  fs.copyFileSync(path.join(__dirname, '..', 'dist', 'bin', 'cli.js'), cliDest);
   assert.ok(fs.existsSync(cliDest), 'CLI entry must exist in fresh install');
 
   // Verify DB setup
@@ -83,7 +83,7 @@ async function testFreshInstall(sandboxDir) {
     assert.ok(fullContract.includes('Review token hygiene & strict changed-files scoping'), `${client} full contract must include token hygiene invariant`);
   }
   // Verify kage agent definition includes antislop
-  const agentMgr = require('../src/agent_manager');
+  const agentMgr = require('../dist/src/agent_manager');
   const defaultAgents = agentMgr.loadAgents(false, false);
   const kageAgent = defaultAgents.find(a => a.name === 'kage');
   assert.ok(kageAgent, 'Kage agent must exist in default agent roster');
@@ -193,7 +193,7 @@ async function testReinstallAndRepair(sandboxDir) {
   }
 
   // Verify that paths.js and cli launcher use dynamic user paths
-  const paths = require('../bin/lib/paths');
+  const paths = require('../dist/bin/lib/paths');
   assert.ok(paths.FILE_TOOLS_LAUNCHER_JS, 'FILE_TOOLS_LAUNCHER_JS must be exported');
   assert.strictEqual(paths.FILE_TOOLS_LAUNCHER_JS, path.join(process.env.HOME || process.env.USERPROFILE || os.homedir(), '.konoha', 'file_tools_launcher.js'), 'Launcher path must be dynamic based on user home');
   console.log('  ✓ Launcher paths resolve dynamically to user environment without hardcoded paths');

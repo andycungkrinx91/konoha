@@ -17,7 +17,7 @@ const path = require('path');
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-refs-'));
 process.env.KONOHA_DB_PATH = path.join(tmp, 'konoha.db');
 
-const { migrateSingleSkill, optimizeContent, setupDb } = require('../src/migrate');
+const { migrateSingleSkill, optimizeContent, setupDb } = require('../dist/src/migrate');
 
 console.log('Running test_reference_reindex.js...');
 

@@ -34,7 +34,7 @@ async function main() {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b12-'));
   const prevHome = process.env.HOME;
   const prevDbPath = process.env.KONOHA_DB_PATH;
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const origDbPath = db.DB_PATH;
 
   try {
@@ -48,7 +48,7 @@ async function main() {
     initConn.close();
 
     // Agent contract parity & validation
-    const contract = require('../src/agent_contract');
+    const contract = require('../dist/src/agent_contract');
     const light = contract.buildMainAgentContract('codex');
     assert.ok(light.includes(contract.CONTRACT_VERSION));
     assert.ok(Buffer.byteLength(light, 'utf8') <= 1800);
@@ -60,7 +60,7 @@ async function main() {
     assert.strictEqual(managed.split(contract.CONTRACT_START).length, 2);
 
     // Webhook manager CRUD & validation
-    const webhooks = require('../src/webhook_manager');
+    const webhooks = require('../dist/src/webhook_manager');
     assert.throws(() => webhooks.createWebhook({ name: '', url: 'https://example.com' }), /required/i);
     assert.throws(() => webhooks.createWebhook({ name: 'bad', url: 'ftp://example.com' }), /Invalid URL/i);
     const prevAllowPrivate = process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
@@ -84,7 +84,7 @@ async function main() {
     }
 
     // Telegram config CRUD & masking
-    const tgConfig = require('../src/telegram/config');
+    const tgConfig = require('../dist/src/telegram/config');
     const savedTg = tgConfig.saveTelegramConfig({
       enabled: true,
       mode: 'two_way',
@@ -102,7 +102,7 @@ async function main() {
     assert.strictEqual(tgConfig.setTelegramEnabled(false).enabled, 0);
 
     // Bridges DB & CLI shim entrypoint
-    const dbBridges = require('../src/db_bridges');
+    const dbBridges = require('../dist/src/db_bridges');
     dbBridges.upsertBridge({ name: 'local-openai', port: 11435, provider: 'openai', apiKey: 'sk-test-key' }, testDbPath);
     const bridges = dbBridges.listBridges(testDbPath);
     assert.strictEqual(bridges.length, 1);
@@ -122,7 +122,7 @@ async function main() {
     assert.deepStrictEqual(JSON.parse(bridgeCli.stdout), []);
 
     // Persona memory projects
-    const pmp = require('../src/persona_memory_projects');
+    const pmp = require('../dist/src/persona_memory_projects');
     const projDir = path.join(tmpRoot, 'sample-nextjs');
     fs.mkdirSync(projDir, { recursive: true });
     fs.writeFileSync(path.join(projDir, 'package.json'), JSON.stringify({
@@ -137,7 +137,7 @@ async function main() {
     assert.strictEqual(pmp.deleteProject(hash, true, testDbPath), true);
 
     // LangGraph budget helper
-    const budget = require('../src/mcp/langgraph/budget');
+    const budget = require('../dist/src/mcp/langgraph/budget');
     const res1 = budget.finalizeNodeResult({ turnTokensUsed: 0, tokenBudget: 8192 }, { answer: 'ok' }, 'kage');
     assert.strictEqual(res1.budgetExceeded, false);
     assert.strictEqual(res1.resumeNode, 'kage');
@@ -151,7 +151,7 @@ async function main() {
     assert.strictEqual(res2.resumeNode, 'anbu');
 
     // Cyber pack tar & fail-closed confirm gate
-    const cyberPack = require('../src/cyber_pack');
+    const cyberPack = require('../dist/src/cyber_pack');
     const longName = `skills/${'a'.repeat(110)}/SKILL.md`;
     const tarBuf = cyberPack.createTar([{ name: longName, data: Buffer.from('hello') }]);
     const parsedTar = cyberPack.readTar(tarBuf);
@@ -162,7 +162,7 @@ async function main() {
     await assert.rejects(() => cyberPack.install({ confirm: false }), /CYBER_PACK_CONFIRM_REQUIRED|--confirm/);
 
     // DB recovery path validation & integrity check
-    const recovery = require('../src/db_recovery');
+    const recovery = require('../dist/src/db_recovery');
     assert.strictEqual(recovery.validateDatabasePath('').code, 'INVALID_PATH');
     assert.strictEqual(recovery.validateDatabasePath(`${testDbDir}/../escape.db`).code, 'PATH_TRAVERSAL_REJECTED');
     assert.strictEqual(recovery.checkIntegrity(testDbPath).ok, true);
@@ -170,7 +170,7 @@ async function main() {
     assert.strictEqual(health.ok, true);
 
     // DB savings net calculation & CLI shim
-    const savings = require('../src/db_savings');
+    const savings = require('../dist/src/db_savings');
     assert.strictEqual(savings.computeNetSavings(10, 25), -15);
     const report = savings.getSavingsReport(testDbPath);
     assert.strictEqual(report.alltime.no_data, true);
@@ -183,7 +183,7 @@ async function main() {
     assert.strictEqual(JSON.parse(savingsCli.stdout).alltime.no_data, true);
 
     // Context compaction
-    const compaction = require('../src/context_compaction');
+    const compaction = require('../dist/src/context_compaction');
     const q = compaction.resolveDynamicInputQuota({ explicitQuota: 4000 });
     assert.strictEqual(q, 4000);
     const threadRef = compaction.resolveCompactionThreadRef({ taskId: 'b12-task', agent: 'anbu' });

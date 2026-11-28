@@ -5,7 +5,7 @@ const path = require('path');
 const assert = require('assert');
 const { spawn } = require('child_process');
 
-const { FILE_TOOLS_LAUNCHER_JS, SERVER_PATH } = require('../bin/lib/paths');
+const { FILE_TOOLS_LAUNCHER_JS, SERVER_PATH } = require('../dist/bin/lib/paths');
 
 async function testProtocolIntegrity() {
   process.stdout.write('Testing stdio MCP protocol purity and tool execution...\n');

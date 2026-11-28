@@ -19,7 +19,7 @@ require('./helpers/isolate_db');
 
 const assert = require('assert');
 
-const RAW_PATH = require.resolve('../src/bridge/sidecar/raw');
+const RAW_PATH = require.resolve('../dist/src/bridge/sidecar/raw');
 
 let nextRaw = { content: 'ok', toolCalls: null, usage: null };
 require.cache[RAW_PATH] = {
@@ -29,8 +29,8 @@ require.cache[RAW_PATH] = {
   exports: { callRawInference: async () => nextRaw }
 };
 
-const { handleAnthropicToOpenAi } = require('../src/bridge/handlers/anthropic');
-const { getDb } = require('../src/db');
+const { handleAnthropicToOpenAi } = require('../dist/src/bridge/handlers/anthropic');
+const { getDb } = require('../dist/src/db');
 
 let passed = 0;
 let failed = 0;
@@ -161,7 +161,7 @@ function parseEvents(wire) {
   console.log('provider compatibility');
 
   test('unknown providers are denied stream_options by default', () => {
-    const { supportsStreamUsage } = require('../src/bridge/stream_usage');
+    const { supportsStreamUsage } = require('../dist/src/bridge/stream_usage');
     assert.strictEqual(supportsStreamUsage({ provider: 'openai' }), true);
     assert.strictEqual(supportsStreamUsage({ provider: 'openai-compatible' }), true);
     assert.strictEqual(supportsStreamUsage({ provider: 'strict-validator' }), false, 'an unrecognised provider must never be sent the field');
@@ -172,7 +172,7 @@ function parseEvents(wire) {
   });
 
   test('the allowlist is configurable and a per-bridge flag overrides it both ways', () => {
-    const { supportsStreamUsage, providerAllowlist } = require('../src/bridge/stream_usage');
+    const { supportsStreamUsage, providerAllowlist } = require('../dist/src/bridge/stream_usage');
     assert.deepStrictEqual([...providerAllowlist('openai, my-server')], ['openai', 'my-server']);
     assert.strictEqual(supportsStreamUsage({ provider: 'my-server' }, 'openai'), false);
     assert.strictEqual(supportsStreamUsage({ provider: 'my-server' }, 'openai,my-server'), true);
@@ -183,7 +183,7 @@ function parseEvents(wire) {
   });
 
   test('non-integer provider counts are rejected, not rounded or emitted', () => {
-    const { completeAnthropicUsage } = require('../src/bridge/gateway_adapters');
+    const { completeAnthropicUsage } = require('../dist/src/bridge/gateway_adapters');
     const withUsage = (usage) => ({ choices: [{ message: { content: 'ok' }, finish_reason: 'stop' }], usage });
     assert.strictEqual(completeAnthropicUsage(withUsage({ prompt_tokens: 12.5, completion_tokens: 4 })), null, 'fractional input must not reach the wire');
     assert.strictEqual(completeAnthropicUsage(withUsage({ prompt_tokens: 12, completion_tokens: 4.5 })), null, 'fractional output must not reach the wire');
@@ -198,7 +198,7 @@ function parseEvents(wire) {
   console.log('local handler forwarding');
 
   test('the local stream body forwards stream_options only to a supporting provider', () => {
-    const { buildStreamRequestBody } = require('../src/bridge/handlers/openai');
+    const { buildStreamRequestBody } = require('../dist/src/bridge/handlers/openai');
     const messages = [{ role: 'user', content: 'hi' }];
     const opts = { include_usage: true };
 
@@ -245,7 +245,7 @@ function parseEvents(wire) {
     const port = fakeBridge.address().port;
 
     const callGateway = async (bridgeConfig) => {
-      const { handleAnthropicMessages } = require('../src/bridge/gateway_adapters');
+      const { handleAnthropicMessages } = require('../dist/src/bridge/gateway_adapters');
       const activeBridges = new Map([['b', { bridgeConfig: { port, ...bridgeConfig } }]]);
       const payload = JSON.stringify({ model: 'm', stream: true, messages: [{ role: 'user', content: 'hi' }] });
       const req = {

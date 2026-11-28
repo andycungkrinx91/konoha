@@ -15,16 +15,16 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_tg_approval_'));
 const dbPath = path.join(tmpDir, 'test.db');
 process.env.KONOHA_DB_PATH = dbPath;
 
-const db = require('../src/db');
+const db = require('../dist/src/db');
 db.DB_PATH = dbPath;
 const initConn = db.getConnection(dbPath);
 db.setupSchema(initConn);
 initConn.close();
 
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
-const notifierModule = require('../src/telegram/notifier');
-const pollerModule = require('../src/telegram/poller');
-const configModule = require('../src/telegram/config');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const notifierModule = require('../dist/src/telegram/notifier');
+const pollerModule = require('../dist/src/telegram/poller');
+const configModule = require('../dist/src/telegram/config');
 
 console.log('Running test_telegram_approval.js tests...');
 

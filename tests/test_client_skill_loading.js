@@ -14,10 +14,10 @@ const sampleAgent = {
   instructions: 'Use Konoha MCP to load the assigned skill and use code_search for code search.'
 };
 
-const agentManager = require('../src/agent_manager');
-const antigravity = require('../src/antigravity_manager');
-const cursor = require('../src/cursor_manager');
-const clients = require('../src/mcp_clients_manager');
+const agentManager = require('../dist/src/agent_manager');
+const antigravity = require('../dist/src/antigravity_manager');
+const cursor = require('../dist/src/cursor_manager');
+const clients = require('../dist/src/mcp_clients_manager');
 // Read the implementation, not the generated .js shim left by the TS migration.
 const opencodeTs = path.join(root, 'src', 'opencode_manager.ts');
 const opencodeSource = fs.readFileSync(fs.existsSync(opencodeTs) ? opencodeTs : path.join(root, 'src', 'opencode_manager.js'), 'utf8');

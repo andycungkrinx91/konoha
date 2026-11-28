@@ -384,7 +384,8 @@ function isKonohaRepository(projectRoot: unknown): boolean {
     const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8')) as { name?: unknown };
     const name = String((pkg && pkg.name) || '').trim().toLowerCase();
     return (name === 'konoha' || name === 'konoha-mcp') &&
-      fs.existsSync(path.join(resolved, 'src', 'agent_contract.js'));
+      (fs.existsSync(path.join(resolved, 'src', 'agent_contract.ts')) ||
+        fs.existsSync(path.join(resolved, 'dist', 'src', 'agent_contract.js')));
   } catch {
     return false;
   }

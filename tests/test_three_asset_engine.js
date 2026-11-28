@@ -18,11 +18,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { validateSceneSpec, createDefaultSceneSpec } = require('../src/mcp/three_asset/spec_schema');
-const { buildSceneFromSpec } = require('../src/mcp/three_asset/scene_builder');
-const { exportScene, validateGlbHeader } = require('../src/mcp/three_asset/exporter');
-const { generate3DAsset } = require('../src/mcp/three_asset/index');
-const { ensureHeadlessShim } = require('../src/mcp/three_asset/headless_shim');
+const { validateSceneSpec, createDefaultSceneSpec } = require('../dist/src/mcp/three_asset/spec_schema');
+const { buildSceneFromSpec } = require('../dist/src/mcp/three_asset/scene_builder');
+const { exportScene, validateGlbHeader } = require('../dist/src/mcp/three_asset/exporter');
+const { generate3DAsset } = require('../dist/src/mcp/three_asset/index');
+const { ensureHeadlessShim } = require('../dist/src/mcp/three_asset/headless_shim');
 
 const QA_DIR = path.join(os.tmpdir(), `konoha-3d-test-${Date.now()}`);
 fs.mkdirSync(QA_DIR, { recursive: true });
@@ -210,14 +210,14 @@ async function runTests() {
 
   // Test Zero Local Models Guarantee & Model Router
   console.log('\n--- Testing Zero Local Models Guarantee & Model Router ---');
-  const { resolveChatTargets } = require('../src/mcp/three_asset/model_router');
+  const { resolveChatTargets } = require('../dist/src/mcp/three_asset/model_router');
   const targets = resolveChatTargets();
   assert.ok(Array.isArray(targets), 'resolveChatTargets must return array');
   assert.ok(!fs.existsSync(path.join(__dirname, '../src/mcp/three_asset/local_reconstruction.js')), 'local_reconstruction must be deleted');
   console.log('  ✓ Zero local models invariant and multi-target model router verified.');
   // Test Native ESM Three.js Loader & Addon Compatibility
   console.log('\n--- Testing Native ESM Three.js Loader & Addon Compatibility ---');
-  const depLoader = require('../src/mcp/three_asset/dep_loader');
+  const depLoader = require('../dist/src/mcp/three_asset/dep_loader');
   const warnings = [];
   const onWarning = (w) => warnings.push(w);
   process.on('warning', onWarning);

@@ -18,10 +18,10 @@ const testDbPath = path.join(sandboxDir, "test.db");
 // Point db and tunnel configs to isolated directory
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const db = require("../src/db");
+const db = require("../dist/src/db");
 const conn = db.getConnection(testDbPath); db.setupSchema(conn); conn.close();
 
-const webServer = require("../src/web_server");
+const webServer = require("../dist/src/web_server");
 
 function makeRequest(port, options = {}) {
   return new Promise((resolve, reject) => {

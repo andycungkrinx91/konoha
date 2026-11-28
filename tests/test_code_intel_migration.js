@@ -24,9 +24,9 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'migration.db');
 
-const db = require('../src/db');
-const dbSchema = require('../src/db_schema');
-const store = require('../src/code_intel/store');
+const db = require('../dist/src/db');
+const dbSchema = require('../dist/src/db_schema');
+const store = require('../dist/src/code_intel/store');
 
 function tableNames(conn) {
   return conn
@@ -327,7 +327,7 @@ function run() {
     PRAGMA user_version = 6;
   `);
 
-  const { restoreFromVerifiedBackupFile } = require('../src/db_migration_safety');
+  const { restoreFromVerifiedBackupFile } = require('../dist/src/db_migration_safety');
   // Create verified pre-migration backup on healthy DB, then introduce a real SQLite
   // CHECK constraint anomaly so PRAGMA integrity_check fails inside _verifyPostMigrationOrThrow.
   const backupFnWithIntegrityFault = (label, dbPath) => {

@@ -43,8 +43,8 @@ process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 // tests the HTTP surface, so the host must never shell out or fetch.
 process.env.KONOHA_BLENDER_DISABLED = '1';
 
-const { getConnection, setupSchema } = require('../src/db');
-const { handleWebServerRequest } = require('../src/web_server');
+const { getConnection, setupSchema } = require('../dist/src/db');
+const { handleWebServerRequest } = require('../dist/src/web_server');
 
 console.log('Running test_yamanaka_web_api.js...');
 

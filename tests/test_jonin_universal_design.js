@@ -15,9 +15,9 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { buildFromText, buildFromSource } = require('../src/mcp/build_spec');
-const { inferDomainHints, DESIGN_BRIEF_FIELDS } = require('../src/mcp/build_spec_common');
-const { discoverFramerMarketplaceComponents } = require('../src/workflow/chunin-intel/framer_marketplace_rea');
+const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
+const { inferDomainHints, DESIGN_BRIEF_FIELDS } = require('../dist/src/mcp/build_spec_common');
+const { discoverFramerMarketplaceComponents } = require('../dist/src/workflow/chunin-intel/framer_marketplace_rea');
 
 const PROJECTS = [
   { name: 'atelier-north', description: 'Architecture and interior studio showcasing spatial projects and materials.' },
@@ -91,7 +91,7 @@ function runTests() {
   assert.strictEqual(emptyRea.includes_free_and_paid, false, 'free/paid must not be claimed without real data');
 
   // 6: source parity — buildFromSource only accepts dirs inside the workspace root
-  const { setWorkspaceRoot } = require('../src/mcp/runtime_state');
+  const { setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
   const repoRoot = path.join(__dirname, '..');
   setWorkspaceRoot(repoRoot);
   const srcDir = fs.mkdtempSync(path.join(repoRoot, '.tmp-universal-design-'));

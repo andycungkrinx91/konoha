@@ -408,8 +408,10 @@ export function validateInstall(): string[] {
   if (!fs.existsSync(path.join(__dirname, 'file_tools_mcp.js'))) {
     errors.push('file_tools_mcp.js missing');
   }
+  const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
   const manifestCandidates = [
     path.join(__dirname, 'mcp_tool_manifest.json'),
+    path.join(pkgRoot, 'src', 'mcp_tool_manifest.json'),
     path.join(__dirname, '..', 'src', 'mcp_tool_manifest.json')
   ];
   if (!manifestCandidates.some((p) => fs.existsSync(p))) {

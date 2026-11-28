@@ -82,7 +82,7 @@ async function testClientSkillsSync() {
   console.log('✓ Client mirror directories confirmed absent from workspace');
 
   // Verify skill_manager.syncAllClientSkills synchronizes ONLY to ~/.agents/skills (never injecting into project)
-  const skillManager = require('../src/skill_manager');
+  const skillManager = require('../dist/src/skill_manager');
   const tmpProject = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-sync-test-'));
   try {
     fs.mkdirSync(path.join(tmpProject, '.commandcode'), { recursive: true });
@@ -98,7 +98,7 @@ async function testClientSkillsSync() {
   console.log('✓ skillManager.syncAllClientSkills single-source synchronization verified');
 
   // Verify database FTS5 and vector chunks referential integrity
-  const db = require('../src/db');
+  const db = require('../dist/src/db');
   const conn = db.getDb();
   const ftsRow = conn.prepare('SELECT COUNT(*) as c FROM skills_fts').get();
   assert.ok(ftsRow && ftsRow.c > 0, 'skills_fts must contain indexed skills');

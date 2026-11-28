@@ -6,9 +6,9 @@ require('./helpers/isolate_db');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const extensionLib = require('../bin/lib/extension');
-const bridgeGateway = require('../src/bridge/gateway');
-const bridgeContext = require('../src/bridge/context');
+const extensionLib = require('../dist/bin/lib/extension');
+const bridgeGateway = require('../dist/src/bridge/gateway');
+const bridgeContext = require('../dist/src/bridge/context');
 
 function run() {
   // Verify konoha-bridge VSIX auto-install functions are completely removed

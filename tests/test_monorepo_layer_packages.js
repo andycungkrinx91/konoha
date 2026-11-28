@@ -510,35 +510,31 @@ function checkPhysicalExtractionReexports() {
     const pkgMod = require(mod.pkgDist);
     const targetPkgMod = mod.pkgSelect ? mod.pkgSelect(pkgMod) : pkgMod;
     const linkedPkgMod = require(mod.pkgName);
-    const distMod = require(path.join(ROOT, 'dist', `${mod.srcRel}.js`));
-    const shimMod = require(path.join(ROOT, 'src', `${mod.srcRel}.js`));
+    const distMod = require(path.join(ROOT, 'dist', 'src', `${mod.srcRel}.js`));
+    assert.ok(!fs.existsSync(path.join(ROOT, 'src', `${mod.srcRel}.js`)), `legacy shim src/${mod.srcRel}.js must not exist`);
     assert.strictEqual(linkedPkgMod, pkgMod, `${mod.pkgName} workspace link must resolve to ${mod.pkgDist}`);
     if (mod.strictIdentity) {
-      assert.strictEqual(distMod, targetPkgMod, `dist/${mod.srcRel}.js must strictly equal ${mod.pkgName} target`);
-      assert.strictEqual(shimMod, targetPkgMod, `src/${mod.srcRel}.js must strictly equal ${mod.pkgName} target`);
+      assert.strictEqual(distMod, targetPkgMod, `dist/src/${mod.srcRel}.js must strictly equal ${mod.pkgName} target`);
     }
 
     const expectedSorted = [...mod.expectedKeys].sort();
-    const expectedShimSorted = [...mod.expectedKeys, ...(mod.shimOnlyKeys || [])].sort();
-    assert.deepStrictEqual(Object.keys(distMod).sort(), expectedSorted, `dist/${mod.srcRel}.js export mismatch`);
-    assert.deepStrictEqual(Object.keys(shimMod).sort(), expectedShimSorted, `src/${mod.srcRel}.js shim export mismatch`);
+    assert.deepStrictEqual(Object.keys(distMod).sort(), expectedSorted, `dist/src/${mod.srcRel}.js export mismatch`);
     for (const key of mod.expectedKeys) {
-      assert.strictEqual(distMod[key], targetPkgMod[key], `dist/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
-      assert.strictEqual(shimMod[key], targetPkgMod[key], `src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+      assert.strictEqual(distMod[key], targetPkgMod[key], `dist/src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
     }
   }
 
   const primitives = require('@konoha/primitives');
   const kernel = require('@konoha/kernel');
-  const srcYaml = require(path.join(ROOT, 'src', 'yaml_utils'));
-  const binYaml = require(path.join(ROOT, 'bin', 'lib', 'yaml_utils'));
+  const srcYaml = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+  const binYaml = require(path.join(ROOT, 'dist', 'bin', 'lib', 'yaml_utils'));
   assert.strictEqual(srcYaml.parseYaml, primitives.parseYaml);
   assert.strictEqual(binYaml.parseYaml, primitives.parseYaml);
   const pollutedCheck = srcYaml.parseYaml('__proto__: bad\nsafe: 1\n');
   assert.strictEqual(({}).bad, undefined);
   assert.strictEqual(Object.hasOwn(pollutedCheck, '__proto__'), false);
 
-  const srcCb = require(path.join(ROOT, 'src', 'circuit_breaker'));
+  const srcCb = require(path.join(ROOT, 'dist', 'src', 'circuit_breaker'));
   const sharedBreaker = srcCb.globalCircuitRegistry.getOrCreate('phase3-shared-cb', 1, 60);
   sharedBreaker.recordFailure();
   assert.strictEqual(kernel.globalCircuitRegistry.getOrCreate('phase3-shared-cb').getStatus().state, 'OPEN');
@@ -546,7 +542,7 @@ function checkPhysicalExtractionReexports() {
   assert.ok(sharedBreaker instanceof kernel.CircuitBreaker);
   kernel.globalCircuitRegistry.resetAll();
 
-  const srcSwallow = require(path.join(ROOT, 'src', 'swallowed_error'));
+  const srcSwallow = require(path.join(ROOT, 'dist', 'src', 'swallowed_error'));
   kernel.resetSwallowed();
   srcSwallow.swallow(new Error('phase3-trace'), 'phase3#reexport', { fatal: true });
   assert.strictEqual(kernel.getSwallowed().length, 1);
@@ -554,43 +550,43 @@ function checkPhysicalExtractionReexports() {
   kernel.resetSwallowed();
   assert.strictEqual(srcSwallow.getSwallowed().length, 0);
 
-  const srcPlatform = require(path.join(ROOT, 'src', 'platform_utils'));
+  const srcPlatform = require(path.join(ROOT, 'dist', 'src', 'platform_utils'));
   assert.ok(srcPlatform.resolveRepoAsset(['templates', 'rules', 'rtk-rules.md']));
   assert.strictEqual(srcPlatform.resolveRepoAsset(['__nonexistent_phase3_asset__']), null);
   assert.strictEqual(srcPlatform.stripWinExtendedPrefix('\\??\\unc\\srv\\share'), '\\\\srv\\share');
   assert.strictEqual(srcPlatform.stripWinExtendedPrefix(null), null);
 
-  const srcCanon = require(path.join(ROOT, 'src', 'canonical_agents'));
+  const srcCanon = require(path.join(ROOT, 'dist', 'src', 'canonical_agents'));
   assert.strictEqual(srcCanon.normalizeAgentName('tokubetsu_jonin'), 'tokubetsu-jonin');
   assert.strictEqual(srcCanon.isCanonicalAgent('nonexistent-ninja'), false);
   assert.strictEqual(srcCanon.getCanonicalAgent('nonexistent-ninja'), null);
   assert.ok(srcCanon.getDeployableAgentNames().includes('advisor'));
 
-  const srcUrl = require(path.join(ROOT, 'src', 'url_canonical'));
+  const srcUrl = require(path.join(ROOT, 'dist', 'src', 'url_canonical'));
   assert.strictEqual(srcUrl.canonicalizeUrl('http://Example.com/docs/?utm_source=x&a=1#frag'), 'https://example.com/docs?a=1');
-  const srcUsage = require(path.join(ROOT, 'src', 'token_usage'));
+  const srcUsage = require(path.join(ROOT, 'dist', 'src', 'token_usage'));
   assert.strictEqual(srcUsage.normalizeUsage({ prompt_tokens: 12, completion_tokens: 8 }).total_tokens, 20);
-  const srcRedact = require(path.join(ROOT, 'src', 'secret_redaction'));
+  const srcRedact = require(path.join(ROOT, 'dist', 'src', 'secret_redaction'));
   assert.strictEqual(srcRedact.redactSecrets('Bearer secret_token_123456'), 'Bearer [REDACTED]');
-  const srcPolicy = require(path.join(ROOT, 'src', 'search_policy'));
+  const srcPolicy = require(path.join(ROOT, 'dist', 'src', 'search_policy'));
   assert.ok(srcPolicy.buildCodeSearchPolicyCompact().includes('code_search'));
-  const srcSem = require(path.join(ROOT, 'src', 'semantic_status'));
+  const srcSem = require(path.join(ROOT, 'dist', 'src', 'semantic_status'));
   assert.strictEqual(srcSem.classifySemanticStatus({ enabled: false }).semanticStatus, 'disabled');
-  const srcConst = require(path.join(ROOT, 'src', 'workflow_constants'));
+  const srcConst = require(path.join(ROOT, 'dist', 'src', 'workflow_constants'));
   assert.ok(srcConst.WORKFLOW_PHASES.includes('review'));
-  const srcGuard = require(path.join(ROOT, 'src', 'guardrails'));
+  const srcGuard = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
   assert.strictEqual(srcGuard.checkCommandGuardrails('cat .env.local').category, 'secrets');
   assert.ok(srcGuard.buildGuardrailCheckerSource().includes('checkCommandGuardrails'));
 
-  const srcSqlite = require(path.join(ROOT, 'src', 'sqlite_driver'));
+  const srcSqlite = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
   assert.strictEqual(srcSqlite, kernel.loadSqliteDriver());
   const memConn = new srcSqlite(':memory:');
   assert.ok(memConn instanceof kernel.SqliteDatabase);
   assert.strictEqual(memConn.prepare('SELECT 1 AS n').get().n, 1);
   memConn.close();
 
-  const srcDb = require(path.join(ROOT, 'src', 'db'));
-  const distDb = require(path.join(ROOT, 'dist', 'db'));
+  const srcDb = require(path.join(ROOT, 'dist', 'src', 'db'));
+  const distDb = require(path.join(ROOT, 'dist', 'src', 'db'));
   assert.strictEqual(srcDb, kernel.loadDbFacade());
   const prevDbPath = srcDb.DB_PATH;
   const probeDbPath = path.join(os.tmpdir(), 'konoha-phase4a-probe.db');
@@ -607,11 +603,11 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(srcDb.validateCanonicalSchema(schemaConn).valid, true);
   schemaConn.close();
 
-  const srcConfig = require(path.join(ROOT, 'src', 'config_access'));
+  const srcConfig = require(path.join(ROOT, 'dist', 'src', 'config_access'));
   assert.strictEqual(srcConfig.isEncryptedValue, kernel.loadConfigAccess().isEncryptedValue);
   assert.strictEqual(srcConfig.getConfigValue('nonexistent_phase4a_key', 'fallback'), 'fallback');
 
-  const srcVault = require(path.join(ROOT, 'src', 'crypto_vault'));
+  const srcVault = require(path.join(ROOT, 'dist', 'src', 'crypto_vault'));
   assert.strictEqual(srcVault.encryptSecret, kernel.loadCryptoVault().encryptSecret);
   const prevMaster = process.env.KONOHA_MASTER_KEY;
   try {
@@ -627,56 +623,56 @@ function checkPhysicalExtractionReexports() {
   }
 
   const domain = require('@konoha/domain');
-  const srcQueueWorker = require(path.join(ROOT, 'src', 'queue', 'worker'));
+  const srcQueueWorker = require(path.join(ROOT, 'dist', 'src', 'queue', 'worker'));
   assert.strictEqual(srcQueueWorker.isOperationalCommand, domain.queueWorker.isOperationalCommand);
   assert.strictEqual(srcQueueWorker.isOperationalCommand('npm test'), true);
   assert.ok(srcQueueWorker.DANGEROUS_PATTERNS.length > 0);
-  const srcQueueInbox = require(path.join(ROOT, 'src', 'queue', 'inbox'));
+  const srcQueueInbox = require(path.join(ROOT, 'dist', 'src', 'queue', 'inbox'));
   assert.strictEqual(srcQueueInbox.getInboxDir, domain.queueInbox.getInboxDir);
-  const srcCodeCap = require(path.join(ROOT, 'src', 'code_intel', 'capabilities'));
+  const srcCodeCap = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'capabilities'));
   assert.strictEqual(srcCodeCap.detectLanguageByPath('app.ts'), 'typescript');
   assert.strictEqual(srcCodeCap.getCapability('tsx').id, 'typescript');
-  const srcCodeParser = require(path.join(ROOT, 'src', 'code_intel', 'parser'));
+  const srcCodeParser = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'parser'));
   assert.strictEqual(srcCodeParser.detectLanguage('app.ts'), 'typescript');
-  const srcCodeWasm = require(path.join(ROOT, 'src', 'code_intel', 'parser_wasm'));
+  const srcCodeWasm = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'parser_wasm'));
   assert.ok(fs.existsSync(srcCodeWasm.getBundledGrammarsDir()));
-  const srcCodeDdl = require(path.join(ROOT, 'src', 'code_intel', 'ddl'));
+  const srcCodeDdl = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'ddl'));
   assert.ok(srcCodeDdl.CODE_CHUNKS_CANONICAL_COLUMNS.includes('chunk_kind'));
-  const srcCodeTools = require(path.join(ROOT, 'src', 'code_intel', 'tools'));
+  const srcCodeTools = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'tools'));
   assert.strictEqual(srcCodeTools.code_status, domain.codeIntelTools.code_status);
-  const srcFileCommon = require(path.join(ROOT, 'src', 'file_tools', 'common'));
+  const srcFileCommon = require(path.join(ROOT, 'dist', 'src', 'file_tools', 'common'));
   assert.strictEqual(srcFileCommon.stripWinPrefix('\\\\?\\/tmp'), '/tmp');
-  const srcReadHead = require(path.join(ROOT, 'src', 'file_tools', 'read_file_head'));
+  const srcReadHead = require(path.join(ROOT, 'dist', 'src', 'file_tools', 'read_file_head'));
   assert.strictEqual(srcReadHead.readFileHead({ path: path.join(ROOT, 'package.json'), max_lines: 3 }).line_count, 3);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'chunin-intel', 'chunin_knowledge')), domain.workflowChuninKnowledge);
-  const srcPsg = require(path.join(ROOT, 'src', 'workflow', 'jonin-builder', 'project_skill_generator'));
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'workflow', 'chunin-intel', 'chunin_knowledge')), domain.workflowChuninKnowledge);
+  const srcPsg = require(path.join(ROOT, 'dist', 'src', 'workflow', 'jonin-builder', 'project_skill_generator'));
   assert.strictEqual(srcPsg, domain.workflowJoninProjectSkillGenerator);
   assert.strictEqual(srcPsg.toProjectSlug('My App'), 'my-app');
-  assert.ok(require(path.join(ROOT, 'src', 'workflow', 'akatsuki', 'init')).loadKaliToolsCatalog().length >= 360);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'kage-reviewer', 'sdlc_readiness')).isKonohaRepository(ROOT), true);
-  assert.deepStrictEqual(require(path.join(ROOT, 'src', 'workflow', 'qa-automation', 'qa_runner')).PLAYWRIGHT_ARTIFACT_ARGS, ['--trace', 'retain-on-failure']);
-  assert.ok(require(path.join(ROOT, 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder')).REMINDER.includes('awaiting_human'));
-  assert.strictEqual(require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet')).sanitizeFormula('=SUM(A1:A2)'), 'SUM(A1:A2)');
+  assert.ok(require(path.join(ROOT, 'dist', 'src', 'workflow', 'akatsuki', 'init')).loadKaliToolsCatalog().length >= 360);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_readiness')).isKonohaRepository(ROOT), true);
+  assert.deepStrictEqual(require(path.join(ROOT, 'dist', 'src', 'workflow', 'qa-automation', 'qa_runner')).PLAYWRIGHT_ARTIFACT_ARGS, ['--trace', 'retain-on-failure']);
+  assert.ok(require(path.join(ROOT, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder')).REMINDER.includes('awaiting_human'));
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet')).sanitizeFormula('=SUM(A1:A2)'), 'SUM(A1:A2)');
 
-  assert.strictEqual(require(path.join(ROOT, 'src', 'auth_rate_limit')).RATE_LIMIT_MAX_ENTRIES, kernel.authRateLimit.RATE_LIMIT_MAX_ENTRIES);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'network_guard')).isLoopbackHost('127.0.0.1'), true);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'context_budget')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
-  assert.strictEqual(require(path.join(ROOT, 'src', 'docs_freshness')).REPO_ROOT, ROOT);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'aislop_config')).normalizeAislopClient('agy'), 'antigravity');
-  assert.strictEqual(require(path.join(ROOT, 'src', 'vector_chunker')).reciprocalRankFusion([['a', 'b']])[0][0], 'a');
-  assert.strictEqual(require(path.join(ROOT, 'src', 'db_bridges')), kernel.dbBridges);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'webhook_manager')), kernel.webhookManager);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'persona_memory')), domain.personaMemory);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'canonical_skills')).isCanonicalSkill('konoha'), true);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'langgraph_checkpointer')).KonohaCheckpointSaver, domain.langgraphCheckpointer.KonohaCheckpointSaver);
-  assert.strictEqual(require(path.join(ROOT, 'src', 'migrate')).normalizeLegacySkillNames, domain.migrate.normalizeLegacySkillNames);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'auth_rate_limit')).RATE_LIMIT_MAX_ENTRIES, kernel.authRateLimit.RATE_LIMIT_MAX_ENTRIES);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'network_guard')).isLoopbackHost('127.0.0.1'), true);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'context_budget')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'docs_freshness')).REPO_ROOT, ROOT);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'aislop_config')).normalizeAislopClient('agy'), 'antigravity');
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'vector_chunker')).reciprocalRankFusion([['a', 'b']])[0][0], 'a');
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'db_bridges')), kernel.dbBridges);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'webhook_manager')), kernel.webhookManager);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'persona_memory')), domain.personaMemory);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'canonical_skills')).isCanonicalSkill('konoha'), true);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'langgraph_checkpointer')).KonohaCheckpointSaver, domain.langgraphCheckpointer.KonohaCheckpointSaver);
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'migrate')).normalizeLegacySkillNames, domain.migrate.normalizeLegacySkillNames);
 
-  const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
+  const { loadWorkspacePackage } = require(path.join(ROOT, 'dist', 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);
 
   const cliAppPkg = require('@konoha/cli');
-  assert.strictEqual(require(path.join(ROOT, 'bin', 'cli.js')), cliAppPkg.cli, 'bin/cli.js must strictly equal @konoha/cli.cli');
+  assert.strictEqual(require(path.join(ROOT, 'dist', 'bin', 'cli.js')), cliAppPkg.cli, 'dist/bin/cli.js must strictly equal @konoha/cli.cli');
   console.log(`  ok   ${extractedModules.length} src/ modules + bin/cli.ts (${extractedModules.length + 1} total) verified as thin 1:1 re-exports`);
 }
 

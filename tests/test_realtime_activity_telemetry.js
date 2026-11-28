@@ -20,12 +20,12 @@ const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
 
-const db = require('../src/db');
-const liveActivity = require('../src/live_activity_state');
-const clientDetection = require('../src/client_detection');
-const savingsLogger = require('../src/tools_savings_logger');
-const { getLiveActivitySnapshot } = require('../src/web/controllers/activity_controller');
-const { startWebServer } = require('../src/web_server');
+const db = require('../dist/src/db');
+const liveActivity = require('../dist/src/live_activity_state');
+const clientDetection = require('../dist/src/client_detection');
+const savingsLogger = require('../dist/src/tools_savings_logger');
+const { getLiveActivitySnapshot } = require('../dist/src/web/controllers/activity_controller');
+const { startWebServer } = require('../dist/src/web_server');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 

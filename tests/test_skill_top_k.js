@@ -8,8 +8,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const db = require('../src/db');
-const vector_search = require('../src/vector_search');
+const db = require('../dist/src/db');
+const vector_search = require('../dist/src/vector_search');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-skill-topk-'));
 

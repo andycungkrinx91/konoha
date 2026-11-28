@@ -43,7 +43,7 @@ function tempTaskDir() {
 }
 
 function seedStatus(taskDir, tasks) {
-  const { saveWorkflowStatus } = require('../src/mcp/workflow_common');
+  const { saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
   saveWorkflowStatus(taskDir, {
     prompt: 'test run',
     phase: 'execute',
@@ -55,8 +55,8 @@ function seedStatus(taskDir, tasks) {
 
 async function run() {
   console.log('Execute node child verification');
-  const { executeNode } = require('../src/mcp/langgraph/nodes/execute');
-  const { loadWorkflowStatus } = require('../src/mcp/workflow_common');
+  const { executeNode } = require('../dist/src/mcp/langgraph/nodes/execute');
+  const { loadWorkflowStatus } = require('../dist/src/mcp/workflow_common');
 
   await checkAsync('MCP-runner slices are not reported as verified children', async () => {
     const taskDir = seedStatus(tempTaskDir(), [

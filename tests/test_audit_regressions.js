@@ -8,9 +8,9 @@ const path = require('path');
 const cp = require('child_process');
 
 const root = path.resolve(__dirname, '..');
-const cursor = require('../src/cursor_manager');
-const clients = require('../src/mcp_clients_manager');
-const platform = require('../src/platform_utils');
+const cursor = require('../dist/src/cursor_manager');
+const clients = require('../dist/src/mcp_clients_manager');
+const platform = require('../dist/src/platform_utils');
 
 function withTempHome(fn) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-audit-'));
@@ -35,7 +35,7 @@ withTempHome((home) => {
   fs.writeFileSync(cursorPath, JSON.stringify({ mcpServers: { thirdParty: { command: 'custom-server' } } }));
 
   const originalCursorPath = cursor.CURSOR_MCP_GLOBAL;
-  const originalCursorLegacy = require('../src/../bin/lib/paths').CURSOR_MCP_LEGACY;
+  const originalCursorLegacy = require('../dist/src/../bin/lib/paths').CURSOR_MCP_LEGACY;
   assert.ok(originalCursorPath.endsWith(path.join('.cursor', 'mcp.json')));
   assert.ok(originalCursorLegacy.endsWith(path.join('.cursor', 'mcp.yaml')));
 
@@ -60,7 +60,7 @@ const migration = cp.spawnSync(process.execPath, [
 ], { cwd: root, encoding: 'utf8' });
 assert.equal(migration.status, 0, migration.stderr);
 
-const agentManager = require('../src/agent_manager');
+const agentManager = require('../dist/src/agent_manager');
 assert.ok(agentManager.loadAgents().length > 0, 'loadAgents should return ninja agents');
 
 assert.equal(typeof clients.registerClaudeCodeGlobalMcp, 'function');

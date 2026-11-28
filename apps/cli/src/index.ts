@@ -56,7 +56,7 @@ export interface CliRunResult {
 
 export function resolveCliEntrypoint(repoRoot?: string): string {
   const root = repoRoot ? path.resolve(repoRoot) : resolveCliHostRepoRoot();
-  const entrypoint = path.join(root, 'bin', 'cli.js');
+  const entrypoint = path.join(root, 'dist', 'bin', 'cli.js');
   if (!fs.existsSync(entrypoint)) {
     throw new Error(`CLI entrypoint not found at ${entrypoint}`);
   }

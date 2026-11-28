@@ -140,6 +140,12 @@ const AGENTS_MD_PATH = path.join(AGENTS, 'AGENTS.md');
 /** Source directory (src/) — always the real sources, never `dist/`. */
 const SRC_DIR = path.join(PROJECT_ROOT, 'src');
 
+/** Compiled source runtime directory (dist/src/). */
+const DIST_SRC_DIR = path.join(PROJECT_ROOT, 'dist', 'src');
+
+/** Compiled CLI runtime directory (dist/bin/). */
+const DIST_BIN_DIR = path.join(PROJECT_ROOT, 'dist', 'bin');
+
 /** Template directory (src/templates/) */
 const TEMPLATES_DIR = path.join(SRC_DIR, 'templates');
 
@@ -395,4 +401,6 @@ export {
   OMP_SKILLS,
   // Tool workers
   TOOL_WORKERS_DIR,
+  DIST_SRC_DIR,
+  DIST_BIN_DIR,
 };

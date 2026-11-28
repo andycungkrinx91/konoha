@@ -11,9 +11,9 @@ import {
   writePythonCmdRecord
 } from './runtime_resolver';
 
-interface DeployPathsLib { HOME: string; SRC_DIR: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; FILE_TOOLS_PY_DIR: string; }
+interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; FILE_TOOLS_PY_DIR: string; }
 
-const { HOME, SRC_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH, FILE_TOOLS_PY_DIR } = loadBinLib<DeployPathsLib>('paths');
+const { HOME, SRC_DIR, DIST_SRC_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH, FILE_TOOLS_PY_DIR } = loadBinLib<DeployPathsLib>('paths');
 
 function readPackageVersion(pkgJsonPath: string): string | null {
   try {
@@ -166,7 +166,8 @@ function loadCanonicalToolsFromManifest(): string[] {
 const KONOHA_CANONICAL_TOOLS = loadCanonicalToolsFromManifest();
 
 function buildKonohaFilesMcpEntry(mode = 'execPath') {
-  const repoFileTools = path.join(SRC_DIR, 'file_tools_mcp.js');
+  const compiledSrcDir = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
+  const repoFileTools = path.join(compiledSrcDir, 'file_tools_mcp.js');
   const targetScript = fileExists(FILE_TOOLS_LAUNCHER_JS)
     ? FILE_TOOLS_LAUNCHER_JS
     : (fileExists(FILE_TOOLS_MCP_PATH) ? FILE_TOOLS_MCP_PATH : (fileExists(repoFileTools) ? repoFileTools : null));

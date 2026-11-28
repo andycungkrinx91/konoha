@@ -13,13 +13,13 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { startWebServer } = require('../src/web_server');
-const qaTools = require('../src/workflow/qa-automation/qa_tools');
+const { startWebServer } = require('../dist/src/web_server');
+const qaTools = require('../dist/src/workflow/qa-automation/qa_tools');
 const { createLocalQaFixture } = require('./helpers/local_qa_fixture');
 const {
   runLiveBrowserMonitor,
   verifyInteractiveExperienceWithPlaywright
-} = require('../src/workflow/jonin-builder/live_browser_monitor');
+} = require('../dist/src/workflow/jonin-builder/live_browser_monitor');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -55,7 +55,7 @@ async function run() {
     }
     assert.strictEqual(qaTools._buildContainerQaExec, undefined);
     assert.throws(
-      () => execFileSync(process.execPath, [path.join(REPO_ROOT, 'bin', 'cli.js'), 'browser', 'status'], { encoding: 'utf8', stdio: 'pipe' }),
+      () => execFileSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'bin', 'cli.js'), 'browser', 'status'], { encoding: 'utf8', stdio: 'pipe' }),
       'the removed `konoha browser` command must not resolve'
     );
     console.log('  ✓ container modules, image, and CLI command removed');

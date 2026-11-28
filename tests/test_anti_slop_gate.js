@@ -19,8 +19,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execSync } = require('child_process');
-const server = require('../src/server');
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+const server = require('../dist/src/server');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 async function run() {
   console.log('Running test_anti_slop_gate tests...');
@@ -132,7 +132,7 @@ async function run() {
     console.log('✓ Approved when ai_slop clean passed');
 
     // Report includes AI Slop row
-    const recs = require('../src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(tmpDir);
+    const recs = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store').readContractJsonlRecords(tmpDir);
     const finalRepRec = recs.find((r) => r.record_type === 'final_report');
     const reportContent = String((finalRepRec && (finalRepRec.content || finalRepRec.report)) || '');
     assert.ok(
@@ -192,13 +192,13 @@ async function run() {
 
     // Config wiring smoke test
     const rootDir = path.resolve(__dirname, '..');
-    const { updateCodexTomlMcp } = require('../src/codex_manager');
+    const { updateCodexTomlMcp } = require('../dist/src/codex_manager');
     const outCodex = updateCodexTomlMcp('', 'node', '/path/to/server.js', 'uvx');
     assert.ok(outCodex.includes('[mcp_servers.aislop]'));
     assert.ok(outCodex.includes('aislop_scan'));
     assert.ok(outCodex.includes('aislop_fix'));
 
-    const { buildStdioMcpServers, KONOHA_MCP_NAMES } = require('../src/mcp_clients_manager');
+    const { buildStdioMcpServers, KONOHA_MCP_NAMES } = require('../dist/src/mcp_clients_manager');
     const servers = buildStdioMcpServers({});
     assert.ok(KONOHA_MCP_NAMES.includes('aislop'));
     assert.ok(servers.aislop);

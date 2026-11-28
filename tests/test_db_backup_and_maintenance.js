@@ -6,9 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const db = require('../src/db');
-const toolsLogger = require('../src/tools_savings_logger');
-const agentStats = require('../src/agent_stats');
+const db = require('../dist/src/db');
+const toolsLogger = require('../dist/src/tools_savings_logger');
+const agentStats = require('../dist/src/agent_stats');
 
 test('Batch 3: backupDatabase creates a valid, online SQLite snapshot using VACUUM INTO', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-backup-test-'));
@@ -123,7 +123,7 @@ test('Batch 3: normalizeAgentName and getAgentStats aggregate historical aliases
 });
 
 test('Batch 3: CLI konoha data backup command executes successfully', (t) => {
-  const cliPath = path.resolve(__dirname, '../bin/cli.js');
+  const cliPath = path.resolve(__dirname, '../dist/bin/cli.js');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-cli-backup-'));
   const testDbPath = path.join(tmpDir, 'test_cli.db');
   const backupTarget = path.join(tmpDir, 'cli_backup.db');

@@ -12,13 +12,13 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { StateGraph } = require('@langchain/langgraph');
-const Database = require('../src/sqlite_driver');
+const Database = require('../dist/src/sqlite_driver');
 
 // review.js destructures runAislopGate at load time, so the slop gate must be
 // stubbed BEFORE ../src/mcp/langgraph is required. Confidence is re-measured every
 // review pass (it is no longer cached), so scenarios needing a permanently failing
 // gate must control the gate itself rather than seeding status.confidence.
-const dispatchStub = require('../src/mcp/workflow_dispatch');
+const dispatchStub = require('../dist/src/mcp/workflow_dispatch');
 const aislopGateController = { mode: 'clean' };
 dispatchStub.runAislopGate = function controlledGate() {
   if (aislopGateController.mode === 'failing') {
@@ -31,16 +31,16 @@ const {
   buildKonohaGraph,
   KonohaCheckpointSaver,
   KonohaWorkflowState,
-} = require('../src/mcp/langgraph');
-const { wrapGuardedNode } = require('../src/mcp/langgraph/node_guard');
-const { executeNode } = require('../src/mcp/langgraph/nodes/execute');
-const { completeNode } = require('../src/mcp/langgraph/nodes/complete');
-const { errorNode } = require('../src/mcp/langgraph/nodes/error');
-const { entryRouter, executeRouter, reviewRouter, remediateRouter } = require('../src/mcp/langgraph/edges/router');
-const { globalCircuitRegistry } = require('../src/circuit_breaker');
-const { countTiktoken, getLastEstimatorUsed } = require('../src/token_sampler');
-const { loadWorkflowStatus, saveWorkflowStatus } = require('../src/mcp/workflow_common');
-const { setSliceExecutor, clearSliceExecutor } = require('../src/mcp/langgraph/slice_executor_registry');
+} = require('../dist/src/mcp/langgraph');
+const { wrapGuardedNode } = require('../dist/src/mcp/langgraph/node_guard');
+const { executeNode } = require('../dist/src/mcp/langgraph/nodes/execute');
+const { completeNode } = require('../dist/src/mcp/langgraph/nodes/complete');
+const { errorNode } = require('../dist/src/mcp/langgraph/nodes/error');
+const { entryRouter, executeRouter, reviewRouter, remediateRouter } = require('../dist/src/mcp/langgraph/edges/router');
+const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
+const { countTiktoken, getLastEstimatorUsed } = require('../dist/src/token_sampler');
+const { loadWorkflowStatus, saveWorkflowStatus } = require('../dist/src/mcp/workflow_common');
+const { setSliceExecutor, clearSliceExecutor } = require('../dist/src/mcp/langgraph/slice_executor_registry');
 
 function createTestSandbox(name) {
   const dir = path.join(os.tmpdir(), `konoha_test_${name}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`);

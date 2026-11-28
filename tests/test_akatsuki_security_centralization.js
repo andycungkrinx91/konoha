@@ -21,9 +21,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { CANONICAL_OFFICIAL_NINJAS, getOfficialAgentNames } = require('../src/agent_crud');
-const { CANONICAL_SKILL_NAMES } = require('../src/canonical_skills');
-const { KONOHA_CANONICAL_TOOLS } = require('../src/deploy_utils');
+const { CANONICAL_OFFICIAL_NINJAS, getOfficialAgentNames } = require('../dist/src/agent_crud');
+const { CANONICAL_SKILL_NAMES } = require('../dist/src/canonical_skills');
+const { KONOHA_CANONICAL_TOOLS } = require('../dist/src/deploy_utils');
 const {
   validateAuthorization,
   runBlueTeamWorkflow,
@@ -31,8 +31,8 @@ const {
   runAkatsukiFinalGate,
   dispatchAkatsuki,
   isSecurityApplicable
-} = require('../src/workflow/akatsuki/workflows');
-const { workflowReviewApproved } = require('../src/mcp/workflow_dispatch');
+} = require('../dist/src/workflow/akatsuki/workflows');
+const { workflowReviewApproved } = require('../dist/src/mcp/workflow_dispatch');
 
 // Red-team workflows refuse to run without an installed container engine, and CI
 // runners have neither LXC nor Docker. The allowed path injects a mocked lab instead
@@ -333,9 +333,9 @@ async function runAkatsukiTests() {
   // Subagent Runner Red-Skill Fail-Closed & Tool Identity Elevation Guards (M1/M2)
   // =========================================================================
   console.log('\n7. Testing runMcpAgent red-skill parity & prepareToolCall/genin_guard elevation guards...');
-  const { runMcpAgent } = require('../src/mcp/memory_subagent_runner');
-  const { prepareToolCall } = require('../src/file_tools_router');
-  const { resolveAgentIdentity } = require('../src/mcp/genin_guard');
+  const { runMcpAgent } = require('../dist/src/mcp/memory_subagent_runner');
+  const { prepareToolCall } = require('../dist/src/file_tools_router');
+  const { resolveAgentIdentity } = require('../dist/src/mcp/genin_guard');
   const m1Ws = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-m1m2-sec-'));
   try {
     const blockedExplicit = JSON.parse(runMcpAgent('jonin', {
@@ -360,7 +360,7 @@ async function runAkatsukiTests() {
     assert.strictEqual(resolveAgentIdentity({ agent: 'akatsuki' }, () => 'anbu'), 'anbu', 'detected @anbu must never self-elevate to @akatsuki');
 
     const { DatabaseSync } = require('node:sqlite');
-    const { lookupSkillTags, findUnauthorizedSkill } = require('../src/skill_authorization');
+    const { lookupSkillTags, findUnauthorizedSkill } = require('../dist/src/skill_authorization');
     const memDb = new DatabaseSync(':memory:');
     memDb.exec('CREATE TABLE skills (name TEXT PRIMARY KEY, skill_name TEXT, tags TEXT)');
     memDb.prepare('INSERT INTO skills (name, skill_name, tags) VALUES (?, ?, ?)').run('custom-audit@proj-123', 'custom-audit', '["red-team"]');

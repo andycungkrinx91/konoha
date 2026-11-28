@@ -71,13 +71,13 @@ function writeFixture() {
 
 writeFixture();
 
-const authz = require('../src/skill_authorization');
-const labDb = require('../src/workflow/akatsuki/lab_db');
-const dbModule = require('../src/db');
-const { denyIfUnauthorized } = require('../src/mcp/skills_common');
-const toolDispatch = require('../src/mcp/tool_dispatch');
-const { buildSpawnDirective, buildParallelSpawnDirective } = require('../src/mcp/lazy_subagent');
-const { runRedTeamWorkflow } = require('../src/workflow/akatsuki/workflows');
+const authz = require('../dist/src/skill_authorization');
+const labDb = require('../dist/src/workflow/akatsuki/lab_db');
+const dbModule = require('../dist/src/db');
+const { denyIfUnauthorized } = require('../dist/src/mcp/skills_common');
+const toolDispatch = require('../dist/src/mcp/tool_dispatch');
+const { buildSpawnDirective, buildParallelSpawnDirective } = require('../dist/src/mcp/lazy_subagent');
+const { runRedTeamWorkflow } = require('../dist/src/workflow/akatsuki/workflows');
 
 // Red-team workflows refuse to run without an installed container engine, and CI
 // runners have neither LXC nor Docker. The allowed path injects a mocked lab instead
@@ -182,9 +182,9 @@ runTest('B11 denyIfUnauthorized returns a denial payload, never null, for other 
 // ------------------------------------------------- C. retrieval/search/dispatch
 console.log('\nC. Retrieval, search, and dispatch');
 
-const { getSkill } = require('../src/mcp/skills_retrieval');
-const { findSkill } = require('../src/mcp/skills_search');
-const { searchMirrorSkills } = require('../src/mcp/skills_common');
+const { getSkill } = require('../dist/src/mcp/skills_retrieval');
+const { findSkill } = require('../dist/src/mcp/skills_search');
+const { searchMirrorSkills } = require('../dist/src/mcp/skills_common');
 
 function withSkillsRoot(fn) {
   return fn();
@@ -255,7 +255,7 @@ runTest('C18 Sannin route blocks a red skill bound to a non-akatsuki agent row',
     .run(JSON.stringify([RED_SKILL]));
   conn.close();
 
-  const { runSannin } = require('../src/mcp/workflow_sannin');
+  const { runSannin } = require('../dist/src/mcp/workflow_sannin');
   const raw = runSannin('build a landing page', path.join(TMP_ROOT, 'route-task'), TMP_ROOT, 'route-session', {});
   const parsed = JSON.parse(raw);
   assert.strictEqual(parsed.status, 'blocked');
@@ -476,7 +476,7 @@ runTest('F30 lab templates contain no main-DB references', () => {
 });
 
 runTest('F31 provisioner children get KONOHA_DB_PATH pinned to the lab DB', () => {
-  const { _labChildEnv } = require('../src/workflow/akatsuki/lab');
+  const { _labChildEnv } = require('../dist/src/workflow/akatsuki/lab');
   assert.strictEqual(_labChildEnv().KONOHA_DB_PATH, labDb.getLabDbPath());
 });
 
@@ -573,7 +573,7 @@ runTest('F42 an allowed red workflow audits the identity the gate resolved, not 
 });
 
 runTest('F43 auditRedSkill never creates the lab store and reports whether it wrote', () => {
-  const { auditRedSkill } = require('../src/workflow/akatsuki/lab_audit');
+  const { auditRedSkill } = require('../dist/src/workflow/akatsuki/lab_audit');
   labDb.purgeLabDb();
   assert.strictEqual(auditRedSkill({ skillName: 'akatsuki-skill', decision: 'denied' }, {}), false);
   assert.strictEqual(fs.existsSync(labDb.getLabDbPath()), false, 'auditing must not create the store');

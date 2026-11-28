@@ -20,7 +20,7 @@ const {
   parseGateChoice,
   _isReplaceableArtifact,
   _replacePlanArtifact
-} = require('../src/mcp/workflow_gates');
+} = require('../dist/src/mcp/workflow_gates');
 
 console.log('Running test_hitl_gate_artifacts tests...');
 
@@ -275,7 +275,7 @@ try {
 
     const jsonlReplayDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gate_jsonl_replay_'));
     try {
-      const contractStore = require('../src/workflow/kage-reviewer/sdlc_contract_store');
+      const contractStore = require('../dist/src/workflow/kage-reviewer/sdlc_contract_store');
       contractStore.writeContractJsonlRecord(jsonlReplayDir, {
         record_type: 'plan',
         content: planBody,

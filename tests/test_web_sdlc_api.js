@@ -19,7 +19,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const os = require('os');
-const { startWebServer } = require('../src/web_server');
+const { startWebServer } = require('../dist/src/web_server');
 
 // Reads require a credential since the H-1 hardening: an unauthenticated GET now answers
 // 401 so a probe cannot enumerate routes. The token is merged here by default and the few
@@ -165,7 +165,7 @@ async function run() {
     console.log('✓ DELETE /api/v1/sdlc/tasks/:id CSRF gate passed');
 
     // Create a test task, delete by ID, and verify 404 on re-deletion
-    const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
+    const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
     const apiTestTask = sdlcManager.createTask({
       id: 'task_api_delete_me_1',
       description: 'API delete test task',

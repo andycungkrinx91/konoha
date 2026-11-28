@@ -1,7 +1,0 @@
-'use strict';
-
-/**
- * Compiled-output shim for src/persona_memory.ts.
- * Edit the TypeScript source and run `pnpm build:ts`.
- */
-module.exports = require('../dist/persona_memory');

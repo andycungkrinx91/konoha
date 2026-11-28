@@ -21,7 +21,7 @@ const path = require('node:path');
 const ROOT = path.resolve(__dirname, '..');
 
 async function checkSanninDispatch(tmpRoot) {
-  const dispatch = require(path.join(ROOT, 'src', 'mcp', 'workflow_sannin_dispatch'));
+  const dispatch = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_sannin_dispatch'));
   assert.deepStrictEqual(dispatch.dispatchParallelSlices([]), []);
   assert.deepStrictEqual(await dispatch.dispatchParallelSlicesAsync([]), []);
 
@@ -77,7 +77,7 @@ async function checkSanninDispatch(tmpRoot) {
 }
 
 function checkConfigAccess() {
-  const cfg = require(path.join(ROOT, 'src', 'config_access'));
+  const cfg = require(path.join(ROOT, 'dist', 'src', 'config_access'));
   const pathsMod = cfg.loadBinLib('paths');
   assert.ok(pathsMod && typeof pathsMod.SKILLS_DB_DIR === 'string');
   assert.strictEqual(typeof cfg.getConfigValue('probe_timeout_ms'), 'number');
@@ -93,7 +93,7 @@ function checkConfigAccess() {
 }
 
 function checkProjectContextPrompt(tmpRoot) {
-  const promptMod = require(path.join(ROOT, 'src', 'mcp', 'project_context_prompt'));
+  const promptMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'project_context_prompt'));
   const projDir = path.join(tmpRoot, 'proj-ctx');
   fs.mkdirSync(projDir, { recursive: true });
 
@@ -120,7 +120,7 @@ function checkProjectContextPrompt(tmpRoot) {
 }
 
 function checkProviderUsageLogger() {
-  const logger = require(path.join(ROOT, 'src', 'provider_usage_logger'));
+  const logger = require(path.join(ROOT, 'dist', 'src', 'provider_usage_logger'));
   assert.deepStrictEqual(logger.PROVIDER_USAGE_SOURCES, { GATEWAY: 'gateway', TOOL_CALL: 'tool_call' });
 
   const missing = logger.recordProviderUsage({ source: 'gateway', usage: null });
@@ -148,7 +148,7 @@ function checkProviderUsageLogger() {
 }
 
 function checkOmpTemplatesAndCursorRules() {
-  const omp = require(path.join(ROOT, 'src', 'omp_templates'));
+  const omp = require(path.join(ROOT, 'dist', 'src', 'omp_templates'));
   const addendum = omp.buildOmpWorkflowAddendum();
   assert.ok(addendum.includes('Project-Specific Design Mandate'));
   const managed = omp.buildOmpManagedContract();
@@ -168,7 +168,7 @@ function checkOmpTemplatesAndCursorRules() {
   assert.ok(md.includes('spawns: none'));
   assert.ok(md.includes('Operate strictly as @anbu'));
 
-  const cursor = require(path.join(ROOT, 'src', 'cursor_rules'));
+  const cursor = require(path.join(ROOT, 'dist', 'src', 'cursor_rules'));
   assert.strictEqual(cursor.CURSOR_FALLBACK_MODEL, 'inherit');
   assert.strictEqual(cursor.adaptInstructionsForCursor(null), '');
   assert.strictEqual(
@@ -196,7 +196,7 @@ function checkOmpTemplatesAndCursorRules() {
 }
 
 async function checkProviderSources() {
-  const sources = require(path.join(ROOT, 'src', 'provider_sources'));
+  const sources = require(path.join(ROOT, 'dist', 'src', 'provider_sources'));
   assert.strictEqual(typeof sources.PROBE_TIMEOUT_MS, 'number');
   assert.strictEqual(sources.isLoopbackHost('LOCALHOST'), true);
   assert.strictEqual(sources.isLoopbackHost('127.0.0.1'), true);
@@ -242,7 +242,7 @@ async function checkProviderSources() {
 }
 
 function checkGeninGuard() {
-  const guard = require(path.join(ROOT, 'src', 'mcp', 'genin_guard'));
+  const guard = require(path.join(ROOT, 'dist', 'src', 'mcp', 'genin_guard'));
   assert.strictEqual(guard.GENIN_CODE_INDEX_MAX_FILES, 5000);
   assert.strictEqual(guard.GENIN_CODE_INDEX_TIMEOUT_MS, 30000);
   assert.strictEqual(guard.normalizeAgentName('@Tokubetsu_Jonin'), 'tokubetsu-jonin');

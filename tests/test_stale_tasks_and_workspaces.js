@@ -7,8 +7,8 @@ const path = require('path');
 const os = require('os');
 const http = require('http');
 
-const db = require('../src/db');
-const sdlc = require('../src/workflow/kage-reviewer/sdlc_manager');
+const db = require('../dist/src/db');
+const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 async function run() {
   console.log('Running test_stale_tasks_and_workspaces...');
@@ -75,7 +75,7 @@ async function run() {
     conn.close();
 
     // Verify /api/v1/projects/current returns all active workspaces
-    const serverMod = require('../src/web/controllers/skills_controller');
+    const serverMod = require('../dist/src/web/controllers/skills_controller');
     const { handleSkillsRoutes } = serverMod;
 
     let resBody = null;

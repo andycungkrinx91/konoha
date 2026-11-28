@@ -20,7 +20,7 @@ if (!process.env.KONOHA_AUTH_FILE) {
   process.env.KONOHA_AUTH_FILE = path.join(authDir, 'web_auth.json');
 }
 
-const { collectDocsDrift } = require('../src/docs_freshness');
+const { collectDocsDrift } = require('../dist/src/docs_freshness');
 
 let passed = 0;
 let failed = 0;
@@ -154,7 +154,7 @@ async function authenticate(base, webToken) {
 }
 
 async function endpoints() {
-  const { createWebServer } = require('../src/web_server');
+  const { createWebServer } = require('../dist/src/web_server');
   const port = 1404 + Math.floor(Math.random() * 200);
   const wrapper = createWebServer({ port });
   await new Promise((resolve) => wrapper.server.listen(port, '127.0.0.1', resolve));

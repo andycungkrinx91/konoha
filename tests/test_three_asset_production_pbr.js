@@ -12,9 +12,9 @@
  */
 
 const assert = require('assert');
-const { PRODUCTION_TEMPLATES, PRODUCTION_MATERIALS } = require('../src/mcp/three_asset/part_library');
-const { createDefaultSceneSpec, validateSceneSpec } = require('../src/mcp/three_asset/spec_schema');
-const { scoreSpec } = require('../src/mcp/three_asset/style_profile');
+const { PRODUCTION_TEMPLATES, PRODUCTION_MATERIALS } = require('../dist/src/mcp/three_asset/part_library');
+const { createDefaultSceneSpec, validateSceneSpec } = require('../dist/src/mcp/three_asset/spec_schema');
+const { scoreSpec } = require('../dist/src/mcp/three_asset/style_profile');
 
 console.log('Running test_three_asset_production_pbr.js...');
 

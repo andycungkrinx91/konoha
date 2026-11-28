@@ -42,7 +42,7 @@ for (const tool of DELEGATE_TOOLS) {
 }
 assert.strictEqual(manifest.tools.length, 58, `Manifest tools length must be exactly 58, got ${manifest.tools.length}`);
 
-const fileToolsRouter = require('../src/file_tools_router');
+const fileToolsRouter = require('../dist/src/file_tools_router');
 const liveSchemas = fileToolsRouter.listToolSchemas();
 assert.strictEqual(liveSchemas.length, 58, `listToolSchemas() must return exactly 58 canonical schemas, got ${liveSchemas.length}`);
 
@@ -56,7 +56,7 @@ for (const tool of DELEGATE_TOOLS) {
 
 // Dispatch Error Verification (Unknown Tool via both paths)
 console.log('Testing 2: Unknown tool dispatch error via both paths...');
-const toolDispatch = require('../src/mcp/tool_dispatch');
+const toolDispatch = require('../dist/src/mcp/tool_dispatch');
 
 for (const tool of ['find_skills', 'build_with_image_design', 'delegate_to_kage', 'delegate_to_anbu', 'delegated_to_jonin']) {
   // Path A: tool_dispatch.js (_executeToolInternal)
@@ -120,8 +120,8 @@ try {
   fs.writeFileSync(corruptPath, '{ bad: json', 'utf8');
 
   // Load antigravity_manager freshly
-  delete require.cache[require.resolve('../src/antigravity_manager')];
-  const agManager = require('../src/antigravity_manager');
+  delete require.cache[require.resolve('../dist/src/antigravity_manager')];
+  const agManager = require('../dist/src/antigravity_manager');
 
   // Execute ensureAntigravityPermissions
   const res1 = agManager.ensureAntigravityPermissions();
@@ -153,9 +153,9 @@ try {
 
 // Normalization Checks (Kept vs Removed Behavior)
 console.log('Testing 4: Agent normalization in sdlc_manager and memory_reporting...');
-const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
-const memoryReporting = require('../src/mcp/memory_reporting');
-const Database = require('../src/sqlite_driver');
+const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+const memoryReporting = require('../dist/src/mcp/memory_reporting');
+const Database = require('../dist/src/sqlite_driver');
 
 const normTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_norm_test_'));
 const normDbPath = path.join(normTmpDir, 'test.db');
@@ -214,8 +214,8 @@ try {
     ]
   }, null, 2), 'utf8');
 
-  delete require.cache[require.resolve('../src/antigravity_manager')];
-  const agManagerSetup = require('../src/antigravity_manager');
+  delete require.cache[require.resolve('../dist/src/antigravity_manager')];
+  const agManagerSetup = require('../dist/src/antigravity_manager');
   const setupRes = agManagerSetup.ensureAntigravitySetup({ silent: true });
   assert.strictEqual(setupRes.ok, true, 'ensureAntigravitySetup must return { ok: true }');
 

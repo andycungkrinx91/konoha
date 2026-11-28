@@ -56,9 +56,9 @@ function check(name, fn) {
   }
 }
 
-const skillsCommon = require('../src/mcp/skills_common');
-const skillsSearch = require('../src/mcp/skills_search');
-const skillsRetrieval = require('../src/mcp/skills_retrieval');
+const skillsCommon = require('../dist/src/mcp/skills_common');
+const skillsSearch = require('../dist/src/mcp/skills_search');
+const skillsRetrieval = require('../dist/src/mcp/skills_retrieval');
 
 console.log('project skills without migration:');
 

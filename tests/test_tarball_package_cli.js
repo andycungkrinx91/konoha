@@ -81,7 +81,7 @@ function testUnpackedTarballCliRunsWithoutSymlinks() {
     // Stale leftover dist/package.json must never shadow root package.json.
     fs.writeFileSync(path.join(pkgRoot, 'dist', 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '0.0.1-stale' }));
 
-    const res = spawnSync(process.execPath, [path.join(pkgRoot, 'bin', 'cli.js'), '--version'], {
+    const res = spawnSync(process.execPath, [path.join(pkgRoot, 'dist', 'bin', 'cli.js'), '--version'], {
       cwd: outsideCwd,
       env: {
         ...process.env,
@@ -110,7 +110,7 @@ function testUnpackedTarballCliRunsWithoutSymlinks() {
 }
 
 function testPnpmHashedGlobalRootDiscovery() {
-  const { expandGlobalPackageRoots } = require(path.join(ROOT, 'bin', 'lib', 'upgrade_verify'));
+  const { expandGlobalPackageRoots } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify'));
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-pnpm-roots-'));
   try {
     const pnpmGlobalRoot = path.join(stage, 'global', 'v11');
@@ -129,10 +129,10 @@ function testPnpmHashedGlobalRootDiscovery() {
 }
 
 function testStaleDistManifestAndLegacyClientCleanup() {
-  const { pruneStaleDistArtifacts, pruneRemovedMirrorFiles } = require(path.join(ROOT, 'bin', 'lib', 'upgrade_verify'));
-  const { mergeMcpServersBlock } = require(path.join(ROOT, 'src', 'mcp_clients', 'common'));
-  const ompManager = require(path.join(ROOT, 'src', 'omp_manager'));
-  const antigravityManager = require(path.join(ROOT, 'src', 'antigravity_manager'));
+  const { pruneStaleDistArtifacts, pruneRemovedMirrorFiles } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify'));
+  const { mergeMcpServersBlock } = require(path.join(ROOT, 'dist', 'src', 'mcp_clients', 'common'));
+  const ompManager = require(path.join(ROOT, 'dist', 'src', 'omp_manager'));
+  const antigravityManager = require(path.join(ROOT, 'dist', 'src', 'antigravity_manager'));
 
   const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-manifest-cleanup-'));
   try {

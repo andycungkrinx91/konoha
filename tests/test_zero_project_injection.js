@@ -33,27 +33,27 @@ process.env.USERPROFILE = SANDBOX_HOME;
 process.env.KONOHA_HOME = SANDBOX_KONOHA_HOME;
 process.env.XDG_CONFIG_HOME = path.join(SANDBOX_HOME, '.config');
 
-const agentManager = require('../src/agent_manager');
-const antigravityManager = require('../src/antigravity_manager');
-const antigravityAgents = require('../src/antigravity_agents');
-const cursorManager = require('../src/cursor_manager');
-const claudeCode = require('../src/mcp_clients/claude_code');
-const commandCode = require('../src/mcp_clients/command_code');
-const opencodeManager = require('../src/opencode_manager');
-const codexManager = require('../src/codex_manager');
-const piManager = require('../src/pi_manager');
-const ompManager = require('../src/omp_manager');
-const deployer = require('../src/agent_deployer');
-const { deployKonohaCommands } = require('../src/client_commands');
-const { ensureProjectKonohaGuardPlugin } = require('../src/project_konoha_mcp_guardrail');
+const agentManager = require('../dist/src/agent_manager');
+const antigravityManager = require('../dist/src/antigravity_manager');
+const antigravityAgents = require('../dist/src/antigravity_agents');
+const cursorManager = require('../dist/src/cursor_manager');
+const claudeCode = require('../dist/src/mcp_clients/claude_code');
+const commandCode = require('../dist/src/mcp_clients/command_code');
+const opencodeManager = require('../dist/src/opencode_manager');
+const codexManager = require('../dist/src/codex_manager');
+const piManager = require('../dist/src/pi_manager');
+const ompManager = require('../dist/src/omp_manager');
+const deployer = require('../dist/src/agent_deployer');
+const { deployKonohaCommands } = require('../dist/src/client_commands');
+const { ensureProjectKonohaGuardPlugin } = require('../dist/src/project_konoha_mcp_guardrail');
 const { installClient } = require('../scripts/install-client');
-const { detectAllClientFlags } = require('../bin/commands/init');
-const { setupClientIntegrations } = require('../bin/commands/init_clients');
+const { detectAllClientFlags } = require('../dist/bin/commands/init');
+const { setupClientIntegrations } = require('../dist/bin/commands/init_clients');
 const {
   resolveClientAislopConfig,
   getClientAislopPaths
-} = require('../src/aislop_config');
-const { executeAislopScan, runAntiSlopAudit } = require('../src/mcp/anti_slop');
+} = require('../dist/src/aislop_config');
+const { executeAislopScan, runAntiSlopAudit } = require('../dist/src/mcp/anti_slop');
 
 const FORBIDDEN_PROJECT_ENTRIES = [
   '.aislop',
@@ -201,7 +201,7 @@ async function run() {
 
     deployer.deployGlobalClientConfigs({
       pythonCmd: 'python3',
-      serverPath: path.join(__dirname, '..', 'src', 'server.js'),
+      serverPath: path.join(__dirname, '..', 'dist', 'src', 'server.js'),
       agents,
       home: SANDBOX_HOME,
       projectRoot: PROJECT_DIR,

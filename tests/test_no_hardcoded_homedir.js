@@ -76,7 +76,7 @@ function run() {
   console.log('✓ Zero hardcoded user homedirs in bin/, src/, or apps/web/src');
 
   // Verify bin/lib/paths.js uses os.homedir() dynamically
-  const paths = require('../bin/lib/paths');
+  const paths = require('../dist/bin/lib/paths');
   assert.strictEqual(typeof paths.HOME, 'string');
   assert.ok(paths.HOME.length > 0);
   assert.strictEqual(paths.KONOHA, path.join(paths.HOME, '.konoha'));

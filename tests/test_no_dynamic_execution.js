@@ -68,9 +68,9 @@ assert.deepStrictEqual(violations, [], `dynamic execution sinks found:\n  ${viol
 console.log(`  ok   ${files.length} runtime files free of eval/Function/vm`);
 
 // --- 2. Emitted hook payloads must be plain declarations ---------------------
-const { buildPiBlockerExtensionSource } = require(path.join(ROOT, 'src', 'pi_blocker_template.js'));
-const { buildCommandCodeBlockerSource } = require(path.join(ROOT, 'src', 'mcp_clients', 'command_code.js'));
-const { buildClaudeCodeBashGuardSource } = require(path.join(ROOT, 'src', 'mcp_clients', 'claude_code_hooks.js'));
+const { buildPiBlockerExtensionSource } = require(path.join(ROOT, 'dist', 'src', 'pi_blocker_template.js'));
+const { buildCommandCodeBlockerSource } = require(path.join(ROOT, 'dist', 'src', 'mcp_clients', 'command_code.js'));
+const { buildClaudeCodeBashGuardSource } = require(path.join(ROOT, 'dist', 'src', 'mcp_clients', 'claude_code_hooks.js'));
 
 const payloads = {
   'pi extension': buildPiBlockerExtensionSource(),
@@ -78,7 +78,7 @@ const payloads = {
   'claude bash guard': buildClaudeCodeBashGuardSource()
 };
 
-const checkerSource = require(path.join(ROOT, 'src', 'guardrails.js')).buildGuardrailCheckerSource();
+const checkerSource = require(path.join(ROOT, 'dist', 'src', 'guardrails.js')).buildGuardrailCheckerSource();
 
 for (const [label, source] of Object.entries(payloads)) {
   assert.ok(source.length > 2000, `${label} payload looks truncated`);

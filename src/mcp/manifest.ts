@@ -15,13 +15,12 @@ export interface McpToolManifest {
 }
 
 export function loadManifest(): McpToolManifest {
-  const isCompiledDist = path.basename(path.resolve(__dirname, '..')) === 'dist';
+  const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
   const candidates = [
-    isCompiledDist
-      ? path.resolve(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json')
-      : path.join(__dirname, '..', 'mcp_tool_manifest.json'),
+    path.join(pkgRoot, 'src', 'mcp_tool_manifest.json'),
+    path.join(pkgRoot, 'mcp_tool_manifest.json'),
     path.join(os.homedir(), '.konoha', 'mcp_tool_manifest.json'),
-    path.join(__dirname, '..', 'mcp_tool_manifest.json'),
+    path.join(__dirname, '..', 'mcp_tool_manifest.json')
   ];
   for (const candidate of candidates) {
     if (!fs.existsSync(candidate)) continue;

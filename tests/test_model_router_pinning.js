@@ -16,14 +16,14 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { getConnection, setupSchema } = require('../src/db');
-const { discoverClientModels } = require('../src/web/controllers/common');
+const { getConnection, setupSchema } = require('../dist/src/db');
+const { discoverClientModels } = require('../dist/src/web/controllers/common');
 const {
   discoverAll3DModels,
   resolveInherited3DModel,
   resolveChatTargets,
   resolve9RouterBaseUrl
-} = require('../src/mcp/three_asset/model_router');
+} = require('../dist/src/mcp/three_asset/model_router');
 
 console.log('Running test_model_router_pinning.js...');
 

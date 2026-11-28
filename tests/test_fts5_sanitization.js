@@ -7,8 +7,8 @@ const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const { sanitizeFts5Query } = require('../src/db');
-const { getDbStats } = require('../src/db_stats');
+const { sanitizeFts5Query } = require('../dist/src/db');
+const { getDbStats } = require('../dist/src/db_stats');
 
 function testBasicQuery() {
   const result = sanitizeFts5Query('hello world');
@@ -45,7 +45,7 @@ function testVeryLongQuery() {
 }
 
 function testDbStatsScriptExists() {
-  const scriptPath = path.join(__dirname, '..', 'src', 'db_stats.js');
+  const scriptPath = path.join(__dirname, '..', 'dist', 'src', 'db_stats.js');
   assert.ok(fs.existsSync(scriptPath), 'db_stats.js should exist');
 }
 
@@ -54,7 +54,7 @@ function testDbStatsHandlesMissingTables() {
   try {
     const res = spawnSync(
       process.execPath,
-      [path.join(__dirname, '..', 'src', 'db_stats.js'), tempDb],
+      [path.join(__dirname, '..', 'dist', 'src', 'db_stats.js'), tempDb],
       { encoding: 'utf-8', timeout: 5000 }
     );
     assert.ok([0, 1].includes(res.status));

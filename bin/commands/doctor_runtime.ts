@@ -8,6 +8,7 @@ const { fileExists, ensureDir } = require('../../src/platform_utils');
 const { copyFile } = require('../lib/prompt');
 const {
   SRC_DIR,
+  DIST_SRC_DIR,
   SKILLS_DB_DIR,
   FILE_TOOLS_MCP_PATH,
   FILE_TOOLS_ROUTER_PATH,
@@ -60,8 +61,8 @@ function restoreMissingFile(srcPath: string, destPath: string, options: RestoreM
   }
 }
 
-function checkAndRepairFile(srcName: string, destPath: string, label: string, context: DoctorContext): void {
-  const srcPath = path.join(SRC_DIR, srcName);
+function checkAndRepairFile(srcName: string, destPath: string, label: string, context: DoctorContext, sourceDir: string = DIST_SRC_DIR): void {
+  const srcPath = path.join(sourceDir, srcName);
   const srcExists = fileExists(srcPath);
 
   if (fileExists(destPath)) {
@@ -77,11 +78,15 @@ function checkAndRepairFile(srcName: string, destPath: string, label: string, co
 
 function repairCoreModules(context: DoctorContext): void {
   try {
-    const entries = fs.readdirSync(SRC_DIR, { withFileTypes: true });
+    const compiledDir = fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
+    const entries = fs.readdirSync(compiledDir, { withFileTypes: true });
     for (const entry of entries) {
-      if (entry.isFile() && (entry.name.endsWith('.js') || entry.name === 'mcp_tool_manifest.json')) {
-        checkAndRepairFile(entry.name, path.join(SKILLS_DB_DIR, entry.name), `Runtime Module (${entry.name})`, context);
+      if (entry.isFile() && entry.name.endsWith('.js')) {
+        checkAndRepairFile(entry.name, path.join(SKILLS_DB_DIR, entry.name), `Runtime Module (${entry.name})`, context, compiledDir);
       }
+    }
+    if (fileExists(path.join(SRC_DIR, 'mcp_tool_manifest.json'))) {
+      checkAndRepairFile('mcp_tool_manifest.json', path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'), 'Runtime Module (mcp_tool_manifest.json)', context, SRC_DIR);
     }
   } catch (e) {
     context.record('Runtime Modules', 'FAILED', messageOf(e));

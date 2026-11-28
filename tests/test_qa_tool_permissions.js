@@ -8,7 +8,7 @@
  */
 
 const assert = require('assert');
-const { buildSubagentMcpBlock } = require('../src/mcp/memory_subagent_runner');
+const { buildSubagentMcpBlock } = require('../dist/src/mcp/memory_subagent_runner');
 
 console.log('Running test_qa_tool_permissions.js...');
 

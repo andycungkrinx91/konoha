@@ -8,7 +8,7 @@
  */
 
 const assert = require('assert');
-const { checkCommandGuardrails, buildGuardrailCheckerSource } = require('../src/guardrails');
+const { checkCommandGuardrails, buildGuardrailCheckerSource } = require('../dist/src/guardrails');
 
 function run() {
   console.log('Running test_polyglot_guardrails tests...');
@@ -192,7 +192,7 @@ function run() {
     'python tests/run.py',
     'python3 scripts/sync.py',
     'uv run pytest',
-    'node bin/cli.js web',
+    'node dist/bin/cli.js web',
     'node scripts/lint.js',
     'php artisan test',
     'composer test',

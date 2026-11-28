@@ -20,7 +20,7 @@ const {
   isTokubetsuOwned,
   assertWritableByPremium
 } = require('../scripts/lib/asset_ownership');
-const { validateAnimatedWebP } = require('../src/workflow/tokubetsu-scribe/document_engine');
+const { validateAnimatedWebP } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 
 const ROOT = path.resolve(__dirname, '..');
 const PREMIUM_GENERATOR = path.join(ROOT, 'scripts', 'generate_premium_flow_gifs.js');

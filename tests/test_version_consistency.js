@@ -48,7 +48,7 @@ if (fs.existsSync(dataJsonPath)) {
 }
 
 // Verify CONTRACT_VERSION in src/agent_contract.ts matches package.json
-const agentContract = require('../src/agent_contract');
+const agentContract = require('../dist/src/agent_contract');
 assert.strictEqual(
   agentContract.CONTRACT_VERSION,
   currentVersion,

@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const zlib = require('zlib');
-const { generate3DAsset } = require('../src/mcp/three_asset/index');
+const { generate3DAsset } = require('../dist/src/mcp/three_asset/index');
 
 console.log('Running test_three_asset_single_image.js...');
 

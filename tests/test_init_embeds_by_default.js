@@ -11,7 +11,7 @@
  */
 
 const assert = require('assert');
-const { buildInitMigrationArgs } = require('../bin/commands/init');
+const { buildInitMigrationArgs } = require('../dist/bin/commands/init');
 
 console.log('Running test_init_embeds_by_default.js...');
 
@@ -38,10 +38,10 @@ for (const arg of def) assert.strictEqual(typeof arg, 'string', 'every migration
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { measureEmbeddingCoverage } = require('../bin/commands/init_migration');
+const { measureEmbeddingCoverage } = require('../dist/bin/commands/init_migration');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'initcov-'));
-const Database = require('../src/sqlite_driver');
+const Database = require('../dist/src/sqlite_driver');
 const dbPath = path.join(tmp, 'konoha.db');
 const db = new Database(dbPath);
 db.exec(`CREATE TABLE skills (name TEXT PRIMARY KEY, type TEXT, content TEXT, file_path TEXT);

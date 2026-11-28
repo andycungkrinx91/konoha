@@ -5,7 +5,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { syncAllGlobalClientSkills } = require('../src/global_skill_sync');
+const { syncAllGlobalClientSkills } = require('../dist/src/global_skill_sync');
 
 // Derived rather than hardcoded: the canonical tool count changes whenever the
 // manifest does, and a pinned literal turned this test into a stale tripwire

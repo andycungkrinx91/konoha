@@ -19,7 +19,7 @@ const BIN_DIR = path.join(ROOT_DIR, 'bin');
 console.log('Running test_legacy_regression_guard...');
 
 // Verify schema pruning: listToolSchemas must filter out all deprecated tool names
-const fileToolsRouter = require('../src/file_tools_router');
+const fileToolsRouter = require('../dist/src/file_tools_router');
 const activeSchemas = fileToolsRouter.listToolSchemas();
 const activeToolNames = new Set(activeSchemas.map((t) => t.name));
 
@@ -96,7 +96,7 @@ for (const tool of CANONICAL_REQUIRED_TOOLS) {
   );
 }
 
-// Verify that obsolete aliases do not exist anywhere in bin/cli.js or src/
+// Verify that obsolete aliases do not exist anywhere in dist/bin/cli.js or src/
 const cliContent = fs.readFileSync(path.join(BIN_DIR, 'cli.js'), 'utf8');
 
 // The banned command "skilladd" must never be implemented

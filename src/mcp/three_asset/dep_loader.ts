@@ -10,7 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as Module from 'module';
 
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
+const REPO_ROOT = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
 const RUNTIME_ROOT = path.join(os.homedir(), '.konoha');
 
 export function candidateNodeModulesRoots(): string[] {

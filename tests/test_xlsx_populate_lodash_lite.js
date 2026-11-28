@@ -131,7 +131,7 @@ console.log(`  ok   ${cases.length} helper semantics match lodash 4`);
 
 // --- 3. Workbook round-trip through the real engine -------------------------
 (async () => {
-  const { spreadsheetCreate } = require(path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet.js'));
+  const { spreadsheetCreate } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet.js'));
   const XlsxPopulate = require(XP_DIR);
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-xlsx-lite-'));

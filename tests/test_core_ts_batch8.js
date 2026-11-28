@@ -80,8 +80,8 @@ function makeShapePng(filePath, notched = false) {
 }
 
 async function testParserWasmAndWalker(tmpRoot) {
-  const parserWasm = require(path.join(ROOT, 'src', 'code_intel', 'parser_wasm'));
-  const walker = require(path.join(ROOT, 'src', 'code_intel', 'walker'));
+  const parserWasm = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'parser_wasm'));
+  const walker = require(path.join(ROOT, 'dist', 'src', 'code_intel', 'walker'));
 
   assert.ok(parserWasm.getParserVersion().startsWith('ts-wasm-v1-'));
   const javaUnsupported = await parserWasm.parseFileAsync('public class Foo {}', 'java', 'Foo.java');
@@ -135,12 +135,12 @@ async function testParserWasmAndWalker(tmpRoot) {
 }
 
 function testThreeAssetModules(tmpRoot) {
-  const silhouette = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'silhouette'));
-  const styleProfile = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'style_profile'));
-  const promptSynth = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'prompt_synthesizer'));
-  const specSchema = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'spec_schema'));
-  const dslParser = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'dsl_parser'));
-  const blenderInstaller = require(path.join(ROOT, 'src', 'mcp', 'three_asset', 'blender_installer'));
+  const silhouette = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'silhouette'));
+  const styleProfile = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'style_profile'));
+  const promptSynth = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'prompt_synthesizer'));
+  const specSchema = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'spec_schema'));
+  const dslParser = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'dsl_parser'));
+  const blenderInstaller = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'blender_installer'));
 
   const pngA = path.join(tmpRoot, 'sq-a.png');
   const pngB = path.join(tmpRoot, 'sq-b.png');
@@ -225,7 +225,7 @@ function testThreeAssetModules(tmpRoot) {
 }
 
 async function testBridgeSidecarRaw() {
-  const raw = require(path.join(ROOT, 'src', 'bridge', 'sidecar', 'raw'));
+  const raw = require(path.join(ROOT, 'dist', 'src', 'bridge', 'sidecar', 'raw'));
 
   const prompt = raw.formatMessagesAsPrompt(
     [
@@ -294,9 +294,9 @@ async function testBridgeSidecarRaw() {
 }
 
 function testConfigBackupAndWorktreeAndDeploy(tmpRoot) {
-  const backupMgr = require(path.join(ROOT, 'src', 'config_backup_manager'));
-  const worktreeIso = require(path.join(ROOT, 'src', 'mcp', 'worktree_isolation'));
-  const deployInst = require(path.join(ROOT, 'src', 'deploy_installer'));
+  const backupMgr = require(path.join(ROOT, 'dist', 'src', 'config_backup_manager'));
+  const worktreeIso = require(path.join(ROOT, 'dist', 'src', 'mcp', 'worktree_isolation'));
+  const deployInst = require(path.join(ROOT, 'dist', 'src', 'deploy_installer'));
 
   assert.strictEqual(backupMgr.detectFormat('foo.jsonc'), 'jsonc');
   assert.strictEqual(backupMgr.validateFileSyntax('a.jsonc', '// c\n{"x":1,}').valid, true);

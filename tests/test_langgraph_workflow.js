@@ -8,7 +8,7 @@ const os = require('os');
 // destructures runAislopGate at load time, so reassigning the module export later
 // would be invisible to it. The installed stub delegates through a mutable
 // controller so individual tests can still choose the gate verdict.
-const dispatchStub = require('../src/mcp/workflow_dispatch');
+const dispatchStub = require('../dist/src/mcp/workflow_dispatch');
 const originalAislopGate = dispatchStub.runAislopGate;
 const aislopGateController = { mode: 'clean' };
 dispatchStub.runAislopGate = function controlledGate(projectPath, status) {
@@ -27,11 +27,11 @@ const {
   sanninWorkflowNext,
   sanninWorkflowStatus,
   sanninWorkflowReset,
-} = require('../src/mcp/workflow');
-const Database = require('../src/sqlite_driver');
+} = require('../dist/src/mcp/workflow');
+const Database = require('../dist/src/sqlite_driver');
 const { MemorySaver } = require('@langchain/langgraph');
-const { globalCircuitRegistry } = require('../src/circuit_breaker');
-const { setSliceExecutor, clearSliceExecutor } = require('../src/mcp/langgraph/slice_executor_registry');
+const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
+const { setSliceExecutor, clearSliceExecutor } = require('../dist/src/mcp/langgraph/slice_executor_registry');
 
 async function runTests() {
   console.log('Running test_langgraph_workflow tests...');

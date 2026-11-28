@@ -24,7 +24,7 @@ const testDbPath = path.join(QA_ROOT, 'test_lg.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 
-const { getConnection, setupSchema } = require('../src/db');
+const { getConnection, setupSchema } = require('../dist/src/db');
 const {
   buildYamanaka3DGraph,
   runYamanaka3DGraph,
@@ -32,9 +32,9 @@ const {
   nodeRepair,
   routePreValidation,
   MAX_YAMANAKA_REPAIR_ATTEMPTS
-} = require('../src/workflow/yamanaka/graph');
-const { dispatchYamanakaWorkflow } = require('../src/workflow/yamanaka/workflows');
-const { getJobById, getAssetById, get3DTokenTelemetry, createJobRecord } = require('../src/mcp/three_asset/db_3d_schema');
+} = require('../dist/src/workflow/yamanaka/graph');
+const { dispatchYamanakaWorkflow } = require('../dist/src/workflow/yamanaka/workflows');
+const { getJobById, getAssetById, get3DTokenTelemetry, createJobRecord } = require('../dist/src/mcp/three_asset/db_3d_schema');
 
 console.log('Running test_yamanaka_langgraph_pipeline.js...');
 
@@ -82,7 +82,7 @@ const DELIVERY_BRIEF = {
 
 async function testBriefPlacementSemantics() {
   console.log('\n  D1: object-brief components keep pre-refactor placement semantics');
-  const { specFromBriefComponents } = require('../src/mcp/three_asset/vision_spec');
+  const { specFromBriefComponents } = require('../dist/src/mcp/three_asset/vision_spec');
   const spec = specFromBriefComponents(DELIVERY_BRIEF, 'DeliveryReview', 'game-prop', 12000);
   assert.ok(spec && Array.isArray(spec.nodes), 'Brief synthesis must yield a node list');
   const byName = new Map(spec.nodes.map((n) => [n.name, n]));
@@ -121,7 +121,7 @@ async function testBriefPlacementSemantics() {
 
 async function testRepairAppliedCannotMaskRequiredRepair() {
   console.log('\n  D2: a stale repairApplied=true cannot skip a required repair');
-  const { Yamanaka3DStateAnnotation } = require('../src/workflow/yamanaka/graph');
+  const { Yamanaka3DStateAnnotation } = require('../dist/src/workflow/yamanaka/graph');
   const channel = Yamanaka3DStateAnnotation.spec.repairApplied;
   assert.ok(channel, 'repairApplied must be declared on the Yamanaka state annotation');
   assert.strictEqual(channel.lc_graph_name, 'BinaryOperatorAggregate', 'repairApplied must be a reducted channel');
@@ -175,7 +175,7 @@ async function testRepairPathRunsFix() {
 
 async function testFailedResultCannotBeReportedAsRefinement() {
   console.log('\n  D4: a failed live result can never be reported as a successful refinement');
-  const { resolveResultOutcome } = require('../src/mcp/three_asset/blender_refiner');
+  const { resolveResultOutcome } = require('../dist/src/mcp/three_asset/blender_refiner');
   for (const result of [{ success: false }, { success: false, error: '' }, { success: false, error: '   ' }, { success: false, error: null }, { success: false, error: 42 }]) {
     const outcome = resolveResultOutcome(result);
     assert.strictEqual(outcome.code, 1, `success:false must exit non-zero (${JSON.stringify(result)})`);
@@ -191,7 +191,7 @@ async function testFailedResultCannotBeReportedAsRefinement() {
 }
 
 async function executeLiveRefinement({ jobId }) {
-  const { executeLiveAgenticBlenderSession } = require('../src/mcp/three_asset/blender_refiner');
+  const { executeLiveAgenticBlenderSession } = require('../dist/src/mcp/three_asset/blender_refiner');
   return executeLiveAgenticBlenderSession({
     baseGlbPath: path.join(QA_ROOT, 'definitely-absent.glb'),
     intermediateDir: path.join(QA_ROOT, 'd4-intermediate'),
@@ -204,7 +204,7 @@ async function executeLiveRefinement({ jobId }) {
 async function runTests() {
   // Blender-dependent assertions are gated on a real install: a runner without
   // Blender legitimately produces the deterministic mesh only.
-  const { getBlenderStatus } = require('../src/mcp/three_asset/blender_installer');
+  const { getBlenderStatus } = require('../dist/src/mcp/three_asset/blender_installer');
   const blenderStatus = getBlenderStatus();
   // Build and compile graph
   console.log('\n--- 1. Testing LangGraph StateGraph Construction ---');
@@ -294,12 +294,12 @@ async function runTests() {
 
   // Focused Regression Assertions (Advisor Verification)
   console.log('\n--- 5. Testing Focused Regressions (scoreSpec 14 rows, part_library, string materials, ricecooker, routePostValidation) ---');
-  const { extractLabelText, stripLabelText, inferArchetypeFromPrompt } = require('../src/mcp/three_asset/spec_schema');
-  const { synthesizeSceneFromPrompt } = require('../src/mcp/three_asset/prompt_synthesizer');
-  const { applyGenerationProfile, scoreSpec } = require('../src/mcp/three_asset/style_profile');
-  const { boxNode, cylinderNode, capsuleNode, sphereNode, torusNode, coneNode, detailParts } = require('../src/mcp/three_asset/part_library');
-  const { boxRatioOk, extractSpecHeightToWidthRatio } = require('../src/mcp/three_asset/silhouette');
-  const { routePostValidation, routeAfterFix } = require('../src/workflow/yamanaka/graph');
+  const { extractLabelText, stripLabelText, inferArchetypeFromPrompt } = require('../dist/src/mcp/three_asset/spec_schema');
+  const { synthesizeSceneFromPrompt } = require('../dist/src/mcp/three_asset/prompt_synthesizer');
+  const { applyGenerationProfile, scoreSpec } = require('../dist/src/mcp/three_asset/style_profile');
+  const { boxNode, cylinderNode, capsuleNode, sphereNode, torusNode, coneNode, detailParts } = require('../dist/src/mcp/three_asset/part_library');
+  const { boxRatioOk, extractSpecHeightToWidthRatio } = require('../dist/src/mcp/three_asset/silhouette');
+  const { routePostValidation, routeAfterFix } = require('../dist/src/workflow/yamanaka/graph');
 
   assert.deepStrictEqual(extractLabelText('generate ricecooker with merk Yong Ma'), ['Yong Ma']);
   assert.strictEqual(stripLabelText('generate ricecooker with merk Yong Ma'), 'generate ricecooker');
@@ -366,7 +366,7 @@ async function runTests() {
   // The generation profile rewrites every node (grounding offset + clearcoat) and pads
   // short specs with filler parts. A refine fork must not go through it: the parent
   // composition is the thing a fork preserves.
-  const { nodeRepair } = require('../src/workflow/yamanaka/graph');
+  const { nodeRepair } = require('../dist/src/workflow/yamanaka/graph');
   const { syntheticParentSpec } = require('./helpers/refine_fixtures');
   const forkParentSpec = syntheticParentSpec();
   const forkEditedName = forkParentSpec.nodes[0].name;
@@ -410,7 +410,7 @@ async function runTests() {
   // helper drops the padding but still applies the grounding/material rewrites, so a
   // passing fork that returned the helper's output was silently re-normalised. Exercise
   // the passing branch with nodes the profile would rewrite.
-  const { nodeValidatePre } = require('../src/workflow/yamanaka/graph');
+  const { nodeValidatePre } = require('../dist/src/workflow/yamanaka/graph');
   const normalizedParent = applyGenerationProfile(syntheticParentSpec(), 'production_pbr');
   const forkPassSpec = {
     ...normalizedParent,
@@ -501,7 +501,7 @@ async function runTests() {
     createStepTally,
     resolveExpectedSteps,
     TOTAL_AGENT_STEPS
-  } = require('../src/mcp/three_asset/blender_refiner');
+  } = require('../dist/src/mcp/three_asset/blender_refiner');
 
   const tally = createStepTally();
   assert.strictEqual(tally.claim({ step_id: 'step_1_workspace_import' }), true);
@@ -521,7 +521,7 @@ async function runTests() {
   if (blenderStatus.installed) {
     const liveQueueRoot = path.join(os.homedir(), '.konoha', 'blender_queue');
     fs.mkdirSync(liveQueueRoot, { recursive: true });
-    const blenderRefiner = require('../src/mcp/three_asset/blender_refiner');
+    const blenderRefiner = require('../dist/src/mcp/three_asset/blender_refiner');
     // Observed worker failure contract: the step traceback reaches the worker log and
     // the operator sees the raising step, not only the generic dispatcher error.
     const probeLog = path.join(QA_ROOT, 'worker-probe.stderr');
@@ -538,7 +538,7 @@ async function runTests() {
       ensureLiveBlenderSession,
       getLiveBlenderStatus,
       buildWorkerConfig
-    } = require('../src/mcp/three_asset/blender_refiner');
+    } = require('../dist/src/mcp/three_asset/blender_refiner');
     // Auto-launch first: only a registered live_gui worker makes queue delivery the
     // expected path; otherwise the dispatcher is right to time out.
     await ensureLiveBlenderSession({ gui: true });

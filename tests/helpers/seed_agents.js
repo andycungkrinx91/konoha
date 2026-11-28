@@ -14,9 +14,9 @@ require('./isolate_db');
 
 const path = require('path');
 const os = require('os');
-const Database = require('../../src/sqlite_driver');
+const Database = require('../../dist/src/sqlite_driver');
 
-const { getConnection } = require('../../src/db');
+const { getConnection } = require('../../dist/src/db');
 
 const DEFAULT_AGENT_KEYWORDS = [
   ['sannin', 'Triage, route tasks, select subagent, orchestrate agents', ['sannin-skill']],

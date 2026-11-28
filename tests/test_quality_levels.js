@@ -19,9 +19,9 @@ const {
   resolveQualityLevel,
   expandLevelOptions,
   listQualityLevels
-} = require('../src/mcp/three_asset/quality_levels');
-const { QUALITY_PRESETS } = require('../src/mcp/three_asset/style_profile');
-const { buildSceneFromSpec } = require('../src/mcp/three_asset/scene_builder');
+} = require('../dist/src/mcp/three_asset/quality_levels');
+const { QUALITY_PRESETS } = require('../dist/src/mcp/three_asset/style_profile');
+const { buildSceneFromSpec } = require('../dist/src/mcp/three_asset/scene_builder');
 
 let passed = 0;
 function check(label, fn) {
@@ -165,7 +165,7 @@ async function measureLadder() {
 
 console.log('\n--- 5. Orchestrator honours every budget ---');
 async function measureOrchestratorLadder() {
-  const { generate3DAsset } = require('../src/mcp/three_asset/index');
+  const { generate3DAsset } = require('../dist/src/mcp/three_asset/index');
   const os = require('os');
   const fsx = require('fs');
   const pathx = require('path');

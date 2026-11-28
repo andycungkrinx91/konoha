@@ -9,8 +9,8 @@ const os = require('os');
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_codex_test_'));
 process.env.HOME = tmpHome;
 
-const paths = require('../bin/lib/paths');
-const codexManager = require('../src/codex_manager');
+const paths = require('../dist/bin/lib/paths');
+const codexManager = require('../dist/src/codex_manager');
 
 try {
   const codexDir = paths.CODEX_DIR;

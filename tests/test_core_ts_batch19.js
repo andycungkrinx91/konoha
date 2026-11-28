@@ -23,7 +23,7 @@ async function main() {
 
   let srvCtx = null;
   try {
-    const db = require('../src/db');
+    const db = require('../dist/src/db');
     const conn = db.getConnection(dbPath);
     db.setupSchema(conn);
     conn.close();
@@ -31,22 +31,22 @@ async function main() {
     // Baseline and savings logger
     const sampleFile = path.join(repoDir, 'src', 'sample.js');
     fs.writeFileSync(sampleFile, 'function helloWidget(x) { return x + 1; }\nmodule.exports = { helloWidget };\n', 'utf8');
-    const router = require('../src/file_tools_router');
+    const router = require('../dist/src/file_tools_router');
     router.setWorkspaceRoot(repoDir);
 
-    const baseline = require('../src/file_tools_savings_baseline');
+    const baseline = require('../dist/src/file_tools_savings_baseline');
     const bytes = baseline.getBaselineBytesForTool('read_file_head', { path: sampleFile });
     assert.ok(bytes > 0);
     assert.strictEqual(baseline.getBaselineBytesForTool('read_file_head', {}), 0);
 
-    const logger = require('../src/tools_savings_logger');
+    const logger = require('../dist/src/tools_savings_logger');
     const info = logger.log('read_file_head', JSON.stringify({ path: sampleFile }), 12, { client: 'codex' });
     assert.ok(info);
     const pruned = logger.pruneToolCalls(90, dbPath);
     assert.strictEqual(typeof pruned.deleted, 'number');
 
     // code_intel tools
-    const ciTools = require('../src/code_intel/tools');
+    const ciTools = require('../dist/src/code_intel/tools');
     const idx = ciTools.code_index({ root: repoDir, embed: false });
     assert.strictEqual(idx.files, 1);
     const sym = ciTools.code_symbol({ root: repoDir, name: 'helloWidget' });
@@ -55,28 +55,28 @@ async function main() {
     assert.strictEqual(status.roots.length, 1);
 
     // Bridge server, manager, adapters, gateway, anthropic handler
-    const bridgeServer = require('../src/bridge/server');
+    const bridgeServer = require('../dist/src/bridge/server');
     assert.strictEqual(bridgeServer.isLocalhostOrigin('http://localhost:3000'), true);
     assert.strictEqual(bridgeServer.isLocalhostOrigin('https://evil.example.com'), false);
 
-    const bridgeCtx = require('../src/bridge/context').createContext();
+    const bridgeCtx = require('../dist/src/bridge/context').createContext();
     srvCtx = { ...bridgeCtx, bridgeConfig: { port: 19881 }, chatRequestsInFlight: 0, MAX_CONCURRENT_REQUESTS: 4 };
     await bridgeServer.startServer(srvCtx);
     assert.ok(srvCtx.server && srvCtx.server.listening);
     await bridgeServer.stopServer(srvCtx);
     srvCtx = null;
 
-    const bridgeMgr = require('../src/bridge/manager');
+    const bridgeMgr = require('../dist/src/bridge/manager');
     assert.strictEqual(bridgeMgr.isGatewayRunning(), false);
     assert.strictEqual(bridgeMgr.isBridgeRunning('missing'), false);
 
-    const adapters = require('../src/bridge/gateway_adapters');
+    const adapters = require('../dist/src/bridge/gateway_adapters');
     const converted = adapters.anthropicMessagesToOpenAi('Sys prompt', [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]);
     assert.strictEqual(converted.length, 2);
     assert.strictEqual(adapters.completeAnthropicUsage({ usage: { prompt_tokens: 3, completion_tokens: 4 } }).input_tokens, 3);
     assert.strictEqual(adapters.completeAnthropicUsage({ usage: {} }), null);
 
-    const anthropicHandler = require('../src/bridge/handlers/anthropic');
+    const anthropicHandler = require('../dist/src/bridge/handlers/anthropic');
     let sentStatus = 0;
     const fakeReq = { on: (ev, cb) => { if (ev === 'end') cb(); }, destroy: () => {} };
     const fakeRes = {
@@ -88,12 +88,12 @@ async function main() {
     assert.strictEqual(sentStatus, 200);
 
     // MCP client managers (common, claude_agent_files, claude_code_hooks, command_code)
-    const common = require('../src/mcp_clients/common');
+    const common = require('../dist/src/mcp_clients/common');
     assert.strictEqual(common.validateAgentName('anbu', path.join(homeDir, '.claude', 'agents')), true);
     assert.strictEqual(common.isWildcardGrant('mcp__konoha__*'), true);
     assert.strictEqual(common.isWildcardGrant('mcp__konoha__sannin'), false);
 
-    const claudeFiles = require('../src/mcp_clients/claude_agent_files');
+    const claudeFiles = require('../dist/src/mcp_clients/claude_agent_files');
     const md = claudeFiles.generateClaudeCodeSubagent({
       name: 'genin',
       purpose: 'Explore repo',
@@ -103,10 +103,10 @@ async function main() {
     assert.ok(md.includes('generated_by: konoha'));
     assert.ok(md.includes('mcp__konoha__get_skill'));
 
-    const claudeHooks = require('../src/mcp_clients/claude_code_hooks');
+    const claudeHooks = require('../dist/src/mcp_clients/claude_code_hooks');
     assert.ok(claudeHooks.buildClaudeCodeBashGuardSource().includes('checkCommandGuardrails'));
 
-    const cmdCode = require('../src/mcp_clients/command_code');
+    const cmdCode = require('../dist/src/mcp_clients/command_code');
     const fakeServerPath = path.join(konohaDir, 'server.js');
     fs.writeFileSync(fakeServerPath, '// mock server\n', 'utf8');
     const mcpOk = cmdCode.registerCommandCodeGlobalMcp('python3', fakeServerPath, true, { home: homeDir });
@@ -119,7 +119,7 @@ async function main() {
     console.log('✓ All test_core_ts_batch19 checks passed cleanly!');
   } finally {
     if (srvCtx && srvCtx.server) {
-      await require('../src/bridge/server').stopServer(srvCtx);
+      await require('../dist/src/bridge/server').stopServer(srvCtx);
     }
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;

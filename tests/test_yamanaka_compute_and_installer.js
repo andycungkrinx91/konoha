@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const { detectComputeHardware, resolveStageCompute } = require('../src/mcp/three_asset/compute_selector');
+const { detectComputeHardware, resolveStageCompute } = require('../dist/src/mcp/three_asset/compute_selector');
 const {
   detectSystemEnvironment,
   getBlenderStatus,
@@ -27,9 +27,9 @@ const {
   findInstalledBlenderBinaries,
   parseBlenderVersionBanner,
   resolveLatestBlenderRelease
-} = require('../src/mcp/three_asset/blender_installer');
-const { executeLiveAgenticBlenderSession } = require('../src/mcp/three_asset/blender_refiner');
-const { globalCircuitRegistry } = require('../src/circuit_breaker');
+} = require('../dist/src/mcp/three_asset/blender_installer');
+const { executeLiveAgenticBlenderSession } = require('../dist/src/mcp/three_asset/blender_refiner');
+const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
 
 console.log('Running test_yamanaka_compute_and_installer.js...');
 
@@ -113,7 +113,7 @@ try {
   console.log('  ✓ options.preferredBackend pins a backend per call without changing the default policy.');
 
   // requested_gpu_backend threading: refiner -> buildWorkerConfig -> gpu_backend
-  const { buildWorkerConfig } = require('../src/mcp/three_asset/blender_refiner');
+  const { buildWorkerConfig } = require('../dist/src/mcp/three_asset/blender_refiner');
   const pinnedConfig = buildWorkerConfig({
     baseGlbPath: '/tmp/base.glb',
     intermediateDir: '/tmp/intermediate',
@@ -195,10 +195,10 @@ try {
     const intermediateDir = path.join(stagingDir, 'intermediate');
     fs.mkdirSync(intermediateDir, { recursive: true });
 
-    const { synthesizeQuadrupedCreatureSpec } = require('../src/mcp/three_asset/creature_synthesizer');
-    const { validateSceneSpec } = require('../src/mcp/three_asset/spec_schema');
-    const { buildSceneFromSpec } = require('../src/mcp/three_asset/scene_builder');
-    const { exportScene } = require('../src/mcp/three_asset/exporter');
+    const { synthesizeQuadrupedCreatureSpec } = require('../dist/src/mcp/three_asset/creature_synthesizer');
+    const { validateSceneSpec } = require('../dist/src/mcp/three_asset/spec_schema');
+    const { buildSceneFromSpec } = require('../dist/src/mcp/three_asset/scene_builder');
+    const { exportScene } = require('../dist/src/mcp/three_asset/exporter');
     const foxPrompt = 'nine-tailed fox, orange-red fur with white muzzle and chest, quadruped standing pose, turnaround orthographic views';
     const foxSpec = validateSceneSpec({ ...synthesizeQuadrupedCreatureSpec('KuramaFox', foxPrompt, 24000), __prompt: foxPrompt });
 

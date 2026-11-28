@@ -12,9 +12,9 @@
 const assert = require('assert');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const agentManager = require('../src/agent_manager');
+const agentManager = require('../dist/src/agent_manager');
 
-const cliPath = path.join(__dirname, '..', 'bin', 'cli.js');
+const cliPath = path.join(__dirname, '..', 'dist', 'bin', 'cli.js');
 
 function stripAnsi(str) {
   return str.replace(/\x1B\[[0-?]*[ -/]*[@-~]/g, '');

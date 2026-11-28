@@ -10,10 +10,10 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { buildFromText, buildFromSource } = require('../src/mcp/build_spec');
-const { detectWebsiteAi } = require('../src/workflow/jonin-builder/ai_detector');
-const { inspectRenderedHtml, resolveSystemBrowserCommand } = require('../src/workflow/jonin-builder/live_browser_monitor');
-const { generateAndIndexProjectFrontendSkill } = require('../src/workflow/jonin-builder/project_skill_generator');
+const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
+const { detectWebsiteAi } = require('../dist/src/workflow/jonin-builder/ai_detector');
+const { inspectRenderedHtml, resolveSystemBrowserCommand } = require('../dist/src/workflow/jonin-builder/live_browser_monitor');
+const { generateAndIndexProjectFrontendSkill } = require('../dist/src/workflow/jonin-builder/project_skill_generator');
 
 async function runTests() {
   console.log('Running test_jonin_dynamic_design_and_watermark.js...');

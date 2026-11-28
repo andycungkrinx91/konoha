@@ -106,7 +106,7 @@ function readSchemaVersion(): number | null {
 async function checkDatabaseAndMigrations(context: DoctorContext): Promise<void> {
   if (fileExists(DB_PATH)) {
     const { CURRENT_SCHEMA_VERSION } = require('../../src/db_schema');
-    const appVersion = require('../../package.json').version;
+    const appVersion = require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version;
     let detail = `schema ${CURRENT_SCHEMA_VERSION}, app ${appVersion}`;
     try {
       const actual = readSchemaVersion();

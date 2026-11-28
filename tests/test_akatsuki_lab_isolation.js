@@ -33,13 +33,13 @@ const {
   validateLabPrerequisites,
   executeInLab,
   teardownLab
-} = require('../src/workflow/akatsuki/lab');
+} = require('../dist/src/workflow/akatsuki/lab');
 
 const {
   runRedTeamWorkflow,
   runBlueTeamWorkflow,
   runAkatsukiFinalGate
-} = require('../src/workflow/akatsuki/workflows');
+} = require('../dist/src/workflow/akatsuki/workflows');
 
 let testsPassed = 0;
 

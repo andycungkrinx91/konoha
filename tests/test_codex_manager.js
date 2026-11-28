@@ -6,7 +6,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 
-const codexManager = require('../src/codex_manager');
+const codexManager = require('../dist/src/codex_manager');
 const {
   parseCodexToml,
   updateCodexTomlMcp,

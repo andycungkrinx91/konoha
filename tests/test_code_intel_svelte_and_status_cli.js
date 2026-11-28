@@ -13,14 +13,14 @@ const home = isolateHome();
 fs.mkdirSync(home.konohaDir, { recursive: true });
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const CLI_PATH = path.join(REPO_ROOT, 'bin', 'cli.js');
+const CLI_PATH = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
 
-const db = require('../src/db');
-const capabilities = require('../src/code_intel/capabilities');
-const walker = require('../src/code_intel/walker');
-const parserWasm = require('../src/code_intel/parser_wasm');
-const indexer = require('../src/code_intel/indexer');
-const { startWebServer } = require('../src/web_server');
+const db = require('../dist/src/db');
+const capabilities = require('../dist/src/code_intel/capabilities');
+const walker = require('../dist/src/code_intel/walker');
+const parserWasm = require('../dist/src/code_intel/parser_wasm');
+const indexer = require('../dist/src/code_intel/indexer');
+const { startWebServer } = require('../dist/src/web_server');
 
 function httpRequest(options, body = null) {
   return new Promise((resolve, reject) => {

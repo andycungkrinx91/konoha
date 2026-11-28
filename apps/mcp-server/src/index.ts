@@ -76,9 +76,9 @@ interface StdioMcpModuleLike {
 }
 
 const ENTRYPOINT_BY_MODE: Readonly<Record<McpTransportMode, string>> = Object.freeze({
-  stdio: path.join('src', 'file_tools_mcp.js'),
-  daemon: path.join('src', 'file_tools_mcp.js'),
-  sse: path.join('src', 'web_server.js')
+  stdio: path.join('dist', 'src', 'file_tools_mcp.js'),
+  daemon: path.join('dist', 'src', 'file_tools_mcp.js'),
+  sse: path.join('dist', 'src', 'web_server.js')
 });
 
 export function resolveMcpEntrypoint(

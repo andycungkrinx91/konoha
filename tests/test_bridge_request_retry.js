@@ -27,7 +27,7 @@
 
 const assert = require('assert');
 const http = require('http');
-const requestRetry = require('../src/bridge/request_retry');
+const requestRetry = require('../dist/src/bridge/request_retry');
 
 const {
   MAX_ATTEMPTS,
@@ -466,8 +466,8 @@ async function readBodyVerbatim() {
  * retry supervisor, so a pre-first-byte 503 is retried transparently.
  */
 async function wiringGatewayRetriesBeforeFlush() {
-  const { handleChatCompletions } = require('../src/bridge/gateway');
-  const { bridgeModelsCache } = require('../src/bridge/gateway_router');
+  const { handleChatCompletions } = require('../dist/src/bridge/gateway');
+  const { bridgeModelsCache } = require('../dist/src/bridge/gateway_router');
 
   let dispatches = 0;
   const upstream = await listen((req, res) => {

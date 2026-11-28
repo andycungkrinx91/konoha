@@ -55,10 +55,10 @@ function makeMockRes() {
 }
 
 async function testWebControllersAndAuth() {
-  const { createWebServer } = require('../src/web_server');
-  const { routeRefineForkRequests } = require('../src/web/controllers/model3d_refine_controller');
-  const { handleHitlRoutes } = require('../src/web/controllers/hitl_controller');
-  const auth = require('../src/auth');
+  const { createWebServer } = require('../dist/src/web_server');
+  const { routeRefineForkRequests } = require('../dist/src/web/controllers/model3d_refine_controller');
+  const { handleHitlRoutes } = require('../dist/src/web/controllers/hitl_controller');
+  const auth = require('../dist/src/auth');
 
   // M2/M3: refine controller rejects malformed URI & non-object JSON
   const resBadUri = makeMockRes();
@@ -178,12 +178,12 @@ async function testWebControllersAndAuth() {
 }
 
 async function testBridgeAndTelegram() {
-  const gatewayRouter = require('../src/bridge/gateway_router');
-  const modelsHandler = require('../src/bridge/handlers/models');
-  const gateway = require('../src/bridge/gateway');
-  const tgConfig = require('../src/telegram/config');
-  const tgNotifier = require('../src/telegram/notifier');
-  const tgSessions = require('../src/telegram/session_commands');
+  const gatewayRouter = require('../dist/src/bridge/gateway_router');
+  const modelsHandler = require('../dist/src/bridge/handlers/models');
+  const gateway = require('../dist/src/bridge/gateway');
+  const tgConfig = require('../dist/src/telegram/config');
+  const tgNotifier = require('../dist/src/telegram/notifier');
+  const tgSessions = require('../dist/src/telegram/session_commands');
 
   // M8: pipeWithModelRewrite preserves literal $& / $1 without regex replacement expansion
   const forwardRes = new EventEmitter();
@@ -257,20 +257,20 @@ async function testBridgeAndTelegram() {
 }
 
 async function testDataMcpLangGraphAndLsp() {
-  const { getSavingsReport } = require('../src/db_savings');
-  const chuninKnowledge = require('../src/mcp/chunin_knowledge');
-  const { applyChuninKnowledgeSchema } = require('../src/chunin_knowledge_ddl');
-  const SqliteDriver = require('../src/sqlite_driver');
-  const { todoNode } = require('../src/mcp/langgraph/nodes/todo');
-  const { executeNode } = require('../src/mcp/langgraph/nodes/execute');
-  const { planNode } = require('../src/mcp/langgraph/nodes/plan');
-  const { executeTool } = require('../src/mcp/tool_dispatch');
-  const { getResolvedTaskDir } = require('../src/mcp/workflow_common');
-  const sdlcManager = require('../src/workflow/kage-reviewer/sdlc_manager');
-  const { detectExecutingAgent } = require('../src/queue/worker');
-  const { LspManager } = require('../src/code_intel/lsp_manager');
-  const toolsSavings = require('../src/tools_savings_logger');
-  const modelRouter = require('../src/mcp/three_asset/model_router');
+  const { getSavingsReport } = require('../dist/src/db_savings');
+  const chuninKnowledge = require('../dist/src/mcp/chunin_knowledge');
+  const { applyChuninKnowledgeSchema } = require('../dist/src/chunin_knowledge_ddl');
+  const SqliteDriver = require('../dist/src/sqlite_driver');
+  const { todoNode } = require('../dist/src/mcp/langgraph/nodes/todo');
+  const { executeNode } = require('../dist/src/mcp/langgraph/nodes/execute');
+  const { planNode } = require('../dist/src/mcp/langgraph/nodes/plan');
+  const { executeTool } = require('../dist/src/mcp/tool_dispatch');
+  const { getResolvedTaskDir } = require('../dist/src/mcp/workflow_common');
+  const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
+  const { detectExecutingAgent } = require('../dist/src/queue/worker');
+  const { LspManager } = require('../dist/src/code_intel/lsp_manager');
+  const toolsSavings = require('../dist/src/tools_savings_logger');
+  const modelRouter = require('../dist/src/mcp/three_asset/model_router');
 
   // M17: db_savings handles fresh empty readonly DB and :memory:
   const emptyDbPath = path.join(os.tmpdir(), `konoha-empty-savings-${Date.now()}.db`);
@@ -289,14 +289,14 @@ async function testDataMcpLangGraphAndLsp() {
   // M17: agent_stats --prune requires agent argument and exits 1 when missing
   const pruneMissing = require('child_process').spawnSync(
     process.execPath,
-    [path.join(__dirname, '..', 'src', 'agent_stats.js'), '--prune'],
+    [path.join(__dirname, '..', 'dist', 'src', 'agent_stats.js'), '--prune'],
     { encoding: 'utf8' }
   );
   assert.strictEqual(pruneMissing.status, 1);
   ok('M17 agent_stats --prune without agent exits non-zero instead of wiping (direct)');
 
   // M15: tools_savings_logger does not pull skills table baseline for token_efficient_grep and honors explicit baseline
-  const baselineDb = require('../src/db').getDb();
+  const baselineDb = require('../dist/src/db').getDb();
   try {
     baselineDb.prepare("INSERT OR REPLACE INTO skills (name, skill_name, type, tags, content, byte_size, line_count) VALUES ('go-test', 'go-test', 'skill', 'go', 'body', 98765, 10)").run();
   } finally {
@@ -304,11 +304,11 @@ async function testDataMcpLangGraphAndLsp() {
   }
   const missingFile = path.join(os.tmpdir(), `nonexistent-${Date.now()}.ts`);
   const loggedGrep = toolsSavings.log('token_efficient_grep', JSON.stringify({ query: 'go-test', path: missingFile }), 100, { client: 'codex' });
-  const grepRow = require('../src/db').getDb().prepare('SELECT total_library_bytes FROM tool_calls WHERE id = ?').get(loggedGrep.lastInsertRowid);
+  const grepRow = require('../dist/src/db').getDb().prepare('SELECT total_library_bytes FROM tool_calls WHERE id = ?').get(loggedGrep.lastInsertRowid);
   assert.strictEqual(grepRow.total_library_bytes, 100);
 
   const explicitLogged = toolsSavings.log('find_skill', 'kw', 50, { client: 'codex' }, 5000);
-  const explicitRow = require('../src/db').getDb().prepare('SELECT total_library_bytes FROM tool_calls WHERE id = ?').get(explicitLogged.lastInsertRowid);
+  const explicitRow = require('../dist/src/db').getDb().prepare('SELECT total_library_bytes FROM tool_calls WHERE id = ?').get(explicitLogged.lastInsertRowid);
   assert.strictEqual(explicitRow.total_library_bytes, 5000);
   ok('M15 tools_savings_logger isolates file grep baseline and honors explicit baselineBytes');
 
@@ -410,15 +410,15 @@ async function testDataMcpLangGraphAndLsp() {
 }
 
 async function testCliInstallersAndHarnesses() {
-  const platformUtils = require('../src/platform_utils');
-  const { repairInstalledServiceIfStale, detectStaleServiceUnitReason, buildSystemdServiceUnit } = require('../bin/lib/ui_service');
-  const { isConfirmedSelf } = require('../src/hook-base');
-  const claudeHooks = require('../src/mcp_clients/claude_code_hooks');
-  const { removeAntigravityAgents } = require('../src/antigravity_agents');
-  const { adaptInstructionsForClaudeCode } = require('../src/mcp_clients/claude_agent_files');
-  const { createActivitySseWatcher } = require('../src/web/activity_sse_watcher');
-  const { getLiveActivitySnapshot } = require('../src/web/controllers/activity_controller');
-  const { cmdQueue } = require('../bin/commands/queue');
+  const platformUtils = require('../dist/src/platform_utils');
+  const { repairInstalledServiceIfStale, detectStaleServiceUnitReason, buildSystemdServiceUnit } = require('../dist/bin/lib/ui_service');
+  const { isConfirmedSelf } = require('../dist/src/hook-base');
+  const claudeHooks = require('../dist/src/mcp_clients/claude_code_hooks');
+  const { removeAntigravityAgents } = require('../dist/src/antigravity_agents');
+  const { adaptInstructionsForClaudeCode } = require('../dist/src/mcp_clients/claude_agent_files');
+  const { createActivitySseWatcher } = require('../dist/src/web/activity_sse_watcher');
+  const { getLiveActivitySnapshot } = require('../dist/src/web/controllers/activity_controller');
+  const { cmdQueue } = require('../dist/bin/commands/queue');
 
   // M26: dangling symlink removal + systemd quoted ExecStart + Windows subagent path check
   const linkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-sym-'));
@@ -476,7 +476,7 @@ async function testCliInstallersAndHarnesses() {
   // L1/L2/M27: activity watcher create/stop, activity_controller zero dangling edges for unrepresented agent, cmdQueue error exitCode
   const watcher = createActivitySseWatcher({ sseClients: new Set(), broadcastEvent: () => {} }, 600);
   watcher.stop();
-  const actDb = require('../src/db').getDb();
+  const actDb = require('../dist/src/db').getDb();
   try {
     actDb.prepare("INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES ('mcp_test', 'q', 10, 10, 0, 0, 'ghost_agent_l2', 'codex')").run();
   } finally {

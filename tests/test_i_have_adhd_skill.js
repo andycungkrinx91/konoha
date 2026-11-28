@@ -124,7 +124,7 @@ async function run() {
   console.log('✓ agents.yaml maps i-have-adhd to exactly genin, jonin, anbu, tokubetsu-jonin, chunin, akatsuki');
 
   // Lightweight templates map i-have-adhd to the target agents, never kage
-  const { loadAgents } = require('../src/agent_manager');
+  const { loadAgents } = require('../dist/src/agent_manager');
   const loadedAgents = loadAgents();
   for (const agent of loadedAgents) {
     if (expectedAgents.includes(agent.name)) {

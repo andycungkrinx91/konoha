@@ -32,7 +32,7 @@ process.env.USERPROFILE = tmpRoot;
 process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'trace.db');
 
-const db = require('../src/db');
+const db = require('../dist/src/db');
 const conn = db.getConnection();
 db.setupSchema(conn);
 

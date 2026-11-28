@@ -16,9 +16,9 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const personaMemory = require('../src/persona_memory');
-const db = require('../src/db');
-const { startWebServer } = require('../src/web_server');
+const personaMemory = require('../dist/src/persona_memory');
+const db = require('../dist/src/db');
+const { startWebServer } = require('../dist/src/web_server');
 
 function makeRequest(options, postData = null) {
   return new Promise((resolve, reject) => {

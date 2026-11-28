@@ -27,16 +27,16 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'konoha.db');
 process.env.KONOHA_SEMANTIC_SEARCH = '0';
 
-const db = require('../src/db');
-const router = require('../src/file_tools_router');
-const store = require('../src/code_intel/store');
-const queryEngine = require('../src/code_intel/query');
-const tools = require('../src/code_intel/tools');
-const { retrieveUnifiedContextAsync } = require('../src/code_intel/genin_retrieval');
-const { runMcpAgentAsync } = require('../src/mcp/memory_subagent_runner');
-const { buildDelegationEnvelopeAsync } = require('../src/mcp/sannin_router');
-const { defaultManager: lspManager } = require('../src/code_intel/lsp_manager');
-const { getLabDbPath } = require('../src/workflow/akatsuki/lab_db');
+const db = require('../dist/src/db');
+const router = require('../dist/src/file_tools_router');
+const store = require('../dist/src/code_intel/store');
+const queryEngine = require('../dist/src/code_intel/query');
+const tools = require('../dist/src/code_intel/tools');
+const { retrieveUnifiedContextAsync } = require('../dist/src/code_intel/genin_retrieval');
+const { runMcpAgentAsync } = require('../dist/src/mcp/memory_subagent_runner');
+const { buildDelegationEnvelopeAsync } = require('../dist/src/mcp/sannin_router');
+const { defaultManager: lspManager } = require('../dist/src/code_intel/lsp_manager');
+const { getLabDbPath } = require('../dist/src/workflow/akatsuki/lab_db');
 
 function writeRepo(root, files) {
   for (const [rel, body] of Object.entries(files)) {

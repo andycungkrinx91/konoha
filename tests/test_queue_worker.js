@@ -14,13 +14,13 @@ const testDbDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-worker-test-'));
 const testDbPath = path.join(testDbDir, 'konoha.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 
-const dbModule = require('../src/db');
+const dbModule = require('../dist/src/db');
 const conn = dbModule.getConnection(testDbPath);
 dbModule.setupSchema(conn);
 
-const inboxModule = require('../src/queue/inbox');
-const workerModule = require('../src/queue/worker');
-const notifierModule = require('../src/telegram/notifier');
+const inboxModule = require('../dist/src/queue/inbox');
+const workerModule = require('../dist/src/queue/worker');
+const notifierModule = require('../dist/src/telegram/notifier');
 
 async function run() {
   console.log('Running test_queue_worker.js...');

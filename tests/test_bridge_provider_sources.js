@@ -14,7 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { findCredentialLeaks } = require('../src/provider_sources');
+const { findCredentialLeaks } = require('../dist/src/provider_sources');
 
 async function listen(handler) {
   const server = http.createServer(handler);
@@ -35,7 +35,7 @@ async function testSourcesAgainstFakeRouter() {
   });
 
   try {
-    const nineRouter = require('../src/nine_router');
+    const nineRouter = require('../dist/src/nine_router');
     const models = await nineRouter.discover9RouterModels({ port: fake.port });
     assert.strictEqual(models.length, 2);
     assert.ok(models.every((m) => m.id.startsWith('9router-')), 'discovered ids are 9router-prefixed');
@@ -48,7 +48,7 @@ async function testSourcesAgainstFakeRouter() {
 }
 
 async function testDiscoverBridgeSourcesShape() {
-  const nineRouter = require('../src/nine_router');
+  const nineRouter = require('../dist/src/nine_router');
   assert.ok(Array.isArray(nineRouter.COMPATIBLE_SOURCES));
   assert.ok(nineRouter.COMPATIBLE_SOURCES.every((s) => s.provider === 'openai-compatible'));
 

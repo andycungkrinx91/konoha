@@ -15,10 +15,10 @@ const sandboxDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_test_bridge_str
 const testDbPath = path.join(sandboxDir, 'skills.db');
 
 process.env.KONOHA_DB_PATH = testDbPath;
-const db = require('../src/db');
+const db = require('../dist/src/db');
 db.DB_PATH = testDbPath;
 
-const dbBridges = require('../src/db_bridges');
+const dbBridges = require('../dist/src/db_bridges');
 
 test('bridge stream usage persists true/false/null round-trips', async (t) => {
   t.after(() => {

@@ -4,11 +4,11 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
-const Database = require('../src/sqlite_driver');
+const Database = require('../dist/src/sqlite_driver');
 
-const { isPathVisible, setWorkspaceRoot } = require('../src/mcp/runtime_state');
-const { isSafeExternalSkillFile, classifySkillSourceProvenance } = require('../src/migrate_helpers');
-const { migrateSkill } = require('../src/migrate');
+const { isPathVisible, setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
+const { isSafeExternalSkillFile, classifySkillSourceProvenance } = require('../dist/src/migrate_helpers');
+const { migrateSkill } = require('../dist/src/migrate');
 
 function createTestDb(dbPath) {
   const conn = new Database(dbPath);
