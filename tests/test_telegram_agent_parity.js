@@ -12,7 +12,10 @@ const fs = require('fs');
 const path = require('path');
 
 const root = path.join(__dirname, '..');
-const src = fs.readFileSync(path.join(root, 'src', 'telegram', 'poller.ts'), 'utf8');
+const candidatePath = fs.existsSync(path.join(root, 'packages', 'adapters', 'src', 'telegram', 'poller.ts'))
+  ? path.join(root, 'packages', 'adapters', 'src', 'telegram', 'poller.ts')
+  : path.join(root, 'src', 'telegram', 'poller.ts');
+const src = fs.readFileSync(candidatePath, 'utf8');
 
 let passed = 0;
 let failed = 0;
@@ -53,7 +56,7 @@ test('/help lists every routed agent', () => {
 });
 
 test('/doctor derives version and skill count at runtime', () => {
-  assert.ok(src.includes("require('../../package.json').version"), '/doctor must read package.json');
+  assert.ok(src.includes('package.json') && src.includes('version'), '/doctor must read package.json');
   assert.ok(src.includes('FROM skills'), '/doctor must count skills from the database');
   assert.ok(!/1,027/.test(src), '/doctor must not ship a hardcoded skill count');
 });

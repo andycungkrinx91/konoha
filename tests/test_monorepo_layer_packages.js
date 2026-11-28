@@ -16,6 +16,7 @@ const path = require('node:path');
 const { buildPhase4b2DomainSpecs } = require('./helpers/phase4b2_domain_specs');
 const { buildPhase4b3KernelSpecs } = require('./helpers/phase4b3_kernel_specs');
 const { buildPhase4b4DomainSpecs } = require('./helpers/phase4b4_domain_specs');
+const { buildPhase5AdaptersSpecs } = require('./helpers/phase5_adapters_specs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -355,6 +356,7 @@ function checkPhysicalExtractionReexports() {
   const PRIMITIVES_DIST = path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js');
   const KERNEL_DIST = path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js');
   const DOMAIN_DIST = path.join(ROOT, 'packages', 'domain', 'dist', 'index.js');
+  const ADAPTERS_DIST = path.join(ROOT, 'packages', 'adapters', 'dist', 'index.js');
   const primSpec = (srcRel, expectedKeys) => ({ srcRel, pkgName: '@konoha/primitives', pkgDist: PRIMITIVES_DIST, expectedKeys });
   const kernelSpec = (srcRel, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/kernel', pkgDist: KERNEL_DIST, expectedKeys, ...extra });
   const domainSpec = (srcRel, nsKey, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/domain', pkgDist: DOMAIN_DIST, pkgSelect: (pkg) => pkg[nsKey], expectedKeys, ...extra });
@@ -467,7 +469,8 @@ function checkPhysicalExtractionReexports() {
     domainSpec('code_intel/walker', 'codeIntelWalker', ['walk', 'walkAsync']),
     ...buildPhase4b2DomainSpecs(DOMAIN_DIST),
     ...buildPhase4b3KernelSpecs(KERNEL_DIST),
-    ...buildPhase4b4DomainSpecs(DOMAIN_DIST)
+    ...buildPhase4b4DomainSpecs(DOMAIN_DIST),
+    ...buildPhase5AdaptersSpecs(ADAPTERS_DIST)
   ];
 
   const disallowedImplPatterns = [

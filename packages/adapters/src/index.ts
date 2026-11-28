@@ -206,3 +206,5 @@ export function loadTelegramAdapter(repoRoot?: string): TelegramAdapterFacade {
 export function loadMcpClientsAdapter(repoRoot?: string): McpClientsAdapterFacade {
   return loadAdapter('mcp_clients', repoRoot);
 }
+
+export * as telegram from './telegram/index.js';
