@@ -88,7 +88,7 @@ try {
   console.log('  ✓ bin/lib/extension.js VSIX installer removal verified.');
 
   // Test agent_contract.ts invariants
-  const contractSource = fs.readFileSync(path.join(__dirname, '..', 'src', 'agent_contract.ts'), 'utf8');
+  const contractSource = fs.readFileSync(path.join(__dirname, '..', 'packages', 'domain', 'src', 'agent_contract.ts'), 'utf8');
   assert.match(contractSource, /Konoha-Bridge extension scoping invariant/, 'agent contract must include Konoha-Bridge extension scoping invariant');
   assert.match(contractSource, /is exclusively for Antigravity IDE/, 'agent contract must state extension is exclusively for Antigravity IDE');
   console.log('  ✓ agent_contract.js Konoha-Bridge scoping invariant verified.');

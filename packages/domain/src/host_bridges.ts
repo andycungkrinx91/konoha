@@ -165,7 +165,7 @@ export function loadVectorChunker(): VectorChunkerHost {
 }
 
 export function loadPersonaMemory(): PersonaMemoryHost {
-  return requireHostModule<PersonaMemoryHost>('persona_memory');
+  return require('./persona_memory.js') as PersonaMemoryHost;
 }
 
 export function loadFileToolsRouterPaths(): FileToolsRouterPathsHost {
@@ -189,7 +189,7 @@ export function loadWebhookManagerOptional(): WebhookManagerHost | null {
 }
 
 export function loadSkillAuthorization(): SkillAuthorizationHost {
-  return requireHostModule<SkillAuthorizationHost>('skill_authorization');
+  return require('./skill_authorization.js') as SkillAuthorizationHost;
 }
 
 export function loadContextBudget(): ContextBudgetHost {
@@ -201,15 +201,15 @@ export function loadNetworkGuard(): NetworkGuardHost {
 }
 
 export function loadProjectSkillIndexer(): ProjectSkillIndexerHost {
-  return requireHostModule<ProjectSkillIndexerHost>('project_skill_indexer');
+  return require('./project_skill_indexer.js') as ProjectSkillIndexerHost;
 }
 
 export function loadPersonaMemoryProjects(): PersonaMemoryProjectsHost {
-  return requireHostModule<PersonaMemoryProjectsHost>('persona_memory_projects');
+  return require('./persona_memory_projects.js') as PersonaMemoryProjectsHost;
 }
 
 export function loadMigrateHost(): MigrateHost {
-  return requireHostModule<MigrateHost>('migrate');
+  return require('./migrate.js') as MigrateHost;
 }
 
 export function loadDeployUtils(): DeployUtilsHost {
@@ -228,8 +228,13 @@ export function loadHookBaseOptional(): HookBaseHost | null {
   return loadOptionalHostModule<HookBaseHost>('hook-base');
 }
 
-export function loadBinPathsOptional(): { PROJECT_ROOT?: string | null } | null {
-  return loadOptionalHostModule<{ PROJECT_ROOT?: string | null }>('bin/lib/paths');
+export interface BinPathsHost {
+  PROJECT_ROOT?: string | null;
+  DEFAULT_SKILLS_DIRS?: string[];
+}
+
+export function loadBinPathsOptional(): BinPathsHost | null {
+  return loadOptionalHostModule<BinPathsHost>('bin/lib/paths');
 }
 
 export interface WtsLanguage {

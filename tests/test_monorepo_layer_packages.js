@@ -15,6 +15,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { buildPhase4b2DomainSpecs } = require('./helpers/phase4b2_domain_specs');
 const { buildPhase4b3KernelSpecs } = require('./helpers/phase4b3_kernel_specs');
+const { buildPhase4b4DomainSpecs } = require('./helpers/phase4b4_domain_specs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -465,7 +466,8 @@ function checkPhysicalExtractionReexports() {
     domainSpec('code_intel/vector_cache', 'codeIntelVectorCache', ['VECTOR_SCAN_PAGE_SIZE', 'VECTOR_SLAB_MAX_BYTES', 'VECTOR_SLAB_MAX_CHUNKS_PER_ROOT', 'VECTOR_SLAB_MAX_ROOTS', '_vectorSlabs', 'getVectorSlab', 'invalidateVectorSlab', 'searchVectorCandidates']),
     domainSpec('code_intel/walker', 'codeIntelWalker', ['walk', 'walkAsync']),
     ...buildPhase4b2DomainSpecs(DOMAIN_DIST),
-    ...buildPhase4b3KernelSpecs(KERNEL_DIST)
+    ...buildPhase4b3KernelSpecs(KERNEL_DIST),
+    ...buildPhase4b4DomainSpecs(DOMAIN_DIST)
   ];
 
   const disallowedImplPatterns = [
@@ -649,6 +651,11 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(require(path.join(ROOT, 'src', 'vector_chunker')).reciprocalRankFusion([['a', 'b']])[0][0], 'a');
   assert.strictEqual(require(path.join(ROOT, 'src', 'db_bridges')), kernel.dbBridges);
   assert.strictEqual(require(path.join(ROOT, 'src', 'webhook_manager')), kernel.webhookManager);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'persona_memory')), domain.personaMemory);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'canonical_skills')).isCanonicalSkill('konoha'), true);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'langgraph_checkpointer')).KonohaCheckpointSaver, domain.langgraphCheckpointer.KonohaCheckpointSaver);
+  assert.strictEqual(require(path.join(ROOT, 'src', 'migrate')).normalizeLegacySkillNames, domain.migrate.normalizeLegacySkillNames);
 
   const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);

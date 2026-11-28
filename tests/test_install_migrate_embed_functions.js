@@ -30,7 +30,7 @@ const PURE_MIGRATE_PATHS = [
   'bin/commands/migrate.js',
   'bin/commands/init_migration.js',
   'bin/lib/install_lifecycle.js',
-  'src/migrate.ts',
+  'packages/domain/src/migrate.ts',
   'src/web/controllers/skills_controller.ts'
 ];
 

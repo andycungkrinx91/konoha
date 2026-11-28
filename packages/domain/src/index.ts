@@ -239,6 +239,8 @@ export {
   workflowDocEngine
 };
 
+export * from './domain_modules.js';
+
 export const DOMAIN_LAYER = 'domain' as const;
 export const DOMAIN_ALLOWED_LAYER_DEPS = ['contracts', 'primitives', 'kernel'] as const;
 

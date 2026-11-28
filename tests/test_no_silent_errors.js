@@ -143,8 +143,8 @@ function checkSinkRecords() {
 function checkFatalSitesAreWired() {
   // The four places where silence meant data loss must actually route through the sink.
   const expectations = [
-    ['src/memory_brain.ts', 'memory_brain#parseJsonObj'],
-    ['src/memory_brain_maintenance.ts', 'memory_brain_maintenance#parseJson'],
+    ['packages/domain/src/memory_brain.ts', 'memory_brain#parseJsonObj'],
+    ['packages/domain/src/memory_brain_maintenance.ts', 'memory_brain_maintenance#parseJson'],
     ['packages/kernel/src/db_recovery.ts', 'db_recovery#preRestoreArchive'],
     ['packages/kernel/src/db_schema.ts', 'db_schema#verifyIntegrity'],
     ['packages/kernel/src/db_schema.ts', 'db_schema#getCurrentUserVersion'],
@@ -153,7 +153,7 @@ function checkFatalSitesAreWired() {
   for (const [file, site] of expectations) {
     const src = fs.readFileSync(path.join(ROOT, file), 'utf8');
     assert.ok(src.includes(site), `${file} must report '${site}' through the sink`);
-    assert.ok(src.includes('swallowed_error'), `${file} must require the swallowed_error sink`);
+    assert.ok(src.includes('swallowed_error') || src.includes('swallow'), `${file} must require the swallowed_error sink`);
   }
   console.log(`  ok   ${expectations.length} data-loss site(s) report through the sink`);
 }

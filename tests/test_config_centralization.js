@@ -189,7 +189,7 @@ function check() {
     ['bin/commands/bridge.js', /(?<!\d)1313(?!\d)/, '1313'],
     ['src/rtk_installer.ts', /['"`]https:\/\/github\.com\/rtk-ai/, 'rtk install repo'],
     ['src/rtk_installer.ts', /['"`]https:\/\/raw\.githubusercontent\.com\/rtk-ai/, 'rtk install script'],
-    ['src/cyber_pack.ts', /['"`]https:\/\/github\.com\/andycungkrinx91/, 'release base URL'],
+    ['packages/domain/src/cyber_pack.ts', /['"`]https:\/\/github\.com\/andycungkrinx91/, 'release base URL'],
     ['bin/commands/upgrade.js', /['"`]https:\/\/api\.github\.com/, 'github API URL'],
     ['src/skill_manager.ts', /`https:\/\/github\.com\//, 'github repo URL'],
     ['src/web/controllers/skills_controller.ts', /`https:\/\/github\.com\//, 'github repo URL'],

@@ -540,8 +540,8 @@ console.log('(d) prohibited-action contract is intact, not weakened');
 
 test('contract block SHA-256 is stable and present everywhere it must be', () => {
   assert.ok(BASELINE_SHA && BASELINE_SHA.length === 64, 'could not extract prohibited-action block');
-  const src = fs.readFileSync(path.join(REPO, 'src', 'agent_contract.ts'), 'utf8');
-  assertProhibitedBlockIntact('src/agent_contract.ts', src.replace(/\\`/g, '`'));
+  const src = fs.readFileSync(path.join(REPO, 'packages', 'domain', 'src', 'agent_contract.ts'), 'utf8');
+  assertProhibitedBlockIntact('packages/domain/src/agent_contract.ts', src.replace(/\\`/g, '`'));
   assertProhibitedBlockIntact('full agent contract', agentContract.buildAgentContract({ client: 'claude' }));
   for (const client of ['claude', 'commandcode', 'codex', 'opencode', 'antigravity']) {
     assertProhibitedBlockIntact(`${client} subagent contract`, agentContract.buildSubagentContract(client));
@@ -592,7 +592,7 @@ test('helper throws instead of emitting a wildcard', () => {
 });
 
 test('the old hardcoded list is gone from src/', () => {
-  for (const file of ['src/mcp_clients/claude_code.ts', 'src/agent_contract.ts',
+  for (const file of ['src/mcp_clients/claude_code.ts', 'packages/domain/src/agent_contract.ts',
     'src/mcp_clients/command_code.ts', 'src/opencode_manager.ts', 'src/codex_manager.ts']) {
     const src = fs.readFileSync(path.join(REPO, file), 'utf8');
     assert.ok(!/'\s{2}- mcp__konoha__\*'/.test(src), `${file} still hardcodes mcp__konoha__*`);
