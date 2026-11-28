@@ -37,6 +37,7 @@ async function run() {
   console.log('✓ Sannin canonical 8-phase pipeline verification passed');
 
   // Verify orchestrator code and templates
+  const appServerTsPath = path.join(rootDir, 'apps', 'mcp-server', 'src', 'server.ts');
   const serverJsPath = path.join(rootDir, 'src', 'server.js');
   const serverTsPath = path.join(rootDir, 'src', 'server.ts');
   const konohaSkillPath = path.join(rootDir, 'src', 'templates', 'skills', 'konoha', 'SKILL.md');
@@ -44,7 +45,10 @@ async function run() {
   assert.ok(fs.existsSync(serverJsPath), 'server.js must exist');
   assert.ok(fs.existsSync(konohaSkillPath), 'konoha/SKILL.md must exist');
 
-  const serverContent = fs.readFileSync(fs.existsSync(serverTsPath) ? serverTsPath : serverJsPath, 'utf-8');
+  const resolvedServerPath = fs.existsSync(appServerTsPath)
+    ? appServerTsPath
+    : (fs.existsSync(serverTsPath) ? serverTsPath : serverJsPath);
+  const serverContent = fs.readFileSync(resolvedServerPath, 'utf-8');
   const skillContent = fs.readFileSync(konohaSkillPath, 'utf-8');
 
   assert.ok(serverContent.includes('Deep Research'));

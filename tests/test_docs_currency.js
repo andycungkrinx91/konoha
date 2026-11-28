@@ -153,7 +153,8 @@ const REMOVED_ALIASES = new Set(['find_skills', 'build_with_image_design']);
 async function run() {
   console.log('Running test_docs_currency tests...');
 
-  const serverJsPath = path.join(SRC_DIR, 'server.ts');
+  const appServerPath = path.join(ROOT_DIR, 'apps', 'mcp-server', 'src', 'server.ts');
+  const serverJsPath = fs.existsSync(appServerPath) ? appServerPath : path.join(SRC_DIR, 'server.ts');
 
   const manifestTools = parseToolsList();
   const dispatchable = collectDispatchableToolNames();

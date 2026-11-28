@@ -89,11 +89,13 @@ const cliSource = fs.readFileSync(path.join(root, 'bin', 'cli.js'), 'utf8') +
 assert.doesNotMatch(cliSource, /autoInstallKonohaBridgeExtension/);
 assert.doesNotMatch(cliSource, /andycungkrinx91\.konoha-bridge/);
 
+const mcpBridgesAppPath = path.join(root, 'apps', 'mcp-server', 'src', 'file_tools_mcp_bridges.ts');
+const mcpAppFallbackPath = path.join(root, 'apps', 'mcp-server', 'src', 'file_tools_mcp.ts');
 const mcpBridgesPath = path.join(root, 'src', 'file_tools_mcp_bridges.ts');
 const mcpFallbackPath = path.join(root, 'src', 'file_tools_mcp.ts');
-const mcpSource = fs.existsSync(mcpBridgesPath)
-  ? fs.readFileSync(mcpBridgesPath, 'utf8')
-  : fs.readFileSync(fs.existsSync(mcpFallbackPath) ? mcpFallbackPath : path.join(root, 'src', 'file_tools_mcp.js'), 'utf8');
+const mcpSourcePath = [mcpBridgesAppPath, mcpAppFallbackPath, mcpBridgesPath, mcpFallbackPath]
+  .find((candidate) => fs.existsSync(candidate)) || path.join(root, 'src', 'file_tools_mcp.js');
+const mcpSource = fs.readFileSync(mcpSourcePath, 'utf8');
 assert.match(mcpSource, /provider !== 'antigravity-extension'/);
 assert.match(mcpSource, /provider === 'antigravity-extension'/);
 

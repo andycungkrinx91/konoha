@@ -95,6 +95,7 @@ function testDynamicVersionWithoutLegacyFallbacks() {
   const versionFiles = [
     'bin/commands/version.ts',
     'bin/lib/format.ts',
+    'apps/mcp-server/src/file_tools_mcp.ts',
     'src/file_tools_mcp.ts',
     'src/mcp/protocol.ts',
     'src/web/controllers/csrf_health.ts'

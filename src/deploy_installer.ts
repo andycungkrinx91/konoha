@@ -261,6 +261,12 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
     const sub = pkg === 'contracts' ? 'src' : 'dist';
     synced += copyRecursiveIfDifferent(path.join(pkgSrc, sub), path.join(pkgDest, sub));
   }
+  const mcpAppSrc = path.join(rootDir, 'apps', 'mcp-server');
+  const mcpAppDest = path.join(destDir, 'apps', 'mcp-server');
+  if (fileExists(path.join(mcpAppSrc, 'package.json'))) {
+    if (copyIfDifferent(path.join(mcpAppSrc, 'package.json'), path.join(mcpAppDest, 'package.json'))) synced++;
+    synced += copyRecursiveIfDifferent(path.join(mcpAppSrc, 'dist'), path.join(mcpAppDest, 'dist'));
+  }
   const subdirs = listRuntimeSubdirectories(srcDir).map((name) => ({
     src: name,
     // The Python file tools keep their own destination; every other

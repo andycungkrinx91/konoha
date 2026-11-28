@@ -134,6 +134,8 @@ check('every relative require in the MCP runtime modules resolves', () => {
 
 function readImplementationSource(relJs) {
   const relTs = relJs.replace(/\.js$/, '.ts');
+  const appMcpTsPath = path.join(ROOT, 'apps', 'mcp-server', 'src', relTs);
+  if (fs.existsSync(appMcpTsPath)) return fs.readFileSync(appMcpTsPath, 'utf8');
   const tsPath = path.join(SRC, relTs);
   return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(SRC, relJs), 'utf8');
 }

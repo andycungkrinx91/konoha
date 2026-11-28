@@ -61,7 +61,7 @@ async function main() {
   const cliSrc = read('bin/cli.js');
   const initSrc = read('bin/commands/init.js');
   const upgradeSrc = read('bin/commands/upgrade.js');
-  const serverSrc = read('src/server.ts');
+  const serverSrc = read('apps/mcp-server/src/server.ts') + '\n' + read('src/server.ts');
   const lifecycleSrc = read('bin/lib/runtime_lifecycle.js');
   const installSrc = read('bin/lib/install_lifecycle.js');
 

@@ -1,13 +1,35 @@
 /**
  * @konoha/mcp-server — ADR-0001 MCP stdio and HTTP/SSE composition root.
  *
- * Layer: apps — composes the MCP stdio JSON-RPC runner (src/file_tools_mcp.js)
- * and the native HTTP/SSE server (src/web_server.js).
+ * Layer: apps — composes the MCP stdio JSON-RPC runner (file_tools_mcp.js),
+ * launcher, bridge daemon manager, legacy server barrel, and HTTP/SSE web server.
  */
 
 import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { resolveMcpServerRepoRoot } from './host_loader.js';
+
+const fileToolsLauncher = require('./file_tools_launcher.js') as typeof import('./file_tools_launcher.js');
+const fileToolsMcpBridges = require('./file_tools_mcp_bridges.js') as typeof import('./file_tools_mcp_bridges.js');
+const fileToolsMcp = require('./file_tools_mcp.js') as typeof import('./file_tools_mcp.js');
+const server = require('./server.js') as typeof import('./server.js');
+
+export {
+  fileToolsLauncher,
+  fileToolsMcpBridges,
+  fileToolsMcp,
+  server
+};
+export { resolveMcpServerRepoRoot as resolveMcpRepoRoot } from './host_loader.js';
+
+export type {
+  BridgeRecord,
+  McpBridgeOutputChannel,
+  McpBridgeContext,
+  McpActiveBridgeEntry,
+  DaemonHandles
+} from './file_tools_mcp_bridges.js';
 
 export const MCP_SERVER_APP_LAYER = 'apps' as const;
 export const MCP_SERVER_APP_NAME = '@konoha/mcp-server' as const;
@@ -59,24 +81,6 @@ const ENTRYPOINT_BY_MODE: Readonly<Record<McpTransportMode, string>> = Object.fr
   sse: path.join('src', 'web_server.js')
 });
 
-/** Resolve the Konoha repository root containing package.json, pnpm-workspace.yaml, and src/. */
-export function resolveMcpRepoRoot(startDir: string = __dirname): string {
-  let cursor = path.resolve(startDir);
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (
-      fs.existsSync(path.join(cursor, 'package.json')) &&
-      fs.existsSync(path.join(cursor, 'pnpm-workspace.yaml')) &&
-      fs.existsSync(path.join(cursor, 'src'))
-    ) {
-      return cursor;
-    }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
-  }
-  return path.resolve(startDir, '..', '..', '..');
-}
-
 export function resolveMcpEntrypoint(
   mode: McpTransportMode = 'stdio',
   repoRoot?: string
@@ -85,7 +89,7 @@ export function resolveMcpEntrypoint(
   if (!relPath) {
     throw new Error(`Unsupported MCP transport mode: ${String(mode)}`);
   }
-  const root = repoRoot ? path.resolve(repoRoot) : resolveMcpRepoRoot();
+  const root = repoRoot ? path.resolve(repoRoot) : resolveMcpServerRepoRoot();
   const entrypoint = path.join(root, relPath);
   if (!fs.existsSync(entrypoint)) {
     throw new Error(`MCP entrypoint for mode "${mode}" not found at ${entrypoint}`);
@@ -139,8 +143,16 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
   }
 
   if (mode !== 'sse' && options.inProcess === true) {
-    const stdioMod = require(entrypoint) as StdioMcpModuleLike;
-    stdioMod.main();
+    if (mode === 'daemon') {
+      process.env.KONOHA_DAEMON = 'true';
+    }
+    const defaultRoot = resolveMcpServerRepoRoot();
+    if (!options.repoRoot || path.resolve(options.repoRoot) === defaultRoot) {
+      fileToolsMcp.main();
+    } else {
+      const stdioMod = require(entrypoint) as StdioMcpModuleLike;
+      stdioMod.main();
+    }
     return {
       mode,
       entrypoint,
@@ -149,7 +161,7 @@ export async function startMcpServer(options: StartMcpServerOptions = {}): Promi
     };
   }
 
-  const root = options.repoRoot ? path.resolve(options.repoRoot) : resolveMcpRepoRoot();
+  const root = options.repoRoot ? path.resolve(options.repoRoot) : resolveMcpServerRepoRoot();
   const env: NodeJS.ProcessEnv = {
     ...(options.env || process.env),
     ...(mode === 'daemon' ? { KONOHA_DAEMON: 'true' } : {}),

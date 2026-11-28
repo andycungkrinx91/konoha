@@ -33,9 +33,11 @@ if (fs.existsSync(protocolPath)) {
 }
 
 // File tools MCP protocol SERVER_VERSION
-const fileToolsMcpPath = fs.existsSync(path.join(ROOT, 'src', 'file_tools_mcp.ts'))
-  ? path.join(ROOT, 'src', 'file_tools_mcp.ts')
-  : path.join(ROOT, 'src', 'file_tools_mcp.js');
+const fileToolsMcpPath = fs.existsSync(path.join(ROOT, 'apps', 'mcp-server', 'src', 'file_tools_mcp.ts'))
+  ? path.join(ROOT, 'apps', 'mcp-server', 'src', 'file_tools_mcp.ts')
+  : (fs.existsSync(path.join(ROOT, 'src', 'file_tools_mcp.ts'))
+    ? path.join(ROOT, 'src', 'file_tools_mcp.ts')
+    : path.join(ROOT, 'src', 'file_tools_mcp.js'));
 if (fs.existsSync(fileToolsMcpPath)) {
   const fileToolsCode = fs.readFileSync(fileToolsMcpPath, 'utf8');
   assert.ok(fileToolsCode.includes('SERVER_VERSION'), 'file_tools_mcp must export SERVER_VERSION');

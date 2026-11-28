@@ -11,7 +11,10 @@ export function loadWorkspacePackage<T>(packageName: string, workspaceDirName: s
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException | null)?.code;
     if (code === 'MODULE_NOT_FOUND') {
-      const distEntry = path.resolve(__dirname, '..', 'packages', workspaceDirName, 'dist', 'index.js');
+      const segments = workspaceDirName.includes('/') || workspaceDirName.includes('\\')
+        ? workspaceDirName.split(/[/\\]+/).filter(Boolean)
+        : ['packages', workspaceDirName];
+      const distEntry = path.resolve(__dirname, '..', ...segments, 'dist', 'index.js');
       return require(distEntry) as T;
     }
     throw err;
