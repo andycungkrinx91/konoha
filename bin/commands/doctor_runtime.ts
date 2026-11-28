@@ -114,8 +114,8 @@ function repairFileToolsSubsystem(context: DoctorContext): void {
   checkAndRepairFile('file_tools_launcher.js', path.join(SKILLS_DB_DIR, 'file_tools_launcher.js'), 'File Tools Launcher (file_tools_launcher.js)', context);
   checkAndRepairFile('platform_utils.js', path.join(SKILLS_DB_DIR, 'platform_utils.js'), 'Platform Utils (platform_utils.js)', context);
   checkAndRepairFile('tools_savings_logger.js', path.join(SKILLS_DB_DIR, 'tools_savings_logger.js'), 'Tools Savings Logger (tools_savings_logger.js)', context);
-  checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context);
-  checkAndRepairFile('mcp_tool_manifest.json', path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context);
+  checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context, SRC_DIR);
+  checkAndRepairFile('mcp_tool_manifest.json', path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, SRC_DIR);
 
   if (fileExists(FILE_TOOLS_LAUNCHER_PATH) && process.platform !== 'win32') {
     try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch { /* intentional fallback */ }

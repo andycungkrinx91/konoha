@@ -21,9 +21,9 @@ const os = require('os');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
-const { classifyExecutionTrack } = require(path.join(REPO, 'src', 'mcp', 'workflow_sannin.js'));
-const { reviewNode } = require(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'review.js'));
-const wc = require(path.join(REPO, 'src', 'mcp', 'workflow_common.js'));
+const { classifyExecutionTrack } = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_sannin.js'));
+const { reviewNode } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'review.js'));
+const wc = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_common.js'));
 
 function freshTaskDir(prefix) {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -102,7 +102,7 @@ test('review still reaches Gate 2 when every task genuinely completed', async ()
     completed_dispatches: ['d1', 'd2']
   });
 
-  const res = await reviewNode({ taskDir, threadId: 'H', client: 'claudecode' });
+  const res = await reviewNode({ taskDir, projectPath: taskDir, threadId: 'H', client: 'claudecode' });
   // The review verdict depends on the host (aislop availability, repo contents,
   // advisor context), so a bare "expected gate2" does not say which gate rejected
   // the delivery. Report every input to the verdict plus the persisted gate record.
@@ -132,9 +132,9 @@ test('review still reaches Gate 2 when every task genuinely completed', async ()
 });
 
 test('completeNode does not stamp completion without delegated work', async () => {
-  const { completeNode } = require(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'complete.js'));
+  const { completeNode } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'complete.js'));
   const calls: Record<string, unknown>[] = [];
-  const sdlcPath = require.resolve(path.join(REPO, 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
+  const sdlcPath = require.resolve(path.join(REPO, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
   const sdlc = require(sdlcPath);
   const orig = sdlc.updateTask;
   sdlc.updateTask = (id, patch) => { calls.push({ id, patch }); };

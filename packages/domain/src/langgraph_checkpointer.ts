@@ -3,8 +3,7 @@
  */
 
 import type { KernelSqliteDatabaseInstance } from '@konoha/kernel';
-import { loadHostExternalPackage } from './host_bridges.js';
-import { loadKernel } from './workspace_bridge.js';
+import { loadHostNodePackageOptional, loadKernel } from './workspace_bridge.js';
 
 type Database = KernelSqliteDatabaseInstance;
 type Statement = ReturnType<Database['prepare']>;
@@ -102,15 +101,37 @@ interface LangGraphCheckpointPkg {
   maxChannelVersion: (...versions: Array<number | string>) => number | string;
 }
 
-const {
-  BaseCheckpointSaver,
-  writesSortKey,
-  compareWritesSortKeys,
-  TASKS,
-  WRITES_IDX_MAP,
-  copyCheckpoint,
-  maxChannelVersion,
-} = loadHostExternalPackage<LangGraphCheckpointPkg>('@langchain/langgraph-checkpoint');
+function missingLangGraphError(): never {
+  throw new Error('@langchain/langgraph-checkpoint is not installed');
+}
+
+class MissingLangGraphCheckpointSaver<V extends string | number = number> implements BaseCheckpointSaverInstance<V> {
+  serde: SerializerProtocol = {
+    dumpsTyped: async () => missingLangGraphError(),
+    loadsTyped: async () => missingLangGraphError()
+  };
+  constructor(_serde?: SerializerProtocol) {
+    throw new Error('@langchain/langgraph-checkpoint is required to instantiate KonohaCheckpointSaver');
+  }
+  toJSON(): string { return missingLangGraphError(); }
+  async get(): Promise<Checkpoint | undefined> { return missingLangGraphError(); }
+  async getTuple(): Promise<CheckpointTuple | undefined> { return missingLangGraphError(); }
+  list(): AsyncGenerator<CheckpointTuple> { return missingLangGraphError(); }
+  async put(): Promise<RunnableConfig> { return missingLangGraphError(); }
+  async putWrites(): Promise<void> { missingLangGraphError(); }
+  async deleteThread(): Promise<void> { missingLangGraphError(); }
+  async getDeltaChannelHistory(): Promise<Record<string, DeltaChannelHistory>> { return missingLangGraphError(); }
+  getNextVersion(): V { return missingLangGraphError(); }
+}
+
+const langGraphPkg = loadHostNodePackageOptional<LangGraphCheckpointPkg>('@langchain/langgraph-checkpoint');
+const BaseCheckpointSaver: LangGraphCheckpointPkg['BaseCheckpointSaver'] = langGraphPkg?.BaseCheckpointSaver ?? MissingLangGraphCheckpointSaver;
+const writesSortKey: LangGraphCheckpointPkg['writesSortKey'] = langGraphPkg?.writesSortKey ?? (() => missingLangGraphError());
+const compareWritesSortKeys: LangGraphCheckpointPkg['compareWritesSortKeys'] = langGraphPkg?.compareWritesSortKeys ?? (() => 0);
+const TASKS = langGraphPkg?.TASKS ?? '__pregel_tasks';
+const WRITES_IDX_MAP = langGraphPkg?.WRITES_IDX_MAP ?? {};
+const copyCheckpoint = langGraphPkg?.copyCheckpoint ?? ((c: ReadonlyCheckpoint) => ({ ...c }));
+const maxChannelVersion = langGraphPkg?.maxChannelVersion ?? ((...v: Array<number | string>) => v[0] ?? 0);
 
 interface PendingWriteColumnRow {
   task_id: string;

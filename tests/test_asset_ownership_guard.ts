@@ -55,7 +55,7 @@ function run() {
     .filter((line) => /saveAsset\(frames,/.test(line) && !/saveOwnedAsset\(frames,/.test(line));
   assert.deepStrictEqual(bareCalls, [],
     `every save must route through saveOwnedAsset, found: ${bareCalls.join(' | ')}`);
-  assert.ok(/require\('\.\/lib\/asset_ownership'\)/.test(generator), 'the generator must import the ownership guard');
+  assert.ok(/require\('\.\/lib\/asset_ownership(\.ts)?'\)/.test(generator), 'the generator must import the ownership guard');
 
   // Reality check: a committed asset the guard protects must actually be at the canvas the
   // owner declares. If these drift, the guard is protecting the wrong numbers.

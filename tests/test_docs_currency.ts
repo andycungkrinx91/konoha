@@ -166,7 +166,7 @@ async function run() {
   const undispatched = manifestTools.filter((name) => !dispatchable.has(name));
   assert.deepStrictEqual(undispatched, [], `Advertised tools without a handler: ${undispatched.join(', ')}`);
 
-  const { listToolSchemas } = require(path.join(SRC_DIR, '..', 'dist', 'file_tools_router.js'));
+  const { listToolSchemas } = require(path.join(SRC_DIR, '..', 'dist', 'src', 'file_tools_router.js'));
   const listedNames = listToolSchemas().map((t) => t.name);
 
   // Table presence is not dispatchability: a name can be advertised and still

@@ -12,24 +12,26 @@ const ROOT = path.resolve(__dirname, '..');
 async function main() {
   console.log('Running test_core_ts_batch13.js...');
 
-  const pairs = [
-    ['src/code_intel/graph_resolver', 'dist/code_intel/graph_resolver'],
-    ['src/code_intel/provenance', 'dist/code_intel/provenance'],
-    ['src/code_intel/store', 'dist/code_intel/store'],
-    ['src/memory_brain_graph', 'dist/memory_brain_graph'],
-    ['src/memory_brain_lifecycle', 'dist/memory_brain_lifecycle'],
-    ['src/memory_brain_maintenance', 'dist/memory_brain_maintenance'],
-    ['src/migrate', 'dist/migrate'],
-    ['src/migrate_references', 'dist/migrate_references'],
-    ['src/persona_memory_items', 'dist/persona_memory_items']
+  const modules = [
+    'code_intel/graph_resolver',
+    'code_intel/provenance',
+    'code_intel/store',
+    'memory_brain_graph',
+    'memory_brain_lifecycle',
+    'memory_brain_maintenance',
+    'migrate',
+    'migrate_references',
+    'persona_memory_items'
   ];
 
-  for (const [srcRel, distRel] of pairs) {
-    assert.strictEqual(
-      require(path.join(ROOT, srcRel)),
-      require(path.join(ROOT, distRel)),
-      `Shim parity failed for ${srcRel}`
-    );
+  for (const modRel of modules) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected shim src/${modRel}.js`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const loaded = require(compiledPath);
+    assert.ok(Object.keys(loaded).length > 0, `empty exports for dist/src/${modRel}.js`);
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b13-'));
@@ -209,7 +211,7 @@ async function main() {
       conn.close();
     }
 
-    const cliHelp = spawnSync(process.execPath, [path.join(ROOT, 'src', 'migrate.js'), '--help'], {
+    const cliHelp = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'migrate.js'), '--help'], {
       cwd: ROOT,
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: migDbPath },
       encoding: 'utf8'

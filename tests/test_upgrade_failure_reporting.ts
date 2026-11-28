@@ -64,7 +64,7 @@ check('runtime mirror is never accepted as upgrade proof', () => {
     process.env.USERPROFILE = tmpHome;
     process.env.KONOHA_DB_PATH = path.join(tmpHome, 'test.db');
     const { SKILLS_DB_DIR } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'paths'));
-    fs.mkdirSync(path.join(SKILLS_DB_DIR, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(SKILLS_DB_DIR, 'dist', 'bin'), { recursive: true });
     fs.copyFileSync(path.join(ROOT, 'dist', 'bin', 'cli.js'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js'));
 
     const result = upgrade.readInstalledVersion(null);
@@ -134,7 +134,7 @@ check('marker write is atomic (temp file + rename)', () => {
 });
 
 check('marker helpers round-trip and clear', () => {
-  const upgradeModulePath = path.join(ROOT, 'bin', 'commands', 'upgrade.js');
+  const upgradeModulePath = path.join(ROOT, 'dist', 'bin', 'commands', 'upgrade.js');
   const fresh = require(upgradeModulePath);
   const markerPath = path.join(tempHome, '.konoha', '.upgrade_pending.json');
   fs.mkdirSync(path.dirname(markerPath), { recursive: true });

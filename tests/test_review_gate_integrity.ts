@@ -24,7 +24,7 @@ process.env.KONOHA_DB_PATH = TMP_DB;
 
 // review.js destructures runAislopGate at load time, so the stub must be installed
 // on workflow_dispatch BEFORE the langgraph modules are required.
-const dispatch = require(path.join(ROOT, 'src/mcp/workflow_dispatch'));
+const dispatch = require(path.join(ROOT, 'dist/src/mcp/workflow_dispatch'));
 const originalGate = dispatch.runAislopGate;
 let slopMode = 'pass';
 let slopCalls = 0;
@@ -39,7 +39,7 @@ dispatch.runAislopGate = function stubGate() {
   return { enforced: true, ok: true, pass: true, score: 100, findings: [] };
 };
 
-const { reviewNode } = require(path.join(ROOT, 'src/mcp/langgraph/nodes/review'));
+const { reviewNode } = require(path.join(ROOT, 'dist/src/mcp/langgraph/nodes/review'));
 
 let failures = 0;
 function check(name, fn) {

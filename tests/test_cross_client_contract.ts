@@ -93,8 +93,17 @@ const installerSource = readImplementation(path.join('src', 'deploy_installer.js
 assert.match(installerSource, /syncRuntimeJsFiles/);
 assert.match(cursorBootstrap, /agent_contract\.js/);
 assert.ok(
+  fs.existsSync(path.join(root, 'src', 'agent_contract.ts')),
+  'src/agent_contract.ts must exist'
+);
+assert.strictEqual(
   fs.existsSync(path.join(root, 'src', 'agent_contract.js')),
-  'src/agent_contract.js must exist for runtime deploy'
+  false,
+  'src/agent_contract.js shim must not exist'
+);
+assert.ok(
+  fs.existsSync(path.join(root, 'dist', 'src', 'agent_contract.js')),
+  'dist/src/agent_contract.js must exist for runtime deploy'
 );
 
 console.log('Cross-client Konoha/RTK contract passed for all official agents and supported clients.');

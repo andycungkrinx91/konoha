@@ -8,15 +8,15 @@ const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-function assertShimParity(relModule) {
-  const shim = require(path.join(REPO_ROOT, 'dist', 'src', `${relModule}.js`));
-  const dist = require(path.join(REPO_ROOT, 'dist', `${relModule}.js`));
-  assert.deepStrictEqual(
-    Object.keys(shim).sort(),
-    Object.keys(dist).sort(),
-    `${relModule}: shim/dist exports mismatch`
-  );
-  return { shim, dist };
+function assertPureTsCompiled(relModule: string) {
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, 'src', `${relModule}.ts`)), `missing src/${relModule}.ts`);
+  assert.strictEqual(fs.existsSync(path.join(REPO_ROOT, 'src', `${relModule}.js`)), false, `unexpected legacy shim src/${relModule}.js`);
+  assert.strictEqual(fs.existsSync(path.join(REPO_ROOT, 'dist', `${relModule}.js`)), false, `unexpected legacy flat output dist/${relModule}.js`);
+  const compiledPath = path.join(REPO_ROOT, 'dist', 'src', `${relModule}.js`);
+  assert.ok(fs.existsSync(compiledPath), `missing compiled ${compiledPath}`);
+  const compiled = require(compiledPath);
+  assert.ok(Object.keys(compiled).length > 0, `${relModule}: compiled module exports must be non-empty`);
+  return { compiled };
 }
 
 async function runTests() {
@@ -39,10 +39,10 @@ async function runTests() {
       'web/static_files',
       'token_sampler'
     ];
-    for (const mod of modules) assertShimParity(mod);
+    for (const mod of modules) assertPureTsCompiled(mod);
 
     const db = require('../dist/src/db');
-    const distDb = require('../dist/db');
+    const distDb = require('../dist/src/db');
     const dbPath = path.join(tmpRoot, 'test.db');
     db.DB_PATH = dbPath;
     assert.strictEqual(distDb.DB_PATH, dbPath, 'DB_PATH setter must stay live across shim/dist');
@@ -97,7 +97,7 @@ async function runTests() {
     const mockRes = { writeHead() {}, end() {} };
     assert.strictEqual(staticFiles.serveAssetFile(mockRes, '/assets/nonexistent-batch10-probe.png'), false);
 
-    const tokenSampler = require('../dist/token_sampler');
+    const tokenSampler = require('../dist/src/token_sampler');
     assert.strictEqual(tokenSampler.countTiktoken(''), 0);
     assert.ok(tokenSampler.countTiktoken('Konoha Batch 10 token count probe') > 0);
     const drift = tokenSampler.getDriftMetrics({ force: true });

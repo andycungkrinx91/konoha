@@ -56,7 +56,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
-const { startWebServer } = require(${JSON.stringify(path.resolve(__dirname, '..', 'src', 'web_server'))});
+const { startWebServer } = require(${JSON.stringify(path.resolve(__dirname, '..', 'dist', 'src', 'web_server'))});
 
 interface AuthHttpResponse {
   status: number | undefined;

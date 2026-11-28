@@ -486,7 +486,7 @@ console.log('  ✓ Infrastructure architecture diagram verified (18 pages, offic
 // be trusted if regenerating it is a no-op. A hand-edited .mmd would drift from the
 // model silently, and both are published documentation.
 {
-  const { buildMermaid } = require(path.join(ROOT_DIR, 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_mermaid'));
+  const { buildMermaid } = require(path.join(ROOT_DIR, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_mermaid'));
   const modelPath = path.join(DIAGRAMS_DIR, 'konoha-architecture.model.json');
   const mermaidPath = path.join(DIAGRAMS_DIR, 'konoha-architecture.mmd');
   assert.ok(fs.existsSync(modelPath), 'docs/diagrams/konoha-architecture.model.json must exist');

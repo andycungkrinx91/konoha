@@ -17,22 +17,22 @@ const { pathToFileURL } = require('node:url');
 
 const REPO = path.resolve(__dirname, '..');
 
-const findFilesMod = require(path.join(REPO, 'src', 'file_tools', 'find_files_clean.js'));
-const readRangeMod = require(path.join(REPO, 'src', 'file_tools', 'read_file_range.js'));
-const readHeadMod = require(path.join(REPO, 'src', 'file_tools', 'read_file_head.js'));
-const fileInfoMod = require(path.join(REPO, 'src', 'file_tools', 'file_info.js'));
-const grepMod = require(path.join(REPO, 'src', 'file_tools', 'token_efficient_grep.js'));
-const structMod = require(path.join(REPO, 'src', 'file_tools', 'get_file_structure.js'));
-const router = require(path.join(REPO, 'src', 'file_tools_router.js'));
-const guardrails = require(path.join(REPO, 'src', 'guardrails.js'));
-const projectGuardrail = require(path.join(REPO, 'src', 'project_konoha_mcp_guardrail.js'));
-const claudeHooks = require(path.join(REPO, 'src', 'mcp_clients', 'claude_code_hooks.js'));
-const cmdCodeClient = require(path.join(REPO, 'src', 'mcp_clients', 'command_code.js'));
-const piTemplate = require(path.join(REPO, 'src', 'pi_blocker_template.js'));
-const searchPolicy = require(path.join(REPO, 'src', 'search_policy.js'));
-const agentContract = require(path.join(REPO, 'src', 'agent_contract.js'));
-const ompTemplates = require(path.join(REPO, 'src', 'omp_templates.js'));
-const piManager = require(path.join(REPO, 'src', 'pi_manager.js'));
+const findFilesMod = require(path.join(REPO, 'dist', 'src', 'file_tools', 'find_files_clean.js'));
+const readRangeMod = require(path.join(REPO, 'dist', 'src', 'file_tools', 'read_file_range.js'));
+const readHeadMod = require(path.join(REPO, 'dist', 'src', 'file_tools', 'read_file_head.js'));
+const fileInfoMod = require(path.join(REPO, 'dist', 'src', 'file_tools', 'file_info.js'));
+const grepMod = require(path.join(REPO, 'dist', 'src', 'file_tools', 'token_efficient_grep.js'));
+const structMod = require(path.join(REPO, 'dist', 'src', 'file_tools', 'get_file_structure.js'));
+const router = require(path.join(REPO, 'dist', 'src', 'file_tools_router.js'));
+const guardrails = require(path.join(REPO, 'dist', 'src', 'guardrails.js'));
+const projectGuardrail = require(path.join(REPO, 'dist', 'src', 'project_konoha_mcp_guardrail.js'));
+const claudeHooks = require(path.join(REPO, 'dist', 'src', 'mcp_clients', 'claude_code_hooks.js'));
+const cmdCodeClient = require(path.join(REPO, 'dist', 'src', 'mcp_clients', 'command_code.js'));
+const piTemplate = require(path.join(REPO, 'dist', 'src', 'pi_blocker_template.js'));
+const searchPolicy = require(path.join(REPO, 'dist', 'src', 'search_policy.js'));
+const agentContract = require(path.join(REPO, 'dist', 'src', 'agent_contract.js'));
+const ompTemplates = require(path.join(REPO, 'dist', 'src', 'omp_templates.js'));
+const piManager = require(path.join(REPO, 'dist', 'src', 'pi_manager.js'));
 
 async function withWorkspace(fn) {
   const workspace = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-missing-paths-'));
@@ -142,7 +142,7 @@ async function runTests() {
         assert.ok(parsed.hint && parsed.hint.includes('find_files_clean'), `${tool} must provide actionable hint`);
       }
 
-      const mcpServer = require(path.join(REPO, 'src', 'file_tools_mcp.js'));
+      const mcpServer = require(path.join(REPO, 'dist', 'src', 'file_tools_mcp.js'));
       const initRes = await mcpServer.handleRequest({
         jsonrpc: '2.0',
         id: 98,
@@ -250,7 +250,7 @@ async function runTests() {
       assert.ok(ev.reason.includes('find_files_clean'), `${harness} rtk find denial must guide find_files_clean`);
     }
 
-    const agyHookPath = path.join(REPO, 'src', 'antigravity_tool_sanitize_hook.js');
+    const agyHookPath = path.join(REPO, 'dist', 'src', 'antigravity_tool_sanitize_hook.js');
     for (const hookInput of [
       { prompt: '/konoha find tests', toolCall: { name: 'run_command', args: { CommandLine: rtkFindCmd } } },
       { prompt: '/konoha find tests', toolCall: { name: 'find_by_name', args: { SearchDirectory: workspace, Pattern: '*' } } }

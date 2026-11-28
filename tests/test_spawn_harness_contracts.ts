@@ -22,9 +22,9 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const SPAWNER = path.join(REPO_ROOT, 'src', 'mcp', 'subagent_spawner.js');
-const DETECTION = path.join(REPO_ROOT, 'src', 'mcp', 'client_detection.js');
-const LAZY = path.join(REPO_ROOT, 'src', 'mcp', 'lazy_subagent.js');
+const SPAWNER = path.join(REPO_ROOT, 'dist', 'src', 'mcp', 'subagent_spawner.js');
+const DETECTION = path.join(REPO_ROOT, 'dist', 'src', 'mcp', 'client_detection.js');
+const LAZY = path.join(REPO_ROOT, 'dist', 'src', 'mcp', 'lazy_subagent.js');
 
 let passed = 0;
 const failures: Record<string, unknown>[] = [];

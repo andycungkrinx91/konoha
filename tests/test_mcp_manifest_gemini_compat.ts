@@ -27,7 +27,7 @@ const path = require('path');
 
 const SRC_DIR = path.resolve(__dirname, '..', 'src');
 const MANIFEST_PATH = path.join(SRC_DIR, 'mcp_tool_manifest.json');
-const ROUTER_PATH = path.join(SRC_DIR, 'file_tools_router.js');
+const ROUTER_PATH = path.resolve(__dirname, '..', 'dist', 'src', 'file_tools_router.js');
 // arg_validation is TypeScript behind a .js shim, so the implementation text is the .ts
 // file; reading the shim would find no validator at all and read as a missing rule.
 const ARG_VALIDATION_TS = path.join(SRC_DIR, 'mcp', 'arg_validation.ts');

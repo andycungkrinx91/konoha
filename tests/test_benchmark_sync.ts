@@ -71,7 +71,7 @@ assert.strictEqual(
 );
 assert.strictEqual(
   TOOL_COUNTS.manifest,
-  require('../dist/src/mcp_tool_manifest.json').tools.length,
+  require('../src/mcp_tool_manifest.json').tools.length,
   'Benchmark generator must read the manifest entry count from mcp_tool_manifest.json'
 );
 assert.ok(

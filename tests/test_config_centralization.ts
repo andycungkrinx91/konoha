@@ -43,7 +43,7 @@ function check() {
     }
   })(require.cache[require.resolve('../dist/bin/lib/config_defaults')]);
   assert.ok(
-    !loaderDeps.has(path.join('bin', 'lib', 'paths.js')),
+    !loaderDeps.has(path.join('dist', 'bin', 'lib', 'paths.js')),
     'config_defaults must not require bin/lib/paths.js (cycle)'
   );
   console.log('  ok   loader is cycle-free');
@@ -70,7 +70,7 @@ function check() {
 
     // The override must reach the consumer, not just the accessor.
     const resolved = execFileSync(process.execPath, ['-e',
-      "process.stdout.write(String(require('./bin/lib/paths').UI_PORT))"
+      "process.stdout.write(String(require('./dist/bin/lib/paths').UI_PORT))"
     ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } });
     assert.strictEqual(resolved.trim(), '1500', 'UI_PORT must read the user override');
     console.log('  ok   override reaches bin/lib/paths');
@@ -79,10 +79,10 @@ function check() {
     // hardcoded 900000 in four places, so a slow proxy could not be accommodated.
     run(['config', 'set', 'install_build_migrate_timeout_ms', '1800000'], env);
     const timeout = execFileSync(process.execPath, ['-e',
-      "process.stdout.write(String(require('./bin/lib/paths').INSTALL_BUILD_MIGRATE_TIMEOUT_MS))"
+      "process.stdout.write(String(require('./dist/bin/lib/paths').INSTALL_BUILD_MIGRATE_TIMEOUT_MS))"
     ], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, ...env } });
     assert.strictEqual(timeout.trim(), '1800000', 'INSTALL_BUILD_MIGRATE_TIMEOUT_MS must read the user override');
-    const runtimeInstall = fs.readFileSync(path.join(ROOT, 'bin', 'lib', 'runtime_install.js'), 'utf8');
+    const runtimeInstall = fs.readFileSync(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_install.js'), 'utf8');
     assert.ok(
       !/timeout:\s*900000\b/.test(runtimeInstall),
       'bin/lib/runtime_install.js must not hardcode a 900000 ms timeout'
@@ -133,7 +133,7 @@ function check() {
     // defaults live in code, so new keys appear without rewriting user values.
     const cfgPath = path.join(sandbox, '.konoha', 'config.json');
     const before = fs.readFileSync(cfgPath, 'utf8');
-    const upgradeSrc = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.js'), 'utf8');
+    const upgradeSrc = fs.readFileSync(path.join(ROOT, 'dist', 'bin', 'commands', 'upgrade.js'), 'utf8');
     assert.ok(
       !/writeConfigFileAtomic|writeFileSync\(CONFIG_FILE/.test(upgradeSrc),
       'bin/commands/upgrade.js must never write ~/.konoha/config.json'
@@ -145,31 +145,35 @@ function check() {
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
 
-  // src/*.js is mirrored FLAT into ~/.konoha/, where '../bin/lib/...' escapes to
-  // ~/bin and does not exist. Top-level modules must import the layout-tolerant
-  // loader (src/config_access.js) rather than bin/lib/config_defaults directly.
+  // Top-level src/*.ts modules must import the layout-tolerant loader
+  // (src/config_access.ts) rather than bin/lib/config_defaults directly, and
+  // src/ must contain zero legacy .js shims.
   const directDefaults: string[] = [];
+  const legacyShims: string[] = [];
   for (const entry of fs.readdirSync(path.join(ROOT, 'src'), { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
+    if (!entry.isFile()) continue;
+    if (entry.name.endsWith('.js')) legacyShims.push(entry.name);
+    if (!entry.name.endsWith('.ts') || entry.name.endsWith('.d.ts')) continue;
     const text = fs.readFileSync(path.join(ROOT, 'src', entry.name), 'utf8');
-    if (/require\(['"][^'"]*bin\/lib\/config_defaults['"]\)/.test(text)) directDefaults.push(entry.name);
+    if (/(?:require\(|from\s+)['"][^'"]*bin\/lib\/config_defaults['"]/.test(text)) directDefaults.push(entry.name);
   }
+  assert.deepStrictEqual(legacyShims, [], `src/ must have zero .js shims: ${legacyShims.join(', ')}`);
   assert.deepStrictEqual(
     directDefaults,
     [],
-    `top-level src modules must require ./config_access, not bin/lib/config_defaults (flat ~/.konoha mirror): ${directDefaults.join(', ')}`
+    `top-level src modules must require ./config_access, not bin/lib/config_defaults: ${directDefaults.join(', ')}`
   );
-  console.log('  ok   flat-mirrored src modules route config through ./config_access');
+  console.log('  ok   src modules route config through ./config_access with zero .js shims');
 
   // No re-introduced literals on the paths this phase centralized.
   const banned: Array<[string, RegExp, string]> = [
-    ['bin/lib/ui_service.js', /(?<!\d)1404(?!\d)/, '1404'],
-    ['bin/lib/ui_commands.js', /(?<!\d)1404(?!\d)/, '1404'],
-    ['bin/lib/ui_build.js', /(?<!\d)1404(?!\d)/, '1404'],
-    ['bin/commands/init.js', /(?<!\d)1404(?!\d)/, '1404'],
-    ['bin/commands/uninstall.js', /(?<!\d)1404(?!\d)/, '1404'],
-    ['bin/commands/upgrade.js', /(?<!\d)1404(?!\d)/, '1404'],
-    ['bin/commands/doctor_services.js', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/lib/ui_service.ts', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/lib/ui_commands.ts', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/lib/ui_build.ts', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/commands/init.ts', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/commands/uninstall.ts', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/commands/upgrade.ts', /(?<!\d)1404(?!\d)/, '1404'],
+    ['bin/commands/doctor_services.ts', /(?<!\d)1404(?!\d)/, '1404'],
     ['src/web_server.ts', /(?<!\d)1404(?!\d)/, '1404'],
     ['packages/adapters/src/http/web_server.ts', /(?<!\d)1404(?!\d)/, '1404'],
     ['src/web/controllers/core_controller.ts', /(?<!\d)19999(?!\d)/, '19999'],
@@ -189,11 +193,11 @@ function check() {
     ['packages/kernel/src/auth.ts', /12 \* 60 \* 60 \* 1000/, 'session TTL literal'],
     ['src/web_server.ts', /12 \* 60 \* 60 \* 1000/, 'web token TTL literal'],
     ['packages/adapters/src/http/web_server.ts', /12 \* 60 \* 60 \* 1000/, 'web token TTL literal'],
-    ['bin/commands/bridge.js', /(?<!\d)1313(?!\d)/, '1313'],
+    ['bin/commands/bridge.ts', /(?<!\d)1313(?!\d)/, '1313'],
     ['src/rtk_installer.ts', /['"`]https:\/\/github\.com\/rtk-ai/, 'rtk install repo'],
     ['src/rtk_installer.ts', /['"`]https:\/\/raw\.githubusercontent\.com\/rtk-ai/, 'rtk install script'],
     ['packages/domain/src/cyber_pack.ts', /['"`]https:\/\/github\.com\/andycungkrinx91/, 'release base URL'],
-    ['bin/commands/upgrade.js', /['"`]https:\/\/api\.github\.com/, 'github API URL'],
+    ['bin/commands/upgrade.ts', /['"`]https:\/\/api\.github\.com/, 'github API URL'],
     ['src/skill_manager.ts', /`https:\/\/github\.com\//, 'github repo URL'],
     ['src/web/controllers/skills_controller.ts', /`https:\/\/github\.com\//, 'github repo URL'],
     ['packages/adapters/src/http/web/controllers/skills_controller.ts', /`https:\/\/github\.com\//, 'github repo URL'],
@@ -205,8 +209,8 @@ function check() {
     ['src/telegram/notifier.ts', /['"`]https:\/\/api\.telegram\.org/, 'telegram API base'],
     ['src/bridge/handlers/openai.ts', /['"`]https:\/\/api\.openai\.com/, 'openai base URL'],
     ['src/mcp/three_asset/blender_installer.ts', /['"`]https:\/\/pypi\.org/, 'pypi JSON endpoint'],
-    ['bin/lib/extension.js', /https:\/\/astral\.sh/, 'uv installer URL'],
-    ['bin/commands/upgrade.js', /https:\/\/registry\.npmjs\.org/, 'npm registry URL'],
+    ['bin/lib/extension.ts', /https:\/\/astral\.sh/, 'uv installer URL'],
+    ['bin/commands/upgrade.ts', /https:\/\/registry\.npmjs\.org/, 'npm registry URL'],
     ['packages/kernel/src/provider_sources.ts', /=\s*1200;/, 'PROBE_TIMEOUT_MS literal'],
     ['src/mcp/worktree_isolation.ts', /=\s*30000;/, 'GIT_TIMEOUT_MS literal'],
     ['src/mcp/workflow_common.ts', /=\s*180000;/, 'AISLOP_GATE_TIMEOUT_MS literal'],

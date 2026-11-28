@@ -495,13 +495,14 @@ function syncAllClientSkills(options: ClientSkillSyncOptions = {}): { synced: nu
   const silent = options.silent !== false;
   const effectiveHome = options.home || process.env.HOME || process.env.USERPROFILE || HOME;
   const sourceSkillsDir = options.sourceSkillsDir || (
-    fs.existsSync(path.join(__dirname, 'templates', 'skills'))
-      ? path.join(__dirname, 'templates', 'skills')
-      : (fs.existsSync(path.join(__dirname, '..', 'src', 'templates', 'skills'))
-          ? path.join(__dirname, '..', 'src', 'templates', 'skills')
-          : (fs.existsSync(path.join(effectiveHome, '.agents', 'skills'))
-              ? path.join(effectiveHome, '.agents', 'skills')
-              : path.join(__dirname, '..', '.agents', 'skills')))
+    [
+      path.join(__dirname, 'templates', 'skills'),
+      path.join(__dirname, '..', '..', 'src', 'templates', 'skills'),
+      path.join(__dirname, '..', 'src', 'templates', 'skills'),
+      path.join(effectiveHome, '.agents', 'skills'),
+      path.join(__dirname, '..', '..', '.agents', 'skills'),
+      path.join(__dirname, '..', '.agents', 'skills')
+    ].find((dir) => fs.existsSync(dir)) || path.join(__dirname, '..', '..', '.agents', 'skills')
   );
 
   if (!fs.existsSync(sourceSkillsDir)) return { synced: 0, targets: [] };

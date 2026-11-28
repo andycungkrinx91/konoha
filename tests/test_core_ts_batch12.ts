@@ -11,24 +11,26 @@ const ROOT = path.resolve(__dirname, '..');
 async function main() {
   console.log('Running test_core_ts_batch12.js...');
 
-  const pairs = [
-    ['src/context_compaction', 'dist/context_compaction'],
-    ['src/db_recovery', 'dist/db_recovery'],
-    ['src/db_savings', 'dist/db_savings'],
-    ['src/cyber_pack', 'dist/cyber_pack'],
-    ['src/persona_memory_projects', 'dist/persona_memory_projects'],
-    ['src/mcp/langgraph/budget', 'dist/mcp/langgraph/budget'],
-    ['src/db_bridges', 'dist/db_bridges'],
-    ['src/telegram/config', 'dist/telegram/config'],
-    ['src/webhook_manager', 'dist/webhook_manager'],
-    ['src/agent_contract', 'dist/agent_contract']
+  const modules = [
+    'context_compaction',
+    'db_recovery',
+    'db_savings',
+    'cyber_pack',
+    'persona_memory_projects',
+    'mcp/langgraph/budget',
+    'db_bridges',
+    'telegram/config',
+    'webhook_manager',
+    'agent_contract'
   ];
-  for (const [srcRel, distRel] of pairs) {
-    assert.strictEqual(
-      require(path.join(ROOT, srcRel)),
-      require(path.join(ROOT, distRel)),
-      `Shim parity failed for ${srcRel}`
-    );
+  for (const modRel of modules) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected shim src/${modRel}.js`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const loaded = require(compiledPath);
+    assert.ok(Object.keys(loaded).length > 0, `empty exports for dist/src/${modRel}.js`);
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b12-'));
@@ -113,7 +115,7 @@ async function main() {
     assert.strictEqual(dbBridges.listBridges(testDbPath)[0].enabled, false);
     dbBridges.deleteBridge('local-openai', testDbPath);
     assert.strictEqual(dbBridges.listBridges(testDbPath).length, 0);
-    const bridgeCli = spawnSync(process.execPath, [path.join(ROOT, 'src', 'db_bridges.js'), '--list'], {
+    const bridgeCli = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'db_bridges.js'), '--list'], {
       cwd: ROOT,
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: testDbPath },
       encoding: 'utf8'
@@ -174,7 +176,7 @@ async function main() {
     assert.strictEqual(savings.computeNetSavings(10, 25), -15);
     const report = savings.getSavingsReport(testDbPath);
     assert.strictEqual(report.alltime.no_data, true);
-    const savingsCli = spawnSync(process.execPath, [path.join(ROOT, 'src', 'db_savings.js'), testDbPath], {
+    const savingsCli = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'db_savings.js'), testDbPath], {
       cwd: ROOT,
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: testDbPath },
       encoding: 'utf8'

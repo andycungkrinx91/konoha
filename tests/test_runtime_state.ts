@@ -10,13 +10,17 @@ const fs = require("fs");
 const path = require("path");
 
 const ROOT = path.resolve(__dirname, "..");
-const runtimeStatePath = path.join(ROOT, "src", "mcp", "runtime_state.js");
+const runtimeStateTsPath = path.join(ROOT, "src", "mcp", "runtime_state.ts");
+const runtimeStateShimPath = path.join(ROOT, "src", "mcp", "runtime_state.js");
+const runtimeStatePath = path.join(ROOT, "dist", "src", "mcp", "runtime_state.js");
 
 async function run() {
   console.log("Running test_runtime_state tests...");
 
-  // Assert file exists
-  assert.ok(fs.existsSync(runtimeStatePath), "src/mcp/runtime_state.js must exist");
+  // Assert Pure TS source, zero shim, and compiled output exist
+  assert.ok(fs.existsSync(runtimeStateTsPath), "src/mcp/runtime_state.ts must exist");
+  assert.strictEqual(fs.existsSync(runtimeStateShimPath), false, "src/mcp/runtime_state.js shim must not exist");
+  assert.ok(fs.existsSync(runtimeStatePath), "dist/src/mcp/runtime_state.js must exist");
 
   const runtimeState = require(runtimeStatePath);
 
@@ -53,10 +57,12 @@ async function run() {
     runtimeState.setActiveClient(origClient);
   }
 
-  // Section 2.3 Grep Gate: Scan src/mcp/ for forbidden destructuring of WORKSPACE_ROOT or ACTIVE_CLIENT
+  // Section 2.3 Grep Gate: Scan src/mcp/*.ts for forbidden destructuring of WORKSPACE_ROOT or ACTIVE_CLIENT
   const mcpDir = path.join(ROOT, "src", "mcp");
   if (fs.existsSync(mcpDir)) {
-    const files = fs.readdirSync(mcpDir).filter(f => f.endsWith(".js"));
+    const legacyJs = fs.readdirSync(mcpDir).filter(f => f.endsWith(".js"));
+    assert.strictEqual(legacyJs.length, 0, "src/mcp must contain zero .js shims: " + legacyJs.join(", "));
+    const files = fs.readdirSync(mcpDir).filter(f => f.endsWith(".ts"));
     const violations: unknown[] = [];
     for (const f of files) {
       const code = fs.readFileSync(path.join(mcpDir, f), "utf8");

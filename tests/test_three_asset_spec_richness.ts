@@ -8,8 +8,8 @@ const assert = require('assert');
 const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 
-const { enrichSynthesizedSpec } = require(path.join(ROOT, 'src/mcp/three_asset/vision_spec.js'));
-const { buildSceneFromSpec } = require(path.join(ROOT, 'src/mcp/three_asset/scene_builder.js'));
+const { enrichSynthesizedSpec } = require(path.join(ROOT, 'dist/src/mcp/three_asset/vision_spec.js'));
+const { buildSceneFromSpec } = require(path.join(ROOT, 'dist/src/mcp/three_asset/scene_builder.js'));
 
 const sparseTruckSpec = () => ({
   name: 'SajiraHauler3D',

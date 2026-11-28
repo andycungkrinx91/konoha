@@ -23,34 +23,33 @@ const ROOT = path.resolve(__dirname, '..');
 function run() {
   console.log('Running test_core_ts_batch22...');
 
-  const pairs = [
-    ['src/queue/worker', 'dist/queue/worker', 12],
-    ['src/telegram/session_manager', 'dist/telegram/session_manager', 14],
-    ['src/mcp/workflow_dispatch', 'dist/mcp/workflow_dispatch', 4],
-    ['src/mcp/sannin_keyword_scoring', 'dist/mcp/sannin_keyword_scoring', 6],
-    ['src/mcp/langgraph/nodes/execute', 'dist/mcp/langgraph/nodes/execute', null],
-    ['src/pi_manager', 'dist/pi_manager', 27],
-    ['src/pi_workflow_mandate', 'dist/pi_workflow_mandate', null]
+  const specs: Array<[string, number | null]> = [
+    ['queue/worker', 12],
+    ['telegram/session_manager', 14],
+    ['mcp/workflow_dispatch', 4],
+    ['mcp/sannin_keyword_scoring', 6],
+    ['mcp/langgraph/nodes/execute', null],
+    ['pi_manager', 27],
+    ['pi_workflow_mandate', null]
   ];
 
-  for (const [srcRel, distRel, expectedKeyCount] of pairs) {
-    assert.ok(fs.existsSync(path.join(ROOT, `${srcRel}.ts`)), `missing ${srcRel}.ts`);
-    assert.ok(fs.existsSync(path.join(ROOT, `${srcRel}.js`)), `missing ${srcRel}.js shim`);
-    const shimSource = fs.readFileSync(path.join(ROOT, `${srcRel}.js`), 'utf8');
-    assert.ok(shimSource.includes('Compiled-output shim'), `${srcRel}.js must be a compiled-output shim`);
-    const distMod = require(path.join(ROOT, distRel));
-    const shimMod = require(path.join(ROOT, srcRel));
-    const shimKeys = Object.keys(shimMod).sort();
+  for (const [modRel, expectedKeyCount] of specs) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected src/${modRel}.js shim`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const distMod = require(compiledPath);
     const distKeys = Object.keys(distMod).sort();
-    assert.deepStrictEqual(shimKeys, distKeys, `export parity mismatch for ${srcRel}`);
+    assert.ok(distKeys.length > 0, `empty exports for dist/src/${modRel}`);
     if (expectedKeyCount !== null) {
-      assert.strictEqual(distKeys.length, expectedKeyCount, `${srcRel} export key count drifted`);
+      assert.strictEqual(distKeys.length, expectedKeyCount, `${modRel} export key count drifted`);
     }
   }
 
   // pi_workflow_mandate prose contract: the addendum builder must still carry
   // the roster and the Project-Specific Design Mandate sections.
-  const mandate = require(path.join(ROOT, 'src/pi_workflow_mandate'));
+  const mandate = require(path.join(ROOT, 'dist', 'src', 'pi_workflow_mandate'));
   const addendum = mandate.buildPiWorkflowAddendum();
   assert.ok(addendum.includes('Project-Specific Design Mandate'), 'addendum must carry the design mandate');
 

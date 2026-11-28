@@ -4,8 +4,8 @@ const assert = require('assert');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const contract = require(path.join(ROOT, 'src/mcp/subagent_tool_contract'));
-const { buildSubagentMcpBlock } = require(path.join(ROOT, 'src/mcp/memory_subagent_runner'));
+const contract = require(path.join(ROOT, 'dist/src/mcp/subagent_tool_contract'));
+const { buildSubagentMcpBlock } = require(path.join(ROOT, 'dist/src/mcp/memory_subagent_runner'));
 
 const attachedStatus = { mcpKonoha: true, mcpAislop: true };
 const detachedStatus = { mcpKonoha: false, mcpAislop: false };

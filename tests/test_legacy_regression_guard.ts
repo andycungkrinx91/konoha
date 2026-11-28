@@ -97,7 +97,7 @@ for (const tool of CANONICAL_REQUIRED_TOOLS) {
 }
 
 // Verify that obsolete aliases do not exist anywhere in dist/bin/cli.js or src/
-const cliContent = fs.readFileSync(path.join(BIN_DIR, 'cli.js'), 'utf8');
+const cliContent = fs.readFileSync(path.join(ROOT_DIR, 'dist', 'bin', 'cli.js'), 'utf8');
 
 // The banned command "skilladd" must never be implemented
 assert.ok(!cliContent.includes("cmd === 'skilladd'"), 'Banned command "skilladd" must not exist in cli.js');
@@ -114,7 +114,7 @@ function scanForPattern(dir: string, pattern: RegExp, allowlist: string[] = []) 
     if (allowlist.some((al) => normalized.includes(al))) continue;
     if (entry.isDirectory()) {
       scanForPattern(full, pattern, allowlist);
-    } else if (entry.name.endsWith('.js') || entry.name.endsWith('.json')) {
+    } else if (entry.name.endsWith('.ts') || entry.name.endsWith('.js') || entry.name.endsWith('.json')) {
       const content = fs.readFileSync(full, 'utf8');
       if (pattern.test(content)) {
         throw new Error(`Legacy pattern ${pattern} found in ${path.relative(ROOT_DIR, full)}`);
@@ -123,9 +123,9 @@ function scanForPattern(dir: string, pattern: RegExp, allowlist: string[] = []) 
   }
 }
 
-scanForPattern(SRC_DIR, /deep-code-explorer/i, ['test', 'agent_manager.js', 'agent_storage.js', 'mcp/skills.js', 'mcp/skills_common.js', 'migrate.js', 'migrate_helpers.js']);
-const agentMgrContent = fs.readFileSync(path.join(SRC_DIR, 'agent_manager.js'), 'utf8');
-const occurrences = (agentMgrContent.match(/deep-code-explorer/g) || []).length;
-assert.ok(occurrences <= 3, 'deep-code-explorer in agent_manager.js must only exist in legacy normalizer');
+scanForPattern(SRC_DIR, /deep-code-explorer/i, ['test', 'agent_manager.ts', 'agent_storage.ts', 'mcp/skills.ts', 'mcp/skills_common.ts', 'migrate.ts', 'migrate_helpers.ts']);
+const agentStorageContent = fs.readFileSync(path.join(SRC_DIR, 'agent_storage.ts'), 'utf8');
+const occurrences = (agentStorageContent.match(/deep-code-explorer/g) || []).length;
+assert.ok(occurrences <= 3, 'deep-code-explorer in agent_storage.ts must only exist in legacy normalizer');
 
 console.log('✓ Legacy regression guard passed successfully: all canonical constraints intact.');

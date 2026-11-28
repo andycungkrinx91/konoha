@@ -88,7 +88,7 @@ if (aislopSchemas) {
 
 // Memory tools
 const memoryProbe = `
-const { executeToolSync } = require('./src/mcp/tool_dispatch');
+const { executeToolSync } = require('./dist/src/mcp/tool_dispatch');
 const qp = executeToolSync('query_persona_memory', { query: 'test' }, 'sannin');
 const lp = executeToolSync('list_persona_memories', {}, 'sannin');
 const qproj = executeToolSync('query_project_memory', { query: 'test' }, 'sannin');

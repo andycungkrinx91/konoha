@@ -94,7 +94,7 @@ async function run() {
 
     const migrateDbPath = path.join(tmpDir, 'clean_migrate.db');
     execSync(
-      `node "${path.join(ROOT, 'src', 'migrate.js')}" --clean --skills-dir "${skillsDir}" --skills genin-skill --db-path "${migrateDbPath}" --require-skill genin-skill --skip-embeddings`,
+      `node "${path.join(ROOT, 'dist', 'src', 'migrate.js')}" --clean --skills-dir "${skillsDir}" --skills genin-skill --db-path "${migrateDbPath}" --require-skill genin-skill --skip-embeddings`,
       { cwd: ROOT, stdio: 'pipe' }
     );
 

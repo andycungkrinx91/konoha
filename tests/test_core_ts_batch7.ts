@@ -127,8 +127,8 @@ function encodeRgbaPng(width, height, rgba) {
 }
 
 function testCodeIntelParserAndAstInspectors() {
-  const parser = require(path.join(ROOT, 'src/code_intel/parser'));
-  const ast = require(path.join(ROOT, 'src/code_intel/ast_inspectors'));
+  const parser = require(path.join(ROOT, 'dist/src/code_intel/parser'));
+  const ast = require(path.join(ROOT, 'dist/src/code_intel/ast_inspectors'));
 
   assert.strictEqual(parser.detectLanguage('app/main.ts'), 'typescript');
   assert.strictEqual(parser.detectLanguage('src/Foo.java'), null);
@@ -216,8 +216,8 @@ function testCodeIntelParserAndAstInspectors() {
 }
 
 async function testDocEngineAndQualityGate(tmpRoot) {
-  const docEngine = require(path.join(ROOT, 'src/workflow/tokubetsu-scribe/doc_engine_docx_pdf'));
-  const gate = require(path.join(ROOT, 'src/mcp/doc_quality_gate'));
+  const docEngine = require(path.join(ROOT, 'dist/src/workflow/tokubetsu-scribe/doc_engine_docx_pdf'));
+  const gate = require(path.join(ROOT, 'dist/src/mcp/doc_quality_gate'));
 
   const badFmt = await docEngine.documentCreate({ format: 'rtf' });
   assert.strictEqual(badFmt.success, false);
@@ -293,7 +293,7 @@ function testAuthLayer(tmpRoot) {
   process.env.KONOHA_AUTH_FILE = authPath;
   delete process.env.KONOHA_BOOTSTRAP_PASSWORD;
 
-  const auth = require(path.join(ROOT, 'src/auth'));
+  const auth = require(path.join(ROOT, 'dist/src/auth'));
   try {
     auth.destroyAllSessions();
     const bootPass = auth.resolveBootstrapPassword();
@@ -359,9 +359,9 @@ function testAuthLayer(tmpRoot) {
 }
 
 async function testBridgeDebugAndCascade() {
-  const debug = require(path.join(ROOT, 'src/bridge/handlers/debug'));
-  const cascade = require(path.join(ROOT, 'src/bridge/sidecar/cascade'));
-  const proto = require(path.join(ROOT, 'src/bridge/sidecar/proto'));
+  const debug = require(path.join(ROOT, 'dist/src/bridge/handlers/debug'));
+  const cascade = require(path.join(ROOT, 'dist/src/bridge/sidecar/cascade'));
+  const proto = require(path.join(ROOT, 'dist/src/bridge/sidecar/proto'));
 
   assert.ok(cascade.getConversationKey([{ role: 'user', content: 'Build module' }], '/tmp/konoha').startsWith('konoha_Build module'));
   assert.ok(cascade.getConversationKey([], null).startsWith('default_system_'));
@@ -473,11 +473,11 @@ async function testBridgeDebugAndCascade() {
 }
 
 async function testThreeAssetModules(tmpRoot) {
-  const creature = require(path.join(ROOT, 'src/mcp/three_asset/creature_synthesizer'));
-  const parts = require(path.join(ROOT, 'src/mcp/three_asset/part_library'));
-  const sceneBuilder = require(path.join(ROOT, 'src/mcp/three_asset/scene_builder'));
-  const refineDsl = require(path.join(ROOT, 'src/mcp/three_asset/refine_dsl'));
-  const imgAnalysis = require(path.join(ROOT, 'src/mcp/three_asset/image_analysis'));
+  const creature = require(path.join(ROOT, 'dist/src/mcp/three_asset/creature_synthesizer'));
+  const parts = require(path.join(ROOT, 'dist/src/mcp/three_asset/part_library'));
+  const sceneBuilder = require(path.join(ROOT, 'dist/src/mcp/three_asset/scene_builder'));
+  const refineDsl = require(path.join(ROOT, 'dist/src/mcp/three_asset/refine_dsl'));
+  const imgAnalysis = require(path.join(ROOT, 'dist/src/mcp/three_asset/image_analysis'));
 
   assert.strictEqual(creature.parseRequestedCount('nine-tailed orange fox'), 9);
   assert.strictEqual(creature.parseTailCount('fox with tail'), 1);

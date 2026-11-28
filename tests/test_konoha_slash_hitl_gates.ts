@@ -31,14 +31,14 @@ execFileSync('git', ['init', '-q'], { cwd: workspace });
 execFileSync('git', ['add', '-A'], { cwd: workspace });
 execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: workspace });
 
-const db = require(path.join(REPO, 'src', 'db.js'));
+const db = require(path.join(REPO, 'dist', 'src', 'db.js'));
 db.setupSchema(db.getConnection());
-const sdlc = require(path.join(REPO, 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
-const runtimeState = require(path.join(REPO, 'src', 'mcp', 'runtime_state.js'));
-const { KONOHA_COMMAND_BODY } = require(path.join(REPO, 'src', 'client_commands.js'));
-const routing = require(path.join(REPO, 'src', 'mcp', 'workflow_sannin_routing.js'));
-const gates = require(path.join(REPO, 'src', 'mcp', 'workflow_gates.js'));
-const server = require(path.join(REPO, 'src', 'file_tools_mcp.js'));
+const sdlc = require(path.join(REPO, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
+const runtimeState = require(path.join(REPO, 'dist', 'src', 'mcp', 'runtime_state.js'));
+const { KONOHA_COMMAND_BODY } = require(path.join(REPO, 'dist', 'src', 'client_commands.js'));
+const routing = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_sannin_routing.js'));
+const gates = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_gates.js'));
+const server = require(path.join(REPO, 'dist', 'src', 'file_tools_mcp.js'));
 
 let rpcId = 1;
 async function callTool(name, args) {
@@ -235,7 +235,7 @@ async function runTests() {
 
     // Legacy workflow_runner fallback: initial `in_progress` + `full_sdlc` must still enforce Gate 1,
     // and completed DB status without gate2_verdict must still enforce Gate 2.
-    const { runMcpWorkflow } = require(path.join(REPO, 'src', 'mcp', 'workflow_runner.js'));
+    const { runMcpWorkflow } = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_runner.js'));
     const fallbackDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-runner-fallback-'));
     try {
       const fbId = 'task_runner_fb_1';
@@ -288,7 +288,7 @@ async function runTests() {
     }
 
     // Client detection must recognize ANTIGRAVITY_* IDE env vars.
-    const clientDetection = require(path.join(REPO, 'src', 'client_detection.js'));
+    const clientDetection = require(path.join(REPO, 'dist', 'src', 'client_detection.js'));
     const prevAct = process.env.ACTIVE_CLIENT;
     const prevKc = process.env.KONOHA_CLIENT;
     const prevConv = process.env.ANTIGRAVITY_CONVERSATION_ID;

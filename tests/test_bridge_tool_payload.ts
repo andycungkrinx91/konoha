@@ -4,8 +4,8 @@ const assert = require('assert');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const payloadTools = require(path.join(ROOT, 'src/bridge/tool_payload'));
-const { buildOpenAiPayloadFromAnthropic } = require(path.join(ROOT, 'src/bridge/gateway_adapters'));
+const payloadTools = require(path.join(ROOT, 'dist/src/bridge/tool_payload'));
+const { buildOpenAiPayloadFromAnthropic } = require(path.join(ROOT, 'dist/src/bridge/gateway_adapters'));
 
 function runCase(name, fn) {
   try {

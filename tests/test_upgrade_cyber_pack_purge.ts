@@ -48,7 +48,7 @@ function check() {
   try {
     // --- Case 1: clean install, nothing to purge.
     let out = runInSandbox(home, `
-      const { purgeLegacyResidue } = require(${JSON.stringify(path.join(ROOT, 'src', 'cyber_pack.js'))});
+      const { purgeLegacyResidue } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'cyber_pack.js'))});
       process.stdout.write(JSON.stringify({ result: purgeLegacyResidue(null, {}) }));
     `);
     assert.strictEqual(JSON.parse(out).result, null, 'a clean install must not purge or take a DB backup');
@@ -69,7 +69,7 @@ function check() {
     }
 
     out = runInSandbox(home, `
-      const { purgeLegacyResidue } = require(${JSON.stringify(path.join(ROOT, 'src', 'cyber_pack.js'))});
+      const { purgeLegacyResidue } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'cyber_pack.js'))});
       const r = purgeLegacyResidue(null, {});
       process.stdout.write(JSON.stringify({ purged: r && r.purged, dirs: r ? r.removedDirs : [] }));
     `);
@@ -82,9 +82,9 @@ function check() {
 
     // --- Case 3: a purge must delete only cyber rows and chunks.
     out = runInSandbox(home, `
-      const Database = require(${JSON.stringify(path.join(ROOT, 'src', 'sqlite_driver.js'))});
-      const { setupSchema } = require(${JSON.stringify(path.join(ROOT, 'src', 'db_schema.js'))});
-      const cp = require(${JSON.stringify(path.join(ROOT, 'src', 'cyber_pack.js'))});
+      const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'sqlite_driver.js'))});
+      const { setupSchema } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'db_schema.js'))});
+      const cp = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'cyber_pack.js'))});
       const dbPath = path.join(process.env.HOME, '.konoha', 'konoha.db');
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
       const db = new Database(dbPath);
@@ -112,7 +112,7 @@ function check() {
     // would resolve against the developer's real HOME and create a consent file
     // in the live ~/.konoha (this exact bug was introduced and cleaned up once).
     out = runInSandbox(home, `
-      const cp = require(${JSON.stringify(path.join(ROOT, 'src', 'cyber_pack.js'))});
+      const cp = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'cyber_pack.js'))});
       fs.mkdirSync(path.join(cp.getPackDir(), 'skills'), { recursive: true });
       fs.writeFileSync(cp.getConsentPath(), JSON.stringify({ accepted: true }));
       const r = cp.purgeLegacyResidue(null, {});
@@ -140,7 +140,7 @@ function check() {
 
       out = runInSandbox(upHome, `
         const skillsDir = ${JSON.stringify(skillsDir)};
-        const { runMigration } = require(${JSON.stringify(path.join(ROOT, 'src', 'migrate.js'))});
+        const { runMigration } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'migrate.js'))});
         runMigration({ skillsDir, skipEmbeddings: true, timeBudgetSeconds: 20 })
           .then((r) => process.stdout.write(JSON.stringify({ ok: r && r.ok })))
           .catch((e) => process.stdout.write(JSON.stringify({ ok: false, err: e.message })));

@@ -198,7 +198,7 @@ async function run() {
     if (process.platform !== 'win32') {
       const probe = execFileSync(process.execPath, [
         '-e',
-        "const { openSystemBrowser } = require('./src/workflow/jonin-builder/live_browser_monitor');" +
+        "const { openSystemBrowser } = require('./dist/src/workflow/jonin-builder/live_browser_monitor');" +
         "openSystemBrowser('http://127.0.0.1:1/', { headless: false, autoOpen: true })" +
         '.then((r) => console.log(JSON.stringify(r)));'
       ], {

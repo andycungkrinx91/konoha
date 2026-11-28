@@ -27,9 +27,9 @@ console.log('Running test_install_migrate_embed_functions.js...');
 
 // Files whose only job is the migrate/embed path: no child process at all.
 const PURE_MIGRATE_PATHS = [
-  'bin/commands/migrate.js',
-  'bin/commands/init_migration.js',
-  'bin/lib/install_lifecycle.js',
+  'bin/commands/migrate.ts',
+  'bin/commands/init_migration.ts',
+  'bin/lib/install_lifecycle.ts',
   'packages/domain/src/migrate.ts',
   'src/web/controllers/skills_controller.ts'
 ];
@@ -37,9 +37,9 @@ const PURE_MIGRATE_PATHS = [
 // Files that also drive package-manager / build / daemon subprocesses, which
 // are out of scope: assert only that they never spawn the migrate script.
 const MIXED_PATHS = [
-  'bin/commands/upgrade.js',
-  'bin/commands/doctor_services.js',
-  'bin/lib/runtime_lifecycle.js',
+  'bin/commands/upgrade.ts',
+  'bin/commands/doctor_services.ts',
+  'bin/lib/runtime_lifecycle.ts',
   'src/skill_manager.ts'
 ];
 

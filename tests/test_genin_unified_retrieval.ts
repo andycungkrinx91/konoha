@@ -172,7 +172,7 @@ async function runTests() {
   store.closeConnection();
   try { conn.close(); } catch (_) { /* ignore */ }
 
-  const modPath = path.resolve(__dirname, '..', 'src', 'code_intel', 'genin_retrieval');
+  const modPath = path.resolve(__dirname, '..', 'dist', 'src', 'code_intel', 'genin_retrieval');
   const childProbe = [
     `const { retrieveUnifiedContextSync } = require(${JSON.stringify(modPath)});`,
     `const out = retrieveUnifiedContextSync({ projectPath: ${JSON.stringify(repo)}, query: 'architecture verifySessionToken', sync: false });`,

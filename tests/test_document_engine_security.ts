@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SCRIBE = path.join(ROOT, 'src', 'workflow', 'tokubetsu-scribe');
+const SCRIBE = path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe');
 
 const { sanitizeFormula } = require(path.join(SCRIBE, 'doc_engine_spreadsheet.js'));
 const { addInlineImage } = require(path.join(SCRIBE, 'doc_engine_presentation.js'));

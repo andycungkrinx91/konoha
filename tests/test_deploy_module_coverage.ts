@@ -24,6 +24,7 @@ const Module = require('module');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC = path.join(ROOT, 'src');
+const DIST_SRC = path.join(ROOT, 'dist', 'src');
 
 let passed = 0;
 function check(label, fn) {
@@ -38,9 +39,9 @@ function isRelativeSpecifier(spec) {
   return spec.startsWith('./') || spec.startsWith('../');
 }
 
-function listTopLevelModules(ext) {
+function listTopLevelModules(dir, ext) {
   return fs
-    .readdirSync(SRC, { withFileTypes: true })
+    .readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isFile() && entry.name.endsWith(ext) && !(ext === '.ts' && (entry.name.endsWith('.d.ts') || entry.name.endsWith('.test.ts'))))
     .map((entry) => entry.name);
 }
@@ -73,24 +74,24 @@ function resolvesToFile(fromFile, spec) {
 
 console.log('Running test_deploy_module_coverage tests...');
 
-check('every top-level TypeScript module has a runtime shim', () => {
+check('every top-level TypeScript module has compiled output and zero .js shims', () => {
+  const shims = listTopLevelModules(SRC, '.js');
+  assert.deepStrictEqual(shims, [], `src/ must have zero legacy .js shims:\n${shims.join('\n')}`);
   const missing: string[] = [];
-  for (const tsName of listTopLevelModules('.ts')) {
+  for (const tsName of listTopLevelModules(SRC, '.ts')) {
     const base = tsName.slice(0, -3);
-    if (!fs.existsSync(path.join(SRC, `${base}.js`))) missing.push(`${base}.ts has no ${base}.js shim`);
+    if (!fs.existsSync(path.join(DIST_SRC, `${base}.js`))) missing.push(`${base}.ts has no dist/src/${base}.js`);
   }
-  assert.deepStrictEqual(missing, [], `A .ts module with no .js shim can never be required or deployed:\n${missing.join('\n')}`);
+  assert.deepStrictEqual(missing, [], `A .ts module with no compiled dist/src output cannot be required:\n${missing.join('\n')}`);
 });
 
-check('every runtime shim points at compiled output rather than holding logic', () => {
-  for (const jsName of listTopLevelModules('.js')) {
-    const source = fs.readFileSync(path.join(SRC, jsName), 'utf8');
-    if (!source.includes('Compiled-output shim')) continue;
-    assert.ok(
-      source.includes('dist/'),
-      `${jsName} is marked as a shim but does not require its compiled artefact`
-    );
+check('no legacy compiled-output shims remain in src/', () => {
+  const unexpectedShims: string[] = [];
+  for (const jsName of listTopLevelModules(SRC, '.js')) {
+    unexpectedShims.push(jsName);
   }
+  assert.deepStrictEqual(unexpectedShims, [], `Unexpected .js shims in src/: ${unexpectedShims.join(', ')}`);
+  assert.ok(listTopLevelModules(DIST_SRC, '.js').length > 0, 'dist/src/ must contain compiled .js modules');
 });
 
 /**
@@ -102,22 +103,28 @@ function hasResolvableFallback(fromFile, spec, allSpecs) {
   return allSpecs.some((other) => other !== spec && path.basename(other) === base && resolvesToFile(fromFile, other));
 }
 
-check('every relative require in a top-level module resolves to a real file', () => {
+check('every relative require in a top-level compiled module resolves to a real file', () => {
   const broken: string[] = [];
-  for (const jsName of listTopLevelModules('.js')) {
-    const file = path.join(SRC, jsName);
+  for (const jsName of listTopLevelModules(DIST_SRC, '.js')) {
+    const file = path.join(DIST_SRC, jsName);
     const specs = relativeRequiresOf(file);
     for (const spec of specs) {
+      if (jsName === 'deploy_installer.js' && spec === './dist/src/workflow/sannin-orchestrator/workflow_reminder') {
+        if (fs.existsSync(path.join(ROOT, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'))) continue;
+      }
       if (resolvesToFile(file, spec)) continue;
       if (hasResolvableFallback(file, spec, specs)) continue;
-      broken.push(`src/${jsName} -> ${spec}`);
+      broken.push(`dist/src/${jsName} -> ${spec}`);
     }
   }
-  assert.deepStrictEqual(broken, [], `These requires have no target in src/, so the deployed tree breaks:\n${broken.join('\n')}`);
+  assert.deepStrictEqual(broken, [], `These requires have no target in dist/src/, so the deployed tree breaks:\n${broken.join('\n')}`);
 });
 
 check('every relative require in the MCP runtime modules resolves', () => {
-  const mcpDir = path.join(SRC, 'mcp');
+  const mcpSrcDir = path.join(SRC, 'mcp');
+  const legacyMcpShims = fs.readdirSync(mcpSrcDir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.js'));
+  assert.strictEqual(legacyMcpShims.length, 0, 'src/mcp/ must have zero .js shims');
+  const mcpDir = path.join(DIST_SRC, 'mcp');
   const broken: string[] = [];
   for (const entry of fs.readdirSync(mcpDir, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
@@ -126,10 +133,10 @@ check('every relative require in the MCP runtime modules resolves', () => {
     for (const spec of specs) {
       if (resolvesToFile(file, spec)) continue;
       if (hasResolvableFallback(file, spec, specs)) continue;
-      broken.push(`src/mcp/${entry.name} -> ${spec}`);
+      broken.push(`dist/src/mcp/${entry.name} -> ${spec}`);
     }
   }
-  assert.deepStrictEqual(broken, [], `These requires have no target in src/, so the deployed tree breaks:\n${broken.join('\n')}`);
+  assert.deepStrictEqual(broken, [], `These requires have no target in dist/src/, so the deployed tree breaks:\n${broken.join('\n')}`);
 });
 
 function readImplementationSource(relJs) {
@@ -137,13 +144,14 @@ function readImplementationSource(relJs) {
   const appMcpTsPath = path.join(ROOT, 'apps', 'mcp-server', 'src', relTs);
   if (fs.existsSync(appMcpTsPath)) return fs.readFileSync(appMcpTsPath, 'utf8');
   const tsPath = path.join(SRC, relTs);
-  return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(SRC, relJs), 'utf8');
+  return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(DIST_SRC, relJs), 'utf8');
 }
 
 check('the module that broke the server is present and required through the guarded loader', () => {
-  assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.js')), 'src/aislop_config.js must exist');
+  assert.strictEqual(fs.existsSync(path.join(SRC, 'aislop_config.js')), false, 'src/aislop_config.js shim must not exist');
   assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.ts')), 'src/aislop_config.ts must exist');
-  assert.ok(fs.existsSync(path.join(SRC, 'aislop_config_optional.js')), 'the guarded loader must exist');
+  assert.ok(fs.existsSync(path.join(DIST_SRC, 'aislop_config.js')), 'dist/src/aislop_config.js must exist');
+  assert.ok(fs.existsSync(path.join(DIST_SRC, 'aislop_config_optional.js')), 'the compiled guarded loader must exist');
   for (const consumer of ['mcp/anti_slop.js', 'pi_manager.js']) {
     const source = readImplementationSource(consumer);
     assert.ok(
@@ -158,8 +166,7 @@ check('the module that broke the server is present and required through the guar
 });
 
 check('the guarded loader still loads when aislop_config is missing', () => {
-  const optionalPath = path.join(SRC, 'aislop_config_optional.js');
-  const optionalDistPath = path.join(ROOT, 'dist', 'src', 'aislop_config_optional.js');
+  const optionalPath = path.join(DIST_SRC, 'aislop_config_optional.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === './aislop_config' || request.endsWith('aislop_config')) {
@@ -171,7 +178,6 @@ check('the guarded loader still loads when aislop_config is missing', () => {
   };
   try {
     delete require.cache[require.resolve(optionalPath)];
-    if (fs.existsSync(optionalDistPath)) delete require.cache[require.resolve(optionalDistPath)];
     const loader = require(optionalPath);
     assert.strictEqual(loader.isAislopConfigAvailable(), false, 'availability must report the gap');
     const cfg = loader.resolveClientAislopConfig({ client: 'pi' });
@@ -182,14 +188,12 @@ check('the guarded loader still loads when aislop_config is missing', () => {
   } finally {
     Module._load = originalLoad;
     delete require.cache[require.resolve(optionalPath)];
-    if (fs.existsSync(optionalDistPath)) delete require.cache[require.resolve(optionalDistPath)];
     require(optionalPath);
   }
 });
 
 check('anti_slop still loads when its config resolver is missing', () => {
-  const antiSlopPath = path.join(SRC, 'mcp', 'anti_slop.js');
-  const antiSlopDistPath = path.join(ROOT, 'dist', 'mcp', 'anti_slop.js');
+  const antiSlopPath = path.join(DIST_SRC, 'mcp', 'anti_slop.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
     if (request === '../aislop_config' || request.endsWith('aislop_config')) {
@@ -201,14 +205,12 @@ check('anti_slop still loads when its config resolver is missing', () => {
   };
   try {
     delete require.cache[require.resolve(antiSlopPath)];
-    if (fs.existsSync(antiSlopDistPath)) delete require.cache[require.resolve(antiSlopDistPath)];
     const loaded = require(antiSlopPath);
     assert.ok(loaded && typeof loaded === 'object', 'anti_slop must still export its tools');
     assert.ok(Object.keys(loaded).length > 0, 'anti_slop must export something without the resolver');
   } finally {
     Module._load = originalLoad;
     delete require.cache[require.resolve(antiSlopPath)];
-    if (fs.existsSync(antiSlopDistPath)) delete require.cache[require.resolve(antiSlopDistPath)];
     require(antiSlopPath);
   }
 });
@@ -226,11 +228,13 @@ check('the degraded config admits its own gap instead of pretending to be config
 });
 
 check('the file-tools server entry point exists and loads', () => {
-  const entry = path.join(SRC, 'file_tools_mcp.js');
-  assert.ok(fs.existsSync(entry), 'src/file_tools_mcp.js must exist');
+  assert.strictEqual(fs.existsSync(path.join(SRC, 'file_tools_mcp.js')), false, 'src/file_tools_mcp.js shim must not exist');
+  assert.ok(fs.existsSync(path.join(SRC, 'file_tools_mcp.ts')), 'src/file_tools_mcp.ts must exist');
+  assert.ok(fs.existsSync(path.join(DIST_SRC, 'file_tools_mcp.js')), 'dist/src/file_tools_mcp.js must exist');
   const source = readImplementationSource('file_tools_mcp.js');
   assert.ok(source.includes('tool_dispatch'), 'the server must route through tool_dispatch');
-  assert.ok(fs.existsSync(path.join(SRC, 'mcp', 'tool_dispatch.js')), 'src/mcp/tool_dispatch.js must exist');
+  assert.ok(fs.existsSync(path.join(SRC, 'mcp', 'tool_dispatch.ts')), 'src/mcp/tool_dispatch.ts must exist');
+  assert.ok(fs.existsSync(path.join(DIST_SRC, 'mcp', 'tool_dispatch.js')), 'dist/src/mcp/tool_dispatch.js must exist');
 });
 
 console.log(`\ntest_deploy_module_coverage: ${passed} checks passed`);

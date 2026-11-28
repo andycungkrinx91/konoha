@@ -21,7 +21,7 @@ const saveOwnershipManifest = (
 };
 const { applyTargetedTextPatch } = configMerger;
 
-const ALLOWED_SKILL_EXTS = new Set(['.md', '.yaml', '.yml', '.json', '.py', '.js']);
+const ALLOWED_SKILL_EXTS = new Set(['.md', '.yaml', '.yml', '.json', '.py', '.js', '.ts']);
 
 export interface OwnershipRecord {
   client: string;

@@ -187,9 +187,9 @@ check('a throwing client is reported as a failure, the others still deploy', () 
   // The deployer is compiled, so `dist/agent_deployer.js` resolves
   // `./mcp_clients_manager` next to itself. Stubbing the src shim alone leaves
   // the real manager in place and the injected failure never surfaces.
-  const compiledStub = path.join(__dirname, '..', 'dist', 'mcp_clients_manager.js');
+  const compiledStub = path.join(__dirname, '..', 'dist', 'src', 'mcp_clients_manager.js');
   const stubPath = fs.existsSync(compiledStub)
-    ? require.resolve('../dist/mcp_clients_manager')
+    ? require.resolve('../dist/src/mcp_clients_manager')
     : require.resolve('../dist/src/mcp_clients_manager');
   const savedStub = require.cache[stubPath];
   const deployerPath = require.resolve('../dist/src/agent_deployer');
@@ -235,9 +235,9 @@ check('deployGlobalClientConfigs never writes project command files even when de
   // The deployer binds its managers at require time, so every one of them is
   // stubbed before the module is loaded. Only global commands may be written.
   const stubs = {
-    '../src/mcp_clients_manager': { ensureClaudeCodeSetup: () => {}, ensureCommandCodeSetup: () => {} },
-    '../src/opencode_manager': { ensureOpenCodeSetup: () => {} },
-    '../src/codex_manager': { ensureCodexSetup: () => {} }
+    '../dist/src/mcp_clients_manager': { ensureClaudeCodeSetup: () => {}, ensureCommandCodeSetup: () => {} },
+    '../dist/src/opencode_manager': { ensureOpenCodeSetup: () => {} },
+    '../dist/src/codex_manager': { ensureCodexSetup: () => {} }
   };
   const saved: Record<string, NodeJS.Module | undefined> = {};
   for (const [spec, exports] of Object.entries(stubs)) {
@@ -299,7 +299,7 @@ check('konoha init installs /konoha globally only, never into the project', () =
     }
   };
   const saved: Record<string, NodeJS.Module | undefined> = {};
-  const binDir = path.join(__dirname, '..', 'bin', 'commands');
+  const binDir = path.join(__dirname, '..', 'dist', 'bin', 'commands');
   for (const [spec, exports] of Object.entries(stubs)) {
     const resolved = require.resolve(spec, { paths: [binDir] });
     saved[resolved] = require.cache[resolved];
@@ -358,7 +358,7 @@ check('an explicit selection of only unsupported clients writes nothing', () => 
     }
   };
   const saved: Record<string, NodeJS.Module | undefined> = {};
-  const binDir = path.join(__dirname, '..', 'bin', 'commands');
+  const binDir = path.join(__dirname, '..', 'dist', 'bin', 'commands');
   for (const [spec, exports] of Object.entries(stubs)) {
     const resolved = require.resolve(spec, { paths: [binDir] });
     saved[resolved] = require.cache[resolved];

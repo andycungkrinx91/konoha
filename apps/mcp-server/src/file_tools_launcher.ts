@@ -19,6 +19,7 @@ function resolveRuntimeDir(): string {
   const repoRoot = resolveMcpServerRepoRoot(__dirname);
   const candidates = [
     require.main && require.main.filename ? path.dirname(require.main.filename) : null,
+    path.join(repoRoot, 'dist', 'src'),
     path.join(repoRoot, 'src'),
     repoRoot,
     __dirname,

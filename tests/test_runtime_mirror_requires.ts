@@ -156,7 +156,7 @@ function describe(unresolved, label) {
 
 console.log('Running test_runtime_mirror_requires: installed flat mirror vs repo source...');
 
-const repoFiles = walkJsFiles(path.join(ROOT, 'src'));
+const repoFiles = walkJsFiles(path.join(ROOT, 'dist', 'src'));
 const installedRoots = listInstalledRuntimeRoots();
 if (!installedRoots.length) skip('the installed tree has no runtime subdirectories');
 

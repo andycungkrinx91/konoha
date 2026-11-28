@@ -38,16 +38,19 @@ async function run() {
 
   // Verify orchestrator code and templates
   const appServerTsPath = path.join(rootDir, 'apps', 'mcp-server', 'src', 'server.ts');
-  const serverJsPath = path.join(rootDir, 'src', 'server.js');
+  const serverShimPath = path.join(rootDir, 'src', 'server.js');
   const serverTsPath = path.join(rootDir, 'src', 'server.ts');
+  const serverDistPath = path.join(rootDir, 'dist', 'src', 'server.js');
   const konohaSkillPath = path.join(rootDir, 'src', 'templates', 'skills', 'konoha', 'SKILL.md');
 
-  assert.ok(fs.existsSync(serverJsPath), 'server.js must exist');
+  assert.ok(fs.existsSync(serverTsPath), 'src/server.ts must exist');
+  assert.strictEqual(fs.existsSync(serverShimPath), false, 'src/server.js shim must not exist');
+  assert.ok(fs.existsSync(serverDistPath), 'dist/src/server.js must exist');
   assert.ok(fs.existsSync(konohaSkillPath), 'konoha/SKILL.md must exist');
 
   const resolvedServerPath = fs.existsSync(appServerTsPath)
     ? appServerTsPath
-    : (fs.existsSync(serverTsPath) ? serverTsPath : serverJsPath);
+    : serverTsPath;
   const serverContent = fs.readFileSync(resolvedServerPath, 'utf-8');
   const skillContent = fs.readFileSync(konohaSkillPath, 'utf-8');
 

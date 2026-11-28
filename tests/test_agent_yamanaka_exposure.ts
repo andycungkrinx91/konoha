@@ -20,20 +20,19 @@ const ROOT = path.resolve(__dirname, '..');
 async function run() {
   console.log('Running test_agent_yamanaka_exposure...');
 
-  // Compiled-output shims for yamanaka/video_v4 modules
+  // Pure TypeScript source & unified dist/src compiled modules for yamanaka/video_v4
   for (const relBase of [
     path.join('yamanaka', 'video_v4', 'chunin_reference_search'),
     path.join('yamanaka', 'video_v4', 'prompt_to_spec')
   ]) {
-    const shimRel = path.join('src', 'workflow', `${relBase}.js`);
-    const distRel = path.join('dist', 'workflow', `${relBase}.js`);
-    assert.ok(fs.existsSync(path.join(ROOT, shimRel)), `${shimRel} must exist`);
+    const tsRel = path.join('src', 'workflow', `${relBase}.ts`);
+    const legacyShimRel = path.join('src', 'workflow', `${relBase}.js`);
+    const distRel = path.join('dist', 'src', 'workflow', `${relBase}.js`);
+    assert.ok(fs.existsSync(path.join(ROOT, tsRel)), `${tsRel} must exist`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, legacyShimRel)), false, `${legacyShimRel} shim must not exist`);
     assert.ok(fs.existsSync(path.join(ROOT, distRel)), `${distRel} must exist after build:ts`);
-    assert.strictEqual(
-      require(path.join(ROOT, shimRel)),
-      require(path.join(ROOT, distRel)),
-      `${relBase}.js shim must re-export dist module cleanly`
-    );
+    const mod = require(path.join(ROOT, distRel));
+    assert.ok(mod && typeof mod === 'object' && Object.keys(mod).length > 0, `${distRel} must load cleanly`);
   }
 
   // MCP schemas, protocol tools/list, file tools router, arg validation, and sannin routing

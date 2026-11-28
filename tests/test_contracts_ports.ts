@@ -49,7 +49,9 @@ function checkEveryPortIsSatisfied() {
     assert.ok(!seen.has(port.name), `duplicate port name: ${port.name}`);
     seen.add(port.name);
 
-    const target = path.join(ROOT, port.implementedBy);
+    const directTarget = path.join(ROOT, port.implementedBy);
+    const compiledTarget = path.join(ROOT, 'dist', port.implementedBy);
+    const target = fs.existsSync(directTarget) ? directTarget : compiledTarget;
     assert.ok(fs.existsSync(target), `${port.name} names a missing implementer: ${port.implementedBy}`);
 
     const implementer = require(target);

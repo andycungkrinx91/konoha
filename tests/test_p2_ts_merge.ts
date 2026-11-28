@@ -33,7 +33,7 @@ async function run() {
     }
 
     // subagent_spawner exports, WORKER_SCRIPT resolution from dist/, and error branches
-    const spawner = require(path.join(ROOT, 'src/mcp/subagent_spawner'));
+    const spawner = require(path.join(ROOT, 'dist/src/mcp/subagent_spawner'));
     for (const fn of [
       'getActiveChildCount', 'buildHarnessCommand', 'buildRawHarnessInvocation',
       'findExecutableOnPath', 'resolveInstalledHarnessClient', 'canonicalClientKey',
@@ -83,7 +83,7 @@ async function run() {
     console.log('  ok   subagent_spawner re-merge & spawn lifecycle');
 
     // memory_subagent_runner exports, prompt budgets, fetch rules, edits, and retired IPC rejection
-    const runner = require(path.join(ROOT, 'src/mcp/memory_subagent_runner'));
+    const runner = require(path.join(ROOT, 'dist/src/mcp/memory_subagent_runner'));
     assert.strictEqual(runner.PROMPT_CEILING_BYTES, 8000);
     assert.strictEqual(runner.SYSTEM_PROMPT_FLOOR_BYTES, 1500);
     assert.strictEqual(runner.MIN_SKILL_PREVIEW_BYTES, 600);

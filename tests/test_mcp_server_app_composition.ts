@@ -34,11 +34,11 @@ function assertCompositionExportsAndIdentity() {
 
   for (const [nsKey, modName] of pairs) {
     const appSubmod = require(path.join(MCP_APP_DIST, `${modName}.js`));
-    const rootDistShim = require(path.join(ROOT, 'dist', `${modName}.js`));
-    const rootSrcShim = require(path.join(ROOT, 'dist', 'src', `${modName}.js`));
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modName}.js`)), false, `src/${modName}.js shim must not exist`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modName}.js`)), false, `legacy flat dist/${modName}.js must not exist`);
+    const rootSrcCompiled = require(path.join(ROOT, 'dist', 'src', `${modName}.js`));
     assert.strictEqual(pkg[nsKey], appSubmod, `@konoha/mcp-server.${nsKey} must equal apps/mcp-server/dist/${modName}.js`);
-    assert.strictEqual(rootDistShim, appSubmod, `dist/${modName}.js must strictly equal apps/mcp-server/dist/${modName}.js`);
-    assert.strictEqual(rootSrcShim, appSubmod, `src/${modName}.js must strictly equal apps/mcp-server/dist/${modName}.js`);
+    assert.strictEqual(rootSrcCompiled, appSubmod, `dist/src/${modName}.js must strictly equal apps/mcp-server/dist/${modName}.js`);
   }
 
   const rootVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
@@ -88,19 +88,19 @@ function assertHostLoaderAndVscodeHook() {
     const deployedPkgDir = path.join(deployRoot, 'apps', 'mcp-server', 'dist');
     fs.mkdirSync(deployedPkgDir, { recursive: true });
     fs.mkdirSync(path.join(deployRoot, 'src', 'bridge'), { recursive: true });
-    fs.mkdirSync(path.join(deployRoot, 'dist'), { recursive: true });
+    fs.mkdirSync(path.join(deployRoot, 'dist', 'src', 'bridge'), { recursive: true });
     fs.mkdirSync(path.join(deployRoot, 'packages', 'adapters', 'dist', 'bridge'), { recursive: true });
 
     fs.copyFileSync(path.join(ROOT, 'package.json'), path.join(deployRoot, 'package.json'));
     fs.copyFileSync(path.join(ROOT, 'apps', 'mcp-server', 'package.json'), path.join(deployRoot, 'apps', 'mcp-server', 'package.json'));
-    fs.copyFileSync(path.join(ROOT, 'dist', 'src', 'workspace_pkg.js'), path.join(deployRoot, 'dist', 'workspace_pkg.js'));
-    fs.copyFileSync(path.join(ROOT, 'src', 'bridge', 'vscode-mock.js'), path.join(deployRoot, 'src', 'bridge', 'vscode-mock.js'));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'src', 'workspace_pkg.js'), path.join(deployRoot, 'dist', 'src', 'workspace_pkg.js'));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'src', 'bridge', 'vscode-mock.js'), path.join(deployRoot, 'dist', 'src', 'bridge', 'vscode-mock.js'));
     fs.copyFileSync(path.join(ROOT, 'packages', 'adapters', 'dist', 'bridge', 'vscode-mock.js'), path.join(deployRoot, 'packages', 'adapters', 'dist', 'bridge', 'vscode-mock.js'));
 
     const fakeMarker = { ok: true, source: 'deployed-apps-mcp-server' };
     fs.writeFileSync(path.join(deployedPkgDir, 'index.js'), `module.exports = { launcher: ${JSON.stringify(fakeMarker)} };\n`);
     fs.writeFileSync(path.join(deployRoot, 'dist', 'host_probe.js'), [
-      "const { loadWorkspacePackage } = require('./workspace_pkg');",
+      "const { loadWorkspacePackage } = require('./src/workspace_pkg');",
       "module.exports = loadWorkspacePackage('@konoha/nonexistent-scoped-link', 'apps/mcp-server');"
     ].join('\n'));
 
@@ -236,7 +236,7 @@ async function main() {
   assertHostLoaderAndVscodeHook();
   assertZeroIntraPackageCycles();
 
-  const shimToolsCount = await exerciseStdioEntrypoint(path.join(ROOT, 'src', 'file_tools_mcp.js'), rootVersion);
+  const shimToolsCount = await exerciseStdioEntrypoint(path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js'), rootVersion);
   const pkgToolsCount = await exerciseStdioEntrypoint(path.join(MCP_APP_DIST, 'index.js'), rootVersion);
   assert.strictEqual(pkgToolsCount, shimToolsCount);
   console.log(`  ok   stdio JSON-RPC execution verified via src/file_tools_mcp.js and @konoha/mcp-server (${pkgToolsCount} tools)`);

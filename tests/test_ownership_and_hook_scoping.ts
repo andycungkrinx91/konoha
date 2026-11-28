@@ -132,7 +132,7 @@ function runTests() {
     assert.ok(stickyPromptRes.stdout.includes('injectSteps'), 'Sticky Turn 2+ /konoha transcript must inject SELF_NUDGE');
 
     // workflow_reminder: silent on normal & casual-mention, active on /konoha and sticky Turn 2+
-    const reminderHookPath = path.resolve(__dirname, '..', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
+    const reminderHookPath = path.resolve(__dirname, '..', 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
     for (const payload of [
       { prompt: 'Normal question without slash command' },
       { prompt: 'What does /konoha do in docs?' },

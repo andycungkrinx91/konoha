@@ -45,7 +45,7 @@ try {
   fs.rmSync(absentHome, { recursive: true, force: true });
 }
 
-const dbScript = path.join(root, 'src', 'db_bridges.js');
+const dbScript = path.join(root, 'dist', 'src', 'db_bridges.js');
 const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-bridge-db-'));
 try {
   const env = { ...process.env, HOME: tempHome };
@@ -85,7 +85,7 @@ try {
 }
 
 const cliSource = fs.readFileSync(path.join(root, 'dist', 'bin', 'cli.js'), 'utf8') +
-  fs.readFileSync(path.join(root, 'bin', 'lib', 'extension.js'), 'utf8');
+  fs.readFileSync(path.join(root, 'dist', 'bin', 'lib', 'extension.js'), 'utf8');
 assert.doesNotMatch(cliSource, /autoInstallKonohaBridgeExtension/);
 assert.doesNotMatch(cliSource, /andycungkrinx91\.konoha-bridge/);
 
@@ -94,7 +94,7 @@ const mcpAppFallbackPath = path.join(root, 'apps', 'mcp-server', 'src', 'file_to
 const mcpBridgesPath = path.join(root, 'src', 'file_tools_mcp_bridges.ts');
 const mcpFallbackPath = path.join(root, 'src', 'file_tools_mcp.ts');
 const mcpSourcePath = [mcpBridgesAppPath, mcpAppFallbackPath, mcpBridgesPath, mcpFallbackPath]
-  .find((candidate) => fs.existsSync(candidate)) || path.join(root, 'src', 'file_tools_mcp.js');
+  .find((candidate) => fs.existsSync(candidate)) || path.join(root, 'dist', 'src', 'file_tools_mcp.js');
 const mcpSource = fs.readFileSync(mcpSourcePath, 'utf8');
 assert.match(mcpSource, /provider !== 'antigravity-extension'/);
 assert.match(mcpSource, /provider === 'antigravity-extension'/);

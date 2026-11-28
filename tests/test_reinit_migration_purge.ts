@@ -69,9 +69,9 @@ function check() {
     fs.writeFileSync(path.join(residueDir, 'payload.md'), 'legacy');
 
     const out = runInSandbox(home, `
-      const Database = require(${JSON.stringify(path.join(ROOT, 'src', 'sqlite_driver.js'))});
-      const { setupSchema } = require(${JSON.stringify(path.join(ROOT, 'src', 'db_schema.js'))});
-      const { migrateExistingInstallation } = require(${JSON.stringify(path.join(ROOT, 'bin', 'commands', 'init.js'))});
+      const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'sqlite_driver.js'))});
+      const { setupSchema } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'db_schema.js'))});
+      const { migrateExistingInstallation } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'commands', 'init.js'))});
       const dbPath = path.join(process.env.HOME, '.konoha', 'konoha.db');
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });
       const db = new Database(dbPath);
@@ -112,8 +112,8 @@ function check() {
     // computing them here would resolve against the developer's real HOME
     // and create a consent file in the live ~/.konoha.
     const out2 = runInSandbox(home, `
-      const cp = require(${JSON.stringify(path.join(ROOT, 'src', 'cyber_pack.js'))});
-      const { migrateExistingInstallation } = require(${JSON.stringify(path.join(ROOT, 'bin', 'commands', 'init.js'))});
+      const cp = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'cyber_pack.js'))});
+      const { migrateExistingInstallation } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'commands', 'init.js'))});
       fs.mkdirSync(path.join(cp.getPackDir(), 'skills'), { recursive: true });
       fs.writeFileSync(cp.getConsentPath(), JSON.stringify({ accepted: true }));
       migrateExistingInstallation({ skillsDir: ${JSON.stringify(skillsDir)}, skipEmbeddings: true, timeBudgetSeconds: 30 })

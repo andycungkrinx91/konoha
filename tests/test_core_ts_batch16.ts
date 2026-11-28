@@ -11,27 +11,29 @@ const ROOT = path.resolve(__dirname, '..');
 async function runBatch16Tests() {
   console.log('Running test_core_ts_batch16.js...');
 
-  const pairs = [
-    ['src/mcp/ai_detector', 'dist/mcp/ai_detector'],
-    ['src/mcp/docs_ai_detector', 'dist/mcp/docs_ai_detector'],
-    ['src/mcp/web_search', 'dist/mcp/web_search'],
-    ['src/mcp/build_spec_common', 'dist/mcp/build_spec_common'],
-    ['src/mcp/build_spec_source', 'dist/mcp/build_spec_source'],
-    ['src/mcp/build_spec', 'dist/mcp/build_spec'],
-    ['src/mcp/shared_context', 'dist/mcp/shared_context'],
-    ['src/mcp/memory_project_store', 'dist/mcp/memory_project_store'],
-    ['src/mcp/persona_memory_dispatch', 'dist/mcp/persona_memory_dispatch'],
-    ['src/mcp/todo_walkthrough_sync', 'dist/mcp/todo_walkthrough_sync'],
-    ['src/workflow/chunin-intel/chunin_knowledge', 'dist/workflow/chunin-intel/chunin_knowledge'],
-    ['src/workflow/qa-automation/qa_retention', 'dist/workflow/qa-automation/qa_retention']
+  const modules = [
+    'mcp/ai_detector',
+    'mcp/docs_ai_detector',
+    'mcp/web_search',
+    'mcp/build_spec_common',
+    'mcp/build_spec_source',
+    'mcp/build_spec',
+    'mcp/shared_context',
+    'mcp/memory_project_store',
+    'mcp/persona_memory_dispatch',
+    'mcp/todo_walkthrough_sync',
+    'workflow/chunin-intel/chunin_knowledge',
+    'workflow/qa-automation/qa_retention'
   ];
 
-  for (const [srcRel, distRel] of pairs) {
-    assert.strictEqual(
-      require(path.join(ROOT, srcRel)),
-      require(path.join(ROOT, distRel)),
-      `Shim identity mismatch for ${srcRel}`
-    );
+  for (const modRel of modules) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected shim src/${modRel}.js`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const loaded = require(compiledPath);
+    assert.ok(Object.keys(loaded).length > 0, `empty exports for dist/src/${modRel}.js`);
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b16-'));

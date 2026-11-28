@@ -25,7 +25,7 @@ function testMigrationCreatesRuntimeSchema() {
 
     const result = spawnSync(
       process.execPath,
-      [path.join(ROOT, 'src', 'migrate.js'), '--db-path', dbPath, '--skills-dir', skillsDir, '--require-skill', 'genin-skill', '--skip-embeddings'],
+      [path.join(ROOT, 'dist', 'src', 'migrate.js'), '--db-path', dbPath, '--skills-dir', skillsDir, '--require-skill', 'genin-skill', '--skip-embeddings'],
       { cwd: ROOT, encoding: 'utf-8', timeout: 60000 }
     );
     assert.strictEqual(result.status, 0, result.stderr || result.stdout);
@@ -62,7 +62,7 @@ function testAgentImportAndBulkImport() {
       'utf-8'
     );
 
-    const script = path.join(ROOT, 'src', 'db_agents.js');
+    const script = path.join(ROOT, 'dist', 'src', 'db_agents.js');
     for (const args of [['import'], ['--bulk-import', JSON.stringify([{ name: 'anbu', skills: ['anbu-skill'] }])]]) {
       const res = spawnSync(process.execPath, [script, ...args], { cwd: ROOT, env, encoding: 'utf-8', timeout: 30000 });
       assert.strictEqual(res.status, 0, res.stderr || res.stdout);

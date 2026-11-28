@@ -170,9 +170,10 @@ async function run() {
     assert.strictEqual(secondIndex.skippedUnchanged, 3);
 
     // CLI code status and code index report zero failed files and fresh root state
+    const cliEnv = { ...home.env(), KONOHA_WORKSPACE: sampleRepo };
     const cliStatus = spawnSync(process.execPath, [CLI_PATH, 'code', 'status', '--root', sampleRepo, '--json'], {
       cwd: sampleRepo,
-      env: home.env(),
+      env: cliEnv,
       encoding: 'utf8',
       timeout: 30000
     });
@@ -186,7 +187,7 @@ async function run() {
 
     const cliIndex = spawnSync(process.execPath, [CLI_PATH, 'code', 'index', sampleRepo, '--force', '--json'], {
       cwd: sampleRepo,
-      env: home.env(),
+      env: cliEnv,
       encoding: 'utf8',
       timeout: 30000
     });

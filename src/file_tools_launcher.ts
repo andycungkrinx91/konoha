@@ -10,4 +10,8 @@ const launcherExports: typeof McpServerApi.fileToolsLauncher = loadWorkspacePack
   'apps/mcp-server'
 ).fileToolsLauncher;
 
+if (require.main === module && typeof launcherExports.main === 'function') {
+  launcherExports.main();
+}
+
 export = launcherExports;

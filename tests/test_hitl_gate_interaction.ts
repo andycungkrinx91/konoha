@@ -19,8 +19,8 @@ const os = require('os');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
-const router = require(path.join(REPO, 'src', 'file_tools_router.js'));
-const gates = require(path.join(REPO, 'src', 'mcp', 'workflow_gates.js'));
+const router = require(path.join(REPO, 'dist', 'src', 'file_tools_router.js'));
+const gates = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_gates.js'));
 
 const CUSTOM = 'Input your own choice';
 

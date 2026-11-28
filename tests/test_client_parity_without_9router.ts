@@ -20,8 +20,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
-const CLAUDE_CODE = path.join(REPO, 'src', 'mcp_clients', 'claude_code.js');
-const NINE_ROUTER = path.join(REPO, 'src', 'nine_router.js');
+const CLAUDE_CODE = path.join(REPO, 'dist', 'src', 'mcp_clients', 'claude_code.js');
+const NINE_ROUTER = path.join(REPO, 'dist', 'src', 'nine_router.js');
 
 const NINE_ROUTER_REF = /9router|20128/i;
 
@@ -138,7 +138,7 @@ test('Claude Code registration is identical with and without 9router', {
 
   // Zero-bug guard for the Gemini fix: the tools/list payload Claude consumes
   // must carry no non-standard "integer": true annotation.
-  const router = require(path.join(REPO, 'src', 'file_tools_router.js'));
+  const router = require(path.join(REPO, 'dist', 'src', 'file_tools_router.js'));
   const payload = JSON.stringify(router.listToolSchemas());
   assert.equal((payload.match(/"integer"\s*:\s*true/g) || []).length, 0, 'integer annotation leaked into tools/list');
 });

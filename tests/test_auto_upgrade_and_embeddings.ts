@@ -77,8 +77,8 @@ async function run() {
     try { fs.rmSync(tempHome, { recursive: true, force: true }); } catch (_) {}
   }
 
-  // Verify bin/commands/upgrade.js does not force --skip-embeddings
-  const upgradeSrc = fs.readFileSync(path.join(__dirname, '..', 'bin', 'commands', 'upgrade.js'), 'utf8');
+  // Verify bin/commands/upgrade.ts does not force --skip-embeddings
+  const upgradeSrc = fs.readFileSync(path.join(__dirname, '..', 'bin', 'commands', 'upgrade.ts'), 'utf8');
   assert.strictEqual(
     upgradeSrc.includes("'--skip-embeddings'"),
     false,

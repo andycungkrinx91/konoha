@@ -18,7 +18,7 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const mrPath = require.resolve(path.join(ROOT, 'src', 'mcp', 'three_asset', 'model_router'));
+const mrPath = require.resolve(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router'));
 
 let modelCalls = 0;
 const fakeRouter = {

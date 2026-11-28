@@ -445,7 +445,7 @@ function replaceWithMirrorLink(linkPath: string, relativeTarget: string, destDir
 function installRuntimePackageDependencies(destDir: string, silent: boolean): void {
   const pkgPath = path.join(destDir, 'package.json');
   const nodeModulesPath = path.join(destDir, 'node_modules');
-  const rootDir = path.resolve(__dirname, '..');
+  const rootDir = path.resolve(SRC_DIR, '..');
   const rootPkg = path.join(rootDir, 'package.json');
   const rootPatches = path.join(rootDir, 'patches');
   const destPatches = path.join(destDir, 'patches');
@@ -508,7 +508,7 @@ function installFileTools(silent = true, pythonCmd: string | string[] | null = n
   const compiledSrcDir = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
   syncRuntimeJsFiles(compiledSrcDir, SKILLS_DB_DIR);
   copyIfDifferent(path.join(SRC_DIR, 'mcp_tool_manifest.json'), path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'));
-  const reminderWrapper = "#!/usr/bin/env node\n'use strict';\nmodule.exports = require('./dist/src/workflow/sannin-orchestrator/workflow_reminder');\n";
+  const reminderWrapper = `#!/usr/bin/env node\n'use strict';\nmodule.exports = require('${['./workflow', 'sannin-orchestrator', 'workflow_reminder'].join('/')}');\n`;
   const reminderDest = path.join(SKILLS_DB_DIR, 'workflow_reminder.js');
   if (fs.lstatSync(reminderDest, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(reminderDest);
   if (!fileExists(reminderDest) || fs.readFileSync(reminderDest, 'utf8') !== reminderWrapper) fs.writeFileSync(reminderDest, reminderWrapper);

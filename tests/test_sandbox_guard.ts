@@ -56,7 +56,7 @@ assert.match(
 );
 assert.match(
   evaluateMaintenanceGuard({}).reason,
-  /rtk node tests\/run_all\.js` refuses identically/,
+  /rtk node tests\/run_all\.(ts|js)` refuses identically/,
   'the refusal must state that RTK does not lift it'
 );
 

@@ -332,7 +332,7 @@ function readCandidateFromPkgDir(pkgDir: string): { dir: string; version: string
   if (!fileExists(pkgJson)) return null;
   try {
     const parsed = JSON.parse(fs.readFileSync(pkgJson, 'utf8'));
-    if (parsed && parsed.version && fileExists(path.join(pkgDir, 'bin', 'cli.js'))) {
+    if (parsed && parsed.version && (fileExists(path.join(pkgDir, 'dist', 'bin', 'cli.js')) || fileExists(path.join(pkgDir, 'bin', 'cli.js')))) {
       return { dir: pkgDir, version: String(parsed.version).trim() };
     }
   } catch { /* ignore unreadable package.json */ }
@@ -390,7 +390,8 @@ function locateGlobalPackageRoot(isWin: boolean = process.platform === 'win32', 
 
 function resolveInstalledCliPath(preferredRoot: string | null): string | null {
   if (preferredRoot) {
-    const explicit = path.join(preferredRoot, 'bin', 'cli.js');
+    const explicitDist = path.join(preferredRoot, 'dist', 'bin', 'cli.js');
+    const explicit = fileExists(explicitDist) ? explicitDist : path.join(preferredRoot, 'bin', 'cli.js');
     // An explicit root is a promise about where the install lives. Falling back
     // to this repo's own CLI would report a version for a package that was never
     // installed, so honour the caller and fail loudly instead.

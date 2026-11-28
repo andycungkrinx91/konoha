@@ -31,26 +31,28 @@ async function runBatch17Tests() {
   let origDbPath: string | null = null;
 
   try {
-    const pairs = [
-      ['src/code_intel/auto_index', 'dist/code_intel/auto_index'],
-      ['src/code_intel/search_setup', 'dist/code_intel/search_setup'],
-      ['src/code_intel/related', 'dist/code_intel/related'],
-      ['src/code_intel/impact', 'dist/code_intel/impact'],
-      ['src/code_intel/query', 'dist/code_intel/query'],
-      ['src/code_intel/genin_retrieval', 'dist/code_intel/genin_retrieval'],
-      ['src/mcp/memory_subagent_async', 'dist/mcp/memory_subagent_async'],
-      ['src/workflow/jonin-builder/project_skill_generator', 'dist/workflow/jonin-builder/project_skill_generator'],
-      ['src/workflow/qa-automation/qa_tools', 'dist/workflow/qa-automation/qa_tools'],
-      ['src/telegram/session_commands', 'dist/telegram/session_commands'],
-      ['src/telegram/notifier', 'dist/telegram/notifier']
+    const modules = [
+      'code_intel/auto_index',
+      'code_intel/search_setup',
+      'code_intel/related',
+      'code_intel/impact',
+      'code_intel/query',
+      'code_intel/genin_retrieval',
+      'mcp/memory_subagent_async',
+      'workflow/jonin-builder/project_skill_generator',
+      'workflow/qa-automation/qa_tools',
+      'telegram/session_commands',
+      'telegram/notifier'
     ];
 
-    for (const [srcRel, distRel] of pairs) {
-      assert.strictEqual(
-        require(path.join(ROOT, srcRel)),
-        require(path.join(ROOT, distRel)),
-        `Shim identity mismatch for ${srcRel}`
-      );
+    for (const modRel of modules) {
+      assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+      assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected shim src/${modRel}.js`);
+      assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+      const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+      assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+      const loaded = require(compiledPath);
+      assert.ok(Object.keys(loaded).length > 0, `empty exports for dist/src/${modRel}.js`);
     }
 
     const dbMod = require('../dist/src/db');

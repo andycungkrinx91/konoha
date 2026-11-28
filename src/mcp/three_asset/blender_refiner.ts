@@ -20,6 +20,7 @@ import {
 function _resolveWorkerScript(): string {
   const candidates = [
     path.join(__dirname, 'blender_live_worker.py'),
+    path.resolve(__dirname, '..', '..', '..', '..', 'src', 'mcp', 'three_asset', 'blender_live_worker.py'),
     path.resolve(__dirname, '..', '..', '..', 'src', 'mcp', 'three_asset', 'blender_live_worker.py'),
     path.resolve(__dirname, '..', '..', '..', 'mcp', 'three_asset', 'blender_live_worker.py')
   ];

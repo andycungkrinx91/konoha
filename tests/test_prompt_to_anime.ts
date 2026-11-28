@@ -10,8 +10,8 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const videoV4 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4'));
-const chuninSearch = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4', 'chunin_reference_search'));
+const videoV4 = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4'));
+const chuninSearch = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'chunin_reference_search'));
 const cacheMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'yamanaka_asset_cache'));
 const serverMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_server'));
 const rendererMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));

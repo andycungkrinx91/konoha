@@ -9,14 +9,14 @@ const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-function assertShimParity(relModule) {
-  const shim = require(path.join(REPO_ROOT, 'dist', 'src', `${relModule}.js`));
-  const dist = require(path.join(REPO_ROOT, 'dist', `${relModule}.js`));
-  assert.deepStrictEqual(
-    Object.keys(shim).sort(),
-    Object.keys(dist).sort(),
-    `${relModule}: shim/dist exports mismatch`
-  );
+function assertPureTsCompiled(relModule: string) {
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, 'src', `${relModule}.ts`)), `missing src/${relModule}.ts`);
+  assert.strictEqual(fs.existsSync(path.join(REPO_ROOT, 'src', `${relModule}.js`)), false, `unexpected legacy shim src/${relModule}.js`);
+  assert.strictEqual(fs.existsSync(path.join(REPO_ROOT, 'dist', `${relModule}.js`)), false, `unexpected legacy flat output dist/${relModule}.js`);
+  const compiledPath = path.join(REPO_ROOT, 'dist', 'src', `${relModule}.js`);
+  assert.ok(fs.existsSync(compiledPath), `missing compiled ${compiledPath}`);
+  const compiled = require(compiledPath);
+  assert.ok(Object.keys(compiled).length > 0, `${relModule}: compiled module exports must be non-empty`);
 }
 
 async function runTests() {
@@ -43,7 +43,7 @@ async function runTests() {
       'workflow/kage-reviewer/sdlc_readiness',
       'mcp/chunin_knowledge'
     ];
-    for (const mod of modules) assertShimParity(mod);
+    for (const mod of modules) assertPureTsCompiled(mod);
 
     const db = require('../dist/src/db');
     db.DB_PATH = dbPath;
@@ -58,7 +58,7 @@ async function runTests() {
     assert.strictEqual(vault.decryptSecret(cipher), 'konoha-secret-token-1234');
     assert.throws(() => vault.decryptSecret('enc:v1:invalid:tag:cipher'), /Crypto vault key unavailable or corrupted/i);
 
-    const statsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'src', 'db_stats.js'), dbPath], { encoding: 'utf8' });
+    const statsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'src', 'db_stats.js'), dbPath], { encoding: 'utf8' });
     assert.strictEqual(statsCli.status, 0, statsCli.stderr);
     const parsedStats = JSON.parse(statsCli.stdout);
     assert.strictEqual(typeof parsedStats.total, 'number');
@@ -66,7 +66,7 @@ async function runTests() {
     const dbAgents = require('../dist/src/db_agents');
     assert.throws(() => dbAgents.upsertAgent({}, dbPath), /Agent name is required/i);
     dbAgents.upsertAgent({ name: 'anbu', title: 'Anbu Test', purpose: 'backend', skills: ['anbu-skill'] }, dbPath);
-    const agentsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'src', 'db_agents.js'), '--list-compact'], {
+    const agentsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'src', 'db_agents.js'), '--list-compact'], {
       encoding: 'utf8',
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: dbPath }
     });
@@ -77,7 +77,7 @@ async function runTests() {
     assert.strictEqual(agentStats.normalizeAgentName('delegate_to_tokubetsu_jonin'), 'tokubetsu-jonin');
     const missingStats = agentStats.getAgentStats(path.join(tmpRoot, 'missing.db'));
     assert.ok(missingStats.error);
-    const agentStatsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'src', 'agent_stats.js'), dbPath], { encoding: 'utf8' });
+    const agentStatsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'src', 'agent_stats.js'), dbPath], { encoding: 'utf8' });
     assert.strictEqual(agentStatsCli.status, 0, agentStatsCli.stderr);
 
     const ingest = require('../dist/src/client_task_ingest');

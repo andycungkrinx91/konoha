@@ -205,7 +205,7 @@ async function run() {
     runtimeState.setWorkspaceRoot(tempRoot);
     assert.strictEqual(clientDetection.detectActiveAgent(), null, 'Generic workspace without convId must still stay null');
 
-    const mcpEntry = path.join(REPO_ROOT, 'src', 'file_tools_mcp.js');
+    const mcpEntry = path.join(REPO_ROOT, 'dist', 'src', 'file_tools_mcp.js');
     const mcpRes = await sendJsonRpcLines(mcpEntry, {
       ...process.env,
       OPENBOT_AGENT_PROCESS: '1',

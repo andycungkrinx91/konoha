@@ -17,9 +17,9 @@ const os = require('os');
 const path = require('path');
 
 const REPO = path.resolve(__dirname, '..');
-const gates = require(path.join(REPO, 'src', 'mcp', 'workflow_gates.js'));
-const picker = require(path.join(REPO, 'src', 'mcp', 'hitl_picker.js'));
-const { saveWorkflowStatus } = require(path.join(REPO, 'src', 'mcp', 'workflow_common.js'));
+const gates = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_gates.js'));
+const picker = require(path.join(REPO, 'dist', 'src', 'mcp', 'hitl_picker.js'));
+const { saveWorkflowStatus } = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_common.js'));
 
 function withTaskDir(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-picker-'));
@@ -152,7 +152,7 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   fs.mkdirSync(stubPlanDir, { recursive: true });
   const bigSectionPlan = '# Full Scrollable Plan\n' + 'Scrollable step with detailed verification criteria and module design.\n'.repeat(280);
   assert.ok(bigSectionPlan.length > 16000, 'fixture must exceed legacy 16KB section clip');
-  const contractStore = require(path.join(REPO, 'src', 'workflow', 'kage-reviewer', 'sdlc_contract_store.js'));
+  const contractStore = require(path.join(REPO, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_contract_store.js'));
   contractStore.writePlanContract(stubPlanDir, 'root-agy-stub', bigSectionPlan, { client: 'antigravity' });
   saveWorkflowStatus(stubPlanDir, {
     task_id: 'root-agy-stub',
@@ -161,7 +161,7 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
     client: 'antigravity',
     plan: '- [anbu]: short stub'
   });
-  const { planNode } = require(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
+  const { planNode } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
   const planNodeRes = await planNode({ taskDir: stubPlanDir, threadId: 'root-agy-stub', client: 'antigravity' });
   const gateFromPlanNode = JSON.parse(planNodeRes.result);
   assert.equal(gateFromPlanNode.plan_source, 'contract.jsonl', 'planNode Gate 1 must prioritize durable contract.jsonl over short status.plan stub');
@@ -269,7 +269,7 @@ test('picker page escapes hostile gate content', () => {
 });
 
 test('the picker is served only to a signed link and refuses an unsigned verdict', async () => {
-  const { createWebServer } = require(path.join(REPO, 'src', 'web_server.js'));
+  const { createWebServer } = require(path.join(REPO, 'dist', 'src', 'web_server.js'));
   const taskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-picker-http-'));
   saveWorkflowStatus(taskDir, { status: 'pending_plan_approval', phase: 'plan_approval', plan: 'step one', tasks: [] });
 
@@ -277,7 +277,7 @@ test('the picker is served only to a signed link and refuses an unsigned verdict
   const wrapper = createWebServer({ port });
   await new Promise((resolve) => wrapper.server.listen(port, '127.0.0.1', resolve));
   const base = `http://127.0.0.1:${port}`;
-  const picker = require(path.join(REPO, 'src', 'mcp', 'hitl_picker.js'));
+  const picker = require(path.join(REPO, 'dist', 'src', 'mcp', 'hitl_picker.js'));
   const sig = picker.signTaskDir(taskDir, wrapper.token);
   assert.ok(sig, 'a gate capability must be signable');
   assert.ok(!picker.buildPickerUrl({ baseUrl: 'http://127.0.0.1:1780', taskDir }).includes(wrapper.token),
@@ -331,7 +331,7 @@ test('a gate raised by the LangGraph nodes renders in the picker', async () => {
   // leave `phase` on the node that raised it (`plan`, `review`). The controller
   // keyed only off `status`/`phase`, so every graph-driven gate answered 409 and
   // a web-picker client was shown a dead link while the workflow sat parked.
-  const { createWebServer } = require(path.join(REPO, 'src', 'web_server.js'));
+  const { createWebServer } = require(path.join(REPO, 'dist', 'src', 'web_server.js'));
   const taskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-picker-graph-'));
   saveWorkflowStatus(taskDir, { phase: 'plan', hitl_gate: 'pending_plan_approval', plan: 'step one', tasks: [] });
 
@@ -364,7 +364,7 @@ test('the MCP process serves the picker URL it hands out', async () => {
   // Defect pinned here: the dashboard is manual-only, and the MCP process never
   // started it, so a web_picker gate emitted a URL to a dead port and the gate
   // had no control at all. `ensurePickerServer` makes the emitted link real.
-  const { ensurePickerServer } = require(path.join(REPO, 'src', 'mcp', 'hitl_picker_server.js'));
+  const { ensurePickerServer } = require(path.join(REPO, 'dist', 'src', 'mcp', 'hitl_picker_server.js'));
   const server = ensurePickerServer({ port: 0, host: '127.0.0.1' });
   await new Promise<void>((resolve) => {
     if (server.listening) return resolve();
@@ -403,7 +403,7 @@ test('a pending gate does not squat the dashboard port', async () => {
   // http://127.0.0.1:1404/" for the rest of the MCP process lifetime and there
   // was no terminal to Ctrl+C. The picker now takes the port above the
   // dashboard's, and the emitted URL points at it.
-  const { ensurePickerServer } = require(path.join(REPO, 'src', 'mcp', 'hitl_picker_server.js'));
+  const { ensurePickerServer } = require(path.join(REPO, 'dist', 'src', 'mcp', 'hitl_picker_server.js'));
   const basePort = 1660 + Math.floor(Math.random() * 40);
   const taskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-picker-port-'));
   saveWorkflowStatus(taskDir, { status: 'pending_plan_approval', phase: 'plan_approval', plan: 'step one', tasks: [] });

@@ -89,7 +89,7 @@ function testRuntimeLifecycleForcedRefresh() {
 
 function testDynamicVersionWithoutLegacyFallbacks() {
   const pkgVersion = JSON.parse(readRepoFile('package.json')).version;
-  const formatMod = require(path.join(ROOT, 'bin/lib/format.js'));
+  const formatMod = require(path.join(ROOT, 'dist', 'bin', 'lib', 'format.js'));
   assert.equal(formatMod.getCliVersion(), pkgVersion, 'getCliVersion() must return package.json version');
 
   const versionFiles = [

@@ -55,7 +55,7 @@ assert.deepStrictEqual(platform.normalizeCommand('py -3'), {
 });
 
 const migration = cp.spawnSync(process.execPath, [
-  path.join(root, 'src', 'migrate.js'),
+  path.join(root, 'dist', 'src', 'migrate.js'),
   '--help'
 ], { cwd: root, encoding: 'utf8' });
 assert.equal(migration.status, 0, migration.stderr);

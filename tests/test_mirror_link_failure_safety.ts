@@ -50,7 +50,7 @@ function testFailurePreservesCopies() {
     throw err;
   };
   try {
-    delete require.cache[require.resolve(path.join(ROOT, 'src', 'deploy_installer.js'))];
+    delete require.cache[require.resolve(path.join(ROOT, 'dist', 'src', 'deploy_installer.js'))];
     try { delete require.cache[require.resolve(path.join(ROOT, 'dist', 'src', 'deploy_installer.js'))]; } catch (_) {}
     const installer = require(path.join(ROOT, 'dist', 'src', 'deploy_installer.js'));
     const linkedSubdirs = installer.ensureMirroredSubdirLinks(dest);
@@ -60,7 +60,7 @@ function testFailurePreservesCopies() {
     assert.deepStrictEqual([...linkedRoots], [], 'a refused symlink must report no link');
   } finally {
     fs.symlinkSync = realSymlink;
-    delete require.cache[require.resolve(path.join(ROOT, 'src', 'deploy_installer.js'))];
+    delete require.cache[require.resolve(path.join(ROOT, 'dist', 'src', 'deploy_installer.js'))];
     try { delete require.cache[require.resolve(path.join(ROOT, 'dist', 'src', 'deploy_installer.js'))]; } catch (_) {}
   }
 

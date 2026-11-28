@@ -95,7 +95,7 @@ function runMcpHandshake(entryPath, cwd) {
 async function main() {
   console.log('Testing launcher & server compiled-output shims...');
 
-  const launcherPath = path.join(REPO_ROOT, 'src', 'file_tools_launcher.js');
+  const launcherPath = path.join(REPO_ROOT, 'dist', 'src', 'file_tools_launcher.js');
   interface ShimResponseItem {
     id?: number;
     result?: {
@@ -117,7 +117,7 @@ async function main() {
     const symlinkLauncher = path.join(tmpRoot, 'file_tools_launcher.js');
     const symlinkMcp = path.join(tmpRoot, 'file_tools_mcp.js');
     fs.symlinkSync(launcherPath, symlinkLauncher);
-    fs.symlinkSync(path.join(REPO_ROOT, 'src', 'file_tools_mcp.js'), symlinkMcp);
+    fs.symlinkSync(path.join(REPO_ROOT, 'dist', 'src', 'file_tools_mcp.js'), symlinkMcp);
     fs.writeFileSync(path.join(tmpRoot, '.node_exec_path'), process.execPath + '\n', 'utf8');
 
     const symlinkResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot)) as ShimResponseItem[];
@@ -130,7 +130,7 @@ async function main() {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 
-  const serverPath = path.join(REPO_ROOT, 'src', 'server.js');
+  const serverPath = path.join(REPO_ROOT, 'dist', 'src', 'server.js');
   const cliOk = spawnSync(process.execPath, [serverPath, '--tool', 'file_info', JSON.stringify({ path: 'package.json' })], {
     cwd: REPO_ROOT,
     encoding: 'utf8'

@@ -5,7 +5,7 @@ const path = require('path');
 const os = require('os');
 
 const REPO_ROOT = path.join(__dirname, '..');
-const MIGRATE_JS = path.join(REPO_ROOT, 'src', 'migrate.js');
+const MIGRATE_JS = path.join(REPO_ROOT, 'dist', 'src', 'migrate.js');
 const { spawnSync } = require('child_process');
 
 function runMigrate(args, env = {}) {

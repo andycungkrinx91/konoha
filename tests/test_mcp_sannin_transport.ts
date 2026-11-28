@@ -48,9 +48,9 @@ execFileSync('git', ['init', '-q'], { cwd: workspace });
 execFileSync('git', ['add', '-A'], { cwd: workspace });
 execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: workspace });
 
-const db = require(path.join(REPO, 'src', 'db.js'));
+const db = require(path.join(REPO, 'dist', 'src', 'db.js'));
 db.setupSchema(db.getConnection());
-const server = require(path.join(REPO, 'src', 'file_tools_mcp.js'));
+const server = require(path.join(REPO, 'dist', 'src', 'file_tools_mcp.js'));
 
 let nextId = 1;
 
@@ -164,7 +164,7 @@ async function run() {
   assert.equal(lockedG2.hitlStage, 'gate2');
 
   // Security: protocol.js must enforce manifest validation (reject unknown thread_id on sannin)
-  const protocol = require(path.join(REPO, 'src', 'mcp', 'protocol.js'));
+  const protocol = require(path.join(REPO, 'dist', 'src', 'mcp', 'protocol.js'));
   protocol.setInitialized(true);
   const badProto = await protocol.handleRequest({
     jsonrpc: '2.0',
@@ -177,12 +177,12 @@ async function run() {
   assert.equal(badProtoPayload.error, 'invalid_arguments');
 
   // Security: reviewNode must fail closed if runAislopGate throws on a real project
-  const reviewNodePath = require.resolve(path.join(REPO, 'src', 'mcp', 'langgraph', 'nodes', 'review.js'));
+  const reviewNodePath = require.resolve(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'review.js'));
   // The src file is a shim over the compiled module, which destructures
   // `runAislopGate` at load. Dropping only the shim from the cache leaves the
   // compiled copy bound to the un-stubbed function, so both entries go.
-  const compiledReviewPath = path.join(REPO, 'dist', 'mcp', 'langgraph', 'nodes', 'review.js');
-  const wfDispatchPath = require.resolve(path.join(REPO, 'src', 'mcp', 'workflow_dispatch.js'));
+  const compiledReviewPath = path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'review.js');
+  const wfDispatchPath = require.resolve(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_dispatch.js'));
   const wfDispatchMod = require(wfDispatchPath);
   const origRunAislopGate = wfDispatchMod.runAislopGate;
   wfDispatchMod.runAislopGate = () => { throw new Error('Simulated aislop crash'); };
@@ -213,8 +213,8 @@ async function run() {
 
   // Security (M3): a single-turn direct_subagent call supplying hitlChoice='1' when hitl_mode='enabled'
   // must park at Gate 2 instead of signing off without Gate 2 ever having been entered.
-  const { runKonohaGraph } = require(path.join(REPO, 'src', 'mcp', 'langgraph'));
-  const { setSliceExecutor, clearSliceExecutor } = require(path.join(REPO, 'src', 'mcp', 'langgraph', 'slice_executor_registry'));
+  const { runKonohaGraph } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph'));
+  const { setSliceExecutor, clearSliceExecutor } = require(path.join(REPO, 'dist', 'src', 'mcp', 'langgraph', 'slice_executor_registry'));
   const m3TaskDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-m3-direct-gate2-'));
   try {
     fs.writeFileSync(path.join(m3TaskDir, 'status.json'), JSON.stringify({
@@ -252,7 +252,7 @@ async function run() {
   }
 
   // Antigravity (agy) transport parity: sannin Gate 1 and Gate 2 carry ask_question preview + 1-3 options + web picker URL
-  const runtimeState = require(path.join(REPO, 'src', 'runtime_state.js'));
+  const runtimeState = require(path.join(REPO, 'dist', 'src', 'runtime_state.js'));
   const prevRuntimeClient = runtimeState.getActiveClient();
   const prevEnvActive = process.env.ACTIVE_CLIENT;
   const prevEnvKonoha = process.env.KONOHA_CLIENT;

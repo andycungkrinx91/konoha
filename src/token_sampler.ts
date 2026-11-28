@@ -144,6 +144,7 @@ function _gatherSampleCorpus(): string[] {
   const candidateGroups = [
     [
       path.join(__dirname, 'templates', 'skills', 'sannin-skill', 'SKILL.md'),
+      path.resolve(__dirname, '..', '..', 'src', 'templates', 'skills', 'sannin-skill', 'SKILL.md'),
       path.resolve(__dirname, '..', 'src', 'templates', 'skills', 'sannin-skill', 'SKILL.md')
     ],
     [

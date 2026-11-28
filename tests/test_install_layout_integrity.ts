@@ -90,7 +90,7 @@ try {
   // The runtime tree must load from the canonical src/ layout, and the node
   // modules referenced by index.js must exist with exact case.
   check('langgraph index and nested nodes load', () => {
-    const index = path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.js');
+    const index = path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'index.js');
     require(index);
     require(path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'nodes', 'plan.js'));
   });
@@ -100,7 +100,7 @@ try {
     const onDisk = new Set(fs.readdirSync(nodesDir));
     const indexTs = path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.ts');
     const indexSrc = fs
-      .readFileSync(fs.existsSync(indexTs) ? indexTs : path.join(ROOT, 'src', 'mcp', 'langgraph', 'index.js'), 'utf8')
+      .readFileSync(fs.existsSync(indexTs) ? indexTs : path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'index.js'), 'utf8')
       .replace(/\/\*[\s\S]*?\*\//g, '')
       .replace(/^\s*\/\/.*$/gm, '');
     const required = [...indexSrc.matchAll(/require\('\.\/nodes\/([A-Za-z0-9_-]+)'\)/g)].map(m => m[1]);

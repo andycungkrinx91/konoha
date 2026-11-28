@@ -143,7 +143,7 @@ function main() {
     // one, and the old regex took the first semver in the output, so an upgrade
     // that replaced nothing still "verified" as the new target.
     const pkgRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_vv_pkg_'));
-    fs.mkdirSync(path.join(pkgRoot, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(pkgRoot, 'dist', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(pkgRoot, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.20' }));
     fs.writeFileSync(path.join(pkgRoot, 'dist', 'bin', 'cli.js'), [
       "process.stdout.write('  Update available! Latest: 2.2.22\\n');",

@@ -36,15 +36,15 @@ execFileSync('git', ['init', '-q'], { cwd: workspace });
 execFileSync('git', ['add', '-A'], { cwd: workspace });
 execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: workspace });
 
-const db = require(path.join(REPO, 'src', 'db.js'));
+const db = require(path.join(REPO, 'dist', 'src', 'db.js'));
 db.setupSchema(db.getConnection());
 
-const sdlc = require(path.join(REPO, 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
-const contractStore = require(path.join(REPO, 'src', 'workflow', 'kage-reviewer', 'sdlc_contract_store.js'));
-const agentManager = require(path.join(REPO, 'src', 'agent_manager.js'));
-const gates = require(path.join(REPO, 'src', 'mcp', 'workflow_gates.js'));
-const gatePayload = require(path.join(REPO, 'src', 'mcp', 'gate_payload.js'));
-const server = require(path.join(REPO, 'src', 'file_tools_mcp.js'));
+const sdlc = require(path.join(REPO, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
+const contractStore = require(path.join(REPO, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_contract_store.js'));
+const agentManager = require(path.join(REPO, 'dist', 'src', 'agent_manager.js'));
+const gates = require(path.join(REPO, 'dist', 'src', 'mcp', 'workflow_gates.js'));
+const gatePayload = require(path.join(REPO, 'dist', 'src', 'mcp', 'gate_payload.js'));
+const server = require(path.join(REPO, 'dist', 'src', 'file_tools_mcp.js'));
 
 let rpcId = 100;
 async function callTool(name, args) {

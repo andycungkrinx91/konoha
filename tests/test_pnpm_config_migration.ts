@@ -89,10 +89,13 @@ check('files whitelist cannot exclude source modules by case-insensitive glob', 
 });
 
 check('every langgraph node module is present in the repo', () => {
-  const nodesDir = path.join(ROOT, 'src', 'mcp', 'langgraph', 'nodes');
+  const nodesSrcDir = path.join(ROOT, 'src', 'mcp', 'langgraph', 'nodes');
+  const nodesDistDir = path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'nodes');
   const required = ['classify', 'plan', 'brief', 'todo', 'dispatch', 'execute', 'review', 'remediate', 'complete', 'budget_exceeded', 'error'];
   for (const name of required) {
-    assert.ok(fs.existsSync(path.join(nodesDir, `${name}.js`)), `missing node module: ${name}.js`);
+    assert.ok(fs.existsSync(path.join(nodesSrcDir, `${name}.ts`)), `missing node source: ${name}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(nodesSrcDir, `${name}.js`)), false, `unexpected shim: ${name}.js`);
+    assert.ok(fs.existsSync(path.join(nodesDistDir, `${name}.js`)), `missing compiled node module: ${name}.js`);
   }
 });
 

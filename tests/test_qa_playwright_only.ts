@@ -92,7 +92,7 @@ assert.strictEqual(skillMentions, 0, 'no shipped skill may mention the retired b
 
 // The trace flag is the one artifact mode Playwright exposes on the CLI, and it
 // is what makes a failure diagnosable on a project with no Playwright config.
-const { PLAYWRIGHT_ARTIFACT_ARGS } = require(path.join(root, 'src', 'workflow', 'qa-automation', 'qa_runner.js'));
+const { PLAYWRIGHT_ARTIFACT_ARGS } = require(path.join(root, 'dist', 'src', 'workflow', 'qa-automation', 'qa_runner.js'));
 assert.deepStrictEqual(
   PLAYWRIGHT_ARTIFACT_ARGS,
   ['--trace', 'retain-on-failure'],

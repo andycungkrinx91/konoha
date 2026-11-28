@@ -292,7 +292,7 @@ async function run() {
 
     // Hooks running in project cwd must not create project files
     const hookEnv = { ...process.env, HOME: SANDBOX_HOME, KONOHA_HOME: SANDBOX_KONOHA_HOME };
-    for (const hookRel of ['src/prompt_hook.js', 'src/antigravity_subagent_hook.js', 'src/antigravity_tool_sanitize_hook.js']) {
+    for (const hookRel of ['dist/src/prompt_hook.js', 'dist/src/antigravity_subagent_hook.js', 'dist/src/antigravity_tool_sanitize_hook.js']) {
       const hookPath = path.resolve(__dirname, '..', hookRel);
       const hookRun = spawnSync(process.execPath, [hookPath], {
         cwd: PROJECT_DIR,

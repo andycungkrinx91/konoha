@@ -180,7 +180,7 @@ function testPristineReinstallContract() {
     // Simulate pristine installation / runtime deployment in sandbox
     fs.writeFileSync(path.join(mockKonoha, 'server.js'), '// canonical server\n', 'utf8');
     fs.writeFileSync(path.join(mockKonoha, 'package.json'), '{"name":"konoha"}\n', 'utf8');
-    fs.mkdirSync(path.join(mockKonoha, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(mockKonoha, 'dist', 'bin'), { recursive: true });
     fs.writeFileSync(path.join(mockKonoha, 'dist', 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');
 
     // Invoke skill mirror functions to assert they remain strict no-ops

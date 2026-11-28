@@ -32,7 +32,7 @@ const {
   runSanninAsync
 } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'workflow_sannin'));
 
-const sjPath = require.resolve(path.join(ROOT, 'src', 'mcp', 'structured_judgment'));
+const sjPath = require.resolve(path.join(ROOT, 'dist', 'src', 'mcp', 'structured_judgment'));
 const agentsYamlPath = path.join(ROOT, 'src', 'templates', 'agents.yaml');
 
 function seedRealAgentsFromTemplate() {
@@ -167,7 +167,7 @@ async function main() {
       const judgeCalls: ReturnType<typeof JSON.parse>[] = [];
       const realSj = require(sjPath);
       const distSjPath = (() => {
-        try { return require.resolve(path.join(ROOT, 'dist', 'mcp', 'structured_judgment')); } catch (_) { return null; }
+        try { return require.resolve(path.join(ROOT, 'dist', 'src', 'mcp', 'structured_judgment')); } catch (_) { return null; }
       })();
       const cacheTargets = distSjPath && distSjPath !== sjPath ? [sjPath, distSjPath] : [sjPath];
       const savedEntries: Array<[string, NodeModule | undefined]> = cacheTargets.map((p) => [p, require.cache[p]]);

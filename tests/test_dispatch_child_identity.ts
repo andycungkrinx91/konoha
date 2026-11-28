@@ -16,7 +16,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const SERVER = path.join(ROOT, 'src', 'server.js');
+const SERVER = path.join(ROOT, 'dist', 'src', 'server.js');
 
 function runChild(agentEnv, outputPath) {
   const args = JSON.stringify({

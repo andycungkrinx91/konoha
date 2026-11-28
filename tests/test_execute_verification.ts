@@ -117,7 +117,7 @@ async function run() {
   });
 
   check('no source path still hardcodes verified_specialist_slice', () => {
-    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'mcp', 'langgraph', 'nodes', 'execute.js'), 'utf8');
+    const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'mcp', 'langgraph', 'nodes', 'execute.ts'), 'utf8');
     assert.ok(!src.includes('verified_specialist_slice'), 'fabricated exit-0 validation is gone');
   });
 

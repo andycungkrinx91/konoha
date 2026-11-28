@@ -80,6 +80,7 @@ const backupMgr = (): BackupMgr => require('./config_backup_manager') as BackupM
  *  from the repo checkout (dist/../src/templates) as well as dist-local. */
 function readTemplateBytes(segments: string[]): Buffer | null {
   const candidates = [
+    path.join(__dirname, '..', '..', 'src', ...segments),
     path.join(__dirname, '..', 'src', ...segments),
     path.join(__dirname, ...segments),
     path.join(__dirname, '..', ...segments)

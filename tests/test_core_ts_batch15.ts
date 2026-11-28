@@ -12,27 +12,34 @@ const ROOT = path.resolve(__dirname, '..');
 function runBatch15Tests() {
   console.log('Running test_core_ts_batch15.js...');
 
-  const pairs = [
-    ['src/antigravity_tool_sanitize_hook', 'dist/antigravity_tool_sanitize_hook'],
-    ['src/cursor_bootstrap', 'dist/cursor_bootstrap'],
-    ['src/prompt_hook', 'dist/prompt_hook'],
-    ['src/aislop_config_optional', 'dist/aislop_config_optional'],
-    ['src/mcp/workflow_common', 'dist/mcp/workflow_common'],
-    ['src/mcp/skills_common', 'dist/mcp/skills_common'],
-    ['src/mcp/skills_search', 'dist/mcp/skills_search'],
-    ['src/mcp/skills_retrieval', 'dist/mcp/skills_retrieval'],
-    ['src/mcp/skills', 'dist/mcp/skills'],
-    ['src/mcp/anti_slop', 'dist/mcp/anti_slop'],
-    ['src/workflow/kage-reviewer/sdlc_manager', 'dist/workflow/kage-reviewer/sdlc_manager'],
-    ['src/workflow/yamanaka/asset_reference_stage', 'dist/workflow/yamanaka/asset_reference_stage']
+  const modules = [
+    'antigravity_tool_sanitize_hook',
+    'cursor_bootstrap',
+    'prompt_hook',
+    'aislop_config_optional',
+    'mcp/workflow_common',
+    'mcp/skills_common',
+    'mcp/skills_search',
+    'mcp/skills_retrieval',
+    'mcp/skills',
+    'mcp/anti_slop',
+    'workflow/kage-reviewer/sdlc_manager',
+    'workflow/yamanaka/asset_reference_stage'
   ];
 
-  for (const [srcRel, distRel] of pairs) {
-    assert.strictEqual(
-      require(path.join(ROOT, srcRel)),
-      require(path.join(ROOT, distRel)),
-      `Shim identity mismatch for ${srcRel}`
-    );
+  for (const modRel of modules) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected shim src/${modRel}.js`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const loaded = require(compiledPath);
+    const isHookScript = modRel === 'antigravity_tool_sanitize_hook' || modRel === 'cursor_bootstrap' || modRel === 'prompt_hook';
+    if (!isHookScript) {
+      assert.ok(Object.keys(loaded).length > 0, `empty exports for dist/src/${modRel}.js`);
+    } else {
+      assert.strictEqual(typeof loaded, 'object', `expected module object for dist/src/${modRel}.js`);
+    }
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b15-'));
@@ -54,7 +61,7 @@ function runBatch15Tests() {
     db.DB_PATH = testDbPath;
 
     // Hook scripts run cleanly via their compiled-output shims
-    const sanitizeRes = spawnSync(process.execPath, [path.join(ROOT, 'src', 'antigravity_tool_sanitize_hook.js')], {
+    const sanitizeRes = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'antigravity_tool_sanitize_hook.js')], {
       input: JSON.stringify({ prompt: '/konoha status', toolCall: { name: 'view_file', args: { Path: '/tmp/foo.js' } } }),
       env: { ...process.env, HOME: tmpRoot },
       encoding: 'utf8'
@@ -62,14 +69,14 @@ function runBatch15Tests() {
     assert.strictEqual(sanitizeRes.status, 0);
     assert.strictEqual(JSON.parse(sanitizeRes.stdout.trim()).decision, 'deny');
 
-    const promptRes = spawnSync(process.execPath, [path.join(ROOT, 'src', 'prompt_hook.js')], {
+    const promptRes = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'prompt_hook.js')], {
       input: JSON.stringify({ prompt: 'normal non-konoha message' }),
       env: { ...process.env, HOME: tmpRoot },
       encoding: 'utf8'
     });
     assert.strictEqual(promptRes.status, 0);
 
-    const bootstrapRes = spawnSync(process.execPath, [path.join(ROOT, 'src', 'cursor_bootstrap.js')], {
+    const bootstrapRes = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'cursor_bootstrap.js')], {
       input: '',
       env: { ...process.env, HOME: tmpRoot },
       encoding: 'utf8'

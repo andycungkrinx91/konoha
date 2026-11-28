@@ -19,28 +19,27 @@ const ROOT = path.resolve(__dirname, '..');
 function run() {
   console.log('Running test_core_ts_batch23...');
 
-  const pairs = [
-    ['src/mcp/workflow_runner', 'dist/mcp/workflow_runner', 13],
-    ['src/mcp/workflow_completion', 'dist/mcp/workflow_completion', 4],
-    ['src/mcp/workflow_gates', 'dist/mcp/workflow_gates', 16],
-    ['src/mcp/workflow_sannin_dispatch', 'dist/mcp/workflow_sannin_dispatch', 5],
-    ['src/mcp/workflow', 'dist/mcp/workflow', 44],
-    ['src/workflow/kage-reviewer/sdlc_manager', 'dist/workflow/kage-reviewer/sdlc_manager', 28],
-    ['src/mcp/memory_reporting', 'dist/mcp/memory_reporting', 14]
+  const specs: Array<[string, number | null]> = [
+    ['mcp/workflow_runner', 13],
+    ['mcp/workflow_completion', 4],
+    ['mcp/workflow_gates', 16],
+    ['mcp/workflow_sannin_dispatch', 5],
+    ['mcp/workflow', 44],
+    ['workflow/kage-reviewer/sdlc_manager', 28],
+    ['mcp/memory_reporting', 14]
   ];
 
-  for (const [srcRel, distRel, expectedKeyCount] of pairs) {
-    assert.ok(fs.existsSync(path.join(ROOT, `${srcRel}.ts`)), `missing ${srcRel}.ts`);
-    assert.ok(fs.existsSync(path.join(ROOT, `${srcRel}.js`)), `missing ${srcRel}.js shim`);
-    const shimSource = fs.readFileSync(path.join(ROOT, `${srcRel}.js`), 'utf8');
-    assert.ok(shimSource.includes('Compiled-output shim'), `${srcRel}.js must be a compiled-output shim`);
-    const distMod = require(path.join(ROOT, distRel));
-    const shimMod = require(path.join(ROOT, srcRel));
-    const shimKeys = Object.keys(shimMod).sort();
+  for (const [modRel, expectedKeyCount] of specs) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected src/${modRel}.js shim`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const distMod = require(compiledPath);
     const distKeys = Object.keys(distMod).sort();
-    assert.deepStrictEqual(shimKeys, distKeys, `export parity mismatch for ${srcRel}`);
+    assert.ok(distKeys.length > 0, `empty exports for dist/src/${modRel}`);
     if (expectedKeyCount !== null) {
-      assert.strictEqual(distKeys.length, expectedKeyCount, `${srcRel} export key count drifted`);
+      assert.strictEqual(distKeys.length, expectedKeyCount, `${modRel} export key count drifted`);
     }
   }
 

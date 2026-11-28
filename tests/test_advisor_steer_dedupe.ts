@@ -14,7 +14,7 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-require(path.join(ROOT, 'tests', 'helpers', 'isolate_db'));
+require(path.join(ROOT, 'tests', 'helpers', 'isolate_db.ts'));
 
 const steering = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'advisor_steering'));
 const monitor = require(path.join(ROOT, 'dist', 'src', 'workflow', 'kage-reviewer', 'advisor_monitor'));

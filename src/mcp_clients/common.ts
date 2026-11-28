@@ -70,6 +70,7 @@ function resolveRtkRuleTemplate(): string | null {
   const candidates = [
     path.join(__dirname, '..', 'templates', 'rules', 'rtk.md'),
     path.join(__dirname, '..', 'templates', 'rules', 'rtk-rules.md'),
+    path.join(__dirname, '..', '..', '..', 'src', 'templates', 'rules', 'rtk.md'),
     path.join(__dirname, '..', '..', 'src', 'templates', 'rules', 'rtk.md'),
     path.join(HOME, '.claude', 'rules', 'rtk.md'),
     path.join(HOME, '.agents', 'rules', 'rtk-rules.md')

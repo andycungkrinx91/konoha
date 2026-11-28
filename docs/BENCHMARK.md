@@ -16,7 +16,7 @@ $$\text{Combined Savings \%} = \text{round}\left( \frac{\sum \text{bytes\_saved}
 `bytes_saved` and `total_library_bytes` are recorded per call in the `tool_calls` table. This document states the method and the command; it deliberately carries no measured values, because those describe one machine at one moment.
 
 ```bash
-node scripts/generate_benchmark.js --measure   # local figures as JSON
+node scripts/generate_benchmark.ts --measure   # local figures as JSON
 rtk gain --project --format json               # shell-side savings
 ```
 
@@ -30,9 +30,9 @@ Each bounded file tool records the source size it could have returned (`total_li
 
 | Surface | What is measured | Reproduce with |
 |:---|:---|:---|
-| Bounded file reads | source bytes vs returned payload | `node scripts/generate_benchmark.js --measure` |
+| Bounded file reads | source bytes vs returned payload | `node scripts/generate_benchmark.ts --measure` |
 | Shell filtering | input vs output tokens per command family | `rtk gain --project --format json` |
-| Code intelligence | snippet bytes vs full-file bytes | `node scripts/bench_code_intel.js` |
+| Code intelligence | snippet bytes vs full-file bytes | `node scripts/bench_code_intel.ts` |
 
 Measured call types. Each one reports the source size it replaced, so the reduction is comparable across tools:
 
@@ -55,7 +55,7 @@ Measured call types. Each one reports the source size it replaced, so the reduct
 ### B. Live Tiktoken (`cl100k_base`) Sampling vs. the `/4` Heuristic
 - **Sampling**: `src/token_sampler.ts` tokenizes real JSON, Markdown and JavaScript payloads with `cl100k_base` and compares the result with the `bytes / 4` heuristic.
 - **Divergence**: the sampler reports the empirical bytes-per-token ratio and the heuristic error; it stores the measurement, not a committed number.
-- **Telemetry Status**: read the sampler status from `node scripts/generate_benchmark.js --measure`.
+- **Telemetry Status**: read the sampler status from `node scripts/generate_benchmark.ts --measure`.
 
 ---
 
@@ -70,7 +70,7 @@ Measured call types. Each one reports the source size it replaced, so the reduct
 | `code_context` chunk | 2,000 chars |
 | Indexed file | 1 MiB / 20,000 files per root |
 
-Source of every bound: `src/code_intel/config.ts` (`SEARCH_MAX_HITS`, `SEARCH_SNIPPET_MAX_CHARS`, `CHUNK_MAX_CHARS`, `MAX_FILE_BYTES`, `MAX_FILES_PER_ROOT`). Index build and retrieval timings are produced per run by `node scripts/bench_code_intel.js`.
+Source of every bound: `src/code_intel/config.ts` (`SEARCH_MAX_HITS`, `SEARCH_SNIPPET_MAX_CHARS`, `CHUNK_MAX_CHARS`, `MAX_FILE_BYTES`, `MAX_FILES_PER_ROOT`). Index build and retrieval timings are produced per run by `node scripts/bench_code_intel.ts`.
 
 ---
 
@@ -87,7 +87,7 @@ rtk gain --format json             # global machine history
 
 ## 5. ⚡ Real CPU & Memory Usage Telemetry
 
-Process memory, host profile and subsystem throughput are measured locally by `node scripts/generate_benchmark.js --measure` and are deliberately excluded from this file: a committed snapshot would both leak the authoring host and go stale on the next machine.
+Process memory, host profile and subsystem throughput are measured locally by `node scripts/generate_benchmark.ts --measure` and are deliberately excluded from this file: a committed snapshot would both leak the authoring host and go stale on the next machine.
 
 Architectural comparison, which does not depend on a machine:
 
@@ -132,8 +132,8 @@ Caveats:
 
 ```bash
 # Reproduce: check out the pre-migration revision, then measure both trees
-node scripts/bench_migration.js <pre-migration-checkout>
-node scripts/bench_migration.js .
+node scripts/bench_migration.ts <pre-migration-checkout>
+node scripts/bench_migration.ts .
 ```
 
 ---
@@ -144,8 +144,8 @@ node scripts/bench_migration.js .
 |---|---|---|
 | Full Test Suite | `rtk node tests/run_all.js` | 100% test suites pass (every `tests/test_*.js`, auto-discovered) |
 | Zero-AI-Slop Gate | `rtk aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |
-| Canonical API Sync | `rtk node scripts/sync_canonical_api.js --check` | Exit 0 (all 58 canonical tools in sync) |
-| Benchmark Sync | `rtk node scripts/generate_benchmark.js --check` | Exit 0 (managed region in sync, no host telemetry) |
+| Canonical API Sync | `rtk node scripts/sync_canonical_api.ts --check` | Exit 0 (all 58 canonical tools in sync) |
+| Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |
 
 ---
 

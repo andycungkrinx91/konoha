@@ -53,9 +53,14 @@ function testUnpackedTarballCliRunsWithoutSymlinks() {
     copyTreeFiltered(path.join(ROOT, 'bin'), path.join(pkgRoot, 'bin'));
     copyTreeFiltered(path.join(ROOT, 'src'), path.join(pkgRoot, 'src'));
     copyTreeFiltered(path.join(ROOT, 'dist'), path.join(pkgRoot, 'dist'));
+    for (const ws of ['packages/contracts', 'packages/primitives', 'packages/kernel', 'packages/domain', 'packages/adapters', 'apps/cli', 'apps/mcp-server']) {
+      if (fs.existsSync(path.join(ROOT, ws))) {
+        copyTreeFiltered(path.join(ROOT, ws), path.join(pkgRoot, ws));
+      }
+    }
 
     // Ensure dev symlinks inside dist/ are absent, matching npm/pnpm pack behavior.
-    assert.strictEqual(fs.existsSync(path.join(pkgRoot, 'dist', 'src')), false, 'staged tarball must omit dist/src');
+    assert.strictEqual(fs.existsSync(path.join(pkgRoot, 'dist', 'src')), true, 'staged tarball must include compiled dist/src');
     assert.strictEqual(fs.existsSync(path.join(pkgRoot, 'dist', 'package.json')), false, 'staged tarball must omit dist/package.json');
 
     // Every compiled file under dist/bin/ must resolve relative src/ & package.json requires on disk.
@@ -159,14 +164,14 @@ function testStaleDistManifestAndLegacyClientCleanup() {
     assert.strictEqual(fs.existsSync(path.join(destDist, 'package.json')), false, 'stale dist/package.json must be pruned');
     assert.strictEqual(fs.existsSync(path.join(destDist, 'mcp_tool_manifest.json')), false, 'stale dist/mcp_tool_manifest.json must be pruned');
 
-    // Compiled dist/mcp/manifest.js must load src/mcp_tool_manifest.json (58) over a stale dist/mcp_tool_manifest.json.
+    // Compiled dist/src/mcp/manifest.js must load src/mcp_tool_manifest.json (58) over a stale dist/mcp_tool_manifest.json.
     const pkgDir = path.join(stage, 'pkg');
-    fs.mkdirSync(path.join(pkgDir, 'dist', 'mcp'), { recursive: true });
+    fs.mkdirSync(path.join(pkgDir, 'dist', 'src', 'mcp'), { recursive: true });
     fs.mkdirSync(path.join(pkgDir, 'src'), { recursive: true });
-    fs.copyFileSync(path.join(ROOT, 'dist', 'mcp', 'manifest.js'), path.join(pkgDir, 'dist', 'mcp', 'manifest.js'));
+    fs.copyFileSync(path.join(ROOT, 'dist', 'src', 'mcp', 'manifest.js'), path.join(pkgDir, 'dist', 'src', 'mcp', 'manifest.js'));
     fs.copyFileSync(path.join(ROOT, 'src', 'mcp_tool_manifest.json'), path.join(pkgDir, 'src', 'mcp_tool_manifest.json'));
     fs.writeFileSync(path.join(pkgDir, 'dist', 'mcp_tool_manifest.json'), JSON.stringify({ protocol_versions: ['2024-11-05'], tools: [{ name: 'stale_tool' }] }));
-    const loaded = require(path.join(pkgDir, 'dist', 'mcp', 'manifest.js')).loadManifest();
+    const loaded = require(path.join(pkgDir, 'dist', 'src', 'mcp', 'manifest.js')).loadManifest();
     assert.strictEqual(loaded.tools.length, 58, `expected 58 tools ignoring stale dist/mcp_tool_manifest.json, got ${loaded.tools.length}`);
 
     // Claude / Command Code / OMP merge must drop legacy 'semble' server entries.

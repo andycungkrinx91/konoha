@@ -259,6 +259,10 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
       copyTree(effectiveSrcDir, destSrc);
       require('./upgrade_verify').pruneRemovedMirrorFiles(effectiveSrcDir, destSrc);
     }
+    const compiledSrcDir = path.join(sourceRoot, 'dist', 'src');
+    if (fileExists(compiledSrcDir) && path.resolve(compiledSrcDir) !== path.resolve(destSrc)) {
+      copyTree(compiledSrcDir, destSrc);
+    }
   }
 
   // Everything below is gated on src/: a tree whose src/ was refused is not a
@@ -307,6 +311,11 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const compiledBinCommands = path.join(sourceRoot, 'dist', 'bin', 'commands');
   copyDirectoryFiles(fileExists(compiledBinLib) ? compiledBinLib : path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'lib'));
   copyDirectoryFiles(fileExists(compiledBinCommands) ? compiledBinCommands : path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'commands'));
+  const compiledBinDir = path.join(sourceRoot, 'dist', 'bin');
+  const destBinDir = path.join(SKILLS_DB_DIR, 'bin');
+  if (fileExists(compiledBinDir) && path.resolve(compiledBinDir) !== path.resolve(destBinDir)) {
+    copyTree(compiledBinDir, destBinDir);
+  }
 
   const cliAppSrc = path.join(sourceRoot, 'apps', 'cli');
   const cliAppDest = path.join(SKILLS_DB_DIR, 'apps', 'cli');

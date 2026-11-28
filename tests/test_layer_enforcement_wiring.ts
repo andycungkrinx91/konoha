@@ -22,14 +22,14 @@ console.log('Running test_layer_enforcement_wiring.js...');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 assert.match(
   pkg.scripts['check:layers'],
-  /check_layers\.js --enforce/,
+  /check_layers\.ts --enforce/,
   'check:layers must run the layer gate with --enforce'
 );
 console.log('  ✓ package.json check:layers passes --enforce');
 
 // Cross-platform CI enforces, in every job that runs the gate.
 const workflow = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'cross-platform.yml'), 'utf8');
-const gateCalls = workflow.split('\n').filter((line) => /node scripts\/check_layers\.js/.test(line));
+const gateCalls = workflow.split('\n').filter((line) => /node scripts\/check_layers\.ts/.test(line));
 assert.ok(gateCalls.length > 0, 'CI must run the layer gate');
 for (const call of gateCalls) {
   assert.match(call, /--enforce/, `CI layer gate must be enforced, got: ${call.trim()}`);

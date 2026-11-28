@@ -28,9 +28,9 @@ const ESTIMATE_METHOD = 'bytes/3.8';
 const size = (p) => (fs.existsSync(p) ? bytes(fs.readFileSync(p, 'utf8')) : null);
 
 function constantCosts() {
-  const { listToolSchemas } = require(path.join(ROOT, 'src', 'file_tools_router'));
-  const { buildContractManifest, buildMainAgentContract, buildSubagentContract } = require(path.join(ROOT, 'src', 'agent_contract'));
-  const { MAX_CONTENT_SIZE } = require(path.join(ROOT, 'src', 'mcp', 'skills_common'));
+  const { listToolSchemas } = require(path.join(ROOT, 'dist', 'src', 'file_tools_router'));
+  const { buildContractManifest, buildMainAgentContract, buildSubagentContract } = require(path.join(ROOT, 'dist', 'src', 'agent_contract'));
+  const { MAX_CONTENT_SIZE } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
 
   const schemas = listToolSchemas();
   const skillDir = path.join(ROOT, 'src', 'templates', 'skills', 'konoha');
@@ -190,7 +190,7 @@ function reportedUsage({ dbPath }: { dbPath?: string } = {}): ReportedUsageResul
   const absent = { available: false, reason: 'no provider usage recorded', method: 'provider_reported' };
   let conn: SqliteConnection | null = null;
   try {
-    const { getDb } = require(path.join(ROOT, 'src', 'db'));
+    const { getDb } = require(path.join(ROOT, 'dist', 'src', 'db'));
     conn = getDb(dbPath || undefined) as SqliteConnection;
     const row = conn.prepare(`
       SELECT input_tokens, output_tokens, cached_tokens, tool, timestamp
@@ -258,8 +258,8 @@ function reportedUsage({ dbPath }: { dbPath?: string } = {}): ReportedUsageResul
 }
 
 function perRequestCaps() {
-  const { PROMPT_CEILING_BYTES, SYSTEM_PROMPT_FLOOR_BYTES, MIN_SKILL_PREVIEW_BYTES } = require(path.join(ROOT, 'src', 'mcp', 'memory_subagent_runner'));
-  const { MAX_ENVELOPE_SKILLS, SOUL_SNIPPET_BYTES, MAX_RECALL_ITEMS, RECALL_SNIPPET_CHARS } = require(path.join(ROOT, 'src', 'mcp', 'sannin_router'));
+  const { PROMPT_CEILING_BYTES, SYSTEM_PROMPT_FLOOR_BYTES, MIN_SKILL_PREVIEW_BYTES } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'memory_subagent_runner'));
+  const { MAX_ENVELOPE_SKILLS, SOUL_SNIPPET_BYTES, MAX_RECALL_ITEMS, RECALL_SNIPPET_CHARS } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'sannin_router'));
   return {
     subagentPromptCeiling: PROMPT_CEILING_BYTES,
     systemPromptFloor: SYSTEM_PROMPT_FLOOR_BYTES,

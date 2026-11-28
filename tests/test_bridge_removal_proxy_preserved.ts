@@ -28,22 +28,24 @@ function run() {
   assert.ok(ctx.sessionId, 'Bridge context must have sessionId');
   assert.strictEqual(typeof ctx.DEDUP_WINDOW_MS, 'number');
 
-  // Verify all critical bridge handler files exist in src/bridge/
-  const bridgeDir = path.resolve(__dirname, '..', 'src', 'bridge');
-  const requiredBridgeFiles = [
-    'gateway.js',
-    'context.js',
-    'server.js',
-    'manager.js',
-    'handlers/openai.js',
-    'handlers/anthropic.js',
-    'handlers/gemini.js',
-    'handlers/proxy.js'
+  // Verify all critical bridge handler files exist in src/bridge/ (.ts) and dist/src/bridge/ (.js)
+  const bridgeSrcDir = path.resolve(__dirname, '..', 'src', 'bridge');
+  const bridgeDistDir = path.resolve(__dirname, '..', 'dist', 'src', 'bridge');
+  const requiredBridgeModules = [
+    'gateway',
+    'context',
+    'server',
+    'manager',
+    'handlers/openai',
+    'handlers/anthropic',
+    'handlers/gemini',
+    'handlers/proxy'
   ];
 
-  for (const rel of requiredBridgeFiles) {
-    const full = path.join(bridgeDir, rel);
-    assert.ok(fs.existsSync(full), `src/bridge/${rel} must exist and be preserved`);
+  for (const rel of requiredBridgeModules) {
+    assert.ok(fs.existsSync(path.join(bridgeSrcDir, `${rel}.ts`)), `src/bridge/${rel}.ts must exist and be preserved`);
+    assert.strictEqual(fs.existsSync(path.join(bridgeSrcDir, `${rel}.js`)), false, `src/bridge/${rel}.js shim must not exist`);
+    assert.ok(fs.existsSync(path.join(bridgeDistDir, `${rel}.js`)), `dist/src/bridge/${rel}.js must exist after build:ts`);
   }
 
   console.log('✓ test_bridge_removal_proxy_preserved passed');

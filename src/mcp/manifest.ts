@@ -17,6 +17,7 @@ export interface McpToolManifest {
 export function loadManifest(): McpToolManifest {
   const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
   const candidates = [
+    path.resolve(__dirname, '..', '..', '..', 'src', 'mcp_tool_manifest.json'),
     path.join(pkgRoot, 'src', 'mcp_tool_manifest.json'),
     path.join(pkgRoot, 'mcp_tool_manifest.json'),
     path.join(os.homedir(), '.konoha', 'mcp_tool_manifest.json'),

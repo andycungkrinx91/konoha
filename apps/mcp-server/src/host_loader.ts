@@ -6,7 +6,21 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { swallow } from '@konoha/kernel';
+
+function loadKernelSwallow(): (err: unknown, context: string) => void {
+  try {
+    return (require('@konoha/kernel') as { swallow: (err: unknown, context: string) => void }).swallow;
+  } catch {
+    try {
+      const localKernel = path.resolve(__dirname, '..', '..', '..', 'packages', 'kernel', 'dist', 'index.js');
+      return (require(localKernel) as { swallow: (err: unknown, context: string) => void }).swallow;
+    } catch {
+      return () => undefined;
+    }
+  }
+}
+
+const swallow = loadKernelSwallow();
 
 function isMonorepoRoot(dir: string): boolean {
   return (

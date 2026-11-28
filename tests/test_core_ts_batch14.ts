@@ -11,25 +11,27 @@ const ROOT = path.resolve(__dirname, '..');
 async function main() {
   console.log('Running test_core_ts_batch14.js...');
 
-  const pairs = [
-    ['src/persona_memory_soul', 'dist/persona_memory_soul'],
-    ['src/mcp/client_detection', 'dist/mcp/client_detection'],
-    ['src/memory_brain', 'dist/memory_brain'],
-    ['src/memory_brain_export', 'dist/memory_brain_export'],
-    ['src/memory_provider_adapter', 'dist/memory_provider_adapter'],
-    ['src/persona_memory', 'dist/persona_memory'],
-    ['src/antigravity_agents', 'dist/antigravity_agents'],
-    ['src/bridge/request_budget', 'dist/bridge/request_budget'],
-    ['src/code_intel/indexer', 'dist/code_intel/indexer'],
-    ['src/mcp/skills_search_project', 'dist/mcp/skills_search_project']
+  const modules = [
+    'persona_memory_soul',
+    'mcp/client_detection',
+    'memory_brain',
+    'memory_brain_export',
+    'memory_provider_adapter',
+    'persona_memory',
+    'antigravity_agents',
+    'bridge/request_budget',
+    'code_intel/indexer',
+    'mcp/skills_search_project'
   ];
 
-  for (const [srcRel, distRel] of pairs) {
-    assert.strictEqual(
-      require(path.join(ROOT, srcRel)),
-      require(path.join(ROOT, distRel)),
-      `Shim parity failed for ${srcRel}`
-    );
+  for (const modRel of modules) {
+    assert.ok(fs.existsSync(path.join(ROOT, 'src', `${modRel}.ts`)), `missing src/${modRel}.ts`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', `${modRel}.js`)), false, `unexpected shim src/${modRel}.js`);
+    assert.strictEqual(fs.existsSync(path.join(ROOT, 'dist', `${modRel}.js`)), false, `unexpected flat dist/${modRel}.js`);
+    const compiledPath = path.join(ROOT, 'dist', 'src', `${modRel}.js`);
+    assert.ok(fs.existsSync(compiledPath), `missing ${compiledPath}`);
+    const loaded = require(compiledPath);
+    assert.ok(Object.keys(loaded).length > 0, `empty exports for dist/src/${modRel}.js`);
   }
 
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-b14-'));

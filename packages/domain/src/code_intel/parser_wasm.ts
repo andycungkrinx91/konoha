@@ -232,7 +232,10 @@ async function _parseWithGrammar(
       if (tree && typeof tree.delete === 'function') tree.delete();
       if (typeof parser.delete === 'function') parser.delete();
     }
-  } catch (_) {
+  } catch (err: unknown) {
+    const code = (err as { code?: string } | null)?.code;
+    const msg = err instanceof Error ? err.message : String(err);
+    if ((typeof code === 'string' && code.startsWith('WASM_')) || msg.startsWith('WASM_')) throw err;
     const fb = parseFallback(text, effectiveLang === 'svelte' ? 'typescript' : effectiveLang);
     return {
       ...fb,

@@ -7,11 +7,12 @@ const os = require('os');
 const { execSync } = require('child_process');
 const { fileExists, ensureDir, checkPortActive: defaultCheckPortActive } = require('../../src/platform_utils');
 const { C, header, log, info, success, warn, error } = require('./format');
-const { UI_PORT, BIN_DIR } = require('./paths');
+const { UI_PORT, BIN_DIR, DIST_BIN_DIR } = require('./paths');
 const { swallow } = require('../../src/swallowed_error');
 
 function getCliEntryPath(): string {
-  return path.join(BIN_DIR, 'cli.js');
+  const distCli = DIST_BIN_DIR ? path.join(DIST_BIN_DIR, 'cli.js') : '';
+  return distCli && fileExists(distCli) ? distCli : path.join(BIN_DIR, 'cli.js');
 }
 
 function unquoteToken(raw: string): string {

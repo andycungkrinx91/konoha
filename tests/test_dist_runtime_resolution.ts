@@ -48,8 +48,8 @@ function testDistMigrateSeedAgents() {
   const result = runOutsideRepo(`
     const fs = require('node:fs');
     const path = require('node:path');
-    const helpers = require(${JSON.stringify(path.join(ROOT, 'dist', 'migrate_helpers'))});
-    const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'sqlite_driver'))});
+    const helpers = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'migrate_helpers'))});
+    const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'sqlite_driver'))});
 
     const db = new Database(':memory:');
     db.exec(\`
@@ -98,7 +98,7 @@ function testDistCanonicalSkillsEmbeddedRefs() {
     const fs = require('node:fs');
     const os = require('node:os');
     const path = require('node:path');
-    const cs = require(${JSON.stringify(path.join(ROOT, 'dist', 'canonical_skills'))});
+    const cs = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'canonical_skills'))});
 
     const refs = cs.getEmbeddedReferenceSkills();
     const pruneRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-dist-prune-'));
@@ -168,7 +168,7 @@ function testDistDeployInstallerAndManifest() {
   const result = runOutsideRepo(`
     const os = require('node:os');
     const path = require('node:path');
-    const installer = require(${JSON.stringify(path.join(ROOT, 'dist', 'deploy_installer'))});
+    const installer = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'deploy_installer'))});
 
     let blockedUnsafe = false;
     try {
@@ -209,7 +209,7 @@ function testSceneBuilderNoAnyAndOutsideRepo() {
 
   const result = runOutsideRepo(`
     (async () => {
-      const sb = require(${JSON.stringify(path.join(ROOT, 'dist', 'mcp', 'three_asset', 'scene_builder'))});
+      const sb = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'scene_builder'))});
       const built = await sb.buildSceneFromSpec({
         name: 'DistSceneOutsideCwd',
         target_polycount: 6000,

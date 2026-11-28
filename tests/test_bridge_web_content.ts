@@ -4,9 +4,9 @@ const assert = require('assert');
 const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
-const web = require(path.join(ROOT, 'src/bridge/web_content'));
-const payloadTools = require(path.join(ROOT, 'src/bridge/tool_payload'));
-const adapters = require(path.join(ROOT, 'src/bridge/gateway_adapters'));
+const web = require(path.join(ROOT, 'dist/src/bridge/web_content'));
+const payloadTools = require(path.join(ROOT, 'dist/src/bridge/tool_payload'));
+const adapters = require(path.join(ROOT, 'dist/src/bridge/gateway_adapters'));
 
 function runCase(name, fn) {
   try {

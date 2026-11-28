@@ -426,7 +426,7 @@ async function run() {
 
   // Test CLI commands: `konoha ui start` serves in the foreground and blocks.
   const { execSync, spawn } = require('child_process');
-  const cliPath = require('path').join(__dirname, '..', 'bin', 'cli.js');
+  const cliPath = require('path').join(__dirname, '..', 'dist', 'bin', 'cli.js');
   // Ephemeral, never a fixed port: building any `web_picker` gate binds
   // `ui_port + 1` (1405) for the life of that process, and CI runs this shard
   // four suites at a time — a fixed port let a concurrent picker answer the

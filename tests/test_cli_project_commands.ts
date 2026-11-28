@@ -133,7 +133,7 @@ async function run() {
     // Assert external konoha fixture repo deploy is skipped per global-only config
     const agentManager = require('../dist/src/agent_manager');
     const konohaFixtureDir = path.join(tmpDir, 'konoha-fixture-repo');
-    fs.mkdirSync(path.join(konohaFixtureDir, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(konohaFixtureDir, 'dist', 'bin'), { recursive: true });
     fs.mkdirSync(path.join(konohaFixtureDir, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(konohaFixtureDir, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.4' }), 'utf8');
     fs.writeFileSync(path.join(konohaFixtureDir, 'dist', 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');

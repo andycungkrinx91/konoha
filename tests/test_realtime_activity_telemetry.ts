@@ -365,7 +365,7 @@ async function run() {
     })();
     assert.strictEqual(cleanCountBefore, 0);
 
-    const mcpEntry = path.join(REPO_ROOT, 'src', 'file_tools_mcp.js');
+    const mcpEntry = path.join(REPO_ROOT, 'dist', 'src', 'file_tools_mcp.js');
     const mcpEnv = {
       ...process.env,
       OPENBOT_AGENT_PROCESS: '1',
