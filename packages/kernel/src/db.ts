@@ -12,7 +12,8 @@ import { pathToFileURL } from 'url';
 import Database = require('./sqlite_driver');
 import * as dbSchema from './db_schema';
 import type { BackupDatabaseFn } from './db_migration_safety';
-import { loadOptionalHostModule, requireHostModule } from './host_module_loader';
+import { isLabDbPath } from './db_paths';
+import { loadOptionalHostModule } from './host_module_loader';
 import { swallow } from './swallowed_error';
 
 // Single canonical declaration of DB_PATH.
@@ -120,8 +121,7 @@ function getConnection(dbPath: string | null = null, loadVector = true): Databas
   }
   const targetPath = path.normalize(rawPath);
 
-  const authz = requireHostModule<{ isLabDbPath: (p: string) => boolean }>('skill_authorization');
-  if (authz.isLabDbPath(targetPath)) {
+  if (isLabDbPath(targetPath)) {
     const err = new Error('Use lab_db.openLabDb() for lab paths.') as Error & { code?: string };
     err.code = 'LAB_DB_ISOLATION_VIOLATION';
     throw err;

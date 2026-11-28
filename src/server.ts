@@ -10,4 +10,8 @@ const serverExports: typeof McpServerApi.server = loadWorkspacePackage<typeof Mc
   'apps/mcp-server'
 ).server;
 
+if (require.main === module && typeof serverExports.runCli === 'function') {
+  serverExports.runCli();
+}
+
 export = serverExports;

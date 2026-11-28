@@ -203,7 +203,7 @@ if (escapes.length) {
 const LINK_MODE = (() => {
   try {
     const first = installedRoots[0];
-    return Boolean(first) && fs.lstatSync(path.join(KONOHA_HOME, first)).isSymbolicLink();
+    return Boolean(first) && fs.lstatSync(first).isSymbolicLink();
   } catch (_) {
     return false;
   }

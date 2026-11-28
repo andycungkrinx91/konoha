@@ -109,7 +109,10 @@ console.log('Running test_document_engine_security: presentation + spreadsheet b
 // Static invariant: the presentation engine has exactly one addImage call site, and it
 //    is inside the guarded helper.
 {
-  const source = fs.readFileSync(path.join(SCRIBE, 'doc_engine_presentation.ts'), 'utf8');
+  const source = fs.readFileSync(
+    path.join(ROOT, 'packages', 'domain', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_presentation.ts'),
+    'utf8'
+  );
   const sites = source.match(/\.addImage\s*\(/g) || [];
   assert.strictEqual(sites.length, 1, 'exactly one addImage call site is allowed');
   assert.ok(

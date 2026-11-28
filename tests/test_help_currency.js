@@ -19,7 +19,7 @@ const readImpl = (rel) => {
   const tsPath = path.join(root, rel.replace(/\.js$/, '.ts'));
   return fs.readFileSync(fs.existsSync(tsPath) ? tsPath : path.join(root, rel), 'utf8');
 };
-const cliSrc = readImpl(path.join('bin', 'cli.js'));
+const cliSrc = readImpl(path.join('apps', 'cli', 'src', 'cli.js'));
 const helpSrc = readImpl(path.join('bin', 'commands', 'help.js'));
 
 const cliCommands = [...cliSrc.matchAll(/case '([a-z][a-z-]*)':/g)]

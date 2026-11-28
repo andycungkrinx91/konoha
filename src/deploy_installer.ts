@@ -505,11 +505,10 @@ function installFileTools(silent = true, pythonCmd: string | string[] | null = n
   ensureDir(SKILLS_DB_DIR);
   syncRuntimeJsFiles(SRC_DIR, SKILLS_DB_DIR);
   copyIfDifferent(path.join(SRC_DIR, 'mcp_tool_manifest.json'), path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'));
-  const compiledReminderSrc = path.join(SRC_DIR, '..', 'dist', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
-  const reminderSrc = fileExists(compiledReminderSrc)
-    ? compiledReminderSrc
-    : path.join(SRC_DIR, 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
-  copyIfDifferent(reminderSrc, path.join(SKILLS_DB_DIR, 'workflow_reminder.js'));
+  const reminderWrapper = "#!/usr/bin/env node\n'use strict';\nmodule.exports = require('./dist/workflow/sannin-orchestrator/workflow_reminder');\n";
+  const reminderDest = path.join(SKILLS_DB_DIR, 'workflow_reminder.js');
+  if (fs.lstatSync(reminderDest, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(reminderDest);
+  if (!fileExists(reminderDest) || fs.readFileSync(reminderDest, 'utf8') !== reminderWrapper) fs.writeFileSync(reminderDest, reminderWrapper);
   setupLauncherScript();
   writeNodeExecPathRecord();
   writePythonCmdRecord(pythonCmd);

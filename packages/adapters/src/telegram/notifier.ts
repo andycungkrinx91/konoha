@@ -585,9 +585,13 @@ async function sendTestPing(overrideChatId: string | number | null = null, overr
 
 const taskNotificationBus = loadTaskNotificationBus();
 if (taskNotificationBus && typeof taskNotificationBus.registerTaskCompletedNotifier === 'function') {
-  taskNotificationBus.registerTaskCompletedNotifier((payload: unknown) =>
-    sendTaskCompletedNotification(payload as TaskReportInput & TelegramSendOptions)
-  );
+  taskNotificationBus.registerTaskCompletedNotifier((payload: unknown) => {
+    const host = (typeof exports !== 'undefined' ? exports : null) as Record<string, unknown> | null;
+    const notify = (host && typeof host.sendTaskCompletedNotification === 'function')
+      ? (host.sendTaskCompletedNotification as typeof sendTaskCompletedNotification)
+      : sendTaskCompletedNotification;
+    return notify(payload as TaskReportInput & TelegramSendOptions);
+  });
 }
 
 export {

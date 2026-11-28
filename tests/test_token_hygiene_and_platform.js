@@ -96,7 +96,8 @@ try {
   assert.ok(maintenanceSrc.includes('Token Savings Flow Logic Preservation Invariant'), 'konoha-maintenance invariants must define the token savings invariant');
 
   // Verify CLI fresh install, reinstall & upgrade guarantees
-  const cliSrc = readImpl('bin', 'cli.js') +
+  const cliSrc = readImpl('apps', 'cli', 'src', 'cli.js') +
+    readImpl('bin', 'cli.js') +
     readImpl('bin', 'lib', 'runtime.js') +
     readImpl('bin', 'lib', 'runtime_lifecycle.js') +
     readImpl('bin', 'commands', 'doctor.js') +

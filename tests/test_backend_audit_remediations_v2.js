@@ -318,7 +318,10 @@ async function run() {
     const watcher = createActivitySseWatcher({ sseClients: new Set([{}]), broadcastEvent });
     watcher.start();
     watcher.stop();
-    const watcherSrc = fs.readFileSync(path.join(ROOT, 'src', 'web', 'activity_sse_watcher.ts'), 'utf8');
+    const watcherSrc = fs.readFileSync(
+      path.join(ROOT, 'packages', 'adapters', 'src', 'http', 'web', 'activity_sse_watcher.ts'),
+      'utf8'
+    );
     assert.ok(watcherSrc.includes("dirWatcher.on('error'"), 'NEW-H4: dirWatcher error listener must be attached');
     console.log('✓ NEW-H4 & M11 watcher & stream close handling passed');
 

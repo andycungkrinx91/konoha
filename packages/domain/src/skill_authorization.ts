@@ -7,12 +7,11 @@
 'use strict';
 
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { loadClientDetectionOptional } from './host_bridges.js';
 import { loadKernel } from './workspace_bridge.js';
 
-const { normalizeAgentName } = loadKernel();
+const { normalizeAgentName, getMainDbPath, getLabDbDir, isLabDbPath } = loadKernel();
 
 const SKILL_AUTHORIZATION_DENIED = 'SKILL_AUTHORIZATION_DENIED';
 const LAB_DB_ISOLATION_VIOLATION = 'LAB_DB_ISOLATION_VIOLATION';
@@ -27,8 +26,6 @@ const RED_MODE_AGENTS = Object.freeze(new Set(['akatsuki']));
 const RED_SKILL_PREFIXES = Object.freeze(['pentest', 'patch-diff-exploit']);
 const RED_SKILL_PATTERN = /^(?:pentest|patch-diff-exploit)(?:[-_/]|$)/;
 const RED_SKILL_TAGS = Object.freeze(['red-team', 'pentest', 'offensive']);
-
-const DEFAULT_LAB_DIR_NAME = 'akatsuki-lab';
 
 export interface SkillClassification {
   red: boolean;
@@ -185,33 +182,6 @@ function authorizationDeniedResult(
     requires_lab: true,
     remediation: 'Red skills are reserved for @akatsuki inside akatsuki-lab. Delegate the security task to @akatsuki (workflow_type: "red_team").'
   };
-}
-
-function getMainDbPath(): string {
-  const override = process.env.KONOHA_DB_PATH;
-  if (override && String(override).trim()) return path.resolve(override);
-  return path.join(os.homedir(), '.konoha', 'konoha.db');
-}
-
-function getLabDbDir(): string {
-  const override = process.env.KONOHA_LAB_DB_ROOT;
-  if (override && String(override).trim()) return path.resolve(override);
-  return path.join(os.homedir(), '.konoha', DEFAULT_LAB_DIR_NAME);
-}
-
-/**
- * True when p resolves strictly inside the lab DB root and is not the main DB.
- */
-function isLabDbPath(p: unknown): boolean {
-  if (typeof p !== 'string' || !p.trim()) return false;
-  const target = path.resolve(p);
-  if (target === getMainDbPath()) return false;
-  const root = getLabDbDir();
-  const rel = path.relative(root, target);
-  if (!rel) return false;
-  if (rel === '..' || rel.startsWith(`..${path.sep}`)) return false;
-  if (path.isAbsolute(rel)) return false;
-  return true;
 }
 
 function assertLabDbPath(p: string): void {

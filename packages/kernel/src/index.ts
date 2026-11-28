@@ -498,5 +498,6 @@ export function createKernelFacade(repoRoot?: string): KernelFacade {
   };
 }
 
+export { getMainDbPath, getLabDbDir, isLabDbPath } from './db_paths.js';
 export * from './kernel_modules.js';
 

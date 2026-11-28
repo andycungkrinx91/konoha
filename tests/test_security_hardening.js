@@ -224,11 +224,13 @@ async function run() {
     assert.ok(!fakeRes.body.includes('ENOENT'), 'the body must not leak the raw error');
     // Every controller that answers a 500 must route through it. A source scan is the only
     // way to hold that across eleven files, and it is what caught the last straggler.
-    const controllers = fs.readdirSync(path.join(ROOT, 'src', 'web', 'controllers'))
-      .filter((f) => f.endsWith('.js'));
+    const controllersDir = path.join(ROOT, 'packages', 'adapters', 'src', 'http', 'web', 'controllers');
+    const controllers = fs.readdirSync(controllersDir)
+      .filter((f) => f.endsWith('.ts') && !f.endsWith('.d.ts'));
+    assert.ok(controllers.length > 0, 'controllers directory must contain TypeScript source modules');
     const raw500 = [];
     for (const file of controllers) {
-      const src = fs.readFileSync(path.join(ROOT, 'src', 'web', 'controllers', file), 'utf8');
+      const src = fs.readFileSync(path.join(controllersDir, file), 'utf8');
       const matches = src.match(/sendJson\(res,\s*500,\s*\{[^}]*err\.message/g) || [];
       if (matches.length) raw500.push(`${file} (${matches.length})`);
     }
@@ -237,13 +239,8 @@ async function run() {
 
     // The HITL verdict path is the one Akatsuki flagged twice; assert it directly so a
     // regression names the file rather than only the aggregate scan.
-    // Read the implementation when the module is converted: the `.js` sibling is a
-    // generated shim and contains no route code.
-    const hitlTs = path.join(ROOT, 'src', 'web', 'controllers', 'hitl_controller.ts');
-    const hitlSrc = fs.readFileSync(
-      fs.existsSync(hitlTs) ? hitlTs : path.join(ROOT, 'src', 'web', 'controllers', 'hitl_controller.js'),
-      'utf8'
-    );
+    const hitlTs = path.join(controllersDir, 'hitl_controller.ts');
+    const hitlSrc = fs.readFileSync(hitlTs, 'utf8');
     assert.ok(!hitlSrc.includes('Gate verdict failed: ${err.message}'),
       'the HITL verdict 500 must not interpolate err.message');
     assert.ok(/sendSafeError\(res, err, 'hitl#verdict'\)/.test(hitlSrc),

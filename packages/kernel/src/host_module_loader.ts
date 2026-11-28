@@ -20,15 +20,34 @@ export function resolveKernelRepoRoot(startDir: string = __dirname): string {
   return path.resolve(startDir, '..', '..', '..');
 }
 
-function buildHostCandidates(moduleName: string): string[] {
+function buildHostCandidates(moduleName: string, preferSrc = false): string[] {
   const root = resolveKernelRepoRoot();
-  const raw = [
-    path.join(__dirname, moduleName),
-    path.join(root, 'dist', moduleName),
-    path.join(root, 'src', moduleName),
-    path.join(root, moduleName)
-  ];
-  return [...new Set(raw)];
+  const ordered = preferSrc
+    ? [path.join(__dirname, moduleName), path.join(root, 'src', moduleName), path.join(root, 'dist', moduleName), path.join(root, moduleName)]
+    : [path.join(__dirname, moduleName), path.join(root, 'dist', moduleName), path.join(root, 'src', moduleName), path.join(root, moduleName)];
+  return [...new Set(ordered)];
+}
+
+function resolveHostCandidate(moduleName: string): { path: string | null; candidates: string[] } {
+  const candidates = buildHostCandidates(moduleName, false);
+  for (const cachedCandidate of buildHostCandidates(moduleName, true)) {
+    try {
+      const resolved = require.resolve(cachedCandidate);
+      if (Object.prototype.hasOwnProperty.call(require.cache, resolved)) {
+        return { path: resolved, candidates };
+      }
+    } catch {
+      continue;
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      return { path: require.resolve(candidate), candidates };
+    } catch {
+      continue;
+    }
+  }
+  return { path: null, candidates };
 }
 
 /**
@@ -37,30 +56,14 @@ function buildHostCandidates(moduleName: string): string[] {
  * present module always propagate.
  */
 export function loadOptionalHostModule<T>(moduleName: string): T | null {
-  for (const candidate of buildHostCandidates(moduleName)) {
-    let resolved: string;
-    try {
-      resolved = require.resolve(candidate);
-    } catch {
-      continue;
-    }
-    return require(resolved) as T;
-  }
-  return null;
+  const { path: resolved } = resolveHostCandidate(moduleName);
+  return resolved ? (require(resolved) as T) : null;
 }
 
 /** Fail-closed host module loader for security-critical modules outside `@konoha/kernel`. */
 export function requireHostModule<T>(moduleName: string): T {
-  const candidates = buildHostCandidates(moduleName);
-  for (const candidate of candidates) {
-    let resolved: string;
-    try {
-      resolved = require.resolve(candidate);
-    } catch {
-      continue;
-    }
-    return require(resolved) as T;
-  }
+  const { path: resolved, candidates } = resolveHostCandidate(moduleName);
+  if (resolved) return require(resolved) as T;
   throw new Error(`Required host module "${moduleName}" not found (searched: ${candidates.join(', ')})`);
 }
 

@@ -33,14 +33,35 @@ export function loadKernel(): typeof KernelNamespace {
   return cachedKernel;
 }
 
-function buildHostCandidates(relFromRoot: string): string[] {
+function buildHostCandidates(relFromRoot: string, preferSrc = false): string[] {
   const root = resolveDomainRepoRoot();
   const normalized = relFromRoot.replace(/^\/+/, '');
-  return [...new Set([
-    path.join(root, 'dist', normalized),
-    path.join(root, 'src', normalized),
-    path.join(root, normalized)
-  ])];
+  const ordered = preferSrc
+    ? [path.join(root, 'src', normalized), path.join(root, 'dist', normalized), path.join(root, normalized)]
+    : [path.join(root, 'dist', normalized), path.join(root, 'src', normalized), path.join(root, normalized)];
+  return [...new Set(ordered)];
+}
+
+function resolveHostCandidate(relFromRoot: string): { path: string | null; candidates: string[] } {
+  const candidates = buildHostCandidates(relFromRoot, false);
+  for (const cachedCandidate of buildHostCandidates(relFromRoot, true)) {
+    try {
+      const resolved = require.resolve(cachedCandidate);
+      if (Object.prototype.hasOwnProperty.call(require.cache, resolved)) {
+        return { path: resolved, candidates };
+      }
+    } catch {
+      continue;
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      return { path: require.resolve(candidate), candidates };
+    } catch {
+      continue;
+    }
+  }
+  return { path: null, candidates };
 }
 
 /**
@@ -48,30 +69,14 @@ function buildHostCandidates(relFromRoot: string): string[] {
  * `require`. Only skips absent paths; real errors inside a present module propagate.
  */
 export function loadOptionalHostModule<T>(relFromRoot: string): T | null {
-  for (const candidate of buildHostCandidates(relFromRoot)) {
-    let resolved: string;
-    try {
-      resolved = require.resolve(candidate);
-    } catch {
-      continue;
-    }
-    return require(resolved) as T;
-  }
-  return null;
+  const { path: resolved } = resolveHostCandidate(relFromRoot);
+  return resolved ? (require(resolved) as T) : null;
 }
 
 /** Load a required module hosted at the Konoha repository or runtime root. */
 export function requireHostModule<T>(relFromRoot: string): T {
-  const candidates = buildHostCandidates(relFromRoot);
-  for (const candidate of candidates) {
-    let resolved: string;
-    try {
-      resolved = require.resolve(candidate);
-    } catch {
-      continue;
-    }
-    return require(resolved) as T;
-  }
+  const { path: resolved, candidates } = resolveHostCandidate(relFromRoot);
+  if (resolved) return require(resolved) as T;
   throw new Error(`Required host module "${relFromRoot}" not found (searched: ${candidates.join(', ')})`);
 }
 
