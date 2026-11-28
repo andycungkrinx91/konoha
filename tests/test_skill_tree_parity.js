@@ -28,7 +28,7 @@ function _treeComplete(dir) {
 const DEPLOYED = process.env.KONOHA_TEST_SKILL_PARITY_HOME === '1' && _treeComplete(_homeSkills) ? _homeSkills : null;
 const IGNORED_DEPLOYED = new Set(['test-e2e-skill', 'test-e2e-skill/SKILL.md']);
 const ALLOWED_DEPLOYED_ONLY = new Set();
-const ALLOWED_EXTS = new Set(['.md', '.yaml', '.yml', '.json', '.py', '.js']);
+const ALLOWED_EXTS = new Set(['.md', '.yaml', '.yml', '.json', '.py', '.js', '.ts']);
 
 // Skills installed from external sources (konoha skill add) are tracked in
 // skills-lock.json and intentionally exist only in the deployed tree.

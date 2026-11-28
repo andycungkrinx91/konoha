@@ -1,9 +1,11 @@
 /**
- * test_camera_rig.js
+ * test_camera_rig.ts
  * Verifies spline waypoint continuity, velocity profile smoothness, and trauma shake math.
  */
 
-function catmullRomPoint(p0, p1, p2, p3, t) {
+type Vec3 = [number, number, number];
+
+function catmullRomPoint(p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3, t: number): Vec3 {
   const t2 = t * t;
   const t3 = t2 * t;
 
@@ -29,16 +31,16 @@ function catmullRomPoint(p0, p1, p2, p3, t) {
   ];
 }
 
-function verifyContinuity(points) {
+function verifyContinuity(points: Vec3[]): void {
   const samples = 100;
-  let prevPos = null;
+  let prevPos: Vec3 | null = null;
 
   for (let i = 0; i <= samples; i++) {
     const t = i / samples;
     const pos = catmullRomPoint(points[0], points[1], points[2], points[3], t);
 
     // Verify coordinates are finite numbers
-    if (pos.some(v => Number.isNaN(v) || !Number.isFinite(v))) {
+    if (pos.some((v) => Number.isNaN(v) || !Number.isFinite(v))) {
       throw new Error(`NaN or non-finite position detected at t=${t}`);
     }
 
@@ -52,8 +54,8 @@ function verifyContinuity(points) {
   }
 }
 
-function runSelfTest() {
-  const waypoints = [
+function runSelfTest(): void {
+  const waypoints: Vec3[] = [
     [0, 2, 10],
     [5, 4, 5],
     [10, 2, 0],

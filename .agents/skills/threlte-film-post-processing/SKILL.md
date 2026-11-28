@@ -140,4 +140,4 @@ export class BeatSyncDirector {
 
 ## 4. Pipeline Verification
 
-Run `node scripts/test_postprocess.js` to validate pass order sequence and shader stage dependencies.
+Run `node scripts/test_postprocess.ts` to validate pass order sequence and shader stage dependencies.

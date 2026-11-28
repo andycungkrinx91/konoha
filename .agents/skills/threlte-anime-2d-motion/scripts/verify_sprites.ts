@@ -6,13 +6,29 @@
  * Ensures power-of-two dimensions and uniform frame bounding boxes.
  */
 
-const assert = require('assert');
+const assert = require('node:assert');
 
-function isPowerOfTwo(val) {
+interface SpriteSheetConfig {
+  cols: number;
+  rows: number;
+  frameCount: number;
+  fps: number;
+  textureWidth?: number;
+  textureHeight?: number;
+}
+
+interface SpriteValidationResult {
+  totalFrames: number;
+  isPOT: boolean;
+  frameWidth?: number;
+  frameHeight?: number;
+}
+
+function isPowerOfTwo(val: number): boolean {
   return (val & (val - 1)) === 0 && val > 0;
 }
 
-function validateSpriteSheetConfig(config) {
+function validateSpriteSheetConfig(config: SpriteSheetConfig): SpriteValidationResult {
   assert.ok(config.cols > 0, 'Sprite columns must be greater than 0');
   assert.ok(config.rows > 0, 'Sprite rows must be greater than 0');
   assert.ok(config.fps > 0 && config.fps <= 120, 'Sprite FPS must be between 1 and 120');
@@ -34,8 +50,8 @@ function validateSpriteSheetConfig(config) {
   return { totalFrames, isPOT: false };
 }
 
-function runVerification() {
-  const sampleConfig = {
+function runVerification(): void {
+  const sampleConfig: SpriteSheetConfig = {
     cols: 8,
     rows: 4,
     frameCount: 30,

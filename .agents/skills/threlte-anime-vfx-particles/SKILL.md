@@ -138,4 +138,4 @@ Classic anime fights feature a single-frame monochrome negative flash on impact:
 
 ## 4. Verification
 
-Run `node scripts/benchmark_particles.js` to ensure particle transformation update loops sustain 60 FPS under a 5,000 instance load without garbage collection stutter.
+Run `node scripts/benchmark_particles.ts` to ensure particle transformation update loops sustain 60 FPS under a 5,000 instance load without garbage collection stutter.

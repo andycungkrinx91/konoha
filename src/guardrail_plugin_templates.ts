@@ -8,5 +8,5 @@ import { loadWorkspacePackage } from './workspace_pkg';
 const kernel = loadWorkspacePackage<typeof KernelApi>('@konoha/kernel', 'kernel');
 
 export const {
-  PLUGIN_GUARD_BRIDGE_JS, PLUGIN_HOOKS_JSON, PLUGIN_MANIFEST_JSON
+  PLUGIN_GUARD_BRIDGE_TS, PLUGIN_HOOKS_JSON, PLUGIN_MANIFEST_JSON
 } = kernel.guardrailPluginTemplates;

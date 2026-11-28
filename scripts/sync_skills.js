@@ -38,7 +38,7 @@ const LEGACY_FINGERPRINT_FILES = [
 ];
 
 const ALLOWED_DEPLOYED_ONLY = new Set();
-const ALLOWED_EXTS = new Set(['.md', '.yaml', '.yml', '.json', '.py', '.js']);
+const ALLOWED_EXTS = new Set(['.md', '.yaml', '.yml', '.json', '.py', '.js', '.ts']);
 
 function safeRemove(targetPath, isDir = false) {
   if (!fs.existsSync(targetPath)) return 0;

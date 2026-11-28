@@ -64,7 +64,7 @@ export function computeContainFit(aspect: number, maxW = 2.45, maxH = 1.98): { w
   return { w: safeMaxW, h: safeMaxW / ar };
 }
 
-export function resolveNinjaPoseUrl(ninja: NinjaProfile, poseKey: NinjaPoseKey): string {
+export function resolveNinjaPoseUrl(ninja: NinjaProfile, poseKey: NinjaPoseKey | (string & {})): string {
   switch (poseKey) {
     case 'action': return ninja.actionSrc;
     case 'walk': return ninja.walkSrc;

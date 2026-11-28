@@ -127,4 +127,4 @@ export class CameraTraumaDirector {
 
 ## 4. Director Control Script Verification
 
-Run `node scripts/test_camera_rig.js` to verify spline smoothness, tangent calculation, and zero NaN values along arbitrary trajectory paths.
+Run `node scripts/test_camera_rig.ts` to verify spline smoothness, tangent calculation, and zero NaN values along arbitrary trajectory paths.

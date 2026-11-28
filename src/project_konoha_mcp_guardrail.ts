@@ -27,7 +27,7 @@ import {
   NON_ACCEPTABLE_CODES,
   type GuardrailExceptionEntry
 } from './guardrail_exceptions';
-import { PLUGIN_MANIFEST_JSON, PLUGIN_HOOKS_JSON, PLUGIN_GUARD_BRIDGE_JS } from './guardrail_plugin_templates';
+import { PLUGIN_MANIFEST_JSON, PLUGIN_HOOKS_JSON, PLUGIN_GUARD_BRIDGE_TS } from './guardrail_plugin_templates';
 
 export interface GuardrailPayload {
   cwd?: string;
@@ -628,9 +628,15 @@ function _writeTextIfDifferent(filePath: string, content: string): boolean {
   return true;
 }
 
+function _removeIfExists(filePath: string): void {
+  try {
+    if (fs.lstatSync(filePath)) fs.unlinkSync(filePath);
+  } catch (_) { /* already absent */ }
+}
+
 /**
  * Materialize `.agents/plugins/konoha-mcp-guard/` strictly inside the Konoha
- * repository so PreToolUse plugin hooks always find `scripts/konoha_project_mcp_guard.js`.
+ * repository so PreToolUse plugin hooks always find `scripts/konoha_project_mcp_guard.ts`.
  */
 function ensureProjectKonohaGuardPlugin(projectRoot: unknown): {
   ok: boolean;
@@ -642,18 +648,21 @@ function ensureProjectKonohaGuardPlugin(projectRoot: unknown): {
 } {
   const repoRoot = findKonohaRepoRoot(projectRoot);
   if (!repoRoot) return { ok: true, skipped: true, reason: 'not_konoha_repository' };
-  const guardCliSrc = path.join(repoRoot, 'scripts', 'konoha_project_mcp_guard.js');
+  const guardCliSrc = path.join(repoRoot, 'scripts', 'konoha_project_mcp_guard.ts');
   if (!fs.existsSync(guardCliSrc)) return { ok: false, skipped: true, reason: 'guard_cli_source_missing' };
 
   const pluginDir = path.join(repoRoot, '.agents', 'plugins', 'konoha-mcp-guard');
-  const scriptDest = path.join(pluginDir, 'scripts', 'konoha_project_mcp_guard.js');
+  const scriptDest = path.join(pluginDir, 'scripts', 'konoha_project_mcp_guard.ts');
   const cliContent = fs.readFileSync(guardCliSrc, 'utf8');
+
+  _removeIfExists(path.join(pluginDir, 'guard.js'));
+  _removeIfExists(path.join(pluginDir, 'scripts', 'konoha_project_mcp_guard.js'));
 
   const updated: string[] = [];
   if (_writeTextIfDifferent(path.join(pluginDir, 'plugin.json'), PLUGIN_MANIFEST_JSON)) updated.push('plugin.json');
   if (_writeTextIfDifferent(path.join(pluginDir, 'hooks.json'), PLUGIN_HOOKS_JSON)) updated.push('hooks.json');
-  if (_writeTextIfDifferent(path.join(pluginDir, 'guard.js'), PLUGIN_GUARD_BRIDGE_JS)) updated.push('guard.js');
-  if (_writeTextIfDifferent(scriptDest, cliContent)) updated.push('scripts/konoha_project_mcp_guard.js');
+  if (_writeTextIfDifferent(path.join(pluginDir, 'guard.ts'), PLUGIN_GUARD_BRIDGE_TS)) updated.push('guard.ts');
+  if (_writeTextIfDifferent(scriptDest, cliContent)) updated.push('scripts/konoha_project_mcp_guard.ts');
 
   return { ok: true, skipped: false, repoRoot, pluginDir, updated };
 }

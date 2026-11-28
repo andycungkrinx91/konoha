@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node scripts/konoha_project_mcp_guard.js --harness antigravity",
+            "command": "node scripts/konoha_project_mcp_guard.ts --harness antigravity",
             "timeout": 10
           }
         ]

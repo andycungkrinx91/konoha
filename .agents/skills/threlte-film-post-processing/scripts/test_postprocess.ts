@@ -1,5 +1,5 @@
 /**
- * test_postprocess.js
+ * test_postprocess.ts
  * Validates post-processing pass sequence dependencies and ensures terminal OutputPass.
  */
 
@@ -10,10 +10,10 @@ const EXPECTED_PASS_SEQUENCE = [
   'FilmGrainPass',
   'LUTPass',
   'OutputPass'
-];
+] as const;
 
-function validatePassOrder(passes) {
-  const issues = [];
+function validatePassOrder(passes: readonly string[]): string[] {
+  const issues: string[] = [];
 
   if (passes.length === 0) {
     issues.push('Pass chain is empty');
@@ -38,7 +38,7 @@ function validatePassOrder(passes) {
   return issues;
 }
 
-function runSelfTest() {
+function runSelfTest(): void {
   const issues = validatePassOrder(EXPECTED_PASS_SEQUENCE);
   if (issues.length > 0) {
     console.error('Pass order validation failed:', issues);

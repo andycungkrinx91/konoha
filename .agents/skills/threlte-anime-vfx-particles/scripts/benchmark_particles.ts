@@ -1,11 +1,25 @@
 /**
- * benchmark_particles.js
+ * benchmark_particles.ts
  * Benchmarks matrix allocation and update loop performance for 5000 instances.
  */
 
-function runParticleBenchmark(instanceCount = 5000, frames = 60) {
+interface ParticleState {
+  x: number;
+  y: number;
+  z: number;
+  vy: number;
+}
+
+interface BenchmarkResult {
+  instanceCount: number;
+  frames: number;
+  durationMs: number;
+  avgFrameMs: number;
+}
+
+function runParticleBenchmark(instanceCount = 5000, frames = 60): BenchmarkResult {
   const matrixBuffer = new Float32Array(instanceCount * 16);
-  const particleState = [];
+  const particleState: ParticleState[] = [];
 
   for (let i = 0; i < instanceCount; i++) {
     particleState.push({
@@ -39,7 +53,7 @@ function runParticleBenchmark(instanceCount = 5000, frames = 60) {
   return { instanceCount, frames, durationMs, avgFrameMs };
 }
 
-function runSelfTest() {
+function runSelfTest(): void {
   const result = runParticleBenchmark(5000, 60);
 
   // 16.6ms is standard 60fps frame budget; matrix updates must consume < 4ms

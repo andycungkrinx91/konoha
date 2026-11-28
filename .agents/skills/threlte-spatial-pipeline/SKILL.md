@@ -93,7 +93,7 @@ For procedurally generated models (Yamanaka Manifold pipeline), verify topologic
 - Every edge must connect exactly two faces (2-manifold).
 - No non-manifold vertices, degenerate zero-area triangles, or NaN coordinates.
 
-Use `scripts/inspect_glb.js` to inspect binary structure, chunks, and buffer alignments.
+Use `scripts/inspect_glb.ts` to inspect binary structure, chunks, and buffer alignments.
 
 ---
 

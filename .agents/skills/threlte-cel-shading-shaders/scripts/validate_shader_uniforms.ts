@@ -1,21 +1,18 @@
 /**
- * validate_shader_uniforms.js
+ * validate_shader_uniforms.ts
  * Validates uniform declarations and syntax balance in GLSL shader definitions.
  */
-
-const fs = require('node:fs');
-const path = require('node:path');
 
 const REQUIRED_TOON_UNIFORMS = [
   'uOutlineWidth',
   'uOutlineColor',
   'uBands',
   'uLightDirection'
-];
+] as const;
 
-function validateShaderText(shaderCode) {
-  const issues = [];
-  
+function validateShaderText(shaderCode: string): string[] {
+  const issues: string[] = [];
+
   // Check brace balance
   let openBraces = 0;
   let openParens = 0;
@@ -25,7 +22,7 @@ function validateShaderText(shaderCode) {
     else if (ch === '}') openBraces--;
     else if (ch === '(') openParens++;
     else if (ch === ')') openParens--;
-    
+
     if (openBraces < 0) {
       issues.push(`Closing brace without matching opening brace at offset ${i}`);
       break;
@@ -46,8 +43,8 @@ function validateShaderText(shaderCode) {
   return issues;
 }
 
-function verifyUniforms(shaderCode, expectedUniforms) {
-  const missing = [];
+function verifyUniforms(shaderCode: string, expectedUniforms: readonly string[]): string[] {
+  const missing: string[] = [];
   for (const uniform of expectedUniforms) {
     const regex = new RegExp(`uniform\\s+\\w+\\s+${uniform}\\b`);
     if (!regex.test(shaderCode)) {
@@ -57,7 +54,7 @@ function verifyUniforms(shaderCode, expectedUniforms) {
   return missing;
 }
 
-function runSelfTest() {
+function runSelfTest(): void {
   const sampleVertexShader = `
     uniform float uOutlineWidth;
     uniform vec3 uOutlineColor;
@@ -77,7 +74,7 @@ function runSelfTest() {
 
   const vIssues = validateShaderText(sampleVertexShader);
   const fIssues = validateShaderText(sampleFragmentShader);
-  
+
   if (vIssues.length > 0 || fIssues.length > 0) {
     console.error('Shader syntax validation failed:', [...vIssues, ...fIssues]);
     process.exit(1);

@@ -2,9 +2,9 @@
 'use strict';
 
 /**
- * scripts/konoha_project_mcp_guard.js
+ * scripts/konoha_project_mcp_guard.ts
  *
- * Project-scoped JavaScript CLI guardrail for all 8 coding agent harnesses.
+ * Project-scoped TypeScript CLI guardrail for all 8 coding agent harnesses.
  * Reads JSON hook payloads from stdin (or --json), evaluates them strictly
  * against the Konoha-repository-only guardrail, prints the harness-native JSON
  * decision, and optionally exits non-zero when --exit-on-deny is passed.
@@ -15,37 +15,95 @@
  * interactive path is opt-in and its exceptions are what the hook honours.
  */
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+
+interface CliOptions {
+  harness: string;
+  json: string | null;
+  cwd: string | null;
+  repoRoot: string | null;
+  exitOnDeny: boolean;
+  hitl: boolean;
+  ttlMinutes: number | null;
+  justification: string | null;
+  acceptWithRisk: boolean;
+  listExceptions: boolean;
+  revokeExceptions: boolean;
+}
+
+interface GuardrailEvalOptions {
+  harness: string;
+  cwd?: string;
+  repoRoot?: string;
+}
+
+interface GuardrailExceptionEntry {
+  id: string;
+  code: string;
+  tool: string;
+  path: string;
+  expires_at: string;
+  accepted_by: string;
+}
+
+interface GuardrailResult {
+  allowed: boolean;
+  code: string;
+  reason: string;
+  harness: string;
+  repo_root?: string | null;
+}
+
+interface GuardrailModuleApi {
+  SUPPORTED_HARNESSES: readonly string[];
+  normalizeHarness: (harness: unknown) => string;
+  findKonohaRepoRoot: (candidate: unknown) => string | null;
+  evaluateProjectMcpGuardrail: (payload: Record<string, unknown>, opts: GuardrailEvalOptions) => GuardrailResult;
+  formatHarnessDecision: (harness: string, evalResult: GuardrailResult) => Record<string, unknown>;
+  describeGuardrailRemediation: (code: string) => string;
+  readGuardrailExceptions: (repoRoot: string) => GuardrailExceptionEntry[];
+  revokeGuardrailExceptions: (repoRoot: string) => number;
+  recordGuardrailException: (repoRoot: string, opts: Record<string, unknown>) => GuardrailExceptionEntry;
+}
+
+interface HitlModuleApi {
+  runHitlSession: (opts: Record<string, unknown>) => Promise<{ evaluation: GuardrailResult }>;
+  hasControllingTerminal: () => boolean;
+}
 
 /**
- * Resolve a file under src/ whether this CLI is executed from scripts/,
- * symlinked, or copied inside .agents/plugins/konoha-mcp-guard/scripts/ — the
- * copy has no src/ sibling, so a plain relative require throws MODULE_NOT_FOUND.
+ * Resolve a file under dist/src/ (or src/ / dist/) whether executed from
+ * scripts/, symlinked, or copied inside .agents/plugins/konoha-mcp-guard/scripts/.
  */
-function _resolveSrcModule(relativePath) {
-  const staticCandidates = [
-    path.resolve(__dirname, '..', 'src', relativePath),
-    path.resolve(__dirname, '..', '..', '..', '..', 'src', relativePath),
-    path.resolve(__dirname, '..', '..', 'src', relativePath)
+function _resolveSrcModule<T>(relativePath: string): T {
+  const staticRoots = [
+    path.resolve(__dirname, '..'),
+    path.resolve(__dirname, '..', '..', '..', '..'),
+    path.resolve(__dirname, '..', '..')
   ];
-  for (const candidate of staticCandidates) {
-    if (fs.existsSync(candidate)) return require(candidate);
+  for (const root of staticRoots) {
+    for (const sub of [path.join('dist', 'src'), 'dist', 'src']) {
+      const candidate = path.join(root, sub, relativePath);
+      if (fs.existsSync(candidate)) return require(candidate) as T;
+    }
   }
   for (const startDir of [__dirname, process.cwd()]) {
     let dir = path.resolve(startDir);
     for (let depth = 0; depth < 16 && dir; depth++) {
-      const candidate = path.join(dir, 'src', relativePath);
-      if (fs.existsSync(candidate)) return require(candidate);
+      for (const sub of [path.join('dist', 'src'), 'dist', 'src']) {
+        const candidate = path.join(dir, sub, relativePath);
+        if (fs.existsSync(candidate)) return require(candidate) as T;
+      }
       const parent = path.dirname(dir);
       if (parent === dir) break;
       dir = parent;
     }
   }
-  throw new Error(`Cannot locate src/${relativePath} from Konoha project MCP guard.`);
+  throw new Error(`Cannot locate dist/src/${relativePath} from Konoha project MCP guard.`);
 }
 
-const guardrail = _resolveSrcModule('project_konoha_mcp_guardrail.js');
+const guardrail = _resolveSrcModule<GuardrailModuleApi>('project_konoha_mcp_guardrail.js');
 const {
   SUPPORTED_HARNESSES,
   normalizeHarness,
@@ -57,8 +115,8 @@ const {
   revokeGuardrailExceptions
 } = guardrail;
 
-function _parseArgs(argv) {
-  const opts = {
+function _parseArgs(argv: string[]): CliOptions {
+  const opts: CliOptions = {
     harness: process.env.KONOHA_CLIENT || process.env.KONOHA_HARNESS || 'antigravity',
     json: null,
     cwd: null,
@@ -101,34 +159,30 @@ function _parseArgs(argv) {
   return opts;
 }
 
-function _readStdinSafe() {
+function _readStdinSafe(): string {
   try {
     if (process.stdin.isTTY) return '';
-    return fs.readFileSync(0, 'utf8');
-  } catch (_) {
+    return fs.readFileSync(0, 'utf8') as string;
+  } catch {
     return '';
   }
 }
 
-function _parsePayload(raw) {
+function _parsePayload(raw: string): Record<string, unknown> {
   if (!raw || !raw.trim()) return {};
   try {
-    return JSON.parse(raw);
-  } catch (_) {
+    return JSON.parse(raw) as Record<string, unknown>;
+  } catch {
     return {};
   }
 }
 
-/**
- * An explicit `--repo-root` names the exception store the caller wants, so it is
- * taken as given; only a discovered cwd has to prove it is a Konoha checkout.
- */
-function _resolveRepoRoot(opts) {
+function _resolveRepoRoot(opts: CliOptions): string | null {
   if (opts.repoRoot) return path.resolve(opts.repoRoot);
   return findKonohaRepoRoot(opts.cwd || process.cwd());
 }
 
-function _emitListExceptions(repoRoot) {
+function _emitListExceptions(repoRoot: string): number {
   const entries = readGuardrailExceptions(repoRoot);
   if (!entries.length) {
     process.stdout.write('No active guardrail exceptions.\n');
@@ -141,18 +195,22 @@ function _emitListExceptions(repoRoot) {
   return 0;
 }
 
-async function _runHitl(opts, evalResult, repoRoot, payload) {
-  const { runHitlSession, hasControllingTerminal } = _resolveSrcModule('guardrail_hitl.js');
+async function _runHitl(
+  opts: CliOptions,
+  evalResult: GuardrailResult,
+  repoRoot: string,
+  payload: Record<string, unknown>
+): Promise<number> {
+  const { runHitlSession, hasControllingTerminal } = _resolveSrcModule<HitlModuleApi>('guardrail_hitl.js');
 
   if (opts.acceptWithRisk || opts.justification) {
-    // Non-interactive acceptance: the caller already decided, the audit trail
-    // still demands a written justification.
     const { recordGuardrailException } = guardrail;
     if (!opts.justification || opts.justification.trim().length < 8) {
       process.stderr.write('--accept-with-risk requires --justification "why this risk is acceptable".\n');
       return 2;
     }
-    const targetPath = (payload.tool_input && (payload.tool_input.path || payload.tool_input.file_path)) || '';
+    const toolInput = (payload.tool_input as Record<string, unknown> | undefined) || {};
+    const targetPath = String(toolInput.path || toolInput.file_path || '');
     try {
       recordGuardrailException(repoRoot, {
         code: evalResult.code,
@@ -160,10 +218,13 @@ async function _runHitl(opts, evalResult, repoRoot, payload) {
         targetPath,
         justification: opts.justification,
         harness: evalResult.harness,
-        ttlMs: (Number.isFinite(opts.ttlMinutes) && opts.ttlMinutes > 0 ? opts.ttlMinutes : 30) * 60 * 1000
+        ttlMs: (typeof opts.ttlMinutes === 'number' && Number.isFinite(opts.ttlMinutes) && opts.ttlMinutes > 0
+          ? opts.ttlMinutes
+          : 30) * 60 * 1000
       });
-    } catch (err) {
-      process.stderr.write(`${err.message}\n`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : String(err);
+      process.stderr.write(`${msg}\n`);
       return 2;
     }
     const reEvaluated = evaluateProjectMcpGuardrail(payload, { harness: evalResult.harness, repoRoot });
@@ -172,7 +233,6 @@ async function _runHitl(opts, evalResult, repoRoot, payload) {
   }
 
   if (!hasControllingTerminal()) {
-    // Fail closed: a hook, a CI job, or a detached process has no keyboard.
     process.stderr.write(`${evalResult.reason}\n`);
     process.stderr.write(`Another way: ${describeGuardrailRemediation(evalResult.code)}\n`);
     process.stderr.write('No TTY available, so the call is blocked. Re-run interactively, or accept the risk explicitly with --accept-with-risk --justification "...".\n');
@@ -191,7 +251,12 @@ async function _runHitl(opts, evalResult, repoRoot, payload) {
   return session.evaluation.allowed ? 0 : 2;
 }
 
-function runCli(argv = process.argv) {
+function runCli(argv: string[] = process.argv): {
+  evalResult: GuardrailResult | null;
+  response: Record<string, unknown> | null;
+  exitCode?: number;
+  hitl?: Promise<number>;
+} {
   const opts = _parseArgs(argv);
   const harness = normalizeHarness(opts.harness);
   const raw = opts.json || _readStdinSafe();
@@ -217,9 +282,8 @@ function runCli(argv = process.argv) {
     return { evalResult: null, response: null, exitCode: 0 };
   }
 
-  const evalOptions = { harness };
+  const evalOptions: GuardrailEvalOptions = { harness };
   if (opts.cwd) evalOptions.cwd = path.resolve(opts.cwd);
-  // The store can be overridden away from the checkout; the call scope still comes from cwd.
   if (repoRoot) evalOptions.repoRoot = repoRoot;
 
   const evalResult = evaluateProjectMcpGuardrail(payload, evalOptions);
@@ -247,8 +311,9 @@ if (require.main === module) {
   if (result.hitl) {
     result.hitl
       .then((code) => { process.exitCode = code; })
-      .catch((err) => {
-        process.stderr.write(`${err && err.message ? err.message : err}\n`);
+      .catch((err: unknown) => {
+        const msg = err instanceof Error ? err.message : String(err);
+        process.stderr.write(`${msg}\n`);
         process.exitCode = 2;
       });
   } else if (result.exitCode) {

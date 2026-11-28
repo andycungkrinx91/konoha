@@ -10,7 +10,7 @@ const os = require('os');
 const path = require('path');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const GUARD_CLI = path.join(REPO_ROOT, 'scripts', 'konoha_project_mcp_guard.js');
+const GUARD_CLI = path.join(REPO_ROOT, 'scripts', 'konoha_project_mcp_guard.ts');
 const PTY_DRIVER = path.join(__dirname, 'helpers', 'pty_driver.py');
 
 const {
@@ -32,11 +32,14 @@ const {
 function createTempKonohaFixture(prefix) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   const dirType = process.platform === 'win32' ? 'junction' : 'dir';
+  if (fs.existsSync(path.join(REPO_ROOT, 'dist'))) {
+    fs.symlinkSync(path.join(REPO_ROOT, 'dist'), path.join(dir, 'dist'), dirType);
+  }
   fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(dir, 'src'), dirType);
   fs.symlinkSync(path.join(REPO_ROOT, 'bin'), path.join(dir, 'bin'), dirType);
   fs.mkdirSync(path.join(dir, 'scripts'), { recursive: true });
   fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.22' }));
-  fs.copyFileSync(GUARD_CLI, path.join(dir, 'scripts', 'konoha_project_mcp_guard.js'));
+  fs.copyFileSync(GUARD_CLI, path.join(dir, 'scripts', 'konoha_project_mcp_guard.ts'));
   return dir;
 }
 
@@ -44,7 +47,7 @@ const TEMP_PLUGIN_REPO = createTempKonohaFixture('konoha-guard-plugin-');
 const TEMP_ENSURED = ensureProjectKonohaGuardPlugin(TEMP_PLUGIN_REPO);
 assert.strictEqual(TEMP_ENSURED.ok, true, 'ensureProjectKonohaGuardPlugin must materialize plugin files in a clean checkout');
 const PLUGIN_DIR = TEMP_ENSURED.pluginDir;
-const pluginGuard = require(path.join(PLUGIN_DIR, 'guard.js'));
+const pluginGuard = require(path.join(PLUGIN_DIR, 'guard.ts'));
 
 const PENDING_TESTS = [];
 
@@ -244,18 +247,21 @@ runTest('6. ensureProjectKonohaGuardPlugin skips user repos and supports copied 
   const fakeKonoha = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-guard-deploy-'));
   try {
     const dirType = process.platform === 'win32' ? 'junction' : 'dir';
+    if (fs.existsSync(path.join(REPO_ROOT, 'dist'))) {
+      fs.symlinkSync(path.join(REPO_ROOT, 'dist'), path.join(fakeKonoha, 'dist'), dirType);
+    }
     fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(fakeKonoha, 'src'), dirType);
     fs.symlinkSync(path.join(REPO_ROOT, 'bin'), path.join(fakeKonoha, 'bin'), dirType);
     fs.mkdirSync(path.join(fakeKonoha, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(fakeKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.22' }));
-    fs.copyFileSync(GUARD_CLI, path.join(fakeKonoha, 'scripts', 'konoha_project_mcp_guard.js'));
+    fs.copyFileSync(GUARD_CLI, path.join(fakeKonoha, 'scripts', 'konoha_project_mcp_guard.ts'));
 
     // Materialize the plugin via ensureProjectKonohaGuardPlugin and verify copied nested CLI works
     const ensured = ensureProjectKonohaGuardPlugin(fakeKonoha);
     assert.strictEqual(ensured.ok, true);
     assert.strictEqual(ensured.skipped, false);
-    const copiedPluginScript = path.join(fakeKonoha, '.agents', 'plugins', 'konoha-mcp-guard', 'scripts', 'konoha_project_mcp_guard.js');
-    assert.ok(fs.existsSync(copiedPluginScript), 'plugin scripts/konoha_project_mcp_guard.js must exist');
+    const copiedPluginScript = path.join(fakeKonoha, '.agents', 'plugins', 'konoha-mcp-guard', 'scripts', 'konoha_project_mcp_guard.ts');
+    assert.ok(fs.existsSync(copiedPluginScript), 'plugin scripts/konoha_project_mcp_guard.ts must exist');
     assert.strictEqual(fs.lstatSync(copiedPluginScript).isSymbolicLink(), false, 'deployed plugin script must work as a real copy');
 
     const out = execFileSync(process.execPath, [copiedPluginScript, '--harness', 'antigravity'], {
@@ -296,7 +302,7 @@ runTest('7. Tracked .agents plugin copies match what the generator emits', () =>
   // temp fixture rather than regenerating in place — in-place would overwrite the drift it reports.
   const trackedDir = path.join(REPO_ROOT, '.agents', 'plugins', 'konoha-mcp-guard');
   assert.ok(fs.existsSync(trackedDir), 'repo must track .agents/plugins/konoha-mcp-guard');
-  for (const rel of ['plugin.json', 'hooks.json', 'guard.js', path.join('scripts', 'konoha_project_mcp_guard.js')]) {
+  for (const rel of ['plugin.json', 'hooks.json', 'guard.ts', path.join('scripts', 'konoha_project_mcp_guard.ts')]) {
     const tracked = path.join(trackedDir, rel);
     assert.ok(fs.existsSync(tracked), `.agents/plugins/konoha-mcp-guard/${rel} must exist in the repo`);
     assert.strictEqual(
@@ -332,13 +338,16 @@ runTest('8. A stale symlink in the plugin dir is replaced, not written through',
   const sentinel = path.join(fakeKonoha, 'sentinel.js');
   try {
     const dirType = process.platform === 'win32' ? 'junction' : 'dir';
+    if (fs.existsSync(path.join(REPO_ROOT, 'dist'))) {
+      fs.symlinkSync(path.join(REPO_ROOT, 'dist'), path.join(fakeKonoha, 'dist'), dirType);
+    }
     fs.symlinkSync(path.join(REPO_ROOT, 'src'), path.join(fakeKonoha, 'src'), dirType);
     fs.symlinkSync(path.join(REPO_ROOT, 'bin'), path.join(fakeKonoha, 'bin'), dirType);
     fs.mkdirSync(path.join(fakeKonoha, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(fakeKonoha, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.22' }));
-    fs.copyFileSync(GUARD_CLI, path.join(fakeKonoha, 'scripts', 'konoha_project_mcp_guard.js'));
+    fs.copyFileSync(GUARD_CLI, path.join(fakeKonoha, 'scripts', 'konoha_project_mcp_guard.ts'));
 
-    const dest = path.join(fakeKonoha, '.agents', 'plugins', 'konoha-mcp-guard', 'scripts', 'konoha_project_mcp_guard.js');
+    const dest = path.join(fakeKonoha, '.agents', 'plugins', 'konoha-mcp-guard', 'scripts', 'konoha_project_mcp_guard.ts');
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(sentinel, 'SENTINEL\n');
     try {

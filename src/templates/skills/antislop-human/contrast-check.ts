@@ -1,19 +1,28 @@
 #!/usr/bin/env node
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
+
+type RgbTuple = [number, number, number];
+
+interface ReferenceRow {
+  pairing: string;
+  ratio: number;
+  normal: string;
+  large: string;
+}
 
 const REFERENCE_HEADER = '| Pairing (text on background) | Ratio | Normal text (4.5) | Large text (3.0) |';
-const NAMED_COLORS = {
+const NAMED_COLORS: Record<string, RgbTuple> = {
   black: [0, 0, 0],
   white: [255, 255, 255]
 };
 
-function parseHex(value) {
+function parseHex(value: string): RgbTuple {
   let v = value.trim().replace(/^#/, '');
   if (v.length === 3) {
-    v = v.split('').map(ch => ch + ch).join('');
+    v = v.split('').map((ch) => ch + ch).join('');
   }
   if (!/^[0-9A-Fa-f]{6}$/.test(v)) {
     throw new Error(`Expected a hex color like #FFFFFF, got ${value}`);
@@ -25,35 +34,36 @@ function parseHex(value) {
   ];
 }
 
-function parsePairing(pairing) {
+function parsePairing(pairing: string): [RgbTuple, RgbTuple] {
   const parts = pairing.split(/\s+on\s+/i);
   if (parts.length !== 2) {
     throw new Error(`Expected two colors in pairing: ${pairing}`);
   }
-  const colors = [];
+  const colors: RgbTuple[] = [];
   for (const token of parts) {
     const hexMatch = token.match(/#[0-9A-Fa-f]{3,6}/);
+    const named = NAMED_COLORS[token.trim().toLowerCase()];
     if (hexMatch) {
       colors.push(parseHex(hexMatch[0]));
-    } else if (NAMED_COLORS[token.trim().toLowerCase()]) {
-      colors.push(NAMED_COLORS[token.trim().toLowerCase()]);
+    } else if (named) {
+      colors.push(named);
     } else {
       throw new Error(`Cannot parse color token: ${token}`);
     }
   }
-  return colors;
+  return [colors[0], colors[1]];
 }
 
-function linearize(c) {
+function linearize(c: number): number {
   const channel = c / 255.0;
   return channel <= 0.03928 ? channel / 12.92 : Math.pow((channel + 0.055) / 1.055, 2.4);
 }
 
-function luminance(rgb) {
+function luminance(rgb: RgbTuple): number {
   return 0.2126 * linearize(rgb[0]) + 0.7152 * linearize(rgb[1]) + 0.0722 * linearize(rgb[2]);
 }
 
-function contrastRatio(colorA, colorB) {
+function contrastRatio(colorA: RgbTuple, colorB: RgbTuple): number {
   const lumA = luminance(colorA);
   const lumB = luminance(colorB);
   const lighter = Math.max(lumA, lumB);
@@ -61,10 +71,10 @@ function contrastRatio(colorA, colorB) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-function parseReferenceRows(docPath) {
-  const content = fs.readFileSync(docPath, 'utf8');
+function parseReferenceRows(docPath: string): ReferenceRow[] {
+  const content = fs.readFileSync(docPath, 'utf8') as string;
   const lines = content.split(/\r?\n/);
-  const rows = [];
+  const rows: ReferenceRow[] = [];
   let inTable = false;
 
   for (const line of lines) {
@@ -75,7 +85,7 @@ function parseReferenceRows(docPath) {
     if (!inTable) continue;
     if (!line.startsWith('|')) break;
     if (line.startsWith('|---')) continue;
-    const cells = line.split('|').map(c => c.trim()).filter(Boolean);
+    const cells = line.split('|').map((c) => c.trim()).filter(Boolean);
     if (cells.length !== 4) continue;
     rows.push({
       pairing: cells[0],
@@ -87,7 +97,7 @@ function parseReferenceRows(docPath) {
   return rows;
 }
 
-function runSelfTest() {
+function runSelfTest(): number {
   const docPath = path.join(__dirname, 'SKILL.md');
   if (!fs.existsSync(docPath)) {
     console.error('selftest: SKILL.md not found next to script');
@@ -126,12 +136,12 @@ function runSelfTest() {
   return 0;
 }
 
-function main(args) {
+function main(args: string[]): number {
   if (args.length === 1 && args[0] === '--selftest') {
     return runSelfTest();
   }
   if (args.length !== 2) {
-    console.log('usage: node contrast-check.js <hex1> <hex2> | --selftest');
+    console.log('usage: node contrast-check.ts <hex1> <hex2> | --selftest');
     return 2;
   }
 
@@ -143,8 +153,9 @@ function main(args) {
     console.log(`normal text (4.5:1): ${normal ? 'PASS' : 'FAIL'}`);
     console.log(`large text  (3.0:1): ${large ? 'PASS' : 'FAIL'}`);
     return normal && large ? 0 : 1;
-  } catch (err) {
-    console.error(`error: ${err.message}`);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`error: ${msg}`);
     return 2;
   }
 }

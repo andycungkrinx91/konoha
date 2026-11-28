@@ -1,16 +1,21 @@
 import { defineConfig, devices } from '@playwright/test';
-import path from 'path';
-import fs from 'fs';
-import { fileURLToPath } from 'url';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const testCredsPath = path.resolve(__dirname, '../../tests/helpers/test_auth_seed.json');
+
+interface TestAuthSeed {
+  test_bootstrap_password?: unknown;
+}
+
 let TEST_BOOTSTRAP_PASSWORD = '';
-try {
-  const creds = JSON.parse(fs.readFileSync(testCredsPath, 'utf8'));
-  if (creds.test_bootstrap_password) TEST_BOOTSTRAP_PASSWORD = creds.test_bootstrap_password;
-} catch (_) {
-  // Test credentials fixture optional in external environments
+if (fs.existsSync(testCredsPath)) {
+  const creds = JSON.parse(fs.readFileSync(testCredsPath, 'utf8')) as TestAuthSeed;
+  if (typeof creds.test_bootstrap_password === 'string' && creds.test_bootstrap_password) {
+    TEST_BOOTSTRAP_PASSWORD = creds.test_bootstrap_password;
+  }
 }
 
 export default defineConfig({
@@ -36,7 +41,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'node ../../src/web_server.js',
+    command: 'node ../../dist/src/web_server.js',
     url: 'http://127.0.0.1:4173',
     reuseExistingServer: !process.env.CI,
     env: {

@@ -1,16 +1,25 @@
 /**
- * inspect_glb.js
+ * inspect_glb.ts
  * Validates binary structure, header magic, version, and chunk layout of GLB files.
  */
 
-const fs = require('node:fs');
-const path = require('node:path');
+interface GlbHeader {
+  magic: number;
+  version: number;
+  totalLength: number;
+}
+
+interface GlbChunk {
+  type: string;
+  length: number;
+  offset: number;
+}
 
 const GLB_MAGIC = 0x46546C67; // "glTF"
 const CHUNK_TYPE_JSON = 0x4E4F534A; // "JSON"
 const CHUNK_TYPE_BIN = 0x004E4942; // "BIN"
 
-function parseGlbHeader(buffer) {
+function parseGlbHeader(buffer: Buffer): GlbHeader {
   if (buffer.length < 12) {
     throw new Error('Buffer smaller than minimum GLB header (12 bytes)');
   }
@@ -30,8 +39,8 @@ function parseGlbHeader(buffer) {
   return { magic, version, totalLength };
 }
 
-function parseChunks(buffer) {
-  const chunks = [];
+function parseChunks(buffer: Buffer): GlbChunk[] {
+  const chunks: GlbChunk[] = [];
   let offset = 12;
 
   while (offset < buffer.length) {
@@ -43,7 +52,6 @@ function parseChunks(buffer) {
     const chunkType = buffer.readUInt32LE(offset + 4);
     offset += 8;
 
-    const chunkData = buffer.subarray(offset, offset + chunkLength);
     chunks.push({
       type: chunkType === CHUNK_TYPE_JSON ? 'JSON' : (chunkType === CHUNK_TYPE_BIN ? 'BIN' : `0x${chunkType.toString(16)}`),
       length: chunkLength,
@@ -56,7 +64,7 @@ function parseChunks(buffer) {
   return chunks;
 }
 
-function runSelfTest() {
+function runSelfTest(): void {
   // Construct a minimal valid GLB buffer in memory
   const jsonText = JSON.stringify({ asset: { version: '2.0', generator: 'Konoha-Yamanaka-Spatial' } });
   const jsonByteLength = Buffer.byteLength(jsonText, 'utf8');
