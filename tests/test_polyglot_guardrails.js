@@ -193,7 +193,7 @@ function run() {
     'python3 scripts/sync.py',
     'uv run pytest',
     'node dist/bin/cli.js web',
-    'node scripts/lint.js',
+    'node scripts/lint.ts',
     'php artisan test',
     'composer test',
     'pnpm test',

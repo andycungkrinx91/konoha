@@ -52,7 +52,7 @@ for (const [, raw] of manual.matchAll(linkRe)) {
   assert.ok(fs.existsSync(resolved), `manual link does not resolve: ${raw}`);
 }
 
-assert.ok(fs.existsSync(PDF_PATH), 'docs/MANUAL.pdf is missing; run: node scripts/build_manual_pdf.js');
+assert.ok(fs.existsSync(PDF_PATH), 'docs/MANUAL.pdf is missing; run: node scripts/build_manual_pdf.ts');
 const pdf = fs.readFileSync(PDF_PATH);
 assert.ok(pdf.subarray(0, 5).toString('latin1') === '%PDF-', 'docs/MANUAL.pdf is not a PDF');
 assert.ok(pdf.length > 100 * 1024, `docs/MANUAL.pdf is suspiciously small (${pdf.length} bytes)`);
@@ -77,7 +77,7 @@ if (!pdftotext.error && pdftotext.status === 0 && pdftotext.stdout) {
 
 console.log(`Manual book OK: ${chapters.length} chapters, PDF ${(pdf.length / 1024).toFixed(0)} KB`);
 
-const { renderHtml, pageHeader, pageFooter, THEME } = require('../scripts/build_manual_pdf.js');
+const { renderHtml, pageHeader, pageFooter, THEME } = require('../scripts/build_manual_pdf.ts');
 
 // Documentation style contract: one canonical 4-colour gradient theme, slate text,
 // tinted tables, no dark hexes.

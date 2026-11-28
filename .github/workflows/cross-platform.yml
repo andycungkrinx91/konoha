@@ -122,7 +122,7 @@ jobs:
       # enforces — a new cross-domain import fails CI instead of printing a
       # warning. The script never writes or moves a file.
       - name: Layer boundary check (enforced)
-        run: node scripts/check_layers.js --enforce
+        run: node scripts/check_layers.ts --enforce
 
       # Fresh-install smoke test, invoking the CLI entry point directly
       # (bin: konoha -> dist/bin/cli.js) so no global install or PATH resolution is

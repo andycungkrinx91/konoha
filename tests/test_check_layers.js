@@ -16,7 +16,7 @@ const path = require('path');
 const cp = require('child_process');
 
 const root = path.resolve(__dirname, '..');
-const script = path.join(root, 'scripts', 'check_layers.js');
+const script = path.join(root, 'scripts', 'check_layers.ts');
 const workflow = path.join(root, '.github', 'workflows', 'cross-platform.yml');
 const { classify, isAllowed, LAYER_DEPENDENCIES } = require(script);
 
@@ -90,7 +90,7 @@ try {
   assert.strictEqual(live.summary.unclassifiedEdges, 0, 'every current src/ domain has a layer assignment');
 
   const workflowText = fs.readFileSync(workflow, 'utf8');
-  assert.ok(workflowText.includes('scripts/check_layers.js'), 'the layer gate is wired into CI');
+  assert.ok(workflowText.includes('scripts/check_layers.ts'), 'the layer gate is wired into CI');
   assert.ok(fs.existsSync(path.join(root, 'docs', 'adr', 'ADR-0001-v3-layer-rules.md')), 'ADR-0001 exists');
   assert.ok(fs.existsSync(path.join(root, 'docs', 'adr', 'ADR-0002-contracts-package.md')), 'ADR-0002 exists');
 

@@ -124,7 +124,7 @@ check('no two tools share an identical description', () => {
 // The three per-session budgets live in one script. It is run here so the
 // contract-head ceiling cannot drift without failing a suite.
 check('the context budget check passes', () => {
-  const run = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'measure_context_budget.js'), '--check'], {
+  const run = spawnSync(process.execPath, [path.join(REPO_ROOT, 'scripts', 'measure_context_budget.ts'), '--check'], {
     encoding: 'utf8',
     cwd: REPO_ROOT
   });

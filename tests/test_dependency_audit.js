@@ -8,7 +8,7 @@ require('./helpers/isolate_db');
  *
  * No Socket account, no npx, no CLI install, no network beyond the registry advisory
  * endpoint `pnpm audit` itself queries. The Socket.dev scan lives in
- * `scripts/socket_audit_optional.js` and is opt-in.
+ * `scripts/socket_audit_optional.ts` and is opt-in.
  */
 
 const assert = require('assert');
@@ -248,7 +248,7 @@ function verifyPnpmAuditMatrix() {
 // Absent credentials must never block CI and never be reported as success: the optional
 // integration prints SKIPPED and exits 0 in both tokenless configurations.
 function verifyOptionalSocketSkip() {
-  const script = path.join(REPO_ROOT, 'scripts', 'socket_audit_optional.js');
+  const script = path.join(REPO_ROOT, 'scripts', 'socket_audit_optional.ts');
 
   // The envelope classifier is offline, so its fixtures run here rather than only for an
   // operator who happens to hold a token.

@@ -5,7 +5,7 @@ require('./helpers/isolate_db');
 'use strict';
 
 /**
- * Enforces the 700-line ceiling that scripts/lint.js applies. Keeping this as a
+ * Enforces the 700-line ceiling that scripts/lint.ts applies. Keeping this as a
  * test means an oversized file fails the suite rather than only a lint run.
  */
 

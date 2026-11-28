@@ -182,7 +182,7 @@ async function verifyHybridRelatedAndOverlap(conn) {
   assert.strictEqual(
     hybrid.semantic_status,
     'available',
-    `Available Granite/MiniLM runtime must report semantic_status: available (got ${hybrid.semantic_status}, reason: ${hybrid.reason || 'none'}, applied=${hybrid.semantic_applied}, reranked=${hybrid.reranked}); run scripts/prefetch_semantic_models.js to warm the cache`
+    `Available Granite/MiniLM runtime must report semantic_status: available (got ${hybrid.semantic_status}, reason: ${hybrid.reason || 'none'}, applied=${hybrid.semantic_applied}, reranked=${hybrid.reranked}); run scripts/prefetch_semantic_models.ts to warm the cache`
   );
   assert.strictEqual(hybrid.semantic_applied, true, 'Granite 97M semantic vector search must run');
   assert.strictEqual(hybrid.reranked, true, 'MiniLM L-6 cross-encoder reranking must run');

@@ -59,7 +59,7 @@ assert.strictEqual(
 // architecture intro that asserts a release version is found by shape, so a new
 // one is covered the day it lands. Historical records (CHANGELOG, docs/archive,
 // dated reports, plans, tests) and third-party examples are excluded by the
-// module's rules; see scripts/lib/version_claims.js.
+// module's rules; see scripts/lib/version_claims.ts.
 const { discoverVersionClaims, claimDrift } = require('../scripts/lib/version_claims');
 
 const claims = discoverVersionClaims({ rootDir: ROOT_DIR });

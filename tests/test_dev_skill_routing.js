@@ -54,7 +54,7 @@ function run() {
   console.log('✓ konoha-maintenance and its references resolve from the repo root');
 
   // ── Unreachable by deploy: sync_skills walks src/templates/skills only. ─────
-  const syncSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'sync_skills.js'), 'utf8');
+  const syncSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'sync_skills.ts'), 'utf8');
   assert.ok(/TEMPLATES_DIR/.test(syncSrc), 'sync_skills.js must deploy from TEMPLATES_DIR');
   assert.ok(!/dev-skills/.test(syncSrc), 'sync_skills.js must not know about .agents/dev-skills');
   assert.ok(

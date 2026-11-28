@@ -5,7 +5,7 @@ require('./helpers/isolate_db');
 
 /**
  * Verifies ADR-0001 workspace layer packages, app composition roots,
- * workspace DAG enforcement in scripts/check_layers.js, and @konoha/primitives hardening.
+ * workspace DAG enforcement in scripts/check_layers.ts, and @konoha/primitives hardening.
  */
 
 const assert = require('node:assert/strict');
@@ -22,7 +22,7 @@ const { buildPhase6bCliSpecs } = require('./helpers/phase6b_cli_specs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
-const CHECK_LAYERS = path.join(ROOT, 'scripts', 'check_layers.js');
+const CHECK_LAYERS = path.join(ROOT, 'scripts', 'check_layers.ts');
 
 const EXPECTED_PACKAGES = [
   { relDir: 'packages/contracts', name: '@konoha/contracts', layer: 'contracts', hasBuild: false },
@@ -141,7 +141,7 @@ function checkLayerDagEnforcement() {
   } finally {
     fs.rmSync(tmpWs, { recursive: true, force: true });
   }
-  console.log('  ok   scripts/check_layers.js --enforce passes live tree and rejects upward workspace DAG edges');
+  console.log('  ok   scripts/check_layers.ts --enforce passes live tree and rejects upward workspace DAG edges');
 }
 
 function compileBuildPackages() {
@@ -328,12 +328,12 @@ async function checkCompiledLayerPackagesAndApps() {
 function checkPhysicalExtractionReexports() {
   const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
   const buildTsScript = String((rootPkg.scripts && rootPkg.scripts['build:ts']) || '');
-  const wsBuildIdx = buildTsScript.indexOf('scripts/build_workspaces.js');
+  const wsBuildIdx = buildTsScript.indexOf('scripts/build_workspaces.ts');
   const rootTscIdx = buildTsScript.indexOf('tsconfig.build.json');
   assert.ok(wsBuildIdx !== -1 && rootTscIdx !== -1 && wsBuildIdx < rootTscIdx,
-    'package.json build:ts must run scripts/build_workspaces.js before root tsconfig.build.json');
+    'package.json build:ts must run scripts/build_workspaces.ts before root tsconfig.build.json');
 
-  const { TOPOLOGICAL_BUILD_ORDER, WORKSPACE_LINKS } = require(path.join(ROOT, 'scripts', 'build_workspaces.js'));
+  const { TOPOLOGICAL_BUILD_ORDER, WORKSPACE_LINKS } = require(path.join(ROOT, 'scripts', 'build_workspaces.ts'));
   assert.ok(
     TOPOLOGICAL_BUILD_ORDER.indexOf('packages/primitives') < TOPOLOGICAL_BUILD_ORDER.indexOf('packages/kernel') &&
     TOPOLOGICAL_BUILD_ORDER.indexOf('packages/kernel') < TOPOLOGICAL_BUILD_ORDER.indexOf('packages/domain') &&

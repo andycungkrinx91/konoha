@@ -4,7 +4,7 @@
 /**
  * tests/test_ci_leg_preflight.js
  *
- * `scripts/sandbox_preflight.js` reports which of the three local CI legs this
+ * `scripts/sandbox_preflight.ts` reports which of the three local CI legs this
  * host can actually run. The report is only useful if it covers all three legs,
  * never throws on a host missing prerequisites, and never reports a leg as
  * available without the ingredients that leg needs.
@@ -21,7 +21,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const SCRIPT = path.join(ROOT, 'scripts', 'sandbox_preflight.js');
+const SCRIPT = path.join(ROOT, 'scripts', 'sandbox_preflight.ts');
 const CI_DOC = path.join(ROOT, 'docs', 'CI.md');
 
 function runJson() {
@@ -31,7 +31,7 @@ function runJson() {
 
 console.log('Running test_ci_leg_preflight: local CI leg availability...');
 
-assert.ok(fs.existsSync(SCRIPT), 'scripts/sandbox_preflight.js must exist');
+assert.ok(fs.existsSync(SCRIPT), 'scripts/sandbox_preflight.ts must exist');
 
 const report = runJson();
 const legs = report.legs.map(entry => entry.leg).sort();

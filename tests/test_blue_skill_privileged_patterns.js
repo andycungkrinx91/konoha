@@ -3,7 +3,7 @@
 /**
  * tests/test_blue_skill_privileged_patterns.js
  *
- * Proves scripts/audit_skill_privileged_patterns.js actually fires on
+ * Proves scripts/audit_skill_privileged_patterns.ts actually fires on
  * instructional privileged content, stays quiet on prohibition prose and on
  * red skills, and that the shipped blue templates are clean.
  */

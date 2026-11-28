@@ -18,7 +18,7 @@ test('Batch 4: npm run lint executes successfully with 0 errors across backend c
   const rootDir = path.resolve(__dirname, '..');
   // Full-tree lint takes ~90 s on a Linux host and noticeably longer in a VM,
   // so 30 s could never pass. Cap generously but finite to catch a true hang.
-  const res = spawnSync(process.execPath, ['scripts/lint.js'], {
+  const res = spawnSync(process.execPath, ['scripts/lint.ts'], {
     cwd: rootDir,
     encoding: 'utf8',
     timeout: 600000

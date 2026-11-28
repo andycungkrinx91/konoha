@@ -136,7 +136,7 @@ async function run() {
     fs.mkdirSync(path.join(konohaFixtureDir, 'scripts'), { recursive: true });
     fs.writeFileSync(path.join(konohaFixtureDir, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: '2.2.4' }), 'utf8');
     fs.writeFileSync(path.join(konohaFixtureDir, 'dist', 'bin', 'cli.js'), '#!/usr/bin/env node\n', 'utf8');
-    fs.writeFileSync(path.join(konohaFixtureDir, 'scripts', 'lint.js'), 'console.log("ok");\n', 'utf8');
+    fs.writeFileSync(path.join(konohaFixtureDir, 'scripts', 'lint.ts'), 'console.log("ok");\n', 'utf8');
     const fixtureDeploy = agentManager.deployProjectWorkspace(konohaFixtureDir, { silent: true, home: testHome });
     assert.strictEqual(fixtureDeploy.ok, true, 'deployProjectWorkspace should succeed');
     assert.strictEqual(fixtureDeploy.skipped, true, 'deployProjectWorkspace should be skipped');

@@ -570,7 +570,7 @@ check('the action on screen is the action the beat declares', () => {
 });
 
 check('the prep script exposes a callable main', () => {
-  const script = require(path.join(ROOT, 'scripts', 'render_arena_combat.js'));
+  const script = require(path.join(ROOT, 'scripts', 'render_arena_combat.ts'));
   assert.strictEqual(typeof script.main, 'function');
   assert.strictEqual(typeof script.loadRenderer().writePreparedRender, 'function');
 });

@@ -14,7 +14,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const checks = require(path.join(ROOT, 'scripts', 'check_layers.js'));
+const checks = require(path.join(ROOT, 'scripts', 'check_layers.ts'));
 
 console.log('Running test_layer_enforcement_wiring.js...');
 
@@ -37,7 +37,7 @@ for (const call of gateCalls) {
 console.log(`  ✓ CI runs the layer gate with --enforce (${gateCalls.length} call site(s))`);
 
 // The enforced gate actually runs clean on this tree.
-const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check_layers.js'), '--enforce'], {
+const run = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'check_layers.ts'), '--enforce'], {
   cwd: ROOT,
   encoding: 'utf8'
 });

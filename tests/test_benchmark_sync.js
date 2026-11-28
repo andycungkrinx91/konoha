@@ -41,12 +41,12 @@ assert.doesNotThrow(() => {
 console.log('  ✓ Programmatic sync check passed.');
 
 // CLI execution check
-const cliRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'generate_benchmark.js'), '--check'], {
+const cliRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'generate_benchmark.ts'), '--check'], {
   cwd: ROOT,
   encoding: 'utf8'
 });
 assert.strictEqual(cliRes.status, 0, `CLI sync check failed: ${cliRes.stderr || cliRes.stdout}`);
-console.log('  ✓ scripts/generate_benchmark.js --check exits with code 0.');
+console.log('  ✓ scripts/generate_benchmark.ts --check exits with code 0.');
 
 // Content assertions
 assert.ok(originalContent.includes('Combined Optimization Impact'), 'Must contain Combined Optimization Impact section');
@@ -63,7 +63,7 @@ console.log('  ✓ Core content and call-type anchors verified.');
 
 // The generator owns the tool-count claim. A literal in the template is what let
 // the number drift, and a stale literal is what a regeneration writes back.
-const GENERATOR_SOURCE = fs.readFileSync(path.join(ROOT, 'scripts', 'generate_benchmark.js'), 'utf8');
+const GENERATOR_SOURCE = fs.readFileSync(path.join(ROOT, 'scripts', 'generate_benchmark.ts'), 'utf8');
 assert.strictEqual(
   TOOL_COUNTS.canonical,
   listToolSchemas().length,
@@ -137,7 +137,7 @@ for (const [sample, label] of telemetryCases) {
   assert.strictEqual(rejected, true, `Telemetry guard must reject the ${label}`);
 }
 assert.doesNotThrow(
-  () => validateNoTelemetry('Run `node scripts/generate_benchmark.js --measure` to read local figures.'),
+  () => validateNoTelemetry('Run `node scripts/generate_benchmark.ts --measure` to read local figures.'),
   'Telemetry guard must not reject ordinary prose'
 );
 console.log('  ✓ Telemetry guard rejects memory, throughput, latency and path forms (POSIX, macOS, Windows, UNC).');
@@ -226,7 +226,7 @@ try {
   }
   assert.strictEqual(caughtError, true, 'Corrupted benchmark must throw in programmatic check');
 
-  const cliFailRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'generate_benchmark.js'), '--check'], {
+  const cliFailRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'generate_benchmark.ts'), '--check'], {
     cwd: ROOT,
     encoding: 'utf8'
   });

@@ -109,7 +109,7 @@ check('the harness enforces a 3600s timeout for shard tests across workflow and 
   const winPs1 = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'windows-ci.ps1'), 'utf8');
   mustMatch(winPs1, /KONOHA_TEST_TIMEOUT\s*=\s*'3600000'/, 'windows-ci.ps1 KONOHA_TEST_TIMEOUT');
   mustMatch(winPs1, /KONOHA_SHARD_TIMEOUT\s*=\s*'3600000'/, 'windows-ci.ps1 KONOHA_SHARD_TIMEOUT');
-  const sandboxSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'sandbox.js'), 'utf8');
+  const sandboxSrc = fs.readFileSync(path.join(__dirname, '..', 'scripts', 'sandbox.ts'), 'utf8');
   mustMatch(sandboxSrc, /KONOHA_TEST_TIMEOUT=.*3600000/, 'sandbox.js KONOHA_TEST_TIMEOUT');
   mustMatch(sandboxSrc, /KONOHA_SHARD_TIMEOUT=.*3600000/, 'sandbox.js KONOHA_SHARD_TIMEOUT');
 });

@@ -36,11 +36,11 @@ async function testClientSkillsSync() {
   }
   console.log('✓ Canonical src/templates/skills verified with all core ninja skills');
 
-  // Verify scripts/sync_skills.js runs cleanly and enforces complete parity
+  // Verify scripts/sync_skills.ts runs cleanly and enforces complete parity
   const { syncSkills } = require('../scripts/sync_skills');
   assert.strictEqual(typeof syncSkills, 'function', 'syncSkills must be a function');
   syncSkills();
-  console.log('✓ scripts/sync_skills.js executed cleanly');
+  console.log('✓ scripts/sync_skills.ts executed cleanly');
 
   // Verify templates tree has all canonical skills and zero stray files, and client mirror trees do NOT exist
   for (const cDir of CLIENT_DIRS) {

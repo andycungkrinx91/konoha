@@ -53,11 +53,11 @@ assert.doesNotThrow(() => {
 console.log('  ✓ CANONICAL-API.md Section 1 matches live listToolSchemas() output.');
 
 // CLI check execution
-const cliRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'sync_canonical_api.js'), '--check'], {
+const cliRes = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'sync_canonical_api.ts'), '--check'], {
   cwd: ROOT,
   encoding: 'utf8'
 });
 assert.strictEqual(cliRes.status, 0, `CLI sync check failed: ${cliRes.stderr || cliRes.stdout}`);
-console.log('  ✓ scripts/sync_canonical_api.js --check exits with code 0.');
+console.log('  ✓ scripts/sync_canonical_api.ts --check exits with code 0.');
 
 console.log('All tests in test_canonical_api_sync.js passed cleanly!');

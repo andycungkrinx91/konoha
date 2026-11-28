@@ -3,7 +3,7 @@
  * Style lock for the drawio-derived `konoha-*.webp` workflow diagrams.
  *
  * The diagrams are generated from `docs/diagrams/*.drawio` by
- * `scripts/generate_drawio_flow_webp.js` via `scripts/lib/drawio_flow_svg.js`.
+ * `scripts/generate_drawio_flow_webp.ts` via `scripts/lib/drawio_flow_svg.ts`.
  * The drawio files own the topology (boxes, routing, colours); the renderer only
  * projects them onto one fixed visual grammar:
  *
@@ -31,8 +31,8 @@ const {
   fitScale,
   projectionInsets,
   svgForPage
-} = require('../scripts/lib/drawio_flow_svg.js');
-const { loadDrawioCorpus } = require('../scripts/lib/drawio_pages.js');
+} = require('../scripts/lib/drawio_flow_svg.ts');
+const { loadDrawioCorpus } = require('../scripts/lib/drawio_pages.ts');
 
 console.log('Running test_flow_diagram_style_lock.js...');
 
@@ -246,7 +246,7 @@ for (const page of pages) {
 console.log(`  ✓ Grammar intact across all ${pages.length} pages (${totalCells} projected cells, ${totalRoundedPaths} rounded connectors).`);
 
 // ── 4. Topology equality with drawio (rendered ids vs source ids) ────────
-const generator = path.join(__dirname, '..', 'scripts', 'generate_drawio_flow_webp.js');
+const generator = path.join(__dirname, '..', 'scripts', 'generate_drawio_flow_webp.ts');
 const coverage = execFileSync(process.execPath, [generator, '--coverage'], { encoding: 'utf8', timeout: 900000 });
 assert.ok(coverage.includes(`coverage: ${pages.length}/${pages.length} pages topology-faithful`),
   `rendered data-cell ids must match the drawio topology exactly:\n${coverage.slice(-1200)}`);

@@ -133,7 +133,7 @@ const TRACKED_FILES = [
     ]
   },
   {
-    relPath: 'scripts/generate_premium_flow_gifs.js',
+    relPath: 'scripts/generate_premium_flow_gifs.ts',
     mustInclude: [
       `58 canonical MCP tools · 8 coding clients`
     ],

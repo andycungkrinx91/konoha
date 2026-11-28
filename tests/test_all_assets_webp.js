@@ -64,12 +64,12 @@ const EXPECTED_WEBP_ASSETS = [
 
 // Every drawio tab renders on the same canvas: 1250x850 page at scale 0.96 -> 1200x816 CSS,
 // exported at deviceScaleFactor 2. A file that drifts from this size was not produced by
-// scripts/generate_drawio_flow_webp.js.
+// scripts/generate_drawio_flow_webp.ts.
 const DRAWIO_CANVAS = { width: 2400, height: 1632 };
 
-// Tokubetsu-Jonin workflows come from scripts/generate_tokubetsu_flow_webp.js, which renders
+// Tokubetsu-Jonin workflows come from scripts/generate_tokubetsu_flow_webp.ts, which renders
 // 1200x675 (orchestration) and 1200x760 (the other 6) CSS canvases at deviceScaleFactor 2.
-// The sizes live in scripts/lib/asset_ownership.js, which is also what stops the stale
+// The sizes live in scripts/lib/asset_ownership.ts, which is also what stops the stale
 // premium generator from overwriting these files at its own canvas.
 const { TOKUBETSU_OWNED } = require('../scripts/lib/asset_ownership');
 const TOKUBETSU_ONLY_ASSETS = new Set(Object.keys(TOKUBETSU_OWNED).map((name) => `${name}.webp`));

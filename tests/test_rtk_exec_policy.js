@@ -13,7 +13,7 @@ const fs = require('fs');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const WRAPPER = path.join(ROOT, 'scripts', 'rtk_exec.js');
+const WRAPPER = path.join(ROOT, 'scripts', 'rtk_exec.ts');
 const NOISY = path.join(ROOT, 'tests', 'fixtures', 'rtk_exec_noisy.js');
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 const { resolveRtkCommand, resolveRtkMode, buildInvocation } = require(WRAPPER);
@@ -40,7 +40,7 @@ test('every test and lint npm script routes through the RTK wrapper', () => {
   for (const [name, cmd] of routeable) {
     for (const segment of cmd.split('&&').map((s) => s.trim())) {
       assert.ok(
-        segment.startsWith('node scripts/rtk_exec.js '),
+        segment.startsWith('node scripts/rtk_exec.ts '),
         `script "${name}" segment "${segment}" bypasses the RTK wrapper`
       );
     }
@@ -56,7 +56,7 @@ test('test suites route through rtk test, not the raw proxy', () => {
 });
 
 test('lint routes through rtk err so only failures survive', () => {
-  assert.strictEqual(resolveRtkMode({ command: 'node', args: ['scripts/lint.js'], env: {} }), 'err');
+  assert.strictEqual(resolveRtkMode({ command: 'node', args: ['scripts/lint.ts'], env: {} }), 'err');
 });
 
 test('non-test commands keep the plain proxy and stay overridable', () => {
@@ -108,7 +108,7 @@ test('wrapper forwards child output and stays explicit when unwrapped', () => {
 test('wrapper rejects an empty command with a usage error', () => {
   const res = spawnSync(process.execPath, [WRAPPER], { cwd: ROOT, encoding: 'utf-8' });
   assert.strictEqual(res.status, 2);
-  assert.ok(res.stderr.includes('usage: node scripts/rtk_exec.js'));
+  assert.ok(res.stderr.includes('usage: node scripts/rtk_exec.ts'));
 });
 
 test('real RTK compresses noisy suite output and keeps the exit code', () => {
@@ -141,10 +141,10 @@ test('real RTK compresses noisy suite output and keeps the exit code', () => {
 
 test('wrapper file stays inside the line budget and stays executable', () => {
   const lines = fs.readFileSync(WRAPPER, 'utf8').split('\n').length;
-  assert.ok(lines <= 700, `scripts/rtk_exec.js is ${lines} lines`);
+  assert.ok(lines <= 700, `scripts/rtk_exec.ts is ${lines} lines`);
   // NTFS carries no POSIX mode bits, so the exec bit is only meaningful on POSIX.
   if (process.platform !== 'win32') {
-    assert.ok(fs.statSync(WRAPPER).mode & 0o100, 'scripts/rtk_exec.js must stay executable');
+    assert.ok(fs.statSync(WRAPPER).mode & 0o100, 'scripts/rtk_exec.ts must stay executable');
   }
 });
 

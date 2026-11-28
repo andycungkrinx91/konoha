@@ -180,7 +180,7 @@ async function runTests() {
 
   if (!fs.existsSync(archivePath) || !fs.existsSync(manifestPath)) {
     console.log(`  ⏭ skipped: no local archive at ${archivePath}`);
-    console.log('    Build one with: node scripts/build_cyber_pack.js');
+    console.log('    Build one with: node scripts/build_cyber_pack.ts');
     conn.close();
     fs.rmSync(tmpRoot, { recursive: true, force: true });
     process.exit(0);

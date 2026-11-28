@@ -125,7 +125,7 @@ check('mixed measured and unmeasured traffic is labelled partial', () => {
 
 check('the printed report discloses partial coverage while mixed rows exist', () => {
   const { execFileSync } = require('child_process');
-  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'measure_context_budget.js')], {
+  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'measure_context_budget.ts')], {
     encoding: 'utf8',
     env: { ...process.env, KONOHA_DB_PATH: process.env.KONOHA_DB_PATH }
   });
@@ -147,7 +147,7 @@ check('an all-measured database is not labelled partial', () => {
 
 check('the printed report discloses partial coverage', () => {
   const { execFileSync } = require('child_process');
-  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'measure_context_budget.js')], {
+  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'measure_context_budget.ts')], {
     encoding: 'utf8',
     env: { ...process.env, KONOHA_DB_PATH: process.env.KONOHA_DB_PATH }
   });
@@ -157,7 +157,7 @@ check('the printed report discloses partial coverage', () => {
 
 check('the printed report marks byte-derived tokens as estimates', () => {
   const { execFileSync } = require('child_process');
-  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'measure_context_budget.js')], {
+  const out = execFileSync(process.execPath, [path.join(__dirname, '..', 'scripts', 'measure_context_budget.ts')], {
     encoding: 'utf8',
     env: { ...process.env, KONOHA_DB_PATH: process.env.KONOHA_DB_PATH }
   });

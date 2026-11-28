@@ -23,7 +23,7 @@ const {
 const { validateAnimatedWebP } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
 
 const ROOT = path.resolve(__dirname, '..');
-const PREMIUM_GENERATOR = path.join(ROOT, 'scripts', 'generate_premium_flow_gifs.js');
+const PREMIUM_GENERATOR = path.join(ROOT, 'scripts', 'generate_premium_flow_gifs.ts');
 
 function run() {
   console.log('Running test_asset_ownership_guard tests...');

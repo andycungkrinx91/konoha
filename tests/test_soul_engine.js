@@ -5,7 +5,7 @@
  * test_soul_engine.js
  * Comprehensive verification of the Konoha Soul Engine:
  * 1. SOUL.md existence and integrity in src/templates and .agents
- * 2. Multi-client synchronization via scripts/sync_skills.js
+ * 2. Multi-client synchronization via scripts/sync_skills.ts
  * 3. personaMemory.getSoul API (structured, archetype filter, raw mode)
  * 4. MCP tool dispatch via executeToolSync('get_soul', ...)
  * 5. CLI execution via dist/bin/cli.js soul

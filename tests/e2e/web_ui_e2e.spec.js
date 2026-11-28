@@ -103,7 +103,7 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
 
   test('Konoha 2.2.18 Master Suite, Linter, Agent Activity Full-Screen & Spider Flip, Mobile-Only Dock', async ({ page }) => {
     test.setTimeout(240000);
-    execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/sync_skills.js')], {
+    execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/sync_skills.ts')], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       timeout: 60000
@@ -126,7 +126,7 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
     }
     expect(masterOut).toContain('ALL KONOHA 2.2.18 MASTER TESTS & BENCHMARKS PASSED');
 
-    const lintOut = execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/lint.js')], {
+    const lintOut = execFileSync(process.execPath, [path.join(REPO_ROOT, 'scripts/lint.ts')], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
       timeout: 30000
