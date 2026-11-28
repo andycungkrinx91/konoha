@@ -13,7 +13,8 @@ const { spawnSync } = require('child_process');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const TARGET_DIRS = ['bin', 'src', 'tests', 'scripts', 'apps/web/src'];
-const SUPPORTED_EXTS = new Set(['.js', '.py', '.svelte', '.ts']);
+const SUPPORTED_EXTS = new Set(['.js', '.cjs', '.mjs', '.py', '.svelte', '.ts']);
+const LEGACY_JS_EXTS = new Set(['.js', '.cjs', '.mjs']);
 const VENDORED_SKILLS_PREFIX = path.join(ROOT_DIR, 'src', 'templates', 'skills') + path.sep;
 const CONFLICT_MARKER_REGEX = /^(<{7}|={7}|>{7})(?:\s.*)?$/m;
 
@@ -172,11 +173,44 @@ function runLint() {
   console.log('====================================================');
   if (errorCount === 0) {
     console.log(`✔ Linting completed: ${files.length} files verified with 0 errors and 0 warnings.`);
+    const legacyJsCode = runZeroLegacyJsAudit();
+    if (legacyJsCode !== 0) process.exit(legacyJsCode);
     process.exit(runPrivilegedPatternAudit());
   } else {
     console.error(`✖ Linting failed: ${errorCount} error(s) across ${failedFiles.length} file(s).`);
     process.exit(1);
   }
+}
+
+/** Fail closed if any tracked .js/.cjs/.mjs source file exists outside dist/, build/, or node_modules/. */
+function runZeroLegacyJsAudit(): number {
+  const res = spawnSync('git', ['ls-files', '*.js', '*.cjs', '*.mjs'], {
+    cwd: ROOT_DIR,
+    encoding: 'utf8',
+    timeout: 10000
+  });
+  if (res.status !== 0) return 0;
+  const tracked = (res.stdout || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .filter((filePath) => {
+      const normalized = filePath.replace(/\\/g, '/');
+      if (/(^|\/)(dist|build|node_modules)\//.test(normalized)) return false;
+      return LEGACY_JS_EXTS.has(path.extname(normalized));
+    });
+  if (tracked.length === 0) {
+    console.log('✔ Zero tracked legacy .js/.cjs/.mjs source files outside dist/, build/, and node_modules/.');
+    return 0;
+  }
+  console.error(`✖ Found ${tracked.length} tracked legacy JS file(s) outside dist/, build/, and node_modules/:`);
+  for (const filePath of tracked.slice(0, 20)) {
+    console.error(`  - ${filePath}`);
+  }
+  if (tracked.length > 20) {
+    console.error(`  ... and ${tracked.length - 20} more.`);
+  }
+  return 1;
 }
 
 /** Blue-skill privileged-pattern policy gate; returns an exit code. */

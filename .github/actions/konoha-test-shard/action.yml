@@ -52,7 +52,7 @@ runs:
           node_modules/@huggingface/transformers/.cache
           ~/.cache/huggingface
           ~/.konoha/models
-        key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/vector_pipeline.js') }}
+        key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/vector_pipeline.ts') }}
         restore-keys: |
           konoha-hf-models-${{ runner.os }}-
 
@@ -80,7 +80,7 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       env:
         KONOHA_SEED_DIR: ${{ runner.temp }}/konoha_golden_seed
-      run: node tests/run_all.js --seed-only
+      run: node tests/run_all.ts --seed-only
 
     # Saved explicitly rather than through the action's post-step: the post
     # step skips on a red job, and a suite failure would otherwise re-pay the
@@ -199,7 +199,7 @@ runs:
       # Every shard runs this, so a Hub outage must not redden the whole matrix:
       # the one shard that owns test_code_intel_search.js fails with the reason.
       continue-on-error: true
-      run: node scripts/prefetch_semantic_models.js
+      run: node scripts/prefetch_semantic_models.ts
 
     # tests/test_qa_headed_smoke.js fails closed in CI without a display; the
     # test starts its own Xvfb on Linux when the binary is present.

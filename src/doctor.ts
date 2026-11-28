@@ -34,9 +34,9 @@ interface DoctorResult {
 }
 
 const HOME = os.homedir();
-const ROOT = path.resolve(__dirname, '..');
-const SRC_DIR = path.join(ROOT, 'src');
-const paths = (require('./config_access') as ConfigAccessMod).loadBinLib<PathsLike>('paths');
+const paths = (require('./config_access') as ConfigAccessMod).loadBinLib<PathsLike & { DIST_SRC_DIR?: string }>('paths');
+const COMPILED_SRC_DIR = paths.DIST_SRC_DIR || __dirname;
+const SRC_DIR = fs.existsSync(COMPILED_SRC_DIR) ? COMPILED_SRC_DIR : path.join(path.resolve(__dirname, '..'), 'src');
 
 const SKILLS_DB_DIR = paths.SKILLS_DB_DIR || path.join(HOME, '.konoha');
 const DB_PATH = paths.DB_PATH || path.join(SKILLS_DB_DIR, 'konoha.db');

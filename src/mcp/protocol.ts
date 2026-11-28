@@ -63,7 +63,8 @@ let MCP_MANIFEST: AnyRec = { protocol_versions: ['2024-11-05'], tools: [] };
 const MCP_MANIFEST_CANDIDATES = [
   path.resolve(__dirname, '..', 'mcp_tool_manifest.json'),
   path.resolve(__dirname, '..', 'src', 'mcp_tool_manifest.json'),
-  path.resolve(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json')
+  path.resolve(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json'),
+  path.resolve(__dirname, '..', '..', '..', 'src', 'mcp_tool_manifest.json')
 ];
 const MCP_MANIFEST_PATH = MCP_MANIFEST_CANDIDATES.find((p) => {
   try { return fs.existsSync(p); } catch { return false; }

@@ -138,6 +138,7 @@ function loadCanonicalToolsFromManifest(): string[] {
   const candidatePaths = [...new Set([
     path.join(SRC_DIR, 'mcp_tool_manifest.json'),
     path.resolve(__dirname, '..', 'src', 'mcp_tool_manifest.json'),
+    path.resolve(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json'),
     path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json')
   ])];
   for (const p of candidatePaths) {
@@ -207,8 +208,7 @@ function syncRuntimeJsFiles(srcDir: string, destDir: string): void {
       copyJsFileIfMatching(entry, srcDir, destDir);
     }
   }
-  // Repoint the flat root modules at the mirrored src/ tree; the copy above is
-  // what a partial install (no src/ mirror yet) still needs.
+  // Repoint flat root modules at the mirrored src/ tree when present.
   ensureMirroredRootFileLinks(destDir);
 }
 
@@ -268,18 +268,19 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   }
   const subdirs = listRuntimeSubdirectories(srcDir).map((name) => ({
     src: name,
-    // The Python file tools keep their own destination; every other
-    // subdirectory mirrors under its own name.
     dest: name === 'file_tools' ? FILE_TOOLS_PY_DIR : path.join(destDir, name)
   }));
   for (const item of subdirs) {
     const fullSrc = path.join(srcDir, item.src);
-    if (fileExists(fullSrc)) {
-      synced += copyRecursiveIfDifferent(fullSrc, item.dest);
+    if (fileExists(fullSrc)) synced += copyRecursiveIfDifferent(fullSrc, item.dest);
+  }
+  if (DIST_SRC_DIR && fileExists(DIST_SRC_DIR) && path.resolve(DIST_SRC_DIR) !== path.resolve(srcDir)) {
+    for (const name of listRuntimeSubdirectories(DIST_SRC_DIR)) {
+      const dest = name === 'file_tools' ? FILE_TOOLS_PY_DIR : path.join(destDir, name);
+      synced += copyRecursiveIfDifferent(path.join(DIST_SRC_DIR, name), dest);
     }
   }
-  // Link after the copy, so each flat name resolves at its mirrored tree and a
-  // module below it reaches src/ siblings instead of one level too high.
+  // Link after copying so flat names resolve at the mirrored tree depth.
   ensureMirroredSubdirLinks(destDir);
   const grammarsSrc = path.join(rootDir, 'assets', 'grammars');
   if (fileExists(grammarsSrc)) {
@@ -504,9 +505,10 @@ function setupLauncherScript(): void {
 
 function installFileTools(silent = true, pythonCmd: string | string[] | null = null): boolean {
   ensureDir(SKILLS_DB_DIR);
-  syncRuntimeJsFiles(SRC_DIR, SKILLS_DB_DIR);
+  const compiledSrcDir = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
+  syncRuntimeJsFiles(compiledSrcDir, SKILLS_DB_DIR);
   copyIfDifferent(path.join(SRC_DIR, 'mcp_tool_manifest.json'), path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'));
-  const reminderWrapper = "#!/usr/bin/env node\n'use strict';\nmodule.exports = require('./dist/workflow/sannin-orchestrator/workflow_reminder');\n";
+  const reminderWrapper = "#!/usr/bin/env node\n'use strict';\nmodule.exports = require('./dist/src/workflow/sannin-orchestrator/workflow_reminder');\n";
   const reminderDest = path.join(SKILLS_DB_DIR, 'workflow_reminder.js');
   if (fs.lstatSync(reminderDest, { throwIfNoEntry: false })?.isSymbolicLink()) fs.unlinkSync(reminderDest);
   if (!fileExists(reminderDest) || fs.readFileSync(reminderDest, 'utf8') !== reminderWrapper) fs.writeFileSync(reminderDest, reminderWrapper);
@@ -627,7 +629,8 @@ function processRuntimeEntry(
 
 function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; silent?: boolean; vacuumDatabase?: boolean } = {}): CleanResult {
   const target = path.resolve(options.targetDir || SKILLS_DB_DIR);
-  const src = path.resolve(options.srcDir || SRC_DIR);
+  const defaultSrc = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
+  const src = path.resolve(options.srcDir || defaultSrc);
   const silent = options.silent === true;
   const vacuumDb = options.vacuumDatabase !== false;
 

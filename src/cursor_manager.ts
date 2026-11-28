@@ -40,13 +40,14 @@ interface PathsLib {
   SERVER_PATH: string;
   CURSOR_BOOTSTRAP_PATH: string;
   SRC_DIR: string;
+  DIST_SRC_DIR?: string;
 }
 
 const {
   HOME,
   CURSOR_DIR, CURSOR_MCP_GLOBAL, CURSOR_AGENTS_GLOBAL, CURSOR_SKILLS_GLOBAL, AGENTS_SKILLS,
   CURSOR_HOOKS_GLOBAL, CURSOR_CLI_CONFIG, SKILLS_DB_DIR,
-  SERVER_PATH, CURSOR_BOOTSTRAP_PATH, SRC_DIR
+  SERVER_PATH, CURSOR_BOOTSTRAP_PATH, SRC_DIR, DIST_SRC_DIR
 } = configAccess.loadBinLib<PathsLib>('paths');
 
 const PROJECT_CURSOR_DIR = '.cursor';
@@ -439,7 +440,8 @@ function deployProjectCursor(): boolean {
 }
 
 function copyCursorHelperScripts(home: string | null = null): boolean {
-  const src = path.join(SRC_DIR, 'cursor_bootstrap.js');
+  const compiledSrc = DIST_SRC_DIR ? path.join(DIST_SRC_DIR, 'cursor_bootstrap.js') : '';
+  const src = (compiledSrc && fileExists(compiledSrc)) ? compiledSrc : path.join(SRC_DIR, 'cursor_bootstrap.js');
   const targetDir = home ? path.join(home, ".konoha") : SKILLS_DB_DIR;
   const dest = path.join(targetDir, 'cursor_bootstrap.js');
   if (!fileExists(src)) return false;

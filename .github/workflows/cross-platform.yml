@@ -204,7 +204,7 @@ jobs:
           KONOHA_SEED_DIR: ${{ runner.temp }}/konoha_golden_seed
           KONOHA_SKIP_UV_INSTALL: '1'
           KONOHA_SKIP_RTK_INSTALL: '1'
-        run: node tests/run_all.js --seed-only
+        run: node tests/run_all.ts --seed-only
 
       - name: Save golden seed
         if: steps.seed-cache.outputs.cache-hit != 'true'

@@ -98,11 +98,12 @@ export function buildNotAttachedNote(client: string | null): string {
 }
 
 function _loadManifestToolCatalog(): string[] {
-  // The compiled shim lives in dist/mcp/, so ../mcp_tool_manifest.json only
-  // resolves in the source tree; fall back to the repo copy at runtime.
+  // Compiled JS lives in dist/src/mcp/, so ../../../src/mcp_tool_manifest.json
+  // resolves the repo copy at runtime; keep earlier fallbacks for source/flat layouts.
   const candidates = [
     '../mcp_tool_manifest.json',
     '../../src/mcp_tool_manifest.json',
+    '../../../src/mcp_tool_manifest.json',
   ];
   let manifest: { tools?: Array<{ name?: string }> } | null = null;
   for (const candidate of candidates) {

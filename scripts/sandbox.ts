@@ -15,7 +15,7 @@
 
 const { spawnSync } = require('child_process');
 const path = require('path');
-const { parseShard } = require('../tests/helpers/shard');
+const { parseShard } = require('../tests/helpers/shard.ts');
 
 const repoRoot = path.resolve(__dirname, '..');
 const IMAGE = 'konoha-sandbox:local';

@@ -57,7 +57,8 @@ function _resolveCanonicalTools(): string[] | null {
   const candidatePaths = [
     path.join(KONOHA_DIR, 'mcp_tool_manifest.json'),
     path.join(__dirname, 'mcp_tool_manifest.json'),
-    path.join(__dirname, '..', 'src', 'mcp_tool_manifest.json')
+    path.join(__dirname, '..', 'src', 'mcp_tool_manifest.json'),
+    path.join(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json')
   ];
   for (const p of candidatePaths) {
     const tools = _loadManifestTools(p);
