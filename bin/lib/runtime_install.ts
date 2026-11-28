@@ -303,6 +303,14 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
 
   copyDirectoryFiles(path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'bin', 'lib'));
   copyDirectoryFiles(path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'bin', 'commands'));
+
+  const cliAppSrc = path.join(sourceRoot, 'apps', 'cli');
+  const cliAppDest = path.join(SKILLS_DB_DIR, 'apps', 'cli');
+  if (fileExists(path.join(cliAppSrc, 'package.json'))) {
+    ensureDir(cliAppDest);
+    copyIfDifferent(path.join(cliAppSrc, 'package.json'), path.join(cliAppDest, 'package.json'));
+    copyRecursiveIfDifferent(path.join(cliAppSrc, 'dist'), path.join(cliAppDest, 'dist'));
+  }
   return cliDest;
 }
 

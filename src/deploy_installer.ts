@@ -254,18 +254,16 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   if (fileExists(distSrc) && path.resolve(distSrc) !== path.resolve(distDest)) {
     synced += copyRecursiveIfDifferent(distSrc, distDest);
   }
-  for (const pkg of ['contracts', 'primitives', 'kernel', 'domain', 'adapters']) {
-    const pkgSrc = path.join(rootDir, 'packages', pkg);
-    const pkgDest = path.join(destDir, 'packages', pkg);
-    if (copyIfDifferent(path.join(pkgSrc, 'package.json'), path.join(pkgDest, 'package.json'))) synced++;
-    const sub = pkg === 'contracts' ? 'src' : 'dist';
-    synced += copyRecursiveIfDifferent(path.join(pkgSrc, sub), path.join(pkgDest, sub));
-  }
-  const mcpAppSrc = path.join(rootDir, 'apps', 'mcp-server');
-  const mcpAppDest = path.join(destDir, 'apps', 'mcp-server');
-  if (fileExists(path.join(mcpAppSrc, 'package.json'))) {
-    if (copyIfDifferent(path.join(mcpAppSrc, 'package.json'), path.join(mcpAppDest, 'package.json'))) synced++;
-    synced += copyRecursiveIfDifferent(path.join(mcpAppSrc, 'dist'), path.join(mcpAppDest, 'dist'));
+  const workspaceMirrors = [
+    ['packages/contracts', 'src'], ['packages/primitives', 'dist'], ['packages/kernel', 'dist'],
+    ['packages/domain', 'dist'], ['packages/adapters', 'dist'], ['apps/mcp-server', 'dist'], ['apps/cli', 'dist']
+  ];
+  for (const [relWs, sub] of workspaceMirrors) {
+    const wsSrc = path.join(rootDir, relWs);
+    const wsDest = path.join(destDir, relWs);
+    if (!fileExists(path.join(wsSrc, 'package.json'))) continue;
+    if (copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'))) synced++;
+    synced += copyRecursiveIfDifferent(path.join(wsSrc, sub), path.join(wsDest, sub));
   }
   const subdirs = listRuntimeSubdirectories(srcDir).map((name) => ({
     src: name,

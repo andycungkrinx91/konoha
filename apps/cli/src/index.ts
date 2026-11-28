@@ -1,12 +1,30 @@
 /**
  * @konoha/cli — ADR-0001 CLI app composition root.
  *
- * Layer: apps — delegates execution to the compiled bin/cli.js entrypoint.
+ * Layer: apps — composes the splash banner, main CLI command dispatcher,
+ * host loaders, and child-process CLI runner.
  */
 
 import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { resolveCliHostRepoRoot } from './host_loader.js';
+
+const splash = require('./splash.js') as typeof import('./splash.js');
+const cli = require('./cli.js') as typeof import('./cli.js');
+
+export { splash, cli };
+export { resolveCliHostRepoRoot as resolveCliRepoRoot } from './host_loader.js';
+
+export const { runSplashScreen } = splash;
+export const {
+  syncTemplateSkills,
+  installCliRuntime,
+  reconcileGlobalCommand,
+  cmdHelp,
+  main,
+  runCliEntrypoint
+} = cli;
 
 export const CLI_APP_LAYER = 'apps' as const;
 export const CLI_APP_NAME = '@konoha/cli' as const;
@@ -36,26 +54,8 @@ export interface CliRunResult {
   readonly stderr: string;
 }
 
-/** Resolve the Konoha repository root containing package.json, pnpm-workspace.yaml, and bin/cli.js. */
-export function resolveCliRepoRoot(startDir: string = __dirname): string {
-  let cursor = path.resolve(startDir);
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (
-      fs.existsSync(path.join(cursor, 'package.json')) &&
-      fs.existsSync(path.join(cursor, 'pnpm-workspace.yaml')) &&
-      fs.existsSync(path.join(cursor, 'bin', 'cli.js'))
-    ) {
-      return cursor;
-    }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
-  }
-  return path.resolve(startDir, '..', '..', '..');
-}
-
 export function resolveCliEntrypoint(repoRoot?: string): string {
-  const root = repoRoot ? path.resolve(repoRoot) : resolveCliRepoRoot();
+  const root = repoRoot ? path.resolve(repoRoot) : resolveCliHostRepoRoot();
   const entrypoint = path.join(root, 'bin', 'cli.js');
   if (!fs.existsSync(entrypoint)) {
     throw new Error(`CLI entrypoint not found at ${entrypoint}`);

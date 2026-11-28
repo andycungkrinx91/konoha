@@ -18,6 +18,7 @@ const { buildPhase4b3KernelSpecs } = require('./helpers/phase4b3_kernel_specs');
 const { buildPhase4b4DomainSpecs } = require('./helpers/phase4b4_domain_specs');
 const { buildPhase5AdaptersSpecs } = require('./helpers/phase5_adapters_specs');
 const { buildPhase6aMcpServerSpecs } = require('./helpers/phase6a_mcp_server_specs');
+const { buildPhase6bCliSpecs } = require('./helpers/phase6b_cli_specs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -353,15 +354,18 @@ function checkPhysicalExtractionReexports() {
       `package.json files must include packages/${pkg}/dist outputs`
     );
   }
-  assert.ok(filesList.includes('apps/mcp-server/package.json'), 'package.json files must include apps/mcp-server/package.json');
-  assert.ok(filesList.includes('apps/mcp-server/dist/**/*.js'), 'package.json files must include apps/mcp-server/dist/**/*.js');
-  assert.ok(filesList.includes('apps/mcp-server/dist/**/*.d.ts'), 'package.json files must include apps/mcp-server/dist/**/*.d.ts');
+  for (const app of ['mcp-server', 'cli']) {
+    assert.ok(filesList.includes(`apps/${app}/package.json`), `package.json files must include apps/${app}/package.json`);
+    assert.ok(filesList.includes(`apps/${app}/dist/**/*.js`), `package.json files must include apps/${app}/dist/**/*.js`);
+    assert.ok(filesList.includes(`apps/${app}/dist/**/*.d.ts`), `package.json files must include apps/${app}/dist/**/*.d.ts`);
+  }
 
   const PRIMITIVES_DIST = path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js');
   const KERNEL_DIST = path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js');
   const DOMAIN_DIST = path.join(ROOT, 'packages', 'domain', 'dist', 'index.js');
   const ADAPTERS_DIST = path.join(ROOT, 'packages', 'adapters', 'dist', 'index.js');
   const MCP_SERVER_DIST = path.join(ROOT, 'apps', 'mcp-server', 'dist', 'index.js');
+  const CLI_DIST = path.join(ROOT, 'apps', 'cli', 'dist', 'index.js');
   const primSpec = (srcRel, expectedKeys) => ({ srcRel, pkgName: '@konoha/primitives', pkgDist: PRIMITIVES_DIST, expectedKeys });
   const kernelSpec = (srcRel, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/kernel', pkgDist: KERNEL_DIST, expectedKeys, ...extra });
   const domainSpec = (srcRel, nsKey, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/domain', pkgDist: DOMAIN_DIST, pkgSelect: (pkg) => pkg[nsKey], expectedKeys, ...extra });
@@ -476,9 +480,10 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase4b3KernelSpecs(KERNEL_DIST),
     ...buildPhase4b4DomainSpecs(DOMAIN_DIST),
     ...buildPhase5AdaptersSpecs(ADAPTERS_DIST),
-    ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST)
+    ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
+    ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 239, 'Phase 6A must track 239 total extracted modules');
+  assert.strictEqual(extractedModules.length, 240, 'Phase 6B must track 240 extracted src/ modules (241 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
@@ -670,7 +675,9 @@ function checkPhysicalExtractionReexports() {
   const { loadWorkspacePackage } = require(path.join(ROOT, 'src', 'workspace_pkg'));
   assert.throws(() => loadWorkspacePackage('@konoha/nonexistent-phase3', 'nonexistent'), /MODULE_NOT_FOUND|Cannot find module/);
 
-  console.log(`  ok   ${extractedModules.length} physically extracted modules verified as thin 1:1 re-exports`);
+  const cliAppPkg = require('@konoha/cli');
+  assert.strictEqual(require(path.join(ROOT, 'bin', 'cli.js')), cliAppPkg.cli, 'bin/cli.js must strictly equal @konoha/cli.cli');
+  console.log(`  ok   ${extractedModules.length} src/ modules + bin/cli.ts (${extractedModules.length + 1} total) verified as thin 1:1 re-exports`);
 }
 
 async function main() {
