@@ -113,7 +113,7 @@ The 2 unresolved relative requires are `src/mcp/langgraph/index.ts -> ./nodes/Pl
 Moves are unsafe without an adapter where a path is resolved at runtime rather than by `require`. Confirmed path-based consumers:
 
 - `bin/lib/runtime_install.ts` mirrors `src/` into `~/.konoha/` and links each flat entry at `~/.konoha/src/<name>`. Modules resolve upward through that mirror, so a file move changes what `../../web/...` means in the installed tree.
-- `src/mcp_tool_manifest.jsonon` and `src/agent_contract.ts` are consumed by external clients by path.
+- `src/mcp_tool_manifest.json` and `src/agent_contract.ts` are consumed by external clients by path.
 - `tests/test_runtime_mirror_requires.js` asserts the installed tree resolves no worse than the repo tree; it will catch a move that breaks the mirror.
 - `src/templates/` is packaged and synced separately (`tests/test_skill_tree_parity.js`); it is out of scope by the issue's own instruction.
 

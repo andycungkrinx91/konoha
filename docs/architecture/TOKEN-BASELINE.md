@@ -59,7 +59,7 @@ The structure — not the prose — is the cost, so trimming `description` strin
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
-2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.jsonon`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 58 manifest tools canonical.
+2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 58 manifest tools canonical.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
 4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
 5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across all 58 entries in manifest) in `src/file_tools_router.ts`.

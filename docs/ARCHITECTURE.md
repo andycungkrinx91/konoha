@@ -90,7 +90,7 @@ flowchart TB
 
 ## 🛠️ Canonical Konoha MCP Tools Matrix (58 Canonical Tools)
 
-`TOOL_HANDLERS` in `src/file_tools_router.ts` and `src/mcp_tool_manifest.jsonon` declare the exact **58** canonical tools advertised by `listToolSchemas()`.
+`TOOL_HANDLERS` in `src/file_tools_router.ts` and `src/mcp_tool_manifest.json` declare the exact **58** canonical tools advertised by `listToolSchemas()`.
 
 | Tool Category | Registered Tools (58 Total) | Description |
 | :--- | :--- | :--- |

@@ -578,7 +578,7 @@ Authoritative verification matrix for the Konoha v2.2.15 release, verifying offi
 
 ### 27.2 Official Subagent Full Parity Architecture
 
-- **Manifest-Driven Tool Parity**: `src/mcp/memory_subagent_runner.ts:buildSubagentMcpBlock` dynamically loads canonical tools from `src/mcp_tool_manifest.jsonon`, granting official ninja subagents (`@genin`, `@chunin`, `@anbu`, `@jonin`, `@akatsuki`) complete tool parity with the main agent (all 55 canonical Konoha tools, including the `code_search` / `code_symbol` / `code_impact` code-intelligence set, plus Aislop MCP `aislop_scan`/`aislop_why`/`aislop_fix`).
+- **Manifest-Driven Tool Parity**: `src/mcp/memory_subagent_runner.ts:buildSubagentMcpBlock` dynamically loads canonical tools from `src/mcp_tool_manifest.json`, granting official ninja subagents (`@genin`, `@chunin`, `@anbu`, `@jonin`, `@akatsuki`) complete tool parity with the main agent (all 55 canonical Konoha tools, including the `code_search` / `code_symbol` / `code_impact` code-intelligence set, plus Aislop MCP `aislop_scan`/`aislop_why`/`aislop_fix`).
 - **Role Boundaries & Hard Safety Mandates**:
   - `@genin` & `@kage`: Read-only enforcement; forbidden from calling `aislop_fix` or modifying code.
   - `@akatsuki`: Authorized security operations, penetration testing in sandboxes, and blue-team defensive verification; missing/ambiguous authorization fails closed.

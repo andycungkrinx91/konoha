@@ -77,7 +77,7 @@ Any design must satisfy all of the following. Each is enforced by a test or by a
 5. **Every declared table must be documented.** `assertEveryTableIsDocumented()` at `tests/test_schema_traceability.js:68-81` filters out `_fts_(data|idx|config|docsize|content)` shadows and requires every remaining fresh table name to appear in `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md`. That document's own counts are "Fresh: 33 user tables, 58 indexes, 31 named indexes, 6 triggers" (`docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:31-36`) — 33 because it counts `_sqliteai_vector`.
 6. **FTS5 is capability-probed, not assumed.** `hasFts5Support(conn)` creates and drops a temp probe table (`src/db_schema.ts:30-38`); the two existing virtual tables are only created when it returns true (`:375-431`).
 7. **External-content FTS5 pattern is fixed.** `skills_fts` uses `content=skills, content_rowid=rowid` with `ai`/`ad`/`au` triggers, the delete rows using the `'delete'` command form (`src/db_schema.ts:378-403`). New tables must mirror this shape.
-8. **Tool registration is a triple that must move together.** `src/mcp_tool_manifest.jsonon` (50 tools), `TOOL_HANDLERS` in `src/file_tools_router.ts:443`, and dispatch in `src/mcp/tool_dispatch.ts:475`. `tests/test_docs_currency.js:140-145` asserts the manifest length is exactly 50 **and** that the manifest set equals the router set.
+8. **Tool registration is a triple that must move together.** `src/mcp_tool_manifest.json` (50 tools), `TOOL_HANDLERS` in `src/file_tools_router.ts:443`, and dispatch in `src/mcp/tool_dispatch.ts:475`. `tests/test_docs_currency.js:140-145` asserts the manifest length is exactly 50 **and** that the manifest set equals the router set.
 9. **The manifest drives the protocol.** `MCP_MANIFEST` is loaded from JSON at `src/mcp/protocol.ts:48-56`; `tools/list` filters it at `:203` and unknown tool names are rejected against it at `:145`.
 10. **Subagent prompts are manifest-derived with a hard ceiling.** `_loadManifestToolCatalog()` at `src/mcp/memory_subagent_runner.ts:107`, injection at `:129-137`, ceiling `PROMPT_CEILING_BYTES = 8000` at `:160`, enforced at `:637-650`.
 11. **CI is 3 OSes × 8 shards.** `.github/workflows/cross-platform.yml:43` (checks job matrix) and `:104-105` (test matrix `os: [ubuntu-latest, windows-latest, macos-latest]` × `shard: [1..8]`). Shard discovery is `tests/test_*.js` via `tests/run_all.js:311-352`; an empty shard is a hard failure (`:346-350`).
@@ -101,7 +101,7 @@ All findings below were confirmed by reading the cited lines in this working tre
 | F-07 | The schema audit document is the canonical inventory and every declared table must appear in it. | `docs/security/DATABASE-SCHEMA-AUDIT-2026-11-09.md:31-36`, `:80-82`, `:200-202`; `tests/test_schema_traceability.js:68-81` |
 | F-08 | FTS5 support is probed via a temp table; existing virtual tables use `content=` plus `ai`/`ad`/`au` triggers with `'delete'`-command rows. | `src/db_schema.ts:30-38`, `:378-431` |
 | F-09 | No parser library is installed: no `tree-sitter`, `web-tree-sitter`, `acorn`, `typescript`, `@babel/parser`, `swc`, or `esprima` in `node_modules`; `vendor/` contains only `sqlite-vector/linux-x64`. | `node_modules`, `vendor/` |
-| F-10 | Tool registration is a three-part contract; the docs test pins the manifest at exactly 50 and requires manifest set == router set. | `src/mcp_tool_manifest.jsonon`; `src/file_tools_router.ts:443`; `src/mcp/tool_dispatch.ts:475`; `tests/test_docs_currency.js:140-145` |
+| F-10 | Tool registration is a three-part contract; the docs test pins the manifest at exactly 50 and requires manifest set == router set. | `src/mcp_tool_manifest.json`; `src/file_tools_router.ts:443`; `src/mcp/tool_dispatch.ts:475`; `tests/test_docs_currency.js:140-145` |
 | F-11 | `MCP_MANIFEST` drives `tools/list` and rejects unknown tool calls. | `src/mcp/protocol.ts:48-56`, `:145`, `:203` |
 | F-12 | Subagent prompts are generated from the manifest under an 8000-byte ceiling, so a new tool auto-exposes to every archetype. | `src/mcp/memory_subagent_runner.ts:107`, `:129-137`, `:160`, `:637-650` |
 | F-13 | Semble package constant, status, savings cache, and search implementation. | `src/code_intel/code_search.ts:3-4`, `:63`, `:96`, `:171`, `:230`, `:249-260` |
@@ -219,7 +219,7 @@ Integration is additive and small:
 
 - `src/mcp/tool_dispatch.ts` gains one `_dispatchCodeIntelTool()` branch alongside the existing handlers; no change to `GENIN_BLOCKED_MUTATION_TOOLS`.
 - `src/file_tools_router.ts:443` `TOOL_HANDLERS` gains 7 entries.
-- `src/mcp_tool_manifest.jsonon` gains 7 definitions (50 → 57).
+- `src/mcp_tool_manifest.json` gains 7 definitions (50 → 57).
 - `src/db_schema.ts` gains `_applyCodeIntelligenceMigration()`, requires the DDL from `src/code_intel/ddl.ts`, and bumps `CURRENT_SCHEMA_VERSION` to 6.
 
 Unchanged by design: Kage ownership and review gates, HITL gate handling, `src/mcp/workflow_sannin.ts` orchestration, all `sdlc_*` and `skills`/`persona_memories` lifecycles.
