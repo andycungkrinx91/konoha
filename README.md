@@ -1,16 +1,6 @@
 <p align="center">
   <img src="assets/konoha_logo_kyubi.webp" alt="Konoha Logo" width="300">
 </p>
-
-<h1 align="center">KONOHA</h1>
-
-<p align="center">
-  <b>Give your AI coding client bounded tools instead of full-repo dumps</b><br>
-  <sub>A local MCP server that adds nine specialist subagents, SQLite FTS5 skill retrieval,<br>
-  native code search, two human approval gates, and a real Playwright QA loop<br>
-  to Cursor, [CC], Codex, OpenCode, Command Code, Antigravity, Pi and OMP.</sub>
-</p>
-
 <p align="center">
   <a href="https://github.com/andycungkrinx91/konoha/stargazers"><img src="https://img.shields.io/github/stars/andycungkrinx91/konoha?style=for-the-badge&logo=github&logoColor=white&label=Stars&color=ffd33d" alt="GitHub stars"></a>
   <a href="https://www.npmjs.com/package/konoha-mcp"><img src="https://img.shields.io/npm/dt/konoha-mcp?style=for-the-badge&logo=npm&logoColor=white&label=Downloads&color=cb3837" alt="npm total downloads"></a>
@@ -40,21 +30,6 @@
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
   <a href="https://saweria.co/andycungkrinx"><img src="https://img.shields.io/badge/Sponsor-Saweria-orange?style=for-the-badge&logo=buymeacoffee&logoColor=white" alt="Sponsor via Saweria"></a>
 </p>
-
-> **On the Socket score (overall 82; license category 70).** `konoha-mcp` is Apache-2.0, and the
-> published tarball carries no imposed copyleft licence. The license category scores 70 because two
-> copyleft families sit in the *optional install graph* rather than in the tarball: the
-> `@img/sharp-*` prebuilt binaries (via `sharp` behind `@huggingface/transformers`) and
-> `lightningcss` (frontend build tooling). They are host-specific binaries and build tooling,
-> are installed from their own published packages rather than redistributed, and cannot be removed
-> without dropping text embeddings or the frontend build. Their exact SPDX identifiers, and why each
-> is unavoidable, are in [docs/SECURITY.md §12.6](docs/SECURITY.md) — this paragraph does not repeat
-> them because `tests/test_tarball_copyleft_scan.js` fails if a copyleft identifier ships in the
-> packed tarball on a line that does not also offer a permissive alternative, and `README.md` is
-> inside that tarball. The score is a property of that dependency graph, not of this repository's
-> licence.
-
-
 <p align="center">
   <b>Jump to:</b>
   <a href="#1-the-problem-konoha-solves">Problem</a> ·
