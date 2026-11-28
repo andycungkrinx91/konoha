@@ -3,6 +3,7 @@
  */
 
 import { requireHostModule, loadOptionalHostModule } from './workspace_bridge.js';
+export { requireHostModule, loadOptionalHostModule };
 
 export interface GateStatusHost {
   toDisplayStatus: (status: unknown) => string;

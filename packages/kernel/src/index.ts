@@ -30,7 +30,8 @@ export {
   configMerger,
   vectorSearch,
   vectorPipeline,
-  embedDiagnostics
+  embedDiagnostics,
+  configAccessModule as configAccess
 };
 
 export {

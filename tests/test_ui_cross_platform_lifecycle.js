@@ -49,6 +49,8 @@ async function runTests() {
   // Static file serving moved to src/web/static_files.ts when web_server was divided
   // under the line cap, so the serving logic is read from whichever module owns it.
   const webServerSource = [
+    readImpl('packages', 'adapters', 'src', 'http', 'web_server.ts'),
+    readImpl('packages', 'adapters', 'src', 'http', 'web', 'static_files.ts'),
     readImpl('src', 'web_server.js'),
     readImpl('src', 'web', 'static_files.ts')
   ].join('\n');

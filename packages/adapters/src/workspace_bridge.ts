@@ -1,5 +1,5 @@
 import * as path from 'node:path';
-import { resolveAdaptersRepoRoot } from './index.js';
+import { resolveAdaptersRepoRoot } from './repo_root.js';
 
 function buildHostCandidates(relFromRoot: string): string[] {
   const root = resolveAdaptersRepoRoot();

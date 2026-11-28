@@ -152,6 +152,96 @@ function buildPhase5AdaptersSpecs(adaptersDist) {
     b('bridge/sidecar/raw', (p) => p.bridge.sidecar.raw, ['callRawInference', 'formatMessagesAsPrompt', 'parseToolCalls']),
     b('bridge/sidecar/rpc', (p) => p.bridge.sidecar.rpc, [
       'makeConnectRpcCallOnPort', 'makeH2JsonCall', 'makeH2ProtoCall', 'makeH2ProtoStreamingCall', 'makeH2StreamingCall'
+    ]),
+
+    // Phase 5-3: HTTP adapter modules (25)
+    b('web_server', (p) => p.http.webServer, [
+      'createWebServer', 'generateSessionToken', 'getDistDir', 'handleWebServerRequest',
+      'persistSessionToken', 'startWebServer'
+    ]),
+    b('web/activity_sse_watcher', (p) => p.http.web.activitySseWatcher, [
+      'createActivitySseWatcher'
+    ]),
+    b('web/static_files', (p) => p.http.web.staticFiles, [
+      'MIME_TYPES', 'WEB_UI_DIR', 'getDistDir', 'serveAssetFile', 'serveDistFile'
+    ]),
+    b('web/ui_security_headers', (p) => p.http.web.uiSecurityHeaders, [
+      'UI_SECURITY_HEADERS', 'applyUiSecurityHeaders'
+    ]),
+    b('web/controllers/activity_controller', (p) => p.http.web.controllers.activityController, [
+      'getLiveActivitySnapshot', 'handleActivityRoutes', 'normalizeExecutionStatus'
+    ]),
+    b('web/controllers/activity_helpers', (p) => p.http.web.controllers.activityHelpers, [
+      'AGENT_ROLE_LABELS', 'CLIENT_DEFINITIONS', 'createGraphHelpers', 'loadCanonicalAgents',
+      'normalizeAgentId', 'normalizeClientId', 'normalizeExecutionStatus', 'parseTimestampMs'
+    ]),
+    b('web/controllers/activity_telemetry', (p) => p.http.web.controllers.activityTelemetry, [
+      'buildCompactSseAgents', 'collectHandoffTelemetry', 'collectServerTelemetry',
+      'deriveOperationsSummary', 'overlaySdlcHarnessStates', 'resolveNinjaSquad',
+      'startServerTelemetryMonitor', 'stopServerTelemetryMonitor'
+    ]),
+    b('web/controllers/auth_controller', (p) => p.http.web.controllers.authController, [
+      'handleAuthRoutes'
+    ]),
+    b('web/controllers/bridge_models_controller', (p) => p.http.web.controllers.bridgeModelsController, [
+      '_collectBridgeSources', '_fetchBridgeModels', 'handleBridgesModels'
+    ]),
+    b('web/controllers/common', (p) => p.http.web.controllers.common, [
+      'MAX_BODY_BYTES', 'allowsPrivateBridgeTargets', 'createSsrfSafeLookup',
+      'discoverClientModels', 'getClientSessionId', 'getTrustedClientIp',
+      'handleChunkLimit', 'isAuthorizedRequest', 'isBrowserClient',
+      'isClientConfigured', 'isDeleteConfirmed', 'isLoopbackHost',
+      'parseBody', 'resolveSdlcProjectPath', 'sendJson', 'sendSafeError',
+      'spawnGatewayDaemon', 'validateBridgeTargetUrl'
+    ]),
+    b('web/controllers/core_controller', (p) => p.http.web.controllers.coreController, [
+      'discoverClientModels', 'handleCoreRoutes'
+    ]),
+    b('web/controllers/csrf_health', (p) => p.http.web.controllers.csrfHealth, [
+      'handleCsrfAndHealth', 'tokenValidator'
+    ]),
+    b('web/controllers/hitl_controller', (p) => p.http.web.controllers.hitlController, [
+      'handleHitlRoutes'
+    ]),
+    b('web/controllers/model3d_assets', (p) => p.http.web.controllers.model3dAssets, [
+      'awaitLiveStagingGlb', 'handleDownloadAssetFile', 'handleLiveStagingGlb', 'handleLiveStagingPng'
+    ]),
+    b('web/controllers/model_3d_controller', (p) => p.http.web.controllers.model3dController, [
+      'handleModel3DRoutes'
+    ]),
+    b('web/controllers/model3d_image_intake', (p) => p.http.web.controllers.model3dImageIntake, [
+      'IMAGE_UPLOAD_MAX_BYTES', 'downsampleRgba', 'encodeRgbaPng', 'normalizeOutputSizeInput', 'sniffImage'
+    ]),
+    b('web/controllers/model3d_refine_controller', (p) => p.http.web.controllers.model3dRefineController, [
+      'loadRefineParent', 'preflightRefineInstruction', 'routeRefineForkRequests'
+    ]),
+    b('web/controllers/projects_controller', (p) => p.http.web.controllers.projectsController, [
+      'collectActiveWorkspaces', 'handleProjectRoutes', 'resolveTargetProjectPath'
+    ]),
+    b('web/controllers/safety', (p) => p.http.web.controllers.safety, [
+      'BodyParseError', 'PRIVATE_TARGET_PATTERNS', 'allowsPrivateBridgeTargets',
+      'resolveSdlcProjectPath', 'sendSafeError'
+    ]),
+    b('web/controllers/sdlc_controller', (p) => p.http.web.controllers.sdlcController, [
+      'handleSdlcRoutes'
+    ]),
+    b('web/controllers/services_controller', (p) => p.http.web.controllers.servicesController, [
+      'handleServicesRoutes'
+    ]),
+    b('web/controllers/services_integrations', (p) => p.http.web.controllers.servicesIntegrations, [
+      'handleTelegramRoutes', 'handleWebhookRoutes'
+    ]),
+    b('web/controllers/skills_controller', (p) => p.http.web.controllers.skillsController, [
+      'handleSkillsRoutes'
+    ]),
+    b('web/controllers/yamanaka_studio_controller', (p) => p.http.web.controllers.yamanakaStudioController, [
+      'createYamanakaStudioController', 'handleYamanakaStudioRoutes'
+    ]),
+    b('web/controllers/yamanaka_studio_helpers', (p) => p.http.web.controllers.yamanakaStudioHelpers, [
+      'JOB_ID_RE', 'buildStoryboardPanels', 'checkChromiumAvailable', 'checkFfmpegAvailable',
+      'clampEvenDimension', 'decodeJobId', 'parseRangeHeader', 'persistJobMetadata',
+      'readJobFromDisk', 'resolveSafeJobDir', 'resolveStudioAnimeRoot', 'serializeJobSummary',
+      'validateSpecCompileOptions'
     ])
   ];
 }

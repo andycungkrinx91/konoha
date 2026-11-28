@@ -7,6 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import type * as http from 'node:http';
+import { resolveAdaptersRepoRoot } from './repo_root.js';
 
 export const ADAPTERS_LAYER = 'adapters' as const;
 export const ADAPTERS_ALLOWED_LAYER_DEPS = ['contracts', 'primitives', 'kernel', 'domain'] as const;
@@ -142,23 +143,7 @@ export const ADAPTER_DESCRIPTORS: Readonly<Record<AdapterId, AdapterDescriptor>>
   }
 });
 
-/** Resolve the Konoha repository root from source or compiled dist locations. */
-export function resolveAdaptersRepoRoot(startDir: string = __dirname): string {
-  let cursor = path.resolve(startDir);
-  for (let depth = 0; depth < 8; depth += 1) {
-    if (
-      fs.existsSync(path.join(cursor, 'package.json')) &&
-      fs.existsSync(path.join(cursor, 'pnpm-workspace.yaml')) &&
-      fs.existsSync(path.join(cursor, 'src'))
-    ) {
-      return cursor;
-    }
-    const parent = path.dirname(cursor);
-    if (parent === cursor) break;
-    cursor = parent;
-  }
-  return path.resolve(startDir, '..', '..', '..');
-}
+export { resolveAdaptersRepoRoot } from './repo_root.js';
 
 export function listAdapters(): readonly AdapterDescriptor[] {
   return Object.values(ADAPTER_DESCRIPTORS);
@@ -209,3 +194,4 @@ export function loadMcpClientsAdapter(repoRoot?: string): McpClientsAdapterFacad
 
 export * as telegram from './telegram/index.js';
 export * as bridge from './bridge/index.js';
+export * as http from './http/index.js';
