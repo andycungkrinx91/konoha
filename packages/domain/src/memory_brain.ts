@@ -228,10 +228,34 @@ function _persistMemoryInTx(conn: Database, rec: PersistRec): KnowledgeRecord & 
   return { ...formatted, created: true, relations_created: relationsCreated };
 }
 
+const MEMORY_TYPE_ALIASES: Readonly<Record<string, string>> = Object.freeze({
+  episodic: 'episodic',
+  episodic_learning: 'episodic',
+  episodic_learnings: 'episodic',
+  learning: 'episodic',
+  learnings: 'episodic',
+  rule: 'rule',
+  rules: 'rule',
+  strict_rule: 'rule',
+  strict_rules: 'rule',
+  fact: 'fact',
+  facts: 'fact',
+  preference: 'preference',
+  preferences: 'preference',
+  pref: 'preference'
+});
+
+function normalizeMemoryType(raw: unknown, fallback = 'rule'): string {
+  const cleaned = String(raw ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (!cleaned) return fallback;
+  return MEMORY_TYPE_ALIASES[cleaned] || cleaned;
+}
+
 function remember(opts: RememberOptions = {}): KnowledgeRecord & { created: boolean; relations_created: unknown[] } {
   const content = String(opts.content || '').trim();
   if (!content) throw new Error('Memory content cannot be empty.');
-  const memoryType = String(opts.memoryType || opts.memory_type || (opts.category === 'stack' || opts.category === 'episodic' ? 'episodic' : 'rule')).trim();
+  const rawType = opts.memoryType || opts.memory_type || (opts.category === 'stack' || opts.category === 'episodic' ? 'episodic' : 'rule');
+  const memoryType = normalizeMemoryType(rawType, 'rule');
   const titleArg = opts.title || '';
   const sourceRef = String(opts.sourceRef || opts.source_ref || '').trim();
   assertDurableKnowledgeSafe({ content, memoryType, title: titleArg, sourceRef });
@@ -296,7 +320,9 @@ function _buildCommonFilterSql(opts: RecallOptions, prefix: string, nowIso: stri
   }
   if (opts.memoryType || opts.memory_type) {
     clauses.push(` AND ${col}memory_type = ?`);
-    params.push(String(opts.memoryType || opts.memory_type).trim());
+    params.push(normalizeMemoryType(opts.memoryType || opts.memory_type, ''));
+  } else {
+    clauses.push(` AND ${col}memory_type != 'flow_skill'`);
   }
   if (opts.domain) {
     clauses.push(` AND ${col}domain = ?`);

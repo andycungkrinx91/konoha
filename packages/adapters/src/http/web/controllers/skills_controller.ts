@@ -458,8 +458,8 @@ async function _handlePersonaRoutes(
       const projectPath = parsedUrl.searchParams.get('projectPath') || parsedUrl.searchParams.get('project_path') || null;
       const limit = _parsePositiveLimit(parsedUrl.searchParams.get('limit'), 100, 500);
       const rawMemories = search
-        ? personaMemory.queryMemories({ agentName: agentFilter || 'global', query: search, memoryType: memoryType || undefined, projectPath, allSessions: true, limit })
-        : personaMemory.listMemories({ agentName: agentFilter, memoryType: memoryType || undefined, projectPath, allSessions: true, limit });
+        ? personaMemory.queryMemories({ agentName: agentFilter || 'global', query: search, memoryType: memoryType || undefined, excludeMemoryTypes: memoryType ? undefined : ['flow_skill'], projectPath, allSessions: true, limit })
+        : personaMemory.listMemories({ agentName: agentFilter, memoryType: memoryType || undefined, excludeMemoryTypes: memoryType ? undefined : ['flow_skill'], projectPath, allSessions: true, limit });
       const memories = Array.isArray(rawMemories) ? rawMemories : [];
       return sendJson(res, 200, { memories, total: memories.length });
     } catch (err) { return sendSafeError(res, err, 'skills#fail'); }

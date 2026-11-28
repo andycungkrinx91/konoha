@@ -186,21 +186,46 @@ function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null
   return { error: null, workflowStatus };
 }
 
+function classifyLearningMemoryType(content: string): 'rule' | 'fact' | 'preference' | 'episodic' {
+  const trimmed = content.trim();
+  if (/^(?:strict[\s_-]?rules?|rules?|invariant|policy|guardrail)\s*:/i.test(trimmed)) return 'rule';
+  if (/^(?:preferences?|user[\s_-]?preference|style[\s_-]?preference)\s*:/i.test(trimmed)) return 'preference';
+  if (/^(?:facts?|verified[\s_-]?fact|architecture[\s_-]?fact)\s*:/i.test(trimmed)) return 'fact';
+  if (/^(?:episodic|episodic[\s_-]?learning|learning|incident)\s*:/i.test(trimmed)) return 'episodic';
+  if (/\b(?:must never|never\s+(?:use|run|push|commit|bypass|hide|skip)|always\s+(?:use|prefix|verify|run|enforce))\b/i.test(trimmed)) return 'rule';
+  if (/\b(?:user prefers|prefer(?:s|red)?\s+(?:to|using|concise|english|short|dark|light))\b/i.test(trimmed)) return 'preference';
+  return 'episodic';
+}
+
 function saveSingleLearning(l: unknown, cleanAgent: string, pPath: string): string | null {
-  if (!l || typeof l !== 'string' || !l.trim()) return null;
-  const content = l.trim();
+  let rawContent = '';
+  let explicitType: string | null = null;
+  let explicitTitle = '';
+  if (typeof l === 'string') {
+    rawContent = l;
+  } else if (l && typeof l === 'object') {
+    const rec = l as AnyRec;
+    rawContent = typeof rec.content === 'string' ? rec.content : '';
+    explicitType = typeof (rec.memory_type || rec.memoryType) === 'string' ? String(rec.memory_type || rec.memoryType) : null;
+    explicitTitle = typeof rec.title === 'string' ? rec.title.trim() : '';
+  }
+  const content = rawContent.trim();
+  if (!content) return null;
   try {
     if (personaMemory.memoryContentExists({ content, agentName: cleanAgent, projectPath: pPath, dbPath: db.DB_PATH })) {
       return null;
     }
     const cd = require('./client_detection');
     const sessId = cd.getActiveSessionId(pPath);
+    const memoryType = explicitType || classifyLearningMemoryType(content);
+    const domain = memoryType === 'episodic' ? 'session' : 'persona';
+    const title = explicitTitle || `${cleanAgent} ${memoryType}`;
     return personaMemory.saveMemory({
-      agentName: cleanAgent, content, title: `${cleanAgent} decision`,
-      memoryType: 'episodic', domain: 'session',
+      agentName: cleanAgent, content, title,
+      memoryType, domain,
       sourceType: 'agent_report', creatorAgent: cleanAgent,
       verificationStatus: 'confirmed', confidence: 0.95,
-      importance: 2, projectPath: pPath, sessionId: sessId, dbPath: db.DB_PATH
+      importance: memoryType === 'rule' ? 3 : 2, projectPath: pPath, sessionId: sessId, dbPath: db.DB_PATH
     });
   } catch (e) {
     process.stderr.write(`[mcp report_from_agent] Error saving learning: ${(e as Error).message}\n`);
