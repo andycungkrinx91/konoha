@@ -20,6 +20,10 @@ const ROOT = path.resolve(__dirname, '..');
 const sink = require('../src/swallowed_error');
 
 function read(rel) {
+  if (rel === 'src/bridge/gateway.ts') {
+    const pkgPath = path.join(ROOT, 'packages', 'adapters', 'src', 'bridge', 'gateway.ts');
+    if (fs.existsSync(pkgPath)) return fs.readFileSync(pkgPath, 'utf8');
+  }
   return fs.readFileSync(path.join(ROOT, rel), 'utf8');
 }
 

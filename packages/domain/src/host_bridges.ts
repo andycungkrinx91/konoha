@@ -4,7 +4,8 @@ import {
   loadHostNodePackage,
   loadHostNodePackageOptional,
   loadOptionalHostModule,
-  requireHostModule
+  requireHostModule,
+  loadKernel
 } from './workspace_bridge.js';
 
 export interface RerankDocInput {
@@ -193,10 +194,14 @@ export function loadSkillAuthorization(): SkillAuthorizationHost {
 }
 
 export function loadContextBudget(): ContextBudgetHost {
+  const cb = loadKernel().contextBudget;
+  if (cb) return cb as ContextBudgetHost;
   return requireHostModule<ContextBudgetHost>('context_budget');
 }
 
 export function loadNetworkGuard(): NetworkGuardHost {
+  const ng = loadKernel().networkGuard;
+  if (ng) return ng as NetworkGuardHost;
   return requireHostModule<NetworkGuardHost>('network_guard');
 }
 

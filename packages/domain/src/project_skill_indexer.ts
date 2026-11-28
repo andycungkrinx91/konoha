@@ -7,9 +7,36 @@ import os = require('os');
 import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadKernel } from './workspace_bridge.js';
 
-const { dbFacade: db, runtimeState } = loadKernel();
-const { sanitizeFts5Query } = db;
-const { getWorkspaceRoot, isIdeInstallationDir } = runtimeState;
+function getDb() {
+  const k = loadKernel();
+  return k.dbFacade || (k.loadDbFacade ? k.loadDbFacade() : null);
+}
+
+function getRuntimeState() {
+  const k = loadKernel();
+  if (k.runtimeState) return k.runtimeState;
+  const direct = require('./workspace_bridge.js').loadOptionalHostModule('runtime_state');
+  if (direct) return direct;
+  return {
+    getWorkspaceRoot: (_dir?: string) => process.env.KONOHA_WORKSPACE || process.cwd(),
+    isIdeInstallationDir: (_dir: string) => false
+  };
+}
+
+function sanitizeFts5Query(keyword: string): string {
+  const db = getDb();
+  return db && typeof db.sanitizeFts5Query === 'function' ? db.sanitizeFts5Query(keyword) : keyword;
+}
+
+function getWorkspaceRoot(dir?: string): string {
+  const rs = getRuntimeState();
+  return typeof rs.getWorkspaceRoot === 'function' ? rs.getWorkspaceRoot(dir) : (process.env.KONOHA_WORKSPACE || process.cwd());
+}
+
+function isIdeInstallationDir(dir: string): boolean {
+  const rs = getRuntimeState();
+  return typeof rs.isIdeInstallationDir === 'function' ? rs.isIdeInstallationDir(dir) : false;
+}
 const { isCanonicalSkill, isEmbeddedReference } = require('./canonical_skills.js');
 
 type MigrateMod = typeof import('./migrate.js');
@@ -68,6 +95,8 @@ function autoDetectSkills(skillsDir: string): string[] {
 
 function _openProjectSkillsConn(): Database | null {
   try {
+    const db = getDb();
+    if (!db) return null;
     const conn = db.getDb();
     const hasSkills = conn.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='skills'").get();
     if (!hasSkills) {
@@ -217,7 +246,8 @@ function autoMigrateProjectSkills(workspaceRoot: string | null = null): string[]
 
 function querySkillsByKeyword(conn: Database, keyword: string, limit = 50): Record<string, unknown>[] {
   let rows: Record<string, unknown>[] = [];
-  if (!db.hasFts5Support || db.hasFts5Support(conn)) {
+  const db = getDb();
+  if (!db || !db.hasFts5Support || db.hasFts5Support(conn)) {
     const sanitizedKeyword = sanitizeFts5Query(keyword);
     try {
       rows = conn.prepare(`

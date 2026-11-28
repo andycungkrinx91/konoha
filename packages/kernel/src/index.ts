@@ -10,9 +10,28 @@ import * as circuitBreakerModule from './circuit_breaker.js';
 import * as configAccessModule from './config_access.js';
 import * as cryptoVaultModule from './crypto_vault.js';
 import * as dbSchemaModule from './db_schema.js';
+import * as networkGuard from './network_guard.js';
+import * as contextBudget from './context_budget.js';
+import * as runtimeState from './runtime_state.js';
+import * as configBackupManager from './config_backup_manager.js';
+import * as configMerger from './config_merger.js';
+import * as vectorSearch from './vector_search.js';
+import * as vectorPipeline from './vector_pipeline.js';
+import * as embedDiagnostics from './embed_diagnostics.js';
 import dbModule = require('./db.js');
 import SqliteDatabase = require('./sqlite_driver.js');
 import { resolveKernelRepoRoot } from './host_module_loader.js';
+
+export {
+  networkGuard,
+  contextBudget,
+  runtimeState,
+  configBackupManager,
+  configMerger,
+  vectorSearch,
+  vectorPipeline,
+  embedDiagnostics
+};
 
 export {
   CircuitState,
@@ -186,8 +205,6 @@ export {
   dbSchemaModule as dbSchemaFacade,
   resolveKernelRepoRoot
 };
-
-export * from './kernel_modules.js';
 
 export interface KernelOpenRawConnectionOptions {
   fileMustExist?: boolean;
@@ -479,3 +496,6 @@ export function createKernelFacade(repoRoot?: string): KernelFacade {
     loadCircuitBreaker: () => loadCircuitBreaker(resolvedRoot)
   };
 }
+
+export * from './kernel_modules.js';
+

@@ -1,11 +1,13 @@
-import { JsonResponseLike, sendJson } from '../utils';
+/**
+ * src/bridge/handlers/proxy.ts — thin re-export delegating to `@konoha/adapters`.
+ */
 
-async function handleProxy(
-  _ctx: unknown,
-  _req: unknown,
-  res: JsonResponseLike
-): Promise<void> {
-  sendJson(res, 404, { error: { message: 'Sidecar RPC proxy disabled', type: 'not_found' } });
-}
+import type * as AdaptersApi from '@konoha/adapters';
+import { loadWorkspacePackage } from '../../workspace_pkg';
 
-export { handleProxy };
+const handlerExports: typeof AdaptersApi.bridge.handlers.proxy = loadWorkspacePackage<typeof AdaptersApi>(
+  '@konoha/adapters',
+  'adapters'
+).bridge.handlers.proxy;
+
+export = handlerExports;

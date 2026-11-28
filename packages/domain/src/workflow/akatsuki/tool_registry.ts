@@ -12,9 +12,7 @@ import path = require('path');
 import os = require('os');
 import toolProfiles = require('./tool_profiles');
 import akatsukiConfig = require('./config');
-import { loadConfigAccess, swallow } from '@konoha/kernel';
-
-const configAccess = loadConfigAccess();
+import { getConfigValue, swallow } from '@konoha/kernel';
 
 export interface RegistryToolProfile {
   id: string;
@@ -101,7 +99,7 @@ let _cachedCustomTools: Record<string, RegistryToolProfile> | null = null;
 let _cachedCustomToolsMtime = 0;
 
 function getCustomToolsPath(): string {
-  const custom = String(process.env.KONOHA_CUSTOM_TOOLS_PATH || configAccess.getConfigValue('custom_tools_path') || '');
+  const custom = String(process.env.KONOHA_CUSTOM_TOOLS_PATH || getConfigValue('custom_tools_path') || '');
   return custom
     ? path.normalize(custom)
     : path.join(os.homedir(), '.konoha', 'akatsuki_custom_tools.json');

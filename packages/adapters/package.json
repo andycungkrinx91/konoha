@@ -22,6 +22,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@bufbuild/protobuf": "2.17.0",
     "@konoha/contracts": "workspace:*",
     "@konoha/primitives": "workspace:*",
     "@konoha/kernel": "workspace:*",

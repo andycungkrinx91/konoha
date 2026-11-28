@@ -208,3 +208,4 @@ export function loadMcpClientsAdapter(repoRoot?: string): McpClientsAdapterFacad
 }
 
 export * as telegram from './telegram/index.js';
+export * as bridge from './bridge/index.js';

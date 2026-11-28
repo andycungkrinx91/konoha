@@ -57,10 +57,6 @@ export interface ClientDetectionHost {
   [key: string]: unknown;
 }
 
-export function loadClientDetection(): ClientDetectionHost {
-  return requireHostModule<ClientDetectionHost>('client_detection');
-}
-
 export function loadClientDetectionOptional(): ClientDetectionHost | null {
   return loadOptionalHostModule<ClientDetectionHost>('client_detection');
 }
