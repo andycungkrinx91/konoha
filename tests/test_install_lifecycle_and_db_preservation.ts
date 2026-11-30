@@ -5,20 +5,23 @@ const path = require('path');
 const os = require('os');
 const assert = require('assert');
 
-const {
-  runFullInstallationLifecycle,
-  runTransactionalDatabaseMigration
-} = require('../dist/bin/lib/install_lifecycle');
-const { collectUpgradeChoices } = require('../dist/bin/lib/upgrade_prompts');
-const { syncTemplateSkills } = require('../dist/bin/lib/runtime_lifecycle');
-
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-lifecycle-'));
   const prevKonohaHome = process.env.KONOHA_HOME;
+  const prevDatabasePath = process.env.KONOHA_DB_PATH;
   const konohaRoot = path.join(tmpBase, '.konoha');
+  const inheritedDatabasePath = path.join(tmpBase, 'inherited-db-override.db');
   process.env.KONOHA_HOME = konohaRoot;
+  process.env.KONOHA_DB_PATH = inheritedDatabasePath;
 
   try {
+    const {
+      runFullInstallationLifecycle,
+      runTransactionalDatabaseMigration
+    } = require('../dist/bin/lib/install_lifecycle');
+    const { collectUpgradeChoices } = require('../dist/bin/lib/upgrade_prompts');
+    const { syncTemplateSkills } = require('../dist/bin/lib/runtime_lifecycle');
+
     const homeDir = path.join(tmpBase, 'home');
     const projectRoot = path.join(tmpBase, 'project');
     fs.mkdirSync(path.join(homeDir, '.cursor'), { recursive: true });
@@ -44,6 +47,16 @@ function runTests() {
       assert.strictEqual(res.stages[2].name, 'konoha_init');
       assert.strictEqual(res.stages[3].name, 'konoha_embed_and_db_migration');
       assert.strictEqual(res.stages[4].name, 'konoha_ui_build');
+      assert.strictEqual(
+        res.stages[3].dbMigration.dbPath,
+        path.join(konohaRoot, 'konoha.db'),
+        'skill migration must use the same isolated database as schema migration'
+      );
+      assert.strictEqual(
+        fs.existsSync(inheritedDatabasePath),
+        false,
+        'lifecycle migration must not follow an unrelated inherited database override'
+      );
       assert.deepStrictEqual(stageOrder, ['install', 'init']);
 
       const dbMig = runTransactionalDatabaseMigration({ konohaRoot });
@@ -81,11 +94,15 @@ function runTests() {
     }).finally(() => {
       if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
       else process.env.KONOHA_HOME = prevKonohaHome;
+      if (prevDatabasePath === undefined) delete process.env.KONOHA_DB_PATH;
+      else process.env.KONOHA_DB_PATH = prevDatabasePath;
       fs.rmSync(tmpBase, { recursive: true, force: true });
     });
   } catch (err) {
     if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
     else process.env.KONOHA_HOME = prevKonohaHome;
+    if (prevDatabasePath === undefined) delete process.env.KONOHA_DB_PATH;
+    else process.env.KONOHA_DB_PATH = prevDatabasePath;
     fs.rmSync(tmpBase, { recursive: true, force: true });
     throw err;
   }

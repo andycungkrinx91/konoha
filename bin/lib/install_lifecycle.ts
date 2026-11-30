@@ -119,6 +119,7 @@ async function runEmbedAndMigrationStage(options: InstallLifecycleOptions = {}) 
   let result;
   try {
     result = await migrate.runMigration({
+      dbPath: dbMig.dbPath,
       skillsDir: options.skillsDir && fs.existsSync(options.skillsDir) ? options.skillsDir : null,
       rebuildEmbeddings: !skipEmbeddings,
       skipEmbeddings,
@@ -131,6 +132,7 @@ async function runEmbedAndMigrationStage(options: InstallLifecycleOptions = {}) 
   if (result && result.ok === false && !skipEmbeddings) {
     try {
       result = await migrate.runMigration({
+        dbPath: dbMig.dbPath,
         skillsDir: options.skillsDir && fs.existsSync(options.skillsDir) ? options.skillsDir : null,
         skipEmbeddings: true,
         rebuildEmbeddings: false,
