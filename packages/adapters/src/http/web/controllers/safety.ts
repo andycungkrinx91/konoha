@@ -64,7 +64,8 @@ export function resolveSdlcProjectPath(candidate: unknown): string | null {
     swallow(err, 'sdlc#resolveProjectPath');
     return null;
   }
-  const home = path.resolve(os.homedir());
+  const resolvedHome = path.resolve(os.homedir());
+  const home = fs.existsSync(resolvedHome) ? fs.realpathSync(resolvedHome) : resolvedHome;
   return real === home || real.startsWith(home + path.sep) ? real : null;
 }
 

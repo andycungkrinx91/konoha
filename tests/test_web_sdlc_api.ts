@@ -206,6 +206,42 @@ async function run() {
     assert.ok(bulkDelRes.data.deleted >= 2, 'Bulk delete must delete at least 2 tasks');
     console.log(`✓ DELETE /api/v1/sdlc/tasks?all=true passed (deleted ${bulkDelRes.data.deleted} tasks)`);
 
+    // Regression: symlinked HOME (e.g., macOS /var/folders -> /private/var/folders)
+    // must still accept project directories inside the resolved home directory.
+    const { resolveSdlcProjectPath } = require('../packages/adapters/dist/http/web/controllers/safety.js');
+    const symlinkBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-sdlc-symlink-'));
+    const realHome = path.join(symlinkBase, 'real-home');
+    const linkHome = path.join(symlinkBase, 'link-home');
+    const nestedProj = path.join(realHome, 'proj');
+    fs.mkdirSync(nestedProj, { recursive: true });
+    const prevHome = process.env.HOME;
+    const prevUserProfile = process.env.USERPROFILE;
+    try {
+      let symlinkCreated = true;
+      try {
+        fs.symlinkSync(realHome, linkHome, 'dir');
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException)?.code === 'EPERM') {
+          symlinkCreated = false;
+        } else {
+          throw err;
+        }
+      }
+      if (symlinkCreated) {
+        process.env.HOME = linkHome;
+        process.env.USERPROFILE = linkHome;
+        const resolved = resolveSdlcProjectPath(path.join(linkHome, 'proj'));
+        assert.strictEqual(resolved, fs.realpathSync(nestedProj), 'symlinked HOME must resolve project_path');
+        console.log('✓ resolveSdlcProjectPath symlinked HOME regression passed');
+      }
+    } finally {
+      if (prevHome !== undefined) process.env.HOME = prevHome;
+      else delete process.env.HOME;
+      if (prevUserProfile !== undefined) process.env.USERPROFILE = prevUserProfile;
+      else delete process.env.USERPROFILE;
+      fs.rmSync(symlinkBase, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
+
   } finally {
     await srv.instance.stop();
     console.log('✓ Server stopped');
