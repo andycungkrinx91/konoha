@@ -1,6 +1,6 @@
 # ADR-0001 — v3 layer rules for the Konoha monorepo
 
-- **Status:** Accepted, Enforced in v2.2.26 (`pnpm check:layers` runs `scripts/check_layers.ts --enforce`; 43 `src/` cross-domain edges + 19 workspace edges across 9 manifests in `packages/{contracts,primitives,kernel,domain,adapters}` and `apps/{cli,mcp-server,web}`, 0 violating edges)
+- **Status:** Accepted, Enforced in v2.2.26 (`pnpm check:layers` runs `scripts/check_layers.ts --enforce`; 27 `src/` cross-domain edges + 19 workspace edges across 9 manifests in `packages/{contracts,primitives,kernel,domain,adapters}` and `apps/{cli,mcp-server,web}`, 0 violating edges)
 - **Date:** 2026-11-22
 - **Issue:** #37 (Konoha v3 migration plan, §3.1)
 - **Supersedes:** the `src/`-internal conventions proposed in

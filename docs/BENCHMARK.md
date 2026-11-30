@@ -107,7 +107,7 @@ The repository measures retrieval savings through database telemetry (`tool_call
 
 ## 6. 🔁 TypeScript Migration — Before vs After
 
-Measured by `scripts/bench_migration.js` on both trees with one workload, one Node build and one machine.
+Recorded with `scripts/bench_migration.js` on both trees with one workload, one Node build and one machine. The current TypeScript entrypoint is `scripts/bench_migration.ts`.
 
 | Metric | Pre-migration (`08a40c23`) | Post-migration |
 |:---|:---:|:---:|
@@ -171,12 +171,12 @@ This section compares three operating modes using verified repository invariants
 | Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.26) |
 |---|---|---|---|
 | **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/`, `bin/`, and `apps/web/` (`tsc --noEmit`, `noEmitOnError`), 0 handwritten legacy CJS exceptions, `packages/contracts/` and `packages/primitives/` workspace packages |
-| **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.ts --enforce`); 43 cross-domain edges, 0 violating edges |
+| **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.ts --enforce`); 27 cross-domain edges and 19 workspace edges, 0 violating edges |
 | **MCP tool surface** | Unbounded host file and shell calls | 57 tools plus 2 deprecated aliases and legacy fallbacks | 58 canonical tools in `src/mcp_tool_manifest.json`, zero deprecated aliases |
 | **Context and file retrieval** | Full-file reads (`cat`, raw `grep`); unbounded prompt growth | Bounded `read_file_head` / `read_file_range` and SQLite FTS5 skill search | Same bounded reads plus hard-capped native code intel (`40 lines / 2,000 chars` per hit, max 20 hits) and deterministic `< 8 KB` prompts |
 | **Code intelligence** | Whole-file scans or external grep | External search or early schema index without strict TS contracts | In-process Tree-sitter WASM (10 grammars) + SQLite FTS5 + Granite 97M / MiniLM rerank + LSP provenance (DB schema v11) |
 | **Shell output compression** | Unfiltered stdout/stderr streamed into context | Optional `rtk` wrapping; manual discipline | Mandatory `rtk` prefix via `scripts/rtk_exec.ts`; test and build output condensed before entering context |
-| **Web UI and backend API** | None | SvelteKit 2 / early JS `web_server.js` handlers | SvelteKit 3 (`^3.4.0`), Svelte 5 (`^5.59.1`), Vite 8, Tailwind CSS v4 over `src/web_server.ts` and modular `src/web/controllers/*.ts` |
+| **Web UI and backend API** | None | SvelteKit 2 / early JavaScript handlers | SvelteKit 3 (`^3.4.0`), Svelte 5 (`^5.59.1`), Vite 8, Tailwind CSS v4; HTTP/SSE/HITL implementation in `packages/adapters/src/http/`, with `src/web_server.ts` as entry/facade |
 | **Install and upgrade path** | Manual per-client setup | In-place refresh with legacy `refreshExistingInstallation` and `HOME/.agents/skills` fallback | Forced no-legacy replacement (`cleanStaleRuntimeFiles()`, `installFileTools(true)`, `runForcedRuntimeSync()`, `--force` package flags, stale mirror pruning) |
 | **Quality and safety gates** | None; generic LLM slop and unverified edits pass straight through | Partial anti-slop checks; manual review | Two-stage HITL picker gates (Gate 1 Plan, Gate 2 Delivery), `npx aislop scan` (100/100 target), `docs_ai_detector` (`<= 3.0%` ZeroGPT risk), Kage `>= 98%` gate |
 
@@ -190,7 +190,7 @@ This section compares three operating modes using verified repository invariants
 | **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Code search snippet ceiling** | Unbounded (full file per match) | Early index bounds | Hard-capped at `40 lines / 2,000 chars`, `20` hits, `1 MiB` max file | `src/code_intel/config.ts`, `node scripts/bench_code_intel.ts` |
 | **Database schema & tables** | None | Earlier SQLite schema (v8/v9) | Schema v11 on built-in `node:sqlite` (53 base tables, 37 declared, WAL mode) | `src/db_schema.ts`, `docs/DATABASE-ERD.md` |
-| **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 43 cross-domain edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
+| **Architecture boundary violations** | N/A | 10 violating edges (`112` requires) | 0 violating edges across 27 cross-domain and 19 workspace edges | `pnpm check:layers`, `docs/adr/ADR-0001-v3-layer-rules.md` |
 
 ### 7.3 Key Trade-Offs and Interpretation
 

@@ -694,7 +694,7 @@ Fidelity limits, read before trusting a green local run:
 
   ```bash
   R=$(mktemp -d) && mkdir -p "$R/real" && ln -s "$R/real" "$R/link"
-  HOME="$R/link" USERPROFILE="$R/link" node tests/<suite>.js
+  HOME="$R/link" USERPROFILE="$R/link" node tests/<suite>.ts
   ```
 
   Passing on Linux does not prove a macOS path bug fixed; the symlinked-`HOME` run is the

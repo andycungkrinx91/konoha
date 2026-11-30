@@ -162,7 +162,7 @@ Or use the node launcher directly:
 konoha test
 ```
 
-Expected: all tests pass (MCP integration + `tests/test_*.js` standalone suites).
+Expected: all tests pass (MCP integration + `tests/test_*.ts` standalone suites).
 
 ## Step 4: Test in a Session
 

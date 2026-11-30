@@ -141,10 +141,12 @@ function buildMigrationSection() {
   const shim = data.shim_isolation || {};
   const workload = data.workload || {};
   const env = data.environment || {};
+  const recordedScript = data.script || 'scripts/bench_migration.ts';
+  const currentScript = recordedScript.endsWith('.js') ? recordedScript.replace(/\.js$/, '.ts') : recordedScript;
   return [
     '## 6. 🔁 TypeScript Migration — Before vs After',
     '',
-    `Measured by \`${data.script || 'scripts/bench_migration.ts'}\` on both trees with one workload, one Node build and one machine.`,
+    `Recorded with \`${recordedScript}\` on both trees with one workload, one Node build and one machine. The current TypeScript entrypoint is \`${currentScript}\`.`,
     '',
     '| Metric | Pre-migration (`' + (before.revision || 'unknown') + '`) | Post-migration |',
     '|:---|:---:|:---:|',

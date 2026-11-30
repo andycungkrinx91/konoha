@@ -340,7 +340,7 @@ Run it to pick up ranked FTS5 search and reranking; it is not required for the s
 
 5. **Restart Cursor** after repair.
 
-6. Run `konoha test` — expects all MCP integration tests to pass, plus `tests/test_*.js` standalone suites.
+6. Run `konoha test` — expects all MCP integration tests to pass, plus `tests/test_*.ts` standalone suites.
 
 **Common errors:**
 - `Refused: requested span is N lines (max 500)` — narrow `read_file_range` window.

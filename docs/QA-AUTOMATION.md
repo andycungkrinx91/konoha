@@ -293,12 +293,12 @@ Three different things in this repo are called a sandbox. They do not nest, and 
      - `KONOHA_DB_PATH`: points to `$HOME/.konoha/konoha.db`.
      - `PYTHONUSERBASE`: points to a read-only scratch directory under `/tmp`.
      - `KONOHA_TEST_SANDBOX`: set to `'1'`.
-     - `KONOHA_TEST_SKILL_PARITY_HOME`: set to `'1'`, which tells `tests/test_skill_tree_parity.js` that `$HOME` is this snapshot rather than the developer's own install, so it compares `src/templates/skills` against `~/.agents/skills`. The seed it copies is rebuilt from those templates whenever `src/` changes, so the comparison is meaningful; without the flag the test reports the skip, because an ambient install that is one release behind would fail the gate for reasons outside the diff.
+     - `KONOHA_TEST_SKILL_PARITY_HOME`: set to `'1'`, which tells `tests/test_skill_tree_parity.ts` that `$HOME` is this snapshot rather than the developer's own install, so it compares `src/templates/skills` against `~/.agents/skills`. The seed it copies is rebuilt from those templates whenever `src/` changes, so the comparison is meaningful; without the flag the test reports the skip, because an ambient install that is one release behind would fail the gate for reasons outside the diff.
    - Upon suite completion, the ephemeral snapshot directory is purged, ensuring zero cross-suite mutations and zero writes to the user's real `$HOME`.
-   - The suite list can be split across machines with `--shard=I/N` or `KONOHA_TEST_SHARD=I/N`. Assignment is round-robin over the discovered order (`tests/helpers/shard.js`), so the shards partition the list exactly once and need no duration data; a selector that does not parse or whose index is out of range exits 2 instead of silently running everything, and a shard that selects no suite exits 2 instead of reporting an empty run as passing.
+   - The suite list can be split across machines with `--shard=I/N` or `KONOHA_TEST_SHARD=I/N`. Assignment is round-robin over the discovered order (`tests/helpers/shard.ts`), so the shards partition the list exactly once and need no duration data; a selector that does not parse or whose index is out of range exits 2 instead of silently running everything, and a shard that selects no suite exits 2 instead of reporting an empty run as passing.
 
 2. **Standalone Guard for Mutating Test Suites (G-17)**:
-   - Mutating test suites (`test_web_ui.js`, `test_official_agent_protection.js`, `test_telegram_session_manager.js`, `test_telegram_integration.js`) invoke `assertSandbox()` from `tests/helpers/sandbox_guard.js` at entry.
+   - Mutating test suites (`test_web_ui.ts`, `test_official_agent_protection.ts`, `test_telegram_session_manager.ts`, `test_telegram_integration.ts`) invoke `assertSandbox()` from `tests/helpers/sandbox_guard.ts` at entry.
    - If executed directly against the real user `$HOME` without `KONOHA_TEST_SANDBOX=1` or with `HOME === os.userInfo().homedir`, the suite throws an `Error` and terminates immediately.
    - To run a mutating test suite standalone in manual debugging, developers must supply a sandboxed HOME:
      ```bash
@@ -316,14 +316,14 @@ Three different things in this repo are called a sandbox. They do not nest, and 
 
 ## Headed Browser Verification
 
-Headed QA uses the project's own Playwright and Chromium on the host. `qa_e2e_run({ headed: true })` adds `--headed` and sets `KONOHA_PW_HEADED=1`, and `apps/web/playwright.config.js` launches with `channel: 'chrome'`. No container, viewer process, CDP endpoint, or second browser is involved. Host-native only.
+Headed QA uses the project's own Playwright and Chromium on the host. `qa_e2e_run({ headed: true })` adds `--headed` and sets `KONOHA_PW_HEADED=1`, and `apps/web/playwright.config.ts` launches with `channel: 'chrome'`. No container, viewer process, CDP endpoint, or second browser is involved. Host-native only.
 
 - **Where the artifacts land**: `~/.konoha/tmp/qa/<run_id>/` (report, copied failure evidence) plus the project's `test-results/` output dir. Paths in the report are host paths, so a trace or screenshot opens directly.
 - **`CI=1` stays headless**: the headed flag is dropped, and `forbidOnly` in the Playwright config is enforced as usual.
 - **Frontend preview**: `live_browser_monitor.js` serves the built page, opens it in the system browser through `openSystemBrowser`, and runs the interactive checks with the project's Playwright. Under `CI=1` or `KONOHA_HEADLESS_TEST=1` it skips opening and stays headless.
 - **WebGL**: `verifyInteractiveExperienceWithPlaywright` launches Chromium with `--use-gl=angle --use-angle=swiftshader --enable-webgl --ignore-gpu-blocklist`, so a machine with no working GPU driver still passes the WebGL checks, only slower.
 - **Binding**: a dev server on `127.0.0.1` is enough — nothing leaves the machine. `--host 0.0.0.0` is only needed for external devices.
-- **Proof**: `tests/test_qa_headed_smoke.js` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` — a headless shell reports `HeadlessChrome/` — plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
+- **Proof**: `tests/test_qa_headed_smoke.ts` runs `qa_e2e_run({ headed: true })` against a throwaway project and asserts the CDP `Browser.getVersion` product starts with `Chrome/` — a headless shell reports `HeadlessChrome/` — plus a click that updates the DOM. On Linux it starts `Xvfb`; macOS and Windows report `SKIP`, because headed Chromium needs a display.
 
 ---
 
@@ -339,14 +339,14 @@ CLI flag:
 | Capability | Who sets it | How |
 |---|---|---|
 | Trace | **Konoha** | `--trace retain-on-failure` on every `qa_e2e_run`, `qa_codify` pre-verification and `verifyPlaywrightSpec` run (`PLAYWRIGHT_ARTIFACT_ARGS` in `src/workflow/qa-automation/qa_runner.ts`) |
-| Screenshot | project config | `use.screenshot: 'only-on-failure'` — `apps/web/playwright.config.js` sets it |
+| Screenshot | project config | `use.screenshot: 'only-on-failure'` — `apps/web/playwright.config.ts` sets it |
 | Video | project config | `use.video: 'retain-on-failure'` |
 | Viewport | project config | `use.viewport` or per-project `projects[].use.viewport` |
 | Accessibility tree | flow step | `locator().ariaSnapshot()`, scoped and `count()`-guarded |
 | Console + network | exploration script and trace | captured during discovery; replayed from the trace after a failure |
 | Assertions | flow file / spec | `expect` on locators, responses, console errors and accessibility snapshots |
 
-A run against a project with no `playwright.config.js` still produces a trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry. Screenshot and video stay `null` — the report says so rather than faking a placeholder, and adding one `use:` block in the project's config enables them. Forcing screenshots or video from the CLI is impossible because Playwright accepts `--trace` only. Trace only.
+A run against a project with no `playwright.config.ts` still produces a trace on failure, and `qa_e2e_run` reports it as `trace` on the failing entry. Screenshot and video stay `null` — the report says so rather than faking a placeholder, and adding one `use:` block in the project's config enables them. Forcing screenshots or video from the CLI is impossible because Playwright accepts `--trace` only. Trace only.
 
-`tests/test_qa_playwright_only.js` locks this contract: no live code, skill or
+`tests/test_qa_playwright_only.ts` locks this contract: no live code, skill or
 doc may name a browser CLI, and every run builder must carry the trace flag.
