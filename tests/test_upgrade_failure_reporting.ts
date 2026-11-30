@@ -192,6 +192,27 @@ check('a root-owned global prefix is reported as a permission failure', () => {
   assert.match(block![1], /npm config set prefix/, 'recovery omits the user-owned prefix');
 });
 
+check('vector_search tolerates partially initialized config_access during circular require', () => {
+  const Module = require('module');
+  const configAccessPath = require.resolve('../packages/kernel/dist/config_access.js');
+  const vectorSearchPath = require.resolve('../packages/kernel/dist/vector_search.js');
+  const prevConfigAccess = require.cache[configAccessPath];
+  const prevVectorSearch = require.cache[vectorSearchPath];
+  try {
+    const stub = new Module(configAccessPath);
+    stub.exports = {};
+    require.cache[configAccessPath] = stub;
+    delete require.cache[vectorSearchPath];
+    const vs = require(vectorSearchPath);
+    assert.strictEqual(typeof vs.findSkillSemantic, 'function');
+  } finally {
+    if (prevConfigAccess) require.cache[configAccessPath] = prevConfigAccess;
+    else delete require.cache[configAccessPath];
+    if (prevVectorSearch) require.cache[vectorSearchPath] = prevVectorSearch;
+    else delete require.cache[vectorSearchPath];
+  }
+});
+
 fs.rmSync(tempHome, { recursive: true, force: true });
 
 console.log(failures === 0 ? '\nupgrade failure reporting: OK' : `\nupgrade failure reporting: ${failures} failure(s)`);

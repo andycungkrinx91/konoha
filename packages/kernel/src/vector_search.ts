@@ -19,9 +19,16 @@ import {
 import { chunkDocument, reciprocalRankFusion } from './vector_chunker.js';
 import { indexSingleSkillChunks, backfillAllEmbeddings, type BackfillConnectionLike } from './vector_backfill.js';
 
-/** Retrieval widths. Overridable so a large skill set can widen recall without a source edit. */
-const SKILL_TOP_K = Number(getConfigValue('skill_top_k')) || 5;
-const SKILL_CANDIDATE_K = Number(getConfigValue('skill_candidate_k')) || 25;
+/** Retrieval widths. Overridable so a large skill set can widen recall without a source edit.
+ * Resolved lazily rather than at module load so circular kernel imports never read an
+ * uninitialized `config_access` export. */
+function getSkillTopK(): number {
+  return Number(getConfigValue('skill_top_k')) || 5;
+}
+
+function getSkillCandidateK(): number {
+  return Number(getConfigValue('skill_candidate_k')) || 25;
+}
 
 type ChunkTuple = [string, number, string, number];
 interface ChunkCandidate { skill_name: string; chunk_index: number; chunk_text: string; similarity?: number; rrf_score?: number; }
@@ -203,8 +210,8 @@ async function searchChunksRAG(
   query: string,
   options: SearchChunksRagOptions = {}
 ): Promise<Array<Record<string, unknown>>> {
-  const topK = options.topK || SKILL_TOP_K;
-  const candidateK = options.candidateK || SKILL_CANDIDATE_K;
+  const topK = options.topK || getSkillTopK();
+  const candidateK = options.candidateK || getSkillCandidateK();
   const useRerank = options.rerank !== false && isSemanticSearchEnabled();
   if (!query || !query.trim()) return [];
 
@@ -332,7 +339,7 @@ function sortSkillSearchResults(results: SkillSearchResult[], cleanQ: string): v
 }
 
 function findSkillSemantic(
-  conn: BackfillConnectionLike, query: string, topK = SKILL_TOP_K, candidateK = SKILL_CANDIDATE_K
+  conn: BackfillConnectionLike, query: string, topK = getSkillTopK(), candidateK = getSkillCandidateK()
 ): SkillSearchResult[] {
   if (!query || !query.trim()) return [];
 
@@ -510,7 +517,7 @@ async function findSkillHybrid(
   // A skill search is bounded by the skill width, not the semantic one: falling
   // back to SEMANTIC_TOP_K (10) let the hybrid path return twice the top-5 the
   // skill contract guarantees whenever a caller passed no topK.
-  const topK = options.topK || options.limit || Number(SKILL_TOP_K) || 5;
+  const topK = options.topK || options.limit || getSkillTopK();
   const candidateK = options.candidateK || 30;
   if (!query || !query.trim()) return loadAllSkillsBrief(conn, topK);
 
