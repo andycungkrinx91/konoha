@@ -16,6 +16,7 @@ const REPO_ROOT = path.resolve(__dirname, '..');
 const CLI_PATH = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
 
 const db = require('../dist/src/db');
+const codeIntelStore = require('../dist/src/code_intel/store');
 const capabilities = require('../dist/src/code_intel/capabilities');
 const walker = require('../dist/src/code_intel/walker');
 const parserWasm = require('../dist/src/code_intel/parser_wasm');
@@ -222,11 +223,30 @@ async function run() {
     assert.strictEqual(apiIndex.data.status, 'fresh');
     assert.strictEqual(apiIndex.data.errors, 0);
 
+    // Symlinked HOME (e.g. macOS /var -> /private/var) must still allow /api/v1/code/index
+    if (process.platform !== 'win32') {
+      const symlinkHome = path.join(path.dirname(home.dir), `konoha_sym_home_${process.pid}`);
+      fs.symlinkSync(home.dir, symlinkHome);
+      const prevHome = process.env.HOME;
+      process.env.HOME = symlinkHome;
+      try {
+        const symIndex = await httpRequest(
+          { hostname: '127.0.0.1', port, path: '/api/v1/code/index', method: 'POST', headers },
+          { root: sampleRepo, force: false, embed: false }
+        );
+        assert.strictEqual(symIndex.status, 200, `symlinked HOME must not fail with 400: ${JSON.stringify(symIndex.data)}`);
+      } finally {
+        process.env.HOME = prevHome;
+        fs.rmSync(symlinkHome, { recursive: true, force: true });
+      }
+    }
+
     console.log('✓ All test_code_intel_svelte_and_status_cli assertions passed');
   } finally {
     if (srv && srv.instance) {
       await srv.instance.stop();
     }
+    try { codeIntelStore.closeConnection(); } catch (_) {}
     try { conn.close(); } catch (_) {}
     home.cleanup();
   }

@@ -307,9 +307,10 @@ async function runTests() {
     console.log('test_konoha_slash_hitl_gates: PASS');
   } finally {
     process.env = savedEnv;
-    fs.rmSync(home, { recursive: true, force: true });
-    fs.rmSync(workspace, { recursive: true, force: true });
-    fs.rmSync(dbDir, { recursive: true, force: true });
+    try { db.closeConnection(); } catch (_) {}
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
+    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
+    fs.rmSync(dbDir, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
   }
 }
 

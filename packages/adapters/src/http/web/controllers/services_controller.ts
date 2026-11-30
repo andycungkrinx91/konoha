@@ -41,7 +41,13 @@ function _resolveHomeTarget(
   } catch {
     return { error: `Target not found: ${candidate}` };
   }
-  const home = path.resolve(os.homedir());
+  const resolvedHome = path.resolve(os.homedir());
+  let home = resolvedHome;
+  try {
+    home = fs.realpathSync(resolvedHome);
+  } catch {
+    home = resolvedHome;
+  }
   if (real !== home && !real.startsWith(home + path.sep)) {
     return { error: 'Target path must reside within home directory' };
   }

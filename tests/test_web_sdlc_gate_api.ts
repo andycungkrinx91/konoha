@@ -82,7 +82,7 @@ async function run() {
     assert.ok(gate.plan_path && path.isAbsolute(gate.plan_path), 'the API must return an absolute plan path');
     assert.deepStrictEqual(gate.plan_sections.map((s) => s.title), ['Plan', 'Phase 1 Foundation', 'Risks'], 'the API must return plan sections');
     assert.strictEqual(gate.plan_source, 'status');
-    assert.strictEqual(gate.task_dir, gate1Dir);
+    assert.strictEqual(gate.task_dir, fs.realpathSync(gate1Dir));
     assert.ok(gate.interactive_prompt && gate.interactive_prompt.plan, 'the interactive payload must carry the plan');
     console.log('✓ GET task exposes Gate 1 plan path, content and sections');
 

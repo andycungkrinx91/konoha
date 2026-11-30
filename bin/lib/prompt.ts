@@ -336,11 +336,9 @@ function copyFile(src: string, dest: string): void {
   } catch (err) {
     const code = (err as { code?: string } | null)?.code;
     if (process.platform === 'win32' && (code === 'EBUSY' || code === 'EPERM')) {
-      try {
-        fs.chmodSync(dest, 0o666);
-        fs.unlinkSync(dest);
-        fs.copyFileSync(src, dest);
-      } catch (_) { /* non-fatal best effort */ }
+      fs.chmodSync(dest, 0o666);
+      fs.unlinkSync(dest);
+      fs.copyFileSync(src, dest);
     } else {
       throw err;
     }

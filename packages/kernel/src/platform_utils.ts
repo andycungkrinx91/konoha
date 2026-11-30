@@ -316,7 +316,12 @@ ensureUserBinInPath();
 function getRtkCommand(): string | null {
   ensureUserBinInPath();
   try {
-    const result = spawnSync('rtk', ['--version'], { encoding: 'utf-8', timeout: 5000, windowsHide: true });
+    const result = spawnSync('rtk', ['--version'], {
+      encoding: 'utf-8',
+      timeout: 5000,
+      windowsHide: true,
+      ...(IS_WIN ? { shell: true } : {})
+    });
     if (result.status === 0) return 'rtk';
   } catch { /* intentional best-effort fallback: failure here must never crash the CLI/MCP runtime */ }
 

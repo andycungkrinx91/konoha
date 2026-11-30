@@ -161,11 +161,17 @@ function testMigrateCoversPiOpenCodeAndHooks(): void {
       assert.ok(parsed.first.migrated.includes(p), `expected ${p} to be migrated`);
     }
     assert.deepStrictEqual(parsed.second.migrated, [], 'second pass must be idempotent');
-    assert.ok(fs.readFileSync(files[0][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'file_tools_mcp.js')));
-    assert.ok(fs.readFileSync(files[1][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'file_tools_mcp.js')));
-    assert.ok(fs.readFileSync(files[2][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'prompt_hook.js')));
-    assert.ok(fs.readFileSync(files[3][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'cursor_bootstrap.js')));
-    assert.ok(fs.readFileSync(files[4][0], 'utf8').includes(path.join('.konoha', 'dist', 'bin', 'cli.js')));
+    const hasDistSubpath = (filePath: string, ...segments: string[]): boolean => {
+      const content = fs.readFileSync(filePath, 'utf8');
+      const joined = path.join('.konoha', 'dist', ...segments);
+      const jsonEscaped = JSON.stringify(joined).slice(1, -1);
+      return content.includes(joined) || content.includes(jsonEscaped);
+    };
+    assert.ok(hasDistSubpath(files[0][0], 'src', 'file_tools_mcp.js'));
+    assert.ok(hasDistSubpath(files[1][0], 'src', 'file_tools_mcp.js'));
+    assert.ok(hasDistSubpath(files[2][0], 'src', 'prompt_hook.js'));
+    assert.ok(hasDistSubpath(files[3][0], 'src', 'cursor_bootstrap.js'));
+    assert.ok(hasDistSubpath(files[4][0], 'bin', 'cli.js'));
   } finally {
     fs.rmSync(homeDir, { recursive: true, force: true });
   }

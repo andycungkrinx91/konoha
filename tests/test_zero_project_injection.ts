@@ -365,7 +365,7 @@ async function run() {
 
     process.env.KONOHA_CLIENT = 'opencode';
     const auditRes = JSON.parse(runAntiSlopAudit({ project_path: PROJECT_DIR, files: ['src/clean.js'] }, 'anbu'));
-    assert.strictEqual(auditRes.clean, true, 'Clean file audit via active client global config must pass');
+    assert.strictEqual(auditRes.clean, true, `Clean file audit via active client global config must pass: ${JSON.stringify(auditRes)}`);
     assert.strictEqual(auditRes.score, 100);
 
     assertZeroProjectPollution(afterFixtureSnapshot, 'Real aislop scan & runAntiSlopAudit');

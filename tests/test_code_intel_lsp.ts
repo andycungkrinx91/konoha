@@ -396,6 +396,10 @@ async function testOverridePathWithSpaces(mockScript) {
     await defaultManager.shutdownAll();
     store.closeConnection();
     try { conn.close(); } catch (_) { /* ignore */ }
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
+    try {
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
+    } catch (cleanupErr) {
+      if (process.platform !== 'win32') throw cleanupErr;
+    }
   }
 })();
