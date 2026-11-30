@@ -142,6 +142,17 @@ const CSS = `
   a { color: ${THEME[3]}; text-decoration: none; border-bottom: 1px solid #CBD5E1; }
   hr { border: none; border-top: 1px solid #E2E8F0; margin: 7mm 0; }
   strong, b { font-weight: 700; color: ${SLATE}; }
+  figure.diagram {
+    margin: 4mm 0 5.5mm; padding: 3mm 3.5mm;
+    background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 2mm;
+    page-break-inside: avoid; break-inside: avoid;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  figure.diagram figcaption {
+    font-size: 9.5pt; font-weight: 700; color: ${SLATE};
+    margin: 0 0 2.5mm; padding-bottom: 1.5mm; border-bottom: 1px solid #E2E8F0;
+  }
+  figure.diagram svg { display: block; width: 100%; height: auto; }
 `;
 
 // Chromium lays header/footer templates out in a shrink-to-fit box without CSS
@@ -161,11 +172,209 @@ function pageFooter() {
 </div>`;
 }
 
+function escapeXml(value) {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function parseMermaidFlowchart(source) {
+  let body = source.trim();
+  let title = '';
+  const fm = body.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
+  if (fm) {
+    const titleMatch = fm[1].match(/^\s*title:\s*(.+)\s*$/m);
+    if (titleMatch) title = titleMatch[1].trim().replace(/^['"]|['"]$/g, '');
+    body = body.slice(fm[0].length).trim();
+  }
+  const dirMatch = body.match(/^(?:flowchart|graph)\s+(LR|RL|TD|TB)\b/i);
+  if (!dirMatch) return null;
+  const dir = dirMatch[1].toUpperCase();
+  const nodes = new Map();
+  const edges = [];
+  const classDefs = new Map();
+  const nodeClasses = new Map();
+
+  const registerNode = (id, shape, rawLabel) => {
+    const clean = rawLabel.replace(/^["']|["']$/g, '').trim();
+    const lines = clean.split(/<br\s*\/?>/i).map((s) => s.trim()).filter(Boolean);
+    const existing = nodes.get(id);
+    if (!existing || lines.length > 0) {
+      nodes.set(id, { id, shape: shape || (existing && existing.shape) || 'rect', lines: lines.length ? lines : (existing ? existing.lines : [id]) });
+    }
+  };
+
+  const tokenRe = /^([A-Za-z0-9_]+)(?:\[\(([^)]*)\)\]|\["([^"]*)"\]|\[([^\]]*)\]|\("([^"]*)"\)|\(([^)]*)\)|\{"([^"]*)"\}|\{([^}]*)\})?$/;
+  const parseEndpoint = (raw) => {
+    const m = raw.trim().match(tokenRe);
+    if (!m) return null;
+    const id = m[1];
+    let shape = 'rect';
+    let label = '';
+    if (m[2] !== undefined) { shape = 'cylinder'; label = m[2]; }
+    else if (m[3] !== undefined) { label = m[3]; }
+    else if (m[4] !== undefined) { label = m[4]; }
+    else if (m[5] !== undefined || m[6] !== undefined) { shape = 'round'; label = m[5] ?? m[6]; }
+    else if (m[7] !== undefined || m[8] !== undefined) { shape = 'diamond'; label = m[7] ?? m[8]; }
+    if (label || !nodes.has(id)) registerNode(id, shape, label);
+    return id;
+  };
+
+  for (const rawLine of body.split('\n').slice(1)) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('%%') || line.startsWith('linkStyle')) continue;
+    const cd = line.match(/^classDef\s+([A-Za-z0-9_-]+)\s+(.+?);?$/);
+    if (cd) {
+      const style = {};
+      for (const pair of cd[2].split(',')) {
+        const [k, v] = pair.split(':').map((s) => s && s.trim());
+        if (k && v) style[k] = v;
+      }
+      classDefs.set(cd[1], style);
+      continue;
+    }
+    const cl = line.match(/^class\s+([A-Za-z0-9_,\s]+)\s+([A-Za-z0-9_-]+);?$/);
+    if (cl) {
+      for (const id of cl[1].split(',').map((s) => s.trim()).filter(Boolean)) nodeClasses.set(id, cl[2]);
+      continue;
+    }
+    const edgeMatch = line.match(/^(.+?)\s*--(?:>\s*(?:\|([^|]*)\|)?|\s*"([^"]+)"\s*-->)\s*(.+?);?$/);
+    if (edgeMatch) {
+      const fromId = parseEndpoint(edgeMatch[1]);
+      const toId = parseEndpoint(edgeMatch[4]);
+      const edgeLabel = (edgeMatch[2] || edgeMatch[3] || '').trim();
+      if (fromId && toId) edges.push({ from: fromId, to: toId, label: edgeLabel });
+    }
+  }
+  return nodes.size > 0 ? { title, dir, nodes, edges, classDefs, nodeClasses } : null;
+}
+
+function renderMermaidSvg(source) {
+  const parsed = parseMermaidFlowchart(source);
+  if (!parsed) return '';
+  const { title, nodes, edges, classDefs, nodeClasses } = parsed;
+  const ids = [...nodes.keys()];
+  const rank = new Map(ids.map((id) => [id, 0]));
+  for (let i = 0; i < ids.length; i++) {
+    let changed = false;
+    for (const e of edges) {
+      const next = (rank.get(e.from) || 0) + 1;
+      if (next > (rank.get(e.to) || 0)) {
+        rank.set(e.to, next);
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+
+  const cols = new Map();
+  for (const id of ids) {
+    const r = rank.get(id) || 0;
+    if (!cols.has(r)) cols.set(r, []);
+    cols.get(r).push(id);
+  }
+  const sortedRanks = [...cols.keys()].sort((a, b) => a - b);
+  const padX = 22;
+  const padY = 20;
+  const gapX = 56;
+  const gapY = 24;
+  const nodeH = 54;
+  const colWidths = new Map();
+  for (const r of sortedRanks) {
+    let maxW = 138;
+    for (const id of cols.get(r)) {
+      const n = nodes.get(id);
+      const longest = Math.max(...n.lines.map((l) => l.length));
+      maxW = Math.max(maxW, Math.min(230, Math.max(138, longest * 6.9 + 26)));
+    }
+    colWidths.set(r, Math.round(maxW));
+  }
+
+  const maxRows = Math.max(...sortedRanks.map((r) => cols.get(r).length));
+  const longEdges = edges.filter((e) => (rank.get(e.to) || 0) - (rank.get(e.from) || 0) > 1);
+  const bottomLanePad = longEdges.length > 0 ? longEdges.length * 16 + 14 : 0;
+  const contentH = padY * 2 + maxRows * nodeH + Math.max(0, maxRows - 1) * gapY;
+  const totalH = contentH + bottomLanePad;
+  const pos = new Map();
+  let curX = padX;
+  for (const r of sortedRanks) {
+    const w = colWidths.get(r);
+    const list = cols.get(r);
+    const colH = list.length * nodeH + Math.max(0, list.length - 1) * gapY;
+    let curY = Math.round((contentH - colH) / 2);
+    for (const id of list) {
+      pos.set(id, { x: curX, y: curY, w, h: nodeH });
+      curY += nodeH + gapY;
+    }
+    curX += w + gapX;
+  }
+  const totalW = curX - gapX + padX;
+
+  let longIdx = 0;
+  const edgeSvg = edges.map((e) => {
+    const a = pos.get(e.from);
+    const b = pos.get(e.to);
+    if (!a || !b) return '';
+    const span = (rank.get(e.to) || 0) - (rank.get(e.from) || 0);
+    if (span > 1) {
+      const laneY = contentH + 6 + longIdx * 16;
+      longIdx += 1;
+      const sx = a.x + a.w / 2;
+      const sy = a.y + a.h;
+      const tx = b.x + b.w / 2;
+      const ty = b.y + b.h + 2;
+      return `<path d="M ${sx} ${sy} L ${sx} ${laneY - 8} Q ${sx} ${laneY} ${sx + 8} ${laneY} L ${tx - 8} ${laneY} Q ${tx} ${laneY} ${tx} ${laneY - 8} L ${tx} ${ty}" fill="none" stroke="#64748B" stroke-width="1.8" marker-end="url(#konoha-arrow)" />`;
+    }
+    const x1 = a.x + a.w;
+    const y1 = a.y + a.h / 2;
+    const x2 = b.x - 2;
+    const y2 = b.y + b.h / 2;
+    const dx = Math.max(24, (x2 - x1) * 0.5);
+    return `<path d="M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}" fill="none" stroke="#64748B" stroke-width="1.8" marker-end="url(#konoha-arrow)" />`;
+  }).join('\n    ');
+
+  const nodeSvg = ids.map((id) => {
+    const n = nodes.get(id);
+    const box = pos.get(id);
+    const style = classDefs.get(nodeClasses.get(id)) || {};
+    const fill = style.fill || '#EFF6FF';
+    const stroke = style.stroke || '#3B82F6';
+    const textColor = style.color || '#334155';
+    const cx = box.x + box.w / 2;
+    const shapeEl = n.shape === 'cylinder'
+      ? `<path d="M ${box.x} ${box.y + 6} A ${box.w / 2} 6 0 0 1 ${box.x + box.w} ${box.y + 6} L ${box.x + box.w} ${box.y + box.h - 6} A ${box.w / 2} 6 0 0 1 ${box.x} ${box.y + box.h - 6} Z" fill="${fill}" stroke="${stroke}" stroke-width="1.8" /><ellipse cx="${cx}" cy="${box.y + 6}" rx="${box.w / 2}" ry="6" fill="${fill}" stroke="${stroke}" stroke-width="1.8" />`
+      : `<rect x="${box.x}" y="${box.y}" width="${box.w}" height="${box.h}" rx="8" ry="8" fill="${fill}" stroke="${stroke}" stroke-width="1.8" />`;
+    const cylOffset = n.shape === 'cylinder' ? 5 : 0;
+    const startY = box.y + box.h / 2 - ((n.lines.length - 1) * 14) / 2 + 4 + cylOffset;
+    const textLines = n.lines.map((line, idx) =>
+      `<tspan x="${cx}" y="${startY + idx * 14}" font-weight="${idx === 0 ? '700' : '400'}" font-size="${idx === 0 ? '11.5' : '10'}">${escapeXml(line)}</tspan>`
+    ).join('');
+    return `<g>${shapeEl}<text text-anchor="middle" font-family="${escapeXml(SANS)}" fill="${textColor}">${textLines}</text></g>`;
+  }).join('\n    ');
+
+  const caption = title ? `<figcaption>${escapeXml(title)}</figcaption>` : '';
+  return `<figure class="diagram">${caption}<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${totalW} ${totalH}" role="img" aria-label="${escapeXml(title || 'Architecture diagram')}">
+  <defs>
+    <marker id="konoha-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
+      <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="#64748B" />
+    </marker>
+  </defs>
+  <rect x="0" y="0" width="${totalW}" height="${totalH}" fill="#FFFFFF" />
+  ${edgeSvg}
+  ${nodeSvg}
+</svg></figure>`;
+}
+
 function renderHtml(markdown) {
   marked.setOptions({ gfm: true, breaks: false });
-  // The cover already carries the manual title, so the markdown H1 is dropped from the
-  // rendered body instead of appearing a second time above the front matter.
-  let body = marked.parse(markdown.replace(/^#\s+Konoha[^\n]*\n+/, ''));
+  // Render fenced mermaid blocks as offline vector SVG figures so the PDF never
+  // prints raw YAML front matter or flowchart source text.
+  const prepared = markdown
+    .replace(/^#\s+Konoha[^\n]*\n+/, '')
+    .replace(/```mermaid\s*\n([\s\S]*?)\n```/g, (full, src) => renderMermaidSvg(src) || full);
+  let body = marked.parse(prepared);
   body = body.replace(/<h2>(\d+\.\s+[^<]+)<\/h2>/g, '<h2 class="chapter">$1</h2>');
   const cover = `
 <header class="cover">

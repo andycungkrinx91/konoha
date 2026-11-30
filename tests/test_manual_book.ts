@@ -102,6 +102,9 @@ assert.strictEqual(
   1,
   'the PDF must show the manual title once, on the cover'
 );
+assert.ok(!html.includes('language-mermaid'), 'mermaid fences must render as SVG diagrams, not literal code blocks');
+assert.ok(!html.includes('themeVariables'), 'raw Mermaid YAML front matter must not leak into rendered PDF HTML');
+assert.ok(html.includes('<figure class="diagram">') && html.includes('<svg '), 'rendered manual HTML must embed SVG diagrams');
 
 const pdfinfo = spawnSync('pdfinfo', [PDF_PATH], { encoding: 'utf8', timeout: 30000 });
 const pdffonts = spawnSync('pdffonts', [PDF_PATH], { encoding: 'utf8', timeout: 30000 });
