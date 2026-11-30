@@ -35,8 +35,9 @@ const {
   syncTemplateSkills,
   copySkillsDirFast,
   ensureAutoSetup,
+  writeAutoSetupMarkers,
   updateGeminiMd,
   moveUnusedSkills
 } = require('./runtime_lifecycle');
 
-export { hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, ensureCoreDirectories, purgePackageCaches, registerMcp, registerPermissions, unregisterPermissions, registerHooks, copyIfDifferent, copyRecursive, copyRecursiveIfDifferent, installCliRuntime, reconcileGlobalCommand, syncTemplateSkills, copySkillsDirFast, smokeTestKonohaFilesMcp, installFileTools, ensureAutoSetup, updateGeminiMd, moveUnusedSkills };
+export { hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, ensureCoreDirectories, purgePackageCaches, registerMcp, registerPermissions, unregisterPermissions, registerHooks, copyIfDifferent, copyRecursive, copyRecursiveIfDifferent, installCliRuntime, reconcileGlobalCommand, syncTemplateSkills, copySkillsDirFast, smokeTestKonohaFilesMcp, installFileTools, ensureAutoSetup, writeAutoSetupMarkers, updateGeminiMd, moveUnusedSkills };

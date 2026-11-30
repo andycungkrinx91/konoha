@@ -75,6 +75,7 @@ tests/snapshots/
 # Build artifacts
 dist/
 build/
+/bin/cli.js
 output/
 coverage/
 .nyc_output/

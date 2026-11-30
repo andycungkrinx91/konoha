@@ -411,6 +411,248 @@ function testAdvisorMonitorFallbackPath(): void {
   console.log('  ok   advisor_monitor fallback references compiled dist outputs cleanly');
 }
 
+function testAlreadyCurrentUpgradeShortCircuit(): void {
+  const { isAlreadyCurrentRegistryRelease } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js')) as {
+    isAlreadyCurrentRegistryRelease: (input: {
+      hasOverride: boolean;
+      forceReinstall: boolean;
+      latestKnown: boolean;
+      latestVer: string | null;
+      cleanTarget: string;
+      installedSource: string | null;
+      installedVersion: string | null;
+    }) => boolean;
+  };
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: false,
+      forceReinstall: false,
+      latestKnown: true,
+      latestVer: '2.2.25',
+      cleanTarget: '2.2.26',
+      installedSource: 'installed',
+      installedVersion: '2.2.26'
+    }),
+    true,
+    'pre-publish 2.2.26 with published latest 2.2.25 must skip redundant npm install'
+  );
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: false,
+      forceReinstall: false,
+      latestKnown: true,
+      latestVer: '2.2.26',
+      cleanTarget: '2.2.26',
+      installedSource: 'installed',
+      installedVersion: '2.2.26'
+    }),
+    true,
+    'matching published version 2.2.26 must skip redundant npm install unless forced'
+  );
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: false,
+      forceReinstall: true,
+      latestKnown: true,
+      latestVer: '2.2.26',
+      cleanTarget: '2.2.26',
+      installedSource: 'installed',
+      installedVersion: '2.2.26'
+    }),
+    false,
+    '--force must never skip package installation'
+  );
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: true,
+      forceReinstall: false,
+      latestKnown: true,
+      latestVer: '2.2.26',
+      cleanTarget: '2.2.26',
+      installedSource: 'installed',
+      installedVersion: '2.2.26'
+    }),
+    false,
+    'KONOHA_UPGRADE_TARGET tarball override must never skip package installation'
+  );
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: false,
+      forceReinstall: false,
+      latestKnown: false,
+      latestVer: null,
+      cleanTarget: '2.2.26',
+      installedSource: 'installed',
+      installedVersion: '2.2.26'
+    }),
+    false,
+    'failed/offline registry lookup must not falsely claim the package is up to date'
+  );
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: false,
+      forceReinstall: false,
+      latestKnown: true,
+      latestVer: '2.2.27',
+      cleanTarget: '2.2.27',
+      installedSource: 'installed',
+      installedVersion: '2.2.26'
+    }),
+    false,
+    'newer available release (2.2.27 > 2.2.26) must install the update'
+  );
+  assert.strictEqual(
+    isAlreadyCurrentRegistryRelease({
+      hasOverride: false,
+      forceReinstall: false,
+      latestKnown: true,
+      latestVer: '2.2.26',
+      cleanTarget: '2.2.26',
+      installedSource: 'unverified',
+      installedVersion: null
+    }),
+    false,
+    'unverified/missing global package must fail closed instead of skipping install'
+  );
+  const upgradeSrc = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.ts'), 'utf8');
+  assert.ok(
+    upgradeSrc.includes('isAlreadyCurrentRegistryRelease') && upgradeSrc.includes("args.includes('--force')"),
+    'upgrade.ts must wire isAlreadyCurrentRegistryRelease and --force detection'
+  );
+  console.log('  ok   already-current registry upgrade skips redundant install and fails closed on force/override/offline/stale');
+}
+
+function testDirectV25TransitionBridgeAndShimShadowing(): void {
+  const {
+    PACK_BRIDGE_MARKER,
+    buildV25BridgeScriptSource,
+    preparePackBridge,
+    cleanupPackBridge
+  } = require(path.join(ROOT, 'scripts', 'pack_v25_bridge.ts')) as {
+    PACK_BRIDGE_MARKER: string;
+    buildV25BridgeScriptSource: () => string;
+    preparePackBridge: (repoRoot: string) => string;
+    cleanupPackBridge: (repoRoot: string) => boolean;
+  };
+  const { updateExistingShim, buildShimContents, getCandidateShimDirs } = require(
+    path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_shims.js')
+  ) as typeof import('../bin/lib/runtime_shims.js');
+
+  const tmpRepo = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_v25_bridge_repo_'));
+  const mockHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_v25_bridge_home_'));
+  try {
+    const prepared = preparePackBridge(tmpRepo);
+    assert.ok(fs.existsSync(prepared) && fs.readFileSync(prepared, 'utf8').includes(PACK_BRIDGE_MARKER));
+    assert.strictEqual(cleanupPackBridge(tmpRepo), true);
+    assert.strictEqual(fs.existsSync(prepared), false);
+    fs.mkdirSync(path.dirname(prepared), { recursive: true });
+    fs.writeFileSync(prepared, '// custom user script\n', 'utf8');
+    assert.strictEqual(cleanupPackBridge(tmpRepo), false, 'cleanup must never delete non-bridge scripts');
+
+    const isolatedBridgeDir = path.join(tmpRepo, 'empty-pkg', 'bin');
+    fs.mkdirSync(isolatedBridgeDir, { recursive: true });
+    const orphanBridge = path.join(isolatedBridgeDir, 'cli.js');
+    fs.writeFileSync(orphanBridge, buildV25BridgeScriptSource(), 'utf8');
+    const failProbe = spawnSync(process.execPath, [orphanBridge, '--version'], {
+      cwd: tmpRepo,
+      encoding: 'utf8',
+      timeout: 15000,
+      env: {
+        HOME: path.join(tmpRepo, 'nohome'),
+        USERPROFILE: path.join(tmpRepo, 'nohome'),
+        PATH: path.dirname(process.execPath),
+        KONOHA_UPGRADE_SOURCE_ROOT: '',
+        KONOHA_PACK_BRIDGE_SOURCE_ROOT: '',
+        NPM_CONFIG_PREFIX: ''
+      }
+    });
+    assert.notStrictEqual(failProbe.status, 0, 'bridge without dist/bin/cli.js must fail closed');
+    assert.ok(failProbe.stderr.includes('Cannot locate Konoha dist/bin/cli.js'));
+
+    const runtimeDir = path.join(mockHome, '.konoha');
+    fs.mkdirSync(path.join(runtimeDir, 'bin', 'commands'), { recursive: true });
+    const homeBridge = path.join(runtimeDir, 'bin', 'cli.js');
+    fs.writeFileSync(homeBridge, buildV25BridgeScriptSource(), 'utf8');
+    fs.writeFileSync(path.join(runtimeDir, 'bin', 'commands', 'stale_v25_only.js'), '// stale\n');
+    const rootPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string };
+    fs.writeFileSync(path.join(runtimeDir, 'package.json'), JSON.stringify({ name: 'konoha-mcp', version: rootPkg.version }));
+
+    const piMcp = path.join(mockHome, '.pi', 'agent', 'mcp.json');
+    const opencodeCfg = path.join(mockHome, '.opencode', 'config.json');
+    fs.mkdirSync(path.dirname(piMcp), { recursive: true });
+    fs.mkdirSync(path.dirname(opencodeCfg), { recursive: true });
+    fs.writeFileSync(piMcp, JSON.stringify({ mcpServers: { konoha: { command: 'node', args: [`${runtimeDir}/src/index.js`] } } }));
+    fs.writeFileSync(opencodeCfg, JSON.stringify({ mcp: { konoha: { command: ['node', `${runtimeDir}/bin/cli.js`] } } }));
+
+    const { DatabaseSync } = require('node:sqlite') as { DatabaseSync: new (p: string) => { exec: (s: string) => void; prepare: (s: string) => { run: (...a: unknown[]) => void; get: (...a: unknown[]) => Record<string, unknown> }; close: () => void } };
+    const dbPath = path.join(runtimeDir, 'konoha.db');
+    const db = new DatabaseSync(dbPath);
+    db.exec(`PRAGMA foreign_keys=OFF; CREATE TABLE persona_memories (id TEXT PRIMARY KEY, agent_name TEXT NOT NULL, memory_type TEXT NOT NULL, title TEXT NOT NULL, content TEXT NOT NULL, tags TEXT, importance INTEGER DEFAULT 1, created_at TEXT NOT NULL, updated_at TEXT NOT NULL); PRAGMA user_version = 1;`);
+    db.prepare('INSERT INTO persona_memories (id, agent_name, memory_type, title, content, tags, importance, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run('upgtst25', 'anbu', 'fact', 'v25 Seed', 'survives', 'qa', 1, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+    db.close();
+
+    const verRes = spawnSync(process.execPath, [homeBridge, '--version'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 60000,
+      env: {
+        ...process.env,
+        HOME: mockHome,
+        USERPROFILE: mockHome,
+        KONOHA_DB_PATH: dbPath,
+        KONOHA_TEST_SANDBOX: '1',
+        KONOHA_SEMANTIC_SEARCH: '0',
+        KONOHA_SKIP_UV_INSTALL: '1',
+        KONOHA_SKIP_RTK_INSTALL: '1',
+        KONOHA_UPGRADE_SOURCE_ROOT: ROOT
+      }
+    });
+    assert.strictEqual(verRes.status, 0, `bridge transition failed:\n${verRes.stderr}\n${verRes.stdout}`);
+    assert.ok(verRes.stdout.includes(`Current Version:`), `stdout missing Current Version:\n${verRes.stdout}`);
+    assert.ok(!verRes.stdout.includes('Web UI application installed'), 'stdout must stay clean on --version');
+    assert.ok(fs.existsSync(path.join(runtimeDir, 'dist', 'bin', 'cli.js')), 'dist/bin/cli.js must be synced');
+    assert.ok(fs.existsSync(path.join(runtimeDir, 'packages', 'kernel', 'dist', 'index.js')), 'workspace mirrors must be synced');
+    assert.strictEqual(fs.existsSync(path.join(runtimeDir, 'bin', 'commands', 'stale_v25_only.js')), false, 'stale v25 files must be pruned');
+    assert.ok(fs.readFileSync(piMcp, 'utf8').includes('/.konoha/dist/src/'), 'Pi MCP config must migrate during transition');
+    assert.ok(fs.readFileSync(opencodeCfg, 'utf8').includes('/.konoha/dist/bin/cli.js'), 'OpenCode config must migrate during transition');
+    assert.ok(fs.existsSync(path.join(runtimeDir, '.autosetup-done')), '.autosetup-done must be written during transition');
+
+    const dbAfter = new DatabaseSync(dbPath);
+    const uv = dbAfter.prepare('PRAGMA user_version').get();
+    const row = dbAfter.prepare('SELECT id, project_hash, session_id FROM persona_memories WHERE id = ?').get('upgtst25');
+    dbAfter.close();
+    assert.strictEqual(uv.user_version, 11);
+    assert.strictEqual(row.id, 'upgtst25');
+
+    const localBin = path.join(mockHome, '.local', 'bin');
+    fs.mkdirSync(localBin, { recursive: true });
+    const shadowShim = path.join(localBin, process.platform === 'win32' ? 'konoha.cmd' : 'konoha');
+    if (process.platform === 'win32') {
+      fs.writeFileSync(shadowShim, `@echo off\r\n"${process.execPath}" "${path.join(runtimeDir, 'bin', 'cli.js')}" %*\r\n`);
+    } else {
+      fs.symlinkSync('/nonexistent/v25/bin/cli.js', shadowShim);
+    }
+    const prevPath = process.env.PATH;
+    try {
+      process.env.PATH = `${localBin}${path.delimiter}${prevPath || ''}`;
+      const candDirs = getCandidateShimDirs(process.platform === 'win32', mockHome);
+      assert.ok(candDirs.has(localBin), '~/.local/bin with dangling/shadow shim must be discovered');
+    } finally {
+      process.env.PATH = prevPath;
+    }
+    const distCli = path.join(runtimeDir, 'dist', 'bin', 'cli.js');
+    const pkgCli = path.join(ROOT, 'dist', 'bin', 'cli.js');
+    const report = { updated: [], created: [], ok: [], failed: [], sourceCli: distCli };
+    const contents = buildShimContents(distCli, pkgCli, process.execPath);
+    updateExistingShim(shadowShim, contents[path.basename(shadowShim)], { mode: 0o755, isWin: process.platform === 'win32', sourceCli: distCli }, report);
+    assert.ok(fs.readFileSync(shadowShim, 'utf8').includes(distCli.replace(/\\/g, '/')), 'shadow shim must be repaired to dist/bin/cli.js');
+  } finally {
+    fs.rmSync(tmpRepo, { recursive: true, force: true });
+    fs.rmSync(mockHome, { recursive: true, force: true });
+  }
+  console.log('  ok   v2.2.25 pack bridge transition, runtime/DB sync, and ~/.local/bin shim repair verified');
+}
+
 function main(): void {
   console.log('Running test_v2_2_26_upgrade_and_migration_remediation...');
   testPackageJsonIncludesLauncher();
@@ -419,6 +661,8 @@ function main(): void {
   testLegacyV1V2PersonaMemoriesMigration();
   testInitAutoSetupMarkerParity();
   testAdvisorMonitorFallbackPath();
+  testAlreadyCurrentUpgradeShortCircuit();
+  testDirectV25TransitionBridgeAndShimShadowing();
   console.log('\nAll test_v2_2_26_upgrade_and_migration_remediation checks passed!');
 }
 

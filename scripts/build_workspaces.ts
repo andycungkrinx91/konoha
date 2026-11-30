@@ -10,6 +10,7 @@
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
+const { cleanupPackBridge } = require('./pack_v25_bridge.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -99,6 +100,7 @@ function buildWorkspaces() {
 }
 
 function main() {
+  cleanupPackBridge(ROOT);
   linkWorkspacePackages();
   buildWorkspaces();
 }

@@ -16,17 +16,10 @@ const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime")
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
-const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, syncMigratedClientPaths, expandGlobalPackageRoots } = require("../lib/upgrade_verify");
+const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, assertForcedRuntimeSync, syncMigratedClientPaths, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
 import { messageOf } from '../lib/cli_types.js';
 
 
-/** Semver components the upgrade comparison works on. */
-interface Semver {
-  major: number;
-  minor: number;
-  patch: number;
-  prerelease: Array<string | number> | null;
-}
 /** The npm registry document the upgrade reads for candidate tags. */
 interface NpmRegistryDoc {
   version?: string;
@@ -49,55 +42,6 @@ interface UpgradeBar {
   startPulse: (label?: string) => void;
   finish: (s?: string) => void;
   fail: (reason?: string) => void;
-}
-
-function parseSemver(v: unknown): Semver {
-  if (!v) return { major: 0, minor: 0, patch: 0, prerelease: [] as string[] };
-  const clean = String(v).trim().replace(/^v/, '');
-  const [main, ...preParts] = clean.split('-');
-  const pre = preParts.length > 0 ? preParts.join('-') : null;
-  const [major = '0', minor = '0', patch = '0'] = main.split('.');
-  return {
-    major: parseInt(major, 10) || 0,
-    minor: parseInt(minor, 10) || 0,
-    patch: parseInt(patch, 10) || 0,
-    prerelease: pre ? pre.split('.').map(part => {
-      const num = parseInt(part, 10);
-      return isNaN(num) ? part : num;
-    }) : null
-  };
-}
-
-function semverCompare(v1: string, v2: string): number {
-  const p1 = parseSemver(v1);
-  const p2 = parseSemver(v2);
-
-  if (p1.major !== p2.major) return p1.major > p2.major ? 1 : -1;
-  if (p1.minor !== p2.minor) return p1.minor > p2.minor ? 1 : -1;
-  if (p1.patch !== p2.patch) return p1.patch > p2.patch ? 1 : -1;
-
-  if (!p1.prerelease && p2.prerelease) return 1;
-  if (p1.prerelease && !p2.prerelease) return -1;
-  if (!p1.prerelease && !p2.prerelease) return 0;
-
-  const pre1 = p1.prerelease as Array<string | number>;
-  const pre2 = p2.prerelease as Array<string | number>;
-  const len = Math.max(pre1.length, pre2.length);
-  for (let i = 0; i < len; i++) {
-    const id1 = pre1[i];
-    const id2 = pre2[i];
-    if (id1 === undefined) return -1;
-    if (id2 === undefined) return 1;
-    if (id1 === id2) continue;
-
-    const isNum1 = typeof id1 === 'number';
-    const isNum2 = typeof id2 === 'number';
-    if (isNum1 && isNum2) return id1 > id2 ? 1 : -1;
-    if (isNum1 && !isNum2) return -1;
-    if (!isNum1 && isNum2) return 1;
-    return String(id1).localeCompare(String(id2)) > 0 ? 1 : -1;
-  }
-  return 0;
 }
 
 async function fetchJsonUrl(url: string, userAgent = 'Konoha-CLI-Updater'): Promise<NpmRegistryDoc> {
@@ -499,10 +443,11 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
     // No resolvable package root means there is nothing to sync; skip the step
     // rather than run the install against an empty source.
     if (globalPkgRoot) {
-      await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
+      const syncResult = await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
         migrateClientPaths,
         logStep: (msg: string) => pbar.logStep(msg)
       });
+      assertForcedRuntimeSync(syncResult);
     }
     return;
   }
@@ -589,14 +534,20 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   }
 }
 
-async function resolveTargetVersion(localVer: string | null): Promise<{ targetVer: string | null; targetTag: string }> {
+async function resolveTargetVersion(
+  localVer: string | null
+): Promise<{ targetVer: string | null; targetTag: string; latestKnown: boolean; latestVer: string | null }> {
   let targetVer = localVer;
   let targetTag = `v${localVer}`;
+  let latestKnown = false;
+  let latestVer: string | null = null;
   try {
     const latest = await getLatestVersion({ bypassCache: true });
     if (latest) {
       const cleanLatest = latest.replace(/^v/, '');
       const cleanLocal = String(localVer).replace(/^v/, '');
+      latestKnown = true;
+      latestVer = cleanLatest;
       if (semverCompare(cleanLatest, cleanLocal) >= 0) {
         targetVer = cleanLatest;
         targetTag = latest.startsWith('v') ? latest : `v${latest}`;
@@ -605,7 +556,7 @@ async function resolveTargetVersion(localVer: string | null): Promise<{ targetVe
   } catch (err) {
     warn(`Latest version lookup failed (${messageOf(err)}); using local version ${targetTag}`);
   }
-  return { targetVer, targetTag };
+  return { targetVer, targetTag, latestKnown, latestVer };
 }
 
 async function cmdUpgrade(args: string[] = []): Promise<void> {
@@ -649,10 +600,32 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   purgePackageCaches({ silent: true });
 
   const localVer = getCliVersion();
+  const forceReinstall = Boolean(args && (args.includes('--force') || args.includes('-f')));
   const override = resolveUpgradeTargetOverride();
-  const { targetVer, targetTag } = override || await resolveTargetVersion(localVer);
+  const resolved = override ? null : await resolveTargetVersion(localVer);
+  const targetVer = (override ? override.targetVer : resolved!.targetVer) || '';
+  const targetTag = override ? override.targetTag : resolved!.targetTag;
   const cleanTarget = targetVer.replace(/^v/, '');
   const pkgTarget = override ? override.tarballPath : `konoha-mcp@${cleanTarget}`;
+
+  const existingPkgRoot = (!override && !forceReinstall && resolved?.latestKnown)
+    ? locateGlobalPackageRoot(isWin, cleanTarget)
+    : null;
+  const existingInstalled = existingPkgRoot ? readInstalledVersion(existingPkgRoot) : null;
+  if (isAlreadyCurrentRegistryRelease({
+    hasOverride: Boolean(override),
+    forceReinstall,
+    latestKnown: Boolean(resolved?.latestKnown),
+    latestVer: resolved ? resolved.latestVer : null,
+    cleanTarget,
+    installedSource: existingInstalled ? existingInstalled.source : null,
+    installedVersion: existingInstalled ? existingInstalled.version : null
+  })) {
+    pbar.update(1, `${C.cyan}[Stage 2/7]${C.reset} Konoha v${cleanTarget} is already up to date (published: v${resolved!.latestVer}); skipping redundant download...`);
+    pbar.logStep(`Already running Konoha v${cleanTarget} (latest published: v${resolved!.latestVer}); verifying runtime and client configurations`);
+    await runPostUpgradeInit(pbar, targetTag, choices, isWin);
+    return;
+  }
 
   const pmCandidates = buildPackageManagerCandidates(pkgTarget, isWin);
   pbar.logStep(`Target: ${C.green}${pkgTarget}${C.reset} | Package Manager: ${C.bold}${pmCandidates[0].name}${C.reset}`);

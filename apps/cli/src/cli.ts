@@ -306,6 +306,22 @@ async function main(argv: readonly string[] = process.argv.slice(2)): Promise<vo
 
   // Run background auto-setup exclusively during explicit doctor checks.
   const wantsHelp = args.some((a) => a === 'help' || a === '--help' || a === '-h');
+  if (command !== 'help' && command !== '--help' && command !== '-h' && !wantsHelp) {
+    const upgradeVerify = loadOptionalHostBinModule<{
+      ensureLegacyUpgradeRuntimeTransition?: (opts?: {
+        command?: string;
+        args?: readonly string[];
+        quietStdout?: boolean;
+      }) => Promise<unknown>;
+    }>('lib/upgrade_verify');
+    if (upgradeVerify && typeof upgradeVerify.ensureLegacyUpgradeRuntimeTransition === 'function') {
+      await upgradeVerify.ensureLegacyUpgradeRuntimeTransition({
+        command,
+        args,
+        quietStdout: command === 'version' || command === '--version' || command === '-v'
+      });
+    }
+  }
   if (command === 'doctor' && !wantsHelp) {
     try {
       await ensureAutoSetup();

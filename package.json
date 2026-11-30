@@ -35,6 +35,7 @@
     "konoha": "dist/bin/cli.js"
   },
   "files": [
+    "bin/cli.js",
     "dist/bin/**/*.js",
     "dist/src/**/*.js",
     "dist/src/**/*.d.ts",
@@ -112,7 +113,8 @@
     "build": "node dist/bin/cli.js ui build",
     "build:ts": "node scripts/build_workspaces.ts && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json",
     "pretest": "npm run build:ts",
-    "prepack": "npm run build:ts",
+    "prepack": "npm run build:ts && node scripts/pack_v25_bridge.ts prepare",
+    "postpack": "node scripts/pack_v25_bridge.ts cleanup",
     "lint": "node scripts/rtk_exec.ts node scripts/lint.ts",
     "typecheck": "node scripts/rtk_exec.ts node ./node_modules/typescript/bin/tsc --noEmit && node scripts/rtk_exec.ts node ./node_modules/typescript/bin/tsc -p tsconfig.scripts.json --noEmit && node scripts/rtk_exec.ts node ./node_modules/typescript/bin/tsc -p tsconfig.tests.json --noEmit",
     "check:layers": "node scripts/rtk_exec.ts node scripts/check_layers.ts --enforce",

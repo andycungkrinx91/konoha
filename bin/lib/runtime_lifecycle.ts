@@ -128,12 +128,16 @@ function verifySkillDatabaseContract(python = null, requiredSkill = 'genin-skill
 
 function syncTemplateSkills(options = {}) {
   try {
-    const { syncAllGlobalClientSkills } = require('../../src/global_skill_sync');
-    const res = syncAllGlobalClientSkills(options);
-    return (res.installed || 0) + (res.patched || 0);
+    return syncTemplateSkillsOrThrow(options);
   } catch (_) {
     return 0;
   }
+}
+
+function syncTemplateSkillsOrThrow(options = {}) {
+  const { syncAllGlobalClientSkills } = require('../../src/global_skill_sync');
+  const res = syncAllGlobalClientSkills(options);
+  return (res.installed || 0) + (res.patched || 0);
 }
 
 interface FingerprintState {
@@ -363,10 +367,17 @@ async function ensureAutoSetup(force = false) {
     await bootstrapSkillsMigration(pkgSkillsDir);
   }
 
+  writeAutoSetupMarkers(cliVer);
+}
+
+function writeAutoSetupMarkers(cliVer: string = getCliVersion()): void {
+  const autoSetupStatePath = path.join(SKILLS_DB_DIR, '.auto_setup_state.json');
+  const agentsYamlPath = path.join(HOME, '.agents', 'agents.yaml');
   try {
+    ensureDir(SKILLS_DB_DIR);
     let agentsMtime = 0;
     try { agentsMtime = fs.statSync(agentsYamlPath).mtimeMs; } catch { /* best-effort */ }
-    fs.writeFileSync(AUTO_SETUP_STATE_PATH, JSON.stringify({ version: cliVer, agentsMtime, timestamp: Date.now() }), 'utf8');
+    fs.writeFileSync(autoSetupStatePath, JSON.stringify({ version: cliVer, agentsMtime, timestamp: Date.now() }), 'utf8');
     const doneMarker = path.join(SKILLS_DB_DIR, '.autosetup-done');
     if (!fileExists(doneMarker)) fs.writeFileSync(doneMarker, `${Date.now()}\n`);
   } catch (err) {
@@ -462,4 +473,4 @@ function moveUnusedSkills(_skillsDirs: string[], _agents: Array<{ skills?: strin
   // from global or project-level skill directories. External skills are indexed in-place.
 }
 
-export { checkPython, checkAutoSetupNeeded, hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, syncTemplateSkills, copySkillsDirFast, ensureAutoSetup, updateGeminiMd, moveUnusedSkills };
+export { checkPython, checkAutoSetupNeeded, hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, syncTemplateSkills, syncTemplateSkillsOrThrow, copySkillsDirFast, ensureAutoSetup, writeAutoSetupMarkers, updateGeminiMd, moveUnusedSkills };

@@ -30,7 +30,7 @@ function resolveEffectiveSourceRoot(options: InstallStageOptions = {}): string {
 }
 
 /** Options accepted by the install stages. */
-interface InstallStageOptions { sourceRoot?: string; repoRoot?: string; nodeModulesPath?: string; destDir?: string; [key: string]: unknown }
+interface InstallStageOptions { sourceRoot?: string; repoRoot?: string; nodeModulesPath?: string; destDir?: string; throwOnError?: boolean; [key: string]: unknown }
 
 function readPackageVersionSafe(pkgJsonPath: string): string {
   try {
@@ -613,6 +613,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     ensureRuntimeDependencies(sourceRoot);
     return cliDest;
   } catch (err) {
+    if (options.throwOnError) throw err;
     require('../../src/swallowed_error').swallow(err, 'runtime_install:installCliRuntime');
     return path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
   }

@@ -160,8 +160,14 @@ function resolveUpgradeTargetOverride() {
 async function runForcedRuntimeSync(
   globalPkgRoot: string,
   purgePackageCaches?: (opts?: { silent?: boolean }) => void,
-  options: { migrateClientPaths?: boolean; logStep?: (msg: string) => void } = {}
+  options: {
+    migrateClientPaths?: boolean;
+    skipEmbeddings?: boolean;
+    logStep?: (msg: string) => void;
+    logSink?: (line: string) => void;
+  } = {}
 ): Promise<{ ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] }> {
+  const failures: string[] = [];
   if (typeof purgePackageCaches === 'function') {
     purgePackageCaches({ silent: true });
   }
@@ -171,38 +177,77 @@ async function runForcedRuntimeSync(
   installFileTools(true);
   try {
     const { installCliRuntime } = require('./runtime');
-    installCliRuntime({ sourceRoot: globalPkgRoot });
-  } catch (err) { swallow(err, 'upgrade_verify.installCliRuntime'); }
+    installCliRuntime({ sourceRoot: globalPkgRoot, throwOnError: true });
+  } catch (err) {
+    const reason = messageOf(err);
+    swallow(err, 'upgrade_verify.installCliRuntime');
+    failures.push(`CLI runtime sync failed: ${reason}`);
+  }
 
   let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] } = { ok: false };
   try {
-    const result = await require('../../src/migrate').runMigration({ requireSkill: ['genin-skill'] });
+    const migrateMod = require('../../src/migrate');
+    const result = (!options.skipEmbeddings && typeof options.logSink !== 'function')
+      ? await migrateMod.runMigration({ requireSkill: ['genin-skill'] })
+      : await migrateMod.runMigration({
+          requireSkill: ['genin-skill'],
+          ...(options.skipEmbeddings ? { skipEmbeddings: true } : {}),
+          ...(typeof options.logSink === 'function' ? { logSink: options.logSink } : {})
+        });
     migrationResult = {
       ok: Boolean(result && result.ok !== false),
       missingRequired: result ? result.missingRequired : undefined
     };
+    if (!migrationResult.ok) failures.push('SQLite migration reported failure');
+    if (Array.isArray(result?.missingRequired) && result.missingRequired.length > 0) {
+      failures.push(`Required migrated files are missing: ${result.missingRequired.join(', ')}`);
+    }
   } catch (err) {
     migrationResult = { ok: false, reason: messageOf(err) };
+    failures.push(`SQLite migration failed: ${migrationResult.reason}`);
   }
 
   try {
-    require('./runtime_lifecycle').syncTemplateSkills();
-  } catch (err) { swallow(err, 'upgrade_verify.syncTemplateSkills'); }
+    require('./runtime_lifecycle').syncTemplateSkillsOrThrow();
+  } catch (err) {
+    const reason = messageOf(err);
+    swallow(err, 'upgrade_verify.syncTemplateSkills');
+    failures.push(`Template skill sync failed: ${reason}`);
+  }
   try {
     const cmdModPath = globalPkgRoot && fileExists(path.join(globalPkgRoot, 'src', 'client_commands.js'))
       ? path.join(globalPkgRoot, 'src', 'client_commands')
       : '../../src/client_commands';
     const cmdMod = require(cmdModPath) as { deployKonohaCommands?: () => unknown };
     if (typeof cmdMod.deployKonohaCommands === 'function') cmdMod.deployKonohaCommands();
-  } catch (err) { swallow(err, 'upgrade_verify.deployKonohaCommands'); }
+  } catch (err) {
+    const reason = messageOf(err);
+    swallow(err, 'upgrade_verify.deployKonohaCommands');
+    failures.push(`Konoha command deployment failed: ${reason}`);
+  }
   if (options.migrateClientPaths !== false) {
     try {
       const pathMigration = syncMigratedClientPaths(options.logStep);
       migrationResult.migratedConfigs = pathMigration.migrated;
       migrationResult.migrationErrors = pathMigration.errors;
-    } catch (err) { swallow(err, 'upgrade_verify.migrateLegacyClientConfigPaths'); }
+      failures.push(...pathMigration.errors.map((item) => `Client config path migration failed: ${item}`));
+    } catch (err) {
+      const reason = messageOf(err);
+      swallow(err, 'upgrade_verify.migrateLegacyClientConfigPaths');
+      failures.push(`Client config path migration failed: ${reason}`);
+    }
   }
-  return migrationResult;
+  return {
+    ...migrationResult,
+    ok: migrationResult.ok && failures.length === 0,
+    reason: failures.length > 0 ? failures.join('; ') : migrationResult.reason
+  };
+}
+
+function assertForcedRuntimeSync(result: { ok: boolean; reason?: string }): void {
+  if (!result.ok) {
+    throw new Error(`Forced runtime sync failed: ${result.reason || 'one or more required steps failed'}`);
+  }
 }
 
 /**
@@ -288,6 +333,188 @@ function pruneStaleDistArtifacts(srcDist: string, destDist: string): void {
   }
 }
 
+interface Semver {
+  major: number;
+  minor: number;
+  patch: number;
+  prerelease: Array<string | number> | null;
+}
+
+function parseSemver(v: unknown): Semver {
+  if (!v) return { major: 0, minor: 0, patch: 0, prerelease: [] as string[] };
+  const clean = String(v).trim().replace(/^v/, '');
+  const [main, ...preParts] = clean.split('-');
+  const pre = preParts.length > 0 ? preParts.join('-') : null;
+  const [major = '0', minor = '0', patch = '0'] = main.split('.');
+  return {
+    major: parseInt(major, 10) || 0,
+    minor: parseInt(minor, 10) || 0,
+    patch: parseInt(patch, 10) || 0,
+    prerelease: pre ? pre.split('.').map((part) => {
+      const num = parseInt(part, 10);
+      return isNaN(num) ? part : num;
+    }) : null
+  };
+}
+
+function semverCompare(v1: string, v2: string): number {
+  const p1 = parseSemver(v1);
+  const p2 = parseSemver(v2);
+
+  if (p1.major !== p2.major) return p1.major > p2.major ? 1 : -1;
+  if (p1.minor !== p2.minor) return p1.minor > p2.minor ? 1 : -1;
+  if (p1.patch !== p2.patch) return p1.patch > p2.patch ? 1 : -1;
+
+  if (!p1.prerelease && p2.prerelease) return 1;
+  if (p1.prerelease && !p2.prerelease) return -1;
+  if (!p1.prerelease && !p2.prerelease) return 0;
+
+  const pre1 = p1.prerelease as Array<string | number>;
+  const pre2 = p2.prerelease as Array<string | number>;
+  const len = Math.max(pre1.length, pre2.length);
+  for (let i = 0; i < len; i++) {
+    const id1 = pre1[i];
+    const id2 = pre2[i];
+    if (id1 === undefined) return -1;
+    if (id2 === undefined) return 1;
+    if (id1 === id2) continue;
+
+    const isNum1 = typeof id1 === 'number';
+    const isNum2 = typeof id2 === 'number';
+    if (isNum1 && isNum2) return id1 > id2 ? 1 : -1;
+    if (isNum1 && !isNum2) return -1;
+    if (!isNum1 && isNum2) return 1;
+    return String(id1).localeCompare(String(id2)) > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+/**
+ * Skip package-manager reinstallation only when registry/release lookup verified
+ * no newer version exists and the matching global package is already installed
+ * on disk (never skipped for local tarball overrides, `--force`, or offline runs).
+ */
+function isAlreadyCurrentRegistryRelease(input: {
+  hasOverride: boolean;
+  forceReinstall: boolean;
+  latestKnown: boolean;
+  latestVer: string | null;
+  cleanTarget: string;
+  installedSource: string | null;
+  installedVersion: string | null;
+}): boolean {
+  if (input.hasOverride || input.forceReinstall) return false;
+  if (!input.latestKnown || !input.latestVer || !input.cleanTarget) return false;
+  if (input.installedSource !== 'installed' || input.installedVersion !== input.cleanTarget) return false;
+  return semverCompare(input.latestVer, input.cleanTarget) <= 0;
+}
+
+function readPackageVersionStrict(pkgPath: string): string | null {
+  if (!fileExists(pkgPath)) return null;
+  try {
+    const parsed = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as { version?: unknown };
+    return typeof parsed.version === 'string' ? parsed.version.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function resolveTransitionSourceRoot(): string | null {
+  const { DIST_BIN_DIR, PROJECT_ROOT } = require('./paths') as { DIST_BIN_DIR?: string; PROJECT_ROOT?: string };
+  const candidates = [
+    process.env.KONOHA_UPGRADE_SOURCE_ROOT,
+    process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT,
+    DIST_BIN_DIR ? path.resolve(DIST_BIN_DIR, '..', '..') : '',
+    PROJECT_ROOT || ''
+  ].filter(Boolean) as string[];
+  for (const cand of candidates) {
+    const resolved = path.resolve(cand);
+    if (fileExists(path.join(resolved, 'dist', 'bin', 'cli.js')) && fileExists(path.join(resolved, 'package.json'))) {
+      return resolved;
+    }
+  }
+  return null;
+}
+
+const SKIP_TRANSITION_COMMANDS = new Set(['help', '--help', '-h', 'uninstall', 'clean', 'init', 'reinstall']);
+
+function shouldRunLegacyUpgradeTransition(command?: string, wantsHelp = false): boolean {
+  if (wantsHelp || (command && SKIP_TRANSITION_COMMANDS.has(command))) return false;
+  const { SKILLS_DB_DIR, DB_PATH } = require('./paths') as { SKILLS_DB_DIR: string; DB_PATH: string };
+  if (!fileExists(SKILLS_DB_DIR) || fileExists(path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js'))) return false;
+  const runtimePresent = fileExists(path.join(SKILLS_DB_DIR, 'package.json'))
+    || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
+    || fileExists(DB_PATH);
+  if (!runtimePresent) return false;
+  if (process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT) return true;
+  if (!command || command === 'version' || command === '--version' || command === '-v') return false;
+  const mirrorVer = readPackageVersionStrict(path.join(SKILLS_DB_DIR, 'package.json'));
+  const runningVer = readPackageVersionStrict(path.join(resolveTransitionSourceRoot() || '', 'package.json'));
+  return Boolean(mirrorVer && runningVer && semverCompare(mirrorVer, runningVer) <= 0);
+}
+
+async function runWithQuietStdout<T>(quiet: boolean, fn: () => Promise<T>): Promise<T> {
+  if (!quiet) return fn();
+  const origWrite = process.stdout.write.bind(process.stdout);
+  (process.stdout as { write: typeof process.stdout.write }).write = ((chunk: unknown, ...rest: unknown[]) => {
+    const enc = typeof rest[0] === 'string' ? rest[0] as BufferEncoding : undefined;
+    const cb = typeof rest[rest.length - 1] === 'function' ? rest[rest.length - 1] as () => void : undefined;
+    if (typeof chunk === 'string' || Buffer.isBuffer(chunk)) {
+      if (enc) process.stderr.write(chunk, enc, cb);
+      else process.stderr.write(chunk, cb);
+      return true;
+    }
+    return true;
+  }) as typeof process.stdout.write;
+  try {
+    return await fn();
+  } finally {
+    process.stdout.write = origWrite;
+  }
+}
+
+/**
+ * Complete the v2.2.25 -> v2.2.26 migration when an older v2.2.25 upgrader
+ * replaced global node_modules without syncing dist/, workspace mirrors,
+ * migrated client configs, or ~/.local/bin global shims.
+ */
+async function ensureLegacyUpgradeRuntimeTransition(options: {
+  command?: string;
+  args?: readonly string[];
+  quietStdout?: boolean;
+} = {}): Promise<{ transitioned: boolean; sourceRoot?: string }> {
+  const args = options.args || [];
+  const wantsHelp = args.some((a) => a === 'help' || a === '--help' || a === '-h');
+  if (!shouldRunLegacyUpgradeTransition(options.command, wantsHelp)) {
+    return { transitioned: false };
+  }
+  const sourceRoot = resolveTransitionSourceRoot();
+  if (!sourceRoot) {
+    throw new Error('Legacy Konoha runtime detected without a resolvable compiled v2.2.26 package root.');
+  }
+  const runtime = require('./runtime') as {
+    purgePackageCaches?: (opts?: { silent?: boolean }) => void;
+    reconcileGlobalCommand: () => { failed?: Array<{ path: string; error: string }> };
+    writeAutoSetupMarkers: (ver?: string) => void;
+  };
+  await runWithQuietStdout(Boolean(options.quietStdout), async () => {
+    const syncResult = await runForcedRuntimeSync(sourceRoot, runtime.purgePackageCaches, {
+      migrateClientPaths: true,
+      skipEmbeddings: Boolean(options.quietStdout),
+      logSink: options.quietStdout ? () => {} : undefined
+    });
+    assertForcedRuntimeSync(syncResult);
+    const shimReport = runtime.reconcileGlobalCommand();
+    if (Array.isArray(shimReport?.failed) && shimReport.failed.length > 0) {
+      const detail = shimReport.failed.map((f) => `${f.path}: ${f.error}`).join('; ');
+      throw new Error(`Global shim repair failed during transition: ${detail}`);
+    }
+    const ver = readPackageVersionStrict(path.join(sourceRoot, 'package.json'));
+    if (ver && typeof runtime.writeAutoSetupMarkers === 'function') runtime.writeAutoSetupMarkers(ver);
+  });
+  return { transitioned: true, sourceRoot };
+}
+
 export {
   resolvePathKonoha,
   readPathKonohaVersion,
@@ -296,7 +523,13 @@ export {
   resolveUpgradeTargetOverride,
   syncMigratedClientPaths,
   runForcedRuntimeSync,
+  assertForcedRuntimeSync,
   expandGlobalPackageRoots,
   pruneRemovedMirrorFiles,
-  pruneStaleDistArtifacts
+  pruneStaleDistArtifacts,
+  parseSemver,
+  semverCompare,
+  isAlreadyCurrentRegistryRelease,
+  resolveTransitionSourceRoot,
+  ensureLegacyUpgradeRuntimeTransition
 };

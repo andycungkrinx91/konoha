@@ -59,18 +59,51 @@ function testUpgradeForcedSyncAndPmFlags() {
   );
   assert.ok(
     upgradeSrc.includes("await cmdInit(['--yes', '--force'],") &&
-    upgradeSrc.includes('await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches);'),
+    upgradeSrc.includes('const syncResult = await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {') &&
+    upgradeSrc.includes('assertForcedRuntimeSync(syncResult);'),
     'runInitOrSyncStep must force full init or runForcedRuntimeSync()'
   );
   assert.ok(
     verifySrc.includes('purgePackageCaches({ silent: true })') &&
     verifySrc.includes('cleanKonohaRuntimeDir({ silent: true, vacuumDatabase: true })') &&
     verifySrc.includes('installFileTools(true)') &&
-    verifySrc.includes("installCliRuntime({ sourceRoot: globalPkgRoot })") &&
+    verifySrc.includes("installCliRuntime({ sourceRoot: globalPkgRoot, throwOnError: true })") &&
     verifySrc.includes("runMigration({ requireSkill: ['genin-skill'] })") &&
-    verifySrc.includes('syncTemplateSkills()'),
+    verifySrc.includes('syncTemplateSkillsOrThrow()'),
     'runForcedRuntimeSync() in upgrade_verify.ts must execute cache purge, runtime clean, file-tools install, CLI sync, DB migration, and template skill sync'
   );
+}
+
+function testUpgradeFailsClosedWhenRuntimeSyncFails() {
+  const { assertForcedRuntimeSync } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js'));
+  assert.throws(
+    () => assertForcedRuntimeSync({ ok: false, reason: 'SQLite migration failed: injected failure' }),
+    /Forced runtime sync failed: SQLite migration failed: injected failure/,
+    'a failed runtime/database migration must stop the upgrade before its success banner'
+  );
+  assert.doesNotThrow(
+    () => assertForcedRuntimeSync({ ok: true }),
+    'a successful runtime sync must continue'
+  );
+
+  const Module = require('node:module') as {
+    _load: (request: string, parent: unknown, isMain: boolean) => unknown;
+  };
+  const originalLoad = Module._load;
+  try {
+    Module._load = function patchedLoad(request, parent, isMain) {
+      if (request === '../../src/global_skill_sync') throw new Error('injected skill sync failure');
+      return originalLoad(request, parent, isMain);
+    };
+    const lifecycle = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js'));
+    assert.throws(
+      () => lifecycle.syncTemplateSkillsOrThrow(),
+      /injected skill sync failure/,
+      'upgrade strict skill sync must propagate failures instead of converting them to zero changes'
+    );
+  } finally {
+    Module._load = originalLoad;
+  }
 }
 
 function testRuntimeLifecycleForcedRefresh() {
@@ -113,6 +146,7 @@ function testDynamicVersionWithoutLegacyFallbacks() {
 
 testInitForcedNoLegacyInstall();
 testUpgradeForcedSyncAndPmFlags();
+testUpgradeFailsClosedWhenRuntimeSyncFails();
 testRuntimeLifecycleForcedRefresh();
 testDynamicVersionWithoutLegacyFallbacks();
-console.log('[PASS] test_forced_no_legacy_upgrade (4 checks passed)');
+console.log('[PASS] test_forced_no_legacy_upgrade (5 checks passed)');

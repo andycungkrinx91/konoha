@@ -49,9 +49,15 @@ export function getCandidateShimDirs(isWin: boolean, homeDir: string): Set<strin
   for (const dir of (process.env.PATH || '').split(path.delimiter)) {
     if (!dir) continue;
     try {
-      if (fs.existsSync(path.join(dir, isWin ? 'konoha.cmd' : 'konoha'))) candidateDirs.add(dir);
+      const shimFile = path.join(dir, isWin ? 'konoha.cmd' : 'konoha');
+      if (fs.existsSync(shimFile)) {
+        candidateDirs.add(dir);
+      } else {
+        fs.lstatSync(shimFile);
+        candidateDirs.add(dir);
+      }
     } catch (err) {
-      swallow(err, 'runtime_shims#pathProbe');
+      if ((err as { code?: unknown } | null)?.code !== 'ENOENT') swallow(err, 'runtime_shims#pathProbe');
     }
   }
   return candidateDirs;
@@ -81,7 +87,7 @@ function _chmodExecutableIfPosix(shimPath: string, isWin?: boolean): void {
 /** Create or refresh one shim file when missing, dangling, or out of date. */
 export function updateExistingShim(shimPath: string, content: string, ctx: ShimContext, report: ShimReport): void {
   const { mode, isWin, sourceCli } = ctx;
-  let st = null;
+  let st: { isSymbolicLink: () => boolean } | null = null;
   try {
     st = fs.lstatSync(shimPath);
   } catch (err) {
