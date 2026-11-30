@@ -72,10 +72,19 @@ function testUpgradeForcedSyncAndPmFlags() {
     verifySrc.includes('syncTemplateSkillsOrThrow()'),
     'runForcedRuntimeSync() in upgrade_verify.ts must execute cache purge, runtime clean, file-tools install, CLI sync, DB migration, and template skill sync'
   );
+  assert.ok(
+    verifySrc.includes("path.join(globalPkgRoot, 'dist', 'src', 'client_commands.js')") &&
+    !verifySrc.includes("path.join(globalPkgRoot, 'src', 'client_commands.js')"),
+    'upgrade command deployment must load the newly installed dist/src module'
+  );
+  assert.ok(
+    upgradeSrc.includes('assertClientPathMigration(syncMigratedClientPaths('),
+    'config-injecting upgrades must fail when client-path migration returns errors'
+  );
 }
 
 function testUpgradeFailsClosedWhenRuntimeSyncFails() {
-  const { assertForcedRuntimeSync } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js'));
+  const { assertForcedRuntimeSync, assertClientPathMigration } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js'));
   assert.throws(
     () => assertForcedRuntimeSync({ ok: false, reason: 'SQLite migration failed: injected failure' }),
     /Forced runtime sync failed: SQLite migration failed: injected failure/,
@@ -85,6 +94,11 @@ function testUpgradeFailsClosedWhenRuntimeSyncFails() {
     () => assertForcedRuntimeSync({ ok: true }),
     'a successful runtime sync must continue'
   );
+  assert.throws(
+    () => assertClientPathMigration({ errors: ['injected client config failure'] }),
+    /Client config path migration failed: injected client config failure/
+  );
+  assert.doesNotThrow(() => assertClientPathMigration({ errors: [] }));
 
   const Module = require('node:module') as {
     _load: (request: string, parent: unknown, isMain: boolean) => unknown;
@@ -104,6 +118,42 @@ function testUpgradeFailsClosedWhenRuntimeSyncFails() {
   } finally {
     Module._load = originalLoad;
   }
+}
+
+function testRunForcedRuntimeSyncAggregatesInstallError() {
+  const verifyPath = path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js');
+  const childScript = `
+    const assert = require('node:assert/strict');
+    const Module = require('node:module');
+    const verifyPath = ${JSON.stringify(verifyPath)};
+    const originalLoad = Module._load;
+    Module._load = function (request, parent, isMain) {
+      if (parent && parent.filename === verifyPath) {
+        if (request === '../../src/deploy_utils') return { cleanKonohaRuntimeDir() {} };
+        if (request === '../../src/deploy_installer') return { installFileTools() {} };
+        if (request === './runtime') return { installCliRuntime() { throw new Error('injected runtime mirror failure'); } };
+        if (request === '../../src/migrate') return { runMigration: async () => ({ ok: true, missingRequired: [] }) };
+        if (request === './runtime_lifecycle') return { syncTemplateSkillsOrThrow() {} };
+        if (request === '../../src/client_commands') return { deployKonohaCommands() {} };
+      }
+      return originalLoad.call(this, request, parent, isMain);
+    };
+    (async () => {
+      const { runForcedRuntimeSync } = require(verifyPath);
+      const result = await runForcedRuntimeSync('/isolated/package', undefined, { migrateClientPaths: false });
+      assert.equal(result.ok, false);
+      assert.match(result.reason, /CLI runtime sync failed: injected runtime mirror failure/);
+      process.stdout.write(JSON.stringify(result));
+    })().catch((err) => { console.error(err); process.exitCode = 1; });
+  `;
+  const result = require('node:child_process').spawnSync(process.execPath, ['-e', childScript], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 30000,
+    env: { ...process.env, KONOHA_SEMANTIC_SEARCH: '0' }
+  });
+  assert.equal(result.status, 0, `runForcedRuntimeSync aggregation failed:\n${result.stderr}\n${result.stdout}`);
+  assert.match(result.stdout, /CLI runtime sync failed: injected runtime mirror failure/);
 }
 
 function testRuntimeLifecycleForcedRefresh() {
@@ -147,6 +197,7 @@ function testDynamicVersionWithoutLegacyFallbacks() {
 testInitForcedNoLegacyInstall();
 testUpgradeForcedSyncAndPmFlags();
 testUpgradeFailsClosedWhenRuntimeSyncFails();
+testRunForcedRuntimeSyncAggregatesInstallError();
 testRuntimeLifecycleForcedRefresh();
 testDynamicVersionWithoutLegacyFallbacks();
-console.log('[PASS] test_forced_no_legacy_upgrade (5 checks passed)');
+console.log('[PASS] test_forced_no_legacy_upgrade (6 checks passed)');

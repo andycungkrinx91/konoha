@@ -16,7 +16,7 @@ const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime")
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
-const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, assertForcedRuntimeSync, syncMigratedClientPaths, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
+const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, assertForcedRuntimeSync, syncMigratedClientPaths, assertClientPathMigration, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
 import { messageOf } from '../lib/cli_types.js';
 
 
@@ -458,7 +458,7 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
     },
     onStepComplete: (stepTitle: string) => pbar.logStep(stepTitle)
   });
-  if (migrateClientPaths) syncMigratedClientPaths((msg: string) => pbar.logStep(msg));
+  if (migrateClientPaths) assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg)));
 }
 
 async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean } = {}, isWin = process.platform === 'win32'): Promise<void> {
@@ -470,7 +470,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
     await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths);
-    if (!globalPkgRoot && migrateClientPaths) syncMigratedClientPaths((msg: string) => pbar.logStep(msg));
+    if (!globalPkgRoot && migrateClientPaths) assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg)));
     deployOptionalRtkAndRepairShims(pbar, rtk, globalPkgRoot, { aislop, injectConfigs });
     pbar.logStep(`Web UI bundle is ready; run "konoha ui start" to serve it on port ${UI_PORT}`);
 

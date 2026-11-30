@@ -34,6 +34,12 @@ function syncMigratedClientPaths(logFn?: (msg: string) => void): { migrated: str
   return result;
 }
 
+function assertClientPathMigration(result: { errors: string[] }): void {
+  if (result.errors.length > 0) {
+    throw new Error(`Client config path migration failed: ${result.errors.join('; ')}`);
+  }
+}
+
 /** First `konoha` a fresh shell resolves, or null. */
 function resolvePathKonoha(isWin = process.platform === 'win32') {
   const name = isWin ? 'konoha.cmd' : 'konoha';
@@ -215,8 +221,8 @@ async function runForcedRuntimeSync(
     failures.push(`Template skill sync failed: ${reason}`);
   }
   try {
-    const cmdModPath = globalPkgRoot && fileExists(path.join(globalPkgRoot, 'src', 'client_commands.js'))
-      ? path.join(globalPkgRoot, 'src', 'client_commands')
+    const cmdModPath = globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'src', 'client_commands.js'))
+      ? path.join(globalPkgRoot, 'dist', 'src', 'client_commands')
       : '../../src/client_commands';
     const cmdMod = require(cmdModPath) as { deployKonohaCommands?: () => unknown };
     if (typeof cmdMod.deployKonohaCommands === 'function') cmdMod.deployKonohaCommands();
@@ -522,6 +528,7 @@ export {
   assertPathVersionMatches,
   resolveUpgradeTargetOverride,
   syncMigratedClientPaths,
+  assertClientPathMigration,
   runForcedRuntimeSync,
   assertForcedRuntimeSync,
   expandGlobalPackageRoots,
