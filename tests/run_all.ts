@@ -46,12 +46,19 @@ const shardValue = shardArg ? shardArg.split('=')[1] : process.env.KONOHA_TEST_S
 const { selectShard, parseShard } = require('./helpers/shard.ts');
 const filterArg = process.argv.slice(2).find((a) => !a.startsWith('--'));
 
-const webBuildExists = fs.existsSync(WEB_BUILD_INDEX);
+const { ensureWebBuildPresent } = require('./helpers/web_build_preflight.ts');
 const isHostMaintenance = isCleanupSeed || isPruneStale;
-if (!isHostMaintenance && !webBuildExists && process.env.CI !== 'true' && process.env.KONOHA_SANDBOX_CONTAINER !== '1') {
-  console.error("Missing apps/web/build/index.js — run 'rtk pnpm build:web' before executing host-isolated tests.");
+try {
+  ensureWebBuildPresent({
+    webBuildIndex: WEB_BUILD_INDEX,
+    repoRoot: path.resolve(__dirname, '..'),
+    skip: isHostMaintenance
+  });
+} catch (err) {
+  console.error(err instanceof Error ? err.message : String(err));
   process.exit(1);
 }
+const webBuildExists = fs.existsSync(WEB_BUILD_INDEX);
 
 const guardResult = assertMaintenanceSandbox(process.env, {
   hostRunner: true,

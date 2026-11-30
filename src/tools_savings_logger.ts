@@ -86,7 +86,7 @@ function _resolveFileToolBaseline(query: unknown, returnedBytes: number): number
       const checkPath = path.isAbsolute(rawTarget) ? rawTarget : path.resolve(process.cwd(), rawTarget);
       if (fs.existsSync(checkPath)) {
         const st = fs.statSync(checkPath);
-        resolvedSize = st.isFile() ? st.size : 100000;
+        resolvedSize = st.isFile() ? st.size : 0;
       }
     }
   } catch (_) { /* intentional best-effort fallback */ }
@@ -157,14 +157,13 @@ function _resolveGetSkillBaseline(conn: Database, query: unknown, returnedBytes:
   return baseline;
 }
 
-function _resolveCorpusBaseline(conn: Database, tool: string, query: unknown, returnedBytes: number): number {
+function _resolveCorpusBaseline(_conn: Database, tool: string, query: unknown, returnedBytes: number): number {
   const ret = returnedBytes || 0;
   try {
     if (tool === TOOL_TOKEN_GREP || tool === TOOL_FIND_CLEAN) {
       return _resolveFileToolBaseline(query, ret);
     }
-    const row = conn.prepare('SELECT COALESCE(SUM(byte_size), 0) AS b FROM skills').get() as { b?: number } | undefined;
-    return Math.max(ret, row && row.b ? Number(row.b) : 0);
+    return ret;
   } catch (_) {
     return ret;
   }

@@ -37,12 +37,18 @@ const allTimeRow = conn.prepare(`
   FROM tool_calls
 `).get();
 
+function computeBoundedPct(saved, total) {
+  if (total <= 0 || saved <= 0) return 0;
+  if (saved >= total) return 100;
+  return Math.min(99, Math.max(1, Math.round((saved / total) * 100)));
+}
+
 const expectedTodayPct = todayRow.total > 0
-  ? Math.round((Number(todayRow.saved) / Number(todayRow.total)) * 100)
+  ? computeBoundedPct(Number(todayRow.saved), Number(todayRow.total))
   : null;
 
 const expectedAllTimePct = allTimeRow.total > 0
-  ? Math.round((Number(allTimeRow.saved) / Number(allTimeRow.total)) * 100)
+  ? computeBoundedPct(Number(allTimeRow.saved), Number(allTimeRow.total))
   : null;
 
 // Fetch live report via db_savings.getSavingsReport()
@@ -154,4 +160,77 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
   assert.strictEqual(computeNetSavings(0, 0), 0, 'true break-even stays zero');
   assert.strictEqual(computeNetSavings(undefined, 12), -12, 'missing savings cost against output spend');
   console.log('  ✓ Net savings reports losses as negative (not clamped)');
+}
+
+// Regression: canonical tool count vs legacy call-type buckets, inflated baseline
+// filtering in read-only mode, and non-100% / non-0% rounding guards.
+{
+  const os = require('os');
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-savings-truth-'));
+  const tmpDb = path.join(tmpDir, 'truth.db');
+  const prevDb = process.env.KONOHA_DB_PATH;
+  const isoConn = db.getConnection(tmpDb, false);
+  db.setupSchema(isoConn);
+  try {
+    // Real skill read: 9990 saved out of 10000 (99.9%) -> must report 99, never 100
+    isoConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('read_file_range', 'a.ts', 10, 10000, 9990, 2497, 'anbu', 'antigravity');
+    // Inflated legacy grep row (e.g. 3.9 GB baseline) -> excluded in read-only report
+    isoConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('token_efficient_grep', 'foo', 200, 3900000000, 3899999800, 974999950, 'genin', 'antigravity');
+    // Legacy/unmatched call-type name -> must be marked canonical: false
+    isoConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('tokubetsu-jonin', 'docs', 100, 100, 0, 0, 'tokubetsu-jonin', 'antigravity');
+
+    const truthReport = getSavingsReport(tmpDb);
+    assert.strictEqual(truthReport.tool_counts.canonical_runtime_tools, 58, 'must report 58 live canonical runtime tools');
+    assert.strictEqual(truthReport.tool_counts.logged_call_types, 3, 'must report 3 logged call-type buckets');
+    assert.strictEqual(truthReport.tool_counts.canonical_logged_call_types, 2);
+    assert.strictEqual(truthReport.tool_counts.legacy_or_unmatched_call_types, 1);
+
+    const legacyBucket = truthReport.by_call_type.find((b) => b.tool === 'tokubetsu-jonin');
+    assert.ok(legacyBucket && legacyBucket.canonical === false, 'legacy tool name must be marked canonical=false');
+    assert.strictEqual(truthReport.alltime.bytes, 9990, 'inflated 3.9 GB legacy row must be excluded from read-only bytes saved');
+    assert.strictEqual(truthReport.alltime.pct, 97, 'byte-weighted pct across 9990 saved / 10300 total must be 97%');
+
+    // 99.9% partial savings (9990 saved out of 10000) -> must clamp to 99%, never round to 100%
+    const nearFullDb = path.join(tmpDir, 'near-full.db');
+    const nearFullConn = db.getConnection(nearFullDb, false);
+    db.setupSchema(nearFullConn);
+    nearFullConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('read_file_range', 'c.ts', 10, 10000, 9990, 2497, 'anbu', 'antigravity');
+    nearFullConn.close();
+    const nearFullReport = getSavingsReport(nearFullDb);
+    assert.strictEqual(nearFullReport.alltime.pct, 99, '99.9% partial savings must clamp to 99%, never round to 100%');
+
+    // Tiny non-zero savings (1 byte out of 1000 = 0.1%) -> must report 1, never 0
+    const tinyDb = path.join(tmpDir, 'tiny.db');
+    const tinyConn = db.getConnection(tinyDb, false);
+    db.setupSchema(tinyConn);
+    tinyConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('read_file_range', 'b.ts', 999, 1000, 1, 0, 'anbu', 'antigravity');
+    tinyConn.close();
+    const tinyReport = getSavingsReport(tinyDb);
+    assert.strictEqual(tinyReport.alltime.pct, 1, 'non-zero partial savings (0.1%) must report 1%, never 0%');
+
+    // tools_savings_logger must not apply a 100000 floor for directory queries
+    const logger = require('../dist/src/tools_savings_logger');
+    db.DB_PATH = tmpDb;
+    process.env.KONOHA_DB_PATH = tmpDb;
+    logger.log('find_files_clean', JSON.stringify({ dir: path.join(__dirname, '..') }), 150, { agent: 'genin' });
+    const loggedRow = isoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'find_files_clean' ORDER BY id DESC LIMIT 1").get();
+    assert.strictEqual(loggedRow.bytes_saved, 0, 'directory find_files_clean must not fabricate a 100 KB baseline floor');
+    assert.strictEqual(loggedRow.total_library_bytes, 150);
+    console.log('  ✓ Truthful tool_counts, inflated-row exclusion, non-100%/non-0% rounding, and zero directory floor verified');
+  } finally {
+    if (prevDb === undefined) delete process.env.KONOHA_DB_PATH;
+    else process.env.KONOHA_DB_PATH = prevDb;
+    try { isoConn.close(); } catch (_) { /* ignore */ }
+    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  }
 }

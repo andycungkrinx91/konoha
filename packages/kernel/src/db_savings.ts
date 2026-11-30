@@ -12,7 +12,7 @@ import os = require('os');
 import db = require('./db.js');
 import SqliteDriver = require('./sqlite_driver.js');
 import type Database = require('./sqlite_driver.js');
-import { loadOptionalHostModule } from './host_module_loader.js';
+import { loadOptionalHostModule, resolveKernelRepoRoot, resolvePackageRoot } from './host_module_loader.js';
 import { swallow } from './swallowed_error.js';
 
 interface TokenSamplerModule {
@@ -28,10 +28,18 @@ interface QueryStatsResult {
   thought_tokens: number; output_cost_usd: number; net_saved_usd: number;
   by_client: Record<string, ClientSavingsBucket>;
 }
-interface CallTypeBucket { tool: string; calls: number; bytes: number; pct: number; }
+interface CallTypeBucket { tool: string; calls: number; bytes: number; pct: number; canonical: boolean; }
+interface ToolCountSummary {
+  canonical_runtime_tools: number;
+  logged_call_types: number;
+  canonical_logged_call_types: number;
+  legacy_or_unmatched_call_types: number;
+}
 interface SavingsReportResult {
   today: QueryStatsResult; last7days: QueryStatsResult; alltime: QueryStatsResult;
-  by_call_type: CallTypeBucket[]; tiktoken_accuracy: unknown;
+  by_call_type: CallTypeBucket[];
+  tool_counts: ToolCountSummary;
+  tiktoken_accuracy: unknown;
 }
 interface RawCharMetrics { content_chars: number; thought_chars: number; cost: number; }
 interface TranscriptRecentEntry { ts: number; content_chars: number; thought_chars: number; cost: number; }
@@ -290,6 +298,37 @@ function _populateClientBuckets(conn: Database, whereClause: string, byClient: R
   }
 }
 
+const INFLATED_LEGACY_ROW_SQL = `(
+  (tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'chunin', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes)
+  OR (tool NOT IN ('find_skill', 'find_skills', 'get_skill') AND total_library_bytes >= 400000)
+  OR (tool = 'find_files_clean' AND total_library_bytes IN (100000, 250000))
+  OR (tool = 'token_efficient_grep' AND total_library_bytes IN (100000, 150000))
+  OR (tool IN ('list_skills', 'optimize_report') AND total_library_bytes = 35000)
+)`;
+
+function computeSavingsPct(bytesSaved: number, totalBytes: number): number {
+  if (totalBytes <= 0 || bytesSaved <= 0) return 0;
+  if (bytesSaved >= totalBytes) return 100;
+  return Math.min(99, Math.max(1, Math.round((bytesSaved / totalBytes) * 100)));
+}
+
+function loadCanonicalToolSet(): Set<string> {
+  const candidates = [
+    path.join(resolveKernelRepoRoot(__dirname), 'src', 'mcp_tool_manifest.json'),
+    path.join(resolvePackageRoot(__dirname), 'src', 'mcp_tool_manifest.json')
+  ];
+  for (const manifestPath of candidates) {
+    try {
+      if (!fs.existsSync(manifestPath)) continue;
+      const parsed = JSON.parse(fs.readFileSync(manifestPath, 'utf8')) as { tools?: Array<{ name?: string }> };
+      if (Array.isArray(parsed.tools) && parsed.tools.length > 0) {
+        return new Set(parsed.tools.map((t) => String(t.name || '').trim()).filter(Boolean));
+      }
+    } catch (_) { /* try next manifest candidate */ }
+  }
+  return new Set();
+}
+
 function queryStats(conn: Database, timeFilter: string | null = null, modelTokens: TranscriptPeriodMetrics | null = null): QueryStatsResult {
   let whereClause = '';
   if (timeFilter === 'today') whereClause = "WHERE date(timestamp, 'localtime') >= date('now', 'localtime')";
@@ -307,8 +346,10 @@ function queryStats(conn: Database, timeFilter: string | null = null, modelToken
   const hasToolCallsTable = _hasToolCallsTable(conn);
   const row = hasToolCallsTable
     ? (conn.prepare(`
-    SELECT COUNT(*) as calls, COALESCE(SUM(bytes_saved), 0) as bytes, COALESCE(SUM(tokens_saved), 0) as tokens,
-           COALESCE(SUM(bytes_saved + returned_bytes), 0) as total_tool_calls_bytes
+    SELECT COUNT(*) as calls,
+           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE bytes_saved END), 0) as bytes,
+           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE tokens_saved END), 0) as tokens,
+           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total_tool_calls_bytes
     FROM tool_calls ${whereClause}
   `).get() || {})
     : {};
@@ -316,7 +357,7 @@ function queryStats(conn: Database, timeFilter: string | null = null, modelToken
   const bytes = Number(row.bytes || 0);
   const tokens = Number(row.tokens || 0);
   const totalBytes = Number(row.total_tool_calls_bytes || 0);
-  const pct = totalBytes > 0 ? Math.round((bytes / totalBytes) * 100) : 0;
+  const pct = computeSavingsPct(bytes, totalBytes);
 
   const savedUsd = queryInputSavingsCost(conn, timeFilter);
   const outStats = modelTokens || { content_tokens: 0, thought_tokens: 0, output_cost_usd: 0.0 };
@@ -428,7 +469,9 @@ function sanitizeLegacyRecords(conn: Database): void {
 
 const FABRICATED_FLOORS = [
   { tool: 'find_files_clean', floor: 250000 },
+  { tool: 'find_files_clean', floor: 100000 },
   { tool: ['token', 'efficient_grep'].join('_'), floor: 150000 },
+  { tool: ['token', 'efficient_grep'].join('_'), floor: 100000 },
   { tool: 'list_skills', floor: 35000 },
   { tool: 'optimize_report', floor: 35000 }
 ];
@@ -477,17 +520,34 @@ function getSavingsReport(
     );
     const rows = hasToolCallsTable
       ? conn.prepare(`
-      SELECT tool, COUNT(*) as calls, COALESCE(SUM(bytes_saved), 0) as bytes, COALESCE(SUM(bytes_saved + returned_bytes), 0) as total_bytes
+      SELECT tool, COUNT(*) as calls,
+             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE bytes_saved END), 0) as bytes,
+             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total_bytes
       FROM tool_calls GROUP BY tool ORDER BY calls DESC
     `).all()
       : [];
 
+    const canonicalTools = loadCanonicalToolSet();
     const byCallType: CallTypeBucket[] = rows.map((r) => {
+      const toolName = String(r.tool || '');
       const calls = Number(r.calls || 0);
       const bytesSaved = Number(r.bytes || 0);
       const totalBytes = Number(r.total_bytes || 0);
-      return { tool: String(r.tool || ''), calls, bytes: bytesSaved, pct: totalBytes > 0 ? Math.round((bytesSaved / totalBytes) * 100) : 0 };
+      return {
+        tool: toolName,
+        calls,
+        bytes: bytesSaved,
+        pct: computeSavingsPct(bytesSaved, totalBytes),
+        canonical: canonicalTools.has(toolName)
+      };
     });
+    const canonicalLoggedCount = byCallType.filter((b) => b.canonical).length;
+    const toolCounts: ToolCountSummary = {
+      canonical_runtime_tools: canonicalTools.size,
+      logged_call_types: byCallType.length,
+      canonical_logged_call_types: canonicalLoggedCount,
+      legacy_or_unmatched_call_types: byCallType.length - canonicalLoggedCount
+    };
 
     let tiktokenAccuracy: unknown = null;
     try {
@@ -504,6 +564,7 @@ function getSavingsReport(
       last7days: queryStats(conn, '7days', allModelTokens['7days']),
       alltime: queryStats(conn, 'all', allModelTokens.all),
       by_call_type: byCallType,
+      tool_counts: toolCounts,
       tiktoken_accuracy: tiktokenAccuracy
     };
   } finally {

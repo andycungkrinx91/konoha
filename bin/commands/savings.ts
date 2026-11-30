@@ -75,27 +75,40 @@ function formatSavings(tokens: number, pct: number, thoughtTokens: number): stri
 
   const thoughtVal = thoughtTokens || 0;
   const thoughtText = ` (thought: ${formatTokensComb(thoughtVal)})`;
-  const pctStr = `${Math.round(pctSafe)}%`.padStart(4);
+  const pctStr = (pctSafe > 0 && pctSafe < 1 ? '<1%' : `${Math.round(pctSafe)}%`).padStart(4);
   return `[${coloredFilled}${C.dim}${empty}${C.reset}] ${pctStr} ~${C.bold}${formatTokensComb(tokens).padEnd(5)}${C.reset} tokens${C.yellow}${thoughtText}${C.reset}`;
 }
 
 interface CallTypeRow {
   calls: number;
   tokens: number;
+  canonical?: boolean;
   [key: string]: unknown;
 }
 
-function printCallTypesTable(byCallType: CallTypeRow[]): void {
+interface ToolCountsInfo {
+  canonical_runtime_tools?: number;
+  logged_call_types?: number;
+  canonical_logged_call_types?: number;
+  legacy_or_unmatched_call_types?: number;
+}
+
+function printCallTypesTable(byCallType: CallTypeRow[], toolCounts?: ToolCountsInfo): void {
   if (!byCallType || byCallType.length === 0) return;
-  log(`    ${C.bold}By Call Type${C.reset}`);
+  const canonicalCount = toolCounts?.canonical_runtime_tools ?? 0;
+  const loggedCount = toolCounts?.logged_call_types ?? byCallType.length;
+  const canonicalLogged = toolCounts?.canonical_logged_call_types ?? byCallType.filter((r) => r.canonical !== false).length;
+  const legacyCount = toolCounts?.legacy_or_unmatched_call_types ?? (loggedCount - canonicalLogged);
+  log(`    ${C.bold}By Call Type${C.reset} ${C.dim}(Live canonical runtime tools: ${canonicalCount} | Logged call-type buckets: ${loggedCount} — ${canonicalLogged} canonical, ${legacyCount} legacy/unmatched)${C.reset}`);
   log(`    ${applyGradient('────────────────────────────────────────────────────────────────────────', LEAF_THEME)}`);
-  log(`    ${C.bold}#     Call type            Calls  Share${C.reset}`);
+  log(`    ${C.bold}#     Call type                    Calls  Share${C.reset}`);
   log(`    ${applyGradient('────────────────────────────────────────────────────────────────────────', LEAF_THEME)}`);
 
   const totalCalls = byCallType.reduce((sum: number, item: CallTypeRow) => sum + item.calls, 0);
   byCallType.forEach((item: CallTypeRow, index: number) => {
     const num = `${index + 1}.`.padEnd(6);
-    const toolName = String(item.tool ?? '').padEnd(20);
+    const label = item.canonical === false ? `${String(item.tool ?? '')} [legacy]` : String(item.tool ?? '');
+    const toolName = label.padEnd(28);
     const calls = String(item.calls).padStart(6);
 
     let bar = `${C.dim}${'░'.repeat(16)}${C.reset}`;
@@ -143,7 +156,7 @@ function printMcpSavingsSection() {
     log('    ' + applyGradientToBorders('└──────────────┴─────────┴──────────────┴────────────────────────────────────────────────────────┘', LEAF_THEME));
     log('');
 
-    printCallTypesTable(stats.by_call_type);
+    printCallTypesTable(stats.by_call_type, stats.tool_counts);
 
     if (stats.tiktoken_accuracy) {
       const acc = stats.tiktoken_accuracy;
@@ -175,6 +188,7 @@ function errorMessage(err: unknown): string {
 
 function fmtPct(value: number | null | undefined): string {
   if (value === null || value === undefined) return C.dim + 'no data' + C.reset;
+  if (value > 0 && value < 1) return C.green + '<1%' + C.reset;
   return C.green + Math.round(value) + '%' + C.reset;
 }
 

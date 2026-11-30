@@ -124,7 +124,8 @@ function printTestDetails(testName: string, response: Record<string, unknown>): 
       info(`  Found ${content.found} results for "security"`);
       (content.results || []).forEach((r: { name: string; type: string }) => log(`  ${C.dim}→ ${r.name} (${r.type})${C.reset}`));
     } else if (testName === 'List Skills') {
-      info(`  Total indexed: ${content.total} entries`);
+      const indexedCount = content.count ?? content.total ?? (Array.isArray(content.skills) ? content.skills.length : 0);
+      info(`  Total indexed: ${indexedCount} entries`);
     } else if (testName === 'Get Skill (anbu-skill)') {
       info(`  Retrieved skill: ${content.name} (${content.byte_size} bytes)`);
     }
@@ -223,4 +224,4 @@ async function cmdTest(args: string[] = []): Promise<void> {
 
 
 
-export { cmdTest, cmdTestHelp };
+export { cmdTest, cmdTestHelp, printTestDetails };
