@@ -305,6 +305,29 @@ async function run() {
   }
   assert.strictEqual(staleClaims.length, 0, `Stale 83-98% / 80-98% claims found:\n${staleClaims.join('\n')}`);
 
+  // Regression guard: retired MCP aliases must not appear in live docs or Web UI docs data.
+  const retiredAliasRe = /\b(?:find_skills|build_with_image_design)\b/;
+  const liveAliasSurfaces = new Set<string>([
+    ...LIVE_DOCS,
+    'docs/MANUAL.md',
+    'docs/README.md',
+    'docs/SETUP-WEB-UI.md',
+    'docs/architecture/CAPABILITY-MAP.md',
+    'docs/architecture/TOKEN-BASELINE.md',
+    'apps/web/src/lib/features/docs/docsData.ts'
+  ]);
+  const retiredDocHits: string[] = [];
+  for (const rel of liveAliasSurfaces) {
+    const full = path.join(ROOT_DIR, rel);
+    if (!fs.existsSync(full)) continue;
+    const text = fs.readFileSync(full, 'utf8');
+    const match = text.match(retiredAliasRe);
+    if (match) {
+      retiredDocHits.push(`${rel} mentions retired alias "${match[0]}"`);
+    }
+  }
+  assert.strictEqual(retiredDocHits.length, 0, `Retired MCP aliases found in live docs:\n${retiredDocHits.join('\n')}`);
+
   console.log('✓ All documentation is consistent with source code.');
 }
 

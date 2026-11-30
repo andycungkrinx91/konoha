@@ -55,7 +55,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/ADDING-SKILLS.md`.
 * **Dependencies:** `node:sqlite`, `@huggingface/transformers`, `tar`.
 * **Token Optimization (ADR-0004):** Snippet-first search responses (~150 chars clean text vs 500 chars raw markdown, -32.3% payload reduction), intra-session search deduplication (`[LOADED]` badge on repeats, -38.4% reduction), and token-budgeted/section-targeted retrieval in `get_skill` (-87.1% reduction). See `docs/architecture/TOKEN-BASELINE.md`.
-* **Known Legacy Paths:** None (`find_skills` alias removed).
+* **Known Legacy Paths:** None (canonical `find_skill` only).
 * **Known Duplication:** None.
 
 ---
@@ -105,7 +105,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Tests:** `tests/test_build_workflows.ts`, `tests/test_taste_skill_jonin.ts`, `tests/test_jonin_dynamic_design_and_watermark.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `README.md`.
 * **Dependencies:** Node.js native `fs`, `path`.
-* **Known Legacy Paths:** None (`build_with_image_design` alias removed).
+* **Known Legacy Paths:** None (canonical `build_from_source` and `build_from_text` only).
 * **Known Duplication:** None.
 
 ---
