@@ -47,6 +47,7 @@ const TOOL_COUNTS = { canonical: CANONICAL_TOOL_COUNT, manifest: MANIFEST_ENTRY_
  * generator cannot silently re-invent them.
  */
 const MIGRATION_BENCH_PATH = path.join(ROOT, 'docs', 'benchmarks', 'ts-migration.json');
+const TRUST_BENCH_PATH = path.join(ROOT, 'docs', 'benchmarks', 'trust-benchmark.json');
 
 function loadMigrationBenchmark() {
   if (!fs.existsSync(MIGRATION_BENCH_PATH)) return null;
@@ -54,6 +55,15 @@ function loadMigrationBenchmark() {
     return JSON.parse(fs.readFileSync(MIGRATION_BENCH_PATH, 'utf8'));
   } catch (err) {
     throw new Error(`docs/benchmarks/ts-migration.json is not readable: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
+function loadTrustBenchmark() {
+  if (!fs.existsSync(TRUST_BENCH_PATH)) return null;
+  try {
+    return JSON.parse(fs.readFileSync(TRUST_BENCH_PATH, 'utf8'));
+  } catch (err) {
+    throw new Error(`docs/benchmarks/trust-benchmark.json is not readable: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 
@@ -174,6 +184,83 @@ function buildMigrationSection() {
   ].join('\n');
 }
 
+/** Renders the paired trust benchmark section from docs/benchmarks/trust-benchmark.json. */
+function buildTrustBenchmarkSection() {
+  const data = loadTrustBenchmark();
+  if (!data) {
+    return [
+      '## 6B. 🤝 Paired Trust Benchmark (Provider-Reported Tokens, Per-Turn Delegates & Accuracy)',
+      '',
+      'No trust benchmark file is present at `docs/benchmarks/trust-benchmark.json`.',
+      'Run `node scripts/bench_trust.ts --run` to execute the paired benchmark and record provider-reported figures.'
+    ].join('\n');
+  }
+  const h = data.harness || {};
+  const sample = data.sample_size || {};
+  const ctrl = data.schema_overhead_control || {};
+  const sum = data.summary || {};
+  const noS = sum.no_konoha || {};
+  const yesS = sum.with_konoha || {};
+  const delta = sum.paired_delta || {};
+  const tasks = Array.isArray(data.paired_tasks) ? data.paired_tasks : [];
+  const delegates = Array.isArray(data.delegates) ? data.delegates : [];
+  const fmtSigned = (n: unknown) => (typeof n === 'number' ? (n > 0 ? `+${n}` : `${n}`) : 'n/a');
+
+  const taskRows = tasks.map((t) => {
+    const a = t.no_konoha || {};
+    const b = t.with_konoha || {};
+    const at = a.totals || {};
+    const bt = b.totals || {};
+    const d = t.delta || {};
+    return `| \`${t.id}\` | ${at.turns ?? 'n/a'}/${bt.turns ?? 'n/a'} | ${at.total_tokens ?? 'n/a'} | ${bt.total_tokens ?? 'n/a'} | ${fmtSigned(d.total_tokens)} | ${a.grade?.passed ? '1' : '0'}/${b.grade?.passed ? '1' : '0'} |`;
+  });
+
+  const delegateRows = delegates.map((del) => {
+    const tot = del.totals || {};
+    return `| \`${del.delegate}\` | ${tot.turns ?? 0} | ${tot.input_tokens ?? 0} | ${tot.output_tokens ?? 0} | ${tot.cache_read_tokens ?? 0} | ${tot.total_tokens ?? 0} |`;
+  });
+
+  return [
+    '## 6B. 🤝 Paired Trust Benchmark (Provider-Reported Tokens, Per-Turn Delegates & Accuracy)',
+    '',
+    `Recorded via \`scripts/bench_trust.ts\` at \`${data.git_head || 'unknown'}\` on \`${h.client || 'opencode'} ${h.version || ''}\` (\`${h.model || 'unknown'}\`). Counts come strictly from provider \`step_finish\` JSON events (\`provider_reported\`, no byte inference). Full per-turn records live in \`docs/benchmarks/trust-benchmark.json\`.`,
+    '',
+    `Sample: \`N = ${sample.paired_tasks ?? 0}\` read-only codebase tasks (${sample.runs_per_arm ?? 1} run/arm), \`${sample.delegates_measured ?? 0}\` delegates (excluded: ${(sample.excluded_delegates || []).join(', ') || 'none'}). Baseline disables \`konoha\` and \`aislop\` via \`OPENCODE_CONFIG_CONTENT\`; treatment prefixes \`/konoha\` with \`konoha\` enabled. Accuracy uses exact JSON ground-truth matching.`,
+    '',
+    `Schema overhead control (\`"${ctrl.prompt || 'Reply with only OK'}"\`): baseline \`${ctrl.no_konoha?.total_tokens ?? 'n/a'}\` vs. treatment \`${ctrl.with_konoha?.total_tokens ?? 'n/a'}\` (**${fmtSigned(ctrl.fixed_schema_overhead_tokens)} tok/turn** across ${CANONICAL_TOOL_COUNT} canonical tools).`,
+    '',
+    '| Metric | Baseline | Treatment | Delta |',
+    '|:---|---:|---:|---:|',
+    `| Turns | ${noS.turns ?? 'n/a'} | ${yesS.turns ?? 'n/a'} | ${fmtSigned((yesS.turns ?? 0) - (noS.turns ?? 0))} |`,
+    `| Uncached input | ${noS.input_tokens ?? 'n/a'} | ${yesS.input_tokens ?? 'n/a'} | ${fmtSigned(delta.uncached_input_tokens)} |`,
+    `| Cache read | ${noS.cache_read_tokens ?? 'n/a'} | ${yesS.cache_read_tokens ?? 'n/a'} | ${fmtSigned((yesS.cache_read_tokens ?? 0) - (noS.cache_read_tokens ?? 0))} |`,
+    `| Output | ${noS.output_tokens ?? 'n/a'} | ${yesS.output_tokens ?? 'n/a'} | ${fmtSigned(delta.output_tokens)} |`,
+    `| **Total** | **${noS.total_tokens ?? 'n/a'}** | **${yesS.total_tokens ?? 'n/a'}** | **${fmtSigned(delta.total_tokens)}** (${delta.total_tokens_pct ?? 'n/a'}%) |`,
+    `| **Accuracy** | **${noS.accuracy_passed ?? 0}/${noS.accuracy_total ?? 0} (${noS.accuracy_pct ?? 0}%)** | **${yesS.accuracy_passed ?? 0}/${yesS.accuracy_total ?? 0} (${yesS.accuracy_pct ?? 0}%)** | ${fmtSigned(delta.accuracy_passed_delta)} |`,
+    '',
+    '| Task | Turns | Base | Konoha | Delta | Pass |',
+    '|:---|:---:|---:|---:|---:|:---:|',
+    ...taskRows,
+    '',
+    'Per-delegate totals (per-turn arrays in `docs/benchmarks/trust-benchmark.json`):',
+    '',
+    '| Delegate | Turns | Uncached In | Output | Cache Read | Total |',
+    '|:---|---:|---:|---:|---:|---:|',
+    ...delegateRows,
+    '',
+    'Unmeasurable metrics:',
+    ...(Array.isArray(data.unmeasurable_metrics) ? data.unmeasurable_metrics.map((m) => `- ${m}`) : ['- None recorded.']),
+    '',
+    'Limitations:',
+    ...(Array.isArray(data.uncertainty_and_limitations) ? data.uncertainty_and_limitations.map((c) => `- ${c}`) : ['- None recorded.']),
+    '',
+    '```bash',
+    'node scripts/bench_trust.ts --run',
+    'node scripts/bench_trust.ts --check',
+    '```'
+  ].join('\n');
+}
+
 function buildManagedBody() {
   return [
     '## 🏆 Combined Optimization Impact',
@@ -182,7 +269,7 @@ function buildManagedBody() {
     '',
     '$$\\text{Combined Savings \\%} = \\text{round}\\left( \\frac{\\sum \\text{bytes\\_saved}}{\\sum \\text{total\\_library\\_bytes}} \\times 100 \\right)$$',
     '',
-    '`bytes_saved` and `total_library_bytes` are recorded per call in the `tool_calls` table. This document states the method and the command; it deliberately carries no measured values, because those describe one machine at one moment.',
+    '`bytes_saved` and `total_library_bytes` are recorded per call in the `tool_calls` table. This metric measures tool-payload byte reduction, not end-to-end provider-billed tokens (which include fixed MCP tool-schema overhead and multi-turn prompt growth; see Section 6B for paired provider-reported measurements). This document states the method and the command; it deliberately carries no host-profile telemetry.',
     '',
     '```bash',
     'node scripts/generate_benchmark.ts --measure   # local figures as JSON',
@@ -275,6 +362,10 @@ function buildManagedBody() {
     '---',
     '',
     buildMigrationSection(),
+    '',
+    '---',
+    '',
+    buildTrustBenchmarkSection(),
     '',
     '---',
     '',
@@ -438,6 +529,7 @@ module.exports = {
   validateToolCountClaims,
   validateNoTelemetry,
   loadMigrationBenchmark,
+  loadTrustBenchmark,
   MANAGED_START,
   MANAGED_END,
   TOOL_COUNTS

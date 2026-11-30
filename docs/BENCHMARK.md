@@ -13,7 +13,7 @@ Konoha accounts retrieval and operational savings with one byte-weighted formula
 
 $$\text{Combined Savings \%} = \text{round}\left( \frac{\sum \text{bytes\_saved}}{\sum \text{total\_library\_bytes}} \times 100 \right)$$
 
-`bytes_saved` and `total_library_bytes` are recorded per call in the `tool_calls` table. This document states the method and the command; it deliberately carries no measured values, because those describe one machine at one moment.
+`bytes_saved` and `total_library_bytes` are recorded per call in the `tool_calls` table. This metric measures tool-payload byte reduction, not end-to-end provider-billed tokens (which include fixed MCP tool-schema overhead and multi-turn prompt growth; see Section 6B for paired provider-reported measurements). This document states the method and the command; it deliberately carries no host-profile telemetry.
 
 ```bash
 node scripts/generate_benchmark.ts --measure   # local figures as JSON
@@ -138,6 +138,63 @@ node scripts/bench_migration.ts .
 
 ---
 
+## 6B. 🤝 Paired Trust Benchmark (Provider-Reported Tokens, Per-Turn Delegates & Accuracy)
+
+Recorded via `scripts/bench_trust.ts` at `76923757` on `opencode 1.19.5` (`opencode/deepseek-v4.1-flash-free`). Counts come strictly from provider `step_finish` JSON events (`provider_reported`, no byte inference). Full per-turn records live in `docs/benchmarks/trust-benchmark.json`.
+
+Sample: `N = 6` read-only codebase tasks (1 run/arm), `8` delegates (excluded: yamanaka). Baseline disables `konoha` and `aislop` via `OPENCODE_CONFIG_CONTENT`; treatment prefixes `/konoha` with `konoha` enabled. Accuracy uses exact JSON ground-truth matching.
+
+Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `21852` (**+9797 tok/turn** across 58 canonical tools).
+
+| Metric | Baseline | Treatment | Delta |
+|:---|---:|---:|---:|
+| Turns | 14 | 21 | +7 |
+| Uncached input | 19210 | 8065 | -11145 |
+| Cache read | 176640 | 466944 | +290304 |
+| Output | 1062 | 1847 | +785 |
+| **Total** | **197353** | **477599** | **+280246** (-142%) |
+| **Accuracy** | **6/6 (100%)** | **6/6 (100%)** | 0 |
+
+| Task | Turns | Base | Konoha | Delta | Pass |
+|:---|:---:|---:|---:|---:|:---:|
+| `T1_code_intel_bounds` | 4/3 | 63716 | 70056 | +6340 | 1/1 |
+| `T2_manifest_and_version` | 2/3 | 24476 | 67113 | +42637 | 1/1 |
+| `T3_savings_pct_guard` | 2/4 | 33584 | 91972 | +58388 | 1/1 |
+| `T4_token_usage_keys` | 2/3 | 25306 | 67391 | +42085 | 1/1 |
+| `T5_schema_version_and_usage_cols` | 2/4 | 25025 | 90366 | +65341 | 1/1 |
+| `T6_ci_timeout_and_usage_sources` | 2/4 | 25246 | 90701 | +65455 | 1/1 |
+
+Per-delegate totals (per-turn arrays in `docs/benchmarks/trust-benchmark.json`):
+
+| Delegate | Turns | Uncached In | Output | Cache Read | Total |
+|:---|---:|---:|---:|---:|---:|
+| `sannin` | 4 | 21866 | 233 | 64384 | 86759 |
+| `genin` | 5 | 25225 | 433 | 89472 | 115290 |
+| `kage` | 1 | 19945 | 4 | 0 | 20073 |
+| `chunin` | 4 | 22483 | 306 | 62976 | 85957 |
+| `jonin` | 2 | 20097 | 83 | 20224 | 40545 |
+| `anbu` | 2 | 21311 | 214 | 20352 | 42241 |
+| `tokubetsu-jonin` | 3 | 21731 | 231 | 41472 | 63474 |
+| `akatsuki` | 4 | 22100 | 269 | 64128 | 86833 |
+
+Unmeasurable metrics:
+- Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite (0 of 9,274 live tool_calls rows carry provider input_tokens/output_tokens).
+- Konoha provider_usage table currently records bridged gateway calls only and does not include agent or turn columns; per-turn delegate counts must be captured from host harness provider telemetry (e.g., opencode --format json).
+- Yamanaka delegate is excluded per Konoha Maintenance Rule 6.
+
+Limitations:
+- Small sample (N=6 read-only tasks, 1 run/arm) on opencode/deepseek-v4.1-flash-free.
+- Prompt cache reads shift with prefix warmth at execution time.
+- Loading 58 canonical MCP tool schemas adds +9,797 tokens/turn in OpenCode, outweighing retrieval savings on short 2-4 turn tasks.
+- Short inspection tasks hit a 100% accuracy ceiling on both arms and do not generalize to long multi-file refactors or other models.
+
+```bash
+node scripts/bench_trust.ts --run
+node scripts/bench_trust.ts --check
+```
+
+---
+
 ## 🧪 Quality Gates
 
 | Check | Command | Expected Result |
@@ -185,7 +242,7 @@ This section compares three operating modes using verified repository invariants
 | Metric / Surface | Without Konoha | With Konoha Legacy (`08a40c23`) | With Konoha Canonical TypeScript (`v2.2.26`) | Source / Reproduction |
 |---|---|---|---|---|
 | **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_pointer_budget.ts` |
-| **Context token reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 60–90% measured corpus reduction across bounded tools + FTS5 + RTK | `docs/architecture/TOKEN-BASELINE.md` §11.4, `node scripts/generate_benchmark.ts --measure` |
+| **Context payload byte reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 60–90% tool-payload corpus byte reduction (`tool_calls`); end-to-end provider tokens depend on task length vs. `+9,797` tok/turn schema cost (see §6B) | `docs/benchmarks/trust-benchmark.json`, `node scripts/generate_benchmark.ts --measure` |
 | **Router cold require (median, 7 runs)** | N/A (no MCP router) | `29.7 ms` | `44.11 ms` (shim `40.08 ms` vs direct `dist/` `40.29 ms`; zero measurable shim penalty) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Warm `read_file_head` dispatch** | Unbounded full-file read | `0.40 ms` per call (200 warm iterations) | `0.46 ms` per call (200 warm iterations) | `docs/benchmarks/ts-migration.json`, `node scripts/bench_migration.ts .` |
 | **Code search snippet ceiling** | Unbounded (full file per match) | Early index bounds | Hard-capped at `40 lines / 2,000 chars`, `20` hits, `1 MiB` max file | `src/code_intel/config.ts`, `node scripts/bench_code_intel.ts` |
