@@ -9,9 +9,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 const testCredsPath = path.resolve(repoRoot, 'tests/helpers/test_auth_seed.json');
 
-const E2E_DB_PATH = process.env.KONOHA_DB_PATH || path.join(os.tmpdir(), 'konoha_e2e_web.db');
-const E2E_LIVE_AGENTS_DIR = process.env.KONOHA_LIVE_AGENTS_DIR || path.join(os.tmpdir(), 'konoha_e2e_live_agents');
-const E2E_AUTH_FILE = process.env.KONOHA_AUTH_FILE || path.join(os.tmpdir(), 'konoha_test_web_auth.json');
+const isPlaywrightWorker = process.env.TEST_WORKER_INDEX !== undefined;
+const inheritedRoot = isPlaywrightWorker ? process.env.KONOHA_E2E_ISOLATED_ROOT : undefined;
+if (isPlaywrightWorker && !inheritedRoot) throw new Error('Playwright worker is missing the runner-owned E2E data root');
+const ownsE2eRoot = !isPlaywrightWorker;
+const E2E_ROOT = inheritedRoot || fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-e2e-web-'));
+process.env.KONOHA_E2E_ISOLATED_ROOT = E2E_ROOT;
+const E2E_DB_PATH = path.join(E2E_ROOT, 'konoha.db');
+const E2E_LIVE_AGENTS_DIR = path.join(E2E_ROOT, 'live-agents');
+const E2E_AUTH_FILE = path.join(E2E_ROOT, 'auth.json');
+
+if (ownsE2eRoot) process.once('exit', () => fs.rmSync(E2E_ROOT, { recursive: true, force: true }));
 
 // Export isolated DB/live-agent paths so both Playwright workers and webServer never touch host ~/.konoha/.
 process.env.KONOHA_DB_PATH = E2E_DB_PATH;
@@ -84,7 +92,7 @@ export default defineConfig({
   webServer: {
     command: 'node ../../dist/src/web_server.js',
     url: 'http://127.0.0.1:4173',
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     env: {
       PORT: '4173',
       HOST: '127.0.0.1',
