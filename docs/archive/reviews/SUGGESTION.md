@@ -54,7 +54,7 @@ A surface audit reveals a discrepancy between the 45 tools advertised in documen
 | Component | Manifest Tool Count | Active Router Handlers | Primary Responsibility |
 | :--- | :--- | :--- | :--- |
 | **Bounded File Tools** | 6 | 6 | `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean` |
-| **Skill Retrieval & DB**| 6 | 6 | `find_skill`, `find_skills`, `get_skill`, `list_skills`, `use_skills`, `optimize_prompt` |
+| **Skill Retrieval & DB**| 6 | 6 | `find_skill`, retired skill-search alias, `get_skill`, `list_skills`, `use_skills`, `optimize_prompt` |
 | **Website Builder** | 2 | 2 | `build_from_text`, `build_from_source` |
 | **Ninja Subagents** | 7 | 7 | `sannin`, `kage`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `report_from_agent` |
 | **SDLC Tasks & Memory** | 6 | 6 | `get_project_context`, `save_project_context`, `query_project_memory`, `save_persona_memory`, `query_persona_memory`, `list_persona_memories` |

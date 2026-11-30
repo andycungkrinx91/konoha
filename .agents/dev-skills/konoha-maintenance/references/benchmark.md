@@ -25,7 +25,7 @@ Every supported harness prepends a fixed block before the first user token. Kono
 | `~/.omp/agent/AGENTS.md` (OMP user context) | ~5.5 KB | exactly one managed block, exactly one contract version |
 | OMP workflow addendum (`buildOmpWorkflowAddendum`) | ~4.1 KB | rules only; command dumps and procedure belong to the skill that owns them |
 | Lightweight contract (`buildLightweightContract`) | ~1.0 KB per foreign client file | version bump only; the body does not vary by client |
-| Tool schemas (`src/mcp_tool_manifest.json`) | 58 canonical tools | an API contract — JSON structure dominates token size; deprecated aliases (`find_skills`, `build_with_image_design`) are permanently removed |
+| Tool schemas (`src/mcp_tool_manifest.json`) | 58 canonical tools | an API contract — JSON structure dominates token size; retired compatibility aliases are permanently removed |
 
 1. **One managed block, one version.** `buildManagedContract` (`src/agent_contract.ts`) removes *every* `KONOHA-CONTRACT-START`…`KONOHA-CONTRACT-END` span before writing the fresh block.
 2. **Only one user-level context file is injected.** OMP keeps one user context file (`~/.omp/agent/AGENTS.md`), shadowing `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.config/opencode/AGENTS.md`, and `~/.agents/AGENTS.md`.

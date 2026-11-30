@@ -20,7 +20,7 @@ Konoha is a production-grade Model Context Protocol (MCP) orchestrator and multi
 
 ## 🛠️ Canonical MCP Tools & Server Boundaries
 
-All **58 canonical MCP tools** are formally declared in `src/mcp_tool_manifest.json` (`0` deprecated compatibility aliases; `find_skills` and `build_with_image_design` were removed in `v2.2.26`) and dispatched via `src/file_tools_router.ts` and `src/mcp/tool_dispatch.ts`:
+All **58 canonical MCP tools** are formally declared in `src/mcp_tool_manifest.json` (`0` deprecated compatibility aliases; retired aliases were removed in `v2.2.26`) and dispatched via `src/file_tools_router.ts` and `src/mcp/tool_dispatch.ts`:
 
 | Category | Tools | Primary Purpose |
 |---|---|---|

@@ -305,16 +305,23 @@ async function run() {
   }
   assert.strictEqual(staleClaims.length, 0, `Stale 83-98% / 80-98% claims found:\n${staleClaims.join('\n')}`);
 
-  // Regression guard: retired MCP aliases must not appear in live docs or Web UI docs data.
+  // Regression guard: retired MCP aliases must not appear in docs, archives, changelog, maintenance refs, or Web UI docs data.
   const retiredAliasRe = /\b(?:find_skills|build_with_image_design)\b/;
   const liveAliasSurfaces = new Set<string>([
     ...LIVE_DOCS,
+    'CHANGELOG.md',
     'docs/MANUAL.md',
     'docs/README.md',
     'docs/SETUP-WEB-UI.md',
     'docs/architecture/CAPABILITY-MAP.md',
     'docs/architecture/TOKEN-BASELINE.md',
-    'apps/web/src/lib/features/docs/docsData.ts'
+    'docs/archive/reviews/SUGGESTION.md',
+    '.agents/dev-skills/konoha-maintenance/references/architecture.md',
+    '.agents/dev-skills/konoha-maintenance/references/benchmark.md',
+    '.agents/dev-skills/konoha-maintenance/references/docs.md',
+    '.agents/dev-skills/konoha-maintenance/references/invariants.md',
+    'apps/web/src/lib/features/docs/docsData.ts',
+    ...LEGACY_DOCS.map((f) => `docs/archive/security-compliance/${f}`)
   ]);
   const retiredDocHits: string[] = [];
   for (const rel of liveAliasSurfaces) {

@@ -13,7 +13,7 @@
 
 ### Changed
 
-- **Removed deprecated MCP aliases and remaining legacy fallbacks (`src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, `src/mcp/protocol.ts`, `src/mcp/tool_dispatch.ts`, `bin/commands/init_help.ts`, `src/cursor_manager.ts`, `src/opencode_manager.ts`, `src/web/static_files.ts`, `src/mcp/workflow_completion.ts`, `src/web/controllers/csrf_health.ts`)**: removed `find_skills` and `build_with_image_design` so all 58 manifest entries are canonical tools; dropped the deprecated `--project` no-op help line, `CURSOR_MCP_LEGACY` YAML fallback, `OPENCODE_LEGACY_CONFIG` fallback, legacy `web/` UI directory lookup, positional `handleWorkflowSynthesis()` compatibility arguments, and the `'0.0.0'` version catch fallback.
+- **Removed deprecated MCP aliases and remaining legacy fallbacks (`src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, `src/mcp/protocol.ts`, `src/mcp/tool_dispatch.ts`, `bin/commands/init_help.ts`, `src/cursor_manager.ts`, `src/opencode_manager.ts`, `src/web/static_files.ts`, `src/mcp/workflow_completion.ts`, `src/web/controllers/csrf_health.ts`)**: removed two retired legacy MCP aliases so all 58 manifest entries are canonical tools; dropped the deprecated `--project` no-op help line, `CURSOR_MCP_LEGACY` YAML fallback, `OPENCODE_LEGACY_CONFIG` fallback, legacy `web/` UI directory lookup, positional `handleWorkflowSynthesis()` compatibility arguments, and the `'0.0.0'` version catch fallback.
 
 - **Forced no-legacy CLI install, upgrade, and version resolution (`bin/commands/init.ts`, `bin/commands/upgrade.ts`, `bin/lib/upgrade_verify.ts`, `bin/lib/runtime_lifecycle.ts`, `bin/lib/format.ts`)**: removed partial copy refreshes (`refreshExistingInstallation`), `~/.agents/skills` template fallbacks, and hardcoded legacy version fallback strings (`2.0.0`, `2.2.22`, `2.2.23`). Global package manager installs pass `--force`, init always runs `cleanStaleRuntimeFiles()` and `installFileTools(true)`, and non-config upgrades run `runForcedRuntimeSync()` to purge caches, clean `~/.konoha`, reinstall file tools, run database migrations, and refresh template skills. Guarded by `tests/test_forced_no_legacy_upgrade.js`.
 
@@ -610,7 +610,7 @@ The headed browser workspace that shipped earlier in this release reported a `pl
 - **Turn-Scoped Budget Governor & Resumption Protocol (`src/mcp/langgraph/state.js`, `index.js`, `budget.js`, `edges/router.js`)**: Shifted budget governor boundary to strict turn-scoped execution. Replaced sticky halting with non-wedging resumption: `budgetExceeded`, `error`, and `turnTokensUsed` are cleanly reset on every new turn; `entryRouter` dispatches directly via `resumeNode` across allowlisted `RESUMABLE_NODES` with zero re-execution of completed prefixes; persisted budget ceilings (e.g. 16k, 32k, 64k) survive across turns without requiring caller resupply.
 - **Fail-Closed Router Defenses & Thread-Scoped Circuit Breaker (`src/mcp/langgraph/node_guard.js`, `edges/router.js`, `src/circuit_breaker.js`)**: Guarded state machine edges to fail closed (`remediateRouter` routes tripped circuits to `node_error`; `reviewRouter` fails closed on unknown verdicts). Scoped circuit breakers per thread (`workflow:${threadId}`) with consecutive-failure accounting, preventing cross-workflow error leakage.
 - **Deterministic Pure-JS Token Metering (`src/token_sampler.js`)**: Replaced Python child-process forks with pure-JS `gpt-tokenizer` (`cl100k_base`), guaranteeing ~0.04 ms/call in-process execution, 0 child processes in the hot path, and 100% exact parity against golden corpus.
-- **Verified Node.js Floor & Canonical CLI Config (`package.json`, `bin/commands/config.js`, `src/mcp_tool_manifest.json`)**: Formally aligned verified runtime engine to `>=22.13.0` (matching Docker `node:22-slim` and unflagged `node:sqlite`); implemented canonical `konoha config` CLI command (`list`, `get`, `set`, `unset`) over `~/.konoha/config.json`; formally marked deprecated aliases (`find_skills`, `build_with_image_design`) with structured deprecation notices.
+- **Verified Node.js Floor & Canonical CLI Config (`package.json`, `bin/commands/config.js`, `src/mcp_tool_manifest.json`)**: Formally aligned verified runtime engine to `>=22.13.0` (matching Docker `node:22-slim` and unflagged `node:sqlite`); implemented canonical `konoha config` CLI command (`list`, `get`, `set`, `unset`) over `~/.konoha/config.json`; formally marked two retired legacy MCP aliases with structured deprecation notices.
 - **Default Password & Commit Invariants Preserved**: Default credential remains `konohagakure` (`src/auth.js` base64 seed `a29ub2hhZ2FrdXJl`). Local commit author `andycungkrinx91 <andy.silva270114@gmail.com>`; no npm publish or release tag.
 
 ## [2.2.16] - 2026-11-01
@@ -1937,7 +1937,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Instant Search Latency**: Prevents `token_efficient_grep` from scanning 4,768 markdown files inside `src/templates/skills/**/references/` when searching in `dir: "src"`, reducing execution time from >60s (timeout) to <50ms.
 
 ### Enhanced: Token Savings Telemetry & Baseline Alignment (`src/server.py`, `src/file_tools_mcp.js`, `src/tools_savings_logger.py`)
-- **Subagent & Build Tool Baselines**: Updated `log_tool_call()` to credit build tools (`build_from_text`, `build_from_source`, `build_with_image_design`) and subagent delegations (`sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `delegate_to_*`) against the 550KB skill library baseline instead of zeroing them out.
+- **Subagent & Build Tool Baselines**: Updated `log_tool_call()` to credit build tools (`build_from_text`, `build_from_source`, and a since-retired image-design build alias) and subagent delegations (`sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `delegate_to_*`) against the 550KB skill library baseline instead of zeroing them out.
 - **Directory Baselines for Bounded Tools**: Added realistic directory baselines in `getBaselineBytesForTool()` and `tools_savings_logger.py` for `find_files_clean` (250KB) and `token_efficient_grep` (150KB).
 - **Multi-Turn Telemetry Accuracy**: Removed the arbitrary 60s throttle that previously zeroed out subsequent queries in active multi-turn sessions, ensuring live combined token savings reliably report between **92% and 98%**.
 
@@ -1996,10 +1996,10 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### Added: Cross-Client Skill Synchronization & Project Skills Auto-Migration (`src/skill_manager.js`, `src/deploy_utils.js`, `src/server.py`, `src/agent_contract.js`, `src/agent_manager.js`, `src/antigravity_manager.js`, `src/cursor_manager.js`, `tests/test_project_skills_auto_migrate.test.js`)
 - **Cross-Client Skill Synchronization (`syncAllClientSkills`)**: Added high-performance mtime/size-fingerprinted skill synchronizer (`copySkillsDirFast`) keeping all 7 global client skill directories (`~/.cursor/skills`, `~/.gemini/antigravity-cli/skills`, `~/.claude/skills`, `~/.config/opencode/skills`, `~/.opencode/skills`, `~/.commandcode/skills`, `~/.codex/skills`) and project workspaces in complete parity with canonical template skills.
 - **Project Skills Auto-Migration (`auto_migrate_project_skills`)**: Integrated automatic project-level skill discovery across `.agents/skills`, `skills/`, `.cursor/skills`, and `.gemini/skills` inside project workspaces. Project skills are dynamically ingested into the SQLite FTS5 database (`skills.db`) during MCP initialization and on-demand skill lookups without requiring manual re-migration.
-- **Formal `find_skills` MCP Tool Alias**: Added `find_skills` as a valid tool alias for `find_skill` in `src/server.py`, `src/file_tools_router.js`, and MCP manifests (`mcp_tool_manifest.json`, `~/.konoha/mcp_tool_manifest.json`), exposing both singular and plural tool conventions seamlessly to all coding clients.
-- **Universal Cross-Client Contract Update**: Updated runtime contracts and instructions across Antigravity (`GEMINI.md`), Claude Code (`CLAUDE.md`), Cursor (`.cursorrules`), OpenCode, CommandCode, and Codex to mandate calling skills through `konoha.find_skills` or `find_skill`, ensuring project-scoped skills are instantly available in every conversation.
+- **Formal Plural Skill-Search MCP Tool Alias (since retired)**: Added a plural skill-search alias for `find_skill` in `src/server.py`, `src/file_tools_router.js`, and MCP manifests (`mcp_tool_manifest.json`, `~/.konoha/mcp_tool_manifest.json`), exposing both singular and plural tool conventions seamlessly to all coding clients.
+- **Universal Cross-Client Contract Update**: Updated runtime contracts and instructions across Antigravity (`GEMINI.md`), Claude Code (`CLAUDE.md`), Cursor (`.cursorrules`), OpenCode, CommandCode, and Codex to mandate calling skills through `konoha.find_skill` (and the since-retired plural alias), ensuring project-scoped skills are instantly available in every conversation.
 - **Strict Skill Tree Parity & Canonical Protection**: Enforced strict protection invariants in `bin/cli.js` (`moveUnusedSkills`) and `src/deploy_utils.js` (`copySkillsDirFast`) to ensure canonical template skills are never pruned during `--force` migration and non-skill stray files are never mirrored.
-- **Comprehensive Regression Suite**: Added `tests/test_project_skills_auto_migrate.test.js` validating project skill auto-migration, `find_skills` JSON-RPC alias execution, 7-client sync, and warning-free cross-client deployment.
+- **Comprehensive Regression Suite**: Added `tests/test_project_skills_auto_migrate.test.js` validating project skill auto-migration, retired plural skill-search JSON-RPC alias execution, 7-client sync, and warning-free cross-client deployment.
 
 ## [v.2.0.0-beta.3] - 2026-09-04
 
@@ -2118,7 +2118,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 
 - **SQLite FTS5 On-Demand Indexing**: Full-text search over skills and reference manuals in `~/.konoha/skills.db` provides sub-millisecond retrieval (< 1ms) and reduces context token usage (current conservative headline target: 60–90%).
 
-- **Side-Effect-Free Website Builders**: `build_from_text`, `build_from_source`, and `build_with_image_design` produce structured specifications containing canonical framework selection, numeric taste dials, required packages, and validation commands without creating transient files.
+- **Side-Effect-Free Website Builders**: `build_from_text`, `build_from_source`, and a since-retired image-design build alias produce structured specifications containing canonical framework selection, numeric taste dials, required packages, and validation commands without creating transient files.
 
 ### Major: RTK (Rust Token Killer) Force-First Execution Invariant
 
@@ -2377,7 +2377,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 - **Architecture diagrams**: Removed fictional "LLM Model Registry / Fallback Router" layer — Konoha does not implement multi-provider LLM routing; host IDEs own model execution.
 - **Live benchmarks**: `docs/BENCHMARK.md` refreshed with `konoha savings` metrics captured 2026-06-23.
 - **konoha-maintenance skill**: Sections 17–21 cover multi-CLI setup, workspace-local skills, path sandbox, release QA gates, and attribution fixes.
-- Fixed stale `build_with_image_design` / `konoha render` references in jonin-skill references.
+- Fixed stale retired image-design build alias / `konoha render` references in jonin-skill references.
 - **CLI TUI (v1.1.6)**: Gradient styling and dynamic table widths in `konoha doctor`, `konoha status`, and installer output — fixed overlapping Doctor table columns.
 - **konoha-files MCP fixes**: Cross-platform `file_tools_launcher.js`; 6 tools (`read_file_head`, `file_info`, enhanced grep); Cursor MCP uses `node` + launcher (fixes 0-tools / connection errors); `platform_utils.js` for Windows `file://` URIs, tilde paths, and `py -3` Python detection.
 - **Cross-platform QA**: Path sandbox `normcase` on Windows; `.node_exec_path` and `.python_cmd` records; `konoha test` 14/14; doctor smoke-tests konoha-files launcher.
@@ -2391,7 +2391,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 ## [1.1.5] - 2026-06-23
 
 ### Added
-- **Unified `build_from_source` MCP Tool**: Replaced `build_with_image_design` with a unified `build_from_source` tool that supports both design mockup images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and source code reference files (`.html`, `.xml`, `.tsx`, `.jsx`, `.ts`, `.js`, `.css`).
+- **Unified `build_from_source` MCP Tool**: Replaced the retired image-design build alias with a unified `build_from_source` tool that supports both design mockup images (`.png`, `.jpg`, `.jpeg`, `.webp`, `.svg`) and source code reference files (`.html`, `.xml`, `.tsx`, `.jsx`, `.ts`, `.js`, `.css`).
 - **Image Analysis in `build_from_source`**: Lazy PIL integration for extracting image dimensions, dominant colors, aspect ratios, and orientation from design mockups to guide responsive layouts.
 - **Source Code Analysis**: Automatic peeking into reference source files to detect framework hints (React, Svelte) and import/export patterns.
 

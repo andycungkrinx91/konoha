@@ -164,7 +164,7 @@ Revision 2 resolves the turn-continuation invariant without altering product ver
 | **Pure-JS Tokenizer Parity** | Integrated `gpt-tokenizer` (`cl100k_base`); 0 child processes spawned in hot path; 0.00% divergence against golden Python corpus. | CERTIFIED |
 | **Verified Node Runtime Floor** | Aligned `engines.node` to `>=24.0.0` across `package.json`, `apps/web/package.json`, Dockerfile (`node:22-slim`), and README. | ALIGNED |
 | **Canonical CLI Truthfulness** | Implemented `konoha config` (`list`, `get`, `set`, `unset`) with key allowlists and atomic file writes in `~/.konoha/config.json`. | VERIFIED |
-| **Manifest Tool Deprecation** | Formally marked legacy aliases (`find_skills`, `build_with_image_design`) with structured warnings; locked canonical surface at 47 tools. | ENFORCED |
+| **Manifest Tool Deprecation** | Formally marked two retired legacy MCP aliases with structured warnings; locked canonical surface at 47 tools. | ENFORCED |
 
 ### 6.3 Test Verification & Evidence Matrix
 - `tests/test_langgraph_budget_resume.js`: 13/13 scenarios verified (S1–S13).
