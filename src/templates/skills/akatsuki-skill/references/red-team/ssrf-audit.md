@@ -3,7 +3,8 @@
 Authorized red-team and secure-architecture audit reference for Server-Side Request Forgery (`CWE-918`, OWASP A10:2021) inside isolated `akatsuki-lab` or local/dev Konoha targets.
 
 ## Source & License Attribution
-- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`hunt-ssrf`, MIT License)
+- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`hunt-ssrf`, Copyright (c) 2026 Sachin Sharma, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for skill/doc content; code MIT)
+- Changes: Adapted and condensed for Konoha's fail-closed `akatsuki-lab` local/dev/staging scope; external targeting and upstream installer scripts excluded.
 - Scope: `akatsuki-skill` (`mode: red`, `@akatsuki` authorized engagements only)
 
 ## High-Value SSRF Sinks

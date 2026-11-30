@@ -3,7 +3,8 @@
 Authorized red-team posture audit and defensive IAM review reference across AWS, Azure, GCP, and container storage surfaces inside isolated local sandboxes (`akatsuki-lab`, LocalStack) or read-only authorized configuration audits.
 
 ## Source & License Attribution
-- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`cloud-iam-deep` and `hunt-cloud-misconfig`, MIT License)
+- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`cloud-iam-deep` and `hunt-cloud-misconfig`, Copyright (c) 2026 Sachin Sharma, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for skill/doc content; code MIT)
+- Changes: Adapted and condensed for Konoha's fail-closed `akatsuki-lab` local/dev/staging scope; external targeting and upstream installer scripts excluded.
 - Scope: `akatsuki-skill` (`mode: red`, `@akatsuki` authorized engagements only)
 
 ## Hard Authorization & Boundary Rule

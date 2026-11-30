@@ -3,7 +3,8 @@
 Operational discipline for Akatsuki authorized security audits: engagement-mode framing, multi-perspective threat reasoning, strict Zero-Hidden-Errors reporting, and evidence redaction.
 
 ## Source & License Attribution
-- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`bb-methodology` and `evidence-hygiene`, MIT License)
+- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`bb-methodology` and `evidence-hygiene`, Copyright (c) 2026 Sachin Sharma, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for skill/doc content; code MIT)
+- Changes: Adapted and condensed for Konoha's fail-closed `akatsuki-lab` local/dev/staging scope; external targeting and upstream installer scripts excluded.
 - Scope: `akatsuki-skill` (`mode: red`, `@akatsuki` authorized engagements only)
 
 ## 1. Phase 0 — Engagement Mode & Scope Confirmation (Mandatory First)

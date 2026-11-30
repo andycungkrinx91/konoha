@@ -17,6 +17,7 @@ const ROOT_DIR = process.env.KONOHA_BUMP_ROOT
   : path.resolve(__dirname, '..');
 
 const { discoverVersionClaims, claimDrift, rewriteStaleClaims } = require('./lib/version_claims.ts');
+const { checkUpstreamSkills } = require('./check_upstream_skills.ts');
 
 const SEMVER_REGEX = /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.]+)?$/;
 
@@ -316,6 +317,19 @@ function runCheck() {
   }
   console.log(`  ✓ ${discoverVersionClaims({ rootDir: ROOT_DIR }).length} discovered version claims agree with v${currentVersion}`);
 
+  const upstreamManifestPath = path.join(ROOT_DIR, 'scripts', 'upstream_skills_manifest.json');
+  if (fs.existsSync(upstreamManifestPath) || ROOT_DIR === path.resolve(__dirname, '..')) {
+    const upstreamCheck = checkUpstreamSkills({ rootDir: ROOT_DIR, expectedVersion: currentVersion });
+    if (!upstreamCheck.ok) {
+      console.error('\nUpstream skills manifest check FAILED:');
+      for (const err of upstreamCheck.errors) {
+        console.error(`  ✗ ${err}`);
+      }
+      process.exit(1);
+    }
+    console.log(`  ✓ Upstream skills manifest verified (${upstreamCheck.checkedSkills} sources, ${upstreamCheck.checkedFiles} files reviewed for v${currentVersion})`);
+  }
+
   console.log(`\nVersion consistency check PASSED (all ${manifest.length} files synchronized at v${currentVersion}).`);
 }
 
@@ -384,6 +398,7 @@ function runBump(newVersion) {
   }
 
   console.log(`\n✨ Successfully bumped all ${manifest.length} files to v${newVersion}.`);
+  console.log('ℹ Next required step before release: run `node scripts/check_upstream_skills.ts --fetch`, review upstream skill updates safely, update `scripts/upstream_skills_manifest.json` (`reviewed_for_version`), and run `pnpm sync:skills`.');
 }
 
 function main() {

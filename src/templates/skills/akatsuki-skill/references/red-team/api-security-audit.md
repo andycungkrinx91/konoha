@@ -3,7 +3,8 @@
 Authorized red-team and SAST audit reference for API Security Misconfigurations (OWASP API Top 10:2023, Mass Assignment `CWE-915`, Prototype Pollution `CWE-1321`, CORS `CWE-942`, and JWT validation defects `CWE-347`) inside isolated `akatsuki-lab` or local/dev Konoha targets.
 
 ## Source & License Attribution
-- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`hunt-api-misconfig`, MIT License)
+- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`hunt-api-misconfig`, Copyright (c) 2026 Sachin Sharma, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for skill/doc content; code MIT)
+- Changes: Adapted and condensed for Konoha's fail-closed `akatsuki-lab` local/dev/staging scope; external targeting and upstream installer scripts excluded.
 - Scope: `akatsuki-skill` (`mode: red`, `@akatsuki` authorized engagements only)
 
 ## Core Audit Vectors

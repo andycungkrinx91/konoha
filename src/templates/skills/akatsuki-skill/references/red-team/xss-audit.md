@@ -3,7 +3,8 @@
 Authorized red-team and secure-code audit reference for Reflected, Stored, DOM, and Blind XSS inside isolated `akatsuki-lab` or local/dev Konoha targets.
 
 ## Source & License Attribution
-- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`hunt-xss`, MIT License)
+- Upstream: [`elementalsouls/Claude-BugHunter`](https://github.com/elementalsouls/Claude-BugHunter) (`hunt-xss`, Copyright (c) 2026 Sachin Sharma, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) for skill/doc content; code MIT)
+- Changes: Adapted and condensed for Konoha's fail-closed `akatsuki-lab` local/dev/staging scope; external targeting and upstream installer scripts excluded.
 - Scope: `akatsuki-skill` (`mode: red`, `@akatsuki` authorized engagements only)
 
 ## Pre-Audit Scope & Authorization Gate

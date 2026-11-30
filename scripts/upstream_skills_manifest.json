@@ -1,0 +1,86 @@
+{
+  "schema_version": 1,
+  "policy": "Every Konoha version bump must check upstream skill sources via `node scripts/check_upstream_skills.ts --fetch`, review diffs as untrusted input (never auto-executing upstream scripts), update approved content with license attribution, and bump `reviewed_for_version` to match `package.json`.",
+  "skills": [
+    {
+      "id": "claude-bughunter",
+      "repo": "elementalsouls/Claude-BugHunter",
+      "url": "https://github.com/elementalsouls/Claude-BugHunter",
+      "branch": "main",
+      "pinned_sha": "08e7a233aef636d778555076f339270dd8f86928",
+      "pinned_date": "2026-11-30T04:30:50Z",
+      "license": "CC-BY-4.0 (content) / MIT (code)",
+      "copyright": "Copyright (c) 2026 Sachin Sharma",
+      "reviewed_for_version": "2.2.26",
+      "target_skill": "akatsuki-skill",
+      "required_attribution_terms": [
+        "CC BY 4.0",
+        "Sachin Sharma",
+        "elementalsouls/Claude-BugHunter"
+      ],
+      "target_paths": [
+        "src/templates/skills/akatsuki-skill/SKILL.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/api-security-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/auth-oauth-jwt-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/bug-hunting-methodology.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/business-logic-race-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/cloud-iam-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/csrf-cors-session-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/idor-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/k8s-cicd-supply-chain-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/llm-ai-rag-security-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/rce-ssti-deserialization-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/sqli-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/ssrf-audit.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/triage-validation-evidence-hygiene.md",
+        "src/templates/skills/akatsuki-skill/references/red-team/xss-audit.md"
+      ],
+      "excluded_upstream_items": [
+        "m365-entra-attack",
+        "okta-attack",
+        "vmware-vcenter-attack",
+        "enterprise-vpn-attack",
+        "hunt-sharepoint",
+        "hunt-captcha-bypass",
+        "offensive-osint",
+        "osint-methodology",
+        "web2-recon",
+        "recon-scope-triage",
+        "hunt-subdomain",
+        "apk-redteam-pipeline",
+        "ios-redteam-pipeline",
+        "meme-coin-audit",
+        "web3-audit",
+        "scripts/install.sh",
+        "scripts/install.ps1",
+        "cbh/",
+        "mcp/",
+        "commands/"
+      ],
+      "change_notice": "Curated and adapted for Konoha's fail-closed akatsuki-lab local/dev/staging scope; external perimeter targeting, OSINT, CAPTCHA bypass, mobile/web3 pipelines, and upstream installer/CLI scripts are excluded."
+    },
+    {
+      "id": "antislop",
+      "repo": "miqdadbadjuber/anti-slop",
+      "url": "https://github.com/miqdadbadjuber/anti-slop",
+      "branch": "main",
+      "pinned_sha": "6437589dbe16b664f2f4e09ec93d66ab3452b3b5",
+      "pinned_date": "2026-11-29T20:19:58Z",
+      "license": "MIT",
+      "copyright": "miqdadbadjuber",
+      "reviewed_for_version": "2.2.26",
+      "target_skill": "antislop",
+      "required_attribution_terms": [],
+      "target_paths": [
+        "src/templates/skills/antislop/SKILL.md",
+        "src/templates/skills/antislop-code/SKILL.md",
+        "src/templates/skills/antislop-copywriting/SKILL.md",
+        "src/templates/skills/antislop-human/SKILL.md",
+        "src/templates/skills/antislop-layoutmobile/SKILL.md",
+        "src/templates/skills/antislop-ui/SKILL.md"
+      ],
+      "excluded_upstream_items": [],
+      "change_notice": "Bundled antislop skill suite synced via scripts/sync_skills.ts."
+    }
+  ]
+}
