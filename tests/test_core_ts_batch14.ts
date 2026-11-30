@@ -142,6 +142,9 @@ async function main() {
     const asyncIdx = await indexer.indexRepositoryAsync({ rootPath: projDir, embed: false, force: true });
     assert.strictEqual(asyncIdx.status, 'fresh');
     assert.ok(asyncIdx.symbols >= 1);
+    const codeIntelStore = require('../dist/src/code_intel/store');
+    codeIntelStore.closeConnection();
+    codeIntelStore.closeConnection();
 
     // Project skill detection & keyword search
     const ssp = require('../dist/src/mcp/skills_search_project');
@@ -161,6 +164,11 @@ async function main() {
 
     console.log('✓ All test_core_ts_batch14 checks passed cleanly!');
   } finally {
+    try {
+      require('../dist/src/code_intel/store').closeConnection();
+    } catch (_) {
+      /* store may not have been loaded */
+    }
     db.DB_PATH = origDbPath;
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
@@ -170,7 +178,7 @@ async function main() {
     else process.env.KONOHA_SEMANTIC_SEARCH = prevSemantic;
     if (prevClient === undefined) delete process.env.ACTIVE_CLIENT;
     else process.env.ACTIVE_CLIENT = prevClient;
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 }
 

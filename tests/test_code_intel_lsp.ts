@@ -321,7 +321,9 @@ async function testOverridePathWithSpaces(mockScript) {
   const spacedDir = path.join(tmpRoot, 'Program Files', 'nodejs');
   fs.mkdirSync(spacedDir, { recursive: true });
   const spacedNode = path.join(spacedDir, process.platform === 'win32' ? 'node.exe' : 'node');
-  fs.copyFileSync(process.execPath, spacedNode);
+  // Write a tiny placeholder rather than copying the ~80 MB node.exe binary,
+  // which triggers Windows Defender locks during tmpRoot cleanup.
+  fs.writeFileSync(spacedNode, '', 'utf8');
   fs.chmodSync(spacedNode, 0o755);
   const spacedMock = path.join(spacedDir, 'mock_lsp.js');
   fs.copyFileSync(mockScript, spacedMock);
@@ -394,6 +396,6 @@ async function testOverridePathWithSpaces(mockScript) {
     await defaultManager.shutdownAll();
     store.closeConnection();
     try { conn.close(); } catch (_) { /* ignore */ }
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
   }
 })();
