@@ -180,7 +180,19 @@ function escapeXml(value) {
     .replace(/"/g, '&quot;');
 }
 
-function parseMermaidFlowchart(source) {
+interface MermaidNode {
+  id: string;
+  shape: string;
+  lines: string[];
+}
+
+interface MermaidEdge {
+  from: string;
+  to: string;
+  label: string;
+}
+
+function parseMermaidFlowchart(source: string) {
   let body = source.trim();
   let title = '';
   const fm = body.match(/^---\s*\n([\s\S]*?)\n---\s*\n?/);
@@ -192,10 +204,10 @@ function parseMermaidFlowchart(source) {
   const dirMatch = body.match(/^(?:flowchart|graph)\s+(LR|RL|TD|TB)\b/i);
   if (!dirMatch) return null;
   const dir = dirMatch[1].toUpperCase();
-  const nodes = new Map();
-  const edges = [];
-  const classDefs = new Map();
-  const nodeClasses = new Map();
+  const nodes = new Map<string, MermaidNode>();
+  const edges: MermaidEdge[] = [];
+  const classDefs = new Map<string, Record<string, string>>();
+  const nodeClasses = new Map<string, string>();
 
   const registerNode = (id, shape, rawLabel) => {
     const clean = rawLabel.replace(/^["']|["']$/g, '').trim();
@@ -227,7 +239,7 @@ function parseMermaidFlowchart(source) {
     if (!line || line.startsWith('%%') || line.startsWith('linkStyle')) continue;
     const cd = line.match(/^classDef\s+([A-Za-z0-9_-]+)\s+(.+?);?$/);
     if (cd) {
-      const style = {};
+      const style: Record<string, string> = {};
       for (const pair of cd[2].split(',')) {
         const [k, v] = pair.split(':').map((s) => s && s.trim());
         if (k && v) style[k] = v;
@@ -251,12 +263,12 @@ function parseMermaidFlowchart(source) {
   return nodes.size > 0 ? { title, dir, nodes, edges, classDefs, nodeClasses } : null;
 }
 
-function renderMermaidSvg(source) {
+function renderMermaidSvg(source: string) {
   const parsed = parseMermaidFlowchart(source);
   if (!parsed) return '';
   const { title, nodes, edges, classDefs, nodeClasses } = parsed;
   const ids = [...nodes.keys()];
-  const rank = new Map(ids.map((id) => [id, 0]));
+  const rank = new Map<string, number>(ids.map((id) => [id, 0]));
   for (let i = 0; i < ids.length; i++) {
     let changed = false;
     for (const e of edges) {
@@ -269,11 +281,11 @@ function renderMermaidSvg(source) {
     if (!changed) break;
   }
 
-  const cols = new Map();
+  const cols = new Map<number, string[]>();
   for (const id of ids) {
     const r = rank.get(id) || 0;
     if (!cols.has(r)) cols.set(r, []);
-    cols.get(r).push(id);
+    cols.get(r)!.push(id);
   }
   const sortedRanks = [...cols.keys()].sort((a, b) => a - b);
   const padX = 22;
@@ -281,27 +293,27 @@ function renderMermaidSvg(source) {
   const gapX = 56;
   const gapY = 24;
   const nodeH = 54;
-  const colWidths = new Map();
+  const colWidths = new Map<number, number>();
   for (const r of sortedRanks) {
     let maxW = 138;
-    for (const id of cols.get(r)) {
-      const n = nodes.get(id);
+    for (const id of cols.get(r)!) {
+      const n = nodes.get(id)!;
       const longest = Math.max(...n.lines.map((l) => l.length));
       maxW = Math.max(maxW, Math.min(230, Math.max(138, longest * 6.9 + 26)));
     }
     colWidths.set(r, Math.round(maxW));
   }
 
-  const maxRows = Math.max(...sortedRanks.map((r) => cols.get(r).length));
+  const maxRows = Math.max(...sortedRanks.map((r) => cols.get(r)!.length));
   const longEdges = edges.filter((e) => (rank.get(e.to) || 0) - (rank.get(e.from) || 0) > 1);
   const bottomLanePad = longEdges.length > 0 ? longEdges.length * 16 + 14 : 0;
   const contentH = padY * 2 + maxRows * nodeH + Math.max(0, maxRows - 1) * gapY;
   const totalH = contentH + bottomLanePad;
-  const pos = new Map();
+  const pos = new Map<string, { x: number; y: number; w: number; h: number }>();
   let curX = padX;
   for (const r of sortedRanks) {
-    const w = colWidths.get(r);
-    const list = cols.get(r);
+    const w = colWidths.get(r)!;
+    const list = cols.get(r)!;
     const colH = list.length * nodeH + Math.max(0, list.length - 1) * gapY;
     let curY = Math.round((contentH - colH) / 2);
     for (const id of list) {
@@ -338,7 +350,9 @@ function renderMermaidSvg(source) {
   const nodeSvg = ids.map((id) => {
     const n = nodes.get(id);
     const box = pos.get(id);
-    const style = classDefs.get(nodeClasses.get(id)) || {};
+    if (!n || !box) return '';
+    const clsName = nodeClasses.get(id);
+    const style: Record<string, string> = (clsName ? classDefs.get(clsName) : undefined) || {};
     const fill = style.fill || '#EFF6FF';
     const stroke = style.stroke || '#3B82F6';
     const textColor = style.color || '#334155';
