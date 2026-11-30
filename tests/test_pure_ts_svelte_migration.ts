@@ -155,7 +155,7 @@ function checkLayerPackagesAndPrimitivesRuntime() {
         outDir: './out',
         rootDir: primSrcDir
       },
-      include: [path.join(primSrcDir, '**', '*.ts')]
+      include: [path.join(primSrcDir, '**', '*.ts').replace(/\\/g, '/')]
     }, null, 2));
     const compile = spawnSync(process.execPath, [TSC, '-p', cfgPath], { cwd: ROOT, encoding: 'utf8' });
     assert.strictEqual(compile.status, 0, `packages/primitives failed tsc:\n${compile.stdout}\n${compile.stderr}`);

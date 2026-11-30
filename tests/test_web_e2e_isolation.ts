@@ -24,7 +24,7 @@ const childScript = `
     assert.notEqual(process.env.KONOHA_AUTH_FILE, sentinel + '/user-auth.json');
     assert.equal(config.webServer.reuseExistingServer, false);
     assert.match(process.env.KONOHA_DB_PATH, /konoha-e2e-web-/);
-    assert.equal(process.env.KONOHA_DB_PATH, process.env.KONOHA_E2E_ISOLATED_ROOT + '/konoha.db');
+    assert.equal(process.env.KONOHA_DB_PATH, require('node:path').join(process.env.KONOHA_E2E_ISOLATED_ROOT, 'konoha.db'));
     const workerScript = "const assert = require('node:assert/strict'); const { pathToFileURL } = require('node:url'); (async () => { const { default: workerConfig } = await import(pathToFileURL(process.env.KONOHA_TEST_CONFIG_PATH).href); assert.equal(process.env.KONOHA_DB_PATH, require('node:path').join(process.env.KONOHA_E2E_ISOLATED_ROOT, 'konoha.db')); assert.equal(workerConfig.webServer.reuseExistingServer, false); })().catch((err) => { console.error(err); process.exitCode = 1; });";
     const worker = require('node:child_process').spawnSync(process.execPath, ['-e', workerScript], {
       cwd: process.cwd(),

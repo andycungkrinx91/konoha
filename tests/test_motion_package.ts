@@ -43,7 +43,7 @@ function compilePackage() {
       outDir: './out',
       rootDir: SRC_DIR
     },
-    include: [path.join(SRC_DIR, '**', '*.ts')]
+    include: [path.join(SRC_DIR, '**', '*.ts').replace(/\\/g, '/')]
   }, null, 2));
 
   const build = spawnSync(process.execPath, [TSC, '-p', configPath], { cwd: ROOT, encoding: 'utf8' });
