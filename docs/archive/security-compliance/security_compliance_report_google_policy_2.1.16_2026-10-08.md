@@ -24,7 +24,7 @@
 | **Anti-Slop Matrix Integrity** | **Exact per-archetype skills in SOUL.md, API, Web UI, and CLI** | ENFORCED |
 | **Universal ADHD Output Shaping** | **Mandated `i-have-adhd` on all 7 specialist spirits** | ENFORCED |
 | **Vector Database Integrity** | **0 orphaned chunks, 210 canonical entries indexed** | CLEAN |
-| **Token Reduction Guarantee** | **83%–98% headline contract verified (96%–99% live metrics)** | VERIFIED |
+| **Token Reduction Guarantee** | **Historical headline contract verified (later standardized to 60%–90%; 96%–99% live metrics at review)** | VERIFIED |
 | **Mandatory Release Permission Gate** | **Zero auto-release invariant enforced across all rules & skills** | CODIFIED |
 | **Google Cloud & Agentic Safety** | **100% Policy Compliant** | COMPLIANT |
 

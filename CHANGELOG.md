@@ -990,7 +990,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### Telegram Bot Integration & Remote Automation
 
 - **Dual-Mode Telegram Bot Engine (`src/telegram/config.js`, `src/telegram/notifier.js`, `src/telegram/poller.js`)**:
-  - Implemented **One-Way Notification Mode**: Dispatches structured task completion reports, execution duration, token reduction telemetry (83%-98%), and Kage Reviewer confidence scores over outbound HTTPS with zero listening ports.
+  - Implemented **One-Way Notification Mode**: Dispatches structured task completion reports, execution duration, bounded-retrieval token reduction telemetry (later standardized to 60–90%), and Kage Reviewer confidence scores over outbound HTTPS with zero listening ports.
   - Implemented **Telegram One-Way Kage Gate Review Notification (`notifyKageReviewPassed`)**: Automatically delivers outbound Telegram notifications whenever any local workstation session (IDE, CLI, terminal) passes Kage Final Gate Review (`APPROVED` with 100/100 score and ≥98% confidence).
   - Added CLI subcommands: `konoha telegram config`, `status`, `test`, `enable`, `disable`, `start-poller`, `stop-poller`, `notify-kage [summary]`, `test-gate`.
   - Implemented **Two-Way Remote Prompting Mode**: Accepts remote commands (`/run <task>`, `/status`, `/savings`, `/kage`, `/cancel`, `/help`) via Native Long Polling (`getUpdates`) directly from Telegram.
@@ -1496,7 +1496,7 @@ All notable changes to the **Konoha** project will be documented in this file.
   - Eliminated the artificial 2.70 MB full-library baseline bug in `src/mcp/skills.js:144` and `src/tools_savings_logger.js:100`. `find_skill` now dynamically computes the baseline from matching skill sizes (~15 KB), measuring **86.4% empirical savings** instead of inflated 99.9%.
   - Resolved `get_skill` `0.0%` reporting by comparing delivered sections against actual full skill size (`skills.byte_size`), measuring **72.1% empirical savings**.
   - Sanitized subagent operational router calls (`anbu`, `sannin`, `jonin`, `kage`, `tokubetsu_jonin`, `genin`) to `baseline == returned_bytes` (0% savings) in `src/db_savings.js`, preventing operational commands from claiming false compression savings.
-  - Published and verified the full 19 call-type telemetry table with honest categorization (core bounded retrieval 83%–98%, aggressive pruning >98%, bounded sections 55%–72%, operational routers 0%).
+  - Published and verified the full 19 call-type telemetry table with honest categorization (core bounded retrieval — later standardized to 60%–90% conservatively — aggressive pruning >98%, bounded sections 55%–72%, operational routers 0%).
 - **Full Four-Hop Agent Model Dispatch Verification**: Extended `tests/test_agent_model_dispatch.js` beyond `runMcpAgent()` to exercise Hop 1 (dispatch object), Hop 2 (Cursor frontmatter & Antigravity `agent.json` serialization), Hop 3 (outgoing Gateway HTTP request body interception), Hop 4 (`transcript.jsonl` regex and JSON record verification matching B0 diagnosis method), and induced failure guards.
 - **Benchmark Integrity & Automated Telemetry Accounting (PLAN-BENCHMARK-INTEGRITY)**:
   - Documented the 35,000-byte frontmatter catalog baseline rationale for `list_skills` and normalized legacy records in `sanitizeLegacyRecords(conn)` to truthfully report **55.0% savings**.
@@ -1631,7 +1631,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 
 ### Fixed: Cross-Client Token Burn Elimination & Lifecycle Upgrade Hardening (2026-09-13)
 - **Input & Output Token-Burn Elimination**: Fixed multiline template markdown corruption in `src/agent_manager.js` line 584 (missing backtick and newline collision) that leaked unparsed syntax into client instructions. Tightened bounded file tools to prevent output token blowups: `MAX_SPAN = 250` (was 500), `MAX_LINES = 150` (was 200), `MAX_LINE_CHARS = 1000` (was 4000), and `DEFAULT_LIMIT = 50` in `src/file_tools/`.
-- **Truthful 83%–98% Savings Telemetry**: Wired bounded file tools directly to `tools_savings_logger.log()` in `src/mcp/tool_dispatch.js` and added dynamic file-size baseline resolution in `src/tools_savings_logger.js`, ensuring all bounded file operations truthfully report 83%–98% savings (currently measuring 98% overall with over 22M tokens saved today).
+- **Truthful Savings Telemetry**: Wired bounded file tools directly to `tools_savings_logger.log()` in `src/mcp/tool_dispatch.js` and added dynamic file-size baseline resolution in `src/tools_savings_logger.js`, ensuring all bounded file operations truthfully report measured savings (current conservative headline target: 60%–90%; measured 98% overall at the time of that release with over 22M tokens saved that day).
 - **Rule 56 — Token Savings Flow Logic Preservation Invariant**: Added immutable Rule 56 to `.agents/skills/konoha/SKILL.md`, `src/templates/skills/konoha/SKILL.md`, and all client rule templates and contract generators, strictly prohibiting any coding agent from modifying or disrupting token savings telemetry, bounded tool caps, or baseline computation flow logic.
 - **Reinstall, Fresh Install & Upgrade Lifecycle Hardening**: Incorporated runtime CLI version into `src/agent_manager.js` deploy fingerprint (`${cliVer}:${st.mtimeMs}:${st.size}`), guaranteeing that version upgrades or reinstalls automatically invalidate the cache and redeploy updated client configs; `ensureAutoSetup()` in `bin/cli.js` now detects `versionChanged` on startup, forces `agentManager.regenerateAndDeploy({ force: force || versionChanged })`, syncs template skills via `syncTemplateSkills()`, and automatically re-indexes skills in `konoha.db` on version bumps; added `tools_savings_logger.js` to `cmdDoctor` check-and-repair and added `install`, `setup`, and `reinstall` (with `--force`) command aliases in `bin/cli.js`; verified by `tests/test_token_hygiene_and_platform.js` (all 77 suites passing 100%).
 - **Konoha Maintenance Token Burn Elimination, Skill Sync Automation & Test Filtering (Rule 57)**: Solved rapid token burn during Konoha maintenance. Identified that the external `aislop` MCP tool `aislop_scan` lacks `--changes` support and defaults to evaluating all 3,555 files in the repo, returning 13,975 findings and dumping megabytes into agent context; mandated using CLI `rtk aislop scan --changes` for changed-file delivery gates. Created `scripts/sync_skills.js` and added `npm run sync:skills` to automatically mirror `.agents/skills` across all 3 trees (`src/templates/skills`, `.cursor/skills`, `.gemini/skills`) in 0 tokens without manual multi-file context dumping. Added pattern filter argument to `tests/run_all.js` (`rtk node tests/run_all.js <pattern>`) to allow running targeted test suites during incremental maintenance without dumping 100+ lines of test output across 77 suites. Codified Rule 57 in the Konoha Maintenance & Engineering Skill across all trees.
@@ -1905,8 +1905,8 @@ All notable changes to the **Konoha** project will be documented in this file.
 ### Added: Refreshed 100% Authentic GIF Demo Assets (`assets/`)
 - **Regenerated All 10 Animated GIFs**: Re-rendered `demo.gif`, `testing.gif`, 6 coding agent client prompting GIFs (`demo-agy.gif`, `demo-commandcode.gif`, `demo-codex.gif`, `demo-opencode.gif`, `demo-claude.gif`, `demo-cursor.gif`), and 2 skill lifecycle GIFs (`demo-skill-embed.gif`, `demo-skills.gif`) using live headless terminal execution on `v2.0.0-beta.6` runtime with Unicode-accurate table alignment.
 
-### Verified: Token Reduction Claim (83–98%)
-- Measured `token_efficient_grep` payloads (118 B – 2 KB) vs full skill-dump baseline (8.03 MB across 826 `SKILL.md` files): actual reduction **99.97–100%** — the advertised 83–98% claim is conservative and holds for all tested queries.
+### Verified: Token Reduction Claim (Historical Benchmark; current target: 60–90%)
+- Measured `token_efficient_grep` payloads (118 B – 2 KB) vs full skill-dump baseline (8.03 MB across 826 `SKILL.md` files): actual reduction **99.97–100%** — exceeding the prior headline claim (later standardized conservatively to 60–90%) for all tested queries.
 
 ## [v.2.0.0-beta.5] - 2026-09-07
 
@@ -2116,7 +2116,7 @@ All notable changes to the **Konoha** project will be documented in this file.
 
 - **Workflow State & Evidence Hashing**: `src/server.py` records dispatch IDs, task IDs, result hashes, task-level completion, structured reports, and state tracking to prevent stale artifacts from advancing phases.
 
-- **SQLite FTS5 On-Demand Indexing**: Full-text search over skills and reference manuals in `~/.konoha/skills.db` provides sub-millisecond retrieval (< 1ms) and reduces context token usage by 83–98%.
+- **SQLite FTS5 On-Demand Indexing**: Full-text search over skills and reference manuals in `~/.konoha/skills.db` provides sub-millisecond retrieval (< 1ms) and reduces context token usage (current conservative headline target: 60–90%).
 
 - **Side-Effect-Free Website Builders**: `build_from_text`, `build_from_source`, and `build_with_image_design` produce structured specifications containing canonical framework selection, numeric taste dials, required packages, and validation commands without creating transient files.
 
