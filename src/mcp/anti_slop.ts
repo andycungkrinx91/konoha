@@ -176,6 +176,23 @@ function resolveScanCommand(isWin: boolean): { scanCmd: string; scanArgs: string
       }
     }
   } catch (_) { /* fallback to npx */ }
+  if (isWin) {
+    const nodeDir = path.dirname(process.execPath);
+    const npxCli = path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npx-cli.js');
+    if (fs.existsSync(npxCli)) {
+      return {
+        scanCmd: process.execPath,
+        scanArgs: [npxCli, '-y', '--prefer-offline', AISLOP_PACKAGE, 'scan', '--json']
+      };
+    }
+    const npxCmd = path.join(nodeDir, 'npx.cmd');
+    if (fs.existsSync(npxCmd)) {
+      return {
+        scanCmd: npxCmd,
+        scanArgs: ['-y', '--prefer-offline', AISLOP_PACKAGE, 'scan', '--json']
+      };
+    }
+  }
   return {
     scanCmd: isWin ? 'npx.cmd' : 'npx',
     scanArgs: ['-y', '--prefer-offline', AISLOP_PACKAGE, 'scan', '--json']

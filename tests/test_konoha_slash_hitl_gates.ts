@@ -32,7 +32,12 @@ execFileSync('git', ['add', '-A'], { cwd: workspace });
 execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: workspace });
 
 const db = require(path.join(REPO, 'dist', 'src', 'db.js'));
-db.setupSchema(db.getConnection());
+const setupConn = db.getConnection();
+try {
+  db.setupSchema(setupConn);
+} finally {
+  setupConn.close();
+}
 const sdlc = require(path.join(REPO, 'dist', 'src', 'workflow', 'kage-reviewer', 'sdlc_manager.js'));
 const runtimeState = require(path.join(REPO, 'dist', 'src', 'mcp', 'runtime_state.js'));
 const { KONOHA_COMMAND_BODY } = require(path.join(REPO, 'dist', 'src', 'client_commands.js'));
@@ -307,7 +312,6 @@ async function runTests() {
     console.log('test_konoha_slash_hitl_gates: PASS');
   } finally {
     process.env = savedEnv;
-    try { db.closeConnection(); } catch (_) {}
     fs.rmSync(home, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
     fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
     fs.rmSync(dbDir, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
