@@ -794,7 +794,7 @@ flowchart TD
         WhitelistCheck -- "No" --> DropMsg["Drop Message &amp; Log Warning<br/>(Unauthorized sender rejected)"]
         WhitelistCheck -- "Yes" --> CommandRouter{"Message Type"}
 
-        CommandRouter -- "/session [number|create]" --> SessionSwitch["Multi-Client Switcher<br/>(session_manager.js)"]
+        CommandRouter -- "/session [number|create]" --> SessionSwitch["Multi-Client Switcher<br/>(session_manager.ts)"]
         CommandRouter -- "/sh &lt;cmd&gt;" --> ShellExec["Security Hardening Notice<br/>• /sh removed in v2.2.1<br/>• Replaced by /run pipeline"]
         CommandRouter -- "/kage, /anbu, /jonin..." --> SubagentDispatch["Direct Subagent Dispatch<br/>Enqueue prompt_queue"]
         CommandRouter -- "/run &lt;prompt&gt; | text" --> QueueEnqueue["Enqueue into prompt_queue<br/>(source: 'telegram')"]
@@ -805,7 +805,7 @@ flowchart TD
 
         QueueEnqueue --> SendAck["Send Telegram Reply:<br/>[KONOHA TASK QUEUED] ID: &lt;ID&gt;"]
         SubagentDispatch --> SendAck
-        QueueEnqueue --> QueueWorker["Autonomous Worker (worker.js)<br/>• Operational: 0 LLM Tokens<br/>• AI Coding: agy -p (Kage Gate)"]
+        QueueEnqueue --> QueueWorker["Autonomous Worker (worker.ts)<br/>• Operational: 0 LLM Tokens<br/>• AI Coding: agy -p (Kage Gate)"]
     end
 
     linkStyle default stroke:#334155,stroke-width:2px;
@@ -1024,7 +1024,7 @@ flowchart TB
 
         ModeBranch -- "Mode: RED (Offensive Sandbox)" --> AuthGate{"Written RoE Authorization Check<br/>(Scope, Emergency Cutoff, Consent)"}
         AuthGate -- "Missing / Ambiguous" --> AuthDenied["BLOCKED: Decline Fail-Closed<br/>('Red-Team operations require authorization')"]
-        AuthGate -- "Authorized &amp; Confirmed" --> SkillIdentityGate{"Caller Identity == @akatsuki?<br/>(skill_authorization.js)"}
+        AuthGate -- "Authorized &amp; Confirmed" --> SkillIdentityGate{"Caller Identity == @akatsuki?<br/>(skill_authorization.ts)"}
         SkillIdentityGate -- "No / Anonymous" --> SkillDenied["BLOCKED: SKILL_AUTHORIZATION_DENIED<br/>Discovery, retrieval, dispatch &amp; delegation<br/>all fail closed"]
         SkillIdentityGate -- "Yes" --> AutoProvision["Automated Sandbox Provisioning<br/>(Idempotent Lab Setup Engine)"]
     end

@@ -138,7 +138,7 @@ Concretely, the orchestrator:
 | `genin` | Read-only codebase exploration, tracing flows, mapping dependencies |
 | `kage` | Architecture decisions, security audits, complex refactoring |
 | `chunin` | Web research, documentation lookup, compliance, evidence synthesis |
-| `jonin` | UI design, frontend components across 4 frameworks (Next.js 16, SvelteKit, Nuxt 3, Angular v19+) using `pnpm` |
+| `jonin` | UI design, frontend components across 4 frameworks (Next.js 16.3+ / React 19, SvelteKit / Svelte 5, Nuxt 4.3+, Angular 20+ Signals) using `pnpm` |
 | `anbu` | Backend logic, bug fixing, DevOps, infrastructure, CI/CD |
 | `tokubetsu_jonin` | Technical writing, README, API docs, runbooks, onboarding |
 | `akatsuki` | Red-team penetration testing, blue-team auditing, and security review gates |

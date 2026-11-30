@@ -372,20 +372,20 @@ function generateJoninHtml() {
       <rect width="340" height="270" rx="14" fill="${C.containerBg}" stroke="${C.violet}" stroke-width="1.5" />
       <text x="170" y="26" text-anchor="middle" font-family="'Inter', sans-serif" font-size="12" font-weight="700" fill="${C.slateDark}">UNIVERSAL POLYGLOT FRAMEWORKS</text>
       <rect x="20" y="42" width="300" height="38" rx="8" fill="#FFFFFF" stroke="${C.borderLight}" stroke-width="1" />
-      <text x="35" y="66" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Next.js 16</text>
-      <text x="130" y="66" font-family="'JetBrains Mono', monospace" font-size="9" fill="${C.slateMed}">pnpm create next-app@latest</text>
+      <text x="30" y="66" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Next.js 16.3+</text>
+      <text x="310" y="66" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="${C.slateMed}">pnpm create next-app@latest</text>
       <rect x="20" y="86" width="300" height="38" rx="8" fill="#FFFFFF" stroke="${C.borderLight}" stroke-width="1" />
-      <text x="35" y="110" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Nuxt 3</text>
-      <text x="130" y="110" font-family="'JetBrains Mono', monospace" font-size="9" fill="${C.slateMed}">pnpm dlx nuxi@latest init</text>
+      <text x="30" y="110" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Nuxt 4.3+</text>
+      <text x="310" y="110" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="${C.slateMed}">pnpm dlx nuxi@latest init</text>
       <rect x="20" y="130" width="300" height="38" rx="8" fill="#FFFFFF" stroke="${C.borderLight}" stroke-width="1" />
-      <text x="35" y="154" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">SvelteKit 2</text>
-      <text x="130" y="154" font-family="'JetBrains Mono', monospace" font-size="9" fill="${C.slateMed}">pnpm dlx sv create</text>
+      <text x="30" y="154" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">SvelteKit · Svelte 5</text>
+      <text x="310" y="154" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="${C.slateMed}">pnpm dlx sv create</text>
       <rect x="20" y="174" width="300" height="38" rx="8" fill="#FFFFFF" stroke="${C.borderLight}" stroke-width="1" />
-      <text x="35" y="198" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Angular 19+</text>
-      <text x="130" y="198" font-family="'JetBrains Mono', monospace" font-size="9" fill="${C.slateMed}">pnpm dlx @angular/cli@latest</text>
+      <text x="30" y="198" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Angular 20+ Signals</text>
+      <text x="310" y="198" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="${C.slateMed}">pnpm dlx @angular/cli@latest</text>
       <rect x="20" y="218" width="300" height="38" rx="8" fill="#FFFFFF" stroke="${C.borderLight}" stroke-width="1" />
-      <text x="35" y="242" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Three.js / WebGL</text>
-      <text x="165" y="242" font-family="'JetBrains Mono', monospace" font-size="9" fill="${C.slateMed}">PMREM IBL · GLB / PNG</text>
+      <text x="30" y="242" font-family="'Inter', sans-serif" font-size="11" font-weight="700" fill="${C.slateDark}">Three.js / WebGL</text>
+      <text x="310" y="242" text-anchor="end" font-family="'JetBrains Mono', monospace" font-size="8.5" fill="${C.slateMed}">PMREM IBL · GLB / PNG</text>
     </g>
   `;
 
