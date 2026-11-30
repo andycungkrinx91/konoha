@@ -32,6 +32,13 @@ function pointers(text) {
   return [...found].sort();
 }
 
+const EXPECTED_INVARIANT_COUNT = 36;
+
+/** Extract ordered invariant rule numbers (`N. **Title**`) from invariants.md. */
+function extractInvariantRuleNumbers(text: string): number[] {
+  return [...text.matchAll(/^(\d+)\. \*\*/gm)].map((m) => Number(m[1]));
+}
+
 /** Markdown link targets under `references/`, used by the repo-only maintenance skill. */
 function referenceLinks(text) {
   const found = new Set();
@@ -82,11 +89,25 @@ function run() {
 
   // The rulebook did not shrink, it moved: every invariant lives in one loadable reference.
   const invariants = fs.readFileSync(path.join(MAINT_DIR, 'references', 'invariants.md'), 'utf8');
-  const numbered = (invariants.match(/^\d+\. \*\*/gm) || []).length;
+  const ruleNumbers = extractInvariantRuleNumbers(invariants);
   // The count grows as shipped traps are added; it must never shrink, because a
   // missing rule means a known regression lost its guard.
-  assert.strictEqual(numbered, 35, `invariants.md must carry all 35 numbered rules, found ${numbered}`);
-  console.log('✓ invariants.md carries all 35 numbered rules');
+  assert.strictEqual(
+    ruleNumbers.length,
+    EXPECTED_INVARIANT_COUNT,
+    `invariants.md must carry all ${EXPECTED_INVARIANT_COUNT} numbered rules, found ${ruleNumbers.length}`
+  );
+  assert.deepStrictEqual(
+    ruleNumbers,
+    Array.from({ length: EXPECTED_INVARIANT_COUNT }, (_, i) => i + 1),
+    'invariants.md numbered rules must stay contiguous 1..N with no skipped or duplicate numbers'
+  );
+  assert.deepStrictEqual(
+    extractInvariantRuleNumbers('1. **A**\n2. **B**\n36. **C**'),
+    [1, 2, 36],
+    'extractInvariantRuleNumbers must preserve rule numbers for contiguity regression checks'
+  );
+  console.log(`✓ invariants.md carries all ${EXPECTED_INVARIANT_COUNT} contiguous numbered rules`);
 
   // Maintenance material must never reach a deployment target.
   assert.ok(
@@ -115,4 +136,4 @@ if (require.main === module) {
   run();
 }
 
-module.exports = { run, pointers };
+module.exports = { run, pointers, extractInvariantRuleNumbers, EXPECTED_INVARIANT_COUNT };
