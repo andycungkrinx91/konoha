@@ -17,7 +17,7 @@ export const UI_SECURITY_HEADERS: Readonly<Record<string, string>> = {
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
     "img-src 'self' data: blob:",
-    "connect-src 'self'",
+    "connect-src 'self' blob:",
     "frame-ancestors 'none'",
     "base-uri 'self'",
     "object-src 'none'",

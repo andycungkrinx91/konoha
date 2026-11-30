@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { Canvas } from '@threlte/core';
   import ThreeViewportScene from './ThreeViewportScene.svelte';
   import {
@@ -65,9 +65,12 @@
     mounted = true;
   });
 
+  let syncedTurnaroundMode = untrack(() => Boolean(turnaroundMode));
+
   $effect(() => {
     const shouldEnable = Boolean(turnaroundMode);
-    if (shouldEnable !== fourViewEnabled) {
+    if (shouldEnable !== syncedTurnaroundMode) {
+      syncedTurnaroundMode = shouldEnable;
       fourViewEnabled = shouldEnable;
     }
   });
@@ -122,6 +125,7 @@
       <button
         type="button"
         onclick={() => { fourViewEnabled = !fourViewEnabled; }}
+        aria-pressed={fourViewEnabled}
         data-testid="viewport-toggle-4view"
         class="px-2 py-1 text-[10.5px] font-bold rounded-[4px] border transition-all cursor-pointer {fourViewEnabled ? 'bg-action-primary border-action-primary' : 'theme-bg-muted theme-border theme-text-secondary'}"
         title="Toggle 4-View Orthographic Turnaround"

@@ -283,8 +283,12 @@ assert.ok(Math.abs(camPos.x - 3.85) < 1e-4 && Math.abs(camTarget.y - 0.72) < 1e-
 
 // Verify studio3d viewport stays strictly 3D-only (no 2D anime stage mixing) & <= 700 lines
 const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThreeViewport.svelte'), 'utf8');
+const viewportSceneSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThreeViewportScene.svelte'), 'utf8');
 assert.equal(viewportSrc.includes('ThrelteNinja2DStage') || viewportSrc.includes('Split 2D + 3D'), false, 'ThreeViewport must remain strictly 3D-only without 2D anime mixing');
 assert.ok(viewportSrc.includes('ThreeViewportScene') && viewportSrc.includes('viewport-toggle-cel') && viewportSrc.includes('viewport-toggle-outline'), 'ThreeViewport must expose 3D scene, cel-shade, and ink-outline toggles');
+assert.ok(viewportSrc.includes('syncedTurnaroundMode') && viewportSrc.includes('aria-pressed={fourViewEnabled}'), 'ThreeViewport turnaroundMode effect must track prop changes without reverting user 4-View toggles');
+assert.ok(viewportSceneSrc.includes('untrack(() => currentModel)'), 'ThreeViewportScene GLB load effect must untrack currentModel to prevent infinite fetch/parse loops');
+assert.ok(viewportSceneSrc.includes('AbortController') && viewportSceneSrc.includes('disposeObjectTree(gltf.scene)'), 'ThreeViewportScene must abort superseded GLB fetches and dispose superseded parsed scenes');
 for (const rel of [
   'lib/features/studio3d/animeStudioShaders.ts',
   'lib/features/studio3d/Model3DDesign.svelte',

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import { T, useTask, useThrelte } from '@threlte/core';
   import { OrbitControls } from '@threlte/extras';
   import * as THREE from 'three';
@@ -44,18 +44,16 @@
   let controlsRef = $state<any>(undefined);
   let currentModel = $state<THREE.Object3D | null>(null);
   let prototypeGroupRef = $state<THREE.Group | undefined>(undefined);
+  let rimLightRef = $state<THREE.DirectionalLight | undefined>(undefined);
+  let haloMeshRef = $state<THREE.Mesh | undefined>(undefined);
   let loadSeq = 0;
+  let fetchController: AbortController | null = null;
 
   let transitionActive = false;
   let desiredCamPos: [number, number, number] = [1.6, 1.45, 3.35];
   let desiredCamTarget: [number, number, number] = [0, 0.72, 0];
 
   let elapsed = 0;
-  let rimOrbitX = $state(0);
-  let rimOrbitZ = $state(-7.5);
-  let protoRotY = $state(0);
-  let protoFloatY = $state(0.88);
-  let haloRotZ = $state(0);
 
   const toonGradient = createAnimeToonGradient(4);
   const outlineMat = createInvertedHullOutlineMaterial(0x090d16, 0.022);
@@ -93,28 +91,43 @@
 
   async function loadGlb(url: string, preserveCamera = false) {
     const seq = ++loadSeq;
+    if (fetchController) {
+      fetchController.abort();
+      fetchController = null;
+    }
+    const controller = new AbortController();
+    fetchController = controller;
+
     onLoadingChange(true);
     onErrorChange(null);
 
     const fetchUrl = url.includes('?') ? `${url}&_t=${Date.now()}` : `${url}?_t=${Date.now()}`;
     try {
       const token = await ensureValidToken();
+      if (seq !== loadSeq || controller.signal.aborted) return;
       const response = await fetch(fetchUrl, {
         credentials: 'same-origin',
-        headers: token ? { 'X-Konoha-Web-Token': token } : {}
+        headers: token ? { 'X-Konoha-Web-Token': token } : {},
+        signal: controller.signal
       });
       if (!response.ok) {
         throw new Error(`fetch for "${fetchUrl}" responded with ${response.status}: ${response.statusText}`);
       }
       const buffer = await response.arrayBuffer();
-      if (seq !== loadSeq) return;
+      if (seq !== loadSeq || controller.signal.aborted) return;
+      if (fetchController === controller) fetchController = null;
+
       const loader = new GLTFLoader();
       loader.parse(
         buffer,
         '',
         (gltf) => {
-          if (seq !== loadSeq) return;
-          if (currentModel) disposeObjectTree(currentModel);
+          if (seq !== loadSeq) {
+            disposeObjectTree(gltf.scene);
+            return;
+          }
+          const prevModel = untrack(() => currentModel);
+          if (prevModel) disposeObjectTree(prevModel);
           const model = gltf.scene;
           const bbox = new THREE.Box3().setFromObject(model);
           const center = bbox.getCenter(new THREE.Vector3());
@@ -148,7 +161,8 @@
         }
       );
     } catch (err: any) {
-      if (seq !== loadSeq) return;
+      if (fetchController === controller) fetchController = null;
+      if (seq !== loadSeq || controller.signal.aborted || err?.name === 'AbortError') return;
       onLoadingChange(false);
       onErrorChange(`Failed to load 3D model: ${err?.message || 'Network or parse error'}`);
     }
@@ -177,11 +191,20 @@
   $effect(() => {
     const url = glbUrl;
     const key = liveKey;
+    // Untrack currentModel so assigning it on parse completion never re-triggers loadGlb.
+    const activeModel = untrack(() => currentModel);
     if (url) {
-      loadGlb(url, Boolean(currentModel) && key > 0);
-    } else if (currentModel) {
-      disposeObjectTree(currentModel);
-      currentModel = null;
+      loadGlb(url, Boolean(activeModel) && key > 0);
+    } else {
+      loadSeq += 1;
+      if (fetchController) {
+        fetchController.abort();
+        fetchController = null;
+      }
+      if (activeModel) {
+        disposeObjectTree(activeModel);
+        currentModel = null;
+      }
     }
   });
 
@@ -195,14 +218,16 @@
     const dt = Math.min(delta, 0.05);
     elapsed += dt;
 
-    // Gentle dynamic studio rim light orbit for lively anime specular edges
-    rimOrbitX = Math.sin(elapsed * 0.65) * 4.2;
-    rimOrbitZ = -6.8 + Math.cos(elapsed * 0.65) * 1.4;
+    // Update Three.js transforms directly to avoid 60fps reactive signal writes.
+    if (rimLightRef) {
+      rimLightRef.position.x = Math.sin(elapsed * 0.65) * 4.2;
+      rimLightRef.position.z = -6.8 + Math.cos(elapsed * 0.65) * 1.4;
+    }
 
-    if (!currentModel) {
-      protoRotY = elapsed * 0.65;
-      protoFloatY = 0.88 + Math.sin(elapsed * 2.1) * 0.08;
-      haloRotZ = -elapsed * 0.9;
+    if (!currentModel && prototypeGroupRef) {
+      prototypeGroupRef.rotation.y = elapsed * 0.65;
+      prototypeGroupRef.position.y = 0.88 + Math.sin(elapsed * 2.1) * 0.08;
+      if (haloMeshRef) haloMeshRef.rotation.z = -elapsed * 0.9;
     }
 
     if (transitionActive && !fourViewEnabled && cameraRef && controlsRef?.target) {
@@ -235,6 +260,10 @@
 
   onDestroy(() => {
     loadSeq += 1;
+    if (fetchController) {
+      fetchController.abort();
+      fetchController = null;
+    }
     if (currentModel) {
       disposeObjectTree(currentModel);
       currentModel = null;
@@ -267,21 +296,22 @@
 <T.DirectionalLight color={activePreset.key[0]} intensity={activePreset.key[1]} position={activePreset.key[2]} />
 <T.DirectionalLight color={activePreset.fill[0]} intensity={activePreset.fill[1]} position={activePreset.fill[2]} />
 <T.DirectionalLight
+  bind:ref={rimLightRef}
   color={activePreset.rim[0]}
   intensity={activePreset.rim[1]}
-  position={[rimOrbitX, activePreset.rim[2][1], rimOrbitZ]}
+  position={[0, activePreset.rim[2][1], -7.5]}
 />
 
 {#if currentModel}
   <T is={currentModel} />
 {:else}
   <!-- Declarative Threlte Cel-Shaded Yamanaka Prototype Totem when no GLB is loaded yet -->
-  <T.Group bind:ref={prototypeGroupRef} position={[0, protoFloatY, 0]} rotation={[0, protoRotY, 0]}>
+  <T.Group bind:ref={prototypeGroupRef} position={[0, 0.88, 0]} rotation={[0, 0, 0]}>
     <T.Mesh>
       <T.IcosahedronGeometry args={[0.52, 1]} />
       <T.MeshStandardMaterial color="#38bdf8" roughness={0.28} metalness={0.35} />
     </T.Mesh>
-    <T.Mesh rotation={[Math.PI / 2.6, 0, haloRotZ]}>
+    <T.Mesh bind:ref={haloMeshRef} rotation={[Math.PI / 2.6, 0, 0]}>
       <T.TorusGeometry args={[0.84, 0.06, 16, 48]} />
       <T.MeshStandardMaterial color="#f472b6" roughness={0.22} metalness={0.5} />
     </T.Mesh>
