@@ -105,7 +105,7 @@ for (const pkg of Object.keys(BUNDLED_SINKS)) {
 for (const [pkg, patchFile] of [
   ['pptxgenjs@4.0.1', 'patches/pptxgenjs@4.0.1.patch'],
   ['jszip@3.10.2', 'patches/jszip@3.10.2.patch'],
-  ['gpt-tokenizer@4.1.2', 'patches/gpt-tokenizer@4.1.2.patch']
+  ['gpt-tokenizer@4.1.0', 'patches/gpt-tokenizer@4.1.0.patch']
 ]) {
   assert.ok(workspace.includes(patchFile), `pnpm-workspace.yaml must register ${pkg} -> ${patchFile}`);
   assert.ok(/^deleted file mode/m.test(read(patchFile)), `${patchFile} must delete the browser build`);
@@ -133,6 +133,12 @@ for (const dep of ['xlsx-populate', 'pptxgenjs', 'cfb', 'docx', 'playwright', 'h
   );
 }
 console.log('  ok   bundled and patched dependencies pinned exactly');
+
+const lockfile = read('pnpm-lock.yaml');
+for (const forbidden of ['cwise-compiler@', 'ndarray-ops@', 'iota-array@', 'diet-sprite@', '@rolldown/binding-wasm32-wasi@']) {
+  assert.ok(!lockfile.includes(forbidden), `pnpm-lock.yaml must not reintroduce Socket-flagged ${forbidden}`);
+}
+console.log('  ok   lockfile excludes Socket-flagged transitive ndarray/WASI/diet-sprite packages');
 
 // Publishing must install from the lockfile: no silent resolution drift at release time.
 const publish = read('.github/workflows/publish.yml');

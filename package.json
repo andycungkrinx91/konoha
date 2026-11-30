@@ -156,11 +156,11 @@
     "cfb": "1.2.2",
     "docx": "9.16.1",
     "gifenc": "^1.0.3",
-    "gpt-tokenizer": "4.1.2",
+    "gpt-tokenizer": "4.1.0",
     "hash-wasm": "4.13.0",
-    "manifold-3d": "3.5.5",
+    "manifold-3d": "3.2.1",
     "marked": "18.3.0",
-    "playwright": "1.65.1",
+    "playwright": "1.64.1",
     "pptxgenjs": "4.0.1",
     "three": "0.187.0",
     "web-tree-sitter": "0.27.2",
@@ -168,7 +168,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.1",
+    "@playwright/test": "1.64.1",
     "@types/node": "^24.19.4",
     "typescript": "^6.0.3"
   },
