@@ -304,7 +304,8 @@ function _populateClientBuckets(conn: Database, whereClause: string, byClient: R
 }
 
 const INFLATED_LEGACY_ROW_SQL = `(
-  (tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'chunin', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes)
+  (returned_bytes <= 0 AND bytes_saved > 0)
+  OR (tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'chunin', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes)
   OR (tool NOT IN ('find_skill', 'find_skills', 'get_skill') AND total_library_bytes >= 400000)
   OR (tool = 'find_files_clean' AND total_library_bytes IN (100000, 250000))
   OR (tool = 'token_efficient_grep' AND total_library_bytes IN (100000, 150000))
@@ -312,8 +313,7 @@ const INFLATED_LEGACY_ROW_SQL = `(
 )`;
 
 function computeSavingsPct(bytesSaved: number, totalBytes: number): number {
-  if (totalBytes <= 0 || bytesSaved <= 0) return 0;
-  if (bytesSaved >= totalBytes) return 100;
+  if (totalBytes <= 0 || bytesSaved <= 0 || bytesSaved >= totalBytes) return 0;
   return Math.min(99, Math.max(1, Math.round((bytesSaved / totalBytes) * 100)));
 }
 
@@ -460,6 +460,10 @@ function sanitizeLegacyRecords(conn: Database): void {
     conn.prepare("DELETE FROM tool_calls WHERE tool LIKE 'test_%' OR query LIKE '%test_tool%'").run();
     conn.prepare(`
       UPDATE tool_calls SET total_library_bytes = returned_bytes, bytes_saved = 0, tokens_saved = 0
+      WHERE returned_bytes <= 0 AND bytes_saved > 0
+    `).run();
+    conn.prepare(`
+      UPDATE tool_calls SET total_library_bytes = returned_bytes, bytes_saved = 0, tokens_saved = 0
       WHERE tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'chunin', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes
     `).run();
     conn.prepare(`
@@ -533,19 +537,22 @@ function getSavingsReport(
       : [];
 
     const canonicalTools = loadCanonicalToolSet();
-    const byCallType: CallTypeBucket[] = rows.map((r) => {
-      const toolName = String(r.tool || '');
-      const calls = Number(r.calls || 0);
-      const bytesSaved = Number(r.bytes || 0);
-      const totalBytes = Number(r.total_bytes || 0);
-      return {
-        tool: toolName,
-        calls,
-        bytes: bytesSaved,
-        pct: computeSavingsPct(bytesSaved, totalBytes),
-        canonical: canonicalTools.has(toolName)
-      };
-    });
+    const RETIRED_OBSOLETE_TOOLS = new Set(['find_skills', 'build_with_image_design']);
+    const byCallType: CallTypeBucket[] = rows
+      .filter((r) => !RETIRED_OBSOLETE_TOOLS.has(String(r.tool || '')))
+      .map((r) => {
+        const toolName = String(r.tool || '');
+        const calls = Number(r.calls || 0);
+        const bytesSaved = Number(r.bytes || 0);
+        const totalBytes = Number(r.total_bytes || 0);
+        return {
+          tool: toolName,
+          calls,
+          bytes: bytesSaved,
+          pct: computeSavingsPct(bytesSaved, totalBytes),
+          canonical: canonicalTools.has(toolName)
+        };
+      });
     const canonicalLoggedCount = byCallType.filter((b) => b.canonical).length;
     const toolCounts: ToolCountSummary = {
       canonical_runtime_tools: canonicalTools.size,

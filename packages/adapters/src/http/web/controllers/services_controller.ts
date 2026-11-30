@@ -141,7 +141,12 @@ function _handleDocsDrift(res: ServerResponse, pathname: string, method: string)
 }
 
 function _buildSavingsResponse(report: any): any {
-  const pct = (v: any): number => (typeof v === 'number' && !isNaN(v)) ? v : (parseInt(String(v), 10) || 0);
+  const pct = (v: unknown): number | null => {
+    if (v === null || v === undefined || v === '') return null;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+    const parsed = parseInt(String(v), 10);
+    return Number.isFinite(parsed) ? parsed : null;
+  };
   const shape = (stats: any) => ({
     ...stats,
     pct_saved: pct(stats?.pct),
@@ -151,7 +156,7 @@ function _buildSavingsResponse(report: any): any {
   const today = shape(report.today);
   const last7Days = shape(report.last7days);
   const allTime = shape(report.alltime);
-  const avgPct = today.pct_saved || last7Days.pct_saved || allTime.pct_saved;
+  const avgPct = today.pct_saved ?? last7Days.pct_saved ?? allTime.pct_saved ?? null;
   const combined = {
     today, last_7_days: last7Days, last7days: last7Days,
     all_time: allTime, alltime: allTime, avg_pct: avgPct

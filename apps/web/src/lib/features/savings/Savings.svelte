@@ -135,9 +135,9 @@
     {@const totalToolCalls = toolList.reduce((sum, item) => sum + (item.calls || 0), 0)}
     {@const filteredTools = getFilteredTools(toolList)}
     {@const combined = savings.combined || {}}
-    {@const combToday = combined.today || { calls: today.calls || 0, tokens: today.tokens || today.tokens_saved_approx || 0, bytes: today.bytes || today.tokens_saved_bytes || 0, pct: today.pct_saved ?? today.pct ?? 0 }}
-    {@const combLast7 = combined.last_7_days || combined.last7days || { calls: last7Days.calls || 0, tokens: last7Days.tokens || last7Days.tokens_saved_approx || 0, bytes: last7Days.bytes || last7Days.tokens_saved_bytes || 0, pct: last7Days.pct_saved ?? last7Days.pct ?? 0 }}
-    {@const combAllTime = combined.all_time || combined.alltime || { calls: allTime.calls || 0, tokens: allTime.tokens || allTime.tokens_saved_approx || 0, bytes: allTime.bytes || allTime.tokens_saved_bytes || 0, pct: allTime.pct_saved ?? allTime.pct ?? 0 }}
+    {@const combToday = combined.today || { calls: today.calls || 0, tokens: today.tokens || today.tokens_saved_approx || 0, bytes: today.bytes || today.tokens_saved_bytes || 0, pct: today.pct ?? today.pct_saved ?? null, no_data: today.no_data ?? (today.pct == null && today.pct_saved == null) }}
+    {@const combLast7 = combined.last_7_days || combined.last7days || { calls: last7Days.calls || 0, tokens: last7Days.tokens || last7Days.tokens_saved_approx || 0, bytes: last7Days.bytes || last7Days.tokens_saved_bytes || 0, pct: last7Days.pct ?? last7Days.pct_saved ?? null, no_data: last7Days.no_data ?? (last7Days.pct == null && last7Days.pct_saved == null) }}
+    {@const combAllTime = combined.all_time || combined.alltime || { calls: allTime.calls || 0, tokens: allTime.tokens || allTime.tokens_saved_approx || 0, bytes: allTime.bytes || allTime.tokens_saved_bytes || 0, pct: allTime.pct ?? allTime.pct_saved ?? null, no_data: allTime.no_data ?? (allTime.pct == null && allTime.pct_saved == null) }}
 
     <!-- Combined Total Savings Banner (TUI Parity) -->
     <div
@@ -197,7 +197,7 @@
       <div class="p-3 rounded-xl border flex items-center justify-between text-xs font-semibold" style="background-color: var(--color-surface); border-color: color-mix(in srgb, var(--theme-grad-2) 20%, var(--color-border)); color: var(--color-text);">
         <span class="flex items-center gap-2">
           <span>Actual savings per query:</span>
-          <span class="font-bold">{combined.avg_pct ?? combAllTime.pct ?? 0}% average reduction per query</span>
+          <span class="font-bold">{(combined.avg_pct ?? combAllTime.pct) == null ? 'no data yet' : `${combined.avg_pct ?? combAllTime.pct}% average reduction per query`}</span>
         </span>
         <span class="text-[11px] font-mono" style="color: var(--color-text-muted);">Computed from SQLite telemetry</span>
       </div>
@@ -242,7 +242,7 @@
         <div class="metric-card-3d p-6 rounded-2xl border transition-all" style="border-color: color-mix(in srgb, var(--theme-grad-2) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-2 text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">
             <span>Last 7 Days</span>
-            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-bold gradient-badge">{last7Days.pct_saved ?? last7Days.pct ?? 0}%</span>
+            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-bold gradient-badge">{last7Days.no_data ? "-" : (last7Days.pct ?? last7Days.pct_saved ?? 0) + "%"}</span>
           </div>
           <div class="text-3xl font-black font-mono tabular-nums tracking-tight mb-1" style="color: var(--color-text);">{formatBytes(last7Days.tokens_saved_bytes ?? last7Days.bytes ?? 0)}</div>
           <div class="text-xs font-semibold flex items-center justify-between" style="color: var(--color-text-muted);">
@@ -250,14 +250,14 @@
             <span class="font-bold" style="color: var(--color-primary);">~{formatTokens(last7Days.tokens_saved_approx ?? last7Days.tokens ?? 0)} tokens</span>
           </div>
           <div class="w-full h-2 rounded-full mt-3 overflow-hidden progress-track-3d">
-            <div class="h-full rounded-full transition-all progress-fill-3d" style="width: {last7Days.pct_saved ?? last7Days.pct ?? 0}%;"></div>
+            <div class="h-full rounded-full transition-all progress-fill-3d" style="width: {last7Days.no_data ? "0%" : (last7Days.pct ?? last7Days.pct_saved ?? 0) + "%"};"></div>
           </div>
         </div>
 
         <div class="metric-card-3d p-6 rounded-2xl border transition-all" style="border-color: color-mix(in srgb, var(--theme-grad-3) 28%, var(--color-border));">
           <div class="flex items-center justify-between mb-2 text-xs font-bold uppercase tracking-wider" style="color: var(--color-text-muted);">
             <span>All Time</span>
-            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-bold gradient-badge">{allTime.pct_saved ?? allTime.pct ?? 0}%</span>
+            <span class="px-2 py-0.5 rounded-full font-mono text-xs font-bold gradient-badge">{allTime.no_data ? "-" : (allTime.pct ?? allTime.pct_saved ?? 0) + "%"}</span>
           </div>
           <div class="text-3xl font-black font-mono tabular-nums tracking-tight mb-1" style="color: var(--color-text);">{formatBytes(allTime.tokens_saved_bytes ?? allTime.bytes ?? 0)}</div>
           <div class="text-xs font-semibold flex items-center justify-between" style="color: var(--color-text-muted);">
@@ -265,7 +265,7 @@
             <span class="font-bold" style="color: var(--color-primary);">~{formatTokens(allTime.tokens_saved_approx ?? allTime.tokens ?? 0)} tokens</span>
           </div>
           <div class="w-full h-2 rounded-full mt-3 overflow-hidden progress-track-3d">
-            <div class="h-full rounded-full transition-all progress-fill-3d" style="width: {allTime.pct_saved ?? allTime.pct ?? 0}%;"></div>
+            <div class="h-full rounded-full transition-all progress-fill-3d" style="width: {allTime.no_data ? "0%" : (allTime.pct ?? allTime.pct_saved ?? 0) + "%"};"></div>
           </div>
         </div>
       </div>

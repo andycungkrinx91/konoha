@@ -24,22 +24,21 @@ sanitizeLegacyRecords(conn);
 // Independently compute byte-weighted percentages directly from SQL
 const todayRow = conn.prepare(`
   SELECT
-    COALESCE(SUM(bytes_saved), 0) as saved,
-    COALESCE(SUM(bytes_saved + returned_bytes), 0) as total
+    COALESCE(SUM(CASE WHEN returned_bytes <= 0 AND bytes_saved > 0 THEN 0 ELSE bytes_saved END), 0) as saved,
+    COALESCE(SUM(CASE WHEN returned_bytes <= 0 AND bytes_saved > 0 THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total
   FROM tool_calls
   WHERE date(timestamp, 'localtime') >= date('now', 'localtime')
 `).get();
 
 const allTimeRow = conn.prepare(`
   SELECT
-    COALESCE(SUM(bytes_saved), 0) as saved,
-    COALESCE(SUM(bytes_saved + returned_bytes), 0) as total
+    COALESCE(SUM(CASE WHEN returned_bytes <= 0 AND bytes_saved > 0 THEN 0 ELSE bytes_saved END), 0) as saved,
+    COALESCE(SUM(CASE WHEN returned_bytes <= 0 AND bytes_saved > 0 THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total
   FROM tool_calls
 `).get();
 
 function computeBoundedPct(saved, total) {
-  if (total <= 0 || saved <= 0) return 0;
-  if (saved >= total) return 100;
+  if (total <= 0 || saved <= 0 || saved >= total) return 0;
   return Math.min(99, Math.max(1, Math.round((saved / total) * 100)));
 }
 
@@ -164,7 +163,7 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
 
 // Regression: canonical tool count vs legacy call-type buckets, inflated baseline
 // filtering in read-only mode, and non-100% / non-0% rounding guards.
-{
+(async () => {
   const os = require('os');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-savings-truth-'));
   const tmpDb = path.join(tmpDir, 'truth.db');
@@ -184,31 +183,86 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     isoConn.prepare(
       'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
     ).run('tokubetsu-jonin', 'docs', 100, 100, 0, 0, 'tokubetsu-jonin', 'antigravity');
+    // Retired obsolete tool labels -> must be suppressed from by_call_type while raw DB rows remain intact
+    isoConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('find_skills', 'q', 100, 1000, 900, 225, 'genin', 'antigravity');
+    isoConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('build_with_image_design', 'q', 100, 100, 0, 0, 'jonin', 'antigravity');
 
     const truthReport = getSavingsReport(tmpDb);
     assert.strictEqual(truthReport.tool_counts.canonical_runtime_tools, 58, 'must report 58 live canonical runtime tools');
-    assert.strictEqual(truthReport.tool_counts.logged_call_types, 3, 'must report 3 logged call-type buckets');
+    assert.strictEqual(truthReport.tool_counts.logged_call_types, 3, 'obsolete buckets must be excluded from by_call_type');
     assert.strictEqual(truthReport.tool_counts.canonical_logged_call_types, 2);
     assert.strictEqual(truthReport.tool_counts.legacy_or_unmatched_call_types, 1);
 
+    assert.strictEqual(truthReport.by_call_type.some((b) => b.tool === 'find_skills' || b.tool === 'build_with_image_design'), false);
+    const rawRetiredCount = isoConn.prepare(
+      "SELECT COUNT(*) as c FROM tool_calls WHERE tool IN ('find_skills', 'build_with_image_design')"
+    ).get().c;
+    assert.strictEqual(rawRetiredCount, 2, 'raw historical rows must remain intact in SQLite');
+
     const legacyBucket = truthReport.by_call_type.find((b) => b.tool === 'tokubetsu-jonin');
     assert.ok(legacyBucket && legacyBucket.canonical === false, 'legacy tool name must be marked canonical=false');
-    assert.strictEqual(truthReport.alltime.bytes, 9990, 'inflated 3.9 GB legacy row must be excluded from read-only bytes saved');
-    assert.strictEqual(truthReport.alltime.pct, 97, 'byte-weighted pct across 9990 saved / 10300 total must be 97%');
+    assert.strictEqual(truthReport.alltime.bytes, 10890, 'inflated 3.9 GB legacy row must be excluded from read-only bytes saved');
+    assert.strictEqual(truthReport.alltime.pct, 96, 'byte-weighted pct across 10890 saved / 11400 total must be 96%');
     assert.strictEqual(
       truthReport.alltime.by_client.antigravity.bytes,
-      9990,
+      10890,
       'inflated 3.9 GB legacy row must also be excluded from by_client.bytes in read-only mode'
     );
     assert.strictEqual(
       truthReport.alltime.by_client.antigravity.tokens,
-      2497,
+      2722,
       'inflated 3.9 GB legacy row must also be excluded from by_client.tokens in read-only mode'
     );
     assert.ok(
       truthReport.alltime.saved_usd < 0.01,
       `inflated 3.9 GB legacy row must be excluded from saved_usd (got ${truthReport.alltime.saved_usd})`
     );
+
+    // Zero returned_bytes with positive bytes_saved must never produce 100%
+    const zeroRetDb = path.join(tmpDir, 'zero-ret.db');
+    const zeroRetConn = db.getConnection(zeroRetDb, false);
+    db.setupSchema(zeroRetConn);
+    zeroRetConn.prepare(
+      'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run('read_file_range', 'empty.ts', 0, 5000, 5000, 1250, 'anbu', 'antigravity');
+    zeroRetConn.close();
+    const zeroRetReport = getSavingsReport(zeroRetDb);
+    assert.strictEqual(zeroRetReport.alltime.bytes, 0, 'zero returned_bytes with positive bytes_saved must be excluded');
+    assert.strictEqual(zeroRetReport.alltime.pct, 0, 'zero returned_bytes must never report 100%');
+    assert.strictEqual(zeroRetReport.by_call_type[0].pct, 0, 'zero returned_bytes bucket must never report 100%');
+
+    // API response shaping must preserve null pct and no_data (never coerce null -> 0)
+    const { handleServicesRoutes } = require('../packages/adapters/dist/http/web/controllers/services_controller');
+    const prevDbEnv = process.env.KONOHA_DB_PATH;
+    const emptyApiDb = path.join(tmpDir, 'empty-api.db');
+    const emptyApiConn = db.getConnection(emptyApiDb, false);
+    db.setupSchema(emptyApiConn);
+    emptyApiConn.close();
+    db.DB_PATH = emptyApiDb;
+    process.env.KONOHA_DB_PATH = emptyApiDb;
+    let capturedBody: any = null;
+    try {
+      const fakeRes = {
+        writeHead() {},
+        setHeader() {},
+        end(body: unknown) { capturedBody = JSON.parse(String(body || '{}')); }
+      };
+      const handled = await handleServicesRoutes({ url: '/api/v1/savings', method: 'GET', headers: {} }, fakeRes, {}, new URL('http://localhost/api/v1/savings'), '/api/v1/savings', 'GET');
+      assert.strictEqual(handled, true);
+      assert.ok(capturedBody);
+      assert.strictEqual(capturedBody.today.pct, null, 'API today.pct must stay null on empty DB');
+      assert.strictEqual(capturedBody.today.pct_saved, null, 'API today.pct_saved must stay null on empty DB');
+      assert.strictEqual(capturedBody.today.no_data, true, 'API today.no_data must stay true on empty DB');
+      assert.strictEqual(capturedBody.combined.avg_pct, null, 'API combined.avg_pct must stay null on empty DB');
+    } finally {
+      if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH;
+      else process.env.KONOHA_DB_PATH = prevDbEnv;
+      db.DB_PATH = tmpDb;
+    }
 
     // 99.9% partial savings (9990 saved out of 10000) -> must clamp to 99%, never round to 100%
     const nearFullDb = path.join(tmpDir, 'near-full.db');
@@ -264,4 +318,7 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     try { isoConn.close(); } catch (_) { /* ignore */ }
     fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
-}
+})().catch((err) => {
+  console.error(err);
+  process.exitCode = 1;
+});
