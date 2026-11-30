@@ -127,7 +127,7 @@ async function main() {
     assert(symlinkTools.length >= 30, 'Expected tools/list via symlinked runtime dir');
     console.log(`  ok   symlinked launcher + .node_exec_path (${symlinkTools.length} tools)`);
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }
 
   const serverPath = path.join(REPO_ROOT, 'dist', 'src', 'server.js');

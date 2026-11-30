@@ -122,11 +122,14 @@ async function main() {
     if (srvCtx && srvCtx.server) {
       await require('../dist/src/bridge/server').stopServer(srvCtx);
     }
+    try {
+      require('../dist/src/code_intel/store').closeConnection();
+    } catch (_) { /* ignore if not opened */ }
     if (prevHome === undefined) delete process.env.HOME;
     else process.env.HOME = prevHome;
     if (prevDb === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDb;
-    fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
   }
 }
 

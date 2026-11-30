@@ -227,7 +227,8 @@ async function run() {
 
     // Verify no fake 97% default when there are 0 calls in an empty DB
     if (savingsApiRes.data.today.calls === 0) {
-      assert.strictEqual(savingsApiRes.data.today.pct_saved, 0, 'pct_saved must be 0% when there are 0 calls (no fake 97% default)');
+      assert.strictEqual(savingsApiRes.data.today.pct_saved, null, 'pct_saved must be null when there are 0 calls (no fake 97% or 0% default)');
+      assert.strictEqual(savingsApiRes.data.today.no_data, true, 'no_data must be true when there are 0 calls');
     }
 
     console.log('✅ All memory context prune & web integration tests passed successfully!');
