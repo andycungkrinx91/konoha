@@ -17,13 +17,13 @@ const contract = require('../dist/src/agent_contract');
 
 // Verify findFilesClean bounds results and respects limit
 const repoDir = path.resolve(__dirname, '..');
-const boundedRes = findFilesClean({ dir: repoDir, pattern: '*.js', limit: 5 });
+const boundedRes = findFilesClean({ dir: repoDir, pattern: '*.ts', limit: 5 });
 assert.strictEqual(boundedRes.files.length, 5, 'findFilesClean should return exactly 5 files when limit=5');
 assert.strictEqual(boundedRes.truncated, true, 'findFilesClean should mark truncated: true when limit reached');
 assert.strictEqual(boundedRes.limit, 5, 'findFilesClean should return limit: 5');
 
 // Verify findFilesClean through router with aliases
-const routerFind = router.dispatchTool('find_files_clean', { root_dir: repoDir, pattern: '*.js', max_results: 3 });
+const routerFind = router.dispatchTool('find_files_clean', { root_dir: repoDir, pattern: '*.ts', max_results: 3 });
 assert.ok(!routerFind.isError, 'router find_files_clean should not error');
 const parsedFind = JSON.parse(routerFind.text);
 assert.strictEqual(parsedFind.files.length, 3, 'router should normalize max_results and root_dir');

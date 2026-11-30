@@ -92,8 +92,11 @@ async function testSemanticCapabilityAndDegradation(conn) {
 
   // Populated cache under HF_HOME/hub/<repo> makes offline status available: true
   const cachedRepoDir = path.join(emptyHfHome, 'hub', ...vectorPipeline.EMBED_MODEL_REPO.split('/'));
-  fs.mkdirSync(cachedRepoDir, { recursive: true });
+  fs.mkdirSync(path.join(cachedRepoDir, 'onnx'), { recursive: true });
   fs.writeFileSync(path.join(cachedRepoDir, 'config.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(cachedRepoDir, 'tokenizer.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(cachedRepoDir, 'tokenizer_config.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(cachedRepoDir, 'onnx', 'model_quantized.onnx'), '', 'utf8');
   withEnv({ HF_HUB_OFFLINE: '1', HF_HOME: emptyHfHome, HF_HUB_CACHE: null, KONOHA_SEMANTIC_SEARCH: '1' }, () => {
     const st = vectorPipeline.getRuntimeStatus();
     assert.strictEqual(st.available, true, 'Offline with cached model files must report available: true');
@@ -201,8 +204,11 @@ async function testSemanticCapabilityAndDegradation(conn) {
   // Enabled semantic search whose runtime fails mid-flight (corrupt offline cache) must report degraded
   const corruptHfHome = path.join(tmpRoot, 'corrupt_hf');
   const corruptEmbedDir = path.join(corruptHfHome, 'hub', ...vectorPipeline.EMBED_MODEL_REPO.split('/'));
-  fs.mkdirSync(corruptEmbedDir, { recursive: true });
+  fs.mkdirSync(path.join(corruptEmbedDir, 'onnx'), { recursive: true });
   fs.writeFileSync(path.join(corruptEmbedDir, 'config.json'), '{corrupt-json', 'utf8');
+  fs.writeFileSync(path.join(corruptEmbedDir, 'tokenizer.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(corruptEmbedDir, 'tokenizer_config.json'), '{}', 'utf8');
+  fs.writeFileSync(path.join(corruptEmbedDir, 'onnx', 'model_quantized.onnx'), '', 'utf8');
   await withEnv({ HF_HUB_OFFLINE: '1', HF_HOME: corruptHfHome, HF_HUB_CACHE: null, KONOHA_SEMANTIC_SEARCH: '1' }, async () => {
     try {
       assert.strictEqual(vectorPipeline.getRuntimeStatus().semanticStatus, 'available');

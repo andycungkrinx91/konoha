@@ -7,9 +7,9 @@
 - **@kage**: Village Leader & Architect
 - **@chunin**: Research & Intel
 - **@jonin**: UI & Frontend Specialist
-- **@anbu**: Backend Specialist, Bug Fixing & DevOps
+- **@anbu**: Backend, DevOps & Bug Fixing
 - **@tokubetsu-jonin**: Technical Writing & Scribe
-- **@akatsuki**: Red-Team & Blue-Team Security Specialist
+- **@akatsuki**: Red-Team & Blue-Team Security
 - **@yamanaka**: Generative 3D & Spatial Subsystem Specialist
 
 ## Safety Guardrails

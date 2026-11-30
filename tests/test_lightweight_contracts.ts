@@ -24,7 +24,7 @@ const codexManager = require('../dist/src/codex_manager');
 const ompManager = require('../dist/src/omp_manager');
 const piManager = require('../dist/src/pi_manager');
 const { getSkill } = require('../dist/src/mcp/skills');
-const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
+const { getCanonicalAgentNames, getCanonicalAgent } = require('../dist/src/canonical_agents');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -64,7 +64,7 @@ for (const relPath of trackedFiles) {
 // next project deploy silently overwrites the hand-edited bytes.
 // Roster comes from the canonical source the deploy path renders when no user
 // agents.yaml overrides exist, so an agent added there cannot drift past this test.
-const roster = getCanonicalAgentNames().map((name) => ({ name }));
+const roster = getCanonicalAgentNames().map((name) => getCanonicalAgent(name) || { name });
 const generatedGemini = `<!-- KONOHA-START -->\n${deploy.generateGeminiMd(roster).trim()}\n<!-- KONOHA-END -->\n`;
 assert.strictEqual(
   fs.readFileSync(path.join(ROOT, 'GEMINI.md'), 'utf8'),

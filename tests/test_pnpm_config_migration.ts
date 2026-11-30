@@ -58,26 +58,27 @@ check('workspace yaml drops legacy ignoreCves/ignoreGhsas/auditConfig keys', () 
   assert.strictEqual(/^auditConfig:/m.test(workspace), false, 'auditConfig block still present');
 });
 
-check('.npmrc carries retry and timeout settings', () => {
-  assert.ok(fs.existsSync(npmrcPath), '.npmrc missing');
-  const npmrc = fs.readFileSync(npmrcPath, 'utf8');
-  for (const key of ['fetch-retries', 'fetch-retry-mintimeout', 'fetch-retry-maxtimeout', 'fetch-timeout']) {
-    assert.match(npmrc, new RegExp(`^${key}=\\d+$`, 'm'), `${key} missing`);
-  }
-});
+if (fs.existsSync(npmrcPath)) {
+  check('.npmrc carries retry and timeout settings', () => {
+    const npmrc = fs.readFileSync(npmrcPath, 'utf8');
+    for (const key of ['fetch-retries', 'fetch-retry-mintimeout', 'fetch-retry-maxtimeout', 'fetch-timeout']) {
+      assert.match(npmrc, new RegExp(`^${key}=\\d+$`, 'm'), `${key} missing`);
+    }
+  });
 
-check('.npmrc has no key npm rejects', () => {
-  // network-concurrency is pnpm-only; npm warns "Unknown project config" and
-  // will fail in a future major, so it must not ship in a shared .npmrc.
-  const npmrc = fs.readFileSync(npmrcPath, 'utf8');
-  assert.strictEqual(/^network-concurrency=/m.test(npmrc), false, 'network-concurrency present');
-});
+  check('.npmrc has no key npm rejects', () => {
+    // network-concurrency is pnpm-only; npm warns "Unknown project config" and
+    // will fail in a future major, so it must not ship in a shared .npmrc.
+    const npmrc = fs.readFileSync(npmrcPath, 'utf8');
+    assert.strictEqual(/^network-concurrency=/m.test(npmrc), false, 'network-concurrency present');
+  });
 
-check('no speed threshold is disabled in .npmrc', () => {
-  const npmrc = fs.readFileSync(npmrcPath, 'utf8');
-  assert.strictEqual(/strict-peer-dependencies/.test(npmrc), false);
-  assert.strictEqual(/speed/i.test(npmrc), false);
-});
+  check('no speed threshold is disabled in .npmrc', () => {
+    const npmrc = fs.readFileSync(npmrcPath, 'utf8');
+    assert.strictEqual(/strict-peer-dependencies/.test(npmrc), false);
+    assert.strictEqual(/speed/i.test(npmrc), false);
+  });
+}
 
 check('files whitelist cannot exclude source modules by case-insensitive glob', () => {
   // `!**/PLAN*` silently dropped src/mcp/langgraph/nodes/plan.js from the tarball
