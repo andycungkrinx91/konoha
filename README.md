@@ -500,7 +500,8 @@ If Konoha saves you meaningful context or time, consider supporting development:
 **Credits**
 
 - [RTK](https://github.com/rtk-ai/rtk) — CLI output compaction proxy.
-- [aislop](https://github.com/scanaislop/aislop) and [anti-slop](https://github.com/miqdadbadjuber/anti-slop) by Miqdad Badjuber — slop scanner and review checklist standards behind the delivery pre-gate.
+- [aislop](https://github.com/scanaislop/aislop) by Kenny Olawuwo (`heavykenny`) — static code-quality and AI-slop scanner used in the delivery pre-gate.
+- [anti-slop](https://github.com/miqdadbadjuber/anti-slop) by Miqdad Badjuber — review checklists and rules for UI, copywriting, accessibility, and code comments.
 - [taste-skill](https://github.com/leonxlnx/taste-skill) by Leon Lin — visual design directives for Jonin builds.
 - [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayghri — action-first output shaping.
 - [vibes-plug](https://github.com/roedyrustam/vibes-plug) by Roedy Rustam — developer, cloud, and security skill content.
