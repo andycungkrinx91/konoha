@@ -124,6 +124,9 @@ jobs:
       - name: Layer boundary check (enforced)
         run: node scripts/check_layers.ts --enforce
 
+      - name: Build TypeScript
+        run: pnpm build:ts
+
       # Fresh-install smoke test, invoking the CLI entry point directly
       # (bin: konoha -> dist/bin/cli.js) so no global install or PATH resolution is
       # involved on any OS. --no-project mirrors the release review's verified
@@ -174,6 +177,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Build TypeScript
+        run: pnpm build:ts
+
       - name: Restore Hugging Face model cache
         uses: actions/cache@v4
         with:
@@ -181,7 +187,7 @@ jobs:
             node_modules/@huggingface/transformers/.cache
             ~/.cache/huggingface
             ~/.konoha/models
-          key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','dist/src/vector_pipeline.js') }}
+          key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/vector_pipeline.ts') }}
           restore-keys: |
             konoha-hf-models-${{ runner.os }}-
 

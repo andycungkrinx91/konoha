@@ -39,6 +39,10 @@ runs:
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       run: pnpm install --frozen-lockfile
 
+    - name: Build TypeScript
+      shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
+      run: pnpm build:ts
+
     # Fresh checkouts ignore apps/web/build (apps/web/.gitignore:3) but
     # tests/test_manifest_invariants.js:72 requires apps/web/build/index.js.
     # Built before the seed on purpose: `konoha init` builds the UI on demand
