@@ -7,7 +7,7 @@ dispatching agent parses it, no tool does.
 
 Source of truth for `konoha.get_skill('konoha/task-format')`. The file lives at
 `src/templates/skills/konoha/references/task-format.md` and ships to all client skill
-directories through `src/global_skill_sync.js`. If `get_skill` returns anything
+directories through `src/global_skill_sync.ts`. If `get_skill` returns anything
 different, re-run `konoha migrate` and report it.
 
 ## Inbound envelope (human -> agent)

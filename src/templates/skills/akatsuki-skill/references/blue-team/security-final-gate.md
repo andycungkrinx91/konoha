@@ -4,8 +4,8 @@ The Akatsuki Security Final Gate (`runAkatsukiFinalGate`) is the mandatory pre-d
 
 ## Source
 - Primary: `https://www.skills.sh/agentsecops/secopsagentkit/vuln-defectdojo`
-- Reference: `src/workflow/akatsuki/workflows.js` (`runAkatsukiFinalGate`)
-- Workflow: `src/workflow/akatsuki/blue_workflows.js` (Phase 7)
+- Reference: `src/workflow/akatsuki/workflows.ts` (`runAkatsukiFinalGate`)
+- Workflow: `src/workflow/akatsuki/blue_workflows.ts` (Phase 7)
 
 ## When to Use
 - Pre-Kage Review Gate: mandatory execution on every task before Kage signs off on deliverable completion.
@@ -27,10 +27,10 @@ The Akatsuki Security Final Gate (`runAkatsukiFinalGate`) is the mandatory pre-d
 ## Audit Workflow
 ```bash
 # 1. Run Akatsuki security centralization and final gate test suite
-node tests/test_akatsuki_security_centralization.js
+node tests/test_akatsuki_security_centralization.ts
 
 # 2. Verify final gate integration into workflow runner
-node tests/test_workflow_gates.js
+node tests/test_workflow_gates.ts
 ```
 
 ## Fail-Closed Notes

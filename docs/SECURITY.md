@@ -92,7 +92,7 @@ Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Cod
 ## 9. Runtime Security & Node.js CVE Mitigation
 
 - **Node.js Runtime Baseline (`>=24.0.0`)**: Shipped environments require Node.js `>=24.0.0` (verified on `v24.22.2`), providing built-in `node:sqlite` with FTS5 and mitigating upstream high-severity Brotli, TLS, and DNS advisories.
-- **Known Advisories Are Patched, Not Waived**: Automated auditing runs `pnpm audit --json` across the root and `apps/web` manifests and fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES` in `tests/test_dependency_audit.js`. Registered advisories pass whether reported or absent, because upstream can withdraw a GHSA or publish a fix. When reported, the gate verifies that the patch file exists and its regression test exits 0. Without an `audit.ignore` list, a second advisory on the same package fails the gate. The single registered entry is a repeated-extglob ReDoS in `picomatch <=4.0.7`, fixed by `patches/picomatch@4.0.7.patch` and verified by `tests/test_picomatch_redos_patch.js`. GitHub withdrew that advisory on 2026-11-18 with no release past 4.0.7, so it is currently unreported. The gate keeps the two workspace scopes separate and rejects zero-dependency scans.
+- **Known Advisories Are Patched, Not Waived**: Automated auditing runs `pnpm audit --json` across the root and `apps/web` manifests and fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES` in `tests/test_dependency_audit.ts`. Registered advisories pass whether reported or absent, because upstream can withdraw a GHSA or publish a fix. When reported, the gate verifies that the patch file exists and its regression test exits 0. Without an `audit.ignore` list, a second advisory on the same package fails the gate. The single registered entry is a repeated-extglob ReDoS in `picomatch <=4.0.7`, fixed by `patches/picomatch@4.0.7.patch` and verified by `tests/test_picomatch_redos_patch.ts`. GitHub withdrew that advisory on 2026-11-18 with no release past 4.0.7, so it is currently unreported. The gate keeps the two workspace scopes separate and rejects zero-dependency scans.
 - **Package Manager Mandate**: Scaffolding and installs use `pnpm` with non-interactive flags. Standalone `npx` or `npm` fallbacks are disabled.
 
 ### 9.1 `GHSA-fc5q-39xc-vjpf`: a withdrawn advisory with a live in-tree patch
@@ -102,14 +102,14 @@ Until 2026-11-18 this advisory was the single diagnostic `aislop scan` reported 
 The mitigation stays regardless, because the code is unchanged and so is the risk:
 
 1. **No upstream release fixes it.** The range is `<=4.0.7` with `patched_versions: null`; `pnpm-workspace.yaml:88` pins that release and applies `patches/picomatch@4.0.7.patch` on top.
-2. **The local patch is verified.** The patched build resolves as `picomatch@4.0.7_patch_hash=30ae93f3…` and contains `analyzeRepeatedExtglob` / `repeatedExtglobRecursion` plus the `analysis.risky` gate. `tests/test_picomatch_redos_patch.js` proves the ReDoS is gone in a child process while 20 realistic globs keep their semantics.
+2. **The local patch is verified.** The patched build resolves as `picomatch@4.0.7_patch_hash=30ae93f3…` and contains `analyzeRepeatedExtglob` / `repeatedExtglobRecursion` plus the `analysis.risky` gate. `tests/test_picomatch_redos_patch.ts` proves the ReDoS is gone in a child process while 20 realistic globs keep their semantics.
 3. **The scanner only ever saw the version string.** `aislop` shells out to `pnpm audit`, which keys on the resolved version and cannot distinguish a patched build. Findings tracked the advisory database, not this tree.
 
-Consequence: the advisory gate in `tests/test_dependency_audit.js` no longer pins a set that a third party can delete. It fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES`, tolerates a registered entry being absent, and re-proves the patch and its regression suite whenever it reappears. `.aislop/config.yml` sets `ci.failBelow: 100`, which is now reachable. See `docs/TROUBLESHOOTING.md` §"`GHSA-fc5q-39xc-vjpf` is patched, not ignored" for the mitigation history.
+Consequence: the advisory gate in `tests/test_dependency_audit.ts` no longer pins a set that a third party can delete. It fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES`, tolerates a registered entry being absent, and re-proves the patch and its regression suite whenever it reappears. `.aislop/config.yml` sets `ci.failBelow: 100`, which is now reachable. See `docs/TROUBLESHOOTING.md` §"`GHSA-fc5q-39xc-vjpf` is patched, not ignored" for the mitigation history.
 
 ### 9.2 The dependency audit is local and mandatory; Socket.dev is optional
 
-The mandatory gate runs `pnpm audit --json` from the repository root twice: once for the root manifest and once with `--filter=./apps/web`. `tests/test_dependency_audit.js` checks `pnpm-lock.yaml` and its `apps/web` importer, verifies `metadata.totalDependencies > 0`, fails on malformed JSON, inspects pnpm's exit code against its advisory list, and rejects any advisory outside `APPROVED_MITIGATED_ADVISORIES`. Subprocess execution strips `SOCKET_CLI_API_TOKEN` and `KONOHA_SOCKET_OPTIONAL_AUDIT` and pins `cwd` to the repository root, avoiding `npx`, Socket binaries, synthesized lockfiles, or temp directories. No external calls.
+The mandatory gate runs `pnpm audit --json` from the repository root twice: once for the root manifest and once with `--filter=./apps/web`. `tests/test_dependency_audit.ts` checks `pnpm-lock.yaml` and its `apps/web` importer, verifies `metadata.totalDependencies > 0`, fails on malformed JSON, inspects pnpm's exit code against its advisory list, and rejects any advisory outside `APPROVED_MITIGATED_ADVISORIES`. Subprocess execution strips `SOCKET_CLI_API_TOKEN` and `KONOHA_SOCKET_OPTIONAL_AUDIT` and pins `cwd` to the repository root, avoiding `npx`, Socket binaries, synthesized lockfiles, or temp directories. No external calls.
 
 No Socket account, org, token, or CLI install is required for CI. Nothing in the mandatory path resolves an organization or an account tier, and no external service response can turn a missing answer into a pass.
 
@@ -122,7 +122,7 @@ The Socket.dev integration is opt-in and never blocks CI:
 | `UNVERIFIED` | No answer was obtainable: no token, no permission, rate limit, network unreachable | 0, printed with its reason |
 | `SKIPPED` | Not opted in, or `SOCKET_CLI_API_TOKEN` is unset | 0 |
 
-Run it with `KONOHA_SOCKET_OPTIONAL_AUDIT=1 SOCKET_CLI_API_TOKEN=… pnpm audit:socket` (`scripts/socket_audit_optional.js`). It runs `npx --yes socket`, checks `socket fix --all --no-apply-fixes` for an empty `data.ghsaDetails` and each direct dependency's `package score`, and pins the classifier with eleven offline fixtures (`node scripts/socket_audit_optional.js --self-check`). A gateway 502 whose text mentions 403 maps to `api-error-502` `FAIL`, not an account limit. It never runs `socket npm audit`, which scanned an npm-resolved root subset rather than the pnpm tree.
+Run it with `KONOHA_SOCKET_OPTIONAL_AUDIT=1 SOCKET_CLI_API_TOKEN=… pnpm audit:socket` (`scripts/socket_audit_optional.ts`). It runs `npx --yes socket`, checks `socket fix --all --no-apply-fixes` for an empty `data.ghsaDetails` and each direct dependency's `package score`, and pins the classifier with eleven offline fixtures (`node scripts/socket_audit_optional.ts --self-check`). A gateway 502 whose text mentions 403 maps to `api-error-502` `FAIL`, not an account limit. It never runs `socket npm audit`, which scanned an npm-resolved root subset rather than the pnpm tree.
 
 ---
 
@@ -177,21 +177,21 @@ Run it with `KONOHA_SOCKET_OPTIONAL_AUDIT=1 SOCKET_CLI_API_TOKEN=… pnpm audit:
 ## 12. Supply Chain & Dynamic Execution Hardening (v2.2.23)
 
 ### 12.1 Zero Dynamic Execution
-- **No `eval` / `Function` in the runtime**: `src/`, `bin/`, and `scripts/` contain no `eval(`, no `new Function(`, and no `node:vm` code-generation call. `tests/test_no_dynamic_execution.js` scans every runtime file and fails the build if one reappears.
+- **No `eval` / `Function` in the runtime**: `src/`, `bin/`, and `scripts/` contain no `eval(`, no `new Function(`, and no `node:vm` code-generation call. `tests/test_no_dynamic_execution.ts` scans every runtime file and fails the build if one reappears.
 - **Guardrail checker is embedded, not compiled**: `src/mcp_clients/command_code.ts`, `src/mcp_clients/claude_code_hooks.ts`, and `src/pi_blocker_template.ts` emit `buildGuardrailCheckerSource()` verbatim as a function expression (`const checkCommandGuardrails = function checkCommandGuardrails(command) {...}`) instead of `new Function(...)()`. One source of truth, zero runtime code generation.
 
 ### 12.2 `lodash` Removal (`patches/xlsx-populate@1.21.0.patch`)
 - **Why**: `lodash` was a transitive dependency of `xlsx-populate@1.21.0` only, and its `template()` function compiles strings with `Function`, which is the static eval sink scanners flagged. Konoha never called `template`; the sink was nonetheless shipped inside the published tarball, because `xlsx-populate` is a `bundleDependency`.
 - **What**: the pnpm patch replaces all 19 `require("lodash")` call sites with `lib/lodash-lite.js`, a 27-helper shim implementing exactly the surface `xlsx-populate` uses, with lodash-4-faithful semantics (object-shorthand iteratees, `sortBy` identity default and iteratee-list flattening, `remove` mutation, `includes` SameValueZero, cycle-safe `cloneDeep`). `lodash` is dropped from the dependency list.
-- **Parity**: `tests/test_xlsx_populate_lodash_lite.js` asserts the helper behaviours against documented lodash 4 semantics, including sparse-array iteration and a full XLSX round-trip (merges, frozen pane, autofilter, formulas, styles) through the real `spreadsheet_create` tool.
+- **Parity**: `tests/test_xlsx_populate_lodash_lite.ts` asserts the helper behaviours against documented lodash 4 semantics, including sparse-array iteration and a full XLSX round-trip (merges, frozen pane, autofilter, formulas, styles) through the real `spreadsheet_create` tool.
 - **Bundle removal**: the patch also deletes `browser/` (13.9 MiB webpack bundle, 52 `Function(` occurrences, 154 `template` references) and `examples/`, and removes the `browser` field from the manifest. Konoha is Node-only (`main: lib/XlsxPopulate.js`), so no consumer path changes.
 
 ### 12.3 Presentation Image Boundary (`src/workflow/tokubetsu-scribe/doc_engine_presentation.ts`)
-- `pptxgenjs` resolves `addImage({ path })` with `fs.readFileSync` and `addImage({ path: 'http…' })` with an HTTPS GET. Konoha only embeds internally rendered cover artwork, so the engine routes every image through `addInlineImage(slide, buffer)`, which requires an in-memory PNG buffer (magic-byte checked) and emits a base64 data URI. No path or URL string can reach `addImage`; `tests/test_document_engine_security.js` asserts the single guarded call site.
+- `pptxgenjs` resolves `addImage({ path })` with `fs.readFileSync` and `addImage({ path: 'http…' })` with an HTTPS GET. Konoha only embeds internally rendered cover artwork, so the engine routes every image through `addInlineImage(slide, buffer)`, which requires an in-memory PNG buffer (magic-byte checked) and emits a base64 data URI. No path or URL string can reach `addImage`; `tests/test_document_engine_security.ts` asserts the single guarded call site.
 
 ### 12.4 Spreadsheet Formula Blocklist
 - `sanitizeFormula()` now also rejects `DDE(` and `REGISTER.`/`REGISTER(`, closing the Excel DDE command-execution vector alongside the existing `WEBSERVICE`, `ENCODEURL`, `HYPERLINK`, `CALL`, `DDEREFERENCE`, and `SQL.REQUEST` rules.
-- **DDE link operator**: the same payload has a second spelling, `=cmd|' /C calc'!A0`, which names none of those functions. `|` is not an Excel operator, so any pipe outside a quoted string literal is treated as a DDE link and rejected. `Sheet2!A1` references and `="a|b"` text still pass; `tests/test_document_engine_security.js` asserts all four directions.
+- **DDE link operator**: the same payload has a second spelling, `=cmd|' /C calc'!A0`, which names none of those functions. `|` is not an Excel operator, so any pipe outside a quoted string literal is treated as a DDE link and rejected. `Sheet2!A1` references and `="a|b"` text still pass; `tests/test_document_engine_security.ts` asserts all four directions.
 
 ### 12.5 Install Scripts & Deterministic Releases
 - **Native install scripts stay denied**: `pnpm-workspace.yaml#allowBuilds` keeps `onnxruntime-node: false` and `protobufjs: false`. `onnxruntime-node`'s postinstall downloads CUDA EP binaries from NuGet without checksum verification; ONNX inference itself is unaffected because the JS binding ships prebuilt.
@@ -235,9 +235,9 @@ The project guardrail intercepts every harness `PreToolUse` call and denies nati
 
 ### 14.1 Hooks stay fail-closed; the prompt is a separate front end
 
-A hook returns one non-interactive JSON answer and never prompts. `scripts/konoha_project_mcp_guard.js` keeps its hook contract (`--harness <name>`, stdin JSON, one JSON object on stdout, exit `2` on deny with `--exit-on-deny`) and adds an opt-in interactive path behind `--hitl`.
+A hook returns one non-interactive JSON answer and never prompts. `scripts/konoha_project_mcp_guard.ts` keeps its hook contract (`--harness <name>`, stdin JSON, one JSON object on stdout, exit `2` on deny with `--exit-on-deny`) and adds an opt-in interactive path behind `--hitl`.
 
-The shipped copy at `.agents/plugins/konoha-mcp-guard/scripts/konoha_project_mcp_guard.js` has no `src/` sibling. Both `project_konoha_mcp_guardrail` and `guardrail_hitl` therefore resolve through a candidate search (`_resolveSrcModule`) rather than a relative `require`. Without that search, `--hitl` on the deployed copy exited `2` with `Cannot find module '../src/guardrail_hitl'` and gave no briefing or alternative.
+The shipped copy at `.agents/plugins/konoha-mcp-guard/scripts/konoha_project_mcp_guard.ts` has no `src/` sibling. Both `project_konoha_mcp_guardrail` and `guardrail_hitl` therefore resolve through a candidate search (`_resolveSrcModule`) rather than a relative `require`. Without that search, `--hitl` on the deployed copy exited `2` with `Cannot find module '../src/guardrail_hitl'` and gave no briefing or alternative.
 
 The denial payload arrives on **stdin**, so stdin is a pipe under `--hitl` and cannot answer a prompt. The menu reads `/dev/tty` (or `CONIN$`/`CONOUT$` on Windows) instead of `process.stdin`. Without a controlling terminal, the hook fails closed: the reason and alternative write to **stderr** (preserving clean JSON on stdout) and the process exits `2` with nothing recorded. `KONOHA_GUARD_NO_TTY=1` forces the no-terminal branch for automated testing and can only force a block, never an allow.
 
@@ -298,16 +298,16 @@ An operator who has already decided can skip the prompt:
 
 ```bash
 echo '{"tool_name":"Read","tool_input":{"file_path":"src/server.ts"},"cwd":"'$PWD'"}' \
-  | node scripts/konoha_project_mcp_guard.js --harness omp \
+  | node scripts/konoha_project_mcp_guard.ts --harness omp \
       --accept-with-risk --justification "auditing the guard for the CI fix" --ttl-minutes 15
 ```
 
 Justification, TTL, and audit logging still apply; only the menu is skipped.
 
-`tests/test_project_konoha_mcp_guardrail.js` verifies all paths:
+`tests/test_project_konoha_mcp_guardrail.ts` verifies all paths:
 - Tests 9–13 verify exception writing, audit logging, scoped allow/deny, block behavior, expired-entry pruning, non-TTY exit `2`, and EOF/short-justification refusal.
 - Test 14 drives the CLI under a real pty with stdin payload: choice `1` exits `2` with no writes, and choice `2` records one tool-scoped exception.
 - Test 15 blocks `Write` and `rtk cp` against the store (`GUARDRAIL_STATE_WRITE_DENIED`), rejects unconditional rules and forged entries, enforces the 1-hour ceiling, and allows ordinary `src/` writes. Eleven injected mutations verify each check catches regressions.
-- Test 6 runs `.agents/plugins/konoha-mcp-guard/scripts/konoha_project_mcp_guard.js` with `--hitl` and no terminal, asserting the fail-closed briefing on stderr.
+- Test 6 runs `.agents/plugins/konoha-mcp-guard/scripts/konoha_project_mcp_guard.ts` with `--hitl` and no terminal, asserting the fail-closed briefing on stderr.
 
 ---

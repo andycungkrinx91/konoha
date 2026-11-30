@@ -9,6 +9,7 @@ const { spawnSync } = require('child_process');
 const {
   HOME,
   BIN_DIR,
+  DIST_BIN_DIR,
   PROJECT_ROOT,
   SKILLS_DB_DIR,
   SRC_DIR,
@@ -311,18 +312,35 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const compiledBinCommands = path.join(sourceRoot, 'dist', 'bin', 'commands');
   copyDirectoryFiles(fileExists(compiledBinLib) ? compiledBinLib : path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'lib'));
   copyDirectoryFiles(fileExists(compiledBinCommands) ? compiledBinCommands : path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'commands'));
+  const upgradeVerify = require('./upgrade_verify');
   const compiledBinDir = path.join(sourceRoot, 'dist', 'bin');
   const destBinDir = path.join(SKILLS_DB_DIR, 'bin');
   if (fileExists(compiledBinDir) && path.resolve(compiledBinDir) !== path.resolve(destBinDir)) {
     copyTree(compiledBinDir, destBinDir);
+    upgradeVerify.pruneRemovedMirrorFiles(compiledBinDir, destBinDir);
   }
 
-  const cliAppSrc = path.join(sourceRoot, 'apps', 'cli');
-  const cliAppDest = path.join(SKILLS_DB_DIR, 'apps', 'cli');
-  if (fileExists(path.join(cliAppSrc, 'package.json'))) {
-    ensureDir(cliAppDest);
-    copyIfDifferent(path.join(cliAppSrc, 'package.json'), path.join(cliAppDest, 'package.json'));
-    copyRecursiveIfDifferent(path.join(cliAppSrc, 'dist'), path.join(cliAppDest, 'dist'));
+  const workspaceMirrors: Array<[string, string]> = [
+    ['packages/contracts', 'src'],
+    ['packages/primitives', 'dist'],
+    ['packages/kernel', 'dist'],
+    ['packages/domain', 'dist'],
+    ['packages/adapters', 'dist'],
+    ['apps/mcp-server', 'dist'],
+    ['apps/cli', 'dist']
+  ];
+  for (const [relWs, sub] of workspaceMirrors) {
+    const wsSrc = path.join(sourceRoot, relWs);
+    const wsDest = path.join(SKILLS_DB_DIR, relWs);
+    if (!fileExists(path.join(wsSrc, 'package.json'))) continue;
+    ensureDir(wsDest);
+    copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'));
+    const wsSubSrc = path.join(wsSrc, sub);
+    const wsSubDest = path.join(wsDest, sub);
+    if (fileExists(wsSubSrc)) {
+      copyRecursiveIfDifferent(wsSubSrc, wsSubDest);
+      upgradeVerify.pruneRemovedMirrorFiles(wsSubSrc, wsSubDest);
+    }
   }
   return cliDest;
 }
@@ -607,8 +625,12 @@ const { getCandidateShimDirs, buildShimContents, updateExistingShim } = require(
 function reconcileGlobalCommand() {
   const report: ShimReport = { updated: [], created: [], ok: [], failed: [], sourceCli: null };
   const isWin = process.platform === 'win32';
-  const sourceCli = path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
-  const packageCli = path.join(BIN_DIR, 'cli.js');
+  const distSourceCli = path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js');
+  const legacySourceCli = path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
+  const sourceCli = fileExists(distSourceCli) || !fileExists(legacySourceCli) ? distSourceCli : legacySourceCli;
+  const distPackageCli = path.join(DIST_BIN_DIR, 'cli.js');
+  const legacyPackageCli = path.join(BIN_DIR, 'cli.js');
+  const packageCli = fileExists(distPackageCli) || !fileExists(legacyPackageCli) ? distPackageCli : legacyPackageCli;
   report.sourceCli = sourceCli;
   if (!fileExists(sourceCli)) {
     try { installCliRuntime(); } catch (_) { /* best-effort */ }

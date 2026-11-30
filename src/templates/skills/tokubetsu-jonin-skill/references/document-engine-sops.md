@@ -5,7 +5,7 @@ description: Detailed per-format SOPs (DOCX, PDF, XLSX, PPTX, SVG/Mermaid, Anima
 
 # Tokubetsu-Jonin: Document Engine Per-Format SOPs
 
-## 10 Canonical 4-Color Gradient Themes & 4 Cover Models (`src/workflow/tokubetsu-scribe/document_cover.js`)
+## 10 Canonical 4-Color Gradient Themes & 4 Cover Models (`src/workflow/tokubetsu-scribe/document_cover.ts`)
 Themes: `theme_01`..`theme_10` (aliases: `ocean_teal` -> `theme_01`, `cyber_indigo` -> `theme_03`, `amber_coral` -> `theme_06`, `nordic_crimson` -> `theme_08`). Strict light mode only (`#FFFFFF` / `#FAFBFD` / `#F8FAFC`, slate text `#1E293B` / `#334155` / `#64748B`; never `#000000` or dark blocks).
 
 ## SOP 1-5: Prose, DOCX & PPTX

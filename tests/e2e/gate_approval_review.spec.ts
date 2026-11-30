@@ -9,8 +9,14 @@ import { loginAndUnlock } from './auth_helper.ts';
 const require = createRequire(import.meta.url);
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
-const sdlcManager = require(path.join(REPO_ROOT, 'src/workflow/kage-reviewer/sdlc_manager'));
-const { saveWorkflowStatus } = require(path.join(REPO_ROOT, 'src/mcp/workflow_common'));
+if (!process.env.KONOHA_DB_PATH) {
+  process.env.KONOHA_DB_PATH = path.join(os.tmpdir(), 'konoha_e2e_web.db');
+}
+if (!process.env.KONOHA_LIVE_AGENTS_DIR) {
+  process.env.KONOHA_LIVE_AGENTS_DIR = path.join(os.tmpdir(), 'konoha_e2e_live_agents');
+}
+const sdlcManager = require(path.join(REPO_ROOT, 'dist/src/workflow/kage-reviewer/sdlc_manager.js'));
+const { saveWorkflowStatus } = require(path.join(REPO_ROOT, 'dist/src/mcp/workflow_common.js'));
 
 const BASE_URL = 'http://127.0.0.1:4173';
 

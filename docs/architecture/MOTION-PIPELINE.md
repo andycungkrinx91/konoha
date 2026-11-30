@@ -68,7 +68,7 @@ slot caller expects a safe clamp. `planContactSheet` throws `RangeError` on zero
 
 ## Verification
 
-`tests/test_motion_package.js` compiles the package with the repository's own
+`tests/test_motion_package.ts` compiles the package with the repository's own
 `tsc` into a temp directory and then exercises the emitted code, so a type error
 fails both there and in `pnpm typecheck`. It asserts the three rules, the pose
 clamping and determinism, impact decay leaving no residue, cue clamping and

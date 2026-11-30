@@ -1,7 +1,7 @@
 # Yamanaka 3D Architecture & StateGraph Specification
 
 ## Overview
-The Yamanaka subsystem is orchestrated by LangGraph.js (`@langchain/langgraph`) using an explicit StateGraph (`src/workflow/yamanaka/graph.js`) backed by SQLite `STRICT` persistence and `KonohaCheckpointSaver`.
+The Yamanaka subsystem is orchestrated by LangGraph.js (`@langchain/langgraph`) using an explicit StateGraph (`src/workflow/yamanaka/graph.ts`) backed by SQLite `STRICT` persistence and `KonohaCheckpointSaver`.
 
 ## State Schema (`Yamanaka3DStateAnnotation`)
 - `jobId`: Unique job identifier (`job_<timestamp>_<hex>`).

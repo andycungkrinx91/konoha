@@ -190,11 +190,11 @@ async function cmdTest(args: string[] = []): Promise<void> {
     }
   }
 
-  // Run comprehensive JavaScript test suites (tests/run_all.js)
+  // Run comprehensive TypeScript test suites (tests/run_all.ts)
   log('');
-  header('🧪 Running Full Konoha JavaScript Test Suites');
+  header('🧪 Running Full Konoha TypeScript Test Suites');
   try {
-    const runAllPath = path.join(PROJECT_ROOT, 'tests', 'run_all.js');
+    const runAllPath = path.join(PROJECT_ROOT, 'tests', 'run_all.ts');
     if (fs.existsSync(runAllPath)) {
       const runTest = spawnSync(process.execPath, [runAllPath], { stdio: 'inherit' });
       if (runTest.status !== 0) {
@@ -203,9 +203,12 @@ async function cmdTest(args: string[] = []): Promise<void> {
       } else {
         success('Full test suite: PASSED');
       }
+    } else {
+      error(`Full test suite runner not found: ${runAllPath}`);
+      allPassed = false;
     }
   } catch (e) {
-    error(`Failed running JavaScript test suites: ${errorMessage(e)}`);
+    error(`Failed running TypeScript test suites: ${errorMessage(e)}`);
     allPassed = false;
   }
 

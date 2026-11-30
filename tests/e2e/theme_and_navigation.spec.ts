@@ -119,7 +119,7 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
 
     const darkTokens = await page.evaluate(() => {
       const style = getComputedStyle(document.documentElement);
-      const read = (name) => style.getPropertyValue(name).trim();
+      const read = (name: string) => style.getPropertyValue(name).trim();
       return {
         mode: document.documentElement.getAttribute('data-mode'),
         hasDarkClass: document.documentElement.classList.contains('theme-dark'),

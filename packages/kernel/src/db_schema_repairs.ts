@@ -83,3 +83,22 @@ export function _mergeLegacyAgyClientRows(conn: SqliteConnectionLike): void {
     }
   }
 }
+
+export function _ensurePersonaMemoriesAdditiveColumns(conn: SqliteConnectionLike): void {
+  const cols = new Set(
+    (conn.prepare('PRAGMA table_info(persona_memories)').all() as TableInfoRow[]).map((c) => String(c.name || ''))
+  );
+  if (cols.size === 0) return;
+  if (!cols.has('project_hash')) {
+    conn.exec('ALTER TABLE persona_memories ADD COLUMN project_hash TEXT DEFAULT NULL');
+  }
+  if (!cols.has('session_id')) {
+    conn.exec("ALTER TABLE persona_memories ADD COLUMN session_id TEXT DEFAULT ''");
+  }
+  if (!cols.has('tags')) {
+    conn.exec('ALTER TABLE persona_memories ADD COLUMN tags TEXT');
+  }
+  if (!cols.has('importance')) {
+    conn.exec('ALTER TABLE persona_memories ADD COLUMN importance INTEGER DEFAULT 1');
+  }
+}

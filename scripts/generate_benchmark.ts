@@ -280,7 +280,7 @@ function buildManagedBody() {
     '',
     '| Check | Command | Expected Result |',
     '|---|---|---|',
-    '| Full Test Suite | `rtk node tests/run_all.js` | 100% test suites pass (every `tests/test_*.js`, auto-discovered) |',
+    '| Full Test Suite | `rtk node tests/run_all.ts` | 100% test suites pass (every `tests/test_*.ts`, auto-discovered) |',
     '| Zero-AI-Slop Gate | `rtk aislop scan --changes` | 100/100 Healthy, 0 errors, 0 warnings |',
     `| Canonical API Sync | \`rtk node scripts/sync_canonical_api.ts --check\` | Exit 0 (all ${CANONICAL_TOOL_COUNT} canonical tools in sync) |`,
     '| Benchmark Sync | `rtk node scripts/generate_benchmark.ts --check` | Exit 0 (managed region in sync, no host telemetry) |',

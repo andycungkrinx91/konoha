@@ -7,7 +7,7 @@ description: Detailed 8-phase SDLC pipeline notes, governance tools, and multi-t
 
 ## Canonical 8-Phase SDLC Lifecycle (Branch A)
 
-Backed by `src/agent_contract.js` and `WORKFLOW_PHASES` (`src/mcp/workflow_common.js`: `route -> explore -> plan -> [research] -> execute -> document -> review -> synthesize -> done`):
+Backed by `src/agent_contract.ts` and `WORKFLOW_PHASES` (`src/mcp/workflow_common.ts`: `route -> explore -> plan -> [research] -> execute -> document -> review -> synthesize -> done`):
 
 1. **Phase 1 — Discovery, Recon & PRD (Genin & Chunin)**: Run `check_readiness`, perform read-only codebase exploration, map dependencies, and gather external intel.
 2. **Phase 2 — Foundation & Tooling (Kage & Anbu)**: Author architecture decisions, decouple task breakdown (`tasks`), and pause at mandatory **Gate 1 (`pending_plan_approval`)**.

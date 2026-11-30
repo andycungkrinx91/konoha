@@ -19,7 +19,7 @@ import {
 } from './db_migration_safety';
 import { hasCanonicalMemoryBrainLayout, applyMemoryBrainMigration } from './memory_brain_ddl';
 import { applyChuninKnowledgeSchema } from './chunin_knowledge_ddl';
-import { _renameLegacyClaudeHarnessLabel, _mergeLegacyAgyClientRows } from './db_schema_repairs';
+import { _renameLegacyClaudeHarnessLabel, _mergeLegacyAgyClientRows, _ensurePersonaMemoriesAdditiveColumns } from './db_schema_repairs';
 import { swallow } from './swallowed_error';
 import { applyProfileVocabularyMigration } from './three_asset_profile_migration';
 import * as threeDSchema from './three_asset_db_ddl';
@@ -190,6 +190,7 @@ function _migratePersonaMemoriesForeignKey(conn: DbSchemaConnection): void {
 
   conn.exec('SAVEPOINT konoha_persona_memories_fk');
   try {
+    _ensurePersonaMemoriesAdditiveColumns(conn);
     conn.exec(`
       DELETE FROM persona_memories
       WHERE project_hash IS NOT NULL
@@ -206,7 +207,7 @@ function _migratePersonaMemoriesForeignKey(conn: DbSchemaConnection): void {
       INSERT INTO persona_memories_migrated (id, project_hash, session_id, agent_name, memory_type, title, content, tags, importance, created_at, updated_at)
       SELECT id,
              CASE WHEN project_hash = '' OR project_hash IS NULL THEN NULL ELSE project_hash END,
-             session_id, agent_name, memory_type, title, content, tags, importance, created_at, updated_at
+             COALESCE(session_id, ''), agent_name, memory_type, title, content, tags, importance, created_at, updated_at
       FROM persona_memories;
       DROP TABLE persona_memories;
       ALTER TABLE persona_memories_migrated RENAME TO persona_memories;
@@ -258,7 +259,7 @@ function _backfillActiveSessionsProjectHash(conn: DbSchemaConnection): void {
  * Applies the v6 -> v7 code-intelligence schema atomically.
  *
  * Uses SAVEPOINT rather than BEGIN IMMEDIATE: `setupSchema` is called from
- * several entry points (`src/db.ts`, `src/migrate.js`, `bin/lib/install_lifecycle.js`)
+ * several entry points (`packages/kernel/src/db.ts`, `src/migrate.ts`, `bin/lib/install_lifecycle.ts`)
  * and at least one of them may already hold a transaction. SAVEPOINT is atomic
  * on its own and also nests correctly, so one code path covers both cases.
  */
@@ -439,7 +440,7 @@ function _applyCoreColumnAndIndexMigrations(conn: DbSchemaConnection, ftsSupport
   const colSqls = [
     'ALTER TABLE tool_calls ADD COLUMN agent TEXT;',
     'ALTER TABLE tool_calls ADD COLUMN client TEXT;',
-    "ALTER TABLE persona_memories ADD COLUMN project_hash TEXT DEFAULT '';",
+    'ALTER TABLE persona_memories ADD COLUMN project_hash TEXT DEFAULT NULL;',
     "ALTER TABLE persona_memories ADD COLUMN session_id TEXT DEFAULT '';",
     "ALTER TABLE sdlc_tasks ADD COLUMN session_id TEXT DEFAULT '';",
     "ALTER TABLE sdlc_tasks ADD COLUMN client TEXT DEFAULT '';",
@@ -550,6 +551,7 @@ function setupSchema(conn: DbSchemaConnection, backupDatabaseFn: BackupDatabaseF
     if (ftsSupported) _dropLegacyPersonaMemoriesFts(conn);
     conn.exec(CORE_SCHEMA_DDL);
     _migratePersonaMemoriesForeignKey(conn);
+    _ensurePersonaMemoriesAdditiveColumns(conn);
     _tryExecSql(conn, "ALTER TABLE projects ADD COLUMN hitl_mode TEXT DEFAULT 'enabled';");
     _migrateActiveSessionsPk(conn);
     _backfillActiveSessionsProjectHash(conn);

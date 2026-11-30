@@ -1,5 +1,6 @@
 
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { messageOf } from '../lib/cli_types.js';
 import type { ClientCheckOptions, DoctorContext } from '../lib/cli_types.js';
 
@@ -15,12 +16,27 @@ const deployUtils = require('../../src/deploy_utils');
 const { checkPython } = require('../lib/runtime_lifecycle');
 const {
   SERVER_PATH,
+  GEMINI,
+  GEMINI_CONFIG,
+  ANTIGRAVITY_CLI,
+  ANTIGRAVITY_IDE,
+  SETTINGS_PATH,
+  HOOKS_PATH,
   MCP_CONFIG_PATH,
   CURSOR_MCP_GLOBAL,
+  CURSOR_MCP_LEGACY,
+  CURSOR_HOOKS_GLOBAL,
+  CURSOR_CLI_CONFIG,
   CLAUDE_JSON,
+  CLAUDE_SETTINGS,
+  CLAUDE_JSON_LEGACY,
   COMMANDCODE_JSON,
+  OPENCODE_DIR,
   OPENCODE_CONFIG,
+  OPENCODE_LEGACY_CONFIG,
   CODEX_CONFIG,
+  PI_MCP_CONFIG,
+  PI_SETTINGS,
   OMP_MCP_CONFIG
 } = require('../lib/paths');
 
@@ -239,23 +255,46 @@ function check3DReadiness(context: DoctorContext): void {
 }
 
 function rewriteLegacyRuntimePathsText(raw: string): { updated: string; changed: boolean } {
-  let updated = raw
-    .replace(/(\.konoha)([\\/])bin([\\/]cli\.js)/g, '$1$2dist$2bin$3')
-    .replace(/(\.konoha)([\\/])src([\\/]file_tools_mcp\.js)/g, '$1$2dist$2src$3')
-    .replace(/(\.konoha)([\\/])src([\\/]index\.js)/g, '$1$2dist$2src$2file_tools_mcp.js');
+  const updated = raw
+    .replace(/(\.konoha)(\\\\|\\|\/)bin(\\\\|\\|\/)cli\.js(?![\w.-])/g, '$1$2dist$2bin$3cli.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/)index\.js(?![\w.-])/g, '$1$2dist$2src$3file_tools_mcp.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/[A-Za-z0-9_./\\-]+\.js)(?![\w.-])/g, '$1$2dist$2src$3');
   return { updated, changed: updated !== raw };
 }
 
-function migrateLegacyClientConfigPaths(configPaths?: string[]): { migrated: string[]; skipped: string[]; errors: string[] } {
-  const targets = configPaths || [
+function defaultLegacyClientConfigTargets(): string[] {
+  const rawTargets = [
     MCP_CONFIG_PATH,
+    HOOKS_PATH,
+    path.join(GEMINI_CONFIG, 'settings.json'),
+    path.join(GEMINI, 'settings.json'),
+    SETTINGS_PATH,
+    path.join(ANTIGRAVITY_CLI, 'mcp_config.json'),
+    path.join(ANTIGRAVITY_IDE, 'settings.json'),
+    path.join(ANTIGRAVITY_IDE, 'mcp_config.json'),
+    path.join(GEMINI, 'antigravity', 'settings.json'),
+    path.join(GEMINI, 'antigravity', 'mcp_config.json'),
     CURSOR_MCP_GLOBAL,
+    CURSOR_MCP_LEGACY,
+    CURSOR_HOOKS_GLOBAL,
+    CURSOR_CLI_CONFIG,
     CLAUDE_JSON,
+    CLAUDE_SETTINGS,
+    CLAUDE_JSON_LEGACY,
     COMMANDCODE_JSON,
     OPENCODE_CONFIG,
+    path.join(OPENCODE_DIR, 'config.json'),
+    OPENCODE_LEGACY_CONFIG,
     CODEX_CONFIG,
+    PI_MCP_CONFIG,
+    PI_SETTINGS,
     OMP_MCP_CONFIG
   ].filter((p): p is string => typeof p === 'string' && p.length > 0);
+  return Array.from(new Set(rawTargets));
+}
+
+function migrateLegacyClientConfigPaths(configPaths?: string[]): { migrated: string[]; skipped: string[]; errors: string[] } {
+  const targets = configPaths || defaultLegacyClientConfigTargets();
   const migrated: string[] = [];
   const skipped: string[] = [];
   const errors: string[] = [];
@@ -293,6 +332,9 @@ function checkAndRepairClientConfigs(clientOptions: ClientCheckOptions, context:
       `Migrated ${pathMigration.migrated.length} config(s) to dist/bin and dist/src`
     );
     context.incrementRepairs();
+  }
+  if (pathMigration.errors.length > 0) {
+    context.record('Legacy Client Runtime Paths', 'WARNING', pathMigration.errors.join('; '));
   }
   checkCursorClient(clientOptions, context);
   checkClaudeCodeClient(context);

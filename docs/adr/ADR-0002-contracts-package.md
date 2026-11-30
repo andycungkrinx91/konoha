@@ -54,7 +54,7 @@ graph.
 
 ## Enforcement
 
-- `scripts/check_layers.js` classifies `contracts` as a layer that may depend on
+- `scripts/check_layers.ts` classifies `contracts` as a layer that may depend on
   nothing, and flags any edge out of it.
 - A `tsc --noEmit` job over `packages/contracts` (added in Phase 1 with the
   package) is the type-level gate; the layer check is the dependency-level gate.

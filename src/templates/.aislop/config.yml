@@ -12,8 +12,7 @@ engines:
   architecture: false
   security: true
 # Complexity calibration for the Konoha single-runtime architecture:
-  # - bin/cli.js is the documented self-contained CLI (all commands in one file
-  #   for cross-platform shim simplicity).
+  # - bin/cli.ts (compiled to dist/bin/cli.js) is the documented CLI entrypoint.
   # - Manager/handler functions are deliberately long, self-contained TUI/CLI
   #   dispatchers. Thresholds are set at the measured max of this codebase (JSON-RPC
 quality:

@@ -17,8 +17,22 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const { fileExists } = require('./prompt');
-const { error } = require('./format');
+const { error, warn } = require('./format');
 const { swallow } = require('../../src/swallowed_error');
+
+function syncMigratedClientPaths(logFn?: (msg: string) => void): { migrated: string[]; skipped: string[]; errors: string[] } {
+  const { migrateLegacyClientConfigPaths } = require('../commands/doctor_clients') as {
+    migrateLegacyClientConfigPaths: () => { migrated: string[]; skipped: string[]; errors: string[] };
+  };
+  const result = migrateLegacyClientConfigPaths();
+  if (result.migrated.length > 0 && typeof logFn === 'function') {
+    logFn(`Migrated ${result.migrated.length} legacy client config(s) to dist/bin and dist/src`);
+  }
+  if (result.errors.length > 0) {
+    warn(`Client config path migration errors: ${result.errors.join('; ')}`);
+  }
+  return result;
+}
 
 /** First `konoha` a fresh shell resolves, or null. */
 function resolvePathKonoha(isWin = process.platform === 'win32') {
@@ -145,8 +159,9 @@ function resolveUpgradeTargetOverride() {
  */
 async function runForcedRuntimeSync(
   globalPkgRoot: string,
-  purgePackageCaches?: (opts?: { silent?: boolean }) => void
-): Promise<{ ok: boolean; missingRequired?: unknown; reason?: string }> {
+  purgePackageCaches?: (opts?: { silent?: boolean }) => void,
+  options: { migrateClientPaths?: boolean; logStep?: (msg: string) => void } = {}
+): Promise<{ ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] }> {
   if (typeof purgePackageCaches === 'function') {
     purgePackageCaches({ silent: true });
   }
@@ -157,9 +172,9 @@ async function runForcedRuntimeSync(
   try {
     const { installCliRuntime } = require('./runtime');
     installCliRuntime({ sourceRoot: globalPkgRoot });
-  } catch { /* best-effort */ }
+  } catch (err) { swallow(err, 'upgrade_verify.installCliRuntime'); }
 
-  let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string } = { ok: false };
+  let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] } = { ok: false };
   try {
     const result = await require('../../src/migrate').runMigration({ requireSkill: ['genin-skill'] });
     migrationResult = {
@@ -180,6 +195,13 @@ async function runForcedRuntimeSync(
     const cmdMod = require(cmdModPath) as { deployKonohaCommands?: () => unknown };
     if (typeof cmdMod.deployKonohaCommands === 'function') cmdMod.deployKonohaCommands();
   } catch (err) { swallow(err, 'upgrade_verify.deployKonohaCommands'); }
+  if (options.migrateClientPaths !== false) {
+    try {
+      const pathMigration = syncMigratedClientPaths(options.logStep);
+      migrationResult.migratedConfigs = pathMigration.migrated;
+      migrationResult.migrationErrors = pathMigration.errors;
+    } catch (err) { swallow(err, 'upgrade_verify.migrateLegacyClientConfigPaths'); }
+  }
   return migrationResult;
 }
 
@@ -272,6 +294,7 @@ export {
   failUpgradeVerification,
   assertPathVersionMatches,
   resolveUpgradeTargetOverride,
+  syncMigratedClientPaths,
   runForcedRuntimeSync,
   expandGlobalPackageRoots,
   pruneRemovedMirrorFiles,

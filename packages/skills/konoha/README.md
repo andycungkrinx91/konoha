@@ -17,8 +17,8 @@ resolve it without a copy step.
 ## Generated, never edited
 
 `skills/konoha/` is written from `src/templates/skills/konoha` by
-`node scripts/sync_skills.js`. Edit the template, then run the sync; a direct edit
-here is overwritten and fails `tests/test_skill_tree_parity.js`.
+`node scripts/sync_skills.ts`. Edit the template, then run the sync; a direct edit
+here is overwritten and fails `tests/test_skill_tree_parity.ts`.
 
 ## Provenance
 

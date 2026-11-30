@@ -10,7 +10,7 @@ If you have [`rtk`](https://github.com/rtk-ai/rtk) installed on your system (`ca
 rtk git status
 rtk pnpm test
 rtk pnpm build
-rtk node scripts/lint.js
+rtk node scripts/lint.ts
 ```
 
 Meta commands like `rtk gain` show token savings, and `rtk discover` finds missed RTK opportunities. RTK cuts up to 90% of bash output on common operations, and if `rtk` is absent, Konoha skips it. Done.
@@ -130,9 +130,9 @@ Recent Cursor sessions are preferred over stale Antigravity brain folders so cou
 ### Verification scripts
 
 ```bash
-node tests/test_cursor_attribution.js   # Cursor one-by-one attribution
-node tests/test_agent_attribution.js    # Antigravity one-by-one attribution
-node tests/test_claude_attribution.js   # Claude Code one-by-one attribution
+node tests/test_cursor_attribution.ts   # Cursor one-by-one attribution
+node tests/test_agent_attribution.ts    # Antigravity one-by-one attribution
+node tests/test_claude_attribution.ts   # Claude Code one-by-one attribution
 ```
 
 ## Protected Default Subagents
@@ -169,7 +169,7 @@ Run `konoha doctor --yes` to repair missing permissions.
 
 1. Ensure the calling agent parameter is set properly when invoking MCP tools.
 2. Pass `agent='genin'` (etc.) explicitly in `find_skill` / `get_skill` when possible.
-3. Run `node tests/test_cursor_attribution.js` to validate attribution.
+3. Run `node tests/test_cursor_attribution.ts` to validate attribution.
 
 ### Missing skill content in Cursor
 

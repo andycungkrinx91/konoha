@@ -39,6 +39,7 @@
     "dist/src/**/*.js",
     "dist/src/**/*.d.ts",
     "src/mcp_tool_manifest.json",
+    "src/file_tools_launcher.sh",
     "src/templates/",
     "packages/contracts/package.json",
     "packages/contracts/src/**/*.ts",

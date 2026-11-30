@@ -58,7 +58,7 @@ konoha service uninstall
 ```
 konoha ui start
    │
-   ├── Embedded API Server (src/web_server.ts + src/web/controllers/*.ts via compiled .js shims)
+   ├── Embedded API Server (src/web_server.ts + src/web/controllers/*.ts compiled to dist/src/)
    │     ├── Bound to 127.0.0.1:1404 (Localhost only)
    │     ├── Password-only authentication via Argon2id encryption with timing-safe verification (src/auth.ts)
    │     ├── Bootstrap credential ('konohagakure') with mandatory password change enforcement
@@ -266,7 +266,7 @@ pnpm --dir apps/web run dev
 pnpm run build:web
 ```
 
-`pnpm --dir apps/web run build` runs `vite build && node scripts/write-build-meta.js`, which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
+`pnpm --dir apps/web run build` runs `vite build && node scripts/write-build-meta.ts`, which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
 
 A build directory counts as a source only when it holds **all three** of `handler.js`, `build-meta.json`, and a `version` string inside that metadata equal to the CLI version. `apps/web/package.json` is copied into the build by `vite`, so its `version` field proves nothing — it is the manifest of the *source*, not a record of the build. `readBuildMeta(dir)` is the single reader for this rule:
 

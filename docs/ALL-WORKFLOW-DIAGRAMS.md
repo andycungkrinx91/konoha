@@ -517,7 +517,7 @@ config:
     wrappingWidth: 380
 ---
 flowchart TB
-    SourceTree["Canonical Source of Truth<br/>`src/templates/skills/` (17 Canonical Skills + Embedded References)"] --> SyncScript["Additive Mirror Synchronization<br/>`node scripts/sync_skills.js`"]
+    SourceTree["Canonical Source of Truth<br/>`src/templates/skills/` (17 Canonical Skills + Embedded References)"] --> SyncScript["Additive Mirror Synchronization<br/>`node scripts/sync_skills.ts`"]
 
     subgraph MirrorTrees ["Deployed Skill Roots (repository mirror trees are pruned)"]
         M1["~/.agents/skills/ (harness-neutral, gitignored as a deployed mirror)"]

@@ -18,6 +18,7 @@ const {
   PROJECT_ROOT,
   SKILLS_DB_DIR,
   SERVER_PATH,
+  USER_AGENTS_YAML_PATH,
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
   UI_PORT
 } = require('../lib/paths');
@@ -28,7 +29,8 @@ const {
   log,
   warn,
   error,
-  drawLogo
+  drawLogo,
+  getCliVersion
 } = require('../lib/format');
 const { confirmPrompt, checkPython, startSpinner } = require('../lib/prompt');
 const {
@@ -78,6 +80,7 @@ interface ClientFlags {
 
 function recordAutoSetupState(): void {
   const marker = path.join(SKILLS_DB_DIR, '.autosetup-done');
+  const statePath = path.join(SKILLS_DB_DIR, '.auto_setup_state.json');
   try {
     ensureDir(path.dirname(marker));
     fs.writeFileSync(marker, `${Date.now()}\n`);
@@ -86,6 +89,17 @@ function recordAutoSetupState(): void {
     // failing with exit status 0: the marker is a required seed sentinel, so a
     // swallowed write makes CI report an incomplete seed with no cause.
     log(`  ! Could not write ${marker}: ${messageOf(err)}`);
+  }
+  try {
+    let agentsMtime = 0;
+    try { agentsMtime = fs.statSync(USER_AGENTS_YAML_PATH).mtimeMs; } catch { /* agents.yaml optional */ }
+    fs.writeFileSync(
+      statePath,
+      JSON.stringify({ version: getCliVersion(), agentsMtime, timestamp: Date.now() }),
+      'utf8'
+    );
+  } catch (err) {
+    log(`  ! Could not write ${statePath}: ${messageOf(err)}`);
   }
 }
 

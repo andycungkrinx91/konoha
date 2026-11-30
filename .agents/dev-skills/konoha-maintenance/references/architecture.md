@@ -51,7 +51,7 @@ The `aislop_scan`, `aislop_why`, `aislop_fix`, and `aislop_baseline` tools are *
 - **The exception store is an attack surface.** `.konoha/guardrail-exceptions.json` and `.konoha/guardrail-audit.jsonl` are writable only through `src/guardrail_exceptions.ts`; any tool path that could write them is itself denied with a `NON_ACCEPTABLE_CODES` entry, which the menu refuses to accept.
 - **Every client binds through one spelling.** `src/mcp/hitl_picker.ts` keys `claudecode` and `antigravity` (normalizing `agy`), renders OMP-style previews via `src/mcp/gate_payload.ts`, serves the web picker from the MCP process itself (port `ui_port + 1`), and never preselects an option.
 
-Guards: `tests/test_project_konoha_mcp_guardrail.js` tests 9-15, including a pty leg driven by `tests/helpers/pty_driver.py` that proves the CLI exits on its own.
+Guards: `tests/test_project_konoha_mcp_guardrail.ts` tests 9-15, including a pty leg driven by `tests/helpers/pty_driver.py` that proves the CLI exits on its own.
 
 ### A Query Indexes What It Names, and Only on the Path That Can Afford It
 
@@ -61,19 +61,18 @@ Guards: `tests/test_project_konoha_mcp_guardrail.js` tests 9-15, including a pty
 - **Async handlers never take the blocking pass.** `prepareSearchSetupAsync` and `_resolveAnchorAsync` await `indexRepositoryAsync` (yields every four files) before the sync base runs, keeping `tools/list` answerable during a first-use index.
 - **`code_status` stays read-only.** It calls `store.getRoot`; indexing there would resurrect a root `code_remove` just cleared.
 
-Guards: `tests/test_code_intel_tools.js` — auto-index, async yield, never-finished-row, `index_incomplete`, read-only `@genin`/`KONOHA_READONLY`, and concurrent-query deduplication.
+Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-finished-row, `index_incomplete`, read-only `@genin`/`KONOHA_READONLY`, and concurrent-query deduplication.
 
 ---
 
 ## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.26`)
 
-1. **Strict TypeScript Core & CLI (`src/`, `bin/`, `dist/`):**
-   - `src/` contains **420 `.ts` files** (compiling to `dist/` via `tsconfig.build.json`) and only **4 remaining `.js` modules** (`mcp/discipline_contract.js`, `mcp/langgraph/state.js`, `workflow/sannin-orchestrator/workflow_reminder.js`, `workflow/yamanaka/state_annotation.js`), each kept behind compiled-output `.js` shims (`tests/test_ts_migration_shims.js`).
-   - `bin/` is **61/61 TypeScript** (`tsconfig.bin.json` compiling to `dist/bin/`), with `scripts/link_dist_roots.js` and `scripts/mirror_bin_runtime.js` rewriting relative `src/` and `package.json` requires inside `dist/bin/` so packed tarballs execute without dev symlinks (`tests/test_tarball_package_cli.js`).
-   - `bin/lib/paths.ts#requireSrcModule` and `src/config_access.ts` resolve modules cleanly across `bin/`, `dist/bin/`, `src/`, `dist/`, and flat `~/.konoha/` mirrors.
+1. **100% Pure TypeScript Core & CLI (`src/`, `bin/`, `dist/`):**
+   - `src/` (`444` `.ts` files, `0` `.js`) and `bin/` (`63` `.ts` files, `0` `.js`) compile cleanly into unified `dist/src/` (`442` `.js`) and `dist/bin/` (`63` `.js`) with zero legacy `.js` shims or runtime exceptions (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
+   - `bin/lib/paths.ts#requireSrcModule` and `src/config_access.ts` resolve modules cleanly across `bin/`, `dist/bin/`, `src/`, `dist/src/`, and flat `~/.konoha/` mirrors.
 2. **Zero-Runtime Contracts & ADR-0001/ADR-0002 Layering:**
-   - `packages/contracts/` (`@konoha/contracts`) defines pure TypeScript port interfaces (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) with zero runtime imports (`tests/test_contracts_ports.js`).
-   - `scripts/check_layers.js --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type` and compiled shims).
+   - `packages/contracts/` (`@konoha/contracts`) defines pure TypeScript port interfaces (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) with zero runtime imports (`tests/test_contracts_ports.ts`).
+   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`).
    - **Backend HTTP vs Optional NestJS Daemon:** Active Web UI & API routes run through `src/web_server.ts` and modular TypeScript controllers (`src/web/controllers/*.ts`), bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`). Under `ADR-0002`, the optional OpenBot-mirrored NestJS (`apps/api`, `@Injectable()`) daemon is Phase P6 and is **not yet present** in this repository.
 3. **Svelte 5 / SvelteKit 3 Frontend (`apps/web/`):**
    - Powered by **Svelte 5** (`^5.59.1`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.0`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`^0.187.0`).

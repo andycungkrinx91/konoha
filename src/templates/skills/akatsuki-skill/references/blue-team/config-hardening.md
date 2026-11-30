@@ -4,7 +4,7 @@ The Secure Configuration and Hardening Audit workflow evaluates container config
 
 ## Source
 - Primary: `https://www.skills.sh/agentsecops/secopsagentkit/detection-sigma`
-- Reference: `src/workflow/akatsuki/blue_workflows.js` (Phase 6)
+- Reference: `src/workflow/akatsuki/blue_workflows.ts` (Phase 6)
 
 ## When to Use
 - Production Deployment Verification: verify default web auth passwords, cookie settings, and session timeouts.
@@ -23,7 +23,7 @@ The Secure Configuration and Hardening Audit workflow evaluates container config
 node -e "const net = require('net'); /* verify local listeners */"
 
 # 2. Run security baseline checks
-node tests/test_security_baseline.js
+node tests/test_security_baseline.ts
 ```
 
 ## Fail-Closed Notes

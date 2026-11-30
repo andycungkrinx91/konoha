@@ -319,7 +319,7 @@ In the konoha repo: `find_skill("konoha maintenance")` after `konoha migrate`.
 
 A client listed as `none` still reaches every Konoha tool over MCP; run the workflow with `konoha.sannin`, or force a slice through a subprocess with `rtk konoha run-agent --agent <name> --task <text> --execute`, which works regardless of the harness.
 
-This table is pinned by `tests/test_client_capability_matrix.js`: editing the code without the doc, or the doc without the code, fails that test.
+This table is pinned by `tests/test_client_capability_matrix.ts`: editing the code without the doc, or the doc without the code, fails that test.
 
 ## Troubleshooting
 

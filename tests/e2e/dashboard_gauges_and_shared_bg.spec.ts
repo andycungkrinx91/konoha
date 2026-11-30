@@ -7,6 +7,13 @@ interface WindowWithThemeState extends Window {
   };
 }
 
+interface RgbColor {
+  r: number;
+  g: number;
+  b: number;
+  a?: number;
+}
+
 test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Switch & Shared Background", () => {
   test.setTimeout(240000);
 
@@ -23,7 +30,7 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
     'akatsuki'
   ];
 
-  function parseRgb(colorStr, bg = { r: 255, g: 255, b: 255 }) {
+  function parseRgb(colorStr: string, bg: RgbColor = { r: 255, g: 255, b: 255 }): RgbColor & { a: number } {
     if (!colorStr) return { r: 0, g: 0, b: 0, a: 1 };
     const str = colorStr.trim();
     if (str.startsWith('#')) {
@@ -74,7 +81,7 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
     return { r: 0, g: 0, b: 0, a: 1 };
   }
 
-  function luminance({ r, g, b }) {
+  function luminance({ r, g, b }: RgbColor): number {
     const sRGB = [r, g, b].map(v => {
       const s = v / 255;
       return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
@@ -82,7 +89,7 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
     return 0.2126 * sRGB[0] + 0.7152 * sRGB[1] + 0.0722 * sRGB[2];
   }
 
-  function contrastRatio(fg, bg) {
+  function contrastRatio(fg: RgbColor, bg: RgbColor): number {
     const L1 = luminance(fg);
     const L2 = luminance(bg);
     const brightest = Math.max(L1, L2);
@@ -173,7 +180,7 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
 
         // Verify gauge track and arc contrast against card surface
         const gaugeContrast = await page.evaluate(() => {
-          function resolveRgb(cssColor) {
+          function resolveRgb(cssColor: string): string {
             const div = document.createElement('div');
             div.style.color = cssColor;
             document.body.appendChild(div);
@@ -259,7 +266,7 @@ test.describe("Dashboard Gauges, Header Orb Removal, Breadcrumbs, Fullscreen Swi
           await page.waitForTimeout(40);
 
           const results = await page.evaluate(() => {
-            function resolveRgb(cssColor) {
+            function resolveRgb(cssColor: string): string {
               const div = document.createElement('div');
               div.style.color = cssColor;
               document.body.appendChild(div);

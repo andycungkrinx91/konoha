@@ -126,7 +126,10 @@ function removeShimIfTargetMatches(dir: string, name: string, konohaPrefix: stri
     const st = fs.lstatSync(shimPath);
     if (st.isSymbolicLink()) {
       const target = path.resolve(dir, fs.readlinkSync(shimPath));
-      if (target === path.join(SKILLS_DB_DIR, 'bin', 'cli.js')) {
+      if (
+        target === path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js') ||
+        target === path.join(SKILLS_DB_DIR, 'bin', 'cli.js')
+      ) {
         fs.unlinkSync(shimPath);
         success(`Removed command shim: ${shimPath}`);
       }

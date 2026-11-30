@@ -21,7 +21,7 @@ tags:
 - **Do NOT invoke when**: Implementing backend APIs/DBs/DevOps (route to `@anbu`), running read-only codebase recon (`@genin`), or authoring Office/PDF docs (`@tokubetsu-jonin`).
 
 ## Hard Invariants
-1. **Framework Styling & Icon Policy (`src/mcp/build_spec_common.js`)**:
+1. **Framework Styling & Icon Policy (`src/mcp/build_spec_common.ts`)**:
    - **Next.js**: Custom-themed Tailwind v4 + custom `components/primitives` (no stock scales or shadcn `components/ui` shapes).
    - **SvelteKit**: Tailwind CSS v4 (`@tailwindcss/vite` + custom `@theme` tokens) and/or scoped `<style>` + global CSS variables sheet (avoid stock unstyled defaults; keep `apps/web/package.json` `dependencies: {}` when building Konoha Web UI).
    - **Nuxt**: Custom Tailwind theme or CSS/SCSS modules (avoid Nuxt UI defaults).

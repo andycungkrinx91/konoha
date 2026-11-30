@@ -69,7 +69,7 @@ QA engineering in Konoha is an integrated discipline distributed across four spe
 
 | Agent | QA Engineering Specialization | Core Responsibilities & Verification Gates |
 |---|---|---|
-| **Anbu** (`@anbu`) | **Test Execution & Backend QA Lead** | - Owns end-to-end QA flow execution (`qa_e2e_run`, `qa_codify`).<br/>- Executes test suites (`pnpm test`, `tests/run_all.js`) and remediation loops.<br/>- Manages Docker container sandboxes and backend regression checks.<br/>- Records deterministic test run IDs and evidence artifacts. |
+| **Anbu** (`@anbu`) | **Test Execution & Backend QA Lead** | - Owns end-to-end QA flow execution (`qa_e2e_run`, `qa_codify`).<br/>- Executes test suites (`pnpm test`, `tests/run_all.ts`) and remediation loops.<br/>- Manages Docker container sandboxes and backend regression checks.<br/>- Records deterministic test run IDs and evidence artifacts. |
 | **Jonin** (`@jonin`) | **Frontend, UI & Browser QA** | - Validates web application UI state, layout reflow, and accessibility.<br/>- Implements browser test fixtures and visual regression checks (`pnpm test:e2e`).<br/>- Enforces TypeScript frontend checks (`pnpm --dir apps/web run check`, `pnpm build:web`).<br/>- Repairs DOM, component styling, and client-side bugs flagged by QA runs. |
 | **Kage** (`@kage`) | **Architectural QA Gatekeeper** | - Enforces SDLC Gate 2 human/system sign-off and zero-error tolerance.<br/>- Verifies zero-AI-slop compliance (`konoha.anti_slop`, 100/100 score, $\ge 98\%$ confidence).<br/>- Audits multi-agent test coverage and rejects bypasses (`test.skip`, fake assertions).<br/>- Prevents architectural regressions across all subsystem boundaries. |
 | **Akatsuki** (`@akatsuki`) | **Security QA & Penetration Testing** | - Executes authorized red-team vulnerability assessments and attack-surface probes.<br/>- Scans for CVEs, outdated dependencies, and container escape vectors.<br/>- Audits credential safety (verifying zero secret exposure) and isolation boundaries.<br/>- Operates isolated Akatsuki lab containers (`docker`, `lxc`) for exploit validation. |
@@ -253,12 +253,12 @@ Measurements conducted on Konoha Web UI (`/detector` route):
 
 ## Test Suite Runner & Isolation Contract (G-01, G-17)
 
-Konoha's test runner (`tests/run_all.js`, executed via `pnpm test` or `node tests/run_all.js [--parallel]`) enforces multi-tenant test isolation. It discovers every `tests/test_*.js`, `tests/*.test.js`, and `tests/verify_*.js` file, minus the unreleased `tests/test_yamanaka_*.js` suites across all `2.2.*` versions (`/^2\.2\./`, named in the run banner; still runnable by passing one as the filter), so a new suite is discovered without editing a list. Likewise, `tests/e2e/yamanaka_3d_studio.spec.js` automatically skips across `2.2.*` versions when running Playwright (`pnpm test:e2e`).
+Konoha's test runner (`tests/run_all.ts`, executed via `pnpm test` or `node tests/run_all.ts [--parallel]`) enforces multi-tenant test isolation. It discovers every `tests/test_*.ts`, `tests/*.test.ts`, and `tests/verify_*.ts` file, minus the unreleased `tests/test_yamanaka_*.ts` suites across all `2.2.*` versions (`/^2\.2\./`, named in the run banner; still runnable by passing one as the filter), so a new suite is discovered without editing a list. Likewise, `tests/e2e/yamanaka_3d_studio.spec.ts` automatically skips across `2.2.*` versions when running Playwright (`pnpm test:e2e`).
 
-Every test and lint entry point in `package.json` is routed through `scripts/rtk_exec.js`, so suite output reaches the orchestrating model as a failure-focused summary instead of thousands of raw lines:
+Every test and lint entry point in `package.json` is routed through `scripts/rtk_exec.ts`, so suite output reaches the orchestrating model as a failure-focused summary instead of thousands of raw lines:
 
 - Mode follows the command: test runners use `rtk test` (failures only), the lint gate uses `rtk err` (errors and warnings only), anything else uses the plain RTK proxy. `KONOHA_RTK_MODE=test|err|plain` overrides the choice.
-- `scripts/rtk_exec.js` resolves RTK through `getRtkCommand()` (PATH, `~/.local/bin`, `~/.cargo/bin`, `/usr/bin`, `/opt/homebrew/bin`, `%LOCALAPPDATA%`), so Linux, macOS, and Windows take the same path.
+- `scripts/rtk_exec.ts` resolves RTK through `getRtkCommand()` (PATH, `~/.local/bin`, `~/.cargo/bin`, `/usr/bin`, `/opt/homebrew/bin`, `%LOCALAPPDATA%`), so Linux, macOS, and Windows take the same path.
 - When RTK is missing the wrapped command still runs unchanged, and the wrapper prints `[rtk_exec] RTK unavailable` to stderr: no CI image or user machine is blocked by the wrapper.
 - `KONOHA_RTK_DISABLE=1` bypasses wrapping for debugging; `KONOHA_RTK_CMD=/path/to/rtk` pins a specific binary.
 - Child exit codes are propagated verbatim, so the wrapper never hides a failing suite.
@@ -271,7 +271,7 @@ brew install rtk                                                      # macOS
 cargo install --git https://github.com/rtk-ai/rtk                     # Linux (needs a Rust toolchain)
 ```
 
-Measured on a 400-line noisy suite fixture (`tests/fixtures/rtk_exec_noisy.js`): 29,513 B of raw stdout becomes 352 B through `rtk test`, and a fixture exiting 5 still exits 5. Note that the plain `rtk <cmd>` proxy does **not** shrink piped stdout — compression comes from the `test` and `err` subcommands, which is why the wrapper selects them explicitly instead of prefixing `rtk` blindly.
+Measured on a 400-line noisy suite fixture (`tests/fixtures/rtk_exec_noisy.ts`): 29,513 B of raw stdout becomes 352 B through `rtk test`, and a fixture exiting 5 still exits 5. Note that the plain `rtk <cmd>` proxy does **not** shrink piped stdout — compression comes from the `test` and `err` subcommands, which is why the wrapper selects them explicitly instead of prefixing `rtk` blindly.
 
 Isolation contract:
 
@@ -280,13 +280,13 @@ Three different things in this repo are called a sandbox. They do not nest, and 
 | Layer | Mechanism | What it isolates | Not what |
 |---|---|---|---|
 | **Container gate** | `pnpm test:sandbox` → `docker/sandbox.Dockerfile` (or `KONOHA_SANDBOX_RUNTIME=container`) | The whole host from `pnpm lint` + `pnpm test` + fresh-install smoke: read-only `/src`, container `HOME`, pnpm store and Playwright cache in named volumes | Not the `apps/web` e2e specs, and not the QA tools |
-| **Runner + guard** | `tests/run_all.js` env overrides, plus `assertSandbox()` from `tests/helpers/sandbox_guard.js` | `HOME`/`USERPROFILE`/`KONOHA_DB_PATH` per suite, and refusal to run a mutating suite against the real `$HOME` | Not a container: it protects files, not the process or network |
+| **Runner + guard** | `tests/run_all.ts` env overrides, plus `assertSandbox()` from `tests/helpers/sandbox_guard.ts` | `HOME`/`USERPROFILE`/`KONOHA_DB_PATH` per suite, and refusal to run a mutating suite against the real `$HOME` | Not a container: it protects files, not the process or network |
 | **QA tool** | `qa_e2e_run` / `qa_codify` shelling out to the target project's `pnpm exec playwright` | Nothing but the auth file and the rate limiter — the project runs on the host as-is | Not the container gate; a project with no Playwright reports `qa_blocked` instead of being containerized |
 
 1. **Golden Seed & Snapshot Isolation (G-01)**:
    - The runner initializes or reuses a seeded template environment (`$TMPDIR/konoha_golden_seed_*`, holding a pre-configured `konoha.db` and runtime files, built once with `init --yes` under a scratch `HOME`). A candidate seed is reused only when it is complete, its recorded version matches `package.json`, its source fingerprint matches the current `src/`/`bin/` tree, and its copied fingerprint still matches the seed itself — so a stale seed from a previous build is rebuilt instead of silently tested.
    - Before launching each test suite, the runner creates a dedicated, ephemeral snapshot directory (`$TMPDIR/konoha_suite_*`) via `cp -a --reflink=auto --no-preserve=ownership`. The ownership flag matters inside containers, where the seed was written by a different uid and a preserved ownership would make the copy unwritable. Where no `cp` exists (Windows) the fallback is `fs.cpSync`, which would have to recreate the seed's `.konoha/node_modules` symlink — on Windows that needs Developer Mode or elevation, and when it fails the walk covers the whole dependency tree (~21k files) once per suite. That one path is excluded from the walk and rebuilt as a junction, which needs no privilege.
-   - The seed is warmed once before any suite is scheduled, so its build is never attributed to a suite's duration and never blocks the other workers mid-run. `KONOHA_SEED_DIR` names a seed explicitly (CI restores one from a cache and does not want a rebuild); when set it is the only candidate, so a cache miss cannot silently reuse an unrelated seed from `$TMPDIR`, and a non-empty directory that is not a seed is refused rather than deleted. `node tests/run_all.js --seed-only` builds or validates the seed and exits without running suites.
+   - The seed is warmed once before any suite is scheduled, so its build is never attributed to a suite's duration and never blocks the other workers mid-run. `KONOHA_SEED_DIR` names a seed explicitly (CI restores one from a cache and does not want a rebuild); when set it is the only candidate, so a cache miss cannot silently reuse an unrelated seed from `$TMPDIR`, and a non-empty directory that is not a seed is refused rather than deleted. `node tests/run_all.ts --seed-only` builds or validates the seed and exits without running suites.
    - Each suite process is executed with isolated environment overrides:
      - `HOME`: points to the ephemeral suite snapshot directory.
      - `USERPROFILE`: the same directory. `os.homedir()` reads `USERPROFILE` on win32 and ignores `HOME`, so without it a suite that calls `os.homedir()` escapes the sandbox while the product reads `HOME` — the two then disagree mid-suite.
@@ -302,15 +302,15 @@ Three different things in this repo are called a sandbox. They do not nest, and 
    - If executed directly against the real user `$HOME` without `KONOHA_TEST_SANDBOX=1` or with `HOME === os.userInfo().homedir`, the suite throws an `Error` and terminates immediately.
    - To run a mutating test suite standalone in manual debugging, developers must supply a sandboxed HOME:
      ```bash
-     HOME=$(mktemp -d) KONOHA_TEST_SANDBOX=1 node tests/test_web_ui.js
+     HOME=$(mktemp -d) KONOHA_TEST_SANDBOX=1 node tests/test_web_ui.ts
      ```
    - The gate is the container sandbox, on every OS, and it needs no manual HOME juggling:
      ```bash
      pnpm test:sandbox            # full suite, container-local HOME and /tmp
      pnpm test:sandbox -- --lint  # fast path
      ```
-     Linux and Windows use Docker; macOS uses Docker too, or `container` when Docker Desktop is not installed. `tests/run_all.js` calls `assertMaintenanceSandbox()` before discovery and admits three strict modes: `container` (`KONOHA_SANDBOX_CONTAINER=1`), `ci` (`CI=true`), or **Option H1** `host-isolated` (`pnpm test:parallel` / `node tests/run_all.js`, where the runner creates a lock/lease-protected `os.tmpdir()` golden seed + ephemeral `os.tmpdir()/konoha_suite_*` snapshots with `HOME === USERPROFILE`, `KONOHA_DB_PATH` inside `$HOME/.konoha/`, `KONOHA_TEST_SANDBOX=1`, `KONOHA_HOST_ISOLATED=1`, and `SIGINT`/`SIGTERM` cleanup). Bare host execution without isolation invariants exits `1`. Running a single file by path (`node tests/test_hitl_picker_binding.js`) is still possible for targeted development.
-     See [Container sandbox](CI.md#container-sandbox-rule-12). Use `node tests/run_all.js --cleanup-seed` to prune unlocked golden seeds and dead `konoha_suite_*` artifacts after host verification. On Apple-silicon macOS, `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` runs the same image through [apple/container](https://github.com/apple/container) without Docker Desktop.
+     Linux and Windows use Docker; macOS uses Docker too, or `container` when Docker Desktop is not installed. `tests/run_all.ts` calls `assertMaintenanceSandbox()` before discovery and admits three strict modes: `container` (`KONOHA_SANDBOX_CONTAINER=1`), `ci` (`CI=true`), or **Option H1** `host-isolated` (`pnpm test:parallel` / `node tests/run_all.ts`, where the runner creates a lock/lease-protected `os.tmpdir()` golden seed + ephemeral `os.tmpdir()/konoha_suite_*` snapshots with `HOME === USERPROFILE`, `KONOHA_DB_PATH` inside `$HOME/.konoha/`, `KONOHA_TEST_SANDBOX=1`, `KONOHA_HOST_ISOLATED=1`, and `SIGINT`/`SIGTERM` cleanup). Bare host execution without isolation invariants exits `1`. Running a single file by path (`node tests/test_hitl_picker_binding.ts`) is still possible for targeted development.
+     See [Container sandbox](CI.md#container-sandbox-rule-12). Use `node tests/run_all.ts --cleanup-seed` to prune unlocked golden seeds and dead `konoha_suite_*` artifacts after host verification. On Apple-silicon macOS, `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` runs the same image through [apple/container](https://github.com/apple/container) without Docker Desktop.
 
 ---
 

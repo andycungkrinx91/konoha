@@ -14,7 +14,7 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `docs/SECURITY.md`: Current security architecture, ingress controls, and auth model for `v2.2.26`.
 - `docs/ALL-WORKFLOW-DIAGRAMS.md`: Comprehensive Mermaid diagram catalog of all system workflows.
 - `docs/QA-TEST-CHECKLIST.md`: Full QA testing matrices, manual verification procedures, and release verification checklists.
-- `docs/MANUAL.md` + `docs/MANUAL.pdf`: The operator's manual. The PDF is generated (`node scripts/build_manual_pdf.js`), never hand-edited, and must be newer than the Markdown it was built from (`tests/test_manual_book.js`).
+- `docs/MANUAL.md` + `docs/MANUAL.pdf`: The operator's manual. The PDF is generated (`node scripts/build_manual_pdf.ts`), never hand-edited, and must be newer than the Markdown it was built from (`tests/test_manual_book.ts`).
 - `docs/CI.md`: Cross-platform workflow, `act` and Windows-VM local mirrors, browser provisioning, and the engine capability split. Platform-specific defects belong here as reproduction steps, not as prose in the changelog.
 - `docs/TROUBLESHOOTING.md`: Symptom → cause → fix, with platform-specific sections. New failure modes observed in QA go here, not into `CHANGELOG.md`.
 - `docs/SecurityCompliance/`: Holds a single file, the newest dated external audit (`security_compliance_report_2.2.23_2026-11-17.md`). Earlier reports are archived under `docs/archive/security-compliance/`.
@@ -24,7 +24,7 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `docs/security/`: Database isolation, schema, red-skill, and skill-authz inventories.
 - `docs/diagrams/`: Draw.io XML source files (`konoha-architecture.drawio` — 19 pages, `konoha-infrastructure-architecture.drawio` — 18 pages, 0 geometric collisions).
 - `docs/templates/`: Client configuration templates (`claude-code.mcp.yaml`).
-- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.js` owns the canonical **34-asset** list — read the count from it, never from prose.
+- `assets/`: Production animated WebP diagrams and demo walkthroughs (zero legacy `.gif` files). `tests/test_all_assets_webp.ts` owns the canonical **34-asset** list — read the count from it, never from prose.
 
 ---
 
@@ -40,9 +40,9 @@ All documentation authored or updated by Konoha subagents (especially `@tokubets
 
 ## 🔄 Verification Commands
 
-- Verify version synchronization across all **25** managed targets + **29** claims: `rtk node tests/test_version_consistency.js`
-- Verify documentation symbol currency (`58` canonical tools): `rtk node tests/test_docs_currency.js`
-- Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_index.js`
-- Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.js`
-- Verify Draw.io zero collisions across all 19 architecture pages: `rtk node tests/test_diagram_sync.js`
-- Verify all 34 animated WebP assets and active markdown embeds: `rtk node tests/test_all_assets_webp.js`
+- Verify version synchronization across all **25** managed targets + **30** claims: `rtk node tests/test_version_consistency.ts`
+- Verify documentation symbol currency (`58` canonical tools): `rtk node tests/test_docs_currency.ts`
+- Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_index.ts`
+- Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`
+- Verify Draw.io zero collisions across all 19 architecture pages: `rtk node tests/test_diagram_sync.ts`
+- Verify all 34 animated WebP assets and active markdown embeds: `rtk node tests/test_all_assets_webp.ts`

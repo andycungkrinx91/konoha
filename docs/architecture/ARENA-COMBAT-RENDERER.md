@@ -6,8 +6,8 @@ model, and no canonical character art is used.
 
 - Code: `src/workflow/yamanaka/arena_combat/` (`schema.ts`, `svg.ts`, `audio.ts`, `pipeline.ts`, `write.ts`)
 - Example config: `arena_combat/examples/jinwoo-vs-naruto-90s.json`
-- Runner: `scripts/render_arena_combat.js`
-- Test: `tests/test_yamanaka_arena_combat.js`
+- Runner: `scripts/render_arena_combat.ts`
+- Test: `tests/test_yamanaka_arena_combat.ts`
 
 ## Interface for Yamanaka
 
@@ -16,7 +16,7 @@ model, and no canonical character art is used.
 pnpm build:ts
 
 # 2. prepare the render into a directory of your choosing
-node scripts/render_arena_combat.js \
+node scripts/render_arena_combat.ts \
   src/workflow/yamanaka/arena_combat/examples/jinwoo-vs-naruto-90s.json \
   .konoha/tmp/arena-duel
 
@@ -131,8 +131,8 @@ encoder is left to Yamanaka's GPU and the renderer only writes `render.sh`.
 ## Verification
 
 ```bash
-node tests/test_yamanaka_arena_combat.js    # 55 checks
-node scripts/lint.js
+node tests/test_yamanaka_arena_combat.ts    # 55 checks
+node scripts/lint.ts
 npx aislop scan .
 ```
 

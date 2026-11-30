@@ -78,6 +78,14 @@ function testClientConfigPathMigration() {
     const winCase = rewriteLegacyRuntimePathsText('C:\\Users\\dev\\.konoha\\bin\\cli.js');
     assert.strictEqual(winCase.changed, true);
     assert.strictEqual(winCase.updated, 'C:\\Users\\dev\\.konoha\\dist\\bin\\cli.js');
+
+    const hookCase = rewriteLegacyRuntimePathsText('node "/home/u/.konoha/src/prompt_hook.js"');
+    assert.strictEqual(hookCase.changed, true);
+    assert.strictEqual(hookCase.updated, 'node "/home/u/.konoha/dist/src/prompt_hook.js"');
+
+    const escapedWinCase = rewriteLegacyRuntimePathsText('"C:\\\\Users\\\\dev\\\\.konoha\\\\src\\\\index.js"');
+    assert.strictEqual(escapedWinCase.changed, true);
+    assert.strictEqual(escapedWinCase.updated, '"C:\\\\Users\\\\dev\\\\.konoha\\\\dist\\\\src\\\\file_tools_mcp.js"');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

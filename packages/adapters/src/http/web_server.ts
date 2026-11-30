@@ -12,6 +12,7 @@ import * as crypto from 'crypto';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { auth as webAuth, getConfigValue, loadBinLib, sessionToken } from '@konoha/kernel';
 import { requireHostModule } from '../host_bridges.js';
+import { resolveAdaptersRepoRoot } from '../repo_root.js';
 
 const deployUtils = requireHostModule<{ resolveWebUiDir: () => string | null }>('deploy_utils');
 const { generateSessionToken, persistSessionToken, readPersistedTokenAgeMs } = sessionToken;
@@ -476,6 +477,42 @@ export interface CreateWebServerOptions {
   version?: string;
 }
 
+function resolveServerVersion(explicitVersion?: string): string {
+  if (explicitVersion && explicitVersion.trim()) {
+    return explicitVersion.trim().replace(/^v+/, '');
+  }
+  const { swallow } = require('@konoha/kernel') as { swallow: (err: unknown, ctx: string) => void };
+  const candidates = [path.join(resolveAdaptersRepoRoot(__dirname), 'package.json')];
+  let cursor = path.resolve(__dirname);
+  for (let depth = 0; depth < 8; depth += 1) {
+    candidates.push(path.join(cursor, 'package.json'));
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  const seen = new Set<string>();
+  for (const pkgPath of candidates) {
+    const normalized = path.normalize(pkgPath);
+    if (seen.has(normalized)) continue;
+    seen.add(normalized);
+    if (!fs.existsSync(normalized)) continue;
+    try {
+      const pkg = JSON.parse(fs.readFileSync(normalized, 'utf8')) as { name?: string; version?: string };
+      // Skip internal workspace packages (e.g. @konoha/adapters version 0.0.0) and resolve the root konoha-mcp manifest.
+      if (pkg.name === 'konoha-mcp' && pkg.version) {
+        return String(pkg.version).replace(/^v+/, '');
+      }
+      if (!pkg.name?.startsWith('@konoha/') && pkg.version && pkg.version !== '0.0.0') {
+        return String(pkg.version).replace(/^v+/, '');
+      }
+    } catch (err) {
+      swallow(err, 'web_server#resolveServerVersion');
+    }
+  }
+  const formatMod = loadBinLib('format') as { getCliVersion: () => string };
+  return String(formatMod.getCliVersion()).replace(/^v+/, '');
+}
+
 function createWebServer(options: CreateWebServerOptions = {}): WebServerInstance {
   const port = options.port !== undefined ? options.port : UI_PORT;
   const host = options.host || '127.0.0.1';
@@ -504,13 +541,7 @@ function createWebServer(options: CreateWebServerOptions = {}): WebServerInstanc
     return svelteKitLoadFailed;
   }
 
-  let serverVersion = '2.2.22';
-  try {
-    const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'package.json'), 'utf8')) as { version?: string };
-    if (pkg && pkg.version) serverVersion = pkg.version;
-  } catch (_) { /* intentional fallback */ }
-  if (options.version) serverVersion = options.version;
-  serverVersion = String(serverVersion).replace(/^v+/, '');
+  const serverVersion = resolveServerVersion(options.version);
 
   const ctx = {
     port,

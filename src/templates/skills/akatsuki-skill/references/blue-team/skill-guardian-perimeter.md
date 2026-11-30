@@ -4,8 +4,8 @@ The Skill Guardian Perimeter Defense workflow evaluates skills, prompts, scripts
 
 ## Source
 - Primary: `https://www.skills.sh/terminalskills/skills/security-audit`
-- Reference: `src/workflow/kage-reviewer/skill_guardian.js`
-- Workflow: `src/workflow/akatsuki/blue_workflows.js` (Phase 2)
+- Reference: `src/workflow/kage-reviewer/skill_guardian.ts`
+- Workflow: `src/workflow/akatsuki/blue_workflows.ts` (Phase 2)
 
 ## When to Use
 - Skill Installation Defense: audit third-party skills before copying to live directories.
@@ -29,5 +29,5 @@ The Skill Guardian Perimeter Defense workflow evaluates skills, prompts, scripts
 ## Audit Workflow
 ```bash
 # 1. Run unit test suite for Skill Guardian
-node tests/test_skill_guardian.js
+node tests/test_skill_guardian.ts
 ```

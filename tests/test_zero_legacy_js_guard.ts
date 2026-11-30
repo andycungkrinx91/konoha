@@ -75,6 +75,43 @@ function main() {
     'scripts/lint.ts must enforce runZeroLegacyJsAudit()'
   );
 
+  const cmdTestSource = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'test.ts'), 'utf8');
+  assert.ok(
+    cmdTestSource.includes("'run_all.ts'"),
+    'bin/commands/test.ts must invoke tests/run_all.ts'
+  );
+  assert.strictEqual(
+    cmdTestSource.includes('run_all.js'),
+    false,
+    'bin/commands/test.ts must not reference tests/run_all.js'
+  );
+
+  const compiledRouter = require(path.join(ROOT, 'dist', 'src', 'file_tools_router.js')) as {
+    validateInstall: () => string[];
+  };
+  assert.deepStrictEqual(
+    compiledRouter.validateInstall(),
+    [],
+    'dist/src/file_tools_router.js validateInstall() must pass cleanly'
+  );
+  const routerSource = fs.readFileSync(path.join(ROOT, 'src', 'file_tools_router.ts'), 'utf8');
+  assert.ok(
+    routerSource.includes("path.extname(__filename) === '.ts'"),
+    'src/file_tools_router.ts validateInstall() must detect .ts vs .js runtime extension'
+  );
+
+  for (const ciRel of [
+    path.join('.github', 'actions', 'konoha-test-shard', 'action.yml'),
+    path.join('.github', 'workflows', 'cross-platform.yml')
+  ]) {
+    const ciText = fs.readFileSync(path.join(ROOT, ciRel), 'utf8');
+    assert.strictEqual(
+      ciText.includes('run_all.js'),
+      false,
+      `${ciRel} must not contain stale run_all.js references`
+    );
+  }
+
   console.log('✔ Zero legacy JS guard passed: 0 tracked .js/.cjs/.mjs source files across repository.');
 }
 

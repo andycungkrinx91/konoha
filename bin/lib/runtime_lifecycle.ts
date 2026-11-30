@@ -367,7 +367,11 @@ async function ensureAutoSetup(force = false) {
     let agentsMtime = 0;
     try { agentsMtime = fs.statSync(agentsYamlPath).mtimeMs; } catch { /* best-effort */ }
     fs.writeFileSync(AUTO_SETUP_STATE_PATH, JSON.stringify({ version: cliVer, agentsMtime, timestamp: Date.now() }), 'utf8');
-  } catch { /* best-effort */ }
+    const doneMarker = path.join(SKILLS_DB_DIR, '.autosetup-done');
+    if (!fileExists(doneMarker)) fs.writeFileSync(doneMarker, `${Date.now()}\n`);
+  } catch (err) {
+    warn(`Failed to write auto-setup state marker: ${messageOf(err)}`);
+  }
 }
 
 function _buildActiveSkillsSet(agents: Array<{ skills?: string[] }>): Set<string> {
@@ -458,4 +462,4 @@ function moveUnusedSkills(_skillsDirs: string[], _agents: Array<{ skills?: strin
   // from global or project-level skill directories. External skills are indexed in-place.
 }
 
-export { checkPython, hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, syncTemplateSkills, copySkillsDirFast, ensureAutoSetup, updateGeminiMd, moveUnusedSkills };
+export { checkPython, checkAutoSetupNeeded, hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, syncTemplateSkills, copySkillsDirFast, ensureAutoSetup, updateGeminiMd, moveUnusedSkills };

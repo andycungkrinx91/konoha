@@ -14,7 +14,7 @@ description: Detailed ADR format, risk assessment rubric, and standardized Kage 
 
 ## SOP 2-5: Planning, Security, Slop & Hygiene Checklists
 - **Architecture Planning (Phase 2)**: Review Genin + Chunin outputs, define interface contracts and decoupled `plan_tasks`, set `needs_research: true` if facts are missing.
-- **Security & Dependency Gate**: Verify Akatsuki `security_reviewed: true`, 0 High/Critical CVEs, 0 leaked secrets, Skill Guardian clean, and `rtk node tests/test_dependency_audit.js` (`pnpm audit --json`; optional Socket CLI is advisory only).
+- **Security & Dependency Gate**: Verify Akatsuki `security_reviewed: true`, 0 High/Critical CVEs, 0 leaked secrets, Skill Guardian clean, and `rtk node tests/test_dependency_audit.ts` (`pnpm audit --json`; optional Socket CLI is advisory only).
 - **Two-Step Zero-AI-Slop Pre-Gate (Target 100/100)**:
   1. `rtk npx aislop scan --changes` (or explicit changed paths) -> 0 findings, never use `aislop-ignore`.
   2. `konoha.anti_slop` + `antislop` craftsmanship checks (code, copy, UI, a11y, mobile).

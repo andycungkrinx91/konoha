@@ -29,7 +29,7 @@ tags:
 
 ## Core SOPs
 1. **Architecture Planning & ADRs**: Evaluate Genin/Chunin findings -> write ADR with 2-3 options and 4-axis matrix -> emit decoupled `plan_tasks` for Gate 1.
-2. **Pre-Gate Security & Dependency Check**: Confirm Akatsuki clearance and `rtk node tests/test_dependency_audit.js` (`pnpm audit --json`; optional Socket CLI is advisory only).
+2. **Pre-Gate Security & Dependency Check**: Confirm Akatsuki clearance and `rtk node tests/test_dependency_audit.ts` (`pnpm audit --json`; optional Socket CLI is advisory only).
 3. **Two-Step Zero-AI-Slop Verification**: Run `rtk npx aislop scan --changes` and `konoha.anti_slop`; verify `antislop` rules; block on any finding.
 4. **Final Confidence Gate Report**: Emit the standardized 5-category Markdown gate report (`kage-skill/gate-templates`) with verified evidence paths and command results.
 

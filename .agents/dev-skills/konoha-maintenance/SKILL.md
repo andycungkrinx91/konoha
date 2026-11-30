@@ -10,14 +10,14 @@ tags:
 
 # Konoha Maintenance (Developer-Only, v2.2.26)
 
-Maintainer guide for the Konoha MCP Tools Orchestrator and shipped `konoha` runtime skill. Stored in `.agents/dev-skills/`, so `sync_skills.js` and global client installers exclude it from every client skill tree.
+Maintainer guide for the Konoha MCP Tools Orchestrator and shipped `konoha` runtime skill. Stored in `.agents/dev-skills/`, so `sync_skills.ts` and global client installers exclude it from every client skill tree.
 
 ## v2.2.26 Codebase Stack
 
-- **Core & CLI (`src/`, `bin/`):** Strict TypeScript (`420` `src/**/*.ts` files compiling to `dist/`, `61/61` `bin/**/*.ts` CLI modules compiling to `dist/bin/`) behind thin compiled-output `.js` shims, backed by `node:sqlite` (Schema `11`) and `@langchain/langgraph`. Only four intentional `.js` runtime exceptions remain (`mcp/discipline_contract.js`, `mcp/langgraph/state.js`, `workflow/sannin-orchestrator/workflow_reminder.js`, `workflow/yamanaka/state_annotation.js`).
-- **Contracts & HTTP/NestJS Layering (`packages/contracts/`, `src/web/`):** Zero-runtime `@konoha/contracts` TypeScript ports (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) under ADR-0001/ADR-0002. Current HTTP/SSE routes run via `src/web_server.ts` + `src/web/controllers/*.ts` (`127.0.0.1:1404`), while the optional OpenBot-mirrored NestJS `@Injectable()` daemon (`apps/api/`) is planned for Phase P6 (not yet in this tree).
-- **Web Console (`apps/web/`):** Svelte 5 (`^5.59.1`) + SvelteKit 3 (`@sveltejs/adapter-node`) + Tailwind CSS v4 + Vite 8 + Three.js, verified via `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E.
-- **Verification Pipeline:** `pnpm typecheck && pnpm build:ts && pnpm check:layers && node scripts/lint.js && pnpm --dir apps/web run check && rtk npx aislop scan --changes`.
+- **Core & CLI (`src/`, `bin/`, `dist/`):** 100% Pure TypeScript (`444` `src/**/*.ts` + `63` `bin/**/*.ts` + `55` `scripts/**/*.ts` + `490` `tests/**/*.ts`, `0` legacy `.js` files/shims), compiling cleanly to unified `dist/src/` (`442` `.js`) and `dist/bin/` (`63` `.js`) with `package.json#bin.konoha = "dist/bin/cli.js"`, backed by `node:sqlite` (Schema `11`, `53` base / `37` declared tables) and `@langchain/langgraph`.
+- **Workspace Monorepo & Layering (`packages/*`, `apps/*`):** ADR-0001/ADR-0002 pnpm workspace packages (`@konoha/contracts`, `@konoha/primitives`, `@konoha/kernel`, `@konoha/domain`, `@konoha/adapters`) and app composition roots (`@konoha/cli`, `@konoha/mcp-server`, `apps/web`). Active HTTP/SSE routes run via `src/web_server.ts` + `src/web/controllers/*.ts` (`127.0.0.1:1404`).
+- **Web Console (`apps/web/`):** Svelte 5 (`^5.59.1`) + SvelteKit 3 (`@sveltejs/adapter-node`) + Tailwind CSS v4 + Vite 8 + Three.js (`0.187.0`), verified via `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E.
+- **Verification Pipeline:** `pnpm typecheck && pnpm build:ts && pnpm check:layers && node scripts/lint.ts && pnpm --dir apps/web run check && rtk npx aislop scan --changes`.
 
 ## Runtime vs Maintenance Split
 
@@ -28,7 +28,7 @@ The shipped runtime skill lives in `src/templates/skills/konoha/` alongside `con
 1. **Discover before editing** — `code_search` / `code_symbol` / `code_impact` against the absolute repo root; skills through Konoha MCP (`find_skill` / `get_skill`), never raw `cat`/`grep`.
 2. **Every shell command behind RTK** — `rtk node tests/…`, `rtk git …`, `rtk pnpm …`. RTK is mandatory in this repo, not optional.
 3. **Messages use `konoha/task-format`** — `**Feedback` / `**Task` / `**Rules` in; `**Result` / `**Evidence` / `**Blockers` / `**Next` out. The shipped skill serves it; do not fork the format.
-4. **Edit shipped content only in `src/templates/skills`**, then run `node scripts/sync_skills.js` and keep `.agents/skills` + `packages/skills` byte-identical. Deployed client copies are regenerated, never hand-edited.
+4. **Edit shipped content only in `src/templates/skills`**, then run `node scripts/sync_skills.ts` and keep `.agents/skills` + `packages/skills` byte-identical. Deployed client copies are regenerated, never hand-edited.
 
 ## Load Maintenance References
 

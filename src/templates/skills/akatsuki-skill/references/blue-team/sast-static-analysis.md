@@ -4,7 +4,7 @@ Static Application Security Testing (SAST) evaluates source code without executi
 
 ## Source
 - Primary: `https://www.skills.sh/agentsecops/secopsagentkit/sast-semgrep`
-- Reference: `src/workflow/akatsuki/blue_workflows.js` (Phase 5)
+- Reference: `src/workflow/akatsuki/blue_workflows.ts` (Phase 5)
 
 ## When to Use
 - Pre-Commit & Pre-Review Auditing: scan modified files during feature development and refactoring turns.
@@ -18,7 +18,7 @@ Static Application Security Testing (SAST) evaluates source code without executi
   1. Parameterized Queries: All database queries must use prepared statements (no string concatenation).
   2. Input Sanitization: User inputs must be validated at boundary controllers before downstream dispatch.
   3. Safe Spawning: Subprocesses must pass discrete argument arrays rather than string command lines.
-  4. Zero-Hidden-Errors (No Error Suppression): Never hide, suppress, swallow, or skip errors or warnings. `src/workflow/akatsuki/error_suppression_audit.js` flags empty/comment-only `catch` blocks without `swallow()`, swallowed `.catch(() => {})` rejections, silenced error channels, masked verification exit codes (`|| true`, `exit 0`), and fake happy-path fallback returns as severe defects.
+  4. Zero-Hidden-Errors (No Error Suppression): Never hide, suppress, swallow, or skip errors or warnings. `src/workflow/akatsuki/error_suppression_audit.ts` flags empty/comment-only `catch` blocks without `swallow()`, swallowed `.catch(() => {})` rejections, silenced error channels, masked verification exit codes (`|| true`, `exit 0`), and fake happy-path fallback returns as severe defects.
 
 ## Audit Workflow
 ```bash
@@ -26,7 +26,7 @@ Static Application Security Testing (SAST) evaluates source code without executi
 npx aislop scan --changes
 
 # 2. Verify zero SQL injection vulnerabilities in prepared statements
-node tests/test_akatsuki_security_centralization.js
+node tests/test_akatsuki_security_centralization.ts
 ```
 
 ## Fail-Closed Notes

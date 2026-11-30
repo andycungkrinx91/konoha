@@ -14,7 +14,7 @@ interface StartedWebServer {
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
 
-function isoSecondsAgo(secondsAgo) {
+function isoSecondsAgo(secondsAgo: number): string {
   return new Date(Date.now() - secondsAgo * 1000).toISOString().replace('T', ' ').slice(0, 19);
 }
 
@@ -43,17 +43,43 @@ test.describe('Realtime Agent Activity Combat Mode & SSE End-to-End', () => {
     process.env.KONOHA_DISABLE_RATE_LIMIT = '1';
     process.env.KONOHA_DISABLE_TELEGRAM_POLLER = '1';
 
-    const db = require(path.join(REPO_ROOT, 'src/db.js'));
-    const liveActivity = require(path.join(REPO_ROOT, 'src/live_activity_state.js'));
-    const { startWebServer } = require(path.join(REPO_ROOT, 'src/web_server.js')) as {
+    // Load the exact compiled @konoha/kernel and @konoha/adapters singletons used by web_server/controllers
+    // so Playwright's tsconfig paths hook cannot split dist/src/* into a second kernel/src/* instance.
+    const kernelDist = require(path.join(REPO_ROOT, 'packages/kernel/dist/index.js')) as {
+      dbFacade: {
+        DB_PATH: string;
+        getConnection: (p?: string | null, loadVec?: boolean) => {
+          prepare: (sql: string) => { run: (...args: unknown[]) => unknown };
+          close: () => void;
+        };
+        setupSchema: (conn: unknown) => void;
+      };
+      liveActivityState: {
+        resetLiveActivityMemory: () => void;
+        clearSessionAgentOverride: () => void;
+        clearLiveAgentPid: (pid: number) => void;
+        beginLiveToolExecution: (opts: Record<string, unknown>) => unknown;
+        endLiveToolExecution: (tok: unknown, failed?: boolean) => void;
+      };
+    };
+    const db = kernelDist.dbFacade;
+    const liveActivity = kernelDist.liveActivityState;
+    const distDbShim = require(path.join(REPO_ROOT, 'dist/src/db.js')) as { DB_PATH: string };
+    const { startWebServer } = require(path.join(REPO_ROOT, 'packages/adapters/dist/http/web_server.js')) as {
       startWebServer: (options?: { port?: number; host?: string }) => Promise<StartedWebServer>;
     };
+
+    const prevDbPath: string = db.DB_PATH;
+    const prevShimDbPath: string = distDbShim.DB_PATH;
+    db.DB_PATH = tempDbPath;
+    distDbShim.DB_PATH = tempDbPath;
 
     let srv: StartedWebServer | null = null;
     let activeTok: unknown = null;
 
     try {
       fs.mkdirSync(tempLiveDir, { recursive: true });
+      liveActivity.resetLiveActivityMemory();
       liveActivity.clearSessionAgentOverride();
       liveActivity.clearLiveAgentPid(process.pid);
 
@@ -185,10 +211,15 @@ test.describe('Realtime Agent Activity Combat Mode & SSE End-to-End', () => {
       await expect(page.getByTestId('activity-stream-status')).toHaveAttribute('data-stream-status', 'connected', { timeout: 10000 });
     } finally {
       if (activeTok) {
-        try { liveActivity.endLiveToolExecution(activeTok, false); } catch (_) { /* ignore */ }
+        try { liveActivity.endLiveToolExecution(activeTok, false); } catch (cleanupErr) {
+          console.warn('[realtime_agent_activity] cleanup endLiveToolExecution:', cleanupErr instanceof Error ? cleanupErr.message : String(cleanupErr));
+        }
       }
       liveActivity.clearLiveAgentPid(process.pid);
+      liveActivity.resetLiveActivityMemory();
       if (srv) await srv.stop();
+      db.DB_PATH = prevDbPath;
+      distDbShim.DB_PATH = prevShimDbPath;
       for (const [k, v] of Object.entries(prevEnv)) {
         if (v === undefined) delete process.env[k];
         else process.env[k] = v;

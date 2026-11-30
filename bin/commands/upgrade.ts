@@ -16,7 +16,7 @@ const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime")
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
 const { cmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
-const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, expandGlobalPackageRoots } = require("../lib/upgrade_verify");
+const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, syncMigratedClientPaths, expandGlobalPackageRoots } = require("../lib/upgrade_verify");
 import { messageOf } from '../lib/cli_types.js';
 
 
@@ -493,13 +493,16 @@ function prepareUpgradeSourceRoot(globalPkgRoot: string | null): void {
   } catch { /* best-effort */ }
 }
 
-async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null): Promise<void> {
+async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null, migrateClientPaths = true): Promise<void> {
   if (!injectConfigs) {
     pbar.logStep('Syncing Konoha runtime and SQLite database (no client config injection; use "konoha init --client=<name>" to append client configs)');
     // No resolvable package root means there is nothing to sync; skip the step
     // rather than run the install against an empty source.
     if (globalPkgRoot) {
-      await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches);
+      await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
+        migrateClientPaths,
+        logStep: (msg: string) => pbar.logStep(msg)
+      });
     }
     return;
   }
@@ -510,17 +513,19 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
     },
     onStepComplete: (stepTitle: string) => pbar.logStep(stepTitle)
   });
+  if (migrateClientPaths) syncMigratedClientPaths((msg: string) => pbar.logStep(msg));
 }
 
-async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; rtk?: boolean; aislop?: boolean } = {}, isWin = process.platform === 'win32'): Promise<void> {
-  const { injectConfigs = false, rtk = true, aislop = true } = choices;
+async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean } = {}, isWin = process.platform === 'win32'): Promise<void> {
+  const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true } = choices;
   const cleanTarget = String(targetTag || '').replace(/^v/, '');
   const globalPkgRoot = locateGlobalPackageRoot(process.platform === 'win32', cleanTarget);
   prepareUpgradeSourceRoot(globalPkgRoot);
 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
-    await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot);
+    await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths);
+    if (!globalPkgRoot && migrateClientPaths) syncMigratedClientPaths((msg: string) => pbar.logStep(msg));
     deployOptionalRtkAndRepairShims(pbar, rtk, globalPkgRoot, { aislop, injectConfigs });
     pbar.logStep(`Web UI bundle is ready; run "konoha ui start" to serve it on port ${UI_PORT}`);
 
@@ -689,8 +694,5 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
 
   await runPostUpgradeInit(pbar, targetTag, choices, isWin);
 }
-
-
-
 
 export { cmdUpgrade, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };

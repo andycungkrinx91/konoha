@@ -5,7 +5,7 @@ description: Detailed cache-first deep research loop, cited report schema, and F
 
 # Chunin: Deep Research Loop & Report Schema Reference
 
-## SOP 4: Cache-First Deep Research Loop (`src/mcp/chunin_knowledge.js`)
+## SOP 4: Cache-First Deep Research Loop (`src/mcp/chunin_knowledge.ts`)
 1. **Retrieve before searching**: Query local `chunin_knowledge` for top 5 references (hybrid FTS5 + vector + cross-encoder rerank). Seed `visitedUrls` and `learnings`. Skip only if `use_knowledge_cache: false`.
 2. **Search net-new only**: Call `konoha.web_search` with `exclude_urls` set to retrieved canonical URLs and take top 3 net-new results. Canonicalization normalizes https, lowercase host, drops `utm_*`/`fbclid`/`gclid`, sorts query, removes trailing slash and `index.html`.
 3. **Deduplicate before storing**: Drop learnings matching `content_hash`, known canonical URL, or `>= 0.90` mean-centered cosine similarity.

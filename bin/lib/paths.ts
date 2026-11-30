@@ -264,6 +264,11 @@ const OMP_MCP_CONFIG = path.join(OMP_AGENT_DIR, 'mcp.json');
 const OMP_AGENTS_MD = path.join(OMP_AGENT_DIR, 'AGENTS.md');
 const OMP_SKILLS = path.join(OMP_AGENT_DIR, 'skills');
 
+const PI_DIR = path.join(HOME, '.pi');
+const PI_AGENT_DIR = path.join(PI_DIR, 'agent');
+const PI_MCP_CONFIG = path.join(PI_AGENT_DIR, 'mcp.json');
+const PI_SETTINGS = path.join(PI_AGENT_DIR, 'settings.json');
+
 
 type ModuleLoader = (specifier: string) => unknown;
 
@@ -399,6 +404,11 @@ export {
   OMP_MCP_CONFIG,
   OMP_AGENTS_MD,
   OMP_SKILLS,
+  // Pi
+  PI_DIR,
+  PI_AGENT_DIR,
+  PI_MCP_CONFIG,
+  PI_SETTINGS,
   // Tool workers
   TOOL_WORKERS_DIR,
   DIST_SRC_DIR,

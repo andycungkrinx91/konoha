@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Helper script and in-process module to return database stats as JSON.
- * Pure Node.js replacement for db_stats.py using the node:sqlite driver.
+ * Helper script and in-process module to return database stats as JSON
+ * using the node:sqlite driver.
  */
 
 'use strict';

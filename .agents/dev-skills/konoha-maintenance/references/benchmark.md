@@ -31,7 +31,7 @@ Every supported harness prepends a fixed block before the first user token. Kono
 2. **Only one user-level context file is injected.** OMP keeps one user context file (`~/.omp/agent/AGENTS.md`), shadowing `~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, `~/.config/opencode/AGENTS.md`, and `~/.agents/AGENTS.md`.
 3. **`~/.omp/AGENTS.md` is not a context file.** The native user location is `~/.omp/agent/AGENTS.md`.
 4. **Duplicated procedure costs twice.** Framework scaffolding commands and scan-scoping procedure belong in skills loaded on demand, never in the per-turn addendum.
-5. **Byte-stability beats brevity.** Deploying the same contract twice must be byte-identical — `tests/test_lightweight_contracts.js` asserts the second deploy reports `changed: false`.
+5. **Byte-stability beats brevity.** Deploying the same contract twice must be byte-identical — `tests/test_lightweight_contracts.ts` asserts the second deploy reports `changed: false`.
 
 ### Honest Limit: Konoha Cannot Report Its Own Cache Hit Rate
 
@@ -58,7 +58,7 @@ Konoha computes authentic token savings on every MCP tool call, persisting recor
 
 Konoha retrieves bounded chunks from SQLite FTS5 + vector embeddings (`skill_chunks`) rather than injecting raw logs (`guardrail-audit.jsonl`, `transcript.jsonl`):
 - **Measured chunk parameters** (`src/code_intel/config.ts`): `CHUNK_MAX_LINES=40`, `CHUNK_MAX_CHARS=1800`, `CHUNK_OVERLAP_LINES=8`, `CHUNK_TOKEN_TARGET=420`, `skill_top_k: 5`, `skill_candidate_k: 25` (`bin/lib/config_defaults.ts`).
-- `get_skill(name, {tokenBudget})` produces a whole-document digest with head/middle/tail anchors and lists remaining top-level sections (`tests/test_skill_budget_digest.js`).
+- `get_skill(name, {tokenBudget})` produces a whole-document digest with head/middle/tail anchors and lists remaining top-level sections (`tests/test_skill_budget_digest.ts`).
 
 ---
 
@@ -75,7 +75,7 @@ Konoha retrieves bounded chunks from SQLite FTS5 + vector embeddings (`skill_chu
 
 ## 📊 Verification & Telemetry Commands
 
-- View live session savings: `rtk node bin/cli.js savings`
-- Verify compact `use_skills`: `rtk node tests/test_use_skills_compact.js`
-- Verify database performance: `rtk node tests/test_db_consolidation.js`
+- View live session savings: `rtk node dist/bin/cli.js savings`
+- Verify compact `use_skills`: `rtk node tests/test_use_skills_compact.ts`
+- Verify database performance: `rtk node tests/test_db_consolidation.ts`
 - Inspect TypeScript cold-require & dispatch benchmarks: `docs/benchmarks/ts-migration.json`

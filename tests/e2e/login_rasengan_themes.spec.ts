@@ -18,8 +18,8 @@ const THEMES = [
   'akatsuki'
 ];
 
-function calculateContrastRatio(rgb1, rgb2) {
-  function getLuminance(r, g, b) {
+function calculateContrastRatio(rgb1: [number, number, number], rgb2: [number, number, number]): number {
+  function getLuminance(r: number, g: number, b: number): number {
     const a = [r, g, b].map(v => {
       v /= 255;
       return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
@@ -122,7 +122,7 @@ test.describe("Login Page & Theme Switch Rasengan End-to-End Verification", () =
 
         // Verify card elements contrast
         const contrastResults = await page.evaluate(() => {
-          function parseRgb(str) {
+          function parseRgb(str: string): [number, number, number] {
             const match = str.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([\d.]+))?\)/);
             if (!match) return [0, 0, 0];
             const r = Number(match[1]), g = Number(match[2]), b = Number(match[3]);

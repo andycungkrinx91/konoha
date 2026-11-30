@@ -64,7 +64,7 @@ runs:
 
     # The golden seed is a full `konoha init` HOME (~400 MB) that every suite
     # is copied from. It is content-addressed by the same tree hash the
-    # harness validates (tests/run_all.js sourceFingerprint over src, bin and
+    # harness validates (tests/run_all.ts sourceFingerprint over src, bin and
     # scripts), so a hit is provably the seed this commit needs and a miss
     # rebuilds it. Building it costs ~4 minutes on every OS and used to land
     # inside whichever suite started first, blocking all workers.
@@ -97,7 +97,7 @@ runs:
         key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','assets/**') }}
 
     # Bare runners have no browser cache. The harness forwards
-    # PLAYWRIGHT_BROWSERS_PATH (tests/run_all.js), defaulting to
+    # PLAYWRIGHT_BROWSERS_PATH (tests/run_all.ts), defaulting to
     # ~/.cache/ms-playwright — so install to the shared runner.temp path
     # and export the same path for the test step. The cache keeps the
     # ~120 MB chromium download off every run; the install step still runs
@@ -197,18 +197,18 @@ runs:
     - name: Prefetch semantic models
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       # Every shard runs this, so a Hub outage must not redden the whole matrix:
-      # the one shard that owns test_code_intel_search.js fails with the reason.
+      # the one shard that owns test_code_intel_search.ts fails with the reason.
       continue-on-error: true
       run: node scripts/prefetch_semantic_models.ts
 
-    # tests/test_qa_headed_smoke.js fails closed in CI without a display; the
+    # tests/test_qa_headed_smoke.ts fails closed in CI without a display; the
     # test starts its own Xvfb on Linux when the binary is present.
     - name: Install Xvfb (Linux)
       if: runner.os == 'Linux'
       shell: ${{ runner.os == 'Windows' && 'pwsh' || 'bash' }}
       run: sudo apt-get update && sudo apt-get install -y xvfb
 
-    # Full suite via tests/run_all.js, split into the shard this job owns.
+    # Full suite via tests/run_all.ts, split into the shard this job owns.
     # Parallel mode is the harness's own feature (KONOHA_TEST_PARALLEL=1,
     # concurrency 4, with a sequential pool for suites that must run alone).
     # KONOHA_TEST_SHARD is I/N; the harness refuses an empty shard rather than

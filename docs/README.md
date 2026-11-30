@@ -13,7 +13,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/canonical-naming` | [architecture/CANONICAL-NAMING.md](architecture/CANONICAL-NAMING.md) | Approved identifiers; blocks synonyms in code review |
 | `architecture/capabilities` | [architecture/CAPABILITY-MAP.md](architecture/CAPABILITY-MAP.md) | Capability to file to tool mapping for v2.2.26 |
 | `architecture/src-boundaries` | [architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md](architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md) | Issue #25 `src/` dependency audit: inventory, cycles, hubs, and the phased modularization plan |
-| `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: the five layer rules and the direction dependencies may point, enforced by `scripts/check_layers.js` |
+| `architecture/adr-layer-rules` | [adr/ADR-0001-v3-layer-rules.md](adr/ADR-0001-v3-layer-rules.md) | Accepted: the five layer rules and the direction dependencies may point, enforced by `scripts/check_layers.ts` |
 | `architecture/adr-contracts-package` | [adr/ADR-0002-contracts-package.md](adr/ADR-0002-contracts-package.md) | Accepted: why `packages/contracts` is separate, runtime-free, and TypeScript from day one |
 | `architecture/motion-pipeline` | [architecture/MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md) | The deterministic motion timeline primitives in `packages/motion`: camera glide, word-timed cues, contact-sheet planning |
 | `architecture/gaps` | [architecture/ARCHITECTURAL-GAPS.md](architecture/ARCHITECTURAL-GAPS.md) | Open architectural gaps and their remediation order |
@@ -58,7 +58,7 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `skills/authoring` | [ADDING-SKILLS.md](ADDING-SKILLS.md) | Importing skills from skills.sh |
 | `qa/harness` | [QA-AUTOMATION.md](QA-AUTOMATION.md) | Token-efficient QA workflow and Playwright usage |
 | `qa/test-matrix` | [QA-TEST-CHECKLIST.md](QA-TEST-CHECKLIST.md) | Verification checklist per subsystem |
-| `metrics/benchmark` | [BENCHMARK.md](BENCHMARK.md) | Generated token-savings report; edit only via `scripts/generate_benchmark.js` |
+| `metrics/benchmark` | [BENCHMARK.md](BENCHMARK.md) | Generated token-savings report; edit only via `scripts/generate_benchmark.ts` |
 | `metrics/ts-migration` | [benchmarks/ts-migration.json](benchmarks/ts-migration.json) | Cold-require and dispatch measurements for the TypeScript migration |
 | `ops/troubleshooting` | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Symptom to cause to fix |
 | `ops/ci` | [CI.md](CI.md) | Cross-platform workflow, browser provisioning, engine capability split |
@@ -79,5 +79,5 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 
 - Live documents only. Dated audit reports, superseded guides, and completed reviews live in `docs/archive/`.
 - 700-line ceiling per file. Recorded exceptions: `ALL-WORKFLOW-DIAGRAMS.md` (1416), `QA-TEST-CHECKLIST.md` (1062), `ARCHITECTURE.md` (967), `TROUBLESHOOTING.md` (880), `CI.md` (785), `MANUAL.md` (1704) — catalogs, CI records, and checklists whose splitting would fragment embeds or break anchors, and a manual whose chapter order is the render order of the PDF.
-- Every internal link resolves; `tests/test_docs_currency.js` walks `README.md` and `docs/**`, and `tests/test_docs_index.js` asserts this index matches the filesystem.
-- `BENCHMARK.md` is generated. `node scripts/generate_benchmark.js --check` fails on manual edits.
+- Every internal link resolves; `tests/test_docs_currency.ts` walks `README.md` and `docs/**`, and `tests/test_docs_index.ts` asserts this index matches the filesystem.
+- `BENCHMARK.md` is generated. `node scripts/generate_benchmark.ts --check` fails on manual edits.

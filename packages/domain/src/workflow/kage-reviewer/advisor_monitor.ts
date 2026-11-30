@@ -504,15 +504,30 @@ function isDriftAmbiguous(goal: unknown, summary: unknown): boolean {
   return ratio !== null && ratio > 0 && ratio < DRIFT_AMBIGUITY_RATIO;
 }
 
-function _loadStructuredJudgment(): { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> } | null {
+type StructuredJudgmentMod = {
+  judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }>;
+};
+
+function _tryLoadJudgmentPath(candidate: string): StructuredJudgmentMod | null {
+  if (!fs.existsSync(candidate)) return null;
   try {
-    return require('./structured_judgment') as { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> };
+    return require(candidate) as StructuredJudgmentMod;
   } catch (_) {
-    const srcCandidate = path.join(resolveDomainRepoRoot(), 'src', 'workflow', 'kage-reviewer', 'structured_judgment.js');
-    if (fs.existsSync(srcCandidate)) {
-      try {
-        return require(srcCandidate) as { judgeDrift: (arg: Record<string, unknown>) => Promise<{ source?: string; drift?: boolean; reason?: string; usage?: unknown }> };
-      } catch (_) { /* try fallback */ }
+    return null;
+  }
+}
+
+function _loadStructuredJudgment(): StructuredJudgmentMod | null {
+  try {
+    return require('./structured_judgment') as StructuredJudgmentMod;
+  } catch (_) {
+    const repoRoot = resolveDomainRepoRoot();
+    for (const candidate of [
+      path.join(repoRoot, 'packages', 'domain', 'dist', 'workflow', 'kage-reviewer', 'structured_judgment.js'),
+      path.join(repoRoot, 'dist', 'src', 'workflow', 'kage-reviewer', 'structured_judgment.js')
+    ]) {
+      const loaded = _tryLoadJudgmentPath(candidate);
+      if (loaded) return loaded;
     }
   }
   return null;

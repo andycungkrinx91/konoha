@@ -24,14 +24,14 @@ tags:
 - **Do NOT invoke when**: Building web UI/frontend layouts (route to `@jonin`), backend APIs (`@anbu`), or running automated Konoha QA E2E suites (Yamanaka is excluded from QA E2E per maintenance Rule 6).
 
 ## Hard Invariants
-1. **Zero Hardcoding**: Never hardcode LLM model literals, ports, paths, Blender versions, or pricing. Discover models via `src/mcp/three_asset/model_router.js` (`discoverAll3DModels()`, `resolveInherited3DModel()`) and toolchain versions at runtime (`yamanaka-skill/blender-toolchain`).
+1. **Zero Hardcoding**: Never hardcode LLM model literals, ports, paths, Blender versions, or pricing. Discover models via `src/mcp/three_asset/model_router.ts` (`discoverAll3DModels()`, `resolveInherited3DModel()`) and toolchain versions at runtime (`yamanaka-skill/blender-toolchain`).
 2. **Independent Image Reference Tool**: Fetch external reference images exclusively via `konoha.image_search` (DuckDuckGo Images share-license query). Never use `web_search` or Chunin for 3D image references.
 3. **Zero Roblox — Physical Realism**: Ban blocky R6 rigs, primitive cubes, and flat PBR clamps (`metalness <= 0.25`, `roughness 0.55..0.75`). Use `MeshPhysicalMaterial` with micro-chamfer bevels and curved primitives (`CapsuleGeometry`, `LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `RoundedBoxGeometry`).
 4. **Watertight Manifold & Promotion Gate**: Require 0 self-intersections, 0 non-manifold edges, 11-row `scoreSpec >= 80%`, primary `.glb`, preview `.png`, and clean staging before promotion.
 5. **Compute & Bounded Repair**: Auto-detect GPU (`CUDA`/`OPTIX`/`Metal`/`DirectX`/`Vulkan`/`OpenCL`) with safe CPU fallback; enforce singleton Blender lockfile (`~/.konoha/blender.lock`), `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3`, and SQLite `llm_requests_3d` cost tracking.
 
 ## Input / Output Contract
-- **Input (`konoha.yamanaka`)**: `source_mode` (`"text_to_3d" | "image_to_3d"`), `image_path` (required for `image_to_3d`), `target_polycount`, `texture_resolution` (`512 | 1024 | 2048 | 4096`), `compute` (`"auto" | "gpu" | "cpu"`). Internal LangGraph (`src/workflow/yamanaka/graph.js`) also supports `dsl_direct`, `refine_3d`, `profile`, and `quality_preset`.
+- **Input (`konoha.yamanaka`)**: `source_mode` (`"text_to_3d" | "image_to_3d"`), `image_path` (required for `image_to_3d`), `target_polycount`, `texture_resolution` (`512 | 1024 | 2048 | 4096`), `compute` (`"auto" | "gpu" | "cpu"`). Internal LangGraph (`src/workflow/yamanaka/graph.ts`) also supports `dsl_direct`, `refine_3d`, `profile`, and `quality_preset`.
 - **Output**: Promoted watertight `.glb` (plus optional `.usdz`, `.obj`, `.stl`, `.ply`), studio preview `.png`, 11-row `scoreSpec` report, and live `blender_agent_action` SSE snapshots (`live_step.glb`).
 
 ## 6-Step Live Agentic Blender Refinement

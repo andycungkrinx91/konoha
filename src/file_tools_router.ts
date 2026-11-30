@@ -405,8 +405,10 @@ export function listToolSchemas(): unknown[] {
 
 export function validateInstall(): string[] {
   const errors: string[] = [];
-  if (!fs.existsSync(path.join(__dirname, 'file_tools_mcp.js'))) {
-    errors.push('file_tools_mcp.js missing');
+  const ext = path.extname(__filename) === '.ts' ? '.ts' : '.js';
+  const mcpEntry = `file_tools_mcp${ext}`;
+  if (!fs.existsSync(path.join(__dirname, mcpEntry))) {
+    errors.push(`${mcpEntry} missing`);
   }
   const pkgRoot = (require('@konoha/kernel') as { resolvePackageRoot: (d: string) => string }).resolvePackageRoot(__dirname);
   const manifestCandidates = [
@@ -417,7 +419,8 @@ export function validateInstall(): string[] {
   if (!manifestCandidates.some((p) => fs.existsSync(p))) {
     errors.push('mcp_tool_manifest.json missing');
   }
-  for (const runtimeFile of ['server.js', 'migrate.js', 'tools_savings_logger.js', 'db.js', 'vector_search.js']) {
+  for (const runtimeBase of ['server', 'migrate', 'tools_savings_logger', 'db', 'vector_search']) {
+    const runtimeFile = `${runtimeBase}${ext}`;
     if (!fs.existsSync(path.join(__dirname, runtimeFile))) errors.push(`${runtimeFile} missing`);
   }
   return errors;

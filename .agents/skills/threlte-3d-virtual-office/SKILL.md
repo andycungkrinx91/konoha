@@ -41,4 +41,4 @@ Use this skill when building or overhauling real-time 3D multi-agent command cen
 ## 4. Modularity & Verification
 - Keep every `.svelte` and `.ts` file `<= 700` lines (aim for `120–300` lines per focused scene/HUD module).
 - Never instantiate raw `new THREE.WebGLRenderer()` manually; always use Threlte `<Canvas>` and `useThrelte()`.
-- Verify with `pnpm --dir apps/web run check`, `pnpm --dir apps/web run test:unit`, `pnpm build:web`, `node scripts/lint.js`, `npx aislop scan --changes`, and Playwright E2E tests (0 console/page errors).
+- Verify with `pnpm --dir apps/web run check`, `pnpm --dir apps/web run test:unit`, `pnpm build:web`, `node scripts/lint.ts`, `npx aislop scan --changes`, and Playwright E2E tests (0 console/page errors).

@@ -17,7 +17,7 @@ tags:
 - **Do NOT invoke when**: Editing application code (route to `@anbu`/`@jonin`), running security audits (`@akatsuki`), or performing web research (`@chunin`).
 
 ## Hard Invariants
-1. **Native Node.js Tools Only**: Use the 6 official `konoha` MCP tools (`document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export`) backed by `src/workflow/tokubetsu-scribe/document_engine.js`. Never use Python document libraries (`python-docx`, `python-pptx`, `openpyxl`, `ReportLab`, `WeasyPrint`).
+1. **Native Node.js Tools Only**: Use the 6 official `konoha` MCP tools (`document_create`, `spreadsheet_create`, `presentation_create`, `diagram_create`, `diagram_export`, `animation_export`) backed by `src/workflow/tokubetsu-scribe/document_engine.ts`. Never use Python document libraries (`python-docx`, `python-pptx`, `openpyxl`, `ReportLab`, `WeasyPrint`).
 2. **Dynamic Path Resolution**: Never hardcode user home paths (e.g. `/home/<user>/...`) in tools, callers, or tests. Always accept dynamic paths and create parent directories recursively.
 3. **Pure Light Mode**: Enforce light canvases (`#FFFFFF` / `#FAFBFD` / `#F8FAFC`) and slate ink (`#1E293B` / `#334155`). Never use black (`#000000`) or dark background blocks.
 4. **Zero-AI Authenticity Gate**: Scan every output with `konoha.docs_ai_detector` and target `< 3.0%` ZeroGPT risk, zero watermarks, and human-authentic technical prose. Use `find_skill`/`get_skill` for skills (never `code_search`).

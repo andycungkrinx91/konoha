@@ -38,7 +38,7 @@ name: Cross-Platform
 #
 # The test step has no `continue-on-error`: a failing suite turns the workflow
 # red. Sharding cannot hide a failure, because each shard must run a non-empty
-# subset (tests/run_all.js exits 2 on an empty one) and the shards partition the
+# subset (tests/run_all.ts exits 2 on an empty one) and the shards partition the
 # discovered suite list exactly once.
 
 on:

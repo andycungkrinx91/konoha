@@ -55,13 +55,13 @@ JSON.stringify(listToolSchemas())   58 tools   31,756 bytes   7,006 tokens (cl10
              JSON structure + keys    21,509 bytes   4,996 tokens
 ```
 
-The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.js` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 58, so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
+The structure — not the prose — is the cost, so trimming `description` strings cannot move this number materially; only removing or lazily loading tools can. The Phase 0 / Round 1 / Round 2 columns above are a historical record of a different metric and are **not** comparable with 7,207. `tests/test_token_regression_gate.ts` now measures this surface in-process and fails above **7,300 tokens** or at any tool count other than 58, so an unbudgeted schema fails CI before it hits an invoice. Costs stay visible.
 
 ### Optimizations Applied & Drift Prevention:
 1. **Schema Description Trimming**: Condensed verbose multi-line tool descriptions across canonical tools (`website_ai_detector`, `docs_ai_detector`, `check_readiness`, `get_slop_findings`, `get_task_evidence`, `find_skill`) while preserving parameter typing and semantic routing.
 2. **Zero Deprecated Aliases**: Deprecated compatibility aliases were removed from `src/mcp_tool_manifest.json`, `src/file_tools_router.ts`, and `src/mcp/tool_dispatch.ts`, keeping all 58 manifest tools canonical.
 3. **Structured Parameter Exposure**: Live schemas explicitly declare `"task_id"` in `find_skill` and `"token_budget"`, `"section"`, `"task_id"` in `get_skill`.
-4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.js` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.js --check`, `tests/test_docs_currency.js`, and `tests/test_tool_count_repo_wide_sync.js` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
+4. **Automated Synchronization & Drift Lock**: `scripts/sync_canonical_api.ts` automatically generates Section 1 of `CANONICAL-API.md` directly from `listToolSchemas()`, while `scripts/sync_canonical_api.ts --check`, `tests/test_docs_currency.ts`, and `tests/test_tool_count_repo_wide_sync.ts` assert 0 drift and 58 tools in manifest (58 canonical, 0 deprecated) in CI/CD.
 5. **Tool Count Historical Sequence**: Tool count was previously unlocked and shifted across documents (44 → 38 until locked at exactly 35 historically, subsequently expanded to 37, 40, 46, 47 with Akatsuki Lab init, 55 with code-intelligence v1, 56 with the animation contract fix, and locked at exactly 58 canonical tools active across all 58 entries in manifest) in `src/file_tools_router.ts`.
 6. **External Code-Search & Aislop Schema Optimization (PLAN-PHASE2 Problem 1)**: Condensed verbose multi-line descriptions and redundant parameter blurbs across the then-registered external code-search MCP (`search.json`, `find_related.json` saving -280 tokens / -35.7%) and Aislop (`aislop_scan.json`, `aislop_fix.json`, `aislop_why.json`, `aislop_baseline.json`). The external server was later retired in favour of the in-process SQLite FTS5 code index, so those schema tokens no longer exist at all.
 
@@ -129,7 +129,7 @@ Both baselines are reported below for transparency:
 
 ### Table 4B: Terminal Task Artifacts Footprint (`final_report.md` Path-Reference Substitution)
 
-Measured across 3 realistic production task scenarios using `scripts/measure_realistic_tasks.js`:
+Measured across 3 realistic production task scenarios using `scripts/measure_realistic_tasks.ts`:
 - **Task 1: `task-docs-fix`** (Small Docs Fix: CLI Options & Architecture Reconciliation)
 - **Task 2: `task-ui-mid`** (Mid UI Task: 10-Theme Switcher & Navbar Glassmorphism)
 - **Task 3: `task-backend-anbu`** (Backend Security Hardening: SQLite WAL & FTS5 Sanitization)
@@ -242,14 +242,14 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 | **@anbu** | Backend, DevOps & Pentest | 6,532 bytes | 6,532 bytes | 6,532 bytes | `5a9bc815c9e4...` (Identical) | **PASS (< 8,000 B)** | **100% Identical Prefix** |
 | **@tokubetsu-jonin** | Technical Writing & Scribe | 6,592 bytes | 6,592 bytes | 6,592 bytes | `e08e369c0c14...` (Identical) | **PASS (< 8,000 B)** | **100% Identical Prefix** |
 
-*> Note on Provider Caching: `scripts/verify_provider_cache.js` empirically validates byte-for-byte SHA-256 prefix hash determinism across consecutive turns, establishing the strict prerequisite for provider KV/prefix caching. Actual live provider cache hit rates depend on upstream provider TTLs, min-token thresholds, and telemetry reported in HTTP completion headers.*
+*> Note on Provider Caching: `scripts/verify_provider_cache.ts` empirically validates byte-for-byte SHA-256 prefix hash determinism across consecutive turns, establishing the strict prerequisite for provider KV/prefix caching. Actual live provider cache hit rates depend on upstream provider TTLs, min-token thresholds, and telemetry reported in HTTP completion headers.*
 
 **Key Cache Optimization Mechanisms**:
 
 - **Zero Mid-Session Prompt Branching**: Eliminating Turn 2 branching keeps system instructions and context prefixes byte-identical across turns.
 - **Deterministic Context Order**: Context sections render in fixed order: Token Preservation header → Scoped Persona Soul → Cleaned Constraints & Anti-Slop SOP → Project Invariants & Stack → Task Directives.
 - **Session Turn Isolation**: Keys use `${client}:${pHash}:${sess}` to prevent cross-project or cross-client turn contamination.
-- **Automated Cache Verification**: Verified across all 5 primary clients (`antigravity`, `claudecode`, `cursor`, `commandcode`, `opencode`) via `scripts/verify_provider_cache.js`.
+- **Automated Cache Verification**: Verified across all 5 primary clients (`antigravity`, `claudecode`, `cursor`, `commandcode`, `opencode`) via `scripts/verify_provider_cache.ts`.
 
 ---
 
@@ -257,8 +257,8 @@ In Issue 9, prompt generation was unified into a single deterministic token-boun
 
 | Verification Suite | Target | Baseline (Phase 0) | Current (Phase 5 Reconciled) | Result |
 |---|---|---|---|---|
-| **JS Automated Test Suites** | `rtk node tests/run_all.js` | 86 passed, 0 failed (159.7s) | **90 passed, 0 failed** | **PASSED (100%)** |
-| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.js --check` / `test_docs_currency.js` | N/A (new test) | **58 tools in manifest (58 canonical, 0 deprecated), 0 drift** | **PASSED (100%)** |
+| **JS Automated Test Suites** | `rtk node tests/run_all.ts` | 86 passed, 0 failed (159.7s) | **90 passed, 0 failed** | **PASSED (100%)** |
+| **Canonical API Schema Sync** | `rtk node scripts/sync_canonical_api.ts --check` / `test_docs_currency.ts` | N/A (new test) | **58 tools in manifest (58 canonical, 0 deprecated), 0 drift** | **PASSED (100%)** |
 | **Reconcile Presentation Gate** | `rtk node tests/test_reconcile_presentation.js` | N/A (new test) | **Honest scoping & live bounds verified** | **PASSED (100%)** |
 | **Repo-Wide Tool Count Sync** | `rtk node tests/test_tool_count_repo_wide_sync.js` | N/A (new test) | **All tracked repo files matched to 58 canonical tools (58 manifest entries)** | **PASSED (100%)** |
 | **CI Token Regression Gate** | `rtk node tests/test_token_regression_gate.js` | N/A (new test) | **All 5 token budgets enforced with +10% margin** | **PASSED (100%)** |
@@ -307,7 +307,7 @@ Measured across N=5 sequential production tasks in a single continuous session t
 
 ## 9. Detailed Breakdown: Metric 9 — Permanent CI Token Regression Gate (PLAN-PHASE2 Problem 5)
 
-Enforced mechanically via `tests/test_token_regression_gate.js` with automated +10% regression margin limits:
+Enforced mechanically via `tests/test_token_regression_gate.ts` with automated +10% regression margin limits:
 
 | Gate Component | Measured Baseline | Permitted Ceiling (+10% margin) | Live CI Test Result | Verification Status |
 |---|---|---|---|---|
@@ -387,7 +387,7 @@ Investigation into why per-agent model assignment was not taking effect at dispa
    - Updated `generateCursorSubagent` to serialize `model: ${agent.model}` into Cursor agent frontmatter when assigned.
 3. **`src/antigravity_manager.ts`**:
    - Updated `buildAgentJson` to assign `customAgent.model = agent.model` in `agent.json`.
-4. **Permanent Regression Guard (`tests/test_agent_model_dispatch.js`)**:
+4. **Permanent Regression Guard (`tests/test_agent_model_dispatch.ts`)**:
    - Programmatically assigns `'claude-3-7-sonnet'` to `anbu` and verifies that `server.runMcpAgent('anbu', ...)` returns `model: 'claude-3-7-sonnet'`.
    - Dispatches unassigned agent (`kage`) and verifies `model: 'inherit'`.
    - Includes proven deliberate induced-failure check.
@@ -460,7 +460,7 @@ The shared-context block is sized from actual remaining headroom (`8000 − asse
 | @akatsuki | 7,822 | yes |
 | @yamanaka | 7,809 | yes |
 
-`tests/test_token_budget_gate.js` asserts every prompt stays `<= 8000` with findings present, and that the block is dropped only when fewer than 200 bytes remain.
+`tests/test_token_budget_gate.ts` asserts every prompt stays `<= 8000` with findings present, and that the block is dropped only when fewer than 200 bytes remain.
 
 ### 13.6 Post-change measurements (same harness, same tokenizer)
 

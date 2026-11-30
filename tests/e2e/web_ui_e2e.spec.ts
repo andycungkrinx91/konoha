@@ -1,19 +1,20 @@
 import { test, expect } from '@playwright/test';
-import fs from 'fs';
-import path from 'path';
-import { execFileSync } from 'child_process';
-import { fileURLToPath } from 'url';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '../..');
+const EXPECTED_VERSION = String(
+  (JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')) as { version?: string }).version || ''
+).replace(/^v+/, '');
 
 test.describe('Konoha Web UI End-to-End Suite', () => {
   test.beforeEach(async () => {
-    try {
-      if (fs.existsSync('/tmp/konoha_test_web_auth.json')) {
-        fs.unlinkSync('/tmp/konoha_test_web_auth.json');
-      }
-    } catch (_) {}
+    const authFile = process.env.KONOHA_AUTH_FILE || path.join(os.tmpdir(), 'konoha_test_web_auth.json');
+    fs.rmSync(authFile, { force: true });
   });
 
   test('Health check and CSRF endpoints respond cleanly', async ({ request }) => {
@@ -21,12 +22,15 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
     expect(healthRes.status()).toBe(200);
     const healthData = await healthRes.json();
     expect(healthData.status).toBe('healthy');
+    expect(healthData.version).toBe(EXPECTED_VERSION);
+    expect(healthData.version).not.toBe('2.2.22');
 
     const csrfRes = await request.get('/api/v1/csrf');
     expect(csrfRes.status()).toBe(200);
     const csrfData = await csrfRes.json();
     expect(typeof csrfData.token).toBe('string');
     expect(csrfData.token.length).toBeGreaterThan(10);
+    expect(csrfData.version).toBe(EXPECTED_VERSION);
   });
 
   test('Authenticate with bootstrap credential konohagakure', async ({ request }) => {
@@ -86,9 +90,9 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
     // templates and SecurityCompliance), so a pinned count only goes stale when
     // a doc is added; assert the contract instead of the tree's current size.
     expect(docsData.length).toBeGreaterThan(0);
-    expect(docsData.every((d) => d.type === 'documentation')).toBe(true);
+    expect(docsData.every((d: { type?: string }) => d.type === 'documentation')).toBe(true);
 
-    const docNames = docsData.map(d => d.name);
+    const docNames = docsData.map((d: { name?: string }) => d.name);
     expect(docNames).toContain('doc:architecture');
     expect(docNames).toContain('doc:security');
     expect(docNames).toContain('doc:qa-test-checklist');
@@ -154,6 +158,8 @@ test.describe('Konoha Web UI End-to-End Suite', () => {
     await page.fill('#login-password', 'secure-shinobi-2026!');
     await page.getByRole('button', { name: 'Login' }).click();
     await expect(page.getByText('Mission Control Dashboard')).toBeVisible({ timeout: 10000 });
+    await expect(page.locator('aside h1')).toContainText(`v${EXPECTED_VERSION}`, { timeout: 10000 });
+    await expect(page.locator('aside h1')).not.toContainText('v2.2.22');
 
     // Verify Overview embeds Agent Activity as a first-class section
     await expect(page.getByTestId('overview-agent-activity-section')).toBeVisible();

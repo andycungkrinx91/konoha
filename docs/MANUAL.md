@@ -12,7 +12,7 @@
 
 The command transcripts in this manual were collected against a clean 2.2.20 installation, which is the same operator
 surface; 2.2.23 added the supply-chain hardening recorded in `CHANGELOG.md` (no dynamic-execution sink in the packed
-tarball, no `lodash`), and 2.2.24 adds provider-reported usage measurement alongside the existing byte-derived estimates. Its suite run on this host through `tests/run_all.js` reports 313 passed / 8 failed; all eight failures
+tarball, no `lodash`), and 2.2.24 adds provider-reported usage measurement alongside the existing byte-derived estimates. Its suite run on this host through `tests/run_all.ts` reports 313 passed / 8 failed; all eight failures
 reproduce unmodified at the branch base, where they assert `ready` while this environment can only report
 `unsupported_native_spawn`, so they are environmental and not regressions. The transcripts below were not re-run for the
 bump. Whenever a statement rests on source
@@ -90,7 +90,7 @@ the "83–98%" figure in the CLI banner actually covers.
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
 The `konoha` server exposes 58 canonical tools — 58 manifest entries in
-total (`src/file_tools_router.ts`, checked by `scripts/sync_canonical_api.js --check` and `tests/test_tool_count_repo_wide_sync.js`). Chapter 10 lists them by group.
+total (`src/file_tools_router.ts`, checked by `scripts/sync_canonical_api.ts --check` and `tests/test_tool_count_repo_wide_sync.ts`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
 `aislop` server needs no install — `npx` fetches it on first use.
@@ -1349,7 +1349,7 @@ you are looking at the sizing effect described in 12.1 rather than a retrieval s
 ### 12.7 The constant tax, measured
 
 Alongside savings, Konoha adds a fixed context budget to every request regardless of tool usage, which
-`node scripts/measure_context_budget.js` prints and `--check` enforces against regressions:
+`node scripts/measure_context_budget.ts` prints and `--check` enforces against regressions:
 
 | Term | Size | When it is paid |
 |---|---|---|
@@ -1368,7 +1368,7 @@ adds its own ~590. Everything else is on demand: the twelve `konoha/*` reference
 
 Two properties matter more than the numbers:
 
-- **The head is byte-stable.** `tests/test_prefix_determinism.js` hashes each client contract twice and rejects
+- **The head is byte-stable.** `tests/test_prefix_determinism.ts` hashes each client contract twice and rejects
   dates, clock times, uuids, pids and request ids. A volatile byte in the prefix defeats provider prompt caching for
   the whole conversation, which costs far more than the prefix itself.
 - **The entry fits its own digest.** Skills are served through an 8,000-byte cap. A 40 KB `SKILL.md` was silently cut

@@ -1,14 +1,14 @@
 import { test, expect } from '@playwright/test';
-import fs from 'fs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const CUSTOM_PASSWORD = 'secure-shinobi-2026!';
 
 test.describe("Cyberpunk 3D Login, Rasengan Animation & Auth Gating E2E", () => {
   test.beforeEach(async () => {
-    const authFile = process.env.KONOHA_AUTH_FILE || '/tmp/konoha_test_web_auth.json';
-    if (fs.existsSync(authFile)) {
-      try { fs.unlinkSync(authFile); } catch (_) {}
-    }
+    const authFile = process.env.KONOHA_AUTH_FILE || path.join(os.tmpdir(), 'konoha_test_web_auth.json');
+    fs.rmSync(authFile, { force: true });
   });
 
   test("First-run setup lands first, then login, animation, and logout flow", async ({ page }) => {

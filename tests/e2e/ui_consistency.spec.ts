@@ -201,7 +201,7 @@ test.describe('UI Consistency: Width, PageHero Shell & Form Fields', () => {
       await page.goto(`http://127.0.0.1:4173${route}`);
       await page.waitForTimeout(400);
 
-      const checkCards = async (label) => {
+      const checkCards = async (label: string) => {
         const cards = await page.evaluate(() => {
           const els = Array.from(document.querySelectorAll('.metric-card-3d'));
           return els.map(el => {

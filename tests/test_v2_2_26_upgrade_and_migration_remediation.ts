@@ -1,0 +1,425 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Regression suite for feat/v2.2.26 upgrade, packaging, client migration,
+ * runtime mirror parity, init auto-setup marker parity, and SQLite v1/v2 schema order.
+ */
+
+const assert = require('node:assert/strict');
+const { spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+
+const ROOT = path.resolve(__dirname, '..');
+
+function parseResultMarker<T>(stdout: string): T {
+  const marker = '__RESULT__';
+  const line = stdout
+    .split(/\r?\n/)
+    .find((entry) => entry.startsWith(marker));
+  if (line === undefined) {
+    throw new assert.AssertionError({
+      message: `Missing ${marker} payload in subprocess output:\n${stdout}`,
+      operator: 'ok'
+    });
+  }
+  return JSON.parse(line.slice(marker.length)) as T;
+}
+
+function runNodeScriptWithHome(homeDir: string, scriptBody: string, extraEnv: Record<string, string> = {}): {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+} {
+  const res = spawnSync(process.execPath, ['-e', scriptBody], {
+    cwd: ROOT,
+    encoding: 'utf8',
+    timeout: 120000,
+    env: {
+      ...process.env,
+      HOME: homeDir,
+      USERPROFILE: homeDir,
+      KONOHA_DB_PATH: path.join(homeDir, '.konoha', 'konoha.db'),
+      KONOHA_TEST_SANDBOX: '1',
+      KONOHA_SEMANTIC_SEARCH: '0',
+      KONOHA_SKIP_UV_INSTALL: '1',
+      KONOHA_SKIP_RTK_INSTALL: '1',
+      ...extraEnv
+    }
+  });
+  return {
+    status: res.status,
+    stdout: res.stdout || '',
+    stderr: res.stderr || ''
+  };
+}
+
+function testPackageJsonIncludesLauncher(): void {
+  const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { files?: string[] };
+  const filesList = Array.isArray(pkg.files) ? pkg.files : [];
+  assert.ok(
+    filesList.includes('src/file_tools_launcher.sh'),
+    'package.json files array must include src/file_tools_launcher.sh'
+  );
+  assert.ok(
+    fs.existsSync(path.join(ROOT, 'src', 'file_tools_launcher.sh')),
+    'src/file_tools_launcher.sh must exist in repository'
+  );
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-launcher-check-'));
+  try {
+    const { checkAndRepairFile } = require(path.join(ROOT, 'dist', 'bin', 'commands', 'doctor_runtime.js')) as {
+      checkAndRepairFile: (srcName: string, destPath: string, label: string, ctx: {
+        record: (name: string, status: string, details: string) => void;
+        incrementRepairs: () => void;
+        markError: () => void;
+      }, sourceDir?: string) => void;
+    };
+
+    const destOk = path.join(tmpDir, 'ok', 'file_tools_launcher.sh');
+    const okRecords: Array<{ status: string; details: string }> = [];
+    let okErrors = 0;
+    checkAndRepairFile(
+      'file_tools_launcher.sh',
+      destOk,
+      'File Tools Launcher (file_tools_launcher.sh)',
+      {
+        record: (_name, status, details) => okRecords.push({ status, details }),
+        incrementRepairs: () => {},
+        markError: () => { okErrors += 1; }
+      },
+      path.join(ROOT, 'src')
+    );
+    assert.strictEqual(okErrors, 0, 'checkAndRepairFile must succeed when src/file_tools_launcher.sh exists');
+    assert.strictEqual(okRecords[0]?.status, 'REPAIRED');
+    assert.ok(fs.existsSync(destOk));
+
+    const emptyPkgSrc = path.join(tmpDir, 'missing-src');
+    fs.mkdirSync(emptyPkgSrc, { recursive: true });
+    const destFail = path.join(tmpDir, 'fail', 'file_tools_launcher.sh');
+    const failRecords: Array<{ status: string; details: string }> = [];
+    let failErrors = 0;
+    checkAndRepairFile(
+      'file_tools_launcher.sh',
+      destFail,
+      'File Tools Launcher (file_tools_launcher.sh)',
+      {
+        record: (_name, status, details) => failRecords.push({ status, details }),
+        incrementRepairs: () => {},
+        markError: () => { failErrors += 1; }
+      },
+      emptyPkgSrc
+    );
+    assert.strictEqual(failErrors, 1, 'missing launcher source must fail closed and mark error');
+    assert.strictEqual(failRecords[0]?.status, 'FAILED');
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (a) package.json ships src/file_tools_launcher.sh and doctor_runtime verifies/fails closed');
+}
+
+function testMigrateCoversPiOpenCodeAndHooks(): void {
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-mig-clients-'));
+  try {
+    const files: Array<[string, string]> = [
+      [path.join(homeDir, '.pi', 'agent', 'mcp.json'), JSON.stringify({
+        mcpServers: { konoha: { command: 'node', args: [path.join(homeDir, '.konoha', 'src', 'index.js')] } }
+      })],
+      [path.join(homeDir, '.opencode', 'config.json'), JSON.stringify({
+        mcp: { konoha: { command: ['node', path.join(homeDir, '.konoha', 'src', 'file_tools_mcp.js')] } }
+      })],
+      [path.join(homeDir, '.gemini', 'config', 'hooks.json'), JSON.stringify({
+        'konoha-prompt-hook': { PreInvocation: [{ type: 'command', command: `node "${path.join(homeDir, '.konoha', 'src', 'prompt_hook.js')}"` }] }
+      })],
+      [path.join(homeDir, '.cursor', 'hooks.json'), JSON.stringify({
+        version: 1, hooks: { sessionStart: [{ command: `node "${path.join(homeDir, '.konoha', 'src', 'cursor_bootstrap.js')}"` }] }
+      })],
+      [path.join(homeDir, '.claude', 'settings.json'), JSON.stringify({
+        hooks: { SessionStart: [{ hooks: [{ command: `node "${path.join(homeDir, '.konoha', 'bin', 'cli.js')}" status` }] }] }
+      })]
+    ];
+    for (const [p, content] of files) {
+      fs.mkdirSync(path.dirname(p), { recursive: true });
+      fs.writeFileSync(p, content, 'utf8');
+    }
+
+    const res = runNodeScriptWithHome(homeDir, `
+      const { migrateLegacyClientConfigPaths } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'commands', 'doctor_clients.js'))});
+      const first = migrateLegacyClientConfigPaths();
+      const second = migrateLegacyClientConfigPaths();
+      process.stdout.write(JSON.stringify({ first, second }));
+    `);
+    assert.strictEqual(res.status, 0, `migrateLegacyClientConfigPaths subprocess failed:\n${res.stderr}`);
+    const parsed = JSON.parse(res.stdout) as {
+      first: { migrated: string[]; errors: string[] };
+      second: { migrated: string[]; errors: string[] };
+    };
+    assert.strictEqual(parsed.first.errors.length, 0);
+    for (const [p] of files) {
+      assert.ok(parsed.first.migrated.includes(p), `expected ${p} to be migrated`);
+    }
+    assert.deepStrictEqual(parsed.second.migrated, [], 'second pass must be idempotent');
+    assert.ok(fs.readFileSync(files[0][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'file_tools_mcp.js')));
+    assert.ok(fs.readFileSync(files[1][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'file_tools_mcp.js')));
+    assert.ok(fs.readFileSync(files[2][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'prompt_hook.js')));
+    assert.ok(fs.readFileSync(files[3][0], 'utf8').includes(path.join('.konoha', 'dist', 'src', 'cursor_bootstrap.js')));
+    assert.ok(fs.readFileSync(files[4][0], 'utf8').includes(path.join('.konoha', 'dist', 'bin', 'cli.js')));
+  } finally {
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (b) migrateLegacyClientConfigPaths covers Pi, OpenCode legacy, and hook configs');
+}
+
+function testUpgradeInvokesClientMigrationAndWorkspaceMirrors(): void {
+  const { collectUpgradeChoices } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_prompts.js')) as {
+    collectUpgradeChoices: (args: string[]) => Promise<{ injectConfigs: boolean; migrateClientPaths: boolean }>;
+  };
+  const upgradeSrc = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'upgrade.ts'), 'utf8');
+  assert.ok(upgradeSrc.includes('syncMigratedClientPaths'), 'upgrade.ts must wire syncMigratedClientPaths');
+
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-upg-sync-'));
+  try {
+    fs.mkdirSync(path.join(homeDir, '.konoha', 'bin', 'commands'), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, '.pi', 'agent'), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, '.opencode'), { recursive: true });
+    fs.mkdirSync(path.join(homeDir, '.agents', 'skills'), { recursive: true });
+    fs.writeFileSync(path.join(homeDir, '.konoha', 'bin', 'cli.js'), '// stale v2.2.25 cli.js shim\n', 'utf8');
+    fs.writeFileSync(path.join(homeDir, '.konoha', 'bin', 'commands', 'stale_legacy.js'), '// stale command\n', 'utf8');
+    fs.writeFileSync(
+      path.join(homeDir, '.pi', 'agent', 'mcp.json'),
+      JSON.stringify({ mcpServers: { konoha: { command: 'node', args: [path.join(homeDir, '.konoha', 'src', 'index.js')] } } }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(homeDir, '.opencode', 'config.json'),
+      JSON.stringify({ mcp: { cli: { command: ['node', path.join(homeDir, '.konoha', 'bin', 'cli.js')] } } }),
+      'utf8'
+    );
+
+    const res = runNodeScriptWithHome(homeDir, `
+      (async () => {
+        const { collectUpgradeChoices } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_prompts.js'))});
+        const choices = await collectUpgradeChoices(['--yes']);
+        const { runForcedRuntimeSync } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js'))});
+        const syncResult = await runForcedRuntimeSync(${JSON.stringify(ROOT)}, undefined, { migrateClientPaths: choices.migrateClientPaths });
+        process.stdout.write('\\n__RESULT__' + JSON.stringify({ choices, syncResult }) + '\\n');
+      })().catch((err) => { console.error(err); process.exit(1); });
+    `);
+    assert.strictEqual(res.status, 0, `runForcedRuntimeSync failed:\n${res.stderr}\n${res.stdout}`);
+    const out = parseResultMarker<{
+      choices: { injectConfigs: boolean; migrateClientPaths: boolean };
+      syncResult: { ok: boolean; migratedConfigs?: string[]; migrationErrors?: string[] };
+    }>(res.stdout);
+    assert.strictEqual(out.choices.injectConfigs, false, 'injectConfigs must remain false for unsolicited clients');
+    assert.strictEqual(out.choices.migrateClientPaths, true, 'migrateClientPaths must default to true');
+    assert.strictEqual(out.syncResult.ok, true, `runForcedRuntimeSync expected ok=true, got ${JSON.stringify(out.syncResult)}`);
+    assert.ok(out.syncResult.migratedConfigs?.includes(path.join(homeDir, '.pi', 'agent', 'mcp.json')));
+    assert.ok(out.syncResult.migratedConfigs?.includes(path.join(homeDir, '.opencode', 'config.json')));
+    assert.ok(
+      !fs.existsSync(path.join(homeDir, '.konoha', 'bin', 'commands', 'stale_legacy.js')),
+      'stale v2.2.25 bin files must be pruned during sync'
+    );
+    assert.ok(
+      !fs.readFileSync(path.join(homeDir, '.konoha', 'bin', 'cli.js'), 'utf8').includes('stale v2.2.25'),
+      'stale v2.2.25 ~/.konoha/bin/cli.js must be replaced'
+    );
+    for (const relPkg of [
+      path.join('packages', 'contracts', 'src', 'index.ts'),
+      path.join('packages', 'primitives', 'dist', 'index.js'),
+      path.join('packages', 'kernel', 'dist', 'index.js'),
+      path.join('packages', 'domain', 'dist', 'index.js'),
+      path.join('packages', 'adapters', 'dist', 'index.js'),
+      path.join('apps', 'mcp-server', 'dist', 'index.js'),
+      path.join('apps', 'cli', 'dist', 'index.js')
+    ]) {
+      assert.ok(
+        fs.existsSync(path.join(homeDir, '.konoha', relPkg)),
+        `runtime mirror must copy workspace entry: ${relPkg}`
+      );
+    }
+    const { buildShimContents } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_shims.js')) as {
+      buildShimContents: (src: string, pkg: string, nodeCmd: string) => Record<string, string>;
+    };
+    const shims = buildShimContents(
+      path.join(homeDir, '.konoha', 'dist', 'bin', 'cli.js'),
+      path.join(ROOT, 'dist', 'bin', 'cli.js'),
+      process.execPath
+    );
+    assert.ok(shims.konoha.includes(path.join('.konoha', 'dist', 'bin', 'cli.js').replace(/\\/g, '/')));
+  } finally {
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  }
+  assert.strictEqual(typeof collectUpgradeChoices, 'function');
+  console.log('  ok   (c) upgrade sync migrates client configs, mirrors workspaces, and replaces stale shim');
+}
+
+function testLegacyV1V2PersonaMemoriesMigration(): void {
+  const SqliteDriver = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'sqlite_driver.js'));
+  const { setupSchema, validateCanonicalSchema, CURRENT_SCHEMA_VERSION } = require(
+    path.join(ROOT, 'packages', 'kernel', 'dist', 'db_schema.js')
+  );
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-v1-mem-'));
+  try {
+    // Legacy v1 DB without project_hash or session_id on persona_memories
+    const v1Path = path.join(tmpDir, 'legacy_v1.db');
+    const v1Conn = new SqliteDriver(v1Path);
+    v1Conn.exec(`
+      CREATE TABLE persona_memories (
+        id TEXT PRIMARY KEY,
+        agent_name TEXT NOT NULL,
+        memory_type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        tags TEXT,
+        importance INTEGER DEFAULT 1,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO persona_memories (id, agent_name, memory_type, title, content, tags, importance, created_at, updated_at)
+      VALUES ('v1_m1', 'anbu', 'fact', 'Legacy rule', 'No project_hash or session_id yet', 'tag1', 2, '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+    `);
+    setupSchema(v1Conn);
+    const v1Row = v1Conn.prepare('SELECT id, project_hash, session_id, title FROM persona_memories WHERE id = ?').get('v1_m1') as Record<string, unknown>;
+    assert.strictEqual(v1Row.project_hash, null);
+    assert.strictEqual(v1Row.session_id, '');
+    assert.strictEqual(v1Row.title, 'Legacy rule');
+    assert.strictEqual(v1Conn.prepare('PRAGMA user_version').get().user_version, CURRENT_SCHEMA_VERSION);
+    assert.deepStrictEqual(validateCanonicalSchema(v1Conn), { valid: true, errors: [] });
+    assert.ok((v1Conn.prepare('PRAGMA foreign_key_list(persona_memories)').all() as Array<{ table: string }>).some((fk) => fk.table === 'projects'));
+    v1Conn.close();
+
+    // Legacy v2 DB with project_hash (valid, empty string, and dangling orphan) but missing session_id and FK
+    const v2Path = path.join(tmpDir, 'legacy_v2.db');
+    const v2Conn = new SqliteDriver(v2Path);
+    v2Conn.exec(`
+      CREATE TABLE projects (
+        project_hash TEXT PRIMARY KEY,
+        project_path TEXT NOT NULL,
+        project_name TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO projects (project_hash, project_path, project_name, created_at, updated_at)
+      VALUES ('proj_ok', '/tmp/proj', 'proj', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+      CREATE TABLE persona_memories (
+        id TEXT PRIMARY KEY,
+        project_hash TEXT DEFAULT '',
+        agent_name TEXT NOT NULL,
+        memory_type TEXT NOT NULL,
+        title TEXT NOT NULL,
+        content TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      INSERT INTO persona_memories VALUES ('v2_valid', 'proj_ok', 'anbu', 'fact', 'Valid', 'Keep', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+      INSERT INTO persona_memories VALUES ('v2_empty', '', 'anbu', 'fact', 'EmptyProj', 'Normalize null', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+      INSERT INTO persona_memories VALUES ('v2_orphan', 'proj_missing', 'anbu', 'fact', 'Orphan', 'Prune', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z');
+    `);
+    setupSchema(v2Conn);
+    assert.strictEqual(v2Conn.prepare('SELECT project_hash FROM persona_memories WHERE id = ?').get('v2_valid').project_hash, 'proj_ok');
+    assert.strictEqual(v2Conn.prepare('SELECT project_hash FROM persona_memories WHERE id = ?').get('v2_empty').project_hash, null);
+    assert.strictEqual(v2Conn.prepare('SELECT id FROM persona_memories WHERE id = ?').get('v2_orphan'), undefined);
+    assert.deepStrictEqual(v2Conn.prepare('PRAGMA foreign_key_check').all(), []);
+    assert.deepStrictEqual(validateCanonicalSchema(v2Conn), { valid: true, errors: [] });
+    v2Conn.close();
+
+    // Failing branch: malformed persona_memories missing NOT NULL agent_name must throw PERSONA_MEMORIES_FK_MIGRATION_FAILED cleanly
+    const badPath = path.join(tmpDir, 'bad_mem.db');
+    const badConn = new SqliteDriver(badPath);
+    badConn.exec('CREATE TABLE persona_memories (id TEXT PRIMARY KEY, title TEXT NOT NULL);');
+    assert.throws(() => setupSchema(badConn), /PERSONA_MEMORIES_FK_MIGRATION_FAILED/);
+    badConn.close();
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (d) legacy v1/v2 persona_memories DBs migrate cleanly and malformed tables fail closed');
+}
+
+function testInitAutoSetupMarkerParity(): void {
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-init-parity-'));
+  try {
+    const cliDist = path.join(ROOT, 'dist', 'bin', 'cli.js');
+    const initRes = spawnSync(process.execPath, [cliDist, 'init', '--yes', '--no-embed'], {
+      cwd: homeDir,
+      encoding: 'utf8',
+      timeout: 120000,
+      env: {
+        ...process.env,
+        HOME: homeDir,
+        USERPROFILE: homeDir,
+        KONOHA_DB_PATH: path.join(homeDir, '.konoha', 'konoha.db'),
+        KONOHA_TEST_SANDBOX: '1',
+        KONOHA_SKIP_UV_INSTALL: '1',
+        KONOHA_SKIP_RTK_INSTALL: '1'
+      }
+    });
+    assert.strictEqual(initRes.status, 0, `init --yes --no-embed failed:\n${initRes.stderr}\n${initRes.stdout}`);
+
+    const doneMarker = path.join(homeDir, '.konoha', '.autosetup-done');
+    const stateFile = path.join(homeDir, '.konoha', '.auto_setup_state.json');
+    assert.ok(fs.existsSync(doneMarker), '.autosetup-done marker must be written by konoha init');
+    assert.ok(fs.existsSync(stateFile), '.auto_setup_state.json marker must be written by konoha init');
+
+    const pkgVer = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+    const stateJson = JSON.parse(fs.readFileSync(stateFile, 'utf8')) as { version?: string; agentsMtime?: number };
+    assert.strictEqual(stateJson.version, pkgVer);
+    assert.strictEqual(typeof stateJson.agentsMtime, 'number');
+
+    const checkRes = runNodeScriptWithHome(homeDir, `
+      const path = require('node:path');
+      const { checkAutoSetupNeeded } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js'))});
+      const statePath = path.join(process.env.HOME, '.konoha', '.auto_setup_state.json');
+      const agentsYaml = path.join(process.env.HOME, '.agents', 'agents.yaml');
+      const same = checkAutoSetupNeeded(false, statePath, ${JSON.stringify(pkgVer)}, agentsYaml);
+      const changed = checkAutoSetupNeeded(false, statePath, '9.9.9', agentsYaml);
+      process.stdout.write(JSON.stringify({ same, changed }));
+    `);
+    assert.strictEqual(checkRes.status, 0, `checkAutoSetupNeeded check failed:\n${checkRes.stderr}`);
+    const checked = JSON.parse(checkRes.stdout) as {
+      same: { needed: boolean; versionChanged: boolean };
+      changed: { needed: boolean; versionChanged: boolean };
+    };
+    assert.deepStrictEqual(checked.same, { needed: false, versionChanged: false }, 'doctor after init must skip redundant auto-setup');
+    assert.deepStrictEqual(checked.changed, { needed: true, versionChanged: true }, 'version mismatch must invalidate auto-setup state');
+  } finally {
+    fs.rmSync(homeDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (e) init writes both auto-setup markers cleanly and avoids redundant doctor backfill');
+}
+
+function testAdvisorMonitorFallbackPath(): void {
+  const src = fs.readFileSync(
+    path.join(ROOT, 'packages', 'domain', 'src', 'workflow', 'kage-reviewer', 'advisor_monitor.ts'),
+    'utf8'
+  );
+  assert.ok(
+    !/resolveDomainRepoRoot\(\),\s*'src'/.test(src) && !/repoRoot,\s*'src'/.test(src),
+    'must not reference deleted src/*.js fallback directly under repoRoot'
+  );
+  assert.ok(src.includes("'dist', 'workflow', 'kage-reviewer', 'structured_judgment.js'"), 'must reference compiled dist output');
+  for (const relCandidate of [
+    path.join('packages', 'domain', 'dist', 'workflow', 'kage-reviewer', 'structured_judgment.js'),
+    path.join('dist', 'src', 'workflow', 'kage-reviewer', 'structured_judgment.js')
+  ]) {
+    const absCandidate = path.join(ROOT, relCandidate);
+    assert.ok(fs.existsSync(absCandidate), `compiled fallback candidate must exist: ${relCandidate}`);
+    const loaded = require(absCandidate) as { judgeDrift?: unknown };
+    assert.strictEqual(typeof loaded.judgeDrift, 'function', `${relCandidate} must export judgeDrift`);
+  }
+  console.log('  ok   advisor_monitor fallback references compiled dist outputs cleanly');
+}
+
+function main(): void {
+  console.log('Running test_v2_2_26_upgrade_and_migration_remediation...');
+  testPackageJsonIncludesLauncher();
+  testMigrateCoversPiOpenCodeAndHooks();
+  testUpgradeInvokesClientMigrationAndWorkspaceMirrors();
+  testLegacyV1V2PersonaMemoriesMigration();
+  testInitAutoSetupMarkerParity();
+  testAdvisorMonitorFallbackPath();
+  console.log('\nAll test_v2_2_26_upgrade_and_migration_remediation checks passed!');
+}
+
+main();

@@ -19,7 +19,7 @@ tags:
 - **Do NOT invoke when**: Modifying code/configs, installing dependencies, writing deliverables, or running external web searches (route web intel to `@chunin`, edits to `@anbu`/`@jonin`).
 
 ## Hard Invariants
-1. **Strictly Read-Only**: Never edit files, install packages, or call mutating tools (enforced at runtime by `src/mcp/genin_guard.js`, which blocks document/diagram/memory/index-remove/qa_codify/akatsuki_init tools and clamps `code_index` to `max_files <= 5000`, `timeout_ms <= 30000`).
+1. **Strictly Read-Only**: Never edit files, install packages, or call mutating tools (enforced at runtime by `src/mcp/genin_guard.ts`, which blocks document/diagram/memory/index-remove/qa_codify/akatsuki_init tools and clamps `code_index` to `max_files <= 5000`, `timeout_ms <= 30000`).
 2. **Tool Separation**: Use `find_skill`/`get_skill`/`list_skills` for skills. Use `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and bounded file tools (`read_file_head`, `read_file_range`, `get_file_structure`, `token_efficient_grep`, `find_files_clean`) for code. Never use `code_search` for skills.
 3. **Zero Fabrication & Secret Safety**: Report exact file paths and line numbers; separate confirmed facts from inferences; never expose `.env*`, tokens, keys, or credentials.
 4. **Diagnostic Slop Only**: During code/architecture review, run `aislop_scan` or `rtk npx aislop scan <path>` and inspect `get_slop_findings`. Never call `aislop_fix` or `aislop_baseline`.
