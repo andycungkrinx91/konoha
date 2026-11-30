@@ -6,7 +6,6 @@
  */
 
 import fs = require('fs');
-import path = require('path');
 
 interface FileToolsRouterLike {
   resolveInputPath: (target: unknown) => string;
@@ -19,41 +18,6 @@ function loadRouter(): FileToolsRouterLike {
     } catch (_) { /* layout without that candidate */ }
   }
   throw new Error('file_tools_router is unreachable');
-}
-
-const BASELINE_MAX_ENTRIES = 5000;
-const BASELINE_MAX_DEPTH = 8;
-
-function _measureTreeBytes(rootPath: string): number {
-  let total = 0;
-  let visited = 0;
-  const stack: Array<{ dir: string; depth: number }> = [{ dir: rootPath, depth: 0 }];
-  while (stack.length > 0 && visited < BASELINE_MAX_ENTRIES) {
-    const next = stack.pop();
-    if (!next) break;
-    const { dir, depth } = next;
-    let entries: fs.Dirent[] = [];
-    try {
-      entries = fs.readdirSync(dir, { withFileTypes: true });
-    } catch (_) {
-      continue;
-    }
-    for (const entry of entries) {
-      if (visited >= BASELINE_MAX_ENTRIES) break;
-      const full = path.join(dir, entry.name);
-      if (entry.isDirectory()) {
-        if (entry.name === 'node_modules' || entry.name === '.git' || entry.name.startsWith('.')) continue;
-        if (depth < BASELINE_MAX_DEPTH) stack.push({ dir: full, depth: depth + 1 });
-        continue;
-      }
-      if (!entry.isFile()) continue;
-      visited += 1;
-      try {
-        total += fs.statSync(full).size;
-      } catch (_) { /* unreadable entry: skip */ }
-    }
-  }
-  return total;
 }
 
 export interface BaselineToolArgs {
@@ -72,9 +36,7 @@ function getBaselineBytesForTool(_toolName: string, args: BaselineToolArgs): num
     const resolved = loadRouter().resolveInputPath(target);
     if (!fs.existsSync(resolved)) return 0;
     const st = fs.statSync(resolved);
-    if (st.isFile()) return st.size;
-    if (!st.isDirectory()) return 0;
-    return _measureTreeBytes(resolved);
+    return st.isFile() ? st.size : 0;
   } catch (_) {
     return 0;
   }

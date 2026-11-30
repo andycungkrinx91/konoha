@@ -195,6 +195,20 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     assert.ok(legacyBucket && legacyBucket.canonical === false, 'legacy tool name must be marked canonical=false');
     assert.strictEqual(truthReport.alltime.bytes, 9990, 'inflated 3.9 GB legacy row must be excluded from read-only bytes saved');
     assert.strictEqual(truthReport.alltime.pct, 97, 'byte-weighted pct across 9990 saved / 10300 total must be 97%');
+    assert.strictEqual(
+      truthReport.alltime.by_client.antigravity.bytes,
+      9990,
+      'inflated 3.9 GB legacy row must also be excluded from by_client.bytes in read-only mode'
+    );
+    assert.strictEqual(
+      truthReport.alltime.by_client.antigravity.tokens,
+      2497,
+      'inflated 3.9 GB legacy row must also be excluded from by_client.tokens in read-only mode'
+    );
+    assert.ok(
+      truthReport.alltime.saved_usd < 0.01,
+      `inflated 3.9 GB legacy row must be excluded from saved_usd (got ${truthReport.alltime.saved_usd})`
+    );
 
     // 99.9% partial savings (9990 saved out of 10000) -> must clamp to 99%, never round to 100%
     const nearFullDb = path.join(tmpDir, 'near-full.db');
@@ -226,6 +240,23 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     const loggedRow = isoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'find_files_clean' ORDER BY id DESC LIMIT 1").get();
     assert.strictEqual(loggedRow.bytes_saved, 0, 'directory find_files_clean must not fabricate a 100 KB baseline floor');
     assert.strictEqual(loggedRow.total_library_bytes, 150);
+
+    // file_tools_savings_baseline must return 0 for directory targets (no recursive tree baseline)
+    const baselineMod = require('../dist/src/file_tools_savings_baseline');
+    const repoRoot = path.join(__dirname, '..');
+    require('../dist/src/file_tools_router').setWorkspaceRoot(repoRoot);
+    assert.strictEqual(baselineMod.getBaselineBytesForTool('find_files_clean', { dir: repoRoot }), 0, 'directory target must have 0 baseline');
+    assert.strictEqual(baselineMod.getBaselineBytesForTool('token_efficient_grep', { dir: repoRoot }), 0, 'grep directory target must have 0 baseline');
+    assert.ok(baselineMod.getBaselineBytesForTool('read_file_head', { path: path.join(repoRoot, 'package.json') }) > 0, 'file target must measure file size');
+
+    // skills_common.logToolCall must not fabricate 35000 / 15000 floors
+    const skillsCommon = require('../dist/src/mcp/skills_common');
+    skillsCommon.logToolCall('list_skills', '', 'small', 'sannin');
+    const listRow = isoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'list_skills' ORDER BY id DESC LIMIT 1").get();
+    assert.strictEqual(listRow.bytes_saved, 0, 'list_skills must not fabricate a 35000 byte floor');
+    skillsCommon.logToolCall('find_skill', 'nonexistent_zz_token_999', '[]', 'sannin');
+    const findRow = isoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'find_skill' ORDER BY id DESC LIMIT 1").get();
+    assert.strictEqual(findRow.bytes_saved, 0, 'unmatched find_skill must not fabricate a 15000 byte floor');
     console.log('  ✓ Truthful tool_counts, inflated-row exclusion, non-100%/non-0% rounding, and zero directory floor verified');
   } finally {
     if (prevDb === undefined) delete process.env.KONOHA_DB_PATH;

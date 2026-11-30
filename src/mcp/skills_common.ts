@@ -560,15 +560,15 @@ const LAST_CALL_TIMES = new Map<string, number>();
 function _getFindSkillBaselineBytes(conn: Database, queryStr: unknown): number {
   try {
     const words = String(queryStr || '').replace(/[^\w\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
-    if (words.length === 0) return 15000;
+    if (words.length === 0) return 0;
     const lk = '%' + words.join('%') + '%';
     const sumRow = conn.prepare(`
       SELECT COALESCE(SUM(byte_size), 0) as total_matched
       FROM (SELECT byte_size FROM skills WHERE tags LIKE ? OR name LIKE ? OR skill_name LIKE ? LIMIT 5)
     `).get(lk, lk, lk);
-    return Number(sumRow?.total_matched || 0) > 0 ? Number(sumRow?.total_matched) : 15000;
+    return Number(sumRow?.total_matched || 0) > 0 ? Number(sumRow?.total_matched) : 0;
   } catch (_) {
-    return 15000;
+    return 0;
   }
 }
 
@@ -629,7 +629,6 @@ function _calculateBaselineBytes(
   if (toolName === 'use_skills') return _getUseSkillsBaselineBytes(conn, queryStr, returnedBytes);
   if (toolName === 'find_skill') return Math.max(returnedBytes, _getFindSkillBaselineBytes(conn, queryStr));
   if (toolName === 'get_skill') return Math.max(returnedBytes, _getGetSkillBaselineBytes(conn, queryStr, returnedBytes));
-  if (['list_skills', 'optimize_report'].includes(toolName)) return Math.max(returnedBytes, 35000);
   return returnedBytes;
 }
 

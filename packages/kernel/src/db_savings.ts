@@ -254,7 +254,11 @@ function queryInputSavingsCost(conn: Database, timeFilter: string | null = null)
   if (timeFilter === 'today') whereClause = "WHERE date(timestamp, 'localtime') >= date('now', 'localtime')";
   else if (timeFilter === '7days') whereClause = "WHERE date(timestamp, 'localtime') >= date('now', '-7 days', 'localtime')";
 
-  const rows = conn.prepare(`SELECT agent, COALESCE(SUM(tokens_saved), 0) as tokens FROM tool_calls ${whereClause} GROUP BY agent`).all();
+  const rows = conn.prepare(`
+    SELECT agent,
+           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE tokens_saved END), 0) as tokens
+    FROM tool_calls ${whereClause} GROUP BY agent
+  `).all();
   const flashRate = 0.075 / 1000000;
   const proRate = 1.25 / 1000000;
   let totalSavedUsd = 0.0;
@@ -282,7 +286,8 @@ function _populateClientBuckets(conn: Database, whereClause: string, byClient: R
   try {
     const rowsClient = conn.prepare(`
       SELECT COALESCE(client, 'antigravity') as c_name, COUNT(*) as calls,
-             COALESCE(SUM(bytes_saved), 0) as bytes, COALESCE(SUM(tokens_saved), 0) as tokens
+             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE bytes_saved END), 0) as bytes,
+             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE tokens_saved END), 0) as tokens
       FROM tool_calls ${whereClause} GROUP BY c_name
     `).all();
     for (const rC of rowsClient) {
