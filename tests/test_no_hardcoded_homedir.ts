@@ -36,7 +36,7 @@ function run() {
 
   const forbiddenPatterns = [
     /\/home\/(?!user[\b\/]|<user>)[a-zA-Z0-9_-]+/g, // /home/<specific_user> except generic placeholders
-    /[cC]:\\Users\\(?!user[\b\\]|<user>)[a-zA-Z0-9_-]+/g, // C:\Users\<specific_user>
+    /Claude:\\Users\\(?!user[\b\\]|<user>)[a-zA-Z0-9_-]+/g, // C:\Users\<specific_user>
     /\/Users\/(?!user[\b\/]|<user>)[a-zA-Z0-9_-]+/g // /Users/<specific_user> (macOS)
   ];
 

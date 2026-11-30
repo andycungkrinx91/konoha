@@ -404,7 +404,7 @@ Paths below were exercised on Linux x64. The same registration and MCP handshake
 |:---|:---|:---|
 | Antigravity | `~/.gemini/config/mcp_config.json` | `antigravity_tool_sanitize_hook.js` (DENY-3) |
 | Cursor | `~/.cursor/mcp.json` | `cli-config.json` permissions + `hooks.json` |
-| [CC] | `~/.claude.json`, `~/.claude/` | `konoha-bash-guard.js` PreToolUse (`^Bash$`) |
+| Claude | `~/.claude.json`, `~/.claude/` | `konoha-bash-guard.js` PreToolUse (`^Bash$`) |
 | OpenCode | `~/.config/opencode/opencode.json` | `permission.mcp = 'allow'` + native rules |
 | Command Code | `~/.commandcode/mcp.json` | `konoha-native-blocker-cc.js` PreToolUse |
 | Codex | `~/.codex/config.toml` | TOML MCP registration + prompt rules |
@@ -428,7 +428,7 @@ Read-only inspection (`konoha status`, `konoha doctor`, `konoha test`) tells you
 
 ### 7.3 Guardrails
 
-Blocked at the tool-call level on capable clients ([CC], Command Code, Antigravity, Pi, OMP): destructive shell (`rm -rf /`, `mkfs`, `dd of=/dev/...`, `DROP DATABASE`), destructive git (`reset --hard`, `push --force`, `clean -f`), secrets (`.env*`, `*.pem`, `*.key`, credentials — never `rtk`-exempt), and read-bypass (bare `cat`/`grep`/`find`; retry with `rtk <command>` or the Konoha MCP tools). Depth circuit breaker at 7 slop-remediation cycles; rate-limit fallback runs direct tool calls instead of spawning subagents. Codex, Cursor, and OpenCode remain prompt-only (no blocking-hook capability).
+Blocked at the tool-call level on capable clients (Claude, Command Code, Antigravity, Pi, OMP): destructive shell (`rm -rf /`, `mkfs`, `dd of=/dev/...`, `DROP DATABASE`), destructive git (`reset --hard`, `push --force`, `clean -f`), secrets (`.env*`, `*.pem`, `*.key`, credentials — never `rtk`-exempt), and read-bypass (bare `cat`/`grep`/`find`; retry with `rtk <command>` or the Konoha MCP tools). Depth circuit breaker at 7 slop-remediation cycles; rate-limit fallback runs direct tool calls instead of spawning subagents. Codex, Cursor, and OpenCode remain prompt-only (no blocking-hook capability).
 
 ---
 

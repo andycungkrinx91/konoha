@@ -465,7 +465,7 @@ Manifest went 50 → 57; `tests/test_docs_currency.js` asserts the manifest set 
 | Embeddings | `store.attachEmbeddings()` throws unless a model label is supplied, so hash-derived vectors cannot be written as semantic embeddings |
 | Agent surface | Genin stays read-only (§10.5); Kage ownership and HITL gates untouched |
 
-## 12. Deployment Safety Audit (SOUL.md and `[CC]` agent files)
+## 12. Deployment Safety Audit (SOUL.md and `Claude` agent files)
 
 ### 12.1 Defects
 

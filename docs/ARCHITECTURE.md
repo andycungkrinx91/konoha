@@ -663,7 +663,7 @@ Konoha's canonical orchestration pipeline (`src/mcp/workflow_runner.ts`) is an 8
    **Gate presentation is a picker, not prose.** Every gate payload carries a `picker` block naming the control the active
    harness actually has (`src/mcp/hitl_picker.ts`) plus a shared OMP-style `preview` built by `src/mcp/gate_payload.ts`.
    Harnesses with a structured-question tool get `transport: native_tool` plus the exact call to make (OMP `ask` with an
-   `{ html, i }` form including review preview, `[CC]` `AskUserQuestion`, Antigravity `ask_question` with an OMP-style TUI
+   `{ html, i }` form including review preview, `Claude` `AskUserQuestion`, Antigravity `ask_question` with an OMP-style TUI
    preview plus its signed `picker.url` intact); every other harness gets `transport: web_picker` with a loopback URL to
    `/api/v1/hitl/picker`, an HTML form carrying the review preview, option cards, and a custom-instruction field that posts to
    `/api/v1/hitl/verdict`. Those two routes are served from the MCP process itself by `src/mcp/hitl_picker_server.ts` — a bare

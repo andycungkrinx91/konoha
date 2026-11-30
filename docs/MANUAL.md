@@ -430,7 +430,7 @@ Gates fail closed: an agent cannot approve its own plan, and routing a task is e
 Gate 1 (`src/mcp/workflow_runner.ts`). If a harness cannot render the prompt, the workflow stops rather than
 proceeding.
 
-Each gate payload carries a `picker` block naming the control the active harness provides along with an OMP-style `preview`, so gates render as a picker rather than a numbered list. OMP receives a native `ask` call carrying an HTML radio form (`{ html, i }`), `[CC]` receives `AskUserQuestion`, and Antigravity receives `ask_question` with the OMP-style TUI preview, unnumbered 1–3 options (numbered 1–4 with `Write-in...` by the UI), and its signed `picker.url` link. Every other harness falls back to `transport: web_picker` with a loopback link to `/api/v1/hitl/picker`, which serves a standalone HTML page (review preview, option cards, custom-instruction box) posting directly to `/api/v1/hitl/verdict`. Both routes run inside the MCP process (`src/mcp/hitl_picker_server.ts`) on the port above `ui_port`, so links work with `konoha ui` stopped and never make the dashboard report a phantom instance. Harnesses lacking a question tool use this form rather than an invented tool name that would fail at runtime. Per-gate HMAC signatures of the task directory (keyed by the session token) keep the master token out of transcripts, scope each link to one directory containing `status.json`, and resume every transport through `sannin({ task_dir, choice, refinement })`.
+Each gate payload carries a `picker` block naming the control the active harness provides along with an OMP-style `preview`, so gates render as a picker rather than a numbered list. OMP receives a native `ask` call carrying an HTML radio form (`{ html, i }`), `Claude` receives `AskUserQuestion`, and Antigravity receives `ask_question` with the OMP-style TUI preview, unnumbered 1–3 options (numbered 1–4 with `Write-in...` by the UI), and its signed `picker.url` link. Every other harness falls back to `transport: web_picker` with a loopback link to `/api/v1/hitl/picker`, which serves a standalone HTML page (review preview, option cards, custom-instruction box) posting directly to `/api/v1/hitl/verdict`. Both routes run inside the MCP process (`src/mcp/hitl_picker_server.ts`) on the port above `ui_port`, so links work with `konoha ui` stopped and never make the dashboard report a phantom instance. Harnesses lacking a question tool use this form rather than an invented tool name that would fail at runtime. Per-gate HMAC signatures of the task directory (keyed by the session token) keep the master token out of transcripts, scope each link to one directory containing `status.json`, and resume every transport through `sannin({ task_dir, choice, refinement })`.
 
 Each workflow gets an isolated task directory:
 
@@ -961,7 +961,7 @@ template the client expands with your argument, not a server route:
 
 | Client | Prompt file |
 |---|---|
-| [CC] | `~/.claude/commands/konoha.md` |
+| Claude | `~/.claude/commands/konoha.md` |
 | Cursor | `~/.cursor/commands/konoha.md` |
 | OpenCode | `~/.config/opencode/command/konoha.md` |
 | Command Code | `~/.commandcode/commands/konoha.md` |
@@ -982,7 +982,7 @@ Konoha configures every coding harness strictly under your home directory and pa
 
 ### 9.7 The MCP servers
 
-`konoha status` reports two registrations per client — `konoha` and `aislop`. [CC]'s `~/.claude.json`
+`konoha status` reports two registrations per client — `konoha` and `aislop`. Claude's `~/.claude.json`
 carries both, and Antigravity receives 58 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
 They play different roles:
 

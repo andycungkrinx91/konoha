@@ -5,7 +5,7 @@ require('./helpers/isolate_db.ts');
  *
  * Defect pinned here: every gate rendered a numbered list and asked the human to
  * retype a label. That is text, not a picker — no harness was told which control
- * it actually has, so a human on Cursor/OMP/[CC]/Telegram got the same prose and
+ * it actually has, so a human on Cursor/OMP/Claude/Telegram got the same prose and
  * the verdict arrived as a free-form string that could not be distinguished from
  * a typo. The gate payload now carries a `picker` block naming the transport,
  * and the web fallback serves a real form that posts the verdict itself.
