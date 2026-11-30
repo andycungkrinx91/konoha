@@ -20,7 +20,7 @@
   <a href="#mcp-tools-58-canonical"><img src="https://img.shields.io/badge/MCP%20Tools-58%20Canonical-10b981?style=for-the-badge&logo=modelcontextprotocol&logoColor=white" alt="58 canonical MCP tools"></a>
   <a href="#ninja-specialist-team-9-agents"><img src="https://img.shields.io/badge/Agents-9%20Specialists-8b5cf6?style=for-the-badge&logo=langgraph&logoColor=white" alt="9 specialist agents"></a>
   <a href="#supported-coding-clients-8-clients"><img src="https://img.shields.io/badge/Clients-8%20Supported-0284c7?style=for-the-badge&logo=githubcopilot&logoColor=white" alt="8 supported clients"></a>
-  <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Retrieval%20Savings-83--98%25%20bounded-9ece6a?style=for-the-badge&logo=speedtest&logoColor=white" alt="83-98 percent bounded retrieval savings"></a>
+  <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Retrieval%20Savings-60--90%25%20bounded-9ece6a?style=for-the-badge&logo=speedtest&logoColor=white" alt="60-90 percent bounded retrieval savings"></a>
 </p>
 
 <p align="center">
@@ -61,7 +61,7 @@ Konoha is a local MCP server that replaces that guessing with bounded tools. Ins
 
 That design brings two direct consequences. The client spends its context on the task instead of on discovery, and every claim it makes about your code has a file behind it.
 
-Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [§4.1](#41-token-savings-what-the-8398-range-actually-covers).
+Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [§4.1](#41-token-savings-what-the-6090-range-actually-covers).
 
 ---
 
@@ -201,16 +201,16 @@ Every row names the subsystem so you can verify it in source.
 | Remote | Telegram dual-mode bot + prompt queue | `src/telegram/`, `src/queue/` | Numeric `chat_id` whitelist; atomic SQLite state machine |
 | Secrets | Argon2id auth, AES-256-GCM vault, scrypt key derivation | `src/auth.ts`, `src/crypto_vault.ts` | Automatic masking in logs and TUI; zero plaintext secrets |
 
-### 4.1 Token savings: what the 83–98% range actually covers
+### 4.1 Token savings: what the 60–90% range actually covers
 
 The headline range is **bounded-retrieval only**, not whole-system. Evidence: [docs/BENCHMARK.md](docs/BENCHMARK.md) live telemetry and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md) Section 11.4.
 
-- Core bounded retrieval lands inside 83–98%: `find_skill` ~98%, `read_file_range` ~82–94% depending on snapshot, `read_file_head` varies by file shape.
+- Core bounded retrieval typically lands in or above 60–90%: `find_skill` ~98%, `read_file_range` ~82–94% depending on snapshot, `read_file_head` varies by file shape.
 - Structural pruning tools exceed it (`token_efficient_grep`, `file_info`, `find_files_clean` each 90%+ on the current snapshot).
 - Operational routers report 0% by design (`sannin`, `anbu`, `use_skills` preserve directives as-is) so they never inflate the metric.
-- Retrieval, RTK, latency, and cost are measured separately in `docs/BENCHMARK.md` (bounded retrieval 83–98%, FTS5 skill search 2,207 queries/sec; RTK 32.6% project / 59.2% global machine history). Fresh installs show `—`/`no_data` until their own calls are recorded.
+- Retrieval, RTK, latency, and cost are measured separately in `docs/BENCHMARK.md` (bounded retrieval 60–90%, FTS5 skill search 2,207 queries/sec; RTK 32.6% project / 59.2% global machine history). Fresh installs show `—`/`no_data` until their own calls are recorded.
 
-Do not quote 83–98% as whole-session or cost savings.
+Do not quote 60–90% as whole-session or cost savings.
 
 ---
 

@@ -274,7 +274,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   header('🚀 Konoha Installer');
   log(`${C.dim}MCP Tools Orchestrator for Antigravity, Cursor, Claude Code, OpenCode, Command Code, and Codex${C.reset}`);
-  log(`${C.dim}Reduces token usage by 83-98% via on-demand skill search${C.reset}\n`);
+  log(`${C.dim}Reduces token usage by 60-90% via on-demand skill search${C.reset}\n`);
 
   const doInit = await promptInitializationConsent(args, explicitSelection);
   if (!doInit) {

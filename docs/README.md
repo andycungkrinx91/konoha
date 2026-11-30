@@ -19,7 +19,7 @@ Single entry point for every live document. One topic, one source of truth. `doc
 | `architecture/gaps` | [architecture/ARCHITECTURAL-GAPS.md](architecture/ARCHITECTURAL-GAPS.md) | Open architectural gaps and their remediation order |
 | `architecture/issue-13-native-code-intelligence` | [architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md](architecture/ISSUE-13-GATE-1-NATIVE-CODE-INTELLIGENCE.md) | Gate 1 audit, initial schema v6 design, and native code intelligence (`web-tree-sitter` / 8 `code_*` tools; current DB schema v11) |
 | `architecture/arena-combat-renderer` | [architecture/ARENA-COMBAT-RENDERER.md](architecture/ARENA-COMBAT-RENDERER.md) | The 90-second arena renderer: spec validation, procedural SVG frames, stems and storyboard authority |
-| `architecture/token-baseline` | [architecture/TOKEN-BASELINE.md](architecture/TOKEN-BASELINE.md) | Measured token footprints; Section 11.4 is the evidence for the 83–98% context-saving claim |
+| `architecture/token-baseline` | [architecture/TOKEN-BASELINE.md](architecture/TOKEN-BASELINE.md) | Measured token footprints; Section 11.4 is the evidence for the 60–90% context-saving claim |
 | `workflows/diagrams` | [ALL-WORKFLOW-DIAGRAMS.md](ALL-WORKFLOW-DIAGRAMS.md) | End-to-end Mermaid flows for every workflow |
 | `workflows/yamanaka-2d` | [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) | Yamanaka 2D anime & motion production workflow (`/yamanaka`, `/api/v1/yamanaka/*`, 11-node Video v4 StateGraph) |
 | `workflows/yamanaka-3d` | [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) | Yamanaka 3D generative asset & live Blender workflow (`/3d/maker`, `/3d/setup`, `/api/v1/3d/*`, 16-node 3D StateGraph) |

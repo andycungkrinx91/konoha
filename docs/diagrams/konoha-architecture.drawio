@@ -1269,7 +1269,7 @@
                 <mxCell id="p14-task-event" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1e3a8a;" value="SDLC Task Event&#10;Completed / Failed / Queued" vertex="1">
                     <mxGeometry height="60" width="200" x="70" y="120" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-format" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=tokubetsu-jonin;" value="Format Zero-Emoji Report&#10;• [KONOHA TASK REPORT]&#10;• Duration &amp;amp; Kage Confidence&#10;• Token Telemetry (83-98%)" vertex="1">
+                <mxCell id="p14-format" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=tokubetsu-jonin;" value="Format Zero-Emoji Report&#10;• [KONOHA TASK REPORT]&#10;• Duration &amp;amp; Kage Confidence&#10;• Token Telemetry (60-90%)" vertex="1">
                     <mxGeometry height="80" width="220" x="330" y="110" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-check" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;fontColor=#92400e;agent=anbu;" value="telegram_config&#10;enabled == 1?" vertex="1">

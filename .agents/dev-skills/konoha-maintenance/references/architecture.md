@@ -6,7 +6,7 @@ Technical specification of the Konoha MCP Server architecture, 58 canonical tool
 
 ## 🏛️ System Architecture Overview
 
-Konoha is a production-grade Model Context Protocol (MCP) orchestrator and multi-agent coordination server. It serves ALL **58 canonical tools** (`0` deprecated aliases) through standard MCP protocols, reducing token consumption by 83%–98% across 8 AI coding clients:
+Konoha is a production-grade Model Context Protocol (MCP) orchestrator and multi-agent coordination server. It serves ALL **58 canonical tools** (`0` deprecated aliases) through standard MCP protocols, reducing token consumption by 60%–90% across 8 AI coding clients:
 - **Antigravity IDE/CLI** (`~/.gemini/config/mcp_config.json`, hooks)
 - **Cursor IDE/CLI** (`~/.cursor/mcp.json`, `~/.cursor/rules/`)
 - **Claude Code** (`~/.claude.json`, `~/.claude/settings.json`)

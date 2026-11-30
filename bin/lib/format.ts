@@ -468,7 +468,7 @@ function drawLogo(): void {
     "| ' /  | | | || .` || | | || __ |  / _ \\ ",
     "|_|\\_\\  \\___/ |_|\\_| \\___/ |_||_| /_/ \\_\\",
     `${C.bold}Konoha v${ver}${C.reset} — MCP Tools Orchestrator`,
-    `${C.dim}Token reduction: 83-98% via on-demand search${C.reset}`,
+    `${C.dim}Token reduction: 60-90% via on-demand search${C.reset}`,
     `${C.dim}Maintainer: Andy Setiyawan${C.reset}`,
   ];
 

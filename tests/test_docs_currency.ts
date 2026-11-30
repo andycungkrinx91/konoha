@@ -270,6 +270,41 @@ async function run() {
   }
   assert.strictEqual(staleJsPaths.length, 0, `Stale .js references found:\n${staleJsPaths.join('\n')}`);
 
+  // Regression guard: ensure no stale 83-98% / 80-98% product claim remains in active surfaces.
+  const staleClaimRe = /(?:83|80)\s*%?\s*(?:[-–—]{1,2}|to|and)\s*98\s*(?:%|%25|percent)/i;
+  const claimSurfaces = [
+    ...LIVE_DOCS,
+    'package.json',
+    'bin/commands/help.ts',
+    'bin/commands/init.ts',
+    'bin/lib/format.ts',
+    'packages/adapters/src/telegram/notifier.ts',
+    'packages/adapters/src/telegram/poller.ts',
+    'docs/MANUAL.md',
+    'docs/README.md',
+    'docs/SETUP-WEB-UI.md',
+    'docs/architecture/CAPABILITY-MAP.md',
+    'docs/architecture/TOKEN-BASELINE.md',
+    '.agents/dev-skills/konoha-maintenance/references/architecture.md',
+    '.agents/dev-skills/konoha-maintenance/references/benchmark.md',
+    '.agents/dev-skills/konoha-maintenance/references/invariants.md',
+    'tests/snapshots/post/cli_doctor.txt',
+    'tests/snapshots/post/cli_help.txt',
+    'tests/snapshots/post/cli_status.txt',
+    'tests/snapshots/pre/cli_help.txt'
+  ];
+  const staleClaims: string[] = [];
+  for (const rel of claimSurfaces) {
+    const full = path.join(ROOT_DIR, rel);
+    if (!fs.existsSync(full)) continue;
+    const text = fs.readFileSync(full, 'utf8');
+    const match = text.match(staleClaimRe);
+    if (match) {
+      staleClaims.push(`${rel} contains stale claim "${match[0]}"`);
+    }
+  }
+  assert.strictEqual(staleClaims.length, 0, `Stale 83-98% / 80-98% claims found:\n${staleClaims.join('\n')}`);
+
   console.log('✓ All documentation is consistent with source code.');
 }
 

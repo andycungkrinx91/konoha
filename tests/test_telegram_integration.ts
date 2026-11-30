@@ -135,7 +135,7 @@ async function run() {
     await tgPoller.handleMessage({ chat: { id: 123456789 }, text: '/savings' });
     assert.strictEqual(capturedReplies.length, 1, 'Savings reply sent');
     assert.ok(capturedReplies[0].text.includes('[TOKEN TELEMETRY BENCHMARK]'), 'Savings header present');
-    assert.ok(capturedReplies[0].text.includes('83% - 98%'), 'Savings benchmark present');
+    assert.ok(capturedReplies[0].text.includes('60% - 90%'), 'Savings benchmark present');
 
     // Test /kage command
     capturedReplies = [];

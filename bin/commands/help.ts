@@ -17,7 +17,7 @@ async function cmdHelp() {
   Antigravity IDE/CLI, Cursor, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP.
   It stores agent "skills" (instructions, rules, scripts) in a local SQLite FTS5
   database and exposes them via a searchable MCP server, providing massive token
-  savings (~80-98%) while keeping agents highly capable.
+  savings (~60-90%) while keeping agents highly capable.
   ========================================================================${C.reset}
 
 ${C.bold}USAGE${C.reset}

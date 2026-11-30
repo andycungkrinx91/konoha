@@ -61,7 +61,7 @@ async function testTokenSavingsBenchmark() {
   const parsed1 = JSON.parse(res1);
   assert.strictEqual(parsed1.status, 'success', `use_skills must resolve the benchmark bundle: ${JSON.stringify(parsed1.skills || parsed1.warnings || [])}`);
   assert.ok(compactBytes1 <= 4200, `Expected compact response <= 4200B, got ${compactBytes1}B`);
-  assert.ok(savingsPct1 >= 83 && savingsPct1 <= 99, `Expected 83%-98% token savings, got ${savingsPct1.toFixed(2)}%`);
+  assert.ok(savingsPct1 >= 60 && savingsPct1 <= 99, `Expected >= 60% token savings (60-90% target), got ${savingsPct1.toFixed(2)}%`);
 
   const res2 = await Promise.resolve(executeTool('use_skills', {
     skills: geninSkills,

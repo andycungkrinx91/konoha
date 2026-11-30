@@ -135,7 +135,7 @@ function formatTaskReport({
     lines.push('<b>📈 Telemetry & Governance:</b>');
 
     if (tokenReduction !== null && tokenReduction !== undefined) {
-      lines.push(`<b>💎 Token Reduction:</b> ${tokenReduction}% Saved (83-98% Target)`);
+      lines.push(`<b>💎 Token Reduction:</b> ${tokenReduction}% Saved (60-90% Target)`);
     }
 
     if (kageScore !== null && kageScore !== undefined) {

@@ -185,7 +185,7 @@ function renderCard(box, col, title, opt: CardOption = '', agent = '') {
 }
 
 function renderHeader(width, title, subtitle, badge: HeaderBadge = {}) {
-  const badgeText = badge.text || '83–98% TOKEN SAVINGS';
+  const badgeText = badge.text || '60–90% TOKEN SAVINGS';
   const badgeCol = badge.col || '#3B82F6';
   return `
     <text x="${width / 2}" y="38" text-anchor="middle" font-family="'Inter', sans-serif" font-size="22" font-weight="800" fill="#0F172A" letter-spacing="0.5">${title}</text>
@@ -286,7 +286,7 @@ function generateOrchestrationHtml() {
   const W = 1200;
   const H = 675;
 
-  const header = renderHeader(W, 'KONOHA MCP ORCHESTRATION & EXECUTION FLOW', `LangGraph.js StateGraph Engine · Per-Turn Token Budget Governor & Circuit Breaker · v${PKG_VERSION}`, { text: '83–98% TOKEN SAVINGS', col: C.azure });
+  const header = renderHeader(W, 'KONOHA MCP ORCHESTRATION & EXECUTION FLOW', `LangGraph.js StateGraph Engine · Per-Turn Token Budget Governor & Circuit Breaker · v${PKG_VERSION}`, { text: '60–90% TOKEN SAVINGS', col: C.azure });
   const footer = renderFooter(W, H, '58 canonical MCP tools · 9 specialist ninjas · LangGraph.js Cyclic StateGraph · Turn Budget Governor · Gate 1 & Gate 2 HITL Pickers');
 
   const cards = [

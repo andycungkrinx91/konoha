@@ -78,7 +78,7 @@ those skills are relevant. Konoha replaces that with two lookups: `find_skill` t
 the section a task needs. Measured on the shipped skill set, cold-start client instruction files drop from roughly
 11,250 tokens to under 300, and a targeted section read costs 222 tokens instead of 1,719 (source:
 `docs/architecture/TOKEN-BASELINE.md`, metric 7 and metric 2). Chapter 11 breaks the numbers down and explains what
-the "83–98%" figure in the CLI banner actually covers.
+the "60–90%" figure in the CLI banner actually covers.
 
 ### 1.2 The two MCP servers
 
@@ -1255,7 +1255,7 @@ instruction. Check `tool_calls` for the router entry, then check the client's ow
 
 ## 12. Token economy and what the numbers mean
 
-The banner claims 83–98% reduction. This chapter is the accounting behind it, so you can tell a real saving from a
+The banner claims 60–90% reduction. This chapter is the accounting behind it, so you can tell a real saving from a
 pretty bar.
 
 ### 12.1 The measurement
@@ -1321,7 +1321,7 @@ From `docs/architecture/TOKEN-BASELINE.md`, measured against the same corpus:
 | Retrieval cost | 700.2 | 474.2 | −32.3% |
 | Telemetry overhead | 4,850 | 1,420 | −70.7% |
 
-These are the defensible figures: they compare two measured runs, not a hypothetical baseline. The 83–98% banner is the
+These are the defensible figures: they compare two measured runs, not a hypothetical baseline. The 60–90% banner is the
 range across those paths.
 
 ### 12.5 Where the saving actually comes from

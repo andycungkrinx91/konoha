@@ -127,7 +127,7 @@ function orchestrationScene() {
     drawChrome(ctx, W, H, {
       title: 'KONOHA MCP ORCHESTRATION & EXECUTION FLOW',
       subtitle: `Single-Thread Persona Adoption via MCP Tools · v${PKG_VERSION}`,
-      badge: '83–98% TOKEN SAVINGS',
+      badge: '60–90% TOKEN SAVINGS',
       footer: '58 canonical MCP tools · 8 coding clients · zero process cold-start · direct structured MCP tool delegation',
     });
 
@@ -399,7 +399,7 @@ function telegramScene() {
     { title: '3. SECURITY GUARDRAILS', detail: 'isDangerousCommand blocks destructive patterns · safe workspace check', accent: THEME.cyan },
     { title: '4. UNIFIED PROMPT QUEUE', detail: 'atomic SQLite state machine (pending) · ~/.konoha/inbox/ session mirror', accent: THEME.violet },
     { title: '5. AUTONOMOUS WORKER', detail: 'operational branch (0 tokens) / AI coding branch (headless agy -p)', accent: THEME.violet },
-    { title: '6. TASK EXECUTION & EVIDENCE', detail: 'target workspace runner · token savings recorded (83%–98%)', accent: THEME.emerald },
+    { title: '6. TASK EXECUTION & EVIDENCE', detail: 'target workspace runner · token savings recorded (60%–90%)', accent: THEME.emerald },
     { title: '7. KAGE REVIEW GATE', detail: '100/100 zero-AI-slop scan · verification evidence ≥98% confidence', accent: THEME.amber },
     { title: '8. OUTBOUND TELEGRAM REPORT', detail: 'zero-emoji [KONOHA TASK REPORT] / [KAGE REVIEW GATE PASSED] delivered', accent: THEME.emerald },
   ].map((d, i) => ({ ...d, x: 60, y: 96 + i * 78, w: 540, h: 58 }));

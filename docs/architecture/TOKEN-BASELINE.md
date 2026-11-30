@@ -361,13 +361,13 @@ Audit of `tool_calls` in `~/.konoha/konoha.db` and conversation transcripts acro
 - **Discrepancy in `thought` Tokens (392.4k vs 2.78M)**: `calculateAllModelTokens()` parses every historical session directory in `~/.gemini/*/brain` (518 older sessions plus 12 recent sessions). All-time sums all history, while Last 7 Days filters by `dt >= cutoff7Days`.
 - **Conclusion**: Tool calls and thought tokens come from different stores. No overlap.
 
-### 11.4 Verification of the "83–98%" Headline Claim (Benchmark Reference)
-The product banner claim (`Token reduction: 83-98% via on-demand search`) is an empirical benchmark reference substantiated by realistic on-demand retrieval (per-install live telemetry derives baselines per project and reports `no_data` when unmeasured, never guaranteeing a fixed percentage):
+### 11.4 Verification of the "60–90%" Headline Claim (Benchmark Reference)
+The product banner claim (`Token reduction: 60-90% via on-demand search`) is an empirical benchmark reference substantiated by realistic on-demand retrieval (per-install live telemetry derives baselines per project and reports `no_data` when unmeasured, never guaranteeing a fixed percentage):
 - Bounded file range slices: **94.4% reduction** (2.58 KB read vs 45.7 KB full file benchmark).
 - Targeted section retrieval (`get_skill` with section anchor): **87.1% reduction** (222 tokens vs 1,719 full skill tokens benchmark).
 - Matching skills preview vs full skill loading: **89.0% reduction** (474 tokens vs ~4,500 tokens benchmark).
 - Native `code_search` symbol search: **98.0% reduction** (snippeted search results vs repository scan benchmark).
-The 83%–98% range represents the genuine empirical reduction achieved by on-demand targeted retrieval over full-context dumping in benchmark suites.
+The 60%–90% headline range represents a conservative summary of the reduction achieved by on-demand targeted retrieval over full-context dumping in benchmark suites.
 
 ---
 

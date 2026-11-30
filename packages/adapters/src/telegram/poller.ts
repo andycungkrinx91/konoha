@@ -393,7 +393,7 @@ async function handleMessage(msg: TelegramMessage | null | undefined): Promise<u
   }
   if (rawText.startsWith('/status')) return _handleStatusCommand(chatId);
   if (rawText.startsWith('/savings')) {
-    const text = '<b>💎 [TOKEN TELEMETRY BENCHMARK]</b>\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n<b>Target Reduction:</b> 83% - 98% Saved\n<b>Status:</b> Active across all coding agents\n<b>Telemetry Engine:</b> Bounded file tools & SQLite FTS5 index active\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
+    const text = '<b>💎 [TOKEN TELEMETRY BENCHMARK]</b>\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n<b>Target Reduction:</b> 60% - 90% Saved\n<b>Status:</b> Active across all coding agents\n<b>Telemetry Engine:</b> Bounded file tools & SQLite FTS5 index active\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━';
     return notifierModule.sendTelegramMessage(text, { force: true, chat_id: chatId, parse_mode: 'HTML' });
   }
   if (rawText.startsWith('/doctor')) {

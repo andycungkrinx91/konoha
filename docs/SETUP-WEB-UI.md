@@ -154,7 +154,7 @@ konoha ui start
 - Real-time token reduction telemetry:
   - Today Bytes Saved
   - Last 7 Days Bytes Saved
-  - All-Time Bytes & Quota Saved (relative to measured corpus baseline; 83–98% reference benchmark, or no-data when unrecorded)
+  - All-Time Bytes & Quota Saved (relative to measured corpus baseline; 60–90% reference benchmark, or no-data when unrecorded)
 - Visual breakdown by MCP tool with interactive progress bars.
 - **Interactive Savings by Tool Operation Dropdown**: Expandable accordion detailing exact byte reductions and invocation counts per tool operation matching `konoha savings` TUI.
 

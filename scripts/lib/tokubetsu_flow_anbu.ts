@@ -50,7 +50,7 @@ function generateTelegramHtml() {
 
   const cards = [
     renderCard([80, 175, 220, 68], C.azure, 'SDLC TASK EVENT', 'queued / running / sign-off', 'anbu'),
-    renderCard([350, 175, 230, 68], C.teal, 'TWO-STAGE HITL & REPORT', '83–98% telemetry · inline buttons', 'tokubetsu'),
+    renderCard([350, 175, 230, 68], C.teal, 'TWO-STAGE HITL & REPORT', '60–90% telemetry · inline buttons', 'tokubetsu'),
     renderCard([630, 175, 230, 68], C.violet, 'TELEGRAM & WEBHOOK API', 'POST /sendMessage & webhooks', 'anbu'),
     renderCard([910, 175, 210, 68], C.emerald, 'AUTHORIZED OPERATOR', '3-option HITL inline keyboard', 'host'),
     renderCard([80, 475, 220, 72], C.azure, 'OPERATOR COMMANDS', '/approval, /doctor, /kage..yamanaka', 'host'),

@@ -216,7 +216,7 @@
    "assets/konoha-savings.png": {
     "title": "konoha savings — token reduction telemetry",
     "cmd": "konoha savings",
-    "badge": "83-98% TOKEN SAVINGS",
+    "badge": "60-90% TOKEN SAVINGS",
     "lines": [
      "[green]🏆 Combined Total Context Window Savings[/green]",
      "[muted]========================================================================[/muted]",
@@ -368,7 +368,7 @@
      "",
      "[bold]Skill Discovery & Ingestion:[/bold]",
      "  • Query speed      : [green]< 0.85ms[/green] average response time",
-     "  • Token reduction  : [green]~83-98%[/green] vs whole-file dumping",
+     "  • Token reduction  : [green]~60-90%[/green] vs whole-file dumping",
      "  • Index sync       : Auto-synced via [cyan]konoha migrate[/cyan]"
     ]
    },
@@ -597,14 +597,14 @@
      "",
      "[bold]Skill Discovery & Ingestion:[/bold]",
      "  • Query speed      : [green]< 0.85ms[/green] average response time",
-     "  • Token reduction  : [green]~83-98%[/green] vs whole-file dumping",
+     "  • Token reduction  : [green]~60-90%[/green] vs whole-file dumping",
      "  • Index sync       : Auto-synced via [cyan]konoha migrate[/cyan]"
     ]
    },
    "assets/konoha-savings.png": {
     "title": "konoha savings — token reduction telemetry",
     "cmd": "konoha savings",
-    "badge": "83-98% TOKEN SAVINGS",
+    "badge": "60-90% TOKEN SAVINGS",
     "lines": [
      "[green]🏆 Combined Total Context Window Savings[/green]",
      "[muted]========================================================================[/muted]",
@@ -768,14 +768,14 @@
      "",
      "[bold]On-Demand Search & Ingestion Performance:[/bold]",
      "  • Query latency      : [green]< 0.85ms[/green] average response time per symbol lookup",
-     "  • Context reduction  : [green]~83-98% token savings[/green] vs whole SKILL.md dumping",
+     "  • Context reduction  : [green]~60-90% token savings[/green] vs whole SKILL.md dumping",
      "  • Skills database    : Auto-synced & re-indexed via [cyan]konoha migrate[/cyan]"
     ]
    },
    "assets/konoha-savings.png": {
     "title": "konoha savings — token reduction telemetry",
     "cmd": "konoha savings",
-    "badge": "83-98% TOKEN SAVINGS",
+    "badge": "60-90% TOKEN SAVINGS",
     "lines": [
      "[green]🏆 Unified Live Token Savings Dashboard (Konoha MCP + Native Code Intelligence)[/green]",
      "[muted]========================================================================================[/muted]",
@@ -968,7 +968,7 @@
      "bin/cli.js",
      "savings"
     ],
-    "83-98% TOKEN SAVINGS"
+    "60-90% TOKEN SAVINGS"
    ],
    [
     "assets/konoha-init.png",
@@ -1429,7 +1429,7 @@
      "bin/cli.js",
      "savings"
     ],
-    "7. SAVINGS • 83-98% TOKENS",
+    "7. SAVINGS • 60-90% TOKENS",
     null,
     true,
     null,

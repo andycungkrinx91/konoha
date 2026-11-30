@@ -216,7 +216,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Tests:** `tests/test_token_hygiene_and_platform.ts`.
 * **Documentation:** `docs/BENCHMARK.md`.
 * **Dependencies:** `node:sqlite`.
-* **Workflow Artifact Optimization (ADR-0004, historical):** In addition to bounded file tool telemetry (83%–98% benchmark reference savings on repo reads; live telemetry records measured baselines or reports no_data when unmeasured), the 8-phase workflow enforced path-referenced summaries in `final_report.md` and bounded planning findings passed as structured dispatch arguments, reducing end-to-end task artifact tokens from 759.3 to 630.7 tokens/task (-16.9% artifact footprint reduction verified in `docs/architecture/TOKEN-BASELINE.md`). File-based `delegate.md` dispatch is retired; measurements are preserved as historical evidence.
+* **Workflow Artifact Optimization (ADR-0004, historical):** In addition to bounded file tool telemetry (60%–90% benchmark reference savings on repo reads; live telemetry records measured baselines or reports no_data when unmeasured), the 8-phase workflow enforced path-referenced summaries in `final_report.md` and bounded planning findings passed as structured dispatch arguments, reducing end-to-end task artifact tokens from 759.3 to 630.7 tokens/task (-16.9% artifact footprint reduction verified in `docs/architecture/TOKEN-BASELINE.md`). File-based `delegate.md` dispatch is retired; measurements are preserved as historical evidence.
 * **Known Legacy Paths:** None (stable finalized telemetry invariant).
 * **Known Duplication:** None.
 
