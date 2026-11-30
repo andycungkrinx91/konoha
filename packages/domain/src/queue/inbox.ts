@@ -48,17 +48,24 @@ export interface PromptQueueRecord {
 let _conn: Database | null = null;
 let _connPath: string | null = null;
 
+function closeInboxConnection(): void {
+  if (!_conn) {
+    _connPath = null;
+    return;
+  }
+  try {
+    if ((_conn as { open?: boolean }).open !== false) _conn.close();
+  } catch (closeErr) {
+    loadKernel().swallow(closeErr, 'inbox#closeInboxConnection');
+  }
+  _conn = null;
+  _connPath = null;
+}
+
 function _db(): Database {
   const isOpen = Boolean(_conn && (_conn as { open?: boolean }).open !== false);
   if (isOpen && _conn && _connPath === dbModule.DB_PATH) return _conn;
-  if (_conn) {
-    try {
-      if ((_conn as { open?: boolean }).open !== false) _conn.close();
-    } catch (closeErr) {
-      loadKernel().swallow(closeErr, 'inbox#closeStaleConn');
-    }
-    _conn = null;
-  }
+  if (_conn) closeInboxConnection();
   _conn = dbModule.getConnection();
   _connPath = dbModule.DB_PATH;
   dbModule.setupSchema(_conn);
@@ -322,6 +329,7 @@ function getPromptById(id: string): PromptQueueRecord | null {
 
 export {
   getInboxDir,
+  closeInboxConnection,
   enqueuePrompt,
   getNextPendingPrompt,
   claimNextPendingPrompt,

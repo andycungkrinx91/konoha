@@ -451,7 +451,7 @@ function checkPhysicalExtractionReexports() {
       'sanitizeFts5Query', 'sanitize_fts5_query', 'setupSchema',
       'setup_schema', 'validateCanonicalSchema'
     ], { pkgSelect: (pkg) => pkg.dbFacade, strictIdentity: true }),
-    domainSpec('queue/inbox', 'queueInbox', ['claimNextPendingPrompt', 'completePrompt', 'enqueuePrompt', 'getInboxDir', 'getNextPendingPrompt', 'getPromptById', 'listPrompts', 'markPromptProcessing']),
+    domainSpec('queue/inbox', 'queueInbox', ['claimNextPendingPrompt', 'closeInboxConnection', 'completePrompt', 'enqueuePrompt', 'getInboxDir', 'getNextPendingPrompt', 'getPromptById', 'listPrompts', 'markPromptProcessing']),
     domainSpec('queue/worker', 'queueWorker', ['DANGEROUS_PATTERNS', 'detectExecutingAgent', 'extractCommand', 'extractKageScore', 'extractSshInnerCommand', 'extractTaskSummary', 'formatDuration', 'isOperationalCommand', 'isWorkerRunning', 'pollAndExecute', 'startWorker', 'stopWorker']),
     domainSpec('code_intel/ast_inspectors', 'codeIntelAstInspectors', ['parseConfigStructured', 'parseMarkdownStructured', 'walkAst']),
     domainSpec('code_intel/auto_index', 'codeIntelAutoIndex', ['AUTO_INDEX_MAX_FILES', 'AUTO_INDEX_TIMEOUT_MS', 'describeMissingRoot', 'ensureRootIndexed', 'ensureRootIndexedAsync', 'isUsableRoot']),

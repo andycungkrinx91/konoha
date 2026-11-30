@@ -30,6 +30,7 @@ async function runTests() {
   process.env.KONOHA_DB_PATH = dbPath;
   process.env.KONOHA_GUARD_NO_TTY = '1';
 
+  let inboxModule: { closeInboxConnection?: () => void } | null = null;
   try {
     const modules = [
       'crypto_vault',
@@ -91,12 +92,18 @@ async function runTests() {
     await assert.rejects(() => hitl.askHitlDecision({}), /requires the Konoha repository root/i);
 
     const inbox = require('../dist/src/queue/inbox');
+    inboxModule = inbox;
     assert.throws(() => inbox.enqueuePrompt({ prompt: '   ' }), /Prompt cannot be empty/i);
     const queued = inbox.enqueuePrompt({ prompt: 'Verify TS Batch 11 inbox', session_id: 's-b11' });
     assert.ok(queued.id.startsWith('task_'));
     const claimed = inbox.claimNextPendingPrompt({ session_id: 's-b11' });
     assert.strictEqual(claimed.id, queued.id);
     inbox.completePrompt(queued.id, { status: 'completed', result_summary: 'ok' });
+    // Regression: release cached SQLite handle so Windows fs.rmSync(tmpRoot) does not fail with EPERM.
+    inbox.closeInboxConnection();
+    inbox.closeInboxConnection();
+    assert.strictEqual(inbox.getPromptById(queued.id).status, 'completed');
+    inbox.closeInboxConnection();
 
     const tokenGuard = require('../dist/src/mcp/langgraph/token_guard');
     assert.strictEqual(tokenGuard.normalizeTokenBudget(9000), 16384);
@@ -129,13 +136,17 @@ async function runTests() {
 
     console.log('✓ All test_core_ts_batch11 checks passed cleanly!');
   } finally {
-    if (prevHome !== undefined) process.env.HOME = prevHome;
-    else delete process.env.HOME;
-    if (prevDb !== undefined) process.env.KONOHA_DB_PATH = prevDb;
-    else delete process.env.KONOHA_DB_PATH;
-    if (prevNoTty !== undefined) process.env.KONOHA_GUARD_NO_TTY = prevNoTty;
-    else delete process.env.KONOHA_GUARD_NO_TTY;
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    try {
+      inboxModule?.closeInboxConnection?.();
+    } finally {
+      if (prevHome !== undefined) process.env.HOME = prevHome;
+      else delete process.env.HOME;
+      if (prevDb !== undefined) process.env.KONOHA_DB_PATH = prevDb;
+      else delete process.env.KONOHA_DB_PATH;
+      if (prevNoTty !== undefined) process.env.KONOHA_GUARD_NO_TTY = prevNoTty;
+      else delete process.env.KONOHA_GUARD_NO_TTY;
+      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    }
   }
 }
 
