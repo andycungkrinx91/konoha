@@ -4,6 +4,7 @@
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
+  import Studio3DNav from './Studio3DNav.svelte';
 
   let loading = $state(true);
   let installing = $state(false);
@@ -84,6 +85,7 @@
 </script>
 
 <div class="space-y-6 w-full">
+  <Studio3DNav active="setup" />
   <!-- Console Page Hero -->
   <PageHero
     title="Yamanaka 3D Toolchain Setup"

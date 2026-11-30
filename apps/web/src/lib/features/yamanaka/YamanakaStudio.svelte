@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
-  import Model3DDesign from '#lib/features/studio3d/Model3DDesign.svelte';
-  import Tools3DSetup from '#lib/features/studio3d/Tools3DSetup.svelte';
   import {
     normalizeClientRenderMode,
     probeClientRenderCapabilities,
@@ -20,14 +19,9 @@
     type YamanakaCapabilitiesResponse
   } from './yamanakaClient.ts';
 
-  type YamanakaTabId = 'model' | 'storyboard' | 'anime' | 'setup';
+  type YamanakaTabId = 'storyboard' | 'anime';
 
   const WORKSPACE_TABS: Array<{ id: YamanakaTabId; label: string; summary: string }> = [
-    {
-      id: 'model',
-      label: '2D / 3D Model Generator',
-      summary: 'Text-to-3D, Image-to-3D, cel-shaded GLB viewport, and mesh refinement'
-    },
     {
       id: 'storyboard',
       label: 'Storyboard Generator',
@@ -36,12 +30,7 @@
     {
       id: 'anime',
       label: '2D Anime Generator',
-      summary: 'Interactive Threlte / CPU 2D Canvas preview and headless MP4 video export'
-    },
-    {
-      id: 'setup',
-      label: 'Toolchain & Hardware',
-      summary: 'Verify local GPU, iGPU, CPU fallback, Blender, and worker readiness'
+      summary: 'Interactive 2D anime scene preview and headless MP4 video export'
     }
   ];
 
@@ -52,7 +41,7 @@
     { id: 'cpu', label: 'CPU Software' }
   ];
 
-  let activeTab = $state<YamanakaTabId>('model');
+  let activeTab = $state<YamanakaTabId>('storyboard');
   let selectedComputeMode = $state<ClientRenderMode>('auto');
   let loadingCapabilities = $state(true);
   let capabilitiesError = $state('');
@@ -129,11 +118,19 @@
   }
 
   onMount(() => {
-    clientCapabilities = probeClientRenderCapabilities();
     const tabParam = page.url.searchParams.get('tab');
-    if (tabParam === 'model' || tabParam === 'storyboard' || tabParam === 'anime' || tabParam === 'setup') {
+    if (tabParam === 'model') {
+      void goto('/3d/maker', { replaceState: true });
+      return;
+    }
+    if (tabParam === 'setup') {
+      void goto('/3d/setup', { replaceState: true });
+      return;
+    }
+    if (tabParam === 'storyboard' || tabParam === 'anime') {
       activeTab = tabParam;
     }
+    clientCapabilities = probeClientRenderCapabilities();
     if (typeof window !== 'undefined') {
       try {
         const saved = localStorage.getItem('konoha_yamanaka_compute_mode');
@@ -148,8 +145,8 @@
 
 <div class="space-y-6 w-full" data-testid="yamanaka-studio-page">
   <PageHero
-    title="Yamanaka Creative Studio"
-    description="Generate 2D and 3D models, compile multi-shot storyboards, and preview or render 2D anime episodes on discrete GPU, integrated GPU, or CPU software pipelines."
+    title="Yamanaka 2D Studio"
+    description="Compile multi-shot 2D storyboards and preview or render 2D anime episodes on discrete GPU, integrated GPU, or CPU software pipelines."
   >
     {#snippet badge()}
       <div class="flex flex-wrap items-center gap-2">
@@ -235,9 +232,9 @@
 
   <!-- Primary Workspace Tabs -->
   <div
-    class="am-well p-1.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-1.5"
+    class="am-well p-1.5 grid grid-cols-1 sm:grid-cols-2 gap-1.5"
     role="tablist"
-    aria-label="Yamanaka Generator Workspaces"
+    aria-label="Yamanaka 2D Generator Workspaces"
     data-testid="yamanaka-workspace-tabs"
   >
     {#each WORKSPACE_TABS as tab, idx (tab.id)}
@@ -273,21 +270,14 @@
     data-testid="yamanaka-active-panel"
     data-active-tab={activeTab}
   >
-    {#if activeTab === 'model'}
-      <Model3DDesign
-        preferredComputeMode={selectedComputeMode}
-        renderProfile={selectedComputeMode}
-      />
-    {:else if activeTab === 'storyboard'}
+    {#if activeTab === 'storyboard'}
       <StoryboardGenerator onSendToAnime={handleStoryboardToAnime} />
-    {:else if activeTab === 'anime'}
+    {:else}
       <AnimeGenerator
         computeMode={selectedComputeMode}
         importedSpec={sharedStoryboardSpec}
         onClearImportedSpec={() => { sharedStoryboardSpec = null; }}
       />
-    {:else}
-      <Tools3DSetup />
     {/if}
   </div>
 </div>

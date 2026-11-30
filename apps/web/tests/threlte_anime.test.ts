@@ -281,10 +281,10 @@ for (let step = 0; step < 60; step++) {
 assert.equal(converged, true, 'lerpCameraPose must converge cleanly onto target orbit angle');
 assert.ok(Math.abs(camPos.x - 3.85) < 1e-4 && Math.abs(camTarget.y - 0.72) < 1e-4);
 
-// Verify studio3d viewport exposes seamless 3D / Split 2D+3D / 2D Anime modes & stays <= 700 lines
+// Verify studio3d viewport stays strictly 3D-only (no 2D anime stage mixing) & <= 700 lines
 const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThreeViewport.svelte'), 'utf8');
-assert.ok(viewportSrc.includes('ThrelteNinja2DStage') && viewportSrc.includes('Split 2D + 3D'), 'ThreeViewport must support synchronized Split 2D + 3D anime preview');
-assert.ok(viewportSrc.includes('viewport-toggle-cel') && viewportSrc.includes('viewport-toggle-outline'), 'ThreeViewport must expose cel-shade and ink-outline toggles');
+assert.equal(viewportSrc.includes('ThrelteNinja2DStage') || viewportSrc.includes('Split 2D + 3D'), false, 'ThreeViewport must remain strictly 3D-only without 2D anime mixing');
+assert.ok(viewportSrc.includes('ThreeViewportScene') && viewportSrc.includes('viewport-toggle-cel') && viewportSrc.includes('viewport-toggle-outline'), 'ThreeViewport must expose 3D scene, cel-shade, and ink-outline toggles');
 for (const rel of [
   'lib/features/studio3d/animeStudioShaders.ts',
   'lib/features/studio3d/Model3DDesign.svelte',

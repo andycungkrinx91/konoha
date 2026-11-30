@@ -23,7 +23,7 @@ export const CANONICAL_AGENTS = [
   { name: 'Chunin', role: 'Research & evidence', detail: 'Web research, ecosystem documentation lookup, and factual evidence synthesis with citations.' },
   { name: 'Tokubetsu-Jonin', role: 'Technical writing & scribe', detail: 'Publication-grade documentation, API specifications, runbooks, and final handover reports.' },
   { name: 'Akatsuki', role: 'Red-team & blue-team', detail: 'Offensive penetration testing in sandboxes, defensive security auditing, and vulnerability review gates.' },
-  { name: 'Yamanaka', role: 'Generative 3D & spatial', detail: 'Text-to-3D and image-to-3D synthesis, Three.js/Manifold geometry construction, agentic Blender refinement, and spatial asset delivery.' }
+  { name: 'Yamanaka', role: '2D anime & generative 3D', detail: '2D Storyboard & Anime Studio (/yamanaka, /api/v1/yamanaka/*) and separated Generative 3D Studio (/3d/maker, /3d/setup, /api/v1/3d/*) with Three.js/Manifold synthesis and live Blender refinement.' }
 ];
 
 export const MCP_SERVERS = [
@@ -69,11 +69,11 @@ export const API_ENDPOINTS = [
   { method: 'POST', path: '/api/v1/sdlc/tasks/reconcile', desc: 'Reconcile tasks against active filesystem and Git state' },
   { method: 'GET', path: '/api/v1/sdlc/config', desc: 'Project SDLC config (dor_mode, review_mode)' },
   { method: 'GET', path: '/api/v1/savings', desc: 'Token savings report (Konoha FTS5 tool calls)' },
-  { method: 'GET', path: '/api/v1/telegram/config', desc: 'Telegram bot settings (AES-256 encrypted at rest, masked)' },
-  { method: 'POST', path: '/api/v1/telegram/config', desc: 'Update Telegram bot token, chat ID, mode & secret' },
+  { method: 'GET', path: '/api/v1/telegram/config', desc: 'Telegram bot settings (AES-256 encrypted at rest, masked) plus live poller_running state' },
+  { method: 'POST', path: '/api/v1/telegram/config', desc: 'Update Telegram bot token, chat ID, mode & secret; restarts in-process two-way polling when enabled' },
   { method: 'POST', path: '/api/v1/telegram/test', desc: 'Send test notification message to configured Telegram chat' },
-  { method: 'POST', path: '/api/v1/telegram/enable', desc: 'Start active Telegram long-polling bot daemon' },
-  { method: 'POST', path: '/api/v1/telegram/disable', desc: 'Stop active Telegram long-polling bot daemon' },
+  { method: 'POST', path: '/api/v1/telegram/enable', desc: 'Enable Telegram in SQLite and start in-process two-way polling (re-trigger after server restart)' },
+  { method: 'POST', path: '/api/v1/telegram/disable', desc: 'Disable Telegram in SQLite and stop in-process two-way polling' },
   { method: 'GET', path: '/api/v1/queue/prompts', desc: 'List prompt queue jobs with agent assignments & state' },
   { method: 'POST', path: '/api/v1/queue/prompts', desc: 'Enqueue a remote prompt from Telegram or Web UI' },
   { method: 'GET', path: '/api/v1/webhooks', desc: 'List registered outbound notification webhooks' },
@@ -94,10 +94,17 @@ export const API_ENDPOINTS = [
   { method: 'POST', path: '/api/v1/clients/:id/remove', desc: 'Remove Konoha MCP configuration from target coding client' },
   { method: 'GET', path: '/api/v1/tools', desc: 'Canonical MCP tool catalog read from the tool router, with deprecated aliases still routed' },
   { method: 'GET', path: '/api/v1/docs/drift', desc: 'Documentation drift report: per-file modification times compared to the release cut' },
+  { method: 'GET', path: '/api/v1/yamanaka/capabilities', desc: '2D Yamanaka Studio hardware, compute modes (auto/gpu/igpu/cpu), FFmpeg/Chromium probes, and biome presets' },
+  { method: 'POST', path: '/api/v1/yamanaka/storyboard/generate', desc: 'Compile a prompt into a validated StorySpecV4 storyboard and preview panels (/yamanaka)' },
+  { method: 'POST', path: '/api/v1/yamanaka/anime/generate', desc: 'Start an asynchronous Threlte 2D anime MP4 render job (/yamanaka)' },
+  { method: 'GET', path: '/api/v1/yamanaka/anime/jobs', desc: 'List active and persisted 2D anime render jobs' },
+  { method: 'GET', path: '/api/v1/yamanaka/anime/:jobId/stream', desc: 'Stream live SSE progress events (job_started, render_progress, job_completed, job_failed) for a 2D anime job' },
+  { method: 'GET', path: '/api/v1/yamanaka/anime/:jobId/video', desc: 'Stream rendered 2D anime episode.mp4 with HTTP byte-range (206) support' },
   { method: 'POST', path: '/api/v1/3d/generate', desc: 'Start a 3D generation job (prompt, or image_path from a prior upload, with optional Blender refinement)' },
   { method: 'POST', path: '/api/v1/3d/upload-image', desc: 'Upload a reference image for image-to-3D (PNG/JPEG/WebP, 12 MB cap, magic-byte validated)' },
   { method: 'GET', path: '/api/v1/3d/jobs', desc: '3D generation jobs with status, compute mode, and mesh statistics' },
   { method: 'GET', path: '/api/v1/3d/assets', desc: 'Generated 3D assets with GLB and export downloads' },
+  { method: 'GET', path: '/api/v1/3d/assets/:assetId', desc: 'Inspect a single promoted 3D asset (skips /refine paths)' },
   { method: 'GET', path: '/api/v1/3d/telemetry', desc: '3D token and cost telemetry per job' },
   { method: 'GET', path: '/api/v1/events', desc: 'Server-sent events stream (live updates)' }
 ];
@@ -127,7 +134,7 @@ export const CLI_COMMANDS = [
   { cmd: 'konoha task <list|show|slop>', desc: 'inspect SDLC tasks and persisted slop results' },
   { cmd: 'konoha skill <list|search|add|remove>', desc: 'manage skills from the public registry (skills.sh)' },
   { cmd: 'konoha doctor [--repair]', desc: 'environment diagnostics and auto-repair' },
-  { cmd: 'konoha telegram <status|start|stop|test|config>', desc: 'manage Telegram bot integration, polling, and alert delivery' },
+  { cmd: 'konoha telegram <status|config|enable|disable|test|notify-kage|start-poller|stop-poller>', desc: 'manage Telegram config and alerts (two-way polling currently runs in-process via Web UI /remote)' },
   { cmd: 'konoha queue <status|list|clear|retry>', desc: 'manage remote inbound prompt queue and offline worker jobs' },
   { cmd: 'konoha agent <list|check>', desc: 'list active ninja subagents and verify model provider bindings' },
   { cmd: 'konoha data <backup|rebuild-fts|prune>', desc: 'manage SQLite online backups, rebuild search indexes, and prune telemetry' }

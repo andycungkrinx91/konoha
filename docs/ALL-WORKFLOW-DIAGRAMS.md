@@ -23,8 +23,9 @@ This document defines all active architectural workflows within **Konoha** (`kon
 - [Workflow 14: Akatsuki Security Controls & Dual-Mode Lab Lifecycle](#15-workflow-14-akatsuki-security-controls--dual-mode-lab-lifecycle)
 - [Workflow 15: LangGraph.js Production State Graph & Error Edge Circuit Breaker](#16-workflow-15-langgraphjs-production-state-graph--error-edge-circuit-breaker)
 - [Workflow 16: Turn-Scoped Budget Execution & Resume Loop Protocol](#17-workflow-16-turn-scoped-budget-execution--resume-loop-protocol)
-- [Workflow 17: Text-to-3D Generation Pipeline (Yamanaka Graph)](#18-workflow-17-text-to-3d-generation-pipeline-yamanaka-graph)
+- [Workflow 17: Text-to-3D Generation Pipeline (Yamanaka 3D Graph)](#18-workflow-17-text-to-3d-generation-pipeline-yamanaka-3d-graph)
 - [Workflow 18: Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--blender-refinement-pipeline)
+- [Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka)
 
 ---
 
@@ -1264,11 +1265,14 @@ flowchart TD
 
 ---
 
-## 18. Workflow 17: Text-to-3D Generation Pipeline (Yamanaka Graph)
+## 18. Workflow 17: Text-to-3D Generation Pipeline (Yamanaka 3D Graph)
+
+> [!NOTE]
+> Dedicated 3D documentation and editable diagram source: [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) and [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio) (Web UI routes: `/3d/maker`, `/3d/setup`). For 2D Storyboard + 2D Anime (`/yamanaka`), see [Workflow 19](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka) and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.19)
+title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.26)
 config:
   theme: base
   themeVariables:
@@ -1291,30 +1295,31 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    PromptIn(["Text Prompt &amp; Style Directives<br/>(POST /api/v1/3d/generate)"]) --> InitNode["Stage 1: Prompt Intake<br/>• init (nodeInit)<br/>• Parameter normalization &amp; budget clamping"]
+    PromptIn(["Text Prompt &amp; Style Directives<br/>(POST /api/v1/3d/generate · /3d/maker)"]) --> InitNode["Stage 1: Intake &amp; Compute<br/>• init (nodeInit)<br/>• Parameter normalization &amp; GPU/CPU selection"]
     
-    InitNode --> SynthNode["DSL Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• LLM scene spec &amp; archetype selection"]
+    InitNode --> ImgSearch["Reference Search &amp; Brief<br/>• image_search -> asset_references -> object_brief<br/>• Archetype policy &amp; target ratios"]
+    ImgSearch --> SynthNode["DSL Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• LLM / procedural scene spec"]
     
-    SynthNode --> PreValNode{"Pre-Validation<br/>• validate_pre (nodeValidatePre)<br/>• Schema check &amp; primitive budget"}
+    SynthNode --> PreValNode{"Pre-Validation<br/>• validate_pre (nodeValidatePre)<br/>• 11-row scoreSpec (pre_blender_base)"}
     
-    PreValNode -- "Schema Valid" --> BaseMeshNode["Stage 2: Manifold Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• Three.js + Manifold-3D watertight CSG mesh"]
+    PreValNode -- "Passed / attempts >= 3" --> BaseMeshNode["Stage 2: Manifold Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• Three.js + Manifold-3D watertight CSG -> base.glb"]
     
-    PreValNode -- "Schema Invalid" --> RepairPre["Repair Stage<br/>• repair (nodeRepair)<br/>• Autonomous spec healing"]
+    PreValNode -- "Failed &amp; attempts < 3" --> RepairPre["Repair Stage<br/>• repair (nodeRepair)<br/>• Autonomous spec healing (MAX = 3)"]
     RepairPre --> BaseMeshNode
     
-    BaseMeshNode --> PbrNode["Stage 3: PBR Shading<br/>• MeshPhysicalMaterial layer setup<br/>• Micro-chamfer bevels &amp; physical roughness/metalness"]
+    BaseMeshNode --> BlenderNode["Stage 3: 6-Step Live Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• Import GLB -> Normals/Bevel -> Smart UV -> PBR BSDF -> Studio Light -> Export"]
     
-    PbrNode --> BlenderNode["Stage 4: Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• dcc-mcp-blender 6-step agentic refinement<br/>(Import GLB → Bevel/Normals → Smart UV → PBR BSDF → Studio Light → Export)"]
+    BlenderNode --> InspectNode{"Multi-View Inspect<br/>• inspect (nodeInspect)<br/>• Silhouette &amp; box-ratio gate"}
+    InspectNode -- "inspectShouldStop = false" --> FixNode["fix (nodeFix)<br/>• Compute pendingPatch -> rebuild base"]
+    FixNode --> BaseMeshNode
+    InspectNode -- "inspectShouldStop = true" --> PostValNode{"Stage 4 Gate: Post-Validation<br/>• validate_post (nodeValidatePost)<br/>• Post-Blender 11-row scoreSpec &amp; manifold check"}
     
-    BlenderNode --> PostValNode{"Stage 4 Gate: Post-Validation<br/>• validate_post (nodeValidatePost)<br/>• 11-row scoreSpec validation gate"}
+    PostValNode -- "Passed / postAttempts >= 3" --> PromoteNode["Stage 5: Asset Promotion<br/>• promote (nodePromoteAsset)<br/>• Watertight GLB + USDZ/OBJ/STL/PLY + DB telemetry"]
     
-    PostValNode -- "scoreSpec Passed (≥98% confidence)" --> PromoteNode["Stage 5: Asset Export<br/>• promote (nodePromoteAsset)<br/>• Watertight GLB export &amp; DB telemetry"]
+    PostValNode -- "Defect &amp; postAttempts < 3" --> RepairPost["Repair Loop<br/>• repair_post (nodeRepairFromPostGate)<br/>• Routes through repair (postRepairAttempts)"]
+    RepairPost --> PostValNode
     
-    PostValNode -- "scoreSpec Defect" --> RepairPost["Repair Loop<br/>• repair_post (nodeRepairFromPostGate)<br/>• marks a post-gate repair"]
-    RepairPost --> RepairRepair["repair (nodeRepair)<br/>• Topology &amp; material adjustment<br/>• charged to postRepairAttempts"]
-    RepairRepair -- "post-gate repair" --> PostValNode
-    
-    PromoteNode --> EndAsset(["Production 3D Asset<br/>(~/.konoha/3d-output/ &amp; SSE Stream Complete)"])
+    PromoteNode --> EndAsset(["Production 3D Asset<br/>(~/.konoha/3d-output/ &amp; /api/v1/3d/assets/:assetId/download/:format)"])
 
     linkStyle default stroke:#334155,stroke-width:2px;
     classDef startEnd fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
@@ -1325,20 +1330,20 @@ flowchart TD
     classDef errNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
 
     class PromptIn,EndAsset startEnd;
-    class InitNode,SynthNode intakeNode;
-    class BaseMeshNode,PbrNode geomNode;
-    class BlenderNode refineNode;
-    class PreValNode,PostValNode,PromoteNode gateNode;
+    class InitNode,ImgSearch,SynthNode intakeNode;
+    class BaseMeshNode geomNode;
+    class BlenderNode,FixNode refineNode;
+    class PreValNode,InspectNode,PostValNode,PromoteNode gateNode;
     class RepairPre,RepairPost errNode;
 ```
 
 ### Architectural Guarantees & Operational Lifecycle
 
-1. **14-Node Pipeline Sequencing**: Text-to-3D executes the full LangGraph in `src/workflow/yamanaka/graph.ts` — `init` → `refine_request` → (`settle_refine_failure`) → `chunin_search` → `object_brief` → `synthesize_dsl` → `validate_pre` → `build_base` → `refine_blender` → `inspect` → (`fix` back to `build_base`) → `validate_post` → `promote`, with `repair` looping back to `build_base` on a pre-gate scoreSpec defect and back to `validate_post` on a post-gate defect (the post-gate pass is routed through `repair_post` and charged to its own `postRepairAttempts` budget). `settle_refine_failure` and `fix` are conditional branches, not optional extras.
+1. **16-Node Pipeline Sequencing**: `buildYamanaka3DGraph` in `src/workflow/yamanaka/graph.ts` wires 16 nodes and 7 conditional routers — `init` → (`refine_request` → `settle_refine_failure` | `validate_pre`) or (`image_search` → `asset_references` → `object_brief` → `synthesize_dsl` → `validate_pre`) → `build_base` → `refine_blender` → `inspect` → (`fix` → `build_base` | `validate_post`) → `validate_post` → `promote`, with `repair` / `repair_post` bounded by `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3` per gate and `recursionLimit: 60`.
 2. **Watertight Manifold Invariant**: Geometry generated by Manifold-3D is mathematically guaranteed watertight (zero self-intersections, watertight non-manifold edge count = 0) prior to Blender hand-off.
 3. **Agentic 6-Step Blender Processing**: `dcc-mcp-blender` applies deterministic bevel modifiers, smart UV unwrapping, principled PBR BSDF material networks, studio three-point lighting, and export verification.
 4. **11-Row scoreSpec Validation Gate**: `validate_post` enforces Production geometric and shading tolerances before promoting staging assets to production (`~/.konoha/3d-output/`).
-5. **Real-Time Telemetry & Progress Streaming**: SSE endpoint `GET /api/v1/3d/generate/:jobId/stream` emits stage transitions, node timers, and GPU memory utilization to the Web UI in real time.
+5. **Real-Time Telemetry & Progress Streaming**: SSE endpoint `GET /api/v1/3d/generate/:jobId/stream` emits stage transitions, node timers, and GPU memory utilization to the Web UI in real time; token usage logs to `llm_requests_3d` (`GET /api/v1/3d/telemetry`).
 
 ---
 
@@ -1346,7 +1351,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.19)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.26)
 config:
   theme: base
   themeVariables:
@@ -1375,22 +1380,20 @@ flowchart TD
     
     UploadGate -- "Invalid / >12 MB" --> UploadReject["HTTP 400 / 415 Rejection<br/>(unsupported_image_format)"]
     
-    StageInput --> DslNode["Vision / Relief Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• Vision DSL synthesis or deterministic image-relief fallback"]
+    StageInput --> DslNode["Vision / Relief Synthesis<br/>• image_search -> asset_references -> object_brief -> synthesize_dsl<br/>• Vision DSL synthesis or deterministic image-relief fallback"]
     
     DslNode --> BaseGeom["Stage 2: Manifold Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• buildImageReliefScene + Manifold-3D watertight relief"]
     
-    BaseGeom --> PbrShade["Stage 3: PBR Shading<br/>• Diffuse texture mapping &amp; normal projection<br/>• MeshPhysicalMaterial dielectric / metallic tuning"]
-    
-    PbrShade --> BlenderRefine["Stage 4: Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• dcc-mcp-blender agentic processing<br/>(Smart UV unwrapping, normal smoothing, studio lighting)"]
+    BaseGeom --> BlenderRefine["Stage 3: 6-Step Blender Refinement<br/>• refine_blender (nodeRefineBlender) -> inspect / fix<br/>• Smart UV unwrapping, PBR BSDF, normal smoothing, studio lighting"]
     
     BlenderRefine --> PostGate{"Post-Validation Gate<br/>• validate_post (nodeValidatePost)<br/>• 11-row scoreSpec validation check"}
     
-    PostGate -- "Passed (scoreSpec clean)" --> PromoteStage["Stage 5: GLB Export &amp; Promotion<br/>• promote (nodePromoteAsset)<br/>• GLB file write &amp; token telemetry recording"]
+    PostGate -- "Passed (scoreSpec clean)" --> PromoteStage["Stage 4: GLB Export &amp; Promotion<br/>• promote (nodePromoteAsset)<br/>• GLB + export formats &amp; token telemetry recording"]
     
-    PostGate -- "Defect Detected" --> RepairLoop["Autonomous Repair<br/>• repair_post (nodeRepairFromPostGate)<br/>• Mesh re-triangulation &amp; UV re-map"]
+    PostGate -- "Defect Detected" --> RepairLoop["Autonomous Repair<br/>• repair_post -> repair (MAX = 3)<br/>• Mesh re-triangulation &amp; UV re-map"]
     RepairLoop --> PostGate
     
-    PromoteStage --> FinalOutput(["Delivery &amp; Client Telemetry<br/>• Preview PNG + Binary GLB download<br/>• SSE completed event &amp; Recent Assets gallery"])
+    PromoteStage --> FinalOutput(["Delivery &amp; Client Telemetry<br/>• Preview PNG + /api/v1/3d/assets/:assetId/download/:format<br/>• SSE job_completed event &amp; /3d/maker gallery"])
 
     linkStyle default stroke:#334155,stroke-width:2px;
     classDef startEnd fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
@@ -1402,7 +1405,7 @@ flowchart TD
 
     class ImgUpload,FinalOutput startEnd;
     class StageInput,DslNode intakeNode;
-    class BaseGeom,PbrShade geomNode;
+    class BaseGeom geomNode;
     class BlenderRefine refineNode;
     class UploadGate,PostGate,PromoteStage gateNode;
     class UploadReject,RepairLoop errNode;
@@ -1414,4 +1417,13 @@ flowchart TD
 - **Deterministic Relief Fallback**: When external vision APIs are unconfigured or circuit-broken, `synthesize_dsl` activates `buildImageReliefScene` to generate bas-relief geometry from heightmap luminosity.
 - **PBR Shading Parity**: Image textures map across generated geometry with physical dielectric roughness and metallic controls, matching the Zero-AI-Slop no-flat-shading rule.
 - **Blender LTS Agentic Refinement**: The 6-step `dcc-mcp-blender` headless worker refines edge bevels, projects UV coordinates, and sets up studio lighting.
-- **Asset Registry & Downloader**: Exported `.glb` binaries and `.png` previews live under `~/.konoha/3d-output/` with download endpoints (`/api/v1/3d/assets/:filename`). Done.
+- **Asset Registry & Downloader**: Exported `.glb`, `.usdz`, `.obj`, `.stl`, and `.ply` files plus `.png` previews live under `~/.konoha/3d-output/` with download endpoints (`/api/v1/3d/assets/:assetId/download/:format`).
+
+---
+
+## 20. Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)
+
+Yamanaka's 2D Storyboard and 2D Anime production stack is separated from the 3D pipeline (`/3d/maker`, `/3d/setup`) and documented in full in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) with editable diagram source [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio).
+
+- **LangGraph Video v4 (`src/workflow/yamanaka/video_v4/graph.ts`)**: 11-node `StateGraph` (`yamanaka_intake` → `chunin_reference_search` → parallel `ino_image_prep` & `inoichi_story_plan` → `yamanaka_coordinate` → `sai_audio_master` → `sai_visual_render` → `inojin_qa_review` → `yamanaka_delivery` | `targeted_remediation` (MAX = 2) | `yamanaka_fail`).
+- **2D Studio Web UI & API (`/yamanaka`, `/api/v1/yamanaka/*`)**: Capability probing (`GET /capabilities`), deterministic `StorySpecV4` storyboard panels (`POST /storyboard/generate`), async Threlte WebGL2 + FFmpeg MP4 renders (`POST /anime/generate`), live SSE progress (`GET /anime/:jobId/stream` with events `job_started`, `render_progress`, `job_completed`, `job_failed`), and HTTP Range MP4 playback (`GET /anime/:jobId/video`) stored under `~/.konoha/3d-output/anime-studio/<jobId>/`.

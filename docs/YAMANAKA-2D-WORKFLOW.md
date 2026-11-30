@@ -1,0 +1,193 @@
+# Yamanaka 2D Anime & Motion Production Workflow
+
+**Konoha MCP Version:** v2.2.26  
+**Scope:** 2D story-driven anime production, motion primitives, multi-stem audio mastering, and Threlte 2D studio rendering  
+**Editable Diagram Source:** [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio)  
+**Primary Modules:** `src/workflow/yamanaka/video_v4/`, `src/workflow/yamanaka/video_v3/`, `src/workflow/yamanaka/arena_combat/`, `src/workflow/yamanaka/video_v4_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/motion/`  
+**Web UI Route (2D-Only):** `/yamanaka` (Storyboard + 2D Anime Studio; 3D Maker and 3D Setup live strictly at `/3d/maker` and `/3d/setup`)  
+**Web Studio API:** `/api/v1/yamanaka/*` (`packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts`)
+
+> [!NOTE]
+> Scope boundary: 2D anime and motion only. See [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) for generative 3D mesh synthesis, Manifold-3D CSG construction, and live agentic Blender refinement.
+
+---
+
+## 1. Architecture Overview
+
+Yamanaka's 2D production stack separates deterministic planning from browser/FFmpeg media execution. Pure workflow modules under `src/workflow/yamanaka/video_v4/` and `src/workflow/yamanaka/video_v3/` contain zero `src/mcp` imports; external search, audio mastering, and visual rendering enter strictly through injected adapter hooks (`VideoV4Adapters`).
+
+Four complementary 2D subsystems exist in the repository:
+
+| Subsystem | Entrypoint | Role |
+|---|---|---|
+| **Video v4 Graph (Primary)** | `src/workflow/yamanaka/video_v4/graph.ts` (`buildYamanakaVideoV4Graph`) | 11-node LangGraph `StateGraph` with prompt-to-`StorySpecV4` compilation, Chunin asset discovery, parallel story/rig prep, 4-stem audio mastering, Threlte rendering, and per-shot remediation |
+| **Yamanaka Studio Web API** | `packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts` | Loopback HTTP & SSE controller for capability probing, storyboard preview generation, async Threlte episode renders, live progress streaming, and HTTP Range MP4 playback |
+| **Video v3 Graph (Legacy 5-Role)** | `src/workflow/yamanaka/video_v3/graph.ts` (`buildYamanakaVideoV3Graph`) | 10-node 5-role predecessor without `chunin_reference_search`; resolves external prototype runner via `resolveFilmPipelineEntry` (`yamanaka-trial-v2/run_v2.mjs`) |
+| **Arena Combat & Motion Primitives** | `src/workflow/yamanaka/arena_combat/pipeline.ts` & `packages/motion/` | Deterministic SVG frame + 4-stem WAV planner and zero-dependency timing/camera rules (see [ARENA-COMBAT-RENDERER.md](architecture/ARENA-COMBAT-RENDERER.md) and [MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md)) |
+
+---
+
+## 2. Video v4 LangGraph Workflow (11 Nodes, 5 Conditional Routers)
+
+`buildYamanakaVideoV4Graph` (`src/workflow/yamanaka/video_v4/graph.ts`) compiles a `@langchain/langgraph` `StateGraph` backed by `MemorySaver` plus optional JSON stage checkpoints (`adapters.checkpointDir`).
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Inter, system-ui, sans-serif'}, 'flowchart': {'wrappingWidth': 360}}}%%
+flowchart TD
+    Start((START)) --> Intake["yamanaka_intake<br/>prompt_to_spec + StorySpecV4 validation"]
+    Intake -->|"errorClass = invalid_input"| Fail["yamanaka_fail<br/>failed_invalid_input /<br/>failed_invalid_reference /<br/>failed_qa_budget_exhausted"]
+    Intake -->|"valid input"| Chunin["chunin_reference_search<br/>Openverse, Wikimedia, Archive,<br/>PolyHaven, Freesound + license gate"]
+
+    Chunin -->|"invalid_reference_license"| Fail
+    Chunin -->|"skipImagePrep = false"| Ino["ino_image_prep<br/>Deterministic SVG &amp; biome SHA-256 lock<br/>(vision_api_allowed: false)"]
+    Chunin -->|"always on pass"| Inoichi["inoichi_story_plan<br/>Verify contiguous [a, b) shots,<br/>speakers &amp; camera rails"]
+
+    Ino --> Coord["yamanaka_coordinate<br/>Join &amp; dispatch to Sai"]
+    Inoichi --> Coord
+
+    Coord -->|"errorClass set"| Fail
+    Coord -->|"ready"| Audio["sai_audio_master<br/>4-stem FFmpeg mix, sidechain duck,<br/>EBU R128 loudness norm"]
+    Audio --> Render["sai_visual_render<br/>Playwright Chromium + Threlte WebGL2<br/>+ FFmpeg h264_nvenc / libx264"]
+    Render --> QA["inojin_qa_review<br/>Evidence QA gate &amp; shot targeting"]
+
+    QA -->|"qaPassed = true"| Deliver["yamanaka_delivery<br/>delivered_pending_human_signoff"]
+    QA -->|"qaPassed = false &amp;<br/>attempts &lt; 2"| Remediate["targeted_remediation<br/>Increment remediationAttempts<br/>(MAX = 2)"]
+    QA -->|"budget exhausted"| Fail
+
+    Remediate -->|"audio / subtitle"| Audio
+    Remediate -->|"choreography / story_spec"| Inoichi
+    Remediate -->|"visual / shot defect"| Render
+
+    Deliver --> End((END))
+    Fail --> End
+```
+
+### Node Responsibilities & State Transitions
+
+| # | Node | Sub-Soul | Source Module | Key State Outputs |
+|---|---|---|---|---|
+| 1 | `yamanaka_intake` | `yamanaka` | `video_v4/graph.ts`, `video_v4/prompt_to_spec.ts`, `video_v4/story_schema.ts` | Compiles `prompt` to `StorySpecV4` if absent, extracts `assetQueries`, validates `soundLanguage` (`ja`/`en`/`id`), `translateTo` (`id`/`en`/`ja`/`none`), and `StorySpecV4` continuity |
+| 2 | `chunin_reference_search` | `yamanaka:chunin` | `video_v4/chunin_reference_search.ts`, `video_v4/reference_contract.ts` | Runs `adapters.discoverAssets`, enforces CC0/CC-BY editable license rules on visual references, and bypasses license gating for `audio` and `voice` stems |
+| 3 | `inoichi_story_plan` | `yamanaka:inoichi` | `video_v4/graph.ts`, `video_v4/story_schema.ts` | Re-validates contiguous `[a, b)` shot boundaries, multi-speaker dialogue cues, and camera rails |
+| 4 | `ino_image_prep` | `yamanaka:ino` | `video_v4/graph.ts`, `video_v4/souls.ts` | Deterministic procedural SVG rig and biome hash verification with `vision_api_allowed: false` |
+| 5 | `yamanaka_coordinate` | `yamanaka` | `video_v4/graph.ts` | Synchronizes parallel prep branches, writes checkpoint, and hands off to Sai |
+| 6 | `sai_audio_master` | `yamanaka:sai` | `video_v4_audio_master.ts`, `arena_combat/audio.ts` | Builds `voices`, `combat_sfx`, `ambient_sfx`, and `bgm` stems, ducks BGM under dialogue, mixes via FFmpeg `amix`, and normalizes to EBU R128 |
+| 7 | `sai_visual_render` | `yamanaka:sai` | `src/mcp/three_asset/threlte_video_renderer.ts`, `threlte_video_server.ts` | Drives Playwright Chromium WebGL2 stage (`__renderFrame`), validates PNG headers, and muxes MP4 via `h264_nvenc` or `libx264` |
+| 8 | `inojin_qa_review` | `yamanaka:inojin` | `video_v4/graph.ts` | Evaluates render, contact frames, and audio evidence; returns `qaPassed`, `affectedStage`, and `targetShot` |
+| 9 | `targeted_remediation` | `yamanaka` | `video_v4/routing.ts` | Increments `remediationAttempts` up to `MAX_V4_REMEDIATION_ATTEMPTS = 2` and routes strictly to the defective stage |
+| 10 | `yamanaka_delivery` | `yamanaka` | `video_v4/graph.ts` | Sets `deliveryStatus = 'delivered_pending_human_signoff'` |
+| 11 | `yamanaka_fail` | `yamanaka` | `video_v4/graph.ts` | Terminates cleanly with `failed_invalid_input`, `failed_invalid_reference`, or `failed_qa_budget_exhausted` |
+
+### Conditional Routers (`src/workflow/yamanaka/video_v4/routing.ts`)
+- `routeV4AfterIntake`: routes `errorClass === 'invalid_input'` to `yamanaka_fail`; otherwise enters `chunin_reference_search`.
+- `routeV4AfterChunin`: routes any `errorClass` to `yamanaka_fail`; otherwise fans out to `['inoichi_story_plan']` when `skipImagePrep` is `true`, or `['inoichi_story_plan', 'ino_image_prep']` in parallel.
+- `routeV4AfterCoord`: routes any `errorClass` to `yamanaka_fail`; otherwise enters `sai_audio_master`.
+- `routeV4AfterInojinReview`: routes `qaPassed === true` to `yamanaka_delivery`; if failed with `remediationAttempts < 2`, enters `targeted_remediation`; otherwise terminates at `yamanaka_fail`.
+- `routeV4AfterRemediation`: routes `audio` or `subtitle` to `sai_audio_master`, `choreography` or `story_spec` to `inoichi_story_plan`, and all other defects to `sai_visual_render`.
+
+---
+
+## 3. Studio HTTP/SSE API, Audio Mastering & Threlte Render Dataflow
+
+When triggered through Konoha's local Web UI, `yamanaka_studio_controller.ts` orchestrates prompt compilation, async rendering, Server-Sent Events (SSE) progress updates, and path-confined MP4 delivery:
+
+```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Inter, system-ui, sans-serif'}, 'flowchart': {'wrappingWidth': 360}}}%%
+flowchart LR
+    Client["Web UI / API Caller"] -->|"GET /api/v1/yamanaka/capabilities"| Caps["compute_selector +<br/>FFmpeg &amp; Chromium Probes"]
+    Client -->|"POST /api/v1/yamanaka/storyboard/generate"| Spec["compilePromptToStorySpecV4<br/>+ buildStoryboardPanels"]
+    Client -->|"POST /api/v1/yamanaka/anime/generate"| JobMgr["StudioRuntimeState<br/>Async Job Queue (cap 100)"]
+
+    JobMgr -->|"renderRunner (direct)"| Threlte["threlte_video_renderer.ts<br/>+ threlte_video_server.ts<br/>WebGL2 Canvas -> PNG -> MP4"]
+    Threlte --> Disk["~/.konoha/3d-output/anime-studio/<jobId>/<br/>job.json + episode.mp4"]
+
+    JobMgr -->|"SSE: job_started, render_progress,<br/>job_completed, job_failed"| Stream["GET /api/v1/yamanaka/anime/:jobId/stream"]
+    Disk -->|"HTTP 200 / 206 Range"| Video["GET /api/v1/yamanaka/anime/:jobId/video"]
+    Stream --> Client
+    Video --> Client
+```
+
+> [!NOTE]
+> `dispatchAnimeRender()` in `yamanaka_studio_controller.ts` invokes `state.renderRunner` (`renderEpisodeWithThrelte`) directly without calling `video_v4_audio_master.ts`; 4-stem audio mastering is wired as the LangGraph `sai_audio_master` adapter (`VideoV4Adapters.masterAudio`).
+
+### Studio HTTP Endpoints (`packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts`)
+
+| Method | Route | Purpose |
+|---|---|---|
+| `GET` | `/api/v1/yamanaka/capabilities` | Returns detected GPU/iGPU/CPU hardware, `render_configs` (`auto`, `gpu`, `igpu`, `cpu`), FFmpeg/Chromium availability, biomes, scene types, lighting presets, and VFX themes |
+| `POST` | `/api/v1/yamanaka/storyboard/generate` | Compiles a prompt into a validated `StorySpecV4` plus panel previews via `compilePromptToStorySpecV4` and `buildStoryboardPanels` |
+| `POST` | `/api/v1/yamanaka/anime/generate` | Validates options, spawns an asynchronous `renderEpisodeWithThrelte` job, and persists metadata under `~/.konoha/3d-output/anime-studio/<jobId>/` (overridable via `KONOHA_3D_OUTPUT_DIR`) |
+| `GET` | `/api/v1/yamanaka/anime/jobs` | Lists active and persisted 2D anime render jobs |
+| `GET` | `/api/v1/yamanaka/anime/:jobId/stream` | Streams live SSE events (`job_started`, `render_progress`, `job_completed`, `job_failed`); `stage_ready`, `rendering_frames`, and `mux_completed` are `phase` fields inside `render_progress` |
+| `GET` | `/api/v1/yamanaka/anime/:jobId/video` | Streams `episode.mp4` with realpath confinement and HTTP byte-range (`206 Partial Content`) support |
+
+### Rendering & Audio Invariants
+- **GPU-aware Chromium flags**: `threlte_video_renderer.ts` deliberately avoids `src/workflow/tokubetsu-scribe/chromium_utils.ts` (which passes `--disable-gpu`). It selects `GPU_CHROMIUM_ARGS`, `IGPU_CHROMIUM_ARGS`, or `SWIFTSHADER_CHROMIUM_ARGS` via `resolveStageCompute` and chooses `h264_nvenc` or `libx264`.
+- **4-stem audio mastering**: `video_v4_audio_master.ts` mixes `voices`, `combat_sfx`, `ambient_sfx`, and `bgm` with `[bgm][voices]` sidechain ducking and EBU R128 loudness normalization, falling back to synthesized stems from `arena_combat/audio.ts` when external WAVs are missing.
+- **License boundary**: `reference_contract.ts` strictly enforces editable CC0/CC-BY metadata on visual assets (`skybox`, `backdrop`, `prop`, `character`) while exempting `audio` and `voice` assets from license gating.
+- **Deterministic motion rules**: `@konoha/motion` enforces `MOTION_LIMITS.maxStaticHoldFrames = 4`, `maxCueLeadFrames = 3`, and `defaultFps = 24` with zero non-deterministic timing sources.
+
+---
+
+## 4. How to Use (Step-by-Step)
+
+### Option A: Web UI (`/yamanaka` — 2D-Only Studio)
+1. Start the local Web Console in the foreground and sign in at `http://127.0.0.1:1404`:
+   ```bash
+   konoha ui start
+   ```
+2. Open `http://127.0.0.1:1404/yamanaka`. This page is dedicated strictly to **2D Storyboard + 2D Anime** production (generative 3D lives at `/3d/maker` and `/3d/setup`).
+3. Verify detected hardware (`auto`, `gpu`, `igpu`, `cpu`), FFmpeg, and Chromium availability populated from `GET /api/v1/yamanaka/capabilities`.
+4. **Storyboard mode**: Enter a story prompt, choose `soundLanguage` (`ja` | `en` | `id`) and `translateTo` (`id` | `en` | `ja` | `none`), and generate validated `StorySpecV4` panels via `POST /api/v1/yamanaka/storyboard/generate`.
+5. **2D Anime Render mode**: Select compute mode (`auto`, `gpu`, `igpu`, or `cpu`) and even frame dimensions (`width`, `height`), then trigger `POST /api/v1/yamanaka/anime/generate`.
+6. Watch live frame/mux progress over SSE (`GET /api/v1/yamanaka/anime/:jobId/stream`) and play or download the finished MP4 from `GET /api/v1/yamanaka/anime/:jobId/video` (stored on disk at `~/.konoha/3d-output/anime-studio/<jobId>/episode.mp4` alongside `job.json`, overridable via `KONOHA_3D_OUTPUT_DIR`).
+
+### Option B: Authenticated REST & SSE API (`/api/v1/yamanaka/*`)
+Mutating `POST` requests require an authenticated Web UI session cookie plus the CSRF header `X-Konoha-Web-Token` (obtained from `GET /api/v1/csrf`).
+
+1. **Probe capabilities and compute presets**:
+   ```bash
+   curl -s -b cookies.txt http://127.0.0.1:1404/api/v1/yamanaka/capabilities
+   ```
+2. **Compile a storyboard preview**:
+   ```bash
+   curl -s -b cookies.txt -H "Content-Type: application/json" -H "X-Konoha-Web-Token: $CSRF" \
+     -d '{"prompt":"Two shinobi clash on a rain-slick rooftop at dusk","soundLanguage":"ja","translateTo":"en"}' \
+     http://127.0.0.1:1404/api/v1/yamanaka/storyboard/generate
+   ```
+3. **Start an async 2D anime render** (accepts either `prompt` or a validated `storySpec`; `storySpec.audioMixPath` is rejected over HTTP):
+   ```bash
+   curl -s -b cookies.txt -H "Content-Type: application/json" -H "X-Konoha-Web-Token: $CSRF" \
+     -d '{"prompt":"Two shinobi clash on a rain-slick rooftop at dusk","computeMode":"auto","width":1280,"height":720}' \
+     http://127.0.0.1:1404/api/v1/yamanaka/anime/generate
+   ```
+4. **Stream SSE progress & fetch the rendered MP4**:
+   ```bash
+   curl -N -b cookies.txt http://127.0.0.1:1404/api/v1/yamanaka/anime/<jobId>/stream
+   curl -b cookies.txt -o episode.mp4 http://127.0.0.1:1404/api/v1/yamanaka/anime/<jobId>/video
+   ```
+
+### Option C: MCP Tool & Programmatic Invocation Note
+- The canonical `konoha.yamanaka` MCP tool (`src/mcp_tool_manifest.json`) is scoped to generative **3D** (`source_mode`: `"text_to_3d"` | `"image_to_3d"`).
+- To invoke the 11-node 2D Video v4 LangGraph directly from TypeScript/Node code, import `buildYamanakaVideoV4Graph` from `src/workflow/yamanaka/video_v4/graph.ts` and pass `VideoV4Adapters` (`compilePrompt`, `discoverAssets`, `masterAudio`, `renderVisual`, `checkpointDir`).
+
+---
+
+## 5. Source Inventory & Verification Tests
+
+### 2D Source Modules
+- `src/workflow/yamanaka/video_v4/`: `graph.ts`, `routing.ts`, `souls.ts`, `story_schema.ts`, `prompt_to_spec.ts`, `reference_contract.ts`, `chunin_reference_search.ts`, `index.ts`
+- `src/workflow/yamanaka/video_v4_audio_master.ts`
+- `src/workflow/yamanaka/video_v3/`: `graph.ts`, `routing.ts`, `souls.ts`, `index.ts`
+- `src/workflow/yamanaka/arena_combat/`: `pipeline.ts`, `schema.ts`, `svg.ts`, `audio.ts`, `write.ts`, `index.ts`, `examples/jinwoo-vs-naruto-90s.json`
+- `src/mcp/three_asset/`: `threlte_video_renderer.ts`, `threlte_video_server.ts`, `yamanaka_asset_cache.ts`, `compute_selector.ts`
+- `packages/adapters/src/http/web/controllers/`: `yamanaka_studio_controller.ts`, `yamanaka_studio_helpers.ts`
+- `packages/motion/` (documented in [MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md))
+
+### Automated Test Suites
+- `tests/test_yamanaka_video_v4.ts` — Video v4 graph intake, prompt compilation, license gating, parallel fan-out, and selective remediation
+- `tests/test_yamanaka_video_v3.ts` — Legacy 5-role v3 StateGraph transitions and checkpoints
+- `tests/test_yamanaka_threlte_video_renderer.ts` — Compute mode config, Playwright stage harness, PNG header validation, and FFmpeg mux options
+- `tests/test_yamanaka_arena_combat.ts` — Arena combat spec validation, SVG frames, contact sheet, and 4-stem WAV synthesis
+- `tests/test_yamanaka_asset_cache_and_audio.ts` — Asset cache behavior and 4-stem FFmpeg mastering filtergraphs
+- `tests/test_motion_package.ts` — Pure `@konoha/motion` glide, cue lead, viseme, and contact-sheet invariants

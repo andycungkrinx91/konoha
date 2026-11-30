@@ -65,6 +65,15 @@ In addition to `konoha-architecture.drawio`, `konoha-infrastructure-architecture
 | 17 Yamanaka Image-to-3D Asset Pipeline | Headless Blender build queue, archetype routing, quality ladder, and IBL preview render with measured artifacts | AWS Batch, Step Functions, S3, CloudWatch | Image-to-3D Asset Pipeline |
 | 18 LangGraph.js Orchestration Runtime | Durable StateGraph execution: guarded nodes, conditional routers, retry loops, and SQLite checkpointer resumption | AWS Step Functions, EventBridge, SQS, DynamoDB | LangGraph.js Runtime |
 
+## Dedicated Yamanaka workflow diagrams
+
+Yamanaka maintains two separate single-page draw.io sources so 2D anime/motion and 3D mesh/Blender pipelines are never combined on one page:
+
+| Draw.io Source | Page | Markdown Owner | Implementation Anchors |
+|---|---|---|---|
+| `yamanaka-2d-workflow.drawio` | `Yamanaka 2D Anime Production Workflow` | `docs/YAMANAKA-2D-WORKFLOW.md` | `src/workflow/yamanaka/video_v4/`, `video_v3/`, `arena_combat/`, `video_v4_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts`, `packages/motion/` |
+| `yamanaka-3d-workflow.drawio` | `Yamanaka 3D Asset & Blender Workflow` | `docs/YAMANAKA-3D-WORKFLOW.md` | `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `model3d_refine_controller.ts` |
+
 ## Source policy
 
 - Edit the `.drawio` source directly rather than duplicating a diagram definition in Markdown.

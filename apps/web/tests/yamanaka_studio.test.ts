@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Unit & component contract tests for standalone Yamanaka Creative Studio:
- *  - Standalone sidebar navigation item ("Yamanaka") with "Beta" badge always visible
- *  - Dedicated /yamanaka thin route and 4 accessible workspace tabs (Model, Storyboard, 2D Anime, Toolchain)
- *  - Client CPU / iGPU / Discrete GPU capability classification & graceful fallback logic (happy + negative paths)
- *  - StorySpecV4 storyboard panel derivation (happy + empty/invalid input paths)
- *  - Anti-slop UI hygiene (zero em dashes in UI copy, zero raw WebGLRenderer, Svelte 5 runes only, <=700 lines)
+ * Unit & component contract tests for separated Yamanaka 2D Studio and 3D Studio:
+ *  - Sidebar navigation ("Yamanaka Studio" Beta -> "2D Studio" /yamanaka & "3D Studio" /3d/maker)
+ *  - Dedicated 2D-only /yamanaka route (Storyboard + 2D Anime tabs, zero 3D generator/setup mixing)
+ *  - Dedicated 3D-only /3d/maker & /3d/setup routes with mutual navigation and zero 2D storyboard/anime mixing
+ *  - Client CPU / iGPU / Discrete GPU capability classification & graceful fallback logic
+ *  - StorySpecV4 storyboard panel derivation & anti-slop UI hygiene (<=700 lines, Svelte 5 runes, zero em dashes)
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -62,11 +62,18 @@ assert.equal(
 // Thin route and modular components exist and obey <= 700 line ceiling + Svelte 5 runes + zero raw WebGLRenderer
 const yamanakaFiles = [
   'routes/yamanaka/+page.svelte',
+  'routes/3d/maker/+page.svelte',
+  'routes/3d/setup/+page.svelte',
   'lib/features/yamanaka/YamanakaStudio.svelte',
   'lib/features/yamanaka/StoryboardGenerator.svelte',
   'lib/features/yamanaka/AnimeGenerator.svelte',
   'lib/features/yamanaka/yamanakaClient.ts',
   'lib/features/yamanaka/yamanakaTypes.ts',
+  'lib/features/studio3d/Studio3DNav.svelte',
+  'lib/features/studio3d/Model3DDesign.svelte',
+  'lib/features/studio3d/Tools3DSetup.svelte',
+  'lib/features/studio3d/ThreeViewport.svelte',
+  'lib/features/studio3d/SynthesisModal.svelte',
   'lib/features/studio3d/renderCapabilities.ts',
   'lib/features/studio3d/AnimeCanvasFallbackStage.svelte'
 ];
@@ -88,18 +95,51 @@ for (const rel of yamanakaFiles) {
   }
 }
 
-// Route stays thin (<= 20 lines)
-const routeLines = fs.readFileSync(path.join(SRC_ROOT, 'routes/yamanaka/+page.svelte'), 'utf8').split('\n').length;
-assert.ok(routeLines <= 20, `routes/yamanaka/+page.svelte must stay thin (<=20 lines, got ${routeLines})`);
+// Routes stay thin (<= 20 lines)
+for (const routeRel of ['routes/yamanaka/+page.svelte', 'routes/3d/maker/+page.svelte', 'routes/3d/setup/+page.svelte']) {
+  const routeLines = fs.readFileSync(path.join(SRC_ROOT, routeRel), 'utf8').split('\n').length;
+  assert.ok(routeLines <= 20, `${routeRel} must stay thin (<=20 lines, got ${routeLines})`);
+}
 
-// Studio view includes Beta badge, accessible tablist, all 3 generators + toolchain, and compute selector
+// /yamanaka Studio view is strictly 2D-only: Beta badge, accessible 2D tablist, compute selector, and zero 3D studio components
 const studioSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaStudio.svelte'), 'utf8');
 assert.ok(studioSrc.includes('data-testid="yamanaka-beta-badge"'), 'Studio header must expose Beta badge');
 assert.ok(studioSrc.includes('role="tablist"') && studioSrc.includes('role="tab"') && studioSrc.includes('role="tabpanel"'), 'Studio tabs must implement ARIA tablist semantics');
-assert.ok(studioSrc.includes('2D / 3D Model Generator'), 'Studio must include 2D / 3D Model Generator tab');
+assert.ok(studioSrc.includes('Yamanaka 2D Studio'), 'Studio hero title must identify 2D Studio');
 assert.ok(studioSrc.includes('Storyboard Generator'), 'Studio must include Storyboard Generator tab');
 assert.ok(studioSrc.includes('2D Anime Generator'), 'Studio must include 2D Anime Generator tab');
 assert.ok(studioSrc.includes('Integrated GPU (iGPU)') && studioSrc.includes('CPU Software'), 'Studio must expose iGPU and CPU rendering modes');
+assert.ok(studioSrc.includes("goto('/3d/maker'") && studioSrc.includes("goto('/3d/setup'"), 'Legacy ?tab=model|setup links on /yamanaka must redirect to 3D Studio routes');
+
+for (const forbidden3dToken of ['Model3DDesign', 'Tools3DSetup', 'ThreeViewport', '2D / 3D', 'Toolchain & Hardware', "id: 'model'", "id: 'setup'"]) {
+  assert.equal(studioSrc.includes(forbidden3dToken), false, `YamanakaStudio.svelte (/yamanaka) must not embed 3D studio token: ${forbidden3dToken}`);
+}
+for (const rel2d of ['lib/features/yamanaka/StoryboardGenerator.svelte', 'lib/features/yamanaka/AnimeGenerator.svelte']) {
+  const src2d = fs.readFileSync(path.join(SRC_ROOT, rel2d), 'utf8');
+  assert.equal(src2d.includes('Model3DDesign') || src2d.includes('Tools3DSetup') || src2d.includes('ThreeViewport'), false, `${rel2d} must not import or mount 3D studio generator/setup components`);
+}
+
+// /3d/maker and /3d/setup are strictly 3D-only with bidirectional navigation and zero 2D storyboard/anime mixing
+const nav3dSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/Studio3DNav.svelte'), 'utf8');
+assert.ok(nav3dSrc.includes('href={item.href}') && nav3dSrc.includes('/3d/maker') && nav3dSrc.includes('/3d/setup'), 'Studio3DNav must link cleanly between /3d/maker and /3d/setup');
+const makerSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/Model3DDesign.svelte'), 'utf8');
+const setupSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/Tools3DSetup.svelte'), 'utf8');
+const viewportSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThreeViewport.svelte'), 'utf8');
+const modalSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/SynthesisModal.svelte'), 'utf8');
+assert.ok(makerSrc.includes('<Studio3DNav active="maker"'), '/3d/maker (Model3DDesign) must render 3D navigation to /3d/setup');
+assert.ok(setupSrc.includes('<Studio3DNav active="setup"'), '/3d/setup (Tools3DSetup) must render 3D navigation back to /3d/maker');
+
+for (const [label, src3d] of [
+  ['Model3DDesign.svelte', makerSrc],
+  ['Tools3DSetup.svelte', setupSrc],
+  ['ThreeViewport.svelte', viewportSrc],
+  ['SynthesisModal.svelte', modalSrc],
+  ['Studio3DNav.svelte', nav3dSrc]
+] as const) {
+  for (const forbidden2dToken of ['StoryboardGenerator', 'AnimeGenerator', 'AnimeEpisodeStage', 'AnimeCanvasFallbackStage', 'ThrelteNinja2DStage', '2D / 3D', 'Split 2D + 3D', '2D Anime']) {
+    assert.equal(src3d.includes(forbidden2dToken), false, `${label} (/3d/*) must not import or mount 2D storyboard/anime token: ${forbidden2dToken}`);
+  }
+}
 
 // Renderer classification across discrete GPU, integrated GPU (iGPU), software WebGL, and CPU
 assert.equal(classifyRendererString('ANGLE (NVIDIA, NVIDIA GeForce RTX 4070 Direct3D11)'), 'discrete-gpu');
@@ -188,4 +228,4 @@ assert.equal(samplePanels[1].light, 'anime-cel');
 const emptyPanels = derivePanelsFromSpec({});
 assert.deepEqual(emptyPanels, [], 'Empty spec must safely return an empty storyboard panel array');
 
-console.log('✅ yamanaka_studio: standalone nav + Beta badge, 3-tab suite + toolchain, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');
+console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, mutual 3D navigation, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');

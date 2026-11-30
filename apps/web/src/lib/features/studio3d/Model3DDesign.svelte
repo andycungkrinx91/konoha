@@ -8,6 +8,7 @@
   import RecentAssetsCard from './RecentAssetsCard.svelte';
   import RefinePanel from './RefinePanel.svelte';
   import SynthesisModal from './SynthesisModal.svelte';
+  import Studio3DNav from './Studio3DNav.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
   import type { ClientRenderMode } from './renderCapabilities.ts';
 
@@ -497,6 +498,7 @@
 </script>
 
 <div class="space-y-6 w-full">
+  <Studio3DNav active="maker" />
   {#if catalogError}
     <div role="alert" class="p-4 rounded-2xl border badge-status badge-status-danger text-xs font-semibold flex items-center justify-between gap-3">
       <span>3D catalog failed to load: {catalogError}</span>
@@ -543,7 +545,7 @@
     onGenerate={startGeneration}
   />
 
-  <!-- Interactive Threlte 2D / 3D Anime Prototype Stage (Cel-Shaded 3D + 60fps 2D Kinematics) -->
+  <!-- Interactive 3D GLTF Stage (Cel-Shaded 3D & Ink Outlines) -->
   <section
     class="glass-card-3d p-4 rounded-[6px] border space-y-3"
     style="background-color: var(--color-surface); border-color: var(--color-border); box-shadow: var(--shadow-3d);"
@@ -552,10 +554,10 @@
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div>
         <h3 class="text-sm font-black tracking-tight" style="color: var(--color-text);">
-          Yamanaka Threlte 2D / 3D Anime Stage
+          Yamanaka 3D GLTF Viewport
         </h3>
         <p class="text-[11.5px]" style="color: var(--color-text-muted);">
-          Inspect cel-shaded &amp; ink-outlined 3D GLTF geometry alongside 60fps 2D anime kinematics (Idle, Run, Jump/Fall, Dash) across all 9 ninjas.
+          Inspect cel-shaded and ink-outlined 3D GLTF geometry, PBR materials, wireframe, and 4-view turnaround angles.
         </p>
       </div>
       {#if currentAssetId && !isGenerating}
@@ -577,7 +579,6 @@
       {vertexCount}
       {isWatertight}
       turnaroundMode={turnaroundRequested}
-      initialMode="split"
       {renderProfile}
     />
   </section>
