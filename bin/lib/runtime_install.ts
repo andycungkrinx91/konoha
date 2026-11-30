@@ -17,6 +17,7 @@ const {
 } = require('./paths');
 const { fileExists, ensureDir, copyFile } = require('./prompt');
 const { info, warn, getCliVersion } = require('./format');
+const { copyBundledModelAssets } = require('./runtime_lifecycle');
 const deployUtils = require('../../src/deploy_utils');
 
 const REPO_ROOT = PROJECT_ROOT;
@@ -220,6 +221,8 @@ function copyRuntimeAssets(assetsSrc: string, copyTree: (src: string, dest: stri
       const grammarsSrc = path.join(assetsSrc, 'grammars');
       const grammarsDest = path.join(SKILLS_DB_DIR, 'assets', 'grammars');
       if (path.resolve(grammarsSrc) !== path.resolve(grammarsDest)) copyTree(grammarsSrc, grammarsDest);
+    } else if (entry.isDirectory() && entry.name === 'models') {
+      copyBundledModelAssets(path.join(assetsSrc, 'models'), path.join(SKILLS_DB_DIR, 'assets', 'models'));
     }
   }
 }

@@ -3,7 +3,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { resolveHostNodePackageOptional } from './host_module_loader.js';
+import { resolveHostNodePackageOptional, resolvePackageRoot } from './host_module_loader.js';
 
 const SEMANTIC_SEARCH_ENV = 'KONOHA_SEMANTIC_SEARCH';
 
@@ -73,6 +73,25 @@ function resolveDefaultPackageCacheDir(defaultCacheDir: string | null = null): s
 }
 
 /**
+ * Resolves the bundled local ONNX models directory shipped with Konoha.
+ * @returns {string|null}
+ */
+function resolveBundledModelsDir(): string | null {
+  const override = process.env.KONOHA_BUNDLED_MODELS_DIR;
+  if (typeof override === 'string' && override.trim()) {
+    return path.resolve(override.trim());
+  }
+  const pkgModels = path.join(resolvePackageRoot(__dirname), 'assets', 'models');
+  if (fs.existsSync(pkgModels)) return pkgModels;
+  const homeDir = process.env.HOME || process.env.USERPROFILE || os.homedir();
+  if (homeDir) {
+    const installedModels = path.join(path.resolve(homeDir), '.konoha', 'assets', 'models');
+    if (fs.existsSync(installedModels)) return installedModels;
+  }
+  return pkgModels;
+}
+
+/**
  * Returns ordered candidate cache directories to inspect for offline models.
  * @param {string|null} [defaultCacheDir=null]
  * @returns {string[]}
@@ -80,9 +99,15 @@ function resolveDefaultPackageCacheDir(defaultCacheDir: string | null = null): s
 function resolveCacheSearchDirs(defaultCacheDir: string | null = null): string[] {
   const override = resolveHfCacheOverride();
   if (override) return [override];
-  const dirs = [];
+  const bundledOverride = process.env.KONOHA_BUNDLED_MODELS_DIR;
+  const bundledDir = resolveBundledModelsDir();
+  if (typeof bundledOverride === 'string' && bundledOverride.trim()) {
+    return bundledDir ? [bundledDir] : [];
+  }
+  const dirs: string[] = [];
+  if (bundledDir) dirs.push(bundledDir);
   const pkgCache = resolveDefaultPackageCacheDir(defaultCacheDir);
-  if (pkgCache) dirs.push(pkgCache);
+  if (pkgCache && !dirs.includes(pkgCache)) dirs.push(pkgCache);
   const stdCache = resolveStandardHfHubCacheDir();
   if (stdCache && !dirs.includes(stdCache)) dirs.push(stdCache);
   return dirs;
@@ -90,33 +115,37 @@ function resolveCacheSearchDirs(defaultCacheDir: string | null = null): string[]
 
 /**
  * Applies current env cache/offline settings onto @huggingface/transformers env.
+ * Remote Hugging Face downloads are disabled so runtime uses local bundled assets only.
  * @param {object} hfEnv
  * @param {string|null} [defaultCacheDir=null]
- * @param {boolean} [defaultAllowRemote=true]
  * @returns {{ offline: boolean, cacheDir: string|null }}
  */
 function configureHfEnv(
   hfEnv: Record<string, string | boolean>,
   defaultCacheDir: string | null = null,
-  defaultAllowRemote: boolean = true
+  _defaultAllowRemote: boolean = false
 ): { offline: boolean; cacheDir: string | null | undefined } {
   const cacheOverride = resolveHfCacheOverride();
-  hfEnv.cacheDir = (cacheOverride !== null ? cacheOverride : defaultCacheDir) as string;
+  const bundledDir = resolveBundledModelsDir();
+  hfEnv.cacheDir = (cacheOverride !== null ? cacheOverride : (bundledDir || defaultCacheDir)) as string;
   hfEnv.allowLocalModels = true;
-  const offline = isHfOffline();
-  hfEnv.allowRemoteModels = offline ? false : defaultAllowRemote;
-  return { offline, cacheDir: hfEnv.cacheDir as string | null | undefined };
+  hfEnv.allowRemoteModels = false;
+  return { offline: true, cacheDir: hfEnv.cacheDir as string | null | undefined };
 }
 
 /**
- * Returns true if a model directory contains config.json or non-empty artifact subdirectories.
+ * Returns true if a model directory contains config, tokenizer, and ONNX weight artifacts.
  * @param {string} dir
  * @returns {boolean}
  */
 function dirHasModelArtifacts(dir: string): boolean {
   try {
     if (!fs.existsSync(dir)) return false;
-    return fs.existsSync(path.join(dir, 'config.json'));
+    const hasConfig = fs.existsSync(path.join(dir, 'config.json'));
+    const hasTokenizer = fs.existsSync(path.join(dir, 'tokenizer.json')) && fs.existsSync(path.join(dir, 'tokenizer_config.json'));
+    const hasOnnx = fs.existsSync(path.join(dir, 'onnx', 'model_quantized.onnx'))
+      || fs.existsSync(path.join(dir, 'onnx', 'model.onnx'));
+    return hasConfig && hasTokenizer && hasOnnx;
   } catch (_) {
     /* uncached or unreadable */
   }
@@ -209,6 +238,7 @@ export {
   resolveHfCacheOverride,
   isHfOffline,
   resolveStandardHfHubCacheDir,
+  resolveBundledModelsDir,
   resolveDefaultPackageCacheDir,
   resolveCacheSearchDirs,
   configureHfEnv,

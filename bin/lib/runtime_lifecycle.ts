@@ -473,4 +473,26 @@ function moveUnusedSkills(_skillsDirs: string[], _agents: Array<{ skills?: strin
   // from global or project-level skill directories. External skills are indexed in-place.
 }
 
-export { checkPython, checkAutoSetupNeeded, hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, syncTemplateSkills, syncTemplateSkillsOrThrow, copySkillsDirFast, ensureAutoSetup, writeAutoSetupMarkers, updateGeminiMd, moveUnusedSkills };
+function copyModelRepoFiles(repoSrc: string, repoDest: string): void {
+  const coreFiles = ['config.json', 'tokenizer.json', 'tokenizer_config.json', path.join('onnx', 'model_quantized.onnx')];
+  for (const rel of coreFiles) {
+    const srcFile = path.join(repoSrc, rel);
+    const destFile = path.join(repoDest, rel);
+    if (!fileExists(srcFile) || path.resolve(srcFile) === path.resolve(destFile)) continue;
+    ensureDir(path.dirname(destFile));
+    fs.copyFileSync(srcFile, destFile);
+  }
+}
+
+function copyBundledModelAssets(modelsSrc: string, modelsDest: string): void {
+  for (const orgEntry of fs.readdirSync(modelsSrc, { withFileTypes: true })) {
+    if (!orgEntry.isDirectory() || orgEntry.name.startsWith('.')) continue;
+    const orgSrc = path.join(modelsSrc, orgEntry.name);
+    for (const repoEntry of fs.readdirSync(orgSrc, { withFileTypes: true })) {
+      if (!repoEntry.isDirectory() || repoEntry.name.startsWith('.')) continue;
+      copyModelRepoFiles(path.join(orgSrc, repoEntry.name), path.join(modelsDest, orgEntry.name, repoEntry.name));
+    }
+  }
+}
+
+export { checkPython, checkAutoSetupNeeded, hasCompleteDatabaseSchema, detectSkillsDirs, detectCustomSkills, hasCanonicalGeninSkill, verifySkillDatabaseContract, syncTemplateSkills, syncTemplateSkillsOrThrow, copySkillsDirFast, ensureAutoSetup, writeAutoSetupMarkers, updateGeminiMd, moveUnusedSkills, copyBundledModelAssets };

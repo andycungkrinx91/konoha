@@ -29,15 +29,32 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
   const packed = JSON.parse(out.slice(jsonStart));
   const paths = packed.files.map((f) => f.path);
 
-  // npm rejects a tarball the registry cannot store: konoha-mcp@2.2.22 died with
-  // `413 Payload Too Large` because `files: ["assets/"]` packs from disk, so six
-  // alternate ONNX exports (3.2 GB) left behind by a dtype experiment rode along.
-  // They are inert regardless: resolveCacheSearchDirs() only inspects the
-  // package-local transformers cache and the hub cache, never assets/models.
-  assert.strictEqual(
-    paths.filter((p) => p.startsWith("assets/models/")).length,
-    0,
-    "tarball must not ship the ONNX weights under assets/models"
+  // Ship only the 8 required quantized ONNX files (config, tokenizer,
+  // tokenizer_config, and onnx/model_quantized.onnx for both models) so users
+  // run offline without Hugging Face downloads while keeping the tarball well
+  // below the ~200 MB npm registry 413 limit (model.onnx duplicates and
+  // model_q4/fp16/int8/uint8/bnb4/q4f16 exports stay excluded).
+  const expectedModelFiles = [
+    "assets/models/Xenova/ms-marco-MiniLM-L-6-v2/config.json",
+    "assets/models/Xenova/ms-marco-MiniLM-L-6-v2/onnx/model_quantized.onnx",
+    "assets/models/Xenova/ms-marco-MiniLM-L-6-v2/tokenizer.json",
+    "assets/models/Xenova/ms-marco-MiniLM-L-6-v2/tokenizer_config.json",
+    "assets/models/onnx-community/granite-embedding-97m-multilingual-r2-ONNX/config.json",
+    "assets/models/onnx-community/granite-embedding-97m-multilingual-r2-ONNX/onnx/model_quantized.onnx",
+    "assets/models/onnx-community/granite-embedding-97m-multilingual-r2-ONNX/tokenizer.json",
+    "assets/models/onnx-community/granite-embedding-97m-multilingual-r2-ONNX/tokenizer_config.json",
+  ];
+  const packedModels = paths.filter((p) => p.startsWith("assets/models/")).sort();
+  for (const requiredModelFile of expectedModelFiles) {
+    assert.ok(packedModels.includes(requiredModelFile), `tarball must include ${requiredModelFile}`);
+  }
+  const disallowedModels = packedModels.filter(
+    (p) => !expectedModelFiles.includes(p) && !p.endsWith("/README.md")
+  );
+  assert.deepStrictEqual(
+    disallowedModels,
+    [],
+    "tarball must not ship duplicate model.onnx, alternate ONNX exports, or HF cache/gitattributes"
   );
 
   assert.strictEqual(

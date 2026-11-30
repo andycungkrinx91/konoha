@@ -10,8 +10,8 @@ import { embedThreadCount } from './embed_threads.js';
 import {
   isSemanticSearchEnabled,
   resolveHfCacheOverride as _resolveHfCacheOverride,
-  isHfOffline as _isHfOffline,
   resolveStandardHfHubCacheDir as _resolveStandardHfHubCacheDir,
+  resolveBundledModelsDir as _resolveBundledModelsDir,
   resolveDefaultPackageCacheDir,
   resolveCacheSearchDirs,
   configureHfEnv,
@@ -92,10 +92,11 @@ export class EmbeddingRuntimeUnavailableError extends Error {
   }
 }
 
+export const getBundledModelsDir = (): string | null => _resolveBundledModelsDir();
 const _resolveDefaultPackageCacheDir = (): string | null => resolveDefaultPackageCacheDir(_defaultCacheDir ?? null);
 const _resolveCacheSearchDirs = (): string[] => resolveCacheSearchDirs(_defaultCacheDir ?? null);
 const _configureHfEnv = (hfEnv: HfEnvLike) =>
-  configureHfEnv(hfEnv as Record<string, string | boolean>, _defaultCacheDir ?? null, _defaultAllowRemote);
+  configureHfEnv(hfEnv as Record<string, string | boolean>, _defaultCacheDir ?? null, false);
 
 async function _loadTransformersModule(): Promise<{ mod: TransformersModuleLike; offline: boolean; cacheDir: string | null | undefined }> {
   if (!_tfModulePromise) {
@@ -152,28 +153,37 @@ async function _disposePipeline(resolved: ModelSession | null | undefined): Prom
 }
 
 async function _initModelPair(kind: 'embed' | 'rerank', repo: string, modelKey: string): Promise<ModelSession> {
-  const { mod, offline, cacheDir } = await _loadTransformersModule();
+  const { mod } = await _loadTransformersModule();
   const AutoTokenizer = mod.AutoTokenizer;
   const ModelClass = mod[modelKey] as { from_pretrained?: (t: string, o: Record<string, unknown>) => Promise<ModelSession['model']> } | undefined;
   if (!AutoTokenizer || !ModelClass || typeof ModelClass.from_pretrained !== 'function') {
     throw new EmbeddingRuntimeUnavailableError(`@huggingface/transformers is missing AutoTokenizer or ${modelKey}.`);
   }
-  const resolved = _resolveCachedRepoLocation(_resolveCacheSearchDirs(), repo);
-  const modelTarget = resolved ? resolved.modelRef : repo;
-  if (resolved && resolved.cacheDir && !_resolveHfCacheOverride()) mod.env.cacheDir = resolved.cacheDir;
-  const tokenizer = await AutoTokenizer.from_pretrained(modelTarget, { local_files_only: offline });
-  const model = await ModelClass.from_pretrained(modelTarget, {
+  const searchDirs = _resolveCacheSearchDirs();
+  const resolved = _resolveCachedRepoLocation(searchDirs, repo);
+  if (!resolved) {
+    const searched = searchDirs.length > 0 ? searchDirs.join(', ') : '(none)';
+    throw new EmbeddingRuntimeUnavailableError(
+      `Bundled ONNX ${kind} model '${repo}' is missing or incomplete in local assets (searched: ${searched}). `
+      + `Reinstall Konoha or run 'konoha doctor' to restore bundled models; remote Hugging Face downloads are disabled.`
+    );
+  }
+  mod.env.allowLocalModels = true;
+  mod.env.allowRemoteModels = false;
+  if (resolved.cacheDir) mod.env.cacheDir = resolved.cacheDir;
+  const tokenizer = await AutoTokenizer.from_pretrained(resolved.modelRef, { local_files_only: true });
+  const model = await ModelClass.from_pretrained(resolved.modelRef, {
     dtype: 'q8',
-    local_files_only: offline,
+    local_files_only: true,
     session_options: { intraOpNumThreads: embedThreadCount(), interOpNumThreads: 1 }
   });
   if (kind === 'embed') _embedLoaded = true;
   else _rerankLoaded = true;
   return {
-    tokenizer, model, repo, cacheDir,
-    resolvedCacheDir: resolved ? resolved.cacheDir : cacheDir,
-    cacheLayout: resolved ? resolved.layout : 'remote',
-    offline
+    tokenizer, model, repo, cacheDir: resolved.cacheDir,
+    resolvedCacheDir: resolved.cacheDir,
+    cacheLayout: resolved.layout,
+    offline: true
   };
 }
 
@@ -185,15 +195,12 @@ function _getOrInitPipeline(
   setPromise: (p: Promise<ModelSession | null> | null) => void
 ): Promise<ModelSession | null> {
   if (!isSemanticSearchEnabled()) return Promise.resolve(null);
-  const desiredCache = _resolveHfCacheOverride();
-  const desiredOffline = _isHfOffline();
+  const desiredCache = _resolveHfCacheOverride() ?? _resolveBundledModelsDir() ?? _defaultCacheDir;
 
   if (currentPromise) {
-    const effectiveCache = desiredCache !== null ? desiredCache : _defaultCacheDir;
     return currentPromise.then((existing) => {
-      const sameCache = effectiveCache === undefined || (existing && existing.cacheDir === effectiveCache);
-      const sameConfig = existing && sameCache && existing.offline === desiredOffline;
-      if (sameConfig) return existing;
+      const sameCache = desiredCache === undefined || (existing && existing.cacheDir === desiredCache);
+      if (existing && sameCache && existing.offline === true) return existing;
       setPromise(null);
       return _disposePipeline(existing).then(() => getOrReset());
     });
@@ -223,27 +230,27 @@ export function getRerankPipeline(): Promise<ModelSession | null> {
 
 export function getRuntimeStatus(): Record<string, unknown> {
   const enabled = isSemanticSearchEnabled();
-  const offline = _isHfOffline();
+  const offline = true;
   const searchDirs = _resolveCacheSearchDirs();
   const embedLocation = _resolveCachedRepoLocation(searchDirs, EMBED_MODEL_REPO);
   const rerankLocation = _resolveCachedRepoLocation(searchDirs, RERANK_MODEL_REPO);
   const cacheDir = _resolveHfCacheOverride()
     || (embedLocation && embedLocation.cacheDir)
+    || _resolveBundledModelsDir()
     || _resolveDefaultPackageCacheDir()
     || _resolveStandardHfHubCacheDir()
     || null;
   const packageAvailable = Boolean(resolveHostNodePackageOptional('@huggingface/transformers'));
   const embedCached = _embedLoaded || Boolean(embedLocation);
   const rerankCached = _rerankLoaded || Boolean(rerankLocation);
-  const offlineWithoutCache = offline && !embedCached;
-  let reason = 'ready';
+  const missingLocalEmbed = !embedCached;
+  let reason = 'ready (local bundled ONNX)';
   if (!enabled) reason = `${SEMANTIC_SEARCH_ENV}=0`;
   else if (!packageAvailable) reason = '@huggingface/transformers package unavailable';
   else if (_moduleLoadError) reason = _moduleLoadError;
-  else if (offlineWithoutCache) reason = 'offline without cached models';
-  else if (offline && !rerankCached) reason = 'offline without cached reranker';
-  else if (offline) reason = 'offline (cached)';
-  const available = enabled && packageAvailable && !_moduleLoadError && !offlineWithoutCache;
+  else if (missingLocalEmbed) reason = 'offline without local bundled ONNX models';
+  else if (!rerankCached) reason = 'offline without local bundled ONNX reranker';
+  const available = enabled && packageAvailable && !_moduleLoadError && !missingLocalEmbed;
   const semanticStatus = !enabled ? 'disabled' : (available ? 'available' : 'degraded');
   return {
     enabled, available, semanticStatus, backend: '@huggingface/transformers', offline, cacheDir,

@@ -17,7 +17,7 @@ export const {
   EmbeddingRuntimeUnavailableError, RERANK_MODEL_REPO, SEMANTIC_SEARCH_ENV,
   _EMBED_CACHE, _MAX_EMBED_CACHE, cosineSimilarity,
   embedBatch, embedText, embedThreadCount,
-  formatCodeForRerank, getEmbedPipeline, getRerankPipeline,
+  formatCodeForRerank, getBundledModelsDir, getEmbedPipeline, getRerankPipeline,
   getRuntimeStatus, hashNormalizedText, isSemanticCapable,
   isSemanticSearchEnabled, makeEmbedCacheKey, normalizeForEmbedding,
   rerank, resetPipelinesForTest

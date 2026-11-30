@@ -30,14 +30,14 @@ function testNativeHuggingFaceContract() {
     false,
     'Obsolete src/onnx_tokenizer.js must not exist'
   );
-  for (const mod of [vs, vp]) {
-    assert.strictEqual(typeof mod.getBundledModelsDir, 'undefined', 'getBundledModelsDir must be removed');
-    assert.strictEqual(typeof mod.predownloadAllModels, 'undefined', 'predownloadAllModels must be removed');
-  }
+  const bundledDir = vp.getBundledModelsDir();
+  assert.ok(typeof bundledDir === 'string' && fs.existsSync(bundledDir), 'getBundledModelsDir must point to bundled assets/models');
 
   const status = vp.getRuntimeStatus();
   assert.strictEqual(status.backend, '@huggingface/transformers');
-  console.log('✓ Native @huggingface/transformers contract and obsolete custom cache removal verified');
+  assert.strictEqual(status.offline, true, 'runtime must operate offline without Hugging Face downloads');
+  assert.strictEqual(status.available, true, 'bundled local ONNX assets must make semantic runtime available');
+  console.log('✓ Native @huggingface/transformers local bundled ONNX contract verified');
 }
 
 function testEmbedThreadCap() {
@@ -297,7 +297,33 @@ async function testHfCacheReuseAndLoudFailure() {
     );
 
     console.log('✓ HF_HOME cache reuse, offline mode, and loud EmbeddingRuntimeUnavailableError verified');
+
+    _restoreEnv(savedEnv);
+    delete process.env.HF_HOME;
+    delete process.env.HF_HUB_CACHE;
+    delete process.env.HUGGINGFACE_HUB_CACHE;
+    delete process.env.HF_HUB_OFFLINE;
+    delete process.env.KONOHA_SEMANTIC_SEARCH;
+    const missingBundledDir = path.join(tmpRoot, 'missing_bundled_models');
+    fs.mkdirSync(missingBundledDir, { recursive: true });
+    process.env.KONOHA_BUNDLED_MODELS_DIR = missingBundledDir;
+    await vs.resetPipelinesForTest();
+    vs._EMBED_CACHE.clear();
+
+    await assert.rejects(
+      () => vs.embedText('missing bundled model check'),
+      (err) => err && err.code === 'EMBEDDING_RUNTIME_UNAVAILABLE' && /missing or incomplete in local assets/i.test(err.message),
+      'Missing bundled ONNX assets must fail clearly without Hugging Face fallback'
+    );
+    await assert.rejects(
+      () => vs.rerank('query', ['candidate passage']),
+      (err) => err && err.code === 'EMBEDDING_RUNTIME_UNAVAILABLE' && /missing or incomplete in local assets/i.test(err.message),
+      'Missing bundled ONNX reranker assets must fail clearly without Hugging Face fallback'
+    );
+    delete process.env.KONOHA_BUNDLED_MODELS_DIR;
+    console.log('✓ Missing bundled ONNX assets fail clearly without remote HF fallback');
   } finally {
+    delete process.env.KONOHA_BUNDLED_MODELS_DIR;
     _restoreEnv(savedEnv);
     await vs.resetPipelinesForTest();
     fs.rmSync(tmpRoot, { recursive: true, force: true });
