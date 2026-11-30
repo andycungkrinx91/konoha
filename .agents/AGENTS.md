@@ -1,6 +1,6 @@
 # Custom Agent Rules for Konoha
 
-- **No `skilladd` Command**: Under no circumstances should `konoha skilladd` or `node bin/cli.js skilladd` be implemented, documented, or used. Only use `konoha skill add` to directly install a skill from a Git repository.
+- **No `skilladd` Command**: Under no circumstances should `konoha skilladd` or `node bin/cli.ts skilladd` (`dist/bin/cli.js skilladd`) be implemented, documented, or used. Only use `konoha skill add` to directly install a skill from a Git repository.
 - **Strict No-Push / No-Release / No-Publish Invariant (Git & npm)**: Under NO circumstances should any agent, tool, or command push a branch or tag to a remote, force-move a remote tag, run `git release`, run `npm publish`, or run `pnpm publish`, or trigger any remote publishing or release workflow. Local commits and local annotated tags are allowed; pushing them is the repository owner's call. All changes, tests, audits, and documentation must strictly remain local to this repository.
 
 ## Permanent Maintenance Rules
@@ -61,7 +61,7 @@ Required audit scope:
   - Manually read every file in scope before editing it.
   - Correct only claims that the current implementation made stale.
   - Record what was actually inspected and leave unrelated documents or assets untouched without claiming they were audited.
-  - Regenerate skill mirrors only through `node scripts/sync_skills.js` after editing the canonical `.agents/skills/` source.
+  - Regenerate skill mirrors only through `node scripts/sync_skills.ts` (`pnpm sync:skills`) after editing the canonical `src/templates/skills/` source.
 
 <!-- KONOHA-START -->
 # AGENTS.md — Multi-Agent Team Configuration

@@ -2,15 +2,15 @@
 # Global Agent Instructions
 
 ## Team Roster
-- **@sannin**: Specialist
-- **@genin**: Specialist
-- **@kage**: Specialist
-- **@chunin**: Specialist
-- **@jonin**: Specialist
-- **@anbu**: Backend, DevOps & Bug Fixing
-- **@tokubetsu-jonin**: Specialist
-- **@akatsuki**: Red-Team & Blue-Team Security
-- **@yamanaka**: Specialist
+- **@sannin**: MCP Router & Orchestrator
+- **@genin**: Codebase Exploration
+- **@kage**: Village Leader & Architect
+- **@chunin**: Research & Intel
+- **@jonin**: UI & Frontend Specialist
+- **@anbu**: Backend Specialist, Bug Fixing & DevOps
+- **@tokubetsu-jonin**: Technical Writing & Scribe
+- **@akatsuki**: Red-Team & Blue-Team Security Specialist
+- **@yamanaka**: Generative 3D & Spatial Subsystem Specialist
 
 ## Safety Guardrails
 NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (`.env*`).

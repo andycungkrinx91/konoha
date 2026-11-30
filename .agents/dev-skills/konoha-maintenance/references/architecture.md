@@ -67,16 +67,17 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.26`)
 
-1. **100% Pure TypeScript Core & CLI (`src/`, `bin/`, `dist/`):**
-   - `src/` (`444` `.ts` files, `0` `.js`) and `bin/` (`63` `.ts` files, `0` `.js`) compile cleanly into unified `dist/src/` (`442` `.js`) and `dist/bin/` (`63` `.js`) with zero legacy `.js` shims or runtime exceptions (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
+1. **100% Pure TypeScript Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `packages/`, `apps/`, `dist/`):**
+   - All authored source under `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` is pure TypeScript (`.ts`, plus `.svelte` in `apps/web/`), with zero authored legacy `.js` files; Node.js `>=24` executes scripts and tests natively via type stripping, and `pnpm build:ts` emits runtime JS into `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
    - `bin/lib/paths.ts#requireSrcModule` and `src/config_access.ts` resolve modules cleanly across `bin/`, `dist/bin/`, `src/`, `dist/src/`, and flat `~/.konoha/` mirrors.
-2. **Zero-Runtime Contracts & ADR-0001/ADR-0002 Layering:**
+2. **Workspace Packages & ADR-0001/ADR-0002 Layering:**
+   - Workspace packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, and `skills`; app composition roots under `apps/` are `cli`, `mcp-server`, and `web`.
    - `packages/contracts/` (`@konoha/contracts`) defines pure TypeScript port interfaces (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) with zero runtime imports (`tests/test_contracts_ports.ts`).
-   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`).
-   - **Backend HTTP vs Optional NestJS Daemon:** Active Web UI & API routes run through `src/web_server.ts` and modular TypeScript controllers (`src/web/controllers/*.ts`), bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`). Under `ADR-0002`, the optional OpenBot-mirrored NestJS (`apps/api`, `@Injectable()`) daemon is Phase P6 and is **not yet present** in this repository.
+   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `27` cross-domain edges, `19` workspace edges, `0` violating).
+   - **Active Backend HTTP Architecture:** Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/`, with `src/web_server.ts` as the application entry/facade and controllers under `packages/adapters/src/http/web/controllers/`, bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`).
 3. **Svelte 5 / SvelteKit 3 Frontend (`apps/web/`):**
-   - Powered by **Svelte 5** (`^5.59.1`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.0`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`^0.187.0`).
-   - Verified with `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E (`pnpm test:e2e`, excluding `yamanaka_3d_studio.spec.js`).
+   - Powered by **Svelte 5** (`^5.59.1`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.0`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`0.187.0`).
+   - Verified with `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E (`pnpm test:e2e`, excluding `yamanaka_3d_studio.spec.ts`).
    - `/api/v1/system/metrics` uses non-blocking `getGpuTelemetryAsync` (`src/gpu_telemetry.ts` + pre-warmed in `src/web_server.ts`) so `nvidia-smi` never blocks the Node event loop.
 
 ---
@@ -84,9 +85,9 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 ## 📡 Transports & Runtime Layout Rules (`~/.konoha/`)
 
 - **stdio**: Primary low-latency JSON-RPC transport (`src/file_tools_launcher.ts`, `src/file_tools_mcp.ts`) serializing only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) via `src/mcp/request_scheduler.ts`, with orphan exit via `src/mcp_orphan_guard.ts`.
-- **HTTP / SSE (`127.0.0.1:1404`)**: Web UI API server (`src/web_server.ts`), CSRF/Argon2id session security (`src/auth.ts`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
+- **HTTP / SSE (`127.0.0.1:1404`)**: Active HTTP/SSE/HITL implementation in `packages/adapters/src/http/` (`src/web_server.ts` facade), CSRF/Argon2id session security (`src/auth.ts`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
 - **HITL Web Picker (`127.0.0.1:1405`)**: Capability-signed Gate 1/2 HTML picker (`src/mcp/hitl_picker_server.ts`) hosted by the MCP process on `ui_port + 1` so it never squats `1404`.
-- **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`src/sqlite_driver.ts`, `src/db.ts`) with WAL mode, `PRAGMA user_version = 11` (`src/db_schema.ts`, **52 raw / 36 declared tables**), and separate `~/.konoha/akatsuki-lab/lab.db` (`src/workflow/akatsuki/lab_db.ts`).
+- **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`packages/kernel/src/sqlite_driver.ts`, `packages/kernel/src/db.ts`) with WAL mode, `PRAGMA user_version = 11` (`packages/kernel/src/db_schema.ts`, **53 raw / 37 declared tables**), and separate `~/.konoha/akatsuki-lab/lab.db` (`packages/domain/src/workflow/akatsuki/lab_db.ts`). Root `src/` paths are compatibility re-exports where retained.
 - **Runtime Mirror (`~/.konoha/`)**: `src/` is mirrored with nested directories (`mcp/`, `workflow/`, `web/`, `bridge/`, `code_intel/`). `bin/commands/doctor_runtime.ts` purges flattened invalid directories, and `bin/lib/upgrade_verify.ts` (`pruneStaleDistArtifacts`, `pruneRemovedMirrorFiles`) strips stale `dist/package.json`, `dist/mcp_tool_manifest.json`, and deleted mirror files.
 - **OS Service (`konoha service`)**: `bin/lib/ui_service.ts` installs/repairs `konoha-ui.service` (`systemd --user` on Linux) or `com.konoha.ui.plist` (`launchd` on macOS) running `<BIN_DIR>/cli.js ui start --port=1404 --host=127.0.0.1 --no-open`; `bin/commands/doctor_services.ts` repairs broken pre-existing units (`ui daemon` → `ui start`) without auto-installing absent units.
 
