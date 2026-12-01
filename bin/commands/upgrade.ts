@@ -437,28 +437,46 @@ function prepareUpgradeSourceRoot(globalPkgRoot: string | null): void {
   } catch { /* best-effort */ }
 }
 
+
+/**
+ * Names the failed upgrade step in the error the CLI prints, so a partial
+ * upgrade reports which stage broke instead of a generic refresh failure.
+ */
+async function withUpgradeStep<T>(step: string, fn: () => Promise<T> | T): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    const wrapped = new Error(`Upgrade step failed: ${step}: ${detail}`);
+    (wrapped as Error & { cause?: unknown }).cause = err;
+    throw wrapped;
+  }
+}
+
 async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null, migrateClientPaths = true): Promise<void> {
   if (!injectConfigs) {
     pbar.logStep('Syncing Konoha runtime and SQLite database (no client config injection; use "konoha init --client=<name>" to append client configs)');
     // No resolvable package root means there is nothing to sync; skip the step
     // rather than run the install against an empty source.
     if (globalPkgRoot) {
-      const syncResult = await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
+      const syncResult = await withUpgradeStep('runtime install', () => runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
         migrateClientPaths,
         logStep: (msg: string) => pbar.logStep(msg)
-      });
-      assertForcedRuntimeSync(syncResult);
+      }));
+      await withUpgradeStep('runtime install verification', () => assertForcedRuntimeSync(syncResult));
     }
     return;
   }
-  await cmdInit(['--yes', '--force'], {
+  await withUpgradeStep('client configuration (skill sync, command deploy)', () => cmdInit(['--yes', '--force'], {
     onProgress: (stepNum: number, stepTitle: string, stepDetail: string) => {
       const stageNum = Math.min(6, 2 + stepNum);
       pbar.update(stageNum - 1, `${C.cyan}[Stage ${stageNum}/7]${C.reset} ${stepTitle}: ${stepDetail}`);
     },
     onStepComplete: (stepTitle: string) => pbar.logStep(stepTitle)
-  });
-  if (migrateClientPaths) assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg)));
+  }));
+  if (migrateClientPaths) {
+    await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
+  }
 }
 
 async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean } = {}, isWin = process.platform === 'win32'): Promise<void> {
@@ -470,8 +488,10 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   pbar.update(2, `${C.cyan}[Stage 3/7]${C.reset} Verifying Node.js, uv, and runtime dependencies...`);
   try {
     await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths);
-    if (!globalPkgRoot && migrateClientPaths) assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg)));
-    deployOptionalRtkAndRepairShims(pbar, rtk, globalPkgRoot, { aislop, injectConfigs });
+    if (!globalPkgRoot && migrateClientPaths) {
+      await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
+    }
+    await withUpgradeStep('rtk and aislop deploy', () => deployOptionalRtkAndRepairShims(pbar, rtk, globalPkgRoot, { aislop, injectConfigs }));
     pbar.logStep(`Web UI bundle is ready; run "konoha ui start" to serve it on port ${UI_PORT}`);
 
     const installed = readInstalledVersion(globalPkgRoot);
@@ -527,7 +547,9 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
     clearUpgradePendingMarker();
   } catch (err) {
     pbar.stopPulse();
-    error(`Failed to refresh Konoha configuration: ${messageOf(err)}`);
+    const failedStep = messageOf(err);
+    error(failedStep.startsWith('Upgrade step failed:') ? failedStep : `Failed to refresh Konoha configuration: ${failedStep}`);
+    if (readUpgradePendingMarker()) error('Recovery marker retained: fix the failed step, then re-run "konoha upgrade --yes".');
     process.exit(1);
   } finally {
     delete process.env.KONOHA_UPGRADE_SOURCE_ROOT;
@@ -668,4 +690,4 @@ async function cmdUpgrade(args: string[] = []): Promise<void> {
   await runPostUpgradeInit(pbar, targetTag, choices, isWin);
 }
 
-export { cmdUpgrade, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };
+export { withUpgradeStep, cmdUpgrade, readUpgradePendingMarker, clearUpgradePendingMarker, cmdUpgradeHelp, locateGlobalPackageRoot, readInstalledVersion, executePackageInstall, parseSemver, semverCompare, fetchJsonUrl, getLatestVersion };

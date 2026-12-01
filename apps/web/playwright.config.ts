@@ -9,9 +9,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 const testCredsPath = path.resolve(repoRoot, 'tests/helpers/test_auth_seed.json');
 
+function assertInsideTemp(label: string, target: string): void {
+  const tmpRoot = fs.realpathSync(os.tmpdir());
+  const resolved = path.resolve(target);
+  const rel = path.relative(tmpRoot, resolved);
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`${label} must stay inside ${tmpRoot}, refusing ${resolved}`);
+  }
+}
+
 const isPlaywrightWorker = process.env.TEST_WORKER_INDEX !== undefined;
 const inheritedRoot = isPlaywrightWorker ? process.env.KONOHA_E2E_ISOLATED_ROOT : undefined;
 if (isPlaywrightWorker && !inheritedRoot) throw new Error('Playwright worker is missing the runner-owned E2E data root');
+if (inheritedRoot) assertInsideTemp('KONOHA_E2E_ISOLATED_ROOT', inheritedRoot);
 const ownsE2eRoot = !isPlaywrightWorker;
 const E2E_ROOT = inheritedRoot || fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-e2e-web-'));
 process.env.KONOHA_E2E_ISOLATED_ROOT = E2E_ROOT;
@@ -22,6 +32,11 @@ const E2E_AUTH_FILE = path.join(E2E_ROOT, 'auth.json');
 if (ownsE2eRoot) process.once('exit', () => fs.rmSync(E2E_ROOT, { recursive: true, force: true }));
 
 // Export isolated DB/live-agent paths so both Playwright workers and webServer never touch host ~/.konoha/.
+// Any inherited KONOHA_DB_PATH, KONOHA_LIVE_AGENTS_DIR or KONOHA_AUTH_FILE is
+// overwritten here, never reused, and the replacements must stay in temp.
+assertInsideTemp('E2E database path', E2E_DB_PATH);
+assertInsideTemp('E2E live-agents path', E2E_LIVE_AGENTS_DIR);
+assertInsideTemp('E2E auth path', E2E_AUTH_FILE);
 process.env.KONOHA_DB_PATH = E2E_DB_PATH;
 process.env.KONOHA_LIVE_AGENTS_DIR = E2E_LIVE_AGENTS_DIR;
 process.env.KONOHA_AUTH_FILE = E2E_AUTH_FILE;
