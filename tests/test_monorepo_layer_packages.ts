@@ -483,7 +483,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 240, 'Phase 6B must track 240 extracted src/ modules (241 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 238, 'Phase 6B must track 238 extracted src/ modules (239 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
@@ -659,7 +659,7 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'context_budget')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'docs_freshness')).REPO_ROOT, ROOT);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'aislop_config')).normalizeAislopClient('agy'), 'antigravity');
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'vector_chunker')).reciprocalRankFusion([['a', 'b']])[0][0], 'a');
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).vectorChunker.reciprocalRankFusion([['a', 'b']])[0][0], 'a');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'db_bridges')), kernel.dbBridges);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'webhook_manager')), kernel.webhookManager);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'persona_memory')), domain.personaMemory);
