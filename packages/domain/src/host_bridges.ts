@@ -149,7 +149,8 @@ export function loadVectorPipeline(): VectorPipelineHost {
 }
 
 export function loadVectorChunker(): VectorChunkerHost {
-  return requireHostModule<VectorChunkerHost>('vector_chunker');
+  // Kernel owns the chunker; the host src/vector_chunker.ts shim is retired.
+  return (loadKernel() as unknown as { vectorChunker: VectorChunkerHost }).vectorChunker;
 }
 
 export function loadPersonaMemory(): PersonaMemoryHost {
@@ -169,7 +170,8 @@ export function loadClientDetection(): ClientDetectionHost {
 }
 
 export function loadTaskNotificationBusOptional(): TaskNotificationBusHost | null {
-  return loadOptionalHostModule<TaskNotificationBusHost>('task_notification_bus');
+  // Kernel owns the bus; the host src/task_notification_bus.ts shim is retired.
+  return (loadKernel() as unknown as { taskNotificationBus: TaskNotificationBusHost }).taskNotificationBus;
 }
 
 export function loadWebhookManagerOptional(): WebhookManagerHost | null {

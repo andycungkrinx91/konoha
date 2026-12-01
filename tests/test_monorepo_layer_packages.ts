@@ -436,7 +436,7 @@ function checkPhysicalExtractionReexports() {
     ]),
     kernelSpec('crypto_vault', [
       'decryptSecret', 'encryptSecret', 'getKeyFilePath', 'getVaultKey',
-      'isEncrypted', 'maskSecret', 'resetVaultKeyCache'
+      'isEncrypted', 'isLegacyV1', 'maskSecret', 'resetVaultKeyCache'
     ]),
     kernelSpec('db_schema', [
       'CURRENT_SCHEMA_VERSION', 'ensureSchema', 'getCurrentUserVersion',

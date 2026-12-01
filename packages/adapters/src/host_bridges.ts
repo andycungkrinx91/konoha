@@ -47,7 +47,9 @@ export interface TaskNotificationBusHost {
 }
 
 export function loadTaskNotificationBus(): TaskNotificationBusHost {
-  return requireHostModule<TaskNotificationBusHost>('task_notification_bus');
+  // Kernel owns the bus; the host src/task_notification_bus.ts shim is retired.
+  const kernel = require('@konoha/kernel') as { taskNotificationBus: TaskNotificationBusHost };
+  return kernel.taskNotificationBus;
 }
 
 export interface ClientDetectionHost {
