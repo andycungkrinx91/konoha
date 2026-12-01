@@ -14,7 +14,10 @@ const ALGORITHM = 'aes-256-gcm';
 const IV_LENGTH = 12;
 const KEY_LENGTH = 32;
 const SALT = 'konoha-vault-salt-v1';
-const PREFIX = 'enc:v1:';
+const PREFIX_V1 = 'enc:v1:';
+const PREFIX_V2 = 'enc:v2:';
+const PREFIX = PREFIX_V2;
+const V2_INFO = 'konoha-vault-v2';
 
 let cachedKey: Buffer | null = null;
 let cachedKeyScope: string | null = null;
@@ -101,25 +104,38 @@ function resetVaultKeyCache(): void {
 }
 
 function isEncrypted(value: unknown): boolean {
-  return typeof value === 'string' && value.startsWith(PREFIX);
+  return typeof value === 'string' && (value.startsWith(PREFIX_V1) || value.startsWith(PREFIX_V2));
+}
+
+function isLegacyV1(value: unknown): boolean {
+  return typeof value === 'string' && value.startsWith(PREFIX_V1);
+}
+
+/** Per-secret key: HKDF over the vault key with the envelope's random salt. */
+function _deriveV2Key(vaultKey: Buffer, salt: Buffer): Buffer {
+  return Buffer.from(crypto.hkdfSync('sha256', vaultKey, salt, V2_INFO, KEY_LENGTH));
 }
 
 function encryptSecret(plainText: unknown): string {
   if (plainText === null || plainText === undefined || plainText === '') {
     return '';
   }
-  const str = String(plainText);
+  let str = String(plainText);
   if (isEncrypted(str)) {
-    return str;
+    if (!isLegacyV1(str)) return str;
+    // Lazy migration: a v1 secret is re-sealed as v2 the next time it is written.
+    str = decryptSecret(str);
   }
 
-  const key = getVaultKey();
+  const vaultKey = getVaultKey();
+  const salt = crypto.randomBytes(16);
+  const key = _deriveV2Key(vaultKey, salt);
   const iv = crypto.randomBytes(IV_LENGTH);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
   const ciphertext = Buffer.concat([cipher.update(str, 'utf8'), cipher.final()]);
   const tag = cipher.getAuthTag();
 
-  return `${PREFIX}${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
+  return `${PREFIX_V2}${salt.toString('hex')}:${iv.toString('hex')}:${tag.toString('hex')}:${ciphertext.toString('hex')}`;
 }
 
 function decryptSecret(cipherText: unknown): string {
@@ -132,15 +148,19 @@ function decryptSecret(cipherText: unknown): string {
   }
 
   const parts = str.split(':');
-  if (parts.length !== 5 || parts[0] !== 'enc' || parts[1] !== 'v1') {
+  const isV1 = parts.length === 5 && parts[0] === 'enc' && parts[1] === 'v1';
+  const isV2 = parts.length === 6 && parts[0] === 'enc' && parts[1] === 'v2';
+  if (!isV1 && !isV2) {
     throw new Error('Crypto vault key unavailable or corrupted: malformed encrypted payload');
   }
 
   try {
-    const key = getVaultKey();
-    const iv = Buffer.from(parts[2], 'hex');
-    const tag = Buffer.from(parts[3], 'hex');
-    const ciphertext = Buffer.from(parts[4], 'hex');
+    const vaultKey = getVaultKey();
+    const offset = isV2 ? 1 : 0;
+    const key = isV2 ? _deriveV2Key(vaultKey, Buffer.from(parts[2], 'hex')) : vaultKey;
+    const iv = Buffer.from(parts[2 + offset], 'hex');
+    const tag = Buffer.from(parts[3 + offset], 'hex');
+    const ciphertext = Buffer.from(parts[4 + offset], 'hex');
     const decipher = crypto.createDecipheriv(ALGORITHM, key, iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]);
@@ -160,6 +180,7 @@ function maskSecret(value: unknown, visibleCount = 8): string {
 
 export {
   getKeyFilePath,
+  isLegacyV1,
   encryptSecret,
   decryptSecret,
   isEncrypted,

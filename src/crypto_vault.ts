@@ -12,6 +12,7 @@ export const {
   encryptSecret,
   decryptSecret,
   isEncrypted,
+  isLegacyV1,
   maskSecret,
   getVaultKey,
   resetVaultKeyCache

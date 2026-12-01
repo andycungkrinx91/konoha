@@ -29,16 +29,32 @@ async function runTests() {
   const testPlain = '123456789:AAExampleSecretTokenForTestingOnly_999';
   const cipher1 = vault.encryptSecret(testPlain);
   assert.ok(vault.isEncrypted(cipher1), 'Ciphertext must be recognized as encrypted');
-  assert.ok(cipher1.startsWith('enc:v1:'), 'Ciphertext must start with enc:v1:');
-  
+  assert.ok(cipher1.startsWith('enc:v2:'), 'New ciphertext must use the v2 envelope');
+  assert.strictEqual(vault.isLegacyV1(cipher1), false, 'v2 payloads are not legacy');
+
   const parts = cipher1.split(':');
-  assert.strictEqual(parts.length, 5, 'Envelope format must be enc:v1:<iv>:<tag>:<ciphertext>');
-  assert.strictEqual(parts[2].length, 24, 'IV must be 12 bytes (24 hex characters)');
-  assert.strictEqual(parts[3].length, 32, 'Tag must be 16 bytes (32 hex characters)');
-  assert.ok(parts[4].length > 0, 'Ciphertext must not be empty');
+  assert.strictEqual(parts.length, 6, 'Envelope format must be enc:v2:<salt>:<iv>:<tag>:<ciphertext>');
+  assert.strictEqual(parts[2].length, 32, 'Salt must be 16 random bytes (32 hex characters)');
+  assert.strictEqual(parts[3].length, 24, 'IV must be 12 bytes (24 hex characters)');
+  assert.strictEqual(parts[4].length, 32, 'Tag must be 16 bytes (32 hex characters)');
+  assert.ok(parts[5].length > 0, 'Ciphertext must not be empty');
+
+  const secondParts = vault.encryptSecret(testPlain).split(':');
+  assert.notStrictEqual(secondParts[2], parts[2], 'Each secret must carry its own random salt');
 
   const decrypted1 = vault.decryptSecret(cipher1);
   assert.strictEqual(decrypted1, testPlain, 'Decrypted secret must match original plaintext');
+
+  // Legacy v1 payloads still decrypt, and re-encryption migrates them to v2.
+  const crypto = require('node:crypto');
+  const legacyV1Plain = 'legacy-v1-secret-value';
+  const legacyIv = crypto.randomBytes(12);
+  const legacyCipher = crypto.createCipheriv('aes-256-gcm', vault.getVaultKey(), legacyIv);
+  const legacyBody = Buffer.concat([legacyCipher.update(legacyV1Plain, 'utf8'), legacyCipher.final()]);
+  const legacyEnvelope = `enc:v1:${legacyIv.toString('hex')}:${legacyCipher.getAuthTag().toString('hex')}:${legacyBody.toString('hex')}`;
+  assert.ok(vault.isLegacyV1(legacyEnvelope), 'v1 envelope must be recognized as legacy');
+  assert.strictEqual(vault.decryptSecret(legacyEnvelope), legacyV1Plain, 'v1 payloads must still decrypt');
+  assert.ok(vault.encryptSecret(legacyEnvelope).startsWith('enc:v2:'), 're-encrypting a v1 secret must migrate it to v2');
 
   // Semantic security (different IV on each encryption)
   const cipher2 = vault.encryptSecret(testPlain);
@@ -86,9 +102,9 @@ async function runTests() {
   });
 
   const rawTgRow = db.getConnection().prepare('SELECT bot_token, webhook_secret FROM telegram_config WHERE id = 1').get();
-  assert.ok(rawTgRow.bot_token.startsWith('enc:v1:'), 'Telegram bot_token in SQLite must be encrypted at rest');
+  assert.ok(rawTgRow.bot_token.startsWith('enc:v2:'), 'Telegram bot_token in SQLite must be encrypted at rest');
   assert.ok(!rawTgRow.bot_token.includes(rawBotToken), 'Raw SQLite bot_token must NEVER contain plaintext');
-  assert.ok(rawTgRow.webhook_secret.startsWith('enc:v1:'), 'Telegram webhook_secret in SQLite must be encrypted at rest');
+  assert.ok(rawTgRow.webhook_secret.startsWith('enc:v2:'), 'Telegram webhook_secret in SQLite must be encrypted at rest');
   assert.ok(!rawTgRow.webhook_secret.includes(rawSecret), 'Raw SQLite webhook_secret must NEVER contain plaintext');
 
   const loadedTg = tgConfig.getTelegramConfig();
