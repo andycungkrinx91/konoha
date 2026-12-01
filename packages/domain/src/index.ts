@@ -467,3 +467,14 @@ export type { SoulSyncOptions, SoulSyncResult } from './soul_sync.js';
 
 // Type aliases for retired host re-export shims.
 export type { AgentDescriptor, ConflictRecord, SafeWriteOptions, SafeWriteResult, RuleSnapshot } from './agent_file_safety.js';
+export { isReadOnlyAgent } from './agent_file_safety.js';
+export { writeManagedFileSafe } from './agent_file_safety.js';
+export { snapshotNonKonohaRuleFiles } from './agent_file_safety.js';
+export { restoreNonKonohaRuleFiles } from './agent_file_safety.js';
+export { writeAgentFileSafe } from './agent_file_safety.js';
+export { isKonohaOwnedAgentFile } from './agent_file_safety.js';
+export { TOML_OWNERSHIP_MARKER } from './agent_file_safety.js';
+export { getRoleDescription } from './agent_file_safety.js';
+export { autoMigrateProjectSkills, querySkillsByKeyword } from './project_skill_indexer.js';
+export { isRouterAgent } from './agent_file_safety.js';
+export { AGENT_OWNERSHIP_MARKER } from './agent_file_safety.js';

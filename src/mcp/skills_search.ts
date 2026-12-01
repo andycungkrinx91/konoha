@@ -21,7 +21,8 @@ import {
   denyIfUnauthorized
 } from './skills_common';
 import migrate = require('../migrate');
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 type YamlUtilsMod = typeof import('@konoha/primitives');
 type VectorSearchMod = typeof import('@konoha/kernel');

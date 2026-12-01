@@ -5,7 +5,8 @@ import path = require('path');
 import os = require('os');
 import runtimeState = require('@konoha/kernel');
 import skills = require('./skills');
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 export interface FrameworkSpec {
   canonical: string;

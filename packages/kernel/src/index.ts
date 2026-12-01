@@ -560,3 +560,4 @@ export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss } from
 
 // Type aliases for retired host re-export shims.
 export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';
+export type { SqliteConnectionLike } from './db_schema_repairs.js';

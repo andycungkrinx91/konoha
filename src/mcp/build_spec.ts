@@ -5,7 +5,8 @@ import configAccess = require('@konoha/kernel');
 import skills = require('./skills');
 import * as buildSpecCommon from './build_spec_common';
 import * as framerRea from '../workflow/chunin-intel/framer_marketplace_rea';
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 export interface BuildTextOptions {
   agentName?: string | null;

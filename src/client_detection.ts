@@ -15,7 +15,8 @@ import canonicalAgents = require('@konoha/kernel');
 import db = require('./db');
 import personaMemory = require('./persona_memory');
 import runtimeState = require('@konoha/kernel');
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 type RuntimeStateMod = typeof import('@konoha/kernel');
 type PersonaMemoryMod = typeof import('./persona_memory');

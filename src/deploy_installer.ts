@@ -584,8 +584,8 @@ function vacuumActiveDatabase(target: string, result: CleanResult, silent: boole
   const activeDbPath = path.join(target, 'konoha.db');
   if (!fs.existsSync(activeDbPath)) return;
   try {
-    const Database = require('@konoha/kernel') as typeof import('@konoha/kernel');
-    const db = new Database(activeDbPath, { timeout: 5000 });
+    const KernelApi = require('@konoha/kernel') as typeof import('@konoha/kernel');
+    const db = new KernelApi.SqliteDatabase(activeDbPath, { timeout: 5000 });
     try {
       db.pragma('wal_checkpoint(TRUNCATE)');
       db.exec('VACUUM');

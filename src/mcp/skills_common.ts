@@ -9,7 +9,8 @@ import contextBudget = require('@konoha/kernel');
 import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
 import skillAuthz = require('@konoha/domain');
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
 type BridgeUtilsMod = typeof import('../bridge/utils');

@@ -2,7 +2,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
 import type WorkflowCommonMod = require('./workflow_common');
 import type WorkflowGatesMod = require('./workflow_gates');

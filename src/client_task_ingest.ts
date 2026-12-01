@@ -12,7 +12,8 @@
 
 import path = require('path');
 import dbmod = require('./db');
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 type Statement = ReturnType<Database['prepare']>;
 

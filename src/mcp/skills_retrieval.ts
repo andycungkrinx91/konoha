@@ -22,7 +22,8 @@ import {
   denyIfUnauthorized
 } from './skills_common';
 import { autoMigrateProjectSkills, querySkillsByKeyword } from './skills_search';
-import type Database = require('@konoha/kernel');
+import type KernelApi = require('@konoha/kernel');
+type Database = KernelApi.SqliteDatabase;
 
 type AgentContractMod = typeof import('../agent_contract');
 type RuntimeStateMod = typeof import('@konoha/kernel');
@@ -633,7 +634,7 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
       LIMIT 20
     `).all()).map(_toRetrievalRow);
 
-    const visibleRows = rows.filter((r) => isSkillRowVisible(r));
+    const visibleRows = rows.filter((r: any) => isSkillRowVisible(r));
     const reports: Record<string, unknown>[] = [];
 
     for (const row of visibleRows) {
