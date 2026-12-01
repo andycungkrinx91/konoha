@@ -29,12 +29,14 @@ function listSourceFiles(dir, out = []) {
 }
 
 function main() {
-  const roots = ['src', 'bin', 'tests', 'apps', 'packages', 'scripts'].map((d) => path.join(ROOT, d)).filter((d) => fs.existsSync(d));
+  // Host importers only: package sources carry their own copies and never
+  // import the host shims, so counting them hides real dead weight.
+  const roots = ['src', 'bin', 'tests', 'apps', 'scripts'].map((d) => path.join(ROOT, d)).filter((d) => fs.existsSync(d));
   const files = roots.flatMap((dir) => listSourceFiles(dir));
   const contents = files.map((file) => ({ file, text: fs.readFileSync(file, 'utf8') }));
   const rows = listShims().map((name: string) => {
     const stem = name.replace(/\.ts$/, '');
-    const patterns = [`src/${stem}'`, `src/${stem}"`, `src/${stem}.js`, `src/${stem}.ts`, `dist/src/${stem}.js`, `./${stem}'`, `./${stem}"`, `@konoha/${stem}'`];
+    const patterns = [`src/${stem}'`, `src/${stem}"`, `src/${stem}.js`, `src/${stem}.ts`, `dist/src/${stem}.js`, `./${stem}'`, `./${stem}"`, `'${stem}'`, `"${stem}"`];
     const importers = contents
       .filter(({ file }) => path.basename(file) !== name || !file.startsWith(path.join(ROOT, 'src')))
       .filter(({ text }) => patterns.some((p) => text.includes(p)))
