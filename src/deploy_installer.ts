@@ -2,14 +2,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib } from '@konoha/kernel';
-import { IS_WIN } from '@konoha/kernel';
 import {
+  loadBinLib,
+  IS_WIN,
   resolveCompatibleNode,
   resolveCompatibleNodeEnv,
   writeNodeExecPathRecord,
   writePythonCmdRecord
-} from './runtime_resolver';
+} from '@konoha/kernel';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; FILE_TOOLS_PY_DIR: string; }
 

@@ -25,9 +25,11 @@ import {
   guardrailAuditPath,
   GUARDRAIL_STATE_FILES,
   NON_ACCEPTABLE_CODES,
-  type GuardrailExceptionEntry
-} from './guardrail_exceptions';
-import { PLUGIN_MANIFEST_JSON, PLUGIN_HOOKS_JSON, PLUGIN_GUARD_BRIDGE_TS } from './guardrail_plugin_templates';
+  type GuardrailExceptionEntry,
+  PLUGIN_MANIFEST_JSON,
+  PLUGIN_HOOKS_JSON,
+  PLUGIN_GUARD_BRIDGE_TS
+} from '@konoha/kernel';
 
 export interface GuardrailPayload {
   cwd?: string;

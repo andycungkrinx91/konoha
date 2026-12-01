@@ -378,7 +378,7 @@ async function testOverridePathWithSpaces(mockScript) {
     const repo = path.join(tmpRoot, 'lsp_repo');
     fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
     fs.writeFileSync(path.join(repo, 'src', 'auth.ts'), 'export function verifyToken(t: string): boolean { return Boolean(t); }\n', 'utf8');
-    fs.writeFileSync(path.join(repo, 'src', 'api.ts'), "import { verifyToken } from './auth';\nexport function handleRequest(t: string) {\n  return verifyToken(t);\n}\n", 'utf8');
+    fs.writeFileSync(path.join(repo, 'src', 'api.ts'), "import { verifyToken } from '@konoha/kernel';\nexport function handleRequest(t: string) {\n  return verifyToken(t);\n}\n", 'utf8');
     indexRepository({ rootPath: repo, conn });
 
     const mockScript = path.join(tmpRoot, 'mock_lsp.js');

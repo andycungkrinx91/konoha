@@ -9,9 +9,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { AISLOP_PACKAGE } from './uvx_runtime';
+import { AISLOP_PACKAGE } from '@konoha/kernel';
 
-type RuntimeResolverMod = typeof import('./runtime_resolver');
+type RuntimeResolverMod = typeof import('@konoha/kernel');
 type AgentContractMod = typeof import('./agent_contract');
 
 interface CursorMcpServerEntry {
@@ -82,7 +82,7 @@ function buildKonohaFilesMcpEntry(): CursorMcpServerEntry | null {
   const target = fs.existsSync(launcherJs) ? launcherJs : mcpJs;
   let nodeCmd = process.execPath || 'node';
   try {
-    const { resolveCompatibleNode } = require('./runtime_resolver') as RuntimeResolverMod;
+    const { resolveCompatibleNode } = require('@konoha/kernel') as RuntimeResolverMod;
     nodeCmd = resolveCompatibleNode() || nodeCmd;
   } catch { /* fallback */ }
   return {

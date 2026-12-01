@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync, SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'child_process';
-import { getWorkspaceRoot } from './runtime_state';
+import { getWorkspaceRoot } from '@konoha/kernel';
 import { logToolCall } from './skills';
 // Guarded: a deployed tree without aislop_config must not take the server down.
 import { resolveClientAislopConfig, OptionalAislopConfig as AislopResolvedConfig } from '../aislop_config_optional';

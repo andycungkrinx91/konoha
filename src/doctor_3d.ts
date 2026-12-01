@@ -19,7 +19,7 @@ type BlenderInstallerModule = typeof import('./mcp/three_asset/blender_installer
   getCachedDccMcpVersion?: () => string | null;
 };
 type StorageManagerModule = typeof import('./mcp/three_asset/storage_manager');
-type GpuTelemetryModule = typeof import('./gpu_telemetry');
+type GpuTelemetryModule = typeof import('@konoha/kernel');
 
 export interface ToolchainComponentState {
   installed: boolean;
@@ -201,7 +201,7 @@ function check3DToolchain(record: DoctorRecordFn, autoRepair = false): Doctor3DS
   }
 
   try {
-    const { getGpuMetrics } = require('./gpu_telemetry') as GpuTelemetryModule;
+    const { getGpuMetrics } = require('@konoha/kernel') as GpuTelemetryModule;
     const metrics = getGpuMetrics() as { devices?: Array<{ name?: string; vendor?: string }>; compute_mode?: string };
     const gpuDevices = Array.isArray(metrics?.devices) ? metrics.devices : [];
     if (gpuDevices.length > 0) {

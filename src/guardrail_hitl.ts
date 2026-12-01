@@ -27,7 +27,7 @@ import {
   type GuardrailOptions,
   type GuardrailPayload
 } from './project_konoha_mcp_guardrail';
-import { NON_ACCEPTABLE_CODES, type GuardrailExceptionEntry } from './guardrail_exceptions';
+import { NON_ACCEPTABLE_CODES, type GuardrailExceptionEntry } from '@konoha/kernel';
 
 const DEFAULT_TTL_MINUTES = 30;
 

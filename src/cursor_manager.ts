@@ -74,7 +74,7 @@ interface BackupMgr {
   recordOwnership: (filePath: string, metadata: Record<string, unknown>, konohaHome?: unknown) => unknown;
 }
 
-const backupMgr = (): BackupMgr => require('./config_backup_manager') as BackupMgr;
+const backupMgr = (): BackupMgr => require('@konoha/kernel') as BackupMgr;
 
 /** Compiled output lives in dist/, so the bundled template must be resolved
  *  from the repo checkout (dist/../src/templates) as well as dist-local. */

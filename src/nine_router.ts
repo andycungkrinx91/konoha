@@ -6,9 +6,7 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getConfigValue } from '@konoha/kernel';
-import { isCommandAvailable } from '@konoha/kernel';
-import { probeOpenAiCompatibleEndpoint } from './provider_sources';
+import { getConfigValue, isCommandAvailable, probeOpenAiCompatibleEndpoint } from '@konoha/kernel';
 
 export const DEFAULT_9ROUTER_PORT = Number(getConfigValue('nine_router_port'));
 export const DEFAULT_9ROUTER_HOST = '127.0.0.1';

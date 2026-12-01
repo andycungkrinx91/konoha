@@ -15,12 +15,11 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { buildPiBlockerExtensionSource } from './pi_blocker_template';
 import { fileExists, readJsonSafe, ensureDirSafe } from './pi_fs_helpers';
-import { AISLOP_PACKAGE } from './uvx_runtime';
+import { AISLOP_PACKAGE, getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config_optional';
 import deployUtils = require('./deploy_utils');
 import agentContract = require('./agent_contract');
 const { buildMainAgentContract, buildManagedContract, buildSubagentContract } = agentContract;
-import { getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import { writeAgentFileSafe, AGENT_OWNERSHIP_MARKER, getRoleDescription, type AgentDescriptor } from './agent_file_safety';
 import { buildPiSubagentToolGrants } from './mcp_clients/common';
 import { buildPiWorkflowAddendum } from './pi_workflow_mandate';
@@ -40,7 +39,7 @@ export interface PiOptions {
   [key: string]: unknown;
 }
 
-type ConfigBackupMod = typeof import('./config_backup_manager');
+type ConfigBackupMod = typeof import('@konoha/kernel');
 type PlatformUtilsMod = typeof import('@konoha/kernel');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
@@ -163,7 +162,7 @@ function deployPiContract(
       return { ok: true, changed: false };
     }
     if (fileExists(destFile)) {
-      const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+      const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
       backupMgr.ensureBackupBeforeModify(destFile, { client: 'pi', scope: 'global', ...opts });
     }
     fs.writeFileSync(destFile, managed, 'utf-8');
@@ -381,7 +380,7 @@ function ensureAdapterPackage(
   if (!fileExists(settingsPath)) {
     return { ok: false, reason: 'pi-settings-missing' };
   }
-  const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+  const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
   backupMgr.ensureBackupBeforeModify(settingsPath, { client: 'pi', scope: 'global', ...opts });
 
   const settings = asObject(readJsonSafe(settingsPath));
@@ -427,7 +426,7 @@ function registerPiMcp(
       env: buildClientAislopEnv('pi', options)
     };
 
-    const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+    const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
     if (fileExists(targetMcp)) {
       backupMgr.ensureBackupBeforeModify(targetMcp, { client: 'pi', scope: 'global', ...options });
     }

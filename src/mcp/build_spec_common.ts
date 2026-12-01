@@ -3,7 +3,7 @@
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
-import runtimeState = require('./runtime_state');
+import runtimeState = require('@konoha/kernel');
 import skills = require('./skills');
 import type Database = require('../sqlite_driver');
 

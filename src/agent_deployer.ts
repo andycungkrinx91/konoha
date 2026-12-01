@@ -168,7 +168,7 @@ function injectManagedConfig(
 
   let existing = '';
   if (filePath && fs.existsSync(filePath)) {
-    const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+    const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
     backupMgr.ensureBackupBeforeModify(filePath, {
       client: (options.client as string) || 'antigravity',
       scope: (options.scope as string) || 'global',
@@ -203,7 +203,7 @@ function injectManagedConfig(
 
   if (filePath) {
     try {
-      const { recordOwnership } = require('./config_backup_manager') as ConfigBackupMod;
+      const { recordOwnership } = require('@konoha/kernel') as ConfigBackupMod;
       recordOwnership(filePath, {
         client: (options.client as string) || 'global',
         scope: (options.scope as string) || 'global',
@@ -334,7 +334,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
   const agents = loadAgents(force);
   if (agents.length === 0) return;
 
-  const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+  const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
   backupMgr.backupAllDetectedClients({
     home: effectiveHome,
     projectRoot: null,

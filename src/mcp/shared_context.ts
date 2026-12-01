@@ -15,7 +15,7 @@
 
 import path = require('path');
 import type WorkflowCommonMod = require('./workflow_common');
-import type PersonaItemsMod = require('../persona_memory_items');
+import type PersonaItemsMod = require('@konoha/domain');
 
 const SC_DOMAIN = 'shared_task';
 const SC_MEMORY_TYPE = 'finding';
@@ -115,7 +115,7 @@ function recordFinding(options: RecordFindingOptions = {}): string | null {
   const taskId = String(options.taskId || '').trim();
   if (!agent || !taskId) return null;
 
-  const personaMemory: typeof PersonaItemsMod = require('../persona_memory_items');
+  const personaMemory: typeof PersonaItemsMod = require('@konoha/domain');
   const status = String(options.status || 'completed').trim();
   const summary = _clip(options.summary, SC_SNIPPET_CHARS);
   if (!summary) return null;
@@ -165,7 +165,7 @@ function _recallFindings(
   limit = SC_MAX_ITEMS
 ): SharedMemoryRow[] {
   try {
-    const personaMemory: typeof PersonaItemsMod = require('../persona_memory_items');
+    const personaMemory: typeof PersonaItemsMod = require('@konoha/domain');
     const rows = personaMemory.queryMemories({
       agentName: agentName || 'all',
       memoryType: SC_MEMORY_TYPE,

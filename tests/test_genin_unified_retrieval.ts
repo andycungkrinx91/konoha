@@ -40,7 +40,7 @@ function setupSampleRepo(name = 'sample_app') {
     ''
   ].join('\n'), 'utf8');
   fs.writeFileSync(path.join(repo, 'src', 'router.js'), [
-    "const { verifySessionToken } = require('./auth');",
+    "const { verifySessionToken } = require('@konoha/kernel');",
     'function handleLogin(req) {',
     '  return verifySessionToken(req.token);',
     '}',

@@ -105,7 +105,7 @@ async function testSemanticCapabilityAndDegradation(conn) {
   // Force unavailable index + search + related (disabled/offline no cache) -> fresh index, FTS hits, zero throws
   const repo = setupRepo('p1_repo', {
     'src/auth.js': 'function verifyJwtSignature(token) { return Boolean(token); }\nmodule.exports = { verifyJwtSignature };\n',
-    'src/caller.js': "const { verifyJwtSignature } = require('./auth');\nfunction loginUser(t) { return verifyJwtSignature(t); }\n"
+    'src/caller.js': "const { verifyJwtSignature } = require('@konoha/kernel');\nfunction loginUser(t) { return verifyJwtSignature(t); }\n"
   });
   const uncachedHome = path.join(tmpRoot, 'uncached_hf');
   fs.mkdirSync(uncachedHome, { recursive: true });

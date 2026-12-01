@@ -432,5 +432,35 @@ export const {
   KNOWN_EMBEDDED_REFERENCE_SKILLS,
   getEmbeddedReferenceSkills,
   isEmbeddedReference,
-  pruneObsoleteStandaloneSkills
+  pruneObsoleteStandaloneSkills,
+  isCanonicalSkill
 } = canonicalSkills;
+
+// Flat re-exports for host modules migrated off src/* re-export shims.
+export { getAgentStats, computeStats, normalizeAgentName, pruneAgentStats } from './agent_stats.js';
+export { getGlobalHarnessSkillTargets, resolveCanonicalTemplatesRoot, collectCanonicalSkillFiles, syncSingleManagedResource, syncAllGlobalClientSkills } from './global_skill_sync.js';
+export { KonohaCheckpointSaver } from './langgraph_checkpointer.js';
+export { VALID_DOMAINS, VALID_VERIFICATION_STATUSES, VALID_LIFECYCLE_STATUSES, assertDurableKnowledgeSafe, formatKnowledgeRecord, remember, saveKnowledge, recall, recallAsync, listKnowledge, deleteKnowledge, correctMemory, supersedeMemory, withdrawMemory, verifyMemory, restoreMemoryFromAudit, getMemoryHistory, linkMemories, extractDeterministicRelations, traverseKnowledgeGraph, explainRelation, runMemoryMaintenance, revertMaintenanceRun } from './memory_brain.js';
+export { exportMemoryBrain, importMemoryBrain, rebuildMemoryIndex, benchmarkRetrieval } from './memory_brain_export.js';
+export { MemoryProviderAdapter, NativeSqliteMemoryProvider, GBrainMemoryAdapter, getMemoryProvider } from './memory_provider_adapter.js';
+export { seedAgents, extractTagsFromFrontmatter, extractTagsFromFilename, shieldPromptInjection, optimizeContent, printSummary, hasSkillFiles, autoDetectSkills, parseCliArgs, normalizeLegacySkillNames, verifyRequiredSkills, resolveCandidateSkillRoots, parseCyberSkillFrontmatter, isSafeExternalSkillFile, classifySkillSourceProvenance } from './migrate_helpers.js';
+export { saveMemory, memoryContentExists, appendSessionFilter, queryMemories, listMemories, deleteMemory, pruneProjectMemories, pruneMemories, countMemories, pruneSessionMemories, recordFlowSkill, getFlowSkills } from './persona_memory_items.js';
+export { UNIVERSAL_ADHD_STANDARD, UNIVERSAL_STE100_STANDARD, formatMemoriesForPrompt, formatProjectContextForPrompt, resolveSoulPath, parseSoulMarkdown, formatSoulBehavior, getSoul } from './persona_memory_soul.js';
+export { SKILL_AUTHORIZATION_DENIED, LAB_DB_ISOLATION_VIOLATION, RED_SKILLS, RED_SKILL_ROOTS, RED_MODE_AGENTS, RED_SKILL_PREFIXES, RED_SKILL_TAGS, classifySkill, authorizeSkillAccess, authorizationDeniedResult, lookupSkillTags, findUnauthorizedSkill, getMainDbPath, getLabDbDir, isLabDbPath, assertLabDbPath } from './skill_authorization.js';
+export { SCOPE, NAME_PREFIX, readSkillPackage, resolveSkillPackages, getSkillPackageDirs } from './skill_package_resolver.js';
+export { backupOnce, resolveSoulSource, syncSoulAcrossClients } from './soul_sync.js';
+
+// Type aliases for host modules migrated off src/* re-export shims.
+export type { AgentStatBucket, AgentStatsResult, PruneAgentStatsResult } from './agent_stats.js';
+export type { PruneSkillsResult } from './canonical_skills.js';
+export type { GlobalHarnessSkillTarget, CanonicalSkillFileItem, SyncGlobalSkillsOptions, SyncResourceResult, GlobalSkillSyncStats } from './global_skill_sync.js';
+export type { PutCheckpointSyncInput, PutCheckpointSyncResult, SyncCheckpointResult } from './langgraph_checkpointer.js';
+export type { RememberOptions, RecallOptions, KnowledgeRecord, SemanticRecallPayload } from './memory_brain.js';
+export type { ExportMemoryRecord, ExportRelationRecord, ImportBundle, BenchmarkCase } from './memory_brain_export.js';
+export type { GBrainAdapterOptions, MemoryProviderFactoryOptions } from './memory_provider_adapter.js';
+export type { MigrateDbStatement, MigrateDbConnection, AgentSeedRecord, ParsedMigrationCliArgs, LegacyNormalizationResult, SkillSourceProvenance } from './migrate_helpers.js';
+export type { SessionFilterOptions, PruneOptions } from './persona_memory_items.js';
+export type { SoulMemoryItem, SoulProjectProfile, SoulArchetype, SoulTenet, ParsedSoul, GetSoulOptions } from './persona_memory_soul.js';
+export type { SkillClassification, AuthorizeSkillParams, AuthorizeSkillResult, AuthorizationDeniedPayload, SkillQueryConnLike } from './skill_authorization.js';
+export type { SkillPackageInfo, SkillPackageSkipped, ReadSkillPackageResult } from './skill_package_resolver.js';
+export type { SoulSyncOptions, SoulSyncResult } from './soul_sync.js';

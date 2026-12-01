@@ -3,14 +3,14 @@
 import fs = require('fs');
 import path = require('path');
 import childProcess = require('child_process');
-import uvxRuntime = require('../uvx_runtime');
+import uvxRuntime = require('@konoha/kernel');
 import aislopConfig = require('@konoha/kernel');
 import deployUtils = require('../deploy_utils');
 import platformUtils = require('@konoha/kernel');
 import configAccess = require('@konoha/kernel');
 import agentFileSafety = require('../agent_file_safety');
 import geninGuard = require('../mcp/genin_guard');
-import configBackup = require('../config_backup_manager');
+import configBackup = require('@konoha/kernel');
 
 interface PathsBinLib {
   SERVER_PATH: string;

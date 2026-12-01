@@ -272,7 +272,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
-  const skillAuthz = require('../skill_authorization');
+  const skillAuthz = require('@konoha/domain');
   const requestedSkills = Array.isArray(skills) ? skills : (skills ? [skills] : []);
   const skillsForTarget = requestedSkills.filter(
     (s) => skillAuthz.authorizeSkillAccess({ skillName: s, agentName: targetAgent }).authorized
@@ -281,7 +281,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
 
   if (deniedSkills.length > 0) {
     return JSON.stringify(
-      require('../skill_authorization').authorizationDeniedResult(
+      require('@konoha/domain').authorizationDeniedResult(
         {
           identity: targetAgent,
           reason: `Delegation to @${targetAgent} requested red skill(s) ${deniedSkills.map((s) => `"${s}"`).join(', ')}; red skills may only be delegated to @akatsuki.`
@@ -334,7 +334,7 @@ function buildParallelSpawnDirective(input: {
   });
   if (validDispatches.length === 0) return '';
 
-  const skillAuthz = require('../skill_authorization');
+  const skillAuthz = require('@konoha/domain');
   for (const d of validDispatches) {
     const ag = String(d.agent || d.name).replace(/^mcp_/, '').replace(/_/g, '-');
     const requested = Array.isArray(d.skills) ? d.skills : (d.skills ? [d.skills] : []);

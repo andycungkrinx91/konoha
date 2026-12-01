@@ -128,7 +128,7 @@ interface BackupMgr {
 }
 
 function backupMgr(): BackupMgr {
-  return require('./config_backup_manager') as BackupMgr;
+  return require('@konoha/kernel') as BackupMgr;
 }
 
 function writeOpenCodeConfig(config: Record<string, any>, options: OpenCodeOptions = {}): void {

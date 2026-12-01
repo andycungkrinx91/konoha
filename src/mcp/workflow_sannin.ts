@@ -251,7 +251,7 @@ function _filterAuthorizedSkills(
   options: { includeBlocked?: boolean; conn?: Database | null } = {}
 ): string[] {
   if (options.includeBlocked) return routedSkills.slice();
-  const { authorizeSkillAccess, lookupSkillTags } = require('../skill_authorization') as {
+  const { authorizeSkillAccess, lookupSkillTags } = require('@konoha/domain') as {
     authorizeSkillAccess: (opts: { skillName: string; tags: string[]; agentName: string }) => { authorized: boolean };
     lookupSkillTags: (conn: Database | null | undefined, skill: string) => string[];
   };
@@ -269,7 +269,7 @@ function _collectRoutedSkills(effPrompt: string, selectedAgent: string, sharedCo
   const { autoloadSkillsFromPrompt } = require('./memory_reporting') as {
     autoloadSkillsFromPrompt: (p: string, conn: Database) => string[];
   };
-  const { authorizeSkillAccess, lookupSkillTags } = require('../skill_authorization') as {
+  const { authorizeSkillAccess, lookupSkillTags } = require('@konoha/domain') as {
     authorizeSkillAccess: (opts: { skillName: string; tags: string[]; agentName: string }) => { authorized: boolean };
     lookupSkillTags: (conn: Database, skill: string) => string[];
   };
@@ -413,7 +413,7 @@ function _handlePendingGateSannin(
 
 function _authorizeSanninRouteSkills(effPrompt: string, selectedAgent: string): { deniedEntry: { skill: string } | null; routedSkills: string[] } {
   const candidateSkills = _resolveRoutedSkills(effPrompt, selectedAgent, { includeBlocked: true });
-  const { findUnauthorizedSkill } = require('../skill_authorization') as {
+  const { findUnauthorizedSkill } = require('@konoha/domain') as {
     findUnauthorizedSkill: (skills: string[], agent: string, conn: Database | null) => { skill: string } | null;
   };
   const authorize = (conn: Database | null) => ({
@@ -432,7 +432,7 @@ function _prepareSanninDispatch(
   sessionId: string | null = null,
   options: AnyRec = {}
 ): SanninPrepareResult {
-  const { getWorkspaceRoot, getActiveClient } = require('./runtime_state') as typeof import('./runtime_state');
+  const { getWorkspaceRoot, getActiveClient } = require('@konoha/kernel') as typeof import('@konoha/kernel');
   const cd = require('./client_detection') as typeof import('./client_detection');
   const resolvedProjPath = projectPath || getWorkspaceRoot() || process.cwd();
   const resolvedSessionId = sessionId || cd.getActiveSessionId(resolvedProjPath);
@@ -481,7 +481,7 @@ function _prepareSanninDispatch(
   const selectedAgent = rawAgent.startsWith('mcp_') ? rawAgent.substring(4) : rawAgent;
   const { deniedEntry, routedSkills } = _authorizeSanninRouteSkills(effPrompt, selectedAgent);
   if (deniedEntry) {
-    const { authorizationDeniedResult } = require('../skill_authorization') as {
+    const { authorizationDeniedResult } = require('@konoha/domain') as {
       authorizationDeniedResult: (ctx: { identity: string; reason: string }, skill: string) => AnyRec;
     };
     const denial = authorizationDeniedResult(

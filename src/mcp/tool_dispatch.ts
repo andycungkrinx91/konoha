@@ -2,9 +2,8 @@
 
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { getCanonicalAgentNames, normalizeAgentName } from '@konoha/kernel';
-import { swallow } from '@konoha/kernel';
-import runtimeState = require('./runtime_state');
+import { getCanonicalAgentNames, normalizeAgentName, swallow } from '@konoha/kernel';
+import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
 import skillsMod = require('./skills');
 import antiSlop = require('./anti_slop');
@@ -87,7 +86,7 @@ function boundPersonaMemories(mems: unknown): MemRecord[] {
 }
 
 function _resolveCallAgent(toolName: string, args: AnyRec): string {
-  const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
+  const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
   const resolved = _resolveAgentIdentity(args);
   if (resolved && !liveActivity.isUnattributedAgent(resolved)) {
     return resolved;
@@ -132,7 +131,7 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
   if (toolName === 'find_skill') {
     let keyword: unknown = args.keyword || args.keywords || args.query || args.Query || '';
     if (Array.isArray(keyword)) keyword = keyword.join(' ');
-    const { authorizeSkillAccess, authorizationDeniedResult } = require('../skill_authorization');
+    const { authorizeSkillAccess, authorizationDeniedResult } = require('@konoha/domain');
     const keyDenied = authorizeSkillAccess({ skillName: String(keyword), agentName: agent });
     if (!keyDenied.authorized) {
       return JSON.stringify(authorizationDeniedResult(keyDenied, String(keyword)));
@@ -144,7 +143,7 @@ function _dispatchSkillsTool(toolName: string, args: AnyRec, agent: string): str
     return findSkill(String(keyword), limit, agent, compact, taskId, flowHash);
   }
   if (SKILL_READ_TOOLS.includes(toolName)) {
-    const authz = require('../skill_authorization');
+    const authz = require('@konoha/domain');
     for (const skillName of _skillTargetNames(toolName, args)) {
       const result = authz.authorizeSkillAccess({ skillName, agentName: agent });
       if (!result.authorized) {
@@ -565,7 +564,7 @@ function _inspectToolResultState(text: string): {
 }
 
 async function executeTool(toolName: string, args: AnyRec = {}): Promise<string> {
-  const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
+  const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
   const agent = _resolveAgentIdentity(args);
   const geninCheck = checkGeninToolAccess(toolName, args, () => agent);
   if (!geninCheck.allowed) {

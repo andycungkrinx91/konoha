@@ -215,7 +215,7 @@ function log(
   const optObj = fromOptions ? (opts as ToolLogOptions) : null;
   const client = (optObj ? optObj.client : (typeof opts === 'string' ? opts : null)) || detectActiveClient();
   const usage = optObj ? (optObj.usage ?? null) : null;
-  const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+  const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
   const agent = liveActivity.resolveAttributedAgent(optObj ? optObj.agent : null, tool, query);
   const conn = getDb();
   try {

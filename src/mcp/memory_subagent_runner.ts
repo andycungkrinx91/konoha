@@ -5,11 +5,9 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getAdvisorAgentDefinition, isResidentSupervisorAgent } from '@konoha/kernel';
-import { sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail } from '../context_budget';
+import { getAdvisorAgentDefinition, isResidentSupervisorAgent, sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail, getActiveClient, getWorkspaceRoot } from '@konoha/kernel';
 import { formatProjectContext as _formatProjectContext, loadBaseProjectContext as _loadBaseProjectContext } from './project_context_prompt';
 import { REMEDIATION_INVARIANT } from './remediation_contract';
-import { getActiveClient, getWorkspaceRoot } from './runtime_state';
 
 type AnyRec = Record<string, unknown>;
 type StrOpt = string | null | undefined;
@@ -85,7 +83,7 @@ const { authorizeSkillAccess, lookupSkillTags, findUnauthorizedSkill } = _requir
   authorizeSkillAccess: (opts: { skillName: string; tags: unknown; agentName: string }) => { authorized: boolean };
   lookupSkillTags: (conn: DbConnection, skillName: string) => unknown;
   findUnauthorizedSkill: (skills: string[], agentName: string, conn: DbConnection | null) => { denied: AnyRec } | null;
-}>(['../skill_authorization', '../../src/skill_authorization']);
+}>(['@konoha/domain', '../../src/skill_authorization']);
 
 export { _loadBaseProjectContext, buildSubagentMcpBlock };
 

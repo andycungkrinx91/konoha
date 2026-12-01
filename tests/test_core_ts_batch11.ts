@@ -34,9 +34,6 @@ async function runTests() {
   try {
     const modules = [
       'crypto_vault',
-      'db_stats',
-      'db_agents',
-      'agent_stats',
       'client_task_ingest',
       'guardrail_hitl',
       'queue/inbox',

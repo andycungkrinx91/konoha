@@ -11,13 +11,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
-import { AISLOP_PACKAGE } from './uvx_runtime';
-import { ensureClientAislopConfig, buildClientAislopEnv } from '@konoha/kernel';
+import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import agentContract = require('./agent_contract');
 const { buildManagedContract } = agentContract;
 import { KONOHA_CANONICAL_TOOLS } from './deploy_utils';
 import { writeAgentFileSafe, writeManagedFileSafe, type SafeWriteResult } from './agent_file_safety';
-import { getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import { loadAgents } from './agent_storage';
 import {
   buildOmpWorkflowAddendum,
@@ -69,7 +67,7 @@ interface OmpMcpConfigFile {
   [key: string]: unknown;
 }
 
-type ConfigBackupMod = typeof import('./config_backup_manager');
+type ConfigBackupMod = typeof import('@konoha/kernel');
 
 const {
   HOME,
@@ -202,7 +200,7 @@ function _backupAndRecordOmpOwnership(
   konohaHome: string | undefined,
   options: OmpOptions = {}
 ): void {
-  const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+  const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
   if (fileExists(configPath)) {
     backupMgr.ensureBackupBeforeModify(configPath, { client: 'omp', scope: 'global', konohaHome, ...options });
   }
@@ -264,7 +262,7 @@ function deployOmpContract(options: OmpOptions = {}): { ok: true; changed: boole
       return { ok: true, changed: false };
     }
     if (fileExists(targetFile)) {
-      const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+      const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
       backupMgr.ensureBackupBeforeModify(targetFile, { client: 'omp', scope: 'global', ...options });
     }
     fs.writeFileSync(targetFile, managed, 'utf-8');
@@ -291,7 +289,7 @@ function deployOmpRtkRule(options: OmpOptions = {}): { ok: true; targetFile: str
     const writeRes = writeManagedFileSafe(targetFile, content, {
       silent,
       onBeforeOverwrite: (p: string) => {
-        const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+        const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
         backupMgr.ensureBackupBeforeModify(p, { client: 'omp', scope: 'global', ...options });
       }
     });
@@ -331,7 +329,7 @@ function ensureOmpSetup(options: OmpOptions = {}) {
   const targetAgentDir = options.home ? path.join(options.home, '.omp', 'agent') : OMP_AGENT_DIR;
   ensureDir(targetAgentDir);
 
-  const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+  const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
   const ompRoot = options.home ? path.join(options.home, '.omp') : OMP_DIR;
   for (const sCandidate of [
     path.join(targetAgentDir, 'settings.json'),

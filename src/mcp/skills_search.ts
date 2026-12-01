@@ -24,7 +24,7 @@ import migrate = require('../migrate');
 import type Database = require('../sqlite_driver');
 
 type YamlUtilsMod = typeof import('@konoha/primitives');
-type VectorSearchMod = typeof import('../vector_search');
+type VectorSearchMod = typeof import('@konoha/kernel');
 
 export interface FindSkillOptions {
   limit?: number;
@@ -89,7 +89,7 @@ function _fetchCandidateSkillRows(conn: Database | null, normKeyword: string, li
   if (!conn) return [];
   let rows: SkillRow[] = [];
   try {
-    const vectorSearch = require('../vector_search') as VectorSearchMod;
+    const vectorSearch = require('@konoha/kernel') as VectorSearchMod;
     if (vectorSearch.isSemanticSearchEnabled()) {
       const semanticResults = vectorSearch.findSkillSemantic(conn, normKeyword, limit * 2, 25) as SkillRow[];
       if (semanticResults && semanticResults.length > 0) rows = semanticResults;

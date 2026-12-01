@@ -1,6 +1,6 @@
 'use strict';
 
-import type SoulMod = require('../persona_memory_soul');
+import type SoulMod = require('@konoha/domain');
 
 type AnyRec = Record<string, unknown>;
 
@@ -85,14 +85,14 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
-const soul: typeof SoulMod = require('../persona_memory_soul');
+const soul: typeof SoulMod = require('@konoha/domain');
 const { buildSpawnDirective, buildParallelSpawnDirective } = _requireModule<{
   buildSpawnDirective: (opts: Record<string, unknown>) => string;
   buildParallelSpawnDirective: (opts: Record<string, unknown>) => string;
 }>(['./lazy_subagent', '../../src/mcp/lazy_subagent']);
 const skillAuthorization = _requireModule<{
   authorizeSkillAccess: (opts: { skillName: string; agentName: string }) => { authorized: boolean };
-}>(['../skill_authorization', '../../src/skill_authorization']);
+}>(['@konoha/domain', '../../src/skill_authorization']);
 
 function buildWordPattern(words: readonly string[]): RegExp {
   const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));

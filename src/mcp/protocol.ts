@@ -15,7 +15,7 @@ const {
   uriToPath,
   isIdeInstallationDir,
   HOME
-} = require('./runtime_state') as typeof import('./runtime_state');
+} = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const { detectActiveClient } = require('./client_detection') as typeof import('./client_detection');
 const { autoMigrateProjectSkills } = require('./skills') as typeof import('./skills');
 interface ToolDispatchBoundary {

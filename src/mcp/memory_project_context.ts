@@ -37,7 +37,7 @@ interface SyncStatusBoundary {
 }
 const db = require('../db');
 const personaMemory = require('../persona_memory');
-const { getWorkspaceRoot } = require('./runtime_state');
+const { getWorkspaceRoot } = require('@konoha/kernel');
 const { logToolCall } = require('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, VALIDATION_EVIDENCE_PATTERN } = workflowCommon;
 const { applyAgentReportToTodos, syncTodoAndWalkthrough, formatTodoSyncBlock } = todoSync;

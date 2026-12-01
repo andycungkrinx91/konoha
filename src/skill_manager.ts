@@ -122,7 +122,7 @@ function getSkillsScanDirs(_targetCwd: string | null = null): string[] {
   // Skill packages are appended, never prepended: a client mirror already on disk
   // keeps precedence, so an install that upgrades to packages loses no skill it had.
   try {
-    const { getSkillPackageDirs } = require('./skill_package_resolver') as typeof import('./skill_package_resolver');
+    const { getSkillPackageDirs } = require('@konoha/domain') as typeof import('@konoha/domain');
     dirs.push(...getSkillPackageDirs());
   } catch (err) {
     // A deployed mirror without the resolver is a deployment fault: say so once
@@ -505,7 +505,7 @@ function autoMigrateProjectSkills(projectRoot?: string | null): { migrated: numb
   if (foundDirs.length === 0) return { migrated: 0, skills: [], dirs: [] };
 
   const migrateModule = require('./migrate') as typeof import('./migrate');
-  const { autoDetectSkills } = require('./migrate_helpers') as typeof import('./migrate_helpers');
+  const { autoDetectSkills } = require('@konoha/domain') as typeof import('@konoha/domain');
   let totalMigrated = 0;
   for (const dir of foundDirs) {
     try {

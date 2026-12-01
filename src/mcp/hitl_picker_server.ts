@@ -59,7 +59,7 @@ function ensureSessionToken(): void {
   // whose own `./web/controllers/*` imports throw; `../src/web_server` is the one
   // with the tree beside it.
   let sessionTokenMod: SessionTokenHelpers | null = null;
-  for (const candidate of ['../session_token', '../../src/session_token', '../src/session_token']) {
+  for (const candidate of ['@konoha/kernel', '../../src/session_token', '../src/session_token']) {
     try {
       sessionTokenMod = require(candidate) as SessionTokenHelpers;
       break;

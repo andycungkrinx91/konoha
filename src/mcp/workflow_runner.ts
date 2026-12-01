@@ -2,7 +2,7 @@
 
 import fs = require('node:fs');
 import path = require('node:path');
-import contextBudget = require('../context_budget');
+import contextBudget = require('@konoha/kernel');
 import workflowCommon = require('./workflow_common');
 import workflowDispatchMod = require('./workflow_dispatch');
 import workflowCompletionMod = require('./workflow_completion');
@@ -79,7 +79,7 @@ export interface WorkflowRunOptions {
 
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
 type ClientDetectionMod = typeof import('./client_detection');
-type RuntimeStateMod = typeof import('./runtime_state');
+type RuntimeStateMod = typeof import('@konoha/kernel');
 type WorkflowSanninMod = typeof import('./workflow_sannin');
 type AkatsukiWorkflowsMod = typeof import('../workflow/akatsuki/workflows');
 
@@ -497,7 +497,7 @@ function _handleGateOptions(
 
 function runMcpWorkflow(taskDir: string | null = null, options: WorkflowRunOptions = {}): string {
   const cd = require('./client_detection') as ClientDetectionMod;
-  const { getWorkspaceRoot } = require('./runtime_state') as RuntimeStateMod;
+  const { getWorkspaceRoot } = require('@konoha/kernel') as RuntimeStateMod;
   const projPath = options.project_path || getWorkspaceRoot() || process.cwd();
   const sessionId = options.session_id || cd.getActiveSessionId(projPath);
   const resolvedTaskDir = getResolvedTaskDir(taskDir, projPath, sessionId);

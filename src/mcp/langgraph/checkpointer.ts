@@ -5,4 +5,4 @@ export {
   type PutCheckpointSyncInput,
   type PutCheckpointSyncResult,
   type SyncCheckpointResult
-} from '../../langgraph_checkpointer';
+} from '@konoha/domain';

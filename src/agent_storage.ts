@@ -157,7 +157,7 @@ function _loadRawAgents(): { agents: AgentRecord[]; loadedFromDb: boolean; loade
 
   if (!loadedFromUser) {
     try {
-      const dbAgents = require('./db_agents') as DbAgentsMod;
+      const dbAgents = require('@konoha/kernel') as DbAgentsMod;
       agents = dbAgents.listAgents();
       if (agents && agents.length > 0) loadedFromDb = true;
     } catch (_) { /* best-effort */ }
@@ -179,7 +179,7 @@ function _mergeDefaults(agents: AgentRecord[], defaults: AgentRecord[], loadedFr
   if (defaults.length === 0) return agents;
   if (agents.length === 0) {
     try {
-      const dbAgents = require('./db_agents') as DbAgentsMod;
+      const dbAgents = require('@konoha/kernel') as DbAgentsMod;
       dbAgents.bulkImportAgents(defaults);
     } catch (_) { /* best-effort */ }
     return [...defaults];
@@ -196,7 +196,7 @@ function _mergeDefaults(agents: AgentRecord[], defaults: AgentRecord[], loadedFr
   if (anyAdded && loadedFromUser) {
     try {
       if (fs.existsSync(USER_AGENTS_YAML_PATH)) {
-        const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+        const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
         backupMgr.ensureBackupBeforeModify(USER_AGENTS_YAML_PATH, { client: 'antigravity', scope: 'global' });
       }
       fs.writeFileSync(USER_AGENTS_YAML_PATH, stringifyYaml(agents) + '\n', 'utf8');
@@ -408,13 +408,13 @@ function saveAgents(agents: AgentRecord[]): void {
     fs.mkdirSync(agentsDir, { recursive: true });
   }
   if (fs.existsSync(USER_AGENTS_YAML_PATH)) {
-    const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+    const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
     backupMgr.ensureBackupBeforeModify(USER_AGENTS_YAML_PATH, { client: 'antigravity', scope: 'global' });
   }
   fs.writeFileSync(USER_AGENTS_YAML_PATH, stringifyYaml(agents) + '\n');
 
   try {
-    const dbAgents = require('./db_agents') as DbAgentsMod;
+    const dbAgents = require('@konoha/kernel') as DbAgentsMod;
     dbAgents.bulkImportAgents(agents);
   } catch (_) { /* intentional best-effort fallback */ }
 

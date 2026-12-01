@@ -481,7 +481,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 232, 'Phase 6B must track 232 extracted src/ modules (233 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 191, 'Phase 6B must track 191 extracted src/ modules (192 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
@@ -652,17 +652,17 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet')).sanitizeFormula('=SUM(A1:A2)'), 'SUM(A1:A2)');
 
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'auth_rate_limit')).RATE_LIMIT_MAX_ENTRIES, kernel.authRateLimit.RATE_LIMIT_MAX_ENTRIES);
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'network_guard')).isLoopbackHost('127.0.0.1'), true);
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'context_budget')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'docs_freshness')).REPO_ROOT, ROOT);
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).isLoopbackHost('127.0.0.1'), true);
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).REPO_ROOT, ROOT);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'aislop_config')).normalizeAislopClient('agy'), 'antigravity');
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).vectorChunker.reciprocalRankFusion([['a', 'b']])[0][0], 'a');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'db_bridges')), kernel.dbBridges);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'webhook_manager')), kernel.webhookManager);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'persona_memory')), domain.personaMemory);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'canonical_skills')).isCanonicalSkill('konoha'), true);
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'langgraph_checkpointer')).KonohaCheckpointSaver, domain.langgraphCheckpointer.KonohaCheckpointSaver);
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js')).isCanonicalSkill('konoha'), true);
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js')).KonohaCheckpointSaver, domain.langgraphCheckpointer.KonohaCheckpointSaver);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'migrate')).normalizeLegacySkillNames, domain.migrate.normalizeLegacySkillNames);
 
   const { loadWorkspacePackage } = require(path.join(ROOT, 'dist', 'src', 'workspace_pkg'));

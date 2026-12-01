@@ -12,7 +12,7 @@ import * as path from 'node:path';
 
 type AnyRec = Record<string, unknown>;
 
-const runtimeState = require('./runtime_state') as typeof import('./runtime_state');
+const runtimeState = require('@konoha/kernel') as typeof import('@konoha/kernel');
 const { logToolCall } = require('./skills') as typeof import('./skills');
 const { getResolvedTaskDir, runSanninAsync } = require('./workflow') as typeof import('./workflow');
 

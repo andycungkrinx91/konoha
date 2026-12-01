@@ -18,4 +18,4 @@ export {
   GEMINI_DIR,
   CURSOR_DIR,
   CLAUDE_DIR
-} from '../runtime_state';
+} from '@konoha/kernel';

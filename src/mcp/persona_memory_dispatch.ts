@@ -5,7 +5,7 @@
  */
 
 import personaMemory = require('../persona_memory');
-import runtimeState = require('./runtime_state');
+import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
 
 interface PersonaDispatchArgs {

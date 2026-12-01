@@ -189,7 +189,7 @@ function deleteAgent(name: string): boolean {
   }
 
   try {
-    const dbAgents = require('./db_agents') as { deleteAgent: (n: string) => void };
+    const dbAgents = require('@konoha/kernel') as { deleteAgent: (n: string) => void };
     dbAgents.deleteAgent(searchName);
     dbAgents.deleteAgent(name);
   } catch (err) {

@@ -1,7 +1,7 @@
 'use strict';
 
 import personaMemory = require('../persona_memory');
-import runtimeState = require('./runtime_state');
+import runtimeState = require('@konoha/kernel');
 import type ClientDetectionMod = require('./client_detection');
 
 const RECALL_NOISE_TYPES: readonly string[] = ['flow_skill', 'checkpoint', 'lg_checkpoint', 'lg_write', 'workflow_progress'];

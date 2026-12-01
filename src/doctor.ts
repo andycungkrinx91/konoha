@@ -215,7 +215,7 @@ function repairKageAntislopSkill(record: RecordFn): boolean {
       if (!Array.isArray(kage.skills)) kage.skills = [];
       if (!kage.skills.includes('antislop')) kage.skills.push('antislop');
       agentMgr.saveAgents(agents);
-      const dbAgents = require('./db_agents') as { bulkImportAgents: (agents: AgentLike[], dbPath: string) => void };
+      const dbAgents = require('@konoha/kernel') as { bulkImportAgents: (agents: AgentLike[], dbPath: string) => void };
       dbAgents.bulkImportAgents(agents, DB_PATH);
       record('Anti-Slop Gate (Kage)', 'REPAIRED', 'Restored and registered anti-slop skill for Kage reviewer');
       return true;

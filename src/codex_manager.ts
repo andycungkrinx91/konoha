@@ -3,9 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { AISLOP_PACKAGE } from './uvx_runtime';
-import { ensureClientAislopConfig, buildClientAislopEnv } from '@konoha/kernel';
-import { getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
+import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
@@ -65,7 +63,7 @@ type AgentManagerMod = {
   generateAgentsMd: (agents: CodexAgentInput[], client: string) => string;
 };
 
-type ConfigBackupMod = typeof import('./config_backup_manager');
+type ConfigBackupMod = typeof import('@konoha/kernel');
 type DeployUtilsMod = typeof import('./deploy_utils');
 
 const { HOME, CODEX_DIR, CODEX_CONFIG, CODEX_AGENTS_MD, CODEX_RULES_DIR, CODEX_RTK_RULE, FILE_TOOLS_MCP_PATH, SKILLS_DB_DIR, SERVER_PATH } = configAccess.loadBinLib<CodexPathsLib>('paths');
@@ -161,7 +159,7 @@ function _copyBakSafe(configPath: string, bakPath: string): void {
 function writeCodexConfig(content: string, options: CodexOptions = {}): void {
   const configPath = getCodexConfigPath(options);
   ensureDir(path.dirname(configPath));
-  const backupMgr = require('./config_backup_manager') as ConfigBackupMod;
+  const backupMgr = require('@konoha/kernel') as ConfigBackupMod;
   if (fileExists(configPath)) {
     backupMgr.ensureBackupBeforeModify(configPath, { client: 'codex', scope: 'global', ...options });
     _copyBakSafe(configPath, `${configPath}.bak`);

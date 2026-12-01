@@ -8,15 +8,13 @@ import { extractModifiedFiles, formatTaskSummary } from './workflow_completion_h
 import todoSync = require('./todo_walkthrough_sync');
 const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
-import { slicePreservingHeadMiddleTail } from '../context_budget';
+import { slicePreservingHeadMiddleTail, getConfigValue, swallow } from '@konoha/kernel';
 import contextCompaction = require('../context_compaction');
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
 import {
   PLAN_ARTIFACT_NAME, resolveGate1Plan, buildPlanSections, taskSummaryLine as _taskSummaryLine,
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
-import { getConfigValue } from '@konoha/kernel';
-import { swallow } from '@konoha/kernel';
 
 const UI_PORT = getConfigValue('ui_port');
 
@@ -251,7 +249,7 @@ function _resolvePickerClient(options: { client?: string } = {}, status?: GateSt
   const optClient = _validClientName(options.client);
   if (optClient) return optClient;
   try {
-    const { getActiveClient } = require('./runtime_state') as typeof import('./runtime_state');
+    const { getActiveClient } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const active = _validClientName(typeof getActiveClient === 'function' ? getActiveClient() : null);
     if (active) return active;
   } catch (_) { /* detection is best-effort; the binding falls back to chat_choice */ }

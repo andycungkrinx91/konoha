@@ -6,11 +6,10 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadBinLib } from '@konoha/kernel';
-import { fileExists, ensureDir } from '@konoha/kernel';
-import { pruneObsoleteStandaloneSkills } from '@konoha/domain';
-import { backupOnce, resolveSoulSource, syncSoulAcrossClients } from './soul_sync';
 import {
+  loadBinLib,
+  fileExists,
+  ensureDir,
   parseNodeVersion,
   isNodeVersionCompatible,
   checkNodeCandidate,
@@ -18,7 +17,8 @@ import {
   resolveCompatibleNodeEnv,
   writeNodeExecPathRecord,
   writePythonCmdRecord
-} from './runtime_resolver';
+} from '@konoha/kernel';
+import { pruneObsoleteStandaloneSkills, backupOnce, resolveSoulSource, syncSoulAcrossClients } from '@konoha/domain';
 import {
   KONOHA_CANONICAL_TOOLS,
   buildKonohaFilesMcpEntry,

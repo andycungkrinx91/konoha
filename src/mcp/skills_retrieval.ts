@@ -25,7 +25,7 @@ import { autoMigrateProjectSkills, querySkillsByKeyword } from './skills_search'
 import type Database = require('../sqlite_driver');
 
 type AgentContractMod = typeof import('../agent_contract');
-type RuntimeStateMod = typeof import('./runtime_state');
+type RuntimeStateMod = typeof import('@konoha/kernel');
 type ClientDetectionMod = typeof import('./client_detection');
 type PersonaMemoryMod = typeof import('../persona_memory');
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
@@ -181,7 +181,7 @@ function resolveContractRow(normName: string): RetrievalRow | null {
   if (normName !== 'konoha/contract' && normName !== 'contract') return null;
   try {
     const { getClientContract } = require('../agent_contract') as AgentContractMod;
-    const { getActiveClient } = require('./runtime_state') as RuntimeStateMod;
+    const { getActiveClient } = require('@konoha/kernel') as RuntimeStateMod;
     const { detectActiveClient } = require('./client_detection') as ClientDetectionMod;
     const cl = getActiveClient() || detectActiveClient() || 'generic';
     const contractContent = getClientContract(cl);

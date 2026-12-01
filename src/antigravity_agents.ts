@@ -8,7 +8,7 @@ import agentFileSafety = require('./agent_file_safety');
 import agentContract = require('./agent_contract');
 import { AntigravityAgentDef } from './antigravity_agent_types';
 
-type BackupMgrMod = typeof import('./config_backup_manager');
+type BackupMgrMod = typeof import('@konoha/kernel');
 
 const HOME = os.homedir();
 const ANTIGRAVITY_CONFIG_GLOBAL = path.join(HOME, '.gemini', 'config');
@@ -141,7 +141,7 @@ function _writeSingleAgentJson(resolvedBaseDir: string, agent: AntigravityAgentD
   if (!agentDir.startsWith(resolvedBaseDir + path.sep)) return 0;
   const agentPath = path.join(agentDir, 'agent.json');
   try {
-    const backupMgr = require('./config_backup_manager') as BackupMgrMod;
+    const backupMgr = require('@konoha/kernel') as BackupMgrMod;
     fs.mkdirSync(agentDir, { recursive: true });
     const payload = JSON.stringify(buildAgentJson(agent), null, 2) + '\n';
     const existing = fs.existsSync(agentPath) ? fs.readFileSync(agentPath, 'utf8') : null;

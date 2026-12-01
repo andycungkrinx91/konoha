@@ -14,10 +14,10 @@ import crypto = require('crypto');
 import canonicalAgents = require('@konoha/kernel');
 import db = require('./db');
 import personaMemory = require('./persona_memory');
-import runtimeState = require('./runtime_state');
+import runtimeState = require('@konoha/kernel');
 import type Database = require('./sqlite_driver');
 
-type RuntimeStateMod = typeof import('./runtime_state');
+type RuntimeStateMod = typeof import('@konoha/kernel');
 type PersonaMemoryMod = typeof import('./persona_memory');
 
 const ANTIGRAVITY_CLI = path.join(runtimeState.GEMINI_DIR, 'antigravity-cli');
@@ -395,7 +395,7 @@ function _detectFromConvDirsProfile(convId: string): string | null {
 
 function detectActiveAgent(): string | null {
   try {
-    const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
+    const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const { isCanonicalAgent, normalizeAgentName } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const envAgentRaw = process.env.KONOHA_AGENT || process.env.OPENBOT_AGENT_NAME || '';
     if (envAgentRaw && !liveActivity.isUnattributedAgent(envAgentRaw)) {
@@ -472,7 +472,7 @@ function _sessionIdFromEnv(curClient: string): string {
 
 function getActiveSessionId(workspaceRoot: string | null = null, client: string | null = null): string {
   try {
-    const runtimeState = require('./runtime_state') as RuntimeStateMod;
+    const runtimeState = require('@konoha/kernel') as RuntimeStateMod;
     if (runtimeState.getActiveSessionId) {
       const explicit = runtimeState.getActiveSessionId();
       if (explicit) return explicit;

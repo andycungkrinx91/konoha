@@ -5,10 +5,10 @@ import path = require('path');
 import os = require('os');
 import crypto = require('crypto');
 import db = require('../db');
-import contextBudget = require('../context_budget');
-import runtimeState = require('./runtime_state');
+import contextBudget = require('@konoha/kernel');
+import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
-import skillAuthz = require('../skill_authorization');
+import skillAuthz = require('@konoha/domain');
 import type Database = require('../sqlite_driver');
 
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
@@ -657,7 +657,7 @@ export function logToolCall(
       safeQuery = redactSecrets(safeQuery);
     } catch (_) { /* fallback */ }
 
-    const liveActivity = require('../live_activity_state') as typeof import('../live_activity_state');
+    const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
     let candidateAgent = agentName;
     if (!candidateAgent || liveActivity.isUnattributedAgent(candidateAgent)) {
       const clientDetection = require('./client_detection') as { detectActiveAgent?: () => string | null };

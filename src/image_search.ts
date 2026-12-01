@@ -11,8 +11,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import urlCanonical = require('@konoha/primitives');
-import { KONOHA_DIR } from './runtime_state';
-import { getConfigValue } from '@konoha/kernel';
+import { KONOHA_DIR, getConfigValue } from '@konoha/kernel';
 
 type ImageResult = {
   title: string;

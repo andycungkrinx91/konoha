@@ -151,9 +151,9 @@ function stripEmbedding(row: ChuninKnowledgeRow): Omit<ChuninKnowledgeRow, 'embe
 
 async function rerankIfPossible(query: string, rows: ChuninKnowledgeRow[]): Promise<ChuninKnowledgeRow[]> {
   if (rows.length <= 1) return rows;
-  let rerank: typeof import('../vector_pipeline').rerank;
+  let rerank: typeof import('@konoha/kernel').rerank;
   try {
-    ({ rerank } = require('../vector_pipeline') as typeof import('../vector_pipeline'));
+    ({ rerank } = require('@konoha/kernel') as typeof import('@konoha/kernel'));
   } catch (_) {
     return rows;
   }
@@ -263,9 +263,9 @@ function loadExistingKeys(
 }
 
 async function embedSurvivors(texts: string[], { batchSize }: { batchSize?: number } = {}): Promise<Float32Array[] | null> {
-  let pipeline: typeof import('../vector_pipeline');
+  let pipeline: typeof import('@konoha/kernel');
   try {
-    pipeline = require('../vector_pipeline') as typeof import('../vector_pipeline');
+    pipeline = require('@konoha/kernel') as typeof import('@konoha/kernel');
   } catch (_) {
     return null;
   }
