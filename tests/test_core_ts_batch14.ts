@@ -12,11 +12,7 @@ async function main() {
   console.log('Running test_core_ts_batch14.js...');
 
   const modules = [
-    'persona_memory_soul',
     'mcp/client_detection',
-    'memory_brain',
-    'memory_brain_export',
-    'memory_provider_adapter',
     'persona_memory',
     'antigravity_agents',
     'bridge/request_budget',

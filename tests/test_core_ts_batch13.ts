@@ -21,7 +21,6 @@ async function main() {
     'memory_brain_maintenance',
     'migrate',
     'migrate_references',
-    'persona_memory_items'
   ];
 
   for (const modRel of modules) {

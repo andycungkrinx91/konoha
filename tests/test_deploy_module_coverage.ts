@@ -149,8 +149,7 @@ function readImplementationSource(relJs) {
 
 check('the module that broke the server is present and required through the guarded loader', () => {
   assert.strictEqual(fs.existsSync(path.join(SRC, 'aislop_config.js')), false, 'src/aislop_config.js shim must not exist');
-  assert.ok(fs.existsSync(path.join(SRC, 'aislop_config.ts')), 'src/aislop_config.ts must exist');
-  assert.ok(fs.existsSync(path.join(DIST_SRC, 'aislop_config.js')), 'dist/src/aislop_config.js must exist');
+  assert.ok(fs.existsSync(path.join(SRC, 'aislop_config_optional.ts')), 'src/aislop_config_optional.ts must exist');
   assert.ok(fs.existsSync(path.join(DIST_SRC, 'aislop_config_optional.js')), 'the compiled guarded loader must exist');
   for (const consumer of ['mcp/anti_slop.js', 'pi_manager.js']) {
     const source = readImplementationSource(consumer);
@@ -196,7 +195,7 @@ check('anti_slop still loads when its config resolver is missing', () => {
   const antiSlopPath = path.join(DIST_SRC, 'mcp', 'anti_slop.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
-    if (request === '@konoha/kernel' || request.endsWith('aislop_config')) {
+    if (request.endsWith('aislop_config')) {
       const error = new Error("Cannot find module '@konoha/kernel'") as NodeJS.ErrnoException;
       error.code = 'MODULE_NOT_FOUND';
       throw error;

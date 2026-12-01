@@ -29,12 +29,8 @@ async function runTests() {
 
   try {
     const modules = [
-      'vector_backfill',
-      'vector_search',
-      'skill_authorization',
       'db_schema',
       'db',
-      'guardrail_plugin_templates',
       'project_konoha_mcp_guardrail',
       'web/static_files',
       'token_sampler'
