@@ -5,10 +5,10 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
-const { fileExists, ensureDir, checkPortActive: defaultCheckPortActive } = require('../../src/platform_utils');
+const { fileExists, ensureDir, checkPortActive: defaultCheckPortActive } = require('@konoha/kernel');
 const { C, header, log, info, success, warn, error } = require('./format');
 const { UI_PORT, BIN_DIR, DIST_BIN_DIR } = require('./paths');
-const { swallow } = require('../../src/swallowed_error');
+const { swallow } = require('@konoha/kernel');
 
 function getCliEntryPath(): string {
   const distCli = DIST_BIN_DIR ? path.join(DIST_BIN_DIR, 'cli.js') : '';

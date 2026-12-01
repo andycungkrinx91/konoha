@@ -4,7 +4,7 @@ import type { DoctorContext } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists, ensureDir } = require('../../src/platform_utils');
+const { fileExists, ensureDir } = require('@konoha/kernel');
 const { copyFile } = require('../lib/prompt');
 const {
   SRC_DIR,

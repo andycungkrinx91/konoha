@@ -4,7 +4,7 @@ import { messageOf } from './cli_types.js';
 const fs = require('fs');
 const path = require('path');
 const { spawn, execSync } = require('child_process');
-const { fileExists, checkPortActive } = require('../../src/platform_utils');
+const { fileExists, checkPortActive } = require('@konoha/kernel');
 const { SKILLS_DB_DIR, UI_PORT } = require('./paths');
 const deployUtils = require('../../src/deploy_utils');
 const { C, header, log, info, success, warn, error, drawLogo } = require('./format');

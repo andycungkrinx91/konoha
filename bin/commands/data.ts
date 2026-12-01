@@ -396,7 +396,7 @@ function _safeExportQuery<T>(fn: () => T, fallback: T, site: string): { value: T
   try {
     return { value: fn(), error: null };
   } catch (err) {
-    require('../../src/swallowed_error').swallow(err, `data:export:${site}`);
+    require('@konoha/kernel').swallow(err, `data:export:${site}`);
     return { value: fallback, error: messageOf(err) };
   }
 }
@@ -407,7 +407,7 @@ function buildExportMarkdown(conn: ConnLike) {
   const defaultStats = { count: 0, bytes_saved: 0, tokens_saved: 0 };
   const telemetryQ = _safeExportQuery(() => (conn.prepare("SELECT COUNT(*) as count, COALESCE(SUM(bytes_saved), 0) as bytes_saved, COALESCE(SUM(tokens_saved), 0) as tokens_saved FROM tool_calls").get() || defaultStats) as typeof defaultStats, defaultStats, 'tool_calls');
   const agentsQ = _safeExportQuery(() => conn.prepare("SELECT name, icon, model_tier, description FROM agents").all(), [] as Array<Record<string, unknown>>, 'agents');
-  const brainQ = _safeExportQuery(() => (require('../../src/memory_brain_export') as { exportMemoryBrain: (o: Record<string, unknown>) => string }).exportMemoryBrain({ format: 'markdown', includeInactive: true, dbPath: DB_PATH }), '', 'memory_brain');
+  const brainQ = _safeExportQuery(() => (require('@konoha/domain') as { exportMemoryBrain: (o: Record<string, unknown>) => string }).exportMemoryBrain({ format: 'markdown', includeInactive: true, dbPath: DB_PATH }), '', 'memory_brain');
 
   let content = `# 🍃 Konoha Persona & Knowledge Export\n\nGenerated Database Dump: ${DB_PATH}\nThis file contains the structured skills, agent identities, and active sessions database.\n\n## 👤 Special Agent Village Roster\n`;
   content += agentsQ.error ? `Failed to load agents configuration from database: ${agentsQ.error}.\n` : agentsQ.value.map((a) => `- **${a.icon || '👤'} ${a.name}** (Model: ${a.model_tier}): ${a.description}\n`).join('');

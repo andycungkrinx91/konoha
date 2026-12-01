@@ -3,7 +3,7 @@ import { messageOf } from '../lib/cli_types.js';
 
 const fs = require('fs');
 const path = require('path');
-const { fileExists } = require('../../src/platform_utils');
+const { fileExists } = require('@konoha/kernel');
 const {
   HOME,
   DB_PATH,

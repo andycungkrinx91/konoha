@@ -273,7 +273,7 @@ function printDatabaseStats() {
     return log(`    ${C.yellow}⚠${C.reset} Database not found. Run "konoha init" to build database.`);
   }
   try {
-    const { getDbStats } = require('../../src/db_stats');
+    const { getDbStats } = require('@konoha/kernel');
     const stats = getDbStats(DB_PATH);
     if (stats.error) {
       log(`    ${C.yellow}⚠${C.reset} Database error: ${stats.error}`);

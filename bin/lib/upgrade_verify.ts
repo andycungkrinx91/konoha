@@ -18,7 +18,7 @@ const { spawnSync } = require('child_process');
 
 const { fileExists } = require('./prompt');
 const { error, warn } = require('./format');
-const { swallow } = require('../../src/swallowed_error');
+const { swallow } = require('@konoha/kernel');
 
 function syncMigratedClientPaths(logFn?: (msg: string) => void): { migrated: string[]; skipped: string[]; errors: string[] } {
   const { migrateLegacyClientConfigPaths } = require('../commands/doctor_clients') as {

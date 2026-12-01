@@ -4,7 +4,7 @@ import type { AgentRecord } from '../lib/cli_types.js';
 
 const agentManager = require('../../src/agent_manager');
 const { DB_PATH } = require('../lib/paths');
-const { fileExists } = require('../../src/platform_utils');
+const { fileExists } = require('@konoha/kernel');
 const {
   C,
   header,

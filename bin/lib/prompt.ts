@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const readline = require('readline');
 const { C, log } = require('./format');
-const platform = require('../../src/platform_utils');
+const platform = require('@konoha/kernel');
 
 interface ReadlineLike {
   question: (query: string, cb: (answer: string) => void) => void;

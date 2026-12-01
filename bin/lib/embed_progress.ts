@@ -11,7 +11,7 @@
 
 const { C, log } = require('./format');
 const { KonohaProgressBar } = require('./prompt');
-const { classifyEmbedFailure, formatEmbedFailure } = require('../../src/embed_diagnostics');
+const { classifyEmbedFailure, formatEmbedFailure } = require('@konoha/kernel');
 
 // Rendered under the bar so a long run says what it is doing, not just how far
 // it got. `migrate` emits these; `init` adds the client wiring it does after.

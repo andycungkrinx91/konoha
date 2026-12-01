@@ -33,7 +33,6 @@ async function runTests() {
   let inboxModule: { closeInboxConnection?: () => void } | null = null;
   try {
     const modules = [
-      'crypto_vault',
       'client_task_ingest',
       'guardrail_hitl',
       'queue/inbox',

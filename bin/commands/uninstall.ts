@@ -114,7 +114,7 @@ function cleanClaudeHooks(homeDir = HOME) {
       success('Removed Konoha workflow reminder from Claude Code hooks');
     }
   } catch (err) {
-    require('../../src/swallowed_error').swallow(err, 'uninstall#cleanClaudeHooks');
+    require('@konoha/kernel').swallow(err, 'uninstall#cleanClaudeHooks');
     warn(`Could not clean Claude Code hooks: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
@@ -196,7 +196,7 @@ function cleanMcpConfig(): void {
 function restoreSingleMarkdown(mdPath: string, defaultHeader: string) {
   if (!fileExists(mdPath)) return;
   try {
-    const { backupConfigFile } = require('../../src/config_backup_manager');
+    const { backupConfigFile } = require('@konoha/kernel');
     backupConfigFile(mdPath, { client: 'antigravity', scope: 'global' });
     const cur = fs.readFileSync(mdPath, 'utf8');
     const stripped = cur.replace(/\n?<!-- KONOHA-START -->[\s\S]*?<!-- KONOHA-END -->\n?/g, '\n').trim();

@@ -104,12 +104,14 @@ function testUpgradeFailsClosedWhenRuntimeSyncFails() {
     _load: (request: string, parent: unknown, isMain: boolean) => unknown;
   };
   const originalLoad = Module._load;
+  // Load the module under test before patching, so its own dependency graph is
+  // not affected by the injected failure.
+  const lifecycle = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js'));
   try {
     Module._load = function patchedLoad(request, parent, isMain) {
-      if (request === '../../src/global_skill_sync') throw new Error('injected skill sync failure');
+      if (request === '@konoha/domain') throw new Error('injected skill sync failure');
       return originalLoad(request, parent, isMain);
     };
-    const lifecycle = require(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_lifecycle.js'));
     assert.throws(
       () => lifecycle.syncTemplateSkillsOrThrow(),
       /injected skill sync failure/,

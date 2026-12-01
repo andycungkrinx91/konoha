@@ -4,7 +4,7 @@ import type { AgentRecord } from '../lib/cli_types.js';
 
 const agentManager = require('../../src/agent_manager');
 const { DB_PATH } = require('../lib/paths');
-const { fileExists } = require('../../src/platform_utils');
+const { fileExists } = require('@konoha/kernel');
 const {
   C,
   header,
@@ -166,7 +166,7 @@ function handleAgentCreate(subArgs: string[]): void {
 function tryPruneAgentDb(name: string): boolean {
   if (!fileExists(DB_PATH)) return false;
   try {
-    const { pruneAgentStats } = require('../../src/agent_stats');
+    const { pruneAgentStats } = require('@konoha/domain');
     const res = pruneAgentStats(name, DB_PATH);
     return Boolean(res && res.success && res.deleted_count > 0);
   } catch (e) {

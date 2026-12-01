@@ -617,7 +617,7 @@ function installCliRuntime(options: InstallStageOptions = {}): void {
     return cliDest;
   } catch (err) {
     if (options.throwOnError) throw err;
-    require('../../src/swallowed_error').swallow(err, 'runtime_install:installCliRuntime');
+    require('@konoha/kernel').swallow(err, 'runtime_install:installCliRuntime');
     return path.join(SKILLS_DB_DIR, 'bin', 'cli.js');
   }
 }

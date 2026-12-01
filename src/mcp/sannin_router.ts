@@ -92,7 +92,7 @@ const { buildSpawnDirective, buildParallelSpawnDirective } = _requireModule<{
 }>(['./lazy_subagent', '../../src/mcp/lazy_subagent']);
 const skillAuthorization = _requireModule<{
   authorizeSkillAccess: (opts: { skillName: string; agentName: string }) => { authorized: boolean };
-}>(['@konoha/domain', '../../src/skill_authorization']);
+}>(['@konoha/domain', '@konoha/domain']);
 
 function buildWordPattern(words: readonly string[]): RegExp {
   const escaped = words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));

@@ -222,7 +222,7 @@ async function testVaultAndSecretPreservation() {
   const childEnv: NodeJS.ProcessEnv = { ...process.env, HOME: vaultChildHome, KONOHA_HOME: konohaDir, KONOHA_DB_PATH: path.join(konohaDir, 'konoha.db') };
   delete childEnv.KONOHA_MASTER_KEY;
   assert.throws(() => {
-    execFileSync(process.execPath, ['-e', `require(${JSON.stringify(path.resolve(__dirname, '../src/crypto_vault'))}).getVaultKey()`], {
+    execFileSync(process.execPath, ['-e', `require(${JSON.stringify(path.resolve(__dirname, '@konoha/kernel'))}).getVaultKey()`], {
       env: childEnv,
       stdio: 'pipe'
     });

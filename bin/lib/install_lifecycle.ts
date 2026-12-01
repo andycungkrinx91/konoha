@@ -9,7 +9,7 @@ const {
   verifyBackupIntegrity,
   formatBackupSummaryLines,
   restoreFromBackupSnapshot
-} = require('../../src/config_backup_manager');
+} = require('@konoha/kernel');
 
 /** Everything the install lifecycle stages read from the caller. */
 interface InstallLifecycleOptions {

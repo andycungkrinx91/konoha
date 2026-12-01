@@ -380,62 +380,6 @@ function checkPhysicalExtractionReexports() {
     ]),
     primSpec('workflow_constants', ['HITL_GATES', 'VALIDATION_EVIDENCE_PATTERN', 'WORKFLOW_PHASES']),
     primSpec('guardrails', ['buildGuardrailCheckerSource', 'checkCommandGuardrails']),
-    kernelSpec('circuit_breaker', ['CircuitBreaker', 'CircuitBreakerRegistry', 'CircuitState', 'globalCircuitRegistry'], { shimOnlyKeys: ['global_circuit_registry'] }),
-    kernelSpec('swallowed_error', ['MAX_RECORDS', 'getSwallowed', 'getSwallowedCounts', 'hasFatalSwallowed', 'resetSwallowed', 'swallow']),
-    kernelSpec('platform_utils', [
-      'IS_WIN', 'checkPortActive', 'clearFileStatCache', 'detectPython',
-      'detectPythonOrDefault', 'ensureDir', 'ensureUserBinInPath', 'expandUser',
-      'fileExists', 'fileExistsCached', 'getRtkCommand', 'getUvCommand',
-      'isCommandAvailable', 'isRtkInstalled', 'killProcessOnPort', 'normPath',
-      'normalizeCommand', 'normalizePath', 'resolveRepoAsset', 'safeSymlink',
-      'stripWinExtendedPrefix', 'uriToPath'
-    ]),
-    kernelSpec('canonical_agents', [
-      'ADVISOR_AGENT_DEFINITION', 'CANONICAL_AGENT_NAMES', 'CANONICAL_AGENT_SET',
-      'CANONICAL_NINJAS', 'FALLBACK_AGENT_NAMES', 'RESIDENT_SUPERVISOR_AGENTS',
-      'RESIDENT_SUPERVISOR_SET', 'getAdvisorAgentDefinition', 'getCanonicalAgent',
-      'getCanonicalAgentNames', 'getCanonicalIdentitySkills', 'getDeployableAgentNames',
-      'getDeployableAgents', 'isCanonicalAgent', 'isResidentSupervisorAgent',
-      'normalizeAgentName', 'resetCanonicalAgentCache'
-    ]),
-    kernelSpec('schema_ddl', ['CORE_SCHEMA_DDL']),
-    kernelSpec('db_schema_repairs', ['_mergeLegacyAgyClientRows', '_renameLegacyClaudeHarnessLabel']),
-    kernelSpec('code_intel_ddl', [
-      'CODE_CHUNKS_CANONICAL_COLUMNS', 'CODE_INTELLIGENCE_DDL', 'CODE_INTELLIGENCE_FTS_DDL',
-      'CODE_INTELLIGENCE_V7_DDL', 'V7_ADDITIVE_COLUMNS', 'applyV7AdditiveColumns',
-      'ensureCodeChunksCanonicalLayout', 'ensureCodeChunksFts', 'hasCanonicalCodeChunksLayout'
-    ]),
-    kernelSpec('memory_brain_ddl', [
-      'MEMORY_BRAIN_V8_DDL', 'PERSONA_MEMORY_V8_COLUMNS', 'applyMemoryBrainAdditiveColumns',
-      'applyMemoryBrainMigration', 'backfillExistingPersonaMemories', 'hasCanonicalMemoryBrainLayout'
-    ]),
-    kernelSpec('chunin_knowledge_ddl', [
-      'CHUNIN_KNOWLEDGE_COLUMNS', 'CHUNIN_KNOWLEDGE_FTS', 'CHUNIN_KNOWLEDGE_TABLE',
-      'CHUNIN_KNOWLEDGE_V11_DDL', 'applyChuninKnowledgeSchema'
-    ]),
-    kernelSpec('three_asset_profile_migration', [
-      'PROFILE_TABLES', 'PROFILE_VOCABULARY_MIGRATION_ID',
-      'PROFILE_WIDE', 'applyProfileVocabularyMigration'
-    ]),
-    kernelSpec('three_asset_db_ddl', [
-      'CANONICAL_3D_TABLES', 'FORBIDDEN_LEGACY_PATTERNS', 'MIGRATION_ID',
-      'QUALITY_LADDER_MIGRATION_ID', 'QUALITY_LADDER_TABLES', 'applyQualityLadderMigration',
-      'ensureAdditiveColumns', 'purgeLegacy3DTables', 'runGate1PreCheckAudit',
-      'safeIdent', 'verifyAndApplyCanonicalSchema'
-    ]),
-    kernelSpec('db_migration_safety', [
-      'createAndVerifyPreMigrationBackup', 'needsSchemaMigrationOrRepair',
-      'restoreFromVerifiedBackupFile', 'verifySqliteBackupFile'
-    ]),
-    kernelSpec('config_access', [
-      'ALLOWED_KEYS', 'CONFIG_DEFAULTS', 'DEFAULT_KEYS', 'ENV_ALIASES', 'SECRET_KEYS',
-      'applyConfigEnv', 'getConfig', 'getConfigValue', 'isEncryptedValue', 'loadBinLib',
-      'readUserConfig'
-    ]),
-    kernelSpec('crypto_vault', [
-      'decryptSecret', 'encryptSecret', 'getKeyFilePath', 'getVaultKey',
-      'isEncrypted', 'isLegacyV1', 'maskSecret', 'resetVaultKeyCache'
-    ]),
     kernelSpec('db_schema', [
       'CURRENT_SCHEMA_VERSION', 'ensureSchema', 'getCurrentUserVersion',
       'hasFts5Support', 'setUserVersion', 'setupSchema',
@@ -481,7 +425,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 174, 'Phase 6B must track 174 extracted src/ modules (175 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 160, 'Phase 6B must track 166 extracted src/ modules (167 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
@@ -524,7 +468,7 @@ function checkPhysicalExtractionReexports() {
 
   const primitives = require('@konoha/primitives');
   const kernel = require('@konoha/kernel');
-  const srcYaml = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+  const srcYaml = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   const binYaml = require(path.join(ROOT, 'dist', 'bin', 'lib', 'yaml_utils'));
   assert.strictEqual(srcYaml.parseYaml, primitives.parseYaml);
   assert.strictEqual(binYaml.parseYaml, primitives.parseYaml);
@@ -532,7 +476,7 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(({} as Record<string, unknown>).bad, undefined);
   assert.strictEqual(Object.hasOwn(pollutedCheck, '__proto__'), false);
 
-  const srcCb = require(path.join(ROOT, 'dist', 'src', 'circuit_breaker'));
+  const srcCb = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'));
   const sharedBreaker = srcCb.globalCircuitRegistry.getOrCreate('phase3-shared-cb', 1, 60);
   sharedBreaker.recordFailure();
   assert.strictEqual(kernel.globalCircuitRegistry.getOrCreate('phase3-shared-cb').getStatus().state, 'OPEN');
@@ -540,7 +484,7 @@ function checkPhysicalExtractionReexports() {
   assert.ok(sharedBreaker instanceof kernel.CircuitBreaker);
   kernel.globalCircuitRegistry.resetAll();
 
-  const srcSwallow = require(path.join(ROOT, 'dist', 'src', 'swallowed_error'));
+  const srcSwallow = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'));
   kernel.resetSwallowed();
   srcSwallow.swallow(new Error('phase3-trace'), 'phase3#reexport', { fatal: true });
   assert.strictEqual(kernel.getSwallowed().length, 1);
@@ -548,30 +492,30 @@ function checkPhysicalExtractionReexports() {
   kernel.resetSwallowed();
   assert.strictEqual(srcSwallow.getSwallowed().length, 0);
 
-  const srcPlatform = require(path.join(ROOT, 'dist', 'src', 'platform_utils'));
+  const srcPlatform = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'));
   assert.ok(srcPlatform.resolveRepoAsset(['templates', 'rules', 'rtk-rules.md']));
   assert.strictEqual(srcPlatform.resolveRepoAsset(['__nonexistent_phase3_asset__']), null);
   assert.strictEqual(srcPlatform.stripWinExtendedPrefix('\\??\\unc\\srv\\share'), '\\\\srv\\share');
   assert.strictEqual(srcPlatform.stripWinExtendedPrefix(null), null);
 
-  const srcCanon = require(path.join(ROOT, 'dist', 'src', 'canonical_agents'));
+  const srcCanon = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'));
   assert.strictEqual(srcCanon.normalizeAgentName('tokubetsu_jonin'), 'tokubetsu-jonin');
   assert.strictEqual(srcCanon.isCanonicalAgent('nonexistent-ninja'), false);
   assert.strictEqual(srcCanon.getCanonicalAgent('nonexistent-ninja'), null);
   assert.ok(srcCanon.getDeployableAgentNames().includes('advisor'));
 
-  const srcUrl = require(path.join(ROOT, 'dist', 'src', 'url_canonical'));
+  const srcUrl = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   assert.strictEqual(srcUrl.canonicalizeUrl('http://Example.com/docs/?utm_source=x&a=1#frag'), 'https://example.com/docs?a=1');
-  const srcUsage = require(path.join(ROOT, 'dist', 'src', 'token_usage'));
+  const srcUsage = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   assert.strictEqual(srcUsage.normalizeUsage({ prompt_tokens: 12, completion_tokens: 8 }).total_tokens, 20);
   const primitivesMod = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   assert.strictEqual(primitivesMod.redactSecrets('Bearer secret_token_123456'), 'Bearer [REDACTED]');
-  const srcPolicy = require(path.join(ROOT, 'dist', 'src', 'search_policy'));
+  const srcPolicy = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   assert.ok(srcPolicy.buildCodeSearchPolicyCompact().includes('code_search'));
   assert.strictEqual(primitivesMod.classifySemanticStatus({ enabled: false }).semanticStatus, 'disabled');
-  const srcConst = require(path.join(ROOT, 'dist', 'src', 'workflow_constants'));
+  const srcConst = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   assert.ok(srcConst.WORKFLOW_PHASES.includes('review'));
-  const srcGuard = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
+  const srcGuard = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
   assert.strictEqual(srcGuard.checkCommandGuardrails('cat .env.local').category, 'secrets');
   assert.ok(srcGuard.buildGuardrailCheckerSource().includes('checkCommandGuardrails'));
 
@@ -600,11 +544,11 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(srcDb.validateCanonicalSchema(schemaConn).valid, true);
   schemaConn.close();
 
-  const srcConfig = require(path.join(ROOT, 'dist', 'src', 'config_access'));
+  const srcConfig = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'));
   assert.strictEqual(srcConfig.isEncryptedValue, kernel.loadConfigAccess().isEncryptedValue);
   assert.strictEqual(srcConfig.getConfigValue('nonexistent_phase4a_key', 'fallback'), 'fallback');
 
-  const srcVault = require(path.join(ROOT, 'dist', 'src', 'crypto_vault'));
+  const srcVault = require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js'));
   assert.strictEqual(srcVault.encryptSecret, kernel.loadCryptoVault().encryptSecret);
   const prevMaster = process.env.KONOHA_MASTER_KEY;
   try {
@@ -655,7 +599,7 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).isLoopbackHost('127.0.0.1'), true);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).REPO_ROOT, ROOT);
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'aislop_config')).normalizeAislopClient('agy'), 'antigravity');
+  assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).normalizeAislopClient('agy'), 'antigravity');
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).vectorChunker.reciprocalRankFusion([['a', 'b']])[0][0], 'a');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'db_bridges')), kernel.dbBridges);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'webhook_manager')), kernel.webhookManager);

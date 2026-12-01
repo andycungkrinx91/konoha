@@ -30,7 +30,7 @@ interface McpConfigLike {
   [key: string]: unknown;
 }
 const agentManager = require('../../src/agent_manager');
-const { fileExists } = require('../../src/platform_utils');
+const { fileExists } = require('@konoha/kernel');
 const {
   HOME,
   DB_PATH,
@@ -42,7 +42,7 @@ const {
 } = require('../lib/paths');
 const { updateGeminiMd, detectSkillsDirs, detectCustomSkills, syncTemplateSkills } = require('../lib/runtime_lifecycle');
 const { registerHooks, registerMcp } = require('../lib/runtime_mcp');
-const { AISLOP_PACKAGE } = require('../../src/uvx_runtime');
+const { AISLOP_PACKAGE } = require('@konoha/kernel');
 const { confirmPrompt } = require('../lib/prompt');
 const { createEmbedProgress, MIGRATION_PHASES } = require('../lib/embed_progress');
 const { checkPortActive, getServiceStatus } = require('../lib/ui_commands');
@@ -345,7 +345,7 @@ function restoreKageAntislopSkill(context: DoctorContext): boolean {
     if (!Array.isArray(kage.skills)) kage.skills = [];
     if (!kage.skills.includes('antislop')) kage.skills.push('antislop');
     agentManager.saveAgents(agents);
-    const dbAgents = require('../../src/db_agents');
+    const dbAgents = require('@konoha/kernel');
     dbAgents.bulkImportAgents(agents, DB_PATH);
     context.incrementRepairs();
     context.record('Anti-Slop Gate (Kage)', 'REPAIRED', 'Restored and registered anti-slop skill for Kage reviewer');
@@ -362,7 +362,7 @@ function checkAntiSlopGate(conn: DbConn, context: DoctorContext): void {
     hasAntislopInDb = Boolean(row);
   } catch (err) {
     if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) {
-      require('../../src/swallowed_error').swallow(err, 'doctor_services:checkAntiSlopGate:skills');
+      require('@konoha/kernel').swallow(err, 'doctor_services:checkAntiSlopGate:skills');
     }
   }
 
@@ -372,7 +372,7 @@ function checkAntiSlopGate(conn: DbConn, context: DoctorContext): void {
     kageSkills = (kageRow && (kageRow as { skills?: string }).skills) ? String((kageRow as { skills: string }).skills).toLowerCase() : '';
   } catch (err) {
     if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) {
-      require('../../src/swallowed_error').swallow(err, 'doctor_services:checkAntiSlopGate:agents');
+      require('@konoha/kernel').swallow(err, 'doctor_services:checkAntiSlopGate:agents');
     }
   }
 
@@ -466,8 +466,8 @@ async function checkWebUiDaemon(context: DoctorContext): Promise<void> {
  * A vector-less install still works (FTS5), so this is WARNING, not FAILED.
  */
 function checkEmbeddingHealth(context: DoctorContext): void {
-  const { isSemanticSearchEnabled, SEMANTIC_SEARCH_ENV } = require('../../src/hf_cache_resolver');
-  const { formatEmbedFailure, classifyEmbedFailure } = require('../../src/embed_diagnostics');
+  const { isSemanticSearchEnabled, SEMANTIC_SEARCH_ENV } = require('@konoha/kernel');
+  const { formatEmbedFailure, classifyEmbedFailure } = require('@konoha/kernel');
 
   if (!isSemanticSearchEnabled()) {
     const failure = classifyEmbedFailure({ message: `semantic embedding requested while ${SEMANTIC_SEARCH_ENV} disabled` });

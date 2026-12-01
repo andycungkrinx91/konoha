@@ -135,7 +135,7 @@ function syncTemplateSkills(options = {}) {
 }
 
 function syncTemplateSkillsOrThrow(options = {}) {
-  const { syncAllGlobalClientSkills } = require('../../src/global_skill_sync');
+  const { syncAllGlobalClientSkills } = require('@konoha/domain');
   const res = syncAllGlobalClientSkills(options);
   return (res.installed || 0) + (res.patched || 0);
 }

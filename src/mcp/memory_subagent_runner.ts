@@ -83,7 +83,7 @@ const { authorizeSkillAccess, lookupSkillTags, findUnauthorizedSkill } = _requir
   authorizeSkillAccess: (opts: { skillName: string; tags: unknown; agentName: string }) => { authorized: boolean };
   lookupSkillTags: (conn: DbConnection, skillName: string) => unknown;
   findUnauthorizedSkill: (skills: string[], agentName: string, conn: DbConnection | null) => { denied: AnyRec } | null;
-}>(['@konoha/domain', '../../src/skill_authorization']);
+}>(['@konoha/domain', '@konoha/domain']);
 
 export { _loadBaseProjectContext, buildSubagentMcpBlock };
 

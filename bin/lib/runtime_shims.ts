@@ -5,7 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
-const { swallow } = require('../../src/swallowed_error');
+const { swallow } = require('@konoha/kernel');
 
 export interface ShimContext {
   mode?: number;

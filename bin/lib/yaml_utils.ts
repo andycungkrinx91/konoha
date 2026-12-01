@@ -16,7 +16,7 @@ interface YamlUtilsModule {
   stringifyYaml: (val: unknown, indent?: number) => string;
 }
 
-const yamlUtils = require('../../src/yaml_utils') as YamlUtilsModule;
+const yamlUtils = require('@konoha/primitives') as YamlUtilsModule;
 
 export const parseYaml = yamlUtils.parseYaml;
 export const stringifyYaml = yamlUtils.stringifyYaml;

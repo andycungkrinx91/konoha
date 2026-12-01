@@ -22,7 +22,7 @@ const {
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
   UI_PORT
 } = require('../lib/paths');
-const { fileExists, ensureDir } = require('../../src/platform_utils');
+const { fileExists, ensureDir } = require('@konoha/kernel');
 const {
   C,
   header,
@@ -319,7 +319,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   header('🌱 Seeding Canonical Subagent Skills');
   const skillsDirs = detectSkillsDirs();
-  const { CANONICAL_SKILL_NAMES } = require('../../src/canonical_skills');
+  const { CANONICAL_SKILL_NAMES } = require('@konoha/domain');
   const skills = Array.from(CANONICAL_SKILL_NAMES as Iterable<string>);
   const skipEmbed = args.includes('--no-embed');
   const migrationArgs = buildInitMigrationArgs({ pkgSkillsDir, skills, skipEmbed });
@@ -341,7 +341,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
   try {
     deployUtils.ensureGlobalGitExcludes();
     deployUtils.sanitizePollutedProjectGitignore(process.cwd());
-    const { syncAllGlobalClientSkills } = require('../../src/global_skill_sync');
+    const { syncAllGlobalClientSkills } = require('@konoha/domain');
     syncAllGlobalClientSkills({ clients: clientFlags.requestedClients || ['all'] });
   } catch (_) { /* intentional fallback */ }
 

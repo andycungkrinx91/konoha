@@ -1,7 +1,7 @@
 
 const agentManager = require('../../src/agent_manager');
 const { DB_PATH } = require('../lib/paths');
-const { fileExists } = require('../../src/platform_utils');
+const { fileExists } = require('@konoha/kernel');
 const {
   header,
   sectionTitle,
@@ -20,7 +20,7 @@ const {
 function retrieveAgentStats() {
   if (!fileExists(DB_PATH)) return {};
   try {
-    const agentStatsModule = require('../../src/agent_stats');
+    const agentStatsModule = require('@konoha/domain');
     const stats = agentStatsModule.getAgentStats(DB_PATH);
     return stats.error ? {} : stats;
   } catch (e) {

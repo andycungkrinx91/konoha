@@ -35,7 +35,7 @@ const {
   askQuestion,
   fileExists
 } = require("../lib/prompt");
-const { checkPortActive, killProcessOnPort } = require('../../src/platform_utils');
+const { checkPortActive, killProcessOnPort } = require('@konoha/kernel');
 
 
 /** One configured provider bridge, as stored and printed. */
@@ -57,7 +57,7 @@ function loadBridges(): BridgeRecord[] {
     const dbBridges = require('../../src/db_bridges');
     return dbBridges.listBridges();
   } catch (err) {
-    require('../../src/swallowed_error').swallow(err, 'cli_bridge:loadBridges');
+    require('@konoha/kernel').swallow(err, 'cli_bridge:loadBridges');
     return [];
   }
 }
@@ -80,7 +80,7 @@ function saveBridgeSqlite(action: string, data: string | Record<string, unknown>
     }
     return false;
   } catch (err) {
-    require('../../src/swallowed_error').swallow(err, `cli_bridge:saveBridgeSqlite:${action}`);
+    require('@konoha/kernel').swallow(err, `cli_bridge:saveBridgeSqlite:${action}`);
     return false;
   }
 }

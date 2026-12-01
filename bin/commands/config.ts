@@ -11,7 +11,7 @@ const fs = require('fs');
 const path = require('path');
 const { KONOHA } = require('../lib/paths');
 const { C, log, error, success } = require('../lib/format');
-const backupManager = require('../../src/config_backup_manager');
+const backupManager = require('@konoha/kernel');
 
 // Defaults and the config-file path live in a dependency-free module so
 // bin/lib/paths.js can consume them without a require cycle. `config get`
@@ -27,7 +27,7 @@ const {
   isEncryptedValue
 } = require('../lib/config_defaults');
 
-const cryptoVault = require('../../src/crypto_vault');
+const cryptoVault = require('@konoha/kernel');
 
 // The allowlist is the loader's key set — one place declares what config.json
 // accepts, so a new key cannot exist in code yet be rejected by the CLI.

@@ -17,8 +17,8 @@ const { fileExists, ensureDir, checkPython } = require('./prompt');
 const { info, warn, success } = require('./format');
 const deployUtils = require('../../src/deploy_utils');
 const antigravityManager = require('../../src/antigravity_manager');
-const { AISLOP_PACKAGE } = require('../../src/uvx_runtime');
-const { buildClientAislopEnv } = require('../../src/aislop_config');
+const { AISLOP_PACKAGE } = require('@konoha/kernel');
+const { buildClientAislopEnv } = require('@konoha/kernel');
 
 function ensureCoreDirectories() {
   const dirs = [
@@ -187,7 +187,7 @@ function registerMcp(
   ensureDir(path.dirname(MCP_CONFIG_PATH));
 
   if (fileExists(MCP_CONFIG_PATH)) {
-    const { ensureBackupBeforeModify } = require('../../src/config_backup_manager');
+    const { ensureBackupBeforeModify } = require('@konoha/kernel');
     const bakRes = ensureBackupBeforeModify(MCP_CONFIG_PATH, {
       client: 'antigravity',
       scope: 'global',
@@ -390,7 +390,7 @@ function registerHooks(silent = false, allowHooks?: boolean): void {
 
   if (!shouldWrite) return;
   if (fileExists(HOOKS_CONFIG_PATH)) {
-    const { ensureBackupBeforeModify } = require('../../src/config_backup_manager');
+    const { ensureBackupBeforeModify } = require('@konoha/kernel');
     ensureBackupBeforeModify(HOOKS_CONFIG_PATH, { client: 'antigravity', scope: 'global' });
   }
   try {
