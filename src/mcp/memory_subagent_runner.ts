@@ -5,7 +5,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getAdvisorAgentDefinition, isResidentSupervisorAgent } from '../canonical_agents';
+import { getAdvisorAgentDefinition, isResidentSupervisorAgent } from '@konoha/kernel';
 import { sliceBytesPreservingHeadMiddleTail, slicePreservingHeadMiddleTail } from '../context_budget';
 import { formatProjectContext as _formatProjectContext, loadBaseProjectContext as _loadBaseProjectContext } from './project_context_prompt';
 import { REMEDIATION_INVARIANT } from './remediation_contract';

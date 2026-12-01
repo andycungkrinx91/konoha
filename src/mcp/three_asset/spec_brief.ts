@@ -11,7 +11,7 @@ import fs = require('fs');
 import modelRouter = require('./model_router');
 import specSchema = require('./spec_schema');
 import silhouette = require('./silhouette');
-import circuitBreaker = require('../../circuit_breaker');
+import circuitBreaker = require('@konoha/kernel');
 import tokenSampler = require('../../token_sampler');
 
 const { resolveChatTargets, sendChatMessage } = modelRouter;

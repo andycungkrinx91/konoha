@@ -3,12 +3,12 @@
 import fs = require('fs');
 import path = require('path');
 import aislopConfig = require('../aislop_config');
-import platformUtils = require('../platform_utils');
+import platformUtils = require('@konoha/kernel');
 import agentContract = require('../agent_contract');
 import agentFileSafety = require('../agent_file_safety');
-import guardrails = require('../guardrails');
-import searchPolicy = require('../search_policy');
-import canonicalAgents = require('../canonical_agents');
+import guardrails = require('@konoha/primitives');
+import searchPolicy = require('@konoha/primitives');
+import canonicalAgents = require('@konoha/kernel');
 import common = require('./common');
 
 export interface CommandCodeOptions {

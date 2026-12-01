@@ -1,11 +1,11 @@
 
-import canonicalAgents = require('./canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 import antigravityAgents = require('./antigravity_agents');
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import childProcess = require('child_process');
-import platformUtils = require('./platform_utils');
+import platformUtils = require('@konoha/kernel');
 import rtkInstaller = require('./rtk_installer');
 import deployUtils = require('./deploy_utils');
 import aislopConfig = require('./aislop_config');

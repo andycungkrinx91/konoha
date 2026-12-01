@@ -7,7 +7,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getConfigValue } from '../config_access';
+import { getConfigValue } from '@konoha/kernel';
 import { detectDocsAi } from '../workflow/kage-reviewer/docs_ai_detector';
 import { detectWebsiteAi } from '../workflow/jonin-builder/ai_detector';
 

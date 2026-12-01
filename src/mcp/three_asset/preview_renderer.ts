@@ -24,7 +24,7 @@ import {
   type PlaywrightBrowserLike,
   type PlaywrightLike
 } from './threlte_video_server';
-import { swallow } from '../../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 declare const window: {
   __READY__?: unknown;

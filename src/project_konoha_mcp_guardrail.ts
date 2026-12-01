@@ -13,7 +13,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { isKonohaRepository, KONOHA_CANONICAL_TOOLS } from './deploy_utils';
-import { checkCommandGuardrails } from './guardrails';
+import { checkCommandGuardrails } from '@konoha/primitives';
 import { isTrustedKonohaTaskReadPath } from './hook-base';
 import { isReadOnlyAgent } from './agent_file_safety';
 import {

@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { getDeployableAgentNames, normalizeAgentName } from '../canonical_agents';
+import { getDeployableAgentNames, normalizeAgentName } from '@konoha/kernel';
 import { appendBounded, parseJsonlOutput } from './subagent_output';
 
 interface SpawnDescriptor {

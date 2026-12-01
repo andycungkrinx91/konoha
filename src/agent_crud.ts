@@ -1,9 +1,9 @@
 'use strict';
 
 import fs = require('fs');
-import configAccess = require('./config_access');
+import configAccess = require('@konoha/kernel');
 import agentStorage = require('./agent_storage');
-import canonicalAgents = require('./canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 
 interface YamlUtilsLib {
   parseYaml: (raw: string | null | undefined) => unknown;
@@ -193,7 +193,7 @@ function deleteAgent(name: string): boolean {
     dbAgents.deleteAgent(searchName);
     dbAgents.deleteAgent(name);
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'agent_crud:deleteAgent');
+    require('@konoha/kernel').swallow(err, 'agent_crud:deleteAgent');
   }
 
   saveAgents(filtered);

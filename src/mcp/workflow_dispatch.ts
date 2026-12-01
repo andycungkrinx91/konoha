@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import { executeAislopScan } from './anti_slop';
-import { CircuitBreaker } from '../circuit_breaker';
+import { CircuitBreaker } from '@konoha/kernel';
 import {
   MINIMUM_CONFIDENCE,
   AISLOP_GATE_TIMEOUT_MS,
@@ -288,7 +288,7 @@ function _checkSdlcTasksComplete(taskDir: string, status: WorkflowStatusLike, ta
     }
     return true;
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'workflow_dispatch#checkSdlcTasksComplete', { fatal: true });
+    require('@konoha/kernel').swallow(err, 'workflow_dispatch#checkSdlcTasksComplete', { fatal: true });
     status.sdlc_task_check_error = err instanceof Error ? err.message : String(err);
     return false;
   }
@@ -310,7 +310,7 @@ function _syncTaskSdlcStatus(taskDir: string, status: WorkflowStatusLike, tasks:
       sdlcManager.recordSlopResult(t.id, slopGate, status.slop_cycles || 0);
     }
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'workflow_dispatch#syncTaskSdlcStatus');
+    require('@konoha/kernel').swallow(err, 'workflow_dispatch#syncTaskSdlcStatus');
     status.sdlc_sync_error = err instanceof Error ? err.message : String(err);
   }
 }
@@ -357,7 +357,7 @@ function _evaluateReviewFile(taskDir: string, status: WorkflowStatusLike, tasks:
       status.slop_result = slopGate;
       _syncTaskSdlcStatus(taskDir, status, tasks, slopGate);
     } catch (err) {
-      require('../swallowed_error').swallow(err, 'workflow_dispatch#evaluateAntiSlopDeliveryGate');
+      require('@konoha/kernel').swallow(err, 'workflow_dispatch#evaluateAntiSlopDeliveryGate');
       status.slop_sync_error = err instanceof Error ? err.message : String(err);
     }
 
@@ -371,7 +371,7 @@ function _evaluateReviewFile(taskDir: string, status: WorkflowStatusLike, tasks:
       aiSlopPass && categoriesPass && akatsukiGatePass
     );
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'workflow_dispatch#evaluateReviewFile', { fatal: true });
+    require('@konoha/kernel').swallow(err, 'workflow_dispatch#evaluateReviewFile', { fatal: true });
     status.review_evaluation_error = err instanceof Error ? err.message : String(err);
     return false;
   }

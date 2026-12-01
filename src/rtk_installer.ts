@@ -7,8 +7,8 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getConfigValue } from './config_access';
-import { isRtkInstalled } from './platform_utils';
+import { getConfigValue } from '@konoha/kernel';
+import { isRtkInstalled } from '@konoha/kernel';
 
 export interface RtkInstallResult {
   ok: boolean;

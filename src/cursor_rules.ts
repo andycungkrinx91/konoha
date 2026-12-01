@@ -1,7 +1,7 @@
 import {
   buildCodeSearchPolicyCompact,
   buildFileToolsPolicyCompact
-} from './search_policy';
+} from '@konoha/primitives';
 
 export interface CursorAgentSpec {
   name?: string;

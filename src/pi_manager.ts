@@ -20,7 +20,7 @@ import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config_
 import deployUtils = require('./deploy_utils');
 import agentContract = require('./agent_contract');
 const { buildMainAgentContract, buildManagedContract, buildSubagentContract } = agentContract;
-import { getDeployableAgents, getDeployableAgentNames } from './canonical_agents';
+import { getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import { writeAgentFileSafe, AGENT_OWNERSHIP_MARKER, getRoleDescription, type AgentDescriptor } from './agent_file_safety';
 import { buildPiSubagentToolGrants } from './mcp_clients/common';
 import { buildPiWorkflowAddendum } from './pi_workflow_mandate';
@@ -41,7 +41,7 @@ export interface PiOptions {
 }
 
 type ConfigBackupMod = typeof import('./config_backup_manager');
-type PlatformUtilsMod = typeof import('./platform_utils');
+type PlatformUtilsMod = typeof import('@konoha/kernel');
 
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 const PI_AGENT_DIR = path.join(HOME, '.pi', 'agent');
@@ -202,7 +202,7 @@ function removePiContract(silent = true): boolean {
 
 function getRtkCommandSafe(): string | null {
   try {
-    const { getRtkCommand } = require('./platform_utils') as PlatformUtilsMod;
+    const { getRtkCommand } = require('@konoha/kernel') as PlatformUtilsMod;
     return getRtkCommand();
   } catch (_) {
     return null;

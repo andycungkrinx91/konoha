@@ -23,7 +23,7 @@ import {
 import migrate = require('../migrate');
 import type Database = require('../sqlite_driver');
 
-type YamlUtilsMod = typeof import('../yaml_utils');
+type YamlUtilsMod = typeof import('@konoha/primitives');
 type VectorSearchMod = typeof import('../vector_search');
 
 export interface FindSkillOptions {
@@ -69,10 +69,10 @@ function _toSkillRow(r: Record<string, unknown>): SkillRow {
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 let yamlUtils: YamlUtilsMod;
 try {
-  yamlUtils = require('./yaml_utils') as YamlUtilsMod;
+  yamlUtils = require('@konoha/primitives') as YamlUtilsMod;
 } catch (_) {
   try {
-    yamlUtils = require('../yaml_utils') as YamlUtilsMod;
+    yamlUtils = require('@konoha/primitives') as YamlUtilsMod;
   } catch (_2) {
     yamlUtils = require(path.join(HOME, '.konoha', 'yaml_utils')) as YamlUtilsMod;
   }

@@ -114,7 +114,7 @@ assert.ok(silencedFindings.some(f => f.id === 'SILENCED_ERROR_CHANNEL'), 'Must f
 assert.ok(silencedFindings.some(f => f.id === 'BYPASSED_VERIFICATION_ERROR'), 'Must flag masked test exit code');
 
 const sampleClean = [
-  "const { swallow } = require('./swallowed_error');",
+  "const { swallow } = require('@konoha/kernel');",
   'function clean() {',
   '  try {',
   '    return work();',

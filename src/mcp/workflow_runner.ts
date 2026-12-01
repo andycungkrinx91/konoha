@@ -9,7 +9,7 @@ import workflowCompletionMod = require('./workflow_completion');
 import workflowGatesMod = require('./workflow_gates');
 import skillsMod = require('./skills');
 import worktree = require('./worktree_isolation');
-import { swallow } from '../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, cleanupTransientScratchFiles } = workflowCommon;
 const { workflowDispatch, workflowDispatchCompleted, workflowReviewApproved } = workflowDispatchMod;

@@ -2,7 +2,7 @@
 
 import crypto = require('crypto');
 import db3dQueries = require('./db_3d_queries');
-import threeAssetDdl = require('../../three_asset_db_ddl');
+import threeAssetDdl = require('@konoha/kernel');
 
 export interface SqlitePreparedStmt {
   get: (...args: unknown[]) => Record<string, unknown> | undefined;

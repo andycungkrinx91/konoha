@@ -3,14 +3,14 @@
 import fs = require('fs');
 import path = require('path');
 import { spawnSync } from 'child_process';
-import configAccess = require('./config_access');
+import configAccess = require('@konoha/kernel');
 import cursorRules = require('./cursor_rules');
 import antigravityCommon = require('./mcp_clients/common');
 import deployUtils = require('./deploy_utils');
 import agentFileSafety = require('./agent_file_safety');
-import platformUtils = require('./platform_utils');
+import platformUtils = require('@konoha/kernel');
 import aislopConfig = require('./aislop_config');
-import canonicalAgents = require('./canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 
 const { getDeployableAgents, getDeployableAgentNames } = canonicalAgents;
 const {
@@ -259,7 +259,7 @@ function _updateSingleCursorSettingsPath(sPath: string, grants: string[], option
     fs.writeFileSync(sPath, JSON.stringify(sObj, null, 2) + '\n');
   } catch (err) {
     if (err && /backup/i.test((err as Error).message)) throw err;
-    require('./swallowed_error').swallow(err, 'cursor_manager:updateSettings');
+    require('@konoha/kernel').swallow(err, 'cursor_manager:updateSettings');
   }
 }
 
@@ -277,7 +277,7 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
   if (fileExists(cursorCliConfig)) {
     backupMgr().ensureBackupBeforeModify(cursorCliConfig, { client: 'cursor', scope: 'global', ...opts });
     try { config = JSON.parse(fs.readFileSync(cursorCliConfig, 'utf-8')) || {}; } catch (err) {
-      require('./swallowed_error').swallow(err, 'cursor_manager:parseCursorCliConfig');
+      require('@konoha/kernel').swallow(err, 'cursor_manager:parseCursorCliConfig');
       return false;
     }
   }
@@ -310,7 +310,7 @@ function registerCursorCliPermissions(silent: boolean | Record<string, unknown> 
     if (updated && !isSilent) process.stderr.write(`✓ Cursor CLI permissions updated: ${cursorCliConfig}\n`);
   } catch (err) {
     cliConfigUpdated = false;
-    require('./swallowed_error').swallow(err, 'cursor_manager:registerCursorCliPermissions');
+    require('@konoha/kernel').swallow(err, 'cursor_manager:registerCursorCliPermissions');
     if (!isSilent) process.stderr.write(`✗ Failed to write Cursor CLI permissions at ${cursorCliConfig}: ${(err as Error).message}\n`);
   }
 
@@ -402,7 +402,7 @@ function deployCursorGlobalRule(agents: AgentLike[] | null | undefined, silent: 
     return true;
   } catch (err) {
     if (err && /backup/i.test((err as Error).message)) throw err;
-    require('./swallowed_error').swallow(err, 'cursor_manager:deployCursorGlobalRule');
+    require('@konoha/kernel').swallow(err, 'cursor_manager:deployCursorGlobalRule');
     return false;
   }
 }
@@ -430,7 +430,7 @@ function deployCursorGlobalAgents(agents: AgentLike[] | null | undefined, silent
     if (!isSilent) process.stderr.write(`✓ Deployed global Cursor subagents: ${cursorAgentsGlobal}\n`);
     return true;
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'cursor_manager:deployCursorGlobalAgents');
+    require('@konoha/kernel').swallow(err, 'cursor_manager:deployCursorGlobalAgents');
     return false;
   }
 }
@@ -454,7 +454,7 @@ function copyCursorHelperScripts(home: string | null = null): boolean {
       return true;
     }
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'cursor_manager:copyCursorHelperScripts');
+    require('@konoha/kernel').swallow(err, 'cursor_manager:copyCursorHelperScripts');
   }
   return false;
 }
@@ -474,7 +474,7 @@ function ensureCursorSetup(options: Record<string, unknown> = {}): Record<string
   copyCursorHelperScripts(options.home as string | undefined);
   const helperRes = deployUtils.installFileTools(silent as boolean, pythonCmd);
   if (helperRes === false) {
-    require('./swallowed_error').swallow(new Error('installFileTools returned false'), 'cursor_manager:ensureCursorSetup:installFileTools');
+    require('@konoha/kernel').swallow(new Error('installFileTools returned false'), 'cursor_manager:ensureCursorSetup:installFileTools');
   }
 
   if (!fileExists(serverPath)) {
@@ -557,7 +557,7 @@ function _cleanCursorCliPermissions(silent: boolean, home: string = HOME): void 
       if (!silent) process.stderr.write('✓ Removed Konoha permissions from ~/.cursor/cli-config.json\n');
     }
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'cursor_manager:cleanCursorCliPermissions');
+    require('@konoha/kernel').swallow(err, 'cursor_manager:cleanCursorCliPermissions');
   }
 }
 
@@ -567,7 +567,7 @@ function _removeGlobalCursorAgents(agentsGlobal: string): void {
     const p = path.join(agentsGlobal, `${name}.md`);
     if (fileExists(p)) {
       try { fs.unlinkSync(p); } catch (err) {
-        require('./swallowed_error').swallow(err, 'cursor_manager:removeGlobalCursorAgents');
+        require('@konoha/kernel').swallow(err, 'cursor_manager:removeGlobalCursorAgents');
       }
     }
   }

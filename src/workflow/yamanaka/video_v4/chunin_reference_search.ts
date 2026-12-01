@@ -22,7 +22,7 @@ try {
 let getConfigValueFn: ((key: string, fallback?: unknown) => unknown) | null = null;
 try {
   // eslint-disable-next-line @typescript-eslint/no-var-requires -- optional config module loaded lazily
-  const configMod = require('../../../config_access');
+  const configMod = require('@konoha/kernel');
   getConfigValueFn = configMod.getConfigValue;
 } catch {
   // Graceful fallback if config_access is absent

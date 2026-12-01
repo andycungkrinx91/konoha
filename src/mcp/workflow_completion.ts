@@ -22,7 +22,7 @@ import {
 import { workflowParseTasks, saveWorkflowStatus, cleanupTransientScratchFiles } from './workflow_common';
 import type { GateWorkflowStatus } from './doc_quality_gate';
 import { buildGate1Prompt, buildGate2Prompt } from './workflow_gates';
-import { swallow } from '../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 type AnyRec = Record<string, unknown>;
 

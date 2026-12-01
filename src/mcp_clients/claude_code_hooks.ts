@@ -2,8 +2,8 @@
 
 import fs = require('fs');
 import path = require('path');
-import platformUtils = require('../platform_utils');
-import guardrails = require('../guardrails');
+import platformUtils = require('@konoha/kernel');
+import guardrails = require('@konoha/primitives');
 import common = require('./common');
 
 export interface ClaudeHookOptions {

@@ -61,4 +61,4 @@ export {
   removeCommandCodeConfig
 } from './mcp_clients/command_code';
 
-export { isRtkInstalled } from './platform_utils';
+export { isRtkInstalled } from '@konoha/kernel';

@@ -8,7 +8,7 @@
  * - src/agent_crud.ts
  */
 
-import configAccess = require('./config_access');
+import configAccess = require('@konoha/kernel');
 import agentStorage = require('./agent_storage');
 import agentDeployer = require('./agent_deployer');
 import agentCrud = require('./agent_crud');

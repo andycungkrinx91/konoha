@@ -5,8 +5,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { KONOHA_DIR } from './runtime_state';
-import { globalCircuitRegistry } from '../circuit_breaker';
-import { getConfigValue } from '../config_access';
+import { globalCircuitRegistry } from '@konoha/kernel';
+import { getConfigValue } from '@konoha/kernel';
 
 const searxngDir = path.join(KONOHA_DIR, 'searxng');
 const instancesCachePath = path.join(searxngDir, 'instances_cache.json');

@@ -7,7 +7,7 @@
 import fs = require('fs');
 import clientDetection = require('./client_detection');
 import skills = require('./skills');
-import urlCanonical = require('../url_canonical');
+import urlCanonical = require('@konoha/primitives');
 import webSearchEngines = require('./web_search_engines');
 
 type SearchResult = webSearchEngines.SearchResult;

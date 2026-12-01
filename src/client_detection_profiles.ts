@@ -2,8 +2,8 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isCanonicalAgent, normalizeAgentName } from './canonical_agents';
-import { swallow } from './swallowed_error';
+import { isCanonicalAgent, normalizeAgentName } from '@konoha/kernel';
+import { swallow } from '@konoha/kernel';
 
 export interface AgentProfileMetadata {
   agent: string;

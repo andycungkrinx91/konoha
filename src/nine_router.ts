@@ -6,8 +6,8 @@ import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getConfigValue } from './config_access';
-import { isCommandAvailable } from './platform_utils';
+import { getConfigValue } from '@konoha/kernel';
+import { isCommandAvailable } from '@konoha/kernel';
 import { probeOpenAiCompatibleEndpoint } from './provider_sources';
 
 export const DEFAULT_9ROUTER_PORT = Number(getConfigValue('nine_router_port'));

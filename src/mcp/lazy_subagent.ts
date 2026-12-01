@@ -2,7 +2,7 @@
 
 const { isReadOnlyAgent } = require('../agent_file_safety');
 const { hasPiSubagentSupport } = require('../pi_manager');
-const { normalizeAgentName } = require('../canonical_agents');
+const { normalizeAgentName } = require('@konoha/kernel');
 
 type SpawnOptions = {
   piSubagentSupported?: boolean;

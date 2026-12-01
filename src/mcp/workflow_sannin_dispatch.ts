@@ -6,7 +6,7 @@
 
 import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
 import type SanninRouterMod = require('./sannin_router');
-import { swallow } from '../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 export interface TodoItemShape {
   id: string;

@@ -6,8 +6,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { loadBinLib } from './config_access';
-import { fileExists, ensureDir } from './platform_utils';
+import { loadBinLib } from '@konoha/kernel';
+import { fileExists, ensureDir } from '@konoha/kernel';
 import { pruneObsoleteStandaloneSkills } from './canonical_skills';
 import { backupOnce, resolveSoulSource, syncSoulAcrossClients } from './soul_sync';
 import {
@@ -191,7 +191,7 @@ function copyIfDifferent(src: string, dest: string, options: { strategy?: 'overw
     const b = fs.readFileSync(dest);
     filesEqual = a.equals(b);
   } catch (readErr) {
-    require('./swallowed_error').swallow(readErr, 'deploy_utils:copyIfDifferent_compare');
+    require('@konoha/kernel').swallow(readErr, 'deploy_utils:copyIfDifferent_compare');
   }
   if (!filesEqual) {
     if (options.strategy === 'backup') backupOnce(dest);

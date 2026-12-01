@@ -2,11 +2,11 @@
 
 import fs = require('node:fs');
 import path = require('node:path');
-import canonicalAgents = require('../canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 import aislopConfig = require('../aislop_config');
 import deployUtils = require('../deploy_utils');
-import swallowedError = require('../swallowed_error');
-import platformUtils = require('../platform_utils');
+import swallowedError = require('@konoha/kernel');
+import platformUtils = require('@konoha/kernel');
 import agentFileSafety = require('../agent_file_safety');
 import common = require('./common');
 import claudeCodeHooks = require('./claude_code_hooks');
@@ -476,7 +476,7 @@ function _cleanClaudeSettingsPermissions(silent: boolean, options: ClaudeCodeOpt
   try {
     mergeJsonFile(settingsPath, _filterClaudePermissions, silent, { client: 'claude', ...options });
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'claude_code#cleanSettingsPermissions');
+    require('@konoha/kernel').swallow(err, 'claude_code#cleanSettingsPermissions');
   }
 }
 
@@ -493,12 +493,12 @@ function _removeClaudeInstructions(silent: boolean, options: ClaudeCodeOptions =
       if (!silent) process.stderr.write(`✓ Removed Konoha instructions from ${claudeMd}\n`);
     }
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'claude_code#removeInstructions');
+    require('@konoha/kernel').swallow(err, 'claude_code#removeInstructions');
   }
 }
 
 function _restoreClaudeAgents(silent: boolean, options: ClaudeCodeOptions = {}): void {
-  const { getDeployableAgentNames } = require('../canonical_agents') as typeof import('../canonical_agents');
+  const { getDeployableAgentNames } = require('@konoha/kernel') as typeof import('@konoha/kernel');
   const targetHome = options.home || HOME;
   const claudeAgentsDir = options.agentsDir || path.join(targetHome, '.claude', 'agents');
   const backupDir = path.join(targetHome, '.claude', 'agents_backup');
@@ -509,7 +509,7 @@ function _restoreClaudeAgents(silent: boolean, options: ClaudeCodeOptions = {}):
       try {
         fs.unlinkSync(p);
       } catch (err) {
-        require('../swallowed_error').swallow(err, 'claude_code#unlinkAgent');
+        require('@konoha/kernel').swallow(err, 'claude_code#unlinkAgent');
       }
     }
   }
@@ -528,7 +528,7 @@ function _restoreClaudeAgents(silent: boolean, options: ClaudeCodeOptions = {}):
     });
     fs.rmdirSync(backupDir);
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'claude_code#restoreAgents');
+    require('@konoha/kernel').swallow(err, 'claude_code#restoreAgents');
   }
 }
 
@@ -544,7 +544,7 @@ function removeClaudeCodeConfig(silent = true, options: ClaudeCodeOptions = {}):
         { client: 'claude', ...opts }
       );
     } catch (err) {
-      require('../swallowed_error').swallow(err, 'claude_code#removeMcpConfig');
+      require('@konoha/kernel').swallow(err, 'claude_code#removeMcpConfig');
     }
   }
 

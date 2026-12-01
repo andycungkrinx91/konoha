@@ -11,7 +11,7 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import crypto = require('crypto');
-import canonicalAgents = require('./canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 import db = require('./db');
 import personaMemory = require('./persona_memory');
 import runtimeState = require('./runtime_state');
@@ -396,7 +396,7 @@ function _detectFromConvDirsProfile(convId: string): string | null {
 function detectActiveAgent(): string | null {
   try {
     const liveActivity = require('./live_activity_state') as typeof import('./live_activity_state');
-    const { isCanonicalAgent, normalizeAgentName } = require('./canonical_agents') as typeof import('./canonical_agents');
+    const { isCanonicalAgent, normalizeAgentName } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const envAgentRaw = process.env.KONOHA_AGENT || process.env.OPENBOT_AGENT_NAME || '';
     if (envAgentRaw && !liveActivity.isUnattributedAgent(envAgentRaw)) {
       const normEnv = normalizeAgentName(envAgentRaw);

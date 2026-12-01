@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawn } from 'child_process';
 import { KONOHA_DIR } from '../../runtime_state';
-import { swallow } from '../../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 const DEFAULT_FETCH_TIMEOUT_MS = 30000;
 const AUDIO_SAMPLE_RATE = 44100;

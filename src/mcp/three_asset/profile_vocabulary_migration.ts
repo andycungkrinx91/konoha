@@ -5,4 +5,4 @@ export {
   PROFILE_TABLES,
   PROFILE_WIDE,
   applyProfileVocabularyMigration
-} from '../../three_asset_profile_migration';
+} from '@konoha/kernel';

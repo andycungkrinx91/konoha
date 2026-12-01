@@ -282,10 +282,10 @@ function _notifyKageReview(cleanAgent: string, finalStatus: string, verified: bo
       client: details.actClient || 'Laptop Session'
     }).catch((err: Error) => {
       // Losing this write means the completion never reaches the notifier.
-      require('../swallowed_error').swallow(err, 'memory_project_context#telegramNotify');
+      require('@konoha/kernel').swallow(err, 'memory_project_context#telegramNotify');
     });
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'memory_project_context#telegramNotifySync');
+    require('@konoha/kernel').swallow(err, 'memory_project_context#telegramNotifySync');
   }
 }
 

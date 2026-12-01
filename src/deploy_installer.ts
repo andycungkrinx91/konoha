@@ -2,8 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import { loadBinLib } from './config_access';
-import { IS_WIN } from './platform_utils';
+import { loadBinLib } from '@konoha/kernel';
+import { IS_WIN } from '@konoha/kernel';
 import {
   resolveCompatibleNode,
   resolveCompatibleNodeEnv,

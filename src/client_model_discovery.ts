@@ -257,7 +257,7 @@ function discoverClientModels(): DiscoveredModel[] {
   const discovered: DiscoveredModel[] = [];
   const seenIds = new Set<string>();
   const home = os.homedir();
-  const { swallow } = require('./swallowed_error') as { swallow: (err: unknown, site: string) => void };
+  const { swallow } = require('@konoha/kernel') as { swallow: (err: unknown, site: string) => void };
 
   const runStep = (site: string, fn: () => void): void => {
     try { fn(); } catch (err) { swallow(err, `client_model_discovery:${site}`); }

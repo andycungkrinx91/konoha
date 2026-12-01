@@ -1,7 +1,7 @@
 'use strict';
 
 import db = require('../db');
-import configAccess = require('../config_access');
+import configAccess = require('@konoha/kernel');
 import skills = require('./skills');
 import * as buildSpecCommon from './build_spec_common';
 import * as framerRea from '../workflow/chunin-intel/framer_marketplace_rea';

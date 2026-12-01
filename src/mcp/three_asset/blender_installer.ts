@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { spawnSync } from 'node:child_process';
-import { getConfigValue } from '../../config_access';
+import { getConfigValue } from '@konoha/kernel';
 
 const BLENDER_RELEASE_INDEX = process.env.KONOHA_BLENDER_RELEASE_INDEX || String(getConfigValue('blender_release_index') || '');
 const DCC_MCP_PYPI_URL = String(getConfigValue('dcc_mcp_pypi_url') || '');

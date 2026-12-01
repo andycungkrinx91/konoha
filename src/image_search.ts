@@ -10,9 +10,9 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import urlCanonical = require('./url_canonical');
+import urlCanonical = require('@konoha/primitives');
 import { KONOHA_DIR } from './runtime_state';
-import { getConfigValue } from './config_access';
+import { getConfigValue } from '@konoha/kernel';
 
 type ImageResult = {
   title: string;

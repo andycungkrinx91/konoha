@@ -2,7 +2,7 @@
 
 import * as path from 'node:path';
 import type NotifierMod = require('../telegram/notifier');
-import type * as SwallowedErrorMod from '../swallowed_error';
+import type * as SwallowedErrorMod from '@konoha/kernel';
 
 export interface SlopGateInput {
   score?: number;
@@ -281,10 +281,10 @@ function sendTelegramCompletion(options: {
       filesModified: uniqueFiles
     }).catch((err: unknown) => {
       // A dropped completion notice is silent to the operator waiting on Telegram.
-      (require('../swallowed_error') as typeof SwallowedErrorMod).swallow(err, 'workflow_completion#telegramNotify');
+      (require('@konoha/kernel') as typeof SwallowedErrorMod).swallow(err, 'workflow_completion#telegramNotify');
     });
   } catch (err) {
-    (require('../swallowed_error') as typeof SwallowedErrorMod).swallow(err, 'workflow_completion#telegramNotifySync');
+    (require('@konoha/kernel') as typeof SwallowedErrorMod).swallow(err, 'workflow_completion#telegramNotifySync');
   }
 }
 

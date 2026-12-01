@@ -34,7 +34,7 @@ interface DoctorResult {
 }
 
 const HOME = os.homedir();
-const paths = (require('./config_access') as ConfigAccessMod).loadBinLib<PathsLike & { DIST_SRC_DIR?: string }>('paths');
+const paths = (require('@konoha/kernel') as ConfigAccessMod).loadBinLib<PathsLike & { DIST_SRC_DIR?: string }>('paths');
 const COMPILED_SRC_DIR = paths.DIST_SRC_DIR || __dirname;
 const SRC_DIR = fs.existsSync(COMPILED_SRC_DIR) ? COMPILED_SRC_DIR : path.join(path.resolve(__dirname, '..'), 'src');
 
@@ -53,8 +53,8 @@ const {
   fileExists,
   ensureDir,
   isRtkInstalled
-} = require('./platform_utils') as PlatformUtilsMod;
-const { copyFile } = (require('./config_access') as ConfigAccessMod).loadBinLib<PromptMod>('prompt');
+} = require('@konoha/kernel') as PlatformUtilsMod;
+const { copyFile } = (require('@konoha/kernel') as ConfigAccessMod).loadBinLib<PromptMod>('prompt');
 
 function checkSingleFile(srcRel: string, destPath: string, label: string, record: RecordFn, autoRepair: boolean): void {
   const srcPath = path.join(SRC_DIR, srcRel);
@@ -233,7 +233,7 @@ function _readDoctorQueryFlag(
     return conn.prepare(sql).get();
   } catch (err) {
     if (!/no such table/i.test(err instanceof Error ? err.message : String(err))) {
-      require('./swallowed_error').swallow(err, site);
+      require('@konoha/kernel').swallow(err, site);
     }
     return undefined;
   }

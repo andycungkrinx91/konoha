@@ -2,8 +2,8 @@
 
 import fs = require('fs');
 import path = require('path');
-import platformUtils = require('./platform_utils');
-import configAccess = require('./config_access');
+import platformUtils = require('@konoha/kernel');
+import configAccess = require('@konoha/kernel');
 
 interface YamlUtilsLib {
   parseYaml: (raw: string | null | undefined) => unknown;

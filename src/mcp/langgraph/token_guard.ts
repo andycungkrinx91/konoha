@@ -1,7 +1,7 @@
 'use strict';
 
 import { countTiktoken } from '../../token_sampler';
-import { getConfigValue } from '../../config_access';
+import { getConfigValue } from '@konoha/kernel';
 
 const ALLOWED_CEILINGS = [8192, 16384, 32768, 65536];
 

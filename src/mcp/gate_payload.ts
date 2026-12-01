@@ -9,7 +9,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { swallow } from '../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';

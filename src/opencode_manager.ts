@@ -4,8 +4,8 @@ import fs = require('fs');
 import path = require('path');
 import aislopConfig = require('./aislop_config');
 import common = require('./mcp_clients/common');
-import configAccess = require('./config_access');
-import platformUtils = require('./platform_utils');
+import configAccess = require('@konoha/kernel');
+import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
 import agentManager = require('./agent_manager');
 import agentFileSafety = require('./agent_file_safety');
@@ -262,7 +262,7 @@ function _configureKonohaLazyToolSurface(config: Record<string, any>): void {
 
 function _registerNinjaAgents(config: Record<string, any>): void {
   const { getRoleDescription } = agentFileSafety;
-  const { getDeployableAgents } = require('./canonical_agents') as typeof import('./canonical_agents');
+  const { getDeployableAgents } = require('@konoha/kernel') as typeof import('@konoha/kernel');
 
   try {
     const agents = getDeployableAgents(loadAgents()) as OpenCodeAgentLike[];
@@ -412,7 +412,7 @@ function _writeOpenCodeAgentsDir(aDir: string, agents: OpenCodeAgentLike[], opti
   const conflicts: string[] = [];
   try {
     const { writeAgentFileSafe } = agentFileSafety;
-    const { getDeployableAgents } = require('./canonical_agents') as typeof import('./canonical_agents');
+    const { getDeployableAgents } = require('@konoha/kernel') as typeof import('@konoha/kernel');
     ensureDir(aDir);
     for (const agent of getDeployableAgents(agents) as OpenCodeAgentLike[]) {
       if (!agent || !agent.name || agent.name.startsWith('mcp_') || agent.name.startsWith('cli-test-')) continue;

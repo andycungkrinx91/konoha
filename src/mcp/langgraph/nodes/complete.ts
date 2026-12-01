@@ -48,7 +48,7 @@ export async function completeNode(state: CompleteNodeState): Promise<Record<str
       sdlcManager.updateTask(rootId, { status: 'completed' });
     }
   } catch (err) {
-    require('../../../swallowed_error').swallow(err, 'langgraph:complete:updateTask');
+    require('@konoha/kernel').swallow(err, 'langgraph:complete:updateTask');
   }
 
   const confidence = typeof status.confidence === 'number' ? status.confidence : undefined;

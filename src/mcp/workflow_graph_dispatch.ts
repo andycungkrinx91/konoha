@@ -78,7 +78,7 @@ function _buildAwaitingHumanEnvelope(
         { client: resolvedClient || null, taskDir: String(parsedSannin.task_dir || '') }
       );
     } catch (err) {
-      require('../swallowed_error').swallow(err, 'workflow_graph_dispatch#pickerFallback');
+      require('@konoha/kernel').swallow(err, 'workflow_graph_dispatch#pickerFallback');
     }
   }
   return {
@@ -138,7 +138,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
         gateEnvelope = reconstructed as GateEnvelope;
       }
     } catch (err) {
-      require('../swallowed_error').swallow(err, 'workflow_graph_dispatch#reconstructGate');
+      require('@konoha/kernel').swallow(err, 'workflow_graph_dispatch#reconstructGate');
     }
   }
   if (gateEnvelope && gateEnvelope.hitl_gate) {

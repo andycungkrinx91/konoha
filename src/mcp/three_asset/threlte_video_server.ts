@@ -10,9 +10,9 @@ import * as path from 'path';
 import { pathToFileURL } from 'url';
 import { candidateNodeModulesRoots } from './dep_loader';
 import { resolveWebUiDir } from '../../deploy_utils';
-import { getConfigValue } from '../../config_access';
+import { getConfigValue } from '@konoha/kernel';
 import { KONOHA_DIR } from '../../runtime_state';
-import { swallow } from '../../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 declare const window: {
   __loadEpisodeSpec?: (spec: unknown) => Promise<void> | void;

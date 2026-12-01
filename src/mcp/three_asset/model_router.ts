@@ -11,9 +11,9 @@ import * as os from 'os';
 import * as path from 'path';
 import * as nineRouter from '../../nine_router';
 import * as dbMod from '../../db';
-import * as yamlUtils from '../../yaml_utils';
-import * as configAccess from '../../config_access';
-import * as cryptoVault from '../../crypto_vault';
+import * as yamlUtils from '@konoha/primitives';
+import * as configAccess from '@konoha/kernel';
+import * as cryptoVault from '@konoha/kernel';
 import * as chatTransport from './model_router_chat';
 
 const { is9RouterInstalled, discover9RouterModels, get9RouterStatus, DEFAULT_9ROUTER_PORT, DEFAULT_9ROUTER_HOST } = nineRouter;

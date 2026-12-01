@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
-import * as configAccess from '../../config_access';
+import * as configAccess from '@konoha/kernel';
 import * as db3dSchema from './db_3d_schema';
 
 const { getConfigValue } = configAccess;

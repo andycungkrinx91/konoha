@@ -1,4 +1,4 @@
-import { canonicalizeUrl } from '../url_canonical';
+import { canonicalizeUrl } from '@konoha/primitives';
 
 export interface SearchResult {
   url?: string;

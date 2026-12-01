@@ -2,8 +2,8 @@
 
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { getCanonicalAgentNames, normalizeAgentName } from '../canonical_agents';
-import { swallow } from '../swallowed_error';
+import { getCanonicalAgentNames, normalizeAgentName } from '@konoha/kernel';
+import { swallow } from '@konoha/kernel';
 import runtimeState = require('./runtime_state');
 import clientDetection = require('./client_detection');
 import skillsMod = require('./skills');
@@ -110,7 +110,7 @@ function _dispatchFileTool(toolName: string, args: AnyRec, agent?: string): stri
     const attributed = agent || _resolveCallAgent(toolName, args || {});
     logger.log(toolName, JSON.stringify(args || {}).slice(0, 500), retBytes, { agent: attributed });
   } catch (err) {
-    require('../swallowed_error').swallow(err, 'tool_dispatch:log_file_tool');
+    require('@konoha/kernel').swallow(err, 'tool_dispatch:log_file_tool');
   }
   return annotateWorkflowFileHint(text);
 }
@@ -609,7 +609,7 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
         const logger = require('../tools_savings_logger') as typeof import('../tools_savings_logger');
         logger.log(toolName, JSON.stringify(boundedArgs || {}).slice(0, 500), retBytes, { agent: effectiveAgent });
       } catch (err) {
-        require('../swallowed_error').swallow(err, 'tool_dispatch:log_code_tool');
+        require('@konoha/kernel').swallow(err, 'tool_dispatch:log_code_tool');
       }
       return recordOutcome(dispatched.text);
     }

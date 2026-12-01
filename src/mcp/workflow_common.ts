@@ -5,12 +5,12 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import clientDetection = require('./client_detection');
-import { getConfigValue } from '../config_access';
+import { getConfigValue } from '@konoha/kernel';
 import {
   WORKFLOW_PHASES,
   HITL_GATES,
   VALIDATION_EVIDENCE_PATTERN
-} from '../workflow_constants';
+} from '@konoha/primitives';
 
 export interface ParsedWorkflowTask {
   id: string;

@@ -26,7 +26,7 @@ import {
   type PlaywrightLike,
   type PlaywrightPageLike
 } from './threlte_video_server';
-import { swallow } from '../../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 declare const window: {
   __renderFrame?: (frameIndex: number, totalFrames: number, fps: number) => Promise<unknown> | unknown;

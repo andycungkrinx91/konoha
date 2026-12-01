@@ -15,8 +15,8 @@ import {
   PLAN_ARTIFACT_NAME, resolveGate1Plan, buildPlanSections, taskSummaryLine as _taskSummaryLine,
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
-import { getConfigValue } from '../config_access';
-import { swallow } from '../swallowed_error';
+import { getConfigValue } from '@konoha/kernel';
+import { swallow } from '@konoha/kernel';
 
 const UI_PORT = getConfigValue('ui_port');
 

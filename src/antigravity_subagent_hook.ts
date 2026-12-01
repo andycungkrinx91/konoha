@@ -13,7 +13,7 @@ const os = require('os');
 const { parseYaml } = (() => {
   try { return require('./agent_manager'); }
   catch (_) {
-    try { return require('./yaml_utils'); }
+    try { return require('@konoha/primitives'); }
     catch (__) { return { parseYaml: null }; }
   }
 })();
@@ -24,7 +24,7 @@ const { readStdinJson, brainDirFromTranscript } = require('./hook-base');
 const CANONICAL_NINJA_FALLBACK = ['sannin', 'genin', 'kage', 'chunin', 'jonin', 'anbu', 'tokubetsu-jonin', 'akatsuki', 'yamanaka'];
 function getCanonicalAgentNames(): string[] {
   try {
-    const mod = require('./canonical_agents');
+    const mod = require('@konoha/kernel');
     const names = mod.getCanonicalAgentNames();
     if (Array.isArray(names) && names.length > 0) return names;
   } catch (_) { /* standalone hook: fall back to literal roster */ }

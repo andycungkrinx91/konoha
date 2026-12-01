@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import platform = require('./platform_utils');
+import platform = require('@konoha/kernel');
 
 // Support both dev (require bin/lib/paths) and deployed (~/.konoha/) contexts.
 interface DevPaths {

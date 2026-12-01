@@ -17,7 +17,7 @@ import {
   toWav
 } from './arena_combat/audio';
 import type { ArenaCombatSpecV4, ArenaCueV4, FighterSpecV4 } from './arena_combat/schema';
-import { swallow } from '../../swallowed_error';
+import { swallow } from '@konoha/kernel';
 
 const DEFAULT_SAMPLE_RATE = 44100;
 const DEFAULT_CHANNELS = 2;

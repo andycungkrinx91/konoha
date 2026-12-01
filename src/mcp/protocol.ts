@@ -48,7 +48,7 @@ function getServerVersion(): string {
     }
   }
   try {
-    return String(require('../config_access').loadBinLib('format').getCliVersion());
+    return String(require('@konoha/kernel').loadBinLib('format').getCliVersion());
   } catch {
     throw new Error('Cannot determine Konoha MCP server version: package.json missing.');
   }

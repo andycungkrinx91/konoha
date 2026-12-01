@@ -2,10 +2,10 @@
 
 import fs = require('fs');
 import path = require('path');
-import platformUtils = require('../platform_utils');
-import searchPolicy = require('../search_policy');
+import platformUtils = require('@konoha/kernel');
+import searchPolicy = require('@konoha/primitives');
 import agentContract = require('../agent_contract');
-import canonicalAgents = require('../canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 import agentFileSafety = require('../agent_file_safety');
 import common = require('./common');
 

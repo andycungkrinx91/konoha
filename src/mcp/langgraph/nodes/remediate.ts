@@ -2,7 +2,7 @@
 
 import fs = require('fs');
 import workflowCommon = require('../../workflow_common');
-import circuitBreaker = require('../../../circuit_breaker');
+import circuitBreaker = require('@konoha/kernel');
 import budget = require('../budget');
 import todoSyncMod = require('../../todo_walkthrough_sync');
 

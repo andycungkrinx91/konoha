@@ -9,7 +9,7 @@
 import fs = require('fs');
 import path = require('path');
 import dbModule = require('./db');
-import tokenUsage = require('./token_usage');
+import tokenUsage = require('@konoha/primitives');
 import type Database = require('./sqlite_driver');
 
 const { getDb, DB_PATH } = dbModule;
@@ -246,11 +246,11 @@ function log(
     );
     return info;
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'tools_savings_logger:log');
+    require('@konoha/kernel').swallow(err, 'tools_savings_logger:log');
     return undefined;
   } finally {
     try { conn.close(); } catch (closeErr) {
-      require('./swallowed_error').swallow(closeErr, 'tools_savings_logger:close');
+      require('@konoha/kernel').swallow(closeErr, 'tools_savings_logger:close');
     }
   }
 }

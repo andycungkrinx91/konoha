@@ -61,11 +61,11 @@ interface ExecuteConfig {
 
 const fs = require('fs');
 const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
-const { globalCircuitRegistry } = require('../../../circuit_breaker');
+const { globalCircuitRegistry } = require('@konoha/kernel');
 const { superviseLifecycleStage, evaluateWorkerTurnAsync } = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { runAkatsukiFinalGate } = require('../../../workflow/akatsuki/workflows');
 const { runMcpAgentAsync } = require('../../memory_subagent_runner');
-const { normalizeAgentName } = require('../../../canonical_agents');
+const { normalizeAgentName } = require('@konoha/kernel');
 const { getActiveClient } = require('../../runtime_state');
 const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_detection');
 const { finalizeNodeResult } = require('../budget');

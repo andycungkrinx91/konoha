@@ -3,7 +3,7 @@
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
-import canonicalAgents = require('./canonical_agents');
+import canonicalAgents = require('@konoha/kernel');
 import agentFileSafety = require('./agent_file_safety');
 import agentContract = require('./agent_contract');
 import { AntigravityAgentDef } from './antigravity_agent_types';

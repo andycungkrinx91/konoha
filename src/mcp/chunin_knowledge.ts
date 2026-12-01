@@ -19,8 +19,8 @@
 
 import * as crypto from 'crypto';
 import dbmod = require('../db');
-import { CHUNIN_KNOWLEDGE_TABLE } from '../chunin_knowledge_ddl';
-import { canonicalizeUrl } from '../url_canonical';
+import { CHUNIN_KNOWLEDGE_TABLE } from '@konoha/kernel';
+import { canonicalizeUrl } from '@konoha/primitives';
 import { runDeepResearchLoop } from './chunin_research_loop';
 import type Database = require('../sqlite_driver');
 

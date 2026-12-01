@@ -18,11 +18,11 @@ import {
   isTrustedKonohaTaskReadPath
 } from './hook-base';
 
-type GuardrailsMod = typeof import('./guardrails');
+type GuardrailsMod = typeof import('@konoha/primitives');
 
 let checkCommandGuardrails: GuardrailsMod['checkCommandGuardrails'] | null = null;
 try {
-  checkCommandGuardrails = (require('./guardrails') as GuardrailsMod).checkCommandGuardrails;
+  checkCommandGuardrails = (require('@konoha/primitives') as GuardrailsMod).checkCommandGuardrails;
 } catch (_) {
   // guardrails.js not deployed yet — fallback below still enforces MCP read-bypass rule.
 }

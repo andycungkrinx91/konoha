@@ -21,7 +21,7 @@ import * as path from 'node:path';
 import * as crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { normCase } from './runtime_state';
-import { getConfigValue } from '../config_access';
+import { getConfigValue } from '@konoha/kernel';
 
 const BRANCH_PREFIX = 'konoha/agent/';
 const FLAG_ENV = 'KONOHA_WORKTREE_ISOLATION';

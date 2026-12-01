@@ -14,7 +14,7 @@ import * as creatureSynthesizer from './creature_synthesizer';
 import * as specBrief from './spec_brief';
 import * as dslParser from './dsl_parser';
 import * as visionHelpers from './vision_spec_helpers';
-import * as circuitBreaker from '../../circuit_breaker';
+import * as circuitBreaker from '@konoha/kernel';
 import * as tokenSampler from '../../token_sampler';
 
 const { resolveChatTargets, sendChatMessage } = modelRouter;

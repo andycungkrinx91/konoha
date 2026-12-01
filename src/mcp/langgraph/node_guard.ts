@@ -1,4 +1,4 @@
-const { globalCircuitRegistry } = require('../../circuit_breaker') as {
+const { globalCircuitRegistry } = require('@konoha/kernel') as {
   globalCircuitRegistry: {
     getOrCreate: (key: string) => {
       allowRequest: () => boolean;

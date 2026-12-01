@@ -3,7 +3,7 @@
 import fs = require('fs');
 import path = require('path');
 import os = require('os');
-import configAccess = require('./config_access');
+import configAccess = require('@konoha/kernel');
 import cursorManager = require('./cursor_manager');
 import antigravityManager = require('./antigravity_manager');
 import mcpClientsManager = require('./mcp_clients_manager');
@@ -347,7 +347,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     fs.writeFileSync(geminiMdPath, injectManagedConfig(geminiMdPath, generateGeminiMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome }), 'utf8');
   } catch (err) {
     if (err instanceof Error && /backup/i.test(err.message)) throw err;
-    require('./swallowed_error').swallow(err, 'agent_deployer:writeGeminiMd');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:writeGeminiMd');
     configFailures.push({ client: 'antigravity', error: err instanceof Error ? err.message : String(err) });
   }
 
@@ -362,7 +362,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     }
   } catch (err) {
     if (err instanceof Error && /backup/i.test(err.message)) throw err;
-    require('./swallowed_error').swallow(err, 'agent_deployer:writeGeminiConfigMd');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:writeGeminiConfigMd');
     configFailures.push({ client: 'antigravity', error: err instanceof Error ? err.message : String(err) });
   }
 
@@ -371,7 +371,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
     fs.writeFileSync(agentsMdPath, injectManagedConfig(agentsMdPath, generateAgentsMd(agents), 'KONOHA', { client: 'antigravity', scope: 'global', home: effectiveHome }), 'utf8');
   } catch (err) {
     if (err instanceof Error && /backup/i.test(err.message)) throw err;
-    require('./swallowed_error').swallow(err, 'agent_deployer:writeAgentsMd');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:writeAgentsMd');
   }
 
   try {
@@ -380,13 +380,13 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
       silent: true, allowHooks: true, ruleContent: null, home: effectiveHome, force
     });
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'agent_deployer:ensureCursorSetup');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:ensureCursorSetup');
   }
 
   try {
     antigravityManager.ensureAntigravityMcpSchemas({ home: effectiveHome });
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'agent_deployer:ensureAntigravityMcpSchemas');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:ensureAntigravityMcpSchemas');
   }
 
   cleanObsoleteAgentDirs(effectiveHome);
@@ -396,7 +396,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
   try {
     deployUtils.syncSoulAcrossClients({ home: effectiveHome, silent: silent === true });
   } catch (err) {
-    require('./swallowed_error').swallow(err, 'agent_deployer:syncSoulAcrossClients');
+    require('@konoha/kernel').swallow(err, 'agent_deployer:syncSoulAcrossClients');
   }
 
   try {
@@ -409,7 +409,7 @@ function regenerateAndDeploy(silentOrOptions: boolean | DeployGlobalOptions = fa
       fs.mkdirSync(path.dirname(fingerprintPath), { recursive: true });
       fs.writeFileSync(fingerprintPath, fingerprint);
     } catch (err) {
-      require('./swallowed_error').swallow(err, 'agent_deployer:writeFingerprint');
+      require('@konoha/kernel').swallow(err, 'agent_deployer:writeFingerprint');
     }
   }
 

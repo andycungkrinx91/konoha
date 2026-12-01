@@ -1,4 +1,4 @@
-import { buildGuardrailCheckerSource } from './guardrails';
+import { buildGuardrailCheckerSource } from '@konoha/primitives';
 
 export function buildPiBlockerExtensionSource(): string {
   const guardrailSource = buildGuardrailCheckerSource();

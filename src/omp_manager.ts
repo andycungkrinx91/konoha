@@ -9,15 +9,15 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import configAccess = require('./config_access');
-import platformUtils = require('./platform_utils');
+import configAccess = require('@konoha/kernel');
+import platformUtils = require('@konoha/kernel');
 import { AISLOP_PACKAGE } from './uvx_runtime';
 import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config';
 import agentContract = require('./agent_contract');
 const { buildManagedContract } = agentContract;
 import { KONOHA_CANONICAL_TOOLS } from './deploy_utils';
 import { writeAgentFileSafe, writeManagedFileSafe, type SafeWriteResult } from './agent_file_safety';
-import { getDeployableAgents, getDeployableAgentNames } from './canonical_agents';
+import { getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import { loadAgents } from './agent_storage';
 import {
   buildOmpWorkflowAddendum,

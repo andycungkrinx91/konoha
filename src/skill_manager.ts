@@ -7,7 +7,7 @@ import readline = require('node:readline');
 import https = require('node:https');
 import type http = require('node:http');
 import childProcess = require('node:child_process');
-import configAccess = require('./config_access');
+import configAccess = require('@konoha/kernel');
 import deployUtils = require('./deploy_utils');
 import skillGuardian = require('./workflow/kage-reviewer/skill_guardian');
 

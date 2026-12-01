@@ -238,7 +238,7 @@ if (LINK_MODE) {
 // count. That count is platform-dependent: on a case-insensitive filesystem
 // `./nodes/Plan` resolves against `nodes/plan.js` and disappears from the repo
 // side, so `installed <= repo` fails on Windows for a reason that is not a defect.
-const KNOWN_FALSE_POSITIVES = new Set(['./nodes/Plan', './yaml_utils']);
+const KNOWN_FALSE_POSITIVES = new Set(['./nodes/Plan', '@konoha/primitives']);
 // Copy mode cannot satisfy the src/ guarantee at all, so the shallow-copy escapes
 // validated above are expected there. In link mode any escape is a defect.
 const isDocumentedEscape = (item) => {
