@@ -18,7 +18,7 @@ function listShims() {
     .filter((name) => fs.readFileSync(path.join(ROOT, 'src', name), 'utf8').includes(SHIM_MARKER));
 }
 
-function listSourceFiles(dir, out = []) {
+function listSourceFiles(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) continue;
     const full = path.join(dir, entry.name);

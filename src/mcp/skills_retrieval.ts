@@ -191,7 +191,7 @@ function resolveContractRow(normName: string): RetrievalRow | null {
       tags: 'contract,runtime,orchestration', content: contractContent,
       byte_size: Buffer.byteLength(contractContent, 'utf8'),
       line_count: (contractContent.match(/\n/g) || []).length + 1,
-      file_path: path.resolve(__dirname, '?'),
+      file_path: path.resolve(__dirname, '../agent_contract.js'),
       source_provenance: 'runtime_contract'
     };
   } catch (_) {

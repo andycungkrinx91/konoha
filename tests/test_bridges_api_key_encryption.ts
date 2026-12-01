@@ -26,7 +26,7 @@ test("Bridges API Key Encryption and Migration", async (t) => {
     try { fs.rmSync(sandboxDir, { recursive: true, force: true }); } catch (_) {}
   });
 
-  await t.test("upsertBridge encrypts apiKey at rest with enc:v1: prefix", () => {
+  await t.test("upsertBridge encrypts apiKey at rest with enc:v2: prefix", () => {
     const conn = dbBridges.getDbConnection(testDbPath);
     conn.close();
 
@@ -45,7 +45,7 @@ test("Bridges API Key Encryption and Migration", async (t) => {
 
     assert.ok(row, "Bridge row must exist in database");
     assert.notStrictEqual(row.api_key, "sk-proj-supersecretkey12345", "API key must NOT be stored in plaintext");
-    assert.ok(String(row.api_key).startsWith("enc:v1:"), "API key must start with enc:v1: prefix");
+    assert.ok(String(row.api_key).startsWith("enc:v2:"), "API key must start with enc:v2: prefix");
 
     // listBridges must return decrypted key
     const bridges = dbBridges.listBridges(testDbPath);
@@ -73,7 +73,7 @@ test("Bridges API Key Encryption and Migration", async (t) => {
     const checkConn = db.getConnection(testDbPath, false);
     const updatedRow = checkConn.prepare("SELECT api_key FROM bridges WHERE name = ?").get("legacy-bridge");
     checkConn.close();
-    assert.ok(String(updatedRow.api_key).startsWith("enc:v1:"));
+    assert.ok(String(updatedRow.api_key).startsWith("enc:v2:"));
 
     // Verify idempotent re-run
     const rerunResult = dbBridges.migrateBridgesEncryption(testDbPath);

@@ -288,7 +288,7 @@ function migrateBridgesEncryption(dbPath: string | null = null): BridgesEncrypti
   try {
     const unencryptedRows = conn.prepare(`
       SELECT name, api_key FROM bridges
-      WHERE api_key IS NOT NULL AND api_key != '' AND api_key NOT LIKE 'enc:v1:%'
+      WHERE api_key IS NOT NULL AND api_key != '' AND api_key NOT LIKE 'enc:v%'
     `).all();
 
     if (unencryptedRows.length === 0) {

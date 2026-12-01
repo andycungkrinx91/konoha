@@ -12,7 +12,7 @@
  */
 
 const { C, log, info, warn, error, success, header, chidoriTransition } = require("../lib/format");
-const { cmdMigrate } = require("?");
+const { cmdMigrate } = require("./migrate");
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

@@ -44,7 +44,7 @@ const {
   buildSubagentContract,
   buildManagedContract,
   buildLightweightContract
-} = _requireModule<AgentContractModule>(['?', '../src/agent_contract']);
+} = _requireModule<AgentContractModule>(['../src/agent_contract']);
 const { isReadOnlyAgent } = _requireModule<AgentFileSafetyModule>([
   '@konoha/domain',
   '../src/agent_file_safety'

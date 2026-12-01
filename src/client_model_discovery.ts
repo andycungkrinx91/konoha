@@ -61,7 +61,7 @@ function _parseOmpRowModels(row: Record<string, unknown>, discovered: Discovered
 function _discoverOmpModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const ompDbPath = path.join(home, '.omp', 'agent', 'models.db');
   if (!fs.existsSync(ompDbPath)) return;
-  const DatabaseCtor = require('@konoha/kernel') as new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => Database;
+  const DatabaseCtor = (require('@konoha/kernel') as { SqliteDatabase: new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => Database }).SqliteDatabase;
   const ompConn = new DatabaseCtor(ompDbPath, { readonly: true, fileMustExist: true });
   try {
     const rows = ompConn.prepare('SELECT models FROM model_cache').all();

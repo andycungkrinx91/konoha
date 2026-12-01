@@ -44,9 +44,7 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
-const { buildMainAgentContract, buildSubagentContract } = _requireModule<AgentContractModule>([
-  '?',
-  '../src/agent_contract'
+const { buildMainAgentContract, buildSubagentContract } = _requireModule<AgentContractModule>(['../src/agent_contract'
 ]);
 const { KONOHA_CANONICAL_TOOLS } = _requireModule<DeployUtilsModule>([
   './deploy_utils',

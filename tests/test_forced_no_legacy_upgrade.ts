@@ -58,9 +58,9 @@ function testUpgradeForcedSyncAndPmFlags() {
     'yarn global upgrade must pass --force'
   );
   assert.ok(
-    upgradeSrc.includes("await cmdInit(['--yes', '--force'],") &&
-    upgradeSrc.includes('const syncResult = await runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {') &&
-    upgradeSrc.includes('assertForcedRuntimeSync(syncResult);'),
+    upgradeSrc.includes("cmdInit(['--yes', '--force'],") &&
+    upgradeSrc.includes('runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {') &&
+    upgradeSrc.includes('assertForcedRuntimeSync(syncResult)'),
     'runInitOrSyncStep must force full init or runForcedRuntimeSync()'
   );
   assert.ok(

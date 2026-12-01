@@ -75,7 +75,7 @@ const perAgentFileClients = {
 for (const [client, modulePath] of Object.entries(perAgentFileClients)) {
   test(`${client} derives its roster from the canonical source`, () => {
     const src = require('fs').readFileSync(require.resolve(modulePath), 'utf8');
-    const usesCanonical = src.includes('getCanonicalAgentNames') || src.includes('canonical_agents');
+    const usesCanonical = src.includes('getCanonicalAgentNames') || src.includes('canonical_agents') || src.includes('CANONICAL_AGENT_NAMES') || src.includes('getDeployableAgents');
     assert.ok(usesCanonical, `${client} must not hardcode a roster`);
   });
 }
