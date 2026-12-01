@@ -122,7 +122,7 @@ function _handleToolsCatalog(res: ServerResponse, pathname: string, method: stri
     const tools: string[] = router.listToolSchemas().map((tool: { name: string }) => tool.name);
     const { loadManifest } = requireHostModule('mcp/manifest');
     const manifest = loadManifest();
-    const manifestNames: string[] = (manifest.tools || []).map((tool: any) => (typeof tool === 'string' ? tool : (tool as { name?: string }).name || ''));
+    const manifestNames: string[] = (manifest.tools || []).map((tool: string | { name?: string }) => (typeof tool === 'string' ? tool : tool.name || ''));
     const deprecated = manifestNames.filter((name: string) => !tools.includes(name));
     return sendJson(res, 200, { count: tools.length, tools, deprecated });
   } catch (err) {
@@ -140,14 +140,17 @@ function _handleDocsDrift(res: ServerResponse, pathname: string, method: string)
   }
 }
 
-function _buildSavingsResponse(report: any): any {
+type SavingsBucket = Record<string, unknown> & { pct?: unknown; bytes?: unknown; tokens?: unknown };
+type SavingsReport = Record<string, unknown> & { today?: SavingsBucket; last7days?: SavingsBucket; alltime?: SavingsBucket };
+
+function _buildSavingsResponse(report: SavingsReport): Record<string, unknown> {
   const pct = (v: unknown): number | null => {
     if (v === null || v === undefined || v === '') return null;
     if (typeof v === 'number') return Number.isFinite(v) ? v : null;
     const parsed = parseInt(String(v), 10);
     return Number.isFinite(parsed) ? parsed : null;
   };
-  const shape = (stats: any) => ({
+  const shape = (stats: SavingsBucket | undefined) => ({
     ...stats,
     pct_saved: pct(stats?.pct),
     tokens_saved_bytes: stats?.bytes ?? 0,

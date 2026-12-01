@@ -165,10 +165,7 @@ function _collectSdlcAndClientFeatures(features: AnyRec): void {
       return acc;
     }, {} as AnyRec);
     // `verified` is a legacy/optional DB column read defensively (true or 1).
-    features.sdlc_verified = tasks.filter((t: any) => {
-      const row = t as typeof t & { verified?: boolean | number };
-      return row.verified === true || row.verified === 1;
-    }).length;
+    features.sdlc_verified = tasks.filter((t: { verified?: boolean | number }) => t.verified === true || t.verified === 1).length;
     const sdlcConfig = sdlcManager.getProjectSdlcConfig(process.cwd());
     features.sdlc_dor_mode = sdlcConfig.dor_mode;
     features.sdlc_review_mode = sdlcConfig.review_mode;
@@ -504,11 +501,12 @@ async function _handleCreateAgent(req: IncomingMessage, res: ServerResponse, bro
       instructions: body.instructions, icon: body.icon, skills: Array.isArray(body.skills) ? body.skills : [],
       model: body.model || null
     });
+    const createdAgent = created as { name: string };
     if (body.model) {
-      agentManager.updateAgentModel(created.name, String(body.model));
+      agentManager.updateAgentModel(createdAgent.name, String(body.model));
     }
-    broadcastEvent('agents_updated', { action: 'create', agent: created.name });
-    return sendJson(res, 201, { ok: true, agent: created });
+    broadcastEvent('agents_updated', { action: 'create', agent: createdAgent.name });
+    return sendJson(res, 201, { ok: true, agent: createdAgent });
   } catch (err) {
     if (err && typeof err === 'object' && 'statusCode' in err) return sendSafeError(res, err, 'core#fail');
     return sendJson(res, 400, { ok: false, error: err instanceof Error ? err.message : String(err) });
@@ -601,7 +599,8 @@ const _agentManagerProxy = new Proxy({} as AgentManagerModule, {
     return typeof prop === 'string' || typeof prop === 'number' ? loaded[prop] : undefined;
   }
 });
-const agentManager: any = _agentManagerProxy;
+type AgentManagerApi = Record<string, (...args: unknown[]) => unknown>;
+const agentManager = _agentManagerProxy as unknown as AgentManagerApi;
 
 async function handleCoreRoutes(req: IncomingMessage, res: ServerResponse, ctx: CoreRouteContext, _parsedUrl: URL, ...rest: unknown[]): Promise<boolean> {
   const [pathname, method] = rest as [string, string];

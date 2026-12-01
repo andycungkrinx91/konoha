@@ -224,7 +224,7 @@ export function collectHandoffTelemetry(
   nowMs: number
 ): LiveAgentHandoffSnapshot[] {
   const handoffs = readLiveAgentHandoffs(nowMs);
-  return handoffs.map((item: any) => {
+  return handoffs.map((item) => {
     const isPulseActive = (nowMs - item.timestamp_ms) <= TOOL_CALL_LIVE_BURST_MS;
     const sourceId = `agent:${item.from_agent}`;
     const targetId = `agent:${item.to_agent}`;

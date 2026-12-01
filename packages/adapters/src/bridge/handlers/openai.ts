@@ -51,8 +51,8 @@ interface OpenAiRequestPayload {
 interface StreamReaderLike {
   read?(size?: number): unknown;
   getReader?(): { read(): unknown; cancel?(reason?: unknown): unknown };
-  on?(event: string, listener: (...args: any[]) => void): unknown;
-  removeListener?(event: string, listener: (...args: any[]) => void): unknown;
+  on?(event: string, listener: (...args: unknown[]) => void): unknown;
+  removeListener?(event: string, listener: (...args: unknown[]) => void): unknown;
   destroy?(err?: Error): void;
   complete?: boolean;
 }

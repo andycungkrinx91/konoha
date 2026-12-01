@@ -208,7 +208,7 @@ function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, job
         computeMode: job.computeMode,
         width: job.width,
         height: job.height,
-        onProgress: (prog: any) => {
+        onProgress: (prog: { percent: number; phase?: string; frameIndex?: number; totalFrames?: number }) => {
           job.progress = prog.percent;
           emitJobEvent(state, job, jobDir, {
             event: 'render_progress',

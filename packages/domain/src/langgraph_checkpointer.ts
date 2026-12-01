@@ -48,8 +48,8 @@ export type DeltaChannelHistory = {
 };
 
 export interface RunnableConfig {
-  configurable?: Record<string, any>;
-  [key: string]: any;
+  configurable?: Record<string, unknown>;
+  [key: string]: unknown;
 }
 
 export interface CheckpointTuple {

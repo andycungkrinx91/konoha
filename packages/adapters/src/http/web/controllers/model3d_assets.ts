@@ -101,11 +101,11 @@ function delay(ms: number): Promise<void> {
 function _probeStagingGlbTick(
   jobId: string,
   injectedConn: SqliteDatabase | null
-): { done: boolean; resolved: any } {
+): { done: boolean; resolved: unknown } {
   const ownConn = !injectedConn;
   const conn = injectedConn || getConnection();
   try {
-    const resolved = resolveSafeAssetDownloadPath(jobId, 'live_staging_glb', conn);
+    const resolved = resolveSafeAssetDownloadPath(jobId, 'live_staging_glb', conn) as { absPath: string } | null;
     if (resolved && fs.existsSync(resolved.absPath)) return { done: true, resolved };
     let job: Record<string, unknown> | undefined = undefined;
     try {
@@ -130,14 +130,14 @@ function _probeStagingGlbTick(
 
 async function awaitLiveStagingGlb(
   jobId: string,
-  conn?: any,
+  conn?: SqliteDatabase | null,
   signal?: AbortSignal
-): Promise<any> {
+): Promise<{ absPath: string } | null> {
   const deadline = Date.now() + LIVE_GLB_POLL_TIMEOUT_MS;
   for (;;) {
     if (signal?.aborted) return null;
-    const tick = _probeStagingGlbTick(jobId, conn);
-    if (tick.done) return tick.resolved;
+    const tick = _probeStagingGlbTick(jobId, conn || null);
+    if (tick.done) return (tick.resolved as { absPath: string } | null) ?? null;
     if (Date.now() >= deadline) return null;
     await delay(LIVE_GLB_POLL_INTERVAL_MS);
   }

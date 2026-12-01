@@ -76,6 +76,8 @@ const {
   remediateRouter,
 } = require('./edges/router');
 
+// LangGraph's builder type is generated per state annotation and is not exported;
+// the graph handle stays dynamic and is narrowed at each call site.
 function createGraphBuilder(): any {
   const workflow = new StateGraph(KonohaWorkflowState)
     .addNode('node_classify', wrapGuardedNode('node_classify', classifyNode))
@@ -189,6 +191,7 @@ function getDefaultCheckpointer(): unknown {
   return defaultSaver;
 }
 
+// See createGraphBuilder: the compiled handle has no exported concrete type.
 function buildKonohaGraph(options: GraphOptions = {}): any {
   const builder = createGraphBuilder();
   const checkpointer = options.checkpointer !== undefined
@@ -222,8 +225,10 @@ function buildKonohaGraph(options: GraphOptions = {}): any {
   return compiled;
 }
 
+// Compiled LangGraph handle; see createGraphBuilder for the typing boundary.
 let compiledGraphInstance: any = null;
 
+// Cached compiled LangGraph handle; see createGraphBuilder for the typing boundary.
 function getWorkflowGraph(options: GraphOptions = {}): any {
   if (!compiledGraphInstance || options.fresh) {
     compiledGraphInstance = buildKonohaGraph(options);
@@ -234,7 +239,7 @@ function getWorkflowGraph(options: GraphOptions = {}): any {
 const MAX_IN_MEMORY_TURN_COUNTERS = 1000;
 const inMemoryTurnCounters = new Map<string, number>();
 
-async function resolveTurnIndex(graph: any, config: Record<string, unknown>, threadId: string): Promise<number> {
+async function resolveTurnIndex(graph: any, config: Record<string, unknown>, threadId: string): Promise<number> { // graph: compiled LangGraph handle
   let prevTurnIndex = 0;
   try {
     const snapshot = await graph.getState(config);
@@ -258,7 +263,7 @@ async function resolveTurnIndex(graph: any, config: Record<string, unknown>, thr
   return nextTurnIndex;
 }
 
-function formatGraphOutput(graphRes: any): any {
+function formatGraphOutput(graphRes: any): any { // graphRes: dynamic LangGraph invoke result
   if (!graphRes || typeof graphRes !== 'object') return graphRes;
 
   const resultPayload = (graphRes.result && typeof graphRes.result === 'object')

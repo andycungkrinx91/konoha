@@ -113,9 +113,9 @@ function cleanClaudeHooks(homeDir = HOME) {
       fs.writeFileSync(claudeSettingsPath, JSON.stringify(cfg, null, 2) + '\n');
       success('Removed Konoha workflow reminder from Claude Code hooks');
     }
-  } catch (err: any) {
+  } catch (err) {
     require('../../src/swallowed_error').swallow(err, 'uninstall#cleanClaudeHooks');
-    warn(`Could not clean Claude Code hooks: ${err && err.message ? err.message : String(err)}`);
+    warn(`Could not clean Claude Code hooks: ${err instanceof Error ? err.message : String(err)}`);
   }
 }
 

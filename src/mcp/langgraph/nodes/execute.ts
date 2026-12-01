@@ -81,7 +81,7 @@ function recordCompletedDispatch(status: ExecuteStatus, dispatchId: string | nul
   }
 }
 
-function _branchFailed(branchResult: any): boolean {
+function _branchFailed(branchResult: any): boolean { // branchResult: per-branch dispatch payload from the runner
   if (!branchResult) return false;
   if (branchResult.spawn_state) return branchResult.spawn_state === 'failed';
   return branchResult.status === 'failed'

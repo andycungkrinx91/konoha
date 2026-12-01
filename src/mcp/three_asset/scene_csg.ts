@@ -57,7 +57,7 @@ function createManifoldPrimitive(wasm: Record<string, any>, nodeSpec: Record<str
   return manifold;
 }
 
-function manifoldMeshToThreeGeometry(THREE: Record<string, any>, mMesh: Record<string, any>): unknown {
+function manifoldMeshToThreeGeometry(THREE: Record<string, any>, mMesh: { vertProperties: ArrayLike<number>; triVerts: ArrayLike<number>; numProp?: number }): unknown {
   const geom = new THREE.BufferGeometry();
   const numProp = mMesh.numProp || 3;
   const numVert = Math.floor(mMesh.vertProperties.length / numProp);
@@ -78,7 +78,15 @@ function manifoldMeshToThreeGeometry(THREE: Record<string, any>, mMesh: Record<s
   return geom;
 }
 
-function combineManifolds(current: any, next: any, op: string): any {
+interface CsgSolid {
+  isEmpty(): boolean;
+  getMesh(): { vertProperties: ArrayLike<number>; triVerts: ArrayLike<number>; numProp?: number };
+  subtract(other: CsgSolid): CsgSolid;
+  intersect(other: CsgSolid): CsgSolid;
+  add(other: CsgSolid): CsgSolid;
+}
+
+function combineManifolds(current: CsgSolid | null, next: CsgSolid, op: string): CsgSolid {
   if (!current) return next;
   if (op === 'subtract') return current.subtract(next);
   if (op === 'intersect') return current.intersect(next);
@@ -91,16 +99,16 @@ async function resolveOperandManifold(
   opNode: Record<string, any>,
   polyFactor: number,
   builders: Record<string, any>
-): Promise<{ manifold: unknown; material: null } | null> {
+): Promise<{ manifold: CsgSolid; material: null } | null> {
   if (opNode.csg) {
     const subResult = await buildCsgNode(THREE, wasm, opNode, polyFactor, builders);
     if (subResult?.object?.isMesh && subResult.object.userData?.manifold) {
-      return { manifold: subResult.object.userData.manifold, material: null };
+      return { manifold: subResult.object.userData.manifold as CsgSolid, material: null };
     }
     return null;
   }
   return {
-    manifold: createManifoldPrimitive(wasm, opNode),
+    manifold: createManifoldPrimitive(wasm, opNode) as CsgSolid,
     material: opNode.material || null
   };
 }
@@ -153,7 +161,7 @@ async function buildGroupFallback(
 
 interface CsgBuildResult {
   object?: Record<string, any>;
-  manifold?: unknown;
+  manifold?: CsgSolid;
   triangles?: number;
   meshCount?: number;
   [key: string]: unknown;

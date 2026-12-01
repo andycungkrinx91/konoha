@@ -189,7 +189,7 @@ async function cmdData(args: string[]) {
 }
 
 
-function _readDbStats(conn: any) {
+function _readDbStats(conn: { prepare: (sql: string) => { get: () => { c?: number } | undefined }; pragma: (sql: string, opts?: { simple?: boolean }) => unknown }) {
   const count = (sql: string, label: string): number => {
     try {
       return Number(conn.prepare(sql).get()?.c || 0);
@@ -200,7 +200,7 @@ function _readDbStats(conn: any) {
   };
   let freelistSize = 0;
   try {
-    freelistSize = conn.pragma('freelist_count', { simple: true }) * conn.pragma('page_size', { simple: true });
+    freelistSize = Number(conn.pragma('freelist_count', { simple: true })) * Number(conn.pragma('page_size', { simple: true }));
   } catch (err) { warn(`Freelist inspection failed: ${messageOf(err)}`); }
   return {
     skillsCount: count('SELECT COUNT(*) as c FROM skills', 'skills'),
