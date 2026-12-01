@@ -11,14 +11,30 @@
   // (Svelte state types, CommonJS section exports). Still reachable, not dead.
   "ignoreExportsUsedInFile": true,
 
+  // Loaded with a runtime `require()` inside the function that needs them, so
+  // static analysis cannot see the edge: document engines (docx, pptxgenjs,
+  // xlsx-populate), embedding model runtime (@huggingface/transformers), CSG
+  // wasm (manifold-3d, hash-wasm), protobuf codec, and the LangGraph checkpoint
+  // store. Removing any of them breaks the feature that requires it lazily.
+  "ignoreDependencies": [
+    "@bufbuild/protobuf",
+    "@huggingface/transformers",
+    "@langchain/langgraph-checkpoint",
+    "docx",
+    "hash-wasm",
+    "manifold-3d",
+    "pptxgenjs",
+    "xlsx-populate"
+  ],
+
   "workspaces": {
     ".": {
       // Entry points Knip cannot infer: the CLI launcher, the standalone
       // scripts, the test suite, and the plugin loaded by path from a client
       // config rather than by module resolution.
       "entry": [
-        "scripts/**/*.js",
-        "tests/**/*.js",
+        "scripts/**/*.ts",
+        "tests/**/*.ts",
         ".agents/plugins/**/*.js",
         // Installed by path into client configs (harness hooks, bridge daemon,
         // reminder stub). Nothing in src/ requires them, so they need explicit
@@ -32,13 +48,13 @@
         "src/bridge/workspace.js",
         "src/workflow/sannin-orchestrator/workflow_reminder.js"
       ],
-      "project": ["src/**/*.js", "bin/**/*.js", "scripts/**/*.js", "tests/**/*.js"],
+      "project": ["src/**/*.ts", "bin/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"],
       // Skill trees are shipped content read at runtime from the skills DB, not
       // require()d. Their .js helpers exist for the skill author, not the host.
       // The converted-module shims are the same case: a `src/*.js` or `bin/*.js`
       // shim exists so a `require('./x')` resolves, and nothing imports the shim
       // itself by path.
-      "ignore": ["src/templates/skills/**", "src/**/*.js", "bin/**/*.js"],
+      "ignore": ["src/templates/skills/**", "src/**/*.ts", "bin/**/*.ts"],
       // `act` runs GitHub Actions locally; it is a documented dev prerequisite
       // (docs/CONTRIBUTING.md), not an npm package.
       "ignoreBinaries": ["act"],
@@ -76,9 +92,9 @@
         "src/routes/**/+*.{svelte,ts}",
         "src/hooks.{client,server}.ts",
         "src/app.html",
-        "scripts/**/*.js"
+        "scripts/**/*.ts"
       ],
-      "project": ["src/**/*.{ts,svelte,css}", "*.js", "scripts/**/*.js"],
+      "project": ["src/**/*.{ts,svelte,css}", "*.js", "scripts/**/*.ts"],
       // SvelteKit 3 virtual tsconfig base (`"extends": "$app/tsconfig"` -> `.svelte-kit/tsconfig.json`)
       // is resolved by Vite/SvelteKit, not npm; exclude apps/web/tsconfig.json from knip's npm-package scan.
       "ignore": ["tsconfig.json"],
