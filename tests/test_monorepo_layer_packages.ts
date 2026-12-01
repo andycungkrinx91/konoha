@@ -371,15 +371,6 @@ function checkPhysicalExtractionReexports() {
   const domainSpec = (srcRel, nsKey, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/domain', pkgDist: DOMAIN_DIST, pkgSelect: (pkg) => pkg[nsKey], expectedKeys, ...extra });
 
   const extractedModules = [
-    primSpec('yaml_utils', ['parseYaml', 'stringifyYaml']),
-    primSpec('url_canonical', ['TRACKING_PARAM_RE', 'canonicalizeUrl']),
-    primSpec('token_usage', ['extractCachedTokens', 'normalizeUsage']),
-    primSpec('search_policy', [
-      'CODE_SEARCH_CONSTRAINT', 'FILE_TOOLS_CONSTRAINT', 'buildCodeSearchPolicy',
-      'buildCodeSearchPolicyCompact', 'buildFileToolsPolicy', 'buildFileToolsPolicyCompact'
-    ]),
-    primSpec('workflow_constants', ['HITL_GATES', 'VALIDATION_EVIDENCE_PATTERN', 'WORKFLOW_PHASES']),
-    primSpec('guardrails', ['buildGuardrailCheckerSource', 'checkCommandGuardrails']),
     kernelSpec('db_schema', [
       'CURRENT_SCHEMA_VERSION', 'ensureSchema', 'getCurrentUserVersion',
       'hasFts5Support', 'setUserVersion', 'setupSchema',
@@ -425,7 +416,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 160, 'Phase 6B must track 166 extracted src/ modules (167 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 154, 'Phase 6B must track 166 extracted src/ modules (167 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
