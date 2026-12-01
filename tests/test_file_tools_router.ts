@@ -31,13 +31,13 @@ assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\UNC\\server\\share'),
 assert.strictEqual(platform.stripWinExtendedPrefix('//?/D:/konoha/src'), 'D:/konoha/src');
 
 // Test dispatching token_efficient_grep (cwd-independent: resolve repo src)
-const repoSrc = path.join(__dirname, '..', 'src');
+const repoSrc = path.join(__dirname, '..', 'packages', 'primitives', 'src');
 const grepRes = router.dispatchTool('token_efficient_grep', { pattern: 'buildCodeSearchPolicy', dir: repoSrc });
 assert.ok(!grepRes.isError, 'token_efficient_grep should succeed: ' + (grepRes.text || ''));
 // The implementation moved to search_policy.ts and the .js path is now a shim that does
 // not name the symbol, so accept either extension rather than pinning the conversion.
 assert.ok(
-  /search_policy\.(ts|js)/.test(grepRes.text),
+  /search_policy\.ts/.test(grepRes.text),
   'token_efficient_grep should find search_policy.ts or search_policy.js'
 );
 
