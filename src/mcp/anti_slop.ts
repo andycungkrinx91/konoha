@@ -322,7 +322,7 @@ function _executeViaRunner(
     input: JSON.stringify(payload),
     env: _buildAislopEnv(resolvedCfg),
     encoding: 'utf-8',
-    timeout: options.timeoutMs || 30000,
+    timeout: options.timeoutMs || (process.platform === 'win32' ? 60000 : 30000),
     maxBuffer: 10 * 1024 * 1024,
     windowsHide: true
   });
@@ -358,7 +358,7 @@ function _executeViaCliFallback({
     cwd: projectPath,
     env: _buildAislopEnv(resolvedCfg),
     encoding: 'utf-8',
-    timeout: options.timeoutMs || 30000,
+    timeout: options.timeoutMs || (process.platform === 'win32' ? 60000 : 30000),
     maxBuffer: 10 * 1024 * 1024,
     windowsHide: true
   };

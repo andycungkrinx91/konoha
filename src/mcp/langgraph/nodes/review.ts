@@ -347,14 +347,23 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   const envHitl = String(process.env.KONOHA_HITL_MODE || '').trim().toLowerCase();
   const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
   const explicitProjectPath = state.projectPath || status.project_path || null;
+  if (!status.hitl_mode && explicitProjectPath) {
+    try {
+      const cfg = sdlcManager.getProjectSdlcConfig(String(explicitProjectPath)) as { hitl_mode?: string };
+      if (cfg.hitl_mode) status.hitl_mode = cfg.hitl_mode;
+    } catch { /* keep whatever the task recorded */ }
+  }
   const hitlEnforced = Boolean(
     envHitl === 'enabled' ||
     status.hitl_mode === 'enabled' ||
     (!isDirectSubagent && explicitProjectPath && sdlcManager.hasExplicitHitlEnabled(explicitProjectPath))
   );
+  // YOLO (hitl_mode=disabled) skips Gate 2; KONOHA_HITL_MODE=enabled above still
+  // forces it, and direct-subagent dispatch keeps its existing behaviour.
+  const yoloActive = !hitlEnforced && String(status.hitl_mode || '').trim().toLowerCase() === 'disabled';
   const autoSignoffActive = hitlEnforced
     ? false
-    : Boolean(state.autoSignoff || status.auto_signoff || isDirectSubagent);
+    : Boolean(state.autoSignoff || status.auto_signoff || isDirectSubagent || yoloActive);
 
   if (status.human_signed_off || isSignedOffInDb || autoSignoffActive) {
     return createPassResult(status, taskDir, state, { verdict: 'pass', auto_signoff: autoSignoffActive });

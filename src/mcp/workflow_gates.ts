@@ -254,14 +254,14 @@ function _resolvePickerClient(options: { client?: string } = {}, status?: GateSt
     const { getActiveClient } = require('./runtime_state') as typeof import('./runtime_state');
     const active = _validClientName(typeof getActiveClient === 'function' ? getActiveClient() : null);
     if (active) return active;
-  } catch (_) { /* detection is best-effort; the binding falls back to web_picker */ }
+  } catch (_) { /* detection is best-effort; the binding falls back to chat_choice */ }
   const statusClient = _validClientName(status && status.client);
   if (statusClient) return statusClient;
   try {
     const cd = require('../client_detection') as typeof import('../client_detection');
     const detected = _validClientName(typeof cd.detectActiveClient === 'function' ? cd.detectActiveClient() : null);
     if (detected) return detected;
-  } catch (_) { /* fallback to web_picker */ }
+  } catch (_) { /* fallback to chat_choice */ }
   return null;
 }
 
@@ -280,9 +280,11 @@ function _serializeHitlPromptEnvelope(
     taskDir: resolvedTaskDir,
     baseUrl: options_baseUrl()
   });
+  const brief = (status && typeof status.brief === 'object' && status.brief) ? status.brief : null;
   return JSON.stringify({
     ...baseFields,
     hitl_gate: gateName,
+    brief: brief || null,
     hitl_gate_meta: {
       stage, gate_name: gateName, required: true, choices, resume_tool: 'sannin',
       resume_example: { task_dir: resolvedTaskDir, choice: '1. Compact and approve' }

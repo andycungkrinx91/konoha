@@ -66,7 +66,8 @@ async function run() {
   assert.strictEqual(cfg.hitl_mode, 'enabled');
   console.log('✓ Mode persistence round-trip verified');
 
-  // YOLO invariant: disabled mode still pauses at Gate 1
+  // Gate prompt builders stay available; YOLO skipping is enforced in the graph nodes
+  // (tests/test_yolo_gate2_auto_signoff.ts covers the precedence matrix).
   const { buildGate1Prompt, buildGate2Prompt } = require('../dist/src/mcp/workflow_gates');
   const fakeStatus = { task_id: 'task_yolo', tasks: [], plan_approved: false };
   const g1 = JSON.parse(buildGate1Prompt(fakeStatus, tmpDir, 'task_yolo', '# plan'));
@@ -76,7 +77,7 @@ async function run() {
   const g2 = JSON.parse(buildGate2Prompt(fakeStatus2, tmpDir, 'task_yolo', { confidence: 99, report: 'report' }));
   assert.strictEqual(g2.status, 'pending_human_signoff');
   assert.strictEqual(toDisplayStatus(g2.status), 'Pending Gate 2');
-  console.log('✓ YOLO mode still pauses authoritatively at both gates');
+  console.log('✓ Gate prompt builders remain available for HITL runs');
 
   console.log('\nAll test_mode_switch tests passed!');
 }

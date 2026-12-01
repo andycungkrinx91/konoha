@@ -488,6 +488,24 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
   };
 }
 
+const CORE_MCP_TOOL_NAMES = new Set([
+  'read_file_range',
+  'token_efficient_grep',
+  'sannin',
+  'report_from_agent'
+]);
+
+function selectAdvertisedTools(allTools: unknown[]): unknown[] {
+  const explicitProfile = (process.env.KONOHA_MCP_PROFILE || '').trim().toLowerCase();
+  if (explicitProfile === 'full') return allTools;
+  const useCore = explicitProfile === 'core' || process.env.OPENCODE_CLIENT === '1';
+  if (!useCore) return allTools;
+  return allTools.filter((t) => {
+    const name = t && typeof t === 'object' ? String((t as { name?: unknown }).name || '') : '';
+    return CORE_MCP_TOOL_NAMES.has(name);
+  });
+}
+
 async function handleRequest(req: JsonRpcRequestShape): Promise<Record<string, unknown> | null> {
   const { method, id, params = {} } = req;
 
@@ -507,7 +525,7 @@ async function handleRequest(req: JsonRpcRequestShape): Promise<Record<string, u
   if (method === 'resources/list') return { jsonrpc: '2.0', id, result: { resources: [] } };
   if (method === 'resources/templates/list') return { jsonrpc: '2.0', id, result: { resourceTemplates: [] } };
   if (method === 'prompts/list') return { jsonrpc: '2.0', id, result: { prompts: [] } };
-  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: router.listToolSchemas() } };
+  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: selectAdvertisedTools(router.listToolSchemas()) } };
   if (method === 'tools/call') return await handleToolCall(id, params);
 
   if (id !== undefined) {

@@ -4,6 +4,16 @@ import fs = require('fs');
 import workflowCommon = require('../../workflow_common');
 import budget = require('../budget');
 
+/** Renders the brief as the executor-facing contract block. */
+export function formatBriefBlock(brief: unknown): string {
+  if (!brief || typeof brief !== 'object') return '';
+  const b = brief as Record<string, unknown>;
+  const objective = typeof b.objective === 'string' ? b.objective.trim() : '';
+  const validation = typeof b.validation_criteria === 'string' ? b.validation_criteria.trim() : '';
+  if (!objective && !validation) return '';
+  return `Brief:\n- Objective: ${objective || 'not recorded'}\n- Validation: ${validation || 'not recorded'}`;
+}
+
 export interface BriefObject {
   objective: string;
   plan_reference: string;

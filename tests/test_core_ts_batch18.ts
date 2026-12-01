@@ -122,7 +122,7 @@ async function main() {
     const { ensurePickerServer } = require('../dist/src/mcp/hitl_picker_server');
     assert.strictEqual(ensurePickerServer({ port: 80 }), null);
     assert.strictEqual(picker.resolvePickerBinding('omp').transport, 'native_tool');
-    assert.strictEqual(picker.resolvePickerBinding('cursor').transport, 'web_picker');
+    assert.strictEqual(picker.resolvePickerBinding('cursor').transport, 'chat_choice');
     const sig = picker.signTaskDir(taskDir, 'secret-b18');
     assert.ok(sig && picker.verifyTaskDirSignature(taskDir, sig, ['old', 'secret-b18']));
     const html = picker.renderPickerPage({ gate_name: 'Gate 1', question: 'Approve?', options: [{ label: 'Approve', accepts_text: true }] }, { taskDir, signature: sig });

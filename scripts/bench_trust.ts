@@ -375,14 +375,31 @@ function invokeOpenCode(opts: {
   };
 }
 
+function benchProviderConfig(): Record<string, unknown> {
+  const baseURL = process.env.KONOHA_BENCH_BASE_URL;
+  const modelId = process.env.KONOHA_BENCH_MODEL_ID;
+  if (!baseURL || !modelId) return {};
+  return {
+    provider: {
+      ninerouter: {
+        npm: '@ai-sdk/openai-compatible',
+        name: '9router',
+        options: { baseURL, apiKey: '{env:KONOHA_BENCH_API_KEY}' },
+        models: { [modelId]: { name: modelId } }
+      }
+    }
+  };
+}
+
 function runArm(
   arm: 'no_konoha' | 'with_konoha',
   task: TaskSpec,
   model: string
 ): ArmRunResult {
-  const configObj = arm === 'with_konoha'
+  const cfg = arm === 'with_konoha'
     ? { mcp: { konoha: { enabled: true }, aislop: { enabled: false } } }
     : { mcp: { konoha: { enabled: false }, aislop: { enabled: false } } };
+  const configObj = { ...cfg, ...benchProviderConfig() };
   const prompt = arm === 'with_konoha' ? `/konoha ${task.prompt}` : task.prompt;
   const raw = invokeOpenCode({ prompt, configObj, model });
   const parsed = parseOpenCodeJsonStream(raw.stdout);
@@ -410,8 +427,8 @@ function runTrustBenchmark(model: string = DEFAULT_MODEL): TrustBenchmarkArtifac
   const headRes = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: ROOT, encoding: 'utf8', timeout: 5000 });
   const gitHead = (headRes.stdout || '').trim() || 'unknown';
 
-  const noKonohaCfg = { mcp: { konoha: { enabled: false }, aislop: { enabled: false } } };
-  const withKonohaCfg = { mcp: { konoha: { enabled: true }, aislop: { enabled: false } } };
+  const noKonohaCfg = { mcp: { konoha: { enabled: false }, aislop: { enabled: false } }, ...benchProviderConfig() };
+  const withKonohaCfg = { mcp: { konoha: { enabled: true }, aislop: { enabled: false } }, ...benchProviderConfig() };
 
   // Fixed MCP schema overhead control
   const controlPrompt = 'Reply with only OK';
@@ -456,6 +473,7 @@ function runTrustBenchmark(model: string = DEFAULT_MODEL): TrustBenchmarkArtifac
     process.stderr.write(`[bench_trust] Running delegate ${delegate}...\n`);
     const configObj = {
       mcp: { konoha: { enabled: true }, aislop: { enabled: false } },
+      ...benchProviderConfig(),
       agent: { [delegate]: { mode: 'primary' } }
     };
     const raw = invokeOpenCode({ prompt, configObj, model, agent: delegate });
@@ -663,5 +681,7 @@ module.exports = {
   gradeResponse,
   validateTrustBenchmark,
   loadTrustBenchmark,
-  runTrustBenchmark
+  runTrustBenchmark,
+  getGroundTruthTasks,
+  benchProviderConfig
 };

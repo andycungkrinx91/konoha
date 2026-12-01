@@ -9,6 +9,7 @@ const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_de
 const { buildSpawnDirective, buildParallelSpawnDirective } = require('../../lazy_subagent');
 const { consumeAdvisorSteerContext } = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync');
+const { formatBriefBlock } = require('./brief');
 
 interface DispatchState {
   taskDir?: string;
@@ -23,6 +24,12 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
   const taskDir = state.taskDir || '';
   if (taskDir) fs.mkdirSync(taskDir, { recursive: true });
   const status = resolveWorkflowNodeStatus(taskDir, state.status, { tasks: state.todos || [] });
+  if (!status.brief && taskDir) {
+    try {
+      const disk = require('../../workflow_common').loadWorkflowStatus(taskDir) as Record<string, unknown>;
+      if (disk && disk.brief) status.brief = disk.brief;
+    } catch { /* status stays briefless and the directive omits the block */ }
+  }
 
   let dispatchResult = null;
   const targetPhase = status.phase || 'execute';
@@ -63,7 +70,9 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
       const assignedAgent = d.agent || status.assigned_agent;
       const skills = d.skills || status.routed_skills || status.skills || [];
       const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent);
-      const taskPrompt = steerCtx.block ? `${d.task || state.prompt || ''}\n\n${steerCtx.block}` : (d.task || state.prompt || '');
+      const taskPrompt = [d.task || state.prompt || '', formatBriefBlock(status.brief), steerCtx.block]
+        .filter(Boolean)
+        .join('\n\n');
       const spawnDirective = buildSpawnDirective({
         client,
         agent: assignedAgent,
@@ -133,7 +142,9 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     parsed.skills = status.routed_skills || status.skills || [];
     parsed.turn_budget = state.tokenBudget || 8192;
     const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent);
-    const taskPrompt = steerCtx.block ? `${parsed.task || state.prompt || ''}\n\n${steerCtx.block}` : (parsed.task || state.prompt || '');
+    const taskPrompt = [parsed.task || state.prompt || '', formatBriefBlock(parsed.brief || status.brief), steerCtx.block]
+      .filter(Boolean)
+      .join('\n\n');
     parsed.spawn_directive = buildSpawnDirective({
       client,
       agent: assignedAgent,

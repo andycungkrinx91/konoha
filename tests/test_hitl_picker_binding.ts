@@ -35,11 +35,11 @@ test('every deployed client resolves to a transport', () => {
   const clients = ['antigravity', 'cursor', 'claudecode', 'opencode', 'commandcode', 'codex', 'pi', 'omp'];
   for (const client of clients) {
     const binding = picker.resolvePickerBinding(client);
-    assert.ok(['native_tool', 'web_picker'].includes(binding.transport), `${client} must map to a real control, got ${binding.transport}`);
+    assert.ok(['native_tool', 'web_picker', 'chat_choice'].includes(binding.transport), `${client} must map to a real control, got ${binding.transport}`);
   }
   assert.equal(picker.resolvePickerBinding('omp').tool, 'ask');
   assert.equal(picker.resolvePickerBinding('claudecode').tool, 'AskUserQuestion');
-  assert.equal(picker.resolvePickerBinding('no-such-harness').transport, 'web_picker', 'unknown harness must degrade to the web form, not to prose');
+  assert.equal(picker.resolvePickerBinding('no-such-harness').transport, 'chat_choice', 'unknown harness must degrade to an inline chat choice');
 });
 
 test('gate payload carries a picker whose call matches its transport', () => withTaskDir((dir) => {
@@ -57,9 +57,10 @@ test('gate payload carries a picker whose call matches its transport', () => wit
   assert.match(omp.picker.instruction, /ask/);
 
   const cursor = gate1(dir, 'cursor');
-  assert.equal(cursor.picker.transport, 'web_picker');
-  assert.match(cursor.picker.url, /\/api\/v1\/hitl\/picker\?/);
-  assert.ok(cursor.picker.url.includes(encodeURIComponent(path.basename(dir))), 'picker URL must target this task');
+  assert.equal(cursor.picker.transport, 'chat_choice');
+  assert.equal(cursor.picker.url, undefined, 'chat turns must not hand out a browser link');
+  assert.ok(!/http:\/\//.test(cursor.picker.preview), 'chat preview must not embed a loopback approval URL');
+  assert.match(cursor.picker.instruction, /numbered list/, 'chat transport must ask for an inline numbered answer');
 
 }));
 
@@ -95,7 +96,7 @@ test('binding map names only tools that exist', () => {
     .sort();
   assert.deepEqual(toolNames, ['AskUserQuestion', 'ask', 'ask_question'], 'a guessed tool name fails at call time; the map must stay honest');
   for (const [client, binding] of Object.entries(bindings)) {
-    assert.ok(binding.transport === 'native_tool' || binding.transport === 'web_picker', `${client} names a transport with no renderer`);
+    assert.ok(['native_tool', 'web_picker', 'chat_choice'].includes(binding.transport), `${client} names a transport with no renderer`);
   }
 });
 
@@ -127,8 +128,9 @@ test('antigravity (agy) renders OMP-style Gate 1 and Gate 2 previews with ask_qu
   assert.ok(g1Question.question.includes('Parsed Execution Subtasks (1)'));
   assert.ok(g1Question.question.includes(g1.picker.url));
   assert.ok(g1Question.question.includes('How would you like to proceed?'));
-  assert.match(g1.picker.instruction, /picker\.preview/);
   assert.match(g1.picker.instruction, /ask_question/);
+  assert.match(g1.picker.instruction, /^Call ask_question with picker\.call first/, 'Antigravity must call the native question tool before printing anything');
+  assert.match(g1.picker.instruction, /only if ask_question is unavailable/, 'preview and URL are the fallback, not the first move');
 
   // Negative case: empty Gate 1 state still builds non-empty OMP preview and valid options.
   const emptyDir = path.join(dir, 'empty-agy-gate1');

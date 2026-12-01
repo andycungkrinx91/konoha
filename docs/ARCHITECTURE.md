@@ -614,7 +614,7 @@ The Konoha orchestration engine executes through 8 canonical runtime phases in `
 
 10. **Dual-Track Execution Engine, Polyglot Stack Detection & 2-Way HITL Approvals (v2.2.0)**:
    - **Dual-Track Execution Engine (Point 1.3)**: Distinguishes between Fast-Track Direct Execution and the Full SDLC Pipeline. Slash commands (`/anbu`, `/jonin`, `/genin`, `/chunin`, `/kage`, `/tokubetsu-jonin`, `/sannin`), quick questions, single-file edits, typo fixes, and ad-hoc inspections execute targeted dispatches with zero DAG overhead while preserving authoritative gate enforcement when entering workflow plan or delivery stages. Greenfield builds and multi-subsystem refactors execute through the Canonical 8-Phase DAG.
-   - **Authoritative Two-Stage HITL Gates**: Enforces Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) authoritatively across all execution modes (including YOLO and autonomous settings). Keywords in prompts never self-bypass gates; unavailable approval transport fails closed.
+   - **Two-Stage HITL Gates**: Enforces Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`) whenever `hitl_mode=enabled`, with `KONOHA_HITL_MODE=enabled` overriding YOLO. An explicit `konoha mode yolo` (`hitl_mode=disabled`) skips both gates and records the auto-approval; keywords in prompts never change the mode, and an unavailable approval transport for an enforced gate fails closed.
    - **Telegram 2-Way Interactive Approvals**: Inline keyboard buttons `[✅ Approve]` and `[❌ Reject]` dispatched to Telegram mobile bot. Supports `/approval list` and `/approval <id>`. Enforces strict mutual exclusion between 1-way and 2-way modes to eliminate duplicate notifications. Broadcasts completion alerts across all clients.
    - **Complete Elimination of File-Based IPC**: Zero usage of `prompt.md`, `delegate.md`, or `result.md`. Task inputs are ingested from `<USER_REQUEST>` / `sdlc_tasks.description`, dispatches pass structured tool arguments, and results are reported directly via `konoha.report_from_agent`.
    - **Dynamic Polyglot Stack Detector (`src/mcp/stack_detector.ts`)**: Inspects workspace manifests and dynamically selects native ecosystem commands across Node/TS, Python, Go, Rust, PHP, and Java.
@@ -664,11 +664,11 @@ Konoha's canonical orchestration pipeline (`src/mcp/workflow_runner.ts`) is an 8
    harness actually has (`src/mcp/hitl_picker.ts`) plus a shared OMP-style `preview` built by `src/mcp/gate_payload.ts`.
    Harnesses with a structured-question tool get `transport: native_tool` plus the exact call to make (OMP `ask` with an
    `{ html, i }` form including review preview, `Claude` `AskUserQuestion`, Antigravity `ask_question` with an OMP-style TUI
-   preview plus its signed `picker.url` intact); every other harness gets `transport: web_picker` with a loopback URL to
-   `/api/v1/hitl/picker`, an HTML form carrying the review preview, option cards, and a custom-instruction field that posts to
-   `/api/v1/hitl/verdict`. Those two routes are served from the MCP process itself by `src/mcp/hitl_picker_server.ts` — a bare
-   `http.createServer` over `handleHitlRoutes` with no assets, no banner on stdout, and an unref'd listener — because the dashboard is
-   manual-only and a gate URL to a port nobody listens on is not a control. It binds the port *above* `ui_port`, not `ui_port` itself,
+   preview plus its signed `picker.url` intact). Every other harness gets `transport: chat_choice`: numbered options appear
+   in the conversation, the human answers there, and `sannin({ task_dir, choice })` resumes — no browser link is offered.
+   The loopback page at `/api/v1/hitl/picker` stays available for headless or scripted callers as an HTML form with the
+   review preview, option cards, and a custom-instruction field posting to `/api/v1/hitl/verdict`; it is served from the
+   MCP process by `src/mcp/hitl_picker_server.ts` on the port above `ui_port`,
    so a pending gate never makes `konoha ui` report a phantom instance; a dashboard the human started still serves the same routes
    with the same token on its own port. The verdict endpoint resolves through `runSannin`, the same resume path as a typed reply, so a
    click and a message land in one place. Both routes authenticate with a per-gate capability signature — an HMAC of the task

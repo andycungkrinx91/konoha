@@ -30,13 +30,13 @@ export interface PickerOption {
 export type HitlGatePrompt = HitlGatePromptLike;
 
 export interface PickerBindingDef {
-  transport: 'native_tool' | 'web_picker';
+  transport: 'native_tool' | 'web_picker' | 'chat_choice';
   tool?: 'ask' | 'AskUserQuestion' | 'ask_question';
   includeWebUrl?: boolean;
 }
 
 export interface PickerPayload {
-  transport: 'native_tool' | 'web_picker';
+  transport: 'native_tool' | 'web_picker' | 'chat_choice';
   submit_tool: 'sannin';
   submit_args: string[];
   custom_choice_label: string | null;
@@ -110,15 +110,18 @@ const PICKER_BINDINGS: Readonly<Record<string, PickerBindingDef>> = Object.freez
   antigravity: { transport: 'native_tool', tool: 'ask_question', includeWebUrl: true },
   // Harnesses Konoha drives through a file/config surface with no question tool
   // of its own; the Konoha picker page is the control.
-  cursor: { transport: 'web_picker' },
-  codex: { transport: 'web_picker' },
-  opencode: { transport: 'web_picker' },
-  commandcode: { transport: 'web_picker' },
-  pi: { transport: 'web_picker' },
-  gemini: { transport: 'web_picker' }
+  // No question tool in the harness: the native surface is the chat itself, so
+  // the gate renders as numbered options the human answers inline. A loopback
+  // page is never the first thing the human sees.
+  cursor: { transport: 'chat_choice' },
+  codex: { transport: 'chat_choice' },
+  opencode: { transport: 'chat_choice' },
+  commandcode: { transport: 'chat_choice' },
+  pi: { transport: 'chat_choice' },
+  gemini: { transport: 'chat_choice' }
 });
 
-const FALLBACK_BINDING: Readonly<PickerBindingDef> = Object.freeze({ transport: 'web_picker' });
+const FALLBACK_BINDING: Readonly<PickerBindingDef> = Object.freeze({ transport: 'chat_choice' });
 
 const VERDICT_ENDPOINT = '/api/v1/hitl/verdict';
 
@@ -225,17 +228,19 @@ function buildPickerBinding(
   options: { client?: string | null; baseUrl?: string; taskDir?: string } = {}
 ): PickerPayload {
   const binding = resolvePickerBinding(options.client);
-  const pickerUrl = (binding.transport !== 'native_tool' || binding.includeWebUrl)
-    ? buildPickerUrl(options)
-    : undefined;
+  const pickerUrl = (binding.transport === 'chat_choice')
+    ? undefined
+    : ((binding.transport !== 'native_tool' || binding.includeWebUrl) ? buildPickerUrl(options) : undefined);
   const preview = buildGatePreviewMarkdown(prompt, { webPickerUrl: pickerUrl });
   let instruction: string;
-  if (binding.transport !== 'native_tool') {
+  if (binding.transport === 'chat_choice') {
+    instruction = 'Print the options from picker.preview as a numbered list in this chat, then stop and wait. When the human answers with a number or label, resume with sannin({ task_dir, choice, refinement }). Never open a browser page for approval.';
+  } else if (binding.transport !== 'native_tool') {
     instruction = 'Render picker.preview verbatim and raise picker.url; the page posts the verdict itself. Do not print a numbered list for the human to retype.';
   } else if (binding.tool === 'ask') {
     instruction = 'Call ask with picker.call; it returns {choice, refinement}. Pass both to sannin({task_dir, choice, refinement}); do not print a numbered list for the human to retype.';
   } else if (binding.tool === 'ask_question') {
-    instruction = 'Print picker.preview verbatim first (OMP-style review panel), then call ask_question with picker.call (which keeps options 1-3 + Write-in and picker.url intact). Pass the selected option (plus any write-in text as refinement) to sannin({task_dir, choice, refinement}). Do not print a manual numbered reply list.';
+    instruction = 'Call ask_question with picker.call first, before printing anything: the IDE renders the approval card, so the human answers in place. Pass the selected option (plus any write-in text as refinement) to sannin({task_dir, choice, refinement}). Print picker.preview and surface picker.url only if ask_question is unavailable in this client. Never print a manual numbered reply list.';
   } else {
     instruction = `Call ${binding.tool} with picker.call; do not print a numbered list for the human to retype.`;
   }

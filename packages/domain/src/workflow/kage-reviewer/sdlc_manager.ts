@@ -4,7 +4,7 @@
 'use strict';
 
 import * as path from 'path';
-import { dbFacade as db, getConfigValue, swallow, type SqliteDatabase as Database } from '@konoha/kernel';
+import { CORE_SCHEMA_DDL, dbFacade as db, getConfigValue, swallow, type SqliteDatabase as Database } from '@konoha/kernel';
 import { loadClientDetection, loadPersonaMemory, loadRuntimeStateOptional } from '../../host_bridges.js';
 import * as contractStore from './sdlc_contract_store';
 import {
@@ -98,6 +98,8 @@ function getDbConn(dbPath: DbOrPath = null): Database {
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_session ON sdlc_tasks(session_id);
       CREATE INDEX IF NOT EXISTS idx_sdlc_tasks_client ON sdlc_tasks(client);
     `);
+    // Core schema (`projects`) applies at install; bare KONOHA_DB_PATH lacks it.
+    if (!conn.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'projects'").get()) conn.exec(CORE_SCHEMA_DDL);
     applySdlcMigrations(conn);
   } catch (err) { swallow(err, 'sdlc_manager:getDbConn'); }
   return conn;

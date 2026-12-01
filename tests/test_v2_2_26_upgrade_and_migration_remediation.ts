@@ -619,8 +619,9 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     assert.ok(fs.existsSync(path.join(runtimeDir, 'dist', 'bin', 'cli.js')), 'dist/bin/cli.js must be synced');
     assert.ok(fs.existsSync(path.join(runtimeDir, 'packages', 'kernel', 'dist', 'index.js')), 'workspace mirrors must be synced');
     assert.strictEqual(fs.existsSync(path.join(runtimeDir, 'bin', 'commands', 'stale_v25_only.js')), false, 'stale v25 files must be pruned');
-    assert.ok(fs.readFileSync(piMcp, 'utf8').includes('/.konoha/dist/src/'), 'Pi MCP config must migrate during transition');
-    assert.ok(fs.readFileSync(opencodeCfg, 'utf8').includes('/.konoha/dist/bin/cli.js'), 'OpenCode config must migrate during transition');
+    const norm = (s: string) => s.replace(/\\\\/g, '/').replace(/\\/g, '/');
+    assert.ok(norm(fs.readFileSync(piMcp, 'utf8')).includes('/.konoha/dist/src/'), 'Pi MCP config must migrate during transition');
+    assert.ok(norm(fs.readFileSync(opencodeCfg, 'utf8')).includes('/.konoha/dist/bin/cli.js'), 'OpenCode config must migrate during transition');
     assert.ok(fs.existsSync(path.join(runtimeDir, '.autosetup-done')), '.autosetup-done must be written during transition');
 
     const dbAfter = new DatabaseSync(dbPath);

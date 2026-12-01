@@ -63,6 +63,9 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 | `metrics/benchmark` | [BENCHMARK.md](BENCHMARK.md) | Generated token-savings report; edit only via `scripts/generate_benchmark.ts` |
 | `metrics/ts-migration` | [benchmarks/ts-migration.json](benchmarks/ts-migration.json) | Cold-require and dispatch measurements for the TypeScript migration |
 | `metrics/trust-benchmark` | [benchmarks/trust-benchmark.json](benchmarks/trust-benchmark.json) | Paired provider-reported token, per-turn delegate, and accuracy measurements |
+| `metrics/token-optimization-ablation` | [benchmarks/token-optimization-ablation.json](benchmarks/token-optimization-ablation.json) | Isolated schema, fast-path, and bound ablations plus failed route probes |
+| `metrics/lazy-optin-ablation` | [benchmarks/lazy-optin-ablation.json](benchmarks/lazy-optin-ablation.json) | Lazy tool surface on ordinary turns versus the full `/konoha` workflow |
+| `metrics/lazy-optin-aislop-ablation` | [benchmarks/lazy-optin-aislop-ablation.json](benchmarks/lazy-optin-aislop-ablation.json) | Paired ordinary-turn totals with both MCP servers installed and gated |
 | `ops/troubleshooting` | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Symptom to cause to fix |
 | `ops/ci` | [CI.md](CI.md) | Cross-platform workflow, browser provisioning, engine capability split |
 | `manual/operators` | [MANUAL.md](MANUAL.md) and [MANUAL.pdf](MANUAL.pdf) | The whole product for 2.2.26 in reading order: install, first run, CLI, TUI, Web UI, Telegram, harnesses, architecture, agents, token economy, diagnostics, troubleshooting, security, appendix |

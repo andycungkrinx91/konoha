@@ -113,6 +113,31 @@ export async function planNode(state: AnyRec): Promise<AnyRec> {
     return finalizeNodeResult(state, payload, 'node_brief', { source: planData });
   }
 
+  // YOLO (hitl_mode=disabled) skips Gate 1 outright; KONOHA_HITL_MODE=enabled
+  // still forces the gate, and the auto-approval is recorded for audit.
+  const projectPath = String(status.project_path || state.projectPath || '');
+  let yoloActive = false;
+  try {
+    const cfg = sdlcManager.getProjectSdlcConfig(projectPath) as { hitl_mode?: string };
+    yoloActive = cfg.hitl_mode === 'disabled';
+  } catch { yoloActive = false; }
+  if (yoloActive && String(process.env.KONOHA_HITL_MODE || '').trim().toLowerCase() !== 'enabled') {
+    status.plan_approved = true;
+    status.hitl_gate = null;
+    status.gate_verdict = { gate: 'gate_1', action: 'approve', choice: 'YOLO auto-approval', auto: true };
+    status.phase = 'brief';
+    if (taskDir) saveWorkflowStatus(taskDir, status);
+    return finalizeNodeResult(state, {
+      status,
+      plan: status.plan || 'Plan approved under YOLO mode.',
+      phase: 'brief',
+      hitlPending: false,
+      hitlStage: null,
+      hitlChoice: null,
+      hitlRefinement: null
+    }, 'node_brief', { source: { yolo: true, gate: 'gate_1' } });
+  }
+
   status.phase = 'plan';
   status.hitl_gate = 'pending_plan_approval';
   return _pauseAtGate1(state, status, taskDir, rootTaskId);

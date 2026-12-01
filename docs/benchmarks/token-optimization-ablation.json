@@ -1,0 +1,1552 @@
+{
+  "benchmark": "konoha-token-optimization-ablation",
+  "generated_at": "2026-12-01T06:29:24.092Z",
+  "git_head": "eb185475",
+  "token_source": "provider_reported",
+  "byte_inference_used": false,
+  "harness": {
+    "client": "opencode",
+    "version": "1.19.5",
+    "model": "ninerouter/smd/deepseek-v4.1-flash-1017"
+  },
+  "sample_size": {
+    "tasks": 6,
+    "repeats": 2,
+    "variants": 5,
+    "excluded_delegates": [
+      "yamanaka"
+    ]
+  },
+  "baseline": {
+    "name": "no_konoha_baseline",
+    "tracks": [],
+    "env": {},
+    "runs": 12,
+    "totals": {
+      "with_konoha_tokens": 0,
+      "no_konoha_tokens": 416815,
+      "delta_tokens": -416815,
+      "delta_pct": -100
+    },
+    "per_repeat": [],
+    "per_task": [],
+    "accuracy": {
+      "with_konoha": "0/0",
+      "no_konoha": "12/12"
+    },
+    "failures": []
+  },
+  "variants": [
+    {
+      "name": "full_58tools",
+      "tracks": [],
+      "env": {
+        "KONOHA_MCP_PROFILE": "full"
+      },
+      "runs": 24,
+      "totals": {
+        "with_konoha_tokens": 853023,
+        "no_konoha_tokens": 416815,
+        "delta_tokens": 436208,
+        "delta_pct": 104.65
+      },
+      "per_repeat": [
+        {
+          "repeat": 1,
+          "with_konoha_tokens": 418834,
+          "no_konoha_tokens": 193771,
+          "delta_pct": 116.15
+        },
+        {
+          "repeat": 2,
+          "with_konoha_tokens": 434189,
+          "no_konoha_tokens": 223044,
+          "delta_pct": 94.67
+        }
+      ],
+      "per_task": [
+        {
+          "task": "T1_code_intel_bounds",
+          "with_konoha_tokens": 141094,
+          "no_konoha_tokens": 85854,
+          "delta_pct": 64.34,
+          "turns_with": 6,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T2_manifest_and_version",
+          "with_konoha_tokens": 203898,
+          "no_konoha_tokens": 75998,
+          "delta_pct": 168.29,
+          "turns_with": 9,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T3_savings_pct_guard",
+          "with_konoha_tokens": 167936,
+          "no_konoha_tokens": 72701,
+          "delta_pct": 131,
+          "turns_with": 7,
+          "turns_without": 5,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T4_token_usage_keys",
+          "with_konoha_tokens": 137615,
+          "no_konoha_tokens": 51813,
+          "delta_pct": 165.6,
+          "turns_with": 6,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T5_schema_version_and_usage_cols",
+          "with_konoha_tokens": 112677,
+          "no_konoha_tokens": 79311,
+          "delta_pct": 42.07,
+          "turns_with": 5,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T6_ci_timeout_and_usage_sources",
+          "with_konoha_tokens": 89803,
+          "no_konoha_tokens": 51138,
+          "delta_pct": 75.61,
+          "turns_with": 4,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        }
+      ],
+      "accuracy": {
+        "with_konoha": "12/12",
+        "no_konoha": "12/12"
+      },
+      "failures": []
+    },
+    {
+      "name": "track1_core_tools",
+      "tracks": [
+        "1"
+      ],
+      "env": {
+        "KONOHA_MCP_PROFILE": "core"
+      },
+      "runs": 24,
+      "totals": {
+        "with_konoha_tokens": 533244,
+        "no_konoha_tokens": 416815,
+        "delta_tokens": 116429,
+        "delta_pct": 27.93
+      },
+      "per_repeat": [
+        {
+          "repeat": 1,
+          "with_konoha_tokens": 290432,
+          "no_konoha_tokens": 193771,
+          "delta_pct": 49.88
+        },
+        {
+          "repeat": 2,
+          "with_konoha_tokens": 242812,
+          "no_konoha_tokens": 223044,
+          "delta_pct": 8.86
+        }
+      ],
+      "per_task": [
+        {
+          "task": "T1_code_intel_bounds",
+          "with_konoha_tokens": 105420,
+          "no_konoha_tokens": 85854,
+          "delta_pct": 22.79,
+          "turns_with": 7,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T2_manifest_and_version",
+          "with_konoha_tokens": 109533,
+          "no_konoha_tokens": 75998,
+          "delta_pct": 44.13,
+          "turns_with": 8,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T3_savings_pct_guard",
+          "with_konoha_tokens": 85119,
+          "no_konoha_tokens": 72701,
+          "delta_pct": 17.08,
+          "turns_with": 5,
+          "turns_without": 5,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T4_token_usage_keys",
+          "with_konoha_tokens": 68663,
+          "no_konoha_tokens": 51813,
+          "delta_pct": 32.52,
+          "turns_with": 5,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T5_schema_version_and_usage_cols",
+          "with_konoha_tokens": 110041,
+          "no_konoha_tokens": 79311,
+          "delta_pct": 38.75,
+          "turns_with": 8,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T6_ci_timeout_and_usage_sources",
+          "with_konoha_tokens": 54468,
+          "no_konoha_tokens": 51138,
+          "delta_pct": 6.51,
+          "turns_with": 4,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        }
+      ],
+      "accuracy": {
+        "with_konoha": "12/12",
+        "no_konoha": "12/12"
+      },
+      "failures": []
+    },
+    {
+      "name": "track2_fastpath",
+      "tracks": [
+        "2"
+      ],
+      "env": {
+        "KONOHA_MCP_PROFILE": "full"
+      },
+      "runs": 24,
+      "totals": {
+        "with_konoha_tokens": 863224,
+        "no_konoha_tokens": 416815,
+        "delta_tokens": 446409,
+        "delta_pct": 107.1
+      },
+      "per_repeat": [
+        {
+          "repeat": 1,
+          "with_konoha_tokens": 444630,
+          "no_konoha_tokens": 193771,
+          "delta_pct": 129.46
+        },
+        {
+          "repeat": 2,
+          "with_konoha_tokens": 418594,
+          "no_konoha_tokens": 223044,
+          "delta_pct": 87.67
+        }
+      ],
+      "per_task": [
+        {
+          "task": "T1_code_intel_bounds",
+          "with_konoha_tokens": 166693,
+          "no_konoha_tokens": 85854,
+          "delta_pct": 94.16,
+          "turns_with": 7,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T2_manifest_and_version",
+          "with_konoha_tokens": 112401,
+          "no_konoha_tokens": 75998,
+          "delta_pct": 47.9,
+          "turns_with": 5,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T3_savings_pct_guard",
+          "with_konoha_tokens": 168531,
+          "no_konoha_tokens": 72701,
+          "delta_pct": 131.81,
+          "turns_with": 7,
+          "turns_without": 5,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T4_token_usage_keys",
+          "with_konoha_tokens": 136200,
+          "no_konoha_tokens": 51813,
+          "delta_pct": 162.87,
+          "turns_with": 6,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T5_schema_version_and_usage_cols",
+          "with_konoha_tokens": 136938,
+          "no_konoha_tokens": 79311,
+          "delta_pct": 72.66,
+          "turns_with": 6,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T6_ci_timeout_and_usage_sources",
+          "with_konoha_tokens": 142461,
+          "no_konoha_tokens": 51138,
+          "delta_pct": 178.58,
+          "turns_with": 6,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        }
+      ],
+      "accuracy": {
+        "with_konoha": "12/12",
+        "no_konoha": "12/12"
+      },
+      "failures": []
+    },
+    {
+      "name": "track3_tight_bounds",
+      "tracks": [
+        "3"
+      ],
+      "env": {
+        "KONOHA_MCP_PROFILE": "full",
+        "KONOHA_TIGHT_BOUNDED": "1"
+      },
+      "runs": 24,
+      "totals": {
+        "with_konoha_tokens": 845740,
+        "no_konoha_tokens": 416815,
+        "delta_tokens": 428925,
+        "delta_pct": 102.91
+      },
+      "per_repeat": [
+        {
+          "repeat": 1,
+          "with_konoha_tokens": 413163,
+          "no_konoha_tokens": 193771,
+          "delta_pct": 113.22
+        },
+        {
+          "repeat": 2,
+          "with_konoha_tokens": 432577,
+          "no_konoha_tokens": 223044,
+          "delta_pct": 93.94
+        }
+      ],
+      "per_task": [
+        {
+          "task": "T1_code_intel_bounds",
+          "with_konoha_tokens": 118630,
+          "no_konoha_tokens": 85854,
+          "delta_pct": 38.18,
+          "turns_with": 5,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T2_manifest_and_version",
+          "with_konoha_tokens": 179652,
+          "no_konoha_tokens": 75998,
+          "delta_pct": 136.39,
+          "turns_with": 8,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T3_savings_pct_guard",
+          "with_konoha_tokens": 159034,
+          "no_konoha_tokens": 72701,
+          "delta_pct": 118.75,
+          "turns_with": 7,
+          "turns_without": 5,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T4_token_usage_keys",
+          "with_konoha_tokens": 136578,
+          "no_konoha_tokens": 51813,
+          "delta_pct": 163.6,
+          "turns_with": 6,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T5_schema_version_and_usage_cols",
+          "with_konoha_tokens": 160391,
+          "no_konoha_tokens": 79311,
+          "delta_pct": 102.23,
+          "turns_with": 7,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T6_ci_timeout_and_usage_sources",
+          "with_konoha_tokens": 91455,
+          "no_konoha_tokens": 51138,
+          "delta_pct": 78.84,
+          "turns_with": 4,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        }
+      ],
+      "accuracy": {
+        "with_konoha": "12/12",
+        "no_konoha": "12/12"
+      },
+      "failures": []
+    },
+    {
+      "name": "combined_tracks_1_2_3",
+      "tracks": [
+        "1",
+        "2",
+        "3"
+      ],
+      "env": {
+        "KONOHA_MCP_PROFILE": "core",
+        "KONOHA_TIGHT_BOUNDED": "1"
+      },
+      "runs": 24,
+      "totals": {
+        "with_konoha_tokens": 553751,
+        "no_konoha_tokens": 416815,
+        "delta_tokens": 136936,
+        "delta_pct": 32.85
+      },
+      "per_repeat": [
+        {
+          "repeat": 1,
+          "with_konoha_tokens": 294453,
+          "no_konoha_tokens": 193771,
+          "delta_pct": 51.96
+        },
+        {
+          "repeat": 2,
+          "with_konoha_tokens": 259298,
+          "no_konoha_tokens": 223044,
+          "delta_pct": 16.25
+        }
+      ],
+      "per_task": [
+        {
+          "task": "T1_code_intel_bounds",
+          "with_konoha_tokens": 73115,
+          "no_konoha_tokens": 85854,
+          "delta_pct": -14.84,
+          "turns_with": 5,
+          "turns_without": 6,
+          "accuracy_with": "1/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T2_manifest_and_version",
+          "with_konoha_tokens": 109145,
+          "no_konoha_tokens": 75998,
+          "delta_pct": 43.62,
+          "turns_with": 8,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T3_savings_pct_guard",
+          "with_konoha_tokens": 117238,
+          "no_konoha_tokens": 72701,
+          "delta_pct": 61.26,
+          "turns_with": 8,
+          "turns_without": 5,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T4_token_usage_keys",
+          "with_konoha_tokens": 84487,
+          "no_konoha_tokens": 51813,
+          "delta_pct": 63.06,
+          "turns_with": 6,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T5_schema_version_and_usage_cols",
+          "with_konoha_tokens": 98846,
+          "no_konoha_tokens": 79311,
+          "delta_pct": 24.63,
+          "turns_with": 7,
+          "turns_without": 6,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        },
+        {
+          "task": "T6_ci_timeout_and_usage_sources",
+          "with_konoha_tokens": 70920,
+          "no_konoha_tokens": 51138,
+          "delta_pct": 38.68,
+          "turns_with": 5,
+          "turns_without": 4,
+          "accuracy_with": "2/2",
+          "accuracy_without": "2/2"
+        }
+      ],
+      "accuracy": {
+        "with_konoha": "11/12",
+        "no_konoha": "12/12"
+      },
+      "failures": [
+        {
+          "variant": "combined_tracks_1_2_3",
+          "repeat": 1,
+          "task": "T1_code_intel_bounds",
+          "arm": "with_konoha",
+          "exit_code": 1
+        }
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 1,
+      "task": "T1_code_intel_bounds",
+      "arm": "no_konoha",
+      "total_tokens": 43393,
+      "input_tokens": 11517,
+      "turns": 3,
+      "duration_ms": 14669,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 1,
+      "task": "T2_manifest_and_version",
+      "arm": "no_konoha",
+      "total_tokens": 25049,
+      "input_tokens": 9030,
+      "turns": 2,
+      "duration_ms": 7669,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 1,
+      "task": "T3_savings_pct_guard",
+      "arm": "no_konoha",
+      "total_tokens": 34161,
+      "input_tokens": 9273,
+      "turns": 2,
+      "duration_ms": 10881,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 1,
+      "task": "T4_token_usage_keys",
+      "arm": "no_konoha",
+      "total_tokens": 25906,
+      "input_tokens": 1216,
+      "turns": 2,
+      "duration_ms": 8154,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 1,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "no_konoha",
+      "total_tokens": 39697,
+      "input_tokens": 1471,
+      "turns": 3,
+      "duration_ms": 21875,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 1,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "no_konoha",
+      "total_tokens": 25565,
+      "input_tokens": 734,
+      "turns": 2,
+      "duration_ms": 8584,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 1,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 70017,
+      "input_tokens": 14767,
+      "turns": 3,
+      "duration_ms": 16182,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 1,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 113758,
+      "input_tokens": 1119,
+      "turns": 5,
+      "duration_ms": 23451,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 1,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 76885,
+      "input_tokens": 9782,
+      "turns": 3,
+      "duration_ms": 23898,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 1,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 45507,
+      "input_tokens": 18507,
+      "turns": 2,
+      "duration_ms": 10572,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 1,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 67586,
+      "input_tokens": 815,
+      "turns": 3,
+      "duration_ms": 22519,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 1,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 45081,
+      "input_tokens": 649,
+      "turns": 2,
+      "duration_ms": 9390,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 1,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 61012,
+      "input_tokens": 7591,
+      "turns": 4,
+      "duration_ms": 17983,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 1,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 55157,
+      "input_tokens": 887,
+      "turns": 4,
+      "duration_ms": 16584,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 1,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 50295,
+      "input_tokens": 9791,
+      "turns": 3,
+      "duration_ms": 15200,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 1,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 41526,
+      "input_tokens": 1351,
+      "turns": 3,
+      "duration_ms": 23487,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 1,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 54990,
+      "input_tokens": 980,
+      "turns": 4,
+      "duration_ms": 15060,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 1,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 27452,
+      "input_tokens": 773,
+      "turns": 2,
+      "duration_ms": 15298,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 1,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 95567,
+      "input_tokens": 2903,
+      "turns": 4,
+      "duration_ms": 28697,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 1,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 44820,
+      "input_tokens": 298,
+      "turns": 2,
+      "duration_ms": 13512,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 1,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 76224,
+      "input_tokens": 9422,
+      "turns": 3,
+      "duration_ms": 15738,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 1,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 68502,
+      "input_tokens": 1129,
+      "turns": 3,
+      "duration_ms": 20420,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 1,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 68955,
+      "input_tokens": 1420,
+      "turns": 3,
+      "duration_ms": 18405,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 1,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 90562,
+      "input_tokens": 963,
+      "turns": 4,
+      "duration_ms": 28120,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 1,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 71561,
+      "input_tokens": 2806,
+      "turns": 3,
+      "duration_ms": 19322,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 1,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 67466,
+      "input_tokens": 478,
+      "turns": 3,
+      "duration_ms": 24490,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 1,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 67988,
+      "input_tokens": 1167,
+      "turns": 3,
+      "duration_ms": 16250,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 1,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 90900,
+      "input_tokens": 1110,
+      "turns": 4,
+      "duration_ms": 22401,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 1,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 69685,
+      "input_tokens": 1863,
+      "turns": 3,
+      "duration_ms": 15006,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 1,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 45563,
+      "input_tokens": 984,
+      "turns": 2,
+      "duration_ms": 13073,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 1,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 28586,
+      "input_tokens": 1739,
+      "turns": 2,
+      "duration_ms": 90102,
+      "attempts": 1,
+      "exit_code": 1,
+      "passed": false,
+      "reason": "response did not contain a valid JSON object"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 1,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 68392,
+      "input_tokens": 10630,
+      "turns": 5,
+      "duration_ms": 24215,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 1,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 55208,
+      "input_tokens": 1176,
+      "turns": 4,
+      "duration_ms": 22567,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 1,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 42241,
+      "input_tokens": 2054,
+      "turns": 3,
+      "duration_ms": 23734,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 1,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 56273,
+      "input_tokens": 1395,
+      "turns": 4,
+      "duration_ms": 22766,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 1,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 43753,
+      "input_tokens": 3080,
+      "turns": 3,
+      "duration_ms": 15164,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 2,
+      "task": "T1_code_intel_bounds",
+      "arm": "no_konoha",
+      "total_tokens": 42461,
+      "input_tokens": 2800,
+      "turns": 3,
+      "duration_ms": 12446,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 2,
+      "task": "T2_manifest_and_version",
+      "arm": "no_konoha",
+      "total_tokens": 50949,
+      "input_tokens": 1065,
+      "turns": 4,
+      "duration_ms": 14705,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 2,
+      "task": "T3_savings_pct_guard",
+      "arm": "no_konoha",
+      "total_tokens": 38540,
+      "input_tokens": 903,
+      "turns": 3,
+      "duration_ms": 10594,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 2,
+      "task": "T4_token_usage_keys",
+      "arm": "no_konoha",
+      "total_tokens": 25907,
+      "input_tokens": 192,
+      "turns": 2,
+      "duration_ms": 12387,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 2,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "no_konoha",
+      "total_tokens": 39614,
+      "input_tokens": 1150,
+      "turns": 3,
+      "duration_ms": 14525,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "no_konoha_baseline",
+      "repeat": 2,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "no_konoha",
+      "total_tokens": 25573,
+      "input_tokens": 737,
+      "turns": 2,
+      "duration_ms": 11331,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 2,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 71077,
+      "input_tokens": 3171,
+      "turns": 3,
+      "duration_ms": 12818,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 2,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 90140,
+      "input_tokens": 691,
+      "turns": 4,
+      "duration_ms": 17669,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 2,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 91051,
+      "input_tokens": 1801,
+      "turns": 4,
+      "duration_ms": 24282,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 2,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 92108,
+      "input_tokens": 2777,
+      "turns": 4,
+      "duration_ms": 17657,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 2,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 45091,
+      "input_tokens": 793,
+      "turns": 2,
+      "duration_ms": 12261,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "full_58tools",
+      "repeat": 2,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 44722,
+      "input_tokens": 965,
+      "turns": 2,
+      "duration_ms": 10047,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 2,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 44408,
+      "input_tokens": 6253,
+      "turns": 3,
+      "duration_ms": 14126,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 2,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 54376,
+      "input_tokens": 654,
+      "turns": 4,
+      "duration_ms": 14909,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 2,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 34824,
+      "input_tokens": 7890,
+      "turns": 2,
+      "duration_ms": 18631,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 2,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 27137,
+      "input_tokens": 316,
+      "turns": 2,
+      "duration_ms": 9481,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 2,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 55051,
+      "input_tokens": 910,
+      "turns": 4,
+      "duration_ms": 24269,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track1_core_tools",
+      "repeat": 2,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 27016,
+      "input_tokens": 246,
+      "turns": 2,
+      "duration_ms": 11509,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 2,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 71126,
+      "input_tokens": 2613,
+      "turns": 3,
+      "duration_ms": 18800,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 2,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 67581,
+      "input_tokens": 541,
+      "turns": 3,
+      "duration_ms": 18441,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 2,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 92307,
+      "input_tokens": 1884,
+      "turns": 4,
+      "duration_ms": 19849,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 2,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 67698,
+      "input_tokens": 970,
+      "turns": 3,
+      "duration_ms": 19210,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 2,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 67983,
+      "input_tokens": 829,
+      "turns": 3,
+      "duration_ms": 13056,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track2_fastpath",
+      "repeat": 2,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 51899,
+      "input_tokens": 7332,
+      "turns": 2,
+      "duration_ms": 9886,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 2,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 47069,
+      "input_tokens": 2666,
+      "turns": 2,
+      "duration_ms": 12414,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 2,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 112186,
+      "input_tokens": 650,
+      "turns": 5,
+      "duration_ms": 20305,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 2,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 91046,
+      "input_tokens": 1424,
+      "turns": 4,
+      "duration_ms": 23371,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 2,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 45678,
+      "input_tokens": 1152,
+      "turns": 2,
+      "duration_ms": 12891,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 2,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 90706,
+      "input_tokens": 1158,
+      "turns": 4,
+      "duration_ms": 19301,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "track3_tight_bounds",
+      "repeat": 2,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 45892,
+      "input_tokens": 1321,
+      "turns": 2,
+      "duration_ms": 12968,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 2,
+      "task": "T1_code_intel_bounds",
+      "arm": "with_konoha",
+      "total_tokens": 44529,
+      "input_tokens": 2471,
+      "turns": 3,
+      "duration_ms": 12325,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 2,
+      "task": "T2_manifest_and_version",
+      "arm": "with_konoha",
+      "total_tokens": 40753,
+      "input_tokens": 413,
+      "turns": 3,
+      "duration_ms": 11724,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 2,
+      "task": "T3_savings_pct_guard",
+      "arm": "with_konoha",
+      "total_tokens": 62030,
+      "input_tokens": 3630,
+      "turns": 4,
+      "duration_ms": 19451,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 2,
+      "task": "T4_token_usage_keys",
+      "arm": "with_konoha",
+      "total_tokens": 42246,
+      "input_tokens": 1541,
+      "turns": 3,
+      "duration_ms": 11987,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 2,
+      "task": "T5_schema_version_and_usage_cols",
+      "arm": "with_konoha",
+      "total_tokens": 42573,
+      "input_tokens": 1630,
+      "turns": 3,
+      "duration_ms": 13128,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    },
+    {
+      "variant": "combined_tracks_1_2_3",
+      "repeat": 2,
+      "task": "T6_ci_timeout_and_usage_sources",
+      "arm": "with_konoha",
+      "total_tokens": 27167,
+      "input_tokens": 316,
+      "turns": 2,
+      "duration_ms": 8694,
+      "attempts": 1,
+      "exit_code": 0,
+      "passed": true,
+      "reason": "exact match"
+    }
+  ],
+  "limitations": [
+    "Short read-only tasks with a 100% accuracy ceiling on both arms; does not generalize to long refactors.",
+    "Prompt-cache warmth varies between invocations; per-repeat spread reports that variance.",
+    "Gemini was not used for any arm (owner restriction).",
+    "Yamanaka is excluded per Konoha Maintenance Rule 6."
+  ]
+}

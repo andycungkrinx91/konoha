@@ -261,6 +261,131 @@ function buildTrustBenchmarkSection() {
   ].join('\n');
 }
 
+const ABLATION_DIR = path.join(ROOT, 'docs', 'benchmarks');
+const CORE_PROFILE_TOOLS = ['read_file_range', 'token_efficient_grep', 'sannin', 'report_from_agent'];
+
+function readAblation(name: string) {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ABLATION_DIR, name), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+function schemaFloor() {
+  const schemas = listToolSchemas();
+  const missing = CORE_PROFILE_TOOLS.filter((n) => !schemas.some((s) => (s as { name?: string }).name === n));
+  if (missing.length > 0) throw new Error(`core profile names not served: ${missing.join(', ')}`);
+  const core = schemas.filter((s) => CORE_PROFILE_TOOLS.includes(String((s as { name?: string }).name)));
+  return {
+    fullCount: schemas.length,
+    fullBytes: Buffer.byteLength(JSON.stringify(schemas)),
+    coreCount: core.length,
+    coreBytes: Buffer.byteLength(JSON.stringify(core))
+  };
+}
+
+const pctText = (n: unknown) => (typeof n === 'number' ? `${n > 0 ? '+' : ''}${n}%` : 'n/a');
+
+function buildIsolatedAblationSection() {
+  const data = readAblation('token-optimization-ablation.json');
+  const intro = '### 6B.1 Isolated Ablation of Each Optimization';
+  if (!data) {
+    return [intro, '', '`docs/benchmarks/token-optimization-ablation.json` is absent. Run `node scripts/bench_ablation.ts --run --repeats 2` first.'].join('\n');
+  }
+  const h = data.harness || {};
+  const variants = Array.isArray(data.variants) ? data.variants : [];
+  const runs = Array.isArray(data.runs) ? data.runs : [];
+  const floor = schemaFloor();
+  const rows = variants.map((v: Record<string, any>) => {
+    const t = v.totals || {};
+    const per = Array.isArray(v.per_repeat) ? v.per_repeat.map((p: Record<string, unknown>) => pctText(p.delta_pct)).join(' / ') : 'n/a';
+    return `| \`${v.name}\` | ${t.no_konoha_tokens ?? 'n/a'} | ${t.with_konoha_tokens ?? 'n/a'} | ${pctText(t.delta_pct)} | ${per} | ${v.accuracy?.with_konoha ?? 'n/a'} versus ${v.accuracy?.no_konoha ?? 'n/a'} |`;
+  });
+  return [
+    intro,
+    '',
+    `Six lookup prompts, run twice per arm, ${variants.length} levers plus a combined arm (${runs.length} provider-billed calls). Model \`${h.model || 'unknown'}\` served by the owner local gateway; control re-measured inside each repeat.`,
+    '',
+    '| Lever | Control | Treated | Delta | Per repeat | Exact answers |',
+    '|:---|---:|---:|---:|:---|:---|',
+    ...rows,
+    '',
+    `Almost the entire effect came from hiding 54 of ${floor.fullCount} advertised schemas, which erased roughly 77 points of penalty, whereas both wording tricks and tighter retrieval bounds sat inside the noise band, and stacking all three pushed the bill back above the single schema cut while also costing one answer.`,
+    '',
+    'Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.',
+    '',
+    `Payload math from the served \`tools/list\`: ${floor.fullCount} names cost ${floor.fullBytes} bytes, the core subset of ${floor.coreCount} costs ${floor.coreBytes}.`,
+    '',
+    'Endpoint trouble shaped the run: OpenCode\'s usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.'
+  ].join('\n');
+}
+
+function buildLazySurfaceSection() {
+  const lazy = readAblation('lazy-optin-ablation.json');
+  const aislop = readAblation('lazy-optin-aislop-ablation.json');
+  const floor = schemaFloor();
+  const head = [
+    '## 6C. Lazy Tool Surface: Schema Only When `/konoha` Runs',
+    '',
+    'Plain prompts used to rent MCP schemas they never invoked. OpenCode\'s per-agent tool map ends that: the server stays installed, default primaries hide its tools, a dedicated workflow agent receives them.'
+  ];
+  const configRows = [
+    '| Piece | Setting |',
+    '|:---|:---|',
+    '| `build`, `plan` | `tools: { "konoha_*": false, "aislop_*": false }` |',
+    '| `konoha-workflow` | primary agent, Konoha tools granted |',
+    '| `/konoha` prompt file | frontmatter `agent: konoha-workflow` |',
+    '| Subagents | untouched |',
+    '',
+    `Verified by interrogation: a plain turn named thirteen non-MCP tools and zero MCP entries; \`--agent konoha-workflow\` named the ${floor.coreCount} core names.`
+  ];
+  const body: string[] = [];
+  if (aislop) {
+    const v = (aislop.variants || [])[0] || {};
+    const b = v.token_breakdown || {};
+    const w = b.with_konoha || {};
+    const n = b.no_konoha || {};
+    const d = b.delta || {};
+    const per = Array.isArray(v.per_repeat) ? v.per_repeat.map((p: Record<string, unknown>) => pctText(p.delta_pct)).join(' / ') : 'n/a';
+    body.push(
+      '',
+      'Both servers installed, both tool sets hidden, two repeats over six tasks:',
+      '',
+      '| Metric | Control | Lazy | Gap |',
+      '|:---|---:|---:|---:|',
+      `| Uncached input | ${n.uncached_input_tokens ?? 'n/a'} | ${w.uncached_input_tokens ?? 'n/a'} | ${d.uncached_input_tokens ?? 'n/a'} |`,
+      `| Cached input | ${n.cache_read_tokens ?? 'n/a'} | ${w.cache_read_tokens ?? 'n/a'} | ${d.cache_read_tokens ?? 'n/a'} |`,
+      `| Cache write | ${n.cache_write_tokens ?? 'n/a'} | ${w.cache_write_tokens ?? 'n/a'} | ${d.cache_write_tokens ?? 'n/a'} |`,
+      `| Output | ${n.output_tokens ?? 'n/a'} | ${w.output_tokens ?? 'n/a'} | ${d.output_tokens ?? 'n/a'} |`,
+      `| Reasoning | ${n.reasoning_tokens ?? 'n/a'} | ${w.reasoning_tokens ?? 'n/a'} | ${d.reasoning_tokens ?? 'n/a'} |`,
+      `| Total | ${n.total_tokens ?? 'n/a'} | ${w.total_tokens ?? 'n/a'} | ${d.total_tokens ?? 'n/a'} (${pctText(v.totals?.delta_pct)}) |`,
+      `| Turns | ${n.turns ?? 'n/a'} | ${w.turns ?? 'n/a'} | ${(w.turns ?? 0) - (n.turns ?? 0)} |`,
+      `| Exact answers | ${v.accuracy?.no_konoha ?? 'n/a'} | ${v.accuracy?.with_konoha ?? 'n/a'} | - |`,
+      '',
+      `Repeats disagreed in sign (${per}). Fewer uncached bytes, yet one extra turn pulled cached reads upward, and the control arm own fifteen-percent swing swallows the result. Schema gone: proven. Cheaper: unproven, and nobody should quote a saving from two repeats.`
+    );
+  }
+  if (lazy) {
+    const wf = (lazy.variants || []).find((v: Record<string, unknown>) => v.name === 'konoha_workflow_agent');
+    if (wf) {
+      body.push('', `The same prompts under \`--agent konoha-workflow\` cost ${wf.totals?.with_konoha_tokens ?? 'n/a'} and scored ${wf.accuracy?.with_konoha ?? 'n/a'} exact hits, because routing through \`sannin\` parks at Gate 1 awaiting a human verdict.`);
+    }
+  }
+  return [
+    ...head,
+    '',
+    ...configRows,
+    ...body,
+    '',
+    'Gate behaviour, observed: a file lookup answers immediately; a routed request returns `awaiting_human` plus the plan path and picker link, and replying with `choice: "Compact and approve"` resumes and finishes it. The button itself stays unverified here — no terminal harness exists in this session — though the resume call hits the same verdict handler.',
+    '',
+    'Gate precedence has its own regression: `tests/test_yolo_gate2_auto_signoff.ts` isolates `HOME` and `KONOHA_DB_PATH` and drives real gates. An explicit `konoha mode yolo` skips Gate 1 and Gate 2; plain HITL pauses at Gate 1 with a client picker; `KONOHA_HITL_MODE=enabled` outranks YOLO and restores the gate.',
+    '',
+    'Honest limits: one workstation, one alias, two repeats, short prompts. Field-exact grading proves the answers, not the absence of invented prose; `12/12` is not a hallucination certificate.'
+  ].join('\n');
+}
+
 function buildManagedBody() {
   return [
     '## 🏆 Combined Optimization Impact',
@@ -366,6 +491,14 @@ function buildManagedBody() {
     '---',
     '',
     buildTrustBenchmarkSection(),
+    '',
+    '---',
+    '',
+    buildIsolatedAblationSection(),
+    '',
+    '---',
+    '',
+    buildLazySurfaceSection(),
     '',
     '---',
     '',

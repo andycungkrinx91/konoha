@@ -192,11 +192,11 @@ async function runTests() {
       ['antigravity', 'native_tool', 'ask_question'],
       ['claudecode', 'native_tool', 'AskUserQuestion'],
       ['omp', 'native_tool', 'ask'],
-      ['cursor', 'web_picker', undefined],
-      ['opencode', 'web_picker', undefined],
-      ['commandcode', 'web_picker', undefined],
-      ['codex', 'web_picker', undefined],
-      ['pi', 'web_picker', undefined]
+      ['cursor', 'chat_choice', undefined],
+      ['opencode', 'chat_choice', undefined],
+      ['commandcode', 'chat_choice', undefined],
+      ['codex', 'chat_choice', undefined],
+      ['pi', 'chat_choice', undefined]
     ]) {
       const payload = JSON.parse(gates.buildGate2Prompt(afterReportStatus, taskDir, path.basename(taskDir), {
         confidence: 100,

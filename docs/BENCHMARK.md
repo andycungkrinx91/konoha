@@ -140,42 +140,42 @@ node scripts/bench_migration.ts .
 
 ## 6B. 🤝 Paired Trust Benchmark (Provider-Reported Tokens, Per-Turn Delegates & Accuracy)
 
-Recorded via `scripts/bench_trust.ts` at `76923757` on `opencode 1.19.5` (`opencode/deepseek-v4.1-flash-free`). Counts come strictly from provider `step_finish` JSON events (`provider_reported`, no byte inference). Full per-turn records live in `docs/benchmarks/trust-benchmark.json`.
+Recorded via `scripts/bench_trust.ts` at `eb185475` on `opencode 1.19.5` (`opencode/deepseek-v4.1-flash-free`). Counts come strictly from provider `step_finish` JSON events (`provider_reported`, no byte inference). Full per-turn records live in `docs/benchmarks/trust-benchmark.json`.
 
 Sample: `N = 6` read-only codebase tasks (1 run/arm), `8` delegates (excluded: yamanaka). Baseline disables `konoha` and `aislop` via `OPENCODE_CONFIG_CONTENT`; treatment prefixes `/konoha` with `konoha` enabled. Accuracy uses exact JSON ground-truth matching.
 
-Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `21852` (**+9797 tok/turn** across 58 canonical tools).
+Schema overhead control (`"Reply with only OK"`): baseline `12055` vs. treatment `12962` (**+907 tok/turn** across 58 canonical tools).
 
 | Metric | Baseline | Treatment | Delta |
 |:---|---:|---:|---:|
-| Turns | 14 | 21 | +7 |
-| Uncached input | 19210 | 8065 | -11145 |
-| Cache read | 176640 | 466944 | +290304 |
-| Output | 1062 | 1847 | +785 |
-| **Total** | **197353** | **477599** | **+280246** (-142%) |
+| Turns | 17 | 18 | +1 |
+| Uncached input | 54560 | 64764 | +10204 |
+| Cache read | 170752 | 198272 | +27520 |
+| Output | 1109 | 1781 | +672 |
+| **Total** | **226759** | **266094** | **+39335** (-17.35%) |
 | **Accuracy** | **6/6 (100%)** | **6/6 (100%)** | 0 |
 
 | Task | Turns | Base | Konoha | Delta | Pass |
 |:---|:---:|---:|---:|---:|:---:|
-| `T1_code_intel_bounds` | 4/3 | 63716 | 70056 | +6340 | 1/1 |
-| `T2_manifest_and_version` | 2/3 | 24476 | 67113 | +42637 | 1/1 |
-| `T3_savings_pct_guard` | 2/4 | 33584 | 91972 | +58388 | 1/1 |
-| `T4_token_usage_keys` | 2/3 | 25306 | 67391 | +42085 | 1/1 |
-| `T5_schema_version_and_usage_cols` | 2/4 | 25025 | 90366 | +65341 | 1/1 |
-| `T6_ci_timeout_and_usage_sources` | 2/4 | 25246 | 90701 | +65455 | 1/1 |
+| `T1_code_intel_bounds` | 3/3 | 42204 | 50370 | +8166 | 1/1 |
+| `T2_manifest_and_version` | 3/3 | 36732 | 40674 | +3942 | 1/1 |
+| `T3_savings_pct_guard` | 2/4 | 32239 | 63596 | +31357 | 1/1 |
+| `T4_token_usage_keys` | 3/3 | 37809 | 40384 | +2575 | 1/1 |
+| `T5_schema_version_and_usage_cols` | 4/3 | 51194 | 44501 | -6693 | 1/1 |
+| `T6_ci_timeout_and_usage_sources` | 2/2 | 26581 | 26569 | -12 | 1/1 |
 
 Per-delegate totals (per-turn arrays in `docs/benchmarks/trust-benchmark.json`):
 
 | Delegate | Turns | Uncached In | Output | Cache Read | Total |
 |:---|---:|---:|---:|---:|---:|
-| `sannin` | 4 | 21866 | 233 | 64384 | 86759 |
-| `genin` | 5 | 25225 | 433 | 89472 | 115290 |
-| `kage` | 1 | 19945 | 4 | 0 | 20073 |
-| `chunin` | 4 | 22483 | 306 | 62976 | 85957 |
-| `jonin` | 2 | 20097 | 83 | 20224 | 40545 |
-| `anbu` | 2 | 21311 | 214 | 20352 | 42241 |
-| `tokubetsu-jonin` | 3 | 21731 | 231 | 41472 | 63474 |
-| `akatsuki` | 4 | 22100 | 269 | 64128 | 86833 |
+| `sannin` | 2 | 14031 | 182 | 11904 | 26324 |
+| `genin` | 4 | 30269 | 380 | 67584 | 98448 |
+| `kage` | 2 | 11458 | 98 | 11008 | 22761 |
+| `chunin` | 3 | 32798 | 409 | 43264 | 77033 |
+| `jonin` | 2 | 13731 | 118 | 11136 | 25209 |
+| `anbu` | 4 | 29674 | 329 | 50304 | 80499 |
+| `tokubetsu-jonin` | 2 | 11581 | 122 | 11136 | 23102 |
+| `akatsuki` | 2 | 12432 | 194 | 11264 | 24210 |
 
 Unmeasurable metrics:
 - Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite (0 of 9,274 live tool_calls rows carry provider input_tokens/output_tokens).
@@ -192,6 +192,66 @@ Limitations:
 node scripts/bench_trust.ts --run
 node scripts/bench_trust.ts --check
 ```
+
+---
+
+### 6B.1 Isolated Ablation of Each Optimization
+
+Six lookup prompts, run twice per arm, 5 levers plus a combined arm (72 provider-billed calls). Model `ninerouter/smd/deepseek-v4.1-flash-1017` served by the owner local gateway; control re-measured inside each repeat.
+
+| Lever | Control | Treated | Delta | Per repeat | Exact answers |
+|:---|---:|---:|---:|:---|:---|
+| `full_58tools` | 416815 | 853023 | +104.65% | +116.15% / +94.67% | 12/12 versus 12/12 |
+| `track1_core_tools` | 416815 | 533244 | +27.93% | +49.88% / +8.86% | 12/12 versus 12/12 |
+| `track2_fastpath` | 416815 | 863224 | +107.1% | +129.46% / +87.67% | 12/12 versus 12/12 |
+| `track3_tight_bounds` | 416815 | 845740 | +102.91% | +113.22% / +93.94% | 12/12 versus 12/12 |
+| `combined_tracks_1_2_3` | 416815 | 553751 | +32.85% | +51.96% / +16.25% | 11/12 versus 12/12 |
+
+Almost the entire effect came from hiding 54 of 58 advertised schemas, which erased roughly 77 points of penalty, whereas both wording tricks and tighter retrieval bounds sat inside the noise band, and stacking all three pushed the bill back above the single schema cut while also costing one answer.
+
+Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.
+
+Payload math from the served `tools/list`: 58 names cost 31769 bytes, the core subset of 4 costs 2648.
+
+Endpoint trouble shaped the run: OpenCode's usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.
+
+---
+
+## 6C. Lazy Tool Surface: Schema Only When `/konoha` Runs
+
+Plain prompts used to rent MCP schemas they never invoked. OpenCode's per-agent tool map ends that: the server stays installed, default primaries hide its tools, a dedicated workflow agent receives them.
+
+| Piece | Setting |
+|:---|:---|
+| `build`, `plan` | `tools: { "konoha_*": false, "aislop_*": false }` |
+| `konoha-workflow` | primary agent, Konoha tools granted |
+| `/konoha` prompt file | frontmatter `agent: konoha-workflow` |
+| Subagents | untouched |
+
+Verified by interrogation: a plain turn named thirteen non-MCP tools and zero MCP entries; `--agent konoha-workflow` named the 4 core names.
+
+Both servers installed, both tool sets hidden, two repeats over six tasks:
+
+| Metric | Control | Lazy | Gap |
+|:---|---:|---:|---:|
+| Uncached input | 27885 | 23619 | -4266 |
+| Cached input | 406144 | 436480 | 30336 |
+| Cache write | 0 | 0 | 0 |
+| Output | 2205 | 2126 | -79 |
+| Reasoning | 536 | 446 | -90 |
+| Total | 436770 | 462671 | 25901 (+5.93%) |
+| Turns | 33 | 34 | 1 |
+| Exact answers | 12/12 | 12/12 | - |
+
+Repeats disagreed in sign (-4.86% / +18.12%). Fewer uncached bytes, yet one extra turn pulled cached reads upward, and the control arm own fifteen-percent swing swallows the result. Schema gone: proven. Cheaper: unproven, and nobody should quote a saving from two repeats.
+
+The same prompts under `--agent konoha-workflow` cost 387560 and scored 1/12 exact hits, because routing through `sannin` parks at Gate 1 awaiting a human verdict.
+
+Gate behaviour, observed: a file lookup answers immediately; a routed request returns `awaiting_human` plus the plan path and picker link, and replying with `choice: "Compact and approve"` resumes and finishes it. The button itself stays unverified here — no terminal harness exists in this session — though the resume call hits the same verdict handler.
+
+Gate precedence has its own regression: `tests/test_yolo_gate2_auto_signoff.ts` isolates `HOME` and `KONOHA_DB_PATH` and drives real gates. An explicit `konoha mode yolo` skips Gate 1 and Gate 2; plain HITL pauses at Gate 1 with a client picker; `KONOHA_HITL_MODE=enabled` outranks YOLO and restores the gate.
+
+Honest limits: one workstation, one alias, two repeats, short prompts. Field-exact grading proves the answers, not the absence of invented prose; `12/12` is not a hallucination certificate.
 
 ---
 

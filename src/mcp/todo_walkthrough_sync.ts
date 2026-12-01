@@ -95,12 +95,12 @@ interface AgentReportUpdateData {
 const CLIENT_TODO_TOOLS: Readonly<Record<string, ClientTodoToolSpec>> = Object.freeze({
   antigravity: { tool: 'task_boundary', artifact: 'task.md' },
   claudecode: { tool: 'TodoWrite', artifact: null },
-  cursor: { tool: 'TodoWrite', artifact: null },
+  cursor: { tool: 'TodoWrite', artifact: 'TODO.md' },
   opencode: { tool: 'todowrite', artifact: null },
   codex: { tool: 'update_plan', artifact: null },
   omp: { tool: 'todo_write', artifact: null },
   pi: { tool: 'todo_write', artifact: null },
-  commandcode: { tool: 'TodoWrite', artifact: null }
+  commandcode: { tool: 'TodoWrite', artifact: 'TODO.md' }
 });
 
 const PHASE_WALKTHROUGH: readonly PhaseWalkthroughTemplate[] = Object.freeze([
@@ -250,8 +250,10 @@ function buildClientTodoDirective(
   walkthroughSteps: WalkthroughStep[] = [],
   options: { taskDir?: string } = {}
 ): TodoDirective {
-  const key = String(client || '').toLowerCase().trim();
-  const spec = CLIENT_TODO_TOOLS[key] || { tool: 'TodoWrite', artifact: null };
+  const aliases: Record<string, string> = { claude: 'claudecode', agy: 'antigravity', 'antigravity-cli': 'antigravity', 'gemini-cli': 'gemini' };
+  const raw = String(client || '').toLowerCase().trim();
+  const key = aliases[raw] || raw;
+  const spec = CLIENT_TODO_TOOLS[key] || { tool: 'TodoWrite', artifact: 'TODO.md' };
   const completedCount = todos.filter((t) => t.status === 'completed').length;
   const activeStep = walkthroughSteps.find((s) => s.status === 'in_progress') || walkthroughSteps[0];
   const activeStepTitle = activeStep ? `${activeStep.step}. ${activeStep.title}` : 'Execution';

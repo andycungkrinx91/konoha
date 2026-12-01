@@ -145,7 +145,7 @@ function writeOpenCodeConfig(config: Record<string, any>, options: OpenCodeOptio
       client: 'opencode',
       scope: 'global',
       format: 'json',
-      ownedKeys: ['mcp.konoha', 'mcp.aislop'],
+      ownedKeys: ['mcp.konoha', 'mcp.aislop', 'agent.konoha-workflow', 'agent.build.tools', 'agent.plan.tools'],
       ownedArrayItems: { instructions: ['AGENTS.md', 'rules/konoha.md', 'rules/rtk.md'] }
     }, options);
   } catch (_) { /* best-effort */ }
@@ -166,6 +166,7 @@ function _configureKonohaMcpServer(config: Record<string, any>, pythonCmd: strin
       ACTIVE_CLIENT: 'opencode',
       OPENCODE_CLIENT: '1',
       KONOHA_CLIENT: 'opencode',
+      KONOHA_MCP_PROFILE: 'core',
       KONOHA_SEMANTIC_SEARCH: '1'
     },
     enabled: true
@@ -230,6 +231,28 @@ function _buildOpenCodeAgentPermission(agent: OpenCodeAgentLike | null = null): 
   const toolGrants = common.buildSubagentToolGrants('opencode', agent);
   common.assertNoWildcardGrants(toolGrants, 'opencode subagent tools');
   return permission;
+}
+
+const KONOHA_WORKFLOW_AGENT = 'konoha-workflow';
+const KONOHA_LAZY_PRIMARY_AGENTS = ['build', 'plan'];
+
+function _configureKonohaLazyToolSurface(config: Record<string, any>): void {
+  if (!config.agent || typeof config.agent !== 'object') config.agent = {};
+  const agents = config.agent as Record<string, any>;
+  const existingWorkflow = agents[KONOHA_WORKFLOW_AGENT] && typeof agents[KONOHA_WORKFLOW_AGENT] === 'object'
+    ? agents[KONOHA_WORKFLOW_AGENT]
+    : {};
+  agents[KONOHA_WORKFLOW_AGENT] = {
+    ...existingWorkflow,
+    description: 'Konoha workflow agent: full Konoha MCP surface, used only by the /konoha command.',
+    mode: 'primary',
+    prompt: existingWorkflow.prompt || 'Run the Konoha multi-agent workflow for the request. Call konoha.sannin first and stop at HITL gates.',
+    tools: { ...existingWorkflow.tools, 'konoha_*': true }
+  };
+  for (const name of KONOHA_LAZY_PRIMARY_AGENTS) {
+    const existing = agents[name] && typeof agents[name] === 'object' ? agents[name] : {};
+    agents[name] = { ...existing, tools: { ...existing.tools, 'konoha_*': false, 'aislop_*': false } };
+  }
 }
 
 function _registerNinjaAgents(config: Record<string, any>): void {
@@ -335,6 +358,7 @@ function registerOpenCodeMcp(pythonCmd: string, serverPath: string, silent: bool
   _configureAislopMcpServer(config, options);
   _configureOpenCodePermissions(config);
   _registerNinjaAgents(config);
+  _configureKonohaLazyToolSurface(config);
 
   writeOpenCodeConfig(config, options);
   if (!options.configPath) {

@@ -367,6 +367,7 @@ function _dispatchExecutePhase(status: RunnerStatus, resolvedTaskDir: string): s
     agent: firstTask.agent,
     task_id: firstTask.id,
     task: firstTask.task,
+    brief: status.brief || null,
     dispatch_id: dispatch.id,
     task_dir: resolvedTaskDir,
     skill_directive: SKILL_RETRIEVAL_DIRECTIVE

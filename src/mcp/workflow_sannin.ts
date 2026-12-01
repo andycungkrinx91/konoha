@@ -517,7 +517,7 @@ function _prepareSanninDispatch(
   return {
     resolvedProjPath, resolvedSessionId, actClient, spawnClient, resolvedTaskDir, taskId,
     effPrompt, invocationMode, directSubagent, dorResult, executionTrack, parallelWorkstreams,
-    route, flowHash, selectedAgent, routedSkills, judgment: options.judgment
+    route, flowHash, selectedAgent, routedSkills, judgment: options.judgment, status
   };
 }
 
@@ -533,7 +533,10 @@ function _finalizeSanninDispatch(prep: SanninPrepareResult, envelope: unknown): 
   const safePrompt = effPrompt || '';
   const agentDescriptions = _loadAgentDescriptions();
   const description = agentDescriptions[selectedAgent] || agentDescriptions[selectedAgent.replace(/_/g, '-')] || agentDescriptions[selectedAgent.replace(/-/g, '_')] || 'general-purpose delegation';
-  const spawnDirective = buildSpawnDirective({ client: spawnClient, agent: selectedAgent, skills: routedSkills, projectPath: safeProjPath, prompt: safePrompt });
+  const prepStatus = (prep.status && typeof prep.status === 'object') ? prep.status as Record<string, unknown> : {};
+  const briefBlock = require('./langgraph/nodes/brief').formatBriefBlock(prepStatus.brief) as string;
+  const executorPrompt = briefBlock ? `${safePrompt}\n\n${briefBlock}` : safePrompt;
+  const spawnDirective = buildSpawnDirective({ client: spawnClient, agent: selectedAgent, skills: routedSkills, projectPath: safeProjPath, prompt: executorPrompt });
   const parallelSpawnDirective = parallelWorkstreams.length > 1
     ? buildParallelSpawnDirective({
       client: spawnClient,

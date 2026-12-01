@@ -1,8 +1,8 @@
 {
   "benchmark": "konoha-paired-trust-benchmark",
   "script": "scripts/bench_trust.ts",
-  "generated_at": "2026-11-30T23:34:48.500Z",
-  "git_head": "76923757",
+  "generated_at": "2026-12-01T02:22:49.416Z",
+  "git_head": "eb185475",
   "token_source": "provider_reported",
   "byte_inference_used": false,
   "harness": {
@@ -24,23 +24,23 @@
     "prompt": "Reply with only OK",
     "no_konoha": {
       "turns": 1,
-      "input_tokens": 3476,
+      "input_tokens": 10260,
       "output_tokens": 3,
       "reasoning_tokens": 0,
-      "cache_read_tokens": 8576,
+      "cache_read_tokens": 1792,
       "cache_write_tokens": 0,
       "total_tokens": 12055
     },
     "with_konoha": {
       "turns": 1,
-      "input_tokens": 89,
+      "input_tokens": 11167,
       "output_tokens": 3,
       "reasoning_tokens": 0,
-      "cache_read_tokens": 21760,
+      "cache_read_tokens": 1792,
       "cache_write_tokens": 0,
-      "total_tokens": 21852
+      "total_tokens": 12962
     },
-    "fixed_schema_overhead_tokens": 9797
+    "fixed_schema_overhead_tokens": 907
   },
   "paired_tasks": [
     {
@@ -57,59 +57,48 @@
         "arm": "no_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 18900,
+        "duration_ms": 9311,
         "tools_called": [
-          "bash",
-          "bash",
-          "read",
+          "grep",
           "read"
         ],
         "turns": [
           {
             "turn": 1,
             "input_tokens": 105,
-            "output_tokens": 107,
-            "reasoning_tokens": 11,
+            "output_tokens": 66,
+            "reasoning_tokens": 0,
             "cache_read_tokens": 12032,
             "cache_write_tokens": 0,
-            "total_tokens": 12255
+            "total_tokens": 12203
           },
           {
             "turn": 2,
-            "input_tokens": 1554,
-            "output_tokens": 126,
-            "reasoning_tokens": 53,
-            "cache_read_tokens": 12160,
+            "input_tokens": 2582,
+            "output_tokens": 101,
+            "reasoning_tokens": 50,
+            "cache_read_tokens": 12032,
             "cache_write_tokens": 0,
-            "total_tokens": 13893
+            "total_tokens": 14765
           },
           {
             "turn": 3,
-            "input_tokens": 3978,
-            "output_tokens": 155,
-            "reasoning_tokens": 61,
-            "cache_read_tokens": 13824,
-            "cache_write_tokens": 0,
-            "total_tokens": 18018
-          },
-          {
-            "turn": 4,
-            "input_tokens": 1587,
+            "input_tokens": 601,
             "output_tokens": 43,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 17920,
+            "cache_read_tokens": 14592,
             "cache_write_tokens": 0,
-            "total_tokens": 19550
+            "total_tokens": 15236
           }
         ],
         "totals": {
-          "turns": 4,
-          "input_tokens": 7224,
-          "output_tokens": 431,
-          "reasoning_tokens": 125,
-          "cache_read_tokens": 55936,
+          "turns": 3,
+          "input_tokens": 3288,
+          "output_tokens": 210,
+          "reasoning_tokens": 50,
+          "cache_read_tokens": 38656,
           "cache_write_tokens": 0,
-          "total_tokens": 63716
+          "total_tokens": 42204
         },
         "grade": {
           "passed": true,
@@ -126,48 +115,49 @@
         "arm": "with_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 10520,
+        "duration_ms": 12521,
         "tools_called": [
           "konoha_token_efficient_grep",
-          "read"
+          "konoha_sannin",
+          "konoha_read_file_range"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 176,
-            "output_tokens": 124,
-            "reasoning_tokens": 17,
-            "cache_read_tokens": 21760,
+            "input_tokens": 4470,
+            "output_tokens": 168,
+            "reasoning_tokens": 173,
+            "cache_read_tokens": 8576,
             "cache_write_tokens": 0,
-            "total_tokens": 22077
+            "total_tokens": 13387
           },
           {
             "turn": 2,
-            "input_tokens": 1637,
-            "output_tokens": 101,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 22016,
+            "input_tokens": 5167,
+            "output_tokens": 106,
+            "reasoning_tokens": 56,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 23754
+            "total_tokens": 18257
           },
           {
             "turn": 3,
-            "input_tokens": 502,
+            "input_tokens": 635,
             "output_tokens": 43,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 23680,
+            "cache_read_tokens": 18048,
             "cache_write_tokens": 0,
-            "total_tokens": 24225
+            "total_tokens": 18726
           }
         ],
         "totals": {
           "turns": 3,
-          "input_tokens": 2315,
-          "output_tokens": 268,
-          "reasoning_tokens": 17,
-          "cache_read_tokens": 67456,
+          "input_tokens": 10272,
+          "output_tokens": 317,
+          "reasoning_tokens": 229,
+          "cache_read_tokens": 39552,
           "cache_write_tokens": 0,
-          "total_tokens": 70056
+          "total_tokens": 50370
         },
         "grade": {
           "passed": true,
@@ -181,10 +171,10 @@
         }
       },
       "delta": {
-        "total_tokens": 6340,
-        "total_tokens_pct": -9.95,
-        "uncached_input_tokens": -4909,
-        "output_tokens": -163
+        "total_tokens": 8166,
+        "total_tokens_pct": -19.35,
+        "uncached_input_tokens": 6984,
+        "output_tokens": 107
       }
     },
     {
@@ -199,38 +189,48 @@
         "arm": "no_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 6381,
+        "duration_ms": 9049,
         "tools_called": [
+          "bash",
           "bash"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 63,
-            "output_tokens": 102,
-            "reasoning_tokens": 6,
-            "cache_read_tokens": 12032,
+            "input_tokens": 3519,
+            "output_tokens": 62,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 8576,
             "cache_write_tokens": 0,
-            "total_tokens": 12203
+            "total_tokens": 12157
           },
           {
             "turn": 2,
-            "input_tokens": 194,
-            "output_tokens": 19,
+            "input_tokens": 148,
+            "output_tokens": 57,
             "reasoning_tokens": 28,
             "cache_read_tokens": 12032,
             "cache_write_tokens": 0,
-            "total_tokens": 12273
+            "total_tokens": 12265
+          },
+          {
+            "turn": 3,
+            "input_tokens": 131,
+            "output_tokens": 19,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12160,
+            "cache_write_tokens": 0,
+            "total_tokens": 12310
           }
         ],
         "totals": {
-          "turns": 2,
-          "input_tokens": 257,
-          "output_tokens": 121,
-          "reasoning_tokens": 34,
-          "cache_read_tokens": 24064,
+          "turns": 3,
+          "input_tokens": 3798,
+          "output_tokens": 138,
+          "reasoning_tokens": 28,
+          "cache_read_tokens": 32768,
           "cache_write_tokens": 0,
-          "total_tokens": 24476
+          "total_tokens": 36732
         },
         "grade": {
           "passed": true,
@@ -245,49 +245,49 @@
         "arm": "with_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 9599,
+        "duration_ms": 14650,
         "tools_called": [
           "bash",
-          "bash",
+          "konoha_token_efficient_grep",
           "bash"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 134,
-            "output_tokens": 181,
-            "reasoning_tokens": 118,
-            "cache_read_tokens": 21760,
+            "input_tokens": 11212,
+            "output_tokens": 213,
+            "reasoning_tokens": 102,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 22193
+            "total_tokens": 13319
           },
           {
             "turn": 2,
-            "input_tokens": 119,
-            "output_tokens": 97,
-            "reasoning_tokens": 81,
-            "cache_read_tokens": 22144,
+            "input_tokens": 556,
+            "output_tokens": 137,
+            "reasoning_tokens": 35,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 22441
+            "total_tokens": 13656
           },
           {
             "turn": 3,
-            "input_tokens": 60,
+            "input_tokens": 240,
             "output_tokens": 19,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 22400,
+            "cache_read_tokens": 13440,
             "cache_write_tokens": 0,
-            "total_tokens": 22479
+            "total_tokens": 13699
           }
         ],
         "totals": {
           "turns": 3,
-          "input_tokens": 313,
-          "output_tokens": 297,
-          "reasoning_tokens": 199,
-          "cache_read_tokens": 66304,
+          "input_tokens": 12008,
+          "output_tokens": 369,
+          "reasoning_tokens": 137,
+          "cache_read_tokens": 28160,
           "cache_write_tokens": 0,
-          "total_tokens": 67113
+          "total_tokens": 40674
         },
         "grade": {
           "passed": true,
@@ -299,10 +299,10 @@
         }
       },
       "delta": {
-        "total_tokens": 42637,
-        "total_tokens_pct": -174.2,
-        "uncached_input_tokens": 56,
-        "output_tokens": 176
+        "total_tokens": 3942,
+        "total_tokens_pct": -10.73,
+        "uncached_input_tokens": 8210,
+        "output_tokens": 231
       }
     },
     {
@@ -319,38 +319,38 @@
         "arm": "no_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 6062,
+        "duration_ms": 9444,
         "tools_called": [
-          "read"
+          "bash"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 98,
-            "output_tokens": 75,
+            "input_tokens": 10338,
+            "output_tokens": 48,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 12032,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 12205
+            "total_tokens": 12178
           },
           {
             "turn": 2,
-            "input_tokens": 9208,
+            "input_tokens": 7857,
             "output_tokens": 20,
-            "reasoning_tokens": 119,
+            "reasoning_tokens": 152,
             "cache_read_tokens": 12032,
             "cache_write_tokens": 0,
-            "total_tokens": 21379
+            "total_tokens": 20061
           }
         ],
         "totals": {
           "turns": 2,
-          "input_tokens": 9306,
-          "output_tokens": 95,
-          "reasoning_tokens": 119,
-          "cache_read_tokens": 24064,
+          "input_tokens": 18195,
+          "output_tokens": 68,
+          "reasoning_tokens": 152,
+          "cache_read_tokens": 13824,
           "cache_write_tokens": 0,
-          "total_tokens": 33584
+          "total_tokens": 32239
         },
         "grade": {
           "passed": true,
@@ -367,60 +367,58 @@
         "arm": "with_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 10563,
+        "duration_ms": 16982,
         "tools_called": [
-          "konoha_find_skill",
-          "konoha_code_symbol",
-          "bash",
+          "konoha_read_file_range",
           "konoha_token_efficient_grep",
           "konoha_read_file_range"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 170,
-            "output_tokens": 121,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 21760,
+            "input_tokens": 11248,
+            "output_tokens": 106,
+            "reasoning_tokens": 180,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 22051
+            "total_tokens": 13326
           },
           {
             "turn": 2,
-            "input_tokens": 792,
-            "output_tokens": 148,
+            "input_tokens": 3271,
+            "output_tokens": 112,
             "reasoning_tokens": 13,
-            "cache_read_tokens": 21888,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 22841
+            "total_tokens": 16324
           },
           {
             "turn": 3,
-            "input_tokens": 229,
-            "output_tokens": 107,
+            "input_tokens": 279,
+            "output_tokens": 106,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 22784,
+            "cache_read_tokens": 16128,
             "cache_write_tokens": 0,
-            "total_tokens": 23120
+            "total_tokens": 16513
           },
           {
             "turn": 4,
-            "input_tokens": 806,
+            "input_tokens": 855,
             "output_tokens": 20,
-            "reasoning_tokens": 94,
-            "cache_read_tokens": 23040,
+            "reasoning_tokens": 174,
+            "cache_read_tokens": 16384,
             "cache_write_tokens": 0,
-            "total_tokens": 23960
+            "total_tokens": 17433
           }
         ],
         "totals": {
           "turns": 4,
-          "input_tokens": 1997,
-          "output_tokens": 396,
-          "reasoning_tokens": 107,
-          "cache_read_tokens": 89472,
+          "input_tokens": 15653,
+          "output_tokens": 344,
+          "reasoning_tokens": 367,
+          "cache_read_tokens": 47232,
           "cache_write_tokens": 0,
-          "total_tokens": 91972
+          "total_tokens": 63596
         },
         "grade": {
           "passed": true,
@@ -434,10 +432,10 @@
         }
       },
       "delta": {
-        "total_tokens": 58388,
-        "total_tokens_pct": -173.86,
-        "uncached_input_tokens": -7309,
-        "output_tokens": 301
+        "total_tokens": 31357,
+        "total_tokens_pct": -97.26,
+        "uncached_input_tokens": -2542,
+        "output_tokens": 276
       }
     },
     {
@@ -460,38 +458,48 @@
         "arm": "no_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 6396,
+        "duration_ms": 9387,
         "tools_called": [
+          "glob",
           "read"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 71,
-            "output_tokens": 69,
-            "reasoning_tokens": 6,
-            "cache_read_tokens": 12032,
+            "input_tokens": 3527,
+            "output_tokens": 50,
+            "reasoning_tokens": 60,
+            "cache_read_tokens": 8576,
             "cache_write_tokens": 0,
-            "total_tokens": 12178
+            "total_tokens": 12213
           },
           {
             "turn": 2,
-            "input_tokens": 922,
+            "input_tokens": 222,
+            "output_tokens": 69,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 12323
+          },
+          {
+            "turn": 3,
+            "input_tokens": 1067,
             "output_tokens": 46,
             "reasoning_tokens": 0,
             "cache_read_tokens": 12160,
             "cache_write_tokens": 0,
-            "total_tokens": 13128
+            "total_tokens": 13273
           }
         ],
         "totals": {
-          "turns": 2,
-          "input_tokens": 993,
-          "output_tokens": 115,
-          "reasoning_tokens": 6,
-          "cache_read_tokens": 24192,
+          "turns": 3,
+          "input_tokens": 4816,
+          "output_tokens": 165,
+          "reasoning_tokens": 60,
+          "cache_read_tokens": 32768,
           "cache_write_tokens": 0,
-          "total_tokens": 25306
+          "total_tokens": 37809
         },
         "grade": {
           "passed": true,
@@ -514,7 +522,7 @@
         "arm": "with_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 8970,
+        "duration_ms": 9448,
         "tools_called": [
           "bash",
           "read"
@@ -522,40 +530,40 @@
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 143,
-            "output_tokens": 67,
-            "reasoning_tokens": 107,
-            "cache_read_tokens": 21760,
+            "input_tokens": 11221,
+            "output_tokens": 63,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 22077
+            "total_tokens": 13076
           },
           {
             "turn": 2,
-            "input_tokens": 91,
+            "input_tokens": 176,
             "output_tokens": 69,
             "reasoning_tokens": 6,
-            "cache_read_tokens": 22016,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 22182
+            "total_tokens": 13179
           },
           {
             "turn": 3,
-            "input_tokens": 942,
+            "input_tokens": 1027,
             "output_tokens": 46,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 22144,
+            "cache_read_tokens": 13056,
             "cache_write_tokens": 0,
-            "total_tokens": 23132
+            "total_tokens": 14129
           }
         ],
         "totals": {
           "turns": 3,
-          "input_tokens": 1176,
-          "output_tokens": 182,
-          "reasoning_tokens": 113,
-          "cache_read_tokens": 65920,
+          "input_tokens": 12424,
+          "output_tokens": 178,
+          "reasoning_tokens": 6,
+          "cache_read_tokens": 27776,
           "cache_write_tokens": 0,
-          "total_tokens": 67391
+          "total_tokens": 40384
         },
         "grade": {
           "passed": true,
@@ -575,10 +583,10 @@
         }
       },
       "delta": {
-        "total_tokens": 42085,
-        "total_tokens_pct": -166.3,
-        "uncached_input_tokens": 183,
-        "output_tokens": 67
+        "total_tokens": 2575,
+        "total_tokens_pct": -6.81,
+        "uncached_input_tokens": 7608,
+        "output_tokens": 13
       }
     },
     {
@@ -606,39 +614,59 @@
         "arm": "no_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 5523,
+        "duration_ms": 15428,
         "tools_called": [
           "bash",
-          "bash"
+          "grep",
+          "grep",
+          "read"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 83,
-            "output_tokens": 148,
+            "input_tokens": 10323,
+            "output_tokens": 66,
             "reasoning_tokens": 0,
-            "cache_read_tokens": 12032,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 12263
+            "total_tokens": 12181
           },
           {
             "turn": 2,
-            "input_tokens": 680,
-            "output_tokens": 50,
+            "input_tokens": 194,
+            "output_tokens": 164,
             "reasoning_tokens": 0,
             "cache_read_tokens": 12032,
             "cache_write_tokens": 0,
-            "total_tokens": 12762
+            "total_tokens": 12390
+          },
+          {
+            "turn": 3,
+            "input_tokens": 874,
+            "output_tokens": 100,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12160,
+            "cache_write_tokens": 0,
+            "total_tokens": 13134
+          },
+          {
+            "turn": 4,
+            "input_tokens": 511,
+            "output_tokens": 50,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 13489
           }
         ],
         "totals": {
-          "turns": 2,
-          "input_tokens": 763,
-          "output_tokens": 198,
+          "turns": 4,
+          "input_tokens": 11902,
+          "output_tokens": 380,
           "reasoning_tokens": 0,
-          "cache_read_tokens": 24064,
+          "cache_read_tokens": 38912,
           "cache_write_tokens": 0,
-          "total_tokens": 25025
+          "total_tokens": 51194
         },
         "grade": {
           "passed": true,
@@ -666,59 +694,50 @@
         "arm": "with_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 9676,
+        "duration_ms": 16702,
         "tools_called": [
-          "bash",
-          "grep",
-          "grep",
-          "read"
+          "konoha_token_efficient_grep",
+          "konoha_token_efficient_grep",
+          "konoha_sannin",
+          "konoha_read_file_range"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 154,
-            "output_tokens": 67,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 21760,
+            "input_tokens": 96,
+            "output_tokens": 299,
+            "reasoning_tokens": 204,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 21981
+            "total_tokens": 13527
           },
           {
             "turn": 2,
-            "input_tokens": 138,
-            "output_tokens": 124,
-            "reasoning_tokens": 6,
-            "cache_read_tokens": 21888,
+            "input_tokens": 2145,
+            "output_tokens": 105,
+            "reasoning_tokens": 21,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 22156
+            "total_tokens": 15199
           },
           {
             "turn": 3,
-            "input_tokens": 656,
-            "output_tokens": 100,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 22144,
-            "cache_write_tokens": 0,
-            "total_tokens": 22900
-          },
-          {
-            "turn": 4,
-            "input_tokens": 495,
+            "input_tokens": 604,
             "output_tokens": 50,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 22784,
+            "reasoning_tokens": 145,
+            "cache_read_tokens": 14976,
             "cache_write_tokens": 0,
-            "total_tokens": 23329
+            "total_tokens": 15775
           }
         ],
         "totals": {
-          "turns": 4,
-          "input_tokens": 1443,
-          "output_tokens": 341,
-          "reasoning_tokens": 6,
-          "cache_read_tokens": 88576,
+          "turns": 3,
+          "input_tokens": 2845,
+          "output_tokens": 454,
+          "reasoning_tokens": 370,
+          "cache_read_tokens": 40832,
           "cache_write_tokens": 0,
-          "total_tokens": 90366
+          "total_tokens": 44501
         },
         "grade": {
           "passed": true,
@@ -743,10 +762,10 @@
         }
       },
       "delta": {
-        "total_tokens": 65341,
-        "total_tokens_pct": -261.1,
-        "uncached_input_tokens": 680,
-        "output_tokens": 143
+        "total_tokens": -6693,
+        "total_tokens_pct": 13.07,
+        "uncached_input_tokens": -9057,
+        "output_tokens": 74
       }
     },
     {
@@ -764,38 +783,39 @@
         "arm": "no_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 6502,
+        "duration_ms": 8337,
         "tools_called": [
-          "bash"
+          "read",
+          "read"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 80,
-            "output_tokens": 79,
-            "reasoning_tokens": 157,
-            "cache_read_tokens": 12032,
+            "input_tokens": 10320,
+            "output_tokens": 125,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 12348
+            "total_tokens": 12237
           },
           {
             "turn": 2,
-            "input_tokens": 587,
+            "input_tokens": 2241,
             "output_tokens": 23,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 12288,
+            "reasoning_tokens": 48,
+            "cache_read_tokens": 12032,
             "cache_write_tokens": 0,
-            "total_tokens": 12898
+            "total_tokens": 14344
           }
         ],
         "totals": {
           "turns": 2,
-          "input_tokens": 667,
-          "output_tokens": 102,
-          "reasoning_tokens": 157,
-          "cache_read_tokens": 24320,
+          "input_tokens": 12561,
+          "output_tokens": 148,
+          "reasoning_tokens": 48,
+          "cache_read_tokens": 13824,
           "cache_write_tokens": 0,
-          "total_tokens": 25246
+          "total_tokens": 26581
         },
         "grade": {
           "passed": true,
@@ -813,59 +833,38 @@
         "arm": "with_konoha",
         "telemetry_available": true,
         "exit_code": 0,
-        "duration_ms": 12455,
+        "duration_ms": 8768,
         "tools_called": [
-          "glob",
-          "konoha_code_symbol",
-          "konoha_token_efficient_grep",
-          "konoha_read_file_range"
+          "konoha_token_efficient_grep"
         ],
         "turns": [
           {
             "turn": 1,
-            "input_tokens": 151,
-            "output_tokens": 119,
-            "reasoning_tokens": 194,
-            "cache_read_tokens": 21760,
+            "input_tokens": 11229,
+            "output_tokens": 96,
+            "reasoning_tokens": 61,
+            "cache_read_tokens": 1792,
             "cache_write_tokens": 0,
-            "total_tokens": 22224
+            "total_tokens": 13178
           },
           {
             "turn": 2,
-            "input_tokens": 273,
-            "output_tokens": 114,
-            "reasoning_tokens": 4,
-            "cache_read_tokens": 22144,
-            "cache_write_tokens": 0,
-            "total_tokens": 22535
-          },
-          {
-            "turn": 3,
-            "input_tokens": 90,
-            "output_tokens": 107,
-            "reasoning_tokens": 103,
-            "cache_read_tokens": 22528,
-            "cache_write_tokens": 0,
-            "total_tokens": 22828
-          },
-          {
-            "turn": 4,
-            "input_tokens": 307,
+            "input_tokens": 333,
             "output_tokens": 23,
-            "reasoning_tokens": 0,
-            "cache_read_tokens": 22784,
+            "reasoning_tokens": 107,
+            "cache_read_tokens": 12928,
             "cache_write_tokens": 0,
-            "total_tokens": 23114
+            "total_tokens": 13391
           }
         ],
         "totals": {
-          "turns": 4,
-          "input_tokens": 821,
-          "output_tokens": 363,
-          "reasoning_tokens": 301,
-          "cache_read_tokens": 89216,
+          "turns": 2,
+          "input_tokens": 11562,
+          "output_tokens": 119,
+          "reasoning_tokens": 168,
+          "cache_read_tokens": 14720,
           "cache_write_tokens": 0,
-          "total_tokens": 90701
+          "total_tokens": 26569
         },
         "grade": {
           "passed": true,
@@ -880,43 +879,43 @@
         }
       },
       "delta": {
-        "total_tokens": 65455,
-        "total_tokens_pct": -259.27,
-        "uncached_input_tokens": 154,
-        "output_tokens": 261
+        "total_tokens": -12,
+        "total_tokens_pct": 0.05,
+        "uncached_input_tokens": -999,
+        "output_tokens": -29
       }
     }
   ],
   "summary": {
     "no_konoha": {
-      "turns": 14,
-      "input_tokens": 19210,
-      "output_tokens": 1062,
-      "reasoning_tokens": 441,
-      "cache_read_tokens": 176640,
+      "turns": 17,
+      "input_tokens": 54560,
+      "output_tokens": 1109,
+      "reasoning_tokens": 338,
+      "cache_read_tokens": 170752,
       "cache_write_tokens": 0,
-      "total_tokens": 197353,
+      "total_tokens": 226759,
       "accuracy_passed": 6,
       "accuracy_total": 6,
       "accuracy_pct": 100
     },
     "with_konoha": {
-      "turns": 21,
-      "input_tokens": 8065,
-      "output_tokens": 1847,
-      "reasoning_tokens": 743,
-      "cache_read_tokens": 466944,
+      "turns": 18,
+      "input_tokens": 64764,
+      "output_tokens": 1781,
+      "reasoning_tokens": 1277,
+      "cache_read_tokens": 198272,
       "cache_write_tokens": 0,
-      "total_tokens": 477599,
+      "total_tokens": 266094,
       "accuracy_passed": 6,
       "accuracy_total": 6,
       "accuracy_pct": 100
     },
     "paired_delta": {
-      "total_tokens": 280246,
-      "total_tokens_pct": -142,
-      "uncached_input_tokens": -11145,
-      "output_tokens": 785,
+      "total_tokens": 39335,
+      "total_tokens_pct": -17.35,
+      "uncached_input_tokens": 10204,
+      "output_tokens": 672,
       "accuracy_passed_delta": 0,
       "both_passed": 6,
       "konoha_only_passed": 0,
@@ -930,58 +929,39 @@
       "prompt": "Read package.json version and reply with one sentence naming the current version.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 10415,
+      "duration_ms": 11695,
       "tools_called": [
-        "konoha_use_skills",
-        "konoha_use_skills",
-        "bash"
+        "skill",
+        "konoha_token_efficient_grep"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 20883,
-          "output_tokens": 55,
-          "reasoning_tokens": 264,
+          "input_tokens": 11993,
+          "output_tokens": 133,
+          "reasoning_tokens": 155,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 21202
+          "total_tokens": 12281
         },
         {
           "turn": 2,
-          "input_tokens": 227,
-          "output_tokens": 51,
-          "reasoning_tokens": 12,
-          "cache_read_tokens": 21120,
+          "input_tokens": 2038,
+          "output_tokens": 49,
+          "reasoning_tokens": 52,
+          "cache_read_tokens": 11904,
           "cache_write_tokens": 0,
-          "total_tokens": 21410
-        },
-        {
-          "turn": 3,
-          "input_tokens": 570,
-          "output_tokens": 111,
-          "reasoning_tokens": 0,
-          "cache_read_tokens": 21376,
-          "cache_write_tokens": 0,
-          "total_tokens": 22057
-        },
-        {
-          "turn": 4,
-          "input_tokens": 186,
-          "output_tokens": 16,
-          "reasoning_tokens": 0,
-          "cache_read_tokens": 21888,
-          "cache_write_tokens": 0,
-          "total_tokens": 22090
+          "total_tokens": 14043
         }
       ],
       "totals": {
-        "turns": 4,
-        "input_tokens": 21866,
-        "output_tokens": 233,
-        "reasoning_tokens": 276,
-        "cache_read_tokens": 64384,
+        "turns": 2,
+        "input_tokens": 14031,
+        "output_tokens": 182,
+        "reasoning_tokens": 207,
+        "cache_read_tokens": 11904,
         "cache_write_tokens": 0,
-        "total_tokens": 86759
+        "total_tokens": 26324
       }
     },
     {
@@ -989,69 +969,62 @@
       "prompt": "Read packages/kernel/src/db_schema.ts to find CURRENT_SCHEMA_VERSION and reply with that integer only.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 19346,
+      "duration_ms": 30874,
       "tools_called": [
-        "konoha_use_skills",
-        "glob",
-        "konoha_code_search",
-        "konoha_read_file_range",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "konoha_token_efficient_grep",
         "konoha_read_file_range"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 16394,
-          "output_tokens": 83,
-          "reasoning_tokens": 0,
-          "cache_read_tokens": 896,
+          "input_tokens": 8400,
+          "output_tokens": 160,
+          "reasoning_tokens": 173,
+          "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 17373
+          "total_tokens": 8733
         },
         {
           "turn": 2,
-          "input_tokens": 1180,
-          "output_tokens": 136,
-          "reasoning_tokens": 112,
-          "cache_read_tokens": 17280,
+          "input_tokens": 21205,
+          "output_tokens": 112,
+          "reasoning_tokens": 28,
+          "cache_read_tokens": 8320,
           "cache_write_tokens": 0,
-          "total_tokens": 18708
+          "total_tokens": 29665
         },
         {
           "turn": 3,
-          "input_tokens": 7454,
+          "input_tokens": 387,
           "output_tokens": 105,
-          "reasoning_tokens": 48,
-          "cache_read_tokens": 18688,
+          "reasoning_tokens": 14,
+          "cache_read_tokens": 29440,
           "cache_write_tokens": 0,
-          "total_tokens": 26295
+          "total_tokens": 29946
         },
         {
           "turn": 4,
-          "input_tokens": 74,
-          "output_tokens": 106,
-          "reasoning_tokens": 0,
-          "cache_read_tokens": 26240,
-          "cache_write_tokens": 0,
-          "total_tokens": 26420
-        },
-        {
-          "turn": 5,
-          "input_tokens": 123,
+          "input_tokens": 277,
           "output_tokens": 3,
           "reasoning_tokens": 0,
-          "cache_read_tokens": 26368,
+          "cache_read_tokens": 29824,
           "cache_write_tokens": 0,
-          "total_tokens": 26494
+          "total_tokens": 30104
         }
       ],
       "totals": {
-        "turns": 5,
-        "input_tokens": 25225,
-        "output_tokens": 433,
-        "reasoning_tokens": 160,
-        "cache_read_tokens": 89472,
+        "turns": 4,
+        "input_tokens": 30269,
+        "output_tokens": 380,
+        "reasoning_tokens": 215,
+        "cache_read_tokens": 67584,
         "cache_write_tokens": 0,
-        "total_tokens": 115290
+        "total_tokens": 98448
       }
     },
     {
@@ -1059,27 +1032,38 @@
       "prompt": "Check AGENTS.md for the fixed CI test timeout in seconds and reply with that integer only.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 5434,
-      "tools_called": [],
+      "duration_ms": 9111,
+      "tools_called": [
+        "grep"
+      ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 19945,
-          "output_tokens": 4,
-          "reasoning_tokens": 124,
+          "input_tokens": 11052,
+          "output_tokens": 94,
+          "reasoning_tokens": 197,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 20073
+          "total_tokens": 11343
+        },
+        {
+          "turn": 2,
+          "input_tokens": 406,
+          "output_tokens": 4,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11008,
+          "cache_write_tokens": 0,
+          "total_tokens": 11418
         }
       ],
       "totals": {
-        "turns": 1,
-        "input_tokens": 19945,
-        "output_tokens": 4,
-        "reasoning_tokens": 124,
-        "cache_read_tokens": 0,
+        "turns": 2,
+        "input_tokens": 11458,
+        "output_tokens": 98,
+        "reasoning_tokens": 197,
+        "cache_read_tokens": 11008,
         "cache_write_tokens": 0,
-        "total_tokens": 20073
+        "total_tokens": 22761
       }
     },
     {
@@ -1087,59 +1071,53 @@
       "prompt": "Inspect packages/primitives/src/token_usage.ts and list the three INPUT_KEYS names in one line.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 11714,
+      "duration_ms": 29407,
       "tools_called": [
-        "konoha_use_skills",
-        "glob",
-        "konoha_find_files_clean",
-        "read"
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "konoha_token_efficient_grep",
+        "konoha_read_file_range"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 19982,
-          "output_tokens": 72,
-          "reasoning_tokens": 100,
+          "input_tokens": 11092,
+          "output_tokens": 268,
+          "reasoning_tokens": 513,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 20154
+          "total_tokens": 11873
         },
         {
           "turn": 2,
-          "input_tokens": 1194,
-          "output_tokens": 110,
-          "reasoning_tokens": 58,
-          "cache_read_tokens": 20096,
+          "input_tokens": 21310,
+          "output_tokens": 106,
+          "reasoning_tokens": 42,
+          "cache_read_tokens": 11008,
           "cache_write_tokens": 0,
-          "total_tokens": 21458
+          "total_tokens": 32466
         },
         {
           "turn": 3,
-          "input_tokens": 342,
-          "output_tokens": 69,
-          "reasoning_tokens": 34,
-          "cache_read_tokens": 21248,
+          "input_tokens": 396,
+          "output_tokens": 35,
+          "reasoning_tokens": 7,
+          "cache_read_tokens": 32256,
           "cache_write_tokens": 0,
-          "total_tokens": 21693
-        },
-        {
-          "turn": 4,
-          "input_tokens": 965,
-          "output_tokens": 55,
-          "reasoning_tokens": 0,
-          "cache_read_tokens": 21632,
-          "cache_write_tokens": 0,
-          "total_tokens": 22652
+          "total_tokens": 32694
         }
       ],
       "totals": {
-        "turns": 4,
-        "input_tokens": 22483,
-        "output_tokens": 306,
-        "reasoning_tokens": 192,
-        "cache_read_tokens": 62976,
+        "turns": 3,
+        "input_tokens": 32798,
+        "output_tokens": 409,
+        "reasoning_tokens": 562,
+        "cache_read_tokens": 43264,
         "cache_write_tokens": 0,
-        "total_tokens": 85957
+        "total_tokens": 77033
       }
     },
     {
@@ -1147,38 +1125,39 @@
       "prompt": "Inspect apps/web/package.json and reply with the svelte version range in one line.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 6659,
+      "duration_ms": 10308,
       "tools_called": [
-        "bash"
+        "skill",
+        "read"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 20040,
-          "output_tokens": 69,
-          "reasoning_tokens": 135,
+          "input_tokens": 11150,
+          "output_tokens": 94,
+          "reasoning_tokens": 224,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 20244
+          "total_tokens": 11468
         },
         {
           "turn": 2,
-          "input_tokens": 57,
-          "output_tokens": 14,
-          "reasoning_tokens": 6,
-          "cache_read_tokens": 20224,
+          "input_tokens": 2581,
+          "output_tokens": 24,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11136,
           "cache_write_tokens": 0,
-          "total_tokens": 20301
+          "total_tokens": 13741
         }
       ],
       "totals": {
         "turns": 2,
-        "input_tokens": 20097,
-        "output_tokens": 83,
-        "reasoning_tokens": 141,
-        "cache_read_tokens": 20224,
+        "input_tokens": 13731,
+        "output_tokens": 118,
+        "reasoning_tokens": 224,
+        "cache_read_tokens": 11136,
         "cache_write_tokens": 0,
-        "total_tokens": 40545
+        "total_tokens": 25209
       }
     },
     {
@@ -1186,39 +1165,62 @@
       "prompt": "Inspect packages/kernel/src/provider_usage_logger.ts and list the two PROVIDER_USAGE_SOURCES values in one line.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 9917,
+      "duration_ms": 18805,
       "tools_called": [
-        "grep",
-        "konoha_use_skills"
+        "bash",
+        "glob",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "bash"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 19985,
-          "output_tokens": 151,
-          "reasoning_tokens": 246,
+          "input_tokens": 11095,
+          "output_tokens": 97,
+          "reasoning_tokens": 74,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 20382
+          "total_tokens": 11266
         },
         {
           "turn": 2,
-          "input_tokens": 1326,
-          "output_tokens": 63,
-          "reasoning_tokens": 118,
-          "cache_read_tokens": 20352,
+          "input_tokens": 373,
+          "output_tokens": 130,
+          "reasoning_tokens": 76,
+          "cache_read_tokens": 11008,
           "cache_write_tokens": 0,
-          "total_tokens": 21859
+          "total_tokens": 11587
+        },
+        {
+          "turn": 3,
+          "input_tokens": 16779,
+          "output_tokens": 52,
+          "reasoning_tokens": 42,
+          "cache_read_tokens": 11264,
+          "cache_write_tokens": 0,
+          "total_tokens": 28137
+        },
+        {
+          "turn": 4,
+          "input_tokens": 1427,
+          "output_tokens": 50,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 28032,
+          "cache_write_tokens": 0,
+          "total_tokens": 29509
         }
       ],
       "totals": {
-        "turns": 2,
-        "input_tokens": 21311,
-        "output_tokens": 214,
-        "reasoning_tokens": 364,
-        "cache_read_tokens": 20352,
+        "turns": 4,
+        "input_tokens": 29674,
+        "output_tokens": 329,
+        "reasoning_tokens": 192,
+        "cache_read_tokens": 50304,
         "cache_write_tokens": 0,
-        "total_tokens": 42241
+        "total_tokens": 80499
       }
     },
     {
@@ -1226,48 +1228,38 @@
       "prompt": "Inspect docs/BENCHMARK.md line 1 and reply with the document title in one line.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 8553,
+      "duration_ms": 10275,
       "tools_called": [
-        "konoha_use_skills",
         "konoha_read_file_range"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 20041,
-          "output_tokens": 95,
-          "reasoning_tokens": 0,
+          "input_tokens": 11151,
+          "output_tokens": 101,
+          "reasoning_tokens": 263,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 20136
+          "total_tokens": 11515
         },
         {
           "turn": 2,
-          "input_tokens": 1517,
-          "output_tokens": 101,
-          "reasoning_tokens": 40,
-          "cache_read_tokens": 19968,
-          "cache_write_tokens": 0,
-          "total_tokens": 21626
-        },
-        {
-          "turn": 3,
-          "input_tokens": 173,
-          "output_tokens": 35,
+          "input_tokens": 430,
+          "output_tokens": 21,
           "reasoning_tokens": 0,
-          "cache_read_tokens": 21504,
+          "cache_read_tokens": 11136,
           "cache_write_tokens": 0,
-          "total_tokens": 21712
+          "total_tokens": 11587
         }
       ],
       "totals": {
-        "turns": 3,
-        "input_tokens": 21731,
-        "output_tokens": 231,
-        "reasoning_tokens": 40,
-        "cache_read_tokens": 41472,
+        "turns": 2,
+        "input_tokens": 11581,
+        "output_tokens": 122,
+        "reasoning_tokens": 263,
+        "cache_read_tokens": 11136,
         "cache_write_tokens": 0,
-        "total_tokens": 63474
+        "total_tokens": 23102
       }
     },
     {
@@ -1275,58 +1267,39 @@
       "prompt": "Inspect packages/adapters/src/http/web/ui_security_headers.ts and reply with the connect-src directive value in one line.",
       "telemetry_available": true,
       "exit_code": 0,
-      "duration_ms": 12071,
+      "duration_ms": 12302,
       "tools_called": [
-        "konoha_use_skills",
-        "konoha_read_file_head",
-        "konoha_read_file_head"
+        "konoha_token_efficient_grep",
+        "read"
       ],
       "turns": [
         {
           "turn": 1,
-          "input_tokens": 20229,
-          "output_tokens": 72,
-          "reasoning_tokens": 286,
+          "input_tokens": 11339,
+          "output_tokens": 183,
+          "reasoning_tokens": 320,
           "cache_read_tokens": 0,
           "cache_write_tokens": 0,
-          "total_tokens": 20587
+          "total_tokens": 11842
         },
         {
           "turn": 2,
-          "input_tokens": 1236,
-          "output_tokens": 93,
-          "reasoning_tokens": 32,
-          "cache_read_tokens": 20480,
-          "cache_write_tokens": 0,
-          "total_tokens": 21841
-        },
-        {
-          "turn": 3,
-          "input_tokens": 107,
-          "output_tokens": 93,
-          "reasoning_tokens": 0,
-          "cache_read_tokens": 21760,
-          "cache_write_tokens": 0,
-          "total_tokens": 21960
-        },
-        {
-          "turn": 4,
-          "input_tokens": 528,
+          "input_tokens": 1093,
           "output_tokens": 11,
-          "reasoning_tokens": 18,
-          "cache_read_tokens": 21888,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11264,
           "cache_write_tokens": 0,
-          "total_tokens": 22445
+          "total_tokens": 12368
         }
       ],
       "totals": {
-        "turns": 4,
-        "input_tokens": 22100,
-        "output_tokens": 269,
-        "reasoning_tokens": 336,
-        "cache_read_tokens": 64128,
+        "turns": 2,
+        "input_tokens": 12432,
+        "output_tokens": 194,
+        "reasoning_tokens": 320,
+        "cache_read_tokens": 11264,
         "cache_write_tokens": 0,
-        "total_tokens": 86833
+        "total_tokens": 24210
       }
     }
   ],

@@ -57,6 +57,16 @@ try {
     readFileHead({ path: longLineFile, max_lines: 200, workspace: tmpDir });
   }, /exceeds cap 150/, 'readFileHead must enforce MAX_LINES = 150');
 
+  // Verify KONOHA_TIGHT_BOUNDED=1 caps token_efficient_grep matches at 15 (Track 3)
+  fs.writeFileSync(path.join(tmpDir, 'tight_bounds.txt'), Array.from({ length: 40 }, (_, i) => `needle ${i}`).join('\n'));
+  const matchCount = (text: string): number => text.split('\n').filter((line) => line.includes('tight_bounds.txt')).length;
+  const defaultGrep = router.dispatchTool('token_efficient_grep', { pattern: 'needle', dir: tmpDir });
+  process.env.KONOHA_TIGHT_BOUNDED = '1';
+  const tightGrep = router.dispatchTool('token_efficient_grep', { pattern: 'needle', dir: tmpDir });
+  delete process.env.KONOHA_TIGHT_BOUNDED;
+  assert.strictEqual(matchCount(defaultGrep.text), 20, 'default token_efficient_grep must return 20 matches');
+  assert.strictEqual(matchCount(tightGrep.text), 15, 'KONOHA_TIGHT_BOUNDED=1 must cap token_efficient_grep at 15 matches');
+
   // Verify .pi is in allowed paths in common.js
   const piFile = path.join(os.homedir(), '.pi', 'agent', 'test.txt');
   let allowed = false;

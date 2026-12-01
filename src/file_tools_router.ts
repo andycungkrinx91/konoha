@@ -136,6 +136,8 @@ function readFileHead(args: AnyRec = {}): ToolResult {
   const payload: AnyRec = { path: resolved, workspace: getWorkspaceRoot() };
   if (max_lines !== undefined) {
     payload.max_lines = Number(max_lines);
+  } else if (process.env.KONOHA_TIGHT_BOUNDED === '1') {
+    payload.max_lines = 50;
   }
   return { ...readFileHeadWorker(payload as AnyRec) };
 }
@@ -173,6 +175,7 @@ function tokenEfficientGrep(args: AnyRec = {}): ToolResult {
   const effIgnoreCase = ignore_case !== undefined ? ignore_case : CaseInsensitive;
   if (effIgnoreCase !== undefined) payload.ignore_case = effIgnoreCase;
   if (max_matches !== undefined) payload.max_matches = max_matches;
+  else if (process.env.KONOHA_TIGHT_BOUNDED === '1') payload.max_matches = 15;
   return { ...tokenEfficientGrepWorker(payload as AnyRec) };
 }
 

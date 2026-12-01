@@ -3,8 +3,8 @@
 /**
  * bin/commands/mode.js — Canonical YOLO/HITL execution-mode switch.
  *
- * Display names: HITL (human gates authoritative) vs YOLO (gates still pause
- * authoritatively, fail closed; mode only records operator intent).
+ * Display names: HITL (both gates require human approval) vs YOLO (both gates
+ * skipped; KONOHA_HITL_MODE=enabled still forces the gates).
  * Storage stays hitl_mode enabled/disabled per project in sdlc.db.
  */
 
@@ -41,8 +41,8 @@ ${C.bold}USAGE${C.reset}
   konoha mode [hitl|safe|yolo|autonomous] [--project <path>] [--json]
 
 ${C.bold}MODES${C.reset}
-  ${C.cyan}hitl${C.reset} (or safe)       🛡️ Human gates authoritative: Gate 1 plan approval + Gate 2 sign-off pause everywhere.
-  ${C.cyan}yolo${C.reset} (or autonomous) ⚡ Operator intent recorded, but Gate 1/2 still pause authoritatively and fail closed.
+  ${C.cyan}hitl${C.reset} (or safe)       Human approval required: Gate 1 plan approval and Gate 2 sign-off pause.
+  ${C.cyan}yolo${C.reset} (or autonomous) Skip both gates; KONOHA_HITL_MODE=enabled still forces them.
 
 ${C.bold}EXAMPLES${C.reset}
   konoha mode
@@ -102,7 +102,7 @@ async function cmdMode(cmdArgs: string[] = []): Promise<Record<string, unknown> 
       hitl_mode: cfg.hitl_mode,
       display: modeLabel,
       gates: ["Pending Gate 1", "Pending Gate 2", "Processing", "Remediate", "Approved", "Completed"].map((s: string) => toDisplayStatus(s)),
-      invariant: "Gate 1 and Gate 2 pause authoritatively and fail closed in every mode."
+      invariant: "HITL pauses at Gate 1 and Gate 2. YOLO skips both, unless KONOHA_HITL_MODE=enabled forces them."
     };
     if (jsonOut) {
       process.stdout.write(JSON.stringify(payload, null, 2) + "\n");
@@ -113,7 +113,7 @@ async function cmdMode(cmdArgs: string[] = []): Promise<Record<string, unknown> 
     } else {
       log(`  ${C.bold}Execution Mode:${C.reset}  ${C.cyan}${modeLabel}${C.reset} ${C.dim}(hitl_mode=${cfg.hitl_mode})${C.reset}`);
     }
-    info("Gate 1 and Gate 2 stay authoritative in every mode: Approve/Reject required, fail closed.");
+    info("HITL requires approval at Gate 1 and Gate 2. YOLO skips both, unless KONOHA_HITL_MODE=enabled is set.");
     return payload;
   } catch (e) {
     const _msg = e instanceof Error ? e.message : String(e);

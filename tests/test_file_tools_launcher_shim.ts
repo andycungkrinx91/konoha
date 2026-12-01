@@ -8,10 +8,11 @@ const { spawn, spawnSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-function runMcpHandshake(entryPath, cwd) {
+function runMcpHandshake(entryPath: string, cwd?: string, extraEnv: Record<string, string | undefined> = {}) {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [entryPath], {
       cwd: cwd || REPO_ROOT,
+      env: { ...process.env, ...extraEnv },
       stdio: ['pipe', 'pipe', 'pipe']
     });
 
@@ -126,6 +127,14 @@ async function main() {
     if (!Array.isArray(symlinkTools)) throw new Error('Expected tools/list via symlinked runtime dir');
     assert(symlinkTools.length >= 30, 'Expected tools/list via symlinked runtime dir');
     console.log(`  ok   symlinked launcher + .node_exec_path (${symlinkTools.length} tools)`);
+
+    const coreResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot, { KONOHA_MCP_PROFILE: 'core' })) as ShimResponseItem[];
+    const coreTools = coreResponses.find((r) => r.id === 2)?.result?.tools as Array<{ name?: string }> | undefined;
+    assert(Array.isArray(coreTools) && coreTools.length === 4, `Expected 4 core tools under KONOHA_MCP_PROFILE=core, got ${coreTools?.length}`);
+    const fullResponses = (await runMcpHandshake(symlinkLauncher, tmpRoot, { OPENCODE_CLIENT: '1', KONOHA_MCP_PROFILE: 'full' })) as ShimResponseItem[];
+    const fullTools = fullResponses.find((r) => r.id === 2)?.result?.tools;
+    assert(Array.isArray(fullTools) && fullTools.length === 58, `Expected 58 tools under KONOHA_MCP_PROFILE=full, got ${fullTools?.length}`);
+    console.log('  ok   core/full MCP profile advertising (4 core vs 58 full)');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
   }

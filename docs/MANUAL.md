@@ -430,7 +430,22 @@ Gates fail closed: an agent cannot approve its own plan, and routing a task is e
 Gate 1 (`src/mcp/workflow_runner.ts`). If a harness cannot render the prompt, the workflow stops rather than
 proceeding.
 
-Each gate payload carries a `picker` block naming the control the active harness provides along with an OMP-style `preview`, so gates render as a picker rather than a numbered list. OMP receives a native `ask` call carrying an HTML radio form (`{ html, i }`), `Claude` receives `AskUserQuestion`, and Antigravity receives `ask_question` with the OMP-style TUI preview, unnumbered 1–3 options (numbered 1–4 with `Write-in...` by the UI), and its signed `picker.url` link. Every other harness falls back to `transport: web_picker` with a loopback link to `/api/v1/hitl/picker`, which serves a standalone HTML page (review preview, option cards, custom-instruction box) posting directly to `/api/v1/hitl/verdict`. Both routes run inside the MCP process (`src/mcp/hitl_picker_server.ts`) on the port above `ui_port`, so links work with `konoha ui` stopped and never make the dashboard report a phantom instance. Harnesses lacking a question tool use this form rather than an invented tool name that would fail at runtime. Per-gate HMAC signatures of the task directory (keyed by the session token) keep the master token out of transcripts, scope each link to one directory containing `status.json`, and resume every transport through `sannin({ task_dir, choice, refinement })`.
+Each gate payload carries a `picker` block naming the control the active harness provides along with an OMP-style `preview`, so gates render as a picker rather than a numbered list. OMP receives a native `ask` call carrying an HTML radio form (`{ html, i }`), `Claude` receives `AskUserQuestion`, and Antigravity receives `ask_question`, which the IDE renders as its own approval card with unnumbered 1–3 options (numbered 1–4 with `Write-in...` by the UI). For a native question tool the agent calls it first and prints the review preview or signed `picker.url` only when that tool is missing, so a working client never sends the human to a browser tab. Antigravity key data: the `ask_question` renderer exists in the installed IDE bundle (`resources/app/out/jetskiAgent/main.js`), but whether a given MCP-driven agent session exposes it cannot be checked without the running IDE. Harnesses without a question tool get `transport: chat_choice`: the gate prints numbered options in the conversation and waits for the human's reply, which resumes through `sannin({ task_dir, choice, refinement })`. A loopback page at `/api/v1/hitl/picker` still exists for headless or scripted use, but no client is handed a browser link as its approval surface. Both routes run inside the MCP process (`src/mcp/hitl_picker_server.ts`) on the port above `ui_port`, so links work with `konoha ui` stopped and never make the dashboard report a phantom instance. Harnesses lacking a question tool use this form rather than an invented tool name that would fail at runtime. Per-gate HMAC signatures of the task directory (keyed by the session token) keep the master token out of transcripts, scope each link to one directory containing `status.json`, and resume every transport through `sannin({ task_dir, choice, refinement })`.
+
+Workflow surfaces by harness (Brief, Plan approval, Todo):
+
+| Client | Plan approval control | Todo control | Notes |
+|:---|:---|:---|:---|
+| Antigravity | native `ask_question` card | `task_boundary` + `task.md` | IDE bundle carries the question renderer; a live MCP session exposing it is unverified here |
+| OMP | native `ask` HTML form | `todo_write` | full native surface |
+| Claude Code | native `AskUserQuestion` | `TodoWrite` | full native surface |
+| OpenCode | numbered prompt in the chat | `todowrite` | `/konoha` runs under the `konoha-workflow` agent |
+| Codex | numbered prompt in the chat | `update_plan` | plan payload is a status list, not an interactive dialog |
+| Cursor | numbered prompt in the chat | `TodoWrite` plus `TODO.md` artifact | no question API; chat is the native surface, and the tool name is unverified |
+| Command Code | numbered prompt in the chat | `TodoWrite` plus `TODO.md` artifact | same caveat as Cursor |
+| Pi | numbered prompt in the chat | `todo_write` | no prompt directory, so `/konoha` comes from the extension, not a command file |
+
+The brief travels with execution: the graph writes `status.brief` (objective plus validation criteria), `formatBriefBlock` renders it, every gate envelope carries it, and `_dispatchExecutePhase` returns it in the payload next to the slice task so dispatch appends the block to the spawn prompt. Tests assert the rendering, the payload field, and persistence after approval; they do not assert the recorded directive string, which some resume paths build before the brief node runs. A harness without a todo tool still receives the markdown checklist and `TODO.md`, and no client is promised a dialog its API does not provide.
 
 Each workflow gets an isolated task directory:
 
@@ -520,7 +535,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `help` / `-h` | this catalog | — |
 | `init` | first-time setup | see 3.2 |
 | `migrate` | re-index the skills database | `--skills-dir`, `--clean`, `--rebuild-embeddings` |
-| `mode` | HITL vs YOLO | gates stay authoritative in both |
+| `mode` | HITL vs YOLO | HITL asks at both gates; YOLO skips them unless `KONOHA_HITL_MODE=enabled` |
 | `project` | project workspaces, stacks, invariants | — |
 | `queue` | background prompt queue and worker | — |
 | `reinstall` | clean re-install, replace config | implies `--force` |
@@ -592,9 +607,22 @@ konoha mode                       # switch HITL / YOLO
 konoha project                    # registered workspaces, detected stacks, invariants
 ```
 
-`mode` changes how much the agent asks before acting. It does **not** disable the gates in 4.3: HITL versus YOLO
-governs routine confirmations, while plan approval and sign-off still block. The tool states this itself: "gates stay
-authoritative".
+`mode` decides whether the gates in 4.3 run. HITL asks at Gate 1 and Gate 2; an explicit YOLO skips both and records
+the auto-approval, while `KONOHA_HITL_MODE=enabled` forces them back even in YOLO. Routine confirmations follow the same
+choice.
+
+What YOLO (`hitl_mode = disabled`) does and does not do:
+
+| Behavior | HITL (`enabled`) | YOLO (`disabled`) |
+|:---|:---|:---|
+| Routine confirmations | asked | skipped |
+| Gate 1 (Plan Approval) | pauses | skipped |
+| Gate 2 (Delivery Sign-Off) | pauses | skipped |
+| `KONOHA_HITL_MODE=enabled` | enforces | overrides YOLO and enforces |
+
+Regression coverage: `tests/test_yolo_mode_fresh_db.ts` (mode set on a bare database, persistence, YOLO skipping Gate 1,
+and restoring HITL) and `tests/test_yolo_gate2_auto_signoff.ts` (YOLO skips both gates, HITL still pauses with a client
+picker, and `KONOHA_HITL_MODE=enabled` outranks YOLO).
 
 ### 5.6 `ui` and `service`
 
@@ -700,7 +728,7 @@ misbehaving agent without reading YAML.
 
 The detail view shows title, keywords, active skills and the delegation envelope for that agent. `m` is a real mode
 switch, not a display toggle: it writes the project's `hitl_mode` setting through `sdlc_manager`, the same value
-`konoha mode` changes (5.5). Gates remain authoritative either way.
+`konoha mode` changes (5.5). HITL then asks at both gates; YOLO skips them unless `KONOHA_HITL_MODE=enabled`.
 
 ### 6.3 When the TUI is unavailable
 
