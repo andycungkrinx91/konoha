@@ -15,7 +15,7 @@ import { AISLOP_PACKAGE, ensureClientAislopConfig, buildClientAislopEnv, getDepl
 import agentContract = require('./agent_contract');
 const { buildManagedContract } = agentContract;
 import { KONOHA_CANONICAL_TOOLS } from './deploy_utils';
-import { writeAgentFileSafe, writeManagedFileSafe, type SafeWriteResult } from './agent_file_safety';
+import { writeAgentFileSafe, writeManagedFileSafe, type SafeWriteResult } from '@konoha/domain';
 import { loadAgents } from './agent_storage';
 import {
   buildOmpWorkflowAddendum,

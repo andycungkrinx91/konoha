@@ -52,11 +52,11 @@ function _requireModule<T>(candidates: readonly string[]): T {
 const { buildDisciplineContract, COMPACT_REMINDER } = _requireModule<{
   buildDisciplineContract: (opts?: { maxBytes?: number; includeAdhd?: boolean; includeAntislop?: boolean }) => string; COMPACT_REMINDER: string;
 }>(['./discipline_contract', '../../src/mcp/discipline_contract']);
-const { getDb } = _requireModule<{ getDb: () => DbConnection }>(['../db', '../../src/db']);
+const { getDb } = _requireModule<{ getDb: () => DbConnection }>(['?', '../../src/db']);
 const personaMemory = _requireModule<{
   getFlowSkills: (flowHash: string) => unknown[];
   getSoul: (opts: { agentName: string; projectPath: string }) => { behavior_directive?: string } | null;
-}>(['../persona_memory', '../../src/persona_memory']);
+}>(['?', '../../src/persona_memory']);
 const clientDetection = _requireModule<ClientDetectionModule>(['./client_detection', '../../src/mcp/client_detection']);
 const { fuzzyResolveSkill, logToolCall } = _requireModule<{
   fuzzyResolveSkill: (name: string, conn: DbConnection) => string | null;
@@ -68,7 +68,7 @@ const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = _requireM
 }>(['./workflow_common', '../../src/mcp/workflow_common']);
 const { prepareAgentTurnEnvelope } = _requireModule<{
   prepareAgentTurnEnvelope: (opts: AnyRec) => { instructions: string; todoSync: { todos: unknown; walkthrough_steps: unknown; client_todo_directive: unknown }; quotaCheck: unknown };
-}>(['../context_compaction', '../../src/context_compaction']);
+}>(['?', '../../src/context_compaction']);
 const { syncTodoAndWalkthrough, formatTodoSyncBlock, markAgentTodoInProgress } = _requireModule<{
   syncTodoAndWalkthrough: (...args: unknown[]) => unknown; formatTodoSyncBlock: (...args: unknown[]) => unknown; markAgentTodoInProgress: (...args: unknown[]) => unknown;
 }>(['./todo_walkthrough_sync', '../../src/mcp/todo_walkthrough_sync']);

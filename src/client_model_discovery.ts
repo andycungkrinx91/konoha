@@ -3,7 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import type Database = require('./sqlite_driver');
+import type Database = require('@konoha/kernel');
 
 export interface DiscoveredModel {
   id: string;
@@ -60,7 +60,7 @@ function _parseOmpRowModels(row: Record<string, unknown>, discovered: Discovered
 function _discoverOmpModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const ompDbPath = path.join(home, '.omp', 'agent', 'models.db');
   if (!fs.existsSync(ompDbPath)) return;
-  const DatabaseCtor = require('./sqlite_driver') as new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => Database;
+  const DatabaseCtor = require('@konoha/kernel') as new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => Database;
   const ompConn = new DatabaseCtor(ompDbPath, { readonly: true, fileMustExist: true });
   try {
     const rows = ompConn.prepare('SELECT models FROM model_cache').all();

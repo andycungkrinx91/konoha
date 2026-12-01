@@ -45,7 +45,7 @@ function _requireModule<T>(candidates: readonly string[]): T {
 }
 
 const { buildMainAgentContract, buildSubagentContract } = _requireModule<AgentContractModule>([
-  './agent_contract',
+  '?',
   '../src/agent_contract'
 ]);
 const { KONOHA_CANONICAL_TOOLS } = _requireModule<DeployUtilsModule>([
@@ -62,7 +62,7 @@ const {
   isRouterAgent,
   getRoleDescription
 } = _requireModule<AgentFileSafetyModule>([
-  './agent_file_safety',
+  '@konoha/domain',
   '../src/agent_file_safety'
 ]);
 

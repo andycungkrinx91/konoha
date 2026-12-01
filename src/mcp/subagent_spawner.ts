@@ -97,7 +97,7 @@ function _requireModule<T>(candidates: readonly string[]): T {
 }
 
 const { isReadOnlyAgent } = _requireModule<{ isReadOnlyAgent: (agent: string) => boolean }>([
-  '../agent_file_safety',
+  '@konoha/domain',
   '../../src/agent_file_safety'
 ]);
 const { resolveSpawnDescriptor, buildUnsupportedSpawnPayload } = _requireModule<{

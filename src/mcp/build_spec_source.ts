@@ -8,7 +8,7 @@ import db = require('../db');
 import skills = require('./skills');
 import buildSpecCommon = require('./build_spec_common');
 import framerRea = require('../workflow/chunin-intel/framer_marketplace_rea');
-import type Database = require('../sqlite_driver');
+import type Database = require('@konoha/kernel');
 
 export interface ImageMetadata {
   size_bytes: number;

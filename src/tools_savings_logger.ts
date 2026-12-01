@@ -10,7 +10,7 @@ import fs = require('fs');
 import path = require('path');
 import dbModule = require('./db');
 import tokenUsage = require('@konoha/primitives');
-import type Database = require('./sqlite_driver');
+import type Database = require('@konoha/kernel');
 
 const { getDb, DB_PATH } = dbModule;
 

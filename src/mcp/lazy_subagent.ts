@@ -1,6 +1,6 @@
 'use strict';
 
-const { isReadOnlyAgent } = require('../agent_file_safety');
+const { isReadOnlyAgent } = require('@konoha/domain');
 const { hasPiSubagentSupport } = require('../pi_manager');
 const { normalizeAgentName } = require('@konoha/kernel');
 

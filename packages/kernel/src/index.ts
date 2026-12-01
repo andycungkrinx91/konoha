@@ -557,3 +557,6 @@ export type { ProviderUsageEvent, RecordProviderUsageResult } from './provider_u
 export type { ParsedNodeVersion, NodeCandidateInfo, ResolveNodeOptions } from './runtime_resolver.js';
 export type { BackfillStatementLike, BackfillConnectionLike, BackfillProgress } from './vector_backfill.js';
 export type { EmbedBatchOptions, RerankOptions, RerankDocInput, EmbedMiss } from './vector_pipeline.js';
+
+// Type aliases for retired host re-export shims.
+export type { SupportedAislopClient, ClientAislopPaths, AislopNormalizedConfig, ResolvedAislopConfig } from './aislop_config.js';

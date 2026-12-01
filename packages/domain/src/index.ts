@@ -464,3 +464,6 @@ export type { SoulMemoryItem, SoulProjectProfile, SoulArchetype, SoulTenet, Pars
 export type { SkillClassification, AuthorizeSkillParams, AuthorizeSkillResult, AuthorizationDeniedPayload, SkillQueryConnLike } from './skill_authorization.js';
 export type { SkillPackageInfo, SkillPackageSkipped, ReadSkillPackageResult } from './skill_package_resolver.js';
 export type { SoulSyncOptions, SoulSyncResult } from './soul_sync.js';
+
+// Type aliases for retired host re-export shims.
+export type { AgentDescriptor, ConflictRecord, SafeWriteOptions, SafeWriteResult, RuleSnapshot } from './agent_file_safety.js';

@@ -8,7 +8,7 @@ import aislopConfig = require('@konoha/kernel');
 import deployUtils = require('../deploy_utils');
 import platformUtils = require('@konoha/kernel');
 import configAccess = require('@konoha/kernel');
-import agentFileSafety = require('../agent_file_safety');
+import agentFileSafety = require('@konoha/domain');
 import geninGuard = require('../mcp/genin_guard');
 import configBackup = require('@konoha/kernel');
 

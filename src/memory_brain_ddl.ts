@@ -5,7 +5,7 @@
 import type * as KernelApi from '@konoha/kernel';
 import { loadWorkspacePackage } from './workspace_pkg';
 
-export type { SqliteConnectionLike } from './db_schema_repairs';
+export type { SqliteConnectionLike } from '@konoha/kernel';
 
 const kernel = loadWorkspacePackage<typeof KernelApi>('@konoha/kernel', 'kernel');
 

@@ -12,7 +12,7 @@
 
 import path = require('path');
 import dbmod = require('./db');
-import type Database = require('./sqlite_driver');
+import type Database = require('@konoha/kernel');
 
 type Statement = ReturnType<Database['prepare']>;
 

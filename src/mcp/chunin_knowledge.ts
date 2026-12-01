@@ -22,7 +22,7 @@ import dbmod = require('../db');
 import { CHUNIN_KNOWLEDGE_TABLE } from '@konoha/kernel';
 import { canonicalizeUrl } from '@konoha/primitives';
 import { runDeepResearchLoop } from './chunin_research_loop';
-import type Database = require('../sqlite_driver');
+import type Database = require('@konoha/kernel');
 
 const DEFAULT_TOP_K = 5;
 const DEFAULT_SEMANTIC_THRESHOLD = 0.9;

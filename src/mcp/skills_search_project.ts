@@ -4,4 +4,4 @@ export {
   autoDetectSkills,
   autoMigrateProjectSkills,
   querySkillsByKeyword
-} from '../project_skill_indexer';
+} from '@konoha/domain';

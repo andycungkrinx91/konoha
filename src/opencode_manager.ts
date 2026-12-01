@@ -8,7 +8,7 @@ import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import agentContract = require('./agent_contract');
 import agentManager = require('./agent_manager');
-import agentFileSafety = require('./agent_file_safety');
+import agentFileSafety = require('@konoha/domain');
 
 const { ensureClientAislopConfig, buildClientAislopEnv } = aislopConfig;
 const { resolveAislopMcpBinary } = common;

@@ -6,7 +6,7 @@ import platformUtils = require('@konoha/kernel');
 import searchPolicy = require('@konoha/primitives');
 import agentContract = require('../agent_contract');
 import canonicalAgents = require('@konoha/kernel');
-import agentFileSafety = require('../agent_file_safety');
+import agentFileSafety = require('@konoha/domain');
 import common = require('./common');
 
 export interface ClaudeAgentInput extends agentFileSafety.AgentDescriptor {

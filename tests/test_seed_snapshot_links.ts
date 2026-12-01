@@ -21,7 +21,7 @@ function buildSeed() {
   fs.mkdirSync(path.join(seed, '.konoha', 'src', 'mcp'), { recursive: true });
   fs.writeFileSync(path.join(seed, '.konoha', 'src', 'agent_contract.js'), 'module.exports = "contract";\n');
   fs.writeFileSync(path.join(seed, '.konoha', 'src', 'mcp', 'tool_dispatch.js'), '// dispatch\n');
-  fs.writeFileSync(path.join(seed, '.konoha', 'server.js'), 'require("./agent_contract");\n');
+  fs.writeFileSync(path.join(seed, '.konoha', 'server.js'), 'require("?");\n');
   fs.writeFileSync(path.join(seed, '.konoha', 'konoha.db'), 'db');
   fs.writeFileSync(path.join(seed, '.konoha', '.autosetup-done'), '1\n');
   fs.mkdirSync(path.join(seed, '.agents', 'skills', 'konoha'), { recursive: true });

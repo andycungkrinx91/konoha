@@ -17,7 +17,7 @@ import {
   getRoleDescription,
   isReadOnlyAgent,
   type AgentDescriptor
-} from './agent_file_safety';
+} from '@konoha/domain';
 
 type CodexPathsLib = Record<
   'HOME' | 'CODEX_DIR' | 'CODEX_CONFIG' | 'CODEX_AGENTS_MD' | 'CODEX_RULES_DIR' | 'CODEX_RTK_RULE' | 'FILE_TOOLS_MCP_PATH' | 'SKILLS_DB_DIR' | 'SERVER_PATH',

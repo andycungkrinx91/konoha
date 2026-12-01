@@ -481,7 +481,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 191, 'Phase 6B must track 191 extracted src/ modules (192 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 174, 'Phase 6B must track 174 extracted src/ modules (175 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,

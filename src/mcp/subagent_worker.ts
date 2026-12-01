@@ -9,7 +9,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { isReadOnlyAgent } = require('../agent_file_safety');
+const { isReadOnlyAgent } = require('@konoha/domain');
 const { normalizeAgentName } = require('@konoha/kernel');
 const { runMcpAgentAsync } = require('./memory_subagent_runner');
 const { reportFromAgent } = require('./memory_project_context');

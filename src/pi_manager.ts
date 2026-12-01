@@ -20,7 +20,7 @@ import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config_
 import deployUtils = require('./deploy_utils');
 import agentContract = require('./agent_contract');
 const { buildMainAgentContract, buildManagedContract, buildSubagentContract } = agentContract;
-import { writeAgentFileSafe, AGENT_OWNERSHIP_MARKER, getRoleDescription, type AgentDescriptor } from './agent_file_safety';
+import { writeAgentFileSafe, AGENT_OWNERSHIP_MARKER, getRoleDescription, type AgentDescriptor } from '@konoha/domain';
 import { buildPiSubagentToolGrants } from './mcp_clients/common';
 import { buildPiWorkflowAddendum } from './pi_workflow_mandate';
 

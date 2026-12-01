@@ -252,7 +252,7 @@ function checkSdlcGovernance(record: RecordFn, autoRepair: boolean): void {
       };
       setupSchema: (conn: unknown) => void;
     };
-    const SqliteDriver = require('./sqlite_driver') as new (p: string, o?: { readonly?: boolean; fileMustExist?: boolean }) => {
+    const SqliteDriver = require('@konoha/kernel') as new (p: string, o?: { readonly?: boolean; fileMustExist?: boolean }) => {
       prepare: (sql: string) => { get: () => Record<string, unknown> | undefined };
       close: () => void;
     };

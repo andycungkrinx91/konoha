@@ -22,7 +22,7 @@ import {
   denyIfUnauthorized
 } from './skills_common';
 import { autoMigrateProjectSkills, querySkillsByKeyword } from './skills_search';
-import type Database = require('../sqlite_driver');
+import type Database = require('@konoha/kernel');
 
 type AgentContractMod = typeof import('../agent_contract');
 type RuntimeStateMod = typeof import('@konoha/kernel');
@@ -190,7 +190,7 @@ function resolveContractRow(normName: string): RetrievalRow | null {
       tags: 'contract,runtime,orchestration', content: contractContent,
       byte_size: Buffer.byteLength(contractContent, 'utf8'),
       line_count: (contractContent.match(/\n/g) || []).length + 1,
-      file_path: path.resolve(__dirname, '../agent_contract.js'),
+      file_path: path.resolve(__dirname, '?'),
       source_provenance: 'runtime_contract'
     };
   } catch (_) {

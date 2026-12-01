@@ -1,5 +1,5 @@
 
-import agentFileSafety = require('./agent_file_safety');
+import agentFileSafety = require('@konoha/domain');
 import agentContract = require('./agent_contract');
 
 export interface CodexAgentLike {

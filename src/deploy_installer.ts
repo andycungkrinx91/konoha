@@ -584,7 +584,7 @@ function vacuumActiveDatabase(target: string, result: CleanResult, silent: boole
   const activeDbPath = path.join(target, 'konoha.db');
   if (!fs.existsSync(activeDbPath)) return;
   try {
-    const Database = require('./sqlite_driver') as typeof import('./sqlite_driver');
+    const Database = require('@konoha/kernel') as typeof import('@konoha/kernel');
     const db = new Database(activeDbPath, { timeout: 5000 });
     try {
       db.pragma('wal_checkpoint(TRUNCATE)');

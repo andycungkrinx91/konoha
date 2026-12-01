@@ -9,7 +9,7 @@ import platformUtils = require('@konoha/kernel');
 import rtkInstaller = require('./rtk_installer');
 import deployUtils = require('./deploy_utils');
 import aislopConfig = require('@konoha/kernel');
-import agentFileSafety = require('./agent_file_safety');
+import agentFileSafety = require('@konoha/domain');
 
 const { getCanonicalAgentNames } = canonicalAgents;
 const {
