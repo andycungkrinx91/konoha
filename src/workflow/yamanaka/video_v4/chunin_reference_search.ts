@@ -13,7 +13,7 @@ import {
 
 let imageSearchModule: { runImageSearch?: (query: string, num?: number) => Promise<string> } | null = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-var-requires -- optional module, absent in isolated tests
   imageSearchModule = require('../../../image_search');
 } catch {
   // Graceful fallback if unavailable in isolated test environments
@@ -21,7 +21,7 @@ try {
 
 let getConfigValueFn: ((key: string, fallback?: unknown) => unknown) | null = null;
 try {
-  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  // eslint-disable-next-line @typescript-eslint/no-var-requires -- optional config module loaded lazily
   const configMod = require('../../../config_access');
   getConfigValueFn = configMod.getConfigValue;
 } catch {

@@ -4,6 +4,23 @@ const fs = require("fs");
 const path = require("path");
 const { execSync } = require("child_process");
 
+function packWithoutLeavingBridge(root, pack) {
+  const bridgePath = path.join(root, "bin", "cli.js");
+  const previousBridge = fs.existsSync(bridgePath)
+    ? { content: fs.readFileSync(bridgePath), mode: fs.statSync(bridgePath).mode & 0o777 }
+    : null;
+  try {
+    return pack();
+  } finally {
+    if (previousBridge) {
+      fs.writeFileSync(bridgePath, previousBridge.content, { mode: previousBridge.mode });
+    } else {
+      const { cleanupPackBridge } = require("../scripts/pack_v25_bridge.ts");
+      cleanupPackBridge(root);
+    }
+  }
+}
+
 // `pnpm pack` is what publishes (see .github/workflows/publish.yml), and it is
 // also the only packer that reads a pnpm symlink tree once bundleDependencies is
 // set: `npm pack` aborts there with "Exit handler never called", which is an npm
@@ -16,11 +33,16 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
   assert.strictEqual(pkg.files.includes("docs/"), false, "package.json files array must not include docs/");
   assert.ok(pkg.repository && pkg.repository.url, "repository.url must be set");
 
-  const out = execSync("pnpm pack --dry-run --json", {
+  const bridgePath = path.join(root, "bin", "cli.js");
+  const bridgeExisted = fs.existsSync(bridgePath);
+  const out = packWithoutLeavingBridge(root, () => execSync("pnpm pack --dry-run --json", {
     cwd: root,
     encoding: "utf8",
     maxBuffer: 256 * 1024 * 1024,
-  });
+  }));
+  if (!bridgeExisted) {
+    assert.strictEqual(fs.existsSync(bridgePath), false, "pack dry-run must not leave its generated bin/cli.js bridge");
+  }
   // `prepack` runs the TypeScript build, and npm prints a `> pkg@ver script`
   // banner for every lifecycle hook before the JSON. Slice from the first `{`
   // so the assertion is about the tarball, not about npm's logging.

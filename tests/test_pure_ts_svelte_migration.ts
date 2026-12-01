@@ -85,7 +85,15 @@ function checkZeroStandaloneJsInSrcAndBin() {
     path.join(ROOT, 'bin'),
     (_full, name) => name === 'node_modules'
   );
-  const allJs = [...srcJs, ...binJs].map((p) => path.relative(ROOT, p));
+  // `pnpm pack` briefly writes the v2.2.25 transition bridge at bin/cli.js and
+  // removes it in postpack; a parallel suite must not race that window.
+  const bridgeMarker = '// @konoha-generated-v25-pack-bridge';
+  const allJs = [...srcJs, ...binJs]
+    .filter((p) => {
+      if (path.basename(p) !== 'cli.js' || path.basename(path.dirname(p)) !== 'bin') return true;
+      try { return !fs.readFileSync(p, 'utf8').includes(bridgeMarker); } catch { return true; }
+    })
+    .map((p) => path.relative(ROOT, p));
   assert.deepStrictEqual(allJs, [], `Legacy .js files must not exist in src/ or bin/: ${allJs.join(', ')}`);
 
   const compiledChecks = [
