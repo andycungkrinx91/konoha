@@ -507,7 +507,13 @@ export function runAntiSlopAudit(args: AntiSlopAuditArgs = {}, agentName: string
     ...semanticFindings
   ];
 
-  const totalFindings = allFindings.length;
+  // A skipped environment check (knip absent, npm audit unavailable) is a
+  // visibility notice, not evidence of slop: report it, but do not fail on it.
+  const isAdvisory = (f: { rule?: string; severity?: string }) =>
+    String(f.severity || '').toLowerCase() === 'info' && /\/skipped$/.test(String(f.rule || ''));
+  const advisoryFindings = allFindings.filter(isAdvisory);
+  const blockingFindings = allFindings.filter((f) => !isAdvisory(f));
+  const totalFindings = blockingFindings.length;
   const isClean = totalFindings === 0 && (engineResult.score === 100 || engineResult.findings.length === 0);
   const finalScore = isClean ? 100 : Math.max(0, 100 - (totalFindings * 15));
 
@@ -530,6 +536,8 @@ export function runAntiSlopAudit(args: AntiSlopAuditArgs = {}, agentName: string
     clean: isClean,
     ai_slop_clean: isClean,
     ai_slop_findings: totalFindings,
+    advisory_findings: advisoryFindings.length,
+    advisories: advisoryFindings,
     score: finalScore,
     findings: allFindings,
     files_scanned: relativeFilesScanned,

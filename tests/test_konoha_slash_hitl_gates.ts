@@ -289,7 +289,7 @@ async function runTests() {
       const fbDoneUnsigned = JSON.parse(runMcpWorkflow(fallbackDir));
       assert.strictEqual(fbDoneUnsigned.status, 'pending_human_signoff', 'phase=done without human_signed_off must not bypass Gate 2');
     } finally {
-      fs.rmSync(fallbackDir, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
+      fs.rmSync(fallbackDir, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
     }
 
     // Client detection must recognize ANTIGRAVITY_* IDE env vars.
@@ -312,9 +312,9 @@ async function runTests() {
     console.log('test_konoha_slash_hitl_gates: PASS');
   } finally {
     process.env = savedEnv;
-    fs.rmSync(home, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
-    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
-    fs.rmSync(dbDir, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
+    fs.rmSync(home, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
+    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
+    fs.rmSync(dbDir, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
   }
 }
 
