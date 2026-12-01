@@ -374,12 +374,10 @@ function checkPhysicalExtractionReexports() {
     primSpec('yaml_utils', ['parseYaml', 'stringifyYaml']),
     primSpec('url_canonical', ['TRACKING_PARAM_RE', 'canonicalizeUrl']),
     primSpec('token_usage', ['extractCachedTokens', 'normalizeUsage']),
-    primSpec('secret_redaction', ['redactPayloadKeys', 'redactSecrets']),
     primSpec('search_policy', [
       'CODE_SEARCH_CONSTRAINT', 'FILE_TOOLS_CONSTRAINT', 'buildCodeSearchPolicy',
       'buildCodeSearchPolicyCompact', 'buildFileToolsPolicy', 'buildFileToolsPolicyCompact'
     ]),
-    primSpec('semantic_status', ['classifySemanticStatus', 'mergeSemanticStatuses']),
     primSpec('workflow_constants', ['HITL_GATES', 'VALIDATION_EVIDENCE_PATTERN', 'WORKFLOW_PHASES']),
     primSpec('guardrails', ['buildGuardrailCheckerSource', 'checkCommandGuardrails']),
     kernelSpec('circuit_breaker', ['CircuitBreaker', 'CircuitBreakerRegistry', 'CircuitState', 'globalCircuitRegistry'], { shimOnlyKeys: ['global_circuit_registry'] }),
@@ -483,7 +481,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 236, 'Phase 6B must track 236 extracted src/ modules (237 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 233, 'Phase 6B must track 233 extracted src/ modules (234 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
@@ -566,12 +564,11 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(srcUrl.canonicalizeUrl('http://Example.com/docs/?utm_source=x&a=1#frag'), 'https://example.com/docs?a=1');
   const srcUsage = require(path.join(ROOT, 'dist', 'src', 'token_usage'));
   assert.strictEqual(srcUsage.normalizeUsage({ prompt_tokens: 12, completion_tokens: 8 }).total_tokens, 20);
-  const srcRedact = require(path.join(ROOT, 'dist', 'src', 'secret_redaction'));
-  assert.strictEqual(srcRedact.redactSecrets('Bearer secret_token_123456'), 'Bearer [REDACTED]');
+  const primitivesMod = require(path.join(ROOT, 'packages', 'primitives', 'dist', 'index.js'));
+  assert.strictEqual(primitivesMod.redactSecrets('Bearer secret_token_123456'), 'Bearer [REDACTED]');
   const srcPolicy = require(path.join(ROOT, 'dist', 'src', 'search_policy'));
   assert.ok(srcPolicy.buildCodeSearchPolicyCompact().includes('code_search'));
-  const srcSem = require(path.join(ROOT, 'dist', 'src', 'semantic_status'));
-  assert.strictEqual(srcSem.classifySemanticStatus({ enabled: false }).semanticStatus, 'disabled');
+  assert.strictEqual(primitivesMod.classifySemanticStatus({ enabled: false }).semanticStatus, 'disabled');
   const srcConst = require(path.join(ROOT, 'dist', 'src', 'workflow_constants'));
   assert.ok(srcConst.WORKFLOW_PHASES.includes('review'));
   const srcGuard = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
