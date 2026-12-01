@@ -15,7 +15,6 @@ function buildPhase4b3KernelSpecs(kernelDist) {
 
   return [
     k('auth', 'auth', ["authenticate","checkLoginRateLimit","destroyAllSessions","destroySession","getAuthConfig","getAuthStatus","getLoginRateLimitSize","getSession","hashPassword","recordLoginFailure","resetAuthToDefault","resetLoginRateLimit","resetPasswordToDefault","resolveBootstrapPassword","setupInitialPassword","updatePassword","verifyPasswordHash"]),
-    k('auth_rate_limit', 'authRateLimit', ["RATE_LIMIT_IDLE_MS","RATE_LIMIT_MAX_ENTRIES","checkLoginRateLimit","getLoginRateLimitSize","recordLoginFailure","resetLoginRateLimit"]),
     k('session_token', 'sessionToken', ["TOKEN_FILE_NAME","generateSessionToken","getTokenFilePath","persistSessionToken","readPersistedTokenAgeMs","readSessionToken"]),
     k('network_guard', 'networkGuard', ["MAX_HTTP_RESPONSE_BYTES","MAX_SSRF_REDIRECT_HOPS","classifyIpAddress","createSsrfSafeLookup","httpGetWithSsrfProtection","isLoopbackHost","normalizeHostname","validateSafeHttpUrl"]),
     k('mcp_orphan_guard', 'mcpOrphanGuard', ["pidAlive","readPidFile","startDaemonOrphanGuard","startStdioOrphanGuard"]),

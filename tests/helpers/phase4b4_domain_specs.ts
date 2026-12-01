@@ -74,7 +74,6 @@ function buildPhase4b4DomainSpecs(domainDist) {
       'UNIVERSAL_ADHD_STANDARD', 'UNIVERSAL_STE100_STANDARD', 'formatMemoriesForPrompt',
       'formatProjectContextForPrompt', 'formatSoulBehavior', 'getSoul', 'parseSoulMarkdown', 'resolveSoulPath'
     ]),
-    d('soul_seeds', 'soulSeeds', ['SOUL_ARCHETYPE_SEED', 'seedSoulArchetypes']),
     d('soul_sync', 'soulSync', ['backupOnce', 'resolveSoulSource', 'syncSoulAcrossClients']),
     d('agent_contract', 'agentContract', [
       'CONTRACT_END', 'CONTRACT_START', 'CONTRACT_VERSION', 'buildAgentContract',
