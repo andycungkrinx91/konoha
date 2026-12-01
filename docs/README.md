@@ -89,3 +89,4 @@ Per-client pages stay separate on purpose — different binaries, paths, and too
 - 700-line ceiling per file. Recorded exceptions: `ALL-WORKFLOW-DIAGRAMS.md` (1416), `QA-TEST-CHECKLIST.md` (1062), `ARCHITECTURE.md` (967), `TROUBLESHOOTING.md` (880), `CI.md` (785), `MANUAL.md` (1704) — catalogs, CI records, and checklists whose splitting would fragment embeds or break anchors, and a manual whose chapter order is the render order of the PDF.
 - Every internal link resolves; `tests/test_docs_currency.ts` walks `README.md` and `docs/**`, and `tests/test_docs_index.ts` asserts this index matches the filesystem.
 - `BENCHMARK.md` is generated. `node scripts/generate_benchmark.ts --check` fails on manual edits.
+- Generated output carries no section-sign glyph (`§`); write `Section 4` or link the heading. See rule 35 in the shared maintenance rules.
