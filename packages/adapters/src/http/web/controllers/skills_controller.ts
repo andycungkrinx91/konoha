@@ -25,6 +25,8 @@ interface RouteDescriptor {
   parsedUrl: URL;
 }
 
+type SkillSearchRow = Record<string, unknown> & { file_path?: unknown; type?: unknown };
+
 interface ParsedSkillChunk {
   id: unknown;
   chunk_index: unknown;
@@ -132,24 +134,25 @@ async function _handleGetSkills(res: ServerResponse, parsedUrl: URL): Promise<tr
   let conn: Database | null = null;
   try {
     conn = db.getConnection(null, false);
+    const visibleRow = (row: SkillSearchRow): boolean => isPathVisible(String(row.file_path ?? ''), projectPath);
     if (q) {
       const { vectorSearch } = require('@konoha/kernel');
-      let results = await vectorSearch.findSkillHybrid(conn, q, { topK: limit * 2 });
+      let results: SkillSearchRow[] = await vectorSearch.findSkillHybrid(conn, q, { topK: limit * 2 }) as SkillSearchRow[];
       if (Array.isArray(results)) {
-        results = results.filter((r: any) => isPathVisible(r.file_path, projectPath));
-        if (type) results = results.filter((r: any) => r.type === type);
+        results = results.filter(visibleRow);
+        if (type) results = results.filter((row) => row.type === type);
         results = results.slice(0, limit);
       }
       return sendJson(res, 200, results);
     }
     if (type) {
-      const rows = _querySkillsByType(conn, type, limit).filter((r: any) => isPathVisible(r.file_path, projectPath)).slice(0, limit);
-      return sendJson(res, 200, rows.map((r: any) => ({ ...r, engine: 'all', score: 1.0, similarity: null })));
+      const rows = _querySkillsByType(conn, type, limit).filter(visibleRow).slice(0, limit);
+      return sendJson(res, 200, rows.map((row) => ({ ...row, engine: 'all', score: 1.0, similarity: null })));
     }
     const allRows = (conn.prepare(
       'SELECT name, skill_name, type, tags, file_path, byte_size, line_count FROM skills ORDER BY name ASC LIMIT ?'
-    ).all(limit * 2) as Array<Record<string, unknown>>).filter((r: any) => isPathVisible(r.file_path, projectPath)).slice(0, limit);
-    return sendJson(res, 200, allRows.map((r: any) => ({ ...r, engine: 'all', score: 1.0, similarity: null })));
+    ).all(limit * 2) as SkillSearchRow[]).filter(visibleRow).slice(0, limit);
+    return sendJson(res, 200, allRows.map((row) => ({ ...row, engine: 'all', score: 1.0, similarity: null })));
   } catch (err) {
     return sendSafeError(res, err, 'skills#fail');
   } finally {
@@ -304,7 +307,7 @@ async function _handleEmbedSkillInAgent(
 
 function _parseSkillChunks(conn: Database, skillName: string): ParsedSkillChunk[] {
   const chunkRows = conn.prepare('SELECT id, chunk_index, chunk_text, embedding FROM skill_chunks WHERE skill_name = ? ORDER BY chunk_index ASC').all(skillName) as Array<Record<string, unknown>>;
-  return chunkRows.map((c: any) => {
+  return chunkRows.map((c) => {
     let vectorSample: number[] = [];
     const emb = Buffer.isBuffer(c.embedding) ? c.embedding : null;
     if (emb && emb.length >= 20) {
