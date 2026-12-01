@@ -2,7 +2,7 @@
 
 import fs = require('fs');
 import path = require('path');
-import aislopConfig = require('./aislop_config');
+import aislopConfig = require('@konoha/kernel');
 import common = require('./mcp_clients/common');
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');

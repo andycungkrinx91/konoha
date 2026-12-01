@@ -8,7 +8,7 @@ import childProcess = require('child_process');
 import platformUtils = require('@konoha/kernel');
 import rtkInstaller = require('./rtk_installer');
 import deployUtils = require('./deploy_utils');
-import aislopConfig = require('./aislop_config');
+import aislopConfig = require('@konoha/kernel');
 import agentFileSafety = require('./agent_file_safety');
 
 const { getCanonicalAgentNames } = canonicalAgents;

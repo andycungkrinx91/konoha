@@ -4,7 +4,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { AISLOP_PACKAGE } from './uvx_runtime';
-import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config';
+import { ensureClientAislopConfig, buildClientAislopEnv } from '@konoha/kernel';
 import { getDeployableAgents, getDeployableAgentNames } from '@konoha/kernel';
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');

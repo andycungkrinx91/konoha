@@ -503,3 +503,8 @@ export { getMainDbPath, getLabDbDir, isLabDbPath } from './db_paths.js';
 export { resolvePackageRoot } from './host_module_loader.js';
 export * from './kernel_modules.js';
 
+export * from './aislop_config.js';
+export * from './config_access.js';
+export * from './canonical_agents.js';
+export * from './circuit_breaker.js';
+export * from './chunin_knowledge_ddl.js';

@@ -169,8 +169,8 @@ check('the guarded loader still loads when aislop_config is missing', () => {
   const optionalPath = path.join(DIST_SRC, 'aislop_config_optional.js');
   const originalLoad = Module._load;
   Module._load = function patchedLoad(request, parent, isMain) {
-    if (request === './aislop_config' || request.endsWith('aislop_config')) {
-      const error = new Error("Cannot find module './aislop_config'") as NodeJS.ErrnoException;
+    if (request === '@konoha/kernel' || request.endsWith('aislop_config')) {
+      const error = new Error("Cannot find module '@konoha/kernel'") as NodeJS.ErrnoException;
       error.code = 'MODULE_NOT_FOUND';
       throw error;
     }

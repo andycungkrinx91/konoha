@@ -13,9 +13,9 @@
  * because hiding that would turn a real bug into a mystery.
  */
 
-import type { ResolvedAislopConfig } from './aislop_config';
+import type { ResolvedAislopConfig } from '@konoha/kernel';
 
-type AislopConfigMod = typeof import('./aislop_config');
+type AislopConfigMod = typeof import('@konoha/kernel');
 
 export interface MissingAislopConfigFallback {
   client: string | null;
@@ -35,7 +35,7 @@ let loadError: unknown = null;
 function loadResolver(): AislopConfigMod | null {
   if (loaded !== undefined) return loaded;
   try {
-    loaded = require('./aislop_config') as AislopConfigMod;
+    loaded = require('@konoha/kernel') as AislopConfigMod;
   } catch (err) {
     const nodeErr = err as { code?: string } | null;
     if (!nodeErr || nodeErr.code !== 'MODULE_NOT_FOUND') throw err;

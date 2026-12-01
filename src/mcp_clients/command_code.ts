@@ -2,7 +2,7 @@
 
 import fs = require('fs');
 import path = require('path');
-import aislopConfig = require('../aislop_config');
+import aislopConfig = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import agentContract = require('../agent_contract');
 import agentFileSafety = require('../agent_file_safety');

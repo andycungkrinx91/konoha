@@ -12,7 +12,7 @@ import * as path from 'node:path';
 import configAccess = require('@konoha/kernel');
 import platformUtils = require('@konoha/kernel');
 import { AISLOP_PACKAGE } from './uvx_runtime';
-import { ensureClientAislopConfig, buildClientAislopEnv } from './aislop_config';
+import { ensureClientAislopConfig, buildClientAislopEnv } from '@konoha/kernel';
 import agentContract = require('./agent_contract');
 const { buildManagedContract } = agentContract;
 import { KONOHA_CANONICAL_TOOLS } from './deploy_utils';

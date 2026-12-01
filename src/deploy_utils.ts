@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { loadBinLib } from '@konoha/kernel';
 import { fileExists, ensureDir } from '@konoha/kernel';
-import { pruneObsoleteStandaloneSkills } from './canonical_skills';
+import { pruneObsoleteStandaloneSkills } from '@konoha/domain';
 import { backupOnce, resolveSoulSource, syncSoulAcrossClients } from './soul_sync';
 import {
   parseNodeVersion,

@@ -1,3 +1,4 @@
+import * as canonicalSkills from './canonical_skills.js';
 /**
  * @konoha/domain — ADR-0001 domain bounded-context descriptors, loaders, and extracted contexts.
  *
@@ -425,3 +426,11 @@ export function loadWorkflowDomain(repoRoot?: string): WorkflowDomainFacade {
 export function loadQueueDomain(repoRoot?: string): QueueDomainFacade {
   return loadDomainContext('queue', repoRoot);
 }
+
+export const {
+  CANONICAL_SKILL_NAMES,
+  KNOWN_EMBEDDED_REFERENCE_SKILLS,
+  getEmbeddedReferenceSkills,
+  isEmbeddedReference,
+  pruneObsoleteStandaloneSkills
+} = canonicalSkills;

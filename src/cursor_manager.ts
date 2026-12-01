@@ -9,7 +9,7 @@ import antigravityCommon = require('./mcp_clients/common');
 import deployUtils = require('./deploy_utils');
 import agentFileSafety = require('./agent_file_safety');
 import platformUtils = require('@konoha/kernel');
-import aislopConfig = require('./aislop_config');
+import aislopConfig = require('@konoha/kernel');
 import canonicalAgents = require('@konoha/kernel');
 
 const { getDeployableAgents, getDeployableAgentNames } = canonicalAgents;

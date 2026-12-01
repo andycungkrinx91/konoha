@@ -10,7 +10,7 @@ import mcpClientsManager = require('./mcp_clients_manager');
 import deployUtils = require('./deploy_utils');
 import agentContract = require('./agent_contract');
 import agentStorage = require('./agent_storage');
-import aislopConfig = require('./aislop_config');
+import aislopConfig = require('@konoha/kernel');
 
 interface PathsLib {
   SERVER_PATH: string;
