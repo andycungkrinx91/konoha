@@ -157,6 +157,16 @@ Agent-to-skill mapping is declared in `src/templates/agents.yaml` and surfaced t
 
 ---
 
+## Output Boundary: CLI Reports vs MCP Protocol
+
+Six library modules still print directly, and each one is a CLI entry point reached only through `bin/`:
+`packages/kernel/src/db_agents.ts`, `db_bridges.ts`, `db_stats.ts`, `db_savings.ts`,
+`packages/domain/src/agent_stats.ts`, and `packages/domain/src/migrate.ts`. Their `console.log` calls sit inside
+`require.main === module` blocks or a CLI progress helper, and the two runtime importers of those modules
+(`packages/adapters/src/bridge/manager.ts`, `skills_controller.ts`) call only the non-printing functions
+(`listBridges`, `_migrateDocumentation`). MCP stdout stays reserved for JSON-RPC framing (`src/mcp/protocol.ts`
+writes `writeLine` there); diagnostics inside the MCP process go to stderr.
+
 ## Consolidated Single-Database Access Layer (`packages/kernel/src/db.ts`)
 
 Database access is implemented in `packages/kernel/src/db.ts`; `src/db.ts` is a compatibility re-export. This keeps connection setup and schema access behind the kernel package boundary:
