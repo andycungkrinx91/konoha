@@ -247,11 +247,16 @@ function _configureKonohaLazyToolSurface(config: Record<string, any>): void {
     description: 'Konoha workflow agent: full Konoha MCP surface, used only by the /konoha command.',
     mode: 'primary',
     prompt: existingWorkflow.prompt || 'Run the Konoha multi-agent workflow for the request. Call konoha.sannin first and stop at HITL gates.',
+    permission: existingWorkflow.permission || _buildOpenCodeAgentPermission(null),
     tools: { ...existingWorkflow.tools, 'konoha_*': true }
   };
   for (const name of KONOHA_LAZY_PRIMARY_AGENTS) {
     const existing = agents[name] && typeof agents[name] === 'object' ? agents[name] : {};
-    agents[name] = { ...existing, tools: { ...existing.tools, 'konoha_*': false, 'aislop_*': false } };
+    agents[name] = {
+      ...existing,
+      permission: existing.permission || _buildOpenCodeAgentPermission(null),
+      tools: { ...existing.tools, 'konoha_*': false, 'aislop_*': false }
+    };
   }
 }
 

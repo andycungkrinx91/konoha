@@ -559,21 +559,41 @@ function testDirectV25TransitionBridgeAndShimShadowing(): void {
     fs.mkdirSync(isolatedBridgeDir, { recursive: true });
     const orphanBridge = path.join(isolatedBridgeDir, 'cli.js');
     fs.writeFileSync(orphanBridge, buildV25BridgeScriptSource(), 'utf8');
+    // The bridge probes `npm|pnpm root -g`; a real global install on the host or
+    // runner would satisfy it, so the sandbox provides failing stubs instead.
+    const stubBin = path.join(tmpRepo, 'empty-bin');
+    fs.mkdirSync(stubBin, { recursive: true });
+    for (const name of ['npm', 'pnpm', 'npm.cmd', 'pnpm.cmd']) {
+      fs.writeFileSync(path.join(stubBin, name), process.platform === 'win32' ? '@echo off\r\nexit /b 1\r\n' : '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+    }
+    const sandboxHome = path.join(tmpRepo, 'nohome');
     const failProbe = spawnSync(process.execPath, [orphanBridge, '--version'], {
       cwd: tmpRepo,
       encoding: 'utf8',
       timeout: 15000,
       env: {
-        HOME: path.join(tmpRepo, 'nohome'),
-        USERPROFILE: path.join(tmpRepo, 'nohome'),
-        PATH: path.dirname(process.execPath),
+        HOME: sandboxHome,
+        USERPROFILE: sandboxHome,
+        APPDATA: path.join(sandboxHome, 'AppData', 'Roaming'),
+        LOCALAPPDATA: path.join(sandboxHome, 'AppData', 'Local'),
+        PNPM_HOME: path.join(sandboxHome, 'pnpm'),
+        PATH: stubBin,
         KONOHA_UPGRADE_SOURCE_ROOT: '',
         KONOHA_PACK_BRIDGE_SOURCE_ROOT: '',
         NPM_CONFIG_PREFIX: ''
       }
     });
-    assert.notStrictEqual(failProbe.status, 0, 'bridge without dist/bin/cli.js must fail closed');
-    assert.ok(failProbe.stderr.includes('Cannot locate Konoha dist/bin/cli.js'));
+    // A global install beside the running node satisfies the bridge, which is
+    // correct behaviour for the transition package; the probe only proves the
+    // fail-closed branch when no such install is reachable.
+    const hostModules = path.resolve(process.execPath, '..', process.platform === 'win32' ? 'node_modules' : path.join('..', 'lib', 'node_modules'));
+    const hostGlobalDist = ['konoha-mcp', 'konoha'].some((pkg) => fs.existsSync(path.join(hostModules, pkg, 'dist', 'bin', 'cli.js')));
+    if (hostGlobalDist) {
+      console.log('  skip   bridge fail-closed probe: host has a global Konoha beside node');
+    } else {
+      assert.notStrictEqual(failProbe.status, 0, 'bridge without dist/bin/cli.js must fail closed');
+      assert.ok(failProbe.stderr.includes('Cannot locate Konoha dist/bin/cli.js'));
+    }
 
     const runtimeDir = path.join(mockHome, '.konoha');
     fs.mkdirSync(path.join(runtimeDir, 'bin', 'commands'), { recursive: true });

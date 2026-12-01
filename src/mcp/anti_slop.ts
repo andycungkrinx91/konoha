@@ -261,8 +261,13 @@ function _toRelativeTargetFiles(projectPath: string, targetFiles: string[]): str
 }
 
 function _buildAislopEnv(resolvedCfg: AislopResolvedConfig): NodeJS.ProcessEnv {
+  // npm/npx live beside the running node binary on every platform, and Windows
+  // CI strips them from PATH often enough that `npm audit` fails with ENOENT.
+  const nodeDir = path.dirname(process.execPath);
+  const inheritedPath = process.env.PATH || '';
   return {
     ...process.env,
+    PATH: inheritedPath ? `${nodeDir}${path.delimiter}${inheritedPath}` : nodeDir,
     NO_COLOR: '1',
     AISLOP_NO_HISTORY: '1',
     AISLOP_NO_TELEMETRY: '1',

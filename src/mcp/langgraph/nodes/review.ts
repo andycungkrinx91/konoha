@@ -347,7 +347,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   const envHitl = String(process.env.KONOHA_HITL_MODE || '').trim().toLowerCase();
   const isDirectSubagent = status.invocation_mode === 'direct_subagent' || state.invocationMode === 'direct_subagent';
   const explicitProjectPath = state.projectPath || status.project_path || null;
-  if (!status.hitl_mode && explicitProjectPath) {
+  if (!status.hitl_mode && explicitProjectPath && !isDirectSubagent) {
     try {
       const cfg = sdlcManager.getProjectSdlcConfig(String(explicitProjectPath)) as { hitl_mode?: string };
       if (cfg.hitl_mode) status.hitl_mode = cfg.hitl_mode;

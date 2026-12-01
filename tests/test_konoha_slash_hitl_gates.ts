@@ -289,7 +289,7 @@ async function runTests() {
       const fbDoneUnsigned = JSON.parse(runMcpWorkflow(fallbackDir));
       assert.strictEqual(fbDoneUnsigned.status, 'pending_human_signoff', 'phase=done without human_signed_off must not bypass Gate 2');
     } finally {
-      fs.rmSync(fallbackDir, { recursive: true, force: true });
+      fs.rmSync(fallbackDir, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
     }
 
     // Client detection must recognize ANTIGRAVITY_* IDE env vars.
