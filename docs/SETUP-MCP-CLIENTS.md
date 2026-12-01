@@ -164,6 +164,7 @@ konoha doctor --yes
 - `~/.config/opencode/opencode.json` → `mcp` (all projects on this machine) with strict OpenCode V1 `"permission"` rules schema (`read: "allow"`, `edit: "allow"`, `bash: "allow"`, `task: "allow"`, etc.), avoiding V2 `"permissions"` or root `"autoApprove"` properties that fail OpenCode v1.18+ validation.
 - `~/.config/opencode/AGENTS.md` → global Konoha contract.
 - `~/.config/opencode/rules/rtk.md` when RTK is installed; OpenCode has no supported RTK hook.
+- `~/.config/opencode/opencode.json` → per-agent tool gating: `build` and `plan` set `tools: { "konoha_*": false, "aislop_*": false }`, while the primary agent `konoha-workflow` keeps those tools and the `/konoha` command binds it through frontmatter `agent: konoha-workflow`. Ordinary turns therefore advertise no MCP tool schemas; only a `/konoha` run loads them.
 
 **Verify:** Open OpenCode IDE or run `opencode run` — should start cleanly with zero schema validation warnings and show `konoha` and `aislop` active.
 

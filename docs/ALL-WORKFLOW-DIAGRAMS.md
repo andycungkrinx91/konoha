@@ -273,7 +273,7 @@ config:
 ---
 flowchart TD
     UserReq["User Prompt:<br/>'Build an e-commerce / dashboard / SaaS platform'"] --> Gate1["Step 1: `konoha.sannin` + `konoha.build_from_text`<br/>• Triage + Gate 1 Plan Approval (`pending_plan_approval`)<br/>• Canonical Framework Resolved (Next.js, Svelte, Nuxt, Angular)"]
-    Gate1 --> Step2["Step 2: Specification Object &amp; Human Gate 1<br/>• STOP on `awaiting_human` (`picker.tool` / `picker.url`)<br/>• Validation commands &amp; layout directives locked on approval"]
+    Gate1 --> Step2["Step 2: Specification Object &amp; Human Gate 1<br/>• STOP on `awaiting_human` (`picker.transport`: native tool or in-chat choice)<br/>• Validation commands &amp; layout directives locked on approval"]
 
     Step2 --> Step3["Step 3: Framework-Native CLI Scaffolding<br/>• Next.js: pnpm create next-app@latest<br/>• Nuxt: pnpm dlx nuxi@latest init<br/>• Angular: pnpm dlx @angular/cli@latest new<br/>• SvelteKit: pnpm dlx sv create"]
 
@@ -340,7 +340,7 @@ config:
 ---
 flowchart TD
     SourceDesign["User Prompt with Design Images / Mockup Dir"] --> Gate1["Step 1: `konoha.sannin` + `konoha.build_from_source`<br/>• Triage + Gate 1 Plan Approval (`pending_plan_approval`)<br/>• Mockup paths &amp; framework resolved"]
-    Gate1 --> Step2["Step 2: Human Gate 1 &amp; Spec Validation<br/>• STOP on `awaiting_human` (`picker.tool` / `picker.url`)<br/>• `absolute_image_paths` &amp; canonical framework locked"]
+    Gate1 --> Step2["Step 2: Human Gate 1 &amp; Spec Validation<br/>• STOP on `awaiting_human` (`picker.transport`: native tool or in-chat choice)<br/>• `absolute_image_paths` &amp; canonical framework locked"]
 
     Step2 --> Step3["Step 3: Bounded Asset Inspection<br/>• Inspect images via bounded file tools<br/>• Extract colors, typography, spacing &amp; layout<br/>• NEVER install packages inside MCP tool"]
 

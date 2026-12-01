@@ -510,11 +510,11 @@ export function runAntiSlopAudit(args: AntiSlopAuditArgs = {}, agentName: string
   // A skipped environment check (knip absent, npm audit unavailable) is a
   // visibility notice, not evidence of slop: report it, but do not fail on it.
   const isAdvisory = (f: { rule?: string; severity?: string }) =>
-    String(f.severity || '').toLowerCase() === 'info' && /\/skipped$/.test(String(f.rule || ''));
+    String(f.severity || '').toLowerCase() === 'info' && /[-/]skipped$/.test(String(f.rule || ''));
   const advisoryFindings = allFindings.filter(isAdvisory);
   const blockingFindings = allFindings.filter((f) => !isAdvisory(f));
   const totalFindings = blockingFindings.length;
-  const isClean = totalFindings === 0 && (engineResult.score === 100 || engineResult.findings.length === 0);
+  const isClean = totalFindings === 0;
   const finalScore = isClean ? 100 : Math.max(0, 100 - (totalFindings * 15));
 
   const taskId = args.task_id || args.taskId || args.id;

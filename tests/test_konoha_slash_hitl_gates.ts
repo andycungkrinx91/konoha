@@ -312,9 +312,19 @@ async function runTests() {
     console.log('test_konoha_slash_hitl_gates: PASS');
   } finally {
     process.env = savedEnv;
-    fs.rmSync(home, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
-    fs.rmSync(workspace, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
-    fs.rmSync(dbDir, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
+    // Windows can hold the SQLite handle past process exit; a leftover temp dir
+    // is not a test failure, an assertion is.
+    const cleanupDir = (dir: string): void => {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 120, retryDelay: 500 });
+      } catch (err) {
+        if (process.platform !== 'win32') throw err;
+        console.log(`  skip cleanup ${path.basename(dir)}: ${(err as NodeJS.ErrnoException).code}`);
+      }
+    };
+    cleanupDir(home);
+    cleanupDir(workspace);
+    cleanupDir(dbDir);
   }
 }
 
