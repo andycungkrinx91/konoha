@@ -3,10 +3,6 @@
  *
  * Guards external requests (SearXNG instances, API calls, subagent tasks) with
  * fast-failing state transitions (CLOSED -> OPEN -> HALF_OPEN).
- *
- * The snake_case aliases (`allow_request`, `record_success`, `get_status`, ...)
- * are kept because Python-era callers and tests still use them; they are thin
- * forwards, not a second implementation.
  */
 
 export const CircuitState = {
@@ -53,10 +49,6 @@ export class CircuitBreaker {
     this.halfOpenMaxProbes = halfOpenMaxProbes;
   }
 
-  get failure_count(): number {
-    return this.failureCount;
-  }
-
   allowRequest(): boolean {
     const now = Date.now() / 1000;
     if (this.state === CircuitState.CLOSED) return true;
@@ -83,10 +75,6 @@ export class CircuitBreaker {
     return false;
   }
 
-  allow_request(): boolean {
-    return this.allowRequest();
-  }
-
   recordSuccess(): void {
     if (this.state === CircuitState.CLOSED) {
       this.failureCount = 0;
@@ -102,10 +90,6 @@ export class CircuitBreaker {
         this.lastStateChange = Date.now() / 1000;
       }
     }
-  }
-
-  record_success(): void {
-    this.recordSuccess();
   }
 
   recordFailure(): void {
@@ -124,10 +108,6 @@ export class CircuitBreaker {
       this.halfOpenInFlight = 0;
       this.lastStateChange = now;
     }
-  }
-
-  record_failure(): void {
-    this.recordFailure();
   }
 
   reset(): void {
@@ -150,10 +130,6 @@ export class CircuitBreaker {
       failure_threshold: this.failureThreshold
     };
   }
-
-  get_status(): CircuitStatus {
-    return this.getStatus();
-  }
 }
 
 export class CircuitBreakerRegistry {
@@ -168,10 +144,6 @@ export class CircuitBreakerRegistry {
     return breaker;
   }
 
-  get_or_create(name: string, failureThreshold = 3, recoveryTimeoutSec = 60): CircuitBreaker {
-    return this.getOrCreate(name, failureThreshold, recoveryTimeoutSec);
-  }
-
   getAllStatuses(): Record<string, CircuitStatus> {
     const result: Record<string, CircuitStatus> = {};
     for (const [name, breaker] of this.breakers.entries()) {
@@ -180,16 +152,8 @@ export class CircuitBreakerRegistry {
     return result;
   }
 
-  get_all_statuses(): Record<string, CircuitStatus> {
-    return this.getAllStatuses();
-  }
-
   resetAll(): void {
     for (const breaker of this.breakers.values()) breaker.reset();
-  }
-
-  reset_all(): void {
-    this.resetAll();
   }
 }
 
