@@ -11,11 +11,11 @@ tar -C /src \
     --exclude=./node_modules \
     --exclude=./apps/web/node_modules \
     --exclude=./apps/web/build \
-    -cf - . | tar -C /work -xf -
+    -cf - . | tar -C /work --no-same-owner -xf -
 if [ -d /src/.git ]; then
   ln -s /src/.git /work/.git
   mkdir -p "$HOME"
-  git config --global --add safe.directory /work
+  git config --system --add safe.directory /work
 fi
 cd /work
 

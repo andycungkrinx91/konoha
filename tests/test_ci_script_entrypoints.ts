@@ -32,8 +32,10 @@ for (const rel of ['scripts/windows-ci.ps1', 'docker/entrypoint.sh']) {
 
 const entrypointSrc = fs.readFileSync(path.join(ROOT, 'docker/entrypoint.sh'), 'utf8');
 assert.ok(
-  entrypointSrc.includes('ln -s /src/.git /work/.git') && entrypointSrc.includes('safe.directory /work'),
-  'docker/entrypoint.sh must symlink read-only /src/.git into /work and mark /work as a safe.directory'
+  entrypointSrc.includes('--no-same-owner')
+    && entrypointSrc.includes('ln -s /src/.git /work/.git')
+    && entrypointSrc.includes('git config --system --add safe.directory /work'),
+  'docker/entrypoint.sh must extract with --no-same-owner, symlink /src/.git into /work, and mark /work as system safe.directory'
 );
 
 console.log('[PASS] test_ci_script_entrypoints');
