@@ -297,6 +297,7 @@ function formatGraphOutput(graphRes: any): any { // graphRes: dynamic LangGraph 
   };
 }
 
+// Dynamic LangGraph invoke output; shape varies by terminal workflow node.
 async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}): Promise<any> {
   const graph = getWorkflowGraph(options);
   const taskDir = options.taskDir || input.taskDir || '';
@@ -318,8 +319,9 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
 
   const turnIndex = await resolveTurnIndex(graph, config, threadId);
 
-  // eslint-disable-next-line no-unused-vars
   const { resumeNode: _stripResume, sliceExecutor: _stripExecutor, ...restInput } = input || {};
+  void _stripResume;
+  void _stripExecutor;
 
   const invokeInput = {
     ...restInput,

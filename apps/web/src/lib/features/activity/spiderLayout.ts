@@ -128,18 +128,52 @@ export function resolveNodeFilterState(node: Record<string, any> | null | undefi
   return 'paused';
 }
 
-export function computeGraphPositions(snap: any) {
+export interface RawGraphNode {
+  id: string;
+  key?: string;
+  label?: string;
+  type?: string;
+  active?: boolean;
+  working?: boolean;
+  weapon?: { type?: string };
+  [key: string]: unknown;
+}
+
+export interface RawGraphEdge {
+  source?: string;
+  target?: string;
+  [key: string]: unknown;
+}
+
+export interface PositionedGraphNode extends RawGraphNode {
+  x: number;
+  y: number;
+}
+
+export interface GraphSnapshotLike {
+  graph?: {
+    nodes?: RawGraphNode[];
+    edges?: RawGraphEdge[];
+  };
+  summary?: {
+    spider_leg_count?: number;
+    [key: string]: unknown;
+  };
+  [key: string]: unknown;
+}
+
+export function computeGraphPositions(snap: GraphSnapshotLike | null | undefined) {
   if (!snap?.graph?.nodes || !Array.isArray(snap.graph.nodes)) {
-    return { nodes: [], edges: [], nodeById: new Map<string, any>() };
+    return { nodes: [] as PositionedGraphNode[], edges: [] as Array<Record<string, unknown>>, nodeById: new Map<string, PositionedGraphNode>() };
   }
-  const rawNodes: any[] = snap.graph.nodes;
-  const rawEdges: any[] = Array.isArray(snap.graph.edges) ? snap.graph.edges : [];
+  const rawNodes: RawGraphNode[] = snap.graph.nodes;
+  const rawEdges: RawGraphEdge[] = Array.isArray(snap.graph.edges) ? snap.graph.edges : [];
   const agentNodes = rawNodes.filter((n) => n && n.type === 'agent' && n.id !== 'agent:sannin');
   const clientNodes = rawNodes.filter((n) => n && n.type === 'client');
   const toolNodes = rawNodes.filter((n) => n && n.type === 'tool');
 
-  const positioned: any[] = [];
-  const nodeById = new Map<string, any>();
+  const positioned: PositionedGraphNode[] = [];
+  const nodeById = new Map<string, PositionedGraphNode>();
 
   const hubRaw = rawNodes.find((n) => n?.id === 'agent:sannin') || {
     id: 'agent:sannin',
@@ -235,7 +269,7 @@ export function computeGraphPositions(snap: any) {
 
   const positionedEdges = rawEdges
     .map((edge) => {
-      if (!edge) return null;
+      if (!edge || !edge.source || !edge.target) return null;
       const src = nodeById.get(edge.source);
       const tgt = nodeById.get(edge.target);
       if (!src || !tgt) return null;
@@ -268,8 +302,8 @@ export function computeVillageChakras({
   targetNodeId,
   reducedMotion
 }: {
-  graphLayout: { nodes: any[]; edges: any[] };
-  snapshot: any;
+  graphLayout: { nodes: PositionedGraphNode[]; edges: ReadonlyArray<unknown> };
+  snapshot: GraphSnapshotLike | null | undefined;
   sx: number;
   sy: number;
   phase: number;
@@ -307,7 +341,7 @@ export function computeVillageChakras({
   });
 }
 
-export function nodeTone(node: any): string {
+export function nodeTone(node: PositionedGraphNode | Record<string, unknown> | null | undefined): string {
   if (!node) return 'var(--color-primary)';
   if (node.type === 'agent') return isNodeWorking(node) ? 'var(--theme-grad-1)' : 'var(--color-primary)';
   if (node.type === 'client') return node.active ? 'var(--theme-success)' : 'var(--theme-grad-2)';

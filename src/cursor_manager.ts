@@ -65,6 +65,7 @@ interface AgentLike {
   [key: string]: unknown;
 }
 
+// Dynamic JSON Cursor configuration dictionary whose shape varies across IDE versions.
 interface AnyRec {
   [key: string]: any;
 }

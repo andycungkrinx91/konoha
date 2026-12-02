@@ -60,15 +60,16 @@ export function getErrorMessage(err: unknown, fallback = 'Unknown error'): strin
 
 export class ApiError extends Error {
   status: number;
-  data: any;
+  data: Record<string, unknown> | null;
   errorId: string;
 
-  constructor(message: string, status: number, data: any = null, errorId?: string) {
+  constructor(message: string, status: number, data: unknown = null, errorId?: string) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
-    this.data = data;
-    this.errorId = errorId || data?.error_id || 'err_' + Date.now().toString(36);
+    this.data = data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+    const dataErrorId = this.data && typeof this.data.error_id === 'string' ? this.data.error_id : undefined;
+    this.errorId = errorId || dataErrorId || 'err_' + Date.now().toString(36);
   }
 }
 

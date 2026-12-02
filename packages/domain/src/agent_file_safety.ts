@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { loadKernel } from './workspace_bridge.js';
 
-const { normalizeAgentName, ensureDir, fileExists } = loadKernel();
+const { normalizeAgentName, ensureDir, fileExists, swallow } = loadKernel();
 
 export const AGENT_OWNERSHIP_MARKER = 'generated_by: konoha';
 export const TOML_OWNERSHIP_MARKER = '# generated_by: konoha';
@@ -241,6 +241,6 @@ export function restoreNonKonohaRuleFiles(snapshots: RuleSnapshot[] | null | und
     try {
       const current = fileExists(snap.path) ? fs.readFileSync(snap.path, 'utf8') : null;
       if (current !== snap.content) fs.writeFileSync(snap.path, snap.content, 'utf8');
-    } catch { /* best effort */ }
+    } catch (err) { swallow(err, 'agent_file_safety.restore_snapshot'); }
   }
 }

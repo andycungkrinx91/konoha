@@ -4,12 +4,12 @@
 // (no meta tag injection) so it stays out of page source, caches, and DOM dumps.
 // The SPA obtains it for mutating requests via GET /api/v1/csrf (same-origin).
 
-export async function handle({
+export async function handle<E extends { url: URL }>({
   event,
   resolve
 }: {
-  event: { url: URL };
-  resolve: (event: any) => Promise<Response>;
+  event: E;
+  resolve: (event: E) => Promise<Response>;
 }): Promise<Response> {
   const response = await resolve(event);
   const contentType = response.headers.get('content-type') || '';

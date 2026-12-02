@@ -416,7 +416,7 @@ function saveAgents(agents: AgentRecord[]): void {
   try {
     const dbAgents = require('@konoha/kernel') as DbAgentsMod;
     dbAgents.bulkImportAgents(agents);
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { platformUtils.swallow(err, 'agent_storage.bulk_import_agents'); }
 
   __cachedAgents = null;
   __cachedAgentsTs = null;

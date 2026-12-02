@@ -12,6 +12,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { swallow } from '@konoha/kernel';
 import {
   SUPPORTED_LANGUAGES,
   isLanguageExcluded,
@@ -261,7 +262,7 @@ class LspManager {
     if (!(ttl > 0)) return;
     entry.idleTimer = setTimeout(() => {
       this.pool.delete(entry.key);
-      entry.client.close().catch(() => {});
+      entry.client.close().catch((err) => swallow(err, 'lsp_manager.idle_evict'));
     }, ttl);
     if (typeof entry.idleTimer.unref === 'function') entry.idleTimer.unref();
   }
@@ -276,7 +277,7 @@ class LspManager {
       this.pool.delete(oldestKey);
       if (victim) {
         if (victim.idleTimer) clearTimeout(victim.idleTimer);
-        closing.push(victim.client.close().catch(() => {}));
+        closing.push(victim.client.close().catch((err) => swallow(err, 'lsp_manager.lru_evict')));
       }
     }
     if (closing.length > 0) await Promise.all(closing);
@@ -303,7 +304,7 @@ class LspManager {
       if (deadExisting && !deadExisting.client.isAlive()) {
         if (deadExisting.idleTimer) clearTimeout(deadExisting.idleTimer);
         this.pool.delete(key);
-        await deadExisting.client.close().catch(() => {});
+        await deadExisting.client.close().catch((err) => swallow(err, 'lsp_manager.dead_client_close'));
       }
       await this._evictIfFull(key);
 
@@ -316,7 +317,7 @@ class LspManager {
       try {
         await client.start();
       } catch (err) {
-        await client.close().catch(() => {});
+        await client.close().catch((closeErr) => swallow(closeErr, 'lsp_manager.start_failure_close'));
         const msg = err instanceof Error ? err.message : String(err);
         return { available: false, reason: msg };
       }
@@ -621,7 +622,7 @@ class LspManager {
     const closing: Array<Promise<void>> = [];
     for (const entry of this.pool.values()) {
       if (entry.idleTimer) clearTimeout(entry.idleTimer);
-      closing.push(entry.client.close().catch(() => {}));
+      closing.push(entry.client.close().catch((err) => swallow(err, 'lsp_manager.shutdown_all')));
     }
     this.pool.clear();
     await Promise.all(closing);

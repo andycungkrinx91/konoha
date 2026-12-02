@@ -230,14 +230,14 @@ function _purgeLegacyDbArtifacts(conn: DbSchemaConnection): void {
          OR content LIKE '%prompt.md%'
          OR content LIKE '%report.md%';
     `);
-  } catch (_) { /* best-effort legacy memory purge */ }
+  } catch (err) { swallow(err, 'db_schema.purge_legacy_memories'); }
   try {
     conn.exec(`
       UPDATE agents
       SET instructions = REPLACE(REPLACE(instructions, 'delegate.md', 'structured MCP arguments'), 'prompt.md', 'structured MCP arguments')
       WHERE instructions LIKE '%delegate.md%' OR instructions LIKE '%prompt.md%';
     `);
-  } catch (_) { /* best-effort agent instruction cleanup */ }
+  } catch (err) { swallow(err, 'db_schema.rewrite_agent_instructions'); }
 }
 
 function _backfillActiveSessionsProjectHash(conn: DbSchemaConnection): void {
@@ -252,7 +252,7 @@ function _backfillActiveSessionsProjectHash(conn: DbSchemaConnection): void {
       const ph = personaMemory.computeProjectHash(String(r.workspace_root));
       if (ph) updateStmt.run(ph, r.rowid);
     }
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db_schema.backfill_active_sessions_project_hash'); }
 }
 
 /**
@@ -496,11 +496,11 @@ function _applyCoreColumnAndIndexMigrations(conn: DbSchemaConnection, ftsSupport
 
   try {
     conn.prepare("INSERT OR IGNORE INTO telegram_config (id, enabled, mode, transport, updated_at) VALUES (1, 0, 'one_way', 'polling', ?)").run(new Date().toISOString());
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { swallow(err, 'db_schema.seed_telegram_config'); }
 
   _tryExecSql(conn, 'DROP TABLE IF EXISTS tunnel_config; DROP TABLE IF EXISTS persona_memories_migrated; DROP TABLE IF EXISTS active_sessions_migrated;');
-  try { conn.prepare('DELETE FROM skill_chunks WHERE embedding IS NOT NULL AND length(embedding) != 1536').run(); } catch (_) { /* intentional best-effort fallback */ }
-  try { conn.prepare("DELETE FROM agents WHERE name LIKE 'mcp_%'").run(); } catch (_) { /* intentional best-effort fallback */ }
+  try { conn.prepare('DELETE FROM skill_chunks WHERE embedding IS NOT NULL AND length(embedding) != 1536').run(); } catch (err) { swallow(err, 'db_schema.prune_invalid_embeddings'); }
+  try { conn.prepare("DELETE FROM agents WHERE name LIKE 'mcp_%'").run(); } catch (err) { swallow(err, 'db_schema.prune_legacy_mcp_agents'); }
 
   if (ftsSupported) {
     _tryExecSql(conn, "INSERT INTO skills_fts(skills_fts) VALUES('rebuild')");

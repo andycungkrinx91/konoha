@@ -36,6 +36,7 @@ const ANTIGRAVITY_AGENT_DIRS = Object.freeze([
   path.join(HOME, '.gemini', 'antigravity-ide', 'agents')
 ]);
 
+// Dynamic JSON client configuration dictionary whose shape varies across IDE versions.
 interface AnyRec { [key: string]: any }
 
 function detectAntigravityIde(options: AnyRec = {}): AnyRec {

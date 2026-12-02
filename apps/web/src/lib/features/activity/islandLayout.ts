@@ -257,7 +257,32 @@ export function resolveAgentOperationalState(node: Record<string, any> | null | 
   return 'standby';
 }
 
-export function deriveOperationsSummary(snapshot: any, agentNodes: readonly any[] = []): VillageOperationsSummary {
+interface SnapshotNodeLike {
+  id?: string;
+  key?: string;
+  type?: string;
+  island?: string;
+  squad?: string;
+  last_tool?: string;
+  tool?: string;
+  [key: string]: unknown;
+}
+
+interface SnapshotLike {
+  operations?: Record<string, unknown>;
+  summary?: Record<string, unknown>;
+  handoffs?: Array<Record<string, unknown>>;
+  graph?: {
+    nodes?: SnapshotNodeLike[];
+    edges?: Array<Record<string, unknown>>;
+  };
+  [key: string]: unknown;
+}
+
+export function deriveOperationsSummary(
+  snapshot: SnapshotLike | null | undefined,
+  agentNodes: readonly SnapshotNodeLike[] = []
+): VillageOperationsSummary {
   const ops = snapshot?.operations;
   if (ops && typeof ops === 'object' && Number.isFinite(Number(ops.total_agents))) {
     const working = Math.max(0, Number(ops.working || 0));
@@ -276,7 +301,7 @@ export function deriveOperationsSummary(snapshot: any, agentNodes: readonly any[
   const agents = agentNodes.length > 0
     ? agentNodes.filter((n) => n && n.type === 'agent')
     : Array.isArray(snapshot?.graph?.nodes)
-      ? snapshot.graph.nodes.filter((n: any) => n && n.type === 'agent')
+      ? snapshot.graph.nodes.filter((n) => n && n.type === 'agent')
       : [];
 
   let working = 0;
@@ -304,7 +329,10 @@ export function deriveOperationsSummary(snapshot: any, agentNodes: readonly any[
   };
 }
 
-export function deriveActiveHandoffs(snapshot: any, agentNodes: readonly any[] = []): IslandHandoffActivity[] {
+export function deriveActiveHandoffs(
+  snapshot: SnapshotLike | null | undefined,
+  agentNodes: readonly SnapshotNodeLike[] = []
+): IslandHandoffActivity[] {
   const byRoute = new Map<string, IslandHandoffActivity>();
   for (const route of SPLINE_ROUTES) {
     byRoute.set(route.id, {
@@ -333,8 +361,8 @@ export function deriveActiveHandoffs(snapshot: any, agentNodes: readonly any[] =
   if (Array.isArray(snapshot?.handoffs)) {
     for (const h of snapshot.handoffs) {
       if (!h || h.active === false) continue;
-      const fromIsland = resolveIslandForAgent(h.from_agent || h.source, h.from_island);
-      const toIsland = resolveIslandForAgent(h.to_agent || h.target, h.to_island);
+      const fromIsland = resolveIslandForAgent(h.from_agent || h.source, h.from_island as string | undefined);
+      const toIsland = resolveIslandForAgent(h.to_agent || h.target, h.to_island as string | undefined);
       markRoute(fromIsland, toIsland, String(h.tool || ''), 2);
     }
   }
@@ -353,7 +381,7 @@ export function deriveActiveHandoffs(snapshot: any, agentNodes: readonly any[] =
   const agents = agentNodes.length > 0
     ? agentNodes
     : Array.isArray(snapshot?.graph?.nodes)
-      ? snapshot.graph.nodes.filter((n: any) => n && n.type === 'agent')
+      ? snapshot.graph.nodes.filter((n) => n && n.type === 'agent')
       : [];
   for (const agent of agents) {
     if (!agent || !isNodeWorking(agent)) continue;

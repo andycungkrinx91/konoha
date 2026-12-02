@@ -95,7 +95,7 @@ const decision = {
 process.stdout.write(JSON.stringify(decision) + "\\n");
 `;
     fs.writeFileSync(blockerJs, payload, { mode: 0o755 });
-  } catch (_) { /* intentional best-effort fallback */ }
+  } catch (err) { platformUtils.swallow(err, 'claude_code_hooks.write_blocker'); }
 }
 
 function _matchBlockerHook(hook: HookGroup, blockerRegex: string): HookEntry | null {

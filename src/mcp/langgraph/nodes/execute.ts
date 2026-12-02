@@ -81,7 +81,7 @@ function recordCompletedDispatch(status: ExecuteStatus, dispatchId: string | nul
   }
 }
 
-function _branchFailed(branchResult: any): boolean { // branchResult: per-branch dispatch payload from the runner
+function _branchFailed(branchResult: Record<string, unknown> | null | undefined): boolean {
   if (!branchResult) return false;
   if (branchResult.spawn_state) return branchResult.spawn_state === 'failed';
   return branchResult.status === 'failed'
@@ -90,7 +90,7 @@ function _branchFailed(branchResult: any): boolean { // branchResult: per-branch
     || Boolean(branchResult.error_code);
 }
 
-async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, status: ExecuteStatus, state: ExecuteState, sliceExecutor: SliceExecutorFn | null | undefined): Promise<{ task: ExecuteTask; branchResult: any; telemetry: Record<string, unknown> }> {
+async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, status: ExecuteStatus, state: ExecuteState, sliceExecutor: SliceExecutorFn | null | undefined): Promise<{ task: ExecuteTask; branchResult: Record<string, unknown> | null; telemetry: Record<string, unknown> }> {
   const startedAt = Date.now();
   await new Promise((resolve) => setTimeout(resolve, 2));
   let branchResult = null;

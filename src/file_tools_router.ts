@@ -348,7 +348,7 @@ function sanitizeValidationArgsForSchema(
   }
 }
 
-function prepareToolCall(name: string, rawArgs: unknown): { args: any; error: string | null } {
+function prepareToolCall(name: string, rawArgs: unknown): { args: AnyRec; error: string | null } {
   const args = normalizeToolArguments(name, (rawArgs || {}) as AnyRec) as AnyRec;
   const geninCheck = checkGeninToolAccess(name, args);
   if (!geninCheck.allowed) {
@@ -362,7 +362,7 @@ function prepareToolCall(name: string, rawArgs: unknown): { args: any; error: st
   } catch (err) {
     return { args, error: (err as Error).message || String(err) };
   }
-  const boundedArgs = applyGeninCodeIndexBounds(name, args, geninCheck.agent);
+  const boundedArgs = applyGeninCodeIndexBounds(name, args, geninCheck.agent) as AnyRec;
   return { args: boundedArgs, error: null };
 }
 

@@ -144,7 +144,15 @@ export function createInvertedHullOutlineMaterial(colorHex = 0x0b1120, thickness
   });
 }
 
-function buildToonFromSource(sourceMat: any, gradientMap: THREE.DataTexture, wireframe: boolean): THREE.MeshToonMaterial {
+interface SourceMaterialLike {
+  color?: THREE.Color;
+  map?: THREE.Texture | null;
+  transparent?: boolean;
+  opacity?: number;
+  wireframe?: boolean;
+}
+
+function buildToonFromSource(sourceMat: SourceMaterialLike | null | undefined, gradientMap: THREE.DataTexture, wireframe: boolean): THREE.MeshToonMaterial {
   const color = sourceMat?.color ? sourceMat.color.clone() : new THREE.Color(0x94a3b8);
   const toon = new THREE.MeshToonMaterial({
     color,
@@ -158,12 +166,12 @@ function buildToonFromSource(sourceMat: any, gradientMap: THREE.DataTexture, wir
   return toon;
 }
 
-function setWireframeOnMaterial(mat: any, wireframe: boolean) {
+function setWireframeOnMaterial(mat: THREE.Material | THREE.Material[] | null | undefined, wireframe: boolean) {
   if (!mat) return;
   if (Array.isArray(mat)) {
-    mat.forEach((m) => { if (m && 'wireframe' in m) m.wireframe = wireframe; });
+    mat.forEach((m) => { if (m && 'wireframe' in m) (m as SourceMaterialLike).wireframe = wireframe; });
   } else if ('wireframe' in mat) {
-    mat.wireframe = wireframe;
+    (mat as SourceMaterialLike).wireframe = wireframe;
   }
 }
 
@@ -179,9 +187,10 @@ export function applyAnimeShadingMode(
 ): void {
   if (!root) return;
   const meshes: THREE.Mesh[] = [];
-  root.traverse((child: any) => {
-    if (child.isMesh && !child.userData?.__animeOutline) {
-      meshes.push(child);
+  root.traverse((child: THREE.Object3D) => {
+    const maybeMesh = child as THREE.Mesh;
+    if (maybeMesh.isMesh && !child.userData?.__animeOutline) {
+      meshes.push(maybeMesh);
     }
   });
 
@@ -192,9 +201,9 @@ export function applyAnimeShadingMode(
 
     if (options.celShading) {
       if (!mesh.userData.__toonMaterial) {
-        const orig = mesh.userData.__origMaterial;
+        const orig = mesh.userData.__origMaterial as SourceMaterialLike | SourceMaterialLike[];
         mesh.userData.__toonMaterial = Array.isArray(orig)
-          ? orig.map((m: any) => buildToonFromSource(m, options.gradientMap, options.wireframe))
+          ? orig.map((m) => buildToonFromSource(m, options.gradientMap, options.wireframe))
           : buildToonFromSource(orig, options.gradientMap, options.wireframe);
       }
       mesh.material = mesh.userData.__toonMaterial;

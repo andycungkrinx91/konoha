@@ -164,7 +164,7 @@ function normalizeAgentName(name?: string): string {
 }
 
 function stripControlChars(value: unknown): string {
-  // eslint-disable-next-line no-control-regex
+  // eslint-disable-next-line no-control-regex -- intentionally strips C0/DEL control bytes from untrusted steering text
   return String(value ?? '').replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, ' ').trim();
 }
 

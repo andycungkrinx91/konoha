@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { loadBinLib } from './config_access.js';
+import { swallow } from './swallowed_error.js';
 
 export interface ParsedNodeVersion {
   major: number;
@@ -231,7 +232,7 @@ export function resolveCompatibleNodeEnv(
 export function writeNodeExecPathRecord(): void {
   try {
     fs.writeFileSync(FILE_TOOLS_NODE_PATH_FILE, `${resolveCompatibleNode()}\n`);
-  } catch { /* best-effort persistence */ }
+  } catch (err) { swallow(err, 'runtime_resolver.write_node_exec_path'); }
 }
 
 export function writePythonCmdRecord(pythonCmd?: string | string[] | null): void {
@@ -241,5 +242,5 @@ export function writePythonCmdRecord(pythonCmd?: string | string[] | null): void
       FILE_TOOLS_PYTHON_CMD_FILE,
       `${Array.isArray(cmd) ? JSON.stringify(cmd) : cmd}\n`
     );
-  } catch { /* best-effort persistence */ }
+  } catch (err) { swallow(err, 'runtime_resolver.write_python_cmd'); }
 }

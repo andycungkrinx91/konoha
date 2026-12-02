@@ -26,24 +26,47 @@ export interface SseActivityEvent {
   timestamp?: string;
   seq?: number;
   full_state?: boolean;
-  operations?: Record<string, any>;
+  operations?: Record<string, unknown>;
   server?: SseServerMetricsEvent;
-  handoffs?: Array<Record<string, any>>;
-  graph?: { nodes?: any[]; edges?: any[] };
-  summary?: Record<string, any>;
+  handoffs?: Array<Record<string, unknown>>;
+  graph?: { nodes?: Array<Record<string, unknown>>; edges?: Array<Record<string, unknown>> };
+  summary?: Record<string, unknown>;
+}
+
+export interface LiveActivityNodeLike {
+  id?: string;
+  key?: string;
+  type?: string;
+  active?: boolean;
+  working?: boolean;
+  status?: string;
+  execution_status?: string;
+  last_active_at?: string;
+  live_source?: string;
+  in_flight?: number;
+}
+
+export interface LiveActivitySnapshot {
+  ok?: boolean;
+  timestamp?: string;
+  operations?: Record<string, unknown>;
+  server?: SseServerMetricsEvent | Record<string, unknown>;
+  handoffs?: ReadonlyArray<unknown>;
+  graph?: { nodes?: ReadonlyArray<LiveActivityNodeLike>; edges?: ReadonlyArray<unknown> };
+  summary?: Record<string, unknown>;
 }
 
 export interface ActivityEventSourceLike {
   readyState: number;
-  onopen: ((ev?: any) => void) | null;
-  onerror: ((ev?: any) => void) | null;
-  addEventListener: (type: string, listener: (ev: any) => void) => void;
-  close: () => void;
+  onopen: (() => void) | null;
+  onerror: (() => void) | null;
+  addEventListener(type: string, listener: (ev: unknown) => void): void;
+  close(): void;
 }
 
-export interface ActivityRealtimeOptions {
-  fetchSnapshot: () => Promise<any>;
-  onSnapshot: (snapshot: any) => void;
+export interface ActivityRealtimeOptions<TSnap = LiveActivitySnapshot> {
+  fetchSnapshot: () => Promise<TSnap | null>;
+  onSnapshot: (snapshot: TSnap) => void;
   onSseHint?: (event: SseActivityEvent) => void;
   onServerMetrics?: (metrics: SseServerMetricsEvent) => void;
   onStreamStatus?: (status: ActivityStreamStatus, errorMessage: string) => void;
@@ -81,7 +104,10 @@ export function parseSseActivityPayload(raw: unknown): SseActivityEvent | null {
   }
 }
 
-export function applyServerMetricsUpdate(snapshot: any, metrics: SseServerMetricsEvent | null): any {
+export function applyServerMetricsUpdate<T extends LiveActivitySnapshot | null | undefined>(
+  snapshot: T,
+  metrics: SseServerMetricsEvent | null
+): T {
   if (!snapshot || !metrics || typeof metrics !== 'object') return snapshot;
   const serverPayload = metrics.server && typeof metrics.server === 'object' ? metrics.server : metrics;
   const prevServer = snapshot.server && typeof snapshot.server === 'object' ? snapshot.server : {};
@@ -102,7 +128,10 @@ export function applyServerMetricsUpdate(snapshot: any, metrics: SseServerMetric
  * onto the current snapshot before the follow-up `/api/v1/activity/live` fetch resolves.
  * Preserves existing node metadata and merges rich SSE operations/server/handoffs fields when present.
  */
-export function applySseActivityHint(snapshot: any, payload: SseActivityEvent | null): any {
+export function applySseActivityHint<T extends LiveActivitySnapshot | null | undefined>(
+  snapshot: T,
+  payload: SseActivityEvent | null
+): T {
   if (!snapshot?.graph?.nodes || !Array.isArray(snapshot.graph.nodes)) return snapshot;
   if (!payload || typeof payload !== 'object') return snapshot;
 
@@ -117,7 +146,7 @@ export function applySseActivityHint(snapshot: any, payload: SseActivityEvent | 
 
   let changed = hasRichFields;
   const nextNodes = hasLiveAgents
-    ? snapshot.graph.nodes.map((node: any) => {
+    ? snapshot.graph.nodes.map((node) => {
         if (!node || node.type !== 'agent') return node;
         const key = normalizeAgentKey(node.key || node.id);
         if (!key) return node;
@@ -155,8 +184,8 @@ export function applySseActivityHint(snapshot: any, payload: SseActivityEvent | 
 
   if (!changed) return snapshot;
 
-  const activeAgents = nextNodes.filter((n: any) => n?.type === 'agent' && (n.working === true || n.active === true));
-  const activeAgentKeys = activeAgents.map((n: any) => normalizeAgentKey(n.key || n.id)).filter(Boolean);
+  const activeAgents = nextNodes.filter((n) => n?.type === 'agent' && (n.working === true || n.active === true));
+  const activeAgentKeys = activeAgents.map((n) => normalizeAgentKey(n.key || n.id)).filter(Boolean);
   const prevSummary = snapshot.summary || {};
 
   return {
@@ -180,8 +209,8 @@ export function applySseActivityHint(snapshot: any, payload: SseActivityEvent | 
   };
 }
 
-function createCoalescedSnapshotRunner(
-  options: Pick<ActivityRealtimeOptions, 'fetchSnapshot' | 'onSnapshot'>,
+function createCoalescedSnapshotRunner<TSnap extends LiveActivitySnapshot>(
+  options: Pick<ActivityRealtimeOptions<TSnap>, 'fetchSnapshot' | 'onSnapshot'>,
   isDestroyed: () => boolean,
   onError: (message: string) => void
 ): (reason?: string) => Promise<void> {
@@ -235,14 +264,14 @@ function attachActivityStreamHandlers(
   es.onopen = () => {
     if (isCurrent()) callbacks.onConnected();
   };
-  es.addEventListener('connected', (ev: any) => {
-    if (isCurrent()) callbacks.onConnected(ev?.data);
+  es.addEventListener('connected', (ev) => {
+    if (isCurrent()) callbacks.onConnected((ev as { data?: unknown })?.data);
   });
-  es.addEventListener('agent_activity_updated', (ev: any) => {
-    if (isCurrent()) callbacks.onActivityEvent(ev?.data);
+  es.addEventListener('agent_activity_updated', (ev) => {
+    if (isCurrent()) callbacks.onActivityEvent((ev as { data?: unknown })?.data);
   });
-  es.addEventListener('server_metrics_updated', (ev: any) => {
-    if (isCurrent()) callbacks.onServerMetricsEvent(ev?.data);
+  es.addEventListener('server_metrics_updated', (ev) => {
+    if (isCurrent()) callbacks.onServerMetricsEvent((ev as { data?: unknown })?.data);
   });
   es.addEventListener('sdlc_updated', () => {
     if (isCurrent()) callbacks.onRefresh('sse_sdlc');
@@ -276,7 +305,33 @@ function bindWindowLifecycleListeners(
   };
 }
 
-export function createActivityRealtimeController(options: ActivityRealtimeOptions): ActivityRealtimeController {
+function wrapBrowserEventSource(raw: EventSource): ActivityEventSourceLike {
+  return {
+    get readyState() {
+      return raw.readyState;
+    },
+    get onopen() {
+      return raw.onopen ? () => raw.onopen?.call(raw, new Event('open')) : null;
+    },
+    set onopen(handler: (() => void) | null) {
+      raw.onopen = handler ? () => handler() : null;
+    },
+    get onerror() {
+      return raw.onerror ? () => raw.onerror?.call(raw, new Event('error')) : null;
+    },
+    set onerror(handler: (() => void) | null) {
+      raw.onerror = handler ? () => handler() : null;
+    },
+    addEventListener(type: string, listener: (ev: unknown) => void) {
+      raw.addEventListener(type, (ev: Event) => listener(ev));
+    },
+    close() {
+      raw.close();
+    }
+  };
+}
+
+export function createActivityRealtimeController<TSnap extends LiveActivitySnapshot = LiveActivitySnapshot>(options: ActivityRealtimeOptions<TSnap>): ActivityRealtimeController {
   const eventsUrl = options.eventsUrl || '/api/v1/events';
   const pollMs = Math.max(500, options.pollMs ?? 4500);
   const maxReconnectDelayMs = Math.max(1000, options.maxReconnectDelayMs ?? 10000);
@@ -329,7 +384,7 @@ export function createActivityRealtimeController(options: ActivityRealtimeOption
     try {
       es = options.createEventSource
         ? options.createEventSource(eventsUrl)
-        : (typeof EventSource !== 'undefined' ? new EventSource(eventsUrl, { withCredentials: true }) : null);
+        : (typeof EventSource !== 'undefined' ? wrapBrowserEventSource(new EventSource(eventsUrl, { withCredentials: true })) : null);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       scheduleReconnect(`Live activity stream failed to connect: ${msg}`);
@@ -358,7 +413,8 @@ export function createActivityRealtimeController(options: ActivityRealtimeOption
         if (parsed?.server && options.onServerMetrics) options.onServerMetrics(parsed.server);
         if (parsed && options.onSseHint) options.onSseHint(parsed);
         if (parsed?.full_state === true && Array.isArray(parsed.graph?.nodes)) {
-          options.onSnapshot({ ok: true, ...parsed });
+          const fullSnap: LiveActivitySnapshot = { ok: true, ...parsed };
+          options.onSnapshot(fullSnap as TSnap);
           return;
         }
         void refresh('sse_activity');

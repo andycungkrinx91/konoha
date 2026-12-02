@@ -52,9 +52,10 @@ function readBrowserMemoryMb(): number | null {
   return Number((bytes / (1024 * 1024)).toFixed(1));
 }
 
-export function extractServerMetrics(raw: any): ServerPerfMetrics | null {
+export function extractServerMetrics(raw: unknown): ServerPerfMetrics | null {
   if (!raw || typeof raw !== 'object') return null;
-  const src = raw.server && typeof raw.server === 'object' ? raw.server : raw;
+  const rawObj = raw as Record<string, unknown>;
+  const src = (rawObj.server && typeof rawObj.server === 'object' ? rawObj.server : rawObj) as Record<string, unknown>;
   const cpuPct = toFiniteNumber(src.cpu_pct ?? src.cpuPct);
   const delayMs = toFiniteNumber(src.delay_ms ?? src.delayMs ?? src.event_loop_delay_ms);
   const rssMb = toFiniteNumber(src.rss_mb ?? src.rssMb ?? src.memory_mb);
@@ -63,13 +64,14 @@ export function extractServerMetrics(raw: any): ServerPerfMetrics | null {
   if (cpuPct === null && delayMs === null && rssMb === null && heapMb === null && activeConnections === null) {
     return null;
   }
+  const rawTs = src.timestamp ?? rawObj.timestamp;
   return {
     cpuPct,
     delayMs,
     rssMb,
     heapMb,
     activeConnections,
-    updatedAt: typeof (src.timestamp ?? raw.timestamp) === 'string' ? String(src.timestamp ?? raw.timestamp) : null
+    updatedAt: typeof rawTs === 'string' ? rawTs : null
   };
 }
 
@@ -135,7 +137,7 @@ export function createActivityTelemetryStore() {
     };
   }
 
-  function ingestServerMetrics(raw: any) {
+  function ingestServerMetrics(raw: unknown) {
     const parsed = extractServerMetrics(raw);
     if (!parsed) return;
     serverMetrics = {

@@ -634,7 +634,7 @@ export function optimizeReport(keyword: string | null = null, agentName: string 
       LIMIT 20
     `).all()).map(_toRetrievalRow);
 
-    const visibleRows = rows.filter((r: any) => isSkillRowVisible(r));
+    const visibleRows = rows.filter((r) => isSkillRowVisible(r));
     const reports: Record<string, unknown>[] = [];
 
     for (const row of visibleRows) {

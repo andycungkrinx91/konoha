@@ -54,7 +54,7 @@ const DEDUPE_WINDOW_MS = 1500;
 class ToastManager {
   private _toasts = $state<ToastItem[]>([]);
   private _queue = $state<ToastItem[]>([]);
-  private _timers = new Map<string, { intervalId?: any; lastTick?: number }>();
+  private _timers = new Map<string, { intervalId?: ReturnType<typeof setInterval>; lastTick?: number }>();
   private _recentHashes = new Map<string, number>();
   private _nextId = 1;
 

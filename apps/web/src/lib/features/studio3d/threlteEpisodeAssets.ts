@@ -136,10 +136,15 @@ const PBR_TEXTURE_SLOTS = [
   'alphaMap'
 ] as const;
 
-function disposeMaterialResource(mat: any, sharedResources: Set<unknown>): void {
+interface DisposableResource {
+  dispose?: () => void;
+  [key: string]: unknown;
+}
+
+function disposeMaterialResource(mat: DisposableResource | null | undefined, sharedResources: Set<unknown>): void {
   if (!mat || sharedResources.has(mat)) return;
   for (const slot of PBR_TEXTURE_SLOTS) {
-    const tex = mat[slot];
+    const tex = mat[slot] as DisposableResource | null | undefined;
     if (tex && !sharedResources.has(tex) && typeof tex.dispose === 'function') {
       tex.dispose();
     }
@@ -158,21 +163,22 @@ export function disposeObjectTree(
   sharedResources: Set<unknown> = new Set()
 ): void {
   if (!root) return;
-  root.traverse((obj: any) => {
-    if (obj.geometry && !sharedResources.has(obj.geometry) && typeof obj.geometry.dispose === 'function') {
-      obj.geometry.dispose();
+  root.traverse((obj: THREE.Object3D) => {
+    const meshObj = obj as THREE.Object3D & { geometry?: DisposableResource; material?: unknown };
+    if (meshObj.geometry && !sharedResources.has(meshObj.geometry) && typeof meshObj.geometry.dispose === 'function') {
+      meshObj.geometry.dispose();
     }
-    const mats: any[] = [];
-    const collect = (m: any) => {
+    const mats: DisposableResource[] = [];
+    const collect = (m: unknown) => {
       if (!m) return;
-      if (Array.isArray(m)) mats.push(...m);
-      else mats.push(m);
+      if (Array.isArray(m)) mats.push(...(m as DisposableResource[]));
+      else mats.push(m as DisposableResource);
     };
-    collect(obj.material);
+    collect(meshObj.material);
     collect(obj.userData?.__origMaterial);
     collect(obj.userData?.__toonMaterial);
 
-    const seen = new Set<any>();
+    const seen = new Set<DisposableResource>();
     for (const m of mats) {
       if (!m || seen.has(m)) continue;
       seen.add(m);

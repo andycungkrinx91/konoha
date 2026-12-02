@@ -542,15 +542,22 @@ export function createSnapshotDynamicsTracker(): SnapshotDynamicsTracker {
   };
 }
 
-export function detectSnapshotDynamicsUpdate(params: {
+export interface DynamicsNodeLike extends Point2D {
+  id: string;
+  type?: string;
+  tokens_saved?: number;
+  [key: string]: unknown;
+}
+
+export function detectSnapshotDynamicsUpdate<T extends DynamicsNodeLike>(params: {
   tracker: SnapshotDynamicsTracker;
-  nodes: any[];
-  nodeById: Map<string, any>;
+  nodes: T[];
+  nodeById: Map<string, T>;
   totalTokensSaved: number;
-  isWorking: (node: any) => boolean;
+  isWorking: (node: T) => boolean;
 }): {
-  dashFrom: any | null;
-  dashTo: any | null;
+  dashFrom: T | null;
+  dashTo: T | null;
   tokenDelta: number;
   burstOrigin: Point2D;
 } {
@@ -558,8 +565,8 @@ export function detectSnapshotDynamicsUpdate(params: {
   const workingAgents = nodes.filter((n) => n?.type === 'agent' && isWorking(n));
   const primaryWorking = workingAgents.find((n) => n.id !== 'agent:sannin') || workingAgents[0] || null;
 
-  let dashFrom: any | null = null;
-  let dashTo: any | null = null;
+  let dashFrom: T | null = null;
+  let dashTo: T | null = null;
   if (primaryWorking) {
     if (tracker.lastActiveAgentId && tracker.lastActiveAgentId !== primaryWorking.id) {
       dashFrom = nodeById.get(tracker.lastActiveAgentId) || nodeById.get('agent:sannin') || null;

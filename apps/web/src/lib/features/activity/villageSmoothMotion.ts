@@ -369,13 +369,34 @@ export interface SpiderAgentMotionFrame {
   working: boolean;
 }
 
+export interface SmoothMotionNodeLike {
+  id: string;
+  key?: string;
+  type?: string;
+  x: number;
+  y: number;
+  ninja?: ReturnType<typeof getNinjaBySlug>;
+  [key: string]: unknown;
+}
+
+export interface ActiveDashLike {
+  active?: boolean;
+  landed?: boolean;
+  agentId?: string;
+  x: number;
+  y: number;
+  progress: number;
+  facing: number;
+  [key: string]: unknown;
+}
+
 export function buildSpiderAgentMotionStates(params: {
-  visibleNodes: any[];
+  visibleNodes: SmoothMotionNodeLike[];
   villageTime: number;
   villageMotionMode: 'auto' | 'idle' | 'run' | 'jump' | 'combat';
   spiderFlipped: boolean;
   reducedMotion: boolean;
-  activeDash: any;
+  activeDash: ActiveDashLike | null | undefined;
 }): Record<string, SpiderAgentMotionFrame> {
   const { visibleNodes, villageTime, villageMotionMode, spiderFlipped, reducedMotion, activeDash } = params;
   const out: Record<string, SpiderAgentMotionFrame> = {};
@@ -385,31 +406,32 @@ export function buildSpiderAgentMotionStates(params: {
     const ninja = node.ninja || getNinjaBySlug(node.key);
     const working = isNodeWorking(node);
     const isHub = node.id === 'agent:sannin';
-    const isDashing = Boolean(activeDash?.active && !activeDash?.landed && activeDash.agentId === node.id);
-    const renderX = isDashing ? activeDash.x : node.x;
-    const renderY = isDashing ? activeDash.y : node.y;
+    const dash = activeDash && activeDash.active && !activeDash.landed && activeDash.agentId === node.id ? activeDash : null;
+    const isDashing = Boolean(dash);
+    const renderX = dash ? dash.x : node.x;
+    const renderY = dash ? dash.y : node.y;
     const nodePhaseOffset = ninja.id ? Number(ninja.id.slice(0, 2)) || 0 : 0;
     const showCombatPose = working || spiderFlipped || villageMotionMode === 'combat' || isDashing;
 
-    if (villageMotionMode !== 'auto' || isDashing) {
-      const effectiveMode = isDashing ? 'combat' : villageMotionMode;
+    if (villageMotionMode !== 'auto' || dash) {
+      const effectiveMode = dash ? 'combat' : villageMotionMode;
       const kin = evaluateNinjaKinematics(effectiveMode, villageTime + nodePhaseOffset * 0.43, 0, 0, reducedMotion);
       const breath = evaluateBreathingMod(villageTime, nodePhaseOffset * 0.61, reducedMotion, working);
-      const poseKey = isDashing ? resolveDashRunPoseKey(activeDash.progress) : kin.poseKey;
+      const poseKey = dash ? resolveDashRunPoseKey(dash.progress) : kin.poseKey;
       out[node.id] = {
         desiredHref: resolveNinjaPoseUrl(ninja, poseKey),
         showCombatPose,
         effectiveMode,
-        phaseLabel: isDashing ? 'Village Dash' : kin.phaseLabel,
-        dx: isDashing ? 0 : kin.x * (isHub ? 20 : 16),
-        dy: (isDashing ? 0 : -kin.y * (isHub ? 34 : 28)) + breath.offsetY,
-        rotDeg: isDashing ? activeDash.facing * -8 : (-kin.rotZ * 180) / Math.PI,
-        scaleX: (isDashing ? activeDash.facing : kin.facing) * kin.scaleX,
+        phaseLabel: dash ? 'Village Dash' : kin.phaseLabel,
+        dx: dash ? 0 : kin.x * (isHub ? 20 : 16),
+        dy: (dash ? 0 : -kin.y * (isHub ? 34 : 28)) + breath.offsetY,
+        rotDeg: dash ? dash.facing * -8 : (-kin.rotZ * 180) / Math.PI,
+        scaleX: (dash ? dash.facing : kin.facing) * kin.scaleX,
         scaleY: kin.scaleY * breath.scaleY,
         shadowScaleX: kin.shadowScaleX,
         vfxOpacity: working ? kin.vfxOpacity : kin.vfxOpacity * 0.7,
-        afterimageOpacity: isDashing ? 0.42 : kin.afterimageOpacity * 0.42,
-        trailVx: isDashing ? activeDash.facing * 18 : kin.vx * 6.5,
+        afterimageOpacity: dash ? 0.42 : kin.afterimageOpacity * 0.42,
+        trailVx: dash ? dash.facing * 18 : kin.vx * 6.5,
         trailVy: kin.vy * 4.5,
         renderX,
         renderY,
