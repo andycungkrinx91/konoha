@@ -45,7 +45,7 @@ try {
   fs.rmSync(absentHome, { recursive: true, force: true });
 }
 
-const dbScript = path.join(root, 'dist', 'src', 'db_bridges.js');
+const dbScript = path.join(root, 'packages', 'kernel', 'dist', 'db_bridges.js');
 const tempHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-bridge-db-'));
 try {
   const env = { ...process.env, HOME: tempHome };

@@ -252,7 +252,7 @@ async function run() {
   }
 
   // Antigravity (agy) transport parity: sannin Gate 1 and Gate 2 carry ask_question preview + 1-3 options + web picker URL
-  const runtimeState = require(path.join(REPO, 'dist', 'src', 'runtime_state.js'));
+  const runtimeState = require('@konoha/kernel').runtimeState;
   const prevRuntimeClient = runtimeState.getActiveClient();
   const prevEnvActive = process.env.ACTIVE_CLIENT;
   const prevEnvKonoha = process.env.KONOHA_CLIENT;
