@@ -7,6 +7,7 @@ const path = require('node:path');
 
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { pruneStaleRuntimeMirrors } = require('../dist/src/deploy_runtime_prune');
+const { cleanKonohaRuntimeDir } = require('../dist/src/deploy_installer');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-v2225-upgrade-prune-'));
 
@@ -48,8 +49,11 @@ try {
 
   // Live user state that must never be touched
   fs.writeFileSync(path.join(fakeKonohaHome, 'konoha.db'), 'sqlite-placeholder');
+  fs.writeFileSync(path.join(fakeKonohaHome, 'konoha.db-wal'), 'wal-placeholder');
+  fs.writeFileSync(path.join(fakeKonohaHome, 'konoha.db-shm'), 'shm-placeholder');
   fs.writeFileSync(path.join(fakeKonohaHome, 'config.json'), '{"version":"2.2.25"}');
   fs.writeFileSync(path.join(fakeKonohaHome, 'web_token'), 'secret-token');
+  fs.writeFileSync(path.join(fakeKonohaHome, 'bridges.json'), '{"discord":true}');
   fs.writeFileSync(path.join(fakeKonohaHome, 'backups', 'b1.db'), 'backup-data');
   fs.writeFileSync(path.join(fakeKonohaHome, 'live_agents', 'agent1.json'), '{"id":"a1"}');
 
@@ -98,8 +102,11 @@ try {
 
   // Live user state must remain completely untouched
   assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'konoha.db'), 'utf8'), 'sqlite-placeholder');
+  assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'konoha.db-wal'), 'utf8'), 'wal-placeholder');
+  assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'konoha.db-shm'), 'utf8'), 'shm-placeholder');
   assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'config.json'), 'utf8'), '{"version":"2.2.25"}');
   assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'web_token'), 'utf8'), 'secret-token');
+  assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'bridges.json'), 'utf8'), '{"discord":true}');
   assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'backups', 'b1.db'), 'utf8'), 'backup-data');
   assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'live_agents', 'agent1.json'), 'utf8'), '{"id":"a1"}');
 
@@ -107,6 +114,31 @@ try {
   const second = pruneStaleRuntimeMirrors(fakeKonohaHome, compiledSrc);
   assert.deepEqual(second.prunedMirrorJs, []);
   assert.deepEqual(second.prunedRootSymlinks, []);
+  assert.deepEqual(second.errors, []);
+
+  // Integration with cleanKonohaRuntimeDir: retired mirror & dangling symlink pruned, user state untouched
+  fs.writeFileSync(path.join(mirrorSrc, 'legacy_shim_c.js'), '// retired shim c\n');
+  if (dirLinksSupported) {
+    fs.symlinkSync(path.join('src', 'retired_dir_2'), path.join(fakeKonohaHome, 'retired_dir_2'), 'junction');
+  }
+  const cleanRes = cleanKonohaRuntimeDir({ targetDir: fakeKonohaHome, srcDir: compiledSrc, silent: true, vacuumDatabase: false });
+  assert.deepEqual(cleanRes.errors, []);
+  assert.equal(fs.existsSync(path.join(mirrorSrc, 'legacy_shim_c.js')), false);
+  if (dirLinksSupported) {
+    assert.equal(fs.lstatSync(path.join(fakeKonohaHome, 'retired_dir_2'), { throwIfNoEntry: false }), undefined);
+  }
+  assert.equal(fs.readFileSync(path.join(fakeKonohaHome, 'bridges.json'), 'utf8'), '{"discord":true}');
+
+  // Safety boundary: empty/missing compiledSrc must NOT wipe mirrored src/*.js, and missing destDir is a safe no-op
+  const emptyCompiled = path.join(tmpRoot, 'empty-compiled-src');
+  fs.mkdirSync(emptyCompiled, { recursive: true });
+  const safeSkip = pruneStaleRuntimeMirrors(fakeKonohaHome, emptyCompiled);
+  assert.deepEqual(safeSkip.prunedMirrorJs, []);
+  assert.equal(fs.existsSync(path.join(mirrorSrc, 'file_tools_mcp.js')), true);
+  const missingTarget = pruneStaleRuntimeMirrors(path.join(tmpRoot, 'does-not-exist'), compiledSrc);
+  assert.deepEqual(missingTarget.prunedMirrorJs, []);
+  assert.deepEqual(missingTarget.prunedRootSymlinks, []);
+  assert.deepEqual(missingTarget.errors, []);
 
   console.log('[PASS] test_deploy_runtime_prune');
 } finally {

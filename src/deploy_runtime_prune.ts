@@ -6,6 +6,13 @@ import * as path from 'node:path';
 export interface PruneRuntimeResult {
   prunedMirrorJs: string[];
   prunedRootSymlinks: string[];
+  errors: string[];
+}
+
+interface CleanResultLike {
+  purgedFiles: number;
+  errors: string[];
+  details: string[];
 }
 
 const PRESERVED_ROOT_JS = new Set([
@@ -13,6 +20,18 @@ const PRESERVED_ROOT_JS = new Set([
   'file_tools_launcher.js',
   'workflow_reminder.js',
 ]);
+
+function tryUnlinkMirrorEntry(targetPath: string, label: string, errors: string[]): boolean {
+  try {
+    fs.unlinkSync(targetPath);
+    return true;
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException)?.code;
+    if (code === 'ENOENT') return false;
+    errors.push(`Failed to unlink ${label}: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
 
 function collectTopLevelJsNames(dir: string | undefined): Set<string> {
   const names = new Set<string>();
@@ -55,7 +74,7 @@ export function pruneStaleRuntimeMirrors(
   compiledSrcDir: string,
   sourceSrcDir?: string
 ): PruneRuntimeResult {
-  const result: PruneRuntimeResult = { prunedMirrorJs: [], prunedRootSymlinks: [] };
+  const result: PruneRuntimeResult = { prunedMirrorJs: [], prunedRootSymlinks: [], errors: [] };
   if (!destDir || !fs.existsSync(destDir)) return result;
 
   const validJs = collectTopLevelJsNames(compiledSrcDir);
@@ -73,23 +92,24 @@ export function pruneStaleRuntimeMirrors(
     let mirrorEntries: fs.Dirent[] = [];
     try {
       mirrorEntries = fs.readdirSync(mirrorSrc, { withFileTypes: true });
-    } catch {
+    } catch (err: unknown) {
+      result.errors.push(`Failed to read mirrored src/: ${err instanceof Error ? err.message : String(err)}`);
       mirrorEntries = [];
     }
     for (const entry of mirrorEntries) {
       if (!entry.isFile() || !entry.name.endsWith('.js')) continue;
       if (validJs.has(entry.name)) continue;
-      try {
-        fs.unlinkSync(path.join(mirrorSrc, entry.name));
+      if (tryUnlinkMirrorEntry(path.join(mirrorSrc, entry.name), `src/${entry.name}`, result.errors)) {
         result.prunedMirrorJs.push(entry.name);
-      } catch { /* best effort */ }
+      }
     }
   }
 
   let rootEntries: fs.Dirent[] = [];
   try {
     rootEntries = fs.readdirSync(destDir, { withFileTypes: true });
-  } catch {
+  } catch (err: unknown) {
+    result.errors.push(`Failed to read runtime root: ${err instanceof Error ? err.message : String(err)}`);
     return result;
   }
 
@@ -112,12 +132,32 @@ export function pruneStaleRuntimeMirrors(
       && !validJs.has(entry.name);
 
     if (dangling || retiredJs) {
-      try {
-        fs.unlinkSync(entryPath);
+      if (tryUnlinkMirrorEntry(entryPath, entry.name, result.errors)) {
         result.prunedRootSymlinks.push(entry.name);
-      } catch { /* best effort */ }
+      }
     }
   }
 
   return result;
+}
+
+export function applyPruneToCleanResult(
+  destDir: string,
+  compiledSrcDir: string,
+  sourceSrcDir: string | undefined,
+  cleanResult: CleanResultLike
+): PruneRuntimeResult {
+  const pruned = pruneStaleRuntimeMirrors(destDir, compiledSrcDir, sourceSrcDir);
+  for (const name of pruned.prunedMirrorJs) {
+    cleanResult.purgedFiles++;
+    cleanResult.details.push(`src/${name} (retired runtime mirror)`);
+  }
+  for (const name of pruned.prunedRootSymlinks) {
+    cleanResult.purgedFiles++;
+    cleanResult.details.push(`${name} (stale/dangling src symlink)`);
+  }
+  if (pruned.errors.length > 0) {
+    cleanResult.errors.push(...pruned.errors);
+  }
+  return pruned;
 }

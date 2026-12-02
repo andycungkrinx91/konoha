@@ -3,7 +3,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
 import { loadBinLib, IS_WIN, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
-import { pruneStaleRuntimeMirrors } from './deploy_runtime_prune';
+import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; FILE_TOOLS_PY_DIR: string; }
 
@@ -677,6 +677,7 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   for (const entry of entries) {
     processRuntimeEntry(entry, { target, src, preserveFiles, preserveDirs, activeScript, result });
   }
+  applyPruneToCleanResult(target, src, SRC_DIR, result);
 
   if (vacuumDb) vacuumActiveDatabase(target, result, silent);
   return result;
