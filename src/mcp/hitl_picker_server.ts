@@ -58,13 +58,8 @@ function ensureSessionToken(): void {
   // The flat install has no `~/.konoha/web/`, so `../web_server` there is a copy
   // whose own `./web/controllers/*` imports throw; `../src/web_server` is the one
   // with the tree beside it.
-  let sessionTokenMod: SessionTokenHelpers | null = null;
-  for (const candidate of ['@konoha/kernel', '../../src/session_token', '../src/session_token']) {
-    try {
-      sessionTokenMod = require(candidate) as SessionTokenHelpers;
-      break;
-    } catch (_) { /* layout without that path */ }
-  }
+  const kernel = require('@konoha/kernel') as { sessionToken?: SessionTokenHelpers };
+  const sessionTokenMod = kernel.sessionToken;
   if (!sessionTokenMod) throw new Error('session_token is unreachable; the install is incomplete — re-run `konoha upgrade`.');
   sessionTokenMod.persistSessionToken(sessionTokenMod.generateSessionToken());
 }

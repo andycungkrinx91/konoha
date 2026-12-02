@@ -16,11 +16,7 @@ async function main() {
     'code_intel/graph_resolver',
     'code_intel/provenance',
     'code_intel/store',
-    'memory_brain_graph',
-    'memory_brain_lifecycle',
-    'memory_brain_maintenance',
     'migrate',
-    'migrate_references',
   ];
 
   for (const modRel of modules) {
@@ -126,9 +122,10 @@ async function main() {
     // Memory items, lifecycle, knowledge graph, and maintenance
     const memDbPath = path.join(tmpRoot, 'memory.db');
     const items = require('../dist/src/persona_memory_items');
-    const lifecycle = require('../dist/src/memory_brain_lifecycle');
-    const graph = require('../dist/src/memory_brain_graph');
-    const maintenance = require('../dist/src/memory_brain_maintenance');
+    const domain = require('@konoha/domain');
+    const lifecycle = domain.memoryBrainLifecycle;
+    const graph = domain.memoryBrainGraph;
+    const maintenance = domain.memoryBrainMaintenance;
 
     const mem1 = items.saveMemory('anbu', 'Always validate API input schemas.', 'Input Guard', 'rule', 'security', 2, codeRepo, null, 'sess-1', memDbPath);
     const mem2 = items.saveMemory({
@@ -169,7 +166,7 @@ async function main() {
     assert.strictEqual(revertedMaint.ok, true);
 
     // Migrate references, migrate API, and CLI shim entrypoint
-    const migrateRefs = require('../dist/src/migrate_references');
+    const migrateRefs = domain.migrateReferences;
     const migrate = require('../dist/src/migrate');
     const skillsDir = path.join(tmpRoot, 'skills');
     const skillFolder = path.join(skillsDir, 'genin-skill');

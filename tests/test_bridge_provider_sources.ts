@@ -14,7 +14,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const { findCredentialLeaks } = require('../dist/src/provider_sources');
+const { findCredentialLeaks } = require('@konoha/kernel').providerSources;
 
 async function listen(handler): Promise<{ server: { close(cb: () => void): void }; port: number }> {
   const server = http.createServer(handler);

@@ -16,7 +16,6 @@ async function main() {
     'db_recovery',
     'db_savings',
     'cyber_pack',
-    'persona_memory_projects',
     'mcp/langgraph/budget',
     'db_bridges',
     'telegram/config',
@@ -124,7 +123,7 @@ async function main() {
     assert.deepStrictEqual(JSON.parse(bridgeCli.stdout), []);
 
     // Persona memory projects
-    const pmp = require('../dist/src/persona_memory_projects');
+    const pmp = require('@konoha/domain').personaMemoryProjects;
     const projDir = path.join(tmpRoot, 'sample-nextjs');
     fs.mkdirSync(projDir, { recursive: true });
     fs.writeFileSync(path.join(projDir, 'package.json'), JSON.stringify({

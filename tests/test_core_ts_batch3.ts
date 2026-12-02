@@ -196,7 +196,7 @@ function checkOmpTemplatesAndCursorRules() {
 }
 
 async function checkProviderSources() {
-  const sources = require(path.join(ROOT, 'dist', 'src', 'provider_sources'));
+  const sources = require('@konoha/kernel').providerSources;
   assert.strictEqual(typeof sources.PROBE_TIMEOUT_MS, 'number');
   assert.strictEqual(sources.isLoopbackHost('LOCALHOST'), true);
   assert.strictEqual(sources.isLoopbackHost('127.0.0.1'), true);

@@ -9,7 +9,7 @@ const { execFileSync } = require('child_process');
 const Database = require('../dist/src/sqlite_driver');
 const db = require('../dist/src/db');
 const personaMemory = require('../dist/src/persona_memory');
-const { computeProjectHash } = require('../dist/src/persona_memory_projects');
+const { computeProjectHash } = require('@konoha/domain').personaMemoryProjects;
 
 test('Batch 2: SQLite driver enforces foreign_keys = ON by default', (t) => {
   const memDb = new Database(':memory:');

@@ -25,7 +25,7 @@ const runtimeState = require('../dist/src/mcp/runtime_state');
 const { getResolvedTaskDir, runSannin } = require('../dist/src/mcp/workflow');
 const { executeTool } = require('../dist/src/mcp/tool_dispatch');
 const persona = require('../dist/src/persona_memory');
-const { computeProjectHash } = require('../dist/src/persona_memory_projects');
+const { computeProjectHash } = require('@konoha/domain').personaMemoryProjects;
 const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 async function run() {

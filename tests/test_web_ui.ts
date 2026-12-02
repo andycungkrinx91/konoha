@@ -185,7 +185,7 @@ async function run() {
     assert.ok(Array.isArray(bridgeModels.data.models));
     assert.ok(Array.isArray(bridgeModels.data.sources), 'Bridge sources must be surfaced');
     assert.ok(bridgeModels.data.sources.some(s => s.id === '9router'), '9router must be listed as a provider source');
-    const { findCredentialLeaks } = require('../dist/src/provider_sources');
+    const { findCredentialLeaks } = require('@konoha/kernel').providerSources;
     assert.deepStrictEqual(findCredentialLeaks(bridgeModels.data), [], 'Bridge sources must never expose credentials');
     console.log('✓ GET /api/v1/bridges/models passed (sources credential-free)');
 
