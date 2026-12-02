@@ -10,6 +10,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-genin-unified-'));
 const dbFile = path.join(tmpRoot, 'genin.db');
@@ -203,11 +204,9 @@ runTests().catch((err) => {
   // A Windows handle released by a killed child can outlive the process for a
   // moment, and an uncaught EPERM here would abort every suite that runs after
   // this file. The tree is disposable, so retry, then say so and carry on.
-  try {
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
-  } catch (err) {
-    const errCode = (err as NodeJS.ErrnoException)?.code;
-    const errMsg = err instanceof Error ? err.message : String(err);
-    console.error(`warning: could not remove temp tree ${tmpRoot}: ${errCode || errMsg}`);
-  }
+  tryRmSyncWithRetry(tmpRoot, {
+    label: 'test_genin_unified_retrieval',
+    maxRetries: 20,
+    retryDelayMs: 250
+  });
 });

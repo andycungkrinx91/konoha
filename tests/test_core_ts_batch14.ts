@@ -5,6 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -173,7 +174,7 @@ async function main() {
     else process.env.KONOHA_SEMANTIC_SEARCH = prevSemantic;
     if (prevClient === undefined) delete process.env.ACTIVE_CLIENT;
     else process.env.ACTIVE_CLIENT = prevClient;
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
   }
 }
 

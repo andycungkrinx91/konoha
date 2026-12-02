@@ -8,6 +8,7 @@ const os = require('node:os');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 const { EventEmitter } = require('node:events');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const tmpHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_audit_remed_'));
 process.env.HOME = tmpHome;
@@ -538,11 +539,11 @@ async function run() {
     await testMcpGatesLspRetryAndSqlite();
     console.log('✓ All backend audit remediation regression tests passed.');
   } finally {
-    try {
-      fs.rmSync(tmpHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    } catch (cleanErr) {
-      process.stderr.write(`[test_backend_audit_remediations] cleanup warning: ${cleanErr instanceof Error ? cleanErr.message : String(cleanErr)}\n`);
-    }
+    tryRmSyncWithRetry(tmpHome, {
+      label: 'test_backend_audit_remediations',
+      maxRetries: 5,
+      retryDelayMs: 50
+    });
   }
 }
 

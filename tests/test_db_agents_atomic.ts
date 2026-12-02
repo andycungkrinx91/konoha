@@ -3,6 +3,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const os = require('os');
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_test_agents_atomic_'));
@@ -133,5 +134,5 @@ try {
   else process.env.HOME = origHome;
   if (origUserProfile === undefined) delete process.env.USERPROFILE;
   else process.env.USERPROFILE = origUserProfile;
-  fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSyncWithRetry(tmpDir, { maxRetries: 10, retryDelayMs: 100 });
 }

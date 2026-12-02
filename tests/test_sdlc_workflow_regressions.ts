@@ -13,6 +13,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-sdlc-reg-'));
 process.env.HOME = tmpRoot;
@@ -178,5 +179,5 @@ function run() {
 try {
   run();
 } finally {
-  fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
 }

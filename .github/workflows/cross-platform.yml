@@ -187,7 +187,7 @@ jobs:
             node_modules/@huggingface/transformers/.cache
             ~/.cache/huggingface
             ~/.konoha/models
-          key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/vector_pipeline.ts') }}
+          key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','packages/kernel/src/vector_pipeline.ts') }}
           restore-keys: |
             konoha-hf-models-${{ runner.os }}-
 
@@ -201,7 +201,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ runner.temp }}/konoha_golden_seed
-          key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','assets/**') }}
+          key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
 
       - name: Build golden seed
         if: steps.seed-cache.outputs.cache-hit != 'true'
@@ -218,7 +218,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: ${{ runner.temp }}/konoha_golden_seed
-          key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','assets/**') }}
+          key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
 
   # The three test jobs below are the same action with a different shard count
   # and `needs`. Everything they share — pnpm/Node, the golden seed, Playwright,
@@ -332,7 +332,12 @@ jobs:
               if (r === "cancelled") return "CANCELLED";
               return "FAIL";
             };
-            const note = (r) => (r === "skipped" ? " (not requested: dispatch scope=checks)" : "");
+            const isDispatchChecks = process.env.EVENT === "workflow_dispatch" && process.env.SCOPE === "checks";
+            const note = (r) => (
+              r === "skipped"
+                ? (isDispatchChecks ? " (not requested: dispatch scope=checks)" : " (upstream job did not pass)")
+                : ""
+            );
             const lines = [
               `event=${process.env.EVENT} scope=${process.env.SCOPE}`,
               "",

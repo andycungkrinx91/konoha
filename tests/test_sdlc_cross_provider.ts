@@ -17,6 +17,7 @@ require('./helpers/isolate_db.ts');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const os = require('os');
 const { execSync } = require('child_process');
 const Database = require('@konoha/kernel').SqliteDatabase;
@@ -128,7 +129,7 @@ async function run() {
     // Windows refuses to remove a file another handle still has open, and the OS
     // reaps its temp dir anyway; a stuck cleanup must not read as a test failure.
     try {
-      fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      rmSyncWithRetry(tmpDir, { maxRetries: 10, retryDelayMs: 100 });
     } catch (_) { /* best-effort */ }
   }
 

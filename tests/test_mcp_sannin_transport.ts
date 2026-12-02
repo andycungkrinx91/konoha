@@ -28,6 +28,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { execFileSync } = require('child_process');
 
 const REPO = path.resolve(__dirname, '..');
@@ -314,7 +315,11 @@ run()
     // Windows keeps the SQLite handle open past db.close(), so teardown is best-effort:
     // the assertions above already decided the exit code. Matches the sibling suites.
     for (const dir of [home, workspace, dbDir]) {
-      try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (_) { /* locked until exit */ }
+      tryRmSyncWithRetry(dir, {
+        label: path.basename(dir),
+        maxRetries: 10,
+        retryDelayMs: 100
+      });
     }
     process.exit(0);
   })

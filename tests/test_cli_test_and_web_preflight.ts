@@ -5,6 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const { printTestDetails } = require('../dist/bin/commands/test');
 const { ensureWebBuildPresent } = require('./helpers/web_build_preflight.ts');
@@ -74,7 +75,7 @@ function run(): void {
     );
     console.log('  ✓ ensureWebBuildPresent auto-builds missing web bundle and surfaces failures');
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(tmpDir, { maxRetries: 10, retryDelayMs: 100 });
   }
 
   console.log('All test_cli_test_and_web_preflight checks passed!');

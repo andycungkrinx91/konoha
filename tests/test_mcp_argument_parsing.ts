@@ -12,6 +12,7 @@
 const assert = require('assert');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const fs = require('fs');
 
 const tempDb = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_args_')), 'test.db');
@@ -159,7 +160,7 @@ check('report_from_agent preserves canonical agent_name and summary over legacy 
 chain.then(() => {
   try { require('../dist/src/db').getConnection().close(); } catch (_) { /* never opened */ }
   try {
-    fs.rmSync(path.dirname(tempDb), { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(path.dirname(tempDb), { maxRetries: 10, retryDelayMs: 100 });
   } catch (_) { /* best-effort: the OS temp dir is reaped anyway */ }
 
   console.log(failures === 0 ? '\nmcp argument parsing: OK' : `\nmcp argument parsing: ${failures} failure(s)`);

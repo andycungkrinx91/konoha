@@ -12,6 +12,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const db = require('../dist/src/db');
 const { getSavingsReport, sanitizeLegacyRecords } = require('@konoha/kernel').dbSavings;
 
@@ -316,7 +317,7 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     if (prevDb === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDb;
     try { isoConn.close(); } catch (_) { /* ignore */ }
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(tmpDir, { maxRetries: 10, retryDelayMs: 100 });
   }
 })().catch((err) => {
   console.error(err);

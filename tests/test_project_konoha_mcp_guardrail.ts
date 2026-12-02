@@ -8,6 +8,7 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const GUARD_CLI = path.join(REPO_ROOT, 'scripts', 'konoha_project_mcp_guard.ts');
@@ -366,7 +367,7 @@ runTest('8. A stale symlink in the plugin dir is replaced, not written through',
     assert.strictEqual(fs.readFileSync(sentinel, 'utf8'), 'SENTINEL\n', 'the write must not follow the symlink to its target');
     assert.ok(fs.readFileSync(dest).equals(fs.readFileSync(GUARD_CLI)), 'the replacement must carry the guard CLI');
   } finally {
-    fs.rmSync(fakeKonoha, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(fakeKonoha, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -418,7 +419,7 @@ runTest('9. Accepting a risk writes a scoped exception, an audit line, and lets 
     assert.strictEqual(readGuardrailExceptions(store).length, 0);
     assert.strictEqual(evaluateProjectMcpGuardrail(HITL_DENIAL, { harness: 'omp', repoRoot: store }).allowed, false);
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -429,7 +430,7 @@ runTest('10. Blocking writes no exception and no audit entry', () => {
     assert.strictEqual(fs.existsSync(guardrailExceptionsPath(store)), false, 'blocking must not create the exception store');
     assert.strictEqual(fs.existsSync(guardrailAuditPath(store)), false, 'blocking must not append an audit line');
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -452,7 +453,7 @@ runTest('11. An expired exception is ignored and pruned from the store', () => {
       'expired entries are pruned on read');
     assert.strictEqual(evaluateProjectMcpGuardrail(HITL_DENIAL, { harness: 'omp', repoRoot: store }).allowed, false);
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -503,7 +504,7 @@ runTest('12. The CLI fails closed on --hitl without a TTY and records a risk onl
     const revoked = execFileSync(process.execPath, [GUARD_CLI, '--revoke-exceptions', '--repo-root', store], { cwd: store, encoding: 'utf8' });
     assert.ok(revoked.includes('Revoked 1 guardrail exception'), `unexpected revoke output: ${revoked}`);
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -560,7 +561,7 @@ runTest('13. The interactive menu offers both resolutions, defaults to block on 
     );
     assert.strictEqual(fs.existsSync(guardrailExceptionsPath(store)), false, 'a refused code must record nothing');
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -629,7 +630,7 @@ runTest('14. A piped payload still prompts: the menu reads the controlling termi
       assert.strictEqual(fs.existsSync(guardrailExceptionsPath(store)), false, 'a forced no-terminal run must record nothing');
     }
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
@@ -687,10 +688,10 @@ runTest('15. A tool call cannot write the exception store, and no unconditional 
     const ordinary = call({ tool_name: 'Write', tool_input: { file_path: path.join(REPO_ROOT, 'src', 'server.js') }, cwd: REPO_ROOT });
     assert.strictEqual(ordinary.allowed, true, `a normal write must stay allowed (got: ${ordinary.reason})`);
   } finally {
-    fs.rmSync(store, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(store, { maxRetries: 10, retryDelayMs: 100 });
   }
 });
 
 Promise.all(PENDING_TESTS).then(() => {
-  fs.rmSync(TEMP_PLUGIN_REPO, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  rmSyncWithRetry(TEMP_PLUGIN_REPO, { maxRetries: 10, retryDelayMs: 100 });
 });

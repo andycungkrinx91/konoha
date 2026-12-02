@@ -12,6 +12,7 @@ const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry, tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO = path.resolve(__dirname, '..');
 
@@ -289,7 +290,7 @@ async function runTests() {
       const fbDoneUnsigned = JSON.parse(runMcpWorkflow(fallbackDir));
       assert.strictEqual(fbDoneUnsigned.status, 'pending_human_signoff', 'phase=done without human_signed_off must not bypass Gate 2');
     } finally {
-      fs.rmSync(fallbackDir, { recursive: true, force: true, maxRetries: 60, retryDelay: 500 });
+      rmSyncWithRetry(fallbackDir, { maxRetries: 60, retryDelayMs: 500 });
     }
 
     // Client detection must recognize ANTIGRAVITY_* IDE env vars.
@@ -314,17 +315,14 @@ async function runTests() {
     process.env = savedEnv;
     // Windows can hold the SQLite handle past process exit; a leftover temp dir
     // is not a test failure, an assertion is.
-    const cleanupDir = (dir: string): void => {
-      try {
-        fs.rmSync(dir, { recursive: true, force: true, maxRetries: 120, retryDelay: 500 });
-      } catch (err) {
-        if (process.platform !== 'win32') throw err;
-        console.log(`  skip cleanup ${path.basename(dir)}: ${(err as NodeJS.ErrnoException).code}`);
-      }
-    };
-    cleanupDir(home);
-    cleanupDir(workspace);
-    cleanupDir(dbDir);
+    for (const dir of [home, workspace, dbDir]) {
+      tryRmSyncWithRetry(dir, {
+        label: path.basename(dir),
+        maxRetries: 120,
+        retryDelayMs: 500,
+        ignoreRetryablePlatforms: ['win32']
+      });
+    }
   }
 }
 

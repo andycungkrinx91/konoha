@@ -4,6 +4,7 @@
 const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { rmSyncWithRetry } = require('./fs_cleanup.ts');
 
 // fs.cpSync recreates symlinks and throws EEXIST when the destination path already
 // exists; `force` and `verbatimSymlinks` do not cover link creation. Once the
@@ -129,7 +130,7 @@ function replicateOneLink(from, to, seedDir, suiteHome) {
   }
   try {
     fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.rmSync(to, { recursive: true, force: true });
+    rmSyncWithRetry(to);
     fs.symlinkSync(target, to, targetIsDirectory ? 'junction' : 'file');
     return;
   } catch (_) {
@@ -138,7 +139,7 @@ function replicateOneLink(from, to, seedDir, suiteHome) {
   }
   try {
     const resolved = fs.realpathSync(from);
-    fs.rmSync(to, { recursive: true, force: true });
+    rmSyncWithRetry(to);
     if (fs.statSync(resolved).isDirectory()) {
       fs.cpSync(resolved, to, { recursive: true });
     } else {

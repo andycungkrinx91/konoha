@@ -10,6 +10,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { spawnSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -64,7 +65,7 @@ function scene(mode, extraEnv) {
     const completed = mcp('sannin', { ...base, task_dir: first.task_dir });
     return { root, first, completed, env, mcp, base, project };
   } finally {
-    fs.rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(root, { maxRetries: 10, retryDelayMs: 100 });
   }
 }
 

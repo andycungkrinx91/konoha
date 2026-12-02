@@ -4,6 +4,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { spawn, spawnSync } = require('node:child_process');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -136,7 +137,7 @@ async function main() {
     assert(Array.isArray(fullTools) && fullTools.length === 58, `Expected 58 tools under KONOHA_MCP_PROFILE=full, got ${fullTools?.length}`);
     console.log('  ok   core/full MCP profile advertising (4 core vs 58 full)');
   } finally {
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
   }
 
   const serverPath = path.join(REPO_ROOT, 'dist', 'src', 'server.js');

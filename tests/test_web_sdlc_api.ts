@@ -18,6 +18,7 @@ const assert = require('assert');
 const fs = require('fs');
 const http = require('http');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const os = require('os');
 const { startWebServer } = require('../dist/src/web_server');
 
@@ -239,7 +240,7 @@ async function run() {
       else delete process.env.HOME;
       if (prevUserProfile !== undefined) process.env.USERPROFILE = prevUserProfile;
       else delete process.env.USERPROFILE;
-      fs.rmSync(symlinkBase, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      rmSyncWithRetry(symlinkBase, { maxRetries: 10, retryDelayMs: 100 });
     }
 
   } finally {

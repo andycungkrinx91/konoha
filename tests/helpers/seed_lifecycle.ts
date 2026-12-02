@@ -12,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const crypto = require('crypto');
+const { tryRmSyncWithRetry } = require('./fs_cleanup.ts');
 
 const LEASE_SUBDIR = '.konoha_leases';
 const SUITE_META_FILE = '.konoha_suite_meta.json';
@@ -250,16 +251,7 @@ function readSuiteMeta(suiteHome) {
 }
 
 function cleanupSuiteDir(suiteHome, label = '') {
-  if (!suiteHome) return true;
-  try {
-    fs.rmSync(suiteHome, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
-    return !fs.existsSync(suiteHome);
-  } catch (err) {
-    const tag = label ? ` (${label})` : '';
-    const msg = err instanceof Error ? err.message : String(err);
-    console.warn(`[CLEANUP WARN] Could not remove ${suiteHome}${tag}: ${msg}`);
-    return false;
-  }
+  return tryRmSyncWithRetry(suiteHome, { label, maxRetries: 5, retryDelayMs: 50 });
 }
 
 /**

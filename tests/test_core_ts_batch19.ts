@@ -5,6 +5,7 @@ const assert = require('assert');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 async function main() {
   console.log('Running test_core_ts_batch19.js...');
@@ -129,7 +130,7 @@ async function main() {
     else process.env.HOME = prevHome;
     if (prevDb === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDb;
-    fs.rmSync(tempRoot, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 });
+    rmSyncWithRetry(tempRoot, { maxRetries: 20, retryDelayMs: 250 });
   }
 }
 

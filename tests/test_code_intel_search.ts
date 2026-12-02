@@ -11,6 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const os = require('os');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-code-intel-search-'));
@@ -358,7 +359,7 @@ async function run() {
   } finally {
     try { hybridConn.close(); } catch (_) { /* ignore */ }
     store.closeConnection();
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
   }
 
   console.log('✓ Code-intelligence search, hybrid Granite/MiniLM retrieval, overlap-free context, and code_related verified.');

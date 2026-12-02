@@ -13,6 +13,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-code-intel-lsp-'));
 process.env.HOME = tmpRoot;
@@ -396,10 +397,11 @@ async function testOverridePathWithSpaces(mockScript) {
     await defaultManager.shutdownAll();
     store.closeConnection();
     try { conn.close(); } catch (_) { /* ignore */ }
-    try {
-      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 25, retryDelay: 200 });
-    } catch (cleanupErr) {
-      if (process.platform !== 'win32') throw cleanupErr;
-    }
+    tryRmSyncWithRetry(tmpRoot, {
+      label: 'test_code_intel_lsp',
+      maxRetries: 25,
+      retryDelayMs: 200,
+      ignoreRetryablePlatforms: ['win32']
+    });
   }
 })();

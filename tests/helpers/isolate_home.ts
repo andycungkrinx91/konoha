@@ -17,6 +17,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./fs_cleanup.ts');
 
 function isolateHome() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_test_home_'));
@@ -39,7 +40,7 @@ function isolateHome() {
         if (value === undefined) delete process.env[key];
         else process.env[key] = value;
       }
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      rmSyncWithRetry(dir, { maxRetries: 10, retryDelayMs: 100 });
     }
   };
 }

@@ -56,7 +56,7 @@ runs:
           node_modules/@huggingface/transformers/.cache
           ~/.cache/huggingface
           ~/.konoha/models
-        key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/vector_pipeline.ts') }}
+        key: konoha-hf-models-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','packages/kernel/src/vector_pipeline.ts') }}
         restore-keys: |
           konoha-hf-models-${{ runner.os }}-
 
@@ -77,7 +77,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
-        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','assets/**') }}
+        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
 
     - name: Build golden seed
       if: steps.seed-cache.outputs.cache-hit != 'true'
@@ -98,7 +98,7 @@ runs:
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
-        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','assets/**') }}
+        key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
 
     # Bare runners have no browser cache. The harness forwards
     # PLAYWRIGHT_BROWSERS_PATH (tests/run_all.ts), defaulting to

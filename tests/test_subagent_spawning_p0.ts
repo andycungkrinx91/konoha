@@ -21,6 +21,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const TEMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-p0-spawn-'));
 const SANDBOX_HOME = path.join(TEMP_ROOT, 'home');
@@ -693,6 +694,4 @@ main()
     console.error('Phase 1 P0 spawning suite FAILED:', err);
     process.exitCode = 1;
   })
-  .finally(() => {
-    try { fs.rmSync(TEMP_ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch (_) {}
-  });
+  .finally(() => { tryRmSyncWithRetry(TEMP_ROOT, { label: 'test_subagent_spawning_p0', maxRetries: 10, retryDelayMs: 100 }); });

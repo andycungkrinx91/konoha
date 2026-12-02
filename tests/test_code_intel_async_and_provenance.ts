@@ -19,6 +19,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-ci-async-prov-'));
 process.env.HOME = tmpRoot;
@@ -227,7 +228,10 @@ runTests()
     try {
       if (activeConn && typeof activeConn.close === 'function') activeConn.close();
     } catch (_) { /* ignore */ }
-    try {
-      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
-    } catch (_) { /* Windows EPERM when OS/V8 holds transient SQLite WAL or .git handles until exit */ }
+    tryRmSyncWithRetry(tmpRoot, {
+      label: 'test_code_intel_async_and_provenance',
+      maxRetries: 10,
+      retryDelayMs: 100,
+      ignoreRetryablePlatforms: ['win32']
+    });
   });

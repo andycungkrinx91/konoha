@@ -18,6 +18,7 @@ const assert = require('node:assert');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const http = require('node:http');
 const { Readable } = require('node:stream');
 const { spawn } = require('node:child_process');
@@ -692,6 +693,6 @@ async function testWarmedParserMcpResponsiveness(conn) {
     store.invalidateVectorSlab();
     store.closeConnection();
     try { conn.close(); } catch (_) { /* ignore */ }
-    fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+    rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
   }
 })();

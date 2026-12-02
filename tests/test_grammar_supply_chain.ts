@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const {
   GRAMMARS_DIR,
@@ -104,7 +105,7 @@ async function testOfflineVerifyAndTamperRejection() {
       /Forbidden non-MIT license/
     );
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
+    rmSyncWithRetry(tmpDir, { maxRetries: 5, retryDelayMs: 50 });
   }
 }
 

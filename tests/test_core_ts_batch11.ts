@@ -6,6 +6,7 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -141,7 +142,7 @@ async function runTests() {
       else delete process.env.KONOHA_DB_PATH;
       if (prevNoTty !== undefined) process.env.KONOHA_GUARD_NO_TTY = prevNoTty;
       else delete process.env.KONOHA_GUARD_NO_TTY;
-      fs.rmSync(tmpRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+      rmSyncWithRetry(tmpRoot, { maxRetries: 10, retryDelayMs: 100 });
     }
   }
 }

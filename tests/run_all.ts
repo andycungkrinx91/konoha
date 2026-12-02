@@ -28,6 +28,8 @@ const {
   terminateSuitesBeforeCleanup,
   armShardWatchdog
 } = require('./helpers/shard_timeout.ts');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { analyzeSuiteOutput } = require('./helpers/skip_reporting.ts');
 
 const SEED_SOURCE_ROOT = path.join(__dirname, '..');
 const WEB_BUILD_INDEX = path.join(SEED_SOURCE_ROOT, 'apps', 'web', 'build', 'index.js');
@@ -155,7 +157,7 @@ function prepareSeedTarget() {
         + 'Remove it yourself if it is a half-built seed from an interrupted run.'
       );
     }
-    fs.rmSync(EXPLICIT_SEED_DIR, { recursive: true, force: true });
+    rmSyncWithRetry(EXPLICIT_SEED_DIR);
   }
   fs.mkdirSync(EXPLICIT_SEED_DIR, { recursive: true });
   return { seedDir: EXPLICIT_SEED_DIR, ownedNew: false };
@@ -170,7 +172,7 @@ function ensureSeedNodeModules(seedDir) {
   if (stat && stat.isSymbolicLink()) {
     try { if (fs.realpathSync(link) === fs.realpathSync(target)) return; } catch { /* dangling */ }
   }
-  if (stat) fs.rmSync(link, { recursive: true, force: true });
+  if (stat) rmSyncWithRetry(link);
   fs.symlinkSync(target, link, process.platform === 'win32' ? 'junction' : 'dir');
 }
 
@@ -402,7 +404,10 @@ if (unreleased.length > 0) {
 
 let passed = 0;
 let failed = 0;
+let skippedSuites = 0;
 const failList: string[] = [];
+const skipList: Array<{ name: string; reason: string }> = [];
+const partialSkipList: Array<{ name: string; reasons: string[] }> = [];
 const seedWarmStart = Date.now();
 warmSeed();
 console.log(`[SEED] Seed check: ${((Date.now() - seedWarmStart) / 1000).toFixed(1)}s\n`);
@@ -446,8 +451,20 @@ function runSuiteAsync(cmd: string, args: string[], name: string): Promise<void>
       const elapsed = ((Date.now() - start) / 1000).toFixed(1);
       const ok = status === 0;
       if (ok) {
-        console.log(`[SUITE] Running: ${name} ... PASS (${elapsed}s)`);
-        passed++;
+        const skipInfo = analyzeSuiteOutput(out, name);
+        if (skipInfo.status === 'skipped') {
+          const reason = skipInfo.reasons[0] || 'skipped';
+          console.log(`[SUITE] Running: ${name} ... SKIPPED (${reason}) (${elapsed}s)`);
+          skippedSuites++;
+          skipList.push({ name, reason });
+        } else if (skipInfo.status === 'partial_skip') {
+          console.log(`[SUITE] Running: ${name} ... PASS [SKIPPED CHECK(S): ${skipInfo.reasons.join('; ')}] (${elapsed}s)`);
+          passed++;
+          partialSkipList.push({ name, reasons: skipInfo.reasons });
+        } else {
+          console.log(`[SUITE] Running: ${name} ... PASS (${elapsed}s)`);
+          passed++;
+        }
       } else {
         console.log(`[SUITE] Running: ${name} ... FAIL (exit code ${status})`);
         if (out) console.log(out);
@@ -509,9 +526,21 @@ function finish() {
 
   const totalDuration = ((Date.now() - startTime) / 1000).toFixed(1);
   console.log('\n====================================================');
-  console.log(`Test Summary: ${passed} passed, ${failed} failed in ${totalDuration}s.`);
+  if (skipList.length > 0) {
+    console.log(`Skipped suites (${skipList.length}):`);
+    for (const item of skipList) console.log(`  - ${item.name}: ${item.reason}`);
+  }
+  if (partialSkipList.length > 0) {
+    console.log(`Suites with skipped check(s) (${partialSkipList.length}):`);
+    for (const item of partialSkipList) console.log(`  - ${item.name}: ${item.reasons.join('; ')}`);
+  }
+  const unreleasedNote = unreleased.length > 0 ? `, ${unreleased.length} unreleased not-run` : '';
+  console.log(`Test Summary: ${passed} passed, ${failed} failed, ${skippedSuites} skipped${unreleasedNote} in ${totalDuration}s.`);
   if (failed > 0) {
     console.error(`Failed suites: ${failList.join(', ')}`);
+    process.exit(1);
+  } else if (passed === 0 && skippedSuites > 0) {
+    console.error('All discovered test suites were skipped; refusing to report success.');
     process.exit(1);
   } else {
     console.log('All test suites completed successfully!');
