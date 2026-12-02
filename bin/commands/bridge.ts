@@ -186,8 +186,9 @@ async function cmdBridgeStart() {
     return;
   }
 
-  const mcpScript = fileExists(path.join(SKILLS_DB_DIR, 'file_tools_mcp.js'))
-    ? path.join(SKILLS_DB_DIR, 'file_tools_mcp.js')
+  const runtimeMcp = path.join(SKILLS_DB_DIR, 'dist', 'src', 'file_tools_mcp.js');
+  const mcpScript = fileExists(runtimeMcp)
+    ? runtimeMcp
     : path.join(SRC_DIR, 'file_tools_mcp.js');
 
   const child = spawn(process.execPath || 'node', [mcpScript], {

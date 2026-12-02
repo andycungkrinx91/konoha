@@ -145,7 +145,7 @@ function verifyMcpConfigContent(config: McpConfigLike, nodeCmd: string): boolean
   const konohaServer = servers['konoha'];
   const konohaOk = konohaServer &&
     konohaServer.args &&
-    (konohaServer.args[0] === FILE_TOOLS_MCP_PATH || konohaServer.args[0] === path.join(HOME, '.konoha', 'file_tools_launcher.js')) &&
+    (konohaServer.args[0] === FILE_TOOLS_MCP_PATH || konohaServer.args[0] === path.join(HOME, '.konoha', 'dist', 'src', 'file_tools_launcher.js')) &&
     (konohaServer.command === nodeCmd || konohaServer.command === 'node');
   return Boolean(konohaOk && aislopOk);
 }

@@ -238,8 +238,9 @@ function isBrowserClient(req: IncomingMessage | null | undefined): boolean {
 }
 
 function spawnGatewayDaemon(): ChildProcess {
-  const mcpScript = fs.existsSync(path.join(SKILLS_DB_DIR, 'file_tools_mcp.js'))
-    ? path.join(SKILLS_DB_DIR, 'file_tools_mcp.js')
+  const runtimeMcp = path.join(SKILLS_DB_DIR, 'dist', 'src', 'file_tools_mcp.js');
+  const mcpScript = fs.existsSync(runtimeMcp)
+    ? runtimeMcp
     : path.join(__dirname, '..', '..', 'file_tools_mcp.js');
   const child = spawn(process.execPath || 'node', [mcpScript], {
     detached: true,

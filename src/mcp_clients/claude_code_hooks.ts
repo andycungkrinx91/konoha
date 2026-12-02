@@ -296,16 +296,14 @@ function _updateSessionStartHook(config: ClaudeSettingsConfig, reminderCommand: 
 function _ensureReminderFile(reminderPath: string, konohaDir: string): boolean {
   if (platformUtils.fileExists(reminderPath)) return true;
   const cands = [
-    path.join(konohaDir, 'dist', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
-    path.join(__dirname, '..', '..', 'dist', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
-    path.join(__dirname, '..', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
-    path.join(konohaDir, 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
-    path.join(__dirname, '..', '..', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js')
+    path.join(konohaDir, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(__dirname, '..', '..', 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js'),
+    path.join(__dirname, '..', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js')
   ];
   for (const c of cands) {
     if (!platformUtils.fileExists(c)) continue;
     try {
-      platformUtils.ensureDir(konohaDir);
+      platformUtils.ensureDir(path.dirname(reminderPath));
       fs.copyFileSync(c, reminderPath);
       return true;
     } catch (_) { /* best-effort copy */ }
@@ -317,7 +315,7 @@ function registerClaudeCodeWorkflowReminder(_silent: boolean | ClaudeHookOptions
   const opts: ClaudeHookOptions = typeof _silent === 'object' && _silent !== null ? _silent : options;
   const home = (opts && opts.home) || common.HOME;
   const konohaDir = path.join(home, '.konoha');
-  const reminderPath = path.join(konohaDir, 'workflow_reminder.js');
+  const reminderPath = path.join(konohaDir, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
   if (!_ensureReminderFile(reminderPath, konohaDir)) return;
   const reminderCommand = `"${process.execPath}" "${reminderPath}"`;
   const settingsPath = (opts && opts.settingsPath) || (opts && opts.home ? path.join(opts.home, '.claude', 'settings.json') : common.CLAUDE_SETTINGS);

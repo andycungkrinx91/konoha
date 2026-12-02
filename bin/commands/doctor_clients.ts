@@ -258,7 +258,9 @@ function rewriteLegacyRuntimePathsText(raw: string): { updated: string; changed:
   const updated = raw
     .replace(/(\.konoha)(\\\\|\\|\/)bin(\\\\|\\|\/)cli\.js(?![\w.-])/g, '$1$2dist$2bin$3cli.js')
     .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/)index\.js(?![\w.-])/g, '$1$2dist$2src$3file_tools_mcp.js')
-    .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/[A-Za-z0-9_./\\-]+\.js)(?![\w.-])/g, '$1$2dist$2src$3');
+    .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/[A-Za-z0-9_./\\-]+\.js)(?![\w.-])/g, '$1$2dist$2src$3')
+    .replace(/(\.konoha)(\\\\|\\|\/)workflow_reminder\.js(?![\w.-])/g, '$1$2dist$2src$2workflow$2sannin-orchestrator$2workflow_reminder.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)((?:file_tools_launcher|file_tools_mcp|file_tools_router|server|migrate|prompt_hook|antigravity_subagent_hook|antigravity_tool_sanitize_hook|cursor_bootstrap|tools_savings_logger)\.js)(?![\w.-])/g, '$1$2dist$2src$2$3');
   return { updated, changed: updated !== raw };
 }
 

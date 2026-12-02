@@ -644,8 +644,9 @@ function ensureCodexSetup(options: CodexOptions = {}) {
   const deployUtils = require('./deploy_utils') as DeployUtilsMod;
   deployUtils.installFileTools(silent);
 
-  const launcherJs = fileExists(path.join(SKILLS_DB_DIR, 'file_tools_launcher.js'))
-    ? path.join(SKILLS_DB_DIR, 'file_tools_launcher.js')
+  const runtimeLauncher = path.join(SKILLS_DB_DIR, 'dist', 'src', 'file_tools_launcher.js');
+  const launcherJs = fileExists(runtimeLauncher)
+    ? runtimeLauncher
     : (fileExists(FILE_TOOLS_MCP_PATH) ? FILE_TOOLS_MCP_PATH : serverPath);
 
   const isJs = launcherJs.endsWith('.js');

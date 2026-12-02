@@ -25,10 +25,11 @@ interface CursorMcpServerEntry {
 
 const HOME = os.homedir();
 const KONOHA_DIR = path.join(HOME, '.konoha');
+const RUNTIME_DIST_SRC = path.join(KONOHA_DIR, 'dist', 'src');
 const CURSOR_DIR = path.join(HOME, '.cursor');
 const CURSOR_MCP = path.join(CURSOR_DIR, 'mcp.json');
-const SERVER_PATH = path.join(KONOHA_DIR, 'server.js');
-const FILE_TOOLS_MCP_PATH = path.join(KONOHA_DIR, 'file_tools_mcp.js');
+const SERVER_PATH = path.join(RUNTIME_DIST_SRC, 'server.js');
+const FILE_TOOLS_MCP_PATH = path.join(RUNTIME_DIST_SRC, 'file_tools_mcp.js');
 const CURSOR_RULE = path.join(CURSOR_DIR, 'rules', 'konoha.mdc');
 const CURSOR_RTK_RULE = path.join(CURSOR_DIR, 'rules', 'rtk.mdc');
 const CONTRACT_MARKER = 'KONOHA-CONTRACT-START';
@@ -41,7 +42,7 @@ function ensureDir(d: string): void {
   if (!fileExists(d)) fs.mkdirSync(d, { recursive: true });
 }
 
-const initContractPath = path.join(KONOHA_DIR, 'agent_contract.js');
+const initContractPath = path.join(RUNTIME_DIST_SRC, 'agent_contract.js');
 const initAgentContract = fileExists(initContractPath) ? (require(initContractPath) as AgentContractMod) : null;
 const CONTRACT_VERSION = initAgentContract?.CONTRACT_VERSION || '2.2.23';
 
@@ -55,7 +56,7 @@ function _loadManifestTools(p: string): string[] | null {
 
 function _resolveCanonicalTools(): string[] | null {
   const candidatePaths = [
-    path.join(KONOHA_DIR, 'mcp_tool_manifest.json'),
+    path.join(RUNTIME_DIST_SRC, 'mcp_tool_manifest.json'),
     path.join(__dirname, 'mcp_tool_manifest.json'),
     path.join(__dirname, '..', 'src', 'mcp_tool_manifest.json'),
     path.join(__dirname, '..', '..', 'src', 'mcp_tool_manifest.json')
@@ -200,7 +201,7 @@ async function main(): Promise<void> {
 
     registerMcp();
     ensureDir(path.dirname(CURSOR_RULE));
-    const contractPath = path.join(KONOHA_DIR, 'agent_contract.js');
+    const contractPath = path.join(RUNTIME_DIST_SRC, 'agent_contract.js');
     const agentContract = fileExists(contractPath) ? (require(contractPath) as AgentContractMod) : null;
 
     _maintainGlobalCursorRule(agentContract);

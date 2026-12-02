@@ -293,7 +293,7 @@ function unregisterPermissions(silent = false) {
     'command(node dist/bin/cli.js)',
     'command(node bin/cli.js)',
     'command(konoha)',
-    'command(node "' + path.join(SKILLS_DB_DIR, 'prompt_hook.js') + '")',
+    'command(node "' + path.join(SKILLS_DB_DIR, 'dist', 'src', 'prompt_hook.js') + '")',
     'mcp(konoha-files/read_file_head)',
     'mcp(konoha-files/read_file_range)',
     'mcp(konoha-files/file_info)',
@@ -347,9 +347,10 @@ function quotePath(p: string): string {
 }
 
 function applyPromptAndSanitizeHooks(config: Record<string, unknown>): void {
-  const promptHookPath = path.join(SKILLS_DB_DIR, 'prompt_hook.js');
-  const subagentHookPath = path.join(SKILLS_DB_DIR, 'antigravity_subagent_hook.js');
-  const sanitizeHookPath = path.join(SKILLS_DB_DIR, 'antigravity_tool_sanitize_hook.js');
+  const runtimeDistSrc = path.join(SKILLS_DB_DIR, 'dist', 'src');
+  const promptHookPath = path.join(runtimeDistSrc, 'prompt_hook.js');
+  const subagentHookPath = path.join(runtimeDistSrc, 'antigravity_subagent_hook.js');
+  const sanitizeHookPath = path.join(runtimeDistSrc, 'antigravity_tool_sanitize_hook.js');
 
   const execPath = process.execPath;
   delete config['konoha-subagent-hook'];

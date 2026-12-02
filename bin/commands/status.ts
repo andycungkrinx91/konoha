@@ -127,7 +127,7 @@ function printClientStatusRow(name: string, configPath: string, isHealthy: unkno
   if (mcpConfigExists) {
     log(`     Status:      ${isHealthy ? C.green + 'Healthy (Konoha MCP Registered)' + C.reset : C.red + 'Missing Konoha MCP' + C.reset}`);
     if (isHealthy) {
-      log(`     Command:     ${C.dim}cmd: node ${path.join(SKILLS_DB_DIR, 'file_tools_launcher.js')}${C.reset}`);
+      log(`     Command:     ${C.dim}cmd: node ${path.join(SKILLS_DB_DIR, 'dist', 'src', 'file_tools_launcher.js')}${C.reset}`);
     }
   }
   log('');

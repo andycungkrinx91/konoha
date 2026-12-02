@@ -39,12 +39,13 @@ const COMPILED_SRC_DIR = paths.DIST_SRC_DIR || __dirname;
 const SRC_DIR = fs.existsSync(COMPILED_SRC_DIR) ? COMPILED_SRC_DIR : path.join(path.resolve(__dirname, '..'), 'src');
 
 const SKILLS_DB_DIR = paths.SKILLS_DB_DIR || path.join(HOME, '.konoha');
+const RUNTIME_DIST_SRC = path.join(SKILLS_DB_DIR, 'dist', 'src');
 const DB_PATH = paths.DB_PATH || path.join(SKILLS_DB_DIR, 'konoha.db');
-const SERVER_PATH = paths.SERVER_PATH || path.join(SKILLS_DB_DIR, 'server.js');
-const MIGRATE_PATH = path.join(SKILLS_DB_DIR, 'migrate.js');
-const FILE_TOOLS_MCP_PATH = path.join(SKILLS_DB_DIR, 'file_tools_mcp.js');
-const FILE_TOOLS_ROUTER_PATH = path.join(SKILLS_DB_DIR, 'file_tools_router.js');
-const FILE_TOOLS_LAUNCHER_PATH = path.join(SKILLS_DB_DIR, 'file_tools_launcher.js');
+const SERVER_PATH = paths.SERVER_PATH || path.join(RUNTIME_DIST_SRC, 'server.js');
+const MIGRATE_PATH = path.join(RUNTIME_DIST_SRC, 'migrate.js');
+const FILE_TOOLS_MCP_PATH = path.join(RUNTIME_DIST_SRC, 'file_tools_mcp.js');
+const FILE_TOOLS_ROUTER_PATH = path.join(RUNTIME_DIST_SRC, 'file_tools_router.js');
+const FILE_TOOLS_LAUNCHER_PATH = path.join(RUNTIME_DIST_SRC, 'file_tools_launcher.js');
 const GEMINI_MD_PATH = path.join(HOME, '.gemini', 'GEMINI.md');
 const USER_AGENTS_YAML_PATH = path.join(HOME, '.agents', 'agents.yaml');
 const MCP_CONFIG_PATH = path.join(HOME, '.gemini', 'config', 'mcp_config.json');
@@ -79,11 +80,11 @@ function checkSingleFile(srcRel: string, destPath: string, label: string, record
 
 function checkCoreFiles(record: RecordFn, autoRepair: boolean): void {
   const files: Array<[string, string, string]> = [
-    ['db.js', path.join(SKILLS_DB_DIR, 'db.js'), 'DB Module (db.js)'],
+    ['db.js', path.join(RUNTIME_DIST_SRC, 'db.js'), 'DB Module (db.js)'],
     ['server.js', SERVER_PATH, 'Server File (server.js)'],
     ['migrate.js', MIGRATE_PATH, 'Migration Script (migrate.js)'],
-    ['prompt_hook.js', path.join(SKILLS_DB_DIR, 'prompt_hook.js'), 'Prompt Hook Script (prompt_hook.js)'],
-    ['antigravity_subagent_hook.js', path.join(SKILLS_DB_DIR, 'antigravity_subagent_hook.js'), 'Subagent Hook Script (antigravity_subagent_hook.js)'],
+    ['prompt_hook.js', path.join(RUNTIME_DIST_SRC, 'prompt_hook.js'), 'Prompt Hook Script (prompt_hook.js)'],
+    ['antigravity_subagent_hook.js', path.join(RUNTIME_DIST_SRC, 'antigravity_subagent_hook.js'), 'Subagent Hook Script (antigravity_subagent_hook.js)'],
     ['file_tools_mcp.js', FILE_TOOLS_MCP_PATH, 'File Tools MCP (file_tools_mcp.js)'],
     ['file_tools_router.js', FILE_TOOLS_ROUTER_PATH, 'File Tools Router (file_tools_router.js)'],
     ['file_tools_launcher.js', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.js)']

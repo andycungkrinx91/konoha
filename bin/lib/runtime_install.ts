@@ -167,15 +167,25 @@ function copyIfDifferent(src: string, dest: string): boolean {
   return false;
 }
 
+function unlinkIfSymlink(p: string): void {
+  try {
+    if (fs.lstatSync(p, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      fs.unlinkSync(p);
+    }
+  } catch { /* best effort */ }
+}
+
 function copyRecursive(src: string, dest: string): void {
   const stats = fs.statSync(src);
   if (stats.isDirectory()) {
+    unlinkIfSymlink(dest);
     ensureDir(dest);
     const entries = fs.readdirSync(src);
     for (const entry of entries) {
       copyRecursive(path.join(src, entry), path.join(dest, entry));
     }
   } else {
+    unlinkIfSymlink(dest);
     copyFile(src, dest);
   }
 }
@@ -188,12 +198,14 @@ function copyRecursiveIfDifferent(src: string, dest: string): void {
     return;
   }
   if (stats.isDirectory()) {
+    unlinkIfSymlink(dest);
     ensureDir(dest);
     const entries = fs.readdirSync(src);
     for (const entry of entries) {
       copyRecursiveIfDifferent(path.join(src, entry), path.join(dest, entry));
     }
   } else {
+    unlinkIfSymlink(dest);
     copyIfDifferent(src, dest);
   }
 }
@@ -245,46 +257,34 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     return cliDest;
   }
 
-    // Copies src/mcp/**/*.js and friends. Guarded so a stale sourceRoot cannot
-  // populate the mirror silently.
-  const destSrc = path.join(SKILLS_DB_DIR, 'src');
   const effectiveSrcDir = fileExists(path.join(sourceRoot, 'src')) ? path.join(sourceRoot, 'src') : SRC_DIR;
   const freshness = assessSourceRootFreshness(sourceRoot);
-  let srcFresh = false;
   if (freshness.stale) {
     warn(
-      `Refusing to mirror stale sourceRoot into ${destSrc}: ` +
+      `Refusing to deploy stale sourceRoot into ${SKILLS_DB_DIR}: ` +
       `source version ${freshness.sourceVersion} is older than repo version ${freshness.repoVersion}. ` +
       `Re-run from the current repo or upgrade the installed package.`
     );
-  } else if (fileExists(effectiveSrcDir)) {
-    srcFresh = true;
-    if (path.resolve(effectiveSrcDir) !== path.resolve(destSrc)) {
-      copyTree(effectiveSrcDir, destSrc);
-      require('./upgrade_verify').pruneRemovedMirrorFiles(effectiveSrcDir, destSrc);
-    }
-    const compiledSrcDir = path.join(sourceRoot, 'dist', 'src');
-    if (fileExists(compiledSrcDir) && path.resolve(compiledSrcDir) !== path.resolve(destSrc)) {
-      copyTree(compiledSrcDir, destSrc);
-    }
+    return cliDest;
   }
 
-  // Everything below is gated on src/: a tree whose src/ was refused is not a
-  // trustworthy source for docs/, skills, CLI or manifest either.
-  if (!srcFresh) return cliDest;
-
-  const srcDist = path.join(sourceRoot, 'dist'); // converted modules re-export ../dist/*.js
+  const srcDist = path.join(sourceRoot, 'dist');
   const destDist = path.join(SKILLS_DB_DIR, 'dist');
-  if (fileExists(srcDist)) {
+  if (!fileExists(srcDist)) return cliDest;
+  const upgradeVerify = require('./upgrade_verify');
+  if (path.resolve(srcDist) !== path.resolve(destDist)) {
     copyTree(srcDist, destDist);
-    const upgradeVerify = require('./upgrade_verify');
     upgradeVerify.pruneStaleDistArtifacts(srcDist, destDist);
     upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist);
   }
-  // The flat ~/.konoha/mcp copy loses a directory level relative to src/mcp, so modules
-  // below it that reach upward (../../web/...) must resolve against the mirrored src/ tree.
-  deployUtils.ensureMirroredSubdirLinks(SKILLS_DB_DIR);
-  deployUtils.ensureMirroredRootFileLinks(SKILLS_DB_DIR);
+  const distSrcDest = path.join(destDist, 'src');
+  ensureDir(distSrcDest);
+  for (const staticFile of ['mcp_tool_manifest.json', 'file_tools_launcher.sh']) {
+    const srcStatic = path.join(effectiveSrcDir, staticFile);
+    if (fileExists(srcStatic)) copyIfDifferent(srcStatic, path.join(distSrcDest, staticFile));
+  }
+  const { pruneStaleRuntimeMirrors } = require('../../src/deploy_runtime_prune');
+  pruneStaleRuntimeMirrors(SKILLS_DB_DIR, path.join(srcDist, 'src'), effectiveSrcDir);
 
   copyRuntimeAssets(path.join(sourceRoot, 'assets'), copyTree);
 
@@ -315,13 +315,6 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   const compiledBinCommands = path.join(sourceRoot, 'dist', 'bin', 'commands');
   copyDirectoryFiles(fileExists(compiledBinLib) ? compiledBinLib : path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'lib'));
   copyDirectoryFiles(fileExists(compiledBinCommands) ? compiledBinCommands : path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'commands'));
-  const upgradeVerify = require('./upgrade_verify');
-  const compiledBinDir = path.join(sourceRoot, 'dist', 'bin');
-  const destBinDir = path.join(SKILLS_DB_DIR, 'bin');
-  if (fileExists(compiledBinDir) && path.resolve(compiledBinDir) !== path.resolve(destBinDir)) {
-    copyTree(compiledBinDir, destBinDir);
-    upgradeVerify.pruneRemovedMirrorFiles(compiledBinDir, destBinDir);
-  }
 
   const workspaceMirrors: Array<[string, string]> = [
     ['packages/contracts', 'src'],

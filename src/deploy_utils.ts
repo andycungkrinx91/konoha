@@ -23,8 +23,6 @@ import {
   KONOHA_CANONICAL_TOOLS,
   buildKonohaFilesMcpEntry,
   installFileTools,
-  ensureMirroredSubdirLinks,
-  ensureMirroredRootFileLinks,
   cleanKonohaRuntimeDir
 } from './deploy_installer';
 
@@ -32,6 +30,7 @@ interface DeployUtilsPathsLib {
   HOME: string;
   SKILLS_DB_DIR: string;
   FILE_TOOLS_MCP_PATH: string;
+  FILE_TOOLS_LAUNCHER_JS: string;
   FILE_TOOLS_LAUNCHER_PATH: string;
   FILE_TOOLS_NODE_PATH_FILE: string;
   FILE_TOOLS_PYTHON_CMD_FILE: string;
@@ -43,14 +42,13 @@ const {
   HOME,
   SKILLS_DB_DIR,
   FILE_TOOLS_MCP_PATH,
+  FILE_TOOLS_LAUNCHER_JS,
   FILE_TOOLS_LAUNCHER_PATH,
   FILE_TOOLS_NODE_PATH_FILE,
   FILE_TOOLS_PYTHON_CMD_FILE,
   FILE_TOOLS_PY_DIR,
   SRC_DIR
 } = loadBinLib<DeployUtilsPathsLib>('paths');
-
-const FILE_TOOLS_LAUNCHER_JS = path.join(SKILLS_DB_DIR, 'file_tools_launcher.js');
 
 export interface WebUiCandidate {
   dir: string;
@@ -562,8 +560,6 @@ export {
   copySkillsDirFast,
   pruneObsoleteStandaloneSkills,
   installFileTools,
-  ensureMirroredSubdirLinks,
-  ensureMirroredRootFileLinks,
   cleanKonohaRuntimeDir,
   parseNodeVersion,
   isNodeVersionCompatible,

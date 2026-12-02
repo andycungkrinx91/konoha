@@ -152,8 +152,9 @@ function writeOpenCodeConfig(config: Record<string, any>, options: OpenCodeOptio
 }
 
 function _configureKonohaMcpServer(config: Record<string, any>, pythonCmd: string, serverPath: string): void {
-  const launcherJs = fileExists(path.join(SKILLS_DB_DIR, 'file_tools_launcher.js'))
-    ? path.join(SKILLS_DB_DIR, 'file_tools_launcher.js')
+  const runtimeLauncher = path.join(SKILLS_DB_DIR, 'dist', 'src', 'file_tools_launcher.js');
+  const launcherJs = fileExists(runtimeLauncher)
+    ? runtimeLauncher
     : (fileExists(FILE_TOOLS_MCP_PATH) ? FILE_TOOLS_MCP_PATH : (serverPath || SERVER_PATH));
 
   const isJsLauncher = launcherJs.endsWith('.js');

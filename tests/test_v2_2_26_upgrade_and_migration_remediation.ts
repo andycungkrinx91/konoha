@@ -223,14 +223,12 @@ function testUpgradeInvokesClientMigrationAndWorkspaceMirrors(): void {
     assert.strictEqual(out.syncResult.ok, true, `runForcedRuntimeSync expected ok=true, got ${JSON.stringify(out.syncResult)}`);
     assert.ok(out.syncResult.migratedConfigs?.includes(path.join(homeDir, '.pi', 'agent', 'mcp.json')));
     assert.ok(out.syncResult.migratedConfigs?.includes(path.join(homeDir, '.opencode', 'config.json')));
-    assert.ok(
-      !fs.existsSync(path.join(homeDir, '.konoha', 'bin', 'commands', 'stale_legacy.js')),
-      'stale v2.2.25 bin files must be pruned during sync'
-    );
-    assert.ok(
-      !fs.readFileSync(path.join(homeDir, '.konoha', 'bin', 'cli.js'), 'utf8').includes('stale v2.2.25'),
-      'stale v2.2.25 ~/.konoha/bin/cli.js must be replaced'
-    );
+    assert.ok(!fs.existsSync(path.join(homeDir, '.konoha', 'bin')), 'legacy ~/.konoha/bin/ mirror must be removed');
+    assert.ok(!fs.existsSync(path.join(homeDir, '.konoha', 'src')), 'legacy ~/.konoha/src/ mirror must be removed');
+    assert.ok(fs.existsSync(path.join(homeDir, '.konoha', 'dist', 'bin', 'cli.js')), 'compiled ~/.konoha/dist/bin/cli.js must be installed');
+    const rootKonohaEntries = fs.readdirSync(path.join(homeDir, '.konoha'), { withFileTypes: true });
+    assert.deepStrictEqual(rootKonohaEntries.filter((e) => e.name.endsWith('.js')).map((e) => e.name), [], '~/.konoha/ root must contain zero .js files');
+    assert.deepStrictEqual(rootKonohaEntries.filter((e) => e.isSymbolicLink() && e.name !== 'node_modules').map((e) => e.name), [], '~/.konoha/ root must contain zero runtime mirror symlinks');
     for (const relPkg of [
       path.join('packages', 'contracts', 'src', 'index.ts'),
       path.join('packages', 'primitives', 'dist', 'index.js'),

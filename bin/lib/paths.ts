@@ -55,11 +55,14 @@ const LIB_DIR = path.join(BIN_DIR, 'lib');
 const KONOHA = path.join(HOME, '.konoha');
 const SKILLS_DB_DIR = KONOHA;
 
+/** Compiled runtime source directory under ~/.konoha/dist/src */
+const KONOHA_RUNTIME_SRC_DIR = path.join(KONOHA, 'dist', 'src');
+
 /** Main server entry point */
-const SERVER_PATH = path.join(KONOHA, 'server.js');
+const SERVER_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'server.js');
 
 /** Migration entry point */
-const MIGRATE_PATH = path.join(SKILLS_DB_DIR, 'migrate.js');
+const MIGRATE_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'migrate.js');
 
 /**
  * Migration timeout: 900s (15 minutes) default for FTS5 + neural vector
@@ -97,16 +100,16 @@ const FINGERPRINT_PATH = path.join(KONOHA, '.deploy-fingerprint');
 const BRIDGES_JSON_PATH = path.join(KONOHA, 'bridges.json');
 
 /** File-tools subdirectory */
-const FILE_TOOLS_DIR = path.join(KONOHA, 'file_tools');
+const FILE_TOOLS_DIR = path.join(KONOHA_RUNTIME_SRC_DIR, 'file_tools');
 
-/** file_tools_mcp.js in ~/.konoha */
-const FILE_TOOLS_MCP_PATH = path.join(KONOHA, 'file_tools_mcp.js');
+/** file_tools_mcp.js in ~/.konoha/dist/src */
+const FILE_TOOLS_MCP_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'file_tools_mcp.js');
 
-/** file_tools_launcher.sh in ~/.konoha */
-const FILE_TOOLS_LAUNCHER_PATH = path.join(KONOHA, 'file_tools_launcher.sh');
+/** file_tools_launcher.sh in ~/.konoha/dist/src */
+const FILE_TOOLS_LAUNCHER_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'file_tools_launcher.sh');
 
-/** file_tools_launcher.js in ~/.konoha */
-const FILE_TOOLS_LAUNCHER_JS = path.join(KONOHA, 'file_tools_launcher.js');
+/** file_tools_launcher.js in ~/.konoha/dist/src */
+const FILE_TOOLS_LAUNCHER_JS = path.join(KONOHA_RUNTIME_SRC_DIR, 'file_tools_launcher.js');
 
 /** Python executable cache file */
 const FILE_TOOLS_PYTHON_CMD_FILE = path.join(KONOHA, '.python_cmd');
@@ -117,8 +120,8 @@ const FILE_TOOLS_NODE_PATH_FILE = path.join(KONOHA, '.node_exec_path');
 /** Konoha temp/scratch base */
 const TMP_DIR = path.join(KONOHA, 'tmp');
 
-/** file_tools_router.js in ~/.konoha */
-const FILE_TOOLS_ROUTER_PATH = path.join(KONOHA, 'file_tools_router.js');
+/** file_tools_router.js in ~/.konoha/dist/src */
+const FILE_TOOLS_ROUTER_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'file_tools_router.js');
 
 /** file_tools dir in ~/.konoha (alias for FILE_TOOLS_DIR) */
 const FILE_TOOLS_PY_DIR = FILE_TOOLS_DIR;
@@ -235,7 +238,7 @@ const CURSOR_AGENTS_GLOBAL = path.join(CURSOR_DIR, 'agents');
 const CURSOR_SKILLS_GLOBAL = path.join(CURSOR_DIR, 'skills');
 const CURSOR_HOOKS_GLOBAL = path.join(CURSOR_DIR, 'hooks.json');
 const CURSOR_CLI_CONFIG = path.join(CURSOR_DIR, 'cli-config.json');
-const CURSOR_BOOTSTRAP_PATH = path.join(KONOHA, 'cursor_bootstrap.js');
+const CURSOR_BOOTSTRAP_PATH = path.join(KONOHA_RUNTIME_SRC_DIR, 'cursor_bootstrap.js');
 
 // Claude Code v2.1+ stores global MCP servers in ~/.claude.json (not settings.json).
 // We write to BOTH for backward compatibility (legacy ~/.claude.yaml).

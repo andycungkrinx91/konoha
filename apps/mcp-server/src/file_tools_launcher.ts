@@ -33,9 +33,11 @@ function resolveRuntimeDir(): string {
 
 const DIR = resolveRuntimeDir();
 const MCP_SCRIPT = path.join(DIR, 'file_tools_mcp.js');
-const NODE_PATH_FILE = fs.existsSync(path.join(DIR, '.node_exec_path'))
-  ? path.join(DIR, '.node_exec_path')
-  : path.join(path.resolve(DIR, '..'), '.node_exec_path');
+const NODE_PATH_FILE = [
+  path.join(DIR, '.node_exec_path'),
+  path.join(path.resolve(DIR, '..'), '.node_exec_path'),
+  path.join(path.resolve(DIR, '..', '..'), '.node_exec_path')
+].find((candidate) => fs.existsSync(candidate)) || path.join(path.resolve(DIR, '..', '..'), '.node_exec_path');
 
 function resolveNode(): string {
   if (process.env.KONOHA_NODE) {

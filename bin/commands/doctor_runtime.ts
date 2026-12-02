@@ -79,14 +79,15 @@ function checkAndRepairFile(srcName: string, destPath: string, label: string, co
 function repairCoreModules(context: DoctorContext): void {
   try {
     const compiledDir = fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
+    const runtimeDistSrc = path.join(SKILLS_DB_DIR, 'dist', 'src');
     const entries = fs.readdirSync(compiledDir, { withFileTypes: true });
     for (const entry of entries) {
       if (entry.isFile() && entry.name.endsWith('.js')) {
-        checkAndRepairFile(entry.name, path.join(SKILLS_DB_DIR, entry.name), `Runtime Module (${entry.name})`, context, compiledDir);
+        checkAndRepairFile(entry.name, path.join(runtimeDistSrc, entry.name), `Runtime Module (${entry.name})`, context, compiledDir);
       }
     }
     if (fileExists(path.join(SRC_DIR, 'mcp_tool_manifest.json'))) {
-      checkAndRepairFile('mcp_tool_manifest.json', path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'), 'Runtime Module (mcp_tool_manifest.json)', context, SRC_DIR);
+      checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'Runtime Module (mcp_tool_manifest.json)', context, SRC_DIR);
     }
   } catch (e) {
     context.record('Runtime Modules', 'FAILED', messageOf(e));
@@ -109,12 +110,13 @@ function hasRuntimeGrammars(pkgGrammarsDir: string, grammarsDest: string): boole
 }
 
 function repairFileToolsSubsystem(context: DoctorContext): void {
+  const runtimeDistSrc = path.join(SKILLS_DB_DIR, 'dist', 'src');
   checkAndRepairFile('file_tools_mcp.js', FILE_TOOLS_MCP_PATH, 'File Tools MCP (file_tools_mcp.js)', context);
   checkAndRepairFile('file_tools_router.js', FILE_TOOLS_ROUTER_PATH, 'File Tools Router (file_tools_router.js)', context);
-  checkAndRepairFile('file_tools_launcher.js', path.join(SKILLS_DB_DIR, 'file_tools_launcher.js'), 'File Tools Launcher (file_tools_launcher.js)', context);
-  checkAndRepairFile('tools_savings_logger.js', path.join(SKILLS_DB_DIR, 'tools_savings_logger.js'), 'Tools Savings Logger (tools_savings_logger.js)', context);
+  checkAndRepairFile('file_tools_launcher.js', path.join(runtimeDistSrc, 'file_tools_launcher.js'), 'File Tools Launcher (file_tools_launcher.js)', context);
+  checkAndRepairFile('tools_savings_logger.js', path.join(runtimeDistSrc, 'tools_savings_logger.js'), 'Tools Savings Logger (tools_savings_logger.js)', context);
   checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context, SRC_DIR);
-  checkAndRepairFile('mcp_tool_manifest.json', path.join(SKILLS_DB_DIR, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, SRC_DIR);
+  checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, SRC_DIR);
 
   if (fileExists(FILE_TOOLS_LAUNCHER_PATH) && process.platform !== 'win32') {
     try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch { /* intentional fallback */ }
