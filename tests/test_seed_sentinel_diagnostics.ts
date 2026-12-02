@@ -26,7 +26,7 @@ function touch(rel, body = 'x') {
 try {
   assert.strictEqual(SEED_SENTINELS.length, 4, 'four sentinels gate a seed');
   const flat = SEED_SENTINELS.map((parts) => parts.join('/'));
-  assert.ok(flat.includes('.konoha/server.js'), 'server.js is a sentinel (lost by a refused symlink swap)');
+  assert.ok(flat.includes('.konoha/dist/src/server.js'), 'dist/src/server.js is a sentinel');
   assert.ok(flat.includes('.agents/skills/konoha/SKILL.md'), 'the deployed skill is a sentinel');
 
   // Empty directory: every sentinel missing, nothing present.
@@ -36,9 +36,19 @@ try {
   assert.ok(emptyContents.includes('.konoha=<absent>'), 'absent .konoha is named as absent');
   assert.ok(emptyContents.includes('.agents=<absent>'), 'absent .agents is named as absent');
 
-  // Partial seed: only the present ones are omitted from the missing list.
+  // Legacy flat .konoha/server.js alone must NOT satisfy the dist/src/server.js sentinel.
   touch('.konoha/konoha.db');
   touch('.konoha/server.js');
+  touch('.konoha/.autosetup-done');
+  touch('.agents/skills/konoha/SKILL.md', '---\nname: konoha\n---\n');
+  assert.strictEqual(seedIsComplete(tmp), false, 'legacy flat .konoha/server.js must not satisfy seedIsComplete');
+  assert.deepStrictEqual(describeMissingSentinels(tmp), ['.konoha/dist/src/server.js']);
+
+  // Reset to partial seed check with dist/src/server.js present.
+  fs.rmSync(path.join(tmp, '.konoha', '.autosetup-done'));
+  fs.rmSync(path.join(tmp, '.konoha', 'server.js'));
+  fs.rmSync(path.join(tmp, '.agents'), { recursive: true, force: true });
+  touch('.konoha/dist/src/server.js');
   assert.strictEqual(seedIsComplete(tmp), false, 'two of four is incomplete');
   assert.deepStrictEqual(
     describeMissingSentinels(tmp),
@@ -46,7 +56,7 @@ try {
     'the report names exactly the two that are absent'
   );
   const partial = describeSeedContents(tmp);
-  assert.ok(partial.includes('.konoha=[konoha.db,server.js]'), `contents list what is present, got: ${partial}`);
+  assert.ok(partial.includes('konoha.db') && partial.includes('dist'), `contents list what is present, got: ${partial}`);
   assert.ok(partial.includes('.agents=<absent>'), 'still reports .agents as absent');
 
   // Complete seed: no missing entries, so the message is only built on failure.

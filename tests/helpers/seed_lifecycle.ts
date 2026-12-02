@@ -101,9 +101,9 @@ function sourceFingerprint(root) {
     hash.update('\0');
   }
 
-  // When checksumming `.konoha` itself, include top-level runtime entrypoints (e.g. server.js).
+  // When checksumming `.konoha` itself, include compiled runtime entrypoints (dist/src/server.js).
   if (path.basename(root) === '.konoha') {
-    for (const rel of ['server.js']) {
+    for (const rel of [path.join('dist', 'src', 'server.js')]) {
       const full = path.join(root, rel);
       if (fs.existsSync(full)) _updateFileHash(hash, rel, full);
     }

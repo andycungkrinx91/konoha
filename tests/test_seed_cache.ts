@@ -13,6 +13,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const RUNNER = path.join(__dirname, 'run_all.ts');
+const { seedIsComplete } = require('./helpers/seed_sentinels.ts');
 let passed = 0;
 const failures: unknown[] = [];
 
@@ -52,7 +53,7 @@ fs.rmSync(guardDir, { recursive: true, force: true });
 // path is outside os.tmpdir(), so it is the first candidate; the temp scan is the
 // local-run fallback.
 function isComplete(dir) {
-  return fs.existsSync(path.join(dir, '.konoha', '.autosetup-done'));
+  return seedIsComplete(dir);
 }
 const candidates = [
   process.env.KONOHA_SEED_DIR,

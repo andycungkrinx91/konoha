@@ -181,7 +181,7 @@ jobs:
         run: pnpm build:ts
 
       - name: Restore Hugging Face model cache
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: |
             node_modules/@huggingface/transformers/.cache
@@ -198,7 +198,7 @@ jobs:
 
       - name: Restore golden seed
         id: seed-cache
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/konoha_golden_seed
           key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
@@ -215,7 +215,7 @@ jobs:
       - name: Save golden seed
         if: steps.seed-cache.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/konoha_golden_seed
           key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}

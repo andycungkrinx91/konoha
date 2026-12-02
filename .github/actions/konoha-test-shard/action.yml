@@ -50,7 +50,7 @@ runs:
     # prefers apps/web/build when there is one. Without this step first the seed
     # build runs a second full SvelteKit build instead of copying this one.
     - name: Restore Hugging Face model cache
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: |
           node_modules/@huggingface/transformers/.cache
@@ -74,7 +74,7 @@ runs:
     # inside whichever suite started first, blocking all workers.
     - name: Restore golden seed
       id: seed-cache
-      uses: actions/cache/restore@v4
+      uses: actions/cache/restore@v5
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
         key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
@@ -95,7 +95,7 @@ runs:
     - name: Save golden seed
       if: steps.seed-cache.outputs.cache-hit != 'true'
       continue-on-error: true
-      uses: actions/cache/save@v4
+      uses: actions/cache/save@v5
       with:
         path: ${{ runner.temp }}/konoha_golden_seed
         key: konoha-seed-${{ runner.os }}-${{ hashFiles('package.json','pnpm-lock.yaml','src/**','bin/**','scripts/**','packages/**','apps/**','assets/**') }}
@@ -107,7 +107,7 @@ runs:
     # ~120 MB chromium download off every run; the install step still runs
     # because Linux also needs the apt-side system libraries.
     - name: Cache Playwright browsers
-      uses: actions/cache@v4
+      uses: actions/cache@v5
       with:
         path: ${{ runner.temp }}/ms-playwright
         key: playwright-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}

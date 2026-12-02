@@ -31,8 +31,8 @@ assert.ok(
 assert.ok(process.env.KONOHA_DB_PATH, 'KONOHA_DB_PATH must be set');
 assert.ok(String(process.env.KONOHA_DB_PATH).endsWith('konoha.db'), 'KONOHA_DB_PATH must end with konoha.db');
 
-// Assert .konoha/server.js exists in HOME
-const serverJsPath = path.join(process.env.HOME, '.konoha', 'server.js');
-assert.ok(fs.existsSync(serverJsPath), '.konoha/server.js must exist in sandboxed HOME');
+// Assert .konoha/dist/src/server.js exists in HOME
+const serverJsPath = path.join(process.env.HOME, '.konoha', 'dist', 'src', 'server.js');
+assert.ok(fs.existsSync(serverJsPath), '.konoha/dist/src/server.js must exist in sandboxed HOME');
 
 console.log('test_runner_isolation: PASS');

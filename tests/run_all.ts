@@ -235,8 +235,9 @@ function getGoldenSeed() {
       const missing = describeMissingSentinels(seedDir);
       const stderrTail = (res.stderr || '').trim().split('\n').slice(-8).join(' | ');
       const stdoutTail = (res.stdout || '').trim().split('\n').slice(-15).join(' | ');
+      const spawnErr = res.error ? ` spawnError=${res.error.message}` : '';
       throw new Error(
-        `[SEED] init did not produce a complete seed in ${seedElapsed}s (status ${res.status}); `
+        `[SEED] step=seed-init failed on ${process.platform}/${process.arch} for ${path.resolve(seedDir)} in ${seedElapsed}s (status ${res.status}${spawnErr}); `
         + `missing: ${missing.join(', ')}. contents: ${describeSeedContents(seedDir)}. `
         + `stdout: ${stdoutTail || '<empty>'} stderr: ${stderrTail || '<empty>'}`
       );

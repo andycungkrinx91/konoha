@@ -7,7 +7,7 @@ const path = require('path');
 
 const SEED_SENTINELS = [
   ['.konoha', 'konoha.db'],
-  ['.konoha', 'server.js'],
+  ['.konoha', 'dist', 'src', 'server.js'],
   ['.konoha', '.autosetup-done'],
   ['.agents', 'skills', 'konoha', 'SKILL.md']
 ];
