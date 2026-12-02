@@ -495,9 +495,16 @@ const SKIP_TRANSITION_COMMANDS = new Set(['help', '--help', '-h', 'uninstall', '
 function shouldRunLegacyUpgradeTransition(command?: string, wantsHelp = false): boolean {
   if (wantsHelp || (command && SKIP_TRANSITION_COMMANDS.has(command))) return false;
   const { SKILLS_DB_DIR, DB_PATH } = require('./paths') as { SKILLS_DB_DIR: string; DB_PATH: string };
-  if (!fileExists(SKILLS_DB_DIR) || fileExists(path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js'))) return false;
+  if (!fileExists(SKILLS_DB_DIR)) return false;
+  const hasDistCli = fileExists(path.join(SKILLS_DB_DIR, 'dist', 'bin', 'cli.js'));
+  const hasLegacyFlatLayout = fileExists(path.join(SKILLS_DB_DIR, 'src'))
+    || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
+    || fileExists(path.join(SKILLS_DB_DIR, 'file_tools_mcp.js'))
+    || fileExists(path.join(SKILLS_DB_DIR, 'server.js'));
+  if (hasDistCli && !hasLegacyFlatLayout) return false;
   const runtimePresent = fileExists(path.join(SKILLS_DB_DIR, 'package.json'))
     || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
+    || hasLegacyFlatLayout
     || fileExists(DB_PATH);
   if (!runtimePresent) return false;
   if (process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT) return true;
@@ -587,5 +594,6 @@ export {
   semverCompare,
   isAlreadyCurrentRegistryRelease,
   resolveTransitionSourceRoot,
+  shouldRunLegacyUpgradeTransition,
   ensureLegacyUpgradeRuntimeTransition
 };

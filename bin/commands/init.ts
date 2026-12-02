@@ -42,8 +42,10 @@ const {
   hasCanonicalGeninSkill
 } = require('../lib/runtime_lifecycle');
 const {
-  installCliRuntime
+  installCliRuntime,
+  reconcileGlobalCommand
 } = require('../lib/runtime_install');
+const { migrateLegacyClientConfigPaths } = require('./doctor_clients');
 const { purgePackageCaches } = require('../lib/runtime_mcp');
 const { installUv } = require('../lib/extension');
 const { parseRequestedClients, setupClientIntegrations } = require('./init_clients');
@@ -379,6 +381,11 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
         ? `${embedded.chunksIndexed} chunks embedded`
         : 'installation complete');
   }
+
+  // Ensure existing client configs and ~/.local/bin/konoha shims are migrated
+  // to dist/src and dist/bin whenever init runs over an older v2.2.25 install.
+  try { migrateLegacyClientConfigPaths(); } catch { /* best-effort */ }
+  try { reconcileGlobalCommand(); } catch { /* best-effort */ }
 
   // Write the marker and verify the deployment before the summary claims success:
   // the banner reads its paths from constants, so it used to print "Server: <path>"

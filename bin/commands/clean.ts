@@ -6,6 +6,8 @@
 const { C, log, warn, header } = require("../lib/format");
 const { startSpinner } = require("../lib/prompt");
 const deployUtils = require("../../src/deploy_utils");
+const { reconcileGlobalCommand } = require("../lib/runtime_install");
+const { migrateLegacyClientConfigPaths } = require("./doctor_clients");
 
 
 function cmdCleanHelp() {
@@ -44,6 +46,10 @@ async function cmdClean(args: string[] = []) {
   header('🧹 Cleaning Konoha Runtime');
   const spinner = startSpinner('Cleaning stale runtime files from ~/.konoha/...');
   try {
+    // Migrate legacy client configs and global ~/.local/bin/konoha shims before
+    // pruning legacy ~/.konoha/bin/ and ~/.konoha/*.js files so clean never breaks them.
+    try { migrateLegacyClientConfigPaths(); } catch { /* best-effort */ }
+    try { reconcileGlobalCommand(); } catch { /* best-effort */ }
     const cleanResult = deployUtils.cleanKonohaRuntimeDir({
       silent: false,
       vacuumDatabase: !args.includes('--no-vacuum'),

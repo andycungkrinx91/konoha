@@ -286,13 +286,13 @@ function inspectPromptHooksStatus() {
     let sanitizeOk = false;
     if (config['konoha-prompt-hook']?.PreInvocation) {
       const hooks = config['konoha-prompt-hook'].PreInvocation;
-      const hasPrompt = hooks.some((h: HookCommand) => h.command && h.command.includes('prompt_hook.js'));
-      const hasSubagent = hooks.some((h: HookCommand) => h.command && h.command.includes('antigravity_subagent_hook.js'));
+      const hasPrompt = hooks.some((h: HookCommand) => h.command && /[\\/]dist[\\/]src[\\/]prompt_hook\.js/.test(h.command));
+      const hasSubagent = hooks.some((h: HookCommand) => h.command && /[\\/]dist[\\/]src[\\/]antigravity_subagent_hook\.js/.test(h.command));
       if (hasPrompt && hasSubagent) promptOk = true;
     }
     if (config['konoha-tool-sanitize']?.PreToolUse) {
       sanitizeOk = config['konoha-tool-sanitize'].PreToolUse.some(
-        (entry: { hooks?: HookCommand[] }) => entry.hooks && entry.hooks.some((h: HookCommand) => h.command && h.command.includes('antigravity_tool_sanitize_hook.js'))
+        (entry: { hooks?: HookCommand[] }) => entry.hooks && entry.hooks.some((h: HookCommand) => h.command && /[\\/]dist[\\/]src[\\/]antigravity_tool_sanitize_hook\.js/.test(h.command))
       );
     }
     return { promptOk, sanitizeOk };
@@ -600,4 +600,4 @@ async function checkVpsPreflight(context: DoctorContext): Promise<void> {
   if (busy.length > 0) context.markError();
 }
 
-export { checkDatabaseAndMigrations, checkEmbeddingHealth, checkGeminiAndAgentsConfig, checkClientCommandsAndConflicts, checkPromptHookConfig, checkGovernanceAndServices, checkVpsPreflight };
+export { checkDatabaseAndMigrations, checkEmbeddingHealth, checkGeminiAndAgentsConfig, checkClientCommandsAndConflicts, inspectPromptHooksStatus, checkPromptHookConfig, checkGovernanceAndServices, checkVpsPreflight };
