@@ -2,14 +2,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { execFileSync, execSync } from 'node:child_process';
-import {
-  loadBinLib,
-  IS_WIN,
-  resolveCompatibleNode,
-  resolveCompatibleNodeEnv,
-  writeNodeExecPathRecord,
-  writePythonCmdRecord
-} from '@konoha/kernel';
+import { loadBinLib, IS_WIN, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
+import { pruneStaleRuntimeMirrors } from './deploy_runtime_prune';
 
 interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; FILE_TOOLS_PY_DIR: string; }
 
@@ -208,7 +202,7 @@ function syncRuntimeJsFiles(srcDir: string, destDir: string): void {
       copyJsFileIfMatching(entry, srcDir, destDir);
     }
   }
-  // Repoint flat root modules at the mirrored src/ tree when present.
+  pruneStaleRuntimeMirrors(destDir, srcDir, SRC_DIR);
   ensureMirroredRootFileLinks(destDir);
 }
 
