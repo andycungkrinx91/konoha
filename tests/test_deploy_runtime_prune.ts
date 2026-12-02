@@ -91,6 +91,7 @@ try {
   // Run v2.2.25 -> v2.2.26 legacy layout purge
   const res = pruneStaleRuntimeMirrors(fakeKonohaHome, compiledSrc);
   assert.deepEqual(res.errors, []);
+  assert.deepEqual(res.skipped, []);
 
   // Zero root .js files, zero src/* symlinks, zero legacy src/ or bin/ mirrors
   assert.equal(fs.existsSync(mirrorSrc), false, 'legacy ~/.konoha/src/ mirror must be removed');
@@ -129,6 +130,7 @@ try {
   assert.deepEqual(second.prunedMirrorJs, []);
   assert.deepEqual(second.prunedRootSymlinks, []);
   assert.deepEqual(second.prunedLegacyDirs, []);
+  assert.deepEqual(second.skipped, []);
   assert.deepEqual(second.errors, []);
 
   // Integration with cleanKonohaRuntimeDir
@@ -152,6 +154,77 @@ try {
   const repoPrune = pruneStaleRuntimeMirrors(fakeRepo, compiledSrc);
   assert.deepEqual(repoPrune.prunedLegacyDirs, []);
   assert.equal(fs.existsSync(path.join(fakeRepo, 'src', 'index.ts')), true);
+
+  // Safety boundary: symlinked <destDir>/src or legacy dir pointing outside destDir MUST NOT
+  // follow or delete files inside the external target, and must report a skip reason.
+  const externalUserDir = path.join(tmpRoot, 'external-user-src');
+  fs.mkdirSync(path.join(externalUserDir, 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(externalUserDir, 'my_own_script.js'), '// user owned script\n');
+  fs.writeFileSync(path.join(externalUserDir, 'nested', 'keep.txt'), 'keep me\n');
+
+  const externalMcpDir = path.join(tmpRoot, 'external-user-mcp');
+  fs.mkdirSync(externalMcpDir, { recursive: true });
+  fs.writeFileSync(path.join(externalMcpDir, 'custom_mcp.js'), '// external mcp\n');
+
+  const extTestHome = path.join(tmpRoot, 'ext-symlink-home');
+  fs.mkdirSync(path.join(extTestHome, 'dist', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(extTestHome, 'dist', 'src', 'server.js'), '// active dist\n');
+
+  const srcSymlinkCreated = createSymlinkOrSkip(
+    externalUserDir,
+    path.join(extTestHome, 'src'),
+    'junction'
+  );
+  const mcpSymlinkCreated = createSymlinkOrSkip(
+    externalMcpDir,
+    path.join(extTestHome, 'mcp'),
+    'junction'
+  );
+  const extJsLinkCreated = createSymlinkOrSkip(
+    path.join(externalUserDir, 'my_own_script.js'),
+    path.join(extTestHome, 'ext_script.js'),
+    'file'
+  );
+  const danglingExtLinkCreated = createSymlinkOrSkip(
+    path.join(externalUserDir, 'does_not_exist.js'),
+    path.join(extTestHome, 'dangling_ext.js'),
+    'file'
+  );
+
+  const extRes = pruneStaleRuntimeMirrors(extTestHome, compiledSrc);
+  assert.deepEqual(extRes.errors, []);
+  assert.equal(fs.readFileSync(path.join(externalUserDir, 'my_own_script.js'), 'utf8'), '// user owned script\n');
+  assert.equal(fs.readFileSync(path.join(externalUserDir, 'nested', 'keep.txt'), 'utf8'), 'keep me\n');
+  assert.equal(fs.readFileSync(path.join(externalMcpDir, 'custom_mcp.js'), 'utf8'), '// external mcp\n');
+
+  if (srcSymlinkCreated) {
+    assert.ok(fs.lstatSync(path.join(extTestHome, 'src')).isSymbolicLink(), 'external src symlink must stay untouched');
+    assert.ok(
+      extRes.skipped.some((s: { name: string; reason: string }) => s.name === 'src' && /outside/i.test(s.reason)),
+      `expected src skip reason, got: ${JSON.stringify(extRes.skipped)}`
+    );
+  }
+  if (mcpSymlinkCreated) {
+    assert.ok(fs.lstatSync(path.join(extTestHome, 'mcp')).isSymbolicLink(), 'external mcp symlink must stay untouched');
+    assert.ok(
+      extRes.skipped.some((s: { name: string; reason: string }) => s.name === 'mcp' && /outside/i.test(s.reason)),
+      `expected mcp skip reason, got: ${JSON.stringify(extRes.skipped)}`
+    );
+  }
+  if (extJsLinkCreated) {
+    assert.ok(fs.lstatSync(path.join(extTestHome, 'ext_script.js')).isSymbolicLink(), 'external .js symlink must stay untouched');
+    assert.ok(
+      extRes.skipped.some((s: { name: string; reason: string }) => s.name === 'ext_script.js' && /outside/i.test(s.reason)),
+      `expected ext_script.js skip reason, got: ${JSON.stringify(extRes.skipped)}`
+    );
+  }
+  if (danglingExtLinkCreated) {
+    assert.ok(fs.lstatSync(path.join(extTestHome, 'dangling_ext.js'), { throwIfNoEntry: false })?.isSymbolicLink());
+    assert.ok(
+      extRes.skipped.some((s: { name: string; reason: string }) => s.name === 'dangling_ext.js' && /outside/i.test(s.reason)),
+      `expected dangling_ext.js skip reason, got: ${JSON.stringify(extRes.skipped)}`
+    );
+  }
 
   console.log('[PASS] test_deploy_runtime_prune');
 } finally {
