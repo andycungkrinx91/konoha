@@ -159,6 +159,34 @@ function resolveUpgradeTargetOverride() {
   return { tarballPath, targetVer, targetTag: `v${targetVer}` };
 }
 
+interface ForcedRuntimeSyncDeps {
+  cleanKonohaRuntimeDir?: (opts: { silent?: boolean; vacuumDatabase?: boolean }) => { errors?: string[] } | void;
+  installFileTools?: (silent?: boolean) => boolean;
+  installCliRuntime?: (opts: { sourceRoot: string; throwOnError?: boolean }) => void;
+  runMigration?: (opts: Record<string, unknown>) => Promise<{ ok?: boolean; missingRequired?: string[] }>;
+  syncTemplateSkillsOrThrow?: () => void;
+  deployKonohaCommands?: (() => unknown) | null;
+  syncMigratedClientPaths?: (logFn?: (msg: string) => void) => { migrated: string[]; skipped: string[]; errors: string[] };
+}
+
+interface PostUpgradeDeps {
+  locateGlobalPackageRoot?: (isWin: boolean, targetVer: string) => string | null;
+  prepareUpgradeSourceRoot?: (globalPkgRoot: string | null) => void;
+  runForcedRuntimeSync?: typeof runForcedRuntimeSync;
+  assertForcedRuntimeSync?: typeof assertForcedRuntimeSync;
+  cmdInit?: (args: string[], opts: Record<string, unknown>) => Promise<unknown> | unknown;
+  syncMigratedClientPaths?: typeof syncMigratedClientPaths;
+  assertClientPathMigration?: typeof assertClientPathMigration;
+  deployOptionalRtkAndRepairShims?: (
+    pbar: unknown,
+    rtk: boolean,
+    globalPkgRoot: string | null,
+    mcpChoices: { injectConfigs?: boolean; aislop?: boolean } | null
+  ) => void;
+  readInstalledVersion?: (preferredRoot: string | null) => { version: string | null; source: string; error?: string };
+  assertPathVersionMatches?: typeof assertPathVersionMatches;
+}
+
 /**
  * Clean stale runtime caches/artifacts, sync CLI + file-tools runtime files,
  * run SQLite migrations, and refresh template skills from the package root.
@@ -171,19 +199,27 @@ async function runForcedRuntimeSync(
     skipEmbeddings?: boolean;
     logStep?: (msg: string) => void;
     logSink?: (line: string) => void;
+    deps?: ForcedRuntimeSyncDeps;
   } = {}
 ): Promise<{ ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] }> {
   const failures: string[] = [];
+  const deps = options.deps || {};
   if (typeof purgePackageCaches === 'function') {
     purgePackageCaches({ silent: true });
   }
-  const deployUtils = require('../../src/deploy_utils');
-  deployUtils.cleanKonohaRuntimeDir({ silent: true, vacuumDatabase: true });
-  const { installFileTools } = require('../../src/deploy_installer');
-  installFileTools(true);
+  const cleanDir = deps.cleanKonohaRuntimeDir || require('../../src/deploy_utils').cleanKonohaRuntimeDir;
+  const cleanResult = cleanDir({ silent: true, vacuumDatabase: true });
+  if (Array.isArray(cleanResult?.errors) && cleanResult.errors.length > 0) {
+    failures.push(`Runtime cleanup failed: ${cleanResult.errors.join('; ')}`);
+  }
+  const runInstallFileTools = deps.installFileTools || require('../../src/deploy_installer').installFileTools;
+  const fileToolsInstalled = runInstallFileTools(true);
+  if (fileToolsInstalled === false) {
+    failures.push('File-tools installation failed: file_tools_mcp.js missing after sync');
+  }
   try {
-    const { installCliRuntime } = require('./runtime');
-    installCliRuntime({ sourceRoot: globalPkgRoot, throwOnError: true });
+    const installCli = deps.installCliRuntime || require('./runtime').installCliRuntime;
+    installCli({ sourceRoot: globalPkgRoot, throwOnError: true });
   } catch (err) {
     const reason = messageOf(err);
     swallow(err, 'upgrade_verify.installCliRuntime');
@@ -192,10 +228,10 @@ async function runForcedRuntimeSync(
 
   let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] } = { ok: false };
   try {
-    const migrateMod = require('../../src/migrate');
+    const runMig = deps.runMigration || require('../../src/migrate').runMigration;
     const result = (!options.skipEmbeddings && typeof options.logSink !== 'function')
-      ? await migrateMod.runMigration({ requireSkill: ['genin-skill'] })
-      : await migrateMod.runMigration({
+      ? await runMig({ requireSkill: ['genin-skill'] })
+      : await runMig({
           requireSkill: ['genin-skill'],
           ...(options.skipEmbeddings ? { skipEmbeddings: true } : {}),
           ...(typeof options.logSink === 'function' ? { logSink: options.logSink } : {})
@@ -214,18 +250,29 @@ async function runForcedRuntimeSync(
   }
 
   try {
-    require('./runtime_lifecycle').syncTemplateSkillsOrThrow();
+    const syncSkills = deps.syncTemplateSkillsOrThrow || require('./runtime_lifecycle').syncTemplateSkillsOrThrow;
+    syncSkills();
   } catch (err) {
     const reason = messageOf(err);
     swallow(err, 'upgrade_verify.syncTemplateSkills');
     failures.push(`Template skill sync failed: ${reason}`);
   }
   try {
-    const cmdModPath = globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'src', 'client_commands.js'))
-      ? path.join(globalPkgRoot, 'dist', 'src', 'client_commands')
-      : '../../src/client_commands';
-    const cmdMod = require(cmdModPath) as { deployKonohaCommands?: () => unknown };
-    if (typeof cmdMod.deployKonohaCommands === 'function') cmdMod.deployKonohaCommands();
+    let deployCommands: (() => unknown) | undefined;
+    if ('deployKonohaCommands' in deps) {
+      deployCommands = deps.deployKonohaCommands || undefined;
+    } else {
+      const cmdModPath = globalPkgRoot && fileExists(path.join(globalPkgRoot, 'dist', 'src', 'client_commands.js'))
+        ? path.join(globalPkgRoot, 'dist', 'src', 'client_commands')
+        : '../../src/client_commands';
+      const cmdMod = require(cmdModPath) as { deployKonohaCommands?: () => unknown };
+      deployCommands = cmdMod.deployKonohaCommands;
+    }
+    if (typeof deployCommands !== 'function') {
+      failures.push('Konoha command deployment failed: deployKonohaCommands export missing');
+    } else {
+      deployCommands();
+    }
   } catch (err) {
     const reason = messageOf(err);
     swallow(err, 'upgrade_verify.deployKonohaCommands');
@@ -233,7 +280,8 @@ async function runForcedRuntimeSync(
   }
   if (options.migrateClientPaths !== false) {
     try {
-      const pathMigration = syncMigratedClientPaths(options.logStep);
+      const syncPaths = deps.syncMigratedClientPaths || syncMigratedClientPaths;
+      const pathMigration = syncPaths(options.logStep);
       migrationResult.migratedConfigs = pathMigration.migrated;
       migrationResult.migrationErrors = pathMigration.errors;
       failures.push(...pathMigration.errors.map((item) => `Client config path migration failed: ${item}`));
@@ -521,6 +569,7 @@ async function ensureLegacyUpgradeRuntimeTransition(options: {
   return { transitioned: true, sourceRoot };
 }
 
+export type { ForcedRuntimeSyncDeps, PostUpgradeDeps };
 export {
   resolvePathKonoha,
   readPathKonohaVersion,
