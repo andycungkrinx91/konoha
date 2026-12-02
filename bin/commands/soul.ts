@@ -7,7 +7,7 @@ const { C, log, header } = require("../lib/format");
 
 
 async function cmdSoul(args: string[] = []) {
-  const personaMemory = require('../../src/persona_memory');
+  const personaMemory = require('@konoha/domain').personaMemory;
   const isRaw = args.includes('--raw') || args.includes('-r');
   const isJson = args.includes('--json') || args.includes('-j');
   const agentArg = args.find((a: string) => !a.startsWith('-'))?.toLowerCase();

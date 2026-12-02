@@ -25,7 +25,7 @@ const testDbPath = path.join(QA_ROOT, 'canonical_test.db');
 process.env.KONOHA_DB_PATH = testDbPath;
 
 const { getConnection, validateCanonicalSchema, setupSchema, ensureSchema } = require('../dist/src/db');
-const { CURRENT_SCHEMA_VERSION } = require('../dist/src/db_schema');
+const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
 
 console.log('Running test_canonical_schema_assertions.js...');
 console.log(`Isolated QA Root: ${QA_ROOT}`);

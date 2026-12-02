@@ -13,7 +13,7 @@ function _requireDb() {
     error('SQLite database not found.');
     process.exit(1);
   }
-  return require('../../src/persona_memory');
+  return require('@konoha/domain').personaMemory;
 }
 
 async function cmdDataCorrect(args: string[] = []) {

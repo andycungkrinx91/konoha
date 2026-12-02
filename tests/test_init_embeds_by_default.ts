@@ -41,7 +41,7 @@ const path = require('path');
 const { measureEmbeddingCoverage } = require('../dist/bin/commands/init_migration');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'initcov-'));
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const dbPath = path.join(tmp, 'konoha.db');
 const db = new Database(dbPath);
 db.exec(`CREATE TABLE skills (name TEXT PRIMARY KEY, type TEXT, content TEXT, file_path TEXT);

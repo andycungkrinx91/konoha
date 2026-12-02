@@ -88,7 +88,7 @@ async function run() {
 
   const db = require('../dist/src/db');
   const vault = require('../dist/src/crypto_vault');
-  const personaMemory = require('../dist/src/persona_memory');
+  const personaMemory = require('@konoha/domain').personaMemory;
   const origDbPath = db.DB_PATH;
   const origPersonaDbPath = personaMemory.DB_PATH;
   db.DB_PATH = testDbPath;

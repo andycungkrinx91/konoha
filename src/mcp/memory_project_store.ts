@@ -1,6 +1,6 @@
 'use strict';
 
-import personaMemory = require('../persona_memory');
+import { personaMemory } from '@konoha/domain';
 import runtimeState = require('@konoha/kernel');
 import type ClientDetectionMod = require('./client_detection');
 

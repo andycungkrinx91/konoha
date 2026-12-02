@@ -12,7 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { StateGraph } = require('@langchain/langgraph');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 
 // review.js destructures runAislopGate at load time, so the slop gate must be
 // stubbed BEFORE ../src/mcp/langgraph is required. Confidence is re-measured every

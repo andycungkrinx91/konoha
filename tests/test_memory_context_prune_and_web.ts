@@ -16,7 +16,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 const db = require('../dist/src/db');
 const { startWebServer } = require('../dist/src/web_server');
 

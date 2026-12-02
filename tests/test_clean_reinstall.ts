@@ -59,7 +59,7 @@ function runTest() {
 
     // Create a real SQLite database to verify vacuum / WAL truncation
     const dbPath = path.join(mockKonoha, 'konoha.db');
-    const Database = require('../dist/src/sqlite_driver');
+    const Database = require('@konoha/kernel').SqliteDatabase;
     const db = new Database(dbPath);
     db.exec('CREATE TABLE test_data (id INTEGER PRIMARY KEY, note TEXT);');
     db.exec("INSERT INTO test_data (note) VALUES ('active-user-agent-data');");

@@ -26,7 +26,7 @@ if (process.env.USERPROFILE) process.env.USERPROFILE = TEST_HOME;
 
 const { buildAgentJson } = require('../dist/src/antigravity_agents');
 const { getDeployableAgents } = require('../dist/src/canonical_agents');
-const { isReadOnlyAgent } = require('../dist/src/agent_file_safety');
+const { isReadOnlyAgent } = require('@konoha/domain').agentFileSafety;
 const { cleanStaleSessionAgents } = require('../dist/src/antigravity_subagent_hook');
 
 let passed = 0;

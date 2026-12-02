@@ -13,7 +13,6 @@ async function main() {
 
   const modules = [
     'mcp/client_detection',
-    'persona_memory',
     'antigravity_agents',
     'bridge/request_budget',
     'code_intel/indexer',
@@ -37,7 +36,7 @@ async function main() {
   const prevClient = process.env.ACTIVE_CLIENT;
 
   const db = require('../dist/src/db');
-  const personaMemory = require('../dist/src/persona_memory');
+  const personaMemory = require('@konoha/domain').personaMemory;
   const origDbPath = db.DB_PATH;
 
   try {

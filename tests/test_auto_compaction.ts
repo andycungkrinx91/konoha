@@ -11,7 +11,7 @@ const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
 const server = require('../dist/src/server');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 
 async function run() {
   console.log('Running test_auto_compaction tests...');

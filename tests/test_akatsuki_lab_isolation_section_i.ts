@@ -26,7 +26,7 @@ process.env.USERPROFILE = TMP_ROOT;
 process.env.KONOHA_HOME = path.join(TMP_ROOT, '.konoha');
 process.env.KONOHA_AKATSUKI_CONFIG = path.join(TMP_ROOT, '.konoha', 'akatsuki_config.json');
 
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const dbModule = require('../dist/src/db');
 const authz = require('../dist/src/skill_authorization');
 const labDb = require('../dist/src/workflow/akatsuki/lab_db');

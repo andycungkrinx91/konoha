@@ -33,7 +33,7 @@ try {
   // Assert 100% schema parity against live production DB if present
   const prodPath = path.normalize(path.join(os.homedir(), '.konoha', 'konoha.db'));
   if (fs.existsSync(prodPath)) {
-    const Database = require('../../dist/src/sqlite_driver');
+    const Database = require('@konoha/kernel').SqliteDatabase;
     const prodConn = new Database(prodPath, { readonly: true });
     try {
       const prodTables = prodConn.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '%_fts%' AND name NOT LIKE '_sqliteai%' AND name NOT LIKE 'vector0_%' ORDER BY name").all().map(r => r.name);

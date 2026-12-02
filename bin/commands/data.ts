@@ -262,7 +262,7 @@ function pruneSearxngLogs() {
 }
 
 function pruneMemoriesByArgs(projectFilter?: string) {
-  const personaMemory = require('../../src/persona_memory');
+  const personaMemory = require('@konoha/domain').personaMemory;
   info('Pruning episodic memory context...');
   if (projectFilter) {
     const res = personaMemory.pruneProjectMemories(projectFilter || undefined, {}, DB_PATH);
@@ -474,7 +474,7 @@ async function cmdDataMemory(args: string[]) {
   }
   try {
     const { agentFilter, projectFilter } = parseMemoryArgs(args);
-    const personaMemory = require('../../src/persona_memory');
+    const personaMemory = require('@konoha/domain').personaMemory;
     const mems = personaMemory.listMemories({
       agentName: agentFilter || null,
       projectPath: projectFilter || null,
@@ -530,7 +530,7 @@ async function cmdDataAdd(args: string[]) {
 
   try {
     if (fileExists(DB_PATH)) {
-      const personaMemory = require('../../src/persona_memory');
+      const personaMemory = require('@konoha/domain').personaMemory;
       const memId = personaMemory.saveMemory({
         agentName: agent,
         content,
@@ -570,7 +570,7 @@ async function cmdDataSearch(args: string[]) {
 
   try {
     if (fileExists(DB_PATH)) {
-      const personaMemory = require('../../src/persona_memory');
+      const personaMemory = require('@konoha/domain').personaMemory;
       const mems = personaMemory.queryMemories({
         agentName: agentFilter,
         query,
@@ -604,7 +604,7 @@ async function cmdDataDelete(args: string[]) {
   const memId = args[0];
   try {
     if (fileExists(DB_PATH)) {
-      const personaMemory = require('../../src/persona_memory');
+      const personaMemory = require('@konoha/domain').personaMemory;
       const deleted = personaMemory.deleteMemory(memId, DB_PATH);
       if (deleted) {
         success(`Deleted memory item ID: ${memId}`);

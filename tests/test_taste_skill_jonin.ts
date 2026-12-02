@@ -8,7 +8,7 @@ const path = require('path');
 require('./helpers/isolate_db.ts');
 const db = require('../dist/src/db');
 const server = require('../dist/src/server');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 
 async function run() {
   console.log('Running test_taste_skill_jonin tests...');

@@ -7,7 +7,7 @@ const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
 const server = require('../dist/src/server');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 
 async function testStructuredDelegation() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-struct-del-'));

@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const assert = require('assert');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 
 const { isPathVisible, setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
 const { isSafeExternalSkillFile, classifySkillSourceProvenance } = require('../dist/src/migrate_helpers');

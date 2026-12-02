@@ -12,7 +12,7 @@ const server = require('../dist/src/server');
 const migrate = require('../dist/src/migrate');
 const db_agents = require('../dist/src/db_agents');
 const db_bridges = require('@konoha/kernel').dbBridges;
-const persona_memory = require('../dist/src/persona_memory');
+const persona_memory = require('@konoha/domain').personaMemory;
 
 function testCanonicalDbPathOwnership() {
   assert.strictEqual(typeof db.DB_PATH, 'string');

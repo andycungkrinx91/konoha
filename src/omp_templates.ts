@@ -59,10 +59,7 @@ const {
   isReadOnlyAgent,
   isRouterAgent,
   getRoleDescription
-} = _requireModule<AgentFileSafetyModule>([
-  '@konoha/domain',
-  '../src/agent_file_safety'
-]);
+} = (require('@konoha/domain') as { agentFileSafety: AgentFileSafetyModule }).agentFileSafety;
 
 const CONTRACT_END_MARKER = '<!-- KONOHA-CONTRACT-END -->';
 const OMP_READONLY_TOOLS = Object.freeze(['read', 'grep', 'find', 'ls', 'fetch', 'web_search']);

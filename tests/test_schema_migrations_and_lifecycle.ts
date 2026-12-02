@@ -5,13 +5,13 @@ const assert = require('assert');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const {
   CURRENT_SCHEMA_VERSION,
   getCurrentUserVersion,
   verifyIntegrity,
   setupSchema
-} = require('../dist/src/db_schema');
+} = require('@konoha/kernel').dbSchemaFacade;
 const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 
 async function run() {
@@ -179,7 +179,7 @@ async function run() {
       assert.ok(!freshTables.includes(labTable), `fresh schema must not define lab table ${labTable}`);
     }
     assert.ok(!freshTables.includes('_sqliteai_vector'), '_sqliteai_vector is extension-owned runtime state, not base DDL');
-    const canonical = require('../dist/src/db_schema').validateCanonicalSchema(new Database(freshDbPath, { readonly: true }));
+    const canonical = require('@konoha/kernel').dbSchemaFacade.validateCanonicalSchema(new Database(freshDbPath, { readonly: true }));
     assert.strictEqual(canonical.valid, true, `validateCanonicalSchema errors: ${canonical.errors.join('; ')}`);
 
     console.log('✓ All schema migrations, indexes, integrity checks, and task lifecycle tests passed!');

@@ -12,7 +12,7 @@ const {
   KonohaCheckpointSaver,
 } = require('../dist/src/mcp/workflow');
 const { executeTool } = require('../dist/src/mcp/tool_dispatch');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const { normalizeTokenBudget } = require('../dist/src/mcp/langgraph/token_guard');
 const { wrapGuardedNode } = require('../dist/src/mcp/langgraph/node_guard');
 const { StateGraph } = require('@langchain/langgraph');

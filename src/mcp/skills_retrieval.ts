@@ -28,7 +28,7 @@ type Database = KernelApi.SqliteDatabase;
 type AgentContractMod = typeof import('../agent_contract');
 type RuntimeStateMod = typeof import('@konoha/kernel');
 type ClientDetectionMod = typeof import('./client_detection');
-type PersonaMemoryMod = typeof import('../persona_memory');
+type PersonaMemoryMod = typeof import('@konoha/domain').personaMemory;
 type SdlcManagerMod = typeof import('../workflow/kage-reviewer/sdlc_manager');
 
 export interface SkillRetrievalOptions {
@@ -266,7 +266,7 @@ function _recordSkillFlow(
 ): void {
   if (!effFlowHash) return;
   try {
-    const personaMemory = require('../persona_memory') as PersonaMemoryMod;
+    const personaMemory = require('@konoha/domain').personaMemory as PersonaMemoryMod;
     personaMemory.recordFlowSkill(effFlowHash, skillName, taskId, sessionId, null, undefined, agentName);
   } catch (_) { /* ignore */ }
 }
@@ -435,7 +435,7 @@ function _recordFlowSkillsAndEvidence(
   agentName: string | null = null
 ): void {
   if (!effFlowHash) return;
-  const personaMemory = require('../persona_memory') as PersonaMemoryMod;
+  const personaMemory = require('@konoha/domain').personaMemory as PersonaMemoryMod;
   for (const ls of loadedSkills) {
     if (ls.status === 'loaded' && ls.name) {
       try { personaMemory.recordFlowSkill(effFlowHash, ls.name, taskId, sessionId, null, undefined, agentName); } catch (_) { /* ignore */ }

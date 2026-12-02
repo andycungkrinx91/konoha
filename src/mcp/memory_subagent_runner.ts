@@ -53,10 +53,12 @@ const { buildDisciplineContract, COMPACT_REMINDER } = _requireModule<{
   buildDisciplineContract: (opts?: { maxBytes?: number; includeAdhd?: boolean; includeAntislop?: boolean }) => string; COMPACT_REMINDER: string;
 }>(['./discipline_contract', '../../src/mcp/discipline_contract']);
 const { getDb } = _requireModule<{ getDb: () => DbConnection }>(['../../src/db']);
-const personaMemory = _requireModule<{
-  getFlowSkills: (flowHash: string) => unknown[];
-  getSoul: (opts: { agentName: string; projectPath: string }) => { behavior_directive?: string } | null;
-}>(['../../src/persona_memory']);
+const personaMemory = (require('@konoha/domain') as {
+  personaMemory: {
+    getFlowSkills: (flowHash: string) => unknown[];
+    getSoul: (opts: { agentName: string; projectPath: string }) => { behavior_directive?: string } | null;
+  };
+}).personaMemory;
 const clientDetection = _requireModule<ClientDetectionModule>(['./client_detection', '../../src/mcp/client_detection']);
 const { fuzzyResolveSkill, logToolCall } = _requireModule<{
   fuzzyResolveSkill: (name: string, conn: DbConnection) => string | null;

@@ -83,7 +83,7 @@ function runTransactionalDatabaseMigration(options: InstallLifecycleOptions = {}
   let conn: { prepare: (s: string) => { get: () => { user_version?: number } | undefined }; close: () => void } | null = null;
   try {
     const db = require('../../src/db');
-    const { CURRENT_SCHEMA_VERSION } = require('../../src/db_schema');
+    const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
     const targetDbPath = options.konohaRoot ? path.join(konohaRoot, 'konoha.db') : undefined;
     conn = targetDbPath ? db.getDb(targetDbPath) : db.getDb();
     db.setupSchema(conn);

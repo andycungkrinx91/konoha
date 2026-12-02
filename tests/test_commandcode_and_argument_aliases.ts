@@ -15,7 +15,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const server = require('../dist/src/server');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const CLI_PATH = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');

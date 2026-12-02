@@ -71,7 +71,7 @@ function loadBridges(): BridgeRecord[] {
   if (!fileExists(DB_PATH)) return [];
   let db: { prepare: (s: string) => { all: () => BridgeRecord[] }; close: () => void } | null = null;
   try {
-    const Database = require('../../src/sqlite_driver');
+    const Database = require('@konoha/kernel').SqliteDatabase;
     db = new Database(DB_PATH, { readonly: true, fileMustExist: true });
     return db!.prepare('SELECT * FROM bridges ORDER BY name ASC').all();
   } catch {

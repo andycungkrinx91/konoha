@@ -277,7 +277,7 @@ async function cmdProject(args: string[] = []): Promise<void> {
   if (sub === 'rm') { error(removedSynonymMessage('project', sub)); process.exitCode = 1; return; }
   if (!fileExists(DB_PATH)) { error('SQLite database not found.'); process.exitCode = 1; return; }
 
-  const personaMemory = require('../../src/persona_memory');
+  const personaMemory = require('@konoha/domain').personaMemory;
   if (sub === 'list') return handleProjectList(personaMemory);
   if (sub === 'context') return handleProjectContext(personaMemory, subArgs);
   if (sub === 'memory') return await handleProjectMemory(personaMemory, subArgs);

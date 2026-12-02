@@ -17,7 +17,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 const { dispatchTool } = require('../dist/src/file_tools_router');
 const { syncSoul } = require('../scripts/sync_skills.ts');
 

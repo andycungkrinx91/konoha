@@ -96,10 +96,7 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
-const { isReadOnlyAgent } = _requireModule<{ isReadOnlyAgent: (agent: string) => boolean }>([
-  '@konoha/domain',
-  '../../src/agent_file_safety'
-]);
+const { isReadOnlyAgent } = (require('@konoha/domain') as { agentFileSafety: { isReadOnlyAgent: (agent: string) => boolean } }).agentFileSafety;
 const { resolveSpawnDescriptor, buildUnsupportedSpawnPayload } = _requireModule<{
   resolveSpawnDescriptor: (client: string, options?: Record<string, unknown>) => SpawnDescriptor;
   buildUnsupportedSpawnPayload: (client: string, reason: string) => Record<string, unknown>;

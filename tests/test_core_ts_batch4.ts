@@ -135,7 +135,7 @@ function checkVectorRtkAndOrphan(tmpRoot) {
 }
 
 async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
-  const Database = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
+  const Database = require('@konoha/kernel').SqliteDatabase;
   assert.strictEqual(Database.Database, Database);
   assert.strictEqual(typeof Database.normalizeRow, 'function');
   assert.throws(() => new Database(path.join(tmpRoot, 'nope.db'), { fileMustExist: true }), /unable to open database file/);
@@ -187,7 +187,7 @@ async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
     await new Promise((r) => server.close(r));
   }
 
-  const safety = require(path.join(ROOT, 'dist', 'src', 'agent_file_safety'));
+  const safety = require('@konoha/domain').agentFileSafety;
   assert.strictEqual(safety.isReadOnlyAgent('genin'), true);
   assert.strictEqual(safety.isReadOnlyAgent({ name: 'custom', constraints: 'Strict read-only mode' }), true);
   assert.strictEqual(safety.isRouterAgent('sannin'), true);

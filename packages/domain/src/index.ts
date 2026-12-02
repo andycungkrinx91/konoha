@@ -320,7 +320,7 @@ export const DOMAIN_CONTEXTS: Readonly<Record<DomainContextId, DomainContextDesc
       'dist/src/agent_deployer.js',
       'dist/src/agent_crud.js',
       'dist/src/agent_contract.js',
-      'dist/src/agent_file_safety.js'
+      'packages/domain/dist/agent_file_safety.js'
     ],
     summary: 'Agent lifecycle, canonical roster definitions, client deployment, and dispatch validation.'
   },

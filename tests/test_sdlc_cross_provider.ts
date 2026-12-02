@@ -19,7 +19,7 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execSync } = require('child_process');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const sdlc = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 const { getDiagnostics } = require('../dist/src/doctor');
 

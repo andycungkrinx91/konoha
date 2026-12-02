@@ -19,7 +19,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-doctor-embed-'));
 const dbPath = path.join(tmpDir, 'konoha.db');
 process.env.KONOHA_DB_PATH = dbPath;
 
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const { checkEmbeddingHealth } = require('../dist/bin/commands/doctor_services');
 const { measureEmbeddingCoverage } = require('../dist/bin/commands/init_migration');
 

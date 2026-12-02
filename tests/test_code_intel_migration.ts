@@ -25,7 +25,7 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'migration.db');
 
 const db = require('../dist/src/db');
-const dbSchema = require('../dist/src/db_schema');
+const dbSchema = require('@konoha/kernel').dbSchemaFacade;
 const store = require('../dist/src/code_intel/store');
 
 function tableNames(conn) {

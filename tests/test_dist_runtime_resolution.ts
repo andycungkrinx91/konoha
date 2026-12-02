@@ -49,7 +49,7 @@ function testDistMigrateSeedAgents() {
     const fs = require('node:fs');
     const path = require('node:path');
     const helpers = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'migrate_helpers'))});
-    const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'sqlite_driver'))});
+    const Database = require('@konoha/kernel').SqliteDatabase;
 
     const db = new Database(':memory:');
     db.exec(\`

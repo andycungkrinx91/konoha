@@ -7,8 +7,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
-const dbSchema = require('../dist/src/db_schema');
-const personaMemory = require('../dist/src/persona_memory');
+const dbSchema = require('@konoha/kernel').dbSchemaFacade;
+const personaMemory = require('@konoha/domain').personaMemory;
 
 async function run() {
   console.log('Running test_memory_brain_migration_and_api...');

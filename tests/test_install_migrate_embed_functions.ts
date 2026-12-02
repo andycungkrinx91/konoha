@@ -108,7 +108,7 @@ function restoreEnv() {
     assert.ok(result.dbPath.startsWith(sandbox), 'migration must write into the sandbox DB');
     indexed = result.indexed;
 
-    const Database = require('../dist/src/sqlite_driver');
+    const Database = require('@konoha/kernel').SqliteDatabase;
     const conn = new Database(result.dbPath, { readOnly: true });
     try {
       skillCount = conn.prepare('SELECT COUNT(*) AS n FROM skills').get().n;
@@ -122,7 +122,7 @@ function restoreEnv() {
       const ftsCount = conn.prepare('SELECT COUNT(*) AS n FROM skills_fts').get().n;
       assert.ok(ftsCount > 0, 'skills_fts must be populated');
 
-      const { CURRENT_SCHEMA_VERSION } = require('../dist/src/db_schema');
+      const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
       assert.strictEqual(Number(userVersion), Number(CURRENT_SCHEMA_VERSION),
         `PRAGMA user_version must equal schema ${CURRENT_SCHEMA_VERSION}, got ${userVersion}`);
     } finally {

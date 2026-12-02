@@ -94,7 +94,7 @@ async function executeMigrationRun(skillsDirs: Array<{ path?: string }>): Promis
 }
 
 function readSchemaVersion(): number | null {
-  const Database = require('../../src/sqlite_driver');
+  const Database = require('@konoha/kernel').SqliteDatabase;
   const conn = new Database(DB_PATH, { readOnly: true });
   try {
     return Number(Object.values(conn.prepare('PRAGMA user_version').get())[0]);
@@ -105,7 +105,7 @@ function readSchemaVersion(): number | null {
 
 async function checkDatabaseAndMigrations(context: DoctorContext): Promise<void> {
   if (fileExists(DB_PATH)) {
-    const { CURRENT_SCHEMA_VERSION } = require('../../src/db_schema');
+    const { CURRENT_SCHEMA_VERSION } = require('@konoha/kernel').dbSchemaFacade;
     const appVersion = require(path.join(require('@konoha/kernel').resolvePackageRoot(__dirname), 'package.json')).version;
     let detail = `schema ${CURRENT_SCHEMA_VERSION}, app ${appVersion}`;
     try {
@@ -253,7 +253,7 @@ function checkClientCommandsAndConflicts(context: DoctorContext): void {
 
   let conflicts = [];
   try {
-    conflicts = require('../../src/agent_file_safety').listAgentConflicts(HOME);
+    conflicts = require('@konoha/domain').agentFileSafety.listAgentConflicts(HOME);
   } catch (e) {
     context.record('Agent Profile Conflicts', 'FAILED', `Error: ${messageOf(e)}`);
     context.markError();
@@ -481,7 +481,7 @@ function checkEmbeddingHealth(context: DoctorContext): void {
 
   let conn;
   try {
-    const Database = require('../../src/sqlite_driver');
+    const Database = require('@konoha/kernel').SqliteDatabase;
     conn = new Database(DB_PATH, { readOnly: true });
     const total = conn.prepare(
       "SELECT COUNT(*) n FROM skills s WHERE length(coalesce(s.content,'')) > 0"

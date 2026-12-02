@@ -36,7 +36,7 @@ interface SyncStatusBoundary {
   [key: string]: unknown;
 }
 const db = require('../db');
-const personaMemory = require('../persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 const { getWorkspaceRoot } = require('@konoha/kernel');
 const { logToolCall } = require('./skills');
 const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus, VALIDATION_EVIDENCE_PATTERN } = workflowCommon;

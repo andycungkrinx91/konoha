@@ -28,7 +28,7 @@ const {
   sanninWorkflowStatus,
   sanninWorkflowReset,
 } = require('../dist/src/mcp/workflow');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const { MemorySaver } = require('@langchain/langgraph');
 const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
 const { setSliceExecutor, clearSliceExecutor } = require('../dist/src/mcp/langgraph/slice_executor_registry');

@@ -29,7 +29,7 @@ process.env.KONOHA_HOME = path.join(tmpRoot, '.konoha');
 process.env.KONOHA_DB_PATH = path.join(tmpRoot, 'hardening.db');
 
 const db = require('../dist/src/db');
-const { getCurrentUserVersion } = require('../dist/src/db_schema');
+const { getCurrentUserVersion } = require('@konoha/kernel').dbSchemaFacade;
 const store = require('../dist/src/code_intel/store');
 const query = require('../dist/src/code_intel/query');
 const related = require('../dist/src/code_intel/related');

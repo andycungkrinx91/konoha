@@ -296,7 +296,7 @@ async function checkLspAndCheckpointer() {
     await mgr.shutdownAll();
   }
 
-  const Database = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
+  const Database = require('@konoha/kernel').SqliteDatabase;
   const { KonohaCheckpointSaver } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'langgraph', 'checkpointer'));
   const db = new Database(':memory:');
   try {

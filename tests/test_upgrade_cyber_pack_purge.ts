@@ -82,8 +82,8 @@ function check() {
 
     // --- Case 3: a purge must delete only cyber rows and chunks.
     out = runInSandbox(home, `
-      const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'sqlite_driver.js'))});
-      const { setupSchema } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'db_schema.js'))});
+      const Database = require('@konoha/kernel').SqliteDatabase;
+      const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
       const cp = require('@konoha/domain').cyberPack;
       const dbPath = path.join(process.env.HOME, '.konoha', 'konoha.db');
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });

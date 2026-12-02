@@ -371,12 +371,6 @@ function checkPhysicalExtractionReexports() {
   const domainSpec = (srcRel, nsKey, expectedKeys, extra = {}) => ({ srcRel, pkgName: '@konoha/domain', pkgDist: DOMAIN_DIST, pkgSelect: (pkg) => pkg[nsKey], expectedKeys, ...extra });
 
   const extractedModules = [
-    kernelSpec('db_schema', [
-      'CURRENT_SCHEMA_VERSION', 'ensureSchema', 'getCurrentUserVersion',
-      'hasFts5Support', 'setUserVersion', 'setupSchema',
-      'validateCanonicalSchema', 'verifyIntegrity'
-    ], { pkgSelect: (pkg) => pkg.dbSchemaFacade }),
-    kernelSpec('sqlite_driver', ['Database', 'normalizeRow'], { pkgSelect: (pkg) => pkg.SqliteDatabase, strictIdentity: true }),
     kernelSpec('db', [
       'DB_PATH', 'backupDatabase', 'ensureSchema', 'ensure_schema',
       'getConnection', 'getDb', 'get_connection', 'hasFts5Support',
@@ -416,7 +410,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 154, 'Phase 6B must track 166 extracted src/ modules (167 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 152, 'Phase 6B must track 152 extracted src/ modules (153 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,
@@ -510,7 +504,7 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(srcGuard.checkCommandGuardrails('cat .env.local').category, 'secrets');
   assert.ok(srcGuard.buildGuardrailCheckerSource().includes('checkCommandGuardrails'));
 
-  const srcSqlite = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
+  const srcSqlite = require('@konoha/kernel').SqliteDatabase;
   assert.strictEqual(srcSqlite, kernel.loadSqliteDriver());
   const memConn = new srcSqlite(':memory:');
   assert.ok(memConn instanceof kernel.SqliteDatabase);
@@ -594,7 +588,7 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).vectorChunker.reciprocalRankFusion([['a', 'b']])[0][0], 'a');
   assert.strictEqual(typeof kernel.dbBridges.listBridges, 'function');
   assert.strictEqual(typeof kernel.webhookManager.listWebhooks, 'function');
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'persona_memory')), domain.personaMemory);
+  assert.strictEqual(typeof domain.personaMemory.saveMemory, 'function');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js')).isCanonicalSkill('konoha'), true);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js')).KonohaCheckpointSaver, domain.langgraphCheckpointer.KonohaCheckpointSaver);

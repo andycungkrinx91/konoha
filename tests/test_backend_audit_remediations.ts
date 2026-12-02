@@ -37,7 +37,7 @@ const { handleRequest } = require('../dist/src/mcp/protocol');
 const { validateSchemaValue } = require('../dist/src/mcp/arg_validation');
 const router = require('../dist/src/file_tools_router');
 const { LspManager } = require('../dist/src/code_intel/lsp_manager');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const { KonohaCheckpointSaver } = require('../dist/src/langgraph_checkpointer');
 
 function createMockRes() {

@@ -45,10 +45,7 @@ const {
   buildManagedContract,
   buildLightweightContract
 } = _requireModule<AgentContractModule>(['../src/agent_contract']);
-const { isReadOnlyAgent } = _requireModule<AgentFileSafetyModule>([
-  '@konoha/domain',
-  '../src/agent_file_safety'
-]);
+const { isReadOnlyAgent } = (require('@konoha/domain') as { agentFileSafety: AgentFileSafetyModule }).agentFileSafety;
 
 export const CURSOR_FALLBACK_MODEL = 'inherit';
 

@@ -90,7 +90,7 @@ async function run() {
   process.env.USERPROFILE = testHome;
   process.env.KONOHA_DB_PATH = testDbPath;
 
-  const personaMemory = require('../dist/src/persona_memory');
+  const personaMemory = require('@konoha/domain').personaMemory;
   const db = require('../dist/src/db');
   personaMemory.DB_PATH = testDbPath;
   db.DB_PATH = testDbPath;
@@ -197,7 +197,7 @@ async function run() {
     else delete process.env.KONOHA_DB_PATH;
     activeTestDbPath = null;
     activeTestHome = null;
-    const personaMemory = require('../dist/src/persona_memory');
+    const personaMemory = require('@konoha/domain').personaMemory;
     const db = require('../dist/src/db');
     personaMemory.DB_PATH = null;
     db.DB_PATH = null;

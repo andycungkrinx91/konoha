@@ -13,13 +13,13 @@ import os = require('os');
 import crypto = require('crypto');
 import canonicalAgents = require('@konoha/kernel');
 import db = require('./db');
-import personaMemory = require('./persona_memory');
+import { personaMemory } from '@konoha/domain';
 import runtimeState = require('@konoha/kernel');
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
 type RuntimeStateMod = typeof import('@konoha/kernel');
-type PersonaMemoryMod = typeof import('./persona_memory');
+type PersonaMemoryMod = typeof personaMemory;
 
 const ANTIGRAVITY_CLI = path.join(runtimeState.GEMINI_DIR, 'antigravity-cli');
 const ANTIGRAVITY_IDE = path.join(runtimeState.GEMINI_DIR, 'antigravity-ide');
@@ -307,7 +307,7 @@ function resolveSessionIdForPath(fpath: string, convId: string | null | undefine
 function computeAndSaveProjectHash(wsRoot: string): string {
   if (!wsRoot || wsRoot === 'unknown' || !fs.existsSync(wsRoot)) return '';
   try {
-    const pm = require('./persona_memory') as PersonaMemoryMod;
+    const pm = require('@konoha/domain').personaMemory as PersonaMemoryMod;
     const pHash = pm.computeProjectHash(wsRoot) || '';
     pm.saveOrUpdateProject(wsRoot);
     return pHash;
@@ -491,7 +491,7 @@ function getActiveSessionId(workspaceRoot: string | null = null, client: string 
     const cl = curClient || 'unknown';
     let pHash = '';
     try {
-      const pm = require('./persona_memory') as PersonaMemoryMod;
+      const pm = require('@konoha/domain').personaMemory as PersonaMemoryMod;
       pHash = ws !== 'unknown' ? pm.computeProjectHash(ws) : '';
     } catch (_) { /* ignore */ }
     const row = conn.prepare(`
@@ -573,7 +573,7 @@ function getSessionKey(projectPath: string | null = null, sessionId: string | nu
   } catch (_) { /* ignore */ }
   let pHash = '';
   try {
-    const pm = require('./persona_memory') as PersonaMemoryMod;
+    const pm = require('@konoha/domain').personaMemory as PersonaMemoryMod;
     pHash = pm.computeProjectHash(pPath);
   } catch (_) { /* ignore */ }
   if (!pHash) {

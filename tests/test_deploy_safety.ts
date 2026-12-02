@@ -28,7 +28,7 @@ const {
   _cleanMcpAgentFiles
 } = require('../dist/src/mcp_clients/claude_code');
 const { KONOHA_START_TAG, KONOHA_END_TAG } = require('../dist/src/config_merger');
-const { writeAgentFileSafe } = require('../dist/src/agent_file_safety');
+const { writeAgentFileSafe } = require('@konoha/domain').agentFileSafety;
 
 const HOME_DIR = path.join(tmpRoot, 'home');
 

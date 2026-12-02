@@ -368,7 +368,7 @@ export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
     saveStatus(resolvedTaskDir, st);
   } catch (err) { swallow(err, 'workflow_sannin_dispatch.recordSanninTaskStatusAndFlow'); }
 
-  const personaMemory = require('../persona_memory') as {
+  const personaMemory = require('@konoha/domain').personaMemory as {
     recordFlowSkill: (fh: string, sk: string, tid: string, sid: string, pp: string) => void;
   };
   for (const sk of routedSkills) {

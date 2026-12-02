@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const db = require('../dist/src/db');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 const { startWebServer } = require('../dist/src/web_server');
 
 function httpRequest(options, body: unknown = null) {

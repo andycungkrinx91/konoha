@@ -41,7 +41,7 @@ try {
 
 function hasCompleteDatabaseSchema(_ = null) {
   if (!fileExists(DB_PATH)) return false;
-  const Database = require('../../src/sqlite_driver');
+  const Database = require('@konoha/kernel').SqliteDatabase;
   let db: { prepare: (s: string) => { all: () => Array<{ name: string }> }; close: () => void } | null = null;
   try {
     db = new Database(DB_PATH, { readonly: true });
@@ -106,7 +106,7 @@ function verifySkillDatabaseContract(python = null, requiredSkill = 'genin-skill
   if (!fileExists(DB_PATH)) {
     return { ok: false, reason: 'skills database is unavailable' };
   }
-  const Database = require('../../src/sqlite_driver');
+  const Database = require('@konoha/kernel').SqliteDatabase;
   let db: { prepare: (s: string) => { get: (v?: string) => unknown; all: () => Array<{ name: string }> }; close: () => void } | null = null;
   try {
     db = new Database(DB_PATH, { readonly: true });

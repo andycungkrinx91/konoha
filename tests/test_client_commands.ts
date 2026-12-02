@@ -24,7 +24,7 @@ const path = require('path');
 
 const { deployKonohaCommands, KONOHA_COMMAND_BODY, LEGACY_COMMAND_BODY, COMMAND_TARGETS, UNSUPPORTED_CLIENTS } =
   require('../dist/src/client_commands');
-const { listAgentConflicts } = require('../dist/src/agent_file_safety');
+const { listAgentConflicts } = require('@konoha/domain').agentFileSafety;
 
 let passed = 0;
 

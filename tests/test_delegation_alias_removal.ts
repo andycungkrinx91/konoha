@@ -155,7 +155,7 @@ try {
 console.log('Testing 4: Agent normalization in sdlc_manager and memory_reporting...');
 const sdlcManager = require('../dist/src/workflow/kage-reviewer/sdlc_manager');
 const memoryReporting = require('../dist/src/mcp/memory_reporting');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 
 const normTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_norm_test_'));
 const normDbPath = path.join(normTmpDir, 'test.db');

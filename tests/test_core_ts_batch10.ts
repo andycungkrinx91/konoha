@@ -29,7 +29,6 @@ async function runTests() {
 
   try {
     const modules = [
-      'db_schema',
       'db',
       'project_konoha_mcp_guardrail',
       'web/static_files',

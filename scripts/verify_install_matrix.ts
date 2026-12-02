@@ -28,7 +28,7 @@ function dbStats(home) {
   if (!fs.existsSync(dbPath)) return { exists: false };
   // The repo ships its own node:sqlite driver; better-sqlite3 is not a dependency.
   const probe = `
-    const Database = require(${JSON.stringify(path.join(ROOT, 'src', 'sqlite_driver'))});
+    const Database = require('@konoha/kernel').SqliteDatabase;
     const db = new Database(${JSON.stringify(dbPath)}, { readonly: true });
     const one = (sql) => { try { return db.prepare(sql).get(); } catch (_) { return null; } };
     const out = {

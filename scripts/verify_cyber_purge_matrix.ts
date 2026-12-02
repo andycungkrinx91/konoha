@@ -58,7 +58,7 @@ function main() {
     const seed = `
       const path = require('path');
       const fs = require('fs');
-      const Database = require(${JSON.stringify(path.join(ROOT, 'src', 'sqlite_driver'))});
+      const Database = require('@konoha/kernel').SqliteDatabase;
       const { getGlobalHarnessSkillTargets } = require(${JSON.stringify(path.join(ROOT, 'src', 'global_skill_sync'))});
       const { DEFAULT_SKILLS_DIRS } = require(${JSON.stringify(path.join(ROOT, 'bin', 'lib', 'paths'))});
       const db = new Database(process.env.KONOHA_DB_PATH);
@@ -102,7 +102,7 @@ function main() {
       const fs = require('fs');
       const path = require('path');
       const cp = require('@konoha/domain').cyberPack;
-      const Database = require(${JSON.stringify(path.join(ROOT, 'src', 'sqlite_driver'))});
+      const Database = require('@konoha/kernel').SqliteDatabase;
       const { getGlobalHarnessSkillTargets } = require(${JSON.stringify(path.join(ROOT, 'src', 'global_skill_sync'))});
       const { DEFAULT_SKILLS_DIRS } = require(${JSON.stringify(path.join(ROOT, 'bin', 'lib', 'paths'))});
       const db = new Database(process.env.KONOHA_DB_PATH, { readonly: true });

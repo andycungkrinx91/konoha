@@ -30,7 +30,7 @@ const { verifySkillDatabaseContract, hasCompleteDatabaseSchema } = require('../l
 function measureEmbeddingCoverage(dbPath: string = DB_PATH): { canonicalPending: number; referencePending: number } | null {
   let conn: { prepare: (sql: string) => { get: () => { n: number } }; close: () => void } | null = null;
   try {
-    const Database = require('../../src/sqlite_driver');
+    const Database = require('@konoha/kernel').SqliteDatabase;
     conn = new Database(dbPath, { readOnly: true });
     // A chunk row with a NULL vector is not embedded: counting chunk existence
     // alone reported a half-embedded database as complete.

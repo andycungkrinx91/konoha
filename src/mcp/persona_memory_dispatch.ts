@@ -4,7 +4,7 @@
  * src/mcp/persona_memory_dispatch.ts — Dispatcher for persona memory and SOUL MCP tools.
  */
 
-import personaMemory = require('../persona_memory');
+import { personaMemory } from '@konoha/domain';
 import runtimeState = require('@konoha/kernel');
 import clientDetection = require('./client_detection');
 

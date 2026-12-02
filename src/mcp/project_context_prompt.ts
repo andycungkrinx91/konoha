@@ -59,7 +59,7 @@ function _requireModule<T>(candidates: readonly string[]): T {
   throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
 }
 
-const personaMemory = _requireModule<PersonaMemoryModule>(['../../src/persona_memory']);
+const personaMemory = (require('@konoha/domain') as { personaMemory: PersonaMemoryModule }).personaMemory;
 const { retrieveUnifiedContextSync } = _requireModule<GeninRetrievalModule>([
   '../code_intel/genin_retrieval',
   '../../src/code_intel/genin_retrieval'

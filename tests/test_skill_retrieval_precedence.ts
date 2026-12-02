@@ -23,7 +23,7 @@ process.env.KONOHA_DB_PATH = testDbPath;
 
 const { getSkill, findSkill, listSkills } = require('../dist/src/mcp/skills');
 const { getDb } = require('../dist/src/db');
-const { setupSchema } = require('../dist/src/db_schema');
+const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
 
 console.log('Running test_skill_retrieval_precedence.js...');
 console.log(`Isolated QA Root: ${QA_ROOT}`);

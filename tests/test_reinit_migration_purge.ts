@@ -69,8 +69,8 @@ function check() {
     fs.writeFileSync(path.join(residueDir, 'payload.md'), 'legacy');
 
     const out = runInSandbox(home, `
-      const Database = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'sqlite_driver.js'))});
-      const { setupSchema } = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'db_schema.js'))});
+      const Database = require('@konoha/kernel').SqliteDatabase;
+      const { setupSchema } = require('@konoha/kernel').dbSchemaFacade;
       const { migrateExistingInstallation } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'commands', 'init.js'))});
       const dbPath = path.join(process.env.HOME, '.konoha', 'konoha.db');
       fs.mkdirSync(path.dirname(dbPath), { recursive: true });

@@ -311,7 +311,7 @@ async function checkReaMigrateToolsAndLexer(tmpRoot) {
   assert.ok(adapted.code.includes('motion-v'));
 
   const helpers = require(path.join(ROOT, 'dist', 'src', 'migrate_helpers'));
-  const Database = require(path.join(ROOT, 'dist', 'src', 'sqlite_driver'));
+  const Database = require('@konoha/kernel').SqliteDatabase;
   const db = new Database(':memory:');
   try {
     db.exec(`

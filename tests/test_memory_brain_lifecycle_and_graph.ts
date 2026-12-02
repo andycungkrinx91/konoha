@@ -7,7 +7,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 
 function run() {
   console.log('Running test_memory_brain_lifecycle_and_graph...');

@@ -6,9 +6,9 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { execFileSync } = require('child_process');
-const Database = require('../dist/src/sqlite_driver');
+const Database = require('@konoha/kernel').SqliteDatabase;
 const db = require('../dist/src/db');
-const personaMemory = require('../dist/src/persona_memory');
+const personaMemory = require('@konoha/domain').personaMemory;
 const { computeProjectHash } = require('@konoha/domain').personaMemoryProjects;
 
 test('Batch 2: SQLite driver enforces foreign_keys = ON by default', (t) => {

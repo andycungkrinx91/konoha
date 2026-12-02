@@ -77,7 +77,7 @@ try {
 
   // Test 3: Nested transaction (SAVEPOINT) execution with saveOrUpdateProject & saveMemory
   {
-    const { saveOrUpdateProject, saveMemory, getDb } = require('../dist/src/persona_memory');
+    const { saveOrUpdateProject, saveMemory, getDb } = require('@konoha/domain').personaMemory;
     const nestConn = getDb(dbPath);
 
     // Run within an outer transaction

@@ -16,7 +16,7 @@ process.env.KONOHA_DB_PATH = _modeDbPath;
 const _modeDb = require('../dist/src/db');
 _modeDb.DB_PATH = _modeDbPath;
 try {
-  const _schema = require('../dist/src/db_schema');
+  const _schema = require('@konoha/kernel').dbSchemaFacade;
   const _cc = _modeDb.getConnection(_modeDbPath);
   if (typeof _schema.setupSchema === 'function') _schema.setupSchema(_cc);
   else _modeDb.setupSchema(_cc);
