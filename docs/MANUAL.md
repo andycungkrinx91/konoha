@@ -801,7 +801,7 @@ agent state changing without a manual refresh.
 
 Logging out is triggered from the sidebar menu. Posting to `/logout` clears the active session immediately; otherwise, the console stays unlocked without an idle timeout until the 12-hour cookie expires.
 
-`/yamanaka`, `/3d`, `/3d/setup` and `/3d/maker` exist in the build and appear in navigation under a **Beta** badge (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`), while the subsystem remains optional/experimental in `v2.2.*` (`tests/test_yamanaka_*.ts` and `tests/e2e/yamanaka_3d_studio.spec.ts` skip under `/^2\.2\./`). Out of scope for this manual.
+`/yamanaka`, `/3d`, `/3d/setup` and `/3d/maker` exist in the build and appear in navigation under a **Beta** badge (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`), while the subsystem remains optional/experimental in `v2.2.*` (`tests/test_yamanaka_*.ts` and `tests/e2e/yamanaka_3d_studio.spec.ts` skip under `/^2\.2\./`). Out of scope for this manual; see [docs/architecture/SCOPE.md](architecture/SCOPE.md).
 
 ### 7.2.1 Watching a build in a real browser
 

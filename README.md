@@ -212,6 +212,16 @@ The headline range is **bounded-retrieval only**, not whole-system. Evidence: [d
 
 Do not quote 60–90% as whole-session or cost savings.
 
+### 4.2 Scope and support tiers
+
+Konoha ships eight subsystems across three explicit support tiers so operators and contributors know what runs on every install versus what stays gated:
+
+- **`core`** — Core MCP tools (`58` tools, bounded file/skill/memory operations), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
+- **`optional`** — Telegram bot & LLM bridge gateway (`telegram_config.enabled = 0` and empty `bridges` by default), office document/WebP export (falls back to static PNG when `libwebp_anim` is absent), and Akatsuki Red-Team lab (`mode: 'blue'` default, isolated `lab.db`, `--confirm` cyber pack).
+- **`experimental`** — Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`): exposed in the Web UI with `Beta` badges while all `12` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
+
+Full gating and CI boundary ledger: [docs/architecture/SCOPE.md](docs/architecture/SCOPE.md).
+
 ---
 
 ## 5. How it works
@@ -463,7 +473,7 @@ Single entry point: [docs/README.md](docs/README.md) (one topic, one source of t
 | Start here if you… | Read |
 |:---|:---|
 | Are installing or upgrading | [Operator's Manual](docs/MANUAL.md) ([PDF](docs/MANUAL.pdf)) · [CLI setup](docs/SETUP-CLI.md) · [Troubleshooting](docs/TROUBLESHOOTING.md) |
-| Want the architecture | [System Architecture](docs/ARCHITECTURE.md) · [Capability map](docs/architecture/CAPABILITY-MAP.md) · [Workflow diagrams](docs/ALL-WORKFLOW-DIAGRAMS.md) |
+| Want the architecture | [System Architecture](docs/ARCHITECTURE.md) · [Scope & tiers](docs/architecture/SCOPE.md) · [Capability map](docs/architecture/CAPABILITY-MAP.md) · [Workflow diagrams](docs/ALL-WORKFLOW-DIAGRAMS.md) |
 | Care about context cost | [Token Baseline](docs/architecture/TOKEN-BASELINE.md) · [Token Savings Benchmark](docs/BENCHMARK.md) |
 | Ship frontend or QA | [QA Automation](docs/QA-AUTOMATION.md) · [QA Checklist](docs/QA-TEST-CHECKLIST.md) |
 | Audit security | [Security Architecture](docs/SECURITY.md) · newest external audit [2.2.23 (2026-11-17)](docs/SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md) |
