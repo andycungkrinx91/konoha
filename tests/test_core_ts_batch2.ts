@@ -148,7 +148,7 @@ async function checkBridgeSidecarRpc() {
 }
 
 function checkYamlUtils() {
-  const srcYaml = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+  const srcYaml = require('@konoha/primitives');
   const binYaml = require(path.join(ROOT, 'dist', 'bin', 'lib', 'yaml_utils'));
   const sample = '- name: kage\n  skills:\n    - lead\n    - follow\n  notes: |\n    line1\n    line2\n';
   assert.deepStrictEqual(srcYaml.parseYaml(sample), binYaml.parseYaml(sample));
@@ -196,7 +196,7 @@ async function checkLspClientAndAdvisor(tmpRoot) {
 }
 
 async function checkPlatformUtils(tmpRoot) {
-  const platform = require(path.join(ROOT, 'dist', 'src', 'platform_utils'));
+  const platform = require('@konoha/kernel');
   assert.strictEqual(typeof platform.fileExists, 'function');
   assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\UNC\\srv\\share\\f.txt'), '\\\\srv\\share\\f.txt');
   assert.strictEqual(platform.stripWinExtendedPrefix('//?/C:/repo'), 'C:/repo');

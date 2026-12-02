@@ -10,7 +10,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { readSkillPackage, SCOPE, NAME_PREFIX } = require('../dist/src/skill_package_resolver');
+const { readSkillPackage, SCOPE, NAME_PREFIX } = require('@konoha/domain');
 
 const ROOT = path.resolve(__dirname, '..');
 const PACKAGES_DIR = path.join(ROOT, 'packages', 'skills');

@@ -21,7 +21,7 @@ require('./helpers/isolate_db.ts');
 const assert = require('assert');
 const path = require('path');
 
-const { normalizeUsage } = require('../dist/src/token_usage');
+const { normalizeUsage } = require('@konoha/primitives');
 const { log } = require('../dist/src/tools_savings_logger');
 const { reportedUsage, ESTIMATE_METHOD } = require('../scripts/measure_context_budget.ts');
 const { getDb } = require('../dist/src/db');

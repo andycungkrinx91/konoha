@@ -8,7 +8,7 @@
  */
 
 const assert = require('node:assert');
-const { threadCountFor, THREAD_CEILING } = require('../dist/src/embed_threads');
+const { threadCountFor, THREAD_CEILING } = require('@konoha/kernel');
 
 // --- 1. SMT parts get one thread per physical core ---
 assert.strictEqual(threadCountFor(16, { siblings: 16, cores: 8 }), 8, '16 logical / 8 cores -> 8');

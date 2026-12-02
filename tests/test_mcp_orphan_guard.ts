@@ -34,7 +34,6 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const SERVER_PATH = path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js');
-const GUARD_PATH = path.join(ROOT, 'dist', 'src', 'mcp_orphan_guard.js');
 
 let passed = 0;
 function ok(name, cond, detail?) {
@@ -165,7 +164,7 @@ process.exit(0);
   }
 
   // T3/T4/T5: unit-level guard checks (no server spawn, temp pid file).
-  const guard = require(GUARD_PATH);
+  const guard = require('@konoha/kernel');
   const tmp2 = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-orphan-unit-'));
   try {
     // T3: daemon superseded — pid file taken over by a newer live daemon.

@@ -11,7 +11,7 @@ const { spawnSync } = require('child_process');
 const HOME = process.env.HOME || process.env.USERPROFILE || os.homedir();
 require('./helpers/isolate_db.ts');
 const db = require('../dist/src/db');
-const agentStats = require('../dist/src/agent_stats');
+const agentStats = require('@konoha/domain');
 
 const SERVER = fs.existsSync(path.join(HOME, '.konoha', 'server.js'))
   ? path.join(HOME, '.konoha', 'server.js')

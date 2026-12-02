@@ -22,7 +22,7 @@ const os = require('os');
 const path = require('path');
 
 const { COMMAND_TARGETS, UNSUPPORTED_CLIENTS } = require('../dist/src/client_commands');
-const { getGlobalHarnessSkillTargets } = require('../dist/src/global_skill_sync');
+const { getGlobalHarnessSkillTargets } = require('@konoha/domain');
 const { resolveSpawnDescriptor } = require('../dist/src/mcp/lazy_subagent');
 
 const DOC = path.join(__dirname, '..', 'docs', 'SETUP-MCP-CLIENTS.md');

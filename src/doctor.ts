@@ -80,21 +80,25 @@ function checkSingleFile(srcRel: string, destPath: string, label: string, record
 function checkCoreFiles(record: RecordFn, autoRepair: boolean): void {
   const files: Array<[string, string, string]> = [
     ['db.js', path.join(SKILLS_DB_DIR, 'db.js'), 'DB Module (db.js)'],
-    ['vector_search.js', path.join(SKILLS_DB_DIR, 'vector_search.js'), 'Vector Search Module (vector_search.js)'],
     ['server.js', SERVER_PATH, 'Server File (server.js)'],
     ['migrate.js', MIGRATE_PATH, 'Migration Script (migrate.js)'],
-    ['db_stats.js', path.join(SKILLS_DB_DIR, 'db_stats.js'), 'Stats Helper Script (db_stats.js)'],
-    ['db_savings.js', path.join(SKILLS_DB_DIR, 'db_savings.js'), 'Savings Helper Script (db_savings.js)'],
-    ['agent_stats.js', path.join(SKILLS_DB_DIR, 'agent_stats.js'), 'Agent Stats Helper Script (agent_stats.js)'],
     ['prompt_hook.js', path.join(SKILLS_DB_DIR, 'prompt_hook.js'), 'Prompt Hook Script (prompt_hook.js)'],
     ['antigravity_subagent_hook.js', path.join(SKILLS_DB_DIR, 'antigravity_subagent_hook.js'), 'Subagent Hook Script (antigravity_subagent_hook.js)'],
     ['file_tools_mcp.js', FILE_TOOLS_MCP_PATH, 'File Tools MCP (file_tools_mcp.js)'],
     ['file_tools_router.js', FILE_TOOLS_ROUTER_PATH, 'File Tools Router (file_tools_router.js)'],
-    ['file_tools_launcher.js', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.js)'],
-    ['platform_utils.js', path.join(SKILLS_DB_DIR, 'platform_utils.js'), 'Platform Utils (platform_utils.js)']
+    ['file_tools_launcher.js', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.js)']
   ];
   for (const [src, dest, label] of files) {
     checkSingleFile(src, dest, label, record, autoRepair);
+  }
+  for (const [pkgLabel, pkgRel] of [
+    ['Kernel Package (@konoha/kernel)', path.join('packages', 'kernel', 'dist', 'index.js')],
+    ['Domain Package (@konoha/domain)', path.join('packages', 'domain', 'dist', 'index.js')]
+  ]) {
+    const dest = path.join(SKILLS_DB_DIR, pkgRel);
+    const repoFallback = path.join(path.resolve(SRC_DIR, '..'), pkgRel);
+    const present = fileExists(dest) || fileExists(repoFallback);
+    record(pkgLabel, present ? 'HEALTHY' : 'FAILED', present ? 'Package entrypoint is present and healthy' : 'Package entrypoint missing');
   }
   record('Database File (konoha.db)', fileExists(DB_PATH) ? 'HEALTHY' : 'FAILED', fileExists(DB_PATH) ? 'Database file is present' : 'Database file missing');
 }

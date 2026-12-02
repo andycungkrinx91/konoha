@@ -8,7 +8,7 @@
  */
 
 const assert = require('assert');
-const { checkCommandGuardrails, buildGuardrailCheckerSource } = require('../dist/src/guardrails');
+const { checkCommandGuardrails, buildGuardrailCheckerSource } = require('@konoha/primitives');
 
 function run() {
   console.log('Running test_polyglot_guardrails tests...');

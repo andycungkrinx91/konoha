@@ -51,7 +51,7 @@ function cleanup() {
 }
 
 const dbModule = require('../dist/src/db');
-const authz = require('../dist/src/skill_authorization');
+const authz = require('@konoha/domain');
 const toolDispatch = require('../dist/src/mcp/tool_dispatch');
 const { getSkill, useSkills } = require('../dist/src/mcp/skills_retrieval');
 const { findSkill } = require('../dist/src/mcp/skills_search');

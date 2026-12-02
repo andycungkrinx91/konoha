@@ -15,7 +15,7 @@ require('./helpers/isolate_db.ts');
  */
 
 const assert = require('assert');
-const { getDeployableAgentNames, normalizeAgentName } = require('../dist/src/canonical_agents');
+const { getDeployableAgentNames, normalizeAgentName } = require('@konoha/kernel');
 const {
   CLIENT_SPAWN,
   SPAWNABLE_SUBAGENTS,

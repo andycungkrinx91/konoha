@@ -213,7 +213,7 @@ function testC3PreserveWorkflowReminder() {
 }
 
 async function testH1H2M1SsrfAndSessionDecode() {
-  const networkGuard = require('../dist/src/network_guard');
+  const networkGuard = require('@konoha/kernel');
   const wm = require('@konoha/kernel').webhookManager;
   const common = require('../dist/src/web/controllers/common');
   const aiDetector = require('../dist/src/workflow/jonin-builder/ai_detector');
@@ -428,7 +428,7 @@ async function testH3H5H6H7BackendModules() {
 
   // H7 crypto_vault :memory: isolation & file_tools_mcp_bridges
   const dbMod = require('../dist/src/db');
-  const vault = require('../dist/src/crypto_vault');
+  const vault = require('@konoha/kernel');
   const bridges = require('@konoha/mcp-server').fileToolsMcpBridges;
   const origDbPath = dbMod.DB_PATH;
   const memCwdBefore = fs.existsSync(path.join(process.cwd(), '.vault_key'));
@@ -546,7 +546,7 @@ async function testH8ToH13Remediations() {
   }
 
   // H12 CircuitBreaker halfOpenMaxProbes + CLOSED failureCount reset
-  const { CircuitBreaker, CircuitState } = require('../dist/src/circuit_breaker');
+  const { CircuitBreaker, CircuitState } = require('@konoha/kernel');
   const cb = new CircuitBreaker('test', 1, 0, 1);
   cb.recordFailure();
   assert.strictEqual(cb.state, CircuitState.OPEN);
@@ -619,7 +619,7 @@ async function testH8ToH13Remediations() {
 
   // H13 Claude isolated home cleanup & Codex bracketed TOML removal
   const claudeCode = require('../dist/src/mcp_clients/claude_code');
-  const configMerger = require('../dist/src/config_merger');
+  const configMerger = require('@konoha/kernel');
   const isoHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-h13-'));
   try {
     claudeCode.registerClaudeCodePermissions(true, { home: isoHome });
@@ -643,7 +643,7 @@ async function testH8ToH13Remediations() {
       '[user_section]',
       'keep = true'
     ].join('\n'));
-    require('../dist/src/config_backup_manager').recordOwnership(tomlPath, {
+    require('@konoha/kernel').recordOwnership(tomlPath, {
       client: 'codex',
       scope: 'global',
       ownedSections: ['[mcp_servers.konoha]', '[mcp_servers.aislop]']

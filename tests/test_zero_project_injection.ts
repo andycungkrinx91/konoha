@@ -52,7 +52,7 @@ const { setupClientIntegrations } = require('../dist/bin/commands/init_clients')
 const {
   resolveClientAislopConfig,
   getClientAislopPaths
-} = require('../dist/src/aislop_config');
+} = require('@konoha/kernel');
 const { executeAislopScan, runAntiSlopAudit } = require('../dist/src/mcp/anti_slop');
 
 const FORBIDDEN_PROJECT_ENTRIES = [

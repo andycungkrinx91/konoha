@@ -99,8 +99,46 @@ function buildWorkspaces() {
   console.log(`workspace build ready (${WORKSPACE_LINKS.length} linked, ${builtCount} compiled in topological order)`);
 }
 
+function pruneStaleDistDir(distDir: string, srcDir: string): number {
+  if (!fs.existsSync(distDir)) return 0;
+  let removed = 0;
+  for (const entry of fs.readdirSync(distDir, { withFileTypes: true })) {
+    const distPath = path.join(distDir, entry.name);
+    const srcSub = path.join(srcDir, entry.name);
+    if (entry.isDirectory()) {
+      removed += pruneStaleDistDir(distPath, srcSub);
+      try {
+        if (fs.readdirSync(distPath).length === 0) fs.rmdirSync(distPath);
+      } catch {
+        // non-empty or concurrent directory cleanup
+      }
+      continue;
+    }
+    const suffixMatch = entry.name.match(/\.(js\.map|d\.ts\.map|d\.ts|js)$/);
+    if (!suffixMatch) continue;
+    const stem = entry.name.slice(0, -suffixMatch[0].length);
+    if (!fs.existsSync(path.join(srcDir, `${stem}.ts`)) && !fs.existsSync(path.join(srcDir, `${stem}.d.ts`))) {
+      fs.rmSync(distPath, { force: true });
+      removed += 1;
+    }
+  }
+  return removed;
+}
+
+function pruneStaleDistOutputs(rootDir = ROOT): number {
+  let removed = 0;
+  for (const [distSub, srcSub] of [['dist/src', 'src'], ['dist/bin', 'bin']] as const) {
+    const absSrc = path.join(rootDir, srcSub);
+    if (fs.existsSync(absSrc)) {
+      removed += pruneStaleDistDir(path.join(rootDir, distSub), absSrc);
+    }
+  }
+  return removed;
+}
+
 function main() {
   cleanupPackBridge(ROOT);
+  pruneStaleDistOutputs(ROOT);
   linkWorkspacePackages();
   buildWorkspaces();
 }
@@ -114,4 +152,11 @@ if (require.main === module) {
   }
 }
 
-module.exports = { WORKSPACE_LINKS, TOPOLOGICAL_BUILD_ORDER, linkWorkspacePackages, buildWorkspaces };
+module.exports = {
+  WORKSPACE_LINKS,
+  TOPOLOGICAL_BUILD_ORDER,
+  linkWorkspacePackages,
+  buildWorkspaces,
+  pruneStaleDistDir,
+  pruneStaleDistOutputs
+};

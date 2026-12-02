@@ -25,7 +25,7 @@ const p3 = router.resolveInputPath({ filepath: sampleFile });
 assert.strictEqual(p3, sampleFile, 'Should resolve { filepath }');
 
 // Test Windows extended path stripping
-const platform = require('../dist/src/platform_utils');
+const platform = require('@konoha/kernel');
 assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\D:\\konoha\\src'), 'D:\\konoha\\src');
 assert.strictEqual(platform.stripWinExtendedPrefix('\\\\?\\UNC\\server\\share'), '\\\\server\\share');
 assert.strictEqual(platform.stripWinExtendedPrefix('//?/D:/konoha/src'), 'D:/konoha/src');

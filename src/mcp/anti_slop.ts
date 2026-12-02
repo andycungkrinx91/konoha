@@ -296,6 +296,19 @@ function _failScan(rule: string, message: string, resolvedCfg: AislopResolvedCon
   }, resolvedCfg);
 }
 
+function _resolveAislopScanRunnerPath(): string {
+  try {
+    const kernelEntry = require.resolve('@konoha/kernel');
+    const pkgRunner = path.join(path.dirname(kernelEntry), 'aislop_scan_runner.js');
+    if (fs.existsSync(pkgRunner)) return pkgRunner;
+  } catch {
+    /* fall through to repo or relative fallback */
+  }
+  const repoRunner = path.resolve(__dirname, '..', '..', '..', 'packages', 'kernel', 'dist', 'aislop_scan_runner.js');
+  if (fs.existsSync(repoRunner)) return repoRunner;
+  return path.resolve(__dirname, '..', 'aislop_scan_runner.js');
+}
+
 function _executeViaRunner(
   projectPath: string,
   aislopIndexPath: string,
@@ -303,7 +316,7 @@ function _executeViaRunner(
   relFiles: string[],
   options: AislopScanOptions
 ): SpawnSyncReturns<string> {
-  const runnerPath = path.resolve(__dirname, '..', 'aislop_scan_runner.js');
+  const runnerPath = _resolveAislopScanRunnerPath();
   const includePatterns = relFiles.length > 0
     ? relFiles
     : (Array.isArray(resolvedCfg.config?.include) ? resolvedCfg.config.include : []);
@@ -397,7 +410,8 @@ export function executeAislopScan(projectPath: string, options: AislopScanOption
 
   try {
     const aislopIndexPath = options.customCmd ? null : _resolveAislopIndexEntry(isWin);
-    const runnerExists = Boolean(aislopIndexPath && fs.existsSync(path.resolve(__dirname, '..', 'aislop_scan_runner.js')));
+    const runnerPath = _resolveAislopScanRunnerPath();
+    const runnerExists = Boolean(aislopIndexPath && fs.existsSync(runnerPath));
     const res = runnerExists && aislopIndexPath
       ? _executeViaRunner(projectPath, aislopIndexPath, resolvedCfg, relFiles, options)
       : _executeViaCliFallback({ projectPath, resolvedCfg, relFiles, targetFiles, isWin, options });

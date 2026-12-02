@@ -18,7 +18,7 @@ const {
 } = require('../dist/src/mcp/remediation_contract');
 const { buildDisciplineContract } = require('../dist/src/mcp/discipline_contract');
 const { runMcpAgent } = require('../dist/src/mcp/memory_reporting');
-const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
+const { getCanonicalAgentNames } = require('@konoha/kernel');
 
 const PROMPT_CEILING_BYTES = 8000;
 

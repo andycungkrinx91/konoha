@@ -5,7 +5,7 @@ require('./helpers/isolate_db.ts');
 
 const assert = require('assert');
 const worker = require('../dist/src/queue/worker');
-const { checkCommandGuardrails } = require('../dist/src/guardrails');
+const { checkCommandGuardrails } = require('@konoha/primitives');
 
 function run() {
   // Verify DANGEROUS_PATTERNS includes new 2.2.1 patterns

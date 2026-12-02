@@ -145,7 +145,7 @@ export interface HookBaseHost {
 }
 
 export function loadVectorPipeline(): VectorPipelineHost {
-  return requireHostModule<VectorPipelineHost>('vector_pipeline');
+  return loadKernel().vectorPipeline;
 }
 
 export function loadVectorChunker(): VectorChunkerHost {
@@ -183,15 +183,11 @@ export function loadSkillAuthorization(): SkillAuthorizationHost {
 }
 
 export function loadContextBudget(): ContextBudgetHost {
-  const cb = loadKernel().contextBudget;
-  if (cb) return cb as ContextBudgetHost;
-  return requireHostModule<ContextBudgetHost>('context_budget');
+  return loadKernel().contextBudget as ContextBudgetHost;
 }
 
 export function loadNetworkGuard(): NetworkGuardHost {
-  const ng = loadKernel().networkGuard;
-  if (ng) return ng as NetworkGuardHost;
-  return requireHostModule<NetworkGuardHost>('network_guard');
+  return loadKernel().networkGuard as NetworkGuardHost;
 }
 
 export function loadProjectSkillIndexer(): ProjectSkillIndexerHost {

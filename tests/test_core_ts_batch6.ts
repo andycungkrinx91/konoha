@@ -59,7 +59,7 @@ function makeMockRes() {
 
 function checkPiBlockerAndHookBase(tmpRoot) {
   const pi = require(path.join(ROOT, 'dist', 'src', 'pi_blocker_template'));
-  const guardrails = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
+  const guardrails = require('@konoha/primitives');
   const extSrc = pi.buildPiBlockerExtensionSource();
   assert.ok(extSrc.includes('export default function konohaBlocker'));
   assert.ok(extSrc.includes(guardrails.buildGuardrailCheckerSource()));
@@ -310,7 +310,7 @@ async function checkReaMigrateToolsAndLexer(tmpRoot) {
   assert.strictEqual(adapted.framework, 'nuxt');
   assert.ok(adapted.code.includes('motion-v'));
 
-  const helpers = require(path.join(ROOT, 'dist', 'src', 'migrate_helpers'));
+  const helpers = require('@konoha/domain');
   const Database = require('@konoha/kernel').SqliteDatabase;
   const db = new Database(':memory:');
   try {

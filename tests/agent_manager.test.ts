@@ -116,7 +116,7 @@ console.log('\n[AgentManager Functions]');
 
 console.log('\n[db_agents.js]');
 {
-  const dbAgentsScript = path.join(__dirname, '../dist/src/db_agents.js');
+  const dbAgentsScript = path.join(__dirname, '..', 'packages', 'kernel', 'dist', 'db_agents.js');
   const { execFileSync } = require('child_process');
 
   test('list returns valid array with agents', function () {

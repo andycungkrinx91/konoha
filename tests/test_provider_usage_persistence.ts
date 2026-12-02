@@ -18,7 +18,7 @@ require('./helpers/isolate_db.ts');
 
 const assert = require('assert');
 const { getDb } = require('../dist/src/db');
-const { recordProviderUsage } = require('../dist/src/provider_usage_logger');
+const { recordProviderUsage } = require('@konoha/kernel');
 const { reportedUsage } = require('../scripts/measure_context_budget.ts');
 
 let passed = 0;

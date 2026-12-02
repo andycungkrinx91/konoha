@@ -100,7 +100,7 @@ async function run() {
     }
 
     // M-1 (second half): the lockout map must not grow without bound.
-    const auth = require('../dist/src/auth');
+    const auth = require('@konoha/kernel');
     const sizeBefore = auth.getLoginRateLimitSize();
     for (let i = 0; i < 400; i++) auth.authenticate('wrong-password', `198.51.100.${i % 250}`);
     const sizeAfter = auth.getLoginRateLimitSize();

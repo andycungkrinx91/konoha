@@ -52,7 +52,7 @@ async function runTests() {
     assert.strictEqual(db.sanitizeFts5Query('AND *foo OR'), 'and foo or');
     conn.close();
 
-    const authz = require('../dist/src/skill_authorization');
+    const authz = require('@konoha/domain');
     assert.strictEqual(authz.classifySkill('anbu-skill').red, false);
     assert.strictEqual(authz.classifySkill('akatsuki-skill').red, true);
     assert.strictEqual(authz.authorizeSkillAccess({ skillName: 'akatsuki-skill', agentName: 'genin' }).authorized, false);
@@ -62,8 +62,8 @@ async function runTests() {
       (err) => err && err.code === authz.LAB_DB_ISOLATION_VIOLATION
     );
 
-    const vb = require('../dist/src/vector_backfill');
-    const vs = require('../dist/src/vector_search');
+    const vb = require('@konoha/kernel');
+    const vs = require('@konoha/kernel');
     const memConn = db.getConnection(':memory:', false);
     db.setupSchema(memConn);
     assert.strictEqual(await vb.backfillAllEmbeddings(memConn, false), 0);
@@ -71,7 +71,7 @@ async function runTests() {
     assert.ok(vs.reciprocalRankFusion([['a', 'b'], ['b', 'a']], 60).length === 2);
     memConn.close();
 
-    const templates = require('../dist/src/guardrail_plugin_templates');
+    const templates = require('@konoha/kernel');
     assert.ok(templates.PLUGIN_MANIFEST_JSON.includes('konoha-mcp-guard'));
     const guard = require('../dist/src/project_konoha_mcp_guardrail');
     const outsideEval = guard.evaluateProjectMcpGuardrail(

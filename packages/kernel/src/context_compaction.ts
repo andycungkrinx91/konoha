@@ -6,8 +6,23 @@ import crypto = require('crypto');
 import { getConfigValue } from './config_access.js';
 import { slicePreservingHeadMiddleTail } from './context_budget.js';
 import { loadPrimitives } from './primitives_bridge.js';
-import { requireHostModule } from './host_module_loader.js';
+import { resolvePackageRoot, requireHostModule } from './host_module_loader.js';
 import type Database = require('./sqlite_driver.js');
+
+function _loadCheckpointerModule(): CheckpointerModule {
+  const domainPackage = '@konoha/domain';
+  try {
+    return require(domainPackage) as CheckpointerModule;
+  } catch (err: unknown) {
+    const code = (err as NodeJS.ErrnoException | null)?.code;
+    if (code && code !== 'MODULE_NOT_FOUND' && code !== 'ERR_MODULE_NOT_FOUND') throw err;
+  }
+  const distCandidate = path.join(resolvePackageRoot(__dirname), 'packages', 'domain', 'dist', 'langgraph_checkpointer.js');
+  if (fs.existsSync(distCandidate)) {
+    return require(distCandidate) as CheckpointerModule;
+  }
+  return requireHostModule<CheckpointerModule>('langgraph_checkpointer');
+}
 
 const { redactSecrets: bridgeRedactSecrets } = loadPrimitives();
 
@@ -353,7 +368,7 @@ function captureLangGraphCompactionState({
   let conn: Database | null = null;
   try {
     const db = require('./db.js') as DbModule;
-    const { KonohaCheckpointSaver } = requireHostModule<CheckpointerModule>('langgraph_checkpointer');
+    const { KonohaCheckpointSaver } = _loadCheckpointerModule();
     conn = db.getDb(dbPath);
     const saver = new KonohaCheckpointSaver(conn);
     const saved = saver.putCheckpointSync({
@@ -409,7 +424,7 @@ function getLatestLangGraphCompactionState({
   let row: ReturnType<InstanceType<CheckpointerModule['KonohaCheckpointSaver']>['getLatestCheckpointSync']> = null;
   try {
     const db = require('./db.js') as DbModule;
-    const { KonohaCheckpointSaver } = requireHostModule<CheckpointerModule>('langgraph_checkpointer');
+    const { KonohaCheckpointSaver } = _loadCheckpointerModule();
     conn = db.getDb(dbPath);
     row = new KonohaCheckpointSaver(conn).getLatestCheckpointSync({ threadId: ref.thread_id, checkpointNs: ref.checkpoint_ns });
   } catch (_) {

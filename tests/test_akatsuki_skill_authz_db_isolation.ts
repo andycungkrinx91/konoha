@@ -71,7 +71,7 @@ function writeFixture() {
 
 writeFixture();
 
-const authz = require('../dist/src/skill_authorization');
+const authz = require('@konoha/domain');
 const labDb = require('../dist/src/workflow/akatsuki/lab_db');
 const dbModule = require('../dist/src/db');
 const { denyIfUnauthorized } = require('../dist/src/mcp/skills_common');

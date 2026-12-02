@@ -24,7 +24,7 @@ process.env.HOME = TEST_HOME;
 if (process.env.USERPROFILE) process.env.USERPROFILE = TEST_HOME;
 
 const piManager = require('../dist/src/pi_manager');
-const { getDeployableAgents } = require('../dist/src/canonical_agents');
+const { getDeployableAgents } = require('@konoha/kernel');
 const { isReadOnlyAgent } = require('@konoha/domain').agentFileSafety;
 
 let passed = 0;

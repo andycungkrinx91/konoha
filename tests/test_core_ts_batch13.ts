@@ -121,7 +121,7 @@ async function main() {
 
     // Memory items, lifecycle, knowledge graph, and maintenance
     const memDbPath = path.join(tmpRoot, 'memory.db');
-    const items = require('../dist/src/persona_memory_items');
+    const items = require('@konoha/domain');
     const domain = require('@konoha/domain');
     const lifecycle = domain.memoryBrainLifecycle;
     const graph = domain.memoryBrainGraph;

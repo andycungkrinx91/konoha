@@ -23,7 +23,7 @@ const ROOT = path.resolve(__dirname, '..');
 require(path.join(ROOT, 'tests', 'helpers', 'isolate_db.ts'));
 
 const { getDb } = require(path.join(ROOT, 'dist', 'src', 'db'));
-const { parseYaml } = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+const { parseYaml } = require('@konoha/primitives');
 const scoring = require(path.join(ROOT, 'dist', 'src', 'mcp', 'sannin_keyword_scoring'));
 const {
   rankAgentCandidates,

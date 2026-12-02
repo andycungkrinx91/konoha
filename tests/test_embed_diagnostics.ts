@@ -10,7 +10,7 @@
  */
 
 const assert = require('assert');
-const { classifyEmbedFailure, formatEmbedFailure, RULES } = require('../dist/src/embed_diagnostics');
+const { classifyEmbedFailure, formatEmbedFailure, RULES } = require('@konoha/kernel');
 
 const cases = [
   ['semantic_disabled', 'Semantic embedding requested while KONOHA_SEMANTIC_SEARCH is disabled.'],

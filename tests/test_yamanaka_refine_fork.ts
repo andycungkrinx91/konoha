@@ -58,7 +58,7 @@ process.env.KONOHA_HOME = path.join(QA_ROOT, 'konoha-home');
 fs.mkdirSync(path.join(QA_ROOT, 'konoha-home', 'toolchains'), { recursive: true });
 
 const { getConnection, setupSchema } = require('../dist/src/db');
-const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
+const { globalCircuitRegistry } = require('@konoha/kernel');
 globalCircuitRegistry.resetAll();
 const db3d = require('../dist/src/mcp/three_asset/db_3d_schema');
 const graphModulePath = require.resolve('../dist/src/workflow/yamanaka/graph');

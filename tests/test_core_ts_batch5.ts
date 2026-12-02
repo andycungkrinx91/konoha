@@ -95,7 +95,7 @@ function makeAnimatedWebpBytes(frames = 2) {
 }
 
 function checkGuardrailsAndSalvage(tmpRoot) {
-  const guardrails = require(path.join(ROOT, 'dist', 'src', 'guardrails'));
+  const guardrails = require('@konoha/primitives');
   assert.strictEqual(guardrails.checkCommandGuardrails('rtk pnpm test'), null);
   assert.strictEqual(guardrails.checkCommandGuardrails('cat package.json').category, 'read-bypass');
   assert.strictEqual(guardrails.checkCommandGuardrails('node -e "1"').category, 'interpreter-bypass');
@@ -106,7 +106,7 @@ function checkGuardrailsAndSalvage(tmpRoot) {
   assert.strictEqual(checkerFn('cat foo.txt').category, 'read-bypass');
   assert.strictEqual(checkerFn('rtk pnpm lint'), null);
 
-  const salvage = require(path.join(ROOT, 'dist', 'src', 'db_recovery_salvage'));
+  const salvage = require('@konoha/kernel');
   assert.throws(() => salvage.quoteIdent('bad;ident'), /Invalid SQLite identifier/);
   assert.strictEqual(salvage.quoteIdent('tasks'), '"tasks"');
 

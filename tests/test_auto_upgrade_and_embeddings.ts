@@ -7,7 +7,7 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
-const auth = require('../dist/src/auth');
+const auth = require('@konoha/kernel');
 const deployUtils = require('../dist/src/deploy_utils');
 const { ensureAutoSetup } = require('../dist/bin/lib/runtime');
 

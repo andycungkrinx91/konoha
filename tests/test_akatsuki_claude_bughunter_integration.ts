@@ -31,7 +31,7 @@ const AKATSUKI_SKILL_DIR = path.join(ROOT, 'src', 'templates', 'skills', 'akatsu
 
 const skillGuardian = require('../dist/src/workflow/kage-reviewer/skill_guardian');
 const { getSkill } = require('../dist/src/mcp/skills_retrieval');
-const { syncAllGlobalClientSkills, getGlobalHarnessSkillTargets } = require('../dist/src/global_skill_sync');
+const { syncAllGlobalClientSkills, getGlobalHarnessSkillTargets } = require('@konoha/domain');
 const ompManager = require('../dist/src/omp_manager');
 const piManager = require('../dist/src/pi_manager');
 const {

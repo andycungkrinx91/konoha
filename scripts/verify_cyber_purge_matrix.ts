@@ -53,13 +53,13 @@ function main() {
   try {
     console.log('=== seeding a 2.2.19-like install ===');
     // Real migrate run so the DB exists with the real schema.
-    requireOk(sh(process.execPath, [path.join(ROOT, 'src', 'migrate.js')], { cwd: ROOT, env }), 'seed migration');
+    requireOk(sh(process.execPath, [path.join(ROOT, 'dist', 'src', 'migrate.js')], { cwd: ROOT, env }), 'seed migration');
 
     const seed = `
       const path = require('path');
       const fs = require('fs');
       const Database = require('@konoha/kernel').SqliteDatabase;
-      const { getGlobalHarnessSkillTargets } = require(${JSON.stringify(path.join(ROOT, 'src', 'global_skill_sync'))});
+      const { getGlobalHarnessSkillTargets } = require('@konoha/domain');
       const { DEFAULT_SKILLS_DIRS } = require(${JSON.stringify(path.join(ROOT, 'bin', 'lib', 'paths'))});
       const db = new Database(process.env.KONOHA_DB_PATH);
 
@@ -95,7 +95,7 @@ function main() {
     if (!/FAIL/.test(beforeLine)) throw new Error('expected the cyber pack check to FAIL before the purge');
 
     console.log('=== migration path (what upgrade runs) ===');
-    requireOk(sh(process.execPath, [path.join(ROOT, 'src', 'migrate.js')], { cwd: ROOT, env }), 'purge migration');
+    requireOk(sh(process.execPath, [path.join(ROOT, 'dist', 'src', 'migrate.js')], { cwd: ROOT, env }), 'purge migration');
 
     console.log('=== after purge ===');
     const inspect = `
@@ -103,7 +103,7 @@ function main() {
       const path = require('path');
       const cp = require('@konoha/domain').cyberPack;
       const Database = require('@konoha/kernel').SqliteDatabase;
-      const { getGlobalHarnessSkillTargets } = require(${JSON.stringify(path.join(ROOT, 'src', 'global_skill_sync'))});
+      const { getGlobalHarnessSkillTargets } = require('@konoha/domain');
       const { DEFAULT_SKILLS_DIRS } = require(${JSON.stringify(path.join(ROOT, 'bin', 'lib', 'paths'))});
       const db = new Database(process.env.KONOHA_DB_PATH, { readonly: true });
       const rows = db.prepare("SELECT COUNT(*) n FROM skills WHERE file_path LIKE '%anthropic-cybersecurity-skills-assets%' OR file_path LIKE '%cyber-pack%skills%'").get().n;

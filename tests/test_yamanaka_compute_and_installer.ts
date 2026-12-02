@@ -29,7 +29,7 @@ const {
   resolveLatestBlenderRelease
 } = require('../dist/src/mcp/three_asset/blender_installer');
 const { executeLiveAgenticBlenderSession } = require('../dist/src/mcp/three_asset/blender_refiner');
-const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
+const { globalCircuitRegistry } = require('@konoha/kernel');
 
 console.log('Running test_yamanaka_compute_and_installer.js...');
 

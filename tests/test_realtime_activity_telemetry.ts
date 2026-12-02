@@ -21,7 +21,7 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 
 const db = require('../dist/src/db');
-const liveActivity = require('../dist/src/live_activity_state');
+const liveActivity = require('@konoha/kernel');
 const clientDetection = require('../dist/src/client_detection');
 const savingsLogger = require('../dist/src/tools_savings_logger');
 const { getLiveActivitySnapshot } = require('../dist/src/web/controllers/activity_controller');

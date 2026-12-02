@@ -10,7 +10,7 @@ const cp = require('child_process');
 const root = path.resolve(__dirname, '..');
 const cursor = require('../dist/src/cursor_manager');
 const clients = require('../dist/src/mcp_clients_manager');
-const platform = require('../dist/src/platform_utils');
+const platform = require('@konoha/kernel');
 
 function withTempHome(fn) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-audit-'));
@@ -35,7 +35,7 @@ withTempHome((home) => {
   fs.writeFileSync(cursorPath, JSON.stringify({ mcpServers: { thirdParty: { command: 'custom-server' } } }));
 
   const originalCursorPath = cursor.CURSOR_MCP_GLOBAL;
-  const originalCursorLegacy = require('../dist/src/../bin/lib/paths').CURSOR_MCP_LEGACY;
+  const originalCursorLegacy = require('../dist/bin/lib/paths').CURSOR_MCP_LEGACY;
   assert.ok(originalCursorPath.endsWith(path.join('.cursor', 'mcp.json')));
   assert.ok(originalCursorLegacy.endsWith(path.join('.cursor', 'mcp.yaml')));
 

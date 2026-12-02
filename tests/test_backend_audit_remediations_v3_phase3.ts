@@ -58,7 +58,7 @@ async function testWebControllersAndAuth() {
   const { createWebServer } = require('../dist/src/web_server');
   const { routeRefineForkRequests } = require('../dist/src/web/controllers/model3d_refine_controller');
   const { handleHitlRoutes } = require('../dist/src/web/controllers/hitl_controller');
-  const auth = require('../dist/src/auth');
+  const auth = require('@konoha/kernel');
 
   // M2/M3: refine controller rejects malformed URI & non-object JSON
   const resBadUri = makeMockRes();
@@ -259,7 +259,7 @@ async function testBridgeAndTelegram() {
 async function testDataMcpLangGraphAndLsp() {
   const { getSavingsReport } = require('@konoha/kernel').dbSavings;
   const chuninKnowledge = require('../dist/src/mcp/chunin_knowledge');
-  const { applyChuninKnowledgeSchema } = require('../dist/src/chunin_knowledge_ddl');
+  const { applyChuninKnowledgeSchema } = require('@konoha/kernel');
   const SqliteDriver = require('@konoha/kernel').SqliteDatabase;
   const { todoNode } = require('../dist/src/mcp/langgraph/nodes/todo');
   const { executeNode } = require('../dist/src/mcp/langgraph/nodes/execute');
@@ -289,7 +289,7 @@ async function testDataMcpLangGraphAndLsp() {
   // M17: agent_stats --prune requires agent argument and exits 1 when missing
   const pruneMissing = require('child_process').spawnSync(
     process.execPath,
-    [path.join(__dirname, '..', 'dist', 'src', 'agent_stats.js'), '--prune'],
+    [path.join(__dirname, '..', 'packages', 'domain', 'dist', 'agent_stats.js'), '--prune'],
     { encoding: 'utf8' }
   );
   assert.strictEqual(pruneMissing.status, 1);
@@ -410,7 +410,7 @@ async function testDataMcpLangGraphAndLsp() {
 }
 
 async function testCliInstallersAndHarnesses() {
-  const platformUtils = require('../dist/src/platform_utils');
+  const platformUtils = require('@konoha/kernel');
   const { repairInstalledServiceIfStale, detectStaleServiceUnitReason, buildSystemdServiceUnit } = require('../dist/bin/lib/ui_service');
   const { isConfirmedSelf } = require('../dist/src/hook-base');
   const claudeHooks = require('../dist/src/mcp_clients/claude_code_hooks');

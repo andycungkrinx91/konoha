@@ -27,7 +27,7 @@ const {
   AGENT_OWNERSHIP_MARKER,
   _cleanMcpAgentFiles
 } = require('../dist/src/mcp_clients/claude_code');
-const { KONOHA_START_TAG, KONOHA_END_TAG } = require('../dist/src/config_merger');
+const { KONOHA_START_TAG, KONOHA_END_TAG } = require('@konoha/kernel');
 const { writeAgentFileSafe } = require('@konoha/domain').agentFileSafety;
 
 const HOME_DIR = path.join(tmpRoot, 'home');
@@ -287,7 +287,7 @@ function run() {
     'syncRuntimeSubdirectories must mirror dist/src/ subdirectories'
   );
   assert.ok(
-    fs.existsSync(path.join(mirrorDest, 'dist', 'src', 'aislop_config.js')),
+    fs.existsSync(path.join(mirrorDest, 'dist', 'src', 'db.js')),
     'syncRuntimeSubdirectories must mirror top-level dist/src/ compiled outputs'
   );
 

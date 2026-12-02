@@ -202,7 +202,7 @@ function checkConvertedModulesRuntime() {
   assert.ok(Yamanaka3DStateAnnotation && Yamanaka3DStateAnnotation.spec);
   assert.ok(Yamanaka3DStateAnnotation.spec.jobId && Yamanaka3DStateAnnotation.spec.assetDocketPath);
 
-  const srcYaml = require(path.join(ROOT, 'dist', 'src', 'yaml_utils'));
+  const srcYaml = require('@konoha/primitives');
   const binYaml = require(path.join(ROOT, 'dist', 'bin', 'lib', 'yaml_utils'));
   const sample = 'name: konoha\nmodes:\n  - fast\n  - safe\n';
   assert.deepStrictEqual(binYaml.parseYaml(sample), srcYaml.parseYaml(sample));

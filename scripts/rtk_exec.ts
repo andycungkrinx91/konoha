@@ -15,7 +15,6 @@
 const { spawnSync } = require('child_process');
 const path = require('path');
 
-const ROOT = path.resolve(__dirname, '..');
 const MODES = new Set(['test', 'err', 'plain']);
 const LINT_TARGETS = /(^|\/)lint\.(ts|js)$/;
 const TEST_TARGETS = /(^|\/)tests?\//;
@@ -26,7 +25,7 @@ function resolveRtkCommand(env = process.env) {
   if (env.KONOHA_RTK_DISABLE === '1') return null;
   if (env.KONOHA_RTK_CMD) return env.KONOHA_RTK_CMD;
   try {
-    const { getRtkCommand } = require(path.join(ROOT, 'dist', 'src', 'platform_utils'));
+    const { getRtkCommand } = require('@konoha/kernel');
     return getRtkCommand() || null;
   } catch {
     return null;

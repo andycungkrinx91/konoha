@@ -7,7 +7,7 @@ const assert = require('assert');
 const Database = require('@konoha/kernel').SqliteDatabase;
 
 const { isPathVisible, setWorkspaceRoot } = require('../dist/src/mcp/runtime_state');
-const { isSafeExternalSkillFile, classifySkillSourceProvenance } = require('../dist/src/migrate_helpers');
+const { isSafeExternalSkillFile, classifySkillSourceProvenance } = require('@konoha/domain');
 const { migrateSkill } = require('../dist/src/migrate');
 
 function createTestDb(dbPath) {

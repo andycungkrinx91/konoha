@@ -327,7 +327,7 @@ function run() {
     PRAGMA user_version = 6;
   `);
 
-  const { restoreFromVerifiedBackupFile } = require('../dist/src/db_migration_safety');
+  const { restoreFromVerifiedBackupFile } = require('@konoha/kernel');
   // Create verified pre-migration backup on healthy DB, then introduce a real SQLite
   // CHECK constraint anomaly so PRAGMA integrity_check fails inside _verifyPostMigrationOrThrow.
   const backupFnWithIntegrityFault = (label, dbPath) => {

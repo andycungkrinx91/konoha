@@ -32,7 +32,7 @@ const parser = require('../dist/src/code_intel/parser');
 const parserWasm = require('../dist/src/code_intel/parser_wasm');
 const { indexRepositoryAsync } = require('../dist/src/code_intel/indexer');
 const query = require('../dist/src/code_intel/query');
-const vectorPipeline = require('../dist/src/vector_pipeline');
+const vectorPipeline = require('@konoha/kernel');
 
 let activeConn: { close: () => void } | null = null;
 let cleaned = false;

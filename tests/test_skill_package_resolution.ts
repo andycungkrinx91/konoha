@@ -14,7 +14,7 @@ const path = require('path');
 const {
   resolveSkillPackages,
   getSkillPackageDirs
-} = require('../dist/src/skill_package_resolver');
+} = require('@konoha/domain');
 
 function writePackage(
   nodeModules: string,
@@ -81,7 +81,7 @@ async function run() {
     assert.ok(scanDirs.length > 0, 'client scan dirs must survive package resolution');
 
     // The provenance classifier must label a package path, not a client mirror.
-    const { classifySkillSourceProvenance } = require('../dist/src/migrate_helpers');
+    const { classifySkillSourceProvenance } = require('@konoha/domain');
     const prov = classifySkillSourceProvenance(beta.skillsDir);
     assert.strictEqual(prov.scope, 'package', 'a node_modules skill path must classify as a package');
     assert.strictEqual(prov.packageName, '@konoha/skill-beta', 'provenance must name the package');

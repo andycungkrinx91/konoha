@@ -25,7 +25,7 @@ const tools = require('../dist/src/code_intel/tools');
 const store = require('../dist/src/code_intel/store');
 const { indexRepositoryAsync } = require('../dist/src/code_intel/indexer');
 const { search, searchAsync, getContext, related, relatedAsync } = require('../dist/src/code_intel/query');
-const { EMBED_MODEL_REPO } = require('../dist/src/vector_pipeline');
+const { EMBED_MODEL_REPO } = require('@konoha/kernel');
 const { SEARCH_MAX_HITS, SEARCH_SNIPPET_MAX_CHARS } = require('../dist/src/code_intel/config');
 
 const _setupConn = db.getConnection();

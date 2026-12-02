@@ -30,7 +30,7 @@ const {
 } = require('../dist/src/mcp/workflow');
 const Database = require('@konoha/kernel').SqliteDatabase;
 const { MemorySaver } = require('@langchain/langgraph');
-const { globalCircuitRegistry } = require('../dist/src/circuit_breaker');
+const { globalCircuitRegistry } = require('@konoha/kernel');
 const { setSliceExecutor, clearSliceExecutor } = require('../dist/src/mcp/langgraph/slice_executor_registry');
 
 async function runTests() {

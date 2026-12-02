@@ -22,7 +22,7 @@ const path = require('path');
 const os = require('os');
 
 const { CANONICAL_OFFICIAL_NINJAS, getOfficialAgentNames } = require('../dist/src/agent_crud');
-const { CANONICAL_SKILL_NAMES } = require('../dist/src/canonical_skills');
+const { CANONICAL_SKILL_NAMES } = require('@konoha/domain');
 const { KONOHA_CANONICAL_TOOLS } = require('../dist/src/deploy_utils');
 const {
   validateAuthorization,
@@ -360,7 +360,7 @@ async function runAkatsukiTests() {
     assert.strictEqual(resolveAgentIdentity({ agent: 'akatsuki' }, () => 'anbu'), 'anbu', 'detected @anbu must never self-elevate to @akatsuki');
 
     const { DatabaseSync } = require('node:sqlite');
-    const { lookupSkillTags, findUnauthorizedSkill } = require('../dist/src/skill_authorization');
+    const { lookupSkillTags, findUnauthorizedSkill } = require('@konoha/domain');
     const memDb = new DatabaseSync(':memory:');
     memDb.exec('CREATE TABLE skills (name TEXT PRIMARY KEY, skill_name TEXT, tags TEXT)');
     memDb.prepare('INSERT INTO skills (name, skill_name, tags) VALUES (?, ?, ?)').run('custom-audit@proj-123', 'custom-audit', '["red-team"]');

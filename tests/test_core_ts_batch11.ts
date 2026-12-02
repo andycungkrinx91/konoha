@@ -48,33 +48,33 @@ async function runTests() {
     db.setupSchema(conn);
     conn.close();
 
-    const vault = require('../dist/src/crypto_vault');
+    const vault = require('@konoha/kernel');
     vault.resetVaultKeyCache();
     const cipher = vault.encryptSecret('konoha-secret-token-1234');
     assert.ok(vault.isEncrypted(cipher));
     assert.strictEqual(vault.decryptSecret(cipher), 'konoha-secret-token-1234');
     assert.throws(() => vault.decryptSecret('enc:v1:invalid:tag:cipher'), /Crypto vault key unavailable or corrupted/i);
 
-    const statsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'src', 'db_stats.js'), dbPath], { encoding: 'utf8' });
+    const statsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'db_stats.js'), dbPath], { encoding: 'utf8' });
     assert.strictEqual(statsCli.status, 0, statsCli.stderr);
     const parsedStats = JSON.parse(statsCli.stdout);
     assert.strictEqual(typeof parsedStats.total, 'number');
 
-    const dbAgents = require('../dist/src/db_agents');
+    const dbAgents = require('@konoha/kernel');
     assert.throws(() => dbAgents.upsertAgent({}, dbPath), /Agent name is required/i);
     dbAgents.upsertAgent({ name: 'anbu', title: 'Anbu Test', purpose: 'backend', skills: ['anbu-skill'] }, dbPath);
-    const agentsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'src', 'db_agents.js'), '--list-compact'], {
+    const agentsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'db_agents.js'), '--list-compact'], {
       encoding: 'utf8',
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: dbPath }
     });
     assert.strictEqual(agentsCli.status, 0, agentsCli.stderr);
     assert.ok(JSON.parse(agentsCli.stdout).some((a) => a.name === 'anbu'));
 
-    const agentStats = require('../dist/src/agent_stats');
+    const agentStats = require('@konoha/domain');
     assert.strictEqual(agentStats.normalizeAgentName('delegate_to_tokubetsu_jonin'), 'tokubetsu-jonin');
     const missingStats = agentStats.getAgentStats(path.join(tmpRoot, 'missing.db'));
     assert.ok(missingStats.error);
-    const agentStatsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'dist', 'src', 'agent_stats.js'), dbPath], { encoding: 'utf8' });
+    const agentStatsCli = spawnSync(process.execPath, [path.join(REPO_ROOT, 'packages', 'domain', 'dist', 'agent_stats.js'), dbPath], { encoding: 'utf8' });
     assert.strictEqual(agentStatsCli.status, 0, agentStatsCli.stderr);
 
     const ingest = require('../dist/src/client_task_ingest');

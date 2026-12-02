@@ -41,8 +41,8 @@ async function run() {
   const argValidation = require('../dist/src/mcp/arg_validation');
   const routing = require('../dist/src/mcp/workflow_sannin_routing');
   const deployInstaller = require('../dist/src/deploy_installer');
-  const canonicalAgents = require('../dist/src/canonical_agents');
-  const liveActivity = require('../dist/src/live_activity_state');
+  const canonicalAgents = require('@konoha/kernel');
+  const liveActivity = require('@konoha/kernel');
 
   const toolNames = fileToolsRouter.listToolSchemas().map((t) => t.name);
   assert.ok(toolNames.includes('yamanaka'), 'file_tools_router schemas must expose yamanaka');
@@ -95,7 +95,7 @@ async function run() {
   const { KONOHA_COMMAND_BODY } = require('../dist/src/client_commands');
   assert.ok(KONOHA_COMMAND_BODY.includes('yamanaka'), 'KONOHA_COMMAND_BODY must include yamanaka');
 
-  const globalSync = require('../dist/src/global_skill_sync');
+  const globalSync = require('@konoha/domain');
   const syncHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-yamanaka-sync-'));
   try {
     const syncStats = globalSync.syncAllGlobalClientSkills({

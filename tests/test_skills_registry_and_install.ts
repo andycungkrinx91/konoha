@@ -58,14 +58,14 @@ async function testSkillsRegistryAndInstall() {
     }
   }
 
-  const vectorSearch = require('../dist/src/vector_search');
+  const vectorSearch = require('@konoha/kernel');
   assert.strictEqual(typeof vectorSearch.backfillAllEmbeddings, 'function', 'backfillAllEmbeddings must exist');
   console.log('✓ vectorSearch methods verified');
 
   // Skills that arrive inside an npm package must be attributable: the indexer tags
   // them `pkg:<name>@<version>` so a retrieved answer can name its source instead of
   // looking like a local mirror file.
-  const { classifySkillSourceProvenance } = require('../dist/src/migrate_helpers');
+  const { classifySkillSourceProvenance } = require('@konoha/domain');
   const fakePackageSkills = path.join(os.tmpdir(), 'probe_project', 'node_modules', '@konoha', 'skill-probe', 'skills');
   fs.mkdirSync(fakePackageSkills, { recursive: true });
   fs.writeFileSync(path.join(fakePackageSkills, '..', 'package.json'),

@@ -294,7 +294,7 @@ async function testBridgeSidecarRaw() {
 }
 
 function testConfigBackupAndWorktreeAndDeploy(tmpRoot) {
-  const backupMgr = require(path.join(ROOT, 'dist', 'src', 'config_backup_manager'));
+  const backupMgr = require('@konoha/kernel');
   const worktreeIso = require(path.join(ROOT, 'dist', 'src', 'mcp', 'worktree_isolation'));
   const deployInst = require(path.join(ROOT, 'dist', 'src', 'deploy_installer'));
 

@@ -20,7 +20,7 @@ const { detectAllClientFlags } = require('../dist/bin/commands/init');
 const deployUtils = require('../dist/src/deploy_utils');
 const { stripLegacyKonohaPreamble } = require('../dist/src/agent_deployer');
 const { resolveProjectAcceptanceCriteria, isKonohaRepository } = require('../dist/src/workflow/kage-reviewer/sdlc_readiness');
-const { appendSessionFilter } = require('../dist/src/persona_memory_items');
+const { appendSessionFilter } = require('@konoha/domain');
 
 function runTests() {
   // CLI init flags default to global-only

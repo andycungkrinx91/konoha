@@ -6,7 +6,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
-const vector_search = require('../dist/src/vector_search');
+const vector_search = require('@konoha/kernel');
 
 async function testRrfDeterministicOrdering() {
   const list1 = ['item-a', 'item-b', 'item-c'];

@@ -6,8 +6,8 @@ const path = require('node:path');
 const assert = require('node:assert');
 
 function testNativeHuggingFaceContract() {
-  const vs = require('../dist/src/vector_search');
-  const vp = require('../dist/src/vector_pipeline');
+  const vs = require('@konoha/kernel');
+  const vp = require('@konoha/kernel');
   const rootDir = path.resolve(__dirname, '..');
   const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
   const deps = {
@@ -41,8 +41,8 @@ function testNativeHuggingFaceContract() {
 }
 
 function testEmbedThreadCap() {
-  const vp = require('../dist/src/vector_pipeline');
-  const threads = require('../dist/src/embed_threads');
+  const vp = require('@konoha/kernel');
+  const threads = require('@konoha/kernel');
   const logical = threads.logicalCpuCount();
   const actual = vp.embedThreadCount();
 
@@ -63,7 +63,7 @@ function testEmbedThreadCap() {
 }
 
 async function testEmbeddingInferenceAndOrdering() {
-  const vs = require('../dist/src/vector_search');
+  const vs = require('@konoha/kernel');
   const vec = await vs.embedText('SQLite database schema migration and ALTER TABLE');
 
   assert.ok(vec instanceof Float32Array, 'embedText should return Float32Array');
@@ -90,7 +90,7 @@ async function testEmbeddingInferenceAndOrdering() {
 }
 
 async function testRerankerInference() {
-  const vs = require('../dist/src/vector_search');
+  const vs = require('@konoha/kernel');
   const query = 'Deploying Helm charts on Kubernetes';
   const passages = [
     'Helm is the official package manager for Kubernetes applications.',
@@ -116,7 +116,7 @@ async function testRerankerInference() {
 }
 
 function testRrfRerankingArchitecture() {
-  const vs = require('../dist/src/vector_search');
+  const vs = require('@konoha/kernel');
   const ranks1 = ['skill-a', 'skill-b', 'skill-c'];
   const ranks2 = ['skill-b', 'skill-a', 'skill-d'];
 
@@ -130,7 +130,7 @@ function testRrfRerankingArchitecture() {
 async function testRagChunkRetrieval() {
   const Database = require('@konoha/kernel').SqliteDatabase;
   const { DB_PATH } = require('../dist/src/db');
-  const vs = require('../dist/src/vector_search');
+  const vs = require('@konoha/kernel');
 
   if (!fs.existsSync(DB_PATH)) return;
   const conn = new Database(DB_PATH, { readonly: true });
@@ -165,8 +165,8 @@ function _restoreEnv(saved: Record<string, string | undefined>) {
 }
 
 async function testHfCacheReuseAndLoudFailure() {
-  const vs = require('../dist/src/vector_search');
-  const vp = require('../dist/src/vector_pipeline');
+  const vs = require('@konoha/kernel');
+  const vp = require('@konoha/kernel');
   const envKeys = [
     'HF_HOME',
     'HF_HUB_CACHE',

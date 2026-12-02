@@ -48,7 +48,7 @@ function testDistMigrateSeedAgents() {
   const result = runOutsideRepo(`
     const fs = require('node:fs');
     const path = require('node:path');
-    const helpers = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'migrate_helpers'))});
+    const helpers = require(${JSON.stringify(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js'))});
     const Database = require('@konoha/kernel').SqliteDatabase;
 
     const db = new Database(':memory:');
@@ -98,7 +98,7 @@ function testDistCanonicalSkillsEmbeddedRefs() {
     const fs = require('node:fs');
     const os = require('node:os');
     const path = require('node:path');
-    const cs = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'canonical_skills'))});
+    const cs = require(${JSON.stringify(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js'))});
 
     const refs = cs.getEmbeddedReferenceSkills();
     const pruneRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-dist-prune-'));

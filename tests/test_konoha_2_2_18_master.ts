@@ -21,7 +21,7 @@ const { readFileRange } = require('../dist/src/file_tools/read_file_range');
 const { sanitizePollutedProjectGitignore } = require('../dist/src/deploy_utils');
 const { computeProjectHash } = require('@konoha/domain').personaMemoryProjects;
 const { buildFromText, buildFromSource } = require('../dist/src/mcp/build_spec');
-const webAuth = require('../dist/src/auth');
+const webAuth = require('@konoha/kernel');
 const { getLiveActivitySnapshot, normalizeExecutionStatus } = require('../dist/src/web/controllers/activity_controller');
 const {
   FRAMER_MARKETPLACE_URL,
@@ -384,7 +384,7 @@ function testJoninModesAndWebUiContracts() {
 }
 
 async function testNineAgentEightClientSpawnAndAkatsukiBlueMode() {
-  const { CANONICAL_AGENT_NAMES } = require('../dist/src/canonical_agents');
+  const { CANONICAL_AGENT_NAMES } = require('@konoha/kernel');
   const { SPAWNABLE_SUBAGENTS } = require('../dist/src/mcp/lazy_subagent');
   const specialists = ['akatsuki', 'kage', 'tokubetsu-jonin', 'anbu', 'chunin', 'genin', 'jonin', 'yamanaka'];
   assert.strictEqual(CANONICAL_AGENT_NAMES.length, 9, 'Canonical Konoha roster must have 9 agents (@sannin router + 8 specialists)');

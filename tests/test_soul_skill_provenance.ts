@@ -14,7 +14,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 
-const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
+const { getCanonicalAgentNames } = require('@konoha/kernel');
 const NINJAS = getCanonicalAgentNames();
 
 function freshDbPath(tag) {
@@ -34,8 +34,11 @@ async function run() {
   const soulDb = freshDbPath('soul');
   process.env.KONOHA_DB_PATH = soulDb;
   try { delete require.cache[require.resolve('../dist/src/db')]; } catch (_) { /* ignore */ }
-  try { delete require.cache[require.resolve('../dist/src/persona_memory_soul')]; } catch (_) { /* ignore */ }
-  const { getSoul } = require('../dist/src/persona_memory_soul');
+  try {
+    delete require.cache[require.resolve('@konoha/domain')];
+    delete require.cache[require.resolve('../packages/domain/dist/persona_memory_soul')];
+  } catch (_) { /* ignore */ }
+  const { getSoul } = require('@konoha/domain');
   for (const agent of NINJAS) {
     const soul = getSoul({ agentName: agent });
     const src = soul.source || (soul.archetype && soul.archetype.source) || 'NONE';

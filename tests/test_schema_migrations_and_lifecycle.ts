@@ -153,7 +153,8 @@ async function run() {
           if (!/\.(js|ts)$/.test(entry.name) || entry.name.endsWith('.d.ts')) continue;
           const resolvedFull = path.resolve(full);
           if (resolvedFull === path.resolve(__dirname, '..', 'src', 'db_schema.ts')
-            || resolvedFull === path.resolve(__dirname, '..', 'dist', 'src', 'db_schema.js')) continue;
+            || resolvedFull === path.resolve(__dirname, '..', 'packages', 'kernel', 'src', 'db_schema.ts')
+            || resolvedFull === path.resolve(__dirname, '..', 'packages', 'kernel', 'dist', 'db_schema.js')) continue;
           const src = fs.readFileSync(full, 'utf8');
           if (/user_version\s*=\s*\d/.test(src) || /PRAGMA\s+user_version\s*=\s*\d/.test(src)) {
             offenders.push(path.relative(path.join(__dirname, '..'), full));

@@ -27,7 +27,7 @@ process.env.KONOHA_LAB_DB_ROOT = path.join(tmpRoot, 'lab-root');
 
 const db = require('../dist/src/db');
 require('../dist/src/file_tools_router').setWorkspaceRoot(tmpRoot);
-const authz = require('../dist/src/skill_authorization');
+const authz = require('@konoha/domain');
 const labDb = require('../dist/src/workflow/akatsuki/lab_db');
 const store = require('../dist/src/code_intel/store');
 const { toFtsQuery, search } = require('../dist/src/code_intel/query');

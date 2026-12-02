@@ -18,7 +18,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-seed-'));
 const dbPath = path.join(tmpDir, 'konoha.db');
 
 const db = require('../dist/src/db');
-const { seedAgents } = require('../dist/src/migrate_helpers');
+const { seedAgents } = require('@konoha/domain');
 
 function main() {
   const conn = db.getConnection(dbPath, false);
@@ -55,7 +55,7 @@ function main() {
  * three lived in db_agents.js with the same INSERT OR REPLACE shape.
  */
 function verifyOtherWritePaths() {
-  const dbAgents = require('../dist/src/db_agents');
+  const dbAgents = require('@konoha/kernel');
   const yamlDir = path.join(process.env.HOME, '.agents');
   fs.mkdirSync(yamlDir, { recursive: true });
   fs.writeFileSync(

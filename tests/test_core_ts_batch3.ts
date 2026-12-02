@@ -77,7 +77,7 @@ async function checkSanninDispatch(tmpRoot) {
 }
 
 function checkConfigAccess() {
-  const cfg = require(path.join(ROOT, 'dist', 'src', 'config_access'));
+  const cfg = require('@konoha/kernel');
   const pathsMod = cfg.loadBinLib('paths');
   assert.ok(pathsMod && typeof pathsMod.SKILLS_DB_DIR === 'string');
   assert.strictEqual(typeof cfg.getConfigValue('probe_timeout_ms'), 'number');
@@ -120,7 +120,7 @@ function checkProjectContextPrompt(tmpRoot) {
 }
 
 function checkProviderUsageLogger() {
-  const logger = require(path.join(ROOT, 'dist', 'src', 'provider_usage_logger'));
+  const logger = require('@konoha/kernel');
   assert.deepStrictEqual(logger.PROVIDER_USAGE_SOURCES, { GATEWAY: 'gateway', TOOL_CALL: 'tool_call' });
 
   const missing = logger.recordProviderUsage({ source: 'gateway', usage: null });

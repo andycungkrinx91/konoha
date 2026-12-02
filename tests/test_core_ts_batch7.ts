@@ -293,7 +293,7 @@ function testAuthLayer(tmpRoot) {
   process.env.KONOHA_AUTH_FILE = authPath;
   delete process.env.KONOHA_BOOTSTRAP_PASSWORD;
 
-  const auth = require(path.join(ROOT, 'dist/src/auth'));
+  const auth = require('@konoha/kernel');
   try {
     auth.destroyAllSessions();
     const bootPass = auth.resolveBootstrapPassword();

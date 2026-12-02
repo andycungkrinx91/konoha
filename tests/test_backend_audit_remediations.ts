@@ -19,7 +19,7 @@ require('./helpers/isolate_db.ts');
 const db = require('../dist/src/db');
 const dbRecovery = require('@konoha/kernel').dbRecovery;
 const dbBridges = require('@konoha/kernel').dbBridges;
-const vault = require('../dist/src/crypto_vault');
+const vault = require('@konoha/kernel');
 const tgConfig = require('../dist/src/telegram/config');
 const tgPoller = require('../dist/src/telegram/poller');
 const webhookManager = require('@konoha/kernel').webhookManager;
@@ -38,7 +38,7 @@ const { validateSchemaValue } = require('../dist/src/mcp/arg_validation');
 const router = require('../dist/src/file_tools_router');
 const { LspManager } = require('../dist/src/code_intel/lsp_manager');
 const Database = require('@konoha/kernel').SqliteDatabase;
-const { KonohaCheckpointSaver } = require('../dist/src/langgraph_checkpointer');
+const { KonohaCheckpointSaver } = require('@konoha/domain');
 
 function createMockRes() {
   const res = new EventEmitter();

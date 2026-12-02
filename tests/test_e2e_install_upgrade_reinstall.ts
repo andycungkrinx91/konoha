@@ -21,7 +21,7 @@ require('./helpers/seed_agents.ts');
 const db = require('../dist/src/db');
 const migrate = require('../dist/src/migrate');
 const server = require('../dist/src/server');
-const vectorSearch = require('../dist/src/vector_search');
+const vectorSearch = require('@konoha/kernel');
 const common = require('../dist/src/file_tools/common');
 const router = require('../dist/src/file_tools_router');
 const agentContract = require('../dist/src/agent_contract');

@@ -22,7 +22,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 async function testBridgeGeminiAndConfigMerger(tmpRoot) {
   const gemini = require(path.join(ROOT, 'dist', 'src', 'bridge', 'handlers', 'gemini'));
-  const merger = require(path.join(ROOT, 'dist', 'src', 'config_merger'));
+  const merger = require('@konoha/kernel');
 
   const emptyReq = new EventEmitter();
   emptyReq.url = '/v1beta/models/gemini-2.5-flash:generateContent';
@@ -70,8 +70,8 @@ async function testBridgeGeminiAndConfigMerger(tmpRoot) {
 }
 
 function testSoulAndGlobalSkillSync(tmpRoot) {
-  const soulSync = require(path.join(ROOT, 'dist', 'src', 'soul_sync'));
-  const gss = require(path.join(ROOT, 'dist', 'src', 'global_skill_sync'));
+  const soulSync = require('@konoha/domain');
+  const gss = require('@konoha/domain');
 
   assert.ok(fs.existsSync(soulSync.resolveSoulSource()), 'resolveSoulSource must resolve SOUL.md from dist');
   const soulHome = path.join(tmpRoot, 'soul-home');
@@ -90,7 +90,7 @@ function testSoulAndGlobalSkillSync(tmpRoot) {
 
   const userSkillPath = path.join(syncHome, '.codex', 'skills', 'anbu-skill', 'SKILL.md');
   fs.writeFileSync(userSkillPath, '# My own custom skill without konoha markers\n', 'utf8');
-  const manifest = require(path.join(ROOT, 'dist', 'src', 'config_backup_manager')).loadOwnershipManifest({ home: syncHome });
+  const manifest = require('@konoha/kernel').loadOwnershipManifest({ home: syncHome });
   delete manifest.files[path.resolve(userSkillPath)];
   const skippedRes = gss.syncSingleManagedResource(
     {
@@ -107,7 +107,7 @@ function testSoulAndGlobalSkillSync(tmpRoot) {
 }
 
 async function testVectorPipelineAndBlenderRefinerAndDeployUtils(tmpRoot) {
-  const vp = require(path.join(ROOT, 'dist', 'src', 'vector_pipeline'));
+  const vp = require('@konoha/kernel');
   const prevSem = process.env.KONOHA_SEMANTIC_SEARCH;
   process.env.KONOHA_SEMANTIC_SEARCH = '0';
   try {

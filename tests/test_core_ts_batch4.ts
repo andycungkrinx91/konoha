@@ -97,7 +97,7 @@ async function checkRasterAndChromium(tmpRoot) {
 }
 
 function checkVectorRtkAndOrphan(tmpRoot) {
-  const vec = require(path.join(ROOT, 'dist', 'src', 'vector_extension'));
+  const vec = require('@konoha/kernel').vectorExtension;
   assert.strictEqual(vec.getPlatformTag('win32', 'amd64'), 'windows-x64');
   assert.deepStrictEqual(vec.getPlatformAssetInfo('darwin', 'arm64'), [`vector-macos-arm64-${vec.SQLITE_VECTOR_VERSION}.tar.gz`, 'vector.dylib']);
   assert.deepStrictEqual(vec.getPlatformAssetInfo('plan9', 'mips'), [null, null]);
@@ -125,7 +125,7 @@ function checkVectorRtkAndOrphan(tmpRoot) {
     process.env.PATH = prevPath;
   }
 
-  const guard = require(path.join(ROOT, 'dist', 'src', 'mcp_orphan_guard'));
+  const guard = require('@konoha/kernel');
   assert.strictEqual(guard.pidAlive(process.pid), true);
   assert.strictEqual(guard.pidAlive(-1), false);
   assert.strictEqual(guard.readPidFile(path.join(tmpRoot, 'missing.pid')), null);
@@ -151,7 +151,7 @@ async function checkSqliteRuntimeRouterGatewaySafety(tmpRoot) {
     db.close();
   }
 
-  const rr = require(path.join(ROOT, 'dist', 'src', 'runtime_resolver'));
+  const rr = require('@konoha/kernel');
   assert.deepStrictEqual(rr.parseNodeVersion('v24.2.1'), { major: 24, minor: 2, patch: 1 });
   assert.strictEqual(rr.parseNodeVersion('bad'), null);
   assert.strictEqual(rr.isNodeVersionCompatible('v22.0.0', 24, 0), false);

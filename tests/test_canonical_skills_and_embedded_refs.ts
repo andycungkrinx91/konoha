@@ -23,7 +23,7 @@ const {
   getEmbeddedReferenceSkills,
   isEmbeddedReference,
   isCanonicalSkill
-} = require('../dist/src/canonical_skills');
+} = require('@konoha/domain');
 const migrate = require('../dist/src/migrate');
 const db = require('../dist/src/db');
 const deployUtils = require('../dist/src/deploy_utils');

@@ -18,7 +18,7 @@ process.env.USERPROFILE = tmpDir;
 
 try {
   const db = require('../dist/src/db');
-  const dbAgents = require('../dist/src/db_agents');
+  const dbAgents = require('@konoha/kernel');
 
   // Test 1: importYamlToDb rollback on failure halfway through
   {

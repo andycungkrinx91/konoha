@@ -10,7 +10,7 @@ const { spawnSync } = require('child_process');
 const db = require('../dist/src/db');
 const server = require('../dist/src/server');
 const migrate = require('../dist/src/migrate');
-const db_agents = require('../dist/src/db_agents');
+const db_agents = require('@konoha/kernel');
 const db_bridges = require('@konoha/kernel').dbBridges;
 const persona_memory = require('@konoha/domain').personaMemory;
 
@@ -79,7 +79,7 @@ function testDbStatsStandaloneUsesCanonicalSchema() {
     `).run('test-skill', 'test-skill', 'skill', 'test', 'content', 'path', 100, 10);
     conn.close();
 
-    const statsScript = path.join(__dirname, '..', 'dist', 'src', 'db_stats.js');
+    const statsScript = path.join(__dirname, '..', 'packages', 'kernel', 'dist', 'db_stats.js');
     const res = spawnSync(process.execPath, [statsScript, testDb], { encoding: 'utf-8', timeout: 5000 });
     assert.strictEqual(res.status, 0, `db_stats.js failed: ${res.stderr}`);
     const data = JSON.parse(res.stdout.trim());

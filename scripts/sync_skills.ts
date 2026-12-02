@@ -208,7 +208,7 @@ function syncSkills() {
   const soulUpdated = syncSoul();
   let clientSynced = 0;
   try {
-    const { syncAllGlobalClientSkills } = require('../dist/src/global_skill_sync');
+    const { syncAllGlobalClientSkills } = require('@konoha/domain');
     const res = syncAllGlobalClientSkills();
     clientSynced = (res.installed || 0) + (res.patched || 0);
   } catch (_) { /* best-effort */ }
@@ -279,10 +279,10 @@ function syncSoul() {
 
   if (!fs.existsSync(soulSrc)) return 0;
 
-  // One writer: src/soul_sync.js rewrites the managed block and leaves whatever
+  // One writer: @konoha/domain soulSync rewrites the managed block and leaves whatever
   // the user wrote outside <!-- KONOHA-START -->/<!-- KONOHA-END --> untouched.
   // Copying the raw template here would delete that prose on every sync.
-  const { syncSoulAcrossClients } = require('../dist/src/soul_sync');
+  const { syncSoulAcrossClients } = require('@konoha/domain');
   const res = syncSoulAcrossClients({ home: os.homedir() });
   return (res.updated || 0) + (res.appended || 0);
 }

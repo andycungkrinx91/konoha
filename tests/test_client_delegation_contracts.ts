@@ -15,7 +15,7 @@ require('./helpers/isolate_db.ts');
 
 const assert = require('assert');
 const { SUPPORTED_CLIENTS } = require('../dist/src/agent_manager');
-const { getCanonicalAgentNames } = require('../dist/src/canonical_agents');
+const { getCanonicalAgentNames } = require('@konoha/kernel');
 const { buildDisciplineContract } = require('../dist/src/mcp/discipline_contract');
 const { buildDefineSubagentArgs } = require('../dist/src/antigravity_agents');
 

@@ -422,9 +422,17 @@ export function validateInstall(): string[] {
   if (!manifestCandidates.some((p) => fs.existsSync(p))) {
     errors.push('mcp_tool_manifest.json missing');
   }
-  for (const runtimeBase of ['server', 'migrate', 'tools_savings_logger', 'db', 'vector_search']) {
+  for (const runtimeBase of ['server', 'migrate', 'tools_savings_logger', 'db']) {
     const runtimeFile = `${runtimeBase}${ext}`;
     if (!fs.existsSync(path.join(__dirname, runtimeFile))) errors.push(`${runtimeFile} missing`);
+  }
+  const kernelCandidates = [
+    path.join(__dirname, 'packages', 'kernel', 'dist', 'index.js'),
+    path.join(pkgRoot, 'packages', 'kernel', 'dist', 'index.js'),
+    path.join(__dirname, '..', 'packages', 'kernel', 'dist', 'index.js')
+  ];
+  if (!kernelCandidates.some((p) => fs.existsSync(p))) {
+    errors.push('@konoha/kernel dist/index.js missing');
   }
   return errors;
 }

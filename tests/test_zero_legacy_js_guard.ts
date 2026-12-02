@@ -14,6 +14,7 @@
 
 const assert = require('assert');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
@@ -112,7 +113,41 @@ function main() {
     );
   }
 
+  checkStaleDistPruningBehavior();
+
   console.log('✔ Zero legacy JS guard passed: 0 tracked .js/.cjs/.mjs source files across repository.');
+}
+
+function checkStaleDistPruningBehavior(): void {
+  const { pruneStaleDistOutputs } = require(path.join(ROOT, 'scripts', 'build_workspaces.ts'));
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-prune-dist-'));
+  try {
+    fs.mkdirSync(path.join(tmpRoot, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'bin'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'dist', 'src', 'ghost_dir'), { recursive: true });
+    fs.mkdirSync(path.join(tmpRoot, 'dist', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(tmpRoot, 'src', 'live.ts'), 'export const x = 1;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'src', 'types_only.d.ts'), 'export type X = number;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'src', 'live.js'), 'exports.x = 1;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'src', 'live.d.ts'), 'export declare const x: number;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'src', 'types_only.d.ts'), 'export type X = number;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'src', 'retired.js'), 'exports.old = 1;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'src', 'retired.d.ts.map'), '{}');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'src', 'ghost_dir', 'orphan.js'), 'exports.dead = 1;\n');
+    fs.writeFileSync(path.join(tmpRoot, 'dist', 'bin', 'old_cmd.js'), 'exports.c = 1;\n');
+
+    const pruned = pruneStaleDistOutputs(tmpRoot);
+    assert.strictEqual(pruned, 4, `expected 4 pruned stale dist files, got ${pruned}`);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'live.js')), true);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'live.d.ts')), true);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'types_only.d.ts')), true);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'retired.js')), false);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'retired.d.ts.map')), false);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'src', 'ghost_dir')), false);
+    assert.strictEqual(fs.existsSync(path.join(tmpRoot, 'dist', 'bin', 'old_cmd.js')), false);
+  } finally {
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
 }
 
 main();

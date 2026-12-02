@@ -21,9 +21,9 @@
 const assert = require('assert');
 const { DatabaseSync } = require('node:sqlite');
 
-const { applyChuninKnowledgeSchema } = require('../dist/src/chunin_knowledge_ddl');
+const { applyChuninKnowledgeSchema } = require('@konoha/kernel');
 const knowledge = require('../dist/src/mcp/chunin_knowledge');
-const { canonicalizeUrl } = require('../dist/src/url_canonical');
+const { canonicalizeUrl } = require('@konoha/primitives');
 
 function freshDb() {
   const db = new DatabaseSync(':memory:');

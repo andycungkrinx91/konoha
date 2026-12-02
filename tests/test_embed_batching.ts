@@ -8,7 +8,7 @@
  */
 
 const assert = require('node:assert');
-const { planEmbedBatches, EMBED_CHARS_PER_TOKEN } = require('../dist/src/embed_batching');
+const { planEmbedBatches, EMBED_CHARS_PER_TOKEN } = require('@konoha/kernel');
 
 const maxLength = 512;
 const miss = (chars) => ({ norm: 'x'.repeat(chars) });

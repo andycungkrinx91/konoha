@@ -179,7 +179,7 @@ async function run() {
   const runtimeState = require('@konoha/kernel').runtimeState;
   const profiles = require('../dist/src/client_detection_profiles');
   const clientDetection = require('../dist/src/client_detection');
-  const liveActivity = require('../dist/src/live_activity_state');
+  const liveActivity = require('@konoha/kernel');
   const toolDispatch = require('../dist/src/mcp/tool_dispatch');
   const activityCtrl = require('../dist/src/web/controllers/activity_controller');
   const activityTelemetry = require('../dist/src/web/controllers/activity_telemetry');

@@ -10,7 +10,7 @@
  * this named step first: a network failure here names itself.
  */
 
-const vp = require('../dist/src/vector_pipeline');
+const vp = require('@konoha/kernel');
 
 // Every shard runs this step, so a concurrent 429 from the Hub must not redden
 // the whole matrix: a warm cache makes retries free, a miss gets three tries.

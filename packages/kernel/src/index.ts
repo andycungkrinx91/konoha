@@ -403,25 +403,25 @@ export const KERNEL_MODULES: Readonly<Record<KernelModuleId, KernelModuleDescrip
   sqlite_driver: {
     id: 'sqlite_driver',
     layer: KERNEL_LAYER,
-    relativePath: 'dist/src/sqlite_driver.js',
+    relativePath: 'packages/kernel/dist/sqlite_driver.js',
     summary: 'Synchronous node:sqlite driver wrapper exposing prepared statements and transactions.'
   },
   config_access: {
     id: 'config_access',
     layer: KERNEL_LAYER,
-    relativePath: 'dist/src/config_access.js',
+    relativePath: 'packages/kernel/dist/config_access.js',
     summary: 'Layout-tolerant configuration loader and secret-decrypting environment seeding.'
   },
   crypto_vault: {
     id: 'crypto_vault',
     layer: KERNEL_LAYER,
-    relativePath: 'dist/src/crypto_vault.js',
+    relativePath: 'packages/kernel/dist/crypto_vault.js',
     summary: 'AES-256-GCM symmetric credential encryption and masking vault.'
   },
   circuit_breaker: {
     id: 'circuit_breaker',
     layer: KERNEL_LAYER,
-    relativePath: 'dist/src/circuit_breaker.js',
+    relativePath: 'packages/kernel/dist/circuit_breaker.js',
     summary: 'Resilience circuit breaker registry for external services and subagent calls.'
   }
 });

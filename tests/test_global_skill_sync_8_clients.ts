@@ -15,14 +15,14 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const { CANONICAL_SKILL_NAMES, KNOWN_EMBEDDED_REFERENCE_SKILLS } = require('../dist/src/canonical_skills');
-const { computeLineDiffPatch, applyTargetedTextPatch } = require('../dist/src/config_merger');
+const { CANONICAL_SKILL_NAMES, KNOWN_EMBEDDED_REFERENCE_SKILLS } = require('@konoha/domain');
+const { computeLineDiffPatch, applyTargetedTextPatch } = require('@konoha/kernel');
 const {
   getGlobalHarnessSkillTargets,
   resolveCanonicalTemplatesRoot,
   collectCanonicalSkillFiles,
   syncAllGlobalClientSkills
-} = require('../dist/src/global_skill_sync');
+} = require('@konoha/domain');
 
 function runTests() {
   // Verify all 17 canonical skills and new Motion references are registered

@@ -50,16 +50,16 @@ async function main() {
     assert.strictEqual(db.DB_PATH, testDbPath, 'personaMemory.DB_PATH setter must update db.DB_PATH');
 
     // Soul resolution and prompt formatting
-    const soulMod = require('../dist/src/persona_memory_soul');
+    const soulMod = require('@konoha/domain');
     const soul = soulMod.getSoul({ agentName: 'anbu' });
     assert.ok(soul.archetype && soul.archetype.name.includes('Anbu'));
     assert.ok(soulMod.formatSoulBehavior(soul.archetype).includes('ASD-STE100'));
     assert.ok(soulMod.formatMemoriesForPrompt([{ memory_type: 'rule', content: 'Always test.' }]).includes('Always test.'));
 
     // Memory Brain, export/import, benchmark, and provider adapter
-    const brain = require('../dist/src/memory_brain');
-    const exporter = require('../dist/src/memory_brain_export');
-    const adapter = require('../dist/src/memory_provider_adapter');
+    const brain = require('@konoha/domain');
+    const exporter = require('@konoha/domain');
+    const adapter = require('@konoha/domain');
     const projDir = path.join(tmpRoot, 'proj');
     fs.mkdirSync(projDir, { recursive: true });
 

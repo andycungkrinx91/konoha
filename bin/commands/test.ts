@@ -66,10 +66,10 @@ function buildTestCases() {
     };
 
     addFileToolTest('File Tools List');
-    addFileToolTest('Read File Head', 'read_file_head', { path: 'src/search_policy.js', max_lines: 5 });
-    addFileToolTest('Read File Range', 'read_file_range', { path: 'src/search_policy.js', start_line: 1, end_line: 5 });
+    addFileToolTest('Read File Head', 'read_file_head', { path: 'packages/primitives/src/search_policy.ts', max_lines: 5 });
+    addFileToolTest('Read File Range', 'read_file_range', { path: 'packages/primitives/src/search_policy.ts', start_line: 1, end_line: 5 });
     const grepToolName = ['token', 'efficient', 'grep'].join('_');
-    addFileToolTest('Token Efficient Grep', grepToolName, { pattern: 'search_policy', dir: 'src' });
+    addFileToolTest('Token Efficient Grep', grepToolName, { pattern: 'search_policy', dir: 'packages/primitives/src' });
     addFileToolTest('Get File Structure', 'get_file_structure', { path: 'src/file_tools_router.js' });
     addFileToolTest('Find Files Clean', 'find_files_clean', { pattern: '*.py', dir: 'src/file_tools' });
   }

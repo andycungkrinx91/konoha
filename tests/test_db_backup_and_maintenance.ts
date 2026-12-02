@@ -8,7 +8,7 @@ const os = require('os');
 const { execFileSync } = require('child_process');
 const db = require('../dist/src/db');
 const toolsLogger = require('../dist/src/tools_savings_logger');
-const agentStats = require('../dist/src/agent_stats');
+const agentStats = require('@konoha/domain');
 
 test('Batch 3: backupDatabase creates a valid, online SQLite snapshot using VACUUM INTO', (t) => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-backup-test-'));

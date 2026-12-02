@@ -19,7 +19,7 @@ process.env.KONOHA_DB_PATH = testDbPath;
 const db = require('../dist/src/db');
 db.setupSchema(db.getConnection());
 
-const vault = require('../dist/src/crypto_vault');
+const vault = require('@konoha/kernel');
 const tgConfig = require('../dist/src/telegram/config');
 
 async function runTests() {

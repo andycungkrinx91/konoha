@@ -148,8 +148,8 @@ function _gatherSampleCorpus(): string[] {
       path.resolve(__dirname, '..', 'src', 'templates', 'skills', 'sannin-skill', 'SKILL.md')
     ],
     [
-      path.join(__dirname, 'db_savings.js'),
-      path.resolve(__dirname, '..', 'src', 'db_savings.js')
+      path.resolve(__dirname, '..', '..', 'packages', 'kernel', 'dist', 'db_savings.js'),
+      path.resolve(__dirname, '..', 'packages', 'kernel', 'dist', 'db_savings.js')
     ]
   ];
   for (const group of candidateGroups) {

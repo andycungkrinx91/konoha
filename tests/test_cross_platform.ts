@@ -10,7 +10,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
-const vectorSearch = require('../dist/src/vector_search');
+const vectorSearch = require('@konoha/kernel');
 
 async function run() {
   console.log('Running test_cross_platform tests...');

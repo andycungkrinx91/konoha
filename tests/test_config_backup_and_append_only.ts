@@ -20,7 +20,7 @@ const {
   loadOwnershipManifest,
   restoreFromBackupSnapshot,
   getBackupRoot
-} = require('../dist/src/config_backup_manager');
+} = require('@konoha/kernel');
 const { executePreInstallBackup } = require('../dist/bin/lib/install_lifecycle');
 const { parseRequestedClients } = require('../dist/bin/commands/init_clients');
 
@@ -31,7 +31,7 @@ const {
   mergeXmlConfigAppendOnly,
   mergePlainTextAppendOnly,
   removeKonohaOwnedEntries
-} = require('../dist/src/config_merger');
+} = require('@konoha/kernel');
 
 function runTests() {
   const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-backup-'));

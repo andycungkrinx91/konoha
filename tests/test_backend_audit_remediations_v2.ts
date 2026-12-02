@@ -87,7 +87,7 @@ async function run() {
   delete process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
 
   const db = require('../dist/src/db');
-  const vault = require('../dist/src/crypto_vault');
+  const vault = require('@konoha/kernel');
   const personaMemory = require('@konoha/domain').personaMemory;
   const origDbPath = db.DB_PATH;
   const origPersonaDbPath = personaMemory.DB_PATH;

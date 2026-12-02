@@ -16,7 +16,7 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 const runner = require(path.join(ROOT, 'dist/src/mcp/memory_subagent_runner'));
-const { getCanonicalAgentNames } = require(path.join(ROOT, 'dist/src/canonical_agents'));
+const { getCanonicalAgentNames } = require('@konoha/kernel');
 
 const runnerSource = fs.readFileSync(path.join(ROOT, 'src/mcp/memory_subagent_runner.ts'), 'utf8');
 const agentTemplate = fs.readFileSync(path.join(ROOT, 'src/templates/agents.yaml'), 'utf8');

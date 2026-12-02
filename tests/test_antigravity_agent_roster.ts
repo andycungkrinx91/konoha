@@ -25,7 +25,7 @@ process.env.HOME = TEST_HOME;
 if (process.env.USERPROFILE) process.env.USERPROFILE = TEST_HOME;
 
 const { buildAgentJson } = require('../dist/src/antigravity_agents');
-const { getDeployableAgents } = require('../dist/src/canonical_agents');
+const { getDeployableAgents } = require('@konoha/kernel');
 const { isReadOnlyAgent } = require('@konoha/domain').agentFileSafety;
 const { cleanStaleSessionAgents } = require('../dist/src/antigravity_subagent_hook');
 

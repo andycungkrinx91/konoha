@@ -4,7 +4,7 @@ const fs = require("fs");
 const path = require("path");
 const { execFileSync } = require("child_process");
 
-const { AISLOP_PACKAGE } = require("../dist/src/uvx_runtime");
+const { AISLOP_PACKAGE } = require('@konoha/kernel');
 
 test("AISLOP_PACKAGE is exported from uvx_runtime and no bare literals remain in production code", () => {
   assert.strictEqual(AISLOP_PACKAGE, "aislop@latest");

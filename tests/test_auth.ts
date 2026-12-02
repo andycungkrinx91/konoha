@@ -12,7 +12,7 @@ const net = require('net');
 const path = require('path');
 const http = require('http');
 const { startWebServer } = require('../dist/src/web_server');
-const { hashPassword } = require('../dist/src/auth');
+const { hashPassword } = require('@konoha/kernel');
 
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
 

@@ -14,7 +14,7 @@ const codexManager = require('../dist/src/codex_manager');
 const piManager = require('../dist/src/pi_manager');
 const ompManager = require('../dist/src/omp_manager');
 const agentManager = require('../dist/src/agent_manager');
-const { detectPythonOrDefault } = require('../dist/src/platform_utils');
+const { detectPythonOrDefault } = require('@konoha/kernel');
 const { SERVER_PATH, FILE_TOOLS_LAUNCHER_JS } = require('../dist/bin/lib/paths');
 const { executePreInstallBackup } = require('../dist/bin/lib/install_lifecycle');
 

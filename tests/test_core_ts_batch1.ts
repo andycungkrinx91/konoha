@@ -28,9 +28,9 @@ const readRangeMod = require('../dist/src/file_tools/read_file_range');
 const grepMod = require('../dist/src/file_tools/token_efficient_grep');
 const structMod = require('../dist/src/file_tools/get_file_structure');
 const ddlMod = require('../dist/src/code_intel/ddl');
-const migrationSafety = require('../dist/src/db_migration_safety');
+const migrationSafety = require('@konoha/kernel');
 const subagentOutput = require('../dist/src/mcp/subagent_output');
-const canonicalSkills = require('../dist/src/canonical_skills');
+const canonicalSkills = require('@konoha/domain');
 const bridgeUtils = require('../dist/src/bridge/utils');
 
 let passed = 0;

@@ -20,7 +20,7 @@ async function run() {
   console.log('Running test_rtk_cross_client tests...');
 
   // RTK binary detection
-  const { getRtkCommand, isRtkInstalled } = require('../dist/src/platform_utils');
+  const { getRtkCommand, isRtkInstalled } = require('@konoha/kernel');
   const rtkCmd = getRtkCommand();
   const installed = isRtkInstalled();
   if (!installed) {

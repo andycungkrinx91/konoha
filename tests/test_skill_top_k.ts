@@ -9,7 +9,7 @@ const os = require('os');
 const path = require('path');
 
 const db = require('../dist/src/db');
-const vector_search = require('../dist/src/vector_search');
+const vector_search = require('@konoha/kernel');
 
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-skill-topk-'));
 

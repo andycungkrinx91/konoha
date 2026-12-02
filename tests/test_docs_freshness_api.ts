@@ -20,7 +20,7 @@ if (!process.env.KONOHA_AUTH_FILE) {
   process.env.KONOHA_AUTH_FILE = path.join(authDir, 'web_auth.json');
 }
 
-const { collectDocsDrift } = require('../dist/src/docs_freshness');
+const { collectDocsDrift } = require('@konoha/kernel');
 
 let passed = 0;
 let failed = 0;

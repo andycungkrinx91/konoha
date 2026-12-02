@@ -19,7 +19,7 @@ const db = require("../dist/src/db");
 db.DB_PATH = testDbPath;
 
 const dbBridges = require('@konoha/kernel').dbBridges;
-const vault = require("../dist/src/crypto_vault");
+const vault = require('@konoha/kernel');
 
 test("Bridges API Key Encryption and Migration", async (t) => {
   t.after(() => {

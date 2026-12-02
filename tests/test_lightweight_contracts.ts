@@ -24,7 +24,7 @@ const codexManager = require('../dist/src/codex_manager');
 const ompManager = require('../dist/src/omp_manager');
 const piManager = require('../dist/src/pi_manager');
 const { getSkill } = require('../dist/src/mcp/skills');
-const { getCanonicalAgentNames, getCanonicalAgent } = require('../dist/src/canonical_agents');
+const { getCanonicalAgentNames, getCanonicalAgent } = require('@konoha/kernel');
 
 const ROOT = path.resolve(__dirname, '..');
 

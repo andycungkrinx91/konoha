@@ -46,7 +46,7 @@ const ompManager = require('../dist/src/omp_manager');
 const cursorManager = require('../dist/src/cursor_manager');
 const antigravityAgents = require('../dist/src/antigravity_agents');
 const piManager = require('../dist/src/pi_manager');
-const { CANONICAL_AGENT_NAMES } = require('../dist/src/canonical_agents');
+const { CANONICAL_AGENT_NAMES } = require('@konoha/kernel');
 const {
   SPAWNABLE_SUBAGENTS,
   resolveSpawnDescriptor,
@@ -631,7 +631,7 @@ async function main() {
   });
 
   await check('8. Turn-0 idle @advisor profile deployed across all 8 harnesses & CLI --idle supervisor', async () => {
-    const { CANONICAL_AGENT_NAMES: nine, getDeployableAgentNames, isResidentSupervisorAgent } = require('../dist/src/canonical_agents');
+    const { CANONICAL_AGENT_NAMES: nine, getDeployableAgentNames, isResidentSupervisorAgent } = require('@konoha/kernel');
     const { buildAdvisorStartupDirective, isSpawnableAdvisor } = require('../dist/src/mcp/lazy_subagent');
     assert.strictEqual(nine.length, 9, 'Canonical ninja roster stays 9');
     assert.strictEqual(SPAWNABLE_SUBAGENTS.length, 8, 'Spawnable worker subagent count stays 8');

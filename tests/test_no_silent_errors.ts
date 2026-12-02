@@ -96,7 +96,7 @@ function checkRatchet() {
 }
 
 function checkSinkRecords() {
-  const sink = require('../dist/src/swallowed_error');
+  const sink = require('@konoha/kernel');
   sink.resetSwallowed();
 
   const boom = new Error('disk on fire');

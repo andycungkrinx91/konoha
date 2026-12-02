@@ -78,7 +78,7 @@ const payloads = {
   'claude bash guard': buildClaudeCodeBashGuardSource()
 };
 
-const checkerSource = require(path.join(ROOT, 'dist', 'src', 'guardrails.js')).buildGuardrailCheckerSource();
+const checkerSource = require('@konoha/primitives').buildGuardrailCheckerSource();
 
 for (const [label, source] of Object.entries(payloads)) {
   assert.ok(source.length > 2000, `${label} payload looks truncated`);

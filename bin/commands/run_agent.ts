@@ -30,7 +30,7 @@ interface WorktreeModule {
 }
 
 const { getDeployableAgentNames, normalizeAgentName } =
-  requireSrcModule<CanonicalAgentsModule>('canonical_agents');
+  require('@konoha/kernel') as CanonicalAgentsModule;
 const { getResolvedTaskDir } = requireSrcModule<WorkflowCommonModule>('mcp/workflow_common');
 const { getActiveSessionId, detectActiveClient, resolveFirstSpawnClient } =
   requireSrcModule<ClientDetectionModule>('mcp/client_detection');

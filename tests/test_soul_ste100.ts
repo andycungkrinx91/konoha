@@ -19,7 +19,7 @@ const {
   parseSoulMarkdown,
   UNIVERSAL_STE100_STANDARD,
   UNIVERSAL_ADHD_STANDARD
-} = require(path.join(ROOT, 'dist', 'src', 'persona_memory_soul'));
+} = require('@konoha/domain');
 const {
   ADHD_RULES,
   STE100_RULES,
