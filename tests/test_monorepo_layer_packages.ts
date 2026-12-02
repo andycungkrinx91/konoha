@@ -372,11 +372,11 @@ function checkPhysicalExtractionReexports() {
 
   const extractedModules = [
     kernelSpec('db', [
-      'DB_PATH', 'backupDatabase', 'ensureSchema', 'ensure_schema',
-      'getConnection', 'getDb', 'get_connection', 'hasFts5Support',
-      'has_fts5_support', 'openRawConnection', 'rebuildAllFts',
-      'sanitizeFts5Query', 'sanitize_fts5_query', 'setupSchema',
-      'setup_schema', 'validateCanonicalSchema'
+      'DB_PATH', 'backupDatabase', 'ensureSchema',
+      'getConnection', 'getDb', 'hasFts5Support',
+      'openRawConnection', 'rebuildAllFts',
+      'sanitizeFts5Query', 'setupSchema',
+      'validateCanonicalSchema'
     ], { pkgSelect: (pkg) => pkg.dbFacade, strictIdentity: true }),
     domainSpec('queue/inbox', 'queueInbox', ['claimNextPendingPrompt', 'closeInboxConnection', 'completePrompt', 'enqueuePrompt', 'getInboxDir', 'getNextPendingPrompt', 'getPromptById', 'listPrompts', 'markPromptProcessing']),
     domainSpec('queue/worker', 'queueWorker', ['DANGEROUS_PATTERNS', 'detectExecutingAgent', 'extractCommand', 'extractKageScore', 'extractSshInnerCommand', 'extractTaskSummary', 'formatDuration', 'isOperationalCommand', 'isWorkerRunning', 'pollAndExecute', 'startWorker', 'stopWorker']),
@@ -410,7 +410,7 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 152, 'Phase 6B must track 152 extracted src/ modules (153 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 150, 'Phase 6B must track 150 extracted src/ modules (151 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,

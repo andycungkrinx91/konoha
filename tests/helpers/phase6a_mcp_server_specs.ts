@@ -16,11 +16,6 @@ function buildPhase6aMcpServerSpecs(mcpServerDist) {
 
   return [
     m('file_tools_launcher', 'fileToolsLauncher', ['isNodeCompatible', 'main', 'resolveNode']),
-    m('file_tools_mcp_bridges', 'fileToolsMcpBridges', [
-      'createBridgeDaemonManager',
-      'loadBridgesFromMcp',
-      'validateBridgeTargetUrl'
-    ]),
     m('file_tools_mcp', 'fileToolsMcp', [
       'SERVER_NAME',
       'SERVER_VERSION',

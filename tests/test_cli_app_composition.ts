@@ -36,9 +36,8 @@ function assertCompositionExportsAndIdentity() {
   assert.strictEqual(typeof pkg.runCliEntrypoint, 'function');
 
   const appSplash = require(path.join(CLI_APP_DIST, 'splash.js'));
-  const rootDistSplash = require(path.join(ROOT, 'dist', 'src', 'splash.js'));
   assert.strictEqual(pkg.splash, appSplash, '@konoha/cli.splash must equal apps/cli/dist/splash.js');
-  assert.strictEqual(rootDistSplash, appSplash, 'dist/src/splash.js must strictly equal apps/cli/dist/splash.js');
+  assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'splash.ts')), 'retired src/splash.ts shim must not exist');
   assert.ok(!fs.existsSync(path.join(ROOT, 'src', 'splash.js')), 'legacy src/splash.js shim must not exist');
   assert.strictEqual(pkg.runSplashScreen, appSplash.runSplashScreen);
 

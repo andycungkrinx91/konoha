@@ -271,17 +271,12 @@ export interface KernelRebuildFtsResult {
 export interface KernelDbFacade {
   DB_PATH: string;
   getConnection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
-  get_connection(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   getDb(dbPath?: string | null, loadVector?: boolean): SqliteDatabase;
   openRawConnection(dbPath: string, options?: KernelOpenRawConnectionOptions): SqliteDatabase;
   hasFts5Support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
-  has_fts5_support(conn: Partial<dbSchemaModule.DbSchemaConnection> | null | undefined): boolean;
   sanitizeFts5Query(input: unknown): string;
-  sanitize_fts5_query(input: unknown): string;
   setupSchema(conn: dbSchemaModule.DbSchemaConnection): dbSchemaModule.DbSchemaConnection;
-  setup_schema(conn: dbSchemaModule.DbSchemaConnection): dbSchemaModule.DbSchemaConnection;
   ensureSchema(conn: dbSchemaModule.DbSchemaConnection): void;
-  ensure_schema(conn: dbSchemaModule.DbSchemaConnection): void;
   backupDatabase(
     targetPath?: string | null,
     sourceDbPath?: string | null,

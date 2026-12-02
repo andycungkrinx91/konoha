@@ -27,7 +27,6 @@ function assertCompositionExportsAndIdentity() {
 
   const pairs = [
     ['fileToolsLauncher', 'file_tools_launcher'],
-    ['fileToolsMcpBridges', 'file_tools_mcp_bridges'],
     ['fileToolsMcp', 'file_tools_mcp'],
     ['server', 'server']
   ];
@@ -40,6 +39,9 @@ function assertCompositionExportsAndIdentity() {
     assert.strictEqual(pkg[nsKey], appSubmod, `@konoha/mcp-server.${nsKey} must equal apps/mcp-server/dist/${modName}.js`);
     assert.strictEqual(rootSrcCompiled, appSubmod, `dist/src/${modName}.js must strictly equal apps/mcp-server/dist/${modName}.js`);
   }
+  const appBridgesSubmod = require(path.join(MCP_APP_DIST, 'file_tools_mcp_bridges.js'));
+  assert.strictEqual(pkg.fileToolsMcpBridges, appBridgesSubmod, '@konoha/mcp-server.fileToolsMcpBridges must equal apps/mcp-server/dist/file_tools_mcp_bridges.js');
+  assert.strictEqual(fs.existsSync(path.join(ROOT, 'src', 'file_tools_mcp_bridges.ts')), false, 'retired src/file_tools_mcp_bridges.ts shim must not exist');
 
   const rootVersion = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
   assert.strictEqual(pkg.fileToolsMcp.SERVER_NAME, 'konoha');

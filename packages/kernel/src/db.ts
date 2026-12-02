@@ -332,18 +332,13 @@ const dbExports = {
   },
   backupDatabase,
   getConnection,
-  get_connection: getConnection,
   openRawConnection,
   getDb: getConnection,
   hasFts5Support,
-  has_fts5_support: hasFts5Support,
   rebuildAllFts,
   sanitizeFts5Query,
-  sanitize_fts5_query: sanitizeFts5Query,
   setupSchema,
-  setup_schema: setupSchema,
   ensureSchema,
-  ensure_schema: ensureSchema,
   validateCanonicalSchema
 };
 

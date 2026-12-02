@@ -429,7 +429,7 @@ async function testH3H5H6H7BackendModules() {
   // H7 crypto_vault :memory: isolation & file_tools_mcp_bridges
   const dbMod = require('../dist/src/db');
   const vault = require('../dist/src/crypto_vault');
-  const bridges = require('../dist/src/file_tools_mcp_bridges');
+  const bridges = require('@konoha/mcp-server').fileToolsMcpBridges;
   const origDbPath = dbMod.DB_PATH;
   const memCwdBefore = fs.existsSync(path.join(process.cwd(), '.vault_key'));
   try {
