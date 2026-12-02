@@ -8,15 +8,10 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 const testCredsPath = path.resolve(repoRoot, 'tests/helpers/test_auth_seed.json');
-
-function assertInsideTemp(label: string, target: string): void {
-  const tmpRoot = fs.realpathSync(os.tmpdir());
-  const resolved = path.resolve(target);
-  const rel = path.relative(tmpRoot, resolved);
-  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) {
-    throw new Error(`${label} must stay inside ${tmpRoot}, refusing ${resolved}`);
-  }
-}
+const req = createRequire(import.meta.url);
+const { assertInsideTemp } = req(path.resolve(repoRoot, 'tests/helpers/temp_path_guard.ts')) as {
+  assertInsideTemp: (label: string, target: string) => void;
+};
 
 const isPlaywrightWorker = process.env.TEST_WORKER_INDEX !== undefined;
 const inheritedRoot = isPlaywrightWorker ? process.env.KONOHA_E2E_ISOLATED_ROOT : undefined;
