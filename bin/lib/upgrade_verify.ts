@@ -207,19 +207,19 @@ async function runForcedRuntimeSync(
   if (typeof purgePackageCaches === 'function') {
     purgePackageCaches({ silent: true });
   }
-  const cleanDir = deps.cleanKonohaRuntimeDir || require('../../src/deploy_utils').cleanKonohaRuntimeDir;
-  const cleanResult = cleanDir({ silent: true, vacuumDatabase: true });
+  const cleanKonohaRuntimeDir = deps.cleanKonohaRuntimeDir || require('../../src/deploy_utils').cleanKonohaRuntimeDir;
+  const cleanResult = cleanKonohaRuntimeDir({ silent: true, vacuumDatabase: true });
   if (Array.isArray(cleanResult?.errors) && cleanResult.errors.length > 0) {
     failures.push(`Runtime cleanup failed: ${cleanResult.errors.join('; ')}`);
   }
-  const runInstallFileTools = deps.installFileTools || require('../../src/deploy_installer').installFileTools;
-  const fileToolsInstalled = runInstallFileTools(true);
+  const installFileTools = deps.installFileTools || require('../../src/deploy_installer').installFileTools;
+  const fileToolsInstalled = installFileTools(true);
   if (fileToolsInstalled === false) {
     failures.push('File-tools installation failed: file_tools_mcp.js missing after sync');
   }
   try {
-    const installCli = deps.installCliRuntime || require('./runtime').installCliRuntime;
-    installCli({ sourceRoot: globalPkgRoot, throwOnError: true });
+    const installCliRuntime = deps.installCliRuntime || require('./runtime').installCliRuntime;
+    installCliRuntime({ sourceRoot: globalPkgRoot, throwOnError: true });
   } catch (err) {
     const reason = messageOf(err);
     swallow(err, 'upgrade_verify.installCliRuntime');
@@ -228,10 +228,10 @@ async function runForcedRuntimeSync(
 
   let migrationResult: { ok: boolean; missingRequired?: unknown; reason?: string; migratedConfigs?: string[]; migrationErrors?: string[] } = { ok: false };
   try {
-    const runMig = deps.runMigration || require('../../src/migrate').runMigration;
+    const runMigration = deps.runMigration || require('../../src/migrate').runMigration;
     const result = (!options.skipEmbeddings && typeof options.logSink !== 'function')
-      ? await runMig({ requireSkill: ['genin-skill'] })
-      : await runMig({
+      ? await runMigration({ requireSkill: ['genin-skill'] })
+      : await runMigration({
           requireSkill: ['genin-skill'],
           ...(options.skipEmbeddings ? { skipEmbeddings: true } : {}),
           ...(typeof options.logSink === 'function' ? { logSink: options.logSink } : {})
@@ -250,8 +250,8 @@ async function runForcedRuntimeSync(
   }
 
   try {
-    const syncSkills = deps.syncTemplateSkillsOrThrow || require('./runtime_lifecycle').syncTemplateSkillsOrThrow;
-    syncSkills();
+    const syncTemplateSkillsOrThrow = deps.syncTemplateSkillsOrThrow || require('./runtime_lifecycle').syncTemplateSkillsOrThrow;
+    syncTemplateSkillsOrThrow();
   } catch (err) {
     const reason = messageOf(err);
     swallow(err, 'upgrade_verify.syncTemplateSkills');

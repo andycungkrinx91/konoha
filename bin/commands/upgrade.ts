@@ -14,9 +14,9 @@ const { C, log, warn, error, header, getCliVersion } = require("../lib/format");
 const { fileExists, confirmPrompt, KonohaProgressBar } = require("../lib/prompt");
 const { reconcileGlobalCommand, purgePackageCaches } = require("../lib/runtime");
 const { collectUpgradeChoices } = require("../lib/upgrade_prompts");
-const { cmdInit } = require("./init");
+const { cmdInit: defaultCmdInit } = require("./init");
 const { executePreInstallBackup, runTransactionalDatabaseMigration } = require("../lib/install_lifecycle");
-const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync, assertForcedRuntimeSync, syncMigratedClientPaths, assertClientPathMigration, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
+const { assertPathVersionMatches, resolveUpgradeTargetOverride, runForcedRuntimeSync: defaultRunForcedRuntimeSync, assertForcedRuntimeSync: defaultAssertForcedRuntimeSync, syncMigratedClientPaths: defaultSyncMigratedClientPaths, assertClientPathMigration: defaultAssertClientPathMigration, expandGlobalPackageRoots, parseSemver, semverCompare, isAlreadyCurrentRegistryRelease } = require("../lib/upgrade_verify");
 import type { PostUpgradeDeps } from '../lib/upgrade_verify.js';
 import { messageOf } from '../lib/cli_types.js';
 
@@ -455,20 +455,21 @@ async function withUpgradeStep<T>(step: string, fn: () => Promise<T> | T): Promi
 }
 
 async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globalPkgRoot: string | null, migrateClientPaths = true, deps: PostUpgradeDeps = {}): Promise<void> {
+  const { runForcedRuntimeSync = defaultRunForcedRuntimeSync, assertForcedRuntimeSync = defaultAssertForcedRuntimeSync, cmdInit = defaultCmdInit, syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   if (!injectConfigs) {
     pbar.logStep('Syncing Konoha runtime and SQLite database (no client config injection; use "konoha init --client=<name>" to append client configs)');
     // No resolvable package root means there is nothing to sync; skip the step
     // rather than run the install against an empty source.
     if (globalPkgRoot) {
-      const syncResult = await withUpgradeStep('runtime install', () => (deps.runForcedRuntimeSync ?? runForcedRuntimeSync)(globalPkgRoot, purgePackageCaches, {
+      const syncResult = await withUpgradeStep('runtime install', () => runForcedRuntimeSync(globalPkgRoot, purgePackageCaches, {
         migrateClientPaths,
         logStep: (msg: string) => pbar.logStep(msg)
       }));
-      await withUpgradeStep('runtime install verification', () => (deps.assertForcedRuntimeSync ?? assertForcedRuntimeSync)(syncResult));
+      await withUpgradeStep('runtime install verification', () => assertForcedRuntimeSync(syncResult));
     }
     return;
   }
-  await withUpgradeStep('client configuration (skill sync, command deploy)', () => (deps.cmdInit ?? cmdInit)(['--yes', '--force'], {
+  await withUpgradeStep('client configuration (skill sync, command deploy)', () => cmdInit(['--yes', '--force'], {
     onProgress: (stepNum: number, stepTitle: string, stepDetail: string) => {
       const stageNum = Math.min(6, 2 + stepNum);
       pbar.update(stageNum - 1, `${C.cyan}[Stage ${stageNum}/7]${C.reset} ${stepTitle}: ${stepDetail}`);
@@ -476,12 +477,13 @@ async function runInitOrSyncStep(pbar: UpgradeBar, injectConfigs: boolean, globa
     onStepComplete: (stepTitle: string) => pbar.logStep(stepTitle)
   }));
   if (migrateClientPaths) {
-    await withUpgradeStep('client-path migration', () => (deps.assertClientPathMigration ?? assertClientPathMigration)((deps.syncMigratedClientPaths ?? syncMigratedClientPaths)((msg: string) => pbar.logStep(msg))));
+    await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
   }
 }
 
 async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: { injectConfigs?: boolean; migrateClientPaths?: boolean; rtk?: boolean; aislop?: boolean } = {}, isWin = process.platform === 'win32', deps: PostUpgradeDeps = {}): Promise<void> {
   const { injectConfigs = false, migrateClientPaths = true, rtk = true, aislop = true } = choices;
+  const { syncMigratedClientPaths = defaultSyncMigratedClientPaths, assertClientPathMigration = defaultAssertClientPathMigration } = deps;
   const cleanTarget = String(targetTag || '').replace(/^v/, '');
   const globalPkgRoot = (deps.locateGlobalPackageRoot ?? locateGlobalPackageRoot)(process.platform === 'win32', cleanTarget);
   (deps.prepareUpgradeSourceRoot ?? prepareUpgradeSourceRoot)(globalPkgRoot);
@@ -490,7 +492,7 @@ async function runPostUpgradeInit(pbar: UpgradeBar, targetTag: string, choices: 
   try {
     await runInitOrSyncStep(pbar, injectConfigs, globalPkgRoot, migrateClientPaths, deps);
     if (!globalPkgRoot && migrateClientPaths) {
-      await withUpgradeStep('client-path migration', () => (deps.assertClientPathMigration ?? assertClientPathMigration)((deps.syncMigratedClientPaths ?? syncMigratedClientPaths)((msg: string) => pbar.logStep(msg))));
+      await withUpgradeStep('client-path migration', () => assertClientPathMigration(syncMigratedClientPaths((msg: string) => pbar.logStep(msg))));
     }
     await withUpgradeStep('rtk and aislop deploy', () => (deps.deployOptionalRtkAndRepairShims ?? deployOptionalRtkAndRepairShims)(pbar, rtk, globalPkgRoot, { aislop, injectConfigs }));
     pbar.logStep(`Web UI bundle is ready; run "konoha ui start" to serve it on port ${UI_PORT}`);
