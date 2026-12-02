@@ -8,6 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
 
 const files = [
   'scripts/windows-ci.ps1',
+  'docker/entrypoint.sh',
   '.github/workflows/cross-platform.yml',
   '.github/actions/konoha-test-shard/action.yml',
 ];
@@ -18,13 +19,21 @@ for (const rel of files) {
   assert.ok(content.includes('pnpm build:ts'), `${rel} must run pnpm build:ts`);
 }
 
-const winCi = fs.readFileSync(path.join(ROOT, 'scripts/windows-ci.ps1'), 'utf8');
-for (const cmd of [
-  'node dist/bin/cli.js init --yes --no-project',
-  'node dist/bin/cli.js migrate --skip-embeddings',
-  'node dist/bin/cli.js version',
-]) {
-  assert.ok(winCi.includes(cmd), `scripts/windows-ci.ps1 must invoke '${cmd}'`);
+for (const rel of ['scripts/windows-ci.ps1', 'docker/entrypoint.sh']) {
+  const scriptSrc = fs.readFileSync(path.join(ROOT, rel), 'utf8');
+  for (const cmd of [
+    'node dist/bin/cli.js init --yes --no-project',
+    'node dist/bin/cli.js migrate --skip-embeddings',
+    'node dist/bin/cli.js version',
+  ]) {
+    assert.ok(scriptSrc.includes(cmd), `${rel} must invoke '${cmd}'`);
+  }
 }
+
+const entrypointSrc = fs.readFileSync(path.join(ROOT, 'docker/entrypoint.sh'), 'utf8');
+assert.ok(
+  entrypointSrc.includes('ln -s /src/.git /work/.git') && entrypointSrc.includes('safe.directory /work'),
+  'docker/entrypoint.sh must symlink read-only /src/.git into /work and mark /work as a safe.directory'
+);
 
 console.log('[PASS] test_ci_script_entrypoints');

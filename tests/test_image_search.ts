@@ -96,12 +96,19 @@ async function run() {
   });
 
   await test('runImageSearch returns a success payload in deterministic-mock mode', async () => {
-    const res = JSON.parse(await imageSearch.runImageSearch('forest background 2d', 5));
-    assert.strictEqual(res.status, 'success');
-    assert.ok(res.results_count >= 1 && res.results_count <= 5);
-    for (const r of res.results) {
-      assert.ok(r.image_url.startsWith('https://'), 'image_url must be absolute');
-      assert.strictEqual(r.source, 'DuckDuckGo Images');
+    const prevOffline = process.env.KONOHA_OFFLINE_SEARCH;
+    process.env.KONOHA_OFFLINE_SEARCH = '1';
+    try {
+      const res = JSON.parse(await imageSearch.runImageSearch('forest background 2d', 5));
+      assert.strictEqual(res.status, 'success');
+      assert.ok(res.results_count >= 1 && res.results_count <= 5);
+      for (const r of res.results) {
+        assert.ok(r.image_url.startsWith('https://'), 'image_url must be absolute');
+        assert.strictEqual(r.source, 'DuckDuckGo Images');
+      }
+    } finally {
+      if (prevOffline === undefined) delete process.env.KONOHA_OFFLINE_SEARCH;
+      else process.env.KONOHA_OFFLINE_SEARCH = prevOffline;
     }
   });
 
