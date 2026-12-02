@@ -2,7 +2,7 @@
 
 import fs = require('fs');
 import workflowCommon = require('../../workflow_common');
-import contextCompaction = require('../../../context_compaction');
+import { contextCompaction } from '@konoha/kernel';
 
 export interface BudgetExceededTodoItem {
   id?: string;

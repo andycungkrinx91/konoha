@@ -90,7 +90,7 @@ const TELEMETRY_PATTERNS = [
 /** Local measurement, printed on demand and never written to the document. */
 function measureLocally() {
   const db = require('../dist/src/db');
-  const { getSavingsReport, sanitizeLegacyRecords } = require('../dist/src/db_savings');
+  const { getSavingsReport, sanitizeLegacyRecords } = require('@konoha/kernel').dbSavings;
   const { getDriftMetrics } = require('../dist/src/token_sampler');
 
   const conn = db.getConnection();

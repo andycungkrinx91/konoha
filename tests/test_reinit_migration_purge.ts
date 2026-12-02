@@ -112,7 +112,7 @@ function check() {
     // computing them here would resolve against the developer's real HOME
     // and create a consent file in the live ~/.konoha.
     const out2 = runInSandbox(home, `
-      const cp = require(${JSON.stringify(path.join(ROOT, 'dist', 'src', 'cyber_pack.js'))});
+      const cp = require('@konoha/domain').cyberPack;
       const { migrateExistingInstallation } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'commands', 'init.js'))});
       fs.mkdirSync(path.join(cp.getPackDir(), 'skills'), { recursive: true });
       fs.writeFileSync(cp.getConsentPath(), JSON.stringify({ accepted: true }));

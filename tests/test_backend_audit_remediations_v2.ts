@@ -101,7 +101,7 @@ async function run() {
     initConn.close();
 
     // NEW-C1 & M9: Webhook masking + SSRF protection
-    const wm = require('../dist/src/webhook_manager');
+    const wm = require('@konoha/kernel').webhookManager;
     const { handleWebhookRoutes } = require('../dist/src/web/controllers/services_integrations');
     const broadcasts: Array<{ ev: unknown; data: unknown }> = [];
     const broadcastEvent = (ev, data) => broadcasts.push({ ev, data });
@@ -190,7 +190,7 @@ async function run() {
     connLogConn.prepare("INSERT OR REPLACE INTO agents (name, title, purpose, skills, model) VALUES ('yamanaka', '3D', '3D', '[]', 'bridge-3d')").run();
     connLogConn.close();
 
-    const dbSavings = require('../dist/src/db_savings');
+    const dbSavings = require('@konoha/kernel').dbSavings;
     dbSavings.getSavingsReport(testDbPath);
     const verifyRoConn = db.getConnection(testDbPath, false);
     const rowAfterRo = verifyRoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'yamanaka'").get();

@@ -54,7 +54,7 @@ interface BridgeRecord {
 
 function loadBridges(): BridgeRecord[] {
   try {
-    const dbBridges = require('../../src/db_bridges');
+    const dbBridges = require('@konoha/kernel').dbBridges;
     return dbBridges.listBridges();
   } catch (err) {
     require('@konoha/kernel').swallow(err, 'cli_bridge:loadBridges');
@@ -64,7 +64,7 @@ function loadBridges(): BridgeRecord[] {
 
 function saveBridgeSqlite(action: string, data: string | Record<string, unknown>): boolean {
   try {
-    const dbBridges = require('../../src/db_bridges');
+    const dbBridges = require('@konoha/kernel').dbBridges;
     if (action === 'upsert') {
       dbBridges.upsertBridge(data);
       return true;
@@ -642,7 +642,7 @@ async function cmdBridgeStreamUsage(name: string, mode: string): Promise<void> {
   }
   let stored;
   try {
-    stored = require('../../src/db_bridges').setStreamUsage(name, streamUsage);
+    stored = require('@konoha/kernel').dbBridges.setStreamUsage(name, streamUsage);
   } catch (err) {
     error(messageOf(err) || 'Failed to update stream usage capability.');
     process.exit(1);

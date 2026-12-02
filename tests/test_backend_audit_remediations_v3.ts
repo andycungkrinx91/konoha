@@ -214,7 +214,7 @@ function testC3PreserveWorkflowReminder() {
 
 async function testH1H2M1SsrfAndSessionDecode() {
   const networkGuard = require('../dist/src/network_guard');
-  const wm = require('../dist/src/webhook_manager');
+  const wm = require('@konoha/kernel').webhookManager;
   const common = require('../dist/src/web/controllers/common');
   const aiDetector = require('../dist/src/workflow/jonin-builder/ai_detector');
 
@@ -450,7 +450,7 @@ async function testH3H5H6H7BackendModules() {
   const compatV6Loop: { name: string; port: number; provider: string; enabled: boolean; targetUrl: string; apiKey: null; disabled?: boolean } = { name: 'v6', port: 1, provider: 'openai-compatible', enabled: true, targetUrl: 'http://[::1]:8080/v1', apiKey: null };
   bridges.validateBridgeTargetUrl(compatV6Loop, 'test');
   assert.notStrictEqual(compatV6Loop.disabled, true);
-  const dbBridges = require('../dist/src/db_bridges');
+  const dbBridges = require('@konoha/kernel').dbBridges;
   dbBridges.upsertBridge({ name: 'enc_mcp_bridge', port: 19001, provider: 'openai-compatible', enabled: true, target_url: 'http://127.0.0.1:19001/v1', api_key: 'plain-api-secret' });
   const loaded = bridges.loadBridgesFromMcp('test', 19001).find((b) => b.name === 'enc_mcp_bridge');
   assert.strictEqual(loaded.apiKey, 'plain-api-secret');

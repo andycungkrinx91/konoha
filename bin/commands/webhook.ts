@@ -9,7 +9,7 @@ const { info, error, success, header } = require("../lib/format");
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
-const wm = require('../../src/webhook_manager');
+const wm = require('@konoha/kernel').webhookManager;
 
 async function cmdWebhook(args: string[] = []): Promise<void> {
   const sub = args[0] || 'list';

@@ -11,7 +11,7 @@
 const assert = require('assert');
 require('./helpers/isolate_db.ts');
 
-const bridges = require('../dist/src/db_bridges');
+const bridges = require('@konoha/kernel').dbBridges;
 const { buildOpenAiPayloadFromAnthropic } = require('../dist/src/bridge/gateway_adapters');
 const { cmdBridge } = require('../dist/bin/commands/bridge');
 

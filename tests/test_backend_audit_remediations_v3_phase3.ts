@@ -257,7 +257,7 @@ async function testBridgeAndTelegram() {
 }
 
 async function testDataMcpLangGraphAndLsp() {
-  const { getSavingsReport } = require('../dist/src/db_savings');
+  const { getSavingsReport } = require('@konoha/kernel').dbSavings;
   const chuninKnowledge = require('../dist/src/mcp/chunin_knowledge');
   const { applyChuninKnowledgeSchema } = require('../dist/src/chunin_knowledge_ddl');
   const SqliteDriver = require('../dist/src/sqlite_driver');

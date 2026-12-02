@@ -28,7 +28,7 @@ const PACK_ROW_WHERE = 'file_path LIKE ? OR file_path LIKE ?';
 const PACK_ROW_ARGS = [`%${PACK_ASSET_DIR}%`, '%cyber-pack%skills%'];
 
 const db = require('../dist/src/db');
-const cyberPack = require('../dist/src/cyber_pack');
+const cyberPack = require('@konoha/domain').cyberPack;
 const migrate = require('../dist/src/migrate');
 const skillsModule = require('../dist/src/mcp/skills');
 

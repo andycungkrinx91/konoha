@@ -17,7 +17,7 @@ const rendererMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset',
 const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4_audio_master'));
 const videoV4 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4'));
 const arenaAudio = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'arena_combat', 'audio'));
-const { KONOHA_DIR } = require(path.join(ROOT, 'dist', 'runtime_state'));
+const { KONOHA_DIR } = require('@konoha/kernel').runtimeState;
 
 function makeMono22kWav(durationSec = 0.25, freqHz = 440) {
   const sampleRate = 22050;

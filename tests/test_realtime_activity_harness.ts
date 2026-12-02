@@ -176,7 +176,7 @@ async function run() {
   const initConn = db.getConnection();
   db.setupSchema(initConn);
   initConn.close();
-  const runtimeState = require('../dist/src/runtime_state');
+  const runtimeState = require('@konoha/kernel').runtimeState;
   const profiles = require('../dist/src/client_detection_profiles');
   const clientDetection = require('../dist/src/client_detection');
   const liveActivity = require('../dist/src/live_activity_state');

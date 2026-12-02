@@ -529,7 +529,7 @@ async function checkGovernanceAndServices(context: DoctorContext): Promise<void>
  */
 async function checkVpsPreflight(context: DoctorContext): Promise<void> {
 
-  const cyberPack = require('../../src/cyber_pack');
+  const cyberPack = require('@konoha/domain').cyberPack;
 
   const major = parseInt(process.version.slice(1).split('.')[0], 10);
   context.record('VPS: Node.js', major >= 24 ? 'PASS' : 'FAIL', `${process.version} (need >= 24)`);

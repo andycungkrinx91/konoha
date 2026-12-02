@@ -66,9 +66,11 @@ const { getResolvedTaskDir, loadWorkflowStatus, saveWorkflowStatus } = _requireM
   getResolvedTaskDir: (taskDir: string | null, projectPath: string, sessionId: string) => string;
   loadWorkflowStatus: (taskDir: string) => AnyRec; saveWorkflowStatus: (taskDir: string, status: AnyRec) => void;
 }>(['./workflow_common', '../../src/mcp/workflow_common']);
-const { prepareAgentTurnEnvelope } = _requireModule<{
-  prepareAgentTurnEnvelope: (opts: AnyRec) => { instructions: string; todoSync: { todos: unknown; walkthrough_steps: unknown; client_todo_directive: unknown }; quotaCheck: unknown };
-}>(['../../src/context_compaction']);
+const { prepareAgentTurnEnvelope } = (require('@konoha/kernel') as {
+  contextCompaction: {
+    prepareAgentTurnEnvelope: (opts: AnyRec) => { instructions: string; todoSync: { todos: unknown; walkthrough_steps: unknown; client_todo_directive: unknown }; quotaCheck: unknown };
+  };
+}).contextCompaction;
 const { syncTodoAndWalkthrough, formatTodoSyncBlock, markAgentTodoInProgress } = _requireModule<{
   syncTodoAndWalkthrough: (...args: unknown[]) => unknown; formatTodoSyncBlock: (...args: unknown[]) => unknown; markAgentTodoInProgress: (...args: unknown[]) => unknown;
 }>(['./todo_walkthrough_sync', '../../src/mcp/todo_walkthrough_sync']);

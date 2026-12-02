@@ -175,7 +175,7 @@ export function loadTaskNotificationBusOptional(): TaskNotificationBusHost | nul
 }
 
 export function loadWebhookManagerOptional(): WebhookManagerHost | null {
-  return loadOptionalHostModule<WebhookManagerHost>('webhook_manager');
+  return (loadKernel() as unknown as { webhookManager?: WebhookManagerHost }).webhookManager ?? null;
 }
 
 export function loadSkillAuthorization(): SkillAuthorizationHost {
@@ -211,7 +211,7 @@ export function loadDeployUtils(): DeployUtilsHost {
 }
 
 export function loadRuntimeStateOptional(): RuntimeStateHost | null {
-  return loadOptionalHostModule<RuntimeStateHost>('runtime_state');
+  return (loadKernel() as unknown as { runtimeState?: RuntimeStateHost }).runtimeState ?? null;
 }
 
 export function loadModelRouterHost(): ModelRouterHost {

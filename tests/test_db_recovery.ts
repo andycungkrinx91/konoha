@@ -23,7 +23,7 @@ const {
   buildSafeTableDdl,
   createSchemaNeutralizedProbe,
   salvageViaNeutralizedSchema
-} = require('../dist/src/db_recovery');
+} = require('@konoha/kernel').dbRecovery;
 
 const CLI_PATH = path.join(__dirname, '..', 'dist', 'bin', 'cli.js');
 const TMP_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_db_recovery_test_'));

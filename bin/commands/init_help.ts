@@ -29,7 +29,7 @@ function cmdInitHelp() {
 }
 
 async function installCyberPackAfterInit() {
-  const cyberPack = require('../../src/cyber_pack');
+  const cyberPack = require('@konoha/domain').cyberPack;
   const db = require('../../src/db');
   header('🔴 Opting In To The Cyber Pack');
   log(`  ${C.yellow}${cyberPack.CONSENT_TEXT}${C.reset}\n`);

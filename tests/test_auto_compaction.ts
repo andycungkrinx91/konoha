@@ -210,7 +210,7 @@ async function run() {
       resetAgentInputTokens,
       resolveDynamicInputQuota,
       getLatestLangGraphCompactionState
-    } = require('../dist/src/context_compaction');
+    } = require('@konoha/kernel').contextCompaction;
     const { KonohaCheckpointSaver } = require('../dist/src/mcp/langgraph/checkpointer');
     const prevEnvQuota = process.env.KONOHA_AGENT_INPUT_TOKEN_QUOTA;
     try {
@@ -288,7 +288,7 @@ async function run() {
       assert.strictEqual(nextTurnRes.quota_compaction.triggered, false, 'Subsequent below-quota turn after reset must not re-trigger');
 
       // Security: prototype-polluting agent key must sanitize safely without mutating Object.prototype
-      const { resolveCompactionThreadRef } = require('../dist/src/context_compaction');
+      const { resolveCompactionThreadRef } = require('@konoha/kernel').contextCompaction;
       const protoRef = resolveCompactionThreadRef({ taskId: 'quota_t1', agent: '__proto__' });
       assert.strictEqual(protoRef.clean_agent, 'sannin');
       assert.strictEqual(protoRef.checkpoint_ns, 'agent:sannin');
@@ -302,7 +302,7 @@ async function run() {
       }), /Invalid/i, 'runMcpAgent must reject path-traversal task_dir');
 
       // Security: secrets must be redacted before persisting to LangGraph compaction state
-      const { captureLangGraphCompactionState } = require('../dist/src/context_compaction');
+      const { captureLangGraphCompactionState } = require('@konoha/kernel').contextCompaction;
       const secSnap = captureLangGraphCompactionState({
         taskId: 'sec_redact_t1',
         agent: 'anbu',
@@ -322,7 +322,7 @@ async function run() {
       assert.ok(dumpedSec.includes('[REDACTED]'), 'Redaction marker must be stored');
 
       // Security (L4/M5): compactAndBuildLatestCondition redacts status.compaction/checkpoint_block and expands bridge redactSecrets/redactPayloadKeys
-      const { compactAndBuildLatestCondition } = require('../dist/src/context_compaction');
+      const { compactAndBuildLatestCondition } = require('@konoha/kernel').contextCompaction;
       const { redactSecrets, redactPayloadKeys } = require('../dist/src/bridge/utils');
       assert.strictEqual(resolveDynamicInputQuota({ explicitQuota: 100 }), 100000, 'Below-floor explicit quota (100 < 1000) must be ignored and fall back to default');
       const redactedStatusObj: { task_id: string; compaction?: unknown } = { task_id: 'sec_compact_t2' };

@@ -8,7 +8,7 @@ function _argValue(args: string[], flag: string): string | null {
 
 async function cmdAkatsukiCyberPack(subArgs: string[] = []) {
   const action = subArgs[0] ? subArgs[0].toLowerCase() : 'status';
-  const cyberPack = require('../../src/cyber_pack');
+  const cyberPack = require('@konoha/domain').cyberPack;
   const db = require('../../src/db');
 
   let conn = null;

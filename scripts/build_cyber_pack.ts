@@ -16,7 +16,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const crypto = require('crypto');
-const { createTar } = require('../dist/src/cyber_pack');
+const { createTar } = require('@konoha/domain').cyberPack;
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const DEFAULT_SOURCE = path.join(

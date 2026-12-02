@@ -101,7 +101,7 @@ function main() {
     const inspect = `
       const fs = require('fs');
       const path = require('path');
-      const cp = require(${JSON.stringify(path.join(ROOT, 'src', 'cyber_pack'))});
+      const cp = require('@konoha/domain').cyberPack;
       const Database = require(${JSON.stringify(path.join(ROOT, 'src', 'sqlite_driver'))});
       const { getGlobalHarnessSkillTargets } = require(${JSON.stringify(path.join(ROOT, 'src', 'global_skill_sync'))});
       const { DEFAULT_SKILLS_DIRS } = require(${JSON.stringify(path.join(ROOT, 'bin', 'lib', 'paths'))});

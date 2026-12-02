@@ -9,7 +9,7 @@ import todoSync = require('./todo_walkthrough_sync');
 const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
 import { slicePreservingHeadMiddleTail, getConfigValue, swallow } from '@konoha/kernel';
-import contextCompaction = require('../context_compaction');
+import { contextCompaction } from '@konoha/kernel';
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
 import {
   PLAN_ARTIFACT_NAME, resolveGate1Plan, buildPlanSections, taskSummaryLine as _taskSummaryLine,

@@ -274,7 +274,7 @@ function checkAndRepairRuntimeFiles(context: DoctorContext): void {
  * rows, on-disk copies, then state `removed`. Idempotent.
  */
 function cleanCyberPack(context: DoctorContext): void {
-  const cyberPack = require('../../src/cyber_pack');
+  const cyberPack = require('@konoha/domain').cyberPack;
   const db = require('../../src/db');
   let conn = null;
   try {

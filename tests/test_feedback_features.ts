@@ -20,7 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const http = require('http');
 const auth = require('../dist/src/auth');
-const wm = require('../dist/src/webhook_manager');
+const wm = require('@konoha/kernel').webhookManager;
 const sessionManager = require('../dist/src/telegram/session_manager');
 const ompManager = require('../dist/src/omp_manager');
 

@@ -232,7 +232,7 @@ async function run() {
   const fs = require('fs');
   const path = require('path');
   const db = require('../dist/src/db');
-  const { getLatestLangGraphCompactionState } = require('../dist/src/context_compaction');
+  const { getLatestLangGraphCompactionState } = require('@konoha/kernel').contextCompaction;
   const prevBridgeDb = db.DB_PATH;
   const budgetTmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-bridge-quota-'));
   db.DB_PATH = path.join(budgetTmpDir, 'bridge_quota.db');

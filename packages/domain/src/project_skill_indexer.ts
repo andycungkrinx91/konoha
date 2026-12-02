@@ -15,8 +15,6 @@ function getDb() {
 function getRuntimeState() {
   const k = loadKernel();
   if (k.runtimeState) return k.runtimeState;
-  const direct = require('./workspace_bridge.js').loadOptionalHostModule('runtime_state');
-  if (direct) return direct;
   return {
     getWorkspaceRoot: (_dir?: string) => process.env.KONOHA_WORKSPACE || process.cwd(),
     isIdeInstallationDir: (_dir: string) => false
@@ -30,7 +28,7 @@ function sanitizeFts5Query(keyword: string): string {
 
 function getWorkspaceRoot(dir?: string): string {
   const rs = getRuntimeState();
-  return typeof rs.getWorkspaceRoot === 'function' ? rs.getWorkspaceRoot(dir) : (process.env.KONOHA_WORKSPACE || process.cwd());
+  return (typeof rs.getWorkspaceRoot === 'function' ? rs.getWorkspaceRoot(dir) : null) || process.env.KONOHA_WORKSPACE || process.cwd();
 }
 
 function isIdeInstallationDir(dir: string): boolean {

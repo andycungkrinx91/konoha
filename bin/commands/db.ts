@@ -10,7 +10,7 @@
 const fs = require('fs');
 const { DB_PATH } = require('../lib/paths');
 const { C, log, info, error, success, chidoriTransition } = require('../lib/format');
-const { checkIntegrity, restoreDatabase, validateDatabasePath } = require('../../src/db_recovery');
+const { checkIntegrity, restoreDatabase, validateDatabasePath } = require('@konoha/kernel').dbRecovery;
 
 function cmdDbHelp() {
   log(`

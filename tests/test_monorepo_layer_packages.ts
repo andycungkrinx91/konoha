@@ -586,14 +586,14 @@ function checkPhysicalExtractionReexports() {
   assert.ok(require(path.join(ROOT, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder')).REMINDER.includes('awaiting_human'));
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet')).sanitizeFormula('=SUM(A1:A2)'), 'SUM(A1:A2)');
 
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'auth_rate_limit')).RATE_LIMIT_MAX_ENTRIES, kernel.authRateLimit.RATE_LIMIT_MAX_ENTRIES);
+  assert.strictEqual(typeof kernel.authRateLimit.RATE_LIMIT_MAX_ENTRIES, 'number');
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).isLoopbackHost('127.0.0.1'), true);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).slicePreservingHeadMiddleTail('abcdef', 6), 'abcdef');
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).REPO_ROOT, ROOT);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).normalizeAislopClient('agy'), 'antigravity');
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).vectorChunker.reciprocalRankFusion([['a', 'b']])[0][0], 'a');
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'db_bridges')), kernel.dbBridges);
-  assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'webhook_manager')), kernel.webhookManager);
+  assert.strictEqual(typeof kernel.dbBridges.listBridges, 'function');
+  assert.strictEqual(typeof kernel.webhookManager.listWebhooks, 'function');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'persona_memory')), domain.personaMemory);
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js')).isCanonicalSkill('konoha'), true);

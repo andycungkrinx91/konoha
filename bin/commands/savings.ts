@@ -135,7 +135,7 @@ function printMcpSavingsSection() {
   }
   try {
     log(`\n  ${C.bold}${applyGradient('1. ⚡ Konoha MCP Savings', LEAF_THEME)}${C.reset}`);
-    const { getSavingsReport } = require('../../src/db_savings');
+    const { getSavingsReport } = require('@konoha/kernel').dbSavings;
     const stats = getSavingsReport(DB_PATH);
     const baselineBytes = stats.today.db_size_bytes ?? stats.alltime.db_size_bytes ?? null;
     // The measurement is real when present; never substitute a constant for it.

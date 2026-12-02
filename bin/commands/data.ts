@@ -627,7 +627,7 @@ async function cmdDataDelete(args: string[]) {
  */
 async function cmdDataCheck() {
   try {
-    const { checkDatabase, findLatestVerifiedBackup } = require('../../src/db_recovery');
+    const { checkDatabase, findLatestVerifiedBackup } = require('@konoha/kernel').dbRecovery;
     if (!fs.existsSync(DB_PATH)) {
       error(`Database not found: ${DB_PATH}`);
       process.exit(1);
@@ -660,7 +660,7 @@ async function cmdDataCheck() {
  */
 async function cmdDataRestore(args: string[] = []) {
   try {
-    const { restoreDatabase } = require('../../src/db_recovery');
+    const { restoreDatabase } = require('@konoha/kernel').dbRecovery;
     if (!fs.existsSync(DB_PATH)) {
       error(`Database not found: ${DB_PATH}`);
       process.exit(1);

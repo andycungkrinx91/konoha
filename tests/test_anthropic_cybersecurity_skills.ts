@@ -33,7 +33,7 @@ db.setupSchema(conn);
 
 const migrate = require('../dist/src/migrate');
 const skillsModule = require('../dist/src/mcp/skills');
-const cyberPack = require('../dist/src/cyber_pack');
+const cyberPack = require('@konoha/domain').cyberPack;
 
 function cyberRows(skillName) {
   return conn.prepare(

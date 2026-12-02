@@ -12,14 +12,8 @@ async function main() {
   console.log('Running test_core_ts_batch12.js...');
 
   const modules = [
-    'context_compaction',
-    'db_recovery',
-    'db_savings',
-    'cyber_pack',
     'mcp/langgraph/budget',
-    'db_bridges',
     'telegram/config',
-    'webhook_manager',
     'agent_contract'
   ];
   for (const modRel of modules) {
@@ -61,7 +55,7 @@ async function main() {
     assert.strictEqual(managed.split(contract.CONTRACT_START).length, 2);
 
     // Webhook manager CRUD & validation
-    const webhooks = require('../dist/src/webhook_manager');
+    const webhooks = require('@konoha/kernel').webhookManager;
     assert.throws(() => webhooks.createWebhook({ name: '', url: 'https://example.com' }), /required/i);
     assert.throws(() => webhooks.createWebhook({ name: 'bad', url: 'ftp://example.com' }), /Invalid URL/i);
     const prevAllowPrivate = process.env.KONOHA_ALLOW_PRIVATE_BRIDGE_TARGETS;
@@ -103,7 +97,7 @@ async function main() {
     assert.strictEqual(tgConfig.setTelegramEnabled(false).enabled, 0);
 
     // Bridges DB & CLI shim entrypoint
-    const dbBridges = require('../dist/src/db_bridges');
+    const dbBridges = require('@konoha/kernel').dbBridges;
     dbBridges.upsertBridge({ name: 'local-openai', port: 11435, provider: 'openai', apiKey: 'sk-test-key' }, testDbPath);
     const bridges = dbBridges.listBridges(testDbPath);
     assert.strictEqual(bridges.length, 1);
@@ -114,7 +108,7 @@ async function main() {
     assert.strictEqual(dbBridges.listBridges(testDbPath)[0].enabled, false);
     dbBridges.deleteBridge('local-openai', testDbPath);
     assert.strictEqual(dbBridges.listBridges(testDbPath).length, 0);
-    const bridgeCli = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'db_bridges.js'), '--list'], {
+    const bridgeCli = spawnSync(process.execPath, [path.join(ROOT, 'packages', 'kernel', 'dist', 'db_bridges.js'), '--list'], {
       cwd: ROOT,
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: testDbPath },
       encoding: 'utf8'
@@ -152,7 +146,7 @@ async function main() {
     assert.strictEqual(res2.resumeNode, 'anbu');
 
     // Cyber pack tar & fail-closed confirm gate
-    const cyberPack = require('../dist/src/cyber_pack');
+    const cyberPack = require('@konoha/domain').cyberPack;
     const longName = `skills/${'a'.repeat(110)}/SKILL.md`;
     const tarBuf = cyberPack.createTar([{ name: longName, data: Buffer.from('hello') }]);
     const parsedTar = cyberPack.readTar(tarBuf);
@@ -163,7 +157,7 @@ async function main() {
     await assert.rejects(() => cyberPack.install({ confirm: false }), /CYBER_PACK_CONFIRM_REQUIRED|--confirm/);
 
     // DB recovery path validation & integrity check
-    const recovery = require('../dist/src/db_recovery');
+    const recovery = require('@konoha/kernel').dbRecovery;
     assert.strictEqual(recovery.validateDatabasePath('').code, 'INVALID_PATH');
     assert.strictEqual(recovery.validateDatabasePath(`${testDbDir}/../escape.db`).code, 'PATH_TRAVERSAL_REJECTED');
     assert.strictEqual(recovery.checkIntegrity(testDbPath).ok, true);
@@ -171,11 +165,11 @@ async function main() {
     assert.strictEqual(health.ok, true);
 
     // DB savings net calculation & CLI shim
-    const savings = require('../dist/src/db_savings');
+    const savings = require('@konoha/kernel').dbSavings;
     assert.strictEqual(savings.computeNetSavings(10, 25), -15);
     const report = savings.getSavingsReport(testDbPath);
     assert.strictEqual(report.alltime.no_data, true);
-    const savingsCli = spawnSync(process.execPath, [path.join(ROOT, 'dist', 'src', 'db_savings.js'), testDbPath], {
+    const savingsCli = spawnSync(process.execPath, [path.join(ROOT, 'packages', 'kernel', 'dist', 'db_savings.js'), testDbPath], {
       cwd: ROOT,
       env: { ...process.env, HOME: tmpRoot, KONOHA_DB_PATH: testDbPath },
       encoding: 'utf8'
@@ -184,7 +178,7 @@ async function main() {
     assert.strictEqual(JSON.parse(savingsCli.stdout).alltime.no_data, true);
 
     // Context compaction
-    const compaction = require('../dist/src/context_compaction');
+    const compaction = require('@konoha/kernel').contextCompaction;
     const q = compaction.resolveDynamicInputQuota({ explicitQuota: 4000 });
     assert.strictEqual(q, 4000);
     const threadRef = compaction.resolveCompactionThreadRef({ taskId: 'b12-task', agent: 'anbu' });

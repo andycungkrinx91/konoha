@@ -17,12 +17,12 @@ process.env.KONOHA_DB_PATH = path.join(tmpHome, 'audit.db');
 require('./helpers/isolate_db.ts');
 
 const db = require('../dist/src/db');
-const dbRecovery = require('../dist/src/db_recovery');
-const dbBridges = require('../dist/src/db_bridges');
+const dbRecovery = require('@konoha/kernel').dbRecovery;
+const dbBridges = require('@konoha/kernel').dbBridges;
 const vault = require('../dist/src/crypto_vault');
 const tgConfig = require('../dist/src/telegram/config');
 const tgPoller = require('../dist/src/telegram/poller');
-const webhookManager = require('../dist/src/webhook_manager');
+const webhookManager = require('@konoha/kernel').webhookManager;
 const coreController = require('../dist/src/web/controllers/core_controller');
 const csrfHealth = require('../dist/src/web/controllers/csrf_health');
 const staticFiles = require('../dist/src/web/static_files');
