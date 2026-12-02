@@ -17,7 +17,7 @@ Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.23*
 | **Windows (WSL)** | Same as Linux | Recommended: use WSL2 |
 | **Windows (native)** | [nodejs.org](https://nodejs.org/) or [nvm-windows](https://github.com/coreybutler/nvm-windows) | Pure Node.js |
 
-Node.js < 24 cannot run Konoha: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `src/sqlite_driver.ts` requires the built-in `node:sqlite`.
+Node.js < 24 cannot run Konoha: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `packages/kernel/src/sqlite_driver.ts` requires the built-in `node:sqlite`.
 
 ### RTK (Rust Token Killer) — Token-Optimized Shell
 

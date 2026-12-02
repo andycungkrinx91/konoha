@@ -51,7 +51,7 @@ Konoha requires Node.js >= 24.0.0 (found v22.x.x).
 Install Node 24: https://nodejs.org/
 ```
 
-Exit code is `1`. `engines.node` is `>=24.0.0` and must stay that way: `src/sqlite_driver.ts` requires the built-in `node:sqlite`, which only ships in Node 24+. Do not widen it to `>=20`.
+Exit code is `1`. `engines.node` is `>=24.0.0` and must stay that way: `packages/kernel/src/sqlite_driver.ts` requires the built-in `node:sqlite`, which only ships in Node 24+. Do not widen it to `>=20`.
 
 To install or update Node.js:
 * **Linux/macOS (via nvm)**: `nvm install 24 && nvm use 24`
@@ -691,7 +691,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **Orphaned `konoha` MCP servers pile up in `ps` (`v2.2.20`)**:
   - **Symptom**: `ps aux | grep file_tools_launcher` shows several `konoha` MCP processes, each holding over a gigabyte, after switching clients or restarting an IDE.
   - **Reason**: the server's only exit was the stdio `readline` `close` event. A client that dies without closing its stdin (inherited stdio, or another process holding the pipe write end) left the server running with no client behind it; daemon mode had no exit at all, so one accumulated per `init` or gateway restart.
-  - **Fix**: resolved in `2.2.20` by `src/mcp_orphan_guard.ts`. The stdio server exits when its parent disappears (`ppid` becomes 1, polled every `mcp_orphan_parent_poll_ms` = 30 s) or after `mcp_stdio_idle_timeout_ms` = 4 h with no request line; the bridge daemon exits when a newer live daemon claims `bridge.pid` (`mcp_daemon_superseded_poll_ms` = 30 s). Windows does not reparent children, so the idle budget is the safety net there. Killing the leftovers manually is still safe: `konoha clean` prunes dead PIDs.
+  - **Fix**: resolved in `2.2.20` by `packages/kernel/src/mcp_orphan_guard.ts`. The stdio server exits when its parent disappears (`ppid` becomes 1, polled every `mcp_orphan_parent_poll_ms` = 30 s) or after `mcp_stdio_idle_timeout_ms` = 4 h with no request line; the bridge daemon exits when a newer live daemon claims `bridge.pid` (`mcp_daemon_superseded_poll_ms` = 30 s). Windows does not reparent children, so the idle budget is the safety net there. Killing the leftovers manually is still safe: `konoha clean` prunes dead PIDs.
 * **Web UI keeps serving the previous build after `npm install -g` + `konoha init` (`v2.2.20`)**:
   - **Symptom**: The runtime under `~/.konoha` is current (`konoha version` is right), but the browser still loads the old UI, and `/` references asset hashes that no longer exist on disk.
   - **Reason**: the daemon caches the SvelteKit handler in-process at startup. `init` treated an active port as "already started" and skipped the restart, so the old build stayed in memory.

@@ -14,8 +14,8 @@ Maintainer guide for the Konoha MCP Tools Orchestrator and shipped `konoha` runt
 
 ## v2.2.26 Codebase Stack
 
-- **Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `dist/`):** 100% Pure TypeScript across `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` (`0` authored legacy `.js` files; Node.js `>=24` runs `.ts` scripts/tests natively via type stripping), compiling cleanly via `pnpm build:ts` to `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`), backed by `node:sqlite` (Schema `11`, `53` raw / `37` declared tables) and `@langchain/langgraph`.
-- **Workspace Monorepo & Layering (`packages/*`, `apps/*`):** ADR-0001/ADR-0002 pnpm workspace packages (`adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, `skills`) and app composition roots (`cli`, `mcp-server`, `web`). Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/` (`src/web_server.ts` is the entry/facade, `127.0.0.1:1404`).
+- **Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `dist/`):** 100% Pure TypeScript across `src/` (`356` `.ts` files), `bin/` (`63` `.ts`), `scripts/` (`60` `.ts`), `tests/` (`507` `.ts`), `packages/` (`270` `.ts`), and `apps/` (`60` `.ts` + `129` `.svelte`) (`0` tracked `.js`/`.cjs`/`.mjs` files; Node.js `>=24` runs `.ts` scripts/tests natively via type stripping), compiling via `pnpm build:ts` to `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`), backed by `node:sqlite` (`PRAGMA user_version = 11`, `53` raw / `37` declared tables) and `@langchain/langgraph`.
+- **Workspace Monorepo & Layering (`packages/*`, `apps/*`):** ADR-0001/ADR-0002 pnpm workspace packages (`adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, plus `skills`) and app composition roots (`cli`, `mcp-server`, `web`) — `9` workspace packages / `19` workspace edges and `27` cross-domain edges (`pnpm check:layers --enforce`, `0` violations). Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/` (`src/web_server.ts` is the entry/facade, `127.0.0.1:1404`).
 - **Web Console (`apps/web/`):** Svelte 5 (`^5.59.1`) + SvelteKit 3 (`@sveltejs/adapter-node`) + Tailwind CSS v4 + Vite 8 + Three.js (`0.187.0`), verified via `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E.
 - **Verification Pipeline:** `pnpm typecheck && pnpm build:ts && pnpm check:layers && node scripts/lint.ts && pnpm --dir apps/web run check && rtk npx aislop scan --changes`.
 
@@ -34,7 +34,7 @@ The shipped runtime skill lives in `src/templates/skills/konoha/` alongside `con
 
 | Need | Reference |
 |---|---|
-| 35 cardinal invariants + guard files | [invariants](references/invariants.md) |
+| 36 cardinal invariants + guard files | [invariants](references/invariants.md) |
 | Past shipped traps (v2.2.17 → 2.2.26) | [history](references/history.md) |
 | LangGraph StateGraph / worktrees / HITL | [workflow](references/workflow.md) |
 | Architecture map (TS, contracts, Svelte) | [architecture](references/architecture.md) |

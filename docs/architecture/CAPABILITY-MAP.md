@@ -8,7 +8,7 @@
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.26 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters}` + `apps/{cli,mcp-server,web}`, `241` canonical workspace modules exposed behind root `src/` and `bin/` compatibility shims).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.26 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `270` `.ts` files in `packages/` and `60` `.ts` + `129` `.svelte` files in `apps/`, alongside `356` `.ts` modules/shims in `src/` and `63` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -44,13 +44,13 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.1 Skill Discovery & Neural Retrieval
 
 * **Purpose:** Resolve, search, rank, and load relevant skills and reference SOPs for agent execution.
-* **Canonical Implementation:** `src/mcp/skills.ts`, `src/mcp/skills_common.ts`, `src/mcp/skills_search.ts`, `src/vector_search.ts`, `src/db.ts`.
+* **Canonical Implementation:** `src/mcp/skills.ts`, `src/mcp/skills_common.ts`, `src/mcp/skills_search.ts`, `packages/kernel/src/vector_search.ts`, `packages/kernel/src/db.ts`.
 * **Entry Points:**
   - MCP Tools: `find_skill(keyword, limit?)`, `list_skills(limit?)`, `get_skill(name)`, `optimize_report(query)`.
   - CLI: `konoha migrate`, `konoha embed`, `konoha skill list`.
 * **Consumers:** Sannin router, all 9 specialist subagents, external MCP clients.
 * **Storage:** Two sources, merged on every lookup. (1) The project's own tree — `.agents/skills` plus sixteen sibling locations from `PROJECT_SKILL_SUBDIRS`, resolved by `getProjectSkillRoots()`; (2) SQLite FTS5 (`skills` table in `~/.konoha/konoha.db`) with ONNX embeddings cached natively by `@huggingface/transformers` (`HF_HOME` / Hugging Face `FileCache`, honoring `HF_HUB_CACHE` / `HUGGINGFACE_HUB_CACHE`). The database is an accelerator, not a prerequisite: an unmigrated project skill still resolves through `find_skill`, `get_skill`, and `list_skills`, and `migrate_skills` adds ranked search and reranking rather than access.
-* **Configuration:** `~/.konoha/mcp_config.json`, embedding model config in `src/vector_search.ts`.
+* **Configuration:** `~/.konoha/mcp_config.json`, embedding model config in `packages/kernel/src/vector_search.ts`.
 * **Tests:** `tests/test_skill_resolution.ts`, `tests/test_project_skills_dual_source.ts`, `tests/test_skill_uri_resolution.ts`, `tests/test_no_filesystem_mirrors.ts`, `tests/test_vector_search.ts`, `tests/test_fts5_sanitization.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/ADDING-SKILLS.md`.
 * **Dependencies:** `node:sqlite`, `@huggingface/transformers`, `tar`.
@@ -113,7 +113,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.5 Project Memory & Persistent Context
 
 * **Purpose:** Persist verified architectural learnings, tech stack facts, and episodic memory across agent turns and sessions.
-* **Canonical Implementation:** `src/persona_memory.ts`, `src/persona_memory_projects.ts`, `src/mcp/memory_project_context.ts`, `src/memory_brain.ts`, `src/db.ts`.
+* **Canonical Implementation:** `packages/domain/src/persona_memory.ts`, `packages/domain/src/persona_memory_projects.ts`, `src/mcp/memory_project_context.ts`, `packages/domain/src/memory_brain.ts`, `packages/kernel/src/db.ts`.
 * **Entry Points:**
   - MCP Tools: `get_project_context`, `save_project_context`, `query_project_memory`.
   - Web API: `GET /api/v1/context`, `POST /api/v1/context`.
@@ -129,17 +129,17 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 ---
 
-### 2.6 Provenance-Aware Native Knowledge Brain & Persona Memory (Schema v8)
+### 2.6 Provenance-Aware Native Knowledge Brain & Persona Memory (Schema v11)
 
 * **Purpose:** Store, query, correct, supersede, withdraw, audit, and link durable knowledge across `persona`, `project`, `episodic`, `session`, and `knowledge` domains.
-* **Canonical Implementation:** `src/memory_brain.ts`, `src/memory_brain_ddl.ts`, `src/memory_brain_lifecycle.ts`, `src/memory_brain_graph.ts`, `src/memory_brain_maintenance.ts`, `src/memory_provider_adapter.ts`, `src/persona_memory.ts`, `src/persona_memory_items.ts`, `src/db.ts`.
+* **Canonical Implementation:** `packages/domain/src/memory_brain.ts`, `packages/kernel/src/memory_brain_ddl.ts`, `packages/domain/src/memory_brain_lifecycle.ts`, `packages/domain/src/memory_brain_graph.ts`, `packages/domain/src/memory_brain_maintenance.ts`, `packages/domain/src/memory_provider_adapter.ts`, `packages/domain/src/persona_memory.ts`, `packages/domain/src/persona_memory_items.ts`, `packages/kernel/src/db.ts`.
 * **Entry Points:**
   - MCP Tools: `save_persona_memory`, `query_persona_memory`, `list_persona_memories`, `delete_persona_memory`, plus `report_from_agent`.
   - CLI: `konoha data {memory|add|search|delete|correct|withdraw|history|graph|maintain|revert|export}`.
   - Web API: Existing `/api/v1/persona` routes (extended for provenance/correction compatibility; zero new REST endpoints).
 * **Consumers:** Subagents, Chunin knowledge capture, Web UI, CLI operators.
 * **Storage:** SQLite `persona_memories`, `persona_memories_fts`, `memory_audit_events`, and `memory_relations` tables (`CURRENT_SCHEMA_VERSION = 11`).
-* **Configuration:** Lexical FTS5/LIKE retrieval today (`src/memory_brain.ts` omits `embedding` on `INSERT INTO persona_memories` and `src/vector_backfill.ts` only backfills `skill_chunks`, so `_fuseVectorScores` selects zero rows and `recallAsync` reports `semantic_applied: false`); `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'` and unavailable cache reports `semantic_status: 'degraded'`; optional external sync via `GBrainMemoryAdapter`.
+* **Configuration:** Lexical FTS5/LIKE retrieval today (`packages/domain/src/memory_brain.ts` omits `embedding` on `INSERT INTO persona_memories` and `packages/kernel/src/vector_backfill.ts` only backfills `skill_chunks`, so `_fuseVectorScores` selects zero rows and `recallAsync` reports `semantic_applied: false`); `KONOHA_SEMANTIC_SEARCH=0` reports `semantic_status: 'disabled'` and unavailable cache reports `semantic_status: 'degraded'`; optional external sync via `GBrainMemoryAdapter`.
 * **Tests:** `tests/test_persona_memory.ts`, `tests/test_memory_brain_migration_and_api.ts`, `tests/test_memory_brain_lifecycle_and_graph.ts`, `tests/test_memory_brain_retrieval_and_maintenance.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/DATABASE-ERD.md`, `docs/QA-TEST-CHECKLIST.md`.
 * **Dependencies:** `node:sqlite`.
@@ -188,7 +188,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.9 Zero-API-Key Web Search
 
 * **Purpose:** Query search engines via local or public SearXNG instances without tracking or API keys.
-* **Canonical Implementation:** `src/mcp/web_search.ts`, `src/search_policy.ts`.
+* **Canonical Implementation:** `src/mcp/web_search.ts`, `packages/primitives/src/search_policy.ts`.
 * **Entry Points:**
   - MCP Tool: `web_search(query, category?)`.
   - CLI: `konoha search <query>`.
@@ -206,12 +206,12 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.10 Token Savings Telemetry
 
 * **Purpose:** Quantify token reduction and cost savings from bounded tool operations and native code search.
-* **Canonical Implementation:** `src/db_savings.ts`, `src/tools_savings_logger.ts`.
+* **Canonical Implementation:** `packages/kernel/src/db_savings.ts`, `src/tools_savings_logger.ts`.
 * **Entry Points:**
   - CLI: `konoha savings`.
   - Web API: `GET /api/v1/savings`.
 * **Consumers:** CLI TUI, SvelteKit Web UI.
-* **Storage:** SQLite `tool_calls` telemetry (`bytes_saved`, `returned_bytes`, `total_library_bytes`) aggregated by `src/db_savings.ts`.
+* **Storage:** SQLite `tool_calls` telemetry (`bytes_saved`, `returned_bytes`, `total_library_bytes`) aggregated by `packages/kernel/src/db_savings.ts`.
 * **Configuration:** The baseline is the live sum of `skills.byte_size` for the indexed library; when nothing is indexed the report says so and the percentage is `null`. There is no constant fallback.
 * **Tests:** `tests/test_token_hygiene_and_platform.ts`.
 * **Documentation:** `docs/BENCHMARK.md`.
@@ -306,7 +306,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.15 Remote Automation & Telegram Gateway (`src/telegram/`)
 
 * **Purpose:** Bi-directional Telegram remote control, zero-emoji structured task completion notifications, whitelisted command execution (`/run`, `/status`, `/savings`, `/kage`), and OMP session switching.
-* **Canonical Implementation:** `src/telegram/poller.ts`, `src/telegram/notifier.ts`, `src/telegram/session_manager.ts`, `src/webhook_manager.ts`.
+* **Canonical Implementation:** `src/telegram/poller.ts`, `src/telegram/notifier.ts`, `src/telegram/session_manager.ts`, `packages/kernel/src/webhook_manager.ts`.
 * **Entry Points:**
   - CLI: `konoha telegram {status|setup|start|stop|test}`.
   - Background Daemon: Long poller loop with offset persistence in `~/.konoha/telegram_offset`.
@@ -322,10 +322,10 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.16 Unified Prompt Queue & Autonomous Worker (`src/queue/`)
 
 * **Purpose:** Atomic SQLite prompt inbox queue, background worker execution, session mirroring, and timing-safe Argon2id authentication.
-* **Canonical Implementation:** `src/queue/inbox.ts`, `src/queue/worker.ts`, `src/auth.ts`.
+* **Canonical Implementation:** `src/queue/inbox.ts`, `src/queue/worker.ts`, `packages/kernel/src/auth.ts`.
 * **Entry Points:**
   - CLI: `konoha queue {status|list|run|clear}`.
-  - Web UI: Remote Access tab (`apps/web/src/components/RemoteAccess.svelte`).
+  - Web UI: Remote Access tab (`apps/web/src/lib/features/remote/RemoteAccess.svelte`).
 * **Consumers:** Web console, mobile browsers, automated queue dispatchers.
 * **Storage:** SQLite `prompt_queue` table, atomic filesystem mirror `~/.konoha/inbox/<session>.json`.
 * **Tests:** `tests/test_prompt_queue.ts`, `tests/test_auth.ts`, `tests/test_web_auth_token_isolation.ts`.
@@ -390,7 +390,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Text-to-3D and Image-to-3D asset synthesis — procedural Three.js/Manifold geometry with PBR materials, optionally refined inside a live Blender session, exported as glTF binary.
 * **Release Status (`v2.2.*`):** Backend APIs and Graph modules ship in-tree, while Web UI navigation is gated hidden (`SHOW_3D_STUDIO_MENU = false`) and automated Yamanaka test suites (`tests/test_yamanaka_*.ts`, `tests/e2e/yamanaka_3d_studio.spec.ts`) skip automatically across `2.2.*` releases (`docs/QA-TEST-CHECKLIST.md` Section 41).
-* **Canonical Implementation:** `src/workflow/yamanaka/{graph,workflows}.ts`, `src/mcp/three_asset/{spec_schema,style_profile,compute_selector,blender_installer,blender_refiner,storage_manager,db_3d_schema}.ts`, `src/web/controllers/model_3d_controller.ts`, `src/doctor_3d.ts`, `src/gpu_telemetry.ts`.
+* **Canonical Implementation:** `src/workflow/yamanaka/{graph,workflows}.ts`, `src/mcp/three_asset/{spec_schema,style_profile,compute_selector,blender_installer,blender_refiner,storage_manager,db_3d_schema}.ts`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
   - MCP Tool: `yamanaka` (`source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
   - Web UI: `/3d/maker` & `/3d/setup` (routes intact; sidebar menu hidden via `SHOW_3D_STUDIO_MENU = false` during `2.2.*`).
@@ -398,7 +398,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Consumers:** Web UI, CLI TUI, `yamanaka` MCP delegates.
 * **Storage:** `assets`, `asset_files`, `validation_results`, `generation_jobs`, `llm_requests_3d`, and `schema_migrations` tables; delivered glTF binaries land in `~/.konoha/3d-output/` (overridable via `KONOHA_3D_OUTPUT_DIR`).
 * **Pipeline:** prompt/image intake (Text-to-3D, Image-to-3D) → manifold watertight geometry synthesis (Three.js + Manifold-3D) → PBR shading → live Blender LTS refinement (`dcc-mcp-blender`) → 11-row `scoreSpec` evaluation gate → GLB export; `compute_selector` reports the effective compute mode (GPU when Blender is available, otherwise CPU).
-* **GPU Telemetry:** `src/gpu_telemetry.ts` samples the host GPU with a 10 s TTL and 2500 ms timeout, and is surfaced as `system.gpu` on `GET /api/v1/system`; a host without a readable GPU reports `available: false` rather than a placeholder value.
+* **GPU Telemetry:** `packages/kernel/src/gpu_telemetry.ts` samples the host GPU with a 10 s TTL and 2500 ms timeout, and is surfaced as `system.gpu` on `GET /api/v1/system`; a host without a readable GPU reports `available: false` rather than a placeholder value.
 * **Diagnostics:** `src/doctor_3d.ts` probes the Blender LTS install, `dcc-mcp-blender` host support, Three.js, and Manifold-3D, and is rendered on both `/doctor` surfaces.
 * **Tests:** `tests/test_three_asset_engine.ts`, `tests/test_three_asset_single_image.ts`, `tests/test_three_asset_production_pbr.ts`, `tests/test_three_asset_style_profile.ts`, `tests/test_three_asset_storage_manager.ts`, `tests/test_doctor_client_coverage.ts` (note: `tests/test_yamanaka_*.ts` skip under `/^2\.2\./`).
 * **Documentation:** `docs/SETUP-WEB-UI.md`, `docs/ARCHITECTURE.md`, `src/templates/skills/yamanaka-skill/SKILL.md`.
@@ -422,7 +422,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 Do not mark a platform verified from static tests; update this table only after a real run on that OS.
 
-**Formerly-listed failures, now closed:** an earlier revision of this page listed three suites as pre-existing failures. All three pass in the current tree — `tests/test_canonical_skills_and_embedded_refs.ts` (asserts the 17 names in `src/canonical_skills.ts`), `tests/test_fresh_install_cross_platform_sync.ts` (resolves `.agents/skills` after `HOME` is cleared), and `tests/test_runtime_mirror_parity.ts` (skips under an isolated `HOME` and re-converges after `konoha doctor`/`init`). The sandbox suite run records all three as PASS.
+**Formerly-listed failures, now closed:** an earlier revision of this page listed three suites as pre-existing failures. All three pass in the current tree — `tests/test_canonical_skills_and_embedded_refs.ts` (asserts the 17 names in `packages/domain/src/canonical_skills.ts`), `tests/test_fresh_install_cross_platform_sync.ts` (resolves `.agents/skills` after `HOME` is cleared), and `tests/test_runtime_mirror_parity.ts` (skips under an isolated `HOME` and re-converges after `konoha doctor`/`init`). The sandbox suite run records all three as PASS.
 
 ---
 

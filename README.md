@@ -61,7 +61,7 @@ Konoha is a local MCP server that replaces that guessing with bounded tools. Ins
 
 That design brings two direct consequences. The client spends its context on the task instead of on discovery, and every claim it makes about your code has a file behind it.
 
-Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [§4.1](#41-token-savings-what-the-6090-range-actually-covers).
+Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/architecture/TOKEN-BASELINE.md](docs/architecture/TOKEN-BASELINE.md); the honest summary is in [Section 4.1](#41-token-savings-what-the-6090-range-actually-covers).
 
 ---
 
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** `npm` publishes `2.2.25` today; [CHANGELOG.md](CHANGELOG.md) is the release record.
+> **Which version installs?** `npm` publishes `2.2.25` today while this branch (`feat/v2.2.26`) prepares `2.2.26` in [package.json](package.json); [CHANGELOG.md](CHANGELOG.md) is the release record.
 
 | Mode | Command | Notes |
 |:---|:---|:---|
@@ -112,8 +112,8 @@ node bin/cli.ts init --client=all
 
 Three failures cover most first installs:
 
-- **`konoha` not found** — nvm/volta shim not on the PATH your client spawns from. See [TROUBLESHOOTING §`konoha` Command Not Found](docs/TROUBLESHOOTING.md#-konoha-command-not-found-nvm-path-issue).
-- **MCP server not detected in your client** — check the config path for your client in [§7](#7-configuration), then run `konoha doctor`.
+- **`konoha` not found** — nvm/volta shim not on the PATH your client spawns from. See [TROUBLESHOOTING: `konoha` Command Not Found](docs/TROUBLESHOOTING.md#-konoha-command-not-found-nvm-path-issue).
+- **MCP server not detected in your client** — check the config path for your client in [Section 7](#7-configuration), then run `konoha doctor`.
 - **Node too old** — `konoha` prints the version it needs and exits 1. Install Node 24 and re-run.
 
 Full per-OS detail: [docs/SETUP-CLI.md](docs/SETUP-CLI.md), [docs/VPS-INSTALL.md](docs/VPS-INSTALL.md) for headless servers (`konoha doctor --vps` first), [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) for everything else.
@@ -184,7 +184,7 @@ Every row names the subsystem so you can verify it in source.
 | Research | Chunin web intel, zero API key | `chunin-skill` | SearXNG + Wikipedia fallback, `rtk`-compressed |
 | Frontend | Jonin dynamic UI builder, 4 frameworks | `src/templates/skills/jonin-skill/` | Next.js 16, SvelteKit 2, Nuxt 3, Angular 19+; `Build by konoha` signature; zero emojis |
 | Backend and QA | Anbu APIs, DevOps, Playwright E2E | `anbu-skill`, `qa_codify`, `qa_e2e_run` | E2E output capped under 2,000 characters; artifacts kept outside the workspace |
-| Headed QA | Local Playwright and local Chromium, visible window | `src/workflow/qa-automation/`, `live_browser_monitor.js` | No container and no second browser; `CI=1` stays headless |
+| Headed QA | Local Playwright and local Chromium, visible window | `src/workflow/qa-automation/`, `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` | No container and no second browser; `CI=1` stays headless |
 | Docs | Tokubetsu-jonin office deliverables | `src/workflow/tokubetsu-scribe/` | DOCX, PDF, XLSX, PPTX, animated WebP |
 | Security | Akatsuki Blue-Team gate; opt-in isolated Red-Team lab | `akatsuki-skill`, `src/workflow/akatsuki/` | `akatsuki-lab` isolation; 817-skill MITRE pack is explicit opt-in only |
 | 3D | Yamanaka generative 3D and Blender refinement | `yamanaka-skill` | Manifold and PBR validation |
@@ -199,7 +199,7 @@ Every row names the subsystem so you can verify it in source.
 | Dependency posture | No `lodash`, no dynamic execution, exact pins | `tests/test_dependency_posture.ts`, `tests/test_no_dynamic_execution.ts` | Fails the build if `lodash` returns, if a bundled dep loses its exact pin, or if `eval`/`new Function` reappears |
 | Remediation | Bounded auto-fix loop | `src/workflow/kage-reviewer/sdlc_manager.ts` | Circuit breaker, max 7 cycles |
 | Remote | Telegram dual-mode bot + prompt queue | `src/telegram/`, `src/queue/` | Numeric `chat_id` whitelist; atomic SQLite state machine |
-| Secrets | Argon2id auth, AES-256-GCM vault, scrypt key derivation | `src/auth.ts`, `src/crypto_vault.ts` | Automatic masking in logs and TUI; zero plaintext secrets |
+| Secrets | Argon2id auth, AES-256-GCM vault, scrypt key derivation | `packages/kernel/src/auth.ts`, `packages/kernel/src/crypto_vault.ts` | Automatic masking in logs and TUI; zero plaintext secrets |
 
 ### 4.1 Token savings: what the 60–90% range actually covers
 
@@ -350,7 +350,7 @@ File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch 
 
 ## 6. Tools and agents
 
-Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters}` + `apps/{cli,mcp-server,web}`, `241` canonical workspace modules behind root `src/` and `bin/` shims): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
+Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `270` `.ts` files in `packages/` and `60` `.ts` + `129` `.svelte` files in `apps/`, alongside `356` `.ts` modules/shims in `src/` and `63` in `bin/`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
 
 - Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (18 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (18 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
 - Rendered canvases: 13 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
@@ -448,7 +448,7 @@ Blocked at the tool-call level on capable clients (Claude, Command Code, Antigra
 | Upgrade | `konoha upgrade` |
 | Reclaim disk | `konoha clean` |
 
-Full reference with every flag: [docs/MANUAL.md §5](docs/MANUAL.md) · [docs/architecture/CANONICAL-CLI.md](docs/architecture/CANONICAL-CLI.md).
+Full reference with every flag: [docs/MANUAL.md (Section 5)](docs/MANUAL.md) · [docs/architecture/CANONICAL-CLI.md](docs/architecture/CANONICAL-CLI.md).
 
 Breaking changes since v2.1.17: direct specialist tools replace `delegate_to_<agent>` wrappers; 27 legacy CLI aliases removed (canonical `konoha task|data|skill|agent|status` enforced); `konoha data prune` deletes immediately with no auto-backup. Full list in [CHANGELOG.md](CHANGELOG.md).
 
@@ -483,7 +483,7 @@ Run the narrowest check that exercises your change, then the three local cross-p
 2. **Windows** — `docker/windows-vm/oem/run-ci.cmd [-Shard I/N]` / `retest.cmd` inside `dockur/windows`.
 3. **macOS** — `KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox [-- --shard=I/N]` via [Apple's `container`](https://github.com/apple/container), plus `macos-latest` or the native replay in [docs/CI.md](docs/CI.md).
 
-Per-change checks are `rtk node tests/<suite>.js` for one suite and `pnpm test` for the whole set; the harness and its sharding rules are documented in [docs/CI.md](docs/CI.md).
+Per-change checks are `rtk node tests/<suite>.ts` for one suite and `pnpm test` for the whole set; the harness and its sharding rules are documented in [docs/CI.md](docs/CI.md).
 
 ---
 

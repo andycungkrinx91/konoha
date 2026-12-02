@@ -48,7 +48,7 @@ The `aislop_scan`, `aislop_why`, `aislop_fix`, and `aislop_baseline` tools are *
 
 - **`GUARDRAIL_REMEDIATION`** maps each denial code to what the operator should do instead, so a denial never arrives as a bare "denied".
 - **`--hitl`** opens a menu on the *controlling terminal* (`/dev/tty`; `CONIN$`/`CONOUT$` on Windows) when stdin is a pipe, and records a code+tool-scoped risk acceptance with a TTL capped at one hour. Hooks never prompt — they stay fail-closed, and `KONOHA_GUARD_NO_TTY=1` can only force a block, never grant one.
-- **The exception store is an attack surface.** `.konoha/guardrail-exceptions.json` and `.konoha/guardrail-audit.jsonl` are writable only through `src/guardrail_exceptions.ts`; any tool path that could write them is itself denied with a `NON_ACCEPTABLE_CODES` entry, which the menu refuses to accept.
+- **The exception store is an attack surface.** `.konoha/guardrail-exceptions.json` and `.konoha/guardrail-audit.jsonl` are writable only through `packages/kernel/src/guardrail_exceptions.ts`; any tool path that could write them is itself denied with a `NON_ACCEPTABLE_CODES` entry, which the menu refuses to accept.
 - **Every client binds through one spelling.** `src/mcp/hitl_picker.ts` keys `claudecode` and `antigravity` (normalizing `agy`), renders OMP-style previews via `src/mcp/gate_payload.ts`, serves the web picker from the MCP process itself (port `ui_port + 1`), and never preselects an option.
 
 Guards: `tests/test_project_konoha_mcp_guardrail.ts` tests 9-15, including a pty leg driven by `tests/helpers/pty_driver.py` that proves the CLI exits on its own.
@@ -69,23 +69,23 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 1. **100% Pure TypeScript Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `packages/`, `apps/`, `dist/`):**
    - All authored source under `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` is pure TypeScript (`.ts`, plus `.svelte` in `apps/web/`), with zero authored legacy `.js` files; Node.js `>=24` executes scripts and tests natively via type stripping, and `pnpm build:ts` emits runtime JS into `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
-   - `bin/lib/paths.ts#requireSrcModule` and `src/config_access.ts` resolve modules cleanly across `bin/`, `dist/bin/`, `src/`, `dist/src/`, and flat `~/.konoha/` mirrors.
+   - `bin/lib/paths.ts#requireSrcModule` and `packages/kernel/src/config_access.ts` resolve modules cleanly across `bin/`, `dist/bin/`, `src/`, `dist/src/`, and flat `~/.konoha/` mirrors.
 2. **Workspace Packages & ADR-0001/ADR-0002 Layering:**
-   - Workspace packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, and `skills`; app composition roots under `apps/` are `cli`, `mcp-server`, and `web`.
+   - Workspace packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives` (6 code libraries), and `skills`; app composition roots under `apps/` are `cli`, `mcp-server`, and `web`.
    - `packages/contracts/` (`@konoha/contracts`) defines pure TypeScript port interfaces (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) with zero runtime imports (`tests/test_contracts_ports.ts`).
-   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `27` cross-domain edges, `19` workspace edges, `0` violating).
+   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `27` cross-domain edges, `9` workspace packages / `19` workspace edges, `0` violating).
    - **Active Backend HTTP Architecture:** Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/`, with `src/web_server.ts` as the application entry/facade and controllers under `packages/adapters/src/http/web/controllers/`, bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`).
 3. **Svelte 5 / SvelteKit 3 Frontend (`apps/web/`):**
    - Powered by **Svelte 5** (`^5.59.1`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.0`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`0.187.0`).
    - Verified with `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E (`pnpm test:e2e`, excluding `yamanaka_3d_studio.spec.ts`).
-   - `/api/v1/system/metrics` uses non-blocking `getGpuTelemetryAsync` (`src/gpu_telemetry.ts` + pre-warmed in `src/web_server.ts`) so `nvidia-smi` never blocks the Node event loop.
+   - `/api/v1/system/metrics` uses non-blocking `getGpuTelemetryAsync` (`packages/kernel/src/gpu_telemetry.ts` + pre-warmed in `packages/adapters/src/http/web_server.ts` via `src/web_server.ts` facade) so `nvidia-smi` never blocks the Node event loop.
 
 ---
 
 ## 📡 Transports & Runtime Layout Rules (`~/.konoha/`)
 
-- **stdio**: Primary low-latency JSON-RPC transport (`src/file_tools_launcher.ts`, `src/file_tools_mcp.ts`) serializing only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) via `src/mcp/request_scheduler.ts`, with orphan exit via `src/mcp_orphan_guard.ts`.
-- **HTTP / SSE (`127.0.0.1:1404`)**: Active HTTP/SSE/HITL implementation in `packages/adapters/src/http/` (`src/web_server.ts` facade), CSRF/Argon2id session security (`src/auth.ts`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
+- **stdio**: Primary low-latency JSON-RPC transport (`src/file_tools_launcher.ts`, `src/file_tools_mcp.ts`) serializing only `WORKFLOW_GRAPH_TOOLS` (`['sannin']`) via `src/mcp/request_scheduler.ts`, with orphan exit via `packages/kernel/src/mcp_orphan_guard.ts`.
+- **HTTP / SSE (`127.0.0.1:1404`)**: Active HTTP/SSE/HITL implementation in `packages/adapters/src/http/` (`src/web_server.ts` facade), CSRF/Argon2id session security (`packages/kernel/src/auth.ts`), SSE `/api/v1/events`, and SvelteKit adapter-node build (`apps/web/build/`).
 - **HITL Web Picker (`127.0.0.1:1405`)**: Capability-signed Gate 1/2 HTML picker (`src/mcp/hitl_picker_server.ts`) hosted by the MCP process on `ui_port + 1` so it never squats `1404`.
 - **Database (`~/.konoha/konoha.db`)**: Built-in `node:sqlite` (`packages/kernel/src/sqlite_driver.ts`, `packages/kernel/src/db.ts`) with WAL mode, `PRAGMA user_version = 11` (`packages/kernel/src/db_schema.ts`, **53 raw / 37 declared tables**), and separate `~/.konoha/akatsuki-lab/lab.db` (`packages/domain/src/workflow/akatsuki/lab_db.ts`). Root `src/` paths are compatibility re-exports where retained.
 - **Runtime Mirror (`~/.konoha/`)**: `src/` is mirrored with nested directories (`mcp/`, `workflow/`, `web/`, `bridge/`, `code_intel/`). `bin/commands/doctor_runtime.ts` purges flattened invalid directories, and `bin/lib/upgrade_verify.ts` (`pruneStaleDistArtifacts`, `pruneRemovedMirrorFiles`) strips stale `dist/package.json`, `dist/mcp_tool_manifest.json`, and deleted mirror files.

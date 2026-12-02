@@ -1,6 +1,6 @@
 # Red Skill Inventory
 
-Single registry: `src/skill_authorization.ts`. Every gate in Konoha consults it; no second list exists.
+Single registry: `packages/domain/src/skill_authorization.ts`. Every gate in Konoha consults it; no second list exists.
 `classifySkill(name, tags)` returns `{ red, mode, requires_lab, reason }`.
 
 ## Classification rules (evaluated in order)

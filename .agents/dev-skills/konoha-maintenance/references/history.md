@@ -4,12 +4,12 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 
 | Trap | Do not | Guard |
 |---|---|---|
-| Schema/version conflation | Derive `user_version` from the app version | `src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.26` |
+| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.26` |
 | Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate_embed_functions.ts` |
 | Silent budget truncation | Cap the embedding pass below the caller's timeout | `migrate_time_budget_seconds` 900 / `install_build_migrate_timeout_ms` 900000 |
-| `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`src/vector_search.ts`). Recovery is `konoha migrate` |
+| `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
 | Shorter cyber-pack dir list | Hardcode client skill dirs | deduped union of `DEFAULT_SKILLS_DIRS` + `getGlobalHarnessSkillTargets()` |
-| Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `src/config_access.ts` |
+| Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `packages/kernel/src/config_access.ts` |
 | Transitive `image-size` | Trust the lockfile | `overrides.image-size >= 2.0.3`, `bundleDependencies`, `pnpm pack` |
 | Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` + `xlsx-populate` are both in `bundleDependencies`; `tests/test_global_install.ts` asserts the patched copy ships |
 | Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.ts` |
@@ -31,7 +31,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Procedure in per-turn addendum | Put scaffolding commands in `buildOmpWorkflowAddendum` | `tests/test_lightweight_contracts.ts` (`≤ 4200 B`) |
 | Writing to `~/.omp/AGENTS.md` | Treat it as OMP's user context file | native path is `~/.omp/agent/AGENTS.md` |
 | Quoting cache-hit rate from `tool_calls` | Read NULL token columns as recorded cache hits | measure payload bytes via `src/tools_savings_logger.ts` |
-| Narrowing agent-file ownership to frontmatter | Detect Konoha-owned agents by `generated_by: konoha` alone | `src/agent_file_safety.ts`, `tests/test_deploy_safety.ts` |
+| Narrowing agent-file ownership to frontmatter | Detect Konoha-owned agents by `generated_by: konoha` alone | `packages/domain/src/agent_file_safety.ts`, `tests/test_deploy_safety.ts` |
 | Auto-detecting project from `cwd` under temp `HOME` | Let `ensureOmpSetup` write `cwd/.omp/mcp.json` | compare against `os.userInfo().homedir`, never `process.env.HOME` (`src/omp_manager.ts`) |
 | Prompting from inside a hook | Make `PreToolUse` wait for `/dev/tty` | hooks stay fail-closed; interactive `--hitl` runs in `scripts/konoha_project_mcp_guard.ts` |
 | Unmirrored Socket overrides | Rely on `pnpm-workspace.yaml#overrides` alone | mirror pins in `package.json#overrides` and patch `jszip`/`string_decoder` |

@@ -66,7 +66,7 @@ flowchart TB
 
 ## 🔴 Red Skills (Offensive)
 
-A skill is classified red by `src/skill_authorization.ts` when its name matches `RED_SKILL_PATTERN` (`pentest-*`, `patch-diff-exploit-*`), is listed in `RED_SKILLS`, or carries a `red-team` / `pentest` / `offensive` tag.
+A skill is classified red by `packages/domain/src/skill_authorization.ts` when its name matches `RED_SKILL_PATTERN` (`pentest-*`, `patch-diff-exploit-*`), is listed in `RED_SKILLS`, or carries a `red-team` / `pentest` / `offensive` tag.
 
 - Only `@akatsuki` may retrieve or invoke a red skill; every other caller gets `SKILL_AUTHORIZATION_DENIED` at discovery, retrieval, dispatch, delegation, and runtime.
 - Discovery returns metadata with `content: '[REDACTED]'`, never the file body.

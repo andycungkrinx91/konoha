@@ -1,6 +1,6 @@
 # Database Schema & Codebase Consistency Audit — 2026-11-09
 
-> **Dated audit snapshot (`2026-11-09`, pre-TypeScript migration):** The original `2026-11-09` measurements and `.js` source paths below are preserved as historical audit evidence. In the current v2.2.26 Pure TypeScript tree, authored sources are `.ts` (canonical DB schema in `packages/kernel/src/db_schema.ts`, re-exported via `src/db_schema.ts`) at schema v11 (`53` base / `37` declared tables).
+> **Dated audit snapshot (`2026-11-09`, pre-TypeScript migration):** The original `2026-11-09` measurements and `.js` source paths below are preserved as historical audit evidence. In the current v2.2.26 Pure TypeScript tree, authored sources are `.ts` (canonical DB schema in `packages/kernel/src/db_schema.ts`) at schema v11 (`53` base / `37` declared tables).
 
 Scope: `konoha.db` (main store) and `lab.db` (Akatsuki Lab store). App version 2.2.19, schema version 5.
 
@@ -30,7 +30,7 @@ One extension-owned virtual table (`_sqliteai_vector`) and three FTS5 shadow-tab
 
 > **Revision note (schema v8, Issue #12).** Schema v8 adds `memory_audit_events` and `memory_relations` (`src/memory_brain_ddl.js`) plus additive provenance/lifecycle columns on `persona_memories`. Fresh and migrated-live object counts advance from 43 to 45 base DDL tables (33 declared tables + 12 FTS5 shadow tables, excluding runtime `_sqliteai_vector`).
 
-> **Revision note (schema v11 inventory).** `CURRENT_SCHEMA_VERSION` 11 builds on the v2.2.24 telemetry work (`6387a720`, which added `provider_usage` (`src/schema_ddl.ts:48`), its two indexes, and `REQUIRED_FAST_SCHEMA_TABLES` / `validateCanonicalSchema` entries). After schema v11 added `chunin_knowledge` and `chunin_knowledge_fts` (`src/chunin_knowledge_ddl.ts`) and `sdlc_contracts` (`src/workflow/kage-reviewer/sdlc_contract_store.ts:43`) joined the canonical schema, the current fresh inventory is 53 base DDL tables (37 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`); the v7/v8 measurements above remain as the historical record for those releases. `konoha doctor` reports `schema 11` and `app 2.2.26` separately.
+> **Revision note (schema v11 inventory).** `CURRENT_SCHEMA_VERSION` 11 builds on the v2.2.24 telemetry work (`6387a720`, which added `provider_usage` (`packages/kernel/src/schema_ddl.ts:46`), its two indexes, and `REQUIRED_FAST_SCHEMA_TABLES` / `validateCanonicalSchema` entries). After schema v11 added `chunin_knowledge` and `chunin_knowledge_fts` (`packages/kernel/src/chunin_knowledge_ddl.ts`) and `sdlc_contracts` (`packages/domain/src/workflow/kage-reviewer/sdlc_contract_store.ts:42`) joined the canonical schema, the current fresh inventory is 53 base DDL tables (37 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`); the v7/v8 measurements above remain as the historical record for those releases. `konoha doctor` reports `schema 11` and `app 2.2.26` separately.
 
 ## 2. Full schema inventory
 

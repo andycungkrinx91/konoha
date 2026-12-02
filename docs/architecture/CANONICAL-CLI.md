@@ -8,7 +8,7 @@
 
 ## 0. Runtime Prerequisite
 
-`konoha` requires **Node.js >= 24.0.0**. `packages/kernel/src/sqlite_driver.ts` (re-exported via `src/sqlite_driver.ts`) loads `node:sqlite`, which ships only in Node 24 and later. `apps/cli/src/cli.ts` (`@konoha/cli`, invoked via the root `bin/cli.ts` shim) checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
+`konoha` requires **Node.js >= 24.0.0**. `packages/kernel/src/sqlite_driver.ts` loads `node:sqlite`, which ships only in Node 24 and later. `apps/cli/src/cli.ts` (`@konoha/cli`, invoked via the root `bin/cli.ts` shim) checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
 
 Package manager for development and builds: `pnpm@12.16.1`, pinned through `package.json#packageManager`.
 
@@ -144,7 +144,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha data rebuild-fts` — Rebuild all FTS5 full-text search indexes (`skills_fts`, `persona_memories_fts`).
 - `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than the retention period (default 90 days) while preserving memories; `konoha data prune` deletes immediately with no confirmation or automatic backup, so run `konoha data backup` first. The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
 - `konoha data vacuum` — Defragment and compress SQLite database file.
-- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `src/db_recovery.ts`.
+- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `packages/kernel/src/db_recovery.ts`.
 - `konoha db check [path]` — Run `PRAGMA integrity_check` and quick check on target DB.
 - `konoha db restore [path] [--from <backup>] [--force]` — Restore database from verified backup or salvage damaged tables.
 

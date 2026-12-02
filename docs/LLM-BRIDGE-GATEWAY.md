@@ -263,14 +263,14 @@ CREATE TABLE bridges (
 
 `antigravity-extension` is an IDE-owned endpoint at `http://127.0.0.1:1313` and is disabled by default when explicitly created. Konoha never starts that extension process; enable it only after Antigravity IDE and the extension are running. No external bridge row is seeded automatically.
 
-### Database CLI: `src/db_bridges.ts`
+### Database CLI: `packages/kernel/src/db_bridges.ts`
 
 ```bash
-node src/db_bridges.ts --list
-node src/db_bridges.ts --upsert '{"name":"my-bridge","port":11437,...}'
-node src/db_bridges.ts --delete my-bridge
-node src/db_bridges.ts --enable my-bridge
-node src/db_bridges.ts --disable my-bridge
+node packages/kernel/src/db_bridges.ts --list
+node packages/kernel/src/db_bridges.ts --upsert '{"name":"my-bridge","port":11437,...}'
+node packages/kernel/src/db_bridges.ts --delete my-bridge
+node packages/kernel/src/db_bridges.ts --enable my-bridge
+node packages/kernel/src/db_bridges.ts --disable my-bridge
 ```
 
 ### Gateway Lifecycle Management
@@ -282,7 +282,7 @@ konoha bridge restart  # Cleanly frees port 19999 before re-spawning gateway dae
 konoha bridge status   # Checks port 19999 socket binding and bridge health
 ```
 
-The Web UI `/bridges` and CLI use cross-platform port termination (`killProcessOnPort` in `src/platform_utils.ts`). Linux/macOS resolves listening PIDs via `lsof`/`fuser` and escalates from `SIGTERM` to `SIGKILL` if still bound; Windows queries PIDs via `netstat` and executes `taskkill /F`. Socket status is verified via `checkPortActive(19999)` before returning state.
+The Web UI `/bridges` and CLI use cross-platform port termination (`killProcessOnPort` in `packages/kernel/src/platform_utils.ts`). Linux/macOS resolves listening PIDs via `lsof`/`fuser` and escalates from `SIGTERM` to `SIGKILL` if still bound; Windows queries PIDs via `netstat` and executes `taskkill /F`. Socket status is verified via `checkPortActive(19999)` before returning state.
 
 ## Token-Burn Guards
 
@@ -343,7 +343,7 @@ Streaming and non-streaming Anthropic responses both derive usage from `buildAnt
 | `src/bridge/cache_capability.ts` | Upstream prompt-cache capability detection and cache-hint construction |
 | `src/bridge/prefix_stability.ts` | Prompt-prefix volatility detection and deterministic serialization |
 | `src/bridge/request_budget.ts` | Pre-flight body/token/message limits for runaway-spend protection |
-| `src/db_bridges.ts` | SQLite bridge CRUD |
+| `packages/kernel/src/db_bridges.ts` | SQLite bridge CRUD |
 
 ---
 

@@ -122,7 +122,7 @@ This installs the MCP server and migrates your skills. The CLI should output:
 ✅ Installation Complete!
 ```
 
-> On Node < 24 the CLI never reaches this output: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `src/sqlite_driver.ts` requires the Node 24 built-in `node:sqlite`.
+> On Node < 24 the CLI never reaches this output: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `packages/kernel/src/sqlite_driver.ts` requires the Node 24 built-in `node:sqlite`.
 
 ### Cross-Platform: Windows PowerShell
 On Windows, the same registry commands work in PowerShell:

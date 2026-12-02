@@ -18,7 +18,7 @@ Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Cod
 - **Health Metadata Gating**: `GET /api/v1/health` returns only minimal status (`status: "healthy"`, `version`, `uptime`) to unauthenticated callers. Authenticated sessions are required for ports, host, database paths, agent counts, and Node runtime details.
 
 ### 2.2 Request Body Size Limits
-- **1 MiB Payload Cap**: All `POST`, `PUT`, `PATCH`, and `DELETE` handlers enforce `MAX_BODY_BYTES = 1048576` (`src/web/controllers/common.ts`).
+- **1 MiB Payload Cap**: All `POST`, `PUT`, `PATCH`, and `DELETE` handlers enforce `MAX_BODY_BYTES = 1048576` (`packages/adapters/src/http/web/controllers/common.ts`).
 - **Early Rejection**: Headers with `Content-Length > 1 MiB` fail with `413 Payload Too Large`.
 - **Stream Protection**: Chunked streams above 1 MiB abort immediately via `req.destroy()`.
 
@@ -71,7 +71,7 @@ Konoha MCP orchestrates eight AI coding clients: Antigravity, Cursor, Claude Cod
 - Render pages intercept network calls: external HTTP/HTTPS and `file:` schemes are blocked. Local system font stacks replace external Google Fonts `@import` calls.
 
 ### 6.3 Formula Injection Guard
-- Spreadsheet generation validates formula strings, rejecting Excel DDE and dangerous functions: `WEBSERVICE`, `ENCODEURL`, `HYPERLINK`, `CALL`, `REGISTER.ID`/`REGISTER(...)`, `DDE`, `DDEREFERENCE`, `SQL.REQUEST`. See §12.4 for the v2.2.23 additions.
+- Spreadsheet generation validates formula strings, rejecting Excel DDE and dangerous functions: `WEBSERVICE`, `ENCODEURL`, `HYPERLINK`, `CALL`, `REGISTER.ID`/`REGISTER(...)`, `DDE`, `DDEREFERENCE`, `SQL.REQUEST`. See Section 12.4 for the v2.2.23 additions.
 
 ---
 
@@ -105,7 +105,7 @@ The mitigation stays regardless, because the code is unchanged and so is the ris
 2. **The local patch is verified.** The patched build resolves as `picomatch@4.0.7_patch_hash=30ae93f3…` and contains `analyzeRepeatedExtglob` / `repeatedExtglobRecursion` plus the `analysis.risky` gate. `tests/test_picomatch_redos_patch.ts` proves the ReDoS is gone in a child process while 20 realistic globs keep their semantics.
 3. **The scanner only ever saw the version string.** `aislop` shells out to `pnpm audit`, which keys on the resolved version and cannot distinguish a patched build. Findings tracked the advisory database, not this tree.
 
-Consequence: the advisory gate in `tests/test_dependency_audit.ts` no longer pins a set that a third party can delete. It fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES`, tolerates a registered entry being absent, and re-proves the patch and its regression suite whenever it reappears. `.aislop/config.yml` sets `ci.failBelow: 100`, which is now reachable. See `docs/TROUBLESHOOTING.md` §"`GHSA-fc5q-39xc-vjpf` is patched, not ignored" for the mitigation history.
+Consequence: the advisory gate in `tests/test_dependency_audit.ts` no longer pins a set that a third party can delete. It fails on any advisory outside `APPROVED_MITIGATED_ADVISORIES`, tolerates a registered entry being absent, and re-proves the patch and its regression suite whenever it reappears. `.aislop/config.yml` sets `ci.failBelow: 100`, which is now reachable. See `docs/TROUBLESHOOTING.md` (heading "`GHSA-fc5q-39xc-vjpf` is patched, not ignored") for the mitigation history.
 
 ### 9.2 The dependency audit is local and mandatory; Socket.dev is optional
 
@@ -148,7 +148,7 @@ Run it with `KONOHA_SOCKET_OPTIONAL_AUDIT=1 SOCKET_CLI_API_TOKEN=… pnpm audit:
 - **Authorized vs. Prohibited Activity**:
   - **Authorized Scope**: Defensive Blue-Mode code review of the active workspace, dependency auditing, and authorized Red-Mode testing against `localhost`, `127.0.0.1`, local containers, or explicitly user-approved project targets under written Rules of Engagement (RoE).
   - **Prohibited Activity**: Targeting unauthorized external infrastructure, destructive payloads (`rm -rf`, `DROP`), credential exfiltration, or unconsented network probing is strictly forbidden and fails closed immediately.
-- **Strict Persona Access**: Dedicated security skills (`akatsuki-skill`, skills with `pentest-` or `patch-diff-exploit-` prefixes, entries in `RED_SKILLS`, or skills tagged `red-team`, `pentest`, or `offensive`) are classified red by `src/skill_authorization.ts` and restricted to `@akatsuki`. Calls from other Ninja agents or anonymous callers return `SKILL_AUTHORIZATION_DENIED` fail-closed. The gate runs at discovery (`find_skill`, `list_skills`), retrieval (`get_skill`), MCP dispatch, delegation (`buildSpawnDirective`), Sannin route/envelope, and inside `runRedTeamWorkflow`. At the MCP boundary, `_resolveAgentIdentity(args)` resolves caller identity rather than trusting the tool name; a missing identity is denied. Discovery returns redacted metadata (`content: '[REDACTED]'`) instead of file bodies. See [docs/security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md).
+- **Strict Persona Access**: Dedicated security skills (`akatsuki-skill`, skills with `pentest-` or `patch-diff-exploit-` prefixes, entries in `RED_SKILLS`, or skills tagged `red-team`, `pentest`, or `offensive`) are classified red by `packages/domain/src/skill_authorization.ts` and restricted to `@akatsuki`. Calls from other Ninja agents or anonymous callers return `SKILL_AUTHORIZATION_DENIED` fail-closed. The gate runs at discovery (`find_skill`, `list_skills`), retrieval (`get_skill`), MCP dispatch, delegation (`buildSpawnDirective`), Sannin route/envelope, and inside `runRedTeamWorkflow`. At the MCP boundary, `_resolveAgentIdentity(args)` resolves caller identity rather than trusting the tool name; a missing identity is denied. Discovery returns redacted metadata (`content: '[REDACTED]'`) instead of file bodies. See [docs/security/RED-SKILL-INVENTORY.md](security/RED-SKILL-INVENTORY.md).
 
 ### 10.4 Lab Database Segregation
 - **Physically Separate SQLite File**: The Akatsuki Lab stores run history, tool invocations, Kali catalog, and red-skill audit trail (`red_skill_audit`) in `~/.konoha/akatsuki-lab/lab.db` (`KONOHA_LAB_DB_ROOT` / `KONOHA_AKATSUKI_LAB_DB` overrides), opened only through `src/workflow/akatsuki/lab_db.ts#openLabDb`. The main store (`~/.konoha/konoha.db`) stays untouched by lab provisioning, execution, and teardown.

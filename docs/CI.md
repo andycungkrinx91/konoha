@@ -164,8 +164,7 @@ One real `windows-latest` run of shard 8 (`35 of 283 suites`, warm seed, `[SEED]
 
 The slowdown is not uniform and it is not explained by subprocess count: correlating each
 suite's spawn calls against its Windows/Linux ratio gives r = 0.05, so "suites that shell out
-are the slow ones" is not a usable model. The spread runs from 0.26x (`test_workflow_loop.js`,
-faster on Windows) to 15.7x (`test_all_assets_webp.js`). The fastest suites cluster at
+are the slow ones" is not a usable model. In that pre-TS measurement (suites now run as `tests/test_*.ts`), the spread ran from 0.26x (`test_workflow_loop.js`, faster on Windows) to 15.7x (`test_all_assets_webp.js`). The fastest suites cluster at
 29-32 s on Windows against 3-25 s on Linux, which looks like a per-suite floor rather than
 scaled work; what produces it has not been identified, and guessing at it would be worse than
 leaving it open.
@@ -1002,7 +1001,7 @@ the suites you name, writing `docker/windows-vm/logs/retest.log`:
 ```cmd
 pushd \\host.lan\Data\docker\windows-vm\oem
 powershell -c "Unblock-File .\retest.cmd"
-retest.cmd test_queue_worker.js test_subagent_delegation_integrity.js
+retest.cmd test_queue_worker.ts test_subagent_delegation_integrity.ts
 ```
 
 The share copy carries a mark-of-the-web, so the first launch raises SmartScreen and a click
@@ -1012,7 +1011,7 @@ started from `Z:` needs the same treatment:
 
 ```cmd
 powershell -c "Unblock-File Z:\docker\windows-vm\oem\retest.cmd"
-Z:\docker\windows-vm\oem\retest.cmd test_code_intel_lsp.js
+Z:\docker\windows-vm\oem\retest.cmd test_code_intel_lsp.ts
 ```
 
 `scripts/windows-ci.ps1` robocopies the shared checkout to `C:\konoha` (pnpm's store links

@@ -6,7 +6,7 @@ Technical specification and operational guide for the LangGraph.js cyclic StateG
 
 ## 🏗️ StateGraph Architecture Overview
 
-In Konoha `v2.2.26`, all multi-step engineering tasks and `/konoha <prompt>` invocations run on a compiled, cyclic TypeScript LangGraph.js StateGraph (`src/mcp/langgraph/index.ts`) with persistent SQLite checkpoints via `KonohaCheckpointSaver` (`src/langgraph_checkpointer.ts`, wrapped by `src/mcp/langgraph/checkpointer.ts`).
+In Konoha `v2.2.26`, all multi-step engineering tasks and `/konoha <prompt>` invocations run on a compiled, cyclic TypeScript LangGraph.js StateGraph (`src/mcp/langgraph/index.ts`) with persistent SQLite checkpoints via `KonohaCheckpointSaver` (`packages/domain/src/langgraph_checkpointer.ts`, wrapped by `src/mcp/langgraph/checkpointer.ts`).
 
 ### Dual-Track Execution Model
 1. **Branch B (Fast-Track / Single-Slice Tasks)**: Direct single-domain requests or slash shortcuts (`/jonin`, `/anbu`, `/genin`, etc.) dispatch with a compact delegation envelope and client-native `spawn_directive`.

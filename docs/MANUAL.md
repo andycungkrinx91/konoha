@@ -1027,7 +1027,7 @@ list for the lifetime of the process.
 
 ### 10.1 Two trees, one binary name
 
-The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters}` and `apps/{cli,mcp-server,web}`, `241` canonical workspace modules exposed behind root `src/` and `bin/` shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
+The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` and `apps/{cli,mcp-server,web}` — `270` `.ts` files in `packages/` and `60` `.ts` + `129` `.svelte` files in `apps/`, alongside `src/` and `bin/` compatibility shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
 generated state:
 
 ```
@@ -1057,7 +1057,7 @@ Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.ts` speaks 
 | `initialize` | negotiates a protocol version from the manifest list |
 | `notifications/initialized` | flips the server into the usable state |
 | `tools/list` | returns all canonical tools declared in the manifest |
-| `tools/call` | dispatches by name through `tool_dispatch.js` |
+| `tools/call` | dispatches by name through `tool_dispatch.ts` (`src/mcp/tool_dispatch.ts`) |
 
 Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported protocol versions come from
 `src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
@@ -1116,8 +1116,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart LR
-  C["8 clients<br/>stdio JSON-RPC"] --> P["protocol.js<br/>initialize · tools/list · tools/call"]
-  P --> D["tool_dispatch.js<br/>validate · classify · gate"]
+  C["8 clients<br/>stdio JSON-RPC"] --> P["protocol.ts<br/>initialize · tools/list · tools/call"]
+  P --> D["tool_dispatch.ts<br/>validate · classify · gate"]
   D --> M["mcp/<br/>agents · skills · memory · docs"]
   D --> W["workflow/<br/>SDLC + gate ledger"]
   D --> F["file_tools/<br/>bounded reads"]
@@ -1162,7 +1162,7 @@ knowing:
 - long `konoha test` runs and the MCP servers touch the same tables; avoid mutating commands during a run;
 - `~/.konoha/tmp/` is shared scratch. A crashed run can leave files there; they are safe to clear between runs.
 
-Nothing else reaps these processes, so each server exits on its own terms (`src/mcp_orphan_guard.ts`):
+Nothing else reaps these processes, so each server exits on its own terms (`packages/kernel/src/mcp_orphan_guard.ts`):
 
 | Entry point | Exit trigger | Knob |
 |---|---|---|
@@ -1228,7 +1228,7 @@ Without a TTY this is the only form that works; in a TTY `konoha agent models` o
 
 ### 11.4 Routing
 
-Task routing starts with the `sannin` orchestrator. Given a prompt, `sannin` matches `delegateWhen` and `delegationKeywords` to select the target specialist, and `lazy_subagent.js` returns a harness-native subagent spawn directive — task, context, constraints, worktree isolation, and attached skills — rather than relying on retired `prompt.md` / `result.md` files. When native spawning is unavailable in a harness (for instance Pi without `pi-subagents`), it fails closed with an explicit `UNSUPPORTED_NATIVE_SPAWN` error instead of silently emulating it.
+Task routing starts with the `sannin` orchestrator. Given a prompt, `sannin` matches `delegateWhen` and `delegationKeywords` to select the target specialist, and `src/mcp/lazy_subagent.ts` returns a harness-native subagent spawn directive — task, context, constraints, worktree isolation, and attached skills — rather than relying on retired `prompt.md` / `result.md` files. When native spawning is unavailable in a harness (for instance Pi without `pi-subagents`), it fails closed with an explicit `UNSUPPORTED_NATIVE_SPAWN` error instead of silently emulating it.
 
 Nine agent tools appear in the MCP manifest (`sannin` router + eight spawnable specialists: `kage`, `jonin`, `anbu`, `akatsuki`, `yamanaka`, `chunin`, `tokubetsu_jonin`, `genin`) alongside `report_from_agent` for recording task outcomes in the ledger. Outside MCP, `konoha run-agent --agent <agent>` (or `--parallel --agents <list>`) spawns real child processes directly (`src/mcp/subagent_spawner.ts`) with workspace `cwd`, permission guards (`KONOHA_READONLY=1`), timeout termination (`SIGTERM`/`SIGKILL`), cancellation cleanup, and concurrent fan-out.
 
@@ -1583,7 +1583,7 @@ Deleting `konoha-mcp/` is safe; deleting the config backups removes your restore
 
 Semantic embeddings (`onnx-community/granite-embedding-97m-multilingual-r2-ONNX`) and cross-encoder reranking (`Xenova/ms-marco-MiniLM-L-6-v2`) run through `@huggingface/transformers` and use its native Hugging Face `FileCache` rather than a Konoha-managed model directory.
 
-If `KONOHA_SEMANTIC_SEARCH` is enabled (the default) and the ONNX runtime or model weights cannot load, low-level embedding helpers raise `EmbeddingRuntimeUnavailableError` instead of fabricating hash vectors. `src/vector_pipeline.ts#getRuntimeStatus()` exposes runtime readiness so code-intelligence queries (`code_search`, `code_related`, and `/api/v1/code/{search,related}`) degrade cleanly to FTS5/lexical and structural graph results (`degraded: true`, `semantic_applied: false`, and `reason`), while `code_index` marks `semantic_skipped: true` and keeps the indexed root `fresh`. To opt out explicitly and run pure FTS5 / lexical retrieval with zero model downloads:
+If `KONOHA_SEMANTIC_SEARCH` is enabled (the default) and the ONNX runtime or model weights cannot load, low-level embedding helpers raise `EmbeddingRuntimeUnavailableError` instead of fabricating hash vectors. `packages/kernel/src/vector_pipeline.ts#getRuntimeStatus()` exposes runtime readiness so code-intelligence queries (`code_search`, `code_related`, and `/api/v1/code/{search,related}`) degrade cleanly to FTS5/lexical and structural graph results (`degraded: true`, `semantic_applied: false`, and `reason`), while `code_index` marks `semantic_skipped: true` and keeps the indexed root `fresh`. To opt out explicitly and run pure FTS5 / lexical retrieval with zero model downloads:
 
 ```bash
 export KONOHA_SEMANTIC_SEARCH=0

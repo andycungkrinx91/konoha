@@ -1,6 +1,6 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.26 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters}` + `apps/{cli,mcp-server,web}`, `241` canonical workspace modules) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
+This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.26 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `270` `.ts` files in `packages/` and `60` `.ts` + `129` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
 
 ---
 
@@ -542,7 +542,7 @@ flowchart TB
 
     subgraph AutoCompaction ["Quota-Triggered LangGraph State Compaction (Default 100k Input Quota)"]
         AC1["LangGraph Checkpoint State<br/>(task, todo, work, progress, latest_condition)"]
-        AC2["Head+Middle+Tail Compaction<br/>(src/context_budget.ts + reset baseline)"]
+        AC2["Head+Middle+Tail Compaction<br/>(packages/kernel/src/context_budget.ts + reset baseline)"]
         AC3["Auto-Continue + Live TODO Sync<br/>(Native TODOs across all 8 harnesses)"]
     end
 
@@ -876,7 +876,7 @@ flowchart TD
         FileMirror --> ClientPickup["Coding Client Pickup / Polling<br/>(Antigravity · Cursor · Claude · OpenCode)"]
         ClientPickup --> MarkProcessing["Update Status: 'processing'"]
         MarkProcessing --> MarkCompleted["Update Status: 'completed' / 'failed'"]
-        MarkCompleted --> RemoteDashboard["Real-Time Remote Access UI<br/>(apps/web/src/components/RemoteAccess.svelte)"]
+        MarkCompleted --> RemoteDashboard["Real-Time Remote Access UI<br/>(apps/web/src/lib/features/remote/RemoteAccess.svelte)"]
     end
 
     linkStyle default stroke:#334155,stroke-width:2px;

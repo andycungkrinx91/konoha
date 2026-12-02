@@ -10,7 +10,7 @@ Konoha delivers an authentic **60%–90% token reduction** across all 8 supporte
 1. **Compact Multi-Skill Digest (`use_skills` <= 6,400 Bytes / <= 1,600 Tokens)**:
    - Direct subagent invocations (e.g. `@genin` or `@anbu` loading 5 skills including `i-have-adhd` and `antislop*`) compile a structured, budget-governed digest (`~5,093 bytes` / `1,274 tokens` on Turn 1, and `~2,818 bytes` / `705 tokens` on repeat turns via session deduplication), down from `48,604 bytes` (`~12.1k tokens`) — an **89.5%–94.2% reduction** while keeping every discipline skill active.
 2. **Real-Time Idle `@advisor` Budget (`<= 8,192 Tokens` / Turn)**:
-   - Consumes **`0` tokens** when workers are idle or compliant (`status: 'IDLE_OK'`), and enforces a **`<= 8,192 tokens` (`32,768 bytes`)** ceiling when emitting an `INTERRUPT_CORRECTION` directive, with Head+Middle+Tail context preservation (`src/context_budget.ts`) so intermediate plan rules, TODOs, and goals are never dropped, plus immediate stale telemetry eviction (`evict_stale_results: true`).
+   - Consumes **`0` tokens** when workers are idle or compliant (`status: 'IDLE_OK'`), and enforces a **`<= 8,192 tokens` (`32,768 bytes`)** ceiling when emitting an `INTERRUPT_CORRECTION` directive, with Head+Middle+Tail context preservation (`packages/kernel/src/context_budget.ts`) so intermediate plan rules, TODOs, and goals are never dropped, plus immediate stale telemetry eviction (`evict_stale_results: true`).
 3. **Post-Approval Context Compaction**:
    - Approving Gate 1 (`1. Compact and approve`) invokes `compactPostApprovalContext` (`src/mcp/workflow_gates.ts`), pruning verbose pre-approval discovery dumps only when serialized size strictly shrinks while preserving full `plan.md` on disk.
 
@@ -35,7 +35,7 @@ Every supported harness prepends a fixed block before the first user token. Kono
 
 ### Honest Limit: Konoha Cannot Report Its Own Cache Hit Rate
 
-`tool_calls` carries `input_tokens`, `output_tokens`, and `cached_tokens` (`src/db_schema.ts`), but nothing on the MCP path writes them: the only usage objects built live in `src/bridge/gateway_adapters.ts` and `src/bridge/handlers/anthropic.ts`, and they return those counts to the caller instead of persisting them. Every row's token columns are NULL, so any cache-hit figure attributed to Konoha is inference from payload sizes, never measurement.
+`tool_calls` carries `input_tokens`, `output_tokens`, and `cached_tokens` (`packages/kernel/src/db_schema.ts`), but nothing on the MCP path writes them: the only usage objects built live in `src/bridge/gateway_adapters.ts` and `src/bridge/handlers/anthropic.ts`, and they return those counts to the caller instead of persisting them. Every row's token columns are NULL, so any cache-hit figure attributed to Konoha is inference from payload sizes, never measurement.
 
 ---
 
@@ -46,7 +46,7 @@ Konoha computes authentic token savings on every MCP tool call, persisting recor
 ### 1. Skill Discovery & Multi-Skill Retrieval (`find_skill`, `use_skills`, `get_skill`)
 - **`use_skills` Baseline Bytes**: Dynamically queries the exact `SUM(byte_size)` of all requested skills from the `skills` table in `konoha.db` (`_getUseSkillsBaselineBytes` in `src/mcp/skills_common.ts`).
 - **`find_skill` Baseline Bytes**: Dynamically computed from the actual `SUM(byte_size)` of matching skill candidates in SQLite FTS5.
-- **Invariant**: Baseline calculation logic in `src/tools_savings_logger.ts` and `src/db_savings.ts` must never be fabricated or hardcoded; `konoha savings` always reports real, verifiable telemetry.
+- **Invariant**: Baseline calculation logic in `src/tools_savings_logger.ts` and `packages/kernel/src/db_savings.ts` must never be fabricated or hardcoded; `konoha savings` always reports real, verifiable telemetry.
 
 ### 2. Bounded File Inspection Tools (`read_file_head`, `read_file_range`, `token_efficient_grep`)
 - **Baseline Bytes**: Total byte size of the target file on disk (`fs.statSync(file).size`).

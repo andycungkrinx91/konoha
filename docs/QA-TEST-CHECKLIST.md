@@ -242,20 +242,20 @@ Then the targeted checks:
 node bin/cli.ts test
 
 # 2. Run documentation currency and link integrity tests
-node tests/test_docs_currency.js
+node tests/test_docs_currency.ts
 
 # 3. Run architecture diagram structural validation
-node tests/test_diagram_sync.js
-node tests/test_documentation_diagrams.js
+node tests/test_diagram_sync.ts
+node tests/test_documentation_diagrams.ts
 
 # 4) Run all 33 Canonical WebP asset validations (13 workflow demos + 19 Draw.io projections + 1 Tokubetsu-Jonin-only workflow)
-node tests/test_all_assets_webp.js
+node tests/test_all_assets_webp.ts
 
 # 5. Run the Web UI Playwright E2E suites (isolated auth under /tmp/)
 pnpm --dir apps/web run test:e2e
 
 # 6. Run flow-file verification pass (explore → qa_codify → qa_e2e_run)
-pnpm exec playwright test tests/e2e/theme_picker_flow.spec.js
+pnpm exec playwright test tests/e2e/theme_picker_flow.spec.ts
 
 # 7. Run Zero-AI-Slop Quality Gate Scan (enforces 100/100 clean score)
 npx aislop scan --changes
