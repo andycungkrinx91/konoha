@@ -43,7 +43,7 @@ Every gap below states the code that exists today. Where a gap has since been cl
 * **Does this capability already exist?** Partially, in `src/mcp/langgraph/nodes/remediate.ts` and `src/mcp/langgraph/edges/router.ts`.
 * **Where does it live?** Those two files; task persistence in `src/workflow/kage-reviewer/sdlc_manager.ts`.
 * **What problem remains?** The graph terminates a runaway loop by tripping its per-thread breaker and routing to `node_error`. A *persisted* per-task attempt count does not exist, so an operator inspecting `sdlc_tasks` cannot see how many remediation rounds a task consumed before the circuit opened.
-* **Can existing implementation be improved?** Yes: store `remediation_count` on `sdlc_tasks`, increment it in `remediate.js`, and record the terminal state through `sdlc_manager.js`. Do not introduce a second, independent depth limiter.
+* **Can existing implementation be improved?** Yes: store `remediation_count` on `sdlc_tasks`, increment it in `src/mcp/langgraph/nodes/remediate.ts`, and record the terminal state through `src/workflow/kage-reviewer/sdlc_manager.ts`. Do not introduce a second, independent depth limiter.
 * **Measurable outcome:** remediation attempts are visible and bounded per task in the database, not only in graph memory.
 
 ---

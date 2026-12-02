@@ -85,12 +85,12 @@ When configured in **Two-Way Mode**, you can send tasks to your workstation usin
 ### Natural Language Prompt
 Send any plain message directly to the bot:
 ```text
-fix type error in src/auth/jwt.ts and run vitest
+fix type error in packages/kernel/src/auth.ts and run tests
 ```
 *Konoha responds immediately:*
 ```text
 [QUEUED #task_m1n4b] Task accepted.
-Prompt: "fix type error in src/auth/jwt.ts and run vitest"
+Prompt: "fix type error in packages/kernel/src/auth.ts and run tests"
 Status: Forwarded to local terminal agent.
 ```
 
@@ -140,7 +140,7 @@ Status: [SUCCESS]
 Duration: 4.8s
 Files Modified:
 - src/web_server.ts
-- tests/test_rate_limit.ts
+- tests/test_auth.ts
 Token Reduction: 96.2% Saved
 Kage Confidence: 100% Passed
 AI Slop Findings: 0 (100/100 Gate)

@@ -1,5 +1,7 @@
 # Security Compliance Report — Socket Alert Remediation & Subagent Spawn Correctness (v2.2.23)
 
+> **Historical snapshot, paths reflect the tree at that date.**
+
 **Product:** Konoha (`konoha-mcp`) — Multi-Agent MCP Orchestrator & Token-Saving Skills-DB Engine  
 **Version:** 2.2.23  
 **Report Date:** 2026-11-17  

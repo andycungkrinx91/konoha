@@ -14,7 +14,7 @@ It renders nothing. There is no browser, no ffmpeg, no GSAP, and no clock.
 ## The three rules it enforces
 
 These are the prototype's rules, taken from `MOTION_PRIMITIVES.json`,
-`BEAT_MAP_ALL.json` and `scripts/contact-sheet.sh`, not invented here.
+`BEAT_MAP_ALL.json` and the external `contact-sheet.sh`, not invented here.
 
 | Rule | Constant | What it rejects |
 |---|---|---|
@@ -63,7 +63,7 @@ slot caller expects a safe clamp. `planContactSheet` throws `RangeError` on zero
 | `shinobi_90s/` (7.0 GB of PNG, audio, poses) | assets, not code; they do not belong in the repository |
 | `vendor/three.module.min.js`, `gsap.min.js` | Konoha already depends on `three@0.187.0`; a vendored copy is a second version to keep in sync |
 | `renders/*.mp4`, `scene01.html`, GSAP master timelines | render output and markup, not reusable primitives |
-| `scripts/build_all_audio.mjs`, `render_scene.mjs`, `qa_verify.mjs` | they shell out to ffmpeg, Piper and Playwright; the port keeps the review *plan*, not the encoder |
+| `build_all_audio.mjs`, `render_scene.mjs`, `qa_verify.mjs` | they shell out to ffmpeg, Piper and Playwright; the port keeps the review *plan*, not the encoder |
 | `playwright-core` dependency | Konoha uses `@playwright/test`, which is already installed |
 
 ## Verification

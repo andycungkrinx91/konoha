@@ -671,7 +671,7 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **`Forbidden: Invalid or missing X-Konoha-Web-Token CSRF header` in Web UI (`v2.0.0-beta.7`)**:
   - **Symptom**: Saving bridges, embedding skills, or editing persona memories in the Web UI returns HTTP 403 Forbidden.
   - **Reason**: All state-mutating requests (`POST`, `PUT`, `PATCH`, `DELETE`) require the session CSRF token to prevent cross-site request forgery attacks.
-  - **Fix**: Resolved in `v2.0.0-beta.7` by issuing the session token as an `HttpOnly` + `SameSite=Strict` cookie (`konoha-web-token`) and exposing the CSRF token through `GET /api/v1/csrf`; the Web UI (`apps/web/apps/web/src/lib/api.ts`) fetches the token at runtime, keeps it in memory only, and attaches it via `X-Konoha-Web-Token` on all API mutations. The token is no longer injected into `index.html`, so it never leaks through the served HTML.
+  - **Fix**: Resolved in `v2.0.0-beta.7` by issuing the session token as an `HttpOnly` + `SameSite=Strict` cookie (`konoha-web-token`) and exposing the CSRF token through `GET /api/v1/csrf`; the Web UI (`apps/web/src/lib/api.ts`) fetches the token at runtime, keeps it in memory only, and attaches it via `X-Konoha-Web-Token` on all API mutations. The token is no longer injected into `index.html`, so it never leaks through the served HTML.
 * **`ENOENT: no such file or directory` when running `konoha ui start` / `ui build` from installed runtime (`v2.0.0-beta.7`)**:
   - **Symptom**: Running `konoha ui start` from an arbitrary directory fails with `spawn ENOENT`.
   - **Reason**: The CLI resolved `apps/web` relative to the installed runtime location (`~/.konoha/bin/cli.ts`), pointing to a non-existent `$HOME/apps/web`.

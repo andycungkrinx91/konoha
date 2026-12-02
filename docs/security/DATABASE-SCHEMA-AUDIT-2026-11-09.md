@@ -1,6 +1,6 @@
 # Database Schema & Codebase Consistency Audit — 2026-11-09
 
-> **Dated audit snapshot (`2026-11-09`, pre-TypeScript migration):** The original `2026-11-09` measurements and `.js` source paths below are preserved as historical audit evidence. In the current v2.2.26 Pure TypeScript tree, authored sources are `.ts` (canonical DB schema in `packages/kernel/src/db_schema.ts`) at schema v11 (`53` base / `37` declared tables).
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (`2026-11-09`): the original `.js` source paths and measurements below are preserved as historical audit evidence. In the current v2.2.26 Pure TypeScript tree, authored sources are `.ts` (canonical DB schema in `packages/kernel/src/db_schema.ts`) at schema v11 (`53` base / `37` declared tables).
 
 Scope: `konoha.db` (main store) and `lab.db` (Akatsuki Lab store). App version 2.2.19, schema version 5.
 

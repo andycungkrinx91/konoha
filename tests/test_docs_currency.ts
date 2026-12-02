@@ -8,6 +8,10 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
+const {
+  findBrokenActiveDocPaths,
+  verifyHistoricalAllowlistBanners
+} = require('./helpers/docs_path_currency.ts');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DOC_DIR = path.join(ROOT_DIR, 'docs');
@@ -335,6 +339,32 @@ async function run() {
   }
   assert.strictEqual(retiredDocHits.length, 0, `Retired MCP aliases found in live docs:\n${retiredDocHits.join('\n')}`);
 
+  // Regression guard: every scripts/*, tests/*, src/*, packages/* reference in active docs must resolve on disk.
+  const bannerIssues = verifyHistoricalAllowlistBanners(ROOT_DIR);
+  assert.deepStrictEqual(bannerIssues, [], `Historical allowlist banner errors:\n${bannerIssues.join('\n')}`);
+
+  const activeScan = findBrokenActiveDocPaths(ROOT_DIR);
+  assert.ok(activeScan.checkedFiles >= 20, `Expected active doc scan across docs/, got ${activeScan.checkedFiles} files`);
+  assert.deepStrictEqual(
+    activeScan.missing.map((m: { file: string; line: number; refPath: string }) => `${m.file}:${m.line} -> ${m.refPath}`),
+    [],
+    `Missing repo paths referenced in active docs:\n${activeScan.missing.map((m: { file: string; line: number; refPath: string }) => `  ${m.file}:${m.line} -> ${m.refPath}`).join('\n')}`
+  );
+
+  // Induced-failure self-test: guard must reject nonexistent path references in active docs.
+  const syntheticCheck = findBrokenActiveDocPaths(ROOT_DIR, [
+    {
+      relPath: 'docs/SYNTHETIC-ACTIVE-DOC.md',
+      content: 'Broken refs: `src/nonexistent/phantom_module.ts` and `tests/test_nonexistent_phantom.ts`.'
+    }
+  ]);
+  assert.strictEqual(
+    syntheticCheck.missing.length,
+    2,
+    `Active-doc path guard must fail on nonexistent paths (got ${syntheticCheck.missing.length})`
+  );
+
+  console.log(`✓ Active-doc path guard verified (${activeScan.checkedFiles} files, ${activeScan.checkedRefs} path refs, 0 broken).`);
   console.log('✓ All documentation is consistent with source code.');
 }
 

@@ -102,8 +102,8 @@ konoha ui start
   - **Viewport & Inspection Controls**: Smooth zoom (`50%`–`260%`), drag pan, `Reset View`, node inspection drawer with live token savings and query telemetry, and an **Accessible Table** view for `prefers-reduced-motion` and screen readers.
 - **Interactive Command Bottom Dock (`BottomDock.svelte`)**:
   - Floating bottom dock with Gaussian spring magnification, active route pill transitions, and one-tap navigation across `Dashboard`, `Agent Activity`, `Ninja Agents`, `Skills & Vectors`, `SDLC Tasks`, `Token Savings`, and `Client IDEs`.
-- **Hidden Yamanaka & 3D Studio Menu Flag (`SHOW_3D_STUDIO_MENU = false`)**:
-  - The Yamanaka and 3D Studio sidebar menu items are hidden by default (`SHOW_3D_STUDIO_MENU = false`, unchanged since v2.2.18) while the underlying `/3d/setup` and `/3d/maker` routes and backend APIs stay intact.
+- **Yamanaka Creative Studio Navigation & `2.2.*` Test Gating (`navConfig.ts`, `BottomDock.svelte`, `Agents.svelte`)**:
+  - `Yamanaka Studio` (`/yamanaka` 2D Studio and `/3d/maker` 3D Studio) appears in sidebar/bottom navigation with `Beta` badges (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`) and `SHOW_YAMANAKA_AGENT = true` in `Agents.svelte`, while `/3d/setup` and `/3d/maker` backend APIs remain optional/experimental in `v2.2.*` and automated `tests/test_yamanaka_*.ts` plus `tests/e2e/yamanaka_3d_studio.spec.ts` skip automatically when version matches `/^2\.2\./`.
   - `POST /api/3d/install-tools` returns `{ success, components, updated_status, errors, logs }`. Components install independently, so one that the platform cannot support does not cancel the others; a failed component appears in `errors[]` as `{ component, error }` and `success` is `false`. On macOS, Blender is published only as a `.dmg`, which the installer does not mount: it reports `Manual Install Required` with `brew install --cask blender` before any download, and `dcc-mcp-blender` still installs.
 
 ### 2. 🌉 Bridges Screen (`Bridges.svelte`)
@@ -266,7 +266,7 @@ pnpm --dir apps/web run dev
 pnpm run build:web
 ```
 
-`pnpm --dir apps/web run build` runs `vite build && node scripts/write-build-meta.ts` (executing `apps/web/scripts/write-build-meta.ts`), which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
+`pnpm --dir apps/web run build` runs `vite build && node write-build-meta.ts` (executing `apps/web/scripts/write-build-meta.ts`), which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
 
 A build directory counts as a source only when it holds **all three** of `handler.js`, `build-meta.json`, and a `version` string inside that metadata equal to the CLI version. `apps/web/package.json` is copied into the build by `vite`, so its `version` field proves nothing — it is the manifest of the *source*, not a record of the build. `readBuildMeta(dir)` is the single reader for this rule:
 

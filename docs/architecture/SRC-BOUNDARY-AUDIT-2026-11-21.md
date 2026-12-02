@@ -1,5 +1,7 @@
 # src/ Dependency Boundary Audit and Modularization Plan
 
+> **Historical snapshot, paths reflect the tree at that date.**
+
 **Issue:** [#25](https://github.com/andycungkrinx91/konoha/issues/25) — audit and proposal only. No file has been moved by this document.
 **Measured at:** `2.2.25`, branch `fix/bug-sanin-lisence`.
 **Tooling:** `node scripts/audit_src_boundaries.js` (source-derived graph, read-only). Every number below comes from that run, not from an earlier snapshot.

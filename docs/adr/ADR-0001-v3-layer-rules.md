@@ -1,5 +1,7 @@
 # ADR-0001 — v3 layer rules for the Konoha monorepo
 
+> **Historical snapshot, paths reflect the tree at that date** (Context and Phase 0 baseline record the `2026-11-22` pre-migration tree; active TypeScript checkers live at `scripts/audit_src_boundaries.ts` and `scripts/check_layers.ts`).
+
 - **Status:** Accepted, Enforced in v2.2.26 (`pnpm check:layers` runs `scripts/check_layers.ts --enforce`; 27 `src/` cross-domain edges + 19 workspace edges across 9 manifests in `packages/{contracts,primitives,kernel,domain,adapters}` and `apps/{cli,mcp-server,web}`, 0 violating edges)
 - **Date:** 2026-11-22
 - **Issue:** #37 (Konoha v3 migration plan, §3.1)

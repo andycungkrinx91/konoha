@@ -389,11 +389,11 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.20 Generative 3D & GPU Telemetry (`src/mcp/three_asset/`, `src/workflow/yamanaka/`) — *Planned Post-`2.2` / UI-Hidden in `2.2.*`*
 
 * **Purpose:** Text-to-3D and Image-to-3D asset synthesis — procedural Three.js/Manifold geometry with PBR materials, optionally refined inside a live Blender session, exported as glTF binary.
-* **Release Status (`v2.2.*`):** Backend APIs and Graph modules ship in-tree, while Web UI navigation is gated hidden (`SHOW_3D_STUDIO_MENU = false`) and automated Yamanaka test suites (`tests/test_yamanaka_*.ts`, `tests/e2e/yamanaka_3d_studio.spec.ts`) skip automatically across `2.2.*` releases (`docs/QA-TEST-CHECKLIST.md` Section 41).
+* **Release Status (`v2.2.*`):** Backend APIs and Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` 2D Studio, `/3d/maker` 3D Studio) marked **Beta** (`navConfig.ts`, `BottomDock.svelte`, `SHOW_YAMANAKA_AGENT = true`), while the heavy Yamanaka unit and 3D synthesis test suites (`tests/test_yamanaka_*.ts`, `tests/e2e/yamanaka_3d_studio.spec.ts`) skip automatically across `2.2.*` releases (`docs/QA-TEST-CHECKLIST.md` Section 41).
 * **Canonical Implementation:** `src/workflow/yamanaka/{graph,workflows}.ts`, `src/mcp/three_asset/{spec_schema,style_profile,compute_selector,blender_installer,blender_refiner,storage_manager,db_3d_schema}.ts`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
   - MCP Tool: `yamanaka` (`source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
-  - Web UI: `/3d/maker` & `/3d/setup` (routes intact; sidebar menu hidden via `SHOW_3D_STUDIO_MENU = false` during `2.2.*`).
+  - Web UI: `/yamanaka`, `/3d/maker` & `/3d/setup` (Beta sidebar/dock navigation via `navConfig.ts` and `BottomDock.svelte` during `2.2.*`).
   - HTTP: `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte sniff), `POST /api/v1/3d/generate`, `GET /api/v1/3d/generate/:jobId/stream` (SSE), `GET /api/v1/3d/staging/:jobId/live.glb`, `GET /api/v1/3d/staging/:jobId/live.png`, `GET /api/v1/3d/{jobs,jobs/:id,assets,telemetry}` (all lists accept `limit` / `offset` and return `total`; the Recent 3D Assets card pages 6 at a time), `GET /api/v1/3d/setup/{status,models}` (its `catalogs` block publishes `quality_levels` alongside `archetypes`, `profiles`, `compute_modes`), `POST /api/v1/3d/setup/{install,blender/launch,blender/close}`.
 * **Consumers:** Web UI, CLI TUI, `yamanaka` MCP delegates.
 * **Storage:** `assets`, `asset_files`, `validation_results`, `generation_jobs`, `llm_requests_3d`, and `schema_migrations` tables; delivered glTF binaries land in `~/.konoha/3d-output/` (overridable via `KONOHA_3D_OUTPUT_DIR`).
@@ -429,7 +429,7 @@ Do not mark a platform verified from static tests; update this table only after 
 ### 2.22 Native Code Intelligence Engine (`src/code_intel/`)
 
 * **Purpose:** Replace external `semble` indexing with an in-process AST + FTS5 + Granite/MiniLM code intelligence engine inside `~/.konoha/konoha.db` (`code_*` tables) supporting 16 programming languages (Java, C#, and Lua excluded) plus optional stdio JSON-RPC LSP enrichment on queries.
-* **Canonical Implementation:** `src/code_intel/{indexer,indexer_async,parser,chunker,query,graph_resolver,vector_cache,lsp_client,lsp_manager,capabilities,ddl,store,tools}.ts`.
+* **Canonical Implementation:** `src/code_intel/{indexer,parser,parser_wasm,chunker,query,graph_resolver,vector_cache,lsp_client,lsp_manager,capabilities,ddl,store,tools}.ts`.
 * **Entry Points:**
   - MCP Tools: `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove`.
   - Web API: `GET /api/v1/code/status`, `POST /api/v1/code/search`.

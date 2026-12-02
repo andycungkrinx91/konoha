@@ -481,7 +481,7 @@ erDiagram
     }
 ```
 
-`kali_tools` is a standalone reference table: no foreign keys, seeded from `src/templates/akatsuki_lab/kali_tools.jsonon` when empty.
+`kali_tools` is a standalone reference table: no foreign keys, seeded from `src/templates/akatsuki_lab/kali_tools.json` when empty.
 
 ## Why these do not merge
 
