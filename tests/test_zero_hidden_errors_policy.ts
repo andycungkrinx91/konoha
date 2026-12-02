@@ -7,11 +7,10 @@ require('./helpers/isolate_db.ts');
  * tests/test_zero_hidden_errors_policy.js
  *
  * Verifies end-to-end enforcement of the Zero-Hidden-Errors policy:
- * 1. Canonical maintenance rules (shared policy file + standing commit policy).
- * 2. Akatsuki SOP skills, references, agents.yaml profile, SOUL.md, and contracts.
- * 3. Executable auditErrorSuppression / scanSourceForHiddenErrors / runBlueTeamWorkflow /
- *    runAkatsukiFinalGate detection of empty catches, swallowed promise rejections,
- *    silenced error channels, masked verification exit codes, and fake happy-path returns.
+ * - Akatsuki SOP skills, references, agents.yaml profile, SOUL.md, and contracts.
+ * - Executable auditErrorSuppression / scanSourceForHiddenErrors / runBlueTeamWorkflow /
+ *   runAkatsukiFinalGate detection of empty catches, swallowed promise rejections,
+ *   silenced error channels, masked verification exit codes, and fake happy-path returns.
  */
 
 const assert = require('assert');
@@ -32,19 +31,6 @@ const { buildPiWorkflowAddendum } = require('../dist/src/pi_manager');
 const piMandate = require('../dist/src/pi_workflow_mandate');
 
 console.log('Running test_zero_hidden_errors_policy.js...\n');
-
-// Canonical maintenance rules checks
-const sharedRulesPath = '/home/andycungkrinx/OpenBot/Shared/konoha-maintenance-rules.md';
-if (fs.existsSync(sharedRulesPath)) {
-  const rulesText = fs.readFileSync(sharedRulesPath, 'utf8');
-  assert.match(rulesText, /Zero-Hidden-Errors/i, 'Maintenance rules must include Zero-Hidden-Errors mandate');
-  assert.match(rulesText, /Never hide, suppress, swallow, or skip error messages/i, 'Maintenance rules must forbid hiding/swallowing errors');
-  assert.match(rulesText, /Standing local commit policy/i, 'Maintenance rules must include standing local commit policy');
-  assert.match(rulesText, /Always commit immediately after changes pass/i, 'Maintenance rules must mandate immediate commit after passing gates');
-  console.log('  ✓ Shared maintenance rules verified (Zero-Hidden-Errors + standing commit policy)');
-} else {
-  console.log('  ⏭ Shared OpenBot rules path not present in container/CI host; skipping host-only check');
-}
 
 // Akatsuki skills & references checks
 const akatsukiDocs = [

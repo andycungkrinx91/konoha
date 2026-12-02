@@ -25,7 +25,7 @@ Analyze target systems across all 6 perspectives before running probes:
 6. **Chaining**: Combine low-signal disclosures (internal IDs, CloudWatch RUM `guestRoleArn`, SSRF) into concrete architectural risk paths.
 
 ## 3. Zero-Hidden-Errors Verification Discipline
-- Never suppress, swallow, or mask failed scanner checks, non-zero exit codes, HTTP error traces, or parsing failures (`konoha-maintenance-rules.md` Section 9).
+- Never suppress, swallow, or mask failed scanner checks, non-zero exit codes, HTTP error traces, or parsing failures.
 - Report negative controls cleanly: document tested inputs that returned safe encoding, `403`, or zero OOB callbacks alongside confirmed findings.
 - Retract any candidate hypothesis that fails OOB or differential confirmation (never stretch WAF noise into a false vulnerability claim).
 
