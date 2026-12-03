@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { getDeployableAgentNames, normalizeAgentName } from '@konoha/kernel';
+import { getCallerPathEnv, getDeployableAgentNames, normalizeAgentName } from '@konoha/kernel';
 import { appendBounded, parseJsonlOutput } from './subagent_output';
 
 interface SpawnDescriptor {
@@ -59,6 +59,7 @@ export interface SpawnOptions {
   dispatchId?: string | null;
   execute?: boolean;
   harnessBin?: string;
+  pathEnv?: string;
   timeoutMs?: number;
   killGraceMs?: number;
   signal?: AbortSignal;
@@ -140,10 +141,11 @@ function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean 
   }
 }
 
-export function findExecutableOnPath(bin: string): string | null {
+export function findExecutableOnPath(bin: string, pathEnv?: string): string | null {
   const isWindows = process.platform === 'win32';
   const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
+  for (const dir of rawPath.split(path.delimiter)) {
     if (!dir) continue;
     for (const ext of exts) {
       const candidate = path.join(dir, bin + ext);
@@ -153,9 +155,9 @@ export function findExecutableOnPath(bin: string): string | null {
   return null;
 }
 
-export function resolveInstalledHarnessClient(): string | null {
+export function resolveInstalledHarnessClient(pathEnv?: string): string | null {
   for (const [client, bin] of HARNESS_PATH_ORDER) {
-    if (findExecutableOnPath(bin)) return client;
+    if (findExecutableOnPath(bin, pathEnv)) return client;
   }
   return null;
 }
@@ -252,7 +254,7 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
   // `cli`/`universal` mean "no harness identified"; for real child spawns, pick the installed binary.
   // Explicit non-Antigravity clients never fall back to omp via HARNESS_PATH_ORDER.
   const effectiveKey = (key === 'cli' || key === 'universal') && wantsChildProcess
-    ? (resolveInstalledHarnessClient() || key)
+    ? (resolveInstalledHarnessClient(options.pathEnv) || key)
     : canonicalClientKey(key);
   if (wantsChildProcess) {
     // Headless child execution requires the harness CLI binary, not an in-session subagent tool.
@@ -260,7 +262,7 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
     if (!bin) {
       return { ok: false, client: effectiveKey, payload: buildUnsupportedSpawnPayload(effectiveKey, `No headless harness invocation configured for "${effectiveKey}".`) };
     }
-    if (!options.harnessBin && options.execute && !findExecutableOnPath(bin)) {
+    if (!options.harnessBin && options.execute && !findExecutableOnPath(bin, options.pathEnv)) {
       return {
         ok: false,
         client: effectiveKey,

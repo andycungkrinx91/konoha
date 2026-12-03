@@ -32,6 +32,8 @@ const {
   buildRawHarnessInvocation,
   buildChildEnv
 } = require('../dist/src/mcp/subagent_spawner');
+const { isReadOnlyAgent } = require('@konoha/domain').agentFileSafety;
+const { evaluateProjectMcpGuardrail } = require('../dist/src/project_konoha_mcp_guardrail');
 
 const NON_ANTIGRAVITY_CLIENTS = ['claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'];
 const ALL_NON_GENIN_NINJAS = ['anbu', 'jonin', 'kage', 'chunin', 'akatsuki', 'tokubetsu-jonin', 'yamanaka'];
@@ -188,18 +190,26 @@ async function runTests(): Promise<void> {
       assert.strictEqual(claudeCap.client, 'claude');
       assert.strictEqual(claudeCap.payload?.error_code, 'HARNESS_BINARY_NOT_FOUND');
 
+      const t0 = Date.now();
       const cliRun = spawnSync(
         process.execPath,
         [CLI_PATH, 'run-agent', '--agent', 'genin', '--client', 'claude', '--task', 'Check no hijack', '--execute'],
-        { encoding: 'utf8', env: { ...process.env, PATH: onlyOmpBin } }
+        { encoding: 'utf8', env: { ...process.env, PATH: onlyOmpBin }, timeout: 10000 }
       );
+      const elapsedMs = Date.now() - t0;
       assert.strictEqual(cliRun.status, 1, 'run-agent --client claude must fail instead of falling back to omp');
+      assert.ok(elapsedMs < 5000, `missing binary must fail fast (< 5000ms), took ${elapsedMs}ms`);
       const parsedCli = JSON.parse(cliRun.stdout.trim());
       assert.strictEqual(parsedCli.client, 'claude');
       assert.strictEqual(parsedCli.error_code, 'HARNESS_BINARY_NOT_FOUND');
     });
 
-    // Read-only propagation for both genin and chunin
+    // Read-only propagation for both genin and chunin, plus guardrail enforcement
+    assert.strictEqual(isReadOnlyAgent('genin'), true);
+    assert.strictEqual(isReadOnlyAgent('chunin'), true);
+    assert.strictEqual(isReadOnlyAgent('advisor'), true);
+    assert.strictEqual(isReadOnlyAgent('anbu'), false);
+
     for (const roAgent of ['genin', 'chunin']) {
       const envRo = buildChildEnv(roAgent, REPO_ROOT, REPO_ROOT, 'claude');
       assert.strictEqual(envRo.KONOHA_READONLY, '1');
@@ -213,6 +223,41 @@ async function runTests(): Promise<void> {
     const envAnbu = buildChildEnv('anbu', REPO_ROOT, REPO_ROOT, 'claude');
     assert.strictEqual(envAnbu.KONOHA_READONLY, '0');
     assert.strictEqual(envAnbu.KONOHA_READ_ONLY, '0');
+
+    // Guardrail blocks write tools for chunin and KONOHA_READ_ONLY=1 / KONOHA_READONLY=1 across harnesses
+    for (const harness of ['pi', 'cursor', 'commandcode', 'opencode', 'omp']) {
+      const chuninDeny = evaluateProjectMcpGuardrail(
+        { tool_name: 'edit_file', tool_input: { Path: path.join(REPO_ROOT, 'src', 'server.ts') }, cwd: REPO_ROOT },
+        { harness, agent: 'chunin' }
+      );
+      assert.strictEqual(chuninDeny.allowed, false, `${harness} must block chunin write tool`);
+      assert.strictEqual(chuninDeny.code, 'READ_ONLY_AGENT_WRITE_DENIED');
+
+      await withTempEnv({ KONOHA_READ_ONLY: '1', KONOHA_READONLY: undefined, KONOHA_CHILD_AGENT: undefined }, () => {
+        const envDeny = evaluateProjectMcpGuardrail(
+          { tool_name: 'write_file', tool_input: { Path: path.join(REPO_ROOT, 'src', 'server.ts') }, cwd: REPO_ROOT },
+          { harness }
+        );
+        assert.strictEqual(envDeny.allowed, false, `${harness} must block writes when KONOHA_READ_ONLY=1`);
+        assert.strictEqual(envDeny.code, 'READ_ONLY_AGENT_WRITE_DENIED');
+      });
+
+      await withTempEnv({ KONOHA_READ_ONLY: undefined, KONOHA_READONLY: '1', KONOHA_CHILD_AGENT: undefined }, () => {
+        const legacyEnvDeny = evaluateProjectMcpGuardrail(
+          { tool_name: 'write', tool_input: { Path: path.join(REPO_ROOT, 'src', 'server.ts') }, cwd: REPO_ROOT },
+          { harness }
+        );
+        assert.strictEqual(legacyEnvDeny.allowed, false, `${harness} must block writes when KONOHA_READONLY=1`);
+        assert.strictEqual(legacyEnvDeny.code, 'READ_ONLY_AGENT_WRITE_DENIED');
+      });
+    }
+    await withTempEnv({ KONOHA_READ_ONLY: undefined, KONOHA_READONLY: undefined, KONOHA_CHILD_AGENT: undefined }, () => {
+      const anbuAllow = evaluateProjectMcpGuardrail(
+        { tool_name: 'edit_file', tool_input: { Path: path.join(REPO_ROOT, 'src', 'server.ts') }, cwd: REPO_ROOT },
+        { harness: 'omp', agent: 'anbu' }
+      );
+      assert.strictEqual(anbuAllow.allowed, true, 'Writable @anbu must still be allowed when not read-only');
+    });
     console.log('  ✓ 3. --client preserved across CLI fallback & spawner; read-only enforced for genin & chunin');
 
     // Agent alias normalization across all 9 ninjas (@ prefix and underscore_aliases)

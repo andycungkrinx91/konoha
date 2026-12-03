@@ -288,7 +288,11 @@ function isCommandAvailable(cmd: string): boolean {
   }
 }
 
+let _lastPreEnsurePath: string | null = null;
+let _lastPostEnsurePath: string | null = null;
+
 function ensureUserBinInPath(): void {
+  const currentPath = process.env.PATH || process.env.Path || '';
   const home = os.homedir();
   const extraPaths = IS_WIN
     ? [
@@ -303,11 +307,22 @@ function ensureUserBinInPath(): void {
         '/opt/homebrew/bin'
       ];
 
-  const currentParts = (process.env.PATH || '').split(path.delimiter);
+  const currentParts = currentPath.split(path.delimiter);
   const toAdd = extraPaths.filter((p) => fileExists(p) && !currentParts.includes(p));
   if (toAdd.length > 0) {
-    process.env.PATH = [...toAdd, process.env.PATH || ''].filter(Boolean).join(path.delimiter);
+    const updatedPath = [...toAdd, currentPath].filter(Boolean).join(path.delimiter);
+    _lastPreEnsurePath = currentPath;
+    _lastPostEnsurePath = updatedPath;
+    process.env.PATH = updatedPath;
   }
+}
+
+function getCallerPathEnv(): string {
+  const currentPath = process.env.PATH || process.env.Path || '';
+  if (_lastPostEnsurePath !== null && currentPath === _lastPostEnsurePath) {
+    return _lastPreEnsurePath ?? '';
+  }
+  return currentPath;
 }
 
 // Automatically ensure user bin paths are in PATH upon importing platform_utils
@@ -508,6 +523,7 @@ export {
   isRtkInstalled,
   resolveRepoAsset,
   ensureUserBinInPath,
+  getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,
   normalizeCommand

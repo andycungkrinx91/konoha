@@ -64,7 +64,7 @@ export const DEFAULT_ROLE_DESCRIPTIONS: Readonly<Record<string, string>> = Objec
 export function isReadOnlyAgent(agent: string | AgentDescriptor | null | undefined): boolean {
   if (!agent) return false;
   const name = typeof agent === 'string' ? normalizeAgentName(agent) : normalizeAgentName(agent.name);
-  if (name === 'genin' || name === 'advisor') return true;
+  if (name === 'genin' || name === 'chunin' || name === 'advisor') return true;
   if (typeof agent === 'object' && typeof agent.constraints === 'string') {
     return /\bread-only\b/i.test(agent.constraints);
   }

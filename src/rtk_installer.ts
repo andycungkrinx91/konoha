@@ -7,8 +7,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getConfigValue } from '@konoha/kernel';
-import { isRtkInstalled } from '@konoha/kernel';
+import { ensureUserBinInPath, getConfigValue, isRtkInstalled } from '@konoha/kernel';
 
 export interface RtkInstallResult {
   ok: boolean;
@@ -45,10 +44,7 @@ function _downloadAndVerifyInstallerScript(url: string, silent: boolean): string
 }
 
 function _appendUserCargoPath(): void {
-  const home = os.homedir();
-  const cargoBin = path.join(home, '.cargo', 'bin');
-  const localBin = path.join(home, '.local', 'bin');
-  process.env.PATH = [cargoBin, localBin, process.env.PATH || ''].filter(Boolean).join(path.delimiter);
+  ensureUserBinInPath();
 }
 
 export function refreshRtk(silent = true): RtkInstallResult {

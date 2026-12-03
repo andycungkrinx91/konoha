@@ -462,12 +462,14 @@ function _evaluateProjectMcpGuardrailRaw(payload: GuardrailPayload = {}, options
 
   if (WRITE_TOOLS.has(lowerTool)) {
     const agentIdentity = options.agent || payload.agent || process.env.KONOHA_CHILD_AGENT || '';
-    if (agentIdentity && isReadOnlyAgent(agentIdentity)) {
+    const envReadOnly = process.env.KONOHA_READ_ONLY === '1' || process.env.KONOHA_READONLY === '1';
+    if (envReadOnly || (agentIdentity && isReadOnlyAgent(agentIdentity))) {
+      const actor = agentIdentity ? `@${agentIdentity}` : 'read-only child environment';
       return _denyResult(
         harness,
         scope.repoRoot,
         'READ_ONLY_AGENT_WRITE_DENIED',
-        `[${harness}] Read-only agent @${agentIdentity} cannot invoke "${toolName}" in the Konoha repository.`
+        `[${harness}] Read-only agent ${actor} cannot invoke "${toolName}" in the Konoha repository.`
       );
     }
     const baseName = targetPath ? path.basename(targetPath).toLowerCase() : '';

@@ -53,15 +53,15 @@ function isUsableRoot(row: Record<string, unknown> | null | undefined): boolean 
 }
 
 function _readOnlySession(): boolean {
-  // @genin and @advisor run under strict read-only enforcement. Auto-indexing on
+  // @genin, @chunin, and @advisor run under strict read-only enforcement. Auto-indexing on
   // a read would be exactly the index write that guard exists to prevent, so a
   // read-only caller gets the actionable error instead of a silent write.
-  if (process.env.KONOHA_READONLY === '1') return true;
+  if (process.env.KONOHA_READONLY === '1' || process.env.KONOHA_READ_ONLY === '1') return true;
   try {
     const clientDetection = loadClientDetectionOptional();
     if (!clientDetection) return false;
     const active = String(clientDetection.detectActiveAgent() || '').trim().toLowerCase().replace(/^@/, '');
-    return active === 'genin' || active === 'advisor';
+    return active === 'genin' || active === 'chunin' || active === 'advisor';
   } catch (_) {
     return false;
   }
