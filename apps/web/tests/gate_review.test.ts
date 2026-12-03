@@ -17,6 +17,13 @@ import {
   normalizeGate2ViewModel,
   buildGateVerdictPayload
 } from '../src/lib/features/tasks/gateReviewHelpers.ts';
+import {
+  formatPhaseLabel,
+  normalizeWorkflowBrief,
+  normalizeWorkflowTodos,
+  normalizeWorkflowTodoStatus,
+  resolvePlanModelWithWorkflow
+} from '../src/lib/features/tasks/workflowDetailHelpers.ts';
 
 const samplePlan = [
   '# Context',
@@ -163,4 +170,51 @@ assert.deepEqual(fallbackReject, {
   body: { status: 'remediating', note: 'Delivery rejected during Gate 2 sign-off; remediation requested.' }
 });
 
-console.log('✅ gate_review.test.ts: all Gate 1 & Gate 2 parsing, normalization, XSS escaping, and verdict contract checks passed');
+// Post-Gate-1 workflow Brief, Todo, and preserved Plan visibility checks
+assert.equal(formatPhaseLabel('in_progress'), 'In Progress');
+assert.equal(normalizeWorkflowBrief(null), null);
+const normalizedBrief = normalizeWorkflowBrief({
+  objective: 'Ship Brief, Plan, and Todo visibility in web console',
+  plan_reference: '/tmp/task_1/contract.jsonl',
+  validation_criteria: 'pnpm --dir apps/web run check passes with 0 errors',
+  architecture_boundaries: { zero_slop: true, circuit_breaker_active: true, token_budget: 24000, max_remediations: 3 }
+});
+assert.ok(normalizedBrief);
+assert.equal(normalizedBrief.boundaries.zeroSlop, true);
+assert.equal(normalizedBrief.boundaries.tokenBudget, 24000);
+
+assert.deepEqual(normalizeWorkflowTodoStatus('completed'), { badge: 'done', label: 'Done' });
+assert.deepEqual(normalizeWorkflowTodoStatus('in_progress'), { badge: 'in_progress', label: 'In Progress' });
+assert.deepEqual(normalizeWorkflowTodoStatus('blocked'), { badge: 'failed', label: 'Blocked' });
+assert.deepEqual(normalizeWorkflowTodoStatus('pending'), { badge: 'pending', label: 'Pending' });
+
+const todoProgress = normalizeWorkflowTodos([
+  { id: 'w1', task: 'Wire contracts', agent: 'jonin', status: 'completed' },
+  { id: 'w2', task: 'Build TodoPane', agent: 'jonin', status: 'in_progress', parallel_group: 'ui' },
+  { id: 'w3', task: 'Add unit tests', agent: 'anbu', status: 'pending' },
+  { id: 'w4', task: 'Fix flaky probe', agent: 'akatsuki', status: 'blocked' }
+]);
+assert.equal(todoProgress.total, 4);
+assert.equal(todoProgress.done, 1);
+assert.equal(todoProgress.inProgress, 1);
+assert.equal(todoProgress.pending, 1);
+assert.equal(todoProgress.failed, 1);
+assert.equal(todoProgress.percent, 25);
+
+const postGatePlan = resolvePlanModelWithWorkflow(
+  { id: 't-approved', status: 'in_progress', project_path: '/home/u/.konoha/t-approved' },
+  null,
+  {
+    phase: 'in_progress',
+    plan: samplePlan,
+    plan_path: '/home/u/.konoha/t-approved/contract.jsonl',
+    brief: { objective: 'Keep approved plan visible' },
+    tasks: [{ id: 'w1', task: 'Execute phase 2', agent: 'jonin', status: 'in_progress' }]
+  }
+);
+assert.equal(postGatePlan.isPlanMissing, false, 'Post-Gate-1 plan must remain visible from workflow.plan even when gate is null');
+assert.equal(postGatePlan.sections.length, 5);
+assert.equal(postGatePlan.tasks[0].agent, 'jonin');
+assert.equal(postGatePlan.tasks[0].status, 'in progress');
+
+console.log('✅ gate_review.test.ts: all Gate 1 & Gate 2 parsing, workflow brief/todo/plan normalization, XSS escaping, and verdict contract checks passed');

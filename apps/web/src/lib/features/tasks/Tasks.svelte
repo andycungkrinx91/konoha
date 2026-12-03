@@ -2,12 +2,17 @@
   import { onMount } from 'svelte';
   import { getErrorMessage } from '#lib/api.ts';
   import { api } from '#lib/shared/api/index.ts';
-  import type { TaskRecord } from '#lib/shared/api/contracts.ts';
+  import type {
+    SdlcTaskDetailResponse,
+    TaskRecord,
+    TaskWorkflowSnapshot
+  } from '#lib/shared/api/contracts.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { confirm } from '#lib/state/dialog.svelte.ts';
   import PageHero from '#lib/shared/ui/PageHero.svelte';
   import DorCheckPanel from './DorCheckPanel.svelte';
   import GateReviewModal from './GateReviewModal.svelte';
+  import TaskWorkflowDetailsPanel from './TaskWorkflowDetailsPanel.svelte';
 
   type UiTaskRecord = Omit<TaskRecord, 'evidence'> & { evidence?: Record<string, any> };
 
@@ -62,6 +67,9 @@
   }
 
   let reviewTask = $state<TaskRecord | null>(null);
+  let workflowByTaskId = $state<Record<string, TaskWorkflowSnapshot | null>>({});
+  let workflowLoadingId = $state<string | null>(null);
+  let workflowErrors = $state<Record<string, string>>({});
   const pendingGateTasks = $derived(
     tasks.filter((t) => t.status === 'pending_plan_approval' || t.status === 'pending_human_signoff')
   );
@@ -69,6 +77,19 @@
   function openGateReview(task: TaskRecord, e?: Event) {
     if (e) e.stopPropagation();
     reviewTask = task;
+  }
+
+  async function fetchTaskWorkflow(id: string) {
+    workflowLoadingId = id;
+    workflowErrors = { ...workflowErrors, [id]: '' };
+    try {
+      const res = (await api.get(`/api/v1/sdlc/tasks/${encodeURIComponent(id)}`)) as SdlcTaskDetailResponse;
+      workflowByTaskId = { ...workflowByTaskId, [id]: res?.workflow || null };
+    } catch (err: unknown) {
+      workflowErrors = { ...workflowErrors, [id]: getErrorMessage(err) };
+    } finally {
+      if (workflowLoadingId === id) workflowLoadingId = null;
+    }
   }
 
   async function loadConfig() {
@@ -144,7 +165,9 @@
   }
 
   function toggleExpand(id: string) {
-    expandedId = expandedId === id ? null : id;
+    const nextId = expandedId === id ? null : id;
+    expandedId = nextId;
+    if (nextId) void fetchTaskWorkflow(nextId);
   }
 
   async function deleteTask(id: string, e?: Event) {
@@ -546,6 +569,15 @@
                   <p class="text-xs font-bold theme-text-muted">Project: <code class="theme-text-secondary">{task.project_path}</code></p>
                 {/if}
 
+                <TaskWorkflowDetailsPanel
+                  {task}
+                  workflow={workflowByTaskId[task.id] || null}
+                  loading={workflowLoadingId === task.id}
+                  error={workflowErrors[task.id] || null}
+                  onRetry={() => fetchTaskWorkflow(task.id)}
+                  onInspectWorkflow={() => openGateReview(task)}
+                />
+
                 {#if task.dor_result && task.dor_result.missing && task.dor_result.missing.length > 0}
                   <div>
                     <h3 class="text-xs font-black theme-text-secondary uppercase tracking-wide mb-1.5">DoR Missing Criteria</h3>
@@ -588,7 +620,7 @@
                   </div>
                 {/if}
 
-                {#if (!task.dor_result || Object.keys(task.dor_result).length === 0) && (!task.slop_result || Object.keys(task.slop_result).length === 0) && (!task.evidence || Object.keys(task.evidence).length === 0)}
+                {#if (!task.dor_result || Object.keys(task.dor_result).length === 0) && (!task.slop_result || Object.keys(task.slop_result).length === 0) && (!task.evidence || Object.keys(task.evidence).length === 0) && !workflowByTaskId[task.id]?.plan && !workflowByTaskId[task.id]?.brief && !(workflowByTaskId[task.id]?.tasks?.length)}
                   <p class="text-xs font-semibold theme-text-muted">No gate results or evidence recorded for this task yet.</p>
                 {/if}
 
@@ -622,6 +654,9 @@
     task={reviewTask}
     open={Boolean(reviewTask)}
     onClose={() => { reviewTask = null; }}
-    onCompleted={loadTasks}
+    onCompleted={() => {
+      if (expandedId) void fetchTaskWorkflow(expandedId);
+      void loadTasks();
+    }}
   />
 </div>

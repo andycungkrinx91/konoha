@@ -4,22 +4,25 @@
     GateEnvelope,
     GateVerdictResponse,
     SdlcTaskDetailResponse,
-    TaskRecord
+    TaskRecord,
+    TaskWorkflowSnapshot
   } from '#lib/shared/api/contracts.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { useScrollLock } from '#lib/scrollLock.svelte.ts';
   import NinjaLoader from '#lib/shared/ui/NinjaLoader.svelte';
+  import BriefPane from './BriefPane.svelte';
   import Gate1PlanPane from './Gate1PlanPane.svelte';
   import Gate2DeliveryPane from './Gate2DeliveryPane.svelte';
   import GateVerdictDock from './GateVerdictDock.svelte';
+  import TodoPane from './TodoPane.svelte';
   import {
     buildGateVerdictPayload,
-    normalizeGate1ViewModel,
     normalizeGate2ViewModel,
     resolveGateKind,
     type NavigableSection,
     type VerdictMode
   } from './gateReviewHelpers.ts';
+  import { formatPhaseLabel, resolvePlanModelWithWorkflow } from './workflowDetailHelpers.ts';
 
   let {
     task = null,
@@ -39,6 +42,7 @@
   let loadError = $state<string | null>(null);
   let detailTask = $state<TaskRecord | null>(null);
   let gate = $state<GateEnvelope | null>(null);
+  let workflow = $state<TaskWorkflowSnapshot | null>(null);
   let activeSectionId = $state('');
   let selectedMode = $state<VerdictMode>('approve');
   let refinementText = $state('');
@@ -50,11 +54,19 @@
 
   const effectiveTask = $derived(detailTask || task);
   const gateKind = $derived(resolveGateKind(effectiveTask, gate));
-  const gate1Model = $derived(normalizeGate1ViewModel(effectiveTask, gate));
+  const gate1Model = $derived(resolvePlanModelWithWorkflow(effectiveTask, gate, workflow));
   const gate2Model = $derived(normalizeGate2ViewModel(effectiveTask, gate));
+  const isWorkflowInspectionOnly = $derived(
+    !gate &&
+    effectiveTask?.status !== 'pending_plan_approval' &&
+    effectiveTask?.status !== 'pending_human_signoff'
+  );
+  const hasWorkflowSummary = $derived(
+    Boolean(workflow?.brief) || Boolean(workflow?.tasks && workflow.tasks.length > 0) || isWorkflowInspectionOnly
+  );
 
   const outlineSections = $derived<NavigableSection[]>(
-    gateKind === 'gate_1'
+    gateKind === 'gate_1' || isWorkflowInspectionOnly
       ? gate1Model.sections.map((s) => ({ id: s.id, title: s.title }))
       : gate2Model.sections
   );
@@ -92,10 +104,12 @@
     loadError = null;
     detailTask = task;
     gate = null;
+    workflow = null;
     try {
       const res = (await api.get(`/api/v1/sdlc/tasks/${encodeURIComponent(taskId)}`)) as SdlcTaskDetailResponse;
       detailTask = res?.task || task;
       gate = res?.gate || null;
+      workflow = res?.workflow || null;
       submitError = null;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -212,10 +226,14 @@
       <header class="px-4 sm:px-5 py-3 border-b flex items-center justify-between gap-3 shrink-0" style="border-color: var(--am-line-strong);">
         <div class="min-w-0 flex flex-wrap items-center gap-2">
           <span
-            class="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-extrabold uppercase tracking-wider border badge-status badge-status-warning"
+            class="px-2.5 py-0.5 rounded-full text-[10.5px] font-mono font-extrabold uppercase tracking-wider border badge-status {isWorkflowInspectionOnly ? 'badge-status-info' : 'badge-status-warning'}"
             data-testid="gate-review-badge"
           >
-            {gateKind === 'gate_1' ? 'Gate 1 · Plan Review' : 'Gate 2 · Delivery Review'}
+            {isWorkflowInspectionOnly
+              ? `Workflow · ${formatPhaseLabel(workflow?.phase || effectiveTask?.status)}`
+              : gateKind === 'gate_1'
+                ? 'Gate 1 · Plan Review'
+                : 'Gate 2 · Delivery Review'}
           </span>
           <h2 id="gate-review-title" class="font-display text-sm sm:text-base font-extrabold theme-text truncate">
             {effectiveTask.id}
@@ -335,29 +353,65 @@
           <div
             bind:this={scrollPaneEl}
             onscroll={handlePaneScroll}
-            class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5"
+            class="flex-1 min-w-0 overflow-y-auto p-4 sm:p-5 space-y-4"
             data-testid="gate-content-pane"
           >
-            {#if gateKind === 'gate_1'}
+            {#if hasWorkflowSummary}
+              <div class="grid grid-cols-1 lg:grid-cols-2 gap-3.5" data-testid="gate-workflow-summary-grid">
+                <BriefPane brief={workflow?.brief || null} phase={workflow?.phase || effectiveTask?.status || null} compact={true} />
+                <TodoPane tasks={workflow?.tasks || []} compact={true} />
+              </div>
+            {/if}
+
+            {#if gateKind === 'gate_1' || isWorkflowInspectionOnly}
               <Gate1PlanPane task={effectiveTask} model={gate1Model} {activeSectionId} onSelectSection={jumpToSection} />
             {:else}
               <Gate2DeliveryPane task={effectiveTask} model={gate2Model} hasLiveGate={Boolean(gate)} {activeSectionId} />
+              {#if !gate1Model.isPlanMissing}
+                <details class="rounded-[12px] border theme-border p-3.5 theme-bg-surface" data-testid="post-gate1-plan-details">
+                  <summary class="text-xs font-extrabold uppercase tracking-wider theme-text cursor-pointer select-none">
+                    Recorded Plan ({gate1Model.sections.length} section{gate1Model.sections.length === 1 ? '' : 's'})
+                  </summary>
+                  <div class="mt-3 pt-3 border-t theme-border">
+                    <Gate1PlanPane task={effectiveTask} model={gate1Model} {activeSectionId} onSelectSection={jumpToSection} />
+                  </div>
+                </details>
+              {/if}
             {/if}
           </div>
         {/if}
       </div>
 
-      <!-- Bottom OMP Action Dock -->
+      <!-- Bottom OMP Action Dock or Read-Only Footer -->
       {#if !loading && !loadError}
-        <GateVerdictDock
-          {gateKind}
-          bind:selectedMode
-          bind:refinementText
-          {submitting}
-          errorMessage={submitError}
-          onSubmit={handleSubmitVerdict}
-          onCancel={handleClose}
-        />
+        {#if !isWorkflowInspectionOnly}
+          <GateVerdictDock
+            {gateKind}
+            bind:selectedMode
+            bind:refinementText
+            {submitting}
+            errorMessage={submitError}
+            onSubmit={handleSubmitVerdict}
+            onCancel={handleClose}
+          />
+        {:else}
+          <footer
+            class="px-4 sm:px-5 py-3 border-t flex items-center justify-between gap-3 shrink-0"
+            style="border-color: var(--am-line-strong); background-color: var(--am-surface-2);"
+            data-testid="workflow-readonly-footer"
+          >
+            <span class="text-xs font-semibold theme-text-secondary">
+              Plan &amp; workflow read-only inspection (Phase: {formatPhaseLabel(workflow?.phase || effectiveTask?.status)})
+            </span>
+            <button
+              type="button"
+              onclick={handleClose}
+              class="btn-3d btn-3d-secondary px-4 py-2 rounded-[10px] text-xs font-bold cursor-pointer"
+            >
+              Close
+            </button>
+          </footer>
+        {/if}
       {/if}
     </div>
   </dialog>

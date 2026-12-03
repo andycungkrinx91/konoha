@@ -170,9 +170,43 @@ export interface GateEnvelope {
   interactive_prompt?: GateInteractivePrompt;
 }
 
+export interface WorkflowArchitectureBoundaries {
+  zero_slop?: boolean;
+  circuit_breaker_active?: boolean;
+  token_budget?: number;
+  max_remediations?: number;
+}
+
+export interface WorkflowBrief {
+  objective?: string;
+  plan_reference?: string;
+  architecture_boundaries?: WorkflowArchitectureBoundaries;
+  validation_criteria?: string;
+  created_at?: string;
+}
+
+export interface WorkflowTodoItem {
+  id?: string;
+  task?: string;
+  title?: string;
+  content?: string;
+  agent?: string;
+  status?: string;
+  parallel_group?: string;
+}
+
+export interface TaskWorkflowSnapshot {
+  phase: string;
+  plan: string | null;
+  plan_path: string | null;
+  brief: WorkflowBrief | null;
+  tasks: WorkflowTodoItem[];
+}
+
 export interface SdlcTaskDetailResponse {
   task: TaskRecord;
   gate: GateEnvelope | null;
+  workflow?: TaskWorkflowSnapshot | null;
 }
 
 export interface GateVerdictRequest {
