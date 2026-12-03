@@ -21,6 +21,7 @@ export {
   buildDevSpawnSpec,
   detectDevServerUrlFromOutput,
   isBrowserAutoOpenBlocked,
+  normalizeLocalDevUrl,
   resolveDevPackageManager
 };
 export type { BrowserOpenGuardOptions, BrowserOpenGuardResult, DevPackageManager } from './dev_server_runner.js';
@@ -122,7 +123,10 @@ export function resolveSystemBrowserCommand(
   url: string,
   platform: NodeJS.Platform | string = process.platform
 ): { command: string; args: string[] } {
-  const safeUrl = String(url || 'http://localhost:3000').trim();
+  const safeUrl = normalizeLocalDevUrl(String(url || ''));
+  if (!safeUrl) {
+    throw new Error(`Refused unsafe or non-local browser URL: ${String(url || '').slice(0, 120)}`);
+  }
   if (platform === 'darwin') return { command: 'open', args: [safeUrl] };
   if (platform === 'win32') return { command: 'cmd', args: ['/c', 'start', '', safeUrl] };
   return { command: 'xdg-open', args: [safeUrl] };
@@ -146,8 +150,16 @@ export async function openSystemBrowser(
   url: string,
   options: OpenBrowserOptions = {}
 ): Promise<OpenBrowserResult> {
+  let spec: { command: string; args: string[] };
+  try {
+    spec = resolveSystemBrowserCommand(url, options.platform || process.platform);
+  } catch (err) {
+    return {
+      opened: false,
+      error: err instanceof Error ? err.message : String(err)
+    };
+  }
   const guard = isBrowserAutoOpenBlocked(options);
-  const spec = resolveSystemBrowserCommand(url, options.platform || process.platform);
   if (guard.blocked) {
     return {
       opened: false,

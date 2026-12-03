@@ -15,6 +15,7 @@ export const {
   inspectMotionAnd3dCapabilities,
   inspectRenderedHtml,
   isBrowserAutoOpenBlocked,
+  normalizeLocalDevUrl,
   openSystemBrowser,
   resolveDevPackageManager,
   resolveSystemBrowserCommand,

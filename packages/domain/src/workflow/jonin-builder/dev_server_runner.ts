@@ -182,11 +182,18 @@ export function buildDevSpawnSpec(
   return { command: pm, args: pmArgs };
 }
 
-/** Normalize hostnames like `0.0.0.0` or `[::]` to `127.0.0.1` for local readiness probing. */
+const ALLOWED_LOCAL_DEV_HOSTS = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
+const UNSAFE_BROWSER_URL_METACHARS_RE = /[&|<>^()%!`"'\r\n\s]/;
+
+/** Normalize hostnames like `0.0.0.0` or `[::]` to `127.0.0.1` and reject non-loopback or shell-metacharacter URLs. */
 export function normalizeLocalDevUrl(rawUrl: string): string | null {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : '';
+  if (!trimmed || UNSAFE_BROWSER_URL_METACHARS_RE.test(trimmed)) {
+    return null;
+  }
   let parsed: URL;
   try {
-    parsed = new URL(rawUrl.trim());
+    parsed = new URL(trimmed);
   } catch {
     return null;
   }
@@ -197,7 +204,14 @@ export function normalizeLocalDevUrl(rawUrl: string): string | null {
   if (bareHost === '0.0.0.0' || bareHost === '::' || bareHost === '[::]') {
     parsed.hostname = '127.0.0.1';
   }
-  return parsed.toString();
+  if (!ALLOWED_LOCAL_DEV_HOSTS.has(parsed.hostname.toLowerCase())) {
+    return null;
+  }
+  const serialized = parsed.toString();
+  if (UNSAFE_BROWSER_URL_METACHARS_RE.test(serialized)) {
+    return null;
+  }
+  return serialized;
 }
 
 /** Extract and normalize the first local HTTP(S) URL emitted by dev-server logs. */

@@ -23,7 +23,10 @@ const {
   buildDevSpawnSpec,
   detectDevServerUrlFromOutput,
   isBrowserAutoOpenBlocked,
+  normalizeLocalDevUrl,
+  openSystemBrowser,
   resolveDevPackageManager,
+  resolveSystemBrowserCommand,
   startDevServerWithLiveBrowser
 } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'jonin-builder', 'live_browser_monitor'));
 const { openUrlInBrowser } = require(path.join(ROOT, 'dist', 'bin', 'lib', 'ui_commands'));
@@ -224,6 +227,57 @@ async function verifyGuardHelpersAndSpawnSpec(tmpDir: string): Promise<void> {
     assert.strictEqual(openUrlInBrowser('http://localhost:1404/'), false);
   });
   assert.strictEqual(fs.existsSync(callLog), false, 'Guarded openUrlInBrowser must never spawn OS opener');
+
+  // Security regression: reject cmd.exe metacharacters, non-loopback hosts, and non-http(s) schemes
+  const unsafeUrls = [
+    'http://127.0.0.1:5173/&calc.exe',
+    'http://localhost:3000/|whoami',
+    'http://localhost:3000/%TEMP%',
+    'http://localhost:3000/^test',
+    'http://evil.example.com:3000/',
+    'javascript:alert(1)',
+    'file:///etc/passwd',
+    '-flag',
+    '',
+    '   '
+  ];
+  for (const unsafeUrl of unsafeUrls) {
+    assert.strictEqual(
+      normalizeLocalDevUrl(unsafeUrl),
+      null,
+      `normalizeLocalDevUrl must reject unsafe URL: ${JSON.stringify(unsafeUrl)}`
+    );
+    assert.throws(
+      () => resolveSystemBrowserCommand(unsafeUrl, 'win32'),
+      /Refused unsafe or non-local browser URL/,
+      `resolveSystemBrowserCommand(win32) must reject: ${JSON.stringify(unsafeUrl)}`
+    );
+    assert.throws(
+      () => resolveSystemBrowserCommand(unsafeUrl, 'linux'),
+      /Refused unsafe or non-local browser URL/,
+      `resolveSystemBrowserCommand(linux) must reject: ${JSON.stringify(unsafeUrl)}`
+    );
+    await withEnvOverrides(clearGuardEnv(), async () => {
+      const sysRes = await openSystemBrowser(unsafeUrl, { platform: 'win32' });
+      assert.strictEqual(sysRes.opened, false);
+      assert.match(String(sysRes.error || ''), /Refused unsafe or non-local browser URL/);
+    });
+  }
+  assert.strictEqual(
+    detectDevServerUrlFromOutput('Local: http://127.0.0.1:5173/&calc.exe\n'),
+    null,
+    'detectDevServerUrlFromOutput must reject URLs with cmd.exe metacharacters'
+  );
+  await withEnvOverrides(clearGuardEnv({ PATH: `${shimDir}${path.delimiter}${process.env.PATH || ''}` }), () => {
+    for (const unsafeUrl of unsafeUrls) {
+      assert.strictEqual(
+        openUrlInBrowser(unsafeUrl),
+        false,
+        `openUrlInBrowser must reject unsafe URL: ${JSON.stringify(unsafeUrl)}`
+      );
+    }
+  });
+  assert.strictEqual(fs.existsSync(callLog), false, 'Unsafe URLs must never spawn OS opener');
 }
 
 async function verifyStartDevServerBehavior(tmpDir: string): Promise<void> {

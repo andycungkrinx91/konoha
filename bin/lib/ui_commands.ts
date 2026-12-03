@@ -22,10 +22,11 @@ const {
 const { cmdUiBuild } = require('./ui_build');
 
 function openUrlInBrowser(targetUrl: string): boolean {
-  if (typeof targetUrl !== 'string' || !targetUrl.trim()) return false;
+  const trimmed = typeof targetUrl === 'string' ? targetUrl.trim() : '';
+  if (!trimmed || /[&|<>^()%!`"'\r\n\s]/.test(trimmed)) return false;
   let parsed;
   try {
-    parsed = new URL(targetUrl.trim());
+    parsed = new URL(trimmed);
   } catch (_) {
     return false;
   }
@@ -38,6 +39,7 @@ function openUrlInBrowser(targetUrl: string): boolean {
   if (isBrowserAutoOpenBlocked().blocked) return false;
 
   targetUrl = parsed.toString();
+  if (/[&|<>^()%!`"'\r\n\s]/.test(targetUrl)) return false;
   const p = process.platform;
   try {
     if (p === 'darwin') {
