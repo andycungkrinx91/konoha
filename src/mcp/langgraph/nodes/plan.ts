@@ -13,12 +13,16 @@ type AnyRec = Record<string, any>;
 
 function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskId: string, clearChoice = false): AnyRec {
   if (taskDir) saveWorkflowStatus(taskDir, status);
+  const projectPath = String(status.project_path || state.projectPath || '');
   const prompt = buildGate1Prompt(
     status,
     taskDir,
     rootTaskId,
     undefined,
-    state.client ? { client: String(state.client) } : undefined
+    {
+      ...(state.client ? { client: String(state.client) } : {}),
+      ...(projectPath ? { projectPath } : {})
+    }
   );
   const payload: AnyRec = {
     status,

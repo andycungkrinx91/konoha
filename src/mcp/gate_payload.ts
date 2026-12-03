@@ -11,6 +11,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { swallow } from '@konoha/kernel';
 
+import { readWorkspacePlanFile } from './workspace_plan';
+
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
 export const LEGACY_PLAN_ARTIFACT_NAME = 'plan.md';
@@ -18,7 +20,7 @@ export const GATE1_COMPACT_PLAN_THRESHOLD = 1200;
 
 export const PLAN_MISSING_NOTICE = 'Plan text was not recorded for this task. Regenerate the plan (option 2) before approving.';
 
-export type PlanSourceKind = 'dispatch_result' | 'status' | 'contract.jsonl' | 'plan.md' | 'recorded_tasks' | 'not_recorded';
+export type PlanSourceKind = 'dispatch_result' | 'status' | 'contract.jsonl' | 'plan.md' | 'workspace_plan.md' | 'recorded_tasks' | 'not_recorded';
 
 export interface PlanSection {
   title: string;
@@ -77,6 +79,7 @@ export interface HitlGatePromptLike {
   options?: HitlPickerOptionLike[];
   plan?: string;
   plan_path?: string | null;
+  workspace_plan_path?: string | null;
   plan_sections?: PlanSection[];
   plan_source?: string;
   tasks?: DeliveryTaskLike[];
@@ -95,6 +98,7 @@ interface NormalizedGatePreview {
   questionLine: string;
   planText: string;
   planPath: string | null;
+  workspacePlanPath: string | null;
   planSource: string;
   sections: PlanSection[];
   tasks: Array<{ id: string; agent: string; task: string; status: string }>;
@@ -137,6 +141,7 @@ function _normalizeGatePreview(prompt: HitlGatePromptLike): NormalizedGatePrevie
     questionLine,
     planText,
     planPath: typeof prompt.plan_path === 'string' && prompt.plan_path ? prompt.plan_path : null,
+    workspacePlanPath: typeof prompt.workspace_plan_path === 'string' && prompt.workspace_plan_path ? prompt.workspace_plan_path : null,
     planSource: String(prompt.plan_source || (planText ? 'status' : 'not_recorded')),
     sections,
     tasks,
@@ -206,15 +211,17 @@ export function buildPlanOutlineSummary(
 export function buildGate1MessagePlanBody(
   planText: string,
   planSections: PlanSection[],
-  planPath: string | null
+  planPath: string | null,
+  workspacePlanPath: string | null = null
 ): string {
   const trimmedPlan = String(planText || '').trim();
   const hasArtifact = _artifactFileExists(planPath);
   const compact = hasArtifact && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD;
+  const wsLine = workspacePlanPath ? `Workspace plan written to ${workspacePlanPath}\n` : '';
   if (compact) {
-    return `\nFull plan written to ${planPath}\n\n${buildPlanOutlineSummary(planSections, trimmedPlan, planPath)}\n`;
+    return `\nFull plan written to ${planPath}\n${wsLine}\n${buildPlanOutlineSummary(planSections, trimmedPlan, planPath)}\n`;
   }
-  return hasArtifact ? `\nFull plan written to ${planPath}\n\n${trimmedPlan}\n` : `\n${trimmedPlan}\n`;
+  return hasArtifact ? `\nFull plan written to ${planPath}\n${wsLine}\n${trimmedPlan}\n` : `\n${wsLine}${trimmedPlan}\n`;
 }
 
 export function compactInteractivePromptPayload<T extends object>(
@@ -366,7 +373,8 @@ function planFromTasks(status?: Record<string, unknown> | null): string {
 export function resolveGate1Plan(
   status: Record<string, unknown> | null | undefined,
   resolvedTaskDir: string | null | undefined,
-  planText?: unknown
+  planText?: unknown,
+  projectPath?: string | null
 ): ResolvedPlan {
   const explicit = planText === undefined || planText === null ? '' : String(planText);
   if (explicit.trim()) return { content: explicit, source: 'dispatch_result' };
@@ -380,6 +388,8 @@ export function resolveGate1Plan(
   }
   if (persisted.trim()) return { content: persisted, source: 'status' };
   if (artifact) return { content: artifact, source: artifactSource };
+  const workspacePlan = readWorkspacePlanFile(projectPath || (status && typeof status.project_path === 'string' ? status.project_path : null), resolvedTaskDir);
+  if (workspacePlan.trim()) return { content: workspacePlan, source: 'workspace_plan.md' };
   const fromTasks = planFromTasks(status).trim();
   if (fromTasks) return { content: fromTasks, source: 'recorded_tasks' };
   return { content: PLAN_MISSING_NOTICE, source: 'not_recorded' };
@@ -455,6 +465,7 @@ function _buildGate1MarkdownLines(
     `- **Source:** \`${data.planSource}\``,
     `- **Plan Artifact:** ${data.planPath ? `\`${data.planPath}\`` : '`plan_path: null (not persisted)`'}`
   ];
+  if (data.workspacePlanPath) lines.push(`- **Workspace Plan:** \`${data.workspacePlanPath}\``);
   const compact = _isCompactGate1Preview(data);
   if (compact && options.summaryOnly) {
     lines.push('', `#### Plan Summary (${data.sections.length || 1} section(s), ${data.planText.length} chars)`);

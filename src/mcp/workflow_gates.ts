@@ -10,6 +10,7 @@ const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
 import { slicePreservingHeadMiddleTail, getConfigValue, swallow, contextCompaction } from '@konoha/kernel';
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
+import { writeWorkspacePlanFile } from './workspace_plan';
 import {
   PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
   resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
@@ -216,9 +217,8 @@ function renderChoiceList(labels: readonly string[]): string {
 }
 
 const OPTIONAL_PAYLOAD_KEYS = [
-  'plan', 'plan_path', 'plan_sections', 'plan_source', 'tasks',
-  'implemented', 'modified_files', 'completed_work',
-  'validation_evidence', 'risks', 'report_path', 'confidence'
+  'plan', 'plan_path', 'workspace_plan_path', 'plan_sections', 'plan_source', 'tasks',
+  'implemented', 'modified_files', 'completed_work', 'validation_evidence', 'risks', 'report_path', 'confidence'
 ] as const;
 
 function buildPromptPayload(input: {
@@ -392,20 +392,20 @@ function buildGate1Prompt(
   resolvedTaskDir: string,
   rootTaskId: string,
   planContent?: unknown,
-  options: { client?: string } = {}
+  options: { client?: string; projectPath?: string } = {}
 ): string {
-  const resolved = resolveGate1Plan(status, resolvedTaskDir, planContent);
+  const effProjectPath = options.projectPath || (typeof status.project_path === 'string' ? status.project_path : '') || '';
+  const resolved = resolveGate1Plan(status, resolvedTaskDir, planContent, effProjectPath);
   const planText = resolved.content;
   let planPath: string | null = null;
   if (resolved.source === PLAN_ARTIFACT_NAME && resolvedTaskDir) {
-    try {
-      planPath = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME);
-    } catch (_) {
-      planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId);
-    }
+    try { planPath = path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME); } catch (_) { planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId); }
   } else {
     planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
   }
+  const workspacePlanPath = writeWorkspacePlanFile(effProjectPath, planText, {
+    taskId: rootTaskId, planPath, taskDir: resolvedTaskDir, tasks: Array.isArray(status.tasks) ? status.tasks : []
+  });
   const planSections = buildPlanSections(planText);
   const trimmedPlan = String(planText || '').trim();
   const shouldCompact = Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
@@ -413,19 +413,18 @@ function buildGate1Prompt(
   const promptPayload = buildPromptPayload({
     gate: 'gate_1', gateName: 'Gate 1 (Plan Approval)', title: 'Gate 1: Action Plan Approval Required',
     question: 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1). How would you like to proceed?',
-    choices, plan: planText, plan_path: planPath, plan_sections: planSections, plan_source: resolved.source,
-    tasks: Array.isArray(status.tasks) ? status.tasks : [],
-    options: getGate1PickerOptions(GATE1_CHOICES, CUSTOM_CHOICE_LABEL)
+    choices, plan: planText, plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_sections: planSections, plan_source: resolved.source,
+    tasks: Array.isArray(status.tasks) ? status.tasks : [], options: getGate1PickerOptions(GATE1_CHOICES, CUSTOM_CHOICE_LABEL)
   });
 
   const message = 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1).\n' +
-    buildGate1MessagePlanBody(trimmedPlan, planSections, planPath) +
+    buildGate1MessagePlanBody(trimmedPlan, planSections, planPath, workspacePlanPath) +
     '\nReply with the option label (or its number):\n' + renderChoiceList(choices) +
     `\n\nChoosing "${CUSTOM_CHOICE_LABEL}" lets you type any instruction, e.g.: ${CUSTOM_CHOICE_LABEL}: use Postgres instead of SQLite`;
 
   const baseEnvelope: Record<string, unknown> = {
     status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1',
-    plan: planText, plan_path: planPath, plan_source: resolved.source, tasks: status.tasks || [],
+    plan: planText, plan_path: planPath, workspace_plan_path: workspacePlanPath, plan_source: resolved.source, tasks: status.tasks || [],
     ...(shouldCompact ? {} : { plan_sections: planSections })
   };
 

@@ -225,7 +225,10 @@ function handlePlanCompletion(completion: AnyRec, status: WorkflowStatus, contex
       });
     } catch (err) { swallow(err, 'workflow_completion.handlePlanCompletion.notify'); }
 
-    const clientOpts = typeof status.client === 'string' && status.client ? { client: status.client } : undefined;
+    const projPath = typeof status.project_path === 'string' && status.project_path ? status.project_path : undefined;
+    const clientOpts = (typeof status.client === 'string' && status.client) || projPath
+      ? { ...(typeof status.client === 'string' && status.client ? { client: status.client } : {}), ...(projPath ? { projectPath: projPath } : {}) }
+      : undefined;
     return {
       response: buildGate1Prompt(status, resolvedTaskDir as string, rootTaskId, planContent, clientOpts)
     };
