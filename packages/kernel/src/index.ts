@@ -13,6 +13,7 @@ import * as dbSchemaModule from './db_schema.js';
 import * as networkGuard from './network_guard.js';
 import * as contextBudget from './context_budget.js';
 import * as runtimeState from './runtime_state.js';
+import * as vaultSidecars from './vault_sidecars.js';
 import * as configBackupManager from './config_backup_manager.js';
 import * as configMerger from './config_merger.js';
 import * as vectorSearch from './vector_search.js';
@@ -26,6 +27,7 @@ export {
   networkGuard,
   contextBudget,
   runtimeState,
+  vaultSidecars,
   configBackupManager,
   configMerger,
   vectorSearch,
@@ -192,7 +194,8 @@ export {
   isLegacyV1,
   maskSecret,
   getVaultKey,
-  resetVaultKeyCache
+  resetVaultKeyCache,
+  markSaltRestored
 } from './crypto_vault.js';
 
 export {
@@ -261,6 +264,7 @@ export interface KernelBackupResult {
   readonly success: boolean;
   readonly targetPath: string;
   readonly sizeBytes: number;
+  readonly sidecars?: readonly string[];
 }
 
 export interface KernelRebuildFtsResult {
@@ -330,6 +334,7 @@ export interface KernelCryptoVaultFacade {
   maskSecret(value: unknown, visibleCount?: number): string;
   getVaultKey(): Buffer;
   resetVaultKeyCache(): void;
+  markSaltRestored?(saltFilePath?: string): void;
 }
 
 export type KernelCircuitStateValue = 'CLOSED' | 'OPEN' | 'HALF_OPEN';

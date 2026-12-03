@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { hasCanonicalCodeChunksLayout } from './code_intel_ddl';
 import { hasCanonicalMemoryBrainLayout, type SqliteConnectionLike } from './memory_brain_ddl';
+import { backupVaultSidecars, resolveBackupVaultSidecars, restoreVaultSidecars } from './vault_sidecars';
 
 const SQLITE_HEADER_MAGIC = 'SQLite format 3\0';
 
@@ -204,6 +205,7 @@ function createAndVerifyPreMigrationBackup(
     const candidate = typeof res === 'string' ? res : (typeof res === 'object' && res !== null ? (res.targetPath || res.backupPath || null) : null);
     if (candidate) {
       verifySqliteBackupFile(candidate);
+      backupVaultSidecars(dbPath, candidate);
       return { created: true, backupPath: candidate, skipped: false };
     }
     return { created: false, backupPath: null, skipped: false };
@@ -219,6 +221,7 @@ function createAndVerifyPreMigrationBackup(
     conn.prepare('VACUUM INTO ?').run(dest);
     try { fs.chmodSync(dest, 0o600); } catch { /* posix permission hardening */ }
     verifySqliteBackupFile(dest);
+    backupVaultSidecars(dbPath, dest);
     return { created: true, backupPath: dest, skipped: false };
   } catch (err) {
     try {
@@ -234,6 +237,7 @@ function createAndVerifyPreMigrationBackup(
 
 function restoreFromVerifiedBackupFile(targetDbPath: string, backupPath: string): string {
   verifySqliteBackupFile(backupPath);
+  resolveBackupVaultSidecars(backupPath, targetDbPath);
   const stage = `${targetDbPath}.restore-tmp-${process.pid}`;
   fs.copyFileSync(backupPath, stage);
   for (const suffix of ['-wal', '-shm', '-journal']) {
@@ -243,6 +247,10 @@ function restoreFromVerifiedBackupFile(targetDbPath: string, backupPath: string)
     } catch { /* ignore missing sidecar */ }
   }
   fs.renameSync(stage, targetDbPath);
+  if (process.platform !== 'win32') {
+    try { fs.chmodSync(targetDbPath, 0o600); } catch { /* posix permission hardening */ }
+  }
+  restoreVaultSidecars(backupPath, targetDbPath);
   return targetDbPath;
 }
 

@@ -171,3 +171,274 @@ test('Vault KDF uses per-install 0600 random salt, falls back to legacy fixed sa
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test('Salt-loss fails loudly when DB or sibling config.json has enc:v2 secrets and refuses to auto-create .vault_salt', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_vault_salt_loss_'));
+  const dbMod = require(path.join(REPO_ROOT, 'dist', 'src', 'db.js'));
+  const kernel = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));
+  const prevDbPath = dbMod.DB_PATH;
+  const prevMaster = process.env.KONOHA_MASTER_KEY;
+
+  try {
+    // Install with SQLite bridges enc:v2 secret
+    const dbDir = path.join(tmpRoot, 'db-install');
+    fs.mkdirSync(dbDir, { recursive: true });
+    const dbPath = path.join(dbDir, 'konoha.db');
+    const saltPath = path.join(dbDir, '.vault_salt');
+
+    process.env.KONOHA_MASTER_KEY = TEST_MASTER_KEY;
+    dbMod.DB_PATH = dbPath;
+    kernel.resetVaultKeyCache();
+    const conn = dbMod.getConnection(dbPath, false);
+    dbMod.setupSchema(conn);
+    conn.close();
+
+    kernel.dbBridges.upsertBridge(
+      { name: 'salt-loss-bridge', port: 11441, provider: 'openai', enabled: true, apiKey: 'sk-salt-loss-secret-value' },
+      dbPath
+    );
+    const readConn = dbMod.getConnection(dbPath, false);
+    const row = readConn.prepare('SELECT api_key FROM bridges WHERE name = ?').get('salt-loss-bridge') as { api_key: string };
+    readConn.close();
+    assert.ok(row.api_key.startsWith('enc:v2:'));
+    assert.equal(fs.existsSync(saltPath), true);
+
+    // Delete .vault_salt and clear cache -> must fail loudly without recreating .vault_salt
+    fs.rmSync(saltPath, { force: true });
+    kernel.resetVaultKeyCache();
+
+    assert.throws(
+      () => kernel.getVaultKey(),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /Crypto vault key unavailable or corrupted/i);
+        assert.ok(err.message.includes(saltPath), `Expected error to name ${saltPath}, got: ${err.message}`);
+        assert.match(err.message, /restore/i);
+        return true;
+      }
+    );
+    assert.equal(fs.existsSync(saltPath), false, 'getVaultKey must NOT auto-create .vault_salt when DB holds enc:v2 secrets');
+
+    assert.throws(
+      () => kernel.decryptSecret(row.api_key),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /Crypto vault key unavailable or corrupted/i);
+        assert.ok(err.message.includes(saltPath));
+        assert.match(err.message, /restore/i);
+        return true;
+      }
+    );
+    assert.equal(fs.existsSync(saltPath), false, 'decryptSecret must NOT auto-create .vault_salt');
+
+    // Sibling config.json containing enc:v2 secret without DB secrets also blocks auto-creation
+    const cfgDir = path.join(tmpRoot, 'cfg-install');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    const cfgDbPath = path.join(cfgDir, 'konoha.db');
+    const cfgSaltPath = path.join(cfgDir, '.vault_salt');
+    fs.writeFileSync(
+      path.join(cfgDir, 'config.json'),
+      JSON.stringify({ telegram: { bot_token: row.api_key } }, null, 2),
+      'utf8'
+    );
+    dbMod.DB_PATH = cfgDbPath;
+    kernel.resetVaultKeyCache();
+    assert.throws(
+      () => kernel.encryptSecret('new-secret'),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /Crypto vault key unavailable or corrupted/i);
+        assert.ok(err.message.includes(cfgSaltPath));
+        return true;
+      }
+    );
+    assert.equal(fs.existsSync(cfgSaltPath), false, 'Must NOT auto-create .vault_salt when sibling config.json has enc:v2 secrets');
+
+    // Auto-created salt on fresh install + subsequent enc:v2 decrypt failure names saltPath and restore guidance
+    const freshDir = path.join(tmpRoot, 'fresh-install');
+    fs.mkdirSync(freshDir, { recursive: true });
+    const freshDbPath = path.join(freshDir, 'konoha.db');
+    const freshSaltPath = path.join(freshDir, '.vault_salt');
+    dbMod.DB_PATH = freshDbPath;
+    kernel.resetVaultKeyCache();
+    const freshKey = kernel.getVaultKey();
+    assert.equal(freshKey.length, 32);
+    assert.equal(fs.existsSync(freshSaltPath), true);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(freshSaltPath).mode & 0o777, 0o600);
+    }
+    assert.throws(
+      () => kernel.decryptSecret(row.api_key),
+      (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /Crypto vault key unavailable or corrupted/i);
+        assert.ok(err.message.includes(freshSaltPath), `Expected error to name ${freshSaltPath}, got: ${err.message}`);
+        assert.match(err.message, /restore/i);
+        return true;
+      }
+    );
+  } finally {
+    dbMod.DB_PATH = prevDbPath;
+    if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
+    else process.env.KONOHA_MASTER_KEY = prevMaster;
+    kernel.resetVaultKeyCache();
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('Backup and restore flows preserve .vault_salt and .vault_key with POSIX 0600 mode (kernel + konoha db CLI)', () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_vault_sidecars_'));
+  const dbMod = require(path.join(REPO_ROOT, 'dist', 'src', 'db.js'));
+  const kernel = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));
+  const migrationSafety = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'db_migration_safety.js'));
+  const cliPath = path.join(REPO_ROOT, 'dist', 'bin', 'cli.js');
+  const prevDbPath = dbMod.DB_PATH;
+  const prevMaster = process.env.KONOHA_MASTER_KEY;
+
+  try {
+    const srcDir = path.join(tmpRoot, 'source-home');
+    fs.mkdirSync(srcDir, { recursive: true });
+    const srcDb = path.join(srcDir, 'konoha.db');
+    const srcSalt = path.join(srcDir, '.vault_salt');
+    const srcKey = path.join(srcDir, '.vault_key');
+
+    process.env.KONOHA_MASTER_KEY = TEST_MASTER_KEY;
+    dbMod.DB_PATH = srcDb;
+    kernel.resetVaultKeyCache();
+    const conn = dbMod.getConnection(srcDb, false);
+    dbMod.setupSchema(conn);
+    conn.close();
+
+    // Initialize both .vault_salt and .vault_key on source install
+    const expectedSecret = 'sk-backup-restore-roundtrip-secret';
+    kernel.dbBridges.upsertBridge(
+      { name: 'backup-bridge', port: 11442, provider: 'openai', enabled: true, apiKey: expectedSecret },
+      srcDb
+    );
+    delete process.env.KONOHA_MASTER_KEY;
+    kernel.resetVaultKeyCache();
+    kernel.getVaultKey();
+    process.env.KONOHA_MASTER_KEY = TEST_MASTER_KEY;
+    kernel.resetVaultKeyCache();
+    assert.equal(fs.existsSync(srcSalt), true);
+    assert.equal(fs.existsSync(srcKey), true);
+    const origSaltHex = fs.readFileSync(srcSalt, 'utf8');
+    const origKeyHex = fs.readFileSync(srcKey, 'utf8');
+
+    // Kernel backupDatabase + restoreDatabase into clean target
+    const backupFile = path.join(tmpRoot, 'backups', 'snap1.db');
+    const bkpRes = dbMod.backupDatabase(backupFile, srcDb, true);
+    assert.equal(bkpRes.success, true);
+    assert.equal(fs.existsSync(`${backupFile}.vault_salt`), true);
+    assert.equal(fs.existsSync(`${backupFile}.vault_key`), true);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(`${backupFile}.vault_salt`).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(`${backupFile}.vault_key`).mode & 0o777, 0o600);
+    }
+
+    const restoreTargetDir = path.join(tmpRoot, 'restored-clean');
+    fs.mkdirSync(restoreTargetDir, { recursive: true });
+    const restoreTargetDb = path.join(restoreTargetDir, 'konoha.db');
+    const recRes = kernel.dbRecovery.restoreDatabase({ dbPath: restoreTargetDb, backupPath: backupFile, force: true });
+    assert.equal(recRes.restored, true);
+    assert.deepEqual(recRes.restoredSidecars, ['.vault_salt', '.vault_key']);
+    assert.equal(fs.readFileSync(path.join(restoreTargetDir, '.vault_salt'), 'utf8'), origSaltHex);
+    assert.equal(fs.readFileSync(path.join(restoreTargetDir, '.vault_key'), 'utf8'), origKeyHex);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(path.join(restoreTargetDir, '.vault_salt')).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(path.join(restoreTargetDir, '.vault_key')).mode & 0o777, 0o600);
+    }
+
+    dbMod.DB_PATH = restoreTargetDb;
+    kernel.resetVaultKeyCache();
+    const restoredBridges = kernel.dbBridges.listBridges(restoreTargetDb) as Array<{ name: string; apiKey?: string }>;
+    const restoredBridge = restoredBridges.find((b) => b.name === 'backup-bridge');
+    assert.ok(restoredBridge, 'Restored DB must include backup-bridge');
+    assert.equal(restoredBridge.apiKey, expectedSecret, 'Restored DB + .vault_salt must decrypt secret cleanly');
+
+    // Pre-migration backup + restoreFromVerifiedBackupFile preserves sidecars
+    const migConn = dbMod.getConnection(srcDb, false);
+    const migBk = migrationSafety.createAndVerifyPreMigrationBackup(migConn, null, {
+      currentVersion: 1,
+      targetVersion: 999
+    });
+    migConn.close();
+    assert.equal(migBk.created, true);
+    assert.ok(migBk.backupPath);
+    assert.equal(fs.existsSync(`${migBk.backupPath}.vault_salt`), true);
+    assert.equal(fs.existsSync(`${migBk.backupPath}.vault_key`), true);
+
+    const migRestoreDir = path.join(tmpRoot, 'mig-restore');
+    fs.mkdirSync(migRestoreDir, { recursive: true });
+    const migRestoreDb = path.join(migRestoreDir, 'konoha.db');
+    migrationSafety.restoreFromVerifiedBackupFile(migRestoreDb, migBk.backupPath);
+    assert.equal(fs.readFileSync(path.join(migRestoreDir, '.vault_salt'), 'utf8'), origSaltHex);
+    assert.equal(fs.readFileSync(path.join(migRestoreDir, '.vault_key'), 'utf8'), origKeyHex);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(path.join(migRestoreDir, '.vault_salt')).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(path.join(migRestoreDir, '.vault_key')).mode & 0o777, 0o600);
+    }
+
+    // CLI konoha db backup + konoha db restore after salt loss
+    const cliBackupFile = path.join(tmpRoot, 'cli-backups', 'cli_snap.db');
+    const cliBackupOut = execFileSync(process.execPath, [
+      cliPath, 'db', 'backup', srcDb, '--to', cliBackupFile
+    ], {
+      env: { ...process.env, HOME: srcDir, KONOHA_DB_PATH: srcDb, KONOHA_MASTER_KEY: TEST_MASTER_KEY },
+      encoding: 'utf8'
+    });
+    assert.match(cliBackupOut, /\.vault_salt/);
+    assert.equal(fs.existsSync(`${cliBackupFile}.vault_salt`), true);
+    assert.equal(fs.existsSync(`${cliBackupFile}.vault_key`), true);
+
+    fs.rmSync(srcSalt, { force: true });
+    fs.rmSync(srcKey, { force: true });
+    const cliRestoreOut = execFileSync(process.execPath, [
+      cliPath, 'db', 'restore', srcDb, '--from', cliBackupFile, '--force'
+    ], {
+      env: { ...process.env, HOME: srcDir, KONOHA_DB_PATH: srcDb, KONOHA_MASTER_KEY: TEST_MASTER_KEY },
+      encoding: 'utf8'
+    });
+    assert.match(cliRestoreOut, /\.vault_salt/);
+    assert.equal(fs.readFileSync(srcSalt, 'utf8'), origSaltHex);
+    assert.equal(fs.readFileSync(srcKey, 'utf8'), origKeyHex);
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(srcSalt).mode & 0o777, 0o600);
+      assert.equal(fs.statSync(srcKey).mode & 0o777, 0o600);
+    }
+    dbMod.DB_PATH = srcDb;
+    kernel.resetVaultKeyCache();
+    const afterCliBridges = kernel.dbBridges.listBridges(srcDb) as Array<{ name: string; apiKey?: string }>;
+    const afterCliBridge = afterCliBridges.find((b) => b.name === 'backup-bridge');
+    assert.ok(afterCliBridge);
+    assert.equal(afterCliBridge.apiKey, expectedSecret);
+
+    // Simulated atomic failure must leave live DB and .vault_salt untouched
+    assert.throws(
+      () => kernel.dbRecovery.restoreDatabase({ dbPath: srcDb, backupPath: cliBackupFile, force: true, _simulateAtomicFailure: true }),
+      /Simulated atomic replacement failure/
+    );
+    assert.equal(fs.readFileSync(srcSalt, 'utf8'), origSaltHex);
+    assert.equal(fs.readFileSync(srcKey, 'utf8'), origKeyHex);
+
+    // Symlinked backup sidecar must be rejected BEFORE touching live DB or .vault_salt
+    if (process.platform !== 'win32') {
+      const symDir = path.join(tmpRoot, 'sym-bad-bkp');
+      fs.mkdirSync(symDir, { recursive: true });
+      const symBkp = path.join(symDir, 'bad_sidecar.db');
+      fs.copyFileSync(cliBackupFile, symBkp);
+      fs.symlinkSync(srcSalt, `${symBkp}.vault_salt`, 'file');
+      assert.throws(
+        () => kernel.dbRecovery.restoreDatabase({ dbPath: srcDb, backupPath: symBkp, force: true }),
+        /Refusing symbolic link vault sidecar/
+      );
+      assert.equal(fs.readFileSync(srcSalt, 'utf8'), origSaltHex);
+    }
+  } finally {
+    dbMod.DB_PATH = prevDbPath;
+    if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
+    else process.env.KONOHA_MASTER_KEY = prevMaster;
+    kernel.resetVaultKeyCache();
+    fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});

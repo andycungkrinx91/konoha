@@ -24,7 +24,11 @@ let cachedKey: Buffer | null = null;
 let cachedKeyScope: string | null = null;
 let cachedLegacyMasterKey: Buffer | null = null;
 let cachedLegacyMasterInput: string | null = null;
+const autoCreatedSaltPaths = new Set<string>();
 const MEMORY_VAULT_KEY_DIR = path.join(os.tmpdir(), `konoha-vault-mem-${process.pid}`);
+
+const KNOWN_SECRET_TABLES = ['bridges', 'webhooks', 'telegram_config'];
+const MAX_SCAN_FILE_BYTES = 16 * 1024 * 1024;
 
 interface ParsedEnvelope {
   isV2: boolean;
@@ -75,9 +79,178 @@ function _readValidatedHexSecretFile(filePath: string, byteLength: number, label
   return Buffer.from(raw, 'hex');
 }
 
+function _containsEncryptedV2InJsonValue(value: unknown, depth = 0): boolean {
+  if (depth > 32 || value === null || value === undefined) return false;
+  if (typeof value === 'string') {
+    return value.includes(PREFIX_V2);
+  }
+  if (Array.isArray(value)) {
+    return value.some((item) => _containsEncryptedV2InJsonValue(item, depth + 1));
+  }
+  if (typeof value === 'object') {
+    return Object.values(value as Record<string, unknown>).some((entry) =>
+      _containsEncryptedV2InJsonValue(entry, depth + 1)
+    );
+  }
+  return false;
+}
+
+function _scanFileForPrefixV2(filePath: string): boolean {
+  try {
+    const stat = fs.lstatSync(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0 || stat.size > MAX_SCAN_FILE_BYTES) {
+      return false;
+    }
+    const buf = fs.readFileSync(filePath);
+    return buf.includes(PREFIX_V2);
+  } catch {
+    return false;
+  }
+}
+
+interface ReadonlyDbProbeConn {
+  prepare(sql: string): { all(...p: unknown[]): unknown[]; get(...p: unknown[]): unknown };
+  close(): void;
+}
+
+function _isReadableRegularFile(filePath: string, maxBytes?: number): boolean {
+  try {
+    const stat = fs.lstatSync(filePath);
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size === 0) return false;
+    return maxBytes === undefined || stat.size <= maxBytes;
+  } catch {
+    return false;
+  }
+}
+
+function _tableContainsEncryptedV2(conn: ReadonlyDbProbeConn, tableName: string): boolean {
+  const safeTable = `"${tableName.replace(/"/g, '""')}"`;
+  const cols = conn.prepare(`PRAGMA table_info(${safeTable})`).all() as Array<{ name: string }>;
+  if (!cols || cols.length === 0) return false;
+
+  for (let i = 0; i < cols.length; i += 15) {
+    const chunk = cols.slice(i, i + 15);
+    const whereClause = chunk
+      .map((col) => {
+        const safeCol = `"${col.name.replace(/"/g, '""')}"`;
+        return `(typeof(${safeCol}) = 'text' AND instr(${safeCol}, ?) > 0)`;
+      })
+      .join(' OR ');
+    const params = chunk.map(() => PREFIX_V2);
+    const hit = conn.prepare(`SELECT 1 AS found FROM ${safeTable} WHERE ${whereClause} LIMIT 1`).get(...params);
+    if (hit) return true;
+  }
+  return false;
+}
+
+function _findEncryptedV2InSqliteDb(rawDbPath: string): string | null {
+  if (!rawDbPath || _isMemoryDbPath(rawDbPath) || !_isReadableRegularFile(rawDbPath)) {
+    return null;
+  }
+
+  let conn: ReadonlyDbProbeConn | null = null;
+  try {
+    const SqliteDatabase = require('./sqlite_driver') as new (
+      filename: string,
+      opts?: { readonly?: boolean; fileMustExist?: boolean }
+    ) => ReadonlyDbProbeConn;
+    conn = new SqliteDatabase(rawDbPath, { readonly: true, fileMustExist: true });
+    const rawTables = conn
+      .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+      .all() as Array<{ name: string; sql: string | null }>;
+
+    const tableOrder = new Map(KNOWN_SECRET_TABLES.map((name, idx) => [name, idx]));
+    const orderedTables = [...rawTables].sort((a, b) => {
+      const rankA = tableOrder.get(a.name) ?? 999;
+      const rankB = tableOrder.get(b.name) ?? 999;
+      return rankA - rankB || a.name.localeCompare(b.name);
+    });
+
+    for (const table of orderedTables) {
+      if (table.sql && /^\s*CREATE\s+VIRTUAL\s+TABLE\b/i.test(table.sql)) continue;
+      if (/_fts(?:_data|_idx|_content|_docsize|_config)$/i.test(table.name)) continue;
+      if (_tableContainsEncryptedV2(conn, table.name)) {
+        return `database ${rawDbPath} (table "${table.name}")`;
+      }
+    }
+    return null;
+  } catch {
+    if (_scanFileForPrefixV2(rawDbPath) || _scanFileForPrefixV2(`${rawDbPath}-wal`)) {
+      return `database ${rawDbPath}`;
+    }
+    return null;
+  } finally {
+    if (conn) {
+      try {
+        conn.close();
+      } catch {
+        // Ignore close cleanup errors on readonly probe connections.
+      }
+    }
+  }
+}
+
+function _configFileContainsEncryptedV2(configPath: string): boolean {
+  if (!_isReadableRegularFile(configPath, MAX_SCAN_FILE_BYTES)) {
+    return false;
+  }
+  let rawConfig: string;
+  try {
+    rawConfig = fs.readFileSync(configPath, 'utf8');
+  } catch {
+    return false;
+  }
+  if (!rawConfig.includes(PREFIX_V2)) {
+    return false;
+  }
+  try {
+    const parsed = JSON.parse(rawConfig) as unknown;
+    return _containsEncryptedV2InJsonValue(parsed);
+  } catch {
+    return true;
+  }
+}
+
+function _findExistingEncryptedV2Source(saltFilePath: string): string | null {
+  const siblingConfig = path.join(path.dirname(saltFilePath), 'config.json');
+  if (_configFileContainsEncryptedV2(siblingConfig)) {
+    return `config file ${siblingConfig}`;
+  }
+  return _findEncryptedV2InSqliteDb(_resolveRawDbPath());
+}
+
+function _formatMissingSaltError(saltFilePath: string, existingSource?: string | null): string {
+  const sourceClause = existingSource ? ` while encrypted (enc:v2:) secrets already exist in ${existingSource}` : '';
+  return (
+    `Crypto vault key unavailable or corrupted: missing vault salt file at ${saltFilePath}${sourceClause}. ` +
+    `Cannot derive the vault key or decrypt existing enc:v2 secrets without the original salt. ` +
+    `Restore ${saltFilePath} from backup (for example via \`konoha db restore <backup>\`) instead of generating a new salt.`
+  );
+}
+
+function _formatAutoCreatedSaltMismatchError(saltFilePath: string): string {
+  return (
+    `Crypto vault key unavailable or corrupted: vault salt file at ${saltFilePath} was newly auto-created ` +
+    `and does not match existing encrypted (enc:v2:) data (or the ciphertext is corrupted). ` +
+    `Restore the original ${saltFilePath} from backup (for example via \`konoha db restore <backup>\`).`
+  );
+}
+
+function markSaltRestored(saltFilePath?: string): void {
+  const target = path.resolve(saltFilePath || getSaltFilePath());
+  autoCreatedSaltPaths.delete(target);
+}
+
 function _getOrCreateHexSecretFile(filePath: string, byteLength: number, label: 'key' | 'salt'): Buffer {
   if (fs.existsSync(filePath)) {
     return _readValidatedHexSecretFile(filePath, byteLength, label);
+  }
+
+  if (label === 'salt') {
+    const existingSource = _findExistingEncryptedV2Source(filePath);
+    if (existingSource) {
+      throw new Error(_formatMissingSaltError(filePath, existingSource));
+    }
   }
 
   try {
@@ -91,6 +264,9 @@ function _getOrCreateHexSecretFile(filePath: string, byteLength: number, label: 
       // Ensure strict 0600 on POSIX regardless of process umask.
       if (process.platform !== 'win32') {
         fs.chmodSync(filePath, 0o600);
+      }
+      if (label === 'salt') {
+        autoCreatedSaltPaths.add(path.resolve(filePath));
       }
       return secret;
     } catch (writeErr) {
@@ -194,12 +370,20 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
     throw new Error('Crypto vault key unavailable or corrupted: malformed encrypted payload');
   }
 
+  const masterKey = process.env.KONOHA_MASTER_KEY || '';
+  const saltPath = getSaltFilePath();
+  const missingMasterSaltForV2 = Boolean(masterKey) && envelope.isV2 && !fs.existsSync(saltPath);
+
   let primaryError: unknown;
-  try {
-    const primaryKey = getVaultKey();
-    return { plaintext: _decryptEnvelopeWithKey(envelope, primaryKey), usedLegacySalt: false };
-  } catch (err) {
-    primaryError = err;
+  if (!missingMasterSaltForV2) {
+    try {
+      const primaryKey = getVaultKey();
+      return { plaintext: _decryptEnvelopeWithKey(envelope, primaryKey), usedLegacySalt: false };
+    } catch (err) {
+      primaryError = err;
+    }
+  } else {
+    primaryError = new Error(_formatMissingSaltError(saltPath));
   }
 
   const legacyKey = _getLegacyMasterVaultKey();
@@ -209,6 +393,19 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
     } catch (_) {
       // Fall through and surface primary decryption error.
     }
+  }
+
+  if (envelope.isV2 && masterKey) {
+    if (!fs.existsSync(saltPath)) {
+      throw new Error(_formatMissingSaltError(saltPath));
+    }
+    if (autoCreatedSaltPaths.has(path.resolve(saltPath))) {
+      throw new Error(_formatAutoCreatedSaltMismatchError(saltPath));
+    }
+  }
+
+  if (primaryError instanceof Error && /^Crypto vault (?:key|salt) unavailable or corrupted:/i.test(primaryError.message)) {
+    throw primaryError;
   }
 
   throw new Error(
@@ -269,5 +466,6 @@ export {
   isEncrypted,
   maskSecret,
   getVaultKey,
-  resetVaultKeyCache
+  resetVaultKeyCache,
+  markSaltRestored
 };

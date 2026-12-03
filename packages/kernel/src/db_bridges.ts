@@ -13,6 +13,7 @@ import url = require('url');
 import configAccess = require('./config_access.js');
 import db = require('./db.js');
 import vault = require('./crypto_vault.js');
+import vaultSidecars = require('./vault_sidecars.js');
 import type Database = require('./sqlite_driver.js');
 
 type Statement = ReturnType<Database['prepare']>;
@@ -278,6 +279,12 @@ function migrateBridgesEncryption(dbPath: string | null = null): BridgesEncrypti
     if (fs.existsSync(keyPath)) {
       _chmodBestEffort(keyPath);
     }
+    const saltPath = typeof vault.getSaltFilePath === 'function'
+      ? vault.getSaltFilePath()
+      : path.join(path.dirname(target), '.vault_salt');
+    if (fs.existsSync(saltPath)) {
+      _chmodBestEffort(saltPath);
+    }
   } catch (_) {
     /* intentional best-effort chmod */
   }
@@ -299,6 +306,7 @@ function migrateBridgesEncryption(dbPath: string | null = null): BridgesEncrypti
     try {
       conn.prepare('VACUUM INTO ?').run(backupPath);
       _chmodBestEffort(backupPath);
+      vaultSidecars.backupVaultSidecars(target, backupPath);
     } catch (err) {
       throw new Error(
         `Failed to create database backup before bridges migration: ${err instanceof Error ? err.message : String(err)}`

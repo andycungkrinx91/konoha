@@ -15,6 +15,7 @@ import type { BackupDatabaseFn } from './db_migration_safety';
 import { isLabDbPath } from './db_paths';
 import { loadOptionalHostModule } from './host_module_loader';
 import { swallow } from './swallowed_error';
+import { backupVaultSidecars } from './vault_sidecars';
 
 // Single canonical declaration of DB_PATH.
 // KONOHA_DB_PATH env override (set by the test runner / test suites) isolates
@@ -303,11 +304,13 @@ function backupDatabase(
     try { fs.chmodSync(tempDest, 0o600); } catch (err) { swallow(err, 'db#backupChmod'); }
     if (fs.existsSync(dest)) fs.unlinkSync(dest);
     fs.renameSync(tempDest, dest);
+    const sidecarResult = backupVaultSidecars(src, dest);
     const stat = fs.statSync(dest);
     return {
       success: true,
       targetPath: dest,
-      sizeBytes: stat.size
+      sizeBytes: stat.size,
+      ...(sidecarResult.backedUp.length > 0 ? { sidecars: sidecarResult.backedUp } : {})
     };
   } catch (err) {
     try {

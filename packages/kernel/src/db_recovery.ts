@@ -13,6 +13,7 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import salvageMod = require('./db_recovery_salvage.js');
+import vaultSidecarsMod = require('./vault_sidecars.js');
 import { resolveKernelRepoRoot } from './host_module_loader.js';
 
 type SwallowedErrorMod = typeof import('./swallowed_error.js');
@@ -39,6 +40,7 @@ interface DatabaseHealthReport {
 }
 interface RestoreDatabaseResult {
   restored: boolean; method: string; source: string; target: string; archived: string | null;
+  restoredSidecars?: string[];
   salvagedTables?: number; salvagedRows?: number; rejectedObjects?: unknown[]; details: string;
 }
 type CheckResult = { ok: true } | { ok: false; code: string; reason: string };
@@ -428,12 +430,38 @@ function executeStagedRestore(
 ): RestoreDatabaseResult {
   const stagedFile = path.join(stagingDir, 'staged_recovery.db');
   if (chosenBackup) {
+    vaultSidecarsMod.resolveBackupVaultSidecars(chosenBackup, resolvedTarget);
+    const prevSidecarSnapshotDb = path.join(stagingDir, 'prev_vault_sidecars.db');
+    const prevSidecarSnapshot = vaultSidecarsMod.backupVaultSidecars(resolvedTarget, prevSidecarSnapshotDb);
+
     fs.copyFileSync(chosenBackup, stagedFile);
     if (!checkIntegrity(stagedFile).ok) throw new Error(`Staged backup verification failed for: ${chosenBackup}`);
     const archivePath = commitStagedDatabase(stagedFile, resolvedDb, resolvedTarget, options);
+    if (archivePath) {
+      vaultSidecarsMod.backupVaultSidecars(resolvedTarget, archivePath);
+    }
+
+    let restoredSidecars: string[] = [];
+    try {
+      const sidecarRes = vaultSidecarsMod.restoreVaultSidecars(chosenBackup, resolvedTarget);
+      restoredSidecars = [...sidecarRes.restored];
+    } catch (sidecarErr) {
+      try {
+        rollbackFromArchive(archivePath, resolvedTarget);
+        if (prevSidecarSnapshot.backedUp.length > 0) {
+          vaultSidecarsMod.restoreVaultSidecars(prevSidecarSnapshotDb, resolvedTarget);
+        }
+      } catch {
+        // Best-effort rollback before surfacing the sidecar restore failure.
+      }
+      throw sidecarErr;
+    }
+
+    const sidecarSummary = restoredSidecars.length > 0 ? ` (sidecars: ${restoredSidecars.join(', ')})` : '';
     return {
       restored: true, method: 'backup', source: chosenBackup, target: resolvedTarget,
-      archived: archivePath, details: `Restored successfully from verified backup: ${chosenBackup}`
+      archived: archivePath, restoredSidecars,
+      details: `Restored successfully from verified backup: ${chosenBackup}${sidecarSummary}`
     };
   }
 
@@ -465,7 +493,7 @@ function restoreDatabase(options: RestoreDatabaseOptions): RestoreDatabaseResult
   const rawDbPath = options && options.dbPath;
   if (!rawDbPath || typeof rawDbPath !== 'string') throw new Error('dbPath is required for restoreDatabase');
 
-  const vDb = validateDatabasePath(rawDbPath, { mustExist: true, requireDbExtension: true });
+  const vDb = validateDatabasePath(rawDbPath, { mustExist: !options.backupPath, requireDbExtension: true });
   if (!vDb.ok) throw new Error(`Invalid dbPath (${vDb.code}): ${vDb.reason}`);
 
   const rawTarget = options.targetPath || rawDbPath;

@@ -386,6 +386,9 @@ async function cmdDataBackup(args: string[] = []) {
     const sizeMb = (result.sizeBytes / (1024 * 1024)).toFixed(2);
     success(`Successfully created database backup (${sizeMb} MB)!`);
     log(`  ${C.bold}Destination:${C.reset} ${result.targetPath}`);
+    if (Array.isArray(result.sidecars) && result.sidecars.length > 0) {
+      log(`  ${C.bold}Sidecars:${C.reset}    ${result.sidecars.join(', ')} (mode 0600)`);
+    }
   } catch (err) {
     error(`Failed to create database backup: ${messageOf(err)}`);
     process.exitCode = 1;
@@ -661,7 +664,7 @@ async function cmdDataCheck() {
 async function cmdDataRestore(args: string[] = []) {
   try {
     const { restoreDatabase } = require('@konoha/kernel').dbRecovery;
-    if (!fs.existsSync(DB_PATH)) {
+    if (!fs.existsSync(DB_PATH) && !args[0]) {
       error(`Database not found: ${DB_PATH}`);
       process.exit(1);
     }
@@ -674,6 +677,9 @@ async function cmdDataRestore(args: string[] = []) {
     success('Database restored from a verified backup.');
     log(`  ${C.bold}Source:${C.reset} ${outcome.source}`);
     if (outcome.archived) log(`  ${C.bold}Previous database preserved at:${C.reset} ${outcome.archived}`);
+    if (Array.isArray(outcome.restoredSidecars) && outcome.restoredSidecars.length > 0) {
+      log(`  ${C.bold}Sidecars:${C.reset} ${outcome.restoredSidecars.join(', ')} (mode 0600)`);
+    }
   } catch (err) {
     error(`Failed to restore database: ${messageOf(err)}`);
     process.exit(1);
