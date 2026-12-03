@@ -9,6 +9,7 @@ import { requireHostModule } from '../../../host_bridges.js';
 const clientTaskIngest = requireHostModule<any>('client_task_ingest');
 const ingestClientTasks = clientTaskIngest.ingestClientTasks;
 const workflowGates = requireHostModule<any>('mcp/workflow_gates');
+const gatePayload = requireHostModule<any>('mcp/gate_payload');
 const {
   buildPendingGatePayload,
   parseGateChoice,
@@ -100,6 +101,65 @@ function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): Pend
   return buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
 }
 
+function _readStatusSafe(dir: string | null): Record<string, unknown> | null {
+  if (!dir) return null;
+  try {
+    const loaded = loadWorkflowStatus(dir);
+    return loaded && typeof loaded === 'object' ? (loaded as Record<string, unknown>) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function _resolveArtifactInfo(dir: string | null, ev: Record<string, unknown>): { plan: string; planPath: string | null } {
+  if (!dir) return { plan: '', planPath: null };
+  let plan = '';
+  try {
+    plan = String(gatePayload.readPlanArtifact(dir) || '').trim();
+  } catch (_) {
+    plan = '';
+  }
+  const artifactName = String(gatePayload.PLAN_ARTIFACT_NAME || 'contract.jsonl');
+  const candidatePath = path.join(dir, artifactName);
+  const planPath = fs.existsSync(candidatePath) ? candidatePath : (typeof ev.plan_path === 'string' ? ev.plan_path : null);
+  return { plan, planPath };
+}
+
+function _workflowForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): {
+  phase: string;
+  plan: string | null;
+  plan_path: string | null;
+  brief: Record<string, unknown> | null;
+  tasks: unknown[];
+} | null {
+  if (!task) return null;
+  const ev = task.evidence && typeof task.evidence === 'object' ? (task.evidence as Record<string, unknown>) : {};
+  const dir = _resolveGateDir(task);
+  const status = _readStatusSafe(dir);
+  const artifact = _resolveArtifactInfo(dir, ev);
+
+  const statusPlan = status && typeof status.plan === 'string' && status.plan.trim() ? status.plan.trim() : '';
+  const evPlan = typeof ev.plan === 'string' && ev.plan.trim() ? ev.plan.trim() : '';
+  const plan = artifact.plan || statusPlan || evPlan || null;
+
+  const statusBrief = status && status.brief && typeof status.brief === 'object' ? (status.brief as Record<string, unknown>) : null;
+  const evBrief = ev.brief && typeof ev.brief === 'object' ? (ev.brief as Record<string, unknown>) : null;
+  const brief = statusBrief || evBrief || null;
+
+  const statusTasks = status && Array.isArray(status.tasks) ? status.tasks : null;
+  const evTasks = Array.isArray(ev.tasks) ? ev.tasks : [];
+  const tasks = statusTasks || evTasks;
+
+  const phase = (status && typeof status.phase === 'string' && status.phase) || String(task.status || 'draft');
+  return {
+    phase,
+    plan,
+    plan_path: artifact.planPath,
+    brief,
+    tasks
+  };
+}
+
 /**
  * Route a verdict from the web UI through the same parser and appliers the MCP
  * path uses, so approve / refine / reject / remediation cannot drift apart
@@ -169,7 +229,7 @@ function _handleGetTask(res: ServerResponse, pathname: string): true {
     if (!task) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
     // The JSON surface renders from the same builder as the MCP prompt, so the
     // web UI can show the plan, sections, evidence and risks without scraping HTML.
-    return sendJson(res, 200, { task, gate: _gateForTask(task) });
+    return sendJson(res, 200, { task, gate: _gateForTask(task), workflow: _workflowForTask(task) });
   } catch (err) {
     return sendSafeError(res, err, 'sdlc_controller#fail');
   }

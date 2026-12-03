@@ -1,6 +1,8 @@
 'use strict';
 
 import fs = require('fs');
+import path = require('path');
+import { swallow } from '@konoha/kernel';
 import workflowCommon = require('../../workflow_common');
 import type { WorkflowStatusRecord } from '../../workflow_common';
 
@@ -101,6 +103,19 @@ export async function todoNode(state: TodoNodeState): Promise<Record<string, unk
   if (taskDir) {
     fs.mkdirSync(taskDir, { recursive: true });
     workflowCommon.saveWorkflowStatus(taskDir, status);
+  }
+  try {
+    const rootId = (typeof status.task_id === 'string' && status.task_id) || (taskDir ? path.basename(taskDir) : '');
+    if (rootId) {
+      const sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager') as typeof import('../../../workflow/kage-reviewer/sdlc_manager');
+      const existing = sdlcManager.getTask(rootId);
+      if (existing) {
+        const prevEv = existing.evidence && typeof existing.evidence === 'object' ? existing.evidence : {};
+        sdlcManager.updateTask(rootId, { evidence: { ...prevEv, tasks } });
+      }
+    }
+  } catch (err) {
+    swallow(err, 'todoNode#persistTasks');
   }
 
   const syncBundle = syncTodoAndWalkthrough(status, {

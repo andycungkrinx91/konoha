@@ -317,6 +317,53 @@ function printSkillsDirectories() {
   }
 }
 
+function printActiveWorkflowTasksSection() {
+  sectionTitle('Active Workflow Visibility (Plan / Brief / Todo):', LEAF_THEME);
+  if (!fileExists(DB_PATH)) {
+    log(`    ${C.dim}No database initialized yet.${C.reset}`);
+    return;
+  }
+  try {
+    const sdlcManager = require('../../src/workflow/kage-reviewer/sdlc_manager');
+    const { loadWorkflowStatus } = require('../../src/mcp/workflow_common');
+    const recent = sdlcManager.listTasks({ limit: 5 }, DB_PATH) as Array<Record<string, any>>;
+    if (!recent || recent.length === 0) {
+      log(`    ${C.dim}No workflow tasks recorded.${C.reset}`);
+      return;
+    }
+    const headers = ['Task ID', 'Phase', 'Plan', 'Brief', 'Todos'];
+    const rows: string[][] = [];
+    for (const t of recent) {
+      const ev = t.evidence && typeof t.evidence === 'object' ? t.evidence : {};
+      const dir = typeof ev.task_dir === 'string' && ev.task_dir ? ev.task_dir : t.project_path;
+      const wf = dir && fileExists(path.join(String(dir), 'status.json')) ? (loadWorkflowStatus(String(dir)) || {}) : {};
+      const hasPlan = Boolean((typeof wf.plan === 'string' && wf.plan.trim()) || (typeof ev.plan === 'string' && ev.plan.trim()));
+      const hasBrief = Boolean((wf.brief && typeof wf.brief === 'object') || (ev.brief && typeof ev.brief === 'object'));
+      const todos = Array.isArray(wf.tasks) ? wf.tasks : (Array.isArray(ev.tasks) ? ev.tasks : []);
+      const done = todos.filter((x: Record<string, unknown>) => x && (x.status === 'completed' || x.status === 'done')).length;
+      rows.push([
+        String(t.id || ''),
+        String(wf.phase || t.status || 'draft'),
+        hasPlan ? 'yes' : 'no',
+        hasBrief ? 'yes' : 'no',
+        `${done}/${todos.length}`
+      ]);
+    }
+    const widths = computeTableWidths(headers, rows, { minWidths: [14, 10, 6, 7, 7] });
+    drawTable(headers, widths, ['left', 'left', 'left', 'left', 'left'], rows, [], LEAF_THEME, {
+      columnFormatters: [
+        (c: string) => applyGradient(c, CHIDORI_THEME, 0.9),
+        (c: string) => applyGradient(c, LEAF_THEME, 0.9),
+        (c: string) => c,
+        (c: string) => c,
+        (c: string) => c
+      ]
+    });
+  } catch {
+    log(`    ${C.dim}Workflow task visibility unavailable.${C.reset}`);
+  }
+}
+
 async function cmdStatus(args: string[] = []): Promise<void> {
   if (args && (args.includes('help') || args.includes('--help') || args.includes('-h'))) {
     cmdStatusHelp();
@@ -341,6 +388,7 @@ async function cmdStatus(args: string[] = []): Promise<void> {
   printRemainingClientsSection();
   printSubagentsTable();
   printDatabaseStats();
+  printActiveWorkflowTasksSection();
   printSkillsDirectories();
   log('');
 }

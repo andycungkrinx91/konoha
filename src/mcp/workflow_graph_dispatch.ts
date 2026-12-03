@@ -61,6 +61,13 @@ function _validClient(...candidates: unknown[]): string | undefined {
   return undefined;
 }
 
+function _resolveBriefSummary(graphInit: AnyRec, wfStatus: AnyRec | null, gateEnvelope?: GateEnvelope | null): unknown {
+  if (graphInit && graphInit.brief && typeof graphInit.brief === 'object') return graphInit.brief;
+  if (wfStatus && wfStatus.brief && typeof wfStatus.brief === 'object') return wfStatus.brief;
+  if (gateEnvelope && gateEnvelope.brief && typeof gateEnvelope.brief === 'object') return gateEnvelope.brief;
+  return null;
+}
+
 function _buildAwaitingHumanEnvelope(
   gateEnvelope: GateEnvelope,
   parsedSannin: AnyRec,
@@ -69,6 +76,7 @@ function _buildAwaitingHumanEnvelope(
   checkpoint: AnyRec
 ): AnyRec {
   const resolvedClient = _validClient(graphInit.client, parsedSannin.client, wfStatus?.client);
+  const briefSummary = _resolveBriefSummary(graphInit, wfStatus, gateEnvelope);
   let picker = gateEnvelope.picker;
   if (!picker && gateEnvelope.interactive_prompt && typeof gateEnvelope.interactive_prompt === 'object') {
     try {
@@ -84,6 +92,7 @@ function _buildAwaitingHumanEnvelope(
   return {
     ...gateEnvelope,
     ...(picker ? { picker } : {}),
+    brief: briefSummary,
     status: 'awaiting_human',
     phase: graphInit.phase || gateEnvelope.phase,
     task_id: parsedSannin.task_id,
@@ -169,6 +178,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   // A slice that only has a spawn directive is not routed work: the client has to
   // run the directive and report back. Answering it with the routing envelope made
   // the caller believe a subagent had been dispatched.
+  const briefSummary = _resolveBriefSummary(graphInit, wfStatus, null);
   if (graphInit.spawnPending) {
     const wfSteers = wfStatus && Array.isArray(wfStatus.advisor_steers)
       ? wfStatus.advisor_steers.filter((s: unknown) => Boolean(s && typeof s === 'object' && (s as AnyRec).status === 'pending'))
@@ -182,6 +192,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       ...parsedSannin,
       status: 'spawn_pending',
       phase: graphInit.phase,
+      ...(briefSummary ? { brief: briefSummary } : {}),
       spawn_pending: graphInit.spawn_pending || (wfStatus && wfStatus.spawn_pending) || [],
       ...(pendingSteers.length > 0 ? { pending_advisor_steers: pendingSteers } : {}),
       ...(steeringDirective ? { steering_directive: steeringDirective } : {}),
@@ -195,6 +206,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
     return {
       ...parsedSannin,
       ...graphInit,
+      ...(briefSummary ? { brief: briefSummary } : {}),
       status: 'execute',
       phase: graphInit.phase || 'execute',
       delegationPending: true,
@@ -206,6 +218,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
     return {
       ...parsedSannin,
       ...graphInit,
+      ...(briefSummary ? { brief: briefSummary } : {}),
       status: 'remediate',
       phase: 'remediate',
       langgraph_checkpoint: checkpoint,
@@ -217,6 +230,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
     return {
       ...parsedSannin,
       ...graphInit,
+      ...(briefSummary ? { brief: briefSummary } : {}),
       status: 'completed',
       phase: 'done',
       confidence: graphInit.confidence ?? resultObj?.confidence ?? wfStatus?.confidence,
@@ -233,6 +247,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
     return {
       ...graphInit,
       ...parsedSannin,
+      ...(briefSummary ? { brief: briefSummary } : {}),
       status: 'routed',
       phase: parsedSannin.phase || 'delegation',
       langgraph_checkpoint: checkpoint,
@@ -246,6 +261,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   return {
     ...parsedSannin,
     ...graphInit,
+    ...(briefSummary ? { brief: briefSummary } : {}),
     status: graphStatusStr || parsedSannin.status,
     workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined,
     selected_agent: parsedSannin.selected_agent || graphInit.assigned_agent || (graphInit.status && (graphInit.status as AnyRec).assigned_agent),
