@@ -308,3 +308,10 @@ Base UI (dari tim MUI) adalah alternatif Radix UI untuk 2026 dengan dukungan nat
 
 ## Orchestration & Integration
 - Integrates with frontend orchestrators, Tailwind v4, Base UI, and shadcn/ui.
+
+### Unified 4-Framework Modern UI/UX Token & Motion Architecture
+- **Modern Glassmorphism Tokens**: Define translucent layered tokens (`--bg-glass`, `--border-hairline`) using `backdrop-filter: blur(14px)` across focused floating surfaces (capped at 1-2 active focal overlays) with verified WCAG AA (`>= 4.5:1`) text contrast.
+- **Full Motion & Scroll Interaction Tokens**: Constrain scroll reveals, scroll-progress meters (`scaleX`), sticky header elevation, and parallax motion exclusively to GPU-composited `transform` and `opacity` properties, preserving `0` CLS and strict `@media (prefers-reduced-motion: reduce)` fallbacks.
+- **Unique Modern Navigation Menu**: Provide domain-tailored navigation primitives (floating frosted glass pill, morphing sticky capsule, contextual command drawer) with keyboard Tab/Escape handling and `>= 44x44px` tap targets.
+- **Interactive Hero Banner Carousel**: When showcases use rotating slides, define `aria-roledescription="carousel"`, prev/next controls, clickable slide dots, `ArrowLeft`/`ArrowRight` navigation, touch swipe support, pause on hover/focus, and reduced-motion static state.
+- **Zero-Slop, Zero-Error & Zero-Vulnerability Gate**: Verify live previews via `konoha dev` / `pnpm dev`, run `pnpm audit --audit-level=high` (`0` CVEs), `rtk npx aislop scan --changes` (`100/100`), and clean framework `lint`/`check`/`build`.

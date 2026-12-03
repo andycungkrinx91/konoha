@@ -1,90 +1,366 @@
-# Svelte UI Expert & Universal Archetype Blueprints
+# SvelteKit UI Expert & Modern UX Blueprints (Svelte 5 Runes)
 
-Canonical design system directives and production blueprints for **SvelteKit 2 & Svelte 5 (`src/routes/`)** web applications supporting all major archetypes: **E-commerce, Admin & Metric Infra Dashboards, Portfolios, SaaS Landing Pages, and Corporate Profiles**.
-
----
-
-## 🎨 Universal UI/UX & Storytelling Invariants (SvelteKit 2 & Svelte 5 Runes)
-
-### 1. Dynamic Context-Driven Composition (Astra/Fable Standard)
-- Compose hero stages, section layouts, and interactive surfaces dynamically around the product domain and prompt.
-- Composition, section order, theme count, and navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
-
-### 2. Adaptive Dark & Light Mode + SSR Safety
-- Choose the theme strategy from the design brief (single or dual theme) and define semantic color tokens (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--text-muted`, `--border-subtle`, `--accent-primary`) with WCAG AA contrast.
-- Use `onMount` before reading `localStorage` or updating `data-theme` to guarantee zero SSR/hydration mismatches.
-
-### 3. Motion Choreography (`svelte/motion` `Spring`/`Tween` + `motion` JS API)
-- Combine Svelte 5's reactive `Spring` and `Tween` classes (`import { Spring, Tween } from 'svelte/motion'`) with the `motion` JS engine (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-svelte`) for interactive topology canvases, dock magnification, 3D card tilt, and staggered section reveals.
-
-### 4. Konoha Signature & Zero Errors Quality Gate
-- Include `<meta name="generator" content="Build by konoha">` in `<svelte:head>` and render the visible text `Build by konoha` in `<footer>`.
-- Scaffolding MUST include `@phosphor-icons/web` or hand-exported inline SVG icons — NEVER `lucide-svelte` and zero emojis anywhere in UI copy or controls.
-- Do not claim completion until `pnpm run check`, `pnpm run build`, and `pnpm run lint` pass cleanly with **0 errors and 0 warnings**.
+Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5 Runes (`src/routes/`)** web applications with full parity across **Modern Glassmorphism, Full Motion, Scroll Interaction Effects, Unique Modern Navigation Menus, Interactive Hero Banner Carousels, and Zero-Slop Quality Gates**.
 
 ---
 
-## 🛠️ Canonical Code Blueprints
+## Core UI/UX Mandates (SvelteKit 2 + Svelte 5)
 
-### Blueprint 1: `src/lib/components/DashboardSidebar.svelte` (Admin / Infra Left Sidebar)
+1. **Brief-Driven Dynamic Composition & Scoped Styling**:
+   - Compose hero stages, sections, and routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
+   - Author native Svelte `<style>` blocks backed by semantic CSS custom properties in `src/app.css` (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Skip Tailwind on greenfield scaffolded apps per `src/mcp/build_spec_common.ts`.
+2. **Modern Glassmorphism**:
+   - Apply translucent layered surfaces (`backdrop-filter: blur(14px)`), crisp 1px hairline borders, and subtle highlight rims selectively to 1-2 focal surfaces (`sticky` capsule nav, hero card, command drawer) so foreground clarity never blurs into flat grey.
+3. **Full Motion & Modern Scroll Interaction Effects**:
+   - Pair Svelte 5 reactive physics (`import { Spring, Tween } from 'svelte/motion'`) with `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`) using GPU-composited `transform` and `opacity` only.
+   - Include live reading scroll progress, sticky glass header scroll state, staggered `IntersectionObserver` section reveals, zero CLS, cleanup in `onDestroy`/effect return, and `@media (prefers-reduced-motion: reduce)` fallbacks.
+4. **Unique Modern Navigation Menu**:
+   - Build a domain-distinct floating frosted command capsule or morphing sticky navigation bar with mobile command drawer (`>= 44x44px` tap targets, `Escape`/keyboard Tab support, zero duplicate nav DOM trees).
+5. **Interactive Hero Banner Carousel**:
+   - When the brief includes multi-slide hero highlights, use `aria-roledescription="carousel"`, real prev/next buttons, clickable dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus autoplay pause, and smooth reduced-motion-safe transitions.
+6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
+   - Include `<meta name="generator" content="Build by konoha">` in `<svelte:head>` / `app.html` and render visible `Build by konoha` in `<footer>`.
+   - Use `@phosphor-icons/web` or hand-exported inline SVGs (never `lucide-svelte`, zero UI emojis).
+   - Preview continuously with `konoha dev` / `rtk pnpm dev` (`live_browser_monitor`), verify `pnpm audit --audit-level=high` (`0` critical/high CVEs), `rtk npx aislop scan --changes` (`100/100`), and `pnpm run check && pnpm run lint && pnpm run build` (`0` errors, `0` warnings).
+
+---
+
+## Canonical Production Blueprints (Svelte 5 Runes)
+
+### Blueprint 1: `src/styles/tokens.css` (Glassmorphism & Contrast-Verified Tokens)
+
+```css
+:root {
+  --bg-canvas: #0b1120;
+  --bg-surface: #111a2e;
+  --bg-glass: rgba(17, 26, 46, 0.72);
+  --text-primary: #f8fafc;
+  --text-muted: #cbd5e1;
+  --border-hairline: rgba(248, 250, 252, 0.14);
+  --accent-primary: #38bdf8;
+  --radius-panel: 18px;
+}
+
+.glass-panel {
+  background: var(--bg-glass);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-panel);
+  box-shadow: 0 18px 42px rgba(2, 6, 23, 0.36);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+```
+
+### Blueprint 2: `src/lib/components/GlassMorphNav.svelte` (Unique Floating Glass Menu + Scroll Progress)
 
 ```svelte
 <script lang="ts">
-  import { page } from '$app/stores';
-  // Icons via @phosphor-icons/web CSS classes (loaded in the global stylesheet).
+  import { onMount } from 'svelte';
+  import { page } from '$app/state';
 
-  export let brandName = 'Konoha Infra';
-  export let items = [
-    { label: 'Overview', href: '/dashboard', icon: 'ph-squares-four' },
-    { label: 'Nodes & Clusters', href: '/dashboard/nodes', icon: 'ph-hard-drives', badge: '12 Active' },
-    { label: 'Telemetry', href: '/dashboard/analytics', icon: 'ph-chart-bar' },
-    { label: 'Team Access', href: '/dashboard/users', icon: 'ph-users' },
-    { label: 'Settings', href: '/dashboard/settings', icon: 'ph-gear' }
-  ];
+  interface NavLinkItem {
+    label: string;
+    href: string;
+  }
+
+  let { brandName = 'Atelier', links = [] as NavLinkItem[] } = $props<{
+    brandName?: string;
+    links?: NavLinkItem[];
+  }>();
+
+  let scrolled = $state(false);
+  let scrollProgress = $state(0);
+  let menuOpen = $state(false);
+
+  function updateScrollState(): void {
+    const doc = document.documentElement;
+    const maxScroll = Math.max(1, doc.scrollHeight - window.innerHeight);
+    scrolled = window.scrollY > 18;
+    scrollProgress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+  }
+
+  function handleWindowKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape' && menuOpen) menuOpen = false;
+  }
+
+  onMount(() => {
+    updateScrollState();
+    window.addEventListener('scroll', updateScrollState, { passive: true });
+    return () => window.removeEventListener('scroll', updateScrollState);
+  });
 </script>
 
-<aside class="hidden lg:flex w-64 flex-col border-r border-[var(--theme-border)] bg-white/95 backdrop-blur-md min-h-screen sticky top-0 shrink-0">
-  <div class="h-16 flex items-center gap-3 px-6 border-b border-[var(--theme-border)]">
-    <div class="h-9 w-9 rounded-xl bg-[var(--theme-primary)] flex items-center justify-center text-white font-black text-lg shadow-sm">
-      {brandName.charAt(0)}
-    </div>
-    <span class="font-bold text-lg text-gray-900 tracking-tight">{brandName}</span>
+<svelte:window onkeydown={handleWindowKeydown} />
+
+<header class="nav-shell" class:is-scrolled={scrolled}>
+  <div class="scroll-meter" style="transform: scaleX({scrollProgress});" aria-hidden="true"></div>
+  <div class="nav-capsule">
+    <a href="/" class="brand">{brandName}</a>
+
+    <nav aria-label="Primary navigation" class="desktop-links">
+      {#each links as item (item.href)}
+        <a
+          href={item.href}
+          aria-current={page.url.pathname === item.href ? 'page' : undefined}
+          class="nav-pill"
+          class:active={page.url.pathname === item.href}
+        >
+          {item.label}
+        </a>
+      {/each}
+    </nav>
+
+    <button
+      type="button"
+      class="menu-trigger"
+      aria-expanded={menuOpen}
+      aria-controls="mobile-command-drawer"
+      onclick={() => { menuOpen = !menuOpen; }}
+    >
+      {menuOpen ? 'Close' : 'Menu'}
+    </button>
   </div>
 
-  <nav class="flex-1 px-4 py-6 space-y-1.5 overflow-y-auto">
-    {#each items as item}
-      {@const isActive = $page.url.pathname === item.href}
-      <a
-        href={item.href}
-        class="flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all {isActive ? 'bg-[var(--theme-secondary)] text-[var(--theme-primary)] font-semibold shadow-xs' : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'}"
-      >
-        <div class="flex items-center gap-3">
-          <i class="ph {item.icon}" aria-hidden="true" style="font-size:1.25rem; color: {isActive ? 'var(--theme-primary)' : '#6b7280'}"></i>
-          <span>{item.label}</span>
-        </div>
-        {#if item.badge}
-          <span class="rounded-full bg-[var(--theme-primary)]/15 px-2 py-0.5 text-xs font-semibold text-[var(--theme-primary)]">
-            {item.badge}
-          </span>
-        {/if}
-      </a>
-    {/each}
-  </nav>
+  {#if menuOpen}
+    <nav id="mobile-command-drawer" aria-label="Mobile menu" class="mobile-drawer">
+      {#each links as item (item.href)}
+        <a href={item.href} class="drawer-link" onclick={() => { menuOpen = false; }}>
+          {item.label}
+        </a>
+      {/each}
+    </nav>
+  {/if}
+</header>
 
-  <div class="p-4 border-t border-[var(--theme-border)]">
-    <div class="flex items-center gap-3 p-2 rounded-xl bg-gray-50/80">
-      <div class="h-8 w-8 rounded-full bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] flex items-center justify-center font-bold text-xs">
-        OP
-      </div>
-      <div class="flex-1 min-w-0">
-        <p class="text-xs font-semibold text-gray-900 truncate">Admin Operator</p>
-        <p class="text-[10px] text-gray-500 truncate flex items-center gap-1">
-          <span class="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block"></span>
-          Cluster Online
-        </p>
-      </div>
-    </div>
-  </div>
-</aside>
+<style>
+  .nav-shell {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    width: 100%;
+    padding: 0.75rem 1.25rem;
+    transition: padding 220ms ease;
+  }
+  .scroll-meter {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--accent-primary);
+    transform-origin: left center;
+    z-index: 50;
+  }
+  .nav-capsule {
+    max-width: 1120px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.65rem 1rem;
+    border-radius: 16px;
+    border: 1px solid transparent;
+    transition: background-color 220ms ease, border-color 220ms ease, transform 220ms ease;
+  }
+  .is-scrolled .nav-capsule {
+    background: var(--bg-glass);
+    backdrop-filter: blur(14px);
+    border-color: var(--border-hairline);
+  }
+  .brand { color: var(--text-primary); font-weight: 700; text-decoration: none; }
+  .desktop-links { display: none; gap: 0.5rem; align-items: center; }
+  .nav-pill {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 0.9rem;
+    border-radius: 999px;
+    color: var(--text-muted);
+    text-decoration: none;
+    transition: color 180ms ease, background-color 180ms ease;
+  }
+  .nav-pill.active, .nav-pill:hover {
+    color: var(--text-primary);
+    background: rgba(56, 189, 248, 0.16);
+  }
+  .menu-trigger {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border-radius: 12px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-glass);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  .mobile-drawer {
+    margin: 0.5rem auto 0;
+    max-width: 1120px;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    padding: 0.75rem;
+    border-radius: 16px;
+    background: var(--bg-glass);
+    backdrop-filter: blur(14px);
+    border: 1px solid var(--border-hairline);
+  }
+  .drawer-link {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    padding: 0 0.85rem;
+    color: var(--text-primary);
+    text-decoration: none;
+  }
+  @media (min-width: 900px) {
+    .desktop-links { display: flex; }
+    .menu-trigger, .mobile-drawer { display: none; }
+  }
+</style>
 ```
 
+### Blueprint 3: `src/lib/components/InteractiveHeroBannerCarousel.svelte`
+
+```svelte
+<script lang="ts">
+  import { onDestroy, onMount } from 'svelte';
+
+  export interface BannerSlide {
+    id: string;
+    eyebrow: string;
+    headline: string;
+    summary: string;
+  }
+
+  let { slides = [] as BannerSlide[], intervalMs = 5200 } = $props<{
+    slides?: BannerSlide[];
+    intervalMs?: number;
+  }>();
+
+  let activeIndex = $state(0);
+  let paused = $state(false);
+  let touchStartX = $state<number | null>(null);
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const activeSlide = $derived(slides[activeIndex] || null);
+
+  function goTo(index: number): void {
+    if (slides.length === 0) return;
+    activeIndex = ((index % slides.length) + slides.length) % slides.length;
+  }
+
+  function step(delta: number): void {
+    goTo(activeIndex + delta);
+  }
+
+  function handleKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowRight') {
+      event.preventDefault();
+      step(1);
+    } else if (event.key === 'ArrowLeft') {
+      event.preventDefault();
+      step(-1);
+    }
+  }
+
+  function startAutoplay(): void {
+    if (typeof window === 'undefined' || slides.length <= 1) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (timer) clearInterval(timer);
+    timer = setInterval(() => {
+      if (!paused) step(1);
+    }, intervalMs);
+  }
+
+  onMount(() => { startAutoplay(); });
+  onDestroy(() => { if (timer) clearInterval(timer); });
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section
+  class="glass-panel hero-carousel-stage"
+  aria-roledescription="carousel"
+  aria-label="Featured showcase highlights"
+  tabindex="0"
+  onkeydown={handleKeydown}
+  onmouseenter={() => { paused = true; }}
+  onmouseleave={() => { paused = false; }}
+  onfocusin={() => { paused = true; }}
+  onfocusout={() => { paused = false; }}
+  ontouchstart={(e) => { touchStartX = e.touches[0]?.clientX ?? null; }}
+  ontouchend={(e) => {
+    if (touchStartX === null) return;
+    const dx = (e.changedTouches[0]?.clientX ?? touchStartX) - touchStartX;
+    if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+    touchStartX = null;
+  }}
+>
+  {#if activeSlide}
+    <div class="slide-body" aria-live="polite">
+      <span class="eyebrow">{activeSlide.eyebrow}</span>
+      <h1>{activeSlide.headline}</h1>
+      <p>{activeSlide.summary}</p>
+    </div>
+  {/if}
+
+  <div class="controls">
+    <div class="dots" role="tablist" aria-label="Slide selector">
+      {#each slides as slide, idx (slide.id)}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={idx === activeIndex}
+          aria-label="Slide {idx + 1}: {slide.headline}"
+          class="dot"
+          class:active={idx === activeIndex}
+          onclick={() => goTo(idx)}
+        ></button>
+      {/each}
+    </div>
+    <div class="arrows">
+      <button type="button" class="ctrl-btn" aria-label="Previous slide" onclick={() => step(-1)}>Prev</button>
+      <button type="button" class="ctrl-btn" aria-label="Next slide" onclick={() => step(1)}>Next</button>
+    </div>
+  </div>
+</section>
+
+<style>
+  .hero-carousel-stage { padding: clamp(1.5rem, 4vw, 3rem); display: grid; gap: 1.5rem; }
+  .eyebrow { color: var(--accent-primary); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+  h1 { color: var(--text-primary); font-size: clamp(2rem, 5vw, 3.5rem); margin: 0.35rem 0; line-height: 1.08; }
+  p { color: var(--text-muted); max-width: 58ch; margin: 0; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+  .dots, .arrows { display: flex; align-items: center; gap: 0.5rem; }
+  .dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border-hairline);
+    background: transparent;
+    cursor: pointer;
+    transition: transform 180ms ease, background-color 180ms ease;
+  }
+  .dot.active { background: var(--accent-primary); transform: scale(1.2); }
+  .ctrl-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 0.9rem;
+    border-radius: 12px;
+    border: 1px solid var(--border-hairline);
+    background: var(--bg-surface);
+    color: var(--text-primary);
+    cursor: pointer;
+  }
+  .ctrl-btn:focus-visible, .dot:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
+</style>
+```

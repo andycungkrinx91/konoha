@@ -358,3 +358,143 @@ export function InteractiveOrbital3DStage() {
   );
 }
 ```
+
+---
+
+## 6. Modern Scroll Interaction Effects (`useScroll` + `useSpring` Progress & Sticky Glass Header)
+
+```tsx
+'use client';
+
+import { motion, useReducedMotion, useScroll, useSpring, useTransform } from 'motion/react';
+import { useEffect, useState } from 'react';
+
+export function ScrollChoreographyChrome({ brand }: { brand: string }) {
+  const reduceMotion = useReducedMotion();
+  const { scrollYProgress } = useScroll();
+  const scaleX = useSpring(scrollYProgress, { stiffness: 260, damping: 30, restDelta: 0.001 });
+  const parallaxY = useTransform(scrollYProgress, [0, 1], [0, -32]);
+  const [elevated, setElevated] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setElevated(window.scrollY > 20);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <>
+      <motion.div
+        aria-hidden="true"
+        style={{ scaleX: reduceMotion ? scrollYProgress : scaleX }}
+        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[var(--accent-primary)]"
+      />
+      <motion.div
+        style={reduceMotion ? undefined : { y: parallaxY }}
+        className={`sticky top-3 z-40 mx-auto max-w-6xl rounded-2xl px-4 py-2.5 transition-all ${
+          elevated ? 'border border-white/20 bg-[var(--bg-surface)]/80 backdrop-blur-md shadow-lg' : 'bg-transparent'
+        }`}
+      >
+        <span className="font-semibold text-[var(--text-primary)]">{brand}</span>
+      </motion.div>
+    </>
+  );
+}
+```
+
+## 7. Interactive Hero Banner Carousel Transitions (`AnimatePresence` + Keyboard/Swipe/Pause)
+
+```tsx
+'use client';
+
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
+import { useEffect, useState } from 'react';
+
+export interface CarouselMotionSlide {
+  id: string;
+  headline: string;
+  summary: string;
+}
+
+export function HeroBannerCarouselMotion({ slides }: { slides: CarouselMotionSlide[] }) {
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const reduceMotion = useReducedMotion();
+
+  const step = (delta: number) => {
+    if (!slides.length) return;
+    setIndex((prev) => ((prev + delta) % slides.length + slides.length) % slides.length);
+  };
+
+  useEffect(() => {
+    if (slides.length <= 1 || reduceMotion) return;
+    const timer = setInterval(() => {
+      if (!paused) step(1);
+    }, 5200);
+    return () => clearInterval(timer);
+  }, [paused, reduceMotion, slides.length]);
+
+  const current = slides[index];
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label="Featured showcase highlights"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+      className="rounded-3xl border border-white/20 bg-[var(--bg-surface)]/80 backdrop-blur-md p-8"
+    >
+      <AnimatePresence mode="wait">
+        {current && (
+          <motion.div
+            key={current.id}
+            drag={reduceMotion ? false : 'x'}
+            dragConstraints={{ left: 0, right: 0 }}
+            onDragEnd={(_, info) => {
+              if (info.offset.x < -50) step(1);
+              else if (info.offset.x > 50) step(-1);
+            }}
+            initial={reduceMotion ? false : { opacity: 0, x: 24 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, x: -24 }}
+            transition={{ type: 'spring', stiffness: 300, damping: 28 }}
+          >
+            <h2 className="text-3xl font-bold text-[var(--text-primary)]">{current.headline}</h2>
+            <p className="mt-2 text-sm text-[var(--text-muted)]">{current.summary}</p>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <div className="mt-6 flex items-center justify-between">
+        <div role="tablist" aria-label="Slide indicators" className="flex gap-2">
+          {slides.map((s, idx) => (
+            <button key={s.id} type="button" role="tab" aria-selected={idx === index} aria-label={`Slide ${idx + 1}`} onClick={() => setIndex(idx)} className="h-3 w-3 rounded-full bg-[var(--accent-primary)]/40 aria-selected:bg-[var(--accent-primary)]" />
+          ))}
+        </div>
+        <div className="flex gap-2">
+          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="min-h-[44px] px-3 rounded-xl border">Prev</button>
+          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="min-h-[44px] px-3 rounded-xl border">Next</button>
+        </div>
+      </div>
+    </section>
+  );
+}
+```
+
+```css
+/* Global CSS reduced-motion safety pair for useReducedMotion() */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+```
+

@@ -53,6 +53,21 @@ body {
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
 }
+
+.glass-surface {
+  background: color-mix(in srgb, var(--theme-card) 76%, transparent);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--theme-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
 ```
 
 ---
@@ -369,3 +384,195 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
   );
 }
 ```
+
+---
+
+### Blueprint 5: Modern Glassmorphism Navigation, Scroll Progress & Interactive Hero Banner Carousel (Next.js 16.3)
+
+```tsx
+'use client';
+
+import React, { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { CaretLeft, CaretRight, List, X } from '@phosphor-icons/react/dist/ssr';
+
+export interface BannerSlide {
+  id: string;
+  tag: string;
+  headline: string;
+  summary: string;
+}
+
+export function SignatureGlassNav({
+  brandName,
+  links
+}: {
+  brandName: string;
+  links: Array<{ label: string; href: string }>;
+}) {
+  const [scrolled, setScrolled] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    const sync = () => {
+      const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      setScrolled(window.scrollY > 18);
+      setProgress(Math.min(1, Math.max(0, window.scrollY / maxY)));
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDrawerOpen(false);
+    };
+    sync();
+    window.addEventListener('scroll', sync, { passive: true });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('scroll', sync);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-40 w-full px-4 py-3">
+      <div
+        aria-hidden="true"
+        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[var(--theme-primary)]"
+        style={{ transform: `scaleX(${progress})` }}
+      />
+      <div
+        className={`mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-2xl px-4 py-2.5 transition-all ${
+          scrolled
+            ? 'border border-white/20 bg-white/75 backdrop-blur-md shadow-lg dark:bg-slate-900/75'
+            : 'border border-transparent bg-transparent'
+        }`}
+      >
+        <Link href="/" className="font-bold tracking-tight text-[var(--theme-text)]">
+          {brandName}
+        </Link>
+        <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-2">
+          {links.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="inline-flex min-h-[44px] items-center rounded-full px-3.5 text-sm font-medium text-[var(--theme-text)] hover:bg-[var(--theme-secondary)]"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+        <button
+          type="button"
+          aria-expanded={drawerOpen}
+          aria-controls="next-mobile-drawer"
+          onClick={() => setDrawerOpen((v) => !v)}
+          className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--theme-border)] bg-white/80 backdrop-blur-md"
+        >
+          {drawerOpen ? <X className="h-5 w-5" /> : <List className="h-5 w-5" />}
+        </button>
+      </div>
+      {drawerOpen && (
+        <nav id="next-mobile-drawer" aria-label="Mobile menu" className="mx-auto mt-2 max-w-6xl rounded-2xl border border-white/20 bg-white/85 p-3 backdrop-blur-md md:hidden">
+          {links.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              onClick={() => setDrawerOpen(false)}
+              className="flex min-h-[44px] items-center rounded-xl px-3 text-sm font-medium text-[var(--theme-text)]"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      )}
+    </header>
+  );
+}
+
+export function InteractiveHeroBannerCarousel({
+  slides,
+  intervalMs = 5200
+}: {
+  slides: BannerSlide[];
+  intervalMs?: number;
+}) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const touchStartX = useRef<number | null>(null);
+
+  const step = (delta: number) => {
+    if (slides.length === 0) return;
+    setActiveIndex((prev) => ((prev + delta) % slides.length + slides.length) % slides.length);
+  };
+
+  useEffect(() => {
+    if (slides.length <= 1 || typeof window === 'undefined') return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const id = setInterval(() => {
+      if (!paused) step(1);
+    }, intervalMs);
+    return () => clearInterval(id);
+  }, [paused, slides.length, intervalMs]);
+
+  const current = slides[activeIndex];
+  return (
+    <section
+      aria-roledescription="carousel"
+      aria-label="Featured showcase highlights"
+      tabIndex={0}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') { e.preventDefault(); step(1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
+      }}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocusCapture={() => setPaused(true)}
+      onBlurCapture={() => setPaused(false)}
+      onTouchStart={(e) => { touchStartX.current = e.touches[0]?.clientX ?? null; }}
+      onTouchEnd={(e) => {
+        if (touchStartX.current === null) return;
+        const dx = (e.changedTouches[0]?.clientX ?? touchStartX.current) - touchStartX.current;
+        if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+        touchStartX.current = null;
+      }}
+      className="rounded-3xl border border-white/20 bg-white/75 backdrop-blur-md p-8 md:p-12 shadow-xl space-y-6"
+    >
+      {current && (
+        <div aria-live="polite" className="space-y-3">
+          <span className="text-xs font-bold uppercase tracking-widest text-[var(--theme-primary)]">{current.tag}</span>
+          <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-[var(--theme-text)]">{current.headline}</h1>
+          <p className="max-w-2xl text-base md:text-lg text-[var(--theme-muted)]">{current.summary}</p>
+        </div>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div role="tablist" aria-label="Slide selector" className="flex items-center gap-2">
+          {slides.map((s, idx) => (
+            <button
+              key={s.id}
+              type="button"
+              role="tab"
+              aria-selected={idx === activeIndex}
+              aria-label={`Slide ${idx + 1}: ${s.headline}`}
+              onClick={() => setActiveIndex(idx)}
+              className={`h-3 w-3 rounded-full transition-transform cursor-pointer ${
+                idx === activeIndex ? 'bg-[var(--theme-primary)] scale-125' : 'border border-[var(--theme-border)] bg-transparent'
+              }`}
+            />
+          ))}
+        </div>
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--theme-border)] bg-white px-3 cursor-pointer">
+            <CaretLeft className="h-4 w-4" />
+          </button>
+          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--theme-border)] bg-white px-3 cursor-pointer">
+            <CaretRight className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+```
+
+### Real-Time Verification & Vulnerability Gate (Next.js 16.3)
+- Start real-time preview with `konoha dev` or `rtk pnpm dev`, inspect rendered responsive breakpoints (`375`, `768`, `1440`), and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build`.
+

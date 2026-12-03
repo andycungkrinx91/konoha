@@ -253,3 +253,150 @@ onBeforeUnmount(() => {
   </ClientOnly>
 </template>
 ```
+
+---
+
+## 5. Modern Scroll Interaction Effects (`useScrollInteraction` Composable + `prefers-reduced-motion`)
+
+```ts
+// app/composables/useScrollInteraction.ts
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { animate, inView, scroll, stagger, spring } from 'motion';
+
+export function useScrollInteraction(progressTarget: () => HTMLElement | null, sectionTarget: () => HTMLElement | null) {
+  const isStickyGlass = ref(false);
+  let cleanups: Array<() => void> = [];
+
+  const updateHeader = () => {
+    isStickyGlass.value = window.scrollY > 20;
+  };
+
+  onMounted(() => {
+    if (typeof window === 'undefined') return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    updateHeader();
+    window.addEventListener('scroll', updateHeader, { passive: true });
+    cleanups.push(() => window.removeEventListener('scroll', updateHeader));
+
+    const bar = progressTarget();
+    if (bar) {
+      const stopScroll = scroll(animate(bar, { transform: ['scaleX(0)', 'scaleX(1)'] }));
+      cleanups.push(() => stopScroll());
+    }
+
+    const section = sectionTarget();
+    if (section && !reduced) {
+      const stopView = inView(section, () => {
+        const nodes = section.querySelectorAll<HTMLElement>('[data-reveal]');
+        if (!nodes.length) return;
+        const ctrl = animate(
+          nodes,
+          { opacity: [0, 1], transform: ['translateY(20px)', 'translateY(0px)'] },
+          { type: spring, stiffness: 280, damping: 24, delay: stagger(0.06) }
+        );
+        return () => ctrl.stop();
+      });
+      cleanups.push(() => stopView());
+    }
+  });
+
+  onBeforeUnmount(() => {
+    for (const stop of cleanups) stop();
+    cleanups = [];
+  });
+
+  return { isStickyGlass };
+}
+```
+
+## 6. Interactive Hero Banner Carousel Transitions (`AnimatePresence` + Keyboard/Swipe/Pause)
+
+```vue
+<script setup lang="ts">
+import { Motion, AnimatePresence } from 'motion-v';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+
+export interface CarouselSlide {
+  id: string;
+  headline: string;
+  summary: string;
+}
+
+const props = defineProps<{ slides: CarouselSlide[] }>();
+const index = ref(0);
+const paused = ref(false);
+const reducedMotion = ref(false);
+const touchX = ref<number | null>(null);
+let timer: ReturnType<typeof setInterval> | null = null;
+
+const activeSlide = computed(() => props.slides[index.value] ?? null);
+
+function step(delta: number): void {
+  if (!props.slides.length) return;
+  index.value = ((index.value + delta) % props.slides.length + props.slides.length) % props.slides.length;
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    step(1);
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    step(-1);
+  }
+}
+
+onMounted(() => {
+  reducedMotion.value = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (props.slides.length <= 1 || reducedMotion.value) return;
+  timer = setInterval(() => {
+    if (!paused.value) step(1);
+  }, 5200);
+});
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer);
+});
+</script>
+
+<template>
+  <section
+    aria-roledescription="carousel"
+    aria-label="Featured showcase highlights"
+    tabindex="0"
+    @keydown="onKeydown"
+    @mouseenter="paused = true"
+    @mouseleave="paused = false"
+    @focusin="paused = true"
+    @focusout="paused = false"
+    @touchstart.passive="touchX = $event.touches[0]?.clientX ?? null"
+    @touchend="(e) => {
+      if (touchX === null) return;
+      const dx = (e.changedTouches[0]?.clientX ?? touchX) - touchX;
+      if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+      touchX = null;
+    }"
+  >
+    <AnimatePresence mode="wait">
+      <Motion
+        v-if="activeSlide"
+        :key="activeSlide.id"
+        as="div"
+        :initial="reducedMotion ? { opacity: 1 } : { opacity: 0, x: 24 }"
+        :animate="{ opacity: 1, x: 0 }"
+        :exit="reducedMotion ? { opacity: 1 } : { opacity: 0, x: -24 }"
+        :transition="{ type: 'spring', stiffness: 300, damping: 28 }"
+      >
+        <h2>{{ activeSlide.headline }}</h2>
+        <p>{{ activeSlide.summary }}</p>
+      </Motion>
+    </AnimatePresence>
+    <div role="tablist" aria-label="Slide selector">
+      <button v-for="(s, idx) in slides" :key="s.id" type="button" role="tab" :aria-selected="idx === index" :aria-label="`Slide ${idx + 1}`" @click="index = idx" />
+    </div>
+    <button type="button" aria-label="Previous slide" @click="step(-1)">Prev</button>
+    <button type="button" aria-label="Next slide" @click="step(1)">Next</button>
+  </section>
+</template>
+```
+

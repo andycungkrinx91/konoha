@@ -8,11 +8,12 @@ This manifest is required by `build_from_text` and `build_from_source` for Angul
 All web application builds execute in two complementary layers:
 
 1. **Layer 1: Dynamic Context-Driven Foundation (Astra / Fable Direction)**:
-   - **Adaptive Color System**: Semantic color variables (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--text-muted`, `--border-subtle`, `--accent-primary`) derived from the brief with WCAG AA contrast; single or dual theme as the brief decides.
-   - **Bespoke Hero & Section Storytelling**: Compose hero and section order from the design brief (interactive product workbench, kinetic typography stage, editorial split-screen, or 3D spatial preview). No house hero, carousel, or theme-widget preset.
-   - **Cross-Framework Motion Standard**: Implement spring-physics choreography using `motion/react` (Next.js), `motion-v` + `motion` (Nuxt), `svelte/motion` + `motion` (SvelteKit), or `motion` JS API with `afterNextRender` (Angular).
-   - **Domain-Scoped Features**: Implement exactly the data models and interactive flows the brief requires. Commerce, catalog, and cart features appear only when the brief states commerce requirements; dashboards get telemetry views only when the brief states them.
-   - **Framework Standard**: Strictly **Next.js 16.3+ App Router (React 19, Tailwind v4)**, **SvelteKit 2 (Svelte 5 Runes)**, **Nuxt 4.3 (Vue 3.5)**, or **Angular 19/20+**.
+   - **Adaptive Color & Glassmorphism System**: Semantic color variables (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) derived from the brief with WCAG AA (`>= 4.5:1`) contrast, purposeful `backdrop-filter: blur(14px)` glass layers (1-2 focal surfaces), and single/dual theme as the brief decides.
+   - **Bespoke Hero & Section Storytelling**: Compose hero stages and section order from the design brief (interactive workbench, kinetic typography, editorial split-screen, or accessible Interactive Hero Banner Carousel using `aria-roledescription="carousel"` with prev/next buttons, clickable dots, `ArrowLeft`/`ArrowRight` keyboard support, touch swipe, and hover/focus pause). No boilerplate house presets.
+   - **Cross-Framework Motion & Scroll Standard**: Implement spring physics and scroll choreography (`IntersectionObserver`/`inView` staggered reveals, reading scroll-progress indicator, sticky glass header response, subtle parallax with zero CLS) using `motion/react` (Next.js 16.3), `svelte/motion` + `motion` (SvelteKit 2 / Svelte 5), `motion-v` + `motion` (Nuxt 4.3 / Vue 3.5), or `motion` + Signals/`afterNextRender` (Angular 20+ Signals).
+   - **Unique Modern Navigation Menu**: Craft a signature domain-specific navigation capsule, morphing header, or contextual drawer with `>= 44x44px` touch targets, Tab/Escape keyboard support, and zero duplicate nav DOM.
+   - **Domain-Scoped Features**: Implement exactly the data models and interactive flows the brief requires. Commerce and cart features appear only when the brief states commerce requirements; dashboards get telemetry views only when the brief states them.
+   - **Framework Standard**: Strictly **Next.js 16.3+ App Router (React 19, Tailwind v4)**, **SvelteKit 2 (Svelte 5 Runes + scoped `<style>`)**, **Nuxt 4.3 (Vue 3.5)**, or **Angular 20+ Signals (hand-written SCSS)**.
    - **Konoha Signature**: `<meta name="generator" content="Build by konoha">` in `<head>` and visible `Build by konoha` signature in `<footer>`.
 
 2. **Layer 2: Taste-Skill Enrichment (Polish, Motion & Anti-Slop)**:
@@ -116,4 +117,5 @@ Route composition is derived from the design brief's `information_architecture`.
 ### Pre-Scaffolding CVE & Security Verification Protocol (CRITICAL)
 - **Vulnerability & CVE Pre-Flight Check**: Prior to scaffolding dependencies, ensure that all selected package versions are current and free from known CVEs, malicious supply-chain packages, or high/critical security advisories.
 - **Audit Verification on First Init**: Run `pnpm audit --audit-level=high` after install and require zero high or critical advisories.
+- **Real-Time Dev & Live Preview**: Launch `konoha dev` or `rtk pnpm dev` to auto-open and verify rendered UI across desktop and mobile viewports with zero console/page errors, zero AI slop (`rtk npx aislop scan --changes` = `100/100`), and zero build/lint/check errors.
 - **Supply-Chain Integrity**: Never install deprecated, unmaintained, or wildcard dependency versions. Always specify pinned or exact caret versions matching modern security baselines.
