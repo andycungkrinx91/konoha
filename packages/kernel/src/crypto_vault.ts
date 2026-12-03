@@ -28,6 +28,19 @@ const autoCreatedSecretPaths = new Set<string>();
 const MEMORY_VAULT_KEY_DIR = path.join(os.tmpdir(), `konoha-vault-mem-${process.pid}`);
 
 const KNOWN_SECRET_TABLES = ['bridges', 'webhooks', 'telegram_config'];
+const NON_SECRET_CORPUS_TABLES = new Set([
+  'skills',
+  'skill_chunks',
+  'code_chunks',
+  'code_files',
+  'chunin_knowledge',
+  'chunin_sources',
+  'persona_memories',
+  'memories',
+  'tool_calls',
+  'audit_log'
+]);
+const ENCRYPTED_V2_ENVELOPE_RE = /\benc:v2:[0-9a-f]{32}:[0-9a-f]{24}:[0-9a-f]{32}:(?:[0-9a-f]{2})+\b/i;
 const MAX_SCAN_FILE_BYTES = 16 * 1024 * 1024;
 
 interface ParsedEnvelope {
@@ -79,10 +92,14 @@ function _readValidatedHexSecretFile(filePath: string, byteLength: number, label
   return Buffer.from(raw, 'hex');
 }
 
+function _hasValidEncryptedV2Value(text: string): boolean {
+  return text.length >= 100 && text.includes(PREFIX_V2) && ENCRYPTED_V2_ENVELOPE_RE.test(text);
+}
+
 function _containsEncryptedV2InJsonValue(value: unknown, depth = 0): boolean {
   if (depth > 32 || value === null || value === undefined) return false;
   if (typeof value === 'string') {
-    return value.includes(PREFIX_V2);
+    return _hasValidEncryptedV2Value(value);
   }
   if (Array.isArray(value)) {
     return value.some((item) => _containsEncryptedV2InJsonValue(item, depth + 1));
@@ -102,7 +119,7 @@ function _scanFileForPrefixV2(filePath: string): boolean {
       return false;
     }
     const buf = fs.readFileSync(filePath);
-    return buf.includes(PREFIX_V2);
+    return buf.includes(PREFIX_V2) && ENCRYPTED_V2_ENVELOPE_RE.test(buf.toString('latin1'));
   } catch {
     return false;
   }
@@ -123,6 +140,13 @@ function _isReadableRegularFile(filePath: string, maxBytes?: number): boolean {
   }
 }
 
+function _rowHasValidEncryptedV2(row: unknown): boolean {
+  if (!row || typeof row !== 'object') return false;
+  return Object.values(row as Record<string, unknown>).some(
+    (value) => typeof value === 'string' && _hasValidEncryptedV2Value(value)
+  );
+}
+
 function _tableContainsEncryptedV2(conn: ReadonlyDbProbeConn, tableName: string): boolean {
   const safeTable = `"${tableName.replace(/"/g, '""')}"`;
   const cols = conn.prepare(`PRAGMA table_info(${safeTable})`).all() as Array<{ name: string }>;
@@ -130,15 +154,16 @@ function _tableContainsEncryptedV2(conn: ReadonlyDbProbeConn, tableName: string)
 
   for (let i = 0; i < cols.length; i += 15) {
     const chunk = cols.slice(i, i + 15);
+    const selectCols = chunk.map((col) => `"${col.name.replace(/"/g, '""')}"`).join(', ');
     const whereClause = chunk
       .map((col) => {
         const safeCol = `"${col.name.replace(/"/g, '""')}"`;
-        return `(typeof(${safeCol}) = 'text' AND instr(${safeCol}, ?) > 0)`;
+        return `(typeof(${safeCol}) = 'text' AND length(${safeCol}) >= 100 AND instr(${safeCol}, ?) > 0)`;
       })
       .join(' OR ');
     const params = chunk.map(() => PREFIX_V2);
-    const hit = conn.prepare(`SELECT 1 AS found FROM ${safeTable} WHERE ${whereClause} LIMIT 1`).get(...params);
-    if (hit) return true;
+    const rows = conn.prepare(`SELECT ${selectCols} FROM ${safeTable} WHERE ${whereClause} LIMIT 50`).all(...params);
+    if (rows.some(_rowHasValidEncryptedV2)) return true;
   }
   return false;
 }
@@ -167,8 +192,9 @@ function _findEncryptedV2InSqliteDb(rawDbPath: string): string | null {
     });
 
     for (const table of orderedTables) {
+      if (NON_SECRET_CORPUS_TABLES.has(table.name)) continue;
       if (table.sql && /^\s*CREATE\s+VIRTUAL\s+TABLE\b/i.test(table.sql)) continue;
-      if (/_fts(?:_data|_idx|_content|_docsize|_config)$/i.test(table.name)) continue;
+      if (/_fts(?:_data|_idx|_content|_docsize|_config)?$/i.test(table.name)) continue;
       if (_tableContainsEncryptedV2(conn, table.name)) {
         return `database ${rawDbPath} (table "${table.name}")`;
       }
@@ -207,7 +233,7 @@ function _configFileContainsEncryptedV2(configPath: string): boolean {
     const parsed = JSON.parse(rawConfig) as unknown;
     return _containsEncryptedV2InJsonValue(parsed);
   } catch {
-    return true;
+    return _hasValidEncryptedV2Value(rawConfig);
   }
 }
 

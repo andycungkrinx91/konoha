@@ -507,6 +507,26 @@ test('File-key mode (.vault_key) fails closed when missing while enc:v2 secrets 
       assert.equal(fs.existsSync(keyPath), false, 'Must NOT silently create .vault_key when DB has enc:v2 secrets');
     }
 
+    // Fresh DB with prose mentioning enc:v2: in skill_chunks (corpus table) OR incomplete prose in projects must NOT false-trigger lockout
+    const proseDir = path.join(tmpRoot, 'file-key-prose-only');
+    fs.mkdirSync(proseDir, { recursive: true });
+    const proseDbPath = path.join(proseDir, 'konoha.db');
+    dbMod.DB_PATH = proseDbPath;
+    kernel.resetVaultKeyCache();
+    const proseConn = dbMod.getConnection(proseDbPath, false);
+    try {
+      dbMod.setupSchema(proseConn);
+      proseConn.prepare('INSERT OR REPLACE INTO skills (name, skill_name, type, content) VALUES (?, ?, ?, ?)')
+        .run('antislop', 'antislop', 'skill', `Docs reference enc:v2: prefix and ${row.api_key}`);
+      proseConn.prepare('INSERT INTO skill_chunks (skill_name, chunk_index, chunk_text) VALUES (?, ?, ?)')
+        .run('antislop', 0, `Docs mention ${row.api_key} and enc:v2: formats.`);
+      proseConn.prepare('INSERT OR REPLACE INTO projects (project_hash, project_path, project_name, context_summary, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+        .run('hash1', '/tmp/demo', 'demo', 'Prose notes about enc:v2: prefix without valid hex envelope', '2026-01-01', '2026-01-01');
+    } finally {
+      proseConn.close();
+    }
+    assert.equal(kernel.getVaultKey().length, 32, 'Corpus table prose and non-envelope text mentioning enc:v2: must not block initial .vault_key creation');
+
     // Sibling config.json containing enc:v2 also blocks .vault_key auto-creation in file-key mode
     const cfgDir = path.join(tmpRoot, 'file-key-cfg');
     fs.mkdirSync(cfgDir, { recursive: true });
