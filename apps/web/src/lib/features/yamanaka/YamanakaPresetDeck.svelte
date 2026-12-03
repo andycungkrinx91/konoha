@@ -3,7 +3,7 @@
   import { toast } from '#lib/state/toast.svelte.ts';
   import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
-  import AnimeCanvasFallbackStage from '#lib/features/studio3d/AnimeCanvasFallbackStage.svelte';
+  import Canvas2DArtStage from './Canvas2DArtStage.svelte';
   import SourceImageDropzone from './SourceImageDropzone.svelte';
   import {
     YAMANAKA_2D_MODEL_FALLBACKS,
@@ -22,6 +22,25 @@
     type YamanakaPresetConfig,
     type YamanakaSourceImage
   } from './yamanakaClient.ts';
+
+  interface ChatTurn {
+    id: string;
+    role: 'user' | 'assistant';
+    text: string;
+    presetId?: YamanakaPresetConfig['id'];
+    presetLabel?: string;
+    modelId?: string;
+    quality?: SimpleQualityMode;
+    sourceImages?: YamanakaSourceImage[];
+    spec?: (EpisodeSpec & Record<string, unknown>) | null;
+    panels?: StoryboardPanelItem[];
+    videoUrl?: string | null;
+    videoJobId?: string | null;
+    exporting?: boolean;
+    exportProgress?: number;
+    exportStage?: string;
+    error?: string;
+  }
 
   let {
     presets = YAMANAKA_PRESET_FALLBACKS as readonly YamanakaPresetConfig[],
@@ -45,20 +64,13 @@
   let models2d = $state<readonly Yamanaka2DModelOption[]>(YAMANAKA_2D_MODEL_FALLBACKS);
   let selectedModelId = $state<string>(YAMANAKA_2D_MODEL_FALLBACKS[0].id);
   let sourceImages = $state<YamanakaSourceImage[]>([]);
-  let prompt = $state(resolveSimplePresetMeta(YAMANAKA_PRESET_FALLBACKS[0]).starterPrompt);
-  let promptEditedByUser = $state(false);
+  let showUploader = $state(false);
+  let prompt = $state('');
   let isGenerating = $state(false);
   let generateError = $state('');
-  let quickSpec = $state<(EpisodeSpec & Record<string, unknown>) | null>(null);
-  let quickPanels = $state<StoryboardPanelItem[]>([]);
-  let lastGeneratedPresetLabel = $state('');
-
-  let isExportingVideo = $state(false);
-  let exportError = $state('');
-  let exportProgress = $state(0);
-  let exportStage = $state('');
-  let exportJob = $state<AnimeRenderJobSummary | null>(null);
-  let exportStream: EventSource | null = null;
+  let turns = $state<ChatTurn[]>([]);
+  let lastBasePrompt = $state('');
+  let activeExportStream: EventSource | null = null;
 
   const activePreset = $derived(
     presets.find((item) => item.id === selectedPresetId) || presets[0] || YAMANAKA_PRESET_FALLBACKS[0]
@@ -78,125 +90,182 @@
         }
       }
     } catch {
-      // Keep built-in local 2D models when offline
+      // Built-in local 2D models remain ready offline
     }
   });
+
+  function closeExportStream(): void {
+    if (activeExportStream) {
+      activeExportStream.close();
+      activeExportStream = null;
+    }
+  }
 
   function selectPreset(preset: YamanakaPresetConfig): void {
     selectedPresetId = preset.id;
     generateError = '';
-    if (!promptEditedByUser) {
-      prompt = resolveSimplePresetMeta(preset).starterPrompt;
-    }
   }
 
-  function useStarterIdea(): void {
-    prompt = activePresetMeta.starterPrompt;
-    promptEditedByUser = false;
+  function startNewChat(): void {
+    closeExportStream();
+    turns = [];
+    lastBasePrompt = '';
     generateError = '';
+    prompt = '';
   }
 
-  function closeExportStream(): void {
-    if (exportStream) {
-      exportStream.close();
-      exportStream = null;
-    }
+  function updateTurn(turnId: string, patch: Partial<ChatTurn>): void {
+    turns = turns.map((t) => (t.id === turnId ? { ...t, ...patch } : t));
   }
 
-  async function handleQuickGenerate(): Promise<void> {
+  async function handleQuickGenerate(overridePrompt?: string): Promise<void> {
     if (isGenerating) return;
-    const text = prompt.trim() || activePresetMeta.starterPrompt;
-    prompt = text;
+    const raw = (overridePrompt !== undefined ? overridePrompt : prompt).trim();
+    const userText = raw || activePresetMeta.starterPrompt;
+    const effectivePrompt = turns.length > 0 && lastBasePrompt && userText.length < 64 && !raw.includes(lastBasePrompt)
+      ? `${lastBasePrompt}, ${userText}`
+      : userText;
+
+    const attachedSnapshot = [...sourceImages];
+    const userTurnId = `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const assistantTurnId = `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+
+    turns = [
+      ...turns,
+      {
+        id: userTurnId,
+        role: 'user',
+        text: userText,
+        presetId: activePreset.id,
+        presetLabel: activePreset.label,
+        modelId: selectedModelId,
+        quality: qualityMode,
+        sourceImages: attachedSnapshot
+      }
+    ];
+    prompt = '';
     isGenerating = true;
     generateError = '';
 
     try {
-      const payload = buildPresetQuickPayload(activePreset, text, qualityMode, computeMode, {
+      const payload = buildPresetQuickPayload(activePreset, effectivePrompt, qualityMode, computeMode, {
         model: selectedModelId,
-        sourceImages
+        sourceImages: attachedSnapshot
       });
       const res = await generateStoryboard(payload);
-      quickSpec = res.spec;
-      quickPanels = Array.isArray(res.panels) && res.panels.length > 0
+      const panels = Array.isArray(res.panels) && res.panels.length > 0
         ? res.panels
         : derivePanelsFromSpec(res.spec);
-      lastGeneratedPresetLabel = activePreset.label;
-      toast.success(`Generated ${quickPanels.length} scene frames for ${activePreset.label}.`);
+      lastBasePrompt = effectivePrompt;
+
+      turns = [
+        ...turns,
+        {
+          id: assistantTurnId,
+          role: 'assistant',
+          text: `Generated ${panels.length} scene frames with ${activePreset.label} (${activeModel.label}).`,
+          presetId: activePreset.id,
+          presetLabel: activePreset.label,
+          modelId: selectedModelId,
+          quality: qualityMode,
+          sourceImages: attachedSnapshot,
+          spec: res.spec,
+          panels
+        }
+      ];
+      toast.success(`Generated ${panels.length} scene frames for ${activePreset.label}.`);
     } catch (err) {
-      generateError = err instanceof Error ? err.message : String(err);
-      toast.error('Could not generate preview: ' + generateError);
+      const msg = err instanceof Error ? err.message : String(err);
+      generateError = msg;
+      turns = [
+        ...turns,
+        {
+          id: assistantTurnId,
+          role: 'assistant',
+          text: 'Could not generate 2D preview.',
+          error: msg
+        }
+      ];
+      toast.error('Could not generate preview: ' + msg);
     } finally {
       isGenerating = false;
     }
   }
 
-  async function handleExportVideo(): Promise<void> {
-    if (isExportingVideo) return;
-    const text = prompt.trim() || activePresetMeta.starterPrompt;
+  async function handleExportTurnVideo(turn: ChatTurn): Promise<void> {
+    if (!turn.spec || turn.exporting) return;
     closeExportStream();
-    isExportingVideo = true;
-    exportError = '';
-    exportProgress = 8;
-    exportStage = 'Preparing video export...';
+    updateTurn(turn.id, {
+      exporting: true,
+      exportProgress: 8,
+      exportStage: 'Preparing video clip...',
+      error: ''
+    });
 
     try {
-      const payload = buildPresetQuickPayload(activePreset, text, qualityMode, computeMode, {
-        model: selectedModelId,
-        sourceImages
-      });
+      const turnPreset = presets.find((p) => p.id === turn.presetId) || activePreset;
+      const payload = buildPresetQuickPayload(
+        turnPreset,
+        String(turn.spec.prompt || turn.spec.title || activePresetMeta.starterPrompt),
+        turn.quality || qualityMode,
+        computeMode,
+        {
+          model: turn.modelId || selectedModelId,
+          sourceImages: turn.sourceImages || sourceImages
+        }
+      );
       const res = await startAnimeRenderJob({
         ...payload,
-        ...(quickSpec ? { storySpec: quickSpec } : {})
+        storySpec: turn.spec
       });
-      exportJob = {
+      const job: AnimeRenderJobSummary = {
         job_id: res.job_id,
-        status: 'running',
-        stream_url: res.stream_url,
-        video_url: null,
-        progress: 10
+        status: 'rendering',
+        video_url: res.video_url,
+        stream_url: res.stream_url
       };
-      if (typeof window !== 'undefined') {
-        exportStream = new EventSource(res.stream_url);
-        exportStream.onmessage = (ev) => {
-          try {
-            const data = JSON.parse(ev.data);
-            if (!data?.event) return;
-            if (typeof data.percent === 'number') {
-              exportProgress = Math.max(exportProgress, Math.min(100, Math.round(data.percent)));
-            }
-            if (data.message || data.phase) {
-              exportStage = String(data.message || data.phase);
-            }
-            if (data.event === 'job_completed') {
-              isExportingVideo = false;
-              exportProgress = 100;
-              exportJob = { ...(exportJob || { job_id: res.job_id }), status: 'completed', video_url: data.video_url || res.video_url, progress: 100 };
-              closeExportStream();
-              toast.success('Video clip ready to download.');
-            } else if (data.event === 'job_failed') {
-              isExportingVideo = false;
-              exportError = String(data.error || 'Video render failed.');
-              closeExportStream();
-            }
-          } catch (err) {
-            isExportingVideo = false;
-            exportError = err instanceof Error ? err.message : String(err);
+      updateTurn(turn.id, {
+        videoJobId: job.job_id,
+        exportStage: 'Rendering scenes into MP4...'
+      });
+
+      const es = new EventSource(res.stream_url, { withCredentials: true });
+      activeExportStream = es;
+      es.onmessage = (ev) => {
+        try {
+          const data = JSON.parse(ev.data || '{}');
+          if (typeof data.percent === 'number') {
+            updateTurn(turn.id, { exportProgress: Math.min(100, Math.round(data.percent)) });
+          }
+          if (data.status === 'completed' || data.event === 'completed') {
+            updateTurn(turn.id, {
+              exporting: false,
+              exportProgress: 100,
+              exportStage: 'Video clip ready.',
+              videoUrl: data.video_url || job.video_url || null
+            });
+            closeExportStream();
+            toast.success('Your 2D video clip is ready.');
+          } else if (data.status === 'failed' || data.event === 'failed') {
+            updateTurn(turn.id, {
+              exporting: false,
+              error: data.error || 'Video export failed.'
+            });
             closeExportStream();
           }
-        };
-        exportStream.onerror = () => {
-          if (exportStream?.readyState !== EventSource.CLOSED) return;
-          if (isExportingVideo) {
-            isExportingVideo = false;
-            exportError = 'Video progress stream closed before completion.';
-            closeExportStream();
-          }
-        };
-      }
+        } catch {
+          // Ignore malformed SSE heartbeats
+        }
+      };
+      es.onerror = () => {
+        updateTurn(turn.id, { exporting: false });
+        closeExportStream();
+      };
     } catch (err) {
-      isExportingVideo = false;
-      exportError = err instanceof Error ? err.message : String(err);
-      toast.error('Video export could not start: ' + exportError);
+      updateTurn(turn.id, {
+        exporting: false,
+        error: err instanceof Error ? err.message : String(err)
+      });
     }
   }
 
@@ -205,150 +274,30 @@
   });
 </script>
 
-<div class="space-y-6" data-testid="yamanaka-preset-deck">
-  <!-- Step 1: Plain-language Visual Preset Cards -->
-  <section class="glass-card-3d p-5 sm:p-6 space-y-4">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <div>
-        <h2 class="font-display text-base sm:text-lg font-extrabold tracking-tight" style="color: var(--am-ink);">
-          1. Choose a Style
-        </h2>
-        <p class="text-xs" style="color: var(--am-ink-2);">
-          Start with a ready-made visual mood. No setup or technical tuning required.
-        </p>
-      </div>
-      {#if presetsLoading}
-        <span class="text-[11px] font-medium" style="color: var(--am-ink-3);">Loading presets...</span>
-      {:else if presetsSource === 'live'}
-        <span class="am-well-pill px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink-2);">
-          {presets.length} styles ready
-        </span>
-      {/if}
-    </div>
-
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3" data-testid="yamanaka-preset-grid">
-      {#each presets as preset (preset.id)}
-        {@const meta = resolveSimplePresetMeta(preset)}
-        {@const selected = selectedPresetId === preset.id}
-        <button
-          type="button"
-          onclick={() => selectPreset(preset)}
-          aria-pressed={selected}
-          data-testid="yamanaka-preset-{preset.id}"
-          class="text-left p-4 rounded-[16px] border transition-all cursor-pointer flex flex-col justify-between gap-3 min-h-[126px] {selected ? 'ring-2' : 'am-well hover:opacity-95'}"
-          style={selected
-            ? 'border-color: var(--theme-focus); background: color-mix(in srgb, var(--theme-focus) 10%, var(--am-surface)); box-shadow: 0 8px 20px color-mix(in srgb, var(--theme-focus) 18%, transparent);'
-            : 'border-color: var(--am-line-strong);'}
-        >
-          <div class="flex items-start justify-between gap-2">
-            <div
-              class="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0"
-              style="background: color-mix(in srgb, var(--theme-focus) {selected ? '22%' : '12%'}, transparent); color: var(--theme-focus);"
-            >
-              {#if preset.id === 'product_shot'}
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10" />
-                </svg>
-              {:else if preset.id === 'character'}
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 12a4 4 0 100-8 4 4 0 000 8zm0 2c-4.418 0-8 2.239-8 5v1h16v-1c0-2.761-3.582-5-8-5z" />
-                </svg>
-              {:else if preset.id === 'room'}
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 4l9 6.5V20a1 1 0 01-1 1H4a1 1 0 01-1-1v-9.5z" />
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 21v-7h6v7" />
-                </svg>
-              {:else if preset.id === 'logo_3d'}
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 3l8 6-8 12L4 9l8-6z" />
-                </svg>
-              {:else}
-                <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V7a1 1 0 011-1zm6 3.5v5l4.5-2.5L10 9.5z" />
-                </svg>
-              {/if}
-            </div>
-            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border" style="border-color: var(--am-line-strong); color: var(--am-ink-2);">
-              {meta.tag}
-            </span>
-          </div>
-
-          <div class="space-y-1">
-            <h3 class="font-display text-sm font-extrabold" style="color: var(--am-ink);">
-              {preset.label}
-            </h3>
-            <p class="text-xs leading-snug" style="color: var(--am-ink-2);">
-              {meta.summary}
-            </p>
-          </div>
-        </button>
-      {/each}
-    </div>
-  </section>
-
-  <!-- Step 2: Single Prompt + Auto/High Quality Toggle + Generate -->
-  <section class="glass-card-3d p-5 sm:p-6 space-y-4">
-    <form
-      class="space-y-4"
-      onsubmit={(e) => {
-        e.preventDefault();
-        handleQuickGenerate();
-      }}
-    >
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <label for="yamanaka-quick-prompt" class="font-display text-base sm:text-lg font-extrabold tracking-tight" style="color: var(--am-ink);">
-          2. Describe What to Create
-        </label>
-        <div class="flex items-center gap-2 text-xs">
-          <button
-            type="button"
-            onclick={useStarterIdea}
-            class="underline font-bold cursor-pointer"
-            style="color: var(--theme-focus);"
-          >
-            Use starter idea
-          </button>
-          {#if prompt.trim()}
-            <button
-              type="button"
-              onclick={() => { prompt = ''; promptEditedByUser = true; }}
-              class="font-semibold cursor-pointer"
-              style="color: var(--am-ink-3);"
-            >
-              Clear
-            </button>
-          {/if}
-        </div>
-      </div>
-
-      <textarea
-        id="yamanaka-quick-prompt"
-        rows="3"
-        bind:value={prompt}
-        oninput={() => { promptEditedByUser = true; }}
-        placeholder={activePresetMeta.starterPrompt}
-        data-testid="yamanaka-quick-prompt"
-        class="input-theme w-full px-3.5 py-3 text-sm leading-relaxed"
-      ></textarea>
-
-      <!-- Multi-Image Source / Product Upload (up to 20 photos) -->
-      <SourceImageDropzone bind:images={sourceImages} maxImages={20} />
-
-      <!-- 2D Model Selector -->
-      <div class="am-well p-3.5 rounded-[12px] space-y-2" data-testid="yamanaka-2d-model-selector">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <label for="yamanaka-2d-model-select" class="text-xs font-extrabold" style="color: var(--am-ink);">
-            2D Generation Model
-          </label>
-          <span class="text-[11px] font-mono" style="color: var(--am-ink-3);">
-            {activeModel.provider} · {activeModel.status === 'ready' ? 'Ready' : 'Needs API Key (auto-fallback to Built-in)'}
+<div class="glass-card-3d flex flex-col overflow-hidden" data-testid="yamanaka-chat-studio">
+  <!-- ChatGPT-style Top Bar: Mode Switcher + 2D Model Selector + Style Presets + New Chat -->
+  <div class="p-4 sm:p-5 border-b space-y-3" style="border-color: var(--am-line);">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="am-well p-1 rounded-[12px] inline-flex items-center gap-1" role="group" aria-label="Studio workspace switcher">
+          <span class="btn-3d-primary px-3 py-1.5 rounded-[9px] text-xs font-extrabold">
+            2D Studio
           </span>
+          <a
+            href="/3d/maker"
+            class="px-3 py-1.5 rounded-[9px] text-xs font-bold transition-colors"
+            style="color: var(--am-ink-2);"
+          >
+            3D Studio
+          </a>
         </div>
+
         <select
           id="yamanaka-2d-model-select"
           bind:value={selectedModelId}
+          aria-label="Select 2D generation model"
           data-testid="yamanaka-2d-model-select"
-          class="input-theme w-full px-3 py-2 text-xs font-semibold"
+          class="input-theme px-3 py-2 text-xs font-bold max-w-[260px]"
         >
           {#each models2d as model (model.id)}
             <option value={model.id}>
@@ -356,149 +305,253 @@
             </option>
           {/each}
         </select>
-        <p class="text-[11px]" style="color: var(--am-ink-3);">
-          {activeModel.description}
-        </p>
       </div>
 
-      {#if generateError}
-        <div role="alert" class="p-3 rounded-[12px] border badge-status badge-status-danger text-xs font-semibold">
-          {generateError}
+      <div class="flex items-center gap-2">
+        {#if presetsLoading}
+          <span class="text-[11px]" style="color: var(--am-ink-3);">Loading styles...</span>
+        {:else if presetsSource === 'live'}
+          <span class="am-well-pill px-2.5 py-1 text-[11px] font-semibold" style="color: var(--am-ink-2);">
+            {presets.length} styles
+          </span>
+        {/if}
+        <button
+          type="button"
+          onclick={startNewChat}
+          data-testid="yamanaka-new-chat-btn"
+          class="btn-3d px-3 py-1.5 text-xs font-bold cursor-pointer"
+        >
+          New Chat
+        </button>
+      </div>
+    </div>
+
+    <!-- Compact Style Preset Pills -->
+    <div class="flex flex-wrap items-center gap-2" data-testid="yamanaka-preset-grid">
+      {#each presets as preset (preset.id)}
+        {@const selected = selectedPresetId === preset.id}
+        <button
+          type="button"
+          onclick={() => selectPreset(preset)}
+          aria-pressed={selected}
+          data-testid="yamanaka-preset-{preset.id}"
+          class="px-3 py-1.5 rounded-full text-xs font-bold border transition-all cursor-pointer {selected ? 'btn-3d-primary border-transparent' : 'am-well'}"
+          style={!selected ? 'border-color: var(--am-line-strong); color: var(--am-ink-2);' : ''}
+        >
+          {preset.label}
+        </button>
+      {/each}
+    </div>
+  </div>
+
+  <!-- Scrollable Conversational Thread -->
+  <div class="p-4 sm:p-6 space-y-5 min-h-[340px] max-h-[68vh] overflow-y-auto" data-testid="yamanaka-chat-thread">
+    {#if turns.length === 0}
+      <div class="py-8 text-center max-w-2xl mx-auto space-y-4">
+        <h2 class="font-display text-xl sm:text-2xl font-extrabold tracking-tight" style="color: var(--am-ink);">
+          What 2D art or product showcase should we create?
+        </h2>
+        <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--am-ink-2);">
+          Describe your idea below, pick a 2D model, or upload up to 20 product photos. Follow up in chat to refine scenes or export an MP4 clip.
+        </p>
+        <div class="flex flex-wrap justify-center gap-2 pt-1">
+          {#each ['Red pen with drawing book in bright studio light', 'Minimalist matte ceramic mug on a warm wooden desk', 'Cozy sunlit reading room with bookshelves and plants'] as idea}
+            <button
+              type="button"
+              onclick={() => handleQuickGenerate(idea)}
+              class="am-well px-3.5 py-2 rounded-full text-xs font-semibold border cursor-pointer hover:opacity-90"
+              style="border-color: var(--am-line-strong); color: var(--am-ink);"
+            >
+              {idea}
+            </button>
+          {/each}
+        </div>
+      </div>
+    {:else}
+      {#each turns as turn (turn.id)}
+        {#if turn.role === 'user'}
+          <div class="flex justify-end">
+            <div class="max-w-[85%] rounded-[18px] px-4 py-3 space-y-2 border" style="background: color-mix(in srgb, var(--theme-focus) 14%, var(--am-surface)); border-color: color-mix(in srgb, var(--theme-focus) 32%, var(--am-line-strong));">
+              <p class="text-sm font-medium leading-relaxed" style="color: var(--am-ink);">
+                {turn.text}
+              </p>
+              {#if turn.sourceImages && turn.sourceImages.length > 0}
+                <div class="flex flex-wrap gap-1.5 pt-1">
+                  {#each turn.sourceImages as img, i (img.id)}
+                    <div class="w-11 h-11 rounded-[8px] overflow-hidden border relative" style="border-color: var(--am-line-strong);">
+                      <img src={img.url} alt={img.label} class="w-full h-full object-cover" />
+                      <span class="absolute bottom-0 right-0 px-1 bg-black/75 text-white text-[9px] font-mono">#{i + 1}</span>
+                    </div>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </div>
+        {:else}
+          <div class="flex justify-start" data-testid="yamanaka-quick-result">
+            <div class="w-full rounded-[18px] p-4 space-y-3 am-well border" style="border-color: var(--am-line-strong);">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <p class="text-xs font-bold" style="color: var(--am-ink);">
+                  {turn.text}
+                </p>
+                {#if turn.spec && turn.panels && turn.panels.length > 0}
+                  <div class="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onclick={() => handleExportTurnVideo(turn)}
+                      disabled={turn.exporting}
+                      data-testid="yamanaka-quick-export-btn"
+                      class="btn-3d px-3 py-1.5 text-xs font-bold cursor-pointer disabled:opacity-60"
+                    >
+                      {turn.exporting ? `Creating Video (${turn.exportProgress || 0}%)...` : 'Create Video Clip'}
+                    </button>
+                    <button
+                      type="button"
+                      onclick={() => { onSendToAnime(turn.spec!, turn.panels!); onOpenAdvanced(); }}
+                      class="btn-3d px-3 py-1.5 text-xs font-bold cursor-pointer"
+                    >
+                      Refine Shots
+                    </button>
+                  </div>
+                {/if}
+              </div>
+
+              {#if turn.error}
+                <div role="alert" class="p-2.5 rounded-[10px] border badge-status badge-status-danger text-xs font-semibold">
+                  {turn.error}
+                </div>
+              {/if}
+
+              {#if turn.videoUrl}
+                <div class="p-3 rounded-[10px] border flex flex-wrap items-center justify-between gap-2 text-xs" style="border-color: var(--am-line-strong);">
+                  <span class="font-bold" style="color: var(--am-ink);">Your video clip is ready.</span>
+                  <a href={turn.videoUrl} download="{turn.videoJobId || 'yamanaka'}.mp4" class="btn-3d-primary px-3.5 py-1.5 text-xs font-extrabold inline-flex items-center">
+                    Download Video
+                  </a>
+                </div>
+              {/if}
+
+              {#if turn.spec && turn.panels && turn.panels.length > 0}
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {#each turn.panels.slice(0, Math.max(4, turn.sourceImages?.length || 0)) as panel, idx (panel.shotId)}
+                    {@const srcImg = turn.sourceImages && turn.sourceImages.length > 0 ? turn.sourceImages[idx % turn.sourceImages.length] : null}
+                    <article class="rounded-[12px] p-2 space-y-1.5 border min-w-0" style="border-color: var(--am-line-strong); background: var(--am-surface);">
+                      <div class="aspect-video w-full rounded-[8px] overflow-hidden">
+                        <Canvas2DArtStage
+                          prompt={String(turn.spec.prompt || turn.spec.title || '')}
+                          presetId={turn.presetId || selectedPresetId}
+                          modelId={turn.modelId || selectedModelId}
+                          shotIndex={idx}
+                          shotName={panel.name}
+                          sourceImageUrl={srcImg?.url || null}
+                          sourceImageLabel={srcImg?.label || ''}
+                          width="100%"
+                          height="100%"
+                        />
+                      </div>
+                      <p class="text-[11px] font-bold truncate" style="color: var(--am-ink);">
+                        Scene {idx + 1}: {srcImg ? srcImg.label : panel.name}
+                      </p>
+                    </article>
+                  {/each}
+                </div>
+              {/if}
+            </div>
+          </div>
+        {/if}
+      {/each}
+
+      {#if isGenerating}
+        <div class="flex justify-start">
+          <div class="am-well px-4 py-2.5 rounded-[14px] text-xs font-semibold" style="color: var(--am-ink-2);">
+            Generating 2D art scenes with {activeModel.label}...
+          </div>
         </div>
       {/if}
+    {/if}
+  </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Output quality" data-testid="yamanaka-quality-toggle">
-          <span class="text-xs font-bold mr-1" style="color: var(--am-ink-2);">Quality:</span>
-          <button
-            type="button"
-            aria-pressed={qualityMode === 'auto'}
-            onclick={() => { qualityMode = normalizeSimpleQuality('auto'); }}
-            data-testid="yamanaka-quality-auto"
-            class="min-h-[44px] px-3.5 py-2 rounded-[10px] text-xs font-bold border transition-all cursor-pointer {qualityMode === 'auto' ? 'btn-3d-primary border-transparent' : 'am-well'}"
-            style={qualityMode !== 'auto' ? 'border-color: var(--am-line-strong); color: var(--am-ink);' : ''}
-          >
-            Auto
-          </button>
-          <button
-            type="button"
-            aria-pressed={qualityMode === 'high'}
-            onclick={() => { qualityMode = normalizeSimpleQuality('high'); }}
-            data-testid="yamanaka-quality-high"
-            class="min-h-[44px] px-3.5 py-2 rounded-[10px] text-xs font-bold border transition-all cursor-pointer {qualityMode === 'high' ? 'btn-3d-primary border-transparent' : 'am-well'}"
-            style={qualityMode !== 'high' ? 'border-color: var(--am-line-strong); color: var(--am-ink);' : ''}
-          >
-            High Quality
-          </button>
-        </div>
+  <!-- ChatGPT-style Bottom Composer -->
+  <div class="p-4 border-t space-y-3" style="border-color: var(--am-line); background: color-mix(in srgb, var(--am-surface) 75%, transparent);">
+    {#if showUploader || sourceImages.length > 0}
+      <SourceImageDropzone bind:images={sourceImages} maxImages={20} />
+    {/if}
 
-        <div class="flex flex-wrap items-center gap-2.5">
-          {#if activePreset.defaultMode === '3d'}
-            <a
-              href="/3d/maker"
-              class="min-h-[44px] px-3.5 py-2 rounded-[10px] text-xs font-bold border inline-flex items-center"
-              style="border-color: var(--am-line-strong); color: var(--am-ink-2);"
-            >
-              Open 3D Builder
-            </a>
-          {/if}
-          <button
-            type="submit"
-            disabled={isGenerating}
-            data-testid="yamanaka-quick-generate-btn"
-            class="btn-3d-primary min-h-[44px] px-6 py-2.5 text-sm font-extrabold cursor-pointer disabled:opacity-60"
-          >
-            {isGenerating ? 'Creating Preview...' : 'Generate'}
-          </button>
-        </div>
+    {#if generateError}
+      <div role="alert" class="p-2.5 rounded-[10px] border badge-status badge-status-danger text-xs font-semibold">
+        {generateError}
       </div>
-    </form>
-  </section>
+    {/if}
 
-  <!-- Instant Visual Result Preview (plain language) -->
-  {#if quickSpec && quickPanels.length > 0}
-    <section class="glass-card-3d p-5 sm:p-6 space-y-4" data-testid="yamanaka-quick-result">
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h3 class="font-display text-base sm:text-lg font-extrabold tracking-tight" style="color: var(--am-ink);">
-            {quickSpec.title || `${lastGeneratedPresetLabel} Preview`}
-          </h3>
-          <p class="text-xs" style="color: var(--am-ink-2);">
-            {quickPanels.length} scene frames generated with the {lastGeneratedPresetLabel} style ({qualityMode === 'high' ? 'High Quality' : 'Auto'}).
-          </p>
-        </div>
+    <form
+      class="space-y-2.5"
+      onsubmit={(e) => {
+        e.preventDefault();
+        handleQuickGenerate();
+      }}
+    >
+      <textarea
+        id="yamanaka-quick-prompt"
+        rows="2"
+        bind:value={prompt}
+        placeholder="Message Yamanaka 2D Studio... (Enter to generate, Shift+Enter for newline)"
+        data-testid="yamanaka-quick-prompt"
+        onkeydown={(e) => {
+          if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            handleQuickGenerate();
+          }
+        }}
+        class="input-theme w-full px-3.5 py-2.5 text-sm leading-relaxed"
+      ></textarea>
 
+      <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onclick={handleExportVideo}
-            disabled={isExportingVideo}
-            data-testid="yamanaka-quick-export-btn"
-            class="btn-3d min-h-[44px] px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-60"
+            onclick={() => { showUploader = !showUploader; }}
+            data-testid="yamanaka-toggle-upload-btn"
+            class="btn-3d min-h-[40px] px-3 py-1.5 text-xs font-bold cursor-pointer inline-flex items-center gap-1.5"
           >
-            {isExportingVideo ? `Creating Video (${exportProgress}%)...` : 'Create Video Clip'}
+            <span>+ Product Images</span>
+            {#if sourceImages.length > 0}
+              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/25">{sourceImages.length}</span>
+            {/if}
           </button>
-          <button
-            type="button"
-            onclick={() => { onSendToAnime(quickSpec!, quickPanels); onOpenAdvanced(); }}
-            class="btn-3d min-h-[44px] px-3.5 py-2 text-xs font-bold cursor-pointer"
-          >
-            Refine Shots
-          </button>
-        </div>
-      </div>
 
-      {#if isExportingVideo}
-        <div class="am-well p-3 space-y-1.5 text-xs" role="status">
-          <div class="flex items-center justify-between font-semibold" style="color: var(--am-ink);">
-            <span>{exportStage || 'Creating your video clip...'}</span>
-            <span>{exportProgress}%</span>
+          <div class="inline-flex items-center gap-1" role="group" aria-label="Output quality" data-testid="yamanaka-quality-toggle">
+            <button
+              type="button"
+              aria-pressed={qualityMode === 'auto'}
+              onclick={() => { qualityMode = normalizeSimpleQuality('auto'); }}
+              data-testid="yamanaka-quality-auto"
+              class="min-h-[40px] px-3 py-1.5 rounded-[10px] text-xs font-bold border cursor-pointer {qualityMode === 'auto' ? 'btn-3d-primary border-transparent' : 'am-well'}"
+              style={qualityMode !== 'auto' ? 'border-color: var(--am-line-strong); color: var(--am-ink);' : ''}
+            >
+              Auto
+            </button>
+            <button
+              type="button"
+              aria-pressed={qualityMode === 'high'}
+              onclick={() => { qualityMode = normalizeSimpleQuality('high'); }}
+              data-testid="yamanaka-quality-high"
+              class="min-h-[40px] px-3 py-1.5 rounded-[10px] text-xs font-bold border cursor-pointer {qualityMode === 'high' ? 'btn-3d-primary border-transparent' : 'am-well'}"
+              style={qualityMode !== 'high' ? 'border-color: var(--am-line-strong); color: var(--am-ink);' : ''}
+            >
+              High Quality
+            </button>
           </div>
-          <div class="w-full h-1.5 rounded-full overflow-hidden" style="background: var(--am-line-strong);">
-            <div class="h-full transition-all duration-300" style="width: {exportProgress}%; background: var(--theme-4gradient);"></div>
-          </div>
         </div>
-      {/if}
 
-      {#if exportError}
-        <div role="alert" class="p-3 rounded-[10px] border badge-status badge-status-danger text-xs font-semibold">
-          {exportError}
-        </div>
-      {/if}
-
-      {#if exportJob?.status === 'completed' && exportJob.video_url}
-        <div class="am-well p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span class="font-bold" style="color: var(--am-ink);">Your video clip is ready.</span>
-          <a href={exportJob.video_url} download="{exportJob.job_id}.mp4" class="btn-3d-primary min-h-[40px] px-4 py-2 text-xs font-extrabold inline-flex items-center">
-            Download Video
-          </a>
-        </div>
-      {/if}
-
-      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {#each quickPanels.slice(0, Math.max(4, sourceImages.length)) as panel, idx (panel.shotId)}
-          {@const midFrame = Math.round((panel.startFrame + panel.endFrame) / 2)}
-          <article class="am-well p-3 space-y-2 min-w-0">
-            <div class="aspect-video w-full rounded-[10px] overflow-hidden border" style="border-color: var(--am-line-strong);">
-              <AnimeCanvasFallbackStage
-                spec={quickSpec}
-                playing={false}
-                frameIndex={midFrame}
-                shotIndex={idx}
-                shotName={panel.name}
-                presetId={selectedPresetId}
-                compact={true}
-                letterbox={false}
-                width="100%"
-                height="100%"
-              />
-            </div>
-            <p class="text-xs font-bold truncate" style="color: var(--am-ink);">
-              Scene {idx + 1}: {panel.name}
-            </p>
-          </article>
-        {/each}
+        <button
+          type="submit"
+          disabled={isGenerating}
+          data-testid="yamanaka-quick-generate-btn"
+          class="btn-3d-primary min-h-[40px] px-5 py-2 text-xs font-extrabold cursor-pointer disabled:opacity-60"
+        >
+          {isGenerating ? 'Generating...' : 'Send'}
+        </button>
       </div>
-    </section>
-  {/if}
+    </form>
+  </div>
 </div>

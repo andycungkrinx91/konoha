@@ -1,6 +1,6 @@
 <script lang="ts">
   import { toast } from '#lib/state/toast.svelte.ts';
-  import AnimeCanvasFallbackStage from '#lib/features/studio3d/AnimeCanvasFallbackStage.svelte';
+  import Canvas2DArtStage from './Canvas2DArtStage.svelte';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import {
     BIOME_OPTIONS,
@@ -376,17 +376,12 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="storyboard-panels-grid">
         {#each compiledPanels as panel, idx (panel.shotId)}
-          {@const midFrame = Math.round((panel.startFrame + panel.endFrame) / 2)}
           <article class="am-well p-3.5 space-y-3 min-w-0">
             <div class="aspect-video w-full rounded-[10px] overflow-hidden border" style="border-color: var(--am-line-strong);">
-              <AnimeCanvasFallbackStage
-                spec={compiledSpec || undefined}
-                playing={false}
-                frameIndex={midFrame}
+              <Canvas2DArtStage
+                prompt={String(compiledSpec?.prompt || compiledSpec?.title || prompt)}
                 shotIndex={idx}
                 shotName={panel.name}
-                compact={true}
-                letterbox={false}
                 width="100%"
                 height="100%"
               />

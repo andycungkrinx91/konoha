@@ -173,7 +173,7 @@
 
   <!-- Toolchain Component Status Grid -->
   <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-    <!-- Component 1: Three.js & Manifold 3D -->
+    <!-- Component 1: Threlte 3D & Manifold -->
     <div class="glass-card-3d p-6 rounded-[5px] border flex flex-col justify-between" style="background-color: var(--color-surface); border-color: var(--color-border);">
       <div>
         <div class="flex items-center justify-between mb-3">
@@ -182,8 +182,8 @@
             {statusData?.toolchain?.components?.three_manifold?.ready_state || 'Ready'}
           </span>
         </div>
-        <h3 class="text-base font-extrabold" style="color: var(--color-text);">Three.js & Manifold 3D</h3>
-        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Three.js 0.187.0 + Manifold 3.2.1 watertight geometry kernel & CSG booleans.</p>
+        <h3 class="text-base font-extrabold" style="color: var(--color-text);">Threlte 3D & Manifold</h3>
+        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Threlte v8 + Manifold 3.2.1 watertight geometry kernel & CSG booleans.</p>
       </div>
       <div class="mt-6 pt-3 border-t text-[11px] font-mono" style="border-color: var(--color-border); color: var(--color-text-muted);">
         Package: manifold-3d@3.2.1

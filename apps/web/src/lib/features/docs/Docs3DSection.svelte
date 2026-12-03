@@ -2,7 +2,7 @@
   const INPUT_MODES = [
     {
       name: 'Text-to-3D',
-      detail: 'A prompt is parsed into a scene spec, then built procedurally with Three.js and Manifold CSG into watertight geometry.'
+      detail: 'A prompt is parsed into a scene spec, then built procedurally with Threlte 3D and Manifold CSG into watertight geometry.'
     },
     {
       name: 'Image-to-3D',
@@ -12,7 +12,7 @@
 
   const PIPELINE = [
     'Input parse (prompt or reference image) → scene spec',
-    'Procedural Three.js / Manifold construction',
+    'Procedural Threlte 3D / Manifold construction',
     'Agentic Blender refinement passes with per-stage narrative',
     '11-row scoreSpec validation (manifold, PBR ranges, topology)',
     '5-condition staging promotion → GLB delivered to the asset store'

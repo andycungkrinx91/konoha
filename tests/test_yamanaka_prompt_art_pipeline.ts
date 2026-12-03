@@ -252,7 +252,24 @@ async function main(): Promise<void> {
   );
   assert.ok(deckSrc.includes('SourceImageDropzone'), 'YamanakaPresetDeck must mount SourceImageDropzone');
   assert.ok(deckSrc.includes('yamanaka-2d-model-select'), 'YamanakaPresetDeck must expose 2D model selector');
-  console.log('  ✓ Multi-image upload (up to 20), security guards, 2D model selector, and product photo rendering verified');
+  assert.ok(deckSrc.includes('yamanaka-chat-thread'), 'YamanakaPresetDeck must render ChatGPT-style chat thread');
+  assert.ok(deckSrc.includes('yamanaka-new-chat-btn'), 'YamanakaPresetDeck must expose New Chat control');
+  assert.ok(deckSrc.includes('Canvas2DArtStage'), 'YamanakaPresetDeck must use pure 2D Canvas2DArtStage');
+  assert.equal(deckSrc.includes("from 'three'"), false, 'YamanakaPresetDeck must not import Three.js');
+
+  const pure2dSrc = fs.readFileSync(
+    path.join(REPO, 'apps', 'web', 'src', 'lib', 'features', 'yamanaka', 'Canvas2DArtStage.svelte'),
+    'utf8'
+  );
+  assert.equal(pure2dSrc.includes("from 'three'"), false, 'Canvas2DArtStage must have zero Three.js imports');
+  assert.equal(pure2dSrc.includes('@threlte'), false, 'Canvas2DArtStage must have zero Threlte imports');
+
+  const toolsSetupSrc = fs.readFileSync(
+    path.join(REPO, 'apps', 'web', 'src', 'lib', 'features', 'studio3d', 'Tools3DSetup.svelte'),
+    'utf8'
+  );
+  assert.equal(toolsSetupSrc.includes('Three.js'), false, 'Tools3DSetup UI must use Threlte 3D branding instead of Three.js');
+  console.log('  ✓ ChatGPT-style 2D Studio, pure 2D stage (zero Three.js), and Threlte 3D branding verified');
 
   console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
 }
