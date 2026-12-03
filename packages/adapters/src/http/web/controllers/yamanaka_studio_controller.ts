@@ -199,8 +199,8 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
       return sendJson(res, 400, { success: false, error: sourceCheck.error });
     }
     const modelId = typeof body.model === 'string' && body.model.trim()
-      ? body.model.trim().slice(0, 80)
-      : 'konoha-2d-studio-v1';
+      ? body.model.trim().slice(0, 120)
+      : '';
     const srcCount = sourceCheck.images.length;
     const compileOptions = {
       ...parsedOpts.options,
@@ -593,7 +593,7 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
 
     if (pathname === '/api/v1/yamanaka/capabilities' && method === 'GET') return handleGetCapabilities(state, res);
     if (pathname === '/api/v1/yamanaka/presets' && method === 'GET') return handleGetPresets(res);
-    if (pathname === '/api/v1/yamanaka/models' && method === 'GET') return handleList2DModels(res);
+    if (pathname === '/api/v1/yamanaka/models' && method === 'GET') return await handleList2DModels(res);
     if (pathname === '/api/v1/yamanaka/source-images' && method === 'POST') return await handleUploadSourceImages(req, res);
     if (pathname.startsWith('/api/v1/yamanaka/source-images/') && method === 'GET') {
       const segment = pathname.slice('/api/v1/yamanaka/source-images/'.length);

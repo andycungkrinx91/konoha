@@ -91,19 +91,24 @@ export interface YamanakaSourceImage {
 
 export interface Yamanaka2DModelOption {
   id: string;
-  label: string;
-  provider: string;
-  kind: 'local_compositor' | 'image_api' | 'video_pipeline';
-  status: 'ready' | 'needs_config';
-  description: string;
-  supports_source_images: boolean;
-  max_source_images: number;
+  model_name?: string;
+  bridge?: string;
+  owned_by?: string;
+  source?: string;
+  group?: string;
 }
 
 export interface Yamanaka2DModelsResponse {
   success: boolean;
-  default_model: string;
+  default_model?: string;
+  client_default_model?: string | null;
+  preferred_models?: string[];
   models: Yamanaka2DModelOption[];
+  groups?: {
+    nine_router?: Yamanaka2DModelOption[];
+    client_agents?: Yamanaka2DModelOption[];
+    bridges?: Yamanaka2DModelOption[];
+  };
 }
 
 export interface YamanakaSourceUploadResponse {
@@ -113,28 +118,7 @@ export interface YamanakaSourceUploadResponse {
   images: YamanakaSourceImage[];
 }
 
-export const YAMANAKA_2D_MODEL_FALLBACKS: readonly Yamanaka2DModelOption[] = [
-  {
-    id: 'konoha-2d-studio-v1',
-    label: 'Konoha 2D Studio Engine (Built-in)',
-    provider: 'Local Built-in',
-    kind: 'local_compositor',
-    status: 'ready',
-    description: 'Offline prompt-driven 2D art, multi-image product showcase (up to 20 photos), and smooth MP4 export.',
-    supports_source_images: true,
-    max_source_images: 20
-  },
-  {
-    id: 'konoha-2d-editorial-hd',
-    label: 'Konoha 2D Editorial HD (Studio Lighting)',
-    provider: 'Local Built-in',
-    kind: 'local_compositor',
-    status: 'ready',
-    description: 'High-contrast studio lighting, crisp product shadows, and slower cinematic Ken Burns camera sweeps.',
-    supports_source_images: true,
-    max_source_images: 20
-  }
-];
+export const YAMANAKA_2D_MODEL_FALLBACKS: readonly Yamanaka2DModelOption[] = [];
 
 export interface StoryboardGeneratePayload {
   prompt: string;

@@ -62,7 +62,9 @@
 
   let qualityMode = $state<SimpleQualityMode>('auto');
   let models2d = $state<readonly Yamanaka2DModelOption[]>(YAMANAKA_2D_MODEL_FALLBACKS);
-  let selectedModelId = $state<string>(YAMANAKA_2D_MODEL_FALLBACKS[0].id);
+  let selectedModelId = $state<string>('');
+  let isCustomModel = $state(false);
+  let customModelInput = $state('');
   let sourceImages = $state<YamanakaSourceImage[]>([]);
   let showUploader = $state(false);
   let prompt = $state('');
@@ -76,21 +78,36 @@
     presets.find((item) => item.id === selectedPresetId) || presets[0] || YAMANAKA_PRESET_FALLBACKS[0]
   );
   const activePresetMeta = $derived(resolveSimplePresetMeta(activePreset));
-  const activeModel = $derived(
-    models2d.find((m) => m.id === selectedModelId) || models2d[0] || YAMANAKA_2D_MODEL_FALLBACKS[0]
+  const nineRouterModels = $derived(models2d.filter((m) => m.group === '9router' || m.source === '9router'));
+  const bridgedTextModels = $derived(models2d.filter((m) => m.group !== '9router' && m.source !== '9router'));
+  const activeModelLabel = $derived(
+    selectedModelId ? selectedModelId : 'Inherited Priority (Automatic Smart Router)'
   );
+
+  function handleModelChange(val: string): void {
+    if (val === '__custom__') {
+      isCustomModel = true;
+      customModelInput = selectedModelId;
+      return;
+    }
+    isCustomModel = false;
+    selectedModelId = val;
+  }
+
+  function applyCustomModel(): void {
+    const trimmed = customModelInput.trim();
+    selectedModelId = trimmed;
+    isCustomModel = false;
+  }
 
   onMount(async () => {
     try {
       const res = await fetchYamanaka2DModels();
-      if (res?.success && Array.isArray(res.models) && res.models.length > 0) {
+      if (res?.success && Array.isArray(res.models)) {
         models2d = res.models;
-        if (res.default_model && res.models.some((m) => m.id === res.default_model)) {
-          selectedModelId = res.default_model;
-        }
       }
     } catch {
-      // Built-in local 2D models remain ready offline
+      // Keep Inherited Priority (Automatic Smart Router) when offline
     }
   });
 
@@ -163,7 +180,7 @@
         {
           id: assistantTurnId,
           role: 'assistant',
-          text: `Generated ${panels.length} scene frames with ${activePreset.label} (${activeModel.label}).`,
+          text: `Generated ${panels.length} scene frames with ${activePreset.label} (${activeModelLabel}).`,
           presetId: activePreset.id,
           presetLabel: activePreset.label,
           modelId: selectedModelId,
@@ -294,17 +311,47 @@
 
         <select
           id="yamanaka-2d-model-select"
-          bind:value={selectedModelId}
-          aria-label="Select 2D generation model"
+          value={isCustomModel ? '__custom__' : selectedModelId}
+          onchange={(e) => handleModelChange(e.currentTarget.value)}
+          aria-label="Select text/LLM model for 2D generation"
           data-testid="yamanaka-2d-model-select"
-          class="input-theme px-3 py-2 text-xs font-bold max-w-[260px]"
+          class="input-theme px-3 py-2 text-xs font-mono font-semibold max-w-[340px]"
         >
-          {#each models2d as model (model.id)}
-            <option value={model.id}>
-              {model.label} ({model.status === 'ready' ? 'Ready' : 'Needs Config'})
-            </option>
-          {/each}
+          <option value="">Inherited Priority (Automatic Smart Router)</option>
+          {#if selectedModelId && !models2d.some((m) => m.id === selectedModelId) && !isCustomModel}
+            <option value={selectedModelId}>{selectedModelId} (Active Assignment)</option>
+          {/if}
+          {#if nineRouterModels.length > 0}
+            <optgroup label="9router Endpoints (Auto-Detected Local Gateway)">
+              {#each nineRouterModels as m (m.id)}
+                <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Active'})</option>
+              {/each}
+            </optgroup>
+          {/if}
+          {#if bridgedTextModels.length > 0}
+            <optgroup label="Client Coding Agents & LLM Bridges">
+              {#each bridgedTextModels as m (m.id)}
+                <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Client'})</option>
+              {/each}
+            </optgroup>
+          {/if}
+          <option value="__custom__">Custom model string...</option>
         </select>
+
+        {#if isCustomModel}
+          <div class="flex items-center gap-1.5">
+            <input
+              type="text"
+              bind:value={customModelInput}
+              placeholder="e.g. ag/claude-sonnet-4-6"
+              class="input-theme px-2.5 py-1.5 text-xs font-mono w-48"
+              onkeydown={(e) => { if (e.key === 'Enter') { e.preventDefault(); applyCustomModel(); } }}
+            />
+            <button type="button" onclick={applyCustomModel} class="btn-3d px-2.5 py-1.5 text-xs font-bold cursor-pointer">
+              Set
+            </button>
+          </div>
+        {/if}
       </div>
 
       <div class="flex items-center gap-2">
@@ -464,7 +511,7 @@
       {#if isGenerating}
         <div class="flex justify-start">
           <div class="am-well px-4 py-2.5 rounded-[14px] text-xs font-semibold" style="color: var(--am-ink-2);">
-            Generating 2D art scenes with {activeModel.label}...
+            Generating 2D art scenes with {activeModelLabel}...
           </div>
         </div>
       {/if}

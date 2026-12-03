@@ -14,6 +14,7 @@ import { requireHostModule } from '../../../host_bridges.js';
 
 const { sendSafeError, sendJson, parseBody } = common;
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
+const modelRouter = requireHostModule<any>('mcp/three_asset/model_router');
 
 export const YAMANAKA_2D_MAX_IMAGES = 20;
 export const YAMANAKA_2D_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -29,15 +30,13 @@ export interface UploadedSourceImage {
   url: string;
 }
 
-interface Model2DCatalogEntry {
+interface TextModelCatalogEntry {
   id: string;
-  label: string;
-  provider: string;
-  kind: 'local_compositor' | 'image_api' | 'video_pipeline';
-  status: 'ready' | 'needs_config';
-  description: string;
-  supports_source_images: boolean;
-  max_source_images: number;
+  model_name?: string;
+  bridge?: string;
+  owned_by?: string;
+  source?: string;
+  group?: string;
 }
 
 export function getYamanakaSourcesDir(): string {
@@ -239,74 +238,44 @@ export function validateSourceImageRefs(
   return { ok: true, images: out };
 }
 
-export function listYamanaka2DModels(): Model2DCatalogEntry[] {
-  const hasOpenAi = Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim());
-  const hasGemini = Boolean(
-    (process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim())
-    || (process.env.GOOGLE_API_KEY && process.env.GOOGLE_API_KEY.trim())
-  );
-  const hasComfy = Boolean(process.env.COMFYUI_URL && process.env.COMFYUI_URL.trim());
-
-  return [
-    {
-      id: 'konoha-2d-studio-v1',
-      label: 'Konoha 2D Studio Engine (Built-in)',
-      provider: 'Local Built-in',
-      kind: 'local_compositor',
-      status: 'ready',
-      description: 'Offline prompt-driven 2D art, multi-image product showcase (up to 20 photos), and smooth MP4 export.',
-      supports_source_images: true,
-      max_source_images: YAMANAKA_2D_MAX_IMAGES
-    },
-    {
-      id: 'konoha-2d-editorial-hd',
-      label: 'Konoha 2D Editorial HD (Studio Lighting)',
-      provider: 'Local Built-in',
-      kind: 'local_compositor',
-      status: 'ready',
-      description: 'High-contrast studio lighting, crisp product shadows, and slower cinematic Ken Burns camera sweeps.',
-      supports_source_images: true,
-      max_source_images: YAMANAKA_2D_MAX_IMAGES
-    },
-    {
-      id: 'gemini-2.5-flash-image',
-      label: 'Gemini 2.5 Flash Image',
-      provider: 'Google Gemini',
-      kind: 'image_api',
-      status: hasGemini ? 'ready' : 'needs_config',
-      description: 'Google multimodal 2D image synthesis (uses GEMINI_API_KEY; falls back to Local Built-in when unconfigured).',
-      supports_source_images: true,
-      max_source_images: YAMANAKA_2D_MAX_IMAGES
-    },
-    {
-      id: 'gpt-image-1',
-      label: 'OpenAI GPT Image 1',
-      provider: 'OpenAI',
-      kind: 'image_api',
-      status: hasOpenAi ? 'ready' : 'needs_config',
-      description: 'OpenAI 2D product & illustration generation (uses OPENAI_API_KEY; falls back to Local Built-in when unconfigured).',
-      supports_source_images: true,
-      max_source_images: YAMANAKA_2D_MAX_IMAGES
-    },
-    {
-      id: 'comfyui-local-2d',
-      label: 'ComfyUI Local 2D Pipeline',
-      provider: 'ComfyUI Local',
-      kind: 'video_pipeline',
-      status: hasComfy ? 'ready' : 'needs_config',
-      description: 'Local ComfyUI SDXL/Flux 2D workflow (uses COMFYUI_URL; falls back to Local Built-in when unconfigured).',
-      supports_source_images: true,
-      max_source_images: YAMANAKA_2D_MAX_IMAGES
+export async function listYamanaka2DModels(): Promise<{
+  client_default_model: string | null;
+  preferred_models: string[];
+  models: TextModelCatalogEntry[];
+  groups: {
+    nine_router: TextModelCatalogEntry[];
+    client_agents: TextModelCatalogEntry[];
+    bridges: TextModelCatalogEntry[];
+  };
+}> {
+  const discovered = await modelRouter.discoverAll3DModels();
+  const models: TextModelCatalogEntry[] = Array.isArray(discovered?.models) ? discovered.models : [];
+  const defaultModel = (typeof discovered?.client_default_model === 'string' && discovered.client_default_model)
+    || (models[0]?.id ?? null);
+  return {
+    client_default_model: defaultModel,
+    preferred_models: Array.isArray(discovered?.preferred_models) ? discovered.preferred_models : [],
+    models,
+    groups: {
+      nine_router: Array.isArray(discovered?.groups?.nine_router) ? discovered.groups.nine_router : [],
+      client_agents: Array.isArray(discovered?.groups?.client_agents) ? discovered.groups.client_agents : [],
+      bridges: Array.isArray(discovered?.groups?.bridges) ? discovered.groups.bridges : []
     }
-  ];
+  };
 }
 
-export function handleList2DModels(res: ServerResponse): true {
-  const models = listYamanaka2DModels();
-  const defaultModel = models.find((m) => m.status === 'ready')?.id || 'konoha-2d-studio-v1';
-  return sendJson(res, 200, {
-    success: true,
-    default_model: defaultModel,
-    models
-  });
+export async function handleList2DModels(res: ServerResponse): Promise<true> {
+  try {
+    const catalog = await listYamanaka2DModels();
+    return sendJson(res, 200, {
+      success: true,
+      default_model: '',
+      client_default_model: catalog.client_default_model,
+      preferred_models: catalog.preferred_models,
+      models: catalog.models,
+      groups: catalog.groups
+    });
+  } catch (err) {
+    return sendSafeError(res, err, 'yamanaka_source_images#models', { success: false });
+  }
 }

@@ -213,10 +213,14 @@ async function main(): Promise<void> {
   const sourceImagesMod = require(
     path.join(REPO, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'yamanaka_source_images.js')
   );
-  const models = sourceImagesMod.listYamanaka2DModels();
-  assert.ok(Array.isArray(models) && models.length >= 2, '2D Studio must expose selectable 2D models');
-  assert.equal(models[0].status, 'ready', 'Built-in 2D Studio Engine must always be ready offline');
-  assert.ok(models[0].max_source_images >= 10, '2D Studio models must support at least 10 source images');
+  const modelCatalog = await sourceImagesMod.listYamanaka2DModels();
+  assert.ok(Array.isArray(modelCatalog.models), '2D Studio must expose live text/LLM models catalog');
+  assert.ok(modelCatalog.groups && Array.isArray(modelCatalog.groups.client_agents), '2D Studio model catalog must expose client_agents & bridge groups');
+  assert.equal(
+    modelCatalog.models.some((m: { id?: string }) => m.id === 'gpt-image-1' || m.id === 'gemini-2.5-flash-image'),
+    false,
+    '2D Studio model catalog must use text/LLM models, not hardcoded image-model entries'
+  );
 
   // Magic-byte sniffing accepts PNG/JPEG/WebP and rejects SVG/HTML/arbitrary payloads
   const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7+X9sAAAAASUVORK5CYII=', 'base64');
@@ -252,6 +256,8 @@ async function main(): Promise<void> {
   );
   assert.ok(deckSrc.includes('SourceImageDropzone'), 'YamanakaPresetDeck must mount SourceImageDropzone');
   assert.ok(deckSrc.includes('yamanaka-2d-model-select'), 'YamanakaPresetDeck must expose 2D model selector');
+  assert.ok(deckSrc.includes('Inherited Priority (Automatic Smart Router)'), '2D model selector must default to Inherited Priority');
+  assert.ok(deckSrc.includes('Client Coding Agents & LLM Bridges'), '2D model selector must list bridged text/LLM models');
   assert.ok(deckSrc.includes('yamanaka-chat-thread'), 'YamanakaPresetDeck must render ChatGPT-style chat thread');
   assert.ok(deckSrc.includes('yamanaka-new-chat-btn'), 'YamanakaPresetDeck must expose New Chat control');
   assert.ok(deckSrc.includes('Canvas2DArtStage'), 'YamanakaPresetDeck must use pure 2D Canvas2DArtStage');
