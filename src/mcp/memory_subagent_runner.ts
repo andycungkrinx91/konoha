@@ -78,7 +78,9 @@ const { syncTodoAndWalkthrough, formatTodoSyncBlock, markAgentTodoInProgress } =
 }>(['./todo_walkthrough_sync', '../../src/mcp/todo_walkthrough_sync']);
 const { buildSpawnDirective } = _requireModule<{ buildSpawnDirective: (opts: AnyRec) => string }>(['./lazy_subagent', '../../src/mcp/lazy_subagent']);
 const { buildSubagentMcpBlock } = _requireModule<{ buildSubagentMcpBlock: (client: string, agentName: string, opts?: AnyRec) => string }>(['./subagent_tool_contract', '../../src/mcp/subagent_tool_contract']);
-const { consumeAdvisorSteerContext } = _requireModule<{ consumeAdvisorSteerContext: (taskDir: string, agentName: string) => { block?: string; pending: unknown[] } }>(['../workflow/kage-reviewer/advisor_monitor', '../../src/workflow/kage-reviewer/advisor_monitor']);
+const { consumeAdvisorSteerContext } = _requireModule<{
+  consumeAdvisorSteerContext: (taskDir: string, agentName: string, options?: { taskId?: string | null; includeBroadcast?: boolean }) => { block?: string; pending: unknown[] };
+}>(['../workflow/kage-reviewer/advisor_monitor', '../../src/workflow/kage-reviewer/advisor_monitor']);
 const { resolveTaskId, readSharedContext, formatSharedContextBlock, SC_MAX_BYTES } = _requireModule<{
   resolveTaskId: (opts: { taskDir: string }) => string; readSharedContext: (opts: AnyRec) => unknown[];
   formatSharedContextBlock: (rows: unknown[], maxBytes: number) => string; SC_MAX_BYTES: number;
@@ -580,7 +582,7 @@ export function _prepareAgentRun(
   let dbAgentName = agentName.startsWith('mcp_') ? agentName.substring(4) : agentName;
   dbAgentName = dbAgentName.replace(/_/g, '-');
   const effTaskDir = getResolvedTaskDir(opts.taskDir, resolvedProjPath, resolvedSessionId);
-  const steerCtx = consumeAdvisorSteerContext(effTaskDir, dbAgentName);
+  const steerCtx = consumeAdvisorSteerContext(effTaskDir, dbAgentName, { taskId: opts.taskId || null });
   if (steerCtx.block) instructions = `${steerCtx.block}\n\n${instructions}`;
   const sharedRows = readSharedContext({ taskId: resolveTaskId({ taskDir: effTaskDir }), excludeAgent: dbAgentName, projectPath: resolvedProjPath, sessionId: resolvedSessionId });
   const meta = _resolveAgentDbMetadata(dbAgentName);

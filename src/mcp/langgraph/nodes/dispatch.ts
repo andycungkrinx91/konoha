@@ -69,7 +69,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     const parallelDispatches = parsed.map((d) => {
       const assignedAgent = d.agent || status.assigned_agent;
       const skills = d.skills || status.routed_skills || status.skills || [];
-      const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent);
+      const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: d.task_id });
       const taskPrompt = [d.task || state.prompt || '', formatBriefBlock(status.brief), steerCtx.block]
         .filter(Boolean)
         .join('\n\n');
@@ -141,7 +141,7 @@ async function dispatchNode(state: DispatchState): Promise<unknown> {
     const assignedAgent = parsed.agent || status.assigned_agent;
     parsed.skills = status.routed_skills || status.skills || [];
     parsed.turn_budget = state.tokenBudget || 8192;
-    const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent);
+    const steerCtx = consumeAdvisorSteerContext(taskDir, assignedAgent, { taskId: parsed.task_id });
     const taskPrompt = [parsed.task || state.prompt || '', formatBriefBlock(parsed.brief || status.brief), steerCtx.block]
       .filter(Boolean)
       .join('\n\n');

@@ -295,7 +295,8 @@ function _evaluateTodoDrift(
   }
   if (!hasActiveTodoCheck) return null;
   const todoTokens = extractDomainTokens(primaryTodo);
-  if (todoTokens.length >= 3 && !todoTokens.some((t) => combinedLower.includes(t))) {
+  const sumTokens = extractDomainTokens(sumText);
+  if (sumTokens.length >= 4 && todoTokens.length >= 3 && !todoTokens.some((t) => combinedLower.includes(t))) {
     return { type: 'todo_drift', detail: `@${normAgent} output has zero domain overlap with delegated TODO ("${primaryTodo.slice(0, 120)}").` };
   }
   return null;
@@ -534,16 +535,41 @@ function enqueueAdvisorSteer(options: EnqueueAdvisorSteerOptions = {}): AdvisorS
   return record;
 }
 
-function peekPendingAdvisorSteers(taskDir: string | null | undefined, targetAgent: string | null = null): AdvisorSteerRecord[] {
+export interface SteerMatchOptions {
+  taskId?: string | null;
+  includeBroadcast?: boolean;
+}
+
+const GENERIC_STEER_TARGETS = new Set(['sannin', 'worker', 'all']);
+
+function _matchesSteerTarget(
+  item: AdvisorSteerRecord,
+  normTarget: string | null,
+  options: SteerMatchOptions = {}
+): boolean {
+  if (!normTarget) return true;
+  const itemAgent = item.target_agent ? normalizeAgentName(item.target_agent) : '';
+  if (itemAgent === normTarget) return true;
+  if (options.taskId && item.task_id && item.task_id === options.taskId) return true;
+  if (options.includeBroadcast !== false && GENERIC_STEER_TARGETS.has(itemAgent)) return true;
+  return false;
+}
+
+function peekPendingAdvisorSteers(
+  taskDir: string | null | undefined,
+  targetAgent: string | null = null,
+  options: SteerMatchOptions = {}
+): AdvisorSteerRecord[] {
   const queue = _readSteerQueue(taskDir);
   const norm = targetAgent ? normalizeAgentName(targetAgent) : null;
-  return queue.filter((s) => s && s.status === 'pending' && (!norm || s.target_agent === norm));
+  return queue.filter((s) => s && s.status === 'pending' && _matchesSteerTarget(s, norm, options));
 }
 
 function acknowledgeAdvisorSteers(
   taskDir: string | null | undefined,
   targetAgent: string | null = null,
-  steerIds: string[] | null = null
+  steerIds: string[] | null = null,
+  options: SteerMatchOptions = {}
 ): AdvisorSteerRecord[] {
   if (!taskDir) return [];
   return _withSteerQueueLock(taskDir, () => {
@@ -554,7 +580,7 @@ function acknowledgeAdvisorSteers(
     const now = new Date().toISOString();
     for (const item of queue) {
       if (!item || item.status !== 'pending') continue;
-      const matchAgent = !norm || item.target_agent === norm;
+      const matchAgent = _matchesSteerTarget(item, norm, options);
       const matchId = !idSet || idSet.has(item.id);
       if (matchAgent && matchId) {
         item.status = 'delivered';
@@ -575,7 +601,8 @@ function formatSteerInjectionBlock(steers: AdvisorSteerRecord[] = []): string {
 
 function consumeAdvisorSteerContext(
   taskDir: string | null | undefined,
-  targetAgent: string | null = null
+  targetAgent: string | null = null,
+  options: SteerMatchOptions = {}
 ): { pending: AdvisorSteerRecord[]; block: string } {
   if (!taskDir) return { pending: [], block: '' };
   const norm = targetAgent ? normalizeAgentName(targetAgent) : null;
@@ -585,7 +612,7 @@ function consumeAdvisorSteerContext(
     const now = new Date().toISOString();
     for (const item of queue) {
       if (!item || item.status !== 'pending') continue;
-      if (norm && item.target_agent !== norm) continue;
+      if (!_matchesSteerTarget(item, norm, options)) continue;
       item.status = 'delivered';
       item.delivered_at = now;
       matched.push({ ...item });

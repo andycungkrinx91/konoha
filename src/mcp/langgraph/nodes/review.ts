@@ -281,7 +281,21 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   status.confidence = confidence;
   const slopFindings = status.ai_slop_findings || 0;
   const isSlopClean = status.ai_slop_clean !== false && slopFindings === 0;
-  const advisorReview = superviseLifecycleStage('review', { status, taskDir, projectPath });
+  const activeSlice = Array.isArray(status.tasks)
+    ? ((status.tasks as AnyRec[]).find((t) => t && (t.advisor_interrupted === true || t.status !== 'completed'))
+      || (status.tasks as AnyRec[])[status.tasks.length - 1]
+      || null)
+    : null;
+  const advisorReview = superviseLifecycleStage('review', {
+    status,
+    taskDir,
+    projectPath,
+    client: state.client || status.client,
+    goal: status.prompt || state.prompt || '',
+    plan: status.plan || state.plan || '',
+    todos: status.tasks || [],
+    ...(activeSlice && activeSlice.agent ? { targetAgent: String(activeSlice.agent) } : {})
+  });
 
   if (confidence < 98 || !isSlopClean || !advisorReview.approved || !akatsukiPassed) {
     status.phase = 'remediate';

@@ -62,7 +62,12 @@ interface ExecuteConfig {
 const fs = require('fs');
 const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common');
 const { globalCircuitRegistry } = require('@konoha/kernel');
-const { superviseLifecycleStage, evaluateWorkerTurnAsync } = require('../../../workflow/kage-reviewer/advisor_monitor');
+const {
+  superviseLifecycleStage,
+  evaluateWorkerTurnAsync,
+  peekPendingAdvisorSteers,
+  formatSteerInjectionBlock
+} = require('../../../workflow/kage-reviewer/advisor_monitor');
 const { runAkatsukiFinalGate } = require('../../../workflow/akatsuki/workflows');
 const { runMcpAgentAsync } = require('../../memory_subagent_runner');
 const { normalizeAgentName } = require('@konoha/kernel');
@@ -90,11 +95,46 @@ function _branchFailed(branchResult: Record<string, unknown> | null | undefined)
     || Boolean(branchResult.error_code);
 }
 
-async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, status: ExecuteStatus, state: ExecuteState, sliceExecutor: SliceExecutorFn | null | undefined): Promise<{ task: ExecuteTask; branchResult: Record<string, unknown> | null; telemetry: Record<string, unknown> }> {
+function _collectDirectiveSteers(
+  delivered: Array<Record<string, unknown>> | undefined,
+  taskDir: string,
+  targetAgent: string,
+  taskId: string,
+  status: ExecuteStatus
+): { steers: Array<Record<string, unknown>>; steeringDirective: string | undefined } {
+  const queuedSteers = peekPendingAdvisorSteers(taskDir, targetAgent, { taskId }) as Array<Record<string, unknown>>;
+  const statusSteers = (Array.isArray(status.advisor_steers) ? status.advisor_steers : [])
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && (s as Record<string, unknown>).status === 'pending'))
+    .filter((s) => {
+      const sAgent = s.target_agent ? normalizeAgentName(String(s.target_agent)) : '';
+      return !sAgent || sAgent === targetAgent || sAgent === 'sannin' || sAgent === 'worker' || sAgent === 'all' || s.task_id === taskId;
+    });
+  const combinedSteers: Array<Record<string, unknown>> = [];
+  const seenSteerIds = new Set<string>();
+  for (const s of [...(Array.isArray(delivered) ? delivered : []), ...queuedSteers, ...statusSteers]) {
+    const sid = String(s.id || s.directive || '');
+    if (!sid || seenSteerIds.has(sid)) continue;
+    seenSteerIds.add(sid);
+    combinedSteers.push(s);
+  }
+  const steeringDirective = combinedSteers.length > 0 ? formatSteerInjectionBlock(combinedSteers) : undefined;
+  return { steers: combinedSteers, steeringDirective };
+}
+
+async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, status: ExecuteStatus, state: ExecuteState, sliceExecutor: SliceExecutorFn | null | undefined): Promise<{ task: ExecuteTask; branchResult: Record<string, unknown> | null; telemetry: Record<string, unknown>; advisorEval: Record<string, unknown> | null }> {
   const startedAt = Date.now();
   await new Promise((resolve) => setTimeout(resolve, 2));
-  let branchResult = null;
+  let branchResult: Record<string, unknown> | null = null;
   const targetAgent = normalizeAgentName(task.agent || status.assigned_agent || 'anbu');
+  const projectPath = state.projectPath || status.project_path || process.cwd();
+  const taskDir = state.taskDir || status.task_dir || '';
+  const spawnClient = resolveFirstSpawnClient([
+    state.client,
+    status.client,
+    typeof getActiveClient === 'function' ? getActiveClient() : null,
+    detectActiveClient()
+  ], 'universal');
+
   if (typeof sliceExecutor === 'function') {
     branchResult = await sliceExecutor(task, idx, status, state);
     // A sliceExecutor is the caller's own trusted executor: it ran the work and
@@ -105,14 +145,6 @@ async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, st
       branchResult.child_execution_verified = branchResult.status === 'completed';
     }
   } else {
-    const projectPath = state.projectPath || status.project_path || process.cwd();
-    const taskDir = state.taskDir || status.task_dir || '';
-    const spawnClient = resolveFirstSpawnClient([
-      state.client,
-      status.client,
-      typeof getActiveClient === 'function' ? getActiveClient() : null,
-      detectActiveClient()
-    ], 'universal');
     const rawMcp = await runMcpAgentAsync(targetAgent, {
       task: task.task || task.description || `Execute task slice ${task.id}`,
       projectPath,
@@ -121,8 +153,21 @@ async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, st
       client: spawnClient,
       worktree: task.worktree_path || null
     });
-    let parsedMcp: { agent?: string; model?: string; spawn_directive?: unknown; spawn_error?: unknown } = {};
+    let parsedMcp: {
+      agent?: string;
+      model?: string;
+      spawn_directive?: unknown;
+      spawn_error?: unknown;
+      advisor_steers_delivered?: Array<Record<string, unknown>>;
+    } = {};
     try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
+    const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
+      parsedMcp.advisor_steers_delivered,
+      taskDir,
+      targetAgent,
+      task.id,
+      status
+    );
     // `runMcpAgentAsync` prepares a prompt and a spawn directive; it never starts
     // a child process. Reporting the slice as completed with "exit 0" made an
     // unspawned slice indistinguishable from a finished one, which is how a run
@@ -135,6 +180,8 @@ async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, st
       model: parsedMcp.model || 'inherit',
       spawn_directive: parsedMcp.spawn_directive || null,
       spawn_error: parsedMcp.spawn_error || null,
+      pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
+      steering_directive: steeringDirective,
       summary: `Spawn directive prepared for @${targetAgent} slice (${task.id}); no child process was started by the MCP runner`,
       status: 'spawn_pending',
       spawn_state: 'directive_only',
@@ -144,24 +191,40 @@ async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, st
   }
   const completedAt = Date.now();
   const childVerified = branchResult?.child_execution_verified === true;
-  const advisorEval = await evaluateWorkerTurnAsync({
-    agent: task.agent || status.assigned_agent || 'anbu',
-    taskId: task.id,
-    goal: status.prompt || state.prompt || '',
-    delegatedTodo: task.task || '',
-    summary: branchResult?.summary || `Completed ${task.task || task.id}`,
-    ownedFiles: task.owned_files || [],
-    filesModified: branchResult?.filesModified || [],
-    worktreePath: task.worktree_path || null,
-    status: childVerified ? 'completed' : 'spawn_pending',
-    validation: branchResult?.validation || []
-  });
+  const executedWorker = branchResult?.spawn_state !== 'directive_only';
+  const branchStatus = childVerified ? 'completed' : (branchResult?.status === 'failed' ? 'failed' : 'spawn_pending');
+  const branchValidation = Array.isArray(branchResult?.validation)
+    ? branchResult.validation
+    : (childVerified ? ['sliceExecutor verified (exit 0)'] : []);
+  const advisorEval = executedWorker
+    ? await evaluateWorkerTurnAsync({
+        agent: targetAgent,
+        taskId: task.id,
+        goal: status.prompt || state.prompt || '',
+        plan: status.plan || state.plan || '',
+        delegatedTodo: task.task || task.description || '',
+        todos: status.tasks || [],
+        summary: branchResult?.summary || `Completed ${task.task || task.id}`,
+        ownedFiles: task.owned_files || [],
+        filesCreated: Array.isArray(branchResult?.filesCreated) ? branchResult.filesCreated : [],
+        filesModified: Array.isArray(branchResult?.filesModified) ? branchResult.filesModified : [],
+        worktreePath: task.worktree_path || null,
+        projectPath,
+        taskDir: taskDir || undefined,
+        workflowStatus: status,
+        client: spawnClient,
+        checkDiskExistence: Boolean(branchResult?.checkDiskExistence),
+        status: branchStatus,
+        validation: branchValidation
+      })
+    : { status: 'IDLE_OK', interrupted: false, judge_usage: null };
   return {
     task,
     branchResult,
+    advisorEval,
     telemetry: {
       task_id: task.id,
-      agent: task.agent || status.assigned_agent || 'anbu',
+      agent: targetAgent,
       parallel_group: task.parallel_group || status.active_parallel_group || 'parallel_batch',
       started_at: startedAt,
       completed_at: completedAt,
@@ -169,7 +232,8 @@ async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, st
       worktree_path: task.worktree_path || null,
       child_execution_verified: childVerified,
       advisor_status: advisorEval.status,
-      advisor_judge_tokens: (advisorEval.judge_usage && advisorEval.judge_usage.total_tokens) || 0
+      advisor_interrupted: Boolean(advisorEval.interrupted),
+      advisor_judge_tokens: (advisorEval.judge_usage && (advisorEval.judge_usage as { total_tokens?: number }).total_tokens) || 0
     }
   };
 }
@@ -212,6 +276,14 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
 
   for (const outcome of branchOutcomes) {
     const verified = outcome.branchResult && outcome.branchResult.child_execution_verified === true;
+    const interrupted = Boolean(outcome.advisorEval && outcome.advisorEval.interrupted);
+    if (interrupted) {
+      outcome.task.advisor_interrupted = true;
+      outcome.task.advisor_violations = outcome.advisorEval?.violations || [];
+      outcome.task.steering_directive = outcome.advisorEval?.directive || null;
+    } else {
+      delete outcome.task.advisor_interrupted;
+    }
     if (verified) {
       outcome.task.status = 'completed';
       outcome.task.spawn_state = 'completed';
@@ -234,7 +306,9 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
         task_id: outcome.task.id,
         agent: outcome.task.agent || null,
         spawn_directive: outcome.task.spawn_directive,
-        spawn_error: (outcome.branchResult && outcome.branchResult.spawn_error) || null
+        spawn_error: (outcome.branchResult && outcome.branchResult.spawn_error) || null,
+        pending_advisor_steers: outcome.branchResult?.pending_advisor_steers || undefined,
+        steering_directive: outcome.branchResult?.steering_directive || undefined
       });
     }
     outcome.task.started_at = outcome.telemetry.started_at;
@@ -338,6 +412,58 @@ function advancePostExecutionPhase(status: ExecuteStatus, state: ExecuteState, a
   }
 }
 
+function _buildExecutionWorkerEvent(status: ExecuteStatus, state: ExecuteState): Record<string, unknown> | undefined {
+  const tasks = Array.isArray(status.tasks) ? status.tasks : [];
+  const executed = tasks.filter((t) => {
+    const res = t && t.result && typeof t.result === 'object' ? (t.result as Record<string, unknown>) : null;
+    return Boolean(res && res.spawn_state !== 'directive_only');
+  });
+  if (executed.length === 0) return undefined;
+  const prioritized = executed.find((t) => Boolean(t.advisor_interrupted) || t.status === 'failed')
+    || executed[executed.length - 1];
+  const res = (prioritized.result && typeof prioritized.result === 'object' ? prioritized.result : {}) as Record<string, unknown>;
+  const projectPath = state.projectPath || status.project_path || process.cwd();
+  return {
+    taskId: prioritized.id,
+    agent: prioritized.agent || res.agent || status.assigned_agent || 'anbu',
+    status: prioritized.status || res.status || 'completed',
+    delegatedTodo: prioritized.task || prioritized.description || '',
+    goal: status.prompt || state.prompt || '',
+    plan: status.plan || state.plan || '',
+    todos: tasks,
+    summary: res.summary || `Executed slice ${prioritized.id}`,
+    ownedFiles: Array.isArray(prioritized.owned_files) ? prioritized.owned_files : [],
+    filesCreated: Array.isArray(res.filesCreated) ? res.filesCreated : [],
+    filesModified: Array.isArray(res.filesModified) ? res.filesModified : [],
+    worktreePath: prioritized.worktree_path || null,
+    projectPath,
+    checkDiskExistence: Boolean(res.checkDiskExistence),
+    validation: Array.isArray(res.validation)
+      ? res.validation
+      : (res.child_execution_verified === true ? ['sliceResult verified (exit 0)'] : [])
+  };
+}
+
+function _collectPendingAdvisorSteers(status: ExecuteStatus, taskDir: string): Array<Record<string, unknown>> {
+  const fromQueue = (peekPendingAdvisorSteers(taskDir) || []) as Array<Record<string, unknown>>;
+  const fromStatus = (Array.isArray(status.advisor_steers) ? status.advisor_steers : [])
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && (s as Record<string, unknown>).status === 'pending'));
+  const spawnEntries = Array.isArray(status.spawn_pending) ? status.spawn_pending : [];
+  const fromSpawns = spawnEntries.flatMap((entry) => {
+    const steers = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).pending_advisor_steers : null;
+    return Array.isArray(steers) ? steers.filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object')) : [];
+  });
+  const combined: Array<Record<string, unknown>> = [];
+  const seen = new Set<string>();
+  for (const s of [...fromQueue, ...fromStatus, ...fromSpawns]) {
+    const key = String(s.id || s.directive || '');
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    combined.push(s);
+  }
+  return combined;
+}
+
 async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Promise<unknown> {
   const taskDir = state.taskDir || '';
   const status = resolveWorkflowNodeStatus(taskDir, state.status, {});
@@ -348,16 +474,32 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
   let executionError = null;
 
   let todoSync = null;
+  let execSupervision: Record<string, unknown> | null = null;
+  let executedTasks: ExecuteTask[] = [];
   try {
     const tasks = await completePendingTasks(status, state, config);
+    executedTasks = tasks;
     const allCompleted = tasks.length > 0 && tasks.every(t => t.status === 'completed');
     advancePostExecutionPhase(status, state, allCompleted, taskDir);
-    superviseLifecycleStage('execute', {
+    const workerEvent = _buildExecutionWorkerEvent(status, state);
+    execSupervision = superviseLifecycleStage('execute', {
       status,
       taskDir,
+      projectPath: state.projectPath || status.project_path || process.cwd(),
+      client: state.client || status.client,
       goal: status.prompt || state.prompt || '',
-      todos: status.tasks || []
-    });
+      plan: status.plan || state.plan || '',
+      todos: status.tasks || [],
+      ...(workerEvent?.agent ? { targetAgent: String(workerEvent.agent) } : {}),
+      workerEvent
+    }) as Record<string, unknown>;
+    if (execSupervision?.interrupted && workerEvent?.taskId) {
+      const flagged = tasks.find((t) => t.id === workerEvent.taskId);
+      if (flagged) {
+        flagged.advisor_interrupted = true;
+        flagged.advisor_violations = execSupervision.violations || [];
+      }
+    }
 
     todoSync = syncTodoAndWalkthrough(status, { client: state.client || status.client || '', taskDir });
     if (taskDir) {
@@ -372,6 +514,14 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
   const circuitOpen = breakerStatus.state === 'OPEN';
 
   const spawnPending = Array.isArray(status.spawn_pending) && status.spawn_pending.length > 0;
+  const pendingSteers = _collectPendingAdvisorSteers(status, taskDir);
+  const spawnDirectiveLine = Array.isArray(status.spawn_pending)
+    ? (status.spawn_pending as Array<Record<string, unknown>>).map((s) => s.steering_directive).find((v) => typeof v === 'string' && v.length > 0)
+    : undefined;
+  const steeringDirective = typeof spawnDirectiveLine === 'string'
+    ? spawnDirectiveLine
+    : (pendingSteers.length > 0 ? formatSteerInjectionBlock(pendingSteers) : undefined);
+  const advisorInterrupted = Boolean(execSupervision?.interrupted || executedTasks.some((t) => Boolean(t.advisor_interrupted)));
   const outputPayload = {
     status,
     phase: status.phase || (executionError ? 'error' : 'execute'),
@@ -379,6 +529,10 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
     todos: todoSync ? todoSync.todos : undefined,
     walkthrough_steps: todoSync ? todoSync.walkthrough_steps : undefined,
     client_todo_directive: todoSync ? todoSync.client_todo_directive : undefined,
+    advisor_review: execSupervision || undefined,
+    advisor_interrupted: advisorInterrupted,
+    pending_advisor_steers: pendingSteers.length > 0 ? pendingSteers : undefined,
+    steering_directive: steeringDirective,
     circuitOpen,
     circuitState: breakerStatus.state,
     error: executionError,
@@ -400,6 +554,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
       status,
       phase: outputPayload.phase,
       report: outputPayload.report,
+      advisorInterrupted,
       circuitOpen,
       circuitState: breakerStatus.state,
       error: executionError,

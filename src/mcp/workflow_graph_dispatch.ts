@@ -170,11 +170,21 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   // run the directive and report back. Answering it with the routing envelope made
   // the caller believe a subagent had been dispatched.
   if (graphInit.spawnPending) {
+    const wfSteers = wfStatus && Array.isArray(wfStatus.advisor_steers)
+      ? wfStatus.advisor_steers.filter((s: unknown) => Boolean(s && typeof s === 'object' && (s as AnyRec).status === 'pending'))
+      : [];
+    const pendingSteers = Array.isArray(graphInit.pending_advisor_steers) && graphInit.pending_advisor_steers.length > 0
+      ? graphInit.pending_advisor_steers
+      : wfSteers;
+    const steeringDirective = graphInit.steering_directive
+      || (pendingSteers.length > 0 ? String((pendingSteers[pendingSteers.length - 1] as AnyRec).directive || '') : undefined);
     return {
       ...parsedSannin,
       status: 'spawn_pending',
       phase: graphInit.phase,
       spawn_pending: graphInit.spawn_pending || (wfStatus && wfStatus.spawn_pending) || [],
+      ...(pendingSteers.length > 0 ? { pending_advisor_steers: pendingSteers } : {}),
+      ...(steeringDirective ? { steering_directive: steeringDirective } : {}),
       next_action: 'spawn_and_report',
       resume_node: 'node_execute',
       langgraph_checkpoint: checkpoint,

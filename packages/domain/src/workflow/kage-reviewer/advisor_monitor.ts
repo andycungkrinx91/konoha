@@ -482,10 +482,45 @@ function _collectExecutionStageViolations(
   violations: MonitorViolation[]
 ): void {
   if (!context.workerEvent) return;
-  const turnEval = evaluateWorkerTurn(context.workerEvent, options);
+  const turnEval = evaluateWorkerTurn({ ...context.workerEvent, enqueueSteer: false }, options);
   if (turnEval.interrupted && Array.isArray(turnEval.violations)) {
     violations.push(...(turnEval.violations as MonitorViolation[]));
   }
+}
+
+type StageTaskLike = { id?: string; status?: string; agent?: string; task?: string; advisor_interrupted?: boolean };
+
+function _resolveActiveSlice(
+  context: { workerEvent?: MonitorWorkerEvent },
+  status: DynamicStatusLike
+): StageTaskLike | null {
+  const tasks = Array.isArray(status.tasks) ? (status.tasks as StageTaskLike[]) : [];
+  if (tasks.length === 0) return null;
+  if (context.workerEvent?.taskId) {
+    const matched = tasks.find((t) => t && t.id === context.workerEvent?.taskId);
+    if (matched) return matched;
+  }
+  const offending = tasks.find((t) => t && (t.advisor_interrupted === true || t.status === 'remediate' || t.status === 'failed'));
+  if (offending) return offending;
+  const pending = tasks.find((t) => t && t.status !== 'completed' && t.agent);
+  if (pending) return pending;
+  const lastWorker = [...tasks].reverse().find((t) => t && t.agent);
+  return lastWorker || tasks[0] || null;
+}
+
+function _resolveStageTargetAgent(
+  context: { targetAgent?: string; workerEvent?: MonitorWorkerEvent },
+  status: DynamicStatusLike,
+  activeSlice: StageTaskLike | null
+): string {
+  if (context.targetAgent) return context.targetAgent;
+  if (context.workerEvent?.agent) return context.workerEvent.agent;
+  if (activeSlice && activeSlice.agent) return activeSlice.agent;
+  if (status.current_dispatch && typeof status.current_dispatch === 'object') {
+    const dispatchAgent = (status.current_dispatch as { agent?: unknown }).agent;
+    if (typeof dispatchAgent === 'string' && dispatchAgent.trim()) return dispatchAgent;
+  }
+  return status.assigned_agent || 'sannin';
 }
 
 const DRIFT_AMBIGUITY_RATIO = 0.34;
@@ -608,9 +643,14 @@ function superviseLifecycleStage(
   } else if (normStage === 'execute' || normStage === 'execution' || normStage === 'handoff') {
     _collectExecutionStageViolations(context, options, violations);
   } else if (normStage === 'review' || normStage === 'final_gate') {
-    const pending = ((status.tasks || []) as Array<{ id?: string; status?: string }>).filter((t) => t.status !== 'completed');
+    const tasksList = (status.tasks || []) as Array<{ id?: string; status?: string; advisor_interrupted?: boolean }>;
+    const pending = tasksList.filter((t) => t.status !== 'completed');
     if (pending.length > 0) {
       violations.push({ type: 'incomplete_tasks_at_review', detail: `${pending.length} task(s) remain incomplete (${pending.map((t) => t.id || '').join(', ')}).` });
+    }
+    const advisorFlagged = tasksList.filter((t) => t.advisor_interrupted === true);
+    if (advisorFlagged.length > 0) {
+      violations.push({ type: 'advisor_execution_violation', detail: `${advisorFlagged.length} task slice(s) recorded unresolved advisor violations (${advisorFlagged.map((t) => t.id || '').join(', ')}).` });
     }
     if ((status.ai_slop_findings || 0) > 0 || status.ai_slop_clean === false) {
       violations.push({ type: 'slop_gate_violation', detail: `AI slop gate reported ${status.ai_slop_findings || 1} finding(s).` });
@@ -619,14 +659,21 @@ function superviseLifecycleStage(
 
   const approved = violations.length === 0;
   let steerCall: advisorSteering.ClientSteerCall | null = null;
+  const activeSlice = _resolveActiveSlice(context, status);
+  const resolvedTaskId = context.workerEvent?.taskId
+    || activeSlice?.id
+    || (status.current_dispatch as { task_id?: string } | undefined)?.task_id
+    || status.task_id;
   if (!approved) {
-    const targetAgent = context.targetAgent || status.assigned_agent || 'sannin';
+    const targetAgent = _resolveStageTargetAgent(context, status, activeSlice);
     const steerDirective = buildInterruptCorrectionDirective({
       agent: targetAgent,
-      taskId: status.task_id,
-      delegatedTodo: status.current_dispatch?.task || '',
+      taskId: resolvedTaskId,
+      delegatedTodo: context.workerEvent?.delegatedTodo || context.workerEvent?.todo || activeSlice?.task || status.current_dispatch?.task || '',
       goal: status.prompt || context.goal,
       plan: status.plan || context.plan,
+      worktreePath: context.workerEvent?.worktreePath,
+      ownedFiles: context.workerEvent?.ownedFiles,
       violations
     });
     steerCall = advisorSteering.buildClientSteerCall({ client: options.client || context.client || status.client, targetAgent, directive: steerDirective });
@@ -636,7 +683,7 @@ function superviseLifecycleStage(
         workflowStatus: status,
         client: options.client || context.client || status.client,
         targetAgent,
-        taskId: status.task_id,
+        taskId: resolvedTaskId,
         violations,
         directive: steerDirective,
         clientSteerCall: steerCall
