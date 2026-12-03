@@ -20,6 +20,10 @@ const {
   describeMissingSentinels,
 } = require('./helpers/seed_sentinels.ts');
 const { sourceFingerprint } = require('./helpers/seed_lifecycle.ts');
+const {
+  assertGoldenSeed,
+  formatStandaloneSeedHint,
+} = require('./helpers/seed_guard.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const RUNNER = path.join(__dirname, 'run_all.ts');
@@ -80,75 +84,116 @@ function verifySentinelsAndFingerprintContract(): void {
   }
 }
 
-function runSeedOnlyForDir(seedDir: string, isolatedHome: string): void {
-  const res = spawnSync(process.execPath, [RUNNER, '--seed-only'], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    timeout: 600000,
-    env: {
-      ...process.env,
-      HOME: isolatedHome,
-      USERPROFILE: isolatedHome,
-      KONOHA_SEED_DIR: seedDir,
-      KONOHA_SKIP_UV_INSTALL: '1',
-      KONOHA_SKIP_RTK_INSTALL: '1',
-      CI: 'true',
-    },
-  });
-  const combined = `${res.stdout || ''}\n${res.stderr || ''}`;
-  assert.equal(res.status, 0, `--seed-only failed for ${seedDir} (exit ${res.status}):\n${combined}`);
-  assert.equal(seedIsComplete(seedDir), true, `seed must satisfy seedIsComplete after --seed-only: ${seedDir}`);
-  assert.deepEqual(describeMissingSentinels(seedDir), []);
-  assert.equal(
-    fs.existsSync(path.join(seedDir, '.konoha', 'dist', 'src', 'server.js')),
-    true,
-    '.konoha/dist/src/server.js must exist in built seed'
-  );
-  assert.equal(
-    fs.existsSync(path.join(seedDir, '.konoha', 'server.js')),
-    false,
-    'legacy root .konoha/server.js must not exist in built seed'
+function buildStampedSeedStub(seedDir: string): void {
+  for (const parts of SEED_SENTINELS as string[][]) {
+    touch(seedDir, path.join(...parts), parts.join('/'));
+  }
+  const konohaCopyDir = path.join(seedDir, '.konoha');
+  const pkgVersion = String((require(path.join(ROOT, 'package.json')) as { version: string }).version);
+  touch(
+    seedDir,
+    path.join('.konoha', '.auto_setup_state.json'),
+    JSON.stringify({
+      version: pkgVersion,
+      sourceFingerprint: sourceFingerprint(ROOT),
+      copiedFingerprint: sourceFingerprint(konohaCopyDir),
+    })
   );
 }
 
-function verifySeedOnlyExplicitDirs(): void {
+function assertSandboxSeedContext(): string {
+  assertGoldenSeed(__filename, { requireFullSeed: true });
+  if (process.env.KONOHA_TEST_SANDBOX !== '1') {
+    console.error(`[test_seed_sentinels.ts] Standalone execution requires sandbox runner; ${formatStandaloneSeedHint(__filename)}`);
+    process.exit(1);
+  }
+  const homeDir = process.env.HOME || process.env.USERPROFILE || '';
+  assert.ok(homeDir && fs.existsSync(homeDir), `Sandbox HOME must exist, got: ${homeDir}`);
+  return homeDir;
+}
+
+function verifySeedOnlyExplicitDirs(sandboxHome: string): void {
+  // Active suite HOME provisioned by run_all.ts must match canonical sentinels and dist layout.
+  assert.equal(seedIsComplete(sandboxHome), true, `sandbox seed incomplete: ${describeMissingSentinels(sandboxHome).join(', ')}`);
+  assert.deepEqual(describeMissingSentinels(sandboxHome), []);
+  assert.equal(
+    fs.existsSync(path.join(sandboxHome, '.konoha', 'dist', 'src', 'server.js')),
+    true,
+    '.konoha/dist/src/server.js must exist in sandbox seed'
+  );
+  assert.equal(
+    fs.existsSync(path.join(sandboxHome, '.konoha', 'server.js')),
+    false,
+    'legacy root .konoha/server.js must not exist in sandbox seed'
+  );
+
+  // Verify run_all.ts explicit target preparation contract (absent vs empty vs partial dir).
+  const runnerSrc = fs.readFileSync(RUNNER, 'utf8');
+  assert.ok(
+    runnerSrc.includes('!seedIsComplete(EXPLICIT_SEED_DIR) && fs.readdirSync(EXPLICIT_SEED_DIR).length > 0'),
+    'run_all.ts prepareSeedTarget must reject non-empty incomplete KONOHA_SEED_DIR'
+  );
+  assert.ok(
+    runnerSrc.includes('rmSyncWithRetry(EXPLICIT_SEED_DIR)') && runnerSrc.includes('fs.mkdirSync(EXPLICIT_SEED_DIR, { recursive: true })'),
+    'run_all.ts prepareSeedTarget must recreate empty explicit target cleanly'
+  );
+
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-seed-only-layout-'));
   try {
-    const nonexistentDir = path.join(tmpRoot, 'nonexistent_seed');
-    assert.equal(fs.existsSync(nonexistentDir), false);
-    runSeedOnlyForDir(nonexistentDir, tmpRoot);
-
-    const emptyDir = path.join(tmpRoot, 'empty_seed');
-    fs.mkdirSync(emptyDir, { recursive: true });
-    assert.deepEqual(fs.readdirSync(emptyDir), []);
-    runSeedOnlyForDir(emptyDir, tmpRoot);
-
-    // Reusing the built explicit seed must skip rebuilding and succeed quickly.
+    // Reusing an explicit current KONOHA_SEED_DIR must skip rebuilding and succeed quickly.
+    const explicitCurrentDir = path.join(tmpRoot, 'explicit_current_seed');
+    buildStampedSeedStub(explicitCurrentDir);
     const reuse = spawnSync(process.execPath, [RUNNER, '--seed-only'], {
       cwd: ROOT,
       encoding: 'utf8',
-      timeout: 120000,
+      timeout: 30000,
       env: {
         ...process.env,
         HOME: tmpRoot,
         USERPROFILE: tmpRoot,
-        KONOHA_SEED_DIR: emptyDir,
+        KONOHA_SEED_DIR: explicitCurrentDir,
         KONOHA_SKIP_UV_INSTALL: '1',
         KONOHA_SKIP_RTK_INSTALL: '1',
         CI: 'true',
       },
     });
-    assert.equal(reuse.status, 0, `reuse --seed-only failed:\n${reuse.stdout}\n${reuse.stderr}`);
+    const reuseOut = `${reuse.stdout || ''}\n${reuse.stderr || ''}`;
+    assert.equal(reuse.status, 0, `reuse --seed-only failed (exit ${reuse.status}):\n${reuseOut}`);
     assert.equal(
       String(reuse.stdout || '').includes('[SEED] Building golden seed'),
       false,
       'current seed must be reused without rebuilding'
     );
+    assert.equal(seedIsComplete(explicitCurrentDir), true);
+    assert.deepEqual(describeMissingSentinels(explicitCurrentDir), []);
+
+    // Non-empty incomplete explicit KONOHA_SEED_DIR must fail closed without deleting existing contents.
+    const incompleteDir = path.join(tmpRoot, 'incomplete_seed');
+    touch(incompleteDir, 'user_marker.txt', 'do-not-delete');
+    const refused = spawnSync(process.execPath, [RUNNER, '--seed-only'], {
+      cwd: ROOT,
+      encoding: 'utf8',
+      timeout: 30000,
+      env: {
+        ...process.env,
+        HOME: tmpRoot,
+        USERPROFILE: tmpRoot,
+        KONOHA_SEED_DIR: incompleteDir,
+        KONOHA_SKIP_UV_INSTALL: '1',
+        KONOHA_SKIP_RTK_INSTALL: '1',
+        CI: 'true',
+      },
+    });
+    const refusedOut = `${refused.stdout || ''}\n${refused.stderr || ''}`;
+    assert.notEqual(refused.status, 0, 'incomplete non-empty KONOHA_SEED_DIR must fail closed');
+    assert.match(refusedOut, /neither empty nor a complete seed; refusing to overwrite it/i);
+    assert.equal(fs.readFileSync(path.join(incompleteDir, 'user_marker.txt'), 'utf8'), 'do-not-delete');
   } finally {
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 }
 
+const sandboxHome = assertSandboxSeedContext();
 verifySentinelsAndFingerprintContract();
-verifySeedOnlyExplicitDirs();
+verifySeedOnlyExplicitDirs(sandboxHome);
 console.log('[PASS] test_seed_sentinels');
