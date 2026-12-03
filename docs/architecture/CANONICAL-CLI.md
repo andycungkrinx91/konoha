@@ -31,6 +31,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha db` | `<check\|restore> [path] [options]` | Verify SQLite database integrity and recover from verified backups or table salvage |
 | `konoha detect-ai` | `<target> [--json]` | Scan website URL or project files for AI fingerprints (Human-Built Index) |
 | `konoha detect-docs` | `<target> [--json]` | Scan prose documents or text for AI generation markers (ZeroGPT defense) |
+| `konoha dev`, `konoha run dev` | `[dir] [--port <n>] [--url <url>] [--no-open] [--once] [--json]` | Launch the project's `dev` server (`pnpm`/`npm`/`yarn`/`bun`), stream logs, wait for HTTP readiness, and auto-open browser unless suppressed |
 | `konoha doctor` | - | Run self-healing diagnostics on environment and configurations |
 | `konoha embed` | `[options]` | Rebuild vector embeddings for all skills (calls `migrate` with implied `--rebuild-embeddings`) |
 | `konoha help` | `[-h] [--help]` | Show interactive educational help menu |
@@ -193,6 +194,10 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha yamanaka "<prompt>" [--preset <name>] [--mode 2d|3d] [--quality <level>] [--compute <mode>] [--polycount <n>] [--resolution <n>] [--run] [--json]` — Resolve a preset and prompt into normalized graph inputs; omit `--run` to inspect configuration cleanly, or add `--run` (`--execute`) in `3d` mode to execute `runYamanaka3DGraph`.
 
 ---
+
+### 2.16 Real-Time Live Builder (`konoha dev`, `konoha run dev`)
+- `konoha dev [dir] [options]` / `konoha run dev [dir] [options]` — Validate `package.json#dev`, auto-detect the package manager (`pnpm`, `npm`, `yarn`, or `bun`) from lockfiles and `PATH`, spawn `<pm> run dev` with `shell: false`, stream stdout/stderr while discovering local HTTP URLs, wait for HTTP readiness, and launch the local browser unless `--no-open`, `CI`, `KONOHA_DOCKER=1`, `KONOHA_HEADLESS_TEST=1`, or `NO_BROWSER=1` is set.
+- Options: `--port <n>`, `--url <url>`, `--no-open`, `--once` (verify readiness and cleanly terminate the process tree), `--json`, `-h` / `--help`.
 
 ## 3. Install and Upgrade Semantics
 
