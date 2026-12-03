@@ -65,11 +65,10 @@ node --version  # Must be >= 24.0.0
 
 ---
 
-### ❌ `Cannot find module './nodes/plan'` (or `./edges/router`) from `~/.konoha/mcp/langgraph/index.js`
+### ❌ Stale legacy runtime mirrors or missing modules after upgrading to `v2.2.26` (`~/.konoha/dist/src/`)
 
-- **Cause**: a legacy *flattened* mirror. An older `konoha doctor` copied only top-level `.js` files into `~/.konoha/mcp/`, `~/.konoha/file_tools/`, and `~/.konoha/workflow/`, dropping `langgraph/nodes/`, `langgraph/edges/`, `qa-automation/`, and `three_asset/`. The copied `index.js` then required siblings that were never copied.
-- **Important**: `~/.konoha/mcp`, `~/.konoha/file_tools`, and `~/.konoha/workflow` are **not obsolete** — when present with their nested directories they are required, because the deployed `file_tools_router.js` requires `./mcp/runtime_state` and `./workflow/qa-automation/qa_tools`. Only flattened trees are invalid.
-- **Fix**: run `konoha doctor --yes`. It purges the flattened mirrors (`Removed flattened mirror missing langgraph/index.js`) and keeps intact trees. Confirm `~/.konoha/src/mcp/langgraph/nodes/plan.ts` exists afterwards; `node -e "require(require('os').homedir()+'/.konoha/src/mcp/langgraph/index.ts')"` must not throw.
+- **Cause**: Pre-`v2.2.26` releases mirrored `src/` and subsystem directories directly under `~/.konoha/` (`mcp/`, `file_tools/`, `workflow/`, `src/`, `bin/`, and root `.js` entrypoints). Current releases deploy compiled TypeScript code under `~/.konoha/dist/src/` and workspace `packages/` / `apps/`, and prune pure legacy flat directories in `LEGACY_FLAT_RUNTIME_DIRS` (`src/deploy_runtime_prune.ts`) once `dist/src/` is present. Any legacy directory holding unexpected non-mirror user files is quarantined into `~/.konoha/backups/legacy-runtime-<timestamp>/` instead of deleted.
+- **Fix**: run `konoha clean --no-vacuum` (or `konoha reinstall`), then `konoha doctor --yes` so stale root mirrors are pruned and client configs point at `~/.konoha/dist/src/file_tools_launcher.js`. Verify `~/.konoha/dist/src/file_tools_mcp.js` loads (`node -e "require(require('os').homedir()+'/.konoha/dist/src/file_tools_mcp.js')"`). If user files were quarantined during upgrade, inspect `~/.konoha/backups/legacy-runtime-<timestamp>/`.
 
 ---
 

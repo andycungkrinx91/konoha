@@ -10,7 +10,9 @@ const fs = require('fs');
 const path = require('path');
 const {
   findBrokenActiveDocPaths,
-  verifyHistoricalAllowlistBanners
+  verifyHistoricalAllowlistBanners,
+  parseLegacyFlatRuntimeDirs,
+  findStaleRuntimeLayoutClaims
 } = require('./helpers/docs_path_currency.ts');
 
 const ROOT_DIR = path.resolve(__dirname, '..');
@@ -258,7 +260,7 @@ async function run() {
     'src/workflow/yamanaka/state_annotation.js'
   ]);
   const staleJsPaths: string[] = [];
-  const jsPathRe = /(?:src|bin)\/[a-zA-Z0-9_\-\/]+\.js(?![a-zA-Z0-9_])/g;
+  const jsPathRe = /(?<![A-Za-z0-9_./-])(?:src|bin)\/[a-zA-Z0-9_\-\/]+\.js(?![a-zA-Z0-9_])/g;
   for (const rel of LIVE_DOCS) {
     const full = path.join(ROOT_DIR, rel);
     if (!fs.existsSync(full)) continue;
@@ -364,7 +366,50 @@ async function run() {
     `Active-doc path guard must fail on nonexistent paths (got ${syntheticCheck.missing.length})`
   );
 
-  console.log(`✓ Active-doc path guard verified (${activeScan.checkedFiles} files, ${activeScan.checkedRefs} path refs, 0 broken).`);
+  // Regression guard: active docs must reflect ~/.konoha/dist/src/ and legacy prune/quarantine rules rather than flat-mirror invariants.
+  const staleRuntimeClaims = findStaleRuntimeLayoutClaims(ROOT_DIR);
+  assert.deepStrictEqual(
+    staleRuntimeClaims,
+    [],
+    `Stale runtime-layout claims found in active docs:\n${staleRuntimeClaims.join('\n')}`
+  );
+
+  const setupMcpClients = fs.readFileSync(path.join(DOC_DIR, 'SETUP-MCP-CLIENTS.md'), 'utf8');
+  const legacyFlatDirs = parseLegacyFlatRuntimeDirs(ROOT_DIR);
+  assert.ok(legacyFlatDirs.length >= 10, `Expected LEGACY_FLAT_RUNTIME_DIRS entries, got ${legacyFlatDirs.length}`);
+  assert.ok(
+    setupMcpClients.includes('~/.konoha/dist/src/'),
+    'docs/SETUP-MCP-CLIENTS.md must document ~/.konoha/dist/src/ runtime layout'
+  );
+  assert.ok(
+    setupMcpClients.includes('dist/src/file_tools_launcher.js'),
+    'docs/SETUP-MCP-CLIENTS.md must point MCP configs at ~/.konoha/dist/src/file_tools_launcher.js'
+  );
+  assert.ok(
+    setupMcpClients.includes('~/.konoha/backups/legacy-runtime-<timestamp>/'),
+    'docs/SETUP-MCP-CLIENTS.md must document quarantine to ~/.konoha/backups/legacy-runtime-<timestamp>/'
+  );
+  for (const dirName of legacyFlatDirs) {
+    assert.ok(
+      new RegExp(`\\b${dirName}\\b`).test(setupMcpClients),
+      `docs/SETUP-MCP-CLIENTS.md must reflect pruned LEGACY_FLAT_RUNTIME_DIRS entry "${dirName}"`
+    );
+  }
+
+  // Induced-failure self-test: prove the runtime-layout guard rejects pre-fix docs/SETUP-MCP-CLIENTS.md prose and launcher path.
+  const preFixSetupMcpSnippet = [
+    '> **Runtime layout invariant**: `~/.konoha/mcp/`, `~/.konoha/file_tools/`, and `~/.konoha/workflow/` are **valid** and required when present — the deployed `file_tools_router.js` requires `./mcp/runtime_state` and `./workflow/qa-automation/qa_tools` from the runtime root. Only *flattened* mirrors (loose files with the nested directories missing) are invalid; `konoha doctor --yes` purges exactly those and leaves intact trees alone. `~/.konoha/src/` is mirrored in full, so `~/.konoha/src/mcp/langgraph/nodes/*.js` must exist and load.',
+    'args = ["/home/<user>/.konoha/file_tools_launcher.js"]'
+  ].join('\n');
+  const inducedRuntimeHits = findStaleRuntimeLayoutClaims(ROOT_DIR, [
+    { relPath: 'docs/SETUP-MCP-CLIENTS.md', content: preFixSetupMcpSnippet }
+  ]);
+  assert.ok(
+    inducedRuntimeHits.length >= 4,
+    `Runtime-layout guard must catch stale claims and root launcher path (got ${inducedRuntimeHits.length}: ${inducedRuntimeHits.join('; ')})`
+  );
+
+  console.log(`✓ Active-doc path & runtime-layout guards verified (${activeScan.checkedFiles} files, ${activeScan.checkedRefs} path refs, 0 stale claims; induced-failure caught ${inducedRuntimeHits.length} violations).`);
   console.log('✓ All documentation is consistent with source code.');
 }
 

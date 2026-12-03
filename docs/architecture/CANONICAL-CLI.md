@@ -140,13 +140,14 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha data maintain [--apply]` — Run conservative memory maintenance (dry-run by default).
 - `konoha data revert <id>` — Revert a reversible audit event or maintenance run.
 - `konoha data export` — Export indexed skills and database knowledge to a Markdown report.
-- `konoha data backup [path]` — Non-blocking online SQLite database snapshot via `VACUUM INTO`.
+- `konoha data backup [path]` — Non-blocking online SQLite database snapshot via `VACUUM INTO`, also copying `.vault_salt` and `.vault_key` sidecars as `<backup>.vault_salt` and `<backup>.vault_key` (mode `0600`).
 - `konoha data rebuild-fts` — Rebuild all FTS5 full-text search indexes (`skills_fts`, `persona_memories_fts`).
 - `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than the retention period (default 90 days) while preserving memories; `konoha data prune` deletes immediately with no confirmation or automatic backup, so run `konoha data backup` first. The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
 - `konoha data vacuum` — Defragment and compress SQLite database file.
-- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `packages/kernel/src/db_recovery.ts`.
+- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `packages/kernel/src/db_recovery.ts` (restoring paired `.vault_salt` / `.vault_key` sidecars alongside the database).
 - `konoha db check [path]` — Run `PRAGMA integrity_check` and quick check on target DB.
-- `konoha db restore [path] [--from <backup>] [--force]` — Restore database from verified backup or salvage damaged tables.
+- `konoha db backup [path] [--to <bcp>] [--force]` — Create an online SQLite backup (`VACUUM INTO`) paired with `.vault_salt` and `.vault_key` sidecars (mode `0600`).
+- `konoha db restore [path] [--from <backup>] [--force]` — Restore database from verified backup or salvage damaged tables, atomically restoring paired `.vault_salt` and `.vault_key` sidecars (mode `0600`) when present.
 
 ### 2.9 Web Search (`konoha search`)
 - `konoha search <query> [--num=<n>] [--depth=standard|deep] [--json]` — Multi-source web search via SearXNG, DuckDuckGo, and Wikipedia.

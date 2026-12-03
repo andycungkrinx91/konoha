@@ -168,11 +168,76 @@ function verifyHistoricalAllowlistBanners(rootDir: string): string[] {
   return issues;
 }
 
+const STALE_RUNTIME_LAYOUT_RULES: ReadonlyArray<{ label: string; pattern: RegExp; filePattern?: RegExp }> = [
+  {
+    label: 'claims legacy ~/.konoha/{mcp,file_tools,workflow}/ mirrors are valid, required, or not obsolete',
+    pattern: /~\/\.konoha\/(?:mcp|file_tools|workflow)\b[^.\n]*(?:\*\*valid\*\*|\*\*not obsolete\*\*|load-bearing|required when present|when present[^.\n]*required)/i
+  },
+  {
+    label: 'claims file_tools_router.js loads ./mcp/ or ./workflow/ from ~/.konoha root instead of dist/src',
+    pattern: /file_tools_router\.js[^\n]*requires\s+`?\.\/(?:mcp\/runtime_state|workflow\/qa-automation\/qa_tools)/i
+  },
+  {
+    label: 'claims only flattened mirrors are purged while intact legacy trees or ~/.konoha/src/ remain mirrored in full',
+    pattern: /Only \*flattened\* mirrors[^\n]*(?:are invalid|leaves intact trees)|purges?\s+the\s+flattened\s+mirrors[^\n]*keeps intact trees/i
+  },
+  {
+    label: 'claims ~/.konoha/src/ is mirrored in full at runtime root',
+    pattern: /~\/\.konoha\/src\/[^\n]*(?:is mirrored in full|must exist|templates\b)|Runtime mirrored:\s*~\/\.konoha\/src\b/i
+  },
+  {
+    label: 'points MCP client config or SETUP-MCP-CLIENTS at root .konoha/file_tools_launcher.js instead of .konoha/dist/src/file_tools_launcher.js',
+    pattern: /(?:~|\/home\/<[^>]+>)\/\.konoha\/(?!dist\/src\/)file_tools_launcher\.js\b/,
+    filePattern: /^docs\/SETUP-MCP-CLIENTS\.md$/
+  }
+];
+
+/** Read `LEGACY_FLAT_RUNTIME_DIRS` directly from `src/deploy_runtime_prune.ts` to keep doc assertions coupled to code. */
+function parseLegacyFlatRuntimeDirs(rootDir: string): string[] {
+  const pruneSource = fs.readFileSync(path.join(rootDir, 'src', 'deploy_runtime_prune.ts'), 'utf8');
+  const match = pruneSource.match(/const LEGACY_FLAT_RUNTIME_DIRS\s*=\s*new Set\(\[([\s\S]*?)\]\);/);
+  if (!match) {
+    throw new Error('Could not parse LEGACY_FLAT_RUNTIME_DIRS from src/deploy_runtime_prune.ts');
+  }
+  return [...match[1].matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
+}
+
+/**
+ * Scan active docs (plus optional `extraEntries` for self-tests) for stale
+ * legacy runtime-layout claims contradicting `src/deploy_runtime_prune.ts`.
+ */
+function findStaleRuntimeLayoutClaims(
+  rootDir: string,
+  extraEntries: MarkdownEntry[] = []
+): string[] {
+  const entries = extraEntries.length > 0 ? extraEntries : collectMarkdownFiles(rootDir);
+  const hits: string[] = [];
+
+  for (const entry of entries) {
+    const rel = toPosix(entry.relPath);
+    if (isHistoricalDoc(rel)) continue;
+    const lines = entry.content.split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      const line = lines[i];
+      for (const rule of STALE_RUNTIME_LAYOUT_RULES) {
+        if (rule.filePattern && !rule.filePattern.test(rel)) continue;
+        if (rule.pattern.test(line)) {
+          hits.push(`${rel}:${i + 1} ${rule.label}`);
+        }
+      }
+    }
+  }
+
+  return hits;
+}
+
 module.exports = {
   HISTORICAL_DOC_ALLOWLIST,
   HISTORICAL_INLINE_PATH_EXCEPTIONS,
   isHistoricalDoc,
   extractActiveDocRepoPaths,
   findBrokenActiveDocPaths,
-  verifyHistoricalAllowlistBanners
+  verifyHistoricalAllowlistBanners,
+  parseLegacyFlatRuntimeDirs,
+  findStaleRuntimeLayoutClaims
 };

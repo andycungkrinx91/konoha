@@ -311,3 +311,46 @@ Justification, TTL, and audit logging still apply; only the menu is skipped.
 - Test 6 runs `.agents/plugins/konoha-mcp-guard/scripts/konoha_project_mcp_guard.ts` with `--hitl` and no terminal, asserting the fail-closed briefing on stderr.
 
 ---
+
+## 15. Crypto Vault, Per-Install Salt & Backup Sidecars (v2.2.26)
+
+Credentials saved in SQLite (`bridges`, `webhooks`, `telegram_config`) or sibling configuration files (`config.json`) are encrypted at rest by `packages/kernel/src/crypto_vault.ts` using AES-256-GCM (`enc:v2:<salt>:<iv>:<tag>:<ciphertext>`) with per-secret 16-byte HKDF-SHA256 subkeys (`info = "konoha-vault-v2"`).
+
+### 15.1 Key Material and Per-Install `.vault_salt`
+
+Vault key derivation follows two modes depending on whether `KONOHA_MASTER_KEY` is set:
+
+- **Key-file mode (default)**: when `KONOHA_MASTER_KEY` is unset, `getVaultKey()` reads `.vault_key` (32 random bytes stored as 64 hexadecimal characters, POSIX mode `0600`) in the active database directory (typically `~/.konoha/.vault_key`). If missing, it creates the file exclusively (`wx`, mode `0600`) before first encryption.
+- **Master-key mode (`KONOHA_MASTER_KEY`)**: when `KONOHA_MASTER_KEY` is present, `getVaultKey()` derives a 32-byte key with `crypto.scryptSync` (`N = 16384`, `r = 8`, `p = 1`) using a per-install 32-byte random salt persisted alongside `.vault_key` at `.vault_salt` (64 hexadecimal characters, POSIX mode `0600`, resolved by `getSaltFilePath()`). Two installations configured with the same `KONOHA_MASTER_KEY` derive distinct vault keys and ciphertexts.
+- **Legacy migration path**: ciphertexts written under legacy `enc:v1:` envelopes or earlier `KONOHA_MASTER_KEY` builds that used the fixed salt `'konoha-vault-salt-v1'` still decrypt on read as a fallback and re-seal under the current per-install `.vault_salt` on the next write through `encryptSecret()`.
+
+Both `.vault_key` and `.vault_salt` protect stored secrets: losing `.vault_salt` under `KONOHA_MASTER_KEY` makes every `enc:v2:` record encrypted with that install key unreadable.
+
+### 15.2 Fail-Closed Behavior on Lost or Mismatched `.vault_salt`
+
+When `KONOHA_MASTER_KEY` is set and `.vault_salt` is missing, Konoha refuses to silently generate a fresh salt whenever existing `enc:v2:` secrets are already present:
+
+- **Pre-generation scan**: before creating `.vault_salt`, `crypto_vault.ts` inspects sibling `config.json` and SQLite tables (`bridges`, `webhooks`, `telegram_config`, plus any remaining non-virtual tables, or raw `.db` / `-wal` payloads if SQLite cannot open the file).
+- **Missing salt refusal**: if any `enc:v2:` value exists, `getVaultKey()` leaves the filesystem unchanged and throws an actionable error naming the exact missing path:
+  `Crypto vault key unavailable or corrupted: missing vault salt file at <saltPath> while encrypted (enc:v2:) secrets already exist in <source>. Cannot derive the vault key or decrypt existing enc:v2 secrets without the original salt. Restore <saltPath> from backup (for example via \`konoha db restore <backup>\`) instead of generating a new salt.`
+- **Auto-created salt mismatch**: if a salt file was newly auto-created on an empty home before encountering legacy-encrypted or restored `enc:v2:` data, `decryptSecret()` rejects the mismatch without overwriting data and names the auto-created path:
+  `Crypto vault key unavailable or corrupted: vault salt file at <saltPath> was newly auto-created and does not match existing encrypted (enc:v2:) data (or the ciphertext is corrupted). Restore the original <saltPath> from backup (for example via \`konoha db restore <backup>\`).`
+
+### 15.3 Paired Sidecar Backups and Recovery
+
+SQLite backup and recovery (`packages/kernel/src/vault_sidecars.ts`, `packages/kernel/src/db.ts`, `packages/kernel/src/db_recovery.ts`, `packages/kernel/src/db_migration_safety.ts`) keep `.vault_salt` and `.vault_key` paired with database snapshots:
+
+- **Creating backups**: `konoha db backup [path] [--to <bcp>] [--force]`, `konoha data backup [path]`, `backupDatabase()`, and pre-migration backups run `VACUUM INTO` and copy any existing `.vault_salt` and `.vault_key` beside the snapshot as `<backup>.vault_salt` and `<backup>.vault_key` using atomic temporary-file renames with POSIX mode `0600`.
+- **Restoring backups**: `konoha db restore [path] [--from <bcp>] [--force]`, `konoha data restore [path]`, and `restoreFromVerifiedBackupFile()` resolve `<backup>.vault_salt` and `<backup>.vault_key` first (falling back to sibling `.vault_salt` / `.vault_key` in a separate backup folder), reject symlinks, non-regular files, and malformed non-64-hex sidecars before mutating live state, archive existing live sidecars beside the `.corrupt` / `.pre-restore` snapshot, write restored sidecars atomically in mode `0600`, clear the auto-created salt marker (`markSaltRestored`), and reset in-memory key caches (`resetVaultKeyCache()`). If swapping fails, both database and prior sidecars roll back.
+
+**Recovery steps when `.vault_salt` is lost or corrupted**:
+
+1. Stop active Konoha daemon or MCP server processes holding `konoha.db` or cached keys in memory.
+2. Restore from the newest verified snapshot containing paired sidecars:
+   ```bash
+   konoha db restore --from ~/.konoha/backups/<snapshot>.db --force
+   ```
+   Confirm the output prints `Sidecars: .vault_salt, .vault_key (mode 0600)` (or whichever sidecar exists for your mode) and check `ls -l ~/.konoha/.vault_*`.
+3. If restoring manually from an off-host copy without replacing `konoha.db`, copy the original regular 64-hex `.vault_salt` (and `.vault_key` if used) into `~/.konoha/`, enforce `chmod 0600 ~/.konoha/.vault_salt ~/.konoha/.vault_key`, and restart Konoha processes so cached keys clear.
+4. `tests/test_crypto_vault_kdf.ts` verifies cross-install scrypt isolation, legacy salt fallback + lazy re-sealing, missing/mismatched `.vault_salt` fail-closed errors, symlink/atomic-failure protection, and CLI/kernel sidecar roundtrips.
+

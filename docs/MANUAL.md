@@ -527,7 +527,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `clean` | reclaim `~/.konoha` space | removes stale backups and dead PIDs |
 | `config` | CLI configuration | `list`, `get`, `set`, `unset`, `backup`, `backups`, `restore` |
 | `data` | session history, knowledge brain, DB size | `view`, `memory`, `add`, `search`, `delete`, `correct`, `withdraw`, `history`, `graph`, `maintain`, `revert`, `export`, `prune`, `vacuum`, `backup`, `rebuild-fts`, `check`, `restore` |
-| `db` | integrity and recovery | `check`, `restore` |
+| `db` | integrity, backup, and recovery | `check`, `backup`, `restore` |
 | `detect-ai` | AI fingerprints in a site or project | `konoha detect-ai <target> [--json]` |
 | `detect-docs` | AI markers in prose and documents | `konoha detect-docs <file_path> [--json]` |
 | `doctor` | environment diagnostics | detects and fixes integration issues |
@@ -592,8 +592,10 @@ konoha config set ui_port 1500
 konoha config unset ui_port       # back to default
 
 konoha data view                  # session history, memory counts, database size
+konoha data backup                # online SQLite backup + paired .vault_salt/.vault_key sidecars
 konoha db check                   # SQLite integrity check
-konoha db restore                 # recovery from the newest valid snapshot
+konoha db backup                  # online SQLite backup ([path] [--to <bcp>] [--force])
+konoha db restore                 # recovery from snapshot, restoring paired vault sidecars
 ```
 
 `config set` writes to the user config file; `unset` restores the shipped default rather than deleting the key
@@ -896,7 +898,7 @@ alerts ever work".
 
 Settings live in the `telegram_config` table, one row (`id = 1`), not in environment variables and not in a
 `.env` file. The bot token and the webhook secret are encrypted with the local vault before storage
-(`src/telegram/config.ts:55-56`, `vault.encryptSecret`). Reading the database therefore does not reveal the token.
+(`src/telegram/config.ts:55-56`, `vault.encryptSecret`), protected by `~/.konoha/.vault_key` or `KONOHA_MASTER_KEY` paired with per-install `~/.konoha/.vault_salt` (see 15.4). Reading the database therefore does not reveal the token.
 
 Guard the BotFather token like any production secret. Anyone who obtains it can impersonate your bot, so revoke leaked tokens in BotFather immediately and run `konoha telegram config --token <new>`.
 
@@ -942,7 +944,7 @@ duplication is deliberate: each client must work with no network and no cross-re
 
 ### 9.2 The shared corpus
 
-The canonical agent corpus lives under `~/.agents/`. Inside that directory, `agents.yaml` (25.8 KB after init) declares the nine subagents, `skills/` stores the Markdown seeds, and `rules/` holds client fragments copied from `~/.konoha/src/templates` before SQLite indexing.
+The canonical agent corpus lives under `~/.agents/`. Inside that directory, `agents.yaml` (25.8 KB after init) declares the nine subagents, `skills/` stores the Markdown seeds, and `rules/` holds client fragments copied from package `src/templates` before SQLite indexing.
 
 `~/.agents/.upgraded_v1.1.1` is a migration marker. Do not delete it; without it a later upgrade re-runs a migration
 that is already applied.
@@ -956,10 +958,10 @@ read and the command it found. A healthy install looks like this (paths abbrevia
 ✔ Cursor IDE / CLI
    Config Path: ~/.cursor/mcp.json
    Status:      Healthy (Konoha MCP Registered)
-   Command:     cmd: node /home/<you>/.konoha/file_tools_launcher.js
+   Command:     cmd: node /home/<you>/.konoha/dist/src/file_tools_launcher.js
 ```
 
-The registered command is always `node <globalRoot>/file_tools_launcher.js`. If a client shows `konoha` in its tool
+The registered command is always `node <globalRoot>/dist/src/file_tools_launcher.js`. If a client shows `konoha` in its tool
 list but no tools appear, the path in that file is wrong or the file does not exist — fix the path, restart the
 client, and do not reinstall.
 
@@ -1031,16 +1033,17 @@ generated state:
 
 ```
 ~/.konoha/
-├── bin/            CLI entry (cli.js) and command modules (commands/)
-├── src/            subsystem code: mcp/, workflow/, bridge/, web/, queue/, telegram/, file_tools/
-├── server.js       MCP entry point
-├── file_tools_launcher.js   launcher the clients actually invoke
-├── migrate.js      schema + skill migration driver
+├── dist/
+│   ├── bin/        compiled CLI entry (cli.js) and command modules
+│   └── src/        compiled runtime entrypoints (`file_tools_launcher.js`, `file_tools_mcp.js`, `server.js`, `migrate.js`, `mcp_tool_manifest.json`)
+├── packages/       compiled workspace runtime packages (`contracts`, `primitives`, `kernel`, `domain`, `adapters`)
+├── apps/           compiled CLI (`apps/cli`), MCP server (`apps/mcp-server`), and built UI (`apps/web`)
 ├── migrations/     SQL migrations
-├── apps/web/       built SvelteKit UI
-├── assets/ patches/ upstream payloads and local patches
-├── backups/        config backups written before every rewrite
-├── workflow/ tmp/  task artifacts and scratch space
+├── assets/ patches/ runtime assets, Tree-sitter grammars, and dependency patches
+├── backups/        config backups, SQLite snapshots (+ `.vault_salt`/`.vault_key` sidecars), and quarantined `legacy-runtime-<timestamp>/` dirs
+├── tmp/            scratch space
+├── .vault_key      vault encryption key (mode `0600`)
+├── .vault_salt     per-install scrypt KDF salt for `KONOHA_MASTER_KEY` (mode `0600`)
 └── konoha.db       SQLite database, plus -wal and -shm
 ```
 
@@ -1445,7 +1448,7 @@ Doctor checks, in order:
 
 | Group | What it verifies | Repair |
 |---|---|---|
-| Runtime files | 13 scripts in `~/.konoha` (`db.js`, `vector_search.js`, `server.js`, `migrate.js`, `db_stats.js`, `db_savings.js`, `agent_stats.js`, `prompt_hook.js`, `antigravity_subagent_hook.js`, `file_tools_mcp.js`, `file_tools_router.js`, `file_tools_launcher.js`, `platform_utils.js`) plus `konoha.db` | restores from package templates |
+| Runtime files | compiled modules under `~/.konoha/dist/src/` (`file_tools_mcp.js`, `file_tools_router.js`, `file_tools_launcher.js`, `tools_savings_logger.js`, `mcp_tool_manifest.json`, `file_tools_launcher.sh`, `server.js`, `migrate.js`), workspace `packages/`/`apps/`, plus `konoha.db` | restores from package templates and compiled artifacts |
 | MCP config | `mcp_config.json` parses and registers `konoha`, `aislop` | re-registers via the Antigravity manager |
 | Client integrations | `GEMINI.md`, `agents.yaml`, Cursor, Claude Code, Command Code, OpenCode, Codex, OMP, Antigravity, Pi | reports only |
 | 3D toolchain | the Yamanaka toolchain: Blender binary, `dcc-mcp-blender`, Three.js, Manifold-3D | reports only; install from `/3d/setup`, which installs each component independently and returns per-component errors |
@@ -1655,19 +1658,31 @@ another person can reach, and change it on first login.
 |---|---|
 | Web password | `~/.konoha/web_auth.json`, mode `0600` |
 | Web session secret | `~/.konoha/` token file, mode `0600` |
-| Telegram bot token, webhook secret | `telegram_config` table, AES-256-GCM encrypted |
-| Vault key | `~/.konoha/.vault_key`, 32 random bytes, mode `0600` |
-| Vault key override | `KONOHA_MASTER_KEY`, stretched with scrypt |
+| Telegram bot token, webhook secret | `telegram_config` table, AES-256-GCM encrypted (`enc:v2:`) |
+| Vault key | `~/.konoha/.vault_key`, 32 random bytes (64 hex chars), mode `0600` |
+| Vault salt | `~/.konoha/.vault_salt`, 32 random bytes (64 hex chars), mode `0600` |
+| Vault key override | `KONOHA_MASTER_KEY`, stretched via scrypt (`N = 16384`, `r = 8`, `p = 1`) with `.vault_salt` |
 
-The vault key is the root of that encryption: whoever reads `.vault_key` and the database can decrypt the Telegram
-credentials. Back up the key with the database, or lose the ability to restore either.
+Whoever reads `.vault_key` (or combines `KONOHA_MASTER_KEY` with `~/.konoha/.vault_salt`) and the database can decrypt stored credentials. Every host draws its own random 32-byte mode-`0600` `.vault_salt` beside `.vault_key`, isolating installations that share `KONOHA_MASTER_KEY`. Older `enc:v1:` rows and legacy fixed-salt payloads decrypt on read and upgrade on write. Keep both files private.
+
+A missing `.vault_salt` under `KONOHA_MASTER_KEY` never triggers silent regeneration once `enc:v2:` secrets exist in `config.json` or SQLite (`bridges`, `webhooks`, `telegram_config`, or sibling tables): startup throws an error naming that `.vault_salt` path and pointing to `konoha db restore <backup>`, while decryption rejects any mismatched salt freshly created on an empty home. Inspect the named path first.
+
+Snapshots created by `konoha db backup [path] [--to <bcp>] [--force]`, `konoha data backup`, or pre-migration hooks copy `.vault_salt` and `.vault_key` alongside the snapshot as `<backup>.vault_salt` and `<backup>.vault_key` in mode `0600`, and `konoha db restore [path] [--from <bcp>] [--force]` or `konoha data restore` validates those non-symlink 64-hex files, swaps both atomically with rollback on failure, and clears cached keys. Recovery runs directly from the CLI or manual file copy:
+
+```bash
+konoha db restore --from ~/.konoha/backups/<snapshot>.db --force
+```
+
+Stop running Konoha processes first, restore via that command (or copy the backed-up 64-hex `.vault_salt` and `.vault_key` beside `konoha.db` with `chmod 0600`), and restart active services so cached keys reload.
 
 Masked display strings never overwrite stored credentials: if a configuration update passes a value containing `***` or an ellipsis, the writer preserves the existing secret unchanged.
 
 ### 15.5 Backups contain credentials
 
-`~/.konoha/backups/configs/` holds copies of client MCP configs, and those configs can carry tokens. The directory
-inherits your umask, not `0600`. If you copy backups into a repository or a share, read them first.
+`~/.konoha/backups/configs/` holds copies of client MCP configs, and those configs can carry tokens. Database snapshots
+under `~/.konoha/backups/` also store paired `<backup>.vault_salt` and `<backup>.vault_key` sidecars in mode `0600`,
+and the `.db` snapshot itself holds encrypted secret columns. Protect the entire backup directory and keep paired
+sidecars out of shared storage or repositories.
 
 ### 15.6 What the manual will not tell you
 
@@ -1685,13 +1700,14 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 
 | Path | Contents |
 |---|---|
-| `~/.konoha/` | runtime: scripts, `server.js`, `migrate.js`, `migrations/`, `apps/web/`, `assets/`, `patches/` |
+| `~/.konoha/` | runtime root: `dist/{bin,src}/`, `packages/`, `apps/`, `migrations/`, `assets/`, `patches/` |
 | `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 53 base tables (37 declared) in schema v11 |
 | `~/.konoha/config.json` | overrides for 16.2 |
 | `~/.konoha/web_auth.json` | password hash, mode `0600` |
-| `~/.konoha/.vault_key` | AES key for stored secrets, mode `0600` |
-| `~/.konoha/backups/configs/<client>/global/` | SHA-verified config backups |
-| `~/.konoha/{tmp,workflow}` | scratch and task artefacts |
+| `~/.konoha/.vault_key` | AES vault key for stored secrets, mode `0600` |
+| `~/.konoha/.vault_salt` | per-install 32-byte scrypt salt for `KONOHA_MASTER_KEY`, mode `0600` |
+| `~/.konoha/backups/` | DB snapshots (`+ .vault_salt`, `.vault_key`), `configs/<client>/global/`, and `legacy-runtime-<timestamp>/` quarantine |
+| `~/.konoha/tmp/` | scratch space |
 | `~/.agents/agents.yaml` | agent roster (authoritative) |
 | `~/.agents/skills/` | skill roots picked up by migrate |
 | `~/.gemini/config/mcp_config.json` | Antigravity MCP registration (as read by doctor) |
@@ -1743,7 +1759,7 @@ Inspect and change with `konoha config list`, `konoha config get <key>`, `konoha
 | `KONOHA_SESSION_TTL_MS` | session lifetime (default 12 h) |
 | `KONOHA_AUTH_FILE` | alternate credential file |
 | `KONOHA_DISABLE_RATE_LIMIT` | `1` disables login lockout — tests only |
-| `KONOHA_MASTER_KEY` | vault key override, scrypt-stretched |
+| `KONOHA_MASTER_KEY` | vault key override, scrypt-stretched with `~/.konoha/.vault_salt` |
 | `KONOHA_SEMANTIC_SEARCH` | `0` disables vector search, leaving FTS5 |
 | `KONOHA_HOME` | alternate runtime root |
 | `KONOHA_CLIENT` | forces client identity for setup paths |

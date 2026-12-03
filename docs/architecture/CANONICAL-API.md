@@ -106,7 +106,7 @@ Main application tables reside in `~/.konoha/konoha.db` (`WAL` journal mode, `CU
 | `tool_calls` | Relational | Token savings telemetry and byte/token accounting per MCP invocation |
 | `bridges` | Relational | Local LLM bridge configurations & routing targets |
 | `prompt_queue` | Relational | Unified inbound task queue (`pending`, `processing`, `completed`, `failed`, `cancelled`) |
-| `webhooks`, `telegram_config`, `telegram_session_targets` | Relational | Outbound webhooks (vault-encrypted secrets via `~/.konoha/.vault_key`) and Telegram remote state |
+| `webhooks`, `telegram_config`, `telegram_session_targets` | Relational | Outbound webhooks (vault-encrypted secrets via `~/.konoha/.vault_key` or `KONOHA_MASTER_KEY` + `~/.konoha/.vault_salt`) and Telegram remote state |
 | `active_sessions`, `lg_checkpoints`, `lg_writes` | Relational + BLOB | Client session tracking and LangGraph SQLite StateGraph checkpoints |
 | `schema_migrations`, `assets`, `asset_files`, `generation_jobs`, `validation_results`, `llm_requests_3d` | Relational | Schema migration ledger and Yamanaka 3D pipeline staging/asset tables (`2.2.*` UI-hidden) |
 
@@ -128,7 +128,7 @@ Command names below come from `bin/cli.ts` dispatch. See `docs/architecture/CANO
 * `konoha test`
 * `konoha clean`
 * `konoha uninstall`
-* `konoha db {check|restore}`
+* `konoha db {check|backup|restore}`
 * `konoha tui` (runs `agent list --tui`)
 * `konoha help` (`--help`, `-h`)
 * `konoha search <query>`

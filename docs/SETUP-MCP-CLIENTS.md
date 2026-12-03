@@ -116,7 +116,7 @@ konoha test
 konoha doctor --yes
 ```
 
-> **Runtime layout invariant**: `~/.konoha/mcp/`, `~/.konoha/file_tools/`, and `~/.konoha/workflow/` are **valid** and required when present — the deployed `file_tools_router.js` requires `./mcp/runtime_state` and `./workflow/qa-automation/qa_tools` from the runtime root. Only *flattened* mirrors (loose files with the nested directories missing) are invalid; `konoha doctor --yes` purges exactly those and leaves intact trees alone. `~/.konoha/src/` is mirrored in full, so `~/.konoha/src/mcp/langgraph/nodes/*.js` must exist and load.
+> **Runtime layout (`src/deploy_runtime_prune.ts`)**: Active compiled entrypoints and modules live under `~/.konoha/dist/src/` (alongside `~/.konoha/dist/bin/`, `packages/*`, and `apps/*`). Legacy flat runtime directories listed in `LEGACY_FLAT_RUNTIME_DIRS` — including `src`, `bin`, `bridge`, `code_intel`, `file_tools`, `mcp`, `mcp_clients`, `workflow`, `web`, `telegram`, `templates`, `prompts`, `document_engine`, `diagram_engine`, and `animation_engine` — plus root-level shims (`file_tools_launcher.sh`, `mcp_tool_manifest.json`, and root `.js` mirrors/symlinks) are automatically pruned once `~/.konoha/dist/src/` is present. `src/` and `bin/` and pure legacy mirrors are deleted, whereas any legacy directory holding unexpected non-mirror user files is quarantined intact to `~/.konoha/backups/legacy-runtime-<timestamp>/` (directories with escaping symlinks are skipped safely). Client MCP configurations point to `~/.konoha/dist/src/file_tools_launcher.js`.
 
 ---
 
@@ -186,7 +186,7 @@ konoha doctor --yes
 ```toml
 [mcp_servers.konoha]
 command = "node"
-args = ["/home/<user>/.konoha/file_tools_launcher.js"]
+args = ["/home/<user>/.konoha/dist/src/file_tools_launcher.js"]
 
 
 [mcp_servers.aislop]
@@ -231,7 +231,7 @@ approval_mode = "auto"
   "mcpServers": {
     "konoha": {
       "command": "node",
-      "args": ["/home/<user>/.konoha/file_tools_launcher.js"],
+      "args": ["/home/<user>/.konoha/dist/src/file_tools_launcher.js"],
       "env": { "ACTIVE_CLIENT": "pi", "KONOHA_CLIENT": "pi", "KONOHA_SEMANTIC_SEARCH": "1" }
     },
     "aislop": {
@@ -266,7 +266,7 @@ approval_mode = "auto"
     "konoha": {
       "type": "stdio",
       "command": "node",
-      "args": ["/home/<user>/.konoha/file_tools_launcher.js"],
+      "args": ["/home/<user>/.konoha/dist/src/file_tools_launcher.js"],
       "env": { "ACTIVE_CLIENT": "omp", "KONOHA_CLIENT": "omp", "KONOHA_SEMANTIC_SEARCH": "1" }
     },
     "aislop": {
@@ -281,7 +281,7 @@ approval_mode = "auto"
 **Notes:**
 - Configures valid OMP plugin schema (`$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`) and explicit stdio transport (`"type": "stdio"`) required by OMP's strict MCP validator.
 - OMP agents enable and use Konoha MCP tools (`konoha.find_skill`, `konoha.get_skill`, `konoha.code_search`) at session start.
-- Bounded file tools run through `file_tools_launcher.js` with `omp` as the active client, and native OMP advisor review (`reviewMode: agent-end`) runs after Konoha workflows and Kage gates finish.
+- Bounded file tools run through `~/.konoha/dist/src/file_tools_launcher.js` with `omp` as the active client, and native OMP advisor review (`reviewMode: agent-end`) runs after Konoha workflows and Kage gates finish.
 - `konoha uninstall` removes only the Konoha block from `~/.omp/agent/AGENTS.md` and Konoha entries from `mcp.json`. Clean removal.
 
 **Verify:** Check `~/.omp/agent/mcp.json` for `konoha` and `aislop` entries, and check `~/.omp/agent/AGENTS.md` for the Konoha contract block.

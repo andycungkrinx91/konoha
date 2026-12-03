@@ -114,11 +114,11 @@ This installs the MCP server and migrates your skills. The CLI should output:
 ✓ Node.js ≥ 24.0.0 found: v24.x.x
 ✓ Found: ~/.agents/skills/ (5 skills)
 📦 Installing MCP Server
-✓ Installed: ~/.konoha/file_tools_mcp.js, file_tools_launcher.js, file_tools_router.js
-✓ Runtime mirrored: ~/.konoha/src (mcp/ langgraph/ nodes/ workflow/ intact)
+✓ Installed: ~/.konoha/dist/src/file_tools_mcp.js, file_tools_launcher.js, file_tools_router.js
+✓ Runtime synced: ~/.konoha/dist/src/ + packages/* + apps/* (legacy mirrors pruned)
 ✓ Database: ~/.konoha/konoha.db (created if missing)
 ✓ Migration Complete: skills indexed, FTS5 ready
-✓ Global command 'konoha' → ~/.konoha/bin/cli.ts
+✓ Global command 'konoha' → ~/.konoha/dist/bin/cli.js
 ✅ Installation Complete!
 ```
 
@@ -314,11 +314,12 @@ The subagent configurations are stored in a structured format, enabling you to i
 
 - **Online Zero-Downtime Backup**:
   ```bash
-  konoha data backup
-  # Or specify target backup destination:
+  konoha db backup
+  # Or specify target backup destination (both commands copy .vault_salt and .vault_key sidecars in mode 0600):
   konoha data backup /path/to/custom_backup.db
+  konoha db backup --to /path/to/custom_backup.db --force
   ```
-  Creates an atomic, non-blocking snapshot using SQLite `VACUUM INTO` while the database is actively handling requests.
+  Creates an atomic, non-blocking snapshot using SQLite `VACUUM INTO` while the database is actively handling requests, preserving paired `<backup>.vault_salt` and `<backup>.vault_key` files so `konoha db restore --from <backup>` (or `konoha data restore`) can recover encrypted secrets cleanly.
 
 - **Rebuild FTS5 Search Indexes**:
   ```bash
