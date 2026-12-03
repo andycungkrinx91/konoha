@@ -284,7 +284,10 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     if (fileExists(srcStatic)) copyIfDifferent(srcStatic, path.join(distSrcDest, staticFile));
   }
   const { pruneStaleRuntimeMirrors } = require('../../src/deploy_runtime_prune');
-  pruneStaleRuntimeMirrors(SKILLS_DB_DIR, path.join(srcDist, 'src'), effectiveSrcDir);
+  const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, path.join(srcDist, 'src'), effectiveSrcDir);
+  for (const quarantined of pruneRes.quarantinedLegacyDirs || []) {
+    warn(`Quarantined legacy directory ${quarantined.name}/ with unexpected files to ${quarantined.quarantinePath}`);
+  }
 
   copyRuntimeAssets(path.join(sourceRoot, 'assets'), copyTree);
 

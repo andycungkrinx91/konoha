@@ -55,11 +55,18 @@ async function cmdClean(args: string[] = []) {
       vacuumDatabase: !args.includes('--no-vacuum'),
     });
     const mb = (cleanResult.reclaimedBytes / (1024 * 1024)).toFixed(2);
+    const quarantinedDetails = (cleanResult.details || []).filter((d: string) => d.includes('(quarantined'));
     if (cleanResult.purgedFiles > 0) {
       spinner.success(`Cleaned ${cleanResult.purgedFiles} stale files (${mb} MB reclaimed) from ~/.konoha/`);
       printPurgedArtifacts(cleanResult.details);
+    } else if (quarantinedDetails.length > 0) {
+      spinner.success(`Quarantined ${quarantinedDetails.length} legacy runtime directory(s) to backups/.`);
+      printPurgedArtifacts(cleanResult.details);
     } else {
       spinner.success('~/.konoha/ runtime is already clean.');
+    }
+    for (const q of quarantinedDetails) {
+      warn(`Quarantined legacy directory: ${q}`);
     }
     if (cleanResult.errors && cleanResult.errors.length > 0) {
       cleanResult.errors.forEach((e: string) => warn(`Cleanup notice: ${e}`));

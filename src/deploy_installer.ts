@@ -305,7 +305,14 @@ function installFileTools(silent = true, pythonCmd: string | string[] | null = n
   setupLauncherScript();
   writeNodeExecPathRecord();
   writePythonCmdRecord(pythonCmd);
-  pruneStaleRuntimeMirrors(SKILLS_DB_DIR, compiledSrcDir, SRC_DIR);
+  const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, compiledSrcDir, SRC_DIR);
+  if (!silent) {
+    for (const quarantined of pruneRes.quarantinedLegacyDirs) {
+      console.warn(
+        `[warning] Quarantined legacy directory ${quarantined.name}/ (preserved unexpected files) to ${quarantined.quarantinePath}`
+      );
+    }
+  }
   installRuntimePackageDependencies(SKILLS_DB_DIR, silent);
   return fileExists(FILE_TOOLS_MCP_PATH);
 }
@@ -470,7 +477,14 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   for (const entry of entries) {
     processRuntimeEntry(entry, { target, src, preserveFiles, preserveDirs, activeScript, result });
   }
-  applyPruneToCleanResult(target, src, SRC_DIR, result);
+  const pruneRes = applyPruneToCleanResult(target, src, SRC_DIR, result);
+  if (!silent) {
+    for (const quarantined of pruneRes.quarantinedLegacyDirs) {
+      console.warn(
+        `[warning] Quarantined legacy directory ${quarantined.name}/ (preserved unexpected files) to ${quarantined.quarantinePath}`
+      );
+    }
+  }
 
   if (vacuumDb) vacuumActiveDatabase(target, result, silent);
   return result;

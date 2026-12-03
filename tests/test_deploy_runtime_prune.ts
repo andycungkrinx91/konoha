@@ -6,8 +6,9 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
-const { pruneStaleRuntimeMirrors } = require('../dist/src/deploy_runtime_prune');
+const { pruneStaleRuntimeMirrors, _moveDirToQuarantine } = require('../dist/src/deploy_runtime_prune');
 const { cleanKonohaRuntimeDir } = require('../dist/src/deploy_installer');
+const { execFileSync } = require('node:child_process');
 
 const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-v2225-upgrade-prune-'));
 
@@ -225,6 +226,127 @@ try {
       `expected dangling_ext.js skip reason, got: ${JSON.stringify(extRes.skipped)}`
     );
   }
+
+  // Quarantine vs pure-mirror deletion behavior:
+  // 1) Unexpected user files inside legacy dirs (e.g. templates/my_custom_note.txt) MUST be quarantined to backups/legacy-runtime-<ts>/
+  // 2) Pure mirror / empty legacy dirs MUST be hard-deleted without quarantine
+  // 3)cleanResult.details and CLI output MUST surface the quarantine path
+  const qHome = path.join(tmpRoot, 'quarantine-home');
+  const qSrcRoot = path.join(tmpRoot, 'quarantine-source-src');
+  fs.mkdirSync(path.join(qHome, 'dist', 'src'), { recursive: true });
+  fs.mkdirSync(path.join(qHome, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(qHome, 'workflow'), { recursive: true });
+  fs.mkdirSync(path.join(qHome, 'templates', 'sub'), { recursive: true });
+  fs.mkdirSync(path.join(qHome, 'prompts'), { recursive: true });
+  fs.mkdirSync(path.join(qSrcRoot, 'prompts'), { recursive: true });
+  fs.writeFileSync(path.join(qSrcRoot, 'prompts', 'guide.md'), '# mirror prompt\n');
+  fs.writeFileSync(path.join(qHome, 'prompts', 'guide.md'), '# mirror prompt\n');
+  fs.writeFileSync(path.join(qHome, 'src', 'file_tools_mcp.js'), '// active v2.2.26 module\n');
+  fs.writeFileSync(path.join(qHome, 'src', 'server.js'), '// active server\n');
+  fs.writeFileSync(path.join(qHome, 'templates', 'my_custom_note.txt'), 'user note must survive\n');
+  fs.writeFileSync(path.join(qHome, 'templates', 'sub', 'custom.md'), '# custom template\n');
+
+  const qRes = pruneStaleRuntimeMirrors(qHome, compiledSrc, qSrcRoot);
+  assert.deepEqual(qRes.errors, []);
+  assert.ok(qRes.prunedLegacyDirs.includes('src'), 'pure mirror src/ must be hard-deleted');
+  assert.ok(qRes.prunedLegacyDirs.includes('prompts'), 'pure mirror prompts/ must be hard-deleted');
+  assert.ok(qRes.prunedLegacyDirs.includes('workflow'), 'empty legacy workflow/ must be hard-deleted');
+  assert.equal(qRes.quarantinedLegacyDirs.length, 1, 'only templates/ with unexpected files should be quarantined');
+  assert.equal(qRes.quarantinedLegacyDirs[0].name, 'templates');
+  assert.ok(qRes.quarantineDir, 'quarantineDir must be populated when dirs are quarantined');
+  assert.ok(
+    /[\\/]backups[\\/]legacy-runtime-/.test(qRes.quarantineDir!),
+    `unexpected quarantineDir format: ${qRes.quarantineDir}`
+  );
+  assert.equal(fs.existsSync(path.join(qHome, 'templates')), false, 'original templates/ must be moved out of root');
+  assert.equal(fs.existsSync(path.join(qRes.quarantineDir!, 'src')), false, 'pure mirror src/ must NOT be quarantined');
+  assert.equal(fs.existsSync(path.join(qRes.quarantineDir!, 'prompts')), false, 'pure mirror prompts/ must NOT be quarantined');
+  assert.equal(
+    fs.readFileSync(path.join(qRes.quarantinedLegacyDirs[0].quarantinePath, 'my_custom_note.txt'), 'utf8'),
+    'user note must survive\n'
+  );
+  assert.equal(
+    fs.readFileSync(path.join(qRes.quarantinedLegacyDirs[0].quarantinePath, 'sub', 'custom.md'), 'utf8'),
+    '# custom template\n'
+  );
+
+  // Second pass must be idempotent and not touch backups/legacy-runtime-*
+  const qRes2 = pruneStaleRuntimeMirrors(qHome, compiledSrc, qSrcRoot);
+  assert.deepEqual(qRes2.prunedLegacyDirs, []);
+  assert.deepEqual(qRes2.quarantinedLegacyDirs, []);
+  assert.equal(qRes2.quarantineDir, null);
+
+  // cleanKonohaRuntimeDir + applyPruneToCleanResult surfaces quarantine path in cleanResult.details
+  const cleanQHome = path.join(tmpRoot, 'clean-quarantine-home');
+  fs.mkdirSync(path.join(cleanQHome, 'dist', 'src'), { recursive: true });
+  fs.mkdirSync(path.join(cleanQHome, 'templates'), { recursive: true });
+  fs.writeFileSync(path.join(cleanQHome, 'dist', 'src', 'server.js'), '// compiled server\n');
+  fs.writeFileSync(path.join(cleanQHome, 'templates', 'my_custom_note.txt'), 'preserve via cleanKonohaRuntimeDir\n');
+  const cleanQRes = cleanKonohaRuntimeDir({ targetDir: cleanQHome, srcDir: compiledSrc, silent: true, vacuumDatabase: false });
+  assert.deepEqual(cleanQRes.errors, []);
+  assert.ok(
+    cleanQRes.details.some((d: string) => d.includes('templates/') && d.includes('legacy-runtime-')),
+    `cleanResult.details must report quarantine path, got: ${JSON.stringify(cleanQRes.details)}`
+  );
+  const cleanBackupEntries = fs.readdirSync(path.join(cleanQHome, 'backups')).filter((e: string) => e.startsWith('legacy-runtime-'));
+  assert.equal(cleanBackupEntries.length, 1);
+  assert.equal(
+    fs.readFileSync(path.join(cleanQHome, 'backups', cleanBackupEntries[0], 'templates', 'my_custom_note.txt'), 'utf8'),
+    'preserve via cleanKonohaRuntimeDir\n'
+  );
+
+  // CLI `konoha clean --no-vacuum` surfaces quarantine notice cleanly when unexpected files exist
+  const cliCleanUserHome = path.join(tmpRoot, 'cli-clean-home');
+  const cliCleanKonoha = path.join(cliCleanUserHome, '.konoha');
+  fs.mkdirSync(path.join(cliCleanKonoha, 'dist', 'src'), { recursive: true });
+  fs.mkdirSync(path.join(cliCleanKonoha, 'templates'), { recursive: true });
+  fs.writeFileSync(path.join(cliCleanKonoha, 'dist', 'src', 'server.js'), '// server\n');
+  fs.writeFileSync(path.join(cliCleanKonoha, 'templates', 'my_custom_note.txt'), 'preserve via cli\n');
+  const cliOut = execFileSync(process.execPath, [path.join(__dirname, '..', 'dist', 'bin', 'cli.js'), 'clean', '--no-vacuum'], {
+    cwd: path.join(__dirname, '..'),
+    env: { ...process.env, HOME: cliCleanUserHome, USERPROFILE: cliCleanUserHome, KONOHA_TEST_SANDBOX: '1' },
+    encoding: 'utf8',
+    timeout: 60000,
+  });
+  assert.match(cliOut, /legacy-runtime-/);
+  const cliQDirs = fs.readdirSync(path.join(cliCleanKonoha, 'backups')).filter((e: string) => e.startsWith('legacy-runtime-'));
+  assert.equal(cliQDirs.length, 1);
+  assert.equal(
+    fs.readFileSync(path.join(cliCleanKonoha, 'backups', cliQDirs[0], 'templates', 'my_custom_note.txt'), 'utf8'),
+    'preserve via cli\n'
+  );
+
+  // Internal symlink pointing outside runtime root inside legacy dir skips quarantine/deletion safely
+  const symInsideHome = path.join(tmpRoot, 'sym-inside-legacy');
+  fs.mkdirSync(path.join(symInsideHome, 'dist', 'src'), { recursive: true });
+  fs.mkdirSync(path.join(symInsideHome, 'templates'), { recursive: true });
+  fs.writeFileSync(path.join(symInsideHome, 'templates', 'local.txt'), 'local\n');
+  const innerEscapeCreated = createSymlinkOrSkip(
+    path.join(externalUserDir, 'nested', 'keep.txt'),
+    path.join(symInsideHome, 'templates', 'escape_link.txt'),
+    'file'
+  );
+  if (innerEscapeCreated) {
+    const symInsideRes = pruneStaleRuntimeMirrors(symInsideHome, compiledSrc);
+    assert.ok(fs.existsSync(path.join(symInsideHome, 'templates', 'local.txt')), 'unsafe dir must remain untouched');
+    assert.ok(
+      symInsideRes.skipped.some((s: { name: string; reason: string }) => s.name === 'templates' && /outside/i.test(s.reason)),
+      `expected outside symlink skip reason, got: ${JSON.stringify(symInsideRes.skipped)}`
+    );
+  }
+
+  // EXDEV cross-device fallback copies recursively and deletes source dir
+  const exdevSrc = path.join(tmpRoot, 'exdev-src');
+  const exdevDst = path.join(tmpRoot, 'exdev-dst');
+  fs.mkdirSync(path.join(exdevSrc, 'nested'), { recursive: true });
+  fs.writeFileSync(path.join(exdevSrc, 'nested', 'user.txt'), 'exdev-payload\n');
+  _moveDirToQuarantine(exdevSrc, exdevDst, () => {
+    const err = new Error('cross-device link not permitted') as NodeJS.ErrnoException;
+    err.code = 'EXDEV';
+    throw err;
+  });
+  assert.equal(fs.existsSync(exdevSrc), false);
+  assert.equal(fs.readFileSync(path.join(exdevDst, 'nested', 'user.txt'), 'utf8'), 'exdev-payload\n');
 
   console.log('[PASS] test_deploy_runtime_prune');
 } finally {
