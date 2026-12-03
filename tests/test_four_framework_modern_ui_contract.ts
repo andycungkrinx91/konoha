@@ -384,14 +384,16 @@ async function verifyPlaywrightUiContract(): Promise<void> {
   let browser: import('playwright').Browser | null = null;
 
   try {
+    let launchedBrowser: import('playwright').Browser;
     try {
-      browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+      launchedBrowser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
     } catch (err) {
       handleChromiumLaunchFailure(__filename, err);
       return;
     }
+    browser = launchedBrowser;
 
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+    const ctx = await launchedBrowser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
     const page = await ctx.newPage();
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
