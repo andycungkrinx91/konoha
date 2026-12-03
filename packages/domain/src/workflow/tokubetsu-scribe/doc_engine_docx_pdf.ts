@@ -1,6 +1,10 @@
 import * as path from 'node:path';
 import { resolveDynamicOutputPath } from './document_engine_common';
-import { selectGradientTheme, type SelectedGradientTheme } from './document_cover';
+import {
+  resolveDocumentDesignTokens,
+  type DocumentDesignTokens,
+  type SelectedGradientTheme
+} from './design_tokens';
 import { createDocxDocument, type DocxResult } from './doc_engine_docx';
 import { createPdfDocument, type PdfResult } from './doc_engine_pdf';
 
@@ -46,6 +50,8 @@ interface SharedBuildContext {
   compliance: string;
   sections: DocumentSectionInput[];
   theme: SelectedGradientTheme;
+  coverModel: string;
+  designTokens: DocumentDesignTokens;
   includeCover: boolean;
 }
 
@@ -58,25 +64,33 @@ async function documentCreate(options: DocumentCreateOptions = {}): Promise<Docu
 
   const defaultFilename = `document.${format}`;
   const outputPath = resolveDynamicOutputPath(options.output_path, defaultFilename);
+  const designTokens = resolveDocumentDesignTokens({
+    title: options.title,
+    theme: options.theme,
+    classification: options.classification,
+    coverModel: options.cover_model
+  });
 
   const context: SharedBuildContext = {
     outputPath,
-    title: options.title || 'Technical Architecture Specification',
+    title: designTokens.title,
     subtitle: options.subtitle || 'Operational Standards & Automated Delivery Architecture',
     author: options.author || 'Production Architecture Team',
-    classification: options.classification || 'Production Standard (v1.0.0)',
+    classification: designTokens.classification,
     dateStr: options.date || new Date().toISOString().split('T')[0],
     compliance: options.compliance || 'Production Verified — Zero AI Artifacts',
     sections: options.sections || [],
-    theme: selectGradientTheme(options.theme),
+    theme: designTokens.theme,
+    coverModel: designTokens.coverModel,
+    designTokens,
     includeCover: options.cover !== false
   };
 
   if (format === 'docx') {
-    return createDocxDocument(options, context);
+    return createDocxDocument({ ...options, cover_model: designTokens.coverModel }, context);
   }
 
-  return createPdfDocument(options, context);
+  return createPdfDocument({ ...options, cover_model: designTokens.coverModel }, context);
 }
 
 export { documentCreate };

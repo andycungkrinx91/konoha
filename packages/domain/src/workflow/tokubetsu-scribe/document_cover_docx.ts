@@ -1,3 +1,5 @@
+import { DOCUMENT_FONTS, resolveDocumentDesignTokens, type DocumentFontTokens } from './design_tokens';
+
 function renderDocxGradientTable(docxModule: Record<string, any>, colors: readonly string[]): unknown {
   const { Table, TableRow, TableCell, WidthType, ShadingType, BorderStyle, Paragraph } = docxModule;
   const borderNone = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -23,7 +25,12 @@ function renderDocxGradientTable(docxModule: Record<string, any>, colors: readon
   });
 }
 
-function buildChipTable(docxModule: Record<string, any>, primaryColor: unknown, chipCategory: unknown): unknown {
+function buildChipTable(
+  docxModule: Record<string, any>,
+  primaryColor: unknown,
+  chipCategory: unknown,
+  fonts: DocumentFontTokens = DOCUMENT_FONTS
+): unknown {
   const { Table, TableRow, TableCell, WidthType, BorderStyle, ShadingType, Paragraph, TextRun } = docxModule;
   const borderNone = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
   return new Table({
@@ -43,7 +50,7 @@ function buildChipTable(docxModule: Record<string, any>, primaryColor: unknown, 
             children: [
               new Paragraph({
                 children: [
-                  new TextRun({ text: chipCategory, bold: true, size: 18, color: 'FFFFFF', font: 'Georgia' })
+                  new TextRun({ text: chipCategory, bold: true, size: 18, color: 'FFFFFF', font: fonts.display })
                 ]
               })
             ]
@@ -58,7 +65,8 @@ function buildMetaCell(
   docxModule: Record<string, any>,
   borderSubtle: unknown,
   label: string,
-  value: unknown
+  value: unknown,
+  fonts: DocumentFontTokens = DOCUMENT_FONTS
 ): unknown {
   const { TableCell, WidthType, ShadingType, BorderStyle, Paragraph, TextRun } = docxModule;
   const borderNone = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -72,13 +80,13 @@ function buildMetaCell(
     children: [
       new Paragraph({
         children: [
-          new TextRun({ text: label.toUpperCase(), bold: true, size: 16, color: '64748B', font: 'Calibri' })
+          new TextRun({ text: label.toUpperCase(), bold: true, size: 16, color: '64748B', font: fonts.body })
         ],
         spacing: { after: 40 }
       }),
       new Paragraph({
         children: [
-          new TextRun({ text: value, bold: true, size: 20, color: '1E293B', font: 'Calibri' })
+          new TextRun({ text: value, bold: true, size: 20, color: '1E293B', font: fonts.body })
         ]
       })
     ]
@@ -89,6 +97,11 @@ function buildMetadataTable(docxModule: Record<string, any>, primaryColor: unkno
   const { Table, TableRow, WidthType, BorderStyle } = docxModule;
   const borderLeft = { style: BorderStyle.SINGLE, size: 28, color: primaryColor };
   const borderSubtle = { style: BorderStyle.SINGLE, size: 4, color: 'E2E8F0' };
+  const fonts = (metadata.fonts as DocumentFontTokens | undefined)
+    || resolveDocumentDesignTokens({
+      title: typeof metadata.title === 'string' ? metadata.title : undefined,
+      classification: typeof metadata.classification === 'string' ? metadata.classification : undefined
+    }).fonts;
 
   const author = metadata.author || 'Andy Setiyawan | Principal Infrastructure Architect';
   const classification = metadata.classification || 'Production Standard (v1.0.0)';
@@ -104,10 +117,16 @@ function buildMetadataTable(docxModule: Record<string, any>, primaryColor: unkno
     },
     rows: [
       new TableRow({
-        children: [buildMetaCell(docxModule, borderSubtle, 'Author', author), buildMetaCell(docxModule, borderSubtle, 'Classification', classification)]
+        children: [
+          buildMetaCell(docxModule, borderSubtle, 'Author', author, fonts),
+          buildMetaCell(docxModule, borderSubtle, 'Classification', classification, fonts)
+        ]
       }),
       new TableRow({
-        children: [buildMetaCell(docxModule, borderSubtle, 'Date', dateStr), buildMetaCell(docxModule, borderSubtle, 'Status', compliance)]
+        children: [
+          buildMetaCell(docxModule, borderSubtle, 'Date', dateStr, fonts),
+          buildMetaCell(docxModule, borderSubtle, 'Status', compliance, fonts)
+        ]
       })
     ]
   });
@@ -121,20 +140,25 @@ function renderDocxNativeCover(
   const { Paragraph, TextRun, HeadingLevel } = docxModule;
   const palette = theme.colors as readonly string[];
   const primaryColor = palette[0].replace('#', '');
+  const tokens = resolveDocumentDesignTokens({
+    title: typeof metadata.title === 'string' ? metadata.title : undefined,
+    classification: typeof metadata.classification === 'string' ? metadata.classification : undefined
+  });
+  const fonts = (metadata.fonts as DocumentFontTokens | undefined) || tokens.fonts;
   const elements = [];
 
   elements.push(new Paragraph({ text: '', spacing: { before: 7200 } }));
 
   const chipCategory = metadata.category || 'PRODUCTION TECHNICAL STANDARD';
-  elements.push(buildChipTable(docxModule, primaryColor, chipCategory));
+  elements.push(buildChipTable(docxModule, primaryColor, chipCategory, fonts));
   elements.push(new Paragraph({ text: '', spacing: { after: 200 } }));
 
-  const title = metadata.title || 'Technical Architecture Specification';
+  const title = tokens.title;
   elements.push(
     new Paragraph({
       heading: HeadingLevel.TITLE,
       children: [
-        new TextRun({ text: title, bold: true, size: 52, color: '0F172A', font: 'Georgia' })
+        new TextRun({ text: title, bold: true, size: Math.round(tokens.headingScale.titlePt * 2), color: '0F172A', font: fonts.display })
       ],
       spacing: { before: 180, after: 120 }
     })
@@ -144,7 +168,7 @@ function renderDocxNativeCover(
     elements.push(
       new Paragraph({
         children: [
-          new TextRun({ text: metadata.subtitle, italics: true, size: 24, color: '475569', font: 'Calibri' })
+          new TextRun({ text: metadata.subtitle, italics: true, size: 24, color: '475569', font: fonts.body })
         ],
         spacing: { after: 240 }
       })
@@ -153,7 +177,7 @@ function renderDocxNativeCover(
 
   elements.push(renderDocxGradientTable(docxModule, palette));
   elements.push(new Paragraph({ text: '', spacing: { after: 320 } }));
-  elements.push(buildMetadataTable(docxModule, primaryColor, metadata));
+  elements.push(buildMetadataTable(docxModule, primaryColor, { ...metadata, classification: tokens.classification, fonts }));
   elements.push(new Paragraph({ text: '', spacing: { after: 480 } }));
 
   return elements;

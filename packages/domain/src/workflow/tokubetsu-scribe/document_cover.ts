@@ -6,6 +6,17 @@
 
 import * as chromiumUtils from './chromium_utils';
 import {
+  GRADIENT_THEMES,
+  COVER_MODELS,
+  DOCUMENT_FONTS,
+  selectCoverModel,
+  selectGradientTheme,
+  resolveDocumentDesignTokens,
+  type GradientTheme,
+  type SelectedGradientTheme,
+  type DocumentFontTokens
+} from './design_tokens';
+import {
   buildGeometricPolyhedraSvg,
   buildWaveRibbonSvg,
   makeIsoBlock,
@@ -21,18 +32,11 @@ import {
   renderDocxNativeCover
 } from './document_cover_docx';
 
-export interface GradientTheme {
-  name: string;
-  colors: [string, string, string, string];
-  bg: string;
-}
-
-export interface SelectedGradientTheme extends GradientTheme {
-  key: string;
-}
+export type { GradientTheme, SelectedGradientTheme };
 
 export interface CoverRenderOptions {
   cover_model?: string;
+  theme?: string;
   title?: string;
   subtitle?: string;
   author?: string;
@@ -50,93 +54,6 @@ interface PlaywrightCoverPage extends chromiumUtils.PlaywrightPageLike {
 interface PlaywrightCoverBrowser {
   newPage: (opts: { viewport: { width: number; height: number }; deviceScaleFactor: number }) => Promise<PlaywrightCoverPage>;
   close: () => Promise<void>;
-}
-
-const GRADIENT_THEMES: Record<string, GradientTheme> = {
-  theme_01: {
-    name: 'Electric Azure & Amber',
-    colors: ['#3B82F6', '#14B8A6', '#8B5CF6', '#F97316'],
-    bg: '#FAFBFD'
-  },
-  theme_02: {
-    name: 'Sunfire Rose & Lime',
-    colors: ['#EAB308', '#EC4899', '#84CC16', '#06B6D4'],
-    bg: '#FAFBFD'
-  },
-  theme_03: {
-    name: 'Indigo Flamingo & Gold',
-    colors: ['#6366F1', '#F43F5E', '#3B82F6', '#EAB308'],
-    bg: '#FAFBFD'
-  },
-  theme_04: {
-    name: 'Cyber Violet & Coral',
-    colors: ['#8B5CF6', '#06B6D4', '#F97316', '#EC4899'],
-    bg: '#FAFBFD'
-  },
-  theme_05: {
-    name: 'Teal Lime & Crimson',
-    colors: ['#14B8A6', '#84CC16', '#6366F1', '#F43F5E'],
-    bg: '#FAFBFD'
-  },
-  theme_06: {
-    name: 'Tangerine Sun & Neon Pink',
-    colors: ['#F97316', '#EAB308', '#3B82F6', '#EC4899'],
-    bg: '#FAFBFD'
-  },
-  theme_07: {
-    name: 'Cyan Amethyst & Indigo',
-    colors: ['#06B6D4', '#8B5CF6', '#14B8A6', '#6366F1'],
-    bg: '#FAFBFD'
-  },
-  theme_08: {
-    name: 'Berry Rose & Citrus Lime',
-    colors: ['#EC4899', '#F43F5E', '#EAB308', '#84CC16'],
-    bg: '#FAFBFD'
-  },
-  theme_09: {
-    name: 'Blue Velvet & Sunset Ruby',
-    colors: ['#3B82F6', '#6366F1', '#06B6D4', '#F43F5E'],
-    bg: '#FAFBFD'
-  },
-  theme_10: {
-    name: 'Spring Emerald & Iris Gold',
-    colors: ['#84CC16', '#14B8A6', '#EAB308', '#8B5CF6'],
-    bg: '#FAFBFD'
-  }
-};
-
-const THEME_ALIASES: Record<string, string> = {
-  amber_coral: 'theme_06',
-  cyber_indigo: 'theme_03',
-  ocean_teal: 'theme_01',
-  nordic_crimson: 'theme_08'
-};
-
-const COVER_MODELS = [
-  'geometric_polyhedra',
-  'contour_wave_ribbons',
-  'isometric_tech_monoliths',
-  'orbital_quantum_rings'
-];
-
-function selectCoverModel(model?: string): string {
-  if (model && COVER_MODELS.includes(model)) {
-    return model;
-  }
-  return COVER_MODELS[Math.floor(Math.random() * COVER_MODELS.length)];
-}
-
-function selectGradientTheme(themeKey?: string): SelectedGradientTheme {
-  let resolvedKey = themeKey;
-  if (resolvedKey && THEME_ALIASES[resolvedKey]) {
-    resolvedKey = THEME_ALIASES[resolvedKey];
-  }
-  if (resolvedKey && GRADIENT_THEMES[resolvedKey]) {
-    return { key: resolvedKey, ...GRADIENT_THEMES[resolvedKey] };
-  }
-  const keys = Object.keys(GRADIENT_THEMES);
-  const randomKey = keys[Math.floor(Math.random() * keys.length)];
-  return { key: randomKey, ...GRADIENT_THEMES[randomKey] };
 }
 
 function renderCoverHtmlShell(width: number, height: number, extraStyles: string, bodyContent: string): string {
@@ -175,8 +92,9 @@ function renderCoverBackgroundArtworkHtml(
   .bottom-strap { position: absolute; bottom: 0; left: 0; width: 100%; height: 8px; display: flex; }
   .grad-seg { flex: 1; height: 100%; }`;
 
+  const coverModel = selectCoverModel(options.cover_model, options.title);
   const bodyContent = `<svg class="diamond-canvas" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
-  ${buildGenerativeCoverArtSvg(theme.colors, width, height, { isWidescreen, modelType: options.cover_model })}
+  ${buildGenerativeCoverArtSvg(theme.colors, width, height, { isWidescreen, modelType: coverModel })}
 </svg>
 <div class="bottom-strap">
   <div class="grad-seg" style="background: ${c1};"></div>
@@ -211,13 +129,15 @@ interface CoverStyleContext {
   textLeft: string;
   textWidth: string;
   c1: string;
+  fonts?: DocumentFontTokens;
 }
 
 function buildCoverStyles(context: CoverStyleContext): string {
   const { isWidescreen, textTop, textLeft, textWidth, c1 } = context;
+  const fonts = context.fonts || DOCUMENT_FONTS;
   return `
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    font-family: ${fonts.cssBody};
     color: #1E293B;
   }
   .diamond-canvas {
@@ -248,6 +168,7 @@ function buildCoverStyles(context: CoverStyleContext): string {
     margin-bottom: ${isWidescreen ? '28px' : '18px'};
   }
   .cover-title {
+    font-family: ${fonts.cssDisplay};
     font-size: ${isWidescreen ? '38px' : '32px'};
     font-weight: 900;
     line-height: 1.12;
@@ -323,10 +244,16 @@ function renderCoverArtworkHtml(
   isWidescreen = false
 ): string {
   const [c1, c2, c3, c4] = theme.colors;
-  const title = options.title || 'Technical Architecture Specification';
+  const tokens = resolveDocumentDesignTokens({
+    title: options.title,
+    theme: options.theme,
+    classification: options.classification,
+    coverModel: options.cover_model
+  });
+  const title = tokens.title;
   const subtitle = options.subtitle || 'Operational Standards & Automated Engineering Architecture';
   const author = options.author || 'Andy Setiyawan | Principal Infrastructure Architect';
-  const classification = options.classification || 'Production Standard (v1.0.0)';
+  const classification = tokens.classification;
   const dateStr = options.date || new Date().toISOString().split('T')[0];
   const compliance = options.compliance || 'Production Verified — Zero AI Artifacts';
 
@@ -337,11 +264,11 @@ function renderCoverArtworkHtml(
   const textLeft = isWidescreen ? '780px' : '60px';
   const textTop = isWidescreen ? '540px' : '700px';
   const textWidth = isWidescreen ? '1060px' : '674px';
-  const extraStyles = buildCoverStyles({ isWidescreen, textTop, textLeft, textWidth, c1 });
+  const extraStyles = buildCoverStyles({ isWidescreen, textTop, textLeft, textWidth, c1, fonts: tokens.fonts });
 
   const bodyContent = `
 <svg class="diamond-canvas" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">
-  ${buildGenerativeCoverArtSvg(theme.colors, width, height, { isWidescreen, modelType: options.cover_model })}
+  ${buildGenerativeCoverArtSvg(theme.colors, width, height, { isWidescreen, modelType: tokens.coverModel })}
 </svg>
 
 <div class="content-panel">

@@ -242,7 +242,7 @@ async function diagramCreate(options: DiagramCreateOptions = {}): Promise<Diagra
   const title = options.title || 'Architecture & Operational Workflow';
   const nodes = options.nodes || [];
   const edges = options.edges || [];
-  const theme = selectGradientTheme(options.theme);
+  const theme = selectGradientTheme(options.theme, title);
 
   const orientation = (options.orientation || options.layout || 'horizontal').toLowerCase();
   const isVertical = orientation === 'vertical';

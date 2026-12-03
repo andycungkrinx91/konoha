@@ -1,9 +1,14 @@
 import * as fs from 'node:fs';
 import * as chromiumUtils from './chromium_utils';
 import {
-  renderCoverArtworkHtml,
-  renderHtmlGradientBar,
+  formatFooterText,
+  resolveDocumentDesignTokens,
+  type DocumentDesignTokens,
   type SelectedGradientTheme
+} from './design_tokens';
+import {
+  renderCoverArtworkHtml,
+  renderHtmlGradientBar
 } from './document_cover';
 
 const { escapeHtml } = chromiumUtils;
@@ -26,6 +31,8 @@ export interface PdfBuildContext {
   compliance: string;
   sections: PdfSectionInput[];
   theme: SelectedGradientTheme;
+  coverModel?: string;
+  designTokens?: DocumentDesignTokens;
   includeCover: boolean;
 }
 
@@ -52,41 +59,17 @@ interface PdfPlaywrightBrowser {
   close: () => Promise<void>;
 }
 
-async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildContext): Promise<PdfResult> {
-  const {
-    outputPath, title, subtitle, author, classification,
-    dateStr, compliance, sections, theme, includeCover
-  } = context;
-
-  const browser = (await chromiumUtils.launchChromium()) as PdfPlaywrightBrowser;
-
-  const page = await browser.newPage({
-    viewport: { width: 794, height: 1123 },
-    deviceScaleFactor: 1
-  });
-  await chromiumUtils.setupOfflineInterception(page);
-
-  let pagesHtml = '';
-
-  if (includeCover) {
-    const coverHtmlInner = renderCoverArtworkHtml(theme, {
-      title, subtitle, author, classification, date: dateStr, compliance,
-      cover_model: options.cover_model
-    }, false);
-
-    const styleMatch = coverHtmlInner.match(/<style>([\s\S]*?)<\/style>/i);
-    const coverStyles = styleMatch ? styleMatch[1] : '';
-    const match = coverHtmlInner.match(/<body>([\s\S]*?)<\/body>/i);
-    const coverContent = match ? match[1] : coverHtmlInner;
-
-    pagesHtml += `<div class="cover-page page">${coverStyles ? `<style>${coverStyles}</style>` : ''}${coverContent}</div>`;
-  }
-
-  for (let sIdx = 0; sIdx < sections.length; sIdx++) {
-    const sec = sections[sIdx];
-    const pageNum = sIdx + 2;
-
-    pagesHtml += `
+function _renderPdfSectionHtml(
+  sec: PdfSectionInput,
+  sIdx: number,
+  title: string,
+  totalPages: number,
+  includeCover: boolean,
+  theme: SelectedGradientTheme,
+  tokens: DocumentDesignTokens
+): string {
+  const pageNum = includeCover ? sIdx + 2 : sIdx + 1;
+  let html = `
     <div class="content-page page">
       <div class="page-running-head">
         <span>${escapeHtml(title)}</span>
@@ -97,59 +80,57 @@ async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildCont
       <h2 class="section-h2">${escapeHtml(sec.title)}</h2>
     `;
 
-    if (sec.paragraphs) {
-      for (const p of sec.paragraphs) {
-        pagesHtml += `<p class="body-p">${escapeHtml(p)}</p>`;
-      }
+  if (sec.paragraphs) {
+    for (const p of sec.paragraphs) {
+      html += `<p class="body-p">${escapeHtml(p)}</p>`;
     }
+  }
 
-    if (sec.callout) {
-      pagesHtml += `
+  if (sec.callout) {
+    html += `
       <div class="callout-card" style="border-left-color: ${theme.colors[0]};">
         <div class="callout-title" style="color: ${theme.colors[0]};">${escapeHtml(sec.callout.title || 'ARCHITECTURAL DIRECTIVE')}</div>
         <div class="callout-text">${escapeHtml(sec.callout.text)}</div>
       </div>`;
-    }
+  }
 
-    if (sec.table && sec.table.headers && sec.table.rows) {
-      pagesHtml += `<table class="exec-table"><thead><tr>`;
-      for (const h of sec.table.headers) pagesHtml += `<th>${escapeHtml(h)}</th>`;
-      pagesHtml += `</tr></thead><tbody>`;
-      for (const row of sec.table.rows) {
-        pagesHtml += `<tr>`;
-        for (const cell of row) pagesHtml += `<td>${escapeHtml(cell)}</td>`;
-        pagesHtml += `</tr>`;
-      }
-      pagesHtml += `</tbody></table>`;
+  if (sec.table && sec.table.headers && sec.table.rows) {
+    html += `<table class="exec-table"><thead><tr>`;
+    for (const h of sec.table.headers) html += `<th>${escapeHtml(h)}</th>`;
+    html += `</tr></thead><tbody>`;
+    for (const row of sec.table.rows) {
+      html += `<tr>`;
+      for (const cell of row) html += `<td>${escapeHtml(cell)}</td>`;
+      html += `</tr>`;
     }
+    html += `</tbody></table>`;
+  }
 
-    if (sec.code && sec.code.snippet) {
-      pagesHtml += `
+  if (sec.code && sec.code.snippet) {
+    html += `
       <div class="code-wrapper">
         <div class="code-lang">${escapeHtml((sec.code.language || 'YAML').toUpperCase())} CONFIGURATION</div>
         <pre><code>${sec.code.snippet.replace(/</g, '&lt;').replace(/>/g, '&gt;')}</code></pre>
       </div>`;
-    }
+  }
 
-    pagesHtml += `
+  html += `
       <div style="flex-grow: 1;"></div>
       ${renderHtmlGradientBar(theme.colors, 3)}
       <div class="page-running-foot">
-        <span>${escapeHtml(classification)}</span>
-        <span>Page ${pageNum} of ${sections.length + 1}</span>
+        <span>${escapeHtml(formatFooterText(tokens.footerText))}</span>
+        <span>Page ${pageNum} of ${totalPages}</span>
       </div>
     </div>`;
-  }
+  return html;
+}
 
-  const fullHtml = `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<style>
+function _renderPdfStyles(theme: SelectedGradientTheme, tokens: DocumentDesignTokens): string {
+  return `
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
     background: #FFFFFF;
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: ${tokens.fonts.cssBody};
     color: #1E293B;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -164,7 +145,7 @@ async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildCont
   }
   .page:last-child { page-break-after: avoid; }
   .content-page {
-    padding: 20mm 20mm 18mm 20mm;
+    padding: ${tokens.marginsMm.top}mm ${tokens.marginsMm.right}mm ${tokens.marginsMm.bottom}mm ${tokens.marginsMm.left}mm;
     display: flex;
     flex-direction: column;
     background: #FFFFFF;
@@ -204,6 +185,7 @@ async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildCont
     margin-bottom: 14px;
   }
   .cover-title {
+    font-family: ${tokens.fonts.cssDisplay};
     font-size: 32px;
     font-weight: 900;
     line-height: 1.12;
@@ -289,15 +271,16 @@ async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildCont
     padding-top: 4px;
   }
   .section-h2 {
-    font-size: 16pt;
+    font-family: ${tokens.fonts.cssDisplay};
+    font-size: ${tokens.headingScale.h2Pt}pt;
     font-weight: 700;
     color: #0F172A;
     margin: 14px 0 14px 0;
     letter-spacing: -0.01em;
   }
   .body-p {
-    font-size: 9.5pt;
-    line-height: 1.55;
+    font-size: ${tokens.headingScale.bodyPt}pt;
+    line-height: ${tokens.headingScale.lineHeight};
     color: #334155;
     margin: 0 0 11px 0;
     text-align: justify;
@@ -359,17 +342,73 @@ async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildCont
   pre {
     margin: 0;
     padding: 10px 12px;
-    font-family: 'JetBrains Mono', monospace;
+    font-family: ${tokens.fonts.cssMono};
     font-size: 8pt;
     line-height: 1.45;
     color: #0F172A;
+  }`;
+}
+
+function renderPdfHtml(options: PdfBuildOptions, context: PdfBuildContext): { fullHtml: string; totalPages: number } {
+  const {
+    title, subtitle, author, classification,
+    dateStr, compliance, sections, theme, includeCover
+  } = context;
+  const tokens = context.designTokens || resolveDocumentDesignTokens({
+    title,
+    theme: theme.key,
+    classification,
+    coverModel: options.cover_model || context.coverModel
+  });
+  const totalPages = includeCover ? sections.length + 1 : Math.max(1, sections.length);
+
+  let pagesHtml = '';
+
+  if (includeCover) {
+    const coverHtmlInner = renderCoverArtworkHtml(theme, {
+      title, subtitle, author, classification: tokens.classification, date: dateStr, compliance,
+      theme: theme.key,
+      cover_model: tokens.coverModel
+    }, false);
+
+    const styleMatch = coverHtmlInner.match(/<style>([\s\S]*?)<\/style>/i);
+    const coverStyles = styleMatch ? styleMatch[1] : '';
+    const match = coverHtmlInner.match(/<body>([\s\S]*?)<\/body>/i);
+    const coverContent = match ? match[1] : coverHtmlInner;
+
+    pagesHtml += `<div class="cover-page page">${coverStyles ? `<style>${coverStyles}</style>` : ''}${coverContent}</div>`;
   }
+
+  for (let sIdx = 0; sIdx < sections.length; sIdx++) {
+    pagesHtml += _renderPdfSectionHtml(sections[sIdx], sIdx, title, totalPages, includeCover, theme, tokens);
+  }
+
+  const fullHtml = `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>${_renderPdfStyles(theme, tokens)}
 </style>
 </head>
 <body>
   ${pagesHtml}
 </body>
 </html>`;
+
+  return { fullHtml, totalPages };
+}
+
+async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildContext): Promise<PdfResult> {
+  const { outputPath } = context;
+  const { fullHtml, totalPages } = renderPdfHtml(options, context);
+
+  const browser = (await chromiumUtils.launchChromium()) as PdfPlaywrightBrowser;
+
+  const page = await browser.newPage({
+    viewport: { width: 794, height: 1123 },
+    deviceScaleFactor: 1
+  });
+  await chromiumUtils.setupOfflineInterception(page);
 
   await page.setContent(fullHtml, { waitUntil: 'networkidle' });
   const pdfBuffer = await page.pdf({
@@ -384,9 +423,9 @@ async function createPdfDocument(options: PdfBuildOptions, context: PdfBuildCont
     success: true,
     file_path: outputPath,
     format: 'pdf',
-    pages_count: sections.length + 1,
+    pages_count: totalPages,
     bytes: pdfBuffer.length
   };
 }
 
-export { createPdfDocument };
+export { createPdfDocument, renderPdfHtml };

@@ -1,10 +1,15 @@
 import * as fs from 'node:fs';
 import { loadHostExternalPackage } from '../../host_bridges.js';
 import {
+  formatFooterText,
+  resolveDocumentDesignTokens,
+  type DocumentDesignTokens,
+  type SelectedGradientTheme
+} from './design_tokens';
+import {
   renderCoverBackgroundArtworkPng,
   renderDocxGradientTable,
-  renderDocxNativeCover,
-  type SelectedGradientTheme
+  renderDocxNativeCover
 } from './document_cover';
 
 export interface DocxCallout {
@@ -40,6 +45,8 @@ export interface DocxBuildContext {
   compliance: string;
   sections: DocxSectionInput[];
   theme: SelectedGradientTheme;
+  coverModel?: string;
+  designTokens?: DocumentDesignTokens;
   includeCover: boolean;
 }
 
@@ -89,6 +96,7 @@ interface DocxMeta extends Record<string, unknown> {
   dateStr: string;
   compliance: string;
   theme: SelectedGradientTheme;
+  designTokens: DocumentDesignTokens;
   includeCover: boolean;
   totalPages: number;
 }
@@ -97,7 +105,12 @@ function getDocx(): DocxModuleLike {
   return loadHostExternalPackage<DocxModuleLike>('docx');
 }
 
-function _buildCalloutTable(sec: DocxSectionInput, docxModule: DocxModuleLike, theme: SelectedGradientTheme): unknown[] {
+function _buildCalloutTable(
+  sec: DocxSectionInput,
+  docxModule: DocxModuleLike,
+  theme: SelectedGradientTheme,
+  tokens: DocumentDesignTokens
+): unknown[] {
   const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType } = docxModule;
   const borderLeft = { style: BorderStyle.SINGLE, size: 24, color: theme.colors[0].replace('#', '') };
   const borderNone = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
@@ -117,11 +130,11 @@ function _buildCalloutTable(sec: DocxSectionInput, docxModule: DocxModuleLike, t
               borders: { top: borderNone, bottom: borderNone, left: borderLeft, right: borderNone },
               children: [
                 new Paragraph({
-                  children: [new TextRun({ text: (callout.title || 'ARCHITECTURAL DIRECTIVE').toUpperCase(), bold: true, size: 18, color: theme.colors[0].replace('#', ''), font: 'Calibri' })],
+                  children: [new TextRun({ text: (callout.title || 'ARCHITECTURAL DIRECTIVE').toUpperCase(), bold: true, size: 18, color: theme.colors[0].replace('#', ''), font: tokens.fonts.display })],
                   spacing: { after: 60 }
                 }),
                 new Paragraph({
-                  children: [new TextRun({ text: callout.text || '', size: 20, color: '334155', font: 'Calibri' })]
+                  children: [new TextRun({ text: callout.text || '', size: Math.round(tokens.headingScale.bodyPt * 2), color: '334155', font: tokens.fonts.body })]
                 })
               ]
             })
@@ -133,7 +146,11 @@ function _buildCalloutTable(sec: DocxSectionInput, docxModule: DocxModuleLike, t
   ];
 }
 
-function _buildExecutiveTable(sec: DocxSectionInput, docxModule: DocxModuleLike): unknown[] {
+function _buildExecutiveTable(
+  sec: DocxSectionInput,
+  docxModule: DocxModuleLike,
+  tokens: DocumentDesignTokens
+): unknown[] {
   const { Table, TableRow, TableCell, Paragraph, TextRun, WidthType, BorderStyle, ShadingType } = docxModule;
   const table = sec.table!;
   const colCount = table.headers.length;
@@ -148,7 +165,7 @@ function _buildExecutiveTable(sec: DocxSectionInput, docxModule: DocxModuleLike)
         width: { size: colWidthDxa, type: WidthType.DXA },
         shading: { type: ShadingType.CLEAR, fill: 'F1F5F9' },
         margins: { top: 90, bottom: 90, left: 100, right: 100 },
-        children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 19, color: '1E293B', font: 'Calibri' })] })]
+        children: [new Paragraph({ children: [new TextRun({ text: h, bold: true, size: 19, color: '1E293B', font: tokens.fonts.display })] })]
       })
     )
   });
@@ -161,7 +178,7 @@ function _buildExecutiveTable(sec: DocxSectionInput, docxModule: DocxModuleLike)
           width: { size: colWidthDxa, type: WidthType.DXA },
           shading: { type: ShadingType.CLEAR, fill: bg },
           margins: { top: 70, bottom: 70, left: 100, right: 100 },
-          children: [new Paragraph({ children: [new TextRun({ text: String(cellText), size: 19, color: '334155', font: 'Calibri' })] })]
+          children: [new Paragraph({ children: [new TextRun({ text: String(cellText), size: 19, color: '334155', font: tokens.fonts.body })] })]
         })
       )
     });
@@ -173,31 +190,46 @@ function _buildExecutiveTable(sec: DocxSectionInput, docxModule: DocxModuleLike)
   ];
 }
 
-function _buildSectionChildren(sec: DocxSectionInput, docxModule: DocxModuleLike, theme: SelectedGradientTheme): unknown[] {
+function _buildSectionChildren(
+  sec: DocxSectionInput,
+  docxModule: DocxModuleLike,
+  theme: SelectedGradientTheme,
+  tokens: DocumentDesignTokens
+): unknown[] {
   const { Paragraph, TextRun, HeadingLevel } = docxModule;
   const children: unknown[] = [];
 
   let hl = HeadingLevel.HEADING_1;
-  if (sec.level === 2) hl = HeadingLevel.HEADING_2;
-  if (sec.level === 3) hl = HeadingLevel.HEADING_3;
-  children.push(new Paragraph({ text: sec.title, heading: hl, spacing: { before: 360, after: 180 } }));
+  let headingPt = tokens.headingScale.h1Pt;
+  if (sec.level === 2) {
+    hl = HeadingLevel.HEADING_2;
+    headingPt = tokens.headingScale.h2Pt;
+  } else if (sec.level === 3) {
+    hl = HeadingLevel.HEADING_3;
+    headingPt = tokens.headingScale.h3Pt;
+  }
+  children.push(new Paragraph({
+    heading: hl,
+    spacing: { before: 360, after: 180 },
+    children: [new TextRun({ text: sec.title, font: tokens.fonts.display, size: Math.round(headingPt * 2), bold: true, color: '0F172A' })]
+  }));
 
   if (Array.isArray(sec.paragraphs)) {
     for (const pText of sec.paragraphs) {
       children.push(new Paragraph({
-        children: [new TextRun({ text: pText, size: 21, color: '1E293B', font: 'Calibri' })],
-        spacing: { line: 276, before: 100, after: 140 }
+        children: [new TextRun({ text: pText, size: Math.round(tokens.headingScale.bodyPt * 2), color: '1E293B', font: tokens.fonts.body })],
+        spacing: { line: Math.round(tokens.headingScale.lineHeight * 240), before: 100, after: 140 }
       }));
     }
   }
 
-  if (sec.callout) children.push(..._buildCalloutTable(sec, docxModule, theme));
-  if (sec.table?.headers && sec.table?.rows) children.push(..._buildExecutiveTable(sec, docxModule));
+  if (sec.callout) children.push(..._buildCalloutTable(sec, docxModule, theme, tokens));
+  if (sec.table?.headers && sec.table?.rows) children.push(..._buildExecutiveTable(sec, docxModule, tokens));
 
   if (sec.code?.snippet) {
     for (const cl of sec.code.snippet.split('\n')) {
       children.push(new Paragraph({
-        children: [new TextRun({ text: cl, font: 'JetBrains Mono', size: 18, color: '1E293B' })],
+        children: [new TextRun({ text: cl, font: tokens.fonts.mono, size: 18, color: '1E293B' })],
         spacing: { line: 240, before: 15, after: 15 }
       }));
     }
@@ -209,16 +241,16 @@ function _buildSectionChildren(sec: DocxSectionInput, docxModule: DocxModuleLike
 
 function _buildContentSection(sec: DocxSectionInput, i: number, meta: DocxMeta, docxModule: DocxModuleLike): Record<string, unknown> {
   const { Paragraph, TextRun, Header, Footer } = docxModule;
-  const { title, classification, theme, includeCover, totalPages } = meta;
+  const { title, theme, designTokens, includeCover, totalPages } = meta;
   const pageNum = includeCover ? (i + 2) : (i + 1);
   const gradTable = renderDocxGradientTable(docxModule, theme.colors);
 
   return {
-    properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } },
+    properties: { page: { margin: { ...designTokens.marginsTwips } } },
     headers: {
       default: new Header({
         children: [
-          new Paragraph({ children: [new TextRun({ text: title, size: 16, color: '94A3B8', font: 'Calibri' })], alignment: 'right', spacing: { after: 60 } }),
+          new Paragraph({ children: [new TextRun({ text: title, size: Math.round(designTokens.headingScale.captionPt * 2), color: '94A3B8', font: designTokens.fonts.body })], alignment: 'right', spacing: { after: 60 } }),
           gradTable
         ]
       })
@@ -228,13 +260,13 @@ function _buildContentSection(sec: DocxSectionInput, i: number, meta: DocxMeta, 
         children: [
           gradTable,
           new Paragraph({
-            children: [new TextRun({ text: `${classification}   |   Page ${pageNum} of ${totalPages}`, size: 16, color: '94A3B8', font: 'Calibri' })],
+            children: [new TextRun({ text: formatFooterText(designTokens.footerText, { current: pageNum, total: totalPages, unit: 'Page' }), size: Math.round(designTokens.headingScale.captionPt * 2), color: '94A3B8', font: designTokens.fonts.body })],
             alignment: 'center', spacing: { before: 80 }
           })
         ]
       })
     },
-    children: _buildSectionChildren(sec, docxModule, theme)
+    children: _buildSectionChildren(sec, docxModule, theme, designTokens)
   };
 }
 
@@ -248,16 +280,28 @@ async function _buildCoverSection(
     HorizontalPositionRelativeFrom, HorizontalPositionAlign,
     VerticalPositionRelativeFrom, VerticalPositionAlign, TextWrappingType
   } = docxModule;
-  const { title, subtitle, author, classification, dateStr, compliance, theme } = meta;
+  const { title, subtitle, author, classification, dateStr, compliance, theme, designTokens } = meta;
 
-  const bgArtworkBuffer = await renderCoverBackgroundArtworkPng(theme, false, { cover_model: options.cover_model });
+  const bgArtworkBuffer = await renderCoverBackgroundArtworkPng(theme, false, {
+    title,
+    cover_model: options.cover_model || designTokens.coverModel
+  });
   const themeObj: Record<string, unknown> = { ...theme };
   const nativeCoverElements = renderDocxNativeCover(docxModule, themeObj, {
-    title, subtitle, author, classification, date: dateStr, compliance
+    title, subtitle, author, classification, date: dateStr, compliance, fonts: designTokens.fonts
   }) as unknown[];
 
   return {
-    properties: { page: { margin: { top: 1000, bottom: 1000, left: 1440, right: 1440 } } },
+    properties: {
+      page: {
+        margin: {
+          top: 1000,
+          bottom: 1000,
+          left: designTokens.marginsTwips.left,
+          right: designTokens.marginsTwips.right
+        }
+      }
+    },
     headers: { default: new Header({ children: [] }) },
     footers: { default: new Footer({ children: [] }) },
     children: [
@@ -285,15 +329,35 @@ async function createDocxDocument(options: DocxBuildOptions, context: DocxBuildC
     outputPath, title, subtitle, author, classification,
     dateStr, compliance, sections, theme, includeCover
   } = context;
+  const designTokens = context.designTokens || resolveDocumentDesignTokens({
+    title,
+    theme: theme.key,
+    classification,
+    coverModel: options.cover_model || context.coverModel
+  });
 
   const docxModule = getDocx();
   const { Document, Packer, Paragraph } = docxModule;
-  const totalPages = includeCover ? (sections.length + 1) : sections.length;
-  const meta: DocxMeta = { title, subtitle, author, classification, dateStr, compliance, theme, includeCover, totalPages };
+  const totalPages = Math.max(1, includeCover ? (sections.length + 1) : sections.length);
+  const meta: DocxMeta = {
+    title,
+    subtitle,
+    author,
+    classification: designTokens.classification,
+    dateStr,
+    compliance,
+    theme,
+    designTokens,
+    includeCover,
+    totalPages
+  };
 
   const contentSections = sections.map((sec, i) => _buildContentSection(sec, i, meta, docxModule));
   if (contentSections.length === 0 && !includeCover) {
-    contentSections.push({ properties: { page: { margin: { top: 1440, bottom: 1440, left: 1440, right: 1440 } } }, children: [new Paragraph({ text: '' })] });
+    contentSections.push({
+      properties: { page: { margin: { ...designTokens.marginsTwips } } },
+      children: [new Paragraph({ text: '' })]
+    });
   }
 
   let docSections: Record<string, unknown>[] = contentSections;
@@ -309,8 +373,61 @@ async function createDocxDocument(options: DocxBuildOptions, context: DocxBuildC
   }
 
   const doc = new Document({
-    creator: author, title, description: subtitle,
-    styles: { default: { document: { run: { font: 'Calibri', size: 21, color: '1E293B' } } } },
+    creator: author,
+    title,
+    description: subtitle,
+    styles: {
+      default: {
+        document: {
+          run: {
+            font: designTokens.fonts.body,
+            size: Math.round(designTokens.headingScale.bodyPt * 2),
+            color: '1E293B'
+          }
+        }
+      },
+      paragraphStyles: [
+        {
+          id: 'Heading1',
+          name: 'Heading 1',
+          basedOn: 'Normal',
+          next: 'Normal',
+          quickFormat: true,
+          run: {
+            font: designTokens.fonts.display,
+            size: Math.round(designTokens.headingScale.h1Pt * 2),
+            bold: true,
+            color: '0F172A'
+          }
+        },
+        {
+          id: 'Heading2',
+          name: 'Heading 2',
+          basedOn: 'Normal',
+          next: 'Normal',
+          quickFormat: true,
+          run: {
+            font: designTokens.fonts.display,
+            size: Math.round(designTokens.headingScale.h2Pt * 2),
+            bold: true,
+            color: '0F172A'
+          }
+        },
+        {
+          id: 'Heading3',
+          name: 'Heading 3',
+          basedOn: 'Normal',
+          next: 'Normal',
+          quickFormat: true,
+          run: {
+            font: designTokens.fonts.display,
+            size: Math.round(designTokens.headingScale.h3Pt * 2),
+            bold: true,
+            color: '1E293B'
+          }
+        }
+      ]
+    },
     sections: docSections
   });
 

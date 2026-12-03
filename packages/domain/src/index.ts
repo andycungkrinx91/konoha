@@ -76,6 +76,7 @@ import * as workflowQaRunner from './workflow/qa-automation/qa_runner.js';
 import * as workflowQaTools from './workflow/qa-automation/qa_tools.js';
 import * as workflowSanninReminder from './workflow/sannin-orchestrator/workflow_reminder.js';
 import * as workflowDocChromiumUtils from './workflow/tokubetsu-scribe/chromium_utils.js';
+import * as workflowDocDesignTokens from './workflow/tokubetsu-scribe/design_tokens.js';
 import * as workflowDocAnimation from './workflow/tokubetsu-scribe/doc_engine_animation.js';
 import * as workflowDocDiagramExport from './workflow/tokubetsu-scribe/doc_engine_diagram_export.js';
 import * as workflowDocDiagram from './workflow/tokubetsu-scribe/doc_engine_diagram.js';
@@ -153,6 +154,16 @@ export type {
 } from './workflow/kage-reviewer/structured_judgment.js';
 export type { GuardianPatternRule, GuardianFinding, GuardianScanResult } from './workflow/kage-reviewer/skill_guardian.js';
 export type { SignalCollection, DetectorFinding, DetectionResult, DetectionError } from './workflow/jonin-builder/ai_detector.js';
+export type {
+  GradientTheme,
+  SelectedGradientTheme,
+  DocumentFontTokens,
+  DocumentMarginsMm,
+  DocumentMarginsTwips,
+  DocumentHeadingScale,
+  DocumentDesignTokens,
+  ResolveDocumentDesignTokensOptions
+} from './workflow/tokubetsu-scribe/design_tokens.js';
 
 export {
   resolveDomainRepoRoot,
@@ -224,6 +235,7 @@ export {
   workflowQaTools,
   workflowSanninReminder,
   workflowDocChromiumUtils,
+  workflowDocDesignTokens,
   workflowDocAnimation,
   workflowDocDiagramExport,
   workflowDocDiagram,
