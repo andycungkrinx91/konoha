@@ -166,6 +166,95 @@ async function runTests(): Promise<void> {
     assert.strictEqual(writeWorkspacePlanFile(taskFresh, planV1, { taskDir: taskFresh }), null, 'Task dir itself must be refused');
     console.log('  ✓ Protected root/home/tmp/task directories refused safely');
 
+    // Fresh planNode pause without pre-populated status.plan compiles a full detailed Action Plan (not a 1-line stub)
+    const projAuto = path.join(tmpRoot, 'silva-fashion-store');
+    const taskAuto = path.join(tmpRoot, 'tasks', 'task_auto_silva_1');
+    fs.mkdirSync(projAuto, { recursive: true });
+    fs.mkdirSync(taskAuto, { recursive: true });
+    const rawUserPrompt = '/konoha please build new website from nextjs with name `Silva Fashion Store` with 50 sample product and already have dummy QRIS PAYMENT.';
+    const initialPlanNodeRes = await planNode({
+      taskDir: taskAuto,
+      threadId: 'task_auto_silva_1',
+      client: 'claudecode',
+      projectPath: projAuto,
+      prompt: rawUserPrompt,
+      status: {
+        task_id: 'task_auto_silva_1',
+        project_path: projAuto,
+        client: 'claudecode',
+        prompt: rawUserPrompt,
+        selected_agent: 'jonin',
+        execution_track: 'full_sdlc',
+        routed_skills: ['jonin-skill', 'jonin-skill/nextjs-ui-expert'],
+        tasks: [{ id: 'task_1', agent: 'jonin', task: rawUserPrompt, status: 'in_progress' }]
+      }
+    });
+    const g1Auto = JSON.parse(initialPlanNodeRes.result);
+    const autoPlanPath = path.join(projAuto, 'PLAN.md');
+    assert.strictEqual(g1Auto.workspace_plan_path, autoPlanPath);
+    assert.strictEqual(g1Auto.plan_source, 'status', 'Compiled Gate 1 plan must come from status, not recorded_tasks stub');
+    assert.ok(Array.isArray(g1Auto.tasks) && g1Auto.tasks.length >= 4, 'Stub single task must be expanded into structured multi-step tasks');
+    const autoPlanContent = fs.readFileSync(autoPlanPath, 'utf8');
+    assert.ok(autoPlanContent.includes('## Overview & Goal'), 'PLAN.md must include Overview & Goal');
+    assert.ok(autoPlanContent.includes('Silva Fashion Store'), 'PLAN.md must include extracted project title');
+    assert.ok(autoPlanContent.includes('## Architecture & Tech Stack'), 'PLAN.md must include Architecture & Tech Stack');
+    assert.ok(autoPlanContent.includes('Next.js 16.3'), 'PLAN.md must specify canonical Next.js 16.3 stack');
+    assert.ok(/50 realistic product/i.test(autoPlanContent), 'PLAN.md must capture the 50 sample products requirement');
+    assert.ok(/QRIS/i.test(autoPlanContent), 'PLAN.md must capture the dummy QRIS payment requirement');
+    assert.ok(autoPlanContent.includes('## Implementation Phases'), 'PLAN.md must include Implementation Phases');
+    assert.ok(autoPlanContent.includes('## Tasks & TODOs'), 'PLAN.md must include Tasks & TODOs');
+    assert.ok(autoPlanContent.includes('## Target Deliverables'), 'PLAN.md must include Target Deliverables');
+    assert.ok(autoPlanContent.includes('## Verification & Acceptance Criteria'), 'PLAN.md must include Verification & Acceptance Criteria');
+    assert.strictEqual(autoPlanContent.includes('- [jonin] (task_1) /konoha'), false, 'PLAN.md must never fall back to 1-line raw-prompt echo stub');
+    console.log('  ✓ planNode compiles full Next.js Action Plan into workspace PLAN.md (no 1-line stub)');
+
+    // Gate 1 Option 2 refinement regenerates and updates PLAN.md with the user feedback
+    const refinedPlanNodeRes = await planNode({
+      taskDir: taskAuto,
+      threadId: 'task_auto_silva_1',
+      client: 'claudecode',
+      projectPath: projAuto,
+      prompt: rawUserPrompt,
+      hitlStage: 'gate1',
+      hitlChoice: '2',
+      hitlRefinement: 'Add dark/light editorial toggle and wishlist drawer'
+    });
+    const g1Refined = JSON.parse(refinedPlanNodeRes.result);
+    assert.strictEqual(g1Refined.workspace_plan_path, autoPlanPath);
+    const refinedPlanContent = fs.readFileSync(autoPlanPath, 'utf8');
+    assert.ok(refinedPlanContent.includes('## Refinement Applied (Revision 1)'), 'Refined PLAN.md must record revision header');
+    assert.ok(refinedPlanContent.includes('Add dark/light editorial toggle and wishlist drawer'), 'Refined PLAN.md must include user refinement');
+    console.log('  ✓ Gate 1 Option 2 refinement regenerates and updates workspace PLAN.md');
+
+    // Non-frontend backend engineering prompt compiles structured engineering phases & tasks
+    const projBackend = path.join(tmpRoot, 'webhook-service');
+    const taskBackend = path.join(tmpRoot, 'tasks', 'task_auto_backend_1');
+    fs.mkdirSync(projBackend, { recursive: true });
+    fs.mkdirSync(taskBackend, { recursive: true });
+    const backendPrompt = '/konoha refactor payment webhook retry logic with idempotency keys and unit tests';
+    const backendRes = await planNode({
+      taskDir: taskBackend,
+      threadId: 'task_auto_backend_1',
+      client: 'claudecode',
+      projectPath: projBackend,
+      prompt: backendPrompt,
+      status: {
+        task_id: 'task_auto_backend_1',
+        project_path: projBackend,
+        client: 'claudecode',
+        prompt: backendPrompt,
+        selected_agent: 'anbu',
+        execution_track: 'full_sdlc',
+        tasks: [{ id: 'task_1', agent: 'anbu', task: backendPrompt, status: 'in_progress' }]
+      }
+    });
+    const g1Backend = JSON.parse(backendRes.result);
+    const backendPlanContent = fs.readFileSync(path.join(projBackend, 'PLAN.md'), 'utf8');
+    assert.ok(g1Backend.tasks.length >= 4);
+    assert.ok(backendPlanContent.includes('## Architecture & Approach'));
+    assert.ok(backendPlanContent.includes('`@genin`') && backendPlanContent.includes('`@anbu`') && backendPlanContent.includes('`@kage`'));
+    console.log('  ✓ Non-frontend engineering prompt compiles structured backend Action Plan');
+
     console.log('\nAll test_gate1_workspace_plan_md tests passed successfully!');
   } finally {
     for (const dir of cleanupDirs) {

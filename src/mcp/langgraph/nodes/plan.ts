@@ -5,6 +5,7 @@ const path = require('path');
 const { resolveWorkflowNodeStatus, saveWorkflowStatus } = require('../../workflow_common') as typeof import('../../workflow_common');
 
 const { applyGate1Choice, buildGate1Prompt, parseGateChoice } = require('../../workflow_gates') as { applyGate1Choice: typeof import('../../workflow_gates').applyGate1Choice; buildGate1Prompt: typeof import('../../workflow_gates').buildGate1Prompt; parseGateChoice: typeof import('../../workflow_gates').parseGateChoice };
+const { ensureCompiledGate1Plan } = require('../../gate1_plan_compiler') as typeof import('../../gate1_plan_compiler');
 const sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager') as typeof import('../../../workflow/kage-reviewer/sdlc_manager');
 const { superviseLifecycleStage } = require('../../../workflow/kage-reviewer/advisor_monitor') as { superviseLifecycleStage: typeof import('../../../workflow/kage-reviewer/advisor_monitor').superviseLifecycleStage };
 const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typeof import('../budget').finalizeNodeResult };
@@ -12,13 +13,17 @@ const { finalizeNodeResult } = require('../budget') as { finalizeNodeResult: typ
 type AnyRec = Record<string, any>;
 
 function _pauseAtGate1(state: AnyRec, status: AnyRec, taskDir: string, rootTaskId: string, clearChoice = false): AnyRec {
-  if (taskDir) saveWorkflowStatus(taskDir, status);
   const projectPath = String(status.project_path || state.projectPath || '');
+  const compiledPlan = ensureCompiledGate1Plan(status, taskDir, projectPath, {
+    prompt: String(status.prompt || state.prompt || ''),
+    forceRegenerate: clearChoice
+  });
+  if (taskDir) saveWorkflowStatus(taskDir, status);
   const prompt = buildGate1Prompt(
     status,
     taskDir,
     rootTaskId,
-    undefined,
+    clearChoice && compiledPlan ? compiledPlan : undefined,
     {
       ...(state.client ? { client: String(state.client) } : {}),
       ...(projectPath ? { projectPath } : {})

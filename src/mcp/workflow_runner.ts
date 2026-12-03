@@ -129,7 +129,17 @@ function _checkPlanApproval(
     return null;
   }
 
-  const clientOpt = typeof status.client === 'string' && status.client ? { client: status.client } : undefined;
+  const effProjectPath = typeof status.project_path === 'string' && status.project_path ? status.project_path : '';
+  const { ensureCompiledGate1Plan } = require('./gate1_plan_compiler') as typeof import('./gate1_plan_compiler');
+  if (ensureCompiledGate1Plan(status as Record<string, unknown>, resolvedTaskDir, effProjectPath)) {
+    saveWorkflowStatus(resolvedTaskDir, status);
+  }
+  const clientOpt = (typeof status.client === 'string' && status.client) || effProjectPath
+    ? {
+      ...(typeof status.client === 'string' && status.client ? { client: status.client } : {}),
+      ...(effProjectPath ? { projectPath: effProjectPath } : {})
+    }
+    : undefined;
   const res = workflowGatesMod.buildGate1Prompt(status, resolvedTaskDir, rootTaskId, undefined, clientOpt);
   logToolCall('sannin', `task_dir=${resolvedTaskDir}`, res, 'sannin');
   return res;
