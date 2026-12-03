@@ -161,8 +161,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       ...parsedSannin,
       ...graphInit,
       status: 'error',
-      langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+      langgraph_checkpoint: checkpoint
     };
   }
   if (!graphInit.hitlPending && (graphInit.status === 'paused_budget_exceeded' || graphInit.budgetExceeded)) {
@@ -170,8 +169,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       ...parsedSannin,
       ...graphInit,
       status: 'paused_budget_exceeded',
-      langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+      langgraph_checkpoint: checkpoint
     };
   }
 
@@ -198,8 +196,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       ...(steeringDirective ? { steering_directive: steeringDirective } : {}),
       next_action: 'spawn_and_report',
       resume_node: 'node_execute',
-      langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+      langgraph_checkpoint: checkpoint
     };
   }
   if (graphInit.delegationPending) {
@@ -210,8 +207,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       status: 'execute',
       phase: graphInit.phase || 'execute',
       delegationPending: true,
-      langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+      langgraph_checkpoint: checkpoint
     };
   }
   if (graphInit.phase === 'remediate' || graphInit.gateVerdict === 'remediate') {
@@ -221,8 +217,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       ...(briefSummary ? { brief: briefSummary } : {}),
       status: 'remediate',
       phase: 'remediate',
-      langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+      langgraph_checkpoint: checkpoint
     };
   }
   if (graphInit.phase === 'done' || graphInit.workflow_complete === true) {
@@ -238,8 +233,7 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       akatsukiPassed: wfStatus?.blue_mode_before_kage_verified,
       akatsuki_gate: graphInit.akatsuki_gate ?? wfStatus?.akatsuki_gate ?? wfStatus?.akatsuki_final_gate,
       report: graphInit.report ?? resultObj?.report ?? wfStatus?.report ?? 'Workflow successfully executed and validated.',
-      langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined
+      langgraph_checkpoint: checkpoint
     };
   }
 
@@ -251,7 +245,6 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
       status: 'routed',
       phase: parsedSannin.phase || 'delegation',
       langgraph_checkpoint: checkpoint,
-      workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined,
       selected_agent: parsedSannin.selected_agent || graphInit.assigned_agent || (graphInit.status && (graphInit.status as AnyRec).assigned_agent),
     };
   }
@@ -263,7 +256,6 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
     ...graphInit,
     ...(briefSummary ? { brief: briefSummary } : {}),
     status: graphStatusStr || parsedSannin.status,
-    workflow_state: typeof graphInit.status === 'object' ? graphInit.status : undefined,
     selected_agent: parsedSannin.selected_agent || graphInit.assigned_agent || (graphInit.status && (graphInit.status as AnyRec).assigned_agent),
   };
 }

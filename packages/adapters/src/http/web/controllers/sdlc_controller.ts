@@ -98,7 +98,11 @@ function _isWorkflowGatedCandidate(task: sdlcManager.SdlcTaskRecord, evObj: Reco
 function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): PendingGatePayload | null {
   const dir = _resolveGateDir(task);
   if (!dir || !task) return null;
-  return buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
+  const gate = buildPendingGatePayload({ resolvedTaskDir: dir, taskId: task.id });
+  if (gate && gate.gate === 'gate_1' && !Array.isArray(gate.plan_sections) && typeof gate.plan === 'string') {
+    return { ...gate, plan_sections: gatePayload.buildPlanSections(gate.plan) };
+  }
+  return gate;
 }
 
 function _readStatusSafe(dir: string | null): Record<string, unknown> | null {

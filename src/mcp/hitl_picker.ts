@@ -231,7 +231,10 @@ function buildPickerBinding(
   const pickerUrl = (binding.transport === 'chat_choice')
     ? undefined
     : ((binding.transport !== 'native_tool' || binding.includeWebUrl) ? buildPickerUrl(options) : undefined);
-  const preview = buildGatePreviewMarkdown(prompt, { webPickerUrl: pickerUrl });
+  const preview = buildGatePreviewMarkdown(prompt, {
+    webPickerUrl: pickerUrl,
+    summaryOnly: binding.transport === 'native_tool'
+  });
   let instruction: string;
   if (binding.transport === 'chat_choice') {
     instruction = 'Print the options from picker.preview as a numbered list in this chat, then stop and wait. When the human answers with a number or label, resume with sannin({ task_dir, choice, refinement }). Never open a browser page for approval.';

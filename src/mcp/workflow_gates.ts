@@ -8,11 +8,12 @@ import { extractModifiedFiles, formatTaskSummary } from './workflow_completion_h
 import todoSync = require('./todo_walkthrough_sync');
 const { syncTodoAndWalkthrough } = todoSync;
 import { buildPickerBinding, type HitlGatePrompt, type PickerOption } from './hitl_picker';
-import { slicePreservingHeadMiddleTail, getConfigValue, swallow } from '@konoha/kernel';
-import { contextCompaction } from '@konoha/kernel';
+import { slicePreservingHeadMiddleTail, getConfigValue, swallow, contextCompaction } from '@konoha/kernel';
 const { resolveDynamicInputQuota, captureLangGraphCompactionState } = contextCompaction;
 import {
-  PLAN_ARTIFACT_NAME, resolveGate1Plan, buildPlanSections, taskSummaryLine as _taskSummaryLine,
+  PLAN_ARTIFACT_NAME, GATE1_COMPACT_PLAN_THRESHOLD,
+  resolveGate1Plan, buildPlanSections, buildGate1MessagePlanBody,
+  compactGate1EnvelopeParts, getGate1PickerOptions, taskSummaryLine as _taskSummaryLine,
   collectValidationEvidence, buildDeliveryRisks, type DeliveryTaskLike
 } from './gate_payload';
 
@@ -268,16 +269,19 @@ function _serializeHitlPromptEnvelope(
   meta: {
     stage: string; gateName: string; choices: string[]; status: GateStatus;
     resolvedTaskDir: string; taskId: string; message: string;
-    promptPayload: HitlGatePrompt; client?: string;
+    promptPayload: HitlGatePrompt; client?: string; compactInteractivePrompt?: boolean;
   }
 ): string {
-  const { stage, gateName, choices, status, resolvedTaskDir, taskId, message, promptPayload, client } = meta;
+  const { stage, gateName, choices, status, resolvedTaskDir, taskId, message, promptPayload, client, compactInteractivePrompt } = meta;
   const syncBundle = syncTodoAndWalkthrough(status, { taskDir: resolvedTaskDir });
   const picker = buildPickerBinding(promptPayload, {
-    client: _resolvePickerClient({ client }, status),
-    taskDir: resolvedTaskDir,
-    baseUrl: options_baseUrl()
+    client: _resolvePickerClient({ client }, status), taskDir: resolvedTaskDir, baseUrl: options_baseUrl()
   });
+  const planPath = typeof baseFields.plan_path === 'string' ? baseFields.plan_path : null;
+  const compacted = compactInteractivePrompt ? compactGate1EnvelopeParts(promptPayload, syncBundle, planPath) : null;
+  const interactivePrompt = compacted ? compacted.interactivePrompt : promptPayload;
+  const todosOut = compacted ? compacted.todos : syncBundle.todos;
+  const directiveOut = compacted ? compacted.directive : syncBundle.client_todo_directive;
   const brief = (status && typeof status.brief === 'object' && status.brief) ? status.brief : null;
   return JSON.stringify({
     ...baseFields,
@@ -287,9 +291,9 @@ function _serializeHitlPromptEnvelope(
       stage, gate_name: gateName, required: true, choices, resume_tool: 'sannin',
       resume_example: { task_dir: resolvedTaskDir, choice: '1. Compact and approve' }
     },
-    task_id: taskId, message, interactive_prompt: promptPayload, picker,
-    todos: syncBundle.todos, walkthrough_steps: syncBundle.walkthrough_steps,
-    client_todo_directive: syncBundle.client_todo_directive, task_dir: resolvedTaskDir
+    task_id: taskId, message, interactive_prompt: interactivePrompt, picker,
+    todos: todosOut, walkthrough_steps: syncBundle.walkthrough_steps,
+    client_todo_directive: directiveOut, task_dir: resolvedTaskDir
   });
 }
 
@@ -403,28 +407,32 @@ function buildGate1Prompt(
     planPath = writePlanArtifact(resolvedTaskDir, planText, rootTaskId) || (resolved.source === PLAN_ARTIFACT_NAME ? path.join(fs.realpathSync(resolvedTaskDir), PLAN_ARTIFACT_NAME) : null);
   }
   const planSections = buildPlanSections(planText);
+  const trimmedPlan = String(planText || '').trim();
+  const shouldCompact = Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
   const choices = [...GATE1_CHOICES, CUSTOM_CHOICE_LABEL];
   const promptPayload = buildPromptPayload({
     gate: 'gate_1', gateName: 'Gate 1 (Plan Approval)', title: 'Gate 1: Action Plan Approval Required',
     question: 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1). How would you like to proceed?',
     choices, plan: planText, plan_path: planPath, plan_sections: planSections, plan_source: resolved.source,
     tasks: Array.isArray(status.tasks) ? status.tasks : [],
-    options: [
-      { id: '1', label: GATE1_CHOICES[0], action: 'approve', description: 'Approve the action plan and advance directly to Phase 2 (Foundation & Tooling).' },
-      { id: '2', label: GATE1_CHOICES[1], action: 'regenerate', description: 'Reject the action plan and instruct Kage to regenerate the Phase 1 action plan.' },
-      { id: CUSTOM_CHOICE_LABEL, label: CUSTOM_CHOICE_LABEL, action: 'refine', accepts_text: true, description: 'Type any custom instruction (e.g. "use Postgres instead of SQLite"). It is applied as refinement guidance and the plan is regenerated.' }
-    ]
+    options: getGate1PickerOptions(GATE1_CHOICES, CUSTOM_CHOICE_LABEL)
   });
 
   const message = 'Action plan compiled. Execution paused awaiting human plan approval (Gate 1).\n' +
-    (planPath ? `\nFull plan written to ${planPath}\n\n${String(planText).trim()}\n` : '\n' + String(planText).trim() + '\n') +
+    buildGate1MessagePlanBody(trimmedPlan, planSections, planPath) +
     '\nReply with the option label (or its number):\n' + renderChoiceList(choices) +
-    '\n\nChoosing "' + CUSTOM_CHOICE_LABEL + '" lets you type any instruction, e.g.: ' + CUSTOM_CHOICE_LABEL + ': use Postgres instead of SQLite';
+    `\n\nChoosing "${CUSTOM_CHOICE_LABEL}" lets you type any instruction, e.g.: ${CUSTOM_CHOICE_LABEL}: use Postgres instead of SQLite`;
 
-  return _serializeHitlPromptEnvelope(
-    { status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1', plan: planText, plan_path: planPath, plan_sections: planSections, plan_source: resolved.source, tasks: status.tasks || [] },
-    { stage: 'gate1', gateName: 'Gate 1 (Plan Approval)', choices, status, resolvedTaskDir, taskId: rootTaskId, message, promptPayload, client: options.client }
-  );
+  const baseEnvelope: Record<string, unknown> = {
+    status: 'pending_plan_approval', phase: 'plan_approval', gate: 'gate_1',
+    plan: planText, plan_path: planPath, plan_source: resolved.source, tasks: status.tasks || [],
+    ...(shouldCompact ? {} : { plan_sections: planSections })
+  };
+
+  return _serializeHitlPromptEnvelope(baseEnvelope, {
+    stage: 'gate1', gateName: 'Gate 1 (Plan Approval)', choices, status, resolvedTaskDir,
+    taskId: rootTaskId, message, promptPayload, client: options.client, compactInteractivePrompt: shouldCompact
+  });
 }
 
 function buildGate2Prompt(

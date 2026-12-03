@@ -14,6 +14,7 @@ import { swallow } from '@konoha/kernel';
 export const CONTRACT_JSONL_NAME = 'contract.jsonl';
 export const PLAN_ARTIFACT_NAME = 'contract.jsonl';
 export const LEGACY_PLAN_ARTIFACT_NAME = 'plan.md';
+export const GATE1_COMPACT_PLAN_THRESHOLD = 1200;
 
 export const PLAN_MISSING_NOTICE = 'Plan text was not recorded for this task. Regenerate the plan (option 2) before approving.';
 
@@ -154,6 +155,104 @@ function _clipPreviewText(text: string, maxChars: number, artifactPath: string |
   if (normalized.length <= maxChars) return normalized;
   const suffix = artifactPath ? `\n... (truncated; full artifact at ${artifactPath})` : '\n... (truncated)';
   return normalized.slice(0, Math.max(80, maxChars - suffix.length)).trimEnd() + suffix;
+}
+
+function _isCompactGate1Preview(data: NormalizedGatePreview): boolean {
+  return !data.isGate2 && Boolean(data.planPath) && data.planText.length > GATE1_COMPACT_PLAN_THRESHOLD;
+}
+
+function _compactGate1Text(text: string, maxChars: number, artifactPath: string | null): string {
+  const normalized = String(text || '').trim();
+  if (normalized.length <= maxChars) return normalized;
+  const label = artifactPath ? path.basename(artifactPath) : PLAN_ARTIFACT_NAME;
+  const suffix = `\n... (full text in ${label}; ${normalized.length} chars)`;
+  return normalized.slice(0, Math.max(80, maxChars - suffix.length)).trimEnd() + suffix;
+}
+
+export function buildPlanOutlineSummary(
+  sections: PlanSection[],
+  planText: string,
+  planPath: string | null
+): string {
+  const artifactLabel = planPath ? path.basename(planPath) : PLAN_ARTIFACT_NAME;
+  if (Array.isArray(sections) && sections.length > 0) {
+    const listed = sections.slice(0, 12).map((s) => `- ${s.title || 'Plan'}`);
+    if (sections.length > 12) listed.push(`- ... (+${sections.length - 12} more sections in ${artifactLabel})`);
+    const firstSnippet = String(sections[0]?.content || '').trim().slice(0, 180);
+    return listed.join('\n') + (firstSnippet ? `\n\n${firstSnippet}...` : '');
+  }
+  return _compactGate1Text(planText, 240, planPath);
+}
+
+export function buildGate1MessagePlanBody(
+  planText: string,
+  planSections: PlanSection[],
+  planPath: string | null
+): string {
+  const trimmedPlan = String(planText || '').trim();
+  const compact = Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
+  if (compact) {
+    return `\nFull plan written to ${planPath}\n\n${buildPlanOutlineSummary(planSections, trimmedPlan, planPath)}\n`;
+  }
+  return planPath ? `\nFull plan written to ${planPath}\n\n${trimmedPlan}\n` : `\n${trimmedPlan}\n`;
+}
+
+export function compactInteractivePromptPayload<T extends object>(
+  promptPayload: T,
+  planPath: string | null
+): T {
+  const { plan_sections: _dropSections, tasks: _dropTasks, plan, ...rest } = promptPayload as T & {
+    plan_sections?: unknown;
+    tasks?: unknown;
+    plan?: unknown;
+  };
+  const rawPlan = typeof plan === 'string' ? plan.trim() : '';
+  const artifactLabel = planPath ? path.basename(planPath) : PLAN_ARTIFACT_NAME;
+  const compactPlan = rawPlan.length > 220
+    ? `${rawPlan.slice(0, 200).trimEnd()}... (full plan in ${artifactLabel})`
+    : rawPlan;
+  return { ...rest, ...(compactPlan ? { plan: compactPlan } : {}) } as T;
+}
+
+export function compactTodosForEnvelope(todos: unknown): unknown {
+  if (!Array.isArray(todos)) return todos;
+  return todos.map((item) => {
+    if (!item || typeof item !== 'object') return item;
+    const t = item as Record<string, unknown>;
+    return {
+      id: t.id,
+      content: t.content || t.task || '',
+      agent: t.agent || 'agent',
+      status: t.status || 'pending',
+      priority: t.priority || 'medium'
+    };
+  });
+}
+
+export function compactTodoDirectiveForEnvelope(directive: unknown): unknown {
+  if (!directive || typeof directive !== 'object') return directive;
+  const { native_payload: _dropNative, markdown_checklist: _dropMd, ...rest } = directive as Record<string, unknown>;
+  return rest;
+}
+
+export function getGate1PickerOptions(choices: string[], customLabel: string): Array<HitlPickerOptionLike & { id: string; action: string }> {
+  return [
+    { id: '1', label: choices[0], action: 'approve', description: 'Approve the action plan and advance directly to Phase 2 (Foundation & Tooling).' },
+    { id: '2', label: choices[1], action: 'regenerate', description: 'Reject the action plan and instruct Kage to regenerate the Phase 1 action plan.' },
+    { id: customLabel, label: customLabel, action: 'refine', accepts_text: true, description: 'Type any custom instruction (e.g. "use Postgres instead of SQLite"). It is applied as refinement guidance and the plan is regenerated.' }
+  ];
+}
+
+export function compactGate1EnvelopeParts<T extends object>(
+  promptPayload: T,
+  syncBundle: { todos: unknown; client_todo_directive: unknown },
+  planPath: string | null
+): { interactivePrompt: T; todos: unknown; directive: unknown } {
+  return {
+    interactivePrompt: compactInteractivePromptPayload(promptPayload, planPath),
+    todos: compactTodosForEnvelope(syncBundle.todos),
+    directive: compactTodoDirectiveForEnvelope(syncBundle.client_todo_directive)
+  };
 }
 
 function _formatEvidenceChecks(ev: ValidationEvidence): string {
@@ -325,26 +424,53 @@ export function buildDeliveryRisks({ tasks = [], review = null, confidence }: De
   return risks.length > 0 ? risks : ['No risks recorded in workflow state.'];
 }
 
-function _buildGate1MarkdownLines(data: NormalizedGatePreview): string[] {
+function _buildGate1MarkdownLines(
+  data: NormalizedGatePreview,
+  options: { summaryOnly?: boolean } = {}
+): string[] {
   const lines: string[] = [
     `### ${data.heading}`,
     '',
     `- **Source:** \`${data.planSource}\``,
     `- **Plan Artifact:** ${data.planPath ? `\`${data.planPath}\`` : '`plan_path: null (not persisted)`'}`
   ];
-  if (data.sections.length > 0) {
-    for (const sec of data.sections) {
-      lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 32000, data.planPath) : '_No details recorded in this section._');
+  const compact = _isCompactGate1Preview(data);
+  if (compact && options.summaryOnly) {
+    lines.push('', `#### Plan Summary (${data.sections.length || 1} section(s), ${data.planText.length} chars)`);
+    lines.push(buildPlanOutlineSummary(data.sections, data.planText, data.planPath));
+    if (data.tasks.length > 0) {
+      lines.push('', `- **Planned Subtasks:** ${data.tasks.length} task(s) (see \`tasks\`)`);
+    }
+    return lines;
+  } else if (data.sections.length > 0) {
+    let remainingBudget = compact ? 1100 : Infinity;
+    for (let i = 0; i < data.sections.length; i++) {
+      const sec = data.sections[i];
+      if (!compact) {
+        lines.push('', `#### ${sec.title || 'Plan'}`, sec.content ? _clipPreviewText(sec.content, 32000, data.planPath) : '_No details recorded in this section._');
+      } else if (i < 4 && remainingBudget > 100) {
+        const cap = Math.min(240, remainingBudget);
+        const rendered = sec.content ? _compactGate1Text(sec.content, cap, data.planPath) : '_No details recorded in this section._';
+        remainingBudget -= rendered.length;
+        lines.push('', `#### ${sec.title || 'Plan'}`, rendered);
+      } else {
+        lines.push('', `#### ${sec.title || 'Plan'}`, `_Full section (${(sec.content || '').length} chars) in ${path.basename(data.planPath || PLAN_ARTIFACT_NAME)}._`);
+      }
     }
   } else {
-    lines.push('', '#### Action Plan', _clipPreviewText(data.planText || PLAN_MISSING_NOTICE, 32000, data.planPath));
+    const rendered = compact
+      ? _compactGate1Text(data.planText || PLAN_MISSING_NOTICE, 280, data.planPath)
+      : _clipPreviewText(data.planText || PLAN_MISSING_NOTICE, 32000, data.planPath);
+    lines.push('', '#### Action Plan', rendered);
   }
+  const taskCap = compact ? 4 : 32;
   if (data.tasks.length > 0) {
     lines.push('', `#### Parsed Execution Subtasks (${data.tasks.length})`);
-    for (const item of data.tasks.slice(0, 32)) {
-      lines.push(`- \`@${item.agent}\` \`${item.id}\` — ${item.task} \`[${item.status}]\``);
+    for (const item of data.tasks.slice(0, taskCap)) {
+      const taskText = compact && item.task.length > 80 ? `${item.task.slice(0, 77)}...` : item.task;
+      lines.push(`- \`@${item.agent}\` \`${item.id}\` — ${taskText} \`[${item.status}]\``);
     }
-    if (data.tasks.length > 32) lines.push(`- ... (+${data.tasks.length - 32} more)`);
+    if (data.tasks.length > taskCap) lines.push(`- ... (+${data.tasks.length - taskCap} more)`);
   }
   return lines;
 }
@@ -400,10 +526,12 @@ function _buildGate2MarkdownLines(data: NormalizedGatePreview): string[] {
  */
 export function buildGatePreviewMarkdown(
   prompt: HitlGatePromptLike,
-  options: { webPickerUrl?: string } = {}
+  options: { webPickerUrl?: string; summaryOnly?: boolean } = {}
 ): string {
   const data = _normalizeGatePreview(prompt);
-  const lines = data.isGate2 ? _buildGate2MarkdownLines(data) : _buildGate1MarkdownLines(data);
+  const lines = data.isGate2
+    ? _buildGate2MarkdownLines(data)
+    : _buildGate1MarkdownLines(data, { summaryOnly: options.summaryOnly });
   if (options.webPickerUrl) {
     lines.push('', `- **Web picker:** ${options.webPickerUrl}`);
   }
@@ -425,14 +553,21 @@ export function buildAskQuestionPreview(
 }
 
 function _renderGate1PreviewHtml(data: NormalizedGatePreview, esc: (value: unknown) => string): string {
+  const compact = _isCompactGate1Preview(data);
   const pathHtml = data.planPath
     ? `<code class="pill">${esc(data.planPath)}</code>`
     : '<span class="pill warn">plan_path: null</span>';
   const sectionsHtml = data.sections.length > 0
-    ? data.sections.map((sec) => `<div class="preview-sec"><h3>${esc(sec.title || 'Plan')}</h3><pre class="pre-plan">${esc(sec.content || 'No details recorded in this section.')}</pre></div>`).join('\n')
-    : `<div class="preview-sec"><h3>Action Plan</h3><pre class="pre-plan">${esc(data.planText || PLAN_MISSING_NOTICE)}</pre></div>`;
+    ? data.sections.slice(0, compact ? 8 : data.sections.length).map((sec, idx) => {
+      const body = compact && idx >= 4
+        ? `Full section (${(sec.content || '').length} chars) in ${path.basename(data.planPath || PLAN_ARTIFACT_NAME)}.`
+        : (compact ? _compactGate1Text(sec.content || '', 220, data.planPath) : (sec.content || 'No details recorded in this section.'));
+      return `<div class="preview-sec"><h3>${esc(sec.title || 'Plan')}</h3><pre class="pre-plan">${esc(body || 'No details recorded in this section.')}</pre></div>`;
+    }).join('\n')
+    : `<div class="preview-sec"><h3>Action Plan</h3><pre class="pre-plan">${esc(compact ? _compactGate1Text(data.planText || PLAN_MISSING_NOTICE, 280, data.planPath) : (data.planText || PLAN_MISSING_NOTICE))}</pre></div>`;
+  const displayedTasks = compact ? data.tasks.slice(0, 4) : data.tasks;
   const tasksHtml = data.tasks.length > 0
-    ? `<div class="preview-sec"><h3>Parsed Execution Subtasks (${data.tasks.length})</h3><ul class="preview-list">${data.tasks.map((t) => `<li><span class="pill">@${esc(t.agent)}</span> <code>${esc(t.id)}</code> ${esc(t.task)} <span class="pill">${esc(t.status)}</span></li>`).join('\n')}</ul></div>`
+    ? `<div class="preview-sec"><h3>Parsed Execution Subtasks (${data.tasks.length})</h3><ul class="preview-list">${displayedTasks.map((t) => `<li><span class="pill">@${esc(t.agent)}</span> <code>${esc(t.id)}</code> ${esc(t.task)} <span class="pill">${esc(t.status)}</span></li>`).join('\n')}</ul></div>`
     : '';
   return `<section class="preview" aria-label="Plan Review">
 <div class="preview-head"><h2>${esc(data.heading)}</h2><div class="meta"><span class="pill">source: ${esc(data.planSource)}</span> ${pathHtml}</div></div>
