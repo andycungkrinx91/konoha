@@ -309,17 +309,18 @@ test('Backup and restore flows preserve .vault_salt and .vault_key with POSIX 06
     dbMod.setupSchema(conn);
     conn.close();
 
-    // Initialize both .vault_salt and .vault_key on source install
-    const expectedSecret = 'sk-backup-restore-roundtrip-secret';
-    kernel.dbBridges.upsertBridge(
-      { name: 'backup-bridge', port: 11442, provider: 'openai', enabled: true, apiKey: expectedSecret },
-      srcDb
-    );
+    // Initialize both .vault_key and .vault_salt on source install before writing enc:v2 secrets
     delete process.env.KONOHA_MASTER_KEY;
     kernel.resetVaultKeyCache();
     kernel.getVaultKey();
     process.env.KONOHA_MASTER_KEY = TEST_MASTER_KEY;
     kernel.resetVaultKeyCache();
+
+    const expectedSecret = 'sk-backup-restore-roundtrip-secret';
+    kernel.dbBridges.upsertBridge(
+      { name: 'backup-bridge', port: 11442, provider: 'openai', enabled: true, apiKey: expectedSecret },
+      srcDb
+    );
     assert.equal(fs.existsSync(srcSalt), true);
     assert.equal(fs.existsSync(srcKey), true);
     const origSaltHex = fs.readFileSync(srcSalt, 'utf8');
@@ -440,5 +441,105 @@ test('Backup and restore flows preserve .vault_salt and .vault_key with POSIX 06
     else process.env.KONOHA_MASTER_KEY = prevMaster;
     kernel.resetVaultKeyCache();
     fs.rmSync(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test('File-key mode (.vault_key) fails closed when missing while enc:v2 secrets exist and restores cleanly', () => {
+  const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_vault_key_loss_'));
+  const dbMod = require(path.join(REPO_ROOT, 'dist', 'src', 'db.js'));
+  const kernel = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));
+  const prevDbPath = dbMod.DB_PATH;
+  const prevMaster = process.env.KONOHA_MASTER_KEY;
+
+  try {
+    delete process.env.KONOHA_MASTER_KEY;
+    const dbDir = path.join(tmpRoot, 'file-key-install');
+    fs.mkdirSync(dbDir, { recursive: true });
+    const dbPath = path.join(dbDir, 'konoha.db');
+    const keyPath = path.join(dbDir, '.vault_key');
+
+    dbMod.DB_PATH = dbPath;
+    kernel.resetVaultKeyCache();
+    const initConn = dbMod.getConnection(dbPath, false);
+    dbMod.setupSchema(initConn);
+    initConn.close();
+
+    // Fresh install without enc:v2 secrets still creates mode-0600 .vault_key cleanly
+    const secretVal = 'sk-file-key-mode-secret-2026';
+    kernel.dbBridges.upsertBridge(
+      { name: 'file-key-bridge', port: 11443, provider: 'openai', enabled: true, apiKey: secretVal },
+      dbPath
+    );
+    assert.equal(fs.existsSync(keyPath), true, 'Fresh install must create .vault_key');
+    if (process.platform !== 'win32') {
+      assert.equal(fs.statSync(keyPath).mode & 0o777, 0o600, '.vault_key must have POSIX mode 0600');
+    }
+    const readConn = dbMod.getConnection(dbPath, false);
+    const row = readConn.prepare('SELECT api_key FROM bridges WHERE name = ?').get('file-key-bridge') as { api_key: string };
+    readConn.close();
+    assert.ok(row.api_key.startsWith('enc:v2:'));
+
+    const backupFile = path.join(tmpRoot, 'backups', 'file_key_snap.db');
+    dbMod.backupDatabase(backupFile, dbPath, true);
+
+    // Delete .vault_key and clear cache -> must fail closed naming .vault_key and NOT recreate it
+    fs.rmSync(keyPath, { force: true });
+    kernel.resetVaultKeyCache();
+
+    for (const fn of [
+      () => kernel.getVaultKey(),
+      () => kernel.encryptSecret('another-secret'),
+      () => kernel.decryptSecret(row.api_key)
+    ]) {
+      assert.throws(fn, (err: unknown) => {
+        assert.ok(err instanceof Error);
+        assert.match(err.message, /Crypto vault key unavailable or corrupted/i);
+        assert.ok(err.message.includes(keyPath), `Expected error to name ${keyPath}, got: ${err.message}`);
+        assert.match(err.message, /konoha db restore/i);
+        return true;
+      });
+      assert.equal(fs.existsSync(keyPath), false, 'Must NOT silently create .vault_key when DB has enc:v2 secrets');
+    }
+
+    // Sibling config.json containing enc:v2 also blocks .vault_key auto-creation in file-key mode
+    const cfgDir = path.join(tmpRoot, 'file-key-cfg');
+    fs.mkdirSync(cfgDir, { recursive: true });
+    const cfgKeyPath = path.join(cfgDir, '.vault_key');
+    fs.writeFileSync(path.join(cfgDir, 'config.json'), JSON.stringify({ bot_token: row.api_key }), 'utf8');
+    dbMod.DB_PATH = path.join(cfgDir, 'konoha.db');
+    kernel.resetVaultKeyCache();
+    assert.throws(
+      () => kernel.getVaultKey(),
+      (err: unknown) => err instanceof Error && err.message.includes(cfgKeyPath) && /restore/i.test(err.message)
+    );
+    assert.equal(fs.existsSync(cfgKeyPath), false, 'Must NOT auto-create .vault_key when sibling config.json has enc:v2 secrets');
+
+    // Fresh dir where .vault_key was auto-created also fails cleanly on orphaned enc:v2 payload
+    const autoDir = path.join(tmpRoot, 'file-key-auto-created');
+    fs.mkdirSync(autoDir, { recursive: true });
+    const autoKeyPath = path.join(autoDir, '.vault_key');
+    dbMod.DB_PATH = path.join(autoDir, 'konoha.db');
+    kernel.resetVaultKeyCache();
+    assert.equal(kernel.getVaultKey().length, 32);
+    assert.equal(fs.existsSync(autoKeyPath), true);
+    assert.throws(
+      () => kernel.decryptSecret(row.api_key),
+      (err: unknown) => err instanceof Error && err.message.includes(autoKeyPath) && /restore/i.test(err.message)
+    );
+
+    // Restoring backup recovers .vault_key and decrypts cleanly
+    dbMod.DB_PATH = dbPath;
+    kernel.resetVaultKeyCache();
+    const restored = kernel.dbRecovery.restoreDatabase({ dbPath, backupPath: backupFile, force: true });
+    assert.equal(restored.restored, true);
+    assert.equal(fs.existsSync(keyPath), true);
+    assert.equal(kernel.decryptSecret(row.api_key), secretVal);
+  } finally {
+    dbMod.DB_PATH = prevDbPath;
+    if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
+    else process.env.KONOHA_MASTER_KEY = prevMaster;
+    kernel.resetVaultKeyCache();
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });

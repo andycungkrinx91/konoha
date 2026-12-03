@@ -195,7 +195,8 @@ export {
   maskSecret,
   getVaultKey,
   resetVaultKeyCache,
-  markSaltRestored
+  markSaltRestored,
+  markKeyRestored
 } from './crypto_vault.js';
 
 export {
@@ -335,6 +336,7 @@ export interface KernelCryptoVaultFacade {
   getVaultKey(): Buffer;
   resetVaultKeyCache(): void;
   markSaltRestored?(saltFilePath?: string): void;
+  markKeyRestored?(keyFilePath?: string): void;
 }
 
 export type KernelCircuitStateValue = 'CLOSED' | 'OPEN' | 'HALF_OPEN';

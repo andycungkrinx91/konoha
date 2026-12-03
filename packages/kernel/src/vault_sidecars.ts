@@ -8,6 +8,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { swallow } from './swallowed_error.js';
 
 export const VAULT_SIDECAR_FILES = ['.vault_salt', '.vault_key'] as const;
 export type VaultSidecarName = (typeof VAULT_SIDECAR_FILES)[number];
@@ -84,8 +85,8 @@ function writeFileAtomically0600(destPath: string, content: string): void {
     if (fs.existsSync(tempPath)) {
       try {
         fs.rmSync(tempPath, { force: true });
-      } catch {
-        // Best-effort temp cleanup before surfacing original error.
+      } catch (cleanupErr) {
+        swallow(cleanupErr, 'vault_sidecars#cleanupTemp');
       }
     }
     throw err;
@@ -200,14 +201,18 @@ export function restoreVaultSidecars(
     try {
       const vault = require('./crypto_vault.js') as {
         markSaltRestored?: (saltPath?: string) => void;
+        markKeyRestored?: (keyPath?: string) => void;
         resetVaultKeyCache?: () => void;
       };
       if (result.restored.includes('.vault_salt')) {
         vault.markSaltRestored?.(path.join(targetDir, '.vault_salt'));
       }
+      if (result.restored.includes('.vault_key')) {
+        vault.markKeyRestored?.(path.join(targetDir, '.vault_key'));
+      }
       vault.resetVaultKeyCache?.();
-    } catch {
-      // Vault module may not be initialized in isolated CLI callers.
+    } catch (err) {
+      swallow(err, 'vault_sidecars#resetVaultCache');
     }
   }
 

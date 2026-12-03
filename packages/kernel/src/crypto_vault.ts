@@ -24,7 +24,7 @@ let cachedKey: Buffer | null = null;
 let cachedKeyScope: string | null = null;
 let cachedLegacyMasterKey: Buffer | null = null;
 let cachedLegacyMasterInput: string | null = null;
-const autoCreatedSaltPaths = new Set<string>();
+const autoCreatedSecretPaths = new Set<string>();
 const MEMORY_VAULT_KEY_DIR = path.join(os.tmpdir(), `konoha-vault-mem-${process.pid}`);
 
 const KNOWN_SECRET_TABLES = ['bridges', 'webhooks', 'telegram_config'];
@@ -211,34 +211,45 @@ function _configFileContainsEncryptedV2(configPath: string): boolean {
   }
 }
 
-function _findExistingEncryptedV2Source(saltFilePath: string): string | null {
-  const siblingConfig = path.join(path.dirname(saltFilePath), 'config.json');
+function _findExistingEncryptedV2Source(secretFilePath: string): string | null {
+  const siblingConfig = path.join(path.dirname(secretFilePath), 'config.json');
   if (_configFileContainsEncryptedV2(siblingConfig)) {
     return `config file ${siblingConfig}`;
   }
   return _findEncryptedV2InSqliteDb(_resolveRawDbPath());
 }
 
-function _formatMissingSaltError(saltFilePath: string, existingSource?: string | null): string {
+function _formatMissingSecretError(
+  secretFilePath: string,
+  label: 'key' | 'salt',
+  existingSource?: string | null
+): string {
+  const noun = label === 'salt' ? 'salt' : 'key';
   const sourceClause = existingSource ? ` while encrypted (enc:v2:) secrets already exist in ${existingSource}` : '';
   return (
-    `Crypto vault key unavailable or corrupted: missing vault salt file at ${saltFilePath}${sourceClause}. ` +
-    `Cannot derive the vault key or decrypt existing enc:v2 secrets without the original salt. ` +
-    `Restore ${saltFilePath} from backup (for example via \`konoha db restore <backup>\`) instead of generating a new salt.`
+    `Crypto vault key unavailable or corrupted: missing vault ${noun} file at ${secretFilePath}${sourceClause}. ` +
+    `Cannot derive the vault key or decrypt existing enc:v2 secrets without the original ${noun}. ` +
+    `Restore ${secretFilePath} from backup (for example via \`konoha db restore <backup>\`) instead of generating a new ${noun}.`
   );
 }
 
-function _formatAutoCreatedSaltMismatchError(saltFilePath: string): string {
+function _formatAutoCreatedSecretMismatchError(secretFilePath: string, label: 'key' | 'salt'): string {
+  const noun = label === 'salt' ? 'salt' : 'key';
   return (
-    `Crypto vault key unavailable or corrupted: vault salt file at ${saltFilePath} was newly auto-created ` +
+    `Crypto vault key unavailable or corrupted: vault ${noun} file at ${secretFilePath} was newly auto-created ` +
     `and does not match existing encrypted (enc:v2:) data (or the ciphertext is corrupted). ` +
-    `Restore the original ${saltFilePath} from backup (for example via \`konoha db restore <backup>\`).`
+    `Restore the original ${secretFilePath} from backup (for example via \`konoha db restore <backup>\`).`
   );
 }
 
 function markSaltRestored(saltFilePath?: string): void {
   const target = path.resolve(saltFilePath || getSaltFilePath());
-  autoCreatedSaltPaths.delete(target);
+  autoCreatedSecretPaths.delete(target);
+}
+
+function markKeyRestored(keyFilePath?: string): void {
+  const target = path.resolve(keyFilePath || getKeyFilePath());
+  autoCreatedSecretPaths.delete(target);
 }
 
 function _getOrCreateHexSecretFile(filePath: string, byteLength: number, label: 'key' | 'salt'): Buffer {
@@ -246,11 +257,9 @@ function _getOrCreateHexSecretFile(filePath: string, byteLength: number, label: 
     return _readValidatedHexSecretFile(filePath, byteLength, label);
   }
 
-  if (label === 'salt') {
-    const existingSource = _findExistingEncryptedV2Source(filePath);
-    if (existingSource) {
-      throw new Error(_formatMissingSaltError(filePath, existingSource));
-    }
+  const existingSource = _findExistingEncryptedV2Source(filePath);
+  if (existingSource) {
+    throw new Error(_formatMissingSecretError(filePath, label, existingSource));
   }
 
   try {
@@ -265,9 +274,7 @@ function _getOrCreateHexSecretFile(filePath: string, byteLength: number, label: 
       if (process.platform !== 'win32') {
         fs.chmodSync(filePath, 0o600);
       }
-      if (label === 'salt') {
-        autoCreatedSaltPaths.add(path.resolve(filePath));
-      }
+      autoCreatedSecretPaths.add(path.resolve(filePath));
       return secret;
     } catch (writeErr) {
       if ((writeErr as NodeJS.ErrnoException)?.code === 'EEXIST') {
@@ -371,11 +378,12 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
   }
 
   const masterKey = process.env.KONOHA_MASTER_KEY || '';
-  const saltPath = getSaltFilePath();
-  const missingMasterSaltForV2 = Boolean(masterKey) && envelope.isV2 && !fs.existsSync(saltPath);
+  const activeSecretLabel: 'key' | 'salt' = masterKey ? 'salt' : 'key';
+  const activeSecretPath = masterKey ? getSaltFilePath() : getKeyFilePath();
+  const missingSecretForV2 = envelope.isV2 && !fs.existsSync(activeSecretPath);
 
   let primaryError: unknown;
-  if (!missingMasterSaltForV2) {
+  if (!missingSecretForV2) {
     try {
       const primaryKey = getVaultKey();
       return { plaintext: _decryptEnvelopeWithKey(envelope, primaryKey), usedLegacySalt: false };
@@ -383,7 +391,7 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
       primaryError = err;
     }
   } else {
-    primaryError = new Error(_formatMissingSaltError(saltPath));
+    primaryError = new Error(_formatMissingSecretError(activeSecretPath, activeSecretLabel));
   }
 
   const legacyKey = _getLegacyMasterVaultKey();
@@ -395,12 +403,12 @@ function _decryptDetailed(str: string): DecryptDetailedResult {
     }
   }
 
-  if (envelope.isV2 && masterKey) {
-    if (!fs.existsSync(saltPath)) {
-      throw new Error(_formatMissingSaltError(saltPath));
+  if (envelope.isV2) {
+    if (!fs.existsSync(activeSecretPath)) {
+      throw new Error(_formatMissingSecretError(activeSecretPath, activeSecretLabel));
     }
-    if (autoCreatedSaltPaths.has(path.resolve(saltPath))) {
-      throw new Error(_formatAutoCreatedSaltMismatchError(saltPath));
+    if (autoCreatedSecretPaths.has(path.resolve(activeSecretPath))) {
+      throw new Error(_formatAutoCreatedSecretMismatchError(activeSecretPath, activeSecretLabel));
     }
   }
 
@@ -467,5 +475,6 @@ export {
   maskSecret,
   getVaultKey,
   resetVaultKeyCache,
-  markSaltRestored
+  markSaltRestored,
+  markKeyRestored
 };
