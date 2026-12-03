@@ -10,12 +10,15 @@
     VFX_THEME_OPTIONS,
     derivePanelsFromSpec,
     generateStoryboard,
-    type StoryboardPanelItem
+    type StoryboardPanelItem,
+    type YamanakaPresetConfig
   } from './yamanakaClient.ts';
 
   let {
+    selectedPreset = null as YamanakaPresetConfig['id'] | null,
     onSendToAnime = null as ((spec: EpisodeSpec & Record<string, unknown>, panels: StoryboardPanelItem[]) => void) | null
   }: {
+    selectedPreset?: YamanakaPresetConfig['id'] | null;
     onSendToAnime?: ((spec: EpisodeSpec & Record<string, unknown>, panels: StoryboardPanelItem[]) => void) | null;
   } = $props();
 
@@ -66,6 +69,7 @@
     try {
       const res = await generateStoryboard({
         prompt: prompt.trim(),
+        ...(selectedPreset ? { preset: selectedPreset } : {}),
         title: title.trim() || undefined,
         biome,
         sceneType,

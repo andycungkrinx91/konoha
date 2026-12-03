@@ -20,15 +20,18 @@
     generateStoryboard,
     listAnimeRenderJobs,
     startAnimeRenderJob,
-    type AnimeRenderJobSummary
+    type AnimeRenderJobSummary,
+    type YamanakaPresetConfig
   } from './yamanakaClient.ts';
 
   let {
     computeMode = 'auto' as ClientRenderMode,
+    selectedPreset = null as YamanakaPresetConfig['id'] | null,
     importedSpec = null as (EpisodeSpec & Record<string, unknown>) | null,
     onClearImportedSpec = null as (() => void) | null
   }: {
     computeMode?: ClientRenderMode;
+    selectedPreset?: YamanakaPresetConfig['id'] | null;
     importedSpec?: (EpisodeSpec & Record<string, unknown>) | null;
     onClearImportedSpec?: (() => void) | null;
   } = $props();
@@ -158,6 +161,7 @@
       const candidateSpec = importedSpec || (activeSpec?.version === '4.0' ? activeSpec : undefined);
       const res = await startAnimeRenderJob({
         prompt: prompt.trim() || undefined,
+        ...(selectedPreset ? { preset: selectedPreset } : {}),
         ...(candidateSpec ? { storySpec: candidateSpec } : {}),
         computeMode,
         width: selectedResolution.width,

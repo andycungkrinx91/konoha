@@ -8,10 +8,15 @@ import type {
   AnimeRenderJobSummary,
   StoryboardGeneratePayload,
   StoryboardGenerateResponse,
-  YamanakaCapabilitiesResponse
+  YamanakaCapabilitiesResponse,
+  YamanakaPresetsResponse
 } from './yamanakaTypes.ts';
 
 export * from './yamanakaTypes.ts';
+
+export async function fetchYamanakaPresets(): Promise<YamanakaPresetsResponse> {
+  return apiRequest('/api/v1/yamanaka/presets');
+}
 
 export async function fetchYamanakaCapabilities(): Promise<YamanakaCapabilitiesResponse> {
   return apiRequest('/api/v1/yamanaka/capabilities');

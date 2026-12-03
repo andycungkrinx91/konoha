@@ -5,6 +5,31 @@
 import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
 import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
 
+export type SimpleQualityMode = 'auto' | 'high';
+
+export interface YamanakaPresetConfig {
+  id: 'product_shot' | 'character' | 'room' | 'logo_3d' | 'cinematic';
+  label: string;
+  description: string;
+  defaultMode: '2d' | '3d';
+  quality_preset: 'low' | 'normal' | 'high' | 'ultra';
+  target_polycount: number;
+  texture_resolution: number;
+  compute: 'auto' | 'cpu' | 'gpu';
+  archetype: string;
+  profile: string;
+  enable_pbr: boolean;
+  width: number;
+  height: number;
+  fps: number;
+  durationSec: number;
+}
+
+export interface YamanakaPresetsResponse {
+  success: boolean;
+  presets: YamanakaPresetConfig[];
+}
+
 export interface YamanakaHardwareSummary {
   hasGpu: boolean;
   hasIgpu: boolean;
@@ -57,6 +82,8 @@ export interface StoryboardPanelItem {
 
 export interface StoryboardGeneratePayload {
   prompt: string;
+  preset?: YamanakaPresetConfig['id'];
+  mode?: YamanakaPresetConfig['defaultMode'];
   title?: string;
   durationSeconds?: number;
   fps?: number;
@@ -71,6 +98,8 @@ export interface StoryboardGeneratePayload {
 
 export interface StoryboardGenerateResponse {
   success: boolean;
+  preset?: YamanakaPresetConfig['id'] | null;
+  mode?: YamanakaPresetConfig['defaultMode'];
   spec: EpisodeSpec & Record<string, unknown>;
   validation?: { ok: boolean; errors?: string[] };
   panels: StoryboardPanelItem[];
@@ -183,6 +212,183 @@ export const SAMPLE_STORY_BRIEFS = [
     prompt: 'A lone lookout stands on a rain-soaked city rooftop under neon reflections as distant storm clouds gather above the skyline.'
   }
 ] as const;
+
+export function normalizeSimpleQuality(rawQuality: unknown): SimpleQualityMode {
+  return rawQuality === 'high' || rawQuality === 'auto' ? rawQuality : 'auto';
+}
+
+export const YAMANAKA_PRESET_FALLBACKS: readonly YamanakaPresetConfig[] = [
+  {
+    id: 'product_shot',
+    label: 'Product Shot',
+    description: 'Clean studio close-up for everyday items and showcase visuals.',
+    defaultMode: '3d',
+    quality_preset: 'high',
+    target_polycount: 35000,
+    texture_resolution: 2048,
+    compute: 'auto',
+    archetype: 'game-prop',
+    profile: 'production_pbr',
+    enable_pbr: true,
+    width: 1280,
+    height: 720,
+    fps: 24,
+    durationSec: 4
+  },
+  {
+    id: 'character',
+    label: 'Character',
+    description: 'Expressive hero portrait or protagonist scene with clear silhouettes.',
+    defaultMode: '3d',
+    quality_preset: 'high',
+    target_polycount: 35000,
+    texture_resolution: 2048,
+    compute: 'auto',
+    archetype: 'game-character',
+    profile: 'premium_stylized',
+    enable_pbr: true,
+    width: 1080,
+    height: 1080,
+    fps: 24,
+    durationSec: 4
+  },
+  {
+    id: 'room',
+    label: 'Room',
+    description: 'Cozy indoor space with balanced furniture proportions and warm lighting.',
+    defaultMode: '3d',
+    quality_preset: 'normal',
+    target_polycount: 24000,
+    texture_resolution: 2048,
+    compute: 'auto',
+    archetype: 'game-environment',
+    profile: 'realistic',
+    enable_pbr: true,
+    width: 1280,
+    height: 720,
+    fps: 24,
+    durationSec: 5
+  },
+  {
+    id: 'logo_3d',
+    label: '3D Logo',
+    description: 'Bold emblem or title reveal designed for clean brand presentation.',
+    defaultMode: '3d',
+    quality_preset: 'high',
+    target_polycount: 25000,
+    texture_resolution: 2048,
+    compute: 'auto',
+    archetype: 'game-prop',
+    profile: 'production_pbr',
+    enable_pbr: true,
+    width: 1280,
+    height: 720,
+    fps: 24,
+    durationSec: 4
+  },
+  {
+    id: 'cinematic',
+    label: 'Cinematic',
+    description: 'Widescreen animated clip with smooth motion and atmospheric mood.',
+    defaultMode: '2d',
+    quality_preset: 'ultra',
+    target_polycount: 85000,
+    texture_resolution: 4096,
+    compute: 'auto',
+    archetype: 'game-environment',
+    profile: 'realistic',
+    enable_pbr: true,
+    width: 1920,
+    height: 1080,
+    fps: 30,
+    durationSec: 6
+  }
+];
+
+export interface SimplePresetCopy {
+  summary: string;
+  tag: string;
+  starterPrompt: string;
+  biome: string;
+  sceneType: string;
+  lightingPreset: string;
+  vfxTheme: string;
+}
+
+export const SIMPLE_PRESET_COPY: Readonly<Record<YamanakaPresetConfig['id'], SimplePresetCopy>> = {
+  product_shot: {
+    summary: 'Show off an item up close with clean studio light and crisp framing.',
+    tag: 'Item Focus',
+    starterPrompt: 'Minimalist matte ceramic mug on a warm wooden desk in bright studio light',
+    biome: 'study_room',
+    sceneType: 'study',
+    lightingPreset: 'studio',
+    vfxTheme: 'dust_motes'
+  },
+  character: {
+    summary: 'Bring a hero, mascot, or protagonist to life with warm character lighting.',
+    tag: 'Hero & Mascot',
+    starterPrompt: 'Young village courier smiling on a wooden bridge as cherry petals drift past',
+    biome: 'village_bridge',
+    sceneType: 'dialogue',
+    lightingPreset: 'anime-cel',
+    vfxTheme: 'petals'
+  },
+  room: {
+    summary: 'Create a cozy interior room scene with inviting sunlight and depth.',
+    tag: 'Interior Space',
+    starterPrompt: 'Quiet sunlit workshop room with wooden shelves, potted plants, and soft afternoon light',
+    biome: 'study_room',
+    sceneType: 'study',
+    lightingPreset: 'sunset',
+    vfxTheme: 'dust_motes'
+  },
+  logo_3d: {
+    summary: 'Turn an emblem, badge, or brand title into an eye-catching showcase.',
+    tag: 'Brand Mark',
+    starterPrompt: 'Glowing golden fox crest emblem rotating smoothly against dark evening clouds',
+    biome: 'sky_tower',
+    sceneType: 'drama',
+    lightingPreset: 'studio',
+    vfxTheme: 'ambient'
+  },
+  cinematic: {
+    summary: 'Direct a widescreen animated moment with sweeping camera movement.',
+    tag: 'Widescreen Story',
+    starterPrompt: 'Warm lantern light reflecting on rain-swept rooftops overlooking a peaceful skyline',
+    biome: 'sky_tower',
+    sceneType: 'action',
+    lightingPreset: 'cyberpunk',
+    vfxTheme: 'rain'
+  }
+};
+
+export function resolveSimplePresetMeta(preset: YamanakaPresetConfig): SimplePresetCopy {
+  return SIMPLE_PRESET_COPY[preset.id] || SIMPLE_PRESET_COPY.cinematic;
+}
+
+export function buildPresetQuickPayload(
+  preset: YamanakaPresetConfig,
+  prompt: string,
+  quality: SimpleQualityMode,
+  computeMode: ClientRenderMode
+): StoryboardGeneratePayload & AnimeGeneratePayload {
+  const copy = resolveSimplePresetMeta(preset);
+  const isHigh = quality === 'high';
+  return {
+    prompt: prompt.trim(),
+    preset: preset.id,
+    computeMode,
+    biome: copy.biome,
+    sceneType: copy.sceneType,
+    lightingPreset: copy.lightingPreset,
+    vfxTheme: copy.vfxTheme,
+    fps: isHigh ? Math.max(24, preset.fps || 24) : Math.min(24, preset.fps || 24),
+    durationSeconds: Math.max(4, Math.min(15, preset.durationSec || 4)),
+    width: isHigh ? Math.max(1280, preset.width || 1280) : 640,
+    height: isHigh ? Math.max(720, preset.height || 720) : 360
+  };
+}
 
 export function derivePanelsFromSpec(spec: EpisodeSpec & Record<string, unknown>): StoryboardPanelItem[] {
   const fps = Math.max(1, Number(spec?.fps) || 24);

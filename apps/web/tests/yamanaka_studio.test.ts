@@ -18,7 +18,12 @@ import {
   resolveEffectiveClientProfile,
   type ClientRenderCapabilities
 } from '../src/lib/features/studio3d/renderCapabilities.ts';
-import { derivePanelsFromSpec } from '../src/lib/features/yamanaka/yamanakaTypes.ts';
+import {
+  YAMANAKA_PRESET_FALLBACKS,
+  buildPresetQuickPayload,
+  derivePanelsFromSpec,
+  normalizeSimpleQuality
+} from '../src/lib/features/yamanaka/yamanakaTypes.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -65,6 +70,7 @@ const yamanakaFiles = [
   'routes/3d/maker/+page.svelte',
   'routes/3d/setup/+page.svelte',
   'lib/features/yamanaka/YamanakaStudio.svelte',
+  'lib/features/yamanaka/YamanakaPresetDeck.svelte',
   'lib/features/yamanaka/StoryboardGenerator.svelte',
   'lib/features/yamanaka/AnimeGenerator.svelte',
   'lib/features/yamanaka/yamanakaClient.ts',
@@ -228,4 +234,35 @@ assert.equal(samplePanels[1].light, 'anime-cel');
 const emptyPanels = derivePanelsFromSpec({});
 assert.deepEqual(emptyPanels, [], 'Empty spec must safely return an empty storyboard panel array');
 
-console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, mutual 3D navigation, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');
+// Preset-first Yamanaka Studio redesign & collapsed Advanced Settings contracts
+assert.equal(YAMANAKA_PRESET_FALLBACKS.length, 5, 'Must define all 5 visual presets');
+assert.deepEqual(
+  YAMANAKA_PRESET_FALLBACKS.map((p) => p.id),
+  ['product_shot', 'character', 'room', 'logo_3d', 'cinematic'],
+  'Fallback presets must match canonical Yamanaka preset IDs'
+);
+assert.equal(normalizeSimpleQuality('high'), 'high');
+assert.equal(normalizeSimpleQuality('unexpected'), 'auto');
+
+const autoPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[0], 'White mug', 'auto', 'auto');
+assert.equal(autoPayload.preset, 'product_shot');
+assert.equal(autoPayload.width, 640);
+assert.equal(autoPayload.height, 360);
+
+const highPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[4], 'Night train', 'high', 'igpu');
+assert.equal(highPayload.preset, 'cinematic');
+assert.equal(highPayload.computeMode, 'igpu');
+assert.equal(highPayload.width, 1920);
+assert.equal(highPayload.height, 1080);
+assert.equal(highPayload.fps, 30);
+
+assert.ok(studioSrc.includes('<YamanakaPresetDeck'), 'YamanakaStudio must render top-level preset deck');
+assert.ok(studioSrc.includes('let advancedOpen = $state(false)'), 'Advanced Settings drawer must be collapsed by default');
+assert.ok(studioSrc.includes('data-testid="yamanaka-advanced-toggle"'), 'Must expose accessible Advanced Settings toggle');
+const deckSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaPresetDeck.svelte'), 'utf8');
+assert.ok(deckSrc.includes('data-testid="yamanaka-preset-grid"'), 'Preset deck must expose 5-preset grid');
+assert.ok(deckSrc.includes('data-testid="yamanaka-quality-toggle"'), 'Preset deck must expose Auto / High Quality toggle');
+assert.ok(deckSrc.includes('data-testid="yamanaka-quick-generate-btn"'), 'Preset deck must expose one-click Generate action');
+assert.equal(deckSrc.includes('StorySpecV4') || deckSrc.includes('target_polycount'), false, 'Preset deck cards must avoid technical jargon');
+
+console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, preset-first studio, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');
