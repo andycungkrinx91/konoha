@@ -63,7 +63,7 @@ const BUILD_FRAMEWORKS: Record<'next' | 'svelte' | 'nuxt' | 'angular', Framework
     display: 'SvelteKit',
     identifiers: new Set(['svelte', 'sveltekit']),
     scaffold_command: 'rtk pnpm dlx sv create <project-name> --template minimal --types ts --no-add-ons --install pnpm',
-    routing: 'Use SvelteKit file-based routing under src/routes/ — NEVER hash-based SPA routing.',
+    routing: 'Use SvelteKit 2 + Svelte 5 file-based routing under src/routes/ — NEVER hash-based SPA routing.',
     validation: ['pnpm run check', 'pnpm run lint', 'pnpm run build'],
     required_scripts: ['pnpm check', 'pnpm lint', 'pnpm build', 'pnpm start', 'pnpm dev'],
     source_extensions: new Set(['.html', '.css', '.js', '.mjs', '.ts', '.svelte']),
@@ -74,7 +74,7 @@ const BUILD_FRAMEWORKS: Record<'next' | 'svelte' | 'nuxt' | 'angular', Framework
     display: 'Nuxt 4.3',
     identifiers: new Set(['nuxt', 'nuxt3', 'vue']),
     scaffold_command: 'rtk pnpm dlx nuxi@latest init <project-name> --packageManager pnpm --gitInit false',
-    routing: 'Use Nuxt 4 file-based routing under app/pages/ and app/layouts/ — NEVER hash-based SPA routing.',
+    routing: 'Use Nuxt 4.3 file-based routing under app/pages/ and app/layouts/ — NEVER hash-based SPA routing.',
     validation: ['pnpm run lint', 'pnpm run build'],
     required_scripts: ['pnpm lint', 'pnpm build', 'pnpm start', 'pnpm dev'],
     source_extensions: new Set(['.html', '.css', '.js', '.mjs', '.ts', '.vue']),
@@ -85,7 +85,7 @@ const BUILD_FRAMEWORKS: Record<'next' | 'svelte' | 'nuxt' | 'angular', Framework
     display: 'Angular 20+ Signals',
     identifiers: new Set(['angular', 'ng']),
     scaffold_command: 'rtk pnpm dlx @angular/cli@latest new <project-name> --package-manager=pnpm --style=scss --routing=true --ssr=false --skip-tests=true --skip-git=true',
-    routing: 'Use standalone Angular Router with app.routes.ts — NEVER hash-based SPA routing.',
+    routing: 'Use Angular 20+ Signals with standalone components and app.routes.ts — NEVER hash-based SPA routing.',
     validation: ['pnpm run lint', 'pnpm run build'],
     required_scripts: ['pnpm lint', 'pnpm build', 'pnpm start', 'pnpm dev'],
     source_extensions: new Set(['.html', '.css', '.scss', '.js', '.mjs', '.ts']),
@@ -132,6 +132,29 @@ function frameworkStylingDirectives(displayFramework: unknown): string[] {
   if (fw.includes('nuxt')) return FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES.nuxt;
   if (fw.includes('angular')) return FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES.angular;
   return [];
+}
+
+const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
+  glass_surface: 'backdrop-filter: blur(14px)',
+  glass_contrast_min: '4.5:1',
+  scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
+  carousel_role: 'aria-roledescription="carousel"'
+});
+
+function unifiedModernUiUxDirectives(
+  displayFramework: unknown,
+  mode: 'build_from_text' | 'build_from_source' = 'build_from_text'
+): string[] {
+  const fw = String(displayFramework || '').trim() || 'Target Framework';
+  const isSource = mode === 'build_from_source';
+  return [
+    `Modern Glassmorphism (${fw}): style focused layered overlays and surface cards with translucent frosted depth (backdrop-filter: blur(14px)), crisp 1px hairline borders, clear foreground/background hierarchy, and verified WCAG AA (>= 4.5:1) contrast across every label and button.`,
+    `Full Motion Choreography (${fw}): implement smooth GPU-composited transform and opacity animations, tactile spring micro-interactions, and purposeful state transitions with strict @media (prefers-reduced-motion: reduce) fallbacks.`,
+    'Modern Scroll Interaction Effects: pair IntersectionObserver or scroll-linked staggered reveals, a live header scroll-progress indicator, sticky glass header scroll response, and subtle transform parallax depth with zero CLS, full reduced-motion compliance, and cleanup on teardown.',
+    `Unique Modern Navigation Menu (${fw}): craft a signature navigation system (floating frosted glass command pill, contextual command drawer, or responsive morphing bar derived from the brief) with full keyboard navigation, >= 44x44px touch targets, zero duplicated nav DOM, and zero generic unstyled navbars.`,
+    `Interactive Hero Banner Carousel: ${isSource ? 'when the source features multi-slide hero highlights, ' : 'for multi-slide visual showcase sections, '}implement an accessible Interactive Hero Banner Carousel (aria-roledescription="carousel") with working previous/next buttons, clickable slide dot indicators, ArrowLeft/ArrowRight keyboard navigation, touch swipe support, pause on hover and focus, smooth transform/opacity transitions, and reduced-motion static fallback.`,
+    'Zero-Slop, Zero-Error & Zero-Vulnerability Gate: enforce clean TypeScript/component separation, verify real-time preview compatibility (`pnpm dev` / `konoha dev`), audit packages (`pnpm audit --audit-level=high` with 0 critical/high vulnerabilities), pass `rtk npx aislop scan --changes` (0 issues), and pass every framework lint/check/build gate with 0 errors and 0 warnings.'
+  ];
 }
 
 function matchFrameworkSpec(framework: unknown): FrameworkSpec | null {
@@ -328,6 +351,8 @@ export {
   humanBuiltFingerprintDirectives,
   FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES,
   frameworkStylingDirectives,
+  UNIFIED_MODERN_UI_TOKENS,
+  unifiedModernUiUxDirectives,
   validateBuildInput,
   resolveBuildSourceDir,
   normalizeFrameworkName,

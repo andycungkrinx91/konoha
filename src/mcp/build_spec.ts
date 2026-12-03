@@ -68,7 +68,7 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     'Online Design Reference Research Mandate: Before writing code in Build from Text mode, research online design references via konoha.web_search to establish domain art direction, spatial depth, lighting, material hierarchy, and 3D motion choreography.',
     `Use framework-native routing: ${frameworkSpec.routing}`,
     'Install and validate dependencies with pnpm using rtk (e.g. rtk pnpm add <packages> --silent, rtk pnpm install --silent), then run every command returned in validation_commands.',
-    'Framework Version Mandates: Next.js builds MUST strictly use Next.js with React 19 and a custom-themed Tailwind CSS setup (pnpm create next-app@latest). Svelte builds use SvelteKit 2 + Svelte 5 with scoped <style> styling (pnpm dlx sv create <project-name>). Nuxt builds use Nuxt (pnpm dlx nuxi@latest init <project-name>). Angular builds use Angular 19+ with hand-written SCSS (pnpm dlx @angular/cli@latest new <project-name> --package-manager=pnpm).',
+    'Framework Version Mandates: Next.js builds MUST strictly use Next.js 16.3+ with React 19 and a custom-themed Tailwind v4 setup (pnpm create next-app@latest). Svelte builds use SvelteKit 2 + Svelte 5 Runes with scoped <style> styling (pnpm dlx sv create <project-name>). Nuxt builds use Nuxt 4.3+ with Vue 3.5 (pnpm dlx nuxi@latest init <project-name>). Angular builds use Angular 20+ Signals with standalone components and hand-written SCSS (pnpm dlx @angular/cli@latest new <project-name> --package-manager=pnpm).',
     `Apply Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10, with one-line rationale for each.`,
     'Anti-Template Gate: (1) brief authored for this domain, (2) every section maps to a brief objective, (3) zero unrequested commerce/SaaS/catalog/pricing/cart/checkout/testimonials, (4) layout not recycled from a prior project, (5) motion/3D justified by the brief, (6) responsive plan for 375/768/1440. Any failure means redesign, not restyle.',
     'Theme Strategy: derive one project-specific color system from the brief; single vs dual theme is an audience/domain decision (dark-only cinema or light-only clinic are both valid). WCAG AA contrast; theme control only when both modes exist. Strictly ZERO emojis or emoticons in UI copy, headings, buttons, badges, or metadata (vector icons only).',
@@ -81,6 +81,7 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     'Essential Dependency Packages: install the framework icon and utility packages during scaffolding using rtk (e.g. rtk pnpm add @phosphor-icons/react clsx --silent) to suppress verbose terminal output and prevent missing module errors.',
     ...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_text'),
     ...buildSpecCommon.frameworkStylingDirectives(displayFramework),
+    ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text'),
     'Zero Errors & Zero Warnings Mandate: Do not claim completion until every configured framework validation command (pnpm run build, pnpm run lint, pnpm run check for SvelteKit) passes cleanly with 0 errors and 0 warnings.',
     "SDLC & Anti-Slop Delivery Gate: Verify Definition-of-Readiness compliance and run 'rtk aislop scan --changes' to ensure ai_slop_findings: 0 and ai_slop_clean: true before delivery.",
     "Mandatory package.json Scripts Invariant: EVERY build across all frameworks (Next.js, SvelteKit, Nuxt, Angular) MUST strictly provide working package.json scripts for 'pnpm lint', 'pnpm build', and 'pnpm start' (plus 'pnpm check' for SvelteKit)."
@@ -203,6 +204,7 @@ function buildFromText(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
+      ...buildSpecCommon.UNIFIED_MODERN_UI_TOKENS,
       generator_meta: '<meta name="generator" content="Build by konoha">',
       footer_signature: 'Build by konoha',
       zero_emoji_policy: true

@@ -233,6 +233,8 @@ function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
   directives.push("SDLC & Anti-Slop Delivery Gate: Verify Definition-of-Readiness compliance and run 'rtk aislop scan --changes' to ensure ai_slop_findings: 0 and ai_slop_clean: true before delivery.");
   directives.push("Token-Safe Dependencies: Install packages with 'rtk pnpm add <packages> --silent' to suppress verbose terminal output and protect token budget.");
   directives.push(...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_source'));
+  directives.push(...buildSpecCommon.frameworkStylingDirectives(displayFramework));
+  directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source'));
   return Array.from(new Set(directives));
 }
 
@@ -394,7 +396,14 @@ function buildFromSource(
     source_directory: resolvedSourceDir,
     source_fidelity: true,
     premium_effects_policy: 'Only preserve or enhance effects explicitly present in source; do not inject generic themes, catalogs, carousels, dialogs, or sections.',
-    design_tokens: { perspective: '1200px', tilt_max: '12deg', transition: '300ms', entrance: '500ms', hero_content_entrance: '600ms' },
+    design_tokens: {
+      perspective: '1200px',
+      tilt_max: '12deg',
+      transition: '300ms',
+      entrance: '500ms',
+      hero_content_entrance: '600ms',
+      ...buildSpecCommon.UNIFIED_MODERN_UI_TOKENS
+    },
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],
     detected_images: detectedImages,
