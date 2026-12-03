@@ -27,9 +27,11 @@ const {
 const migrate = require('../dist/src/migrate');
 const db = require('../dist/src/db');
 const deployUtils = require('../dist/src/deploy_utils');
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
 
 function runTest() {
   console.log('Running test_canonical_skills_and_embedded_refs.js...');
+  assertGoldenSeed(__filename, { requiredTables: ['skills'] });
 
   // Verify canonical skill names match what actually ships. A hard-coded count
   // drifts every time a skill is added; the bundled template directory is the

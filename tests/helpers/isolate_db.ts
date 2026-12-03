@@ -17,6 +17,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
+const { assertGoldenSeed, evaluateGoldenSeedRequirement, formatStandaloneSeedHint } = require('./seed_guard.ts');
+
 if (!process.env.KONOHA_DB_PATH) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_test_db_'));
   process.env.KONOHA_DB_PATH = path.join(dir, 'test.db');
@@ -25,10 +27,12 @@ if (!process.env.KONOHA_DB_PATH) {
 // Initialize the schema in the isolated DB (getConnection does NOT auto-create
 // tables; production DBs were initialized at install time).
 let dbPath = process.env.KONOHA_DB_PATH;
+let schemaInitialized = false;
 try {
   const db = require('../../dist/src/db');
   const conn = db.getConnection(null, false);
   db.setupSchema(conn);
+  schemaInitialized = true;
 
   // Assert 100% schema parity against live production DB if present
   const prodPath = path.normalize(path.join(os.homedir(), '.konoha', 'konoha.db'));
@@ -63,9 +67,19 @@ try {
   conn.close();
   dbPath = db.DB_PATH;
 } catch (e) {
-  // Non-fatal: suites that manage their own schema will still work.
   const msg = e instanceof Error ? e.message : String(e);
+  if (!schemaInitialized) {
+    const suiteName = path.basename(process.argv[1] || 'test_suite.ts');
+    console.error(`[isolate_db] schema initialization failed (${msg}); if this suite needs the golden seed, ${formatStandaloneSeedHint(suiteName)}`);
+    process.exit(1);
+  }
+  // Optional live-DB schema parity probe stays non-fatal on pre-upgrade developer machines.
   console.error(`[isolate_db] schema init warning: ${msg}`);
 }
 
-module.exports = { dbPath };
+module.exports = {
+  dbPath,
+  assertGoldenSeed,
+  evaluateGoldenSeedRequirement,
+  formatStandaloneSeedHint
+};

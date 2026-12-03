@@ -10,10 +10,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const db = require('../dist/src/db');
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
 
 async function run() {
   console.log('Running test_bridge_gateway tests...');
   const dbPath = db.DB_PATH;
+  assertGoldenSeed(__filename, { dbPath, requiredTables: ['bridges'], requireSeededData: false });
   assert.ok(fs.existsSync(dbPath), `Database missing: ${dbPath}. Run migration first.`);
 
   const conn = db.getDb(dbPath);

@@ -15,6 +15,7 @@ process.env.KONOHA_DISPATCH_AGENT = 'tokubetsu-jonin';
 
 const { executeToolSync, executeTool } = require('../dist/src/mcp/tool_dispatch.js');
 const { validateAnimatedWebP } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
+const { ensureChromiumOrSkip } = require('./helpers/playwright_preflight.ts');
 
 const TMP_DIR = path.resolve(__dirname, '.tmp_doctools');
 
@@ -41,6 +42,9 @@ function parseResult(res) {
 
 async function runTests() {
   console.log('\n📄 Testing Document Engine MCP Tools (src/tools/document_engine.js)...\n');
+  if (!(await ensureChromiumOrSkip(__filename, { probeLaunch: true }))) {
+    return;
+  }
   setup();
 
   let passed = 0;

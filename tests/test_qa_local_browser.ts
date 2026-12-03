@@ -16,6 +16,7 @@ const { execFileSync } = require('child_process');
 const { startWebServer } = require('../dist/src/web_server');
 const qaTools = require('../dist/src/workflow/qa-automation/qa_tools');
 const { createLocalQaFixture } = require('./helpers/local_qa_fixture.ts');
+const { ensureChromiumOrSkip } = require('./helpers/playwright_preflight.ts');
 const {
   runLiveBrowserMonitor,
   verifyInteractiveExperienceWithPlaywright
@@ -38,6 +39,9 @@ function httpCall(options, body: unknown = null) {
 
 async function run() {
   console.log('Running test_qa_local_browser...');
+  if (!(await ensureChromiumOrSkip(__filename, { probeLaunch: true }))) {
+    return;
+  }
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-local-browser-'));
   let srv: ReturnType<typeof JSON.parse> = null;
   let testPageSrv: ReturnType<typeof JSON.parse> = null;

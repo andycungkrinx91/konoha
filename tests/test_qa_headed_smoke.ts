@@ -16,6 +16,7 @@ const path = require('path');
 const { spawn, spawnSync } = require('child_process');
 const qaTools = require('../dist/src/workflow/qa-automation/qa_tools');
 const { createLocalQaFixture } = require('./helpers/local_qa_fixture.ts');
+const { ensureChromiumOrSkip, handleChromiumLaunchFailure } = require('./helpers/playwright_preflight.ts');
 
 const CONFIG = `module.exports = {
   testDir: './e2e',
@@ -75,6 +76,10 @@ async function runLeg({ tmpDir, label, headed }) {
   process.env.PATH = fixture.shimDir + path.delimiter + prevPath;
   try {
     const res = await qaTools.qaE2eRunAsync({ project_path: fixture.proj, headed: true });
+    if (res.status !== 'passed') {
+      const detail = JSON.stringify(res);
+      handleChromiumLaunchFailure(__filename, new Error(detail));
+    }
     assert.strictEqual(res.status, 'passed', `${label}: QA failed: ${JSON.stringify(res).slice(0, 800)}`);
     assert.strictEqual(res.totals.passed, 1, `${label}: expected one passing test`);
     assert.strictEqual(res.headed, headed, `${label}: report must echo what actually ran`);
@@ -86,6 +91,9 @@ async function runLeg({ tmpDir, label, headed }) {
 
 async function run() {
   console.log('Running test_qa_headed_smoke...');
+  if (!(await ensureChromiumOrSkip(__filename))) {
+    return;
+  }
   if (process.platform !== 'linux') {
     console.log(`  SKIP: headed Chromium needs a display; Linux-only (platform=${process.platform})`);
     return;

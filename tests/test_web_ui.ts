@@ -3,6 +3,8 @@
 
 const { assertSandbox } = require('./helpers/sandbox_guard.ts');
 assertSandbox();
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
+assertGoldenSeed(__filename);
 
 const assert = require('assert');
 const fsMod = require('fs');

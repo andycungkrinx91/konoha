@@ -8,6 +8,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 const Database = require('@konoha/kernel').SqliteDatabase;
 const { DB_PATH } = require('../dist/src/db');
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
 
 const MIGRATE_SCRIPT = fs.existsSync(path.join(os.homedir(), '.konoha', 'migrate.js'))
   ? path.join(os.homedir(), '.konoha', 'migrate.js')
@@ -64,6 +65,10 @@ function testMigrationExecution() {
 }
 
 console.log('Running test_database_migration.js...');
+assertGoldenSeed(__filename, {
+  dbPath: DB_PATH,
+  requiredTables: ['skills', 'tool_calls', 'agents', 'bridges', 'skill_chunks', 'skills_fts']
+});
 testSchemaTables();
 testFts5Indexing();
 testMigrationExecution();

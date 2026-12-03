@@ -16,6 +16,7 @@ const {
   diagramCreate,
   validateAnimatedWebP
 } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
+const { ensureChromiumOrSkip, isMissingChromiumError, handleMissingChromium } = require('./helpers/playwright_preflight.ts');
 
 const MODEL = {
   title: 'Dual Output',
@@ -34,6 +35,9 @@ const MODEL = {
 
 async function run() {
   console.log('Running test_diagram_dual_output tests...');
+  if (!(await ensureChromiumOrSkip(__filename))) {
+    return;
+  }
   const workDir = path.join(os.tmpdir(), `konoha_dual_${Date.now()}`);
   fs.mkdirSync(workDir, { recursive: true });
 
@@ -41,6 +45,10 @@ async function run() {
     const svgPath = path.join(workDir, 'dual.svg');
     const res = await diagramExport({ ...MODEL, output_path: svgPath, duration_sec: 2.4, fps: 10 });
 
+    if (res.success !== true && isMissingChromiumError(res.error)) {
+      handleMissingChromium(__filename, String(res.error || 'Chromium unavailable'));
+      return;
+    }
     assert.strictEqual(res.success, true, `diagram_export must succeed: ${res.error || ''}`);
     assert.strictEqual(res.mermaid_path, path.join(workDir, 'dual.mmd'), 'mermaid path derives from output_path');
     assert.strictEqual(res.svg_path, svgPath, 'svg path is the requested output_path');

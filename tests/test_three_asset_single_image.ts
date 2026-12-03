@@ -13,6 +13,7 @@ const path = require('path');
 const os = require('os');
 const zlib = require('zlib');
 const { generate3DAsset } = require('../dist/src/mcp/three_asset/index');
+const { ensureChromiumOrSkip, handleChromiumLaunchFailure } = require('./helpers/playwright_preflight.ts');
 
 console.log('Running test_three_asset_single_image.js...');
 
@@ -59,8 +60,17 @@ const testSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100
 </svg>`;
 
 async function run() {
+  if (!(await ensureChromiumOrSkip(__filename))) {
+    return;
+  }
   const { chromium } = require('playwright');
-  const browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  let browser: ReturnType<typeof JSON.parse> = null;
+  try {
+    browser = await chromium.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
+  } catch (err) {
+    handleChromiumLaunchFailure(__filename, err);
+    return;
+  }
   const page = await browser.newPage();
 
   // Generate JPG and WEBP base64 data URLs using Chromium canvas

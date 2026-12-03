@@ -9,9 +9,13 @@ const {
   animationExport,
   validateAnimatedWebP
 } = require('../dist/src/workflow/tokubetsu-scribe/document_engine');
+const { ensureChromiumOrSkip, isMissingChromiumError, handleMissingChromium } = require('./helpers/playwright_preflight.ts');
 
 async function runTests() {
   console.log('Running test_document_animation_webp tests...');
+  if (!(await ensureChromiumOrSkip(__filename))) {
+    return;
+  }
   const testDir = path.join(os.tmpdir(), `konoha_webp_test_${Date.now()}`);
   fs.mkdirSync(testDir, { recursive: true });
 
@@ -58,6 +62,10 @@ async function runTests() {
       fps: 10
     });
 
+    if (animRes.success !== true && isMissingChromiumError(animRes.error)) {
+      handleMissingChromium(__filename, String(animRes.error || 'Chromium unavailable'));
+      return;
+    }
     assert.strictEqual(animRes.success, true, `animationExport must succeed: ${animRes.error || ''}`);
     assert.strictEqual(animRes.format, 'webp', 'Default format must be webp');
     assert.ok(fs.existsSync(webpPath), 'test_animation.webp must exist');

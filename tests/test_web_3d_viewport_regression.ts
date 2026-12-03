@@ -14,6 +14,7 @@ const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
 const zlib: typeof import('node:zlib') = require('node:zlib');
 const { chromium } = require('playwright');
+const { ensureChromiumOrSkip, handleChromiumLaunchFailure } = require('./helpers/playwright_preflight.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 
@@ -130,6 +131,9 @@ async function launchBrowser() {
 }
 
 async function run(): Promise<void> {
+  if (!(await ensureChromiumOrSkip(__filename))) {
+    return;
+  }
   const { UI_SECURITY_HEADERS } = require(path.join(REPO_ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'ui_security_headers.js')) as {
     UI_SECURITY_HEADERS: Readonly<Record<string, string>>;
   };
@@ -170,7 +174,12 @@ async function run(): Promise<void> {
     const glbBuffer = createTexturedTriangleGlb();
     const pngBuffer = create1x1PngBuffer();
 
-    browser = await launchBrowser();
+    try {
+      browser = await launchBrowser();
+    } catch (err) {
+      handleChromiumLaunchFailure(__filename, err);
+      return;
+    }
     const ctx = await browser.newContext();
     const csrfRes = await ctx.request.get(`${srv.url}/api/v1/csrf`);
     const csrfData = await csrfRes.json();

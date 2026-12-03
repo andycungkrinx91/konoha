@@ -6,6 +6,7 @@ const path = require('path');
 const os = require('os');
 
 const ROOT = path.resolve(__dirname, '..');
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
 const TEMPLATES_DIR = path.join(ROOT, 'src', 'templates', 'skills');
 const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.agents', 'skills');
 
@@ -27,6 +28,7 @@ const CLIENT_DIRS = [
 
 async function testClientSkillsSync() {
   console.log('Running test_client_skills_sync...');
+  assertGoldenSeed(__filename, { requiredTables: ['skills', 'skills_fts', 'skill_chunks'] });
 
   // Verify canonical src/templates/skills has all core ninja skills
   assert.ok(fs.existsSync(TEMPLATES_DIR), 'src/templates/skills must exist');

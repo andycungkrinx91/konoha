@@ -9,9 +9,11 @@ const assert = require('assert');
 const { useSkills } = require('../dist/src/mcp/skills_retrieval');
 const { getServedSkillsSet, MAX_MULTI_SKILL_TOTAL_BYTES, isDisciplineSkillName } = require('../dist/src/mcp/skills_common');
 const { getCanonicalAgent } = require('@konoha/kernel');
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
 
 async function runTests() {
   console.log('Running test_use_skills_compact.js...');
+  assertGoldenSeed(__filename);
 
   assert.strictEqual(isDisciplineSkillName('i-have-adhd'), true);
   assert.strictEqual(isDisciplineSkillName('antislop'), true);

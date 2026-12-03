@@ -15,6 +15,9 @@ const { runMcpAgent } = require('../dist/src/mcp/memory_reporting');
 const { useSkills } = require('../dist/src/mcp/skills');
 const { executeToolSync } = require('../dist/src/mcp/tool_dispatch');
 const personaMemory = require('@konoha/domain').personaMemory;
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
+
+assertGoldenSeed(__filename);
 
 const ROOT = path.resolve(__dirname, '..');
 const TEST_SESSION = 'test-session-' + Date.now();

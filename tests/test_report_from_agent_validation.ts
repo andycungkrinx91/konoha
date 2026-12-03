@@ -2,6 +2,8 @@
 
 const { assertSandbox } = require('./helpers/sandbox_guard.ts');
 assertSandbox();
+const { assertGoldenSeed } = require('./helpers/seed_guard.ts');
+assertGoldenSeed(__filename, { requiredTables: ['tool_calls', 'persona_memories'], requireSeededData: false });
 
 const assert = require('assert');
 const { reportFromAgent } = require('../dist/src/mcp/memory_reporting');
