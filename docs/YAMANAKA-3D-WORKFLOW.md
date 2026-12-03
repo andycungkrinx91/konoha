@@ -12,6 +12,36 @@
 
 ---
 
+## Quick Start (Presets, CLI & Web Studio)
+
+Starting a 3D or 2D asset job needs just one style preset and a short prompt (`src/workflow/yamanaka/presets.ts`). Each preset populates polycount, texture resolution, PBR material profile, and compute defaults automatically while honoring explicit CLI or UI overrides.
+
+### Five Curated Presets
+
+| Preset ID | Default Mode | Target Polycount & Texture | Typical Subject |
+|---|---|---|---|
+| `product_shot` | `3d` | 35,000 polys, 2048px (`high`, `production_pbr`) | Studio props and hardware product renders |
+| `character` | `3d` | 35,000 polys, 2048px (`high`, `premium_stylized`) | Stylized hero characters and articulated protagonists |
+| `room` | `3d` | 24,000 polys, 2048px (`normal`, `realistic`) | Furnished interior workshop and environment layouts |
+| `logo_3d` | `3d` | 25,000 polys, 2048px (`high`, `production_pbr`) | Beveled badges, crests, and geometric marks |
+| `cinematic` | `2d` | 85,000 polys, 4096px (`ultra`, `realistic`) | High-detail storyboard reels (switches to 3D with `--mode 3d`) |
+
+### CLI (`konoha yamanaka`)
+
+```bash
+konoha yamanaka --list-presets
+konoha yamanaka "Weathered brass kunai pedestal" --preset product_shot --mode 3d --run
+konoha yamanaka "Glowing golden fox crest emblem" --preset logo_3d --quality ultra --json
+```
+
+Pass `--run` (or `--execute`) in `3d` mode to start `runYamanaka3DGraph` immediately, or omit `--run` to inspect normalized inputs cleanly.
+
+### Preset-First Web Studio (`/yamanaka` and `/3d/maker`)
+
+Run `konoha ui start` and open `http://127.0.0.1:1404/yamanaka` (backed by `GET /api/v1/yamanaka/presets`). Choose any card under **1. Pick a Style**, refine or keep the starter prompt under **2. Describe What to Create**, pick **Auto** or **High Quality**, and click **Generate** for fast storyboards or **Open 3D Builder** to jump straight to `/3d/maker` mesh generation and live Blender refinement (`Show Advanced Settings` expands expert controls on demand).
+
+---
+
 ## 1. Architecture Overview
 
 Yamanaka's 3D pipeline converts natural-language prompts, uploaded reference images, direct DSL specs, or refinement instructions into watertight `.glb` assets (with optional `.usdz`, `.obj`, `.stl`, and `.ply` exports) and studio preview `.png` renders.
@@ -164,6 +194,8 @@ From any connected MCP client (Antigravity, Cursor, Claude Code, OpenCode, Comma
 ```json
 {
   "task": "Generate a weathered brass kunai pedestal prop",
+  "preset": "product_shot",
+  "mode": "3d",
   "source_mode": "text_to_3d",
   "target_polycount": 25000,
   "texture_resolution": 2048,
@@ -171,10 +203,11 @@ From any connected MCP client (Antigravity, Cursor, Claude Code, OpenCode, Comma
   "project_path": "/absolute/path/to/repo"
 }
 ```
-For image-to-3D via MCP, set `"source_mode": "image_to_3d"` and pass an absolute `"image_path"`. In the MCP tool schema, `source_mode` accepts only `"text_to_3d"` or `"image_to_3d"` (`dsl_direct` and `refine_mode` are internal graph and HTTP API modes, not MCP enum values), and `compute` accepts only `"auto"`, `"gpu"`, or `"cpu"` (no `"igpu"` value in the MCP enum; automatically falls back to CPU when no GPU is present).
+Optional `preset` selects from `product_shot`, `character`, `room`, `logo_3d`, or `cinematic`, and optional `mode` accepts `"2d"` or `"3d"`. For image-to-3D via MCP, set `"source_mode": "image_to_3d"` and pass an absolute `"image_path"`. In the MCP tool schema, `source_mode` accepts only `"text_to_3d"` or `"image_to_3d"` (`dsl_direct` and `refine_mode` are internal graph and HTTP API modes, not MCP enum values), and `compute` accepts only `"auto"`, `"gpu"`, or `"cpu"` (no `"igpu"` value in the MCP enum; automatically falls back to CPU when no GPU is present).
 
 ### Option C: Authenticated REST & SSE API (`/api/v1/3d/*`)
-Mutating `POST` calls require an authenticated Web UI session cookie plus `X-Konoha-Web-Token` from `GET /api/v1/csrf`.
+
+Every `POST` call requires an authenticated Web UI session cookie plus `X-Konoha-Web-Token` from `GET /api/v1/csrf`. Run the three steps in order.
 1. **Optional image upload (for `image_to_3d`)**:
    ```bash
    curl -s -b cookies.txt -H "X-Konoha-Web-Token: $CSRF" \

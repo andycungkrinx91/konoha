@@ -33,7 +33,7 @@ All tools (58 active) are served through the `konoha` MCP server over stdio JSON
 | `jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate frontend work to Jonin. | UI implementation results JSON |
 | `anbu` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate backend or DevOps work to Anbu. | Backend implementation results JSON |
 | `akatsuki` | `task?: string, context?: string, constraints?: string, skills?: array, workflow_type?: string, scope?: string, authorization?: string, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, tools?: array, target?: string, custom_tools?: array, allow_controlled_exploit_verification?: boolean, allow_external_scope?: boolean, engine?: string, lab_name?: string, report?: object, authorized?: boolean` | Delegate authorized red-team, blue-team, or security audit work to Akatsuki. | Security review & penetration testing report JSON |
-| `yamanaka` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, source_mode?: string, image_path?: string, target_polycount?: number, texture_resolution?: number, compute?: string` | Delegate generative 3D work to Yamanaka (Three.js/Manifold synthesis, live Blender refinement, PBR asset delivery). | JSON result object |
+| `yamanaka` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, source_mode?: string, image_path?: string, target_polycount?: number, texture_resolution?: number, compute?: string, preset?: string, mode?: string` | Delegate generative 3D work to Yamanaka (Three.js/Manifold synthesis, live Blender refinement, PBR asset delivery). | JSON result object |
 | `akatsuki_init` | `action?: string, engines?: string, profile?: string, lab_name?: string, tool?: object, query?: string, category?: string` | Initialize Akatsuki Red-Team Lab containers (Docker, LXC, or both), manage offensive toolsets, and query Kali tool catalog. | JSON result object |
 | `chunin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string, breadth?: number, depth?: number, output_mode?: string, use_knowledge_cache?: boolean` | Delegate research work to Chunin. | Citation-backed report JSON |
 | `tokubetsu_jonin` | `task?: string, context?: string, constraints?: string, skills?: array, taste_dials?: object, project_path?: string, task_dir?: string, prompt?: string, instructions?: string, task_id?: string, session_id?: string, client?: string, flow_hash?: string` | Delegate documentation work to Tokubetsu-Jonin. | Generated documentation JSON |
@@ -148,6 +148,16 @@ Command names below come from `bin/cli.ts` dispatch. See `docs/architecture/CANO
 * `konoha data {view|memory|add|search|delete|correct|withdraw|history|graph|maintain|revert|export|prune|vacuum|backup|rebuild-fts|check|restore}`
 * `konoha soul [...args]`
 * `konoha project {...}`
-* `konoha task {...}`
+* `konoha task {list|show|plan|brief|todo|slop|delete|clear}`
 * `konoha mode [...]`
 * `konoha config {list|get|set|unset|backup|backups|restore}`
+* `konoha yamanaka "<prompt>" [--preset <name>] [--mode 2d|3d] [--list-presets] [--run] [--json]`
+
+---
+
+## 5. Canonical HTTP API Extensions
+
+Loopback Web Console endpoints (`http://127.0.0.1:1404`) live in `packages/adapters/src/http/web/controllers/`:
+
+- **Task workflow visibility (`sdlc_controller.ts`)**: `GET /api/v1/tasks/:id` and `GET /api/v1/sdlc/tasks/:id` return `{ task, gate, workflow, workflow_error? }`, where `workflow` exposes `{ phase, plan, plan_path, brief, tasks, workflow_error? }`. When `status.json` or `PLAN.md` is missing or unreadable, the response sets top-level `workflow_error` (and `workflow.workflow_error`) cleanly instead of swallowing read errors.
+- **Yamanaka studio presets (`yamanaka_studio_controller.ts`)**: `GET /api/v1/yamanaka/presets` returns `{ success: true, presets }` listing all five curated styles (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`). Both `POST /api/v1/yamanaka/storyboard/generate` and `POST /api/v1/yamanaka/anime/generate` also accept optional `preset` and `mode` (`2d` | `3d`) overrides alongside `prompt`.

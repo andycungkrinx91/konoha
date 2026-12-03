@@ -12,6 +12,36 @@
 
 ---
 
+## Quick Start (Presets, CLI & Web Studio)
+
+Most 2D scenes and 3D assets start directly from one style preset and a single plain-English prompt (`src/workflow/yamanaka/presets.ts`). Pick any style card below or override `--mode`.
+
+### Five Curated Presets
+
+| Preset ID | Default Mode | Quality & Resolution | Plain-Language Purpose |
+|---|---|---|---|
+| `product_shot` | `3d` | `high`, 2048px, 35k polys | Studio product render with calibrated PBR materials and close framing |
+| `character` | `3d` | `high`, 2048px, 35k polys | Organic character sculpt or anime protagonist rig (`1080x1080`) |
+| `room` | `3d` | `normal`, 2048px, 24k polys | Interior workshop or room scene with warm bounce lighting |
+| `logo_3d` | `3d` | `high`, 2048px, 25k polys | Beveled emblem or geometric mark with brushed metallic finish |
+| `cinematic` | `2d` | `ultra`, 4096px, 85k polys | Widescreen `1920x1080` anime storyboard reel at 30 fps (6 s) |
+
+### CLI (`konoha yamanaka`)
+
+```bash
+konoha yamanaka --list-presets
+konoha yamanaka "Rain-slick Konoha rooftops lit by warm lanterns" --preset cinematic --mode 2d --json
+konoha yamanaka "Matte ceramic mug on oak desk" --preset product_shot --mode 2d
+```
+
+Omit `--run` to inspect resolved preset dimensions, fps, and quality settings; see [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) when running live `3d` mesh synthesis with `--run`.
+
+### Preset-First Web Studio (`/yamanaka`)
+
+Start the console with `konoha ui start` and open `http://127.0.0.1:1404/yamanaka`. The default view loads presets from `GET /api/v1/yamanaka/presets` (`YamanakaPresetDeck`) so you pick one style card under **1. Pick a Style**, write one prompt or click **Use starter idea** under **2. Describe What to Create**, pick **Auto** or **High Quality**, and click **Generate**. From the preview you can click **Create Video Clip** for an MP4 render, **Open 3D Builder** for `/3d/maker`, or **Show Advanced Settings** for custom timeline, dialogue translation, and compute controls.
+
+---
+
 ## 1. Architecture Overview
 
 Yamanaka's 2D production stack separates deterministic planning from browser/FFmpeg media execution. Pure workflow modules under `src/workflow/yamanaka/video_v4/` and `src/workflow/yamanaka/video_v3/` contain zero `src/mcp` imports; external search, audio mastering, and visual rendering enter strictly through injected adapter hooks (`VideoV4Adapters`).
@@ -114,9 +144,10 @@ flowchart LR
 
 | Method | Route | Purpose |
 |---|---|---|
+| `GET` | `/api/v1/yamanaka/presets` | Returns the five curated 2D/3D studio presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with default mode, resolution, quality, and frame settings |
 | `GET` | `/api/v1/yamanaka/capabilities` | Returns detected GPU/iGPU/CPU hardware, `render_configs` (`auto`, `gpu`, `igpu`, `cpu`), FFmpeg/Chromium availability, biomes, scene types, lighting presets, and VFX themes |
-| `POST` | `/api/v1/yamanaka/storyboard/generate` | Compiles a prompt into a validated `StorySpecV4` plus panel previews via `compilePromptToStorySpecV4` and `buildStoryboardPanels` |
-| `POST` | `/api/v1/yamanaka/anime/generate` | Validates options, spawns an asynchronous `renderEpisodeWithThrelte` job, and persists metadata under `~/.konoha/3d-output/anime-studio/<jobId>/` (overridable via `KONOHA_3D_OUTPUT_DIR`) |
+| `POST` | `/api/v1/yamanaka/storyboard/generate` | Compiles a prompt (and optional `preset` / `mode` override) into a validated `StorySpecV4` plus panel previews via `compilePromptToStorySpecV4` and `buildStoryboardPanels` |
+| `POST` | `/api/v1/yamanaka/anime/generate` | Validates options (plus optional `preset` / `mode` override), spawns an asynchronous `renderEpisodeWithThrelte` job, and persists metadata under `~/.konoha/3d-output/anime-studio/<jobId>/` (overridable via `KONOHA_3D_OUTPUT_DIR`) |
 | `GET` | `/api/v1/yamanaka/anime/jobs` | Lists active and persisted 2D anime render jobs |
 | `GET` | `/api/v1/yamanaka/anime/:jobId/stream` | Streams live SSE events (`job_started`, `render_progress`, `job_completed`, `job_failed`); `stage_ready`, `rendering_frames`, and `mux_completed` are `phase` fields inside `render_progress` |
 | `GET` | `/api/v1/yamanaka/anime/:jobId/video` | Streams `episode.mp4` with realpath confinement and HTTP byte-range (`206 Partial Content`) support |
@@ -168,7 +199,7 @@ Mutating `POST` requests require an authenticated Web UI session cookie plus the
    ```
 
 ### Option C: MCP Tool & Programmatic Invocation Note
-- The canonical `konoha.yamanaka` MCP tool (`src/mcp_tool_manifest.json`) is scoped to generative **3D** (`source_mode`: `"text_to_3d"` | `"image_to_3d"`).
+- The canonical `konoha.yamanaka` MCP tool (`src/mcp_tool_manifest.json`) accepts optional `preset` (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) and `mode` (`"2d"` | `"3d"`) parameters alongside `source_mode` (`"text_to_3d"` | `"image_to_3d"`).
 - To invoke the 11-node 2D Video v4 LangGraph directly from TypeScript/Node code, import `buildYamanakaVideoV4Graph` from `src/workflow/yamanaka/video_v4/graph.ts` and pass `VideoV4Adapters` (`compilePrompt`, `discoverAssets`, `masterAudio`, `renderVisual`, `checkpointDir`).
 
 ---

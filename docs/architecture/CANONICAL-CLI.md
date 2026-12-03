@@ -47,15 +47,16 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 | `konoha skill` | `<subcommand> [args]` | Manage skills (list installed, search public registry, add/remove, embed/unembed) |
 | `konoha soul` | `[--json]` | Display Ninja's Soul doctrine, tenets, and archetype spirits |
 | `konoha status` | - | Display system health, client configurations, and database stats |
-| `konoha task` | `<subcommand> [options]` | Native SDLC governance tasks, readiness gates, and audits |
+| `konoha task` | `<list\|show\|plan\|brief\|todo\|slop\|delete\|clear> [options]` | Native SDLC governance tasks, plan/brief/todo inspection, readiness gates, and audits |
 | `konoha telegram` | `<subcommand> [options]` | Manage Telegram bot task reporting and two-way remote prompting |
 | `konoha test` | - | Run integration diagnostics against the MCP server |
 | `konoha tui` | - | Launch interactive terminal UI for subagent and system management (`konoha agent list --tui`) |
-| `konoha ui` | `<start|build> [options]` | Run the local Web Configuration UI in the foreground (`start`, blocking) or rebuild its bundle (`build`); port 1404 |
+| `konoha ui` | `<start\|build> [options]` | Run the local Web Configuration UI in the foreground (`start`, blocking) or rebuild its bundle (`build`); port 1404 |
 | `konoha uninstall` | - | Safely remove Konoha MCP server (leaves custom skill files intact) |
 | `konoha upgrade` | `[--yes\|-y] [--force]` | Upgrade the global Konoha installation in place with forced package-manager flags (`--force`, plus `--prefer-online --no-cache` on npm), followed by `runForcedRuntimeSync()` (cache purge, runtime cleanup, file-tools install, CLI sync, DB migration, template skill sync) and stale mirror pruning. Exits 1 when no package manager can install the target or when `PATH` version verification fails |
 | `konoha version` | `[-v] [--version]` | Display installed CLI version and check npm registry for updates |
 | `konoha webhook` | `<subcommand> [options]` | Manage outbound SDLC event webhooks (list, add, test, enable, disable, delete) |
+| `konoha yamanaka` | `"<prompt>" [--preset <name>] [--mode 2d\|3d] [--list-presets] [options]` | Generate 2D anime or 3D assets with curated studio presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) |
 
 ---
 
@@ -81,11 +82,14 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 
 ### 2.3 SDLC Governance (`konoha task`)
 
-- `konoha task list [--status <status>] [--limit <n>]` — List managed development tasks.
-- `konoha task show <task_id>` — Display collected validation and review evidence.
-- `konoha task slop <task_id>` — View Delivery Gate findings.
-- `konoha task delete <id> [--all] [--status <s>]` — Delete specific task or bulk delete tasks by status.
-- `konoha task clear [--status <s>] [--project <p>]` — Clear tasks from database to prevent stale task hallucination.
+- `konoha task list [--status <status>] [--limit <n>]` — List tasks
+- `konoha task show <task_id>` — Display task metadata, plan/brief/todo summary, DoR checks, and validation evidence
+- `konoha task plan <task_id>` — Print recorded `PLAN.md` / `status.json` action plan and artifact path
+- `konoha task brief <task_id>` — Show synthesized execution brief, objective, and criteria
+- `konoha task todo <task_id>` — List workflow TODO slices (`todo`/`todos`), agent owners, and completion state
+- `konoha task slop <task_id>` — View Delivery Gate findings
+- `konoha task delete <id> [--all] [--status <s>]` — Delete one task or bulk-delete matching tasks by status
+- `konoha task clear [--status <s>] [--project <p>]` — Clear tasks from SQLite so stale task records never linger across sessions.
 
 ### 2.4 Agent Management (`konoha agent`)
 
@@ -183,6 +187,10 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha config backup --client=<name|all> [--scope=<global|project|all>]` — Back up client configurations under `~/.konoha/backups/configs/`.
 - `konoha config backups [--client=<name|all>]` — List recorded configuration snapshots.
 - `konoha config restore --client=<name|all> [--scope=<global|project|all>] [--from <snap> --to <target>]` — Restore client configuration from backup.
+
+### 2.15 Yamanaka 2D/3D Studio (`konoha yamanaka`)
+- `konoha yamanaka --list-presets [--json]` — Print the five built-in presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with default mode, quality preset, target polycount, and description.
+- `konoha yamanaka "<prompt>" [--preset <name>] [--mode 2d|3d] [--quality <level>] [--compute <mode>] [--polycount <n>] [--resolution <n>] [--run] [--json]` — Resolve a preset and prompt into normalized graph inputs; omit `--run` to inspect configuration cleanly, or add `--run` (`--execute`) in `3d` mode to execute `runYamanaka3DGraph`.
 
 ---
 

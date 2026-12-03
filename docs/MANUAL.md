@@ -546,7 +546,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `skill` | manage skills | `list`, `search`, `add`, `remove` |
 | `soul` | the Ninja's Soul doctrine | tenets and archetypes |
 | `status` | install health, DB size, loaded skills | — |
-| `task` | SDLC governance tasks | readiness gates, audits |
+| `task` | SDLC governance tasks | `list`, `show`, `plan`, `brief`, `todo`, `slop`, `delete`, `clear` |
 | `telegram` | bot reporting and remote prompting | see chapter 8 |
 | `test` | verify the MCP server | — |
 | `tui` | full-screen interface | chapter 6 |
@@ -555,6 +555,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `upgrade` | upgrade from the npm registry | `--yes`, `--force` |
 | `version` / `-v` | version, plus a registry freshness check | — |
 | `webhook` / `webhooks` | outbound notifications | Bearer, API Key, JWT |
+| `yamanaka` | 2D anime and 3D asset presets | `"<prompt>" --preset <name> --mode 2d\|3d --list-presets --run` |
 
 ### 5.2 `skill`
 
@@ -604,7 +605,12 @@ concept. The Web UI exposes the same values on `/settings`.
 ### 5.5 `task`, `mode`, `project`
 
 ```bash
-konoha task                       # SDLC task list, readiness gates, audit state
+konoha task list                  # recent SDLC tasks, DoR readiness, review mode
+konoha task show <id>             # task summary, plan/brief/todo snapshot, evidence
+konoha task plan <id>             # full recorded PLAN.md / status.json plan text
+konoha task brief <id>            # synthesized execution brief and criteria
+konoha task todo <id>             # agent TODO slices and completion counts
+konoha task slop <id>             # anti-slop delivery gate findings
 konoha mode                       # switch HITL / YOLO
 konoha project                    # registered workspaces, detected stacks, invariants
 ```
@@ -688,6 +694,16 @@ konoha uninstall                  # remove the MCP server, keep skill files
 SHA-256 verified backup of each affected config file at
 `~/.konoha/backups/configs/<client>/global/<ts>-<sha>-<file>.bak`. If the requested version is unpublished, the command
 exits cleanly with no changes (see Section 12.1 for full output).
+
+### 5.11 `yamanaka`
+
+```bash
+konoha yamanaka --list-presets
+konoha yamanaka "Rain-slick roofs lit by warm lanterns" --preset cinematic --mode 2d
+konoha yamanaka "Weathered brass mug on an oak desk" --preset product_shot --mode 3d --run
+```
+
+`konoha yamanaka` pairs one of the five built-in presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with your prompt to configure either `2d` or `3d` generation parameters cleanly (`--list-presets` prints the full table, and `--run` launches the 3D graph directly). All flags share one parser. Details live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ## 6. TUI
 
@@ -803,7 +819,7 @@ agent state changing without a manual refresh.
 
 Logging out is triggered from the sidebar menu. Posting to `/logout` clears the active session immediately; otherwise, the console stays unlocked without an idle timeout until the 12-hour cookie expires.
 
-`/yamanaka`, `/3d`, `/3d/setup` and `/3d/maker` exist in the build and appear in navigation under a **Beta** badge (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`), while the subsystem remains optional/experimental in `v2.2.*` (`tests/test_yamanaka_*.ts` and `tests/e2e/yamanaka_3d_studio.spec.ts` skip under `/^2\.2\./`). Out of scope for this manual; see [docs/architecture/SCOPE.md](architecture/SCOPE.md).
+`/yamanaka`, `/3d`, `/3d/setup` and `/3d/maker` appear in navigation under a **Beta** badge (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`), with `/yamanaka` offering the preset-first studio deck (`product_shot`, `character`, `room`, `logo_3d`, `cinematic` from `GET /api/v1/yamanaka/presets`), while the subsystem remains experimental in `v2.2.*` (`tests/test_yamanaka_*.ts` and `tests/e2e/yamanaka_3d_studio.spec.ts` skip under `/^2\.2\./`). Out of scope for this manual; see [docs/architecture/SCOPE.md](architecture/SCOPE.md), [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md), and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ### 7.2.1 Watching a build in a real browser
 
@@ -1028,7 +1044,7 @@ list for the lifetime of the process.
 
 ### 10.1 Two trees, one binary name
 
-The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` and `apps/{cli,mcp-server,web}` — `270` `.ts` files in `packages/` and `60` `.ts` + `129` `.svelte` files in `apps/`, alongside `src/` and `bin/` compatibility shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
+The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` and `apps/{cli,mcp-server,web}` — `272` `.ts` files in `packages/` and `61` `.ts` + `133` `.svelte` files in `apps/`, alongside `src/` and `bin/` compatibility shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
 generated state:
 
 ```
