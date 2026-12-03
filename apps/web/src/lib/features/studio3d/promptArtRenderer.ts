@@ -461,13 +461,17 @@ export function renderPromptArtToCanvas(
 ): PromptVisualPlan {
   const plan = analyzePromptVisuals(options.prompt, options.preset);
   const framing = resolveShotFraming(options.shotIndex || 0, options.shotName || '');
+  const t = Number(options.timeSec) || 0;
+  const motionZoom = framing.zoom * (1 + Math.min(0.08, t * 0.015));
+  const motionPanX = framing.panX + Math.sin(t * 0.9) * 0.025;
+  const motionPanY = framing.panY + Math.cos(t * 0.7) * 0.012;
 
   ctx.save();
   drawStudioBackdrop(ctx, width, height, plan, framing);
 
-  ctx.translate(width * 0.5 + width * framing.panX, height * 0.5 + height * framing.panY);
+  ctx.translate(width * 0.5 + width * motionPanX, height * 0.5 + height * motionPanY);
   ctx.rotate(framing.tiltRad);
-  ctx.scale(framing.zoom, framing.zoom);
+  ctx.scale(motionZoom, motionZoom);
   ctx.translate(-width * 0.5, -height * 0.5);
 
   if (plan.category === 'stationery') drawStationeryScene(ctx, width, height, plan);

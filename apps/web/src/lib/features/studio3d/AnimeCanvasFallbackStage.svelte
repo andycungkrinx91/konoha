@@ -274,16 +274,28 @@
     drawVfxParticles(ctx, state, cssW, cssH);
   }
 
-  function evaluateAndDraw(idx: number): EpisodeFrameState {
-    const fps = Number(spec?.fps) > 0 ? Number(spec.fps) : 24;
+  export function renderDeterministicFrame(
+    idx: number,
+    totalFramesOverride?: number,
+    fpsOverride?: number
+  ): EpisodeFrameState {
+    const fps = Number(fpsOverride) > 0
+      ? Number(fpsOverride)
+      : (Number(spec?.fps) > 0 ? Number(spec.fps) : 24);
     const durationSec = Number(spec?.durationSec) > 0 ? Number(spec.durationSec) : 6;
-    const total = Math.max(1, Math.round(fps * durationSec));
+    const total = Number(totalFramesOverride) > 0
+      ? Math.max(1, Math.round(Number(totalFramesOverride)))
+      : Math.max(1, Math.round(fps * durationSec));
     const safeIdx = ((Math.round(idx) % total) + total) % total;
     const nextState = evaluateEpisodeFrame(spec, safeIdx, total, fps);
     lastFrameState = nextState;
     renderFrameToCanvas(nextState);
     if (onFrameEvaluated) onFrameEvaluated(nextState);
     return nextState;
+  }
+
+  function evaluateAndDraw(idx: number): EpisodeFrameState {
+    return renderDeterministicFrame(idx);
   }
 
   $effect(() => {
@@ -333,7 +345,9 @@
     failedUrls.clear();
   });
 
-  const showLetterbox = $derived(spec?.letterbox ?? letterbox);
+  const showLetterbox = $derived(
+    useNinjaSprites ? (spec?.letterbox ?? letterbox) : false
+  );
   const activeSubtitle = $derived(
     lastFrameState?.activeSubtitle?.text ? lastFrameState.activeSubtitle : null
   );

@@ -88,6 +88,9 @@
 
   const isDashboardRoute = $derived(page.url.pathname === '/dashboard' || page.url.pathname === '/');
   const isDocsRoute = $derived(page.url.pathname === '/docs' || page.url.pathname.startsWith('/docs/'));
+  const isChromelessStageRoute = $derived(
+    page.url.pathname === '/3d/episode' || page.url.pathname.startsWith('/3d/episode/')
+  );
   const isCustomLayoutRoute = $derived(isDashboardRoute || isDocsRoute);
   const railNinja = $derived(getNinjasForRoute(page.url.pathname)[0]);
   const isNavigating = $derived(Boolean(navigating?.to));
@@ -212,6 +215,11 @@
   });
 </script>
 
+{#if isChromelessStageRoute}
+  <div id="konoha-stage-root" data-testid="chromeless-stage-root" class="fixed inset-0 w-screen h-screen bg-black overflow-hidden">
+    {@render children()}
+  </div>
+{:else}
 <KyubiBackground />
 <ToastHost />
 <ConfirmModal />
@@ -502,4 +510,5 @@
   <ThemeSwitcher />
   <PasswordChangeModal />
 </div>
+{/if}
 {/if}

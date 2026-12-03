@@ -240,12 +240,17 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: StorySpecV4; pro
   if (!parsedOpts.ok) {
     return { ok: false, payload: { success: false, error: parsedOpts.error } };
   }
-  const spec = compilePromptToStorySpecV4(rawPrompt, parsedOpts.options);
+  const presetId = typeof body.preset === 'string' && body.preset.trim() ? body.preset.trim() : undefined;
+  const spec = compilePromptToStorySpecV4(rawPrompt, {
+    ...parsedOpts.options,
+    ...(presetId ? { preset: presetId } : {})
+  });
   const validation = validateStorySpecV4(spec);
   if (!validation.ok) {
     return { ok: false, payload: { success: false, error: validation.problems.join('; '), validation } };
   }
-  return { ok: true, spec, prompt: rawPrompt };
+  const specWithPreset = presetId ? ({ ...spec, stylePreset: presetId } as StorySpecV4) : spec;
+  return { ok: true, spec: specWithPreset, prompt: rawPrompt };
 }
 
 function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, jobDir: string, spec: StorySpecV4): void {

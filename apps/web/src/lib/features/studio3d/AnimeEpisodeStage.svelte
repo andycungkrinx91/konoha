@@ -49,6 +49,9 @@
   let sceneRef = $state<{
     renderDeterministicFrame: (frameIndex: number, totalFrames: number, fps?: number) => Promise<EpisodeFrameState>;
   } | null>(null);
+  let canvasStageRef = $state<{
+    renderDeterministicFrame: (frameIndex: number, totalFrames?: number, fps?: number) => EpisodeFrameState;
+  } | null>(null);
   let mounted = $state(false);
   let clientCaps = $state<ClientRenderCapabilities>({
     webgl2: true,
@@ -68,7 +71,7 @@
     )
   );
   const useCpuCanvas = $derived(
-    renderMode === 'always' && (usePromptArtStage || resolvedProfile.effectiveEngine === 'canvas-2d-cpu')
+    usePromptArtStage || (renderMode === 'always' && resolvedProfile.effectiveEngine === 'canvas-2d-cpu')
   );
   const enablePost = $derived(
     renderMode === 'manual' ? true : resolvedProfile.enablePostProcessing
@@ -94,11 +97,11 @@
   );
 
   function waitForSceneReady(timeoutMs = 5000): Promise<void> {
-    if (sceneRef) return Promise.resolve();
+    if (useCpuCanvas ? canvasStageRef : sceneRef) return Promise.resolve();
     return new Promise((resolve) => {
       const deadline = Date.now() + timeoutMs;
       const poll = () => {
-        if (sceneRef || Date.now() >= deadline) {
+        if ((useCpuCanvas ? canvasStageRef : sceneRef) || Date.now() >= deadline) {
           resolve();
           return;
         }
@@ -119,9 +122,9 @@
       };
       win.__renderFrame = async (frameIndex: number, totalFrames: number, fps = 24) => {
         await waitForSceneReady();
-        const evaluated = sceneRef
-          ? await sceneRef.renderDeterministicFrame(frameIndex, totalFrames, fps)
-          : null;
+        const evaluated = useCpuCanvas
+          ? (canvasStageRef ? canvasStageRef.renderDeterministicFrame(frameIndex, totalFrames, fps) : null)
+          : (sceneRef ? await sceneRef.renderDeterministicFrame(frameIndex, totalFrames, fps) : null);
         if (evaluated) {
           lastFrameState = evaluated;
         }
@@ -162,8 +165,9 @@
   {#if mounted}
     {#if useCpuCanvas}
       <AnimeCanvasFallbackStage
+        bind:this={canvasStageRef}
         spec={activeSpec}
-        {playing}
+        playing={renderMode === 'always' ? playing : false}
         {frameIndex}
         letterbox={showLetterbox}
         {showHud}

@@ -8,6 +8,6 @@
   const showHud = $derived(page.url.searchParams.get('hud') === '1');
 </script>
 
-<div class="w-full min-h-[100dvh] h-[100dvh] bg-black overflow-hidden">
+<div class="fixed inset-0 w-screen h-screen bg-black overflow-hidden">
   <AnimeEpisodeStage {renderMode} {showHud} width="100%" height="100%" />
 </div>

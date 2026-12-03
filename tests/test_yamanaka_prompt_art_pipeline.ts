@@ -10,6 +10,7 @@
  */
 
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 
@@ -181,6 +182,29 @@ async function main(): Promise<void> {
   assert.notEqual(sigPen1, sigRoom1, 'Product Shot and Room presets must render distinct compositions');
   assert.ok(penScene1.fills.includes('#dc2626') || sigPen1.includes('#dc2626'), 'Red pen canvas must actually draw red ink/barrel');
   console.log('  ✓ Canvas 2D renderer produces distinct prompt-driven artwork across prompts and scenes');
+
+  // Video clip frames animate smoothly across timeSec and /3d/episode renders chromeless without Web UI chrome
+  const penFrameMid = createRecordingCanvasContext();
+  renderPromptArtToCanvas(penFrameMid.ctx, 640, 360, {
+    prompt: 'Red pen with draw book',
+    preset: 'product_shot',
+    shotIndex: 0,
+    shotName: 'studio_hero_angle',
+    timeSec: 1.5
+  });
+  assert.notEqual(sigPen1, penFrameMid.ops.join('|'), 'Video clip frames must animate smoothly across timeSec');
+
+  const layoutSrc = fs.readFileSync(path.join(REPO, 'apps', 'web', 'src', 'routes', '+layout.svelte'), 'utf8');
+  assert.ok(layoutSrc.includes('isChromelessStageRoute'), '+layout.svelte must isolate /3d/episode as chromeless');
+  assert.ok(layoutSrc.includes("'/3d/episode'"), '+layout.svelte must match /3d/episode route');
+
+  const episodeStageSrc = fs.readFileSync(
+    path.join(REPO, 'apps', 'web', 'src', 'lib', 'features', 'studio3d', 'AnimeEpisodeStage.svelte'),
+    'utf8'
+  );
+  assert.ok(episodeStageSrc.includes('canvasStageRef'), 'AnimeEpisodeStage must bind canvasStageRef for manual MP4 frame capture');
+  assert.ok(episodeStageSrc.includes('usePromptArtStage ||'), 'AnimeEpisodeStage must use prompt-driven 2D art in manual MP4 capture mode');
+  console.log('  ✓ Chromeless /3d/episode layout and manual-mode MP4 prompt-art capture verified');
 
   console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
 }
