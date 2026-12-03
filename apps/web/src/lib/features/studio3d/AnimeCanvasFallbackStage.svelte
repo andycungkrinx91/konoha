@@ -8,11 +8,19 @@
     type EpisodeFrameState,
     type EpisodeSpec
   } from './threlteEpisodeDirector.ts';
+  import {
+    analyzePromptVisuals,
+    renderPromptArtToCanvas,
+    shouldUseNinjaSpriteStage
+  } from './promptArtRenderer.ts';
 
   let {
     spec = DEFAULT_EPISODE_SPEC as EpisodeSpec,
     playing = true,
     frameIndex = 0,
+    shotIndex = undefined as number | undefined,
+    shotName = '' as string,
+    presetId = null as string | null,
     letterbox = true,
     showHud = false,
     width = '100%',
@@ -23,6 +31,9 @@
     spec?: EpisodeSpec;
     playing?: boolean;
     frameIndex?: number;
+    shotIndex?: number;
+    shotName?: string;
+    presetId?: string | null;
     letterbox?: boolean;
     showHud?: boolean;
     width?: string;
@@ -33,8 +44,17 @@
 
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let lastFrameState = $state<EpisodeFrameState | null>(null);
+  let lastArtCategory = $state<string>('sculptural_object');
   let reducedMotion = $state(false);
   let imageRevision = $state(0);
+
+  const effectivePrompt = $derived(
+    String(((spec as unknown as Record<string, unknown>)?.prompt) || spec?.title || '').trim()
+  );
+  const effectivePreset = $derived(
+    presetId || String(((spec as unknown as Record<string, unknown>)?.stylePreset) || '').trim() || null
+  );
+  const useNinjaSprites = $derived(shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset));
 
   const imageCache = new Map<string, HTMLImageElement>();
   const failedUrls = new Set<string>();
@@ -146,6 +166,24 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    if (!useNinjaSprites) {
+      const resolvedShotIndex = typeof shotIndex === 'number'
+        ? shotIndex
+        : Math.max(0, (Array.isArray(spec?.shots) ? spec.shots.findIndex((s) => String(s.id) === String(state.shotId)) : 0));
+      const resolvedShotName = shotName || state.shotName || '';
+      const plan = renderPromptArtToCanvas(ctx, cssW, cssH, {
+        prompt: effectivePrompt || 'Studio composition',
+        preset: effectivePreset,
+        shotIndex: resolvedShotIndex,
+        shotName: resolvedShotName,
+        timeSec: state.timeSec,
+        compact
+      });
+      lastArtCategory = plan.category;
+      return;
+    }
+
+    lastArtCategory = analyzePromptVisuals(effectivePrompt, effectivePreset).category;
     const bgHex = toHex(state.lightConfig.bg);
     const keyHex = toHex(state.lightConfig.key[0]);
     const rimHex = toHex(state.lightConfig.rim[0]);
@@ -252,6 +290,9 @@
     const _rev = imageRevision;
     const _spec = spec;
     const _idx = frameIndex;
+    const _shotIdx = shotIndex;
+    const _shotName = shotName;
+    const _preset = presetId;
     if (!playing || reducedMotion || compact) {
       evaluateAndDraw(_idx);
     }
@@ -303,6 +344,8 @@
   style="width: {width}; height: {height};"
   data-testid="anime-canvas-cpu-stage"
   data-render-engine="canvas-2d-cpu"
+  data-art-engine={useNinjaSprites ? 'ninja-sprite-stage' : 'prompt-2d-art'}
+  data-art-category={lastArtCategory}
   data-shot-id={lastFrameState?.shotId || ''}
   data-frame-index={String(lastFrameState?.frameIndex ?? 0)}
 >

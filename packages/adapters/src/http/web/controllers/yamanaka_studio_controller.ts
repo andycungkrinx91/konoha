@@ -188,16 +188,23 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
     if (!parsedOpts.ok) {
       return sendJson(res, 400, { success: false, error: parsedOpts.error });
     }
-    const spec = compilePromptToStorySpecV4(prompt, parsedOpts.options);
+    const compileOptions = {
+      ...parsedOpts.options,
+      ...(presetCheck.presetResolved?.preset?.id ? { preset: String(presetCheck.presetResolved.preset.id) } : {})
+    };
+    const spec = compilePromptToStorySpecV4(prompt, compileOptions);
     const validation = validateStorySpecV4(spec);
     if (!validation.ok) {
       return sendJson(res, 400, { success: false, error: validation.problems.join('; '), spec, validation });
     }
+    const specWithPreset = presetCheck.presetResolved?.preset?.id
+      ? { ...spec, stylePreset: String(presetCheck.presetResolved.preset.id) }
+      : spec;
     return sendJson(res, 200, {
       success: true,
       preset: presetCheck.presetResolved?.preset?.id ?? null,
       mode: presetCheck.presetResolved?.mode ?? '2d',
-      spec,
+      spec: specWithPreset,
       validation,
       panels: buildStoryboardPanels(spec)
     });

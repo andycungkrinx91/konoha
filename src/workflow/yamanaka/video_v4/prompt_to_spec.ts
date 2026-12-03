@@ -25,6 +25,7 @@ export interface PromptToSpecOptions {
   readonly durationSeconds?: number;
   readonly shotCount?: number;
   readonly title?: string;
+  readonly preset?: string;
   readonly biome?: BiomeKind;
   readonly sceneType?: AnimeSceneType;
   readonly lightingPreset?: ThrelteLightingPreset;
@@ -248,17 +249,28 @@ function resolveDurationSeconds(prompt: string, override?: number): number {
   return 24;
 }
 
+const PRESET_SHOT_LABELS: Readonly<Record<string, readonly string[]>> = {
+  product_shot: ['studio_hero_angle', 'macro_detail_closeup', 'three_quarter_showcase', 'rim_light_finale', 'top_down_flatlay', 'clean_outro'],
+  character: ['character_hero_stance', 'portrait_closeup', 'dynamic_motion_beat', 'dramatic_rim_pose', 'expression_beat', 'final_pose'],
+  room: ['interior_wide_view', 'window_light_corner', 'furnishing_detail', 'warm_depth_pan', 'ambient_hold', 'closing_frame'],
+  logo_3d: ['emblem_front_reveal', 'bevel_specular_sweep', 'angled_monolith', 'metallic_outro', 'rim_glow_hold', 'brand_lockup'],
+  cinematic: ['widescreen_establishing', 'subject_tracking_shot', 'dramatic_angle_shift', 'final_horizon_hold', 'mood_transition', 'epilogue_frame']
+};
+
 function buildShots(
   totalFrames: number,
   shotCount: number,
   sceneType: AnimeSceneType,
   lightingPreset: ThrelteLightingPreset,
   vfxTheme: VfxThemeKind,
+  preset?: string,
 ): ShotSpecV4[] {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
-  const labels = highEnergy
-    ? ['establishing_approach', 'ambush_confrontation', 'clash_exchange', 'climax_finisher', 'aftermath_resolve', 'epilogue_horizon']
-    : ['establishing_space', 'character_focus', 'quiet_exchange', 'closing_beat', 'gentle_outro', 'final_stillness'];
+  const presetLabels = preset ? PRESET_SHOT_LABELS[preset] : undefined;
+  const labels = presetLabels
+    || (highEnergy
+      ? ['establishing_approach', 'ambush_confrontation', 'clash_exchange', 'climax_finisher', 'aftermath_resolve', 'epilogue_horizon']
+      : ['establishing_space', 'character_focus', 'quiet_exchange', 'closing_beat', 'gentle_outro', 'final_stillness']);
   const baseLight = lightingPreset === 'sunset' ? 'golden' : lightingPreset === 'cyberpunk' ? 'night' : 'day';
   const shots: ShotSpecV4[] = [];
   let cursor = 0;
@@ -431,17 +443,25 @@ export function compilePromptToStorySpecV4(
   const fps = Number.isInteger(options.fps) && (options.fps || 0) > 0 ? Number(options.fps) : 24;
   const durationSeconds = resolveDurationSeconds(cleanPrompt, options.durationSeconds);
   const totalFrames = durationSeconds * fps;
-  const profile = resolveBiomeProfile(cleanPrompt, options.biome);
+  const presetId = typeof options.preset === 'string' ? options.preset.trim().toLowerCase() : '';
+  const effectiveBiome = options.biome || (presetId === 'room' ? 'study_room' : undefined);
+  const profile = resolveBiomeProfile(cleanPrompt, effectiveBiome);
   const sceneType = resolveSceneType(cleanPrompt, options.sceneType);
-  const lightingPreset = resolveLighting(cleanPrompt, profile, options.lightingPreset);
-  const vfxTheme = resolveVfxTheme(cleanPrompt, profile, sceneType, options.vfxTheme);
+  const effectiveLightOverride = options.lightingPreset
+    || ((presetId === 'product_shot' || presetId === 'logo_3d' || presetId === 'room') && !/\b(cyber|neon|midnight|night|sunset|dusk)\b/i.test(cleanPrompt)
+      ? 'studio'
+      : undefined);
+  const lightingPreset = resolveLighting(cleanPrompt, profile, effectiveLightOverride);
+  const effectiveVfxOverride = options.vfxTheme
+    || ((presetId === 'product_shot' || presetId === 'logo_3d') ? 'none' : undefined);
+  const vfxTheme = resolveVfxTheme(cleanPrompt, profile, sceneType, effectiveVfxOverride);
   const characters = extractCharacters(cleanPrompt, sceneType);
   const defaultShots = durationSeconds >= 24 ? 4 : durationSeconds >= 12 ? 3 : 2;
   const shotCount = Number.isInteger(options.shotCount) && (options.shotCount || 0) >= 1
     ? Math.min(totalFrames, Number(options.shotCount))
     : defaultShots;
 
-  const shots = buildShots(totalFrames, shotCount, sceneType, lightingPreset, vfxTheme);
+  const shots = buildShots(totalFrames, shotCount, sceneType, lightingPreset, vfxTheme, presetId || undefined);
   const cameraRail = buildCameraRail(totalFrames, sceneType, shotCount);
   const { cues, motionCues } = buildCuesAndMotions(characters, shots, fps, sceneType);
   const assetQueries = buildAssetQueries(cleanPrompt, profile, characters, sceneType);

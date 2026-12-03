@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Verifies Yamanaka 2D Studio prompt-driven art generation and preset-aware StorySpecV4 compilation:
+ *  - Preset-specific shot names & lighting (`product_shot`, `room`, `logo_3d`, `character`, `cinematic`)
+ *  - Non-ninja prompts NEVER fall back to static Konoha ninja sprites
+ *  - Different prompts ("Red pen with draw book" vs ceramic mug vs cozy room vs 3D logo) produce distinct art & palettes
+ *  - Scene 1 vs Scene 2 produce genuinely distinct camera framing & canvas draw signatures
+ */
+
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { pathToFileURL } = require('node:url');
+
+const REPO = path.resolve(__dirname, '..');
+
+function createRecordingCanvasContext(): {
+  ctx: CanvasRenderingContext2D;
+  ops: string[];
+  fills: string[];
+} {
+  const ops: string[] = [];
+  const fills: string[] = [];
+  let currentFill = '';
+  const fakeGrad = {
+    addColorStop(offset: number, color: string) {
+      ops.push(`gradStop:${offset}:${color}`);
+    }
+  };
+  const ctx = {
+    get fillStyle() { return currentFill; },
+    set fillStyle(val: unknown) {
+      currentFill = typeof val === 'string' ? val : '[gradient]';
+      fills.push(currentFill);
+    },
+    strokeStyle: '',
+    lineWidth: 1,
+    font: '',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    save: () => ops.push('save'),
+    restore: () => ops.push('restore'),
+    translate: (x: number, y: number) => ops.push(`translate:${x.toFixed(1)},${y.toFixed(1)}`),
+    rotate: (a: number) => ops.push(`rotate:${a.toFixed(3)}`),
+    scale: (x: number, y: number) => ops.push(`scale:${x.toFixed(2)},${y.toFixed(2)}`),
+    createLinearGradient: () => fakeGrad,
+    createRadialGradient: () => fakeGrad,
+    fillRect: (x: number, y: number, w: number, h: number) => ops.push(`fillRect:${x.toFixed(0)},${y.toFixed(0)},${w.toFixed(0)},${h.toFixed(0)}`),
+    strokeRect: (x: number, y: number, w: number, h: number) => ops.push(`strokeRect:${x.toFixed(0)},${y.toFixed(0)},${w.toFixed(0)},${h.toFixed(0)}`),
+    beginPath: () => ops.push('beginPath'),
+    closePath: () => ops.push('closePath'),
+    moveTo: (x: number, y: number) => ops.push(`moveTo:${x.toFixed(0)},${y.toFixed(0)}`),
+    lineTo: (x: number, y: number) => ops.push(`lineTo:${x.toFixed(0)},${y.toFixed(0)}`),
+    quadraticCurveTo: () => ops.push('quad'),
+    bezierCurveTo: () => ops.push('bezier'),
+    arc: (_x: number, _y: number, r: number) => ops.push(`arc:${r.toFixed(1)}`),
+    ellipse: (_x: number, _y: number, rx: number, ry: number) => ops.push(`ellipse:${rx.toFixed(1)},${ry.toFixed(1)}`),
+    roundRect: (_x: number, _y: number, w: number, h: number) => ops.push(`roundRect:${w.toFixed(0)},${h.toFixed(0)}`),
+    fill: () => ops.push('fill'),
+    stroke: () => ops.push('stroke'),
+    fillText: (txt: string) => ops.push(`text:${txt}`)
+  };
+  return { ctx: ctx as unknown as CanvasRenderingContext2D, ops, fills };
+}
+
+async function main(): Promise<void> {
+  const {
+    analyzePromptVisuals,
+    renderPromptArtToCanvas,
+    resolveShotFraming,
+    shouldUseNinjaSpriteStage
+  } = await import(
+    pathToFileURL(path.join(REPO, 'apps', 'web', 'src', 'lib', 'features', 'studio3d', 'promptArtRenderer.ts')).href
+  );
+
+  // Backend StorySpecV4 preset-aware compilation
+  const { compilePromptToStorySpecV4 } = require(
+    path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'prompt_to_spec.js')
+  );
+  const { validateStorySpecV4 } = require(
+    path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'story_schema.js')
+  );
+
+  const penSpec = compilePromptToStorySpecV4('Red pen with draw book', {
+    preset: 'product_shot',
+    durationSeconds: 4,
+    fps: 24
+  });
+  assert.equal(validateStorySpecV4(penSpec).ok, true, 'Product Shot StorySpecV4 must validate cleanly');
+  assert.equal(penSpec.lightingPreset, 'studio', 'Product Shot must default to studio lighting');
+  assert.equal(penSpec.shots[0].name, 'studio_hero_angle');
+  assert.equal(penSpec.shots[1].name, 'macro_detail_closeup');
+
+  const roomSpec = compilePromptToStorySpecV4('Cozy sunlit reading room with bookshelves', {
+    preset: 'room',
+    durationSeconds: 5,
+    fps: 24
+  });
+  assert.equal(validateStorySpecV4(roomSpec).ok, true);
+  assert.equal(roomSpec.biome, 'study_room');
+  assert.equal(roomSpec.shots[0].name, 'interior_wide_view');
+
+  const logoSpec = compilePromptToStorySpecV4('Brushed gold emblem for Apex Labs', {
+    preset: 'logo_3d',
+    durationSeconds: 4,
+    fps: 24
+  });
+  assert.equal(validateStorySpecV4(logoSpec).ok, true);
+  assert.equal(logoSpec.shots[0].name, 'emblem_front_reveal');
+  console.log('  ✓ StorySpecV4 compiles preset-specific shots & studio lighting (no generic ninja defaults)');
+
+  // Prompt visual analysis & ninja-sprite guard
+  assert.equal(shouldUseNinjaSpriteStage('Red pen with draw book', 'product_shot'), false);
+  assert.equal(shouldUseNinjaSpriteStage('Minimalist matte ceramic mug on wooden desk', 'product_shot'), false);
+  assert.equal(shouldUseNinjaSpriteStage('Cozy sunlit bedroom', 'room'), false);
+  assert.equal(shouldUseNinjaSpriteStage('Gold hexagonal badge for Nova Tech', 'logo_3d'), false);
+  assert.equal(shouldUseNinjaSpriteStage('Naruto vs Sasuke in Konoha', 'cinematic'), true);
+
+  const penPlan = analyzePromptVisuals('Red pen with draw book', 'product_shot');
+  assert.equal(penPlan.category, 'stationery');
+  assert.equal(penPlan.palette.primary, '#dc2626', 'Red pen prompt must resolve crimson/red primary color');
+  assert.equal(penPlan.subjects.hasPen, true);
+  assert.equal(penPlan.subjects.hasBook, true);
+
+  const mugPlan = analyzePromptVisuals('Minimalist matte ceramic mug on a warm wooden desk', 'product_shot');
+  assert.equal(mugPlan.category, 'drinkware');
+  assert.equal(mugPlan.subjects.hasMug, true);
+
+  const logoPlan = analyzePromptVisuals('Brushed gold emblem for Apex Labs', 'logo_3d');
+  assert.equal(logoPlan.category, 'logo');
+  assert.equal(logoPlan.monogram, 'BG');
+  console.log('  ✓ Prompt visual analyzer routes subjects, colors, and ninja-sprite guard accurately');
+
+  // Canvas 2D renderer produces genuinely distinct Scene 1 vs Scene 2 and distinct prompts
+  const f0 = resolveShotFraming(0, 'studio_hero_angle');
+  const f1 = resolveShotFraming(1, 'macro_detail_closeup');
+  assert.notEqual(f0.zoom, f1.zoom, 'Scene 1 and Scene 2 must have distinct camera zoom');
+  assert.notEqual(f0.panX, f1.panX, 'Scene 1 and Scene 2 must have distinct camera pan');
+
+  const penScene1 = createRecordingCanvasContext();
+  renderPromptArtToCanvas(penScene1.ctx, 640, 360, {
+    prompt: 'Red pen with draw book',
+    preset: 'product_shot',
+    shotIndex: 0,
+    shotName: 'studio_hero_angle'
+  });
+
+  const penScene2 = createRecordingCanvasContext();
+  renderPromptArtToCanvas(penScene2.ctx, 640, 360, {
+    prompt: 'Red pen with draw book',
+    preset: 'product_shot',
+    shotIndex: 1,
+    shotName: 'macro_detail_closeup'
+  });
+
+  const mugScene1 = createRecordingCanvasContext();
+  renderPromptArtToCanvas(mugScene1.ctx, 640, 360, {
+    prompt: 'Minimalist matte ceramic mug on a warm wooden desk',
+    preset: 'product_shot',
+    shotIndex: 0,
+    shotName: 'studio_hero_angle'
+  });
+
+  const roomScene1 = createRecordingCanvasContext();
+  renderPromptArtToCanvas(roomScene1.ctx, 640, 360, {
+    prompt: 'Cozy sunlit reading room with bookshelves',
+    preset: 'room',
+    shotIndex: 0,
+    shotName: 'interior_wide_view'
+  });
+
+  const sigPen1 = penScene1.ops.join('|');
+  const sigPen2 = penScene2.ops.join('|');
+  const sigMug1 = mugScene1.ops.join('|');
+  const sigRoom1 = roomScene1.ops.join('|');
+
+  assert.ok(penScene1.ops.length > 20, 'Scene 1 must render rich layered vector art');
+  assert.notEqual(sigPen1, sigPen2, 'Scene 1 and Scene 2 for the same prompt must render distinct frames');
+  assert.notEqual(sigPen1, sigMug1, 'Different prompts must render completely distinct 2D art');
+  assert.notEqual(sigPen1, sigRoom1, 'Product Shot and Room presets must render distinct compositions');
+  assert.ok(penScene1.fills.includes('#dc2626') || sigPen1.includes('#dc2626'), 'Red pen canvas must actually draw red ink/barrel');
+  console.log('  ✓ Canvas 2D renderer produces distinct prompt-driven artwork across prompts and scenes');
+
+  console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
+}
+
+main().catch((err) => {
+  console.error('test_yamanaka_prompt_art_pipeline failed:', err);
+  process.exit(1);
+});

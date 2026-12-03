@@ -16,6 +16,7 @@
     type EpisodeFrameState,
     type EpisodeSpec
   } from './threlteEpisodeDirector.ts';
+  import { shouldUseNinjaSpriteStage } from './promptArtRenderer.ts';
 
   let {
     initialSpec = DEFAULT_EPISODE_SPEC as EpisodeSpec,
@@ -60,8 +61,14 @@
   });
 
   const resolvedProfile = $derived(resolveEffectiveClientProfile(renderProfile, clientCaps));
+  const usePromptArtStage = $derived(
+    !shouldUseNinjaSpriteStage(
+      String(((activeSpec as unknown as Record<string, unknown>)?.prompt) || activeSpec?.title || ''),
+      String(((activeSpec as unknown as Record<string, unknown>)?.stylePreset) || '') || null
+    )
+  );
   const useCpuCanvas = $derived(
-    renderMode === 'always' && resolvedProfile.effectiveEngine === 'canvas-2d-cpu'
+    renderMode === 'always' && (usePromptArtStage || resolvedProfile.effectiveEngine === 'canvas-2d-cpu')
   );
   const enablePost = $derived(
     renderMode === 'manual' ? true : resolvedProfile.enablePostProcessing

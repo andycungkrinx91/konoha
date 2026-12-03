@@ -383,6 +383,8 @@
                 spec={compiledSpec || undefined}
                 playing={false}
                 frameIndex={midFrame}
+                shotIndex={idx}
+                shotName={panel.name}
                 compact={true}
                 letterbox={false}
                 width="100%"

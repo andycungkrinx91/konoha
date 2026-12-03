@@ -423,6 +423,9 @@
                 spec={quickSpec}
                 playing={false}
                 frameIndex={midFrame}
+                shotIndex={idx}
+                shotName={panel.name}
+                presetId={selectedPresetId}
                 compact={true}
                 letterbox={false}
                 width="100%"
