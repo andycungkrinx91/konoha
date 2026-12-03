@@ -244,7 +244,7 @@ function updateWebhook(id: string, data: UpdateWebhookInput = {}): WebhookRecord
       : existingAuthType;
 
     const existingRawToken = typeof row.auth_token === 'string' ? row.auth_token : '';
-    let encryptedToken = existingRawToken && !vault.isEncrypted(existingRawToken)
+    let encryptedToken = existingRawToken
       ? vault.encryptSecret(existingRawToken)
       : existingRawToken;
     if (data.auth_token === null) {

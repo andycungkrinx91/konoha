@@ -185,6 +185,7 @@ export type { ApplyConfigEnvOptions } from './config_access.js';
 
 export {
   getKeyFilePath,
+  getSaltFilePath,
   encryptSecret,
   decryptSecret,
   isEncrypted,
@@ -322,6 +323,7 @@ export interface KernelConfigAccessFacade {
 
 export interface KernelCryptoVaultFacade {
   getKeyFilePath(): string;
+  getSaltFilePath(): string;
   encryptSecret(plaintext: unknown): string;
   decryptSecret(value: unknown): string;
   isEncrypted(value: unknown): boolean;

@@ -73,9 +73,7 @@ function decryptApiKey(rawKey: string | null | undefined): string | null {
 
 function encryptApiKey(rawKey: string | null | undefined): string | null {
   if (!rawKey) return null;
-  if (vault.isEncrypted(rawKey)) {
-    return rawKey;
-  }
+  // Delegate encrypted inputs to encryptSecret so legacy v1 / fixed-salt envelopes lazy-migrate on write.
   const encrypted = vault.encryptSecret(rawKey);
   if (!encrypted) {
     throw new Error('Crypto vault key unavailable: failed to encrypt bridge api_key');
@@ -236,7 +234,7 @@ function upsertBridge(bridgeDict: BridgeInput, dbPath: string | null = null): vo
     const rawKey = bridgeDict.apiKey ?? bridgeDict.api_key;
     const apiKey = hasExplicitKey
       ? encryptApiKey(rawKey)
-      : (typeof existingRow?.api_key === 'string' ? existingRow.api_key : null);
+      : (typeof existingRow?.api_key === 'string' && existingRow.api_key ? encryptApiKey(existingRow.api_key) : null);
     const streamUsage = _parseStreamUsage(
       bridgeDict.supportsStreamUsage !== undefined ? bridgeDict.supportsStreamUsage : bridgeDict.supports_stream_usage
     );

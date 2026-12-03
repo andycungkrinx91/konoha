@@ -107,7 +107,7 @@ function saveTelegramConfig({
     const isMaskedToken = typeof bot_token === 'string' && (bot_token.includes('...') || bot_token === '***' || /^\*+$/.test(bot_token));
     const encryptedToken = bot_token !== undefined && !isMaskedToken
       ? vault.encryptSecret(asText(bot_token).trim())
-      : (existingRawToken && !vault.isEncrypted(existingRawToken) ? vault.encryptSecret(existingRawToken) : existingRawToken);
+      : (existingRawToken ? vault.encryptSecret(existingRawToken) : existingRawToken);
 
     const newChatId = chat_id !== undefined ? asText(chat_id).trim() : asText(row?.chat_id);
 
@@ -115,7 +115,7 @@ function saveTelegramConfig({
     const isMaskedSecret = typeof webhook_secret === 'string' && webhook_secret.includes('***');
     const encryptedSecret = webhook_secret !== undefined && !isMaskedSecret
       ? vault.encryptSecret(asText(webhook_secret).trim())
-      : (existingRawSecret && !vault.isEncrypted(existingRawSecret) ? vault.encryptSecret(existingRawSecret) : existingRawSecret);
+      : (existingRawSecret ? vault.encryptSecret(existingRawSecret) : existingRawSecret);
 
     conn.prepare(`
       INSERT INTO telegram_config (
