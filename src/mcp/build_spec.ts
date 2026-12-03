@@ -73,7 +73,7 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     'Anti-Template Gate: (1) brief authored for this domain, (2) every section maps to a brief objective, (3) zero unrequested commerce/SaaS/catalog/pricing/cart/checkout/testimonials, (4) layout not recycled from a prior project, (5) motion/3D justified by the brief, (6) responsive plan for 375/768/1440. Any failure means redesign, not restyle.',
     'Theme Strategy: derive one project-specific color system from the brief; single vs dual theme is an audience/domain decision (dark-only cinema or light-only clinic are both valid). WCAG AA contrast; theme control only when both modes exist. Strictly ZERO emojis or emoticons in UI copy, headings, buttons, badges, or metadata (vector icons only).',
     'Required Konoha Branding & Metadata: Render the exact visible footer text `Build by konoha` and include `<meta name="generator" content="Build by konoha">` in the HTML `<head>`.',
-    'Real-Time Live Browser Monitoring & Meaningful Tests: Launch the dev server and open the live browser monitor (`live_browser_monitor`) so the user can watch progress in real time, and include meaningful automated smoke/interaction test scripts (`pnpm test`). After verification, generate/update the project maintenance skill into Konoha Project Knowledge RAG.',
+    'Real-Time Live Browser Monitoring & Meaningful Tests: Launch the real-time live builder via `konoha dev` (or `konoha run dev` / `pnpm dev`) so the user can watch progress in real time, and include meaningful automated smoke/interaction test scripts (`pnpm test`). After verification, generate/update the project maintenance skill into Konoha Project Knowledge RAG.',
     'Optional Figma & OpenDesign Integration: If Figma or OpenDesign exports (`*.fig`, `design-tokens.json`, `opendesign.json`) or live Figma/OpenDesign MCP tools are available, honor their tokens and layout; otherwise proceed autonomously.',
     'Apply semantic design tokens, accessible keyboard and focus states, reduced-motion fallbacks, transform/opacity-only motion, and teardown for timers, observers, listeners, and animation frames.',
     'Run Taste-Skill audits before completion: zero em-dash or en-dash characters, Pre-Flight Check, section-layout repetition, hero discipline when a hero exists, and preservation/brand fidelity when an existing brand exists.',
@@ -84,7 +84,7 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text'),
     'Zero Errors & Zero Warnings Mandate: Do not claim completion until every configured framework validation command (pnpm run build, pnpm run lint, pnpm run check for SvelteKit) passes cleanly with 0 errors and 0 warnings.',
     "SDLC & Anti-Slop Delivery Gate: Verify Definition-of-Readiness compliance and run 'rtk aislop scan --changes' to ensure ai_slop_findings: 0 and ai_slop_clean: true before delivery.",
-    "Mandatory package.json Scripts Invariant: EVERY build across all frameworks (Next.js, SvelteKit, Nuxt, Angular) MUST strictly provide working package.json scripts for 'pnpm lint', 'pnpm build', and 'pnpm start' (plus 'pnpm check' for SvelteKit)."
+    "Mandatory package.json Scripts Invariant: EVERY build across all frameworks (Next.js, SvelteKit, Nuxt, Angular) MUST strictly provide working package.json scripts for 'pnpm dev', 'pnpm lint', 'pnpm build', and 'pnpm start' (plus 'pnpm check' for SvelteKit)."
   ];
   return Array.from(new Set(directives));
 }

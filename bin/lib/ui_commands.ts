@@ -5,9 +5,13 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execSync } = require('child_process');
 const { fileExists, checkPortActive } = require('@konoha/kernel');
-const { SKILLS_DB_DIR, UI_PORT } = require('./paths');
+const { SKILLS_DB_DIR, UI_PORT, requireSrcModule } = require('./paths');
 const deployUtils = require('../../src/deploy_utils');
 const { C, header, log, info, success, warn, error, drawLogo } = require('./format');
+
+const { isBrowserAutoOpenBlocked } = requireSrcModule('workflow/jonin-builder/live_browser_monitor') as {
+  isBrowserAutoOpenBlocked: (options?: { autoOpen?: boolean; headless?: boolean }) => { blocked: boolean; reason?: string };
+};
 
 const {
   isSystemdAvailable,
@@ -17,19 +21,21 @@ const {
 
 const { cmdUiBuild } = require('./ui_build');
 
-function openUrlInBrowser(targetUrl: string) {
-  if (typeof targetUrl !== 'string' || !targetUrl.trim()) return;
+function openUrlInBrowser(targetUrl: string): boolean {
+  if (typeof targetUrl !== 'string' || !targetUrl.trim()) return false;
   let parsed;
   try {
     parsed = new URL(targetUrl.trim());
   } catch (_) {
-    return;
+    return false;
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return;
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
 
   const validHostnames = ['127.0.0.1', 'localhost', '::1', '[::1]'];
   const hostname = parsed.hostname.toLowerCase();
-  if (!validHostnames.includes(hostname)) return;
+  if (!validHostnames.includes(hostname)) return false;
+
+  if (isBrowserAutoOpenBlocked().blocked) return false;
 
   targetUrl = parsed.toString();
   const p = process.platform;
@@ -41,7 +47,9 @@ function openUrlInBrowser(targetUrl: string) {
     } else {
       spawn('xdg-open', [targetUrl], { stdio: 'ignore', detached: true, windowsHide: true }).unref();
     }
+    return true;
   } catch (_) { /* intentional fallback */ }
+  return false;
 }
 
 function uiPidFileForPort(port: number | string): string {
@@ -232,7 +240,7 @@ interface WebCommandOptions {
 async function cmdWebForeground(options: WebCommandOptions = {}): Promise<void> {
   const port = options.port || Number(process.env.PORT) || UI_PORT;
   const host = options.host || process.env.HOST || '127.0.0.1';
-  const openBrowser = process.env.KONOHA_DOCKER === '1' ? false : (options.openBrowser !== false);
+  const openBrowser = options.openBrowser !== false && !isBrowserAutoOpenBlocked().blocked;
   const token = options.token || null;
 
   const buildHandler = path.join(deployUtils.resolveWebUiDir() || path.resolve(__dirname, '..', '..', 'apps', 'web'), 'build', 'handler.js');
@@ -295,4 +303,4 @@ async function cmdUi(args: string[] = []): Promise<void> {
   }
 }
 
-export { cmdUi, cmdUiStop, checkPortActive, getServiceStatus, cmdUiService };
+export { cmdUi, cmdUiStop, checkPortActive, getServiceStatus, cmdUiService, openUrlInBrowser };

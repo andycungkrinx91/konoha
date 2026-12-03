@@ -5,7 +5,25 @@
 import * as http from 'http';
 import * as https from 'https';
 import { spawn, type ChildProcess } from 'child_process';
+import {
+  buildDevSpawnSpec,
+  detectDevServerUrlFromOutput,
+  isBrowserAutoOpenBlocked,
+  normalizeLocalDevUrl,
+  readDevProjectManifest,
+  resolveDevPackageManager,
+  spawnDevServerChild,
+  terminateDevServerTree,
+  type DevPackageManager
+} from './dev_server_runner.js';
 export { verifyInteractiveExperienceWithPlaywright } from './live_browser_playwright.js';
+export {
+  buildDevSpawnSpec,
+  detectDevServerUrlFromOutput,
+  isBrowserAutoOpenBlocked,
+  resolveDevPackageManager
+};
+export type { BrowserOpenGuardOptions, BrowserOpenGuardResult, DevPackageManager } from './dev_server_runner.js';
 
 export interface ViewportSpec {
   name?: string;
@@ -128,15 +146,12 @@ export async function openSystemBrowser(
   url: string,
   options: OpenBrowserOptions = {}
 ): Promise<OpenBrowserResult> {
-  const autoOpen = options.autoOpen !== false;
-  const isCi = Boolean(
-    process.env.CI || process.env.KONOHA_HEADLESS_TEST === '1' || options.headless === true
-  );
+  const guard = isBrowserAutoOpenBlocked(options);
   const spec = resolveSystemBrowserCommand(url, options.platform || process.platform);
-  if (!autoOpen || isCi) {
+  if (guard.blocked) {
     return {
       opened: false,
-      skipped_reason: !autoOpen ? 'autoOpen_disabled' : 'ci_or_headless_mode',
+      skipped_reason: guard.reason,
       command: spec.command,
       args: spec.args
     };
@@ -312,4 +327,249 @@ export async function runLiveBrowserMonitor(
     browser_launch: browserLaunch,
     inspection
   };
+}
+
+export interface DevServerReadyInfo {
+  url: string;
+  package_manager: DevPackageManager;
+  pid?: number;
+  browser: OpenBrowserResult;
+  elapsed_ms: number;
+}
+
+export interface StartDevServerOptions {
+  projectDir?: string;
+  port?: number;
+  url?: string;
+  openBrowser?: boolean;
+  headless?: boolean;
+  once?: boolean;
+  timeoutMs?: number;
+  pollIntervalMs?: number;
+  openBrowserFn?: (url: string, opts: OpenBrowserOptions) => Promise<OpenBrowserResult>;
+  onStdout?: (chunk: string) => void;
+  onStderr?: (chunk: string) => void;
+  onReady?: (info: DevServerReadyInfo) => void;
+  extraEnv?: Record<string, string>;
+}
+
+export interface DevServerRunResult {
+  status: 'stopped';
+  project_dir: string;
+  package_manager: DevPackageManager;
+  url: string;
+  pid?: number;
+  browser: OpenBrowserResult;
+  elapsed_ms: number;
+  once: boolean;
+  exit_code: number | null;
+  signal: NodeJS.Signals | null;
+}
+
+function appendLogTail(existing: string, chunk: string): string {
+  const combined = existing + chunk;
+  return combined.length > 4000 ? combined.slice(-4000) : combined;
+}
+
+async function waitForStartedDevServerReady(params: {
+  child: ChildProcess;
+  getCandidateUrl: () => string | null;
+  getEarlyExit: () => { code: number | null; signal: NodeJS.Signals | null } | null;
+  getLogTail: () => string;
+  timeoutMs: number;
+  pollIntervalMs: number;
+}): Promise<{ url: string; status: number }> {
+  const deadline = Date.now() + params.timeoutMs;
+  while (Date.now() < deadline) {
+    const exitInfo = params.getEarlyExit();
+    if (exitInfo) {
+      throw new Error(
+        `Dev server exited before becoming ready (code=${exitInfo.code}, signal=${exitInfo.signal}): ${params.getLogTail().trim()}`
+      );
+    }
+    const candidateUrl = params.getCandidateUrl();
+    if (candidateUrl) {
+      const remainingMs = Math.max(250, deadline - Date.now());
+      const res = await fetchHtmlPage(candidateUrl, Math.min(2000, remainingMs));
+      if (res.ok) {
+        return { url: candidateUrl, status: res.status };
+      }
+    }
+    await new Promise((r) => setTimeout(r, params.pollIntervalMs));
+  }
+  const lastUrl = params.getCandidateUrl();
+  throw new Error(
+    `Timed out after ${params.timeoutMs}ms waiting for dev server readiness${lastUrl ? ` (${lastUrl})` : ''}. ${params.getLogTail().trim()}`
+  );
+}
+
+/**
+ * Start a project's dev server in real time (`shell: false`), stream logs, wait for HTTP
+ * readiness, open the local system browser when permitted by `isBrowserAutoOpenBlocked`,
+ * and guarantee clean process-tree teardown on `--once` or shutdown signals.
+ */
+export async function startDevServerWithLiveBrowser(
+  options: StartDevServerOptions = {}
+): Promise<DevServerRunResult> {
+  const startedAt = Date.now();
+  const manifest = readDevProjectManifest(options.projectDir || process.cwd());
+  let explicitUrl: string | null = null;
+  if (options.url) {
+    explicitUrl = normalizeLocalDevUrl(options.url);
+    if (!explicitUrl) {
+      throw new Error(`Invalid dev server URL "${options.url}": expected an http:// or https:// URL.`);
+    }
+  }
+  const pm = resolveDevPackageManager(manifest.projectDir, manifest.packageManagerField);
+  const spec = buildDevSpawnSpec(pm, options.port);
+  const timeoutMs = Number.isFinite(options.timeoutMs) && (options.timeoutMs as number) > 0
+    ? (options.timeoutMs as number)
+    : 30000;
+  const pollIntervalMs = Number.isFinite(options.pollIntervalMs) && (options.pollIntervalMs as number) > 0
+    ? (options.pollIntervalMs as number)
+    : 200;
+
+  const childEnv: NodeJS.ProcessEnv = {
+    ...process.env,
+    ...options.extraEnv
+  };
+  if (options.port !== undefined) {
+    childEnv.PORT = String(options.port);
+  }
+
+  const child = spawnDevServerChild(spec, manifest.projectDir, childEnv);
+  let earlyExit: { code: number | null; signal: NodeJS.Signals | null } | null = null;
+  let spawnError: Error | null = null;
+  let detectedUrl: string | null = null;
+  let logTail = '';
+  let lineBuffer = '';
+  let shutdownSignal: NodeJS.Signals | null = null;
+  let stopping = false;
+
+  const handleOutputChunk = (chunk: Buffer | string, isErr: boolean): void => {
+    const text = typeof chunk === 'string' ? chunk : chunk.toString('utf8');
+    logTail = appendLogTail(logTail, text);
+    lineBuffer = appendLogTail(lineBuffer, text);
+    if (!detectedUrl) {
+      detectedUrl = detectDevServerUrlFromOutput(lineBuffer) || detectDevServerUrlFromOutput(text);
+    }
+    if (isErr) {
+      if (options.onStderr) options.onStderr(text);
+      else process.stderr.write(text);
+    } else if (options.onStdout) {
+      options.onStdout(text);
+    } else {
+      process.stdout.write(text);
+    }
+  };
+
+  child.stdout?.on('data', (chunk: Buffer | string) => handleOutputChunk(chunk, false));
+  child.stderr?.on('data', (chunk: Buffer | string) => handleOutputChunk(chunk, true));
+  child.once('error', (err) => {
+    spawnError = err;
+    earlyExit = { code: 1, signal: null };
+  });
+  child.once('close', (code, signal) => {
+    if (!earlyExit) earlyExit = { code, signal };
+  });
+
+  const stopChildOnce = async (): Promise<void> => {
+    if (stopping) return;
+    stopping = true;
+    await terminateDevServerTree(child);
+  };
+
+  const onSignal = (sig: NodeJS.Signals): void => {
+    shutdownSignal = sig;
+    void stopChildOnce();
+  };
+  const signals: NodeJS.Signals[] = process.platform === 'win32'
+    ? ['SIGINT', 'SIGTERM', 'SIGBREAK']
+    : ['SIGINT', 'SIGTERM'];
+  for (const sig of signals) process.on(sig, onSignal);
+
+  try {
+    const ready = await waitForStartedDevServerReady({
+      child,
+      getCandidateUrl: () => explicitUrl || detectedUrl || (options.port !== undefined ? `http://127.0.0.1:${options.port}/` : null),
+      getEarlyExit: () => {
+        if (spawnError) throw spawnError;
+        return earlyExit;
+      },
+      getLogTail: () => logTail,
+      timeoutMs,
+      pollIntervalMs
+    });
+
+    const guard = isBrowserAutoOpenBlocked({
+      autoOpen: options.openBrowser !== false,
+      headless: options.headless
+    });
+    const browserCmd = resolveSystemBrowserCommand(ready.url, process.platform);
+    const browser = guard.blocked
+      ? {
+          opened: false,
+          skipped_reason: guard.reason,
+          command: browserCmd.command,
+          args: browserCmd.args
+        }
+      : await (options.openBrowserFn || openSystemBrowser)(ready.url, {
+          autoOpen: true,
+          headless: false
+        });
+
+    const elapsedMs = Date.now() - startedAt;
+    if (options.onReady) {
+      options.onReady({
+        url: ready.url,
+        package_manager: pm,
+        pid: child.pid,
+        browser,
+        elapsed_ms: elapsedMs
+      });
+    }
+
+    if (options.once) {
+      await stopChildOnce();
+      return {
+        status: 'stopped',
+        project_dir: manifest.projectDir,
+        package_manager: pm,
+        url: ready.url,
+        pid: child.pid,
+        browser,
+        elapsed_ms: elapsedMs,
+        once: true,
+        exit_code: earlyExit ? (earlyExit as { code: number | null }).code : 0,
+        signal: shutdownSignal
+      };
+    }
+
+    await new Promise<void>((resolve) => {
+      if (child.exitCode !== null || child.signalCode !== null) {
+        resolve();
+        return;
+      }
+      child.once('close', () => resolve());
+    });
+
+    const finalExit = earlyExit as { code: number | null; signal: NodeJS.Signals | null } | null;
+    return {
+      status: 'stopped',
+      project_dir: manifest.projectDir,
+      package_manager: pm,
+      url: ready.url,
+      pid: child.pid,
+      browser,
+      elapsed_ms: elapsedMs,
+      once: false,
+      exit_code: finalExit ? finalExit.code : null,
+      signal: shutdownSignal || (finalExit ? finalExit.signal : null)
+    };
+  } catch (err) {
+    await stopChildOnce();
+    throw err;
+  } finally {
+    for (const sig of signals) process.removeListener(sig, onSignal);
+  }
 }

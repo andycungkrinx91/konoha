@@ -92,6 +92,7 @@ const { removedSynonymMessage } = requireHostBinModule<SynonymsHost>('lib/canoni
 const { cmdInit } = requireHostBinModule<{ cmdInit: CommandHandler }>('commands/init');
 const { cmdMigrate } = requireHostBinModule<{ cmdMigrate: CommandHandler }>('commands/migrate');
 const { cmdTest } = requireHostBinModule<{ cmdTest: CommandHandler }>('commands/test');
+const { cmdDev } = requireHostBinModule<{ cmdDev: CommandHandler }>('commands/dev');
 const { cmdStatus } = requireHostBinModule<{ cmdStatus: CommandHandler }>('commands/status');
 const { cmdDoctor } = requireHostBinModule<{ cmdDoctor: CommandHandler }>('commands/doctor');
 const { cmdUninstall } = requireHostBinModule<{ cmdUninstall: CommandHandler }>('commands/uninstall');
@@ -136,6 +137,15 @@ async function dispatchCoreCommand(cmd: string | undefined, cmdArgs: string[]): 
     case 'test':
       await cmdTest(cmdArgs);
       return true;
+    case 'dev':
+      await cmdDev(cmdArgs);
+      return true;
+    case 'run':
+      if (cmdArgs[0] === 'dev') {
+        await cmdDev(cmdArgs.slice(1));
+        return true;
+      }
+      return false;
     case 'status':
       await cmdStatus(cmdArgs);
       return true;
