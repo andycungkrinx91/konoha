@@ -138,6 +138,41 @@ function handleGetCapabilities(state: StudioRuntimeState, res: ServerResponse): 
   }
 }
 
+function loadYamanakaPresetsModule(): {
+  listYamanakaPresets: () => unknown[];
+  resolveYamanakaPreset: (presetId: unknown, overrides?: Record<string, unknown>) => Record<string, any>;
+} {
+  const { requireHostModule } = require('../../../host_bridges');
+  return requireHostModule('workflow/yamanaka/presets');
+}
+
+function resolvePresetRequestBody(body: AnyRec): {
+  ok: true;
+  presetResolved: Record<string, any> | null;
+  enrichedBody: AnyRec;
+} | {
+  ok: false;
+  error: string;
+} {
+  if (body.preset === undefined && body.mode === undefined) {
+    return { ok: true, presetResolved: null, enrichedBody: body };
+  }
+  try {
+    const presetResolved = loadYamanakaPresetsModule().resolveYamanakaPreset(body.preset, {
+      mode: body.mode,
+      compute: body.computeMode ?? body.compute_mode
+    });
+    const enrichedBody: AnyRec = {
+      ...body,
+      fps: body.fps ?? presetResolved.fps,
+      durationSeconds: body.durationSeconds ?? presetResolved.duration_sec
+    };
+    return { ok: true, presetResolved, enrichedBody };
+  } catch (presetErr) {
+    return { ok: false, error: presetErr instanceof Error ? presetErr.message : String(presetErr) };
+  }
+}
+
 async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerResponse | null }, res: ServerResponse): Promise<true> {
   try {
     const body = (await parseBody(req, res)) ?? {};
@@ -145,7 +180,11 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
     if (!prompt) {
       return sendJson(res, 400, { success: false, error: 'prompt must be a non-empty string' });
     }
-    const parsedOpts = validateSpecCompileOptions(body);
+    const presetCheck = resolvePresetRequestBody(body);
+    if (!presetCheck.ok) {
+      return sendJson(res, 400, { success: false, error: presetCheck.error });
+    }
+    const parsedOpts = validateSpecCompileOptions(presetCheck.enrichedBody);
     if (!parsedOpts.ok) {
       return sendJson(res, 400, { success: false, error: parsedOpts.error });
     }
@@ -156,6 +195,8 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
     }
     return sendJson(res, 200, {
       success: true,
+      preset: presetCheck.presetResolved?.preset?.id ?? null,
+      mode: presetCheck.presetResolved?.mode ?? '2d',
       spec,
       validation,
       panels: buildStoryboardPanels(spec)
@@ -271,6 +312,11 @@ function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, job
   });
 }
 
+function handleGetPresets(res: ServerResponse): true {
+  const presetsMod = loadYamanakaPresetsModule();
+  return sendJson(res, 200, { success: true, presets: presetsMod.listYamanakaPresets() });
+}
+
 async function handleAnimeGenerate(
   state: StudioRuntimeState,
   req: IncomingMessage & { _res?: ServerResponse | null },
@@ -278,7 +324,15 @@ async function handleAnimeGenerate(
 ): Promise<true> {
   try {
     const body = (await parseBody(req, res)) ?? {};
-    const computeMode = String(body.computeMode ?? body.compute_mode ?? 'auto').trim().toLowerCase();
+    const presetCheck = resolvePresetRequestBody(body);
+    if (!presetCheck.ok) {
+      return sendJson(res, 400, { success: false, error: presetCheck.error });
+    }
+    const { presetResolved, enrichedBody } = presetCheck;
+
+    const computeMode = String(
+      body.computeMode ?? body.compute_mode ?? (presetResolved ? presetResolved.compute : undefined) ?? 'auto'
+    ).trim().toLowerCase();
     if (!COMPUTE_MODES.includes(computeMode)) {
       return sendJson(res, 400, {
         success: false,
@@ -287,12 +341,12 @@ async function handleAnimeGenerate(
       });
     }
 
-    const resolved = resolveAnimeInputSpec(body);
+    const resolved = resolveAnimeInputSpec(enrichedBody);
     if (!resolved.ok) return sendJson(res, 400, resolved.payload);
     const { spec, prompt } = resolved;
 
-    const width = clampEvenDimension(body.width ?? spec.width, 1280);
-    const height = clampEvenDimension(body.height ?? spec.height, 720);
+    const width = clampEvenDimension(body.width ?? spec.width ?? presetResolved?.width, 1280);
+    const height = clampEvenDimension(body.height ?? spec.height ?? presetResolved?.height, 720);
     if (width === null || height === null) {
       return sendJson(res, 400, { success: false, error: 'width and height must be positive finite numbers' });
     }
@@ -359,6 +413,8 @@ async function handleAnimeGenerate(
     sendJson(res, 202, {
       success: true,
       job_id: jobId,
+      preset: presetResolved?.preset?.id ?? null,
+      mode: presetResolved?.mode ?? '2d',
       stream_url: job.stream_url,
       video_url: job.video_url,
       story_spec: spec,
@@ -503,6 +559,7 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
     if (!pathname.startsWith('/api/v1/yamanaka')) return false;
 
     if (pathname === '/api/v1/yamanaka/capabilities' && method === 'GET') return handleGetCapabilities(state, res);
+    if (pathname === '/api/v1/yamanaka/presets' && method === 'GET') return handleGetPresets(res);
     if (pathname === '/api/v1/yamanaka/storyboard/generate' && method === 'POST') return await handleStoryboardGenerate(req, res);
     if (pathname === '/api/v1/yamanaka/anime/generate' && method === 'POST') return await handleAnimeGenerate(state, req, res);
     if (pathname === '/api/v1/yamanaka/anime/jobs' && method === 'GET') return handleListAnimeJobs(state, res);

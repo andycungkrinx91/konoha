@@ -514,6 +514,60 @@ function buildYamanaka3DGraph(customDb?: unknown): ReturnType<InstanceType<typeo
 
 let compiledGraphInstance: ReturnType<typeof buildYamanaka3DGraph> | null = null;
 
+const { resolveYamanakaPreset } = require('./presets') as typeof import('./presets');
+
+function normalizeYamanakaGraphInputs(inputs: Record<string, unknown> = {}): Record<string, unknown> {
+  const presetResolved = resolveYamanakaPreset(inputs.preset, {
+    mode: inputs.mode,
+    quality_preset: inputs.quality_preset ?? inputs.qualityPreset,
+    target_polycount: inputs.target_polycount ?? inputs.targetPolycount,
+    texture_resolution: inputs.texture_resolution ?? inputs.textureResolution,
+    compute: inputs.compute ?? inputs.requested_compute_mode ?? inputs.requestedComputeMode,
+    archetype: inputs.archetype ?? inputs.domainArchetype,
+    profile: inputs.profile,
+    enable_pbr: inputs.enable_pbr !== undefined ? inputs.enable_pbr : inputs.enablePbr
+  });
+  const resolvedLevel = resolveQualityLevel(presetResolved.quality_preset);
+  const refineMode = Boolean(inputs.refine_mode || inputs.refineMode);
+  const defaultPolycount = presetResolved.target_polycount ?? resolvedLevel.level.targetPolycount;
+
+  return {
+    jobId: inputs.job_id || inputs.jobId,
+    nonce: inputs.nonce,
+    prompt: inputs.prompt || '',
+    negativePrompt: inputs.negative_prompt || '',
+    imagePath: inputs.image_path || inputs.imagePath || null,
+    sourceMode: inputs.source_mode || inputs.sourceMode || (inputs.image_path || inputs.imagePath ? 'image_to_3d' : 'text_to_3d'),
+    profile: presetResolved.profile,
+    qualityPreset: resolvedLevel.id,
+    targetPolycount: clampNumber(inputs.target_polycount ?? inputs.targetPolycount, 500, 200000, defaultPolycount),
+    textureResolution: clampNumber(presetResolved.texture_resolution, 256, 4096, 2048),
+    enablePbr: presetResolved.enable_pbr,
+    requestedComputeMode: presetResolved.compute,
+    requestedGpuBackend: normalizeGpuBackend(inputs.requested_gpu_backend ?? inputs.requestedGpuBackend),
+    domainArchetype: presetResolved.archetype,
+    preset: presetResolved.preset ? presetResolved.preset.id : null,
+    mode: presetResolved.mode,
+    modelUsed: inputs.model || inputs.modelUsed || null,
+    dslPayload: inputs.dsl || inputs.dslPayload || null,
+    outputSize: inputs.output_size || inputs.outputSize || (presetResolved.width && presetResolved.height
+      ? { width: presetResolved.width, height: presetResolved.height }
+      : null),
+    gpuVramTotalBytes: inputs.gpu_vram_total_bytes || inputs.gpuVramTotalBytes || 0,
+    refineMode,
+    parentJobId: inputs.parent_job_id || inputs.parentJobId || null,
+    parentAssetId: inputs.parent_asset_id || inputs.parentAssetId || null,
+    refineInstruction: inputs.refine_instruction || inputs.refineInstruction || null,
+    ...loadRefineParentRows({
+      refineMode,
+      parentJobId: (inputs.parent_job_id || inputs.parentJobId || null) as string | null,
+      parentAssetId: (inputs.parent_asset_id || inputs.parentAssetId || null) as string | null,
+      parentJob: (inputs.parent_job || inputs.parentJob || null) as refineStage.RefineParentJob | null,
+      parentAsset: (inputs.parent_asset || inputs.parentAsset || null) as refineStage.RefineParentAsset | null
+    })
+  };
+}
+
 async function runYamanaka3DGraph(
   inputs: Record<string, unknown> = {},
   config: GraphNodeConfig = {}
@@ -531,40 +585,7 @@ async function runYamanaka3DGraph(
     }
   };
 
-  const resolvedLevel = resolveQualityLevel(inputs.quality_preset || inputs.qualityPreset);
-  const refineMode = Boolean(inputs.refine_mode || inputs.refineMode);
-
-  const initialPayload = {
-    jobId: inputs.job_id || inputs.jobId,
-    nonce: inputs.nonce,
-    prompt: inputs.prompt || '',
-    negativePrompt: inputs.negative_prompt || '',
-    imagePath: inputs.image_path || inputs.imagePath || null,
-    sourceMode: inputs.source_mode || inputs.sourceMode || (inputs.image_path || inputs.imagePath ? 'image_to_3d' : 'text_to_3d'),
-    profile: inputs.profile || 'production_pbr',
-    qualityPreset: resolvedLevel.id,
-    targetPolycount: clampNumber(inputs.target_polycount ?? inputs.targetPolycount, 500, 200000, resolvedLevel.level.targetPolycount),
-    textureResolution: clampNumber(inputs.texture_resolution ?? inputs.textureResolution, 256, 4096, 2048),
-    enablePbr: inputs.enable_pbr !== false && inputs.enablePbr !== false,
-    requestedComputeMode: inputs.requested_compute_mode || inputs.requestedComputeMode || 'auto',
-    requestedGpuBackend: normalizeGpuBackend(inputs.requested_gpu_backend ?? inputs.requestedGpuBackend),
-    domainArchetype: inputs.archetype || inputs.domainArchetype || 'auto',
-    modelUsed: inputs.model || inputs.modelUsed || null,
-    dslPayload: inputs.dsl || inputs.dslPayload || null,
-    outputSize: inputs.output_size || inputs.outputSize || null,
-    gpuVramTotalBytes: inputs.gpu_vram_total_bytes || inputs.gpuVramTotalBytes || 0,
-    refineMode,
-    parentJobId: inputs.parent_job_id || inputs.parentJobId || null,
-    parentAssetId: inputs.parent_asset_id || inputs.parentAssetId || null,
-    refineInstruction: inputs.refine_instruction || inputs.refineInstruction || null,
-    ...loadRefineParentRows({
-      refineMode,
-      parentJobId: (inputs.parent_job_id || inputs.parentJobId || null) as string | null,
-      parentAssetId: (inputs.parent_asset_id || inputs.parentAssetId || null) as string | null,
-      parentJob: (inputs.parent_job || inputs.parentJob || null) as refineStage.RefineParentJob | null,
-      parentAsset: (inputs.parent_asset || inputs.parentAsset || null) as refineStage.RefineParentAsset | null
-    })
-  };
+  const initialPayload = normalizeYamanakaGraphInputs(inputs);
 
   const result = (await compiledGraphInstance.invoke(initialPayload, graphConfig)) as YamanakaGraphState;
 
@@ -615,6 +636,7 @@ export {
   MAX_YAMANAKA_REPAIR_ATTEMPTS,
   Yamanaka3DStateAnnotation,
   buildYamanaka3DGraph,
+  normalizeYamanakaGraphInputs,
   runYamanaka3DGraph,
   nodeValidatePre,
   nodeObjectBrief,

@@ -958,15 +958,15 @@
               "text_to_3d",
               "image_to_3d"
             ],
-            "description": "Generate from a text prompt or from a reference image."
+            "description": "Text prompt or reference image."
           },
           "image_path": {
             "type": "string",
-            "description": "Absolute path to a reference image (required when source_mode is image_to_3d)."
+            "description": "Reference image path for image_to_3d."
           },
           "target_polycount": {
             "type": "number",
-            "description": "Target triangle budget for the generated mesh."
+            "description": "Target triangle budget."
           },
           "texture_resolution": {
             "type": "number",
@@ -976,7 +976,7 @@
               2048,
               4096
             ],
-            "description": "PBR texture resolution for Blender refinement."
+            "description": "PBR texture resolution."
           },
           "compute": {
             "type": "string",
@@ -985,7 +985,24 @@
               "gpu",
               "cpu"
             ],
-            "description": "Compute device preference; falls back to CPU when no GPU is available."
+            "description": "Compute device preference."
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "product_shot",
+              "character",
+              "room",
+              "logo_3d",
+              "cinematic"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "2d",
+              "3d"
+            ]
           }
         },
         "additionalProperties": false
