@@ -204,6 +204,38 @@ async function runTests(): Promise<void> {
     assert.ok(statusOut.includes(taskId), 'konoha status must list active task id with visibility flags');
     console.log('✓ CLI task show|plan|brief|todo and status workflow visibility verified');
 
+    // Corrupt status.json or contract.jsonl must surface workflow_error instead of failing silently
+    const corruptDir = fs.mkdtempSync(path.join(os.homedir(), '.konoha-vis-corrupt-'));
+    dirs.push(corruptDir);
+    fs.writeFileSync(path.join(corruptDir, 'status.json'), '{not-valid-json', 'utf8');
+    fs.writeFileSync(path.join(corruptDir, 'contract.jsonl'), '{"broken": true\n', 'utf8');
+    const corruptTaskId = 'task_vis_corrupt_001';
+    sdlcManager.createTask({
+      id: corruptTaskId,
+      description: 'Corrupt artifact visibility check',
+      status: 'pending_plan_approval',
+      project_path: corruptDir,
+      evidence: { task_dir: corruptDir }
+    });
+    for (const endpoint of [`/api/v1/tasks/${corruptTaskId}`, `/api/v1/sdlc/tasks/${corruptTaskId}`]) {
+      const corruptRes = await requestJson({ ...base, path: endpoint, method: 'GET' }, token);
+      assert.strictEqual(corruptRes.status, 200, `${endpoint} with corrupt state must return diagnostic payload`);
+      assert.ok(
+        typeof corruptRes.data.workflow_error === 'string' && corruptRes.data.workflow_error.includes('status.json'),
+        `${endpoint} must surface workflow_error for corrupt status.json`
+      );
+      assert.ok(
+        corruptRes.data.workflow_error.includes('contract.jsonl'),
+        `${endpoint} must surface workflow_error for corrupt contract.jsonl`
+      );
+      assert.strictEqual(
+        corruptRes.data.workflow?.workflow_error,
+        corruptRes.data.workflow_error,
+        `${endpoint} workflow object must mirror workflow_error`
+      );
+    }
+    console.log('✓ Corrupt status.json and contract.jsonl surface workflow_error clearly');
+
     console.log('\nAll test_workflow_visibility_plan_brief_todo tests passed successfully!');
   } finally {
     await srv.instance.stop();

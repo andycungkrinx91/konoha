@@ -95,6 +95,16 @@ function _branchFailed(branchResult: Record<string, unknown> | null | undefined)
     || Boolean(branchResult.error_code);
 }
 
+function _isVerifiedAdvisorSteer(steer: unknown): steer is Record<string, unknown> {
+  if (!steer || typeof steer !== 'object') return false;
+  const s = steer as Record<string, unknown>;
+  return s.origin === 'advisor'
+    && typeof s.advisor_id === 'string'
+    && s.advisor_id.trim().length > 0
+    && typeof s.directive === 'string'
+    && s.directive.trim().length > 0;
+}
+
 function _collectDirectiveSteers(
   delivered: Array<Record<string, unknown>> | undefined,
   taskDir: string,
@@ -102,16 +112,21 @@ function _collectDirectiveSteers(
   taskId: string,
   status: ExecuteStatus
 ): { steers: Array<Record<string, unknown>>; steeringDirective: string | undefined } {
-  const queuedSteers = peekPendingAdvisorSteers(taskDir, targetAgent, { taskId }) as Array<Record<string, unknown>>;
+  const queuedSteers = (peekPendingAdvisorSteers(taskDir, targetAgent, { taskId }) as Array<Record<string, unknown>>)
+    .filter((s) => _isVerifiedAdvisorSteer(s));
   const statusSteers = (Array.isArray(status.advisor_steers) ? status.advisor_steers : [])
-    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && (s as Record<string, unknown>).status === 'pending'))
+    .filter((s): s is Record<string, unknown> => _isVerifiedAdvisorSteer(s) && s.status === 'pending')
     .filter((s) => {
       const sAgent = s.target_agent ? normalizeAgentName(String(s.target_agent)) : '';
-      return !sAgent || sAgent === targetAgent || sAgent === 'sannin' || sAgent === 'worker' || sAgent === 'all' || s.task_id === taskId;
+      if (!sAgent) return false;
+      if (sAgent === targetAgent) return true;
+      if (taskId && s.task_id === taskId) return true;
+      return sAgent === 'sannin' || sAgent === 'worker';
     });
+  const verifiedDelivered = (Array.isArray(delivered) ? delivered : []).filter((s) => _isVerifiedAdvisorSteer(s));
   const combinedSteers: Array<Record<string, unknown>> = [];
   const seenSteerIds = new Set<string>();
-  for (const s of [...(Array.isArray(delivered) ? delivered : []), ...queuedSteers, ...statusSteers]) {
+  for (const s of [...verifiedDelivered, ...queuedSteers, ...statusSteers]) {
     const sid = String(s.id || s.directive || '');
     if (!sid || seenSteerIds.has(sid)) continue;
     seenSteerIds.add(sid);
@@ -445,13 +460,14 @@ function _buildExecutionWorkerEvent(status: ExecuteStatus, state: ExecuteState):
 }
 
 function _collectPendingAdvisorSteers(status: ExecuteStatus, taskDir: string): Array<Record<string, unknown>> {
-  const fromQueue = (peekPendingAdvisorSteers(taskDir) || []) as Array<Record<string, unknown>>;
+  const fromQueue = ((peekPendingAdvisorSteers(taskDir) || []) as Array<Record<string, unknown>>)
+    .filter((s) => _isVerifiedAdvisorSteer(s));
   const fromStatus = (Array.isArray(status.advisor_steers) ? status.advisor_steers : [])
-    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object' && (s as Record<string, unknown>).status === 'pending'));
+    .filter((s): s is Record<string, unknown> => _isVerifiedAdvisorSteer(s) && s.status === 'pending');
   const spawnEntries = Array.isArray(status.spawn_pending) ? status.spawn_pending : [];
   const fromSpawns = spawnEntries.flatMap((entry) => {
     const steers = entry && typeof entry === 'object' ? (entry as Record<string, unknown>).pending_advisor_steers : null;
-    return Array.isArray(steers) ? steers.filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object')) : [];
+    return Array.isArray(steers) ? steers.filter((s): s is Record<string, unknown> => _isVerifiedAdvisorSteer(s)) : [];
   });
   const combined: Array<Record<string, unknown>> = [];
   const seen = new Set<string>();

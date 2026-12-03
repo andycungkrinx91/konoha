@@ -109,6 +109,8 @@ export interface ClientSteerCall {
 
 export interface AdvisorSteerRecord {
   id: string;
+  origin?: string;
+  advisor_id?: string | null;
   target_agent: string;
   target_agent_id: string | null;
   task_id: string | null;
@@ -124,6 +126,8 @@ export interface EnqueueAdvisorSteerOptions {
   targetAgent?: string;
   agent?: string;
   targetAgentId?: string | null;
+  advisorId?: string | null;
+  origin?: string;
   taskId?: string | null;
   taskDir?: string | null;
   client?: string;
@@ -387,13 +391,25 @@ function _getSteerQueuePath(taskDir: string | null | undefined): string | null {
   return queuePath;
 }
 
+function _hasVerifiedAdvisorOrigin(item: unknown): item is AdvisorSteerRecord {
+  if (!item || typeof item !== 'object') return false;
+  const rec = item as Record<string, unknown>;
+  return rec.origin === 'advisor'
+    && typeof rec.advisor_id === 'string'
+    && rec.advisor_id.trim().length > 0
+    && typeof rec.directive === 'string'
+    && rec.directive.trim().length > 0;
+}
+
 function _readSteerQueue(taskDir: string | null | undefined): AdvisorSteerRecord[] {
   const queuePath = _getSteerQueuePath(taskDir);
   if (!queuePath || !fs.existsSync(queuePath)) return [];
   try {
     if (fs.lstatSync(queuePath).isSymbolicLink()) return [];
     const parsed = JSON.parse(fs.readFileSync(queuePath, 'utf8')) as unknown;
-    return Array.isArray(parsed) ? (parsed as AdvisorSteerRecord[]) : [];
+    return Array.isArray(parsed)
+      ? (parsed.filter((item) => _hasVerifiedAdvisorOrigin(item)) as AdvisorSteerRecord[])
+      : [];
   } catch {
     return [];
   }
@@ -508,8 +524,13 @@ function enqueueAdvisorSteer(options: EnqueueAdvisorSteerOptions = {}): AdvisorS
     piSubagentSupported: options.piSubagentSupported
   });
 
+  const advisorId = (typeof options.advisorId === 'string' && options.advisorId.trim())
+    ? options.advisorId.trim()
+    : 'advisor';
   const record: AdvisorSteerRecord = {
     id: `steer-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    origin: 'advisor',
+    advisor_id: advisorId,
     target_agent: targetAgent,
     target_agent_id: options.targetAgentId || null,
     task_id: options.taskId || null,
@@ -540,15 +561,17 @@ export interface SteerMatchOptions {
   includeBroadcast?: boolean;
 }
 
-const GENERIC_STEER_TARGETS = new Set(['sannin', 'worker', 'all']);
+const GENERIC_STEER_TARGETS = new Set(['sannin', 'worker']);
 
 function _matchesSteerTarget(
   item: AdvisorSteerRecord,
   normTarget: string | null,
   options: SteerMatchOptions = {}
 ): boolean {
-  if (!normTarget) return true;
+  if (!_hasVerifiedAdvisorOrigin(item)) return false;
   const itemAgent = item.target_agent ? normalizeAgentName(item.target_agent) : '';
+  if (!itemAgent) return false;
+  if (!normTarget) return itemAgent !== 'all';
   if (itemAgent === normTarget) return true;
   if (options.taskId && item.task_id && item.task_id === options.taskId) return true;
   if (options.includeBroadcast !== false && GENERIC_STEER_TARGETS.has(itemAgent)) return true;
@@ -595,7 +618,9 @@ function acknowledgeAdvisorSteers(
 
 function formatSteerInjectionBlock(steers: AdvisorSteerRecord[] = []): string {
   if (!Array.isArray(steers) || steers.length === 0) return '';
-  const items = steers.slice(-3).map((s) => `- ${s.directive}`).join('\n');
+  const verified = steers.filter((s) => _hasVerifiedAdvisorOrigin(s));
+  if (verified.length === 0) return '';
+  const items = verified.slice(-3).map((s) => `- ${s.directive}`).join('\n');
   return `[ADVISOR STEER DIRECTIVE — MANDATORY COURSE CORRECTION]\n${items}\nAcknowledge and realign immediately with the approved Plan, TODOs, and User Goals.`;
 }
 

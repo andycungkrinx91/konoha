@@ -10,6 +10,12 @@ const path = require('node:path');
 
 const { buildGate1Prompt } = require('../dist/src/mcp/workflow_gates');
 const { dispatchWorkflowGraphAsync } = require('../dist/src/mcp/workflow_graph_dispatch');
+const {
+  buildGatePreviewMarkdown,
+  buildGate1MessagePlanBody,
+  buildPlanOutlineSummary,
+  compactInteractivePromptPayload
+} = require('../dist/src/mcp/gate_payload');
 
 function makeRealisticPlan(byteTarget: number, tasks: Array<{ id: string; agent: string; task: string; status: string }>): string {
   const header = [
@@ -99,6 +105,34 @@ async function runTests(): Promise<void> {
     assert.strictEqual(approvedRes.status, 'spawn_pending', 'Post-approval dispatch must advance to spawn_pending');
     assert.strictEqual(Object.hasOwn(approvedRes, 'workflow_state'), false, 'Post-approval response must not duplicate workflow_state over workflow_status');
     console.log('✓ sannin graph dispatch avoids duplicate workflow_state spread');
+
+    // Refuses plan truncation when plan_path is null or points to missing artifact; sanitizes compaction label
+    const unpersistedLongPlan = `# Unpersisted Plan\n\n## Core Work\n${'- Keep full inline instructions available to the approver.\n'.repeat(35)}`;
+    const tailMarker = 'FINAL_TAIL_MARKER_UNTRUNCATED';
+    const fullWithTail = `${unpersistedLongPlan}${tailMarker}`;
+    const missingArtifactPath = path.join(rootDir, 'does-not-exist', 'contract.jsonl');
+
+    const msgMissing = buildGate1MessagePlanBody(fullWithTail, [], missingArtifactPath);
+    assert.ok(msgMissing.includes(tailMarker), 'Must not truncate message plan when artifact does not exist');
+    const msgNull = buildGate1MessagePlanBody(fullWithTail, [], null);
+    assert.ok(msgNull.includes(tailMarker), 'Must not truncate message plan when plan_path is null');
+
+    const previewMissing = buildGatePreviewMarkdown({
+      gate: 'gate_1',
+      plan: fullWithTail,
+      plan_path: missingArtifactPath
+    });
+    assert.ok(previewMissing.includes(tailMarker), 'Preview must not truncate section text when artifact file is missing');
+
+    const ipMissing = compactInteractivePromptPayload({ plan: fullWithTail }, missingArtifactPath);
+    assert.strictEqual(ipMissing.plan, fullWithTail, 'Must refuse interactive_prompt compaction when artifact is absent');
+
+    const craftedNamePath = path.join(rootDir, 'bad_custom_name.txt');
+    fs.writeFileSync(craftedNamePath, 'dummy', 'utf8');
+    const outlineSummary = buildPlanOutlineSummary([], fullWithTail, craftedNamePath);
+    assert.ok(!outlineSummary.includes('bad_custom_name'), 'Compaction label must ignore non-allowlisted filename');
+    assert.ok(outlineSummary.includes('full text in contract.jsonl'), 'Non-allowlisted compaction label must fall back to contract.jsonl');
+    console.log('✓ Gate-1 refuses truncation on missing artifacts and sanitizes compaction labels');
 
     console.log('\nAll test_token_envelope_budget tests passed successfully!');
   } finally {

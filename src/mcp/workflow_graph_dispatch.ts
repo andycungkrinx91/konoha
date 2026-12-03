@@ -179,7 +179,11 @@ function _mergeSanninGraphResponse(parsedSannin: AnyRec | null, graphInitRes: un
   const briefSummary = _resolveBriefSummary(graphInit, wfStatus, null);
   if (graphInit.spawnPending) {
     const wfSteers = wfStatus && Array.isArray(wfStatus.advisor_steers)
-      ? wfStatus.advisor_steers.filter((s: unknown) => Boolean(s && typeof s === 'object' && (s as AnyRec).status === 'pending'))
+      ? wfStatus.advisor_steers.filter((s: unknown) => {
+        if (!s || typeof s !== 'object') return false;
+        const r = s as AnyRec;
+        return r.status === 'pending' && r.origin === 'advisor' && typeof r.advisor_id === 'string' && r.advisor_id.trim().length > 0;
+      })
       : [];
     const pendingSteers = Array.isArray(graphInit.pending_advisor_steers) && graphInit.pending_advisor_steers.length > 0
       ? graphInit.pending_advisor_steers

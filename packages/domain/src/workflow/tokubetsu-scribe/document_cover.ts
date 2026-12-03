@@ -260,6 +260,13 @@ function renderCoverArtworkHtml(
   const width = isWidescreen ? 1920 : 794;
   const height = isWidescreen ? 1080 : 1123;
   const { line1: titleLine1, line2: titleLine2 } = splitTitleLines(title);
+  const safeTitle1 = chromiumUtils.escapeHtml(titleLine1);
+  const safeTitle2 = titleLine2 ? chromiumUtils.escapeHtml(titleLine2) : '';
+  const safeSubtitle = chromiumUtils.escapeHtml(subtitle);
+  const safeAuthor = chromiumUtils.escapeHtml(author);
+  const safeClassification = chromiumUtils.escapeHtml(classification);
+  const safeDate = chromiumUtils.escapeHtml(dateStr);
+  const safeCompliance = chromiumUtils.escapeHtml(compliance);
 
   const textLeft = isWidescreen ? '780px' : '60px';
   const textTop = isWidescreen ? '540px' : '700px';
@@ -274,10 +281,10 @@ function renderCoverArtworkHtml(
 <div class="content-panel">
   <div class="chip">PRODUCTION TECHNICAL STANDARD</div>
   <h1 class="cover-title">
-    ${titleLine1}
-    ${titleLine2 ? `<span class="cover-title-line2">${titleLine2}</span>` : ''}
+    ${safeTitle1}
+    ${safeTitle2 ? `<span class="cover-title-line2">${safeTitle2}</span>` : ''}
   </h1>
-  <div class="cover-subtitle">${subtitle}</div>
+  <div class="cover-subtitle">${safeSubtitle}</div>
 
   <div class="grad-bar">
     <div class="grad-seg" style="background: ${c1};"></div>
@@ -290,19 +297,19 @@ function renderCoverArtworkHtml(
     <div class="meta-grid">
       <div class="meta-item">
         <span class="meta-label">Author</span>
-        <span class="meta-value">${author}</span>
+        <span class="meta-value">${safeAuthor}</span>
       </div>
       <div class="meta-item">
         <span class="meta-label">Classification</span>
-        <span class="meta-value">${classification}</span>
+        <span class="meta-value">${safeClassification}</span>
       </div>
       <div class="meta-item">
         <span class="meta-label">Date</span>
-        <span class="meta-value">${dateStr}</span>
+        <span class="meta-value">${safeDate}</span>
       </div>
       <div class="meta-item">
         <span class="meta-label">Status</span>
-        <span class="meta-value">${compliance}</span>
+        <span class="meta-value">${safeCompliance}</span>
       </div>
     </div>
   </div>

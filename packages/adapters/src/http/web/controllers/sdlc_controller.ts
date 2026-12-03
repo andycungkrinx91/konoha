@@ -105,41 +105,88 @@ function _gateForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): Pend
   return gate;
 }
 
-function _readStatusSafe(dir: string | null): Record<string, unknown> | null {
-  if (!dir) return null;
+function _readStatusSafe(dir: string | null): { status: Record<string, unknown> | null; error: string | null } {
+  if (!dir) return { status: null, error: null };
+  const statusPath = path.join(dir, 'status.json');
   try {
-    const loaded = loadWorkflowStatus(dir);
-    return loaded && typeof loaded === 'object' ? (loaded as Record<string, unknown>) : null;
-  } catch (_) {
-    return null;
+    const stat = fs.lstatSync(statusPath);
+    if (!stat.isFile()) {
+      return { status: null, error: `Unreadable status.json: '${statusPath}' is not a regular file` };
+    }
+    const raw = fs.readFileSync(statusPath, 'utf8');
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      return { status: null, error: 'Corrupt status.json: expected JSON object' };
+    }
+    return { status: parsed as Record<string, unknown>, error: null };
+  } catch (err) {
+    if (err && typeof err === 'object' && (err as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { status: null, error: null };
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    return { status: null, error: `Corrupt or unreadable status.json: ${msg}` };
   }
 }
 
-function _resolveArtifactInfo(dir: string | null, ev: Record<string, unknown>): { plan: string; planPath: string | null } {
-  if (!dir) return { plan: '', planPath: null };
-  let plan = '';
+function _inspectContractJsonl(candidatePath: string, artifactName: string): string | null {
   try {
-    plan = String(gatePayload.readPlanArtifact(dir) || '').trim();
-  } catch (_) {
-    plan = '';
+    const stat = fs.lstatSync(candidatePath);
+    if (!stat.isFile()) return `Unreadable ${artifactName}: '${candidatePath}' is not a regular file`;
+    const lines = fs.readFileSync(candidatePath, 'utf8').split(/\r?\n/).filter((l) => l.trim() !== '');
+    for (let idx = 0; idx < lines.length; idx += 1) {
+      try {
+        JSON.parse(lines[idx]);
+      } catch (parseErr) {
+        const msg = parseErr instanceof Error ? parseErr.message : String(parseErr);
+        return `Corrupt ${artifactName} at line ${idx + 1}: ${msg}`;
+      }
+    }
+    return null;
+  } catch (err) {
+    if (err && typeof err === 'object' && (err as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    const msg = err instanceof Error ? err.message : String(err);
+    return `Unreadable ${artifactName}: ${msg}`;
   }
+}
+
+function _resolveArtifactInfo(
+  dir: string | null,
+  ev: Record<string, unknown>
+): { plan: string; planPath: string | null; error: string | null } {
+  if (!dir) return { plan: '', planPath: null, error: null };
   const artifactName = String(gatePayload.PLAN_ARTIFACT_NAME || 'contract.jsonl');
   const candidatePath = path.join(dir, artifactName);
+  const contractErr = _inspectContractJsonl(candidatePath, artifactName);
+  let plan = '';
+  let readErr: string | null = contractErr;
+  try {
+    plan = String(gatePayload.readPlanArtifact(dir) || '').trim();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    readErr = readErr || `Unreadable plan artifact: ${msg}`;
+    plan = '';
+  }
   const planPath = fs.existsSync(candidatePath) ? candidatePath : (typeof ev.plan_path === 'string' ? ev.plan_path : null);
-  return { plan, planPath };
+  return { plan, planPath, error: readErr };
 }
 
 function _workflowForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): {
-  phase: string;
-  plan: string | null;
-  plan_path: string | null;
-  brief: Record<string, unknown> | null;
-  tasks: unknown[];
+  workflow: {
+    phase: string;
+    plan: string | null;
+    plan_path: string | null;
+    brief: Record<string, unknown> | null;
+    tasks: unknown[];
+    workflow_error?: string;
+  };
+  workflow_error: string | null;
 } | null {
   if (!task) return null;
   const ev = task.evidence && typeof task.evidence === 'object' ? (task.evidence as Record<string, unknown>) : {};
-  const dir = _resolveGateDir(task);
-  const status = _readStatusSafe(dir);
+  const fallbackEvDir = typeof ev.task_dir === 'string' ? resolveSdlcProjectPath(ev.task_dir) : null;
+  const dir = _resolveGateDir(task) || fallbackEvDir;
+  const statusResult = _readStatusSafe(dir);
+  const status = statusResult.status;
   const artifact = _resolveArtifactInfo(dir, ev);
 
   const statusPlan = status && typeof status.plan === 'string' && status.plan.trim() ? status.plan.trim() : '';
@@ -155,12 +202,19 @@ function _workflowForTask(task: sdlcManager.SdlcTaskRecord | null | undefined): 
   const tasks = statusTasks || evTasks;
 
   const phase = (status && typeof status.phase === 'string' && status.phase) || String(task.status || 'draft');
+  const errors = [statusResult.error, artifact.error].filter((e): e is string => Boolean(e));
+  const workflowError = errors.length > 0 ? errors.join('; ') : null;
+
   return {
-    phase,
-    plan,
-    plan_path: artifact.planPath,
-    brief,
-    tasks
+    workflow: {
+      phase,
+      plan,
+      plan_path: artifact.planPath,
+      brief,
+      tasks,
+      ...(workflowError ? { workflow_error: workflowError } : {})
+    },
+    workflow_error: workflowError
   };
 }
 
@@ -231,9 +285,16 @@ function _handleGetTask(res: ServerResponse, pathname: string): true {
     if (!taskId) return sendJson(res, 400, { error: 'SDLC task id is required.' });
     const task = sdlcManager.getTask(taskId);
     if (!task) return sendJson(res, 404, { error: `SDLC task '${taskId}' not found.` });
+    const wfResult = _workflowForTask(task);
+    const workflowError = wfResult ? wfResult.workflow_error : null;
     // The JSON surface renders from the same builder as the MCP prompt, so the
     // web UI can show the plan, sections, evidence and risks without scraping HTML.
-    return sendJson(res, 200, { task, gate: _gateForTask(task), workflow: _workflowForTask(task) });
+    return sendJson(res, 200, {
+      task,
+      gate: _gateForTask(task),
+      workflow: wfResult ? wfResult.workflow : null,
+      ...(workflowError ? { workflow_error: workflowError } : {})
+    });
   } catch (err) {
     return sendSafeError(res, err, 'sdlc_controller#fail');
   }

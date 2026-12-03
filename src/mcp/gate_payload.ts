@@ -157,14 +157,32 @@ function _clipPreviewText(text: string, maxChars: number, artifactPath: string |
   return normalized.slice(0, Math.max(80, maxChars - suffix.length)).trimEnd() + suffix;
 }
 
+const ALLOWED_COMPACTION_LABELS = new Set([CONTRACT_JSONL_NAME, LEGACY_PLAN_ARTIFACT_NAME]);
+
+function _artifactFileExists(artifactPath: string | null | undefined): artifactPath is string {
+  if (!artifactPath || typeof artifactPath !== 'string' || !artifactPath.trim()) return false;
+  try {
+    return fs.lstatSync(artifactPath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function _sanitizeCompactionLabel(artifactPath: string | null | undefined): string {
+  if (!artifactPath || typeof artifactPath !== 'string') return PLAN_ARTIFACT_NAME;
+  const cleaned = path.basename(artifactPath).replace(/[^a-zA-Z0-9._-]/g, '');
+  return ALLOWED_COMPACTION_LABELS.has(cleaned) ? cleaned : PLAN_ARTIFACT_NAME;
+}
+
 function _isCompactGate1Preview(data: NormalizedGatePreview): boolean {
-  return !data.isGate2 && Boolean(data.planPath) && data.planText.length > GATE1_COMPACT_PLAN_THRESHOLD;
+  return !data.isGate2 && _artifactFileExists(data.planPath) && data.planText.length > GATE1_COMPACT_PLAN_THRESHOLD;
 }
 
 function _compactGate1Text(text: string, maxChars: number, artifactPath: string | null): string {
   const normalized = String(text || '').trim();
+  if (!_artifactFileExists(artifactPath)) return normalized;
   if (normalized.length <= maxChars) return normalized;
-  const label = artifactPath ? path.basename(artifactPath) : PLAN_ARTIFACT_NAME;
+  const label = _sanitizeCompactionLabel(artifactPath);
   const suffix = `\n... (full text in ${label}; ${normalized.length} chars)`;
   return normalized.slice(0, Math.max(80, maxChars - suffix.length)).trimEnd() + suffix;
 }
@@ -174,7 +192,8 @@ export function buildPlanOutlineSummary(
   planText: string,
   planPath: string | null
 ): string {
-  const artifactLabel = planPath ? path.basename(planPath) : PLAN_ARTIFACT_NAME;
+  if (!_artifactFileExists(planPath)) return String(planText || '').trim();
+  const artifactLabel = _sanitizeCompactionLabel(planPath);
   if (Array.isArray(sections) && sections.length > 0) {
     const listed = sections.slice(0, 12).map((s) => `- ${s.title || 'Plan'}`);
     if (sections.length > 12) listed.push(`- ... (+${sections.length - 12} more sections in ${artifactLabel})`);
@@ -190,24 +209,26 @@ export function buildGate1MessagePlanBody(
   planPath: string | null
 ): string {
   const trimmedPlan = String(planText || '').trim();
-  const compact = Boolean(planPath && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD);
+  const hasArtifact = _artifactFileExists(planPath);
+  const compact = hasArtifact && trimmedPlan.length > GATE1_COMPACT_PLAN_THRESHOLD;
   if (compact) {
     return `\nFull plan written to ${planPath}\n\n${buildPlanOutlineSummary(planSections, trimmedPlan, planPath)}\n`;
   }
-  return planPath ? `\nFull plan written to ${planPath}\n\n${trimmedPlan}\n` : `\n${trimmedPlan}\n`;
+  return hasArtifact ? `\nFull plan written to ${planPath}\n\n${trimmedPlan}\n` : `\n${trimmedPlan}\n`;
 }
 
 export function compactInteractivePromptPayload<T extends object>(
   promptPayload: T,
   planPath: string | null
 ): T {
+  if (!_artifactFileExists(planPath)) return promptPayload;
   const { plan_sections: _dropSections, tasks: _dropTasks, plan, ...rest } = promptPayload as T & {
     plan_sections?: unknown;
     tasks?: unknown;
     plan?: unknown;
   };
   const rawPlan = typeof plan === 'string' ? plan.trim() : '';
-  const artifactLabel = planPath ? path.basename(planPath) : PLAN_ARTIFACT_NAME;
+  const artifactLabel = _sanitizeCompactionLabel(planPath);
   const compactPlan = rawPlan.length > 220
     ? `${rawPlan.slice(0, 200).trimEnd()}... (full plan in ${artifactLabel})`
     : rawPlan;
@@ -454,7 +475,7 @@ function _buildGate1MarkdownLines(
         remainingBudget -= rendered.length;
         lines.push('', `#### ${sec.title || 'Plan'}`, rendered);
       } else {
-        lines.push('', `#### ${sec.title || 'Plan'}`, `_Full section (${(sec.content || '').length} chars) in ${path.basename(data.planPath || PLAN_ARTIFACT_NAME)}._`);
+        lines.push('', `#### ${sec.title || 'Plan'}`, `_Full section (${(sec.content || '').length} chars) in ${_sanitizeCompactionLabel(data.planPath)}._`);
       }
     }
   } else {
@@ -560,7 +581,7 @@ function _renderGate1PreviewHtml(data: NormalizedGatePreview, esc: (value: unkno
   const sectionsHtml = data.sections.length > 0
     ? data.sections.slice(0, compact ? 8 : data.sections.length).map((sec, idx) => {
       const body = compact && idx >= 4
-        ? `Full section (${(sec.content || '').length} chars) in ${path.basename(data.planPath || PLAN_ARTIFACT_NAME)}.`
+        ? `Full section (${(sec.content || '').length} chars) in ${_sanitizeCompactionLabel(data.planPath)}.`
         : (compact ? _compactGate1Text(sec.content || '', 220, data.planPath) : (sec.content || 'No details recorded in this section.'));
       return `<div class="preview-sec"><h3>${esc(sec.title || 'Plan')}</h3><pre class="pre-plan">${esc(body || 'No details recorded in this section.')}</pre></div>`;
     }).join('\n')

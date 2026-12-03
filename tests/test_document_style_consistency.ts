@@ -94,6 +94,21 @@ async function runTests(): Promise<void> {
   assert.strictEqual(coverA, coverB, 'Cover HTML for identical title must be byte-for-byte deterministic');
   assert.ok(coverA.includes(firstTokens.fonts.body), 'Cover HTML must use design token body font');
 
+  // Cover HTML XSS escaping across all caller-supplied fields
+  const xssCover = docCover.renderCoverArtworkHtml(firstTokens.theme, {
+    title: '<script>alert(1)</script> Zero Trust Control Plane Specification',
+    subtitle: '<style>body{display:none}</style>Sub',
+    author: '<img src=x onerror=alert(2)>Alice',
+    classification: '<script>steal()</script>INTERNAL',
+    date: '2026-12-03<script>bad()</script>',
+    compliance: '<style>.x{}</style>Verified'
+  }, false);
+  assert.ok(!xssCover.includes('<script>'), 'Hostile <script> tags must be HTML-escaped in cover HTML');
+  assert.ok(!xssCover.includes('<style>body{display:none}</style>'), 'Hostile <style> tags must be HTML-escaped in subtitle');
+  assert.ok(!xssCover.includes('<style>.x{}</style>'), 'Hostile <style> tags must be HTML-escaped in compliance');
+  assert.ok(!xssCover.includes('<img src=x'), 'Hostile <img> tags must be HTML-escaped in author');
+  assert.ok(xssCover.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), 'Escaped title content must remain visible');
+
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-style-consistency-'));
   try {
     const sections = [
