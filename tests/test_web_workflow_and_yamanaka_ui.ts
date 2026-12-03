@@ -133,6 +133,9 @@ async function run(): Promise<void> {
       return;
     }
 
+    if (!browser) {
+      throw new Error('Playwright browser instance was not initialized');
+    }
     const ctx = await browser.newContext();
     const csrfRes = await ctx.request.get(`${srv.url}/api/v1/csrf`);
     const csrfData = (await csrfRes.json()) as { token: string };
@@ -203,7 +206,8 @@ async function run(): Promise<void> {
     await page.getByTestId('yamanaka-quick-generate-btn').click();
 
     await page.getByTestId('yamanaka-quick-result').waitFor({ state: 'visible', timeout: 15000 });
-    assert.equal(capturedGenerateBody?.preset, 'cinematic', 'Quick generate POST must forward selected preset');
+    const generateBody = capturedGenerateBody as Record<string, unknown> | null;
+    assert.equal(generateBody?.preset, 'cinematic', 'Quick generate POST must forward selected preset');
 
     await advToggle.click();
     assert.equal(await advToggle.getAttribute('aria-expanded'), 'true', 'Advanced Settings must expand on click');
