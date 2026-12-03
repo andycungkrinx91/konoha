@@ -88,9 +88,18 @@ try {
   assert.equal(cleanRes.status, 0, `clean failed:\n${cleanRes.stderr}\n${cleanRes.stdout}`);
 
   const hooksAfter = fs.readFileSync(hooksPath, 'utf8');
-  assert.match(hooksAfter, /dist[\\/]src[\\/]antigravity_tool_sanitize_hook\.js/, 'hooks.json sanitize hook must be migrated to dist/src/');
-  assert.match(hooksAfter, /dist[\\/]src[\\/]prompt_hook\.js/, 'hooks.json prompt hook must be migrated to dist/src/');
-  assert.match(hooksAfter, /dist[\\/]src[\\/]antigravity_subagent_hook\.js/, 'hooks.json subagent hook must be migrated to dist/src/');
+  assert.match(hooksAfter, /dist(?:\\\\|\\|\/)src(?:\\\\|\\|\/)antigravity_tool_sanitize_hook\.js/, `hooks.json sanitize hook must be migrated to dist/src/, got:\n${hooksAfter}`);
+  assert.match(hooksAfter, /dist(?:\\\\|\\|\/)src(?:\\\\|\\|\/)prompt_hook\.js/, `hooks.json prompt hook must be migrated to dist/src/, got:\n${hooksAfter}`);
+  assert.match(hooksAfter, /dist(?:\\\\|\\|\/)src(?:\\\\|\\|\/)antigravity_subagent_hook\.js/, `hooks.json subagent hook must be migrated to dist/src/, got:\n${hooksAfter}`);
+  const parsedHooksAfter = JSON.parse(hooksAfter) as {
+    'konoha-prompt-hook'?: { PreInvocation?: Array<{ command?: string }> };
+    'konoha-tool-sanitize'?: { PreToolUse?: Array<{ hooks?: Array<{ command?: string }> }> };
+  };
+  const promptCommands = (parsedHooksAfter['konoha-prompt-hook']?.PreInvocation || []).map((h) => h.command || '');
+  assert.ok(promptCommands.some((c) => /[\\/]dist[\\/]src[\\/]antigravity_subagent_hook\.js/.test(c)));
+  assert.ok(promptCommands.some((c) => /[\\/]dist[\\/]src[\\/]prompt_hook\.js/.test(c)));
+  const sanitizeCommands = (parsedHooksAfter['konoha-tool-sanitize']?.PreToolUse || []).flatMap((e) => (e.hooks || []).map((h) => h.command || ''));
+  assert.ok(sanitizeCommands.some((c) => /[\\/]dist[\\/]src[\\/]antigravity_tool_sanitize_hook\.js/.test(c)));
   assert.equal(fs.existsSync(path.join(konohaDir, 'src')), false, 'legacy src/ must be removed');
   assert.equal(fs.existsSync(path.join(konohaDir, 'bin')), false, 'legacy bin/ must be removed');
   assert.equal(fs.existsSync(path.join(konohaDir, 'server.js')), false, 'legacy root server.js must be removed');

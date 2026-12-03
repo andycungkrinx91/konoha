@@ -13,6 +13,7 @@ const { execFileSync } = require('node:child_process');
 const fs: typeof import('node:fs') = require('node:fs');
 const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const LEGACY_SALT = 'konoha-vault-salt-v1';
@@ -106,7 +107,12 @@ test('Vault KDF uses per-install 0600 random salt, falls back to legacy fixed sa
     // Configure in-process vault against Install A
     process.env.KONOHA_MASTER_KEY = TEST_MASTER_KEY;
     dbMod.DB_PATH = dbPathA;
-    dbMod.setupSchema(dbMod.getConnection(dbPathA, false));
+    const setupConnA = dbMod.getConnection(dbPathA, false);
+    try {
+      dbMod.setupSchema(setupConnA);
+    } finally {
+      setupConnA.close();
+    }
     kernel.resetVaultKeyCache();
     const installAKey = kernel.getVaultKey();
     assert.equal(installAKey.toString('hex'), resA1.key);
@@ -168,7 +174,7 @@ test('Vault KDF uses per-install 0600 random salt, falls back to legacy fixed sa
     if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
     else process.env.KONOHA_MASTER_KEY = prevMaster;
     kernel.resetVaultKeyCache();
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });
 
@@ -282,7 +288,7 @@ test('Salt-loss fails loudly when DB or sibling config.json has enc:v2 secrets a
     if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
     else process.env.KONOHA_MASTER_KEY = prevMaster;
     kernel.resetVaultKeyCache();
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });
 
@@ -440,12 +446,11 @@ test('Backup and restore flows preserve .vault_salt and .vault_key with POSIX 06
     if (prevMaster === undefined) delete process.env.KONOHA_MASTER_KEY;
     else process.env.KONOHA_MASTER_KEY = prevMaster;
     kernel.resetVaultKeyCache();
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });
 
 test('File-key mode (.vault_key) fails closed when missing while enc:v2 secrets exist and restores cleanly', () => {
-  const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_vault_key_loss_'));
   const dbMod = require(path.join(REPO_ROOT, 'dist', 'src', 'db.js'));
   const kernel = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));

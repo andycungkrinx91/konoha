@@ -53,22 +53,57 @@ const LEGACY_ROOT_FILES = new Set([
   'mcp_tool_manifest.json',
 ]);
 
-function canonicalizePath(p: string): string {
-  const resolved = path.resolve(p);
-  return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
+function stripWinExtendedPrefixSafe(p: string): string {
+  if (process.platform !== 'win32') return p;
+  if (/^\\\\\?\\UNC\\/i.test(p)) return `\\\\${p.slice(8)}`;
+  if (/^\\\\[?.]\\[a-zA-Z]:/i.test(p)) return p.slice(4);
+  return p;
 }
 
-function isStrictlyInsideDir(candidateReal: string, baseReal: string): boolean {
-  const rel = path.relative(canonicalizePath(baseReal), canonicalizePath(candidateReal));
-  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
+function canonicalizePath(p: string, platform: NodeJS.Platform = process.platform): string {
+  const clean = platform === 'win32'
+    ? p.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\[?.]\\([a-zA-Z]:)/i, '$1')
+    : stripWinExtendedPrefixSafe(p);
+  const pathApi = platform === 'win32' ? path.win32 : path;
+  const resolved = pathApi.resolve(clean);
+  return platform === 'win32' ? resolved.toLowerCase() : resolved;
 }
+
+export function _isStrictlyInsideDir(
+  candidateReal: string,
+  baseReal: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  const pathApi = platform === 'win32' ? path.win32 : path;
+  const rel = pathApi.relative(canonicalizePath(baseReal, platform), canonicalizePath(candidateReal, platform));
+  return rel !== '' && !rel.startsWith('..') && !pathApi.isAbsolute(rel);
+}
+
+const isStrictlyInsideDir = _isStrictlyInsideDir;
 
 function resolveRealPathSafe(targetPath: string): string | null {
   try {
-    return fs.realpathSync(targetPath);
+    return fs.realpathSync(stripWinExtendedPrefixSafe(targetPath));
   } catch {
     return null;
   }
+}
+
+function resolveWithAncestorRealpath(targetPath: string): string {
+  const cleanAbs = path.resolve(stripWinExtendedPrefixSafe(targetPath));
+  const direct = resolveRealPathSafe(cleanAbs);
+  if (direct) return direct;
+  const tail: string[] = [];
+  let cursor = cleanAbs;
+  while (cursor && cursor !== path.dirname(cursor)) {
+    const existingReal = resolveRealPathSafe(cursor);
+    if (existingReal) {
+      return tail.length > 0 ? path.join(existingReal, ...tail) : existingReal;
+    }
+    tail.unshift(path.basename(cursor));
+    cursor = path.dirname(cursor);
+  }
+  return cleanAbs;
 }
 
 function tryUnlinkEntry(
@@ -103,6 +138,14 @@ function tryUnlinkEntry(
   } catch (err: unknown) {
     const code = (err as NodeJS.ErrnoException)?.code;
     if (code === 'ENOENT') return false;
+    if (lstat.isSymbolicLink() && process.platform === 'win32' && (code === 'EPERM' || code === 'EISDIR' || code === 'EACCES')) {
+      try {
+        fs.rmdirSync(targetPath);
+        return true;
+      } catch (rmdirErr: unknown) {
+        if ((rmdirErr as NodeJS.ErrnoException)?.code === 'ENOENT') return false;
+      }
+    }
     errors.push(`Failed to unlink ${label}: ${err instanceof Error ? err.message : String(err)}`);
     return false;
   }
@@ -140,10 +183,51 @@ function tryRemoveDir(targetPath: string, label: string, destReal: string, error
   }
 }
 
-function pointsIntoMirroredSrc(linkTarget: string): boolean {
-  const normalized = linkTarget.replace(/\\/g, '/').replace(/^\.\//, '');
+function _isRelInsideSrc(relPath: string): boolean {
+  const normalized = relPath.replace(/\\/g, '/').replace(/\/+$/, '');
   return normalized === 'src' || normalized.startsWith('src/');
 }
+
+export function _pointsIntoMirroredSrc(
+  linkTarget: string,
+  destDir?: string,
+  destReal?: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  const cleanTarget = platform === 'win32'
+    ? linkTarget.replace(/^\\\\\?\\UNC\\/i, '\\\\').replace(/^\\\\[?.]\\([a-zA-Z]:)/i, '$1')
+    : stripWinExtendedPrefixSafe(linkTarget);
+  const normalized = cleanTarget.replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (_isRelInsideSrc(normalized)) {
+    return true;
+  }
+
+  const isWinAbs = /^[a-zA-Z]:[\\/]/.test(cleanTarget) || cleanTarget.startsWith('\\\\');
+  if (!path.isAbsolute(cleanTarget) && !isWinAbs) {
+    return false;
+  }
+
+  const pathApi = platform === 'win32' ? path.win32 : path;
+  const normCase = (p: string) => (platform === 'win32' ? p.toLowerCase() : p);
+  const targetResolved = platform === 'win32' ? cleanTarget : resolveWithAncestorRealpath(cleanTarget);
+  const candidates = [destReal, destDir].filter((base): base is string => Boolean(base));
+
+  for (const base of candidates) {
+    const relDirect = pathApi.relative(normCase(pathApi.resolve(base)), normCase(pathApi.resolve(cleanTarget)));
+    if (_isRelInsideSrc(relDirect)) return true;
+    if (platform !== 'win32') {
+      const relResolved = pathApi.relative(normCase(pathApi.resolve(base)), normCase(targetResolved));
+      if (_isRelInsideSrc(relResolved)) return true;
+    } else {
+      const realResolved = resolveWithAncestorRealpath(cleanTarget);
+      const relResolved = pathApi.relative(normCase(pathApi.resolve(stripWinExtendedPrefixSafe(base))), normCase(realResolved));
+      if (_isRelInsideSrc(relResolved)) return true;
+    }
+  }
+  return false;
+}
+
+const pointsIntoMirroredSrc = _pointsIntoMirroredSrc;
 
 function isProtectedRepoDir(targetPath: string, compiledSrcDir?: string, sourceSrcDir?: string): boolean {
   const resolved = path.resolve(targetPath);
@@ -439,7 +523,7 @@ function handleSymlinkEntry(
   }
 
   const resolvedTarget = resolveRealPathSafe(entryPath);
-  const srcPrefixPointsOutside = pointsIntoMirroredSrc(target) && isExternalMirroredSrcPrefix(destDir, destReal);
+  const srcPrefixPointsOutside = pointsIntoMirroredSrc(target, destDir, destReal) && isExternalMirroredSrcPrefix(destDir, destReal);
 
   if (resolvedTarget !== null) {
     if (!isStrictlyInsideDir(resolvedTarget, destReal)) {
@@ -456,7 +540,7 @@ function handleSymlinkEntry(
       });
       return;
     }
-    if (pointsIntoMirroredSrc(target) || entryName.endsWith('.js')) {
+    if (pointsIntoMirroredSrc(target, destDir, destReal) || entryName.endsWith('.js')) {
       if (tryUnlinkEntry(entryPath, entryName, destReal, false, result.errors)) {
         result.prunedRootSymlinks.push(entryName);
       }
@@ -465,7 +549,7 @@ function handleSymlinkEntry(
   }
 
   // Dangling symlink: unlink only when the raw link points into internal src/ (never external targets).
-  if (pointsIntoMirroredSrc(target)) {
+  if (pointsIntoMirroredSrc(target, destDir, destReal)) {
     if (srcPrefixPointsOutside) {
       result.skipped.push({
         name: entryName,
@@ -479,7 +563,10 @@ function handleSymlinkEntry(
     return;
   }
 
-  const candidateTarget = path.isAbsolute(target) ? target : path.resolve(destDir, target);
+  const cleanTarget = stripWinExtendedPrefixSafe(target);
+  const candidateTarget = path.isAbsolute(cleanTarget)
+    ? resolveWithAncestorRealpath(cleanTarget)
+    : resolveWithAncestorRealpath(path.resolve(destDir, cleanTarget));
   if (!isStrictlyInsideDir(candidateTarget, destReal)) {
     result.skipped.push({
       name: entryName,

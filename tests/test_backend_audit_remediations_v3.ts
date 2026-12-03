@@ -198,15 +198,20 @@ function testC3PreserveWorkflowReminder() {
   const { cleanKonohaRuntimeDir } = require('../dist/src/deploy_installer');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-c3-preserve-'));
   const runtimeDir = path.join(tmpRoot, '.konoha');
-  fs.mkdirSync(runtimeDir, { recursive: true });
+  const canonicalReminder = path.join(runtimeDir, 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
+  fs.mkdirSync(path.dirname(canonicalReminder), { recursive: true });
   try {
-    fs.writeFileSync(path.join(runtimeDir, 'workflow_reminder.js'), '// active hook\n');
+    fs.writeFileSync(canonicalReminder, '// active canonical workflow reminder\n');
+    fs.writeFileSync(path.join(runtimeDir, 'config.json'), '{"version":"2.2.26"}\n');
+    fs.writeFileSync(path.join(runtimeDir, 'workflow_reminder.js'), '// legacy root reminder\n');
     fs.writeFileSync(path.join(runtimeDir, 'orphaned_module_xyz.js'), '// orphan\n');
     const summary = cleanKonohaRuntimeDir({ targetDir: runtimeDir, silent: true, vacuumDatabase: false });
-    assert.ok(fs.existsSync(path.join(runtimeDir, 'workflow_reminder.js')), 'workflow_reminder.js must be preserved');
+    assert.ok(fs.existsSync(canonicalReminder), 'canonical dist/src workflow_reminder.js must be preserved');
+    assert.ok(fs.existsSync(path.join(runtimeDir, 'config.json')), 'config.json must be preserved');
+    assert.ok(!fs.existsSync(path.join(runtimeDir, 'workflow_reminder.js')), 'legacy root workflow_reminder.js must be purged');
     assert.ok(!fs.existsSync(path.join(runtimeDir, 'orphaned_module_xyz.js')), 'orphaned js must be purged');
-    assert.ok(summary.purgedFiles >= 1);
-    ok('C3 cleanKonohaRuntimeDir preserves workflow_reminder.js');
+    assert.ok(summary.purgedFiles >= 2);
+    ok('C3 cleanKonohaRuntimeDir purges legacy root js and preserves canonical dist/src workflow_reminder.js');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }

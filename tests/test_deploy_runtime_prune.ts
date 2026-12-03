@@ -6,7 +6,12 @@ const os = require('node:os');
 const path = require('node:path');
 
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
-const { pruneStaleRuntimeMirrors, _moveDirToQuarantine } = require('../dist/src/deploy_runtime_prune');
+const {
+  pruneStaleRuntimeMirrors,
+  _moveDirToQuarantine,
+  _pointsIntoMirroredSrc,
+  _isStrictlyInsideDir
+} = require('../dist/src/deploy_runtime_prune');
 const { cleanKonohaRuntimeDir } = require('../dist/src/deploy_installer');
 const { execFileSync } = require('node:child_process');
 
@@ -316,24 +321,56 @@ try {
     'preserve via cli\n'
   );
 
-  // Internal symlink pointing outside runtime root inside legacy dir skips quarantine/deletion safely
+  // Nested external symlink and directory junction skip guards (covers nested symlink check on POSIX + Windows)
   const symInsideHome = path.join(tmpRoot, 'sym-inside-legacy');
   fs.mkdirSync(path.join(symInsideHome, 'dist', 'src'), { recursive: true });
-  fs.mkdirSync(path.join(symInsideHome, 'templates'), { recursive: true });
+  fs.mkdirSync(path.join(symInsideHome, 'templates', 'nested'), { recursive: true });
   fs.writeFileSync(path.join(symInsideHome, 'templates', 'local.txt'), 'local\n');
   const innerEscapeCreated = createSymlinkOrSkip(
     path.join(externalUserDir, 'nested', 'keep.txt'),
-    path.join(symInsideHome, 'templates', 'escape_link.txt'),
+    path.join(symInsideHome, 'templates', 'nested', 'escape_link.txt'),
     'file'
   );
-  if (innerEscapeCreated) {
+  const innerDirEscapeCreated = createSymlinkOrSkip(
+    externalUserDir,
+    path.join(symInsideHome, 'templates', 'nested', 'escape_dir'),
+    'junction'
+  );
+  if (innerEscapeCreated || innerDirEscapeCreated) {
     const symInsideRes = pruneStaleRuntimeMirrors(symInsideHome, compiledSrc);
     assert.ok(fs.existsSync(path.join(symInsideHome, 'templates', 'local.txt')), 'unsafe dir must remain untouched');
     assert.ok(
       symInsideRes.skipped.some((s: { name: string; reason: string }) => s.name === 'templates' && /outside/i.test(s.reason)),
       `expected outside symlink skip reason, got: ${JSON.stringify(symInsideRes.skipped)}`
     );
+    assert.equal(symInsideRes.quarantinedLegacyDirs.length, 0, 'unsafe legacy dir with outside symlink must not be quarantined');
+    assert.equal(fs.readFileSync(path.join(externalUserDir, 'nested', 'keep.txt'), 'utf8'), 'keep me\n');
   }
+
+  // Windows extended-length junction targets (\\?\ prefix, trailing slash, case differences) normalize cleanly
+  assert.equal(
+    _pointsIntoMirroredSrc('\\\\?\\C:\\Users\\runneradmin\\.konoha\\src\\mcp\\', 'C:\\Users\\runneradmin\\.konoha', 'C:\\Users\\runneradmin\\.konoha', 'win32'),
+    true,
+    'Windows junction targeting internal src/mcp with \\\\?\\ prefix must match mirrored src'
+  );
+  assert.equal(
+    _pointsIntoMirroredSrc('\\\\?\\C:\\Users\\runneradmin\\.konoha\\src\\retired_dir\\', 'C:\\Users\\RUNNER~1\\.konoha', 'C:\\Users\\runneradmin\\.konoha', 'win32'),
+    true,
+    'Windows dangling junction targeting src/retired_dir must match via destReal'
+  );
+  assert.equal(
+    _pointsIntoMirroredSrc('\\\\?\\C:\\external-user-mcp\\', 'C:\\Users\\runneradmin\\.konoha', 'C:\\Users\\runneradmin\\.konoha', 'win32'),
+    false,
+    'External Windows junction must never be classified as mirrored src'
+  );
+  assert.equal(
+    _isStrictlyInsideDir('C:\\Users\\runneradmin\\.konoha\\src\\retired_dir', 'C:\\Users\\runneradmin\\.konoha', 'win32'),
+    true
+  );
+  assert.equal(
+    _isStrictlyInsideDir('\\\\?\\C:\\external\\retired_dir', 'C:\\Users\\runneradmin\\.konoha', 'win32'),
+    false
+  );
 
   // EXDEV cross-device fallback copies recursively and deletes source dir
   const exdevSrc = path.join(tmpRoot, 'exdev-src');

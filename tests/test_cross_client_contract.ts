@@ -90,7 +90,8 @@ assert.match(cliSource, /installFileTools/);
 assert.doesNotMatch(cliSource, /autoInstallKonohaBridgeExtension/);
 
 const installerSource = readImplementation(path.join('src', 'deploy_installer.js'));
-assert.match(installerSource, /syncRuntimeJsFiles/);
+assert.match(installerSource, /syncRuntimeSubdirectories/);
+assert.match(installerSource, /pruneStaleRuntimeMirrors/);
 assert.match(cursorBootstrap, /agent_contract\.js/);
 assert.ok(
   fs.existsSync(path.join(root, 'src', 'agent_contract.ts')),

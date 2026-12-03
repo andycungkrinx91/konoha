@@ -16,6 +16,7 @@ const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const { SqliteDatabase } = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));
 const { sourceFingerprint } = require('./helpers/seed_lifecycle.ts');
 const { SEED_SENTINELS } = require('./helpers/seed_sentinels.ts');
@@ -39,12 +40,32 @@ function buildCleanStandaloneEnv(isolatedHome: string): NodeJS.ProcessEnv {
     USERPROFILE: isolatedHome,
     KONOHA_HOME: path.join(isolatedHome, '.konoha')
   };
-  delete env.KONOHA_DB_PATH;
-  delete env.KONOHA_SEED_DIR;
-  delete env.KONOHA_TEST_SANDBOX;
-  delete env.KONOHA_HOST_ISOLATED;
-  delete env.KONOHA_SANDBOX_CONTAINER;
-  delete env.CI;
+  for (const key of [
+    'KONOHA_DB_PATH',
+    'KONOHA_SEED_DIR',
+    'KONOHA_TEST_SANDBOX',
+    'KONOHA_HOST_ISOLATED',
+    'KONOHA_SANDBOX_CONTAINER',
+    'KONOHA_TEST_SHARD',
+    'KONOHA_SHARD_TIMEOUT',
+    'KONOHA_TEST_PARALLEL',
+    'KONOHA_TEST_TIMEOUT',
+    'KONOHA_TEST_SKILL_PARITY_HOME',
+    'KONOHA_CHROME_PATH',
+    'PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH',
+    'CHROME_PATH',
+    'PUPPETEER_EXECUTABLE_PATH',
+    'NODE_PATH',
+    'CI',
+    'CONTINUOUS_INTEGRATION',
+    'GITHUB_ACTIONS',
+    'GITHUB_WORKFLOW',
+    'GITHUB_RUN_ID',
+    'GITHUB_RUN_NUMBER',
+    'GITHUB_SHA'
+  ]) {
+    delete env[key];
+  }
   return env;
 }
 
@@ -286,25 +307,36 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
     const runnerLocal = spawnSync(
       process.execPath,
       [path.join(REPO_ROOT, 'tests', 'run_all.ts'), 'test_three_asset_single_image.ts'],
-      { cwd: REPO_ROOT, env: runnerLocalEnv, encoding: 'utf8', timeout: 30000 }
+      { cwd: REPO_ROOT, env: runnerLocalEnv, encoding: 'utf8', timeout: 120000 }
     );
     const localOut = `${runnerLocal.stdout || ''}\n${runnerLocal.stderr || ''}`;
+    assert.equal(
+      runnerLocal.error,
+      undefined,
+      `run_all.ts must not time out or fail to spawn (error=${runnerLocal.error?.message || 'none'}):\n${localOut}`
+    );
+    assert.equal(
+      localOut.includes('[SHARD]'),
+      false,
+      `child run_all.ts must not inherit KONOHA_TEST_SHARD:\n${localOut}`
+    );
     assert.match(localOut, /SKIPPED \(/, `run_all.ts must print SKIPPED for missing Chromium:\n${localOut}`);
     assert.match(
       localOut,
       /Test Summary: 0 passed, 0 failed, 1 skipped/,
       `run_all.ts must count skipped Chromium test as skipped, not passed:\n${localOut}`
     );
+    assert.equal(runnerLocal.status, 1, 'run_all.ts must exit 1 when every discovered suite is skipped');
 
     const runnerCi = spawnSync(
       process.execPath,
       [path.join(REPO_ROOT, 'tests', 'run_all.ts'), 'test_three_asset_single_image.ts'],
-      { cwd: REPO_ROOT, env: { ...runnerLocalEnv, CI: 'true' }, encoding: 'utf8', timeout: 30000 }
+      { cwd: REPO_ROOT, env: { ...runnerLocalEnv, CI: 'true' }, encoding: 'utf8', timeout: 120000 }
     );
     const ciOut = `${runnerCi.stdout || ''}\n${runnerCi.stderr || ''}`;
     assert.notEqual(runnerCi.status, 0, `run_all.ts under CI=true must fail when Chromium is missing:\n${ciOut}`);
     assert.match(ciOut, /Test Summary: 0 passed, 1 failed, 0 skipped/);
   } finally {
-    fs.rmSync(runnerRoot, { recursive: true, force: true });
+    rmSyncWithRetry(runnerRoot, { recursive: true, force: true });
   }
 });
