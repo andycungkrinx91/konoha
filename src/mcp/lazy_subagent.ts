@@ -44,18 +44,22 @@ const SPAWNABLE_SUBAGENTS = Object.freeze([
   'yamanaka'
 ]);
 
+function _normalizeSubagentName(agentName: unknown): string {
+  if (!agentName || typeof agentName !== 'string') return '';
+  const cleaned = agentName.trim().replace(/^@+/, '').replace(/^mcp[_-]/i, '');
+  return normalizeAgentName(cleaned);
+}
+
 function isSpawnableSubagent(agentName: unknown): boolean {
-  if (!agentName || typeof agentName !== 'string') return false;
-  const norm = agentName.toLowerCase().trim().replace(/^mcp_/, '').replace(/_/g, '-');
-  return norm !== 'sannin' && SPAWNABLE_SUBAGENTS.includes(norm);
+  const norm = _normalizeSubagentName(agentName);
+  return Boolean(norm) && norm !== 'sannin' && SPAWNABLE_SUBAGENTS.includes(norm);
 }
 
 const SUPERVISOR_SUBAGENTS = Object.freeze(['advisor']);
 
 function isSpawnableAdvisor(agentName: unknown): boolean {
-  if (!agentName || typeof agentName !== 'string') return false;
-  const norm = agentName.toLowerCase().trim().replace(/^mcp_/, '').replace(/_/g, '-');
-  return SUPERVISOR_SUBAGENTS.includes(norm);
+  const norm = _normalizeSubagentName(agentName);
+  return Boolean(norm) && SUPERVISOR_SUBAGENTS.includes(norm);
 }
 
 // The directive is embedded in a prompt whose ceiling the caller reserves room
@@ -231,8 +235,22 @@ function _cliTaskExcerpt(prompt: string | null | undefined): string {
 // spawn then named an agent no client could resolve and the CLI fallback failed
 // the same way. normalizeAgentName is the single canonical mapping (`_`/space ->
 // `-`, `@` stripped, lowercase), so every directive and the profile agree.
+const NON_ANTIGRAVITY_FALLBACK_CLIENTS = new Set([
+  'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'
+]);
+
+function _cliFallbackClientFlag(client: string | null | undefined): string {
+  if (!client || typeof client !== 'string') return '';
+  const raw = client.toLowerCase().trim();
+  const canonical = raw === 'claudecode'
+    ? 'claude'
+    : ((raw === 'pi-dev' || raw === 'pi.dev') ? 'pi' : (raw === 'agy' ? 'antigravity' : raw));
+  if (canonical === 'antigravity' || !NON_ANTIGRAVITY_FALLBACK_CLIENTS.has(canonical)) return '';
+  return ` --client ${canonical}`;
+}
+
 function _safeAgentToken(raw: unknown): string {
-  const cleaned = normalizeAgentName(String(raw || 'subagent').replace(/^mcp_/, ''));
+  const cleaned = _normalizeSubagentName(raw);
   return cleaned || 'subagent';
 }
 
@@ -264,12 +282,13 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const rawAgent = _safeAgentToken(agent);
   const targetAgent = rawAgent === 'sannin' ? 'kage' : rawAgent;
   const taskArg = spawnTaskArg(prompt, resolvedWt);
+  const clientFlag = desc.client === 'antigravity' ? '' : _cliFallbackClientFlag(desc.client);
   // `--execute` is what turns this into a real child process: without it the CLI
   // only prints another spawn directive, so a harness that cannot spawn natively
   // (the case this fallback exists for) would loop forever. `--task` is required
   // by the parser, and the raw text is POSIX-quoted instead of reusing the
   // JSON-encoded taskArg, whose `$` and backticks a shell would expand.
-  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
+  const cliBase = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent ${targetAgent}${clientFlag} --task ${_cliTaskExcerpt(prompt)} --execute${resolvedWt ? ` --cwd ${_shellQuotePosix(resolvedWt)}` : ''}`;
 
   // Red skills are @akatsuki-only: a spawn for any other agent never carries them.
   const skillAuthz = require('@konoha/domain');
@@ -329,14 +348,14 @@ function buildParallelSpawnDirective(input: {
     piSubagentSupported, home, agentDir, settingsPath } = input;
   if (!Array.isArray(dispatches) || dispatches.length === 0) return '';
   const validDispatches = dispatches.filter((d) => {
-    const ag = String(d.agent || d.name || '').replace(/^mcp_/, '');
+    const ag = _normalizeSubagentName(d.agent || d.name || '');
     return ag && ag !== 'sannin';
   });
   if (validDispatches.length === 0) return '';
 
   const skillAuthz = require('@konoha/domain');
   for (const d of validDispatches) {
-    const ag = String(d.agent || d.name).replace(/^mcp_/, '').replace(/_/g, '-');
+    const ag = _safeAgentToken(d.agent || d.name);
     const requested = Array.isArray(d.skills) ? d.skills : (d.skills ? [d.skills] : []);
     const denied = requested.filter((s) => !skillAuthz.authorizeSkillAccess({ skillName: s, agentName: ag }).authorized);
     if (denied.length > 0) {
@@ -365,9 +384,10 @@ function buildParallelSpawnDirective(input: {
     );
   }
 
-  const agentNames = validDispatches.map((d) => _safeAgentToken((d.agent || d.name || '').replace(/_/g, '-')));
+  const agentNames = validDispatches.map((d) => _safeAgentToken(d.agent || d.name));
   const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
-  const cliParallel = `rtk node ~/.konoha/dist/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
+  const clientFlag = desc.client === 'antigravity' ? '' : _cliFallbackClientFlag(desc.client);
+  const cliParallel = `rtk node ~/.konoha/dist/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
 
   const lines = [
     '## Parallel Spawn Wave (mandatory concurrent execution)',
@@ -375,7 +395,7 @@ function buildParallelSpawnDirective(input: {
   ];
 
   for (const d of validDispatches) {
-    const ag = String(d.agent || d.name).replace(/^mcp_/, '').replace(/_/g, '-');
+    const ag = _safeAgentToken(d.agent || d.name);
     const wtPath = d.worktree_path || (d.worktree && d.worktree.worktree_path) || null;
     const taskArg = spawnTaskArg(d.task || d.prompt || '', wtPath);
     const callStr = desc.args({ client, agent: ag, projectPath, prompt: d.task || d.prompt || '', taskArg, worktreePath: wtPath });
@@ -412,7 +432,8 @@ function buildAdvisorStartupDirective(input: {
   // spawn directive, so the harnesses that fall back here (pi, gemini,
   // universal, cli) would be handed a command that never starts a supervisor.
   // `--idle` supplies the task text for an advisor, so no `--task` is needed.
-  const cliFallback = 'rtk node ~/.konoha/dist/bin/cli.js run-agent --agent advisor --idle --execute';
+  const advisorClientFlag = _cliFallbackClientFlag(desc.client || client);
+  const cliFallback = `rtk node ~/.konoha/dist/bin/cli.js run-agent --agent advisor --idle${advisorClientFlag} --execute`;
   const sampleSteer = buildClientSteerCall({
     client: client || 'universal',
     targetAgent: '<drifting-agent>',

@@ -7,6 +7,7 @@ interface GraphStateInput {
   flowHash?: string;
   tokenBudget?: number;
   sliceExecutor?: (...args: unknown[]) => unknown;
+  subagentSpawner?: (options: Record<string, unknown>) => Promise<Record<string, unknown>>;
   [key: string]: unknown;
 }
 
@@ -20,6 +21,7 @@ interface GraphOptions {
   threadId?: string;
   configurable?: Record<string, unknown>;
   sliceExecutor?: (...args: unknown[]) => unknown;
+  subagentSpawner?: (options: Record<string, unknown>) => Promise<Record<string, unknown>>;
 }
 
 const path = require('path');
@@ -29,7 +31,14 @@ const { KonohaCheckpointSaver } = require('./checkpointer');
 const { getDb } = require('../../db');
 const { normalizeTokenBudget } = require('./token_guard');
 const { wrapGuardedNode } = require('./node_guard');
-const { setSliceExecutor, getSliceExecutor, clearSliceExecutor } = require('./slice_executor_registry');
+const {
+  setSliceExecutor,
+  getSliceExecutor,
+  clearSliceExecutor,
+  setSubagentSpawner,
+  getSubagentSpawner,
+  clearSubagentSpawner
+} = require('./slice_executor_registry');
 
 // macOS and Windows use case-insensitive filesystems, so a require('./nodes/Plan')
 // typed against a plan.js on disk resolves locally but fails on Linux CI and on
@@ -150,6 +159,7 @@ function createGraphBuilder(): any {
       node_error: 'node_error',
       node_budget_exceeded: 'node_budget_exceeded',
       __end__: '__end__',
+      node_dispatch: 'node_dispatch',
       node_complete: 'node_complete',
       node_remediate: 'node_remediate',
     })
@@ -319,9 +329,10 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
 
   const turnIndex = await resolveTurnIndex(graph, config, threadId);
 
-  const { resumeNode: _stripResume, sliceExecutor: _stripExecutor, ...restInput } = input || {};
+  const { resumeNode: _stripResume, sliceExecutor: _stripExecutor, subagentSpawner: _stripSpawner, ...restInput } = input || {};
   void _stripResume;
   void _stripExecutor;
+  void _stripSpawner;
 
   const invokeInput = {
     ...restInput,
@@ -343,9 +354,15 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
   const executor = typeof options.sliceExecutor === 'function'
     ? options.sliceExecutor
     : (typeof input?.sliceExecutor === 'function' ? input.sliceExecutor : null);
+  const spawner = typeof options.subagentSpawner === 'function'
+    ? options.subagentSpawner
+    : (typeof input?.subagentSpawner === 'function' ? input.subagentSpawner : null);
   const hasExecutor = executor !== null;
+  const hasSpawner = spawner !== null;
   const priorExecutor = getSliceExecutor(threadId);
+  const priorSpawner = getSubagentSpawner(threadId);
   if (hasExecutor) setSliceExecutor(threadId, executor);
+  if (hasSpawner) setSubagentSpawner(threadId, spawner);
   try {
     const rawResult = await graph.invoke(invokeInput, config);
     return formatGraphOutput(rawResult);
@@ -353,6 +370,10 @@ async function runKonohaGraph(input: GraphStateInput, options: GraphOptions = {}
     if (hasExecutor) {
       if (priorExecutor) setSliceExecutor(threadId, priorExecutor);
       else clearSliceExecutor(threadId);
+    }
+    if (hasSpawner) {
+      if (priorSpawner) setSubagentSpawner(threadId, priorSpawner);
+      else clearSubagentSpawner(threadId);
     }
   }
 }

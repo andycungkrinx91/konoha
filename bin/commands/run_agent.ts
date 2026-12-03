@@ -129,6 +129,8 @@ function _parseRunAgentArgs(args: string[] = []): RunAgentOptions {
       parsed.taskId = args[++i];
     } else if (arg === '--client' && args[i + 1]) {
       parsed.client = args[++i];
+    } else if (arg.startsWith('--client=')) {
+      parsed.client = arg.slice('--client='.length) || null;
     } else if (arg === '--json') {
       parsed.json = true;
     } else if (!arg.startsWith('-') && !parsed.agent) {
@@ -227,7 +229,7 @@ async function cmdRunAgent(args: string[] = []): Promise<Record<string, unknown>
   if (!opts.agent || !opts.task) {
     const errPayload = {
       status: 'error',
-      message: 'Usage: konoha run-agent --agent <name> --task "<prompt>" [--parallel --agents <a1,a2>] [--cwd <worktree>] [--project-path <path>] [--task-dir <dir>]'
+      message: 'Usage: konoha run-agent --agent <name> --task "<prompt>" [--client <name>] [--execute] [--parallel --agents <a1,a2>] [--cwd <worktree>] [--project-path <path>] [--task-dir <dir>]'
     };
     process.stdout.write(`${JSON.stringify(errPayload, null, 2)}\n`);
     process.exitCode = 1;

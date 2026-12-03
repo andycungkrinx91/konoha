@@ -8,6 +8,7 @@ export interface WorkflowState {
   isFastTrack?: boolean;
   hitlPending?: boolean;
   spawnPending?: boolean;
+  delegationPending?: boolean;
   circuitOpen?: boolean;
   gateVerdict?: string;
   [key: string]: unknown;
@@ -80,6 +81,7 @@ export function reviewRouter(state: WorkflowState): string {
   if (state.error || state.phase === 'error') return 'node_error';
   if (state.hitlPending) return '__end__';
   if (state.budgetExceeded) return 'node_budget_exceeded';
+  if (state.delegationPending) return 'node_dispatch';
   if (state.gateVerdict === 'pass') return 'node_complete';
   if (state.gateVerdict === 'remediate') return 'node_remediate';
   // Fail closed on unknown verdict

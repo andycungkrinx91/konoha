@@ -103,6 +103,7 @@ export const KonohaWorkflowState = Annotation.Root({
   // Declared as channels or LangGraph drops them: the execute node ends the turn
   // here when a slice only has a spawn directive, and the router reads the flag.
   spawnPending: Annotation<boolean>({ reducer: lastWrite, default: () => false }),
+  delegationPending: Annotation<boolean>({ reducer: lastWrite, default: () => false }),
   spawn_pending: Annotation<unknown>({ reducer: lastWrite, default: () => null }),
 
   result: Annotation<unknown>({ reducer: lastWrite, default: () => null }),

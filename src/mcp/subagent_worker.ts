@@ -33,9 +33,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  const readOnly = isReadOnlyAgent(agent);
+  const readOnly = isReadOnlyAgent(agent) || agent === 'chunin';
   process.env.KONOHA_IS_CHILD_WORKER = '1';
   process.env.KONOHA_READONLY = readOnly ? '1' : '0';
+  process.env.KONOHA_READ_ONLY = readOnly ? '1' : '0';
 
   const projectPath = payload.projectPath ? path.resolve(payload.projectPath) : process.cwd();
   const workDir = payload.cwd ? path.resolve(payload.cwd) : projectPath;

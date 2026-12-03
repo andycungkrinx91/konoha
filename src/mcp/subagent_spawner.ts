@@ -161,8 +161,15 @@ export function resolveInstalledHarnessClient(): string | null {
 }
 
 export function canonicalClientKey(client?: string | null): string {
-  const key = typeof client === 'string' ? client.toLowerCase() : '';
-  return key === 'claudecode' ? 'claude' : key;
+  const key = typeof client === 'string' ? client.toLowerCase().trim() : '';
+  if (key === 'claudecode') return 'claude';
+  if (key === 'pi-dev' || key === 'pi.dev') return 'pi';
+  return key;
+}
+
+function _isReadOnlySpawnTarget(agent: unknown): boolean {
+  const norm = normalizeAgentName(typeof agent === 'string' ? agent.replace(/^@+/, '').replace(/^mcp[_-]/i, '') : agent);
+  return isReadOnlyAgent(norm) || norm === 'chunin';
 }
 
 /**
@@ -196,12 +203,12 @@ function harnessInvocation(client: string, options: HarnessCommandOptions = {}):
       return { command: bin, args };
     }
     case 'codex':
-      return { command: bin, args: ['exec', '--json', ...(readOnly ? ['-s', 'read-only'] : []), message] };
+      return { command: bin, args: ['exec', '--json', ...(readOnly ? ['--sandbox', 'read-only'] : []), message] };
     case 'opencode':
       return { command: bin, args: ['run', '--format', 'json', '--agent', agent, message] };
     case 'omp':
       // OMP rejects `--agent` (exit 2), so specialist identity travels via appended system prompt.
-      return { command: bin, args: ['-p', '--append-system-prompt', `You are the Konoha @${agent} subagent.`, message] };
+      return { command: bin, args: ['-p', '--append-system-prompt', `You are the Konoha @${agent} subagent.${readOnly ? ' Operate strictly read-only.' : ''}`, message] };
     case 'cursor':
     case 'commandcode':
     case 'antigravity':
@@ -220,12 +227,13 @@ export function buildHarnessCommand(client: string, options: HarnessCommandOptio
 }
 
 export function buildChildEnv(agent: string, projectPath: string, cwd: string, client?: string): NodeJS.ProcessEnv {
-  const readOnly = isReadOnlyAgent(agent);
+  const readOnly = _isReadOnlySpawnTarget(agent);
   const env: NodeJS.ProcessEnv = { ...process.env };
   env.KONOHA_IS_CHILD_WORKER = '1';
   env.KONOHA_CHILD_AGENT = agent;
   env.KONOHA_CHILD_CLIENT = client || 'cli';
   env.KONOHA_READONLY = readOnly ? '1' : '0';
+  env.KONOHA_READ_ONLY = readOnly ? '1' : '0';
   if (projectPath) {
     env.KONOHA_WORKSPACE = projectPath;
     env.WORKSPACE_ROOT = projectPath;
@@ -242,6 +250,7 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
     return { ok: true, client: 'cli', descriptor: { supported: true, client: 'cli', tool: null, generic: true } };
   }
   // `cli`/`universal` mean "no harness identified"; for real child spawns, pick the installed binary.
+  // Explicit non-Antigravity clients never fall back to omp via HARNESS_PATH_ORDER.
   const effectiveKey = (key === 'cli' || key === 'universal') && wantsChildProcess
     ? (resolveInstalledHarnessClient() || key)
     : canonicalClientKey(key);
@@ -250,6 +259,16 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
     const bin = options.harnessBin || HARNESS_BINARIES[effectiveKey];
     if (!bin) {
       return { ok: false, client: effectiveKey, payload: buildUnsupportedSpawnPayload(effectiveKey, `No headless harness invocation configured for "${effectiveKey}".`) };
+    }
+    if (!options.harnessBin && options.execute && !findExecutableOnPath(bin)) {
+      return {
+        ok: false,
+        client: effectiveKey,
+        payload: {
+          ...buildUnsupportedSpawnPayload(effectiveKey, `Harness binary "${bin}" for client "${effectiveKey}" is not installed on PATH.`),
+          error_code: 'HARNESS_BINARY_NOT_FOUND'
+        }
+      };
     }
     return { ok: true, client: effectiveKey, descriptor: { supported: true, client: effectiveKey, tool: null, generic: true, headlessBin: bin } };
   }
@@ -351,7 +370,7 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
   const projectPath = options.projectPath ? path.resolve(options.projectPath) : process.cwd();
   const workDir = options.cwd ? path.resolve(options.cwd) : projectPath;
   const effectiveCwd = fs.existsSync(workDir) ? workDir : process.cwd();
-  const readOnly = isReadOnlyAgent(normalizedAgent);
+  const readOnly = _isReadOnlySpawnTarget(normalizedAgent);
   const timeoutMs = typeof options.timeoutMs === 'number' && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
     ? options.timeoutMs : DEFAULT_TIMEOUT_MS;
   const graceMs = typeof options.killGraceMs === 'number' && Number.isFinite(options.killGraceMs) && options.killGraceMs > 0

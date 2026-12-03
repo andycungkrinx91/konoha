@@ -48,10 +48,12 @@ interface ExecuteState {
   sliceResults?: Record<string, unknown>;
   tokenBudget?: number;
   sliceExecutor?: (...args: unknown[]) => unknown;
+  subagentSpawner?: (options: Record<string, unknown>) => Promise<Record<string, unknown>>;
   [key: string]: unknown;
 }
 
 type SliceExecutorFn = (task: ExecuteTask, idx: number, status: ExecuteStatus, state: ExecuteState) => Promise<any>;
+type SubagentSpawnerFn = (options: Record<string, unknown>) => Promise<Record<string, unknown>>;
 
 interface ExecuteConfig {
   configurable?: { thread_id?: string; [key: string]: unknown };
@@ -74,7 +76,8 @@ const { normalizeAgentName } = require('@konoha/kernel');
 const { getActiveClient } = require('@konoha/kernel');
 const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_detection');
 const { finalizeNodeResult } = require('../budget');
-const { getSliceExecutor } = require('../slice_executor_registry');
+const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_registry');
+const { canonicalClientKey, validateSpawnCapability, spawnSubagent } = require('../../subagent_spawner');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync');
 const worktree = require('../../worktree_isolation');
 
@@ -136,7 +139,37 @@ function _collectDirectiveSteers(
   return { steers: combinedSteers, steeringDirective };
 }
 
-async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, status: ExecuteStatus, state: ExecuteState, sliceExecutor: SliceExecutorFn | null | undefined): Promise<{ task: ExecuteTask; branchResult: Record<string, unknown> | null; telemetry: Record<string, unknown>; advisorEval: Record<string, unknown> | null }> {
+const NON_ANTIGRAVITY_AUTO_SPAWN_CLIENTS = new Set([
+  'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'
+]);
+
+function _shouldAutoSpawnNonAntigravity(
+  rawClient: unknown,
+  injectedSpawner: SubagentSpawnerFn | null | undefined
+): { attempt: boolean; client: string; useInjected: boolean } {
+  const lower = typeof rawClient === 'string' ? rawClient.toLowerCase().trim() : '';
+  // Guard Antigravity strictly untouched (directive-only / native invoke_subagent).
+  if (lower === 'antigravity' || lower === 'agy') return { attempt: false, client: lower, useInjected: false };
+  const client = canonicalClientKey(lower);
+  if (!NON_ANTIGRAVITY_AUTO_SPAWN_CLIENTS.has(client)) return { attempt: false, client, useInjected: false };
+  if (process.env.KONOHA_DISABLE_AUTO_SPAWN === '1' || process.env.KONOHA_DISABLE_AUTO_SPAWN === 'true') {
+    return { attempt: false, client, useInjected: false };
+  }
+  if (typeof injectedSpawner === 'function') return { attempt: true, client, useInjected: true };
+  const forceEnable = process.env.KONOHA_AUTO_SPAWN === '1' || process.env.KONOHA_AUTO_SPAWN === 'true';
+  if (!forceEnable && process.env.CI === 'true') return { attempt: false, client, useInjected: false };
+  const capability = validateSpawnCapability(client, { execute: true });
+  return { attempt: Boolean(capability && capability.ok), client, useInjected: false };
+}
+
+async function _executeTaskBranchConcurrently(
+  task: ExecuteTask,
+  idx: number,
+  status: ExecuteStatus,
+  state: ExecuteState,
+  sliceExecutor: SliceExecutorFn | null | undefined,
+  subagentSpawner?: SubagentSpawnerFn | null
+): Promise<{ task: ExecuteTask; branchResult: Record<string, unknown> | null; telemetry: Record<string, unknown>; advisorEval: Record<string, unknown> | null }> {
   const startedAt = Date.now();
   await new Promise((resolve) => setTimeout(resolve, 2));
   let branchResult: Record<string, unknown> | null = null;
@@ -160,49 +193,100 @@ async function _executeTaskBranchConcurrently(task: ExecuteTask, idx: number, st
       branchResult.child_execution_verified = branchResult.status === 'completed';
     }
   } else {
-    const rawMcp = await runMcpAgentAsync(targetAgent, {
-      task: task.task || task.description || `Execute task slice ${task.id}`,
-      projectPath,
-      taskDir,
-      taskId: task.id,
-      client: spawnClient,
-      worktree: task.worktree_path || null
-    });
-    let parsedMcp: {
-      agent?: string;
-      model?: string;
-      spawn_directive?: unknown;
-      spawn_error?: unknown;
-      advisor_steers_delivered?: Array<Record<string, unknown>>;
-    } = {};
-    try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
-    const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
-      parsedMcp.advisor_steers_delivered,
-      taskDir,
-      targetAgent,
-      task.id,
-      status
-    );
-    // `runMcpAgentAsync` prepares a prompt and a spawn directive; it never starts
-    // a child process. Reporting the slice as completed with "exit 0" made an
-    // unspawned slice indistinguishable from a finished one, which is how a run
-    // could reach Gate 2 having executed nothing. Without a sliceExecutor there
-    // is no exit code to cite, so the slice stays pending and carries the
-    // directive the client must actually run.
-    branchResult = {
-      task_id: task.id,
-      agent: parsedMcp.agent || targetAgent,
-      model: parsedMcp.model || 'inherit',
-      spawn_directive: parsedMcp.spawn_directive || null,
-      spawn_error: parsedMcp.spawn_error || null,
-      pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
-      steering_directive: steeringDirective,
-      summary: `Spawn directive prepared for @${targetAgent} slice (${task.id}); no child process was started by the MCP runner`,
-      status: 'spawn_pending',
-      spawn_state: 'directive_only',
-      child_execution_verified: false,
-      validation: []
-    };
+    const autoSpawn = _shouldAutoSpawnNonAntigravity(spawnClient, subagentSpawner);
+    let deferredSpawnFailure: Record<string, unknown> | null = null;
+
+    if (autoSpawn.attempt) {
+      const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(undefined, taskDir, targetAgent, task.id, status);
+      const runnerFn = autoSpawn.useInjected && subagentSpawner ? subagentSpawner : spawnSubagent;
+      const spawnRes = await runnerFn({
+        agent: targetAgent,
+        task: task.task || task.description || `Execute task slice ${task.id}`,
+        context: status.brief || undefined,
+        constraints: steeringDirective || null,
+        skills: Array.isArray(task.skills) ? task.skills : (Array.isArray(status.routed_skills) ? status.routed_skills : []),
+        projectPath,
+        cwd: task.worktree_path || projectPath,
+        taskDir: taskDir || null,
+        taskId: task.id,
+        dispatchId: task.dispatch_id || null,
+        sessionId: typeof status.session_id === 'string' ? status.session_id : null,
+        flowHash: typeof status.flow_hash === 'string' ? status.flow_hash : null,
+        client: autoSpawn.client,
+        execute: true,
+        autoReport: true
+      });
+      if (spawnRes && spawnRes.ok === true) {
+        const verifiedSummary = typeof spawnRes.summary === 'string' && spawnRes.summary.trim()
+          ? spawnRes.summary.trim()
+          : `Spawned @${targetAgent} child via ${autoSpawn.client}${spawnRes.child_pid ? ` (pid ${spawnRes.child_pid})` : ''}`;
+        const validation = Array.isArray(spawnRes.validation) && spawnRes.validation.length > 0
+          ? spawnRes.validation
+          : [`child_spawn_verified:${targetAgent}:${autoSpawn.client} (exit 0)`];
+        branchResult = {
+          ...spawnRes,
+          task_id: task.id,
+          agent: spawnRes.agent || targetAgent,
+          client: spawnRes.client || autoSpawn.client,
+          summary: verifiedSummary,
+          status: 'completed',
+          spawn_state: 'completed',
+          child_execution_verified: true,
+          pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
+          steering_directive: steeringDirective,
+          validation
+        };
+      } else {
+        deferredSpawnFailure = spawnRes && typeof spawnRes === 'object' ? spawnRes : { ok: false, error: 'Non-Antigravity child spawn failed.' };
+      }
+    }
+
+    if (!branchResult) {
+      const rawMcp = await runMcpAgentAsync(targetAgent, {
+        task: task.task || task.description || `Execute task slice ${task.id}`,
+        projectPath,
+        taskDir,
+        taskId: task.id,
+        client: spawnClient,
+        worktree: task.worktree_path || null
+      });
+      let parsedMcp: {
+        agent?: string;
+        model?: string;
+        spawn_directive?: unknown;
+        spawn_error?: unknown;
+        advisor_steers_delivered?: Array<Record<string, unknown>>;
+      } = {};
+      try { parsedMcp = JSON.parse(rawMcp); } catch (_) { parsedMcp = {}; }
+      const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(
+        parsedMcp.advisor_steers_delivered,
+        taskDir,
+        targetAgent,
+        task.id,
+        status
+      );
+      const errCode = deferredSpawnFailure && typeof deferredSpawnFailure.error_code === 'string'
+        ? deferredSpawnFailure.error_code
+        : '';
+      const isUnavailable = errCode === 'HARNESS_BINARY_NOT_FOUND' || errCode === 'UNSUPPORTED_NATIVE_SPAWN';
+      const isRealFailure = Boolean(deferredSpawnFailure && !isUnavailable);
+      branchResult = {
+        task_id: task.id,
+        agent: parsedMcp.agent || targetAgent,
+        model: parsedMcp.model || 'inherit',
+        spawn_directive: parsedMcp.spawn_directive || null,
+        spawn_error: deferredSpawnFailure || parsedMcp.spawn_error || null,
+        pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
+        steering_directive: steeringDirective,
+        summary: isRealFailure
+          ? String(deferredSpawnFailure?.error || `Child spawn failed for @${targetAgent} (${task.id})`)
+          : `Spawn directive prepared for @${targetAgent} slice (${task.id}); no child process was started by the MCP runner`,
+        status: isRealFailure ? 'failed' : 'spawn_pending',
+        spawn_state: isRealFailure ? 'failed' : 'directive_only',
+        child_execution_verified: false,
+        validation: []
+      };
+    }
   }
   const completedAt = Date.now();
   const childVerified = branchResult?.child_execution_verified === true;
@@ -276,13 +360,15 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
 
   // `state.sliceExecutor` covers a direct node call; the registry covers a graph run,
   // because LangGraph rebuilds `configurable` and would drop a caller's function.
-  const sliceExecutor = state.sliceExecutor || getSliceExecutor(state.threadId || config?.configurable?.thread_id);
+  const threadKey = state.threadId || config?.configurable?.thread_id;
+  const sliceExecutor = state.sliceExecutor || getSliceExecutor(threadKey);
+  const subagentSpawner = typeof state.subagentSpawner === 'function' ? state.subagentSpawner : getSubagentSpawner(threadKey);
   if ((state.requireExplicitDelegation || status.require_explicit_delegation) && !sliceExecutor) {
     throw new Error('Explicit delegation required: provide a sliceExecutor or delegated dispatch for pending tasks.');
   }
 
   const branchOutcomes = await Promise.all(
-    pendingTasks.map((t, idx) => _executeTaskBranchConcurrently(t, idx, status, state, sliceExecutor))
+    pendingTasks.map((t, idx) => _executeTaskBranchConcurrently(t, idx, status, state, sliceExecutor, subagentSpawner))
   );
 
   status.parallel_execution_telemetry = Array.isArray(status.parallel_execution_telemetry)
@@ -558,6 +644,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
     // tasks completed. Without this the graph bounced execute -> review ->
     // dispatch until the remediation cap opened the circuit breaker.
     spawnPending,
+    delegationPending: false,
     spawn_pending: spawnPending ? status.spawn_pending : undefined,
   };
 
