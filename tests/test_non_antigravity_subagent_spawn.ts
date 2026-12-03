@@ -233,6 +233,13 @@ async function runTests(): Promise<void> {
       assert.strictEqual(chuninDeny.allowed, false, `${harness} must block chunin write tool`);
       assert.strictEqual(chuninDeny.code, 'READ_ONLY_AGENT_WRITE_DENIED');
 
+      const chuninShellDeny = evaluateProjectMcpGuardrail(
+        { tool_name: 'Bash', tool_input: { command: 'rtk bash -c "touch pwn"' }, cwd: REPO_ROOT },
+        { harness, agent: 'chunin' }
+      );
+      assert.strictEqual(chuninShellDeny.allowed, false, `${harness} must block chunin shell tool`);
+      assert.strictEqual(chuninShellDeny.code, 'READ_ONLY_AGENT_WRITE_DENIED');
+
       await withTempEnv({ KONOHA_READ_ONLY: '1', KONOHA_READONLY: undefined, KONOHA_CHILD_AGENT: undefined }, () => {
         const envDeny = evaluateProjectMcpGuardrail(
           { tool_name: 'write_file', tool_input: { Path: path.join(REPO_ROOT, 'src', 'server.ts') }, cwd: REPO_ROOT },

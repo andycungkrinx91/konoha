@@ -460,7 +460,7 @@ function _evaluateProjectMcpGuardrailRaw(payload: GuardrailPayload = {}, options
     );
   }
 
-  if (WRITE_TOOLS.has(lowerTool)) {
+  if (WRITE_TOOLS.has(lowerTool) || SHELL_TOOLS.has(lowerTool)) {
     const agentIdentity = options.agent || payload.agent || process.env.KONOHA_CHILD_AGENT || '';
     const envReadOnly = process.env.KONOHA_READ_ONLY === '1' || process.env.KONOHA_READONLY === '1';
     if (envReadOnly || (agentIdentity && isReadOnlyAgent(agentIdentity))) {
@@ -472,6 +472,9 @@ function _evaluateProjectMcpGuardrailRaw(payload: GuardrailPayload = {}, options
         `[${harness}] Read-only agent ${actor} cannot invoke "${toolName}" in the Konoha repository.`
       );
     }
+  }
+
+  if (WRITE_TOOLS.has(lowerTool)) {
     const baseName = targetPath ? path.basename(targetPath).toLowerCase() : '';
     if (RETIRED_IPC_FILES.has(baseName)) {
       return _denyResult(
