@@ -282,6 +282,18 @@ export async function startSvelteKitLoopbackServer(
     if (fs.existsSync(staticDir) && serveSafeStaticFile(res, staticDir, pathname)) {
       return;
     }
+    if (pathname.startsWith('/api/v1/yamanaka/source-images/')) {
+      const imageId = pathname.slice('/api/v1/yamanaka/source-images/'.length);
+      if (threeDir && /^[a-zA-Z0-9_-]{3,80}\.(?:png|jpg|webp)$/.test(imageId)) {
+        const sourcesDir = path.join(threeDir, 'yamanaka_sources');
+        if (fs.existsSync(sourcesDir) && serveSafeStaticFile(res, sourcesDir, imageId)) {
+          return;
+        }
+      }
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Source image not found');
+      return;
+    }
     if (handleLocalStageApi(pathname, res)) {
       return;
     }

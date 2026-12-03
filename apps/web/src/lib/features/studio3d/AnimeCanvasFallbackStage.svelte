@@ -54,7 +54,18 @@
   const effectivePreset = $derived(
     presetId || String(((spec as unknown as Record<string, unknown>)?.stylePreset) || '').trim() || null
   );
-  const useNinjaSprites = $derived(shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset));
+  const effectiveModelId = $derived(
+    String(((spec as unknown as Record<string, unknown>)?.modelId) || '').trim() || null
+  );
+  const specSourceImages = $derived(
+    Array.isArray((spec as unknown as Record<string, unknown>)?.sourceImages)
+      ? ((spec as unknown as Record<string, unknown>).sourceImages as Array<{ url?: string; label?: string }>)
+          .filter((item) => item && typeof item.url === 'string' && item.url.startsWith('/api/v1/yamanaka/source-images/'))
+      : []
+  );
+  const useNinjaSprites = $derived(
+    specSourceImages.length === 0 && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset)
+  );
 
   const imageCache = new Map<string, HTMLImageElement>();
   const failedUrls = new Set<string>();
@@ -64,6 +75,51 @@
 
   function toHex(colorInt: number): string {
     return '#' + (colorInt & 0xffffff).toString(16).padStart(6, '0');
+  }
+
+  function resolveSourceImage(url: string): HTMLImageElement | null {
+    if (!url || failedUrls.has(url)) return null;
+    const cached = imageCache.get(url);
+    if (cached) {
+      return cached.complete && cached.naturalWidth > 0 ? cached : null;
+    }
+    if (typeof Image === 'undefined') return null;
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      imageRevision += 1;
+    };
+    img.onerror = () => {
+      failedUrls.add(url);
+      imageCache.delete(url);
+    };
+    img.src = url;
+    imageCache.set(url, img);
+    return null;
+  }
+
+  export async function waitForSourceImagesReady(timeoutMs = 4000): Promise<void> {
+    if (specSourceImages.length === 0 || typeof Image === 'undefined') return;
+    for (const item of specSourceImages) {
+      if (item.url) resolveSourceImage(item.url);
+    }
+    const deadline = Date.now() + timeoutMs;
+    await new Promise<void>((resolve) => {
+      const check = () => {
+        const allSettled = specSourceImages.every((item) => {
+          const url = item.url || '';
+          if (!url || failedUrls.has(url)) return true;
+          const cached = imageCache.get(url);
+          return Boolean(cached && cached.complete);
+        });
+        if (allSettled || Date.now() >= deadline) {
+          resolve();
+          return;
+        }
+        setTimeout(check, 25);
+      };
+      check();
+    });
   }
 
   function resolveSprite(slug: string, poseKey: string): HTMLImageElement | null {
@@ -171,15 +227,24 @@
         ? shotIndex
         : Math.max(0, (Array.isArray(spec?.shots) ? spec.shots.findIndex((s) => String(s.id) === String(state.shotId)) : 0));
       const resolvedShotName = shotName || state.shotName || '';
+      const activeSource = specSourceImages.length > 0
+        ? specSourceImages[resolvedShotIndex % specSourceImages.length]
+        : null;
+      const loadedSourceImg = activeSource?.url ? resolveSourceImage(activeSource.url) : null;
       const plan = renderPromptArtToCanvas(ctx, cssW, cssH, {
         prompt: effectivePrompt || 'Studio composition',
         preset: effectivePreset,
+        modelId: effectiveModelId,
         shotIndex: resolvedShotIndex,
         shotName: resolvedShotName,
         timeSec: state.timeSec,
-        compact
+        compact,
+        sourceImage: loadedSourceImg,
+        sourceImageWidth: loadedSourceImg?.naturalWidth || 0,
+        sourceImageHeight: loadedSourceImg?.naturalHeight || 0,
+        sourceImageLabel: activeSource?.label || ''
       });
-      lastArtCategory = plan.category;
+      lastArtCategory = loadedSourceImg ? 'uploaded_source' : plan.category;
       return;
     }
 

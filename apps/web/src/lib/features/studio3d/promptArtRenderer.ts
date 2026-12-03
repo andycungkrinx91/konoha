@@ -22,10 +22,15 @@ export {
 export interface RenderPromptArtOptions {
   prompt: string;
   preset?: string | null;
+  modelId?: string | null;
   shotIndex?: number;
   shotName?: string;
   timeSec?: number;
   compact?: boolean;
+  sourceImage?: CanvasImageSource | null;
+  sourceImageWidth?: number;
+  sourceImageHeight?: number;
+  sourceImageLabel?: string;
 }
 
 function drawStudioBackdrop(ctx: CanvasRenderingContext2D, w: number, h: number, plan: PromptVisualPlan, framing: ShotFraming): void {
@@ -453,6 +458,46 @@ function drawSculpturalProductScene(ctx: CanvasRenderingContext2D, w: number, h:
   ctx.stroke();
 }
 
+function drawUploadedProductImage(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  plan: PromptVisualPlan,
+  img: CanvasImageSource,
+  imgW: number,
+  imgH: number
+): void {
+  const safeW = Math.max(1, imgW);
+  const safeH = Math.max(1, imgH);
+  const maxBoxW = w * 0.72;
+  const maxBoxH = h * 0.74;
+  const scale = Math.min(maxBoxW / safeW, maxBoxH / safeH);
+  const drawW = safeW * scale;
+  const drawH = safeH * scale;
+  const dx = (w - drawW) * 0.5;
+  const dy = (h - drawH) * 0.48;
+
+  // Soft tabletop contact shadow under the staged product frame
+  ctx.fillStyle = plan.palette.shadow;
+  ctx.beginPath();
+  ctx.ellipse(w * 0.5, dy + drawH + 10, drawW * 0.44, Math.max(8, h * 0.032), 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp studio matte card framing the uploaded product photo
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(dx, dy, drawW, drawH, 12);
+  ctx.clip();
+  ctx.drawImage(img, dx, dy, drawW, drawH);
+  ctx.restore();
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(dx, dy, drawW, drawH, 12);
+  ctx.stroke();
+}
+
 export function renderPromptArtToCanvas(
   ctx: CanvasRenderingContext2D,
   width: number,
@@ -461,20 +506,31 @@ export function renderPromptArtToCanvas(
 ): PromptVisualPlan {
   const plan = analyzePromptVisuals(options.prompt, options.preset);
   const framing = resolveShotFraming(options.shotIndex || 0, options.shotName || '');
+  const isEditorial = String(options.modelId || '') === 'konoha-2d-editorial-hd';
   const t = Number(options.timeSec) || 0;
-  const motionZoom = framing.zoom * (1 + Math.min(0.08, t * 0.015));
-  const motionPanX = framing.panX + Math.sin(t * 0.9) * 0.025;
-  const motionPanY = framing.panY + Math.cos(t * 0.7) * 0.012;
+  const motionZoom = framing.zoom * (1 + Math.min(isEditorial ? 0.06 : 0.08, t * (isEditorial ? 0.01 : 0.015)));
+  const motionPanX = framing.panX + Math.sin(t * (isEditorial ? 0.65 : 0.9)) * 0.025;
+  const motionPanY = framing.panY + Math.cos(t * (isEditorial ? 0.5 : 0.7)) * 0.012;
 
   ctx.save();
-  drawStudioBackdrop(ctx, width, height, plan, framing);
+  drawStudioBackdrop(ctx, width, height, plan, isEditorial ? { ...framing, rimAlpha: Math.min(0.65, framing.rimAlpha + 0.14) } : framing);
 
   ctx.translate(width * 0.5 + width * motionPanX, height * 0.5 + height * motionPanY);
   ctx.rotate(framing.tiltRad);
   ctx.scale(motionZoom, motionZoom);
   ctx.translate(-width * 0.5, -height * 0.5);
 
-  if (plan.category === 'stationery') drawStationeryScene(ctx, width, height, plan);
+  if (options.sourceImage && (options.sourceImageWidth || 0) > 0 && (options.sourceImageHeight || 0) > 0) {
+    drawUploadedProductImage(
+      ctx,
+      width,
+      height,
+      plan,
+      options.sourceImage,
+      options.sourceImageWidth || width,
+      options.sourceImageHeight || height
+    );
+  } else if (plan.category === 'stationery') drawStationeryScene(ctx, width, height, plan);
   else if (plan.category === 'drinkware') drawDrinkwareScene(ctx, width, height, plan);
   else if (plan.category === 'room') drawRoomScene(ctx, width, height, plan);
   else if (plan.category === 'logo') drawLogoScene(ctx, width, height, plan);

@@ -51,6 +51,7 @@
   } | null>(null);
   let canvasStageRef = $state<{
     renderDeterministicFrame: (frameIndex: number, totalFrames?: number, fps?: number) => EpisodeFrameState;
+    waitForSourceImagesReady?: (timeoutMs?: number) => Promise<void>;
   } | null>(null);
   let mounted = $state(false);
   let clientCaps = $state<ClientRenderCapabilities>({
@@ -65,7 +66,9 @@
 
   const resolvedProfile = $derived(resolveEffectiveClientProfile(renderProfile, clientCaps));
   const usePromptArtStage = $derived(
-    !shouldUseNinjaSpriteStage(
+    (Array.isArray((activeSpec as unknown as Record<string, unknown>)?.sourceImages)
+      && ((activeSpec as unknown as Record<string, unknown>).sourceImages as unknown[]).length > 0)
+    || !shouldUseNinjaSpriteStage(
       String(((activeSpec as unknown as Record<string, unknown>)?.prompt) || activeSpec?.title || ''),
       String(((activeSpec as unknown as Record<string, unknown>)?.stylePreset) || '') || null
     )
@@ -122,6 +125,9 @@
       };
       win.__renderFrame = async (frameIndex: number, totalFrames: number, fps = 24) => {
         await waitForSceneReady();
+        if (useCpuCanvas && canvasStageRef?.waitForSourceImagesReady) {
+          await canvasStageRef.waitForSourceImagesReady();
+        }
         const evaluated = useCpuCanvas
           ? (canvasStageRef ? canvasStageRef.renderDeterministicFrame(frameIndex, totalFrames, fps) : null)
           : (sceneRef ? await sceneRef.renderDeterministicFrame(frameIndex, totalFrames, fps) : null);

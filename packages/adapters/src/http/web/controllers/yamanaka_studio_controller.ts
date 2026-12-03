@@ -37,6 +37,12 @@ import {
   type AnyRec,
   type StorySpecV4
 } from './yamanaka_studio_helpers';
+import {
+  handleList2DModels,
+  handleServeSourceImage,
+  handleUploadSourceImages,
+  validateSourceImageRefs
+} from './yamanaka_source_images';
 
 const { sendSafeError, sendJson, parseBody } = common;
 const { COMPUTE_MODES, detectComputeHardware } = computeSelector;
@@ -188,23 +194,38 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
     if (!parsedOpts.ok) {
       return sendJson(res, 400, { success: false, error: parsedOpts.error });
     }
+    const sourceCheck = validateSourceImageRefs(body.sourceImages ?? body.source_images);
+    if (!sourceCheck.ok) {
+      return sendJson(res, 400, { success: false, error: sourceCheck.error });
+    }
+    const modelId = typeof body.model === 'string' && body.model.trim()
+      ? body.model.trim().slice(0, 80)
+      : 'konoha-2d-studio-v1';
+    const srcCount = sourceCheck.images.length;
     const compileOptions = {
       ...parsedOpts.options,
-      ...(presetCheck.presetResolved?.preset?.id ? { preset: String(presetCheck.presetResolved.preset.id) } : {})
+      ...(presetCheck.presetResolved?.preset?.id ? { preset: String(presetCheck.presetResolved.preset.id) } : {}),
+      ...(srcCount >= 2 && !parsedOpts.options.shotCount ? { shotCount: Math.min(20, srcCount) } : {}),
+      ...(srcCount >= 2 ? { durationSeconds: Math.max(Number(parsedOpts.options.durationSeconds || 4), Math.min(40, srcCount * 2)) } : {})
     };
     const spec = compilePromptToStorySpecV4(prompt, compileOptions);
     const validation = validateStorySpecV4(spec);
     if (!validation.ok) {
       return sendJson(res, 400, { success: false, error: validation.problems.join('; '), spec, validation });
     }
-    const specWithPreset = presetCheck.presetResolved?.preset?.id
-      ? { ...spec, stylePreset: String(presetCheck.presetResolved.preset.id) }
-      : spec;
+    const enrichedSpec = {
+      ...spec,
+      modelId,
+      ...(presetCheck.presetResolved?.preset?.id ? { stylePreset: String(presetCheck.presetResolved.preset.id) } : {}),
+      ...(srcCount > 0 ? { sourceImages: sourceCheck.images } : {})
+    };
     return sendJson(res, 200, {
       success: true,
       preset: presetCheck.presetResolved?.preset?.id ?? null,
       mode: presetCheck.presetResolved?.mode ?? '2d',
-      spec: specWithPreset,
+      model: modelId,
+      source_images_count: srcCount,
+      spec: enrichedSpec,
       validation,
       panels: buildStoryboardPanels(spec)
     });
@@ -572,6 +593,12 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
 
     if (pathname === '/api/v1/yamanaka/capabilities' && method === 'GET') return handleGetCapabilities(state, res);
     if (pathname === '/api/v1/yamanaka/presets' && method === 'GET') return handleGetPresets(res);
+    if (pathname === '/api/v1/yamanaka/models' && method === 'GET') return handleList2DModels(res);
+    if (pathname === '/api/v1/yamanaka/source-images' && method === 'POST') return await handleUploadSourceImages(req, res);
+    if (pathname.startsWith('/api/v1/yamanaka/source-images/') && method === 'GET') {
+      const segment = pathname.slice('/api/v1/yamanaka/source-images/'.length);
+      return segment.includes('/') ? false : handleServeSourceImage(res, segment);
+    }
     if (pathname === '/api/v1/yamanaka/storyboard/generate' && method === 'POST') return await handleStoryboardGenerate(req, res);
     if (pathname === '/api/v1/yamanaka/anime/generate' && method === 'POST') return await handleAnimeGenerate(state, req, res);
     if (pathname === '/api/v1/yamanaka/anime/jobs' && method === 'GET') return handleListAnimeJobs(state, res);

@@ -80,10 +80,68 @@ export interface StoryboardPanelItem {
   actors: string[];
 }
 
+export interface YamanakaSourceImage {
+  id: string;
+  filename: string;
+  label: string;
+  format: 'png' | 'jpg' | 'webp';
+  size_bytes: number;
+  url: string;
+}
+
+export interface Yamanaka2DModelOption {
+  id: string;
+  label: string;
+  provider: string;
+  kind: 'local_compositor' | 'image_api' | 'video_pipeline';
+  status: 'ready' | 'needs_config';
+  description: string;
+  supports_source_images: boolean;
+  max_source_images: number;
+}
+
+export interface Yamanaka2DModelsResponse {
+  success: boolean;
+  default_model: string;
+  models: Yamanaka2DModelOption[];
+}
+
+export interface YamanakaSourceUploadResponse {
+  success: boolean;
+  count: number;
+  max_images: number;
+  images: YamanakaSourceImage[];
+}
+
+export const YAMANAKA_2D_MODEL_FALLBACKS: readonly Yamanaka2DModelOption[] = [
+  {
+    id: 'konoha-2d-studio-v1',
+    label: 'Konoha 2D Studio Engine (Built-in)',
+    provider: 'Local Built-in',
+    kind: 'local_compositor',
+    status: 'ready',
+    description: 'Offline prompt-driven 2D art, multi-image product showcase (up to 20 photos), and smooth MP4 export.',
+    supports_source_images: true,
+    max_source_images: 20
+  },
+  {
+    id: 'konoha-2d-editorial-hd',
+    label: 'Konoha 2D Editorial HD (Studio Lighting)',
+    provider: 'Local Built-in',
+    kind: 'local_compositor',
+    status: 'ready',
+    description: 'High-contrast studio lighting, crisp product shadows, and slower cinematic Ken Burns camera sweeps.',
+    supports_source_images: true,
+    max_source_images: 20
+  }
+];
+
 export interface StoryboardGeneratePayload {
   prompt: string;
   preset?: YamanakaPresetConfig['id'];
   mode?: YamanakaPresetConfig['defaultMode'];
+  model?: string;
+  sourceImages?: Array<{ id?: string; url: string; label?: string }>;
   title?: string;
   durationSeconds?: number;
   fps?: number;
@@ -371,20 +429,28 @@ export function buildPresetQuickPayload(
   preset: YamanakaPresetConfig,
   prompt: string,
   quality: SimpleQualityMode,
-  computeMode: ClientRenderMode
+  computeMode: ClientRenderMode,
+  options: { model?: string; sourceImages?: YamanakaSourceImage[] } = {}
 ): StoryboardGeneratePayload & AnimeGeneratePayload {
   const copy = resolveSimplePresetMeta(preset);
   const isHigh = quality === 'high';
+  const srcImgs = Array.isArray(options.sourceImages) ? options.sourceImages : [];
+  const baseDuration = Math.max(4, Math.min(15, preset.durationSec || 4));
   return {
     prompt: prompt.trim(),
     preset: preset.id,
+    mode: '2d',
+    ...(options.model ? { model: options.model } : {}),
+    ...(srcImgs.length > 0
+      ? { sourceImages: srcImgs.map((img) => ({ id: img.id, url: img.url, label: img.label })) }
+      : {}),
     computeMode,
     biome: copy.biome,
     sceneType: copy.sceneType,
     lightingPreset: copy.lightingPreset,
     vfxTheme: copy.vfxTheme,
     fps: isHigh ? Math.max(24, preset.fps || 24) : Math.min(24, preset.fps || 24),
-    durationSeconds: Math.max(4, Math.min(15, preset.durationSec || 4)),
+    durationSeconds: srcImgs.length >= 2 ? Math.max(baseDuration, Math.min(40, srcImgs.length * 2)) : baseDuration,
     width: isHigh ? Math.max(1280, preset.width || 1280) : 640,
     height: isHigh ? Math.max(720, preset.height || 720) : 360
   };

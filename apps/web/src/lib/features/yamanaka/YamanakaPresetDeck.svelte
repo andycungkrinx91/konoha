@@ -1,13 +1,16 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, onMount } from 'svelte';
   import { toast } from '#lib/state/toast.svelte.ts';
   import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import AnimeCanvasFallbackStage from '#lib/features/studio3d/AnimeCanvasFallbackStage.svelte';
+  import SourceImageDropzone from './SourceImageDropzone.svelte';
   import {
+    YAMANAKA_2D_MODEL_FALLBACKS,
     YAMANAKA_PRESET_FALLBACKS,
     buildPresetQuickPayload,
     derivePanelsFromSpec,
+    fetchYamanaka2DModels,
     generateStoryboard,
     normalizeSimpleQuality,
     resolveSimplePresetMeta,
@@ -15,7 +18,9 @@
     type AnimeRenderJobSummary,
     type SimpleQualityMode,
     type StoryboardPanelItem,
-    type YamanakaPresetConfig
+    type Yamanaka2DModelOption,
+    type YamanakaPresetConfig,
+    type YamanakaSourceImage
   } from './yamanakaClient.ts';
 
   let {
@@ -37,6 +42,9 @@
   } = $props();
 
   let qualityMode = $state<SimpleQualityMode>('auto');
+  let models2d = $state<readonly Yamanaka2DModelOption[]>(YAMANAKA_2D_MODEL_FALLBACKS);
+  let selectedModelId = $state<string>(YAMANAKA_2D_MODEL_FALLBACKS[0].id);
+  let sourceImages = $state<YamanakaSourceImage[]>([]);
   let prompt = $state(resolveSimplePresetMeta(YAMANAKA_PRESET_FALLBACKS[0]).starterPrompt);
   let promptEditedByUser = $state(false);
   let isGenerating = $state(false);
@@ -56,6 +64,23 @@
     presets.find((item) => item.id === selectedPresetId) || presets[0] || YAMANAKA_PRESET_FALLBACKS[0]
   );
   const activePresetMeta = $derived(resolveSimplePresetMeta(activePreset));
+  const activeModel = $derived(
+    models2d.find((m) => m.id === selectedModelId) || models2d[0] || YAMANAKA_2D_MODEL_FALLBACKS[0]
+  );
+
+  onMount(async () => {
+    try {
+      const res = await fetchYamanaka2DModels();
+      if (res?.success && Array.isArray(res.models) && res.models.length > 0) {
+        models2d = res.models;
+        if (res.default_model && res.models.some((m) => m.id === res.default_model)) {
+          selectedModelId = res.default_model;
+        }
+      }
+    } catch {
+      // Keep built-in local 2D models when offline
+    }
+  });
 
   function selectPreset(preset: YamanakaPresetConfig): void {
     selectedPresetId = preset.id;
@@ -86,7 +111,10 @@
     generateError = '';
 
     try {
-      const payload = buildPresetQuickPayload(activePreset, text, qualityMode, computeMode);
+      const payload = buildPresetQuickPayload(activePreset, text, qualityMode, computeMode, {
+        model: selectedModelId,
+        sourceImages
+      });
       const res = await generateStoryboard(payload);
       quickSpec = res.spec;
       quickPanels = Array.isArray(res.panels) && res.panels.length > 0
@@ -112,7 +140,10 @@
     exportStage = 'Preparing video export...';
 
     try {
-      const payload = buildPresetQuickPayload(activePreset, text, qualityMode, computeMode);
+      const payload = buildPresetQuickPayload(activePreset, text, qualityMode, computeMode, {
+        model: selectedModelId,
+        sourceImages
+      });
       const res = await startAnimeRenderJob({
         ...payload,
         ...(quickSpec ? { storySpec: quickSpec } : {})
@@ -300,6 +331,36 @@
         class="input-theme w-full px-3.5 py-3 text-sm leading-relaxed"
       ></textarea>
 
+      <!-- Multi-Image Source / Product Upload (up to 20 photos) -->
+      <SourceImageDropzone bind:images={sourceImages} maxImages={20} />
+
+      <!-- 2D Model Selector -->
+      <div class="am-well p-3.5 rounded-[12px] space-y-2" data-testid="yamanaka-2d-model-selector">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <label for="yamanaka-2d-model-select" class="text-xs font-extrabold" style="color: var(--am-ink);">
+            2D Generation Model
+          </label>
+          <span class="text-[11px] font-mono" style="color: var(--am-ink-3);">
+            {activeModel.provider} · {activeModel.status === 'ready' ? 'Ready' : 'Needs API Key (auto-fallback to Built-in)'}
+          </span>
+        </div>
+        <select
+          id="yamanaka-2d-model-select"
+          bind:value={selectedModelId}
+          data-testid="yamanaka-2d-model-select"
+          class="input-theme w-full px-3 py-2 text-xs font-semibold"
+        >
+          {#each models2d as model (model.id)}
+            <option value={model.id}>
+              {model.label} ({model.status === 'ready' ? 'Ready' : 'Needs Config'})
+            </option>
+          {/each}
+        </select>
+        <p class="text-[11px]" style="color: var(--am-ink-3);">
+          {activeModel.description}
+        </p>
+      </div>
+
       {#if generateError}
         <div role="alert" class="p-3 rounded-[12px] border badge-status badge-status-danger text-xs font-semibold">
           {generateError}
@@ -415,7 +476,7 @@
       {/if}
 
       <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        {#each quickPanels.slice(0, 4) as panel, idx (panel.shotId)}
+        {#each quickPanels.slice(0, Math.max(4, sourceImages.length)) as panel, idx (panel.shotId)}
           {@const midFrame = Math.round((panel.startFrame + panel.endFrame) / 2)}
           <article class="am-well p-3 space-y-2 min-w-0">
             <div class="aspect-video w-full rounded-[10px] overflow-hidden border" style="border-color: var(--am-line-strong);">

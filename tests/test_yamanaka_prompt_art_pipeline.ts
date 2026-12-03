@@ -60,6 +60,9 @@ function createRecordingCanvasContext(): {
     roundRect: (_x: number, _y: number, w: number, h: number) => ops.push(`roundRect:${w.toFixed(0)},${h.toFixed(0)}`),
     fill: () => ops.push('fill'),
     stroke: () => ops.push('stroke'),
+    clip: () => ops.push('clip'),
+    drawImage: (_img: unknown, x: number, y: number, w: number, h: number) =>
+      ops.push(`drawImage:${x.toFixed(0)},${y.toFixed(0)},${w.toFixed(0)},${h.toFixed(0)}`),
     fillText: (txt: string) => ops.push(`text:${txt}`)
   };
   return { ctx: ctx as unknown as CanvasRenderingContext2D, ops, fills };
@@ -205,6 +208,51 @@ async function main(): Promise<void> {
   assert.ok(episodeStageSrc.includes('canvasStageRef'), 'AnimeEpisodeStage must bind canvasStageRef for manual MP4 frame capture');
   assert.ok(episodeStageSrc.includes('usePromptArtStage ||'), 'AnimeEpisodeStage must use prompt-driven 2D art in manual MP4 capture mode');
   console.log('  ✓ Chromeless /3d/episode layout and manual-mode MP4 prompt-art capture verified');
+
+  // Multi-image product upload (10+ images), security validation, 2D model catalog, and uploaded photo rendering
+  const sourceImagesMod = require(
+    path.join(REPO, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'yamanaka_source_images.js')
+  );
+  const models = sourceImagesMod.listYamanaka2DModels();
+  assert.ok(Array.isArray(models) && models.length >= 2, '2D Studio must expose selectable 2D models');
+  assert.equal(models[0].status, 'ready', 'Built-in 2D Studio Engine must always be ready offline');
+  assert.ok(models[0].max_source_images >= 10, '2D Studio models must support at least 10 source images');
+
+  // Magic-byte sniffing accepts PNG/JPEG/WebP and rejects SVG/HTML/arbitrary payloads
+  const tinyPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO7+X9sAAAAASUVORK5CYII=', 'base64');
+  assert.equal(sourceImagesMod.sniffImageMagic(tinyPng), 'png');
+  assert.equal(sourceImagesMod.sniffImageMagic(Buffer.from('<svg onload=alert(1)></svg>')), null);
+  assert.equal(sourceImagesMod.sniffImageMagic(Buffer.from('<html>not an image</html>')), null);
+
+  // Path-traversal and foreign-URL rejection in validateSourceImageRefs
+  assert.equal(sourceImagesMod.validateSourceImageRefs([{ url: 'file:///etc/passwd' }]).ok, false);
+  assert.equal(sourceImagesMod.validateSourceImageRefs([{ url: 'https://evil.example.com/a.png' }]).ok, false);
+  assert.equal(sourceImagesMod.validateSourceImageRefs([{ url: '/api/v1/yamanaka/source-images/../../etc/passwd' }]).ok, false);
+  assert.equal(sourceImagesMod.validateSourceImageRefs([{ url: '/api/v1/yamanaka/source-images/xss.svg' }]).ok, false);
+
+  // Uploaded product image renders via drawImage on the 2D canvas
+  const uploadedFrame = createRecordingCanvasContext();
+  renderPromptArtToCanvas(uploadedFrame.ctx, 640, 360, {
+    prompt: 'Showcase my 10 product photos',
+    preset: 'product_shot',
+    modelId: 'konoha-2d-editorial-hd',
+    shotIndex: 0,
+    shotName: 'studio_hero_angle',
+    sourceImage: { fake: true } as unknown as CanvasImageSource,
+    sourceImageWidth: 800,
+    sourceImageHeight: 800,
+    sourceImageLabel: 'Product 1'
+  });
+  assert.ok(uploadedFrame.ops.some((op) => op.startsWith('drawImage:')), 'Uploaded product image must be drawn onto the 2D scene canvas');
+
+  // Verify 2D Studio UI exposes multi-image uploader + 2D model selector while staying strictly 2D
+  const deckSrc = fs.readFileSync(
+    path.join(REPO, 'apps', 'web', 'src', 'lib', 'features', 'yamanaka', 'YamanakaPresetDeck.svelte'),
+    'utf8'
+  );
+  assert.ok(deckSrc.includes('SourceImageDropzone'), 'YamanakaPresetDeck must mount SourceImageDropzone');
+  assert.ok(deckSrc.includes('yamanaka-2d-model-select'), 'YamanakaPresetDeck must expose 2D model selector');
+  console.log('  ✓ Multi-image upload (up to 20), security guards, 2D model selector, and product photo rendering verified');
 
   console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
 }
