@@ -77,8 +77,8 @@ function _buildClientPathEnv(nodeCmd: string): string {
 }
 
 function buildKonohaFilesMcpEntry(): CursorMcpServerEntry | null {
-  const launcherJs = path.join(HOME, '.konoha', 'file_tools_launcher.js');
-  const mcpJs = path.join(HOME, '.konoha', 'file_tools_mcp.js');
+  const launcherJs = path.join(RUNTIME_DIST_SRC, 'file_tools_launcher.js');
+  const mcpJs = FILE_TOOLS_MCP_PATH || path.join(RUNTIME_DIST_SRC, 'file_tools_mcp.js');
   if (!fs.existsSync(mcpJs)) return null;
   const target = fs.existsSync(launcherJs) ? launcherJs : mcpJs;
   let nodeCmd = process.execPath || 'node';

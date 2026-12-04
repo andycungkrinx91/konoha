@@ -194,12 +194,14 @@ function _delegationGuard(state: AnyRec, status: AnyRec, taskDir: string): AnyRe
   if (taskDir) saveWorkflowStatus(taskDir, status);
 
   const pendingSpawns = pendingTasks
-    .filter((t: AnyRec) => t.status === 'spawn_pending' && t.spawn_directive)
+    .filter((t: AnyRec) => t.status === 'spawn_pending' && (t.spawn_directive || t.result?.cli_fallback || t.spawn_error || t.result?.spawn_error))
     .map((t: AnyRec) => ({
       task_id: t.id,
       agent: t.agent || null,
       spawn_state: t.spawn_state || 'directive_only',
-      spawn_directive: t.spawn_directive
+      spawn_directive: t.spawn_directive || null,
+      cli_fallback: t.result?.cli_fallback || t.result?.spawn_error?.cli_fallback || null,
+      spawn_error: t.spawn_error || t.result?.spawn_error || null
     }));
   const payload = {
     status,

@@ -64,10 +64,13 @@ function runTests() {
   }
 
   // 4: commerce language only when the brief asks for commerce
-  const GATE_CLAUSE = 'zero unrequested commerce/SaaS/catalog/pricing/cart/checkout/testimonials';
+  const GATE_CLAUSE_RE = /zero unrequested commerce\/SaaS\/(?:(?:catalog\/)?pricing\/cart\/(?:checkout\/)?|cart\/pricing\/)testimonials/g;
   for (const p of PROJECTS.filter((x) => x.name !== 'kiln-store')) {
     const spec = parseSpec(buildFromText(p.name, p.description, 'nextjs'));
-    const directives = (spec.directives || []).join('\n').split(GATE_CLAUSE).join('');
+    const rawDirectives = (spec.directives || []).join('\n');
+    assert.ok(GATE_CLAUSE_RE.test(rawDirectives), `${p.name}: missing Anti-Template Gate clause`);
+    GATE_CLAUSE_RE.lastIndex = 0;
+    const directives = rawDirectives.replace(GATE_CLAUSE_RE, '');
     for (const term of ['catalog', 'cart', 'checkout']) {
       assert.ok(!directives.includes(term), `${p.name}: directive must not force "${term}" without a commerce brief`);
     }

@@ -157,7 +157,7 @@ function inspectSourceContent(fpath: string, filename: string, size: number): So
     meta.sha256 = crypto.createHash('sha256').update(rawContent).digest('hex');
     if (size <= 50000) {
       const content = rawContent.toString('utf8');
-      meta.content_excerpt = content.substring(0, 300);
+      meta.content_excerpt = content.substring(0, 120);
       meta.framework_hints = buildSpecCommon.frameworkSourceSignals(filename, content);
       meta.has_exports_or_imports = /\b(import|export)\b/.test(content);
       meta.signals = {
@@ -212,27 +212,27 @@ function resolveSourceSkills(displayFramework: string, agentName: string | null)
 function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
   const { displayFramework, name, sourceDir, detectedImages, layoutHints, detectedSources, frameworkSpec, validatedDials } = context;
   const directives = [
-    `Build a clean ${displayFramework} website named '${name}' based on the source design directory '${sourceDir}'.`
+    `Build a ${displayFramework} website '${name}' from '${sourceDir}'.`
   ];
   if (detectedImages.length > 0) {
-    directives.push(`Detected design mockups: ${detectedImages.map((m) => m.filename).join(', ')}. Translate these layouts directly into component structure with high visual fidelity, analyzing composition, spatial depth, lighting, material, layering, and implied interaction.`);
+    directives.push(`Design mockups: ${detectedImages.map((m) => m.filename).join(', ')}. Match visual composition, spatial depth, lighting, and interactions.`);
   }
   if (layoutHints.length > 0) {
-    directives.push(`Image layout analysis: ${layoutHints.join('; ')}. Use these dimensions to guide responsive breakpoints and aspect ratios.`);
+    directives.push(`Image dimensions: ${layoutHints.join('; ')}. Match breakpoints and aspect ratios.`);
   }
   if (detectedSources.length > 0) {
-    directives.push(`Detected source code reference files: ${detectedSources.map((s) => s.filename).join(', ')}. Inspect all routes, interactions, layout hierarchy, and state transitions before reconstructing or migrating component structure.`);
+    directives.push(`Source references: ${detectedSources.map((s) => s.filename).join(', ')}. Inspect routes and state transitions before migrating.`);
   }
 
-  directives.push('You MUST follow the package.json template, CSS variables, design-token manifest, and routing rules from the embedded skill content below.');
-  directives.push(`Use framework-native routing: ${frameworkSpec.routing}`);
-  directives.push(`Provide the framework validation scripts: ${frameworkSpec.validation.join(', ')}. All validation must finish with zero errors and zero warnings.`);
-  directives.push("Mandatory package.json Scripts Invariant: EVERY build across all frameworks (Next.js, SvelteKit, Nuxt, Angular) MUST strictly provide working package.json scripts for 'pnpm dev', 'pnpm lint', 'pnpm build', and 'pnpm start' (plus 'pnpm check' for SvelteKit).");
-  directives.push('Real-Time Live Browser Monitoring: Preview the modernized UI continuously via `konoha dev` (or `konoha run dev` / `pnpm dev`) so changes are verified live before completion.');
-  directives.push(`Apply Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10.`);
-  directives.push('Anti-Template Mandate: Before implementation run the Anti-Template Gate — (1) brief authored for this domain, (2) every section maps to a brief objective, (3) zero unrequested commerce/SaaS/catalog/pricing/cart/checkout/testimonials, (4) layout not recycled from any prior project, (5) motion and 3D justified by the brief, (6) responsive behavior described for 375/768/1440. Failing any check means redesign, not restyle. In source mode the gate is satisfied by fidelity: unrequested commerce/SaaS elements must be absent because the source has none, not because the gate was skipped.');
-  directives.push("SDLC & Anti-Slop Delivery Gate: Verify Definition-of-Readiness compliance and run 'rtk aislop scan --changes' to ensure ai_slop_findings: 0 and ai_slop_clean: true before delivery.");
-  directives.push("Token-Safe Dependencies: Install packages with 'rtk pnpm add <packages> --silent' to suppress verbose terminal output and protect token budget.");
+  directives.push('Follow the package template, CSS variables, design tokens, and routing rules below.');
+  directives.push(`Framework-native routing: ${frameworkSpec.routing}`);
+  directives.push(`Validation scripts (0 errors/warnings): ${frameworkSpec.validation.join(', ')}.`);
+  directives.push("package.json scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start' (+ 'pnpm check' for SvelteKit).");
+  directives.push('Live preview: verify UI continuously via `konoha dev` / `konoha run dev` (`pnpm dev`).');
+  directives.push(`Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10.`);
+  directives.push('Anti-Template Gate: (1) domain brief authored, (2) sections map to objectives, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials absent from source, (4) fresh layout, (5) motion/3D justified, (6) responsive 375/768/1440.');
+  directives.push("SDLC Gate: run 'rtk aislop scan --changes' for ai_slop_findings: 0, ai_slop_clean: true.");
+  directives.push("Install deps with 'rtk pnpm add <packages> --silent'.");
   directives.push(...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_source'));
   directives.push(...buildSpecCommon.frameworkStylingDirectives(displayFramework));
   directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source'));
@@ -309,7 +309,7 @@ function collectDetectedSources(allFiles: readonly string[], resolvedSourceDir: 
   const codeExts = new Set(['.html', '.css', '.scss', '.js', '.jsx', '.mjs', '.cjs', '.ts', '.tsx', '.svelte', '.vue', '.xml', '.fig', '.json', '.pen']);
   const detected: SourceFileMeta[] = [];
   for (const s of allFiles) {
-    if (detected.length >= 15) break;
+    if (detected.length >= 8) break;
     const ext = path.extname(s).toLowerCase();
     if (!codeExts.has(ext)) continue;
     const meta = readSourceFileMeta(resolvedSourceDir, s);

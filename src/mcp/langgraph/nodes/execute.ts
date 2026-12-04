@@ -270,12 +270,15 @@ async function _executeTaskBranchConcurrently(
         : '';
       const isUnavailable = errCode === 'HARNESS_BINARY_NOT_FOUND' || errCode === 'UNSUPPORTED_NATIVE_SPAWN';
       const isRealFailure = Boolean(deferredSpawnFailure && !isUnavailable);
+      const spawnError = (deferredSpawnFailure || parsedMcp.spawn_error || null) as Record<string, unknown> | null;
+      const cliFallback = (spawnError && typeof spawnError.cli_fallback === 'string' && spawnError.cli_fallback) || null;
       branchResult = {
         task_id: task.id,
         agent: parsedMcp.agent || targetAgent,
         model: parsedMcp.model || 'inherit',
         spawn_directive: parsedMcp.spawn_directive || null,
-        spawn_error: deferredSpawnFailure || parsedMcp.spawn_error || null,
+        cli_fallback: cliFallback,
+        spawn_error: spawnError,
         pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
         steering_directive: steeringDirective,
         summary: isRealFailure
@@ -407,6 +410,7 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
         task_id: outcome.task.id,
         agent: outcome.task.agent || null,
         spawn_directive: outcome.task.spawn_directive,
+        cli_fallback: outcome.branchResult?.cli_fallback || null,
         spawn_error: (outcome.branchResult && outcome.branchResult.spawn_error) || null,
         pending_advisor_steers: outcome.branchResult?.pending_advisor_steers || undefined,
         steering_directive: outcome.branchResult?.steering_directive || undefined

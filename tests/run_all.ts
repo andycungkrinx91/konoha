@@ -493,7 +493,20 @@ async function runSequentialList(cmd, filesList) {
 }
 
 async function runAllParallel() {
-  const isSequential = (f) => f.includes('_attribution.') || f === 'test_akatsuki_lab_isolation.ts' || f === 'test_akatsuki_skill_authz_db_isolation.ts' || f === 'test_akatsuki_init.ts' || f === 'test_akatsuki_security_centralization.ts' || f === 'test_vector_search.ts';
+  // Pack tests invoke `pnpm pack` whose `prepack` briefly writes `bin/cli.js` and rebuilds `dist/`,
+  // invalidating `sourceFingerprint(REPO_ROOT)` and racing pure-TS/seed checks in parallel suites.
+  const isSequential = (f) => (
+    f.includes('_attribution.')
+    || f === 'test_akatsuki_lab_isolation.ts'
+    || f === 'test_akatsuki_skill_authz_db_isolation.ts'
+    || f === 'test_akatsuki_init.ts'
+    || f === 'test_akatsuki_security_centralization.ts'
+    || f === 'test_vector_search.ts'
+    || f === 'test_tarball_copyleft_scan.ts'
+    || f === 'test_package_tarball_files.ts'
+    || f === 'test_global_install.ts'
+    || f === 'test_pure_ts_svelte_migration.ts'
+  );
   const parallelPool = jsTests.filter((f) => !isSequential(f));
   const sequentialPool = jsTests.filter((f) => isSequential(f));
 

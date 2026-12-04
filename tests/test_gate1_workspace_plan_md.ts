@@ -220,7 +220,7 @@ async function runTests(): Promise<void> {
       hitlRefinement: 'Add dark/light editorial toggle and wishlist drawer'
     });
     const g1Refined = JSON.parse(refinedPlanNodeRes.result);
-    assert.strictEqual(g1Refined.workspace_plan_path, autoPlanPath);
+    assert.strictEqual(fs.realpathSync(g1Refined.workspace_plan_path), fs.realpathSync(autoPlanPath));
     const refinedPlanContent = fs.readFileSync(autoPlanPath, 'utf8');
     assert.ok(refinedPlanContent.includes('## Refinement Applied (Revision 1)'), 'Refined PLAN.md must record revision header');
     assert.ok(refinedPlanContent.includes('Add dark/light editorial toggle and wishlist drawer'), 'Refined PLAN.md must include user refinement');
