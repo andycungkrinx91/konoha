@@ -3,6 +3,17 @@
   import { toast } from '#lib/state/toast.svelte.ts';
   import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
+  import {
+    filterSelectableTextModels,
+    isCustomModelSentinel,
+    isNineRouterModelEntry,
+    resolveCustomInputTransition,
+    resolveModelSelectTransition,
+    resolveSubmittedModel,
+    syncCatalogSelection,
+    validateCustomModelSelection,
+    type NineRouterHealthStatus
+  } from '#lib/features/studio3d/modelSelectionGuard.ts';
   import Canvas2DArtStage from './Canvas2DArtStage.svelte';
   import SourceImageDropzone from './SourceImageDropzone.svelte';
   import {
@@ -62,9 +73,12 @@
 
   let qualityMode = $state<SimpleQualityMode>('auto');
   let models2d = $state<readonly Yamanaka2DModelOption[]>(YAMANAKA_2D_MODEL_FALLBACKS);
+  let nineRouterStatus = $state<NineRouterHealthStatus | null>(null);
+  let rawNineRouterGroup = $state<readonly Yamanaka2DModelOption[] | undefined>(undefined);
   let selectedModelId = $state<string>('');
   let isCustomModel = $state(false);
   let customModelInput = $state('');
+  let customModelError = $state('');
   let sourceImages = $state<YamanakaSourceImage[]>([]);
   let showUploader = $state(false);
   let prompt = $state('');
@@ -78,33 +92,51 @@
     presets.find((item) => item.id === selectedPresetId) || presets[0] || YAMANAKA_PRESET_FALLBACKS[0]
   );
   const activePresetMeta = $derived(resolveSimplePresetMeta(activePreset));
-  const nineRouterModels = $derived(models2d.filter((m) => m.group === '9router' || m.source === '9router'));
-  const bridgedTextModels = $derived(models2d.filter((m) => m.group !== '9router' && m.source !== '9router'));
+  const selectableModels2d = $derived(
+    filterSelectableTextModels(models2d, nineRouterStatus, rawNineRouterGroup)
+  );
+  const nineRouterModels = $derived(selectableModels2d.filter((m) => isNineRouterModelEntry(m)));
+  const bridgedTextModels = $derived(selectableModels2d.filter((m) => !isNineRouterModelEntry(m)));
   const activeModelLabel = $derived(
     selectedModelId ? selectedModelId : 'Inherited Priority (Automatic Smart Router)'
   );
 
-  function handleModelChange(val: string): void {
-    if (val === '__custom__') {
-      isCustomModel = true;
-      customModelInput = selectedModelId;
+  $effect(() => {
+    if (isCustomModelSentinel(selectedModelId)) {
+      selectedModelId = '';
+      isCustomModel = false;
+      customModelInput = '';
       return;
     }
-    isCustomModel = false;
-    selectedModelId = val;
+    if (selectedModelId && !validateCustomModelSelection(selectedModelId, nineRouterStatus, models2d, rawNineRouterGroup).ok) {
+      selectedModelId = '';
+    }
+  });
+
+  function handleModelChange(val: string): void {
+    const next = resolveModelSelectTransition(val, selectedModelId, nineRouterStatus, models2d, rawNineRouterGroup);
+    isCustomModel = next.isCustom;
+    customModelError = next.error;
+    if (next.customInput !== undefined) customModelInput = next.customInput;
+    selectedModelId = next.selectedModel;
   }
 
   function applyCustomModel(): void {
-    const trimmed = customModelInput.trim();
-    selectedModelId = trimmed;
-    isCustomModel = false;
+    const next = resolveCustomInputTransition(customModelInput, nineRouterStatus, models2d, rawNineRouterGroup, { closeOnValid: true });
+    customModelError = next.error;
+    selectedModelId = next.selectedModel;
+    isCustomModel = next.isCustom;
   }
 
   onMount(async () => {
     try {
       const res = await fetchYamanaka2DModels();
       if (res?.success && Array.isArray(res.models)) {
-        models2d = res.models;
+        const synced = syncCatalogSelection(res, { currentSelected: selectedModelId });
+        nineRouterStatus = synced.nineRouterStatus;
+        rawNineRouterGroup = synced.nineRouterGroup;
+        models2d = synced.models;
+        selectedModelId = synced.selectedModel;
       }
     } catch {
       // Keep Inherited Priority (Automatic Smart Router) when offline
@@ -144,6 +176,7 @@
       : userText;
 
     const attachedSnapshot = [...sourceImages];
+    const safeModelId = resolveSubmittedModel(selectedModelId, nineRouterStatus, models2d, rawNineRouterGroup) || '';
     const userTurnId = `u_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
     const assistantTurnId = `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
 
@@ -155,7 +188,7 @@
         text: userText,
         presetId: activePreset.id,
         presetLabel: activePreset.label,
-        modelId: selectedModelId,
+        modelId: safeModelId,
         quality: qualityMode,
         sourceImages: attachedSnapshot
       }
@@ -166,7 +199,7 @@
 
     try {
       const payload = buildPresetQuickPayload(activePreset, effectivePrompt, qualityMode, computeMode, {
-        model: selectedModelId,
+        model: safeModelId,
         sourceImages: attachedSnapshot
       });
       const res = await generateStoryboard(payload);
@@ -176,6 +209,7 @@
       lastBasePrompt = effectivePrompt;
 
       const resolvedModelLabel = res.model_used || activeModelLabel;
+      const resolvedTurnModel = resolveSubmittedModel(res.model_used || safeModelId, nineRouterStatus, models2d, rawNineRouterGroup) || '';
       turns = [
         ...turns,
         {
@@ -184,7 +218,7 @@
           text: `Generated ${panels.length} scene frames with ${activePreset.label} (${resolvedModelLabel}).`,
           presetId: activePreset.id,
           presetLabel: activePreset.label,
-          modelId: res.model_used || selectedModelId,
+          modelId: resolvedTurnModel,
           quality: qualityMode,
           sourceImages: attachedSnapshot,
           spec: res.spec,
@@ -222,13 +256,14 @@
 
     try {
       const turnPreset = presets.find((p) => p.id === turn.presetId) || activePreset;
+      const safeTurnModel = resolveSubmittedModel(turn.modelId || selectedModelId, nineRouterStatus, models2d, rawNineRouterGroup) || '';
       const payload = buildPresetQuickPayload(
         turnPreset,
         String(turn.spec.prompt || turn.spec.title || activePresetMeta.starterPrompt),
         turn.quality || qualityMode,
         computeMode,
         {
-          model: turn.modelId || selectedModelId,
+          model: safeTurnModel,
           sourceImages: turn.sourceImages || sourceImages
         }
       );
@@ -319,7 +354,7 @@
           class="input-theme px-3 py-2 text-xs font-mono font-semibold max-w-[340px]"
         >
           <option value="">Inherited Priority (Automatic Smart Router)</option>
-          {#if selectedModelId && !models2d.some((m) => m.id === selectedModelId) && !isCustomModel}
+          {#if selectedModelId && !isCustomModelSentinel(selectedModelId) && !selectableModels2d.some((m) => m.id === selectedModelId) && !isCustomModel}
             <option value={selectedModelId}>{selectedModelId} (Active Assignment)</option>
           {/if}
           {#if nineRouterModels.length > 0}
@@ -352,6 +387,11 @@
               Set
             </button>
           </div>
+        {/if}
+        {#if customModelError}
+          <span role="alert" class="text-[11px] font-semibold text-status-danger">
+            {customModelError}
+          </span>
         {/if}
       </div>
 

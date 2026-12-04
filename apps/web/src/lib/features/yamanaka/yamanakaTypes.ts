@@ -2,6 +2,10 @@
  * Pure TypeScript types, catalog constants, and StorySpecV4 storyboard panel derivation
  * for Yamanaka Creative Studio (zero Svelte runtime dependencies; directly testable in Node).
  */
+import type {
+  NineRouterHealthStatus,
+  StudioModelEntry
+} from '#lib/features/studio3d/modelSelectionGuard.ts';
 import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
 import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
 
@@ -91,13 +95,15 @@ export interface YamanakaSourceImage {
   url: string;
 }
 
-export interface Yamanaka2DModelOption {
+export interface Yamanaka2DModelOption extends StudioModelEntry {
   id: string;
   model_name?: string;
+  raw_id?: string;
   bridge?: string;
   owned_by?: string;
   source?: string;
   group?: string;
+  capabilities?: unknown;
 }
 
 export interface Yamanaka2DModelsResponse {
@@ -105,6 +111,7 @@ export interface Yamanaka2DModelsResponse {
   default_model?: string;
   client_default_model?: string | null;
   preferred_models?: string[];
+  nine_router?: NineRouterHealthStatus;
   models: Yamanaka2DModelOption[];
   groups?: {
     nine_router?: Yamanaka2DModelOption[];

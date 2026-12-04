@@ -13,6 +13,10 @@ export interface ChatTargetLike {
   model: string;
   group?: string;
   source?: string;
+  textOnly?: boolean;
+  text_only?: boolean;
+  supportsVision?: boolean;
+  capabilities?: unknown;
 }
 
 export interface ChatProgressPayload {
@@ -44,6 +48,12 @@ export interface HttpModelError extends Error {
   networkFailure?: boolean;
   causeCode?: string;
   baseUrl?: string;
+}
+
+export interface TargetFailoverState {
+  deadBaseUrls: Set<string>;
+  deadProviderPrefixes: Set<string>;
+  deadTargetKeys: Set<string>;
 }
 
 interface SseAccumulator {
@@ -236,6 +246,7 @@ async function sendChatMessage(
     const err = new Error(`LLM endpoint ${chatUrl} failed with HTTP ${res.status}: ${errorText.slice(0, 200)}`) as HttpModelError;
     err.status = res.status;
     err.model = requestedModel;
+    err.baseUrl = baseUrl;
     throw err;
   }
 
@@ -250,6 +261,92 @@ async function sendChatMessage(
   };
 }
 
+function createTargetFailoverState(): TargetFailoverState {
+  return {
+    deadBaseUrls: new Set<string>(),
+    deadProviderPrefixes: new Set<string>(),
+    deadTargetKeys: new Set<string>()
+  };
+}
+
+function normalizeTargetBaseUrl(target: ChatTargetLike): string {
+  return String(target?.target_url || target?.baseUrl || '').replace(/\/+$/, '');
+}
+
+function extractModelProviderPrefix(modelId: unknown): string | null {
+  if (!modelId || typeof modelId !== 'string') return null;
+  const cleaned = modelId.trim().replace(PROVIDER_PREFIX, '').replace(EFFORT_SUFFIX, '').trim();
+  const slashIdx = cleaned.indexOf('/');
+  if (slashIdx <= 0) return null;
+  return cleaned.slice(0, slashIdx).trim().toLowerCase() || null;
+}
+
+function shouldSkipTarget(target: ChatTargetLike, state: TargetFailoverState): boolean {
+  const baseUrl = normalizeTargetBaseUrl(target);
+  if (!baseUrl || state.deadBaseUrls.has(baseUrl)) return true;
+  const prefix = extractModelProviderPrefix(target.model);
+  if (prefix && state.deadProviderPrefixes.has(`${baseUrl}::${prefix}`)) return true;
+  const normModel = normalizeChatModelId(target.model, target.kind).toLowerCase();
+  if (normModel && state.deadTargetKeys.has(`${baseUrl}::model:${normModel}`)) return true;
+  return false;
+}
+
+function recordTargetFailure(
+  target: ChatTargetLike,
+  err: unknown,
+  state: TargetFailoverState
+): { deadBaseUrl: boolean; deadPrefix: string | null } {
+  const baseUrl = normalizeTargetBaseUrl(target);
+  if (!baseUrl) return { deadBaseUrl: false, deadPrefix: null };
+  const httpErr = err as HttpModelError | undefined;
+  const msg = String(httpErr?.message || err || '');
+  const status = typeof httpErr?.status === 'number' ? httpErr.status : undefined;
+
+  if (httpErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(msg)) {
+    state.deadBaseUrls.add(baseUrl);
+    return { deadBaseUrl: true, deadPrefix: null };
+  }
+
+  if ((status === 401 || status === 403) && target.kind !== '9router') {
+    state.deadBaseUrls.add(baseUrl);
+    return { deadBaseUrl: true, deadPrefix: null };
+  }
+
+  const is404CredOrMissing =
+    status === 404 || /HTTP 404|No active credentials for provider|model_not_found/i.test(msg);
+  if (is404CredOrMissing) {
+    const prefixes = new Set<string>();
+    const modelPrefix = extractModelProviderPrefix(target.model);
+    if (modelPrefix) prefixes.add(modelPrefix);
+    const providerMatch = msg.match(/No active credentials for provider[:\s]+([a-zA-Z0-9._-]+)/i);
+    if (providerMatch && providerMatch[1]) prefixes.add(providerMatch[1].trim().toLowerCase());
+    for (const prefix of prefixes) {
+      state.deadProviderPrefixes.add(`${baseUrl}::${prefix}`);
+    }
+    const normModel = normalizeChatModelId(target.model, target.kind).toLowerCase();
+    if (normModel) state.deadTargetKeys.add(`${baseUrl}::model:${normModel}`);
+    return { deadBaseUrl: false, deadPrefix: [...prefixes][0] || null };
+  }
+
+  return { deadBaseUrl: false, deadPrefix: null };
+}
+
+function isMultimodalRejectionError(err: unknown): boolean {
+  const httpErr = err as HttpModelError | undefined;
+  if (!httpErr) return false;
+  if (httpErr.networkFailure || httpErr.status === 404) return false;
+  if (httpErr.status === 400 || httpErr.status === 413 || httpErr.status === 415 || httpErr.status === 422) {
+    return true;
+  }
+  const msg = String(httpErr.message || '');
+  return /image_url|image input|does not support image|vision.*not supported|multimodal|expected a string|content must be a string|unsupported.*image|images are not supported/i.test(msg);
+}
+
 export {
-  sendChatMessage
+  sendChatMessage,
+  createTargetFailoverState,
+  extractModelProviderPrefix,
+  shouldSkipTarget,
+  recordTargetFailure,
+  isMultimodalRejectionError
 };

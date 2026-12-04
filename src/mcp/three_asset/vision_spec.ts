@@ -17,7 +17,15 @@ import * as visionHelpers from './vision_spec_helpers';
 import * as circuitBreaker from '@konoha/kernel';
 import * as tokenSampler from '../../token_sampler';
 
-const { resolveChatTargets, sendChatMessage } = modelRouter;
+const {
+  resolveChatTargets,
+  sendChatMessage,
+  isImageGenerationModel,
+  createTargetFailoverState,
+  shouldSkipTarget,
+  recordTargetFailure,
+  isMultimodalRejectionError
+} = modelRouter;
 const {
   createDefaultSceneSpec,
   resolveEffectiveArchetype,
@@ -265,10 +273,13 @@ async function tryImageVisionTarget(
     mimeType: string;
     requestedModel: string | null;
     circuit: circuitBreaker.CircuitBreaker;
+    failover: ReturnType<typeof createTargetFailoverState>;
+    chatSender?: typeof sendChatMessage;
   }
 ): Promise<SynthesisResult | null> {
+  const sendChat = ctx.chatSender || sendChatMessage;
   try {
-    const response = await sendChatMessage(target, {
+    const response = await sendChat(target, {
       system: DSL_SYSTEM_PROMPT,
       userText: ctx.userText,
       imageBuffer: ctx.imageBuffer,
@@ -294,7 +305,7 @@ async function tryImageVisionTarget(
       };
     }
   } catch (err) {
-    ctx.circuit.recordFailure();
+    recordTargetFailure(target, err, ctx.failover);
     process.stderr.write(`[vision_spec] Vision target attempt failed: ${sanitizeError((err as Error).message)}\n`);
   }
   return null;
@@ -310,13 +321,17 @@ async function generateSceneSpecFromImage(
     target_polycount?: number;
     object_brief?: specBrief.ObjectBrief | null;
     reference_analysis?: Record<string, unknown> | null;
+    targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
+    chatSender?: typeof sendChatMessage;
   } & modelRouter.RouterOptions = {}
 ): Promise<SynthesisResult> {
   const { image_path: imagePath, prompt = '', name = 'HeroModel', archetype = 'application', model: requestedModel = null, target_polycount = 50000, object_brief: brief = null } = options;
   if (!imagePath || !fs.existsSync(imagePath)) return makeFallbackImageResult(archetype, name, 'default', 'No image provided');
+  const hasInjectedLlm = Boolean(options.chatSender || options.targetResolver);
   const circuit = globalCircuitRegistry.getOrCreate('yamanaka-llm-synthesis', 3, 60);
-  if (!circuit.allowRequest()) return makeFallbackImageResult(archetype, name, 'circuit-breaker-open', 'LLM synthesis circuit breaker is OPEN');
-  const targets = resolveChatTargets(options);
+  if (!hasInjectedLlm && !circuit.allowRequest()) return makeFallbackImageResult(archetype, name, 'circuit-breaker-open', 'LLM synthesis circuit breaker is OPEN');
+  const resolveTargets = options.targetResolver || resolveChatTargets;
+  const targets = resolveTargets(options);
   if (targets.length === 0) return makeFallbackImageResult(archetype, name, 'threejs-procedural-engine', 'No vision targets available');
 
   const effectiveArch = resolveEffectiveArchetype(prompt || name, archetype);
@@ -324,11 +339,27 @@ async function generateSceneSpecFromImage(
   const analysisHint = refAnalysis ? ` Reference metrics: height/width ratio ${refAnalysis.height_to_width_ratio}, symmetry ${refAnalysis.symmetry_x_score}, palette ${(Array.isArray(refAnalysis.dominant_colors) ? refAnalysis.dominant_colors : []).join(' ')}.` : '';
   const promptHint = prompt ? ` User Prompt: "${prompt}".` : '';
   const userText = `Examine this reference image.${promptHint} Deconstruct its 3D form, layered subcomponents, PBR materials, and silhouette into a production-grade Konoha 3D DSL script (16-32 nodes). Name: ${name}, Archetype: ${effectiveArch}, Polycount: ${target_polycount}.${analysisHint} Output raw DSL only.`;
-  const ctx = { prompt, name, targetPolycount: target_polycount, effectiveArch, brief, userText, imageBuffer: fs.readFileSync(imagePath), mimeType: detectMimeType(imagePath), requestedModel, circuit };
-  for (const target of targets.slice(0, 2)) {
+  const failover = createTargetFailoverState();
+  const ctx = {
+    prompt,
+    name,
+    targetPolycount: target_polycount,
+    effectiveArch,
+    brief,
+    userText,
+    imageBuffer: fs.readFileSync(imagePath),
+    mimeType: detectMimeType(imagePath),
+    requestedModel,
+    circuit,
+    failover,
+    chatSender: options.chatSender
+  };
+  for (const target of targets) {
+    if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
     const res = await tryImageVisionTarget(target, ctx);
     if (res) return res;
   }
+  circuit.recordFailure();
   return makeFallbackImageResult(effectiveArch, name, 'default', 'All vision targets failed or returned invalid DSL');
 }
 
@@ -404,7 +435,7 @@ async function tryPromptSynthesisTarget(
     brief: specBrief.ObjectBrief | null;
     chatSender?: typeof sendChatMessage;
     attemptErrors: string[];
-    deadBaseUrls: Set<string>;
+    failover: ReturnType<typeof createTargetFailoverState>;
   }
 ): Promise<SynthesisResult | null> {
   ctx.emit('llm_synthesis_attempt', { model: target.model, attempt: targetIndex + 1, total_targets: totalTargets, provider: target.kind });
@@ -434,12 +465,8 @@ async function tryPromptSynthesisTarget(
     ctx.attemptErrors.push(`${target.model}: returned unparseable 3D DSL/JSON`);
     ctx.emit('llm_synthesis_invalid', { model: target.model, reason: 'unparseable output' });
   } catch (err) {
-    ctx.circuit.recordFailure();
+    recordTargetFailure(target, err, ctx.failover);
     const safeMsg = sanitizeError((err as Error).message);
-    const netErr = err as { networkFailure?: boolean };
-    if (netErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(safeMsg)) {
-      ctx.deadBaseUrls.add(target.target_url || target.baseUrl);
-    }
     ctx.attemptErrors.push(`${target.model}: ${safeMsg}`);
     ctx.emit('llm_synthesis_error', { model: target.model, reason: safeMsg });
     process.stderr.write(`[vision_spec] Prompt target attempt failed: ${safeMsg}\n`);
@@ -515,7 +542,7 @@ async function generateSceneSpecFromPrompt(
 
   const userText = buildPromptSynthesisUserText(prompt, name, effectiveArch, target_polycount, brief);
   const attemptErrors: string[] = [];
-  const deadBaseUrls = new Set<string>();
+  const failover = createTargetFailoverState();
   const ctx = {
     prompt,
     name,
@@ -528,18 +555,17 @@ async function generateSceneSpecFromPrompt(
     brief,
     chatSender: options.chatSender,
     attemptErrors,
-    deadBaseUrls
+    failover
   };
 
   let attemptIdx = 0;
   for (const target of targets) {
-    const base = target.target_url || target.baseUrl;
-    if (deadBaseUrls.has(base)) continue;
-    const res = await tryPromptSynthesisTarget(target, attemptIdx, Math.min(4, targets.length), ctx);
+    if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
+    const res = await tryPromptSynthesisTarget(target, attemptIdx, targets.length, ctx);
     if (res) return res;
     attemptIdx += 1;
-    if (attemptIdx >= 4) break;
   }
+  circuit.recordFailure();
 
   const matched = synthesizeSceneFromPrompt(prompt, name, target_polycount, archetype);
   if (!matched && !brief && options.allow_generic_fallback !== true) {
@@ -555,27 +581,36 @@ async function critiqueAndRepairSpec(options: {
   image_path?: string | null;
   preview_png_path?: string | null;
   model?: string | null;
+  targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
+  chatSender?: typeof sendChatMessage;
 } & modelRouter.RouterOptions = {}): Promise<
   | { applied: true; spec: SynthesisSpecLike; dsl: string | null; model_used: string; tokens: specBrief.TokenTelemetry }
   | { applied: false; reason: string }
 > {
   const { dslScript = '', image_path: imagePath = null, preview_png_path: previewPngPath = null, model: requestedModel = null } = options;
-  if (!dslScript || !imagePath || !previewPngPath) return { applied: false, reason: 'Missing inputs for critique' };
+  if (!dslScript || (!imagePath && !previewPngPath)) return { applied: false, reason: 'Missing inputs for critique' };
+  const hasInjectedLlm = Boolean(options.chatSender || options.targetResolver);
   const circuit = globalCircuitRegistry.getOrCreate('yamanaka-llm-synthesis', 3, 60);
-  if (!circuit.allowRequest()) return { applied: false, reason: 'Circuit breaker is OPEN' };
-  const targets = resolveChatTargets(options);
+  if (!hasInjectedLlm && !circuit.allowRequest()) return { applied: false, reason: 'Circuit breaker is OPEN' };
+  const resolveTargets = options.targetResolver || resolveChatTargets;
+  const targets = resolveTargets(options);
   if (targets.length === 0) return { applied: false, reason: 'No LLM target for critique' };
-  const prevImage = fs.existsSync(previewPngPath) ? fs.readFileSync(previewPngPath) : null;
+  const prevImage = previewPngPath && fs.existsSync(previewPngPath) ? fs.readFileSync(previewPngPath) : null;
   if (!prevImage) return { applied: false, reason: 'Preview image unreadable' };
   const critiquePrompt = `Compare this 3D preview render against reference requirements. Output the complete revised Konoha 3D DSL script only.\nCurrent DSL:\n${String(dslScript || '')}`;
-  for (const target of targets.slice(0, 2)) {
+  const textOnlyPrompt = `Review and refine this Konoha 3D DSL script for structural accuracy, proportions, materials, and grounding (min_y = 0) without image attachments. Output the complete revised Konoha 3D DSL script only.\nCurrent DSL:\n${String(dslScript || '')}`;
+  const sendChat = options.chatSender || sendChatMessage;
+  const failover = createTargetFailoverState();
+  for (const target of targets) {
+    if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
+    const activeModel = target.model || requestedModel;
     try {
-      const response = await sendChatMessage(target, {
+      const response = await sendChat(target, {
         system: DSL_SYSTEM_PROMPT,
         userText: critiquePrompt,
         imageBuffer: prevImage,
         mimeType: 'image/png',
-        model: requestedModel,
+        model: activeModel,
         timeoutMs: 25000
       });
       const parsed = parseDslOrJson(response.text);
@@ -590,10 +625,37 @@ async function critiqueAndRepairSpec(options: {
         };
       }
     } catch (err) {
-      circuit.recordFailure();
-      process.stderr.write(`[vision_spec] Critique pass failed: ${(err as Error).message}\n`);
+      if (isMultimodalRejectionError(err)) {
+        try {
+          const textRes = await sendChat(target, {
+            system: DSL_SYSTEM_PROMPT,
+            userText: textOnlyPrompt,
+            model: activeModel,
+            timeoutMs: 25000
+          });
+          const parsedText = parseDslOrJson(textRes.text);
+          if (parsedText) {
+            circuit.recordSuccess();
+            return {
+              applied: true,
+              spec: parsedText.spec,
+              dsl: parsedText.dsl,
+              model_used: textRes.model_used,
+              tokens: computeTokenTelemetry(textOnlyPrompt, textRes.text, textRes.usage as Record<string, number> | null)
+            };
+          }
+        } catch (textErr) {
+          recordTargetFailure(target, textErr, failover);
+          process.stderr.write(`[vision_spec] Text-only critique pass failed: ${sanitizeError((textErr as Error).message)}\n`);
+          continue;
+        }
+      } else {
+        recordTargetFailure(target, err, failover);
+      }
+      process.stderr.write(`[vision_spec] Critique pass failed: ${sanitizeError((err as Error).message)}\n`);
     }
   }
+  circuit.recordFailure();
   return { applied: false, reason: 'Critique synthesis failed' };
 }
 

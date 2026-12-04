@@ -18,6 +18,18 @@ import {
   extractPartNamesFromSpec,
   humanizePartName
 } from '../src/lib/features/studio3d/refineSuggestions.ts';
+import {
+  CUSTOM_MODEL_SENTINEL,
+  STUDIO_3D_MODEL_STORAGE_KEY,
+  filterSelectableTextModels,
+  isImageGenerationModel,
+  isNineRouterModelEntry,
+  resolveCustomInputTransition,
+  resolveModelSelectTransition,
+  resolveSubmittedModel,
+  syncCatalogSelection,
+  type StudioModelEntry
+} from '../src/lib/features/studio3d/modelSelectionGuard.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STUDIO3D_ROOT = path.resolve(__dirname, '../src/lib/features/studio3d');
@@ -123,7 +135,101 @@ const viewportSceneSrc = fs.readFileSync(path.join(STUDIO3D_ROOT, 'ThreeViewport
 assert.ok(viewportSrc.includes('displayTriangles') && viewportSrc.includes('onStatsChange'), 'ThreeViewport must display parsed GLTF mesh stats');
 assert.ok(viewportSceneSrc.includes('onStatsChange'), 'ThreeViewportScene must emit parsed GLTF triangle and vertex counts');
 
-for (const file of ['pipelineState.ts', 'refineSuggestions.ts', 'SynthesisModal.svelte', 'Model3DDesign.svelte', 'Tools3DSetup.svelte', 'RefinePanel.svelte', 'ThreeViewport.svelte', 'ThreeViewportScene.svelte']) {
+const paramsSrc = fs.readFileSync(path.join(STUDIO3D_ROOT, 'GenerateParamsCard.svelte'), 'utf8');
+assert.ok(designSrc.includes('syncCatalogSelection') && designSrc.includes('resolveSubmittedModel'), 'Model3DDesign must guard catalog sync and submitted model');
+assert.ok(paramsSrc.includes('resolveModelSelectTransition') && paramsSrc.includes('resolveCustomInputTransition'), 'GenerateParamsCard must use shared model selection guards');
+assert.equal(paramsSrc.includes('{#each modelsCatalog as m}'), false, 'GenerateParamsCard must not render unfiltered modelsCatalog fallback');
+
+// Model selection guards: sentinel rejection, text-only filtering, and 9router status enforcement
+const rawMixedCatalog: StudioModelEntry[] = [
+  { id: '9router-ag/gemini-3.8-flash-high', group: '9router', source: '9router', bridge: '9router', owned_by: '9router' },
+  { id: '9router-gpt-image-1', group: '9router', source: '9router', imageOutput: true },
+  { id: 'ag/gemini-2.5-flash-image-preview', group: 'client_agent', source: 'client:omp', bridge: 'antigravity' },
+  { id: 'dall-e-3', group: 'bridge', source: 'bridge:sqlite', bridge: 'openai' },
+  { id: 'imagen-3.0-generate-002', group: 'client_agent', source: 'client:gemini' },
+  { id: 'gpt-image-1', group: 'bridge', source: 'bridge:sqlite' },
+  { id: 'flux-1.1-pro', group: 'bridge', source: 'bridge:sqlite' },
+  { id: 'sdxl-turbo', group: 'bridge', source: 'bridge:sqlite' },
+  { id: 'midjourney-v6', group: 'bridge', source: 'bridge:sqlite' },
+  { id: 'comfyui-local-2d', group: 'bridge', source: 'bridge:sqlite' },
+  { id: 'ag/gemini-stalled', group: 'client_agent', source: 'client:omp', bridge: '9router', owned_by: '9router' },
+  { id: 'anthropic/claude-sonnet-4-6', group: 'client_agent', source: 'client:claudecode', bridge: 'claude', owned_by: 'anthropic' }
+];
+
+for (const imgId of ['9router-gpt-image-1', 'ag/gemini-2.5-flash-image-preview', 'dall-e-3', 'imagen-3.0-generate-002', 'gpt-image-1', 'flux-1.1-pro', 'sdxl-turbo', 'midjourney-v6', 'comfyui-local-2d']) {
+  const entry = rawMixedCatalog.find((m) => m.id === imgId)!;
+  assert.equal(isImageGenerationModel(entry), true, `${imgId} must be classified as an image-generation model`);
+}
+assert.equal(isNineRouterModelEntry({ id: 'ag/gemini-stalled', bridge: '9router' }), true);
+assert.equal(isNineRouterModelEntry({ id: '9router/custom-model' }), true);
+
+// When 9router is offline/unconfigured, all 9router and image models are excluded and saved '__custom__' / 9router IDs reset to ''
+const offlineFiltered = filterSelectableTextModels(rawMixedCatalog, { installed: true, running: false });
+assert.deepEqual(offlineFiltered.map((m) => m.id), ['anthropic/claude-sonnet-4-6']);
+
+const store = new Map<string, string>([[STUDIO_3D_MODEL_STORAGE_KEY, CUSTOM_MODEL_SENTINEL]]);
+const storageStub = {
+  getItem: (k: string) => (store.has(k) ? store.get(k)! : null),
+  removeItem: (k: string) => { store.delete(k); }
+};
+const syncedSentinel = syncCatalogSelection(
+  { models: rawMixedCatalog, nine_router: { installed: false, running: false } },
+  { currentSelected: CUSTOM_MODEL_SENTINEL, storage: storageStub, storageKey: STUDIO_3D_MODEL_STORAGE_KEY }
+);
+assert.equal(syncedSentinel.selectedModel, '', "Saved '__custom__' sentinel must reset to ''");
+assert.equal(store.has(STUDIO_3D_MODEL_STORAGE_KEY), false, "Invalid saved '__custom__' must be cleared from storage");
+
+store.set(STUDIO_3D_MODEL_STORAGE_KEY, '9router-ag/gemini-3.8-flash-high');
+const syncedOfflineRouter = syncCatalogSelection(
+  { models: rawMixedCatalog, nine_router: { installed: true, running: false } },
+  { storage: storageStub, storageKey: STUDIO_3D_MODEL_STORAGE_KEY }
+);
+assert.equal(syncedOfflineRouter.selectedModel, '', 'Offline 9router model must clear to Inherited Priority');
+assert.equal(store.has(STUDIO_3D_MODEL_STORAGE_KEY), false);
+
+// When 9router is running, text 9router models remain selectable while image models stay excluded
+const onlineFiltered = filterSelectableTextModels(rawMixedCatalog, { installed: true, running: true });
+assert.deepEqual(
+  onlineFiltered.map((m) => m.id),
+  ['9router-ag/gemini-3.8-flash-high', 'ag/gemini-stalled', 'anthropic/claude-sonnet-4-6']
+);
+
+// Selecting '__custom__' keeps selectedModel clean and never requests persistence; invalid custom strings never persist
+const openCustom = resolveModelSelectTransition(CUSTOM_MODEL_SENTINEL, 'anthropic/claude-sonnet-4-6', { running: false }, onlineFiltered);
+assert.equal(openCustom.isCustom, true);
+assert.equal(openCustom.shouldPersist, false);
+assert.equal(openCustom.selectedModel, 'anthropic/claude-sonnet-4-6');
+
+const emptyCustom = resolveCustomInputTransition('   ', { running: false }, offlineFiltered);
+assert.equal(emptyCustom.selectedModel, '');
+assert.equal(emptyCustom.shouldPersist, false);
+
+const sentinelCustom = resolveCustomInputTransition(CUSTOM_MODEL_SENTINEL, { running: true }, onlineFiltered);
+assert.equal(sentinelCustom.selectedModel, '');
+assert.equal(sentinelCustom.shouldPersist, false);
+assert.ok(sentinelCustom.error.length > 0);
+
+const imageCustom = resolveCustomInputTransition('gpt-image-1', { running: true }, onlineFiltered);
+assert.equal(imageCustom.selectedModel, '');
+assert.equal(imageCustom.shouldPersist, false);
+assert.ok(imageCustom.error.includes('Image-generation'));
+
+const offline9RouterCustom = resolveCustomInputTransition('9router/ag/gemini-3.8-flash-high', { installed: false, running: false }, offlineFiltered);
+assert.equal(offline9RouterCustom.selectedModel, '');
+assert.equal(offline9RouterCustom.shouldPersist, false);
+assert.ok(offline9RouterCustom.error.includes('9router'));
+
+const validCustom = resolveCustomInputTransition('anthropic/claude-sonnet-4-6', { running: false }, offlineFiltered);
+assert.equal(validCustom.selectedModel, 'anthropic/claude-sonnet-4-6');
+assert.equal(validCustom.shouldPersist, true);
+assert.equal(validCustom.error, '');
+
+assert.equal(resolveSubmittedModel(CUSTOM_MODEL_SENTINEL, { running: true }, onlineFiltered), null);
+assert.equal(resolveSubmittedModel('dall-e-3', { running: true }, onlineFiltered), null);
+assert.equal(resolveSubmittedModel('9router-ag/gemini-3.8-flash-high', { running: false }, offlineFiltered), null);
+assert.equal(resolveSubmittedModel('9router-ag/gemini-3.8-flash-high', { running: true }, onlineFiltered), '9router-ag/gemini-3.8-flash-high');
+
+for (const file of ['modelSelectionGuard.ts', 'outputSizeHelpers.ts', 'pipelineState.ts', 'refineSuggestions.ts', 'SynthesisModal.svelte', 'Model3DDesign.svelte', 'GenerateParamsCard.svelte', 'Tools3DSetup.svelte', 'RefinePanel.svelte', 'ThreeViewport.svelte', 'ThreeViewportScene.svelte']) {
   const content = fs.readFileSync(path.join(STUDIO3D_ROOT, file), 'utf8');
   assert.ok(content.split('\n').length <= 700, `${file} exceeds 700-line ceiling`);
   assert.equal(content.includes('—'), false, `${file} must not contain em dashes`);

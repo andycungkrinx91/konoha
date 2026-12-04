@@ -12,6 +12,9 @@ export interface DiscoveredModel {
   bridge: string;
   owned_by: string;
   source: string;
+  imageOutput?: boolean;
+  kind?: string;
+  capabilities?: unknown;
   [key: string]: unknown;
 }
 
@@ -25,17 +28,24 @@ function _addDiscoveredModel(discovered: DiscoveredModel[], seenIds: Set<string>
   bridge: string;
   owned_by: string;
   source: string;
+  imageOutput?: boolean;
+  kind?: string;
+  capabilities?: unknown;
 }): void {
   const id = typeof item.id === 'string' ? item.id : '';
   if (id && !seenIds.has(id)) {
     seenIds.add(id);
-    discovered.push({
+    const entry: DiscoveredModel = {
       id,
       model_name: typeof item.model_name === 'string' && item.model_name ? item.model_name : id,
       bridge: item.bridge,
       owned_by: item.owned_by,
       source: item.source
-    });
+    };
+    if (item.imageOutput === true) entry.imageOutput = true;
+    if (typeof item.kind === 'string' && item.kind) entry.kind = item.kind;
+    if (item.capabilities !== undefined) entry.capabilities = item.capabilities;
+    discovered.push(entry);
   }
 }
 
@@ -52,7 +62,10 @@ function _parseOmpRowModels(row: Record<string, unknown>, discovered: Discovered
         model_name: m.name || m.id,
         bridge: typeof m.provider === 'string' && m.provider ? m.provider : 'omp',
         owned_by: typeof m.provider === 'string' && m.provider ? m.provider : 'omp',
-        source: 'client:omp'
+        source: 'client:omp',
+        imageOutput: m.imageOutput === true,
+        kind: typeof m.kind === 'string' ? m.kind : undefined,
+        capabilities: m.capabilities
       });
     }
   } catch (_) { /* ignore */ }
@@ -94,22 +107,58 @@ function _discoverClaudeModels(discovered: DiscoveredModel[], seenIds: Set<strin
   }
 }
 
+function _discoverOpenCodeArrayModels(discovered: DiscoveredModel[], seenIds: Set<string>, models: unknown[]): void {
+  for (const m of models) {
+    const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
+    const id = typeof m === 'string' ? m : obj?.id;
+    _addDiscoveredModel(discovered, seenIds, {
+      id,
+      model_name: obj && obj.name ? obj.name : id,
+      bridge: 'opencode',
+      owned_by: 'opencode',
+      source: 'client:opencode',
+      imageOutput: obj?.imageOutput === true,
+      kind: typeof obj?.kind === 'string' ? obj.kind : undefined,
+      capabilities: obj?.capabilities
+    });
+  }
+}
+
+function _discoverOpenCodeProviderModels(
+  discovered: DiscoveredModel[],
+  seenIds: Set<string>,
+  providerMap: Record<string, { models?: Record<string, Record<string, unknown>> }>
+): void {
+  for (const [provId, prov] of Object.entries(providerMap)) {
+    const provModels = prov && typeof prov === 'object' ? prov.models : null;
+    if (!provModels || typeof provModels !== 'object') continue;
+    for (const [modelId, meta] of Object.entries(provModels)) {
+      const obj = meta && typeof meta === 'object' ? meta : null;
+      _addDiscoveredModel(discovered, seenIds, {
+        id: `${provId}/${modelId}`,
+        model_name: obj && typeof obj.name === 'string' && obj.name ? obj.name : modelId,
+        bridge: provId,
+        owned_by: provId,
+        source: 'client:opencode',
+        imageOutput: obj?.imageOutput === true,
+        kind: typeof obj?.kind === 'string' ? obj.kind : undefined,
+        capabilities: obj?.capabilities || obj?.modalities
+      });
+    }
+  }
+}
+
 function _discoverOpenCodeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const opencodePath = path.join(home, '.config', 'opencode', 'opencode.json');
   if (!fs.existsSync(opencodePath)) return;
   try {
-    const data = JSON.parse(fs.readFileSync(opencodePath, 'utf8')) as { models?: unknown } | null;
-    if (!Array.isArray(data?.models)) return;
-    for (const m of data.models) {
-      const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-      const id = typeof m === 'string' ? m : obj?.id;
-      _addDiscoveredModel(discovered, seenIds, {
-        id,
-        model_name: id,
-        bridge: 'opencode',
-        owned_by: 'opencode',
-        source: 'client:opencode'
-      });
+    const data = JSON.parse(fs.readFileSync(opencodePath, 'utf8')) as {
+      models?: unknown;
+      provider?: Record<string, { models?: Record<string, Record<string, unknown>> }>;
+    } | null;
+    if (Array.isArray(data?.models)) _discoverOpenCodeArrayModels(discovered, seenIds, data.models);
+    if (data?.provider && typeof data.provider === 'object') {
+      _discoverOpenCodeProviderModels(discovered, seenIds, data.provider);
     }
   } catch (err) {
     process.stderr.write(`[common] model discovery skipped for ${opencodePath}: ${errMessage(err)}\n`);
@@ -254,10 +303,10 @@ function _discoverKonohaAgentModels(discovered: DiscoveredModel[], seenIds: Set<
 }
 
 /** Discover configured model identifiers across local client coding agents and konoha.db. */
-function discoverClientModels(): DiscoveredModel[] {
+function discoverClientModels(homeDir?: string): DiscoveredModel[] {
   const discovered: DiscoveredModel[] = [];
   const seenIds = new Set<string>();
-  const home = os.homedir();
+  const home = homeDir || os.homedir();
   const { swallow } = require('@konoha/kernel') as { swallow: (err: unknown, site: string) => void };
 
   const runStep = (site: string, fn: () => void): void => {

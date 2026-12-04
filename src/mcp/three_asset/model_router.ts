@@ -19,7 +19,14 @@ const { is9RouterInstalled, discover9RouterModels, get9RouterStatus, DEFAULT_9RO
 const { getConnection } = dbMod;
 const { parseYaml } = yamlUtils;
 const { getConfigValue, decryptSecret } = kernel;
-const { sendChatMessage } = chatTransport;
+const {
+  sendChatMessage,
+  createTargetFailoverState,
+  extractModelProviderPrefix,
+  shouldSkipTarget,
+  recordTargetFailure,
+  isMultimodalRejectionError
+} = chatTransport;
 
 export type ChatTarget = chatTransport.ChatTargetLike;
 export type ChatProgressPayload = chatTransport.ChatProgressPayload;
@@ -48,6 +55,7 @@ export interface ProviderCredentialEntry {
 export interface ClientProviderCredentials {
   providers: Record<string, ProviderCredentialEntry>;
   preferredModels: string[];
+  imageModelIds: Set<string>;
 }
 
 export interface RouterSqliteConn {
@@ -71,19 +79,51 @@ export interface RouterOptions {
   [key: string]: unknown;
 }
 
-function loadCommonControllers(): { discoverClientModels: () => DiscoveredClientModel[] } {
+function loadCommonControllers(): { discoverClientModels: (homeDir?: string) => DiscoveredClientModel[] } {
   for (const rel of ['../../../src/client_model_discovery', '../../client_model_discovery']) {
     const abs = path.resolve(__dirname, rel);
     if (fs.existsSync(abs) || fs.existsSync(`${abs}.js`)) {
-      return require(abs) as { discoverClientModels: () => DiscoveredClientModel[] };
+      return require(abs) as { discoverClientModels: (homeDir?: string) => DiscoveredClientModel[] };
     }
   }
-  return require('../../client_model_discovery') as { discoverClientModels: () => DiscoveredClientModel[] };
+  return require('../../client_model_discovery') as { discoverClientModels: (homeDir?: string) => DiscoveredClientModel[] };
 }
 
 const REQUESTED_9ROUTER_HOSTS = new RegExp(`(?:9router|:${getConfigValue('nine_router_port')})`, 'i');
 const PROVIDER_PREFIX = /^(?:9router[/-])+/i;
 const EFFORT_SUFFIX = /:(?:none|low|medium|high|max|auto|xhigh|thinking)$/i;
+const IMAGE_MODEL_ID_PATTERN =
+  /(?:image-preview|dall-e|imagen|gpt-image|midjourney|comfyui|stable-diffusion|grok-imagine|(?:^|[^a-z0-9])(?:flux|sdxl)(?:$|[^a-z0-9]|\d)|[-_/]image(?:$|[-_/](?:preview|mini|latest|gen|generation|\d+)))/i;
+
+function isImageGenerationModel(modelOrId: unknown): boolean {
+  if (!modelOrId) return false;
+  if (typeof modelOrId === 'string') {
+    return IMAGE_MODEL_ID_PATTERN.test(modelOrId.trim());
+  }
+  if (typeof modelOrId !== 'object') return false;
+  const obj = modelOrId as Record<string, unknown>;
+  if (obj.imageOutput === true || obj.image_output === true) return true;
+  const kind = typeof obj.kind === 'string' ? obj.kind.trim().toLowerCase() : '';
+  if (kind === 'image' || kind === 'image-generation' || kind === 'image_generation') return true;
+  const hasImageOnlyOutput = (raw: unknown): boolean => {
+    if (!raw || typeof raw !== 'object') return false;
+    const cap = raw as Record<string, unknown>;
+    if (cap.imageOutput === true || cap.image_output === true) return true;
+    const out = Array.isArray(cap.output)
+      ? cap.output
+      : (Array.isArray(cap.output_modalities) ? cap.output_modalities : null);
+    if (out && out.length > 0) {
+      const lower = out.map((x) => String(x).toLowerCase());
+      if (lower.includes('image') && !lower.includes('text')) return true;
+    }
+    return false;
+  };
+  if (hasImageOnlyOutput(obj.capabilities) || hasImageOnlyOutput(obj.modalities)) return true;
+  for (const field of [obj.id, obj.model_name, obj.raw_id]) {
+    if (typeof field === 'string' && IMAGE_MODEL_ID_PATTERN.test(field.trim())) return true;
+  }
+  return false;
+}
 
 function resolve9RouterBaseUrl(): string {
   const configuredUrl = process.env.KONOHA_9ROUTER_URL || getConfigValue('nine_router_url');
@@ -157,7 +197,11 @@ function readClaudeSettings(homeDir: string, providers: Record<string, ProviderC
   }
 }
 
-function readOpencodeConfig(homeDir: string, providers: Record<string, ProviderCredentialEntry>): void {
+function readOpencodeConfig(
+  homeDir: string,
+  providers: Record<string, ProviderCredentialEntry>,
+  imageModelIds: Set<string>
+): void {
   const cfg = readJsonIfPresent(path.join(homeDir, '.config', 'opencode', 'opencode.json'));
   const declared = cfg && cfg.provider;
   if (!declared || typeof declared !== 'object') return;
@@ -167,10 +211,23 @@ function readOpencodeConfig(homeDir: string, providers: Record<string, ProviderC
     const models = entry.models || {};
     const baseUrl = options.baseURL || options.baseUrl || '';
     if (!baseUrl) continue;
+    const textModels: string[] = [];
+    for (const [modelKey, rawMeta] of Object.entries(models)) {
+      const fullId = `${id}/${modelKey}`;
+      const metaObj = rawMeta && typeof rawMeta === 'object' ? (rawMeta as Record<string, unknown>) : {};
+      if (isImageGenerationModel({ ...metaObj, id: fullId, model_name: modelKey })) {
+        const normFull = normalizeModelId(fullId);
+        const normKey = normalizeModelId(modelKey);
+        if (normFull) imageModelIds.add(normFull);
+        if (normKey) imageModelIds.add(normKey);
+        continue;
+      }
+      textModels.push(fullId);
+    }
     providers[id] = {
       baseUrl,
       apiKey: options.apiKey || options.api_key || '',
-      models: Object.keys(models).map((m) => `${id}/${m}`),
+      models: textModels,
       source: 'opencode'
     };
   }
@@ -179,11 +236,12 @@ function readOpencodeConfig(homeDir: string, providers: Record<string, ProviderC
 function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCredentials {
   const providers: Record<string, ProviderCredentialEntry> = {};
   const preferredModels: string[] = [];
+  const imageModelIds = new Set<string>();
 
   const configured3d = process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model');
   if (configured3d) {
     const norm = normalizeModelId(configured3d);
-    if (norm) preferredModels.push(norm);
+    if (norm && !isImageGenerationModel(norm)) preferredModels.push(norm);
   }
 
   if (process.env.KONOHA_9ROUTER_API_KEY || process.env.KONOHA_9ROUTER_URL) {
@@ -223,39 +281,70 @@ function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCr
   preferredModels.push(...collectClientRoles(ompConfig));
 
   readClaudeSettings(homeDir, providers, preferredModels);
-  readOpencodeConfig(homeDir, providers);
+  readOpencodeConfig(homeDir, providers, imageModelIds);
   try {
     const { discoverClientModels } = loadCommonControllers();
-    for (const cm of discoverClientModels() || []) {
+    for (const cm of discoverClientModels(homeDir) || []) {
       const norm = normalizeModelId(cm && cm.id);
-      if (norm) preferredModels.push(norm);
+      if (!norm) continue;
+      if (isImageGenerationModel(cm)) {
+        imageModelIds.add(norm);
+        continue;
+      }
+      const prefix = extractModelProviderPrefix(norm);
+      if (prefix && prefix !== '9router' && providers[prefix]) continue;
+      preferredModels.push(norm);
     }
   } catch { /* best-effort client discovery */ }
 
-  return { providers, preferredModels: [...new Set(preferredModels.filter(Boolean))] };
+  const filteredPreferred = [...new Set(preferredModels.filter((m) => m && !isImageGenerationModel(m) && !imageModelIds.has(m)))];
+  return { providers, preferredModels: filteredPreferred, imageModelIds };
+}
+
+function isExcludedImageModel(modelOrId: unknown, imageModelIds?: Set<string>): boolean {
+  if (isImageGenerationModel(modelOrId)) return true;
+  if (!imageModelIds || imageModelIds.size === 0) return false;
+  const raw = typeof modelOrId === 'string'
+    ? modelOrId
+    : (modelOrId && typeof modelOrId === 'object' ? (modelOrId as { id?: unknown; model_name?: unknown }).id : '');
+  const norm = normalizeModelId(raw);
+  return Boolean(norm && imageModelIds.has(norm));
 }
 
 function candidateModelsFor(providerId: string, credentials: ClientProviderCredentials, requestedModel: string | null | undefined): string[] {
   const entry = credentials.providers[providerId] || {};
-  const owned = Array.isArray(entry.models) ? entry.models : [];
-  const preferred = credentials.preferredModels;
-  const requested = normalizeModelId(requestedModel);
-  const pool = [requested, ...preferred, ...owned].filter(Boolean);
+  const owned = (Array.isArray(entry.models) ? entry.models : []).filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
+  const preferred = credentials.preferredModels.filter((m) => {
+    if (isExcludedImageModel(m, credentials.imageModelIds)) return false;
+    if (providerId === '9router') {
+      const prefix = extractModelProviderPrefix(m);
+      if (prefix && prefix !== '9router' && credentials.providers[prefix]) return false;
+    }
+    return true;
+  });
+  const requestedRaw = normalizeModelId(requestedModel);
+  const requested = requestedRaw && !isExcludedImageModel(requestedRaw, credentials.imageModelIds) ? requestedRaw : '';
+  const requestedCandidates = requested
+    ? (providerId !== '9router' && !requested.includes('/') ? [`${providerId}/${requested}`, requested] : [requested])
+    : [];
+  const pool = [...requestedCandidates, ...preferred, ...owned].filter(Boolean);
   if (owned.length > 0) {
     const ownedSet = new Set(owned);
     return [...new Set(pool.filter((m) => ownedSet.has(m)))];
   }
-  return [...new Set(pool)];
+  return [...new Set(pool.filter((m) => !isExcludedImageModel(m, credentials.imageModelIds)))];
 }
 
 function resolveInherited3DModel(options: RouterOptions = {}): string | null {
+  const credentials = readClientProviderCredentials(options.homeDir);
   if (options.model && options.model !== '__custom__' && options.model.trim() !== '') {
-    return options.model.trim();
+    const candidate = options.model.trim();
+    if (!isExcludedImageModel(candidate, credentials.imageModelIds)) return candidate;
   }
 
-  const configuredModel = String(process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model') || '');
-  if (configuredModel && configuredModel.trim() !== '') {
-    return configuredModel.trim();
+  const configuredModel = String(process.env.KONOHA_3D_MODEL || getConfigValue('three_d_model') || '').trim();
+  if (configuredModel && !isExcludedImageModel(configuredModel, credentials.imageModelIds)) {
+    return configuredModel;
   }
 
   try {
@@ -263,15 +352,15 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
     const conn = options.conn || getConnection();
     try {
       const row = conn.prepare("SELECT model FROM agents WHERE name = 'yamanaka'").get() as { model?: string } | undefined;
-      if (row && row.model && row.model.trim() !== '') {
-        return row.model.trim();
+      const dbModel = row && row.model ? row.model.trim() : '';
+      if (dbModel && !isExcludedImageModel(dbModel, credentials.imageModelIds)) {
+        return dbModel;
       }
     } finally {
       if (ownsConn && typeof conn.close === 'function') conn.close();
     }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 
-  const credentials = readClientProviderCredentials();
   const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
   if (credentials.preferredModels.length > 0) {
     return routerConfigured ? normalizeModelId(credentials.preferredModels[0]) : credentials.preferredModels[0];
@@ -282,7 +371,7 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
     const conn = options.conn || getConnection();
     try {
       const bridgeRow = conn.prepare('SELECT name FROM bridges WHERE enabled = 1 LIMIT 1').get() as { name?: string } | undefined;
-      if (bridgeRow && bridgeRow.name) {
+      if (bridgeRow && bridgeRow.name && !isExcludedImageModel(bridgeRow.name, credentials.imageModelIds)) {
         return bridgeRow.name;
       }
     } finally {
@@ -292,8 +381,10 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
 
   try {
     const { discoverClientModels } = loadCommonControllers();
-    const clientModels = discoverClientModels();
-    if (clientModels && clientModels.length > 0) {
+    const clientModels = (discoverClientModels(options.homeDir) || []).filter(
+      (m) => !isExcludedImageModel(m, credentials.imageModelIds)
+    );
+    if (clientModels.length > 0) {
       return clientModels[0].id;
     }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
@@ -347,14 +438,18 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
   const credentials = readClientProviderCredentials(options.homeDir);
   const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
   const { discoverClientModels } = loadCommonControllers();
-  const discoveredClients = discoverClientModels();
+  const discoveredClients = (discoverClientModels(options.homeDir) || []).filter(
+    (m) => !isExcludedImageModel(m, credentials.imageModelIds)
+  );
   const clientModels = routerConfigured ? filterRouterOwnedModels(discoveredClients) : discoveredClients;
   const nineRouterStatus = await get9RouterStatus();
 
   let nineRouterModels: DiscoveredClientModel[] = [];
   if (nineRouterStatus.installed || nineRouterStatus.running) {
     try {
-      nineRouterModels = (await discover9RouterModels()).map((entry) => ({ ...entry }));
+      nineRouterModels = (await discover9RouterModels())
+        .map((entry) => ({ ...entry }))
+        .filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
     } catch (_) {
       nineRouterModels = [];
     }
@@ -366,13 +461,15 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
     const conn = options.conn || getConnection();
     try {
       const rows = conn.prepare('SELECT name as id, name as model_name, target_url, provider, enabled FROM bridges WHERE enabled = 1').all() as Array<Record<string, unknown>>;
-      bridgeModels = rows.map((r) => ({
-        id: String(r.id || r.model_name || ''),
-        model_name: String(r.model_name || ''),
-        bridge: String(r.provider || 'bridge'),
-        owned_by: String(r.provider || 'custom'),
-        source: 'bridge:sqlite'
-      }));
+      bridgeModels = rows
+        .map((r) => ({
+          id: String(r.id || r.model_name || ''),
+          model_name: String(r.model_name || ''),
+          bridge: String(r.provider || 'bridge'),
+          owned_by: String(r.provider || 'custom'),
+          source: 'bridge:sqlite'
+        }))
+        .filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
     } finally {
       if (ownsConn && typeof conn.close === 'function') conn.close();
     }
@@ -382,7 +479,7 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
   const allModels: DiscoveredClientModel[] = [];
 
   function addModel(m: DiscoveredClientModel, group: string): void {
-    if (!m || !m.id || seenIds.has(m.id)) return;
+    if (!m || !m.id || seenIds.has(m.id) || isExcludedImageModel(m, credentials.imageModelIds)) return;
     seenIds.add(m.id);
     allModels.push({ ...m, group });
   }
@@ -401,7 +498,7 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
   const ranked: DiscoveredClientModel[] = [];
   for (const model of rankModels(allModels, credentials.preferredModels)) {
     const id = normalizeModelId(model.id);
-    if (!id || seenNormalized.has(id)) continue;
+    if (!id || seenNormalized.has(id) || isExcludedImageModel(model, credentials.imageModelIds)) continue;
     seenNormalized.add(id);
     ranked.push({ ...model, id });
   }
@@ -460,7 +557,14 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
   const credentials = readClientProviderCredentials(options.homeDir);
   const targets: ChatTarget[] = [];
   const seenUrls = new Set<string>();
-  const addTarget = (t: ChatTarget): void => addUniqueTarget(targets, seenUrls, t);
+  const addTarget = (t: ChatTarget): void => {
+    if (isExcludedImageModel(t.model, credentials.imageModelIds)) return;
+    addUniqueTarget(targets, seenUrls, t);
+  };
+  const customSafeModel =
+    resolvedModel && !isExcludedImageModel(resolvedModel, credentials.imageModelIds)
+      ? resolvedModel
+      : (options.model && !isExcludedImageModel(options.model, credentials.imageModelIds) ? options.model : 'default');
 
   if (options.endpoint_url) {
     const clean = options.endpoint_url.replace(/\/+$/, '');
@@ -470,7 +574,7 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
       baseUrl: clean,
       api_key: options.api_key || '',
       apiKey: options.api_key || '',
-      model: resolvedModel || options.model || 'default'
+      model: customSafeModel
     });
   }
 
@@ -481,7 +585,12 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
   for (const [id, entry] of Object.entries(credentials.providers)) {
     if (id === '9router' || !entry.baseUrl) continue;
     const catalog = candidateModelsFor(id, credentials, resolvedModel);
-    const matchesRequested = Boolean(normRequested && (normRequested.toLowerCase().startsWith(`${id.toLowerCase()}/`) || (Array.isArray(entry.models) && entry.models.includes(normRequested))));
+    const matchesRequested = Boolean(
+      normRequested &&
+      (normRequested.toLowerCase().startsWith(`${id.toLowerCase()}/`) ||
+        (Array.isArray(entry.models) &&
+          (entry.models.includes(normRequested) || entry.models.includes(`${id}/${normRequested}`))))
+    );
     for (const modelId of catalog.slice(0, 2)) {
       const target: ChatTarget = {
         kind: id,
@@ -513,7 +622,7 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
       });
     }
   }
-  routerTargets.slice(0, 4).forEach(addTarget);
+  routerTargets.slice(0, 8).forEach(addTarget);
 
   resolveBridgeTargets(options, resolvedModel, addTarget);
   fallbackProviderTargets.forEach(addTarget);
@@ -528,17 +637,20 @@ const STRONG_MODEL_PATTERN = /(opus|gpt-5|gpt5|sonnet-4|o3|gemini-2\.5-pro|claud
  * model, while visual critique prefers the strongest available catalog entry.
  */
 function resolveStageModels(options: RouterOptions = {}): { routing_model: string | null; critique_model: string | null } {
-  const routingModel = options.routing || options.model || resolveInherited3DModel(options) || null;
-  let critiqueModel = options.critique || null;
+  const safeRouting = options.routing && !isImageGenerationModel(options.routing) ? options.routing : null;
+  const safeExplicit = options.model && !isImageGenerationModel(options.model) ? options.model : null;
+  const routingModel = safeRouting || safeExplicit || resolveInherited3DModel(options) || null;
+  let critiqueModel = options.critique && !isImageGenerationModel(options.critique) ? options.critique : null;
   if (!critiqueModel) {
     const catalog = Array.isArray(options.catalogModels) ? options.catalogModels : [];
-    const strong = catalog.find((id) => STRONG_MODEL_PATTERN.test(String(id)));
+    const strong = catalog.find((id) => !isImageGenerationModel(id) && STRONG_MODEL_PATTERN.test(String(id)));
     critiqueModel = typeof strong === 'string' ? strong : routingModel;
   }
   return { routing_model: routingModel, critique_model: critiqueModel };
 }
 
 export {
+  isImageGenerationModel,
   resolveStageModels,
   resolve9RouterBaseUrl,
   readClientProviderCredentials,
@@ -546,5 +658,10 @@ export {
   resolveInherited3DModel,
   discoverAll3DModels,
   resolveChatTargets,
-  sendChatMessage
+  sendChatMessage,
+  createTargetFailoverState,
+  extractModelProviderPrefix,
+  shouldSkipTarget,
+  recordTargetFailure,
+  isMultimodalRejectionError
 };

@@ -24,6 +24,12 @@ import {
   derivePanelsFromSpec,
   normalizeSimpleQuality
 } from '../src/lib/features/yamanaka/yamanakaTypes.ts';
+import {
+  CUSTOM_MODEL_SENTINEL,
+  resolveCustomInputTransition,
+  resolveSubmittedModel,
+  syncCatalogSelection
+} from '../src/lib/features/studio3d/modelSelectionGuard.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -264,5 +270,25 @@ assert.ok(deckSrc.includes('data-testid="yamanaka-preset-grid"'), 'Preset deck m
 assert.ok(deckSrc.includes('data-testid="yamanaka-quality-toggle"'), 'Preset deck must expose Auto / High Quality toggle');
 assert.ok(deckSrc.includes('data-testid="yamanaka-quick-generate-btn"'), 'Preset deck must expose one-click Generate action');
 assert.equal(deckSrc.includes('StorySpecV4') || deckSrc.includes('target_polycount'), false, 'Preset deck cards must avoid technical jargon');
+assert.ok(deckSrc.includes('syncCatalogSelection') && deckSrc.includes('resolveSubmittedModel'), 'YamanakaPresetDeck must filter catalog models and guard submitted model IDs');
+
+// 2D Studio model selector filtering when nine_router status is absent (empty groups.nine_router) or offline
+const synced2dOffline = syncCatalogSelection(
+  {
+    models: [
+      { id: '9router/ag/gemini-3.8-flash-high', group: 'client_agent', source: 'client:omp', bridge: '9router', owned_by: '9router' },
+      { id: 'flux-dev', group: 'bridge', source: 'bridge:sqlite' },
+      { id: 'claude-sonnet-4-6', group: 'client_agent', source: 'client:claudecode', bridge: 'claude', owned_by: 'anthropic' }
+    ],
+    groups: { nine_router: [] }
+  },
+  { currentSelected: '9router/ag/gemini-3.8-flash-high' }
+);
+assert.deepEqual(synced2dOffline.models.map((m) => m.id), ['claude-sonnet-4-6']);
+assert.equal(synced2dOffline.selectedModel, '', 'Unconfigured 9router selection must clear to Inherited Priority');
+assert.equal(resolveSubmittedModel(CUSTOM_MODEL_SENTINEL, synced2dOffline.nineRouterStatus, synced2dOffline.models, synced2dOffline.nineRouterGroup), null);
+const custom2dRejectImg = resolveCustomInputTransition('imagen-4', null, synced2dOffline.models, synced2dOffline.nineRouterGroup, { closeOnValid: true });
+assert.equal(custom2dRejectImg.selectedModel, '');
+assert.equal(custom2dRejectImg.isCustom, true);
 
 console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, preset-first studio, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');

@@ -14,7 +14,15 @@ import silhouette = require('./silhouette');
 import circuitBreaker = require('@konoha/kernel');
 import tokenSampler = require('../../token_sampler');
 
-const { resolveChatTargets, sendChatMessage } = modelRouter;
+const {
+  resolveChatTargets,
+  sendChatMessage,
+  isImageGenerationModel,
+  createTargetFailoverState,
+  shouldSkipTarget,
+  recordTargetFailure,
+  isMultimodalRejectionError
+} = modelRouter;
 const { extractLabelText, stripLabelText } = specSchema;
 const { extractSpecHeightToWidthRatio } = silhouette;
 const { globalCircuitRegistry } = circuitBreaker;
@@ -50,6 +58,7 @@ export interface CritiqueResult {
   model_used: string | null;
   tokens: TokenTelemetry;
   fallback_reason?: string;
+  mode?: 'multimodal' | 'text_only';
 }
 
 export interface AlignableSpecNode {
@@ -180,10 +189,12 @@ async function tryBriefTarget(
   userText: string,
   model: string | null,
   circuit: circuitBreaker.CircuitBreaker,
-  deadBaseUrls: Set<string>
+  failover: ReturnType<typeof createTargetFailoverState>,
+  chatSender?: typeof sendChatMessage
 ): Promise<{ brief: ObjectBrief; model_used: string; tokens: TokenTelemetry } | null> {
+  const sendChat = chatSender || sendChatMessage;
   try {
-    const response = await sendChatMessage(target, {
+    const response = await sendChat(target, {
       system: OBJECT_BRIEF_SYSTEM_PROMPT,
       userText,
       model: target.model || model,
@@ -201,11 +212,7 @@ async function tryBriefTarget(
       };
     }
   } catch (err) {
-    circuit.recordFailure();
-    const netErr = err as { networkFailure?: boolean; causeCode?: string; message?: string };
-    if (netErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(String(netErr?.message || ''))) {
-      deadBaseUrls.add(target.target_url || target.baseUrl);
-    }
+    recordTargetFailure(target, err, failover);
     process.stderr.write(`[vision_spec] Object brief attempt failed: ${sanitizeError((err as Error).message)}\n`);
   }
   return null;
@@ -225,21 +232,33 @@ function capReferenceContext(text: unknown): string {
 
 async function generateObjectBrief(
   prompt: unknown,
-  options: { offline?: boolean; archetype?: string; model?: string | null; referenceContext?: unknown } & modelRouter.RouterOptions = {}
+  options: {
+    offline?: boolean;
+    archetype?: string;
+    model?: string | null;
+    referenceContext?: unknown;
+    targets?: modelRouter.ChatTarget[];
+    targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
+    chatSender?: typeof sendChatMessage;
+  } & modelRouter.RouterOptions = {}
 ): Promise<{ brief: ObjectBrief | null; model_used: string | null; tokens: TokenTelemetry; fallback_reason?: string }> {
-  if (options.offline === true || process.env.NODE_ENV === 'test') {
+  const hasInjectedLlm = Boolean(
+    options.chatSender || options.targetResolver || (Array.isArray(options.targets) && options.targets.length > 0)
+  );
+  if (options.offline === true || (process.env.NODE_ENV === 'test' && !hasInjectedLlm)) {
     return { brief: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'Test mode fallback' };
   }
   const archetype = options.archetype || 'auto';
   const model = options.model || null;
   const labels = extractLabelText(prompt);
   const shapePrompt = stripLabelText(prompt);
-  const targets = resolveChatTargets({ ...options, model });
+  const resolveTargets = options.targetResolver || resolveChatTargets;
+  const targets = Array.isArray(options.targets) ? options.targets : resolveTargets({ ...options, model });
   if (targets.length === 0) {
     return { brief: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'No chat targets available' };
   }
   const circuit = globalCircuitRegistry.getOrCreate('yamanaka-3d-brief', 3, 60);
-  if (!circuit.allowRequest()) {
+  if (!hasInjectedLlm && !circuit.allowRequest()) {
     return { brief: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'Brief circuit breaker is OPEN' };
   }
   const referenceBlock = capReferenceContext(options.referenceContext);
@@ -248,16 +267,13 @@ Resolved archetype: ${archetype}
 ${labels.length ? `Surface label text (texture only, never geometry): ${labels.join(', ')}` : ''}
 ${referenceBlock}
 Decompose the subject into its physical parts with relative proportions.`;
-  const deadBaseUrls = new Set<string>();
-  let attempts = 0;
+  const failover = createTargetFailoverState();
   for (const target of targets) {
-    const base = target.target_url || target.baseUrl;
-    if (deadBaseUrls.has(base)) continue;
-    attempts += 1;
-    const res = await tryBriefTarget(target, userText, model, circuit, deadBaseUrls);
+    if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
+    const res = await tryBriefTarget(target, userText, model, circuit, failover, options.chatSender);
     if (res) return res;
-    if (attempts >= 4) break;
   }
+  circuit.recordFailure();
   return { brief: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'All brief targets failed' };
 }
 
@@ -277,46 +293,92 @@ function buildObjectBriefFromAnalysis(analysis: Record<string, unknown> | null |
   });
 }
 
+function parseCritiqueResponse(
+  response: { text: string; model_used: string; usage: unknown },
+  userText: string,
+  circuit: circuitBreaker.CircuitBreaker,
+  mode: 'multimodal' | 'text_only'
+): CritiqueResult | null {
+  const parsed = parseJsonLoose(response.text);
+  if (!parsed || !Number.isFinite(Number(parsed.score))) return null;
+  circuit.recordSuccess();
+  return {
+    critique: {
+      score: Math.max(0, Math.min(100, Number(parsed.score))),
+      issues: Array.isArray(parsed.issues) ? parsed.issues.slice(0, 12) : [],
+      summary: String(parsed.summary || '').slice(0, 400)
+    },
+    model_used: response.model_used,
+    tokens: computeTokenTelemetry(userText, response.text, response.usage as Record<string, number> | null),
+    mode
+  };
+}
+
+function isTargetExplicitTextOnly(target: modelRouter.ChatTarget): boolean {
+  if (target.textOnly === true || target.text_only === true || target.supportsVision === false) return true;
+  const caps = target.capabilities && typeof target.capabilities === 'object'
+    ? (target.capabilities as Record<string, unknown>)
+    : null;
+  return Boolean(caps && caps.vision === false);
+}
+
 async function tryCritiqueTarget(
   target: modelRouter.ChatTarget,
   ctx: {
     userText: string;
-    gridPath: string;
+    textOnlyUserText: string;
+    gridPath?: string | null;
     referencePath?: string | null;
-    gridBuffer: Buffer;
+    gridBuffer: Buffer | null;
     referenceBuffer: Buffer | null;
+    textOnly: boolean;
     model: string | null;
     circuit: circuitBreaker.CircuitBreaker;
+    failover: ReturnType<typeof createTargetFailoverState>;
+    chatSender?: typeof sendChatMessage;
   }
 ): Promise<CritiqueResult | null> {
+  const sendChat = ctx.chatSender || sendChatMessage;
+  const useTextOnlyFirst = ctx.textOnly || !ctx.gridBuffer || isTargetExplicitTextOnly(target);
+  if (!useTextOnlyFirst && ctx.gridBuffer) {
+    try {
+      const response = await sendChat(target, {
+        system: CRITIQUE_SYSTEM_PROMPT,
+        userText: ctx.userText,
+        imageBuffer: ctx.gridBuffer,
+        mimeType: detectMimeType(ctx.gridPath),
+        extraImages: ctx.referenceBuffer ? [{ buffer: ctx.referenceBuffer, mimeType: detectMimeType(ctx.referencePath) }] : [],
+        model: target.model || ctx.model,
+        max_tokens: 1024,
+        timeoutMs: 30000,
+        cacheKey: PROMPT_CACHE_KEY
+      });
+      const parsed = parseCritiqueResponse(response, ctx.userText, ctx.circuit, 'multimodal');
+      if (parsed) return parsed;
+    } catch (err) {
+      if (!isMultimodalRejectionError(err)) {
+        recordTargetFailure(target, err, ctx.failover);
+        process.stderr.write(`[vision_spec] Critique attempt failed: ${sanitizeError((err as Error).message)}\n`);
+        return null;
+      }
+      process.stderr.write(`[vision_spec] Multimodal critique rejected by ${target.model}; falling back to text-only critique.\n`);
+    }
+  }
+
   try {
-    const response = await sendChatMessage(target, {
+    const response = await sendChat(target, {
       system: CRITIQUE_SYSTEM_PROMPT,
-      userText: ctx.userText,
-      imageBuffer: ctx.gridBuffer,
-      mimeType: detectMimeType(ctx.gridPath),
-      extraImages: ctx.referenceBuffer ? [{ buffer: ctx.referenceBuffer, mimeType: detectMimeType(ctx.referencePath) }] : [],
+      userText: ctx.textOnlyUserText,
       model: target.model || ctx.model,
       max_tokens: 1024,
       timeoutMs: 30000,
       cacheKey: PROMPT_CACHE_KEY
     });
-    const parsed = parseJsonLoose(response.text);
-    if (parsed && Number.isFinite(Number(parsed.score))) {
-      ctx.circuit.recordSuccess();
-      return {
-        critique: {
-          score: Math.max(0, Math.min(100, Number(parsed.score))),
-          issues: Array.isArray(parsed.issues) ? parsed.issues.slice(0, 12) : [],
-          summary: String(parsed.summary || '').slice(0, 400)
-        },
-        model_used: response.model_used,
-        tokens: computeTokenTelemetry(ctx.userText, response.text, response.usage as Record<string, number> | null)
-      };
-    }
+    const parsed = parseCritiqueResponse(response, ctx.textOnlyUserText, ctx.circuit, 'text_only');
+    if (parsed) return parsed;
   } catch (err) {
-    ctx.circuit.recordFailure();
-    process.stderr.write(`[vision_spec] Critique attempt failed: ${sanitizeError((err as Error).message)}\n`);
+    recordTargetFailure(target, err, ctx.failover);
+    process.stderr.write(`[vision_spec] Text-only critique attempt failed: ${sanitizeError((err as Error).message)}\n`);
   }
   return null;
 }
@@ -328,39 +390,64 @@ async function critiqueRender(
     referencePath?: string | null;
     prompt?: string;
     model?: string | null;
+    textOnly?: boolean;
+    sceneReport?: Record<string, unknown> | null;
+    referenceAnalysis?: Record<string, unknown> | null;
+    objectBrief?: ObjectBrief | Record<string, unknown> | null;
     targets?: modelRouter.ChatTarget[];
+    targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
+    chatSender?: typeof sendChatMessage;
   } & modelRouter.RouterOptions = {}
 ): Promise<CritiqueResult> {
-  if (options.offline === true || process.env.NODE_ENV === 'test') {
+  const hasInjectedLlm = Boolean(
+    options.chatSender || options.targetResolver || (Array.isArray(options.targets) && options.targets.length > 0)
+  );
+  if (options.offline === true || (process.env.NODE_ENV === 'test' && !hasInjectedLlm)) {
     return { critique: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'Test mode fallback' };
   }
   const { gridPath, referencePath, prompt = '', model = null, targets: presetTargets } = options;
-  if (!gridPath || !fs.existsSync(gridPath)) {
+  const hasGrid = Boolean(gridPath && fs.existsSync(gridPath));
+  const hasTextContext = Boolean(options.textOnly === true || options.sceneReport || options.referenceAnalysis || options.objectBrief);
+  if (!hasGrid && !hasTextContext) {
     return { critique: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'No render grid' };
   }
-  const targets = presetTargets || resolveChatTargets({ ...options, model });
+  const resolveTargets = options.targetResolver || resolveChatTargets;
+  const targets = presetTargets || resolveTargets({ ...options, model });
   if (targets.length === 0) {
     return { critique: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'No vision targets available' };
   }
   const circuit = globalCircuitRegistry.getOrCreate('yamanaka-3d-critique', 3, 60);
-  if (!circuit.allowRequest()) {
+  if (!hasInjectedLlm && !circuit.allowRequest()) {
     return { critique: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'Critique circuit breaker is OPEN' };
   }
-  const userText = `Subject: "${stripLabelText(prompt)}"
+  const cleanSubject = stripLabelText(prompt);
+  const userText = `Subject: "${cleanSubject}"
 Compare the multi-view render grid (image 1) against the reference (image 2). Report proportions, symmetry and part placement defects.`;
+  const contextParts: string[] = [`Subject: "${cleanSubject}"`];
+  if (options.sceneReport) contextParts.push(`Scene metrics: ${JSON.stringify(options.sceneReport).slice(0, 800)}`);
+  if (options.objectBrief) contextParts.push(`Object brief: ${JSON.stringify(options.objectBrief).slice(0, 800)}`);
+  if (options.referenceAnalysis) contextParts.push(`Reference metrics: ${JSON.stringify(options.referenceAnalysis).slice(0, 500)}`);
+  const textOnlyUserText = `${contextParts.join('\n')}\nPerform a text-only structural critique of proportions, symmetry, grounding, and part placement defects without image attachments. Return ONLY the raw JSON object.`;
+  const failover = createTargetFailoverState();
   const ctx = {
     userText,
+    textOnlyUserText,
     gridPath,
     referencePath,
-    gridBuffer: fs.readFileSync(gridPath),
+    gridBuffer: hasGrid && gridPath ? fs.readFileSync(gridPath) : null,
     referenceBuffer: referencePath && fs.existsSync(referencePath) ? fs.readFileSync(referencePath) : null,
+    textOnly: options.textOnly === true,
     model,
-    circuit
+    circuit,
+    failover,
+    chatSender: options.chatSender
   };
-  for (const target of targets.slice(0, 2)) {
+  for (const target of targets) {
+    if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
     const res = await tryCritiqueTarget(target, ctx);
     if (res) return res;
   }
+  circuit.recordFailure();
   return { critique: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'All critique targets failed' };
 }
 

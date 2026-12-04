@@ -95,13 +95,18 @@ function makeMockHarness(name, scriptBody) {
 async function waitForFile(filePath, timeoutMs = 4000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
-    if (fs.existsSync(filePath)) return;
+    if (fs.existsSync(filePath)) {
+      try {
+        if (fs.readFileSync(filePath, 'utf8').trim().length > 0) return;
+      } catch { /* retry while writer finishes flushing/renaming */ }
+    }
     await new Promise((r) => setTimeout(r, 15));
   }
-  throw new Error(`Timed out waiting for marker file ${filePath}`);
+  throw new Error(`Timed out waiting for non-empty marker file ${filePath}`);
 }
 
 async function waitForPidExit(pid, timeoutMs = 1500) {
+  assert.ok(Number.isInteger(pid) && pid > 1, `Refusing to probe invalid PID ${pid}`);
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {
@@ -389,27 +394,22 @@ async function main() {
   // `tests/test_spawn_harness_contracts.js` rather than by a wall-clock assertion.
   if (process.platform !== 'win32') {
     await check('5. Timeout (SIGTERM->SIGKILL) & AbortController cancellation leave zero orphan processes', async () => {
-      const sleeperBin = makeMockHarness('sleeper', `
-        const fs = require('fs');
-        const marker = process.argv[process.argv.length - 1];
-        const markerPath = process.env.KONOHA_PID_MARKER;
-        if (markerPath) fs.writeFileSync(markerPath, String(process.pid), 'utf8');
-        console.log(JSON.stringify({ type: 'started', pid: process.pid }));
-        void marker;
-        setTimeout(() => {}, 30000);
-      `);
+      const sleeperBin = makeMockHarness('sleeper', [
+        'const fs = require("fs");',
+        'const marker = process.argv[process.argv.length - 1];',
+        'const markerPath = process.env.KONOHA_PID_MARKER;',
+        'if (markerPath) { const tmp = markerPath + ".tmp"; fs.writeFileSync(tmp, String(process.pid), "utf8"); fs.renameSync(tmp, markerPath); }',
+        'console.log(JSON.stringify({ type: "started", pid: process.pid }));',
+        'void marker;',
+        'setTimeout(() => {}, 30000);'
+      ].join('\n'));
 
       // Timeout kills child & leaves zero active children or live PIDs
       const timeoutMarker = path.join(TEMP_ROOT, 'timeout.pid');
       process.env.KONOHA_PID_MARKER = timeoutMarker;
       const timeoutRes = await spawnSubagent({
-        agent: 'genin',
-        client: 'claude',
-        task: 'sleep until timeout',
-        execute: true,
-        harnessBin: sleeperBin,
-        timeoutMs: 90,
-        killGraceMs: 40
+        agent: 'genin', client: 'claude', task: 'sleep until timeout',
+        execute: true, harnessBin: sleeperBin, timeoutMs: 90, killGraceMs: 40
       });
       delete process.env.KONOHA_PID_MARKER;
       assert.strictEqual(timeoutRes.ok, false);
@@ -417,7 +417,9 @@ async function main() {
       assert.strictEqual(timeoutRes.error_code, 'SPAWN_TIMEOUT');
       assert.strictEqual(timeoutRes.spawn_state, 'failed');
       assert.strictEqual(getActiveChildCount(), 0);
-      const timedPid = Number(fs.readFileSync(timeoutMarker, 'utf8').trim());
+      const rawTimeoutMarker = fs.existsSync(timeoutMarker) ? fs.readFileSync(timeoutMarker, 'utf8').trim() : '';
+      const timedPid = rawTimeoutMarker ? Number(rawTimeoutMarker) : Number(timeoutRes.child_pid);
+      assert.ok(Number.isInteger(timedPid) && timedPid > 1, `Expected valid timed-out PID > 1, got ${timedPid}`);
       assert.strictEqual(await waitForPidExit(timedPid), true, `Timed-out child PID ${timedPid} must be dead`);
 
       // AbortController kills active child after startup marker appears
@@ -425,17 +427,12 @@ async function main() {
       process.env.KONOHA_PID_MARKER = abortMarker;
       const ac = new AbortController();
       const abortPromise = spawnSubagent({
-        agent: 'anbu',
-        client: 'codex',
-        task: 'sleep until aborted',
-        execute: true,
-        harnessBin: sleeperBin,
-        timeoutMs: 10000,
-        killGraceMs: 40,
-        signal: ac.signal
+        agent: 'anbu', client: 'codex', task: 'sleep until aborted',
+        execute: true, harnessBin: sleeperBin, timeoutMs: 10000, killGraceMs: 40, signal: ac.signal
       });
       await waitForFile(abortMarker);
       const abortedPid = Number(fs.readFileSync(abortMarker, 'utf8').trim());
+      assert.ok(Number.isInteger(abortedPid) && abortedPid > 1, `Expected valid aborted child PID > 1, got ${abortedPid}`);
       ac.abort();
       const abortRes = await abortPromise;
       delete process.env.KONOHA_PID_MARKER;
@@ -597,11 +594,9 @@ async function main() {
     const probeRun = spawnSync(process.execPath, [probeScript], { encoding: 'utf8', env: cleanEnv });
     assert.strictEqual(probeRun.status, 0, `Clean-env probe failed:\nSTDOUT:\n${probeRun.stdout}\nSTDERR:\n${probeRun.stderr}`);
 
-    const cliRun = spawnSync(
-      process.execPath,
-      [CLI_PATH, 'run-agent', '--agent', 'anbu', '--task', 'Fix unattributed CLI bug', '--project-path', PROJECT_ROOT, '--task-dir', cleanTaskDir],
-      { encoding: 'utf8', env: cleanEnv }
-    );
+    const runCleanCli = (extraArgs: string[]) =>
+      spawnSync(process.execPath, [CLI_PATH, 'run-agent', '--agent', 'anbu', ...extraArgs, '--project-path', PROJECT_ROOT, '--task-dir', cleanTaskDir], { encoding: 'utf8', env: cleanEnv });
+    const cliRun = runCleanCli(['--task', 'Fix unattributed CLI bug']);
     assert.strictEqual(cliRun.status, 0, `CLI run-agent without client failed: ${cliRun.stderr}`);
     const cliPayload = JSON.parse(cliRun.stdout.trim());
     assert.strictEqual(cliPayload.ok, true);
@@ -610,21 +605,13 @@ async function main() {
     assert.strictEqual(cliPayload.agent, 'anbu');
     assert.ok(cliPayload.child_pid && cliPayload.child_pid !== process.pid);
 
-    const cliUnattribRun = spawnSync(
-      process.execPath,
-      [CLI_PATH, 'run-agent', '--agent', 'anbu', '--task', 'Fix explicit unattributed CLI bug', '--client', 'unattributed', '--project-path', PROJECT_ROOT, '--task-dir', cleanTaskDir],
-      { encoding: 'utf8', env: cleanEnv }
-    );
+    const cliUnattribRun = runCleanCli(['--task', 'Fix explicit unattributed CLI bug', '--client', 'unattributed']);
     assert.strictEqual(cliUnattribRun.status, 0, `CLI run-agent --client unattributed failed: ${cliUnattribRun.stderr}`);
     const cliUnattribPayload = JSON.parse(cliUnattribRun.stdout.trim());
     assert.strictEqual(cliUnattribPayload.ok, true);
     assert.strictEqual(cliUnattribPayload.client, 'cli');
 
-    const cliUnknownRun = spawnSync(
-      process.execPath,
-      [CLI_PATH, 'run-agent', '--agent', 'anbu', '--task', 'Should fail closed', '--client', 'unknown-client', '--project-path', PROJECT_ROOT, '--task-dir', cleanTaskDir],
-      { encoding: 'utf8', env: cleanEnv }
-    );
+    const cliUnknownRun = runCleanCli(['--task', 'Should fail closed', '--client', 'unknown-client']);
     assert.strictEqual(cliUnknownRun.status, 1, 'CLI run-agent --client unknown-client must fail closed');
     const cliUnknownPayload = JSON.parse(cliUnknownRun.stdout.trim());
     assert.strictEqual(cliUnknownPayload.ok, false);

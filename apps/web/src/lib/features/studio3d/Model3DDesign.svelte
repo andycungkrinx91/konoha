@@ -13,6 +13,14 @@
   import type { ClientRenderMode } from './renderCapabilities.ts';
   import { createInitialPipelineState, reducePipelineEvent } from './pipelineState.ts';
   import { extractPartNamesFromSpec } from './refineSuggestions.ts';
+  import {
+    STUDIO_3D_MODEL_STORAGE_KEY,
+    resolveSubmittedModel,
+    syncCatalogSelection,
+    validateCustomModelSelection,
+    type NineRouterHealthStatus,
+    type StudioModelEntry
+  } from './modelSelectionGuard.ts';
 
   interface CatalogOption {
     id: string;
@@ -40,7 +48,8 @@
   let loadingTelemetry = $state(false);
 
   // Models Catalog
-  let modelsCatalog = $state<Record<string, any>[]>([]);
+  let modelsCatalog = $state<StudioModelEntry[]>([]);
+  let nineRouterStatus = $state<NineRouterHealthStatus | null>(null);
   let selectedModel = $state('');
 
   // Generation Form State
@@ -196,13 +205,14 @@
     catalogError = '';
     try {
       const data = await apiRequest('/api/v1/3d/setup/models');
-      modelsCatalog = data.models || [];
-      const saved = typeof window !== 'undefined' ? localStorage.getItem('konoha_3d_selected_model') : null;
-      if (saved !== null && (saved === '' || saved === '__custom__' || modelsCatalog.some((m) => m.id === saved))) {
-        selectedModel = saved;
-      } else if (!selectedModel) {
-        selectedModel = '';
-      }
+      const synced = syncCatalogSelection(data, {
+        currentSelected: selectedModel,
+        storage: typeof window !== 'undefined' ? localStorage : null,
+        storageKey: STUDIO_3D_MODEL_STORAGE_KEY
+      });
+      nineRouterStatus = synced.nineRouterStatus;
+      modelsCatalog = synced.models;
+      selectedModel = synced.selectedModel;
       const catalogs = data.catalogs;
       if (!catalogs || typeof catalogs !== 'object') {
         throw new Error('3D setup endpoint returned incomplete catalog metadata.');
@@ -213,6 +223,12 @@
       qualityLevels = Array.isArray(catalogs.quality_levels) ? catalogs.quality_levels : [];
       syncCatalogDefaults();
     } catch (err) {
+      if (
+        selectedModel &&
+        !validateCustomModelSelection(selectedModel, nineRouterStatus, modelsCatalog).ok
+      ) {
+        selectedModel = '';
+      }
       catalogError = err instanceof Error ? err.message : String(err);
       console.error('[3D catalog] Failed to load models/catalog:', err);
       toast.error('Failed to load 3D catalog: ' + catalogError);
@@ -371,7 +387,7 @@
           profile,
           quality_preset: qualityPreset,
           requested_compute_mode: requestedComputeMode,
-          model: selectedModel && selectedModel.trim() !== '' ? selectedModel.trim() : null,
+          model: resolveSubmittedModel(selectedModel, nineRouterStatus, modelsCatalog),
           target_polycount: Number(targetPolycount),
           texture_resolution: Number(textureResolution),
           output_size: outputSize,
@@ -539,6 +555,7 @@
   <!-- 2. Generative Parameters (full width) -->
   <GenerateParamsCard
     {modelsCatalog}
+    {nineRouterStatus}
     bind:selectedModel
     bind:prompt
     bind:sourceMode

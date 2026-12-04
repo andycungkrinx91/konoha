@@ -383,6 +383,7 @@ export function windowsKillInvocation(pid: number | undefined, force = false): H
 }
 
 function _killProcessTree(child: SpawnedChild, force: boolean): void {
+  if (!child.pid || !Number.isInteger(child.pid) || child.pid <= 1) return;
   if (process.platform !== 'win32') {
     child.kill(force ? 'SIGKILL' : 'SIGTERM');
     return;
@@ -609,6 +610,7 @@ function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, child
     };
 
     options.signal?.addEventListener('abort', onAbort, { once: true });
+    if (options.signal?.aborted) onAbort();
     timeoutTimer = setTimeout(() => { timedOut = true; terminateChildGracefully(child, graceMs); }, timeoutMs);
     if (typeof timeoutTimer.unref === 'function') timeoutTimer.unref();
 

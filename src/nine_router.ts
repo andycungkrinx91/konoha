@@ -22,6 +22,8 @@ export interface NineRouterModelEntry {
   source: string;
   capabilities: unknown;
   context_length: unknown;
+  imageOutput?: boolean;
+  kind?: string;
 }
 
 export interface BridgeSourceEntry {
@@ -147,7 +149,9 @@ export async function discover9RouterModels(options: { port?: number; host?: str
       owned_by: typeof item.owned_by === 'string' ? item.owned_by : '9router',
       source: '9router',
       capabilities: item.capabilities || null,
-      context_length: item.context_length || null
+      context_length: item.context_length || null,
+      ...(item.imageOutput === true ? { imageOutput: true } : {}),
+      ...(typeof item.kind === 'string' ? { kind: item.kind } : {})
     });
   }
 
