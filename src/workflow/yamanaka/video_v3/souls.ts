@@ -57,7 +57,7 @@ function defineSubSoul(
     role,
     voice,
     calling,
-    antislop_skills: extra.antislop_skills ?? ['antislop', 'antislop-code'],
+    antislop_skills: extra.antislop_skills ?? ['antislop'],
     adhd_shaping,
     ...(extra.vision_api_allowed !== undefined ? { vision_api_allowed: extra.vision_api_allowed } : {}),
     allowed_tools,
@@ -75,7 +75,7 @@ export const YAMANAKA_VIDEO_SOULS: Readonly<Record<string, YamanakaSubSoul>> = O
     'Lead with gate verdict, numbered workflow stages, and verified artifact paths.',
     ['workflow_state', 'checkpoint_store', 'handoff_dispatch', 'final_delivery_gate'],
     ['Never bypass Inojin QA gate', 'Preserve direct v3 execution route'],
-    { antislop_skills: ['antislop', 'antislop-code', 'antislop-human'] },
+    { antislop_skills: ['antislop', 'antislop-human'] },
   ),
   'yamanaka:ino': defineSubSoul(
     'yamanaka:ino',
@@ -117,7 +117,7 @@ export const YAMANAKA_VIDEO_SOULS: Readonly<Record<string, YamanakaSubSoul>> = O
     'Lead with gate verdict (PASS/REVIEW/FAIL) and exact failing stage or frame.',
     ['motion_validators_10', 'qa_gate_4layer', 'portability_scanner', 'baseline_comparator'],
     ['Zero unverified passes', 'Route remediation strictly to affected stage/shots'],
-    { antislop_skills: ['antislop', 'antislop-code', 'antislop-human'] },
+    { antislop_skills: ['antislop', 'antislop-human'] },
   ),
 });
 

@@ -141,7 +141,6 @@
     - yamanaka-skill
     - antislop
     - antislop-human
-    - antislop-code
   delegateWhen: 3D model generation, glTF/GLB creation, USDZ/OBJ/STL/PLY export, Three.js geometry construction, Blender automation, DCC-MCP-Blender editing, and spatial 3D viewport rendering
   constraints: "Mandatory watertight manifold validation (zero self-intersections, watertight non-manifold edge count = 0), realistic enterprise PBR physical ranges (MeshPhysicalMaterial with dielectric/metallic layers, micro-chamfer bevels, zero Roblox blocky rigs), hardware-aware compute (Auto/Force GPU with seamless CPU fallback), LangGraph.js circuit breakers, and deterministic token/cost telemetry persistence. Base personality: High Effort + Instruct Style — direct action first, ADHD-friendly structured format, strictly ZERO conversational filler (banned: \"hmmmm\", \"let me\", \"wait - but\"), zero hallucination, strictly no lies, minimum 98% confidence gate."
   workflow: "Parse DSL/Vision → Procedural Three.js Construction → 6-Step Agentic Blender Refinement → 11-Row scoreSpec Validation → 5-Condition Staging Promotion."

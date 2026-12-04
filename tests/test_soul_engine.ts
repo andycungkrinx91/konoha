@@ -107,6 +107,10 @@ assert.ok(tokubetsuSoul.archetype.antislop_skills.includes('antislop-copywriting
 const sanninSoul = personaMemory.getSoul({ agentName: 'sannin', projectPath: ROOT });
 assert.strictEqual(sanninSoul.archetype.antislop_skills.length, 1, 'sannin must have only antislop core');
 assert.strictEqual(sanninSoul.archetype.antislop_skills.includes('antislop-code'), false, 'sannin must exclude antislop-code');
+const yamanakaSoul = personaMemory.getSoul({ agentName: 'yamanaka', projectPath: ROOT });
+assert.strictEqual(yamanakaSoul.archetype.antislop_skills.includes('antislop-code'), false, 'yamanaka must exclude antislop-code');
+const akatsukiSoul = personaMemory.getSoul({ agentName: 'akatsuki', projectPath: ROOT });
+assert.strictEqual(akatsukiSoul.archetype.antislop_skills.includes('antislop-code'), true, 'akatsuki must retain antislop-code');
 console.log('  ✓ personaMemory.getSoul() archetype filtering and normalization work correctly.');
 
 // personaMemory.getSoul() with raw mode

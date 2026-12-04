@@ -162,7 +162,7 @@ async function readChatResponse(
   const acc: SseAccumulator = { content: '', reasoning: '', usage: null, rawChunks: [] };
   const decoder = new TextDecoder();
   let buffer = '';
-  let lastReport = Date.now();
+  let lastReport = 0;
   const flush = (chunk: string): void => {
     buffer += chunk;
     const parts = buffer.split('\n');
@@ -185,15 +185,17 @@ async function readChatResponse(
     flush(await res.text());
   }
   if (buffer.trim()) applySseChunk(buffer, acc);
+  if (chatArgs.onProgress && (acc.rawChunks.length > 0 || acc.content.length > 0 || acc.reasoning.length > 0)) {
+    chatArgs.onProgress({ model: requestedModel, contentLength: acc.content.length, reasoningLength: acc.reasoning.length, usage: acc.usage });
+  }
 
   return { text: acc.content, reasoning: acc.reasoning, usage: acc.usage, raw: { chunks: acc.rawChunks.length } };
 }
 
 function shouldTargetUseStream(target: ChatTargetLike, chatArgs: SendChatMessageArgs): boolean {
+  void target;
   if (chatArgs.stream !== undefined) return Boolean(chatArgs.stream);
-  if (typeof chatArgs.onProgress === 'function') return true;
-  if (target?.kind === '9router' || target?.group === '9router' || target?.source === '9router') return true;
-  return false;
+  return true;
 }
 
 async function sendChatMessage(

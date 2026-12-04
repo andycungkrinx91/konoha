@@ -32,6 +32,7 @@ import {
   readJobFromDisk,
   resolveSafeJobDir,
   resolveStudioAnimeRoot,
+  runAnimeV4Workflow,
   serializeJobSummary,
   synthesizeDistinctPanelScenes,
   validateSpecCompileOptions,
@@ -331,32 +332,13 @@ function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, job
   setImmediate(async () => {
     try {
       job.status = 'rendering';
-      const result = await state.renderRunner(spec, jobDir, {
-        computeMode: job.computeMode,
-        width: job.width,
-        height: job.height,
-        onProgress: (prog: { percent: number; phase?: string; frameIndex?: number; totalFrames?: number }) => {
-          job.progress = prog.percent;
-          emitJobEvent(state, job, jobDir, {
-            event: 'render_progress',
-            job_id: job.job_id,
-            status: 'rendering',
-            phase: prog.phase,
-            frameIndex: prog.frameIndex,
-            totalFrames: prog.totalFrames,
-            percent: prog.percent,
-            computeMode: job.computeMode,
-            effectiveMode: job.effectiveMode,
-            backend: job.backend,
-            encoder: job.encoder,
-            timestamp: new Date().toISOString()
-          });
-        }
+      const { result, deliveryStatus, stages } = await runAnimeV4Workflow({
+        job,
+        jobDir,
+        spec,
+        renderRunner: state.renderRunner,
+        onEmitEvent: (eventData, closeAfter = false) => emitJobEvent(state, job, jobDir, eventData, closeAfter)
       });
-
-      if (!result?.videoPath || !fs.existsSync(result.videoPath)) {
-        throw new Error('Anime renderer completed without writing an output MP4 file');
-      }
       job.status = 'completed';
       job.progress = 100;
       job.effectiveMode = result.compute?.effectiveMode || job.effectiveMode;
@@ -373,6 +355,8 @@ function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, job
         frame_count: result.frameCount,
         contact_frames: result.contactFrames,
         compute: result.compute,
+        delivery_status: deliveryStatus,
+        workflow_stages: stages,
         timestamp: job.completed_at
       }, true);
     } catch (err) {

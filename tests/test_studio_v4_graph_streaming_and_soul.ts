@@ -1,0 +1,471 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Verifies:
+ *  1. Removal of `antislop-code` exclusively from Yamanaka souls, templates, seeds,
+ *     and pre-seeded SQLite `soul_archetypes` + `agents` rows while preserving
+ *     `antislop-code` for other implementation/review archetypes.
+ *  2. Default `stream: true` and `onProgress` forwarding across `shouldTargetUseStream`,
+ *     `synthesize2DScenesWithLlm`, `generateObjectBrief`, `critiqueRender` (multimodal +
+ *     text-only fallback), and `vision_spec` (`generateSceneSpecFromImage`,
+ *     `generateSceneSpecFromPrompt`, `critiqueAndRepairSpec`).
+ *  3. Production LangGraph `buildYamanakaVideoV4Graph` wiring inside `yamanaka_studio_controller`
+ *     emitting `graph_stage`, `render_progress`, `job_completed`, checkpoints, and verbatim
+ *     `job_failed` errors.
+ */
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+
+const QA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-v4-graph-streaming-'));
+const TEST_HOME = path.join(QA_ROOT, 'home');
+fs.mkdirSync(path.join(TEST_HOME, '.konoha'), { recursive: true });
+process.env.HOME = TEST_HOME;
+process.env.USERPROFILE = TEST_HOME;
+process.env.KONOHA_HOME = path.join(TEST_HOME, '.konoha');
+process.env.KONOHA_DB_PATH = path.join(QA_ROOT, 'test.db');
+process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
+process.env.KONOHA_BLENDER_DISABLED = '1';
+
+require('./helpers/isolate_db.ts');
+
+const ROOT = path.resolve(__dirname, '..');
+const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const { YAMANAKA_V4_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'souls'));
+const { YAMANAKA_VIDEO_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v3', 'souls'));
+const { SOUL_ARCHETYPE_SEED, seedSoulArchetypes } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'soul_seeds'));
+const { seedAgents } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'migrate_helpers'));
+const personaMemory = require(path.join(ROOT, 'packages', 'domain', 'dist', 'persona_memory_soul'));
+const { sendChatMessage } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router'));
+const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'llm_2d_art_synthesizer'));
+const { generateObjectBrief, critiqueRender } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'spec_brief'));
+const {
+  generateSceneSpecFromImage,
+  generateSceneSpecFromPrompt,
+  critiqueAndRepairSpec
+} = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'vision_spec'));
+const { createYamanakaStudioController } = require(path.join(ROOT, 'dist', 'src', 'web', 'controllers', 'yamanaka_studio_controller'));
+
+const FETCH_BLOCKED_PORTS = new Set([
+  2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080
+]);
+
+async function listenOnFetchablePort(server: ReturnType<typeof http.createServer>): Promise<number> {
+  for (let i = 0; i < 10; i++) {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const addr = server.address();
+    if (addr && typeof addr === 'object' && !FETCH_BLOCKED_PORTS.has(addr.port)) {
+      return addr.port;
+    }
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+  throw new Error('Could not bind loopback HTTP port outside fetch blocklist');
+}
+
+function writeSseChunks(res: ReturnType<typeof http.createServer> extends never ? never : any, text: string): void {
+  res.writeHead(200, {
+    'Content-Type': 'text/event-stream',
+    'Cache-Control': 'no-cache',
+    Connection: 'keep-alive'
+  });
+  const mid = Math.max(1, Math.floor(text.length / 2));
+  const parts = [text.slice(0, mid), text.slice(mid)].filter(Boolean);
+  for (const part of parts) {
+    res.write(`data: ${JSON.stringify({ choices: [{ delta: { content: part } }] })}\n\n`);
+  }
+  res.write('data: {"usage":{"prompt_tokens":15,"completion_tokens":20,"total_tokens":35}}\n\n');
+  res.write('data: [DONE]\n\n');
+  res.end();
+}
+
+function writePngFixture(filePath: string): void {
+  const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+  fs.writeFileSync(filePath, Buffer.from(b64, 'base64'));
+}
+
+async function testYamanakaSoulAndDbMigration(): Promise<void> {
+  for (const [id, soul] of Object.entries(YAMANAKA_V4_SOULS as Record<string, { antislop_skills: string[] }>)) {
+    assert.strictEqual(soul.antislop_skills.includes('antislop-code'), false, `V4 soul ${id} must exclude antislop-code`);
+  }
+  assert.ok((YAMANAKA_V4_SOULS as any).yamanaka.antislop_skills.includes('antislop-human'), 'V4 yamanaka keeps antislop-human');
+
+  for (const [id, soul] of Object.entries(YAMANAKA_VIDEO_SOULS as Record<string, { antislop_skills: string[] }>)) {
+    assert.strictEqual(soul.antislop_skills.includes('antislop-code'), false, `V3 soul ${id} must exclude antislop-code`);
+  }
+  assert.ok((YAMANAKA_VIDEO_SOULS as any).yamanaka.antislop_skills.includes('antislop-human'), 'V3 yamanaka keeps antislop-human');
+
+  const yamanakaSeed = SOUL_ARCHETYPE_SEED.find((r: { agent_name: string }) => r.agent_name === 'yamanaka');
+  assert.ok(yamanakaSeed && !yamanakaSeed.antislop_skills.includes('antislop-code'), 'Seed must exclude antislop-code from yamanaka');
+  for (const keepArch of ['genin', 'chunin', 'jonin', 'anbu', 'kage', 'akatsuki', 'tokubetsu-jonin']) {
+    const row = SOUL_ARCHETYPE_SEED.find((r: { agent_name: string }) => r.agent_name === keepArch);
+    assert.ok(row && row.antislop_skills.includes('antislop-code'), `Seed must preserve antislop-code for ${keepArch}`);
+  }
+
+  // Seed schema, agents, and soul archetypes, then inject legacy yamanaka antislop-code rows
+  const conn = getConnection(null, false);
+  setupSchema(conn);
+  seedAgents(conn, () => {});
+  seedSoulArchetypes(conn);
+  conn.prepare("UPDATE soul_archetypes SET antislop_skills = ? WHERE agent_name = 'yamanaka'")
+    .run(JSON.stringify(['antislop', 'antislop-code', 'antislop-human']));
+  conn.prepare("UPDATE agents SET skills = ? WHERE name = 'yamanaka'")
+    .run(JSON.stringify(['yamanaka-skill', 'antislop', 'antislop-human', 'antislop-code']));
+
+  const yamanakaSoul = personaMemory.getSoul({ agentName: 'yamanaka', projectPath: ROOT });
+  assert.strictEqual(yamanakaSoul.source, 'sqlite');
+  assert.deepStrictEqual(yamanakaSoul.archetype.antislop_skills, ['antislop', 'antislop-human']);
+
+  const migratedRow = conn.prepare("SELECT antislop_skills FROM soul_archetypes WHERE agent_name = 'yamanaka'").get();
+  assert.deepStrictEqual(JSON.parse(migratedRow.antislop_skills), ['antislop', 'antislop-human']);
+  const migratedAgentRow = conn.prepare("SELECT skills FROM agents WHERE name = 'yamanaka'").get();
+  assert.strictEqual(JSON.parse(migratedAgentRow.skills).includes('antislop-code'), false);
+
+  for (const keepArch of ['jonin', 'anbu', 'akatsuki']) {
+    const otherRow = conn.prepare('SELECT antislop_skills FROM soul_archetypes WHERE agent_name = ?').get(keepArch);
+    assert.ok(JSON.parse(otherRow.antislop_skills).includes('antislop-code'), `${keepArch} DB row must retain antislop-code`);
+  }
+  console.log('  ✓ Yamanaka-only antislop-code removal and SQLite migration verified.');
+}
+
+async function testYamanakaStreamingDefaultsAndCallers(): Promise<void> {
+  const calls: Array<{ body: Record<string, any>; hasImage: boolean }> = [];
+  let rejectMultimodal = false;
+
+  const mock3dSpec = {
+    name: 'TestLantern',
+    archetype: 'object',
+    nodes: [
+      {
+        name: 'lantern_core',
+        geometry: { type: 'cylinder', params: { radiusTop: 0.25, radiusBottom: 0.25, height: 0.6, radialSegments: 24 } },
+        material: { type: 'physical', color: '#d97706', roughness: 0.4 },
+        transform: { position: [0, 0.3, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }
+      }
+    ]
+  };
+  const mockBrief = {
+    components: [{ name: 'lantern_core', description: 'Body', relative_bbox: { w: 0.5, h: 0.6, d: 0.5 }, material: 'amber_glass', color: '#d97706' }],
+    real_world_dimensions_m: { width_m: 0.5, height_m: 0.6, depth_m: 0.5 },
+    proportions: { height_to_width_ratio: 1.2, notes: 'Compact stone and glass lantern' },
+    materials: ['amber_glass'],
+    label_text: []
+  };
+  const mockCritique = { score: 91, issues: [], summary: 'Balanced proportions and grounding' };
+  const mock2dArt = {
+    scenes: [
+      { shotId: 'shot_1', name: 'Open', caption: 'Courtyard open', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#101828"/></svg>' },
+      { shotId: 'shot_2', name: 'Duel', caption: 'Blade clash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><circle cx="320" cy="180" r="80" fill="#ef4444"/></svg>' }
+    ]
+  };
+
+  const server = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', (chunk) => { raw += chunk; });
+    req.on('end', () => {
+      const parsed = JSON.parse(raw || '{}');
+      const messages = Array.isArray(parsed.messages) ? parsed.messages : [];
+      const hasImage = messages.some((m: any) => Array.isArray(m.content) && m.content.some((p: any) => p?.type === 'image_url'));
+      calls.push({ body: parsed, hasImage });
+
+      if (parsed.stream === false) {
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ choices: [{ message: { content: 'non-stream-ok' } }] }));
+        return;
+      }
+
+      if (rejectMultimodal && hasImage) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: { message: 'Model is text-only; image_url is not supported' } }));
+        return;
+      }
+
+      const serialized = JSON.stringify(messages);
+      if (serialized.includes('2D art synthesizer') || serialized.includes('Shot 1') || serialized.includes('SVG')) {
+        writeSseChunks(res, JSON.stringify(mock2dArt));
+      } else if (serialized.includes('Decompose the subject')) {
+        writeSseChunks(res, JSON.stringify(mockBrief));
+      } else if (serialized.includes('Compare the multi-view render grid') || serialized.includes('text-only structural critique')) {
+        writeSseChunks(res, JSON.stringify(mockCritique));
+      } else if (serialized.includes('Konoha 3D DSL') || serialized.includes('Examine this reference image') || serialized.includes('TestLantern')) {
+        writeSseChunks(res, JSON.stringify(mock3dSpec));
+      } else {
+        writeSseChunks(res, 'Streamed default response');
+      }
+    });
+  });
+
+  const port = await listenOnFetchablePort(server);
+  const baseUrl = `http://127.0.0.1:${port}/v1`;
+  const target = { kind: 'openai', group: 'openai', source: 'openai', baseUrl, target_url: baseUrl, apiKey: 'test-key', model: 'gpt-4o' };
+  const targetResolver = () => [target];
+
+  const pngPath = path.join(QA_ROOT, 'ref_grid.png');
+  writePngFixture(pngPath);
+
+  try {
+    // Default streaming on non-9router target and explicit opt-out
+    const directProgress: unknown[] = [];
+    const autoStreamRes = await sendChatMessage(target, { userText: 'Ping default stream', onProgress: (p: unknown) => directProgress.push(p) });
+    assert.strictEqual(autoStreamRes.text, 'Streamed default response');
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'Non-9router target must default stream: true');
+    assert.ok(directProgress.length >= 1, 'Direct call must emit streamed progress events');
+
+    await sendChatMessage(target, { userText: 'Ping auto stream without handler' });
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'Non-9router target without explicit stream option must still set stream: true');
+
+    const optOutRes = await sendChatMessage(target, { userText: 'Ping opt-out', stream: false });
+    assert.strictEqual(optOutRes.text, 'non-stream-ok');
+    assert.strictEqual(calls.at(-1)?.body.stream, false, 'Explicit stream: false must disable streaming');
+
+    // Streamed 2D scene synthesis
+    const artProgress: unknown[] = [];
+    const artRes = await synthesize2DScenesWithLlm({
+      prompt: 'Ninja courtyard clash',
+      shots: [{ id: 'shot_1', name: 'Open' }, { id: 'shot_2', name: 'Duel' }],
+      targetResolver,
+      onProgress: (p: unknown) => artProgress.push(p)
+    });
+    assert.strictEqual(artRes.ok, true, '2D art synthesizer must parse streamed scenes');
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'synthesize2DScenesWithLlm must send stream: true');
+    assert.ok(artProgress.length >= 1, 'synthesize2DScenesWithLlm must forward streamed onProgress chunks');
+
+    // Streamed 3D brief and render critique (multimodal + text-only fallback)
+    const briefProgress: unknown[] = [];
+    const briefRes = await generateObjectBrief('Stone garden lantern', {
+      targetResolver,
+      onProgress: (p: unknown) => briefProgress.push(p)
+    });
+    assert.ok(briefRes.brief && briefRes.brief.components.length >= 1, 'generateObjectBrief must parse streamed brief');
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'generateObjectBrief must send stream: true');
+    assert.ok(briefProgress.length >= 1, 'generateObjectBrief must forward onProgress chunks');
+
+    const critiqueMmProgress: unknown[] = [];
+    const critiqueMmRes = await critiqueRender({
+      gridPath: pngPath,
+      prompt: 'Stone garden lantern',
+      targetResolver,
+      onProgress: (p: unknown) => critiqueMmProgress.push(p)
+    });
+    assert.strictEqual(critiqueMmRes.critique?.score, 91);
+    assert.strictEqual(calls.at(-1)?.hasImage, true);
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'critiqueRender multimodal must send stream: true');
+    assert.ok(critiqueMmProgress.length >= 1);
+
+    rejectMultimodal = true;
+    const critiqueTextProgress: unknown[] = [];
+    const critiqueTextRes = await critiqueRender({
+      gridPath: pngPath,
+      prompt: 'Stone garden lantern',
+      targetResolver,
+      onProgress: (p: unknown) => critiqueTextProgress.push(p)
+    });
+    rejectMultimodal = false;
+    assert.strictEqual(critiqueTextRes.critique?.score, 91);
+    assert.strictEqual(calls.at(-1)?.hasImage, false);
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'critiqueRender text-only fallback must send stream: true');
+    assert.ok(critiqueTextProgress.length >= 1);
+
+    // Streamed vision_spec image/prompt synthesis and DSL critique
+    const visProgress: unknown[] = [];
+    await generateSceneSpecFromImage({ image_path: pngPath, prompt: 'Stone lantern', targetResolver, onProgress: (p: unknown) => visProgress.push(p) });
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'generateSceneSpecFromImage must send stream: true');
+    assert.ok(visProgress.length >= 1);
+
+    const promptProgress: unknown[] = [];
+    await generateSceneSpecFromPrompt('Stone lantern', { targetResolver, onProgress: (p: unknown) => promptProgress.push(p) });
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'generateSceneSpecFromPrompt must send stream: true');
+    assert.ok(promptProgress.length >= 1);
+
+    rejectMultimodal = true;
+    const dslCritProgress: unknown[] = [];
+    const dslCritRes = await critiqueAndRepairSpec({
+      dslScript: JSON.stringify(mock3dSpec),
+      preview_png_path: pngPath,
+      targetResolver,
+      onProgress: (p: unknown) => dslCritProgress.push(p)
+    });
+    rejectMultimodal = false;
+    assert.strictEqual(dslCritRes.applied, true);
+    assert.strictEqual(calls.at(-1)?.body.stream, true, 'critiqueAndRepairSpec must send stream: true');
+    assert.ok(dslCritProgress.length >= 1);
+
+    console.log('  ✓ Streaming default and all Yamanaka stream:true/onProgress callers verified.');
+  } finally {
+    server.closeAllConnections?.();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+}
+
+function requestJson(base: { host: string; port: number }, pathname: string, method = 'GET', body: unknown = null) {
+  return new Promise<{ status: number; json: any }>((resolve, reject) => {
+    const payload = body === null ? null : JSON.stringify(body);
+    const req = http.request(
+      {
+        host: base.host,
+        port: base.port,
+        path: pathname,
+        method,
+        headers: payload ? { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(payload) } : {}
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          resolve({ status: res.statusCode || 0, json: JSON.parse(text || '{}') });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+function readSseEvents(base: { host: string; port: number }, pathname: string): Promise<Array<Record<string, any>>> {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: base.host, port: base.port, path: pathname, method: 'GET' }, (res) => {
+      const events: Array<Record<string, any>> = [];
+      let buf = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        buf += chunk;
+        const lines = buf.split(/\r?\n/);
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          const ev = JSON.parse(line.slice(6));
+          events.push(ev);
+          if (ev.event === 'job_completed' || ev.event === 'job_failed') {
+            res.destroy();
+            resolve(events);
+            return;
+          }
+        }
+      });
+      res.on('end', () => resolve(events));
+      res.on('error', reject);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function testStudioControllerV4GraphWiring(): Promise<void> {
+  const okCtrl = createYamanakaStudioController({
+    renderRunner: async (spec: any, outDir: string, opts: any) => {
+      opts.onProgress({ phase: 'compositing', frameIndex: 1, totalFrames: spec.totalFrames, percent: 60 });
+      const videoPath = path.join(outDir, 'episode.mp4');
+      fs.writeFileSync(videoPath, Buffer.from('\x00\x00\x00\x18ftypisom\x00\x00\x00\x00isom', 'binary'));
+      return {
+        videoPath,
+        frameCount: spec.totalFrames,
+        contactFrames: [0, 1],
+        compute: { effectiveMode: 'cpu', backend: 'CPU', encoder: 'libx264', autoFallbackApplied: false }
+      };
+    }
+  });
+  const failCtrl = createYamanakaStudioController({
+    renderRunner: async () => {
+      throw new Error('Simulated V4 graph render crash');
+    }
+  });
+
+  const wrap = (ctrl: any) => http.createServer((req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    ctrl.handleYamanakaStudioRoutes(req, res, {}, url, url.pathname, (req.method || 'GET').toUpperCase()).then((ok: boolean) => {
+      if (!ok && !res.writableEnded) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Not found' }));
+      }
+    }).catch((err: Error) => {
+      if (!res.writableEnded) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
+  });
+
+  const okSrv = wrap(okCtrl);
+  const failSrv = wrap(failCtrl);
+  const okPort = await listenOnFetchablePort(okSrv);
+  const failPort = await listenOnFetchablePort(failSrv);
+  const okBase = { host: '127.0.0.1', port: okPort };
+  const failBase = { host: '127.0.0.1', port: failPort };
+
+  try {
+    const genOk = await requestJson(okBase, '/api/v1/yamanaka/anime/generate', 'POST', {
+      prompt: 'Sakura lantern festival duel for 6 seconds',
+      computeMode: 'cpu',
+      width: 320,
+      height: 180
+    });
+    assert.strictEqual(genOk.status, 202);
+    const sseOk = await readSseEvents(okBase, genOk.json.stream_url);
+    const stageEvents = sseOk.filter((e) => e.event === 'graph_stage').map((e) => e.stage);
+    for (const expectedStage of [
+      'yamanaka_intake',
+      'chunin_reference_search',
+      'inoichi_story_plan',
+      'yamanaka_coordinate',
+      'sai_audio_master',
+      'sai_visual_render',
+      'inojin_qa_review'
+    ]) {
+      assert.ok(stageEvents.includes(expectedStage), `Missing V4 LangGraph SSE stage ${expectedStage}`);
+    }
+    const doneEv = sseOk.find((e) => e.event === 'job_completed');
+    assert.ok(doneEv, 'Studio anime workflow must emit job_completed');
+    assert.strictEqual(doneEv.delivery_status, 'delivered_pending_human_signoff');
+    assert.ok(Array.isArray(doneEv.workflow_stages) && doneEv.workflow_stages.includes('inojin_qa_review'));
+
+    const checkpointPath = path.join(
+      process.env.KONOHA_3D_OUTPUT_DIR!,
+      'anime-studio',
+      genOk.json.job_id,
+      'graph_checkpoints',
+      `${genOk.json.job_id}.json`
+    );
+    assert.ok(fs.existsSync(checkpointPath), 'LangGraph v4 checkpoint file must be persisted in jobDir');
+
+    const genFail = await requestJson(failBase, '/api/v1/yamanaka/anime/generate', 'POST', {
+      prompt: 'Failing V4 graph test',
+      computeMode: 'cpu'
+    });
+    assert.strictEqual(genFail.status, 202);
+    const sseFail = await readSseEvents(failBase, genFail.json.stream_url);
+    const failEv = sseFail.find((e) => e.event === 'job_failed');
+    assert.ok(failEv && /Simulated V4 graph render crash/.test(failEv.error), 'Failing V4 graph render must emit verbatim job_failed error');
+
+    console.log('  ✓ Production Studio V4 LangGraph workflow, SSE stages, checkpoints, and error propagation verified.');
+  } finally {
+    okSrv.closeAllConnections?.();
+    failSrv.closeAllConnections?.();
+    await new Promise<void>((resolve) => okSrv.close(() => resolve()));
+    await new Promise<void>((resolve) => failSrv.close(() => resolve()));
+  }
+}
+
+async function main(): Promise<void> {
+  console.log('Running test_studio_v4_graph_streaming_and_soul...');
+  try {
+    await testYamanakaSoulAndDbMigration();
+    await testYamanakaStreamingDefaultsAndCallers();
+    await testStudioControllerV4GraphWiring();
+    console.log('\n✔ test_studio_v4_graph_streaming_and_soul PASSED\n');
+  } finally {
+    try {
+      closeConnection();
+    } catch (_) { /* best-effort DB cleanup */ }
+    fs.rmSync(QA_ROOT, { recursive: true, force: true });
+  }
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

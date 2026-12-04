@@ -18,31 +18,18 @@ import * as circuitBreaker from '@konoha/kernel';
 import * as tokenSampler from '../../token_sampler';
 
 const {
-  resolveChatTargets,
-  sendChatMessage,
-  isImageGenerationModel,
-  createTargetFailoverState,
-  shouldSkipTarget,
-  recordTargetFailure,
-  isMultimodalRejectionError
+  resolveChatTargets, sendChatMessage, isImageGenerationModel,
+  createTargetFailoverState, shouldSkipTarget, recordTargetFailure, isMultimodalRejectionError
 } = modelRouter;
 const {
-  createDefaultSceneSpec,
-  resolveEffectiveArchetype,
-  customizeSpecFromPrompt,
-  parseTurnaroundIntent,
-  extractLabelText,
-  stripLabelText
+  createDefaultSceneSpec, resolveEffectiveArchetype, customizeSpecFromPrompt,
+  parseTurnaroundIntent, extractLabelText, stripLabelText
 } = specSchema;
 const { synthesizeSceneFromPrompt } = promptSynthesizer;
 const { parseTailCount } = creatureSynthesizer;
 const {
-  PROMPT_CACHE_KEY,
-  generateObjectBrief,
-  buildObjectBriefFromAnalysis,
-  critiqueRender,
-  normalizeObjectBrief,
-  alignSpecToBriefRatio
+  PROMPT_CACHE_KEY, generateObjectBrief, buildObjectBriefFromAnalysis,
+  critiqueRender, normalizeObjectBrief, alignSpecToBriefRatio
 } = specBrief;
 const { parseKonohaDSL, specToDSL } = dslParser;
 const {
@@ -260,6 +247,8 @@ async function enrichSynthesizedSpec(
   return spec;
 }
 
+type ChatProgressHandler = NonNullable<Parameters<typeof sendChatMessage>[1]>['onProgress'];
+
 async function tryImageVisionTarget(
   target: modelRouter.ChatTarget,
   ctx: {
@@ -275,6 +264,8 @@ async function tryImageVisionTarget(
     circuit: circuitBreaker.CircuitBreaker;
     failover: ReturnType<typeof createTargetFailoverState>;
     chatSender?: typeof sendChatMessage;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
   }
 ): Promise<SynthesisResult | null> {
   const sendChat = ctx.chatSender || sendChatMessage;
@@ -287,7 +278,9 @@ async function tryImageVisionTarget(
       model: target.model || ctx.requestedModel,
       max_tokens: 12288,
       timeoutMs: 90000,
-      cacheKey: PROMPT_CACHE_KEY
+      cacheKey: PROMPT_CACHE_KEY,
+      stream: ctx.stream !== false,
+      onProgress: ctx.onProgress
     });
     const parsed = parseDslOrJson(response.text);
     if (parsed) {
@@ -321,6 +314,8 @@ async function generateSceneSpecFromImage(
     target_polycount?: number;
     object_brief?: specBrief.ObjectBrief | null;
     reference_analysis?: Record<string, unknown> | null;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
     targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
     chatSender?: typeof sendChatMessage;
   } & modelRouter.RouterOptions = {}
@@ -352,7 +347,9 @@ async function generateSceneSpecFromImage(
     requestedModel,
     circuit,
     failover,
-    chatSender: options.chatSender
+    chatSender: options.chatSender,
+    stream: options.stream,
+    onProgress: options.onProgress
   };
   for (const target of targets) {
     if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
@@ -436,6 +433,8 @@ async function tryPromptSynthesisTarget(
     chatSender?: typeof sendChatMessage;
     attemptErrors: string[];
     failover: ReturnType<typeof createTargetFailoverState>;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
   }
 ): Promise<SynthesisResult | null> {
   ctx.emit('llm_synthesis_attempt', { model: target.model, attempt: targetIndex + 1, total_targets: totalTargets, provider: target.kind });
@@ -448,7 +447,11 @@ async function tryPromptSynthesisTarget(
       max_tokens: 12288,
       timeoutMs: 90000,
       cacheKey: PROMPT_CACHE_KEY,
-      onProgress: (progress) => ctx.emit('llm_synthesis_progress', { ...progress })
+      stream: ctx.stream !== false,
+      onProgress: (progress) => {
+        ctx.emit('llm_synthesis_progress', { ...progress });
+        if (ctx.onProgress) ctx.onProgress(progress);
+      }
     });
 
     const parsed = parseDslOrJson(response.text);
@@ -493,6 +496,8 @@ async function generateSceneSpecFromPrompt(
     use_llm?: boolean;
     allow_generic_fallback?: boolean;
     object_brief?: specBrief.ObjectBrief | null;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
     targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
     chatSender?: typeof sendChatMessage;
   } & modelRouter.RouterOptions = {}
@@ -555,7 +560,9 @@ async function generateSceneSpecFromPrompt(
     brief,
     chatSender: options.chatSender,
     attemptErrors,
-    failover
+    failover,
+    stream: options.stream,
+    onProgress: options.onProgress
   };
 
   let attemptIdx = 0;
@@ -581,6 +588,8 @@ async function critiqueAndRepairSpec(options: {
   image_path?: string | null;
   preview_png_path?: string | null;
   model?: string | null;
+  stream?: boolean;
+  onProgress?: ChatProgressHandler;
   targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
   chatSender?: typeof sendChatMessage;
 } & modelRouter.RouterOptions = {}): Promise<
@@ -611,7 +620,9 @@ async function critiqueAndRepairSpec(options: {
         imageBuffer: prevImage,
         mimeType: 'image/png',
         model: activeModel,
-        timeoutMs: 25000
+        timeoutMs: 25000,
+        stream: options.stream !== false,
+        onProgress: options.onProgress
       });
       const parsed = parseDslOrJson(response.text);
       if (parsed) {
@@ -631,7 +642,9 @@ async function critiqueAndRepairSpec(options: {
             system: DSL_SYSTEM_PROMPT,
             userText: textOnlyPrompt,
             model: activeModel,
-            timeoutMs: 25000
+            timeoutMs: 25000,
+            stream: options.stream !== false,
+            onProgress: options.onProgress
           });
           const parsedText = parseDslOrJson(textRes.text);
           if (parsedText) {

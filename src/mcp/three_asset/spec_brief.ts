@@ -184,13 +184,16 @@ function normalizeObjectBrief(raw: unknown): ObjectBrief | null {
 
 const ZERO_TOKENS: Readonly<TokenTelemetry> = Object.freeze({ input_tokens: 0, output_tokens: 0, total_tokens: 0, est_cost_usd: 0.0 });
 
+type ChatProgressHandler = NonNullable<Parameters<typeof sendChatMessage>[1]>['onProgress'];
+
 async function tryBriefTarget(
   target: modelRouter.ChatTarget,
   userText: string,
   model: string | null,
   circuit: circuitBreaker.CircuitBreaker,
   failover: ReturnType<typeof createTargetFailoverState>,
-  chatSender?: typeof sendChatMessage
+  chatSender?: typeof sendChatMessage,
+  streamOpts?: { stream?: boolean; onProgress?: ChatProgressHandler }
 ): Promise<{ brief: ObjectBrief; model_used: string; tokens: TokenTelemetry } | null> {
   const sendChat = chatSender || sendChatMessage;
   try {
@@ -200,7 +203,9 @@ async function tryBriefTarget(
       model: target.model || model,
       max_tokens: 4096,
       timeoutMs: 60000,
-      cacheKey: PROMPT_CACHE_KEY
+      cacheKey: PROMPT_CACHE_KEY,
+      stream: streamOpts?.stream !== false,
+      ...(streamOpts?.onProgress ? { onProgress: streamOpts.onProgress } : {})
     });
     const brief = normalizeObjectBrief(parseJsonLoose(response.text));
     if (brief && brief.components.length > 0) {
@@ -237,6 +242,8 @@ async function generateObjectBrief(
     archetype?: string;
     model?: string | null;
     referenceContext?: unknown;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
     targets?: modelRouter.ChatTarget[];
     targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
     chatSender?: typeof sendChatMessage;
@@ -270,7 +277,10 @@ Decompose the subject into its physical parts with relative proportions.`;
   const failover = createTargetFailoverState();
   for (const target of targets) {
     if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;
-    const res = await tryBriefTarget(target, userText, model, circuit, failover, options.chatSender);
+    const res = await tryBriefTarget(target, userText, model, circuit, failover, options.chatSender, {
+      stream: options.stream,
+      onProgress: options.onProgress
+    });
     if (res) return res;
   }
   circuit.recordFailure();
@@ -336,6 +346,8 @@ async function tryCritiqueTarget(
     circuit: circuitBreaker.CircuitBreaker;
     failover: ReturnType<typeof createTargetFailoverState>;
     chatSender?: typeof sendChatMessage;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
   }
 ): Promise<CritiqueResult | null> {
   const sendChat = ctx.chatSender || sendChatMessage;
@@ -351,7 +363,9 @@ async function tryCritiqueTarget(
         model: target.model || ctx.model,
         max_tokens: 1024,
         timeoutMs: 30000,
-        cacheKey: PROMPT_CACHE_KEY
+        cacheKey: PROMPT_CACHE_KEY,
+        stream: ctx.stream !== false,
+        ...(ctx.onProgress ? { onProgress: ctx.onProgress } : {})
       });
       const parsed = parseCritiqueResponse(response, ctx.userText, ctx.circuit, 'multimodal');
       if (parsed) return parsed;
@@ -372,7 +386,9 @@ async function tryCritiqueTarget(
       model: target.model || ctx.model,
       max_tokens: 1024,
       timeoutMs: 30000,
-      cacheKey: PROMPT_CACHE_KEY
+      cacheKey: PROMPT_CACHE_KEY,
+      stream: ctx.stream !== false,
+      ...(ctx.onProgress ? { onProgress: ctx.onProgress } : {})
     });
     const parsed = parseCritiqueResponse(response, ctx.textOnlyUserText, ctx.circuit, 'text_only');
     if (parsed) return parsed;
@@ -394,6 +410,8 @@ async function critiqueRender(
     sceneReport?: Record<string, unknown> | null;
     referenceAnalysis?: Record<string, unknown> | null;
     objectBrief?: ObjectBrief | Record<string, unknown> | null;
+    stream?: boolean;
+    onProgress?: ChatProgressHandler;
     targets?: modelRouter.ChatTarget[];
     targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
     chatSender?: typeof sendChatMessage;
@@ -440,7 +458,9 @@ Compare the multi-view render grid (image 1) against the reference (image 2). Re
     model,
     circuit,
     failover,
-    chatSender: options.chatSender
+    chatSender: options.chatSender,
+    stream: options.stream,
+    onProgress: options.onProgress
   };
   for (const target of targets) {
     if (isImageGenerationModel(target.model) || shouldSkipTarget(target, failover)) continue;

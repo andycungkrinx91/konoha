@@ -15,6 +15,7 @@ const threlteServer = requireHostModule<any>('mcp/three_asset/threlte_video_serv
 const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
 const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
+const videoV4Graph = requireHostModule<any>('workflow/yamanaka/video_v4/graph');
 
 const { ensurePlaywrightBrowsersPath, resolveChromeExecutable } = threlteServer;
 const { isFfmpegAvailable } = threlteRenderer;
@@ -256,10 +257,24 @@ export interface DistinctLlmArtFailure {
 }
 
 export async function synthesizeDistinctPanelScenes(
-  synthesizer: (opts: { prompt: string; preset?: string; model?: string | null; shots?: AnyRec[] }) => Promise<AnyRec>,
-  opts: { prompt: string; preset: string; model: string | null; shots: AnyRec[] }
+  synthesizer: (opts: {
+    prompt: string;
+    preset?: string;
+    model?: string | null;
+    shots?: AnyRec[];
+    stream?: boolean;
+    onProgress?: (progress: AnyRec) => void;
+  }) => Promise<AnyRec>,
+  opts: {
+    prompt: string;
+    preset: string;
+    model: string | null;
+    shots: AnyRec[];
+    stream?: boolean;
+    onProgress?: (progress: AnyRec) => void;
+  }
 ): Promise<DistinctLlmArtResult | DistinctLlmArtFailure> {
-  const res = await synthesizer(opts);
+  const res = await synthesizer({ ...opts, stream: opts.stream !== false });
   if (!res || res.ok !== true) {
     return {
       ok: false,
@@ -344,6 +359,124 @@ export function buildStoryboardPanels(spec: StorySpecV4): AnyRec[] {
       actors
     };
   });
+}
+
+const VALID_V4_SOUND = new Set(['ja', 'en', 'id']);
+const VALID_V4_SUBTITLE = new Set(['id', 'en', 'ja', 'none']);
+
+export interface AnimeRenderRunnerResult {
+  videoPath?: string;
+  frameCount?: number;
+  contactFrames?: unknown[];
+  compute?: { effectiveMode?: string; backend?: string; encoder?: string; autoFallbackApplied?: boolean };
+}
+
+/**
+ * Execute the production Yamanaka v4 LangGraph workflow for HTTP/SSE anime jobs,
+ * bridging graph stage transitions and Threlte frame progress directly to job events.
+ */
+export async function runAnimeV4Workflow(ctx: {
+  job: AnimeJobRecord;
+  jobDir: string;
+  spec: StorySpecV4;
+  renderRunner: (
+    spec: StorySpecV4,
+    outDir: string,
+    opts: {
+      computeMode: string;
+      width: number;
+      height: number;
+      onProgress: (prog: { percent: number; phase?: string; frameIndex?: number; totalFrames?: number }) => void;
+    }
+  ) => Promise<AnimeRenderRunnerResult>;
+  onEmitEvent: (eventData: AnyRec, closeAfter?: boolean) => void;
+}): Promise<{ result: AnimeRenderRunnerResult; deliveryStatus: string; stages: string[] }> {
+  const captured: { renderResult: AnimeRenderRunnerResult | null } = { renderResult: null };
+  const stages: string[] = [];
+
+  const app = videoV4Graph.buildYamanakaVideoV4Graph({
+    checkpointDir: path.join(ctx.jobDir, 'graph_checkpoints'),
+    discoverAssets: async () => ({}),
+    masterAudio: async (st: AnyRec) => ({
+      masterAudioPath: (st.masterAudioPath as string | null) || (ctx.spec.audioMixPath as string | null) || null
+    }),
+    renderVisual: async (st: AnyRec) => {
+      const activeSpec = (st.storySpec as StorySpecV4) || ctx.spec;
+      const rendered = await ctx.renderRunner(activeSpec, ctx.jobDir, {
+        computeMode: ctx.job.computeMode,
+        width: ctx.job.width,
+        height: ctx.job.height,
+        onProgress: (prog) => {
+          ctx.job.progress = prog.percent;
+          ctx.onEmitEvent({
+            event: 'render_progress',
+            job_id: ctx.job.job_id,
+            status: 'rendering',
+            phase: prog.phase,
+            frameIndex: prog.frameIndex,
+            totalFrames: prog.totalFrames,
+            percent: prog.percent,
+            computeMode: ctx.job.computeMode,
+            effectiveMode: ctx.job.effectiveMode,
+            backend: ctx.job.backend,
+            encoder: ctx.job.encoder,
+            timestamp: new Date().toISOString()
+          });
+        }
+      });
+      if (!rendered?.videoPath || !fs.existsSync(rendered.videoPath)) {
+        throw new Error('Anime renderer completed without writing an output MP4 file');
+      }
+      captured.renderResult = rendered;
+      return {
+        renderedVideoPath: rendered.videoPath,
+        contactFrames: Array.isArray(rendered.contactFrames) ? rendered.contactFrames : [],
+        computeBackend: rendered.compute?.backend || ctx.job.backend
+      };
+    },
+    onStage: async (stage: string, st: AnyRec) => {
+      stages.push(stage);
+      const isQaStage = stage === 'inojin_qa_review';
+      const outputValid = Boolean(captured.renderResult?.videoPath && fs.existsSync(captured.renderResult.videoPath));
+      ctx.onEmitEvent({
+        event: 'graph_stage',
+        job_id: ctx.job.job_id,
+        stage,
+        status: 'rendering',
+        deliveryStatus: st.deliveryStatus,
+        ...(isQaStage ? { qaPassed: outputValid } : {}),
+        timestamp: new Date().toISOString()
+      });
+      return isQaStage ? { qaPassed: outputValid } : {};
+    }
+  });
+
+  const rawSound = typeof ctx.spec.soundLanguage === 'string' ? ctx.spec.soundLanguage : 'ja';
+  const rawSub = typeof ctx.spec.translateTo === 'string' ? ctx.spec.translateTo : 'id';
+  const hasSourceImages = Array.isArray(ctx.spec.sourceImages) && ctx.spec.sourceImages.length > 0;
+  const finalState = await app.invoke(
+    {
+      threadId: ctx.job.job_id,
+      prompt: ctx.job.prompt,
+      storySpec: ctx.spec,
+      soundLanguage: VALID_V4_SOUND.has(rawSound) ? rawSound : 'ja',
+      translateTo: VALID_V4_SUBTITLE.has(rawSub) ? rawSub : 'id',
+      skipImagePrep: !hasSourceImages
+    },
+    { configurable: { thread_id: ctx.job.job_id } }
+  );
+
+  const finalRender = captured.renderResult;
+  if (finalState?.errorClass || !finalState?.qaPassed || !finalRender?.videoPath || !fs.existsSync(finalRender.videoPath)) {
+    const problems = Array.isArray(finalState?.storyValidation?.problems) ? finalState.storyValidation.problems.join('; ') : '';
+    throw new Error(problems || String(finalState?.errorClass || 'Anime renderer completed without writing an output MP4 file'));
+  }
+
+  return {
+    result: finalRender,
+    deliveryStatus: String(finalState.deliveryStatus || 'delivered_pending_human_signoff'),
+    stages
+  };
 }
 
 export function serializeJobSummary(job: AnimeJobRecord): AnyRec {

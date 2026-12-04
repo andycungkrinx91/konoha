@@ -29,7 +29,7 @@ function defineV4Soul(
     role,
     voice,
     calling,
-    antislop_skills: extra.antislop_skills ?? ['antislop', 'antislop-code'],
+    antislop_skills: extra.antislop_skills ?? ['antislop'],
     adhd_shaping,
     ...(extra.vision_api_allowed !== undefined ? { vision_api_allowed: extra.vision_api_allowed } : {}),
     allowed_tools,
@@ -47,7 +47,7 @@ export const YAMANAKA_V4_SOULS: Readonly<Record<string, YamanakaSubSoul>> = Obje
     'Lead with gate verdict, StorySpecV4 summary, and verified artifact paths.',
     ['story_spec_v4_intake', 'checkpoint_store', 'handoff_dispatch', 'final_delivery_gate'],
     ['Never bypass Inojin QA gate', 'Enforce aiImageGeneration: false'],
-    { antislop_skills: ['antislop', 'antislop-code', 'antislop-human'] },
+    { antislop_skills: ['antislop', 'antislop-human'] },
   ),
   'yamanaka:chunin': defineV4Soul(
     'yamanaka:chunin',
@@ -99,7 +99,7 @@ export const YAMANAKA_V4_SOULS: Readonly<Record<string, YamanakaSubSoul>> = Obje
     'Lead with gate status (PASS/REVIEW/FAIL) and exact failing stage or targetShot.',
     ['motion_validators_10', 'water_wake_continuity_check', 'qa_gate_4layer', 'portability_scanner'],
     ['Zero unverified passes', 'Route remediation strictly to affectedStage and targetShot'],
-    { antislop_skills: ['antislop', 'antislop-code', 'antislop-human'] },
+    { antislop_skills: ['antislop', 'antislop-human'] },
   ),
 });
 

@@ -147,6 +147,30 @@ function resolveSoulPath(projectPath: string | null = null): string | null {
   return null;
 }
 
+function _pruneAntislopCodeJson(raw: string | undefined): string | null {
+  if (!raw) return null;
+  const parsed = JSON.parse(raw);
+  if (!Array.isArray(parsed) || !parsed.includes('antislop-code')) return null;
+  return JSON.stringify(parsed.filter((skill) => skill !== 'antislop-code'));
+}
+
+function _pruneRemovedYamanakaSkills(conn: Database): void {
+  try {
+    const soulRow = conn.prepare('SELECT antislop_skills FROM soul_archetypes WHERE agent_name = ?').get('yamanaka') as { antislop_skills?: string } | undefined;
+    const prunedSoul = _pruneAntislopCodeJson(soulRow?.antislop_skills);
+    if (prunedSoul) {
+      conn.prepare("UPDATE soul_archetypes SET antislop_skills = ?, updated_at = datetime('now') WHERE agent_name = ?").run(prunedSoul, 'yamanaka');
+    }
+    const agentsTable = conn.prepare("SELECT 1 AS present FROM sqlite_master WHERE type = 'table' AND name = 'agents'").get() as { present?: number } | undefined;
+    if (!agentsTable?.present) return;
+    const agentRow = conn.prepare('SELECT skills FROM agents WHERE name = ?').get('yamanaka') as { skills?: string } | undefined;
+    const prunedAgent = _pruneAntislopCodeJson(agentRow?.skills);
+    if (prunedAgent) {
+      conn.prepare('UPDATE agents SET skills = ? WHERE name = ?').run(prunedAgent, 'yamanaka');
+    }
+  } catch (_) { /* best-effort migration on read-only or unseeded connections */ }
+}
+
 function _ensureSoulTableSeeded(conn: Database): void {
   try {
     (dbFacade.ensureSchema || dbFacade.setupSchema)(conn);
@@ -155,6 +179,8 @@ function _ensureSoulTableSeeded(conn: Database): void {
     const countRow = conn.prepare('SELECT COUNT(*) AS c FROM soul_archetypes').get() as { c?: number } | undefined;
     if (!countRow || !countRow.c) {
       (require('./migrate.js') as MigrateMod).seedSoulArchetypes(conn);
+    } else {
+      _pruneRemovedYamanakaSkills(conn);
     }
   } catch (_) { /* seeding best-effort; query below decides fallback */ }
 }
@@ -288,7 +314,7 @@ function parseSoulMarkdown(rawMarkdown = ''): ParsedSoul {
         role: 'The Spatial Sculptor (Generative 3D Specialist)',
         voice: 'Geometry closed, manifold watertight, and the render speaks for itself.',
         calling: 'Autonomous generative 3D synthesis: DSL and vision parsing, procedural Three.js/Manifold construction, live agentic Blender refinement, and production PBR delivery.',
-        antislop_skills: ['antislop', 'antislop-code', 'antislop-human'],
+        antislop_skills: ['antislop', 'antislop-human'],
         adhd_shaping: 'Lead with the asset verdict (PROMOTED/REPAIRED/REJECTED), then numbered pipeline stages, scoreSpec gate result, and exact export paths. Zero blocky R6 rigs, zero flat-color PBR clamps.'
       }
     },

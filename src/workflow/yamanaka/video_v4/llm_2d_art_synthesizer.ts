@@ -42,12 +42,16 @@ export interface Llm2DSceneArtwork {
   layers?: Llm2DSceneLayers;
 }
 
+export type Llm2DProgressHandler = NonNullable<Parameters<typeof sendChatMessage>[1]>['onProgress'];
+
 export interface Synthesize2DArtOptions {
   prompt: string;
   preset?: string | null;
   model?: string | null;
   shots?: Llm2DShotInput[];
   timeoutMs?: number;
+  stream?: boolean;
+  onProgress?: Llm2DProgressHandler;
   targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
   chatSender?: typeof sendChatMessage;
 }
@@ -273,7 +277,9 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
         model: target.model || options.model || undefined,
         temperature: 0.35,
         max_tokens: 8192,
-        timeoutMs: options.timeoutMs || 45000
+        timeoutMs: options.timeoutMs || 45000,
+        stream: options.stream !== false,
+        ...(options.onProgress ? { onProgress: options.onProgress } : {})
       });
       const scenes = parse2DArtworkResponse(response.text || response.content || '', shots);
       if (scenes && scenes.length >= requiredDistinctCount) {
