@@ -148,7 +148,7 @@ function unifiedModernUiUxDirectives(
   const fw = String(displayFramework || '').trim() || 'Target Framework';
   const isSource = mode === 'build_from_source';
   return [
-    `Modern Glassmorphism (${fw}): frosted surface cards (backdrop-filter: blur(14px)), 1px hairline borders, clear hierarchy, WCAG AA (>= 4.5:1) contrast.`,
+    `Modern Glassmorphism (${fw}): frosted surface cards (backdrop-filter: blur(14px)), 1px hairline borders, bespoke editorial palette/typography (NEVER stock white Inter-only shells or picsum.photos placeholders), WCAG AA (>= 4.5:1) contrast.`,
     `Full Motion Choreography (${fw}): GPU-composited transform/opacity animations, spring micro-interactions, and @media (prefers-reduced-motion: reduce) fallbacks.`,
     'Modern Scroll Interaction Effects: IntersectionObserver staggered reveals, header scroll-progress bar, sticky glass header response, and subtle transform parallax with zero CLS, reduced-motion compliance, and cleanup.',
     `Unique Modern Navigation Menu (${fw}): signature frosted glass command pill/drawer or morphing bar with keyboard nav, >= 44x44px touch targets, and zero duplicated nav DOM.`,

@@ -465,11 +465,33 @@ async function verifyPlaywrightUiContract(): Promise<void> {
   }
 }
 
+function verifyModernUiAuditGate(): void {
+  const { auditModernFrontendUi, inspectRenderedHtml } = require(
+    path.join(path.resolve(__dirname, '..'), 'dist', 'src', 'workflow', 'jonin-builder', 'live_browser_monitor.js')
+  );
+  const uglyHtml = '<!doctype html><html><head><title>Plain Store</title></head><body class="bg-white text-zinc-950"><header><nav><a href="/shop">Shop</a></nav></header><img src="https://picsum.photos/seed/hero/1200/900"/></body></html>';
+  const uglyAudit = auditModernFrontendUi(uglyHtml);
+  assert.equal(uglyAudit.passed, false, 'Ugly generic picsum.photos + flat shell must fail auditModernFrontendUi');
+  assert.equal(uglyAudit.placeholder_images_detected, true);
+  assert.ok(uglyAudit.issues.length >= 4);
+
+  const uglyInspect = inspectRenderedHtml(uglyHtml, undefined, { requireModernUi: true });
+  assert.equal(uglyInspect.passed, false, 'inspectRenderedHtml({ requireModernUi: true }) must reject ugly generic pages');
+
+  const modernHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>.glass{backdrop-filter:blur(14px)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="backdrop-blur rounded-full"><a href="/">Home</a></nav><section aria-roledescription="carousel" class="glass" data-reveal="up"><img src="/assets/brand-hero.webp"/></section><footer>Build by konoha</footer></body></html>';
+  const modernAudit = auditModernFrontendUi(modernHtml);
+  assert.equal(modernAudit.passed, true, `Modern fixture must pass auditModernFrontendUi: ${modernAudit.issues.join('; ')}`);
+  const modernInspect = inspectRenderedHtml(modernHtml, undefined, { requireModernUi: true });
+  assert.equal(modernInspect.passed, true, `Modern fixture must pass inspectRenderedHtml: ${modernInspect.issues.join('; ')}`);
+  console.log('✓ Modern UI/UX audit gate rejects ugly generic scaffolds and passes modern glassmorphic/animated/carousel pages');
+}
+
 async function run(): Promise<void> {
   verifyBuildSpecContracts();
   console.log('✓ Unified 4-framework build_from_text & build_from_source contracts verified');
   verifyJoninSkillParity();
   console.log('✓ Jonin skill budget and 4-framework UI/Motion reference parity verified');
+  verifyModernUiAuditGate();
   await verifyPlaywrightUiContract();
   console.log('\nAll test_four_framework_modern_ui_contract checks passed cleanly!');
 }
