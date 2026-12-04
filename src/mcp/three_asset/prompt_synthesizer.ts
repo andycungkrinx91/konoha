@@ -10,6 +10,11 @@ import {
   type QuadrupedCreatureSpec,
   type Vec3
 } from './creature_synthesizer';
+import {
+  synthesizeSpoonSpec,
+  synthesizeHouseSpec,
+  synthesizeTreeSpec
+} from './everyday_synthesizer';
 
 export interface SynthesizedPalette {
   primary: string;
@@ -474,6 +479,15 @@ function synthesizeSceneFromPrompt(
   }
   if (/\b(potion|flask|bottle|vial|elixir)\b/.test(p)) {
     return synthesizePotionSpec(safeName, palette, targetPolycount);
+  }
+  if (/\b(spoon|ladle|tablespoon|teaspoon|utensil)\b/.test(p)) {
+    return synthesizeSpoonSpec(safeName, palette, targetPolycount, p);
+  }
+  if (/\b(house|cabin|cottage|villa|home|bungalow|chalet)\b/.test(p)) {
+    return synthesizeHouseSpec(safeName, palette, targetPolycount, p);
+  }
+  if (/\b(tree|oak|pine|bonsai|maple|sakura|palm\s*tree)\b/.test(p)) {
+    return synthesizeTreeSpec(safeName, palette, targetPolycount, p);
   }
   if (/\b(sword|blade|broadsword|katana|rapier|dagger|saber)\b/.test(p)) {
     return synthesizeSwordSpec(safeName, palette, targetPolycount);

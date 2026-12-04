@@ -13,6 +13,11 @@ import {
   formatFinisherBadge,
   reducePipelineEvent
 } from '../src/lib/features/studio3d/pipelineState.ts';
+import {
+  buildRefineExamplePrompts,
+  extractPartNamesFromSpec,
+  humanizePartName
+} from '../src/lib/features/studio3d/refineSuggestions.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const STUDIO3D_ROOT = path.resolve(__dirname, '../src/lib/features/studio3d');
@@ -93,7 +98,32 @@ assert.ok(modalSrc.includes('formatEngineBadge') && modalSrc.includes('formatFin
 assert.ok(designSrc.includes('reducePipelineEvent') && designSrc.includes('forma_stage_fallback'), 'Model3DDesign must reduce SSE events including forma_stage_fallback');
 assert.ok(setupSrc.includes('Forma (forma-3d)') && setupSrc.includes('forma_3d'), 'Tools3DSetup must display the Stage 1 Forma (forma-3d) component card');
 
-for (const file of ['pipelineState.ts', 'SynthesisModal.svelte', 'Model3DDesign.svelte', 'Tools3DSetup.svelte']) {
+// Dynamic refine suggestions target actual asset parts (zero hardcoded "reactor core")
+const spoonParts = ['bowl_shell', 'bowl_rim', 'neck', 'terminal_plate', 'detail_stud_0'];
+const spoonExamples = buildRefineExamplePrompts(spoonParts);
+assert.equal(spoonExamples.length, 4);
+assert.ok(spoonExamples.some((s) => s.includes('bowl shell')));
+assert.ok(spoonExamples.some((s) => s.includes('bowl rim')));
+assert.ok(spoonExamples.every((s) => !s.toLowerCase().includes('reactor core')));
+assert.equal(humanizePartName('spoon_handle'), 'spoon handle');
+assert.deepEqual(
+  extractPartNamesFromSpec(JSON.stringify({ nodes: [{ name: 'spoon_bowl' }, { name: 'spoon_handle' }] })),
+  ['spoon_bowl', 'spoon_handle']
+);
+
+const genericExamples = buildRefineExamplePrompts([]);
+assert.ok(genericExamples.every((s) => !s.toLowerCase().includes('reactor core') && !s.toLowerCase().includes('hull plate')));
+
+const refineSrc = fs.readFileSync(path.join(STUDIO3D_ROOT, 'RefinePanel.svelte'), 'utf8');
+assert.equal(refineSrc.includes('reactor core'), false, 'RefinePanel must never hardcode "reactor core"');
+assert.ok(refineSrc.includes('buildRefineExamplePrompts'), 'RefinePanel must build dynamic part-aware examples');
+
+const viewportSrc = fs.readFileSync(path.join(STUDIO3D_ROOT, 'ThreeViewport.svelte'), 'utf8');
+const viewportSceneSrc = fs.readFileSync(path.join(STUDIO3D_ROOT, 'ThreeViewportScene.svelte'), 'utf8');
+assert.ok(viewportSrc.includes('displayTriangles') && viewportSrc.includes('onStatsChange'), 'ThreeViewport must display parsed GLTF mesh stats');
+assert.ok(viewportSceneSrc.includes('onStatsChange'), 'ThreeViewportScene must emit parsed GLTF triangle and vertex counts');
+
+for (const file of ['pipelineState.ts', 'refineSuggestions.ts', 'SynthesisModal.svelte', 'Model3DDesign.svelte', 'Tools3DSetup.svelte', 'RefinePanel.svelte', 'ThreeViewport.svelte', 'ThreeViewportScene.svelte']) {
   const content = fs.readFileSync(path.join(STUDIO3D_ROOT, file), 'utf8');
   assert.ok(content.split('\n').length <= 700, `${file} exceeds 700-line ceiling`);
   assert.equal(content.includes('—'), false, `${file} must not contain em dashes`);

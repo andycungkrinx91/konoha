@@ -10,6 +10,7 @@
     progress = 0,
     statusText = '',
     pipeline = createInitialPipelineState(),
+    partNames = [] as string[],
     assetId = null,
     glbUrl = null,
     glbKey = 0,
@@ -308,7 +309,7 @@
           </div>
           {#if assetId && !isGenerating}
             <div class="pt-4 border-t" style="border-color: var(--color-border);">
-              <RefinePanel {assetId} {onRefined} />
+              <RefinePanel {assetId} {partNames} {onRefined} />
             </div>
           {/if}
         </div>

@@ -12,6 +12,7 @@
   import ThreeViewport from './ThreeViewport.svelte';
   import type { ClientRenderMode } from './renderCapabilities.ts';
   import { createInitialPipelineState, reducePipelineEvent } from './pipelineState.ts';
+  import { extractPartNamesFromSpec } from './refineSuggestions.ts';
 
   interface CatalogOption {
     id: string;
@@ -91,6 +92,7 @@
   let triangleCount = $state(0);
   let vertexCount = $state(0);
   let isWatertight = $state(true);
+  let currentPartNames = $state<string[]>([]);
 
   // Recent Assets List (Infinite Scroll)
   let recentAssets = $state<Record<string, any>[]>([]);
@@ -268,6 +270,7 @@
     vertexCount = asset.vertex_count || 0;
     isWatertight = Boolean(asset.is_watertight_manifold);
     resolvedArchetype = asset.domain_archetype || null;
+    currentPartNames = extractPartNamesFromSpec(asset.spec_json || asset.spec || asset.dsl_payload_json);
     liveKey = Date.now();
     modalOpen = true;
   }
@@ -344,6 +347,9 @@
     synthesisError = null;
     currentStep = 0;
     activeTool = 'yamanaka.langgraph.init';
+    triangleCount = 0;
+    vertexCount = 0;
+    currentPartNames = [];
     pipelineState = createInitialPipelineState();
     activeNarrative = pipelineState.narrative;
     turnaroundRequested = TURNAROUND_PROMPT_PATTERN.test(prompt);
@@ -421,6 +427,8 @@
           currentStep = Math.max(1, currentStep);
           activeNarrative = pipelineState.narrative;
           synthesisProgress = Math.max(synthesisProgress, STAGE_WEIGHTS.base_mesh_ready);
+          if (Number(payload.triangle_count) > 0) triangleCount = Number(payload.triangle_count);
+          if (Number(payload.vertex_count) > 0) vertexCount = Number(payload.vertex_count);
           if (pendingLiveGlbUrl) {
             currentGlbUrl = pendingLiveGlbUrl;
           }
@@ -453,6 +461,11 @@
           synthesisProgress = 100;
           isGenerating = false;
           currentAssetId = payload.asset_id;
+          if (Number(payload.triangle_count) > 0) triangleCount = Number(payload.triangle_count);
+          if (Number(payload.vertex_count) > 0) vertexCount = Number(payload.vertex_count);
+          if (Array.isArray(payload.part_names) && payload.part_names.length > 0) {
+            currentPartNames = payload.part_names.map(String);
+          }
           currentGlbUrl = `/api/v1/3d/assets/${payload.asset_id}/download/glb`;
           pendingLiveGlbUrl = null;
           liveKey = Date.now();
@@ -627,11 +640,11 @@
 
   <!-- 3. Refine (fork) panel for the selected asset -->
   {#if currentAssetId && !isGenerating}
-    <RefinePanel assetId={currentAssetId} onRefined={handleRefinedAsset} />
+    <RefinePanel assetId={currentAssetId} partNames={currentPartNames} onRefined={handleRefinedAsset} />
   {/if}
 
   <!-- 4. Recent 3D Assets (full width at the bottom, infinite scroll) -->
   <RecentAssetsCard assets={recentAssets} total={assetsTotal} loading={loadingAssets} error={assetsError} hasMore={hasMoreAssets} onLoadMore={handleLoadMoreAssets} currentAssetId={currentAssetId} onSelect={selectAsset} />
 </div>
 
-<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} pipeline={pipelineState} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} turnaroundMode={turnaroundRequested} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />
+<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} pipeline={pipelineState} partNames={currentPartNames} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} turnaroundMode={turnaroundRequested} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />

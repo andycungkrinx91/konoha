@@ -35,7 +35,8 @@
     fourViewEnabled = false,
     resetSeq = 0,
     onLoadingChange = (() => {}) as (loading: boolean) => void,
-    onErrorChange = (() => {}) as (msg: string | null) => void
+    onErrorChange = (() => {}) as (msg: string | null) => void,
+    onStatsChange = (() => {}) as (stats: { triangleCount: number; vertexCount: number }) => void
   } = $props();
 
   const { scene, renderer, size } = useThrelte();
@@ -138,11 +139,22 @@
           model.scale.set(scale, scale, scale);
           model.position.sub(center.multiplyScalar(scale));
           model.position.y += (dims.y * scale) / 2;
+          let parsedTris = 0;
+          let parsedVerts = 0;
           model.traverse((child: any) => {
             if (!child.isMesh) return;
             child.castShadow = true;
             child.receiveShadow = true;
+            const geom = child.geometry;
+            const posAttr = geom?.attributes?.position;
+            if (posAttr && Number.isFinite(posAttr.count)) {
+              parsedVerts += posAttr.count;
+              parsedTris += geom.index ? Math.floor(geom.index.count / 3) : Math.floor(posAttr.count / 3);
+            }
           });
+          if (parsedTris > 0 || parsedVerts > 0) {
+            onStatsChange({ triangleCount: parsedTris, vertexCount: parsedVerts });
+          }
           applyAnimeShadingMode(model, {
             celShading,
             inkOutline,

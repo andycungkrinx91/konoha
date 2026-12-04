@@ -386,6 +386,12 @@ function _dispatchAsyncGenerationJob(jobId: string, ctx: GenJobCtx): void {
         status: (graphResult as AnyRec).status,
         geometry_engine: (graphResult as AnyRec).geometry_engine,
         refinement_backend: (graphResult as AnyRec).refinement_backend,
+        triangle_count: (graphResult as AnyRec).triangle_count,
+        vertex_count: (graphResult as AnyRec).vertex_count,
+        mesh_count: (graphResult as AnyRec).mesh_count,
+        part_names: Array.isArray(((graphResult as AnyRec).spec as AnyRec | undefined)?.nodes)
+          ? (((graphResult as AnyRec).spec as AnyRec).nodes as Array<{ name?: string }>).map((n) => n?.name).filter(Boolean)
+          : [],
         output_path: (graphResult as AnyRec).output_path,
         tokens: (graphResult as AnyRec).tokens,
         timestamp: new Date().toISOString()

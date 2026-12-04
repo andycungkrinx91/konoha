@@ -7,6 +7,11 @@
   import { getErrorMessage } from '#lib/api.ts';
   import { apiRequest } from '#lib/shared/api/index.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
+  import {
+    buildRefineExamplePrompts,
+    extractPartNamesFromSpec,
+    humanizePartName
+  } from './refineSuggestions.ts';
 
   interface RefinePlan {
     targets?: string[];
@@ -16,18 +21,39 @@
 
   let {
     assetId = null,
+    partNames = [] as string[],
     onRefined = () => {}
   }: {
     assetId?: string | null;
+    partNames?: string[];
     onRefined?: (asset: any, jobId: string) => void;
   } = $props();
 
-  const EXAMPLE_PROMPTS = [
-    'make the hull plate gold',
-    'make the antenna spire bigger',
-    'turn the reactor core red glossy',
-    'make the side fin matte black'
-  ];
+  let discoveredPartNames = $state<string[]>([]);
+  const activePartNames = $derived(partNames.length > 0 ? partNames : discoveredPartNames);
+  const examplePrompts = $derived(buildRefineExamplePrompts(activePartNames));
+
+  $effect(() => {
+    const id = assetId;
+    if (!id || partNames.length > 0) {
+      discoveredPartNames = [];
+      return;
+    }
+    let cancelled = false;
+    apiRequest(`/api/v1/3d/assets/${encodeURIComponent(id)}`)
+      .then((res) => {
+        if (cancelled) return;
+        const asset = res?.asset || res || {};
+        const fromSpec = extractPartNamesFromSpec(asset.spec_json || asset.spec || asset.dsl_payload_json);
+        discoveredPartNames = fromSpec;
+      })
+      .catch(() => {
+        if (!cancelled) discoveredPartNames = [];
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
 
   let instruction = $state('');
   let isRefining = $state(false);
@@ -118,19 +144,35 @@
     <label class="text-[11px] font-bold" for="refine-instruction" style="color: var(--color-text);">
       Edit instruction
     </label>
+    {#if activePartNames.length > 0}
+      <div class="flex flex-wrap items-center gap-1 text-[10px] font-mono" style="color: var(--color-text-muted);">
+        <span>Parts:</span>
+        {#each activePartNames.slice(0, 10) as part (part)}
+          <button
+            type="button"
+            onclick={() => applyExample(`make the ${humanizePartName(part)} gold`)}
+            disabled={isRefining}
+            class="px-1.5 py-0.5 rounded-[3px] border cursor-pointer"
+            style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
+          >
+            {part}
+          </button>
+        {/each}
+      </div>
+    {/if}
     <textarea
       id="refine-instruction"
       bind:value={instruction}
       rows="3"
       maxlength="500"
       disabled={isRefining}
-      placeholder="What should change? Name a part, then a style or size, e.g. “make the hull plate gold”."
+      placeholder={activePartNames.length > 0 ? `Name a part above, e.g. "${examplePrompts[0]}".` : 'Describe what to change, e.g. "make the whole model gold".'}
       class="w-full rounded-[5px] border p-2 text-xs font-mono resize-y"
       style="background-color: var(--color-bg); border-color: var(--color-border); color: var(--color-text);"
     ></textarea>
 
     <div class="flex flex-wrap gap-1.5">
-      {#each EXAMPLE_PROMPTS as example (example)}
+      {#each examplePrompts as example (example)}
         <button
           type="button"
           onclick={() => applyExample(example)}

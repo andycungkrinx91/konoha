@@ -28,6 +28,10 @@
 
   let loading = $state(false);
   let errorMessage = $state<string | null>(null);
+  let parsedTriangles = $state(0);
+  let parsedVertices = $state(0);
+  let displayTriangles = $derived(Number(triangleCount) > 0 ? Number(triangleCount) : parsedTriangles);
+  let displayVertices = $derived(Number(vertexCount) > 0 ? Number(vertexCount) : parsedVertices);
   let wireframe = $state(false);
   let autoRotate = $state(true);
   let celShading = $state(true);
@@ -228,6 +232,10 @@
             {resetSeq}
             onLoadingChange={(v) => { loading = v; }}
             onErrorChange={(m) => { errorMessage = m; }}
+            onStatsChange={(s) => {
+              parsedTriangles = s.triangleCount;
+              parsedVertices = s.vertexCount;
+            }}
           />
         </Canvas>
       {/if}
@@ -280,9 +288,9 @@
         <span class="font-bold theme-text">{glbUrl ? (isWatertight ? 'Threlte GLTF' : 'Mesh Warning') : 'Threlte 3D'}</span>
         {#if glbUrl}
           <span class="theme-text-muted">|</span>
-          <span><strong>{(triangleCount || 0).toLocaleString()}</strong> Δ</span>
+          <span><strong>{displayTriangles.toLocaleString()}</strong> Δ</span>
           <span class="theme-text-muted">|</span>
-          <span><strong>{(vertexCount || 0).toLocaleString()}</strong> vtx</span>
+          <span><strong>{displayVertices.toLocaleString()}</strong> vtx</span>
         {/if}
       </div>
     </div>
