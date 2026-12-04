@@ -29,7 +29,10 @@ process.env.KONOHA_DB_PATH = path.join(QA_ROOT, 'studio_test.db');
 process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 process.env.KONOHA_BLENDER_DISABLED = '1';
 
-const { getConnection, setupSchema } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
+const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const db3dSchema = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'db_3d_schema'));
 const computeSelector = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'compute_selector'));
 const threlteRenderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
@@ -492,7 +495,12 @@ async function main() {
     await runHttpIntegrationSuite();
     console.log('\n✔ test_studio_suite_api.js PASSED\n');
   } finally {
-    fs.rmSync(QA_ROOT, { recursive: true, force: true });
+    for (const closeFn of [closeConnection, closeInboxConnection, closeCodeIntelConnection]) {
+      try {
+        closeFn();
+      } catch (_) { /* best-effort DB cleanup */ }
+    }
+    rmSyncWithRetry(QA_ROOT, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 

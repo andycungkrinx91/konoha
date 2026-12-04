@@ -21,6 +21,7 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const QA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-proto-acp-'));
 const TEST_HOME = path.join(QA_ROOT, 'home');
@@ -445,7 +446,7 @@ async function main(): Promise<void> {
     await testAcpAndCliExecutionAndFailover();
     console.log('\n✔ test_model_router_protocol_and_acp PASSED\n');
   } finally {
-    fs.rmSync(QA_ROOT, { recursive: true, force: true });
+    rmSyncWithRetry(QA_ROOT, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 

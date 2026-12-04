@@ -32,9 +32,12 @@ process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 process.env.KONOHA_BLENDER_DISABLED = '1';
 
 require('./helpers/isolate_db.ts');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
+const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
 const { YAMANAKA_V4_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'souls'));
 const { YAMANAKA_VIDEO_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v3', 'souls'));
 const { SOUL_ARCHETYPE_SEED, seedSoulArchetypes } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'soul_seeds'));
@@ -419,7 +422,7 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
       assert.ok(stageEvents.includes(expectedStage), `Missing V4 LangGraph SSE stage ${expectedStage}`);
     }
     const doneEv = sseOk.find((e) => e.event === 'job_completed');
-    assert.ok(doneEv, 'Studio anime workflow must emit job_completed');
+    if (!doneEv) throw new Error('Studio anime workflow must emit job_completed');
     assert.strictEqual(doneEv.delivery_status, 'delivered_pending_human_signoff');
     assert.ok(Array.isArray(doneEv.workflow_stages) && doneEv.workflow_stages.includes('inojin_qa_review'));
 
@@ -439,7 +442,8 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
     assert.strictEqual(genFail.status, 202);
     const sseFail = await readSseEvents(failBase, genFail.json.stream_url);
     const failEv = sseFail.find((e) => e.event === 'job_failed');
-    assert.ok(failEv && /Simulated V4 graph render crash/.test(failEv.error), 'Failing V4 graph render must emit verbatim job_failed error');
+    if (!failEv) throw new Error('Failing V4 graph render must emit job_failed');
+    assert.ok(/Simulated V4 graph render crash/.test(String(failEv.error || '')), 'Failing V4 graph render must emit verbatim job_failed error');
 
     console.log('  ✓ Production Studio V4 LangGraph workflow, SSE stages, checkpoints, and error propagation verified.');
   } finally {
@@ -458,10 +462,12 @@ async function main(): Promise<void> {
     await testStudioControllerV4GraphWiring();
     console.log('\n✔ test_studio_v4_graph_streaming_and_soul PASSED\n');
   } finally {
-    try {
-      closeConnection();
-    } catch (_) { /* best-effort DB cleanup */ }
-    fs.rmSync(QA_ROOT, { recursive: true, force: true });
+    for (const closeFn of [closeConnection, closeInboxConnection, closeCodeIntelConnection]) {
+      try {
+        closeFn();
+      } catch (_) { /* best-effort DB handle release before temp cleanup */ }
+    }
+    rmSyncWithRetry(QA_ROOT, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 

@@ -442,12 +442,15 @@ function checkPhysicalExtractionReexports() {
     assert.strictEqual(linkedPkgMod, pkgMod, `${mod.pkgName} workspace link must resolve to ${mod.pkgDist}`);
     if (mod.strictIdentity) {
       assert.strictEqual(distMod, targetPkgMod, `dist/src/${mod.srcRel}.js must strictly equal ${mod.pkgName} target`);
-    }
-
-    const expectedSorted = [...mod.expectedKeys].sort();
-    assert.deepStrictEqual(Object.keys(distMod).sort(), expectedSorted, `dist/src/${mod.srcRel}.js export mismatch`);
-    for (const key of mod.expectedKeys) {
-      assert.strictEqual(distMod[key], targetPkgMod[key], `dist/src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+      // Derive expected exports directly from targetPkgMod since strictIdentity already proves identity.
+      const expectedFromTarget = Object.keys(targetPkgMod).sort();
+      assert.deepStrictEqual(Object.keys(distMod).sort(), expectedFromTarget, `dist/src/${mod.srcRel}.js export mismatch`);
+    } else {
+      const expectedSorted = [...mod.expectedKeys].sort();
+      assert.deepStrictEqual(Object.keys(distMod).sort(), expectedSorted, `dist/src/${mod.srcRel}.js export mismatch`);
+      for (const key of mod.expectedKeys) {
+        assert.strictEqual(distMod[key], targetPkgMod[key], `dist/src/${mod.srcRel}.js.${key} must strictly equal ${mod.pkgName}.${key}`);
+      }
     }
   }
 

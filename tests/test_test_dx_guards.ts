@@ -17,6 +17,7 @@ const path: typeof import('node:path') = require('node:path');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
 const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { SqliteDatabase } = require(path.join(REPO_ROOT, 'packages', 'kernel', 'dist', 'index.js'));
 const { sourceFingerprint } = require('./helpers/seed_lifecycle.ts');
 const { SEED_SENTINELS } = require('./helpers/seed_sentinels.ts');
@@ -134,7 +135,7 @@ test('seed_guard detects missing, empty, and unpopulated DBs with exact standalo
     });
     assert.equal(okRes.ok, true);
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -170,7 +171,7 @@ test('golden-seed-dependent tests fail fast standalone with run_all hint instead
         `${suite} must instruct caller how to run via runner:\n${combined}`
       );
     } finally {
-      fs.rmSync(tmpHome, { recursive: true, force: true });
+      rmSyncWithRetry(tmpHome, { recursive: true, force: true });
     }
   }
 });
@@ -194,7 +195,7 @@ test('isolate_db fails fast with run_all hint when schema initialization fails',
     assert.notEqual(res.status, 0, 'isolate_db must fail fast on schema initialization failure');
     assert.ok(combined.includes('run via: CI=true node tests/run_all.ts'), `Expected run_all hint:\n${combined}`);
   } finally {
-    fs.rmSync(tmpDir, { recursive: true, force: true });
+    rmSyncWithRetry(tmpDir, { recursive: true, force: true });
   }
 });
 
@@ -290,7 +291,7 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
       assert.notEqual(ciRun.status, 0, `CI=true run without Chromium must fail loudly for ${suite}`);
       assert.match(ciOut, /Chromium\/Playwright browser required under CI=true/i);
     } finally {
-      fs.rmSync(tmpHome, { recursive: true, force: true });
+      rmSyncWithRetry(tmpHome, { recursive: true, force: true });
     }
   }
 
@@ -338,5 +339,182 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
     assert.match(ciOut, /Test Summary: 0 passed, 1 failed, 0 skipped/);
   } finally {
     rmSyncWithRetry(runnerRoot, { recursive: true, force: true });
+  }
+});
+
+interface DxGuardLegacyBaseline {
+  readonly rawRmSyncLegacyFiles: readonly string[];
+  readonly posixShebangLegacyFiles: readonly string[];
+}
+
+const RAW_RMSYNC_PATTERN = /\bfs\.rmSync\s*\(/;
+const POSIX_SHEBANG_PATTERN = /#!\/bin\/(?:ba)?sh\b/;
+
+function loadDxGuardBaseline(): DxGuardLegacyBaseline {
+  const baselinePath = path.join(REPO_ROOT, 'tests', 'helpers', 'dx_guard_legacy_baseline.json');
+  return JSON.parse(fs.readFileSync(baselinePath, 'utf8')) as DxGuardLegacyBaseline;
+}
+
+function scanTestSuitePattern(
+  testsDir: string,
+  pattern: RegExp,
+  allowlist: ReadonlySet<string>
+): string[] {
+  const violations: string[] = [];
+  const entries = fs.readdirSync(testsDir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (!entry.isFile()) continue;
+    if (!/^test_.*\.ts$/.test(entry.name)) continue;
+    if (allowlist.has(entry.name)) continue;
+    const content = fs.readFileSync(path.join(testsDir, entry.name), 'utf8');
+    if (pattern.test(content)) {
+      violations.push(entry.name);
+    }
+  }
+  return violations.sort();
+}
+
+test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX-only shebangs', () => {
+  const baseline = loadDxGuardBaseline();
+  const migratedAndHardenedSuites = [
+    'test_client_agent_model_discovery_and_2d_failover.ts',
+    'test_model_router_protocol_and_acp.ts',
+    'test_studio_suite_api.ts',
+    'test_studio_v4_graph_streaming_and_soul.ts',
+    'test_test_dx_guards.ts'
+  ];
+  for (const cleanSuite of migratedAndHardenedSuites) {
+    assert.equal(
+      baseline.rawRmSyncLegacyFiles.includes(cleanSuite),
+      false,
+      `${cleanSuite} must remain migrated off raw fs.rmSync`
+    );
+    assert.equal(
+      baseline.posixShebangLegacyFiles.includes(cleanSuite),
+      false,
+      `${cleanSuite} must remain free of raw POSIX shebangs`
+    );
+  }
+
+  const rmAllow = new Set<string>(baseline.rawRmSyncLegacyFiles);
+  const shAllow = new Set<string>(baseline.posixShebangLegacyFiles);
+  const testsDir = path.join(REPO_ROOT, 'tests');
+
+  assert.deepStrictEqual(
+    scanTestSuitePattern(testsDir, RAW_RMSYNC_PATTERN, rmAllow),
+    [],
+    'Every new/migrated tests/test_*.ts must use rmSyncWithRetry from tests/helpers/fs_cleanup.ts instead of raw fs.rmSync'
+  );
+  assert.deepStrictEqual(
+    scanTestSuitePattern(testsDir, POSIX_SHEBANG_PATTERN, shAllow),
+    [],
+    'Every new/migrated tests/test_*.ts must use writeFakeCli from tests/helpers/fake_cli.ts instead of raw POSIX shell shebangs'
+  );
+
+  // Negative checks build tokens dynamically so this file stays free of raw anti-patterns.
+  const rawRmToken = ['fs', '.rmSync('].join('');
+  const rawShToken = ['#!', '/bin/sh'].join('');
+  const rawBashToken = ['#!', '/bin/bash'].join('');
+  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_dx_guard_scan_'));
+  try {
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_cleanup.ts'),
+      `const x = () => ${rawRmToken}'/tmp/a', { recursive: true, force: true });\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_shebang.ts'),
+      `const sh = "${rawShToken}\\necho hi";\nconst bsh = "${rawBashToken}\\necho ok";\n`,
+      'utf8'
+    );
+    fs.mkdirSync(path.join(scratchDir, 'helpers'), { recursive: true });
+    fs.writeFileSync(
+      path.join(scratchDir, 'helpers', 'fake_cli.ts'),
+      `export const ignored = "${rawShToken}";\n`,
+      'utf8'
+    );
+
+    assert.deepStrictEqual(scanTestSuitePattern(scratchDir, RAW_RMSYNC_PATTERN, new Set()), ['test_bad_cleanup.ts']);
+    assert.deepStrictEqual(scanTestSuitePattern(scratchDir, POSIX_SHEBANG_PATTERN, new Set()), ['test_bad_shebang.ts']);
+
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_cleanup.ts'),
+      `rmSyncWithRetry('/tmp/a', { recursive: true, force: true, maxRetries: 10 });\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_shebang.ts'),
+      `const bin = writeFakeCli('/tmp/bin', 'agy', { stdout: 'ok' });\n`,
+      'utf8'
+    );
+    assert.deepStrictEqual(scanTestSuitePattern(scratchDir, RAW_RMSYNC_PATTERN, new Set()), []);
+    assert.deepStrictEqual(scanTestSuitePattern(scratchDir, POSIX_SHEBANG_PATTERN, new Set()), []);
+  } finally {
+    rmSyncWithRetry(scratchDir, { recursive: true, force: true, maxRetries: 10 });
+  }
+});
+
+test('fake_cli generates working POSIX shims and valid Windows .cmd batch shims', () => {
+  const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_fake_cli_'));
+  try {
+    if (process.platform !== 'win32') {
+      const logFile = path.join(scratchDir, 'calls.log');
+      const binPath = writeFakeCli(path.join(scratchDir, 'bin'), 'agy-stub', {
+        platform: 'linux',
+        callLogPath: logFile,
+        expectedFirstArg: 'models',
+        stderr: 'Fetching available models...',
+        stdout: ['gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)', 'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'],
+        exitCode: 0
+      });
+      const ok = spawnSync(binPath, ['models'], { encoding: 'utf8' });
+      assert.equal(ok.status, 0);
+      assert.equal(ok.stderr, 'Fetching available models...\n');
+      assert.equal(
+        ok.stdout,
+        'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\ngemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n'
+      );
+      const bad = spawnSync(binPath, ['other'], { encoding: 'utf8' });
+      assert.equal(bad.status, 1);
+      assert.equal(fs.readFileSync(logFile, 'utf8'), 'call\ncall\n');
+    }
+
+    const winLogPath = process.platform === 'win32'
+      ? path.join(scratchDir, 'win calls.log')
+      : 'C:\\Users\\test runner\\calls.log';
+    const winPath = writeFakeCli(path.join(scratchDir, 'winbin'), 'agy', {
+      platform: 'win32',
+      callLogPath: winLogPath,
+      expectedFirstArg: 'models',
+      stderr: '100% done & ready | ok',
+      stdout: ['gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)'],
+      exitCode: 0
+    });
+    assert.equal(winPath.endsWith('agy.cmd'), true);
+    const cmdText = fs.readFileSync(winPath, 'utf8');
+    assert.ok(cmdText.startsWith('@echo off\r\n'));
+    assert.ok(cmdText.includes(`>> "${winLogPath}" echo call\r\n`));
+    assert.ok(cmdText.includes('if not "%~1"=="models" exit /b 1\r\n'));
+    assert.ok(cmdText.includes('>&2 echo 100%% done ^& ready ^| ok\r\n'));
+    assert.ok(cmdText.includes('echo gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\r\n'));
+    assert.ok(cmdText.endsWith('exit /b 0\r\n'));
+    if (process.platform === 'win32') {
+      const comSpec = process.env.ComSpec || 'cmd.exe';
+      const okWin = spawnSync(comSpec, ['/d', '/s', '/c', `"${winPath}" models`], {
+        encoding: 'utf8',
+        windowsVerbatimArguments: true
+      });
+      assert.equal(okWin.status, 0);
+      assert.match(okWin.stderr, /100% done & ready \| ok/);
+      assert.match(okWin.stdout, /gemini-4-hydrogen-high\tGemini 4 Hydrogen \(High\)/);
+      const badWin = spawnSync(comSpec, ['/d', '/s', '/c', `"${winPath}" other`], {
+        encoding: 'utf8',
+        windowsVerbatimArguments: true
+      });
+      assert.equal(badWin.status, 1);
+      assert.equal(fs.readFileSync(winLogPath, 'utf8').trim().split(/\r?\n/).length, 2);
+    }
+  } finally {
+    rmSyncWithRetry(scratchDir, { recursive: true, force: true, maxRetries: 10 });
   }
 });

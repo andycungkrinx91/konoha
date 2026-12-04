@@ -414,6 +414,22 @@ function _readConfiguredAntigravityDefault(home: string): string {
   return '';
 }
 
+function _resolveAgyModelsSpawnSpec(
+  agyBin: string,
+  platform: NodeJS.Platform = process.platform,
+  comSpec: string = process.env.ComSpec || 'cmd.exe'
+): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
+  if (platform === 'win32' && /\.(cmd|bat)$/i.test(agyBin)) {
+    const cleanBin = agyBin.replace(/[\r\n"]+/g, '');
+    return {
+      command: comSpec || 'cmd.exe',
+      args: ['/d', '/s', '/c', `"${cleanBin}" models`],
+      windowsVerbatimArguments: true
+    };
+  }
+  return { command: agyBin, args: ['models'] };
+}
+
 function _queryAntigravityCatalog(agyBin: string, cacheKey: string): Array<{ id: string; model_name: string }> {
   const now = Date.now();
   const ttlOverride = process.env.KONOHA_AGY_CACHE_TTL_MS !== undefined ? Number(process.env.KONOHA_AGY_CACHE_TTL_MS) : undefined;
@@ -422,11 +438,13 @@ function _queryAntigravityCatalog(agyBin: string, cacheKey: string): Array<{ id:
     return cached.entries;
   }
   try {
-    const stdout = execFileSync(agyBin, ['models'], {
+    const spawnSpec = _resolveAgyModelsSpawnSpec(agyBin);
+    const stdout = execFileSync(spawnSpec.command, spawnSpec.args, {
       encoding: 'utf8',
       timeout: 3000,
       stdio: ['ignore', 'pipe', 'pipe'],
-      windowsHide: true
+      windowsHide: true,
+      ...(spawnSpec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {})
     });
     const entries = _parseAgyModelsOutput(stdout);
     const ttl = entries.length > 0 ? AGY_SUCCESS_CACHE_TTL_MS : AGY_FAILURE_CACHE_TTL_MS;
@@ -613,4 +631,4 @@ function _resetAntigravityModelCacheForTest(): void {
   antigravityModelCache.clear();
 }
 
-export { discoverClientModels, _resetAntigravityModelCacheForTest };
+export { discoverClientModels, _resetAntigravityModelCacheForTest, _resolveAgyModelsSpawnSpec };

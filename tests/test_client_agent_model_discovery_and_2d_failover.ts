@@ -15,22 +15,21 @@ const path: typeof import('node:path') = require('node:path');
 const { spawnSync }: typeof import('node:child_process') = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const { getConnection, setupSchema } = require(path.join(ROOT, 'dist/src/db'));
-const { SqliteDatabase } = require('@konoha/kernel');
 const {
   discoverClientModels,
-  _resetAntigravityModelCacheForTest
+  _resetAntigravityModelCacheForTest,
+  _resolveAgyModelsSpawnSpec
 } = require(path.join(ROOT, 'dist/src/client_model_discovery'));
+const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist/src/db'));
+const { SqliteDatabase } = require('@konoha/kernel');
 const modelRouter = require(path.join(ROOT, 'dist/src/mcp/three_asset/model_router'));
 const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/llm_2d_art_synthesizer'));
 const { compilePromptToStorySpecV4, resolveStageKind } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/prompt_to_spec'));
 const { validateStorySpecV4 } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/story_schema'));
 const { createYamanakaStudioController } = require(path.join(ROOT, 'packages/adapters/dist/http/web/controllers/yamanaka_studio_controller'));
 const modelGuard = require(path.join(ROOT, 'apps/web/src/lib/features/studio3d/modelSelectionGuard.ts'));
-
-function writeExecutableScript(filePath: string, body: string): void {
-  fs.writeFileSync(filePath, body, { encoding: 'utf8', mode: 0o755 });
-}
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function seedClientFixtureHome(routerUrl: string, adacodeUrl: string): {
   homeDir: string;
@@ -43,31 +42,24 @@ function seedClientFixtureHome(routerUrl: string, adacodeUrl: string): {
     fs.mkdirSync(path.join(homeDir, rel), { recursive: true });
   }
 
+  const binDir = path.join(homeDir, 'bin');
   const agyCallsFile = path.join(homeDir, 'agy_calls.log');
-  const agyBin = path.join(homeDir, 'bin', 'agy');
-  writeExecutableScript(
-    agyBin,
-    `#!/bin/sh
-echo "call" >> "${agyCallsFile}"
-if [ "$1" = "models" ]; then
-  echo "Fetching available models..." >&2
-  printf "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n"
-  printf "gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\n"
-  printf "gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\n"
-  printf "gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n"
-  exit 0
-fi
-exit 1
-`
-  );
-  const agyUnauthBin = path.join(homeDir, 'bin', 'agy_unauth');
-  writeExecutableScript(
-    agyUnauthBin,
-    `#!/bin/sh
-echo "Error: Please sign in to view available models. Launch the CLI without arguments to sign in." >&2
-exit 1
-`
-  );
+  const agyBin = writeFakeCli(binDir, 'agy', {
+    callLogPath: agyCallsFile,
+    expectedFirstArg: 'models',
+    stderr: 'Fetching available models...',
+    stdout: [
+      'gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)',
+      'gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)',
+      'gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)',
+      'gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)'
+    ],
+    exitCode: 0
+  });
+  const agyUnauthBin = writeFakeCli(binDir, 'agy_unauth', {
+    stderr: 'Error: Please sign in to view available models. Launch the CLI without arguments to sign in.',
+    exitCode: 1
+  });
 
   fs.writeFileSync(path.join(homeDir, '.claude.json'), '{}', 'utf8');
   fs.writeFileSync(
@@ -463,9 +455,21 @@ async function run(): Promise<void> {
       'oc/jev-1.13-free'
     ], 'Duplicate ag/* and nla/* prefixes on 9router must be skipped after 404');
     assert.deepStrictEqual(adacodeCalls, ['adacode-2.0-pro']);
+    const winCmdSpec = _resolveAgyModelsSpawnSpec('C:\\Users\\test\\bin\\agy.cmd', 'win32', 'C:\\Windows\\System32\\cmd.exe');
+    assert.deepStrictEqual(winCmdSpec, {
+      command: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/s', '/c', '"C:\\Users\\test\\bin\\agy.cmd" models'],
+      windowsVerbatimArguments: true
+    });
+    const posixSpec = _resolveAgyModelsSpawnSpec('/tmp/bin/agy', 'linux', 'cmd.exe');
+    assert.deepStrictEqual(posixSpec, { command: '/tmp/bin/agy', args: ['models'] });
     console.log('  ✓ 2D LLM synthesis skipped dead prefixes after 404 and failed over to live fallback provider');
   } finally {
-    conn.close();
+    try {
+      closeConnection();
+    } catch (_) {
+      conn.close();
+    }
     if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDbEnv;
     if (prevAgyEnv === undefined) delete process.env.KONOHA_AGY_BIN;
@@ -473,7 +477,7 @@ async function run(): Promise<void> {
     _resetAntigravityModelCacheForTest();
     await new Promise<void>((r) => mockRouter.server.close(() => r()));
     await new Promise<void>((r) => mockAdacode.server.close(() => r()));
-    fs.rmSync(fixtureHome, { recursive: true, force: true });
+    rmSyncWithRetry(fixtureHome, { recursive: true, force: true, maxRetries: 10 });
   }
 }
 
