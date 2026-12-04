@@ -52,6 +52,10 @@ export interface Synthesize2DArtOptions {
   timeoutMs?: number;
   stream?: boolean;
   onProgress?: Llm2DProgressHandler;
+  homeDir?: string;
+  pathEnv?: string;
+  preferAcp?: boolean;
+  clientAgentRunner?: modelRouter.RouterOptions['clientAgentRunner'];
   targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
   chatSender?: typeof sendChatMessage;
 }
@@ -250,7 +254,13 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
     : [{ id: 'shot_1', name: 'hero_view' }, { id: 'shot_2', name: 'detail_closeup' }];
   const requiredDistinctCount = explicitShots ? Math.min(8, shots.length) : 1;
 
-  const targets = resolveTargets({ model: options.model || null });
+  const targets = resolveTargets({
+    model: options.model || null,
+    ...(options.homeDir ? { homeDir: options.homeDir } : {}),
+    ...(options.pathEnv !== undefined ? { pathEnv: options.pathEnv } : {}),
+    ...(options.preferAcp !== undefined ? { preferAcp: options.preferAcp } : {}),
+    ...(options.clientAgentRunner ? { clientAgentRunner: options.clientAgentRunner } : {})
+  });
   if (!targets || targets.length === 0) {
     const modelHint = options.model ? ` (${options.model})` : '';
     return {

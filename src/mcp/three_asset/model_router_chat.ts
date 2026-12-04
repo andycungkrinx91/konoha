@@ -1,8 +1,19 @@
 'use strict';
 
 /**
- * OpenAI-compatible HTTP / SSE chat transport for the Yamanaka 3D model router.
+ * OpenAI Chat/Responses, Anthropic Messages, and local ACP/Client-Agent transport
+ * for the Yamanaka 3D & 2D model router.
  */
+
+import { executeClientAgentChat, type ClientAgentChatResult, type ClientAgentTarget } from './client_agent_chat';
+
+export type ChatProtocolKind = 'chat_completions' | 'responses' | 'messages';
+
+export type ClientAgentRunner = (
+  target: ChatTargetLike,
+  chatArgs: SendChatMessageArgs,
+  requestedModel: string
+) => Promise<ClientAgentChatResult>;
 
 export interface ChatTargetLike {
   kind: string;
@@ -17,6 +28,14 @@ export interface ChatTargetLike {
   text_only?: boolean;
   supportsVision?: boolean;
   capabilities?: unknown;
+  protocol?: ChatProtocolKind;
+  transport?: 'http' | 'acp' | 'cli';
+  client?: string;
+  harnessBin?: string;
+  acpSupported?: boolean;
+  homeDir?: string;
+  pathEnv?: string;
+  clientAgentRunner?: ClientAgentRunner;
 }
 
 export interface ChatProgressPayload {
@@ -48,6 +67,8 @@ export interface HttpModelError extends Error {
   networkFailure?: boolean;
   causeCode?: string;
   baseUrl?: string;
+  protocolUnsupported?: boolean;
+  authRequired?: boolean;
 }
 
 export interface TargetFailoverState {
@@ -116,21 +137,77 @@ function buildChatMessages(chatArgs: SendChatMessageArgs): Array<{ role: string;
   return messages;
 }
 
+function _extractResponsesOutputText(data: Record<string, any> | undefined): { text: string; reasoning: string } {
+  if (!data || typeof data !== 'object') return { text: '', reasoning: '' };
+  if (typeof data.output_text === 'string' && data.output_text) {
+    return { text: data.output_text, reasoning: '' };
+  }
+  const textParts: string[] = [];
+  const reasonParts: string[] = [];
+  const outputs = Array.isArray(data.output) ? data.output : [];
+  for (const item of outputs) {
+    if (!item || typeof item !== 'object') continue;
+    const itemType = String(item.type || '');
+    if (itemType === 'reasoning') {
+      for (const s of [...(Array.isArray(item.summary) ? item.summary : []), ...(Array.isArray(item.content) ? item.content : [])]) {
+        if (s && typeof s.text === 'string') reasonParts.push(s.text);
+      }
+      continue;
+    }
+    const content = Array.isArray(item.content) ? item.content : [];
+    for (const part of content) {
+      if (part && typeof part.text === 'string') textParts.push(part.text);
+    }
+  }
+  return { text: textParts.join(''), reasoning: reasonParts.join('') };
+}
+
+function _extractAnthropicBlocks(content: unknown): { text: string; reasoning: string } {
+  if (!Array.isArray(content)) return { text: '', reasoning: '' };
+  const textParts: string[] = [];
+  const reasonParts: string[] = [];
+  for (const block of content) {
+    if (!block || typeof block !== 'object') continue;
+    const rec = block as Record<string, unknown>;
+    if (rec.type === 'text' && typeof rec.text === 'string') textParts.push(rec.text);
+    else if (rec.type === 'thinking' && typeof rec.thinking === 'string') reasonParts.push(rec.thinking);
+  }
+  return { text: textParts.join(''), reasoning: reasonParts.join('') };
+}
+
 function applySseChunk(chunk: string, acc: SseAccumulator): void {
   const line = chunk.trim();
   if (!line.startsWith('data:')) return;
   const payload = line.slice(5).trim();
   if (!payload || payload === '[DONE]') return;
-  let parsed: {
-    usage?: unknown;
-    choices?: Array<{ delta?: { content?: string; reasoning_content?: string }; message?: { content?: string; reasoning_content?: string }; text?: string }>;
-  };
+  let parsed: Record<string, any>;
   try {
-    parsed = JSON.parse(payload) as typeof parsed;
+    parsed = JSON.parse(payload) as Record<string, any>;
   } catch (_) {
     return;
   }
   if (parsed.usage) acc.usage = parsed.usage;
+
+  if (typeof parsed.type === 'string') {
+    if (parsed.type === 'response.output_text.delta' && typeof parsed.delta === 'string') {
+      acc.content += parsed.delta;
+    } else if (/^response\.reasoning.*delta$/.test(parsed.type) && typeof parsed.delta === 'string') {
+      acc.reasoning += parsed.delta;
+    } else if (parsed.type === 'response.completed' || parsed.type === 'response.done') {
+      if (parsed.response?.usage) acc.usage = parsed.response.usage;
+      if (!acc.content) acc.content += _extractResponsesOutputText(parsed.response).text;
+    } else if (parsed.type === 'message_start' && parsed.message?.usage) {
+      acc.usage = Object.assign({}, acc.usage || {}, parsed.message.usage);
+    } else if (parsed.type === 'content_block_delta' && parsed.delta) {
+      if (parsed.delta.type === 'text_delta' && typeof parsed.delta.text === 'string') acc.content += parsed.delta.text;
+      else if (parsed.delta.type === 'thinking_delta' && typeof parsed.delta.thinking === 'string') acc.reasoning += parsed.delta.thinking;
+    } else if (parsed.type === 'message_delta' && parsed.usage) {
+      acc.usage = Object.assign({}, acc.usage || {}, parsed.usage);
+    }
+    acc.rawChunks.push(parsed);
+    return;
+  }
+
   const choice = parsed.choices && parsed.choices[0];
   if (!choice) return;
   const delta = choice.delta || choice.message || {};
@@ -149,14 +226,19 @@ async function readChatResponse(
   const shouldStream = contentType.includes('text/event-stream') || !contentType.includes('json');
 
   if (!shouldStream) {
-    const data = (await res.json()) as {
-      choices?: Array<{ message?: { content?: string; reasoning_content?: string }; text?: string }>;
-      usage?: unknown;
-    };
+    const data = (await res.json()) as Record<string, any>;
     const choice = data.choices && data.choices[0];
-    const text = (choice && choice.message && choice.message.content) || (choice && choice.text) || '';
-    const reasoning = (choice && choice.message && choice.message.reasoning_content) || '';
-    return { text, reasoning, usage: data.usage || null, raw: data };
+    if (choice) {
+      const text = (choice.message && choice.message.content) || choice.text || '';
+      const reasoning = (choice.message && choice.message.reasoning_content) || '';
+      return { text, reasoning, usage: data.usage || null, raw: data };
+    }
+    if (typeof data.output_text === 'string' || Array.isArray(data.output)) {
+      const out = _extractResponsesOutputText(data);
+      return { text: out.text, reasoning: out.reasoning, usage: data.usage || null, raw: data };
+    }
+    const anth = _extractAnthropicBlocks(data.content);
+    return { text: anth.text, reasoning: anth.reasoning, usage: data.usage || null, raw: data };
   }
 
   const acc: SseAccumulator = { content: '', reasoning: '', usage: null, rawChunks: [] };
@@ -198,6 +280,155 @@ function shouldTargetUseStream(target: ChatTargetLike, chatArgs: SendChatMessage
   return true;
 }
 
+function isProtocolUnsupportedError(status: number, errorText: string): boolean {
+  const text = String(errorText || '');
+  if (/ModelProtocolUnsupported|does not support this protocol|unsupported protocol|protocol.*not supported/i.test(text)) {
+    return true;
+  }
+  if (status === 400 || status === 404 || status === 422 || status === 501) {
+    return /use \/v1\/(?:responses|messages)|only supports? (?:the )?(?:responses|messages)|Responses API|Messages API|Unknown endpoint \/v1\/chat\/completions/i.test(text);
+  }
+  return false;
+}
+
+function _stripProtocolSuffix(baseUrl: string): string {
+  return baseUrl.replace(/\/(?:chat\/completions|responses|messages)$/i, '');
+}
+
+function _initialProtocolForTarget(baseUrl: string, target: ChatTargetLike): ChatProtocolKind {
+  if (/\/responses$/i.test(baseUrl)) return 'responses';
+  if (/\/messages$/i.test(baseUrl)) return 'messages';
+  if (target.protocol === 'responses' || target.protocol === 'messages' || target.protocol === 'chat_completions') {
+    return target.protocol;
+  }
+  return 'chat_completions';
+}
+
+function _fallbackProtocolsFor(attempted: ChatProtocolKind, requestedModel: string, errorText: string): ChatProtocolKind[] {
+  const ordered: ChatProtocolKind[] = [];
+  if (/\/v1\/responses|responses api/i.test(errorText)) ordered.push('responses', 'messages', 'chat_completions');
+  else if (/\/v1\/messages|messages api|anthropic/i.test(errorText)) ordered.push('messages', 'responses', 'chat_completions');
+  else if (/claude|anthropic/i.test(requestedModel)) ordered.push('messages', 'responses', 'chat_completions');
+  else ordered.push('responses', 'messages', 'chat_completions');
+  return ordered.filter((p) => p !== attempted);
+}
+
+function _buildResponsesInput(messages: Array<{ role: string; content: unknown }>): {
+  instructions?: string;
+  input: Array<{ role: string; content: unknown }>;
+} {
+  const systemParts: string[] = [];
+  const input: Array<{ role: string; content: unknown }> = [];
+  for (const m of messages) {
+    if (m.role === 'system') {
+      if (typeof m.content === 'string' && m.content) systemParts.push(m.content);
+      continue;
+    }
+    if (!Array.isArray(m.content)) {
+      const partType = m.role === 'assistant' ? 'output_text' : 'input_text';
+      input.push({ role: m.role, content: [{ type: partType, text: String(m.content || '') }] });
+      continue;
+    }
+    const mapped = m.content.map((part: any) => {
+      if (part?.type === 'image_url' && part.image_url?.url) {
+        return { type: 'input_image', image_url: String(part.image_url.url) };
+      }
+      return { type: m.role === 'assistant' ? 'output_text' : 'input_text', text: String(part?.text || '') };
+    });
+    input.push({ role: m.role, content: mapped });
+  }
+  return { ...(systemParts.length ? { instructions: systemParts.join('\n\n') } : {}), input };
+}
+
+function _buildAnthropicPayload(messages: Array<{ role: string; content: unknown }>): {
+  system?: string;
+  messages: Array<{ role: 'user' | 'assistant'; content: unknown }>;
+} {
+  const systemParts: string[] = [];
+  const out: Array<{ role: 'user' | 'assistant'; content: unknown }> = [];
+  for (const m of messages) {
+    if (m.role === 'system') {
+      if (typeof m.content === 'string' && m.content) systemParts.push(m.content);
+      continue;
+    }
+    const role: 'user' | 'assistant' = m.role === 'assistant' ? 'assistant' : 'user';
+    if (!Array.isArray(m.content)) {
+      out.push({ role, content: String(m.content || '') });
+      continue;
+    }
+    const blocks = m.content.map((part: any) => {
+      if (part?.type === 'image_url' && typeof part.image_url?.url === 'string') {
+        const match = /^data:([^;]+);base64,(.+)$/s.exec(part.image_url.url);
+        if (match) return { type: 'image', source: { type: 'base64', media_type: match[1], data: match[2] } };
+      }
+      return { type: 'text', text: String(part?.text || '') };
+    });
+    out.push({ role, content: blocks });
+  }
+  return { ...(systemParts.length ? { system: systemParts.join('\n\n') } : {}), messages: out };
+}
+
+function _buildProtocolHttpSpec(
+  apiRoot: string,
+  protocol: ChatProtocolKind,
+  requestedModel: string,
+  messages: Array<{ role: string; content: unknown }>,
+  chatArgs: SendChatMessageArgs,
+  useStream: boolean,
+  apiKey: string
+): { url: string; headers: Record<string, string>; body: string } {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
+  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+
+  if (protocol === 'responses') {
+    const { instructions, input } = _buildResponsesInput(messages);
+    const omitTemp = /(?:^|\/)(?:o1|o3|o4|gpt-5|codex)/i.test(requestedModel);
+    return {
+      url: `${apiRoot}/responses`,
+      headers,
+      body: JSON.stringify({
+        model: requestedModel,
+        ...(instructions ? { instructions } : {}),
+        input,
+        ...(!omitTemp && chatArgs.temperature !== undefined ? { temperature: chatArgs.temperature } : {}),
+        max_output_tokens: chatArgs.max_tokens || 12288,
+        stream: useStream
+      })
+    };
+  }
+
+  if (protocol === 'messages') {
+    headers['anthropic-version'] = '2023-06-01';
+    if (apiKey) headers['x-api-key'] = apiKey;
+    const anth = _buildAnthropicPayload(messages);
+    return {
+      url: `${apiRoot}/messages`,
+      headers,
+      body: JSON.stringify({
+        model: requestedModel,
+        ...(anth.system ? { system: anth.system } : {}),
+        messages: anth.messages,
+        ...(chatArgs.temperature !== undefined ? { temperature: chatArgs.temperature } : {}),
+        max_tokens: chatArgs.max_tokens || 12288,
+        stream: useStream
+      })
+    };
+  }
+
+  return {
+    url: `${apiRoot}/chat/completions`,
+    headers,
+    body: JSON.stringify({
+      model: requestedModel,
+      messages,
+      temperature: chatArgs.temperature !== undefined ? chatArgs.temperature : 0.2,
+      max_tokens: chatArgs.max_tokens || 12288,
+      stream: useStream,
+      ...(chatArgs.cacheKey ? { cache_key: chatArgs.cacheKey, prompt_cache_key: chatArgs.cacheKey } : {})
+    })
+  };
+}
+
 async function sendChatMessage(
   target: ChatTargetLike,
   chatArgs: SendChatMessageArgs = {}
@@ -209,58 +440,78 @@ async function sendChatMessage(
   usage: unknown;
   raw: unknown;
 }> {
+  const isClientAgent = target && (target.kind === 'client_agent' || target.transport === 'acp' || target.transport === 'cli');
+  if (isClientAgent) {
+    const requestedModel = normalizeChatModelId(chatArgs.model || target.model || 'default', target.kind) || 'default';
+    return target.clientAgentRunner
+      ? target.clientAgentRunner(target, chatArgs, requestedModel)
+      : executeClientAgentChat(target as ClientAgentTarget, chatArgs, requestedModel);
+  }
+
   if (!target || (!target.target_url && !target.baseUrl)) {
     throw new Error('Valid target endpoint configuration required for sendChatMessage');
   }
 
   const baseUrl = (target.target_url || target.baseUrl).replace(/\/+$/, '');
+  const apiRoot = _stripProtocolSuffix(baseUrl);
   const apiKey = target.api_key || target.apiKey || '';
   const timeoutMs = chatArgs.timeoutMs || 90000;
   const requestedModel = normalizeChatModelId(chatArgs.model || target.model || 'default', target.kind) || 'default';
   const messages = buildChatMessages(chatArgs);
-
-  const chatUrl = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' };
-  if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   const useStream = shouldTargetUseStream(target, chatArgs);
 
-  let res: Response;
-  try {
-    res = await fetch(chatUrl, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: requestedModel,
-        messages,
-        temperature: chatArgs.temperature !== undefined ? chatArgs.temperature : 0.2,
-        max_tokens: chatArgs.max_tokens || 12288,
-        stream: useStream,
-        ...(chatArgs.cacheKey ? { cache_key: chatArgs.cacheKey, prompt_cache_key: chatArgs.cacheKey } : {})
-      }),
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-  } catch (err) {
-    throw formatNetworkError(err, chatUrl, baseUrl, requestedModel);
-  }
+  const initialProtocol = _initialProtocolForTarget(baseUrl, target);
+  const queue: ChatProtocolKind[] = [initialProtocol];
+  const attempted = new Set<ChatProtocolKind>();
 
-  if (!res.ok) {
+  while (queue.length > 0) {
+    const protocol = queue.shift()!;
+    if (attempted.has(protocol)) continue;
+    attempted.add(protocol);
+
+    const spec = _buildProtocolHttpSpec(apiRoot, protocol, requestedModel, messages, chatArgs, useStream, apiKey);
+    let res: Response;
+    try {
+      res = await fetch(spec.url, {
+        method: 'POST',
+        headers: spec.headers,
+        body: spec.body,
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+    } catch (err) {
+      throw formatNetworkError(err, spec.url, baseUrl, requestedModel);
+    }
+
+    if (res.ok) {
+      const parsed = await readChatResponse(res, chatArgs, requestedModel);
+      return {
+        text: parsed.text,
+        content: parsed.text,
+        reasoning: parsed.reasoning,
+        model_used: requestedModel,
+        usage: parsed.usage,
+        raw: parsed.raw
+      };
+    }
+
     const errorText = await res.text().catch(() => '');
-    const err = new Error(`LLM endpoint ${chatUrl} failed with HTTP ${res.status}: ${errorText.slice(0, 200)}`) as HttpModelError;
+    const protoMismatch = isProtocolUnsupportedError(res.status, errorText);
+    if (protoMismatch) {
+      for (const candidate of _fallbackProtocolsFor(protocol, requestedModel, errorText)) {
+        if (!attempted.has(candidate) && !queue.includes(candidate)) queue.push(candidate);
+      }
+      if (queue.length > 0) continue;
+    }
+
+    const err = new Error(`LLM endpoint ${spec.url} failed with HTTP ${res.status}: ${errorText.slice(0, 200)}`) as HttpModelError;
     err.status = res.status;
     err.model = requestedModel;
     err.baseUrl = baseUrl;
+    if (protoMismatch) err.protocolUnsupported = true;
     throw err;
   }
 
-  const parsed = await readChatResponse(res, chatArgs, requestedModel);
-  return {
-    text: parsed.text,
-    content: parsed.text,
-    reasoning: parsed.reasoning,
-    model_used: requestedModel,
-    usage: parsed.usage,
-    raw: parsed.raw
-  };
+  throw new Error(`No supported HTTP protocol succeeded for ${baseUrl}`);
 }
 
 function createTargetFailoverState(): TargetFailoverState {
@@ -309,9 +560,15 @@ function recordTargetFailure(
     return { deadBaseUrl: true, deadPrefix: null };
   }
 
-  if ((status === 401 || status === 403) && target.kind !== '9router') {
+  if (httpErr?.authRequired || ((status === 401 || status === 403) && target.kind !== '9router')) {
     state.deadBaseUrls.add(baseUrl);
     return { deadBaseUrl: true, deadPrefix: null };
+  }
+
+  if (httpErr?.protocolUnsupported || isProtocolUnsupportedError(status || 0, msg)) {
+    const normModel = normalizeChatModelId(target.model, target.kind).toLowerCase();
+    if (normModel) state.deadTargetKeys.add(`${baseUrl}::model:${normModel}`);
+    return { deadBaseUrl: false, deadPrefix: null };
   }
 
   const is404CredOrMissing =
@@ -336,15 +593,21 @@ function recordTargetFailure(
 function isMultimodalRejectionError(err: unknown): boolean {
   const httpErr = err as HttpModelError | undefined;
   if (!httpErr) return false;
-  if (httpErr.networkFailure || httpErr.status === 404) return false;
+  const msg = String(httpErr.message || '');
+  if (httpErr.networkFailure || httpErr.status === 404 || httpErr.authRequired || httpErr.status === 401 || httpErr.status === 403) {
+    return false;
+  }
+  if (httpErr.protocolUnsupported || isProtocolUnsupportedError(httpErr.status || 0, msg)) {
+    return false;
+  }
   if (httpErr.status === 400 || httpErr.status === 413 || httpErr.status === 415 || httpErr.status === 422) {
     return true;
   }
-  const msg = String(httpErr.message || '');
   return /image_url|image input|does not support image|vision.*not supported|multimodal|expected a string|content must be a string|unsupported.*image|images are not supported/i.test(msg);
 }
 
 export {
+  isProtocolUnsupportedError,
   sendChatMessage,
   createTargetFailoverState,
   extractModelProviderPrefix,

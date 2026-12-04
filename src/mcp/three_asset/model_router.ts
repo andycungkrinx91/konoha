@@ -76,6 +76,9 @@ export interface RouterOptions {
   routing?: string | null;
   critique?: string | null;
   catalogModels?: unknown[];
+  pathEnv?: string;
+  preferAcp?: boolean;
+  clientAgentRunner?: chatTransport.ClientAgentRunner;
   [key: string]: unknown;
 }
 
@@ -335,6 +338,22 @@ function candidateModelsFor(providerId: string, credentials: ClientProviderCrede
   return [...new Set(pool.filter((m) => !isExcludedImageModel(m, credentials.imageModelIds)))];
 }
 
+function _queryFirstDbString(options: RouterOptions, sql: string): string | null {
+  try {
+    const ownsConn = !options.conn;
+    const conn = options.conn || getConnection();
+    try {
+      const row = conn.prepare(sql).get() as Record<string, unknown> | undefined;
+      const val = row ? Object.values(row)[0] : null;
+      return typeof val === 'string' && val.trim() ? val.trim() : null;
+    } finally {
+      if (ownsConn && typeof conn.close === 'function') conn.close();
+    }
+  } catch {
+    return null;
+  }
+}
+
 function resolveInherited3DModel(options: RouterOptions = {}): string | null {
   const credentials = readClientProviderCredentials(options.homeDir);
   if (options.model && options.model !== '__custom__' && options.model.trim() !== '') {
@@ -347,46 +366,23 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
     return configuredModel;
   }
 
-  try {
-    const ownsConn = !options.conn;
-    const conn = options.conn || getConnection();
-    try {
-      const row = conn.prepare("SELECT model FROM agents WHERE name = 'yamanaka'").get() as { model?: string } | undefined;
-      const dbModel = row && row.model ? row.model.trim() : '';
-      if (dbModel && !isExcludedImageModel(dbModel, credentials.imageModelIds)) {
-        return dbModel;
-      }
-    } finally {
-      if (ownsConn && typeof conn.close === 'function') conn.close();
-    }
-  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+  const dbModel = _queryFirstDbString(options, "SELECT model FROM agents WHERE name = 'yamanaka'");
+  if (dbModel && !isExcludedImageModel(dbModel, credentials.imageModelIds)) return dbModel;
 
   const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
   if (credentials.preferredModels.length > 0) {
     return routerConfigured ? normalizeModelId(credentials.preferredModels[0]) : credentials.preferredModels[0];
   }
 
-  try {
-    const ownsConn = !options.conn;
-    const conn = options.conn || getConnection();
-    try {
-      const bridgeRow = conn.prepare('SELECT name FROM bridges WHERE enabled = 1 LIMIT 1').get() as { name?: string } | undefined;
-      if (bridgeRow && bridgeRow.name && !isExcludedImageModel(bridgeRow.name, credentials.imageModelIds)) {
-        return bridgeRow.name;
-      }
-    } finally {
-      if (ownsConn && typeof conn.close === 'function') conn.close();
-    }
-  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+  const bridgeName = _queryFirstDbString(options, 'SELECT name FROM bridges WHERE enabled = 1 LIMIT 1');
+  if (bridgeName && !isExcludedImageModel(bridgeName, credentials.imageModelIds)) return bridgeName;
 
   try {
     const { discoverClientModels } = loadCommonControllers();
     const clientModels = (discoverClientModels(options.homeDir) || []).filter(
       (m) => !isExcludedImageModel(m, credentials.imageModelIds)
     );
-    if (clientModels.length > 0) {
-      return clientModels[0].id;
-    }
+    if (clientModels.length > 0) return clientModels[0].id;
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 
   return null;
@@ -554,30 +550,20 @@ function addUniqueTarget(targets: ChatTarget[], seenUrls: Set<string>, target: C
 }
 
 function resolveBridgeTargets(options: RouterOptions, resolvedModel: string | null, addTarget: (t: ChatTarget) => void): void {
+  if (!resolvedModel) return;
   try {
-    if (!resolvedModel) return;
     const ownsConn = !options.conn;
     const conn = options.conn || getConnection();
     try {
-      const bridge = conn
-        .prepare('SELECT target_url, api_key as auth_token, provider FROM bridges WHERE name = ? AND enabled = 1')
-        .get(resolvedModel) as { target_url?: string; auth_token?: string; provider?: string } | undefined;
-      if (bridge && bridge.target_url) {
-        const clean = bridge.target_url.replace(/\/+$/, '');
-        const decryptedApiKey = bridge.auth_token ? decryptSecret(bridge.auth_token) : '';
-        addTarget({
-          kind: bridge.provider || 'bridge',
-          target_url: clean,
-          baseUrl: clean,
-          api_key: decryptedApiKey,
-          apiKey: decryptedApiKey,
-          model: resolvedModel
-        });
-      }
+      const bridge = conn.prepare('SELECT target_url, api_key as auth_token, provider FROM bridges WHERE name = ? AND enabled = 1').get(resolvedModel) as { target_url?: string; auth_token?: string; provider?: string } | undefined;
+      if (!bridge?.target_url) return;
+      const clean = bridge.target_url.replace(/\/+$/, '');
+      const decryptedApiKey = bridge.auth_token ? decryptSecret(bridge.auth_token) : '';
+      addTarget({ kind: bridge.provider || 'bridge', target_url: clean, baseUrl: clean, api_key: decryptedApiKey, apiKey: decryptedApiKey, model: resolvedModel });
     } finally {
       if (ownsConn && typeof conn.close === 'function') conn.close();
     }
-  } catch { /* intentional best-effort fallback: router falls back to the default model */ }
+  } catch { /* intentional best-effort fallback */ }
 }
 
 function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
@@ -635,6 +621,19 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
 
   explicitProviderTargets.forEach(addTarget);
 
+  const clientTargets = (require('./client_agent_targets') as typeof import('./client_agent_targets')).buildClientAgentChatTargets({
+    discoveredModels: (() => { try { return loadCommonControllers().discoverClientModels(options.homeDir) || []; } catch { return []; } })(),
+    resolvedModel,
+    httpProviderKeys: new Set(Object.keys(credentials.providers).filter((k) => k !== '9router' && credentials.providers[k]?.baseUrl)),
+    isExcludedImageModel: (m) => isExcludedImageModel(m, credentials.imageModelIds),
+    normalizeModelId,
+    homeDir: options.homeDir,
+    pathEnv: options.pathEnv,
+    preferAcp: options.preferAcp,
+    clientAgentRunner: options.clientAgentRunner
+  });
+  clientTargets.explicitTargets.forEach((t) => addTarget(t as ChatTarget));
+
   const routerTargets: ChatTarget[] = [];
   if (is9RouterInstalled() || process.env.KONOHA_9ROUTER_URL || /^9router/i.test(resolvedModel || '')) {
     const base = resolve9RouterBaseUrl();
@@ -654,6 +653,7 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
 
   resolveBridgeTargets(options, resolvedModel, addTarget);
   fallbackProviderTargets.forEach(addTarget);
+  clientTargets.fallbackTargets.forEach((t) => addTarget(t as ChatTarget));
 
   return targets;
 }
