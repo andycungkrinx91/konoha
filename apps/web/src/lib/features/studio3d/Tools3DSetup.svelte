@@ -89,8 +89,8 @@
   <!-- Console Page Hero -->
   <PageHero
     title="Yamanaka 3D Toolchain Setup"
-    badgeText={`Blender ${statusData?.toolchain?.components?.blender?.version || 'detected at runtime'}`}
-    description="OS-aware auto-installer for Blender LTS, DCC-MCP Python bridge, hardware acceleration, and live agentic editing."
+    badgeText={`Forma ${statusData?.toolchain?.components?.forma_3d?.mode || 'forma-3d'} -> Blender ${statusData?.toolchain?.components?.blender?.version || 'runtime'}`}
+    description="Two-stage 3D toolchain: Stage 1 Forma (forma-3d / forma-mcp) watertight geometry & zero-GPU studio preview, followed by Stage 2 Blender LTS + DCC-MCP finisher polish."
   >
     {#snippet actions()}
       <div class="flex items-center gap-3">
@@ -172,18 +172,41 @@
   </div>
 
   <!-- Toolchain Component Status Grid -->
-  <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-    <!-- Component 1: Threlte 3D & Manifold -->
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+    <!-- Stage 1: Forma (forma-3d / forma-mcp) -->
     <div class="glass-card-3d p-6 rounded-[5px] border flex flex-col justify-between" style="background-color: var(--color-surface); border-color: var(--color-border);">
       <div>
         <div class="flex items-center justify-between mb-3">
-          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">Core Runtime</span>
+          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">Stage 1 Engine</span>
+          {#if statusData?.toolchain?.components?.forma_3d?.available !== false}
+            <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-success">
+              {statusData?.toolchain?.components?.forma_3d?.ready_state || 'Ready'}
+            </span>
+          {:else}
+            <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-warning">
+              {statusData?.toolchain?.components?.forma_3d?.ready_state || 'Unavailable'}
+            </span>
+          {/if}
+        </div>
+        <h3 class="text-base font-extrabold" style="color: var(--color-text);">Forma (forma-3d)</h3>
+        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Pure-Rust B-rep geometry kernel, Forma-Pipe compiler, and zero-GPU studio PNG preview engine.</p>
+      </div>
+      <div class="mt-6 pt-3 border-t text-[11px] font-mono truncate" style="border-color: var(--color-border); color: var(--color-text-muted);">
+        Mode: {statusData?.toolchain?.components?.forma_3d?.mode || 'npx'} (forma-3d / forma-mcp)
+      </div>
+    </div>
+
+    <!-- Fallback Runtime: Threlte 3D & Manifold -->
+    <div class="glass-card-3d p-6 rounded-[5px] border flex flex-col justify-between" style="background-color: var(--color-surface); border-color: var(--color-border);">
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <span class="text-xs font-bold uppercase tracking-wider text-accent-themed">Stage 1 Fallback</span>
           <span class="px-2 py-0.5 text-[10px] font-extrabold rounded badge-status-success">
             {statusData?.toolchain?.components?.three_manifold?.ready_state || 'Ready'}
           </span>
         </div>
         <h3 class="text-base font-extrabold" style="color: var(--color-text);">Threlte 3D & Manifold</h3>
-        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Threlte v8 + Manifold 3.2.1 watertight geometry kernel & CSG booleans.</p>
+        <p class="text-xs mt-1" style="color: var(--color-text-muted);">Threlte v8 + Manifold 3.2.1 fallback geometry kernel & interactive viewport.</p>
       </div>
       <div class="mt-6 pt-3 border-t text-[11px] font-mono" style="border-color: var(--color-border); color: var(--color-text-muted);">
         Package: manifold-3d@3.2.1

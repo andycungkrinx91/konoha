@@ -336,6 +336,15 @@ function buildStatusPayload(
   }
 ) {
   const { blender, dccMcp, threeVersion, manifoldVersion, threeReady, allReady } = ctx;
+  const formaStatus = (() => {
+    try {
+      const mod = require('./forma_engine') as typeof import('./forma_engine');
+      return mod.getFormaStatus();
+    } catch {
+      return { available: false, installed: false, mode: 'unavailable', command: null, ready_state: 'Unavailable' };
+    }
+  })();
+
   return {
     os: env.osName,
     platform: env.platform,
@@ -343,6 +352,14 @@ function buildStatusPayload(
     toolchainDir: env.toolchainDir,
     overall_ready: allReady,
     components: {
+      forma_3d: {
+        name: 'Forma (forma-3d / forma-mcp)',
+        mode: formaStatus.mode,
+        ready_state: formaStatus.available ? 'Ready' : formaStatus.ready_state,
+        installed: formaStatus.installed,
+        available: formaStatus.available,
+        command: formaStatus.command
+      },
       three_manifold: {
         name: 'Three.js + Manifold CSG',
         version: [threeVersion, manifoldVersion].filter(Boolean).join(' / ') || 'not installed',
@@ -626,7 +643,14 @@ async function installAllTools(options: { onProgress?: ProgressCallback; forceRe
     errors.push({ component, error: message });
     onProgress({ percent: 0, stage: 'Failed', detail: `${component}: ${message}` });
   };
+  const installFormaStep = async () => {
+    const mod = require('../../forma_installer') as typeof import('../../forma_installer');
+    const res = mod.ensureFormaInstalled(true);
+    onProgress({ percent: 20, stage: 'Forma 3D', detail: res.ok ? `forma-3d ready (${res.reason})` : `forma-3d fallback (${res.fallback || res.reason})` });
+    return { success: res.ok || res.mode === 'npx_fallback', reason: res.reason, error: res.error || null };
+  };
   const installers: Array<[string, (opts?: { onProgress?: ProgressCallback; forceReinstall?: boolean }) => Promise<{ success?: boolean; reason?: string; error?: string | null }>]> = [
+    ['forma_3d', installFormaStep],
     ['blender', installBlender],
     ['dcc_mcp', installDccMcpBlender]
   ];

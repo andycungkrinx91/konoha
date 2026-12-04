@@ -2,12 +2,14 @@
   import { useScrollLock } from "#lib/scrollLock.svelte.ts";
   import RefinePanel from './RefinePanel.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
+  import { createInitialPipelineState, formatEngineBadge, formatFinisherBadge } from './pipelineState.ts';
 
   let {
     open = false,
     isGenerating = false,
     progress = 0,
     statusText = '',
+    pipeline = createInitialPipelineState(),
     assetId = null,
     glbUrl = null,
     glbKey = 0,
@@ -70,6 +72,9 @@
           {:else if assetId}
             <span class="text-[10px] font-mono px-2 py-0.5 rounded badge-status-success">Ready</span>
           {/if}
+          <span class="text-[10px] font-mono px-2 py-0.5 rounded border" style="border-color: var(--color-border); color: var(--color-text-muted);">
+            {formatEngineBadge(pipeline?.stage1Engine)} -> {formatFinisherBadge(pipeline?.stage2Finisher)}
+          </span>
         </h3>
         {#if !isGenerating}
           <button
@@ -160,8 +165,32 @@
             Synthesizing 3D Model
           </h4>
           <p class="text-xs text-center mt-1.5 font-mono max-w-md px-4" style="color: var(--color-text-muted);">
-            {statusText || 'Initializing Yamanaka LangGraph engine...'}
+            {statusText || 'Initializing Yamanaka 2-stage 3D pipeline...'}
           </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 w-full max-w-lg mt-6">
+            <div class="p-3 rounded-[5px] border text-left" style="background-color: var(--color-bg); border-color: var(--color-border);">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase font-bold tracking-wider" style="color: var(--color-text-muted);">Stage 1 Geometry</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded {pipeline?.stage1Status === 'done' ? 'badge-status-success' : pipeline?.stage1Status === 'fallback' ? 'badge-status-warning' : 'badge-accent-themed'}">
+                  {pipeline?.stage1Status || 'pending'}
+                </span>
+              </div>
+              <p class="text-xs font-bold mt-1" style="color: var(--color-text);">{formatEngineBadge(pipeline?.stage1Engine)}</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">
+                {pipeline?.fallbackReason ? `Fallback: ${pipeline.fallbackReason}` : 'Watertight B-rep GLB & zero-GPU studio preview'}
+              </p>
+            </div>
+            <div class="p-3 rounded-[5px] border text-left" style="background-color: var(--color-bg); border-color: var(--color-border);">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] uppercase font-bold tracking-wider" style="color: var(--color-text-muted);">Stage 2 Finisher</span>
+                <span class="text-[10px] font-mono px-1.5 py-0.5 rounded {pipeline?.stage2Status === 'done' ? 'badge-status-success' : pipeline?.stage2Status === 'running' ? 'badge-accent-themed' : 'badge-status-info'}">
+                  {pipeline?.stage2Status === 'running' && pipeline?.blenderStep ? `step ${pipeline.blenderStep}/6` : (pipeline?.stage2Status || 'pending')}
+                </span>
+              </div>
+              <p class="text-xs font-bold mt-1" style="color: var(--color-text);">{formatFinisherBadge(pipeline?.stage2Finisher)}</p>
+              <p class="text-[11px] mt-0.5" style="color: var(--color-text-muted);">Bevels, smart UV unwrap, Principled BSDF & studio polish</p>
+            </div>
+          </div>
         </div>
 
       {:else if assetId}

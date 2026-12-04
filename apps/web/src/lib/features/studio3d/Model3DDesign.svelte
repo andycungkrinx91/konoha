@@ -11,6 +11,7 @@
   import Studio3DNav from './Studio3DNav.svelte';
   import ThreeViewport from './ThreeViewport.svelte';
   import type { ClientRenderMode } from './renderCapabilities.ts';
+  import { createInitialPipelineState, reducePipelineEvent } from './pipelineState.ts';
 
   interface CatalogOption {
     id: string;
@@ -80,6 +81,7 @@
   let currentStep = $state(0);
   let activeTool = $state('');
   let activeNarrative = $state('');
+  let pipelineState = $state(createInitialPipelineState());
   let eventSource = $state<EventSource | null>(null);
   let turnaroundRequested = $state(false);
 
@@ -342,7 +344,8 @@
     synthesisError = null;
     currentStep = 0;
     activeTool = 'yamanaka.langgraph.init';
-    activeNarrative = 'Initializing LangGraph 3D workflow and staging directory...';
+    pipelineState = createInitialPipelineState();
+    activeNarrative = pipelineState.narrative;
     turnaroundRequested = TURNAROUND_PROMPT_PATTERN.test(prompt);
 
     startProgressCreep();
@@ -410,9 +413,13 @@
           archetypeMode = payload.archetype_mode || payload.mode;
         }
 
-        if (payload.event === 'base_mesh_ready') {
+        pipelineState = reducePipelineEvent(pipelineState, payload);
+
+        if (payload.event === 'forma_stage_fallback') {
+          activeNarrative = pipelineState.narrative;
+        } else if (payload.event === 'base_mesh_ready') {
           currentStep = Math.max(1, currentStep);
-          activeNarrative = 'Base mesh exported; staging generated GLB...';
+          activeNarrative = pipelineState.narrative;
           synthesisProgress = Math.max(synthesisProgress, STAGE_WEIGHTS.base_mesh_ready);
           if (pendingLiveGlbUrl) {
             currentGlbUrl = pendingLiveGlbUrl;
@@ -627,4 +634,4 @@
   <RecentAssetsCard assets={recentAssets} total={assetsTotal} loading={loadingAssets} error={assetsError} hasMore={hasMoreAssets} onLoadMore={handleLoadMoreAssets} currentAssetId={currentAssetId} onSelect={selectAsset} />
 </div>
 
-<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} turnaroundMode={turnaroundRequested} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />
+<SynthesisModal open={modalOpen} {isGenerating} progress={synthesisProgress} statusText={activeNarrative} pipeline={pipelineState} assetId={currentAssetId} glbUrl={currentGlbUrl} glbKey={liveKey} turnaroundMode={turnaroundRequested} stats={{ triangleCount, vertexCount, isWatertight }} error={synthesisError} onClose={() => { modalOpen = false; }} onRetry={startGeneration} onRefined={handleRefinedAsset} />

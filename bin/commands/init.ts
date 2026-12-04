@@ -160,6 +160,28 @@ function deployRtkRules(args: string[]): void {
   }
 }
 
+function deployFormaEngine(args: string[]): void {
+  const formaSpinner = startSpinner('Checking Forma 3D (wrong-nebula/forma)...');
+  try {
+    const formaInstaller = require('../../src/forma_installer') as {
+      ensureFormaInstalled: (silent?: boolean) => { ok: boolean; reason: string; binaryPath: string | null; fallback?: string };
+      refreshForma: (silent?: boolean) => { ok: boolean; reason: string; binaryPath: string | null; fallback?: string };
+    };
+    const res = args.includes('--force')
+      ? formaInstaller.refreshForma(true)
+      : formaInstaller.ensureFormaInstalled(true);
+    if (res.ok) {
+      formaSpinner.success(`Forma 3D ready (${res.reason}: ${res.binaryPath || 'forma-3d'}).`);
+    } else if (res.fallback) {
+      formaSpinner.warn(`Forma 3D auto-install deferred (${res.reason}); runtime will use ${res.fallback}.`);
+    } else {
+      formaSpinner.warn(`Forma 3D install skipped: ${res.reason}`);
+    }
+  } catch (err) {
+    formaSpinner.warn(`Forma 3D check skipped: ${err instanceof Error ? err.message : String(err)}`);
+  }
+}
+
 function makeClientChecker(requestedClients: string[] | null): (name: string, installed?: boolean) => boolean {
   if (!requestedClients) return (_name: string, installed?: boolean) => Boolean(installed);
   if (requestedClients.includes('all')) return () => true;
@@ -367,6 +389,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
       deployRtkRules(args);
     }
   }
+  deployFormaEngine(args);
 
   // Settle before the summary block: the bar owns the last few lines on screen,
   // and the install summary must not print underneath a live bar.

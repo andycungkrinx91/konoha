@@ -407,6 +407,7 @@ function deployOptionalRtkAndRepairShims(pbar: UpgradeBar, rtk: boolean, globalP
         pbar.logStep('RTK rules deployed');
       } catch { /* best-effort */ }
     }
+    try { const f = (require('../../src/forma_installer') as { refreshForma: (s?: boolean) => { ok: boolean; reason: string } }).refreshForma(true); if (f.ok) pbar.logStep(`Forma 3D ready (${f.reason})`); } catch { /* best-effort */ }
     try {
       const { checkPython } = require('../lib/prompt');
       const { registerMcp } = require('../lib/runtime_mcp');

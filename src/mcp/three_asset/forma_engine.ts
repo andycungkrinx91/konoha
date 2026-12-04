@@ -12,6 +12,7 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { validateGlbHeader } from './exporter';
+import { findManagedFormaBinary } from '../../forma_installer';
 
 const execFileAsync = promisify(execFile);
 
@@ -188,6 +189,11 @@ export function getFormaStatus(): FormaToolchainStatus {
   const envBin = (process.env.KONOHA_FORMA_BIN || '').trim();
   if (envBin && fs.existsSync(envBin)) {
     return buildNativeStatus(envBin, 'configured binary');
+  }
+
+  const managedBin = findManagedFormaBinary();
+  if (managedBin) {
+    return buildNativeStatus(managedBin, 'managed CLI');
   }
 
   const nativeBin = findExecutableOnPath(['forma', 'forma-3d']);

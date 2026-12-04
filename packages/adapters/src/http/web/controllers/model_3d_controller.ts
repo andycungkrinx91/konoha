@@ -384,6 +384,8 @@ function _dispatchAsyncGenerationJob(jobId: string, ctx: GenJobCtx): void {
         job_id: jobId,
         asset_id: (graphResult as AnyRec).asset_id,
         status: (graphResult as AnyRec).status,
+        geometry_engine: (graphResult as AnyRec).geometry_engine,
+        refinement_backend: (graphResult as AnyRec).refinement_backend,
         output_path: (graphResult as AnyRec).output_path,
         tokens: (graphResult as AnyRec).tokens,
         timestamp: new Date().toISOString()
