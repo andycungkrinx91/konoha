@@ -404,6 +404,7 @@ async function tryPromptSynthesisTarget(
     brief: specBrief.ObjectBrief | null;
     chatSender?: typeof sendChatMessage;
     attemptErrors: string[];
+    deadBaseUrls: Set<string>;
   }
 ): Promise<SynthesisResult | null> {
   ctx.emit('llm_synthesis_attempt', { model: target.model, attempt: targetIndex + 1, total_targets: totalTargets, provider: target.kind });
@@ -435,6 +436,10 @@ async function tryPromptSynthesisTarget(
   } catch (err) {
     ctx.circuit.recordFailure();
     const safeMsg = sanitizeError((err as Error).message);
+    const netErr = err as { networkFailure?: boolean };
+    if (netErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(safeMsg)) {
+      ctx.deadBaseUrls.add(target.target_url || target.baseUrl);
+    }
     ctx.attemptErrors.push(`${target.model}: ${safeMsg}`);
     ctx.emit('llm_synthesis_error', { model: target.model, reason: safeMsg });
     process.stderr.write(`[vision_spec] Prompt target attempt failed: ${safeMsg}\n`);
@@ -509,8 +514,8 @@ async function generateSceneSpecFromPrompt(
   }
 
   const userText = buildPromptSynthesisUserText(prompt, name, effectiveArch, target_polycount, brief);
-  const cappedTargets = targets.slice(0, 4);
   const attemptErrors: string[] = [];
+  const deadBaseUrls = new Set<string>();
   const ctx = {
     prompt,
     name,
@@ -522,12 +527,18 @@ async function generateSceneSpecFromPrompt(
     emit,
     brief,
     chatSender: options.chatSender,
-    attemptErrors
+    attemptErrors,
+    deadBaseUrls
   };
 
-  for (const [targetIndex, target] of cappedTargets.entries()) {
-    const res = await tryPromptSynthesisTarget(target, targetIndex, cappedTargets.length, ctx);
+  let attemptIdx = 0;
+  for (const target of targets) {
+    const base = target.target_url || target.baseUrl;
+    if (deadBaseUrls.has(base)) continue;
+    const res = await tryPromptSynthesisTarget(target, attemptIdx, Math.min(4, targets.length), ctx);
     if (res) return res;
+    attemptIdx += 1;
+    if (attemptIdx >= 4) break;
   }
 
   const matched = synthesizeSceneFromPrompt(prompt, name, target_polycount, archetype);

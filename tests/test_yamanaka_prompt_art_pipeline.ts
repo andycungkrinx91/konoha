@@ -355,7 +355,67 @@ async function main(): Promise<void> {
     /3D LLM synthesis failed/i,
     '3D synthesis must throw a clear error instead of silently rendering an unrelated desk/monitor on LLM failure'
   );
-  console.log('  ✓ 2D & 3D LLM synthesis and fail-loud error surfacing verified for "2 side windows" and "glass eye"');
+
+  // Dead baseUrl failover: when 9router on 127.0.0.1:20128 returns ECONNREFUSED, skip remaining models on that dead baseUrl and fail over to the next live provider
+  const multiProviderTargets = [
+    { kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', api_key: '', apiKey: '', model: 'nla/deepseek-v4.1-flash' },
+    { kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', api_key: '', apiKey: '', model: 'ag/gemini-3.8-flash-high' },
+    { kind: 'adacode', target_url: 'https://api.adacode.ai/v1', baseUrl: 'https://api.adacode.ai/v1', api_key: 'k', apiKey: 'k', model: 'adacode/claude-sonnet-4-6' }
+  ];
+  const triedUrls2d: string[] = [];
+  const failover2d = await llm2d.synthesize2DScenesWithLlm({
+    prompt: '2 side windows',
+    targetResolver: () => multiProviderTargets,
+    chatSender: async (target: { target_url: string; model: string }) => {
+      triedUrls2d.push(`${target.target_url}:${target.model}`);
+      if (target.target_url.includes('20128')) {
+        const err = new Error('LLM endpoint http://127.0.0.1:20128/v1/chat/completions unreachable (ECONNREFUSED)') as Error & { networkFailure?: boolean };
+        err.networkFailure = true;
+        throw err;
+      }
+      return {
+        text: JSON.stringify({ scenes: [{ name: 'two_windows', caption: 'Two windows', svg: '<svg viewBox="0 0 640 360"><rect width="640" height="360" fill="#e2e8f0"/><rect x="80" y="60" width="200" height="240" fill="#93c5fd"/><rect x="360" y="60" width="200" height="240" fill="#93c5fd"/></svg>' }] }),
+        content: '',
+        reasoning: '',
+        model_used: 'claude-sonnet-4-6',
+        usage: null,
+        raw: null
+      };
+    }
+  });
+  assert.equal(failover2d.ok, true, '2D LLM synthesis must fail over to next live provider when 9router is ECONNREFUSED');
+  assert.equal(triedUrls2d.length, 2, 'Must skip second model on dead 127.0.0.1:20128 baseUrl and immediately try live provider');
+
+  const triedUrls3d: string[] = [];
+  const failover3d = await visionSpec.generateSceneSpecFromPrompt('2 side windows', {
+    targetResolver: () => multiProviderTargets,
+    chatSender: async (target: { target_url: string; model: string }) => {
+      triedUrls3d.push(`${target.target_url}:${target.model}`);
+      if (target.target_url.includes('20128')) {
+        const err = new Error('LLM endpoint http://127.0.0.1:20128/v1/chat/completions unreachable (ECONNREFUSED)') as Error & { networkFailure?: boolean };
+        err.networkFailure = true;
+        throw err;
+      }
+      return {
+        text: JSON.stringify({
+          name: 'TwoSideWindows',
+          archetype: 'architecture',
+          nodes: [
+            { name: 'left_window_frame', geometry: { type: 'box', params: { width: 0.9, height: 1.2, depth: 0.12 } }, material: { type: 'physical', color: '#78350f', roughness: 0.5 }, transform: { position: [-0.6, 0.6, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } },
+            { name: 'right_window_frame', geometry: { type: 'box', params: { width: 0.9, height: 1.2, depth: 0.12 } }, material: { type: 'physical', color: '#78350f', roughness: 0.5 }, transform: { position: [0.6, 0.6, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } }
+          ]
+        }),
+        content: '',
+        reasoning: '',
+        model_used: 'claude-sonnet-4-6',
+        usage: null,
+        raw: null
+      };
+    }
+  });
+  assert.equal(failover3d.source, 'prompt_synthesis', '3D LLM synthesis must fail over to next live provider when 9router is ECONNREFUSED');
+  assert.equal(triedUrls3d.length, 2, '3D synthesis must skip second model on dead baseUrl and immediately try live provider');
+  console.log('  ✓ 2D & 3D LLM synthesis, dead-endpoint failover, and fail-loud error surfacing verified for "2 side windows" and "glass eye"');
 
   console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
 }

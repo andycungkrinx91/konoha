@@ -179,7 +179,8 @@ async function tryBriefTarget(
   target: modelRouter.ChatTarget,
   userText: string,
   model: string | null,
-  circuit: circuitBreaker.CircuitBreaker
+  circuit: circuitBreaker.CircuitBreaker,
+  deadBaseUrls: Set<string>
 ): Promise<{ brief: ObjectBrief; model_used: string; tokens: TokenTelemetry } | null> {
   try {
     const response = await sendChatMessage(target, {
@@ -201,6 +202,10 @@ async function tryBriefTarget(
     }
   } catch (err) {
     circuit.recordFailure();
+    const netErr = err as { networkFailure?: boolean; causeCode?: string; message?: string };
+    if (netErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(String(netErr?.message || ''))) {
+      deadBaseUrls.add(target.target_url || target.baseUrl);
+    }
     process.stderr.write(`[vision_spec] Object brief attempt failed: ${sanitizeError((err as Error).message)}\n`);
   }
   return null;
@@ -243,9 +248,15 @@ Resolved archetype: ${archetype}
 ${labels.length ? `Surface label text (texture only, never geometry): ${labels.join(', ')}` : ''}
 ${referenceBlock}
 Decompose the subject into its physical parts with relative proportions.`;
-  for (const target of targets.slice(0, 2)) {
-    const res = await tryBriefTarget(target, userText, model, circuit);
+  const deadBaseUrls = new Set<string>();
+  let attempts = 0;
+  for (const target of targets) {
+    const base = target.target_url || target.baseUrl;
+    if (deadBaseUrls.has(base)) continue;
+    attempts += 1;
+    const res = await tryBriefTarget(target, userText, model, circuit, deadBaseUrls);
     if (res) return res;
+    if (attempts >= 4) break;
   }
   return { brief: null, model_used: null, tokens: { ...ZERO_TOKENS }, fallback_reason: 'All brief targets failed' };
 }

@@ -12,14 +12,13 @@ import * as path from 'path';
 import * as nineRouter from '../../nine_router';
 import * as dbMod from '../../db';
 import * as yamlUtils from '@konoha/primitives';
-import * as configAccess from '@konoha/kernel';
-import * as cryptoVault from '@konoha/kernel';
+import * as kernel from '@konoha/kernel';
 import * as chatTransport from './model_router_chat';
 
 const { is9RouterInstalled, discover9RouterModels, get9RouterStatus, DEFAULT_9ROUTER_PORT, DEFAULT_9ROUTER_HOST } = nineRouter;
 const { getConnection } = dbMod;
 const { parseYaml } = yamlUtils;
-const { getConfigValue } = configAccess;
+const { getConfigValue, decryptSecret } = kernel;
 const { sendChatMessage } = chatTransport;
 
 export type ChatTarget = chatTransport.ChatTargetLike;
@@ -175,12 +174,6 @@ function readOpencodeConfig(homeDir: string, providers: Record<string, ProviderC
       source: 'opencode'
     };
   }
-}
-
-function is9RouterProvider(id: string, entry: ProviderCredentialEntry | undefined): boolean {
-  if (!entry) return false;
-  if (/^9router/i.test(id)) return true;
-  return REQUESTED_9ROUTER_HOSTS.test(entry.baseUrl || '');
 }
 
 function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCredentials {
@@ -396,7 +389,13 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
 
   for (const m of nineRouterModels) addModel(m, '9router');
   for (const m of clientModels) addModel(m, 'client_agent');
-  if (!routerConfigured) for (const m of bridgeModels) addModel(m, 'bridge');
+  for (const m of bridgeModels) addModel(m, 'bridge');
+  for (const [provId, entry] of Object.entries(credentials.providers)) {
+    if (!entry.baseUrl || !Array.isArray(entry.models)) continue;
+    for (const modelId of entry.models) {
+      addModel({ id: modelId, model_name: modelId, owned_by: provId, source: entry.source || provId }, 'client_agent');
+    }
+  }
 
   const seenNormalized = new Set<string>();
   const ranked: DiscoveredClientModel[] = [];
@@ -440,7 +439,7 @@ function resolveBridgeTargets(options: RouterOptions, resolvedModel: string | nu
         .get(resolvedModel) as { target_url?: string; auth_token?: string; provider?: string } | undefined;
       if (bridge && bridge.target_url) {
         const clean = bridge.target_url.replace(/\/+$/, '');
-        const decryptedApiKey = bridge.auth_token ? cryptoVault.decryptSecret(bridge.auth_token) : '';
+        const decryptedApiKey = bridge.auth_token ? decryptSecret(bridge.auth_token) : '';
         addTarget({
           kind: bridge.provider || 'bridge',
           target_url: clean,
@@ -475,6 +474,30 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
     });
   }
 
+  const explicitProviderTargets: ChatTarget[] = [];
+  const fallbackProviderTargets: ChatTarget[] = [];
+  const normRequested = normalizeModelId(resolvedModel);
+
+  for (const [id, entry] of Object.entries(credentials.providers)) {
+    if (id === '9router' || !entry.baseUrl) continue;
+    const catalog = candidateModelsFor(id, credentials, resolvedModel);
+    const matchesRequested = Boolean(normRequested && (normRequested.toLowerCase().startsWith(`${id.toLowerCase()}/`) || (Array.isArray(entry.models) && entry.models.includes(normRequested))));
+    for (const modelId of catalog.slice(0, 2)) {
+      const target: ChatTarget = {
+        kind: id,
+        target_url: entry.baseUrl.replace(/\/+$/, ''),
+        baseUrl: entry.baseUrl.replace(/\/+$/, ''),
+        api_key: entry.apiKey || '',
+        apiKey: entry.apiKey || '',
+        model: modelId
+      };
+      if (matchesRequested) explicitProviderTargets.push(target);
+      else fallbackProviderTargets.push(target);
+    }
+  }
+
+  explicitProviderTargets.forEach(addTarget);
+
   const routerTargets: ChatTarget[] = [];
   if (is9RouterInstalled() || process.env.KONOHA_9ROUTER_URL || /^9router/i.test(resolvedModel || '')) {
     const base = resolve9RouterBaseUrl();
@@ -493,25 +516,7 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
   routerTargets.slice(0, 4).forEach(addTarget);
 
   resolveBridgeTargets(options, resolvedModel, addTarget);
-
-  const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
-  if (routerConfigured) return targets;
-
-  for (const [id, entry] of Object.entries(credentials.providers)) {
-    if (id === '9router' || !is9RouterProvider(id, entry) && !entry.models) continue;
-    if (!entry.baseUrl) continue;
-    const catalog = candidateModelsFor(id, credentials, resolvedModel);
-    for (const modelId of catalog.slice(0, 1)) {
-      addTarget({
-        kind: id,
-        target_url: entry.baseUrl.replace(/\/+$/, ''),
-        baseUrl: entry.baseUrl.replace(/\/+$/, ''),
-        api_key: entry.apiKey || '',
-        apiKey: entry.apiKey || '',
-        model: modelId
-      });
-    }
-  }
+  fallbackProviderTargets.forEach(addTarget);
 
   return targets;
 }

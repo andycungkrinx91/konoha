@@ -215,9 +215,12 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
   const system = build2DSystemPrompt();
   const userText = build2DUserPrompt(prompt, String(options.preset || 'product_shot'), shots);
   const attemptedModels: string[] = [];
+  const deadBaseUrls = new Set<string>();
   let lastError = 'LLM returned empty or invalid 2D SVG output';
 
-  for (const target of targets.slice(0, 3)) {
+  for (const target of targets) {
+    const base = target.target_url || target.baseUrl;
+    if (deadBaseUrls.has(base)) continue;
     const targetModel = String(target.model || options.model || 'default');
     attemptedModels.push(targetModel);
     try {
@@ -241,8 +244,14 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
       }
       lastError = `Model "${targetModel}" returned unparseable 2D SVG output`;
     } catch (err) {
-      lastError = `Model "${targetModel}" failed: ${sanitizeErrorMessage(err instanceof Error ? err.message : String(err))}`;
+      const msg = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
+      const netErr = err as { networkFailure?: boolean };
+      if (netErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(msg)) {
+        deadBaseUrls.add(base);
+      }
+      lastError = `Model "${targetModel}" failed: ${msg}`;
     }
+    if (attemptedModels.length >= 4) break;
   }
 
   return {

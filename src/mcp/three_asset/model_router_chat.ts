@@ -38,9 +38,12 @@ export interface SendChatMessageArgs {
   onProgress?: (progress: ChatProgressPayload) => void;
 }
 
-interface HttpModelError extends Error {
+export interface HttpModelError extends Error {
   status?: number;
   model?: string;
+  networkFailure?: boolean;
+  causeCode?: string;
+  baseUrl?: string;
 }
 
 interface SseAccumulator {
@@ -53,9 +56,30 @@ interface SseAccumulator {
 const PROVIDER_PREFIX = /^(?:9router[/-])+/i;
 const EFFORT_SUFFIX = /:(?:none|low|medium|high|max|auto|xhigh|thinking)$/i;
 
-function normalizeChatModelId(rawId: unknown): string {
+function normalizeChatModelId(rawId: unknown, targetKind?: string): string {
   if (!rawId || typeof rawId !== 'string') return '';
-  return rawId.trim().replace(PROVIDER_PREFIX, '').replace(EFFORT_SUFFIX, '').trim();
+  let normalized = rawId.trim().replace(PROVIDER_PREFIX, '').replace(EFFORT_SUFFIX, '').trim();
+  const kind = String(targetKind || '').trim();
+  if (kind && kind !== '9router' && kind !== 'custom' && kind !== 'bridge') {
+    const kindPrefix = new RegExp(`^${kind.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/`, 'i');
+    if (kindPrefix.test(normalized)) {
+      normalized = normalized.replace(kindPrefix, '').trim();
+    }
+  }
+  return normalized;
+}
+
+function formatNetworkError(err: unknown, chatUrl: string, baseUrl: string, model: string): HttpModelError {
+  const baseErr = err instanceof Error ? err : new Error(String(err || 'network error'));
+  const cause = (baseErr as { cause?: { code?: string; message?: string; address?: string; port?: number } }).cause;
+  const code = cause?.code || '';
+  const detail = cause?.message || baseErr.message || 'fetch failed';
+  const wrapped = new Error(`LLM endpoint ${chatUrl} unreachable (${code ? `${code}: ` : ''}${detail})`) as HttpModelError;
+  wrapped.model = model;
+  wrapped.baseUrl = baseUrl;
+  wrapped.causeCode = code || undefined;
+  wrapped.networkFailure = true;
+  return wrapped;
 }
 
 function buildChatMessages(chatArgs: SendChatMessageArgs): Array<{ role: string; content: unknown }> {
@@ -180,7 +204,7 @@ async function sendChatMessage(
   const baseUrl = (target.target_url || target.baseUrl).replace(/\/+$/, '');
   const apiKey = target.api_key || target.apiKey || '';
   const timeoutMs = chatArgs.timeoutMs || 90000;
-  const requestedModel = normalizeChatModelId(chatArgs.model || target.model || 'default') || 'default';
+  const requestedModel = normalizeChatModelId(chatArgs.model || target.model || 'default', target.kind) || 'default';
   const messages = buildChatMessages(chatArgs);
 
   const chatUrl = baseUrl.endsWith('/chat/completions') ? baseUrl : `${baseUrl}/chat/completions`;
@@ -188,19 +212,24 @@ async function sendChatMessage(
   if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
   const useStream = shouldTargetUseStream(target, chatArgs);
 
-  const res = await fetch(chatUrl, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: requestedModel,
-      messages,
-      temperature: chatArgs.temperature !== undefined ? chatArgs.temperature : 0.2,
-      max_tokens: chatArgs.max_tokens || 12288,
-      stream: useStream,
-      ...(chatArgs.cacheKey ? { cache_key: chatArgs.cacheKey, prompt_cache_key: chatArgs.cacheKey } : {})
-    }),
-    signal: AbortSignal.timeout(timeoutMs)
-  });
+  let res: Response;
+  try {
+    res = await fetch(chatUrl, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: requestedModel,
+        messages,
+        temperature: chatArgs.temperature !== undefined ? chatArgs.temperature : 0.2,
+        max_tokens: chatArgs.max_tokens || 12288,
+        stream: useStream,
+        ...(chatArgs.cacheKey ? { cache_key: chatArgs.cacheKey, prompt_cache_key: chatArgs.cacheKey } : {})
+      }),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+  } catch (err) {
+    throw formatNetworkError(err, chatUrl, baseUrl, requestedModel);
+  }
 
   if (!res.ok) {
     const errorText = await res.text().catch(() => '');
