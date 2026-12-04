@@ -102,7 +102,12 @@ export function isNineRouterModelEntry(entry: StudioModelEntry | string | null |
   if (!entry) return false;
   if (typeof entry === 'string') return isNineRouterModelId(entry);
   const tagFields = [entry.group, entry.source, entry.bridge, entry.owned_by];
-  if (tagFields.some((val) => typeof val === 'string' && val.trim().toLowerCase() === '9router')) {
+  if (
+    tagFields.some((val) => {
+      const norm = typeof val === 'string' ? val.trim().toLowerCase() : '';
+      return norm === '9router' || norm === 'client:9router';
+    })
+  ) {
     return true;
   }
   return (
@@ -110,6 +115,32 @@ export function isNineRouterModelEntry(entry: StudioModelEntry | string | null |
     isNineRouterModelId(entry.model_name) ||
     isNineRouterModelId(entry.raw_id)
   );
+}
+
+export function isClientCodingAgentEntry(entry: StudioModelEntry | null | undefined): boolean {
+  if (!entry || typeof entry !== 'object') return false;
+  if (isNineRouterModelEntry(entry)) return false;
+  const source = String(entry.source || '').trim().toLowerCase();
+  const group = String(entry.group || '').trim().toLowerCase();
+  return source.startsWith('client:') || group === 'client_agent' || group === 'client_agents';
+}
+
+export function partitionAgentBridgeModels<T extends StudioModelEntry>(
+  models: readonly T[]
+): { clientAgentModels: T[]; nineRouterModels: T[]; otherModels: T[] } {
+  const clientAgentModels: T[] = [];
+  const nineRouterModels: T[] = [];
+  const otherModels: T[] = [];
+  for (const entry of Array.isArray(models) ? models : []) {
+    if (isNineRouterModelEntry(entry)) {
+      nineRouterModels.push(entry);
+    } else if (isClientCodingAgentEntry(entry)) {
+      clientAgentModels.push(entry);
+    } else {
+      otherModels.push(entry);
+    }
+  }
+  return { clientAgentModels, nineRouterModels, otherModels };
 }
 
 /**

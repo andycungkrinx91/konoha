@@ -91,7 +91,7 @@ function loadCommonControllers(): { discoverClientModels: (homeDir?: string) => 
 
 const REQUESTED_9ROUTER_HOSTS = new RegExp(`(?:9router|:${getConfigValue('nine_router_port')})`, 'i');
 const PROVIDER_PREFIX = /^(?:9router[/-])+/i;
-const EFFORT_SUFFIX = /:(?:none|low|medium|high|max|auto|xhigh|thinking)$/i;
+const EFFORT_SUFFIX = /:(?:none|off|minimal|low|medium|high|max|auto|xhigh|thinking)$/i;
 const IMAGE_MODEL_ID_PATTERN =
   /(?:image-preview|dall-e|imagen|gpt-image|midjourney|comfyui|stable-diffusion|grok-imagine|(?:^|[^a-z0-9])(?:flux|sdxl)(?:$|[^a-z0-9]|\d)|[-_/]image(?:$|[-_/](?:preview|mini|latest|gen|generation|\d+)))/i;
 
@@ -416,12 +416,46 @@ function rankModels(models: DiscoveredClientModel[], preferredModels: string[]):
     .map((entry) => entry.model);
 }
 
-function filterRouterOwnedModels(models: DiscoveredClientModel[]): DiscoveredClientModel[] {
-  return models.filter((m) => {
-    const owner = String((m && (m.owned_by || m.bridge || m.source)) || '');
-    const id = String((m && m.id) || '');
-    return /9router/i.test(owner) || /9router/i.test(id) || !owner;
-  });
+function isRouterOwnedModel(m: DiscoveredClientModel): boolean {
+  const owner = String((m && (m.owned_by || m.bridge || m.source)) || '').trim();
+  const bridge = String((m && m.bridge) || '').trim();
+  const source = String((m && m.source) || '').trim();
+  return /^9router$/i.test(owner) || /^9router$/i.test(bridge) || source === '9router' || source === 'client:9router';
+}
+
+function collectClientAgentModels(
+  discoveredClients: DiscoveredClientModel[],
+  nineRouterModels: DiscoveredClientModel[],
+  credentials: ClientProviderCredentials
+): DiscoveredClientModel[] {
+  const deduped: DiscoveredClientModel[] = [];
+  const seen = new Set<string>();
+  const dropCachedRouterDuplicates = nineRouterModels.length > 0;
+  for (const m of discoveredClients) {
+    if (!m || !m.id || isExcludedImageModel(m, credentials.imageModelIds)) continue;
+    if (dropCachedRouterDuplicates && m.source === 'client:omp' && isRouterOwnedModel(m)) continue;
+    const norm = normalizeModelId(m.id);
+    if (!norm || seen.has(norm)) continue;
+    seen.add(norm);
+    deduped.push({ ...m, group: m.group || 'client_agent' });
+  }
+  for (const [provId, entry] of Object.entries(credentials.providers)) {
+    if (provId === '9router' || !entry.baseUrl || !Array.isArray(entry.models)) continue;
+    for (const modelId of entry.models) {
+      const norm = normalizeModelId(modelId);
+      if (!norm || seen.has(norm) || isExcludedImageModel(norm, credentials.imageModelIds)) continue;
+      seen.add(norm);
+      deduped.push({
+        id: norm,
+        model_name: norm,
+        bridge: provId,
+        owned_by: provId,
+        source: entry.source ? `client:${entry.source}` : `client:${provId}`,
+        group: 'client_agent'
+      });
+    }
+  }
+  return deduped;
 }
 
 async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
@@ -436,12 +470,10 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
   };
 }> {
   const credentials = readClientProviderCredentials(options.homeDir);
-  const routerConfigured = Boolean(credentials.providers['9router'] && credentials.providers['9router'].baseUrl);
   const { discoverClientModels } = loadCommonControllers();
   const discoveredClients = (discoverClientModels(options.homeDir) || []).filter(
     (m) => !isExcludedImageModel(m, credentials.imageModelIds)
   );
-  const clientModels = routerConfigured ? filterRouterOwnedModels(discoveredClients) : discoveredClients;
   const nineRouterStatus = await get9RouterStatus();
 
   let nineRouterModels: DiscoveredClientModel[] = [];
@@ -454,6 +486,8 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
       nineRouterModels = [];
     }
   }
+
+  const clientModels = collectClientAgentModels(discoveredClients, nineRouterModels, credentials);
 
   let bridgeModels: DiscoveredClientModel[] = [];
   try {
@@ -484,15 +518,9 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
     allModels.push({ ...m, group });
   }
 
+  for (const m of clientModels) addModel(m, isRouterOwnedModel(m) ? '9router' : 'client_agent');
   for (const m of nineRouterModels) addModel(m, '9router');
-  for (const m of clientModels) addModel(m, 'client_agent');
   for (const m of bridgeModels) addModel(m, 'bridge');
-  for (const [provId, entry] of Object.entries(credentials.providers)) {
-    if (!entry.baseUrl || !Array.isArray(entry.models)) continue;
-    for (const modelId of entry.models) {
-      addModel({ id: modelId, model_name: modelId, owned_by: provId, source: entry.source || provId }, 'client_agent');
-    }
-  }
 
   const seenNormalized = new Set<string>();
   const ranked: DiscoveredClientModel[] = [];

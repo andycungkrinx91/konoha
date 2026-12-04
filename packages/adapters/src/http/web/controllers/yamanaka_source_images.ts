@@ -239,6 +239,7 @@ export function validateSourceImageRefs(
 }
 
 export async function listYamanaka2DModels(): Promise<{
+  nine_router: Record<string, unknown> | null;
   client_default_model: string | null;
   preferred_models: string[];
   models: TextModelCatalogEntry[];
@@ -253,6 +254,7 @@ export async function listYamanaka2DModels(): Promise<{
   const defaultModel = (typeof discovered?.client_default_model === 'string' && discovered.client_default_model)
     || (models[0]?.id ?? null);
   return {
+    nine_router: discovered?.nine_router ?? null,
     client_default_model: defaultModel,
     preferred_models: Array.isArray(discovered?.preferred_models) ? discovered.preferred_models : [],
     models,
@@ -270,6 +272,7 @@ export async function handleList2DModels(res: ServerResponse): Promise<true> {
     return sendJson(res, 200, {
       success: true,
       default_model: '',
+      nine_router: catalog.nine_router,
       client_default_model: catalog.client_default_model,
       preferred_models: catalog.preferred_models,
       models: catalog.models,

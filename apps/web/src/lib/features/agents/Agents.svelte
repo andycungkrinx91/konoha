@@ -8,6 +8,7 @@
   import NinjaLoader from "#lib/shared/ui/NinjaLoader.svelte";
   import AnimatedNinjaSprite from "#lib/shared/ui/AnimatedNinjaSprite.svelte";
   import { getNinjaBySlug } from "#lib/shared/ui/ninjaRoster.ts";
+  import { partitionAgentBridgeModels, type StudioModelEntry } from "#lib/features/studio3d/modelSelectionGuard.ts";
   import CreateAgentModal from "./CreateAgentModal.svelte";
 
   interface NinjaAgentItem {
@@ -23,17 +24,19 @@
 
   let agents = $state<NinjaAgentItem[]>([]);
   let allSkills = $state<string[]>([]);
-  let bridgeModels = $state<Record<string, any>[]>([]);
+  let bridgeModels = $state<StudioModelEntry[]>([]);
   let nineRouterStatus = $state<Record<string, any> | null>(null);
   let loading = $state(true);
   let error = $state("");
 
-  let nineRouterModels = $derived(bridgeModels.filter(m => m.bridge === '9router' || m.source === '9router'));
+  let modelGroups = $derived(partitionAgentBridgeModels(bridgeModels));
+  let clientAgentModels = $derived(modelGroups.clientAgentModels);
+  let nineRouterModels = $derived(modelGroups.nineRouterModels);
   const SHOW_YAMANAKA_AGENT = true;
   let visibleAgents = $derived(
     (agents || []).filter((a) => SHOW_YAMANAKA_AGENT || String(a.name || '').toLowerCase() !== 'yamanaka')
   );
-  let otherModels = $derived(bridgeModels.filter(m => m.bridge !== '9router' && m.source !== '9router'));
+  let otherModels = $derived(modelGroups.otherModels);
 
   const rankIcons: Record<string, string> = {
     sannin: "M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.519 4.674a1 1 0 00.95.69h4.915c.969 0 1.371 1.24.588 1.81l-3.976 2.888a1 1 0 00-.363 1.118l1.518 4.674c.3.922-.755 1.688-1.538 1.118l-3.976-2.888a1 1 0 00-1.176 0l-3.976 2.888c-.783.57-1.838-.197-1.538-1.118l1.518-4.674a1 1 0 00-.363-1.118l-3.976-2.888c-.784-.57-.38-1.81.588-1.81h4.914a1 1 0 00.951-.69l1.519-4.674z",
@@ -456,6 +459,13 @@
                   <option value="">⤺ Inherit (host client default)</option>
                   {#if agent.model && !bridgeModels.some(m => m.id === agent.model)}
                     <option value={agent.model}>{agent.model} (Custom Assigned)</option>
+                  {/if}
+                  {#if clientAgentModels.length > 0}
+                    <optgroup label="Client Coding Agents">
+                      {#each clientAgentModels as m}
+                        <option value={m.id}>{m.model_name || m.id} {m.bridge ? `(${m.bridge})` : ''}</option>
+                      {/each}
+                    </optgroup>
                   {/if}
                   {#if nineRouterModels.length > 0}
                     <optgroup label="9router Endpoints (Auto-Detected Local Gateway)">

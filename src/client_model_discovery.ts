@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { parseYaml } from '@konoha/primitives';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -49,7 +50,33 @@ function _addDiscoveredModel(discovered: DiscoveredModel[], seenIds: Set<string>
   }
 }
 
-function _parseOmpRowModels(row: Record<string, unknown>, discovered: DiscoveredModel[], seenIds: Set<string>): void {
+const OMP_SKIPPED_ROLE_KEYS = new Set(['speech', 'dictation', 'web', 'image']);
+const CLAUDE_ALIAS_ENV_MAP: Record<string, string> = {
+  opus: 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  sonnet: 'ANTHROPIC_DEFAULT_SONNET_MODEL',
+  haiku: 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  fable: 'ANTHROPIC_DEFAULT_FABLE_MODEL'
+};
+
+function _readYamlObject(filePath: string): Record<string, unknown> | null {
+  if (!fs.existsSync(filePath)) return null;
+  try {
+    const parsed = parseYaml(fs.readFileSync(filePath, 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch (err) {
+    process.stderr.write(`[common] yaml model discovery skipped for ${filePath}: ${errMessage(err)}\n`);
+    return null;
+  }
+}
+
+function _parseOmpRowModels(
+  row: Record<string, unknown>,
+  discovered: DiscoveredModel[],
+  seenIds: Set<string>,
+  configuredProviders: Set<string> | null
+): void {
   if (typeof row.models !== 'string' || !row.models) return;
   try {
     const list: unknown = JSON.parse(row.models);
@@ -57,11 +84,13 @@ function _parseOmpRowModels(row: Record<string, unknown>, discovered: Discovered
     for (const raw of list) {
       const m = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
       if (!m) continue;
+      const provider = typeof m.provider === 'string' && m.provider ? m.provider : 'omp';
+      if (configuredProviders && !configuredProviders.has(provider) && provider !== 'omp') continue;
       _addDiscoveredModel(discovered, seenIds, {
         id: m.id,
         model_name: m.name || m.id,
-        bridge: typeof m.provider === 'string' && m.provider ? m.provider : 'omp',
-        owned_by: typeof m.provider === 'string' && m.provider ? m.provider : 'omp',
+        bridge: provider,
+        owned_by: provider,
         source: 'client:omp',
         imageOutput: m.imageOutput === true,
         kind: typeof m.kind === 'string' ? m.kind : undefined,
@@ -71,37 +100,131 @@ function _parseOmpRowModels(row: Record<string, unknown>, discovered: Discovered
   } catch (_) { /* ignore */ }
 }
 
+function _collectOmpProviderModels(
+  discovered: DiscoveredModel[],
+  seenIds: Set<string>,
+  providers: Record<string, unknown> | null
+): { configuredProviders: Set<string>; hasExplicitConfig: boolean } {
+  const configuredProviders = new Set<string>();
+  let hasExplicitConfig = false;
+  if (!providers) return { configuredProviders, hasExplicitConfig };
+  for (const [provId, rawProv] of Object.entries(providers)) {
+    if (!rawProv || typeof rawProv !== 'object') continue;
+    hasExplicitConfig = true;
+    configuredProviders.add(provId);
+    const provModels = (rawProv as { models?: unknown }).models;
+    if (!Array.isArray(provModels)) continue;
+    for (const item of provModels) {
+      const obj = item && typeof item === 'object' ? (item as Record<string, unknown>) : null;
+      const id = typeof item === 'string' ? item : obj?.id;
+      _addDiscoveredModel(discovered, seenIds, {
+        id,
+        model_name: (obj && obj.name) || id,
+        bridge: provId,
+        owned_by: provId,
+        source: 'client:omp'
+      });
+    }
+  }
+  return { configuredProviders, hasExplicitConfig };
+}
+
+function _discoverOmpConfiguredFiles(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): {
+  configuredProviders: Set<string>;
+  hasExplicitConfig: boolean;
+} {
+  const modelsYml = _readYamlObject(path.join(home, '.omp', 'agent', 'models.yml'));
+  const providers = modelsYml && typeof modelsYml.providers === 'object' ? (modelsYml.providers as Record<string, unknown>) : null;
+  const { configuredProviders, hasExplicitConfig: hasProviderCfg } = _collectOmpProviderModels(discovered, seenIds, providers);
+  let hasExplicitConfig = hasProviderCfg;
+  const configYml = _readYamlObject(path.join(home, '.omp', 'agent', 'config.yml'));
+  const roles = configYml && typeof configYml.modelRoles === 'object' ? (configYml.modelRoles as Record<string, unknown>) : null;
+  if (!roles) return { configuredProviders, hasExplicitConfig };
+  for (const [role, rawVal] of Object.entries(roles)) {
+    if (OMP_SKIPPED_ROLE_KEYS.has(role.toLowerCase()) || typeof rawVal !== 'string') continue;
+    const trimmed = rawVal.trim().replace(/:(auto|minimal|low|medium|high|xhigh|off)$/i, '');
+    if (!trimmed) continue;
+    hasExplicitConfig = true;
+    const isRouter = /^9router\//i.test(trimmed);
+    const id = isRouter ? trimmed.replace(/^9router\//i, '') : trimmed;
+    _addDiscoveredModel(discovered, seenIds, {
+      id,
+      model_name: id,
+      bridge: isRouter ? '9router' : 'omp',
+      owned_by: isRouter ? '9router' : 'omp',
+      source: 'client:omp'
+    });
+  }
+  return { configuredProviders, hasExplicitConfig };
+}
+
 function _discoverOmpModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
+  const { configuredProviders, hasExplicitConfig } = _discoverOmpConfiguredFiles(discovered, seenIds, home);
   const ompDbPath = path.join(home, '.omp', 'agent', 'models.db');
   if (!fs.existsSync(ompDbPath)) return;
+  const providerFilter = hasExplicitConfig && configuredProviders.size > 0 ? configuredProviders : null;
   const DatabaseCtor = (require('@konoha/kernel') as { SqliteDatabase: new (p: string, opts?: { readonly?: boolean; fileMustExist?: boolean }) => Database }).SqliteDatabase;
   const ompConn = new DatabaseCtor(ompDbPath, { readonly: true, fileMustExist: true });
   try {
     const rows = ompConn.prepare('SELECT models FROM model_cache').all();
-    for (const row of rows) _parseOmpRowModels(row, discovered, seenIds);
+    for (const row of rows) _parseOmpRowModels(row, discovered, seenIds, providerFilter);
   } finally {
     ompConn.close();
   }
 }
 
+function _collectClaudeListModels(
+  list: unknown,
+  pushId: (rawId: unknown, name?: unknown) => void
+): void {
+  if (!Array.isArray(list)) return;
+  for (const m of list) {
+    const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
+    pushId(typeof m === 'string' ? m : obj?.id, obj?.name);
+  }
+}
+
+function _discoverClaudeSettingsFile(
+  claudeSettingsPath: string,
+  pushId: (rawId: unknown, name?: unknown) => void
+): void {
+  if (!fs.existsSync(claudeSettingsPath)) return;
+  try {
+    const settings = JSON.parse(fs.readFileSync(claudeSettingsPath, 'utf8')) as {
+      model?: unknown;
+      models?: unknown;
+      customModels?: unknown;
+      env?: Record<string, unknown>;
+    } | null;
+    const env = settings?.env && typeof settings.env === 'object' ? settings.env : {};
+    for (const envKey of ['ANTHROPIC_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL', 'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL', 'ANTHROPIC_DEFAULT_FABLE_MODEL']) {
+      pushId(env[envKey]);
+    }
+    if (typeof settings?.model === 'string') {
+      const mappedKey = CLAUDE_ALIAS_ENV_MAP[settings.model.trim().toLowerCase()];
+      if (!mappedKey || !env[mappedKey]) pushId(settings.model);
+    }
+    _collectClaudeListModels(settings?.models, pushId);
+    _collectClaudeListModels(settings?.customModels, pushId);
+  } catch (err) {
+    process.stderr.write(`[common] model discovery skipped for ${claudeSettingsPath}: ${errMessage(err)}\n`);
+  }
+}
+
 function _discoverClaudeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
+  const meta = { bridge: 'claude', owned_by: 'claude', source: 'client:claudecode' };
+  const pushId = (rawId: unknown, name?: unknown): void => {
+    const id = typeof rawId === 'string' ? rawId.trim() : '';
+    if (!id) return;
+    _addDiscoveredModel(discovered, seenIds, { id, model_name: typeof name === 'string' && name ? name : id, ...meta });
+  };
+  _discoverClaudeSettingsFile(path.join(home, '.claude', 'settings.json'), pushId);
   const claudeJsonPath = path.join(home, '.claude.json');
   if (!fs.existsSync(claudeJsonPath)) return;
   try {
-    const data = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8')) as { models?: unknown; customModels?: unknown } | null;
-    const cModels = data?.models || data?.customModels || [];
-    if (!Array.isArray(cModels)) return;
-    for (const m of cModels) {
-      const obj = typeof m === 'object' && m !== null ? (m as Record<string, unknown>) : null;
-      const id = typeof m === 'string' ? m : obj?.id;
-      _addDiscoveredModel(discovered, seenIds, {
-        id,
-        model_name: obj && obj.name ? obj.name : id,
-        bridge: 'claude',
-        owned_by: 'claude',
-        source: 'client:claudecode'
-      });
-    }
+    const data = JSON.parse(fs.readFileSync(claudeJsonPath, 'utf8')) as { model?: unknown; models?: unknown; customModels?: unknown } | null;
+    if (typeof data?.model === 'string') pushId(data.model);
+    _collectClaudeListModels(data?.models || data?.customModels, pushId);
   } catch (err) {
     process.stderr.write(`[common] model discovery skipped for ${claudeJsonPath}: ${errMessage(err)}\n`);
   }
@@ -153,10 +276,20 @@ function _discoverOpenCodeModels(discovered: DiscoveredModel[], seenIds: Set<str
   if (!fs.existsSync(opencodePath)) return;
   try {
     const data = JSON.parse(fs.readFileSync(opencodePath, 'utf8')) as {
+      model?: unknown;
+      small_model?: unknown;
+      agent?: Record<string, { model?: unknown }>;
       models?: unknown;
       provider?: Record<string, { models?: Record<string, Record<string, unknown>> }>;
     } | null;
-    if (Array.isArray(data?.models)) _discoverOpenCodeArrayModels(discovered, seenIds, data.models);
+    const topModels: unknown[] = [data?.model, data?.small_model];
+    if (data?.agent && typeof data.agent === 'object') {
+      for (const agentCfg of Object.values(data.agent)) {
+        if (agentCfg && typeof agentCfg.model === 'string') topModels.push(agentCfg.model);
+      }
+    }
+    if (Array.isArray(data?.models)) topModels.push(...data.models);
+    _discoverOpenCodeArrayModels(discovered, seenIds, topModels.filter(Boolean));
     if (data?.provider && typeof data.provider === 'object') {
       _discoverOpenCodeProviderModels(discovered, seenIds, data.provider);
     }
@@ -229,21 +362,20 @@ function _discoverAntigravityModels(discovered: DiscoveredModel[], seenIds: Set<
 
 function _discoverCodexModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const tomlPath = path.join(home, '.codex', 'config.toml');
-  if (fs.existsSync(tomlPath)) {
-    try {
-      const text = fs.readFileSync(tomlPath, 'utf8');
-      const match = text.match(/model\s*=\s*["']([^"']+)["']/);
-      if (match && match[1]) {
-        _addDiscoveredModel(discovered, seenIds, {
-          id: match[1],
-          model_name: match[1],
-          bridge: 'codex',
-          owned_by: 'codex',
-          source: 'client:codex'
-        });
-      }
-    } catch { /* intentional best-effort fallback */ }
-  }
+  if (!fs.existsSync(tomlPath)) return;
+  try {
+    const text = fs.readFileSync(tomlPath, 'utf8');
+    for (const match of text.matchAll(/^\s*model\s*=\s*["']([^"']+)["']/gm)) {
+      if (!match[1]) continue;
+      _addDiscoveredModel(discovered, seenIds, {
+        id: match[1],
+        model_name: match[1],
+        bridge: 'codex',
+        owned_by: 'codex',
+        source: 'client:codex'
+      });
+    }
+  } catch { /* intentional best-effort fallback */ }
 }
 
 function _discoverCommandCodeModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
@@ -259,17 +391,59 @@ function _discoverCommandCodeModels(discovered: DiscoveredModel[], seenIds: Set<
   );
 }
 
+function _collectPiProviderModels(
+  discovered: DiscoveredModel[],
+  seenIds: Set<string>,
+  providers: Record<string, { models?: unknown }>
+): void {
+  for (const [provId, prov] of Object.entries(providers)) {
+    const provModels = prov && typeof prov === 'object' ? prov.models : null;
+    if (!provModels || typeof provModels !== 'object') continue;
+    const entries = Array.isArray(provModels)
+      ? provModels
+      : Object.entries(provModels).map(([k, v]) => ({ ...(v as Record<string, unknown>), id: (v as Record<string, unknown>)?.id || k }));
+    for (const raw of entries) {
+      const obj = typeof raw === 'object' && raw !== null ? (raw as Record<string, unknown>) : null;
+      const rawId = typeof raw === 'string' ? raw : obj?.id;
+      const id = typeof rawId === 'string' && rawId ? (rawId.includes('/') ? rawId : `${provId}/${rawId}`) : '';
+      _addDiscoveredModel(discovered, seenIds, {
+        id,
+        model_name: (obj && obj.name) || id,
+        bridge: 'pi',
+        owned_by: 'pi',
+        source: 'client:pi'
+      });
+    }
+  }
+}
+
 function _discoverPiModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.pi', 'agent', 'settings.json'),
-      path.join(home, '.pi', 'agent', 'models.json')
-    ],
-    ['defaultModel'],
-    { bridge: 'pi', owned_by: 'pi', source: 'client:pi' }
-  );
+  const piPaths = [
+    path.join(home, '.pi', 'agent', 'settings.json'),
+    path.join(home, '.pi', 'agent', 'models.json')
+  ];
+  _collectPathModels(discovered, seenIds, piPaths, ['defaultModel', 'model'], {
+    bridge: 'pi',
+    owned_by: 'pi',
+    source: 'client:pi'
+  });
+  for (const candidate of piPaths) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(candidate, 'utf8')) as {
+        modelThinkingLevels?: Record<string, unknown>;
+        providers?: Record<string, { models?: unknown }>;
+      } | null;
+      for (const modelId of Object.keys(data?.modelThinkingLevels || {})) {
+        _addDiscoveredModel(discovered, seenIds, { id: modelId, model_name: modelId, bridge: 'pi', owned_by: 'pi', source: 'client:pi' });
+      }
+      if (data?.providers && typeof data.providers === 'object') {
+        _collectPiProviderModels(discovered, seenIds, data.providers);
+      }
+    } catch (err) {
+      process.stderr.write(`[common] pi model discovery skipped for ${candidate}: ${errMessage(err)}\n`);
+    }
+  }
 }
 
 function _readAgentModelsFromDb(): Array<{ model?: string }> {
@@ -312,7 +486,6 @@ function discoverClientModels(homeDir?: string): DiscoveredModel[] {
   const runStep = (site: string, fn: () => void): void => {
     try { fn(); } catch (err) { swallow(err, `client_model_discovery:${site}`); }
   };
-  runStep('omp', () => _discoverOmpModels(discovered, seenIds, home));
   runStep('claude', () => _discoverClaudeModels(discovered, seenIds, home));
   runStep('cursor', () => _discoverCursorModels(discovered, seenIds, home));
   runStep('antigravity', () => _discoverAntigravityModels(discovered, seenIds, home));
@@ -320,6 +493,7 @@ function discoverClientModels(homeDir?: string): DiscoveredModel[] {
   runStep('opencode', () => _discoverOpenCodeModels(discovered, seenIds, home));
   runStep('commandcode', () => _discoverCommandCodeModels(discovered, seenIds, home));
   runStep('pi', () => _discoverPiModels(discovered, seenIds, home));
+  runStep('omp', () => _discoverOmpModels(discovered, seenIds, home));
   runStep('konoha_agents', () => _discoverKonohaAgentModels(discovered, seenIds));
 
   return discovered;

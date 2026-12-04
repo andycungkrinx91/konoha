@@ -10,7 +10,15 @@
 
 import * as modelRouter from '../../../mcp/three_asset/model_router';
 
-const { resolveChatTargets, sendChatMessage } = modelRouter;
+const {
+  resolveChatTargets,
+  sendChatMessage,
+  createTargetFailoverState,
+  shouldSkipTarget,
+  recordTargetFailure
+} = modelRouter;
+
+const MAX_2D_SYNTHESIS_ATTEMPTS = 16;
 
 export interface Llm2DShotInput {
   id?: string;
@@ -215,12 +223,11 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
   const system = build2DSystemPrompt();
   const userText = build2DUserPrompt(prompt, String(options.preset || 'product_shot'), shots);
   const attemptedModels: string[] = [];
-  const deadBaseUrls = new Set<string>();
+  const failoverState = createTargetFailoverState();
   let lastError = 'LLM returned empty or invalid 2D SVG output';
 
   for (const target of targets) {
-    const base = target.target_url || target.baseUrl;
-    if (deadBaseUrls.has(base)) continue;
+    if (shouldSkipTarget(target, failoverState)) continue;
     const targetModel = String(target.model || options.model || 'default');
     attemptedModels.push(targetModel);
     try {
@@ -245,13 +252,10 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
       lastError = `Model "${targetModel}" returned unparseable 2D SVG output`;
     } catch (err) {
       const msg = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
-      const netErr = err as { networkFailure?: boolean };
-      if (netErr?.networkFailure || /ECONNREFUSED|ENOTFOUND|EHOSTUNREACH|unreachable/i.test(msg)) {
-        deadBaseUrls.add(base);
-      }
+      recordTargetFailure(target, err, failoverState);
       lastError = `Model "${targetModel}" failed: ${msg}`;
     }
-    if (attemptedModels.length >= 4) break;
+    if (attemptedModels.length >= MAX_2D_SYNTHESIS_ATTEMPTS) break;
   }
 
   return {

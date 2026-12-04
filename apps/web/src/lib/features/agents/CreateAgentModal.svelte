@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { partitionAgentBridgeModels, type StudioModelEntry } from "#lib/features/studio3d/modelSelectionGuard.ts";
+
   let {
     createName = $bindable(),
     createTitle = $bindable(),
@@ -8,10 +10,12 @@
     createModel = $bindable(),
     createSubmitting = $bindable(),
     open = false,
-    bridgeModels = [],
+    bridgeModels = [] as StudioModelEntry[],
     onclose,
     onsubmit
   } = $props();
+
+  let modelGroups = $derived(partitionAgentBridgeModels(bridgeModels));
 </script>
 
 {#if open}
@@ -126,9 +130,23 @@
               style="background: var(--color-surface); color: var(--color-text);"
             >
               <option value="">⤺ Inherit (host client default)</option>
-              {#if bridgeModels.length > 0}
+              {#if modelGroups.clientAgentModels.length > 0}
+                <optgroup label="Client Coding Agents">
+                  {#each modelGroups.clientAgentModels as m}
+                    <option value={m.id}>{m.model_name || m.id} {m.bridge ? `(${m.bridge})` : ''}</option>
+                  {/each}
+                </optgroup>
+              {/if}
+              {#if modelGroups.nineRouterModels.length > 0}
+                <optgroup label="9router Endpoints (Auto-Detected Local Gateway)">
+                  {#each modelGroups.nineRouterModels as m}
+                    <option value={m.id}>{m.id}</option>
+                  {/each}
+                </optgroup>
+              {/if}
+              {#if modelGroups.otherModels.length > 0}
                 <optgroup label="Discovered Client / Bridge Models">
-                  {#each bridgeModels as m}
+                  {#each modelGroups.otherModels as m}
                     <option value={m.id}>{m.model_name || m.id} {m.bridge ? `(${m.bridge})` : ''}</option>
                   {/each}
                 </optgroup>

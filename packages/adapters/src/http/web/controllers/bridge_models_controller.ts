@@ -187,14 +187,42 @@ async function handleBridgesModels(res: ServerResponse, pathname: string): Promi
         return [];
       })
     ]);
-    const models = [];
+    const toRecord = (raw: unknown): Record<string, unknown> | null =>
+      (raw && typeof raw === 'object' ? Object(raw) : null);
+    const models: Array<Record<string, unknown>> = [];
+    const seenIds = new Set<string>();
+    const nineRouterList: Record<string, unknown>[] = (Array.isArray(nineRouterModels) ? nineRouterModels : [])
+      .map(toRecord)
+      .filter((m): m is Record<string, unknown> => m !== null);
+    const nineRouterIdSet = new Set<string>(
+      nineRouterList.map((m) => String(m.id || '')).filter(Boolean)
+    );
+    const hasLiveNineRouter = nineRouterList.length > 0;
+    const isRouterModel = (m: Record<string, unknown>): boolean => {
+      const bridge = String(m.bridge || '');
+      const ownedBy = String(m.owned_by || '');
+      const source = String(m.source || '');
+      return bridge === '9router' || ownedBy === '9router' || source === '9router' || source === 'client:9router';
+    };
+    const pushUnique = (entry: Record<string, unknown>): void => {
+      const id = String(entry.id || '');
+      if (!id || seenIds.has(id)) return;
+      seenIds.add(id);
+      models.push(entry);
+    };
     for (const resItem of results) {
       for (const m of resItem.data) {
-        models.push({ id: `${resItem.bridge}-${m.id}`, model_name: m.id, bridge: resItem.bridge, owned_by: m.owned_by || resItem.bridge, source: 'bridge' });
+        pushUnique({ id: `${resItem.bridge}-${m.id}`, model_name: m.id, bridge: resItem.bridge, owned_by: m.owned_by || resItem.bridge, source: 'bridge' });
       }
     }
-    for (const cm of discoverClientModels()) models.push(cm);
-    for (const nm of nineRouterModels) models.push(nm);
+    const clientEntries = (discoverClientModels() as unknown[]).map(toRecord).filter((m): m is Record<string, unknown> => m !== null);
+    for (const rec of clientEntries) {
+      const id = String(rec.id || '');
+      if (hasLiveNineRouter && rec.source === 'client:omp' && isRouterModel(rec)) continue;
+      if (hasLiveNineRouter && rec.source === 'client:konoha-agents' && nineRouterIdSet.has(id)) continue;
+      pushUnique(rec);
+    }
+    for (const nm of nineRouterList) pushUnique(nm);
     const allSources = [_format9RouterSource(nineRouterStatus), ...sources];
     return sendJson(res, 200, { models, total: models.length, nine_router: nineRouterStatus, sources: allSources });
   } catch (err) {
