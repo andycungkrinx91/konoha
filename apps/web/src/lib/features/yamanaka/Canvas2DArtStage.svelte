@@ -18,6 +18,7 @@
     shotName = '',
     sourceImageUrl = null as string | null,
     sourceImageLabel = '',
+    svgMarkup = null as string | null,
     width = '100%',
     height = '100%'
   }: {
@@ -28,6 +29,7 @@
     shotName?: string;
     sourceImageUrl?: string | null;
     sourceImageLabel?: string;
+    svgMarkup?: string | null;
     width?: string;
     height?: string;
   } = $props();
@@ -73,7 +75,16 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const loadedImg = resolveLoadedImage(sourceImageUrl);
+    const svgDataUrl = !sourceImageUrl && svgMarkup && svgMarkup.trim().startsWith('<svg')
+      ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
+      : null;
+    const loadedImg = resolveLoadedImage(sourceImageUrl || svgDataUrl);
+    if (svgDataUrl && loadedImg) {
+      ctx.clearRect(0, 0, cssW, cssH);
+      ctx.drawImage(loadedImg, 0, 0, cssW, cssH);
+      lastCategory = 'llm_svg';
+      return;
+    }
     const plan: PromptVisualPlan = renderPromptArtToCanvas(ctx, cssW, cssH, {
       prompt: prompt || 'Studio product composition',
       preset: presetId,
@@ -98,6 +109,7 @@
     const _idx = shotIndex;
     const _sn = shotName;
     const _url = sourceImageUrl;
+    const _svg = svgMarkup;
     draw();
   });
 

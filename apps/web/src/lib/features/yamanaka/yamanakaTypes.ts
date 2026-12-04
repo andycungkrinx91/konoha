@@ -78,6 +78,8 @@ export interface StoryboardPanelItem {
   speaker: string;
   cameraHint: string;
   actors: string[];
+  svg?: string;
+  caption?: string;
 }
 
 export interface YamanakaSourceImage {
@@ -136,12 +138,18 @@ export interface StoryboardGeneratePayload {
   vfxTheme?: string;
   soundLanguage?: string;
   translateTo?: string;
+  requireLlmArt?: boolean;
+  synthesizeArt?: boolean;
 }
 
 export interface StoryboardGenerateResponse {
   success: boolean;
   preset?: YamanakaPresetConfig['id'] | null;
   mode?: YamanakaPresetConfig['defaultMode'];
+  model?: string;
+  model_used?: string | null;
+  art_source?: 'llm_svg' | 'uploaded_source' | 'deterministic_fallback';
+  llm_warning?: string;
   spec: EpisodeSpec & Record<string, unknown>;
   validation?: { ok: boolean; errors?: string[] };
   panels: StoryboardPanelItem[];
@@ -424,6 +432,7 @@ export function buildPresetQuickPayload(
     prompt: prompt.trim(),
     preset: preset.id,
     mode: '2d',
+    requireLlmArt: srcImgs.length === 0,
     ...(options.model ? { model: options.model } : {}),
     ...(srcImgs.length > 0
       ? { sourceImages: srcImgs.map((img) => ({ id: img.id, url: img.url, label: img.label })) }

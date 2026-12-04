@@ -426,6 +426,8 @@
         } else if (payload.event === 'llm_synthesis_complete') {
           activeNarrative = `LLM synthesized ${payload.nodes || 0} scene nodes with ${payload.model || 'configured model'}.`;
           synthesisProgress = Math.max(synthesisProgress, STAGE_WEIGHTS.llm_synthesis_complete);
+        } else if (payload.event === 'llm_synthesis_error' || payload.event === 'llm_synthesis_invalid') {
+          activeNarrative = `Model ${payload.model || 'LLM'} failed (${payload.reason || 'invalid response'}); trying next target...`;
         } else if (payload.event === 'blender_agent_action') {
           currentStep = payload.step_number || 1;
           activeTool = payload.tool_used || '';

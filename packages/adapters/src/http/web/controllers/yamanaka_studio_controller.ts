@@ -19,6 +19,7 @@ const computeSelector = requireHostModule<any>('mcp/three_asset/compute_selector
 const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
 const promptToSpec = requireHostModule<any>('workflow/yamanaka/video_v4/prompt_to_spec');
 const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
+const llm2DArt = requireHostModule<any>('workflow/yamanaka/video_v4/llm_2d_art_synthesizer');
 import {
   JOB_ID_RE,
   buildStoryboardPanels,
@@ -48,6 +49,7 @@ const { sendSafeError, sendJson, parseBody } = common;
 const { COMPUTE_MODES, detectComputeHardware } = computeSelector;
 const { resolveThrelteRenderConfig, renderEpisodeWithThrelte } = threlteRenderer;
 const { compilePromptToStorySpecV4 } = promptToSpec;
+const { synthesize2DScenesWithLlm } = llm2DArt;
 const {
   BIOME_KINDS,
   SCENE_TYPES,
@@ -63,12 +65,14 @@ interface StudioControllerDeps {
   renderRunner?: typeof renderEpisodeWithThrelte;
   ffmpegProbe?: () => boolean;
   chromiumProbe?: () => boolean;
+  artSynthesizer?: typeof synthesize2DScenesWithLlm;
 }
 
 interface StudioRuntimeState {
   renderRunner: typeof renderEpisodeWithThrelte;
   ffmpegProbe: () => boolean;
   chromiumProbe: () => boolean;
+  artSynthesizer: typeof synthesize2DScenesWithLlm;
   jobs: Map<string, AnimeJobRecord>;
   streams: Map<string, Set<ServerResponse>>;
 }
@@ -179,7 +183,11 @@ function resolvePresetRequestBody(body: AnyRec): {
   }
 }
 
-async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerResponse | null }, res: ServerResponse): Promise<true> {
+async function handleStoryboardGenerate(
+  state: StudioRuntimeState,
+  req: IncomingMessage & { _res?: ServerResponse | null },
+  res: ServerResponse
+): Promise<true> {
   try {
     const body = (await parseBody(req, res)) ?? {};
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
@@ -202,9 +210,10 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
       ? body.model.trim().slice(0, 120)
       : '';
     const srcCount = sourceCheck.images.length;
+    const presetId = presetCheck.presetResolved?.preset?.id ? String(presetCheck.presetResolved.preset.id) : undefined;
     const compileOptions = {
       ...parsedOpts.options,
-      ...(presetCheck.presetResolved?.preset?.id ? { preset: String(presetCheck.presetResolved.preset.id) } : {}),
+      ...(presetId ? { preset: presetId } : {}),
       ...(srcCount >= 2 && !parsedOpts.options.shotCount ? { shotCount: Math.min(20, srcCount) } : {}),
       ...(srcCount >= 2 ? { durationSeconds: Math.max(Number(parsedOpts.options.durationSeconds || 4), Math.min(40, srcCount * 2)) } : {})
     };
@@ -213,21 +222,60 @@ async function handleStoryboardGenerate(req: IncomingMessage & { _res?: ServerRe
     if (!validation.ok) {
       return sendJson(res, 400, { success: false, error: validation.problems.join('; '), spec, validation });
     }
+
+    const requireLlmArt = body.requireLlmArt === true || body.require_llm_art === true;
+    const skipLlm = body.use_llm === false || body.synthesizeArt === false || (process.env.NODE_ENV === 'test' && !requireLlmArt && state.artSynthesizer === synthesize2DScenesWithLlm);
+    let llmArtwork: { mode: 'llm_svg'; modelUsed: string; scenes: Array<{ shotId: string; name: string; caption: string; svg: string }> } | null = null;
+    let llmWarning: string | null = null;
+
+    if (srcCount === 0 && !skipLlm) {
+      const llmRes = await state.artSynthesizer({
+        prompt,
+        preset: presetId || 'product_shot',
+        model: modelId || null,
+        shots: Array.isArray(spec.shots) ? spec.shots : []
+      });
+      if (llmRes.ok) {
+        llmArtwork = { mode: llmRes.mode, modelUsed: llmRes.modelUsed, scenes: llmRes.scenes };
+      } else if (requireLlmArt) {
+        return sendJson(res, 502, {
+          success: false,
+          llm_error: true,
+          error: llmRes.error,
+          model: modelId || null,
+          attempted_models: llmRes.attemptedModels
+        });
+      } else {
+        llmWarning = llmRes.error;
+      }
+    }
+
+    const basePanels = buildStoryboardPanels(spec);
+    const panels = basePanels.map((panel, idx) => {
+      const scene = llmArtwork?.scenes?.[idx] || llmArtwork?.scenes?.[0] || null;
+      return scene
+        ? { ...panel, svg: scene.svg, caption: scene.caption || panel.name }
+        : panel;
+    });
     const enrichedSpec = {
       ...spec,
-      modelId,
-      ...(presetCheck.presetResolved?.preset?.id ? { stylePreset: String(presetCheck.presetResolved.preset.id) } : {}),
-      ...(srcCount > 0 ? { sourceImages: sourceCheck.images } : {})
+      modelId: llmArtwork?.modelUsed || modelId,
+      ...(presetId ? { stylePreset: presetId } : {}),
+      ...(srcCount > 0 ? { sourceImages: sourceCheck.images } : {}),
+      ...(llmArtwork ? { llmArtwork } : {})
     };
     return sendJson(res, 200, {
       success: true,
-      preset: presetCheck.presetResolved?.preset?.id ?? null,
+      preset: presetId ?? null,
       mode: presetCheck.presetResolved?.mode ?? '2d',
       model: modelId,
+      model_used: llmArtwork?.modelUsed || modelId || null,
+      art_source: srcCount > 0 ? 'uploaded_source' : (llmArtwork ? 'llm_svg' : 'deterministic_fallback'),
+      ...(llmWarning ? { llm_warning: llmWarning } : {}),
       source_images_count: srcCount,
       spec: enrichedSpec,
       validation,
-      panels: buildStoryboardPanels(spec)
+      panels
     });
   } catch (err) {
     return sendSafeError(res, err, 'yamanaka_studio#storyboard', { success: false });
@@ -578,6 +626,7 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
     renderRunner: deps.renderRunner || renderEpisodeWithThrelte,
     ffmpegProbe: deps.ffmpegProbe || checkFfmpegAvailable,
     chromiumProbe: deps.chromiumProbe || checkChromiumAvailable,
+    artSynthesizer: deps.artSynthesizer || synthesize2DScenesWithLlm,
     jobs: new Map<string, AnimeJobRecord>(),
     streams: new Map<string, Set<ServerResponse>>()
   };
@@ -599,7 +648,7 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
       const segment = pathname.slice('/api/v1/yamanaka/source-images/'.length);
       return segment.includes('/') ? false : handleServeSourceImage(res, segment);
     }
-    if (pathname === '/api/v1/yamanaka/storyboard/generate' && method === 'POST') return await handleStoryboardGenerate(req, res);
+    if (pathname === '/api/v1/yamanaka/storyboard/generate' && method === 'POST') return await handleStoryboardGenerate(state, req, res);
     if (pathname === '/api/v1/yamanaka/anime/generate' && method === 'POST') return await handleAnimeGenerate(state, req, res);
     if (pathname === '/api/v1/yamanaka/anime/jobs' && method === 'GET') return handleListAnimeJobs(state, res);
 

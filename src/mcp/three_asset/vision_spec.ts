@@ -382,9 +382,10 @@ Target Polycount: ${targetPolycount || 50000}
 Asset Name: ${name}
 Turnaround Reference Requested: ${turnaroundIntent.enabled ? `yes, views ${turnaroundIntent.views.join(', ')} at ${turnaroundIntent.aspectRatio}` : 'no'}
 
-Task: Refine this concept into a complete, high-fidelity Konoha 3D DSL script (or raw JSON scene spec).
+Task: Construct a complete, prompt-faithful, high-fidelity Konoha 3D DSL script (or raw JSON scene spec) that accurately depicts "${shapePrompt}".
+Model the exact requested subject with recognizable, named structural subcomponents (for example: for "2 side windows" build two distinct framed windows side-by-side with frames, mullions, sills, and transmissive glass panes; for "glass eye" build a layered spherical sclera, recessed colored iris ring, dark pupil, and clear transmissive cornea dome). Never substitute an unrelated generic box, desk, or screen.
 Use realistic curved/chamfered primitives, MeshPhysicalMaterial PBR finishes, and ground min_y = 0.
-Output strictly raw Konoha 3D DSL script only.`;
+Output strictly raw Konoha 3D DSL script or JSON scene spec only.`;
 }
 
 async function tryPromptSynthesisTarget(
@@ -401,11 +402,14 @@ async function tryPromptSynthesisTarget(
     circuit: circuitBreaker.CircuitBreaker;
     emit: (event: string, payload: Record<string, unknown>) => void;
     brief: specBrief.ObjectBrief | null;
+    chatSender?: typeof sendChatMessage;
+    attemptErrors: string[];
   }
 ): Promise<SynthesisResult | null> {
   ctx.emit('llm_synthesis_attempt', { model: target.model, attempt: targetIndex + 1, total_targets: totalTargets, provider: target.kind });
+  const sendChat = ctx.chatSender || sendChatMessage;
   try {
-    const response = await sendChatMessage(target, {
+    const response = await sendChat(target, {
       system: DSL_SYSTEM_PROMPT,
       userText: ctx.userText,
       model: target.model || ctx.requestedModel,
@@ -426,11 +430,14 @@ async function tryPromptSynthesisTarget(
       ctx.emit('llm_synthesis_complete', { model: response.model_used, tokens: telem, nodes: enriched.nodes?.length || 0 });
       return { spec: enriched, dsl: parsed.dsl, source: 'prompt_synthesis', model_used: response.model_used, tokens: telem };
     }
+    ctx.attemptErrors.push(`${target.model}: returned unparseable 3D DSL/JSON`);
     ctx.emit('llm_synthesis_invalid', { model: target.model, reason: 'unparseable output' });
   } catch (err) {
     ctx.circuit.recordFailure();
-    ctx.emit('llm_synthesis_error', { model: target.model, reason: sanitizeError((err as Error).message) });
-    process.stderr.write(`[vision_spec] Prompt target attempt failed: ${sanitizeError((err as Error).message)}\n`);
+    const safeMsg = sanitizeError((err as Error).message);
+    ctx.attemptErrors.push(`${target.model}: ${safeMsg}`);
+    ctx.emit('llm_synthesis_error', { model: target.model, reason: safeMsg });
+    process.stderr.write(`[vision_spec] Prompt target attempt failed: ${safeMsg}\n`);
   }
   return null;
 }
@@ -452,14 +459,18 @@ async function generateSceneSpecFromPrompt(
     onAction?: ((event: string, payload: Record<string, unknown>) => void) | null;
     offline?: boolean;
     use_llm?: boolean;
+    allow_generic_fallback?: boolean;
     object_brief?: specBrief.ObjectBrief | null;
+    targetResolver?: (opts: modelRouter.RouterOptions) => modelRouter.ChatTarget[];
+    chatSender?: typeof sendChatMessage;
   } & modelRouter.RouterOptions = {}
 ): Promise<SynthesisResult> {
   const { name = 'HeroModel', archetype = 'auto', model: requestedModel = null, target_polycount = 50000, onAction = null } = options;
   const effectiveArch = resolveEffectiveArchetype(prompt, archetype);
   const brief = options.object_brief || null;
+  const hasInjectedLlm = Boolean(options.chatSender || options.targetResolver);
 
-  if (options.offline === true || options.use_llm === false || process.env.NODE_ENV === 'test') {
+  if (options.offline === true || options.use_llm === false || (process.env.NODE_ENV === 'test' && !hasInjectedLlm)) {
     const fallbackSpec = assembleSpec(prompt, name, target_polycount, effectiveArch, archetype, brief);
     return {
       spec: fallbackSpec,
@@ -472,7 +483,11 @@ async function generateSceneSpecFromPrompt(
   const emit = createActionEmitter(onAction);
 
   const circuit = globalCircuitRegistry.getOrCreate('yamanaka-llm-synthesis', 3, 60);
-  if (!circuit.allowRequest()) {
+  if (!hasInjectedLlm && !circuit.allowRequest()) {
+    const matched = synthesizeSceneFromPrompt(prompt, name, target_polycount, archetype);
+    if (!matched && !brief && options.allow_generic_fallback !== true) {
+      throw new Error(`3D LLM synthesis circuit breaker is open for "${prompt}". Verify your Text/LLM endpoint (e.g. 9router) is reachable and retry.`);
+    }
     const fallbackSpec = assembleSpec(prompt, name, target_polycount, effectiveArch, archetype, brief);
     return {
       spec: fallbackSpec,
@@ -483,20 +498,44 @@ async function generateSceneSpecFromPrompt(
     };
   }
 
-  const targets = resolveChatTargets(options);
+  const resolveTargets = options.targetResolver || resolveChatTargets;
+  const targets = resolveTargets(options);
   if (targets.length === 0) {
+    const matched = synthesizeSceneFromPrompt(prompt, name, target_polycount, archetype);
+    if (!matched && !brief && options.allow_generic_fallback !== true) {
+      throw new Error(`No active Text/LLM model endpoint configured to synthesize 3D prompt "${prompt}". Configure 9router or an LLM bridge in Settings and retry.`);
+    }
     return makeScaffoldedResult(assembleSpec(prompt, name, target_polycount, effectiveArch, archetype, brief), 'No chat targets available');
   }
 
   const userText = buildPromptSynthesisUserText(prompt, name, effectiveArch, target_polycount, brief);
-  const cappedTargets = targets.slice(0, 2);
-  const ctx = { prompt, name, targetPolycount: target_polycount, effectiveArch, requestedModel, userText, circuit, emit, brief };
+  const cappedTargets = targets.slice(0, 4);
+  const attemptErrors: string[] = [];
+  const ctx = {
+    prompt,
+    name,
+    targetPolycount: target_polycount,
+    effectiveArch,
+    requestedModel,
+    userText,
+    circuit,
+    emit,
+    brief,
+    chatSender: options.chatSender,
+    attemptErrors
+  };
 
   for (const [targetIndex, target] of cappedTargets.entries()) {
     const res = await tryPromptSynthesisTarget(target, targetIndex, cappedTargets.length, ctx);
     if (res) return res;
   }
 
+  const matched = synthesizeSceneFromPrompt(prompt, name, target_polycount, archetype);
+  if (!matched && !brief && options.allow_generic_fallback !== true) {
+    const detail = attemptErrors.length > 0 ? attemptErrors.join('; ') : 'All targets failed or returned invalid DSL';
+    emit('llm_synthesis_failed', { prompt, reason: detail });
+    throw new Error(`3D LLM synthesis failed for "${prompt}": ${detail}. Check your selected Text/LLM model or 9router service and retry.`);
+  }
   return makeScaffoldedResult(assembleSpec(prompt, name, target_polycount, effectiveArch, archetype, brief), 'All targets failed or returned invalid DSL');
 }
 

@@ -63,8 +63,18 @@
           .filter((item) => item && typeof item.url === 'string' && item.url.startsWith('/api/v1/yamanaka/source-images/'))
       : []
   );
+  const specLlmSvgImages = $derived(
+    Array.isArray(((spec as unknown as Record<string, any>)?.llmArtwork)?.scenes)
+      ? (((spec as unknown as Record<string, any>).llmArtwork.scenes) as Array<{ svg?: string; name?: string }>)
+          .filter((item) => item && typeof item.svg === 'string' && item.svg.trim().startsWith('<svg'))
+          .map((item) => ({
+            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.svg!)}`,
+            label: String(item.name || '')
+          }))
+      : []
+  );
   const useNinjaSprites = $derived(
-    specSourceImages.length === 0 && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset)
+    specSourceImages.length === 0 && specLlmSvgImages.length === 0 && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset)
   );
 
   const imageCache = new Map<string, HTMLImageElement>();
@@ -99,14 +109,15 @@
   }
 
   export async function waitForSourceImagesReady(timeoutMs = 4000): Promise<void> {
-    if (specSourceImages.length === 0 || typeof Image === 'undefined') return;
-    for (const item of specSourceImages) {
+    const allVisualUrls = specSourceImages.length > 0 ? specSourceImages : specLlmSvgImages;
+    if (allVisualUrls.length === 0 || typeof Image === 'undefined') return;
+    for (const item of allVisualUrls) {
       if (item.url) resolveSourceImage(item.url);
     }
     const deadline = Date.now() + timeoutMs;
     await new Promise<void>((resolve) => {
       const check = () => {
-        const allSettled = specSourceImages.every((item) => {
+        const allSettled = allVisualUrls.every((item) => {
           const url = item.url || '';
           if (!url || failedUrls.has(url)) return true;
           const cached = imageCache.get(url);
@@ -227,8 +238,9 @@
         ? shotIndex
         : Math.max(0, (Array.isArray(spec?.shots) ? spec.shots.findIndex((s) => String(s.id) === String(state.shotId)) : 0));
       const resolvedShotName = shotName || state.shotName || '';
-      const activeSource = specSourceImages.length > 0
-        ? specSourceImages[resolvedShotIndex % specSourceImages.length]
+      const visualPool = specSourceImages.length > 0 ? specSourceImages : specLlmSvgImages;
+      const activeSource = visualPool.length > 0
+        ? visualPool[resolvedShotIndex % visualPool.length]
         : null;
       const loadedSourceImg = activeSource?.url ? resolveSourceImage(activeSource.url) : null;
       const plan = renderPromptArtToCanvas(ctx, cssW, cssH, {
@@ -244,7 +256,7 @@
         sourceImageHeight: loadedSourceImg?.naturalHeight || 0,
         sourceImageLabel: activeSource?.label || ''
       });
-      lastArtCategory = loadedSourceImg ? 'uploaded_source' : plan.category;
+      lastArtCategory = loadedSourceImg ? (specSourceImages.length > 0 ? 'uploaded_source' : 'llm_svg') : plan.category;
       return;
     }
 

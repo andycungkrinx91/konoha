@@ -277,6 +277,86 @@ async function main(): Promise<void> {
   assert.equal(toolsSetupSrc.includes('Three.js'), false, 'Tools3DSetup UI must use Threlte 3D branding instead of Three.js');
   console.log('  ✓ ChatGPT-style 2D Studio, pure 2D stage (zero Three.js), and Threlte 3D branding verified');
 
+  // Prompt accuracy for arbitrary subjects ("2 side windows", "glass eye") — 2D & 3D LLM synthesis + fail-loud guard
+  const glassEyePlan = analyzePromptVisuals('glass eye', 'product_shot');
+  assert.notEqual(glassEyePlan.category, 'drinkware', '"glass eye" must NEVER be misclassified as drinkware');
+  const twoWindowsPlan = analyzePromptVisuals('2 side windows', 'product_shot');
+  assert.equal(twoWindowsPlan.category, 'room', '"2 side windows" must map to architectural room/window category');
+
+  const llm2d = require(path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'llm_2d_art_synthesizer.js'));
+  const sanitized = llm2d.sanitizeGeneratedSvg(
+    '<svg viewBox="0 0 640 360" onclick="alert(1)"><script>evil()</script><rect width="640" height="360" fill="#111"/><circle cx="320" cy="180" r="80" fill="#38bdf8"/></svg>'
+  );
+  assert.ok(sanitized && !sanitized.includes('<script') && !sanitized.includes('onclick'), 'SVG sanitizer must strip scripts and event handlers');
+
+  const fakeTarget = [{ kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', api_key: '', apiKey: '', model: 'ag/gemini-3.8-flash-high' }];
+  const win2dRes = await llm2d.synthesize2DScenesWithLlm({
+    prompt: '2 side windows',
+    preset: 'product_shot',
+    model: 'ag/gemini-3.8-flash-high',
+    targetResolver: () => fakeTarget,
+    chatSender: async () => ({
+      text: JSON.stringify({
+        scenes: [
+          { name: 'two_side_windows_wide', caption: 'Two framed side windows', svg: '<svg viewBox="0 0 640 360"><rect width="640" height="360" fill="#e2e8f0"/><rect x="80" y="60" width="200" height="240" fill="#93c5fd"/><rect x="360" y="60" width="200" height="240" fill="#93c5fd"/></svg>' },
+          { name: 'window_mullion_closeup', caption: 'Close-up of glass panes', svg: '<svg viewBox="0 0 640 360"><rect width="640" height="360" fill="#cbd5e1"/><rect x="120" y="40" width="400" height="280" fill="#60a5fa"/></svg>' }
+        ]
+      }),
+      content: '',
+      reasoning: '',
+      model_used: 'ag/gemini-3.8-flash-high',
+      usage: null,
+      raw: null
+    })
+  });
+  assert.equal(win2dRes.ok, true, '2D LLM synthesis must succeed for "2 side windows"');
+  assert.equal(win2dRes.scenes.length, 2);
+  assert.ok(win2dRes.scenes[0].svg.includes('xmlns="http://www.w3.org/2000/svg"'));
+
+  const fail2dRes = await llm2d.synthesize2DScenesWithLlm({
+    prompt: 'glass eye',
+    model: 'ag/gemini-3.8-flash-high',
+    targetResolver: () => fakeTarget,
+    chatSender: async () => { throw new Error('ECONNREFUSED'); }
+  });
+  assert.equal(fail2dRes.ok, false, '2D LLM synthesis must surface failure instead of faking unrelated art');
+  assert.ok(fail2dRes.error.includes('ECONNREFUSED'));
+
+  const visionSpec = require(path.join(REPO, 'dist', 'src', 'mcp', 'three_asset', 'vision_spec.js'));
+  const glassEye3d = await visionSpec.generateSceneSpecFromPrompt('glass eye', {
+    model: 'ag/gemini-3.8-flash-high',
+    targetResolver: () => fakeTarget,
+    chatSender: async () => ({
+      text: JSON.stringify({
+        name: 'GlassEye',
+        archetype: 'game-prop',
+        nodes: [
+          { name: 'sclera_sphere', geometry: { type: 'sphere', params: { radius: 0.5, widthSegments: 32, heightSegments: 24 } }, material: { type: 'physical', color: '#f8fafc', roughness: 0.12, clearcoat: 1.0 }, transform: { position: [0, 0.5, 0], rotation: [0, 0, 0], scale: [1, 1, 1] } },
+          { name: 'iris_ring', geometry: { type: 'cylinder', params: { radiusTop: 0.22, radiusBottom: 0.22, height: 0.04, radialSegments: 32 } }, material: { type: 'physical', color: '#2563eb', roughness: 0.2 }, transform: { position: [0, 0.5, 0.45], rotation: [1.57, 0, 0], scale: [1, 1, 1] } },
+          { name: 'cornea_dome', geometry: { type: 'sphere', params: { radius: 0.26, widthSegments: 32, heightSegments: 24 } }, material: { type: 'physical', color: '#ffffff', roughness: 0.02, transmission: 0.95, ior: 1.52 }, transform: { position: [0, 0.5, 0.32], rotation: [0, 0, 0], scale: [1, 1, 0.6] } }
+        ]
+      }),
+      content: '',
+      reasoning: '',
+      model_used: 'ag/gemini-3.8-flash-high',
+      usage: null,
+      raw: null
+    })
+  });
+  assert.equal(glassEye3d.source, 'prompt_synthesis', '3D LLM synthesis must use prompt_synthesis for "glass eye"');
+  assert.ok(glassEye3d.spec.nodes.some((n: { name?: string }) => n.name === 'iris_ring'));
+
+  await assert.rejects(
+    () => visionSpec.generateSceneSpecFromPrompt('2 side windows', {
+      model: 'ag/gemini-3.8-flash-high',
+      targetResolver: () => fakeTarget,
+      chatSender: async () => { throw new Error('fetch failed'); }
+    }),
+    /3D LLM synthesis failed/i,
+    '3D synthesis must throw a clear error instead of silently rendering an unrelated desk/monitor on LLM failure'
+  );
+  console.log('  ✓ 2D & 3D LLM synthesis and fail-loud error surfacing verified for "2 side windows" and "glass eye"');
+
   console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
 }
 

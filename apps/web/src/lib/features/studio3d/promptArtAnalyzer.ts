@@ -77,13 +77,14 @@ function detectCategory(prompt: string, preset: string): PromptArtCategory {
   if (/\b(pen|pencil|marker|brush|stylus|draw\s*book|sketch\s*book|sketchbook|notebook|journal|diary|book)\b/.test(lower)) {
     return 'stationery';
   }
-  if (/\b(mug|cup|coffee|tea|latte|bottle|flask|vase|perfume|tumbler|glass|ceramic)\b/.test(lower)) {
+  const isNonDrinkwareGlass = /\b(glass\s+eye|eye\s+glass|eyeglasses?|sunglass(?:es)?|magnifying\s+glass|hourglass|window\s+glass|stained\s+glass|glass\s+window|glass\s+door|glass\s+orb|glass\s+sphere|fiberglass)\b/.test(lower);
+  if (/\b(mug|cup|coffee|tea|latte|bottle|flask|vase|perfume|tumbler|ceramic)\b/.test(lower) || (!isNonDrinkwareGlass && /\bglass\b/.test(lower))) {
     return 'drinkware';
   }
   if (preset === 'logo_3d' || /\b(logo|emblem|badge|monogram|crest|brand\s*mark|icon)\b/.test(lower)) {
     return 'logo';
   }
-  if (preset === 'room' || /\b(room|bedroom|living\s*room|kitchen|cafe|library|office|classroom|interior|bookshelf|window\s*light)\b/.test(lower)) {
+  if (preset === 'room' || /\b(room|bedroom|living\s*room|kitchen|cafe|library|office|classroom|interior|bookshelf|windows?|casement|skylight|balcony)\b/.test(lower)) {
     return 'room';
   }
   if (/\b(watch|phone|laptop|headphone|camera|speaker|shoe|sneaker|bag|ring|gem|crystal|car|mech|drone)\b/.test(lower)) {

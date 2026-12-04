@@ -175,15 +175,16 @@
         : derivePanelsFromSpec(res.spec);
       lastBasePrompt = effectivePrompt;
 
+      const resolvedModelLabel = res.model_used || activeModelLabel;
       turns = [
         ...turns,
         {
           id: assistantTurnId,
           role: 'assistant',
-          text: `Generated ${panels.length} scene frames with ${activePreset.label} (${activeModelLabel}).`,
+          text: `Generated ${panels.length} scene frames with ${activePreset.label} (${resolvedModelLabel}).`,
           presetId: activePreset.id,
           presetLabel: activePreset.label,
-          modelId: selectedModelId,
+          modelId: res.model_used || selectedModelId,
           quality: qualityMode,
           sourceImages: attachedSnapshot,
           spec: res.spec,
@@ -482,6 +483,8 @@
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                   {#each turn.panels.slice(0, Math.max(4, turn.sourceImages?.length || 0)) as panel, idx (panel.shotId)}
                     {@const srcImg = turn.sourceImages && turn.sourceImages.length > 0 ? turn.sourceImages[idx % turn.sourceImages.length] : null}
+                    {@const llmScenes = Array.isArray((turn.spec as Record<string, any>)?.llmArtwork?.scenes) ? ((turn.spec as Record<string, any>).llmArtwork.scenes as Array<{ svg?: string }>) : []}
+                    {@const sceneSvg = panel.svg || llmScenes[idx]?.svg || llmScenes[0]?.svg || null}
                     <article class="rounded-[12px] p-2 space-y-1.5 border min-w-0" style="border-color: var(--am-line-strong); background: var(--am-surface);">
                       <div class="aspect-video w-full rounded-[8px] overflow-hidden">
                         <Canvas2DArtStage
@@ -492,6 +495,7 @@
                           shotName={panel.name}
                           sourceImageUrl={srcImg?.url || null}
                           sourceImageLabel={srcImg?.label || ''}
+                          svgMarkup={sceneSvg}
                           width="100%"
                           height="100%"
                         />
