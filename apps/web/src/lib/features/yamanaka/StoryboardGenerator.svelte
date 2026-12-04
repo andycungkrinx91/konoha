@@ -376,12 +376,17 @@
 
       <div class="grid grid-cols-1 md:grid-cols-2 gap-4" data-testid="storyboard-panels-grid">
         {#each compiledPanels as panel, idx (panel.shotId)}
+          {@const llmScenes = Array.isArray((compiledSpec as Record<string, any>)?.llmArtwork?.scenes) ? ((compiledSpec as Record<string, any>).llmArtwork.scenes as Array<{ svg?: string; layers?: Record<string, string> }>) : []}
+          {@const matchedScene = llmScenes[idx] || null}
           <article class="am-well p-3.5 space-y-3 min-w-0">
             <div class="aspect-video w-full rounded-[10px] overflow-hidden border" style="border-color: var(--am-line-strong);">
               <Canvas2DArtStage
                 prompt={String(compiledSpec?.prompt || compiledSpec?.title || prompt)}
+                presetId={selectedPreset || String(compiledSpec?.stylePreset || '') || null}
                 shotIndex={idx}
                 shotName={panel.name}
+                svgMarkup={panel.svg || matchedScene?.svg || null}
+                svgLayers={panel.layers || matchedScene?.layers || null}
                 width="100%"
                 height="100%"
               />

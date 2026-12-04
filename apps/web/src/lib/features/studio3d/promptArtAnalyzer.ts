@@ -64,7 +64,14 @@ function hashString(input: string): number {
   return h >>> 0;
 }
 
-export function shouldUseNinjaSpriteStage(prompt: string, preset?: string | null): boolean {
+export function shouldUseNinjaSpriteStage(
+  prompt: string,
+  preset?: string | null,
+  explicitStage?: string | null
+): boolean {
+  const cleanStage = String(explicitStage || '').trim().toLowerCase();
+  if (cleanStage === 'sprite') return true;
+  if (cleanStage === 'art') return false;
   const cleanPreset = String(preset || '').trim().toLowerCase();
   if (cleanPreset === 'product_shot' || cleanPreset === 'room' || cleanPreset === 'logo_3d') {
     return false;
@@ -188,15 +195,21 @@ export function analyzePromptVisuals(prompt: string, preset?: string | null): Pr
 
 export function resolveShotFraming(shotIndex = 0, shotName = ''): ShotFraming {
   const name = String(shotName || '').toLowerCase();
-  const idx = Math.abs(Math.floor(shotIndex)) % 4;
-  if (name.includes('macro') || name.includes('closeup') || name.includes('focus') || name.includes('detail') || idx === 1) {
-    return { zoom: 1.46, panX: 0.12, panY: -0.05, tiltRad: -0.045, lightXRatio: 0.72, rimAlpha: 0.42 };
+  const idx = Math.abs(Math.floor(shotIndex)) % 6;
+  if (name.includes('macro') || name.includes('closeup') || name.includes('focus') || name.includes('detail') || name.includes('portrait') || idx === 1) {
+    return { zoom: 1.44, panX: 0.11, panY: -0.05, tiltRad: -0.042, lightXRatio: 0.72, rimAlpha: 0.44 };
   }
-  if (name.includes('three_quarter') || name.includes('angle') || name.includes('orbit') || name.includes('corner') || idx === 2) {
-    return { zoom: 1.18, panX: -0.14, panY: 0.03, tiltRad: 0.04, lightXRatio: 0.28, rimAlpha: 0.36 };
+  if (name.includes('three_quarter') || name.includes('angle') || name.includes('orbit') || name.includes('corner') || name.includes('tracking') || idx === 2) {
+    return { zoom: 1.2, panX: -0.14, panY: 0.035, tiltRad: 0.045, lightXRatio: 0.28, rimAlpha: 0.38 };
   }
-  if (name.includes('rim') || name.includes('finale') || name.includes('outro') || name.includes('pan') || idx === 3) {
-    return { zoom: 1.28, panX: 0.07, panY: -0.02, tiltRad: -0.025, lightXRatio: 0.82, rimAlpha: 0.52 };
+  if (name.includes('rim') || name.includes('finale') || name.includes('clash') || name.includes('dynamic') || idx === 3) {
+    return { zoom: 1.32, panX: 0.08, panY: -0.025, tiltRad: -0.03, lightXRatio: 0.84, rimAlpha: 0.56 };
   }
-  return { zoom: 1.0, panX: 0, panY: 0, tiltRad: 0, lightXRatio: 0.35, rimAlpha: 0.28 };
+  if (name.includes('flatlay') || name.includes('expression') || name.includes('ambient') || name.includes('shift') || idx === 4) {
+    return { zoom: 1.24, panX: -0.09, panY: -0.04, tiltRad: 0.032, lightXRatio: 0.65, rimAlpha: 0.46 };
+  }
+  if (name.includes('outro') || name.includes('epilogue') || name.includes('horizon') || name.includes('lockup') || idx === 5) {
+    return { zoom: 1.12, panX: 0.04, panY: 0.02, tiltRad: -0.015, lightXRatio: 0.5, rimAlpha: 0.5 };
+  }
+  return { zoom: 1.04, panX: 0, panY: 0, tiltRad: 0, lightXRatio: 0.35, rimAlpha: 0.3 };
 }

@@ -13,6 +13,12 @@
     renderPromptArtToCanvas,
     shouldUseNinjaSpriteStage
   } from './promptArtRenderer.ts';
+  import {
+    drawAnimeFilmOverlays,
+    extractSvgDepthLayers,
+    type ParallaxLayerRole,
+    type SvgLayerInput
+  } from './animeLayeredMotion.ts';
 
   let {
     spec = DEFAULT_EPISODE_SPEC as EpisodeSpec,
@@ -52,10 +58,18 @@
     String(((spec as unknown as Record<string, unknown>)?.prompt) || spec?.title || '').trim()
   );
   const effectivePreset = $derived(
-    presetId || String(((spec as unknown as Record<string, unknown>)?.stylePreset) || '').trim() || null
+    presetId || String(((spec as unknown as Record<string, unknown>)?.stylePreset) || ((spec as unknown as Record<string, unknown>)?.preset) || '').trim() || null
   );
   const effectiveModelId = $derived(
     String(((spec as unknown as Record<string, unknown>)?.modelId) || '').trim() || null
+  );
+  const explicitStage = $derived(
+    String(
+      (spec as unknown as Record<string, unknown>)?.stage
+      ?? (spec?.threlteStage as Record<string, unknown> | undefined)?.engine
+      ?? (spec?.threlteStage as Record<string, unknown> | undefined)?.stage
+      ?? ''
+    ).trim().toLowerCase()
   );
   const specSourceImages = $derived(
     Array.isArray((spec as unknown as Record<string, unknown>)?.sourceImages)
@@ -65,16 +79,38 @@
   );
   const specLlmSvgImages = $derived(
     Array.isArray(((spec as unknown as Record<string, any>)?.llmArtwork)?.scenes)
-      ? (((spec as unknown as Record<string, any>).llmArtwork.scenes) as Array<{ svg?: string; name?: string }>)
-          .filter((item) => item && typeof item.svg === 'string' && item.svg.trim().startsWith('<svg'))
-          .map((item) => ({
-            url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(item.svg!)}`,
-            label: String(item.name || '')
-          }))
+      ? (((spec as unknown as Record<string, any>).llmArtwork.scenes) as Array<{
+          shotId?: string | number;
+          svg?: string;
+          name?: string;
+          layers?: SvgLayerInput;
+        }>)
+          .filter((item) => item && ((typeof item.svg === 'string' && item.svg.trim().startsWith('<svg')) || Boolean(item.layers)))
+          .map((item) => {
+            const safeSvg = typeof item.svg === 'string' && item.svg.trim().startsWith('<svg') ? item.svg.trim() : null;
+            const resolvedLayers = extractSvgDepthLayers(safeSvg, item.layers);
+            const layerUrls: Partial<Record<ParallaxLayerRole, string>> = {};
+            for (const role of ['bg', 'mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
+              const chunk = resolvedLayers[role];
+              if (chunk && chunk.trim().startsWith('<svg')) {
+                layerUrls[role] = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chunk)}`;
+              }
+            }
+            return {
+              shotId: item.shotId !== undefined ? String(item.shotId) : '',
+              url: safeSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}` : null,
+              label: String(item.name || ''),
+              layerUrls
+            };
+          })
       : []
   );
   const useNinjaSprites = $derived(
-    specSourceImages.length === 0 && specLlmSvgImages.length === 0 && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset)
+    explicitStage === 'sprite'
+    || (explicitStage !== 'art'
+      && specSourceImages.length === 0
+      && specLlmSvgImages.length === 0
+      && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset, explicitStage || null))
   );
 
   const imageCache = new Map<string, HTMLImageElement>();
@@ -109,16 +145,24 @@
   }
 
   export async function waitForSourceImagesReady(timeoutMs = 4000): Promise<void> {
-    const allVisualUrls = specSourceImages.length > 0 ? specSourceImages : specLlmSvgImages;
-    if (allVisualUrls.length === 0 || typeof Image === 'undefined') return;
-    for (const item of allVisualUrls) {
-      if (item.url) resolveSourceImage(item.url);
+    const urlsToWarm: string[] = [];
+    for (const item of specSourceImages) {
+      if (item.url) urlsToWarm.push(item.url);
+    }
+    for (const scene of specLlmSvgImages) {
+      if (scene.url) urlsToWarm.push(scene.url);
+      for (const layerUrl of Object.values(scene.layerUrls)) {
+        if (layerUrl) urlsToWarm.push(layerUrl);
+      }
+    }
+    if (urlsToWarm.length === 0 || typeof Image === 'undefined') return;
+    for (const url of urlsToWarm) {
+      resolveSourceImage(url);
     }
     const deadline = Date.now() + timeoutMs;
     await new Promise<void>((resolve) => {
       const check = () => {
-        const allSettled = allVisualUrls.every((item) => {
-          const url = item.url || '';
+        const allSettled = urlsToWarm.every((url) => {
           if (!url || failedUrls.has(url)) return true;
           const cached = imageCache.get(url);
           return Boolean(cached && cached.complete);
@@ -167,58 +211,6 @@
     return null;
   }
 
-  function drawVfxParticles(ctx: CanvasRenderingContext2D, state: EpisodeFrameState, w: number, h: number): void {
-    const theme = state.vfxTheme;
-    if (theme === 'none') return;
-    const count = compact ? 14 : 28;
-    ctx.save();
-    for (let i = 0; i < count; i += 1) {
-      const seed = (i * 2654435761) >>> 0;
-      const baseX = ((seed % 1000) / 1000) * w;
-      const baseY = (((seed >>> 8) % 1000) / 1000) * h;
-      const speed = 18 + (i % 5) * 9;
-      if (theme === 'rain') {
-        const rx = (baseX - state.timeSec * 85 + w * 4) % w;
-        const ry = (baseY + state.timeSec * 360) % h;
-        ctx.strokeStyle = 'rgba(147, 197, 253, 0.45)';
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.moveTo(rx, ry);
-        ctx.lineTo(rx - 5, ry + 16);
-        ctx.stroke();
-      } else if (theme === 'petals') {
-        const px = (baseX + Math.sin(state.timeSec * 1.4 + i) * 28 + state.timeSec * speed) % w;
-        const py = (baseY + state.timeSec * (speed * 0.9)) % h;
-        ctx.fillStyle = 'rgba(249, 168, 212, 0.72)';
-        ctx.beginPath();
-        ctx.ellipse(px, py, 4.5, 2.2, state.timeSec + i, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (theme === 'embers') {
-        const ex = (baseX + Math.sin(state.timeSec * 2 + i) * 18) % w;
-        const ey = h - ((baseY + state.timeSec * (speed * 1.8)) % h);
-        ctx.fillStyle = 'rgba(251, 146, 60, 0.8)';
-        ctx.beginPath();
-        ctx.arc(ex, ey, 2.4, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (theme === 'runic') {
-        const angle = state.timeSec * 0.9 + (i / count) * Math.PI * 2;
-        const radius = Math.min(w, h) * 0.24;
-        const cx = w * 0.5 + Math.cos(angle) * radius;
-        const cy = h * 0.56 + Math.sin(angle) * (radius * 0.35);
-        ctx.fillStyle = 'rgba(56, 189, 248, 0.65)';
-        ctx.fillRect(cx - 2, cy - 2, 4, 4);
-      } else {
-        const dx = (baseX + Math.sin(state.timeSec * 0.7 + i) * 20) % w;
-        const dy = (baseY + Math.cos(state.timeSec * 0.5 + i) * 14) % h;
-        ctx.fillStyle = 'rgba(248, 250, 252, 0.42)';
-        ctx.beginPath();
-        ctx.arc(dx, dy, 1.9, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-    ctx.restore();
-  }
-
   function renderFrameToCanvas(state: EpisodeFrameState): void {
     const canvas = canvasEl;
     if (!canvas) return;
@@ -236,13 +228,34 @@
     if (!useNinjaSprites) {
       const resolvedShotIndex = typeof shotIndex === 'number'
         ? shotIndex
-        : Math.max(0, (Array.isArray(spec?.shots) ? spec.shots.findIndex((s) => String(s.id) === String(state.shotId)) : 0));
-      const resolvedShotName = shotName || state.shotName || '';
-      const visualPool = specSourceImages.length > 0 ? specSourceImages : specLlmSvgImages;
-      const activeSource = visualPool.length > 0
-        ? visualPool[resolvedShotIndex % visualPool.length]
+        : (Number.isFinite(state.shotIndex) ? state.shotIndex : 0);
+      const resolvedShotName = shotName || '';
+      const hasUploadedPhotos = specSourceImages.length > 0;
+      const activePhoto = hasUploadedPhotos
+        ? specSourceImages[resolvedShotIndex % specSourceImages.length]
         : null;
-      const loadedSourceImg = activeSource?.url ? resolveSourceImage(activeSource.url) : null;
+      const matchedLlmScene = !hasUploadedPhotos && specLlmSvgImages.length > 0
+        ? (specLlmSvgImages.find((s) => s.shotId && s.shotId === String(state.shotId))
+          || (resolvedShotIndex < specLlmSvgImages.length
+            ? specLlmSvgImages[resolvedShotIndex]
+            : (specLlmSvgImages.length === 1 ? specLlmSvgImages[0] : null)))
+        : null;
+
+      const svgLayerImages: Partial<Record<ParallaxLayerRole, CanvasImageSource | null>> = {};
+      const layerDims: Partial<Record<ParallaxLayerRole, { w: number; h: number }>> = {};
+      if (matchedLlmScene) {
+        for (const role of ['bg', 'mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
+          const lUrl = matchedLlmScene.layerUrls[role];
+          const lImg = lUrl ? resolveSourceImage(lUrl) : null;
+          if (lImg) {
+            svgLayerImages[role] = lImg;
+            layerDims[role] = { w: lImg.naturalWidth || 640, h: lImg.naturalHeight || 360 };
+          }
+        }
+      }
+
+      const fallbackUrl = activePhoto?.url || matchedLlmScene?.url || null;
+      const loadedSourceImg = fallbackUrl ? resolveSourceImage(fallbackUrl) : null;
       const plan = renderPromptArtToCanvas(ctx, cssW, cssH, {
         prompt: effectivePrompt || 'Studio composition',
         preset: effectivePreset,
@@ -251,12 +264,19 @@
         shotName: resolvedShotName,
         timeSec: state.timeSec,
         compact,
+        isUploadedPhoto: hasUploadedPhotos,
         sourceImage: loadedSourceImg,
         sourceImageWidth: loadedSourceImg?.naturalWidth || 0,
         sourceImageHeight: loadedSourceImg?.naturalHeight || 0,
-        sourceImageLabel: activeSource?.label || ''
+        sourceImageLabel: activePhoto?.label || matchedLlmScene?.label || '',
+        svgLayerImages,
+        layerDims,
+        frameState: state
       });
-      lastArtCategory = loadedSourceImg ? (specSourceImages.length > 0 ? 'uploaded_source' : 'llm_svg') : plan.category;
+      const loadedLayerCount = Object.keys(svgLayerImages).length;
+      lastArtCategory = hasUploadedPhotos && loadedSourceImg
+        ? 'uploaded_source'
+        : (loadedLayerCount >= 2 ? 'llm_svg_layered' : (loadedSourceImg ? 'llm_svg' : plan.category));
       return;
     }
 
@@ -348,7 +368,7 @@
       ctx.restore();
     }
 
-    drawVfxParticles(ctx, state, cssW, cssH);
+    drawAnimeFilmOverlays(ctx, state, cssW, cssH, compact);
   }
 
   export function renderDeterministicFrame(
@@ -423,7 +443,11 @@
   });
 
   const showLetterbox = $derived(
-    useNinjaSprites ? (spec?.letterbox ?? letterbox) : false
+    compact
+      ? false
+      : (typeof spec?.letterbox === 'boolean'
+          ? spec.letterbox
+          : (useNinjaSprites || effectivePreset !== 'product_shot' ? letterbox : false))
   );
   const activeSubtitle = $derived(
     lastFrameState?.activeSubtitle?.text ? lastFrameState.activeSubtitle : null

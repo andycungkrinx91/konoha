@@ -15,6 +15,7 @@ import type {
   ShotSpecV4,
   SpeciesKind,
   StorySpecV4,
+  StoryStageKind,
   ThrelteLightingPreset,
   ThrelteStageSpec,
   VfxThemeKind,
@@ -26,12 +27,29 @@ export interface PromptToSpecOptions {
   readonly shotCount?: number;
   readonly title?: string;
   readonly preset?: string;
+  readonly stage?: StoryStageKind;
   readonly biome?: BiomeKind;
   readonly sceneType?: AnimeSceneType;
   readonly lightingPreset?: ThrelteLightingPreset;
   readonly vfxTheme?: VfxThemeKind;
   readonly soundLanguage?: string;
   readonly translateTo?: string;
+}
+
+const SPRITE_EXPLICIT_RE = /\b(ninja|shinobi|konoha|naruto|sasuke|kakashi|hokage|kage|jonin|anbu|akatsuki|chunin|genin|sannin|sharingan|kunai|shuriken)\b/i;
+const ART_ONLY_PRESETS = new Set(['product_shot', 'room', 'logo_3d']);
+
+/** Resolve deterministic stage discriminator ('sprite' | 'art') for a prompt and preset. */
+export function resolveStageKind(
+  prompt: string,
+  preset?: string | null,
+  explicit?: unknown
+): StoryStageKind {
+  const raw = typeof explicit === 'string' ? explicit.trim().toLowerCase() : '';
+  if (raw === 'sprite' || raw === 'art') return raw;
+  const cleanPreset = typeof preset === 'string' ? preset.trim().toLowerCase() : '';
+  if (ART_ONLY_PRESETS.has(cleanPreset)) return 'art';
+  return SPRITE_EXPLICIT_RE.test(String(prompt || '')) ? 'sprite' : 'art';
 }
 
 interface BiomeProfile {
@@ -456,20 +474,34 @@ export function compilePromptToStorySpecV4(
     || ((presetId === 'product_shot' || presetId === 'logo_3d') ? 'none' : undefined);
   const vfxTheme = resolveVfxTheme(cleanPrompt, profile, sceneType, effectiveVfxOverride);
   const characters = extractCharacters(cleanPrompt, sceneType);
-  const defaultShots = durationSeconds >= 24 ? 4 : durationSeconds >= 12 ? 3 : 2;
+  const defaultShots = Math.min(
+    totalFrames,
+    durationSeconds >= 24 ? Math.min(6, Math.max(4, Math.floor(durationSeconds / 6))) : 4
+  );
   const shotCount = Number.isInteger(options.shotCount) && (options.shotCount || 0) >= 1
     ? Math.min(totalFrames, Number(options.shotCount))
     : defaultShots;
 
+  const stage = resolveStageKind(cleanPrompt, presetId, options.stage);
   const shots = buildShots(totalFrames, shotCount, sceneType, lightingPreset, vfxTheme, presetId || undefined);
   const cameraRail = buildCameraRail(totalFrames, sceneType, shotCount);
   const { cues, motionCues } = buildCuesAndMotions(characters, shots, fps, sceneType);
+  const beatFrameSet = new Set<number>();
+  for (const shot of shots) beatFrameSet.add(shot.a);
+  if (sceneType === 'combat' || sceneType === 'action') {
+    for (const shot of shots) {
+      const mid = Math.floor((shot.a + shot.b) / 2);
+      if (mid > shot.a && mid < totalFrames) beatFrameSet.add(mid);
+    }
+  }
+  const beatFrames = [...beatFrameSet].sort((a, b) => a - b);
   const assetQueries = buildAssetQueries(cleanPrompt, profile, characters, sceneType);
 
   const title = options.title?.trim()
     || cleanPrompt.replace(/[.!?]+$/, '').slice(0, 72);
 
   const threlteStage: ThrelteStageSpec = {
+    engine: stage,
     preset: lightingPreset,
     vfxTheme,
     environment: String(profile.biome),
@@ -485,6 +517,7 @@ export function compilePromptToStorySpecV4(
     version: '4.0',
     biome: profile.biome,
     sceneType,
+    stage,
     fps,
     totalFrames,
     aiImageGeneration: false,
@@ -493,6 +526,7 @@ export function compilePromptToStorySpecV4(
     shots,
     cues,
     motionCues,
+    beatFrames,
     lightingPreset,
     cameraRail,
     threlteStage,

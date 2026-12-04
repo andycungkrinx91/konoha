@@ -45,6 +45,7 @@
     sourceImages?: YamanakaSourceImage[];
     spec?: (EpisodeSpec & Record<string, unknown>) | null;
     panels?: StoryboardPanelItem[];
+    shotCount?: number;
     videoUrl?: string | null;
     videoJobId?: string | null;
     exporting?: boolean;
@@ -72,6 +73,7 @@
   } = $props();
 
   let qualityMode = $state<SimpleQualityMode>('auto');
+  let selectedShotCount = $state<2 | 4 | 6>(4);
   let models2d = $state<readonly Yamanaka2DModelOption[]>(YAMANAKA_2D_MODEL_FALLBACKS);
   let nineRouterStatus = $state<NineRouterHealthStatus | null>(null);
   let rawNineRouterGroup = $state<readonly Yamanaka2DModelOption[] | undefined>(undefined);
@@ -200,7 +202,8 @@
     try {
       const payload = buildPresetQuickPayload(activePreset, effectivePrompt, qualityMode, computeMode, {
         model: safeModelId,
-        sourceImages: attachedSnapshot
+        sourceImages: attachedSnapshot,
+        shotCount: selectedShotCount
       });
       const res = await generateStoryboard(payload);
       const panels = Array.isArray(res.panels) && res.panels.length > 0
@@ -220,6 +223,7 @@
           presetLabel: activePreset.label,
           modelId: resolvedTurnModel,
           quality: qualityMode,
+          shotCount: selectedShotCount,
           sourceImages: attachedSnapshot,
           spec: res.spec,
           panels
@@ -264,7 +268,9 @@
         computeMode,
         {
           model: safeTurnModel,
-          sourceImages: turn.sourceImages || sourceImages
+          sourceImages: turn.sourceImages || sourceImages,
+          shotCount: turn.shotCount || turn.panels?.length || selectedShotCount,
+          stage: (turn.spec.stage === 'sprite' || turn.spec.stage === 'art') ? turn.spec.stage : undefined
         }
       );
       const res = await startAnimeRenderJob({
@@ -521,10 +527,12 @@
 
               {#if turn.spec && turn.panels && turn.panels.length > 0}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                  {#each turn.panels.slice(0, Math.max(4, turn.sourceImages?.length || 0)) as panel, idx (panel.shotId)}
+                  {#each turn.panels.slice(0, Math.max(selectedShotCount, 4, turn.panels.length, turn.sourceImages?.length || 0)) as panel, idx (panel.shotId)}
                     {@const srcImg = turn.sourceImages && turn.sourceImages.length > 0 ? turn.sourceImages[idx % turn.sourceImages.length] : null}
-                    {@const llmScenes = Array.isArray((turn.spec as Record<string, any>)?.llmArtwork?.scenes) ? ((turn.spec as Record<string, any>).llmArtwork.scenes as Array<{ svg?: string }>) : []}
-                    {@const sceneSvg = panel.svg || llmScenes[idx]?.svg || llmScenes[0]?.svg || null}
+                    {@const llmScenes = Array.isArray((turn.spec as Record<string, any>)?.llmArtwork?.scenes) ? ((turn.spec as Record<string, any>).llmArtwork.scenes as Array<{ svg?: string; layers?: Record<string, string> }>) : []}
+                    {@const matchedLlm = llmScenes[idx] || null}
+                    {@const sceneSvg = panel.svg || matchedLlm?.svg || null}
+                    {@const sceneLayers = panel.layers || matchedLlm?.layers || null}
                     <article class="rounded-[12px] p-2 space-y-1.5 border min-w-0" style="border-color: var(--am-line-strong); background: var(--am-surface);">
                       <div class="aspect-video w-full rounded-[8px] overflow-hidden">
                         <Canvas2DArtStage
@@ -536,6 +544,7 @@
                           sourceImageUrl={srcImg?.url || null}
                           sourceImageLabel={srcImg?.label || ''}
                           svgMarkup={sceneSvg}
+                          svgLayers={sceneLayers}
                           width="100%"
                           height="100%"
                         />
@@ -609,6 +618,22 @@
               <span class="px-1.5 py-0.5 rounded-full text-[10px] font-mono bg-black/25">{sourceImages.length}</span>
             {/if}
           </button>
+
+          <div class="inline-flex items-center gap-1" role="group" aria-label="Scene count" data-testid="yamanaka-scenes-toggle">
+            {#each [2, 4, 6] as count (count)}
+              {@const activeCount = selectedShotCount === count}
+              <button
+                type="button"
+                aria-pressed={activeCount}
+                onclick={() => { selectedShotCount = count as 2 | 4 | 6; }}
+                data-testid="yamanaka-scenes-{count}"
+                class="min-h-[40px] px-2.5 py-1.5 rounded-[10px] text-xs font-bold border cursor-pointer {activeCount ? 'btn-3d-primary border-transparent' : 'am-well'}"
+                style={!activeCount ? 'border-color: var(--am-line-strong); color: var(--am-ink);' : ''}
+              >
+                {count} Scenes
+              </button>
+            {/each}
+          </div>
 
           <div class="inline-flex items-center gap-1" role="group" aria-label="Output quality" data-testid="yamanaka-quality-toggle">
             <button

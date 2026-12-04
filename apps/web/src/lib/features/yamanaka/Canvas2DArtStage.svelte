@@ -5,10 +5,16 @@
    * product photos directly onto an HTML5 2D canvas.
    */
   import { onDestroy, onMount } from 'svelte';
+  import { observeReducedMotion } from '#lib/shared/motion/index.ts';
   import {
     renderPromptArtToCanvas,
     type PromptVisualPlan
   } from '#lib/features/studio3d/promptArtRenderer.ts';
+  import {
+    extractSvgDepthLayers,
+    type ParallaxLayerRole,
+    type SvgLayerInput
+  } from '#lib/features/studio3d/animeLayeredMotion.ts';
 
   let {
     prompt = 'Studio product composition',
@@ -19,6 +25,8 @@
     sourceImageUrl = null as string | null,
     sourceImageLabel = '',
     svgMarkup = null as string | null,
+    svgLayers = null as SvgLayerInput | null,
+    animate = false,
     width = '100%',
     height = '100%'
   }: {
@@ -30,6 +38,8 @@
     sourceImageUrl?: string | null;
     sourceImageLabel?: string;
     svgMarkup?: string | null;
+    svgLayers?: SvgLayerInput | null;
+    animate?: boolean;
     width?: string;
     height?: string;
   } = $props();
@@ -37,6 +47,10 @@
   let canvasEl = $state<HTMLCanvasElement | null>(null);
   let lastCategory = $state<string>('sculptural_object');
   let imageRevision = $state(0);
+  let hovering = $state(false);
+  let reducedMotion = $state(false);
+  let rafId = 0;
+  let startMs = 0;
 
   const imageCache = new Map<string, HTMLImageElement>();
   const failedUrls = new Set<string>();
@@ -62,7 +76,7 @@
     return null;
   }
 
-  function draw(): void {
+  function draw(timeSec = 0.45): void {
     const canvas = canvasEl;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
@@ -75,30 +89,49 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const svgLayerImages: Partial<Record<ParallaxLayerRole, CanvasImageSource | null>> = {};
+    const layerDims: Partial<Record<ParallaxLayerRole, { w: number; h: number }>> = {};
+    let loadedLayers = 0;
+
+    if (!sourceImageUrl && ((svgMarkup && svgMarkup.trim().startsWith('<svg')) || svgLayers)) {
+      const parsed = extractSvgDepthLayers(svgMarkup, svgLayers);
+      for (const role of ['bg', 'mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
+        const chunk = parsed[role];
+        if (!chunk || !chunk.trim().startsWith('<svg')) continue;
+        const url = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chunk)}`;
+        const img = resolveLoadedImage(url);
+        if (img) {
+          svgLayerImages[role] = img;
+          layerDims[role] = { w: img.naturalWidth || 640, h: img.naturalHeight || 360 };
+          loadedLayers += 1;
+        }
+      }
+    }
+
     const svgDataUrl = !sourceImageUrl && svgMarkup && svgMarkup.trim().startsWith('<svg')
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
       : null;
     const loadedImg = resolveLoadedImage(sourceImageUrl || svgDataUrl);
-    if (svgDataUrl && loadedImg) {
-      ctx.clearRect(0, 0, cssW, cssH);
-      ctx.drawImage(loadedImg, 0, 0, cssW, cssH);
-      lastCategory = 'llm_svg';
-      return;
-    }
+
     const plan: PromptVisualPlan = renderPromptArtToCanvas(ctx, cssW, cssH, {
       prompt: prompt || 'Studio product composition',
       preset: presetId,
       modelId,
       shotIndex,
       shotName,
-      timeSec: 0,
+      timeSec,
       compact: true,
+      isUploadedPhoto: Boolean(sourceImageUrl),
       sourceImage: loadedImg,
       sourceImageWidth: loadedImg?.naturalWidth || 0,
       sourceImageHeight: loadedImg?.naturalHeight || 0,
-      sourceImageLabel
+      sourceImageLabel,
+      svgLayerImages: loadedLayers >= 2 ? svgLayerImages : null,
+      layerDims: loadedLayers >= 2 ? layerDims : null
     });
-    lastCategory = loadedImg ? 'uploaded_source' : plan.category;
+    lastCategory = sourceImageUrl && loadedImg
+      ? 'uploaded_source'
+      : (loadedLayers >= 2 ? 'llm_svg_layered' : (loadedImg ? 'llm_svg' : plan.category));
   }
 
   $effect(() => {
@@ -110,29 +143,66 @@
     const _sn = shotName;
     const _url = sourceImageUrl;
     const _svg = svgMarkup;
-    draw();
+    const _layers = svgLayers;
+    if (!(animate || hovering) || reducedMotion) {
+      draw(0.45);
+    }
+  });
+
+  $effect(() => {
+    if (typeof window === 'undefined') return;
+    if (!(animate || hovering) || reducedMotion) {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      return;
+    }
+    startMs = performance.now();
+    const tick = (now: number) => {
+      draw(0.45 + (now - startMs) / 1000);
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
   });
 
   onMount(() => {
-    draw();
+    const stopReduced = observeReducedMotion((v) => {
+      reducedMotion = v;
+    });
+    draw(0.45);
+    return () => {
+      stopReduced();
+    };
   });
 
   onDestroy(() => {
+    if (rafId) cancelAnimationFrame(rafId);
     imageCache.clear();
     failedUrls.clear();
   });
 </script>
 
 <div
+  role="img"
+  aria-label={sourceImageLabel || shotName || prompt || 'Yamanaka 2D artwork'}
   class="relative overflow-hidden bg-slate-950 select-none"
   style="width: {width}; height: {height};"
   data-testid="yamanaka-pure-2d-stage"
   data-render-engine="pure-2d-canvas"
   data-art-category={lastCategory}
+  onmouseenter={() => { hovering = true; }}
+  onmouseleave={() => { hovering = false; }}
 >
   <canvas
     bind:this={canvasEl}
     class="block w-full h-full"
-    aria-label={sourceImageLabel || shotName || prompt || 'Yamanaka 2D artwork'}
+    aria-hidden="true"
   ></canvas>
 </div>

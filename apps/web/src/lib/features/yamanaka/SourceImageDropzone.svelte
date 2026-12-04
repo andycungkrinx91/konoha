@@ -68,7 +68,7 @@
         `Uploaded ${newlyUploaded.length} product image${newlyUploaded.length === 1 ? '' : 's'} (${images.length}/${maxImages}).`
       );
       if (rejectedCount > 0) {
-        uploadError = `Uploaded ${uploaded.length} image(s); ${rejectedCount} skipped due to the ${maxImages}-image limit.`;
+        uploadError = `Uploaded ${newlyUploaded.length} image(s); ${rejectedCount} skipped due to the ${maxImages}-image limit.`;
       }
     } catch (err) {
       uploadError = err instanceof Error ? err.message : String(err);

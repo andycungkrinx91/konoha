@@ -2,10 +2,9 @@
 'use strict';
 
 /**
- * Verifies Client Coding Agent discovery across Claude, Codex, Antigravity,
- * OpenCode, Command Code, Pi, and OMP, preservation in discoverAll3DModels()
- * when 9router is configured, /agents dropdown grouping, and 2D LLM synthesis
- * HTTP 404 prefix-skip failover past 4+ failing 9router targets.
+ * Verifies Client Coding Agent discovery (including agy models CLI slug parsing,
+ * caching, and unauthenticated fallback), StorySpecV4 4-shot defaults and stage
+ * discrimination, non-duplicating 2D LLM artwork validation, and HTTP 404 failover.
  */
 
 const assert: typeof import('node:assert/strict') = require('node:assert/strict');
@@ -18,20 +17,57 @@ const { spawnSync }: typeof import('node:child_process') = require('node:child_p
 const ROOT = path.resolve(__dirname, '..');
 const { getConnection, setupSchema } = require(path.join(ROOT, 'dist/src/db'));
 const { SqliteDatabase } = require('@konoha/kernel');
-const { discoverClientModels } = require(path.join(ROOT, 'dist/src/client_model_discovery'));
+const {
+  discoverClientModels,
+  _resetAntigravityModelCacheForTest
+} = require(path.join(ROOT, 'dist/src/client_model_discovery'));
 const modelRouter = require(path.join(ROOT, 'dist/src/mcp/three_asset/model_router'));
 const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/llm_2d_art_synthesizer'));
+const { compilePromptToStorySpecV4, resolveStageKind } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/prompt_to_spec'));
+const { validateStorySpecV4 } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/story_schema'));
+const { createYamanakaStudioController } = require(path.join(ROOT, 'packages/adapters/dist/http/web/controllers/yamanaka_studio_controller'));
 const modelGuard = require(path.join(ROOT, 'apps/web/src/lib/features/studio3d/modelSelectionGuard.ts'));
 
-function seedClientFixtureHome(routerUrl: string, adacodeUrl: string): string {
+function writeExecutableScript(filePath: string, body: string): void {
+  fs.writeFileSync(filePath, body, { encoding: 'utf8', mode: 0o755 });
+}
+
+function seedClientFixtureHome(routerUrl: string, adacodeUrl: string): {
+  homeDir: string;
+  agyBin: string;
+  agyCallsFile: string;
+  agyUnauthBin: string;
+} {
   const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-client-2d-'));
-  fs.mkdirSync(path.join(homeDir, '.claude'), { recursive: true });
-  fs.mkdirSync(path.join(homeDir, '.codex'), { recursive: true });
-  fs.mkdirSync(path.join(homeDir, '.gemini', 'antigravity-cli'), { recursive: true });
-  fs.mkdirSync(path.join(homeDir, '.commandcode'), { recursive: true });
-  fs.mkdirSync(path.join(homeDir, '.pi', 'agent'), { recursive: true });
-  fs.mkdirSync(path.join(homeDir, '.config', 'opencode'), { recursive: true });
-  fs.mkdirSync(path.join(homeDir, '.omp', 'agent'), { recursive: true });
+  for (const rel of ['.claude', '.codex', '.gemini/antigravity-cli', '.commandcode', '.pi/agent', '.config/opencode', '.omp/agent', 'bin']) {
+    fs.mkdirSync(path.join(homeDir, rel), { recursive: true });
+  }
+
+  const agyCallsFile = path.join(homeDir, 'agy_calls.log');
+  const agyBin = path.join(homeDir, 'bin', 'agy');
+  writeExecutableScript(
+    agyBin,
+    `#!/bin/sh
+echo "call" >> "${agyCallsFile}"
+if [ "$1" = "models" ]; then
+  echo "Fetching available models..." >&2
+  printf "gemini-4-hydrogen-high\tGemini 4 Hydrogen (High)\n"
+  printf "gemini-4-hydrogen-xhigh\tGemini 4 Hydrogen (XHigh)\n"
+  printf "gemini-4-hydrogen-medium\tGemini 4 Hydrogen (Medium)\n"
+  printf "gemini-4-hydrogen-low\tGemini 4 Hydrogen (Low)\n"
+  exit 0
+fi
+exit 1
+`
+  );
+  const agyUnauthBin = path.join(homeDir, 'bin', 'agy_unauth');
+  writeExecutableScript(
+    agyUnauthBin,
+    `#!/bin/sh
+echo "Error: Please sign in to view available models. Launch the CLI without arguments to sign in." >&2
+exit 1
+`
+  );
 
   fs.writeFileSync(path.join(homeDir, '.claude.json'), '{}', 'utf8');
   fs.writeFileSync(
@@ -108,7 +144,11 @@ function seedClientFixtureHome(routerUrl: string, adacodeUrl: string): string {
   } finally {
     ompDb.close();
   }
-  return homeDir;
+  return { homeDir, agyBin, agyCallsFile, agyUnauthBin };
+}
+
+function makeLayeredSvg(accent: string, label: string): string {
+  return `<svg viewBox="0 0 640 360" xmlns="http://www.w3.org/2000/svg"><g id="layer-bg"><rect width="640" height="360" fill="#0f172a"/></g><g id="layer-mid"><rect x="40" y="60" width="560" height="220" fill="#1e293b"/></g><g id="layer-hero"><circle cx="320" cy="180" r="70" fill="${accent}"/><text x="20" y="30">${label}</text></g><g id="layer-fg"><line x1="0" y1="340" x2="640" y2="340" stroke="${accent}"/></g></svg>`;
 }
 
 function startMockServer(handler: (body: Record<string, unknown>, res: import('node:http').ServerResponse) => void): Promise<{
@@ -136,6 +176,30 @@ function startMockServer(handler: (body: Record<string, unknown>, res: import('n
   });
 }
 
+async function invokeControllerJson(
+  handler: (req: unknown, res: unknown, ctx: unknown, url: URL, pathname: string, method: string) => Promise<boolean> | boolean,
+  pathname: string,
+  bodyObj: Record<string, unknown>
+): Promise<{ status: number; json: Record<string, unknown> }> {
+  let status = 200;
+  let raw = '';
+  const fakeReq = {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    on(ev: string, fn: (chunk?: unknown) => void) {
+      if (ev === 'data') fn(Buffer.from(JSON.stringify(bodyObj)));
+      if (ev === 'end') fn();
+      return fakeReq;
+    }
+  };
+  const fakeRes = {
+    writeHead(s: number) { status = s; },
+    end(chunk?: unknown) { raw = String(chunk || ''); }
+  };
+  await handler(fakeReq, fakeRes, {}, new URL(`http://127.0.0.1${pathname}`), pathname, 'POST');
+  return { status, json: JSON.parse(raw || '{}') as Record<string, unknown> };
+}
+
 async function run(): Promise<void> {
   console.log('Running test_client_agent_model_discovery_and_2d_failover...');
 
@@ -154,7 +218,6 @@ async function run(): Promise<void> {
   const mockAdacode = await startMockServer((body, res) => {
     const model = String(body.model || '');
     adacodeCalls.push(model);
-    const svg = '<svg viewBox="0 0 800 450" xmlns="http://www.w3.org/2000/svg"><rect x="10" y="10" width="200" height="120" fill="#1e293b"/></svg>';
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({
       id: 'chatcmpl-test',
@@ -163,8 +226,8 @@ async function run(): Promise<void> {
         message: {
           content: JSON.stringify({
             scenes: [
-              { shotId: 'shot_1', name: 'hero_view', caption: 'Hero', svg },
-              { shotId: 'shot_2', name: 'detail_closeup', caption: 'Detail', svg }
+              { shotId: 'shot_1', name: 'hero_view', caption: 'Hero', svg: makeLayeredSvg('#38bdf8', 'Hero') },
+              { shotId: 'shot_2', name: 'detail_closeup', caption: 'Detail', svg: makeLayeredSvg('#f59e0b', 'Detail') }
             ]
           })
         }
@@ -172,29 +235,53 @@ async function run(): Promise<void> {
     }));
   });
 
-  const fixtureHome = seedClientFixtureHome(mockRouter.baseUrl, mockAdacode.baseUrl);
+  const { homeDir: fixtureHome, agyBin, agyCallsFile, agyUnauthBin } = seedClientFixtureHome(mockRouter.baseUrl, mockAdacode.baseUrl);
   const dbPath = path.join(fixtureHome, 'konoha_test.db');
   const prevDbEnv = process.env.KONOHA_DB_PATH;
+  const prevAgyEnv = process.env.KONOHA_AGY_BIN;
   process.env.KONOHA_DB_PATH = dbPath;
+  process.env.KONOHA_AGY_BIN = agyBin;
+  _resetAntigravityModelCacheForTest();
   const conn = getConnection(dbPath);
   setupSchema(conn);
 
   try {
-    // Direct coding agent discovery without OMP starvation or unconfigured cache bloat
+    // Direct coding agent discovery including agy models CLI slugs + caching + signed-out suppression
     const clientModels = discoverClientModels(fixtureHome) as Array<Record<string, unknown>>;
     const byId = new Map(clientModels.map((m) => [String(m.id), m]));
     assert.strictEqual(byId.get('smd/deepseek-v4.1-flash-1017')?.source, 'client:claudecode');
     assert.strictEqual(byId.get('smd/deepseek-v4.1-flash')?.source, 'client:claudecode');
     assert.strictEqual(byId.has('opus'), false, 'Bare Claude alias opus must not duplicate resolved ANTHROPIC_DEFAULT_OPUS_MODEL');
     assert.strictEqual(byId.get('gpt-4o-custom')?.source, 'client:codex');
-    assert.strictEqual(byId.get('Gemini 4 Hydrogen (High)')?.source, 'client:antigravity');
+    assert.strictEqual(byId.get('gemini-4-hydrogen-high')?.source, 'client:antigravity');
+    assert.strictEqual(byId.get('gemini-4-hydrogen-high')?.model_name, 'Gemini 4 Hydrogen (High)');
+    assert.strictEqual(byId.get('gemini-4-hydrogen-high')?.isDefault, true);
+    assert.strictEqual(byId.get('gemini-4-hydrogen-xhigh')?.source, 'client:antigravity');
+    assert.strictEqual(byId.get('gemini-4-hydrogen-low')?.source, 'client:antigravity');
+    assert.strictEqual(byId.has('Gemini 4 Hydrogen (High)'), false, 'Display label must not be emitted as model id');
     assert.strictEqual(byId.get('zai-org/GLM-5.3')?.source, 'client:command-code', 'OMP cache must not swallow commandcode');
     assert.strictEqual(byId.get('localllm-dattio/glm-5.3')?.source, 'client:pi');
     assert.strictEqual(byId.get('adacode/adacode-2.0-pro')?.source, 'client:opencode');
     assert.strictEqual(byId.has('unconfigured-factory-only'), false, 'Unconfigured OMP factory-droid cache rows must be excluded');
     assert.strictEqual(byId.has('web/parallel'), false, 'Utility role web must be excluded');
     assert.strictEqual(byId.has('openai/gpt-image-2'), false, 'Utility role image must be excluded');
-    console.log('  ✓ Client coding agent discovery covers Claude, Codex, Antigravity, OpenCode, Command Code, Pi without cache spam');
+
+    discoverClientModels(fixtureHome);
+    assert.strictEqual(fs.readFileSync(agyCallsFile, 'utf8').trim().split('\n').length, 1, 'agy models result must be cached across immediate calls');
+
+    process.env.KONOHA_AGY_BIN = agyUnauthBin;
+    _resetAntigravityModelCacheForTest();
+    const unauthModels = discoverClientModels(fixtureHome) as Array<Record<string, unknown>>;
+    assert.strictEqual(unauthModels.some((m) => m.source === 'client:antigravity'), false, 'Signed-out agy must emit zero models rather than scraping display labels');
+
+    process.env.KONOHA_AGY_BIN = '';
+    _resetAntigravityModelCacheForTest();
+    const absentModels = discoverClientModels(fixtureHome) as Array<Record<string, unknown>>;
+    assert.strictEqual(absentModels.some((m) => m.source === 'client:antigravity'), false, 'Absent agy binary must emit zero models');
+
+    process.env.KONOHA_AGY_BIN = agyBin;
+    _resetAntigravityModelCacheForTest();
+    console.log('  ✓ agy models CLI slug parsing, default matching, TTL cache, and signed-out/absent handling verified');
 
     // discoverAll3DModels() preserves Client Coding Agents even when 9router is configured
     const catalog = await modelRouter.discoverAll3DModels({ homeDir: fixtureHome, conn });
@@ -202,7 +289,7 @@ async function run(): Promise<void> {
     for (const expectedId of [
       'smd/deepseek-v4.1-flash-1017',
       'smd/deepseek-v4.1-flash',
-      'Gemini 4 Hydrogen (High)',
+      'gemini-4-hydrogen-high',
       'gpt-4o-custom',
       'adacode/adacode-2.0-pro',
       'zai-org/GLM-5.3',
@@ -213,7 +300,7 @@ async function run(): Promise<void> {
     assert.strictEqual(clientGroupIds.has('adacode/adacode-img'), false, 'Image-generation model must be excluded from text catalog');
     const targetList = modelRouter.resolveChatTargets({ homeDir: fixtureHome, conn }) as Array<{ model: string }>;
     assert.strictEqual(targetList.some((t) => /:off$/i.test(String(t.model))), false, 'Effort suffix :off must be stripped');
-    console.log('  ✓ discoverAll3DModels preserves Client Coding Agents when 9router is configured');
+    console.log('  ✓ discoverAll3DModels preserves Client Coding Agents (including agy slugs) when 9router is configured');
 
     // UI helper, Agents.svelte, and controller dedupe check in isolated child HOME
     const grouped = modelGuard.partitionAgentBridgeModels([
@@ -240,16 +327,116 @@ async function run(): Promise<void> {
           const ids = res.models.map((m) => m.id);
           assert.strictEqual(new Set(ids).size, ids.length, 'handleBridgesModels must deduplicate ids');
           assert.ok(res.models.some((m) => m.source === 'client:command-code' && m.id === 'zai-org/GLM-5.3'));
-          assert.ok(res.models.some((m) => m.source === 'client:claudecode' && m.id === 'smd/deepseek-v4.1-flash'));
+          assert.ok(res.models.some((m) => m.source === 'client:antigravity' && m.id === 'gemini-4-hydrogen-high'));
           const y2d = await listYamanaka2DModels();
           assert.ok('nine_router' in y2d, 'listYamanaka2DModels must expose nine_router status');
           assert.ok(y2d.groups.client_agents.some((m) => m.id === 'zai-org/GLM-5.3'));
         })();
       `],
-      { env: { ...process.env, HOME: fixtureHome, KONOHA_DB_PATH: dbPath }, encoding: 'utf8' }
+      { env: { ...process.env, HOME: fixtureHome, KONOHA_DB_PATH: dbPath, KONOHA_AGY_BIN: agyBin }, encoding: 'utf8' }
     );
     assert.strictEqual(child.status, 0, `Isolated controller probe failed: ${child.stderr}`);
     console.log('  ✓ /api/v1/bridges/models, /api/v1/yamanaka/models, and /agents optgroup verified');
+
+    // StorySpecV4 4-shot default on 4-6s presets, stage discrimination, and validator rejection
+    const mugSpec4s = compilePromptToStorySpecV4('Minimalist matte ceramic mug', { preset: 'product_shot', durationSeconds: 4, fps: 24 });
+    assert.strictEqual(mugSpec4s.shots.length, 4, '4s product_shot must default to 4 shots');
+    assert.strictEqual(mugSpec4s.stage, 'art');
+    assert.strictEqual(mugSpec4s.threlteStage.engine, 'art');
+    assert.ok(Array.isArray(mugSpec4s.beatFrames) && mugSpec4s.beatFrames.length >= 4);
+    assert.strictEqual(validateStorySpecV4(mugSpec4s).ok, true);
+
+    const cineNonNinja = compilePromptToStorySpecV4('Rain-swept neon alley rooftops', { preset: 'cinematic', durationSeconds: 6, fps: 24 });
+    assert.strictEqual(cineNonNinja.shots.length, 4, '6s cinematic must default to 4 shots');
+    assert.strictEqual(cineNonNinja.stage, 'art');
+    assert.strictEqual(resolveStageKind('Rain-swept neon alley rooftops', 'cinematic', 'sprite'), 'sprite');
+    const cineExplicitSprite = compilePromptToStorySpecV4('Rain-swept neon alley rooftops', { preset: 'cinematic', stage: 'sprite', shotCount: 6, durationSeconds: 12 });
+    assert.strictEqual(cineExplicitSprite.shots.length, 6);
+    assert.strictEqual(cineExplicitSprite.stage, 'sprite');
+    assert.strictEqual(cineExplicitSprite.threlteStage.engine, 'sprite');
+    assert.strictEqual(validateStorySpecV4({ ...mugSpec4s, stage: 'bogus' }).ok, false, 'Invalid top-level stage must fail validation');
+    assert.strictEqual(validateStorySpecV4({ ...mugSpec4s, threlteStage: { ...mugSpec4s.threlteStage, engine: 'bogus' } }).ok, false, 'Invalid threlteStage.engine must fail validation');
+    console.log('  ✓ 4-shot quick-generate defaults, stage discrimination, and invalid stage rejection verified');
+
+    // Controller rejects fewer scenes without silently duplicating scenes[0] and wires LLM art into anime/generate
+    const twoSceneCtrl = createYamanakaStudioController({
+      ffmpegProbe: () => false,
+      chromiumProbe: () => false,
+      artSynthesizer: async () => ({
+        ok: true,
+        mode: 'llm_svg',
+        modelUsed: 'mock-2-only',
+        scenes: [
+          { shotId: '1', name: 'only_one', caption: 'First', svg: makeLayeredSvg('#38bdf8', 'One') },
+          { shotId: '2', name: 'only_two', caption: 'Second', svg: makeLayeredSvg('#f43f5e', 'Two') }
+        ],
+        attemptedModels: ['mock-2-only']
+      })
+    });
+    const strictFailRes = await invokeControllerJson(twoSceneCtrl.handleYamanakaStudioRoutes, '/api/v1/yamanaka/storyboard/generate', {
+      prompt: 'Cozy cyberpunk noodle stand',
+      preset: 'cinematic',
+      requireLlmArt: true
+    });
+    assert.strictEqual(strictFailRes.status, 502);
+    assert.strictEqual(strictFailRes.json.llm_error, true);
+    assert.match(String(strictFailRes.json.error || ''), /2 distinct 2D scene\(s\) for 4 shots/);
+
+    const warnRes = await invokeControllerJson(twoSceneCtrl.handleYamanakaStudioRoutes, '/api/v1/yamanaka/storyboard/generate', {
+      prompt: 'Cozy cyberpunk noodle stand',
+      preset: 'cinematic',
+      requireLlmArt: false
+    });
+    assert.strictEqual(warnRes.status, 200);
+    const warnPanels = warnRes.json.panels as Array<Record<string, unknown>>;
+    assert.strictEqual(warnPanels.length, 4);
+    assert.ok(typeof warnPanels[0].svg === 'string' && typeof warnPanels[1].svg === 'string');
+    assert.strictEqual(warnPanels[2].svg, undefined, 'Missing shot 3 must NOT silently duplicate scenes[0]');
+    assert.strictEqual(warnPanels[3].svg, undefined, 'Missing shot 4 must NOT silently duplicate scenes[0]');
+    assert.match(String(warnRes.json.llm_warning || ''), /2 distinct 2D scene/);
+
+    const badStageRes = await invokeControllerJson(twoSceneCtrl.handleYamanakaStudioRoutes, '/api/v1/yamanaka/storyboard/generate', {
+      prompt: 'Cozy cyberpunk noodle stand',
+      stage: 'invalid_engine'
+    });
+    assert.strictEqual(badStageRes.status, 400);
+
+    const fakeVideoPath = path.join(fixtureHome, 'fake_episode.mp4');
+    fs.writeFileSync(fakeVideoPath, 'ftypisom-test', 'utf8');
+    const fourSceneCtrl = createYamanakaStudioController({
+      ffmpegProbe: () => false,
+      chromiumProbe: () => false,
+      renderRunner: async () => ({
+        videoPath: fakeVideoPath,
+        contactFrames: [0],
+        frameCount: 1,
+        compute: { effectiveMode: 'cpu', backend: 'CPU', encoder: 'libx264', autoFallbackApplied: false }
+      }),
+      artSynthesizer: async (opts: { shots?: Array<{ id?: unknown }> }) => ({
+        ok: true,
+        mode: 'llm_svg',
+        modelUsed: 'mock-4-scene',
+        scenes: (opts.shots || []).map((s, idx) => ({
+          shotId: String(s.id ?? idx + 1),
+          name: `scene_${idx + 1}`,
+          caption: `Shot ${idx + 1}`,
+          svg: makeLayeredSvg(['#38bdf8', '#f59e0b', '#a855f7', '#22c55e'][idx % 4], `Scene-${idx + 1}`),
+          layers: { hero: makeLayeredSvg('#38bdf8', `Hero-${idx + 1}`) }
+        })),
+        attemptedModels: ['mock-4-scene']
+      })
+    });
+    const animeLlmRes = await invokeControllerJson(fourSceneCtrl.handleYamanakaStudioRoutes, '/api/v1/yamanaka/anime/generate', {
+      prompt: 'Rain-swept neon ramen stall',
+      preset: 'cinematic',
+      requireLlmArt: true
+    });
+    await new Promise((r) => setTimeout(r, 30));
+    assert.strictEqual(animeLlmRes.status, 202);
+    const animeSpec = animeLlmRes.json.story_spec as Record<string, unknown>;
+    assert.strictEqual(animeSpec.stage, 'art');
+    assert.strictEqual(((animeSpec.llmArtwork as Record<string, unknown>)?.scenes as unknown[])?.length, 4);
+    console.log('  ✓ Controller non-duplication on fewer LLM scenes & anime/generate LLM synthesis verified');
 
     // 2D LLM synthesis HTTP 404 prefix-skip failover past multiple failing 9router targets
     const res2d = await synthesize2DScenesWithLlm({
@@ -281,6 +468,9 @@ async function run(): Promise<void> {
     conn.close();
     if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDbEnv;
+    if (prevAgyEnv === undefined) delete process.env.KONOHA_AGY_BIN;
+    else process.env.KONOHA_AGY_BIN = prevAgyEnv;
+    _resetAntigravityModelCacheForTest();
     await new Promise<void>((r) => mockRouter.server.close(() => r()));
     await new Promise<void>((r) => mockAdacode.server.close(() => r()));
     fs.rmSync(fixtureHome, { recursive: true, force: true });

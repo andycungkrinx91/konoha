@@ -65,13 +65,35 @@
   });
 
   const resolvedProfile = $derived(resolveEffectiveClientProfile(renderProfile, clientCaps));
+  const explicitStage = $derived(
+    String(
+      (activeSpec as unknown as Record<string, unknown>)?.stage
+      ?? (activeSpec?.threlteStage as Record<string, unknown> | undefined)?.engine
+      ?? (activeSpec?.threlteStage as Record<string, unknown> | undefined)?.stage
+      ?? ''
+    ).trim().toLowerCase()
+  );
+  const hasLlmScenes = $derived(
+    Array.isArray(((activeSpec as unknown as Record<string, any>)?.llmArtwork)?.scenes)
+      && (((activeSpec as unknown as Record<string, any>).llmArtwork.scenes) as unknown[]).length > 0
+  );
   const usePromptArtStage = $derived(
-    (Array.isArray((activeSpec as unknown as Record<string, unknown>)?.sourceImages)
-      && ((activeSpec as unknown as Record<string, unknown>).sourceImages as unknown[]).length > 0)
-    || !shouldUseNinjaSpriteStage(
-      String(((activeSpec as unknown as Record<string, unknown>)?.prompt) || activeSpec?.title || ''),
-      String(((activeSpec as unknown as Record<string, unknown>)?.stylePreset) || '') || null
-    )
+    explicitStage === 'art'
+    || (explicitStage !== 'sprite'
+      && (
+        (Array.isArray((activeSpec as unknown as Record<string, unknown>)?.sourceImages)
+          && ((activeSpec as unknown as Record<string, unknown>).sourceImages as unknown[]).length > 0)
+        || hasLlmScenes
+        || !shouldUseNinjaSpriteStage(
+          String(((activeSpec as unknown as Record<string, unknown>)?.prompt) || activeSpec?.title || ''),
+          String(
+            ((activeSpec as unknown as Record<string, unknown>)?.stylePreset)
+            || ((activeSpec as unknown as Record<string, unknown>)?.preset)
+            || ''
+          ) || null,
+          explicitStage || null
+        )
+      ))
   );
   const useCpuCanvas = $derived(
     usePromptArtStage || (renderMode === 'always' && resolvedProfile.effectiveEngine === 'canvas-2d-cpu')

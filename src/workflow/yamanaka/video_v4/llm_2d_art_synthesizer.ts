@@ -27,11 +27,19 @@ export interface Llm2DShotInput {
   cameraHint?: string;
 }
 
+export interface Llm2DSceneLayers {
+  bg?: string;
+  mid?: string;
+  hero?: string;
+  fg?: string;
+}
+
 export interface Llm2DSceneArtwork {
   shotId: string;
   name: string;
   caption: string;
   svg: string;
+  layers?: Llm2DSceneLayers;
 }
 
 export interface Synthesize2DArtOptions {
@@ -125,25 +133,39 @@ function build2DSystemPrompt(): string {
     '2. Every scene MUST faithfully illustrate the exact requested subject with clear, recognizable silhouette, proportions, shading gradients (<linearGradient>/<radialGradient>), highlights, shadows, and details.',
     '   - Example: "2 side windows" MUST draw two distinct framed windows side-by-side with wooden/metal frames, glass panes, mullions, sills, sky/light outside, and interior wall framing.',
     '   - Example: "glass eye" MUST draw a realistic glass eyeball with sclera sphere, layered radial iris fibers, deep pupil, curved corneal specular highlight, and glass refraction.',
-    '3. Each scene in "scenes" MUST have a distinct framing or angle (e.g. wide hero view vs macro detail close-up).',
-    '4. Use ONLY safe self-contained SVG elements (<defs>, <linearGradient>, <radialGradient>, <g>, <rect>, <circle>, <ellipse>, <path>, <polygon>, <polyline>, <line>, <text>). Never use <script>, <foreignObject>, external URLs, or event handlers.',
-    '5. Fill the full 640x360 viewBox with a rich cohesive background, grounded lighting, and layered vector shapes (at least 12 shapes per scene).'
+    '3. Each scene in "scenes" MUST have a distinct composition, framing, or angle (e.g. establishing wide shot, subject action close-up, atmospheric pan, climax/finale frame) and NEVER duplicate the same SVG across shots.',
+    '4. Structure SVG artwork into semantic depth groups so downstream motion compositors can animate parallax layers independently: wrap background in <g id="layer-bg">, midground in <g id="layer-mid">, main subject in <g id="layer-hero">, and foreground particles/framing in <g id="layer-fg">.',
+    '5. Use ONLY safe self-contained SVG elements (<defs>, <linearGradient>, <radialGradient>, <g>, <rect>, <circle>, <ellipse>, <path>, <polygon>, <polyline>, <line>, <text>). Never use <script>, <foreignObject>, external URLs, or event handlers.',
+    '6. Fill the full 640x360 viewBox with a rich cohesive background, grounded lighting, and layered vector shapes (at least 12 shapes per scene).'
   ].join('\n');
 }
 
 function build2DUserPrompt(prompt: string, preset: string, shots: Llm2DShotInput[]): string {
-  const count = Math.max(1, Math.min(4, shots.length || 2));
+  const count = Math.max(1, Math.min(8, shots.length || 4));
   const shotDescriptions = (shots.length > 0 ? shots.slice(0, count) : [
-    { id: 'shot_1', name: 'hero_wide_view' },
-    { id: 'shot_2', name: 'detail_closeup' }
+    { id: 'shot_1', name: 'establishing_wide_view' },
+    { id: 'shot_2', name: 'subject_focus_view' },
+    { id: 'shot_3', name: 'dynamic_angle_beat' },
+    { id: 'shot_4', name: 'climax_finale_frame' }
   ]).map((s, idx) => `Scene ${idx + 1} (${s.name || `scene_${idx + 1}`}${s.cameraHint ? `, ${s.cameraHint}` : ''})`).join('; ');
 
   return [
     `Subject Prompt: "${prompt}"`,
     `Style Preset: ${preset || 'product_shot'}`,
-    `Required Scenes (${count}): ${shotDescriptions}`,
-    'Output strictly valid JSON: {"scenes":[{"name":"...","caption":"...","svg":"<svg ...>...</svg>"}]}'
+    `Required Distinct Scenes (${count}): ${shotDescriptions}`,
+    `Output strictly valid JSON with exact length ${count} in "scenes": {"scenes":[{"name":"...","caption":"...","svg":"<svg ...><g id=\\"layer-bg\\">...</g><g id=\\"layer-mid\\">...</g><g id=\\"layer-hero\\">...</g><g id=\\"layer-fg\\">...</g></svg>"}]}`
   ].join('\n');
+}
+
+function sanitizeOptionalLayers(rawLayers: unknown): Llm2DSceneLayers | undefined {
+  if (!rawLayers || typeof rawLayers !== 'object') return undefined;
+  const src = rawLayers as Record<string, unknown>;
+  const out: Llm2DSceneLayers = {};
+  for (const key of ['bg', 'mid', 'hero', 'fg'] as const) {
+    const safe = sanitizeGeneratedSvg(src[key]);
+    if (safe) out[key] = safe;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 function parseJsonScenes(trimmed: string, shots: Llm2DShotInput[]): Llm2DSceneArtwork[] | null {
@@ -151,19 +173,26 @@ function parseJsonScenes(trimmed: string, shots: Llm2DShotInput[]): Llm2DSceneAr
     const cleanJson = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
     const match = cleanJson.match(/\{[\s\S]*\}/);
     if (!match) return null;
-    const parsed = JSON.parse(match[0]) as { scenes?: Array<{ name?: unknown; caption?: unknown; svg?: unknown }> };
+    const parsed = JSON.parse(match[0]) as { scenes?: Array<{ name?: unknown; caption?: unknown; svg?: unknown; layers?: unknown }> };
     if (!Array.isArray(parsed.scenes) || parsed.scenes.length === 0) return null;
     const scenes: Llm2DSceneArtwork[] = [];
-    for (let i = 0; i < parsed.scenes.length; i += 1) {
+    const seenSvgs = new Set<string>();
+    const maxScenes = Math.max(8, shots.length || 4);
+    for (let i = 0; i < parsed.scenes.length && scenes.length < maxScenes; i += 1) {
       const item = parsed.scenes[i];
       const safeSvg = sanitizeGeneratedSvg(item?.svg);
       if (!safeSvg) continue;
-      const fallbackShot = shots[i] || shots[0];
+      const fingerprint = safeSvg.replace(/\s+/g, ' ').trim();
+      if (seenSvgs.has(fingerprint)) continue;
+      seenSvgs.add(fingerprint);
+      const fallbackShot = shots[scenes.length] || shots[0];
+      const layers = sanitizeOptionalLayers(item?.layers);
       scenes.push({
-        shotId: String(fallbackShot?.id || `shot_${i + 1}`),
-        name: typeof item?.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : String(fallbackShot?.name || `scene_${i + 1}`),
+        shotId: String(fallbackShot?.id || `shot_${scenes.length + 1}`),
+        name: typeof item?.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : String(fallbackShot?.name || `scene_${scenes.length + 1}`),
         caption: typeof item?.caption === 'string' ? item.caption.trim().slice(0, 180) : '',
-        svg: safeSvg
+        svg: safeSvg,
+        ...(layers ? { layers } : {})
       });
     }
     return scenes.length > 0 ? scenes : null;
@@ -184,13 +213,18 @@ function parse2DArtworkResponse(text: string, shots: Llm2DShotInput[]): Llm2DSce
   const svgMatches = trimmed.match(/<svg\b[\s\S]*?<\/svg>/gi);
   if (!svgMatches || svgMatches.length === 0) return null;
   const scenes: Llm2DSceneArtwork[] = [];
-  for (let i = 0; i < svgMatches.length && i < 4; i += 1) {
+  const seenSvgs = new Set<string>();
+  const maxScenes = Math.max(8, shots.length || 4);
+  for (let i = 0; i < svgMatches.length && scenes.length < maxScenes; i += 1) {
     const safeSvg = sanitizeGeneratedSvg(svgMatches[i]);
     if (!safeSvg) continue;
-    const fallbackShot = shots[i] || shots[0];
+    const fingerprint = safeSvg.replace(/\s+/g, ' ').trim();
+    if (seenSvgs.has(fingerprint)) continue;
+    seenSvgs.add(fingerprint);
+    const fallbackShot = shots[scenes.length] || shots[0];
     scenes.push({
-      shotId: String(fallbackShot?.id || `shot_${i + 1}`),
-      name: String(fallbackShot?.name || `scene_${i + 1}`),
+      shotId: String(fallbackShot?.id || `shot_${scenes.length + 1}`),
+      name: String(fallbackShot?.name || `scene_${scenes.length + 1}`),
       caption: '',
       svg: safeSvg
     });
@@ -206,9 +240,11 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
 
   const resolveTargets = options.targetResolver || resolveChatTargets;
   const sendChat = options.chatSender || sendChatMessage;
-  const shots = Array.isArray(options.shots) && options.shots.length > 0
-    ? options.shots
+  const explicitShots = Array.isArray(options.shots) && options.shots.length > 0;
+  const shots = explicitShots
+    ? options.shots!
     : [{ id: 'shot_1', name: 'hero_view' }, { id: 'shot_2', name: 'detail_closeup' }];
+  const requiredDistinctCount = explicitShots ? Math.min(8, shots.length) : 1;
 
   const targets = resolveTargets({ model: options.model || null });
   if (!targets || targets.length === 0) {
@@ -240,7 +276,7 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
         timeoutMs: options.timeoutMs || 45000
       });
       const scenes = parse2DArtworkResponse(response.text || response.content || '', shots);
-      if (scenes && scenes.length > 0) {
+      if (scenes && scenes.length >= requiredDistinctCount) {
         return {
           ok: true,
           mode: 'llm_svg',
@@ -249,7 +285,9 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
           attemptedModels
         };
       }
-      lastError = `Model "${targetModel}" returned unparseable 2D SVG output`;
+      lastError = scenes && scenes.length > 0
+        ? `Model "${targetModel}" returned ${scenes.length} distinct 2D scene(s) for ${requiredDistinctCount} shots`
+        : `Model "${targetModel}" returned unparseable 2D SVG output`;
     } catch (err) {
       const msg = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
       recordTargetFailure(target, err, failoverState);

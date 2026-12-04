@@ -33,9 +33,11 @@ import {
   resolveSafeJobDir,
   resolveStudioAnimeRoot,
   serializeJobSummary,
+  synthesizeDistinctPanelScenes,
   validateSpecCompileOptions,
   type AnimeJobRecord,
   type AnyRec,
+  type LlmArtworkSceneEntry,
   type StorySpecV4
 } from './yamanaka_studio_helpers';
 import {
@@ -225,18 +227,19 @@ async function handleStoryboardGenerate(
 
     const requireLlmArt = body.requireLlmArt === true || body.require_llm_art === true;
     const skipLlm = body.use_llm === false || body.synthesizeArt === false || (process.env.NODE_ENV === 'test' && !requireLlmArt && state.artSynthesizer === synthesize2DScenesWithLlm);
-    let llmArtwork: { mode: 'llm_svg'; modelUsed: string; scenes: Array<{ shotId: string; name: string; caption: string; svg: string }> } | null = null;
+    let llmArtwork: { mode: 'llm_svg'; modelUsed: string; scenes: LlmArtworkSceneEntry[] } | null = null;
+    let partialScenes: LlmArtworkSceneEntry[] = [];
     let llmWarning: string | null = null;
 
     if (srcCount === 0 && !skipLlm) {
-      const llmRes = await state.artSynthesizer({
+      const llmRes = await synthesizeDistinctPanelScenes(state.artSynthesizer, {
         prompt,
         preset: presetId || 'product_shot',
         model: modelId || null,
         shots: Array.isArray(spec.shots) ? spec.shots : []
       });
       if (llmRes.ok) {
-        llmArtwork = { mode: llmRes.mode, modelUsed: llmRes.modelUsed, scenes: llmRes.scenes };
+        llmArtwork = llmRes.artwork;
       } else if (requireLlmArt) {
         return sendJson(res, 502, {
           success: false,
@@ -247,14 +250,16 @@ async function handleStoryboardGenerate(
         });
       } else {
         llmWarning = llmRes.error;
+        partialScenes = llmRes.partialScenes || [];
       }
     }
 
     const basePanels = buildStoryboardPanels(spec);
+    const panelScenes = llmArtwork?.scenes || partialScenes;
     const panels = basePanels.map((panel, idx) => {
-      const scene = llmArtwork?.scenes?.[idx] || llmArtwork?.scenes?.[0] || null;
+      const scene = panelScenes[idx] || null;
       return scene
-        ? { ...panel, svg: scene.svg, caption: scene.caption || panel.name }
+        ? { ...panel, svg: scene.svg, caption: scene.caption || panel.name, ...(scene.layers ? { layers: scene.layers } : {}) }
         : panel;
     });
     const enrichedSpec = {
@@ -424,7 +429,24 @@ async function handleAnimeGenerate(
 
     const resolved = resolveAnimeInputSpec(enrichedBody);
     if (!resolved.ok) return sendJson(res, 400, resolved.payload);
-    const { spec, prompt } = resolved;
+    let { spec, prompt } = resolved;
+
+    const requireLlmArt = body.requireLlmArt === true || body.require_llm_art === true;
+    const wantsLlmAnimeArt = !body.storySpec && Boolean(prompt) && (requireLlmArt || body.use_llm === true);
+    if (wantsLlmAnimeArt && prompt && (!spec.llmArtwork || !Array.isArray((spec.llmArtwork as AnyRec).scenes))) {
+      const modelId = typeof body.model === 'string' && body.model.trim() ? body.model.trim().slice(0, 120) : null;
+      const llmRes = await synthesizeDistinctPanelScenes(state.artSynthesizer, {
+        prompt,
+        preset: String(presetResolved?.preset?.id || 'cinematic'),
+        model: modelId,
+        shots: Array.isArray(spec.shots) ? spec.shots : []
+      });
+      if (llmRes.ok) {
+        spec = { ...spec, modelId: llmRes.artwork.modelUsed, llmArtwork: llmRes.artwork } as StorySpecV4;
+      } else if (requireLlmArt) {
+        return sendJson(res, 502, { success: false, llm_error: true, error: llmRes.error, attempted_models: llmRes.attemptedModels });
+      }
+    }
 
     const width = clampEvenDimension(body.width ?? spec.width ?? presetResolved?.width, 1280);
     const height = clampEvenDimension(body.height ?? spec.height ?? presetResolved?.height, 720);

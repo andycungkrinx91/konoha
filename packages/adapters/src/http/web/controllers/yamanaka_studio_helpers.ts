@@ -19,9 +19,10 @@ const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_sch
 const { ensurePlaywrightBrowsersPath, resolveChromeExecutable } = threlteServer;
 const { isFfmpegAvailable } = threlteRenderer;
 const { getOutputRoot } = storageManager;
-const { LIGHTING_PRESETS, VFX_THEMES } = storySchema;
+const { LIGHTING_PRESETS, VFX_THEMES, STORY_STAGES } = storySchema;
 
 export type { ThrelteLightingPreset, VfxThemeKind };
+type StoryStageKind = 'sprite' | 'art';
 export type AnyRec = Record<string, unknown>;
 
 export interface PromptToSpecOptions {
@@ -29,6 +30,7 @@ export interface PromptToSpecOptions {
   durationSeconds?: number;
   fps?: number;
   shotCount?: number;
+  stage?: StoryStageKind;
   biome?: string;
   sceneType?: string;
   lightingPreset?: ThrelteLightingPreset;
@@ -93,10 +95,12 @@ export interface StorySpecV4 {
   fps: number;
   totalFrames?: number;
   title?: string;
+  stage?: StoryStageKind;
   characters?: CharacterSpecV4[];
   shots?: ShotSpecV4[];
   cues?: DialogueCueV4[];
   motionCues?: MotionCueV4[];
+  beatFrames?: number[];
   cameraRail?: CameraRailSpec;
   threlteStage?: ThrelteStageSpec;
   sceneType?: string;
@@ -207,6 +211,11 @@ export function validateSpecCompileOptions(
   if (vfxTheme && !VFX_THEMES.includes(vfxTheme as VfxThemeKind)) {
     return { ok: false, error: `Invalid vfxTheme '${vfxTheme}'` };
   }
+  const rawStage = body.stage ?? body.engine;
+  const stage = typeof rawStage === 'string' && rawStage.trim() ? rawStage.trim().toLowerCase() : undefined;
+  if (stage !== undefined && (!Array.isArray(STORY_STAGES) || !STORY_STAGES.includes(stage))) {
+    return { ok: false, error: `Invalid stage '${stage}'` };
+  }
 
   return {
     ok: true,
@@ -215,12 +224,75 @@ export function validateSpecCompileOptions(
       durationSeconds: durationCheck.value,
       fps: fpsCheck.value,
       shotCount: shotCheck.value,
+      stage: stage as StoryStageKind | undefined,
       biome: typeof body.biome === 'string' && body.biome.trim() ? body.biome.trim() : undefined,
       sceneType: typeof body.sceneType === 'string' && body.sceneType.trim() ? body.sceneType.trim() : undefined,
       lightingPreset: lightingPreset as ThrelteLightingPreset | undefined,
       vfxTheme: vfxTheme as VfxThemeKind | undefined,
       soundLanguage: typeof body.soundLanguage === 'string' && body.soundLanguage.trim() ? body.soundLanguage.trim() : undefined,
       translateTo: typeof body.translateTo === 'string' && body.translateTo.trim() ? body.translateTo.trim() : undefined
+    }
+  };
+}
+
+export interface LlmArtworkSceneEntry {
+  shotId: string;
+  name: string;
+  caption: string;
+  svg: string;
+  layers?: Record<string, string>;
+}
+
+export interface DistinctLlmArtResult {
+  ok: true;
+  artwork: { mode: 'llm_svg'; modelUsed: string; scenes: LlmArtworkSceneEntry[] };
+}
+
+export interface DistinctLlmArtFailure {
+  ok: false;
+  error: string;
+  attemptedModels: string[];
+  partialScenes?: LlmArtworkSceneEntry[];
+}
+
+export async function synthesizeDistinctPanelScenes(
+  synthesizer: (opts: { prompt: string; preset?: string; model?: string | null; shots?: AnyRec[] }) => Promise<AnyRec>,
+  opts: { prompt: string; preset: string; model: string | null; shots: AnyRec[] }
+): Promise<DistinctLlmArtResult | DistinctLlmArtFailure> {
+  const res = await synthesizer(opts);
+  if (!res || res.ok !== true) {
+    return {
+      ok: false,
+      error: String(res?.error || '2D LLM synthesis failed'),
+      attemptedModels: Array.isArray(res?.attemptedModels) ? (res.attemptedModels as string[]) : []
+    };
+  }
+  const rawScenes = Array.isArray(res.scenes) ? (res.scenes as LlmArtworkSceneEntry[]) : [];
+  const seenSvgs = new Set<string>();
+  const distinct: LlmArtworkSceneEntry[] = [];
+  for (const scene of rawScenes) {
+    const svg = typeof scene?.svg === 'string' ? scene.svg.trim() : '';
+    if (!svg) continue;
+    const norm = svg.replace(/\s+/g, ' ');
+    if (seenSvgs.has(norm)) continue;
+    seenSvgs.add(norm);
+    distinct.push(scene);
+  }
+  const expected = Math.max(1, opts.shots.length);
+  if (distinct.length < expected) {
+    return {
+      ok: false,
+      error: `Model returned ${distinct.length} distinct 2D scene(s) for ${expected} shots.`,
+      attemptedModels: Array.isArray(res.attemptedModels) ? (res.attemptedModels as string[]) : [],
+      partialScenes: distinct
+    };
+  }
+  return {
+    ok: true,
+    artwork: {
+      mode: 'llm_svg',
+      modelUsed: String(res.modelUsed || opts.model || 'llm'),
+      scenes: distinct.slice(0, expected)
     }
   };
 }

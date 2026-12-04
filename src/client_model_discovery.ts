@@ -3,6 +3,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { execFileSync } from 'node:child_process';
 import { parseYaml } from '@konoha/primitives';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
@@ -14,10 +15,15 @@ export interface DiscoveredModel {
   owned_by: string;
   source: string;
   imageOutput?: boolean;
+  isDefault?: boolean;
   kind?: string;
   capabilities?: unknown;
   [key: string]: unknown;
 }
+
+const AGY_SUCCESS_CACHE_TTL_MS = 5 * 60 * 1000;
+const AGY_FAILURE_CACHE_TTL_MS = 60 * 1000;
+const antigravityModelCache = new Map<string, { entries: Array<{ id: string; model_name: string }>; expiresAt: number }>();
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -30,6 +36,7 @@ function _addDiscoveredModel(discovered: DiscoveredModel[], seenIds: Set<string>
   owned_by: string;
   source: string;
   imageOutput?: boolean;
+  isDefault?: boolean;
   kind?: string;
   capabilities?: unknown;
 }): void {
@@ -44,6 +51,7 @@ function _addDiscoveredModel(discovered: DiscoveredModel[], seenIds: Set<string>
       source: item.source
     };
     if (item.imageOutput === true) entry.imageOutput = true;
+    if (item.isDefault === true) entry.isDefault = true;
     if (typeof item.kind === 'string' && item.kind) entry.kind = item.kind;
     if (item.capabilities !== undefined) entry.capabilities = item.capabilities;
     discovered.push(entry);
@@ -346,18 +354,120 @@ function _discoverCursorModels(discovered: DiscoveredModel[], seenIds: Set<strin
   );
 }
 
+function _normalizeAntigravitySlug(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[()]/g, '')
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function _resolveAgyBinary(home: string): string | null {
+  if (process.env.KONOHA_AGY_BIN !== undefined) {
+    const explicit = process.env.KONOHA_AGY_BIN.trim();
+    return explicit && fs.existsSync(explicit) ? explicit : null;
+  }
+  const pathDirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
+  const candidateDirs = [...pathDirs, path.join(home, '.local', 'bin')];
+  const binNames = process.platform === 'win32' ? ['agy.cmd', 'agy.exe', 'agy'] : ['agy'];
+  for (const dir of candidateDirs) {
+    for (const binName of binNames) {
+      const fullPath = path.join(dir, binName);
+      if (fs.existsSync(fullPath)) return fullPath;
+    }
+  }
+  return null;
+}
+
+function _parseAgyModelsOutput(stdout: string): Array<{ id: string; model_name: string }> {
+  const parsed: Array<{ id: string; model_name: string }> = [];
+  const seen = new Set<string>();
+  for (const rawLine of String(stdout || '').split(/\r?\n/)) {
+    const tabIdx = rawLine.indexOf('\t');
+    if (tabIdx <= 0) continue;
+    const slug = rawLine.slice(0, tabIdx).trim();
+    const label = rawLine.slice(tabIdx + 1).trim() || slug;
+    if (!slug || seen.has(slug)) continue;
+    seen.add(slug);
+    parsed.push({ id: slug, model_name: label });
+  }
+  return parsed;
+}
+
+function _readConfiguredAntigravityDefault(home: string): string {
+  const candidates = [
+    path.join(home, '.gemini', 'antigravity-cli', 'settings.json'),
+    path.join(home, '.gemini', 'antigravity', 'config.json'),
+    path.join(home, '.gemini', 'settings.json')
+  ];
+  for (const candidate of candidates) {
+    if (!fs.existsSync(candidate)) continue;
+    try {
+      const data = JSON.parse(fs.readFileSync(candidate, 'utf8')) as Record<string, unknown>;
+      const raw = data.model ?? data.defaultModel;
+      if (typeof raw === 'string' && raw.trim()) return raw.trim();
+    } catch { /* ignore unreadable config when resolving default label */ }
+  }
+  return '';
+}
+
+function _queryAntigravityCatalog(agyBin: string, cacheKey: string): Array<{ id: string; model_name: string }> {
+  const now = Date.now();
+  const ttlOverride = process.env.KONOHA_AGY_CACHE_TTL_MS !== undefined ? Number(process.env.KONOHA_AGY_CACHE_TTL_MS) : undefined;
+  const cached = antigravityModelCache.get(cacheKey);
+  if (cached && now < cached.expiresAt && ttlOverride !== 0) {
+    return cached.entries;
+  }
+  try {
+    const stdout = execFileSync(agyBin, ['models'], {
+      encoding: 'utf8',
+      timeout: 3000,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true
+    });
+    const entries = _parseAgyModelsOutput(stdout);
+    const ttl = entries.length > 0 ? AGY_SUCCESS_CACHE_TTL_MS : AGY_FAILURE_CACHE_TTL_MS;
+    antigravityModelCache.set(cacheKey, { entries, expiresAt: now + ttl });
+    return entries;
+  } catch {
+    antigravityModelCache.set(cacheKey, { entries: [], expiresAt: now + AGY_FAILURE_CACHE_TTL_MS });
+    return [];
+  }
+}
+
 function _discoverAntigravityModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.gemini', 'settings.json'),
-      path.join(home, '.gemini', 'antigravity', 'config.json'),
-      path.join(home, '.gemini', 'antigravity-cli', 'settings.json')
-    ],
-    ['model', 'defaultModel'],
-    { bridge: 'antigravity', owned_by: 'antigravity', source: 'client:antigravity' }
-  );
+  const agyBin = _resolveAgyBinary(home);
+  if (!agyBin) return;
+  const cacheKey = `${agyBin}|${home}`;
+  const catalog = _queryAntigravityCatalog(agyBin, cacheKey);
+  if (catalog.length === 0) return;
+
+  const configuredDefault = _readConfiguredAntigravityDefault(home);
+  const configuredSlug = _normalizeAntigravitySlug(configuredDefault);
+  const matchesDefault = (item: { id: string; model_name: string }): boolean =>
+    Boolean(configuredDefault) && (
+      item.id === configuredDefault ||
+      item.model_name === configuredDefault ||
+      (Boolean(configuredSlug) && item.id === configuredSlug)
+    );
+
+  const ordered = [
+    ...catalog.filter(matchesDefault),
+    ...catalog.filter((item) => !matchesDefault(item))
+  ];
+  for (const item of ordered) {
+    _addDiscoveredModel(discovered, seenIds, {
+      id: item.id,
+      model_name: item.model_name,
+      bridge: 'antigravity',
+      owned_by: 'antigravity',
+      source: 'client:antigravity',
+      isDefault: matchesDefault(item)
+    });
+  }
 }
 
 function _discoverCodexModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
@@ -499,4 +609,8 @@ function discoverClientModels(homeDir?: string): DiscoveredModel[] {
   return discovered;
 }
 
-export { discoverClientModels };
+function _resetAntigravityModelCacheForTest(): void {
+  antigravityModelCache.clear();
+}
+
+export { discoverClientModels, _resetAntigravityModelCacheForTest };

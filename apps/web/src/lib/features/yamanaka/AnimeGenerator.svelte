@@ -43,7 +43,8 @@
   let vfxTheme = $state('petals');
   let resolutionId = $state('640x360');
   let fps = $state(24);
-  let durationSeconds = $state(6);
+  let durationSeconds = $state(8);
+  let shotCount = $state(4);
 
   let activeSpec = $state<EpisodeSpec & Record<string, unknown>>(DEFAULT_EPISODE_SPEC as EpisodeSpec & Record<string, unknown>);
   let playing = $state(true);
@@ -89,6 +90,10 @@
       if (typeof importedSpec.biome === 'string') biome = importedSpec.biome;
       if (typeof importedSpec.sceneType === 'string') sceneType = importedSpec.sceneType;
       if (typeof importedSpec.lightingPreset === 'string') lightingPreset = importedSpec.lightingPreset;
+      if (typeof importedSpec.vfxTheme === 'string') vfxTheme = importedSpec.vfxTheme;
+      if (Array.isArray(importedSpec.shots) && importedSpec.shots.length >= 2) {
+        shotCount = Math.max(2, Math.min(8, importedSpec.shots.length));
+      }
       manualFrame = 0;
     }
   });
@@ -125,13 +130,14 @@
     try {
       const res = await generateStoryboard({
         prompt: prompt.trim(),
+        ...(selectedPreset ? { preset: selectedPreset } : {}),
         biome,
         sceneType,
         lightingPreset,
         vfxTheme,
         durationSeconds: Number(durationSeconds),
         fps: Number(fps),
-        shotCount: 4
+        shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4))
       });
       activeSpec = res.spec;
       manualFrame = 0;
@@ -168,6 +174,7 @@
         height: selectedResolution.height,
         fps: Number(fps),
         durationSeconds: Number(durationSeconds),
+        shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4)),
         biome,
         sceneType,
         lightingPreset,
@@ -496,7 +503,7 @@
         </div>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div class="space-y-1.5 sm:col-span-2">
           <label for="anime-res" class="block text-xs font-bold" style="color: var(--am-ink);">Output Resolution</label>
           <select id="anime-res" bind:value={resolutionId} class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-mono cursor-pointer">
@@ -504,6 +511,18 @@
               <option value={res.id}>{res.label}</option>
             {/each}
           </select>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="anime-shots" class="block text-xs font-bold" style="color: var(--am-ink);">Scenes</label>
+          <input
+            id="anime-shots"
+            type="number"
+            min="2"
+            max="8"
+            bind:value={shotCount}
+            class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-mono"
+          />
         </div>
 
         <div class="space-y-1.5">

@@ -40,6 +40,8 @@ import {
   evaluateEpisodeFrame,
   disposeObjectTree
 } from '../src/lib/features/studio3d/threlteEpisodeDirector.ts';
+import { shouldUseNinjaSpriteStage, resolveShotFraming } from '../src/lib/features/studio3d/promptArtAnalyzer.ts';
+import { extractSvgDepthLayers, computeAnimeCameraMotionPlan } from '../src/lib/features/studio3d/animeLayeredMotion.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -329,6 +331,8 @@ const MODULAR_ANIME_COMPONENTS = [
 for (const rel of [
   'lib/features/studio3d/threlteEpisodeAssets.ts',
   'lib/features/studio3d/threlteEpisodeDirector.ts',
+  'lib/features/studio3d/animeLayeredMotion.ts',
+  'lib/features/studio3d/promptArtRenderer.ts',
   ...MODULAR_ANIME_COMPONENTS,
   'lib/features/studio3d/ThrelteGlbPreviewScene.svelte',
   'lib/features/studio3d/ThrelteGlbPreviewStage.svelte',
@@ -601,5 +605,72 @@ assert.equal(fAfterSub.activeSubtitle, null, 'Whitespace-only subtitle cues must
 assert.equal(fDefault1.skyboxUrl, undefined);
 assert.equal(fDefault1.backdropPlates, undefined);
 assert.equal(fDefault1.activeSubtitle, null);
+
+// StorySpecV4 frame-indexed multi-shot progression, cameraRail slicing, motionCues & stage override
+const multiShotV4 = normalizeEpisodeSpec({
+  version: '4.0',
+  title: '4-Shot Courier Sequence',
+  preset: 'cinematic',
+  stage: 'art',
+  sceneType: 'action',
+  vfxTheme: 'petals',
+  fps: 24,
+  totalFrames: 96,
+  characters: [{ id: '01_lead', name: 'Aoi', species: 'shinobi', sourceType: 'procedural_svg' }],
+  shots: [
+    { id: 1, name: 'widescreen_establishing', a: 0, b: 24, light: 'anime-cel' },
+    { id: 2, name: 'subject_tracking_shot', a: 24, b: 48, light: 'sunset' },
+    { id: 3, name: 'dramatic_angle_shift', a: 48, b: 72, light: 'cyberpunk' },
+    { id: 4, name: 'final_horizon_hold', a: 72, b: 96, light: 'sunset' }
+  ],
+  motionCues: [
+    { id: 'm1', actor: '01_lead', motion: 'walk', start: 0, end: 1 },
+    { id: 'm2', actor: '01_lead', motion: 'dash', start: 1, end: 2 },
+    { id: 'm3', actor: '01_lead', motion: 'combat', start: 2, end: 3 },
+    { id: 'm4', actor: '01_lead', motion: 'jump', start: 3, end: 4 }
+  ],
+  cameraRail: {
+    easing: 'quintic',
+    trauma: 0.45,
+    keyframes: [
+      { frame: 0, position: [-2.2, 1.3, 6.2], target: [0, 0.95, 0], dutchDeg: -3, fov: 44 },
+      { frame: 48, position: [0.0, 1.9, 4.8], target: [0, 0.95, 0], dutchDeg: 4, fov: 38 },
+      { frame: 96, position: [2.2, 1.3, 5.8], target: [0, 0.95, 0], dutchDeg: -2, fov: 42 }
+    ]
+  }
+});
+assert.equal(multiShotV4.durationSec, 4, 'Frame-indexed StorySpecV4 durationSec must equal totalFrames / fps');
+assert.equal(multiShotV4.stage, 'art');
+assert.deepEqual(
+  [0, 30, 54, 84].map((f) => evaluateEpisodeFrame(multiShotV4, f, 96, 24).shotIndex),
+  [0, 1, 2, 3],
+  'Multi-shot StorySpecV4 must progress across all 4 shots instead of locking on shot 0'
+);
+const shot3Frame = evaluateEpisodeFrame(multiShotV4, 54, 96, 24);
+assert.equal(shot3Frame.stage, 'art');
+assert.equal(shot3Frame.activeMotion, 'combat');
+assert.ok(Math.abs(shot3Frame.dutchDeg) > 0.1, 'Sliced cameraRail dutchDeg must drive multi-shot frame tilt');
+
+// Explicit stage routing override vs heuristic fallback
+assert.equal(shouldUseNinjaSpriteStage('Sunlit mug', 'product_shot', 'sprite'), true);
+assert.equal(shouldUseNinjaSpriteStage('Ninja duel', 'character', 'art'), false);
+
+// Layered SVG depth parsing & parallax hierarchy
+const groupedLayers = extractSvgDepthLayers(
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="g"><stop offset="0"/></linearGradient></defs><g id="layer-bg"><rect width="640" height="360"/></g><g id="layer-mid"><rect x="10" y="10" width="50" height="50"/></g><g id="layer-hero"><circle cx="320" cy="180" r="40"/></g><g id="layer-fg"><path d="M0 0 L20 20"/></g></svg>'
+);
+assert.equal(groupedLayers.mode, 'grouped_svg');
+assert.ok(groupedLayers.bg && groupedLayers.mid && groupedLayers.hero && groupedLayers.fg);
+assert.ok(groupedLayers.hero.includes('<defs>'), 'Extracted SVG layers must retain <defs> gradients');
+
+const autoSplitLayers = extractSvgDepthLayers(
+  '<svg viewBox="0 0 640 360"><rect width="640" height="360"/><rect y="200" width="640" height="160"/><circle cx="100" cy="90" r="30"/><path d="M10 10 L50 50"/><path d="M50 50 L90 90"/><rect x="300" y="120" width="40" height="80"/><circle cx="320" cy="100" r="20"/><line x1="0" y1="0" x2="20" y2="20"/></svg>'
+);
+assert.equal(autoSplitLayers.mode, 'auto_split');
+assert.ok(autoSplitLayers.bg && autoSplitLayers.mid && autoSplitLayers.hero && autoSplitLayers.fg);
+
+const motionPlan = computeAnimeCameraMotionPlan(shot3Frame, resolveShotFraming(2, 'dramatic_angle_shift'), 1280, 720);
+assert.ok(motionPlan.layers.fg.scale > motionPlan.layers.bg.scale, 'Foreground layer must have deeper zoom parallax than background');
+assert.ok(Math.abs(motionPlan.layers.fg.offsetX) >= Math.abs(motionPlan.layers.bg.offsetX), 'Foreground horizontal parallax must exceed background');
 
 console.log('✅ threlte_anime: Threlte v8/v9 + 60fps 2D kinematics + studio3d cel/outline shaders + episode stage/director/assets verified, 0 imperative WebGLRenderers, 93 valid WebP frames/depth layers clean');

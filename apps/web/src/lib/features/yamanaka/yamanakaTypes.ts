@@ -10,6 +10,14 @@ import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities
 import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
 
 export type SimpleQualityMode = 'auto' | 'high';
+export type YamanakaStageMode = 'sprite' | 'art';
+
+export interface YamanakaSceneLayers {
+  bg?: string;
+  mid?: string;
+  hero?: string;
+  fg?: string;
+}
 
 export interface YamanakaPresetConfig {
   id: 'product_shot' | 'character' | 'room' | 'logo_3d' | 'cinematic';
@@ -83,6 +91,8 @@ export interface StoryboardPanelItem {
   cameraHint: string;
   actors: string[];
   svg?: string;
+  layers?: YamanakaSceneLayers;
+  stage?: YamanakaStageMode;
   caption?: string;
 }
 
@@ -145,6 +155,7 @@ export interface StoryboardGeneratePayload {
   vfxTheme?: string;
   soundLanguage?: string;
   translateTo?: string;
+  stage?: YamanakaStageMode;
   requireLlmArt?: boolean;
   synthesizeArt?: boolean;
 }
@@ -153,6 +164,7 @@ export interface StoryboardGenerateResponse {
   success: boolean;
   preset?: YamanakaPresetConfig['id'] | null;
   mode?: YamanakaPresetConfig['defaultMode'];
+  stage?: YamanakaStageMode;
   model?: string;
   model_used?: string | null;
   art_source?: 'llm_svg' | 'uploaded_source' | 'deterministic_fallback';
@@ -429,17 +441,30 @@ export function buildPresetQuickPayload(
   prompt: string,
   quality: SimpleQualityMode,
   computeMode: ClientRenderMode,
-  options: { model?: string; sourceImages?: YamanakaSourceImage[] } = {}
+  options: {
+    model?: string;
+    sourceImages?: YamanakaSourceImage[];
+    shotCount?: number;
+    stage?: YamanakaStageMode;
+  } = {}
 ): StoryboardGeneratePayload & AnimeGeneratePayload {
   const copy = resolveSimplePresetMeta(preset);
   const isHigh = quality === 'high';
   const srcImgs = Array.isArray(options.sourceImages) ? options.sourceImages : [];
+  const shotCount = srcImgs.length >= 2
+    ? Math.max(2, Math.min(20, srcImgs.length))
+    : Math.max(2, Math.min(8, Math.round(Number(options.shotCount) || 4)));
   const baseDuration = Math.max(4, Math.min(15, preset.durationSec || 4));
+  const durationSeconds = srcImgs.length >= 2
+    ? Math.max(baseDuration, Math.min(40, srcImgs.length * 2))
+    : Math.max(baseDuration, Math.min(16, shotCount * 2));
   return {
     prompt: prompt.trim(),
     preset: preset.id,
     mode: '2d',
+    shotCount,
     requireLlmArt: srcImgs.length === 0,
+    ...(options.stage ? { stage: options.stage } : {}),
     ...(options.model ? { model: options.model } : {}),
     ...(srcImgs.length > 0
       ? { sourceImages: srcImgs.map((img) => ({ id: img.id, url: img.url, label: img.label })) }
@@ -450,7 +475,7 @@ export function buildPresetQuickPayload(
     lightingPreset: copy.lightingPreset,
     vfxTheme: copy.vfxTheme,
     fps: isHigh ? Math.max(24, preset.fps || 24) : Math.min(24, preset.fps || 24),
-    durationSeconds: srcImgs.length >= 2 ? Math.max(baseDuration, Math.min(40, srcImgs.length * 2)) : baseDuration,
+    durationSeconds,
     width: isHigh ? Math.max(1280, preset.width || 1280) : 640,
     height: isHigh ? Math.max(720, preset.height || 720) : 360
   };

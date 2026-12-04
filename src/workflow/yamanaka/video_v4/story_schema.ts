@@ -39,6 +39,7 @@ export type AnimeSceneType =
   | (string & {});
 export type CameraRailEasing = 'linear' | 'quintic';
 export type ThrelteRenderMode = 'manual' | 'always';
+export type StoryStageKind = 'sprite' | 'art';
 export type AssetQueryKindV4 = 'audio' | 'voice' | 'skybox' | 'backdrop' | 'prop' | 'character';
 
 export interface BackdropPlateSpecV4 {
@@ -71,6 +72,7 @@ export interface CameraRailSpec {
 }
 
 export interface ThrelteStageSpec {
+  readonly engine?: StoryStageKind;
   readonly preset?: ThrelteLightingPreset;
   readonly vfxTheme?: VfxThemeKind;
   readonly environment?: string;
@@ -125,6 +127,7 @@ export interface StorySpecV4 {
   readonly version: '4.0';
   readonly biome: BiomeKind;
   readonly sceneType?: AnimeSceneType;
+  readonly stage?: StoryStageKind;
   readonly fps: number;
   readonly totalFrames: number;
   readonly width?: number;
@@ -135,6 +138,7 @@ export interface StorySpecV4 {
   readonly shots: readonly ShotSpecV4[];
   readonly cues: readonly DialogueCueV4[];
   readonly motionCues?: readonly MotionCueV4[];
+  readonly beatFrames?: readonly number[];
   readonly lightingPreset?: ThrelteLightingPreset;
   readonly cameraRail?: CameraRailSpec;
   readonly threlteStage?: ThrelteStageSpec;
@@ -176,10 +180,12 @@ export const SCENE_TYPES: readonly string[] = Object.freeze([
 ]);
 export const LIGHTING_PRESETS: readonly ThrelteLightingPreset[] = Object.freeze(['studio', 'anime-cel', 'sunset', 'cyberpunk']);
 export const VFX_THEMES: readonly VfxThemeKind[] = Object.freeze(['none', 'ambient', 'dust_motes', 'petals', 'rain', 'embers', 'runic']);
+export const STORY_STAGES: readonly StoryStageKind[] = Object.freeze(['sprite', 'art']);
 
 const VALID_LIGHTING_PRESETS = new Set<string>(LIGHTING_PRESETS);
 const VALID_RAIL_EASINGS = new Set<string>(['linear', 'quintic']);
 const VALID_RENDER_MODES = new Set<string>(['manual', 'always']);
+const VALID_STAGE_ENGINES = new Set<string>(STORY_STAGES);
 const VALID_VFX_THEMES = new Set<string>(VFX_THEMES);
 const VALID_ASSET_QUERY_KINDS = new Set<string>(['audio', 'voice', 'skybox', 'backdrop', 'prop', 'character']);
 
@@ -268,6 +274,9 @@ export function validateThrelteCinemaFields(
       if (stage.renderMode !== undefined && !VALID_RENDER_MODES.has(String(stage.renderMode))) {
         problems.push(`Invalid threlteStage.renderMode '${String(stage.renderMode)}'`);
       }
+      if (stage.engine !== undefined && !VALID_STAGE_ENGINES.has(String(stage.engine))) {
+        problems.push(`Invalid threlteStage.engine '${String(stage.engine)}'`);
+      }
       if (stage.bloomStrength !== undefined && (!(typeof stage.bloomStrength === 'number' && stage.bloomStrength >= 0))) {
         problems.push('threlteStage.bloomStrength must be >= 0');
       }
@@ -289,6 +298,9 @@ export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
   const problems: string[] = [];
   if (!spec || spec.version !== '4.0') {
     problems.push('StorySpecV4 requires version "4.0"');
+  }
+  if (spec?.stage !== undefined && !VALID_STAGE_ENGINES.has(String(spec.stage))) {
+    problems.push(`Invalid stage '${String(spec.stage)}'`);
   }
   if (spec.aiImageGeneration !== false) {
     problems.push('StorySpecV4 forbids external AI image generation (aiImageGeneration must be false)');

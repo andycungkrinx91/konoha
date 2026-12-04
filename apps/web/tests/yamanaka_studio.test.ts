@@ -252,12 +252,18 @@ assert.equal(normalizeSimpleQuality('unexpected'), 'auto');
 
 const autoPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[0], 'White mug', 'auto', 'auto');
 assert.equal(autoPayload.preset, 'product_shot');
+assert.equal(autoPayload.shotCount, 4, 'Quick preset payload must request 4 shots by default instead of 2');
 assert.equal(autoPayload.width, 640);
 assert.equal(autoPayload.height, 360);
 
-const highPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[4], 'Night train', 'high', 'igpu');
+const highPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[4], 'Night train', 'high', 'igpu', {
+  shotCount: 6,
+  stage: 'art'
+});
 assert.equal(highPayload.preset, 'cinematic');
 assert.equal(highPayload.computeMode, 'igpu');
+assert.equal(highPayload.shotCount, 6);
+assert.equal(highPayload.stage, 'art');
 assert.equal(highPayload.width, 1920);
 assert.equal(highPayload.height, 1080);
 assert.equal(highPayload.fps, 30);
@@ -267,10 +273,21 @@ assert.ok(studioSrc.includes('let advancedOpen = $state(false)'), 'Advanced Sett
 assert.ok(studioSrc.includes('data-testid="yamanaka-advanced-toggle"'), 'Must expose accessible Advanced Settings toggle');
 const deckSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaPresetDeck.svelte'), 'utf8');
 assert.ok(deckSrc.includes('data-testid="yamanaka-preset-grid"'), 'Preset deck must expose 5-preset grid');
+assert.ok(deckSrc.includes('data-testid="yamanaka-scenes-toggle"'), 'Preset deck must expose multi-scene count selector');
 assert.ok(deckSrc.includes('data-testid="yamanaka-quality-toggle"'), 'Preset deck must expose Auto / High Quality toggle');
 assert.ok(deckSrc.includes('data-testid="yamanaka-quick-generate-btn"'), 'Preset deck must expose one-click Generate action');
 assert.equal(deckSrc.includes('StorySpecV4') || deckSrc.includes('target_polycount'), false, 'Preset deck cards must avoid technical jargon');
 assert.ok(deckSrc.includes('syncCatalogSelection') && deckSrc.includes('resolveSubmittedModel'), 'YamanakaPresetDeck must filter catalog models and guard submitted model IDs');
+assert.equal(deckSrc.includes('llmScenes[0]?.svg'), false, 'YamanakaPresetDeck must not duplicate scene 0 SVG across missing shots');
+
+const storyboardSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/StoryboardGenerator.svelte'), 'utf8');
+assert.ok(storyboardSrc.includes('svgMarkup=') && storyboardSrc.includes('svgLayers='), 'StoryboardGenerator must pass synthesized SVG artwork and layers to Canvas2DArtStage');
+
+const animeGenSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/AnimeGenerator.svelte'), 'utf8');
+assert.ok(animeGenSrc.includes('shotCount:') && animeGenSrc.includes('anime-shots'), 'AnimeGenerator must pass shotCount in both live preview and MP4 render dispatch');
+
+const fallbackStageSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeCanvasFallbackStage.svelte'), 'utf8');
+assert.ok(fallbackStageSrc.includes('drawAnimeFilmOverlays') && fallbackStageSrc.includes('extractSvgDepthLayers'), 'AnimeCanvasFallbackStage must apply multi-layer SVG parallax and anime film overlays');
 
 // 2D Studio model selector filtering when nine_router status is absent (empty groups.nine_router) or offline
 const synced2dOffline = syncCatalogSelection(
