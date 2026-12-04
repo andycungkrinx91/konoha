@@ -74,5 +74,17 @@ test('dispatch prompt remains bounded', () => {
   assert.ok(bytes < 16384, `prompt grew to ${bytes} bytes`);
 });
 
+test('antislop UI rule scopes gradients to UI and never restricts 2D/3D art', () => {
+  const c = buildDisciplineContract();
+  assert.ok(!c.includes('uniform card grids, or gradients.'), 'must not impose a blanket gradient ban');
+  assert.ok(
+    c.includes('never restricts 2D/3D art, SVG shading, or lighting'),
+    'must explicitly preserve 2D/3D art, SVG shading, and lighting'
+  );
+  const yamanakaPrompt = runner.runMcpAgent('yamanaka', 'synthesize 2D SVG scene with radialGradient lighting and 3D PBR mesh', null, null);
+  assert.ok(yamanakaPrompt.includes('never restricts 2D/3D art, SVG shading, or lighting'));
+  assert.ok(Buffer.byteLength(yamanakaPrompt, 'utf8') < 16384);
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

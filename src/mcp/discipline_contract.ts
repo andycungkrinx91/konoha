@@ -27,7 +27,7 @@ export const STE100_RULES: readonly string[] = Object.freeze([
 export const ANTISLOP_RULES: readonly string[] = Object.freeze([
   'Evidence over claims: verify before reporting success.',
   'No placeholder handlers, empty catches, or TODO stubs.',
-  'No default-framework look, uniform card grids, or gradients.',
+  'UI only: no default-framework look, uniform card grids, or unmotivated UI gradients (never restricts 2D/3D art, SVG shading, or lighting).',
   'Layout driven by real data, never filler.',
   'Handle failure paths; never swallow errors silently.',
   'No filler phrasing, "seamlessly leverage" copy, or emoji decoration.',
