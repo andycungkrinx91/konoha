@@ -290,7 +290,7 @@ async function _executeTaskBranchConcurrently(
   }
   const completedAt = Date.now();
   const childVerified = branchResult?.child_execution_verified === true;
-  const executedWorker = branchResult?.spawn_state !== 'directive_only';
+  const executedWorker = childVerified;
   const branchStatus = childVerified ? 'completed' : (branchResult?.status === 'failed' ? 'failed' : 'spawn_pending');
   const branchValidation = Array.isArray(branchResult?.validation)
     ? branchResult.validation
@@ -651,12 +651,12 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
   const nextNode = spawnPending
     ? '__end__'
     : (executionError ? 'node_error' : (outputPayload.phase === 'document' ? 'node_dispatch' : 'node_review'));
-  return finalizeNodeResult(state, outputPayload, nextNode, {
+  const finalized = finalizeNodeResult(state, outputPayload, nextNode, {
     resumeNode: spawnPending ? 'node_execute' : undefined,
     source: {
-      status,
       phase: outputPayload.phase,
       report: outputPayload.report,
+      taskCount: executedTasks.length,
       advisorInterrupted,
       circuitOpen,
       circuitState: breakerStatus.state,
@@ -664,6 +664,7 @@ async function executeNode(state: ExecuteState, config: ExecuteConfig = {}): Pro
       spawnPending,
     }
   });
+  return spawnPending ? { ...finalized, budgetExceeded: false } : finalized;
 }
 
 export { executeNode };

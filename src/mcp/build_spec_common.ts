@@ -148,12 +148,12 @@ function unifiedModernUiUxDirectives(
   const fw = String(displayFramework || '').trim() || 'Target Framework';
   const isSource = mode === 'build_from_source';
   return [
-    `Modern Glassmorphism (${fw}): style focused layered overlays and surface cards with translucent frosted depth (backdrop-filter: blur(14px)), crisp 1px hairline borders, clear foreground/background hierarchy, and verified WCAG AA (>= 4.5:1) contrast across every label and button.`,
-    `Full Motion Choreography (${fw}): implement smooth GPU-composited transform and opacity animations, tactile spring micro-interactions, and purposeful state transitions with strict @media (prefers-reduced-motion: reduce) fallbacks.`,
-    'Modern Scroll Interaction Effects: pair IntersectionObserver or scroll-linked staggered reveals, a live header scroll-progress indicator, sticky glass header scroll response, and subtle transform parallax depth with zero CLS, full reduced-motion compliance, and cleanup on teardown.',
-    `Unique Modern Navigation Menu (${fw}): craft a signature navigation system (floating frosted glass command pill, contextual command drawer, or responsive morphing bar derived from the brief) with full keyboard navigation, >= 44x44px touch targets, zero duplicated nav DOM, and zero generic unstyled navbars.`,
-    `Interactive Hero Banner Carousel: ${isSource ? 'when the source features multi-slide hero highlights, ' : 'for multi-slide visual showcase sections, '}implement an accessible Interactive Hero Banner Carousel (aria-roledescription="carousel") with working previous/next buttons, clickable slide dot indicators, ArrowLeft/ArrowRight keyboard navigation, touch swipe support, pause on hover and focus, smooth transform/opacity transitions, and reduced-motion static fallback.`,
-    'Zero-Slop, Zero-Error & Zero-Vulnerability Gate: enforce clean TypeScript/component separation, verify real-time preview compatibility (`pnpm dev` / `konoha dev`), audit packages (`pnpm audit --audit-level=high` with 0 critical/high vulnerabilities), pass `rtk npx aislop scan --changes` (0 issues), and pass every framework lint/check/build gate with 0 errors and 0 warnings.'
+    `Modern Glassmorphism (${fw}): frosted surface cards (backdrop-filter: blur(14px)), 1px hairline borders, clear hierarchy, WCAG AA (>= 4.5:1) contrast.`,
+    `Full Motion Choreography (${fw}): GPU-composited transform/opacity animations, spring micro-interactions, and @media (prefers-reduced-motion: reduce) fallbacks.`,
+    'Modern Scroll Interaction Effects: IntersectionObserver staggered reveals, header scroll-progress bar, sticky glass header response, and subtle transform parallax with zero CLS, reduced-motion compliance, and cleanup.',
+    `Unique Modern Navigation Menu (${fw}): signature frosted glass command pill/drawer or morphing bar with keyboard nav, >= 44x44px touch targets, and zero duplicated nav DOM.`,
+    `Interactive Hero Banner Carousel: ${isSource ? 'for multi-slide source heroes, ' : 'for multi-slide hero showcases, '}implement aria-roledescription="carousel" with prev/next buttons, slide dots, ArrowLeft/ArrowRight keys, touch swipe, pause on hover/focus, and reduced-motion fallback.`,
+    'Zero-Slop, Zero-Error & Zero-Vulnerability Gate: verify `pnpm dev`/`konoha dev`, `pnpm audit --audit-level=high` (0 high/critical), `rtk npx aislop scan --changes` (0 issues), and 0 lint/check/build errors/warnings.'
   ];
 }
 
@@ -257,7 +257,7 @@ function fetchSkillPreview(conn: Database, name: string): SkillPreviewBlock | nu
     if (!row || !row.content) return null;
     const raw = row.content.trim();
     const bodyOnly = raw.replace(/^---[\s\S]*?---\s*/, '').trim() || raw;
-    const maxPreviewChars = 280;
+    const maxPreviewChars = 140;
     let preview = bodyOnly.substring(0, maxPreviewChars).trim();
     if (bodyOnly.length > maxPreviewChars) {
       preview += `\n...(Call konoha.get_skill('${resolved}') for full reference manual)`;

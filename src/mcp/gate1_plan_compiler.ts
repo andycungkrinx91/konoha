@@ -239,14 +239,14 @@ function _buildEngineeringTasks(
     {
       id: 'task_3',
       agent: leadAgent,
-      task: 'Add or update automated unit/integration tests covering happy paths, edge cases, and regressions.',
+      task: `Add or update automated unit/integration tests covering happy paths, edge cases, and regressions for: ${goal}`,
       status: 'pending',
       priority: 'high'
     },
     {
       id: 'task_4',
       agent: 'kage',
-      task: 'Verify build, typecheck, lint, test suite (0 errors / 0 warnings), `aislop scan --changes` (0 findings), and Kage delivery gate (>= 98% confidence).',
+      task: `Verify build, typecheck, lint, tests (0 errors / 0 warnings), \`aislop scan --changes\` (0 findings), and Kage delivery gate (>= 98% confidence) for: ${goal}`,
       status: 'pending',
       priority: 'medium'
     }
@@ -256,7 +256,8 @@ function _buildEngineeringTasks(
 
 export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGate1Plan {
   const goal = cleanGoalPrompt(input.prompt);
-  const leadAgent = String(input.selectedAgent || 'anbu').trim() || 'anbu';
+  const rawLead = String(input.selectedAgent || '').trim().toLowerCase();
+  const leadAgent = (!rawLead || rawLead === 'sannin' || rawLead === 'auto') ? 'anbu' : rawLead;
   const track = String(input.executionTrack || 'full_sdlc').trim();
   const title = extractProjectTitle(goal);
   const fw = detectFrameworkSpec(goal, leadAgent);

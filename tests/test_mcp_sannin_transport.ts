@@ -107,7 +107,7 @@ async function run() {
         task_dir: taskDir,
         agent_name: slice.agent || 'kage',
         task_id: slice.task_id,
-        summary: 'Transport fixture: delegated slice recorded with tests; nothing was spawned or run.',
+        summary: 'Transport fixture for CSV row parser: delegated slice recorded with tests; nothing was spawned or run.',
         validation: [SYNTHETIC_EVIDENCE]
       });
       assert.equal(report.task_status, 'completed', `a report with validation evidence must complete ${slice.task_id}`);

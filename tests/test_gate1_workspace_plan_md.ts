@@ -191,7 +191,7 @@ async function runTests(): Promise<void> {
     });
     const g1Auto = JSON.parse(initialPlanNodeRes.result);
     const autoPlanPath = path.join(projAuto, 'PLAN.md');
-    assert.strictEqual(g1Auto.workspace_plan_path, autoPlanPath);
+    assert.strictEqual(fs.realpathSync(g1Auto.workspace_plan_path), fs.realpathSync(autoPlanPath));
     assert.strictEqual(g1Auto.plan_source, 'status', 'Compiled Gate 1 plan must come from status, not recorded_tasks stub');
     assert.ok(Array.isArray(g1Auto.tasks) && g1Auto.tasks.length >= 4, 'Stub single task must be expanded into structured multi-step tasks');
     const autoPlanContent = fs.readFileSync(autoPlanPath, 'utf8');

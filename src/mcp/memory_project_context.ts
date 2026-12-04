@@ -144,6 +144,20 @@ function _checkTokubetsuDeliverables(filesCreated: string[] | null, filesModifie
   return { finalStatus, summary };
 }
 
+function _clearResolvedTaskSteers(workflowStatus: WorkflowStatus, tasksList: AnyRec[], reportedTaskId: string): void {
+  const steers = Array.isArray(workflowStatus.advisor_steers) ? (workflowStatus.advisor_steers as AnyRec[]) : [];
+  for (const st of steers) {
+    if (st && String(st.task_id || '') === reportedTaskId && st.status === 'pending') {
+      st.status = 'resolved';
+    }
+  }
+  for (const t of tasksList) {
+    if (t && String(t.id || '') === reportedTaskId) {
+      t.advisor_interrupted = false;
+    }
+  }
+}
+
 function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null, agentName: string, finalStatus: string, updateData: AnyRec): { error: string | null; workflowStatus: WorkflowStatus | null } {
   if (!taskDir || !fs.existsSync(taskDir) || !fs.statSync(taskDir).isDirectory()) {
     return { error: null, workflowStatus: null };
@@ -151,16 +165,27 @@ function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null
   const workflowStatus = loadWorkflowStatus(taskDir) as WorkflowStatus;
   let dispatch = (workflowStatus.current_dispatch || {}) as AnyRec;
   const active = workflowStatus.active_dispatches as AnyRec[] | undefined;
+  const reportedTaskId = typeof (updateData.taskId ?? updateData.task_id) === 'string' && String(updateData.taskId ?? updateData.task_id).trim()
+    ? String(updateData.taskId ?? updateData.task_id).trim()
+    : null;
+  const normalizedAgent = agentName ? agentName.replace(/_/g, '-').toLowerCase() : '';
   if (Array.isArray(active) && active.length > 0) {
-    const found = active.find((d) => d.id === dispatchId);
+    const found =
+      (dispatchId ? active.find((d) => d.id === dispatchId) : undefined) ||
+      (reportedTaskId ? active.find((d) => d.task_id === reportedTaskId || d.taskId === reportedTaskId) : undefined) ||
+      (normalizedAgent ? active.find((d) => String(d.agent || '').replace(/_/g, '-').toLowerCase() === normalizedAgent) : undefined);
     if (found) dispatch = found;
   }
+  const tasksList = Array.isArray(workflowStatus.tasks) ? (workflowStatus.tasks as AnyRec[]) : [];
+  const matchingPlannedTask = reportedTaskId
+    ? tasksList.find((t) => String(t.id || '') === reportedTaskId && (!normalizedAgent || String(t.agent || '').replace(/_/g, '-').toLowerCase() === normalizedAgent))
+    : undefined;
   if (dispatchId && dispatch.id && dispatch.id !== dispatchId) {
     return { error: 'dispatch_id does not match the active workflow dispatch', workflowStatus };
   }
   // Only a supplied name can mismatch; an unattributed report is accepted and
   // stays attributed to the dispatch that produced it.
-  if ((dispatch as AnyRec).agent && agentName && (dispatch as AnyRec).agent !== agentName.replace(/_/g, '-')) {
+  if (!matchingPlannedTask && (dispatch as AnyRec).agent && agentName && (dispatch as AnyRec).agent !== agentName.replace(/_/g, '-')) {
     return { error: 'agent_name does not match the active workflow dispatch', workflowStatus };
   }
 
@@ -169,6 +194,9 @@ function _updateWorkflowStatus(taskDir: string | null, dispatchId: string | null
   // also complete here so the workflow engine can advance without any file IPC.
   const cleanAgent = agentName.replace(/_/g, '-').toLowerCase();
   const todoUpdated = applyAgentReportToTodos(workflowStatus as SyncStatusBoundary, cleanAgent, dispatchId, finalStatus, updateData);
+  if (finalStatus === 'completed' && reportedTaskId) {
+    _clearResolvedTaskSteers(workflowStatus, tasksList, reportedTaskId);
+  }
   const dispatchIdValue = (dispatch as AnyRec).id;
   if (finalStatus === 'completed' && dispatchIdValue) {
     workflowStatus.completed_dispatches = workflowStatus.completed_dispatches || [];

@@ -35,7 +35,7 @@ ${C.bold}CORE COMMANDS${C.reset}
   ${C.cyan}db${C.reset}                🛠️  SQLite database integrity checks and disaster recovery (check, restore).
   ${C.cyan}detect-ai${C.reset}         🛡️  Scan website URL or project files for AI fingerprints (Human-Built Index).
   ${C.cyan}detect-docs${C.reset}       📄 Scan prose documents or text for AI generation markers (ZeroGPT defense).
-  ${C.cyan}dev, run dev${C.reset}      ⚡ Launch live dev server with real-time browser preview (--once, --no-open).
+  ${C.cyan}dev, run${C.reset}          ⚡ Launch live dev server with real-time browser preview (konoha run dev, --once, --no-open).
   ${C.cyan}doctor${C.reset}            🩺 Run environment diagnostics to detect/fix integration issues.
   ${C.cyan}embed${C.reset}             ⚡ Rebuild vector embeddings for all skills (implies --rebuild-embeddings).
   ${C.cyan}help, -h${C.reset}          ❓ Show this educational help menu and command catalog.
