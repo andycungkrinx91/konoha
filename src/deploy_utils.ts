@@ -28,6 +28,7 @@ import {
 
 interface DeployUtilsPathsLib {
   HOME: string;
+  PROJECT_ROOT: string;
   SKILLS_DB_DIR: string;
   FILE_TOOLS_MCP_PATH: string;
   FILE_TOOLS_LAUNCHER_JS: string;
@@ -40,6 +41,7 @@ interface DeployUtilsPathsLib {
 
 const {
   HOME,
+  PROJECT_ROOT,
   SKILLS_DB_DIR,
   FILE_TOOLS_MCP_PATH,
   FILE_TOOLS_LAUNCHER_JS,
@@ -65,7 +67,7 @@ export interface FingerprintContext {
 }
 
 let cachedNpmGlobalRoot: string | null = null;
-let cachedResolvedWebUiDir: string | null = null;
+const cachedResolvedWebUiByKey = new Map<string, string>();
 
 function probeNpmGlobalRoot(): string {
   if (cachedNpmGlobalRoot !== null) return cachedNpmGlobalRoot;
@@ -81,23 +83,75 @@ function probeNpmGlobalRoot(): string {
   return cachedNpmGlobalRoot;
 }
 
-function inspectPackageJsonSources(dir: string): boolean {
+interface ParsedWebPkg {
+  name?: string;
+  scripts?: Record<string, unknown>;
+  dependencies?: Record<string, unknown>;
+  devDependencies?: Record<string, unknown>;
+}
+
+function readWebPackageJson(dir: string): ParsedWebPkg | null {
   const pkg = path.join(dir, 'package.json');
-  if (!fs.existsSync(pkg)) return false;
+  if (!fs.existsSync(pkg)) return null;
   try {
-    const parsed = JSON.parse(fs.readFileSync(pkg, 'utf8')) as { name?: string; scripts?: { build?: unknown } };
-    if (parsed.name !== 'konoha-web') return false;
-    const hasRoutes = fs.existsSync(path.join(dir, 'src', 'routes')) || fs.existsSync(path.join(dir, 'public', 'index.html'));
-    return hasRoutes && Boolean(parsed.scripts && parsed.scripts.build);
+    const parsed = JSON.parse(fs.readFileSync(pkg, 'utf8')) as unknown;
+    return parsed && typeof parsed === 'object' ? (parsed as ParsedWebPkg) : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+function hasNextJsMarkers(dir: string, parsedPkg: ParsedWebPkg): boolean {
+  if (parsedPkg.dependencies?.next || parsedPkg.devDependencies?.next) return true;
+  if (['next.config.js', 'next.config.mjs', 'next.config.ts', 'next.config.cjs'].some((f) => fs.existsSync(path.join(dir, f)))) {
+    return true;
+  }
+  const buildScript = typeof parsedPkg.scripts?.build === 'string' ? parsedPkg.scripts.build : '';
+  return /\bnext\s+build\b/i.test(buildScript);
+}
+
+function hasSvelteKitMarkers(dir: string, parsedPkg: ParsedWebPkg): boolean {
+  if (parsedPkg.devDependencies?.['@sveltejs/kit'] || parsedPkg.dependencies?.['@sveltejs/kit']) return true;
+  if (['svelte.config.js', 'svelte.config.mjs', 'svelte.config.ts'].some((f) => fs.existsSync(path.join(dir, f)))) {
+    return true;
+  }
+  for (const viteCfg of ['vite.config.ts', 'vite.config.js', 'vite.config.mjs']) {
+    const cfgPath = path.join(dir, viteCfg);
+    if (!fs.existsSync(cfgPath)) continue;
+    try {
+      const content = fs.readFileSync(cfgPath, 'utf8');
+      if (/@sveltejs\/kit|\bsveltekit\s*\(/i.test(content)) return true;
+    } catch { /* ignore unreadable config */ }
+  }
+  return false;
+}
+
+function isKonohaWebUiSourceDir(dir: string): boolean {
+  const parsed = readWebPackageJson(dir);
+  if (!parsed || parsed.name !== 'konoha-web') return false;
+  if (hasNextJsMarkers(dir, parsed)) return false;
+  const buildScript = typeof parsed.scripts?.build === 'string' ? parsed.scripts.build.trim() : '';
+  if (!buildScript || !fs.existsSync(path.join(dir, 'src', 'routes'))) return false;
+  return hasSvelteKitMarkers(dir, parsed);
+}
+
+function isKonohaWebUiBuildDir(dir: string): boolean {
+  if (!fs.existsSync(path.join(dir, 'build', 'handler.js'))) return false;
+  const parsed = readWebPackageJson(dir);
+  if (parsed) {
+    if (parsed.name !== 'konoha-web' || hasNextJsMarkers(dir, parsed)) return false;
+    return true;
+  }
+  return (
+    fs.existsSync(path.join(dir, 'build', 'build-meta.json')) ||
+    fs.existsSync(path.join(dir, 'build', 'adapter-node.js'))
+  );
 }
 
 function checkWebUiCandidate(dir: string): WebUiCandidate | null {
   if (!fs.existsSync(dir)) return null;
-  const hasSources = inspectPackageJsonSources(dir);
-  const hasBuild = fs.existsSync(path.join(dir, 'build', 'handler.js')) || fs.existsSync(path.join(dir, 'public', 'index.html'));
+  const hasSources = isKonohaWebUiSourceDir(dir);
+  const hasBuild = isKonohaWebUiBuildDir(dir);
   if (hasSources || hasBuild) return { dir, hasSources, hasBuild };
   return null;
 }
@@ -109,17 +163,8 @@ function collectWebUiCandidate(dir: string, qualifying: WebUiCandidate[]): void 
   } catch { /* intentional fallback */ }
 }
 
-function hasLocalWebUiCandidate(candidates: readonly string[]): boolean {
-  for (const dir of candidates) {
-    if (fs.existsSync(path.join(dir, 'package.json')) || fs.existsSync(path.join(dir, 'build', 'handler.js'))) {
-      return true;
-    }
-  }
-  return false;
-}
-
 function appendGlobalWebUiCandidates(candidates: string[]): void {
-  if (hasLocalWebUiCandidate(candidates)) return;
+  if (filterQualifyingWebUi(candidates).length > 0) return;
   const globalRoot = probeNpmGlobalRoot();
   if (!globalRoot) return;
   candidates.push(
@@ -152,22 +197,36 @@ function selectWebUiCandidate(qualifying: readonly WebUiCandidate[], preferSourc
   return withBuild ? withBuild.dir : qualifying[0].dir;
 }
 
-function resolveWebUiDir(opts: { preferSources?: boolean } = {}): string | null {
-  if (!opts.preferSources && cachedResolvedWebUiDir && fs.existsSync(cachedResolvedWebUiDir)) {
-    return cachedResolvedWebUiDir;
+const _deployRoot = path.basename(path.resolve(__dirname, '..')) === 'dist'
+  ? path.resolve(__dirname, '..', '..')
+  : path.resolve(__dirname, '..');
+
+function resolveWebUiDir(opts: { preferSources?: boolean; cwd?: string; homeDir?: string } = {}): string | null {
+  const effectiveCwd = path.resolve(opts.cwd || process.cwd());
+  const effectiveHome = path.resolve(opts.homeDir || process.env.HOME || HOME);
+  const cacheKey = `${Boolean(opts.preferSources)}:${effectiveHome}:${effectiveCwd}`;
+  const cached = cachedResolvedWebUiByKey.get(cacheKey);
+  if (cached && fs.existsSync(cached)) {
+    if (opts.preferSources ? isKonohaWebUiSourceDir(cached) : isKonohaWebUiBuildDir(cached)) {
+      return cached;
+    }
+    cachedResolvedWebUiByKey.delete(cacheKey);
   }
 
+  // Always prefer Konoha's own repository/installed Web UI before inspecting cwd so an
+  // unrelated frontend project (e.g. a Next.js app in cwd) can never be mistaken for Konoha UI.
   const candidates = [
-    path.resolve(process.cwd(), 'apps', 'web'),
-    path.resolve(process.cwd()),
-    path.resolve(__dirname, '..', 'apps', 'web'),
-    path.join(HOME, '.konoha', 'apps', 'web')
+    path.join(_deployRoot, 'apps', 'web'),
+    path.join(PROJECT_ROOT, 'apps', 'web'),
+    path.join(effectiveHome, '.konoha', 'apps', 'web'),
+    path.resolve(effectiveCwd, 'apps', 'web'),
+    path.resolve(effectiveCwd)
   ];
 
   appendGlobalWebUiCandidates(candidates);
   const qualifying = filterQualifyingWebUi(candidates);
   const selected = selectWebUiCandidate(qualifying, opts.preferSources);
-  if (selected) cachedResolvedWebUiDir = selected;
+  if (selected) cachedResolvedWebUiByKey.set(cacheKey, selected);
   return selected;
 }
 
@@ -534,6 +593,8 @@ export {
   FILE_TOOLS_LAUNCHER_PATH,
   FILE_TOOLS_NODE_PATH_FILE,
   resolveWebUiDir,
+  isKonohaWebUiSourceDir,
+  isKonohaWebUiBuildDir,
   FILE_TOOLS_PYTHON_CMD_FILE,
   FILE_TOOLS_PY_DIR,
   fileExists,

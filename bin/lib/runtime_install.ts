@@ -505,8 +505,9 @@ function buildWebUiOnDemand(webBuildDest: string, destWebPkg: string, currentVer
 
 function installWebUiRuntime(copyTree: (src: string, dest: string) => void, sourceRoot: string = REPO_ROOT): void {
   let webSrcDir = path.join(sourceRoot, 'apps', 'web');
-  if (!fileExists(path.join(webSrcDir, 'package.json')) && fileExists(path.join(process.cwd(), 'apps', 'web', 'package.json'))) {
-    webSrcDir = path.join(process.cwd(), 'apps', 'web');
+  const cwdWebDir = path.join(process.cwd(), 'apps', 'web');
+  if (!deployUtils.isKonohaWebUiSourceDir(webSrcDir) && deployUtils.isKonohaWebUiSourceDir(cwdWebDir)) {
+    webSrcDir = cwdWebDir;
   }
   const webDestDir = path.join(SKILLS_DB_DIR, 'apps', 'web');
   if (fileExists(path.join(webSrcDir, 'package.json')) && path.resolve(webSrcDir) !== path.resolve(webDestDir)) {

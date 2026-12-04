@@ -9,27 +9,18 @@ const { getCliVersion } = require('./format');
 const { header, log, info, success, warn, error } = require('./format');
 
 function checkWebUiPackageCandidate(cand: string): string | null {
-  const pkg = path.join(cand, 'package.json');
-  if (!fileExists(pkg)) return null;
-  const hasEntry = fileExists(path.join(cand, 'src', 'routes')) || fileExists(path.join(cand, 'public'));
-  if (!hasEntry) return null;
-  try {
-    const parsed = JSON.parse(fs.readFileSync(pkg, 'utf8'));
-    return (parsed.scripts && parsed.scripts.build) ? cand : null;
-  } catch (_) {
-    return null;
-  }
+  return deployUtils.isKonohaWebUiSourceDir(cand) ? cand : null;
 }
 
-function findWebUiSourceDir() {
-  let webDir = deployUtils.resolveWebUiDir({ preferSources: true });
-  if (webDir) return webDir;
+function findWebUiSourceDir(): string | null {
+  const webDir = deployUtils.resolveWebUiDir({ preferSources: true });
+  if (webDir && deployUtils.isKonohaWebUiSourceDir(webDir)) return webDir;
 
   const candidates = [
-    path.resolve(process.cwd(), 'apps', 'web'),
-    path.resolve(process.cwd()),
     path.join(PROJECT_ROOT, 'apps', 'web'),
-    path.join(SKILLS_DB_DIR, 'apps', 'web')
+    path.join(SKILLS_DB_DIR, 'apps', 'web'),
+    path.resolve(process.cwd(), 'apps', 'web'),
+    path.resolve(process.cwd())
   ];
   for (const cand of candidates) {
     const found = checkWebUiPackageCandidate(cand);
@@ -86,10 +77,9 @@ function checkPnpmAvailable(isWin: boolean): boolean {
 async function cmdUiBuild() {
   header('Building Konoha Web UI (SvelteKit + Node Adapter)');
   const webDir = findWebUiSourceDir();
-  const hasSources = webDir && fileExists(path.join(webDir, 'package.json')) &&
-    (fileExists(path.join(webDir, 'src', 'routes')) || fileExists(path.join(webDir, 'public')));
+  const hasSources = Boolean(webDir && checkWebUiPackageCandidate(webDir));
 
-  if (!hasSources) {
+  if (!hasSources || !webDir) {
     const installedHandler = path.join(SKILLS_DB_DIR, 'apps', 'web', 'build', 'handler.js');
     if (fileExists(installedHandler)) {
       info('Web UI sources not found in current directory, but pre-built UI is ready:');
@@ -97,7 +87,13 @@ async function cmdUiBuild() {
       success('Pre-built Konoha Web UI is healthy and ready to serve.');
       return;
     }
-    error(`Web UI sources not found (looked in: ${webDir || 'workspace'}).`);
+    const prebuiltDir = deployUtils.resolveWebUiDir({ preferSources: false });
+    if (prebuiltDir && deployUtils.isKonohaWebUiBuildDir(prebuiltDir)) {
+      refreshInstalledRuntimeCopy(prebuiltDir);
+      success('Pre-built Konoha Web UI synced and ready to serve.');
+      return;
+    }
+    error(`Konoha SvelteKit Web UI sources not found (looked in: ${PROJECT_ROOT}/apps/web and ${SKILLS_DB_DIR}/apps/web).`);
     process.exit(1);
   }
 
@@ -131,4 +127,4 @@ async function cmdUiBuild() {
   }
 }
 
-export { cmdUiBuild };
+export { cmdUiBuild, checkWebUiPackageCandidate, findWebUiSourceDir };
