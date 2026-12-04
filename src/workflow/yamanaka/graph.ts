@@ -28,6 +28,7 @@ import refineStage = require('./refine_stage');
 import styleProfile = require('../../mcp/three_asset/style_profile');
 import sceneBuilder = require('../../mcp/three_asset/scene_builder');
 import exporter = require('../../mcp/three_asset/exporter');
+import formaEngine = require('../../mcp/three_asset/forma_engine');
 import blenderRefiner = require('../../mcp/three_asset/blender_refiner');
 import routing = require('./routing');
 import graphNodes = require('./graph_nodes');
@@ -51,7 +52,7 @@ const { nodeRefineRequest } = refineStage;
 const { applyGenerationProfile, scoreSpec } = styleProfile;
 const { buildSceneFromSpec } = sceneBuilder;
 const { exportScene, validateGlbHeader } = exporter;
-const { executeLiveAgenticBlenderSession } = blenderRefiner;
+const { buildBaseMeshWithForma } = formaEngine;
 const { MAX_YAMANAKA_REPAIR_ATTEMPTS, clampNumber, routeAfterInit, routeAfterRefine, routePreValidation, routeAfterFix, routePostValidation } = routing;
 const { nodeInit, applyProfileWithoutPadding, loadRefineParentRows, publishLiveStepGlb, settleRefineFailure } = graphNodes;
 
@@ -122,24 +123,55 @@ interface GraphNodeConfig {
 async function nodeBuildBaseMesh(state: YamanakaGraphState, config: GraphNodeConfig = {}): Promise<Record<string, unknown>> {
   const conn = getConnection();
   const onAction = config.configurable?.onAction || (() => undefined);
-  const buildRes = await buildSceneFromSpec((state.spec || {}) as sceneBuilder.SceneSpec) as sceneBuilder.BuiltSceneResult & {
-    vertexCount?: number;
-  };
-
   const stagingDir = state.stagingDir || '';
   const baseGlbPath = path.join(stagingDir, 'base.glb');
-  const exportRes = await exportScene(buildRes.scene, baseGlbPath, { binary: true });
-  const exportBuf = Buffer.isBuffer(exportRes.buffer) ? exportRes.buffer : fs.readFileSync(baseGlbPath);
-  validateGlbHeader(exportBuf);
+  const formaPreviewPath = path.join(stagingDir, 'forma_preview.png');
+
+  const formaRes = await buildBaseMeshWithForma((state.spec || {}) as Record<string, unknown>, {
+    stagingDir,
+    baseGlbPath,
+    previewPngPath: formaPreviewPath,
+    previewSize: state.outputSize?.width ? Math.min(1024, state.outputSize.width) : 512
+  });
+
+  let geometryEngine = 'forma_3d';
+  let formaFallbackReason: string | null = null;
+  let vertexCount = formaRes.vertexCount;
+  let triangleCount = formaRes.triangleCount;
+  let meshCount = formaRes.meshCount;
+
+  if (!formaRes.ok) {
+    geometryEngine = 'three_manifold_fallback';
+    formaFallbackReason = formaRes.error || 'forma-3d stage failed';
+    onAction({
+      event: 'forma_stage_fallback',
+      job_id: state.jobId,
+      reason: formaFallbackReason,
+      timestamp: new Date().toISOString()
+    });
+    const buildRes = await buildSceneFromSpec((state.spec || {}) as sceneBuilder.SceneSpec) as sceneBuilder.BuiltSceneResult & {
+      vertexCount?: number;
+    };
+    const exportRes = await exportScene(buildRes.scene, baseGlbPath, { binary: true });
+    const exportBuf = Buffer.isBuffer(exportRes.buffer) ? exportRes.buffer : fs.readFileSync(baseGlbPath);
+    validateGlbHeader(exportBuf);
+    vertexCount = buildRes.vertexCount || 1200;
+    triangleCount = buildRes.triangleCount || 2400;
+    meshCount = buildRes.meshCount || 8;
+  }
+
   publishLiveStepGlb(state.intermediateDir, baseGlbPath);
 
   onAction({
     event: 'base_mesh_ready',
     job_id: state.jobId,
+    geometry_engine: geometryEngine,
+    forma_script_path: formaRes.scriptPath,
+    forma_preview_path: formaRes.previewPngPath,
     live_glb_ready: true,
-    vertex_count: buildRes.vertexCount || 0,
-    triangle_count: buildRes.triangleCount || 0,
-    mesh_count: buildRes.meshCount || 0,
+    vertex_count: vertexCount,
+    triangle_count: triangleCount,
+    mesh_count: meshCount,
     timestamp: new Date().toISOString()
   });
 
@@ -152,11 +184,15 @@ async function nodeBuildBaseMesh(state: YamanakaGraphState, config: GraphNodeCon
 
   return {
     status: 'refining_blender',
+    geometryEngine,
+    formaScriptPath: formaRes.scriptPath,
+    formaPreviewPath: formaRes.previewPngPath,
+    formaFallbackReason,
     baseGlbPath,
     liveGlbPath: baseGlbPath,
-    vertexCount: buildRes.vertexCount || 1200,
-    triangleCount: buildRes.triangleCount || 2400,
-    meshCount: buildRes.meshCount || 8
+    vertexCount: vertexCount || 1200,
+    triangleCount: triangleCount || 2400,
+    meshCount: meshCount || 8
   };
 }
 
@@ -200,7 +236,7 @@ async function nodeRefineBlender(state: YamanakaGraphState, config: GraphNodeCon
     durableRefinementRequired: !state.refineMode,
     onAction
   };
-  const sessionRes = await executeLiveAgenticBlenderSession(sessionOptions);
+  const sessionRes = await blenderRefiner.executeLiveAgenticBlenderSession(sessionOptions);
 
   if (!sessionRes.success && sessionRes.mode === 'blender_missing') {
     if (state.jobId) {
@@ -210,7 +246,9 @@ async function nodeRefineBlender(state: YamanakaGraphState, config: GraphNodeCon
       });
     }
     const fallbackPreview = await ensureStagingPreview(state.baseGlbPath, state.stagingDir, {
-      computeMode: state.effectiveComputeMode
+      computeMode: state.effectiveComputeMode,
+      formaPreviewPath: state.formaPreviewPath,
+      formaScriptPath: state.formaScriptPath
     });
     return {
       status: 'validating_final_asset',
@@ -605,6 +643,11 @@ async function runYamanaka3DGraph(
     preview_path: result.previewPngPath,
     preview_png_path: result.previewPngPath,
     live_glb_path: result.liveGlbPath,
+    geometry_engine: result.geometryEngine || 'forma_3d',
+    forma_script_path: result.formaScriptPath || null,
+    forma_preview_path: result.formaPreviewPath || null,
+    forma_fallback_reason: result.formaFallbackReason || null,
+    refinement_backend: result.refinementBackend || null,
     live_agent_steps: result.liveAgentSteps,
     triangle_count: result.triangleCount,
     vertex_count: result.vertexCount,

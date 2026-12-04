@@ -1,7 +1,7 @@
 # Yamanaka 3D Generative Asset & Live Blender Workflow
 
 **Konoha MCP Version:** v2.2.26  
-**Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Three.js/Manifold-3D geometry construction, 6-step live agentic Blender refinement, and 3D storage promotion  
+**Scope:** Generative 3D asset synthesis (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_mode`), Stage-1 Forma (`forma-3d` / `forma-mcp`, `wrong-nebula/forma`) watertight geometry and zero-GPU preview construction (with Three.js/Manifold-3D fallback), Stage-2 6-step live agentic Blender (`dcc-mcp-blender`) finisher refinement, and 3D storage promotion  
 **Editable Diagram Source:** [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio)  
 **Primary Modules:** `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`  
 **Web UI Routes (3D-Only):** `/3d/maker` (3D Studio Maker) and `/3d/setup` (3D Toolchain & Blender Setup; 2D Storyboard + 2D Anime live strictly at `/yamanaka`)  
@@ -77,13 +77,13 @@ flowchart TD
     Brief --> Synth["synthesize_dsl<br/>LLM/procedural DSL synthesis"]
     Synth --> ValPre["validate_pre<br/>11-row scoreSpec (pre_blender_base)"]
 
-    ValPre -->|"passed OR<br/>repairAttempts &gt;= 3"| BuildBase["build_base<br/>Three.js + Manifold CSG -> base.glb<br/>+ publish live.glb SSE"]
+    ValPre -->|"passed OR<br/>repairAttempts &gt;= 3"| BuildBase["build_base (Stage 1)<br/>Forma (forma-3d / forma-mcp) -> base.glb + forma_preview.png<br/>(Three.js + Manifold fallback) + live.glb SSE"]
     ValPre -->|"failed &amp; attempts &lt; 3"| Repair["repair<br/>Repair DSL / geometry spec"]
 
     Repair -->|"repairFromPostGate = false"| BuildBase
     Repair -->|"repairFromPostGate = true"| ValPost
 
-    BuildBase --> RefineBlender["refine_blender<br/>6-step live Blender worker<br/>(GPU/CPU failover + lockfile)"]
+    BuildBase --> RefineBlender["refine_blender (Stage 2 Finisher)<br/>6-step live Blender worker (dcc-mcp-blender)<br/>polishes Forma base.glb (GPU/CPU failover + lockfile)"]
     RefineBlender --> Inspect["inspect<br/>Multi-view silhouette &amp; ratio check"]
 
     Inspect -->|"inspectShouldStop = false"| Fix["fix<br/>Compute pendingPatch"]
@@ -112,8 +112,8 @@ flowchart TD
 | 7 | `synthesize_dsl` | `synthesize_stage.ts`, `model_router.ts`, `prompt_synthesizer.ts`, `creature_synthesizer.ts` | Synthesizes and validates the structured 3D DSL (`dsl_parser.ts`, `spec_schema.ts`, `part_library.ts`) |
 | 8 | `validate_pre` | `graph.ts`, `style_profile.ts`, `db_3d_schema.ts` | Runs the 11-row `scoreSpec` check (Zero-Roblox PBR and proportion checks) and records `pre_blender_base` in SQLite |
 | 9 | `repair` | `graph.ts` | Repairs failing specs; routes to `build_base` for pre-gate failures or `validate_post` when `repairFromPostGate` is set |
-| 10 | `build_base` | `graph.ts`, `scene_builder.ts`, `scene_csg.ts`, `exporter.ts` | Builds procedural Three.js + Manifold-3D CSG geometry, validates the GLB header, publishes `live.glb`, and emits `base_mesh_ready` SSE |
-| 11 | `refine_blender` | `graph.ts`, `blender_refiner.ts`, `blender_live_worker.py` | Runs the 6-step headless/live Blender refinement session with GPU failover and singleton `~/.konoha/blender.lock` |
+| 10 | `build_base` | `graph.ts`, `forma_engine.ts`, `scene_builder.ts`, `exporter.ts` | Stage-1 Forma (`forma-3d` / `forma-mcp`) compiles specs to `Forma-Pipe` (`scene.forma`), produces strict watertight `base.glb` + zero-GPU `forma_preview.png` (explicit fallback to Three.js + Manifold-3D on error), validates GLB header, publishes `live.glb`, and emits `base_mesh_ready` SSE |
+| 11 | `refine_blender` | `graph.ts`, `blender_refiner.ts`, `blender_live_worker.py` | Stage-2 Finisher: runs the 6-step headless/live Blender (`dcc-mcp-blender`) worker over the Stage-1 `base.glb` with GPU failover and singleton `~/.konoha/blender.lock` |
 | 12 | `inspect` | `inspect_stage.ts`, `silhouette.ts`, `preview_stage.ts` | Inspects multi-view studio renders against silhouette height-to-width bounds and stops once clean or capped |
 | 13 | `fix` | `inspect_stage.ts` | Generates `pendingPatch` adjustments; sends non-empty patches back to `build_base` (`rebuild`), otherwise proceeds to `validate_post` |
 | 14 | `validate_post` | `graph.ts`, `db_3d_quality_ladder.ts` | Evaluates final post-Blender mesh metrics, manifold integrity, and 11-row `scoreSpec` |

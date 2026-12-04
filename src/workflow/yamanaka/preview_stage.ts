@@ -12,11 +12,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { renderPreview } from '../../mcp/three_asset/preview_renderer';
+import { renderPreviewWithForma } from '../../mcp/three_asset/forma_engine';
 
 const PREVIEW_NAME = 'preview';
+const FORMA_PREVIEW_FILE = 'forma_preview.png';
+const FORMA_SCRIPT_FILE = 'scene.forma';
 
 /**
- * Renders `<stagingDir>/preview.png` from `glbPath`.
+ * Renders `<stagingDir>/preview.png` from Forma's zero-GPU studio preview first,
+ * falling back to the Playwright/Threlte GLB preview renderer when no Forma artifact exists.
  * @returns {Promise<string|null>} absolute preview path, or null when nothing was produced.
  */
 async function ensureStagingPreview(
@@ -27,6 +31,24 @@ async function ensureStagingPreview(
   if (!glbPath || !fs.existsSync(glbPath) || !stagingDir) return null;
   const target = path.join(stagingDir, `${PREVIEW_NAME}.png`);
   if (fs.existsSync(target)) return target;
+
+  const formaPreview = typeof options.formaPreviewPath === 'string' && options.formaPreviewPath
+    ? options.formaPreviewPath
+    : path.join(stagingDir, FORMA_PREVIEW_FILE);
+  if (fs.existsSync(formaPreview)) {
+    fs.copyFileSync(formaPreview, target);
+    return target;
+  }
+
+  const formaScript = typeof options.formaScriptPath === 'string' && options.formaScriptPath
+    ? options.formaScriptPath
+    : path.join(stagingDir, FORMA_SCRIPT_FILE);
+  if (fs.existsSync(formaScript)) {
+    const renderedByForma = await renderPreviewWithForma(formaScript, target, {
+      timeoutMs: typeof options.timeoutMs === 'number' ? options.timeoutMs : undefined
+    });
+    if (renderedByForma) return renderedByForma;
+  }
 
   const rendered = await renderPreview(glbPath, stagingDir, PREVIEW_NAME, {
     computeMode: options.computeMode,

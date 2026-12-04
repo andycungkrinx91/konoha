@@ -55,6 +55,10 @@ export interface YamanakaGraphState {
   baseGlbPath?: string | null;
   liveGlbPath?: string | null;
   refinedGlbPath?: string | null;
+  geometryEngine?: string;
+  formaScriptPath?: string | null;
+  formaPreviewPath?: string | null;
+  formaFallbackReason?: string | null;
   refinementBackend?: string;
   blenderVersion?: string | null;
   dccMcpVersion?: string | null;

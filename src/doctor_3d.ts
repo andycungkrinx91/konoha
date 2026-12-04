@@ -18,6 +18,7 @@ import os = require('os');
 type BlenderInstallerModule = typeof import('./mcp/three_asset/blender_installer') & {
   getCachedDccMcpVersion?: () => string | null;
 };
+type FormaEngineModule = typeof import('./mcp/three_asset/forma_engine');
 type StorageManagerModule = typeof import('./mcp/three_asset/storage_manager');
 type GpuTelemetryModule = typeof import('@konoha/kernel');
 
@@ -29,6 +30,12 @@ export interface ToolchainComponentState {
 }
 
 export interface Doctor3DStatus {
+  forma: {
+    available: boolean;
+    installed: boolean;
+    mode: string;
+    ready_state: string;
+  };
   blender: ToolchainComponentState;
   dcc_mcp: ToolchainComponentState;
   output_root: string;
@@ -120,7 +127,24 @@ function get3DStatus(): Doctor3DStatus {
     // storage_manager unavailable
   }
 
+  let forma = {
+    available: false,
+    installed: false,
+    mode: 'unavailable',
+    ready_state: 'Unknown'
+  };
+  try {
+    const formaMod = require('./mcp/three_asset/forma_engine') as FormaEngineModule;
+    if (formaMod.getFormaStatus) {
+      const f = formaMod.getFormaStatus();
+      forma = { available: f.available, installed: f.installed, mode: f.mode, ready_state: f.ready_state };
+    }
+  } catch (_) {
+    // forma_engine unavailable
+  }
+
   return {
+    forma,
     blender: {
       installed: Boolean(blender && blender.installed),
       version: (blender && blender.version) || null,
@@ -142,17 +166,18 @@ function get3DStatus(): Doctor3DStatus {
 function check3DToolchain(record: DoctorRecordFn, autoRepair = false): Doctor3DStatus {
   const status = get3DStatus();
 
+  const formaNote = status.forma.available ? `forma-3d (${status.forma.mode})` : `forma-3d (${status.forma.ready_state})`;
   if (status.threeVer && status.manifoldVer) {
     record(
       '3D Deterministic Generator',
       'HEALTHY',
-      `Procedural mesh + GLB export available (three@${status.threeVer}, manifold-3d@${status.manifoldVer})`
+      `Stage-1 ${formaNote} + fallback (three@${status.threeVer}, manifold-3d@${status.manifoldVer})`
     );
   } else {
     record(
       '3D Deterministic Generator',
       'WARNING',
-      `Procedural generator: three@${status.threeVer || 'missing'}, manifold-3d@${status.manifoldVer || 'missing'}`
+      `Stage-1 ${formaNote}; fallback three@${status.threeVer || 'missing'}, manifold-3d@${status.manifoldVer || 'missing'}`
     );
   }
 
