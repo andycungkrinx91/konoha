@@ -19,6 +19,7 @@ const path = require('path');
 const { synthesizeSceneFromPrompt } = require('../dist/src/mcp/three_asset/prompt_synthesizer');
 const { compileSpecToFormaPipe, buildBaseMeshWithForma } = require('../dist/src/mcp/three_asset/forma_engine');
 const { parseRefineIntent } = require('../dist/src/mcp/three_asset/refine_dsl');
+const { specFromBriefComponents } = require('../dist/src/mcp/three_asset/vision_spec_helpers');
 
 const TMP_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-everyday-3d-'));
 
@@ -66,6 +67,38 @@ async function runTests(): Promise<void> {
 
   const tree = await verifyObjectBuild('tree', 8);
   console.log(`  ✓ tree: ${tree.partNames.length} parts, ${tree.vertexCount} vtx, ${tree.triangleCount} tris`);
+
+  const backPack = await verifyObjectBuild('back pack', 10);
+  assert.ok(backPack.partNames.includes('main_pack_body') && backPack.partNames.includes('shoulder_strap_left'));
+  assert.ok(backPack.partNames.includes('front_zip_pocket') && backPack.partNames.includes('top_carry_handle'));
+  console.log(`  ✓ back pack: ${backPack.partNames.length} parts, ${backPack.vertexCount} vtx, ${backPack.triangleCount} tris`);
+
+  const silverBagPack = await verifyObjectBuild('Bag pack silver color for travelling', 10);
+  assert.ok(silverBagPack.partNames.includes('main_pack_body'));
+  console.log(`  ✓ Bag pack silver: ${silverBagPack.partNames.length} parts, ${silverBagPack.vertexCount} vtx, ${silverBagPack.triangleCount} tris`);
+
+  // Rectangular brief main_body must stay roundedBox (never warp into a tapered cylinder pot)
+  const rectBrief = {
+    components: [
+      { name: 'main_body', description: 'travel backpack main body', relative_bbox: { w: 0.72, h: 1.0, d: 0.45 }, color: '#c9ccd1' },
+      { name: 'front_pocket', description: 'zippered front pouch', relative_bbox: { w: 0.58, h: 0.35, d: 0.12 }, color: '#94a3b8' }
+    ]
+  };
+  const briefSpec = specFromBriefComponents(rectBrief, 'BriefPack', 'game-prop', 12000);
+  assert.strictEqual(briefSpec.nodes[0].geometry.type, 'roundedBox', 'Rectangular main_body must not become a tapered cylinder pot');
+
+  // LLM shorthand dimension keys (w, h, d) must compile accurately in Forma-Pipe
+  const shorthandCompiled = compileSpecToFormaPipe({
+    nodes: [
+      {
+        name: 'llm_pack_body',
+        geometry: { type: 'roundedBox', params: { w: 1.12, h: 1.55, d: 0.7, radius: 0.1 } },
+        transform: { position: [0, 0.8, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }
+      }
+    ]
+  });
+  assert.ok(shorthandCompiled.script.includes('box(1.12, 0.7, 1.55)'), 'Shorthand w/h/d params must preserve exact dimensions');
+  console.log('  ✓ Rectangular brief primitive guard & LLM shorthand w/h/d compiler verified');
 
   // Arbitrary curved-primitive object (lathe + tube + capsule + part.size) must compile to native Forma ops
   const arbitrarySpec = {

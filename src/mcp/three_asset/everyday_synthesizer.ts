@@ -232,3 +232,93 @@ export function synthesizeTreeSpec(
     ]
   };
 }
+
+function buildStrapNode(name: string, xPos: number, trimColor: string) {
+  return {
+    name,
+    part: { primitive: 'roundedBox', size: [0.11, 0.96, 0.045], position: [xPos, 0.68, -0.32], parent: 'main_pack_body' },
+    geometry: { type: 'roundedBox', params: { width: 0.11, height: 0.96, depth: 0.045, radius: 0.015 } },
+    material: { type: 'physical', color: trimColor, roughness: 0.76, metalness: 0.04 },
+    transform: { position: [xPos, 0.68, -0.32] as [number, number, number], rotation: [0.06, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] }
+  };
+}
+
+function buildSidePocketNode(name: string, xPos: number, fabricColor: string, roughness: number, metalness: number) {
+  return {
+    name,
+    part: { primitive: 'roundedBox', size: [0.1, 0.38, 0.24], position: [xPos, 0.34, 0.02], parent: 'main_pack_body' },
+    geometry: { type: 'roundedBox', params: { width: 0.1, height: 0.38, depth: 0.24, radius: 0.02 } },
+    material: { type: 'physical', color: fabricColor, roughness, metalness },
+    transform: { position: [xPos, 0.34, 0.02] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] }
+  };
+}
+
+export function synthesizeBackpackSpec(
+  name: string,
+  palette: SynthesizedPalette,
+  polycount: number,
+  promptLower: string
+): SynthesizedSceneSpec {
+  const hasExplicitColor = /\b(red|blue|green|gold|golden|silver|chrome|black|white|purple|orange|pink|yellow|brown|tan|olive)\b/i.test(promptLower);
+  const isMetallic = /\b(silver|chrome|gold|golden|metallic)\b/i.test(promptLower);
+  const fabricColor = hasExplicitColor ? palette.primary : '#334155';
+  const trimColor = isMetallic ? '#475569' : '#1e293b';
+  const roughness = isMetallic ? 0.28 : 0.78;
+  const metalness = isMetallic ? 0.72 : 0.05;
+
+  return {
+    name: name || 'TravelBackpack',
+    archetype: 'game-prop',
+    target_polycount: polycount || 14000,
+    camera: { position: [1.6, 1.15, 2.35], fov: 40, target: [0, 0.68, 0] },
+    lights: buildStudioLights(palette.accent),
+    nodes: [
+      {
+        name: 'padded_base',
+        part: { primitive: 'roundedBox', size: [0.84, 0.1, 0.48], position: [0, 0.05, 0] },
+        geometry: { type: 'roundedBox', params: { width: 0.84, height: 0.1, depth: 0.48, radius: 0.03 } },
+        material: { type: 'physical', color: trimColor, roughness: 0.84, metalness: 0.04 },
+        transform: { position: [0, 0.05, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }
+      },
+      {
+        name: 'main_pack_body',
+        part: { primitive: 'roundedBox', size: [0.86, 1.12, 0.46], position: [0, 0.64, 0], parent: 'padded_base' },
+        geometry: { type: 'roundedBox', params: { width: 0.86, height: 1.12, depth: 0.46, radius: 0.09 } },
+        material: { type: 'physical', color: fabricColor, roughness, metalness, clearcoat: isMetallic ? 0.35 : 0.05 },
+        transform: { position: [0, 0.64, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }
+      },
+      {
+        name: 'top_flap_crown',
+        part: { primitive: 'roundedBox', size: [0.82, 0.18, 0.44], position: [0, 1.24, 0.02], parent: 'main_pack_body' },
+        geometry: { type: 'roundedBox', params: { width: 0.82, height: 0.18, depth: 0.44, radius: 0.06 } },
+        material: { type: 'physical', color: fabricColor, roughness, metalness },
+        transform: { position: [0, 1.24, 0.02], rotation: [0.05, 0, 0], scale: [1, 1, 1] }
+      },
+      {
+        name: 'front_zip_pocket',
+        part: { primitive: 'roundedBox', size: [0.68, 0.52, 0.16], position: [0, 0.42, 0.28], parent: 'main_pack_body' },
+        geometry: { type: 'roundedBox', params: { width: 0.68, height: 0.52, depth: 0.16, radius: 0.04 } },
+        material: { type: 'physical', color: fabricColor, roughness: Math.min(0.9, roughness + 0.04), metalness },
+        transform: { position: [0, 0.42, 0.28], rotation: [0, 0, 0], scale: [1, 1, 1] }
+      },
+      {
+        name: 'front_zipper_trim',
+        part: { primitive: 'roundedBox', size: [0.64, 0.035, 0.04], position: [0, 0.64, 0.36], parent: 'front_zip_pocket' },
+        geometry: { type: 'roundedBox', params: { width: 0.64, height: 0.035, depth: 0.04, radius: 0.008 } },
+        material: { type: 'physical', color: '#cbd5e1', roughness: 0.2, metalness: 0.9 },
+        transform: { position: [0, 0.64, 0.36], rotation: [0, 0, 0], scale: [1, 1, 1] }
+      },
+      {
+        name: 'top_carry_handle',
+        part: { primitive: 'torus', size: [0.24, 0.14, 0.05], position: [0, 1.38, -0.04], parent: 'top_flap_crown' },
+        geometry: { type: 'torus', params: { radius: 0.11, tube: 0.022, radialSegments: 14, tubularSegments: 28 } },
+        material: { type: 'physical', color: trimColor, roughness: 0.72, metalness: 0.06 },
+        transform: { position: [0, 1.38, -0.04], rotation: [0, 0, 0], scale: [1.1, 0.75, 1] }
+      },
+      buildSidePocketNode('side_pocket_left', -0.46, fabricColor, roughness, metalness),
+      buildSidePocketNode('side_pocket_right', 0.46, fabricColor, roughness, metalness),
+      buildStrapNode('shoulder_strap_left', -0.24, trimColor),
+      buildStrapNode('shoulder_strap_right', 0.24, trimColor)
+    ]
+  };
+}

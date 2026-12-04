@@ -13,7 +13,8 @@ import {
 import {
   synthesizeSpoonSpec,
   synthesizeHouseSpec,
-  synthesizeTreeSpec
+  synthesizeTreeSpec,
+  synthesizeBackpackSpec
 } from './everyday_synthesizer';
 
 export interface SynthesizedPalette {
@@ -479,6 +480,9 @@ function synthesizeSceneFromPrompt(
   }
   if (/\b(potion|flask|bottle|vial|elixir)\b/.test(p)) {
     return synthesizePotionSpec(safeName, palette, targetPolycount);
+  }
+  if (/\b(back\s*pack|bag\s*pack|rucksack|knapsack|daypack)\b/.test(p)) {
+    return synthesizeBackpackSpec(safeName, palette, targetPolycount, p);
   }
   if (/\b(spoon|ladle|tablespoon|teaspoon|utensil)\b/.test(p)) {
     return synthesizeSpoonSpec(safeName, palette, targetPolycount, p);

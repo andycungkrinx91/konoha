@@ -191,22 +191,28 @@ function normalizeSpecNodeMaterials(spec: SynthesisSpecLike, materialTable: Reco
 }
 
 function resolveComponentPrimitive(desc: string, w: number, h: number, d: number): { primitive: string; params: Record<string, unknown> } {
-  if (/\b(lid|dome|cap|sphere|bulb|orb)\b/.test(desc)) {
+  const isRectangularSubject = /\b(pack|bag|backpack|rucksack|pocket|pouch|strap|flap|panel|wall|door|case|box|cabinet|desk|table|chair|sofa|couch|monitor|laptop|phone|book|keyboard|brick|slab|shelf)\b/.test(desc);
+  const aspectDelta = Math.abs(w - d) / Math.max(w, d, 0.001);
+
+  if (!isRectangularSubject && /\b(lid|dome|cap|sphere|bulb|orb)\b/.test(desc)) {
     return {
       primitive: 'sphere',
       params: { radius: Math.max(w, d) * 0.5, widthSegments: 32, heightSegments: 24, size: [w, h, d] }
     };
   }
-  if (/\b(ring|handle|torus|rim|halo)\b/.test(desc)) {
+  if (!isRectangularSubject && /\b(ring|torus|rim|halo)\b/.test(desc)) {
     return {
       primitive: 'torus',
       params: { radius: Math.max(w, d) * 0.45, tube: Math.max(0.025, h * 0.35), radialSegments: 16, tubularSegments: 32, size: [w, h, d] }
     };
   }
-  if (/\b(body|pot|cylinder|housing|base|vent|hinge|barrel|column|pillar)\b/.test(desc)) {
+  const isExplicitCylinder = /\b(pot|cylinder|barrel|column|pillar|pipe|bottle|cup|mug|jar|vase|can|vent|hinge)\b/.test(desc);
+  const isRoundBody = !isRectangularSubject && aspectDelta <= 0.18 && /\b(body|housing|base)\b/.test(desc);
+  if (isExplicitCylinder || isRoundBody) {
+    const r = Number((Math.min(w, d) * 0.5).toFixed(4));
     return {
       primitive: 'cylinder',
-      params: { radiusTop: w * 0.5, radiusBottom: d * 0.48, height: h, radialSegments: 32, size: [w, h, d] }
+      params: { radiusTop: r, radiusBottom: r, height: h, radialSegments: 32, size: [w, h, d] }
     };
   }
   return {

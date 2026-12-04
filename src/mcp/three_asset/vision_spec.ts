@@ -100,8 +100,8 @@ ${skillText}
 === PRODUCTION & PHOTOREALISTIC 3D STUDIO SPECIFICATION CONTRACT ===
 1. OUTPUT: Output ONLY the raw Konoha 3D DSL script or clean JSON scene spec. Never include markdown conversational filler.
 2. GEOMETRY & CURVATURE:
-   - Use high-segment curved and chamfered geometries (capsule, lathe, cylinder with radialSegments >= 32, sphere 48x32, torus, roundedBox).
-   - Construct cohesive, multi-part assemblies with realistic anatomical proportions and functional engineering components.
+   - Match the true physical silhouette of the prompted object: use roundedBox + pockets/panels/straps for bags, backpacks, furniture, and electronics; reserve lathe/cylinder strictly for genuinely radially symmetric objects (bottles, cups, wheels, pillars) so non-cylindrical objects never collapse into tapered pots or jars.
+   - Always emit canonical dimension keys (width, height, depth, radius, radiusTop, radiusBottom) and construct cohesive, multi-part assemblies with realistic proportions.
 3. PHYSICAL MATERIALS (MeshPhysicalMaterial):
    - Full metallic range [0.0, 1.0]: polished chrome, titanium, aluminum, satin gold.
    - Micro-roughness [0.01, 0.98]: smooth optical glass, brushed metals, matte polymer.

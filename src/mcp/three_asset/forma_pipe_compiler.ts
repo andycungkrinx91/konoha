@@ -147,52 +147,52 @@ function compilePrimitiveExpr(node: SpecNodeLike, styleBevel: number): { expr: s
   if (geoType === 'lathe') {
     const rev = compileLatheProfile(p.profile ?? p.points);
     if (rev) return { expr: rev };
-    const r = sizeHint ? posNum(Math.max(sizeHint[0], sizeHint[2]) / 2, 0.35) : posNum(p.radius, 0.35);
-    const h = sizeHint ? sizeHint[1] : posNum(p.height, 0.7);
+    const r = sizeHint ? posNum(Math.max(sizeHint[0], sizeHint[2]) / 2, 0.35) : posNum(p.radius ?? p.r, 0.35);
+    const h = sizeHint ? sizeHint[1] : posNum(p.height ?? p.h, 0.7);
     return { expr: `cyl(${r}, ${h}, segs=32)` };
   }
   if (geoType === 'tube') {
-    const tb = compileTubePoints(p.points ?? p.path, Number(p.radius) || 0.06);
+    const tb = compileTubePoints(p.points ?? p.path, Number(p.radius ?? p.r) || 0.06);
     if (tb) return { expr: tb };
-    const r = posNum(p.radius, sizeHint ? Math.min(sizeHint[0], sizeHint[2]) / 2 : 0.08);
-    const h = sizeHint ? sizeHint[1] : posNum(p.height ?? p.length, 0.8);
+    const r = posNum(p.radius ?? p.r, sizeHint ? Math.min(sizeHint[0], sizeHint[2]) / 2 : 0.08);
+    const h = sizeHint ? sizeHint[1] : posNum(p.height ?? p.h ?? p.length ?? p.len, 0.8);
     return { expr: `cyl(${r}, ${h}, segs=24)` };
   }
   if (geoType === 'sphere' || geoType === 'dodecahedron' || geoType === 'icosahedron' || geoType === 'metaball') {
-    const r = posNum(p.radius, sizeHint ? Math.max(sizeHint[0], sizeHint[1], sizeHint[2]) / 2 : 0.5);
+    const r = posNum(p.radius ?? p.r, sizeHint ? Math.max(sizeHint[0], sizeHint[1], sizeHint[2]) / 2 : 0.5);
     return { expr: `sphere(${r})` };
   }
   if (geoType === 'capsule') {
-    const r = posNum(p.radius, sizeHint ? Math.min(sizeHint[0], sizeHint[2]) / 2 : 0.18);
-    const bodyH = posNum(p.length ?? p.height, sizeHint ? Math.max(0.05, sizeHint[1] - r * 2) : 0.6);
+    const r = posNum(p.radius ?? p.r, sizeHint ? Math.min(sizeHint[0], sizeHint[2]) / 2 : 0.18);
+    const bodyH = posNum(p.length ?? p.len ?? p.height ?? p.h, sizeHint ? Math.max(0.05, sizeHint[1] - r * 2) : 0.6);
     const half = Number((bodyH / 2).toFixed(4));
     return { expr: `cyl(${r}, ${bodyH}, segs=28) | add(sphere(${r}), at=(0, 0, ${half})) | add(sphere(${r}), at=(0, 0, -${half}))` };
   }
   if (geoType === 'cylinder') {
-    const rTop = posNum(p.radiusTop ?? p.radius, sizeHint ? Math.max(sizeHint[0], sizeHint[2]) / 2 : 0.35);
-    const rBot = posNum(p.radiusBottom ?? p.radius, rTop);
-    const h = posNum(p.height ?? p.length, sizeHint ? sizeHint[1] : 1.0);
+    const rTop = posNum(p.radiusTop ?? p.rTop ?? p.r_top ?? p.radius ?? p.r, sizeHint ? Math.max(sizeHint[0], sizeHint[2]) / 2 : 0.35);
+    const rBot = posNum(p.radiusBottom ?? p.rBot ?? p.rBottom ?? p.r_bottom ?? p.radius ?? p.r, rTop);
+    const h = posNum(p.height ?? p.h ?? p.length ?? p.len, sizeHint ? sizeHint[1] : 1.0);
     return Math.abs(rTop - rBot) > 0.005 ? { expr: `cone(${rBot}, ${rTop}, ${h})` } : { expr: `cyl(${rTop}, ${h}, segs=32)` };
   }
   if (geoType === 'cone') {
-    const r = posNum(p.radius ?? p.radiusBottom, sizeHint ? Math.max(sizeHint[0], sizeHint[2]) / 2 : 0.4);
-    const h = posNum(p.height, sizeHint ? sizeHint[1] : 1.0);
+    const r = posNum(p.radius ?? p.r ?? p.radiusBottom ?? p.rBot, sizeHint ? Math.max(sizeHint[0], sizeHint[2]) / 2 : 0.4);
+    const h = posNum(p.height ?? p.h, sizeHint ? sizeHint[1] : 1.0);
     return { expr: `cone(${r}, 0.005, ${h})` };
   }
   if (geoType === 'torus' || geoType === 'torusknot') {
-    const major = posNum(p.radius, sizeHint ? Math.max(sizeHint[0], sizeHint[2]) / 2 : 0.5, 0.02);
-    const minor = posNum(p.tube, Math.min(0.15, major * 0.35), 0.008, major * 0.85);
+    const major = posNum(p.radius ?? p.r, sizeHint ? Math.max(sizeHint[0], sizeHint[2]) / 2 : 0.5, 0.02);
+    const minor = posNum(p.tube ?? p.tubeRadius, Math.min(0.15, major * 0.35), 0.008, major * 0.85);
     return { expr: `torus(${major}, ${minor})` };
   }
   if (geoType === 'plane') {
-    const w = posNum(p.width, sizeHint ? sizeHint[0] : 1.0);
-    const h = posNum(p.height ?? p.depth, sizeHint ? sizeHint[2] : 1.0);
+    const w = posNum(p.width ?? p.w, sizeHint ? sizeHint[0] : 1.0);
+    const h = posNum(p.height ?? p.h ?? p.depth ?? p.d, sizeHint ? sizeHint[2] : 1.0);
     return { expr: `box(${w}, ${h}, 0.04)` };
   }
 
-  const sx = posNum(p.width ?? p.sx, sizeHint ? sizeHint[0] : 1.0);
-  const sz = posNum(p.height ?? p.sy, sizeHint ? sizeHint[1] : 1.0);
-  const sy = posNum(p.depth ?? p.sz, sizeHint ? sizeHint[2] : 1.0);
+  const sx = posNum(p.width ?? p.w ?? p.sx, sizeHint ? sizeHint[0] : 1.0);
+  const sz = posNum(p.height ?? p.h ?? p.sy, sizeHint ? sizeHint[1] : 1.0);
+  const sy = posNum(p.depth ?? p.d ?? p.sz, sizeHint ? sizeHint[2] : 1.0);
   const minDim = Math.min(sx, sy, sz);
   const rawBevel = geoType === 'roundedbox'
     ? posNum(p.radius, Math.max(styleBevel, minDim * 0.06), 0.005)
