@@ -515,6 +515,7 @@ If Konoha saves you meaningful context or time, consider supporting development:
 - [taste-skill](https://github.com/leonxlnx/taste-skill) by Leon Lin — visual design directives for Jonin builds.
 - [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayghri — action-first output shaping.
 - [vibes-plug](https://github.com/roedyrustam/vibes-plug) by Roedy Rustam — developer, cloud, and security skill content.
+- [forma (`forma-3d`)](https://github.com/wrong-nebula/forma) by `wrong-nebula` — pure-Rust headless 3D B-rep/polyhedral modeling engine and MCP server used as Yamanaka's Stage-1 geometry and preview engine.
 - [dcc-mcp-blender](https://github.com/dcc-mcp/dcc-mcp-blender) — Blender bridge.
 
 **License**
