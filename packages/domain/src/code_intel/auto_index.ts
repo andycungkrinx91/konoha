@@ -41,6 +41,12 @@ function _clearIndexError(rootPath: string): void {
   _lastIndexErrors.delete(path.resolve(rootPath));
 }
 
+function hasCommittedSnapshot(row: Record<string, unknown> | null | undefined): boolean {
+  if (!row) return false;
+  const committedFiles = Number(row.file_count ?? row.files ?? 0);
+  return Boolean(row.indexed_at) && committedFiles > 0;
+}
+
 // `store.getRoot` returns a row whatever its status. `ensureRoot` creates one as
 // `stale` with `indexed_at NULL` before the first pass finishes, so status alone
 // cannot tell "partially indexed" from "never finished": a timed-out pass would
@@ -112,18 +118,19 @@ function ensureRootIndexed(conn: Database, rootPath: string, timeoutMs?: number)
   const activeConn = (conn && (conn as { open?: boolean }).open !== false) ? conn : store.openConnection();
   const existing = store.getRoot(activeConn, rootPath);
   if (isUsableRoot(existing)) return existing || null;
-  if (!_shouldIndex(rootPath)) return null;
+  if (!_shouldIndex(rootPath)) return hasCommittedSnapshot(existing) ? (existing || null) : null;
   const indexer = _indexer();
-  if (!indexer) return null;
+  if (!indexer) return hasCommittedSnapshot(existing) ? (existing || null) : null;
   try {
     indexer.indexRepository(_indexOptions(rootPath, activeConn, timeoutMs));
     _clearIndexError(rootPath);
   } catch (err) {
     _recordIndexError(rootPath, err);
-    return null;
+    const fallback = store.getRoot(activeConn, rootPath) || existing;
+    return hasCommittedSnapshot(fallback) ? (fallback || null) : null;
   }
   const row = store.getRoot(activeConn, rootPath);
-  return isUsableRoot(row) ? (row || null) : null;
+  return (isUsableRoot(row) || hasCommittedSnapshot(row)) ? (row || null) : null;
 }
 
 /** Async twin of `ensureRootIndexed`: yields so other tools stay responsive. */
@@ -132,37 +139,38 @@ async function ensureRootIndexedAsync(conn: Database, rootPath: string, timeoutM
   const callerConn = (conn && (conn as { open?: boolean }).open !== false) ? conn : store.openConnection();
   const existing = store.getRoot(callerConn, rootPath);
   if (isUsableRoot(existing)) return existing || null;
-  if (!_shouldIndex(rootPath)) return null;
+  if (!_shouldIndex(rootPath)) return hasCommittedSnapshot(existing) ? (existing || null) : null;
   const key = path.resolve(rootPath);
   const pending = inFlightIndexes.get(key);
   if (pending) {
     await pending;
     const targetConn = (callerConn && (callerConn as { open?: boolean }).open !== false) ? callerConn : store.openConnection();
     const row = store.getRoot(targetConn, rootPath);
-    return isUsableRoot(row) ? (row || null) : null;
+    return (isUsableRoot(row) || hasCommittedSnapshot(row)) ? (row || null) : null;
   }
   const run = (async (): Promise<Record<string, unknown> | null> => {
     const sharedConn = store.openConnection();
     try {
       const indexer = _indexer();
-      if (!indexer) return null;
+      if (!indexer) return hasCommittedSnapshot(existing) ? (existing || null) : null;
       await indexer.indexRepositoryAsync(_indexOptions(rootPath, sharedConn, timeoutMs));
       _clearIndexError(rootPath);
     } catch (err) {
       _recordIndexError(rootPath, err);
-      return null;
+      const fallback = store.getRoot(sharedConn, rootPath) || existing;
+      return hasCommittedSnapshot(fallback) ? (fallback || null) : null;
     } finally {
       inFlightIndexes.delete(key);
     }
     const row = store.getRoot(sharedConn, rootPath);
-    return isUsableRoot(row) ? (row || null) : null;
+    return (isUsableRoot(row) || hasCommittedSnapshot(row)) ? (row || null) : null;
   })();
   inFlightIndexes.set(key, run);
   const result = await run;
-  if (!result) return null;
+  if (!result) return hasCommittedSnapshot(existing) ? (existing || null) : null;
   const verifyConn = (callerConn && (callerConn as { open?: boolean }).open !== false) ? callerConn : store.openConnection();
   const row = store.getRoot(verifyConn, rootPath);
-  return isUsableRoot(row) ? (row || null) : result;
+  return (isUsableRoot(row) || hasCommittedSnapshot(row)) ? (row || null) : result;
 }
 
 /** Actionable replacement for a bare `root not indexed: <path>`. */

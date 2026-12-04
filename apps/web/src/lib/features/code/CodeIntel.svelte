@@ -176,7 +176,11 @@
     <div class="p-4 rounded-2xl border badge-status badge-status-danger text-xs font-semibold flex flex-wrap items-center justify-between gap-3">
       <div class="space-y-1">
         <div class="font-bold">
-          {failedRoots.length} indexed root(s) reported failures ({failedFilesCount} files affected)
+          {#if failedFilesCount > 0}
+            {failedRoots.length} indexed root(s) failed latest pass ({failedFilesCount} previously indexed files preserved; latest pass rolled back)
+          {:else}
+            {failedRoots.length} indexed root(s) reported failures (0 files committed)
+          {/if}
         </div>
         {#each failedRoots as fr}
           <div class="font-mono break-all">

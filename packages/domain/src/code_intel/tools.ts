@@ -154,12 +154,19 @@ function _buildIndexOptions(args: CodeIntelToolArgs = {}): {
 } {
   const rootPath = _rootPath(args);
   const verify = (args.verify === 'fast_stat' || args.fast_stat === true) ? 'fast_stat' : 'strict';
+  const timeoutMs = args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined;
+  const hasTimeoutBudget = typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) && timeoutMs > 0;
+  // Default embed to false on timeout-bounded calls (e.g. 30s read-only agents / 60s auto-index)
+  // so AST + FTS5 completes in milliseconds instead of tripping ONNX embedding timeouts.
+  const embed = args.embed !== undefined
+    ? args.embed !== false
+    : (hasTimeoutBudget ? false : loadVectorPipeline().isSemanticSearchEnabled());
   return {
     rootPath, conn: _conn(), force: args.force === true, verify, fast_stat: verify === 'fast_stat',
-    embed: args.embed !== undefined ? args.embed !== false : loadVectorPipeline().isSemanticSearchEnabled(),
+    embed,
     embeddingModel: args.embedding_model,
     maxFiles: args.max_files !== undefined ? Number(args.max_files) : undefined,
-    timeoutMs: args.timeout_ms !== undefined ? Number(args.timeout_ms) : undefined
+    timeoutMs
   };
 }
 
@@ -186,7 +193,7 @@ async function _withTimeoutAbort<T>(timeoutMs: number | undefined, fn: (signal: 
   const controller = new AbortController();
   let timer: NodeJS.Timeout | null = null;
   if (timeoutMs !== undefined && Number.isFinite(timeoutMs) && timeoutMs > 0) {
-    timer = setTimeout(() => controller.abort(), timeoutMs);
+    timer = setTimeout(() => controller.abort(new Error('INDEX_TIMEOUT: elapsed deadline reached during code indexing')), timeoutMs);
     if (typeof timer.unref === 'function') timer.unref();
   }
   try { return await fn(controller.signal); } finally { if (timer) clearTimeout(timer); }

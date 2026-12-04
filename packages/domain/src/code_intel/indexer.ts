@@ -78,8 +78,20 @@ function _formatChunkForEmbed(chunk: { rel_path?: unknown; symbol_name?: unknown
   return header ? `[${String(header)}]\n${String(chunk.body || '')}` : String(chunk.body || '');
 }
 
+function _isTimeoutAbort(signal: AbortSignal | undefined): boolean {
+  if (!signal || !signal.aborted) return false;
+  const reason = (signal as AbortSignal & { reason?: unknown }).reason;
+  if (reason instanceof Error) return reason.message.includes('INDEX_TIMEOUT');
+  return typeof reason === 'string' && reason.includes('INDEX_TIMEOUT');
+}
+
 function _checkAbort(signal: AbortSignal | undefined, deadlineMs: number): void {
   if (signal && signal.aborted) {
+    if (_isTimeoutAbort(signal)) {
+      const err = new Error('INDEX_TIMEOUT: elapsed deadline reached during code indexing') as Error & { code?: string };
+      err.code = 'ETIMEDOUT';
+      throw err;
+    }
     const err = new Error('INDEX_ABORTED: cancelled via AbortSignal') as Error & { code?: string };
     err.code = 'ABORT_ERR';
     throw err;
@@ -89,6 +101,24 @@ function _checkAbort(signal: AbortSignal | undefined, deadlineMs: number): void 
     err.code = 'ETIMEDOUT';
     throw err;
   }
+}
+
+function _checkExplicitCancelOnly(signal: AbortSignal | undefined): void {
+  if (signal && signal.aborted && !_isTimeoutAbort(signal)) {
+    const err = new Error('INDEX_ABORTED: cancelled via AbortSignal') as Error & { code?: string };
+    err.code = 'ABORT_ERR';
+    throw err;
+  }
+}
+
+function _formatRollbackError(conn: Database, absRoot: string, err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err);
+  const prev = store.getRoot(conn, absRoot);
+  const prevFiles = Number(prev?.file_count || 0);
+  if (prev?.indexed_at && prevFiles > 0) {
+    return `0 files committed in latest pass (rolled back; ${prevFiles} previously indexed files preserved): ${raw}`;
+  }
+  return `0 files committed (rolled back): ${raw}`;
 }
 
 function _expectedParserVersion(language: string, relPath: string, useWasm: boolean): string {
@@ -383,7 +413,9 @@ function _commitIndexTransaction(
   ctx.scanInfo = scanInfo;
   const tx = ctx.conn.transaction(() => {
     for (const op of ops) {
-      _checkAbort(options.signal, ctx.deadlineMs);
+      // Never abort an already-prepared commit transaction on INDEX_TIMEOUT:
+      // committing parsed AST/FTS5 ops preserves progress and avoids fail loops.
+      _checkExplicitCancelOnly(options.signal);
       if (typeof options.beforeCommitFile === 'function') options.beforeCommitFile(op);
       if (op.kind === 'touch') { store.touchFileStats(ctx.conn, op.existingId, op.file); ctx.stats.skippedUnchanged += 1; continue; }
       const fileId = store.writeFile(ctx.conn, ctx.rootHash, op.meta, op.parsed, op.chunks);
@@ -393,7 +425,7 @@ function _commitIndexTransaction(
       ctx.stats.updatedFileIds.push(fileId);
       if (typeof options.onProgress === 'function') options.onProgress(`indexed ${op.file.relPath}`);
     }
-    _checkAbort(options.signal, ctx.deadlineMs);
+    _checkExplicitCancelOnly(options.signal);
     const removed = _pruneVanished(ctx.conn, ctx.rootHash, ctx.files, scanInfo);
     const hasGraphDelta = ctx.stats.updatedFileIds.length > 0 || removed > 0;
     const edgesResolved = hasGraphDelta ? graphResolver.resolveEdgesForRoot(ctx.conn, ctx.rootHash, ctx.absRoot, ctx.stats.updatedFileIds) : 0;
@@ -464,8 +496,8 @@ async function _preparePendingEmbeddings(
   const COMMIT_HEADROOM_MS = 2500;
   for (let start = 0; start < workItems.length; start += EMBED_SLAB_SIZE) {
     if (start > 0) await _yieldEventLoop();
-    if (options.signal && options.signal.aborted) _checkAbort(options.signal, 0);
-    if (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs) {
+    _checkExplicitCancelOnly(options.signal);
+    if (_isTimeoutAbort(options.signal) || (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs)) {
       const reason = 'embedding time budget reached; AST and FTS5 index committed';
       return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
     }
@@ -478,7 +510,7 @@ async function _preparePendingEmbeddings(
       const reason = (e && e.message) || 'embedding runtime unavailable';
       return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
     }
-    if (options.signal && options.signal.aborted) _checkAbort(options.signal, 0);
+    _checkExplicitCancelOnly(options.signal);
     for (let idx = 0; idx < slice.length; idx++) {
       const item = slice[idx];
       if (item.type === 'new') { item.chunk.embedding = vectors[idx]; item.chunk.embeddingModel = modelRepo; }
@@ -486,7 +518,7 @@ async function _preparePendingEmbeddings(
       embeddedChunks += 1;
     }
     if (typeof options.onProgress === 'function') options.onProgress(`embedded ${embeddedChunks}/${workItems.length} chunks`);
-    if (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs) {
+    if (_isTimeoutAbort(options.signal) || (ctx.deadlineMs > 0 && Date.now() + COMMIT_HEADROOM_MS >= ctx.deadlineMs)) {
       const reason = 'embedding time budget reached; AST and FTS5 index committed';
       return { embedStats: { embeddedChunks, embeddingModel: modelRepo, semanticSkipped: reason, semantic_skipped: reason }, existingChunkEmbeddings };
     }
@@ -508,7 +540,7 @@ function indexRepository(options: IndexOptions = {}): Record<string, unknown> {
     return _buildIndexResult(ctx, counts, removed, { edgesResolved });
   } catch (err) {
     store.invalidateVectorSlab(ctx.rootHash);
-    store.markRootStatus(ctx.conn, ctx.rootHash, 'failed', (err as Error).message);
+    store.markRootStatus(ctx.conn, ctx.rootHash, 'failed', _formatRollbackError(ctx.conn, ctx.absRoot, err));
     throw err;
   }
 }
@@ -552,7 +584,7 @@ async function indexRepositoryAsync(options: IndexOptions = {}): Promise<Record<
     return _buildIndexResult(ctx, counts, removed, { edgesResolved, ...embedStats });
   } catch (err) {
     store.invalidateVectorSlab(ctx.rootHash);
-    store.markRootStatus(ctx.conn, ctx.rootHash, 'failed', (err as Error).message);
+    store.markRootStatus(ctx.conn, ctx.rootHash, 'failed', _formatRollbackError(ctx.conn, ctx.absRoot, err));
     throw err;
   }
 }
