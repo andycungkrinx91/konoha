@@ -212,6 +212,13 @@ function parseOptionalBoundedInt(
   return { ok: true, value: n };
 }
 
+function normalizeAutoOverride(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed || /^(?:auto|prompt|prompt[-_\s]*driven|default)$/i.test(trimmed)) return undefined;
+  return trimmed;
+}
+
 export function validateSpecCompileOptions(
   body: AnyRec
 ): { ok: true; options: PromptToSpecOptions } | { ok: false; error: string } {
@@ -222,11 +229,11 @@ export function validateSpecCompileOptions(
   const shotCheck = parseOptionalBoundedInt(body.shotCount, 1, 60, 'shotCount');
   if (!shotCheck.ok) return shotCheck;
 
-  const lightingPreset = body.lightingPreset ? String(body.lightingPreset).trim() : undefined;
+  const lightingPreset = normalizeAutoOverride(body.lightingPreset);
   if (lightingPreset && !LIGHTING_PRESETS.includes(lightingPreset as ThrelteLightingPreset)) {
     return { ok: false, error: `Invalid lightingPreset '${lightingPreset}'` };
   }
-  const vfxTheme = body.vfxTheme ? String(body.vfxTheme).trim() : undefined;
+  const vfxTheme = normalizeAutoOverride(body.vfxTheme);
   if (vfxTheme && !VFX_THEMES.includes(vfxTheme as VfxThemeKind)) {
     return { ok: false, error: `Invalid vfxTheme '${vfxTheme}'` };
   }
@@ -283,8 +290,8 @@ export function validateSpecCompileOptions(
       fps: fpsCheck.value,
       shotCount: shotCheck.value,
       stage: stage as StoryStageKind | undefined,
-      biome: typeof body.biome === 'string' && body.biome.trim() ? body.biome.trim() : undefined,
-      sceneType: typeof body.sceneType === 'string' && body.sceneType.trim() ? body.sceneType.trim() : undefined,
+      biome: normalizeAutoOverride(body.biome),
+      sceneType: normalizeAutoOverride(body.sceneType),
       lightingPreset: lightingPreset as ThrelteLightingPreset | undefined,
       vfxTheme: vfxTheme as VfxThemeKind | undefined,
       soundLanguage: audioLanguage,

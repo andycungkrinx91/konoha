@@ -448,7 +448,7 @@
           What 2D art or product showcase should we create?
         </h2>
         <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--am-ink-2);">
-          Describe your idea below, pick a 2D model, or upload up to 20 product photos. Follow up in chat to refine scenes or export an MP4 clip.
+          Describe your idea below, pick a 2D model, or upload up to 40 photos. Follow up in chat to refine scenes or export an MP4 clip.
         </p>
         <div class="flex flex-wrap justify-center gap-2 pt-1">
           {#each ['Red pen with drawing book in bright studio light', 'Minimalist matte ceramic mug on a warm wooden desk', 'Cozy sunlit reading room with bookshelves and plants'] as idea}

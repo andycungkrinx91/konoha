@@ -25,6 +25,7 @@ import type {
 } from './story_schema';
 import {
   SPRITE_EXPLICIT_RE,
+  detectPromptAnimalSubject,
   isCharacterSubjectPrompt,
   resolveEffectivePreset,
   resolveArtStyle,
@@ -35,12 +36,23 @@ import {
   applyLlmStoryboardToSpec,
 } from './prompt_characters';
 import {
+  type BiomeProfile,
+  normalizeAutoOption,
+  sanitizeEnvironmentQuery,
+  resolveBiomeProfile,
+  resolveSceneType,
+  resolveLighting,
+  resolveVfxTheme,
+  resolveDynamicShotVisuals,
+} from './prompt_environment';
+import {
   parseStructuredStoryboard,
   hasStructuredStoryboard,
   type ParsedStoryboardScene,
 } from './storyboard_parser';
 
 export {
+  detectPromptAnimalSubject,
   isCharacterSubjectPrompt,
   resolveEffectivePreset,
   resolveArtStyle,
@@ -84,110 +96,6 @@ export function resolveStageKind(
   return SPRITE_EXPLICIT_RE.test(String(prompt || '')) ? 'sprite' : 'art';
 }
 
-interface BiomeProfile {
-  readonly biome: BiomeKind;
-  readonly envQuery: string;
-  readonly skyboxQuery: string;
-  readonly ambienceQuery: string;
-  readonly waterWakePhysics: boolean;
-  readonly defaultVfx: VfxThemeKind;
-  readonly defaultLight: ThrelteLightingPreset;
-}
-
-const BIOME_RULES: readonly { readonly re: RegExp; readonly profile: BiomeProfile }[] = [
-  {
-    re: /\b(desert|dune|sand|oasis|canyon|mesa|arid)\b/i,
-    profile: {
-      biome: 'desert_dunes',
-      envQuery: 'desert sand dunes sandstone canyon horizon',
-      skyboxQuery: 'golden desert sunset sky atmosphere panorama',
-      ambienceQuery: 'desert wind sandstorm ambient sound',
-      waterWakePhysics: false,
-      defaultVfx: 'dust_motes',
-      defaultLight: 'sunset',
-    },
-  },
-  {
-    re: /\b(river|stream|brook|pond|lake|waterfall|meadow|duck|duckling)\b/i,
-    profile: {
-      biome: 'river_meadow',
-      envQuery: 'sunlit forest river bank meadow foliage',
-      skyboxQuery: 'bright morning meadow sky clouds panorama',
-      ambienceQuery: 'flowing river stream birds ambient sound',
-      waterWakePhysics: true,
-      defaultVfx: 'petals',
-      defaultLight: 'anime-cel',
-    },
-  },
-  {
-    re: /\b(forest|woods|jungle|cedar|bamboo|canopy|glade|tree)\b/i,
-    profile: {
-      biome: 'forest_glade',
-      envQuery: 'ancient cedar forest glade dappled sunlight trees',
-      skyboxQuery: 'sunlit forest canopy sky rays panorama',
-      ambienceQuery: 'forest wind rustling leaves ambient sound',
-      waterWakePhysics: false,
-      defaultVfx: 'petals',
-      defaultLight: 'anime-cel',
-    },
-  },
-  {
-    re: /\b(rain|neon|alley|cyber|city|rooftop|skyscraper|midnight|storm)\b/i,
-    profile: {
-      biome: 'sky_tower',
-      envQuery: 'rainy city rooftop skyline night lanterns',
-      skyboxQuery: 'stormy midnight clouds neon sky panorama',
-      ambienceQuery: 'heavy rain distant thunder ambient sound',
-      waterWakePhysics: false,
-      defaultVfx: 'rain',
-      defaultLight: 'cyberpunk',
-    },
-  },
-  {
-    re: /\b(study|library|classroom|tea|desk|cafe|room|indoor|dojo|hall|office)\b/i,
-    profile: {
-      biome: 'study_room',
-      envQuery: 'warm wooden study room window light bookshelves',
-      skyboxQuery: 'soft afternoon window sunlight interior atmosphere',
-      ambienceQuery: 'quiet room clock warm indoor ambience',
-      waterWakePhysics: false,
-      defaultVfx: 'dust_motes',
-      defaultLight: 'studio',
-    },
-  },
-  {
-    re: /\b(village|bridge|shrine|courtyard|sakura|cherry|garden|town)\b/i,
-    profile: {
-      biome: 'village_bridge',
-      envQuery: 'traditional wooden bridge courtyard cherry trees',
-      skyboxQuery: 'clear spring sunset clouds sky panorama',
-      ambienceQuery: 'gentle courtyard breeze wind chimes ambience',
-      waterWakePhysics: false,
-      defaultVfx: 'petals',
-      defaultLight: 'sunset',
-    },
-  },
-];
-
-const DEFAULT_BIOME_PROFILE: BiomeProfile = {
-  biome: 'ambient_garden',
-  envQuery: 'scenic hillside horizon trees open sky',
-  skyboxQuery: 'golden hour clouds sky panorama',
-  ambienceQuery: 'open air wind nature ambient sound',
-  waterWakePhysics: false,
-  defaultVfx: 'ambient',
-  defaultLight: 'anime-cel',
-};
-
-function sanitizeQueryText(raw: string): string {
-  // Strip explicit dimension-lock words so asset queries stay free-form across media types.
-  return raw
-    .replace(/\b2d\b/gi, '')
-    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function slugifyRole(raw: string, defaultLabel: string): string {
   const slug = raw
     .toLowerCase()
@@ -196,61 +104,6 @@ function slugifyRole(raw: string, defaultLabel: string): string {
     .slice(0, 32);
   if (slug.length > 0) return slug;
   return defaultLabel;
-}
-
-function resolveBiomeProfile(prompt: string, override?: BiomeKind): BiomeProfile {
-  if (override) {
-    const matched = BIOME_RULES.find((r) => r.profile.biome === override);
-    if (matched) return matched.profile;
-    const clean = sanitizeQueryText(String(override).replace(/_/g, ' '));
-    return {
-      biome: override,
-      envQuery: `${clean} landscape environment`,
-      skyboxQuery: `${clean} sky atmosphere panorama`,
-      ambienceQuery: `${clean} ambient soundscape`,
-      waterWakePhysics: /(river|water|ocean|lake|pond|sea)/i.test(clean),
-      defaultVfx: 'ambient',
-      defaultLight: 'anime-cel',
-    };
-  }
-  for (const rule of BIOME_RULES) {
-    if (rule.re.test(prompt)) return rule.profile;
-  }
-  return DEFAULT_BIOME_PROFILE;
-}
-
-function resolveSceneType(prompt: string, override?: AnimeSceneType): AnimeSceneType {
-  if (override) return override;
-  if (/\b(fight|battle|duel|clash|vs\.?|versus|ambush|strike|combat|sword|scythe|kunai)\b/i.test(prompt)) {
-    return 'combat';
-  }
-  if (/\b(chase|dash|sprint|race|escape|leap|action|run|warrior|knight|fighter)\b/i.test(prompt)) return 'action';
-  if (/\b(study|tea|classroom|library|reading|coffee|quiet)\b/i.test(prompt)) return 'study';
-  if (/\b(drama|farewell|memory|storm|shadow|grief)\b/i.test(prompt)) return 'drama';
-  if (/\b(talk|conversation|dialogue|meeting|chat)\b/i.test(prompt)) return 'dialogue';
-  if (/\b(kakak|adik|beradik|siblings?|brother|sister|sahabat|keluarga|friends?|boy\s+and\s+girl|girl\s+and\s+boy|daily|afternoon|morning|walk|journey|meadow)\b/i.test(prompt)) {
-    return 'slice_of_life';
-  }
-  return 'ambient';
-}
-
-function resolveLighting(prompt: string, profile: BiomeProfile, override?: ThrelteLightingPreset): ThrelteLightingPreset {
-  if (override) return override;
-  if (/\b(cyber|neon|midnight|night|moon|noir)\b/i.test(prompt)) return 'cyberpunk';
-  if (/\b(sunset|dusk|golden|amber|crimson|dawn|warm)\b/i.test(prompt)) return 'sunset';
-  if (/\b(study|indoor|studio|hall|office)\b/i.test(prompt)) return 'studio';
-  return profile.defaultLight;
-}
-
-function resolveVfxTheme(prompt: string, profile: BiomeProfile, sceneType: AnimeSceneType, override?: VfxThemeKind): VfxThemeKind {
-  if (override) return override;
-  if (/\b(rain|storm|monsoon|drizzle)\b/i.test(prompt)) return 'rain';
-  if (/\b(fire|flame|ember|volcano|spark|explosion)\b/i.test(prompt)) return 'embers';
-  if (/\b(chakra|jutsu|magic|spell|rune|seal|vortex|aura)\b/i.test(prompt)) return 'runic';
-  if (/\b(sakura|petal|blossom|flower)\b/i.test(prompt)) return 'petals';
-  if (/\b(dust|sand|desert|sunbeam|study)\b/i.test(prompt)) return 'dust_motes';
-  if (sceneType === 'combat') return 'embers';
-  return profile.defaultVfx;
 }
 
 function resolveDurationSeconds(prompt: string, override?: number, metadataDuration?: number): number {
@@ -273,79 +126,6 @@ function resolveDurationSeconds(prompt: string, override?: number, metadataDurat
   return 24;
 }
 
-interface DynamicShotVisuals {
-  readonly sceneType: AnimeSceneType;
-  readonly light: 'day' | 'golden' | 'night';
-  readonly lightingPreset: ThrelteLightingPreset;
-  readonly vfxTheme: VfxThemeKind;
-}
-
-function resolveDynamicShotVisuals(
-  shotText: string,
-  baseSceneType: AnimeSceneType,
-  baseLight: ThrelteLightingPreset,
-  baseVfx: VfxThemeKind,
-  shotIndex: number,
-  shotCount: number
-): DynamicShotVisuals {
-  const text = String(shotText || '').toLowerCase();
-  if (!text.trim()) {
-    const cycleLight: Array<'day' | 'golden' | 'night'> = baseSceneType === 'drama'
-      ? ['day', 'night', 'golden', 'golden']
-      : ['day', 'day', 'golden', 'golden'];
-    const light = cycleLight[shotIndex % cycleLight.length];
-    return {
-      sceneType: shotIndex === shotCount - 1 && baseSceneType !== 'combat' ? 'ambient' : baseSceneType,
-      light,
-      lightingPreset: light === 'golden' ? 'sunset' : baseLight,
-      vfxTheme: baseVfx,
-    };
-  }
-
-  let sceneType: AnimeSceneType = baseSceneType;
-  if (/\b(fight|battle|duel|clash|vs\.?|versus|ambush|sword|scythe|kunai)\b/.test(text)) {
-    sceneType = 'combat';
-  } else if (/\b(kamar|room|indoor|ponsel|phone|desk|office|modern)\b/.test(text)) {
-    sceneType = 'indoor';
-  } else if (/\b(sedih|kesepian|durhaka|melukai|penyesalan|hening|redup|merenung|tekad|sad|lonely|grief|farewell)\b/.test(text)) {
-    sceneType = 'drama';
-  } else if (/\b(kuliah|kampus|belajar|study|reading|library|adab|islam|hormat|student)\b/.test(text)) {
-    sceneType = 'study';
-  } else if (/\b(title\s*card|closing|epilogue|masjid|mosque|fade\s*out)\b/.test(text)) {
-    sceneType = 'ambient';
-  } else if (/\b(rumah|tersenyum|kasih|sayang|membantu|menemani|berdampingan|keluarga|family|home|walk)\b/.test(text)) {
-    sceneType = 'slice_of_life';
-  }
-
-  let light: 'day' | 'golden' | 'night' = 'day';
-  let lightingPreset: ThrelteLightingPreset = baseLight;
-  if (/\b(senja|matahari\s+terbenam|sunset|hangat|warm|golden|siluet|masjid)\b/.test(text)) {
-    light = 'golden';
-    lightingPreset = 'sunset';
-  } else if (/\b(redup|hening|malam|night|midnight|neon|cyber|dim|dingin)\b/.test(text)) {
-    light = 'night';
-    lightingPreset = /\b(neon|cyber|midnight)\b/.test(text) ? 'cyberpunk' : 'studio';
-  } else if (sceneType === 'indoor' || sceneType === 'study') {
-    lightingPreset = /\bkamar|indoor|studio\b/.test(text) ? 'studio' : 'anime-cel';
-  } else if (shotIndex === shotCount - 1 && baseSceneType !== 'combat') {
-    light = 'golden';
-    lightingPreset = 'sunset';
-  }
-
-  let vfxTheme: VfxThemeKind = baseVfx;
-  if (/\b(rain|hujan|storm|sedih|kesepian|redup)\b/.test(text)) {
-    vfxTheme = 'rain';
-  } else if (/\b(senja|tekad|determination|ember|sparks)\b/.test(text)) {
-    vfxTheme = sceneType === 'combat' ? 'embers' : 'petals';
-  } else if (/\b(hangat|kasih|masjid|keluarga|hormat|petals|blossom)\b/.test(text)) {
-    vfxTheme = 'petals';
-  } else if (/\b(kamar|ponsel|study|montage|montase|indoor)\b/.test(text)) {
-    vfxTheme = 'dust_motes';
-  }
-
-  return { sceneType, light, lightingPreset, vfxTheme };
-}
-
 function slugifyShotTitle(raw: string, idx: number): string {
   const cleaned = raw
     .toLowerCase()
@@ -361,7 +141,6 @@ function resolveDefaultShotCount(totalFrames: number, durationSeconds: number, s
   }
   if (durationSeconds < 24) return Math.min(totalFrames, 4);
   if (durationSeconds <= 36) return Math.min(totalFrames, Math.max(4, Math.floor(durationSeconds / 6)));
-  // Smoothly scale from 6 scenes at 36s up to 40 scenes at 90s+.
   const scaled = Math.min(40, Math.round(6 + ((durationSeconds - 36) * 34) / 54));
   return Math.min(totalFrames, scaled);
 }
@@ -386,11 +165,11 @@ function buildShots(
   parsedScenes?: readonly ParsedStoryboardScene[],
 ): StoryShotSpec[] {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
-  const presetLabels = preset ? PRESET_SHOT_LABELS[preset] : undefined;
+  const presetLabels = preset && (preset !== 'character' || highEnergy) ? PRESET_SHOT_LABELS[preset] : undefined;
   const labels = presetLabels
     || (highEnergy
-      ? ['establishing_approach', 'ambush_confrontation', 'clash_exchange', 'climax_finisher', 'aftermath_resolve', 'epilogue_horizon']
-      : ['establishing_space', 'character_focus', 'shared_exchange', 'closing_beat', 'gentle_outro', 'final_stillness']);
+      ? ['establishing_approach', 'dynamic_confrontation', 'kinetic_exchange', 'climax_finisher', 'aftermath_resolve', 'epilogue_horizon']
+      : ['establishing_space', 'character_focus', 'shared_journey', 'closing_beat', 'gentle_outro', 'final_stillness']);
   const shots: StoryShotSpec[] = [];
   let cursor = 0;
 
@@ -439,6 +218,7 @@ function buildCameraRail(
   shotCount: number,
 ): CameraRailSpec {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
+  const gentleArc = !highEnergy && sceneType !== 'study' && sceneType !== 'dialogue';
   const keyframes: CameraRailKeyframe[] = [];
   const points = Math.max(2, Math.min(24, shotCount + 1));
 
@@ -446,10 +226,10 @@ function buildCameraRail(
     const frame = i === points - 1 ? totalFrames : Math.round((i / (points - 1)) * totalFrames);
     const ratio = i / (points - 1);
     const x = Number((-2.2 + ratio * 4.4).toFixed(2));
-    const y = Number((1.3 + Math.sin(ratio * Math.PI) * (highEnergy ? 0.65 : 0.2)).toFixed(2));
-    const z = Number((highEnergy ? 6.2 - Math.sin(ratio * Math.PI) * 1.4 : 5.6 - ratio * 0.7).toFixed(2));
+    const y = Number((1.3 + Math.sin(ratio * Math.PI) * (highEnergy ? 0.65 : gentleArc ? 0.28 : 0.14)).toFixed(2));
+    const z = Number((highEnergy ? 6.2 - Math.sin(ratio * Math.PI) * 1.4 : 5.6 - ratio * 0.7 - (gentleArc ? Math.sin(ratio * Math.PI) * 0.35 : 0)).toFixed(2));
     const dutchDeg = highEnergy ? Number((((i % 2 === 0 ? -1 : 1) * (3 + (i % 5)))).toFixed(1)) : 0;
-    const fov = highEnergy ? Math.round(44 - Math.sin(ratio * Math.PI) * 6) : 40;
+    const fov = highEnergy ? Math.round(44 - Math.sin(ratio * Math.PI) * 6) : gentleArc ? Math.round(42 - Math.sin(ratio * Math.PI) * 3) : 40;
     keyframes.push({
       frame,
       position: [x, y, z],
@@ -461,7 +241,7 @@ function buildCameraRail(
 
   return {
     keyframes,
-    easing: highEnergy || sceneType === 'drama' ? 'quintic' : 'linear',
+    easing: highEnergy || sceneType === 'drama' || gentleArc ? 'quintic' : 'linear',
     trauma: highEnergy ? 0.45 : sceneType === 'drama' ? 0.12 : 0,
   };
 }
@@ -526,24 +306,24 @@ function buildAssetQueries(
   characters: readonly StoryCharacterSpec[],
   sceneType: AnimeSceneType,
 ): StoryAssetQuerySpec[] {
-  const cleanPrompt = sanitizeQueryText(prompt);
+  const cleanPrompt = sanitizeEnvironmentQuery(prompt);
   const queries: StoryAssetQuerySpec[] = [
     {
       role: 'skybox_horizon',
       kind: 'skybox',
-      query: sanitizeQueryText(profile.skyboxQuery),
+      query: sanitizeEnvironmentQuery(profile.skyboxQuery),
       tags: ['skybox', String(profile.biome)],
     },
     {
       role: 'environment_backdrop',
       kind: 'backdrop',
-      query: sanitizeQueryText(`${profile.envQuery} ${cleanPrompt.split(' ').slice(0, 5).join(' ')}`),
+      query: sanitizeEnvironmentQuery(`${profile.envQuery} ${cleanPrompt.split(' ').slice(0, 5).join(' ')}`),
       tags: ['backdrop', String(profile.biome)],
     },
     {
       role: 'scene_bgm',
       kind: 'audio',
-      query: sanitizeQueryText(sceneType === 'combat' || sceneType === 'action'
+      query: sanitizeEnvironmentQuery(sceneType === 'combat' || sceneType === 'action'
         ? `${profile.biome.replace(/_/g, ' ')} orchestral percussion action score`
         : `${profile.biome.replace(/_/g, ' ')} calm acoustic background music`),
       tags: ['bgm', String(sceneType)],
@@ -551,23 +331,23 @@ function buildAssetQueries(
     {
       role: 'scene_ambience',
       kind: 'audio',
-      query: sanitizeQueryText(profile.ambienceQuery),
+      query: sanitizeEnvironmentQuery(profile.ambienceQuery),
       tags: ['ambience', 'sfx'],
     },
   ];
 
   for (const ch of characters) {
-    const cleanName = sanitizeQueryText(ch.name);
+    const cleanName = sanitizeEnvironmentQuery(ch.name);
     queries.push({
       role: `character_${slugifyRole(ch.id, 'actor')}`,
       kind: 'character',
-      query: sanitizeQueryText(`${cleanName} ${ch.species.replace(/_/g, ' ')} full body reference`),
+      query: sanitizeEnvironmentQuery(`${cleanName} ${ch.species.replace(/_/g, ' ')} full body reference`),
       tags: ['character', String(ch.species)],
     });
     queries.push({
       role: `voice_${slugifyRole(ch.id, 'actor')}`,
       kind: 'voice',
-      query: sanitizeQueryText(`${cleanName} voice dialogue cue`),
+      query: sanitizeEnvironmentQuery(`${cleanName} voice dialogue cue`),
       tags: ['voice', ch.id],
     });
   }
@@ -588,17 +368,21 @@ export function compilePromptToStorySpec(
   const fps = Number.isInteger(options.fps) && (options.fps || 0) > 0 ? Number(options.fps) : 24;
   const durationSeconds = resolveDurationSeconds(cleanPrompt, options.durationSeconds, parsedStoryboard?.metadata.durationSeconds);
   const totalFrames = durationSeconds * fps;
-  const explicitPreset = typeof options.preset === 'string' ? options.preset.trim().toLowerCase() : '';
+  const explicitPreset = normalizeAutoOption(options.preset)?.toLowerCase() || '';
   const presetId = resolveEffectivePreset(cleanPrompt, explicitPreset || undefined);
-  const effectiveBiome = options.biome || (presetId === 'room' ? 'study_room' : undefined);
+  const normalizedBiome = normalizeAutoOption(options.biome) as BiomeKind | undefined;
+  const effectiveBiome = normalizedBiome || (presetId === 'room' ? 'study_room' : undefined);
   const profile = resolveBiomeProfile(cleanPrompt, effectiveBiome);
-  const sceneType = resolveSceneType(cleanPrompt, options.sceneType);
-  const effectiveLightOverride = options.lightingPreset
-    || ((presetId === 'product_shot' || presetId === 'logo_3d' || presetId === 'room') && !/\b(cyber|neon|midnight|night|sunset|dusk)\b/i.test(cleanPrompt)
+  const sceneType = resolveSceneType(cleanPrompt, normalizeAutoOption(options.sceneType) as AnimeSceneType | undefined);
+  const explicitLight = normalizeAutoOption(options.lightingPreset) as ThrelteLightingPreset | undefined;
+  const hasOutdoorWords = /\b(cyber|neon|midnight|night|sunset|dusk|afternoon|river|ocean|forest|outdoor)\b/i.test(cleanPrompt);
+  const effectiveLightOverride = explicitLight
+    || ((presetId === 'product_shot' || presetId === 'logo_3d' || presetId === 'room') && !hasOutdoorWords
       ? 'studio'
       : undefined);
   const lightingPreset = resolveLighting(cleanPrompt, profile, effectiveLightOverride);
-  const effectiveVfxOverride = options.vfxTheme
+  const explicitVfx = normalizeAutoOption(options.vfxTheme) as VfxThemeKind | undefined;
+  const effectiveVfxOverride = explicitVfx
     || ((presetId === 'product_shot' || presetId === 'logo_3d') ? 'none' : undefined);
   const vfxTheme = resolveVfxTheme(cleanPrompt, profile, sceneType, effectiveVfxOverride);
   const characters = extractCharacters(cleanPrompt, sceneType);

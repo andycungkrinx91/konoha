@@ -100,7 +100,23 @@ export function isLowDetailPrimitiveSvg(
   }
   if (parts.length === 0) return false;
   const combined = parts.join('\n');
-  if (!/(?:character|anime|human|duel|dialogue|ninja)/i.test(category || '')) {
+
+  for (const tag of combined.match(/<rect\b[^>]*>/gi) || []) {
+    const w = Number(tag.match(/\bwidth\s*=\s*["']?([\d.]+)/i)?.[1] || 0);
+    const h = Number(tag.match(/\bheight\s*=\s*["']?([\d.]+)/i)?.[1] || 0);
+    if (w >= 45 && h >= 70 && !(w >= 560 && h >= 280) && /\bfill\s*=\s*["']none["']/i.test(tag) && /\bstroke\s*=/i.test(tag)) {
+      return true;
+    }
+  }
+  for (const tag of combined.match(/<path\b[^>]*>/gi) || []) {
+    if (!/\bfill\s*=\s*["']none["']/i.test(tag)) continue;
+    const d = (tag.match(/\bd\s*=\s*(?:"([^"]*)"|'([^']*)')/i)?.[1] || '');
+    if (!/[CcQqSsTtAa]/.test(d) && (d.match(/[LlHhVv]/g) || []).length >= 3) {
+      return true;
+    }
+  }
+
+  if (!/(?:character|anime|human|duel|dialogue|ninja|duck|animal|storybook|slice_of_life)/i.test(category || '')) {
     return false;
   }
   const dMatches = Array.from(combined.matchAll(/\bd\s*=\s*["']([^"']+)["']/gi));
@@ -109,9 +125,17 @@ export function isLowDetailPrimitiveSvg(
     const curves = m[1].match(/[CcQqSsTt]/g);
     if (curves) curveCount += curves.length;
   }
+  const lineCount = (combined.match(/<line\b/gi) || []).length;
   const primitiveCount = (combined.match(/<(?:circle|ellipse|rect|polygon|line)\b/gi) || []).length;
+  const heroOnly = combined.replace(/<g\b[^>]*id\s*=\s*["']layer-bg["'][^>]*>[\s\S]*?<\/g>/gi, '');
+  let heroCurves = 0;
+  for (const m of heroOnly.matchAll(/\bd\s*=\s*["']([^"']+)["']/gi)) {
+    const curves = m[1].match(/[CcQqSsTt]/g);
+    if (curves) heroCurves += curves.length;
+  }
   if (curveCount < 4 && primitiveCount >= 4) return true;
   if (curveCount < 2 && dMatches.length <= 2) return true;
+  if (lineCount >= 3 && heroCurves < 4) return true;
   return false;
 }
 

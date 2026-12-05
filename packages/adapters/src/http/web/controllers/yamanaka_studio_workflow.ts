@@ -386,16 +386,24 @@ export function resolvePresetRequestBody(body: AnyRec): {
   ok: false;
   error: string;
 } {
-  if (body.preset === undefined && body.mode === undefined) {
-    return { ok: true, presetResolved: null, enrichedBody: body };
+  const rawPresetStr = typeof body.preset === 'string' ? body.preset.trim().toLowerCase() : '';
+  const isAutoPreset = /^(?:auto|prompt|prompt[-_\s]*driven|default)$/i.test(rawPresetStr);
+  const effectivePresetArg = isAutoPreset ? undefined : body.preset;
+  if (effectivePresetArg === undefined && body.mode === undefined) {
+    return {
+      ok: true,
+      presetResolved: null,
+      enrichedBody: isAutoPreset ? { ...body, preset: undefined } : body
+    };
   }
   try {
-    const presetResolved = loadYamanakaPresetsModule().resolveYamanakaPreset(body.preset, {
+    const presetResolved = loadYamanakaPresetsModule().resolveYamanakaPreset(effectivePresetArg, {
       mode: body.mode,
       compute: body.computeMode ?? body.compute_mode
     });
     const enrichedBody: AnyRec = {
       ...body,
+      preset: effectivePresetArg,
       fps: body.fps ?? presetResolved.fps,
       durationSeconds: body.durationSeconds ?? presetResolved.duration_sec
     };

@@ -9,7 +9,13 @@
  */
 
 import * as modelRouter from '../../../mcp/three_asset/model_router';
-import { isCharacterSubjectPrompt, resolveEffectivePreset } from './prompt_characters';
+import { detectPromptAnimalSubject, isCharacterSubjectPrompt, resolveEffectivePreset } from './prompt_characters';
+import {
+  assessScenePromptAlignment,
+  assessSvgArtQuality,
+  type SvgArtQualityReport,
+  type SvgQualityContext
+} from './svg_quality_guard';
 
 const {
   resolveChatTargets,
@@ -66,20 +72,7 @@ export interface Llm2DSceneArtwork {
   layers?: Llm2DSceneLayers;
 }
 
-export interface SvgQualityContext {
-  prompt?: string;
-  preset?: string | null;
-  strictArtQuality?: boolean;
-}
-
-export interface SvgArtQualityReport {
-  ok: boolean;
-  reasons: string[];
-  pathCount: number;
-  curvedPathCount: number;
-  shapeCount: number;
-  hasWrapperBox: boolean;
-}
+export { assessSvgArtQuality, type SvgArtQualityReport, type SvgQualityContext };
 
 export type Llm2DProgressHandler = NonNullable<Parameters<typeof sendChatMessage>[1]>['onProgress'];
 
@@ -133,82 +126,7 @@ function sanitizeErrorMessage(msg: unknown): string {
     .slice(0, 260);
 }
 
-const CURVED_PATH_RE = /<path\b[^>]*\bd\s*=\s*(?:"[^"]*[CcQqSsTtAa][^"]*"|'[^']*[CcQqSsTtAa][^']*')/gi;
-const TRANSLUCENT_OPACITY_RE = /\b(?:fill-opacity|opacity)\s*=\s*["']?(0?\.\d+)["']?/i;
-const RGBA_TRANSLUCENT_RE = /rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*(0?\.\d+)\s*\)/i;
 
-function detectTranslucentWrapperRect(svg: string, nonBgShapeCount: number): boolean {
-  if (nonBgShapeCount < 2) return false;
-  const rectTags = svg.match(/<rect\b[^>]*>/gi) || [];
-  for (const tag of rectTags) {
-    const wMatch = tag.match(/\bwidth\s*=\s*["']?([\d.]+)/i);
-    const hMatch = tag.match(/\bheight\s*=\s*["']?([\d.]+)/i);
-    const w = wMatch ? Number(wMatch[1]) : 0;
-    const h = hMatch ? Number(hMatch[1]) : 0;
-    // Skip full-viewport background rects or tiny accents.
-    if (w < 45 || h < 75 || (w >= 560 && h >= 280)) continue;
-    const opMatch = tag.match(TRANSLUCENT_OPACITY_RE) || tag.match(RGBA_TRANSLUCENT_RE);
-    const alpha = opMatch ? Number(opMatch[1]) : 1;
-    if (Number.isFinite(alpha) && alpha > 0 && alpha < 0.72) {
-      return true;
-    }
-  }
-  return false;
-}
-
-/**
- * Validate structural vector richness and reject primitive circles-on-trapezoids or
- * translucent bounding-box wrappers when rendering characters and anime scenes.
- */
-export function assessSvgArtQuality(svg: string, ctx: SvgQualityContext = {}): SvgArtQualityReport {
-  const paths = svg.match(/<path\b/gi) || [];
-  const curvedPaths = svg.match(CURVED_PATH_RE) || [];
-  const circlesAndEllipses = svg.match(/<(?:circle|ellipse)\b/gi) || [];
-  const rectsAndPolys = svg.match(/<(?:rect|polygon)\b/gi) || [];
-  const linesAndPolys = svg.match(/<(?:polyline|line)\b/gi) || [];
-
-  const pathCount = paths.length;
-  const curvedPathCount = curvedPaths.length;
-  const shapeCount = pathCount + circlesAndEllipses.length + rectsAndPolys.length + linesAndPolys.length;
-  const hasWrapperBox = detectTranslucentWrapperRect(svg, pathCount + circlesAndEllipses.length);
-  const reasons: string[] = [];
-
-  if (hasWrapperBox) {
-    reasons.push('Translucent <rect> character wrapper boxes are forbidden');
-  }
-
-  const prompt = String(ctx.prompt || '');
-  const preset = resolveEffectivePreset(prompt, ctx.preset);
-  const requiresCharacterDetail = Boolean(ctx.strictArtQuality) || isCharacterSubjectPrompt(prompt, preset);
-
-  if (requiresCharacterDetail) {
-    if (pathCount < 4) {
-      reasons.push(`Character anime SVG has only ${pathCount} <path> element(s); require >= 4 layered anatomical/hair/shading paths`);
-    }
-    if (curvedPathCount < 2) {
-      reasons.push(`Character anime SVG has only ${curvedPathCount} curved Bezier <path> contour(s); require >= 2 curved contours`);
-    }
-    if (shapeCount < 8) {
-      reasons.push(`Character anime SVG has only ${shapeCount} shape primitives; require >= 8 layered vector shapes`);
-    }
-  } else if (
-    circlesAndEllipses.length >= 2 &&
-    rectsAndPolys.length >= 3 &&
-    curvedPathCount === 0 &&
-    !/\b(window|windows|grid|brick|panel|tile|checker|chart|ui)\b/i.test(prompt)
-  ) {
-    reasons.push('Multi-figure SVG uses primitive circles + boxes without curved <path> contours');
-  }
-
-  return {
-    ok: reasons.length === 0,
-    reasons,
-    pathCount,
-    curvedPathCount,
-    shapeCount,
-    hasWrapperBox,
-  };
-}
 
 /**
  * Sanitizes an LLM-produced SVG fragment into a self-contained, XSS-safe
@@ -258,24 +176,31 @@ export function sanitizeGeneratedSvg(raw: unknown, qualityCtx?: SvgQualityContex
   return svg;
 }
 
-function build2DSystemPrompt(): string {
+export function build2DSystemPrompt(prompt = '', preset = ''): string {
+  const animalInfo = detectPromptAnimalSubject(prompt);
+  const subjectAnatomyRule = animalInfo.isAnimal
+    ? (animalInfo.isDuck || animalInfo.isAvian
+        ? '- NON-HUMAN ANIMAL SUBJECTS ONLY: Every subject MUST be drawn as an expressive illustrated bird/duck, NEVER a human child or person. Draw authentic avian anatomy with curved Bezier <path d="M... C... Q..."> contours: feathered body and tail plume, graceful neck, rounded crown/cheek, curved orange beak/bill, layered wings with feather curves, webbed feet (or water ripples while swimming), and glossy eyes with white catchlights. NEVER draw human faces, noses, human hair, shirt collars, skirts, trousers, shoes, or human stick-figure lines.'
+        : '- NON-HUMAN ANIMAL SUBJECTS ONLY: Every subject MUST be drawn as an expressive non-human animal/creature matching the prompt, NEVER a human. Draw authentic animal anatomy with curved Bezier <path d="M... C... Q..."> contours: snout/muzzle/ears, fur or feather silhouettes, tail, limbs/paws, and glossy animal eyes with catchlights. NEVER draw human clothing, shoes, school uniforms, or human stick-figure lines.')
+    : '- When illustrating people or humanoid characters, draw anatomical multi-part curved Bezier <path d="M... C... Q..."> geometry: contoured jawline/face, nose shadow, expressive mouth and eyes (sclera, iris, pupil, white specular catchlight), layered hair silhouettes, neck, collars, torso/clothing folds, articulated arms/hands, and legs/shoes. For environments, props, vehicles, or creatures, draw rich multi-plane Bezier silhouettes with cel shading.';
+
   return [
-    'You are Yamanaka 2D Anime Director, an expert TV anime studio storyboard artist and cel-shaded SVG illustrator.',
-    'Generate publication-grade 2D anime cel-shaded illustrations AND a real, prompt-specific multi-shot storyboard in JSON.',
-    'STRICT VISUAL & ANIME CEL-SHADING RULES:',
-    '- Return ONLY valid JSON (no markdown fences or outside text): {"title":"...","artStyle":"anime-cel","characters":[{"id":"...","name":"...","role":"...","hairColor":"#...","outfitColor":"#...","accentColor":"#...","heightScale":1.0,"pose":"walk"}],"scenes":[{"name":"...","description":"...","cameraAngle":"...","actionBeat":"...","speaker":"...","speakerName":"...","dialogue":"...","caption":"...","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 640 360\\">...</svg>"}]}.',
-    '- Adapt character designs, expressions, lighting, and atmosphere faithfully to the storyboard genre (family drama, educational story, slice-of-life, indoor study, scenic travel, or action). NEVER force fighting/combat poses onto calm, emotional, or educational scenes.',
-    '- Characters MUST look like crisp 2D anime characters: dark ink lineart outlines (stroke="#1a1a2e" or "#0f172a", stroke-width="1.5" to "2.5", stroke-linejoin="round"), 2-tone cel shading using <defs> <linearGradient>/<radialGradient> plus darker shadow cutaway <path> shapes and crisp rim highlights.',
-    '- Draw anatomical anime parts with curved Bezier <path d="M... C... Q..."> geometry: contoured jawline/face, nose shadow, expressive mouth, expressive anime eyes (white sclera <ellipse>/<path>, colored iris, dark pupil, white specular catchlight), layered anime hair silhouettes with specular highlight streaks, neck, collars, torso/clothing folds, articulated arms/hands, and legs/shoes.',
-    '- NEVER wrap characters inside translucent <rect> boxes, cards, or bounding frames. NEVER draw people as bare peach <circle> heads on white trapezoids or stick figures.',
-    '- Structure depth layers with <g id="layer-bg"> (painted sky gradients, atmospheric clouds, distant horizon mountains/trees), <g id="layer-mid"> (ground plane, paths, architecture, foliage), <g id="layer-hero"> (cel-shaded anime characters/subjects with ink lineart), and <g id="layer-fg"> (petals, sunlight beams, dust motes, gentle atmospheric particles).',
-    '- Make every scene visually distinct in framing, pose, facial expression, lighting, and camera angle matching each shot hint (wide shot, medium two-shot, close-up, sunset silhouette, title card); NEVER duplicate SVG scenes.',
-    '- Generate real prompt-matched characters and preserve any provided narration/voice-over verbatim; NEVER use generic placeholder IDs like "02_companion" or stock filler like "Take a moment before we begin.".',
+    'You are Yamanaka Universal 2D Art & Animation Director, an expert storybook, anime, sci-fi, fantasy, and editorial vector illustrator.',
+    'Generate publication-grade 2D cel-shaded illustrations AND a real, prompt-specific multi-shot storyboard in JSON.',
+    'STRICT VISUAL & VECTOR ILLUSTRATION RULES:',
+    '- Return ONLY valid JSON (no markdown fences or outside text): {"title":"...","artStyle":"...","characters":[{"id":"...","name":"...","species":"...","role":"...","outfitColor":"#...","accentColor":"#...","heightScale":1.0,"pose":"walk"}],"scenes":[{"name":"...","description":"...","cameraAngle":"...","actionBeat":"...","speaker":"...","speakerName":"...","dialogue":"...","caption":"...","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 640 360\\">...</svg>"}]}.',
+    '- Adapt visual style, color palette, mood, framing, lighting, and atmosphere creatively and faithfully to the user prompt (nature fable, storybook animal tale, slice-of-life drama, sci-fi, fantasy, educational story, product art, or action). NEVER force indoor rooms, bookshelves, fighting/combat poses, ninja tropes, or unrelated human casts onto outdoor or non-combat prompts.',
+    '- Characters/subjects MUST use crisp 2D cel-shaded lineart (stroke="#1a1a2e" or "#0f172a", stroke-width="1.5" to "2.5", stroke-linejoin="round"), 2-tone cel shading using <defs> <linearGradient>/<radialGradient> plus shadow cutaway <path> shapes and crisp rim highlights.',
+    subjectAnatomyRule,
+    '- NEVER wrap subjects inside translucent or wireframe <rect>/<path> boxes, cards, or bounding frames. NEVER draw bare <circle> heads on <rect>/trapezoid/stick-figure <line> bodies.',
+    `- Structure depth layers with <g id="layer-bg"> (painted sky/backdrop gradients matching the prompt environment), <g id="layer-mid"> (ground, riverbanks, ripples, architecture, or foliage), <g id="layer-hero"> (cel-shaded subjects with ink lineart), and <g id="layer-fg"> (sunbeams, water glints, leaves, mist, or particles)${preset ? ` styled cleanly for ${preset}` : ''}. Keep the prompt setting continuous across EVERY scene.`,
+    '- Make every scene visually distinct in framing, pose, expression, lighting, and camera angle; NEVER duplicate SVG scenes.',
+    '- Keep cast identity locked to prompt characters and preserve any provided narration verbatim; NEVER invent unrelated human names (e.g. Mio/Sora) when the prompt specifies other subjects, or stock filler.',
     '- Use ONLY safe self-contained SVG elements (<defs>, <linearGradient>, <radialGradient>, <stop>, <g>, <path>, <ellipse>, <circle>, <rect>, <polygon>, <polyline>, <line>, <text>). Never use <script>, <foreignObject>, external URLs, or event handlers.'
   ].join('\n');
 }
 
-function build2DUserPrompt(
+export function build2DUserPrompt(
   prompt: string,
   preset: string,
   shots: Llm2DShotInput[],
@@ -283,9 +208,10 @@ function build2DUserPrompt(
   batchLabel?: string
 ): string {
   const resolvedPreset = resolveEffectivePreset(prompt, preset);
+  const animalInfo = detectPromptAnimalSubject(prompt);
   const effectiveShots = shots.length > 0 ? shots.slice(0, MAX_2D_BATCH_SCENES) : [
     { id: 'shot_1', name: 'establishing_wide_view' },
-    { id: 'shot_2', name: 'character_two_shot' },
+    { id: 'shot_2', name: 'subject_interaction' },
     { id: 'shot_3', name: 'expressive_closeup_beat' },
     { id: 'shot_4', name: 'closing_horizon_finale' }
   ];
@@ -302,20 +228,27 @@ function build2DUserPrompt(
   }).join('; ');
 
   const charHint = Array.isArray(characters) && characters.length > 0
-    ? `Characters: ${characters.map((c) => `${c.name} (id="${c.id}"${c.role ? `, role=${c.role}` : ''}${c.heightScale ? `, heightScale=${c.heightScale}` : ''})`).join('; ')}`
-    : 'Characters: infer real prompt-specific character names and roles cleanly.';
+    ? `Characters (LOCKED — keep exact species/names): ${characters.map((c) => `${c.name} (id="${c.id}"${c.species ? `, species=${c.species}` : ''}${c.role ? `, role=${c.role}` : ''}${c.heightScale ? `, heightScale=${c.heightScale}` : ''})`).join('; ')}`
+    : 'Characters: infer ONLY prompt-authentic characters and species cleanly.';
 
-  const styleGuide = isCharacterSubjectPrompt(prompt, resolvedPreset)
-    ? 'Art Requirement: 2D anime cel-shaded character illustration (ink outlines #1a1a2e, layered Bezier hair & clothing folds, detailed anime eyes & hands, natural proportions, zero translucent bounding-box rects or circle-on-trapezoid schematics).'
-    : `Art Requirement: detailed multi-layer cel/editorial vector illustration matching ${resolvedPreset}.`;
+  const styleGuide = animalInfo.isAnimal
+    ? 'Art Requirement: expressive 2D cel-shaded non-human animal illustration (dark #1a1a2e ink outlines, curved Bezier feathers/beak/wings/webbed-feet contours, glossy animal eyes, setting continuity in every scene, ZERO humans, ZERO sticks/circles-on-boxes, ZERO wireframe box frames).'
+    : isCharacterSubjectPrompt(prompt, resolvedPreset)
+      ? 'Art Requirement: 2D anime cel-shaded character illustration (ink outlines #1a1a2e, layered Bezier hair & clothing folds or detailed creature contours, expressive eyes, natural proportions, zero wireframe/translucent bounding-box rects or circle-on-trapezoid schematics).'
+      : `Art Requirement: detailed multi-layer cel/editorial vector illustration matching ${resolvedPreset} and the prompt mood.`;
+
+  const settingLock = /\b(river|stream|pond|lake|ocean|sea|beach|meadow|forest|woods|garden|mountain|afternoon|sunset|sunrise|dawn|dusk|night|space|cosmos)\b/i.test(prompt)
+    ? 'Setting Lock: preserve the prompt outdoor environment and time-of-day across ALL scenes; forbid unrelated indoor rooms or bookshelves.'
+    : '';
 
   return [
     `Subject Prompt: "${prompt}"`,
     `Style Preset: ${resolvedPreset}`,
     charHint,
     styleGuide,
+    ...(settingLock ? [settingLock] : []),
     `Required Distinct Scenes (${count}${batchLabel ? `, ${batchLabel}` : ''}): ${shotDescriptions}`,
-    `Output strictly valid JSON with "title", "artStyle", "characters", and exact length ${count} in "scenes": {"title":"...","artStyle":"anime-cel","characters":[...],"scenes":[{"name":"...","description":"...","cameraAngle":"...","actionBeat":"...","speaker":"...","speakerName":"...","dialogue":"...","caption":"...","svg":"<svg ...><defs>...</defs><g id=\\"layer-bg\\">...</g><g id=\\"layer-mid\\">...</g><g id=\\"layer-hero\\">...</g><g id=\\"layer-fg\\">...</g></svg>"}]}`
+    `Output strictly valid JSON with "title", "artStyle", "characters", and exact length ${count} in "scenes": {"title":"...","artStyle":"...","characters":[...],"scenes":[{"name":"...","description":"...","cameraAngle":"...","actionBeat":"...","speaker":"...","speakerName":"...","dialogue":"...","caption":"...","svg":"<svg ...><defs>...</defs><g id=\\"layer-bg\\">...</g><g id=\\"layer-mid\\">...</g><g id=\\"layer-hero\\">...</g><g id=\\"layer-fg\\">...</g></svg>"}]}`
   ].join('\n');
 }
 
@@ -393,10 +326,22 @@ function parseJsonSceneItem(
 ): Llm2DSceneArtwork | null {
   const safeRaw = sanitizeGeneratedSvg(item?.svg);
   if (!safeRaw) return null;
+  const description = typeof item?.description === 'string' ? item.description.trim().slice(0, 260) : '';
+  const cameraAngle = typeof item?.cameraAngle === 'string' ? item.cameraAngle.trim().slice(0, 80) : '';
+  const actionBeat = typeof item?.actionBeat === 'string' ? item.actionBeat.trim().slice(0, 180) : '';
+  const speaker = typeof item?.speaker === 'string' ? item.speaker.trim().slice(0, 48) : '';
+  const speakerName = typeof item?.speakerName === 'string' ? item.speakerName.trim().slice(0, 60) : '';
+  const dialogue = typeof item?.dialogue === 'string' ? item.dialogue.trim().slice(0, 220) : '';
+  const sceneName = typeof item?.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : String(fallbackShot?.name || `scene_${sceneIndex + 1}`);
+  const caption = typeof item?.caption === 'string' ? item.caption.trim().slice(0, 180) : (description.slice(0, 180) || '');
+
   if (qualityCtx) {
     const report = assessSvgArtQuality(safeRaw, qualityCtx);
-    if (!report.ok) {
-      qualityFailures.push(...report.reasons);
+    const alignmentReasons = qualityCtx.prompt
+      ? assessScenePromptAlignment({ name: sceneName, caption, description, actionBeat, speakerName, svg: safeRaw }, qualityCtx.prompt)
+      : [];
+    if (!report.ok || alignmentReasons.length > 0) {
+      qualityFailures.push(...report.reasons, ...alignmentReasons);
       return null;
     }
   }
@@ -405,16 +350,10 @@ function parseJsonSceneItem(
   seenSvgs.add(fingerprint);
 
   const layers = sanitizeOptionalLayers(item?.layers);
-  const description = typeof item?.description === 'string' ? item.description.trim().slice(0, 260) : '';
-  const cameraAngle = typeof item?.cameraAngle === 'string' ? item.cameraAngle.trim().slice(0, 80) : '';
-  const actionBeat = typeof item?.actionBeat === 'string' ? item.actionBeat.trim().slice(0, 180) : '';
-  const speaker = typeof item?.speaker === 'string' ? item.speaker.trim().slice(0, 48) : '';
-  const speakerName = typeof item?.speakerName === 'string' ? item.speakerName.trim().slice(0, 60) : '';
-  const dialogue = typeof item?.dialogue === 'string' ? item.dialogue.trim().slice(0, 220) : '';
   return {
     shotId: String(fallbackShot?.id || `shot_${sceneIndex + 1}`),
-    name: typeof item?.name === 'string' && item.name.trim() ? item.name.trim().slice(0, 80) : String(fallbackShot?.name || `scene_${sceneIndex + 1}`),
-    caption: typeof item?.caption === 'string' ? item.caption.trim().slice(0, 180) : (description.slice(0, 180) || ''),
+    name: sceneName,
+    caption,
     ...(description ? { description } : {}),
     ...(cameraAngle ? { cameraAngle } : {}),
     ...(actionBeat ? { actionBeat } : {}),
@@ -561,7 +500,11 @@ async function synthesizeBatchesForTarget(params: {
 
     if (bundle && bundle.scenes.length < Math.min(batchShots.length, requiredDistinctCount) && bundle.qualityFailures.length > 0 && attemptedModels.length < MAX_2D_SYNTHESIS_ATTEMPTS) {
       const critique = [...new Set(bundle.qualityFailures)].slice(0, 3).join('; ');
-      const refinePrompt = `${userText}\nQUALITY REJECTION CORRECTION: Your previous SVG was rejected (${critique}). Redraw EVERY scene as rich 2D anime cel-shaded art with dark #1a1a2e ink outlines, >= 4 curved Bezier <path> contours (layered hair, face/jawline, anime eyes, clothing folds, limbs), <defs> cel gradients, and ZERO translucent bounding-box <rect> wrappers or circles-on-trapezoids.`;
+      const animalRetry = detectPromptAnimalSubject(prompt);
+      const anatomyHint = animalRetry.isAnimal
+        ? 'Draw expressive non-human animal anatomy with >= 4 curved Bezier <path> contours (feathers/fur, curved beak or muzzle, wings/paws, glossy eyes), NEVER human hair/clothing/shoes or invented human names, and keep the prompt setting across every scene'
+        : 'Draw rich cel-shaded Bezier <path> contours (>= 4 curved contours, detailed subjects/environments), matching the prompt mood and setting';
+      const refinePrompt = `${userText}\nQUALITY REJECTION CORRECTION: Your previous SVG was rejected (${critique}). Redraw EVERY scene cleanly: ${anatomyHint}, dark #1a1a2e ink outlines, <defs> cel gradients, and ZERO wireframe/translucent bounding-box wrappers or circle-on-box stick figures.`;
       attemptedModels.push(targetModel);
       const retryResponse = await sendChat(target, {
         system,
@@ -645,7 +588,7 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
   }
 
   const effectivePreset = resolveEffectivePreset(prompt, options.preset);
-  const system = build2DSystemPrompt();
+  const system = build2DSystemPrompt(prompt, effectivePreset);
   const qualityCtx: SvgQualityContext = { prompt, preset: effectivePreset, strictArtQuality: options.strictArtQuality };
   const batches: Llm2DShotInput[][] = [];
   for (let i = 0; i < shots.length; i += MAX_2D_BATCH_SCENES) {

@@ -240,6 +240,7 @@ export interface AnimeGenerateResponse {
 }
 
 export const BIOME_OPTIONS = [
+  { id: '', label: 'Auto (Prompt-Driven)' },
   { id: 'village_bridge', label: 'Village Bridge' },
   { id: 'river_meadow', label: 'River Meadow' },
   { id: 'forest_glade', label: 'Forest Glade' },
@@ -249,6 +250,7 @@ export const BIOME_OPTIONS = [
 ] as const;
 
 export const SCENE_TYPE_OPTIONS = [
+  { id: '', label: 'Auto (Prompt-Driven)' },
   { id: 'dialogue', label: 'Dialogue' },
   { id: 'slice_of_life', label: 'Slice of Life' },
   { id: 'drama', label: 'Drama' },
@@ -258,6 +260,7 @@ export const SCENE_TYPE_OPTIONS = [
 ] as const;
 
 export const LIGHTING_OPTIONS = [
+  { id: '', label: 'Auto (Prompt-Driven)' },
   { id: 'anime-cel', label: 'Anime Cel' },
   { id: 'studio', label: 'Studio Neutral' },
   { id: 'sunset', label: 'Golden Sunset' },
@@ -265,6 +268,7 @@ export const LIGHTING_OPTIONS = [
 ] as const;
 
 export const VFX_THEME_OPTIONS = [
+  { id: '', label: 'Auto (Prompt-Driven)' },
   { id: 'none', label: 'None (Clean)' },
   { id: 'ambient', label: 'Ambient Drift' },
   { id: 'dust_motes', label: 'Sunlit Dust Motes' },
@@ -273,6 +277,25 @@ export const VFX_THEME_OPTIONS = [
   { id: 'embers', label: 'Rising Embers' },
   { id: 'runic', label: 'Runic Seals' }
 ] as const;
+
+export function isAutoStyleValue(raw: string | null | undefined): boolean {
+  const clean = String(raw || '').trim().toLowerCase();
+  return !clean || clean === 'auto';
+}
+
+export function resolveOptionalStyleOverrides(overrides: {
+  biome?: string | null;
+  sceneType?: string | null;
+  lightingPreset?: string | null;
+  vfxTheme?: string | null;
+}): { biome?: string; sceneType?: string; lightingPreset?: string; vfxTheme?: string } {
+  return {
+    ...(!isAutoStyleValue(overrides.biome) ? { biome: String(overrides.biome).trim() } : {}),
+    ...(!isAutoStyleValue(overrides.sceneType) ? { sceneType: String(overrides.sceneType).trim() } : {}),
+    ...(!isAutoStyleValue(overrides.lightingPreset) ? { lightingPreset: String(overrides.lightingPreset).trim() } : {}),
+    ...(!isAutoStyleValue(overrides.vfxTheme) ? { vfxTheme: String(overrides.vfxTheme).trim() } : {})
+  };
+}
 
 export const ANIME_RESOLUTION_PRESETS = [
   { id: '640x360', label: '640 x 360 (CPU Fast)', width: 640, height: 360 },
@@ -553,14 +576,7 @@ export function buildPresetQuickPayload(
       : {}),
     ...audioFields,
     computeMode,
-    ...(isStarter || preset.id === 'product_shot' || preset.id === 'room' || preset.id === 'logo_3d'
-      ? {
-          biome: copy.biome,
-          sceneType: copy.sceneType,
-          lightingPreset: copy.lightingPreset,
-          vfxTheme: copy.vfxTheme
-        }
-      : {}),
+    ...(isStarter ? { biome: copy.biome, sceneType: copy.sceneType, lightingPreset: copy.lightingPreset, vfxTheme: copy.vfxTheme } : {}),
     fps: isHigh ? Math.max(24, preset.fps || 24) : Math.min(24, preset.fps || 24),
     durationSeconds,
     width: isHigh ? Math.max(1280, preset.width || 1280) : 640,

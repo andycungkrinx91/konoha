@@ -311,7 +311,10 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: AnimeStorySpec; 
   if (!parsedOpts.ok) {
     return { ok: false, payload: { success: false, error: parsedOpts.error } };
   }
-  const presetId = typeof body.preset === 'string' && body.preset.trim() ? body.preset.trim() : undefined;
+  const rawPreset = typeof body.preset === 'string' ? body.preset.trim() : '';
+  const presetId = rawPreset && !/^(?:auto|prompt|prompt[-_\s]*driven|default)$/i.test(rawPreset)
+    ? rawPreset
+    : undefined;
   const spec = compilePromptToStorySpec(rawPrompt, {
     ...parsedOpts.options,
     ...(presetId ? { preset: presetId } : {})

@@ -6,6 +6,7 @@
 import type { AnimeCameraMotionPlan } from './animeLayeredMotion.ts';
 import type { PromptVisualPlan } from './promptArtAnalyzer.ts';
 import { drawAnimeSceneBackdrop } from './animeSceneBackdrops.ts';
+import { drawCelShadedAnimalActor, isAnimalSpeciesOrActor } from './animeAnimalArtRenderer.ts';
 import type { EpisodeFrameState } from './threlteEpisodeDirector.ts';
 
 export type AnimeCharacterPose =
@@ -35,6 +36,7 @@ export interface AnimeCastActorSpec {
   id: string;
   name: string;
   role: string;
+  species?: string;
   hairBase: string;
   hairHighlight: string;
   skinBase: string;
@@ -116,6 +118,10 @@ function isSiblingPrompt(lower: string): boolean {
 }
 
 function resolveDefaultDuoNames(lower: string): [string, string] {
+  if (/\b(ducks?|ducklings?|bebek)\b/i.test(lower)) {
+    if (/\b(mother|mom|mama|ibu|induk|parent)\b/i.test(lower)) return ['Duck', 'Mother Duck'];
+    return ['Duck', 'Friend Duck'];
+  }
   if (isSiblingPrompt(lower)) return ['Kakak', 'Adik'];
   if (/\b(teacher|guru|dosen|lecturer)\b/i.test(lower)) return ['Teacher', 'Student'];
   if (/\b(mother|ibu|mom|mama)\b/i.test(lower)) return ['Mother', 'Child'];
@@ -174,24 +180,29 @@ export function resolvePromptAnimeCast(
   const leadX = !wantsDuo ? 0.5 : (isOts ? 0.24 : (isSideWalk ? 0.37 : (shotIndex % 2 === 1 ? 0.35 : 0.39)));
   const partnerX = isOts ? 0.62 : (isSideWalk ? 0.59 : (shotIndex % 2 === 1 ? 0.65 : 0.61));
 
+  const isDuckPrompt = /\b(ducks?|ducklings?|bebek)\b/i.test(lower);
+  const leadSpecies = String(primaryObj.species || (isDuckPrompt ? 'duckling' : 'human_apprentice'));
+  const partnerSpecies = String(secondaryObj.species || (isDuckPrompt ? (/\b(mother|mom|ibu|induk|parent)\b/i.test(lower) ? 'mother_duck' : 'duckling') : 'human_apprentice'));
+
   const lead: AnimeCastActorSpec = {
-    id: String(primaryObj.id || '01_lead'),
+    id: String(primaryObj.id || (isDuckPrompt ? 'duck' : '01_lead')),
     name: leadName,
-    role: String(primaryObj.role || (siblingHint ? 'older_sibling' : 'protagonist')),
+    role: String(primaryObj.role || (isDuckPrompt ? 'duckling_protagonist' : siblingHint ? 'older_sibling' : 'protagonist')),
+    species: leadSpecies,
     hairBase: String(primaryObj.hairColor || '#1e2749'),
     hairHighlight: '#4a66a8',
     skinBase: '#fdd7bc',
     skinShadow: '#ebae8a',
     eyeColor: '#2563eb',
-    outfitMain: String(primaryObj.outfitColor || (isShonenStyle ? '#1d4ed8' : '#2563eb')),
+    outfitMain: String(primaryObj.outfitColor || (isDuckPrompt ? '#fef08a' : isShonenStyle ? '#1d4ed8' : '#2563eb')),
     outfitShadow: '#1e3a8a',
     innerShirt: '#f8fafc',
     accent: String(primaryObj.accentColor || '#f59e0b'),
-    heightScale: (Number(primaryObj.heightScale) > 0 ? Number(primaryObj.heightScale) : 1.0) * (isOts ? 1.12 : 1.0),
+    heightScale: (Number(primaryObj.heightScale) > 0 ? Number(primaryObj.heightScale) : (isDuckPrompt ? 0.72 : 1.0)) * (isOts ? 1.12 : 1.0),
     xRatio: leadX,
     facing: 1,
-    spikyHair: isShonenStyle,
-    hasScarf: wantsScarf,
+    spikyHair: isShonenStyle && !isDuckPrompt,
+    hasScarf: wantsScarf && !isDuckPrompt,
     pose: leadPose,
     expression: leadExpr
   };
@@ -199,23 +210,24 @@ export function resolvePromptAnimeCast(
   if (!wantsDuo) return [lead];
 
   const partner: AnimeCastActorSpec = {
-    id: String(secondaryObj.id || '02_partner'),
+    id: String(secondaryObj.id || (isDuckPrompt ? 'mother_duck' : '02_partner')),
     name: partnerName,
-    role: String(secondaryObj.role || (siblingHint ? 'younger_sibling' : 'companion')),
+    role: String(secondaryObj.role || (isDuckPrompt ? 'mother' : siblingHint ? 'younger_sibling' : 'companion')),
+    species: partnerSpecies,
     hairBase: String(secondaryObj.hairColor || '#4a1d1f'),
     hairHighlight: '#8c3b3d',
     skinBase: '#fde0c8',
     skinShadow: '#ebb795',
     eyeColor: '#0284c7',
-    outfitMain: String(secondaryObj.outfitColor || '#0d9488'),
+    outfitMain: String(secondaryObj.outfitColor || (isDuckPrompt ? '#f8fafc' : '#0d9488')),
     outfitShadow: '#115e59',
     innerShirt: '#fef3c7',
     accent: String(secondaryObj.accentColor || '#38bdf8'),
-    heightScale: Number(secondaryObj.heightScale) > 0 ? Number(secondaryObj.heightScale) : (siblingHint ? 0.84 : 0.94),
+    heightScale: Number(secondaryObj.heightScale) > 0 ? Number(secondaryObj.heightScale) : (isDuckPrompt ? 1.0 : siblingHint ? 0.84 : 0.94),
     xRatio: partnerX,
-    facing: isSideWalk ? 1 : -1,
-    spikyHair: isShonenStyle && isAction,
-    hasScarf: wantsScarf && isAction,
+    facing: isSideWalk || isDuckPrompt ? 1 : -1,
+    spikyHair: isShonenStyle && isAction && !isDuckPrompt,
+    hasScarf: wantsScarf && isAction && !isDuckPrompt,
     pose: partnerPose,
     expression: partnerExpr
   };
@@ -605,7 +617,11 @@ export function renderAnimeCharacterScene(
   }
   for (const actor of cast) {
     const px = w * actor.xRatio;
-    drawCelShadedAnimeCharacter(ctx, px, groundLineY, unitH, actor, t);
+    if (isAnimalSpeciesOrActor(actor)) {
+      drawCelShadedAnimalActor(ctx, px, groundLineY, unitH, actor, t);
+    } else {
+      drawCelShadedAnimeCharacter(ctx, px, groundLineY, unitH, actor, t);
+    }
   }
   ctx.restore();
 }

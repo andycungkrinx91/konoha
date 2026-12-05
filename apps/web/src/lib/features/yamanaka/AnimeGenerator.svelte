@@ -8,10 +8,12 @@
   import type { ClientRenderMode, EffectiveClientProfile } from '#lib/features/studio3d/renderCapabilities.ts';
   import YamanakaAudioControls from './YamanakaAudioControls.svelte';
   import YamanakaAudioStatusPlayer from './YamanakaAudioStatusPlayer.svelte';
+  import YamanakaStyleOverrides from './YamanakaStyleOverrides.svelte';
   import {
     YAMANAKA_MAX_SHOT_COUNT, YAMANAKA_MAX_STUDIO_DURATION_SECONDS,
-    ANIME_RESOLUTION_PRESETS, BIOME_OPTIONS, LIGHTING_OPTIONS, SCENE_TYPE_OPTIONS, VFX_THEME_OPTIONS,
-    generateStoryboard, listAnimeRenderJobs, parseAudioSseProgress, resolveAudioPayloadFields, startAnimeRenderJob,
+    ANIME_RESOLUTION_PRESETS,
+    generateStoryboard, listAnimeRenderJobs, parseAudioSseProgress, resolveAudioPayloadFields,
+    resolveOptionalStyleOverrides, startAnimeRenderJob,
     type AnimeRenderJobSummary, type YamanakaAudioEngine, type YamanakaAudioJobState,
     type YamanakaAudioLanguage, type YamanakaDubLanguage, type YamanakaPresetConfig
   } from './yamanakaClient.ts';
@@ -28,11 +30,11 @@
     onClearImportedSpec?: (() => void) | null;
   } = $props();
 
-  let prompt = $state('Two village couriers cross a sunlit wooden bridge as cherry petals drift across the water.');
-  let biome = $state('village_bridge');
-  let sceneType = $state('dialogue');
-  let lightingPreset = $state('anime-cel');
-  let vfxTheme = $state('petals');
+  let prompt = $state('');
+  let biome = $state('');
+  let sceneType = $state('');
+  let lightingPreset = $state('');
+  let vfxTheme = $state('');
   let resolutionId = $state('640x360');
   let fps = $state(24);
   let durationSeconds = $state(8);
@@ -90,10 +92,10 @@
       if (typeof importedSpec.prompt === 'string' && importedSpec.prompt.trim()) {
         prompt = importedSpec.prompt;
       }
-      if (typeof importedSpec.biome === 'string') biome = importedSpec.biome;
-      if (typeof importedSpec.sceneType === 'string') sceneType = importedSpec.sceneType;
-      if (typeof importedSpec.lightingPreset === 'string') lightingPreset = importedSpec.lightingPreset;
-      if (typeof importedSpec.vfxTheme === 'string') vfxTheme = importedSpec.vfxTheme;
+      biome = '';
+      sceneType = '';
+      lightingPreset = '';
+      vfxTheme = '';
       if (Array.isArray(importedSpec.shots) && importedSpec.shots.length >= 2) {
         shotCount = Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, importedSpec.shots.length));
       }
@@ -158,10 +160,7 @@
       const res = await generateStoryboard({
         prompt: prompt.trim(),
         ...(effectivePreset ? { preset: effectivePreset } : {}),
-        biome,
-        sceneType,
-        lightingPreset,
-        vfxTheme,
+        ...resolveOptionalStyleOverrides({ biome, sceneType, lightingPreset, vfxTheme }),
         durationSeconds: Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, Number(durationSeconds) || 8)),
         fps: Number(fps),
         shotCount: Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Number(shotCount) || 4)),
@@ -208,10 +207,7 @@
         fps: Number(fps),
         durationSeconds: Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, Number(durationSeconds) || 8)),
         shotCount: Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Number(shotCount) || 4)),
-        biome,
-        sceneType,
-        lightingPreset,
-        vfxTheme,
+        ...resolveOptionalStyleOverrides({ biome, sceneType, lightingPreset, vfxTheme }),
         ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
       });
 
@@ -504,48 +500,21 @@
           rows="3"
           bind:value={prompt}
           data-testid="anime-prompt-input"
-          placeholder="Describe the 2D anime scene..."
+          placeholder="Describe any 2D art, character story, product showcase, or scene..."
           class="input-theme w-full px-3 py-2 text-sm leading-relaxed"
         ></textarea>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="space-y-1.5">
-          <label for="anime-biome" class="block text-xs font-bold" style="color: var(--am-ink);">Biome</label>
-          <select id="anime-biome" bind:value={biome} class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-semibold cursor-pointer">
-            {#each BIOME_OPTIONS as opt (opt.id)}
-              <option value={opt.id}>{opt.label}</option>
-            {/each}
-          </select>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="anime-genre" class="block text-xs font-bold" style="color: var(--am-ink);">Scene Type</label>
-          <select id="anime-genre" bind:value={sceneType} class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-semibold cursor-pointer">
-            {#each SCENE_TYPE_OPTIONS as opt (opt.id)}
-              <option value={opt.id}>{opt.label}</option>
-            {/each}
-          </select>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="anime-light" class="block text-xs font-bold" style="color: var(--am-ink);">Lighting</label>
-          <select id="anime-light" bind:value={lightingPreset} class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-semibold cursor-pointer">
-            {#each LIGHTING_OPTIONS as opt (opt.id)}
-              <option value={opt.id}>{opt.label}</option>
-            {/each}
-          </select>
-        </div>
-
-        <div class="space-y-1.5">
-          <label for="anime-vfx" class="block text-xs font-bold" style="color: var(--am-ink);">VFX Theme</label>
-          <select id="anime-vfx" bind:value={vfxTheme} class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-semibold cursor-pointer">
-            {#each VFX_THEME_OPTIONS as opt (opt.id)}
-              <option value={opt.id}>{opt.label}</option>
-            {/each}
-          </select>
-        </div>
-      </div>
+      <YamanakaStyleOverrides
+        bind:biome
+        bind:sceneType
+        bind:lightingPreset
+        bind:vfxTheme
+        idPrefix="anime"
+        sceneLabel="Scene Type"
+        lightLabel="Lighting"
+        vfxLabel="VFX Theme"
+      />
 
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
         <div class="space-y-1.5 sm:col-span-2">

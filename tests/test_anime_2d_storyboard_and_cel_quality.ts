@@ -34,6 +34,7 @@ const { closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
 const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
 const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
 const {
+  applyLlmStoryboardToSpec,
   compilePromptToStorySpec,
   resolveEffectivePreset,
   resolveStageKind,
@@ -41,9 +42,12 @@ const {
 const { validateAnimeStorySpec } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'story_schema'));
 const {
   assessSvgArtQuality,
+  build2DSystemPrompt,
+  build2DUserPrompt,
   sanitizeGeneratedSvg,
   synthesize2DScenesWithLlm,
 } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer'));
+const { assessScenePromptAlignment } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'svg_quality_guard'));
 const { buildAnimeStoryGraph } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'graph'));
 const { createYamanakaStudioController } = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'yamanaka_studio_controller'));
 
@@ -285,6 +289,104 @@ async function run(): Promise<void> {
     );
     assert.strictEqual(out.deliveryStatus, 'delivered_pending_human_signoff');
     assert.strictEqual(out.storySpec?.title, 'Graph Enriched Kakak Beradik');
+
+    // Animal subject + outdoor setting fidelity ("Duck with her mother go home in afternoon throuhg the river")
+    const duckPrompt = 'Duck with her mother go home in afternoon throuhg the river';
+    const duckSpec = compilePromptToStorySpec(duckPrompt, { durationSeconds: 8, fps: 24, shotCount: 4, preset: 'character' });
+    assert.strictEqual(validateAnimeStorySpec(duckSpec).ok, true);
+    assert.strictEqual(duckSpec.stage, 'art');
+    assert.strictEqual(duckSpec.biome, 'river_meadow');
+    assert.strictEqual(duckSpec.artStyle, 'storybook-cel');
+    assert.strictEqual(duckSpec.lightingPreset, 'sunset');
+    assert.strictEqual(duckSpec.threlteStage?.vfxTheme, 'ambient');
+    assert.strictEqual(duckSpec.characters.length, 2);
+    assert.strictEqual(duckSpec.characters[0].name, 'Duck');
+    assert.strictEqual(duckSpec.characters[0].species, 'duckling');
+    assert.strictEqual(duckSpec.characters[1].name, 'Mother Duck');
+    assert.strictEqual(duckSpec.characters[1].species, 'mother_duck');
+    assert.ok(!JSON.stringify(duckSpec.shots).includes('bright anime eyes'), 'Animal shots must not inject human anime eye clichés');
+
+    const duckSysPrompt = build2DSystemPrompt(duckPrompt, 'character');
+    assert.ok(duckSysPrompt.includes('beak/bill') && duckSysPrompt.includes('NEVER draw human faces'), 'Animal prompt must instruct avian anatomy and forbid human parts');
+    assert.ok(!duckSysPrompt.includes('layered anime hair'), 'Duck system prompt must not instruct layered anime hair');
+    const duckUserPrompt = build2DUserPrompt(duckPrompt, 'character', duckSpec.shots, duckSpec.characters);
+    assert.ok(duckUserPrompt.includes('Setting Lock') && duckUserPrompt.includes('Mother Duck'));
+
+    const stickDuckSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+      <g id="layer-bg"><path d="M0 240 C160 220 320 260 640 240 L640 360 L0 360 Z" fill="#38bdf8"/><path d="M0 180 Q320 160 640 180 L640 240 L0 240 Z" fill="#fef08a"/></g>
+      <g id="layer-hero">
+        <path d="M120 120 L220 120 L220 280 L120 280 Z" fill="none" stroke="#334155"/>
+        <circle cx="170" cy="150" r="18" fill="#fcd34d"/>
+        <rect x="155" y="170" width="30" height="45" fill="#f8fafc"/>
+        <line x1="160" y1="215" x2="150" y2="255" stroke="#1a1a2e" stroke-width="3"/>
+        <line x1="180" y1="215" x2="190" y2="255" stroke="#1a1a2e" stroke-width="3"/>
+        <line x1="155" y1="185" x2="135" y2="205" stroke="#1a1a2e" stroke-width="3"/>
+      </g>
+    </svg>`;
+    const badDuckSvgQuality = assessSvgArtQuality(stickDuckSvg, { prompt: duckPrompt, preset: 'character' });
+    assert.strictEqual(badDuckSvgQuality.ok, false, 'Stick figure in wireframe box path must be rejected even with curved background waves');
+
+    const indoorDriftReasons = assessScenePromptAlignment({
+      name: 'Mio Reads by the Bookshelf',
+      description: 'Mio smiles happily inside a warm indoor classroom with a bookshelf.',
+      speakerName: 'Mio',
+      svg: makeCelAnimeSceneSvg('#0d9488', 2)
+    }, duckPrompt);
+    assert.ok(indoorDriftReasons.some((r: string) => /indoor\/bookshelf/i.test(r)), 'Indoor bookshelf drift must be caught on river prompt');
+    assert.ok(indoorDriftReasons.some((r: string) => /Mio/.test(r)), 'Hallucinated off-prompt human name Mio must be rejected for animal prompt');
+
+    const guardedSpec = applyLlmStoryboardToSpec(duckSpec, {
+      title: 'Homeward Along the River',
+      characters: [{ id: 'mio_1', name: 'Mio', species: 'human_apprentice', role: 'protagonist' }],
+      scenes: [
+        { name: 'river_walk', caption: 'Duck waddles with Mother Duck beside the river', speaker: 'mio_1', speakerName: 'Mio', dialogue: 'Quack! Look at the golden river!' }
+      ]
+    });
+    assert.strictEqual(guardedSpec.characters[0].name, 'Duck', 'Locked grounded cast must prevent hallucinated Mio override');
+    assert.strictEqual(guardedSpec.characters[0].species, 'duckling');
+    assert.strictEqual(guardedSpec.cues[0].speakerName, 'Duck');
+
+    const duckRetrySynth = await synthesize2DScenesWithLlm({
+      prompt: duckPrompt,
+      preset: 'character',
+      shots: [{ id: 'shot_1', name: 'river_afternoon' }],
+      characters: duckSpec.characters,
+      targetResolver: () => fakeTargets,
+      chatSender: async (_t: unknown, payload: { system?: string; userText: string }) => {
+        if (payload.userText.includes('QUALITY REJECTION CORRECTION')) {
+          return {
+            text: JSON.stringify({
+              title: 'Afternoon River Walk',
+              artStyle: 'storybook-cel',
+              characters: duckSpec.characters,
+              scenes: [{
+                name: 'golden_river_home',
+                description: 'Duckling paddles happily behind Mother Duck on the sparkling afternoon river.',
+                speaker: 'duck',
+                speakerName: 'Duck',
+                dialogue: 'Almost home, Mom!',
+                caption: 'Warm sunlight sparkles across the river.',
+                svg: makeCelAnimeSceneSvg('#fb923c', 3)
+              }]
+            }),
+            content: '', reasoning: '', model_used: 'ag/gemini-3.8-flash-high', usage: null, raw: null
+          };
+        }
+        return {
+          text: JSON.stringify({
+            title: 'Wrong Room',
+            scenes: [{
+              name: 'indoor_bookshelf',
+              description: 'Mio stands near an indoor classroom bookshelf.',
+              speakerName: 'Mio',
+              svg: stickDuckSvg
+            }]
+          }),
+          content: '', reasoning: '', model_used: 'ag/gemini-3.8-flash-high', usage: null, raw: null
+        };
+      }
+    });
+    assert.strictEqual(duckRetrySynth.ok, true, 'Synthesizer must reject drifted stick-figure/bookshelf scene and accept corrected river duck art');
 
     console.log('\n✔ test_anime_2d_storyboard_and_cel_quality PASSED\n');
   } finally {

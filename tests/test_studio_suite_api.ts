@@ -590,6 +590,35 @@ async function runHttpIntegrationSuite() {
       shotCount: 61
     }, authHeaders);
     assert.strictEqual(badShotCount.status, 400);
+
+    // Creative universal auto mode ("auto" / "prompt-driven" dropdown values + animal river fidelity)
+    const autoDuckRes = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+      prompt: 'Duck with her mother go home in afternoon throuhg the river',
+      preset: 'auto',
+      biome: 'auto',
+      sceneType: 'auto',
+      lightingPreset: 'auto',
+      vfxTheme: 'auto',
+      use_llm: false
+    }, authHeaders);
+    assert.strictEqual(autoDuckRes.status, 200, `Auto duck river storyboard must succeed: ${autoDuckRes.body}`);
+    assert.strictEqual(autoDuckRes.json.spec.biome, 'river_meadow');
+    assert.strictEqual(autoDuckRes.json.spec.lightingPreset, 'sunset');
+    assert.strictEqual(autoDuckRes.json.spec.threlteStage.vfxTheme, 'ambient');
+    assert.strictEqual(autoDuckRes.json.spec.characters[0].species, 'duckling');
+    assert.strictEqual(autoDuckRes.json.spec.characters[1].species, 'mother_duck');
+
+    const spaceAutoRes = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+      prompt: 'Lone explorer drifting past a glowing nebula in deep space',
+      biome: 'auto',
+      sceneType: 'prompt-driven',
+      lightingPreset: 'auto',
+      vfxTheme: 'auto',
+      use_llm: false
+    }, authHeaders);
+    assert.strictEqual(spaceAutoRes.status, 200);
+    assert.strictEqual(spaceAutoRes.json.spec.biome, 'space_cosmos');
+    assert.notStrictEqual(spaceAutoRes.json.spec.biome, 'village_bridge');
   } finally {
     await srv.stop();
   }

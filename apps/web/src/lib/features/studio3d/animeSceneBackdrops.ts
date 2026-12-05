@@ -8,15 +8,31 @@ import type { AnimeCameraMotionPlan } from './animeLayeredMotion.ts';
 import type { PromptVisualPlan } from './promptArtAnalyzer.ts';
 import type { EpisodeFrameState } from './threlteEpisodeDirector.ts';
 
-function resolveBackdropKind(
+export function resolveBackdropKind(
   plan: PromptVisualPlan,
   state: EpisodeFrameState
 ): 'indoor' | 'city' | 'meadow_river' | 'forest' | 'desert' | 'bridge' {
-  const ctx = `${state.biome || ''} ${state.sceneType || ''} ${plan.prompt || ''}`.toLowerCase();
-  if (/(study|classroom|school|indoor|room|home|living|kitchen|dinner|office|library|cafe|desk|educational|lecture|lesson)/.test(ctx)) {
+  const biome = String(state.biome || '').toLowerCase();
+  if (biome === 'river_meadow' || biome === 'ocean_coast') return 'meadow_river';
+  if (biome === 'forest_glade' || biome === 'snow_peaks') return 'forest';
+  if (biome === 'desert_dunes') return 'desert';
+  if (biome === 'sky_tower' || biome === 'space_cosmos') return 'city';
+  if (biome === 'study_room' || biome === 'indoor_hall') return 'indoor';
+  if (biome === 'village_bridge') return 'bridge';
+
+  const ctx = `${biome} ${state.sceneType || ''} ${plan.prompt || ''}`.toLowerCase();
+  const hasOutdoorWaterOrNature = /(river|stream|brook|pond|lake|waterfall|ocean|sea|beach|meadow|forest|woods|glade|desert|mountain|sungai|outdoor)/.test(ctx) || plan.subjects.hasWater;
+  if (hasOutdoorWaterOrNature) {
+    if (/(desert|dune|sand|oasis|canyon)/.test(ctx)) return 'desert';
+    if (/(river|stream|brook|pond|lake|waterfall|meadow|ocean|sea|beach|sungai|water|duck|duckling)/.test(ctx) || plan.subjects.hasWater) {
+      return 'meadow_river';
+    }
+    if (/(forest|glade|woods|bamboo|tree)/.test(ctx)) return 'forest';
+  }
+  if (/(study_room|indoor|classroom|school|living\s*room|kitchen|office|library|cafe|desk|bedroom|apartment|chalet|lecture|lesson)/.test(ctx)) {
     return 'indoor';
   }
-  if (/(sky_tower|city|rooftop|urban|street|alley|cyber|neon|station|train)/.test(ctx) || plan.subjects.hasCity) {
+  if (/(sky_tower|city|rooftop|urban|street|alley|cyber|neon|station|train|space|cosmos)/.test(ctx) || plan.subjects.hasCity) {
     return 'city';
   }
   if (/(desert|dune|sand|oasis|canyon)/.test(ctx)) {
@@ -28,7 +44,7 @@ function resolveBackdropKind(
   if (/(river|meadow|lake|pond|stream|field|garden|beach|water)/.test(ctx) || plan.subjects.hasWater) {
     return 'meadow_river';
   }
-  return 'bridge';
+  return 'meadow_river';
 }
 
 function resolveLightingPalette(
@@ -37,7 +53,7 @@ function resolveLightingPalette(
 ): { skyTop: string; skyMid: string; skyBot: string; night: boolean; sunset: boolean } {
   const lp = String(state.lightingPreset || '').toLowerCase();
   const isNight = lp === 'cyberpunk' || plan.subjects.hasNight || /\b(night|midnight|moon|noir)\b/i.test(state.actionBeat || '');
-  const isSunset = !isNight && (lp === 'sunset' || /\b(sunset|dusk|golden|evening|senja|sore)\b/i.test(`${plan.prompt} ${state.shotName || ''}`));
+  const isSunset = !isNight && (lp === 'sunset' || /\b(sunset|dusk|golden|evening|afternoon|senja|sore)\b/i.test(`${plan.prompt} ${state.shotName || ''}`));
   if (isNight) {
     return { skyTop: '#091128', skyMid: '#162447', skyBot: '#1f3264', night: true, sunset: false };
   }

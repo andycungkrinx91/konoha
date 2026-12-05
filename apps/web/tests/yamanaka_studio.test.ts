@@ -21,7 +21,11 @@ import {
 import {
   AUDIO_ENGINE_OPTIONS,
   AUDIO_LANGUAGE_OPTIONS,
+  BIOME_OPTIONS,
   DUB_LANGUAGE_OPTIONS,
+  LIGHTING_OPTIONS,
+  SCENE_TYPE_OPTIONS,
+  VFX_THEME_OPTIONS,
   VOICE_PRESET_OPTIONS,
   YAMANAKA_MAX_SHOT_COUNT,
   YAMANAKA_MAX_SOURCE_IMAGES,
@@ -30,11 +34,13 @@ import {
   YAMANAKA_PRESET_FALLBACKS,
   buildPresetQuickPayload,
   derivePanelsFromSpec,
+  isAutoStyleValue,
   normalizeCompiledPanels,
   normalizeSimpleQuality,
   normalizeSourceImageDataUrl,
   parseAudioSseProgress,
   resolveAudioPayloadFields,
+  resolveOptionalStyleOverrides,
   resolveSourceImageMimeType,
   validateSourceImageFile
 } from '../src/lib/features/yamanaka/yamanakaTypes.ts';
@@ -49,8 +55,13 @@ import {
   resolveShotFraming,
   shouldUseNinjaSpriteStage
 } from '../src/lib/features/studio3d/promptArtAnalyzer.ts';
-import { resolvePromptAnimeCast } from '../src/lib/features/studio3d/animeCharacterArtRenderer.ts';
-import { buildStandaloneFrameState } from '../src/lib/features/studio3d/animeLayeredMotion.ts';
+import {
+  renderAnimeCharacterScene,
+  resolvePromptAnimeCast
+} from '../src/lib/features/studio3d/animeCharacterArtRenderer.ts';
+import { drawCelShadedAnimalActor, isAnimalSpeciesOrActor } from '../src/lib/features/studio3d/animeAnimalArtRenderer.ts';
+import { buildStandaloneFrameState, isLowDetailPrimitiveSvg } from '../src/lib/features/studio3d/animeLayeredMotion.ts';
+import { resolveBackdropKind } from '../src/lib/features/studio3d/animeSceneBackdrops.ts';
 import { evaluateEpisodeFrame, normalizeEpisodeSpec } from '../src/lib/features/studio3d/threlteEpisodeDirector.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -111,6 +122,9 @@ const yamanakaFiles = [
   'lib/features/studio3d/SynthesisModal.svelte',
   'lib/features/studio3d/renderCapabilities.ts',
   'lib/features/studio3d/animeSceneBackdrops.ts',
+  'lib/features/studio3d/animeCharacterArtRenderer.ts',
+  'lib/features/studio3d/animeAnimalArtRenderer.ts',
+  'lib/features/studio3d/animeLayeredMotion.ts',
   'lib/features/studio3d/AnimeCanvasFallbackStage.svelte'
 ];
 
@@ -559,5 +573,115 @@ assert.ok(fallbackStageSrc.includes('allowCombat') && fallbackStageSrc.includes(
 const eduPanels = derivePanelsFromSpec(eduStorySpec as Record<string, unknown>);
 assert.equal(eduPanels[0].cameraAngle, 'wide establishing shot');
 assert.equal(eduPanels[1].actionBeat, 'Budi smiles happily and asks a question');
+
+// Auto (Prompt-Driven) default & Optional Style Overrides across StoryboardGenerator, AnimeGenerator, and YamanakaTypes
+assert.deepEqual(BIOME_OPTIONS[0], { id: '', label: 'Auto (Prompt-Driven)' });
+assert.deepEqual(SCENE_TYPE_OPTIONS[0], { id: '', label: 'Auto (Prompt-Driven)' });
+assert.deepEqual(LIGHTING_OPTIONS[0], { id: '', label: 'Auto (Prompt-Driven)' });
+assert.deepEqual(VFX_THEME_OPTIONS[0], { id: '', label: 'Auto (Prompt-Driven)' });
+
+assert.equal(isAutoStyleValue(''), true);
+assert.equal(isAutoStyleValue('auto'), true);
+assert.equal(isAutoStyleValue('AUTO'), true);
+assert.equal(isAutoStyleValue('sunset'), false);
+
+assert.deepEqual(
+  resolveOptionalStyleOverrides({ biome: '', sceneType: 'auto', lightingPreset: '', vfxTheme: 'AUTO' }),
+  {},
+  'Auto style selections must omit hardcoded overrides from API payloads'
+);
+assert.deepEqual(
+  resolveOptionalStyleOverrides({ biome: 'forest_glade', sceneType: '', lightingPreset: 'sunset', vfxTheme: 'auto' }),
+  { biome: 'forest_glade', lightingPreset: 'sunset' },
+  'Explicit user overrides must be preserved while leaving Auto fields omitted'
+);
+
+const customRoomPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[2], 'Underwater coral sanctuary', 'auto', 'cpu');
+assert.equal(customRoomPayload.biome, undefined, 'Custom prompt on room preset must not force study_room biome');
+
+const styleOverridesSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaStyleOverrides.svelte'), 'utf8');
+assert.ok(styleOverridesSrc.split('\n').length <= 700 && !styleOverridesSrc.includes('—') && !/^\s*\$:/m.test(styleOverridesSrc));
+assert.ok(styleOverridesSrc.includes('Optional Style Overrides') && styleOverridesSrc.includes('Auto (Prompt-Driven)'));
+assert.ok(storyboardSrc.includes("let biome = $state('')") && storyboardSrc.includes("let sceneType = $state('')") && storyboardSrc.includes('resolveOptionalStyleOverrides'));
+assert.ok(animeGenSrc.includes("let biome = $state('')") && animeGenSrc.includes("let sceneType = $state('')") && animeGenSrc.includes('resolveOptionalStyleOverrides'));
+assert.ok(storyboardSrc.includes('<YamanakaStyleOverrides') && animeGenSrc.includes('<YamanakaStyleOverrides'));
+
+// Animal duck river fidelity: cast, backdrops (no bookshelf on "go home"), and stick-figure guard
+const duckPrompt = 'Duck with her mother go home in afternoon throuhg the river';
+const duckCast = resolvePromptAnimeCast(duckPrompt, undefined, 0, 'walk', 'slice_of_life');
+assert.equal(duckCast.length, 2);
+assert.equal(duckCast[0].name, 'Duck');
+assert.equal(duckCast[0].species, 'duckling');
+assert.equal(duckCast[1].name, 'Mother Duck');
+assert.equal(duckCast[1].species, 'mother_duck');
+assert.equal(isAnimalSpeciesOrActor(duckCast[0]), true);
+
+const stickWireframeSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <path d="M50 50 L200 50 L200 220 L50 220 Z" fill="none" stroke="#1a1a2e"/>
+  <circle cx="120" cy="90" r="18" fill="#fde047"/>
+  <line x1="120" y1="110" x2="120" y2="170" stroke="#1a1a2e"/>
+  <line x1="120" y1="130" x2="90" y2="150" stroke="#1a1a2e"/>
+  <line x1="120" y1="170" x2="105" y2="210" stroke="#1a1a2e"/>
+</svg>`;
+assert.equal(isLowDetailPrimitiveSvg(stickWireframeSvg, 'character'), true, 'Stick figure inside wireframe <path> box must be rejected');
+
+// Verify renderAnimeCharacterScene routes ducks to animal painter & river backdrop without indoor bookshelf fill (#854d27)
+const recordedFills: string[] = [];
+const noopFn = (): void => {};
+const mockState = { fillStyle: '#000000' as unknown };
+const mockCtx = {
+  save: noopFn,
+  restore: noopFn,
+  translate: noopFn,
+  scale: noopFn,
+  rotate: noopFn,
+  beginPath: noopFn,
+  closePath: noopFn,
+  moveTo: noopFn,
+  lineTo: noopFn,
+  quadraticCurveTo: noopFn,
+  bezierCurveTo: noopFn,
+  arc: noopFn,
+  ellipse: noopFn,
+  rect: noopFn,
+  roundRect: noopFn,
+  fillRect() {
+    if (typeof mockState.fillStyle === 'string') recordedFills.push(mockState.fillStyle.toLowerCase());
+  },
+  strokeRect: noopFn,
+  clip: noopFn,
+  stroke: noopFn,
+  fill() {
+    if (typeof mockState.fillStyle === 'string') recordedFills.push(mockState.fillStyle.toLowerCase());
+  },
+  createLinearGradient: () => ({ addColorStop: noopFn }),
+  createRadialGradient: () => ({ addColorStop: noopFn }),
+  get fillStyle() {
+    return mockState.fillStyle;
+  },
+  set fillStyle(val: unknown) {
+    mockState.fillStyle = val;
+  },
+  strokeStyle: '#000000',
+  lineWidth: 1,
+  lineCap: 'butt',
+  lineJoin: 'miter',
+  globalAlpha: 1
+} as unknown as CanvasRenderingContext2D;
+
+const duckPlan = analyzePromptVisuals(duckPrompt, 'character', duckCast as unknown as ReadonlyArray<Record<string, unknown>>);
+assert.equal(duckPlan.category, 'character');
+const duckFrameState = {
+  ...buildStandaloneFrameState(duckPlan, 1.2, 0),
+  biome: 'river_meadow',
+  sceneType: 'slice_of_life',
+  lightingPreset: 'sunset' as const
+};
+assert.equal(resolveBackdropKind(duckPlan, duckFrameState), 'meadow_river');
+assert.equal(resolveBackdropKind(duckPlan, { ...duckFrameState, biome: 'prompt_world' }), 'meadow_river', 'Outdoor "go home ... through the river" must resolve meadow_river, never indoor');
+renderAnimeCharacterScene(mockCtx, 640, 360, duckPlan, duckFrameState);
+assert.ok(recordedFills.includes('#fb923c'), 'River ducks must be painted with curved orange duck bills');
+assert.equal(recordedFills.includes('#854d27'), false, 'Outdoor afternoon river duck scene must never draw indoor bookshelf (#854d27)');
+drawCelShadedAnimalActor(mockCtx, 200, 300, 180, duckCast[0], 0.5);
 
 console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, preset-first studio, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');

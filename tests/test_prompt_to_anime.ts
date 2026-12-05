@@ -437,6 +437,23 @@ async function runTests() {
       { configurable: { thread_id: 'prompt_bad_lang' } }
     );
     assert.strictEqual(badLangRun.deliveryStatus, 'failed_invalid_input');
+
+    // Auto options and generic world fallback stay creative without village_bridge or petals bias
+    const promptWorldSpec = animeStory.compilePromptToStorySpec('Clockwork owl hovering over lanternless copper canyons', {
+      biome: 'auto',
+      sceneType: 'auto',
+      lightingPreset: 'auto',
+      vfxTheme: 'auto',
+    });
+    assert.strictEqual(promptWorldSpec.biome, 'desert_dunes');
+    const freeWorldSpec = animeStory.compilePromptToStorySpec('Geometric glass prism refracting prism rays', {
+      biome: 'auto',
+      sceneType: 'auto',
+      lightingPreset: 'auto',
+      vfxTheme: 'auto',
+    });
+    assert.strictEqual(freeWorldSpec.biome, 'prompt_world');
+    assert.strictEqual(freeWorldSpec.threlteStage?.vfxTheme, 'ambient');
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
