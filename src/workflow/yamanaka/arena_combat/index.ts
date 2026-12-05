@@ -1,7 +1,7 @@
 /**
- * Arena-combat renderer: a config-driven 2D anime duel scene for Yamanaka v4.
+ * Arena-combat renderer: a config-driven 2D anime duel scene for Yamanaka.
  *
- * The v4 pipeline could validate a story spec but had nothing that turned one into frames,
+ * The anime story pipeline could validate a story spec but had nothing that turned one into frames,
  * so a 90-second arena scene had no path to a video. This module is that path and nothing
  * more: a declarative spec in, SVG frames plus a WAV and an ffmpeg command out. Every
  * fighter is a procedural rig, because no canonical Sung Jinwoo or Naruto artwork is
@@ -21,14 +21,14 @@ export {
   validateArenaCombatSpec
 } from './schema.js';
 export type {
-  ArenaBeatV4,
+  ArenaBeatSpec,
   BeatSound,
-  StoryboardPanelV4,
+  ArenaStoryboardPanel,
   ArenaBiome,
-  ArenaCombatSpecV4,
-  ArenaCueV4,
-  ArenaLayoutV4,
-  ArenaShotV4,
+  ArenaCombatSpec,
+  ArenaCueSpec,
+  ArenaLayoutSpec,
+  ArenaShotSpec,
   ArenaValidation,
   ArtSourceKind,
   BeatAction,
@@ -38,7 +38,7 @@ export type {
   CameraRailSpec,
   FighterArtResolution,
   FighterPalette,
-  FighterSpecV4,
+  ArenaFighterSpec,
   FighterSpecies,
   StageLight,
   ThrelteLightingPreset,

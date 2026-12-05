@@ -293,13 +293,37 @@ try {
   // import the package directly; without `exports` a consumer cannot resolve the entry at
   // all. Both are what made the package unusable outside this repo's own test.
   assert.strictEqual(manifest.type, 'module', 'the package is ESM, or tsc emits CJS for it');
-  assert.strictEqual(manifest.main, 'src/index.ts', 'the entry point is declared');
+  assert.strictEqual(manifest.main, 'dist/index.js', 'the compiled entry point is declared');
+  assert.strictEqual(manifest.types, 'dist/index.d.ts', 'the compiled types entry point is declared');
+  assert.ok(
+    Array.isArray(manifest.files) && manifest.files.includes('dist/') && manifest.files.includes('src/'),
+    'dist/ and src/ are included in published files'
+  );
   assert.ok(manifest.exports && manifest.exports['.'], 'a "." export is declared');
-  assert.strictEqual(manifest.exports['.'].types, './src/index.ts', 'the export carries its types');
-  assert.strictEqual(manifest.exports['.'].import, './src/index.ts', 'the export carries its import target');
+  assert.strictEqual(manifest.exports['.'].types, './dist/index.d.ts', 'the export carries its compiled types');
+  assert.strictEqual(manifest.exports['.'].import, './dist/index.js', 'the export carries its compiled ESM target');
+  assert.strictEqual(manifest.exports['.'].default, './dist/index.js', 'the export carries its compiled default target');
   assert.ok(manifest.exports['./package.json'], 'package.json stays importable, as tooling expects');
   assert.ok(manifest.scripts && manifest.scripts.build, 'a build script exists so the package can be compiled');
   assert.ok(manifest.scripts.typecheck, 'a typecheck script exists');
+  assert.ok(fs.existsSync(path.join(PKG_DIR, 'dist', 'index.js')), 'compiled packages/motion/dist/index.js must exist');
+  assert.ok(fs.existsSync(path.join(PKG_DIR, 'dist', 'index.d.ts')), 'compiled packages/motion/dist/index.d.ts must exist');
+
+  const rootManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+  assert.ok(
+    Array.isArray(rootManifest.files) &&
+      rootManifest.files.includes('packages/motion/package.json') &&
+      rootManifest.files.includes('packages/motion/dist/**/*.js') &&
+      rootManifest.files.includes('packages/motion/dist/**/*.d.ts'),
+    'root package.json files must publish packages/motion manifest and dist outputs'
+  );
+
+  // Node CJS require() compatibility check against built workspace package.
+  const cjsResolved = require('@konoha/motion');
+  assert.strictEqual(typeof cjsResolved.trackFromWaypoints, 'function', 'CJS require(@konoha/motion) exposes trackFromWaypoints');
+  assert.strictEqual(typeof cjsResolved.planContactSheet, 'function', 'CJS require(@konoha/motion) exposes planContactSheet');
+  assert.strictEqual(typeof cjsResolved.resolveCues, 'function', 'CJS require(@konoha/motion) exposes resolveCues');
+  assert.strictEqual(cjsResolved.MOTION_LIMITS.defaultFps, 24, 'CJS require(@konoha/motion) exposes MOTION_LIMITS');
   // The emit settings are what actually keep it ESM for a browser.
   const buildConfig = JSON.parse(fs.readFileSync(path.join(PKG_DIR, 'tsconfig.build.json'), 'utf8'));
   assert.strictEqual(buildConfig.compilerOptions.module, 'es2022',
@@ -318,9 +342,17 @@ try {
   const lockfile = fs.readFileSync(path.join(ROOT, 'pnpm-lock.yaml'), 'utf8');
   assert.ok(lockfile.includes('packages/motion: {}'), 'the workspace importer is in the lockfile or --frozen-lockfile fails');
 
-  // No hardcoded count: several assertions run per frame inside loops, so a literal here
-  // goes stale the moment a plan changes size and reads as a claim rather than a fact.
-  console.log('test_motion_package: all assertions passed (compile, glide, impacts, camera fov/roll, cues, contact sheet, pagination, determinism, packaging)');
+  Promise.resolve()
+    .then(() => import('@konoha/motion'))
+    .then((esmResolved) => {
+      assert.strictEqual(typeof esmResolved.poseAt, 'function', 'ESM import(@konoha/motion) exposes poseAt');
+      assert.strictEqual(typeof esmResolved.validateGlide, 'function', 'ESM import(@konoha/motion) exposes validateGlide');
+      console.log('test_motion_package: all assertions passed (compile, glide, impacts, camera fov/roll, cues, contact sheet, pagination, determinism, packaging)');
+    })
+    .catch((err) => {
+      console.error(err);
+      process.exitCode = 1;
+    });
 } finally {
   fs.rmSync(outRoot, { recursive: true, force: true });
 }

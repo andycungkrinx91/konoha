@@ -44,7 +44,7 @@ const modelRouter = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset',
 const chatMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router_chat'));
 const { generateObjectBrief, critiqueRender } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'spec_brief'));
 const { generateSceneSpecFromPrompt } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'vision_spec'));
-const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'llm_2d_art_synthesizer'));
+const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer'));
 
 const FETCH_BLOCKED_PORTS = new Set([
   2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080

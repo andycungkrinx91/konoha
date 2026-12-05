@@ -1,22 +1,23 @@
 /**
- * Deterministic Prompt-to-StorySpecV4 compiler for Yamanaka v4.
- * Converts free-form story prompts into validated shots, cues, camera rails, and dynamic asset queries.
+ * Deterministic Prompt-to-AnimeStorySpec compiler for Yamanaka anime stories.
+ * Parses structured storyboards (tables/numbered scenes) and free-form prompts into
+ * validated shots, cues, camera rails, dynamic per-shot moods, and asset queries.
  */
 
 import type {
   AnimeSceneType,
-  AssetQuerySpecV4,
-  AudioEngineV4,
-  AudioLanguageV4,
+  StoryAssetQuerySpec,
+  StoryAudioEngine,
+  StoryAudioLanguage,
   BiomeKind,
   CameraRailKeyframe,
   CameraRailSpec,
-  CharacterSpecV4,
-  DialogueCueV4,
-  DubLanguageV4,
-  MotionCueV4,
-  ShotSpecV4,
-  StorySpecV4,
+  StoryCharacterSpec,
+  StoryDialogueCue,
+  StoryDubLanguage,
+  StoryMotionCue,
+  StoryShotSpec,
+  AnimeStorySpec,
   StoryStageKind,
   ThrelteLightingPreset,
   ThrelteStageSpec,
@@ -28,12 +29,25 @@ import {
   resolveEffectivePreset,
   resolveArtStyle,
   extractCharacters,
+  selectShotCharacterPose,
   buildContextualShotMeta,
   buildContextualDialogueLine,
   applyLlmStoryboardToSpec,
 } from './prompt_characters';
+import {
+  parseStructuredStoryboard,
+  hasStructuredStoryboard,
+  type ParsedStoryboardScene,
+} from './storyboard_parser';
 
-export { isCharacterSubjectPrompt, resolveEffectivePreset, resolveArtStyle, applyLlmStoryboardToSpec };
+export {
+  isCharacterSubjectPrompt,
+  resolveEffectivePreset,
+  resolveArtStyle,
+  applyLlmStoryboardToSpec,
+  parseStructuredStoryboard,
+  hasStructuredStoryboard,
+};
 
 export interface PromptToSpecOptions {
   readonly fps?: number;
@@ -48,10 +62,10 @@ export interface PromptToSpecOptions {
   readonly vfxTheme?: VfxThemeKind;
   readonly soundLanguage?: string;
   readonly translateTo?: string;
-  readonly audioLanguage?: AudioLanguageV4;
-  readonly dubLanguage?: DubLanguageV4;
+  readonly audioLanguage?: StoryAudioLanguage;
+  readonly dubLanguage?: StoryDubLanguage;
   readonly voiceMap?: Readonly<Record<string, string>>;
-  readonly audioEngine?: AudioEngineV4;
+  readonly audioEngine?: StoryAudioEngine;
 }
 
 const ART_ONLY_PRESETS = new Set(['product_shot', 'room', 'logo_3d']);
@@ -66,6 +80,7 @@ export function resolveStageKind(
   if (raw === 'sprite' || raw === 'art') return raw;
   const cleanPreset = typeof preset === 'string' ? preset.trim().toLowerCase() : '';
   if (ART_ONLY_PRESETS.has(cleanPreset)) return 'art';
+  if (hasStructuredStoryboard(prompt)) return 'art';
   return SPRITE_EXPLICIT_RE.test(String(prompt || '')) ? 'sprite' : 'art';
 }
 
@@ -238,16 +253,117 @@ function resolveVfxTheme(prompt: string, profile: BiomeProfile, sceneType: Anime
   return profile.defaultVfx;
 }
 
-function resolveDurationSeconds(prompt: string, override?: number): number {
+function resolveDurationSeconds(prompt: string, override?: number, metadataDuration?: number): number {
   if (typeof override === 'number' && Number.isFinite(override) && override >= 4) {
     return Math.min(180, Math.round(override));
   }
-  const secMatch = prompt.match(/\b(\d{1,3})\s*(?:s|sec|secs|second|seconds)\b/i);
+  if (typeof metadataDuration === 'number' && Number.isFinite(metadataDuration) && metadataDuration >= 4) {
+    return Math.min(180, Math.round(metadataDuration));
+  }
+  const rangeMatch = prompt.match(/\b(\d{1,3})\s*[-–—]+\s*(\d{1,3})\s*(?:detik|s|sec|secs|second|seconds)\b/i);
+  if (rangeMatch) {
+    const hi = Math.max(Number(rangeMatch[1]), Number(rangeMatch[2]));
+    if (hi >= 4) return Math.min(180, hi);
+  }
+  const secMatch = prompt.match(/\b(\d{1,3})\s*(?:detik|s|sec|secs|second|seconds)\b/i);
   if (secMatch) {
     const parsed = Number(secMatch[1]);
     if (parsed >= 4 && parsed <= 180) return parsed;
   }
   return 24;
+}
+
+interface DynamicShotVisuals {
+  readonly sceneType: AnimeSceneType;
+  readonly light: 'day' | 'golden' | 'night';
+  readonly lightingPreset: ThrelteLightingPreset;
+  readonly vfxTheme: VfxThemeKind;
+}
+
+function resolveDynamicShotVisuals(
+  shotText: string,
+  baseSceneType: AnimeSceneType,
+  baseLight: ThrelteLightingPreset,
+  baseVfx: VfxThemeKind,
+  shotIndex: number,
+  shotCount: number
+): DynamicShotVisuals {
+  const text = String(shotText || '').toLowerCase();
+  if (!text.trim()) {
+    const cycleLight: Array<'day' | 'golden' | 'night'> = baseSceneType === 'drama'
+      ? ['day', 'night', 'golden', 'golden']
+      : ['day', 'day', 'golden', 'golden'];
+    const light = cycleLight[shotIndex % cycleLight.length];
+    return {
+      sceneType: shotIndex === shotCount - 1 && baseSceneType !== 'combat' ? 'ambient' : baseSceneType,
+      light,
+      lightingPreset: light === 'golden' ? 'sunset' : baseLight,
+      vfxTheme: baseVfx,
+    };
+  }
+
+  let sceneType: AnimeSceneType = baseSceneType;
+  if (/\b(fight|battle|duel|clash|vs\.?|versus|ambush|sword|scythe|kunai)\b/.test(text)) {
+    sceneType = 'combat';
+  } else if (/\b(kamar|room|indoor|ponsel|phone|desk|office|modern)\b/.test(text)) {
+    sceneType = 'indoor';
+  } else if (/\b(sedih|kesepian|durhaka|melukai|penyesalan|hening|redup|merenung|tekad|sad|lonely|grief|farewell)\b/.test(text)) {
+    sceneType = 'drama';
+  } else if (/\b(kuliah|kampus|belajar|study|reading|library|adab|islam|hormat|student)\b/.test(text)) {
+    sceneType = 'study';
+  } else if (/\b(title\s*card|closing|epilogue|masjid|mosque|fade\s*out)\b/.test(text)) {
+    sceneType = 'ambient';
+  } else if (/\b(rumah|tersenyum|kasih|sayang|membantu|menemani|berdampingan|keluarga|family|home|walk)\b/.test(text)) {
+    sceneType = 'slice_of_life';
+  }
+
+  let light: 'day' | 'golden' | 'night' = 'day';
+  let lightingPreset: ThrelteLightingPreset = baseLight;
+  if (/\b(senja|matahari\s+terbenam|sunset|hangat|warm|golden|siluet|masjid)\b/.test(text)) {
+    light = 'golden';
+    lightingPreset = 'sunset';
+  } else if (/\b(redup|hening|malam|night|midnight|neon|cyber|dim|dingin)\b/.test(text)) {
+    light = 'night';
+    lightingPreset = /\b(neon|cyber|midnight)\b/.test(text) ? 'cyberpunk' : 'studio';
+  } else if (sceneType === 'indoor' || sceneType === 'study') {
+    lightingPreset = /\bkamar|indoor|studio\b/.test(text) ? 'studio' : 'anime-cel';
+  } else if (shotIndex === shotCount - 1 && baseSceneType !== 'combat') {
+    light = 'golden';
+    lightingPreset = 'sunset';
+  }
+
+  let vfxTheme: VfxThemeKind = baseVfx;
+  if (/\b(rain|hujan|storm|sedih|kesepian|redup)\b/.test(text)) {
+    vfxTheme = 'rain';
+  } else if (/\b(senja|tekad|determination|ember|sparks)\b/.test(text)) {
+    vfxTheme = sceneType === 'combat' ? 'embers' : 'petals';
+  } else if (/\b(hangat|kasih|masjid|keluarga|hormat|petals|blossom)\b/.test(text)) {
+    vfxTheme = 'petals';
+  } else if (/\b(kamar|ponsel|study|montage|montase|indoor)\b/.test(text)) {
+    vfxTheme = 'dust_motes';
+  }
+
+  return { sceneType, light, lightingPreset, vfxTheme };
+}
+
+function slugifyShotTitle(raw: string, idx: number): string {
+  const cleaned = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 48);
+  return cleaned || `scene_${idx + 1}`;
+}
+
+function resolveDefaultShotCount(totalFrames: number, durationSeconds: number, storyboardScenes?: readonly ParsedStoryboardScene[]): number {
+  if (storyboardScenes && storyboardScenes.length >= 2) {
+    return Math.min(totalFrames, Math.max(2, Math.min(40, storyboardScenes.length)));
+  }
+  if (durationSeconds < 24) return Math.min(totalFrames, 4);
+  if (durationSeconds <= 36) return Math.min(totalFrames, Math.max(4, Math.floor(durationSeconds / 6)));
+  // Smoothly scale from 6 scenes at 36s up to 40 scenes at 90s+.
+  const scaled = Math.min(40, Math.round(6 + ((durationSeconds - 36) * 34) / 54));
+  return Math.min(totalFrames, scaled);
 }
 
 const PRESET_SHOT_LABELS: Readonly<Record<string, readonly string[]>> = {
@@ -264,18 +380,18 @@ function buildShots(
   sceneType: AnimeSceneType,
   lightingPreset: ThrelteLightingPreset,
   vfxTheme: VfxThemeKind,
-  characters: readonly CharacterSpecV4[],
+  characters: readonly StoryCharacterSpec[],
   cleanPrompt: string,
   preset?: string,
-): ShotSpecV4[] {
+  parsedScenes?: readonly ParsedStoryboardScene[],
+): StoryShotSpec[] {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
   const presetLabels = preset ? PRESET_SHOT_LABELS[preset] : undefined;
   const labels = presetLabels
     || (highEnergy
       ? ['establishing_approach', 'ambush_confrontation', 'clash_exchange', 'climax_finisher', 'aftermath_resolve', 'epilogue_horizon']
       : ['establishing_space', 'character_focus', 'shared_exchange', 'closing_beat', 'gentle_outro', 'final_stillness']);
-  const baseLight = lightingPreset === 'sunset' ? 'golden' : lightingPreset === 'cyberpunk' ? 'night' : 'day';
-  const shots: ShotSpecV4[] = [];
+  const shots: StoryShotSpec[] = [];
   let cursor = 0;
 
   for (let i = 0; i < shotCount; i += 1) {
@@ -283,19 +399,34 @@ function buildShots(
     const remainingFrames = totalFrames - cursor;
     const span = i === shotCount - 1 ? remainingFrames : Math.max(1, Math.round(remainingFrames / remainingShots));
     const end = cursor + span;
-    const shotName = labels[i] || `shot_${i + 1}`;
-    const meta = buildContextualShotMeta(i, shotName, characters, cleanPrompt, sceneType);
+    const sbScene = parsedScenes && i < parsedScenes.length ? parsedScenes[i] : undefined;
+    const shotName = sbScene ? slugifyShotTitle(sbScene.title, i) : (labels[i % labels.length] || `shot_${i + 1}`);
+    const contextual = buildContextualShotMeta(i, shotName, characters, cleanPrompt, sceneType);
+    const dynamicText = sbScene ? sbScene.rawText : `${shotName} ${contextual.actionBeat}`;
+    const shotVisual = resolveDynamicShotVisuals(dynamicText, sceneType, lightingPreset, vfxTheme, i, shotCount);
+    const pose = selectShotCharacterPose(dynamicText, shotVisual.sceneType, i);
+
+    const visualAction = sbScene?.visualAction || contextual.actionBeat;
+    const cameraAngle = sbScene?.shotDirection || contextual.cameraAngle;
+    const description = sbScene
+      ? `${sbScene.title} (${cameraAngle}): ${visualAction}`
+      : contextual.description;
+
     shots.push({
       id: i + 1,
       name: shotName,
       a: cursor,
       b: end,
-      light: i === shotCount - 1 && lightingPreset === 'anime-cel' ? 'golden' : baseLight,
-      sceneType,
-      vfxTheme,
-      description: meta.description,
-      cameraAngle: meta.cameraAngle,
-      actionBeat: meta.actionBeat,
+      light: shotVisual.light,
+      sceneType: shotVisual.sceneType,
+      lightingPreset: shotVisual.lightingPreset,
+      vfxTheme: shotVisual.vfxTheme,
+      description,
+      visualAction,
+      cameraAngle,
+      actionBeat: visualAction,
+      pose,
+      ...(sbScene?.narration ? { narration: sbScene.narration } : {}),
     });
     cursor = end;
   }
@@ -309,7 +440,7 @@ function buildCameraRail(
 ): CameraRailSpec {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
   const keyframes: CameraRailKeyframe[] = [];
-  const points = Math.max(2, Math.min(5, shotCount + 1));
+  const points = Math.max(2, Math.min(24, shotCount + 1));
 
   for (let i = 0; i < points; i += 1) {
     const frame = i === points - 1 ? totalFrames : Math.round((i / (points - 1)) * totalFrames);
@@ -317,7 +448,7 @@ function buildCameraRail(
     const x = Number((-2.2 + ratio * 4.4).toFixed(2));
     const y = Number((1.3 + Math.sin(ratio * Math.PI) * (highEnergy ? 0.65 : 0.2)).toFixed(2));
     const z = Number((highEnergy ? 6.2 - Math.sin(ratio * Math.PI) * 1.4 : 5.6 - ratio * 0.7).toFixed(2));
-    const dutchDeg = highEnergy ? Number((((i % 2 === 0 ? -1 : 1) * (3 + i))).toFixed(1)) : 0;
+    const dutchDeg = highEnergy ? Number((((i % 2 === 0 ? -1 : 1) * (3 + (i % 5)))).toFixed(1)) : 0;
     const fov = highEnergy ? Math.round(44 - Math.sin(ratio * Math.PI) * 6) : 40;
     keyframes.push({
       frame,
@@ -331,22 +462,20 @@ function buildCameraRail(
   return {
     keyframes,
     easing: highEnergy || sceneType === 'drama' ? 'quintic' : 'linear',
-    trauma: highEnergy ? 0.45 : sceneType === 'drama' ? 0.15 : 0,
+    trauma: highEnergy ? 0.45 : sceneType === 'drama' ? 0.12 : 0,
   };
 }
 
 function buildCuesAndMotions(
-  characters: readonly CharacterSpecV4[],
-  shots: readonly ShotSpecV4[],
+  characters: readonly StoryCharacterSpec[],
+  shots: readonly StoryShotSpec[],
   fps: number,
   sceneType: AnimeSceneType,
   cleanPrompt: string,
-): { cues: DialogueCueV4[]; motionCues: MotionCueV4[] } {
-  const highEnergy = sceneType === 'combat' || sceneType === 'action';
-  const motions = highEnergy ? ['walk', 'dash', 'combat', 'jump'] : ['idle', 'walk', 'wave', 'idle'];
-
-  const cues: DialogueCueV4[] = [];
-  const motionCues: MotionCueV4[] = [];
+): { cues: StoryDialogueCue[]; motionCues: StoryMotionCue[] } {
+  const cues: StoryDialogueCue[] = [];
+  const motionCues: StoryMotionCue[] = [];
+  let prevCueEnd = 0;
 
   for (let i = 0; i < shots.length; i += 1) {
     const shot = shots[i];
@@ -354,20 +483,27 @@ function buildCuesAndMotions(
     const endSec = Number((shot.b / fps).toFixed(2));
     const span = endSec - startSec;
     const actor = characters[i % characters.length];
+    const shotSceneType = shot.sceneType || sceneType;
+    const dynamicPose = shot.pose || selectShotCharacterPose(shot.visualAction || shot.description || '', shotSceneType, i);
 
     motionCues.push({
       id: `m${i + 1}_${actor.id}`,
       actor: actor.id,
-      motion: actor.pose || motions[i % motions.length],
+      motion: dynamicPose,
       start: startSec,
       end: endSec,
     });
 
-    if (span >= 1.2) {
-      const cueStart = Number((startSec + Math.min(0.4, span * 0.12)).toFixed(2));
-      const cueEnd = Number(Math.min(endSec - 0.15, cueStart + Math.min(2.6, span * 0.65)).toFixed(2));
+    const explicitNarration = typeof shot.narration === 'string' ? shot.narration.trim() : '';
+    const minSpan = explicitNarration ? 0.4 : 1.2;
+    if (span >= minSpan) {
+      const leadOffset = Math.min(0.35, span * 0.1);
+      const cueStart = Number(Math.max(prevCueEnd + 0.02, startSec + leadOffset).toFixed(2));
+      const maxCueLen = explicitNarration ? Math.max(1.2, span - 0.15) : Math.min(2.6, span * 0.65);
+      const cueEnd = Number(Math.min(endSec - 0.05, cueStart + maxCueLen).toFixed(2));
       if (cueEnd > cueStart) {
-        const line = buildContextualDialogueLine(i, actor, characters, cleanPrompt, sceneType);
+        const line = explicitNarration
+          || buildContextualDialogueLine(i, actor, characters, cleanPrompt, shotSceneType);
         cues.push({
           id: `c${i + 1}_${actor.id}`,
           speaker: actor.id,
@@ -377,6 +513,7 @@ function buildCuesAndMotions(
           text: line,
           subtitle: line,
         });
+        prevCueEnd = cueEnd;
       }
     }
   }
@@ -386,11 +523,11 @@ function buildCuesAndMotions(
 function buildAssetQueries(
   prompt: string,
   profile: BiomeProfile,
-  characters: readonly CharacterSpecV4[],
+  characters: readonly StoryCharacterSpec[],
   sceneType: AnimeSceneType,
-): AssetQuerySpecV4[] {
+): StoryAssetQuerySpec[] {
   const cleanPrompt = sanitizeQueryText(prompt);
-  const queries: AssetQuerySpecV4[] = [
+  const queries: StoryAssetQuerySpec[] = [
     {
       role: 'skybox_horizon',
       kind: 'skybox',
@@ -437,18 +574,19 @@ function buildAssetQueries(
   return queries;
 }
 
-/** Compile a free-form story prompt into a deterministic, validator-ready StorySpecV4. */
-export function compilePromptToStorySpecV4(
+/** Compile a free-form prompt or structured storyboard into a validated AnimeStorySpec. */
+export function compilePromptToStorySpec(
   prompt: string,
   options: PromptToSpecOptions = {},
-): StorySpecV4 {
+): AnimeStorySpec {
   const cleanPrompt = String(prompt || '').trim();
   if (!cleanPrompt) {
-    throw new Error('compilePromptToStorySpecV4 requires a non-empty prompt');
+    throw new Error('compilePromptToStorySpec requires a non-empty prompt');
   }
 
+  const parsedStoryboard = parseStructuredStoryboard(cleanPrompt);
   const fps = Number.isInteger(options.fps) && (options.fps || 0) > 0 ? Number(options.fps) : 24;
-  const durationSeconds = resolveDurationSeconds(cleanPrompt, options.durationSeconds);
+  const durationSeconds = resolveDurationSeconds(cleanPrompt, options.durationSeconds, parsedStoryboard?.metadata.durationSeconds);
   const totalFrames = durationSeconds * fps;
   const explicitPreset = typeof options.preset === 'string' ? options.preset.trim().toLowerCase() : '';
   const presetId = resolveEffectivePreset(cleanPrompt, explicitPreset || undefined);
@@ -464,17 +602,24 @@ export function compilePromptToStorySpecV4(
     || ((presetId === 'product_shot' || presetId === 'logo_3d') ? 'none' : undefined);
   const vfxTheme = resolveVfxTheme(cleanPrompt, profile, sceneType, effectiveVfxOverride);
   const characters = extractCharacters(cleanPrompt, sceneType);
-  const defaultShots = Math.min(
-    totalFrames,
-    durationSeconds >= 24 ? Math.min(6, Math.max(4, Math.floor(durationSeconds / 6))) : 4
-  );
+  const defaultShots = resolveDefaultShotCount(totalFrames, durationSeconds, parsedStoryboard?.scenes);
   const shotCount = Number.isInteger(options.shotCount) && (options.shotCount || 0) >= 1
     ? Math.min(totalFrames, Number(options.shotCount))
     : defaultShots;
 
   const stage = resolveStageKind(cleanPrompt, explicitPreset || presetId, options.stage);
   const artStyle = resolveArtStyle(cleanPrompt, presetId, sceneType);
-  const shots = buildShots(totalFrames, shotCount, sceneType, lightingPreset, vfxTheme, characters, cleanPrompt, explicitPreset || presetId || undefined);
+  const shots = buildShots(
+    totalFrames,
+    shotCount,
+    sceneType,
+    lightingPreset,
+    vfxTheme,
+    characters,
+    cleanPrompt,
+    explicitPreset || presetId || undefined,
+    parsedStoryboard?.scenes
+  );
   const cameraRail = buildCameraRail(totalFrames, sceneType, shotCount);
   const { cues, motionCues } = buildCuesAndMotions(characters, shots, fps, sceneType, cleanPrompt);
   const beatFrameSet = new Set<number>();
@@ -489,6 +634,7 @@ export function compilePromptToStorySpecV4(
   const assetQueries = buildAssetQueries(cleanPrompt, profile, characters, sceneType);
 
   const title = options.title?.trim()
+    || parsedStoryboard?.metadata.title
     || cleanPrompt.replace(/[.!?]+$/, '').slice(0, 72);
   const shotDescription = shots[0]?.description || `${title} — ${sceneType}`;
 
@@ -509,12 +655,12 @@ export function compilePromptToStorySpecV4(
     options.soundLanguage === 'ja' || options.soundLanguage === 'en' || options.soundLanguage === 'id'
       ? options.soundLanguage
       : undefined
-  )) as AudioLanguageV4 | undefined;
+  )) as StoryAudioLanguage | undefined;
   const resolvedDubLang = (options.dubLanguage ?? (
     options.translateTo === 'none' || options.translateTo === 'id' || options.translateTo === 'en' || options.translateTo === 'ja'
       ? options.translateTo
       : undefined
-  )) as DubLanguageV4 | undefined;
+  )) as StoryDubLanguage | undefined;
 
   return {
     title,

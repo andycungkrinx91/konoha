@@ -1,13 +1,17 @@
 <script lang="ts">
   import { toast } from '#lib/state/toast.svelte.ts';
   import {
+    YAMANAKA_MAX_SOURCE_IMAGES,
+    YAMANAKA_MAX_SOURCE_IMAGE_BYTES,
+    normalizeSourceImageDataUrl,
     uploadYamanakaSourceImages,
+    validateSourceImageFile,
     type YamanakaSourceImage
   } from './yamanakaClient.ts';
 
   let {
     images = $bindable<YamanakaSourceImage[]>([]),
-    maxImages = 20
+    maxImages = YAMANAKA_MAX_SOURCE_IMAGES
   }: {
     images?: YamanakaSourceImage[];
     maxImages?: number;
@@ -41,23 +45,25 @@
 
     const accepted = files.slice(0, remainingSlots);
     const rejectedCount = files.length - accepted.length;
+    const validated: Array<{ file: File; mimeType: string }> = [];
 
     for (const file of accepted) {
-      if (!/^image\/(png|jpeg|webp)$/i.test(file.type)) {
-        uploadError = `Unsupported file "${file.name}": use PNG, JPEG, or WebP images.`;
+      const check = validateSourceImageFile(file, YAMANAKA_MAX_SOURCE_IMAGE_BYTES);
+      if (!check.ok) {
+        uploadError = check.error;
+        toast.error(check.error);
+        if (fileInputEl) fileInputEl.value = '';
         return;
       }
-      if (file.size > 10 * 1024 * 1024) {
-        uploadError = `File "${file.name}" exceeds the 10 MB per-image limit.`;
-        return;
-      }
+      validated.push({ file, mimeType: check.mimeType });
     }
 
     isUploading = true;
+    const newlyUploaded: YamanakaSourceImage[] = [];
     try {
-      const newlyUploaded: YamanakaSourceImage[] = [];
-      for (const file of accepted) {
-        const data_base64 = await readFileAsBase64(file);
+      for (const { file, mimeType } of validated) {
+        const rawDataUrl = await readFileAsBase64(file);
+        const data_base64 = normalizeSourceImageDataUrl(rawDataUrl, mimeType);
         const res = await uploadYamanakaSourceImages([{ filename: file.name, data_base64 }]);
         if (Array.isArray(res.images)) {
           newlyUploaded.push(...res.images);
@@ -71,6 +77,9 @@
         uploadError = `Uploaded ${newlyUploaded.length} image(s); ${rejectedCount} skipped due to the ${maxImages}-image limit.`;
       }
     } catch (err) {
+      if (newlyUploaded.length > 0) {
+        images = [...images, ...newlyUploaded];
+      }
       uploadError = err instanceof Error ? err.message : String(err);
       toast.error('Image upload failed: ' + uploadError);
     } finally {
@@ -145,14 +154,14 @@
         {isUploading ? 'Uploading source images...' : 'Drag & drop product photos here or browse files'}
       </p>
       <p class="text-[11px]" style="color: var(--am-ink-3);">
-        Supports multi-select (e.g. 10 product photos at once), max 10 MB per image.
+        Supports multi-select (e.g. 10 product photos at once), max 5 MB per image.
       </p>
     </div>
 
     <input
       bind:this={fileInputEl}
       type="file"
-      accept="image/png,image/jpeg,image/webp"
+      accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp"
       multiple
       class="sr-only"
       id="yamanaka-source-file-input"

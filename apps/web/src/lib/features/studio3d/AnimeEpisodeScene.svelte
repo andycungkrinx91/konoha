@@ -120,7 +120,7 @@
   cameraX={frameState.cameraPosition[0]}
   cameraY={frameState.cameraPosition[1]}
 />
-<AnimeCharacterRig bind:this={characterRigRef} actors={frameState.actors} timeSec={frameState.timeSec} />
+<AnimeCharacterRig bind:this={characterRigRef} actors={frameState.actors} timeSec={frameState.timeSec} sceneType={frameState.sceneType} />
 <AnimeVfxEmitter bind:this={vfxEmitterRef} {frameState} />
 {#if enablePost}
   <AnimePostComposer

@@ -1,7 +1,7 @@
 /**
  * Deterministic multi-genre frame director for Yamanaka 2D/3D Dynamic Anime episodes in Threlte.
  * Supports dialogue, slice of life, drama, study/indoor, ambient, and action genres across both
- * StorySpecV4 (`shots: [{ id, name, a, b, light }]`, `characters`, `cues`, `motionCues`, `biome`,
+ * AnimeStorySpec (`shots: [{ id, name, a, b, light }]`, `characters`, `cues`, `motionCues`, `biome`,
  * `sceneType`, `threlteStage`) and EpisodeSpec inputs with zero wall-clock jitter.
  */
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { getNinjaBySlug, type AnimeMotionMode } from '#lib/shared/ui/ninjaRoster
 import { evaluateNinjaKinematics, type NinjaPoseKey } from '#lib/shared/ui/ninjaKinematics.ts';
 import { resolveStudioPreset, type StudioLightingPresetId, type StudioLightPreset } from './animeStudioShaders.ts';
 import {
+  deriveShotMotionLabel,
   disposeObjectTree,
   evaluateActiveSubtitle,
   extractExplicitImpactFrames,
@@ -17,7 +18,9 @@ import {
   normalizeBackdropPlates,
   normalizeEpisodeMotionCues,
   normalizeSubtitleCues,
+  resolveBeatAndImpactEnvelope,
   resolveCharacterDisplayList,
+  resolveEffectiveStageMode,
   resolveExplicitStageMode,
   sliceCameraRailForShot,
   synthesizeSceneSubtitleCues,
@@ -74,6 +77,11 @@ export interface EpisodeShotSpec {
   description?: string;
   caption?: string;
   dialogue?: string;
+  cameraAngle?: string;
+  actionBeat?: string;
+  biome?: string;
+  pose?: string;
+  expression?: string;
   startSec?: number;
   endSec?: number;
   a?: number;
@@ -169,6 +177,13 @@ export interface EpisodeFrameState {
   skyboxUrl?: string;
   backdropPlates?: BackdropPlateSpec[];
   stage?: 'sprite' | 'art' | string;
+  shotName?: string;
+  biome?: string;
+  cameraAngle?: string;
+  actionBeat?: string;
+  shotDescription?: string;
+  shotPose?: string;
+  shotExpression?: string;
   activeMotion?: string;
   activeSubtitle?: ActiveSubtitleState | null;
   actors: EvaluatedActorFrame[];
@@ -289,7 +304,7 @@ function normalizeCharactersToActors(rawChars: unknown, sceneType: string): Epis
 }
 
 /**
- * Normalizes both StorySpecV4 (`shots: [{ id, name, a, b, light }]`, `characters`,
+ * Normalizes both AnimeStorySpec (`shots: [{ id, name, a, b, light }]`, `characters`,
  * `cues`, `motionCues`, `biome`, `sceneType`, `threlteStage`) and EpisodeSpec into
  * a unified EpisodeSpec with neutral multi-genre defaults.
  */
@@ -309,6 +324,7 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
   const rootSkyboxUrl = normalizeAssetUrl(src.skyboxUrl ?? stageCfg.skyboxUrl);
   const rootBackdropPlates = normalizeBackdropPlates(src.backdropPlates ?? stageCfg.backdropPlates);
   const promptText = String(src.prompt ?? src.title ?? '');
+  const resolvedStage = resolveEffectiveStageMode(explicitStage, src, promptText, sceneType);
   const charDisplay = resolveCharacterDisplayList(src.characters ?? stageCfg.characters, promptText);
   const rawLlmScenes = (src.llmArtwork && typeof src.llmArtwork === 'object'
     && Array.isArray((src.llmArtwork as Record<string, unknown>).scenes))
@@ -371,9 +387,11 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
     : undefined;
 
   const normalizedShots: EpisodeShotSpec[] = preliminaryShots.map(({ s, startSec, endSec }, idx) => {
-    const shotSceneType = String(s.sceneType || sceneType);
-    const shotVfxTheme = inferVfxTheme(s.vfxTheme ?? src.vfxTheme ?? stageCfg.vfxTheme, shotSceneType, biome);
-    const lightingPreset = mapLightHintToPresetId(s.lightingPreset ?? s.light ?? stageCfg.lightingPreset ?? src.lightingPreset);
+    const llmScene = rawLlmScenes?.[idx];
+    const shotSceneType = String(s.sceneType || llmScene?.sceneType || sceneType);
+    const shotBiome = String(s.biome || llmScene?.biome || biome);
+    const shotVfxTheme = inferVfxTheme(s.vfxTheme ?? src.vfxTheme ?? stageCfg.vfxTheme, shotSceneType, shotBiome);
+    const lightingPreset = mapLightHintToPresetId(s.lightingPreset ?? s.light ?? llmScene?.lightingPreset ?? llmScene?.light ?? stageCfg.lightingPreset ?? src.lightingPreset);
     const shotSkyboxUrl = normalizeAssetUrl(s.skyboxUrl);
     const shotBackdropPlates = Array.isArray(s.backdropPlates) ? normalizeBackdropPlates(s.backdropPlates) : undefined;
     const shotActors = Array.isArray(s.actors) && s.actors.length > 0
@@ -385,7 +403,15 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
 
     return {
       id: String(s.id || `shot-${idx}`),
-      name: s.name ? String(s.name) : undefined,
+      name: s.name ? String(s.name) : (typeof llmScene?.name === 'string' ? llmScene.name : undefined),
+      ...(typeof (s.description ?? llmScene?.description ?? llmScene?.caption) === 'string'
+        ? { description: String(s.description ?? llmScene?.description ?? llmScene?.caption) }
+        : {}),
+      ...(typeof (s.cameraAngle ?? llmScene?.cameraAngle) === 'string' ? { cameraAngle: String(s.cameraAngle ?? llmScene?.cameraAngle) } : {}),
+      ...(typeof (s.actionBeat ?? llmScene?.actionBeat) === 'string' ? { actionBeat: String(s.actionBeat ?? llmScene?.actionBeat) } : {}),
+      ...(shotBiome ? { biome: shotBiome } : {}),
+      ...(typeof (s.pose ?? llmScene?.pose) === 'string' ? { pose: String(s.pose ?? llmScene?.pose) } : {}),
+      ...(typeof (s.expression ?? llmScene?.expression) === 'string' ? { expression: String(s.expression ?? llmScene?.expression) } : {}),
       startSec,
       endSec,
       sceneType: shotSceneType,
@@ -407,7 +433,7 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
   const explicitBeatFrames = Array.isArray(src.beatFrames) ? src.beatFrames.map(Number).filter(Number.isFinite) : [];
   const derivedActionBeats = explicitBeatFrames.length > 0
     ? explicitBeatFrames
-    : (/(action|combat|chase|drama)/i.test(sceneType) && normalizedShots.length > 1
+    : (/(action|combat|chase)/i.test(sceneType) && normalizedShots.length > 1
         ? normalizedShots.slice(1).map((shot) => Math.max(1, Math.round((shot.startSec ?? 0) * fps)))
         : []);
 
@@ -421,7 +447,7 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
     ...(typeof src.artStyle === 'string' ? { artStyle: src.artStyle } : {}),
     modelId: typeof src.modelId === 'string' ? src.modelId : undefined,
     ...(Array.isArray(src.characters) ? { characters: src.characters as Array<Record<string, unknown> | string> } : {}),
-    ...(explicitStage ? { stage: explicitStage } : {}),
+    stage: resolvedStage,
     fps,
     durationSec,
     ...(Number.isFinite(rawTotalFrames) && rawTotalFrames > 0 ? { totalFrames: rawTotalFrames } : {}),
@@ -468,56 +494,6 @@ function sampleCatmullPoint(points: [number, number, number][], u: number, fallb
   );
   const pt = curve.getPointAt(Math.max(0, Math.min(1, u)));
   return [pt.x, pt.y, pt.z];
-}
-
-function resolveBeatAndImpactEnvelope(
-  frameIndex: number,
-  fps: number,
-  beatFrames: number[],
-  impactFrames: number[],
-  baseTrauma: number
-): { trauma: number; beatPulse: number; impactFlash: boolean } {
-  let trauma = Math.max(0, Math.min(1, Number.isFinite(baseTrauma) ? baseTrauma : 0));
-  let beatPulse = 0;
-  let impactFlash = false;
-
-  // Gentle pacing pulses on beatFrames (never trigger monochrome impact flashes)
-  for (const rawBeat of beatFrames) {
-    const beat = Math.round(Number(rawBeat));
-    if (!Number.isFinite(beat) || beat < 0) continue;
-    const deltaFrames = frameIndex - beat;
-    if (deltaFrames >= 0) {
-      const dtSec = deltaFrames / fps;
-      const pulse = Math.exp(-5.5 * dtSec) * 0.45;
-      if (pulse > beatPulse) beatPulse = pulse;
-    }
-  }
-
-  // Explicit high-energy impactFrames drive 1-frame flash & trauma shake
-  for (const rawImpact of impactFrames) {
-    const impact = Math.round(Number(rawImpact));
-    if (!Number.isFinite(impact) || impact < 0) continue;
-    if (frameIndex === impact) {
-      impactFlash = true;
-      trauma = Math.max(trauma, 0.92);
-      beatPulse = 1;
-      continue;
-    }
-    const deltaFrames = frameIndex - impact;
-    if (deltaFrames > 0) {
-      const dtSec = deltaFrames / fps;
-      const decayedTrauma = Math.max(0, 0.92 - 1.35 * dtSec);
-      const decayedPulse = Math.exp(-5.5 * dtSec);
-      if (decayedTrauma > trauma) trauma = decayedTrauma;
-      if (decayedPulse > beatPulse) beatPulse = decayedPulse;
-    }
-  }
-
-  return {
-    trauma: Math.max(0, Math.min(1, trauma)),
-    beatPulse: Math.max(0, Math.min(1, beatPulse)),
-    impactFlash
-  };
 }
 
 /**
@@ -611,7 +587,7 @@ export function evaluateEpisodeFrame(
     : (DEFAULT_EPISODE_SPEC.shots?.[0]?.actors || []);
 
   const motionCues = Array.isArray(spec.normalizedMotionCues) ? spec.normalizedMotionCues : [];
-  let activeEpisodeMotion: string | undefined;
+  let activeEpisodeMotion: string | undefined = deriveShotMotionLabel(activeShot, sceneType);
 
   const actors: EvaluatedActorFrame[] = rawActors.map((actor, idx) => {
     const profile = getNinjaBySlug(actor.slug);
@@ -687,6 +663,13 @@ export function evaluateEpisodeFrame(
     skyboxUrl,
     backdropPlates,
     ...(spec.stage ? { stage: spec.stage } : {}),
+    ...(activeShot?.name ? { shotName: activeShot.name } : {}),
+    ...(activeShot?.biome || spec.biome ? { biome: activeShot?.biome || spec.biome } : {}),
+    ...(activeShot?.cameraAngle ? { cameraAngle: activeShot.cameraAngle } : {}),
+    ...(activeShot?.actionBeat ? { actionBeat: activeShot.actionBeat } : {}),
+    ...(activeShot?.description ? { shotDescription: activeShot.description } : {}),
+    ...(activeShot?.pose ? { shotPose: activeShot.pose } : {}),
+    ...(activeShot?.expression ? { shotExpression: activeShot.expression } : {}),
     ...(activeEpisodeMotion ? { activeMotion: activeEpisodeMotion } : {}),
     activeSubtitle,
     actors

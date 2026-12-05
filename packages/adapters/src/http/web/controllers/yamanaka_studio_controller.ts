@@ -2,7 +2,7 @@
 
 /**
  * Yamanaka Studio HTTP & SSE Controller (/api/v1/yamanaka/*).
- * Provides hardware capability inspection, deterministic StorySpecV4 storyboard
+ * Provides hardware capability inspection, deterministic AnimeStorySpec storyboard
  * generation, async Threlte 2D anime rendering jobs, live SSE progress streams,
  * and path-confined MP4 video delivery.
  */
@@ -17,9 +17,9 @@ import { requireHostModule } from '../../../host_bridges.js';
 
 const computeSelector = requireHostModule<any>('mcp/three_asset/compute_selector');
 const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
-const promptToSpec = requireHostModule<any>('workflow/yamanaka/video_v4/prompt_to_spec');
-const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
-const llm2DArt = requireHostModule<any>('workflow/yamanaka/video_v4/llm_2d_art_synthesizer');
+const promptToSpec = requireHostModule<any>('workflow/yamanaka/anime_story/prompt_to_spec');
+const storySchema = requireHostModule<any>('workflow/yamanaka/anime_story/story_schema');
+const llm2DArt = requireHostModule<any>('workflow/yamanaka/anime_story/llm_2d_art_synthesizer');
 import {
   JOB_ID_RE,
   buildStoryboardPanels,
@@ -34,17 +34,22 @@ import {
   resolveContainedAnimeAudioPath,
   resolveSafeJobDir,
   resolveStudioAnimeRoot,
-  runAnimeV4Workflow,
+  runAnimeStoryWorkflow,
   serializeJobSummary,
-  streamMediaFile,
   synthesizeDistinctPanelScenes,
   validateSpecCompileOptions,
   type AnimeJobRecord,
   type AnyRec,
   type LlmArtworkSceneEntry,
   type StudioAudioMasterDeps,
-  type StorySpecV4
+  type AnimeStorySpec
 } from './yamanaka_studio_helpers';
+import {
+  loadYamanakaPresetsModule,
+  resolveAudioFileForTrack,
+  resolvePresetRequestBody,
+  serveValidatedJobMedia
+} from './yamanaka_studio_workflow';
 import {
   handleList2DModels,
   handleServeSourceImage,
@@ -55,7 +60,7 @@ import {
 const { sendSafeError, sendJson, parseBody } = common;
 const { COMPUTE_MODES, detectComputeHardware } = computeSelector;
 const { resolveThrelteRenderConfig, renderEpisodeWithThrelte } = threlteRenderer;
-const { compilePromptToStorySpecV4, resolveEffectivePreset } = promptToSpec;
+const { compilePromptToStorySpec, resolveEffectivePreset } = promptToSpec;
 const { synthesize2DScenesWithLlm } = llm2DArt;
 const {
   BIOME_KINDS,
@@ -65,7 +70,7 @@ const {
   AUDIO_LANGUAGES,
   DUB_LANGUAGES,
   AUDIO_ENGINES,
-  validateStorySpecV4
+  validateAnimeStorySpec
 } = storySchema;
 
 const MAX_IN_MEMORY_JOBS = 100;
@@ -163,40 +168,7 @@ function handleGetCapabilities(state: StudioRuntimeState, res: ServerResponse): 
   }
 }
 
-function loadYamanakaPresetsModule(): {
-  listYamanakaPresets: () => unknown[];
-  resolveYamanakaPreset: (presetId: unknown, overrides?: Record<string, unknown>) => Record<string, any>;
-} {
-  const { requireHostModule } = require('../../../host_bridges');
-  return requireHostModule('workflow/yamanaka/presets');
-}
-
-function resolvePresetRequestBody(body: AnyRec): {
-  ok: true;
-  presetResolved: Record<string, any> | null;
-  enrichedBody: AnyRec;
-} | {
-  ok: false;
-  error: string;
-} {
-  if (body.preset === undefined && body.mode === undefined) {
-    return { ok: true, presetResolved: null, enrichedBody: body };
-  }
-  try {
-    const presetResolved = loadYamanakaPresetsModule().resolveYamanakaPreset(body.preset, {
-      mode: body.mode,
-      compute: body.computeMode ?? body.compute_mode
-    });
-    const enrichedBody: AnyRec = {
-      ...body,
-      fps: body.fps ?? presetResolved.fps,
-      durationSeconds: body.durationSeconds ?? presetResolved.duration_sec
-    };
-    return { ok: true, presetResolved, enrichedBody };
-  } catch (presetErr) {
-    return { ok: false, error: presetErr instanceof Error ? presetErr.message : String(presetErr) };
-  }
-}
+const MAX_STUDIO_STORY_BODY_BYTES = 8 * 1024 * 1024;
 
 async function handleStoryboardGenerate(
   state: StudioRuntimeState,
@@ -204,7 +176,7 @@ async function handleStoryboardGenerate(
   res: ServerResponse
 ): Promise<true> {
   try {
-    const body = (await parseBody(req, res)) ?? {};
+    const body = (await parseBody(req, res, MAX_STUDIO_STORY_BODY_BYTES)) ?? {};
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     if (!prompt) {
       return sendJson(res, 400, { success: false, error: 'prompt must be a non-empty string' });
@@ -229,11 +201,11 @@ async function handleStoryboardGenerate(
     const compileOptions = {
       ...parsedOpts.options,
       ...(presetId ? { preset: presetId } : {}),
-      ...(srcCount >= 2 && !parsedOpts.options.shotCount ? { shotCount: Math.min(20, srcCount) } : {}),
-      ...(srcCount >= 2 ? { durationSeconds: Math.max(Number(parsedOpts.options.durationSeconds || 4), Math.min(40, srcCount * 2)) } : {})
+      ...(srcCount >= 2 && !parsedOpts.options.shotCount ? { shotCount: Math.min(40, srcCount) } : {}),
+      ...(srcCount >= 2 ? { durationSeconds: Math.max(Number(parsedOpts.options.durationSeconds || 4), Math.min(180, srcCount * 2)) } : {})
     };
-    let spec = compilePromptToStorySpecV4(prompt, compileOptions);
-    const validation = validateStorySpecV4(spec);
+    let spec = compilePromptToStorySpec(prompt, compileOptions);
+    const validation = validateAnimeStorySpec(spec);
     if (!validation.ok) {
       return sendJson(res, 400, { success: false, error: validation.problems.join('; '), spec, validation });
     }
@@ -296,7 +268,7 @@ async function handleStoryboardGenerate(
   }
 }
 
-function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: StorySpecV4; prompt: string | null } | { ok: false; payload: AnyRec } {
+function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: AnimeStorySpec; prompt: string | null } | { ok: false; payload: AnyRec } {
   const rawPrompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
   const rawSpec = body.storySpec;
 
@@ -304,7 +276,7 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: StorySpecV4; pro
     if (typeof rawSpec !== 'object' || Array.isArray(rawSpec)) {
       return { ok: false, payload: { success: false, error: 'storySpec must be an object' } };
     }
-    const candidate = { ...(rawSpec as StorySpecV4) } as StorySpecV4;
+    const candidate = { ...(rawSpec as AnimeStorySpec) } as AnimeStorySpec;
     if (
       body.audioLanguage !== undefined ||
       body.soundLanguage !== undefined ||
@@ -323,7 +295,7 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: StorySpecV4; pro
     if (candidate.audioMixPath && !resolveContainedAnimeAudioPath(candidate.audioMixPath)) {
       return { ok: false, payload: { success: false, error: 'storySpec.audioMixPath must stay within the anime-studio directory' } };
     }
-    const validation = validateStorySpecV4(candidate);
+    const validation = validateAnimeStorySpec(candidate);
     if (!validation.ok) {
       return { ok: false, payload: { success: false, error: validation.problems.join('; '), validation } };
     }
@@ -339,23 +311,23 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: StorySpecV4; pro
     return { ok: false, payload: { success: false, error: parsedOpts.error } };
   }
   const presetId = typeof body.preset === 'string' && body.preset.trim() ? body.preset.trim() : undefined;
-  const spec = compilePromptToStorySpecV4(rawPrompt, {
+  const spec = compilePromptToStorySpec(rawPrompt, {
     ...parsedOpts.options,
     ...(presetId ? { preset: presetId } : {})
   });
-  const validation = validateStorySpecV4(spec);
+  const validation = validateAnimeStorySpec(spec);
   if (!validation.ok) {
     return { ok: false, payload: { success: false, error: validation.problems.join('; '), validation } };
   }
-  const specWithPreset = presetId ? ({ ...spec, stylePreset: presetId } as StorySpecV4) : spec;
+  const specWithPreset = presetId ? ({ ...spec, stylePreset: presetId } as AnimeStorySpec) : spec;
   return { ok: true, spec: specWithPreset, prompt: rawPrompt };
 }
 
-function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, jobDir: string, spec: StorySpecV4): void {
+function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, jobDir: string, spec: AnimeStorySpec): void {
   setImmediate(async () => {
     try {
       job.status = 'rendering';
-      const { result, deliveryStatus, stages } = await runAnimeV4Workflow({
+      const { result, deliveryStatus, stages } = await runAnimeStoryWorkflow({
         job,
         jobDir,
         spec,
@@ -421,7 +393,7 @@ async function handleAnimeGenerate(
   res: ServerResponse
 ): Promise<true> {
   try {
-    const body = (await parseBody(req, res)) ?? {};
+    const body = (await parseBody(req, res, MAX_STUDIO_STORY_BODY_BYTES)) ?? {};
     const presetCheck = resolvePresetRequestBody(body);
     if (!presetCheck.ok) {
       return sendJson(res, 400, { success: false, error: presetCheck.error });
@@ -457,7 +429,7 @@ async function handleAnimeGenerate(
         characters: Array.isArray(spec.characters) ? spec.characters : []
       });
       if (llmRes.ok) {
-        spec = { ...mergeLlmStoryboardIntoSpec(spec, llmRes.artwork, typeof body.title === 'string' ? body.title : undefined), modelId: llmRes.artwork.modelUsed } as StorySpecV4;
+        spec = { ...mergeLlmStoryboardIntoSpec(spec, llmRes.artwork, typeof body.title === 'string' ? body.title : undefined), modelId: llmRes.artwork.modelUsed } as AnimeStorySpec;
       } else if (requireLlmArt) {
         return sendJson(res, 502, { success: false, llm_error: true, error: llmRes.error, attempted_models: llmRes.attemptedModels });
       }
@@ -599,20 +571,6 @@ function handleAnimeJobStream(state: StudioRuntimeState, res: ServerResponse, ra
   return true;
 }
 
-function resolveAudioFileForTrack(jobDir: string, job: AnimeJobRecord, track: string): { path: string; name: string } | null {
-  if (track === 'dub') {
-    const lang = typeof job.dubLanguage === 'string' && /^(?:en|id|ja)$/.test(job.dubLanguage)
-      ? job.dubLanguage
-      : null;
-    if (lang) {
-      return { path: path.resolve(jobDir, `dub_${lang}.wav`), name: `dub_${lang}.wav` };
-    }
-    const found = fs.readdirSync(jobDir).find((f) => /^dub_(?:en|id|ja)\.wav$/.test(f));
-    return found ? { path: path.resolve(jobDir, found), name: found } : null;
-  }
-  return { path: path.resolve(jobDir, 'mix.wav'), name: 'mix.wav' };
-}
-
 function handleAnimeJobAudio(
   state: StudioRuntimeState,
   req: IncomingMessage,
@@ -628,24 +586,19 @@ function handleAnimeJobAudio(
   const job = state.jobs.get(jobId) || readJobFromDisk(jobId);
   const track = (parsedUrl.searchParams.get('track') || 'mix').trim().toLowerCase();
   const target = job ? resolveAudioFileForTrack(dirs.jobDir, job, track) : null;
-  if (!job || job.status === 'failed' || !target || !target.path.startsWith(dirs.jobDir + path.sep) || !fs.existsSync(target.path)) {
-    return sendJson(res, 404, { success: false, error: `Audio track '${track}' not ready or missing for job '${jobId}'` });
-  }
-
-  try {
-    const realDir = fs.realpathSync(dirs.jobDir);
-    const realAudio = fs.realpathSync(target.path);
-    if (!realAudio.startsWith(realDir + path.sep)) {
-      return sendJson(res, 404, { success: false, error: `Audio path invalid for job '${jobId}'` });
-    }
-    const stat = fs.statSync(realAudio);
-    if (!stat.isFile() || stat.size <= 0) {
-      return sendJson(res, 404, { success: false, error: `Audio track empty for job '${jobId}'` });
-    }
-    return streamMediaFile(req, res, realAudio, stat.size, 'audio/wav', `${jobId}_${target.name}`, 'yamanaka_studio#audio');
-  } catch (err) {
-    return sendSafeError(res, err, 'yamanaka_studio#audio', { success: false });
-  }
+  return serveValidatedJobMedia({
+    req,
+    res,
+    jobDir: dirs.jobDir,
+    candidatePath: target?.path || null,
+    ready: Boolean(job && job.status !== 'failed' && target),
+    contentType: 'audio/wav',
+    dispositionFilename: `${jobId}_${target?.name || 'mix.wav'}`,
+    missingError: `Audio track '${track}' not ready or missing for job '${jobId}'`,
+    invalidPathError: `Audio path invalid for job '${jobId}'`,
+    emptyError: `Audio track empty for job '${jobId}'`,
+    errorTag: 'yamanaka_studio#audio'
+  });
 }
 
 function handleAnimeJobVideo(state: StudioRuntimeState, req: IncomingMessage, res: ServerResponse, rawJobId: string): true {
@@ -655,25 +608,19 @@ function handleAnimeJobVideo(state: StudioRuntimeState, req: IncomingMessage, re
   if (!dirs) return sendJson(res, 400, { success: false, error: 'Invalid anime job path' });
 
   const job = state.jobs.get(jobId) || readJobFromDisk(jobId);
-  const candidateVideo = path.resolve(dirs.jobDir, 'episode.mp4');
-  if (!job || job.status !== 'completed' || !candidateVideo.startsWith(dirs.jobDir + path.sep) || !fs.existsSync(candidateVideo)) {
-    return sendJson(res, 404, { success: false, error: `Video not ready or missing for job '${jobId}'` });
-  }
-
-  try {
-    const realDir = fs.realpathSync(dirs.jobDir);
-    const realVideo = fs.realpathSync(candidateVideo);
-    if (!realVideo.startsWith(realDir + path.sep)) {
-      return sendJson(res, 404, { success: false, error: `Video path invalid for job '${jobId}'` });
-    }
-    const stat = fs.statSync(realVideo);
-    if (!stat.isFile() || stat.size <= 0) {
-      return sendJson(res, 404, { success: false, error: `Video not ready or empty for job '${jobId}'` });
-    }
-    return streamMediaFile(req, res, realVideo, stat.size, 'video/mp4', `${jobId}.mp4`, 'yamanaka_studio#video');
-  } catch (err) {
-    return sendSafeError(res, err, 'yamanaka_studio#video', { success: false });
-  }
+  return serveValidatedJobMedia({
+    req,
+    res,
+    jobDir: dirs.jobDir,
+    candidatePath: path.resolve(dirs.jobDir, 'episode.mp4'),
+    ready: Boolean(job && job.status === 'completed'),
+    contentType: 'video/mp4',
+    dispositionFilename: `${jobId}.mp4`,
+    missingError: `Video not ready or missing for job '${jobId}'`,
+    invalidPathError: `Video path invalid for job '${jobId}'`,
+    emptyError: `Video not ready or empty for job '${jobId}'`,
+    errorTag: 'yamanaka_studio#video'
+  });
 }
 
 function createYamanakaStudioController(deps: StudioControllerDeps = {}) {

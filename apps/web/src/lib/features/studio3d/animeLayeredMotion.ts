@@ -403,11 +403,24 @@ export function computeAnimeCameraMotionPlan(
 export function buildStandaloneFrameState(
   plan: PromptVisualPlan,
   timeSec: number,
-  shotIndex: number
+  shotIndex: number,
+  overrides?: {
+    sceneType?: string;
+    biome?: string;
+    lightingPreset?: EpisodeFrameState['lightingPreset'];
+    cameraAngle?: string;
+    actionBeat?: string;
+    shotName?: string;
+    shotPose?: string;
+    shotExpression?: string;
+  }
 ): EpisodeFrameState {
   const t = Number.isFinite(timeSec) ? timeSec : 0;
   const idx = Number.isFinite(shotIndex) ? Math.floor(shotIndex) : 0;
-  const sceneType = plan.preset === 'cinematic' ? 'action' : (plan.category === 'character' ? 'dialogue' : 'ambient');
+  const hasActionPrompt = /\b(fight|combat|battle|duel|clash|chase|dash|action|ninja|shinobi)\b/i.test(plan.prompt);
+  const defaultSceneType = overrides?.sceneType
+    || (hasActionPrompt && plan.preset === 'cinematic' ? 'action' : (plan.category === 'character' ? 'dialogue' : 'ambient'));
+  const lp = overrides?.lightingPreset || (plan.subjects.hasNight ? 'cyberpunk' : 'anime-cel');
   return {
     frameIndex: Math.round(t * 24),
     totalFrames: 96,
@@ -417,12 +430,12 @@ export function buildStandaloneFrameState(
     shotId: String(idx + 1),
     shotIndex: idx,
     shotProgress: (t % 2) / 2,
-    sceneType,
+    sceneType: defaultSceneType,
     vfxTheme: plan.preset === 'product_shot' || plan.preset === 'logo_3d' ? 'dust_motes' : (plan.subjects.hasNight ? 'rain' : 'petals'),
-    lightingPreset: plan.subjects.hasNight ? 'cyberpunk' : 'anime-cel',
+    lightingPreset: lp,
     lightConfig: {
-      id: 'anime-cel',
-      label: 'Anime Cel',
+      id: lp,
+      label: lp === 'sunset' ? 'Sunset' : lp === 'cyberpunk' ? 'Cyberpunk' : 'Anime Cel',
       bg: 0x0f172a,
       ambient: [0xffffff, 0.8],
       hemi: [0xfef3c7, 0x312e81, 0.7],
@@ -435,7 +448,7 @@ export function buildStandaloneFrameState(
     },
     cameraPosition: [Math.sin(t * 0.9) * 1.4, 1.32 + Math.cos(t * 0.7) * 0.14, 5.8],
     cameraTarget: [0, 0.94, 0],
-    dutchDeg: plan.preset === 'cinematic' ? Math.sin(t * 0.8 + idx) * 2.2 : 0,
+    dutchDeg: hasActionPrompt && plan.preset === 'cinematic' ? Math.sin(t * 0.8 + idx) * 2.2 : 0,
     fov: 40,
     trauma: 0,
     shakeOffset: [0, 0, 0],
@@ -444,6 +457,12 @@ export function buildStandaloneFrameState(
     bloomStrength: 0.45,
     bokehFocus: 5.5,
     bokehAperture: 0.00028,
+    ...(overrides?.shotName ? { shotName: overrides.shotName } : {}),
+    ...(overrides?.biome ? { biome: overrides.biome } : {}),
+    ...(overrides?.cameraAngle ? { cameraAngle: overrides.cameraAngle } : {}),
+    ...(overrides?.actionBeat ? { actionBeat: overrides.actionBeat } : {}),
+    ...(overrides?.shotPose ? { shotPose: overrides.shotPose } : {}),
+    ...(overrides?.shotExpression ? { shotExpression: overrides.shotExpression } : {}),
     actors: []
   };
 }
@@ -569,12 +588,13 @@ export function drawAnimeFilmOverlays(
     ctx.restore();
   }
 
-  // Radial anime speed lines during combat/action, dashes, trauma, or beat hits
+  // Radial anime speed lines only during explicit combat/action/chase, dashes, or trauma
   const motion = String(state.activeMotion || '').toLowerCase();
-  const isKineticAction = /(action|combat|chase)/i.test(state.sceneType)
-    || /(run|dash|combat|ult)/i.test(motion)
-    || beat > 0.1
-    || trauma > 0.18;
+  const isKineticScene = /\b(action|combat|chase|duel|clash|fight)\b/i.test(state.sceneType);
+  const isKineticAction = isKineticScene
+    || /\b(dash|combat|ult)\b/i.test(motion)
+    || (isKineticScene && beat > 0.1)
+    || trauma > 0.25;
 
   if (!compact && isKineticAction) {
     const lineCount = 34;

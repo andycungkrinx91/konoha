@@ -17,7 +17,7 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const arena = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'arena_combat'));
+const arena = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'arena_combat'));
 const SPEC_PATH = path.join(ROOT, 'src', 'workflow', 'yamanaka', 'arena_combat', 'examples', 'jinwoo-vs-naruto-90s.json');
 
 const SPEC = JSON.parse(fs.readFileSync(SPEC_PATH, 'utf8'));

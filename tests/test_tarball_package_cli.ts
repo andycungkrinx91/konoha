@@ -53,7 +53,7 @@ function testUnpackedTarballCliRunsWithoutSymlinks() {
     copyTreeFiltered(path.join(ROOT, 'bin'), path.join(pkgRoot, 'bin'));
     copyTreeFiltered(path.join(ROOT, 'src'), path.join(pkgRoot, 'src'));
     copyTreeFiltered(path.join(ROOT, 'dist'), path.join(pkgRoot, 'dist'));
-    for (const ws of ['packages/contracts', 'packages/primitives', 'packages/kernel', 'packages/domain', 'packages/adapters', 'apps/cli', 'apps/mcp-server']) {
+    for (const ws of ['packages/contracts', 'packages/primitives', 'packages/motion', 'packages/kernel', 'packages/domain', 'packages/adapters', 'apps/cli', 'apps/mcp-server']) {
       if (fs.existsSync(path.join(ROOT, ws))) {
         copyTreeFiltered(path.join(ROOT, ws), path.join(pkgRoot, ws));
       }

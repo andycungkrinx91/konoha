@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte';
+  import { onDestroy, tick } from 'svelte';
   import { T, useThrelte } from '@threlte/core';
+  import { useGltf } from '@threlte/extras';
   import * as THREE from 'three';
-  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
   import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
   import { disposeObjectTree } from './threlteEpisodeDirector.ts';
 
@@ -15,26 +15,20 @@
   } = $props();
 
   const { renderer, scene, camera, autoRender } = useThrelte();
+  const gltfLoader = useGltf();
 
-  let modelHost = $state<THREE.Group | undefined>(undefined);
   let keyLight = $state<THREE.DirectionalLight | undefined>(undefined);
   let fillLight = $state<THREE.DirectionalLight | undefined>(undefined);
-  let activeModel: THREE.Object3D | null = null;
+  let activeModel = $state<THREE.Object3D | null>(null);
+  const cachedScenes = new Set<THREE.Object3D>();
   let envRenderTarget: THREE.WebGLRenderTarget | null = null;
   let prevAutoRender = true;
   let loadGeneration = 0;
+  let destroyed = false;
 
   function setWindowFlag(key: '__READY__' | '__ERROR__', value: unknown) {
     if (typeof window !== 'undefined') {
       (window as unknown as Record<string, unknown>)[key] = value;
-    }
-  }
-
-  function clearActiveModel() {
-    if (activeModel) {
-      if (modelHost) modelHost.remove(activeModel);
-      disposeObjectTree(activeModel);
-      activeModel = null;
     }
   }
 
@@ -70,11 +64,11 @@
     renderer.render(scene, cam);
   }
 
-  function loadGlbAsset(url: string) {
+  async function loadGlbAsset(url: string) {
     const gen = ++loadGeneration;
     setWindowFlag('__READY__', false);
     setWindowFlag('__ERROR__', undefined);
-    clearActiveModel();
+    activeModel = null;
 
     const targetUrl = String(url || '').trim();
     if (!targetUrl) {
@@ -82,26 +76,20 @@
       return;
     }
 
-    const loader = new GLTFLoader();
-    loader.load(
-      targetUrl,
-      (gltf) => {
-        if (gen !== loadGeneration || !modelHost) {
-          disposeObjectTree(gltf.scene);
-          return;
-        }
-        activeModel = gltf.scene;
-        modelHost.add(gltf.scene);
-        frameAndRenderModel(gltf.scene);
-        setWindowFlag('__READY__', true);
-      },
-      undefined,
-      (err) => {
-        if (gen !== loadGeneration) return;
-        const msg = err instanceof Error ? err.message : String(err || 'GLTFLoader error');
-        setWindowFlag('__ERROR__', msg);
-      }
-    );
+    try {
+      const gltf = await gltfLoader.load(targetUrl);
+      cachedScenes.add(gltf.scene);
+      if (gen !== loadGeneration || destroyed) return;
+      activeModel = gltf.scene;
+      await tick();
+      if (gen !== loadGeneration || destroyed) return;
+      frameAndRenderModel(gltf.scene);
+      setWindowFlag('__READY__', true);
+    } catch (err) {
+      if (gen !== loadGeneration || destroyed) return;
+      const msg = err instanceof Error ? err.message : String(err || 'GLTF load error');
+      setWindowFlag('__ERROR__', msg);
+    }
   }
 
   $effect(() => {
@@ -129,7 +117,7 @@
   });
 
   $effect(() => {
-    if (!renderer || !scene || !modelHost || !camera.current) return;
+    if (!renderer || !scene || !camera.current) return;
     loadGlbAsset(glbUrl);
   });
 
@@ -138,9 +126,15 @@
   }
 
   onDestroy(() => {
+    destroyed = true;
     loadGeneration += 1;
     autoRender.set(prevAutoRender);
-    clearActiveModel();
+    if (activeModel) cachedScenes.add(activeModel);
+    activeModel = null;
+    for (const model of cachedScenes) {
+      disposeObjectTree(model);
+    }
+    cachedScenes.clear();
     if (envRenderTarget) {
       envRenderTarget.dispose();
       envRenderTarget = null;
@@ -152,4 +146,6 @@
 <T.HemisphereLight args={[0xffffff, 0xd7dde5, 0.45]} />
 <T.DirectionalLight bind:ref={keyLight} color={0xffffff} intensity={2.4} position={[4, 8, 6]} />
 <T.DirectionalLight bind:ref={fillLight} color={0xffffff} intensity={0.6} position={[-5, 4, -5]} />
-<T.Group bind:ref={modelHost} />
+{#if activeModel}
+  <T is={activeModel} dispose={false} />
+{/if}

@@ -10,6 +10,7 @@ import * as path from 'node:path';
 const WORKSPACE_MAP: Record<string, string[]> = {
   '@konoha/contracts': ['packages', 'contracts'],
   '@konoha/primitives': ['packages', 'primitives'],
+  '@konoha/motion': ['packages', 'motion'],
   '@konoha/kernel': ['packages', 'kernel'],
   '@konoha/domain': ['packages', 'domain'],
   '@konoha/adapters': ['packages', 'adapters'],
@@ -32,13 +33,9 @@ function findWorkspaceRoot(startDir: string): string | null {
 }
 
 function installWorkspaceResolveFallback(rootDir: string): void {
-  const modApi = Module as unknown as {
-    [HOOK_KEY]?: boolean;
-    _resolveFilename?: (req: string, parent: unknown, isMain: boolean, opts?: unknown) => string;
-  };
-  if (modApi[HOOK_KEY] || typeof modApi._resolveFilename !== 'function') return;
-  const origResolve = modApi._resolveFilename;
-  modApi._resolveFilename = function resolveWithWorkspaceFallback(
+  if (Module[HOOK_KEY] || typeof Module._resolveFilename !== 'function') return;
+  const origResolve = Module._resolveFilename;
+  Module._resolveFilename = function resolveWithWorkspaceFallback(
     request: string,
     parent: unknown,
     isMain: boolean,
@@ -63,7 +60,7 @@ function installWorkspaceResolveFallback(rootDir: string): void {
       throw err;
     }
   };
-  modApi[HOOK_KEY] = true;
+  Module[HOOK_KEY] = true;
 }
 
 export function loadWorkspacePackage<T>(packageName: string, workspaceDirName: string): T {

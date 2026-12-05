@@ -14,9 +14,9 @@ const ROOT = path.resolve(__dirname, '..');
 const cacheMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'yamanaka_asset_cache'));
 const serverMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_server'));
 const rendererMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
-const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4_audio_master'));
-const videoV4 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4'));
-const arenaAudio = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'arena_combat', 'audio'));
+const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'stem_audio_master'));
+const animeStory = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story'));
+const arenaAudio = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'arena_combat', 'audio'));
 const { KONOHA_DIR } = require('@konoha/kernel').runtimeState;
 
 function makeMono22kWav(durationSec = 0.25, freqHz = 440) {
@@ -285,7 +285,7 @@ async function main() {
     const graphOutDir = path.join(tmpDir, 'v4-graph-out');
     const audioStageAdapter = audioMaster.createSaiAudioMasterAdapter({ outDir: graphOutDir });
     let visualReceivedMixWav = false;
-    const app = videoV4.buildYamanakaVideoV4Graph({
+    const app = animeStory.buildAnimeStoryGraph({
       masterAudio: audioStageAdapter,
       renderVisual: rendererMod.createSaiVisualRenderAdapter({
         outDir: graphOutDir,

@@ -10,12 +10,12 @@ const os = require('os');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const videoV4 = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4'));
-const chuninSearch = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'chunin_reference_search'));
+const animeStory = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story'));
+const chuninSearch = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'chunin_reference_search'));
 const cacheMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'yamanaka_asset_cache'));
 const serverMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_server'));
 const rendererMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
-const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4_audio_master'));
+const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'stem_audio_master'));
 
 function createSolidPng(width = 16, height = 16) {
   const zlib = require('zlib');
@@ -101,8 +101,8 @@ async function runTests() {
   console.log('Running test_prompt_to_anime.js...');
 
   const promptText = 'Kage and Chunin clash on a sunset village bridge with katana sparks, shoji study dialogue, and lantern market wind.';
-  const compiled = videoV4.compilePromptToStorySpecV4(promptText);
-  assert.strictEqual(videoV4.validateStorySpecV4(compiled).ok, true, 'Compiled StorySpecV4 must validate');
+  const compiled = animeStory.compilePromptToStorySpec(promptText);
+  assert.strictEqual(animeStory.validateAnimeStorySpec(compiled).ok, true, 'Compiled AnimeStorySpec must validate');
   assert.strictEqual(compiled.aiImageGeneration, false);
   assert.ok(compiled.totalFrames >= 24, 'Default compiled episode must cover at least 1s');
   assert.ok(Array.isArray(compiled.assetQueries) && compiled.assetQueries.length >= 3);
@@ -110,7 +110,7 @@ async function runTests() {
     assert.strictEqual(/\b2d\b/i.test(q.query), false, `Query must stay free-role without '2d': ${q.query}`);
   }
   assert.ok(compiled.cues.some((c) => typeof c.text === 'string' && c.text.trim().length > 0), 'Compiled cues must carry subtitle text');
-  console.log('  ✓ compiled StorySpecV4 & dynamic assetQueries');
+  console.log('  ✓ compiled AnimeStorySpec & dynamic assetQueries');
 
   const dynQuery = chuninSearch.buildDynamicSearchQuery({
     role: 'sfx_katana',
@@ -121,7 +121,61 @@ async function runTests() {
   assert.strictEqual(/\b2d\b/i.test(dynQuery), false, 'buildDynamicSearchQuery must never append 2d');
   assert.ok(dynQuery.includes('katana'), 'Dynamic query must preserve prompt descriptor');
 
-  assert.throws(() => videoV4.compilePromptToStorySpecV4(''), /non-empty|prompt/i);
+  assert.throws(() => animeStory.compilePromptToStorySpec(''), /non-empty|prompt/i);
+
+  // Structured Pandoc multi-line Indonesian storyboard regression + non-combat dynamic scenes
+  const idStoryboard = [
+    '# Storyboard Konten: Adab Terhadap Orang Tua',
+    '',
+    '**Tema:** Ridha Orang Tua, Jalan Menuju Ridha Allah\\',
+    '**Durasi:** 60--90 detik\\',
+    '**Gaya visual:** Anime cinematic\\',
+    '**Tone:** Emosional, inspiratif, edukatif',
+    '',
+    '## Storyboard',
+    '',
+    '  -----------------------------------------------------------------------',
+    '  Scene             Visual dan Aksi   Narasi /          Arahan Shot',
+    '                                      Voice-over',
+    '  ----------------- ----------------- ----------------- -----------------',
+    '  1\\. Opening ---   Seorang anak muda "Di zaman         Medium close-up;',
+    '  Kehidupan Modern  sibuk bermain     sekarang, kita    pencahayaan',
+    '                    ponsel dan kurang sering terlalu    dingin, suasana',
+    '                    memperhatikan     sibuk... hingga   kamar modern.',
+    '                    keadaan sekitar.  lupa pada orang',
+    '                                      tua."',
+    '',
+    '  2\\. Orang Tua     Ayah dan ibu      "Padahal,         Close-up;',
+    '  yang Selalu Ada   tersenyum hangat  merekalah yang    pencahayaan',
+    '                    di rumah,         selalu ada dan    hangat dan',
+    '                    menunjukkan kasih menyayangi kita   lembut.',
+    '                    sayang sederhana. tanpa syarat."',
+    '',
+    '  3\\. Contoh Adab   Anak mendekat,    "Islam            Medium shot;',
+    '  yang Baik         mencium tangan    mengajarkan kita  fokus pada gestur',
+    '                    orang tua dengan  untuk selalu      hormat dan',
+    '                    penuh hormat.     menghormati."     ekspresi.',
+    '',
+    '  4\\. Closing       Pemandangan       "Jaga adab,       Wide shot;',
+    '                    masjid saat senja bahagiakan orang  cahaya matahari',
+    '                    dengan pesan.     tua."             terbenam.',
+    '  -----------------------------------------------------------------------'
+  ].join('\n');
+  const sbSpec = animeStory.compilePromptToStorySpec(idStoryboard);
+  assert.strictEqual(animeStory.validateAnimeStorySpec(sbSpec).ok, true, 'Structured Indonesian storyboard must validate cleanly');
+  assert.strictEqual(sbSpec.title, 'Adab Terhadap Orang Tua');
+  assert.strictEqual(sbSpec.stage, 'art', 'Family/educational storyboard must stay in dynamic art mode (never ninja sprites)');
+  assert.strictEqual(sbSpec.totalFrames, 90 * 24, '60--90 detik duration header must compile to 90s @ 24fps');
+  assert.strictEqual(sbSpec.shots.length, 4, 'Must preserve exact 4 storyboard table rows');
+  assert.strictEqual(sbSpec.cues.length, 4, 'Must preserve exact narration cue per storyboard row');
+  assert.ok(sbSpec.cues[0].text.includes('Di zaman sekarang, kita sering terlalu sibuk'));
+  assert.ok(sbSpec.cues[3].text.includes('Jaga adab, bahagiakan orang tua.'));
+  assert.ok(sbSpec.shots[0].cameraAngle.includes('Medium close-up'));
+  assert.ok(sbSpec.shots[3].cameraAngle.includes('Wide shot'));
+  assert.notStrictEqual(sbSpec.shots[0].light, sbSpec.shots[1].light, 'Cold indoor opening and warm family scene must have distinct per-shot lighting');
+  assert.strictEqual(sbSpec.shots.some((s) => s.sceneType === 'combat'), false, 'Non-combat storyboard must never classify shots as combat');
+  assert.strictEqual(animeStory.hasStructuredStoryboard('Single short prompt'), false);
+  console.log('  ✓ structured Pandoc storyboard parsing & dynamic non-combat scenes verified');
 
   const requestedUrls: ReturnType<typeof JSON.parse>[] = [];
   const mockFetch = async (url) => {
@@ -313,9 +367,9 @@ async function runTests() {
       cacheDir: cacheMod.resolveVisualCacheDir(cacheRoot)
     });
 
-    const app = videoV4.buildYamanakaVideoV4Graph({
+    const app = animeStory.buildAnimeStoryGraph({
       compilePrompt: async (p) => {
-        const base = videoV4.compilePromptToStorySpecV4(p, { durationSeconds: 4, fps: 24 });
+        const base = animeStory.compilePromptToStorySpec(p, { durationSeconds: 4, fps: 24 });
         const leadActor = base.characters[0]?.id || '01_protagonist';
         return {
           ...base,
@@ -355,7 +409,7 @@ async function runTests() {
     assert.ok(runResult.contactFrames.includes(0) && runResult.contactFrames.includes(3));
     console.log('  ✓ e2e prompt-to-anime graph render + sidechain mix verified');
 
-    const failCheckApp = videoV4.buildYamanakaVideoV4Graph();
+    const failCheckApp = animeStory.buildAnimeStoryGraph();
     const blockedVisualRun = await failCheckApp.invoke(
       {
         threadId: 'prompt_blocked_visual',

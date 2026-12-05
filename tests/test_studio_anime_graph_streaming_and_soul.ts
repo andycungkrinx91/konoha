@@ -10,7 +10,7 @@
  *     `synthesize2DScenesWithLlm`, `generateObjectBrief`, `critiqueRender` (multimodal +
  *     text-only fallback), and `vision_spec` (`generateSceneSpecFromImage`,
  *     `generateSceneSpecFromPrompt`, `critiqueAndRepairSpec`).
- *  3. Production LangGraph `buildYamanakaVideoV4Graph` wiring inside `yamanaka_studio_controller`
+ *  3. Production LangGraph `buildAnimeStoryGraph` wiring inside `yamanaka_studio_controller`
  *     emitting `graph_stage`, `render_progress`, `job_completed`, checkpoints, and verbatim
  *     `job_failed` errors.
  */
@@ -21,7 +21,7 @@ const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 
-const QA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-v4-graph-streaming-'));
+const QA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-anime-graph-streaming-'));
 const TEST_HOME = path.join(QA_ROOT, 'home');
 fs.mkdirSync(path.join(TEST_HOME, '.konoha'), { recursive: true });
 process.env.HOME = TEST_HOME;
@@ -39,13 +39,13 @@ const ROOT = path.resolve(__dirname, '..');
 const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
 const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
 const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
-const { YAMANAKA_V4_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'souls'));
-const { YAMANAKA_VIDEO_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v3', 'souls'));
+const { YAMANAKA_STORY_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'souls'));
+const { YAMANAKA_VIDEO_SOULS } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'five_role_film', 'souls'));
 const { SOUL_ARCHETYPE_SEED, seedSoulArchetypes } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'soul_seeds'));
 const { seedAgents } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'migrate_helpers'));
 const personaMemory = require(path.join(ROOT, 'packages', 'domain', 'dist', 'persona_memory_soul'));
 const { sendChatMessage } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router'));
-const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'llm_2d_art_synthesizer'));
+const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer'));
 const { generateObjectBrief, critiqueRender } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'spec_brief'));
 const {
   generateSceneSpecFromImage,
@@ -92,15 +92,15 @@ function writePngFixture(filePath: string): void {
 }
 
 async function testYamanakaSoulAndDbMigration(): Promise<void> {
-  for (const [id, soul] of Object.entries(YAMANAKA_V4_SOULS as Record<string, { antislop_skills: string[] }>)) {
-    assert.strictEqual(soul.antislop_skills.includes('antislop-code'), false, `V4 soul ${id} must exclude antislop-code`);
+  for (const [id, soul] of Object.entries(YAMANAKA_STORY_SOULS as Record<string, { antislop_skills: string[] }>)) {
+    assert.strictEqual(soul.antislop_skills.includes('antislop-code'), false, `AnimeStory soul ${id} must exclude antislop-code`);
   }
-  assert.ok((YAMANAKA_V4_SOULS as any).yamanaka.antislop_skills.includes('antislop-human'), 'V4 yamanaka keeps antislop-human');
+  assert.ok((YAMANAKA_STORY_SOULS as any).yamanaka.antislop_skills.includes('antislop-human'), 'AnimeStory yamanaka keeps antislop-human');
 
   for (const [id, soul] of Object.entries(YAMANAKA_VIDEO_SOULS as Record<string, { antislop_skills: string[] }>)) {
-    assert.strictEqual(soul.antislop_skills.includes('antislop-code'), false, `V3 soul ${id} must exclude antislop-code`);
+    assert.strictEqual(soul.antislop_skills.includes('antislop-code'), false, `FiveRoleFilm soul ${id} must exclude antislop-code`);
   }
-  assert.ok((YAMANAKA_VIDEO_SOULS as any).yamanaka.antislop_skills.includes('antislop-human'), 'V3 yamanaka keeps antislop-human');
+  assert.ok((YAMANAKA_VIDEO_SOULS as any).yamanaka.antislop_skills.includes('antislop-human'), 'FiveRoleFilm yamanaka keeps antislop-human');
 
   const yamanakaSeed = SOUL_ARCHETYPE_SEED.find((r: { agent_name: string }) => r.agent_name === 'yamanaka');
   assert.ok(yamanakaSeed && !yamanakaSeed.antislop_skills.includes('antislop-code'), 'Seed must exclude antislop-code from yamanaka');
@@ -429,7 +429,7 @@ function readSseEvents(base: { host: string; port: number }, pathname: string): 
   });
 }
 
-async function testStudioControllerV4GraphWiring(): Promise<void> {
+async function testStudioControllerAnimeGraphWiring(): Promise<void> {
   const okCtrl = createYamanakaStudioController({
     renderRunner: async (spec: any, outDir: string, opts: any) => {
       opts.onProgress({ phase: 'compositing', frameIndex: 1, totalFrames: spec.totalFrames, percent: 60 });
@@ -445,7 +445,7 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
   });
   const failCtrl = createYamanakaStudioController({
     renderRunner: async () => {
-      throw new Error('Simulated V4 graph render crash');
+      throw new Error('Simulated AnimeStory graph render crash');
     }
   });
 
@@ -490,7 +490,7 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
       'sai_visual_render',
       'inojin_qa_review'
     ]) {
-      assert.ok(stageEvents.includes(expectedStage), `Missing V4 LangGraph SSE stage ${expectedStage}`);
+      assert.ok(stageEvents.includes(expectedStage), `Missing AnimeStory LangGraph SSE stage ${expectedStage}`);
     }
     const doneEv = sseOk.find((e) => e.event === 'job_completed');
     if (!doneEv) throw new Error('Studio anime workflow must emit job_completed');
@@ -504,19 +504,19 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
       'graph_checkpoints',
       `${genOk.json.job_id}.json`
     );
-    assert.ok(fs.existsSync(checkpointPath), 'LangGraph v4 checkpoint file must be persisted in jobDir');
+    assert.ok(fs.existsSync(checkpointPath), 'LangGraph anime story checkpoint file must be persisted in jobDir');
 
     const genFail = await requestJson(failBase, '/api/v1/yamanaka/anime/generate', 'POST', {
-      prompt: 'Failing V4 graph test',
+      prompt: 'Failing AnimeStory graph test',
       computeMode: 'cpu'
     });
     assert.strictEqual(genFail.status, 202);
     const sseFail = await readSseEvents(failBase, genFail.json.stream_url);
     const failEv = sseFail.find((e) => e.event === 'job_failed');
-    if (!failEv) throw new Error('Failing V4 graph render must emit job_failed');
-    assert.ok(/Simulated V4 graph render crash/.test(String(failEv.error || '')), 'Failing V4 graph render must emit verbatim job_failed error');
+    if (!failEv) throw new Error('Failing AnimeStory graph render must emit job_failed');
+    assert.ok(/Simulated AnimeStory graph render crash/.test(String(failEv.error || '')), 'Failing AnimeStory graph render must emit verbatim job_failed error');
 
-    console.log('  ✓ Production Studio V4 LangGraph workflow, SSE stages, checkpoints, and error propagation verified.');
+    console.log('  ✓ Production Studio AnimeStory LangGraph workflow, SSE stages, checkpoints, and error propagation verified.');
   } finally {
     okSrv.closeAllConnections?.();
     failSrv.closeAllConnections?.();
@@ -525,7 +525,7 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
   }
 }
 
-async function testStudioControllerV4AudioAndDubbing(): Promise<void> {
+async function testStudioControllerAnimeAudioAndDubbing(): Promise<void> {
   const audioQaDir = fs.mkdtempSync(path.join(QA_ROOT, 'audio-ctrl-'));
   const binDir = path.join(audioQaDir, 'bin');
   const fixtureWav = path.join(audioQaDir, 'cue_voice.wav');
@@ -654,7 +654,7 @@ fs.copyFileSync(${JSON.stringify(fixtureWav)}, args[idx + 1]);
     const badAudioPath = await requestRaw(base, '/api/v1/yamanaka/anime/..%2F..%2Fetc/audio');
     assert.strictEqual(badAudioPath.status, 400);
 
-    console.log('  ✓ Studio V4 audio_master SSE events, dubbed WAV generation, and confined /audio streaming verified.');
+    console.log('  ✓ Studio audio_master SSE events, dubbed WAV generation, and confined /audio streaming verified.');
   } finally {
     srv.closeAllConnections?.();
     await new Promise<void>((resolve) => srv.close(() => resolve()));
@@ -662,13 +662,13 @@ fs.copyFileSync(${JSON.stringify(fixtureWav)}, args[idx + 1]);
 }
 
 async function main(): Promise<void> {
-  console.log('Running test_studio_v4_graph_streaming_and_soul...');
+  console.log('Running test_studio_anime_graph_streaming_and_soul...');
   try {
     await testYamanakaSoulAndDbMigration();
     await testYamanakaStreamingDefaultsAndCallers();
-    await testStudioControllerV4GraphWiring();
-    await testStudioControllerV4AudioAndDubbing();
-    console.log('\n✔ test_studio_v4_graph_streaming_and_soul PASSED\n');
+    await testStudioControllerAnimeGraphWiring();
+    await testStudioControllerAnimeAudioAndDubbing();
+    console.log('\n✔ test_studio_anime_graph_streaming_and_soul PASSED\n');
   } finally {
     for (const closeFn of [closeConnection, closeInboxConnection, closeCodeIntelConnection]) {
       try {
@@ -680,7 +680,7 @@ async function main(): Promise<void> {
       force: true,
       maxRetries: 10,
       ignoreRetryablePlatforms: ['win32'],
-      label: 'test_studio_v4_graph_streaming_and_soul'
+      label: 'test_studio_anime_graph_streaming_and_soul'
     });
   }
 }

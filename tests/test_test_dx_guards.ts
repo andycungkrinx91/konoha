@@ -419,7 +419,7 @@ test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync, POSIX sh
     'test_client_agent_model_discovery_and_2d_failover.ts',
     'test_model_router_protocol_and_acp.ts',
     'test_studio_suite_api.ts',
-    'test_studio_v4_graph_streaming_and_soul.ts',
+    'test_studio_anime_graph_streaming_and_soul.ts',
     'test_test_dx_guards.ts'
   ];
   for (const cleanSuite of migratedAndHardenedSuites) {

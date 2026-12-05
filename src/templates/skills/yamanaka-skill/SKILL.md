@@ -50,9 +50,9 @@ tags:
 ## Reference Router
 Load on demand via `konoha.get_skill("yamanaka-skill/<ref>")`:
 
-| If the 3D task involves... | Load Reference |
+| If the 3D or 2D task involves... | Load Reference |
 |---|---|
-| LangGraph StateGraph schema, circuit breakers & repair bounds | `yamanaka-skill/architecture` |
+| LangGraph 3D/2D workflows (`anime_story`, `five_role_film`, `arena_combat`), `@konoha/motion`, `threlte_video_renderer.ts` & Threlte web rendering | `yamanaka-skill/architecture` |
 | Runtime Blender discovery, `dcc-mcp-blender` & 6-step workers | `yamanaka-skill/blender-toolchain` |
 | `MeshPhysicalMaterial` PBR ranges, Zero-Roblox & `scoreSpec` | `yamanaka-skill/production-pbr` |
 

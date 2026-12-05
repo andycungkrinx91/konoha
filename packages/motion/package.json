@@ -5,17 +5,18 @@
   "type": "module",
   "description": "Deterministic motion timeline primitives: camera glide evaluation, word-timed cue resolution and keyframe contact-sheet planning.",
   "license": "MIT",
-  "types": "src/index.ts",
-  "main": "src/index.ts",
+  "types": "dist/index.d.ts",
+  "main": "dist/index.js",
   "exports": {
     ".": {
-      "types": "./src/index.ts",
-      "import": "./src/index.ts",
-      "default": "./src/index.ts"
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./package.json": "./package.json"
   },
   "files": [
+    "dist/",
     "src/"
   ],
   "scripts": {

@@ -14,7 +14,7 @@
  */
 
 import fs from 'node:fs';
-import type { ArenaCombatSpecV4, BeatAction } from './schema.js';
+import type { ArenaCombatSpec, BeatAction } from './schema.js';
 import { beatSoundFor } from './schema.js';
 
 const SAMPLE_RATE = 44100;
@@ -64,7 +64,7 @@ export interface VoicesReport {
 }
 
 /** Length and sample count shared by every stem. */
-export function describeAudio(spec: ArenaCombatSpecV4): AudioBufferSpec {
+export function describeAudio(spec: ArenaCombatSpec): AudioBufferSpec {
   const durationSeconds = spec.totalFrames / spec.fps;
   const frames = Math.max(1, Math.round(durationSeconds * SAMPLE_RATE));
   return {
@@ -76,7 +76,7 @@ export function describeAudio(spec: ArenaCombatSpecV4): AudioBufferSpec {
   };
 }
 
-function emptyStem(spec: ArenaCombatSpecV4): Float32Array {
+function emptyStem(spec: ArenaCombatSpec): Float32Array {
   return new Float32Array(describeAudio(spec).samples);
 }
 
@@ -91,7 +91,7 @@ function put(stem: Float32Array, index: number, left: number, right: number): vo
  * has weight without masking dialogue. The intensity rises across the film, following the
  * fight rather than looping flat.
  */
-export function renderBgmStem(spec: ArenaCombatSpecV4): Float32Array {
+export function renderBgmStem(spec: ArenaCombatSpec): Float32Array {
   const stem = emptyStem(spec);
   const { frames } = describeAudio(spec);
   const total = Math.max(1, frames);
@@ -116,7 +116,7 @@ export function renderBgmStem(spec: ArenaCombatSpecV4): Float32Array {
 }
 
 /** Combat stem: one decaying transient per strike, impact, guard or knock-out beat. */
-export function renderCombatStem(spec: ArenaCombatSpecV4): Float32Array {
+export function renderCombatStem(spec: ArenaCombatSpec): Float32Array {
   const stem = emptyStem(spec);
   const { frames } = describeAudio(spec);
   for (const beat of spec.beats) {
@@ -140,7 +140,7 @@ export function renderCombatStem(spec: ArenaCombatSpecV4): Float32Array {
 }
 
 /** Energy stem: rising sweeps on dashes and recoveries, panned by the fighter's side. */
-export function renderEnergyStem(spec: ArenaCombatSpecV4): Float32Array {
+export function renderEnergyStem(spec: ArenaCombatSpec): Float32Array {
   const stem = emptyStem(spec);
   const { frames } = describeAudio(spec);
   const sideOf = new Map(spec.fighters.map((fighter) => [fighter.id, fighter.homeX <= 0.5 ? 0.28 : 0.72]));
@@ -193,7 +193,7 @@ export function readPcm16Wav(filePath: string): { samples: Float32Array; sampleR
  * truncated at its `end`, so a line cannot run over the next one; a cue with no file leaves
  * its window empty and is reported instead of being padded with a synthetic voice.
  */
-export function renderVoicesStem(spec: ArenaCombatSpecV4): { stem: Float32Array; report: VoicesReport } {
+export function renderVoicesStem(spec: ArenaCombatSpec): { stem: Float32Array; report: VoicesReport } {
   const stem = emptyStem(spec);
   const { frames } = describeAudio(spec);
   const placed: string[] = [];
@@ -222,7 +222,7 @@ export function renderVoicesStem(spec: ArenaCombatSpecV4): { stem: Float32Array;
 }
 
 /** Every stem for a spec, in the fixed order a mixer expects. */
-export function renderStems(spec: ArenaCombatSpecV4): Readonly<Record<StemName, Float32Array>> {
+export function renderStems(spec: ArenaCombatSpec): Readonly<Record<StemName, Float32Array>> {
   return {
     voices: renderVoicesStem(spec).stem,
     combat_sfx: renderCombatStem(spec),
@@ -310,7 +310,7 @@ export interface VoiceCueSheetEntry {
  * licensed take says so, so the gap is visible in the manifest rather than discovered in the
  * mix.
  */
-export function buildVoiceCueSheet(spec: ArenaCombatSpecV4): readonly VoiceCueSheetEntry[] {
+export function buildVoiceCueSheet(spec: ArenaCombatSpec): readonly VoiceCueSheetEntry[] {
   const pitch = new Map(spec.fighters.map((fighter) => [fighter.id, fighter.pitchShift]));
   return spec.cues.map((cue) => ({
     id: cue.id,
@@ -327,7 +327,7 @@ export function buildVoiceCueSheet(spec: ArenaCombatSpecV4): readonly VoiceCueSh
 }
 
 /** Beat action at a sample index. */
-export function actionAtSample(spec: ArenaCombatSpecV4, fighterId: string, sampleIndex: number): BeatAction {
+export function actionAtSample(spec: ArenaCombatSpec, fighterId: string, sampleIndex: number): BeatAction {
   const { sampleRate } = describeAudio(spec);
   const seconds = sampleIndex / sampleRate;
   for (const beat of spec.beats) {

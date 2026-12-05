@@ -79,21 +79,19 @@
   );
   const usePromptArtStage = $derived(
     explicitStage === 'art'
-    || (explicitStage !== 'sprite'
-      && (
-        (Array.isArray((activeSpec as unknown as Record<string, unknown>)?.sourceImages)
-          && ((activeSpec as unknown as Record<string, unknown>).sourceImages as unknown[]).length > 0)
-        || hasLlmScenes
-        || !shouldUseNinjaSpriteStage(
-          String(((activeSpec as unknown as Record<string, unknown>)?.prompt) || activeSpec?.title || ''),
-          String(
-            ((activeSpec as unknown as Record<string, unknown>)?.stylePreset)
-            || ((activeSpec as unknown as Record<string, unknown>)?.preset)
-            || ''
-          ) || null,
-          explicitStage || null
-        )
-      ))
+    || (Array.isArray((activeSpec as unknown as Record<string, unknown>)?.sourceImages)
+      && ((activeSpec as unknown as Record<string, unknown>).sourceImages as unknown[]).length > 0)
+    || hasLlmScenes
+    || !shouldUseNinjaSpriteStage(
+      String(((activeSpec as unknown as Record<string, unknown>)?.prompt) || activeSpec?.title || ''),
+      String(
+        ((activeSpec as unknown as Record<string, unknown>)?.stylePreset)
+        || ((activeSpec as unknown as Record<string, unknown>)?.preset)
+        || ''
+      ) || null,
+      explicitStage || null,
+      { sceneType: String(activeSpec?.sceneType || ''), characters: activeSpec?.characters }
+    )
   );
   const useCpuCanvas = $derived(
     usePromptArtStage || (renderMode === 'always' && resolvedProfile.effectiveEngine === 'canvas-2d-cpu')

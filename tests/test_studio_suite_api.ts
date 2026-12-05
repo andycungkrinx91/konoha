@@ -485,6 +485,77 @@ async function runHttpIntegrationSuite() {
     assert.strictEqual(unknownStream.status, 404);
     const unknownVideo = await requestJson(base, '/api/v1/yamanaka/anime/nonexistent_job_xyz/video', 'GET', null, authHeaders);
     assert.strictEqual(unknownVideo.status, 404);
+
+    // 4.9 MB & exact 5 MB image upload regression via live Web Server + >5 MB per-file and >10 MiB body rejections
+    const makePngBuf = (bytes: number): Buffer => {
+      const buf = Buffer.alloc(bytes, 0x7a);
+      buf[0] = 0x89; buf[1] = 0x50; buf[2] = 0x4e; buf[3] = 0x47;
+      buf[4] = 0x0d; buf[5] = 0x0a; buf[6] = 0x1a; buf[7] = 0x0a;
+      return buf;
+    };
+    const raw49Mb = makePngBuf(Math.floor(4.9 * 1024 * 1024));
+    const upload49Res = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+      images: [{
+        filename: 'photo_4_9mb.png',
+        label: '4.9MB Test Photo',
+        data_base64: `data:image/png;base64,${raw49Mb.toString('base64')}`
+      }]
+    }, authHeaders);
+    assert.strictEqual(upload49Res.status, 200, `4.9 MB upload must succeed (got ${upload49Res.status}: ${upload49Res.body})`);
+    assert.strictEqual(upload49Res.json.images[0].size_bytes, raw49Mb.length);
+
+    const raw5Mb = makePngBuf(5 * 1024 * 1024);
+    const upload5MbRes = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+      images: [{
+        filename: 'large_5mb_photo.png',
+        label: '5MB Test Photo',
+        data_base64: `data:image/png;base64,${raw5Mb.toString('base64')}`
+      }]
+    }, authHeaders);
+    assert.strictEqual(upload5MbRes.status, 200, `5 MB upload must succeed (got ${upload5MbRes.status}: ${upload5MbRes.body})`);
+    assert.strictEqual(upload5MbRes.json.success, true);
+    assert.strictEqual(upload5MbRes.json.images[0].size_bytes, raw5Mb.length);
+    const fetchedUploaded = await requestJson(base, upload5MbRes.json.images[0].url, 'GET', null, authHeaders);
+    assert.strictEqual(fetchedUploaded.status, 200);
+    assert.strictEqual(fetchedUploaded.buffer.length, raw5Mb.length);
+
+    const over5MbBuf = makePngBuf(5 * 1024 * 1024 + 1);
+    const over5MbRes = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+      images: [{ filename: 'over_5mb.png', data_base64: `data:image/png;base64,${over5MbBuf.toString('base64')}` }]
+    }, authHeaders);
+    assert.strictEqual(over5MbRes.status, 413);
+    assert.match(String(over5MbRes.json?.error || ''), /5 MB per-file limit/);
+
+    const tooLargeBodyBuf = makePngBuf(11 * 1024 * 1024);
+    const oversizeRes = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+      images: [{ filename: 'too_big.png', data_base64: `data:image/png;base64,${tooLargeBodyBuf.toString('base64')}` }]
+    }, authHeaders);
+    assert.strictEqual(oversizeRes.status, 413);
+    assert.match(String(oversizeRes.json?.error || ''), /10 MiB limit/);
+
+    // Verify strict 1 MiB limit remains enforced on non-upload JSON endpoints
+    const nonUploadTooLarge = await requestJson(base, '/api/v1/3d/setup/install', 'POST', {
+      pad: 'a'.repeat(1200 * 1024)
+    }, authHeaders);
+    assert.strictEqual(nonUploadTooLarge.status, 413);
+    assert.match(String(nonUploadTooLarge.json?.error || ''), /1 MiB limit/);
+
+    // 90s / 40-scene storyboard generation regression + out-of-range shotCount rejection
+    const story90s = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+      prompt: 'Quiet seaside town walk with 40 expressive moments across sunrise and twilight',
+      durationSeconds: 90,
+      shotCount: 40,
+      fps: 24,
+      use_llm: false
+    }, authHeaders);
+    assert.strictEqual(story90s.status, 200, `90s / 40-scene storyboard must succeed: ${story90s.body}`);
+    assert.strictEqual(story90s.json.spec.totalFrames, 2160);
+    assert.strictEqual(story90s.json.panels.length, 40);
+    const badShotCount = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+      prompt: 'Too many shots test',
+      shotCount: 61
+    }, authHeaders);
+    assert.strictEqual(badShotCount.status, 400);
   } finally {
     await srv.stop();
   }

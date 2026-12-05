@@ -17,7 +17,7 @@ const path = require('path');
 
 function loadRenderer() {
   const candidates = [
-    path.join(__dirname, '..', 'dist', 'workflow', 'yamanaka', 'arena_combat'),
+    path.join(__dirname, '..', 'dist', 'src', 'workflow', 'yamanaka', 'arena_combat'),
     path.join(__dirname, '..', 'src', 'workflow', 'yamanaka', 'arena_combat')
   ];
   for (const candidate of candidates) {

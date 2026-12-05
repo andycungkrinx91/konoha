@@ -109,11 +109,12 @@
       });
   });
   const useNinjaSprites = $derived(
-    explicitStage === 'sprite'
-    || (explicitStage !== 'art'
-      && specSourceImages.length === 0
-      && specLlmSvgImages.length === 0
-      && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset, explicitStage || null))
+    specSourceImages.length === 0
+    && specLlmSvgImages.length === 0
+    && shouldUseNinjaSpriteStage(effectivePrompt, effectivePreset, explicitStage || null, {
+      sceneType: String(spec?.sceneType || ''),
+      characters: spec?.characters
+    })
   );
 
   const imageCache = new Map<string, HTMLImageElement>();
@@ -180,8 +181,12 @@
     });
   }
 
-  function resolveSprite(slug: string, poseKey: string): HTMLImageElement | null {
+  function resolveSprite(slug: string, poseKey: string, sceneType = 'dialogue'): HTMLImageElement | null {
     const ninja = getNinjaBySlug(slug);
+    const allowCombat = /\b(combat|action|duel|clash|fight|battle)\b/i.test(sceneType);
+    const safePose = !allowCombat && (poseKey === 'q34' || poseKey === 'action' || poseKey === 'dash' || poseKey === 'ult')
+      ? 'front'
+      : poseKey;
     const keyMap: Record<string, string> = {
       front: ninja.frontSrc,
       walk: ninja.walkSrc,
@@ -193,7 +198,7 @@
       crouch: ninja.crouchSrc,
       q34: ninja.actionSrc
     };
-    const url = keyMap[poseKey] || ninja.frontSrc;
+    const url = keyMap[safePose] || ninja.frontSrc;
     if (!url || failedUrls.has(url)) return null;
     const cached = imageCache.get(url);
     if (cached) {
@@ -232,7 +237,8 @@
       const resolvedShotIndex = typeof shotIndex === 'number'
         ? shotIndex
         : (Number.isFinite(state.shotIndex) ? state.shotIndex : 0);
-      const resolvedShotName = shotName || '';
+      const activeShotObj = Array.isArray(spec?.shots) ? spec.shots[resolvedShotIndex] : undefined;
+      const resolvedShotName = shotName || state.shotName || String(activeShotObj?.name || '');
       const hasUploadedPhotos = specSourceImages.length > 0;
       const activePhoto = hasUploadedPhotos
         ? specSourceImages[resolvedShotIndex % specSourceImages.length]
@@ -269,6 +275,13 @@
         modelId: effectiveModelId,
         shotIndex: resolvedShotIndex,
         shotName: resolvedShotName,
+        sceneType: state.sceneType,
+        biome: state.biome,
+        lightingPreset: state.lightingPreset,
+        cameraAngle: state.cameraAngle || activeShotObj?.cameraAngle,
+        actionBeat: state.actionBeat || activeShotObj?.actionBeat,
+        shotPose: state.shotPose || activeShotObj?.pose,
+        shotExpression: state.shotExpression || activeShotObj?.expression,
         timeSec: state.timeSec,
         compact,
         isUploadedPhoto: hasUploadedPhotos,
@@ -361,7 +374,7 @@
       ctx.rotate(actor.rotZ || 0);
       ctx.scale(actor.facing < 0 ? -1 : 1, 1);
 
-      const img = resolveSprite(actor.slug, actor.poseKey);
+      const img = resolveSprite(actor.slug, actor.poseKey, state.sceneType);
       if (img) {
         const aspect = img.naturalWidth / Math.max(1, img.naturalHeight);
         const drawH = spriteH;

@@ -36,6 +36,13 @@ export interface RenderPromptArtOptions {
   modelId?: string | null;
   shotIndex?: number;
   shotName?: string;
+  sceneType?: string;
+  biome?: string;
+  lightingPreset?: EpisodeFrameState['lightingPreset'];
+  cameraAngle?: string;
+  actionBeat?: string;
+  shotPose?: string;
+  shotExpression?: string;
   timeSec?: number;
   compact?: boolean;
   isUploadedPhoto?: boolean;
@@ -513,18 +520,31 @@ export function renderPromptArtToCanvas(
   height: number,
   options: RenderPromptArtOptions
 ): PromptVisualPlan {
-  const basePlan = analyzePromptVisuals(options.prompt, options.preset);
+  const basePlan = analyzePromptVisuals(options.prompt, options.preset, options.specCharacters);
   const plan: PromptVisualPlan = {
     ...basePlan,
-    ...(Array.isArray(options.specCharacters) && options.specCharacters.length > 0
-      ? { specCharacters: options.specCharacters }
-      : {}),
     ...(options.artStyle ? { artStyle: options.artStyle } : {})
   };
   const safeShotIndex = options.shotIndex ?? 0;
   const safeTimeSec = options.timeSec ?? 0;
-  const framing = resolveShotFraming(safeShotIndex, options.shotName || '', plan.category);
-  const state = options.frameState || buildStandaloneFrameState(plan, safeTimeSec, safeShotIndex);
+  const state = options.frameState || buildStandaloneFrameState(plan, safeTimeSec, safeShotIndex, {
+    sceneType: options.sceneType,
+    biome: options.biome,
+    lightingPreset: options.lightingPreset,
+    cameraAngle: options.cameraAngle,
+    actionBeat: options.actionBeat,
+    shotName: options.shotName,
+    shotPose: options.shotPose,
+    shotExpression: options.shotExpression
+  });
+  const framing = resolveShotFraming(
+    safeShotIndex,
+    options.shotName || state.shotName || '',
+    plan.category,
+    options.cameraAngle || state.cameraAngle || '',
+    options.actionBeat || state.actionBeat || '',
+    options.sceneType || state.sceneType || ''
+  );
   const t = state.timeSec || 0;
   const motionPlan = computeAnimeCameraMotionPlan(state, framing, width, height, plan.category);
 

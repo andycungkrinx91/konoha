@@ -7,7 +7,8 @@
  * seam frames and the same encode command.
  */
 
-import type { ArenaCombatSpecV4 } from './schema.js';
+import type { ContactSheetPlan } from '@konoha/motion' with { 'resolution-mode': 'import' };
+import type { ArenaCombatSpec } from './schema.js';
 import { shotAtFrame, validateArenaCombatSpec } from './schema.js';
 import { beatFrames, cameraAt, renderFrameSvg } from './svg.js';
 import type { StemName } from './audio.js';
@@ -35,6 +36,16 @@ export interface RenderPlan {
   readonly mixFile: string;
   readonly encode: readonly string[];
   readonly ffmpegArgs: readonly string[];
+  readonly contactSheetPlan?: {
+    readonly columns: number;
+    readonly rows: number;
+    readonly intervalSeconds: number;
+    readonly tileWidth: number;
+    readonly fps: number;
+    readonly frames: ContactSheetPlan['frames'];
+    readonly ffmpegFilter: string;
+    readonly outputPattern: string;
+  };
 }
 
 /** Zero-padded frame name for the frames directory, matching the ffmpeg pattern. */
@@ -47,14 +58,34 @@ export function fileNameFor(frame: number): string {
   return `frame_${String(frame).padStart(5, '0')}.svg`;
 }
 
-export function buildRenderPlan(spec: ArenaCombatSpecV4): RenderPlan {
+function loadMotion(): typeof import('@konoha/motion', { with: { 'resolution-mode': 'import' } }) {
+  return require('@konoha/motion') as typeof import('@konoha/motion', { with: { 'resolution-mode': 'import' } });
+}
+
+export function buildRenderPlan(spec: ArenaCombatSpec): RenderPlan {
   const validation = validateArenaCombatSpec(spec);
   if (!validation.ok) {
     throw new Error(`arena combat spec is invalid: ${validation.problems.join('; ')}`);
   }
+  const { planContactSheet, toFfmpegFilter, toFfmpegOutputPattern, validateCues } = loadMotion();
+  const cueCheck = validateCues(
+    spec.cues.map((c) => ({ id: c.id, speaker: c.speaker, start: c.start, end: c.end })),
+    validation.durationSeconds
+  );
+  if (!cueCheck.ok) {
+    throw new Error(`arena combat cues failed motion timing: ${cueCheck.problems.join('; ')}`);
+  }
   const seamFrames = spec.shots.map((shot) => shot.a).filter((frame) => frame < spec.totalFrames);
   const beats = beatFrames(spec);
   const contactFrames = [...new Set([0, ...seamFrames, ...beats, spec.totalFrames - 1])].sort((a, b) => a - b);
+  const rawPlan = planContactSheet(validation.durationSeconds, spec.fps, {
+    keyTimes: contactFrames.map((f) => f / spec.fps)
+  });
+  const contactSheetPlan = {
+    ...rawPlan,
+    ffmpegFilter: toFfmpegFilter(rawPlan),
+    outputPattern: toFfmpegOutputPattern(rawPlan)
+  };
   const audio = describeAudio(spec);
   const ffmpegArgs = [
     '-loglevel',
@@ -97,12 +128,13 @@ export function buildRenderPlan(spec: ArenaCombatSpecV4): RenderPlan {
       `pnpm exec konoha-prep-arena prepare <spec.json> <outDir>`,
       `ffmpeg ${ffmpegArgs.join(' ')}`
     ],
-    ffmpegArgs
+    ffmpegArgs,
+    contactSheetPlan
   };
 }
 
 /** One frame's SVG, for a caller that writes or screenshots it. */
-export function renderFrame(spec: ArenaCombatSpecV4, frame: number): string {
+export function renderFrame(spec: ArenaCombatSpec, frame: number): string {
   if (!Number.isInteger(frame) || frame < 0 || frame >= spec.totalFrames) {
     throw new RangeError(`frame ${frame} is outside 0..${spec.totalFrames - 1}`);
   }
@@ -113,7 +145,7 @@ export function renderFrame(spec: ArenaCombatSpecV4, frame: number): string {
  * Frames where the camera or the picture changes enough to be worth a human look: every
  * seam, every beat transition, the midpoint of each shot, and the last frame.
  */
-export function reviewFrames(spec: ArenaCombatSpecV4): readonly number[] {
+export function reviewFrames(spec: ArenaCombatSpec): readonly number[] {
   const frames = new Set<number>([0]);
   for (const shot of spec.shots) {
     frames.add(shot.a);
@@ -125,7 +157,7 @@ export function reviewFrames(spec: ArenaCombatSpecV4): readonly number[] {
 }
 
 /** A contact sheet of the review frames, drawn as one SVG page per sheet. */
-export function buildContactSheet(spec: ArenaCombatSpecV4, frames: readonly number[] = reviewFrames(spec)): string {
+export function buildContactSheet(spec: ArenaCombatSpec, frames: readonly number[] = reviewFrames(spec)): string {
   const columns = 6;
   const rows = Math.max(1, Math.ceil(frames.length / columns));
   const cellWidth = 320;
@@ -179,7 +211,7 @@ export interface PreparedRender {
  * Everything a render needs, as in-memory values. Keeping the file writing out of this
  * function is why the whole pipeline can be tested without touching a disk or a GPU.
  */
-export function prepareRender(spec: ArenaCombatSpecV4): PreparedRender {
+export function prepareRender(spec: ArenaCombatSpec): PreparedRender {
   const plan = buildRenderPlan(spec);
   const frames = [];
   for (let frame = 0; frame < spec.totalFrames; frame += 1) {
@@ -206,7 +238,7 @@ export function prepareRender(spec: ArenaCombatSpecV4): PreparedRender {
 }
 
 /** The manifest a reviewer or the QA stage reads instead of the whole frame set. */
-export function buildManifest(spec: ArenaCombatSpecV4, prepared: PreparedRender): string {
+export function buildManifest(spec: ArenaCombatSpec, prepared: PreparedRender): string {
   const validation = validateArenaCombatSpec(spec);
   return JSON.stringify(
     {

@@ -201,6 +201,64 @@ export function resolveExplicitStageMode(
   return undefined;
 }
 
+const NINJA_STORY_RE = /\b(ninja|shinobi|konoha|naruto|sasuke|kakashi|hokage|kage|jonin|anbu|akatsuki|chunin|genin|sannin|sharingan|kunai|shuriken)\b/i;
+const COMBAT_GENRE_RE = /\b(combat|action|duel|clash|fight|battle|ambush|chase)\b/i;
+const NON_COMBAT_GENRE_RE = /\b(family|keluarga|educational|education|lesson|lecture|school|classroom|slice_of_life|drama|dialogue|study|study_room|indoor|ambient)\b/i;
+const NON_NINJA_SPECIES_RE = /^(?:human_apprentice|civilian|scholar|duckling|mother_duck|family|student|teacher)$/i;
+
+/**
+ * Resolves effective stage mode ('art' | 'sprite'), defaulting all non-combat /
+ * non-ninja storyboards to 'art' and blocking accidental ninja sprite fallbacks
+ * on family, educational, drama, or slice-of-life stories.
+ */
+export function resolveEffectiveStageMode(
+  explicitStage: 'sprite' | 'art' | undefined,
+  src: Record<string, unknown>,
+  promptText: string,
+  sceneType: string
+): 'sprite' | 'art' {
+  if (explicitStage === 'art') return 'art';
+  const preset = String(src.preset ?? src.stylePreset ?? '').trim().toLowerCase();
+  if (preset === 'product_shot' || preset === 'room' || preset === 'logo_3d') return 'art';
+  const chars = Array.isArray(src.characters) ? src.characters : [];
+  const hasNonNinjaChar = chars.some((c) => {
+    if (!c || typeof c !== 'object') return false;
+    const rec = c as Record<string, unknown>;
+    return NON_NINJA_SPECIES_RE.test(String(rec.species || rec.role || ''));
+  });
+  const hasNinjaPrompt = NINJA_STORY_RE.test(promptText);
+  const isNonCombatGenre = NON_COMBAT_GENRE_RE.test(sceneType);
+  if (explicitStage === 'sprite') {
+    if (hasNonNinjaChar || (!hasNinjaPrompt && isNonCombatGenre)) return 'art';
+    return 'sprite';
+  }
+  const hasUploadedOrLlm = (Array.isArray(src.sourceImages) && src.sourceImages.length > 0)
+    || Boolean(src.llmArtwork && typeof src.llmArtwork === 'object' && Array.isArray((src.llmArtwork as Record<string, unknown>).scenes) && ((src.llmArtwork as Record<string, unknown>).scenes as unknown[]).length > 0);
+  if (hasUploadedOrLlm || hasNonNinjaChar || (isNonCombatGenre && !COMBAT_GENRE_RE.test(promptText))) {
+    return 'art';
+  }
+  return hasNinjaPrompt && COMBAT_GENRE_RE.test(`${promptText} ${sceneType}`) ? 'sprite' : 'art';
+}
+
+export function deriveShotMotionLabel(
+  shot: { pose?: string; actionBeat?: string; description?: string; name?: string; sceneType?: string } | undefined,
+  fallbackSceneType: string
+): string | undefined {
+  if (!shot) return undefined;
+  if (typeof shot.pose === 'string' && shot.pose.trim()) return shot.pose.trim().toLowerCase();
+  const text = `${shot.actionBeat || ''} ${shot.description || ''} ${shot.name || ''}`.toLowerCase();
+  if (/\b(explain|teach|lesson|point|present|chalkboard|show)\b/.test(text)) return 'explain';
+  if (/\b(comfort|hug|embrace|reassure|console|care)\b/.test(text)) return 'comfort';
+  if (/\b(sit|seat|desk|read|study|eat|dinner|meal)\b/.test(text)) return 'sit';
+  if (/\b(wave|greet|hello|smile|welcome)\b/.test(text)) return 'wave';
+  if (/\b(think|wonder|ponder|reflect)\b/.test(text)) return 'think';
+  if (/\b(walk|stride|stroll|step|path|journey)\b/.test(text)) return 'walk';
+  if (/\b(run|sprint|hurry|chase)\b/.test(text)) return 'run';
+  if (/\b(talk|chat|speak|listen|converse|discuss|dialogue)\b/.test(text)) return 'talk';
+  if (COMBAT_GENRE_RE.test(`${shot.sceneType || fallbackSceneType} ${text}`)) return 'combat';
+  return undefined;
+}
+
 export function normalizeEpisodeMotionCues(rawCues: unknown, fps = 24): NormalizedMotionCue[] {
   if (!Array.isArray(rawCues) || rawCues.length === 0) return [];
   const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 24;
@@ -264,7 +322,7 @@ function interpolateKeyNum(values: readonly number[], u: number, fallback: numbe
 }
 
 /**
- * Slices a StorySpecV4 episode-level cameraRail into a per-shot [startSec, endSec] rail
+ * Slices an AnimeStorySpec episode-level cameraRail into a per-shot [startSec, endSec] rail
  * so every shot receives its own progressive dolly, pan, dutch tilt, and FOV arc.
  */
 export function sliceCameraRailForShot(
@@ -472,6 +530,51 @@ export function evaluateActiveSubtitle(
     }
   }
   return null;
+}
+
+export function resolveBeatAndImpactEnvelope(
+  frameIndex: number,
+  fps: number,
+  beatFrames: number[],
+  impactFrames: number[],
+  baseTrauma: number
+): { trauma: number; beatPulse: number; impactFlash: boolean } {
+  let trauma = Math.max(0, Math.min(1, Number.isFinite(baseTrauma) ? baseTrauma : 0));
+  let beatPulse = 0;
+  let impactFlash = false;
+
+  for (const rawBeat of beatFrames) {
+    const beat = Math.round(Number(rawBeat));
+    if (!Number.isFinite(beat) || beat < 0) continue;
+    const deltaFrames = frameIndex - beat;
+    if (deltaFrames >= 0) {
+      const pulse = Math.exp(-5.5 * (deltaFrames / fps)) * 0.45;
+      if (pulse > beatPulse) beatPulse = pulse;
+    }
+  }
+
+  for (const rawImpact of impactFrames) {
+    const impact = Math.round(Number(rawImpact));
+    if (!Number.isFinite(impact) || impact < 0) continue;
+    if (frameIndex === impact) {
+      impactFlash = true;
+      trauma = Math.max(trauma, 0.92);
+      beatPulse = 1;
+      continue;
+    }
+    const deltaFrames = frameIndex - impact;
+    if (deltaFrames > 0) {
+      const dtSec = deltaFrames / fps;
+      trauma = Math.max(trauma, Math.max(0, 0.92 - 1.35 * dtSec));
+      beatPulse = Math.max(beatPulse, Math.exp(-5.5 * dtSec));
+    }
+  }
+
+  return {
+    trauma: Math.max(0, Math.min(1, trauma)),
+    beatPulse: Math.max(0, Math.min(1, beatPulse)),
+    impactFlash
+  };
 }
 
 const PBR_TEXTURE_SLOTS = [

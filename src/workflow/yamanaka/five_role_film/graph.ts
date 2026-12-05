@@ -1,5 +1,5 @@
 /**
- * LangGraph StateGraph wrapper for the Yamanaka v3 5-role pipeline inside Konoha workflow domain.
+ * LangGraph StateGraph wrapper for the Yamanaka 5-role film pipeline inside Konoha workflow domain.
  * Pure workflow layer: communicates only via adapter callbacks and standard fs/child_process (no src/mcp imports).
  */
 import * as fs from 'fs';
@@ -13,7 +13,7 @@ import {
   routeAfterVideoRemediation,
 } from './routing';
 
-export const VideoV3Annotation = Annotation.Root({
+export const FiveRoleFilmAnnotation = Annotation.Root({
   threadId: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => '' }),
   soundLanguage: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => 'ja' }),
   translateTo: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => 'id' }),
@@ -28,8 +28,8 @@ export const VideoV3Annotation = Annotation.Root({
   deliveryStatus: Annotation<string>({ reducer: (x, y) => y ?? x, default: () => 'pending' }),
 });
 
-export interface VideoV3Adapters {
-  onStage?: (stage: string, state: typeof VideoV3Annotation.State) => Promise<Partial<typeof VideoV3Annotation.State>> | Partial<typeof VideoV3Annotation.State>;
+export interface FiveRoleFilmAdapters {
+  onStage?: (stage: string, state: typeof FiveRoleFilmAnnotation.State) => Promise<Partial<typeof FiveRoleFilmAnnotation.State>> | Partial<typeof FiveRoleFilmAnnotation.State>;
   checkpointDir?: string;
 }
 
@@ -38,14 +38,14 @@ const VALID_SUB = new Set(['id', 'en', 'ja', 'none']);
 
 export function resolveFilmPipelineEntry(filmRoot?: string): string {
   const base = filmRoot || process.env.KONOHA_FILM_ROOT || path.resolve(process.cwd(), '..', 'konoha-anime-film');
-  return path.join(base, 'yamanaka-trial-v2', 'run_v2.mjs');
+  return path.join(base, 'yamanaka-film', 'run_film.mjs');
 }
 
-export function buildYamanakaVideoV3Graph(adapters: VideoV3Adapters = {}) {
-  const runHook = async (stage: string, st: typeof VideoV3Annotation.State) =>
+export function buildFiveRoleFilmGraph(adapters: FiveRoleFilmAdapters = {}) {
+  const runHook = async (stage: string, st: typeof FiveRoleFilmAnnotation.State) =>
     adapters.onStage ? await adapters.onStage(stage, st) : {};
 
-  const maybeCheckpoint = (st: typeof VideoV3Annotation.State, node: string) => {
+  const maybeCheckpoint = (st: typeof FiveRoleFilmAnnotation.State, node: string) => {
     if (!adapters.checkpointDir || !st.threadId) return;
     fs.mkdirSync(adapters.checkpointDir, { recursive: true });
     fs.writeFileSync(
@@ -54,7 +54,7 @@ export function buildYamanakaVideoV3Graph(adapters: VideoV3Adapters = {}) {
     );
   };
 
-  const graph = new StateGraph(VideoV3Annotation)
+  const graph = new StateGraph(FiveRoleFilmAnnotation)
     .addNode('yamanaka_intake', async (st) => {
       if (!VALID_SOUND.has(st.soundLanguage) || !VALID_SUB.has(st.translateTo)) {
         return { errorClass: 'invalid_input', stageStatus: { yamanaka_intake: 'failed' }, deliveryStatus: 'failed_invalid_input' };
@@ -87,7 +87,7 @@ export function buildYamanakaVideoV3Graph(adapters: VideoV3Adapters = {}) {
       const extra = await runHook('yamanaka_coordinate', st);
       maybeCheckpoint(st, 'yamanaka_coordinate');
       return {
-        handoffs: [buildVideoHandoff({ task_id: `${st.threadId}:sai`, source_agent: 'yamanaka', target_agent: 'yamanaka:sai', objective: 'Run existing v3 audio & GPU render adapters' })],
+        handoffs: [buildVideoHandoff({ task_id: `${st.threadId}:sai`, source_agent: 'yamanaka', target_agent: 'yamanaka:sai', objective: 'Run film audio mastering & render adapters' })],
         stageStatus: { yamanaka_coordinate: 'completed' },
         ...extra,
       };

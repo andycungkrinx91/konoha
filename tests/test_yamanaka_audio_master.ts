@@ -4,7 +4,7 @@
 /**
  * Verifies real multi-speaker speech synthesis (`edge-tts` + `piper` fallback),
  * batch LLM cue translation (`translateCues`), FFmpeg `adelay`/`amix`/`loudnorm`
- * mixing (`mix.wav` + `dub_<lang>.wav`), StorySpecV4 audio schema validation, and
+ * mixing (`mix.wav` + `dub_<lang>.wav`), AnimeStorySpec audio schema validation, and
  * strict/error paths.
  */
 
@@ -18,10 +18,10 @@ const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
-const { compilePromptToStorySpecV4, validateStorySpecV4 } = require(
-  path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4')
+const { compilePromptToStorySpec, validateAnimeStorySpec } = require(
+  path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story')
 );
-const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'audio_master'));
+const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'audio_master'));
 const arenaAudio = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'arena_combat', 'audio'));
 
 function makeToneWavBuffer(freqHz = 330, durationSec = 0.25): Buffer {
@@ -98,7 +98,7 @@ async function main(): Promise<void> {
 
   try {
     // Schema & prompt compiler validation for selectable audio fields
-    const compiled = compilePromptToStorySpecV4('Two siblings walk by a river at dawn for 8 seconds', {
+    const compiled = compilePromptToStorySpec('Two siblings walk by a river at dawn for 8 seconds', {
       durationSeconds: 8,
       shotCount: 4,
       fps: 24,
@@ -112,11 +112,11 @@ async function main(): Promise<void> {
     assert.strictEqual(compiled.dubLanguage, 'id');
     assert.strictEqual(compiled.audioEngine, 'edge-tts');
     assert.deepStrictEqual(compiled.voiceMap, { sibling_a: 'en-US-AriaNeural', sibling_b: 'en-US-GuyNeural' });
-    assert.strictEqual(validateStorySpecV4(compiled).ok, true);
-    assert.strictEqual(validateStorySpecV4({ ...compiled, audioLanguage: 'zz' as any }).ok, false);
-    assert.strictEqual(validateStorySpecV4({ ...compiled, dubLanguage: 'fr' as any }).ok, false);
-    assert.strictEqual(validateStorySpecV4({ ...compiled, audioEngine: 'unknown' as any }).ok, false);
-    assert.strictEqual(validateStorySpecV4({ ...compiled, voiceMap: { s1: 'bad\nvoice' } }).ok, false);
+    assert.strictEqual(validateAnimeStorySpec(compiled).ok, true);
+    assert.strictEqual(validateAnimeStorySpec({ ...compiled, audioLanguage: 'zz' as any }).ok, false);
+    assert.strictEqual(validateAnimeStorySpec({ ...compiled, dubLanguage: 'fr' as any }).ok, false);
+    assert.strictEqual(validateAnimeStorySpec({ ...compiled, audioEngine: 'unknown' as any }).ok, false);
+    assert.strictEqual(validateAnimeStorySpec({ ...compiled, voiceMap: { s1: 'bad\nvoice' } }).ok, false);
 
     // Voice map resolution and batch LLM translation (plus strict error path)
     assert.strictEqual(

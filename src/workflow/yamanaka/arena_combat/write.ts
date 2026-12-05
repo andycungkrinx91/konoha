@@ -8,7 +8,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import type { ArenaCombatSpecV4 } from './schema.js';
+import type { ArenaCombatSpec } from './schema.js';
 import { buildManifest, prepareRender } from './pipeline.js';
 import type { StemName } from './audio.js';
 import { STEM_GAINS, STEM_NAMES } from './audio.js';
@@ -33,7 +33,7 @@ export interface WrittenRender {
  * The ffmpeg step is left as a script rather than executed: encoding needs the binary and the
  * GPU that Yamanaka owns, and a renderer that spawns ffmpeg cannot be unit-tested.
  */
-export function writePreparedRender(spec: ArenaCombatSpecV4, outDir: string): WrittenRender {
+export function writePreparedRender(spec: ArenaCombatSpec, outDir: string): WrittenRender {
   const prepared = prepareRender(spec);
   const framesDir = path.join(outDir, 'frames');
   fs.mkdirSync(framesDir, { recursive: true });

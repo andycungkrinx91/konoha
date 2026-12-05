@@ -5,7 +5,31 @@
  */
 import type { AnimeCameraMotionPlan } from './animeLayeredMotion.ts';
 import type { PromptVisualPlan } from './promptArtAnalyzer.ts';
+import { drawAnimeSceneBackdrop } from './animeSceneBackdrops.ts';
 import type { EpisodeFrameState } from './threlteEpisodeDirector.ts';
+
+export type AnimeCharacterPose =
+  | 'stand'
+  | 'walk'
+  | 'run'
+  | 'dash'
+  | 'combat'
+  | 'jump'
+  | 'wave'
+  | 'explain'
+  | 'talk'
+  | 'sit'
+  | 'comfort'
+  | 'think';
+
+export type AnimeCharacterExpression =
+  | 'warm'
+  | 'happy'
+  | 'calm'
+  | 'focused'
+  | 'sad'
+  | 'surprised'
+  | 'determined';
 
 export interface AnimeCastActorSpec {
   id: string;
@@ -25,50 +49,106 @@ export interface AnimeCastActorSpec {
   facing: 1 | -1;
   spikyHair: boolean;
   hasScarf: boolean;
-  pose: 'stand' | 'walk' | 'run' | 'dash' | 'combat' | 'jump' | 'wave';
+  pose: AnimeCharacterPose;
+  expression: AnimeCharacterExpression;
 }
 
 const INK = '#1a1a2e';
 
-const MULTILINGUAL_DUO_RE = /\b(kakak\s+beradik|beradik|kakak|adik|saudara|bersaudara|siblings?|brothers?|sisters?|twins?|duo|pair|couple|friends|sahabat|teman|versus|vs\.?|and|dan|with)\b/i;
+const MULTILINGUAL_DUO_RE = /\b(kakak\s+beradik|beradik|kakak|adik|saudara|bersaudara|siblings?|brothers?|sisters?|twins?|duo|pair|couple|friends|sahabat|teman|family|keluarga|parent|mother|father|ibu|ayah|anak|teacher|student|guru|murid|siswa|versus|vs\.?|and|dan|with)\b/i;
 
-function normalizePoseHint(rawPose: string, shotIndex: number, actorIndex: number, isAction: boolean): AnimeCastActorSpec['pose'] {
-  const clean = rawPose.trim().toLowerCase();
-  if (clean.includes('combat') || clean.includes('fight') || clean.includes('attack')) return 'combat';
-  if (clean.includes('dash')) return 'dash';
-  if (clean.includes('run') || clean.includes('sprint')) return 'run';
-  if (clean.includes('jump') || clean.includes('leap')) return 'jump';
-  if (clean.includes('walk')) return 'walk';
-  if (clean.includes('wave') || clean.includes('greet')) return 'wave';
+function normalizePoseHint(
+  rawPose: string,
+  shotIndex: number,
+  actorIndex: number,
+  isAction: boolean,
+  beatText = '',
+  sceneType = ''
+): AnimeCharacterPose {
+  const clean = `${rawPose} ${beatText}`.trim().toLowerCase();
+  if (isAction) {
+    if (clean.includes('combat') || clean.includes('fight') || clean.includes('attack') || clean.includes('clash')) return 'combat';
+    if (clean.includes('dash')) return 'dash';
+    if (clean.includes('run') || clean.includes('sprint')) return 'run';
+    if (clean.includes('jump') || clean.includes('leap')) return 'jump';
+  }
+  if (/\b(explain|teach|lesson|point|present|show|chalkboard)\b/.test(clean)) return actorIndex === 0 ? 'explain' : 'sit';
+  if (/\b(comfort|hug|embrace|console|reassure|care)\b/.test(clean)) return 'comfort';
+  if (/\b(sit|seat|desk|read|study|eat|dinner|meal)\b/.test(clean)) return 'sit';
+  if (/\b(think|wonder|ponder|reflect)\b/.test(clean)) return 'think';
+  if (/\b(wave|greet|hello|welcome)\b/.test(clean)) return 'wave';
+  if (/\b(talk|speak|converse|discuss|chat|listen|answer)\b/.test(clean)) return actorIndex === shotIndex % 2 ? 'talk' : 'stand';
+  if (/\b(walk|stride|stroll|step|path|journey)\b/.test(clean)) return 'walk';
   if (isAction) {
     if (shotIndex === 1) return 'dash';
     if (shotIndex === 2) return 'combat';
     if (shotIndex >= 3) return 'jump';
     return 'walk';
   }
-  if (shotIndex === 1) return actorIndex === 1 ? 'wave' : 'stand';
-  if (shotIndex === 2) return 'walk';
-  return actorIndex === 0 ? 'stand' : 'wave';
+  if (/(educational|study|classroom)/.test(sceneType.toLowerCase())) {
+    if (shotIndex % 3 === 1) return actorIndex === 0 ? 'explain' : 'sit';
+    if (shotIndex % 3 === 2) return actorIndex === 1 ? 'talk' : 'stand';
+    return actorIndex === 0 ? 'talk' : 'sit';
+  }
+  const cycle: AnimeCharacterPose[] = ['stand', 'talk', 'walk', 'wave'];
+  return cycle[(shotIndex + actorIndex) % cycle.length];
+}
+
+function normalizeExpressionHint(
+  rawExpr: string,
+  beatText: string,
+  sceneType: string,
+  isAction: boolean,
+  shotIndex: number
+): AnimeCharacterExpression {
+  const ctx = `${rawExpr} ${beatText} ${sceneType}`.toLowerCase();
+  if (/\b(sad|grief|cry|tear|farewell|miss|worry|worried|lonely|sorry)\b/.test(ctx)) return 'sad';
+  if (/\b(surpris|shock|amaze|wow|gasp|discover|sudden)\b/.test(ctx)) return 'surprised';
+  if (/\b(happy|joy|laugh|smile|cheer|celebrate|bright|delight)\b/.test(ctx)) return 'happy';
+  if (/\b(focus|study|learn|explain|lesson|educational|think|serious|concentrate)\b/.test(ctx)) return 'focused';
+  if (isAction || /\b(determin|fierce|clash|rival|combat)\b/.test(ctx)) return 'determined';
+  const nonCombatExprs: AnimeCharacterExpression[] = ['warm', 'happy', 'calm', 'warm'];
+  return nonCombatExprs[shotIndex % nonCombatExprs.length];
 }
 
 function isSiblingPrompt(lower: string): boolean {
   return /\b(kakak|beradik|adik|saudara|bersaudara|siblings?|brothers?|sisters?)\b/i.test(lower);
 }
 
+function resolveDefaultDuoNames(lower: string): [string, string] {
+  if (isSiblingPrompt(lower)) return ['Kakak', 'Adik'];
+  if (/\b(teacher|guru|dosen|lecturer)\b/i.test(lower)) return ['Teacher', 'Student'];
+  if (/\b(mother|ibu|mom|mama)\b/i.test(lower)) return ['Mother', 'Child'];
+  if (/\b(father|ayah|dad|papa)\b/i.test(lower)) return ['Father', 'Child'];
+  if (/\b(family|keluarga)\b/i.test(lower)) return ['Parent', 'Child'];
+  return ['Hero', 'Partner'];
+}
+
+export interface CastSceneContext {
+  cameraAngle?: string;
+  actionBeat?: string;
+  shotDescription?: string;
+  shotPose?: string;
+  shotExpression?: string;
+}
+
 /**
- * Derives expressive 2D anime cast profiles from prompt text, optional StorySpecV4 characters,
- * shot index, and active motion cues. Ensures human prompts like "Kakak Beradik" receive
- * two distinct proportioned anime characters with prompt-matched names and roles.
+ * Derives expressive 2D anime cast profiles from prompt text, optional AnimeStorySpec characters,
+ * shot index, active motion cues, and per-shot cameraAngle/actionBeat/pose/expression metadata.
  */
 export function resolvePromptAnimeCast(
   prompt: string,
   specCharacters?: ReadonlyArray<Record<string, unknown> | string>,
   shotIndex = 0,
   activeMotion = '',
-  sceneType = 'dialogue'
+  sceneType = 'dialogue',
+  shotContext?: CastSceneContext
 ): AnimeCastActorSpec[] {
   const lower = prompt.toLowerCase();
-  const isAction = /(action|combat|chase|fight|duel|clash)/i.test(`${lower} ${sceneType} ${activeMotion}`);
+  const beatText = `${shotContext?.actionBeat || ''} ${shotContext?.shotDescription || ''}`;
+  const isAction = /\b(action|combat|chase|fight|duel|clash|battle)\b/i.test(`${lower} ${sceneType} ${activeMotion} ${beatText}`);
+  const isShonenStyle = isAction || /\b(ninja|shinobi|shonen|naruto|dbz|saiyan)\b/i.test(lower);
+  const wantsScarf = isShonenStyle || /\b(scarf|winter|snow|cold|courier)\b/i.test(lower);
   const siblingHint = isSiblingPrompt(lower);
   const rawChars = Array.isArray(specCharacters) ? specCharacters : [];
   const wantsDuo = rawChars.length >= 2 || MULTILINGUAL_DUO_RE.test(lower);
@@ -76,16 +156,23 @@ export function resolvePromptAnimeCast(
   const primaryObj = typeof rawChars[0] === 'object' && rawChars[0] !== null ? (rawChars[0] as Record<string, unknown>) : {};
   const secondaryObj = typeof rawChars[1] === 'object' && rawChars[1] !== null ? (rawChars[1] as Record<string, unknown>) : {};
 
-  const defaultLeadName = siblingHint ? 'Kakak' : 'Hero';
-  const defaultPartnerName = siblingHint ? 'Adik' : 'Partner';
+  const [defaultLeadName, defaultPartnerName] = resolveDefaultDuoNames(lower);
   const rawLeadName = typeof rawChars[0] === 'string' ? rawChars[0] : String(primaryObj.name || '').trim();
   const rawPartnerName = typeof rawChars[1] === 'string' ? rawChars[1] : String(secondaryObj.name || '').trim();
 
   const leadName = rawLeadName && !/^(?:aoi|shinobi lead|01_)/i.test(rawLeadName) ? rawLeadName : defaultLeadName;
   const partnerName = rawPartnerName && !/^(?:ren|challenger|02_)/i.test(rawPartnerName) ? rawPartnerName : defaultPartnerName;
 
-  const leadPose = normalizePoseHint(activeMotion || String(primaryObj.pose || ''), shotIndex, 0, isAction);
-  const partnerPose = normalizePoseHint(activeMotion || String(secondaryObj.pose || ''), shotIndex, 1, isAction);
+  const leadPose = normalizePoseHint(shotContext?.shotPose || activeMotion || String(primaryObj.pose || ''), shotIndex, 0, isAction, beatText, sceneType);
+  const partnerPose = normalizePoseHint(shotContext?.shotPose || activeMotion || String(secondaryObj.pose || ''), shotIndex, 1, isAction, beatText, sceneType);
+  const leadExpr = normalizeExpressionHint(shotContext?.shotExpression || String(primaryObj.expression || ''), beatText, sceneType, isAction, shotIndex);
+  const partnerExpr = normalizeExpressionHint(shotContext?.shotExpression || String(secondaryObj.expression || ''), beatText, sceneType, isAction, shotIndex + 1);
+
+  const angleLower = String(shotContext?.cameraAngle || '').toLowerCase();
+  const isOts = angleLower.includes('over-the-shoulder') || angleLower.includes('over the shoulder') || angleLower.includes('reverse');
+  const isSideWalk = leadPose === 'walk' && !isAction && shotIndex >= 2;
+  const leadX = !wantsDuo ? 0.5 : (isOts ? 0.24 : (isSideWalk ? 0.37 : (shotIndex % 2 === 1 ? 0.35 : 0.39)));
+  const partnerX = isOts ? 0.62 : (isSideWalk ? 0.59 : (shotIndex % 2 === 1 ? 0.65 : 0.61));
 
   const lead: AnimeCastActorSpec = {
     id: String(primaryObj.id || '01_lead'),
@@ -95,17 +182,18 @@ export function resolvePromptAnimeCast(
     hairHighlight: '#4a66a8',
     skinBase: '#fdd7bc',
     skinShadow: '#ebae8a',
-    eyeColor: '#d97706',
-    outfitMain: String(primaryObj.outfitColor || '#1d4ed8'),
+    eyeColor: '#2563eb',
+    outfitMain: String(primaryObj.outfitColor || (isShonenStyle ? '#1d4ed8' : '#2563eb')),
     outfitShadow: '#1e3a8a',
     innerShirt: '#f8fafc',
-    accent: String(primaryObj.accentColor || '#f97316'),
-    heightScale: Number(primaryObj.heightScale) > 0 ? Number(primaryObj.heightScale) : 1.0,
-    xRatio: wantsDuo ? (shotIndex === 2 ? 0.36 : 0.4) : 0.5,
+    accent: String(primaryObj.accentColor || '#f59e0b'),
+    heightScale: (Number(primaryObj.heightScale) > 0 ? Number(primaryObj.heightScale) : 1.0) * (isOts ? 1.12 : 1.0),
+    xRatio: leadX,
     facing: 1,
-    spikyHair: true,
-    hasScarf: true,
-    pose: leadPose
+    spikyHair: isShonenStyle,
+    hasScarf: wantsScarf,
+    pose: leadPose,
+    expression: leadExpr
   };
 
   if (!wantsDuo) return [lead];
@@ -119,139 +207,20 @@ export function resolvePromptAnimeCast(
     skinBase: '#fde0c8',
     skinShadow: '#ebb795',
     eyeColor: '#0284c7',
-    outfitMain: String(secondaryObj.outfitColor || '#dc2626'),
-    outfitShadow: '#991b1b',
+    outfitMain: String(secondaryObj.outfitColor || '#0d9488'),
+    outfitShadow: '#115e59',
     innerShirt: '#fef3c7',
     accent: String(secondaryObj.accentColor || '#38bdf8'),
-    heightScale: Number(secondaryObj.heightScale) > 0 ? Number(secondaryObj.heightScale) : (siblingHint ? 0.84 : 0.96),
-    xRatio: shotIndex === 2 ? 0.64 : 0.61,
-    facing: -1,
-    spikyHair: !siblingHint || isAction,
-    hasScarf: isAction,
-    pose: partnerPose
+    heightScale: Number(secondaryObj.heightScale) > 0 ? Number(secondaryObj.heightScale) : (siblingHint ? 0.84 : 0.94),
+    xRatio: partnerX,
+    facing: isSideWalk ? 1 : -1,
+    spikyHair: isShonenStyle && isAction,
+    hasScarf: wantsScarf && isAction,
+    pose: partnerPose,
+    expression: partnerExpr
   };
 
   return [lead, partner];
-}
-
-function drawAnimeMountainAndBridgeBg(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  plan: PromptVisualPlan,
-  t: number,
-  motionPlan?: AnimeCameraMotionPlan
-): void {
-  const { palette, subjects } = plan;
-  const horizonY = h * 0.67;
-  const bgX = motionPlan?.layers.bg.offsetX || 0;
-  const midX = motionPlan?.layers.mid.offsetX || 0;
-  const fgX = motionPlan?.layers.fg.offsetX || 0;
-
-  // Cel sky gradient (warm daylight anime blue or dramatic dusk)
-  const skyGrad = ctx.createLinearGradient(0, 0, 0, horizonY);
-  if (subjects.hasNight) {
-    skyGrad.addColorStop(0, '#091128');
-    skyGrad.addColorStop(1, '#1d2d5c');
-  } else {
-    skyGrad.addColorStop(0, '#7cc0f8');
-    skyGrad.addColorStop(0.62, '#c8e6ff');
-    skyGrad.addColorStop(1, '#fef3c7');
-  }
-  ctx.fillStyle = skyGrad;
-  ctx.fillRect(0, 0, w, horizonY + 8);
-
-  // Gleaming anime sun / moon with soft atmosphere bloom
-  const sunX = w * 0.78 + bgX * 0.35;
-  const sunY = h * 0.21;
-  const sunGlow = ctx.createRadialGradient(sunX, sunY, w * 0.02, sunX, sunY, w * 0.19);
-  sunGlow.addColorStop(0, subjects.hasNight ? 'rgba(226, 232, 240, 0.92)' : 'rgba(254, 240, 138, 0.92)');
-  sunGlow.addColorStop(0.35, subjects.hasNight ? 'rgba(147, 197, 253, 0.25)' : 'rgba(253, 186, 116, 0.32)');
-  sunGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
-  ctx.fillStyle = sunGlow;
-  ctx.beginPath();
-  ctx.arc(sunX, sunY, w * 0.19, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Cel-shaded drifting anime cumulus clouds (bg parallax)
-  ctx.fillStyle = subjects.hasNight ? 'rgba(148, 163, 184, 0.2)' : 'rgba(255, 255, 255, 0.84)';
-  for (let i = 0; i < 3; i += 1) {
-    const cx = ((w * (0.16 + i * 0.35) + t * (9 + i * 3) + bgX * 0.45) % (w * 1.24)) - w * 0.12;
-    const cy = h * (0.15 + (i % 2) * 0.08);
-    ctx.beginPath();
-    ctx.arc(cx, cy, w * 0.048, 0, Math.PI * 2);
-    ctx.arc(cx + w * 0.045, cy - h * 0.018, w * 0.056, 0, Math.PI * 2);
-    ctx.arc(cx + w * 0.095, cy + h * 0.005, w * 0.042, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Tier 2: Distant layered anime mountains & treeline silhouettes (0.45x parallax)
-  ctx.save();
-  ctx.translate(midX * 0.5, 0);
-  ctx.fillStyle = subjects.hasNight ? '#1e293b' : '#7ea2c9';
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.2, horizonY);
-  ctx.lineTo(w * 0.1, horizonY - h * 0.18);
-  ctx.lineTo(w * 0.32, horizonY - h * 0.09);
-  ctx.lineTo(w * 0.56, horizonY - h * 0.23);
-  ctx.lineTo(w * 0.8, horizonY - h * 0.11);
-  ctx.lineTo(w * 1.15, horizonY - h * 0.19);
-  ctx.lineTo(w * 1.2, horizonY);
-  ctx.closePath();
-  ctx.fill();
-
-  // Midground cedar bridge railing / village silhouettes
-  const railY = horizonY - h * 0.035;
-  ctx.strokeStyle = subjects.hasNight ? '#0f172a' : '#7c4a2d';
-  ctx.lineWidth = Math.max(2, h * 0.009);
-  ctx.beginPath();
-  ctx.moveTo(-w * 0.1, railY);
-  ctx.lineTo(w * 1.1, railY);
-  ctx.moveTo(-w * 0.1, railY + h * 0.025);
-  ctx.lineTo(w * 1.1, railY + h * 0.025);
-  ctx.stroke();
-  for (let p = -1; p <= 8; p += 1) {
-    const px = p * (w * 0.14);
-    ctx.fillStyle = subjects.hasNight ? '#1e293b' : '#5c341d';
-    ctx.fillRect(px - 3, railY - 4, 6, h * 0.06);
-  }
-  ctx.restore();
-
-  // Grass meadow plane with sunlit highlight band
-  const groundGrad = ctx.createLinearGradient(0, horizonY - 4, 0, h);
-  if (subjects.hasNight) {
-    groundGrad.addColorStop(0, '#14332a');
-    groundGrad.addColorStop(1, '#091916');
-  } else {
-    groundGrad.addColorStop(0, '#74b843');
-    groundGrad.addColorStop(0.35, '#4d9430');
-    groundGrad.addColorStop(1, '#2b611d');
-  }
-  ctx.fillStyle = groundGrad;
-  ctx.beginPath();
-  ctx.moveTo(0, horizonY);
-  ctx.quadraticCurveTo(w * 0.5, horizonY - h * 0.04, w, horizonY);
-  ctx.lineTo(w, h);
-  ctx.lineTo(0, h);
-  ctx.closePath();
-  ctx.fill();
-
-  // Foreground swaying grass blades (1.4x parallax)
-  ctx.save();
-  ctx.translate(fgX * 0.8, 0);
-  ctx.strokeStyle = subjects.hasNight ? '#0f2922' : '#336b1e';
-  ctx.lineWidth = 2;
-  for (let g = -2; g < 26; g += 1) {
-    const gx = (g / 24) * w;
-    const sway = Math.sin(t * 2.1 + g * 0.7) * 6;
-    const bladeH = h * (0.04 + (g % 3) * 0.015);
-    ctx.beginPath();
-    ctx.moveTo(gx, h + 2);
-    ctx.quadraticCurveTo(gx + sway * 0.5, h - bladeH * 0.6, gx + sway, h - bladeH);
-    ctx.stroke();
-  }
-  ctx.restore();
-  void palette;
 }
 
 function drawInkCapsuleLimb(
@@ -356,10 +325,11 @@ function drawCelShadedAnimeCharacter(
   const s = unitH * actor.heightScale;
   const isRun = actor.pose === 'run' || actor.pose === 'dash' || actor.pose === 'combat';
   const isWalk = actor.pose === 'walk';
+  const isSit = actor.pose === 'sit';
   const strideFreq = isRun ? 7.5 : isWalk ? 4.2 : 2.2;
-  const bobY = isRun ? Math.abs(Math.sin(t * strideFreq)) * s * 0.045 : Math.sin(t * 2.4 + actor.xRatio * 5) * s * 0.015;
-  const leanRad = actor.pose === 'dash' ? 0.22 * actor.facing : (actor.pose === 'combat' ? 0.14 * actor.facing : 0);
-  const legSwing = isRun ? Math.sin(t * strideFreq) * s * 0.13 : isWalk ? Math.sin(t * strideFreq) * s * 0.07 : s * 0.035;
+  const bobY = isSit ? -s * 0.14 : (isRun ? Math.abs(Math.sin(t * strideFreq)) * s * 0.045 : Math.sin(t * 2.4 + actor.xRatio * 5) * s * 0.015);
+  const leanRad = actor.pose === 'dash' ? 0.22 * actor.facing : (actor.pose === 'combat' ? 0.14 * actor.facing : (actor.pose === 'comfort' ? 0.07 * actor.facing : 0));
+  const legSwing = isSit ? s * 0.02 : (isRun ? Math.sin(t * strideFreq) * s * 0.13 : isWalk ? Math.sin(t * strideFreq) * s * 0.07 : s * 0.03);
   const blinkU = ((t + actor.xRatio * 2.7) % 4.4);
   const blink = blinkU > 4.22;
 
@@ -494,43 +464,59 @@ function drawCelShadedAnimeCharacter(
   drawAnimeEye(ctx, dir * headW * 0.08 - eyeOffsetX, eyeY, headW * 0.28, headH * 0.22, actor.eyeColor, blink, dir);
   drawAnimeEye(ctx, dir * headW * 0.08 + eyeOffsetX, eyeY, headW * 0.28, headH * 0.22, actor.eyeColor, blink, dir);
 
-  // Expressive anime brows
+  // Expressive anime brows & mouth driven by shot expression
+  const expr = actor.expression;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.0;
+  const browTilt = expr === 'determined' ? 0.18 : (expr === 'sad' ? -0.1 : (expr === 'surprised' ? -0.14 : -0.02));
+  const browLift = expr === 'surprised' ? 0.44 : 0.34;
   ctx.beginPath();
-  ctx.moveTo(dir * headW * 0.08 - eyeOffsetX - headW * 0.24, eyeY - headH * 0.32);
-  ctx.lineTo(dir * headW * 0.08 - eyeOffsetX + headW * 0.2, eyeY - headH * (isRun ? 0.2 : 0.38));
-  ctx.moveTo(dir * headW * 0.08 + eyeOffsetX - headW * 0.2, eyeY - headH * (isRun ? 0.2 : 0.38));
-  ctx.lineTo(dir * headW * 0.08 + eyeOffsetX + headW * 0.24, eyeY - headH * 0.32);
+  ctx.moveTo(dir * headW * 0.08 - eyeOffsetX - headW * 0.24, eyeY - headH * (browLift - browTilt * 0.5));
+  ctx.lineTo(dir * headW * 0.08 - eyeOffsetX + headW * 0.2, eyeY - headH * (browLift + browTilt * 0.5));
+  ctx.moveTo(dir * headW * 0.08 + eyeOffsetX - headW * 0.2, eyeY - headH * (browLift + browTilt * 0.5));
+  ctx.lineTo(dir * headW * 0.08 + eyeOffsetX + headW * 0.24, eyeY - headH * (browLift - browTilt * 0.5));
   ctx.stroke();
 
-  // Crisp nose flick & anime smile/grit mouth
+  // Crisp nose flick & expression-matched mouth
   ctx.lineWidth = 1.6;
   ctx.beginPath();
   ctx.moveTo(dir * headW * 0.12, headCenterY + headH * 0.36);
   ctx.lineTo(dir * headW * 0.18, headCenterY + headH * 0.48);
-  ctx.moveTo(-headW * 0.22, headCenterY + headH * 0.68);
-  ctx.quadraticCurveTo(dir * headW * 0.06, headCenterY + headH * (isRun ? 0.65 : 0.78), headW * 0.24, headCenterY + headH * 0.66);
+  if (expr === 'surprised') {
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(dir * headW * 0.04, headCenterY + headH * 0.71, headW * 0.1, headH * 0.08, 0, 0, Math.PI * 2);
+  } else {
+    const smileCurve = expr === 'happy' || expr === 'warm' ? 0.84 : (expr === 'sad' ? 0.6 : 0.72);
+    ctx.moveTo(-headW * 0.2, headCenterY + headH * 0.68);
+    ctx.quadraticCurveTo(dir * headW * 0.05, headCenterY + headH * smileCurve, headW * 0.22, headCenterY + headH * 0.67);
+  }
   ctx.stroke();
 
-  // Layered spiky anime front hair & forehead bangs + cel specular ribbon
+  // Layered anime front hair (spiky for shonen/action, neat natural parted bangs for non-combat)
   ctx.fillStyle = actor.hairBase;
   ctx.strokeStyle = INK;
   ctx.lineWidth = 2.3;
   ctx.beginPath();
-  ctx.moveTo(-headW * 1.08, headCenterY - headH * 0.05);
-  ctx.lineTo(-headW * 1.48, headCenterY - headH * 0.56);
-  ctx.lineTo(-headW * 0.92, headCenterY - headH * 0.72);
-  ctx.lineTo(-headW * 0.96, headCenterY - headH * (actor.spikyHair ? 1.38 : 1.08));
-  ctx.lineTo(-headW * 0.28, headCenterY - headH * 0.98);
-  ctx.lineTo(headW * 0.12, headCenterY - headH * (actor.spikyHair ? 1.46 : 1.15));
-  ctx.lineTo(headW * 0.58, headCenterY - headH * 0.95);
-  ctx.lineTo(headW * 1.24, headCenterY - headH * 1.24);
-  ctx.lineTo(headW * 1.08, headCenterY - headH * 0.58);
-  ctx.lineTo(headW * 1.46, headCenterY - headH * 0.34);
-  ctx.lineTo(headW * 0.98, headCenterY - headH * 0.02);
+  if (actor.spikyHair) {
+    ctx.moveTo(-headW * 1.08, headCenterY - headH * 0.05);
+    ctx.lineTo(-headW * 1.48, headCenterY - headH * 0.56);
+    ctx.lineTo(-headW * 0.92, headCenterY - headH * 0.72);
+    ctx.lineTo(-headW * 0.96, headCenterY - headH * 1.38);
+    ctx.lineTo(-headW * 0.28, headCenterY - headH * 0.98);
+    ctx.lineTo(headW * 0.12, headCenterY - headH * 1.46);
+    ctx.lineTo(headW * 0.58, headCenterY - headH * 0.95);
+    ctx.lineTo(headW * 1.24, headCenterY - headH * 1.24);
+    ctx.lineTo(headW * 1.08, headCenterY - headH * 0.58);
+    ctx.lineTo(headW * 1.46, headCenterY - headH * 0.34);
+    ctx.lineTo(headW * 0.98, headCenterY - headH * 0.02);
+  } else {
+    ctx.moveTo(-headW * 1.04, headCenterY + headH * 0.05);
+    ctx.quadraticCurveTo(-headW * 1.15, headCenterY - headH * 0.95, 0, headCenterY - headH * 1.08);
+    ctx.quadraticCurveTo(headW * 1.15, headCenterY - headH * 0.95, headW * 1.04, headCenterY + headH * 0.05);
+  }
   ctx.lineTo(headW * 0.54, headCenterY - headH * 0.34);
-  ctx.lineTo(headW * 0.26, headCenterY - headH * 0.02);
+  ctx.lineTo(headW * 0.26, headCenterY - headH * 0.04);
   ctx.lineTo(0, headCenterY - headH * 0.32);
   ctx.lineTo(-headW * 0.32, headCenterY + headH * 0.02);
   ctx.lineTo(-headW * 0.62, headCenterY - headH * 0.35);
@@ -548,12 +534,18 @@ function drawCelShadedAnimeCharacter(
   ctx.lineTo(headW * 0.68, headCenterY - headH * 0.72);
   ctx.stroke();
 
-  // Front articulated arm (wave / action strike / confident gesture)
-  const frontElbowX = dir * s * 0.125;
-  const frontElbowY = shoulderY + s * 0.12;
+  // Front articulated arm driven by shot pose (explain, wave, talk, comfort, think, combat)
+  const frontElbowX = actor.pose === 'think' ? dir * s * 0.08 : dir * s * 0.125;
+  const frontElbowY = actor.pose === 'explain' || actor.pose === 'wave' ? shoulderY + s * 0.04 : shoulderY + s * 0.12;
   const waveLift = actor.pose === 'wave' ? -s * 0.18 + Math.sin(t * 5.2) * s * 0.03 : 0;
-  const frontHandX = actor.pose === 'combat' ? dir * s * 0.25 : dir * s * 0.175;
-  const frontHandY = actor.pose === 'combat' ? shoulderY + s * 0.02 : shoulderY + s * 0.21 + waveLift;
+  const frontHandX = actor.pose === 'combat'
+    ? dir * s * 0.25
+    : (actor.pose === 'explain' || actor.pose === 'comfort' ? dir * s * 0.23 : (actor.pose === 'think' ? dir * s * 0.03 : dir * s * 0.175));
+  const frontHandY = actor.pose === 'combat'
+    ? shoulderY + s * 0.02
+    : (actor.pose === 'explain' ? shoulderY - s * 0.04 + Math.sin(t * 3.5) * s * 0.015
+      : (actor.pose === 'talk' || actor.pose === 'comfort' ? shoulderY + s * 0.09 + Math.sin(t * 3.0) * s * 0.015
+        : (actor.pose === 'think' ? headCenterY + headH * 0.85 : shoulderY + s * 0.21 + waveLift)));
   drawInkCapsuleLimb(ctx, dir * s * 0.088, shoulderY + s * 0.025, frontElbowX, frontElbowY, armW, actor.outfitMain);
   drawInkCapsuleLimb(ctx, frontElbowX, frontElbowY, frontHandX, frontHandY, armW * 0.82, actor.skinBase);
 
@@ -582,7 +574,7 @@ export function renderAnimeCharacterScene(
   motionPlan?: AnimeCameraMotionPlan
 ): void {
   const t = state.timeSec || 0;
-  drawAnimeMountainAndBridgeBg(ctx, w, h, plan, t, motionPlan);
+  drawAnimeSceneBackdrop(ctx, w, h, plan, state, t, motionPlan);
 
   const rawChars = Array.isArray(plan.specCharacters) ? plan.specCharacters : undefined;
   const cast = resolvePromptAnimeCast(
@@ -590,11 +582,21 @@ export function renderAnimeCharacterScene(
     rawChars,
     state.shotIndex || 0,
     state.activeMotion || '',
-    state.sceneType || 'dialogue'
+    state.sceneType || 'dialogue',
+    {
+      cameraAngle: state.cameraAngle,
+      actionBeat: state.actionBeat,
+      shotDescription: state.shotDescription,
+      shotPose: state.shotPose,
+      shotExpression: state.shotExpression
+    }
   );
 
-  const groundLineY = h * 0.86;
-  const unitH = h * (state.shotIndex === 1 ? 0.78 : 0.68);
+  const angleLower = String(state.cameraAngle || '').toLowerCase();
+  const isClose = angleLower.includes('close') || angleLower.includes('portrait');
+  const isWide = angleLower.includes('wide') || angleLower.includes('establish') || angleLower.includes('pull');
+  const groundLineY = h * (angleLower.includes('low') ? 0.9 : (isClose ? 0.96 : 0.86));
+  const unitH = h * (isClose ? 0.84 : (isWide ? 0.6 : (state.shotIndex === 1 ? 0.76 : 0.68)));
   const heroOffset = motionPlan?.layers.hero;
 
   ctx.save();

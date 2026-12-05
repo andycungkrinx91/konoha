@@ -2,7 +2,7 @@
 'use strict';
 
 /**
- * Verifies Yamanaka 2D Studio prompt-driven art generation and preset-aware StorySpecV4 compilation:
+ * Verifies Yamanaka 2D Studio prompt-driven art generation and preset-aware AnimeStorySpec compilation:
  *  - Preset-specific shot names & lighting (`product_shot`, `room`, `logo_3d`, `character`, `cinematic`)
  *  - Non-ninja prompts NEVER fall back to static Konoha ninja sprites
  *  - Different prompts ("Red pen with draw book" vs ceramic mug vs cozy room vs 3D logo) produce distinct art & palettes
@@ -78,41 +78,52 @@ async function main(): Promise<void> {
     pathToFileURL(path.join(REPO, 'apps', 'web', 'src', 'lib', 'features', 'studio3d', 'promptArtRenderer.ts')).href
   );
 
-  // Backend StorySpecV4 preset-aware compilation
-  const { compilePromptToStorySpecV4 } = require(
-    path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'prompt_to_spec.js')
+  // Backend AnimeStorySpec preset-aware compilation
+  const { compilePromptToStorySpec } = require(
+    path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'prompt_to_spec.js')
   );
-  const { validateStorySpecV4 } = require(
-    path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'story_schema.js')
+  const { validateAnimeStorySpec } = require(
+    path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'story_schema.js')
   );
 
-  const penSpec = compilePromptToStorySpecV4('Red pen with draw book', {
+  const penSpec = compilePromptToStorySpec('Red pen with draw book', {
     preset: 'product_shot',
     durationSeconds: 4,
     fps: 24
   });
-  assert.equal(validateStorySpecV4(penSpec).ok, true, 'Product Shot StorySpecV4 must validate cleanly');
+  assert.equal(validateAnimeStorySpec(penSpec).ok, true, 'Product Shot AnimeStorySpec must validate cleanly');
   assert.equal(penSpec.lightingPreset, 'studio', 'Product Shot must default to studio lighting');
   assert.equal(penSpec.shots[0].name, 'studio_hero_angle');
   assert.equal(penSpec.shots[1].name, 'macro_detail_closeup');
 
-  const roomSpec = compilePromptToStorySpecV4('Cozy sunlit reading room with bookshelves', {
+  const roomSpec = compilePromptToStorySpec('Cozy sunlit reading room with bookshelves', {
     preset: 'room',
     durationSeconds: 5,
     fps: 24
   });
-  assert.equal(validateStorySpecV4(roomSpec).ok, true);
+  assert.equal(validateAnimeStorySpec(roomSpec).ok, true);
   assert.equal(roomSpec.biome, 'study_room');
   assert.equal(roomSpec.shots[0].name, 'interior_wide_view');
 
-  const logoSpec = compilePromptToStorySpecV4('Brushed gold emblem for Apex Labs', {
+  const logoSpec = compilePromptToStorySpec('Brushed gold emblem for Apex Labs', {
     preset: 'logo_3d',
     durationSeconds: 4,
     fps: 24
   });
-  assert.equal(validateStorySpecV4(logoSpec).ok, true);
+  assert.equal(validateAnimeStorySpec(logoSpec).ok, true);
   assert.equal(logoSpec.shots[0].name, 'emblem_front_reveal');
-  console.log('  ✓ StorySpecV4 compiles preset-specific shots & studio lighting (no generic ninja defaults)');
+
+  // 90s / 40-scene capacity verification
+  const spec90s40 = compilePromptToStorySpec('Family road trip through coastal mountains for 90 seconds', {
+    preset: 'cinematic',
+    durationSeconds: 90,
+    shotCount: 40,
+    fps: 24
+  });
+  assert.equal(validateAnimeStorySpec(spec90s40).ok, true, '90s / 40-scene AnimeStorySpec must validate cleanly');
+  assert.equal(spec90s40.totalFrames, 2160);
+  assert.equal(spec90s40.shots.length, 40);
+  console.log('  ✓ AnimeStorySpec compiles preset-specific shots & 90s/40-scene timelines');
 
   // Prompt visual analysis & ninja-sprite guard
   assert.equal(shouldUseNinjaSpriteStage('Red pen with draw book', 'product_shot'), false);
@@ -283,7 +294,7 @@ async function main(): Promise<void> {
   const twoWindowsPlan = analyzePromptVisuals('2 side windows', 'product_shot');
   assert.equal(twoWindowsPlan.category, 'room', '"2 side windows" must map to architectural room/window category');
 
-  const llm2d = require(path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'llm_2d_art_synthesizer.js'));
+  const llm2d = require(path.join(REPO, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer.js'));
   const sanitized = llm2d.sanitizeGeneratedSvg(
     '<svg viewBox="0 0 640 360" onclick="alert(1)"><script>evil()</script><rect width="640" height="360" fill="#111"/><circle cx="320" cy="180" r="80" fill="#38bdf8"/></svg>'
   );
@@ -416,6 +427,56 @@ async function main(): Promise<void> {
   assert.equal(failover3d.source, 'prompt_synthesis', '3D LLM synthesis must fail over to next live provider when 9router is ECONNREFUSED');
   assert.equal(triedUrls3d.length, 2, '3D synthesis must skip second model on dead baseUrl and immediately try live provider');
   console.log('  ✓ 2D & 3D LLM synthesis, dead-endpoint failover, and fail-loud error surfacing verified for "2 side windows" and "glass eye"');
+
+  // 40-scene batched 2D synthesis (5 batches x 8 scenes) + partial count rejection
+  let batchIdx = 0;
+  const batchedRes = await llm2d.synthesize2DScenesWithLlm({
+    prompt: 'Two siblings travel across Japan',
+    preset: 'character',
+    shots: spec90s40.shots.map((s: { id: number; name: string }) => ({ id: `shot_${s.id}`, name: s.name })),
+    targetResolver: () => [{ kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', apiKey: 'k', model: 'ag/gemini-3.8-flash-high' }],
+    chatSender: async () => {
+      const start = batchIdx * 8;
+      batchIdx += 1;
+      const scenes = Array.from({ length: 8 }, (_, k) => {
+        const n = start + k + 1;
+        const dx = (n * 7) % 120;
+        return {
+          name: `scene_${n}`,
+          caption: `Scene ${n}`,
+          svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="bg_${n}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1e293b"/><stop offset="100%" stop-color="#334155"/></linearGradient></defs><rect width="640" height="360" fill="url(#bg_${n})"/><path d="M0,260 Q180,230 360,255 T640,248 L640,360 L0,360 Z" fill="#0f172a"/><path d="M${210 + dx},130 C${225 + dx},95 ${275 + dx},95 ${290 + dx},130 L${302 + dx},275 L${198 + dx},275 Z" fill="#2563eb" stroke="#1a1a2e" stroke-width="2.5"/><path d="M${222 + dx},105 Q${250 + dx},68 ${278 + dx},105 C${282 + dx},125 ${272 + dx},142 ${250 + dx},144 C${228 + dx},142 ${218 + dx},125 ${222 + dx},105 Z" fill="#fde68a" stroke="#1a1a2e" stroke-width="2"/><path d="M${215 + dx},98 Q${250 + dx},54 ${285 + dx},100 L${278 + dx},82 Q${250 + dx},60 ${220 + dx},82 Z" fill="#1e293b" stroke="#1a1a2e" stroke-width="2"/><ellipse cx="${238 + dx}" cy="112" rx="4" ry="5" fill="#1a1a2e"/><ellipse cx="${262 + dx}" cy="112" rx="4" ry="5" fill="#1a1a2e"/><line x1="${230 + dx}" y1="185" x2="${272 + dx}" y2="210" stroke="#93c5fd" stroke-width="2"/><circle cx="${80 + dx}" cy="75" r="18" fill="#fbbf24"/></svg>`
+        };
+      });
+      return { text: JSON.stringify({ scenes }), content: '', reasoning: '', model_used: 'mock-batch', usage: null, raw: null };
+    }
+  });
+  assert.equal(batchedRes.ok, true, `40-scene batched LLM synthesis must succeed: ${batchedRes.error || ''}`);
+  assert.equal(batchedRes.scenes.length, 40, 'Must collect all 40 distinct scenes across 5 batches');
+  assert.equal(batchIdx, 5);
+
+  const partialRes = await llm2d.synthesize2DScenesWithLlm({
+    prompt: 'Two siblings travel across Japan',
+    preset: 'character',
+    shots: spec90s40.shots.slice(0, 10).map((s: { id: number; name: string }) => ({ id: `shot_${s.id}`, name: s.name })),
+    targetResolver: () => [{ kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', apiKey: 'k', model: 'ag/gemini-3.8-flash-high' }],
+    chatSender: async () => ({
+      text: JSON.stringify({
+        scenes: [
+          {
+            name: 'only_one',
+            caption: 'Only one',
+            svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#1e293b"/><path d="M0,260 Q180,230 360,255 T640,248 L640,360 L0,360 Z" fill="#0f172a"/><path d="M210,130 C225,95 275,95 290,130 L302,275 L198,275 Z" fill="#2563eb" stroke="#1a1a2e" stroke-width="2.5"/><path d="M222,105 Q250,68 278,105 C282,125 272,142 250,144 Z" fill="#fde68a" stroke="#1a1a2e" stroke-width="2"/><path d="M215,98 Q250,54 285,100 L278,82 Z" fill="#1e293b" stroke="#1a1a2e" stroke-width="2"/><circle cx="80" cy="75" r="18" fill="#fbbf24"/><ellipse cx="238" cy="112" rx="4" ry="5" fill="#1a1a2e"/><line x1="230" y1="185" x2="272" y2="210" stroke="#93c5fd" stroke-width="2"/></svg>'
+          }
+        ]
+      }),
+      content: '',
+      reasoning: '',
+      model_used: 'mock-partial',
+      usage: null,
+      raw: null
+    })
+  });
+  assert.equal(partialRes.ok, false, 'Partial scene return (1/10) must fail loudly instead of silently truncating');
 
   console.log('\nAll test_yamanaka_prompt_art_pipeline tests passed successfully!');
 }

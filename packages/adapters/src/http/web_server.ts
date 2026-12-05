@@ -139,6 +139,17 @@ interface AuthCheckResult {
 }
 
 const MAX_IMAGE_UPLOAD_BODY_BYTES = 24 * 1024 * 1024;
+const MAX_YAMANAKA_SOURCE_IMAGE_BODY_BYTES = 10 * 1024 * 1024;
+const MAX_YAMANAKA_STORY_BODY_BYTES = 8 * 1024 * 1024;
+
+function resolveEarlyMaxBodyBytes(pathname: string): number {
+  if (pathname === '/api/v1/3d/upload-image') return MAX_IMAGE_UPLOAD_BODY_BYTES;
+  if (pathname === '/api/v1/yamanaka/source-images') return MAX_YAMANAKA_SOURCE_IMAGE_BODY_BYTES;
+  if (pathname === '/api/v1/yamanaka/storyboard/generate' || pathname === '/api/v1/yamanaka/anime/generate') {
+    return MAX_YAMANAKA_STORY_BODY_BYTES;
+  }
+  return MAX_BODY_BYTES;
+}
 
 function _verifyApiAuthentication(req: IncomingMessage, pathname: string, method: string, ctx: WebServerContext): AuthCheckResult {
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && pathname.startsWith('/api/v1/') && !CAPABILITY_ROUTES.has(pathname)) {
@@ -225,7 +236,7 @@ async function handleWebServerRequest(req: IncomingMessage, res: ServerResponse,
 
   if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     const rawCl = req.headers['content-length'];
-    const earlyMaxBytes = pathname === '/api/v1/3d/upload-image' ? MAX_IMAGE_UPLOAD_BODY_BYTES : MAX_BODY_BYTES;
+    const earlyMaxBytes = resolveEarlyMaxBodyBytes(pathname);
     if (rawCl !== undefined && parseInt(rawCl, 10) > earlyMaxBytes) {
       return sendJson(res, 413, { error: `Request body exceeds ${Math.round(earlyMaxBytes / (1024 * 1024))} MiB limit` });
     }

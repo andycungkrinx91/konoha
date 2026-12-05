@@ -9,6 +9,7 @@
   import YamanakaAudioControls from './YamanakaAudioControls.svelte';
   import YamanakaAudioStatusPlayer from './YamanakaAudioStatusPlayer.svelte';
   import {
+    YAMANAKA_MAX_SHOT_COUNT, YAMANAKA_MAX_STUDIO_DURATION_SECONDS,
     ANIME_RESOLUTION_PRESETS, BIOME_OPTIONS, LIGHTING_OPTIONS, SCENE_TYPE_OPTIONS, VFX_THEME_OPTIONS,
     generateStoryboard, listAnimeRenderJobs, parseAudioSseProgress, resolveAudioPayloadFields, startAnimeRenderJob,
     type AnimeRenderJobSummary, type YamanakaAudioEngine, type YamanakaAudioJobState,
@@ -94,7 +95,13 @@
       if (typeof importedSpec.lightingPreset === 'string') lightingPreset = importedSpec.lightingPreset;
       if (typeof importedSpec.vfxTheme === 'string') vfxTheme = importedSpec.vfxTheme;
       if (Array.isArray(importedSpec.shots) && importedSpec.shots.length >= 2) {
-        shotCount = Math.max(2, Math.min(8, importedSpec.shots.length));
+        shotCount = Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, importedSpec.shots.length));
+      }
+      const importedDur = Number(importedSpec.durationSec) > 0
+        ? Number(importedSpec.durationSec)
+        : (Number(importedSpec.totalFrames) > 0 && Number(importedSpec.fps) > 0 ? Number(importedSpec.totalFrames) / Number(importedSpec.fps) : 0);
+      if (importedDur > 0) {
+        durationSeconds = Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, Math.round(importedDur)));
       }
       if (typeof importedSpec.letterbox === 'boolean') {
         letterbox = importedSpec.letterbox;
@@ -155,9 +162,9 @@
         sceneType,
         lightingPreset,
         vfxTheme,
-        durationSeconds: Number(durationSeconds),
+        durationSeconds: Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, Number(durationSeconds) || 8)),
         fps: Number(fps),
-        shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4)),
+        shotCount: Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Number(shotCount) || 4)),
         ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
       });
       activeSpec = res.spec;
@@ -199,8 +206,8 @@
         width: selectedResolution.width,
         height: selectedResolution.height,
         fps: Number(fps),
-        durationSeconds: Number(durationSeconds),
-        shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4)),
+        durationSeconds: Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, Number(durationSeconds) || 8)),
+        shotCount: Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Number(shotCount) || 4)),
         biome,
         sceneType,
         lightingPreset,
@@ -556,7 +563,7 @@
             id="anime-shots"
             type="number"
             min="2"
-            max="8"
+            max={YAMANAKA_MAX_SHOT_COUNT}
             bind:value={shotCount}
             class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-mono"
           />
@@ -568,7 +575,7 @@
             id="anime-duration"
             type="number"
             min="4"
-            max="15"
+            max={YAMANAKA_MAX_STUDIO_DURATION_SECONDS}
             bind:value={durationSeconds}
             class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-mono"
           />

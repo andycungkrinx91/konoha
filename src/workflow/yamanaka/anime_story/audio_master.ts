@@ -1,6 +1,6 @@
 /**
  * Real multi-speaker TTS synthesis, LLM dialogue translation, and FFmpeg
- * timed audio mastering for Yamanaka v4 (`sai_audio_master`).
+ * timed audio mastering for Yamanaka (`sai_audio_master`).
  */
 
 import * as fs from 'fs';
@@ -9,32 +9,22 @@ import * as path from 'path';
 import { spawn } from 'child_process';
 import * as modelRouter from '../../../mcp/three_asset/model_router';
 import { toWav } from '../arena_combat/audio';
-import type { AudioEngineV4, AudioLanguageV4, DialogueCueV4, DubLanguageV4, StorySpecV4 } from './story_schema';
+import type { StoryAudioEngine, StoryAudioLanguage, StoryDialogueCue, StoryDubLanguage, AnimeStorySpec } from './story_schema';
 
 const SAMPLE_RATE = 44100;
 const CHANNELS = 2;
 
-export const LANGUAGE_DISPLAY_NAMES: Readonly<Record<AudioLanguageV4, string>> = Object.freeze({
-  en: 'English',
-  id: 'Indonesian',
-  ja: 'Japanese',
-});
-
-export const DEFAULT_VOICE_BY_LANGUAGE: Readonly<Record<AudioLanguageV4, readonly string[]>> = Object.freeze({
+export const LANGUAGE_DISPLAY_NAMES: Readonly<Record<StoryAudioLanguage, string>> = Object.freeze({ en: 'English', id: 'Indonesian', ja: 'Japanese' });
+export const DEFAULT_VOICE_BY_LANGUAGE: Readonly<Record<StoryAudioLanguage, readonly string[]>> = Object.freeze({
   en: ['en-US-AriaNeural', 'en-US-GuyNeural'],
   id: ['id-ID-GadisNeural', 'id-ID-ArdiNeural'],
   ja: ['ja-JP-NanamiNeural', 'ja-JP-KeitaNeural'],
 });
-
-export const DEFAULT_PIPER_VOICE_BY_LANGUAGE: Readonly<Record<AudioLanguageV4, string>> = Object.freeze({
-  en: 'piper-en-amy',
-  id: 'piper-id-news',
-  ja: 'piper-ja-kokoro',
-});
+export const DEFAULT_PIPER_VOICE_BY_LANGUAGE: Readonly<Record<StoryAudioLanguage, string>> = Object.freeze({ en: 'piper-en-amy', id: 'piper-id-news', ja: 'piper-ja-kokoro' });
 
 export interface CueAudioSynthOptions {
-  readonly language?: AudioLanguageV4;
-  readonly engine?: AudioEngineV4;
+  readonly language?: StoryAudioLanguage;
+  readonly engine?: StoryAudioEngine;
   readonly voice?: string;
   readonly voiceMap?: Readonly<Record<string, string>>;
   readonly speakerIndex?: number;
@@ -53,7 +43,7 @@ export interface CueAudioSynthOptions {
 export interface CueAudioSynthResult {
   readonly cueId: string;
   readonly speaker: string;
-  readonly language: AudioLanguageV4;
+  readonly language: StoryAudioLanguage;
   readonly voice: string;
   readonly engineUsed: 'edge-tts' | 'piper' | 'fallback-synth' | 'silence';
   readonly wavPath: string;
@@ -71,17 +61,13 @@ export interface TranslateCuesOptions {
 }
 
 export interface TranslateCuesResult {
-  readonly cues: DialogueCueV4[];
+  readonly cues: StoryDialogueCue[];
   readonly translated: boolean;
   readonly modelUsed: string | null;
   readonly warning?: string;
 }
 
-export interface CueClipInput {
-  readonly cue: DialogueCueV4;
-  readonly wavPath: string;
-}
-
+export interface CueClipInput { readonly cue: StoryDialogueCue; readonly wavPath: string; }
 export interface MasterMixOptions {
   readonly outDir: string;
   readonly outputFileName?: string;
@@ -96,12 +82,12 @@ export interface MasterMixOptions {
 }
 
 export interface MasterEpisodeAudioOptions {
-  readonly audioLanguage?: AudioLanguageV4;
+  readonly audioLanguage?: StoryAudioLanguage;
   readonly soundLanguage?: string;
-  readonly dubLanguage?: DubLanguageV4;
+  readonly dubLanguage?: StoryDubLanguage;
   readonly translateTo?: string;
   readonly voiceMap?: Readonly<Record<string, string>>;
-  readonly audioEngine?: AudioEngineV4;
+  readonly audioEngine?: StoryAudioEngine;
   readonly model?: string | null;
   readonly homeDir?: string;
   readonly pathEnv?: string;
@@ -115,22 +101,16 @@ export interface MasterEpisodeAudioOptions {
   readonly targetResolver?: typeof modelRouter.resolveChatTargets;
   readonly chatSender?: typeof modelRouter.sendChatMessage;
   readonly ffmpegRunner?: (args: readonly string[]) => Promise<void>;
-  readonly onCueSynthesized?: (ev: {
-    cueId: string;
-    speaker: string;
-    language: AudioLanguageV4;
-    engine: string;
-    wavPath: string;
-  }) => void;
-  readonly onDubReady?: (ev: { dubLanguage: AudioLanguageV4; dubPath: string; warning?: string }) => void;
+  readonly onCueSynthesized?: (ev: { cueId: string; speaker: string; language: StoryAudioLanguage; engine: string; wavPath: string }) => void;
+  readonly onDubReady?: (ev: { dubLanguage: StoryAudioLanguage; dubPath: string; warning?: string }) => void;
 }
 
 export interface MasterEpisodeAudioResult {
   readonly masterAudioPath: string;
   readonly mixPath: string;
   readonly dubAudioPath: string | null;
-  readonly audioLanguage: AudioLanguageV4;
-  readonly dubLanguage: DubLanguageV4;
+  readonly audioLanguage: StoryAudioLanguage;
+  readonly dubLanguage: StoryDubLanguage;
   readonly engineUsed: string;
   readonly cuesSynthesized: number;
   readonly cueAudioPaths: string[];
@@ -138,39 +118,31 @@ export interface MasterEpisodeAudioResult {
   readonly stageStatus: Record<string, string>;
 }
 
-export function normalizeAudioLanguage(raw: unknown, fallback: AudioLanguageV4 = 'en'): AudioLanguageV4 {
+export function normalizeAudioLanguage(raw: unknown, fallback: StoryAudioLanguage = 'en'): StoryAudioLanguage {
   const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (clean === 'ja' || clean === 'en' || clean === 'id') return clean;
-  return fallback;
+  return clean === 'ja' || clean === 'en' || clean === 'id' ? clean : fallback;
 }
 
-export function normalizeDubLanguage(raw: unknown, fallback: DubLanguageV4 = 'none'): DubLanguageV4 {
+export function normalizeDubLanguage(raw: unknown, fallback: StoryDubLanguage = 'none'): StoryDubLanguage {
   const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (clean === 'none' || clean === 'id' || clean === 'en' || clean === 'ja') return clean;
-  return fallback;
+  return clean === 'none' || clean === 'id' || clean === 'en' || clean === 'ja' ? clean : fallback;
 }
 
-export function normalizeAudioEngine(raw: unknown, fallback: AudioEngineV4 = 'edge-tts'): AudioEngineV4 {
+export function normalizeAudioEngine(raw: unknown, fallback: StoryAudioEngine = 'edge-tts'): StoryAudioEngine {
   const clean = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
-  if (clean === 'piper' || clean === 'edge-tts') return clean;
-  return fallback;
+  return clean === 'piper' || clean === 'edge-tts' ? clean : fallback;
 }
 
 export function resolveCueVoice(
-  cue: Pick<DialogueCueV4, 'speaker' | 'speakerName'>,
-  language: AudioLanguageV4,
-  engine: AudioEngineV4,
+  cue: Pick<StoryDialogueCue, 'speaker' | 'speakerName'>,
+  language: StoryAudioLanguage,
+  engine: StoryAudioEngine,
   voiceMap?: Readonly<Record<string, string>>,
   speakerIndex = 0
 ): string {
-  const mapped = (cue.speaker && voiceMap?.[cue.speaker])
-    || (cue.speakerName && voiceMap?.[cue.speakerName]);
-  if (typeof mapped === 'string' && mapped.trim()) {
-    return mapped.trim();
-  }
-  if (engine === 'piper') {
-    return DEFAULT_PIPER_VOICE_BY_LANGUAGE[language] || DEFAULT_PIPER_VOICE_BY_LANGUAGE.en;
-  }
+  const mapped = (cue.speaker && voiceMap?.[cue.speaker]) || (cue.speakerName && voiceMap?.[cue.speakerName]);
+  if (typeof mapped === 'string' && mapped.trim()) return mapped.trim();
+  if (engine === 'piper') return DEFAULT_PIPER_VOICE_BY_LANGUAGE[language] || DEFAULT_PIPER_VOICE_BY_LANGUAGE.en;
   const pool = DEFAULT_VOICE_BY_LANGUAGE[language] || DEFAULT_VOICE_BY_LANGUAGE.en;
   return pool[Math.abs(speakerIndex) % pool.length];
 }
@@ -351,9 +323,9 @@ async function normalizeClipToWav(
 }
 
 export async function translateCues(
-  cues: readonly DialogueCueV4[],
-  sourceLang: AudioLanguageV4,
-  targetLang: DubLanguageV4,
+  cues: readonly StoryDialogueCue[],
+  sourceLang: StoryAudioLanguage,
+  targetLang: StoryDubLanguage,
   options: TranslateCuesOptions = {}
 ): Promise<TranslateCuesResult> {
   const src = normalizeAudioLanguage(sourceLang, 'en');
@@ -403,8 +375,8 @@ export async function translateCues(
         userText,
         model: target.model || options.model || undefined,
         temperature: 0.2,
-        max_tokens: 2048,
-        timeoutMs: options.timeoutMs || 25000,
+        max_tokens: Math.min(8192, Math.max(2048, copied.length * 160)),
+        timeoutMs: options.timeoutMs || Math.max(25000, copied.length * 1200),
         stream: false
       });
       const raw = String(res.text || res.content || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -457,7 +429,7 @@ async function runExternalTtsAttempt(
 }
 
 export async function synthesizeCueAudio(
-  cue: DialogueCueV4,
+  cue: StoryDialogueCue,
   options: CueAudioSynthOptions
 ): Promise<CueAudioSynthResult> {
   const language = normalizeAudioLanguage(options.language, 'en');
@@ -588,7 +560,8 @@ export async function buildMasterMix(
     if (options.ffmpegRunner) {
       await options.ffmpegRunner(args);
     } else {
-      await spawnCli(ffmpegBin!, args, { pathEnv: options.pathEnv, timeoutMs: 25000 });
+      const mixTimeoutMs = Math.max(25000, Math.round((options.totalDurationSeconds || 30) * 600 + cueClips.length * 500));
+      await spawnCli(ffmpegBin!, args, { pathEnv: options.pathEnv, timeoutMs: mixTimeoutMs });
     }
     if (!isRiffWave(tmpOut)) {
       throw new Error(`Master mix output missing or invalid RIFF/WAVE: ${tmpOut}`);
@@ -606,7 +579,7 @@ export async function buildMasterMix(
 }
 
 export async function masterEpisodeAudio(
-  spec: StorySpecV4,
+  spec: AnimeStorySpec,
   outDir: string,
   options: MasterEpisodeAudioOptions = {}
 ): Promise<MasterEpisodeAudioResult> {
@@ -618,13 +591,11 @@ export async function masterEpisodeAudio(
   const totalDurationSeconds = spec.fps > 0 && spec.totalFrames > 0 ? spec.totalFrames / spec.fps : 4;
   const clipsDir = path.join(outDir, 'audio_cues');
   fs.mkdirSync(clipsDir, { recursive: true });
-
   const speakerOrder = new Map<string, number>();
   const getSpeakerIndex = (speaker: string): number => {
     if (!speakerOrder.has(speaker)) speakerOrder.set(speaker, speakerOrder.size);
     return speakerOrder.get(speaker)!;
   };
-
   const enginesUsed = new Set<string>();
   const synthBase: Omit<CueAudioSynthOptions, 'language' | 'voice' | 'speakerIndex' | 'fileName'> = {
     engine: audioEngine,
@@ -639,28 +610,16 @@ export async function masterEpisodeAudio(
     pathEnv: options.pathEnv
   };
 
-  const synthesizeTrack = async (trackCues: readonly DialogueCueV4[], lang: AudioLanguageV4, tag: string): Promise<CueClipInput[]> => {
+  const synthesizeTrack = async (trackCues: readonly StoryDialogueCue[], lang: StoryAudioLanguage, tag: string): Promise<CueClipInput[]> => {
     const out: CueClipInput[] = [];
     for (const cue of trackCues) {
       const idx = getSpeakerIndex(cue.speaker);
       const voice = resolveCueVoice(cue, lang, audioEngine, voiceMap, idx);
       const safeCueId = cue.id.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const res = await synthesizeCueAudio(cue, {
-        ...synthBase,
-        language: lang,
-        voice,
-        speakerIndex: idx,
-        fileName: `${safeCueId}_${tag}.wav`
-      });
+      const res = await synthesizeCueAudio(cue, { ...synthBase, language: lang, voice, speakerIndex: idx, fileName: `${safeCueId}_${tag}.wav` });
       enginesUsed.add(res.engineUsed);
       out.push({ cue, wavPath: res.wavPath });
-      options.onCueSynthesized?.({
-        cueId: res.cueId,
-        speaker: res.speaker,
-        language: res.language,
-        engine: res.engineUsed,
-        wavPath: res.wavPath
-      });
+      options.onCueSynthesized?.({ cueId: res.cueId, speaker: res.speaker, language: res.language, engine: res.engineUsed, wavPath: res.wavPath });
     }
     return out;
   };
@@ -691,11 +650,7 @@ export async function masterEpisodeAudio(
     translationWarning = tr.warning;
     const dubClips = await synthesizeTrack(tr.cues, dubLanguage, `dub_${dubLanguage}`);
     dubAudioPath = await buildMasterMix(dubClips, { ...mixOpts, outputFileName: `dub_${dubLanguage}.wav` });
-    options.onDubReady?.({
-      dubLanguage,
-      dubPath: dubAudioPath,
-      ...(translationWarning ? { warning: translationWarning } : {})
-    });
+    options.onDubReady?.({ dubLanguage, dubPath: dubAudioPath, ...(translationWarning ? { warning: translationWarning } : {}) });
   }
 
   return {

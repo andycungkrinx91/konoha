@@ -11,11 +11,12 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const renderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
 const previewRenderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'preview_renderer'));
-const videoV4 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4'));
-const arena = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'arena_combat'));
-const { validateSceneSpec, createDefaultSceneSpec } = require(path.join(ROOT, 'dist', 'mcp', 'three_asset', 'spec_schema'));
-const { buildSceneFromSpec } = require(path.join(ROOT, 'dist', 'mcp', 'three_asset', 'scene_builder'));
-const { exportScene } = require(path.join(ROOT, 'dist', 'mcp', 'three_asset', 'exporter'));
+const animeStory = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story'));
+const arena = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'arena_combat'));
+const serverMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_server'));
+const { validateSceneSpec, createDefaultSceneSpec } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'spec_schema'));
+const { buildSceneFromSpec } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'scene_builder'));
+const { exportScene } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'exporter'));
 
 const ARENA_SPEC = JSON.parse(
   fs.readFileSync(path.join(ROOT, 'src', 'workflow', 'yamanaka', 'arena_combat', 'examples', 'jinwoo-vs-naruto-90s.json'), 'utf8')
@@ -215,8 +216,78 @@ async function main() {
   const ducklingContacts = renderer.extractContactFrames(DUCKLING_SPEC);
   assert.deepStrictEqual(ducklingContacts, [0, 19, 91, 144, 288, 432, 575]);
 
-  const sliceValidation = videoV4.validateStorySpecV4(SLICE_OF_LIFE_DIALOGUE_SPEC);
-  assert.strictEqual(sliceValidation.ok, true, `Slice-of-life StorySpecV4 failed: ${sliceValidation.problems.join('; ')}`);
+  const sliceValidation = animeStory.validateAnimeStorySpec(SLICE_OF_LIFE_DIALOGUE_SPEC);
+  assert.strictEqual(sliceValidation.ok, true, `Slice-of-life AnimeStorySpec failed: ${sliceValidation.problems.join('; ')}`);
+
+  // @konoha/motion contact-sheet plan, camera track glide, and fail-loud static hold / overlap rejection
+  const csPlan = renderer.buildEpisodeContactSheetPlan(SLICE_OF_LIFE_DIALOGUE_SPEC);
+  assert.ok(Array.isArray(csPlan.frames) && csPlan.frames.length >= 6);
+  assert.ok(csPlan.ffmpegFilter.includes("select='") && csPlan.outputPattern === 'sheet.png');
+  const multiPagePlan = renderer.buildEpisodeContactSheetPlan({
+    ...SLICE_OF_LIFE_DIALOGUE_SPEC,
+    totalFrames: 2160
+  });
+  assert.ok(multiPagePlan.frames.length > 30 && multiPagePlan.outputPattern.includes('%02d'));
+  const camTrack = renderer.buildEpisodeCameraTrack(SLICE_OF_LIFE_DIALOGUE_SPEC);
+  const startPose = renderer.evaluateEpisodeCameraPose(camTrack, 0, 24);
+  const endPose = renderer.evaluateEpisodeCameraPose(camTrack, 480, 24);
+  assert.notDeepStrictEqual(startPose.position, endPose.position);
+  const motionOk = renderer.validateEpisodeMotion(SLICE_OF_LIFE_DIALOGUE_SPEC);
+  assert.strictEqual(motionOk.ok, true, 'Continuous slice-of-life motion must validate cleanly');
+
+  const frozenMotion = renderer.validateEpisodeMotion({
+    ...SLICE_OF_LIFE_DIALOGUE_SPEC,
+    cameraRail: {
+      keyframes: [
+        { frame: 0, position: [0, 1.3, 4.2], target: [0, 0.9, 0] },
+        { frame: 480, position: [0, 1.3, 4.2], target: [0, 0.9, 0] }
+      ]
+    }
+  });
+  assert.strictEqual(frozenMotion.ok, false, 'Static camera hold must fail @konoha/motion glide validation');
+  assert.strictEqual(frozenMotion.glide.ok, false);
+
+  const overlapMotion = renderer.validateEpisodeMotion({
+    ...SLICE_OF_LIFE_DIALOGUE_SPEC,
+    cues: [
+      { id: 'c1', speaker: 'a', start: 0.5, end: 4.0 },
+      { id: 'c2', speaker: 'b', start: 3.0, end: 6.0 }
+    ]
+  });
+  assert.strictEqual(overlapMotion.ok, false, 'Overlapping dialogue cues must fail validateEpisodeMotion');
+  assert.strictEqual(overlapMotion.cues.ok, false);
+
+  // Loopback preview server serves SvelteKit /_app/immutable/entry/app.*.js cleanly and returns 404 on missing chunks
+  const { server: previewSrv, stageUrl } = await serverMod.startEpisodePreviewServer();
+  try {
+    const http = require('http') as typeof import('http');
+    interface HttpBodyResult { status: number | undefined; ct: string; text: string; }
+    const getBody = (u: string): Promise<HttpBodyResult> => new Promise((resolve, reject) => {
+      http.get(u, (r) => {
+        const bufs: Buffer[] = [];
+        r.on('data', (d: Buffer) => bufs.push(d));
+        r.on('end', () => resolve({
+          status: r.statusCode,
+          ct: String(r.headers['content-type'] || ''),
+          text: Buffer.concat(bufs).toString('utf8')
+        }));
+      }).on('error', reject);
+    });
+    const htmlRes = await getBody(stageUrl);
+    if (htmlRes.status === 200) {
+      const m = htmlRes.text.match(/_app\/immutable\/entry\/app\.[^"'\s]+\.js/);
+      if (m) {
+        const origin = new URL(stageUrl).origin;
+        const jsRes = await getBody(`${origin}/${m[0]}`);
+        assert.strictEqual(jsRes.status, 200, `Loopback server must serve ${m[0]}`);
+        assert.match(jsRes.ct, /javascript/i);
+        const missingJs = await getBody(`${origin}/_app/immutable/entry/app.nonexistent999.js`);
+        assert.strictEqual(missingJs.status, 404);
+      }
+    }
+  } finally {
+    await new Promise<void>((r) => previewSrv.close(() => r()));
+  }
   const sliceContacts = renderer.extractContactFrames(SLICE_OF_LIFE_DIALOGUE_SPEC);
   assert.deepStrictEqual(sliceContacts, [0, 24, 156, 160, 180, 320, 336, 360, 479]);
 
@@ -405,7 +476,7 @@ async function main() {
       }
     });
 
-    const app = videoV4.buildYamanakaVideoV4Graph({
+    const app = animeStory.buildAnimeStoryGraph({
       renderVisual: visualAdapter,
       onStage: async (stage, state) => {
         if (stage === 'inojin_qa_review') {

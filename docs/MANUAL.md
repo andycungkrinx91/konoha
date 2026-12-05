@@ -146,7 +146,7 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 #### Yamanaka 2D anime and audio/TTS
 
-Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, separate from the 3D builder. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/video_v4/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
+Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, separate from the 3D builder. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/anime_story/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ## 2. Install
 

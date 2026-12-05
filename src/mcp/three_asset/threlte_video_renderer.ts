@@ -1,6 +1,6 @@
 /**
  * Hardware-accelerated Playwright Chromium + Three/Threlte WebGL2 + FFmpeg video renderer
- * for Yamanaka v4 (`sai_visual_render`) across all 2D anime scene genres.
+ * for Yamanaka anime story (`sai_visual_render`) across all 2D anime scene genres.
  *
  * Deliberately avoids `src/workflow/tokubetsu-scribe/chromium_utils.ts` because that helper
  * injects `--disable-gpu` for HTML/PDF capture. Uses `resolveStageCompute` instead.
@@ -11,6 +11,20 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn, spawnSync, type ChildProcess } from 'child_process';
 import { detectComputeHardware, resolveStageCompute, type EffectiveComputeMode } from './compute_selector';
+import {
+  buildEpisodeCameraTrack,
+  buildEpisodeContactSheetPlan,
+  evaluateEpisodeCameraPose,
+  extractContactFrames,
+  loadMotionModule,
+  validateEpisodeMotion,
+  type EpisodeCameraKeyframeLike,
+  type EpisodeCameraRailLike,
+  type EpisodeContactSheetResult,
+  type EpisodeCueLike,
+  type EpisodeMotionValidationResult,
+  type EpisodeSpecLike,
+} from './threlte_motion_bridge';
 import {
   GPU_CHROMIUM_ARGS,
   IGPU_CHROMIUM_ARGS,
@@ -32,11 +46,26 @@ declare const window: {
   __renderFrame?: (frameIndex: number, totalFrames: number, fps: number) => Promise<unknown> | unknown;
 };
 
-export { GPU_CHROMIUM_ARGS, IGPU_CHROMIUM_ARGS, SWIFTSHADER_CHROMIUM_ARGS };
+export {
+  GPU_CHROMIUM_ARGS,
+  IGPU_CHROMIUM_ARGS,
+  SWIFTSHADER_CHROMIUM_ARGS,
+  buildEpisodeCameraTrack,
+  buildEpisodeContactSheetPlan,
+  evaluateEpisodeCameraPose,
+  extractContactFrames,
+  validateEpisodeMotion,
+  type EpisodeCameraKeyframeLike,
+  type EpisodeCameraRailLike,
+  type EpisodeContactSheetResult,
+  type EpisodeCueLike,
+  type EpisodeMotionValidationResult,
+  type EpisodeSpecLike,
+};
 
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 720;
-const DEFAULT_FPS = 24;
+const DEFAULT_FPS = loadMotionModule().MOTION_LIMITS.defaultFps;
 const nvencProbeCache = new Map<string, boolean>();
 
 export type ThrelteEncoder = 'h264_nvenc' | 'libx264';
@@ -94,39 +123,6 @@ export interface FfmpegMuxOptions {
   outputPath: string;
   crf?: number;
   preset?: string;
-}
-
-export interface EpisodeCueLike {
-  id?: string;
-  speaker?: string;
-  start?: number;
-  end?: number;
-  frame?: number;
-  startFrame?: number;
-  at?: number;
-  time?: number;
-}
-
-export interface EpisodeSpecLike {
-  title?: string;
-  version?: string;
-  biome?: string;
-  sceneType?: AnimeSceneType;
-  fps?: number;
-  totalFrames: number;
-  width?: number;
-  height?: number;
-  aiImageGeneration?: boolean;
-  lightingPreset?: string;
-  cameraRail?: object;
-  threlteStage?: object;
-  shots?: ReadonlyArray<{ id?: number | string; name?: string; a?: number; b?: number; light?: string }>;
-  cues?: ReadonlyArray<EpisodeCueLike>;
-  dialogueCues?: ReadonlyArray<EpisodeCueLike>;
-  motionCues?: ReadonlyArray<EpisodeCueLike>;
-  beats?: ReadonlyArray<EpisodeCueLike>;
-  beatFrames?: ReadonlyArray<number>;
-  audioMixPath?: string;
 }
 
 export interface ThrelteRenderResult {
@@ -270,64 +266,6 @@ export function buildFfmpegMuxArgs(opts: FfmpegMuxOptions): string[] {
   return args;
 }
 
-function addCueStartFrames(
-  cues: ReadonlyArray<EpisodeCueLike> | undefined,
-  fps: number,
-  clampFrame: (f: number) => number,
-  out: Set<number>
-): void {
-  for (const cue of Array.isArray(cues) ? cues : []) {
-    if (!cue || typeof cue !== 'object') continue;
-    if (typeof cue.frame === 'number' && Number.isFinite(cue.frame)) {
-      out.add(clampFrame(cue.frame));
-    } else if (typeof cue.startFrame === 'number' && Number.isFinite(cue.startFrame)) {
-      out.add(clampFrame(cue.startFrame));
-    } else if (typeof cue.start === 'number' && Number.isFinite(cue.start)) {
-      out.add(clampFrame(Math.round(cue.start * fps)));
-    } else if (typeof cue.at === 'number' && Number.isFinite(cue.at)) {
-      out.add(clampFrame(Math.round(cue.at * fps)));
-    } else if (typeof cue.time === 'number' && Number.isFinite(cue.time)) {
-      out.add(clampFrame(Math.round(cue.time * fps)));
-    }
-  }
-}
-
-export function extractContactFrames(spec: EpisodeSpecLike): number[] {
-  if (!spec || !Number.isInteger(spec.totalFrames) || spec.totalFrames <= 0) {
-    throw new Error('extractContactFrames requires a spec with positive integer totalFrames');
-  }
-
-  const maxFrame = spec.totalFrames - 1;
-  const fps = Number.isFinite(spec.fps) && Number(spec.fps) > 0 ? Number(spec.fps) : DEFAULT_FPS;
-  const clampFrame = (frame: number): number => Math.min(maxFrame, Math.max(0, Math.round(frame)));
-  const frames = new Set<number>([0, maxFrame]);
-
-  for (const shot of Array.isArray(spec.shots) ? spec.shots : []) {
-    if (shot && typeof shot.a === 'number' && Number.isFinite(shot.a) && shot.a >= 0 && shot.a < spec.totalFrames) {
-      frames.add(clampFrame(shot.a));
-    }
-  }
-
-  addCueStartFrames(spec.cues, fps, clampFrame, frames);
-  addCueStartFrames(spec.dialogueCues, fps, clampFrame, frames);
-  addCueStartFrames(spec.motionCues, fps, clampFrame, frames);
-
-  for (const beat of Array.isArray(spec.beats) ? spec.beats : []) {
-    if (!beat || typeof beat !== 'object') continue;
-    if (typeof beat.frame === 'number' && Number.isFinite(beat.frame)) frames.add(clampFrame(beat.frame));
-    if (typeof beat.start === 'number' && Number.isFinite(beat.start)) frames.add(clampFrame(Math.round(beat.start * fps)));
-    if (typeof beat.end === 'number' && Number.isFinite(beat.end)) frames.add(clampFrame(Math.round(beat.end * fps) - 1));
-  }
-
-  if (Array.isArray(spec.beatFrames)) {
-    for (const frame of spec.beatFrames) {
-      if (typeof frame === 'number' && Number.isFinite(frame)) frames.add(clampFrame(frame));
-    }
-  }
-
-  return [...frames].sort((a, b) => a - b);
-}
-
 function ensureEvenDimension(raw: unknown, fallback: number): number {
   const n = Math.max(64, Math.min(4096, Math.round(Number(raw) || fallback)));
   return n % 2 === 0 ? n : n + 1;
@@ -430,7 +368,7 @@ export async function renderEpisodeWithThrelte(
   const fps = Number(spec.fps);
   if (!Number.isFinite(fps) || fps <= 0) throw new Error('renderEpisodeWithThrelte requires a positive fps');
   if (spec.aiImageGeneration === true) {
-    throw new Error('StorySpecV4 forbids external AI image generation (aiImageGeneration must be false)');
+    throw new Error('AnimeStorySpec forbids external AI image generation (aiImageGeneration must be false)');
   }
   if (!outDir || typeof outDir !== 'string' || !outDir.trim()) {
     throw new Error('renderEpisodeWithThrelte requires a valid outDir');
@@ -538,7 +476,7 @@ export function createSaiVisualRenderAdapter(options: SaiVisualRenderAdapterOpti
     const threadId = typeof state?.threadId === 'string' && state.threadId.trim() ? state.threadId.trim() : 'episode';
     const outDir = options.resolveOutDir
       ? options.resolveOutDir(state)
-      : options.outDir || path.join(options.baseOutDir || path.join(os.tmpdir(), 'konoha-yamanaka-v4'), threadId);
+      : options.outDir || path.join(options.baseOutDir || path.join(os.tmpdir(), 'konoha-yamanaka-anime'), threadId);
 
     const resolvedAudioPath = options.audioPath
       ?? options.mixAudioPath

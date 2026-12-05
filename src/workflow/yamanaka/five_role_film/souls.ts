@@ -1,6 +1,6 @@
 /**
  * Internal 5-role Konoha Soul definitions and structured handoff contracts
- * for the Yamanaka v3 2D/video production workflow (internal sub-personas only;
+ * for the Yamanaka five-role 2D/film production workflow (internal sub-personas only;
  * never registered as top-level canonical agents or MCP tools).
  */
 
@@ -33,8 +33,8 @@ export interface AgentHandoff {
 }
 
 export const YAMANAKA_VIDEO_DOCTRINE: readonly string[] = Object.freeze([
-  'Preserve existing v3 input, audio, motion, and GPU rendering mechanisms.',
-  'Wrap deterministic v3 scripts via Adapter-First integration without duplication.',
+  'Preserve existing film input, audio, motion, and GPU rendering mechanisms.',
+  'Wrap deterministic film scripts via Adapter-First integration without duplication.',
   'No dedicated vision model or vision API for Ino; metadata and hashes only.',
   'Keep orchestration state and routing separate from deterministic rendering.',
   'Require evidence refs before passing Inojin QA gates and route targeted remediation only.',
@@ -74,7 +74,7 @@ export const YAMANAKA_VIDEO_SOULS: Readonly<Record<string, YamanakaSubSoul>> = O
     'Coordinate Ino, Inoichi, Sai, and Inojin across stateful LangGraph checkpoints and final delivery.',
     'Lead with gate verdict, numbered workflow stages, and verified artifact paths.',
     ['workflow_state', 'checkpoint_store', 'handoff_dispatch', 'final_delivery_gate'],
-    ['Never bypass Inojin QA gate', 'Preserve direct v3 execution route'],
+    ['Never bypass Inojin QA gate', 'Preserve direct film execution route'],
     { antislop_skills: ['antislop', 'antislop-human'] },
   ),
   'yamanaka:ino': defineSubSoul(
@@ -103,9 +103,9 @@ export const YAMANAKA_VIDEO_SOULS: Readonly<Record<string, YamanakaSubSoul>> = O
     '✦ Sai',
     'The Creator (Generation & Audio Coordination)',
     'Stems mastered, visemes coarticulated, and per-shot caches traced cleanly.',
-    'Coordinate existing build_v2_audio.py and run_v2.mjs execution, tracking provenance and selective regeneration.',
+    'Coordinate film audio mastering and frame rendering execution, tracking provenance and selective regeneration.',
     'Lead with execution scope, TTS backend, and output artifact paths.',
-    ['build_v2_audio_adapter', 'run_v2_render_adapter', 'shot_cache_manager'],
+    ['build_film_audio_adapter', 'run_film_render_adapter', 'shot_cache_manager'],
     ['Do not duplicate or replace existing generators', 'Track exact parameters and provenance'],
   ),
   'yamanaka:inojin': defineSubSoul(

@@ -19,7 +19,9 @@ const {
   recordTargetFailure
 } = modelRouter;
 
-const MAX_2D_SYNTHESIS_ATTEMPTS = 16;
+const MAX_2D_SYNTHESIS_ATTEMPTS = 24;
+const MAX_2D_TOTAL_SCENES = 40;
+const MAX_2D_BATCH_SCENES = 8;
 
 export interface Llm2DCharacterSpec {
   id: string;
@@ -37,7 +39,10 @@ export interface Llm2DShotInput {
   id?: string;
   name?: string;
   sceneType?: string;
+  lightingPreset?: string;
   cameraHint?: string;
+  visualAction?: string;
+  narration?: string;
 }
 
 export interface Llm2DSceneLayers {
@@ -259,12 +264,13 @@ function build2DSystemPrompt(): string {
     'Generate publication-grade 2D anime cel-shaded illustrations AND a real, prompt-specific multi-shot storyboard in JSON.',
     'STRICT VISUAL & ANIME CEL-SHADING RULES:',
     '- Return ONLY valid JSON (no markdown fences or outside text): {"title":"...","artStyle":"anime-cel","characters":[{"id":"...","name":"...","role":"...","hairColor":"#...","outfitColor":"#...","accentColor":"#...","heightScale":1.0,"pose":"walk"}],"scenes":[{"name":"...","description":"...","cameraAngle":"...","actionBeat":"...","speaker":"...","speakerName":"...","dialogue":"...","caption":"...","svg":"<svg xmlns=\\"http://www.w3.org/2000/svg\\" viewBox=\\"0 0 640 360\\">...</svg>"}]}.',
-    '- Characters MUST look like crisp 2D anime characters (Naruto / Dragon Ball style, adapted faithfully to the prompt characters): dark ink lineart outlines (stroke="#1a1a2e" or "#0f172a", stroke-width="1.5" to "2.5", stroke-linejoin="round"), 2-tone cel shading using <defs> <linearGradient>/<radialGradient> plus darker shadow cutaway <path> shapes and crisp rim highlights.',
-    '- Draw anatomical anime parts with curved Bezier <path d="M... C... Q..."> geometry: contoured jawline/face, nose shadow, expressive mouth, expressive anime eyes (white sclera <ellipse>/<path>, colored iris, dark pupil, white specular catchlight), layered spiky or swept anime hair silhouettes with specular highlight streaks, neck, collars, torso/jacket folds, articulated arms/hands, and legs/shoes.',
+    '- Adapt character designs, expressions, lighting, and atmosphere faithfully to the storyboard genre (family drama, educational story, slice-of-life, indoor study, scenic travel, or action). NEVER force fighting/combat poses onto calm, emotional, or educational scenes.',
+    '- Characters MUST look like crisp 2D anime characters: dark ink lineart outlines (stroke="#1a1a2e" or "#0f172a", stroke-width="1.5" to "2.5", stroke-linejoin="round"), 2-tone cel shading using <defs> <linearGradient>/<radialGradient> plus darker shadow cutaway <path> shapes and crisp rim highlights.',
+    '- Draw anatomical anime parts with curved Bezier <path d="M... C... Q..."> geometry: contoured jawline/face, nose shadow, expressive mouth, expressive anime eyes (white sclera <ellipse>/<path>, colored iris, dark pupil, white specular catchlight), layered anime hair silhouettes with specular highlight streaks, neck, collars, torso/clothing folds, articulated arms/hands, and legs/shoes.',
     '- NEVER wrap characters inside translucent <rect> boxes, cards, or bounding frames. NEVER draw people as bare peach <circle> heads on white trapezoids or stick figures.',
-    '- Structure depth layers with <g id="layer-bg"> (painted sky gradients, atmospheric clouds, distant horizon mountains/trees), <g id="layer-mid"> (ground plane, paths, architecture, foliage), <g id="layer-hero"> (cel-shaded anime characters/subjects with ink lineart), and <g id="layer-fg"> (petals, speed lines, sunlight beams, dust motes).',
-    '- Make every scene visually distinct in framing, pose, facial expression, and camera angle (wide shot, medium two-shot, close-up, dynamic finale); NEVER duplicate SVG scenes.',
-    '- Generate real prompt-matched characters and natural prompt-relevant dialogue/captions (matching Indonesian prompts like "Kakak Beradik" cleanly); NEVER use generic placeholder IDs like "02_companion" or stock filler like "Take a moment before we begin.".',
+    '- Structure depth layers with <g id="layer-bg"> (painted sky gradients, atmospheric clouds, distant horizon mountains/trees), <g id="layer-mid"> (ground plane, paths, architecture, foliage), <g id="layer-hero"> (cel-shaded anime characters/subjects with ink lineart), and <g id="layer-fg"> (petals, sunlight beams, dust motes, gentle atmospheric particles).',
+    '- Make every scene visually distinct in framing, pose, facial expression, lighting, and camera angle matching each shot hint (wide shot, medium two-shot, close-up, sunset silhouette, title card); NEVER duplicate SVG scenes.',
+    '- Generate real prompt-matched characters and preserve any provided narration/voice-over verbatim; NEVER use generic placeholder IDs like "02_companion" or stock filler like "Take a moment before we begin.".',
     '- Use ONLY safe self-contained SVG elements (<defs>, <linearGradient>, <radialGradient>, <stop>, <g>, <path>, <ellipse>, <circle>, <rect>, <polygon>, <polyline>, <line>, <text>). Never use <script>, <foreignObject>, external URLs, or event handlers.'
   ].join('\n');
 }
@@ -273,16 +279,27 @@ function build2DUserPrompt(
   prompt: string,
   preset: string,
   shots: Llm2DShotInput[],
-  characters?: readonly Llm2DCharacterSpec[]
+  characters?: readonly Llm2DCharacterSpec[],
+  batchLabel?: string
 ): string {
   const resolvedPreset = resolveEffectivePreset(prompt, preset);
-  const count = Math.max(1, Math.min(8, shots.length || 4));
-  const shotDescriptions = (shots.length > 0 ? shots.slice(0, count) : [
+  const effectiveShots = shots.length > 0 ? shots.slice(0, MAX_2D_BATCH_SCENES) : [
     { id: 'shot_1', name: 'establishing_wide_view' },
     { id: 'shot_2', name: 'character_two_shot' },
     { id: 'shot_3', name: 'expressive_closeup_beat' },
-    { id: 'shot_4', name: 'climax_horizon_finale' }
-  ]).map((s, idx) => `Scene ${idx + 1} (${s.name || `scene_${idx + 1}`}${s.cameraHint ? `, ${s.cameraHint}` : ''})`).join('; ');
+    { id: 'shot_4', name: 'closing_horizon_finale' }
+  ];
+  const count = effectiveShots.length;
+  const shotDescriptions = effectiveShots.map((s, idx) => {
+    const hints = [
+      s.sceneType ? `mood=${s.sceneType}` : '',
+      s.lightingPreset ? `light=${s.lightingPreset}` : '',
+      s.cameraHint ? `camera=${s.cameraHint}` : '',
+      s.visualAction ? `visual=${s.visualAction.slice(0, 90)}` : '',
+      s.narration ? `narration="${s.narration.slice(0, 90)}"` : ''
+    ].filter(Boolean).join(', ');
+    return `Scene ${idx + 1} (${s.name || `scene_${idx + 1}`}${hints ? `; ${hints}` : ''})`;
+  }).join('; ');
 
   const charHint = Array.isArray(characters) && characters.length > 0
     ? `Characters: ${characters.map((c) => `${c.name} (id="${c.id}"${c.role ? `, role=${c.role}` : ''}${c.heightScale ? `, heightScale=${c.heightScale}` : ''})`).join('; ')}`
@@ -297,7 +314,7 @@ function build2DUserPrompt(
     `Style Preset: ${resolvedPreset}`,
     charHint,
     styleGuide,
-    `Required Distinct Scenes (${count}): ${shotDescriptions}`,
+    `Required Distinct Scenes (${count}${batchLabel ? `, ${batchLabel}` : ''}): ${shotDescriptions}`,
     `Output strictly valid JSON with "title", "artStyle", "characters", and exact length ${count} in "scenes": {"title":"...","artStyle":"anime-cel","characters":[...],"scenes":[{"name":"...","description":"...","cameraAngle":"...","actionBeat":"...","speaker":"...","speakerName":"...","dialogue":"...","caption":"...","svg":"<svg ...><defs>...</defs><g id=\\"layer-bg\\">...</g><g id=\\"layer-mid\\">...</g><g id=\\"layer-hero\\">...</g><g id=\\"layer-fg\\">...</g></svg>"}]}`
   ].join('\n');
 }
@@ -424,7 +441,7 @@ function parseJsonScenes(trimmed: string, shots: Llm2DShotInput[], qualityCtx?: 
     const scenes: Llm2DSceneArtwork[] = [];
     const seenSvgs = new Set<string>();
     const qualityFailures: string[] = [];
-    const maxScenes = Math.max(8, shots.length || 4);
+    const maxScenes = Math.max(MAX_2D_TOTAL_SCENES, shots.length || 4);
     for (let i = 0; i < parsed.scenes.length && scenes.length < maxScenes; i += 1) {
       const entry = parseJsonSceneItem(parsed.scenes[i], shots[scenes.length] || shots[0], scenes.length, qualityCtx, seenSvgs, qualityFailures);
       if (entry) scenes.push(entry);
@@ -453,7 +470,7 @@ function parse2DArtworkResponse(text: string, shots: Llm2DShotInput[], qualityCt
   const scenes: Llm2DSceneArtwork[] = [];
   const seenSvgs = new Set<string>();
   const qualityFailures: string[] = [];
-  const maxScenes = Math.max(8, shots.length || 4);
+  const maxScenes = Math.max(MAX_2D_TOTAL_SCENES, shots.length || 4);
   for (let i = 0; i < svgMatches.length && scenes.length < maxScenes; i += 1) {
     const safeSvg = sanitizeGeneratedSvg(svgMatches[i]);
     if (!safeSvg) continue;
@@ -478,6 +495,125 @@ function parse2DArtworkResponse(text: string, shots: Llm2DShotInput[], qualityCt
   return scenes.length > 0 || qualityFailures.length > 0 ? { scenes, qualityFailures } : null;
 }
 
+function appendUniqueBundleScenes(
+  bundle: { scenes: Llm2DSceneArtwork[] },
+  shots: readonly Llm2DShotInput[],
+  seenSvgs: Set<string>,
+  mergedScenes: Llm2DSceneArtwork[]
+): void {
+  for (const sc of bundle.scenes) {
+    const fp = sc.svg.replace(/\s+/g, ' ').trim();
+    if (seenSvgs.has(fp)) continue;
+    seenSvgs.add(fp);
+    const assignedShot = shots[mergedScenes.length];
+    mergedScenes.push({
+      ...sc,
+      shotId: assignedShot?.id ? String(assignedShot.id) : sc.shotId,
+    });
+  }
+}
+
+async function synthesizeBatchesForTarget(params: {
+  target: ReturnType<typeof resolveChatTargets>[number];
+  targetModel: string;
+  options: Synthesize2DArtOptions;
+  prompt: string;
+  effectivePreset: string;
+  system: string;
+  qualityCtx: SvgQualityContext;
+  shots: Llm2DShotInput[];
+  batches: Llm2DShotInput[][];
+  requiredDistinctCount: number;
+  sendChat: typeof sendChatMessage;
+  attemptedModels: string[];
+}): Promise<{ ok: true; result: Synthesize2DArtResult } | { ok: false; error: string }> {
+  const { target, targetModel, options, prompt, effectivePreset, system, qualityCtx, shots, batches, requiredDistinctCount, sendChat, attemptedModels } = params;
+  const mergedScenes: Llm2DSceneArtwork[] = [];
+  const seenSvgs = new Set<string>();
+  let mergedTitle: string | undefined;
+  let mergedArtStyle: string | undefined;
+  let mergedCharacters: Llm2DCharacterSpec[] | undefined;
+  let modelUsed = targetModel;
+  const batchFailures: string[] = [];
+
+  for (let bIdx = 0; bIdx < batches.length; bIdx += 1) {
+    if (mergedScenes.length >= requiredDistinctCount) break;
+    const batchShots = batches[bIdx];
+    const batchLabel = batches.length > 1 ? `batch ${bIdx + 1}/${batches.length}` : undefined;
+    const userText = build2DUserPrompt(prompt, effectivePreset, batchShots, options.characters, batchLabel);
+    const batchMaxTokens = Math.min(16384, Math.max(8192, batchShots.length * 1400));
+    const batchTimeout = options.timeoutMs || (shots.length > MAX_2D_BATCH_SCENES ? 90000 : 45000);
+    const parseTargetShots = bIdx === 0 && batches.length > 1 ? shots : batchShots;
+
+    attemptedModels.push(targetModel);
+    const response = await sendChat(target, {
+      system,
+      userText,
+      model: target.model || options.model || undefined,
+      temperature: 0.35,
+      max_tokens: batchMaxTokens,
+      timeoutMs: batchTimeout,
+      stream: options.stream !== false,
+      ...(options.onProgress ? { onProgress: options.onProgress } : {})
+    });
+    let bundle = parse2DArtworkResponse(response.text || response.content || '', parseTargetShots, qualityCtx);
+    modelUsed = response.model_used || modelUsed;
+
+    if (bundle && bundle.scenes.length < Math.min(batchShots.length, requiredDistinctCount) && bundle.qualityFailures.length > 0 && attemptedModels.length < MAX_2D_SYNTHESIS_ATTEMPTS) {
+      const critique = [...new Set(bundle.qualityFailures)].slice(0, 3).join('; ');
+      const refinePrompt = `${userText}\nQUALITY REJECTION CORRECTION: Your previous SVG was rejected (${critique}). Redraw EVERY scene as rich 2D anime cel-shaded art with dark #1a1a2e ink outlines, >= 4 curved Bezier <path> contours (layered hair, face/jawline, anime eyes, clothing folds, limbs), <defs> cel gradients, and ZERO translucent bounding-box <rect> wrappers or circles-on-trapezoids.`;
+      attemptedModels.push(targetModel);
+      const retryResponse = await sendChat(target, {
+        system,
+        userText: refinePrompt,
+        model: target.model || options.model || undefined,
+        temperature: 0.3,
+        max_tokens: batchMaxTokens,
+        timeoutMs: batchTimeout,
+        stream: options.stream !== false,
+        ...(options.onProgress ? { onProgress: options.onProgress } : {})
+      });
+      bundle = parse2DArtworkResponse(retryResponse.text || retryResponse.content || '', parseTargetShots, qualityCtx);
+      modelUsed = retryResponse.model_used || modelUsed;
+    }
+
+    if (bundle) {
+      if (!mergedTitle && bundle.title) mergedTitle = bundle.title;
+      if (!mergedArtStyle && bundle.artStyle) mergedArtStyle = bundle.artStyle;
+      if (!mergedCharacters && bundle.characters) mergedCharacters = bundle.characters;
+      batchFailures.push(...bundle.qualityFailures);
+      appendUniqueBundleScenes(bundle, shots, seenSvgs, mergedScenes);
+    }
+    if (mergedScenes.length === 0) break;
+  }
+
+  if (mergedScenes.length >= requiredDistinctCount) {
+    return {
+      ok: true,
+      result: {
+        ok: true,
+        mode: 'llm_svg',
+        modelUsed,
+        ...(mergedTitle ? { title: mergedTitle } : {}),
+        ...(mergedArtStyle ? { artStyle: mergedArtStyle } : {}),
+        ...(mergedCharacters ? { characters: mergedCharacters } : {}),
+        scenes: options.shots?.length ? mergedScenes.slice(0, requiredDistinctCount) : mergedScenes,
+        attemptedModels
+      }
+    };
+  }
+  if (batchFailures.length > 0) {
+    const reasons = [...new Set(batchFailures)].slice(0, 3).join('; ');
+    return { ok: false, error: `Model "${targetModel}" produced low-quality geometric/primitive SVG (${reasons})` };
+  }
+  return {
+    ok: false,
+    error: mergedScenes.length > 0
+      ? `Model "${targetModel}" returned ${mergedScenes.length} distinct 2D scene(s) for ${requiredDistinctCount} shots`
+      : `Model "${targetModel}" returned unparseable 2D SVG output`
+  };
+}
+
 export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions): Promise<Synthesize2DArtResult> {
   const prompt = String(options.prompt || '').trim();
   if (!prompt) {
@@ -488,9 +624,9 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
   const sendChat = options.chatSender || sendChatMessage;
   const explicitShots = Array.isArray(options.shots) && options.shots.length > 0;
   const shots = explicitShots
-    ? options.shots!
+    ? options.shots!.slice(0, MAX_2D_TOTAL_SCENES)
     : [{ id: 'shot_1', name: 'hero_view' }, { id: 'shot_2', name: 'detail_closeup' }];
-  const requiredDistinctCount = explicitShots ? Math.min(8, shots.length) : 1;
+  const requiredDistinctCount = explicitShots ? Math.min(MAX_2D_TOTAL_SCENES, shots.length) : 1;
 
   const targets = resolveTargets({
     model: options.model || null,
@@ -510,12 +646,12 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
 
   const effectivePreset = resolveEffectivePreset(prompt, options.preset);
   const system = build2DSystemPrompt();
-  const userText = build2DUserPrompt(prompt, effectivePreset, shots, options.characters);
-  const qualityCtx: SvgQualityContext = {
-    prompt,
-    preset: effectivePreset,
-    strictArtQuality: options.strictArtQuality
-  };
+  const qualityCtx: SvgQualityContext = { prompt, preset: effectivePreset, strictArtQuality: options.strictArtQuality };
+  const batches: Llm2DShotInput[][] = [];
+  for (let i = 0; i < shots.length; i += MAX_2D_BATCH_SCENES) {
+    batches.push(shots.slice(i, i + MAX_2D_BATCH_SCENES));
+  }
+
   const attemptedModels: string[] = [];
   const failoverState = createTargetFailoverState();
   let lastError = 'LLM returned empty or invalid 2D SVG output';
@@ -523,60 +659,23 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
   for (const target of targets) {
     if (shouldSkipTarget(target, failoverState)) continue;
     const targetModel = String(target.model || options.model || 'default');
-    attemptedModels.push(targetModel);
     try {
-      const response = await sendChat(target, {
+      const attempt = await synthesizeBatchesForTarget({
+        target,
+        targetModel,
+        options,
+        prompt,
+        effectivePreset,
         system,
-        userText,
-        model: target.model || options.model || undefined,
-        temperature: 0.35,
-        max_tokens: 8192,
-        timeoutMs: options.timeoutMs || 45000,
-        stream: options.stream !== false,
-        ...(options.onProgress ? { onProgress: options.onProgress } : {})
+        qualityCtx,
+        shots,
+        batches,
+        requiredDistinctCount,
+        sendChat,
+        attemptedModels
       });
-      let bundle = parse2DArtworkResponse(response.text || response.content || '', shots, qualityCtx);
-      let modelUsed = response.model_used || targetModel;
-
-      // Retry once on the same working model when SVGs fail anime structural quality.
-      if (bundle && bundle.scenes.length < requiredDistinctCount && bundle.qualityFailures.length > 0 && attemptedModels.length < MAX_2D_SYNTHESIS_ATTEMPTS) {
-        const critique = [...new Set(bundle.qualityFailures)].slice(0, 3).join('; ');
-        const refinePrompt = `${userText}\nQUALITY REJECTION CORRECTION: Your previous SVG was rejected (${critique}). Redraw EVERY scene as rich 2D anime cel-shaded art with dark #1a1a2e ink outlines, >= 4 curved Bezier <path> contours (spiky/layered hair, face/jawline, anime eyes, clothing folds, limbs), <defs> cel gradients, and ZERO translucent bounding-box <rect> wrappers or circles-on-trapezoids.`;
-        attemptedModels.push(targetModel);
-        const retryResponse = await sendChat(target, {
-          system,
-          userText: refinePrompt,
-          model: target.model || options.model || undefined,
-          temperature: 0.3,
-          max_tokens: 8192,
-          timeoutMs: options.timeoutMs || 45000,
-          stream: options.stream !== false,
-          ...(options.onProgress ? { onProgress: options.onProgress } : {})
-        });
-        bundle = parse2DArtworkResponse(retryResponse.text || retryResponse.content || '', shots, qualityCtx);
-        modelUsed = retryResponse.model_used || modelUsed;
-      }
-
-      if (bundle && bundle.scenes.length >= requiredDistinctCount) {
-        return {
-          ok: true,
-          mode: 'llm_svg',
-          modelUsed,
-          ...(bundle.title ? { title: bundle.title } : {}),
-          ...(bundle.artStyle ? { artStyle: bundle.artStyle } : {}),
-          ...(bundle.characters ? { characters: bundle.characters } : {}),
-          scenes: bundle.scenes,
-          attemptedModels
-        };
-      }
-      if (bundle && bundle.qualityFailures.length > 0) {
-        const reasons = [...new Set(bundle.qualityFailures)].slice(0, 3).join('; ');
-        lastError = `Model "${targetModel}" produced low-quality geometric/primitive SVG (${reasons})`;
-      } else {
-        lastError = bundle && bundle.scenes.length > 0
-          ? `Model "${targetModel}" returned ${bundle.scenes.length} distinct 2D scene(s) for ${requiredDistinctCount} shots`
-          : `Model "${targetModel}" returned unparseable 2D SVG output`;
-      }
+      if (attempt.ok) return attempt.result;
+      lastError = attempt.error;
     } catch (err) {
       const msg = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
       recordTargetFailure(target, err, failoverState);

@@ -16,8 +16,8 @@ const { sendSafeError, sendJson, parseBody } = common;
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
 const modelRouter = requireHostModule<any>('mcp/three_asset/model_router');
 
-export const YAMANAKA_2D_MAX_IMAGES = 20;
-export const YAMANAKA_2D_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+export const YAMANAKA_2D_MAX_IMAGES = 40;
+export const YAMANAKA_2D_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const SAFE_IMAGE_ID_RE = /^[a-zA-Z0-9_-]{3,80}\.(?:png|jpg|webp)$/;
 const SOURCE_URL_PREFIX = '/api/v1/yamanaka/source-images/';
 
@@ -85,7 +85,7 @@ function decodeSingleUpload(raw: unknown, sourcesDir: string): { ok: true; item:
     return { ok: false, status: 400, error: 'Decoded image buffer is empty' };
   }
   if (buf.length > YAMANAKA_2D_MAX_IMAGE_BYTES) {
-    return { ok: false, status: 413, error: 'Image exceeds 10 MB per-file limit' };
+    return { ok: false, status: 413, error: 'Image exceeds 5 MB per-file limit' };
   }
   const ext = sniffImageMagic(buf);
   if (!ext) {
@@ -126,7 +126,7 @@ export async function handleUploadSourceImages(
   res: ServerResponse
 ): Promise<true> {
   try {
-    const body = (await parseBody(req, res, YAMANAKA_2D_MAX_IMAGE_BYTES * 4)) ?? {};
+    const body = (await parseBody(req, res, YAMANAKA_2D_MAX_IMAGE_BYTES * 2)) ?? {};
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return sendJson(res, 400, { success: false, error: 'JSON object body is required' });
     }
@@ -134,7 +134,7 @@ export async function handleUploadSourceImages(
       ? body.images
       : (typeof body.data_base64 === 'string' ? [body] : null);
     if (!rawList || rawList.length === 0) {
-      return sendJson(res, 400, { success: false, error: 'Provide an images array (1 to 20 images) or data_base64' });
+      return sendJson(res, 400, { success: false, error: `Provide an images array (1 to ${YAMANAKA_2D_MAX_IMAGES} images) or data_base64` });
     }
     if (rawList.length > YAMANAKA_2D_MAX_IMAGES) {
       return sendJson(res, 400, {

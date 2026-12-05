@@ -56,7 +56,7 @@ function handleChunkLimit(
   req: IncomingMessage
 ): boolean {
   if (state.destroyed) return false;
-  state.bytesCount += chunk.length;
+  state.bytesCount += Buffer.isBuffer(chunk) ? chunk.length : Buffer.byteLength(chunk, 'utf8');
   const limit = state.maxBytes || MAX_BODY_BYTES;
   if (state.bytesCount > limit) {
     state.destroyed = true;
@@ -76,7 +76,7 @@ function parseBody(
 ): Promise<Record<string, unknown>> {
   const targetRes = res || req._res || null;
   return new Promise((resolve, reject) => {
-    let raw = '';
+    const chunks: Buffer[] = [];
     let settled = false;
     const state: ChunkLimitState = { bytesCount: 0, destroyed: false, maxBytes };
     const settleResolve = (val: Record<string, unknown>): void => {
@@ -94,17 +94,18 @@ function parseBody(
         settleReject(new BodyParseError('Request body exceeds size limit', 413));
         return;
       }
-      raw += String(chunk);
+      chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk, 'utf8'));
     });
     req.on('end', () => {
       if (state.destroyed || state.bytesCount > (state.maxBytes ?? MAX_BODY_BYTES)) {
         settleReject(new BodyParseError('Request body exceeds size limit', 413));
         return;
       }
-      if (!raw) {
+      if (chunks.length === 0) {
         settleResolve({});
         return;
       }
+      const raw = Buffer.concat(chunks).toString('utf8');
       try {
         settleResolve(JSON.parse(raw) as Record<string, unknown>);
       } catch (err) {

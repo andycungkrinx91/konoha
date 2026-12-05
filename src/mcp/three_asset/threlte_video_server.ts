@@ -85,7 +85,7 @@ export interface PlaywrightLocatorLike {
 }
 
 export interface PlaywrightPageLike {
-  on?: (event: string, listener: (err: Error) => void) => void;
+  on?: (event: string, listener: (...args: unknown[]) => void) => void;
   route: (pattern: string, handler: (route: PlaywrightRouteLike) => Promise<void> | void) => Promise<void>;
   goto: (url: string, opts?: { waitUntil?: string; timeout?: number }) => Promise<{ status: () => number } | null>;
   waitForFunction: <Arg>(fn: (arg: Arg) => unknown, arg: Arg, opts?: { timeout?: number }) => Promise<unknown>;
@@ -188,9 +188,24 @@ function handleLocalStageApi(pathname: string, res: http.ServerResponse): boolea
   return false;
 }
 
+function resolveKonohaRepoRoot(): string {
+  let cursor = __dirname;
+  for (let i = 0; i < 6; i += 1) {
+    if (fs.existsSync(path.join(cursor, 'package.json')) && fs.existsSync(path.join(cursor, 'assets'))) {
+      return cursor;
+    }
+    const parent = path.dirname(cursor);
+    if (parent === cursor) break;
+    cursor = parent;
+  }
+  return path.basename(path.resolve(__dirname, '..', '..')) === 'dist'
+    ? path.resolve(__dirname, '..', '..', '..')
+    : path.resolve(__dirname, '..', '..', '..', '..');
+}
+
 export function resolveEffectiveWebUiDir(webUiDir?: string): string {
   if (webUiDir && webUiDir.trim()) return path.resolve(webUiDir);
-  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const repoRoot = resolveKonohaRepoRoot();
   return resolveWebUiDir() || path.join(repoRoot, 'apps', 'web');
 }
 
@@ -199,7 +214,16 @@ export async function loadOptionalSvelteKitHandler(webUiDir: string | null): Pro
   const handlerPath = path.join(webUiDir, 'build', 'handler.js');
   if (!fs.existsSync(handlerPath)) return null;
   try {
-    const mod = await import(pathToFileURL(handlerPath).href) as { handler?: SvelteKitMiddleware };
+    let cacheBust = '';
+    try {
+      const mtime = Math.trunc(fs.statSync(handlerPath).mtimeMs);
+      const adapterNodePath = path.join(webUiDir, 'build', 'adapter-node.js');
+      const adapterMtime = fs.existsSync(adapterNodePath)
+        ? Math.trunc(fs.statSync(adapterNodePath).mtimeMs)
+        : mtime;
+      cacheBust = `?v=${mtime}-${adapterMtime}`;
+    } catch { /* use unversioned specifier if stat fails */ }
+    const mod = await import(`${pathToFileURL(handlerPath).href}${cacheBust}`) as { handler?: SvelteKitMiddleware };
     return typeof mod.handler === 'function' ? mod.handler : null;
   } catch (err) {
     swallow(err, 'threlte_video_server#loadSvelteKitHandler');
@@ -246,10 +270,11 @@ function serveSafeCachedAsset(res: http.ServerResponse, cacheDir: string, rawRel
 export async function startSvelteKitLoopbackServer(
   options: LoopbackServerOptions = {}
 ): Promise<{ server: http.Server; baseUrl: string }> {
-  const repoRoot = path.resolve(__dirname, '..', '..', '..');
+  const repoRoot = resolveKonohaRepoRoot();
   const webUiDir = resolveEffectiveWebUiDir(options.webUiDir);
   const visualCacheDir = resolveLoopbackVisualCacheDir(options.cacheDir);
   const staticDir = path.join(webUiDir, 'static');
+  const clientBuildDir = path.join(webUiDir, 'build', 'client');
   const assetsDir = path.join(repoRoot, 'assets');
   const threeDir = resolveThreeRoot();
   const skHandler = options.skHandler !== undefined
@@ -297,8 +322,14 @@ export async function startSvelteKitLoopbackServer(
     if (handleLocalStageApi(pathname, res)) {
       return;
     }
+    if (pathname.startsWith('/_app/') && fs.existsSync(clientBuildDir) && serveSafeStaticFile(res, clientBuildDir, pathname)) {
+      return;
+    }
     if (skHandler) {
       skHandler(req, res, () => {
+        if (fs.existsSync(clientBuildDir) && serveSafeStaticFile(res, clientBuildDir, pathname)) {
+          return;
+        }
         res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
         res.end(`Not Found: ${pathname} route is not built in Web UI`);
       });
@@ -393,9 +424,25 @@ export async function openStageSession(
   try {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 1 });
     const pageErrors: string[] = [];
-    page.on?.('pageerror', (err: Error) => {
-      if (err && pageErrors.length < 5) {
+    page.on?.('pageerror', (err: unknown) => {
+      if (err && pageErrors.length < 8) {
         pageErrors.push(err instanceof Error ? err.message : String(err));
+      }
+    });
+    page.on?.('response', (res: unknown) => {
+      const r = res as { status?: () => number; url?: () => string };
+      const status = typeof r?.status === 'function' ? r.status() : 200;
+      const url = typeof r?.url === 'function' ? r.url() : '';
+      if (status >= 400 && isLocalhostRouteUrl(url) && pageErrors.length < 8) {
+        pageErrors.push(`HTTP ${status} for ${url}`);
+      }
+    });
+    page.on?.('requestfailed', (req: unknown) => {
+      const q = req as { url?: () => string; failure?: () => { errorText?: string } | null };
+      const url = typeof q?.url === 'function' ? q.url() : '';
+      if (url && isLocalhostRouteUrl(url) && pageErrors.length < 8) {
+        const reason = q.failure?.()?.errorText || 'failed';
+        pageErrors.push(`Request failed (${reason}): ${url}`);
       }
     });
     await page.route('**', (route) => (isLocalhostRouteUrl(route.request().url()) ? route.continue() : route.abort()));

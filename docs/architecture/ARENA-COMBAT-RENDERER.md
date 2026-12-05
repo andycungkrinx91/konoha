@@ -1,6 +1,6 @@
 # Arena-combat renderer (2D anime)
 
-Config-driven 90-second arena duel for the Yamanaka v4 pipeline. A declarative spec goes in;
+Config-driven 90-second duel for Yamanaka's anime story pipeline. A declarative spec goes in;
 SVG frames, a WAV and an exact ffmpeg command come out. Nothing here renders through a photo
 model, and no canonical character art is used.
 
@@ -49,7 +49,7 @@ with named gains, and `STEM_GAINS` in `audio.ts` is the default balance.
 
 ## Config contract
 
-`ArenaCombatSpecV4`, validated by `validateArenaCombatSpec`:
+`ArenaCombatSpec`, validated by `validateArenaCombatSpec`:
 
 | Field | Rule |
 | --- | --- |

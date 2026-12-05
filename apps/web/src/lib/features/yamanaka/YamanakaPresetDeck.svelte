@@ -22,6 +22,7 @@
   import YamanakaAudioStatusPlayer from './YamanakaAudioStatusPlayer.svelte';
   import {
     YAMANAKA_2D_MODEL_FALLBACKS,
+    YAMANAKA_MAX_SOURCE_IMAGES,
     YAMANAKA_PRESET_FALLBACKS,
     buildPresetQuickPayload,
     fetchYamanaka2DModels,
@@ -69,7 +70,7 @@
   } = $props();
 
   let qualityMode = $state<SimpleQualityMode>('auto');
-  let selectedShotCount = $state<2 | 4 | 6>(4);
+  let selectedShotCount = $state<number>(4);
   let models2d = $state<readonly Yamanaka2DModelOption[]>(YAMANAKA_2D_MODEL_FALLBACKS);
   let nineRouterStatus = $state<NineRouterHealthStatus | null>(null);
   let rawNineRouterGroup = $state<readonly Yamanaka2DModelOption[] | undefined>(undefined);
@@ -543,6 +544,13 @@
                           modelId={turn.modelId || selectedModelId}
                           shotIndex={idx}
                           shotName={panel.name}
+                          sceneType={panel.sceneType}
+                          biome={panel.biome || String(turn.spec?.biome || '')}
+                          lightingPreset={panel.light}
+                          cameraAngle={panel.cameraAngle || ''}
+                          actionBeat={panel.actionBeat || panel.caption || ''}
+                          shotPose={panel.pose || ''}
+                          shotExpression={panel.expression || ''}
                           sourceImageUrl={srcImg?.url || null}
                           sourceImageLabel={srcImg?.label || ''}
                           svgMarkup={sceneSvg}
@@ -580,7 +588,7 @@
   <!-- ChatGPT-style Bottom Composer -->
   <div class="p-4 border-t space-y-3" style="border-color: var(--am-line); background: color-mix(in srgb, var(--am-surface) 75%, transparent);">
     {#if showUploader || sourceImages.length > 0}
-      <SourceImageDropzone bind:images={sourceImages} maxImages={20} />
+      <SourceImageDropzone bind:images={sourceImages} maxImages={YAMANAKA_MAX_SOURCE_IMAGES} />
     {/if}
 
     {#if generateError}
@@ -627,13 +635,13 @@
             {/if}
           </button>
 
-          <div class="inline-flex items-center gap-1" role="group" aria-label="Scene count" data-testid="yamanaka-scenes-toggle">
-            {#each [2, 4, 6] as count (count)}
+          <div class="inline-flex flex-wrap items-center gap-1" role="group" aria-label="Scene count" data-testid="yamanaka-scenes-toggle">
+            {#each [2, 4, 6, 12, 24, 40] as count (count)}
               {@const activeCount = selectedShotCount === count}
               <button
                 type="button"
                 aria-pressed={activeCount}
-                onclick={() => { selectedShotCount = count as 2 | 4 | 6; }}
+                onclick={() => { selectedShotCount = count; }}
                 data-testid="yamanaka-scenes-{count}"
                 class="min-h-[40px] px-2.5 py-1.5 rounded-[10px] text-xs font-bold border cursor-pointer {activeCount ? 'btn-3d-primary border-transparent' : 'am-well'}"
                 style={!activeCount ? 'border-color: var(--am-line-strong); color: var(--am-ink);' : ''}

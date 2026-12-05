@@ -7,17 +7,17 @@ const assert = require('assert');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const videoV3 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v3'));
+const fiveRoleFilm = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'five_role_film'));
 
 async function main() {
-  console.log('Running test_yamanaka_video_v3.js...');
+  console.log('Running test_yamanaka_five_role_film.ts...');
 
   for (const id of ['yamanaka', 'yamanaka:ino', 'yamanaka:inoichi', 'yamanaka:sai', 'yamanaka:inojin']) {
-    assert(videoV3.YAMANAKA_VIDEO_SOULS[id], `missing soul ${id}`);
+    assert(fiveRoleFilm.YAMANAKA_VIDEO_SOULS[id], `missing soul ${id}`);
   }
-  assert.strictEqual(videoV3.YAMANAKA_VIDEO_SOULS['yamanaka:ino'].vision_api_allowed, false);
+  assert.strictEqual(fiveRoleFilm.YAMANAKA_VIDEO_SOULS['yamanaka:ino'].vision_api_allowed, false);
 
-  const app = videoV3.buildYamanakaVideoV3Graph();
+  const app = fiveRoleFilm.buildFiveRoleFilmGraph();
   const clean = await app.invoke(
     { threadId: 't_clean', soundLanguage: 'ja', translateTo: 'id' },
     { configurable: { thread_id: 't_clean' } }
@@ -41,7 +41,7 @@ async function main() {
   assert.strictEqual(rem.affectedStage, 'audio');
   assert.strictEqual(rem.deliveryStatus, 'delivered_pending_human_signoff');
 
-  console.log('test_yamanaka_video_v3.js PASSED');
+  console.log('test_yamanaka_five_role_film.ts PASSED');
 }
 
 main().catch((err) => {

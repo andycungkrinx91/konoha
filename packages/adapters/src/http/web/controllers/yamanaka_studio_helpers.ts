@@ -14,8 +14,8 @@ import { requireHostModule, loadOptionalHostModule } from '../../../host_bridges
 const threlteServer = requireHostModule<any>('mcp/three_asset/threlte_video_server');
 const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
-const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
-const promptToSpec = requireHostModule<any>('workflow/yamanaka/video_v4/prompt_to_spec');
+const storySchema = requireHostModule<any>('workflow/yamanaka/anime_story/story_schema');
+const promptToSpec = requireHostModule<any>('workflow/yamanaka/anime_story/prompt_to_spec');
 
 const { ensurePlaywrightBrowsersPath, resolveChromeExecutable } = threlteServer;
 const { isFfmpegAvailable } = threlteRenderer;
@@ -71,13 +71,13 @@ export interface ThrelteStageSpec {
   [key: string]: unknown;
 }
 
-export interface CharacterSpecV4 {
+export interface StoryCharacterSpec {
   id: string;
   name?: string;
   [key: string]: unknown;
 }
 
-export interface ShotSpecV4 {
+export interface StoryShotSpec {
   id: string;
   name?: string;
   a: number;
@@ -88,7 +88,7 @@ export interface ShotSpecV4 {
   [key: string]: unknown;
 }
 
-export interface DialogueCueV4 {
+export interface StoryDialogueCue {
   start: number;
   end: number;
   subtitle?: string;
@@ -97,22 +97,22 @@ export interface DialogueCueV4 {
   [key: string]: unknown;
 }
 
-export interface MotionCueV4 {
+export interface StoryMotionCue {
   actor: string;
   start: number;
   end: number;
   [key: string]: unknown;
 }
 
-export interface StorySpecV4 {
+export interface AnimeStorySpec {
   fps: number;
   totalFrames?: number;
   title?: string;
   stage?: StoryStageKind;
-  characters?: CharacterSpecV4[];
-  shots?: ShotSpecV4[];
-  cues?: DialogueCueV4[];
-  motionCues?: MotionCueV4[];
+  characters?: StoryCharacterSpec[];
+  shots?: StoryShotSpec[];
+  cues?: StoryDialogueCue[];
+  motionCues?: StoryMotionCue[];
   beatFrames?: number[];
   cameraRail?: CameraRailSpec;
   threlteStage?: ThrelteStageSpec;
@@ -219,7 +219,7 @@ export function validateSpecCompileOptions(
   if (!durationCheck.ok) return durationCheck;
   const fpsCheck = parseOptionalBoundedInt(body.fps, 1, 120, 'fps');
   if (!fpsCheck.ok) return fpsCheck;
-  const shotCheck = parseOptionalBoundedInt(body.shotCount, 1, 32, 'shotCount');
+  const shotCheck = parseOptionalBoundedInt(body.shotCount, 1, 60, 'shotCount');
   if (!shotCheck.ok) return shotCheck;
 
   const lightingPreset = body.lightingPreset ? String(body.lightingPreset).trim() : undefined;
@@ -387,13 +387,13 @@ export async function synthesizeDistinctPanelScenes(
   };
 }
 
-/** Merge LLM-generated storyboard characters, shot descriptions, and dialogue into StorySpecV4. */
+/** Merge LLM-generated storyboard characters, shot descriptions, and dialogue into AnimeStorySpec. */
 export function mergeLlmStoryboardIntoSpec(
-  spec: StorySpecV4,
+  spec: AnimeStorySpec,
   artwork: LlmStoryboardArtwork,
   explicitTitle?: string
-): StorySpecV4 {
-  return applyLlmStoryboardToSpec(spec, artwork, explicitTitle) as StorySpecV4;
+): AnimeStorySpec {
+  return applyLlmStoryboardToSpec(spec, artwork, explicitTitle) as AnimeStorySpec;
 }
 
 /** Merge synthesized LLM SVGs and rich storyboard fields onto projected panels. */
@@ -417,7 +417,7 @@ export function projectPanelsWithLlmScenes(
   });
 }
 
-function buildCameraHint(spec: StorySpecV4, startFrame: number, endFrame: number): string {
+function buildCameraHint(spec: AnimeStorySpec, startFrame: number, endFrame: number): string {
   const keyframes = spec.cameraRail?.keyframes || [];
   if (keyframes.length === 0) return 'Static camera';
   let startKf = keyframes[0];
@@ -432,7 +432,7 @@ function buildCameraHint(spec: StorySpecV4, startFrame: number, endFrame: number
   return `FOV ${startKf.fov ?? 40}deg, dutch ${startKf.dutchDeg ?? 0}deg, track [${startKf.position.join(', ')}] -> [${endKf.position.join(', ')}]`;
 }
 
-export function buildStoryboardPanels(spec: StorySpecV4): AnyRec[] {
+export function buildStoryboardPanels(spec: AnimeStorySpec): AnyRec[] {
   const charMap = new Map((spec.characters || []).map((c) => [c.id, c.name || c.id]));
   const cues = spec.cues || [];
   const motions = spec.motionCues || [];
@@ -460,10 +460,13 @@ export function buildStoryboardPanels(spec: StorySpecV4): AnyRec[] {
       endSec,
       light: shot.light,
       sceneType: shot.sceneType || spec.sceneType || 'ambient',
+      ...(typeof shot.lightingPreset === 'string' && shot.lightingPreset ? { lightingPreset: shot.lightingPreset } : {}),
       vfxTheme: shot.vfxTheme || spec.threlteStage?.vfxTheme || 'ambient',
       ...(shot.description ? { description: shot.description } : {}),
+      ...(shot.visualAction ? { visualAction: shot.visualAction } : {}),
       ...(shot.cameraAngle ? { cameraAngle: shot.cameraAngle } : {}),
       ...(shot.actionBeat ? { actionBeat: shot.actionBeat } : {}),
+      ...(typeof shot.pose === 'string' && shot.pose ? { pose: shot.pose } : {}),
       subtitleText: primaryCue ? (primaryCue.subtitle || primaryCue.text || '') : '',
       speaker: primaryCue ? primaryCue.speaker : null,
       speakerName,
@@ -477,7 +480,7 @@ export {
   type AnimeRenderRunnerResult,
   type StudioAudioMasterDeps,
   resolveContainedAnimeAudioPath,
-  runAnimeV4Workflow,
+  runAnimeStoryWorkflow,
   parseRangeHeader,
   streamMediaFile
 } from './yamanaka_studio_workflow';

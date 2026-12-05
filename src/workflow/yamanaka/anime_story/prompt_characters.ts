@@ -1,22 +1,22 @@
 /**
  * Character extraction, preset classification, and contextual storyboard copy
- * helpers for Yamanaka v4 prompt compilation. Eliminates generic placeholder
+ * helpers for Yamanaka story compilation. Eliminates generic placeholder
  * actor IDs and stock dialogue lines across non-ninja human prompts.
  */
 
 import type {
   AnimeSceneType,
-  CharacterSpecV4,
-  DialogueCueV4,
-  MotionCueV4,
+  StoryCharacterSpec,
+  StoryDialogueCue,
+  StoryMotionCue,
   SpeciesKind,
-  StorySpecV4,
+  AnimeStorySpec,
 } from './story_schema';
 
 export const SPRITE_EXPLICIT_RE = /\b(ninja|shinobi|konoha|naruto|sasuke|kakashi|hokage|kage|jonin|anbu|akatsuki|chunin|genin|sannin|sharingan|kunai|shuriken)\b/i;
-export const HUMAN_CHARACTER_RE = /\b(kakak|adik|beradik|abang|sahabat|keluarga|anak|remaja|pemuda|siblings?|brother|sister|boy|girl|man|woman|hero|heroine|warrior|knight|fighter|samurai|ninja|shinobi|character|characters|protagonist|person|people|friends?|couple|duo|mentor|student|scholar|anime|portrait)\b/i;
+export const HUMAN_CHARACTER_RE = /\b(kakak|adik|beradik|abang|sahabat|keluarga|orang\s+tua|ayah|ibu|mahasiswa|murid|guru|wisudawan|anak|remaja|pemuda|siblings?|brother|sister|boy|girl|man|woman|parent|parents|mother|father|child|children|student|students|teacher|narrator|hero|heroine|warrior|knight|fighter|samurai|ninja|shinobi|character|characters|protagonist|person|people|friends?|couple|duo|mentor|scholar|anime|portrait)\b/i;
 export const CREATURE_CHARACTER_RE = /\b(duck|duckling|fox|cat|wolf|dragon|robot|mascot)\b/i;
-const INDONESIAN_PROMPT_RE = /\b(kakak|adik|beradik|abang|sahabat|keluarga|anak|remaja|pemuda|dan|di|ke|dari|dengan|untuk|pada|jalan|desa|rumah|sekolah|hutan|gunung|senja|pagi|malam)\b/i;
+const INDONESIAN_PROMPT_RE = /\b(kakak|adik|beradik|abang|sahabat|keluarga|orang\s+tua|ayah|ibu|mahasiswa|murid|guru|anak|remaja|pemuda|dan|di|ke|dari|dengan|untuk|pada|jalan|desa|rumah|sekolah|kampus|hutan|gunung|senja|pagi|malam|masjid|adab)\b/i;
 
 function sanitizeQueryText(raw: string): string {
   return raw
@@ -92,8 +92,8 @@ function makeCharacter(
   id: string,
   name: string,
   species: SpeciesKind,
-  opts: Partial<Omit<CharacterSpecV4, 'id' | 'name' | 'species' | 'sourceType'>> = {}
-): CharacterSpecV4 {
+  opts: Partial<Omit<StoryCharacterSpec, 'id' | 'name' | 'species' | 'sourceType'>> = {}
+): StoryCharacterSpec {
   return {
     id,
     name,
@@ -110,7 +110,33 @@ function makeCharacter(
 }
 
 /** Extract prompt-accurate characters with roles, palette hues, scale proportions, and poses. */
-export function extractCharacters(prompt: string, sceneType: AnimeSceneType): CharacterSpecV4[] {
+export function extractCharacters(prompt: string, sceneType: AnimeSceneType): StoryCharacterSpec[] {
+  const hasFamilyRole = /\b(orang\s+tua|ayah|ibu|parent|parents|mother|father)\b/i.test(prompt)
+    && /\b(anak|child|children|remaja|pemuda|mahasiswa|student|keluarga|family)\b/i.test(prompt);
+  if (hasFamilyRole) {
+    const isId = INDONESIAN_PROMPT_RE.test(prompt);
+    return [
+      makeCharacter(isId ? 'anak' : 'child', isId ? 'Anak' : 'Child', 'human_apprentice', {
+        role: isId ? 'child' : 'protagonist',
+        pitchShift: 1.04,
+        hairColor: '#1f2937',
+        outfitColor: '#2563eb',
+        accentColor: '#38bdf8',
+        heightScale: 0.92,
+        pose: 'walk',
+      }),
+      makeCharacter(isId ? 'orang_tua' : 'parent', isId ? 'Orang Tua' : 'Parent', 'civilian', {
+        role: 'elder',
+        pitchShift: 0.94,
+        hairColor: '#475569',
+        outfitColor: '#d97706',
+        accentColor: '#fde68a',
+        heightScale: 1.0,
+        pose: 'wave',
+      }),
+    ];
+  }
+
   const vsMatch = prompt.match(/([A-Za-z][A-Za-z0-9' -]{1,28}?)\s+(?:vs\.?|versus|against)\s+([A-Za-z][A-Za-z0-9' -]{1,28}?)(?:\s+(?:in|at|on|under|during|with|for)\b|[.,!?;]|$)/i);
   if (vsMatch) {
     const cleanA = sanitizeQueryText(vsMatch[1]).replace(/^(?:an?|the)\s+/i, '').trim() || 'Lead Fighter';
@@ -193,14 +219,46 @@ export function extractCharacters(prompt: string, sceneType: AnimeSceneType): Ch
     ];
   }
 
+  if (/\b(student|students|mahasiswa|murid)\b/i.test(prompt) && /\b(teacher|guru|sensei|lecturer|dosen|mentor)\b/i.test(prompt)) {
+    const isId = INDONESIAN_PROMPT_RE.test(prompt);
+    return [
+      makeCharacter(isId ? 'mahasiswa' : 'student', isId ? 'Mahasiswa' : 'Student', 'scholar', {
+        role: 'student', pitchShift: 1.02, hairColor: '#1f2937', outfitColor: '#2563eb', accentColor: '#38bdf8', heightScale: 0.96, pose: 'walk',
+      }),
+      makeCharacter(isId ? 'guru' : 'mentor', isId ? 'Guru' : 'Mentor', 'scholar', {
+        role: 'mentor', pitchShift: 0.95, hairColor: '#334155', outfitColor: '#0d9488', accentColor: '#fde68a', heightScale: 1.0, pose: 'stand',
+      }),
+    ];
+  }
+
   return [
-    makeCharacter('protagonist', 'Protagonist', inferSpecies(prompt, sceneType, prompt), {
+    makeCharacter('lead_character', INDONESIAN_PROMPT_RE.test(prompt) ? 'Tokoh Utama' : 'Lead', inferSpecies(prompt, sceneType, prompt), {
       role: 'protagonist', pitchShift: 0.98, hairColor: '#1f2937', outfitColor: '#2563eb', accentColor: '#f59e0b', heightScale: 1.0, pose: 'stand',
     }),
-    makeCharacter('partner', 'Partner', inferSpecies(prompt, sceneType, prompt), {
-      role: 'companion', pitchShift: 1.05, hairColor: '#475569', outfitColor: '#0d9488', accentColor: '#fde68a', heightScale: 0.94, pose: 'stand',
+    makeCharacter('companion', INDONESIAN_PROMPT_RE.test(prompt) ? 'Pendamping' : 'Partner', inferSpecies(prompt, sceneType, prompt), {
+      role: 'companion', pitchShift: 1.05, hairColor: '#475569', outfitColor: '#0d9488', accentColor: '#fde68a', heightScale: 0.94, pose: 'wave',
     }),
   ];
+}
+
+/** Pick per-shot character pose dynamically from each storyboard beat instead of static combat. */
+export function selectShotCharacterPose(
+  shotText: string,
+  sceneType: AnimeSceneType,
+  shotIndex: number
+): string {
+  const text = String(shotText || '').toLowerCase();
+  if (sceneType === 'combat' || sceneType === 'action') {
+    if (/\b(dash|sprint|charge|rush)\b/.test(text)) return 'dash';
+    if (/\b(leap|jump|soar)\b/.test(text)) return 'jump';
+    return shotIndex % 2 === 1 ? 'combat' : 'dash';
+  }
+  if (/\b(berjalan|berdampingan|walking|walk|stride|path|jalan|langkah|menuju)\b/.test(text)) return 'walk';
+  if (/\b(tersenyum|kasih|hormat|smile|warm|greet|wave|caring|hand|tangan)\b/.test(text)) return 'wave';
+  if (/\b(ponsel|phone|membantu|pekerjaan|study|read|montage|montase|laptop|desk|book)\b/.test(text)) return 'work';
+  if (/\b(hening|sedih|kesepian|lonely|sad|silent|title\s*card|closing|fade)\b/.test(text)) return 'idle';
+  const fallbackPoses = ['stand', 'wave', 'walk', 'stand'];
+  return fallbackPoses[shotIndex % fallbackPoses.length];
 }
 
 const CAMERA_ANGLES: readonly string[] = [
@@ -216,7 +274,7 @@ const CAMERA_ANGLES: readonly string[] = [
 export function buildContextualShotMeta(
   shotIndex: number,
   shotName: string,
-  characters: readonly CharacterSpecV4[],
+  characters: readonly StoryCharacterSpec[],
   cleanPrompt: string,
   sceneType: AnimeSceneType
 ): { description: string; cameraAngle: string; actionBeat: string } {
@@ -252,8 +310,8 @@ export function buildContextualShotMeta(
 /** Generate prompt-derived speaker dialogue (never hardcoded filler like "Take a moment before we begin."). */
 export function buildContextualDialogueLine(
   shotIndex: number,
-  actor: CharacterSpecV4,
-  characters: readonly CharacterSpecV4[],
+  actor: StoryCharacterSpec,
+  characters: readonly StoryCharacterSpec[],
   cleanPrompt: string,
   sceneType: AnimeSceneType
 ): string {
@@ -321,14 +379,14 @@ export interface LlmStoryboardBundleInput {
   scenes: readonly LlmStoryboardSceneInput[];
 }
 
-/** Merge LLM-generated storyboard characters, shot descriptions, and dialogue into StorySpecV4. */
+/** Merge LLM-generated storyboard characters, shot descriptions, and dialogue into AnimeStorySpec. */
 export function applyLlmStoryboardToSpec(
-  spec: StorySpecV4,
+  spec: AnimeStorySpec,
   artwork: LlmStoryboardBundleInput,
   explicitTitle?: string
-): StorySpecV4 & { llmArtwork: LlmStoryboardBundleInput } {
+): AnimeStorySpec & { llmArtwork: LlmStoryboardBundleInput } {
   const existingChars = Array.isArray(spec.characters) ? spec.characters : [];
-  const llmChars: CharacterSpecV4[] = Array.isArray(artwork.characters) && artwork.characters.length > 0
+  const llmChars: StoryCharacterSpec[] = Array.isArray(artwork.characters) && artwork.characters.length > 0
     ? artwork.characters.map((ch, idx) => {
         const base = existingChars[idx] || existingChars[0];
         return {
@@ -364,7 +422,7 @@ export function applyLlmStoryboardToSpec(
 
   const existingCues = Array.isArray(spec.cues) ? spec.cues : [];
   const fps = spec.fps > 0 ? spec.fps : 24;
-  const nextCues: DialogueCueV4[] = [];
+  const nextCues: StoryDialogueCue[] = [];
   for (let idx = 0; idx < nextShots.length; idx += 1) {
     const shot = nextShots[idx];
     const sc = scenes[idx];
@@ -401,14 +459,14 @@ export function applyLlmStoryboardToSpec(
     });
   }
 
-  const nextMotionCues: MotionCueV4[] = nextShots.map((shot, idx) => {
+  const nextMotionCues: StoryMotionCue[] = nextShots.map((shot, idx) => {
     const actor = llmChars[idx % Math.max(1, llmChars.length)];
     const startSec = Number((shot.a / fps).toFixed(2));
     const endSec = Number((shot.b / fps).toFixed(2));
     return {
       id: `m${idx + 1}_${actor?.id || 'lead'}`,
       actor: actor?.id || 'lead',
-      motion: String(actor?.pose || 'walk'),
+      motion: String(shot.pose || actor?.pose || 'walk'),
       start: startSec,
       end: endSec,
     };

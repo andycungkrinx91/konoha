@@ -7,7 +7,7 @@ const assert = require('assert');
 const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
-const videoV4 = require(path.join(ROOT, 'dist', 'workflow', 'yamanaka', 'video_v4'));
+const animeStory = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story'));
 
 const DUCKLING_SPEC = {
   title: 'Kawa no Chiisana Ahiru (Little Duckling River Journey)',
@@ -38,12 +38,12 @@ const DUCKLING_SPEC = {
 };
 
 async function main() {
-  console.log('Running test_yamanaka_video_v4.js...');
+  console.log('Running test_yamanaka_anime_story.ts...');
 
   for (const id of ['yamanaka', 'yamanaka:chunin', 'yamanaka:ino', 'yamanaka:inoichi', 'yamanaka:sai', 'yamanaka:inojin']) {
-    assert(videoV4.YAMANAKA_V4_SOULS[id], `missing v4 soul ${id}`);
+    assert(animeStory.YAMANAKA_STORY_SOULS[id], `missing anime story soul ${id}`);
   }
-  assert.strictEqual(videoV4.YAMANAKA_V4_SOULS['yamanaka:ino'].vision_api_allowed, false);
+  assert.strictEqual(animeStory.YAMANAKA_STORY_SOULS['yamanaka:ino'].vision_api_allowed, false);
 
   const validRefs = [
     {
@@ -58,21 +58,21 @@ async function main() {
       suitability: 'Unobstructed female mallard hen swimming',
     },
   ];
-  assert.strictEqual(videoV4.validateChuninReferenceManifest(validRefs, ['mother_duck']).ok, true);
+  assert.strictEqual(animeStory.validateChuninReferenceManifest(validRefs, ['mother_duck']).ok, true);
   assert.strictEqual(
-    videoV4.validateChuninReferenceManifest([{ ...validRefs[0], license: 'CC BY-ND 4.0' }], ['mother_duck']).ok,
+    animeStory.validateChuninReferenceManifest([{ ...validRefs[0], license: 'CC BY-ND 4.0' }], ['mother_duck']).ok,
     false,
   );
 
-  const valid = videoV4.validateStorySpecV4(DUCKLING_SPEC);
-  assert.strictEqual(valid.ok, true, `Expected valid StorySpecV4: ${valid.problems.join('; ')}`);
+  const valid = animeStory.validateAnimeStorySpec(DUCKLING_SPEC);
+  assert.strictEqual(valid.ok, true, `Expected valid AnimeStorySpec: ${valid.problems.join('; ')}`);
   assert.strictEqual(valid.durationSeconds, 24);
   assert.deepStrictEqual(valid.speakers.sort(), ['01_mother_duck', '02_duckling']);
 
   const badSpec = { ...DUCKLING_SPEC, aiImageGeneration: true };
-  assert.strictEqual(videoV4.validateStorySpecV4(badSpec).ok, false);
+  assert.strictEqual(animeStory.validateAnimeStorySpec(badSpec).ok, false);
 
-  const app = videoV4.buildYamanakaVideoV4Graph();
+  const app = animeStory.buildAnimeStoryGraph();
   const clean = await app.invoke(
     { threadId: 'v4_duck_clean', storySpec: DUCKLING_SPEC, references: validRefs, soundLanguage: 'ja', translateTo: 'id' },
     { configurable: { thread_id: 'v4_duck_clean' } },
@@ -144,7 +144,7 @@ async function main() {
       renderMode: 'manual',
     },
   };
-  assert.strictEqual(videoV4.validateStorySpecV4(threlteSpec).ok, true);
+  assert.strictEqual(animeStory.validateAnimeStorySpec(threlteSpec).ok, true);
 
   const sliceOfLifeSpec = {
     title: 'Afternoon Study & Tea Dialogue',
@@ -179,13 +179,13 @@ async function main() {
       renderMode: 'manual',
     },
   };
-  assert.strictEqual(videoV4.validateStorySpecV4(sliceOfLifeSpec).ok, true);
+  assert.strictEqual(animeStory.validateAnimeStorySpec(sliceOfLifeSpec).ok, true);
   assert.strictEqual(
-    videoV4.validateStorySpecV4({ ...threlteSpec, lightingPreset: 'neon-invalid' }).ok,
+    animeStory.validateAnimeStorySpec({ ...threlteSpec, lightingPreset: 'neon-invalid' }).ok,
     false,
   );
   assert.strictEqual(
-    videoV4.validateStorySpecV4({
+    animeStory.validateAnimeStorySpec({
       ...threlteSpec,
       cameraRail: { keyframes: [{ frame: 0, position: [0, 0, 1], target: [0, 0, 0] }] },
     }).ok,
@@ -193,7 +193,7 @@ async function main() {
   );
 
   let qaSawContactFrames = null;
-  const threlteApp = videoV4.buildYamanakaVideoV4Graph({
+  const threlteApp = animeStory.buildAnimeStoryGraph({
     renderVisual: async () => ({
       renderedVideoPath: 'out/episode.mp4',
       computeBackend: 'CUDA',
@@ -212,7 +212,7 @@ async function main() {
   assert.deepStrictEqual(qaSawContactFrames, [0, 144, 288, 432, 575]);
   assert.strictEqual(threlteRun.computeBackend, 'CUDA');
 
-  console.log('test_yamanaka_video_v4.js PASSED');
+  console.log('test_yamanaka_anime_story.ts PASSED');
 }
 
 main().catch((err) => {

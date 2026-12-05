@@ -170,6 +170,7 @@ flowchart LR
 ### Hard 3D Invariants
 - **Runtime discovery**: `model_router.ts` discovers models dynamically (`discoverAll3DModels`, `resolveInherited3DModel`), while `compute_selector.ts` probes CUDA, OPTIX, Metal, DirectX, Vulkan, or OpenCL and falls back to CPU via `blender_worker_gpu_failover.py`.
 - **No blocky rigs**: `style_profile.ts` and `geometry_quality.ts` require `MeshPhysicalMaterial`, micro-chamfer bevels, and curved primitives (`CapsuleGeometry`, `LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `RoundedBoxGeometry`).
+- **Threlte web viewports & previews**: Browser 3D previews and floating-island viewports (`ThreeViewportScene.svelte`, `ThrelteGlbPreviewScene.svelte`, `IslandPlatform.svelte`) render inside Threlte (`@threlte/core`) and load GLB assets via `@threlte/extras` `useGltf()`, replacing raw `GLTFLoader` and imperative Three.js renderers.
 - **Recovery & telemetry**: On startup, `web_server.ts` calls `recoverOrphanedJobs` (`storage_manager.ts`); token usage logs to `llm_requests_3d` (`db_3d_schema.ts`).
 
 ---

@@ -3,13 +3,13 @@
 
 /**
  * Verifies root-cause fixes for "Kakak Beradik" (and general non-ninja human
- * character prompts) in Yamanaka CPU 2D / StorySpecV4:
+ * character prompts) in Yamanaka CPU 2D / AnimeStorySpec:
  * - Prompt routing resolves real human character cues (Kakak & Adik, siblings, boy and girl, warrior)
  *   instead of hardcoded 02_companion / "Take a moment before we begin." / product_shot defaults.
  * - Structural SVG quality guard rejects translucent bounding-box <rect> wrappers and
  *   primitive circle-on-trapezoid schematics, triggering refinement retries with stream: true.
- * - Controller storyboard/anime routes and Adapter-First video_v4 LangGraph merge LLM
- *   storyboard characters, captions, camera angles, action beats, and dialogue into StorySpecV4.
+ * - Controller storyboard/anime routes and Adapter-First anime_story LangGraph merge LLM
+ *   storyboard characters, captions, camera angles, action beats, and dialogue into AnimeStorySpec.
  */
 
 const assert: typeof import('node:assert/strict') = require('node:assert/strict');
@@ -34,17 +34,17 @@ const { closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
 const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
 const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
 const {
-  compilePromptToStorySpecV4,
+  compilePromptToStorySpec,
   resolveEffectivePreset,
   resolveStageKind,
-} = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'prompt_to_spec'));
-const { validateStorySpecV4 } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'story_schema'));
+} = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'prompt_to_spec'));
+const { validateAnimeStorySpec } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'story_schema'));
 const {
   assessSvgArtQuality,
   sanitizeGeneratedSvg,
   synthesize2DScenesWithLlm,
-} = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'llm_2d_art_synthesizer'));
-const { buildYamanakaVideoV4Graph } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'video_v4', 'graph'));
+} = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer'));
+const { buildAnimeStoryGraph } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'graph'));
 const { createYamanakaStudioController } = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'yamanaka_studio_controller'));
 
 function makeCelAnimeSceneSvg(accent: string, poseShift = 0): string {
@@ -134,8 +134,8 @@ async function run(): Promise<void> {
     assert.strictEqual(resolveEffectivePreset('warrior on cliff'), 'character');
     assert.strictEqual(resolveStageKind('Kakak Beradik', 'character'), 'art');
 
-    const kakakSpec = compilePromptToStorySpecV4('Kakak Beradik', { durationSeconds: 8, fps: 24, shotCount: 4 });
-    assert.strictEqual(validateStorySpecV4(kakakSpec).ok, true, 'Kakak Beradik StorySpecV4 must validate cleanly');
+    const kakakSpec = compilePromptToStorySpec('Kakak Beradik', { durationSeconds: 8, fps: 24, shotCount: 4 });
+    assert.strictEqual(validateAnimeStorySpec(kakakSpec).ok, true, 'Kakak Beradik AnimeStorySpec must validate cleanly');
     assert.strictEqual(kakakSpec.stage, 'art');
     assert.strictEqual(kakakSpec.artStyle, 'anime-cel');
     assert.strictEqual(kakakSpec.threlteStage?.artStyle, 'anime-cel');
@@ -153,8 +153,8 @@ async function run(): Promise<void> {
     assert.ok(kakakSpec.cues.every((c: { speakerName?: string }) => c.speakerName === 'Kakak' || c.speakerName === 'Adik'));
 
     for (const humanPrompt of ['two siblings', 'boy and girl', 'warrior']) {
-      const sp = compilePromptToStorySpecV4(humanPrompt, { durationSeconds: 8, fps: 24 });
-      assert.strictEqual(validateStorySpecV4(sp).ok, true);
+      const sp = compilePromptToStorySpec(humanPrompt, { durationSeconds: 8, fps: 24 });
+      assert.strictEqual(validateAnimeStorySpec(sp).ok, true);
       assert.strictEqual(sp.stage, 'art');
       assert.notStrictEqual(sp.characters[0].species, 'shinobi', `${humanPrompt} must not misclassify as shinobi`);
       assert.strictEqual(/02_companion/i.test(JSON.stringify(sp)), false);
@@ -264,8 +264,8 @@ async function run(): Promise<void> {
     assert.strictEqual(JSON.stringify(storyRes.json).includes('Take a moment before we begin.'), false);
     assert.strictEqual(/02_companion/i.test(JSON.stringify(storyRes.json)), false);
 
-    // Video V4 LangGraph adapter supports synthesizeStoryboard hook natively
-    const graphApp = buildYamanakaVideoV4Graph({
+    // Anime Story LangGraph adapter supports synthesizeStoryboard hook natively
+    const graphApp = buildAnimeStoryGraph({
       synthesizeStoryboard: async (_p: string, spec: Record<string, unknown>) => ({
         ...spec,
         title: 'Graph Enriched Kakak Beradik',

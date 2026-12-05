@@ -1,5 +1,5 @@
 /**
- * Declarative StorySpecV4 schema and deterministic validator for Yamanaka v4.
+ * Declarative AnimeStorySpec schema and deterministic validator for Yamanaka.
  * Supports multi-species procedural rigs, biomes, multi-speaker cues, prompt metadata, and backdrop plates.
  */
 
@@ -40,12 +40,12 @@ export type AnimeSceneType =
 export type CameraRailEasing = 'linear' | 'quintic';
 export type ThrelteRenderMode = 'manual' | 'always';
 export type StoryStageKind = 'sprite' | 'art';
-export type AssetQueryKindV4 = 'audio' | 'voice' | 'skybox' | 'backdrop' | 'prop' | 'character';
-export type AudioLanguageV4 = 'ja' | 'en' | 'id';
-export type DubLanguageV4 = 'none' | 'id' | 'en' | 'ja';
-export type AudioEngineV4 = 'edge-tts' | 'piper';
+export type StoryAssetQueryKind = 'audio' | 'voice' | 'skybox' | 'backdrop' | 'prop' | 'character';
+export type StoryAudioLanguage = 'ja' | 'en' | 'id';
+export type StoryDubLanguage = 'none' | 'id' | 'en' | 'ja';
+export type StoryAudioEngine = 'edge-tts' | 'piper';
 
-export interface BackdropPlateSpecV4 {
+export interface StoryBackdropPlateSpec {
   readonly id: string;
   readonly url: string;
   readonly position?: readonly [number, number, number];
@@ -53,9 +53,9 @@ export interface BackdropPlateSpecV4 {
   readonly parallaxFactor?: number;
 }
 
-export interface AssetQuerySpecV4 {
+export interface StoryAssetQuerySpec {
   readonly role: string;
-  readonly kind: AssetQueryKindV4;
+  readonly kind: StoryAssetQueryKind;
   readonly query: string;
   readonly tags?: readonly string[];
 }
@@ -87,7 +87,7 @@ export interface ThrelteStageSpec {
   readonly renderMode?: ThrelteRenderMode;
 }
 
-export interface MotionCueV4 {
+export interface StoryMotionCue {
   readonly id: string;
   readonly actor: string;
   readonly motion: string;
@@ -95,7 +95,7 @@ export interface MotionCueV4 {
   readonly end: number;
 }
 
-export interface CharacterSpecV4 {
+export interface StoryCharacterSpec {
   readonly id: string;
   readonly name: string;
   readonly species: SpeciesKind;
@@ -109,22 +109,27 @@ export interface CharacterSpecV4 {
   readonly pose?: string;
 }
 
-export interface ShotSpecV4 {
+export interface StoryShotSpec {
   readonly id: number;
   readonly name: string;
   readonly a: number;
   readonly b: number;
   readonly light: string;
   readonly sceneType?: AnimeSceneType;
+  readonly lightingPreset?: ThrelteLightingPreset;
   readonly vfxTheme?: VfxThemeKind;
   readonly description?: string;
+  readonly visualAction?: string;
   readonly cameraAngle?: string;
   readonly actionBeat?: string;
+  readonly narration?: string;
+  readonly mood?: string;
+  readonly pose?: string;
   readonly skyboxUrl?: string;
-  readonly backdropPlates?: readonly BackdropPlateSpecV4[];
+  readonly backdropPlates?: readonly StoryBackdropPlateSpec[];
 }
 
-export interface DialogueCueV4 {
+export interface StoryDialogueCue {
   readonly id: string;
   readonly speaker: string;
   readonly speakerName?: string;
@@ -136,7 +141,7 @@ export interface DialogueCueV4 {
   readonly voiceFile?: string;
 }
 
-export interface StorySpecV4 {
+export interface AnimeStorySpec {
   readonly title: string;
   readonly version: '4.0';
   readonly biome: BiomeKind;
@@ -150,23 +155,23 @@ export interface StorySpecV4 {
   readonly height?: number;
   readonly aiImageGeneration: false;
   readonly waterWakePhysics: boolean;
-  readonly characters: readonly CharacterSpecV4[];
-  readonly shots: readonly ShotSpecV4[];
-  readonly cues: readonly DialogueCueV4[];
-  readonly motionCues?: readonly MotionCueV4[];
+  readonly characters: readonly StoryCharacterSpec[];
+  readonly shots: readonly StoryShotSpec[];
+  readonly cues: readonly StoryDialogueCue[];
+  readonly motionCues?: readonly StoryMotionCue[];
   readonly beatFrames?: readonly number[];
   readonly lightingPreset?: ThrelteLightingPreset;
   readonly cameraRail?: CameraRailSpec;
   readonly threlteStage?: ThrelteStageSpec;
   readonly prompt?: string;
   readonly skyboxUrl?: string;
-  readonly backdropPlates?: readonly BackdropPlateSpecV4[];
-  readonly assetQueries?: readonly AssetQuerySpecV4[];
+  readonly backdropPlates?: readonly StoryBackdropPlateSpec[];
+  readonly assetQueries?: readonly StoryAssetQuerySpec[];
   readonly audioMixPath?: string;
-  readonly audioLanguage?: AudioLanguageV4;
-  readonly dubLanguage?: DubLanguageV4;
+  readonly audioLanguage?: StoryAudioLanguage;
+  readonly dubLanguage?: StoryDubLanguage;
   readonly voiceMap?: Readonly<Record<string, string>>;
-  readonly audioEngine?: AudioEngineV4;
+  readonly audioEngine?: StoryAudioEngine;
 }
 
 export interface ThrelteCinemaFields {
@@ -201,9 +206,9 @@ export const SCENE_TYPES: readonly string[] = Object.freeze([
 export const LIGHTING_PRESETS: readonly ThrelteLightingPreset[] = Object.freeze(['studio', 'anime-cel', 'sunset', 'cyberpunk']);
 export const VFX_THEMES: readonly VfxThemeKind[] = Object.freeze(['none', 'ambient', 'dust_motes', 'petals', 'rain', 'embers', 'runic']);
 export const STORY_STAGES: readonly StoryStageKind[] = Object.freeze(['sprite', 'art']);
-export const AUDIO_LANGUAGES: readonly AudioLanguageV4[] = Object.freeze(['ja', 'en', 'id']);
-export const DUB_LANGUAGES: readonly DubLanguageV4[] = Object.freeze(['none', 'id', 'en', 'ja']);
-export const AUDIO_ENGINES: readonly AudioEngineV4[] = Object.freeze(['edge-tts', 'piper']);
+export const AUDIO_LANGUAGES: readonly StoryAudioLanguage[] = Object.freeze(['ja', 'en', 'id']);
+export const DUB_LANGUAGES: readonly StoryDubLanguage[] = Object.freeze(['none', 'id', 'en', 'ja']);
+export const AUDIO_ENGINES: readonly StoryAudioEngine[] = Object.freeze(['edge-tts', 'piper']);
 
 const VALID_LIGHTING_PRESETS = new Set<string>(LIGHTING_PRESETS);
 const VALID_RAIL_EASINGS = new Set<string>(['linear', 'quintic']);
@@ -224,7 +229,7 @@ function isFiniteVec3(v: unknown): v is readonly [number, number, number] {
 }
 
 function validateBackdropPlates(
-  plates: readonly BackdropPlateSpecV4[] | undefined,
+  plates: readonly StoryBackdropPlateSpec[] | undefined,
   scope: string,
   problems: string[],
 ): void {
@@ -313,14 +318,14 @@ export function validateThrelteCinemaFields(
   }
 }
 
-export interface StoryValidationV4 {
+export interface AnimeStoryValidation {
   readonly ok: boolean;
   readonly problems: string[];
   readonly durationSeconds: number;
   readonly speakers: string[];
 }
 
-function validateAudioFields(spec: StorySpecV4, problems: string[]): void {
+function validateAudioFields(spec: AnimeStorySpec, problems: string[]): void {
   if (spec.audioLanguage !== undefined && !VALID_AUDIO_LANGUAGES.has(String(spec.audioLanguage))) {
     problems.push(`Invalid audioLanguage '${String(spec.audioLanguage)}'`);
   }
@@ -342,16 +347,16 @@ function validateAudioFields(spec: StorySpecV4, problems: string[]): void {
   }
 }
 
-export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
+export function validateAnimeStorySpec(spec: AnimeStorySpec): AnimeStoryValidation {
   const problems: string[] = [];
   if (!spec || spec.version !== '4.0') {
-    problems.push('StorySpecV4 requires version "4.0"');
+    problems.push('AnimeStorySpec requires version "4.0"');
   }
   if (spec?.stage !== undefined && !VALID_STAGE_ENGINES.has(String(spec.stage))) {
     problems.push(`Invalid stage '${String(spec.stage)}'`);
   }
   if (spec.aiImageGeneration !== false) {
-    problems.push('StorySpecV4 forbids external AI image generation (aiImageGeneration must be false)');
+    problems.push('AnimeStorySpec forbids external AI image generation (aiImageGeneration must be false)');
   }
   if (!Number.isInteger(spec.fps) || spec.fps <= 0 || !Number.isInteger(spec.totalFrames) || spec.totalFrames <= 0) {
     problems.push('fps and totalFrames must be positive integers');
@@ -367,6 +372,9 @@ export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
     }
     if (shot.vfxTheme !== undefined && !VALID_VFX_THEMES.has(String(shot.vfxTheme))) {
       problems.push(`Invalid shot ${shot.id} vfxTheme '${String(shot.vfxTheme)}'`);
+    }
+    if (shot.lightingPreset !== undefined && !VALID_LIGHTING_PRESETS.has(String(shot.lightingPreset))) {
+      problems.push(`Invalid shot ${shot.id} lightingPreset '${String(shot.lightingPreset)}'`);
     }
     validateBackdropPlates(shot.backdropPlates, `shots[${shot.id}]`, problems);
     cursor = shot.b;

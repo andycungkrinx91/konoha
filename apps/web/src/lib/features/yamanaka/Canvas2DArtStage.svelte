@@ -11,6 +11,7 @@
     renderPromptArtToCanvas,
     type PromptVisualPlan
   } from '#lib/features/studio3d/promptArtRenderer.ts';
+  import { mapLightHintToPresetId } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
   import {
     extractSvgDepthLayers,
     isLowDetailPrimitiveSvg,
@@ -24,6 +25,13 @@
     modelId = 'konoha-2d-studio-v1' as string | null,
     shotIndex = 0,
     shotName = '',
+    sceneType = '',
+    biome = '',
+    lightingPreset = '',
+    cameraAngle = '',
+    actionBeat = '',
+    shotPose = '',
+    shotExpression = '',
     sourceImageUrl = null as string | null,
     sourceImageLabel = '',
     svgMarkup = null as string | null,
@@ -38,6 +46,13 @@
     modelId?: string | null;
     shotIndex?: number;
     shotName?: string;
+    sceneType?: string;
+    biome?: string;
+    lightingPreset?: string;
+    cameraAngle?: string;
+    actionBeat?: string;
+    shotPose?: string;
+    shotExpression?: string;
     sourceImageUrl?: string | null;
     sourceImageLabel?: string;
     svgMarkup?: string | null;
@@ -93,7 +108,7 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const basePlan = analyzePromptVisuals(prompt || 'Studio product composition', presetId);
+    const basePlan = analyzePromptVisuals(prompt || 'Studio product composition', presetId, specCharacters);
     const skipPrimitiveSvg = !sourceImageUrl && isLowDetailPrimitiveSvg(svgMarkup, basePlan.category, svgLayers);
     const svgLayerImages: Partial<Record<ParallaxLayerRole, CanvasImageSource | null>> = {};
     const layerDims: Partial<Record<ParallaxLayerRole, { w: number; h: number }>> = {};
@@ -125,6 +140,13 @@
       modelId,
       shotIndex,
       shotName,
+      sceneType: sceneType || undefined,
+      biome: biome || undefined,
+      lightingPreset: lightingPreset ? mapLightHintToPresetId(lightingPreset) : undefined,
+      cameraAngle: cameraAngle || undefined,
+      actionBeat: actionBeat || undefined,
+      shotPose: shotPose || undefined,
+      shotExpression: shotExpression || undefined,
       timeSec,
       compact: true,
       isUploadedPhoto: Boolean(sourceImageUrl),
@@ -148,6 +170,11 @@
     const _m = modelId;
     const _idx = shotIndex;
     const _sn = shotName;
+    const _st = sceneType;
+    const _bm = biome;
+    const _lp = lightingPreset;
+    const _ca = cameraAngle;
+    const _ab = actionBeat;
     const _url = sourceImageUrl;
     const _svg = svgMarkup;
     const _layers = svgLayers;

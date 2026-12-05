@@ -5,7 +5,7 @@
  *  - Dedicated 2D-only /yamanaka route (Storyboard + 2D Anime tabs, zero 3D generator/setup mixing)
  *  - Dedicated 3D-only /3d/maker & /3d/setup routes with mutual navigation and zero 2D storyboard/anime mixing
  *  - Client CPU / iGPU / Discrete GPU capability classification & graceful fallback logic
- *  - StorySpecV4 storyboard panel derivation & anti-slop UI hygiene (<=700 lines, Svelte 5 runes, zero em dashes)
+ *  - AnimeStorySpec storyboard panel derivation & anti-slop UI hygiene (<=700 lines, Svelte 5 runes, zero em dashes)
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -23,13 +23,21 @@ import {
   AUDIO_LANGUAGE_OPTIONS,
   DUB_LANGUAGE_OPTIONS,
   VOICE_PRESET_OPTIONS,
+  YAMANAKA_MAX_PRESET_DURATION_SECONDS,
+  YAMANAKA_MAX_SHOT_COUNT,
+  YAMANAKA_MAX_SOURCE_IMAGES,
+  YAMANAKA_MAX_SOURCE_IMAGE_BYTES,
+  YAMANAKA_MAX_STUDIO_DURATION_SECONDS,
   YAMANAKA_PRESET_FALLBACKS,
   buildPresetQuickPayload,
   derivePanelsFromSpec,
   normalizeCompiledPanels,
   normalizeSimpleQuality,
+  normalizeSourceImageDataUrl,
   parseAudioSseProgress,
-  resolveAudioPayloadFields
+  resolveAudioPayloadFields,
+  resolveSourceImageMimeType,
+  validateSourceImageFile
 } from '../src/lib/features/yamanaka/yamanakaTypes.ts';
 import {
   CUSTOM_MODEL_SENTINEL,
@@ -37,6 +45,14 @@ import {
   resolveSubmittedModel,
   syncCatalogSelection
 } from '../src/lib/features/studio3d/modelSelectionGuard.ts';
+import {
+  analyzePromptVisuals,
+  resolveShotFraming,
+  shouldUseNinjaSpriteStage
+} from '../src/lib/features/studio3d/promptArtAnalyzer.ts';
+import { resolvePromptAnimeCast } from '../src/lib/features/studio3d/animeCharacterArtRenderer.ts';
+import { buildStandaloneFrameState } from '../src/lib/features/studio3d/animeLayeredMotion.ts';
+import { evaluateEpisodeFrame, normalizeEpisodeSpec } from '../src/lib/features/studio3d/threlteEpisodeDirector.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -86,6 +102,7 @@ const yamanakaFiles = [
   'lib/features/yamanaka/YamanakaPresetDeck.svelte',
   'lib/features/yamanaka/StoryboardGenerator.svelte',
   'lib/features/yamanaka/AnimeGenerator.svelte',
+  'lib/features/yamanaka/SourceImageDropzone.svelte',
   'lib/features/yamanaka/yamanakaClient.ts',
   'lib/features/yamanaka/yamanakaTypes.ts',
   'lib/features/studio3d/Studio3DNav.svelte',
@@ -94,6 +111,7 @@ const yamanakaFiles = [
   'lib/features/studio3d/ThreeViewport.svelte',
   'lib/features/studio3d/SynthesisModal.svelte',
   'lib/features/studio3d/renderCapabilities.ts',
+  'lib/features/studio3d/animeSceneBackdrops.ts',
   'lib/features/studio3d/AnimeCanvasFallbackStage.svelte'
 ];
 
@@ -283,7 +301,7 @@ assert.ok(deckSrc.includes('data-testid="yamanaka-preset-grid"'), 'Preset deck m
 assert.ok(deckSrc.includes('data-testid="yamanaka-scenes-toggle"'), 'Preset deck must expose multi-scene count selector');
 assert.ok(deckSrc.includes('data-testid="yamanaka-quality-toggle"'), 'Preset deck must expose Auto / High Quality toggle');
 assert.ok(deckSrc.includes('data-testid="yamanaka-quick-generate-btn"'), 'Preset deck must expose one-click Generate action');
-assert.equal(deckSrc.includes('StorySpecV4') || deckSrc.includes('target_polycount'), false, 'Preset deck cards must avoid technical jargon');
+assert.equal(deckSrc.includes('AnimeStorySpec') || deckSrc.includes('target_polycount'), false, 'Preset deck cards must avoid technical jargon');
 assert.ok(deckSrc.includes('syncCatalogSelection') && deckSrc.includes('resolveSubmittedModel'), 'YamanakaPresetDeck must filter catalog models and guard submitted model IDs');
 assert.equal(deckSrc.includes('llmScenes[0]?.svg'), false, 'YamanakaPresetDeck must not duplicate scene 0 SVG across missing shots');
 
@@ -386,5 +404,152 @@ assert.ok(audioPlayerSrc.includes('<audio') && audioPlayerSrc.includes('controls
 assert.ok(deckSrc.includes('<YamanakaAudioControls') && deckSrc.includes('<YamanakaAudioStatusPlayer') && deckSrc.includes('parseAudioSseProgress'));
 assert.ok(animeGenSrc.includes('<YamanakaAudioControls') && animeGenSrc.includes('<YamanakaAudioStatusPlayer') && animeGenSrc.includes('parseAudioSseProgress'));
 assert.ok(storyboardSrc.includes('<YamanakaAudioControls'));
+
+// Strict 5 MB source-image upload validation + empty MIME fallback + 40-scene / 90s-180s caps
+assert.equal(YAMANAKA_MAX_SOURCE_IMAGES, 40);
+assert.equal(YAMANAKA_MAX_SOURCE_IMAGE_BYTES, 5 * 1024 * 1024);
+assert.equal(YAMANAKA_MAX_SHOT_COUNT, 40);
+assert.equal(YAMANAKA_MAX_PRESET_DURATION_SECONDS, 90);
+assert.equal(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, 180);
+
+const FOUR_NINE_MB = Math.floor(4.9 * 1024 * 1024);
+const FIVE_MB = 5 * 1024 * 1024;
+assert.deepEqual(validateSourceImageFile({ name: 'product_5mb.png', type: 'image/png', size: FIVE_MB }), { ok: true, mimeType: 'image/png' });
+assert.deepEqual(validateSourceImageFile({ name: 'hero.webp', type: '', size: FOUR_NINE_MB }), { ok: true, mimeType: 'image/webp' });
+assert.deepEqual(validateSourceImageFile({ name: 'shot.JPG', type: 'application/octet-stream', size: FIVE_MB }), { ok: true, mimeType: 'image/jpeg' });
+assert.equal(resolveSourceImageMimeType({ name: 'clip.jpg', type: 'image/jpg' }), 'image/jpeg');
+assert.equal(
+  normalizeSourceImageDataUrl('data:application/octet-stream;base64,UklGRg==', 'image/webp'),
+  'data:image/webp;base64,UklGRg=='
+);
+assert.equal(validateSourceImageFile({ name: 'anim.gif', type: 'image/gif', size: 2048 }).ok, false);
+assert.equal(validateSourceImageFile({ name: 'empty.png', type: 'image/png', size: 0 }).ok, false);
+const overFiveCheck = validateSourceImageFile({ name: 'huge.webp', type: 'image/webp', size: FIVE_MB + 1 });
+assert.equal(overFiveCheck.ok, false);
+assert.match(overFiveCheck.error, /5 MB per-image limit/);
+
+const fortyShotPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[4], 'Long sequence', 'auto', 'cpu', { shotCount: 40 });
+assert.equal(fortyShotPayload.shotCount, 40);
+assert.equal(fortyShotPayload.durationSeconds, 80);
+
+const fakeFortyImages = Array.from({ length: 40 }, (_, i) => ({
+  id: `img_${i}.png`,
+  filename: `img_${i}.png`,
+  label: `Image ${i}`,
+  format: 'png' as const,
+  size_bytes: FIVE_MB,
+  url: `/api/v1/yamanaka/source-images/img_${i}.png`
+}));
+const fortyImagePayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[0], 'Catalog', 'auto', 'cpu', {
+  sourceImages: fakeFortyImages
+});
+assert.equal(fortyImagePayload.shotCount, 40);
+assert.equal(fortyImagePayload.durationSeconds, 80);
+
+const clampedImages = Array.from({ length: 46 }, (_, i) => ({
+  id: `img_${i}.webp`,
+  filename: `img_${i}.webp`,
+  label: `Image ${i}`,
+  format: 'webp' as const,
+  size_bytes: FIVE_MB,
+  url: `/api/v1/yamanaka/source-images/img_${i}.webp`
+}));
+const clampedPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[0], 'Clamped', 'auto', 'cpu', {
+  sourceImages: clampedImages
+});
+assert.equal(clampedPayload.shotCount, 40);
+assert.equal(clampedPayload.durationSeconds, 90);
+
+const dropzoneSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/SourceImageDropzone.svelte'), 'utf8');
+assert.ok(
+  dropzoneSrc.includes('YAMANAKA_MAX_SOURCE_IMAGES') &&
+  dropzoneSrc.includes('YAMANAKA_MAX_SOURCE_IMAGE_BYTES') &&
+  dropzoneSrc.includes('validateSourceImageFile') &&
+  dropzoneSrc.includes('normalizeSourceImageDataUrl') &&
+  dropzoneSrc.includes('max 5 MB per image') &&
+  !dropzoneSrc.includes('10 MB')
+);
+assert.ok(deckSrc.includes('YAMANAKA_MAX_SOURCE_IMAGES') && deckSrc.includes('40'));
+assert.ok(animeGenSrc.includes('YAMANAKA_MAX_SHOT_COUNT') && animeGenSrc.includes('YAMANAKA_MAX_STUDIO_DURATION_SECONDS'));
+assert.ok(storyboardSrc.includes('YAMANAKA_MAX_SHOT_COUNT') && storyboardSrc.includes('YAMANAKA_MAX_STUDIO_DURATION_SECONDS'));
+
+// Non-combat / non-ninja storyboards default to stage: 'art', reject accidental sprite/combat fallback, and preserve per-shot visuals
+assert.equal(
+  shouldUseNinjaSpriteStage('Family dinner at home', 'cinematic', 'sprite', { sceneType: 'family', characters: [{ species: 'civilian' }] }),
+  false,
+  'Non-ninja family storyboards must never fall back to ninja sprite stage even if stage=sprite was requested'
+);
+assert.equal(
+  shouldUseNinjaSpriteStage('Teacher explains math in Konoha classroom', 'character', null, { sceneType: 'educational' }),
+  false,
+  'Educational classroom stories mentioning Konoha must not trigger ninja combat sprites'
+);
+assert.equal(analyzePromptVisuals('Teacher and student in a classroom').category, 'character');
+
+const customCinematicPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[4], 'Family picnic in the sunny park', 'auto', 'cpu');
+assert.equal(customCinematicPayload.sceneType, undefined, 'Custom prompt on cinematic preset must not force sceneType=action');
+
+const eduStorySpec = normalizeEpisodeSpec({
+  title: 'Classroom Science Lesson',
+  prompt: 'Teacher and student explore solar eclipses in a sunny classroom',
+  sceneType: 'educational',
+  stage: 'sprite',
+  biome: 'study_room',
+  fps: 24,
+  totalFrames: 96,
+  characters: [
+    { id: 'teacher', name: 'Ibu Sari', species: 'scholar', role: 'teacher' },
+    { id: 'student', name: 'Budi', species: 'human_apprentice', role: 'student' }
+  ],
+  shots: [
+    { id: 1, name: 'Opening Lesson', a: 0, b: 48, light: 'studio', sceneType: 'educational', cameraAngle: 'wide establishing shot', actionBeat: 'Ibu Sari explains the diagram on the chalkboard' },
+    { id: 2, name: 'Happy Discovery', a: 48, b: 96, light: 'sunset', sceneType: 'slice_of_life', cameraAngle: 'over-the-shoulder reverse shot', actionBeat: 'Budi smiles happily and asks a question' }
+  ]
+});
+assert.equal(eduStorySpec.stage, 'art', 'Educational storyboard with scholar/human characters must override sprite to art');
+
+const eduFrame1 = evaluateEpisodeFrame(eduStorySpec, 12, 96, 24);
+assert.equal(eduFrame1.sceneType, 'educational');
+assert.equal(eduFrame1.lightingPreset, 'studio');
+assert.equal(eduFrame1.cameraAngle, 'wide establishing shot');
+assert.equal(eduFrame1.activeMotion, 'explain');
+
+const eduFrame2 = evaluateEpisodeFrame(eduStorySpec, 60, 96, 24);
+assert.equal(eduFrame2.sceneType, 'slice_of_life');
+assert.equal(eduFrame2.lightingPreset, 'sunset');
+assert.equal(eduFrame2.cameraAngle, 'over-the-shoulder reverse shot');
+assert.ok(eduFrame2.actionBeat?.includes('smiles happily'));
+
+const eduCast1 = resolvePromptAnimeCast(eduStorySpec.prompt || '', eduStorySpec.characters, 0, eduFrame1.activeMotion, eduFrame1.sceneType, {
+  cameraAngle: eduFrame1.cameraAngle,
+  actionBeat: eduFrame1.actionBeat
+});
+assert.equal(eduCast1[0].pose, 'explain');
+assert.equal(eduCast1[1].pose, 'sit');
+assert.equal(eduCast1[0].spikyHair, false);
+assert.equal(eduCast1[0].hasScarf, false);
+
+const eduCast2 = resolvePromptAnimeCast(eduStorySpec.prompt || '', eduStorySpec.characters, 1, eduFrame2.activeMotion, eduFrame2.sceneType, {
+  cameraAngle: eduFrame2.cameraAngle,
+  actionBeat: eduFrame2.actionBeat
+});
+assert.equal(eduCast2[0].expression, 'happy');
+assert.equal(eduCast2[0].xRatio, 0.24, 'Over-the-shoulder angle must re-stage foreground actor framing');
+assert.notEqual(eduCast2[0].pose, 'combat');
+
+const wideFraming = resolveShotFraming(0, 'shot', 'character', 'wide establishing shot');
+const otsFraming = resolveShotFraming(1, 'shot', 'character', 'over-the-shoulder reverse shot');
+assert.ok(otsFraming.zoom > wideFraming.zoom && otsFraming.panX > wideFraming.panX);
+
+const standaloneCalm = buildStandaloneFrameState(analyzePromptVisuals('Quiet family walk at sunset', 'cinematic'), 1.0, 0);
+assert.notEqual(standaloneCalm.sceneType, 'action', 'Non-action prompt on cinematic preset must not default to action');
+
+const rigSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/AnimeCharacterRig.svelte'), 'utf8');
+assert.ok(rigSrc.includes('COMBAT_POSE_KEYS') && rigSrc.includes('sceneType'), 'AnimeCharacterRig must guard against combat poses in non-combat scenes');
+assert.ok(fallbackStageSrc.includes('allowCombat') && fallbackStageSrc.includes('cameraAngle'), 'AnimeCanvasFallbackStage must guard combat sprites and pass per-shot cameraAngle/actionBeat');
+
+const eduPanels = derivePanelsFromSpec(eduStorySpec as Record<string, unknown>);
+assert.equal(eduPanels[0].cameraAngle, 'wide establishing shot');
+assert.equal(eduPanels[1].actionBeat, 'Budi smiles happily and asks a question');
 
 console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, preset-first studio, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');

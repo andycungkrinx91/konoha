@@ -7,7 +7,7 @@
  * computed from the spec, so the same frame number always produces the same bytes.
  */
 
-import type { ArenaCombatSpecV4, ArenaShotV4, BeatAction, FighterSpecV4 } from './schema.js';
+import type { ArenaCombatSpec, ArenaShotSpec, BeatAction, ArenaFighterSpec } from './schema.js';
 import { actionAtTime, hashSeed, makeRandom, shotAtFrame } from './schema.js';
 
 export interface CameraState {
@@ -61,7 +61,7 @@ function escapeXml(text: string): string {
 }
 
 /** Camera placement for a frame: each move drifts continuously, never holding still. */
-export function cameraAt(spec: ArenaCombatSpecV4, frame: number): CameraState {
+export function cameraAt(spec: ArenaCombatSpec, frame: number): CameraState {
   const shot = shotAtFrame(spec, frame);
   const span = Math.max(1, shot.b - shot.a);
   const progress = Math.min(1, Math.max(0, (frame - shot.a) / span));
@@ -114,8 +114,8 @@ function poseFor(action: BeatAction, phase: number, facing: 1 | -1): LimbAngles 
 }
 
 function fighterSvg(
-  spec: ArenaCombatSpecV4,
-  fighter: FighterSpecV4,
+  spec: ArenaCombatSpec,
+  fighter: ArenaFighterSpec,
   frame: number,
   opponentCenterX: number
 ): string {
@@ -229,7 +229,7 @@ function fighterSvg(
   return `<g data-actor="${fighter.id}" data-action="${action}" data-frame-in-shot="${round(localPhase)}">${parts.join('')}</g>`;
 }
 
-function crowdLayer(spec: ArenaCombatSpecV4, light: keyof typeof STAGE_LIGHT): string {
+function crowdLayer(spec: ArenaCombatSpec, light: keyof typeof STAGE_LIGHT): string {
   const random = makeRandom(hashSeed(`${spec.title}:crowd:${spec.layout.crowdSeed}`));
   const palette = STAGE_LIGHT[light];
   const horizon = spec.height * (light === 'shadow' ? 0.46 : 0.4);
@@ -250,7 +250,7 @@ function crowdLayer(spec: ArenaCombatSpecV4, light: keyof typeof STAGE_LIGHT): s
   return `<g data-layer="crowd">${parts.join('')}</g>`;
 }
 
-function arenaLayer(spec: ArenaCombatSpecV4, shot: ArenaShotV4): string {
+function arenaLayer(spec: ArenaCombatSpec, shot: ArenaShotSpec): string {
   const palette = STAGE_LIGHT[shot.light] ?? STAGE_LIGHT.day;
   const groundY = spec.height * GROUND_RATIO;
   const gateHeight = spec.height * 0.34;
@@ -281,7 +281,7 @@ function arenaLayer(spec: ArenaCombatSpecV4, shot: ArenaShotV4): string {
   ].join('');
 }
 
-function effectLayer(spec: ArenaCombatSpecV4, frame: number): string {
+function effectLayer(spec: ArenaCombatSpec, frame: number): string {
   const parts: string[] = [];
   const random = makeRandom(hashSeed(`${spec.title}:dust`));
   for (let mote = 0; mote < 22; mote += 1) {
@@ -309,7 +309,7 @@ function effectLayer(spec: ArenaCombatSpecV4, frame: number): string {
 }
 
 /** One frame as a standalone SVG document. */
-export function renderFrameSvg(spec: ArenaCombatSpecV4, frame: number): string {
+export function renderFrameSvg(spec: ArenaCombatSpec, frame: number): string {
   const shot = shotAtFrame(spec, frame);
   const camera = cameraAt(spec, frame);
   const centerX = spec.width / 2;
@@ -331,7 +331,7 @@ export function renderFrameSvg(spec: ArenaCombatSpecV4, frame: number): string {
 }
 
 /** Frames where a beat changes action, so a reviewer can spot-check every transition. */
-export function beatFrames(spec: ArenaCombatSpecV4): readonly number[] {
+export function beatFrames(spec: ArenaCombatSpec): readonly number[] {
   const frames = new Set<number>();
   for (const beat of spec.beats) {
     frames.add(Math.min(spec.totalFrames - 1, Math.max(0, Math.round(beat.start * spec.fps))));

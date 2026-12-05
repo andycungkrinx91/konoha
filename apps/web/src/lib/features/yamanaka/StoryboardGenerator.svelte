@@ -6,6 +6,8 @@
   import { resolveCharacterDisplayList } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import {
+    YAMANAKA_MAX_SHOT_COUNT,
+    YAMANAKA_MAX_STUDIO_DURATION_SECONDS,
     BIOME_OPTIONS,
     LIGHTING_OPTIONS,
     SAMPLE_STORY_BRIEFS,
@@ -89,9 +91,9 @@
         sceneType,
         lightingPreset,
         vfxTheme,
-        durationSeconds: Number(durationSeconds),
+        durationSeconds: Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, Number(durationSeconds) || 8)),
         fps: Number(fps),
-        shotCount: Number(shotCount),
+        shotCount: Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Number(shotCount) || 4)),
         ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
       });
       compiledSpec = {
@@ -122,7 +124,7 @@
     try {
       await navigator.clipboard.writeText(JSON.stringify(compiledSpec, null, 2));
       copiedJson = true;
-      toast.success('Copied StorySpecV4 JSON to clipboard.');
+      toast.success('Copied AnimeStorySpec JSON to clipboard.');
     } catch (err) {
       toast.error('Could not copy JSON: ' + (err instanceof Error ? err.message : String(err)));
     }
@@ -159,7 +161,7 @@
         Storyboard Brief
       </h3>
       <p class="text-xs leading-relaxed" style="color: var(--am-ink-2);">
-        Compile a deterministic StorySpecV4 sequence with camera pacing, lighting cues, and shot frames. Thumbnails render on pure CPU 2D Canvas so integrated GPUs stay cool.
+        Compile a deterministic AnimeStorySpec sequence with camera pacing, lighting cues, and shot frames. Thumbnails render on pure CPU 2D Canvas so integrated GPUs stay cool.
       </p>
     </div>
 
@@ -260,7 +262,7 @@
             id="sb-duration"
             type="number"
             min="4"
-            max="30"
+            max={YAMANAKA_MAX_STUDIO_DURATION_SECONDS}
             bind:value={durationSeconds}
             class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-mono"
           />
@@ -271,7 +273,7 @@
             id="sb-shots"
             type="number"
             min="2"
-            max="8"
+            max={YAMANAKA_MAX_SHOT_COUNT}
             bind:value={shotCount}
             class="input-theme w-full min-h-[44px] px-3 py-2 text-xs font-mono"
           />
@@ -368,7 +370,7 @@
       <div class="am-well p-8 flex flex-col items-center justify-center gap-3 text-center" role="status">
         <div class="w-8 h-8 border-2 border-t-transparent rounded-full animate-spin" style="border-color: var(--theme-focus); border-top-color: transparent;"></div>
         <p class="text-xs font-semibold" style="color: var(--am-ink-2);">
-          Compiling StorySpecV4 shots, character cues, and camera rails...
+          Compiling AnimeStorySpec shots, character cues, and camera rails...
         </p>
       </div>
     {:else if compiledPanels.length === 0}
@@ -403,6 +405,13 @@
                 presetId={String(compiledSpec?.stylePreset || selectedPreset || '') || null}
                 shotIndex={idx}
                 shotName={panel.name}
+                sceneType={panel.sceneType}
+                biome={panel.biome || String(compiledSpec?.biome || '')}
+                lightingPreset={panel.light}
+                cameraAngle={panel.cameraAngle || ''}
+                actionBeat={panel.actionBeat || panel.caption || ''}
+                shotPose={panel.pose || ''}
+                shotExpression={panel.expression || ''}
                 svgMarkup={panel.svg || matchedScene?.svg || null}
                 svgLayers={panel.layers || matchedScene?.layers || null}
                 specCharacters={compiledSpec?.characters}

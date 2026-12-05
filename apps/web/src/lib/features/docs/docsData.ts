@@ -95,7 +95,7 @@ export const API_ENDPOINTS = [
   { method: 'GET', path: '/api/v1/tools', desc: 'Canonical MCP tool catalog read from the tool router, with deprecated aliases still routed' },
   { method: 'GET', path: '/api/v1/docs/drift', desc: 'Documentation drift report: per-file modification times compared to the release cut' },
   { method: 'GET', path: '/api/v1/yamanaka/capabilities', desc: '2D Yamanaka Studio hardware, compute modes (auto/gpu/igpu/cpu), FFmpeg/Chromium probes, and biome presets' },
-  { method: 'POST', path: '/api/v1/yamanaka/storyboard/generate', desc: 'Compile a prompt into a validated StorySpecV4 storyboard and preview panels (/yamanaka)' },
+  { method: 'POST', path: '/api/v1/yamanaka/storyboard/generate', desc: 'Compile a prompt into a validated AnimeStorySpec storyboard and preview panels (/yamanaka)' },
   { method: 'POST', path: '/api/v1/yamanaka/anime/generate', desc: 'Start an asynchronous Threlte 2D anime MP4 render job (/yamanaka)' },
   { method: 'GET', path: '/api/v1/yamanaka/anime/jobs', desc: 'List active and persisted 2D anime render jobs' },
   { method: 'GET', path: '/api/v1/yamanaka/anime/:jobId/stream', desc: 'Stream live SSE progress events (job_started, render_progress, job_completed, job_failed) for a 2D anime job' },

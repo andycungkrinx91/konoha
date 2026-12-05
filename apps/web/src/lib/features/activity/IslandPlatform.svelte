@@ -1,54 +1,45 @@
-<script module lang="ts">
-  import * as THREE from 'three';
-  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-
-  const SHARED_GLTF_LOADER = new GLTFLoader();
-  const SHARED_ISLAND_CACHE = new Map<string, Promise<THREE.Group>>();
-
-  function loadCachedIslandGlb(url: string): Promise<THREE.Group> {
-    const existing = SHARED_ISLAND_CACHE.get(url);
-    if (existing) return existing;
-    const promise = new Promise<THREE.Group>((resolve, reject) => {
-      SHARED_GLTF_LOADER.load(
-        url,
-        (gltf) => {
-          gltf.scene.traverse((child) => {
-            const mesh = child as THREE.Mesh;
-            if (!mesh.isMesh) return;
-            mesh.castShadow = false;
-            mesh.receiveShadow = false;
-            const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-            const converted = mats.map((m) => {
-              const std = m as THREE.MeshStandardMaterial;
-              if (!std || !('color' in std)) return m;
-              const lambert = new THREE.MeshLambertMaterial({
-                color: std.color.clone(),
-                emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
-                emissiveIntensity: std.emissiveIntensity ?? 1
-              });
-              std.dispose();
-              return lambert;
-            });
-            mesh.material = Array.isArray(mesh.material) ? converted : converted[0];
-          });
-          resolve(gltf.scene);
-        },
-        undefined,
-        (err) => {
-          SHARED_ISLAND_CACHE.delete(url);
-          reject(err);
-        }
-      );
-    });
-    SHARED_ISLAND_CACHE.set(url, promise);
-    return promise;
-  }
-</script>
-
 <script lang="ts">
   import { onDestroy } from 'svelte';
   import { T, useTask } from '@threlte/core';
+  import { useGltf } from '@threlte/extras';
+  import * as THREE from 'three';
   import type { IslandDefinition, IslandId } from './islandLayout.ts';
+
+  const gltfLoader = useGltf();
+
+  function cloneIslandWithLambertMaterials(source: THREE.Group): {
+    root: THREE.Group;
+    ownedMaterials: THREE.Material[];
+  } {
+    const cloned = source.clone(true);
+    const ownedMaterials: THREE.Material[] = [];
+    cloned.traverse((child) => {
+      const mesh = child as THREE.Mesh;
+      if (!mesh.isMesh) return;
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const converted = mats.map((m) => {
+        const std = m as THREE.MeshStandardMaterial;
+        if (!std || !('color' in std)) return m;
+        const lambert = new THREE.MeshLambertMaterial({
+          color: std.color.clone(),
+          emissive: std.emissive ? std.emissive.clone() : new THREE.Color(0x000000),
+          emissiveIntensity: std.emissiveIntensity ?? 1
+        });
+        ownedMaterials.push(lambert);
+        return lambert;
+      });
+      mesh.material = Array.isArray(mesh.material) ? converted : converted[0];
+    });
+    return { root: cloned, ownedMaterials };
+  }
+
+  function disposeOwnedMaterials(materials: THREE.Material[]) {
+    for (const mat of materials) {
+      mat.dispose();
+    }
+  }
 
   let {
     island,
@@ -70,6 +61,7 @@
   let rootGroupRef = $state<THREE.Group | undefined>(undefined);
   let gliderGroupRef = $state<THREE.Group | undefined>(undefined);
   let glbModel = $state<THREE.Group | null>(null);
+  let activeOwnedMaterials: THREE.Material[] = [];
   let elapsed = 0;
 
   const phaseOffset = $derived(
@@ -78,31 +70,25 @@
   const deckRadius = $derived(island.radius);
   const rimOpacity = $derived(selected || hovered || hasWorking ? 0.88 : 0.34);
 
-  const rimGeo = $derived(new THREE.TorusGeometry(deckRadius * 1.01, 0.24, 8, 36));
-  const fallbackGeo = $derived(new THREE.CylinderGeometry(deckRadius, deckRadius * 0.88, 1.8, 18));
-
-  $effect(() => {
-    const g1 = rimGeo;
-    const g2 = fallbackGeo;
-    return () => {
-      g1.dispose();
-      g2.dispose();
-    };
-  });
-
   $effect(() => {
     const url = `/models/konoha_${island.id}.glb`;
     let cancelled = false;
-    loadCachedIslandGlb(url)
-      .then((template) => {
+    gltfLoader
+      .load(url)
+      .then((gltf) => {
         if (cancelled) return;
-        glbModel = template.clone(true);
+        disposeOwnedMaterials(activeOwnedMaterials);
+        const { root, ownedMaterials } = cloneIslandWithLambertMaterials(gltf.scene);
+        activeOwnedMaterials = ownedMaterials;
+        glbModel = root;
       })
       .catch((err) => {
         console.warn(`[IslandPlatform] Failed to load ${url}:`, err);
       });
     return () => {
       cancelled = true;
+      disposeOwnedMaterials(activeOwnedMaterials);
+      activeOwnedMaterials = [];
     };
   });
 
@@ -120,8 +106,9 @@
   });
 
   onDestroy(() => {
-    rimGeo.dispose();
-    fallbackGeo.dispose();
+    disposeOwnedMaterials(activeOwnedMaterials);
+    activeOwnedMaterials = [];
+    glbModel = null;
   });
 </script>
 
@@ -136,15 +123,17 @@
   onpointerleave={() => { hovered = false; }}
 >
   {#if glbModel}
-    <T is={glbModel} />
+    <T is={glbModel} dispose={false} />
   {:else}
-    <T.Mesh geometry={fallbackGeo}>
+    <T.Mesh>
+      <T.CylinderGeometry args={[deckRadius, deckRadius * 0.88, 1.8, 18]} />
       <T.MeshLambertMaterial color="#3b4d3e" flatShading />
     </T.Mesh>
   {/if}
 
   <!-- Subtle glowing district chakra rim ring (illuminates on selection/hover/active work) -->
-  <T.Mesh geometry={rimGeo} position={[0, 0.82, 0]} rotation.x={Math.PI / 2}>
+  <T.Mesh position={[0, 0.82, 0]} rotation.x={Math.PI / 2}>
+    <T.TorusGeometry args={[deckRadius * 1.01, 0.24, 8, 36]} />
     <T.MeshBasicMaterial
       color={selected || hovered ? '#fde68a' : island.accent}
       transparent

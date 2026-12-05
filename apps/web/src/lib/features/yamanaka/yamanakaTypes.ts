@@ -1,5 +1,5 @@
 /**
- * Pure TypeScript types, catalog constants, and StorySpecV4 storyboard panel derivation
+ * Pure TypeScript types, catalog constants, and AnimeStorySpec storyboard panel derivation
  * for Yamanaka Creative Studio (zero Svelte runtime dependencies; directly testable in Node).
  */
 import type {
@@ -106,6 +106,11 @@ export interface StoryboardPanelItem {
   speaker: string;
   cameraHint: string;
   actors: string[];
+  biome?: string;
+  cameraAngle?: string;
+  actionBeat?: string;
+  pose?: string;
+  expression?: string;
   svg?: string;
   layers?: YamanakaSceneLayers;
   stage?: YamanakaStageMode;
@@ -449,11 +454,58 @@ export const SIMPLE_PRESET_COPY: Readonly<Record<YamanakaPresetConfig['id'], Sim
     tag: 'Widescreen Story',
     starterPrompt: 'Warm lantern light reflecting on rain-swept rooftops overlooking a peaceful skyline',
     biome: 'sky_tower',
-    sceneType: 'action',
+    sceneType: 'drama',
     lightingPreset: 'cyberpunk',
     vfxTheme: 'rain'
   }
 };
+
+export const YAMANAKA_MAX_SOURCE_IMAGES = 40;
+export const YAMANAKA_MAX_SOURCE_IMAGE_BYTES = 5 * 1024 * 1024;
+export const YAMANAKA_MAX_SHOT_COUNT = 40;
+export const YAMANAKA_MAX_PRESET_DURATION_SECONDS = 90;
+export const YAMANAKA_MAX_STUDIO_DURATION_SECONDS = 180;
+
+const SOURCE_IMAGE_EXT_MIMES: Record<string, string> = {
+  png: 'image/png',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  webp: 'image/webp'
+};
+
+export function resolveSourceImageMimeType(file: { name?: string; type?: string }): string | null {
+  const rawType = String(file?.type || '').trim().toLowerCase();
+  if (rawType === 'image/jpg') return 'image/jpeg';
+  if (/^image\/(png|jpeg|webp)$/.test(rawType)) return rawType;
+  if (!rawType || rawType === 'application/octet-stream') {
+    const extMatch = String(file?.name || '').trim().toLowerCase().match(/\.([a-z0-9]+)$/);
+    if (extMatch && SOURCE_IMAGE_EXT_MIMES[extMatch[1]]) return SOURCE_IMAGE_EXT_MIMES[extMatch[1]];
+  }
+  return null;
+}
+
+export function validateSourceImageFile(
+  file: { name?: string; type?: string; size: number },
+  maxBytes = YAMANAKA_MAX_SOURCE_IMAGE_BYTES
+): { ok: true; mimeType: string } | { ok: false; error: string } {
+  const label = String(file?.name || 'image').trim() || 'image';
+  const mimeType = resolveSourceImageMimeType(file);
+  if (!mimeType) return { ok: false, error: `Unsupported file "${label}": use PNG, JPEG, or WebP images.` };
+  if (!Number.isFinite(file.size) || file.size <= 0) return { ok: false, error: `File "${label}" is empty.` };
+  if (file.size > maxBytes) {
+    return { ok: false, error: `File "${label}" exceeds the ${Math.round(maxBytes / (1024 * 1024))} MB per-image limit.` };
+  }
+  return { ok: true, mimeType };
+}
+
+export function normalizeSourceImageDataUrl(rawDataUrl: string, fallbackMime: string): string {
+  const trimmed = String(rawDataUrl || '').trim();
+  if (!trimmed) return '';
+  if (/^data:image\/(png|jpeg|webp);base64,/i.test(trimmed)) return trimmed;
+  const idx = trimmed.indexOf(';base64,');
+  const payload = idx >= 0 ? trimmed.slice(idx + ';base64,'.length) : trimmed;
+  return `data:${fallbackMime};base64,${payload}`;
+}
 
 export function resolveSimplePresetMeta(preset: YamanakaPresetConfig): SimplePresetCopy {
   return SIMPLE_PRESET_COPY[preset.id] || SIMPLE_PRESET_COPY.cinematic;
@@ -479,15 +531,17 @@ export function buildPresetQuickPayload(
   const isHigh = quality === 'high';
   const srcImgs = Array.isArray(options.sourceImages) ? options.sourceImages : [];
   const shotCount = srcImgs.length >= 2
-    ? Math.max(2, Math.min(20, srcImgs.length))
-    : Math.max(2, Math.min(8, Math.round(Number(options.shotCount) || 4)));
-  const baseDuration = Math.max(4, Math.min(15, preset.durationSec || 4));
+    ? Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, srcImgs.length))
+    : Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Math.round(Number(options.shotCount) || 4)));
+  const baseDuration = Math.max(4, Math.min(YAMANAKA_MAX_PRESET_DURATION_SECONDS, preset.durationSec || 4));
   const durationSeconds = srcImgs.length >= 2
-    ? Math.max(baseDuration, Math.min(40, srcImgs.length * 2))
-    : Math.max(baseDuration, Math.min(16, shotCount * 2));
+    ? Math.max(baseDuration, Math.min(YAMANAKA_MAX_PRESET_DURATION_SECONDS, srcImgs.length * 2))
+    : Math.max(baseDuration, Math.min(YAMANAKA_MAX_PRESET_DURATION_SECONDS, shotCount * 2));
   const audioFields = resolveAudioPayloadFields(options);
+  const cleanPrompt = prompt.trim();
+  const isStarter = cleanPrompt === copy.starterPrompt;
   return {
-    prompt: prompt.trim(),
+    prompt: cleanPrompt,
     preset: preset.id,
     mode: '2d',
     shotCount,
@@ -499,10 +553,14 @@ export function buildPresetQuickPayload(
       : {}),
     ...audioFields,
     computeMode,
-    biome: copy.biome,
-    sceneType: copy.sceneType,
-    lightingPreset: copy.lightingPreset,
-    vfxTheme: copy.vfxTheme,
+    ...(isStarter || preset.id === 'product_shot' || preset.id === 'room' || preset.id === 'logo_3d'
+      ? {
+          biome: copy.biome,
+          sceneType: copy.sceneType,
+          lightingPreset: copy.lightingPreset,
+          vfxTheme: copy.vfxTheme
+        }
+      : {}),
     fps: isHigh ? Math.max(24, preset.fps || 24) : Math.min(24, preset.fps || 24),
     durationSeconds,
     width: isHigh ? Math.max(1280, preset.width || 1280) : 640,
@@ -575,8 +633,15 @@ export function derivePanelsFromSpec(spec: EpisodeSpec & Record<string, unknown>
       subtitleText,
       speaker,
       caption: typeof rawCaption === 'string' ? rawCaption.trim() : undefined,
-      cameraHint: `Frames ${startFrame}-${endFrame} (${(endSec - startSec).toFixed(1)}s)`,
+      cameraHint: typeof shot.cameraAngle === 'string' && shot.cameraAngle.trim()
+        ? `${shot.cameraAngle.trim()} (${(endSec - startSec).toFixed(1)}s)`
+        : `Frames ${startFrame}-${endFrame} (${(endSec - startSec).toFixed(1)}s)`,
       actors: charInfo.names,
+      ...(typeof (shot.biome || spec.biome) === 'string' ? { biome: String(shot.biome || spec.biome) } : {}),
+      ...(typeof (shot.cameraAngle ?? llmScene?.cameraAngle) === 'string' ? { cameraAngle: String(shot.cameraAngle ?? llmScene?.cameraAngle) } : {}),
+      ...(typeof (shot.actionBeat ?? llmScene?.actionBeat) === 'string' ? { actionBeat: String(shot.actionBeat ?? llmScene?.actionBeat) } : {}),
+      ...(typeof (shot.pose ?? llmScene?.pose) === 'string' ? { pose: String(shot.pose ?? llmScene?.pose) } : {}),
+      ...(typeof (shot.expression ?? llmScene?.expression) === 'string' ? { expression: String(shot.expression ?? llmScene?.expression) } : {}),
       ...(typeof llmScene?.svg === 'string' && llmScene.svg.trim().startsWith('<svg') ? { svg: llmScene.svg.trim() } : {}),
       ...(llmScene?.layers && typeof llmScene.layers === 'object' ? { layers: llmScene.layers as YamanakaSceneLayers } : {})
     };

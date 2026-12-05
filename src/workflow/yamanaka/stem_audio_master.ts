@@ -1,5 +1,5 @@
 /**
- * 4-stem FFmpeg audio mastering adapter for Yamanaka v4 (`sai_audio_master`).
+ * 4-stem FFmpeg audio mastering adapter for Yamanaka (`sai_audio_master`).
  * Applies [bgm][voices] sidechain ducking, 4-input amix, and EBU R128 loudness normalization,
  * falling back to deterministic `arena_combat/audio.ts` stems when external stem WAVs are absent.
  */
@@ -16,7 +16,7 @@ import {
   renderVoicesStem,
   toWav
 } from './arena_combat/audio';
-import type { ArenaCombatSpecV4, ArenaCueV4, FighterSpecV4 } from './arena_combat/schema';
+import type { ArenaCombatSpec, ArenaCueSpec, ArenaFighterSpec } from './arena_combat/schema';
 import { swallow } from '@konoha/kernel';
 
 const DEFAULT_SAMPLE_RATE = 44100;
@@ -154,7 +154,7 @@ export function buildAudioMasterFfmpegArgs(opts: AudioMasterFfmpegOptions): stri
   ];
 }
 
-function toAudioRenderSpec(rawSpec: Record<string, unknown>): ArenaCombatSpecV4 {
+function toAudioRenderSpec(rawSpec: Record<string, unknown>): ArenaCombatSpec {
   const fps = Number(rawSpec.fps) > 0 ? Number(rawSpec.fps) : 24;
   const totalFrames = Number.isInteger(rawSpec.totalFrames) && Number(rawSpec.totalFrames) > 0
     ? Number(rawSpec.totalFrames)
@@ -162,8 +162,8 @@ function toAudioRenderSpec(rawSpec: Record<string, unknown>): ArenaCombatSpecV4 
 
   const rawCharacters = Array.isArray(rawSpec.characters) ? rawSpec.characters : [];
   const rawFighters = Array.isArray(rawSpec.fighters) ? rawSpec.fighters : [];
-  const fighters: FighterSpecV4[] = rawFighters.length > 0
-    ? (rawFighters as FighterSpecV4[])
+  const fighters: ArenaFighterSpec[] = rawFighters.length > 0
+    ? (rawFighters as ArenaFighterSpec[])
     : rawCharacters.map((charItem, index) => {
         const rec = (charItem && typeof charItem === 'object' ? charItem : {}) as Record<string, unknown>;
         return {
@@ -180,7 +180,7 @@ function toAudioRenderSpec(rawSpec: Record<string, unknown>): ArenaCombatSpecV4 
       });
 
   const rawCues = Array.isArray(rawSpec.cues) ? rawSpec.cues : [];
-  const cues: ArenaCueV4[] = rawCues.map((cueItem, index) => {
+  const cues: ArenaCueSpec[] = rawCues.map((cueItem, index) => {
     const rec = (cueItem && typeof cueItem === 'object' ? cueItem : {}) as Record<string, unknown>;
     return {
       id: String(rec.id || `cue_${index}`),
@@ -213,12 +213,12 @@ function toAudioRenderSpec(rawSpec: Record<string, unknown>): ArenaCombatSpecV4 
     },
     fighters,
     shots: [],
-    beats: beats as ArenaCombatSpecV4['beats'],
+    beats: beats as ArenaCombatSpec['beats'],
     cues
   };
 }
 
-function renderAmbientFallbackStem(adaptedSpec: ArenaCombatSpecV4, rawSpec: Record<string, unknown>): Float32Array {
+function renderAmbientFallbackStem(adaptedSpec: ArenaCombatSpec, rawSpec: Record<string, unknown>): Float32Array {
   const energy = renderEnergyStem(adaptedSpec);
   const { frames, sampleRate } = describeAudio(adaptedSpec);
   const motionCues = Array.isArray(rawSpec.motionCues) ? rawSpec.motionCues : [];
@@ -325,7 +325,7 @@ export async function masterAudioStems(
     try {
       if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
     } catch (unlinkErr) {
-      swallow(unlinkErr, 'video_v4_audio_master#cleanupTmpMix');
+      swallow(unlinkErr, 'stem_audio_master#cleanupTmpMix');
     }
     throw err;
   }
@@ -396,7 +396,7 @@ export function createSaiAudioMasterAdapter(options: SaiAudioMasterOptions = {})
     const threadId = typeof state?.threadId === 'string' && state.threadId.trim() ? state.threadId.trim() : 'episode';
     const outDir = options.resolveOutDir
       ? options.resolveOutDir(state)
-      : options.outDir || path.join(options.baseOutDir || path.join(os.tmpdir(), 'konoha-yamanaka-v4'), threadId);
+      : options.outDir || path.join(options.baseOutDir || path.join(os.tmpdir(), 'konoha-yamanaka-anime'), threadId);
     const stemsDir = path.join(outDir, 'audio_stems');
     fs.mkdirSync(stemsDir, { recursive: true });
 

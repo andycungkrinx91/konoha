@@ -20,10 +20,10 @@ const ROOT = path.resolve(__dirname, '..');
 async function run() {
   console.log('Running test_agent_yamanaka_exposure...');
 
-  // Pure TypeScript source & unified dist/src compiled modules for yamanaka/video_v4
+  // Pure TypeScript source & unified dist/src compiled modules for yamanaka/anime_story
   for (const relBase of [
-    path.join('yamanaka', 'video_v4', 'chunin_reference_search'),
-    path.join('yamanaka', 'video_v4', 'prompt_to_spec')
+    path.join('yamanaka', 'anime_story', 'chunin_reference_search'),
+    path.join('yamanaka', 'anime_story', 'prompt_to_spec')
   ]) {
     const tsRel = path.join('src', 'workflow', `${relBase}.ts`);
     const legacyShimRel = path.join('src', 'workflow', `${relBase}.js`);

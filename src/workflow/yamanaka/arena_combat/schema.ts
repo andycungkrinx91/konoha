@@ -1,7 +1,7 @@
 /**
- * Declarative 90-second arena-combat story spec for Yamanaka v4.
+ * Declarative 90-second arena-combat story spec for Yamanaka.
  *
- * The v4 story schema covers river, sky and bridge biomes with duck and apprentice rigs;
+ * The anime story schema covers river, sky and bridge biomes with duck and apprentice rigs;
  * a duel between two fighters needs a different contract, so it lives here rather than
  * stretching that one. Every fighter is drawn from a procedural SVG rig: no canonical
  * Sung Jinwoo or Naruto artwork is editable or licensed for this, so `resolveFighterArt`
@@ -16,7 +16,7 @@ import {
   type ThrelteLightingPreset,
   type ThrelteRenderMode,
   type ThrelteStageSpec
-} from '../video_v4/story_schema.js';
+} from '../anime_story/story_schema.js';
 
 export type ArenaBiome = 'arena_combat';
 export type FighterSpecies = 'shadow_monarch' | 'shinobi' | 'generic';
@@ -44,7 +44,7 @@ export interface FighterPalette {
   readonly skin: string;
 }
 
-export interface FighterSpecV4 {
+export interface ArenaFighterSpec {
   readonly id: string;
   readonly name: string;
   readonly species: FighterSpecies;
@@ -63,7 +63,7 @@ export interface FighterSpecV4 {
   readonly homeX: number;
 }
 
-export interface ArenaShotV4 {
+export interface ArenaShotSpec {
   readonly id: number;
   readonly name: string;
   readonly a: number;
@@ -72,7 +72,7 @@ export interface ArenaShotV4 {
   readonly light: StageLight;
 }
 
-export interface ArenaBeatV4 {
+export interface ArenaBeatSpec {
   readonly id: string;
   readonly actor: string;
   readonly action: BeatAction;
@@ -82,7 +82,7 @@ export interface ArenaBeatV4 {
   readonly sound?: BeatSound;
 }
 
-export interface ArenaCueV4 {
+export interface ArenaCueSpec {
   readonly id: string;
   readonly speaker: string;
   readonly start: number;
@@ -97,7 +97,7 @@ export interface ArenaCueV4 {
 export type BeatSound = 'combat' | 'energy' | 'none';
 
 /** One storyboard panel: a drawn scene beat the shots must cover. */
-export interface StoryboardPanelV4 {
+export interface ArenaStoryboardPanel {
   readonly id: string;
   readonly panel: number;
   readonly scene: string;
@@ -107,7 +107,7 @@ export interface StoryboardPanelV4 {
   readonly ja?: string;
 }
 
-export interface ArenaLayoutV4 {
+export interface ArenaLayoutSpec {
   readonly bannerLeft: string;
   readonly bannerRight: string;
   readonly floorTint: string;
@@ -116,7 +116,7 @@ export interface ArenaLayoutV4 {
   readonly audiencePerRow: number;
 }
 
-export interface ArenaCombatSpecV4 {
+export interface ArenaCombatSpec {
   readonly title: string;
   readonly version: '4.0';
   readonly biome: ArenaBiome;
@@ -125,13 +125,13 @@ export interface ArenaCombatSpecV4 {
   readonly width: number;
   readonly height: number;
   readonly aiImageGeneration: false;
-  readonly layout: ArenaLayoutV4;
-  readonly fighters: readonly FighterSpecV4[];
-  readonly shots: readonly ArenaShotV4[];
-  readonly beats: readonly ArenaBeatV4[];
-  readonly cues: readonly ArenaCueV4[];
+  readonly layout: ArenaLayoutSpec;
+  readonly fighters: readonly ArenaFighterSpec[];
+  readonly shots: readonly ArenaShotSpec[];
+  readonly beats: readonly ArenaBeatSpec[];
+  readonly cues: readonly ArenaCueSpec[];
   /** The storyboard this scene follows; when present it must cover the whole film. */
-  readonly storyboard?: readonly StoryboardPanelV4[];
+  readonly storyboard?: readonly ArenaStoryboardPanel[];
   readonly lightingPreset?: ThrelteLightingPreset;
   readonly cameraRail?: CameraRailSpec;
   readonly threlteStage?: ThrelteStageSpec;
@@ -171,7 +171,7 @@ const HEX_COLOUR = /^#[0-9a-fA-F]{6}$/;
  * the two requested fighters, so the documented outcome is the procedural rig, and the
  * reason is reported rather than swallowed so Inojin's QA can see why.
  */
-export function resolveFighterArt(fighter: FighterSpecV4): FighterArtResolution {
+export function resolveFighterArt(fighter: ArenaFighterSpec): FighterArtResolution {
   if (fighter.artSource === 'procedural_svg') {
     return { fighterId: fighter.id, sourceType: 'procedural_svg', reason: 'declared_procedural_svg' };
   }
@@ -209,7 +209,7 @@ export function makeRandom(seed: number): () => number {
   };
 }
 
-function validateFighters(spec: ArenaCombatSpecV4, problems: string[]): void {
+function validateFighters(spec: ArenaCombatSpec, problems: string[]): void {
   const fighters = spec.fighters || [];
   if (fighters.length < 2) problems.push('arena_combat needs at least two fighters');
   const seen = new Set<string>();
@@ -234,7 +234,7 @@ function validateFighters(spec: ArenaCombatSpecV4, problems: string[]): void {
   }
 }
 
-function validateShots(spec: ArenaCombatSpecV4, problems: string[]): void {
+function validateShots(spec: ArenaCombatSpec, problems: string[]): void {
   let cursor = 0;
   for (const shot of spec.shots || []) {
     if (!Number.isInteger(shot.a) || !Number.isInteger(shot.b) || shot.a >= shot.b) {
@@ -246,7 +246,7 @@ function validateShots(spec: ArenaCombatSpecV4, problems: string[]): void {
   if (cursor !== spec.totalFrames) problems.push(`Shots cover ${cursor} frames instead of ${spec.totalFrames}`);
 }
 
-function validateBeats(spec: ArenaCombatSpecV4, problems: string[], durationSeconds: number): void {
+function validateBeats(spec: ArenaCombatSpec, problems: string[], durationSeconds: number): void {
   const ids = new Set((spec.fighters || []).map((fighter) => fighter.id));
   const lastEnd = new Map<string, number>();
   for (const beat of spec.beats || []) {
@@ -261,7 +261,7 @@ function validateBeats(spec: ArenaCombatSpecV4, problems: string[], durationSeco
   }
 }
 
-function validateCues(spec: ArenaCombatSpecV4, problems: string[], durationSeconds: number): void {
+function validateCues(spec: ArenaCombatSpec, problems: string[], durationSeconds: number): void {
   const ids = new Set((spec.fighters || []).map((fighter) => fighter.id));
   let previousEnd = 0;
   for (const cue of spec.cues || []) {
@@ -282,7 +282,7 @@ function validateCues(spec: ArenaCombatSpecV4, problems: string[], durationSecon
  * order and cover the film end to end, because a panel that no shot covers is a drawn beat
  * the renderer would silently skip.
  */
-function validateStoryboard(spec: ArenaCombatSpecV4, problems: string[], durationSeconds: number): void {
+function validateStoryboard(spec: ArenaCombatSpec, problems: string[], durationSeconds: number): void {
   const panels = spec.storyboard;
   if (!panels) return;
   if (panels.length === 0) problems.push('storyboard is present but empty');
@@ -308,9 +308,9 @@ function validateStoryboard(spec: ArenaCombatSpecV4, problems: string[], duratio
  * problem is reported at once: a renderer that discovers a bad cue at frame 1800 has
  * already burned the run.
  */
-export function validateArenaCombatSpec(spec: ArenaCombatSpecV4): ArenaValidation {
+export function validateArenaCombatSpec(spec: ArenaCombatSpec): ArenaValidation {
   const problems: string[] = [];
-  if (!spec || spec.version !== '4.0') problems.push('ArenaCombatSpecV4 requires version "4.0"');
+  if (!spec || spec.version !== '4.0') problems.push('ArenaCombatSpec requires version "4.0"');
   if (!spec) {
     return { ok: false, problems, durationSeconds: 0, frameCount: 0, art: [] };
   }
@@ -363,16 +363,16 @@ export function beatSoundFor(action: BeatAction): BeatSound {
 }
 
 /** The shot covering a frame. Shots are contiguous, so this never misses. */
-export function shotAtFrame(spec: ArenaCombatSpecV4, frame: number): ArenaShotV4 {
+export function shotAtFrame(spec: ArenaCombatSpec, frame: number): ArenaShotSpec {
   const clamped = Math.min(Math.max(frame, 0), spec.totalFrames - 1);
   for (const shot of spec.shots) {
     if (clamped >= shot.a && clamped < shot.b) return shot;
   }
-  return spec.shots[spec.shots.length - 1] as ArenaShotV4;
+  return spec.shots[spec.shots.length - 1] as ArenaShotSpec;
 }
 
 /** The action a fighter is playing at a time, defaulting to a settled idle. */
-export function actionAtTime(spec: ArenaCombatSpecV4, fighterId: string, seconds: number): BeatAction {
+export function actionAtTime(spec: ArenaCombatSpec, fighterId: string, seconds: number): BeatAction {
   for (const beat of spec.beats) {
     if (beat.actor === fighterId && seconds >= beat.start && seconds < beat.end) return beat.action;
   }

@@ -1,5 +1,5 @@
 /**
- * Chunin internet reference retrieval and discovery module for Yamanaka v4.
+ * Chunin internet reference retrieval and discovery module for Yamanaka anime stories.
  * Discovers open/free audio and visual assets with dynamic free-role queries,
  * zero license gating for audio/voice stems, and strict CC0/CC-BY validation
  * for visual background plates and skybox environments.
@@ -640,7 +640,7 @@ function resolveAdapterIntents(
 }
 
 /**
- * Creates the Chunin search adapter compatible with video_v4 LangGraph chunin_reference_search stage.
+ * Creates the Chunin search adapter compatible with anime_story LangGraph chunin_reference_search stage.
  */
 export function createChuninSearchAdapter(options: ChuninSearchOptions = {}) {
   return async (

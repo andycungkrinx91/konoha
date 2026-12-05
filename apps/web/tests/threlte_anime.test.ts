@@ -2,7 +2,7 @@
 /**
  * Unit & architectural contract tests for Threlte 2D anime kinematics & sprite pipelines:
  *  - Verifies @threlte/core and @threlte/extras are installed and SvelteKit SSR bundles them
- *  - Verifies zero imperative `new THREE.WebGLRenderer` loops remain in apps/web/src/
+ *  - Verifies zero imperative `new THREE.WebGLRenderer` or `new GLTFLoader` instances remain in apps/web/src/
  *  - Verifies all 9 ninjas ship all 10 WebP poses (front, q34, walk, crouch, jump, fall, dash, work, ult, vfx = 90)
  *    plus Kage 3 depth layers (93 total valid WebPs)
  *  - Verifies 60fps evaluateNinjaKinematics across idle, run, jump (crouch->launch->apex->fall->landing),
@@ -87,17 +87,22 @@ assert.deepEqual(Object.keys(pkg.dependencies || {}), [], 'apps/web runtime depe
 const viteCfg = fs.readFileSync(path.join(WEB_ROOT, 'vite.config.ts'), 'utf8');
 assert.ok(viteCfg.includes("'@threlte/core'") && viteCfg.includes("'@threlte/extras'"), 'vite.config.ts must include Threlte in ssr.noExternal');
 
-// Legacy imperative RasenganScene.ts must be gone and zero imperative WebGLRenderer instances may remain
+// Legacy imperative RasenganScene.ts must be gone and zero imperative WebGLRenderer or GLTFLoader instances may remain
 assert.equal(fs.existsSync(path.join(SRC_ROOT, 'lib/RasenganScene.ts')), false, 'Imperative RasenganScene.ts must be replaced by Threlte');
 const srcFiles = walkFiles(SRC_ROOT);
 const imperativeRenderers: string[] = [];
+const imperativeGltfLoaders: string[] = [];
 for (const file of srcFiles) {
   const src = fs.readFileSync(file, 'utf8');
   if (/new\s+THREE\.WebGLRenderer\s*\(/.test(src)) {
     imperativeRenderers.push(path.relative(WEB_ROOT, file));
   }
+  if (/new\s+(?:THREE\.)?GLTFLoader\s*\(/.test(src)) {
+    imperativeGltfLoaders.push(path.relative(WEB_ROOT, file));
+  }
 }
 assert.deepEqual(imperativeRenderers, [], `Found imperative THREE.WebGLRenderer instead of Threlte <Canvas>: ${imperativeRenderers.join(', ')}`);
+assert.deepEqual(imperativeGltfLoaders, [], `Found imperative new GLTFLoader instead of @threlte/extras useGltf(): ${imperativeGltfLoaders.join(', ')}`);
 
 // Verify Threlte declarative scenes exist, import @threlte/core, and stay <= 700 lines
 for (const rel of [
@@ -363,7 +368,7 @@ for (const rel of [
 }
 
 const glbPreviewSceneSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThrelteGlbPreviewScene.svelte'), 'utf8');
-assert.ok(glbPreviewSceneSrc.includes('@threlte/core') && glbPreviewSceneSrc.includes('GLTFLoader') && glbPreviewSceneSrc.includes('RoomEnvironment') && glbPreviewSceneSrc.includes('__READY__') && glbPreviewSceneSrc.includes('__ERROR__'), 'ThrelteGlbPreviewScene must use declarative Threlte + GLTFLoader + RoomEnvironment + __READY__/__ERROR__');
+assert.ok(glbPreviewSceneSrc.includes('@threlte/core') && glbPreviewSceneSrc.includes('@threlte/extras') && glbPreviewSceneSrc.includes('useGltf') && glbPreviewSceneSrc.includes('<T is={activeModel}') && glbPreviewSceneSrc.includes('RoomEnvironment') && glbPreviewSceneSrc.includes('__READY__') && glbPreviewSceneSrc.includes('__ERROR__'), 'ThrelteGlbPreviewScene must use declarative Threlte + @threlte/extras useGltf + <T is={activeModel}> + RoomEnvironment + __READY__/__ERROR__');
 const glbPreviewStageSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/studio3d/ThrelteGlbPreviewStage.svelte'), 'utf8');
 assert.ok(glbPreviewStageSrc.includes('@threlte/core') && glbPreviewStageSrc.includes('renderMode="manual"'), 'ThrelteGlbPreviewStage must mount declarative Threlte <Canvas renderMode="manual">');
 
@@ -458,7 +463,7 @@ assert.ok(
   'AnimePostComposer must take renderStage ownership with autoRender.set(false) and expose renderPostFrame'
 );
 
-// Multi-genre StorySpecV4 + EpisodeSpec normalization, determinism & VFX theme gating
+// Multi-genre AnimeStorySpec + EpisodeSpec normalization, determinism & VFX theme gating
 const fDefault1 = evaluateEpisodeFrame(DEFAULT_EPISODE_SPEC, 48, 144, 24);
 const fDefault2 = evaluateEpisodeFrame(DEFAULT_EPISODE_SPEC, 48, 144, 24);
 assert.deepEqual(fDefault1, fDefault2, 'evaluateEpisodeFrame must be bit-for-bit deterministic for identical inputs');
@@ -479,8 +484,8 @@ for (const actor of fShot2.actors) {
   assert.ok(Number.isFinite(actor.x) && Number.isFinite(actor.y) && Number.isFinite(actor.rotZ));
 }
 
-// StorySpecV4 normalization across slice-of-life, rain drama, and explicit action impact cues
-const storyV4Rain = normalizeEpisodeSpec({
+// AnimeStorySpec normalization across slice-of-life, rain drama, and explicit action impact cues
+const storyDramaSpec = normalizeEpisodeSpec({
   id: 'rainy-drama-ep',
   sceneType: 'drama',
   biome: 'rain_alley',
@@ -489,7 +494,7 @@ const storyV4Rain = normalizeEpisodeSpec({
   beatFrames: [24],
   motionCues: [{ type: 'dialogue_pause', time: 1.0 }]
 });
-const fRain = evaluateEpisodeFrame(storyV4Rain, 24, 96, 24);
+const fRain = evaluateEpisodeFrame(storyDramaSpec, 24, 96, 24);
 assert.equal(fRain.vfxTheme, 'rain');
 assert.equal(fRain.lightingPreset, 'cyberpunk');
 assert.equal(fRain.impactFlash, false, 'Dialogue/drama beats must never flash');
@@ -579,16 +584,7 @@ const promptAnimeSpec = normalizeEpisodeSpec({
   ],
   shots: [
     { id: 'shot-a', startSec: 0, endSec: 3, light: 'sunset' },
-    {
-      id: 'shot-b',
-      startSec: 3,
-      endSec: 6,
-      light: 'night',
-      skyboxUrl: '/assets/sky_night.webp',
-      backdropPlates: [
-        { id: 'night-bridge', url: '/assets/bridge.webp', z: -26, width: 24, height: 12, parallaxFactor: 0.25 }
-      ]
-    }
+    { id: 'shot-b', startSec: 3, endSec: 6, light: 'night', skyboxUrl: '/assets/sky_night.webp', backdropPlates: [{ id: 'night-bridge', url: '/assets/bridge.webp', z: -26, width: 24, height: 12, parallaxFactor: 0.25 }] }
   ]
 });
 const fBeforeSub = evaluateEpisodeFrame(promptAnimeSpec, 0, 144, 24);
@@ -615,8 +611,8 @@ assert.equal(fDefault1.skyboxUrl, undefined);
 assert.equal(fDefault1.backdropPlates, undefined);
 assert.equal(fDefault1.activeSubtitle, null);
 
-// StorySpecV4 frame-indexed multi-shot progression, cameraRail slicing, motionCues & stage override
-const multiShotV4 = normalizeEpisodeSpec({
+// AnimeStorySpec frame-indexed multi-shot progression, cameraRail slicing, motionCues & stage override
+const multiShotSpec = normalizeEpisodeSpec({
   version: '4.0',
   title: '4-Shot Courier Sequence',
   preset: 'cinematic',
@@ -648,14 +644,14 @@ const multiShotV4 = normalizeEpisodeSpec({
     ]
   }
 });
-assert.equal(multiShotV4.durationSec, 4, 'Frame-indexed StorySpecV4 durationSec must equal totalFrames / fps');
-assert.equal(multiShotV4.stage, 'art');
+assert.equal(multiShotSpec.durationSec, 4, 'Frame-indexed AnimeStorySpec durationSec must equal totalFrames / fps');
+assert.equal(multiShotSpec.stage, 'art');
 assert.deepEqual(
-  [0, 30, 54, 84].map((f) => evaluateEpisodeFrame(multiShotV4, f, 96, 24).shotIndex),
+  [0, 30, 54, 84].map((f) => evaluateEpisodeFrame(multiShotSpec, f, 96, 24).shotIndex),
   [0, 1, 2, 3],
-  'Multi-shot StorySpecV4 must progress across all 4 shots instead of locking on shot 0'
+  'Multi-shot AnimeStorySpec must progress across all 4 shots instead of locking on shot 0'
 );
-const shot3Frame = evaluateEpisodeFrame(multiShotV4, 54, 96, 24);
+const shot3Frame = evaluateEpisodeFrame(multiShotSpec, 54, 96, 24);
 assert.equal(shot3Frame.stage, 'art');
 assert.equal(shot3Frame.activeMotion, 'combat');
 assert.ok(Math.abs(shot3Frame.dutchDeg) > 0.1, 'Sliced cameraRail dutchDeg must drive multi-shot frame tilt');

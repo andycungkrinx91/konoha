@@ -8,13 +8,17 @@
 
   let {
     actors = [] as EvaluatedActorFrame[],
-    timeSec = 0
+    timeSec = 0,
+    sceneType = 'dialogue'
   }: {
     actors?: EvaluatedActorFrame[];
     timeSec?: number;
+    sceneType?: string;
   } = $props();
 
   const CROSSFADE_SEC = 0.2;
+  const COMBAT_SCENE_RE = /\b(combat|action|duel|clash|fight|battle)\b/i;
+  const COMBAT_POSE_KEYS = new Set(['action', 'dash', 'ult']);
 
   interface ActorTextureState {
     poseKey: string;
@@ -52,14 +56,18 @@
   }
 
   export function syncActors(nextActors: EvaluatedActorFrame[], nextTimeSec: number): void {
+    const allowCombatPose = COMBAT_SCENE_RE.test(sceneType);
     for (const actor of nextActors) {
       const profile = getNinjaBySlug(actor.slug);
-      const url = resolveNinjaPoseUrl(profile, actor.poseKey);
+      const safePose = !allowCombatPose && COMBAT_POSE_KEYS.has(actor.poseKey)
+        ? (actor.poseKey === 'action' ? 'walk' : 'front')
+        : actor.poseKey;
+      const url = resolveNinjaPoseUrl(profile, safePose);
       const loaded = loadTextureCached(url);
       let entry = actorBlendMap.get(actor.id);
       if (!entry) {
         entry = {
-          poseKey: actor.poseKey,
+          poseKey: safePose,
           currTex: loaded?.tex || null,
           currAspect: loaded?.aspect || 0.75,
           prevTex: null,
@@ -68,12 +76,12 @@
           blendAlpha: 1
         };
         actorBlendMap.set(actor.id, entry);
-      } else if (entry.poseKey !== actor.poseKey && loaded) {
+      } else if (entry.poseKey !== safePose && loaded) {
         entry.prevTex = entry.currTex;
         entry.prevAspect = entry.currAspect;
         entry.currTex = loaded.tex;
         entry.currAspect = loaded.aspect;
-        entry.poseKey = actor.poseKey;
+        entry.poseKey = safePose;
         entry.blendStartTime = nextTimeSec;
         entry.blendAlpha = 0;
       } else if (loaded) {

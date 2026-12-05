@@ -3,7 +3,7 @@
 
 /**
  * Verifies Client Coding Agent discovery (including agy models CLI slug parsing,
- * caching, and unauthenticated fallback), StorySpecV4 4-shot defaults and stage
+ * caching, and unauthenticated fallback), AnimeStorySpec 4-shot defaults and stage
  * discrimination, non-duplicating 2D LLM artwork validation, and HTTP 404 failover.
  */
 
@@ -26,9 +26,9 @@ const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'p
 const { SqliteDatabase } = require('@konoha/kernel');
 const modelRouter = require(path.join(ROOT, 'dist/src/mcp/three_asset/model_router'));
 const { resolveClientSpawnSpec } = require(path.join(ROOT, 'dist/src/mcp/three_asset/client_agent_targets'));
-const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/llm_2d_art_synthesizer'));
-const { compilePromptToStorySpecV4, resolveStageKind } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/prompt_to_spec'));
-const { validateStorySpecV4 } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/story_schema'));
+const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/anime_story/llm_2d_art_synthesizer'));
+const { compilePromptToStorySpec, resolveStageKind } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/anime_story/prompt_to_spec'));
+const { validateAnimeStorySpec } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/anime_story/story_schema'));
 const { createYamanakaStudioController } = require(path.join(ROOT, 'packages/adapters/dist/http/web/controllers/yamanaka_studio_controller'));
 const modelGuard = require(path.join(ROOT, 'apps/web/src/lib/features/studio3d/modelSelectionGuard.ts'));
 const { writeFakeCli } = require('./helpers/fake_cli.ts');
@@ -333,24 +333,24 @@ async function run(): Promise<void> {
     assert.strictEqual(child.status, 0, `Isolated controller probe failed: ${child.stderr}`);
     console.log('  ✓ /api/v1/bridges/models, /api/v1/yamanaka/models, and /agents optgroup verified');
 
-    // StorySpecV4 4-shot default on 4-6s presets, stage discrimination, and validator rejection
-    const mugSpec4s = compilePromptToStorySpecV4('Minimalist matte ceramic mug', { preset: 'product_shot', durationSeconds: 4, fps: 24 });
+    // AnimeStorySpec 4-shot default on 4-6s presets, stage discrimination, and validator rejection
+    const mugSpec4s = compilePromptToStorySpec('Minimalist matte ceramic mug', { preset: 'product_shot', durationSeconds: 4, fps: 24 });
     assert.strictEqual(mugSpec4s.shots.length, 4, '4s product_shot must default to 4 shots');
     assert.strictEqual(mugSpec4s.stage, 'art');
     assert.strictEqual(mugSpec4s.threlteStage.engine, 'art');
     assert.ok(Array.isArray(mugSpec4s.beatFrames) && mugSpec4s.beatFrames.length >= 4);
-    assert.strictEqual(validateStorySpecV4(mugSpec4s).ok, true);
+    assert.strictEqual(validateAnimeStorySpec(mugSpec4s).ok, true);
 
-    const cineNonNinja = compilePromptToStorySpecV4('Rain-swept neon alley rooftops', { preset: 'cinematic', durationSeconds: 6, fps: 24 });
+    const cineNonNinja = compilePromptToStorySpec('Rain-swept neon alley rooftops', { preset: 'cinematic', durationSeconds: 6, fps: 24 });
     assert.strictEqual(cineNonNinja.shots.length, 4, '6s cinematic must default to 4 shots');
     assert.strictEqual(cineNonNinja.stage, 'art');
     assert.strictEqual(resolveStageKind('Rain-swept neon alley rooftops', 'cinematic', 'sprite'), 'sprite');
-    const cineExplicitSprite = compilePromptToStorySpecV4('Rain-swept neon alley rooftops', { preset: 'cinematic', stage: 'sprite', shotCount: 6, durationSeconds: 12 });
+    const cineExplicitSprite = compilePromptToStorySpec('Rain-swept neon alley rooftops', { preset: 'cinematic', stage: 'sprite', shotCount: 6, durationSeconds: 12 });
     assert.strictEqual(cineExplicitSprite.shots.length, 6);
     assert.strictEqual(cineExplicitSprite.stage, 'sprite');
     assert.strictEqual(cineExplicitSprite.threlteStage.engine, 'sprite');
-    assert.strictEqual(validateStorySpecV4({ ...mugSpec4s, stage: 'bogus' }).ok, false, 'Invalid top-level stage must fail validation');
-    assert.strictEqual(validateStorySpecV4({ ...mugSpec4s, threlteStage: { ...mugSpec4s.threlteStage, engine: 'bogus' } }).ok, false, 'Invalid threlteStage.engine must fail validation');
+    assert.strictEqual(validateAnimeStorySpec({ ...mugSpec4s, stage: 'bogus' }).ok, false, 'Invalid top-level stage must fail validation');
+    assert.strictEqual(validateAnimeStorySpec({ ...mugSpec4s, threlteStage: { ...mugSpec4s.threlteStage, engine: 'bogus' } }).ok, false, 'Invalid threlteStage.engine must fail validation');
     console.log('  ✓ 4-shot quick-generate defaults, stage discrimination, and invalid stage rejection verified');
 
     // Controller rejects fewer scenes without silently duplicating scenes[0] and wires LLM art into anime/generate

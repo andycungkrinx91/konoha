@@ -1,9 +1,8 @@
 <script lang="ts">
   import { onDestroy, untrack } from 'svelte';
   import { T, useTask, useThrelte } from '@threlte/core';
-  import { OrbitControls } from '@threlte/extras';
+  import { OrbitControls, useGltf } from '@threlte/extras';
   import * as THREE from 'three';
-  import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
   import { ensureValidToken } from '#lib/shared/api/index.ts';
   import {
     applyAnimeShadingMode,
@@ -40,6 +39,7 @@
   } = $props();
 
   const { scene, renderer, size } = useThrelte();
+  const gltfLoader = useGltf();
 
   let cameraRef = $state<THREE.PerspectiveCamera | undefined>(undefined);
   let controlsRef = $state<any>(undefined);
@@ -118,60 +118,56 @@
       if (seq !== loadSeq || controller.signal.aborted) return;
       if (fetchController === controller) fetchController = null;
 
-      const loader = new GLTFLoader();
-      loader.parse(
-        buffer,
-        '',
-        (gltf) => {
-          if (seq !== loadSeq) {
-            disposeObjectTree(gltf.scene);
-            return;
-          }
-          const prevModel = untrack(() => currentModel);
-          if (prevModel) disposeObjectTree(prevModel);
-          const model = gltf.scene;
-          const bbox = new THREE.Box3().setFromObject(model);
-          const center = bbox.getCenter(new THREE.Vector3());
-          const dims = bbox.getSize(new THREE.Vector3());
-          const maxDim = Math.max(dims.x, dims.y, dims.z) || 1;
-          const scale = 1.8 / maxDim;
+      const blob = new Blob([buffer], { type: 'model/gltf-binary' });
+      const blobUrl = URL.createObjectURL(blob);
+      let gltf;
+      try {
+        gltf = await gltfLoader.load(blobUrl);
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+      if (seq !== loadSeq) {
+        disposeObjectTree(gltf.scene);
+        return;
+      }
+      const prevModel = untrack(() => currentModel);
+      if (prevModel) disposeObjectTree(prevModel);
+      const model = gltf.scene;
+      const bbox = new THREE.Box3().setFromObject(model);
+      const center = bbox.getCenter(new THREE.Vector3());
+      const dims = bbox.getSize(new THREE.Vector3());
+      const maxDim = Math.max(dims.x, dims.y, dims.z) || 1;
+      const scale = 1.8 / maxDim;
 
-          model.scale.set(scale, scale, scale);
-          model.position.sub(center.multiplyScalar(scale));
-          model.position.y += (dims.y * scale) / 2;
-          let parsedTris = 0;
-          let parsedVerts = 0;
-          model.traverse((child: any) => {
-            if (!child.isMesh) return;
-            child.castShadow = true;
-            child.receiveShadow = true;
-            const geom = child.geometry;
-            const posAttr = geom?.attributes?.position;
-            if (posAttr && Number.isFinite(posAttr.count)) {
-              parsedVerts += posAttr.count;
-              parsedTris += geom.index ? Math.floor(geom.index.count / 3) : Math.floor(posAttr.count / 3);
-            }
-          });
-          if (parsedTris > 0 || parsedVerts > 0) {
-            onStatsChange({ triangleCount: parsedTris, vertexCount: parsedVerts });
-          }
-          applyAnimeShadingMode(model, {
-            celShading,
-            inkOutline,
-            wireframe,
-            gradientMap: toonGradient,
-            outlineMaterial: outlineMat
-          });
-          currentModel = model;
-          if (!preserveCamera) requestSmoothCamera(cameraPreset);
-          onLoadingChange(false);
-        },
-        (err: any) => {
-          if (seq !== loadSeq) return;
-          onLoadingChange(false);
-          onErrorChange(`Failed to load 3D model: ${err?.message || 'Parse error'}`);
+      model.scale.set(scale, scale, scale);
+      model.position.sub(center.multiplyScalar(scale));
+      model.position.y += (dims.y * scale) / 2;
+      let parsedTris = 0;
+      let parsedVerts = 0;
+      model.traverse((child: any) => {
+        if (!child.isMesh) return;
+        child.castShadow = true;
+        child.receiveShadow = true;
+        const geom = child.geometry;
+        const posAttr = geom?.attributes?.position;
+        if (posAttr && Number.isFinite(posAttr.count)) {
+          parsedVerts += posAttr.count;
+          parsedTris += geom.index ? Math.floor(geom.index.count / 3) : Math.floor(posAttr.count / 3);
         }
-      );
+      });
+      if (parsedTris > 0 || parsedVerts > 0) {
+        onStatsChange({ triangleCount: parsedTris, vertexCount: parsedVerts });
+      }
+      applyAnimeShadingMode(model, {
+        celShading,
+        inkOutline,
+        wireframe,
+        gradientMap: toonGradient,
+        outlineMaterial: outlineMat
+      });
+      currentModel = model;
+      if (!preserveCamera) requestSmoothCamera(cameraPreset);
+      onLoadingChange(false);
     } catch (err: any) {
       if (fetchController === controller) fetchController = null;
       if (seq !== loadSeq || controller.signal.aborted || err?.name === 'AbortError') return;

@@ -71,7 +71,7 @@ Yamanaka maintains two separate single-page draw.io sources so 2D anime/motion a
 
 | Draw.io Source | Page | Markdown Owner | Implementation Anchors |
 |---|---|---|---|
-| `yamanaka-2d-workflow.drawio` | `Yamanaka 2D Anime Production Workflow` | `docs/YAMANAKA-2D-WORKFLOW.md` | `src/workflow/yamanaka/video_v4/`, `video_v3/`, `arena_combat/`, `video_v4_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts`, `packages/motion/` |
+| `yamanaka-2d-workflow.drawio` | `Yamanaka 2D Anime Production Workflow` | `docs/YAMANAKA-2D-WORKFLOW.md` | `src/workflow/yamanaka/anime_story/`, `five_role_film/`, `arena_combat/`, `stem_audio_master.ts`, `src/mcp/three_asset/threlte_video_renderer.ts`, `packages/adapters/src/http/web/controllers/yamanaka_studio_controller.ts`, `packages/motion/` |
 | `yamanaka-3d-workflow.drawio` | `Yamanaka 3D Asset & Blender Workflow` | `docs/YAMANAKA-3D-WORKFLOW.md` | `src/workflow/yamanaka/graph.ts`, `src/workflow/yamanaka/*_stage.ts`, `src/mcp/three_asset/*`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `model3d_refine_controller.ts` |
 
 ## Source policy

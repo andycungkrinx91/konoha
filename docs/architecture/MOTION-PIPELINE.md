@@ -1,13 +1,13 @@
 # Motion pipeline — `@konoha/motion`
 
-Status: Phase 0 extraction. The prototype lives outside the repository; only the
-deterministic parts were ported.
+Status: Active runtime primitives integrated into `src/mcp/three_asset/threlte_video_renderer.ts`. Pure deterministic time functions are extracted into the workspace package while browser rendering and FFmpeg execution stay in the adapter/renderer layer.
 
 ## What this is
 
-`packages/motion/` holds the pure time functions from `konoha-anime-film/motion_v2`:
-camera evaluation, cue timing, and keyframe review planning. Written in TypeScript
-with **no dependencies**, it sits in the `primitives` layer (ADR-0001).
+`packages/motion/` holds the deterministic hyperframe timeline primitives extracted from
+Konoha's standalone anime-film hyperframe pipeline: camera evaluation, cue timing, and
+keyframe review planning. Written in TypeScript with **no dependencies**, it sits in the
+`primitives` layer (ADR-0001).
 
 It renders nothing. There is no browser, no ffmpeg, no GSAP, and no clock.
 
@@ -56,9 +56,17 @@ toFfmpegFilter(plan);            // 'fps=1/1.5,scale=480:-1,tile=6x5'
 the end defined. `resolveCue` clamps an out-of-range lead rather than throwing because a model
 slot caller expects a safe clamp. `planContactSheet` throws `RangeError` on zero.
 
+## Integration in `threlte_video_renderer.ts`
+
+`src/mcp/three_asset/threlte_video_renderer.ts` integrates `@konoha/motion` hyperframe primitives into the `sai_visual_render` stage (`renderEpisodeWithThrelte`):
+- `buildEpisodeContactSheetPlan` builds deterministic review contact-sheet sampling plans from episode shots, beats, and cues.
+- `buildEpisodeCameraTrack` compiles `AnimeStorySpec` camera rails and impacts into a validated `@konoha/motion` camera track.
+- `evaluateEpisodeCameraPose` evaluates deterministic camera position, look-at target, FOV, and roll at frame time without wall-clock jitter.
+- `validateEpisodeMotion` verifies camera glide continuity (`MOTION_LIMITS.maxStaticHoldFrames`) and cue-lead bounds (`MOTION_LIMITS.maxCueLeadFrames`) before encoding.
+
 ## What did not come across
 
-| Prototype artefact | Why not |
+| External hyperframe artefact | Why not |
 |---|---|
 | `shinobi_90s/` (7.0 GB of PNG, audio, poses) | assets, not code; they do not belong in the repository |
 | `vendor/three.module.min.js`, `gsap.min.js` | Konoha already depends on `three@0.187.0`; a vendored copy is a second version to keep in sync |

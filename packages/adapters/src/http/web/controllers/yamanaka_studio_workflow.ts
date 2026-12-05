@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * LangGraph v4 audio/render workflow bridge and HTTP byte-range streaming helpers
+ * LangGraph anime audio/render workflow bridge and HTTP byte-range streaming helpers
  * extracted from yamanaka_studio_helpers.ts to keep every adapter module compact.
  */
 
@@ -9,23 +9,26 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { IncomingMessage, ServerResponse } from 'http';
 import { swallow } from '@konoha/kernel';
+import common = require('./common');
 import { requireHostModule } from '../../../host_bridges.js';
 import type {
   AnimeJobRecord,
   AnyRec,
-  StorySpecV4
+  AnimeStorySpec
 } from './yamanaka_studio_helpers';
+
+const { sendJson, sendSafeError } = common;
 
 const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
-const videoV4Graph = requireHostModule<any>('workflow/yamanaka/video_v4/graph');
-const audioMaster = requireHostModule<any>('workflow/yamanaka/video_v4/audio_master');
+const animeStoryGraph = requireHostModule<any>('workflow/yamanaka/anime_story/graph');
+const audioMaster = requireHostModule<any>('workflow/yamanaka/anime_story/audio_master');
 
 const { isFfmpegAvailable } = threlteRenderer;
 const { getOutputRoot } = storageManager;
 
-const VALID_V4_SOUND = new Set(['ja', 'en', 'id']);
-const VALID_V4_SUBTITLE = new Set(['id', 'en', 'ja', 'none']);
+const VALID_SOUND_LANGUAGES = new Set(['ja', 'en', 'id']);
+const VALID_SUBTITLE_LANGUAGES = new Set(['id', 'en', 'ja', 'none']);
 
 export interface AnimeRenderRunnerResult {
   videoPath?: string;
@@ -56,14 +59,14 @@ export function resolveContainedAnimeAudioPath(rawPath: unknown, baseDir?: strin
   return absCandidate;
 }
 
-/** Execute the production Yamanaka v4 LangGraph workflow for HTTP/SSE anime jobs. */
-export async function runAnimeV4Workflow(ctx: {
+/** Execute the production Yamanaka anime story LangGraph workflow for HTTP/SSE anime jobs. */
+export async function runAnimeStoryWorkflow(ctx: {
   job: AnimeJobRecord;
   jobDir: string;
-  spec: StorySpecV4;
+  spec: AnimeStorySpec;
   audioDeps?: StudioAudioMasterDeps;
   renderRunner: (
-    spec: StorySpecV4,
+    spec: AnimeStorySpec,
     outDir: string,
     opts: {
       computeMode: string;
@@ -78,11 +81,11 @@ export async function runAnimeV4Workflow(ctx: {
   const captured: { renderResult: AnimeRenderRunnerResult | null } = { renderResult: null };
   const stages: string[] = [];
 
-  const app = videoV4Graph.buildYamanakaVideoV4Graph({
+  const app = animeStoryGraph.buildAnimeStoryGraph({
     checkpointDir: path.join(ctx.jobDir, 'graph_checkpoints'),
     discoverAssets: async () => ({}),
     masterAudio: async (st: AnyRec) => {
-      const activeSpec = (st.storySpec as StorySpecV4) || ctx.spec;
+      const activeSpec = (st.storySpec as AnimeStorySpec) || ctx.spec;
       const providedMix = resolveContainedAnimeAudioPath(activeSpec.audioMixPath, ctx.jobDir);
       if (providedMix && fs.existsSync(providedMix)) {
         const mixUrl = `/api/v1/yamanaka/anime/${ctx.job.job_id}/audio?track=mix`;
@@ -167,7 +170,7 @@ export async function runAnimeV4Workflow(ctx: {
       return { masterAudioPath: audioRes.masterAudioPath };
     },
     renderVisual: async (st: AnyRec) => {
-      const activeSpec = (st.storySpec as StorySpecV4) || ctx.spec;
+      const activeSpec = (st.storySpec as AnimeStorySpec) || ctx.spec;
       const masterAudio = typeof st.masterAudioPath === 'string' && st.masterAudioPath.trim()
         ? st.masterAudioPath
         : undefined;
@@ -233,8 +236,8 @@ export async function runAnimeV4Workflow(ctx: {
       threadId: ctx.job.job_id,
       prompt: ctx.job.prompt,
       storySpec: ctx.spec,
-      soundLanguage: VALID_V4_SOUND.has(rawSound) ? rawSound : 'en',
-      translateTo: VALID_V4_SUBTITLE.has(rawSub) ? rawSub : 'none',
+      soundLanguage: VALID_SOUND_LANGUAGES.has(rawSound) ? rawSound : 'en',
+      translateTo: VALID_SUBTITLE_LANGUAGES.has(rawSub) ? rawSub : 'none',
       skipImagePrep: !hasSourceImages
     },
     { configurable: { thread_id: ctx.job.job_id } }
@@ -315,4 +318,89 @@ export function streamMediaFile(
   stream.on('error', (err) => { swallow(err, `${errorTag}Stream`); if (!res.writableEnded) res.end(); });
   stream.pipe(res);
   return true;
+}
+
+/** Resolve the audio WAV file on disk for the requested Yamanaka track (`mix` or `dub`). */
+export function resolveAudioFileForTrack(jobDir: string, job: AnimeJobRecord, track: string): { path: string; name: string } | null {
+  if (track === 'dub') {
+    const lang = typeof job.dubLanguage === 'string' && /^(?:en|id|ja)$/.test(job.dubLanguage)
+      ? job.dubLanguage
+      : null;
+    if (lang) {
+      return { path: path.resolve(jobDir, `dub_${lang}.wav`), name: `dub_${lang}.wav` };
+    }
+    const found = fs.readdirSync(jobDir).find((f) => /^dub_(?:en|id|ja)\.wav$/.test(f));
+    return found ? { path: path.resolve(jobDir, found), name: found } : null;
+  }
+  return { path: path.resolve(jobDir, 'mix.wav'), name: 'mix.wav' };
+}
+
+/** Validate realpath containment inside `jobDir` and stream a generated audio/video artifact. */
+export function serveValidatedJobMedia(opts: {
+  req: IncomingMessage;
+  res: ServerResponse;
+  jobDir: string;
+  candidatePath: string | null;
+  ready: boolean;
+  contentType: string;
+  dispositionFilename: string;
+  missingError: string;
+  invalidPathError: string;
+  emptyError: string;
+  errorTag: string;
+}): true {
+  const { req, res, jobDir, candidatePath, ready } = opts;
+  if (!ready || !candidatePath || !candidatePath.startsWith(jobDir + path.sep) || !fs.existsSync(candidatePath)) {
+    return sendJson(res, 404, { success: false, error: opts.missingError });
+  }
+  try {
+    const realDir = fs.realpathSync(jobDir);
+    const realFile = fs.realpathSync(candidatePath);
+    if (!realFile.startsWith(realDir + path.sep)) {
+      return sendJson(res, 404, { success: false, error: opts.invalidPathError });
+    }
+    const stat = fs.statSync(realFile);
+    if (!stat.isFile() || stat.size <= 0) {
+      return sendJson(res, 404, { success: false, error: opts.emptyError });
+    }
+    return streamMediaFile(req, res, realFile, stat.size, opts.contentType, opts.dispositionFilename, opts.errorTag);
+  } catch (err) {
+    return sendSafeError(res, err, opts.errorTag, { success: false });
+  }
+}
+
+/** Load Yamanaka preset definitions via the host bridge. */
+export function loadYamanakaPresetsModule(): {
+  listYamanakaPresets: () => unknown[];
+  resolveYamanakaPreset: (presetId: unknown, overrides?: Record<string, unknown>) => Record<string, any>;
+} {
+  return requireHostModule('workflow/yamanaka/presets');
+}
+
+/** Resolve and validate optional `preset`/`mode` overrides onto a studio request body. */
+export function resolvePresetRequestBody(body: AnyRec): {
+  ok: true;
+  presetResolved: Record<string, any> | null;
+  enrichedBody: AnyRec;
+} | {
+  ok: false;
+  error: string;
+} {
+  if (body.preset === undefined && body.mode === undefined) {
+    return { ok: true, presetResolved: null, enrichedBody: body };
+  }
+  try {
+    const presetResolved = loadYamanakaPresetsModule().resolveYamanakaPreset(body.preset, {
+      mode: body.mode,
+      compute: body.computeMode ?? body.compute_mode
+    });
+    const enrichedBody: AnyRec = {
+      ...body,
+      fps: body.fps ?? presetResolved.fps,
+      durationSeconds: body.durationSeconds ?? presetResolved.duration_sec
+    };
+    return { ok: true, presetResolved, enrichedBody };
+  } catch (presetErr) {
+    return { ok: false, error: presetErr instanceof Error ? presetErr.message : String(presetErr) };
+  }
 }
