@@ -1,65 +1,58 @@
-# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.23) (v2.2.23)
+# 🍃 Konoha Change History That Constrains Maintenance (v2.2.17 → v2.2.26)
 
 Read this before "fixing" the install, migrate, or upgrade path. Each row already shipped as a bug once.
 
 | Trap | Do not | Guard |
 |---|---|---|
-| Schema/version conflation | Derive `user_version` from the app version | `src/db_schema.js` is the only writer; `konoha doctor` prints `schema 9, app 2.2.23` |
-| Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate_embed_functions.js` |
+| Schema/version conflation | Derive `user_version` from the app version | `packages/kernel/src/db_schema.ts` is the only writer (`CURRENT_SCHEMA_VERSION = 11`); `konoha doctor` prints `schema 11, app 2.2.26` |
+| Shelling out to migration | `spawnSync(process.execPath, [...migrate.js...])` and trust `status === 0` | in-process `runMigration()`, `tests/test_install_migrate_embed_functions.ts` |
 | Silent budget truncation | Cap the embedding pass below the caller's timeout | `migrate_time_budget_seconds` 900 / `install_build_migrate_timeout_ms` 900000 |
-| `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`src/vector_search.js:515`). Recovery is `konoha migrate` |
+| `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
 | Shorter cyber-pack dir list | Hardcode client skill dirs | deduped union of `DEFAULT_SKILLS_DIRS` + `getGlobalHarnessSkillTargets()` |
-| Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `src/config_access.js` |
-| Transitive `image-size` | Trust the lockfile | `overrides.image-size >= 2.0.3`, `bundleDependencies`, `pnpm pack` (npm `pack` / global install drop bundled deps) |
-| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` + `xlsx-populate` are both in `bundleDependencies`; `tests/test_global_install.js` asserts the patched copy ships and is the one resolved |
-| Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.js` |
-| PATH-blind upgrade report | Compare the package root with itself | `bin/lib/upgrade_verify.js` |
-| Doc-level pins | Let docs drift from code | `PROMPT_CEILING_BYTES` (`src/mcp/memory_subagent_runner.js`), asserted independently by `tests/test_remediation_contract.js` |
-| Over-claiming the token ceiling | Quote 8192 as the harness budget | `token_guard.js` bounds Konoha's internal LangGraph payload only |
-| Cyber-pack residue survives upgrade | Ship an upgrade that leaves legacy rows/on-disk copies and only `doctor --clean-cyber-pack` can remove them | `purgeLegacyResidue` runs from `src/migrate.js`; explicit opt-in is never destroyed; `tests/test_upgrade_cyber_pack_purge.js` |
-| Stdin EOF as the only MCP exit | Rely on `readline` `close` to end a stdio server | `startStdioOrphanGuard` (`ppid === 1` poll) + `mcp_stdio_idle_timeout_ms`; `tests/test_mcp_orphan_guard.js` |
-| "Already started" treated as current | Report success when a UI listener already holds the port | `konoha ui start` exits 1 with `already running`; `tests/test_ui_manual_only.js` |
-| Custom model cache or downloader | Reintroduce a bespoke Konoha model cache directory or downloader | `@huggingface/transformers` owns model loading and native `FileCache` (`HF_HOME`); `tests/test_bundled_models.test.js` |
-| Full `setupSchema` in hot paths | Call `db.setupSchema(conn)` inside repeated API handlers/loops | Use `db.ensureSchema(conn)` for runtime fast-path; keep `db.setupSchema(conn)` for full migration/cleanup tests |
-| `new Function` in an emitted payload | Compile a guardrail checker with `new Function(source)()` | embed it verbatim as a function expression; `tests/test_no_dynamic_execution.js` |
-| Caret on a patched or bundled dep | Let `^1.21.0` resolve to bytes the lockfile never saw | exact pins + `--frozen-lockfile` in `publish.yml`; `tests/test_dependency_posture.js` |
-| Regenerating the `xlsx-populate` patch from stock | Recreate it without `lib/lodash-lite.js` and the `browser/` deletion | `lodash` returns and the eval sink ships again; `tests/test_xlsx_populate_lodash_lite.js` |
-| Shipping a browser build | Let `jszip/dist/` or a `pptxgen.bundle.js` ride along in the tarball | they polyfill `setImmediate` with `new Function`; patch them out and assert the packed tree, `tests/test_dependency_posture.js` |
-| Editing a patch without reinstalling | Leave a stale `node_modules` that still holds the deleted bundle | `pnpm install` after every patch edit; `tests/test_dependency_posture.js` asserts the installed trees, not just the patch files |
-| `addImage({ path })` | Pass a filesystem path or URL into pptxgenjs | `addInlineImage(slide, buffer)` (PNG magic-byte checked) is the only call site |
-| Suppressing a Socket alert as a "fix" | Add `usesEval: false` or ignore `pnpm-lock.yaml` / `patches/**` | remove the sink instead; suppressions describe intent, `tests/test_dependency_audit.js` |
-| Splicing only the first contract block | Replace the first `KONOHA-CONTRACT-START`…`END` pair and assume the file is clean | `buildManagedContract` strips **every** span first; a second block made redeploy a no-op and shipped 2.2.23 beside 2.2.12, `tests/test_omp_manager.js` |
-| Procedure in the per-turn addendum | Put framework scaffolding commands or scan procedure in `buildOmpWorkflowAddendum` | those load on demand from `jonin-skill` / `konoha` references; the addendum is paid every request, `tests/test_lightweight_contracts.js` (≤ 4200 B) |
-| Writing to `~/.omp/AGENTS.md` | Treat it as OMP's user context file | the native user path is `~/.omp/agent/AGENTS.md`; the dot-directory copy is never injected, so a contract deployed there is invisible |
-| Quoting a cache-hit rate from `tool_calls` | Read `cached_tokens` / `input_tokens` / `output_tokens` as if they were recorded | the columns exist but no MCP path writes them; measure payload bytes instead, `src/tools_savings_logger.js` |
-| Stripping the legacy roster block for "savings" | Delete `<!-- KONOHA-START -->` from `~/.omp/agent/AGENTS.md` | it is the **only** roster in that file (`buildMainAgentContract('omp')` carries none); deleting it is a behavior regression, not a saving |
-| Narrowing agent-file ownership to the frontmatter marker | Detect Konoha-owned agent files by `generated_by: konoha` alone | pre-marker releases identify themselves by the contract block; without it every deploy parks its own output as `.konoha-proposed` and `@genin` keeps `Write`/`Edit`/`Bash` forever (`src/agent_file_safety.js`, `tests/test_deploy_safety.js`) |
-| Auto-detecting a project from `cwd` under a temp `HOME` | Let `ensureOmpSetup` write `cwd/.omp/mcp.json` for any caller | a sandboxed run then points the checkout at a launcher that dies with it, and every delegated agent starts without `konoha.*`; compare against `os.userInfo().homedir`, never `process.env.HOME` (`src/omp_manager.js`, `tests/test_omp_manager.js`) |
-| Prompting from inside a hook | Make `PreToolUse` wait for a human answer | a hook gets one JSON reply and no controlling terminal; the interactive path is `--hitl` in `scripts/konoha_project_mcp_guard.js`, and it prompts on `/dev/tty` (the payload owns stdin) or exits `2`; `tests/test_project_konoha_mcp_guardrail.js` (tests 12, 14) |
-| A denial with no alternative | Return "blocked" without naming the Konoha route | `describeGuardrailRemediation(code)` covers all eleven codes; an unnamed denial just teaches the agent to retry; test 9 |
-| Matching a risk acceptance by target path | Scope `_exceptionCovers` on the extracted path | `_extractTargetPath` returns grep's `pattern` first, so path equality rejects the call the human approved; match code + tool only |
-| A risk acceptance that never expires | Persist an exception with no TTL | 30-minute default, pruned on read; `tests/test_project_konoha_mcp_guardrail.js` (test 11) |
-| Committing the exception store | Let `.konoha/guardrail-*.json*` reach a tag | an acceptance is machine-local; both paths are gitignored |
-| Auto-accepting on the menu default | Treat an empty answer or EOF as accept | `askHitlDecision` maps `''` and EOF to block; accepting needs a justification of 8+ characters |
-| A relative `require` in the shipped plugin copy | Resolve `src/guardrail_hitl` with `require('../src/guardrail_hitl')` from `.agents/plugins/konoha-mcp-guard/scripts/` | that directory has no `src/` sibling, and because `_runHitl` is `async` the throw becomes a rejected promise: exit `2` — the code a real block returns — with only `Cannot find module` on stderr, so no briefing and no menu. Resolve every `src/` module through `_resolveSrcModule`; `tests/test_project_konoha_mcp_guardrail.js` (test 6) |
-| A guardrail that can be talked out of a rule | Let any write tool or `rtk` shell command reach `.konoha/guardrail-exceptions.json` | the store *is* the bypass, so the gated agent writes its own permission and passes the call it was just denied. Both branches deny `GUARDRAIL_STATE_WRITE_DENIED` for the two store files, `NON_ACCEPTABLE_CODES` (secrets, shell violations, the store itself, retired IPC) refuses to be recorded or honoured, and a stored TTL is clamped to `MAX_EXCEPTION_TTL_MS` on write and on read; `tests/test_project_konoha_mcp_guardrail.js` (test 15) |
-| Measuring `get_skill` without checking the mirror it read | Quote a token figure for a skill some client mirror never refreshed | twelve mirrors serve twelve clients; `getSkillsScanDirs()` is the list and `tests/test_skill_tree_parity.js` now compares every one against `src/templates/skills` |
-| Non-redistributed copyleft notes in `NOTICE` | List `LGPL-3.0-or-later` or `MPL-2.0` for unbundled install-graph packages inside root `NOTICE` | `NOTICE` ships in the npm tarball and Socket/SPDX scanners stamp those licenses onto `konoha-mcp` itself (dropped v2.2.24 License score `90 → 70`); document unbundled install-graph copyleft in `docs/SECURITY.md` §12.6 only; guards: `tests/test_dependency_posture.js`, `tests/test_package_tarball_files.js` |
-| Unmirrored Socket/stream overrides or stale bundled manifests | Rely on `pnpm-workspace.yaml#overrides` alone while `package.json#overrides` and bundled `jszip`/`string_decoder` manifests still reference `readable-stream@~2.3.6`, `setimmediate@^1.0.5`, or `safe-buffer@~5.2.0` | npm and Socket.dev never see `pnpm-workspace.yaml` and walk bundled `node_modules/*/package.json`, firing HIGH `socketUpgradeAvailable` on `isarray@1.0.0`, `safe-buffer@5.1.2`, `safe-buffer@5.2.1` plus `usesEval` on `setimmediate@1.0.5`; mirror pins in `package.json#overrides` and patch `jszip@3.10.2` + `string_decoder@1.3.0`; guards: `tests/test_dependency_audit.js`, `tests/test_dependency_posture.js`, `tests/test_pnpm_config_migration.js` |
+| Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `packages/kernel/src/config_access.ts` |
+| Transitive `image-size` | Trust the lockfile | `pnpm-workspace.yaml#overrides.image-size >= 2.0.4` (`package.json#overrides >= 2.0.3`), `bundleDependencies`, `pnpm pack` |
+| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` + `xlsx-populate` are both in `bundleDependencies`; `tests/test_global_install.ts` asserts the patched copy ships |
+| Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.ts` |
+| PATH-blind upgrade report | Compare the package root with itself | `bin/lib/upgrade_verify.ts` |
+| Doc-level pins | Let docs drift from code | `PROMPT_CEILING_BYTES` (`src/mcp/memory_subagent_runner.ts`), `tests/test_remediation_contract.ts` |
+| Over-claiming the token ceiling | Quote 8192 as the harness budget | `token_guard.ts` bounds Konoha's internal LangGraph payload only |
+| Cyber-pack residue survives upgrade | Leave legacy rows/copies behind | `purgeLegacyResidue` runs from `src/migrate.ts`; `tests/test_upgrade_cyber_pack_purge.ts` |
+| Stdin EOF as the only MCP exit | Rely on `readline` `close` to end a stdio server | `startStdioOrphanGuard` (`ppid === 1` poll) + `mcp_stdio_idle_timeout_ms`; `tests/test_mcp_orphan_guard.ts` |
+| "Already started" treated as current | Report success when a UI listener already holds the port | `konoha ui start` exits 1 with `already running`; `tests/test_ui_manual_only.ts` |
+| Custom model cache or downloader | Reintroduce a bespoke Konoha model cache directory | `@huggingface/transformers` owns model loading and native `FileCache` (`HF_HOME`); `tests/test_bundled_models.test.ts` |
+| Full `setupSchema` in hot paths | Call `db.setupSchema(conn)` inside repeated API handlers/loops | Use `db.ensureSchema(conn)` for runtime fast-path |
+| `new Function` in an emitted payload | Compile a guardrail checker with `new Function(source)()` | embed it verbatim as a function expression; `tests/test_no_dynamic_execution.ts` |
+| Caret on a patched or bundled dep | Let `^1.21.0` resolve to unpatched bytes | exact pins + `--frozen-lockfile` in `publish.yml`; `tests/test_dependency_posture.ts` |
+| Regenerating `xlsx-populate` patch from stock | Recreate it without `lib/lodash-lite.js` and `browser/` deletion | `tests/test_xlsx_populate_lodash_lite.ts` |
+| Shipping a browser build | Let `jszip/dist/` or `pptxgen.bundle.js` ship in tarball | patched out and checked on packed tree; `tests/test_dependency_posture.ts` |
+| `addImage({ path })` | Pass a filesystem path or URL into pptxgenjs | `addInlineImage(slide, buffer)` (`doc_engine_presentation.ts`) is the only call site |
+| Suppressing a Socket alert as a "fix" | Add `usesEval: false` or ignore `pnpm-lock.yaml` / `patches/**` | remove the sink instead; `tests/test_dependency_audit.ts` |
+| Splicing only the first contract block | Replace only the first `KONOHA-CONTRACT-START`…`END` span | `buildManagedContract` strips **every** span first; `tests/test_omp_manager.ts` |
+| Procedure in per-turn addendum | Put scaffolding commands in `buildOmpWorkflowAddendum` | `tests/test_lightweight_contracts.ts` (`≤ 4200 B`) |
+| Writing to `~/.omp/AGENTS.md` | Treat it as OMP's user context file | native path is `~/.omp/agent/AGENTS.md` |
+| Quoting cache-hit rate from `tool_calls` | Read NULL token columns as recorded cache hits | measure payload bytes via `src/tools_savings_logger.ts` |
+| Narrowing agent-file ownership to frontmatter | Detect Konoha-owned agents by `generated_by: konoha` alone | `packages/domain/src/agent_file_safety.ts`, `tests/test_deploy_safety.ts` |
+| Auto-detecting project from `cwd` under temp `HOME` | Let `ensureOmpSetup` write `cwd/.omp/mcp.json` | compare against `os.userInfo().homedir`, never `process.env.HOME` (`src/omp_manager.ts`) |
+| Prompting from inside a hook | Make `PreToolUse` wait for `/dev/tty` | hooks stay fail-closed; interactive `--hitl` runs in `scripts/konoha_project_mcp_guard.ts` |
+| Unmirrored Socket overrides | Rely on `pnpm-workspace.yaml#overrides` alone | mirror pins in `package.json#overrides` and patch `jszip`/`string_decoder` |
 
-Only `skill`-type rows are exempt from the embedding time budget (`src/vector_search.js:533`). Reference documents can therefore remain unembedded after a "successful" migrate, and `runMigration` reports them via `deferredSkills`.
+---
 
-## v2.2.25 — installer mirror, supply chain, release bump
+## v2.2.25 — Installer Mirror, Supply Chain & Release Bump
+
+- `src/deploy_installer.ts` walks `src/` with a denylist instead of a 7-entry allowlist (`tests/test_runtime_mirror_requires.ts`) and probes symlink support before swapping (`tests/test_mirror_link_failure_safety.ts`).
+- `scripts/bump_version.ts --check` requires `docs/MANUAL.md` table rows (`tests/test_manual_book.ts`).
+- `@napi-rs/canvas` and `gifenc` belong in root `dependencies` (`tests/test_manifest_invariants.ts`).
+
+---
+
+## v2.2.26 — TypeScript Layers, Tarball CLI, GPU Telemetry, HITL `plan.md` & Service Repair
 
 | Trap | Cause | Guard |
 |---|---|---|
-| `konoha.sannin` died with `MODULE_NOT_FOUND` on every install | the installer mirrored a 7-entry allowlist of `src/` subdirectories; `web`, `telegram`, `templates` were never on it, and the flat copy also lost a directory level | `src/deploy_installer.js` walks `src/` with a denylist and links each flat entry at the mirrored tree; `tests/test_runtime_mirror_requires.js` |
-| Windows golden seed failed with `init did not produce a complete seed (status 0)` | two separate defects. (a) the mirror swap deleted the copy before creating the symlink, fixed by the probe + staged swap — but CI on `82a4349e` still failed, so that was **not** the seed cause. (b) the real reason stayed invisible because the gate reported only init's exit status (0 even when init skips work) and `recordAutoSetupState()` swallowed the `.autosetup-done` write error in a bare `catch` | (a) `tests/test_mirror_link_failure_safety.js`; (b) the gate now names the missing sentinels plus init stdout/stderr (`tests/helpers/seed_sentinels.js`, `tests/test_seed_sentinel_diagnostics.js`) and the marker write logs instead of swallowing |
-| Socket license score fell 90 -> 70 on 2.2.24 | `NOTICE` gained install-graph copyleft SPDX identifiers, and `NOTICE` ships in the tarball | `tests/test_tarball_copyleft_scan.js` reads the packed artefact and evaluates SPDX disjunction |
-| Socket "2 high" dependency alerts | the stream overrides lived in `pnpm-workspace.yaml`, which is not published | bundled manifests patched in `patches/jszip@3.10.2.patch` and `patches/string_decoder@1.3.0.patch` |
-| Release bump left the suite red | `bump_version.js` missed the `docs/MANUAL.md` version table that `test_manual_book.js` asserts | the managed `check()` requires the table row |
-| Screenshot generators failed on a clean checkout | `@napi-rs/canvas` and `gifenc` were undeclared | declared in `dependencies` and on the manifest allowlist |
-
-Also: the `src/` boundary audit for issue #25 (`docs/architecture/SRC-BOUNDARY-AUDIT-2026-11-21.md`) found `(root)` is an unnamed shared layer that seven domains depend on, and that `mcp/` and `workflow/` are mutually coupled (45/39 edges).
-
-Lesson: a "status 0 but incomplete" gate is a diagnostic defect before it is a build defect. Never report a sentinel check without naming the sentinel that failed — the Windows seed burned four CI runs on an error message that withheld the only useful fact.
+| False layer inversions across shims | `audit_src_boundaries.ts` scanned compiled `.js` shims and `import type` lines | Scan canonical `.ts` sources (`scripts/check_layers.ts --enforce`), keep `pnpm check:layers` at 0 violations (`tests/test_check_layers.ts`) |
+| Packed CLI crashed with `MODULE_NOT_FOUND` on `../../src/...` | `npm`/`pnpm pack` omits dev symlinks while compiled `dist/bin/**/*.js` kept `bin/` depths; `bin/` modules also assumed `__dirname/..` == root | Unified Pure TS compilation into `dist/src/` + `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`); use `PROJECT_ROOT`/`BIN_DIR`/`requireSrcModule` (`bin/lib/paths.ts`); `tests/test_tarball_package_cli.ts` |
+| `konoha upgrade` missed `pnpm` v11+ installs & loaded stale manifests | `locateGlobalPackageRoot` skipped hashed global dirs, and stale `dist/mcp_tool_manifest.json` (`60`) shadowed `src/mcp_tool_manifest.json` (`58`) | `expandGlobalPackageRoots` + `pruneStaleDistArtifacts` (`bin/lib/upgrade_verify.ts`), prune deprecated schemas in `antigravity_manager.ts`/`codex_manager.ts`, drop `semble` in `common.ts`/`omp_manager.ts`; `tests/test_tarball_package_cli.ts` |
+| Web UI `/api/v1/system/metrics` stalled Playwright >5s | Synchronous `spawnSync('nvidia-smi')` froze Node's HTTP event loop during heavy WebGL rendering | Non-blocking `getGpuTelemetryAsync` (`execFile` + deduplication + SWR cache) pre-warmed in `src/web_server.ts`; `tests/test_gpu_telemetry_async.ts` |
+| Gate 1 re-render dropped `plan.md` / stripped newline | Re-renderers passed short `status.plan` stubs and `buildGate1Prompt` called `writePlanArtifact` with `.trim()`med text even when `source === 'plan.md'` | Pass `undefined` from re-renderers so `plan.md` outranks stubs; skip `writePlanArtifact` when `resolved.source === 'plan.md'`; `tests/test_hitl_picker_binding.ts`, `tests/test_hitl_compaction_and_todos.ts` |
+| `konoha-ui.service` crash-looped on `ui daemon` | Old systemd unit ran retired `ui daemon` and `ui_service.ts` resolved `cli.js` from `__dirname` (`dist/bin/cli.js`) | Resolve `BIN_DIR/cli.js` in `bin/lib/ui_service.ts` and repair broken existing units (`ui daemon` → `ui start`) in `bin/commands/doctor_services.ts`; `tests/test_ui_cross_platform_lifecycle.ts` |

@@ -1,0 +1,662 @@
+/* View Transitions, Atmosphere Tactile Key Motion, Anime-Film Choreography & Reduced-Motion Guards */
+
+.konoha-vt-stage {
+  view-transition-name: konoha-stage;
+}
+
+.konoha-vt-header {
+  view-transition-name: konoha-header;
+}
+
+.konoha-vt-dock {
+  view-transition-name: konoha-dock;
+}
+
+@keyframes vt-stage-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.988);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes vt-stage-out {
+  from {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate3d(0, -10px, 0) scale(0.992);
+  }
+}
+
+/* Anime-film character & chakra motion choreography */
+@keyframes ninja-float-kinetic {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(0.9deg);
+  }
+}
+
+@keyframes ninja-float-delayed {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(0, -5px, 0) rotate(-0.9deg);
+  }
+}
+
+@keyframes ninja-chakra-orbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes ninja-aura-pulse {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.26;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.54;
+  }
+}
+
+@keyframes ninja-loader-sweep {
+  0% { transform: translateX(-115%); }
+  50% { transform: translateX(35%); }
+  100% { transform: translateX(165%); }
+}
+
+@keyframes anime-shake-x {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  20% { transform: translate3d(-8px, 0, 0); }
+  40% { transform: translate3d(8px, 0, 0); }
+  60% { transform: translate3d(-5px, 0, 0); }
+  80% { transform: translate3d(5px, 0, 0); }
+}
+
+@keyframes ninja-breathe-idle {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  50% {
+    transform: translate3d(0, -1px, 0) scaleY(1.03);
+  }
+}
+
+@keyframes ninja-breathe-working {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scaleY(1);
+  }
+  42% {
+    transform: translate3d(0, -5px, 0) scaleY(1.045);
+  }
+  72% {
+    transform: translate3d(0, -1px, 0) scaleY(0.99);
+  }
+}
+
+@keyframes ninja-eye-blink {
+  0%, 93%, 98%, 100% {
+    transform: translateX(-50%) scaleY(0);
+    opacity: 0;
+  }
+  95%, 96.5% {
+    transform: translateX(-50%) scaleY(1);
+    opacity: 0.62;
+  }
+}
+
+@keyframes ninja-foot-dust-orbit {
+  0% {
+    transform: translate(-50%, 0) rotate(0deg) translateX(16px) rotate(0deg);
+    opacity: 0.25;
+  }
+  50% {
+    transform: translate(-50%, 0) rotate(180deg) translateX(16px) rotate(-180deg);
+    opacity: 0.58;
+  }
+  100% {
+    transform: translate(-50%, 0) rotate(360deg) translateX(16px) rotate(-360deg);
+    opacity: 0.25;
+  }
+}
+
+.ninja-alive-wrapper {
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.ninja-breathe-idle {
+  animation: ninja-breathe-idle 3s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.ninja-breathe-working {
+  animation: ninja-breathe-working 1.15s ease-in-out infinite;
+  transform-origin: bottom center;
+}
+
+.ninja-eye-blink-band {
+  position: absolute;
+  top: 23%;
+  left: 50%;
+  width: 34%;
+  height: 5%;
+  min-height: 2px;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.28) 65%, transparent 100%);
+  transform: translateX(-50%) scaleY(0);
+  transform-origin: center;
+  opacity: 0;
+  z-index: 20;
+  animation: ninja-eye-blink 5s ease-in-out infinite;
+}
+
+.ninja-foot-dust-ring {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 100%;
+  height: 12px;
+  transform: translateX(-50%);
+  z-index: 15;
+}
+
+.ninja-foot-dust-mote {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 9999px;
+  background: #fde68a;
+  filter: blur(0.4px);
+  animation: ninja-foot-dust-orbit 1.9s linear infinite;
+}
+
+.ninja-foot-dust-mote-b {
+  width: 3px;
+  height: 3px;
+  background: #fef3c7;
+  animation-delay: -0.48s;
+}
+
+.ninja-foot-dust-mote-c {
+  width: 3.5px;
+  height: 3.5px;
+  background: #fbbf24;
+  animation-delay: -0.95s;
+}
+
+.ninja-foot-dust-mote-d {
+  width: 2.5px;
+  height: 2.5px;
+  background: #fef9c3;
+  animation-delay: -1.42s;
+}
+
+.ninja-float-kinetic {
+  animation: ninja-breathe-idle 3s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.ninja-float-delayed {
+  animation: ninja-breathe-idle 3s ease-in-out 0.65s infinite;
+  transform-origin: bottom center;
+  will-change: transform;
+}
+
+.ninja-chakra-orbit {
+  animation: ninja-chakra-orbit 5.2s linear infinite;
+  will-change: transform;
+}
+
+.ninja-aura-pulse {
+  animation: ninja-aura-pulse 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.ninja-loader-sweep {
+  animation: ninja-loader-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
+}
+
+.ninja-speedlines-bg {
+  background-image: repeating-conic-gradient(
+    from 0deg at 50% 50%,
+    transparent 0deg 8deg,
+    color-mix(in srgb, var(--theme-grad-2) 15%, transparent) 8deg 9.5deg,
+    transparent 9.5deg 18deg
+  );
+}
+
+.animate-anime-shake {
+  animation: anime-shake-x 0.42s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+::view-transition-old(konoha-stage) {
+  animation: var(--motion-fast) var(--motion-ease-out) both vt-stage-out;
+}
+
+::view-transition-new(konoha-stage) {
+  animation: var(--motion-base) var(--motion-ease-out) both vt-stage-in;
+}
+
+/* Native CSS @starting-style entrances */
+.konoha-modal-enter,
+dialog.konoha-dialog[open] {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--motion-base) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-spring),
+    overlay var(--motion-base) allow-discrete,
+    display var(--motion-base) allow-discrete;
+}
+
+.konoha-popover-enter {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+  transition:
+    opacity var(--motion-fast) var(--motion-ease-out),
+    transform var(--motion-base) var(--motion-spring);
+}
+
+@starting-style {
+  .konoha-modal-enter,
+  dialog.konoha-dialog[open] {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+
+  .konoha-popover-enter {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+/* Travelling 4-color gradient focus halo for carved-well inputs */
+@keyframes neonBorderSweep {
+  0% { background-position: 0% 0%, 0% 50%; }
+  50% { background-position: 0% 0%, 100% 50%; }
+  100% { background-position: 0% 0%, 0% 50%; }
+}
+
+@keyframes neonGlowPulse {
+  0%, 100% {
+    box-shadow:
+      0 0 0 1px var(--theme-grad-1),
+      var(--am-well-sm),
+      0 0 0 3px color-mix(in srgb, var(--theme-grad-1) 34%, transparent) !important;
+  }
+  50% {
+    box-shadow:
+      0 0 0 1px var(--theme-grad-3),
+      var(--am-well-sm),
+      0 0 0 3px color-mix(in srgb, var(--theme-grad-3) 38%, transparent) !important;
+  }
+}
+
+.login-field-effect:focus,
+.login-field-effect:focus-visible,
+input.login-field-effect:focus,
+input.login-field-effect:focus-visible,
+textarea.login-field-effect:focus,
+textarea.login-field-effect:focus-visible,
+select.login-field-effect:focus,
+select.login-field-effect:focus-visible,
+.input-theme:focus,
+.input-theme:focus-visible {
+  outline: none !important;
+  border: 1.5px solid transparent !important;
+  background-image:
+    linear-gradient(var(--am-well-bg), var(--am-well-bg)),
+    linear-gradient(90deg, var(--theme-grad-1), var(--theme-grad-2), var(--theme-grad-3), var(--theme-grad-4), var(--theme-grad-1)) !important;
+  background-origin: padding-box, border-box !important;
+  background-clip: padding-box, border-box !important;
+  background-size: 100% 100%, 300% 300% !important;
+  animation: neonBorderSweep 4s linear infinite, neonGlowPulse 4s ease-in-out infinite !important;
+}
+
+.scene-3d {
+  perspective: 1400px;
+  perspective-origin: 50% 20%;
+}
+
+.tilt-3d {
+  transform-style: preserve-3d;
+  will-change: transform;
+  transform: translateZ(0);
+  transition: transform 0.26s var(--motion-spring), box-shadow 0.26s ease, border-color 0.26s ease;
+}
+
+.tilt-3d:hover {
+  transform: translateY(-3px) translateZ(6px);
+}
+
+.tilt-3d:active {
+  transform: translateY(0px) translateZ(0);
+  transition-duration: 0.08s;
+}
+
+.tilt-3d button,
+.tilt-3d a,
+.tilt-3d .btn-3d {
+  position: relative;
+  z-index: 20;
+  pointer-events: auto;
+}
+
+@keyframes rise-3d {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rise-3d {
+  animation: rise-3d 0.46s var(--motion-ease-out) both;
+  will-change: transform, opacity;
+}
+
+.rise-3d-1 { animation-delay: 0.05s; }
+.rise-3d-2 { animation-delay: 0.10s; }
+.rise-3d-3 { animation-delay: 0.15s; }
+
+.nav-depth {
+  transition: transform var(--motion-press) var(--motion-ease-out), background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.nav-depth:active {
+  transform: translateY(2px);
+}
+
+/* Entrance & ambient keyframes */
+@keyframes konoha-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes konoha-zoom-in-95 {
+  from { opacity: 0; transform: scale(0.96) translateZ(0); }
+  to { opacity: 1; transform: scale(1) translateZ(0); }
+}
+
+@keyframes konoha-slide-up-fade {
+  0% { opacity: 0; transform: translateY(14px) scale(0.988); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes konoha-aurora-glow {
+  0%, 100% {
+    box-shadow: var(--am-raise);
+  }
+  50% {
+    box-shadow: var(--am-raise-hover), 0 0 24px -4px color-mix(in srgb, var(--theme-grad-2) 34%, transparent);
+  }
+}
+
+@keyframes konoha-gradient-flow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes konoha-pulse-subtle {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+}
+
+.animate-aurora { animation: konoha-aurora-glow 4s ease-in-out infinite; }
+.animate-gradient-flow { background-size: 250% 250%; animation: konoha-gradient-flow 6s ease infinite; }
+.animate-pulse-subtle { animation: konoha-pulse-subtle 2.8s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+.animate-slide-up { animation: konoha-slide-up-fade 0.34s var(--motion-ease-out) both; }
+
+/* Gauge & Telemetry Beacons */
+@keyframes gauge-lamp-glow {
+  0%, 100% {
+    filter: drop-shadow(0 0 3px color-mix(in srgb, var(--theme-gauge-arc-start) 40%, transparent));
+    opacity: 0.95;
+  }
+  50% {
+    filter: drop-shadow(0 0 8px color-mix(in srgb, var(--theme-gauge-arc-end) 75%, transparent));
+    opacity: 1;
+  }
+}
+
+.metric-gauge-3d {
+  transition: stroke-dashoffset 0.8s cubic-bezier(0.2, 0.7, 0.2, 1);
+  animation: gauge-lamp-glow 4s ease-in-out infinite;
+}
+
+/* Rasengan Vortex & Lightning */
+@keyframes pulse-rasengan-chakra {
+  0%, 100% { transform: scale(1); opacity: 0.9; filter: drop-shadow(0 0 5px rgba(56, 189, 248, 0.75)); }
+  50% { transform: scale(1.07); opacity: 1; filter: drop-shadow(0 0 12px rgba(14, 165, 233, 0.95)); }
+}
+
+@keyframes spin-rasengan-cw { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes spin-rasengan-ccw { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+@keyframes orbit-lightning { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+@keyframes lightning-bolt-flicker {
+  0%, 100% { opacity: 0.9; filter: drop-shadow(0 0 4px #38bdf8); }
+  50% { opacity: 1; filter: drop-shadow(0 0 7px #ffffff); }
+}
+
+.animate-pulse-rasengan { animation: pulse-rasengan-chakra 2s ease-in-out infinite; transform-origin: center; }
+.animate-spin-rasengan { animation: spin-rasengan-cw 1.8s linear infinite; transform-origin: 50px 50px; }
+.animate-spin-rasengan-reverse { animation: spin-rasengan-ccw 1.2s linear infinite; transform-origin: 50px 50px; }
+.animate-spin-rasengan-fast { animation: spin-rasengan-cw 0.75s linear infinite; transform-origin: 50px 50px; }
+.animate-orbit-lightning { animation: orbit-lightning 2.2s linear infinite; transform-origin: center center; }
+.animate-orbit-lightning-reverse { animation: orbit-lightning 1.6s linear infinite reverse; transform-origin: center center; }
+.animate-lightning-flicker { animation: lightning-bolt-flicker 0.4s ease-in-out infinite alternate; }
+
+.animate-in {
+  animation-duration: 240ms;
+  animation-timing-function: var(--motion-ease-out);
+  animation-fill-mode: both;
+}
+
+.animate-in.fade-in { animation-name: konoha-fade-in; }
+.animate-in.zoom-in-95 { animation-name: konoha-zoom-in-95; }
+.animate-in.slide-up { animation-name: konoha-slide-up-fade; }
+
+/* Cinematic 9-tailed fox breathing aura & basal ground fire pulse */
+@keyframes kyubi-fox-breathe {
+  0%, 100% {
+    transform: translate3d(2%, 3%, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(2%, 1.8%, 0) scale(1.022);
+  }
+}
+
+@keyframes kyubi-ground-glow {
+  0%, 100% {
+    opacity: 0.72;
+    transform: scaleY(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scaleY(1.08);
+  }
+}
+
+.kyubi-fox-cinematic {
+  animation: kyubi-fox-breathe 9s ease-in-out infinite;
+  will-change: transform;
+}
+
+.kyubi-ground-glow {
+  animation: kyubi-ground-glow 4.6s ease-in-out infinite;
+  transform-origin: bottom center;
+  will-change: transform, opacity;
+}
+
+/* 2D Konoha Village character stances, combat VFX auras, and active weapon animations */
+@keyframes village-ninja-idle {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-3px); }
+}
+
+@keyframes village-ninja-working {
+  0%, 100% { transform: translateY(0px) scale(1); }
+  35% { transform: translateY(-7px) scale(1.045); }
+  70% { transform: translateY(-2px) scale(1.015); }
+}
+
+@keyframes village-vfx-pulse {
+  0%, 100% { transform: scale(0.94); opacity: 0.72; }
+  50% { transform: scale(1.06); opacity: 0.98; }
+}
+
+@keyframes village-shuriken-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes village-weapon-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.1); }
+}
+
+.village-ninja-idle {
+  animation: village-ninja-idle 3.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.village-ninja-working {
+  animation: village-ninja-working 1.35s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: bottom center;
+}
+
+.village-vfx-pulse {
+  animation: village-vfx-pulse 2.1s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.village-weapon-active {
+  animation: village-weapon-pulse 1.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.village-shuriken-spin {
+  animation: village-shuriken-spin 1.8s linear infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.village-working-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: opacity 0.25s ease;
+}
+
+.village-nameplate {
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.village-ninja-node:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.village-ninja-node:focus-visible {
+  outline: none;
+}
+
+.village-ninja-node:focus-visible .village-nameplate rect {
+  stroke: var(--theme-focus, #38bdf8);
+  stroke-width: 2.6;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kyubi-fox-cinematic,
+  .kyubi-ground-glow,
+  .ninja-breathe-idle,
+  .ninja-breathe-working,
+  .ninja-eye-blink-band,
+  .ninja-foot-dust-mote,
+  .village-ninja-idle,
+  .village-ninja-working,
+  .village-vfx-pulse,
+  .village-weapon-active,
+  .village-shuriken-spin,
+  .village-working-ring {
+    animation: none !important;
+  }
+
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+
+  .login-field-effect:focus,
+  .login-field-effect:focus-visible,
+  .input-theme:focus,
+  .input-theme:focus-visible {
+    animation: none !important;
+    background-size: 100% 100%, 100% 100% !important;
+    box-shadow: 0 0 0 1px var(--theme-grad-1), var(--am-well-sm) !important;
+  }
+
+  .metric-gauge-3d {
+    animation: none !important;
+    opacity: 1 !important;
+  }
+
+  .glass-card-3d,
+  .glass-card-3d:hover,
+  .metric-card-3d,
+  .metric-card-3d:hover,
+  .btn-3d,
+  .btn-3d:hover,
+  .btn-3d:active,
+  .btn-3d-primary,
+  .btn-3d-primary:hover,
+  .btn-3d-primary:active,
+  .tilt-3d,
+  .tilt-3d:hover,
+  .tilt-3d:active,
+  .nav-depth,
+  .nav-depth:active {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .animate-in,
+  .konoha-modal-enter,
+  .konoha-popover-enter,
+  dialog.konoha-dialog[open] {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

@@ -1,6 +1,7 @@
-<script>
-  import { authState } from '#lib/state/authState.svelte.js';
-  import { useScrollLock } from '#lib/scrollLock.svelte.js';
+<script lang="ts">
+  import { getErrorMessage } from '#lib/api.ts';
+  import { authState } from '#lib/state/authState.svelte.ts';
+  import { useScrollLock } from '#lib/scrollLock.svelte.ts';
   import { toast } from '#lib/state/toast.svelte.ts';
 
   const MIN_PASSWORD_LENGTH = 8;
@@ -12,8 +13,8 @@
   let isSubmitting = $state(false);
   let errorMessage = $state('');
   let successMessage = $state('');
-  let currentInputEl = $state(null);
-  let newInputEl = $state(null);
+  let currentInputEl = $state<HTMLInputElement | null>(null);
+  let newInputEl = $state<HTMLInputElement | null>(null);
 
   useScrollLock(() => authState.showPasswordChangeModal);
 
@@ -28,7 +29,7 @@
     }
   });
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: SubmitEvent) {
     e.preventDefault();
     if (isSubmitting) return;
     errorMessage = '';
@@ -56,14 +57,14 @@
       newPassword = '';
       confirmPassword = '';
       toast.success('Passphrase updated successfully. Please log in with your new passphrase.');
-    } catch (err) {
-      errorMessage = err.message || 'Failed to update password.';
+    } catch (err: unknown) {
+      errorMessage = getErrorMessage(err, 'Failed to update password.');
     } finally {
       isSubmitting = false;
     }
   }
 
-  function handleKeydown(e) {
+  function handleKeydown(e: KeyboardEvent) {
     if (e.key !== 'Escape') return;
     if (authState.showPasswordChangeModal && !authState.requiresPasswordChange) {
       authState.closePasswordChangeModal();

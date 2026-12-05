@@ -56,7 +56,7 @@ jobs:
       - name: Build cyber pack
         run: |
           set -euo pipefail
-          node scripts/build_cyber_pack.js --source "${PACK_SOURCE:-src/templates/skills/akatsuki-skill/references/anthropic-cybersecurity-skills-assets}"
+          node scripts/build_cyber_pack.ts --source "${PACK_SOURCE:-src/templates/skills/akatsuki-skill/references/anthropic-cybersecurity-skills-assets}"
 
       - name: Verify manifest checksum
         run: |

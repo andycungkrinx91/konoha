@@ -1,0 +1,4 @@
+{
+  "maxFileLines": 700,
+  "baseline": "scripts/lint-lines-baseline.json"
+}

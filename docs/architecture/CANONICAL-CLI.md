@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.25)  
+**Document Version:** 1.7.0 (Konoha v2.2.26)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 
@@ -8,7 +8,7 @@
 
 ## 0. Runtime Prerequisite
 
-`konoha` requires **Node.js >= 24.0.0**. `src/sqlite_driver.js` loads `node:sqlite`, which ships only in Node 24 and later. `bin/cli.js` checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
+`konoha` requires **Node.js >= 24.0.0**. `packages/kernel/src/sqlite_driver.ts` loads `node:sqlite`, which ships only in Node 24 and later. `apps/cli/src/cli.ts` (`@konoha/cli`, invoked via the root `bin/cli.ts` shim) checks the major version before requiring any runtime module and exits 1 with `Konoha requires Node.js >= 24.0.0 (found <v>).` when the requirement is unmet. Do not document a lower floor.
 
 Package manager for development and builds: `pnpm@12.16.1`, pinned through `package.json#packageManager`.
 
@@ -16,7 +16,7 @@ Package manager for development and builds: `pnpm@12.16.1`, pinned through `pack
 
 ## 1. Primary Commands
 
-The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical command per operation. Dispatch order is `dispatchCoreCommand` → `dispatchServiceCommand` → `dispatchAgentCommand` in `bin/cli.js`; an unhandled command prints `Unknown command: <cmd>` and exits 1.
+The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/cli/`) exposes strictly one canonical command per operation. Dispatch order is `dispatchCoreCommand` → `dispatchServiceCommand` → `dispatchAgentCommand` in `apps/cli/src/cli.ts` (shimmed by `bin/cli.ts`); an unhandled command prints `Unknown command: <cmd>` and exits 1.
 
 | Command | Arguments / Flags | Description |
 |---|---|---|
@@ -25,15 +25,17 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 | `konoha auth` | `reset` | Reset local Web console administrative password to default (`konohagakure`) |
 | `konoha bridge` | `<subcommand> [options]` | Manage Konoha Bridge Router (status, list, create, delete, enable, disable, start, stop, restart, models) |
 | `konoha clean` | `[--no-vacuum]` | Clean stale runtime artifacts, dead PIDs, old backups, and reclaim disk space in `~/.konoha/` |
+| `konoha code` | `<status\|index> [path] [options]` | Inspect native AST + FTS5 code-intelligence roots (`status`) or index a repository (`index`) |
 | `konoha config` | `<list\|get\|set\|unset\|backup\|backups\|restore> [args]` | Manage global config in `~/.konoha/config.json` and client configuration backups/restores |
 | `konoha data` | `<subcommand> [options]` | Manage SQLite session history, Schema v8 knowledge brain (correct, withdraw, history, graph, maintain, revert), backup, and FTS5 |
 | `konoha db` | `<check\|restore> [path] [options]` | Verify SQLite database integrity and recover from verified backups or table salvage |
 | `konoha detect-ai` | `<target> [--json]` | Scan website URL or project files for AI fingerprints (Human-Built Index) |
 | `konoha detect-docs` | `<target> [--json]` | Scan prose documents or text for AI generation markers (ZeroGPT defense) |
+| `konoha dev`, `konoha run dev` | `[dir] [--port <n>] [--url <url>] [--no-open] [--once] [--json]` | Launch the project's `dev` server (`pnpm`/`npm`/`yarn`/`bun`), stream logs, wait for HTTP readiness, and auto-open browser unless suppressed |
 | `konoha doctor` | - | Run self-healing diagnostics on environment and configurations |
 | `konoha embed` | `[options]` | Rebuild vector embeddings for all skills (calls `migrate` with implied `--rebuild-embeddings`) |
 | `konoha help` | `[-h] [--help]` | Show interactive educational help menu |
-| `konoha init` | `[-y\|--yes] [--force] [--client=<name>] [--project] [--no-project] [--with-red-team] [--no-embed]` | Initialize MCP servers, database tables, and configure detected coding clients; re-running it also runs the migration pass (which purges the legacy opt-in cyber pack) and, with `--force`, stops a UI listener it owns |
+| `konoha init` | `[-y\|--yes] [--force] [--client=<name>] [--no-project] [--with-red-team] [--no-embed]` | Initialize MCP servers, database tables, and configure detected coding clients in global user directories only (`--no-project` is always enforced); unconditionally runs `cleanStaleRuntimeFiles()` and `installFileTools(true)` with forced full replacement (no legacy skip or `HOME/.agents/skills` template fallback), runs the migration pass, and stops a UI listener it owns when `--force` is set |
 | `konoha migrate` | `[--clean] [--rebuild-embeddings] [--skip-embeddings] [--skills-dir <path>] [--force]` | Ingest and index agent skills into SQLite FTS5 (strictly non-destructive: preserves existing user skills; `--clean` is an explicit opt-in) |
 | `konoha mode` | `[hitl|safe|yolo|autonomous] [options]` | Switch HITL gate mode vs YOLO intent per project workspace |
 | `konoha project` | `<subcommand> [options]` | Manage persistent project workspaces, detected stacks, and invariants (including `hitl_mode`) |
@@ -46,15 +48,16 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 | `konoha skill` | `<subcommand> [args]` | Manage skills (list installed, search public registry, add/remove, embed/unembed) |
 | `konoha soul` | `[--json]` | Display Ninja's Soul doctrine, tenets, and archetype spirits |
 | `konoha status` | - | Display system health, client configurations, and database stats |
-| `konoha task` | `<subcommand> [options]` | Native SDLC governance tasks, readiness gates, and audits |
+| `konoha task` | `<list\|show\|plan\|brief\|todo\|slop\|delete\|clear> [options]` | Native SDLC governance tasks, plan/brief/todo inspection, readiness gates, and audits |
 | `konoha telegram` | `<subcommand> [options]` | Manage Telegram bot task reporting and two-way remote prompting |
 | `konoha test` | - | Run integration diagnostics against the MCP server |
 | `konoha tui` | - | Launch interactive terminal UI for subagent and system management (`konoha agent list --tui`) |
-| `konoha ui` | `<start|build> [options]` | Run the local Web Configuration UI in the foreground (`start`, blocking) or rebuild its bundle (`build`); port 1404 |
+| `konoha ui` | `<start\|build> [options]` | Run the local Web Configuration UI in the foreground (`start`, blocking) or rebuild its bundle (`build`); port 1404 |
 | `konoha uninstall` | - | Safely remove Konoha MCP server (leaves custom skill files intact) |
-| `konoha upgrade` | `[--yes\|-y] [--force]` | Upgrade the global Konoha installation in place via the detected package manager. Exits 1 when no package manager can install the target (`Upgrade aborted: no package manager could install konoha-mcp@<v>.`) and when the installed version cannot be verified (`Upgrade verification failed: ...`). Never reports success without an observed version |
+| `konoha upgrade` | `[--yes\|-y] [--force]` | Upgrade the global Konoha installation in place with forced package-manager flags (`--force`, plus `--prefer-online --no-cache` on npm), followed by `runForcedRuntimeSync()` (cache purge, runtime cleanup, file-tools install, CLI sync, DB migration, template skill sync) and stale mirror pruning. Exits 1 when no package manager can install the target or when `PATH` version verification fails |
 | `konoha version` | `[-v] [--version]` | Display installed CLI version and check npm registry for updates |
 | `konoha webhook` | `<subcommand> [options]` | Manage outbound SDLC event webhooks (list, add, test, enable, disable, delete) |
+| `konoha yamanaka` | `"<prompt>" [--preset <name>] [--mode 2d\|3d] [--list-presets] [options]` | Generate 2D anime or 3D assets with curated studio presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) |
 
 ---
 
@@ -66,49 +69,57 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha service <install|uninstall|start|stop|restart|status>` — Manage the OS-level background user service (`systemd` on Linux, `launchd` on macOS).
 
 ### 2.2 Bridge Router (`konoha bridge`)
+
 - `konoha bridge list` — List all configured bridges, models, and provider endpoints.
 - `konoha bridge status` — Display router status, active ports, and sidecar availability.
-- `konoha bridge create` — Interactively configure a new upstream LLM bridge.
+- `konoha bridge create` — Add a bridge.
 - `konoha bridge enable <name>` — Enable routing to a configured bridge.
 - `konoha bridge disable <name>` — Temporarily disable a bridge.
 - `konoha bridge delete <name>` — Remove a bridge configuration.
 - `konoha bridge start` — Start the proxy gateway listening on port 19999.
 - `konoha bridge stop` — Terminate running proxy gateway process.
 - `konoha bridge restart` — Restart the proxy gateway process.
-- `konoha bridge models` — Display available models served across all active bridges.
+- `konoha bridge models` — Display available models served across all active bridges. Run `konoha bridge status` first.
 
 ### 2.3 SDLC Governance (`konoha task`)
-- `konoha task list [--status <status>] [--limit <n>]` — List managed development tasks.
-- `konoha task show <task_id>` — Display collected validation and review evidence.
-- `konoha task slop <task_id>` — View authoritative anti-slop Delivery Gate findings and cycles.
-- `konoha task delete <id> [--all] [--status <s>]` — Delete specific task or bulk delete tasks by status.
-- `konoha task clear [--status <s>] [--project <p>]` — Clear tasks from database to prevent stale task hallucination.
+
+- `konoha task list [--status <status>] [--limit <n>]` — List tasks
+- `konoha task show <task_id>` — Display task metadata, plan/brief/todo summary, DoR checks, and validation evidence
+- `konoha task plan <task_id>` — Print recorded `PLAN.md` / `status.json` action plan and artifact path
+- `konoha task brief <task_id>` — Show synthesized execution brief, objective, and criteria
+- `konoha task todo <task_id>` — List workflow TODO slices (`todo`/`todos`), agent owners, and completion state
+- `konoha task slop <task_id>` — View Delivery Gate findings
+- `konoha task delete <id> [--all] [--status <s>]` — Delete one task or bulk-delete matching tasks by status
+- `konoha task clear [--status <s>] [--project <p>]` — Clear tasks from SQLite so stale task records never linger across sessions.
 
 ### 2.4 Agent Management (`konoha agent`)
+
 - `konoha agent list [--tui]` — List all 9 official ninja subagents and their assigned skills.
 - `konoha agent create <agent-name> [options]` — Create a custom subagent (`--title`, `--purpose`, `--instructions`, `--keywords`).
-- `konoha agent skill [agent-name]` — Interactively toggle (embed or remove) a skill for an agent.
+- `konoha agent skill [agent-name]` — Toggle skills.
 - `konoha agent models [config] [agent-name]` — Interactively configure a bridge-served model (or `--model <id>`).
 - `konoha agent delete <agent-name>` — Permanently delete an agent and prune its historical statistics.
-- `konoha agent status` — Display runtime call frequency and prompt hook status.
+- `konoha agent status` — Display runtime call frequency and prompt hook status. Read-only.
 
 ### 2.5 Skill Management (`konoha skill`)
+
 - `konoha skill list` — List all custom skills currently installed in the village.
-- `konoha skill search <query>` — Find skills on the public registry (`skills.sh`).
+- `konoha skill search <query>` — Find skills on `skills.sh`.
 - `konoha skill add <name|url> [name]` — Install a skill from registry or Git repository.
 - `konoha skill remove <name>` — Uninstall a skill from local environment.
 - `konoha skill <name> embed <agent>` (or `embed <skill> <agent>`) — Embed an installed skill into a specific subagent.
 - `konoha skill <name> unembed <agent>` — Remove an embedded skill from a specific subagent.
-- **Rule Invariant:** `konoha skilladd` is strictly prohibited and must never be implemented or documented.
+- **Rule Invariant:** `konoha skilladd` is prohibited. Never use it.
 
 ### 2.6 Inbound Prompt Queue (`konoha queue`)
-- `konoha queue list` — List recent prompt queue tasks.
+
+- `konoha queue list` — List recent tasks.
 - `konoha queue next` — Print next pending prompt for execution.
 - `konoha queue run` — Process and execute next pending prompt.
 - `konoha queue start-worker` — Run autonomous background queue worker.
 - `konoha queue complete <id> [summary]` — Mark prompt task as completed.
 - `konoha queue cancel <id>` — Cancel a pending task.
-- `konoha queue help` — Display queue usage instructions.
+- `konoha queue help` — Help.
 
 ### 2.7 Project Workspaces & Context (`konoha project`)
 - `konoha project context [path]` — View detected stack, package manager, and architectural invariants.
@@ -121,7 +132,8 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha project prune [path]` — Prune all episodic learnings for a project workspace.
 
 ### 2.8 Database & Knowledge Brain (`konoha data`, `konoha db`)
-- `konoha data view` — Display disk size, loaded skills, and persona memory statistics.
+
+- `konoha data view` — Show disk size and stats.
 - `konoha data memory [agent]` — List saved persona rules, preferences, and episodic memories per agent.
 - `konoha data add <agent> <txt>` — Save a persistent rule or preference for an agent persona.
 - `konoha data search <query>` — Search saved knowledge and memories across agents.
@@ -133,13 +145,14 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha data maintain [--apply]` — Run conservative memory maintenance (dry-run by default).
 - `konoha data revert <id>` — Revert a reversible audit event or maintenance run.
 - `konoha data export` — Export indexed skills and database knowledge to a Markdown report.
-- `konoha data backup [path]` — Non-blocking online SQLite database snapshot via `VACUUM INTO`.
+- `konoha data backup [path]` — Non-blocking online SQLite database snapshot via `VACUUM INTO`, also copying `.vault_salt` and `.vault_key` sidecars as `<backup>.vault_salt` and `<backup>.vault_key` (mode `0600`).
 - `konoha data rebuild-fts` — Rebuild all FTS5 full-text search indexes (`skills_fts`, `persona_memories_fts`).
-- `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than retention period (default 90 days) while preserving memories. Note: `konoha data prune` deletes immediately, with no confirmation and no automatic backup (take `konoha data backup` first). The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
+- `konoha data prune [--retention <days>]` — Clean old sessions and prune `tool_calls` older than the retention period (default 90 days) while preserving memories; `konoha data prune` deletes immediately with no confirmation or automatic backup, so run `konoha data backup` first. The cumulative "alltime" count in `getAgentStats()` counts only data recorded since the last prune.
 - `konoha data vacuum` — Defragment and compress SQLite database file.
-- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `src/db_recovery.js`.
+- `konoha data check` / `konoha data restore [path]` — Integrity verification and recovery aliases delegating to `packages/kernel/src/db_recovery.ts` (restoring paired `.vault_salt` / `.vault_key` sidecars alongside the database).
 - `konoha db check [path]` — Run `PRAGMA integrity_check` and quick check on target DB.
-- `konoha db restore [path] [--from <backup>] [--force]` — Restore database from verified backup or salvage damaged tables.
+- `konoha db backup [path] [--to <bcp>] [--force]` — Create an online SQLite backup (`VACUUM INTO`) paired with `.vault_salt` and `.vault_key` sidecars (mode `0600`).
+- `konoha db restore [path] [--from <backup>] [--force]` — Restore database from verified backup or salvage damaged tables, atomically restoring paired `.vault_salt` and `.vault_key` sidecars (mode `0600`) when present.
 
 ### 2.9 Web Search (`konoha search`)
 - `konoha search <query> [--num=<n>] [--depth=standard|deep] [--json]` — Multi-source web search via SearXNG, DuckDuckGo, and Wikipedia.
@@ -147,7 +160,8 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha search prune` — Prune cached instances and query logs.
 
 ### 2.10 Remote Notifications (`konoha telegram`)
-- `konoha telegram status` — Display Telegram integration status.
+
+- `konoha telegram status` — Show status.
 - `konoha telegram config [options]` — Configure bot token, chat ID, and mode (`--token`, `--chat-id`, `--mode <one_way|two_way>`).
 - `konoha telegram test` — Send verification test message.
 - `konoha telegram enable` / `konoha telegram disable` — Toggle Telegram notifications.
@@ -163,7 +177,8 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha mode [hitl|safe|yolo|autonomous] [--project <path>] [--json]` — Switch HITL gate mode vs YOLO intent per project workspace.
 
 ### 2.13 Outbound Webhooks (`konoha webhook`)
-- `konoha webhook list` — List configured outbound webhooks.
+
+- `konoha webhook list` — List webhooks.
 - `konoha webhook add <name> <url> [options]` — Add a new outbound webhook (`--auth`, `--token`, `--header`).
 - `konoha webhook test <id>` — Dispatch immediate test payload to webhook.
 - `konoha webhook delete <id>` — Remove a webhook integration.
@@ -174,7 +189,15 @@ The Konoha CLI (`konoha` or `node bin/cli.js`) exposes strictly one canonical co
 - `konoha config backups [--client=<name|all>]` — List recorded configuration snapshots.
 - `konoha config restore --client=<name|all> [--scope=<global|project|all>] [--from <snap> --to <target>]` — Restore client configuration from backup.
 
+### 2.15 Yamanaka 2D/3D Studio (`konoha yamanaka`)
+- `konoha yamanaka --list-presets [--json]` — Print the five built-in presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with default mode, quality preset, target polycount, and description.
+- `konoha yamanaka "<prompt>" [--preset <name>] [--mode 2d|3d] [--quality <level>] [--compute <mode>] [--polycount <n>] [--resolution <n>] [--run] [--json]` — Resolve a preset and prompt into normalized graph inputs; omit `--run` to inspect configuration cleanly, or add `--run` (`--execute`) in `3d` mode to execute `runYamanaka3DGraph`.
+
 ---
+
+### 2.16 Real-Time Live Builder (`konoha dev`, `konoha run dev`)
+- `konoha dev [dir] [options]` / `konoha run dev [dir] [options]` — Validate `package.json#dev`, auto-detect the package manager (`pnpm`, `npm`, `yarn`, or `bun`) from lockfiles and `PATH`, spawn `<pm> run dev` with `shell: false`, stream stdout/stderr while discovering local HTTP URLs, wait for HTTP readiness, and launch the local browser unless `--no-open`, `CI`, `KONOHA_DOCKER=1`, `KONOHA_HEADLESS_TEST=1`, or `NO_BROWSER=1` is set.
+- Options: `--port <n>`, `--url <url>`, `--no-open`, `--once` (verify readiness and cleanly terminate the process tree), `--json`, `-h` / `--help`.
 
 ## 3. Install and Upgrade Semantics
 

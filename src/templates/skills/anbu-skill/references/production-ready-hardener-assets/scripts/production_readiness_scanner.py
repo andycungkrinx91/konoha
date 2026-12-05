@@ -493,7 +493,6 @@ class ProductionReadinessScanner:
         )
 
         # TS Setup
-        has_tsconfig = self._file_exists("tsconfig.json")
         strict_ts = self._file_contains(
             "tsconfig.json", '"strict": true'
         ) or self._file_contains("tsconfig.json", '"strict":true')
@@ -654,7 +653,6 @@ class ProductionReadinessScanner:
         )
 
         # Check raw env files for secrets
-        secrets_exposed = False
         env_files = [".env", ".env.local", ".env.production"]
         for ef in env_files:
             ef_path = self.target_path / ef

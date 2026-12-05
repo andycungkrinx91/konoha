@@ -1,0 +1,41 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "node16",
+    "moduleResolution": "node16",
+    "types": ["node"],
+    "strict": true,
+    "noImplicitOverride": true,
+    "noUncheckedIndexedAccess": false,
+    "exactOptionalPropertyTypes": false,
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "resolveJsonModule": true,
+    "skipLibCheck": true,
+    "paths": {
+      "@konoha/contracts": ["./packages/contracts/src/index.ts"],
+      "@konoha/motion": ["./packages/motion/src/index.ts"],
+      "@konoha/primitives": ["./packages/primitives/src/index.ts"],
+      "@konoha/kernel": ["./packages/kernel/src/index.ts"],
+      "@konoha/domain": ["./packages/domain/src/index.ts"],
+      "@konoha/adapters": ["./packages/adapters/src/index.ts"],
+      "@konoha/cli": ["./apps/cli/src/index.ts"],
+      "@konoha/mcp-server": ["./apps/mcp-server/src/index.ts"]
+    }
+  },
+  "include": [
+    "packages/contracts/src/**/*.ts",
+    "packages/motion/src/**/*.ts",
+    "packages/primitives/src/**/*.ts",
+    "packages/kernel/src/**/*.ts",
+    "packages/domain/src/**/*.ts",
+    "packages/adapters/src/**/*.ts",
+    "apps/cli/src/**/*.ts",
+    "apps/mcp-server/src/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", "src/templates", "apps/web"]
+}

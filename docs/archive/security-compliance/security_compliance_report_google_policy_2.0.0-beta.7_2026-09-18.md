@@ -74,7 +74,7 @@ This report evaluates and certifies the security, compliance, operational integr
 - Extension installation is restricted exclusively to Antigravity IDE via official CLI mechanisms.
 
 ### 3.4 Token Savings & Telemetry Invariants
-- Zero modification to token savings telemetry flow logic, preserving the verified 83%–98% token reduction across all clients.
+- Zero modification to token savings telemetry flow logic, preserving verified bounded-retrieval token reduction across all clients (later standardized conservatively to 60%–90%).
 - Bounded file tools enforce strict line, span, and clean output constraints.
 
 ---

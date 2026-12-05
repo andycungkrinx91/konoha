@@ -6,8 +6,8 @@ The Akatsuki Lab has its own SQLite database. It is not a schema inside `konoha.
 
 | Store | Path | Resolver | Schema owner |
 |-------|------|----------|--------------|
-| Main DB | `KONOHA_DB_PATH` or `~/.konoha/konoha.db` | `src/db.js#getConnection` | `src/db_schema.js#setupSchema` |
-| Lab DB | `KONOHA_LAB_DB_ROOT` + `lab.db`, default `~/.konoha/akatsuki-lab/lab.db` | `src/workflow/akatsuki/lab_db.js#getLabDbPath` | `src/workflow/akatsuki/lab_db.js#setupLabSchema` |
+| Main DB | `KONOHA_DB_PATH` or `~/.konoha/konoha.db` | `src/db.ts#getConnection` (`packages/kernel/src/db.ts`) | `packages/kernel/src/db_schema.ts#setupSchema` |
+| Lab DB | `KONOHA_LAB_DB_ROOT` + `lab.db`, default `~/.konoha/akatsuki-lab/lab.db` | `src/workflow/akatsuki/lab_db.ts#getLabDbPath` | `src/workflow/akatsuki/lab_db.ts#setupLabSchema` |
 
 `KONOHA_AKATSUKI_LAB_DB` overrides the explicit file path, but only through `assertLabDbPath` — an override pointing outside the lab root, or at the main DB, throws.
 
@@ -15,13 +15,13 @@ The Akatsuki Lab has its own SQLite database. It is not a schema inside `konoha.
 
 | Guard | Location | Behavior |
 |-------|----------|----------|
-| Persona-memory writes | `src/workflow/kage-reviewer/skill_guardian.js` | Passes `db.DB_PATH` (main connection getter) explicitly; never inherits a lab path |
-| `isLabDbPath(p)` | `src/skill_authorization.js` | True only when `p` resolves strictly under `KONOHA_LAB_DB_ROOT` and is not the main DB path |
-| `assertLabDbPath(p)` | `src/skill_authorization.js` | Throws `LAB_DB_ISOLATION_VIOLATION` |
-| `openRawConnection(dbPath)` | `src/db.js` | Opens an explicit path with pragmas only: no legacy skills migration, no vector setup, no `KONOHA_DB_PATH` inheritance |
-| Main connector guard | `src/db.js#getConnection` | Throws `LAB_DB_ISOLATION_VIOLATION: Use lab_db.openLabDb() for lab paths.` for any lab path |
-| `openLabDb()` | `src/workflow/akatsuki/lab_db.js` | Asserts the path, then opens via `openRawConnection`; never reads `KONOHA_DB_PATH` |
-| Lab child env | `src/workflow/akatsuki/lab.js#_labChildEnv` | Every `lxc`/`docker` child gets `KONOHA_DB_PATH` pinned to the lab DB |
+| Persona-memory writes | `src/workflow/kage-reviewer/skill_guardian.ts` | Passes `db.DB_PATH` (main connection getter) explicitly; never inherits a lab path |
+| `isLabDbPath(p)` | `packages/domain/src/skill_authorization.ts` | True only when `p` resolves strictly under `KONOHA_LAB_DB_ROOT` and is not the main DB path |
+| `assertLabDbPath(p)` | `packages/domain/src/skill_authorization.ts` | Throws `LAB_DB_ISOLATION_VIOLATION` |
+| `openRawConnection(dbPath)` | `src/db.ts` | Opens an explicit path with pragmas only: no legacy skills migration, no vector setup, no `KONOHA_DB_PATH` inheritance |
+| Main connector guard | `src/db.ts#getConnection` | Throws `LAB_DB_ISOLATION_VIOLATION: Use lab_db.openLabDb() for lab paths.` for any lab path |
+| `openLabDb()` | `src/workflow/akatsuki/lab_db.ts` | Asserts the path, then opens via `openRawConnection`; never reads `KONOHA_DB_PATH` |
+| Lab child env | `src/workflow/akatsuki/lab.ts#_labChildEnv` | Every `lxc`/`docker` child gets `KONOHA_DB_PATH` pinned to the lab DB |
 
 The guards are path-based, so a config flag, an option object, or an environment variable cannot move a lab write into the main store. The main connector refuses lab paths; the lab opener refuses everything else.
 
@@ -56,7 +56,7 @@ Teardown purge is best-effort by construction: a failed unlink leaves the file i
 
 ## Verification
 
-`tests/test_akatsuki_skill_authz_db_isolation.js` sections E–G:
+`tests/test_akatsuki_skill_authz_db_isolation.ts` sections E–G:
 
 - distinct realpaths for main and lab files
 - lab schema is exactly `lab_runs` + `lab_tool_invocations` + `kali_tools` + `red_skill_audit`
@@ -73,7 +73,7 @@ Teardown purge is best-effort by construction: a failed unlink leaves the file i
 - Windows-style, canonical, and traversal paths classify correctly
 - existing-file-only open refuses to create a lab DB, including paths carrying `?`, `#`, or spaces
 
-`tests/test_akatsuki_lab_isolation_section_i.js` section I — physical isolation, measured:
+`tests/test_akatsuki_lab_isolation_section_i.ts` section I — physical isolation, measured:
 
 | Case | Assertion | Result |
 |------|-----------|--------|
@@ -90,7 +90,7 @@ Teardown purge is best-effort by construction: a failed unlink leaves the file i
 
 I1 and I2 are not vacuous: `initLab` returns `ok: true` with `status: 'created'` and `provisionLab` returns `ok: true` in the same configuration, so the provisioning path runs to completion while the main DB stays byte-identical. `initLab` does not create `lab.db` — only `openLabDb()` does — which is why I1's byte comparison is the meaningful assertion.
 
-The hardlink guard (`_sharesInodeWithMainDb` in `src/skill_authorization.js`) closes the one alias `fs.realpathSync` cannot see: two names for one inode. It compares `dev`/`ino` against the resolved main DB and returns `false` when either side is absent, so a fresh install is never blocked. Ordinary lab paths are unaffected (I9 asserts `fresh.db` still passes).
+The hardlink guard (`_sharesInodeWithMainDb` in `packages/domain/src/skill_authorization.ts`) closes the one alias `fs.realpathSync` cannot see: two names for one inode. It compares `dev`/`ino` against the resolved main DB and returns `false` when either side is absent, so a fresh install is never blocked. Ordinary lab paths are unaffected (I9 asserts `fresh.db` still passes).
 
 Absence is decided narrowly, via `_statOrAbsent`: only `ENOENT`/`ENOTDIR` mean "not there
 yet". Any other `statSync` failure (`EACCES`, `EIO`, `ELOOP`) leaves the separation unproven
@@ -107,7 +107,7 @@ itself. Engine selection is the only per-OS branch.
 | Platform | Engine | Verified by |
 |----------|--------|-------------|
 | Linux | LXC only, no Docker fallback | `getRequiredEngine('linux')`, `test_akatsuki_lab_isolation` |
-| Windows | Docker; `where` for tool probing | `getRequiredEngine('win32')`, `where` branch in `lab.js#_probeBinary` |
+| Windows | Docker; `where` for tool probing | `getRequiredEngine('win32')`, `where` branch in `lab.ts#_probeBinary` |
 | macOS | Docker | `getRequiredEngine('darwin')`, mock-runner `getLabStatus` cases |
 | Anything else | `null` → prerequisite check fails closed | `getRequiredEngine('sunos')` |
 

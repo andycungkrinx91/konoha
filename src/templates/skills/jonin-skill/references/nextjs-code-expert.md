@@ -248,7 +248,7 @@ Whenever generating or modifying Next.js frontend code, execute this pipeline to
 
 Visual direction comes from the 9-field design brief — no fixed palette, theme count, carousel count, or dataset size.
 
-1. **Palette & Type**: Define one project-specific token set in `@theme` (`--color-brand`, `--color-accent`, surfaces, text, borders) from the brief, with WCAG AA contrast. Single theme unless the brief asks for user-selectable themes.
+1. **Palette & Type**: Define a project-specific 4-gradient token set in `@theme` (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, surfaces, text, luminous hairline borders) from the brief, with full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` tokens, `1px` hairline border, specular `inset 0 1px 0` inner-glow) and WCAG AA contrast (`>= 4.5:1`). Single or multi-theme follows the brief.
 2. **Theme Control**: Optional. Add a switcher only when multiple themes exist, and persist the choice under the project's own key — never a shared house key.
 3. **Imagery & Motion**: Choose hero treatment, carousel usage, and hover choreography from the brief. 3D tilt, glow, and gradient treatments are options, not requirements.
 4. **Custom Styled SVG/CSS Logo**: Inline SVG built from the project's token colors, paired with typography matching the actual project name.
@@ -260,20 +260,40 @@ Visual direction comes from the 9-field design brief — no fixed palette, theme
 
 ## 💻 Production-Ready Next.js App Router Component Templates
 
-### 1. `app/globals.css` (Tailwind v4 Project Tokens)
+### 1. `app/globals.css` (Tailwind v4 Project Tokens, 4-Gradient & Full Glassmorphism)
 ```css
 @import "tailwindcss";
 
-:root {
-  /* Project tokens from the design brief — replace these values. */
-  --theme-primary: #4f46e5;
-  --theme-accent: #06b6d4;
-  --theme-gradient: linear-gradient(135deg, var(--theme-primary), var(--theme-accent));
-  --theme-glow: rgba(79, 70, 229, 0.35);
-  --theme-surface: rgba(255, 255, 255, 0.85);
-  --theme-border: rgba(0, 0, 0, 0.08);
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --grad-1: var(--theme-grad-1, #f59e0b);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --theme-primary: var(--grad-3);
+  --theme-accent: var(--grad-4);
+  --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+  --theme-glow: rgba(99, 102, 241, 0.35);
+  --theme-surface: var(--bg-glass);
+  --theme-border: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
 }
-/* Add [data-theme="..."] blocks ONLY when the brief defines multiple themes. */
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+}
+
+.glass-surface {
+  background: linear-gradient(145deg, var(--theme-surface), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--theme-border);
+  box-shadow: var(--glass-specular);
+}
 ```
 
 ### 2. `components/ThemeSwitcher.tsx` (Optional — only when the brief has multiple themes)
@@ -472,11 +492,11 @@ export function HeroBanner({ slides, autoplayMs = 6000 }: { slides: SlideItem[];
 - **Image-to-Code Generation**: Agents can and should generate user interfaces from design images/mockups (such as png, jpg, webp, svg) present in the workspace. The agent must search the directory for design assets, analyze them, and translate the visual mockups into Next.js components.
 
   ### Next.js-Specific Image-to-Code Design Match Comparison Workflow:
-  1. **Select Build Method**: If a design mockup or source folder is present, call `build_with_image_design` or its equivalent `build_from_source` tool. Both use source-fidelity rules and do not apply the default text-build template. Otherwise, call `build_from_text` to use the default premium visual effects template.
+  1. **Select Build Method**: If a design mockup or source folder is present, call `build_from_source`. It uses source-fidelity rules and does not apply the default text-build template. Otherwise, call `build_from_text` to use the default premium visual effects template.
   2. **Direct SVG/HTML Translation**: If a mockup is `.svg` or `.html`, inspect the source directly and translate it into React/JSX code to achieve 100% layout fidelity without vision token overhead.
   3. **Single-Image Vision Reading**: For binary images (`.png`, `.jpg`, `.webp`), open only the primary layout image first via `view_file` to identify the general structure.
   4. **Start Development Server**: Launch the Next.js development server with `pnpm run dev`.
-  5. **Visual Verification Loop**: Launch the dev server, then invoke `runLiveBrowserMonitor` (`src/workflow/jonin-builder/live_browser_monitor.js`) to open the app in the user's real browser and capture console errors plus responsive viewports (`375x812`, `768x1024`, `1440x900`). Compare the captured render against the design mockup. The former `konoha render` command no longer exists; do not call it.
+  5. **Visual Verification Loop**: Launch the dev server, then invoke `runLiveBrowserMonitor` (`src/workflow/jonin-builder/live_browser_monitor.ts`) to open the app in the user's real browser and capture console errors plus responsive viewports (`375x812`, `768x1024`, `1440x900`). Compare the captured render against the design mockup. The former `konoha render` command no longer exists; do not call it.
   6. **Layout Refinement via Diff Metrics**: Reconcile observed spacing, type-scale, and colour mismatches by adjusting Next.js JSX layout classes (`px`, `mx`, `flex`, `grid`, etc.), then re-run the monitor to confirm the difference is gone. Loop this refinement without re-reading image files to conserve tokens.
 - **Preserving Existing Codebase (Flow, Logic, and Style)**: When working inside an existing Svelte or Next.js project directory/workdir, the agent is strictly prohibited from altering the existing flow, core logic, or style guidelines of the project. It must respect and follow the current architecture, styling systems (like specific CSS setups or custom Tailwind configs), and logic flows without introducing breaking changes or refactoring existing styles.
 

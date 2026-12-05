@@ -218,7 +218,7 @@
     },
     {
       "name": "find_files_clean",
-      "description": "Find files while skipping build and VCS noise.",
+      "description": "Find files while skipping build and VCS noise. Call on the workspace root (dir='.') or parent directory first when a path is unknown or missing (exists: false).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -349,6 +349,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -358,45 +361,6 @@
         ],
         "additionalProperties": false
       }
-    },
-    {
-      "name": "find_skills",
-      "description": "Search indexed skills across global and project-scoped repositories (alias of find_skill).",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "keyword": {
-            "type": "string",
-            "minLength": 1
-          },
-          "limit": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 10
-          },
-          "agent": {
-            "type": "string"
-          },
-          "compact": {
-            "type": "boolean"
-          },
-          "task_id": {
-            "type": "string"
-          },
-          "session_id": {
-            "type": "string"
-          },
-          "flow_hash": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "keyword"
-        ],
-        "additionalProperties": false
-      },
-      "deprecated": true,
-      "replacedBy": "find_skill"
     },
     {
       "name": "list_skills",
@@ -442,6 +406,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -454,7 +421,7 @@
     },
     {
       "name": "use_skills",
-      "description": "Load and activate specific skill(s) by name from the database, with automatic fallback to mirror skills and warning if missing in database.",
+      "description": "Activate skill(s) by name from DB with mirror fallback.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -492,6 +459,9 @@
             "type": "string",
             "description": "Session identifier."
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string",
             "description": "Flow hash identifier for turn-by-turn skill binding."
@@ -515,50 +485,6 @@
         },
         "additionalProperties": false
       }
-    },
-    {
-      "name": "build_with_image_design",
-      "description": "Deprecated compatibility alias for build_from_source.",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100
-          },
-          "source_dir": {
-            "type": "string",
-            "minLength": 1
-          },
-          "framework": {
-            "type": "string",
-            "enum": [
-              "nextjs",
-              "next",
-              "react",
-              "nuxt",
-              "nuxt3",
-              "vue",
-              "sveltekit",
-              "svelte",
-              "angular",
-              "ng"
-            ]
-          },
-          "taste_dials": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "name",
-          "source_dir",
-          "framework"
-        ],
-        "additionalProperties": false
-      },
-      "deprecated": true,
-      "replacedBy": "build_from_source"
     },
     {
       "name": "build_from_source",
@@ -683,6 +609,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           },
@@ -700,11 +629,11 @@
           },
           "choice": {
             "type": "string",
-            "description": "HITL gate verdict submitted by the human operator: the option label they picked (e.g. 'Compact and approve', 'Reject and Regenerate PLAN', 'Remediation'), the numbered option (e.g. '1'), or a free-text custom choice."
+            "description": "HITL gate option label, number, or custom choice."
           },
           "refinement": {
             "type": "string",
-            "description": "Optional refinement guidance supplied alongside a custom/rejection choice at a HITL gate."
+            "description": "Optional guidance for reject/custom gate choice."
           }
         },
         "additionalProperties": false
@@ -750,6 +679,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -810,6 +742,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -857,6 +792,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -917,6 +855,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           },
@@ -965,7 +906,7 @@
     },
     {
       "name": "yamanaka",
-      "description": "Delegate generative 3D work to Yamanaka (Three.js/Manifold synthesis, live Blender refinement, PBR asset delivery).",
+      "description": "Delegate generative 3D and spatial asset work to Yamanaka.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1005,6 +946,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           },
@@ -1014,15 +958,15 @@
               "text_to_3d",
               "image_to_3d"
             ],
-            "description": "Generate from a text prompt or from a reference image."
+            "description": "Text prompt or reference image."
           },
           "image_path": {
             "type": "string",
-            "description": "Absolute path to a reference image (required when source_mode is image_to_3d)."
+            "description": "Reference image path for image_to_3d."
           },
           "target_polycount": {
             "type": "number",
-            "description": "Target triangle budget for the generated mesh."
+            "description": "Target triangle budget."
           },
           "texture_resolution": {
             "type": "number",
@@ -1032,7 +976,7 @@
               2048,
               4096
             ],
-            "description": "PBR texture resolution for Blender refinement."
+            "description": "PBR texture resolution."
           },
           "compute": {
             "type": "string",
@@ -1041,7 +985,24 @@
               "gpu",
               "cpu"
             ],
-            "description": "Compute device preference; falls back to CPU when no GPU is available."
+            "description": "Compute device preference."
+          },
+          "preset": {
+            "type": "string",
+            "enum": [
+              "product_shot",
+              "character",
+              "room",
+              "logo_3d",
+              "cinematic"
+            ]
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "2d",
+              "3d"
+            ]
           }
         },
         "additionalProperties": false
@@ -1137,6 +1098,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           },
@@ -1210,6 +1174,9 @@
           "session_id": {
             "type": "string"
           },
+          "client": {
+            "type": "string"
+          },
           "flow_hash": {
             "type": "string"
           }
@@ -1257,6 +1224,9 @@
             "type": "string"
           },
           "session_id": {
+            "type": "string"
+          },
+          "client": {
             "type": "string"
           },
           "flow_hash": {
@@ -1318,11 +1288,28 @@
           "task_id": {
             "type": "string"
           },
+          "session_id": {
+            "type": "string"
+          },
+          "client": {
+            "type": "string"
+          },
           "validation": {
             "type": "array",
             "items": {
               "type": "string"
             }
+          },
+          "ui_surface": {
+            "type": "string",
+            "enum": [
+              "marketing",
+              "application",
+              "docs"
+            ]
+          },
+          "ui_opt_out": {
+            "type": "boolean"
           }
         },
         "required": [
@@ -1422,7 +1409,29 @@
             "items": {
               "type": "string"
             },
-            "description": "URLs the caller already knows. Canonicalized (tracking params, trailing slash, scheme and host case) and filtered out, so only net-new results are returned."
+            "description": "Known URLs to exclude."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "image_search",
+      "description": "Search the web for images with the independent DuckDuckGo Images tool (share-licence filter).",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1
+          },
+          "num_results": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 50
           }
         },
         "required": [
@@ -1791,7 +1800,7 @@
         "properties": {
           "agent_name": {
             "type": "string",
-            "description": "Specific agent archetype to load (e.g. 'sannin', 'kage', 'jonin', 'anbu', 'genin', 'chunin', 'tokubetsu-jonin')."
+            "description": "Agent archetype (e.g. 'sannin', 'kage', 'jonin')."
           },
           "project_path": {
             "type": "string",
@@ -1927,7 +1936,7 @@
     },
     {
       "name": "diagram_create",
-      "description": "Generate scalable SVG architecture diagram from structured nodes and edges.",
+      "description": "Generate scalable SVG architecture diagram from structured nodes and edges, optionally with Mermaid source and an animated WebP.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1967,6 +1976,18 @@
             "items": {
               "type": "object"
             }
+          },
+          "formats": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "svg",
+                "mermaid",
+                "webp"
+              ]
+            },
+            "description": "Outputs: 'svg', 'mermaid', 'webp'."
           }
         },
         "required": [
@@ -1979,45 +2000,136 @@
     },
     {
       "name": "animation_export",
-      "description": "Convert diagram or pipeline animation to animated GIF or PNG.",
+      "description": "Convert a diagram SVG (or raw html_content) into an animated WebP, GIF, or static PNG.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "input_path": {
+            "type": "string",
+            "description": "Source SVG file path. Ignored when html_content is given."
+          },
+          "html_content": {
+            "type": "string",
+            "description": "HTML/CSS/JS animation body; takes precedence over input_path"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "Destination file path (.webp, .gif or .png)"
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "webp",
+              "gif",
+              "png"
+            ],
+            "description": "Target format (default: inferred from output_path, else webp)"
+          },
+          "duration_ms": {
+            "type": "number",
+            "description": "Requested duration in ms; rounded up to a whole 2.4 s edge period (default 3000)"
+          },
+          "duration_sec": {
+            "type": "number",
+            "description": "Requested duration in seconds; same loop alignment"
+          },
+          "fps": {
+            "type": "number",
+            "description": "Frame rate for capture (default: 15)"
+          },
+          "width": {
+            "type": "number",
+            "description": "Viewport width when the source declares none (default 1600)"
+          },
+          "height": {
+            "type": "number",
+            "description": "Viewport height when the source declares none (default 900)"
+          }
+        },
+        "required": [
+          "output_path"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "diagram_export",
+      "description": "Render one diagram model to Mermaid, animated WebP and SVG in one call.",
       "inputSchema": {
         "type": "object",
         "properties": {
           "output_path": {
             "type": "string",
-            "description": "Destination file path (.gif or .png)"
+            "description": "Destination SVG; .mmd and .webp derive from it"
           },
-          "format": {
+          "mermaid_path": {
+            "type": "string",
+            "description": "Explicit .mmd path"
+          },
+          "webp_path": {
+            "type": "string",
+            "description": "Explicit .webp path"
+          },
+          "title": {
+            "type": "string",
+            "description": "Diagram title"
+          },
+          "nodes": {
+            "type": "array",
+            "description": "Nodes (id, label, optional type/group)",
+            "items": {
+              "type": "object"
+            }
+          },
+          "edges": {
+            "type": "array",
+            "description": "Edges between node ids",
+            "items": {
+              "type": "object"
+            }
+          },
+          "groups": {
+            "type": "array",
+            "description": "Groups; become subgraphs and SVG frames",
+            "items": {
+              "type": "object"
+            }
+          },
+          "direction": {
             "type": "string",
             "enum": [
-              "gif",
-              "png"
+              "TD",
+              "LR",
+              "RL",
+              "BT"
             ],
-            "description": "Target format (gif or png)"
+            "description": "Mermaid flow direction"
           },
-          "html_content": {
+          "orientation": {
             "type": "string",
-            "description": "HTML/CSS/JS content rendering the animation in headless Chromium"
+            "description": "SVG layout: horizontal or vertical"
           },
-          "duration_ms": {
+          "duration_sec": {
             "type": "number",
-            "description": "Total animation duration in milliseconds (default: 3000)"
+            "description": "Animation length before loop alignment (2.4)"
           },
           "fps": {
             "type": "number",
-            "description": "Frame rate for GIF export (default: 15)"
+            "description": "WebP frame rate (15)"
           },
           "width": {
             "type": "number",
-            "description": "Viewport width (default: 1200)"
+            "description": "Canvas width (1600)"
           },
           "height": {
             "type": "number",
-            "description": "Viewport height (default: 675)"
+            "description": "Canvas height (900)"
           }
         },
         "required": [
-          "output_path"
+          "output_path",
+          "title",
+          "nodes"
         ],
         "additionalProperties": false
       }

@@ -24,10 +24,10 @@ export interface FormFieldConfig {
   type?: 'text' | 'password' | 'number' | 'url' | 'email' | 'textarea' | 'select' | 'checkbox' | 'radio' | 'file';
   placeholder?: string;
   helperText?: string;
-  defaultValue?: any;
+  defaultValue?: unknown;
   required?: boolean;
   options?: Array<{ label: string; value: string }>; // For select or radio
-  validate?: (value: any, allValues: Record<string, any>) => string | null | undefined;
+  validate?: (value: unknown, allValues: Record<string, unknown>) => string | null | undefined;
   autocomplete?: string;
 }
 
@@ -38,7 +38,7 @@ export interface FormDialogOptions {
   submitText?: string;
   cancelText?: string;
   variant?: DialogVariant;
-  onSubmit?: (values: Record<string, any>) => Promise<void> | void;
+  onSubmit?: (values: Record<string, unknown>) => Promise<void> | void;
 }
 
 type DialogQueueItem =
@@ -51,7 +51,7 @@ type DialogQueueItem =
   | {
       type: 'form';
       options: FormDialogOptions;
-      resolve: (values: Record<string, any> | null) => void;
+      resolve: (values: Record<string, unknown> | null) => void;
       triggerEl: HTMLElement | null;
     };
 
@@ -136,7 +136,7 @@ class DialogManager {
     });
   }
 
-  async resolveCurrent(result: any) {
+  async resolveCurrent(result: boolean | Record<string, unknown> | null) {
     const item = this._current;
     if (!item) return;
 
@@ -147,7 +147,11 @@ class DialogManager {
       } catch (_) { /* ignore */ }
     }
 
-    item.resolve(result);
+    if (item.type === 'confirm') {
+      item.resolve(Boolean(result));
+    } else {
+      item.resolve(result && typeof result === 'object' ? result : null);
+    }
     this._current = null;
     this._isLoading = false;
     this._errorMessage = null;

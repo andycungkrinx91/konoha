@@ -1,5 +1,7 @@
 # Security Compliance Report — Socket Alert Remediation & Subagent Spawn Correctness (v2.2.23)
 
+> **Historical snapshot, paths reflect the tree at that date.**
+
 **Product:** Konoha (`konoha-mcp`) — Multi-Agent MCP Orchestrator & Token-Saving Skills-DB Engine  
 **Version:** 2.2.23  
 **Report Date:** 2026-11-17  
@@ -84,9 +86,7 @@ release, not grows.
 The three generated hook payloads (`src/mcp_clients/command_code.js`,
 `src/mcp_clients/claude_code_hooks.js`, `src/pi_blocker_template.js`) each wrapped their
 guardrail checker in `new Function(source)()`. They now emit the checker as a function
-expression with its source embedded verbatim, which also removed the `JSON.stringify`
-that forced the wrapper in the first place. Behaviour is unchanged: the generated hooks
-still refuse native reads and `rm -rf /`, and unmanaged sessions still pass through.
+expression with its source embedded verbatim, removing the `JSON.stringify` wrapper. Native reads and `rm -rf /` stay blocked. Unmanaged sessions pass through.
 
 `tests/test_no_dynamic_execution.js` scans every runtime file for `eval(`,
 `new Function(`, `Function('…')`, `require('vm')`, and `runIn(New)Context(`, asserts the
@@ -118,14 +118,10 @@ source map). All three are deleted by pnpm patches, and the `browser` manifest f
 removed so nothing can resolve them.
 
 **Postinstall denied.** `onnxruntime-node`'s postinstall fetches CUDA EP binaries from
-NuGet without checksum verification. `allowBuilds` denies it; the JS binding ships
-prebuilt, so ONNX inference is unaffected.
+NuGet without checksum verification. `allowBuilds` blocks it. ONNX inference stays intact because the JS binding ships prebuilt.
 
-**Attribution complete.** `bundleDependencies` pulls the whole transitive closure of
-`cfb`, `pptxgenjs`, and `xlsx-populate`, so the tarball redistributes 19 packages under
-Apache-2.0, MIT, ISC, and BlueOak-1.0.0. `NOTICE` now names each with its license and
-copyright, records `jszip`'s MIT option, and states that each ships its own unmodified
-license file.
+**Attribution complete.** `bundleDependencies` pulls the transitive closure of
+`cfb`, `pptxgenjs`, and `xlsx-populate` (19 packages under Apache-2.0, MIT, ISC, and BlueOak-1.0.0). `NOTICE` names each package with its license and copyright, records `jszip`'s MIT option, and notes that unmodified license files ship alongside them. All 19 match.
 
 ---
 
@@ -168,14 +164,9 @@ caller, and the Windows path could not launch five of the eight harnesses at all
 | Deployed agent files froze at the version that first wrote them | `isKonohaOwnedAgentFile()` accepted only the `generated_by: konoha` frontmatter marker, while Konoha 2.2.x agent files identify themselves by the managed contract block in the body. The deploy read its own older output as user-authored and parked every update as `.konoha-proposed`, so `@genin` kept `Write`/`Edit`/`Bash` grants from 2.2.18 | The contract block is recognised as ownership; a superseded `.konoha-proposed` is removed by the overwrite it was waiting for |
 | Delegated agents had no Konoha tools at all | A suite run with a temporary `HOME` auto-detected the repository as a project and rewrote its `.omp/mcp.json` to point at the sandbox's launcher, which no longer exists. Every later OMP child in that checkout failed to start the Konoha MCP server (`exited with code 1 before responding`) | A sandboxed home (compared against `os.userInfo()`, not the overridable `HOME`) never writes project config |
 
-**Windows.** npm/pnpm install these CLIs as `.cmd` shims, and Node refuses to spawn a
-`.cmd`/`.bat` without a shell (EINVAL since the CVE-2024-27980 fix), so `claude`,
-`cursor-agent`, `opencode`, `command-code`, and `pi` were unreachable on Windows. The
-binary is now resolved to its absolute `PATH` location (`PATHEXT`-aware, execute-bit
-checked on POSIX), and a `.cmd`/`.bat` is launched through `ComSpec /d /s /c` with
-`windowsVerbatimArguments`. `cmd.exe` treats a newline as a command separator, so on that
-one route the task's newlines collapse to spaces rather than truncating the command; every
-other platform passes the task text verbatim.
+**Windows.** npm and pnpm install these CLIs as `.cmd` shims, and Node refuses to spawn a
+`.cmd`/`.bat` without a shell (EINVAL since the CVE-2024-27980 fix), leaving `claude`,
+`cursor-agent`, `opencode`, `command-code`, and `pi` unreachable on Windows. We now resolve the binary to its absolute `PATH` location (`PATHEXT`-aware, execute-bit checked on POSIX) and launch `.cmd`/`.bat` shims via `ComSpec /d /s /c` with `windowsVerbatimArguments`. Because `cmd.exe` treats newlines as command separators, newlines in task text collapse to spaces on that route. Other platforms pass verbatim.
 
 Because the process held is now `cmd.exe` rather than the harness, cancellation uses
 `taskkill /pid <pid> /T` (with `/F` only on the escalation pass) so the harness cannot
@@ -239,9 +230,8 @@ self-certified here. The reported `2.2.22` baseline was Supply Chain 83, Vulnera
 workspaces, plus
 the packed-artifact scan in §4. Both are necessary but neither is the vendor's score.
 
-> **2026-11-19:** the local proxy is now the mandatory gate, and Socket.dev scanning is opt-in
-> (`pnpm audit:socket` with `SOCKET_CLI_API_TOKEN`). Nothing in the mandatory path needs an
-> account, so the unreachable API above no longer blocks a release.
+> **2026-11-19:** The local proxy is now the mandatory gate, while Socket.dev scanning is opt-in
+> (`pnpm audit:socket` with `SOCKET_CLI_API_TOKEN`). No account is needed on the mandatory path.
 
 ---
 
@@ -249,8 +239,7 @@ the packed-artifact scan in §4. Both are necessary but neither is the vendor's 
 
 `cross-platform.yml` runs the suite on `ubuntu-latest` (8 shards), `macos-latest` (5
 shards), and `windows-latest` (16 shards) with `fail-fast: false` and a 90-minute cap.
-Shards are partitioned dynamically, so the new suite is picked up on all three operating
-systems without a matrix edit.
+Dynamic shard partitioning picks up new suites automatically across all three OSes. No matrix edit needed.
 
 Those legs cannot be executed from this Linux host. The Windows-specific code paths are
 covered by a `process.platform`-pinned probe (check 13) and by unit checks on the kill

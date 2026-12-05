@@ -48,7 +48,7 @@ This review covers the Konoha MCP runtime v2.0.0-beta.4, focusing on the Windows
 - **Synchronized Client Footprint**: Implemented high-performance mtime/size caching (`copySkillsDirFast` and `treeFingerprint`) keeping 7 client directories (`~/.cursor/skills`, `~/.gemini/antigravity-cli/skills`, `~/.claude/skills`, `~/.config/opencode/skills`, `~/.opencode/skills`, `~/.commandcode/skills`, `~/.codex/skills`) in complete synchronization with canonical template skills.
 - **Automatic Project Skills Migration**: Discovers project-scoped skills (`<workspace>/.agents/skills`, `skills/`, `.cursor/skills`, `.gemini/skills`) dynamically during MCP initialization and on-demand lookups, automatically ingesting them into SQLite FTS5 database (`skills.db`).
 - **Canonical Skill Protection**: Enforced strict protection invariants ensuring template skills in `src/templates/skills/` are never pruned during `--force` migration, and non-skill root files are filtered from skill distributions.
-- **Unified Tool Aliasing**: Exposed `find_skills` as a valid tool alias for `find_skill` across Python MCP server, Node.js file tools router, and client manifest schemas.
+- **Unified Tool Aliasing**: Exposed a plural skill-search alias (since retired) for `find_skill` across Python MCP server, Node.js file tools router, and client manifest schemas.
 - **Compliance Status**: **PASS**.
 
 ### 6. Full Automated Regression Suite Verification

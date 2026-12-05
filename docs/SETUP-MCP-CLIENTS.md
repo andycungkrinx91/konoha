@@ -4,7 +4,7 @@ Konoha registers **konoha** and **aislop** for every supported client detected d
 | Client | Auto-setup with `konoha init` | Runtime config |
 |--------|------------------------------|----------------|
 | **Antigravity CLI/IDE** | MCP setup when detected; operates via standard MCP configuration (`konoha`, `aislop`) with local [OI] proxy gateway on port 19999 | `~/.gemini/config/mcp_config.json`; embedded gateway on `127.0.0.1:19999` |
-| **Cursor** | When detected | `~/.cursor/mcp.json` and project `.cursor/mcp.json` |
+| **Cursor** | When detected | `~/.cursor/mcp.json`, `~/.cursor/rules/`, `~/.cursor/agents/`, and `~/.cursor/aislop/` |
 | **Claude Code** | When detected | `~/.claude.json` → `mcpServers` |
 | **OpenCode** | When detected | `~/.config/opencode/opencode.json` → `mcp` (legacy `~/.opencode/config.json` is detected) |
 | **Command Code** | When detected as `cmd` or `commandcode` | `~/.commandcode/mcp.json` → `mcpServers` |
@@ -49,9 +49,9 @@ cd konoha
 pnpm install
 
 # 3. Initialize Konoha runtime & SQLite database (no client config injection by default)
-node bin/cli.js init --yes
+node bin/cli.ts init --yes
 
-# 4. Append Konoha configuration per coding client (global + project, IDE + CLI):
+# 4. Append Konoha configuration per coding client (global user harness config only, IDE + CLI):
 konoha init --client=cursor
 konoha init --client=claude
 konoha init --client=opencode
@@ -74,7 +74,7 @@ konoha init --client=all
 ### Direct Initialization & Config Backup / Restore
 ```bash
 npm exec --yes --package=konoha-mcp@latest -- konoha init
-# Append configuration per client (preserves existing global & project settings):
+# Append configuration per client (preserves existing global user harness settings):
 konoha init --client=cursor
 konoha init --client=claude
 konoha init --client=opencode
@@ -85,7 +85,7 @@ konoha init --client=antigravity
 konoha init --client=commandcode
 konoha init --client=all
 
-# Back up and restore client configurations (global & project scopes):
+# Back up and restore global client configurations:
 konoha config backup --client=all --scope=all
 konoha config backups --client=all
 konoha config restore --client=cursor --scope=all
@@ -116,7 +116,7 @@ konoha test
 konoha doctor --yes
 ```
 
-> **Runtime layout invariant**: `~/.konoha/mcp/`, `~/.konoha/file_tools/`, and `~/.konoha/workflow/` are **valid** and required when present — the deployed `file_tools_router.js` requires `./mcp/runtime_state` and `./workflow/qa-automation/qa_tools` from the runtime root. Only *flattened* mirrors (loose files with the nested directories missing) are invalid; `konoha doctor --yes` purges exactly those and leaves intact trees alone. `~/.konoha/src/` is mirrored in full, so `~/.konoha/src/mcp/langgraph/nodes/*.js` must exist and load.
+> **Runtime layout (`src/deploy_runtime_prune.ts`)**: Active compiled entrypoints and modules live under `~/.konoha/dist/src/` (alongside `~/.konoha/dist/bin/`, `packages/*`, and `apps/*`). Legacy flat runtime directories listed in `LEGACY_FLAT_RUNTIME_DIRS` — including `src`, `bin`, `bridge`, `code_intel`, `file_tools`, `mcp`, `mcp_clients`, `workflow`, `web`, `telegram`, `templates`, `prompts`, `document_engine`, `diagram_engine`, and `animation_engine` — plus root-level shims (`file_tools_launcher.sh`, `mcp_tool_manifest.json`, and root `.js` mirrors/symlinks) are automatically pruned once `~/.konoha/dist/src/` is present. `src/` and `bin/` and pure legacy mirrors are deleted, whereas any legacy directory holding unexpected non-mirror user files is quarantined intact to `~/.konoha/backups/legacy-runtime-<timestamp>/` (directories with escaping symlinks are skipped safely). Client MCP configurations point to `~/.konoha/dist/src/file_tools_launcher.js`.
 
 ---
 
@@ -164,11 +164,12 @@ konoha doctor --yes
 - `~/.config/opencode/opencode.json` → `mcp` (all projects on this machine) with strict OpenCode V1 `"permission"` rules schema (`read: "allow"`, `edit: "allow"`, `bash: "allow"`, `task: "allow"`, etc.), avoiding V2 `"permissions"` or root `"autoApprove"` properties that fail OpenCode v1.18+ validation.
 - `~/.config/opencode/AGENTS.md` → global Konoha contract.
 - `~/.config/opencode/rules/rtk.md` when RTK is installed; OpenCode has no supported RTK hook.
+- `~/.config/opencode/opencode.json` → per-agent tool gating: `build` and `plan` set `tools: { "konoha_*": false, "aislop_*": false }`, while the primary agent `konoha-workflow` keeps those tools and the `/konoha` command binds it through frontmatter `agent: konoha-workflow`. Ordinary turns therefore advertise no MCP tool schemas; only a `/konoha` run loads them.
 
 **Verify:** Open OpenCode IDE or run `opencode run` — should start cleanly with zero schema validation warnings and show `konoha` and `aislop` active.
 
 > **Configuration Preservation & Backup**:
-> When configuring `~/.config/opencode/opencode.json`, Konoha automatically creates a backup at `~/.config/opencode/opencode.json.bak` before making changes. The backup is created only if it does not already exist, permanently preserving the developer's original pre-setup configuration.
+> When configuring `~/.config/opencode/opencode.json`, Konoha creates a backup at `~/.config/opencode/opencode.json.bak` first, but only if one does not already exist so your original config stays intact. Safe by default.
 
 ---
 
@@ -185,7 +186,7 @@ konoha doctor --yes
 ```toml
 [mcp_servers.konoha]
 command = "node"
-args = ["/home/<user>/.konoha/file_tools_launcher.js"]
+args = ["/home/<user>/.konoha/dist/src/file_tools_launcher.js"]
 
 
 [mcp_servers.aislop]
@@ -209,7 +210,7 @@ approval_mode = "auto"
 **Verify:** Run `codex mcp list` or inspect `~/.codex/config.toml` — should show `konoha` and `aislop`.
 
 > **Configuration Preservation & Backup**:
-> When configuring `~/.codex/config.toml`, Konoha automatically creates a backup at `~/.codex/config.toml.bak` before making changes. The backup is created only if it does not already exist, preserving the pristine original configuration across multiple setup runs. Any user-defined custom agent tables (`[agents.<custom>]`) and top-level user settings are preserved byte-for-byte, and custom subagents from `~/.agents/agents.yaml` are written without duplicating tables.
+> When configuring `~/.codex/config.toml`, Konoha creates `~/.codex/config.toml.bak` before writing (if absent) so your original setup stays intact across runs. Any `[agents.<custom>]` tables and top-level user settings remain byte-identical, while custom subagents from `~/.agents/agents.yaml` are written without duplicating tables. Safe by default.
 
 ---
 
@@ -230,7 +231,7 @@ approval_mode = "auto"
   "mcpServers": {
     "konoha": {
       "command": "node",
-      "args": ["/home/<user>/.konoha/file_tools_launcher.js"],
+      "args": ["/home/<user>/.konoha/dist/src/file_tools_launcher.js"],
       "env": { "ACTIVE_CLIENT": "pi", "KONOHA_CLIENT": "pi", "KONOHA_SEMANTIC_SEARCH": "1" }
     },
     "aislop": {
@@ -242,9 +243,9 @@ approval_mode = "auto"
 ```
 
 **Notes:**
-- Pi reads MCP servers lazily through the adapter's single token-efficient `mcp` proxy tool — aligned with Konoha's token-reduction philosophy.
-- Konoha only writes the Pi-owned global override layer; it never touches shared configs (`~/.config/mcp/mcp.json`, `~/.agents/mcp.json`) or project files (`.mcp.json`, `.pi/mcp.json`).
-- `konoha uninstall` removes only the Konoha-owned server entries and leaves the adapter and any user servers intact.
+- Pi reads MCP servers lazily through the adapter's single `mcp` proxy tool.
+- Konoha writes only the Pi-owned global override layer, never touching shared configs (`~/.config/mcp/mcp.json`, `~/.agents/mcp.json`) or project files (`.mcp.json`, `.pi/mcp.json`).
+- `konoha uninstall` removes only Konoha-owned server entries and leaves the adapter and user servers intact. Clean removal.
 
 **Verify:** Run `pi list` (should show `pi-mcp-adapter`), inspect `~/.pi/agent/mcp.json`, then run `/mcp` inside a Pi session — should show `konoha` and `aislop`.
 
@@ -265,7 +266,7 @@ approval_mode = "auto"
     "konoha": {
       "type": "stdio",
       "command": "node",
-      "args": ["/home/<user>/.konoha/file_tools_launcher.js"],
+      "args": ["/home/<user>/.konoha/dist/src/file_tools_launcher.js"],
       "env": { "ACTIVE_CLIENT": "omp", "KONOHA_CLIENT": "omp", "KONOHA_SEMANTIC_SEARCH": "1" }
     },
     "aislop": {
@@ -279,10 +280,9 @@ approval_mode = "auto"
 
 **Notes:**
 - Configures valid OMP plugin schema (`$schema: "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json"`) and explicit stdio transport (`"type": "stdio"`) required by OMP's strict MCP validator.
-- OMP agents auto-enable and auto-use Konoha MCP tools (`konoha.find_skill`, `konoha.get_skill`, `konoha.code_search`) at the start of every new session.
-- Bounded file tools are enforced through `file_tools_launcher.js` with active client identification as `omp`.
-- Native OMP advisor review (`reviewMode: agent-end`) runs cleanly after all Konoha multi-agent workflows and Kage review gates conclude.
-- `konoha uninstall` cleanly strips only the Konoha block from `~/.omp/agent/AGENTS.md` and removes Konoha server entries from `mcp.json`.
+- OMP agents enable and use Konoha MCP tools (`konoha.find_skill`, `konoha.get_skill`, `konoha.code_search`) at session start.
+- Bounded file tools run through `~/.konoha/dist/src/file_tools_launcher.js` with `omp` as the active client, and native OMP advisor review (`reviewMode: agent-end`) runs after Konoha workflows and Kage gates finish.
+- `konoha uninstall` removes only the Konoha block from `~/.omp/agent/AGENTS.md` and Konoha entries from `mcp.json`. Clean removal.
 
 **Verify:** Check `~/.omp/agent/mcp.json` for `konoha` and `aislop` entries, and check `~/.omp/agent/AGENTS.md` for the Konoha contract block.
 
@@ -320,7 +320,7 @@ In the konoha repo: `find_skill("konoha maintenance")` after `konoha migrate`.
 
 A client listed as `none` still reaches every Konoha tool over MCP; run the workflow with `konoha.sannin`, or force a slice through a subprocess with `rtk konoha run-agent --agent <name> --task <text> --execute`, which works regardless of the harness.
 
-This table is pinned by `tests/test_client_capability_matrix.js`: editing the code without the doc, or the doc without the code, fails that test.
+This table is pinned by `tests/test_client_capability_matrix.ts`: editing the code without the doc, or the doc without the code, fails that test.
 
 ## Troubleshooting
 

@@ -11,10 +11,16 @@ tar -C /src \
     --exclude=./node_modules \
     --exclude=./apps/web/node_modules \
     --exclude=./apps/web/build \
-    -cf - . | tar -C /work -xf -
+    -cf - . | tar -C /work --no-same-owner -xf -
+if [ -d /src/.git ]; then
+  ln -s /src/.git /work/.git
+  mkdir -p "$HOME"
+  git config --system --add safe.directory /work
+fi
 cd /work
 
 pnpm install --frozen-lockfile --store-dir /pnpm-store
+pnpm build:ts
 
 # Browsers land in the named volume; the OS packages they link against are
 # container-local, so `--with-deps` runs every time. Re-downloading is skipped
@@ -34,6 +40,6 @@ pnpm test
 # Fresh-install smoke, mirroring the workflow's final step.
 export HOME=/tmp/konoha-smoke-home
 mkdir -p "$HOME"
-node bin/cli.js init --yes --no-project
-node bin/cli.js migrate --skip-embeddings
-node bin/cli.js version
+node dist/bin/cli.js init --yes --no-project
+node dist/bin/cli.js migrate --skip-embeddings
+node dist/bin/cli.js version

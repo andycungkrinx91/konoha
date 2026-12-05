@@ -9,7 +9,7 @@
 
 ## 1. Executive Summary & System Architecture Overview
 
-Konoha (`konoha-mcp` v2.2.3) is a token-efficient Model Context Protocol (MCP) orchestrator and specialist agent router designed for Node.js (>= 22.16.0). Its primary architectural objective is achieving an **83%–98% context token reduction** across eight supported AI development environments:
+Konoha (`konoha-mcp` v2.2.3) is a token-efficient Model Context Protocol (MCP) orchestrator and specialist agent router designed for Node.js (>= 22.16.0). Its primary architectural objective is achieving **bounded-retrieval context token reduction** (later standardized conservatively to **60%–90%**) across eight supported AI development environments:
 1. Antigravity IDE & CLI (`~/.gemini/config/mcp_config.json`, hooks)
 2. Cursor IDE & CLI (`~/.cursor/mcp.json`, `.cursor/rules/`)
 3. Claude Code (`~/.claude.json`)
@@ -54,7 +54,7 @@ A surface audit reveals a discrepancy between the 45 tools advertised in documen
 | Component | Manifest Tool Count | Active Router Handlers | Primary Responsibility |
 | :--- | :--- | :--- | :--- |
 | **Bounded File Tools** | 6 | 6 | `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean` |
-| **Skill Retrieval & DB**| 6 | 6 | `find_skill`, `find_skills`, `get_skill`, `list_skills`, `use_skills`, `optimize_prompt` |
+| **Skill Retrieval & DB**| 6 | 6 | `find_skill`, retired skill-search alias, `get_skill`, `list_skills`, `use_skills`, `optimize_prompt` |
 | **Website Builder** | 2 | 2 | `build_from_text`, `build_from_source` |
 | **Ninja Subagents** | 7 | 7 | `sannin`, `kage`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `report_from_agent` |
 | **SDLC Tasks & Memory** | 6 | 6 | `get_project_context`, `save_project_context`, `query_project_memory`, `save_persona_memory`, `query_persona_memory`, `list_persona_memories` |
@@ -87,7 +87,7 @@ A surface audit reveals a discrepancy between the 45 tools advertised in documen
 
 ### Audited Documents
 
-1. **`README.md`**: Up to date. Accurately documents all eight supported clients, token reduction guarantees (83%–98%), the 8-phase SDLC pipeline, and the 17 Animated WebP assets.
+1. **`README.md`**: Up to date. Accurately documents all eight supported clients, token reduction benchmarks (later standardized conservatively to 60%–90%), the 8-phase SDLC pipeline, and the 17 Animated WebP assets.
 2. **`docs/ARCHITECTURE.md`**: Fully aligned with live code. Covers invariants 1 through 98, including token savings telemetry, bounded file limits, and the Kage reviewer confidence gate.
 3. **`docs/BENCHMARK.md`**: Validated. Documents token savings benchmarks across small, medium, and large repositories with exact baseline figures.
 4. **`docs/LLM-BRIDGE-GATEWAY.md`**: Accurate. Details embedded gateway (`127.0.0.1:19999`) and Antigravity bridge extension (`127.0.0.1:1313`).

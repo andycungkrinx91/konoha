@@ -674,7 +674,6 @@ class DependencyMapper:
         # Find cycles using iterative DFS with color marking
         WHITE, GRAY, BLACK = 0, 1, 2
         color = {n: WHITE for n in internal_modules}
-        parent = {}
         cycles_found = set()  # Frozenset of cycles to deduplicate
 
         for start in internal_modules:

@@ -1,6 +1,6 @@
 ---
 name: konoha-maintenance
-description: Maintainer-only guide for developing, extending, and debugging the Konoha MCP Tools Orchestrator and its shipped runtime skill. Excluded from client/global skill sync.
+description: Maintainer-only guide for developing, extending, and debugging the Konoha MCP Tools Orchestrator (TypeScript, @konoha/contracts / backend controllers, SvelteKit Web UI) and its shipped runtime skill. Excluded from client/global skill sync.
 tags:
   - konoha
   - maintenance
@@ -8,30 +8,36 @@ tags:
   - internal
 ---
 
-# Konoha Maintenance (Developer-Only)
+# Konoha Maintenance (Developer-Only, v2.2.26)
 
-Repo-maintainer guidance for the Konoha MCP Tools Orchestrator and shipped `konoha` runtime skill. This skill lives in `.agents/dev-skills/` (not `src/templates/skills/`) so deploy/sync cannot ship it.
+Maintainer guide for the Konoha MCP Tools Orchestrator and shipped `konoha` runtime skill. Stored in `.agents/dev-skills/`, so `sync_skills.ts` and global client installers exclude it from every client skill tree.
+
+## v2.2.26 Codebase Stack
+
+- **Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `dist/`):** 100% Pure TypeScript across `src/` (`385` `.ts` files), `bin/` (`65` `.ts`), `scripts/` (`60` `.ts`), `tests/` (`548` `.ts`), `packages/` (`278` `.ts`), and `apps/` (`73` `.ts` + `138` `.svelte`) (`0` tracked `.js`/`.cjs`/`.mjs` files; Node.js `>=24` runs `.ts` scripts/tests natively via type stripping), compiling via `pnpm build:ts` to `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`), backed by `node:sqlite` (`PRAGMA user_version = 11`, `53` raw / `37` declared tables) and `@langchain/langgraph`.
+- **Workspace Monorepo & Layering (`packages/*`, `apps/*`):** ADR-0001/ADR-0002 pnpm workspace packages (`adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives`, plus `skills`) and app composition roots (`cli`, `mcp-server`, `web`) — `9` workspace packages / `19` workspace edges and `27` cross-domain edges (`pnpm check:layers --enforce`, `0` violations). Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/` (`src/web_server.ts` is the entry/facade, `127.0.0.1:1404`).
+- **Web Console (`apps/web/`):** Svelte 5 (`^5.59.2`) + SvelteKit 3 (`^3.4.1`, `@sveltejs/adapter-node`) + Tailwind CSS v4 + Vite 8 + Three.js (`0.187.0`), verified via `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E.
+- **Verification Pipeline:** `pnpm typecheck && pnpm build:ts && pnpm check:layers && node scripts/lint.ts && pnpm --dir apps/web run check && rtk npx aislop scan --changes`.
 
 ## Runtime vs Maintenance Split
 
-- **Shipped runtime skill:** `src/templates/skills/konoha/` with references `contract.md`, `task-format.md`, `mcp-tools-block.md`, `peragent-usage.md` (runtime-required; do not remove).
-- **Maintenance-only (this skill):** references below; keep them out of template/canonical skill trees.
+The shipped runtime skill lives in `src/templates/skills/konoha/` alongside `contract.md`, `task-format.md`, `mcp-tools-block.md`, and `peragent-usage.md`. Everything referenced below stays excluded from client/global skill sync and never enters template or canonical skill trees.
 
 ## Maintainer Workflow
 
 1. **Discover before editing** — `code_search` / `code_symbol` / `code_impact` against the absolute repo root; skills through Konoha MCP (`find_skill` / `get_skill`), never raw `cat`/`grep`.
-2. **Every shell command behind RTK** — `rtk node tests/…`, `rtk git …`, `rtk grep -n …`. RTK is mandatory in this repo, not optional.
+2. **Every shell command behind RTK** — `rtk node tests/…`, `rtk git …`, `rtk pnpm …`. RTK is mandatory in this repo, not optional.
 3. **Messages use `konoha/task-format`** — `**Feedback` / `**Task` / `**Rules` in; `**Result` / `**Evidence` / `**Blockers` / `**Next` out. The shipped skill serves it; do not fork the format.
-4. **Edit shipped content only in `src/templates/skills`**, then keep `.agents/skills` byte-identical. Deployed client copies are regenerated, never hand-edited.
+4. **Edit shipped content only in `src/templates/skills`**, then run `node scripts/sync_skills.ts` and keep `.agents/skills` + `packages/skills` byte-identical. Deployed client copies are regenerated, never hand-edited.
 
 ## Load Maintenance References
 
 | Need | Reference |
 |---|---|
-| 35 cardinal invariants + guard files | [invariants](references/invariants.md) |
-| Past shipped traps (v2.2.17 → 2.2.25) | [history](references/history.md) |
+| 36 cardinal invariants + guard files | [invariants](references/invariants.md) |
+| Past shipped traps (v2.2.17 → 2.2.26) | [history](references/history.md) |
 | LangGraph StateGraph / worktrees / HITL | [workflow](references/workflow.md) |
-| Architecture map | [architecture](references/architecture.md) |
+| Architecture map (TS, contracts, Svelte) | [architecture](references/architecture.md) |
 | Benchmark evidence | [benchmark](references/benchmark.md) |
 | Test inventory | [test](references/test.md) |
 | Code-intel/guardrail/spawn contracts | [codeintel-contracts](references/codeintel-contracts.md) |

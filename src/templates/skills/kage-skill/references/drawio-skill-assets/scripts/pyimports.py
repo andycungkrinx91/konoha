@@ -155,7 +155,8 @@ def main():
         edges = transitive_reduce(list(modules), edges)
     # Drop the shared package prefix from labels for readability; ids stay full.
     strip = base + "." if base else ""
-    label = lambda m: m[len(strip) :] if strip and m.startswith(strip) else m
+    def label(m):
+        return m[len(strip) :] if strip and m.startswith(strip) else m
 
     def node(m):
         d = {"id": m, "label": label(m)}

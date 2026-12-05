@@ -47,6 +47,9 @@ ENV/
 .env
 .env.local
 .env.*.local
+# A local .npmrc carries a plaintext npm _authToken; keep it on disk for installs,
+# never in the tree.
+.npmrc
 secrets.yaml
 *.tfvars
 key.pem
@@ -57,6 +60,9 @@ key.pem
 output.txt
 scratch/
 prompt.md
+# Local runtime state and generated canon assets: reviewed on disk, never committed.
+.konoha/
+canon/
 *.bak
 *.tmp
 *.temp
@@ -69,6 +75,7 @@ tests/snapshots/
 # Build artifacts
 dist/
 build/
+/bin/cli.js
 output/
 coverage/
 .nyc_output/
@@ -157,11 +164,14 @@ vendor/
 docker/windows-vm/logs/
 .cache
 
-# Alternate ONNX exports of a bundled model: only model.onnx and
-# model_quantized.onnx ship, the rest are 300 MB - 800 MB duplicates of the
-# same weights. Keep them out so a local export never lands in the repo.
+# Core bundled ONNX assets are explicitly protected; alternate ONNX exports
+# (300 MB - 800 MB duplicates) stay ignored so local exports never land in Git.
 assets/models/**/onnx/model_*.onnx
+!assets/models/**/onnx/model.onnx
 !assets/models/**/onnx/model_quantized.onnx
+!assets/models/**/config.json
+!assets/models/**/tokenizer.json
+!assets/models/**/tokenizer_config.json
 
 # Hugging Face snapshot residue beside a bundled model: .gitattributes would
 # drag the tracked .onnx weights into LFS, and the model card is upstream

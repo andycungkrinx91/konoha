@@ -111,7 +111,7 @@ async def deep_research(query: str) -> list[ResearchFinding]:
 
 #### 3. Vector Store Caching for Intermediate Results
 Caching intermediate research results prevents redundant crawling and accelerates
-retrieval. Konoha implements this locally in `src/mcp/chunin_knowledge.js` — no
+retrieval. Konoha implements this locally in `src/mcp/chunin_knowledge.ts` — no
 pgvector, no FAISS, no API key:
 
 - **Storage:** the `chunin_knowledge` table (schema v11) with an FTS5 index and a

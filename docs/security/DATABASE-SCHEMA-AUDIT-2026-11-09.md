@@ -1,5 +1,7 @@
 # Database Schema & Codebase Consistency Audit — 2026-11-09
 
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (`2026-11-09`): the original `.js` source paths and measurements below are preserved as historical audit evidence. In the current v2.2.26 Pure TypeScript tree, authored sources are `.ts` (canonical DB schema in `packages/kernel/src/db_schema.ts`) at schema v11 (`53` base / `37` declared tables).
+
 Scope: `konoha.db` (main store) and `lab.db` (Akatsuki Lab store). App version 2.2.19, schema version 5.
 
 Every number below was produced in this environment (Linux x64) from two databases:
@@ -28,7 +30,7 @@ One extension-owned virtual table (`_sqliteai_vector`) and three FTS5 shadow-tab
 
 > **Revision note (schema v8, Issue #12).** Schema v8 adds `memory_audit_events` and `memory_relations` (`src/memory_brain_ddl.js`) plus additive provenance/lifecycle columns on `persona_memories`. Fresh and migrated-live object counts advance from 43 to 45 base DDL tables (33 declared tables + 12 FTS5 shadow tables, excluding runtime `_sqliteai_vector`).
 
-> **Revision note (schema v9 inventory).** `CURRENT_SCHEMA_VERSION` 9 predates this revision; the v2.2.24 telemetry work (`6387a720`) adds `provider_usage` (`src/schema_ddl.js:48`), its two indexes, and the `REQUIRED_FAST_SCHEMA_TABLES` / `validateCanonicalSchema` entries. The current fresh inventory is 52 base DDL tables (36 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`), after schema v11 added `chunin_knowledge` and `chunin_knowledge_fts` (`src/chunin_knowledge_ddl.js`) for the Chunin research knowledge store; the v7/v8 measurements above remain as the historical record for those releases. `konoha doctor` reports `schema 9` and `app 2.2.24` separately.
+> **Revision note (schema v11 inventory).** `CURRENT_SCHEMA_VERSION` 11 builds on the v2.2.24 telemetry work (`6387a720`, which added `provider_usage` (`packages/kernel/src/schema_ddl.ts:46`), its two indexes, and `REQUIRED_FAST_SCHEMA_TABLES` / `validateCanonicalSchema` entries). After schema v11 added `chunin_knowledge` and `chunin_knowledge_fts` (`packages/kernel/src/chunin_knowledge_ddl.ts`) and `sdlc_contracts` (`packages/domain/src/workflow/kage-reviewer/sdlc_contract_store.ts:42`) joined the canonical schema, the current fresh inventory is 53 base DDL tables (37 declared + 16 FTS5 shadow tables, excluding runtime `_sqliteai_vector`); the v7/v8 measurements above remain as the historical record for those releases. `konoha doctor` reports `schema 11` and `app 2.2.26` separately.
 
 ## 2. Full schema inventory
 
@@ -106,6 +108,7 @@ Lab store FKs: `lab_tool_invocations.run_id → lab_runs.id`, `red_skill_audit.r
 | `chunin_knowledge` | `src/chunin_knowledge_ddl.js` | `src/mcp/chunin_knowledge.js` | `src/mcp/chunin_knowledge.js` | Live (v11) |
 | `chunin_knowledge_fts` | `src/chunin_knowledge_ddl.js` | FTS5 triggers on `chunin_knowledge` | `src/mcp/chunin_knowledge.js` | Live (v11) |
 | `sdlc_tasks` | `src/workflow/kage-reviewer/sdlc_manager.js:32` | `src/workflow/kage-reviewer/sdlc_manager.js`, `src/client_task_ingest.js` | Same + `src/web/controllers/activity_controller.js` | Live |
+| `sdlc_contracts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts:43` | `src/workflow/kage-reviewer/sdlc_contract_store.ts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts` | Live |
 | `webhooks` | `src/webhook_manager.js:22` | `src/webhook_manager.js` | `src/webhook_manager.js` | Live |
 | `schema_migrations` | `migrations/20261103_001_yamanaka_3d_canonical.sql` | `src/mcp/three_asset/db_3d_schema.js:203`, `profile_vocabulary_migration.js:75` | `src/mcp/three_asset/db_3d_schema.js:188` | Live |
 | `generation_jobs` | same migration file | `src/mcp/three_asset/db_3d_promotion.js` | `src/mcp/three_asset/db_3d_queries.js` | Live |
@@ -135,7 +138,7 @@ Fresh = 44 user tables (43 excluding runtime `_sqliteai_vector`). Live = 44 afte
 
 `kali_tools` was removed from the live store by the evidence-first remediation in Section 7; fresh and live now define the same table set.
 
-`user_version` is now written by exactly one function, `src/db_schema.js#setUserVersion` (historically `7` in Pass 3 below, currently `CURRENT_SCHEMA_VERSION = 9` per the alias-collapse revision note above). The previous second writer (`bin/lib/install_lifecycle.js`, `PRAGMA user_version = 2218`) is deleted, and `tests/test_schema_migrations_and_lifecycle.js` fails if any other file writes a literal `user_version = <n>`.
+`user_version` is now written by a single function, `src/db_schema.js#setUserVersion` (historically `7` in Pass 3 below, currently `CURRENT_SCHEMA_VERSION = 11`). The old second writer (`bin/lib/install_lifecycle.js`, `PRAGMA user_version = 2218`) is deleted, and `tests/test_schema_migrations_and_lifecycle.js` fails if any other file writes a literal `user_version = <n>`. Enforced by tests.
 
 `schema_migrations` rows on the fresh DB, with checksums recomputed from source:
 
@@ -159,7 +162,7 @@ Re-run after the schema/app version split, the isolation hardening, and the cybe
 | triggers | 6 | 6 |
 | `user_version` | 5 | 5 |
 
-> Superseded by the v6 numbers in Section 2. This pass is retained as the pre-v6 baseline the migration is measured against.
+> Superseded by the v6 numbers in Section 2, this pass remains here only as the pre-v6 baseline against which the migration is measured. Historical reference.
 | `integrity_check` | ok | ok |
 | `foreign_key_check` rows | 0 | 0 |
 
@@ -255,6 +258,7 @@ No `SCAN` was found on `skill_chunks` in a hot path that an index should serve.
 | `chunin_knowledge` | `src/chunin_knowledge_ddl.js` | schema v11 | `src/mcp/chunin_knowledge.js` | `src/mcp/chunin_knowledge.js` | `tests/test_chunin_knowledge.js` | this document Section 3 |
 | `chunin_knowledge_fts` | `src/chunin_knowledge_ddl.js` | schema v11 | FTS5 triggers on `chunin_knowledge` | `src/mcp/chunin_knowledge.js` | `tests/test_chunin_knowledge.js` | this document Section 3 |
 | `sdlc_tasks` | `src/workflow/kage-reviewer/sdlc_manager.js:32` | schema v5 | `sdlc_manager.js` | `sdlc_manager.js` | `tests/test_schema_migrations_and_lifecycle.js` | `docs/DATABASE-ERD.md` |
+| `sdlc_contracts` | `src/workflow/kage-reviewer/sdlc_contract_store.ts:43` | additive contract store | `sdlc_contract_store.ts` | `sdlc_contract_store.ts` | `tests/test_sdlc_contract_jsonl_concurrency.js` | this document Section 3 |
 | `webhooks` | `src/webhook_manager.js:22` | schema v5 | `src/webhook_manager.js` | `src/webhook_manager.js` | — | `docs/DATABASE-ERD.md` |
 | `schema_migrations` | migration SQL | `20261103_001` | `db_3d_schema.js:203` | `db_3d_schema.js:188` | `tests/test_schema_migrations_and_lifecycle.js` | `docs/DATABASE-ERD.md` |
 | `generation_jobs` | migration SQL | `20261103_001` | `db_3d_promotion.js` | `db_3d_queries.js` | `tests/test_schema_migrations_and_lifecycle.js` | `docs/DATABASE-ERD.md` |
@@ -278,12 +282,12 @@ Empty test cells are tests that do not exist and are not required: the table has
 
 ## 10. Documentation sync
 
-`docs/DATABASE-ERD.md:14-17` deliberately omits `assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`, `schema_migrations`, `validation_results`, `*_fts*`, `sqlite_sequence`, and `_sqliteai_vector` as "standalone storage" with no relationships or security relevance. That is a stated scope decision, not drift — the ERD is a relationship diagram, and this document is the complete inventory.
+`docs/DATABASE-ERD.md:14-17` omits `assets`, `asset_files`, `generation_jobs`, `llm_requests_3d`, `schema_migrations`, `validation_results`, `*_fts*`, `sqlite_sequence`, and `_sqliteai_vector` as standalone storage without relationships or security impact. That is a stated scope choice, not drift: the ERD maps relationships, while this file lists every table. Scope stays clear.
 
 Both gaps identified in pass 1 are closed:
 
-1. `docs/DATABASE-ERD.md` Section "Akatsuki Lab DB" diagrams all four lab tables (`lab_runs`, `lab_tool_invocations`, `red_skill_audit`, `kali_tools`) with their columns and the `run_id` relationships. The pass-1 note was stale — it read only the path row at line 8.
-2. `docs/QA-TEST-CHECKLIST.md` Section 1.3 now carries rows for `test_schema_migrations_and_lifecycle.js` (single-writer guard, 42-table shape), `test_schema_traceability.js`, `test_vps_safe_install.js`, `test_cyber_pack_opt_in.js`, and `test_anbu_intact.js`.
+1. `docs/DATABASE-ERD.md` Section "Akatsuki Lab DB" diagrams all four lab tables (`lab_runs`, `lab_tool_invocations`, `red_skill_audit`, `kali_tools`) with columns and `run_id` links, correcting the stale pass-1 note that read only line 8.
+2. `docs/QA-TEST-CHECKLIST.md` Section 1.3 now includes `test_schema_migrations_and_lifecycle.js`, `test_schema_traceability.js`, `test_vps_safe_install.js`, `test_cyber_pack_opt_in.js`, and `test_anbu_intact.js`. Both closed.
 
 ## 11. Controlled remediation
 

@@ -1,5 +1,7 @@
 # Skill Authorization & Lab DB Isolation — Security Compliance Record
 
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (`2026-11-09`, Konoha `2.2.19`): this record preserves the original audit verbatim (including `.js` paths). For live v2.2.26 Pure TypeScript paths and enforcement tables, see `docs/security/RED-SKILL-INVENTORY.md` and `docs/security/DATABASE-ISOLATION-INVENTORY.md`.
+
 Date: 2026-11-09
 Component versions: Konoha 2.2.19
 Scope: red-skill authorization across all invocation surfaces; physical segregation of the Akatsuki Lab database from the main Konoha store.
@@ -8,8 +10,8 @@ Scope: red-skill authorization across all invocation surfaces; physical segregat
 
 Two properties must hold without relying on operator discipline:
 
-1. A red skill's content and execution are reachable only by `@akatsuki`, and only inside the isolated Akatsuki Lab.
-2. No provisioning, execution, or teardown path can write the Akatsuki Lab data into the main Konoha database.
+1. Only `@akatsuki` can reach a red skill's content or run it inside the isolated Akatsuki Lab.
+2. No provisioning, execution, or teardown path can write Akatsuki Lab data into the main Konoha database under any flag or override.
 
 Both were previously enforced by scattered checks (`isOffensiveSkill`, workflow-specific gates) and by a `mode` flag on a shared connection. Neither survives a new call site or a path override.
 

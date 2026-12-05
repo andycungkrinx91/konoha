@@ -159,7 +159,7 @@ def main():
         for col, ctype in t["columns"]:
             mark = "PK " if col in t["pks"] else "FK " if col in fk_cols else ""
             lines.append(f"{mark}{col}" + ("" if args.no_types else f": {ctype}"))
-        width = max(160, -(-max(7 * len(l) + 30 for l in lines) // 10) * 10)
+        width = max(160, -(-max(7 * len(line) + 30 for line in lines) // 10) * 10)
         height = -(-(30 + 20 * len(t["columns"])) // 10) * 10
         node = {
             "id": name,

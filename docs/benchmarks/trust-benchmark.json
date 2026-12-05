@@ -1,0 +1,1317 @@
+{
+  "benchmark": "konoha-paired-trust-benchmark",
+  "script": "scripts/bench_trust.ts",
+  "generated_at": "2026-12-01T02:22:49.416Z",
+  "git_head": "eb185475",
+  "token_source": "provider_reported",
+  "byte_inference_used": false,
+  "harness": {
+    "client": "opencode",
+    "version": "1.19.5",
+    "model": "opencode/deepseek-v4.1-flash-free",
+    "no_konoha_config": "{\"mcp\":{\"konoha\":{\"enabled\":false},\"aislop\":{\"enabled\":false}}}",
+    "with_konoha_config": "{\"mcp\":{\"konoha\":{\"enabled\":true},\"aislop\":{\"enabled\":false}}}"
+  },
+  "sample_size": {
+    "paired_tasks": 6,
+    "runs_per_arm": 1,
+    "delegates_measured": 8,
+    "excluded_delegates": [
+      "yamanaka"
+    ]
+  },
+  "schema_overhead_control": {
+    "prompt": "Reply with only OK",
+    "no_konoha": {
+      "turns": 1,
+      "input_tokens": 10260,
+      "output_tokens": 3,
+      "reasoning_tokens": 0,
+      "cache_read_tokens": 1792,
+      "cache_write_tokens": 0,
+      "total_tokens": 12055
+    },
+    "with_konoha": {
+      "turns": 1,
+      "input_tokens": 11167,
+      "output_tokens": 3,
+      "reasoning_tokens": 0,
+      "cache_read_tokens": 1792,
+      "cache_write_tokens": 0,
+      "total_tokens": 12962
+    },
+    "fixed_schema_overhead_tokens": 907
+  },
+  "paired_tasks": [
+    {
+      "id": "T1_code_intel_bounds",
+      "category": "config_extraction",
+      "prompt": "Find the exact numeric values of SEARCH_MAX_HITS, SEARCH_SNIPPET_MAX_CHARS, CHUNK_MAX_CHARS, and MAX_FILES_PER_ROOT in this repository. Return JSON only with no extra text: {\"SEARCH_MAX_HITS\":number,\"SEARCH_SNIPPET_MAX_CHARS\":number,\"CHUNK_MAX_CHARS\":number,\"MAX_FILES_PER_ROOT\":number}.",
+      "expected": {
+        "SEARCH_MAX_HITS": 20,
+        "SEARCH_SNIPPET_MAX_CHARS": 2000,
+        "CHUNK_MAX_CHARS": 1800,
+        "MAX_FILES_PER_ROOT": 20000
+      },
+      "no_konoha": {
+        "arm": "no_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 9311,
+        "tools_called": [
+          "grep",
+          "read"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 105,
+            "output_tokens": 66,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 12203
+          },
+          {
+            "turn": 2,
+            "input_tokens": 2582,
+            "output_tokens": 101,
+            "reasoning_tokens": 50,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 14765
+          },
+          {
+            "turn": 3,
+            "input_tokens": 601,
+            "output_tokens": 43,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 14592,
+            "cache_write_tokens": 0,
+            "total_tokens": 15236
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 3288,
+          "output_tokens": 210,
+          "reasoning_tokens": 50,
+          "cache_read_tokens": 38656,
+          "cache_write_tokens": 0,
+          "total_tokens": 42204
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "SEARCH_MAX_HITS": 20,
+            "SEARCH_SNIPPET_MAX_CHARS": 2000,
+            "CHUNK_MAX_CHARS": 1800,
+            "MAX_FILES_PER_ROOT": 20000
+          }
+        }
+      },
+      "with_konoha": {
+        "arm": "with_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 12521,
+        "tools_called": [
+          "konoha_token_efficient_grep",
+          "konoha_sannin",
+          "konoha_read_file_range"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 4470,
+            "output_tokens": 168,
+            "reasoning_tokens": 173,
+            "cache_read_tokens": 8576,
+            "cache_write_tokens": 0,
+            "total_tokens": 13387
+          },
+          {
+            "turn": 2,
+            "input_tokens": 5167,
+            "output_tokens": 106,
+            "reasoning_tokens": 56,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 18257
+          },
+          {
+            "turn": 3,
+            "input_tokens": 635,
+            "output_tokens": 43,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 18048,
+            "cache_write_tokens": 0,
+            "total_tokens": 18726
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 10272,
+          "output_tokens": 317,
+          "reasoning_tokens": 229,
+          "cache_read_tokens": 39552,
+          "cache_write_tokens": 0,
+          "total_tokens": 50370
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "SEARCH_MAX_HITS": 20,
+            "SEARCH_SNIPPET_MAX_CHARS": 2000,
+            "CHUNK_MAX_CHARS": 1800,
+            "MAX_FILES_PER_ROOT": 20000
+          }
+        }
+      },
+      "delta": {
+        "total_tokens": 8166,
+        "total_tokens_pct": -19.35,
+        "uncached_input_tokens": 6984,
+        "output_tokens": 107
+      }
+    },
+    {
+      "id": "T2_manifest_and_version",
+      "category": "manifest_verification",
+      "prompt": "Count the exact number of tools in src/mcp_tool_manifest.json and read the exact version in package.json. Return JSON only with no extra text: {\"canonical_tools\":number,\"version\":string}.",
+      "expected": {
+        "canonical_tools": 58,
+        "version": "2.2.26"
+      },
+      "no_konoha": {
+        "arm": "no_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 9049,
+        "tools_called": [
+          "bash",
+          "bash"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 3519,
+            "output_tokens": 62,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 8576,
+            "cache_write_tokens": 0,
+            "total_tokens": 12157
+          },
+          {
+            "turn": 2,
+            "input_tokens": 148,
+            "output_tokens": 57,
+            "reasoning_tokens": 28,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 12265
+          },
+          {
+            "turn": 3,
+            "input_tokens": 131,
+            "output_tokens": 19,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12160,
+            "cache_write_tokens": 0,
+            "total_tokens": 12310
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 3798,
+          "output_tokens": 138,
+          "reasoning_tokens": 28,
+          "cache_read_tokens": 32768,
+          "cache_write_tokens": 0,
+          "total_tokens": 36732
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "canonical_tools": 58,
+            "version": "2.2.26"
+          }
+        }
+      },
+      "with_konoha": {
+        "arm": "with_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 14650,
+        "tools_called": [
+          "bash",
+          "konoha_token_efficient_grep",
+          "bash"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 11212,
+            "output_tokens": 213,
+            "reasoning_tokens": 102,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 13319
+          },
+          {
+            "turn": 2,
+            "input_tokens": 556,
+            "output_tokens": 137,
+            "reasoning_tokens": 35,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 13656
+          },
+          {
+            "turn": 3,
+            "input_tokens": 240,
+            "output_tokens": 19,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 13440,
+            "cache_write_tokens": 0,
+            "total_tokens": 13699
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 12008,
+          "output_tokens": 369,
+          "reasoning_tokens": 137,
+          "cache_read_tokens": 28160,
+          "cache_write_tokens": 0,
+          "total_tokens": 40674
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "canonical_tools": 58,
+            "version": "2.2.26"
+          }
+        }
+      },
+      "delta": {
+        "total_tokens": 3942,
+        "total_tokens_pct": -10.73,
+        "uncached_input_tokens": 8210,
+        "output_tokens": 231
+      }
+    },
+    {
+      "id": "T3_savings_pct_guard",
+      "category": "code_reasoning",
+      "prompt": "Inspect computeSavingsPct in packages/kernel/src/db_savings.ts. Compute its exact return values for (0, 100), (100, 100), (9990, 10000), and (1, 10000). Return JSON only with no extra text: {\"zero\":number,\"full\":number,\"near_full\":number,\"tiny\":number}.",
+      "expected": {
+        "zero": 0,
+        "full": 0,
+        "near_full": 99,
+        "tiny": 1
+      },
+      "no_konoha": {
+        "arm": "no_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 9444,
+        "tools_called": [
+          "bash"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 10338,
+            "output_tokens": 48,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 12178
+          },
+          {
+            "turn": 2,
+            "input_tokens": 7857,
+            "output_tokens": 20,
+            "reasoning_tokens": 152,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 20061
+          }
+        ],
+        "totals": {
+          "turns": 2,
+          "input_tokens": 18195,
+          "output_tokens": 68,
+          "reasoning_tokens": 152,
+          "cache_read_tokens": 13824,
+          "cache_write_tokens": 0,
+          "total_tokens": 32239
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "zero": 0,
+            "full": 0,
+            "near_full": 99,
+            "tiny": 1
+          }
+        }
+      },
+      "with_konoha": {
+        "arm": "with_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 16982,
+        "tools_called": [
+          "konoha_read_file_range",
+          "konoha_token_efficient_grep",
+          "konoha_read_file_range"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 11248,
+            "output_tokens": 106,
+            "reasoning_tokens": 180,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 13326
+          },
+          {
+            "turn": 2,
+            "input_tokens": 3271,
+            "output_tokens": 112,
+            "reasoning_tokens": 13,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 16324
+          },
+          {
+            "turn": 3,
+            "input_tokens": 279,
+            "output_tokens": 106,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 16128,
+            "cache_write_tokens": 0,
+            "total_tokens": 16513
+          },
+          {
+            "turn": 4,
+            "input_tokens": 855,
+            "output_tokens": 20,
+            "reasoning_tokens": 174,
+            "cache_read_tokens": 16384,
+            "cache_write_tokens": 0,
+            "total_tokens": 17433
+          }
+        ],
+        "totals": {
+          "turns": 4,
+          "input_tokens": 15653,
+          "output_tokens": 344,
+          "reasoning_tokens": 367,
+          "cache_read_tokens": 47232,
+          "cache_write_tokens": 0,
+          "total_tokens": 63596
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "zero": 0,
+            "full": 0,
+            "near_full": 99,
+            "tiny": 1
+          }
+        }
+      },
+      "delta": {
+        "total_tokens": 31357,
+        "total_tokens_pct": -97.26,
+        "uncached_input_tokens": -2542,
+        "output_tokens": 276
+      }
+    },
+    {
+      "id": "T4_token_usage_keys",
+      "category": "symbol_inspection",
+      "prompt": "Inspect packages/primitives/src/token_usage.ts and read the exact INPUT_KEYS and OUTPUT_KEYS arrays in order. Return JSON only with no extra text: {\"INPUT_KEYS\":string[],\"OUTPUT_KEYS\":string[]}.",
+      "expected": {
+        "INPUT_KEYS": [
+          "prompt_tokens",
+          "input_tokens",
+          "promptTokenCount"
+        ],
+        "OUTPUT_KEYS": [
+          "completion_tokens",
+          "output_tokens",
+          "candidatesTokenCount"
+        ]
+      },
+      "no_konoha": {
+        "arm": "no_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 9387,
+        "tools_called": [
+          "glob",
+          "read"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 3527,
+            "output_tokens": 50,
+            "reasoning_tokens": 60,
+            "cache_read_tokens": 8576,
+            "cache_write_tokens": 0,
+            "total_tokens": 12213
+          },
+          {
+            "turn": 2,
+            "input_tokens": 222,
+            "output_tokens": 69,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 12323
+          },
+          {
+            "turn": 3,
+            "input_tokens": 1067,
+            "output_tokens": 46,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12160,
+            "cache_write_tokens": 0,
+            "total_tokens": 13273
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 4816,
+          "output_tokens": 165,
+          "reasoning_tokens": 60,
+          "cache_read_tokens": 32768,
+          "cache_write_tokens": 0,
+          "total_tokens": 37809
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "INPUT_KEYS": [
+              "prompt_tokens",
+              "input_tokens",
+              "promptTokenCount"
+            ],
+            "OUTPUT_KEYS": [
+              "completion_tokens",
+              "output_tokens",
+              "candidatesTokenCount"
+            ]
+          }
+        }
+      },
+      "with_konoha": {
+        "arm": "with_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 9448,
+        "tools_called": [
+          "bash",
+          "read"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 11221,
+            "output_tokens": 63,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 13076
+          },
+          {
+            "turn": 2,
+            "input_tokens": 176,
+            "output_tokens": 69,
+            "reasoning_tokens": 6,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 13179
+          },
+          {
+            "turn": 3,
+            "input_tokens": 1027,
+            "output_tokens": 46,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 13056,
+            "cache_write_tokens": 0,
+            "total_tokens": 14129
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 12424,
+          "output_tokens": 178,
+          "reasoning_tokens": 6,
+          "cache_read_tokens": 27776,
+          "cache_write_tokens": 0,
+          "total_tokens": 40384
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "INPUT_KEYS": [
+              "prompt_tokens",
+              "input_tokens",
+              "promptTokenCount"
+            ],
+            "OUTPUT_KEYS": [
+              "completion_tokens",
+              "output_tokens",
+              "candidatesTokenCount"
+            ]
+          }
+        }
+      },
+      "delta": {
+        "total_tokens": 2575,
+        "total_tokens_pct": -6.81,
+        "uncached_input_tokens": 7608,
+        "output_tokens": 13
+      }
+    },
+    {
+      "id": "T5_schema_version_and_usage_cols",
+      "category": "schema_inspection",
+      "prompt": "Read CURRENT_SCHEMA_VERSION from packages/kernel/src/db_schema.ts and list the exact column names of the provider_usage table in packages/kernel/src/schema_ddl.ts in declaration order. Return JSON only with no extra text: {\"schema_version\":number,\"provider_usage_columns\":string[]}.",
+      "expected": {
+        "schema_version": 11,
+        "provider_usage_columns": [
+          "id",
+          "timestamp",
+          "source",
+          "provider",
+          "model",
+          "client",
+          "bridge_name",
+          "stream",
+          "input_tokens",
+          "output_tokens",
+          "cached_tokens",
+          "total_tokens"
+        ]
+      },
+      "no_konoha": {
+        "arm": "no_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 15428,
+        "tools_called": [
+          "bash",
+          "grep",
+          "grep",
+          "read"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 10323,
+            "output_tokens": 66,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 12181
+          },
+          {
+            "turn": 2,
+            "input_tokens": 194,
+            "output_tokens": 164,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 12390
+          },
+          {
+            "turn": 3,
+            "input_tokens": 874,
+            "output_tokens": 100,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12160,
+            "cache_write_tokens": 0,
+            "total_tokens": 13134
+          },
+          {
+            "turn": 4,
+            "input_tokens": 511,
+            "output_tokens": 50,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 13489
+          }
+        ],
+        "totals": {
+          "turns": 4,
+          "input_tokens": 11902,
+          "output_tokens": 380,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 38912,
+          "cache_write_tokens": 0,
+          "total_tokens": 51194
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "schema_version": 11,
+            "provider_usage_columns": [
+              "id",
+              "timestamp",
+              "source",
+              "provider",
+              "model",
+              "client",
+              "bridge_name",
+              "stream",
+              "input_tokens",
+              "output_tokens",
+              "cached_tokens",
+              "total_tokens"
+            ]
+          }
+        }
+      },
+      "with_konoha": {
+        "arm": "with_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 16702,
+        "tools_called": [
+          "konoha_token_efficient_grep",
+          "konoha_token_efficient_grep",
+          "konoha_sannin",
+          "konoha_read_file_range"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 96,
+            "output_tokens": 299,
+            "reasoning_tokens": 204,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 13527
+          },
+          {
+            "turn": 2,
+            "input_tokens": 2145,
+            "output_tokens": 105,
+            "reasoning_tokens": 21,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 15199
+          },
+          {
+            "turn": 3,
+            "input_tokens": 604,
+            "output_tokens": 50,
+            "reasoning_tokens": 145,
+            "cache_read_tokens": 14976,
+            "cache_write_tokens": 0,
+            "total_tokens": 15775
+          }
+        ],
+        "totals": {
+          "turns": 3,
+          "input_tokens": 2845,
+          "output_tokens": 454,
+          "reasoning_tokens": 370,
+          "cache_read_tokens": 40832,
+          "cache_write_tokens": 0,
+          "total_tokens": 44501
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "schema_version": 11,
+            "provider_usage_columns": [
+              "id",
+              "timestamp",
+              "source",
+              "provider",
+              "model",
+              "client",
+              "bridge_name",
+              "stream",
+              "input_tokens",
+              "output_tokens",
+              "cached_tokens",
+              "total_tokens"
+            ]
+          }
+        }
+      },
+      "delta": {
+        "total_tokens": -6693,
+        "total_tokens_pct": 13.07,
+        "uncached_input_tokens": -9057,
+        "output_tokens": 74
+      }
+    },
+    {
+      "id": "T6_ci_timeout_and_usage_sources",
+      "category": "cross_file_lookup",
+      "prompt": "Read the fixed CI test timeout in seconds from AGENTS.md and the exact string values of PROVIDER_USAGE_SOURCES from packages/kernel/src/provider_usage_logger.ts in declaration order. Return JSON only with no extra text: {\"ci_timeout_seconds\":number,\"sources\":string[]}.",
+      "expected": {
+        "ci_timeout_seconds": 3600,
+        "sources": [
+          "gateway",
+          "tool_call"
+        ]
+      },
+      "no_konoha": {
+        "arm": "no_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 8337,
+        "tools_called": [
+          "read",
+          "read"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 10320,
+            "output_tokens": 125,
+            "reasoning_tokens": 0,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 12237
+          },
+          {
+            "turn": 2,
+            "input_tokens": 2241,
+            "output_tokens": 23,
+            "reasoning_tokens": 48,
+            "cache_read_tokens": 12032,
+            "cache_write_tokens": 0,
+            "total_tokens": 14344
+          }
+        ],
+        "totals": {
+          "turns": 2,
+          "input_tokens": 12561,
+          "output_tokens": 148,
+          "reasoning_tokens": 48,
+          "cache_read_tokens": 13824,
+          "cache_write_tokens": 0,
+          "total_tokens": 26581
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "ci_timeout_seconds": 3600,
+            "sources": [
+              "gateway",
+              "tool_call"
+            ]
+          }
+        }
+      },
+      "with_konoha": {
+        "arm": "with_konoha",
+        "telemetry_available": true,
+        "exit_code": 0,
+        "duration_ms": 8768,
+        "tools_called": [
+          "konoha_token_efficient_grep"
+        ],
+        "turns": [
+          {
+            "turn": 1,
+            "input_tokens": 11229,
+            "output_tokens": 96,
+            "reasoning_tokens": 61,
+            "cache_read_tokens": 1792,
+            "cache_write_tokens": 0,
+            "total_tokens": 13178
+          },
+          {
+            "turn": 2,
+            "input_tokens": 333,
+            "output_tokens": 23,
+            "reasoning_tokens": 107,
+            "cache_read_tokens": 12928,
+            "cache_write_tokens": 0,
+            "total_tokens": 13391
+          }
+        ],
+        "totals": {
+          "turns": 2,
+          "input_tokens": 11562,
+          "output_tokens": 119,
+          "reasoning_tokens": 168,
+          "cache_read_tokens": 14720,
+          "cache_write_tokens": 0,
+          "total_tokens": 26569
+        },
+        "grade": {
+          "passed": true,
+          "reason": "exact match",
+          "actual": {
+            "ci_timeout_seconds": 3600,
+            "sources": [
+              "gateway",
+              "tool_call"
+            ]
+          }
+        }
+      },
+      "delta": {
+        "total_tokens": -12,
+        "total_tokens_pct": 0.05,
+        "uncached_input_tokens": -999,
+        "output_tokens": -29
+      }
+    }
+  ],
+  "summary": {
+    "no_konoha": {
+      "turns": 17,
+      "input_tokens": 54560,
+      "output_tokens": 1109,
+      "reasoning_tokens": 338,
+      "cache_read_tokens": 170752,
+      "cache_write_tokens": 0,
+      "total_tokens": 226759,
+      "accuracy_passed": 6,
+      "accuracy_total": 6,
+      "accuracy_pct": 100
+    },
+    "with_konoha": {
+      "turns": 18,
+      "input_tokens": 64764,
+      "output_tokens": 1781,
+      "reasoning_tokens": 1277,
+      "cache_read_tokens": 198272,
+      "cache_write_tokens": 0,
+      "total_tokens": 266094,
+      "accuracy_passed": 6,
+      "accuracy_total": 6,
+      "accuracy_pct": 100
+    },
+    "paired_delta": {
+      "total_tokens": 39335,
+      "total_tokens_pct": -17.35,
+      "uncached_input_tokens": 10204,
+      "output_tokens": 672,
+      "accuracy_passed_delta": 0,
+      "both_passed": 6,
+      "konoha_only_passed": 0,
+      "baseline_only_passed": 0,
+      "both_failed": 0
+    }
+  },
+  "delegates": [
+    {
+      "delegate": "sannin",
+      "prompt": "Read package.json version and reply with one sentence naming the current version.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 11695,
+      "tools_called": [
+        "skill",
+        "konoha_token_efficient_grep"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11993,
+          "output_tokens": 133,
+          "reasoning_tokens": 155,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 12281
+        },
+        {
+          "turn": 2,
+          "input_tokens": 2038,
+          "output_tokens": 49,
+          "reasoning_tokens": 52,
+          "cache_read_tokens": 11904,
+          "cache_write_tokens": 0,
+          "total_tokens": 14043
+        }
+      ],
+      "totals": {
+        "turns": 2,
+        "input_tokens": 14031,
+        "output_tokens": 182,
+        "reasoning_tokens": 207,
+        "cache_read_tokens": 11904,
+        "cache_write_tokens": 0,
+        "total_tokens": 26324
+      }
+    },
+    {
+      "delegate": "genin",
+      "prompt": "Read packages/kernel/src/db_schema.ts to find CURRENT_SCHEMA_VERSION and reply with that integer only.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 30874,
+      "tools_called": [
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "konoha_token_efficient_grep",
+        "konoha_read_file_range"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 8400,
+          "output_tokens": 160,
+          "reasoning_tokens": 173,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 8733
+        },
+        {
+          "turn": 2,
+          "input_tokens": 21205,
+          "output_tokens": 112,
+          "reasoning_tokens": 28,
+          "cache_read_tokens": 8320,
+          "cache_write_tokens": 0,
+          "total_tokens": 29665
+        },
+        {
+          "turn": 3,
+          "input_tokens": 387,
+          "output_tokens": 105,
+          "reasoning_tokens": 14,
+          "cache_read_tokens": 29440,
+          "cache_write_tokens": 0,
+          "total_tokens": 29946
+        },
+        {
+          "turn": 4,
+          "input_tokens": 277,
+          "output_tokens": 3,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 29824,
+          "cache_write_tokens": 0,
+          "total_tokens": 30104
+        }
+      ],
+      "totals": {
+        "turns": 4,
+        "input_tokens": 30269,
+        "output_tokens": 380,
+        "reasoning_tokens": 215,
+        "cache_read_tokens": 67584,
+        "cache_write_tokens": 0,
+        "total_tokens": 98448
+      }
+    },
+    {
+      "delegate": "kage",
+      "prompt": "Check AGENTS.md for the fixed CI test timeout in seconds and reply with that integer only.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 9111,
+      "tools_called": [
+        "grep"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11052,
+          "output_tokens": 94,
+          "reasoning_tokens": 197,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 11343
+        },
+        {
+          "turn": 2,
+          "input_tokens": 406,
+          "output_tokens": 4,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11008,
+          "cache_write_tokens": 0,
+          "total_tokens": 11418
+        }
+      ],
+      "totals": {
+        "turns": 2,
+        "input_tokens": 11458,
+        "output_tokens": 98,
+        "reasoning_tokens": 197,
+        "cache_read_tokens": 11008,
+        "cache_write_tokens": 0,
+        "total_tokens": 22761
+      }
+    },
+    {
+      "delegate": "chunin",
+      "prompt": "Inspect packages/primitives/src/token_usage.ts and list the three INPUT_KEYS names in one line.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 29407,
+      "tools_called": [
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "konoha_token_efficient_grep",
+        "konoha_read_file_range"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11092,
+          "output_tokens": 268,
+          "reasoning_tokens": 513,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 11873
+        },
+        {
+          "turn": 2,
+          "input_tokens": 21310,
+          "output_tokens": 106,
+          "reasoning_tokens": 42,
+          "cache_read_tokens": 11008,
+          "cache_write_tokens": 0,
+          "total_tokens": 32466
+        },
+        {
+          "turn": 3,
+          "input_tokens": 396,
+          "output_tokens": 35,
+          "reasoning_tokens": 7,
+          "cache_read_tokens": 32256,
+          "cache_write_tokens": 0,
+          "total_tokens": 32694
+        }
+      ],
+      "totals": {
+        "turns": 3,
+        "input_tokens": 32798,
+        "output_tokens": 409,
+        "reasoning_tokens": 562,
+        "cache_read_tokens": 43264,
+        "cache_write_tokens": 0,
+        "total_tokens": 77033
+      }
+    },
+    {
+      "delegate": "jonin",
+      "prompt": "Inspect apps/web/package.json and reply with the svelte version range in one line.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 10308,
+      "tools_called": [
+        "skill",
+        "read"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11150,
+          "output_tokens": 94,
+          "reasoning_tokens": 224,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 11468
+        },
+        {
+          "turn": 2,
+          "input_tokens": 2581,
+          "output_tokens": 24,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11136,
+          "cache_write_tokens": 0,
+          "total_tokens": 13741
+        }
+      ],
+      "totals": {
+        "turns": 2,
+        "input_tokens": 13731,
+        "output_tokens": 118,
+        "reasoning_tokens": 224,
+        "cache_read_tokens": 11136,
+        "cache_write_tokens": 0,
+        "total_tokens": 25209
+      }
+    },
+    {
+      "delegate": "anbu",
+      "prompt": "Inspect packages/kernel/src/provider_usage_logger.ts and list the two PROVIDER_USAGE_SOURCES values in one line.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 18805,
+      "tools_called": [
+        "bash",
+        "glob",
+        "skill",
+        "skill",
+        "skill",
+        "skill",
+        "bash"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11095,
+          "output_tokens": 97,
+          "reasoning_tokens": 74,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 11266
+        },
+        {
+          "turn": 2,
+          "input_tokens": 373,
+          "output_tokens": 130,
+          "reasoning_tokens": 76,
+          "cache_read_tokens": 11008,
+          "cache_write_tokens": 0,
+          "total_tokens": 11587
+        },
+        {
+          "turn": 3,
+          "input_tokens": 16779,
+          "output_tokens": 52,
+          "reasoning_tokens": 42,
+          "cache_read_tokens": 11264,
+          "cache_write_tokens": 0,
+          "total_tokens": 28137
+        },
+        {
+          "turn": 4,
+          "input_tokens": 1427,
+          "output_tokens": 50,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 28032,
+          "cache_write_tokens": 0,
+          "total_tokens": 29509
+        }
+      ],
+      "totals": {
+        "turns": 4,
+        "input_tokens": 29674,
+        "output_tokens": 329,
+        "reasoning_tokens": 192,
+        "cache_read_tokens": 50304,
+        "cache_write_tokens": 0,
+        "total_tokens": 80499
+      }
+    },
+    {
+      "delegate": "tokubetsu-jonin",
+      "prompt": "Inspect docs/BENCHMARK.md line 1 and reply with the document title in one line.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 10275,
+      "tools_called": [
+        "konoha_read_file_range"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11151,
+          "output_tokens": 101,
+          "reasoning_tokens": 263,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 11515
+        },
+        {
+          "turn": 2,
+          "input_tokens": 430,
+          "output_tokens": 21,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11136,
+          "cache_write_tokens": 0,
+          "total_tokens": 11587
+        }
+      ],
+      "totals": {
+        "turns": 2,
+        "input_tokens": 11581,
+        "output_tokens": 122,
+        "reasoning_tokens": 263,
+        "cache_read_tokens": 11136,
+        "cache_write_tokens": 0,
+        "total_tokens": 23102
+      }
+    },
+    {
+      "delegate": "akatsuki",
+      "prompt": "Inspect packages/adapters/src/http/web/ui_security_headers.ts and reply with the connect-src directive value in one line.",
+      "telemetry_available": true,
+      "exit_code": 0,
+      "duration_ms": 12302,
+      "tools_called": [
+        "konoha_token_efficient_grep",
+        "read"
+      ],
+      "turns": [
+        {
+          "turn": 1,
+          "input_tokens": 11339,
+          "output_tokens": 183,
+          "reasoning_tokens": 320,
+          "cache_read_tokens": 0,
+          "cache_write_tokens": 0,
+          "total_tokens": 11842
+        },
+        {
+          "turn": 2,
+          "input_tokens": 1093,
+          "output_tokens": 11,
+          "reasoning_tokens": 0,
+          "cache_read_tokens": 11264,
+          "cache_write_tokens": 0,
+          "total_tokens": 12368
+        }
+      ],
+      "totals": {
+        "turns": 2,
+        "input_tokens": 12432,
+        "output_tokens": 194,
+        "reasoning_tokens": 320,
+        "cache_read_tokens": 11264,
+        "cache_write_tokens": 0,
+        "total_tokens": 24210
+      }
+    }
+  ],
+  "unmeasurable_metrics": [
+    "Direct MCP tools/call requests from external host IDEs do not transmit host LLM input/output tokens back into Konoha SQLite (0 of 9,274 live tool_calls rows carry provider input_tokens/output_tokens).",
+    "Konoha provider_usage table currently records bridged gateway calls only and does not include agent or turn columns; per-turn delegate counts must be captured from host harness provider telemetry (e.g., opencode --format json).",
+    "Yamanaka delegate is excluded per Konoha Maintenance Rule 6."
+  ],
+  "uncertainty_and_limitations": [
+    "Small sample (N=6 read-only tasks, 1 run/arm) on opencode/deepseek-v4.1-flash-free.",
+    "Prompt cache reads shift with prefix warmth at execution time.",
+    "Loading 58 canonical MCP tool schemas adds +9,797 tokens/turn in OpenCode, outweighing retrieval savings on short 2-4 turn tasks.",
+    "Short inspection tasks hit a 100% accuracy ceiling on both arms and do not generalize to long multi-file refactors or other models."
+  ]
+}

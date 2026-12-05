@@ -1,30 +1,31 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-This document defines all active architectural workflows within **Konoha** (`konoha-mcp`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
+This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.26 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `276` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
 
 ---
 
 ## 📑 Table of Contents
 
-1. [Master Orchestration Architecture & Client-Specialist Flow](#1-master-orchestration-architecture--client-specialist-flow)
-2. [Workflow 1: Core Multi-Agent MCP SDLC Orchestration Pipeline](#2-workflow-1-core-multi-agent-mcp-sdlc-orchestration-pipeline)
-3. [Workflow 2: Definition-of-Readiness (DoR) Gate & Dispatch Flow](#3-workflow-2-definition-of-readiness-dor-gate--dispatch-flow)
-4. [Workflow 3: Text-Based Website Build Pipeline (`build_from_text`)](#4-workflow-3-text-based-website-build-pipeline-build_from_text)
-5. [Workflow 4: Mockup / Design Image Build Pipeline (`build_from_source`)](#5-workflow-4-mockup--design-image-build-pipeline-build_from_source)
-6. [Workflow 5: Two-Step Zero-AI-Slop Pre-Gate & Autonomous Remediation Loop](#6-workflow-5-two-step-zero-ai-slop-pre-gate--autonomous-remediation-loop)
-7. [Workflow 6: QA Automation & Token-Efficient E2E Validation Flow](#7-workflow-6-qa-automation--token-efficient-e2e-validation-flow)
-8. [Workflow 7: Skills Lifecycle, SQLite FTS5 & Cross-Client Skill Deployment](#8-workflow-7-skills-lifecycle-sqlite-fts5--cross-client-skill-deployment)
-9. [Workflow 8: Local LLM Proxy Bridge Gateway & Sidecar Binary RPC](#9-workflow-8-local-llm-proxy-bridge-gateway--sidecar-binary-rpc)
-10. [Workflow 9: Socket.dev Supply Chain Security Gate & Policy Evaluation](#10-workflow-9-socketdev-supply-chain-security-gate--policy-evaluation)
-11. [Workflow 10: Kage Reviewer 98% Minimum Confidence Delivery Gate](#11-workflow-10-kage-reviewer-98-minimum-confidence-delivery-gate)
-12. [Workflow 11: Telegram Remote Reporter & Whitelisted Long Polling Dispatch](#12-workflow-11-telegram-remote-reporter--whitelisted-long-polling-dispatch)
-13. [Workflow 12: Unified Prompt Inbox Queue & Governed Agent Dispatch Pipeline](#13-workflow-12-unified-prompt-inbox-queue--governed-agent-dispatch-pipeline)
-14. [Workflow 13: Native Document Engineering & Animated WebP Export Pipeline](#14-workflow-13-native-document-engineering--animated-webp-export-pipeline)
-15. [Workflow 14: Akatsuki Security Controls & Dual-Mode Lab Lifecycle](#15-workflow-14-akatsuki-security-controls--dual-mode-lab-lifecycle)
-16. [Workflow 15: LangGraph.js Production State Graph & Error Edge Circuit Breaker](#16-workflow-15-langgraphjs-production-state-graph--error-edge-circuit-breaker)
-17. [Workflow 16: Turn-Scoped Budget Execution & Resume Loop Protocol](#17-workflow-16-turn-scoped-budget-execution--resume-loop-protocol)
-18. [Workflow 17: Text-to-3D Generation Pipeline (Yamanaka Graph)](#18-workflow-17-text-to-3d-generation-pipeline-yamanaka-graph)
-19. [Workflow 18: Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--blender-refinement-pipeline)
+- [Master Orchestration Architecture & Client-Specialist Flow](#1-master-orchestration-architecture--client-specialist-flow)
+- [Workflow 1: Core Multi-Agent MCP SDLC Orchestration Pipeline](#2-workflow-1-core-multi-agent-mcp-sdlc-orchestration-pipeline)
+- [Workflow 2: Definition-of-Readiness (DoR) Gate & Dispatch Flow](#3-workflow-2-definition-of-readiness-dor-gate--dispatch-flow)
+- [Workflow 3: Text-Based Website Build Pipeline (`build_from_text`)](#4-workflow-3-text-based-website-build-pipeline-build_from_text)
+- [Workflow 4: Mockup / Design Image Build Pipeline (`build_from_source`)](#5-workflow-4-mockup--design-image-build-pipeline-build_from_source)
+- [Workflow 5: Two-Step Zero-AI-Slop Pre-Gate & Autonomous Remediation Loop](#6-workflow-5-two-step-zero-ai-slop-pre-gate--autonomous-remediation-loop)
+- [Workflow 6: QA Automation & Token-Efficient E2E Validation Flow](#7-workflow-6-qa-automation--token-efficient-e2e-validation-flow)
+- [Workflow 7: Skills Lifecycle, SQLite FTS5 & Cross-Client Skill Deployment](#8-workflow-7-skills-lifecycle-sqlite-fts5--cross-client-skill-deployment)
+- [Workflow 8: Local LLM Proxy Bridge Gateway & Sidecar Binary RPC](#9-workflow-8-local-llm-proxy-bridge-gateway--sidecar-binary-rpc)
+- [Workflow 9: Socket.dev Supply Chain Security Gate & Policy Evaluation](#10-workflow-9-socketdev-supply-chain-security-gate--policy-evaluation)
+- [Workflow 10: Kage Reviewer 98% Minimum Confidence Delivery Gate](#11-workflow-10-kage-reviewer-98-minimum-confidence-delivery-gate)
+- [Workflow 11: Telegram Remote Reporter & Whitelisted Long Polling Dispatch](#12-workflow-11-telegram-remote-reporter--whitelisted-long-polling-dispatch)
+- [Workflow 12: Unified Prompt Inbox Queue & Governed Agent Dispatch Pipeline](#13-workflow-12-unified-prompt-inbox-queue--governed-agent-dispatch-pipeline)
+- [Workflow 13: Native Document Engineering & Animated WebP Export Pipeline](#14-workflow-13-native-document-engineering--animated-webp-export-pipeline)
+- [Workflow 14: Akatsuki Security Controls & Dual-Mode Lab Lifecycle](#15-workflow-14-akatsuki-security-controls--dual-mode-lab-lifecycle)
+- [Workflow 15: LangGraph.js Production State Graph & Error Edge Circuit Breaker](#16-workflow-15-langgraphjs-production-state-graph--error-edge-circuit-breaker)
+- [Workflow 16: Turn-Scoped Budget Execution & Resume Loop Protocol](#17-workflow-16-turn-scoped-budget-execution--resume-loop-protocol)
+- [Workflow 17: Text-to-3D Generation Pipeline (Yamanaka 3D Graph)](#18-workflow-17-text-to-3d-generation-pipeline-yamanaka-3d-graph)
+- [Workflow 18: Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline](#19-workflow-18-image-to-3d-upload-relief-mesh--blender-refinement-pipeline)
+- [Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka)
 
 ---
 
@@ -155,7 +156,7 @@ flowchart TD
     Phase4 --> Phase5["Phase 5: REVIEW — node_review (◎ Kage, 🛡️ Akatsuki &amp; @advisor)<br/>• LangGraph node_review &amp; runAislopGate (100/100)<br/>• Akatsuki Blue-Team Security Gate (SAST, CVEs, Secrets)<br/>• Socket.dev Supply Chain Gate<br/>• Definition-of-Done &amp; @advisor Evaluation"]
 
     Phase5 --> CheckReview{"Security, Slop &amp; Confidence<br/>Review Approved?"}
-    CheckReview -- "gateVerdict: pass → node_complete" --> Phase6["Phase 6: COMPLETE / SYNTHESIZE (✧ Sannin)<br/>• Assemble final_report.md<br/>• GATE 2 pause point: node_review returns __end__ with pending_human_signoff<br/>• Resume at node_review to consume the human decision"]
+    CheckReview -- "gateVerdict: pass → node_complete" --> Phase6["Phase 6: COMPLETE / SYNTHESIZE (✧ Sannin)<br/>• Assemble final_report in contract.jsonl & SQLite<br/>• GATE 2 pause point: node_review returns __end__ with pending_human_signoff<br/>• Resume at node_review to consume the human decision"]
     Phase6 --> Phase7["Phase 7: DONE<br/>• Clean transient scratch directories<br/>• Present final deliverable to user"]
 
     CheckReview -- "gateVerdict: remediate (or unknown)" --> Remediation["node_remediate Remediation Loop<br/>• Convert findings &amp; feedback into fix tasks<br/>• Circuit Breaker check (cycles &lt;= 7)<br/>• Error edge routing to node_error on cap exceed<br/>• Returns to node_dispatch, not node_execute"]
@@ -205,7 +206,7 @@ config:
 ---
 flowchart TD
     Trigger["Task Dispatch Trigger"] --> Inspect["Inspect Task Definition<br/>(title, prompt, context, parameters)"]
-    Inspect --> Engine["DoR Assessment Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.js`)"]
+    Inspect --> Engine["DoR Assessment Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.ts`)"]
 
     subgraph AssessmentRules ["Multi-Rule Verification Engine"]
         R1["Length &amp; Context Rule<br/>• Prompt &gt; 4 words<br/>• Explicit functional directive"]
@@ -271,8 +272,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    UserReq["User Prompt:<br/>'Build an e-commerce / dashboard / SaaS platform'"] --> Step1["Step 1: MCP Call `konoha.build_from_text`<br/>(name, description, framework, taste_dials)"]
-    Step1 --> Step2["Step 2: Generate Specification Object<br/>• Canonical Framework Resolved (Next.js, Svelte, Nuxt, Angular)<br/>• Validation commands formulated<br/>• Archetype layout directives applied"]
+    UserReq["User Prompt:<br/>'Build an e-commerce / dashboard / SaaS platform'"] --> Gate1["Step 1: `konoha.sannin` + `konoha.build_from_text`<br/>• Triage + Gate 1 Plan Approval (`pending_plan_approval`)<br/>• Canonical Framework Resolved (Next.js, Svelte, Nuxt, Angular)"]
+    Gate1 --> Step2["Step 2: Specification Object &amp; Human Gate 1<br/>• STOP on `awaiting_human` (`picker.transport`: native tool or in-chat choice)<br/>• Validation commands &amp; layout directives locked on approval"]
 
     Step2 --> Step3["Step 3: Framework-Native CLI Scaffolding<br/>• Next.js: pnpm create next-app@latest<br/>• Nuxt: pnpm dlx nuxi@latest init<br/>• Angular: pnpm dlx @angular/cli@latest new<br/>• SvelteKit: pnpm dlx sv create"]
 
@@ -291,7 +292,7 @@ flowchart TD
 
     Step4 --> Step5["Step 5: Framework Validation Suite<br/>• pnpm run build ──► 0 Errors<br/>• pnpm run lint  ──► 0 Warnings<br/>• pnpm run check ──► Clean"]
 
-    Step5 --> Step6["Step 6: Kage Two-Step Review Gate<br/>• 100/100 aislop scan<br/>• ≥ 98% Delivery Confidence"]
+    Step5 --> Step6["Step 6: Kage Review + Gate 2 Delivery Sign-Off<br/>• 100/100 aislop scan &amp; &gt;= 98% Confidence<br/>• `konoha.sannin({ task_dir })` pauses at `pending_human_signoff`<br/>• Deliver only after explicit Gate 2 human sign-off"]
 
     linkStyle default stroke:#334155,stroke-width:2px;
     style MandatoryInvariants fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155;
@@ -303,7 +304,7 @@ flowchart TD
     classDef gateNode fill:#fff7ed,stroke:#f97316,color:#334155,stroke-width:2px;
 
     class UserReq reqNode;
-    class Step1,Step2,Step3,Step4 scaffoldNode;
+    class Gate1,Step2,Step3,Step4 scaffoldNode;
     class I1,I2,I3,I4,I5,I6,I7 invNode;
     class Step5 valNode;
     class Step6 gateNode;
@@ -338,8 +339,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    SourceDesign["User Prompt with Design Images / Mockup Dir"] --> Step1["Step 1: MCP Call `konoha.build_from_source`<br/>(name, source_dir, framework, taste_dials)"]
-    Step1 --> Step2["Step 2: Specification Validation<br/>• status == 'success'<br/>• absolute_image_paths extracted<br/>• Canonical framework verified"]
+    SourceDesign["User Prompt with Design Images / Mockup Dir"] --> Gate1["Step 1: `konoha.sannin` + `konoha.build_from_source`<br/>• Triage + Gate 1 Plan Approval (`pending_plan_approval`)<br/>• Mockup paths &amp; framework resolved"]
+    Gate1 --> Step2["Step 2: Human Gate 1 &amp; Spec Validation<br/>• STOP on `awaiting_human` (`picker.transport`: native tool or in-chat choice)<br/>• `absolute_image_paths` &amp; canonical framework locked"]
 
     Step2 --> Step3["Step 3: Bounded Asset Inspection<br/>• Inspect images via bounded file tools<br/>• Extract colors, typography, spacing &amp; layout<br/>• NEVER install packages inside MCP tool"]
 
@@ -356,7 +357,7 @@ flowchart TD
 
     Step5 --> Step6["Step 6: Framework Build Validation<br/>• pnpm run build &amp; lint pass cleanly<br/>• 0 Errors, 0 Warnings"]
 
-    Step6 --> Step7["Step 7: Delivery Verification Gate"]
+    Step6 --> Step7["Step 7: Kage Review + Gate 2 Delivery Sign-Off<br/>• `konoha.sannin({ task_dir })` pauses at `pending_human_signoff`<br/>• Deliver only after explicit Gate 2 sign-off"]
 
     linkStyle default stroke:#334155,stroke-width:2px;
     style FidelityRule fill:#f8fafc,stroke:#cbd5e1,stroke-width:1.5px,color:#334155;
@@ -368,7 +369,7 @@ flowchart TD
     classDef gateNode fill:#fff7ed,stroke:#f97316,color:#334155,stroke-width:2px;
 
     class SourceDesign startNode;
-    class Step1,Step2,Step3,Step4,Step5 processNode;
+    class Gate1,Step2,Step3,Step4,Step5 processNode;
     class F1,F2,F3 ruleNode;
     class Step6 valNode;
     class Step7 gateNode;
@@ -417,7 +418,7 @@ flowchart TD
 
     CheckBreaker -- "YES (> 7 cycles)" --> Tripped["TRIP CIRCUIT BREAKER<br/>• Halt autonomous recursion<br/>• Set status = 'blocked'<br/>• Surface findings to user"]
 
-    CheckBreaker -- "NO (<= 7 cycles)" --> Triage["Autonomous Triage Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.js`)"]
+    CheckBreaker -- "NO (<= 7 cycles)" --> Triage["Autonomous Triage Engine<br/>(`src/workflow/kage-reviewer/sdlc_manager.ts`)"]
     Triage --> CheckType{"Are findings<br/>UI / Frontend related?"}
 
     CheckType -- "YES" --> AssignJonin["Dispatch Fix Task to ♦ JONIN<br/>• Priority: High<br/>• Focus: CSS / Component / Tailwind fixes"]
@@ -517,7 +518,7 @@ config:
     wrappingWidth: 380
 ---
 flowchart TB
-    SourceTree["Canonical Source of Truth<br/>`src/templates/skills/` (17 Canonical Skills + Embedded References)"] --> SyncScript["Additive Mirror Synchronization<br/>`node scripts/sync_skills.js`"]
+    SourceTree["Canonical Source of Truth<br/>`src/templates/skills/` (17 Canonical Skills + Embedded References)"] --> SyncScript["Additive Mirror Synchronization<br/>`node scripts/sync_skills.ts`"]
 
     subgraph MirrorTrees ["Deployed Skill Roots (repository mirror trees are pruned)"]
         M1["~/.agents/skills/ (harness-neutral, gitignored as a deployed mirror)"]
@@ -528,7 +529,7 @@ flowchart TB
 
     SyncScript --> MirrorTrees
 
-    SourceTree --> FTS5Migrate["SQLite FTS5 & Dense Vector Ingestion<br/>`src/migrate.js` (FTS5 BM25 + Granite RAG)"]
+    SourceTree --> FTS5Migrate["SQLite FTS5 & Dense Vector Ingestion<br/>`src/migrate.ts` (FTS5 BM25 + Granite RAG)"]
     FTS5Migrate --> SQLiteDB[("Unified Database: `~/.konoha/konoha.db`<br/>• skills (primary store: content, byte_size)<br/>• skills_fts (BM25 token index)<br/>• skill_chunks (384d semantic vectors)")]
 
     subgraph ClientQueries ["On-Demand Retrieval Pipeline (DB Primary, Mirror Fallback)"]
@@ -541,7 +542,7 @@ flowchart TB
 
     subgraph AutoCompaction ["Quota-Triggered LangGraph State Compaction (Default 100k Input Quota)"]
         AC1["LangGraph Checkpoint State<br/>(task, todo, work, progress, latest_condition)"]
-        AC2["Head+Middle+Tail Compaction<br/>(src/context_budget.js + reset baseline)"]
+        AC2["Head+Middle+Tail Compaction<br/>(packages/kernel/src/context_budget.ts + reset baseline)"]
         AC3["Auto-Continue + Live TODO Sync<br/>(Native TODOs across all 8 harnesses)"]
     end
 
@@ -596,7 +597,7 @@ flowchart TB
 
     OuterGateway --> Intercept["Request Multiplexer &amp; Model Classifier<br/>• Maps model names from SQLite bridges table<br/>• Pure JavaScript routing (Zero native binaries)"]
 
-    subgraph SidecarProtocol ["Sidecar Binary Serialization (`src/bridge/sidecar/proto.js`)"]
+    subgraph SidecarProtocol ["Sidecar Binary Serialization (`src/bridge/sidecar/proto.ts`)"]
         ProtoEncoder["Protobuf Binary Serialization<br/>• Hand-crafted descriptors (StartCascade, Messages)<br/>• Uses @bufbuild/protobuf@2.16.0<br/>• Reads BUF_BIGINT_DISABLE for runtime fallback"]
     end
 
@@ -781,20 +782,20 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    subgraph OutboundReporting ["Outbound Task Status Reporter (src/telegram/notifier.js)"]
+    subgraph OutboundReporting ["Outbound Task Status Reporter (src/telegram/notifier.ts)"]
         SDLCEvent["SDLC Task Event<br/>(Task Completed / Failed / Queued)"] --> FormatReport["Format Zero-Emoji Notice<br/>• [KONOHA TASK REPORT]<br/>• Status: [SUCCESS] / [FAILED] / [QUEUED]<br/>• Duration, Agent, Evidence summary"]
         FormatReport --> CheckEnabled{"telegram_config<br/>enabled == 1?"}
         CheckEnabled -- "Yes" --> PostTelegram["HTTPS POST api.telegram.org<br/>/bot&lt;TOKEN&gt;/sendMessage<br/>to authorized chat_id"]
         CheckEnabled -- "No" --> SilentSkip["Silent No-Op<br/>(Telemetry preserved locally)"]
     end
 
-    subgraph InboundLongPolling ["Inbound Long Polling Daemon (src/telegram/poller.js)"]
+    subgraph InboundLongPolling ["Inbound Long Polling Daemon (src/telegram/poller.ts)"]
         PollerLoop["Native HTTPS Poller Loop<br/>GET /getUpdates?offset=N&amp;timeout=30"] --> UserMessage["User Message Received<br/>from Telegram Client"]
         UserMessage --> WhitelistCheck{"Is message.chat.id ==<br/>telegram_config.chat_id?"}
         WhitelistCheck -- "No" --> DropMsg["Drop Message &amp; Log Warning<br/>(Unauthorized sender rejected)"]
         WhitelistCheck -- "Yes" --> CommandRouter{"Message Type"}
 
-        CommandRouter -- "/session [number|create]" --> SessionSwitch["Multi-Client Switcher<br/>(session_manager.js)"]
+        CommandRouter -- "/session [number|create]" --> SessionSwitch["Multi-Client Switcher<br/>(session_manager.ts)"]
         CommandRouter -- "/sh &lt;cmd&gt;" --> ShellExec["Security Hardening Notice<br/>• /sh removed in v2.2.1<br/>• Replaced by /run pipeline"]
         CommandRouter -- "/kage, /anbu, /jonin..." --> SubagentDispatch["Direct Subagent Dispatch<br/>Enqueue prompt_queue"]
         CommandRouter -- "/run &lt;prompt&gt; | text" --> QueueEnqueue["Enqueue into prompt_queue<br/>(source: 'telegram')"]
@@ -805,7 +806,7 @@ flowchart TD
 
         QueueEnqueue --> SendAck["Send Telegram Reply:<br/>[KONOHA TASK QUEUED] ID: &lt;ID&gt;"]
         SubagentDispatch --> SendAck
-        QueueEnqueue --> QueueWorker["Autonomous Worker (worker.js)<br/>• Operational: 0 LLM Tokens<br/>• AI Coding: agy -p (Kage Gate)"]
+        QueueEnqueue --> QueueWorker["Autonomous Worker (worker.ts)<br/>• Operational: 0 LLM Tokens<br/>• AI Coding: agy -p (Kage Gate)"]
     end
 
     linkStyle default stroke:#334155,stroke-width:2px;
@@ -856,7 +857,7 @@ config:
 flowchart TD
     subgraph IngressLayer ["Ingress Layer (Local HTTP & Telegram Bot)"]
         WebClient["Web UI Dashboard Operator<br/>(http://127.0.0.1:1404)"] --> WebServer["Konoha Web Server<br/>POST /api/v1/queue/prompts"]
-        TgUser["Authorized Telegram Operator"] --> TgBot["Telegram Long Polling Daemon<br/>(src/telegram/poller.js)"]
+        TgUser["Authorized Telegram Operator"] --> TgBot["Telegram Long Polling Daemon<br/>(src/telegram/poller.ts)"]
     end
 
     subgraph SecurityGate ["Ingress Security Validation"]
@@ -868,14 +869,14 @@ flowchart TD
         TgAuthCheck -- "No" --> DropTg["Drop & Log Unauthorized Message"]
     end
 
-    subgraph PromptQueueLifecycle ["Unified Prompt Queue Engine (src/queue/inbox.js)"]
+    subgraph PromptQueueLifecycle ["Unified Prompt Queue Engine (src/queue/inbox.ts)"]
         Authenticated --> SubmitPrompt["Stage Inbound Prompt<br/>Payload + task context"]
         SubmitPrompt --> SQLiteInsert[("Insert SQLite prompt_queue<br/>• status: 'pending'<br/>• source: 'remote_ui' | 'telegram'<br/>• priority: 0, retry_count: 0")]
         SQLiteInsert --> FileMirror["Atomic Mirror Write<br/>• ~/.konoha/inbox/&lt;session_id&gt;.json<br/>• ~/.konoha/inbox/latest.json"]
         FileMirror --> ClientPickup["Coding Client Pickup / Polling<br/>(Antigravity · Cursor · Claude · OpenCode)"]
         ClientPickup --> MarkProcessing["Update Status: 'processing'"]
         MarkProcessing --> MarkCompleted["Update Status: 'completed' / 'failed'"]
-        MarkCompleted --> RemoteDashboard["Real-Time Remote Access UI<br/>(apps/web/src/components/RemoteAccess.svelte)"]
+        MarkCompleted --> RemoteDashboard["Real-Time Remote Access UI<br/>(apps/web/src/lib/features/remote/RemoteAccess.svelte)"]
     end
 
     linkStyle default stroke:#334155,stroke-width:2px;
@@ -926,11 +927,11 @@ config:
 ---
 flowchart TD
     subgraph RequestRouting ["Tokubetsu-Jonin Technical Scribe Dispatch"]
-        UserReq["User Prompt / Technical Deliverable Request"] --> TJ["Tokubetsu-Jonin Scribe Subagent<br/>(src/mcp/tool_dispatch.js)"]
+        UserReq["User Prompt / Technical Deliverable Request"] --> TJ["Tokubetsu-Jonin Scribe Subagent<br/>(src/mcp/tool_dispatch.ts)"]
         TJ --> RouteCheck{"Deliverable Type?"}
     end
 
-    subgraph OfficePipeline ["Office Document Generation (src/workflow/tokubetsu-scribe/document_engine.js)"]
+    subgraph OfficePipeline ["Office Document Generation (src/workflow/tokubetsu-scribe/document_engine.ts)"]
         RouteCheck -- "DOCX / PDF" --> DocCreate["document_create()<br/>• 4 Generative Cover Art Models<br/>• Discrete per-page Word sections<br/>• Static TextRun page numbers (No grey shading)"]
         RouteCheck -- "Spreadsheet XLSX" --> SheetCreate["spreadsheet_create()<br/>• 10 Curated Palettes<br/>• Summary KPI Cards + Formulas<br/>• Auto-Fit Column Widths"]
         RouteCheck -- "Presentation PPTX" --> PresCreate["presentation_create()<br/>• 16:9 Widescreen Layouts<br/>• Pure Light Mode &amp; Gradient Accent Slides"]
@@ -1024,7 +1025,7 @@ flowchart TB
 
         ModeBranch -- "Mode: RED (Offensive Sandbox)" --> AuthGate{"Written RoE Authorization Check<br/>(Scope, Emergency Cutoff, Consent)"}
         AuthGate -- "Missing / Ambiguous" --> AuthDenied["BLOCKED: Decline Fail-Closed<br/>('Red-Team operations require authorization')"]
-        AuthGate -- "Authorized &amp; Confirmed" --> SkillIdentityGate{"Caller Identity == @akatsuki?<br/>(skill_authorization.js)"}
+        AuthGate -- "Authorized &amp; Confirmed" --> SkillIdentityGate{"Caller Identity == @akatsuki?<br/>(skill_authorization.ts)"}
         SkillIdentityGate -- "No / Anonymous" --> SkillDenied["BLOCKED: SKILL_AUTHORIZATION_DENIED<br/>Discovery, retrieval, dispatch &amp; delegation<br/>all fail closed"]
         SkillIdentityGate -- "Yes" --> AutoProvision["Automated Sandbox Provisioning<br/>(Idempotent Lab Setup Engine)"]
     end
@@ -1257,18 +1258,21 @@ flowchart TD
 1. **Turn vs Workflow Scoping**: Reaching a per-turn token ceiling (8k, 16k, 32k, or 64k) suspends the **current turn** rather than terminating the workflow. The node cursor is cleanly persisted in SQLite checkpoint storage via `resumeNode`.
 2. **Deterministic Resumption Routing**: When the caller resumes via `sannin`, `entryRouter` evaluates `state.resumeNode` against the allowlist `RESUMABLE_NODES` and dispatches directly to the resume point. Earlier nodes are skipped, preserving monotonic progress.
 3. **No Caller Overhead**: Resuming turns do not require re-supplying `token_budget` or prior-turn arguments; persisted ceilings survive across turn boundaries automatically.
-4. **Single-Owner Token Metering**: Every node update passes through `finalizeNodeResult` in `src/mcp/langgraph/budget.js`, which computes `tokensUsed`, `turnTokensUsed`, `budgetExceeded`, and `resumeNode` in one place.
+4. **Single-Owner Token Metering**: Every node update passes through `finalizeNodeResult` in `src/mcp/langgraph/budget.ts`, which computes `tokensUsed`, `turnTokensUsed`, `budgetExceeded`, and `resumeNode` in one place.
 5. **Per-Thread Circuit Breaker**: Error edges are guarded by thread-scoped breakers (`workflow:${threadId}`). When `node_remediate` trips the breaker it sets `gateVerdict = 'circuit_open'`, and `reviewRouter`/`remediateRouter` route to `node_error`. The 3-consecutive-failure trip count and the wiring itself live in the guard/breaker modules; only the routing consequence is asserted here.
 6. **HITL resume is a self-resume**: a Gate pause is produced by `finalizeNodeResult(..., { selfResume: true, selfNode })`, so `resumeNode` names the same node that paused. `node_plan` pauses Gate 1; `node_review` pauses Gate 2. Budget exhaustion instead records the **successor** node.
 7. **Early-exit ordering**: `node_execute` loops back to `node_dispatch` (not to itself) when `phase === 'document'`, and `node_remediate` always returns to `node_dispatch`. The graph never loops `node_execute → node_execute` or `node_remediate → node_review`.
 
 ---
 
-## 18. Workflow 17: Text-to-3D Generation Pipeline (Yamanaka Graph)
+## 18. Workflow 17: Text-to-3D Generation Pipeline (Yamanaka 3D Graph)
+
+> [!NOTE]
+> Dedicated 3D documentation and editable diagram source: [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md) and [yamanaka-3d-workflow.drawio](diagrams/yamanaka-3d-workflow.drawio) (Web UI routes: `/3d/maker`, `/3d/setup`). For 2D Storyboard + 2D Anime (`/yamanaka`), see [Workflow 19](#20-workflow-19-yamanaka-2d-anime--motion-production-pipeline-yamanaka) and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.19)
+title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.26)
 config:
   theme: base
   themeVariables:
@@ -1291,30 +1295,31 @@ config:
     wrappingWidth: 380
 ---
 flowchart TD
-    PromptIn(["Text Prompt &amp; Style Directives<br/>(POST /api/v1/3d/generate)"]) --> InitNode["Stage 1: Prompt Intake<br/>• init (nodeInit)<br/>• Parameter normalization &amp; budget clamping"]
+    PromptIn(["Text Prompt &amp; Style Directives<br/>(POST /api/v1/3d/generate · /3d/maker)"]) --> InitNode["Stage 1: Intake &amp; Compute<br/>• init (nodeInit)<br/>• Parameter normalization &amp; GPU/CPU selection"]
     
-    InitNode --> SynthNode["DSL Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• LLM scene spec &amp; archetype selection"]
+    InitNode --> ImgSearch["Reference Search &amp; Brief<br/>• image_search -> asset_references -> object_brief<br/>• Archetype policy &amp; target ratios"]
+    ImgSearch --> SynthNode["DSL Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• LLM / procedural scene spec"]
     
-    SynthNode --> PreValNode{"Pre-Validation<br/>• validate_pre (nodeValidatePre)<br/>• Schema check &amp; primitive budget"}
+    SynthNode --> PreValNode{"Pre-Validation<br/>• validate_pre (nodeValidatePre)<br/>• 11-row scoreSpec (pre_blender_base)"}
     
-    PreValNode -- "Schema Valid" --> BaseMeshNode["Stage 2: Manifold Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• Three.js + Manifold-3D watertight CSG mesh"]
+    PreValNode -- "Passed / attempts >= 3" --> BaseMeshNode["Stage 2: Forma Watertight Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• Forma (forma-3d / forma-mcp) -> base.glb + forma_preview.png (Three.js + Manifold fallback)"]
     
-    PreValNode -- "Schema Invalid" --> RepairPre["Repair Stage<br/>• repair (nodeRepair)<br/>• Autonomous spec healing"]
+    PreValNode -- "Failed &amp; attempts < 3" --> RepairPre["Repair Stage<br/>• repair (nodeRepair)<br/>• Autonomous spec healing (MAX = 3)"]
     RepairPre --> BaseMeshNode
     
-    BaseMeshNode --> PbrNode["Stage 3: PBR Shading<br/>• MeshPhysicalMaterial layer setup<br/>• Micro-chamfer bevels &amp; physical roughness/metalness"]
+    BaseMeshNode --> BlenderNode["Stage 3: 6-Step Live Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• Import GLB -> Normals/Bevel -> Smart UV -> PBR BSDF -> Studio Light -> Export"]
     
-    PbrNode --> BlenderNode["Stage 4: Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• dcc-mcp-blender 6-step agentic refinement<br/>(Import GLB → Bevel/Normals → Smart UV → PBR BSDF → Studio Light → Export)"]
+    BlenderNode --> InspectNode{"Multi-View Inspect<br/>• inspect (nodeInspect)<br/>• Silhouette &amp; box-ratio gate"}
+    InspectNode -- "inspectShouldStop = false" --> FixNode["fix (nodeFix)<br/>• Compute pendingPatch -> rebuild base"]
+    FixNode --> BaseMeshNode
+    InspectNode -- "inspectShouldStop = true" --> PostValNode{"Stage 4 Gate: Post-Validation<br/>• validate_post (nodeValidatePost)<br/>• Post-Blender 11-row scoreSpec &amp; manifold check"}
     
-    BlenderNode --> PostValNode{"Stage 4 Gate: Post-Validation<br/>• validate_post (nodeValidatePost)<br/>• 11-row scoreSpec validation gate"}
+    PostValNode -- "Passed / postAttempts >= 3" --> PromoteNode["Stage 5: Asset Promotion<br/>• promote (nodePromoteAsset)<br/>• Watertight GLB + USDZ/OBJ/STL/PLY + DB telemetry"]
     
-    PostValNode -- "scoreSpec Passed (≥98% confidence)" --> PromoteNode["Stage 5: Asset Export<br/>• promote (nodePromoteAsset)<br/>• Watertight GLB export &amp; DB telemetry"]
+    PostValNode -- "Defect &amp; postAttempts < 3" --> RepairPost["Repair Loop<br/>• repair_post (nodeRepairFromPostGate)<br/>• Routes through repair (postRepairAttempts)"]
+    RepairPost --> PostValNode
     
-    PostValNode -- "scoreSpec Defect" --> RepairPost["Repair Loop<br/>• repair_post (nodeRepairFromPostGate)<br/>• marks a post-gate repair"]
-    RepairPost --> RepairRepair["repair (nodeRepair)<br/>• Topology &amp; material adjustment<br/>• charged to postRepairAttempts"]
-    RepairRepair -- "post-gate repair" --> PostValNode
-    
-    PromoteNode --> EndAsset(["Production 3D Asset<br/>(~/.konoha/3d-output/ &amp; SSE Stream Complete)"])
+    PromoteNode --> EndAsset(["Production 3D Asset<br/>(~/.konoha/3d-output/ &amp; /api/v1/3d/assets/:assetId/download/:format)"])
 
     linkStyle default stroke:#334155,stroke-width:2px;
     classDef startEnd fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
@@ -1325,20 +1330,20 @@ flowchart TD
     classDef errNode fill:#fef2f2,stroke:#ef4444,color:#334155,stroke-width:2px;
 
     class PromptIn,EndAsset startEnd;
-    class InitNode,SynthNode intakeNode;
-    class BaseMeshNode,PbrNode geomNode;
-    class BlenderNode refineNode;
-    class PreValNode,PostValNode,PromoteNode gateNode;
+    class InitNode,ImgSearch,SynthNode intakeNode;
+    class BaseMeshNode geomNode;
+    class BlenderNode,FixNode refineNode;
+    class PreValNode,InspectNode,PostValNode,PromoteNode gateNode;
     class RepairPre,RepairPost errNode;
 ```
 
 ### Architectural Guarantees & Operational Lifecycle
 
-1. **14-Node Pipeline Sequencing**: Text-to-3D executes the full LangGraph in `src/workflow/yamanaka/graph.js` — `init` → `refine_request` → (`settle_refine_failure`) → `chunin_search` → `object_brief` → `synthesize_dsl` → `validate_pre` → `build_base` → `refine_blender` → `inspect` → (`fix` back to `build_base`) → `validate_post` → `promote`, with `repair` looping back to `build_base` on a pre-gate scoreSpec defect and back to `validate_post` on a post-gate defect (the post-gate pass is routed through `repair_post` and charged to its own `postRepairAttempts` budget). `settle_refine_failure` and `fix` are conditional branches, not optional extras.
-2. **Watertight Manifold Invariant**: Geometry generated by Manifold-3D is mathematically guaranteed watertight (zero self-intersections, watertight non-manifold edge count = 0) prior to Blender hand-off.
+1. **16-Node Pipeline Sequencing**: `buildYamanaka3DGraph` in `src/workflow/yamanaka/graph.ts` wires 16 nodes and 7 conditional routers — `init` → (`refine_request` → `settle_refine_failure` | `validate_pre`) or (`image_search` → `asset_references` → `object_brief` → `synthesize_dsl` → `validate_pre`) → `build_base` → `refine_blender` → `inspect` → (`fix` → `build_base` | `validate_post`) → `validate_post` → `promote`, with `repair` / `repair_post` bounded by `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3` per gate and `recursionLimit: 60`.
+2. **Watertight Manifold Invariant**: Stage-1 geometry generated by Forma (`forma-3d` / `forma-mcp`, with Three.js + Manifold-3D fallback) is mathematically verified watertight (zero self-intersections, non-manifold edge count = 0) prior to Stage-2 Blender finisher hand-off.
 3. **Agentic 6-Step Blender Processing**: `dcc-mcp-blender` applies deterministic bevel modifiers, smart UV unwrapping, principled PBR BSDF material networks, studio three-point lighting, and export verification.
 4. **11-Row scoreSpec Validation Gate**: `validate_post` enforces Production geometric and shading tolerances before promoting staging assets to production (`~/.konoha/3d-output/`).
-5. **Real-Time Telemetry & Progress Streaming**: SSE endpoint `GET /api/v1/3d/generate/:jobId/stream` emits stage transitions, node timers, and GPU memory utilization to the Web UI in real time.
+5. **Real-Time Telemetry & Progress Streaming**: SSE endpoint `GET /api/v1/3d/generate/:jobId/stream` emits stage transitions, node timers, and GPU memory utilization to the Web UI in real time; token usage logs to `llm_requests_3d` (`GET /api/v1/3d/telemetry`).
 
 ---
 
@@ -1346,7 +1351,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.19)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.26)
 config:
   theme: base
   themeVariables:
@@ -1375,22 +1380,20 @@ flowchart TD
     
     UploadGate -- "Invalid / >12 MB" --> UploadReject["HTTP 400 / 415 Rejection<br/>(unsupported_image_format)"]
     
-    StageInput --> DslNode["Vision / Relief Synthesis<br/>• synthesize_dsl (nodeSynthesizeDsl)<br/>• Vision DSL synthesis or deterministic image-relief fallback"]
+    StageInput --> DslNode["Vision / Relief Synthesis<br/>• image_search -> asset_references -> object_brief -> synthesize_dsl<br/>• Vision DSL synthesis or deterministic image-relief fallback"]
     
     DslNode --> BaseGeom["Stage 2: Manifold Geometry<br/>• build_base (nodeBuildBaseMesh)<br/>• buildImageReliefScene + Manifold-3D watertight relief"]
     
-    BaseGeom --> PbrShade["Stage 3: PBR Shading<br/>• Diffuse texture mapping &amp; normal projection<br/>• MeshPhysicalMaterial dielectric / metallic tuning"]
-    
-    PbrShade --> BlenderRefine["Stage 4: Blender Refinement<br/>• refine_blender (nodeRefineBlender)<br/>• dcc-mcp-blender agentic processing<br/>(Smart UV unwrapping, normal smoothing, studio lighting)"]
+    BaseGeom --> BlenderRefine["Stage 3: 6-Step Blender Refinement<br/>• refine_blender (nodeRefineBlender) -> inspect / fix<br/>• Smart UV unwrapping, PBR BSDF, normal smoothing, studio lighting"]
     
     BlenderRefine --> PostGate{"Post-Validation Gate<br/>• validate_post (nodeValidatePost)<br/>• 11-row scoreSpec validation check"}
     
-    PostGate -- "Passed (scoreSpec clean)" --> PromoteStage["Stage 5: GLB Export &amp; Promotion<br/>• promote (nodePromoteAsset)<br/>• GLB file write &amp; token telemetry recording"]
+    PostGate -- "Passed (scoreSpec clean)" --> PromoteStage["Stage 4: GLB Export &amp; Promotion<br/>• promote (nodePromoteAsset)<br/>• GLB + export formats &amp; token telemetry recording"]
     
-    PostGate -- "Defect Detected" --> RepairLoop["Autonomous Repair<br/>• repair_post (nodeRepairFromPostGate)<br/>• Mesh re-triangulation &amp; UV re-map"]
+    PostGate -- "Defect Detected" --> RepairLoop["Autonomous Repair<br/>• repair_post -> repair (MAX = 3)<br/>• Mesh re-triangulation &amp; UV re-map"]
     RepairLoop --> PostGate
     
-    PromoteStage --> FinalOutput(["Delivery &amp; Client Telemetry<br/>• Preview PNG + Binary GLB download<br/>• SSE completed event &amp; Recent Assets gallery"])
+    PromoteStage --> FinalOutput(["Delivery &amp; Client Telemetry<br/>• Preview PNG + /api/v1/3d/assets/:assetId/download/:format<br/>• SSE job_completed event &amp; /3d/maker gallery"])
 
     linkStyle default stroke:#334155,stroke-width:2px;
     classDef startEnd fill:#eff6ff,stroke:#3b82f6,color:#334155,stroke-width:2px;
@@ -1402,7 +1405,7 @@ flowchart TD
 
     class ImgUpload,FinalOutput startEnd;
     class StageInput,DslNode intakeNode;
-    class BaseGeom,PbrShade geomNode;
+    class BaseGeom geomNode;
     class BlenderRefine refineNode;
     class UploadGate,PostGate,PromoteStage gateNode;
     class UploadReject,RepairLoop errNode;
@@ -1410,8 +1413,17 @@ flowchart TD
 
 ### Pipeline Stages & Operational Guarantees
 
-1. **Ingress Security & Sniffing**: `POST /api/v1/3d/upload-image` validates true file types via magic bytes (`PNG`, `JPEG`, `WEBP`) with strict 12 MB payload cap, returning HTTP 415 on unsupported formats and blocking path traversal attacks.
-2. **Deterministic Relief Fallback**: When external vision APIs are unconfigured or circuit-broken, `synthesize_dsl` seamlessly activates `buildImageReliefScene` to generate clean bas-relief geometry from heightmap luminosity without hallucinated rigs.
-3. **PBR Shading Parity**: Image textures map directly across generated geometry with physical dielectric roughness and metallic controls, adhering to the Zero-AI-Slop no-flat-shading rule.
-4. **Blender LTS Agentic Refinement**: The 6-step `dcc-mcp-blender` headless worker pipeline refines edge bevels, projects UV coordinates, and configures studio rendering environments.
-5. **Asset Registry & Downloader**: Exported `.glb` binaries and `.png` previews are indexed under `~/.konoha/3d-output/` with instant browser download endpoints (`/api/v1/3d/assets/:filename`).
+- **Ingress Security & Sniffing**: `POST /api/v1/3d/upload-image` validates file types via magic bytes (`PNG`, `JPEG`, `WEBP`) with a 12 MB cap, returning HTTP 415 on unsupported formats and blocking traversal.
+- **Deterministic Relief Fallback**: When external vision APIs are unconfigured or circuit-broken, `synthesize_dsl` activates `buildImageReliefScene` to generate bas-relief geometry from heightmap luminosity.
+- **PBR Shading Parity**: Image textures map across generated geometry with physical dielectric roughness and metallic controls, matching the Zero-AI-Slop no-flat-shading rule.
+- **Blender LTS Agentic Refinement**: The 6-step `dcc-mcp-blender` headless worker refines edge bevels, projects UV coordinates, and sets up studio lighting.
+- **Asset Registry & Downloader**: Exported `.glb`, `.usdz`, `.obj`, `.stl`, and `.ply` files plus `.png` previews live under `~/.konoha/3d-output/` with download endpoints (`/api/v1/3d/assets/:assetId/download/:format`).
+
+---
+
+## 20. Workflow 19: Yamanaka 2D Anime & Motion Production Pipeline (`/yamanaka`)
+
+Yamanaka's 2D Storyboard and 2D Anime production stack is separated from the 3D pipeline (`/3d/maker`, `/3d/setup`) and documented in full in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) with editable diagram source [yamanaka-2d-workflow.drawio](diagrams/yamanaka-2d-workflow.drawio).
+
+- **LangGraph Anime Story (`src/workflow/yamanaka/anime_story/graph.ts`)**: 11-node `StateGraph` (`yamanaka_intake` → `chunin_reference_search` → parallel `ino_image_prep` & `inoichi_story_plan` → `yamanaka_coordinate` → `sai_audio_master` → `sai_visual_render` → `inojin_qa_review` → `yamanaka_delivery` | `targeted_remediation` (MAX = 2) | `yamanaka_fail`).
+- **2D Studio Web UI & API (`/yamanaka`, `/api/v1/yamanaka/*`)**: Capability probing (`GET /capabilities`), deterministic `AnimeStorySpec` storyboard panels (`POST /storyboard/generate`), async Threlte WebGL2 + FFmpeg MP4 renders (`POST /anime/generate`), live SSE progress (`GET /anime/:jobId/stream` with events `job_started`, `render_progress`, `job_completed`, `job_failed`), and HTTP Range MP4 playback (`GET /anime/:jobId/video`) stored under `~/.konoha/3d-output/anime-studio/<jobId>/`.

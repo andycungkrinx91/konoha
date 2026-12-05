@@ -74,8 +74,8 @@ def find_preset(name):
 def hue_slot(hexcolor, palette):
     """Nearest non-null palette slot for an existing fill color, by hue."""
     r, g, b = (int(hexcolor[i : i + 2], 16) / 255 for i in (1, 3, 5))
-    h, l, s = colorsys.rgb_to_hls(r, g, b)
-    if s < 0.15 or l > 0.97 or l < 0.03:  # grey / near-white / near-black
+    h, lum, s = colorsys.rgb_to_hls(r, g, b)
+    if s < 0.15 or lum > 0.97 or lum < 0.03:  # grey / near-white / near-black
         slot = "neutral"
     else:
         deg = h * 360

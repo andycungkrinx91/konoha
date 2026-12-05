@@ -279,3 +279,156 @@ export class Orbital3dStageComponent {
   }
 }
 ```
+
+---
+
+## 4. Modern Scroll Interaction Effects (`scroll()` Progress & `inView` Reveals via Signals)
+
+```ts
+import { Component, DestroyRef, ElementRef, afterNextRender, inject, signal, viewChild } from '@angular/core';
+import { animate, inView, scroll, stagger, spring } from 'motion';
+
+@Component({
+  selector: 'app-scroll-story-band',
+  standalone: true,
+  template: `
+    <div #progressBar class="scroll-progress-bar" aria-hidden="true"></div>
+    <section #bandRef class="glass-surface scroll-band" [class.sticky-active]="stickyGlass()">
+      <ng-content />
+    </section>
+  `
+})
+export class ScrollStoryBandComponent {
+  readonly stickyGlass = signal(false);
+  private readonly progressRef = viewChild<ElementRef<HTMLElement>>('progressBar');
+  private readonly bandRef = viewChild<ElementRef<HTMLElement>>('bandRef');
+  private readonly destroyRef = inject(DestroyRef);
+
+  constructor() {
+    afterNextRender(() => {
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const onScroll = () => this.stickyGlass.set(window.scrollY > 20);
+      onScroll();
+      window.addEventListener('scroll', onScroll, { passive: true });
+
+      const stopFns: Array<() => void> = [() => window.removeEventListener('scroll', onScroll)];
+      const barEl = this.progressRef()?.nativeElement;
+      if (barEl) {
+        const stopScroll = scroll(animate(barEl, { transform: ['scaleX(0)', 'scaleX(1)'] }));
+        stopFns.push(() => stopScroll());
+      }
+
+      const bandEl = this.bandRef()?.nativeElement;
+      if (bandEl && !reduced) {
+        const stopView = inView(bandEl, () => {
+          const cards = bandEl.querySelectorAll<HTMLElement>('[data-scroll-item]');
+          if (!cards.length) return;
+          const ctrl = animate(
+            cards,
+            { opacity: [0, 1], transform: ['translateY(22px)', 'translateY(0px)'] },
+            { type: spring, stiffness: 280, damping: 24, delay: stagger(0.06) }
+          );
+          return () => ctrl.stop();
+        });
+        stopFns.push(() => stopView());
+      }
+
+      this.destroyRef.onDestroy(() => {
+        for (const fn of stopFns) fn();
+      });
+    });
+  }
+}
+```
+
+## 5. Interactive Hero Banner Carousel Transitions in Angular 20+ Signals
+
+```ts
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, input, signal, viewChild } from '@angular/core';
+import { animate, spring } from 'motion';
+
+export interface BannerSlideItem {
+  id: string;
+  headline: string;
+  summary: string;
+}
+
+@Component({
+  selector: 'app-motion-hero-carousel',
+  standalone: true,
+  template: `
+    <section
+      aria-roledescription="carousel"
+      aria-label="Featured showcase highlights"
+      tabindex="0"
+      (keydown)="onKey($event)"
+      (mouseenter)="paused.set(true)"
+      (mouseleave)="paused.set(false)"
+      (focusin)="paused.set(true)"
+      (focusout)="paused.set(false)"
+      (touchstart)="touchStart($event)"
+      (touchend)="touchEnd($event)"
+    >
+      <div #slideStage aria-live="polite">
+        @if (activeSlide(); as slide) {
+          <h2>{{ slide.headline }}</h2>
+          <p>{{ slide.summary }}</p>
+        }
+      </div>
+      <div role="tablist" aria-label="Slide indicators">
+        @for (s of slides(); track s.id; let i = $index) {
+          <button type="button" role="tab" [attr.aria-selected]="i === index()" [attr.aria-label]="'Slide ' + (i + 1)" (click)="goTo(i)"></button>
+        }
+      </div>
+      <button type="button" aria-label="Previous slide" (click)="step(-1)">Prev</button>
+      <button type="button" aria-label="Next slide" (click)="step(1)">Next</button>
+    </section>
+  `
+})
+export class MotionHeroCarouselComponent {
+  readonly slides = input.required<BannerSlideItem[]>();
+  readonly index = signal(0);
+  readonly paused = signal(false);
+  readonly activeSlide = computed(() => this.slides()[this.index()] ?? null);
+  private readonly stageRef = viewChild<ElementRef<HTMLElement>>('slideStage');
+  private readonly destroyRef = inject(DestroyRef);
+  private touchX: number | null = null;
+
+  constructor() {
+    afterNextRender(() => {
+      if (this.slides().length <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const timer = setInterval(() => {
+        if (!this.paused()) this.step(1);
+      }, 5200);
+      this.destroyRef.onDestroy(() => clearInterval(timer));
+    });
+  }
+
+  goTo(next: number): void {
+    const len = this.slides().length;
+    if (!len) return;
+    this.index.set(((next % len) + len) % len);
+    const el = this.stageRef()?.nativeElement;
+    if (el && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      animate(el, { opacity: [0.35, 1], transform: ['translateX(16px)', 'translateX(0px)'] }, { type: spring, stiffness: 300, damping: 26 });
+    }
+  }
+
+  step(delta: number): void { this.goTo(this.index() + delta); }
+
+  onKey(ev: KeyboardEvent): void {
+    if (ev.key === 'ArrowRight') { ev.preventDefault(); this.step(1); }
+    else if (ev.key === 'ArrowLeft') { ev.preventDefault(); this.step(-1); }
+  }
+
+  touchStart(ev: TouchEvent): void { this.touchX = ev.touches[0]?.clientX ?? null; }
+
+  touchEnd(ev: TouchEvent): void {
+    if (this.touchX === null) return;
+    const dx = (ev.changedTouches[0]?.clientX ?? this.touchX) - this.touchX;
+    if (Math.abs(dx) > 40) this.step(dx < 0 ? 1 : -1);
+    this.touchX = null;
+  }
+}
+```
+

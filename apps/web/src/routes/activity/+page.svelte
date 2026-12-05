@@ -1,5 +1,5 @@
-<script>
-  import AgentActivity from '../../components/AgentActivity.svelte';
+<script lang="ts">
+  import { AgentActivity } from "#lib/features/activity/index.ts";
 </script>
 
 <AgentActivity />

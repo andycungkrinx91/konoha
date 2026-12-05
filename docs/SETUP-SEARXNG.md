@@ -82,13 +82,12 @@ The primary search engine is **SearXNG**, dynamically queried using the best ava
 
 ### DuckDuckGo HTML Scraper
 If SearXNG is unavailable or rate-limited, Konoha falls back to `https://html.duckduckgo.com/html/`.
-- Queries are executed using browser-like `User-Agent` headers to bypass rate limits.
-- HTML result cards are parsed using regex to extract titles, snippets, and redirect links.
-- Redirect links are automatically resolved back to original URLs.
+- Queries send browser-like `User-Agent` headers to avoid rate limits.
+- A regex parser extracts titles, snippets, and redirect links from HTML result cards, then resolves each redirect back to its original destination URL.
 
 ### Startpage Scraper
 If DuckDuckGo HTML fails (e.g. captcha interception), the engine queries `https://www.startpage.com/sp/search`.
-- Leverages global list pairing matching link classes (`result-link`), headers (`wgl-title`), and paragraphs (`description`) to cleanly associate results.
+- Uses global list pairing to match link classes (`result-link`), headers (`wgl-title`), and paragraphs (`description`), which associates results reliably.
 
 ### Wikipedia OpenSearch
 For factual queries, if all web search endpoints fail, Wikipedia OpenSearch acts as a final fallback, ensuring the tool always returns a factual definition.

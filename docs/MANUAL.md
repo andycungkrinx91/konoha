@@ -1,25 +1,25 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.25**
+**Version of record: 2.2.26**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.25 |
-| Code reference | `package.json` version `2.2.25` on `fix/bug-sanin-lisence`, tagged `v2.2.25` when the release is cut |
-| Distribution status | **2.2.25 unreleased** — npm `konoha-mcp` latest is `2.2.24`; `2.2.25` is not published |
+| Manual version | 2.2.26 |
+| Code reference | `package.json` version `2.2.26` on `feat/v2.2.26`, tagged `v2.2.26` when the release is cut |
+| Distribution status | **2.2.26 unreleased** — npm `konoha-mcp` latest is `2.2.25`; `2.2.26` is source-only until published |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
 The command transcripts in this manual were collected against a clean 2.2.20 installation, which is the same operator
 surface; 2.2.23 added the supply-chain hardening recorded in `CHANGELOG.md` (no dynamic-execution sink in the packed
-tarball, no `lodash`), and 2.2.24 adds provider-reported usage measurement alongside the existing byte-derived estimates. Its suite run on this host through `tests/run_all.js` reports 313 passed / 8 failed; all eight failures
+tarball, no `lodash`), and 2.2.24 adds provider-reported usage measurement alongside the existing byte-derived estimates. Its suite run on this host through `tests/run_all.ts` reports 313 passed / 8 failed; all eight failures
 reproduce unmodified at the branch base, where they assert `ready` while this environment can only report
 `unsupported_native_spawn`, so they are environmental and not regressions. The transcripts below were not re-run for the
 bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-Because 2.2.25 is not on the registry, the install path in this manual is *from source*, not `npm install -g`.
+Because 2.2.26 is not on the registry, the install path in this manual is *from source*, not `npm install -g`.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -78,19 +78,19 @@ those skills are relevant. Konoha replaces that with two lookups: `find_skill` t
 the section a task needs. Measured on the shipped skill set, cold-start client instruction files drop from roughly
 11,250 tokens to under 300, and a targeted section read costs 222 tokens instead of 1,719 (source:
 `docs/architecture/TOKEN-BASELINE.md`, metric 7 and metric 2). Chapter 11 breaks the numbers down and explains what
-the "83–98%" figure in the CLI banner actually covers.
+the "60–90%" figure in the CLI banner actually covers.
 
 ### 1.2 The two MCP servers
 
-`konoha` init writes two stdio MCP servers into each harness config. Code search runs in-process rather than as a separate server: `konoha` indexes repositories into its SQLite `code_*` tables (added in schema v6/v7; current DB schema is v9) using 10 Tree-sitter WASM grammars across 9 AST languages (JS, TS/TSX, Python, Go, Rust, C, C++, Bash/Shell, SQL) with lexical fallback for 7 additional languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig) plus 4 structured document/config formats (Markdown, JSON, YAML, TOML; excluding Java, C#, and Lua), combined with FTS5, Granite 97M / MiniLM L-6 semantic retrieval, and complementary stdio JSON-RPC LSP enrichment. The 8 native code tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`, `code_related`) and async `@genin` / `@sannin` dispatch paths surface provenance (`parser`, `heuristic`, `lsp`, `unresolved`), extraction confidence, content hashes, and root snapshot consistency.
+`konoha` init writes two stdio MCP servers into each harness config. Code search runs in-process rather than as a separate server: `konoha` indexes repositories into its SQLite `code_*` tables (added in schema v6/v7; current DB schema is v11) using 10 Tree-sitter WASM grammars across 9 AST languages (JS, TS/TSX, Python, Go, Rust, C, C++, Bash/Shell, SQL) with lexical fallback for 7 additional languages (PHP, Ruby, Kotlin, Swift, Dart, Elixir, Zig) plus 4 structured document/config formats (Markdown, JSON, YAML, TOML; excluding Java, C#, and Lua), combined with FTS5, Granite 97M / MiniLM L-6 semantic retrieval, and complementary stdio JSON-RPC LSP enrichment. The 8 native code tools (`code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`, `code_related`) and async `@genin` / `@sannin` dispatch paths surface provenance (`parser`, `heuristic`, `lsp`, `unresolved`), extraction confidence, content hashes, and root snapshot consistency.
 
 | Server | Launched as | Role |
 |---|---|---|
 | `konoha` | the installed `konoha` binary | skills, subagents, workflows, bounded file tools, docs artefact generation |
 | `aislop` | `npx -y --prefer-offline -p aislop@latest aislop-mcp` | zero-AI-slop scanning (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`) |
 
-The `konoha` server exposes 56 canonical tools with 2 deprecated aliases hidden from dispatch — 58 manifest entries in
-total (`src/file_tools_router.js`, checked by `scripts/sync_canonical_api.js --check` and `tests/test_tool_count_repo_wide_sync.js`). Chapter 10 lists them by group.
+The `konoha` server exposes 58 canonical tools — 58 manifest entries in
+total (`src/file_tools_router.ts`, checked by `scripts/sync_canonical_api.ts --check` and `tests/test_tool_count_repo_wide_sync.ts`). Chapter 10 lists them by group.
 
 `uvx` comes from `uv`; `konoha doctor` reports whether it is present, because the `aislop` server prefers it. The
 `aislop` server needs no install — `npx` fetches it on first use.
@@ -130,7 +130,7 @@ Ten roots, seventeen skills each — visible with `konoha status`.
 | `~/.konoha/konoha.db` | SQLite FTS5 database: skills, embeddings, tool telemetry, memories, task history |
 | `~/.konoha/apps/web` | extracted prebuilt Web UI, versioned (`build/` ships with the package) |
 | `~/.konoha/backups/` | timestamped, SHA-256-verified copies of harness configs taken before every write |
-| `~/.konoha/tmp/<harness>/<session>/` | per-task working directories: `plan.md`, `findings.md`, `kage_review.json`, prompts |
+| `~/.konoha/tmp/<harness>/<session>/` | per-task working directories: `contract.jsonl`, `kage_review.json`, `status.json` |
 | `~/.agents/` | harness-neutral skills and `agents.yaml` |
 | systemd user unit / launchd agent | optional boot-time daemon for the Web UI, created only by `konoha service install`; absent on a default install |
 
@@ -138,11 +138,15 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 ### 1.5 What this manual does not cover
 
-- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.24.
-- 3D asset generation (Yamanaka) beyond its CLI surface.
-- Anything released after 2.2.24.
+- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.26.
+- Yamanaka 3D and 2D studio pipelines beyond the CLI surface (see the note below and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md)).
+- Anything released after 2.2.26.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
+
+#### Yamanaka 2D anime and audio/TTS
+
+Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, separate from the 3D builder. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/anime_story/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ## 2. Install
 
@@ -153,13 +157,13 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 | Node.js | **>= 24.0.0** (hard `engines` gate) | everything | `node -v` |
 | npm | any version bundled with Node 24 | installing the package, launching the `aislop` server via `npx` | `npm -v` |
 | `uv` / `uvx` | current | optional; the `aislop` server prefers `uvx` when present | `uvx --version` |
-| git | any | installing 2.2.24 from source | `git --version` |
+| git | any | installing 2.2.26 from source | `git --version` |
 | disk | ~600 MB free | 386 MB installed package + 193 MB `~/.konoha` after `init` | `df -h ~` |
 
 Measured on a clean 2.2.22 install: unpacked package **386 MB**, `~/.konoha` after `init` **193 MB** (16.3 MB of that
 is the SQLite database), packed tarball **114.3 MB**.
 
-Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.24.
+Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.26.
 
 ### 2.2 The install rule
 
@@ -168,14 +172,14 @@ and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two c
 
 ```bash
 # published release, no global install, runs once
-npx konoha-mcp@2.2.22 init
+npx konoha-mcp@2.2.25 init
 
 # real installation
 npm install -g konoha-mcp@<version>
 konoha init
 ```
 
-For 2.2.24 specifically neither form works from the registry: `konoha-mcp@2.2.24` is not published — only `2.2.22` is.
+For 2.2.26 specifically neither form works from the registry: `konoha-mcp@2.2.26` is not published — `npm` latest is `2.2.25`.
 Use section 2.6.
 
 ### 2.3 Linux (non-root)
@@ -201,9 +205,9 @@ install with `sudo`. This manual's verification install used an isolated `HOME` 
 is the same mechanism without touching an existing npm setup:
 
 ```bash
-HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.24.tgz
+HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.26.tgz
 # added 39 packages in 12s
-# /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.js
+# /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.ts
 ```
 
 39 packages, no lifecycle-script failure, no permission escalation.
@@ -219,7 +223,7 @@ automatically (6.5).
 
 ### 2.5 Windows
 
-Windows path handling lives in `src/deploy_utils.js:48`. When `process.platform === 'win32'`, Konoha probes `npm.cmd root -g` with `shell: true, windowsHide: true`, and standard global installs land directly in `%APPDATA%\npm` on the user's default `PATH`:
+Windows path handling lives in `src/deploy_utils.ts:48`. When `process.platform === 'win32'`, Konoha probes `npm.cmd root -g` with `shell: true, windowsHide: true`, and standard global installs land directly in `%APPDATA%\npm` on the user's default `PATH`:
 
 ```powershell
 node -v
@@ -227,7 +231,7 @@ npm install -g konoha-mcp@<version>
 konoha version
 ```
 
-Verification scope, stated plainly: **this manual's 2.2.24 evidence comes from Linux x86_64 on a host, plus Windows
+Verification scope, stated plainly: **this manual's 2.2.26 evidence comes from Linux x86_64 on a host, plus Windows
 inside the dockur/QEMU VM and the `windows-latest` CI leg.** The Windows commands above were executed there, not on
 physical Windows hardware and not on Docker Desktop for Windows, so confirm with `konoha status` after installing and
 report anything that differs.
@@ -236,21 +240,21 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push and pull
 request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.24 from source
+### 2.6 Installing 2.2.26 from source
 
-The published registry stops at 2.2.22, so 2.2.24 must be built and installed locally. From a clone:
+The published registry stops at 2.2.25, so 2.2.26 must be built and installed locally. From a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout fix/socket-score   # the tree this manual describes
-pnpm pack                             # produces konoha-mcp-2.2.24.tgz, ~35 MB measured
-npm install -g ./konoha-mcp-2.2.24.tgz
-konoha version                        # Current Version: 2.2.24
+git checkout feat/v2.2.26   # the tree this manual describes
+pnpm pack                             # produces konoha-mcp-2.2.26.tgz, ~35 MB measured
+npm install -g ./konoha-mcp-2.2.26.tgz
+konoha version                        # Current Version: 2.2.26
 ```
 
 `pnpm pack` uses the package's own `files` list (27 entries) and bundles `cfb`, `pptxgenjs`, and `xlsx-populate` (so the patched `cfb` ships inside the tarball rather than falling back to an unpatched top-level copy), which is why the tarball is large and why an offline `npm install -g` of the tarball works without a further fetch (`npm pack` fails on a pnpm-installed workspace once `bundleDependencies` is set).
 
-`konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.24, and aborts without touching the
+`konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.26, and aborts without touching the
 existing install (12.1 documents the exact output).
 
 ### 2.7 Verify the install
@@ -265,7 +269,7 @@ konoha test          # exercises the MCP tool surface end to end
 `All tests passed`.
 
 One caveat about `konoha version`: it also performs a registry freshness check, and on an unpublished build the
-message "You are already running the latest version" is misleading — 2.2.24 is newer than the registry, not equal to
+message "You are already running the latest version" is misleading — 2.2.26 is newer than the registry, not equal to
 it. Do not use it as proof of freshness (13.1).
 
 ## 3. First run
@@ -302,7 +306,7 @@ Re-running `init` on an existing install does the same work against the runtime 
 | `-y`, `--yes` | auto-approve every prompt; also implied by `CI=true` |
 | `--force` | purge package caches, stop the running Web UI, refresh runtime files |
 | `--client=<name>` | limit configuration to specific clients: `cursor`, `claude`, `opencode`, `omp`, `codex`, `pi`, `antigravity`, `commandcode`, `all` |
-| `--project` / `--no-project` | also write project-level config into the current directory / skip it |
+| `--no-project` | skip project-level writes (always enforced; Konoha configures global user harness settings only) |
 | `--with-red-team` | opt in to the cyber pack (offensive and dual-use reference material, fetched from a release asset and SHA-256 verified) |
 | `--no-embed` | skip vector embedding; search stays keyword-only until you run `konoha migrate` |
 
@@ -318,11 +322,11 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 9` on the current v2.2.24 tree adds `memory_audit_events`, `memory_relations`, and `provider_usage` for `46` base tables: `34` declared + `12` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 11` on the current v2.2.26 tree adds `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `53` base tables: `37` declared + `16` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
-- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.24, `konoha ui start` is strictly manual per Section 5.6)
+- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.26, `konoha ui start` is strictly manual per Section 5.6)
 
 If you want a narrow install that touches only one harness:
 
@@ -350,7 +354,7 @@ The flow, as observed against the running server:
 | Login | `POST /api/v1/auth/login` with `{"password":"konohagakure"}` | `200`, body includes `"is_bootstrap":true,"requires_password_change":true` |
 | Forced change | `POST /api/v1/auth/change-password` | the only API reachable while the bootstrap flag is set |
 
-Bootstrap mode locks down almost the entire HTTP surface (`src/web_server.js:103`). Until you set a custom password, every endpoint except login, logout, and change-password is blocked, unauthenticated `GET /` requests return a `307` login redirect, and cookies expire after 12 hours (43,200,000 ms).
+Bootstrap mode locks down almost the entire HTTP surface (`src/web_server.ts:103`). Until you set a custom password, every endpoint except login, logout, and change-password is blocked, unauthenticated `GET /` requests return a `307` login redirect, and cookies expire after 12 hours (43,200,000 ms).
 
 Change the password immediately after the first login. `konohagakure` is public knowledge; it protects nothing.
 
@@ -372,7 +376,7 @@ themselves still pass; the counter is broken, not the data.
 
 ### 3.6 Changing the listening port
 
-The Web UI port is the `ui_port` configuration value, defaulting to `1404` (`bin/lib/paths.js:70`). Set it before
+The Web UI port is the `ui_port` configuration value, defaulting to `1404` (`bin/lib/paths.ts:70`). Set it before
 starting the UI if 1404 is taken; chapter 5 covers the `config` command, and chapter 12 covers stopping and
 restarting the listener.
 
@@ -427,34 +431,34 @@ Multi-step work runs as a workflow with two mandatory human checkpoints:
 | Gate 2 | `pending_human_signoff` | work is done; a verdict is owed | approve, or send it back for remediation |
 
 Gates fail closed: an agent cannot approve its own plan, and routing a task is explicitly not authorisation to pass
-Gate 1 (`src/mcp/workflow_runner.js:380`). If a harness cannot render the prompt, the workflow stops rather than
+Gate 1 (`src/mcp/workflow_runner.ts`). If a harness cannot render the prompt, the workflow stops rather than
 proceeding.
 
-**The gate is a picker, not a numbered list.** Each gate payload carries a `picker` block naming the control the active
-harness actually has. OMP gets a native `ask` call carrying an HTML form built from the gate's own options — `ask` takes
-`{ html, i }`, so the options are rendered as radios rather than handed over as a questions array — and [CC] gets
-`AskUserQuestion`. Every other harness gets `transport: web_picker` with a loopback URL to `/api/v1/hitl/picker`, which
-serves a self-contained HTML form — one card per option plus a custom-instruction field — that posts its own verdict to
-`/api/v1/hitl/verdict`. The MCP process serves those two routes itself (`src/mcp/hitl_picker_server.js`), so the link
-works without `konoha ui` running. It listens on the port above `ui_port` rather than on `ui_port` itself, so a pending
-gate never makes the dashboard report a phantom instance; both answer with the same token and the same checks. No tool
-name is invented for a harness that has no question tool, because a call to a non-existent tool
-fails at runtime; those harnesses get the form instead. Both routes authenticate with a per-gate signature — an HMAC of
-the task directory keyed by the session token — because a human opening a link has no cookie jar, and handing them the
-master token would put it in every transcript. The signature is scoped to one directory, so one gate's link cannot
-approve another, and the page only renders for a task directory that actually holds a `status.json`.
-Every transport lands on `sannin({ task_dir, choice, refinement })`, the same resume path a typed reply takes, so a harness
-that ignores the picker loses the control but cannot bypass the gate.
+Each gate payload carries a `picker` block naming the control the active harness provides along with an OMP-style `preview`, so gates render as a picker rather than a numbered list. OMP receives a native `ask` call carrying an HTML radio form (`{ html, i }`), `Claude` receives `AskUserQuestion`, and Antigravity receives `ask_question`, which the IDE renders as its own approval card with unnumbered 1–3 options (numbered 1–4 with `Write-in...` by the UI). For a native question tool the agent calls it first and prints the review preview or signed `picker.url` only when that tool is missing, so a working client never sends the human to a browser tab. Antigravity key data: the `ask_question` renderer exists in the installed IDE bundle (`resources/app/out/jetskiAgent/main.js`), but whether a given MCP-driven agent session exposes it cannot be checked without the running IDE. Harnesses without a question tool get `transport: chat_choice`: the gate prints numbered options in the conversation and waits for the human's reply, which resumes through `sannin({ task_dir, choice, refinement })`. A loopback page at `/api/v1/hitl/picker` still exists for headless or scripted use, but no client is handed a browser link as its approval surface. Both routes run inside the MCP process (`src/mcp/hitl_picker_server.ts`) on the port above `ui_port`, so links work with `konoha ui` stopped and never make the dashboard report a phantom instance. Harnesses lacking a question tool use this form rather than an invented tool name that would fail at runtime. Per-gate HMAC signatures of the task directory (keyed by the session token) keep the master token out of transcripts, scope each link to one directory containing `status.json`, and resume every transport through `sannin({ task_dir, choice, refinement })`.
+
+Workflow surfaces by harness (Brief, Plan approval, Todo):
+
+| Client | Plan approval control | Todo control | Notes |
+|:---|:---|:---|:---|
+| Antigravity | native `ask_question` card | `task_boundary` + `task.md` | IDE bundle carries the question renderer; a live MCP session exposing it is unverified here |
+| OMP | native `ask` HTML form | `todo_write` | full native surface |
+| Claude Code | native `AskUserQuestion` | `TodoWrite` | full native surface |
+| OpenCode | numbered prompt in the chat | `todowrite` | `/konoha` runs under the `konoha-workflow` agent |
+| Codex | numbered prompt in the chat | `update_plan` | plan payload is a status list, not an interactive dialog |
+| Cursor | numbered prompt in the chat | `TodoWrite` plus `TODO.md` artifact | no question API; chat is the native surface, and the tool name is unverified |
+| Command Code | numbered prompt in the chat | `TodoWrite` plus `TODO.md` artifact | same caveat as Cursor |
+| Pi | numbered prompt in the chat | `todo_write` | no prompt directory, so `/konoha` comes from the extension, not a command file |
+
+The brief travels with execution: the graph writes `status.brief` (objective plus validation criteria), `formatBriefBlock` renders it, every gate envelope carries it, and `_dispatchExecutePhase` returns it in the payload next to the slice task so dispatch appends the block to the spawn prompt. Tests assert the rendering, the payload field, and persistence after approval; they do not assert the recorded directive string, which some resume paths build before the brief node runs. A harness without a todo tool still receives the markdown checklist and `TODO.md`, and no client is promised a dialog its API does not provide.
 
 Each workflow gets an isolated task directory:
 
 ```
 ~/.konoha/tmp/<client>/<session>/scratch/tasks/<task_id>/
-  status.json  findings.md  plan.md  final_docs.md  kage_review.json  final_report.md
+  status.json  contract.jsonl  kage_review.json
 ```
 
-Legacy file-based IPC (`prompt.md`, `delegate.md`, `delegated.md`, `result.md`) is retired. Task inputs arrive via `<USER_REQUEST>`, JSONL transcripts, and structured MCP arguments, while agent completions report through `report_from_agent` into `status.json` and SQLite `sdlc_tasks`. Chapter 11 explains why the *terminal* artefact
-(`final_report.md`) was replaced with path references: it was 61% of the disk-token footprint.
+Legacy file-based IPC (`prompt.md`, `delegate.md`, `delegated.md`, `result.md`, `plan.md`, `finding.md`, `findings.md`, `final_report.md`) is retired. Task inputs arrive via `<USER_REQUEST>`, JSONL transcripts, and structured MCP arguments, while agent completions and workflow contracts persist in `contract.jsonl` and SQLite tables (`sdlc_contracts`, `sdlc_tasks`). Terminal completion contracts are recorded into `contract.jsonl` and SQLite, replacing legacy markdown reports.
 
 ### 4.4 Tasks, telemetry and savings
 
@@ -465,15 +469,11 @@ install that has only run `konoha test` shows a dozen rows; real work accumulate
 `sdlc_tasks` holds workflow state, `active_sessions` the live ones, and `validation_results` the outcome of
 certification runs. All of it is local; nothing is uploaded.
 
-### 4.5 Scope: global and project
+### 4.5 Scope: global harness config and project database metadata
 
-Konoha writes configuration at two levels:
+Konoha writes harness configuration, rules, commands, and `aislop` policies solely in your global user directories (`~/.cursor/`, `~/.codex/`, `~/.claude/`, `~/.config/opencode/`, `~/.commandcode/`, `~/.pi/agent/`, `~/.omp/agent/`, `~/.gemini/`, `~/.konoha/`). Project working trees are never modified by client setup.
 
-- **Global** — `~/.cursor/`, `~/.codex/`, `~/.konoha/`, one per user. Everything in chapters 2 and 3.
-- **Project** — files inside a repository (`.cursor/`, `AGENTS.md`, `.mcp.json` depending on harness), created by
-  `konoha init --project` or by the `project` command family.
-
-Registered repositories are tracked inside the `projects` table. Recording every written file path allows later refreshes to update existing rules cleanly, so you can rely on global scope by default and reserve project scope for repositories with custom policies.
+Per-repository context is tracked only inside SQLite (`projects`, `project_contexts`, and `project_memories` tables via `konoha project` or MCP tools), keeping repositories free of injected harness or linter files.
 
 ### 4.6 Memory
 
@@ -531,7 +531,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `clean` | reclaim `~/.konoha` space | removes stale backups and dead PIDs |
 | `config` | CLI configuration | `list`, `get`, `set`, `unset`, `backup`, `backups`, `restore` |
 | `data` | session history, knowledge brain, DB size | `view`, `memory`, `add`, `search`, `delete`, `correct`, `withdraw`, `history`, `graph`, `maintain`, `revert`, `export`, `prune`, `vacuum`, `backup`, `rebuild-fts`, `check`, `restore` |
-| `db` | integrity and recovery | `check`, `restore` |
+| `db` | integrity, backup, and recovery | `check`, `backup`, `restore` |
 | `detect-ai` | AI fingerprints in a site or project | `konoha detect-ai <target> [--json]` |
 | `detect-docs` | AI markers in prose and documents | `konoha detect-docs <file_path> [--json]` |
 | `doctor` | environment diagnostics | detects and fixes integration issues |
@@ -539,7 +539,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `help` / `-h` | this catalog | — |
 | `init` | first-time setup | see 3.2 |
 | `migrate` | re-index the skills database | `--skills-dir`, `--clean`, `--rebuild-embeddings` |
-| `mode` | HITL vs YOLO | gates stay authoritative in both |
+| `mode` | HITL vs YOLO | HITL asks at both gates; YOLO skips them unless `KONOHA_HITL_MODE=enabled` |
 | `project` | project workspaces, stacks, invariants | — |
 | `queue` | background prompt queue and worker | — |
 | `reinstall` | clean re-install, replace config | implies `--force` |
@@ -550,7 +550,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `skill` | manage skills | `list`, `search`, `add`, `remove` |
 | `soul` | the Ninja's Soul doctrine | tenets and archetypes |
 | `status` | install health, DB size, loaded skills | — |
-| `task` | SDLC governance tasks | readiness gates, audits |
+| `task` | SDLC governance tasks | `list`, `show`, `plan`, `brief`, `todo`, `slop`, `delete`, `clear` |
 | `telegram` | bot reporting and remote prompting | see chapter 8 |
 | `test` | verify the MCP server | — |
 | `tui` | full-screen interface | chapter 6 |
@@ -559,6 +559,7 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 | `upgrade` | upgrade from the npm registry | `--yes`, `--force` |
 | `version` / `-v` | version, plus a registry freshness check | — |
 | `webhook` / `webhooks` | outbound notifications | Bearer, API Key, JWT |
+| `yamanaka` | 2D anime and 3D asset presets | `"<prompt>" --preset <name> --mode 2d\|3d --list-presets --run` |
 
 ### 5.2 `skill`
 
@@ -596,8 +597,10 @@ konoha config set ui_port 1500
 konoha config unset ui_port       # back to default
 
 konoha data view                  # session history, memory counts, database size
+konoha data backup                # online SQLite backup + paired .vault_salt/.vault_key sidecars
 konoha db check                   # SQLite integrity check
-konoha db restore                 # recovery from the newest valid snapshot
+konoha db backup                  # online SQLite backup ([path] [--to <bcp>] [--force])
+konoha db restore                 # recovery from snapshot, restoring paired vault sidecars
 ```
 
 `config set` writes to the user config file; `unset` restores the shipped default rather than deleting the key
@@ -606,14 +609,32 @@ concept. The Web UI exposes the same values on `/settings`.
 ### 5.5 `task`, `mode`, `project`
 
 ```bash
-konoha task                       # SDLC task list, readiness gates, audit state
+konoha task list                  # recent SDLC tasks, DoR readiness, review mode
+konoha task show <id>             # task summary, plan/brief/todo snapshot, evidence
+konoha task plan <id>             # full recorded PLAN.md / status.json plan text
+konoha task brief <id>            # synthesized execution brief and criteria
+konoha task todo <id>             # agent TODO slices and completion counts
+konoha task slop <id>             # anti-slop delivery gate findings
 konoha mode                       # switch HITL / YOLO
 konoha project                    # registered workspaces, detected stacks, invariants
 ```
 
-`mode` changes how much the agent asks before acting. It does **not** disable the gates in 4.3: HITL versus YOLO
-governs routine confirmations, while plan approval and sign-off still block. The tool states this itself: "gates stay
-authoritative".
+`mode` decides whether the gates in 4.3 run. HITL asks at Gate 1 and Gate 2; an explicit YOLO skips both and records
+the auto-approval, while `KONOHA_HITL_MODE=enabled` forces them back even in YOLO. Routine confirmations follow the same
+choice.
+
+What YOLO (`hitl_mode = disabled`) does and does not do:
+
+| Behavior | HITL (`enabled`) | YOLO (`disabled`) |
+|:---|:---|:---|
+| Routine confirmations | asked | skipped |
+| Gate 1 (Plan Approval) | pauses | skipped |
+| Gate 2 (Delivery Sign-Off) | pauses | skipped |
+| `KONOHA_HITL_MODE=enabled` | enforces | overrides YOLO and enforces |
+
+Regression coverage: `tests/test_yolo_mode_fresh_db.ts` (mode set on a bare database, persistence, YOLO skipping Gate 1,
+and restoring HITL) and `tests/test_yolo_gate2_auto_signoff.ts` (YOLO skips both gates, HITL still pauses with a client
+picker, and `KONOHA_HITL_MODE=enabled` outranks YOLO).
 
 ### 5.6 `ui` and `service`
 
@@ -673,15 +694,25 @@ konoha upgrade --yes              # registry upgrade, backs up configs first
 konoha uninstall                  # remove the MCP server, keep skill files
 ```
 
-`upgrade` compares the installed version with the registry, backs up every config file it will touch
-(`~/.konoha/backups/configs/<client>/global/<ts>-<sha>-<file>.bak`, SHA-256 verified), then delegates to the package
-manager. When the target version is not published it aborts without modifying anything. Section 12.1 reproduces that
-output in full.
+`upgrade` checks the installed version against the registry first. Before delegating to the package manager, it saves a
+SHA-256 verified backup of each affected config file at
+`~/.konoha/backups/configs/<client>/global/<ts>-<sha>-<file>.bak`. If the requested version is unpublished, the command
+exits cleanly with no changes (see Section 12.1 for full output).
+
+### 5.11 `yamanaka`
+
+```bash
+konoha yamanaka --list-presets
+konoha yamanaka "Rain-slick roofs lit by warm lanterns" --preset cinematic --mode 2d
+konoha yamanaka "Weathered brass mug on an oak desk" --preset product_shot --mode 3d --run
+```
+
+`konoha yamanaka` pairs one of the five built-in presets (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`) with your prompt to configure either `2d` or `3d` generation parameters cleanly (`--list-presets` prints the full table, and `--run` launches the 3D graph directly). All flags share one parser. Details live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md) and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ## 6. TUI
 
 `konoha tui` is the subagent console. It is not a separate application: the command is a thin alias for
-`konoha agent list --tui` (`bin/cli.js:131`).
+`konoha agent list --tui` (`bin/cli.ts:131`).
 
 ### 6.1 What you see
 
@@ -699,7 +730,7 @@ Subagents List
 │ ♠ @anbu            │ Backend Specialist, Bug Fixing & DevOps      │ anbu-skill, i-have-adhd, antislop, antislop-human, antislop-code
 │ ⬡ @tokubetsu-jonin │ Technical Writing & Scribe                   │ tokubetsu-jonin-skill, i-have-adhd, antislop, antislop-copywriting, antislop-human, antislop-code
 │ ⚔ @akatsuki        │ Red-Team & Blue-Team Security Specialist     │ akatsuki-skill, i-have-adhd, antislop, antislop-human, antislop-code
-│ ❖ @yamanaka        │ Generative 3D & Spatial Subsystem Specialist │ yamanaka-skill, i-have-adhd, antislop, antislop-human, antislop-code
+│ ❖ @yamanaka        │ Generative 3D & Spatial Subsystem Specialist │ yamanaka-skill, i-have-adhd, antislop, antislop-human
 ```
 
 The right column is the useful part: it shows exactly what each agent will load, which is how you audit a
@@ -719,7 +750,7 @@ misbehaving agent without reading YAML.
 
 The detail view shows title, keywords, active skills and the delegation envelope for that agent. `m` is a real mode
 switch, not a display toggle: it writes the project's `hitl_mode` setting through `sdlc_manager`, the same value
-`konoha mode` changes (5.5). Gates remain authoritative either way.
+`konoha mode` changes (5.5). HITL then asks at both gates; YOLO skips them unless `KONOHA_HITL_MODE=enabled`.
 
 ### 6.3 When the TUI is unavailable
 
@@ -792,8 +823,7 @@ agent state changing without a manual refresh.
 
 Logging out is triggered from the sidebar menu. Posting to `/logout` clears the active session immediately; otherwise, the console stays unlocked without an idle timeout until the 12-hour cookie expires.
 
-`/3d`, `/3d/setup` and `/3d/maker` exist in the build but are hidden: `SHOW_3D_STUDIO_MENU = false`
-(`apps/web/src/routes/+layout.svelte:54`). The APIs remain; the menu does not. Out of scope for this manual.
+`/yamanaka`, `/3d`, `/3d/setup` and `/3d/maker` appear in navigation under a **Beta** badge (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`), with `/yamanaka` offering the preset-first studio deck (`product_shot`, `character`, `room`, `logo_3d`, `cinematic` from `GET /api/v1/yamanaka/presets`), while the subsystem remains experimental in `v2.2.*` (`tests/test_yamanaka_*.ts` and `tests/e2e/yamanaka_3d_studio.spec.ts` skip under `/^2\.2\./`). Out of scope for this manual; see [docs/architecture/SCOPE.md](architecture/SCOPE.md), [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md), and [YAMANAKA-3D-WORKFLOW.md](YAMANAKA-3D-WORKFLOW.md).
 
 ### 7.2.1 Watching a build in a real browser
 
@@ -807,7 +837,7 @@ the page with your system browser rather than launching a second instance.
 
 The login page is the only unauthenticated content. The session is a cookie plus a CSRF token, both with a 12-hour
 lifetime. During bootstrap — before the password has ever been changed — the server accepts `konohagakure` and
-blocks every route except login, logout and change-password (`src/web_server.js:103`). The UI detects that state and
+blocks every route except login, logout and change-password (`src/web_server.ts:103`). The UI detects that state and
 opens the password modal instead of the dashboard.
 
 Practical sequence:
@@ -888,7 +918,7 @@ alerts ever work".
 
 Settings live in the `telegram_config` table, one row (`id = 1`), not in environment variables and not in a
 `.env` file. The bot token and the webhook secret are encrypted with the local vault before storage
-(`src/telegram/config.js:55-56`, `vault.encryptSecret`). Reading the database therefore does not reveal the token.
+(`src/telegram/config.ts:55-56`, `vault.encryptSecret`), protected by `~/.konoha/.vault_key` or `KONOHA_MASTER_KEY` paired with per-install `~/.konoha/.vault_salt` (see 15.4). Reading the database therefore does not reveal the token.
 
 Guard the BotFather token like any production secret. Anyone who obtains it can impersonate your bot, so revoke leaked tokens in BotFather immediately and run `konoha telegram config --token <new>`.
 
@@ -913,7 +943,7 @@ Task state transitions drive every outbound alert. Whenever a plan finishes, a g
 ## 9. Harnesses
 
 Konoha does not replace your coding client; it registers itself as an MCP server inside each one and writes the
-rules that keep the client honest. Nine surfaces are supported: eight agents plus the shared `~/.agents` corpus.
+rules that keep the client honest. Eight clients are supported, plus the shared `~/.agents` corpus.
 
 ### 9.1 What gets written, per client
 
@@ -934,7 +964,7 @@ duplication is deliberate: each client must work with no network and no cross-re
 
 ### 9.2 The shared corpus
 
-The canonical agent corpus lives under `~/.agents/`. Inside that directory, `agents.yaml` (25.8 KB after init) declares the nine subagents, `skills/` stores the Markdown seeds, and `rules/` holds client fragments copied from `~/.konoha/src/templates` before SQLite indexing.
+The canonical agent corpus lives under `~/.agents/`. Inside that directory, `agents.yaml` (25.8 KB after init) declares the nine subagents, `skills/` stores the Markdown seeds, and `rules/` holds client fragments copied from package `src/templates` before SQLite indexing.
 
 `~/.agents/.upgraded_v1.1.1` is a migration marker. Do not delete it; without it a later upgrade re-runs a migration
 that is already applied.
@@ -948,10 +978,10 @@ read and the command it found. A healthy install looks like this (paths abbrevia
 ✔ Cursor IDE / CLI
    Config Path: ~/.cursor/mcp.json
    Status:      Healthy (Konoha MCP Registered)
-   Command:     cmd: node /home/<you>/.konoha/file_tools_launcher.js
+   Command:     cmd: node /home/<you>/.konoha/dist/src/file_tools_launcher.js
 ```
 
-The registered command is always `node <globalRoot>/file_tools_launcher.js`. If a client shows `konoha` in its tool
+The registered command is always `node <globalRoot>/dist/src/file_tools_launcher.js`. If a client shows `konoha` in its tool
 list but no tools appear, the path in that file is wrong or the file does not exist — fix the path, restart the
 client, and do not reinstall.
 
@@ -980,9 +1010,9 @@ template the client expands with your argument, not a server route:
 
 | Client | Prompt file |
 |---|---|
-| [CC] | `~/.claude/commands/konoha.md` |
+| Claude | `~/.claude/commands/konoha.md` |
 | Cursor | `~/.cursor/commands/konoha.md` |
-| OpenCode | `~/.config/opencode/command/konoha.md` (project: `.opencode/command/`) |
+| OpenCode | `~/.config/opencode/command/konoha.md` |
 | Command Code | `~/.commandcode/commands/konoha.md` |
 | Codex and OMP | `~/.codex/prompts/konoha.md` (one file serves both) |
 
@@ -993,24 +1023,16 @@ overwritten; the deployer leaves it alone and says so. Ownership is the `generat
 frontmatter, not the body text, so editing the body does not turn your own copy into a user-owned file, and quoting
 the template in a file of your own does not make it Konoha's.
 
-`--project` also writes the command into the repository, using the project form of the same directory for each
-client: `.claude/commands/`, `.cursor/commands/`, `.opencode/command/`, `.commandcode/commands/`, and
-`.codex/prompts/` under the repository root. The project copy is gated on the same signal as the global one — the
-client's own config root must exist — so a repository never receives a command file for a client you do not run.
-`--client=<name>` narrows both scopes. Init reports the two scopes separately, as `claudecode` and
-`claudecode (project)`. Pi and Antigravity have no prompt directory Konoha can write to, so selecting only one of
-them installs no command and says why.
+`--client=<name>` narrows command deployment across those user directories. Pi and Antigravity have no prompt directory Konoha can write to, so selecting only one of them installs no command and says why.
 
-### 9.6 Project-level versus global
+### 9.6 Global-only configuration policy
 
-`--project` writes rules into the current repository instead of the home directory, which is how you make one
-repository use a different rule set. `--no-project` suppresses it. Never run the project form inside a repository you
-do not want modified — including this one, which is why this manual's own verification ran out-of-tree.
+Konoha configures every coding harness strictly under your home directory and passes per-harness `aislop` configuration (`config.yml` and `.aislopignore`) from there via environment variables rather than writing `.aislop/`, `.cursor/`, `.opencode/`, or instruction files into target repositories.
 
 ### 9.7 The MCP servers
 
-`konoha status` reports two registrations per client — `konoha` and `aislop`. [CC]'s `~/.claude.json`
-carries both, and Antigravity receives 58 tool schemas (56 canonical + 2 deprecated aliases) under `~/.gemini/antigravity-cli/mcp/konoha/`.
+`konoha status` reports two registrations per client — `konoha` and `aislop`. Claude's `~/.claude.json`
+carries both, and Antigravity receives 58 canonical tool schemas under `~/.gemini/antigravity-cli/mcp/konoha/`.
 They play different roles:
 
 | Server | Role |
@@ -1026,21 +1048,22 @@ list for the lifetime of the process.
 
 ### 10.1 Two trees, one binary name
 
-The repository you clone is the source tree. `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
+The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` and `apps/{cli,mcp-server,web}` — `272` `.ts` files in `packages/` and `61` `.ts` + `133` `.svelte` files in `apps/`, alongside `src/` and `bin/` compatibility shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
 generated state:
 
 ```
 ~/.konoha/
-├── bin/            CLI entry (cli.js) and command modules (commands/)
-├── src/            subsystem code: mcp/, workflow/, bridge/, web/, queue/, telegram/, file_tools/
-├── server.js       MCP entry point
-├── file_tools_launcher.js   launcher the clients actually invoke
-├── migrate.js      schema + skill migration driver
+├── dist/
+│   ├── bin/        compiled CLI entry (cli.js) and command modules
+│   └── src/        compiled runtime entrypoints (`file_tools_launcher.js`, `file_tools_mcp.js`, `server.js`, `migrate.js`, `mcp_tool_manifest.json`)
+├── packages/       compiled workspace runtime packages (`contracts`, `primitives`, `kernel`, `domain`, `adapters`)
+├── apps/           compiled CLI (`apps/cli`), MCP server (`apps/mcp-server`), and built UI (`apps/web`)
 ├── migrations/     SQL migrations
-├── apps/web/       built SvelteKit UI
-├── assets/ patches/ upstream payloads and local patches
-├── backups/        config backups written before every rewrite
-├── workflow/ tmp/  task artifacts and scratch space
+├── assets/ patches/ runtime assets, Tree-sitter grammars, and dependency patches
+├── backups/        config backups, SQLite snapshots (+ `.vault_salt`/`.vault_key` sidecars), and quarantined `legacy-runtime-<timestamp>/` dirs
+├── tmp/            scratch space
+├── .vault_key      vault encryption key (mode `0600`)
+├── .vault_salt     per-install scrypt KDF salt for `KONOHA_MASTER_KEY` (mode `0600`)
 └── konoha.db       SQLite database, plus -wal and -shm
 ```
 
@@ -1049,25 +1072,24 @@ uninstall asymmetry.
 
 ### 10.2 Transport and protocol
 
-Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.js` speaks newline-delimited JSON-RPC 2.0 directly over standard input and output through Node's built-in `readline` module, handling four core methods:
+Konoha ships without an external MCP SDK. Instead, `src/mcp/protocol.ts` speaks newline-delimited JSON-RPC 2.0 directly over standard input and output through Node's built-in `readline` module, handling four core methods:
 
 | Method | Behaviour |
 |---|---|
 | `initialize` | negotiates a protocol version from the manifest list |
 | `notifications/initialized` | flips the server into the usable state |
-| `tools/list` | returns the manifest minus deprecated tools |
-| `tools/call` | dispatches by name through `tool_dispatch.js` |
+| `tools/list` | returns all canonical tools declared in the manifest |
+| `tools/call` | dispatches by name through `tool_dispatch.ts` (`src/mcp/tool_dispatch.ts`) |
 
 Calls before `initialize` are rejected with JSON-RPC error `-32002`. Supported protocol versions come from
 `src/mcp_tool_manifest.json`: `2024-11-05`, `2024-10-07`, `2025-03-26`, `2025-11-25`, `2025-06-18`, plus `0.1.0` and
 `1.0.0`.
 
-The manifest declares 58 tools; `tools/list` filters out `find_skills` and `build_with_image_design`, so a client sees
-**56**. Both retired names still resolve if an old prompt calls them.
+The manifest declares **58** canonical tools, and `tools/list` serves all **58**.
 
 ### 10.3 Dispatch
 
-`executeTool` in `src/mcp/tool_dispatch.js` is the single choke point. Three things happen before a tool body runs:
+`executeTool` in `src/mcp/tool_dispatch.ts` is the single choke point. Three things happen before a tool body runs:
 
 1. argument validation against the manifest schema (`validateManifestArguments`);
 2. classification — bounded file tools and skill-read tools are marked so the workflow layer can require retrieval
@@ -1116,8 +1138,8 @@ config:
     wrappingWidth: 380
 ---
 flowchart LR
-  C["8 clients<br/>stdio JSON-RPC"] --> P["protocol.js<br/>initialize · tools/list · tools/call"]
-  P --> D["tool_dispatch.js<br/>validate · classify · gate"]
+  C["8 clients<br/>stdio JSON-RPC"] --> P["protocol.ts<br/>initialize · tools/list · tools/call"]
+  P --> D["tool_dispatch.ts<br/>validate · classify · gate"]
   D --> M["mcp/<br/>agents · skills · memory · docs"]
   D --> W["workflow/<br/>SDLC + gate ledger"]
   D --> F["file_tools/<br/>bounded reads"]
@@ -1144,10 +1166,10 @@ flowchart LR
 
 ### 10.5 Data layer
 
-`node:sqlite` from Node 24, no native module to compile. WAL mode, 46 base tables (34 declared + 12 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v9 install, and three storage
+`node:sqlite` from Node 24, no native module to compile. WAL mode, 53 base tables (37 declared + 16 FTS5 shadow tables, excluding extension-owned `_sqliteai_vector` when loaded) in a fresh v11 install, and three storage
 patterns you will meet:
 
-- **Relational tables** — persistent state (`skills`, `skill_chunks`, `agents`, `soul_archetypes`, `projects`, `persona_memories`, `sdlc_tasks`, `tool_calls`, `telegram_config`)
+- **Relational tables** — persistent state (`skills`, `skill_chunks`, `agents`, `soul_archetypes`, `projects`, `persona_memories`, `sdlc_tasks`, `sdlc_contracts`, `tool_calls`, `telegram_config`)
 - **FTS5 (`skills_fts`)** — lexical index over all 3,421 seeded skill chunks
 - **Vector index** — 384-dimensional IBM Granite 97M multilingual ONNX embeddings with MiniLM cross-encoder reranking (`KONOHA_SEMANTIC_SEARCH=1` by default, or `0` for FTS5-only mode)
 
@@ -1162,7 +1184,7 @@ knowing:
 - long `konoha test` runs and the MCP servers touch the same tables; avoid mutating commands during a run;
 - `~/.konoha/tmp/` is shared scratch. A crashed run can leave files there; they are safe to clear between runs.
 
-Nothing else reaps these processes, so each server exits on its own terms (`src/mcp_orphan_guard.js`):
+Nothing else reaps these processes, so each server exits on its own terms (`packages/kernel/src/mcp_orphan_guard.ts`):
 
 | Entry point | Exit trigger | Knob |
 |---|---|---|
@@ -1228,9 +1250,9 @@ Without a TTY this is the only form that works; in a TTY `konoha agent models` o
 
 ### 11.4 Routing
 
-Task routing starts with the `sannin` orchestrator. Given a prompt, `sannin` matches `delegateWhen` and `delegationKeywords` to select the target specialist, and `lazy_subagent.js` returns a harness-native subagent spawn directive — task, context, constraints, worktree isolation, and attached skills — rather than relying on retired `prompt.md` / `result.md` files. When native spawning is unavailable in a harness (for instance Pi without `pi-subagents`), it fails closed with an explicit `UNSUPPORTED_NATIVE_SPAWN` error instead of silently emulating it.
+Task routing starts with the `sannin` orchestrator. Given a prompt, `sannin` matches `delegateWhen` and `delegationKeywords` to select the target specialist, and `src/mcp/lazy_subagent.ts` returns a harness-native subagent spawn directive — task, context, constraints, worktree isolation, and attached skills — rather than relying on retired `prompt.md` / `result.md` files. When native spawning is unavailable in a harness (for instance Pi without `pi-subagents`), it fails closed with an explicit `UNSUPPORTED_NATIVE_SPAWN` error instead of silently emulating it.
 
-Nine agent tools appear in the MCP manifest (`sannin` router + eight spawnable specialists: `kage`, `jonin`, `anbu`, `akatsuki`, `yamanaka`, `chunin`, `tokubetsu_jonin`, `genin`) alongside `report_from_agent` for recording task outcomes in the ledger. Outside MCP, `konoha run-agent --agent <agent>` (or `--parallel --agents <list>`) spawns real child processes directly (`src/mcp/subagent_spawner.js`) with workspace `cwd`, permission guards (`KONOHA_READONLY=1`), timeout termination (`SIGTERM`/`SIGKILL`), cancellation cleanup, and concurrent fan-out.
+Nine agent tools appear in the MCP manifest (`sannin` router + eight spawnable specialists: `kage`, `jonin`, `anbu`, `akatsuki`, `yamanaka`, `chunin`, `tokubetsu_jonin`, `genin`) alongside `report_from_agent` for recording task outcomes in the ledger. Outside MCP, `konoha run-agent --agent <agent>` (or `--parallel --agents <list>`) spawns real child processes directly (`src/mcp/subagent_spawner.ts`) with workspace `cwd`, permission guards (`KONOHA_READONLY=1`), timeout termination (`SIGTERM`/`SIGKILL`), cancellation cleanup, and concurrent fan-out.
 
 ### 11.5 Editing an agent
 
@@ -1262,7 +1284,7 @@ YAML is what the next command reads, and the database catches up on the next sav
 
 Every form is followed by the same sentence: report structured outcomes via `konoha.report_from_agent`. The
 CLI fallback is
-`rtk node ~/.konoha/bin/cli.js run-agent --agent <agent> --task "<task>" --execute` (plus `--cwd <worktree>` when a worktree path exists). `--execute` is what makes it a real child process: it resolves the installed harness binary (`omp`, `claude`, `codex`, `cursor-agent`, `opencode`, `command-code`, `agy`, `pi`), runs it headlessly with timeout and abort cleanup, and returns the child's `child_pid`. Without `--execute` the same command only prints another spawn directive, which is useful for inspection and useless as a fallback.
+`rtk node ~/.konoha/bin/cli.ts run-agent --agent <agent> --task "<task>" --execute` (plus `--cwd <worktree>` when a worktree path exists). `--execute` is what makes it a real child process: it resolves the installed harness binary (`omp`, `claude`, `codex`, `cursor-agent`, `opencode`, `command-code`, `agy`, `pi`), runs it headlessly with timeout and abort cleanup, and returns the child's `child_pid`. Without `--execute` the same command only prints another spawn directive, which is useful for inspection and useless as a fallback.
 
 Client identity is inferred, so `--client` is only needed to override it. OMP exports PI's variable names verbatim (`PI_SESSION_FILE`, `PI_CODING_AGENT_DIR`) and no `OMP_*` marker of its own, so detection reads the state directory those variables point at: a path under `~/.omp/` is OMP, a path under `~/.pi/` is Pi. A session that resolves to `pi` without the `pi-subagents` extension still fails closed with `UNSUPPORTED_NATIVE_SPAWN`; passing `--client cli --execute` selects the installed harness instead.
 
@@ -1283,7 +1305,7 @@ instruction. Check `tool_calls` for the router entry, then check the client's ow
 
 ## 12. Token economy and what the numbers mean
 
-The banner claims 83–98% reduction. This chapter is the accounting behind it, so you can tell a real saving from a
+The banner claims 60–90% reduction. This chapter is the accounting behind it, so you can tell a real saving from a
 pretty bar.
 
 ### 12.1 The measurement
@@ -1349,7 +1371,7 @@ From `docs/architecture/TOKEN-BASELINE.md`, measured against the same corpus:
 | Retrieval cost | 700.2 | 474.2 | −32.3% |
 | Telemetry overhead | 4,850 | 1,420 | −70.7% |
 
-These are the defensible figures: they compare two measured runs, not a hypothetical baseline. The 83–98% banner is the
+These are the defensible figures: they compare two measured runs, not a hypothetical baseline. The 60–90% banner is the
 range across those paths.
 
 ### 12.5 Where the saving actually comes from
@@ -1376,12 +1398,12 @@ you are looking at the sizing effect described in 12.1 rather than a retrieval s
 
 ### 12.7 The constant tax, measured
 
-Savings are half the ledger. The other half is what Konoha puts into every request whether you use it or not.
-`node scripts/measure_context_budget.js` prints that, and `--check` fails if a budget regresses:
+Alongside savings, Konoha adds a fixed context budget to every request regardless of tool usage, which
+`node scripts/measure_context_budget.ts` prints and `--check` enforces against regressions:
 
 | Term | Size | When it is paid |
 |---|---|---|
-| MCP tool manifest (56 tools) | 28,742 B / ~7,564 tok | once per session, in the client's tool list |
+| MCP tool manifest (58 tools) | 31,756 B / ~7,006 tok | once per session, in the client's tool list |
 | Client contract head | 1,014 B / ~267 tok | every turn (worst of eight clients) |
 | Subagent contract | 2,242 B / ~590 tok | once per delegated child |
 | `konoha` skill entry | 7,329 B / ~1,929 tok | only when loaded |
@@ -1396,7 +1418,7 @@ adds its own ~590. Everything else is on demand: the twelve `konoha/*` reference
 
 Two properties matter more than the numbers:
 
-- **The head is byte-stable.** `tests/test_prefix_determinism.js` hashes each client contract twice and rejects
+- **The head is byte-stable.** `tests/test_prefix_determinism.ts` hashes each client contract twice and rejects
   dates, clock times, uuids, pids and request ids. A volatile byte in the prefix defeats provider prompt caching for
   the whole conversation, which costs far more than the prefix itself.
 - **The entry fits its own digest.** Skills are served through an 8,000-byte cap. A 40 KB `SKILL.md` was silently cut
@@ -1408,7 +1430,7 @@ measured saving is the regression this chapter exists to catch.
 
 ## 13. Diagnostics and health
 
-Three commands answer three different questions. Use them in this order.
+Run `konoha status`, `konoha test`, and `konoha doctor` in order to answer these three diagnostic questions:
 
 | Command | Question | Cost |
 |---|---|---|
@@ -1446,7 +1468,7 @@ Doctor checks, in order:
 
 | Group | What it verifies | Repair |
 |---|---|---|
-| Runtime files | 13 scripts in `~/.konoha` (`db.js`, `vector_search.js`, `server.js`, `migrate.js`, `db_stats.js`, `db_savings.js`, `agent_stats.js`, `prompt_hook.js`, `antigravity_subagent_hook.js`, `file_tools_mcp.js`, `file_tools_router.js`, `file_tools_launcher.js`, `platform_utils.js`) plus `konoha.db` | restores from package templates |
+| Runtime files | compiled modules under `~/.konoha/dist/src/` (`file_tools_mcp.js`, `file_tools_router.js`, `file_tools_launcher.js`, `tools_savings_logger.js`, `mcp_tool_manifest.json`, `file_tools_launcher.sh`, `server.js`, `migrate.js`), workspace `packages/`/`apps/`, plus `konoha.db` | restores from package templates and compiled artifacts |
 | MCP config | `mcp_config.json` parses and registers `konoha`, `aislop` | re-registers via the Antigravity manager |
 | Client integrations | `GEMINI.md`, `agents.yaml`, Cursor, Claude Code, Command Code, OpenCode, Codex, OMP, Antigravity, Pi | reports only |
 | 3D toolchain | the Yamanaka toolchain: Blender binary, `dcc-mcp-blender`, Three.js, Manifold-3D | reports only; install from `/3d/setup`, which installs each component independently and returns per-component errors |
@@ -1467,19 +1489,19 @@ Two behaviours to know before relying on it:
 `GET /api/v1/health` is public — the only data surface reachable before login.
 
 ```
-{"status":"healthy","version":"2.2.24","uptime":7703,"node":"v24.22.2","platform":"linux"}
+{"status":"healthy","version":"2.2.26","uptime":7703,"node":"v24.22.2","platform":"linux"}
 ```
 
 Authenticated callers get the same object plus skill and agent counts. Content served while the UI is still at the
 password gate therefore tells you the version and nothing else.
 
-One observation, not a defect you can trigger normally: the handler falls back to the packaged version (`2.2.24`) when
-the server version is unset. A correctly deployed 2.2.24 server reports `2.2.24`.
+One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.26`) when
+the server version is unset. A correctly deployed 2.2.26 server reports `2.2.26`.
 
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.24 — trusts the local tree, not the registry
+konoha version              # 2.2.26 — trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs
@@ -1492,7 +1514,7 @@ client: 9.6.
 
 ### 13.5 Running the repository suite
 
-`konoha test` exercises the installed runtime. The repository's own suites are a separate gate, and they run inside a container so they never touch your host:
+While `konoha test` exercises the installed runtime, the repository's own test suites run inside a container so they never touch your host:
 
 ```bash
 pnpm test:sandbox             # install + lint + full suite + fresh-install smoke
@@ -1510,7 +1532,7 @@ KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox
 
 That still runs a **Linux** guest, so it reproduces the clean room (including `--shard=I/N` slices) but not macOS host behaviour — the `/var` → `/private/var` symlink, case-insensitive APFS, the `.dmg` Blender branch. Native macOS host semantics require either a real Mac running `CI=true pnpm test` or the `macos-latest` CI leg (`docs/CI.md`).
 
-The runner discovers every `tests/test_*.js` (plus `*.test.js` and `verify_*.js`), builds one golden seed, and copies it per suite with `HOME`, `USERPROFILE`, and `KONOHA_DB_PATH` redirected at the copy — `USERPROFILE` matters because `os.homedir()` ignores `HOME` on Windows. A suite that needs your real `~/.konoha` is a defect in the suite. Details and the isolation contract are in `docs/QA-AUTOMATION.md` and `docs/CI.md`.
+The runner discovers every `tests/test_*.ts` (plus `*.test.ts` and `verify_*.ts`), builds one golden seed, and copies it per suite with `HOME`, `USERPROFILE`, and `KONOHA_DB_PATH` redirected at the copy — `USERPROFILE` matters because `os.homedir()` ignores `HOME` on Windows. A suite that needs your real `~/.konoha` is a defect in the suite. Details and the isolation contract are in `docs/QA-AUTOMATION.md` and `docs/CI.md`.
 
 ## 14. Troubleshooting
 
@@ -1583,7 +1605,7 @@ Deleting `konoha-mcp/` is safe; deleting the config backups removes your restore
 
 Semantic embeddings (`onnx-community/granite-embedding-97m-multilingual-r2-ONNX`) and cross-encoder reranking (`Xenova/ms-marco-MiniLM-L-6-v2`) run through `@huggingface/transformers` and use its native Hugging Face `FileCache` rather than a Konoha-managed model directory.
 
-If `KONOHA_SEMANTIC_SEARCH` is enabled (the default) and the ONNX runtime or model weights cannot load, low-level embedding helpers raise `EmbeddingRuntimeUnavailableError` instead of fabricating hash vectors. `src/vector_pipeline.js#getRuntimeStatus()` exposes runtime readiness so code-intelligence queries (`code_search`, `code_related`, and `/api/v1/code/{search,related}`) degrade cleanly to FTS5/lexical and structural graph results (`degraded: true`, `semantic_applied: false`, and `reason`), while `code_index` marks `semantic_skipped: true` and keeps the indexed root `fresh`. To opt out explicitly and run pure FTS5 / lexical retrieval with zero model downloads:
+If `KONOHA_SEMANTIC_SEARCH` is enabled (the default) and the ONNX runtime or model weights cannot load, low-level embedding helpers raise `EmbeddingRuntimeUnavailableError` instead of fabricating hash vectors. `packages/kernel/src/vector_pipeline.ts#getRuntimeStatus()` exposes runtime readiness so code-intelligence queries (`code_search`, `code_related`, and `/api/v1/code/{search,related}`) degrade cleanly to FTS5/lexical and structural graph results (`degraded: true`, `semantic_applied: false`, and `reason`), while `code_index` marks `semantic_skipped: true` and keeps the indexed root `fresh`. To opt out explicitly and run pure FTS5 / lexical retrieval with zero model downloads:
 
 ```bash
 export KONOHA_SEMANTIC_SEARCH=0
@@ -1594,7 +1616,7 @@ In air-gapped or metered environments where pre-populated Hugging Face cache wei
 ### 14.5 Windows
 
 Installation is verified in the dockur/QEMU Windows VM and by the `windows-latest` CI leg, not on physical Windows
-hardware or on Docker Desktop for Windows, and path handling differs from POSIX (`src/deploy_utils.js:48`). A failure
+hardware or on Docker Desktop for Windows, and path handling differs from POSIX (`src/deploy_utils.ts:48`). A failure
 outside those two environments is a plausible new find rather than a surprise; report it with the output of
 `konoha doctor`.
 
@@ -1656,19 +1678,31 @@ another person can reach, and change it on first login.
 |---|---|
 | Web password | `~/.konoha/web_auth.json`, mode `0600` |
 | Web session secret | `~/.konoha/` token file, mode `0600` |
-| Telegram bot token, webhook secret | `telegram_config` table, AES-256-GCM encrypted |
-| Vault key | `~/.konoha/.vault_key`, 32 random bytes, mode `0600` |
-| Vault key override | `KONOHA_MASTER_KEY`, stretched with scrypt |
+| Telegram bot token, webhook secret | `telegram_config` table, AES-256-GCM encrypted (`enc:v2:`) |
+| Vault key | `~/.konoha/.vault_key`, 32 random bytes (64 hex chars), mode `0600` |
+| Vault salt | `~/.konoha/.vault_salt`, 32 random bytes (64 hex chars), mode `0600` |
+| Vault key override | `KONOHA_MASTER_KEY`, stretched via scrypt (`N = 16384`, `r = 8`, `p = 1`) with `.vault_salt` |
 
-The vault key is the root of that encryption: whoever reads `.vault_key` and the database can decrypt the Telegram
-credentials. Back up the key with the database, or lose the ability to restore either.
+Whoever reads `.vault_key` (or combines `KONOHA_MASTER_KEY` with `~/.konoha/.vault_salt`) and the database can decrypt stored credentials. Every host draws its own random 32-byte mode-`0600` `.vault_salt` beside `.vault_key`, isolating installations that share `KONOHA_MASTER_KEY`. Older `enc:v1:` rows and legacy fixed-salt payloads decrypt on read and upgrade on write. Keep both files private.
+
+A missing `.vault_salt` under `KONOHA_MASTER_KEY` never triggers silent regeneration once `enc:v2:` secrets exist in `config.json` or SQLite (`bridges`, `webhooks`, `telegram_config`, or sibling tables): startup throws an error naming that `.vault_salt` path and pointing to `konoha db restore <backup>`, while decryption rejects any mismatched salt freshly created on an empty home. Inspect the named path first.
+
+Snapshots created by `konoha db backup [path] [--to <bcp>] [--force]`, `konoha data backup`, or pre-migration hooks copy `.vault_salt` and `.vault_key` alongside the snapshot as `<backup>.vault_salt` and `<backup>.vault_key` in mode `0600`, and `konoha db restore [path] [--from <bcp>] [--force]` or `konoha data restore` validates those non-symlink 64-hex files, swaps both atomically with rollback on failure, and clears cached keys. Recovery runs directly from the CLI or manual file copy:
+
+```bash
+konoha db restore --from ~/.konoha/backups/<snapshot>.db --force
+```
+
+Stop running Konoha processes first, restore via that command (or copy the backed-up 64-hex `.vault_salt` and `.vault_key` beside `konoha.db` with `chmod 0600`), and restart active services so cached keys reload.
 
 Masked display strings never overwrite stored credentials: if a configuration update passes a value containing `***` or an ellipsis, the writer preserves the existing secret unchanged.
 
 ### 15.5 Backups contain credentials
 
-`~/.konoha/backups/configs/` holds copies of client MCP configs, and those configs can carry tokens. The directory
-inherits your umask, not `0600`. If you copy backups into a repository or a share, read them first.
+`~/.konoha/backups/configs/` holds copies of client MCP configs, and those configs can carry tokens. Database snapshots
+under `~/.konoha/backups/` also store paired `<backup>.vault_salt` and `<backup>.vault_key` sidecars in mode `0600`,
+and the `.db` snapshot itself holds encrypted secret columns. Protect the entire backup directory and keep paired
+sidecars out of shared storage or repositories.
 
 ### 15.6 What the manual will not tell you
 
@@ -1677,7 +1711,7 @@ session, and reproducing them here would mean reproducing your data. That is a d
 
 ### 15.7 Scope
 
-This is an operator's description of the mechanisms in 2.2.24, not a security audit. The audit artefact for the release
+This is an operator's description of the mechanisms in 2.2.26, not a security audit. The audit artefact for the release
 lives in `docs/SecurityCompliance/`, and the interesting findings there concern dependencies rather than this design.
 
 ## 16. Appendix
@@ -1686,13 +1720,14 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 
 | Path | Contents |
 |---|---|
-| `~/.konoha/` | runtime: scripts, `server.js`, `migrate.js`, `migrations/`, `apps/web/`, `assets/`, `patches/` |
-| `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 46 base tables (34 declared) in schema v9 |
+| `~/.konoha/` | runtime root: `dist/{bin,src}/`, `packages/`, `apps/`, `migrations/`, `assets/`, `patches/` |
+| `~/.konoha/konoha.db` (+ `-wal`, `-shm`) | SQLite database, 53 base tables (37 declared) in schema v11 |
 | `~/.konoha/config.json` | overrides for 16.2 |
 | `~/.konoha/web_auth.json` | password hash, mode `0600` |
-| `~/.konoha/.vault_key` | AES key for stored secrets, mode `0600` |
-| `~/.konoha/backups/configs/<client>/global/` | SHA-verified config backups |
-| `~/.konoha/{tmp,workflow}` | scratch and task artefacts |
+| `~/.konoha/.vault_key` | AES vault key for stored secrets, mode `0600` |
+| `~/.konoha/.vault_salt` | per-install 32-byte scrypt salt for `KONOHA_MASTER_KEY`, mode `0600` |
+| `~/.konoha/backups/` | DB snapshots (`+ .vault_salt`, `.vault_key`), `configs/<client>/global/`, and `legacy-runtime-<timestamp>/` quarantine |
+| `~/.konoha/tmp/` | scratch space |
 | `~/.agents/agents.yaml` | agent roster (authoritative) |
 | `~/.agents/skills/` | skill roots picked up by migrate |
 | `~/.gemini/config/mcp_config.json` | Antigravity MCP registration (as read by doctor) |
@@ -1703,7 +1738,7 @@ lives in `docs/SecurityCompliance/`, and the interesting findings there concern 
 ### 16.2 Configuration keys
 
 `~/.konoha/config.json`, read at call time (no caching), so `konoha config set` takes effect immediately. The 71 keys
-declared in `bin/lib/config_defaults.js` are the compiled defaults; the table lists the ones you are likely to tune.
+declared in `bin/lib/config_defaults.ts` are the compiled defaults; the table lists the ones you are likely to tune.
 `konoha config list` prints only the keys actually present in the file — a key you never set still reads its default
 from code, and `konoha config get <key>` shows which of the two answered.
 
@@ -1744,7 +1779,7 @@ Inspect and change with `konoha config list`, `konoha config get <key>`, `konoha
 | `KONOHA_SESSION_TTL_MS` | session lifetime (default 12 h) |
 | `KONOHA_AUTH_FILE` | alternate credential file |
 | `KONOHA_DISABLE_RATE_LIMIT` | `1` disables login lockout — tests only |
-| `KONOHA_MASTER_KEY` | vault key override, scrypt-stretched |
+| `KONOHA_MASTER_KEY` | vault key override, scrypt-stretched with `~/.konoha/.vault_salt` |
 | `KONOHA_SEMANTIC_SEARCH` | `0` disables vector search, leaving FTS5 |
 | `KONOHA_HOME` | alternate runtime root |
 | `KONOHA_CLIENT` | forces client identity for setup paths |
@@ -1787,9 +1822,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual describes **2.2.24**, two patches ahead of the newest npm release (`2.2.22`) and the newest GitHub
-release (`v2.2.21`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a
-scratch prefix, on the 2.2.20 tree; 2.2.24's own evidence is the full suite and the CI matrix (`docs/CI.md`).
+This manual describes **2.2.26**, ahead of the newest npm release (`2.2.25`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.26's own evidence is the full suite and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

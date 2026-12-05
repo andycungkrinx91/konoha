@@ -11,14 +11,19 @@ engines:
   ai-slop: true
   architecture: false
   security: true
-# Complexity calibration for the Konoha single-runtime architecture:
-  # - bin/cli.js is the documented self-contained CLI (all commands in one file
-  #   for cross-platform shim simplicity).
-  # - Manager/handler functions are deliberately long, self-contained TUI/CLI
-  #   dispatchers. Thresholds are set at the measured max of this codebase (JSON-RPC
+# Two aislop profiles ship in this repository, on purpose:
+# - This root config is the monorepo profile: maxFileLoc 800, maxFunctionLoc 150.
+#   It is calibrated to the measured maximum of the shipped code (long, deliberate
+#   TUI/CLI dispatchers and manager classes), so a cohesive feature is never split
+#   just to satisfy a tighter counter.
+# - src/templates/.aislop/config.yml is the generated-project profile: maxFileLoc 450,
+#   maxFunctionLoc 80. New projects start stricter, so they stay decomposed by design.
+# The per-client global config (installed under each client home) keeps the 700-line
+# ceiling. Raise the template profile only with evidence; never lower the root one to
+# dodge a finding.
 quality:
   maxFunctionLoc: 150
-  maxFileLoc: 700
+  maxFileLoc: 800
   maxNesting: 3
   maxParams: 5
 

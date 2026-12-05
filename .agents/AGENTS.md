@@ -1,9 +1,12 @@
 # Custom Agent Rules for Konoha
 
-- **No `skilladd` Command**: Under no circumstances should `konoha skilladd` or `node bin/cli.js skilladd` be implemented, documented, or used. Only use `konoha skill add` to directly install a skill from a Git repository.
+- **No `skilladd` Command**: Under no circumstances should `konoha skilladd` or `node bin/cli.ts skilladd` (`dist/bin/cli.js skilladd`) be implemented, documented, or used. Only use `konoha skill add` to directly install a skill from a Git repository.
 - **Strict No-Push / No-Release / No-Publish Invariant (Git & npm)**: Under NO circumstances should any agent, tool, or command push a branch or tag to a remote, force-move a remote tag, run `git release`, run `npm publish`, or run `pnpm publish`, or trigger any remote publishing or release workflow. Local commits and local annotated tags are allowed; pushing them is the repository owner's call. All changes, tests, audits, and documentation must strictly remain local to this repository.
 
 ## Permanent Maintenance Rules
+
+### Rule 0 — Aislop Scans Only
+Run `npx aislop` for scans only. Never run `aislop --fix`, `aislop fix`, or any automatic fix mode. Review each finding and make verified corrections manually, then rerun the scan.
 
 ### Rule 1 — No Public Release or Publication
 Never push changes to Git remotes, publish packages to public npm registries, create public releases, deploy, or publish artifacts externally unless the repository owner explicitly authorizes a future exception. Local implementation and local verification are allowed. Do not run release or deployment commands as part of ordinary maintenance tasks.
@@ -58,7 +61,7 @@ Required audit scope:
   - Manually read every file in scope before editing it.
   - Correct only claims that the current implementation made stale.
   - Record what was actually inspected and leave unrelated documents or assets untouched without claiming they were audited.
-  - Regenerate skill mirrors only through `node scripts/sync_skills.js` after editing the canonical `.agents/skills/` source.
+  - Regenerate skill mirrors only through `node scripts/sync_skills.ts` (`pnpm sync:skills`) after editing the canonical `src/templates/skills/` source.
 
 <!-- KONOHA-START -->
 # AGENTS.md — Multi-Agent Team Configuration
@@ -78,18 +81,18 @@ Required audit scope:
 NEVER run destructive commands (`rm -rf`, `DROP`, `git reset`) or view secrets (`.env*`).
 
 <!-- KONOHA-CONTRACT-START -->
-## Konoha runtime contract (2.2.25)
-main agent on Antigravity IDE/CLI. Mandatory every turn.
+## Konoha runtime contract (2.2.26)
+main agent on Antigravity IDE/CLI.
+- **Scope**: activate on `/konoha` or `/@<ninja>` (sticky in session); else normal assistant.
 - **Konoha is mandatory**: `find_skill`/`get_skill`; no raw cat/grep.
 - **Code intelligence is mandatory**: `code_search`/`code_symbol`/`code_impact`, absolute root.
-- **Project skills are additive**: `.agents/skills` + skill DB; project rules outside markers preserved.
-- **Cross-platform e2e is mandatory**: 3-OS local CI (Linux sandbox/act, Windows VM, macOS container/CI).
+- **Project rules/skills**: additive (`.agents/skills` + DB; outside markers kept).
+- **3-OS e2e**: Linux sandbox/act, Windows VM, macOS container/CI.
 - **RTK is mandatory**: prefix shell commands with `rtk`.
-- **Resume safety**: restore the Konoha/RTK workflow.
-- **HITL gates**: picker on every client; reply via `sannin({task_dir,choice,refinement})`; fail closed.
-- **Worktree/@advisor guard**: stay in `owned_files`; idle `@advisor` interrupts drift.
-- **@advisor review**: delivery needs approval.
-- **Zero-AI-Slop & Kage gate**: 100/100 + ≥98% confidence.
+- **Resume safety**: restore Konoha/RTK workflow.
+- **HITL gates**: picker on all clients; `sannin({task_dir,choice,refinement})`; fail closed.
+- **Worktree/@advisor**: stay in `owned_files`; `@advisor` guards Plan/TODO/Goal + delivery.
+- **Zero-AI-Slop & Kage gate**: never hide/swallow errors (fix root cause); 100/100 + ≥98% confidence.
 - **Full contract**: `get_skill('konoha/contract')`.
 <!-- KONOHA-CONTRACT-END -->
 <!-- KONOHA-END -->

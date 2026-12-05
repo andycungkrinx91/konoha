@@ -49,16 +49,16 @@ cd konoha
 pnpm install
 
 # 3. Append Konoha MCP & agent config for your target coding client(s) (with automatic backup):
-node bin/cli.js init --client=cursor
-node bin/cli.js init --client=claude
-node bin/cli.js init --client=opencode
-node bin/cli.js init --client=omp
-node bin/cli.js init --client=codex
-node bin/cli.js init --client=pi
-node bin/cli.js init --client=antigravity
-node bin/cli.js init --client=commandcode
+node bin/cli.ts init --client=cursor
+node bin/cli.ts init --client=claude
+node bin/cli.ts init --client=opencode
+node bin/cli.ts init --client=omp
+node bin/cli.ts init --client=codex
+node bin/cli.ts init --client=pi
+node bin/cli.ts init --client=antigravity
+node bin/cli.ts init --client=commandcode
 # Or initialize all 8 supported clients at once:
-node bin/cli.js init --client=all
+node bin/cli.ts init --client=all
 ```
 
 ### Installation Modes — Pick Exactly One
@@ -114,15 +114,15 @@ This installs the MCP server and migrates your skills. The CLI should output:
 ✓ Node.js ≥ 24.0.0 found: v24.x.x
 ✓ Found: ~/.agents/skills/ (5 skills)
 📦 Installing MCP Server
-✓ Installed: ~/.konoha/file_tools_mcp.js, file_tools_launcher.js, file_tools_router.js
-✓ Runtime mirrored: ~/.konoha/src (mcp/ langgraph/ nodes/ workflow/ intact)
+✓ Installed: ~/.konoha/dist/src/file_tools_mcp.js, file_tools_launcher.js, file_tools_router.js
+✓ Runtime synced: ~/.konoha/dist/src/ + packages/* + apps/* (legacy mirrors pruned)
 ✓ Database: ~/.konoha/konoha.db (created if missing)
 ✓ Migration Complete: skills indexed, FTS5 ready
-✓ Global command 'konoha' → ~/.konoha/bin/cli.js
+✓ Global command 'konoha' → ~/.konoha/dist/bin/cli.js
 ✅ Installation Complete!
 ```
 
-> On Node < 24 the CLI never reaches this output: `bin/cli.js` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `src/sqlite_driver.js` requires the Node 24 built-in `node:sqlite`.
+> On Node < 24 the CLI never reaches this output: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `packages/kernel/src/sqlite_driver.ts` requires the Node 24 built-in `node:sqlite`.
 
 ### Cross-Platform: Windows PowerShell
 On Windows, the same registry commands work in PowerShell:
@@ -162,7 +162,7 @@ Or use the node launcher directly:
 konoha test
 ```
 
-Expected: all tests pass (MCP integration + `tests/test_*.js` standalone suites).
+Expected: all tests pass (MCP integration + `tests/test_*.ts` standalone suites).
 
 ## Step 4: Test in a Session
 
@@ -308,17 +308,18 @@ The subagent configurations are stored in a structured format, enabling you to i
   ```bash
   konoha agent delete <agent-name>
   ```
-  Deletes a **custom** subagent from `agents.yaml` and prunes its `tool_calls` metrics. The nine official ninja agents (`sannin`, `genin`, `kage`, `chunin`, `jonin`, `anbu`, `tokubetsu-jonin`, `akatsuki`, `yamanaka`) are **protected** and cannot be deleted.
+  Deletes a **custom** subagent from `agents.yaml` and prunes its `tool_calls` metrics. The nine official ninja agents (`sannin`, `genin`, `kage`, `chunin`, `jonin`, `anbu`, `tokubetsu-jonin`, `akatsuki`, `yamanaka`) are **protected**. Deletion is blocked.
 
 ### Database Maintenance & Telemetry Pruning (`konoha data`)
 
 - **Online Zero-Downtime Backup**:
   ```bash
-  konoha data backup
-  # Or specify target backup destination:
+  konoha db backup
+  # Or specify target backup destination (both commands copy .vault_salt and .vault_key sidecars in mode 0600):
   konoha data backup /path/to/custom_backup.db
+  konoha db backup --to /path/to/custom_backup.db --force
   ```
-  Creates an atomic, non-blocking snapshot using SQLite `VACUUM INTO` while the database is actively handling requests.
+  Creates an atomic, non-blocking snapshot using SQLite `VACUUM INTO` while the database is actively handling requests, preserving paired `<backup>.vault_salt` and `<backup>.vault_key` files so `konoha db restore --from <backup>` (or `konoha data restore`) can recover encrypted secrets cleanly.
 
 - **Rebuild FTS5 Search Indexes**:
   ```bash
@@ -459,7 +460,7 @@ To verify all components and configurations are operating correctly, you can run
 To keep Konoha updated with the latest optimizations and features, you can check your installed version and perform in-place upgrades:
 
 * **Check Current Version**:
-  Displays the installed local version (`2.2.25`) and queries the official npm registry to check if a newer version is available:
+  Displays the installed local version (`2.2.26`) and queries the official npm registry to check if a newer version is available:
   ```bash
   konoha version
   ```
@@ -496,7 +497,7 @@ Automated installation and refresh of the external `konoha-bridge` extension (`~
   - **Dynamic Bridge Models**: When the LLM Proxy Gateway (port `19999`) is running, any models served by active bridges (e.g. `adacode-*` or `antigravity-*`) are dynamically fetched and made available through the gateway.
 
 * **Fallback Configuration**:
-  Subagents all use `Claude Sonnet 4.6 (Thinking)` in v2.0.2 — there is no separate fallback tier. On rate-limit or API error, the orchestrator falls back to direct tool calls instead of spawning additional subagents.
+  Subagents use `Claude Sonnet 4.6 (Thinking)` in v2.0.2 with no separate fallback tier. On rate-limit or API error, the orchestrator runs direct tool calls instead of spawning more subagents. Keep it simple.
 
 ## Auto-Approved Permissions & Commands Whitelisting
 
@@ -507,7 +508,7 @@ To optimize CLI sessions and enable frictionless automation, the `init` script c
 
 ### 1. Command Whitelisting
 The installer registers whitelisted command prefixes in `~/.gemini/antigravity-cli/settings.json`:
-- `node bin/cli.js`
+- `node bin/cli.ts`
 - `konoha`
 
 This allows the CLI agent to run status checks and test validations without triggering interactive terminal prompts.

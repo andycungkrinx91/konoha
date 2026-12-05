@@ -1,6 +1,6 @@
 # 🌐 Konoha Web Configuration UI Guide
 
-The **Konoha Web Configuration UI** is a local browser-based management dashboard for Konoha, powered by **SvelteKit 3** (`@sveltejs/kit` 3.1.1 + `@sveltejs/adapter-node` 6.0.1), **Svelte 5** (5.57.2), **Vite 8/Rolldown** (8.3.5), and **Tailwind CSS v4**, served directly by an embedded lightweight Node.js API server.
+The **Konoha Web Configuration UI** is a local browser-based management dashboard for Konoha, powered by **SvelteKit 3** (`@sveltejs/kit` `^3.4.1` + `@sveltejs/adapter-node` `^6.0.6`), **Svelte 5** (`^5.59.2`), **Vite 8/Rolldown** (`^8.4.0`), and **Tailwind CSS v4** (`^4.3.5`), served directly by an embedded lightweight Node.js API server.
 
 It provides a modern visual interface for configuration and monitoring tasks that otherwise require interactive terminal wizards (`konoha bridge create`, `konoha agent skill`, `konoha savings`, `konoha doctor`, etc.), **without adding any new business logic** — the UI is a thin visual layer over the exact same functions the CLI and SQLite database already use.
 
@@ -58,9 +58,9 @@ konoha service uninstall
 ```
 konoha ui start
    │
-   ├── Embedded API Server (src/web_server.js)
+   ├── Embedded API Server (`src/web_server.ts` facade → `packages/adapters/src/http/web/controllers/*.ts` compiled to `dist/`)
    │     ├── Bound to 127.0.0.1:1404 (Localhost only)
-   │     ├── Password-only authentication via Argon2id encryption with timing-safe verification (src/auth.js)
+   │     ├── Password-only authentication via Argon2id encryption with timing-safe verification (packages/kernel/src/auth.ts)
    │     ├── Bootstrap credential ('konohagakure') with mandatory password change enforcement
    │     ├── Serves session token via HttpOnly cookie; exposes CSRF token via GET /api/v1/csrf
    │     ├── Requires X-Konoha-Web-Token on POST / PATCH / DELETE
@@ -78,7 +78,7 @@ konoha ui start
 ### Security & Authentication Hardening
 - **Localhost Bound**: The server binds strictly to `127.0.0.1` by default.
 - **Argon2id Password Encryption**: Passwords are encrypted server-side using Argon2id (`$argon2id$v=19$m=65536,p=4,t=3$...`) for maximum resistance to offline cracking, with timing-safe comparison and backward compatibility for existing salted scrypt hashes. Plaintext passwords are never stored or logged, and password arguments are passed via stdin rather than argv to prevent process inspection leaks.
-- **Bootstrap Password Gating**: On first run `src/auth.js` provisions the bootstrap credential `konohagakure` (provisioning input only — never compared in the browser or echoed by the API) and persists only its encrypted verifier to `~/.konoha/web_auth.json` (mode `0600`). While `GET /api/v1/auth/status` reports `is_bootstrap: true` the login page renders only the two-field set-new-password form — the sign-in form is not shown and the default value is never displayed. `POST /api/v1/auth/setup-password` is reachable from the browser only with the required `X-Konoha-Web-Token` CSRF header and returns `403` once `is_bootstrap` is false. Sessions created from the bootstrap credential are gated (`403 requires_password_change`) until the password change is persisted; `/api/v1/auth/change-password` requires the current password and clears the flag only after the new verifier is durably written (in place + `fsync`, mode `0600`). Failed changes never clear the flag.
+- **Bootstrap Password Gating**: On first run `packages/kernel/src/auth.ts` provisions the bootstrap credential `konohagakure` (provisioning input only — never compared in the browser or echoed by the API) and persists only its encrypted verifier to `~/.konoha/web_auth.json` (mode `0600`). While `GET /api/v1/auth/status` reports `is_bootstrap: true` the login page renders only the two-field set-new-password form — the sign-in form is not shown and the default value is never displayed. `POST /api/v1/auth/setup-password` is reachable from the browser only with the required `X-Konoha-Web-Token` CSRF header and returns `403` once `is_bootstrap` is false. Sessions created from the bootstrap credential are gated (`403 requires_password_change`) until the password change is persisted; `/api/v1/auth/change-password` requires the current password and clears the flag only after the new verifier is durably written (in place + `fsync`, mode `0600`). Failed changes never clear the flag.
 - **Credential Store Fail-Closed**: A present-but-unreadable or malformed `web_auth.json` never silently reinstalls the bootstrap credential; login returns `401`/`500`-class failures without leaking internals.
 - **Authorized Password Reset & Session Invalidation**: Changing passwords or resetting to default from `/settings` requires valid current password authentication. Upon password update or reset, all active sessions are immediately invalidated (`destroyAllSessions()`) and the user is securely returned to the login screen.
 - **Emergency CLI Password Reset**: If locked out, `konoha auth reset` atomically restores `web_auth.json` to the default bootstrap credential (`konohagakure`) with `is_bootstrap: true` and purges existing sessions without requiring an active web session.
@@ -92,20 +92,22 @@ konoha ui start
 ## 📱 Features & Screens
 
 ### 1. 📊 System Dashboard & Live Agent Activity Spider (`Dashboard.svelte` & `AgentActivity.svelte`)
+
 - Real-time CPU, RAM, disk mount metrics, and active daemon statuses.
-- **Live GPU Telemetry Card**: Hardware probe via `src/gpu_telemetry.js` (10 s TTL) reporting GPU model name, utilization percentage, VRAM usage/capacity, and temperature across NVIDIA (`nvidia-smi`), AMD ROCm (`rocm-smi`), Apple Silicon (`system_profiler`), or Windows WMI; displays `CPU compute only` (`no_data`) when no GPU probe responds.
+- **Live GPU Telemetry Card**: Hardware probe via `packages/kernel/src/gpu_telemetry.ts` (10 s TTL) reporting GPU model name, utilization percentage, VRAM usage/capacity, and temperature across NVIDIA (`nvidia-smi`), AMD ROCm (`rocm-smi`), Apple Silicon (`system_profiler`), or Windows WMI; displays `CPU compute only` (`no_data`) when no GPU probe responds.
 - **Live Agent Activity & Spider Network (`/activity` under `Overview`)**:
-  - Powered by `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.js`) and real-time Server-Sent Events (`/api/v1/events`).
+  - Powered by `GET /api/v1/activity/live` (`packages/adapters/src/http/web/controllers/activity_controller.ts`) and real-time Server-Sent Events (`/api/v1/events`).
   - Interactive neural spider topology mapping connected client harnesses (8), active ninja agents, SDLC task boundaries, and MCP tool invocations.
   - **180-Degree Chakra Inversion Flip**: Clicking the kinetic spider core or the `Flip Spider` toolbar control triggers a smooth 180-degree spring flip animation while preserving all graph state and resuming autonomous patrol afterward.
   - **Viewport & Inspection Controls**: Smooth zoom (`50%`–`260%`), drag pan, `Reset View`, node inspection drawer with live token savings and query telemetry, and an **Accessible Table** view for `prefers-reduced-motion` and screen readers.
 - **Interactive Command Bottom Dock (`BottomDock.svelte`)**:
   - Floating bottom dock with Gaussian spring magnification, active route pill transitions, and one-tap navigation across `Dashboard`, `Agent Activity`, `Ninja Agents`, `Skills & Vectors`, `SDLC Tasks`, `Token Savings`, and `Client IDEs`.
-- **Hidden Yamanaka & 3D Studio Menu Flag (`SHOW_3D_STUDIO_MENU = false`)**:
-  - The Yamanaka and 3D Studio sidebar menu items are hidden by default (`SHOW_3D_STUDIO_MENU = false`, unchanged since v2.2.18) while the underlying `/3d/setup` and `/3d/maker` routes and backend APIs stay intact.
+- **Yamanaka Creative Studio Navigation & `2.2.*` Test Gating (`navConfig.ts`, `BottomDock.svelte`, `Agents.svelte`)**:
+  - `Yamanaka Studio` (`/yamanaka` 2D Studio and `/3d/maker` 3D Studio) appears in sidebar/bottom navigation with `Beta` badges (`apps/web/src/lib/shared/ui/navConfig.ts`, `apps/web/src/components/BottomDock.svelte`) and `SHOW_YAMANAKA_AGENT = true` in `Agents.svelte`, while `/3d/setup` and `/3d/maker` backend APIs remain optional/experimental in `v2.2.*` and automated `tests/test_yamanaka_*.ts` plus `tests/e2e/yamanaka_3d_studio.spec.ts` skip automatically when version matches `/^2\.2\./`.
   - `POST /api/3d/install-tools` returns `{ success, components, updated_status, errors, logs }`. Components install independently, so one that the platform cannot support does not cancel the others; a failed component appears in `errors[]` as `{ component, error }` and `success` is `false`. On macOS, Blender is published only as a `.dmg`, which the installer does not mount: it reports `Manual Install Required` with `brew install --cask blender` before any download, and `dcc-mcp-blender` still installs.
 
 ### 2. 🌉 Bridges Screen (`Bridges.svelte`)
+
 - View all configured local LLM proxy bridges and gateway ports.
 - Live status indicator and telemetry for the Konoha Bridge Router (port `19999`) and Bridge Sidecar (port `1313`).
 - Daemon lifecycle controls: Start, Stop, and Restart the Bridge Gateway daemon directly from the UI.
@@ -114,6 +116,7 @@ konoha ui start
 - Create new bridges with provider presets (`openai`, `openai-compatible`, `anthropic`, `gemini`).
 - Safe deletion with modal confirmation.
 ### 3. 👤 Subagents Screen (`Agents.svelte`)
+
 - Manage the 9 official Naruto Ninja Ranks:
   - `✧ Sannin` (MCP Router & Orchestrator)
   - `⚑ Genin` (Codebase Exploration Scout)
@@ -128,6 +131,7 @@ konoha ui start
 - **Official & Embedded Skills Visibility**: Cards accurately render all active embedded and official ninja subagent skills (`sannin-skill`, `genin-skill`, `kage-skill`, `chunin-skill`, `jonin-skill`, `anbu-skill`, `tokubetsu-jonin-skill`, `akatsuki-skill`, `yamanaka-skill`, `konoha`) with active status badges and smooth inside-card scrolling (`max-h-56 overflow-y-auto`).
 
 ### 4. 📚 Skills Management Screen (`Skills.svelte`)
+
 - **3-Mode Search Switcher**:
   - `🔤 Local FTS5`: Instant full-text search with BM25 ranking across all local skills and references.
   - `⚡ Neural Vector`: 384-dimensional cosine similarity semantic search powered by IBM Granite Multilingual ONNX embeddings.
@@ -145,15 +149,17 @@ konoha ui start
 - Click any skill to open an interactive modal with full markdown preview.
 
 ### 5. 📊 Token Savings Screen (`Savings.svelte`)
+
 - **Unified Live Token Savings Metric**: Visual Savings (Tokens & Thought Reasoning) relative to the measured corpus baseline, computed from Konoha MCP tool-call telemetry. Fragmented Client Provider Breakdown has been removed for a clean, unified counter across all 8 supported clients. Percentages are data-derived; when no measurement exists the UI shows `no_data` (`—`) instead of a floor.
 - Real-time token reduction telemetry:
   - Today Bytes Saved
   - Last 7 Days Bytes Saved
-  - All-Time Bytes & Quota Saved (relative to measured corpus baseline; 83–98% reference benchmark, or no-data when unrecorded)
+  - All-Time Bytes & Quota Saved (relative to measured corpus baseline; 60–90% reference benchmark, or no-data when unrecorded)
 - Visual breakdown by MCP tool with interactive progress bars.
 - **Interactive Savings by Tool Operation Dropdown**: Expandable accordion detailing exact byte reductions and invocation counts per tool operation matching `konoha savings` TUI.
 
 ### 6. 🧠 Persona Memory Screen (`Persona.svelte`)
+
 - Visual management of episodic persona memories (`/persona`):
   - Filter and search memories across all 9 ninja agents.
   - Add new episodic memories with importance ratings (1–10).
@@ -161,12 +167,14 @@ konoha ui start
   - 100% parity with `konoha data memory` CLI.
 
 ### 7. 💾 Project Context Memory Screen (`Context.svelte`)
+
 - Per-project context memory explorer (`/context`):
   - View persistent project tech stack (`framework`, `styling`, `package_manager`) with monorepo-aware stack detection (eliminating `Unknown` and `Standard CSS` fallback defaults).
   - Inspect verified architectural invariants and episodic learnings.
   - Edit project notes directly in the browser matching `konoha project` CLI.
 
 ### 8. ❖ Yamanaka 3D Model Maker Screen (`Model3DDesign.svelte`)
+
 - Full-featured studio for spatial asset generation (`/3d/maker`):
   - **Text-to-3D & Image-to-3D Modes**: Synthesize 3D models from text prompts or reference images.
   - **Secure Image Upload**: Dedicated route `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte MIME sniffing for PNG/JPEG/WebP, strict basename sanitization).
@@ -174,12 +182,13 @@ konoha ui start
   - **Multi-Stage Toolchain**: Prompt/image intake → watertight Manifold geometry base → PBR shading → live Blender LTS refinement via `dcc-mcp-blender` → GLB/PNG asset export.
   - **Output Knobs & Telemetry**: Configurable polycount budgets (5k/10k/30k/50k), texture resolutions (1k/2k/4k), PBR material toggles, recent 3D assets gallery, and live 3D token telemetry cards.
 ### 9. 🔍 SearXNG Web Search Screen (`Search.svelte`)
-- Dedicated web search interface powered by local SearXNG instance (`/search`).
-- Zero API-key search across multiple upstream providers with privacy preservation.
+
+- Dedicated web search interface powered by a local SearXNG instance (`/search`), providing zero-API-key search across upstream providers without tracking.
 - Instant search results with title, URL, snippet, and category badges.
-- 100% parity with `konoha search` CLI.
+- Full parity with `konoha search` CLI. Done.
 
 ### 10. 🎨 10 Refined Presets & Explicit Light / Dark Mode System
+
 - **Default Appearance: Light Mode**: Default out-of-the-box appearance is strictly Light Mode, with Byakugan Deep Ocean as the active default preset.
 - **Explicit Appearance Mode Selector**: Independently toggle between Light Mode and Dark Mode inside the Theme Picker (`themeState.setMode('light' | 'dark')`) with persistent storage across sessions. Switching appearance mode preserves the active preset, and switching presets preserves the chosen mode.
 - **10 Visually Distinct Presets Across 3 Categories**:
@@ -190,23 +199,25 @@ konoha ui start
 - **Semantic Theme Contract**: `themeState.applyTheme()` writes the full contract for the active palette *and* appearance mode — `--theme-bg`, `--theme-surface`, `--theme-surface-raised`, `--theme-surface-hover`, `--theme-surface-active`, `--theme-overlay`, `--theme-text`, `--theme-text-secondary`, `--theme-muted`, `--theme-text-disabled`, `--theme-text-inverse`, `--theme-border`, `--theme-border-strong`, `--theme-border-subtle`, `--theme-border-hover`, `--theme-text-muted`, `--theme-focus`, `--theme-link`, `--theme-selection`, `--theme-success`, `--theme-warning`, `--theme-danger`, `--theme-info` (accent choices are luminance-checked against the surface) plus mode-aware `--shadow-3d`, `--shadow-3d-hover`, `--glass-edge`, and `--glass-highlight`.  Form controls, placeholders, and `:focus-visible` outlines in `app.css` read these tokens instead of browser defaults; status helpers (`badge-status-*`, `bg-status-*-soft`, `text-status-*`, `bg-status-*`, `bg-action-primary`) and the `/settings` password card also use them, so no fixed Tailwind status hue or `dark:` override remains in components.
 - **Collapsible Submenu Accordion**: Sidebar navigation sections (`Overview`, `Clients & Finance`, `Tools & Integrations`, `Configuration`, `Operations`, `Resources`) feature interactive collapsible accordions that reveal sub-menus on click with smooth transitions and animated chevron indicators.
 - **Collapsible Sidebar (Open/Close Toggle)**: Dedicated desktop sidebar toggle button (`[ ⇤ ]` / `[ ◨ ]`) in both sidebar brand header and top main header, allowing the central content stage to expand to 100% full screen width for maximum center workspace.
-- **Mobile Menu Sidebar Toggle & Drawer Navigation**: In mobile view (`< lg`), the header renders a dedicated sidebar menu toggle button on the far left (`aria-label="Toggle mobile menu sidebar"`). Clicking it opens an accessible slide-out mobile drawer (`w-64 fixed inset-y-0 left-0 z-50 shadow-2xl`) with backdrop dismissal, providing comprehensive navigation access across all 15 screens.
+- **Mobile Bottom Dock & `More` Navigation Popover**: In mobile view (`< lg`), the top header omits any duplicate hamburger toggle while `BottomDock.svelte` anchors primary tabs at the bottom (`data-testid="konoha-bottom-dock"`) and a `More` button (`data-testid="dock-item-more"`) opens an accessible `role="dialog"` popover (`data-testid="konoha-dock-more-menu"`) providing access across all remaining routes and lock controls.
 - **Footer Author Attribution Link**: The sidebar status footer embeds a permanent author attribution: `Created by Andy Setiyawan` with a high-contrast link to `https://www.linkedin.com/in/andy-setiyawan-452396170/` directly under the SQLite FTS5 status metrics.
 - **Universal 5px Card Border-Radius Invariant**: Strict 5px border-radius (`border-radius: 5px !important`) enforced across ALL cards (`.glass-card-3d`, `.theme-card`, `.card`, `[class*="card"]`, modals, and metric tiles).
 - **Enhanced Glassmorphism**: Amplified glassmorphism with 28px backdrop blur, 195% saturation, enhanced specular highlight edges (`--glass-edge`, `--glass-highlight`), and deep layered 3D shadows adapted to both Light Mode and Dark Mode.
 - **Authentic Rasengan Theme Switcher FAB**: Universal floating circular FAB button in the bottom-right corner (`fixed bottom-6 right-6 z-[100]`) featuring an authentic spinning SVG Rasengan with orbiting electric lightning bolts outside the rasengan orb, multi-stop radial gradient chakra containment orb, rapid clockwise and counter-clockwise swirling spiral filaments, and a pulsing energy core (all palette-driven via `var(--color-primary)` / `var(--color-accent)`).
 - **Refined Theme Picker Dialog**: The picker is a focus-trapped `role="dialog"` (`aria-modal`, `aria-labelledby`, `aria-describedby`) grouped by category (Cyberpunk / Hacker / General UI), with `aria-pressed` palette selection, visible "Active" marker, Escape/backdrop close, a quick Light/Dark toggle beside the FAB, and a polite live region announcing palette/mode changes. Palette names and four-stop gradients are unchanged.
 - **2-Second Procedural 3D WebGL Rasengan Theme Transition**: Selecting any of the 10 themes triggers an epic 2-second procedural 3D Three.js Rasengan transition with dynamic theme palette, optical shatter flash (`animate-shatter-flash`), and ambient vignette that cleanly transitions the entire UI into the chosen palette without wall distortion, screen shaking, or countdown timers.
-- **Unified 3D Button Theme Consistency**: Interactive buttons throughout all dashboard and telemetry views leverage 3D tactile depth (`.btn-3d`, `.btn-3d-primary`, `.btn-3d-secondary`) powered dynamically by the active theme's CSS variables (`--theme-4gradient`, `--color-surface`, `--color-border`), strictly eliminating un-themed hardcoded dark backgrounds in light mode.
+- **Unified 3D Button Theme Consistency**: Interactive buttons throughout all dashboard and telemetry views use 3D tactile depth (`.btn-3d`, `.btn-3d-primary`, `.btn-3d-secondary`) powered dynamically by the active theme's CSS variables (`--theme-4gradient`, `--color-surface`, `--color-border`), strictly eliminating un-themed hardcoded dark backgrounds in light mode.
 - **Hardware-Accelerated 3D Motion**: Perspective tilt and hover animations (`scene-3d`, `tilt-3d`, `rise-3d`) with zero Chrome GPU lag and full `prefers-reduced-motion` support.
 - **Accessible Typography & Modals**: Custom Svelte 5 runes modern animated ToastHost, ConfirmModal, and FormDialogModal dialogs with body scroll-lock and Escape/backdrop close.
 
 ### 11. 🩺 Environment Doctor Screen (`Doctor.svelte`)
+
 - Comprehensive diagnostic audit and self-repair for all 8 supported coding clients (`Antigravity`, `Cursor`, `Claude Code`, `OpenCode`, `Command Code`, `Codex`, `Pi`, `OMP`), the 3D toolchain (Blender LTS, dcc-mcp-blender, Three.js, Manifold-3D), Node.js, SQLite, and MCP integrations.
 - Status badges: `HEALTHY`, `REPAIRED`, `ACTIVE`, `WARNING`, `FAILED`.
 - "Run Auto-Repair" button at top to automatically resolve any missing or outdated integration templates.
 
 ### 12. 🔌 Coding Clients Screen (`Clients.svelte`)
+
 - Status indicators for all 8 supported coding clients:
   - Antigravity IDE / CLI (`~/.gemini/config/mcp_config.json`)
   - Cursor IDE / CLI (`~/.cursor/mcp.json`)
@@ -222,9 +233,10 @@ konoha ui start
   Profile Conflicts* — not here.
 
 ### 13. 📋 SDLC Tasks & Governance Screen (`Tasks.svelte`)
+
 - Full visual dashboard for the Native SDLC Governance Layer (`/tasks`):
   - **Task Registry & Audit Trail**: Real-time listing of recorded tasks from the `sdlc_tasks` SQLite WAL table (`GET /api/v1/sdlc/tasks`), showing task status (`pending`, `in_progress`, `completed`, `blocked`), target files, implementing and reviewer subagents, and timestamps.
-  - **Task Detail & Evidence Modal**: Inspect granular task evidence (`GET /api/v1/sdlc/tasks/:id`), including full Definition-of-Readiness (DoR) diagnostics, validation output, and anti-slop audit history.
+  - **Task Detail & Evidence Modal**: Inspect granular task evidence (`GET /api/v1/sdlc/tasks/:id` and `GET /api/v1/tasks/:id`), including full Definition-of-Readiness (DoR) diagnostics, validation output, and anti-slop audit history. The same payload returns `workflow` (`phase`, `plan`, `plan_path`, `brief`, `tasks`, `workflow_error`) for inline plan/brief/todo visibility (`TaskWorkflowDetailsPanel`), top-level `workflow_error` if `status.json` or `PLAN.md` fails to load, and `gate` for pending approvals: Gate 1 exposes `plan`, `plan_path`, `plan_sections`, `plan_source` and parsed `tasks`; Gate 2 exposes `completed_work`, `modified_files`, `validation_evidence`, `risks`, `confidence` and `report_path`. `POST /api/v1/sdlc/tasks/:id/approve` accepts `{ action, refinement }` (`approve`, `reject`/`regenerate`, `refine`, `remediation`) and returns `gate_result`.
   - **Interactive Definition-of-Readiness (DoR) Tester**: Test any task string and project path interactively (`POST /api/v1/sdlc/check-readiness`) to evaluate substance, keyword alignment, file existence, and placeholder detection before dispatch.
   - **Governance Configuration Toggles**: Manage project-level governance modes (`GET/PATCH /api/v1/sdlc/config`):
     - *DoR Mode*: Toggle between `advisory` (diagnostic warnings only) and `enforced` (strict dispatch blocking).
@@ -233,6 +245,7 @@ konoha ui start
 ---
 
 ### 14. 🧭 Code Intelligence Screen (`CodeIntel.svelte`)
+
 - Native code search over a repository path (`/code`), served by the in-process engine in `src/code_intel/` — no external MCP server, no Python, no network call.
 - `GET /api/v1/code/status` lists every indexed root with its file, symbol, and chunk counts plus `fts_available`; `POST /api/v1/code/search` runs one query and returns ranked snippets carrying `path`, `lines`, `language`, and `score`.
 - Results come from the FTS5 index in `~/.konoha/konoha.db`, so a repository must be indexed once (`code_index`) before it is searchable; the page surfaces `degraded` when the runtime's SQLite lacks FTS5.
@@ -253,7 +266,7 @@ pnpm --dir apps/web run dev
 pnpm run build:web
 ```
 
-`pnpm --dir apps/web run build` runs `vite build && node scripts/write-build-meta.js`, which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
+`pnpm --dir apps/web run build` runs `vite build && node write-build-meta.ts` (executing `apps/web/scripts/write-build-meta.ts`), which stamps `apps/web/build/build-meta.json` with `{ "version": "<apps/web/package.json version>", "builtAt": "<ISO>" }`.
 
 A build directory counts as a source only when it holds **all three** of `handler.js`, `build-meta.json`, and a `version` string inside that metadata equal to the CLI version. `apps/web/package.json` is copied into the build by `vite`, so its `version` field proves nothing — it is the manifest of the *source*, not a record of the build. `readBuildMeta(dir)` is the single reader for this rule:
 
@@ -274,8 +287,9 @@ When every candidate is rejected, `resolveWebBuildSource` returns `null` and `in
 `_syncWebBuildOutput` validates the source metadata *before* touching the destination, stamps the destination `package.json` from that metadata, re-reads `dest/build-meta.json` after copying, and removes the destination build directory if the verification fails — so a failed sync leaves no build rather than a lying one.
 
 ### 15. 🖥️ Headed QA & Provenance-Aware Memory Behavior
+
 - **Headed QA runs on the host**:
   - `qa_e2e_run({ headed: true })` launches the project's own Chromium with a visible window; `CI=1` drops the flag. No container, viewer process, or second browser is involved, so nothing new appears on the network.
-  - `GET /api/v1/activity/live` (`src/web/controllers/activity_controller.js`) keeps its existing graph payload and introduces no REST route for browser sessions.
+  - `GET /api/v1/activity/live` (`packages/adapters/src/http/web/controllers/activity_controller.ts`) keeps its existing graph payload and introduces no REST route for browser sessions.
 - **Provenance-Aware Memory API Compatibility (`/api/v1/persona`)**:
-  - Existing `/api/v1/persona` routes (`src/web/controllers/skills_controller.js`) delegate cleanly to `src/persona_memory.js` / `src/memory_brain.js` (returning provenance metadata on `GET`, filtering active records by default, and supporting optional `action: 'correct'` or provenance fields on `POST /api/v1/persona` without expanding REST route surface).
+  - Existing `/api/v1/persona` routes (`packages/adapters/src/http/web/controllers/skills_controller.ts`) delegate cleanly to `packages/domain/src/persona_memory.ts` / `packages/domain/src/memory_brain.ts` (returning provenance metadata on `GET`, filtering active records by default, and supporting optional `action: 'correct'` or provenance fields on `POST /api/v1/persona` without expanding REST route surface).

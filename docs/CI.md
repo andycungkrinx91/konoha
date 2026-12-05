@@ -12,28 +12,27 @@ an optional extra. It never publishes anything — the tag-only `publish.yml` an
 `release-assets.yml` workflows still own releases.
 
 A `v*` tag is a release event and triggers **only** those two workflows. The test
-matrix does not run on tags: tagging is not gated on, and does not wait behind, a
-42-job run. The README CI badge reads the default branch
-(`cross-platform.yml?branch=master`), which is the run that actually exists.
+matrix does not run on tags so tagging never waits behind a
+42-job run, while the README CI badge reads the default branch
+(`cross-platform.yml?branch=master`), which is the run that actually exists. Fast tags.
 
 There are three jobs per OS — `checks`, `seed`, and one `test-<os>` job — on the runtime
-pinned by `.nvmrc`, with pnpm 12.16.1 setup reused exactly from `publish.yml`. The Node
-version is declared once in `.nvmrc` and every workflow reads it with
-`node-version-file`, so a runtime bump cannot land on some workflows and miss others.
+pinned by `.nvmrc`, reusing pnpm 12.16.1 setup from `publish.yml`. Every workflow reads `.nvmrc` via
+`node-version-file` so runtime bumps stay aligned. One source.
 
 `checks` — cheap, once per OS, no seed and no Playwright browsers:
 
-1. `pnpm install --frozen-lockfile`
-2. `pnpm lint`
-3. Fresh-install smoke test — `node bin/cli.js init --yes --no-project`, then
-   `node bin/cli.js migrate --skip-embeddings`, then `node bin/cli.js version`, with a
+- `pnpm install --frozen-lockfile`
+- `pnpm lint`
+- Fresh-install smoke test — `node bin/cli.ts init --yes --no-project`, then
+   `node bin/cli.ts migrate --skip-embeddings`, then `node bin/cli.ts version`, with a
    throwaway `HOME`/`USERPROFILE`. The CLI entry point is invoked directly (`bin:
-   konoha -> bin/cli.js`) so no global install or PATH resolution is involved.
+   konoha -> bin/cli.ts`) so no global install or PATH resolution is involved.
    `--skip-embeddings` keeps the gate about the CLI: embedding coverage is asserted
    by the suite job, and an unbounded Hugging Face download here would turn a
    network hiccup into a fake cross-platform failure.
 
-`seed` — once per OS (`ubuntu-latest`, `macos-latest`, `windows-latest`), restoring Hugging Face model caches and building the golden seed (`node tests/run_all.js --seed-only`) only when `konoha-seed` misses, avoiding redundant seed builds across all 35 test shards.
+`seed` — once per OS (`ubuntu-latest`, `macos-latest`, `windows-latest`), restoring Hugging Face model caches and building the golden seed (`node tests/run_all.ts --seed-only`) only when `konoha-seed` misses, avoiding redundant seed builds across all 35 test shards.
 
 `test-ubuntu`, `test-macos`, `test-windows` — one job per OS rather than one mixed
 matrix, so each OS owns its shard count and its `needs`. The setup is written once in
@@ -50,13 +49,13 @@ in runner, matrix length and `needs`; a fix cannot land on one OS and miss the o
 `${{ strategy.job-total }}` — the matrix length — so the shard count has one definition
 and cannot drift from the matrix:
 
-1. `pnpm install --frozen-lockfile`
-2. Restore Hugging Face model cache (`node_modules/@huggingface/transformers/.cache`, `~/.cache/huggingface`, `~/.konoha/models`) and run `pnpm --filter konoha-web build` (with deterministic `SOURCE_DATE_EPOCH`) — before the seed fallback, because `konoha init` builds the UI on demand when no build of the current version exists; with the repo build present the seed copies it instead of running a second SvelteKit build.
-3. Restore the golden seed cache built by `seed` (or build on fallback miss with `KONOHA_SEED_DIR`, cross-skill batched embeddings, `KONOHA_SKIP_UV_INSTALL=1`, `KONOHA_SKIP_RTK_INSTALL=1`).
-4. Playwright browsers (cached) and the ffmpeg `libwebp_anim` check.
-5. `pnpm test` — this shard's slice of the suite via `tests/run_all.js`, in the harness's own parallel mode (`KONOHA_TEST_PARALLEL=1`, concurrency 4), reusing the restored seed. No `continue-on-error`: a failing suite turns the workflow red.
+- `pnpm install --frozen-lockfile`
+- Restore Hugging Face model cache (`node_modules/@huggingface/transformers/.cache`, `~/.cache/huggingface`, `~/.konoha/models`) and run `pnpm --filter konoha-web build` (with deterministic `SOURCE_DATE_EPOCH`) — before the seed fallback, because `konoha init` builds the UI on demand when no build of the current version exists; with the repo build present the seed copies it instead of running a second SvelteKit build.
+- Restore the golden seed cache built by `seed` (or build on fallback miss with `KONOHA_SEED_DIR`, cross-skill batched embeddings, `KONOHA_SKIP_UV_INSTALL=1`, `KONOHA_SKIP_RTK_INSTALL=1`).
+- Playwright browsers (cached) and the ffmpeg `libwebp_anim` check.
+- `pnpm test` — this shard's slice of the suite via `tests/run_all.ts`, in the harness's own parallel mode (`KONOHA_TEST_PARALLEL=1`, concurrency 4), reusing the restored seed. No `continue-on-error`: a failing suite turns the workflow red.
 
-The code-intelligence suites (`tests/test_code_intel_*.js`) need nothing beyond that list: the
+The code-intelligence suites (`tests/test_code_intel_*.ts`) need nothing beyond that list: the
 engine is in-process over `node:sqlite`, so CI installs no Python, no `uvx`, and no language
 server to cover it.
 
@@ -140,7 +139,7 @@ regression.
 Removing it needs the seed to stop depending on `src`, which it does not yet.
 
 Sharding is round-robin over the alphabetically discovered list
-(`tests/helpers/shard.js`), not contiguous chunks: discovery order is alphabetical and
+(`tests/helpers/shard.ts`), not contiguous chunks: discovery order is alphabetical and
 the slow suites are not spread evenly through it, so contiguous slices hand one shard
 most of the long ones. Round-robin needs no duration data, so a fresh checkout shards
 identically to the machine that measured it.
@@ -153,7 +152,7 @@ green having executed nothing:
 - A shard that selects zero suites exits 2 and says so. It used to exit 0.
 
 That any N-shard split partitions the suite list exactly once is asserted in
-`tests/test_test_sharding.js`, together with the size balance and both refusal paths
+`tests/test_test_sharding.ts`, together with the size balance and both refusal paths
 above (the refusals are checked by spawning the real harness, so a helper that is
 correct but unused would not pass).
 
@@ -165,8 +164,7 @@ One real `windows-latest` run of shard 8 (`35 of 283 suites`, warm seed, `[SEED]
 
 The slowdown is not uniform and it is not explained by subprocess count: correlating each
 suite's spawn calls against its Windows/Linux ratio gives r = 0.05, so "suites that shell out
-are the slow ones" is not a usable model. The spread runs from 0.26x (`test_workflow_loop.js`,
-faster on Windows) to 15.7x (`test_all_assets_webp.js`). The fastest suites cluster at
+are the slow ones" is not a usable model. In that pre-TS measurement (suites now run as `tests/test_*.ts`), the spread ran from 0.26x (`test_workflow_loop.js`, faster on Windows) to 15.7x (`test_all_assets_webp.js`). The fastest suites cluster at
 29-32 s on Windows against 3-25 s on Linux, which looks like a per-suite floor rather than
 scaled work; what produces it has not been identified, and guessing at it would be worse than
 leaving it open.
@@ -180,7 +178,7 @@ A single-threaded `cpSync` of that tree measured 10.2 s on the local Windows VM;
 competing for one disk is the plausible shape of the rest, but that is inference, not a
 measurement taken under CI's concurrency.
 
-Two things follow. Shard 8 is not known to be the worst Windows shard — only one has been
+Two direct consequences follow here. Shard 8 is not known to be the worst Windows shard — only one has been
 observed — so do not rebalance on it. And 1013 s of suite work still sits under the 40-minute
 target with room for a cold seed, but the headroom is smaller than the Linux numbers suggest.
 
@@ -195,12 +193,12 @@ node -e "require('child_process').spawn(require('child_process').execSync('where
 ```
 
 Node refuses to spawn a `.cmd`/`.bat` without a shell (the CVE-2024-27980 mitigation), and
-npm/pnpm install these CLIs as `.cmd` shims. `src/mcp/subagent_spawner.js` therefore resolves
+npm/pnpm install these CLIs as `.cmd` shims. `src/mcp/subagent_spawner.ts` therefore resolves
 the binary to its absolute `PATH` location and routes a `.cmd`/`.bat` through
 `ComSpec /d /s /c` with `windowsVerbatimArguments`; a real `.exe` is spawned directly. The
 process held is then `cmd.exe`, so cancellation uses `taskkill /T` rather than `kill()`.
 
-`tests/test_spawn_harness_contracts.js` pins this by re-running the spawner in a child process
+`tests/test_spawn_harness_contracts.ts` pins this by re-running the spawner in a child process
 with `process.platform` pinned to `win32` and a temp `PATH` holding a fake `omp.cmd`, so the
 assertion runs on Linux and macOS too. That is simulation, not a native Windows run; the
 native check is the `windows-latest` leg of `cross-platform.yml`.
@@ -219,7 +217,7 @@ paid by whichever suite started first while the other three workers sat idle:
 The workflow now builds the seed in its own step and caches it:
 
 - Key: `konoha-seed-<os>-<hashFiles(package.json, pnpm-lock.yaml, src/**, bin/**, scripts/**)>`.
-  That is exactly the tree `tests/run_all.js` stamps into `.auto_setup_state.json`
+  That is exactly the tree `tests/run_all.ts` stamps into `.auto_setup_state.json`
   (`sourceFingerprint`), so a cache hit is provably a seed this commit accepts; anything
   else is a miss and rebuilds.
 - `KONOHA_SEED_DIR` names the restored directory. When set it is authoritative: the
@@ -252,9 +250,9 @@ was classified. Every row below is now green; see
 [Root causes fixed](#root-causes-fixed) for what changed.
 
 - Baseline is `master 513669d3` (PR #4 re-init purge + PR #6 harness seed-copy fix
-  merged). The old `ERR_FS_CP_EINVAL` block at `tests/run_all.js:100` (Defect C) is
+  merged). The old `ERR_FS_CP_EINVAL` block at `tests/run_all.ts:100` (Defect C) is
   dissolved — the harness runs every suite on both trees.
-- Per-suite audit by local reproduction via `node tests/run_all.js <basename>` on a
+- Per-suite audit by local reproduction via `node tests/run_all.ts <basename>` on a
   branch worktree and a master worktree. Branch: 15 PASS / 19 FAIL across 34 suites.
   Master: 16 PASS / 19 FAIL across 35 logs (34 shared + 1 master-only).
 - Split: 14 double-green, 18 double-red (pre-existing clean-checkout defects),
@@ -263,11 +261,11 @@ was classified. Every row below is now green; see
   (`test_yamanaka_compute_and_installer` — live Blender 5.3.0 sha256 URL 404s
   on the master run), 1 master-only new PASS (`test_reinit_migration_purge`,
   added by PR #4, absent on branch so the runner reports 0 discovered).
-- Cause A (browser path): `tests/run_all.js:130` forwards external
+- Cause A (browser path): `tests/run_all.ts:130` forwards external
   `PLAYWRIGHT_BROWSERS_PATH`, defaulting to `~/.cache/ms-playwright`
   (`:116-122`). The host cache holds chromium builds, so browser suites pass
   locally; bare CI runners lack that cache, so the workflow installs browsers.
-- Cause D (engine gate): `src/workflow/akatsuki/lab.js:34-38` requires LXC on
+- Cause D (engine gate): `src/workflow/akatsuki/lab.ts:34-38` requires LXC on
   Linux and Docker on macOS/Windows with no silent fallback; `:424-430`
   declines with `DECLINE_NO_ENGINE`. The host has both (`lxc` at
   `/snap/bin/lxc`, `docker` at `/usr/bin/docker`); GitHub ubuntu ships Docker
@@ -276,7 +274,7 @@ was classified. Every row below is now green; see
 
 | suite | branch 08ae0d0b | master 513669d3 | class | first failure |
 | --- | --- | --- | --- | --- |
-| test_agent_browser_provisioning | PASS | PASS | double-green | — |
+| test_agent_browser_provisioning (suite deleted in 2.2.23; historical result) | PASS | PASS | double-green | — |
 | test_akatsuki_security_centralization | PASS | PASS | double-green | — |
 | test_akatsuki_skill_authz_db_isolation | PASS | PASS | double-green | — |
 | test_akatsuki_tool_registry | PASS | PASS | double-green | — |
@@ -291,7 +289,7 @@ was classified. Every row below is now green; see
 | test_yamanaka_refine_fork | PASS | PASS | double-green | — |
 | test_yamanaka_web_api | PASS | PASS | double-green | — |
 | test_cli_implied_flags | FAIL | FAIL | double-red | README must document that embed implies --rebuild-embeddings |
-| test_cli_removed_aliases_router | FAIL | FAIL | double-red | Router in bin/cli.js must NOT contain removed label: case 'update': |
+| test_cli_removed_aliases_router | FAIL | FAIL | double-red | Router in bin/cli.ts must NOT contain removed label: case 'update': |
 | test_client_parity_without_9router | FAIL | FAIL | double-red | konoha server block differs between modes |
 | test_diagram_sync | FAIL | FAIL | double-red | README.md intro must state 48 canonical tools |
 | test_docs_currency | FAIL | FAIL | double-red | README must document master extension path |
@@ -301,7 +299,7 @@ was classified. Every row below is now green; see
 | test_lightweight_contracts | FAIL | FAIL | double-red | .cursor/rules/konoha.mdc must exist on disk |
 | test_maintenance_skill_contract | FAIL | FAIL | double-red | src/templates/skills/konoha/SKILL.md missing: Konoha does not maintain filesystem mirrors |
 | test_manifest_invariants | FAIL | FAIL | double-red | Unexpected root devDependencies (only the allowlisted test tooling is permitted): marked |
-| test_no_hardcoded_homedir | FAIL | FAIL | double-red | Found hardcoded homedir violations: bin/lib/extension.js C:\Users\First |
+| test_no_hardcoded_homedir | FAIL | FAIL | double-red | Found hardcoded homedir violations: bin/lib/extension.ts C:\Users\First |
 | test_persona_memory | FAIL | FAIL | double-red | Web UI query with allSessions: true finds memories across sessions |
 | test_project_skills_auto_migrate.test | FAIL | FAIL | double-red | Expected at least 1 match, got found:0 for test-project-ops |
 | test_remediation_contract | FAIL | FAIL | double-red | jonin prompt is missing "Fixing remediation" |
@@ -323,7 +321,7 @@ expectation, and no `continue-on-error` was added anywhere.
   the comparison, so it measures what it claims: the Claude Code registration is
   identical whether or not 9router is installed.
 - **Skill retrieval (test_fts5_fallback, test_skill_retrieval_precedence)** —
-  `src/mcp/skills_common.js` gained `isSkillRowVisible`. Retrieval treats a
+  `src/mcp/skills_common.ts` gained `isSkillRowVisible`. Retrieval treats a
   registered SQLite row as served, while `isPathVisible` stays the
   discovery-only filesystem guard, so per-project scoping survives and
   `migrate`-registered rows are no longer dropped.
@@ -331,7 +329,7 @@ expectation, and no `continue-on-error` was added anywhere.
   empty clause when `allSessions` is set without a project hash, instead of
   emitting `AND session_id = ?` with no bound parameter.
 - **Prompt budget (test_remediation_contract, test_structured_delegation,
-  test_taste_skill_jonin)** — `src/mcp/memory_subagent_runner.js` dropped the
+  test_taste_skill_jonin)** — `src/mcp/memory_subagent_runner.ts` dropped the
   duplicated base-personality block and tightened the taste-skill brief. The
   8000-byte ceiling was not raised; the worst agent prompt is now 7962 B and
   still carries every remediation stage.
@@ -349,7 +347,7 @@ expectation, and no `continue-on-error` was added anywhere.
   mermaid blocks are back, and `embed`/`reinstall` implications are documented.
 - **Manual PDF build (test_manifest_invariants)** — `marked` is a managed root
   dependency resolved through the lockfile, not a vendored UMD copy.
-- **`test_web_ui` teardown exit 1 (`src/doctor_3d.js`)** — diagnostics called the
+- **`test_web_ui` teardown exit 1 (`src/doctor_3d.ts`)** — diagnostics called the
   async `resolveLatestDccMcpVersion()` without awaiting it, so its `fetch` stayed
   alive behind a 20 s `AbortSignal.timeout`. Under parallel load the timeout fired
   after the suite printed its final `✓` and the unhandled rejection killed the
@@ -451,7 +449,7 @@ expectation, and no `continue-on-error` was added anywhere.
   # must carry a reason naming the sqlite failure, never reason: undefined
   ```
 
-  `tests/test_db_recovery.js` requires a described failure rather than a pinned
+  `tests/test_db_recovery.ts` requires a described failure rather than a pinned
   dialect — sqlite's wording is `malformed` on one version and `file is not a
   database` on another — so it asserts the reason is neither empty nor the
   `unknown error` placeholder, checks a second, target-side failure for the same,
@@ -523,7 +521,7 @@ expectation, and no `continue-on-error` was added anywhere.
 
   The sandbox check compares the requested `home` against `os.userInfo().homedir`, not
   `process.env.HOME` — the environment variable is exactly what a sandbox overrides, so
-  comparing against it would classify every sandbox as the real home. `tests/test_omp_manager.js`
+  comparing against it would classify every sandbox as the real home. `tests/test_omp_manager.ts`
   pins the byte-identity of the project file.
 
 - **An LSP override path containing spaces resolved to `C:\Program`
@@ -553,13 +551,11 @@ expectation, and no `continue-on-error` was added anywhere.
 
   Both the array and the quoted form used to fail; the array form failed because
   `String([bin, 'x.js'])` joins on `,`, and the quoted form because the quote characters
-  survived into the command. The array form is now the unambiguous one and is what the
-  suites pass; the string form honours `"…"`/`'…'` quoting, and an unquoted path with
-  spaces is reported as a missing binary instead of resolving a prefix.
-  `tests/test_code_intel_lsp.js` covers all three forms in `testOverridePathWithSpaces`,
-  plus the quoted `KONOHA_LSP_COMMAND_OVERRIDE` form — the environment variable can only
-  carry a string, so quoting is the only way to pass `C:\Program Files\nodejs\node.exe`
-  through it, and that form is what the Windows run actually hit.
+  survived into the command. The array form is unambiguous and is what the
+  suites pass; the string form honours `"…"`/`'…'` quoting, while an unquoted path with
+  spaces fails as a missing binary.
+  `tests/test_code_intel_lsp.ts` covers all three forms in `testOverridePathWithSpaces`,
+  plus the quoted `KONOHA_LSP_COMMAND_OVERRIDE` form because an env var carries only a string, so quoting is required for `C:\Program Files\nodejs\node.exe`. Windows hit that.
 
 - **An emptied directory was read as a shipped browser bundle (`test_dependency_posture`,
   windows)** — the gate asserted `!fs.existsSync(node_modules/xlsx-populate/browser)`, and
@@ -570,18 +566,16 @@ expectation, and no `continue-on-error` was added anywhere.
   bundle file reappears. Reproduce the platform split without Windows:
 
   ```
-  mkdir -p node_modules/xlsx-populate/browser && node tests/test_dependency_posture.js   # passes
-  printf x > node_modules/xlsx-populate/browser/probe.js && node tests/test_dependency_posture.js  # fails
+  mkdir -p node_modules/xlsx-populate/browser && node tests/test_dependency_posture.ts   # passes
+  printf x > node_modules/xlsx-populate/browser/probe.js && node tests/test_dependency_posture.ts  # fails
   rm -rf node_modules/xlsx-populate/browser
   ```
 
 - **A temp-tree cleanup aborted the whole suite (`test_genin_unified_retrieval`,
   windows)** — the `finally` block called `fs.rmSync(tmpRoot, {recursive:true, force:true})`
   unguarded, and a mock LSP child killed moments earlier can still hold a handle on Windows.
-  The resulting `EPERM` was thrown from the `finally`, which killed the process *after* the
-  real assertion had already been recorded — the run then ended with no summary at all.
-  Cleanup now retries and, if the tree is still locked, prints which path it could not
-  remove and carries on: a disposable temp tree is never a reason to lose the suite.
+  The resulting `EPERM` threw from `finally` and killed the process *after* the assertion ran, leaving no summary at all.
+  Cleanup now retries and logs locked paths before continuing. Safe exit.
 
 - **A rollback assertion was reading a re-indexed root (`test_code_intel_hardening`)** — the
  leg aborted an index mid-commit, then searched for the pre-abort symbol and expected it
@@ -602,16 +596,16 @@ expectation, and no `continue-on-error` was added anywhere.
  dropped, and the cap is now 3 400 bytes measured across all ten clients with the worst one
  named in the failure message. Mutation-proven: restoring the `directive` field fails it.
 
-The engine gate (`src/workflow/akatsuki/lab.js`) still fails closed on a host with
-neither LXC nor Docker. That is product behavior, so the suite supplies a mocked
-engine instead of weakening the gate.
+The engine gate (`src/workflow/akatsuki/lab.ts`) still fails closed on a host with
+neither LXC nor Docker. Because that is product behavior, the suite supplies a mocked
+engine instead of weakening the gate. Fail-closed stays intact.
 
 ## How to read a failure
 
 Open the failed run from the Checks tab of the pull request (or Actions →
 Cross-Platform), pick the failed job, and expand the failed step. Job names carry the
-OS and, for the suite, the shard: `<os> checks`, and `<os> shard <n>/<shard_total>` from
-the `test-ubuntu` / `test-macos` / `test-windows` jobs.
+OS and shard (`<os> checks`, `<os> shard <n>/<shard_total>`) from
+`test-ubuntu` / `test-macos` / `test-windows`. Easy to trace.
 
 - `checks`: Install dependencies, Lint, Fresh-install smoke test. A lint failure names
   the file and rule; a smoke-test failure names the CLI command that exited non-zero.
@@ -651,14 +645,14 @@ the arm64 coverage the macOS leg exists to provide (`docs/ARCHITECTURE.md`, macO
 - From a pull request: the workflow runs automatically on every push to the PR
   branch. Pushing an empty commit re-runs it; prefer re-running failed jobs from
   the run page instead.
-- Locally, `node tests/run_all.js` reproduces a shard. It strips the caller's
+- Locally, `node tests/run_all.ts` reproduces a shard. It strips the caller's
   harness identity (`ACTIVE_CLIENT`, `KONOHA_CLIENT`, the `PI_*`, `OMP_*`,
   `OPENCODE_*`, `COMMANDCODE_*`, `CODEX_*`, `CLAUDE_*`, `CURSOR_SESSION_ID` and
   `ANTIGRAVITY_CONVERSATION_ID` signals) before spawning each suite, because CI
   has none of them. Without that, `detectActiveClient()` answers `pi` and the
   delegation suites fail with `unsupported_native_spawn` on a machine where CI is
   green. Running one suite by hand skips the strip, so use
-  `node tests/run_all.js <filter>` to reproduce a single failure.
+  `node tests/run_all.ts <filter>` to reproduce a single failure.
 
 ## Local parity with act
 
@@ -682,7 +676,7 @@ act -W .github/workflows/cross-platform.yml --matrix os:ubuntu-latest -n   # dry
 
 The image is multi-arch, so act uses the host architecture and an arm64 machine runs
 arm64 natively. Add `--container-architecture linux/amd64` only to reproduce an
-amd64-specific failure; it makes arm64 hosts pay emulation on every step.
+amd64-specific failure because it forces arm64 hosts to pay emulation on every step. Skip otherwise.
 
 Fidelity limits, read before trusting a green local run:
 
@@ -699,7 +693,7 @@ Fidelity limits, read before trusting a green local run:
 
   ```bash
   R=$(mktemp -d) && mkdir -p "$R/real" && ln -s "$R/real" "$R/link"
-  HOME="$R/link" USERPROFILE="$R/link" node tests/<suite>.js
+  HOME="$R/link" USERPROFILE="$R/link" node tests/<suite>.ts
   ```
 
   Passing on Linux does not prove a macOS path bug fixed; the symlinked-`HOME` run is the
@@ -718,7 +712,7 @@ Fidelity limits, read before trusting a green local run:
 
 A full local run of this leg passed on 2026-11-11 with 284 suites discovered, so a red ubuntu
 step now means a real regression rather than a harness or resolver problem. The runner
-discovers `tests/test_*.js`, `tests/*.test.js`, and `tests/verify_*.js`, so the count moves as
+discovers `tests/test_*.ts`, `tests/*.test.ts`, and `tests/verify_*.ts`, so the count moves as
 suites are added; the tree that was green in the container sandbox on 2026-11-12
 discovered 287; the seed-cache contract suite and the sharding suite added since, minus the
 six unreleased Yamanaka suites now held back, make the current tree 283.
@@ -773,9 +767,9 @@ otherwise inherit; the sandbox keeps all three out of the run, and a green resul
 the same thing on every OS. The suite refuses to start on a host at all — see the guard below — so
 `pnpm test:sandbox` is the only way to run it; `docs/QA-AUTOMATION.md` states which gate each command is.
 
-The guard is code, not a convention: `tests/run_all.js` calls `assertMaintenanceSandbox()` before
-discovery and permits only `KONOHA_SANDBOX_CONTAINER=1` (set by `scripts/sandbox.js`), `CI=true`
-(an ephemeral runner), or verified **Option H1** `host-isolated` mode (where `tests/run_all.js` verifies
+The guard is code, not a convention: `tests/run_all.ts` calls `assertMaintenanceSandbox()` before
+discovery and permits only `KONOHA_SANDBOX_CONTAINER=1` (set by `scripts/sandbox.ts`), `CI=true`
+(an ephemeral runner), or verified **Option H1** `host-isolated` mode (where `tests/run_all.ts` verifies
 `apps/web/build/index.js`, constructs a lock/lease-protected golden seed and per-suite `os.tmpdir()/konoha_suite_*`
 snapshots with `HOME`, `USERPROFILE`, `KONOHA_DB_PATH`, `KONOHA_TEST_SANDBOX=1`, and `KONOHA_HOST_ISOLATED=1`).
 Bare host executions and `rtk node` wrappers without full isolation fail closed identically. Setting
@@ -784,7 +778,7 @@ Bare host executions and `rtk node` wrappers without full isolation fail closed 
 The engine is Docker by default. `KONOHA_SANDBOX_RUNTIME=container` (or
 `--runtime container`) runs the same image and the same argv through
 [Apple's `container`](https://github.com/apple/container) instead, which is how a Mac
-runs this gate without Docker Desktop; `tests/test_sandbox_runtime.js` pins both plans.
+runs this gate without Docker Desktop; `tests/test_sandbox_runtime.ts` pins both plans.
 The two are never substituted for each other silently — an unreachable engine exits 1
 with the command that fixes it, and an uninstalled one names its installer.
 
@@ -849,7 +843,7 @@ pnpm 12.16.1, `PLAYWRIGHT_BROWSERS_PATH`, and ffmpeg with `libwebp_anim`.
 
 The `macos-latest` leg has two steps a `pnpm test:sandbox` run on this host does not cover, and
 both are the kind that only fail on a fresh Mac: the web build (`apps/web/build` is gitignored but
-`tests/test_manifest_invariants.js` requires `index.js`) and an `ffmpeg` that exposes
+`tests/test_manifest_invariants.ts` requires `index.js`) and an `ffmpeg` that exposes
 `libwebp_anim` (Homebrew's `ffmpeg` is built without `--enable-libwebp`; `ffmpeg-full` is
 the keg-only variant that has it). Replay the leg in order:
 
@@ -868,9 +862,9 @@ Then the fresh-install smoke with an isolated home, exactly as the workflow runs
 
 ```bash
 export HOME="$TMPDIR/konoha-smoke-home" USERPROFILE="$HOME"
-node bin/cli.js init --yes --no-project
-node bin/cli.js migrate --skip-embeddings
-node bin/cli.js version
+node bin/cli.ts init --yes --no-project
+node bin/cli.ts migrate --skip-embeddings
+node bin/cli.ts version
 ```
 
 The suite is the part that finds macOS host semantics — `/var/folders/...` resolving to
@@ -882,10 +876,9 @@ the two answer different questions.
 
 ## Local macOS VM (dockur/macos)
 
-A real macOS kernel on an x86_64 Linux host, inside a Docker container under QEMU. This is the
-third local leg: `act` cannot provide it, and the symlinked-`HOME` proxy above cannot reproduce a
-real `/private/var`, case-insensitive APFS, or `.dmg` behaviour. Status on this host: **BLOCKED**, see
-"Host requirements" below — the instructions are here so the leg is runnable the moment RAM is free.
+A real macOS kernel on an x86_64 Linux host, inside a Docker container under QEMU, serves as the
+third local leg (`act` and symlinked-`HOME` proxies cannot reproduce `/private/var`, case-insensitive APFS, or `.dmg` behaviour). Status on this host: **BLOCKED** (see
+"Host requirements" below), documented so the leg is runnable once RAM is free. QEMU-backed.
 
 Compose, adapted from the repository layout (storage outside the checkout, so the guest never sees
 it, and a host port that does not collide with the Windows VM's 8006):
@@ -910,7 +903,7 @@ services:
       - "127.0.0.1:5900:5900/tcp"
       - "127.0.0.1:5900:5900/udp"
     volumes:
-      - /home/andycungkrinx/.cache/konoha-macos-vm/storage:/storage
+      - ${HOME}/.cache/konoha-macos-vm/storage:/storage
     stop_grace_period: 2m
     restart: "no"
 ```
@@ -924,7 +917,7 @@ docker compose -f <the file above> up -d
 
 ### Host requirements
 
-All four are checked by `node scripts/sandbox_preflight.js`, which reports this host per leg:
+All four are checked by `node scripts/sandbox_preflight.ts`, which reports this host per leg:
 
 | Requirement | Why | This host |
 |---|---|---|
@@ -1008,7 +1001,7 @@ the suites you name, writing `docker/windows-vm/logs/retest.log`:
 ```cmd
 pushd \\host.lan\Data\docker\windows-vm\oem
 powershell -c "Unblock-File .\retest.cmd"
-retest.cmd test_queue_worker.js test_subagent_delegation_integrity.js
+retest.cmd test_queue_worker.ts test_subagent_delegation_integrity.ts
 ```
 
 The share copy carries a mark-of-the-web, so the first launch raises SmartScreen and a click
@@ -1018,7 +1011,7 @@ started from `Z:` needs the same treatment:
 
 ```cmd
 powershell -c "Unblock-File Z:\docker\windows-vm\oem\retest.cmd"
-Z:\docker\windows-vm\oem\retest.cmd test_code_intel_lsp.js
+Z:\docker\windows-vm\oem\retest.cmd test_code_intel_lsp.ts
 ```
 
 `scripts/windows-ci.ps1` robocopies the shared checkout to `C:\konoha` (pnpm's store links
@@ -1040,18 +1033,18 @@ Operational notes for the local Windows leg:
 - The first suite run in a fresh guest builds the golden seed with a full `konoha init`,
   which took 262 s on this VM in the run that measured it — the "20 minutes" in earlier
   notes was the whole step, not the init. Point `KONOHA_SEED_DIR` at a prepared seed to
-  skip it entirely. `tests/run_all.js` logs `[SEED] Building golden seed …` and either
+  skip it entirely. `tests/run_all.ts` logs `[SEED] Building golden seed …` and either
   `[SEED] Golden seed ready (Ns)` or a `[SEED] init did not produce a complete seed in Ns`
   error, so the phase is visible instead of looking like a hang.
 - `pnpm test` on Windows can emit `NativeCommandError` lines from `pnpm.ps1` when
-  `scripts/rtk_exec.js` reports RTK unavailable. They are noise — the step's real signal is
+  `scripts/rtk_exec.ts` reports RTK unavailable. They are noise — the step's real signal is
   the exit code and the final `Test Summary` line.
 - Playwright's CDN download needs `PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT`; the default 30 s
   socket timeout is routinely exceeded on this link. `scripts/windows-ci.ps1` sets 180 s.
 - A step can look hung while the product has already finished: `execSync`'s `timeout` kills
   the `cmd.exe` wrapper, not its grandchildren, so a stray `winget` keeps the step's stdout
   pipe open and `Tee-Object` waits for EOF forever. Run 7 stalled this way right after `init`
-  printed its summary. `bin/lib/extension.js` now runs the `winget` fallback with
+  printed its summary. `bin/lib/extension.ts` now runs the `winget` fallback with
   `stdio: 'ignore'`; if a step ever stalls with a frozen log, check `Get-Process winget` in
   the guest before suspecting the suite.
 - The same download also drops with `read ECONNRESET` mid-transfer on this link. Playwright
@@ -1100,12 +1093,24 @@ Operational notes for the local Windows leg:
 
 Coverage gaps, by design:
 
-- The six `tests/test_yamanaka_*.js` suites and Playwright `tests/e2e/yamanaka_3d_studio.spec.js` are skipped across all `2.2.*` versions (`/^2\.2\./`): Yamanaka 3D is planned/unreleased in `2.2.*`, so its suites are not part of the gate on this guest, on GitHub Actions, in `pnpm test`, or in `pnpm test:e2e`. The harness names every held-back suite in the run banner, so the log states what was skipped, and naming a unit suite on the command line still runs it: `node tests/run_all.js test_yamanaka_langgraph_pipeline`. Nothing is deleted.
-- The F42 Akatsuki lab declines to run in the guest: `src/workflow/akatsuki/lab.js` requires
+- The six `tests/test_yamanaka_*.ts` suites and Playwright `tests/e2e/yamanaka_3d_studio.spec.ts` are skipped across all `2.2.*` versions (`/^2\.2\./`): Yamanaka 3D is planned/unreleased in `2.2.*`, so its suites are not part of the gate on this guest, on GitHub Actions, in `pnpm test`, or in `pnpm test:e2e`. The harness names every held-back suite in the run banner, so the log states what was skipped, and naming a unit suite on the command line still runs it: `node tests/run_all.ts test_yamanaka_langgraph_pipeline`. Nothing is deleted.
+- The F42 Akatsuki lab declines to run in the guest: `src/workflow/akatsuki/lab.ts` requires
   Docker on Windows, and the guest has no Docker. That is a fail-closed decline, not a suite
   failure.
-- `tests/e2e/*.spec.js` are not part of `pnpm test` (`tests/run_all.js` reads the directory
+- `tests/e2e/*.spec.ts` are not part of `pnpm test` (`tests/run_all.ts` reads the directory
   non-recursively), so the local mirror does not run them either — same as CI.
+
+## Test DX guards and line-limit exemptions
+
+Three cross-platform safeguards enforce Windows parity and prevent brittle test fixtures from slipping back into `tests/`:
+
+- **Cross-platform mock CLIs (`tests/helpers/fake_cli.ts`, `writeFakeCli`)**: Generates POSIX `#!/bin/sh` scripts (`0o755`) on Unix and `.cmd` batch wrappers on `win32` inside isolated temp directories. Passing `nodeScript` emits a `<name>.impl.cjs` sidecar invoked via `process.execPath`, letting mock ACP JSON-RPC handlers and multi-flag CLI stubs behave identically on Linux, macOS, and Windows without `EINVAL` or PATH shim failures.
+- **Static & runtime DX guards (`tests/test_test_dx_guards.ts`)**: Verifies `evaluateGoldenSeedRequirement` (standalone suites fail fast with the `CI=true node tests/run_all.ts <suite>` hint instead of opaque SQLite errors), `playwright_preflight.ts` (missing Chromium skips locally and fails loudly under `CI=true`), `writeFakeCli` shim generation, and four static CI-trap scans over all new or migrated `tests/test_*.ts` suites (grandfathered legacy files sit in `tests/helpers/dx_guard_legacy_baseline.json` so debt can only shrink):
+  1. *No raw `fs.rmSync` calls*: cleanup must use `rmSyncWithRetry` or `tryRmSyncWithRetry` from `tests/helpers/fs_cleanup.ts` so transient Windows/macOS file locks retry cleanly.
+  2. *No POSIX-only shebangs*: rejects inline `#!/bin/sh` and `#!/bin/bash` fixture literals.
+  3. *No `HOME:` without `USERPROFILE:`*: any child process `env` block overriding `HOME` must also set `USERPROFILE` for Windows home isolation.
+  4. *No raw PATH mock binaries*: rejects `mode: 0o755`, `chmodSync(..., 0o755)`, and inline script shebangs outside line 1 `#!/usr/bin/env node` (`writeFakeCli` is required instead).
+- **Yamanaka 700-line art exemption (`scripts/lint.ts`, `tests/test_line_limits.ts`)**: The repository enforces a 700-line ceiling (`maxFileLines: 700` in `lint.config.json`), while exempting Yamanaka generative art, 3D MCP, and studio renderer modules matching `YAMANAKA_ART_PATH_RE` (`src/workflow/yamanaka/`, `src/mcp/three_asset/`, and `apps/web/src/lib/features/{yamanaka,studio3d}/`).
 
 ## Trust rule
 

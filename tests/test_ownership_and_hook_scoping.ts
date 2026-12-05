@@ -1,0 +1,239 @@
+'use strict';
+
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const assert = require('assert');
+const { spawnSync } = require('child_process');
+
+const { cleanObsoleteAgentDirs, injectManagedConfig, isProtectedUserPath } = require('../dist/src/agent_deployer');
+const { _pruneStaleAgentDirs } = require('../dist/src/antigravity_agents');
+const { cleanStaleSessionAgents } = require('../dist/src/antigravity_subagent_hook');
+const { pruneWorkspacePollution } = require('../dist/src/deploy_utils');
+const { isKonohaInvocationPrompt, isKonohaSessionActive } = require('../dist/src/hook-base');
+const { buildClaudeCodeBashGuardSource } = require('../dist/src/mcp_clients/claude_code_hooks');
+const { buildPiBlockerExtensionSource } = require('../dist/src/pi_blocker_template');
+
+function runTests() {
+  const tmpBase = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-test-ownership-'));
+  const prevKonohaHome = process.env.KONOHA_HOME;
+  process.env.KONOHA_HOME = path.join(tmpBase, '.konoha');
+
+  try {
+    const customAgentDir = path.join(tmpBase, '.gemini', 'antigravity', 'agents', 'my-custom-agent');
+    const customConvDir = path.join(tmpBase, '.gemini', 'antigravity', 'conversations', 'conv-123');
+    const cursorAgentFile = path.join(tmpBase, '.cursor', 'agents', 'user-specialist.md');
+    fs.mkdirSync(customAgentDir, { recursive: true });
+    fs.mkdirSync(customConvDir, { recursive: true });
+    fs.mkdirSync(path.dirname(cursorAgentFile), { recursive: true });
+    fs.writeFileSync(path.join(customAgentDir, 'agent.json'), JSON.stringify({ name: 'my-custom-agent' }));
+    fs.writeFileSync(path.join(customConvDir, 'history.jsonl'), '{"step":1}\n');
+    fs.writeFileSync(cursorAgentFile, '# User Specialist\n');
+
+    assert.strictEqual(isProtectedUserPath(customAgentDir), true, 'agents/ directory must be recognized as protected');
+    assert.strictEqual(isProtectedUserPath(customConvDir), true, 'conversations/ directory must be recognized as protected');
+
+    cleanObsoleteAgentDirs(tmpBase);
+    assert.strictEqual(fs.existsSync(customAgentDir), true, 'cleanObsoleteAgentDirs must NEVER delete agents/');
+    assert.strictEqual(fs.existsSync(customConvDir), true, 'cleanObsoleteAgentDirs must NEVER delete conversations/');
+    assert.strictEqual(fs.existsSync(cursorAgentFile), true, 'cleanObsoleteAgentDirs must NEVER delete .cursor/agents/');
+
+    _pruneStaleAgentDirs(path.join(tmpBase, '.gemini', 'antigravity', 'agents'), new Set(['sannin.json']));
+    assert.strictEqual(fs.existsSync(customAgentDir), true, '_pruneStaleAgentDirs must NEVER delete non-Konoha agent directories');
+
+    cleanStaleSessionAgents();
+    assert.strictEqual(fs.existsSync(customAgentDir), true, 'cleanStaleSessionAgents must NEVER delete custom agents');
+
+    const wsSkillDir = path.join(tmpBase, 'workspace', '.agents', 'skills', 'user-skill');
+    const wsClaudeDir = path.join(tmpBase, 'workspace', '.claude', 'agents');
+    fs.mkdirSync(wsSkillDir, { recursive: true });
+    fs.mkdirSync(wsClaudeDir, { recursive: true });
+    fs.writeFileSync(path.join(wsSkillDir, 'SKILL.md'), '# User Skill\n');
+    fs.writeFileSync(path.join(wsClaudeDir, 'custom.md'), '# Claude Custom Agent\n');
+
+    pruneWorkspacePollution(path.join(tmpBase, 'workspace'));
+    assert.strictEqual(fs.existsSync(wsSkillDir), true, 'pruneWorkspacePollution must NEVER delete user workspace .agents/skills');
+    assert.strictEqual(fs.existsSync(wsClaudeDir), true, 'pruneWorkspacePollution must NEVER delete user workspace .claude/agents');
+
+    const mdFile = path.join(tmpBase, 'GEMINI.md');
+    fs.writeFileSync(mdFile, '# User Top Header\n\nCustom instructions above.\n\n<!-- KONOHA-START -->\nold konoha\n<!-- KONOHA-END -->\n\n# User Bottom Footer\nKeep this footer.\n');
+    const mergedMd = injectManagedConfig(mdFile, '<!-- KONOHA-START -->\nnew konoha\n<!-- KONOHA-END -->', {
+      client: 'antigravity',
+      scope: 'global'
+    });
+    assert.ok(mergedMd.includes('# User Top Header'), 'Text before KONOHA-START must be preserved');
+    assert.ok(mergedMd.includes('# User Bottom Footer'), 'Text after KONOHA-END must be preserved');
+    assert.ok(mergedMd.includes('new konoha'), 'Konoha managed section must be updated');
+
+    // Strict prefix checking in isKonohaInvocationPrompt
+    assert.strictEqual(isKonohaInvocationPrompt('/konoha build an app'), true, '/konoha must activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('/anbu fix bug'), true, '/anbu must activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('/yamanaka create a 3d sword'), true, '/yamanaka must activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('/@anbu fix bug'), true, '/@anbu prefix must activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('> /konoha build an app'), true, 'quoted /konoha prefix must activate Konoha context');
+    assert.strictEqual(
+      isKonohaInvocationPrompt('<USER_REQUEST>\n--- message ---\n/konoha build an app\n</USER_REQUEST>'),
+      true,
+      'Antigravity wrapped /konoha prompt must activate Konoha context'
+    );
+    assert.strictEqual(isKonohaInvocationPrompt('Hello, how do I center a div in CSS?'), false, 'Normal message must NOT activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('Please explain how /konoha and @anbu work'), false, 'Casual in-sentence /konoha mention must NOT activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('Look at line 2:\n/konoha build app'), false, 'Non-prefix newline /konoha mention must NOT activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('/anbu/config.json is broken'), false, 'Filesystem path starting with /anbu/ must NOT activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt('/konoha-legacy help'), false, 'Hyphenated non-command /konoha-legacy must NOT activate Konoha context');
+    assert.strictEqual(isKonohaInvocationPrompt(null), false, 'null prompt must NOT activate Konoha context');
+    assert.strictEqual(isKonohaSessionActive({ prompt: 'Normal question' }, {}), false, 'Normal session without Konoha markers must NOT be active');
+
+    // Sticky Turn 2+ transcript detection vs non-Konoha casual mention transcript
+    const normalTranscript = path.join(tmpBase, 'normal_transcript.jsonl');
+    fs.writeFileSync(normalTranscript, [
+      JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'Just a normal native question about /konoha and @anbu' }),
+      JSON.stringify({ source: 'MODEL', content: 'Sure, here is how that works.' }),
+      JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'Follow up question on CSS' })
+    ].join('\n') + '\n');
+    assert.strictEqual(isKonohaSessionActive({ transcriptPath: normalTranscript, prompt: 'Follow up question on CSS' }), false, 'Casual mention transcript must NOT activate sticky session');
+
+    const stickyTranscript = path.join(tmpBase, 'sticky_transcript.jsonl');
+    fs.writeFileSync(stickyTranscript, [
+      JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: '/konoha build an auth service' }),
+      JSON.stringify({ source: 'MODEL', content: 'Calling sannin...' }),
+      JSON.stringify({ type: 'USER_INPUT', source: 'USER_EXPLICIT', content: 'now add unit tests for login' })
+    ].join('\n') + '\n');
+    assert.strictEqual(isKonohaSessionActive({ transcriptPath: stickyTranscript, prompt: 'now add unit tests for login' }), true, 'Turn 2+ after /konoha must stay sticky without retyping /konoha');
+
+    const claudeStickyTranscript = path.join(tmpBase, 'claude_sticky.jsonl');
+    fs.writeFileSync(claudeStickyTranscript, [
+      JSON.stringify({ type: 'user', message: { role: 'user', content: [{ type: 'text', text: '/anbu inspect server.ts' }] } }),
+      JSON.stringify({ type: 'user', message: { role: 'user', content: 'add regression tests too' } })
+    ].join('\n') + '\n');
+    assert.strictEqual(isKonohaSessionActive({ transcript_path: claudeStickyTranscript, prompt: 'add regression tests too' }), true, 'Claude JSONL transcript Turn 2+ must stay sticky');
+
+    const cleanHookEnv = Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => k !== 'KONOHA_MANAGED_CONTEXT' && k !== 'KONOHA_TASK_ID' && k !== 'KONOHA_ACTIVE_SESSION')
+    );
+    cleanHookEnv.KONOHA_HOME = process.env.KONOHA_HOME;
+
+    // prompt_hook: silent on non-Konoha, injects nudge on sticky Turn 2+
+    const promptHookPath = path.resolve(__dirname, '..', 'dist', 'src', 'prompt_hook.js');
+    const normalPromptRes = spawnSync(process.execPath, [promptHookPath], {
+      input: JSON.stringify({ transcriptPath: normalTranscript }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(normalPromptRes.status, 0, 'prompt_hook must exit 0 on normal prompt');
+    assert.strictEqual(normalPromptRes.stdout.trim(), '', 'Normal prompt must NOT have Konoha nudge injected');
+
+    const stickyPromptRes = spawnSync(process.execPath, [promptHookPath], {
+      input: JSON.stringify({ transcriptPath: stickyTranscript }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(stickyPromptRes.status, 0, 'prompt_hook must exit 0 on sticky Turn 2+ prompt');
+    assert.ok(stickyPromptRes.stdout.includes('injectSteps'), 'Sticky Turn 2+ /konoha transcript must inject SELF_NUDGE');
+
+    // workflow_reminder: silent on normal & casual-mention, active on /konoha and sticky Turn 2+
+    const reminderHookPath = path.resolve(__dirname, '..', 'dist', 'src', 'workflow', 'sannin-orchestrator', 'workflow_reminder.js');
+    for (const payload of [
+      { prompt: 'Normal question without slash command' },
+      { prompt: 'What does /konoha do in docs?' },
+      { prompt: 'Follow up question on CSS', transcript_path: normalTranscript }
+    ]) {
+      const normalReminderRes = spawnSync(process.execPath, [reminderHookPath], {
+        input: JSON.stringify(payload),
+        encoding: 'utf8',
+        env: cleanHookEnv
+      });
+      assert.strictEqual(normalReminderRes.status, 0);
+      assert.strictEqual(normalReminderRes.stdout.trim(), '', `Normal/casual payload must NOT trigger workflow_reminder: ${JSON.stringify(payload)}`);
+    }
+
+    const konohaReminderRes = spawnSync(process.execPath, [reminderHookPath], {
+      input: JSON.stringify({ prompt: '/konoha audit backend' }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(konohaReminderRes.status, 0);
+    assert.ok(konohaReminderRes.stdout.toLowerCase().includes('konoha'), '/konoha prompt must receive Konoha reminder');
+
+    const stickyReminderRes = spawnSync(process.execPath, [reminderHookPath], {
+      input: JSON.stringify({ prompt: 'now add unit tests for login', transcript_path: stickyTranscript }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(stickyReminderRes.status, 0);
+    assert.ok(stickyReminderRes.stdout.toLowerCase().includes('konoha'), 'Sticky Turn 2+ /konoha session must receive workflow_reminder');
+
+    const ccNormalSessionStart = spawnSync(process.execPath, [reminderHookPath], {
+      input: JSON.stringify({ transcript_path: normalTranscript }),
+      encoding: 'utf8',
+      env: { ...cleanHookEnv, COMMANDCODE_HOOK_EVENT: 'SessionStart' }
+    });
+    assert.strictEqual(ccNormalSessionStart.status, 0);
+    assert.strictEqual(ccNormalSessionStart.stdout.trim(), '', 'Command Code SessionStart on non-Konoha transcript must stay silent');
+
+    const ccStickySessionStart = spawnSync(process.execPath, [reminderHookPath], {
+      input: JSON.stringify({ transcript_path: stickyTranscript }),
+      encoding: 'utf8',
+      env: { ...cleanHookEnv, COMMANDCODE_HOOK_EVENT: 'SessionStart' }
+    });
+    assert.strictEqual(ccStickySessionStart.status, 0);
+    const ccStickyJson = JSON.parse(ccStickySessionStart.stdout.trim());
+    assert.ok(ccStickyJson.hookSpecificOutput && ccStickyJson.hookSpecificOutput.additionalContext.includes('[konoha]'), 'Command Code SessionStart on sticky /konoha transcript must emit envelope');
+
+    // antigravity_tool_sanitize_hook: non-Konoha tools pass through, sticky /konoha Turn 2+ enforces MCP
+    const sanitizeHookPath = path.resolve(__dirname, '..', 'dist', 'src', 'antigravity_tool_sanitize_hook.js');
+    for (const normalToolCall of [
+      { tool_name: 'grep_search', tool_input: { query: 'foo' }, transcriptPath: normalTranscript },
+      { toolCall: { name: 'run_command', args: { CommandLine: 'cat package.json' } }, transcriptPath: normalTranscript }
+    ]) {
+      const normalToolRes = spawnSync(process.execPath, [sanitizeHookPath], {
+        input: JSON.stringify(normalToolCall),
+        encoding: 'utf8',
+        env: cleanHookEnv
+      });
+      assert.strictEqual(normalToolRes.status, 0);
+      const normalToolOut = JSON.parse(normalToolRes.stdout.trim());
+      assert.strictEqual(normalToolOut.decision, 'allow', 'Native tools must pass through in non-Konoha sessions');
+    }
+
+    const stickyBlockedToolRes = spawnSync(process.execPath, [sanitizeHookPath], {
+      input: JSON.stringify({ toolCall: { name: 'grep_search', args: { Query: 'foo' } }, transcriptPath: stickyTranscript }),
+      encoding: 'utf8',
+      env: cleanHookEnv
+    });
+    assert.strictEqual(stickyBlockedToolRes.status, 0);
+    const stickyBlockedOut = JSON.parse(stickyBlockedToolRes.stdout.trim());
+    assert.strictEqual(stickyBlockedOut.decision, 'deny', 'Sticky Turn 2+ /konoha session must still enforce Konoha MCP tools');
+
+    const invokeSubagentRes = spawnSync(process.execPath, [sanitizeHookPath], {
+      input: JSON.stringify({ tool_name: 'invoke_subagent', tool_input: { agent: 'anbu' } }),
+      encoding: 'utf8',
+      env: { ...cleanHookEnv, KONOHA_MANAGED_CONTEXT: '1' }
+    });
+    assert.strictEqual(invokeSubagentRes.status, 0);
+    const invokeSubagentOut = JSON.parse(invokeSubagentRes.stdout.trim());
+    assert.strictEqual(invokeSubagentOut.decision, 'allow', 'invoke_subagent must be allowed inside Antigravity');
+
+    const agentContract = require('../dist/src/agent_contract');
+    for (const text of [
+      agentContract.buildAgentContract({ client: 'antigravity' }),
+      agentContract.buildLightweightContract({ client: 'antigravity' })
+    ]) {
+      assert.ok(!/Mandatory every turn/i.test(text), 'Scoped contract must not claim Mandatory every turn');
+      assert.ok(text.includes('/konoha') && text.includes('/@<ninja>'), 'Scoped contract must document /konoha and /@<ninja> trigger');
+    }
+
+    const claudeBlockerCode = buildClaudeCodeBashGuardSource();
+    assert.ok(claudeBlockerCode.includes('isKonohaManaged'), 'Claude bash guard hook must check isKonohaManaged');
+    const piBlockerCode = buildPiBlockerExtensionSource();
+    assert.ok(piBlockerCode.includes('isKonohaManagedSession'), 'Pi blocker extension must check isKonohaManagedSession');
+
+    console.log('PASS: test_ownership_and_hook_scoping.js');
+  } finally {
+    if (prevKonohaHome === undefined) delete process.env.KONOHA_HOME;
+    else process.env.KONOHA_HOME = prevKonohaHome;
+    fs.rmSync(tmpBase, { recursive: true, force: true });
+  }
+}
+
+runTests();

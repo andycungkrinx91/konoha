@@ -1,6 +1,6 @@
 # Cursor IDE & Cursor CLI Setup Guide
 
-Konoha **v2.2.25** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
+Konoha **v2.2.26** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
 
 ## RTK (Rust Token Killer) — Token-Optimized Shell
 
@@ -10,10 +10,10 @@ If you have [`rtk`](https://github.com/rtk-ai/rtk) installed on your system (`ca
 rtk git status
 rtk pnpm test
 rtk pnpm build
-rtk node scripts/lint.js
+rtk node scripts/lint.ts
 ```
 
-Meta commands like `rtk gain` show token savings, and `rtk discover` finds missed RTK opportunities. RTK can cut up to 90% of bash output on common operations. If `rtk` is not installed, Konoha skips this step gracefully.
+Meta commands like `rtk gain` show token savings, and `rtk discover` finds missed RTK opportunities. RTK cuts up to 90% of bash output on common operations, and if `rtk` is absent, Konoha skips it. Done.
 
 ## Prerequisites
 
@@ -55,12 +55,13 @@ Konoha will auto-configure Cursor if it is detected (`~/.cursor/` or `cursor` bi
 | Path | Purpose |
 |------|---------|
 | `~/.cursor/mcp.json` | **Backed up** to `mcp.json.back` (first install only), then merged with `konoha` + `aislop` while preserving unrelated servers |
-| `~/.agents/skills/` | Canonical agent skill source indexed and served through Konoha FTS5 (`~/.cursor/skills/` receives ownership-aware Konoha skill sync via `src/global_skill_sync.js`) |
+| `~/.agents/skills/` | Canonical agent skill source indexed and served through Konoha FTS5 (`~/.cursor/skills/` receives ownership-aware Konoha skill sync via `packages/domain/src/global_skill_sync.ts`) |
 | `~/.cursor/hooks.json` | `sessionStart` → `cursor_bootstrap.js` (fail-open) |
 | `~/.cursor/cli-config.json` | MCP allowlist for Cursor CLI |
 | `~/.cursor/rules/rtk.mdc` | **RTK (Rust Token Killer) rule** — deployed automatically when `rtk` binary is on PATH |
-| `.cursor/mcp.json` (project) | Project-scoped MCP config |
-| `.cursor/rules/konoha.mdc` | Main-agent Konoha + RTK contract and delegation rules |
+| `~/.cursor/rules/konoha.mdc` | Global main-agent Konoha + RTK contract and delegation rules |
+| `~/.cursor/agents/` | Global subagent definitions managed safely with ownership checks |
+| `~/.cursor/aislop/` | Per-harness global `config.yml` and `.aislopignore` loaded by `aislop` without modifying project trees |
 
 > [!NOTE]
 > Your original `~/.cursor/mcp.json` is preserved in `~/.cursor/mcp.json.back`. To restore:
@@ -74,7 +75,7 @@ konoha test
 konoha status
 ```
 
-Confirm the **Cursor IDE/CLI Integrations** section shows **ACTIVE** for MCP, subagents, hooks, CLI permissions, and the indexed skill source (`konoha init` synchronizes Konoha skills to `~/.cursor/skills/` via `src/global_skill_sync.js` alongside `~/.agents/skills/`).
+Confirm the **Cursor IDE/CLI Integrations** section shows **ACTIVE** for MCP, subagents, hooks, CLI permissions, and the indexed skill source (`konoha init` synchronizes Konoha skills to `~/.cursor/skills/` via `packages/domain/src/global_skill_sync.ts` alongside `~/.agents/skills/`).
 
 ## Step 3: Restart Cursor
 
@@ -82,7 +83,7 @@ Close and reopen Cursor (or start a new agent session) so MCP servers reload.
 
 ## How Cursor Orchestration Works
 
-1. **Orchestrator** (main agent) reads `.cursor/rules/konoha.mdc`.
+1. **Orchestrator** (main agent) reads `~/.cursor/rules/konoha.mdc`.
 2. **Skills first**: Call `konoha.find_skill`.
 3. **Code context**: Call `konoha.code_search` / `code_symbol` / `code_impact` for project code — **not** Cursor `Grep`, `Glob`, or `SemanticSearch`.
 4. **Delegate** via structured MCP tools served by `konoha` (for example, `jonin` or `anbu`) with task context and Taste-Skill dials. Use `task_dir` only for legacy fallback hosts.
@@ -98,7 +99,7 @@ When Konoha is installed, the in-process **SQLite FTS5 code index is the default
 | Shell `grep`, `rg`, `find` | `konoha.code_search` with `root` = absolute project path |
 | Antigravity built-in grep/glob | `konoha.code_search` |
 
-`konoha` remains for skill lookup and file reads — never use `code_search` for the wrong purpose. If the index reports `degraded: true`, `rg` is allowed once as a documented fallback.
+`konoha` remains for skill lookup and file reads — never use `code_search` for the wrong purpose. When the index reports `degraded: true`, `rg` is allowed once. Fallback only.
 
 ### Token-efficient file reads (`konoha`)
 
@@ -122,16 +123,16 @@ All subagents run on `Claude Sonnet 4.6 (Thinking)`. Cursor Free users are unaff
 When MCP tools omit the `agent` parameter, `detect_active_agent()` resolves identity from:
 
 - **Cursor**: `~/.cursor/projects/*/agent-transcripts/*/*.jsonl` — `Task` `subagent_type`, subagent `[Agent] active` text logs, or `[Konoha] orchestrator active`.
-- **Antigravity**: `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` — recent `PLANNER_RESPONSE` transcripts (session `prompt.md` is the IDE's own file, never Konoha IPC). If `ANTIGRAVITY_CONVERSATION_ID` is set, scans are strictly isolated to the active session folder (Cursor projects are excluded) to prevent cross-session telemetry pollution.
+- **Antigravity**: `~/.gemini/antigravity-ide/brain` and `antigravity-cli/brain` — recent `PLANNER_RESPONSE` transcripts (session `prompt.md` belongs to the IDE, never Konoha IPC). With `ANTIGRAVITY_CONVERSATION_ID` set, scans stay scoped to the active session folder (Cursor projects excluded), avoiding cross-session telemetry leaks. Isolation holds.
 
 Recent Cursor sessions are preferred over stale Antigravity brain folders so counters stay accurate in multi-client setups.
 
 ### Verification scripts
 
 ```bash
-node tests/test_cursor_attribution.js   # Cursor one-by-one attribution
-node tests/test_agent_attribution.js    # Antigravity one-by-one attribution
-node tests/test_claude_attribution.js   # Claude Code one-by-one attribution
+node tests/test_cursor_attribution.ts   # Cursor one-by-one attribution
+node tests/test_agent_attribution.ts    # Antigravity one-by-one attribution
+node tests/test_claude_attribution.ts   # Claude Code one-by-one attribution
 ```
 
 ## Protected Default Subagents
@@ -168,7 +169,7 @@ Run `konoha doctor --yes` to repair missing permissions.
 
 1. Ensure the calling agent parameter is set properly when invoking MCP tools.
 2. Pass `agent='genin'` (etc.) explicitly in `find_skill` / `get_skill` when possible.
-3. Run `node tests/test_cursor_attribution.js` to validate attribution.
+3. Run `node tests/test_cursor_attribution.ts` to validate attribution.
 
 ### Missing skill content in Cursor
 

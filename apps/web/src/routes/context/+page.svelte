@@ -1,5 +1,5 @@
-<script>
-  import Context from '../../components/Context.svelte';
+<script lang="ts">
+  import Context from "#lib/features/context/Context.svelte";
 </script>
 
 <Context />

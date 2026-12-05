@@ -1,5 +1,6 @@
 {
   "name": "konoha-e2e-tests",
   "private": true,
+  "license": "MIT",
   "type": "module"
 }

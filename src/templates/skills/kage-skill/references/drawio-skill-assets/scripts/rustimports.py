@@ -187,7 +187,8 @@ def main():
     if not modules:
         sys.exit(f"error: no .rs modules found under {args.crate}")
     name = crate_name(args.crate)
-    mid = lambda parts: name if not parts else "::".join(parts)
+    def mid(parts):
+        return name if not parts else "::".join(parts)
     edges = sorted(
         {
             (mid(m), mid(t))

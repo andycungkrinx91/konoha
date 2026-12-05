@@ -1,0 +1,144 @@
+<mxfile host="65bd71144e">
+    <diagram id="yamanaka-2d-workflow" name="Yamanaka 2D Anime Production Workflow">
+        <mxGraphModel dx="1200" dy="900" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1680" pageHeight="1120" math="0" shadow="0">
+            <root>
+                <mxCell id="0" />
+                <mxCell id="1" parent="0" />
+                <mxCell id="y2d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 2D Anime &amp; Motion Production Workflow" vertex="1">
+                    <mxGeometry height="40" width="840" x="40" y="20" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 2D pipeline: Anime Story StateGraph (11 nodes, 5 routers), 4-stem FFmpeg audio, Threlte WebGL2 renderer &amp; /api/v1/yamanaka/* · v2.2.26" vertex="1">
+                    <mxGeometry height="28" width="1120" x="40" y="62" as="geometry" />
+                </mxCell>
+
+                <mxCell id="y2d-lane-entry" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="1. Entry Surfaces: Web UI (/yamanaka, 2D-Only) &amp; Studio API (/api/v1/yamanaka/*)" vertex="1">
+                    <mxGeometry height="150" width="1600" x="40" y="100" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-caller" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#1e3a8a;fontStyle=1;" value="Web UI (/yamanaka)&#10;Storyboard &amp; 2D Anime (AnimeStorySpec)" vertex="1">
+                    <mxGeometry height="74" width="230" x="30" y="50" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-caps" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e0e7ff;strokeColor=#6366f1;fontColor=#312e81;" value="GET /api/v1/yamanaka/capabilities&#10;compute_selector + FFmpeg/Chromium probes" vertex="1">
+                    <mxGeometry height="74" width="320" x="310" y="50" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-sb" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#e0e7ff;strokeColor=#6366f1;fontColor=#312e81;" value="POST /api/v1/yamanaka/storyboard/generate&#10;compilePromptToStorySpec + panels" vertex="1">
+                    <mxGeometry height="74" width="340" x="680" y="50" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-gen" parent="y2d-lane-entry" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontColor=#1e3a8a;fontStyle=1;" value="POST /api/v1/yamanaka/anime/generate&#10;GET .../jobs | .../stream (SSE) | .../video (MP4)" vertex="1">
+                    <mxGeometry height="74" width="490" x="1070" y="50" as="geometry" />
+                </mxCell>
+
+                <mxCell id="y2d-lane-plan" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#f5f3ff;strokeColor=#a78bfa;fontColor=#4c1d95;fontStyle=1;" value="2. Anime Story LangGraph Intake, Chunin Reference Scout &amp; Parallel Prep (src/workflow/yamanaka/anime_story/)" vertex="1">
+                    <mxGeometry height="240" width="1600" x="40" y="275" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-intake" parent="y2d-lane-plan" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;fontStyle=1;" value="yamanaka_intake&#10;compilePromptToStorySpec&#10;validateAnimeStorySpec + sound/sub check" vertex="1">
+                    <mxGeometry height="90" width="270" x="30" y="85" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-chunin" parent="y2d-lane-plan" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;fontStyle=1;" value="chunin_reference_search&#10;Openverse, Wikimedia, Archive, PolyHaven&#10;CC0/CC-BY visual gate; audio/voice exempt" vertex="1">
+                    <mxGeometry height="90" width="310" x="370" y="85" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-inoichi" parent="y2d-lane-plan" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;" value="inoichi_story_plan&#10;Verify contiguous [a, b) shots,&#10;dialogue cues &amp; camera rails" vertex="1">
+                    <mxGeometry height="76" width="280" x="760" y="45" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-ino" parent="y2d-lane-plan" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#4c1d95;" value="ino_image_prep&#10;Deterministic SVG rig &amp; biome SHA-256 lock&#10;(vision_api_allowed: false)" vertex="1">
+                    <mxGeometry height="76" width="280" x="760" y="142" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-coord" parent="y2d-lane-plan" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ddd6fe;strokeColor=#6d28d9;fontColor=#3b0764;fontStyle=1;" value="yamanaka_coordinate&#10;Synchronize prep branches&#10;Checkpoint &amp; dispatch to Sai" vertex="1">
+                    <mxGeometry height="90" width="270" x="1120" y="85" as="geometry" />
+                </mxCell>
+
+                <mxCell id="y2d-lane-render" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#6ee7b7;fontColor=#065f46;fontStyle=1;" value="3. Sai Execution: 4-Stem Audio Mastering &amp; Threlte WebGL2 / FFmpeg Rendering" vertex="1">
+                    <mxGeometry height="190" width="1600" x="40" y="540" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-audio" parent="y2d-lane-render" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="sai_audio_master&#10;anime_story/audio_master.ts + stem_audio_master.ts&#10;edge-tts / piper TTS + dub translation +&#10;adelay / amix / EBU R128 (mix.wav + dub)" vertex="1">
+                    <mxGeometry height="110" width="380" x="60" y="52" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-visual" parent="y2d-lane-render" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="sai_visual_render&#10;threlte_video_renderer.ts + threlte_video_server.ts&#10;Playwright Chromium WebGL2 (__renderFrame)&#10;@konoha/motion + h264_nvenc / libx264 MP4 mux" vertex="1">
+                    <mxGeometry height="110" width="420" x="530" y="52" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-artifacts" parent="y2d-lane-render" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;" value="Rendered Output &amp; Contact Frames&#10;episode.mp4 + mix.wav + job.json&#10;SSE progress stream + HTTP Range playback" vertex="1">
+                    <mxGeometry height="110" width="380" x="1040" y="52" as="geometry" />
+                </mxCell>
+
+                <mxCell id="y2d-lane-qa" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#fff7ed;strokeColor=#fdba74;fontColor=#9a3412;fontStyle=1;" value="4. Inojin QA Gate, Selective Remediation (MAX = 2), Delivery &amp; Companion 2D Modules" vertex="1">
+                    <mxGeometry height="240" width="1600" x="40" y="755" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-qa" parent="y2d-lane-qa" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;" value="inojin_qa_review&#10;Evidence-based QA verdict&#10;qaPassed, affectedStage, targetShot" vertex="1">
+                    <mxGeometry height="90" width="290" x="40" y="65" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-remediate" parent="y2d-lane-qa" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;fontStyle=1;" value="targeted_remediation&#10;remediationAttempts &lt; 2&#10;audio/subtitle -&gt; audio | story -&gt; inoichi | visual -&gt; render" vertex="1">
+                    <mxGeometry height="90" width="370" x="410" y="65" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-deliver" parent="y2d-lane-qa" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dcfce7;strokeColor=#16a34a;fontColor=#14532d;fontStyle=1;" value="yamanaka_delivery&#10;delivered_pending_human_signoff&#10;(END)" vertex="1">
+                    <mxGeometry height="76" width="260" x="860" y="42" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-fail" parent="y2d-lane-qa" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontStyle=1;" value="yamanaka_fail&#10;failed_invalid_input / failed_invalid_reference /&#10;failed_qa_budget_exhausted (END)" vertex="1">
+                    <mxGeometry height="76" width="310" x="860" y="138" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-companions" parent="y2d-lane-qa" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f1f5f9;strokeColor=#64748b;fontColor=#1e293b;" value="Companion 2D Modules&#10;• five_role_film/ (10-node legacy 5-role graph)&#10;• arena_combat/ (SVG + 4-stem WAV planner)&#10;• packages/motion/ (@konoha/motion rules)" vertex="1">
+                    <mxGeometry height="150" width="350" x="1220" y="52" as="geometry" />
+                </mxCell>
+
+                <mxCell id="y2d-e1" edge="1" parent="1" source="y2d-caller" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563eb;" target="y2d-caps" value="probe">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e2" edge="1" parent="1" source="y2d-caps" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563eb;" target="y2d-sb" value="storyboard">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e3" edge="1" parent="1" source="y2d-sb" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563eb;" target="y2d-gen" value="submit job">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e4" edge="1" parent="1" source="y2d-caller" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;" target="y2d-intake" value="START">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e5" edge="1" parent="1" source="y2d-intake" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;" target="y2d-chunin" value="valid">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e6" edge="1" parent="1" source="y2d-chunin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;" target="y2d-inoichi" value="fan-out">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e7" edge="1" parent="1" source="y2d-chunin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;" target="y2d-ino" value="if !skipImagePrep">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e8" edge="1" parent="1" source="y2d-inoichi" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#6d28d9;" target="y2d-coord" value="join">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e9" edge="1" parent="1" source="y2d-ino" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#6d28d9;" target="y2d-coord" value="join">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e10" edge="1" parent="1" source="y2d-coord" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y2d-audio" value="dispatch Sai">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e11" edge="1" parent="1" source="y2d-audio" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#059669;" target="y2d-visual" value="masterAudioPath">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e12" edge="1" parent="1" source="y2d-visual" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d97706;" target="y2d-artifacts" value="emit MP4 &amp; SSE">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e13" edge="1" parent="1" source="y2d-visual" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#ea580c;" target="y2d-qa" value="submit QA">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e14" edge="1" parent="1" source="y2d-qa" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#16a34a;" target="y2d-deliver" value="qaPassed">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e15" edge="1" parent="1" source="y2d-qa" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#d97706;" target="y2d-remediate" value="retry (&lt;2)">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e16" edge="1" parent="1" source="y2d-qa" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#dc2626;" target="y2d-fail" value="budget exhausted">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e17" edge="1" parent="1" source="y2d-remediate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#d97706;" target="y2d-audio" value="audio/subtitle">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e18" edge="1" parent="1" source="y2d-remediate" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#d97706;" target="y2d-visual" value="visual/shot">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e19" edge="1" parent="1" source="y2d-intake" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#dc2626;" target="y2d-fail" value="invalid_input">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+                <mxCell id="y2d-e20" edge="1" parent="1" source="y2d-chunin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;dashed=1;strokeColor=#dc2626;" target="y2d-fail" value="invalid_reference_license">
+                    <mxGeometry relative="1" as="geometry" />
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

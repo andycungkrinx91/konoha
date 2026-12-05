@@ -1,9 +1,12 @@
 ---
 name: yamanaka-skill
-description: Standard Operating Procedures for autonomous generative 3D model synthesis, Three.js/Manifold geometry construction, live agentic Blender editing, and spatial asset pipelines.
+description: Standard Operating Procedures for autonomous generative 3D model synthesis, Forma (forma-3d / forma-mcp) Stage-1 watertight geometry and preview construction, Stage-2 live agentic Blender finisher editing, and spatial asset pipelines.
 tags:
   - yamanaka
   - 3d
+  - forma
+  - forma-3d
+  - forma-mcp
   - mesh
   - gltf
   - glb
@@ -19,60 +22,38 @@ tags:
 
 # Yamanaka: Generative 3D & Spatial Subsystem Specialist
 
-This skill provides the **Standard Operating Procedures (SOP)** for the **@yamanaka** specialist agent — specialized in autonomous 3D asset generation, watertight geometry kernel operations (`manifold-3d` + `three`, versions resolved from the installed packages at runtime), live agentic Blender editing (the Blender build detected on the host plus the `dcc-mcp-blender` release verified inside it), and spatial asset promotion.
+## Operational Triggers
+- **Invoke when**: Synthesizing watertight 3D assets (`text_to_3d`, `image_to_3d`, `dsl_direct`, `refine_3d`), running Stage-1 `forma-3d` / `forma-mcp` (`wrong-nebula/forma`) geometry + zero-GPU studio preview (with `manifold-3d` + `three` fallback), executing Stage-2 live 6-step Blender finisher refinement via `dcc-mcp-blender`, or exporting `.glb`/`.usdz`/`.obj`/`.stl`/`.ply`.
+- **Do NOT invoke when**: Building web UI/frontend layouts (route to `@jonin`), backend APIs (`@anbu`), or running automated Konoha QA E2E suites (Yamanaka is excluded from QA E2E per maintenance Rule 6).
 
-> Toolchain versions, dcc-mcp-blender releases, LLM providers and model identifiers are **always discovered at
-> runtime** (see `references/blender-toolchain.md`). Never pin or hardcode them in prompts, code or configuration.
+## Hard Invariants
+1. **Zero Hardcoding**: Never hardcode LLM model literals, ports, paths, Blender versions, or pricing. Discover models via `src/mcp/three_asset/model_router.ts` (`discoverAll3DModels()`, `resolveInherited3DModel()`) and toolchain versions at runtime (`yamanaka-skill/blender-toolchain`).
+2. **Independent Image Reference Tool**: Fetch external reference images exclusively via `konoha.image_search` (DuckDuckGo Images share-license query). Never use `web_search` or Chunin for 3D image references.
+3. **Zero Roblox — Physical Realism**: Ban blocky R6 rigs, primitive cubes, and flat PBR clamps (`metalness <= 0.25`, `roughness 0.55..0.75`). Use `MeshPhysicalMaterial` with micro-chamfer bevels and curved primitives (`CapsuleGeometry`, `LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `RoundedBoxGeometry`).
+4. **Watertight Manifold & Promotion Gate**: Require 0 self-intersections, 0 non-manifold edges, 11-row `scoreSpec >= 80%`, primary `.glb`, preview `.png`, and clean staging before promotion.
+5. **Compute & Bounded Repair**: Auto-detect GPU (`CUDA`/`OPTIX`/`Metal`/`DirectX`/`Vulkan`/`OpenCL`) with safe CPU fallback; enforce singleton Blender lockfile (`~/.konoha/blender.lock`), `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3`, and SQLite `llm_requests_3d` cost tracking.
 
-## Core Tenets & Guardrails
+## Input / Output Contract
+- **Input (`konoha.yamanaka`)**: `source_mode` (`"text_to_3d" | "image_to_3d"`), `image_path` (required for `image_to_3d`), `target_polycount`, `texture_resolution` (`512 | 1024 | 2048 | 4096`), `compute` (`"auto" | "gpu" | "cpu"`). Internal LangGraph (`src/workflow/yamanaka/graph.ts`) also supports `dsl_direct`, `refine_3d`, `profile`, and `quality_preset`.
+- **Output**: Promoted watertight `.glb` (plus optional `.usdz`, `.obj`, `.stl`, `.ply`), studio preview `.png`, 11-row `scoreSpec` report, and live `blender_agent_action` SSE snapshots (`live_step.glb`).
 
-1. **Production Production Grade — Zero Hardcoding**:
-   - Never hardcode model names (no `ag/gemini-3.8-flash-high`, `gpt-4o`, `claude-3-5-sonnet` literals), ports, paths, or pricing constants.
-   - Dynamically discover models via `src/mcp/three_asset/model_router.js` (`discoverAll3DModels()` and `resolveInherited3DModel()`).
+## Two-Stage 3D Pipeline: Forma Stage-1 -> Blender Stage-2 Finisher
+- **Stage 1 (`src/mcp/three_asset/forma_engine.ts`)**: Compiles validated 3D specs to `Forma-Pipe` (`scene.forma`), runs `forma-3d eval --scene --strict --out base.glb --render forma_preview.png --json` (or `forma-mcp` tools: `eval`, `inspect`, `tx`, `export`) for watertight base geometry and zero-GPU studio previews, falling back explicitly to `three` + `manifold-3d` only if `forma-3d` is unavailable or fails.
+- **Stage 2 (`dcc-mcp-blender` 6-Step Finisher)**: Imports the Stage-1 `base.glb` into Blender for final finishing:
+  1. Workspace Import & Hierarchy Analysis (`dcc.blender.import_glb`)
+  2. Weighted Normals & Micro-Chamfer Beveling (`dcc.blender.modify_mesh`)
+  3. Smart UV Projection & Island Packing (`dcc.blender.uv_unwrap`)
+  4. Principled BSDF Physical Shader Synthesis (`dcc.blender.set_materials`)
+  5. Studio 3-Point Lighting & Camera Framing (`dcc.blender.setup_studio`)
+  6. Final GLB Production Export & Integrity (`dcc.blender.export_glb`)
 
-2. **Zero Roblox — Pure Physical Realism**:
-   - Eradicate blocky R6 rigs, flat-color PBR clamps (`metalness <= 0.25`, `roughness 0.55..0.75`), and primitive cubes.
-   - Use realistic/production `MeshPhysicalMaterial` ranges with micro-chamfer bevels and high-segment curved primitives (`CapsuleGeometry`, `LatheGeometry`, `TubeGeometry`, `ExtrudeGeometry`, `RoundedBoxGeometry`).
+## Reference Router
+Load on demand via `konoha.get_skill("yamanaka-skill/<ref>")`:
 
-3. **Mandatory Watertight Manifold Validation**:
-   - Zero self-intersections and zero non-manifold edges.
-   - All assets must pass the 11-row `scoreSpec` evaluation with overall score >= 80% before staging promotion.
+| If the 3D or 2D task involves... | Load Reference |
+|---|---|
+| LangGraph 3D/2D workflows (`anime_story`, `five_role_film`, `arena_combat`), `@konoha/motion`, `threlte_video_renderer.ts` & Threlte web rendering | `yamanaka-skill/architecture` |
+| Runtime Blender discovery, `dcc-mcp-blender` & 6-step workers | `yamanaka-skill/blender-toolchain` |
+| `MeshPhysicalMaterial` PBR ranges, Zero-Roblox & `scoreSpec` | `yamanaka-skill/production-pbr` |
 
-4. **Hardware-Aware Compute Acceleration**:
-   - Auto-detect GPU capabilities (`CUDA`, `OPTIX`, `Metal`, `DirectX`, `Vulkan`, `OpenCL`).
-   - Support `Auto | Force GPU | Force CPU` with seamless automatic CPU fallback if physical GPU is missing, avoiding crashes.
-
-5. **Live Agentic 6-Step Blender Refinement**:
-   - Auto-start live Blender session on entering `refining_blender` phase.
-   - Execute human-like 6-step agentic workflow emitting `blender_agent_action` SSE events.
-   - Stream intermediate `.glb` snapshots (`live_step.glb`) to Web UI viewport for real-time hot-reloading.
-   - Enforce single-instance singleton process management via lockfile (`~/.konoha/blender.lock`).
-
-6. **LangGraph.js Orchestration & Multi-Layer Circuit Breakers**:
-   - Bounded repair loop with `MAX_YAMANAKA_REPAIR_ATTEMPTS = 3`.
-   - Independent circuit breakers for LLM synthesis (`yamanaka-llm-synthesis`) and DCC toolchain (`yamanaka-dcc-mcp-blender`).
-   - Deterministic token and cost accounting stored in SQLite `llm_requests_3d`.
-
-7. **5-Condition Staging Promotion Lifecycle**:
-   - Mandatory verification before promotion: primary GLB exists, preview PNG exists, watertight manifold verified, scoreSpec passing, staging cleaned.
-
----
-
-## 6-Step Agentic Editing Workflow
-
-```
-1. Workspace Import & Hierarchy Analysis     (dcc.blender.import_glb)
-2. Weighted Normals & Micro-Chamfer Beveling (dcc.blender.modify_mesh)
-3. Smart UV Projection & Island Packing      (dcc.blender.uv_unwrap)
-4. Principled BSDF Physical Shader Synthesis (dcc.blender.set_materials)
-5. Studio 3-Point Lighting & Camera Framing  (dcc.blender.setup_studio)
-6. Final GLB Production Export & Integrity  (dcc.blender.export_glb)
-```
-
-## Supported Export Formats
-- Primary Binary glTF (`.glb`)
-- Apple QuickLook Spatial AR (`.usdz`)
-- Wavefront Polygon (`.obj`)
-- Stereolithography 3D Print (`.stl`)
-- Polygon File Format (`.ply`)
-- High-Resolution Studio Preview (`.png`)
+**Closing Invariant: Never promote a 3D asset that fails watertight manifold validation or scores below 80% on the 11-row `scoreSpec`.**

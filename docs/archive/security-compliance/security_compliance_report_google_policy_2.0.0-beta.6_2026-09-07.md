@@ -2,7 +2,7 @@
 
 ## Executive Summary
 
-This review covers the Konoha MCP runtime v2.0.0-beta.6, focusing on the TUI table column-width engine rewrite (Unicode East Asian Width accounting in `bin/cli.js`), the animated braille CLI spinner with TTY-only rendering and static fallback, ANSI-safe truncation eliminating format-string bleed, cross-platform `dev_root` allow-list resolution in Python file tools, test-suite determinism hardening, and independent verification of the 83–98% token reduction claim (measured 99.97–100%). All automated regression suites pass on **2026-09-07**: 182 Python tests, 39 MCP e2e checks, JS router tests, and CLI smoke tests — 100% automated test compliance.
+This review covers the Konoha MCP runtime v2.0.0-beta.6, focusing on the TUI table column-width engine rewrite (Unicode East Asian Width accounting in `bin/cli.js`), the animated braille CLI spinner with TTY-only rendering and static fallback, ANSI-safe truncation eliminating format-string bleed, cross-platform `dev_root` allow-list resolution in Python file tools, test-suite determinism hardening, and independent verification of the token reduction claim (later standardized conservatively to 60–90%; measured 99.97–100% at review time). All automated regression suites pass on **2026-09-07**: 182 Python tests, 39 MCP e2e checks, JS router tests, and CLI smoke tests — 100% automated test compliance.
 
 ---
 
@@ -40,9 +40,9 @@ This review covers the Konoha MCP runtime v2.0.0-beta.6, focusing on the TUI tab
 - Client skill-sync side-effect directories (`tests/.agents/`, `tests/.cursor/`, `tests/.gemini/`) added to `.gitignore`, preventing accidental commit of test artifacts.
 - **Compliance Status**: **PASS** (Reproducible test runs).
 
-### 6. Token Reduction Claim Verification (83–98%)
+### 6. Token Reduction Claim Verification (Historical Review; current target: 60–90%)
 - **Independent Measurement**: `token_efficient_grep` payloads measured at 118 B – 2 KB across representative queries vs. an 8,029,230 B full-dump baseline (826 `SKILL.md` files).
-- **Result**: Actual reduction **99.97–100%** for on-demand search queries; the advertised **83–98%** claim is conservative and holds for all tested workloads including worst-case full-reference retrieval.
+- **Result**: Actual reduction **99.97–100%** for on-demand search queries; the prior advertised claim (later standardized conservatively to **60–90%**) holds and holds for all tested workloads including worst-case full-reference retrieval.
 - **Compliance Status**: **PASS** (Marketing claims mathematically truthful and understated).
 
 ### 7. Skill & Reference Protection Invariant

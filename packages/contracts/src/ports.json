@@ -1,0 +1,61 @@
+{
+  "ports": [
+    {
+      "name": "DbPort",
+      "implementedBy": "src/db.js",
+      "functions": [
+        "getConnection",
+        "openRawConnection",
+        "hasFts5Support",
+        "sanitizeFts5Query",
+        "setupSchema",
+        "ensureSchema",
+        "backupDatabase",
+        "rebuildAllFts",
+        "validateCanonicalSchema"
+      ],
+      "objects": []
+    },
+    {
+      "name": "SkillIndexPort",
+      "implementedBy": "src/mcp/skills_search.js",
+      "functions": [
+        "findSkill",
+        "listSkills",
+        "querySkillsByKeyword",
+        "getAgentSkills",
+        "clearSkillQueryCache"
+      ],
+      "objects": []
+    },
+    {
+      "name": "TaskStorePort",
+      "implementedBy": "src/workflow/kage-reviewer/sdlc_manager.js",
+      "functions": [
+        "generateTaskId",
+        "createTask",
+        "getTask",
+        "listTasks",
+        "updateTask",
+        "deleteTask",
+        "recordEvidence",
+        "recordSlopResult",
+        "checkReadiness",
+        "evaluateAntiSlopDeliveryGate"
+      ],
+      "objects": []
+    },
+    {
+      "name": "GatePort",
+      "implementedBy": "src/mcp/gate_status.js",
+      "functions": ["normalizeStatus", "toDisplayStatus"],
+      "objects": ["DISPLAY", "RAW_TO_DISPLAY"]
+    },
+    {
+      "name": "ToolRegistryPort",
+      "implementedBy": "src/mcp/manifest.js",
+      "functions": ["loadManifest"],
+      "objects": []
+    }
+  ]
+}
