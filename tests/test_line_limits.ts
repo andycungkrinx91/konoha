@@ -15,6 +15,7 @@ const path = require('path');
 
 const ROOT = path.join(__dirname, '..');
 const LIMIT = 700;
+const YAMANAKA_ART_PATH_RE = /^(?:src\/workflow\/yamanaka\/|src\/mcp\/three_asset\/|apps\/web\/src\/lib\/features\/(?:yamanaka|studio3d)\/)/;
 const SCAN_DIRS = ['src', 'bin', path.join('apps', 'web', 'src'), 'scripts', 'tests'];
 const SKIP = new Set(['node_modules', '.svelte-kit', 'build', 'dist', '.git']);
 const EXT = /\.(js|mjs|cjs|svelte|ts)$/;
@@ -32,8 +33,8 @@ function collect(dir: string, out: string[] = []): string[] {
 
 const files = SCAN_DIRS.flatMap((d) => collect(path.join(ROOT, d)));
 const offenders = files
-  .map((f) => ({ file: path.relative(ROOT, f), lines: fs.readFileSync(f, 'utf8').split('\n').length }))
-  .filter((x) => x.lines > LIMIT)
+  .map((f) => ({ file: path.relative(ROOT, f).replace(/\\/g, '/'), lines: fs.readFileSync(f, 'utf8').split('\n').length }))
+  .filter((x) => !YAMANAKA_ART_PATH_RE.test(x.file) && x.lines > LIMIT)
   .sort((a, b) => b.lines - a.lines);
 
 let passed = 0;

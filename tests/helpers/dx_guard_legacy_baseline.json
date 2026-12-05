@@ -287,5 +287,35 @@
     "test_spawn_harness_contracts.ts",
     "test_upgrade_version_verification.ts",
     "test_v2_2_26_upgrade_and_migration_remediation.ts"
+  ],
+  "missingUserProfileLegacyFiles": [
+    "test_antigravity_bridge_contract.ts",
+    "test_core_ts_batch11.ts",
+    "test_core_ts_batch12.ts",
+    "test_core_ts_batch13.ts",
+    "test_core_ts_batch15.ts",
+    "test_crypto_vault_kdf.ts",
+    "test_soul_skill_provenance.ts"
+  ],
+  "rawExecutableFixtureLegacyFiles": [
+    "test_audit_regressions.ts",
+    "test_clean_reinstall.ts",
+    "test_cli_project_commands.ts",
+    "test_cli_run_dev_live_builder.ts",
+    "test_code_intel_hardening.ts",
+    "test_code_intel_lsp.ts",
+    "test_core_ts_batch4.ts",
+    "test_db_recovery.ts",
+    "test_deploy_runtime_prune.ts",
+    "test_forma_auto_install.ts",
+    "test_non_antigravity_subagent_spawn.ts",
+    "test_p2_ts_merge.ts",
+    "test_qa_e2e_run.ts",
+    "test_skill_guardian.ts",
+    "test_spawn_harness_contracts.ts",
+    "test_subagent_spawning_p0.ts",
+    "test_upgrade_version_verification.ts",
+    "test_v2_2_26_8harness_delegation_and_cursor_bootstrap.ts",
+    "test_v2_2_26_upgrade_and_migration_remediation.ts"
   ]
 }

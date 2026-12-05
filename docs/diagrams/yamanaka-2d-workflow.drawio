@@ -49,7 +49,7 @@
                 <mxCell id="y2d-lane-render" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#6ee7b7;fontColor=#065f46;fontStyle=1;" value="3. Sai Execution: 4-Stem Audio Mastering &amp; Threlte WebGL2 / FFmpeg Rendering" vertex="1">
                     <mxGeometry height="190" width="1600" x="40" y="540" as="geometry" />
                 </mxCell>
-                <mxCell id="y2d-audio" parent="y2d-lane-render" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="sai_audio_master&#10;video_v4_audio_master.ts&#10;4 stems (voices, combat_sfx, ambient_sfx, bgm)&#10;sidechain duck + amix + EBU R128" vertex="1">
+                <mxCell id="y2d-audio" parent="y2d-lane-render" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="sai_audio_master&#10;video_v4/audio_master.ts + video_v4_audio_master.ts&#10;edge-tts / piper TTS + dub translation +&#10;adelay / amix / EBU R128 (mix.wav + dub)" vertex="1">
                     <mxGeometry height="110" width="380" x="60" y="52" as="geometry" />
                 </mxCell>
                 <mxCell id="y2d-visual" parent="y2d-lane-render" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#064e3b;fontStyle=1;" value="sai_visual_render&#10;threlte_video_renderer.ts + threlte_video_server.ts&#10;Playwright Chromium WebGL2 (__renderFrame)&#10;PNG validation + h264_nvenc / libx264 MP4 mux" vertex="1">

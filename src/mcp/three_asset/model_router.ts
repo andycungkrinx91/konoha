@@ -294,6 +294,7 @@ function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCr
         imageModelIds.add(norm);
         continue;
       }
+      if (cm?.source === 'client:antigravity' || cm?.bridge === 'antigravity') continue;
       const prefix = extractModelProviderPrefix(norm);
       if (prefix && prefix !== '9router' && providers[prefix]) continue;
       preferredModels.push(norm);
@@ -380,7 +381,10 @@ function resolveInherited3DModel(options: RouterOptions = {}): string | null {
   try {
     const { discoverClientModels } = loadCommonControllers();
     const clientModels = (discoverClientModels(options.homeDir) || []).filter(
-      (m) => !isExcludedImageModel(m, credentials.imageModelIds)
+      (m) =>
+        !isExcludedImageModel(m, credentials.imageModelIds) &&
+        m?.source !== 'client:antigravity' &&
+        m?.bridge !== 'antigravity'
     );
     if (clientModels.length > 0) return clientModels[0].id;
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
@@ -609,9 +613,17 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
 
   explicitProviderTargets.forEach(addTarget);
 
-  const clientTargets = (require('./client_agent_targets') as typeof import('./client_agent_targets')).buildClientAgentChatTargets({
-    discoveredModels: (() => { try { return loadCommonControllers().discoverClientModels(options.homeDir) || []; } catch { return []; } })(),
+  const explicitModel = options.model && options.model !== '__custom__' && options.model.trim() !== ''
+    ? options.model.trim()
+    : null;
+  const discoveredClientModels = (() => {
+    try { return loadCommonControllers().discoverClientModels(options.homeDir) || []; } catch { return []; }
+  })();
+  const clientTargetsMod = require('./client_agent_targets') as typeof import('./client_agent_targets');
+  const clientTargets = clientTargetsMod.buildClientAgentChatTargets({
+    discoveredModels: discoveredClientModels,
     resolvedModel,
+    explicitModel,
     httpProviderKeys: new Set(Object.keys(credentials.providers).filter((k) => k !== '9router' && credentials.providers[k]?.baseUrl)),
     isExcludedImageModel: (m) => isExcludedImageModel(m, credentials.imageModelIds),
     normalizeModelId,
@@ -643,7 +655,14 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
   fallbackProviderTargets.forEach(addTarget);
   clientTargets.fallbackTargets.forEach((t) => addTarget(t as ChatTarget));
 
-  return targets;
+  const allowAntigravity = clientTargetsMod.isExplicitAntigravitySelection(
+    explicitModel,
+    discoveredClientModels,
+    options.homeDir
+  );
+  return allowAntigravity
+    ? targets
+    : targets.filter((t) => t.client !== 'antigravity');
 }
 
 const STRONG_MODEL_PATTERN = /(opus|gpt-5|gpt5|sonnet-4|o3|gemini-2\.5-pro|claude-4|grok-4|deepseek-r1)/i;

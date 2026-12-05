@@ -21,7 +21,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { rmSyncWithRetry, tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const QA_ROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-proto-acp-'));
 const TEST_HOME = path.join(QA_ROOT, 'home');
@@ -35,6 +36,9 @@ process.env.KONOHA_DB_PATH = path.join(QA_ROOT, 'test.db');
 require('./helpers/isolate_db.ts');
 
 const ROOT = path.resolve(__dirname, '..');
+const { closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
+const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
+const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
 const { _resetAntigravityModelCacheForTest } = require(path.join(ROOT, 'dist', 'src', 'client_model_discovery'));
 const modelRouter = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router'));
 const chatMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router_chat'));
@@ -82,8 +86,7 @@ function createMockClis(callLogPath: string): { agyBin: string } {
     ]
   });
 
-  const agyBin = path.join(BIN_DIR, 'agy');
-  const agyScript = `#!/usr/bin/env node
+  const agyScript = `'use strict';
 const fs = require('fs');
 const args = process.argv.slice(2);
 const logFile = ${JSON.stringify(callLogPath)};
@@ -121,6 +124,10 @@ if (args[0] === 'acp') {
           process.stdout.write(JSON.stringify({
             jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: 'Authentication required' }
           }) + '\\n');
+        } else if (process.env.MOCK_ACP_429_ERR === '1') {
+          process.stdout.write(JSON.stringify({
+            jsonrpc: '2.0', id: msg.id, error: { code: 429, message: '429 Too Many Requests: quota exhausted' }
+          }) + '\\n');
         } else {
           process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { sessionId: 'acp_sess_1' } }) + '\\n');
         }
@@ -132,17 +139,24 @@ if (args[0] === 'acp') {
         const blocks = msg.params?.prompt || [];
         const promptStr = blocks.filter((b) => b.type === 'text').map((b) => b.text).join('\\n');
         const hasImage = blocks.some((b) => b.type === 'image' && Boolean(b.data));
-        record({ bin: 'agy', mode: 'acp_prompt', chosenModel, hasImage });
-        const outText = pickPayload(promptStr);
-        process.stdout.write(JSON.stringify({
-          jsonrpc: '2.0', method: 'session/update',
-          params: { sessionId: 'acp_sess_1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Planning... ' } } }
-        }) + '\\n');
-        process.stdout.write(JSON.stringify({
-          jsonrpc: '2.0', method: 'session/update',
-          params: { sessionId: 'acp_sess_1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: outText } } }
-        }) + '\\n');
-        process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\\n');
+        const startTs = Date.now();
+        record({ bin: 'agy', mode: 'acp_prompt', chosenModel, hasImage, phase: 'start', ts: startTs });
+        const emitPromptDone = () => {
+          const outText = pickPayload(promptStr);
+          process.stdout.write(JSON.stringify({
+            jsonrpc: '2.0', method: 'session/update',
+            params: { sessionId: 'acp_sess_1', update: { sessionUpdate: 'agent_thought_chunk', content: { type: 'text', text: 'Planning... ' } } }
+          }) + '\\n');
+          process.stdout.write(JSON.stringify({
+            jsonrpc: '2.0', method: 'session/update',
+            params: { sessionId: 'acp_sess_1', update: { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: outText } } }
+          }) + '\\n');
+          record({ bin: 'agy', mode: 'acp_prompt', chosenModel, phase: 'end', ts: Date.now() });
+          process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } }) + '\\n');
+        };
+        const delayMs = Number(process.env.MOCK_ACP_DELAY_MS || '0');
+        if (delayMs > 0) setTimeout(emitPromptDone, delayMs);
+        else emitPromptDone();
       }
     }
   });
@@ -154,33 +168,36 @@ const promptText = args[args.indexOf('-p') + 1] || '';
 const outText = pickPayload(promptText);
 process.stdout.write(JSON.stringify({ type: 'result', result: outText }) + '\\n');
 `;
-  fs.writeFileSync(agyBin, agyScript, { mode: 0o755 });
+  const agyBin = writeFakeCli(BIN_DIR, 'agy', { nodeScript: agyScript });
 
-  const claudeBin = path.join(BIN_DIR, 'claude');
-  fs.writeFileSync(claudeBin, `#!/usr/bin/env node
+  writeFakeCli(BIN_DIR, 'claude', {
+    nodeScript: `'use strict';
 const fs = require('fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(callLogPath)}, JSON.stringify({ bin: 'claude', args }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'Claude ' } }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'content_block_delta', delta: { type: 'text_delta', text: 'CLI ok' } }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'result', result: 'Claude CLI ok' }) + '\\n');
-`, { mode: 0o755 });
+`
+  });
 
-  const codexBin = path.join(BIN_DIR, 'codex');
-  fs.writeFileSync(codexBin, `#!/usr/bin/env node
+  writeFakeCli(BIN_DIR, 'codex', {
+    nodeScript: `'use strict';
 const fs = require('fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(callLogPath)}, JSON.stringify({ bin: 'codex', args }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'item.completed', item: { type: 'agent_message', text: '{"score":94,"issues":[],"summary":"codex raw json"}' } }) + '\\n');
-`, { mode: 0o755 });
+`
+  });
 
-  const opencodeBin = path.join(BIN_DIR, 'opencode');
-  fs.writeFileSync(opencodeBin, `#!/usr/bin/env node
+  writeFakeCli(BIN_DIR, 'opencode', {
+    nodeScript: `'use strict';
 const fs = require('fs');
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(callLogPath)}, JSON.stringify({ bin: 'opencode', args }) + '\\n');
 process.stdout.write(JSON.stringify({ type: 'text', part: { text: 'OpenCode CLI ok' } }) + '\\n');
-`, { mode: 0o755 });
+`
+  });
 
   return { agyBin };
 }
@@ -373,11 +390,69 @@ async function testAcpAndCliExecutionAndFailover(): Promise<void> {
     assert.strictEqual(acpCritique.critique?.score, 93);
     assert.strictEqual(acpCritique.mode, 'multimodal');
 
-    // ACP auth error falls back cleanly to headless CLI -p
+    // Explicit client:antigravity/ and antigravity/ prefixes also resolve explicitly to ACP
+    for (const prefixModel of ['antigravity/gemini-4-hydrogen-high', 'client:antigravity/gemini-4-hydrogen-high']) {
+      const explicitPrefixed = modelRouter.resolveChatTargets({
+        homeDir: TEST_HOME,
+        pathEnv: BIN_DIR,
+        model: prefixModel
+      });
+      assert.strictEqual(explicitPrefixed[0]?.client, 'antigravity', `${prefixModel} must resolve explicitly to antigravity`);
+      assert.strictEqual(explicitPrefixed[0]?.transport, 'acp');
+    }
+
+    // ToS guard: Antigravity ACP auth or 429 quota errors MUST fail loudly on first attempt (ZERO retries / CLI fallback)
+    const callsBeforeErr = fs.readFileSync(callLogPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).length;
     process.env.MOCK_ACP_AUTH_ERR = '1';
-    const cliFallback = await chatMod.sendChatMessage(selectedTargets[0], { userText: 'Brass lantern 3D DSL' });
-    delete process.env.MOCK_ACP_AUTH_ERR;
-    assert.ok(cliFallback.text.includes('AcpLantern'));
+    let acpAuthFail: { authRequired?: boolean; status?: number } | null = null;
+    try {
+      await chatMod.sendChatMessage(selectedTargets[0], { userText: 'Brass lantern 3D DSL' });
+    } catch (e) {
+      acpAuthFail = e as { authRequired?: boolean; status?: number };
+    } finally {
+      delete process.env.MOCK_ACP_AUTH_ERR;
+    }
+    assert.strictEqual(acpAuthFail?.authRequired, true, 'Antigravity ACP auth error must fail loudly with authRequired=true');
+
+    process.env.MOCK_ACP_429_ERR = '1';
+    let acpRateFail: { rateLimited?: boolean; status?: number } | null = null;
+    try {
+      await chatMod.sendChatMessage(selectedTargets[0], { userText: 'Brass lantern 3D DSL' });
+    } catch (e) {
+      acpRateFail = e as { rateLimited?: boolean; status?: number };
+    } finally {
+      delete process.env.MOCK_ACP_429_ERR;
+    }
+    assert.strictEqual(acpRateFail?.status, 429, 'Antigravity ACP 429 error must fail loudly with status 429');
+    assert.strictEqual(acpRateFail?.rateLimited, true);
+    const errEntries = fs.readFileSync(callLogPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).slice(callsBeforeErr).map((l: string) => JSON.parse(l));
+    assert.strictEqual(errEntries.filter((e: { mode?: string }) => e.mode === 'cli').length, 0, 'Antigravity ACP errors must NOT retry via CLI fallback');
+    assert.strictEqual(errEntries.length, 2, 'Exactly 1 ACP attempt per failing call (no retry storm)');
+
+    // ToS guard: concurrent agy acp requests must be serialized (never parallel bursts)
+    const seqOffset = fs.readFileSync(callLogPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).length;
+    process.env.MOCK_ACP_DELAY_MS = '60';
+    try {
+      await Promise.all([
+        chatMod.sendChatMessage(selectedTargets[0], { userText: 'Concurrent request 1' }),
+        chatMod.sendChatMessage(selectedTargets[0], { userText: 'Concurrent request 2' })
+      ]);
+    } finally {
+      delete process.env.MOCK_ACP_DELAY_MS;
+    }
+    const seqEvents = fs.readFileSync(callLogPath, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .filter(Boolean)
+      .slice(seqOffset)
+      .map((l: string) => JSON.parse(l))
+      .filter((e: { mode?: string }) => e.mode === 'acp_prompt');
+    assert.strictEqual(seqEvents.length, 4);
+    assert.strictEqual(seqEvents[0].phase, 'start');
+    assert.strictEqual(seqEvents[1].phase, 'end');
+    assert.strictEqual(seqEvents[2].phase, 'start');
+    assert.strictEqual(seqEvents[3].phase, 'end');
+    assert.ok(seqEvents[2].ts >= seqEvents[1].ts, 'Second agy acp call must not start before first call finishes');
 
     // Direct CLI targets for claude, codex, opencode
     for (const [client, model, expectedSub] of [
@@ -400,26 +475,51 @@ async function testAcpAndCliExecutionAndFailover(): Promise<void> {
       assert.ok(cliRes.text.includes(expectedSub), `Expected ${client} output to include ${expectedSub}, got ${cliRes.text}`);
     }
 
-    // Dead 9router (400 ModelProtocolUnsupported + 404 credentials) fails over automatically to ACP/client_agent
+    // ToS guard: dead 9router or omitted/non-antigravity model NEVER silently fails over to antigravity (agy acp)
+    for (const nonAgyModel of [null, '9router/bad/unsupported', 'codex/gpt-5.4', 'claude-sonnet-4-6']) {
+      const noAgyTargets = modelRouter.resolveChatTargets({
+        homeDir: TEST_HOME,
+        pathEnv: BIN_DIR,
+        model: nonAgyModel
+      });
+      assert.strictEqual(
+        noAgyTargets.some((t: { client?: string }) => t.client === 'antigravity'),
+        false,
+        `Model '${String(nonAgyModel)}' must NEVER silently include antigravity target`
+      );
+    }
+
     routerCalls.length = 0;
-    const failoverSpec = await generateSceneSpecFromPrompt('Brass garden lantern', {
-      homeDir: TEST_HOME,
-      pathEnv: BIN_DIR,
-      model: null
-    });
-    assert.strictEqual(failoverSpec.source, 'prompt_synthesis');
-    assert.strictEqual(failoverSpec.spec.name, 'AcpLantern');
-    assert.ok(routerCalls.some((c) => c.path === '/v1/responses'), '9router ModelProtocolUnsupported must attempt /v1/responses before failing over');
+    const callsBeforeFailover = fs.readFileSync(callLogPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).length;
+    const agyOnlyBinDir = path.join(QA_ROOT, 'agy-only-bin');
+    writeFakeCli(agyOnlyBinDir, 'agy', { nodeScript: fs.readFileSync(path.join(BIN_DIR, 'agy.impl.cjs'), 'utf8') });
+    let blocked3dErr: Error | null = null;
+    try {
+      await generateSceneSpecFromPrompt('Brass garden lantern', {
+        homeDir: TEST_HOME,
+        pathEnv: agyOnlyBinDir,
+        model: null
+      });
+    } catch (e) {
+      blocked3dErr = e as Error;
+    }
+    assert.ok(blocked3dErr, 'Dead 9router with model=null must fail rather than silently failing over to agy acp');
+    assert.ok(routerCalls.some((c) => c.path === '/v1/responses'), '9router ModelProtocolUnsupported must attempt /v1/responses before failing');
 
     const failover2D = await synthesize2DScenesWithLlm({
       prompt: 'Morning courtyard lantern',
       shots: [{ id: 'shot_1', name: 'Open' }, { id: 'shot_2', name: 'Strike' }],
       homeDir: TEST_HOME,
-      pathEnv: BIN_DIR,
+      pathEnv: agyOnlyBinDir,
       model: null
     });
-    assert.strictEqual(failover2D.ok, true);
-    assert.strictEqual(failover2D.scenes.length, 2);
+    assert.strictEqual(failover2D.ok, false, 'Dead 9router with model=null must NOT silently route 2D synthesis to agy acp');
+    const postFailoverLogs = fs.readFileSync(callLogPath, 'utf8').trim().split(/\r?\n/).filter(Boolean).slice(callsBeforeFailover);
+    assert.strictEqual(
+      postFailoverLogs.some((l: string) => JSON.parse(l).bin === 'agy'),
+      false,
+      'Dead 9router failover must produce ZERO calls to agy binary'
+    );
 
     // Sandbox fixture home without bin/ must never leak host CLI binaries
     const noBinHome = fs.mkdtempSync(path.join(QA_ROOT, 'nobin-'));
@@ -435,16 +535,12 @@ async function testAcpAndCliExecutionAndFailover(): Promise<void> {
 
     const oauthTrapHome = fs.mkdtempSync(path.join(QA_ROOT, 'oauth-trap-'));
     const trapBinDir = path.join(oauthTrapHome, 'bin');
-    fs.mkdirSync(trapBinDir, { recursive: true });
-    const trapAgy = path.join(trapBinDir, 'agy');
-    fs.writeFileSync(
-      trapAgy,
-      `#!/usr/bin/env node
+    const trapAgy = writeFakeCli(trapBinDir, 'agy', {
+      nodeScript: `'use strict';
 console.log('Authentication required. Please visit the URL to log in: https://accounts.google.com/o/oauth2/auth');
 setTimeout(() => {}, 10000);
-`,
-      { mode: 0o755 }
-    );
+`
+    });
     let abortedAuthErr: { authRequired?: boolean; status?: number } | null = null;
     try {
       await chatMod.sendChatMessage({
@@ -467,9 +563,11 @@ setTimeout(() => {}, 10000);
     assert.strictEqual(abortedAuthErr?.authRequired, true, 'Interactive OAuth prompt in CLI stdout must abort immediately with authRequired=true');
     assert.strictEqual(abortedAuthErr?.status, 401);
 
-    console.log('  ✓ ACP stdio, CLI fallback/harnesses, and 9router->ACP failover across 2D & 3D verified.');
+    console.log('  ✓ ACP stdio, CLI harnesses, Antigravity ToS opt-in-only, serialization, and zero-silent-failover verified.');
   } finally {
     delete process.env.MOCK_ACP_AUTH_ERR;
+    delete process.env.MOCK_ACP_429_ERR;
+    delete process.env.MOCK_ACP_DELAY_MS;
     if (prevAgyBin === undefined) delete process.env.KONOHA_AGY_BIN;
     else process.env.KONOHA_AGY_BIN = prevAgyBin;
     if (prevRouterUrl === undefined) delete process.env.KONOHA_9ROUTER_URL;
@@ -487,7 +585,18 @@ async function main(): Promise<void> {
     await testAcpAndCliExecutionAndFailover();
     console.log('\n✔ test_model_router_protocol_and_acp PASSED\n');
   } finally {
-    rmSyncWithRetry(QA_ROOT, { recursive: true, force: true, maxRetries: 10 });
+    for (const closeFn of [closeConnection, closeInboxConnection, closeCodeIntelConnection]) {
+      try {
+        closeFn();
+      } catch (_) { /* best-effort DB handle release */ }
+    }
+    tryRmSyncWithRetry(QA_ROOT, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      ignoreRetryablePlatforms: ['win32'],
+      label: 'test_model_router_protocol_and_acp'
+    });
   }
 }
 

@@ -21,6 +21,8 @@ const {
   _resolveAgyModelsSpawnSpec
 } = require(path.join(ROOT, 'dist/src/client_model_discovery'));
 const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist/src/db'));
+const { closeInboxConnection } = require(path.join(ROOT, 'packages/domain/dist/queue/inbox'));
+const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages/domain/dist/code_intel/store'));
 const { SqliteDatabase } = require('@konoha/kernel');
 const modelRouter = require(path.join(ROOT, 'dist/src/mcp/three_asset/model_router'));
 const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/llm_2d_art_synthesizer'));
@@ -29,7 +31,7 @@ const { validateStorySpecV4 } = require(path.join(ROOT, 'dist/src/workflow/yaman
 const { createYamanakaStudioController } = require(path.join(ROOT, 'packages/adapters/dist/http/web/controllers/yamanaka_studio_controller'));
 const modelGuard = require(path.join(ROOT, 'apps/web/src/lib/features/studio3d/modelSelectionGuard.ts'));
 const { writeFakeCli } = require('./helpers/fake_cli.ts');
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 function seedClientFixtureHome(routerUrl: string, adacodeUrl: string): {
   homeDir: string;
@@ -325,7 +327,7 @@ async function run(): Promise<void> {
           assert.ok(y2d.groups.client_agents.some((m) => m.id === 'zai-org/GLM-5.3'));
         })();
       `],
-      { env: { ...process.env, HOME: fixtureHome, KONOHA_DB_PATH: dbPath, KONOHA_AGY_BIN: agyBin }, encoding: 'utf8' }
+      { env: { ...process.env, HOME: fixtureHome, USERPROFILE: fixtureHome, KONOHA_DB_PATH: dbPath, KONOHA_AGY_BIN: agyBin }, encoding: 'utf8' }
     );
     assert.strictEqual(child.status, 0, `Isolated controller probe failed: ${child.stderr}`);
     console.log('  ✓ /api/v1/bridges/models, /api/v1/yamanaka/models, and /agents optgroup verified');
@@ -482,11 +484,8 @@ async function run(): Promise<void> {
     assert.ok(cursorIds.has('gpt-5.6-luna') && cursorIds.has('composer-2.5') && cursorIds.has('claude-opus-4-8'));
     assert.strictEqual(cursorIds.has('default'), false);
 
-    const mockAcpScript = path.join(cursorAcpHome, 'agy_acp_mock');
-    fs.writeFileSync(
-      mockAcpScript,
-      `#!/usr/bin/env node
-const fs = require('fs');
+    const mockAcpScript = writeFakeCli(cursorAcpHome, 'agy_acp_mock', {
+      nodeScript: `'use strict';
 const args = process.argv.slice(2);
 if (args[0] === 'models') { process.stderr.write('Error: Please sign in\\n'); process.exit(1); }
 if (args[0] === 'acp') {
@@ -504,9 +503,8 @@ if (args[0] === 'acp') {
     }
   });
 }
-`,
-      { mode: 0o755 }
-    );
+`
+    });
     process.env.KONOHA_AGY_BIN = mockAcpScript;
     _resetAntigravityModelCacheForTest();
     const acpCatalog = await modelRouter.discoverAll3DModels({ homeDir: cursorAcpHome, conn });
@@ -515,19 +513,31 @@ if (args[0] === 'acp') {
     assert.ok(acpIds.has('gpt-5.6-luna') && acpIds.has('composer-2.5'), 'Cursor cli-config models must appear in discoverAll3DModels');
     console.log('  ✓ 2D LLM synthesis skipped dead prefixes after 404 and failed over to live fallback provider');
   } finally {
-    try {
-      closeConnection();
-    } catch (_) {
-      conn.close();
+    for (const closeFn of [closeConnection, closeInboxConnection, closeCodeIntelConnection]) {
+      try {
+        closeFn();
+      } catch (_) {
+        if (closeFn === closeConnection) {
+          try { conn.close(); } catch (_) { /* best-effort */ }
+        }
+      }
     }
     if (prevDbEnv === undefined) delete process.env.KONOHA_DB_PATH;
     else process.env.KONOHA_DB_PATH = prevDbEnv;
     if (prevAgyEnv === undefined) delete process.env.KONOHA_AGY_BIN;
     else process.env.KONOHA_AGY_BIN = prevAgyEnv;
     _resetAntigravityModelCacheForTest();
+    mockRouter.server.closeAllConnections?.();
+    mockAdacode.server.closeAllConnections?.();
     await new Promise<void>((r) => mockRouter.server.close(() => r()));
     await new Promise<void>((r) => mockAdacode.server.close(() => r()));
-    rmSyncWithRetry(fixtureHome, { recursive: true, force: true, maxRetries: 10 });
+    tryRmSyncWithRetry(fixtureHome, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      ignoreRetryablePlatforms: ['win32'],
+      label: 'test_client_agent_model_discovery_and_2d_failover'
+    });
   }
 }
 

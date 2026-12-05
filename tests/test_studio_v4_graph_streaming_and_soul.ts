@@ -32,7 +32,8 @@ process.env.KONOHA_3D_OUTPUT_DIR = path.join(QA_ROOT, '3d-output');
 process.env.KONOHA_BLENDER_DISABLED = '1';
 
 require('./helpers/isolate_db.ts');
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
@@ -110,26 +111,32 @@ async function testYamanakaSoulAndDbMigration(): Promise<void> {
 
   // Seed schema, agents, and soul archetypes, then inject legacy yamanaka antislop-code rows
   const conn = getConnection(null, false);
-  setupSchema(conn);
-  seedAgents(conn, () => {});
-  seedSoulArchetypes(conn);
-  conn.prepare("UPDATE soul_archetypes SET antislop_skills = ? WHERE agent_name = 'yamanaka'")
-    .run(JSON.stringify(['antislop', 'antislop-code', 'antislop-human']));
-  conn.prepare("UPDATE agents SET skills = ? WHERE name = 'yamanaka'")
-    .run(JSON.stringify(['yamanaka-skill', 'antislop', 'antislop-human', 'antislop-code']));
+  try {
+    setupSchema(conn);
+    seedAgents(conn, () => {});
+    seedSoulArchetypes(conn);
+    conn.prepare("UPDATE soul_archetypes SET antislop_skills = ? WHERE agent_name = 'yamanaka'")
+      .run(JSON.stringify(['antislop', 'antislop-code', 'antislop-human']));
+    conn.prepare("UPDATE agents SET skills = ? WHERE name = 'yamanaka'")
+      .run(JSON.stringify(['yamanaka-skill', 'antislop', 'antislop-human', 'antislop-code']));
 
-  const yamanakaSoul = personaMemory.getSoul({ agentName: 'yamanaka', projectPath: ROOT });
-  assert.strictEqual(yamanakaSoul.source, 'sqlite');
-  assert.deepStrictEqual(yamanakaSoul.archetype.antislop_skills, ['antislop', 'antislop-human']);
+    const yamanakaSoul = personaMemory.getSoul({ agentName: 'yamanaka', projectPath: ROOT });
+    assert.strictEqual(yamanakaSoul.source, 'sqlite');
+    assert.deepStrictEqual(yamanakaSoul.archetype.antislop_skills, ['antislop', 'antislop-human']);
 
-  const migratedRow = conn.prepare("SELECT antislop_skills FROM soul_archetypes WHERE agent_name = 'yamanaka'").get();
-  assert.deepStrictEqual(JSON.parse(migratedRow.antislop_skills), ['antislop', 'antislop-human']);
-  const migratedAgentRow = conn.prepare("SELECT skills FROM agents WHERE name = 'yamanaka'").get();
-  assert.strictEqual(JSON.parse(migratedAgentRow.skills).includes('antislop-code'), false);
+    const migratedRow = conn.prepare("SELECT antislop_skills FROM soul_archetypes WHERE agent_name = 'yamanaka'").get();
+    assert.deepStrictEqual(JSON.parse(migratedRow.antislop_skills), ['antislop', 'antislop-human']);
+    const migratedAgentRow = conn.prepare("SELECT skills FROM agents WHERE name = 'yamanaka'").get();
+    assert.strictEqual(JSON.parse(migratedAgentRow.skills).includes('antislop-code'), false);
 
-  for (const keepArch of ['jonin', 'anbu', 'akatsuki']) {
-    const otherRow = conn.prepare('SELECT antislop_skills FROM soul_archetypes WHERE agent_name = ?').get(keepArch);
-    assert.ok(JSON.parse(otherRow.antislop_skills).includes('antislop-code'), `${keepArch} DB row must retain antislop-code`);
+    for (const keepArch of ['jonin', 'anbu', 'akatsuki']) {
+      const otherRow = conn.prepare('SELECT antislop_skills FROM soul_archetypes WHERE agent_name = ?').get(keepArch);
+      assert.ok(JSON.parse(otherRow.antislop_skills).includes('antislop-code'), `${keepArch} DB row must retain antislop-code`);
+    }
+  } finally {
+    try { closeConnection(); } catch (_) {
+      try { conn.close(); } catch (_) { /* best-effort */ }
+    }
   }
   console.log('  ✓ Yamanaka-only antislop-code removal and SQLite migration verified.');
 }
@@ -339,6 +346,37 @@ function requestJson(base: { host: string; port: number }, pathname: string, met
   });
 }
 
+function requestRaw(base: { host: string; port: number }, pathname: string, method = 'GET', body: unknown = null, headers: Record<string, string> = {}) {
+  return new Promise<{ status: number; headers: Record<string, unknown>; buffer: Buffer; json: any }>((resolve, reject) => {
+    const payload = body === null ? null : JSON.stringify(body);
+    const req = http.request(
+      {
+        host: base.host,
+        port: base.port,
+        path: pathname,
+        method,
+        headers: {
+          ...(payload ? { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(payload)) } : {}),
+          ...headers
+        }
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c) => chunks.push(c));
+        res.on('end', () => {
+          const buffer = Buffer.concat(chunks);
+          let json: any = null;
+          try { json = JSON.parse(buffer.toString('utf8')); } catch { json = null; }
+          resolve({ status: res.statusCode || 0, headers: res.headers as Record<string, unknown>, buffer, json });
+        });
+      }
+    );
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
 function readSseEvents(base: { host: string; port: number }, pathname: string): Promise<Array<Record<string, any>>> {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: base.host, port: base.port, path: pathname, method: 'GET' }, (res) => {
@@ -464,12 +502,149 @@ async function testStudioControllerV4GraphWiring(): Promise<void> {
   }
 }
 
+async function testStudioControllerV4AudioAndDubbing(): Promise<void> {
+  const audioQaDir = fs.mkdtempSync(path.join(QA_ROOT, 'audio-ctrl-'));
+  const binDir = path.join(audioQaDir, 'bin');
+  const fixtureWav = path.join(audioQaDir, 'cue_voice.wav');
+  const sr = 44100;
+  const frames = Math.round(sr * 0.2);
+  const pcm = Buffer.alloc(frames * 4);
+  for (let i = 0; i < frames; i += 1) {
+    const val = Math.round(Math.sin((Math.PI * 2 * 380 * i) / sr) * 0.25 * 32767);
+    pcm.writeInt16LE(val, i * 4);
+    pcm.writeInt16LE(val, i * 4 + 2);
+  }
+  const hdr = Buffer.alloc(44);
+  hdr.write('RIFF', 0, 'ascii');
+  hdr.writeUInt32LE(36 + pcm.length, 4);
+  hdr.write('WAVE', 8, 'ascii');
+  hdr.write('fmt ', 12, 'ascii');
+  hdr.writeUInt32LE(16, 16);
+  hdr.writeUInt16LE(1, 20);
+  hdr.writeUInt16LE(2, 22);
+  hdr.writeUInt32LE(sr, 24);
+  hdr.writeUInt32LE(sr * 4, 28);
+  hdr.writeUInt16LE(4, 32);
+  hdr.writeUInt16LE(16, 34);
+  hdr.write('data', 36, 'ascii');
+  hdr.writeUInt32LE(pcm.length, 40);
+  fs.writeFileSync(fixtureWav, Buffer.concat([hdr, pcm]));
+
+  const edgeBin = writeFakeCli(binDir, 'edge-tts', {
+    nodeScript: `'use strict';
+const fs = require('fs');
+const args = process.argv.slice(2);
+const idx = args.indexOf('--write-media');
+if (idx === -1 || !args[idx + 1]) process.exit(2);
+fs.copyFileSync(${JSON.stringify(fixtureWav)}, args[idx + 1]);
+`
+  });
+
+  const audioCapture: { path: string | null } = { path: null };
+  const ctrl = createYamanakaStudioController({
+    audioDeps: {
+      offline: false,
+      edgeTtsBin: edgeBin,
+      targetResolver: () => [{ kind: 'custom', target_url: 'http://127.0.0.1:9/v1', baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'k', model: 'mock-tr' }],
+      chatSender: async (_t: unknown, args: { userText?: string }) => {
+        const m = String(args?.userText || '').match(/\[[\s\S]*\]/);
+        const cuesIn = m ? JSON.parse(m[0]) as Array<{ id: string }> : [];
+        const translations: Record<string, string> = {};
+        for (const c of cuesIn) translations[c.id] = `Terjemahan ${c.id}`;
+        return { text: JSON.stringify({ translations }), content: '', reasoning: '', model_used: 'mock-tr', usage: null, raw: null };
+      }
+    },
+    renderRunner: async (spec: any, outDir: string, opts: any) => {
+      audioCapture.path = typeof opts.audioPath === 'string' ? opts.audioPath : null;
+      opts.onProgress({ phase: 'compositing', frameIndex: 1, totalFrames: spec.totalFrames, percent: 80 });
+      const videoPath = path.join(outDir, 'episode.mp4');
+      fs.writeFileSync(videoPath, Buffer.from('\x00\x00\x00\x18ftypisom\x00\x00\x00\x00isom', 'binary'));
+      return {
+        videoPath,
+        frameCount: spec.totalFrames,
+        contactFrames: [0],
+        compute: { effectiveMode: 'cpu', backend: 'CPU', encoder: 'libx264', autoFallbackApplied: false }
+      };
+    }
+  });
+
+  const srv = http.createServer((req, res) => {
+    const url = new URL(req.url || '/', 'http://127.0.0.1');
+    ctrl.handleYamanakaStudioRoutes(req, res, {}, url, url.pathname, (req.method || 'GET').toUpperCase()).then((ok: boolean) => {
+      if (!ok && !res.writableEnded) {
+        res.writeHead(404, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Not found' }));
+      }
+    }).catch((err: Error) => {
+      if (!res.writableEnded) {
+        res.writeHead(500, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: err.message }));
+      }
+    });
+  });
+  const port = await listenOnFetchablePort(srv);
+  const base = { host: '127.0.0.1', port };
+
+  try {
+    const capRes = await requestRaw(base, '/api/v1/yamanaka/capabilities');
+    assert.strictEqual(capRes.status, 200);
+    assert.deepStrictEqual(capRes.json.audio_languages, ['ja', 'en', 'id']);
+    assert.deepStrictEqual(capRes.json.dub_languages, ['none', 'id', 'en', 'ja']);
+    assert.deepStrictEqual(capRes.json.audio_engines, ['edge-tts', 'piper']);
+
+    const genRes = await requestRaw(base, '/api/v1/yamanaka/anime/generate', 'POST', {
+      prompt: 'Two siblings walk across a quiet bridge at dawn for 6 seconds',
+      audioLanguage: 'en',
+      dubLanguage: 'id',
+      audioEngine: 'edge-tts',
+      computeMode: 'cpu',
+      width: 320,
+      height: 180
+    });
+    assert.strictEqual(genRes.status, 202);
+    const sse = await readSseEvents(base, genRes.json.stream_url);
+    assert.ok(sse.some((e) => e.event === 'audio_cue_synthesized'), 'Must emit audio_cue_synthesized SSE');
+    const mixEv = sse.find((e) => e.event === 'audio_mix_ready');
+    const dubEv = sse.find((e) => e.event === 'audio_dub_ready');
+    const doneEv = sse.find((e) => e.event === 'job_completed');
+    if (!mixEv?.mix_url || !dubEv?.dub_audio_url || !doneEv?.audio_url || !doneEv?.dub_audio_url) {
+      throw new Error('Missing audio SSE URLs on mix/dub/completed events');
+    }
+    if (!audioCapture.path || !audioCapture.path.endsWith('mix.wav') || !fs.existsSync(audioCapture.path)) {
+      throw new Error(`Expected renderRunner to receive mix.wav audioPath, got ${String(audioCapture.path)}`);
+    }
+
+    const mixWav = await requestRaw(base, mixEv.mix_url);
+    assert.strictEqual(mixWav.status, 200);
+    assert.strictEqual(mixWav.headers['content-type'], 'audio/wav');
+    assert.strictEqual(mixWav.buffer.subarray(0, 4).toString('ascii'), 'RIFF');
+
+    const dubWav = await requestRaw(base, dubEv.dub_audio_url);
+    assert.strictEqual(dubWav.status, 200);
+    assert.strictEqual(dubWav.headers['content-type'], 'audio/wav');
+    assert.strictEqual(dubWav.buffer.subarray(0, 4).toString('ascii'), 'RIFF');
+
+    const dubRange = await requestRaw(base, dubEv.dub_audio_url, 'GET', null, { Range: 'bytes=0-11' });
+    assert.strictEqual(dubRange.status, 206);
+    assert.strictEqual(dubRange.buffer.length, 12);
+
+    const badAudioPath = await requestRaw(base, '/api/v1/yamanaka/anime/..%2F..%2Fetc/audio');
+    assert.strictEqual(badAudioPath.status, 400);
+
+    console.log('  ✓ Studio V4 audio_master SSE events, dubbed WAV generation, and confined /audio streaming verified.');
+  } finally {
+    srv.closeAllConnections?.();
+    await new Promise<void>((resolve) => srv.close(() => resolve()));
+  }
+}
+
 async function main(): Promise<void> {
   console.log('Running test_studio_v4_graph_streaming_and_soul...');
   try {
     await testYamanakaSoulAndDbMigration();
     await testYamanakaStreamingDefaultsAndCallers();
     await testStudioControllerV4GraphWiring();
+    await testStudioControllerV4AudioAndDubbing();
     console.log('\n✔ test_studio_v4_graph_streaming_and_soul PASSED\n');
   } finally {
     for (const closeFn of [closeConnection, closeInboxConnection, closeCodeIntelConnection]) {
@@ -477,7 +652,13 @@ async function main(): Promise<void> {
         closeFn();
       } catch (_) { /* best-effort DB handle release before temp cleanup */ }
     }
-    rmSyncWithRetry(QA_ROOT, { recursive: true, force: true, maxRetries: 10 });
+    tryRmSyncWithRetry(QA_ROOT, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      ignoreRetryablePlatforms: ['win32'],
+      label: 'test_studio_v4_graph_streaming_and_soul'
+    });
   }
 }
 

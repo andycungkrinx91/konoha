@@ -16,6 +16,7 @@ import { getCallerPathEnv } from '@konoha/kernel';
 const AGY_ACP_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 const AGY_ACP_FAILURE_TTL_MS = 60 * 1000;
 const antigravityAcpCache = new Map<string, { entries: DiscoveredAcpModel[]; expiresAt: number }>();
+const inFlightAcpDiscovery = new Map<string, Promise<DiscoveredAcpModel[]>>();
 
 export interface AntigravityAcpSession {
   geminiDir: string;
@@ -104,6 +105,7 @@ export interface ClientTargetDescriptor {
 export interface ResolveClientTargetsInput {
   discoveredModels: Array<{ id?: string; bridge?: string; owned_by?: string; source?: string; model_name?: string }>;
   resolvedModel: string | null;
+  explicitModel?: string | null;
   httpProviderKeys: Set<string>;
   isExcludedImageModel: (m: unknown) => boolean;
   normalizeModelId: (raw: unknown) => string;
@@ -150,6 +152,21 @@ export function buildNonInteractiveClientEnv(client: string, baseEnv: NodeJS.Pro
   return env;
 }
 
+function findOpenBotAcpAccountSession(home: string): AntigravityAcpSession | null {
+  const accountsRoot = path.join(home, '.config', 'OpenBot', 'provider-accounts');
+  if (!fs.existsSync(accountsRoot)) return null;
+  try {
+    for (const entry of fs.readdirSync(accountsRoot, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const acctDir = path.join(accountsRoot, entry.name);
+      if (fs.existsSync(path.join(acctDir, 'antigravity-acp', 'antigravity-oauth-token'))) {
+        return { geminiDir: acctDir, appDataDir: 'antigravity-acp' };
+      }
+    }
+  } catch { /* ignore unreadable OpenBot dir */ }
+  return null;
+}
+
 /** Locate an already-authenticated Antigravity session dir without reading token contents. */
 export function resolveAntigravityAcpSession(homeDir?: string): AntigravityAcpSession | null {
   const home = homeDir ? path.resolve(homeDir) : os.homedir();
@@ -161,18 +178,7 @@ export function resolveAntigravityAcpSession(homeDir?: string): AntigravityAcpSe
     return { geminiDir: geminiRoot, appDataDir: 'antigravity-acp' };
   }
   if (!homeDir || path.resolve(homeDir) === path.resolve(os.homedir())) {
-    const accountsRoot = path.join(home, '.config', 'OpenBot', 'provider-accounts');
-    if (fs.existsSync(accountsRoot)) {
-      try {
-        for (const entry of fs.readdirSync(accountsRoot, { withFileTypes: true })) {
-          if (!entry.isDirectory()) continue;
-          const acctDir = path.join(accountsRoot, entry.name);
-          if (fs.existsSync(path.join(acctDir, 'antigravity-acp', 'antigravity-oauth-token'))) {
-            return { geminiDir: acctDir, appDataDir: 'antigravity-acp' };
-          }
-        }
-      } catch { /* ignore unreadable OpenBot dir */ }
-    }
+    return findOpenBotAcpAccountSession(home);
   }
   return null;
 }
@@ -226,6 +232,8 @@ export async function discoverAntigravityAcpModelsAsync(
   const home = options.homeDir ? path.resolve(options.homeDir) : os.homedir();
   const cached = antigravityAcpCache.get(home);
   if (cached && Date.now() < cached.expiresAt) return cached.entries;
+  const existingInFlight = inFlightAcpDiscovery.get(home);
+  if (existingInFlight) return existingInFlight;
 
   const session = resolveAntigravityAcpSession(options.homeDir);
   if (!session) {
@@ -241,7 +249,7 @@ export async function discoverAntigravityAcpModelsAsync(
     return [];
   }
 
-  return new Promise((resolve) => {
+  const run = new Promise<DiscoveredAcpModel[]>((resolve) => {
     const args = [
       'acp', '--disable-telemetry', '--sandbox', '--include-default-customizations=false',
       '--gemini-dir', session.geminiDir, '--app-data-dir', session.appDataDir
@@ -259,6 +267,7 @@ export async function discoverAntigravityAcpModelsAsync(
       if (settled) return;
       settled = true;
       clearTimeout(timer);
+      inFlightAcpDiscovery.delete(home);
       const ttl = entries.length > 0 ? AGY_ACP_MODEL_CACHE_TTL_MS : AGY_ACP_FAILURE_TTL_MS;
       antigravityAcpCache.set(home, { entries, expiresAt: Date.now() + ttl });
       try { child.kill('SIGTERM'); } catch { /* exited */ }
@@ -297,6 +306,8 @@ export async function discoverAntigravityAcpModelsAsync(
     child.on('close', () => finish([]));
     writeRpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'konoha', version: '2.2.26' } } });
   });
+  inFlightAcpDiscovery.set(home, run);
+  return run;
 }
 
 export function resolveClientHarnessExecutable(
@@ -340,7 +351,14 @@ function _mapModelSourceToClient(source: unknown, bridge: unknown): string | nul
 
 function _parseExplicitClientModelRef(rawModel: string | null): { client: string | null; model: string } {
   const raw = String(rawModel || '').trim();
-  if (!raw) return { client: null, model: '' };
+  if (!raw || raw === '__custom__') return { client: null, model: '' };
+  const lower = raw.toLowerCase();
+  if (lower === 'agy' || lower === 'antigravity' || lower === 'client:antigravity') {
+    return { client: 'antigravity', model: 'default' };
+  }
+  if (lower.startsWith('client:antigravity/')) {
+    return { client: 'antigravity', model: raw.slice('client:antigravity/'.length).trim() || 'default' };
+  }
   const slashIdx = raw.indexOf('/');
   if (slashIdx <= 0) return { client: null, model: raw };
   const prefix = raw.slice(0, slashIdx).toLowerCase();
@@ -350,6 +368,34 @@ function _parseExplicitClientModelRef(rawModel: string | null): { client: string
   if (prefix === 'commandcode' || prefix === 'command-code') return { client: 'commandcode', model: rest || 'default' };
   if (['codex', 'opencode', 'omp', 'pi', 'cursor'].includes(prefix)) return { client: prefix, model: rest || 'default' };
   return { client: null, model: raw };
+}
+
+/**
+ * Antigravity ToS guard: allow `agy acp` ONLY on explicit user selection of an
+ * `antigravity` / `agy` / `client:antigravity` model (never via silent failover).
+ */
+export function isExplicitAntigravitySelection(
+  explicitModel: string | null | undefined,
+  discoveredModels: Array<{ id?: unknown; source?: unknown; bridge?: unknown }> = [],
+  homeDir?: string
+): boolean {
+  const raw = typeof explicitModel === 'string' ? explicitModel.trim() : '';
+  if (!raw || raw === '__custom__') return false;
+  const parsed = _parseExplicitClientModelRef(raw);
+  if (parsed.client === 'antigravity') return true;
+  if (raw.includes('/') || /^9router\b/i.test(raw)) return false;
+
+  const antigravityIds = new Set<string>();
+  for (const m of discoveredModels) {
+    if (!m || !m.id) continue;
+    if (_mapModelSourceToClient(m.source, m.bridge) === 'antigravity') {
+      antigravityIds.add(String(m.id).trim());
+    }
+  }
+  for (const cached of getCachedAntigravityAcpModels(homeDir)) {
+    if (cached?.id) antigravityIds.add(String(cached.id).trim());
+  }
+  return antigravityIds.has(raw);
 }
 
 function _buildSingleClientTarget(
@@ -402,23 +448,28 @@ function _appendClientEntries(
     );
     if (isMatch) {
       explicitTargets.push(target);
-    } else if (perClientFallbacks < 2 && fallbackTargets.length < 8) {
+    } else if (client !== 'antigravity' && perClientFallbacks < 2 && fallbackTargets.length < 8) {
       fallbackTargets.push(target);
       perClientFallbacks += 1;
     }
   }
 }
 
-/** Build ordered ACP / CLI Client Coding Agent targets (explicit matches first, installed harnesses fallback). */
-export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
-  explicitTargets: ClientTargetDescriptor[];
-  fallbackTargets: ClientTargetDescriptor[];
-} {
-  const explicitTargets: ClientTargetDescriptor[] = [];
-  const fallbackTargets: ClientTargetDescriptor[] = [];
-  const explicitRef = _parseExplicitClientModelRef(input.resolvedModel);
-  const normReq = input.normalizeModelId(input.resolvedModel);
+function appendCachedAntigravityModels(
+  entries: Array<{ id: string; source: string }>,
+  homeDir: string | undefined,
+  normalizeModelId: (raw: unknown) => string
+): void {
+  if (entries.length > 0) return;
+  for (const acpEntry of getCachedAntigravityAcpModels(homeDir)) {
+    const modelId = normalizeModelId(acpEntry.id);
+    if (modelId && !entries.some((e) => e.id === modelId)) {
+      entries.push({ id: modelId, source: 'client:antigravity' });
+    }
+  }
+}
 
+function collectModelsByClient(input: ResolveClientTargetsInput): Map<string, Array<{ id: string; source: string }>> {
   const modelsByClient = new Map<string, Array<{ id: string; source: string }>>();
   for (const m of input.discoveredModels) {
     if (!m || input.isExcludedImageModel(m)) continue;
@@ -432,19 +483,34 @@ export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
     if (!list.some((x) => x.id === modelId)) list.push({ id: modelId, source: String(m.source || `client:${client}`) });
     modelsByClient.set(client, list);
   }
+  return modelsByClient;
+}
+
+/** Build ordered ACP / CLI Client Coding Agent targets (antigravity requires explicit opt-in, never silent fallback). */
+export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
+  explicitTargets: ClientTargetDescriptor[];
+  fallbackTargets: ClientTargetDescriptor[];
+} {
+  const explicitTargets: ClientTargetDescriptor[] = [];
+  const fallbackTargets: ClientTargetDescriptor[] = [];
+  const requestedExplicit = input.explicitModel !== undefined ? input.explicitModel : null;
+  const explicitRef = _parseExplicitClientModelRef(input.explicitModel !== undefined ? requestedExplicit : input.resolvedModel);
+  const normReq = input.normalizeModelId(input.resolvedModel);
+  const allowAntigravity = isExplicitAntigravitySelection(
+    requestedExplicit ?? (explicitRef.client === 'antigravity' ? input.resolvedModel : null),
+    input.discoveredModels,
+    input.homeDir
+  );
+  const modelsByClient = collectModelsByClient(input);
 
   for (const client of CLIENT_ORDER) {
+    if (client === 'antigravity' && !allowAntigravity) continue;
     const execInfo = resolveClientHarnessExecutable(client, { homeDir: input.homeDir, pathEnv: input.pathEnv });
     if (!execInfo && !input.clientAgentRunner) continue;
 
     const entries = modelsByClient.get(client) || [];
-    if (client === 'antigravity' && entries.length === 0) {
-      for (const acpEntry of getCachedAntigravityAcpModels(input.homeDir)) {
-        const modelId = input.normalizeModelId(acpEntry.id);
-        if (modelId && !entries.some((e) => e.id === modelId)) {
-          entries.push({ id: modelId, source: 'client:antigravity' });
-        }
-      }
+    if (client === 'antigravity') {
+      appendCachedAntigravityModels(entries, input.homeDir, input.normalizeModelId);
     }
     if (explicitRef.client === client && !entries.some((e) => e.id === explicitRef.model)) {
       entries.unshift({ id: explicitRef.model, source: `client:${client}` });

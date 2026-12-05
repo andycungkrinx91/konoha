@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { toast } from '#lib/state/toast.svelte.ts';
   import { analyzePromptVisuals } from '#lib/features/studio3d/promptArtAnalyzer.ts';
+  import { resolveCharacterDisplayList } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
   import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import {
@@ -17,6 +18,8 @@
   } from '#lib/features/studio3d/modelSelectionGuard.ts';
   import Canvas2DArtStage from './Canvas2DArtStage.svelte';
   import SourceImageDropzone from './SourceImageDropzone.svelte';
+  import YamanakaAudioControls from './YamanakaAudioControls.svelte';
+  import YamanakaAudioStatusPlayer from './YamanakaAudioStatusPlayer.svelte';
   import {
     YAMANAKA_2D_MODEL_FALLBACKS,
     YAMANAKA_PRESET_FALLBACKS,
@@ -25,34 +28,26 @@
     generateStoryboard,
     normalizeCompiledPanels,
     normalizeSimpleQuality,
+    parseAudioSseProgress,
+    resolveAudioPayloadFields,
     resolveSimplePresetMeta,
     startAnimeRenderJob,
-    type AnimeRenderJobSummary,
-    type SimpleQualityMode,
-    type StoryboardPanelItem,
-    type Yamanaka2DModelOption,
-    type YamanakaPresetConfig,
-    type YamanakaSourceImage
+    type AnimeRenderJobSummary, type SimpleQualityMode, type StoryboardPanelItem,
+    type Yamanaka2DModelOption, type YamanakaAudioEngine, type YamanakaAudioJobState,
+    type YamanakaAudioLanguage, type YamanakaDubLanguage, type YamanakaPresetConfig, type YamanakaSourceImage
   } from './yamanakaClient.ts';
 
   interface ChatTurn {
     id: string;
     role: 'user' | 'assistant';
     text: string;
-    presetId?: YamanakaPresetConfig['id'];
-    presetLabel?: string;
-    modelId?: string;
-    quality?: SimpleQualityMode;
-    sourceImages?: YamanakaSourceImage[];
-    spec?: (EpisodeSpec & Record<string, unknown>) | null;
-    panels?: StoryboardPanelItem[];
-    shotCount?: number;
-    videoUrl?: string | null;
-    videoJobId?: string | null;
-    exporting?: boolean;
-    exportProgress?: number;
-    exportStage?: string;
-    error?: string;
+    presetId?: YamanakaPresetConfig['id']; presetLabel?: string; modelId?: string;
+    quality?: SimpleQualityMode; sourceImages?: YamanakaSourceImage[];
+    spec?: (EpisodeSpec & Record<string, unknown>) | null; panels?: StoryboardPanelItem[]; shotCount?: number;
+    audioLanguage?: YamanakaAudioLanguage; dubLanguage?: YamanakaDubLanguage;
+    audioEngine?: YamanakaAudioEngine; voiceMap?: Record<string, string>; audioState?: YamanakaAudioJobState | null;
+    videoUrl?: string | null; videoJobId?: string | null;
+    exporting?: boolean; exportProgress?: number; exportStage?: string; error?: string;
   }
 
   let {
@@ -90,6 +85,14 @@
   let turns = $state<ChatTurn[]>([]);
   let lastBasePrompt = $state('');
   let activeExportStream: EventSource | null = null;
+  let audioLanguage = $state<YamanakaAudioLanguage>('en');
+  let dubLanguage = $state<YamanakaDubLanguage>('none');
+  let audioEngine = $state<YamanakaAudioEngine>('edge-tts');
+  let voiceMap = $state<Record<string, string>>({});
+  const deckSpeakerNames = $derived.by(() => {
+    const latestSpec = [...turns].reverse().find((t) => Array.isArray(t.spec?.characters) && t.spec.characters.length > 1)?.spec;
+    return latestSpec ? resolveCharacterDisplayList(latestSpec.characters, String(latestSpec.prompt || prompt)).names : [];
+  });
 
   const activePreset = $derived(
     presets.find((item) => item.id === selectedPresetId) || presets[0] || YAMANAKA_PRESET_FALLBACKS[0]
@@ -209,10 +212,12 @@
       const payload = buildPresetQuickPayload(targetPreset, effectivePrompt, qualityMode, computeMode, {
         model: safeModelId,
         sourceImages: attachedSnapshot,
-        shotCount: selectedShotCount
+        shotCount: selectedShotCount,
+        audioLanguage, dubLanguage, voiceMap, audioEngine
       });
       const res = await generateStoryboard(payload);
-      const panels = normalizeCompiledPanels(res.panels, res.spec);
+      const specWithAudio = { ...res.spec, ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine }) };
+      const panels = normalizeCompiledPanels(res.panels, specWithAudio);
       lastBasePrompt = effectivePrompt;
 
       const resolvedModelLabel = res.model_used || activeModelLabel;
@@ -229,7 +234,8 @@
           quality: qualityMode,
           shotCount: selectedShotCount,
           sourceImages: attachedSnapshot,
-          spec: res.spec,
+          audioLanguage, dubLanguage, audioEngine, voiceMap: { ...voiceMap },
+          spec: specWithAudio,
           panels
         }
       ];
@@ -274,42 +280,33 @@
           model: safeTurnModel,
           sourceImages: turn.sourceImages || sourceImages,
           shotCount: turn.shotCount || turn.panels?.length || selectedShotCount,
-          stage: (turn.spec.stage === 'sprite' || turn.spec.stage === 'art') ? turn.spec.stage : undefined
+          stage: (turn.spec.stage === 'sprite' || turn.spec.stage === 'art') ? turn.spec.stage : undefined,
+          audioLanguage: turn.audioLanguage || audioLanguage, dubLanguage: turn.dubLanguage || dubLanguage, voiceMap: turn.voiceMap || voiceMap, audioEngine: turn.audioEngine || audioEngine
         }
       );
-      const res = await startAnimeRenderJob({
-        ...payload,
-        storySpec: turn.spec
-      });
-      const job: AnimeRenderJobSummary = {
-        job_id: res.job_id,
-        status: 'rendering',
-        video_url: res.video_url,
-        stream_url: res.stream_url
-      };
-      updateTurn(turn.id, {
-        videoJobId: job.job_id,
-        exportStage: 'Rendering scenes into MP4...'
-      });
+      const res = await startAnimeRenderJob({ ...payload, storySpec: turn.spec });
+      const job: AnimeRenderJobSummary = { job_id: res.job_id, status: 'rendering', video_url: res.video_url, stream_url: res.stream_url };
+      updateTurn(turn.id, { videoJobId: job.job_id, exportStage: 'Rendering scenes into MP4...', audioState: null });
 
       const es = new EventSource(res.stream_url, { withCredentials: true });
       activeExportStream = es;
       es.onmessage = (ev) => {
         try {
           const data = JSON.parse(ev.data || '{}');
+          const curTurn = turns.find((t) => t.id === turn.id);
+          const nextAudio = parseAudioSseProgress(data, curTurn?.audioState ?? null);
+          if (nextAudio) updateTurn(turn.id, { audioState: nextAudio });
           if (typeof data.percent === 'number') {
             updateTurn(turn.id, { exportProgress: Math.min(100, Math.round(data.percent)) });
           }
-          if (data.status === 'completed' || data.event === 'completed') {
+          if (data.status === 'completed' || data.event === 'completed' || data.event === 'job_completed') {
             updateTurn(turn.id, {
-              exporting: false,
-              exportProgress: 100,
-              exportStage: 'Video clip ready.',
+              exporting: false, exportProgress: 100, exportStage: 'Video clip ready.',
               videoUrl: data.video_url || job.video_url || null
             });
             closeExportStream();
             toast.success('Your 2D video clip is ready.');
-          } else if (data.status === 'failed' || data.event === 'failed') {
+          } else if (data.status === 'failed' || data.event === 'failed' || data.event === 'job_failed') {
             updateTurn(turn.id, {
               exporting: false,
               error: data.error || 'Video export failed.'
@@ -528,6 +525,7 @@
                   </a>
                 </div>
               {/if}
+              <YamanakaAudioStatusPlayer audioState={turn.audioState || null} audioLanguage={turn.audioLanguage || audioLanguage} dubLanguage={turn.dubLanguage || dubLanguage} audioEngine={turn.audioEngine || audioEngine} />
 
               {#if turn.spec && turn.panels && turn.panels.length > 0}
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -612,6 +610,8 @@
         }}
         class="input-theme w-full px-3.5 py-2.5 text-sm leading-relaxed"
       ></textarea>
+
+      <YamanakaAudioControls bind:audioLanguage bind:dubLanguage bind:audioEngine bind:voiceMap characters={deckSpeakerNames} compact={true} idPrefix="deck-audio" />
 
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">

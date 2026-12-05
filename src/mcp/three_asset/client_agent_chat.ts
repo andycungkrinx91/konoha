@@ -67,10 +67,26 @@ export interface ClientAgentError extends Error {
   baseUrl?: string;
   networkFailure?: boolean;
   authRequired?: boolean;
+  rateLimited?: boolean;
 }
 
 const MAX_CAPTURE_BYTES = 2 * 1024 * 1024;
 const DEFAULT_CLIENT_TIMEOUT_MS = 90000;
+
+let antigravityCallChain: Promise<void> = Promise.resolve();
+
+/** Serialize all Antigravity requests so concurrent callers never burst parallel sessions. */
+async function enqueueAntigravityCall<T>(fn: () => Promise<T>): Promise<T> {
+  const waitPrev = antigravityCallChain;
+  let release!: () => void;
+  antigravityCallChain = new Promise<void>((res) => { release = res; });
+  await waitPrev;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
 
 type SpawnedIoChild = ChildProcessByStdio<Writable, Readable, Readable>;
 
@@ -110,7 +126,7 @@ function buildPlainPrompt(chatArgs: ClientAgentChatArgs): string {
 
 function makeClientError(
   message: string,
-  extra: Partial<Pick<ClientAgentError, 'status' | 'model' | 'baseUrl' | 'networkFailure' | 'authRequired'>> = {}
+  extra: Partial<Pick<ClientAgentError, 'status' | 'model' | 'baseUrl' | 'networkFailure' | 'authRequired' | 'rateLimited'>> = {}
 ): ClientAgentError {
   const err = new Error(message) as ClientAgentError;
   Object.assign(err, extra);
@@ -197,10 +213,12 @@ function _dispatchAcpMessage(
     }
     const code = Number(msg.error.code);
     const errMsg = String(msg.error.message || 'ACP JSON-RPC error');
-    const authErr = code === -32000 || /auth|sign in|login|credentials/i.test(errMsg);
+    const rateLimited = code === 429 || /\b429\b|rate.?limit|quota|too many requests|resource.?exhausted/i.test(errMsg);
+    const authErr = !rateLimited && (code === -32000 || /auth|sign in|login|credentials|unauthorized/i.test(errMsg));
     waiter.fail(makeClientError(`ACP ${client} error (${code}): ${errMsg}`, {
-      status: authErr ? 401 : 400,
+      status: rateLimited ? 429 : authErr ? 401 : 400,
       authRequired: authErr,
+      rateLimited,
       model: requestedModel,
       baseUrl: targetUrl
     }));
@@ -586,10 +604,12 @@ async function runCliSingleTurnChat(
       if (lineBuf.trim()) processLine(lineBuf);
       if (code !== 0) {
         const detail = (stderrText || rawChunks.join('')).trim().slice(0, 240);
-        const authErr = /sign in|login|auth|unauthorized|credentials/i.test(detail);
+        const rateLimited = /\b429\b|rate.?limit|quota|too many requests|resource.?exhausted/i.test(detail);
+        const authErr = !rateLimited && /sign in|login|auth|unauthorized|credentials/i.test(detail);
         reject(makeClientError(`Client CLI ${client} exited with code ${code}${detail ? `: ${detail}` : ''}`, {
-          status: authErr ? 401 : 500,
+          status: rateLimited ? 429 : authErr ? 401 : 500,
           authRequired: authErr,
+          rateLimited,
           model: requestedModel,
           baseUrl: targetUrl
         }));
@@ -642,6 +662,15 @@ async function executeClientAgentChat(
 
   const targetUrl = target.target_url || target.baseUrl || `acp://${client}`;
   const shouldTryAcp = target.transport === 'acp' || (target.transport !== 'cli' && (target.acpSupported ?? resolved.acpSupported));
+
+  if (client === 'antigravity') {
+    // ToS guard: serialize Antigravity invocations and fail loudly on first ACP error with zero CLI fallback retries.
+    return enqueueAntigravityCall(() =>
+      shouldTryAcp
+        ? runAcpSessionChat(client, resolved.executablePath, requestedModel, targetUrl, chatArgs, target.homeDir)
+        : runCliSingleTurnChat(client, resolved.executablePath, requestedModel, targetUrl, chatArgs, target.homeDir)
+    );
+  }
 
   if (shouldTryAcp) {
     try {

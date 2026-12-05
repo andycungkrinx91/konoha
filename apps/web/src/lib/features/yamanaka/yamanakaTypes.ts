@@ -16,6 +16,15 @@ import {
   resolveSpeakerLabel
 } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
 
+import {
+  resolveAudioPayloadFields,
+  type YamanakaAudioEngine,
+  type YamanakaAudioLanguage,
+  type YamanakaDubLanguage
+} from './yamanakaAudioOptions.ts';
+
+export * from './yamanakaAudioOptions.ts';
+
 export type SimpleQualityMode = 'auto' | 'high';
 export type YamanakaStageMode = 'sprite' | 'art';
 
@@ -162,6 +171,10 @@ export interface StoryboardGeneratePayload {
   vfxTheme?: string;
   soundLanguage?: string;
   translateTo?: string;
+  audioLanguage?: YamanakaAudioLanguage;
+  dubLanguage?: YamanakaDubLanguage;
+  voiceMap?: Record<string, string>;
+  audioEngine?: YamanakaAudioEngine;
   stage?: YamanakaStageMode;
   requireLlmArt?: boolean;
   synthesizeArt?: boolean;
@@ -203,6 +216,9 @@ export interface AnimeRenderJobSummary {
   progress?: number;
   stage?: string;
   video_url?: string | null;
+  mix_url?: string | null;
+  audio_url?: string | null;
+  dub_audio_url?: string | null;
   stream_url?: string;
   error?: string | null;
   created_at?: string;
@@ -453,6 +469,10 @@ export function buildPresetQuickPayload(
     sourceImages?: YamanakaSourceImage[];
     shotCount?: number;
     stage?: YamanakaStageMode;
+    audioLanguage?: YamanakaAudioLanguage;
+    dubLanguage?: YamanakaDubLanguage;
+    voiceMap?: Record<string, string>;
+    audioEngine?: YamanakaAudioEngine;
   } = {}
 ): StoryboardGeneratePayload & AnimeGeneratePayload {
   const copy = resolveSimplePresetMeta(preset);
@@ -465,6 +485,7 @@ export function buildPresetQuickPayload(
   const durationSeconds = srcImgs.length >= 2
     ? Math.max(baseDuration, Math.min(40, srcImgs.length * 2))
     : Math.max(baseDuration, Math.min(16, shotCount * 2));
+  const audioFields = resolveAudioPayloadFields(options);
   return {
     prompt: prompt.trim(),
     preset: preset.id,
@@ -476,6 +497,7 @@ export function buildPresetQuickPayload(
     ...(srcImgs.length > 0
       ? { sourceImages: srcImgs.map((img) => ({ id: img.id, url: img.url, label: img.label })) }
       : {}),
+    ...audioFields,
     computeMode,
     biome: copy.biome,
     sceneType: copy.sceneType,

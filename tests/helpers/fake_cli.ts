@@ -19,6 +19,8 @@ export interface FakeCliOptions {
   readonly callLogLine?: string;
   readonly expectedFirstArg?: string;
   readonly mismatchExitCode?: number;
+  readonly nodeScript?: string;
+  readonly nodeExecPath?: string;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -94,6 +96,16 @@ function renderWindowsCmdBody(options: FakeCliOptions): string {
   return `${lines.join('\r\n')}\r\n`;
 }
 
+function renderNodePosixBody(nodeExecPath: string, sidecarPath: string): string {
+  return `#!/bin/sh\nexec ${shSingleQuote(nodeExecPath)} ${shSingleQuote(sidecarPath)} "$@"\n`;
+}
+
+function renderNodeWindowsBody(nodeExecPath: string, sidecarName: string): string {
+  const safeNode = nodeExecPath.replace(/"/g, '');
+  const safeSidecar = sidecarName.replace(/"/g, '');
+  return `@echo off\r\n"${safeNode}" "%~dp0${safeSidecar}" %*\r\nexit /b %ERRORLEVEL%\r\n`;
+}
+
 /**
  * Write a cross-platform fake CLI executable into `dir` (`name.cmd` on win32,
  * POSIX `#!/bin/sh` with `0o755` elsewhere) and return its executable path.
@@ -104,7 +116,19 @@ function writeFakeCli(dir: string, name: string, options: FakeCliOptions = {}): 
   const fileName = isWin && !/\.(cmd|bat)$/i.test(name) ? `${name}.cmd` : name;
   const targetPath = path.join(dir, fileName);
   fs.mkdirSync(dir, { recursive: true });
-  const body = isWin ? renderWindowsCmdBody(options) : renderPosixCliBody(options);
+
+  let body: string;
+  if (options.nodeScript !== undefined) {
+    const baseName = name.replace(/\.(cmd|bat)$/i, '').replace(/[^a-zA-Z0-9_.-]/g, '_');
+    const sidecarName = `${baseName}.impl.cjs`;
+    const sidecarPath = path.join(dir, sidecarName);
+    fs.writeFileSync(sidecarPath, options.nodeScript, 'utf8');
+    const nodeExec = options.nodeExecPath || process.execPath;
+    body = isWin ? renderNodeWindowsBody(nodeExec, sidecarName) : renderNodePosixBody(nodeExec, sidecarPath);
+  } else {
+    body = isWin ? renderWindowsCmdBody(options) : renderPosixCliBody(options);
+  }
+
   fs.writeFileSync(targetPath, body, isWin ? { encoding: 'utf8' } : { encoding: 'utf8', mode: 0o755 });
   if (!isWin) {
     fs.chmodSync(targetPath, 0o755);

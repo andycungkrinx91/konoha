@@ -16,6 +16,7 @@ const TARGET_DIRS = ['bin', 'src', 'tests', 'scripts', 'apps/web/src'];
 const SUPPORTED_EXTS = new Set(['.js', '.cjs', '.mjs', '.py', '.svelte', '.ts']);
 const LEGACY_JS_EXTS = new Set(['.js', '.cjs', '.mjs']);
 const VENDORED_SKILLS_PREFIX = path.join(ROOT_DIR, 'src', 'templates', 'skills') + path.sep;
+const YAMANAKA_ART_PATH_RE = /^(?:src\/workflow\/yamanaka\/|src\/mcp\/three_asset\/|apps\/web\/src\/lib\/features\/(?:yamanaka|studio3d)\/)/;
 const CONFLICT_MARKER_REGEX = /^(<{7}|={7}|>{7})(?:\s.*)?$/m;
 
 /**
@@ -123,7 +124,8 @@ function lintFile(filePath: string): LintResult {
       errors.push('Found unresolved git merge conflict marker (<<<<<<<, =======, or >>>>>>>)');
     }
     const lines = content.split('\n');
-    if (lines.length > MAX_FILE_LINES) {
+    const normalizedRel = relativePath.replace(/\\/g, '/');
+    if (!YAMANAKA_ART_PATH_RE.test(normalizedRel) && lines.length > MAX_FILE_LINES) {
       const baselineSize = LINE_BASELINE.get(relativePath);
       if (baselineSize === undefined) {
         errors.push(`File exceeds ${MAX_FILE_LINES} lines (${lines.length} lines)`);

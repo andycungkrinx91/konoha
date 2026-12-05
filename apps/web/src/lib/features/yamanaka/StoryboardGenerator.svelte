@@ -1,6 +1,7 @@
 <script lang="ts">
   import { toast } from '#lib/state/toast.svelte.ts';
   import Canvas2DArtStage from './Canvas2DArtStage.svelte';
+  import YamanakaAudioControls from './YamanakaAudioControls.svelte';
   import { analyzePromptVisuals } from '#lib/features/studio3d/promptArtAnalyzer.ts';
   import { resolveCharacterDisplayList } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
@@ -10,10 +11,13 @@
     SAMPLE_STORY_BRIEFS,
     SCENE_TYPE_OPTIONS,
     VFX_THEME_OPTIONS,
-    derivePanelsFromSpec,
     generateStoryboard,
     normalizeCompiledPanels,
+    resolveAudioPayloadFields,
     type StoryboardPanelItem,
+    type YamanakaAudioEngine,
+    type YamanakaAudioLanguage,
+    type YamanakaDubLanguage,
     type YamanakaPresetConfig
   } from './yamanakaClient.ts';
 
@@ -40,6 +44,10 @@
   let compiledSpec = $state<(EpisodeSpec & Record<string, unknown>) | null>(null);
   let compiledPanels = $state<StoryboardPanelItem[]>([]);
   let copiedJson = $state(false);
+  let audioLanguage = $state<YamanakaAudioLanguage>('en');
+  let dubLanguage = $state<YamanakaDubLanguage>('none');
+  let audioEngine = $state<YamanakaAudioEngine>('edge-tts');
+  let voiceMap = $state<Record<string, string>>({});
 
   const castNames = $derived.by(() => {
     if (!compiledSpec || !Array.isArray(compiledSpec.characters)) return [];
@@ -83,10 +91,14 @@
         vfxTheme,
         durationSeconds: Number(durationSeconds),
         fps: Number(fps),
-        shotCount: Number(shotCount)
+        shotCount: Number(shotCount),
+        ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
       });
-      compiledSpec = res.spec;
-      compiledPanels = normalizeCompiledPanels(res.panels, res.spec);
+      compiledSpec = {
+        ...res.spec,
+        ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
+      };
+      compiledPanels = normalizeCompiledPanels(res.panels, compiledSpec);
       toast.success(`Compiled ${compiledPanels.length} storyboard panels.`);
     } catch (err) {
       compileError = err instanceof Error ? err.message : String(err);
@@ -272,6 +284,8 @@
           </select>
         </div>
       </div>
+
+      <YamanakaAudioControls bind:audioLanguage bind:dubLanguage bind:audioEngine bind:voiceMap characters={castNames.length > 1 ? castNames : []} idPrefix="sb-audio" />
 
       {#if compileError}
         <div role="alert" class="p-3.5 rounded-[12px] border badge-status badge-status-danger text-xs font-semibold flex items-center justify-between gap-3">

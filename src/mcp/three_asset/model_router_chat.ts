@@ -69,6 +69,7 @@ export interface HttpModelError extends Error {
   baseUrl?: string;
   protocolUnsupported?: boolean;
   authRequired?: boolean;
+  rateLimited?: boolean;
 }
 
 export interface TargetFailoverState {
@@ -561,6 +562,25 @@ function recordTargetFailure(
   }
 
   if (httpErr?.authRequired || ((status === 401 || status === 403) && target.kind !== '9router')) {
+    state.deadBaseUrls.add(baseUrl);
+    return { deadBaseUrl: true, deadPrefix: null };
+  }
+
+  if (
+    httpErr?.rateLimited ||
+    status === 429 ||
+    /\b429\b|rate.?limit|quota|too many requests|resource.?exhausted/i.test(msg)
+  ) {
+    if (target.client === 'antigravity' || /^acp:\/\/antigravity/i.test(baseUrl) || /^cli:\/\/antigravity/i.test(baseUrl)) {
+      state.deadBaseUrls.add(baseUrl);
+      return { deadBaseUrl: true, deadPrefix: null };
+    }
+    const normModel = normalizeChatModelId(target.model, target.kind).toLowerCase();
+    if (normModel) state.deadTargetKeys.add(`${baseUrl}::model:${normModel}`);
+    return { deadBaseUrl: false, deadPrefix: null };
+  }
+
+  if (target.client === 'antigravity' || /^acp:\/\/antigravity/i.test(baseUrl) || /^cli:\/\/antigravity/i.test(baseUrl)) {
     state.deadBaseUrls.add(baseUrl);
     return { deadBaseUrl: true, deadPrefix: null };
   }

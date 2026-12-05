@@ -6,11 +6,14 @@
 import type {
   AnimeSceneType,
   AssetQuerySpecV4,
+  AudioEngineV4,
+  AudioLanguageV4,
   BiomeKind,
   CameraRailKeyframe,
   CameraRailSpec,
   CharacterSpecV4,
   DialogueCueV4,
+  DubLanguageV4,
   MotionCueV4,
   ShotSpecV4,
   StorySpecV4,
@@ -45,6 +48,10 @@ export interface PromptToSpecOptions {
   readonly vfxTheme?: VfxThemeKind;
   readonly soundLanguage?: string;
   readonly translateTo?: string;
+  readonly audioLanguage?: AudioLanguageV4;
+  readonly dubLanguage?: DubLanguageV4;
+  readonly voiceMap?: Readonly<Record<string, string>>;
+  readonly audioEngine?: AudioEngineV4;
 }
 
 const ART_ONLY_PRESETS = new Set(['product_shot', 'room', 'logo_3d']);
@@ -498,6 +505,17 @@ export function compilePromptToStorySpecV4(
     renderMode: 'manual',
   };
 
+  const resolvedAudioLang = (options.audioLanguage ?? (
+    options.soundLanguage === 'ja' || options.soundLanguage === 'en' || options.soundLanguage === 'id'
+      ? options.soundLanguage
+      : undefined
+  )) as AudioLanguageV4 | undefined;
+  const resolvedDubLang = (options.dubLanguage ?? (
+    options.translateTo === 'none' || options.translateTo === 'id' || options.translateTo === 'en' || options.translateTo === 'ja'
+      ? options.translateTo
+      : undefined
+  )) as DubLanguageV4 | undefined;
+
   return {
     title,
     version: '4.0',
@@ -520,5 +538,9 @@ export function compilePromptToStorySpecV4(
     threlteStage,
     prompt: cleanPrompt,
     assetQueries,
+    ...(resolvedAudioLang ? { audioLanguage: resolvedAudioLang } : {}),
+    ...(resolvedDubLang ? { dubLanguage: resolvedDubLang } : {}),
+    ...(options.voiceMap ? { voiceMap: options.voiceMap } : {}),
+    ...(options.audioEngine ? { audioEngine: options.audioEngine } : {}),
   };
 }

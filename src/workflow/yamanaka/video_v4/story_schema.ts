@@ -41,6 +41,9 @@ export type CameraRailEasing = 'linear' | 'quintic';
 export type ThrelteRenderMode = 'manual' | 'always';
 export type StoryStageKind = 'sprite' | 'art';
 export type AssetQueryKindV4 = 'audio' | 'voice' | 'skybox' | 'backdrop' | 'prop' | 'character';
+export type AudioLanguageV4 = 'ja' | 'en' | 'id';
+export type DubLanguageV4 = 'none' | 'id' | 'en' | 'ja';
+export type AudioEngineV4 = 'edge-tts' | 'piper';
 
 export interface BackdropPlateSpecV4 {
   readonly id: string;
@@ -160,6 +163,10 @@ export interface StorySpecV4 {
   readonly backdropPlates?: readonly BackdropPlateSpecV4[];
   readonly assetQueries?: readonly AssetQuerySpecV4[];
   readonly audioMixPath?: string;
+  readonly audioLanguage?: AudioLanguageV4;
+  readonly dubLanguage?: DubLanguageV4;
+  readonly voiceMap?: Readonly<Record<string, string>>;
+  readonly audioEngine?: AudioEngineV4;
 }
 
 export interface ThrelteCinemaFields {
@@ -194,6 +201,9 @@ export const SCENE_TYPES: readonly string[] = Object.freeze([
 export const LIGHTING_PRESETS: readonly ThrelteLightingPreset[] = Object.freeze(['studio', 'anime-cel', 'sunset', 'cyberpunk']);
 export const VFX_THEMES: readonly VfxThemeKind[] = Object.freeze(['none', 'ambient', 'dust_motes', 'petals', 'rain', 'embers', 'runic']);
 export const STORY_STAGES: readonly StoryStageKind[] = Object.freeze(['sprite', 'art']);
+export const AUDIO_LANGUAGES: readonly AudioLanguageV4[] = Object.freeze(['ja', 'en', 'id']);
+export const DUB_LANGUAGES: readonly DubLanguageV4[] = Object.freeze(['none', 'id', 'en', 'ja']);
+export const AUDIO_ENGINES: readonly AudioEngineV4[] = Object.freeze(['edge-tts', 'piper']);
 
 const VALID_LIGHTING_PRESETS = new Set<string>(LIGHTING_PRESETS);
 const VALID_RAIL_EASINGS = new Set<string>(['linear', 'quintic']);
@@ -201,6 +211,9 @@ const VALID_RENDER_MODES = new Set<string>(['manual', 'always']);
 const VALID_STAGE_ENGINES = new Set<string>(STORY_STAGES);
 const VALID_VFX_THEMES = new Set<string>(VFX_THEMES);
 const VALID_ASSET_QUERY_KINDS = new Set<string>(['audio', 'voice', 'skybox', 'backdrop', 'prop', 'character']);
+const VALID_AUDIO_LANGUAGES = new Set<string>(AUDIO_LANGUAGES);
+const VALID_DUB_LANGUAGES = new Set<string>(DUB_LANGUAGES);
+const VALID_AUDIO_ENGINES = new Set<string>(AUDIO_ENGINES);
 
 function isFiniteVec2(v: unknown): v is readonly [number, number] {
   return Array.isArray(v) && v.length === 2 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
@@ -307,6 +320,28 @@ export interface StoryValidationV4 {
   readonly speakers: string[];
 }
 
+function validateAudioFields(spec: StorySpecV4, problems: string[]): void {
+  if (spec.audioLanguage !== undefined && !VALID_AUDIO_LANGUAGES.has(String(spec.audioLanguage))) {
+    problems.push(`Invalid audioLanguage '${String(spec.audioLanguage)}'`);
+  }
+  if (spec.dubLanguage !== undefined && !VALID_DUB_LANGUAGES.has(String(spec.dubLanguage))) {
+    problems.push(`Invalid dubLanguage '${String(spec.dubLanguage)}'`);
+  }
+  if (spec.audioEngine !== undefined && !VALID_AUDIO_ENGINES.has(String(spec.audioEngine))) {
+    problems.push(`Invalid audioEngine '${String(spec.audioEngine)}'`);
+  }
+  if (spec.voiceMap === undefined) return;
+  if (!spec.voiceMap || typeof spec.voiceMap !== 'object' || Array.isArray(spec.voiceMap)) {
+    problems.push('voiceMap must be an object mapping speaker ids to voice ids');
+    return;
+  }
+  for (const [spk, voiceId] of Object.entries(spec.voiceMap)) {
+    if (!spk.trim() || typeof voiceId !== 'string' || !voiceId.trim() || /[\r\n\0]/.test(voiceId)) {
+      problems.push(`voiceMap['${spk}'] must be a safe non-empty voice id`);
+    }
+  }
+}
+
 export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
   const problems: string[] = [];
   if (!spec || spec.version !== '4.0') {
@@ -395,6 +430,7 @@ export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
   }
 
   validateThrelteCinemaFields(spec, spec.totalFrames, problems);
+  validateAudioFields(spec, problems);
 
   return {
     ok: problems.length === 0,

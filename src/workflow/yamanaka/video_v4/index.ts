@@ -4,3 +4,4 @@ export * from './prompt_to_spec';
 export * from './souls';
 export * from './routing';
 export * from './graph';
+export * from './audio_master';

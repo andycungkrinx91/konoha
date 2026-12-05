@@ -345,10 +345,49 @@ test('Chromium-dependent suites SKIP cleanly locally, fail loudly under CI=true,
 interface DxGuardLegacyBaseline {
   readonly rawRmSyncLegacyFiles: readonly string[];
   readonly posixShebangLegacyFiles: readonly string[];
+  readonly missingUserProfileLegacyFiles: readonly string[];
+  readonly rawExecutableFixtureLegacyFiles: readonly string[];
 }
 
 const RAW_RMSYNC_PATTERN = /\bfs\.rmSync\s*\(/;
 const POSIX_SHEBANG_PATTERN = /#!\/bin\/(?:ba)?sh\b/;
+const HOME_SPAWN_ENV_PATTERN = /(?:env\s*:\s*\{[^}]*\bHOME\s*:|\bconst\s+env\s*=\s*\{[^}]*\bHOME\s*:)/gs;
+const RAW_EXECUTABLE_FIXTURE_PATTERN = /mode\s*:\s*0o?[57][0-7]{2}|\bchmodSync\s*\([^)]*0o?[57][0-7]{2}|#!\/usr\/bin\/env\s+(?:node|python3?|bash|sh)\b|#!\/bin\/(?:ba)?sh\b/;
+
+function findMissingUserProfileSuites(testsDir: string, allowlist: ReadonlySet<string>): string[] {
+  const violations: string[] = [];
+  for (const entry of fs.readdirSync(testsDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/^test_.*\.ts$/.test(entry.name) || allowlist.has(entry.name)) continue;
+    const raw = fs.readFileSync(path.join(testsDir, entry.name), 'utf8');
+    HOME_SPAWN_ENV_PATTERN.lastIndex = 0;
+    let m: RegExpExecArray | null;
+    while ((m = HOME_SPAWN_ENV_PATTERN.exec(raw))) {
+      const end = raw.indexOf('}', HOME_SPAWN_ENV_PATTERN.lastIndex);
+      const block = raw.slice(m.index, end === -1 ? m.index + 250 : end + 1);
+      if (!/\bUSERPROFILE\s*:/.test(block)) {
+        violations.push(entry.name);
+        break;
+      }
+    }
+  }
+  return violations.sort();
+}
+
+function findRawExecutableFixtureSuites(testsDir: string, allowlist: ReadonlySet<string>): string[] {
+  const violations: string[] = [];
+  for (const entry of fs.readdirSync(testsDir, { withFileTypes: true })) {
+    if (!entry.isFile() || !/^test_.*\.ts$/.test(entry.name) || allowlist.has(entry.name)) continue;
+    const lines = fs.readFileSync(path.join(testsDir, entry.name), 'utf8').split(/\r?\n/);
+    for (let i = 0; i < lines.length; i += 1) {
+      if (i === 0 && /^#!\/usr\/bin\/env\s+node\s*$/.test(lines[i])) continue;
+      if (RAW_EXECUTABLE_FIXTURE_PATTERN.test(lines[i])) {
+        violations.push(entry.name);
+        break;
+      }
+    }
+  }
+  return violations.sort();
+}
 
 function loadDxGuardBaseline(): DxGuardLegacyBaseline {
   const baselinePath = path.join(REPO_ROOT, 'tests', 'helpers', 'dx_guard_legacy_baseline.json');
@@ -374,7 +413,7 @@ function scanTestSuitePattern(
   return violations.sort();
 }
 
-test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX-only shebangs', () => {
+test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync, POSIX shebangs, HOME without USERPROFILE, and raw executable fixtures', () => {
   const baseline = loadDxGuardBaseline();
   const migratedAndHardenedSuites = [
     'test_client_agent_model_discovery_and_2d_failover.ts',
@@ -394,10 +433,22 @@ test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX
       false,
       `${cleanSuite} must remain free of raw POSIX shebangs`
     );
+    assert.equal(
+      baseline.missingUserProfileLegacyFiles.includes(cleanSuite),
+      false,
+      `${cleanSuite} must remain free of child HOME env without USERPROFILE`
+    );
+    assert.equal(
+      baseline.rawExecutableFixtureLegacyFiles.includes(cleanSuite),
+      false,
+      `${cleanSuite} must use writeFakeCli instead of raw executable fixtures`
+    );
   }
 
   const rmAllow = new Set<string>(baseline.rawRmSyncLegacyFiles);
   const shAllow = new Set<string>(baseline.posixShebangLegacyFiles);
+  const upAllow = new Set<string>(baseline.missingUserProfileLegacyFiles);
+  const execAllow = new Set<string>(baseline.rawExecutableFixtureLegacyFiles);
   const testsDir = path.join(REPO_ROOT, 'tests');
 
   assert.deepStrictEqual(
@@ -410,11 +461,23 @@ test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX
     [],
     'Every new/migrated tests/test_*.ts must use writeFakeCli from tests/helpers/fake_cli.ts instead of raw POSIX shell shebangs'
   );
+  assert.deepStrictEqual(
+    findMissingUserProfileSuites(testsDir, upAllow),
+    [],
+    'Every child process env setting HOME must also set USERPROFILE for Windows isolation'
+  );
+  assert.deepStrictEqual(
+    findRawExecutableFixtureSuites(testsDir, execAllow),
+    [],
+    'Every new/migrated tests/test_*.ts must use writeFakeCli instead of raw executable scripts or chmod 0o755 fixtures'
+  );
 
   // Negative checks build tokens dynamically so this file stays free of raw anti-patterns.
   const rawRmToken = ['fs', '.rmSync('].join('');
   const rawShToken = ['#!', '/bin/sh'].join('');
   const rawBashToken = ['#!', '/bin/bash'].join('');
+  const rawEnvNodeToken = ['#!', '/usr/bin/env ', 'node'].join('');
+  const rawModeToken = ['mode: 0', 'o755'].join('');
   const scratchDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_dx_guard_scan_'));
   try {
     fs.writeFileSync(
@@ -427,6 +490,17 @@ test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX
       `const sh = "${rawShToken}\\necho hi";\nconst bsh = "${rawBashToken}\\necho ok";\n`,
       'utf8'
     );
+    const rawHomeKey = ['HO', 'ME:'].join('');
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_home_env.ts'),
+      `spawnSync('node', ['-v'], { env: { ...process.env, ${rawHomeKey} '/tmp/home' } });\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_exec_fixture.ts'),
+      `// line1\n// line2\n// line3\nfs.writeFileSync('/tmp/bin/agy', '${rawEnvNodeToken}\\n', { ${rawModeToken} });\n`,
+      'utf8'
+    );
     fs.mkdirSync(path.join(scratchDir, 'helpers'), { recursive: true });
     fs.writeFileSync(
       path.join(scratchDir, 'helpers', 'fake_cli.ts'),
@@ -436,6 +510,11 @@ test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX
 
     assert.deepStrictEqual(scanTestSuitePattern(scratchDir, RAW_RMSYNC_PATTERN, new Set()), ['test_bad_cleanup.ts']);
     assert.deepStrictEqual(scanTestSuitePattern(scratchDir, POSIX_SHEBANG_PATTERN, new Set()), ['test_bad_shebang.ts']);
+    assert.deepStrictEqual(findMissingUserProfileSuites(scratchDir, new Set()), ['test_bad_home_env.ts']);
+    assert.deepStrictEqual(
+      findRawExecutableFixtureSuites(scratchDir, new Set()),
+      ['test_bad_exec_fixture.ts', 'test_bad_shebang.ts']
+    );
 
     fs.writeFileSync(
       path.join(scratchDir, 'test_bad_cleanup.ts'),
@@ -447,8 +526,20 @@ test('CI trap guard: new/migrated tests/test_*.ts forbid raw fs.rmSync and POSIX
       `const bin = writeFakeCli('/tmp/bin', 'agy', { stdout: 'ok' });\n`,
       'utf8'
     );
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_home_env.ts'),
+      `spawnSync('node', ['-v'], { env: { ...process.env, HOME: '/tmp/home', USERPROFILE: '/tmp/home' } });\n`,
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(scratchDir, 'test_bad_exec_fixture.ts'),
+      `const bin = writeFakeCli('/tmp/bin', 'agy', { nodeScript: 'console.log(1);' });\n`,
+      'utf8'
+    );
     assert.deepStrictEqual(scanTestSuitePattern(scratchDir, RAW_RMSYNC_PATTERN, new Set()), []);
     assert.deepStrictEqual(scanTestSuitePattern(scratchDir, POSIX_SHEBANG_PATTERN, new Set()), []);
+    assert.deepStrictEqual(findMissingUserProfileSuites(scratchDir, new Set()), []);
+    assert.deepStrictEqual(findRawExecutableFixtureSuites(scratchDir, new Set()), []);
   } finally {
     rmSyncWithRetry(scratchDir, { recursive: true, force: true, maxRetries: 10 });
   }
@@ -513,6 +604,29 @@ test('fake_cli generates working POSIX shims and valid Windows .cmd batch shims'
       });
       assert.equal(badWin.status, 1);
       assert.equal(fs.readFileSync(winLogPath, 'utf8').trim().split(/\r?\n/).length, 2);
+    }
+
+    const winNodePath = writeFakeCli(path.join(scratchDir, 'winnode'), 'node-stub', {
+      platform: 'win32',
+      nodeExecPath: 'C:\\Program Files\\nodejs\\node.exe',
+      nodeScript: 'console.log("win-node-ok");\n'
+    });
+    assert.equal(winNodePath.endsWith('node-stub.cmd'), true);
+    const winNodeCmd = fs.readFileSync(winNodePath, 'utf8');
+    assert.ok(winNodeCmd.includes('"C:\\Program Files\\nodejs\\node.exe" "%~dp0node-stub.impl.cjs" %*\r\n'));
+    assert.ok(fs.existsSync(path.join(scratchDir, 'winnode', 'node-stub.impl.cjs')));
+    if (process.platform !== 'win32') {
+      const posixNodePath = writeFakeCli(path.join(scratchDir, 'posixnode'), 'node-stub', {
+        platform: 'linux',
+        nodeScript: `'use strict';
+let buf = '';
+process.stdin.on('data', (d) => { buf += d.toString('utf8'); });
+process.stdin.on('end', () => { process.stdout.write(JSON.stringify({ args: process.argv.slice(2), stdin: buf })); process.exit(3); });
+`
+      });
+      const nodeRes = spawnSync(posixNodePath, ['acp', '--flag'], { input: 'ping', encoding: 'utf8' });
+      assert.equal(nodeRes.status, 3);
+      assert.deepStrictEqual(JSON.parse(nodeRes.stdout), { args: ['acp', '--flag'], stdin: 'ping' });
     }
   } finally {
     rmSyncWithRetry(scratchDir, { recursive: true, force: true, maxRetries: 10 });

@@ -3,26 +3,16 @@
   import { toast } from '#lib/state/toast.svelte.ts';
   import AnimeEpisodeStage from '#lib/features/studio3d/AnimeEpisodeStage.svelte';
   import { analyzePromptVisuals } from '#lib/features/studio3d/promptArtAnalyzer.ts';
+  import { resolveCharacterDisplayList } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
+  import { DEFAULT_EPISODE_SPEC, type EpisodeFrameState, type EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
+  import type { ClientRenderMode, EffectiveClientProfile } from '#lib/features/studio3d/renderCapabilities.ts';
+  import YamanakaAudioControls from './YamanakaAudioControls.svelte';
+  import YamanakaAudioStatusPlayer from './YamanakaAudioStatusPlayer.svelte';
   import {
-    DEFAULT_EPISODE_SPEC,
-    type EpisodeFrameState,
-    type EpisodeSpec
-  } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
-  import type {
-    ClientRenderMode,
-    EffectiveClientProfile
-  } from '#lib/features/studio3d/renderCapabilities.ts';
-  import {
-    ANIME_RESOLUTION_PRESETS,
-    BIOME_OPTIONS,
-    LIGHTING_OPTIONS,
-    SCENE_TYPE_OPTIONS,
-    VFX_THEME_OPTIONS,
-    generateStoryboard,
-    listAnimeRenderJobs,
-    startAnimeRenderJob,
-    type AnimeRenderJobSummary,
-    type YamanakaPresetConfig
+    ANIME_RESOLUTION_PRESETS, BIOME_OPTIONS, LIGHTING_OPTIONS, SCENE_TYPE_OPTIONS, VFX_THEME_OPTIONS,
+    generateStoryboard, listAnimeRenderJobs, parseAudioSseProgress, resolveAudioPayloadFields, startAnimeRenderJob,
+    type AnimeRenderJobSummary, type YamanakaAudioEngine, type YamanakaAudioJobState,
+    type YamanakaAudioLanguage, type YamanakaDubLanguage, type YamanakaPresetConfig
   } from './yamanakaClient.ts';
 
   let {
@@ -67,6 +57,17 @@
   let loadingJobs = $state(false);
   let jobsError = $state('');
   let jobEventSource: EventSource | null = null;
+  let audioLanguage = $state<YamanakaAudioLanguage>('en');
+  let dubLanguage = $state<YamanakaDubLanguage>('none');
+  let audioEngine = $state<YamanakaAudioEngine>('edge-tts');
+  let voiceMap = $state<Record<string, string>>({});
+  let audioState = $state<YamanakaAudioJobState | null>(null);
+
+  const speakerNames = $derived(
+    Array.isArray(activeSpec?.characters) && activeSpec.characters.length > 1
+      ? resolveCharacterDisplayList(activeSpec.characters, prompt).names
+      : []
+  );
 
   const selectedResolution = $derived(
     ANIME_RESOLUTION_PRESETS.find((r) => r.id === resolutionId) || ANIME_RESOLUTION_PRESETS[0]
@@ -97,6 +98,12 @@
       }
       if (typeof importedSpec.letterbox === 'boolean') {
         letterbox = importedSpec.letterbox;
+      }
+      if (typeof importedSpec.audioLanguage === 'string') audioLanguage = importedSpec.audioLanguage as YamanakaAudioLanguage;
+      if (typeof importedSpec.dubLanguage === 'string') dubLanguage = importedSpec.dubLanguage as YamanakaDubLanguage;
+      if (typeof importedSpec.audioEngine === 'string') audioEngine = importedSpec.audioEngine as YamanakaAudioEngine;
+      if (importedSpec.voiceMap && typeof importedSpec.voiceMap === 'object') {
+        voiceMap = { ...(importedSpec.voiceMap as Record<string, string>) };
       }
       manualFrame = 0;
     }
@@ -150,7 +157,8 @@
         vfxTheme,
         durationSeconds: Number(durationSeconds),
         fps: Number(fps),
-        shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4))
+        shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4)),
+        ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
       });
       activeSpec = res.spec;
       if (typeof res.spec?.letterbox === 'boolean') {
@@ -177,6 +185,7 @@
     isRendering = true;
     renderError = '';
     renderProgress = 5;
+    audioState = null;
     renderStageText = `Dispatching ${computeMode.toUpperCase()} render worker...`;
 
     try {
@@ -195,7 +204,8 @@
         biome,
         sceneType,
         lightingPreset,
-        vfxTheme
+        vfxTheme,
+        ...resolveAudioPayloadFields({ audioLanguage, dubLanguage, voiceMap, audioEngine })
       });
 
       if (res.story_spec) {
@@ -235,6 +245,8 @@
       try {
         const data = JSON.parse(event.data);
         if (!data || !data.event) return;
+        const nextAudio = parseAudioSseProgress(data, audioState);
+        if (nextAudio) audioState = nextAudio;
         const pct = typeof data.percent === 'number'
           ? data.percent
           : typeof data.progress === 'number'
@@ -260,6 +272,9 @@
             backend: data.compute?.backend || data.backend || activeJob?.backend,
             encoder: data.compute?.encoder || data.encoder || activeJob?.encoder,
             video_url: data.video_url || fallbackVideoUrl,
+            mix_url: data.mix_url || data.audio_url || activeJob?.mix_url,
+            audio_url: data.audio_url || data.mix_url || activeJob?.audio_url,
+            dub_audio_url: data.dub_audio_url || activeJob?.dub_audio_url,
             progress: 100
           };
           closeStream();
@@ -439,6 +454,8 @@
         ></video>
       </div>
     {/if}
+
+    <YamanakaAudioStatusPlayer {audioState} {audioLanguage} {dubLanguage} {audioEngine} />
   </section>
 
   <!-- Generator Controls & Worker Queue -->
@@ -558,6 +575,8 @@
         </div>
       </div>
 
+      <YamanakaAudioControls bind:audioLanguage bind:dubLanguage bind:audioEngine bind:voiceMap characters={speakerNames} idPrefix="anime-audio" />
+
       {#if previewError}
         <div role="alert" class="p-3 rounded-[12px] border badge-status badge-status-danger text-xs font-semibold">
           {previewError}
@@ -647,7 +666,12 @@
               {#if job.status === 'completed' && job.video_url}
                 <button
                   type="button"
-                  onclick={() => { activeJob = job; }}
+                  onclick={() => {
+                    activeJob = job;
+                    audioState = (job.mix_url || job.audio_url || job.dub_audio_url)
+                      ? parseAudioSseProgress({ event: 'job_completed', mix_url: job.mix_url, audio_url: job.audio_url, dub_audio_url: job.dub_audio_url }, null)
+                      : null;
+                  }}
                   class="btn-3d px-3 py-1.5 text-[11px] font-bold cursor-pointer"
                 >
                   Load Video

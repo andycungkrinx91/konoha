@@ -32,7 +32,7 @@ process.env.KONOHA_BLENDER_DISABLED = '1';
 const { getConnection, setupSchema, closeConnection } = require(path.join(ROOT, 'dist', 'src', 'db'));
 const { closeInboxConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'queue', 'inbox'));
 const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages', 'domain', 'dist', 'code_intel', 'store'));
-const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 const db3dSchema = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'db_3d_schema'));
 const computeSelector = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'compute_selector'));
 const threlteRenderer = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'threlte_video_renderer'));
@@ -327,8 +327,12 @@ async function verifyStudioControllerDirectFlows() {
     const missingVid = await requestJson(failBase, genFail.json.video_url, 'GET');
     assert.strictEqual(missingVid.status, 404);
   } finally {
-    okSrv.close();
-    failSrv.close();
+    okSrv.closeAllConnections?.();
+    failSrv.closeAllConnections?.();
+    await Promise.all([
+      new Promise<void>((r) => okSrv.close(() => r())),
+      new Promise<void>((r) => failSrv.close(() => r()))
+    ]);
   }
   console.log('  ✓ Studio controller SSE completion, replay, failure surfacing, Range 206, and path confinement verified.');
 }
@@ -500,7 +504,13 @@ async function main() {
         closeFn();
       } catch (_) { /* best-effort DB cleanup */ }
     }
-    rmSyncWithRetry(QA_ROOT, { recursive: true, force: true, maxRetries: 10 });
+    tryRmSyncWithRetry(QA_ROOT, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      ignoreRetryablePlatforms: ['win32'],
+      label: 'test_studio_suite_api'
+    });
   }
 }
 

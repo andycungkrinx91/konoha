@@ -19,11 +19,17 @@ import {
   type ClientRenderCapabilities
 } from '../src/lib/features/studio3d/renderCapabilities.ts';
 import {
+  AUDIO_ENGINE_OPTIONS,
+  AUDIO_LANGUAGE_OPTIONS,
+  DUB_LANGUAGE_OPTIONS,
+  VOICE_PRESET_OPTIONS,
   YAMANAKA_PRESET_FALLBACKS,
   buildPresetQuickPayload,
   derivePanelsFromSpec,
   normalizeCompiledPanels,
-  normalizeSimpleQuality
+  normalizeSimpleQuality,
+  parseAudioSseProgress,
+  resolveAudioPayloadFields
 } from '../src/lib/features/yamanaka/yamanakaTypes.ts';
 import {
   CUSTOM_MODEL_SENTINEL,
@@ -339,5 +345,46 @@ const cleanedPanels = normalizeCompiledPanels(
 );
 assert.equal(cleanedPanels[0].speaker, 'Adik');
 assert.equal(cleanedPanels[0].subtitleText, 'Ayo pulang sebelum senja.');
+
+// Selectable Audio Language, Translate Audio / Dub, Speaker Voice Map & SSE audio status
+assert.deepEqual(AUDIO_LANGUAGE_OPTIONS.map((o) => o.id), ['en', 'id', 'ja']);
+assert.deepEqual(DUB_LANGUAGE_OPTIONS.map((o) => o.id), ['none', 'id', 'en', 'ja']);
+assert.deepEqual(AUDIO_ENGINE_OPTIONS.map((o) => o.id), ['edge-tts', 'piper']);
+assert.ok(VOICE_PRESET_OPTIONS.some((v) => v.engine === 'piper' && v.language === 'id'));
+
+const audioNonePayload = resolveAudioPayloadFields({ audioLanguage: 'ja', dubLanguage: 'none', audioEngine: 'piper' });
+assert.equal(audioNonePayload.audioLanguage, 'ja');
+assert.equal(audioNonePayload.dubLanguage, 'none');
+assert.equal(audioNonePayload.translateTo, undefined, 'dubLanguage none must not set translateTo');
+assert.equal(audioNonePayload.audioEngine, 'piper');
+
+const dubPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[1], 'Kakak Beradik', 'auto', 'cpu', {
+  audioLanguage: 'id',
+  dubLanguage: 'en',
+  audioEngine: 'edge-tts',
+  voiceMap: { Kakak: 'id-ID-ArdiNeural', Adik: 'id-ID-GadisNeural', Empty: '   ' }
+});
+assert.equal(dubPayload.audioLanguage, 'id');
+assert.equal(dubPayload.dubLanguage, 'en');
+assert.equal(dubPayload.translateTo, 'en');
+assert.equal(dubPayload.audioEngine, 'edge-tts');
+assert.deepEqual(dubPayload.voiceMap, { Kakak: 'id-ID-ArdiNeural', Adik: 'id-ID-GadisNeural' });
+
+let sseAudio = parseAudioSseProgress({ event: 'audio_cue_synthesized', speaker: 'Kakak' }, null);
+assert.equal(sseAudio?.cuesSynthesized, 1);
+sseAudio = parseAudioSseProgress({ event: 'audio_mix_ready', mix_url: '/api/v1/yamanaka/anime/j1/mix.wav' }, sseAudio);
+assert.equal(sseAudio?.mixReady, true);
+assert.equal(sseAudio?.mixUrl, '/api/v1/yamanaka/anime/j1/mix.wav');
+sseAudio = parseAudioSseProgress({ event: 'audio_dub_ready', dub_audio_url: '/api/v1/yamanaka/anime/j1/dub_en.wav', dubLanguage: 'en' }, sseAudio);
+assert.equal(sseAudio?.dubReady, true);
+assert.equal(sseAudio?.dubUrl, '/api/v1/yamanaka/anime/j1/dub_en.wav');
+
+const audioControlsSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaAudioControls.svelte'), 'utf8');
+const audioPlayerSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/YamanakaAudioStatusPlayer.svelte'), 'utf8');
+assert.ok(audioControlsSrc.includes('AUDIO_LANGUAGE_OPTIONS') && audioControlsSrc.includes('DUB_LANGUAGE_OPTIONS') && audioControlsSrc.includes('characters.length > 1'));
+assert.ok(audioPlayerSrc.includes('<audio') && audioPlayerSrc.includes('controls') && audioPlayerSrc.includes('mixUrl'));
+assert.ok(deckSrc.includes('<YamanakaAudioControls') && deckSrc.includes('<YamanakaAudioStatusPlayer') && deckSrc.includes('parseAudioSseProgress'));
+assert.ok(animeGenSrc.includes('<YamanakaAudioControls') && animeGenSrc.includes('<YamanakaAudioStatusPlayer') && animeGenSrc.includes('parseAudioSseProgress'));
+assert.ok(storyboardSrc.includes('<YamanakaAudioControls'));
 
 console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, preset-first studio, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');

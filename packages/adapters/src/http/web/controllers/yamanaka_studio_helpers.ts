@@ -16,12 +16,18 @@ const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_re
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
 const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
 const promptToSpec = requireHostModule<any>('workflow/yamanaka/video_v4/prompt_to_spec');
-const videoV4Graph = requireHostModule<any>('workflow/yamanaka/video_v4/graph');
 
 const { ensurePlaywrightBrowsersPath, resolveChromeExecutable } = threlteServer;
 const { isFfmpegAvailable } = threlteRenderer;
 const { getOutputRoot } = storageManager;
-const { LIGHTING_PRESETS, VFX_THEMES, STORY_STAGES } = storySchema;
+const {
+  LIGHTING_PRESETS,
+  VFX_THEMES,
+  STORY_STAGES,
+  AUDIO_LANGUAGES,
+  DUB_LANGUAGES,
+  AUDIO_ENGINES
+} = storySchema;
 const { applyLlmStoryboardToSpec } = promptToSpec;
 
 export type { ThrelteLightingPreset, VfxThemeKind };
@@ -40,6 +46,10 @@ export interface PromptToSpecOptions {
   vfxTheme?: VfxThemeKind;
   soundLanguage?: string;
   translateTo?: string;
+  audioLanguage?: string;
+  dubLanguage?: string;
+  voiceMap?: Record<string, string>;
+  audioEngine?: string;
   [key: string]: unknown;
 }
 
@@ -130,6 +140,12 @@ export interface AnimeJobRecord {
   progress: number;
   video_url: string;
   stream_url: string;
+  audio_url?: string | null;
+  mix_url?: string | null;
+  dub_audio_url?: string | null;
+  audioLanguage?: string;
+  dubLanguage?: string;
+  audioEngine?: string;
   error: string | null;
   created_at: string;
   updated_at: string;
@@ -220,6 +236,45 @@ export function validateSpecCompileOptions(
     return { ok: false, error: `Invalid stage '${stage}'` };
   }
 
+  const rawAudioLang = body.audioLanguage ?? body.soundLanguage;
+  const audioLanguage = typeof rawAudioLang === 'string' && rawAudioLang.trim()
+    ? rawAudioLang.trim().toLowerCase()
+    : undefined;
+  if (audioLanguage !== undefined && !AUDIO_LANGUAGES.includes(audioLanguage)) {
+    return { ok: false, error: `Invalid audioLanguage '${audioLanguage}'` };
+  }
+
+  const rawDubLang = body.dubLanguage ?? body.translateTo;
+  const dubLanguage = typeof rawDubLang === 'string' && rawDubLang.trim()
+    ? rawDubLang.trim().toLowerCase()
+    : undefined;
+  if (dubLanguage !== undefined && !DUB_LANGUAGES.includes(dubLanguage)) {
+    return { ok: false, error: `Invalid dubLanguage '${dubLanguage}'` };
+  }
+
+  const rawAudioEngine = body.audioEngine ?? body.ttsEngine;
+  const audioEngine = typeof rawAudioEngine === 'string' && rawAudioEngine.trim()
+    ? rawAudioEngine.trim().toLowerCase()
+    : undefined;
+  if (audioEngine !== undefined && !AUDIO_ENGINES.includes(audioEngine)) {
+    return { ok: false, error: `Invalid audioEngine '${audioEngine}'` };
+  }
+
+  let voiceMap: Record<string, string> | undefined;
+  if (body.voiceMap !== undefined && body.voiceMap !== null) {
+    if (typeof body.voiceMap !== 'object' || Array.isArray(body.voiceMap)) {
+      return { ok: false, error: 'voiceMap must be an object mapping speakers to voice IDs' };
+    }
+    const cleanMap: Record<string, string> = {};
+    for (const [spk, val] of Object.entries(body.voiceMap as AnyRec)) {
+      if (!spk.trim() || typeof val !== 'string' || !val.trim() || /[\r\n\0]/.test(val)) {
+        return { ok: false, error: `Invalid voiceMap entry for speaker '${spk}'` };
+      }
+      cleanMap[spk.trim()] = val.trim();
+    }
+    if (Object.keys(cleanMap).length > 0) voiceMap = cleanMap;
+  }
+
   return {
     ok: true,
     options: {
@@ -232,8 +287,12 @@ export function validateSpecCompileOptions(
       sceneType: typeof body.sceneType === 'string' && body.sceneType.trim() ? body.sceneType.trim() : undefined,
       lightingPreset: lightingPreset as ThrelteLightingPreset | undefined,
       vfxTheme: vfxTheme as VfxThemeKind | undefined,
-      soundLanguage: typeof body.soundLanguage === 'string' && body.soundLanguage.trim() ? body.soundLanguage.trim() : undefined,
-      translateTo: typeof body.translateTo === 'string' && body.translateTo.trim() ? body.translateTo.trim() : undefined
+      soundLanguage: audioLanguage,
+      translateTo: dubLanguage,
+      audioLanguage,
+      dubLanguage,
+      voiceMap,
+      audioEngine
     }
   };
 }
@@ -414,123 +473,14 @@ export function buildStoryboardPanels(spec: StorySpecV4): AnyRec[] {
   });
 }
 
-const VALID_V4_SOUND = new Set(['ja', 'en', 'id']);
-const VALID_V4_SUBTITLE = new Set(['id', 'en', 'ja', 'none']);
-
-export interface AnimeRenderRunnerResult {
-  videoPath?: string;
-  frameCount?: number;
-  contactFrames?: unknown[];
-  compute?: { effectiveMode?: string; backend?: string; encoder?: string; autoFallbackApplied?: boolean };
-}
-
-/**
- * Execute the production Yamanaka v4 LangGraph workflow for HTTP/SSE anime jobs,
- * bridging graph stage transitions and Threlte frame progress directly to job events.
- */
-export async function runAnimeV4Workflow(ctx: {
-  job: AnimeJobRecord;
-  jobDir: string;
-  spec: StorySpecV4;
-  renderRunner: (
-    spec: StorySpecV4,
-    outDir: string,
-    opts: {
-      computeMode: string;
-      width: number;
-      height: number;
-      onProgress: (prog: { percent: number; phase?: string; frameIndex?: number; totalFrames?: number }) => void;
-    }
-  ) => Promise<AnimeRenderRunnerResult>;
-  onEmitEvent: (eventData: AnyRec, closeAfter?: boolean) => void;
-}): Promise<{ result: AnimeRenderRunnerResult; deliveryStatus: string; stages: string[] }> {
-  const captured: { renderResult: AnimeRenderRunnerResult | null } = { renderResult: null };
-  const stages: string[] = [];
-
-  const app = videoV4Graph.buildYamanakaVideoV4Graph({
-    checkpointDir: path.join(ctx.jobDir, 'graph_checkpoints'),
-    discoverAssets: async () => ({}),
-    masterAudio: async (st: AnyRec) => ({
-      masterAudioPath: (st.masterAudioPath as string | null) || (ctx.spec.audioMixPath as string | null) || null
-    }),
-    renderVisual: async (st: AnyRec) => {
-      const activeSpec = (st.storySpec as StorySpecV4) || ctx.spec;
-      const rendered = await ctx.renderRunner(activeSpec, ctx.jobDir, {
-        computeMode: ctx.job.computeMode,
-        width: ctx.job.width,
-        height: ctx.job.height,
-        onProgress: (prog) => {
-          ctx.job.progress = prog.percent;
-          ctx.onEmitEvent({
-            event: 'render_progress',
-            job_id: ctx.job.job_id,
-            status: 'rendering',
-            phase: prog.phase,
-            frameIndex: prog.frameIndex,
-            totalFrames: prog.totalFrames,
-            percent: prog.percent,
-            computeMode: ctx.job.computeMode,
-            effectiveMode: ctx.job.effectiveMode,
-            backend: ctx.job.backend,
-            encoder: ctx.job.encoder,
-            timestamp: new Date().toISOString()
-          });
-        }
-      });
-      if (!rendered?.videoPath || !fs.existsSync(rendered.videoPath)) {
-        throw new Error('Anime renderer completed without writing an output MP4 file');
-      }
-      captured.renderResult = rendered;
-      return {
-        renderedVideoPath: rendered.videoPath,
-        contactFrames: Array.isArray(rendered.contactFrames) ? rendered.contactFrames : [],
-        computeBackend: rendered.compute?.backend || ctx.job.backend
-      };
-    },
-    onStage: async (stage: string, st: AnyRec) => {
-      stages.push(stage);
-      const isQaStage = stage === 'inojin_qa_review';
-      const outputValid = Boolean(captured.renderResult?.videoPath && fs.existsSync(captured.renderResult.videoPath));
-      ctx.onEmitEvent({
-        event: 'graph_stage',
-        job_id: ctx.job.job_id,
-        stage,
-        status: 'rendering',
-        deliveryStatus: st.deliveryStatus,
-        ...(isQaStage ? { qaPassed: outputValid } : {}),
-        timestamp: new Date().toISOString()
-      });
-      return isQaStage ? { qaPassed: outputValid } : {};
-    }
-  });
-
-  const rawSound = typeof ctx.spec.soundLanguage === 'string' ? ctx.spec.soundLanguage : 'ja';
-  const rawSub = typeof ctx.spec.translateTo === 'string' ? ctx.spec.translateTo : 'id';
-  const hasSourceImages = Array.isArray(ctx.spec.sourceImages) && ctx.spec.sourceImages.length > 0;
-  const finalState = await app.invoke(
-    {
-      threadId: ctx.job.job_id,
-      prompt: ctx.job.prompt,
-      storySpec: ctx.spec,
-      soundLanguage: VALID_V4_SOUND.has(rawSound) ? rawSound : 'ja',
-      translateTo: VALID_V4_SUBTITLE.has(rawSub) ? rawSub : 'id',
-      skipImagePrep: !hasSourceImages
-    },
-    { configurable: { thread_id: ctx.job.job_id } }
-  );
-
-  const finalRender = captured.renderResult;
-  if (finalState?.errorClass || !finalState?.qaPassed || !finalRender?.videoPath || !fs.existsSync(finalRender.videoPath)) {
-    const problems = Array.isArray(finalState?.storyValidation?.problems) ? finalState.storyValidation.problems.join('; ') : '';
-    throw new Error(problems || String(finalState?.errorClass || 'Anime renderer completed without writing an output MP4 file'));
-  }
-
-  return {
-    result: finalRender,
-    deliveryStatus: String(finalState.deliveryStatus || 'delivered_pending_human_signoff'),
-    stages
-  };
-}
+export {
+  type AnimeRenderRunnerResult,
+  type StudioAudioMasterDeps,
+  resolveContainedAnimeAudioPath,
+  runAnimeV4Workflow,
+  parseRangeHeader,
+  streamMediaFile
+} from './yamanaka_studio_workflow';
 
 export function serializeJobSummary(job: AnimeJobRecord): AnyRec {
   return {
@@ -551,6 +501,12 @@ export function serializeJobSummary(job: AnimeJobRecord): AnyRec {
     progress: job.progress,
     video_url: job.video_url,
     stream_url: job.stream_url,
+    audio_url: job.audio_url ?? null,
+    mix_url: job.mix_url ?? job.audio_url ?? null,
+    dub_audio_url: job.dub_audio_url ?? null,
+    ...(job.audioLanguage ? { audioLanguage: job.audioLanguage } : {}),
+    ...(job.dubLanguage ? { dubLanguage: job.dubLanguage } : {}),
+    ...(job.audioEngine ? { audioEngine: job.audioEngine } : {}),
     error: job.error,
     created_at: job.created_at,
     updated_at: job.updated_at,
@@ -590,25 +546,4 @@ export function readJobFromDisk(jobId: string): AnimeJobRecord | null {
     swallow(err, 'yamanaka_studio#readJobFromDisk');
     return null;
   }
-}
-
-export function parseRangeHeader(rawRange: string | undefined, fileSize: number): { start: number; end: number } | null {
-  if (!rawRange) return null;
-  const match = /^bytes=(\d*)-(\d*)$/i.exec(rawRange.trim());
-  if (!match || (!match[1] && !match[2])) return null;
-  let start: number;
-  let end: number;
-  if (!match[1]) {
-    const suffixLen = Number(match[2]);
-    if (!Number.isInteger(suffixLen) || suffixLen <= 0) return null;
-    start = Math.max(0, fileSize - suffixLen);
-    end = fileSize - 1;
-  } else {
-    start = Number(match[1]);
-    end = match[2] ? Math.min(fileSize - 1, Number(match[2])) : fileSize - 1;
-  }
-  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || start > end || start >= fileSize) {
-    return null;
-  }
-  return { start, end };
 }

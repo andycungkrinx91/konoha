@@ -28,19 +28,21 @@ import {
   clampEvenDimension,
   decodeJobId,
   mergeLlmStoryboardIntoSpec,
-  parseRangeHeader,
   projectPanelsWithLlmScenes,
   persistJobMetadata,
   readJobFromDisk,
+  resolveContainedAnimeAudioPath,
   resolveSafeJobDir,
   resolveStudioAnimeRoot,
   runAnimeV4Workflow,
   serializeJobSummary,
+  streamMediaFile,
   synthesizeDistinctPanelScenes,
   validateSpecCompileOptions,
   type AnimeJobRecord,
   type AnyRec,
   type LlmArtworkSceneEntry,
+  type StudioAudioMasterDeps,
   type StorySpecV4
 } from './yamanaka_studio_helpers';
 import {
@@ -60,6 +62,9 @@ const {
   SCENE_TYPES,
   LIGHTING_PRESETS,
   VFX_THEMES,
+  AUDIO_LANGUAGES,
+  DUB_LANGUAGES,
+  AUDIO_ENGINES,
   validateStorySpecV4
 } = storySchema;
 
@@ -71,6 +76,7 @@ interface StudioControllerDeps {
   ffmpegProbe?: () => boolean;
   chromiumProbe?: () => boolean;
   artSynthesizer?: typeof synthesize2DScenesWithLlm;
+  audioDeps?: StudioAudioMasterDeps;
 }
 
 interface StudioRuntimeState {
@@ -78,6 +84,7 @@ interface StudioRuntimeState {
   ffmpegProbe: () => boolean;
   chromiumProbe: () => boolean;
   artSynthesizer: typeof synthesize2DScenesWithLlm;
+  audioDeps?: StudioAudioMasterDeps;
   jobs: Map<string, AnimeJobRecord>;
   streams: Map<string, Set<ServerResponse>>;
 }
@@ -146,7 +153,10 @@ function handleGetCapabilities(state: StudioRuntimeState, res: ServerResponse): 
       biomes: [...BIOME_KINDS],
       scene_types: [...SCENE_TYPES],
       lighting_presets: [...LIGHTING_PRESETS],
-      vfx_themes: [...VFX_THEMES]
+      vfx_themes: [...VFX_THEMES],
+      audio_languages: [...AUDIO_LANGUAGES],
+      dub_languages: [...DUB_LANGUAGES],
+      audio_engines: [...AUDIO_ENGINES]
     });
   } catch (err) {
     return sendSafeError(res, err, 'yamanaka_studio#capabilities', { success: false });
@@ -294,9 +304,24 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: StorySpecV4; pro
     if (typeof rawSpec !== 'object' || Array.isArray(rawSpec)) {
       return { ok: false, payload: { success: false, error: 'storySpec must be an object' } };
     }
-    const candidate = rawSpec as StorySpecV4;
-    if (candidate.audioMixPath) {
-      return { ok: false, payload: { success: false, error: 'storySpec.audioMixPath is not permitted via HTTP API' } };
+    const candidate = { ...(rawSpec as StorySpecV4) } as StorySpecV4;
+    if (
+      body.audioLanguage !== undefined ||
+      body.soundLanguage !== undefined ||
+      body.dubLanguage !== undefined ||
+      body.translateTo !== undefined ||
+      body.audioEngine !== undefined ||
+      body.voiceMap !== undefined
+    ) {
+      const audioCheck = validateSpecCompileOptions(body);
+      if (!audioCheck.ok) return { ok: false, payload: { success: false, error: audioCheck.error } };
+      if (audioCheck.options.audioLanguage) candidate.audioLanguage = audioCheck.options.audioLanguage;
+      if (audioCheck.options.dubLanguage) candidate.dubLanguage = audioCheck.options.dubLanguage;
+      if (audioCheck.options.audioEngine) candidate.audioEngine = audioCheck.options.audioEngine;
+      if (audioCheck.options.voiceMap) candidate.voiceMap = audioCheck.options.voiceMap;
+    }
+    if (candidate.audioMixPath && !resolveContainedAnimeAudioPath(candidate.audioMixPath)) {
+      return { ok: false, payload: { success: false, error: 'storySpec.audioMixPath must stay within the anime-studio directory' } };
     }
     const validation = validateStorySpecV4(candidate);
     if (!validation.ok) {
@@ -334,6 +359,9 @@ function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, job
         job,
         jobDir,
         spec,
+        audioDeps: state.audioDeps
+          ? { ...state.audioDeps, ffmpegAvailable: state.audioDeps.ffmpegAvailable ?? state.ffmpegProbe() }
+          : { ffmpegAvailable: state.ffmpegProbe() },
         renderRunner: state.renderRunner,
         onEmitEvent: (eventData, closeAfter = false) => emitJobEvent(state, job, jobDir, eventData, closeAfter)
       });
@@ -350,6 +378,8 @@ function dispatchAnimeRender(state: StudioRuntimeState, job: AnimeJobRecord, job
         job_id: job.job_id,
         status: 'completed',
         video_url: job.video_url,
+        ...(job.audio_url ? { mix_url: job.audio_url, audio_url: job.audio_url } : {}),
+        ...(job.dub_audio_url ? { dub_audio_url: job.dub_audio_url } : {}),
         frame_count: result.frameCount,
         contact_frames: result.contactFrames,
         compute: result.compute,
@@ -465,6 +495,9 @@ async function handleAnimeGenerate(
       progress: 0,
       video_url: `/api/v1/yamanaka/anime/${jobId}/video`,
       stream_url: `/api/v1/yamanaka/anime/${jobId}/stream`,
+      audio_url: null,
+      mix_url: null,
+      dub_audio_url: null,
       error: null,
       created_at: nowIso,
       updated_at: nowIso,
@@ -566,38 +599,53 @@ function handleAnimeJobStream(state: StudioRuntimeState, res: ServerResponse, ra
   return true;
 }
 
-function streamMp4File(req: IncomingMessage, res: ServerResponse, realVideo: string, size: number, jobId: string): true {
-  const rangeHeader = typeof req.headers.range === 'string' ? req.headers.range : undefined;
-  if (rangeHeader) {
-    const range = parseRangeHeader(rangeHeader, size);
-    if (!range) {
-      res.writeHead(416, { 'Content-Range': `bytes */${size}` });
-      res.end();
-      return true;
+function resolveAudioFileForTrack(jobDir: string, job: AnimeJobRecord, track: string): { path: string; name: string } | null {
+  if (track === 'dub') {
+    const lang = typeof job.dubLanguage === 'string' && /^(?:en|id|ja)$/.test(job.dubLanguage)
+      ? job.dubLanguage
+      : null;
+    if (lang) {
+      return { path: path.resolve(jobDir, `dub_${lang}.wav`), name: `dub_${lang}.wav` };
     }
-    res.writeHead(206, {
-      'Content-Type': 'video/mp4',
-      'Content-Range': `bytes ${range.start}-${range.end}/${size}`,
-      'Accept-Ranges': 'bytes',
-      'Content-Length': range.end - range.start + 1,
-      'Content-Disposition': `inline; filename="${jobId}.mp4"`
-    });
-    const stream = fs.createReadStream(realVideo, { start: range.start, end: range.end });
-    stream.on('error', (err) => { swallow(err, 'yamanaka_studio#videoRange'); if (!res.writableEnded) res.end(); });
-    stream.pipe(res);
-    return true;
+    const found = fs.readdirSync(jobDir).find((f) => /^dub_(?:en|id|ja)\.wav$/.test(f));
+    return found ? { path: path.resolve(jobDir, found), name: found } : null;
+  }
+  return { path: path.resolve(jobDir, 'mix.wav'), name: 'mix.wav' };
+}
+
+function handleAnimeJobAudio(
+  state: StudioRuntimeState,
+  req: IncomingMessage,
+  res: ServerResponse,
+  parsedUrl: URL,
+  rawJobId: string
+): true {
+  const jobId = decodeJobId(rawJobId);
+  if (!jobId) return sendJson(res, 400, { success: false, error: 'Invalid anime job id' });
+  const dirs = resolveSafeJobDir(jobId);
+  if (!dirs) return sendJson(res, 400, { success: false, error: 'Invalid anime job path' });
+
+  const job = state.jobs.get(jobId) || readJobFromDisk(jobId);
+  const track = (parsedUrl.searchParams.get('track') || 'mix').trim().toLowerCase();
+  const target = job ? resolveAudioFileForTrack(dirs.jobDir, job, track) : null;
+  if (!job || job.status === 'failed' || !target || !target.path.startsWith(dirs.jobDir + path.sep) || !fs.existsSync(target.path)) {
+    return sendJson(res, 404, { success: false, error: `Audio track '${track}' not ready or missing for job '${jobId}'` });
   }
 
-  res.writeHead(200, {
-    'Content-Type': 'video/mp4',
-    'Accept-Ranges': 'bytes',
-    'Content-Length': size,
-    'Content-Disposition': `inline; filename="${jobId}.mp4"`
-  });
-  const stream = fs.createReadStream(realVideo);
-  stream.on('error', (err) => { swallow(err, 'yamanaka_studio#videoStream'); if (!res.writableEnded) res.end(); });
-  stream.pipe(res);
-  return true;
+  try {
+    const realDir = fs.realpathSync(dirs.jobDir);
+    const realAudio = fs.realpathSync(target.path);
+    if (!realAudio.startsWith(realDir + path.sep)) {
+      return sendJson(res, 404, { success: false, error: `Audio path invalid for job '${jobId}'` });
+    }
+    const stat = fs.statSync(realAudio);
+    if (!stat.isFile() || stat.size <= 0) {
+      return sendJson(res, 404, { success: false, error: `Audio track empty for job '${jobId}'` });
+    }
+    return streamMediaFile(req, res, realAudio, stat.size, 'audio/wav', `${jobId}_${target.name}`, 'yamanaka_studio#audio');
+  } catch (err) {
+    return sendSafeError(res, err, 'yamanaka_studio#audio', { success: false });
+  }
 }
 
 function handleAnimeJobVideo(state: StudioRuntimeState, req: IncomingMessage, res: ServerResponse, rawJobId: string): true {
@@ -622,7 +670,7 @@ function handleAnimeJobVideo(state: StudioRuntimeState, req: IncomingMessage, re
     if (!stat.isFile() || stat.size <= 0) {
       return sendJson(res, 404, { success: false, error: `Video not ready or empty for job '${jobId}'` });
     }
-    return streamMp4File(req, res, realVideo, stat.size, jobId);
+    return streamMediaFile(req, res, realVideo, stat.size, 'video/mp4', `${jobId}.mp4`, 'yamanaka_studio#video');
   } catch (err) {
     return sendSafeError(res, err, 'yamanaka_studio#video', { success: false });
   }
@@ -634,6 +682,7 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
     ffmpegProbe: deps.ffmpegProbe || checkFfmpegAvailable,
     chromiumProbe: deps.chromiumProbe || checkChromiumAvailable,
     artSynthesizer: deps.artSynthesizer || synthesize2DScenesWithLlm,
+    audioDeps: deps.audioDeps,
     jobs: new Map<string, AnimeJobRecord>(),
     streams: new Map<string, Set<ServerResponse>>()
   };
@@ -644,7 +693,7 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
     _ctx: unknown,
     ...routeArgs: unknown[]
   ): Promise<boolean> {
-    const [, pathname, method] = routeArgs as [URL, string, string];
+    const [parsedUrl, pathname, method] = routeArgs as [URL, string, string];
     if (!pathname.startsWith('/api/v1/yamanaka')) return false;
 
     if (pathname === '/api/v1/yamanaka/capabilities' && method === 'GET') return handleGetCapabilities(state, res);
@@ -662,6 +711,11 @@ function createYamanakaStudioController(deps: StudioControllerDeps = {}) {
     if (pathname.startsWith('/api/v1/yamanaka/anime/') && pathname.endsWith('/stream') && method === 'GET') {
       const segment = pathname.slice('/api/v1/yamanaka/anime/'.length, -'/stream'.length);
       return segment.includes('/') ? false : handleAnimeJobStream(state, res, segment);
+    }
+    if (pathname.startsWith('/api/v1/yamanaka/anime/') && pathname.endsWith('/audio') && method === 'GET') {
+      const segment = pathname.slice('/api/v1/yamanaka/anime/'.length, -'/audio'.length);
+      const safeUrl = parsedUrl instanceof URL ? parsedUrl : new URL(req.url || pathname, 'http://127.0.0.1');
+      return segment.includes('/') ? false : handleAnimeJobAudio(state, req, res, safeUrl, segment);
     }
     if (pathname.startsWith('/api/v1/yamanaka/anime/') && pathname.endsWith('/video') && method === 'GET') {
       const segment = pathname.slice('/api/v1/yamanaka/anime/'.length, -'/video'.length);
