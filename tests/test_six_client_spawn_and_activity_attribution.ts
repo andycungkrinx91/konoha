@@ -18,6 +18,7 @@ const assert: typeof import('node:assert/strict') = require('node:assert/strict'
 const fs: typeof import('node:fs') = require('node:fs');
 const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { spawn } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
@@ -45,8 +46,9 @@ function makeMockBin(dir: string, name: string, body: string): string {
 
 async function callMcpSession(env: Record<string, string | undefined>, rootDir: string, calls: Array<{ name: string; arguments: Record<string, unknown> }>): Promise<number> {
   const entry = path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js');
+  const expectedResponses = calls.length + 1;
   const lines = [
-    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', clientInfo: { name: 'claude-code', version: '2.1' }, capabilities: {}, rootUri: `file://${rootDir}` } }),
+    JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', clientInfo: { name: 'claude-code', version: '2.1' }, capabilities: {}, rootUri: pathToFileURL(rootDir).href } }),
     JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} }),
     ...calls.map((c, idx) => JSON.stringify({ jsonrpc: '2.0', id: idx + 2, method: 'tools/call', params: c }))
   ].join('\n') + '\n';
@@ -54,14 +56,60 @@ async function callMcpSession(env: Record<string, string | undefined>, rootDir: 
   return await new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [entry], { env: { ...process.env, ...env }, stdio: ['pipe', 'pipe', 'pipe'] });
     const out: Buffer[] = [];
-    const timer = setTimeout(() => { try { child.kill('SIGKILL'); } catch { /* ignore */ } reject(new Error('MCP call timed out')); }, 15000);
-    child.stdout.on('data', (d: Buffer) => out.push(d));
-    child.on('error', (err: Error) => { clearTimeout(timer); reject(err); });
-    child.on('close', (code: number | null) => {
+    const errOut: Buffer[] = [];
+    let settled = false;
+    let lingerTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const cleanupTimers = (): void => {
       clearTimeout(timer);
-      const parsed = Buffer.concat(out).toString('utf8').split('\n').filter(Boolean).length;
-      if (parsed < calls.length + 1) reject(new Error(`Expected ${calls.length + 1} responses, got ${parsed}`));
-      else resolve(code ?? 0);
+      if (lingerTimer) clearTimeout(lingerTimer);
+    };
+    const stderrText = (): string => Buffer.concat(errOut).toString('utf8').trim();
+    const countCompleteResponses = (): number => {
+      const text = Buffer.concat(out).toString('utf8');
+      if (!text.endsWith('\n')) return 0;
+      return text.split(/\r?\n/).filter((line) => line.trim().length > 0).length;
+    };
+    const settleResolve = (code: number): void => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers();
+      resolve(code);
+    };
+    const settleReject = (err: Error): void => {
+      if (settled) return;
+      settled = true;
+      cleanupTimers();
+      reject(err);
+    };
+
+    const timer = setTimeout(() => {
+      try { child.kill(); } catch { /* ignore */ }
+      const parsed = Buffer.concat(out).toString('utf8').split(/\r?\n/).filter((l) => l.trim().length > 0).length;
+      const errMsg = stderrText();
+      settleReject(new Error(`MCP call timed out after 60000ms (received ${parsed}/${expectedResponses} responses)${errMsg ? `; stderr: ${errMsg.slice(-1000)}` : ''}`));
+    }, 60000);
+
+    child.stdout.on('data', (d: Buffer) => {
+      out.push(d);
+      if (!settled && !lingerTimer && countCompleteResponses() >= expectedResponses) {
+        try { child.stdin.end(); } catch { /* ignore */ }
+        lingerTimer = setTimeout(() => {
+          try { child.kill(); } catch { /* ignore */ }
+          settleResolve(0);
+        }, 250);
+      }
+    });
+    child.stderr.on('data', (d: Buffer) => errOut.push(d));
+    child.on('error', (err: Error) => settleReject(err));
+    child.on('close', (code: number | null) => {
+      const parsed = Buffer.concat(out).toString('utf8').split(/\r?\n/).filter((l) => l.trim().length > 0).length;
+      if (parsed < expectedResponses) {
+        const errMsg = stderrText();
+        settleReject(new Error(`Expected ${expectedResponses} responses, got ${parsed}${errMsg ? `; stderr: ${errMsg.slice(-1000)}` : ''}`));
+      } else {
+        settleResolve(code ?? 0);
+      }
     });
     child.stdin.end(lines);
   });

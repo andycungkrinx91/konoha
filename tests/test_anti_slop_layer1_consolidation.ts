@@ -1,8 +1,18 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const path = require("path");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
-const { executeAislopScan } = require("../dist/src/mcp/anti_slop");
+const { rmSyncWithRetry } = require("./helpers/fs_cleanup.ts");
+const {
+  buildAislopEnv,
+  executeAislopScan,
+  isAislopInstallIntact,
+  isBrokenModuleCacheError,
+  resolveAislopIndexEntry,
+  resolveScanCommand
+} = require("../dist/src/mcp/anti_slop");
 const workflow = require("../dist/src/mcp/workflow");
 
 test("Layer 1 anti-slop scanner gate fails closed on missing scanner, timeout, corrupt output, warnings, and breaker trip", async (t) => {
@@ -46,4 +56,150 @@ test("Layer 1 anti-slop scanner gate fails closed on missing scanner, timeout, c
   });
   assert.strictEqual(breakerRes.ok, false, "tripped circuit breaker must fail closed (ok: false)");
   assert.strictEqual(breakerRes.pass, false, "tripped circuit breaker must fail closed (pass: false)");
+});
+
+function writeMockAislopInstall(pkgDir, { withWcwidth = true, withWcwidthIndex = true } = {}) {
+  const distDir = path.join(pkgDir, "dist");
+  fs.mkdirSync(distDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(pkgDir, "package.json"),
+    JSON.stringify({
+      name: "aislop",
+      version: "0.24.0",
+      type: "module",
+      dependencies: { wcwidth: "^1.0.1" }
+    }),
+    "utf8"
+  );
+  fs.writeFileSync(
+    path.join(distDir, "index.js"),
+    withWcwidth && withWcwidthIndex
+      ? 'import wcwidth from "wcwidth";\nexport async function scanCommand() {\n  wcwidth("ok");\n  console.log(JSON.stringify({ score: 100, findings: [] }));\n  return { exitCode: 0 };\n}\n'
+      : 'import wcwidth from "wcwidth";\nexport async function scanCommand() { wcwidth("broken"); return { exitCode: 1 }; }\n',
+    "utf8"
+  );
+  if (withWcwidth) {
+    const wcDir = path.join(path.dirname(pkgDir), "wcwidth");
+    fs.mkdirSync(wcDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(wcDir, "package.json"),
+      JSON.stringify({ name: "wcwidth", version: "1.0.1", main: "index.js" }),
+      "utf8"
+    );
+    if (withWcwidthIndex) {
+      fs.writeFileSync(
+        path.join(wcDir, "index.js"),
+        "module.exports = function wcwidth(str) { return String(str || '').length; };\n",
+        "utf8"
+      );
+    }
+  }
+}
+
+test("Aislop resolver skips half-extracted _npx caches and builds isolated retry env", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "konoha-aislop-resolver-"));
+  const prevCache = process.env.npm_config_cache;
+  const prevCacheUpper = process.env.NPM_CONFIG_CACHE;
+  const prevOffline = process.env.npm_config_prefer_offline;
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  try {
+    const cacheDir = path.join(tmpRoot, "npm-cache");
+    const corruptPkg = path.join(cacheDir, "_npx", "74a4a2793e1dc310", "node_modules", "aislop");
+    const missingEntryPkg = path.join(cacheDir, "_npx", "missing_wcwidth_entry", "node_modules", "aislop");
+    const intactPkg = path.join(cacheDir, "_npx", "intact_aislop_cache", "node_modules", "aislop");
+
+    writeMockAislopInstall(intactPkg, { withWcwidth: true, withWcwidthIndex: true });
+    writeMockAislopInstall(corruptPkg, { withWcwidth: false, withWcwidthIndex: false });
+    writeMockAislopInstall(missingEntryPkg, { withWcwidth: true, withWcwidthIndex: false });
+
+    // Force corrupt cache entry to appear newer than intact cache entry
+    const futureSec = Date.now() / 1000 + 30;
+    fs.utimesSync(path.join(corruptPkg, "dist", "index.js"), futureSec, futureSec);
+    fs.utimesSync(path.join(missingEntryPkg, "dist", "index.js"), futureSec - 5, futureSec - 5);
+
+    assert.strictEqual(isAislopInstallIntact(corruptPkg), false, "missing wcwidth dependency must fail integrity check");
+    assert.strictEqual(isAislopInstallIntact(missingEntryPkg), false, "missing wcwidth main file must fail integrity check");
+    assert.strictEqual(isAislopInstallIntact(intactPkg), true, "complete install with wcwidth must pass integrity check");
+
+    const projectDir = path.join(tmpRoot, "sample-project");
+    fs.mkdirSync(path.join(projectDir, "src"), { recursive: true });
+    fs.writeFileSync(path.join(projectDir, "src", "clean.js"), "export const ok = 1;\n", "utf8");
+
+    const emptyHome = path.join(tmpRoot, "home");
+    fs.mkdirSync(emptyHome, { recursive: true });
+    process.env.HOME = emptyHome;
+    process.env.USERPROFILE = emptyHome;
+    process.env.npm_config_cache = cacheDir;
+    process.env.NPM_CONFIG_CACHE = cacheDir;
+    process.env.npm_config_prefer_offline = "true";
+
+    const resolvedFromEnv = resolveAislopIndexEntry(false, projectDir, { home: emptyHome, skipSystemFallback: true });
+    assert.strictEqual(
+      resolvedFromEnv,
+      path.join(intactPkg, "dist", "index.js"),
+      "must skip corrupted _npx entries via npm_config_cache and pick the intact install"
+    );
+
+    const localProj = path.join(tmpRoot, "local-proj");
+    const localPkg = path.join(localProj, "node_modules", "aislop");
+    fs.mkdirSync(path.join(localProj, "src"), { recursive: true });
+    fs.writeFileSync(path.join(localProj, "src", "clean.js"), "'use strict';\nmodule.exports = 1;\n", "utf8");
+    writeMockAislopInstall(localPkg, { withWcwidth: true, withWcwidthIndex: true });
+
+    const scanRes = executeAislopScan(localProj, {
+      home: emptyHome,
+      targetFiles: ["src/clean.js"]
+    });
+    assert.strictEqual(scanRes.ok, true, `executeAislopScan must pass with local intact install: ${scanRes.error}`);
+    assert.strictEqual(scanRes.pass, true);
+    assert.strictEqual(scanRes.score, 100);
+
+    // Broken module cache error detection & isolated cache retry command/env checks
+    const ciStderr =
+      "Error: Cannot find package 'C:\\npm\\cache\\_npx\\74a4a2793e1dc310\\node_modules\\wcwidth\\index.js' " +
+      "imported from C:\\npm\\cache\\_npx\\74a4a2793e1dc310\\node_modules\\aislop\\dist\\cli.js";
+    assert.strictEqual(
+      isBrokenModuleCacheError({ status: 1, stdout: "", stderr: ciStderr }),
+      true,
+      "must recognize ERR_MODULE_NOT_FOUND / Cannot find package inside _npx cache"
+    );
+    assert.strictEqual(
+      isBrokenModuleCacheError({ status: 1, stdout: '{"score":90,"findings":[{"rule":"x"}]}', stderr: ciStderr }),
+      false,
+      "must not treat valid scanner JSON output as broken cache error"
+    );
+    assert.strictEqual(
+      isBrokenModuleCacheError({ status: 1, stdout: "", stderr: "spawnSync nonexistent ENOENT" }),
+      false,
+      "must not trigger broken cache retry on unrelated spawn errors"
+    );
+
+    const retryCmd = resolveScanCommand(process.platform === "win32", localProj, true);
+    assert.strictEqual(
+      retryCmd.scanArgs.includes("--prefer-offline"),
+      false,
+      "fresh isolated retry must omit --prefer-offline"
+    );
+    const isolatedDir = path.join(tmpRoot, "isolated-npx-cache");
+    const retryEnv = buildAislopEnv(
+      { client: null, source: "test", configDir: null, configPath: null, ignorePath: null, config: {}, disabledRules: [] },
+      isolatedDir
+    );
+    assert.strictEqual(retryEnv.npm_config_cache, isolatedDir);
+    assert.strictEqual(retryEnv.NPM_CONFIG_CACHE, isolatedDir);
+    assert.strictEqual(retryEnv.npm_config_prefer_offline, undefined);
+  } finally {
+    if (prevCache === undefined) delete process.env.npm_config_cache;
+    else process.env.npm_config_cache = prevCache;
+    if (prevCacheUpper === undefined) delete process.env.NPM_CONFIG_CACHE;
+    else process.env.NPM_CONFIG_CACHE = prevCacheUpper;
+    if (prevOffline === undefined) delete process.env.npm_config_prefer_offline;
+    else process.env.npm_config_prefer_offline = prevOffline;
+    if (prevHome === undefined) delete process.env.HOME;
+    else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE;
+    else process.env.USERPROFILE = prevUserProfile;
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
+  }
 });
