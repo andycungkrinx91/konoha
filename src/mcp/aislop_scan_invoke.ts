@@ -348,6 +348,20 @@ function _isNpxInvocation(scanCmd: string, scanArgs: string[]): boolean {
     || scanArgs.some((a) => /(?:^|[\\/])npx-cli\.js$/i.test(a));
 }
 
+function _collectCliIgnoredRules(resolvedCfg: AislopResolvedConfig): string[] {
+  const ignored = new Set<string>(resolvedCfg.disabledRules || []);
+  const cfg = resolvedCfg.config;
+  // CLI fallback ignores AISLOP_CONFIG_PATH, so mirror disabled optional checks via --ignore.
+  if (cfg?.quality?.knip === 'off' || cfg?.engines?.['code-quality'] === false) {
+    ignored.add('knip/skipped');
+  }
+  if (cfg?.security?.audit === false || cfg?.engines?.security === false) {
+    ignored.add('security/dependency-audit-skipped');
+    ignored.add('security/vulnerable-dependency');
+  }
+  return Array.from(ignored);
+}
+
 function _buildCliInvocation(args: {
   projectPath: string;
   resolvedCfg: AislopResolvedConfig;
@@ -364,7 +378,7 @@ function _buildCliInvocation(args: {
   const scanCmd = resolved.scanCmd;
   const scanArgs = [...resolved.scanArgs];
   for (const pattern of resolvedCfg.config?.exclude || []) scanArgs.push('--exclude', pattern);
-  for (const ruleId of resolvedCfg.disabledRules || []) scanArgs.push('--ignore', ruleId);
+  for (const ruleId of _collectCliIgnoredRules(resolvedCfg)) scanArgs.push('--ignore', ruleId);
   if (relFiles.length > 0) scanArgs.push('--include', relFiles.join(','));
   else if (targetFiles.length === 1 && options.customCmd) scanArgs.push(targetFiles[0]);
   else if (options.changes !== false) scanArgs.push('--changes');

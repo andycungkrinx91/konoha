@@ -351,10 +351,14 @@ async function run() {
     assert.strictEqual(resCursor.configSource.source, 'client');
     assert.strictEqual(resCursor.configSource.configPath, getClientAislopPaths('cursor', { home: SANDBOX_HOME }).configPath);
     if (resCursor.available) {
-      assert.strictEqual(resCursor.pass, false, 'Cursor default global config should flag sloppy_demo.js');
+      assert.strictEqual(
+        resCursor.pass,
+        false,
+        `Cursor default global config should flag sloppy_demo.js: ${JSON.stringify(resCursor)}`
+      );
       assert.ok(
         resCursor.findings.some((f) => String(f.filePath || f.file || '').includes('sloppy_demo.js')),
-        'Cursor scan should report diagnostics in sloppy_demo.js'
+        `Cursor scan should report diagnostics in sloppy_demo.js: ${JSON.stringify(resCursor.findings)}`
       );
     }
 
@@ -368,7 +372,11 @@ async function run() {
     assert.strictEqual(resOpencode.configSource.source, 'client');
     assert.strictEqual(resOpencode.configSource.configPath, ocPaths.configPath);
     if (resOpencode.available) {
-      assert.strictEqual(resOpencode.pass, true, 'OpenCode global config + .aislopignore excluding sloppy_demo.js should pass');
+      assert.strictEqual(
+        resOpencode.pass,
+        true,
+        `OpenCode global config + .aislopignore excluding sloppy_demo.js should pass: ${JSON.stringify(resOpencode)}`
+      );
       assert.strictEqual(resOpencode.score, 100);
     }
 

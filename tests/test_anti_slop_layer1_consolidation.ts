@@ -317,3 +317,52 @@ test("executeAislopScanAsync scopes runner via config.include, closes stdin on C
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });
+
+test("CLI fallback mirrors disabled knip and security audit settings into --ignore flags", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "konoha-aislop-cli-ignore-"));
+  try {
+    const proj = path.join(tmpRoot, "proj");
+    fs.mkdirSync(path.join(proj, "src"), { recursive: true });
+    fs.writeFileSync(path.join(proj, "src", "clean.js"), "'use strict';\nexport const ok = 1;\n", "utf8");
+    const cfgPath = path.join(tmpRoot, "opencode-config.yml");
+    fs.writeFileSync(
+      cfgPath,
+      [
+        "version: 1",
+        "quality:",
+        "  knip: off",
+        "security:",
+        "  audit: false",
+        "rules:",
+        "  ai-slop/trivial-comment: off",
+        ""
+      ].join("\n"),
+      "utf8"
+    );
+
+    const echoIgnoreCli = writeFakeCli(tmpRoot, "aislop-check-ignore", {
+      nodeScript: [
+        "const args = process.argv.slice(2);",
+        "const ignored = [];",
+        "for (let i = 0; i < args.length; i++) {",
+        "  if (args[i] === '--ignore' && args[i + 1]) ignored.push(args[i + 1]);",
+        "}",
+        "const expected = ['knip/skipped', 'security/dependency-audit-skipped', 'security/vulnerable-dependency', 'ai-slop/trivial-comment'];",
+        "const missing = expected.filter((r) => !ignored.includes(r));",
+        "if (missing.length > 0) {",
+        "  console.log(JSON.stringify({ score: 90, findings: [{ rule: 'missing-ignore', severity: 'error', message: JSON.stringify({ ignored, missing }) }] }));",
+        "  process.exit(1);",
+        "}",
+        "console.log(JSON.stringify({ score: 100, findings: [] }));"
+      ].join("\n")
+    });
+
+    const syncRes = executeAislopScan(proj, { customCmd: echoIgnoreCli, configPath: cfgPath, changes: false, timeoutMs: 5000 });
+    assert.strictEqual(syncRes.pass, true, `sync CLI fallback must forward disabled check ignores: ${JSON.stringify(syncRes)}`);
+
+    const asyncRes = await executeAislopScanAsync(proj, { customCmd: echoIgnoreCli, configPath: cfgPath, changes: false, timeoutMs: 5000 });
+    assert.strictEqual(asyncRes.pass, true, `async CLI fallback must forward disabled check ignores: ${JSON.stringify(asyncRes)}`);
+  } finally {
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
+  }
+});
