@@ -25,6 +25,7 @@ const { closeInboxConnection } = require(path.join(ROOT, 'packages/domain/dist/q
 const { closeConnection: closeCodeIntelConnection } = require(path.join(ROOT, 'packages/domain/dist/code_intel/store'));
 const { SqliteDatabase } = require('@konoha/kernel');
 const modelRouter = require(path.join(ROOT, 'dist/src/mcp/three_asset/model_router'));
+const { resolveClientSpawnSpec } = require(path.join(ROOT, 'dist/src/mcp/three_asset/client_agent_targets'));
 const { synthesize2DScenesWithLlm } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/llm_2d_art_synthesizer'));
 const { compilePromptToStorySpecV4, resolveStageKind } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/prompt_to_spec'));
 const { validateStorySpecV4 } = require(path.join(ROOT, 'dist/src/workflow/yamanaka/video_v4/story_schema'));
@@ -465,6 +466,14 @@ async function run(): Promise<void> {
     });
     const posixSpec = _resolveAgyModelsSpawnSpec('/tmp/bin/agy', 'linux', 'cmd.exe');
     assert.deepStrictEqual(posixSpec, { command: '/tmp/bin/agy', args: ['models'] });
+    const winAcpSpec = resolveClientSpawnSpec('D:\\a\\bin\\agy_acp_mock.cmd', ['acp', '--app-data-dir', 'D:\\a\\antigravity-acp'], 'win32', 'C:\\Windows\\System32\\cmd.exe');
+    assert.deepStrictEqual(winAcpSpec, {
+      command: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/s', '/c', '""D:\\a\\bin\\agy_acp_mock.cmd" "acp" "--app-data-dir" "D:\\a\\antigravity-acp""'],
+      windowsVerbatimArguments: true
+    });
+    const posixAcpSpec = resolveClientSpawnSpec('/tmp/bin/agy', ['acp'], 'linux', 'cmd.exe');
+    assert.deepStrictEqual(posixAcpSpec, { command: '/tmp/bin/agy', args: ['acp'] });
 
     // Cursor cli-config.json (object model + modelParameters) and signed-in antigravity-acp fallback discovery
     const cursorAcpHome = fs.mkdtempSync(path.join(fixtureHome, 'cursor-acp-'));

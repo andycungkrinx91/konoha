@@ -225,6 +225,25 @@ try {
   cmdMod._registerAntigravityExtraReset?.(_resetAntigravityAcpModelCacheForTest);
 } catch { /* standalone unit import */ }
 
+/** Resolve platform-safe spawn command/args so `.cmd`/`.bat` shims run cleanly via ComSpec on Windows. */
+export function resolveClientSpawnSpec(
+  command: string,
+  args: string[],
+  platform: NodeJS.Platform = process.platform,
+  comSpec: string = process.env.ComSpec || 'cmd.exe'
+): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
+  if (platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) {
+    return { command, args };
+  }
+  const quote = (value: string): string => `"${value.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
+  const line = [command, ...args].map(quote).join(' ');
+  return {
+    command: comSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', `"${line}"`],
+    windowsVerbatimArguments: true
+  };
+}
+
 /** Query signed-in Antigravity ACP session for available models with zero browser popup. */
 export async function discoverAntigravityAcpModelsAsync(
   options: { agyBin?: string; homeDir?: string; pathEnv?: string; timeoutMs?: number } = {}
@@ -254,31 +273,41 @@ export async function discoverAntigravityAcpModelsAsync(
       'acp', '--disable-telemetry', '--sandbox', '--include-default-customizations=false',
       '--gemini-dir', session.geminiDir, '--app-data-dir', session.appDataDir
     ];
-    const child = spawn(resolved.executablePath, args, {
-      cwd: process.cwd(),
-      env: buildNonInteractiveClientEnv('antigravity'),
-      shell: false,
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
+    const spawnSpec = resolveClientSpawnSpec(resolved.executablePath, args);
+    let child: ReturnType<typeof spawn>;
     let settled = false;
     let buf = '';
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const finish = (entries: DiscoveredAcpModel[]): void => {
       if (settled) return;
       settled = true;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       inFlightAcpDiscovery.delete(home);
       const ttl = entries.length > 0 ? AGY_ACP_MODEL_CACHE_TTL_MS : AGY_ACP_FAILURE_TTL_MS;
       antigravityAcpCache.set(home, { entries, expiresAt: Date.now() + ttl });
-      try { child.kill('SIGTERM'); } catch { /* exited */ }
+      try { child?.kill('SIGTERM'); } catch { /* exited */ }
       resolve(entries);
     };
-    const timer = setTimeout(() => finish([]), options.timeoutMs || 4500);
+    try {
+      child = spawn(spawnSpec.command, spawnSpec.args, {
+        cwd: process.cwd(),
+        env: buildNonInteractiveClientEnv('antigravity'),
+        shell: false,
+        windowsHide: true,
+        ...(spawnSpec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+    } catch (spawnErr) {
+      process.stderr.write(`[client_agent_targets] ACP model discovery spawn failed: ${spawnErr instanceof Error ? spawnErr.message : String(spawnErr)}\n`);
+      finish([]);
+      return;
+    }
+    timer = setTimeout(() => finish([]), options.timeoutMs || 4500);
     if (typeof timer.unref === 'function') timer.unref();
-    child.stdin.on('error', () => finish([]));
+    child.stdin?.on('error', () => finish([]));
 
     const writeRpc = (payload: Record<string, unknown>): void => {
-      if (settled || child.stdin.destroyed || !child.stdin.writable) return;
+      if (settled || !child.stdin || child.stdin.destroyed || !child.stdin.writable) return;
       try {
         child.stdin.write(`${JSON.stringify(payload)}\n`);
       } catch {
@@ -286,7 +315,7 @@ export async function discoverAntigravityAcpModelsAsync(
       }
     };
 
-    child.stdout.on('data', (chunk: Buffer) => {
+    child.stdout?.on('data', (chunk: Buffer) => {
       buf += chunk.toString('utf8');
       const lines = buf.split(/\r?\n/);
       buf = lines.pop() || '';

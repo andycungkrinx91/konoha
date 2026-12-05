@@ -294,12 +294,10 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
     '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives:\n' +
-    '- Author the 9-field design brief (product, industry, audience, primary_objective, user_outcome, information_architecture, interactions, visual_identity, technical_constraints) before any layout or palette decision.\n' +
-    `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10 (exploration breadth, not a house style)\n` +
-    '- Derive art direction, IA, navigation, theme, and motion from the brief; commerce/SaaS/catalog sections only when the brief requires them.\n' +
-    '- Anti-Template Gate: every section maps to a brief objective; no recycled layout; justified motion; responsive 375/768/1440.\n' +
-    '- Anti-Slop: zero AI-purple gradients, zero boilerplate sections, zero emojis (Phosphor or inline SVG).\n' +
-    '- Branding & QA: `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm only, zero errors/warnings, `rtk aislop scan --changes`.\n'
+    '- Author 9-field design brief (product, industry, audience, objective, outcome, IA, interactions, identity, constraints) before layout/palette.\n' +
+    `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
+    '- Anti-Template Gate: map sections to brief; responsive 375/768/1440; zero AI-purple gradients, zero emojis.\n' +
+    '- Branding & QA: `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk aislop scan --changes`.\n'
   );
 }
 
@@ -478,32 +476,26 @@ function _parseTaskOptions(task: unknown, context: unknown, constraints: unknown
 function _buildFixedTailBlocks(dbAgentName: string, skillsList: string[], flowHash: string | null): string {
   const dualBoundaryAnchor = (
     '## Critical Invariants & Non-Negotiables (Dual-Boundary Anchor)\n\n' +
-    '- STRICT FACTUAL TRUTH: Never fabricate test results or simulated tool outputs.\n' +
-    '- STRICT NO-PUSH / NO-PUBLISH: Never run git push, npm publish, or create remote tags.\n' +
-    '- REQUIRED LOCAL COMMIT IDENTITY: If explicitly committing, use author `andycungkrinx91 <andy.silva270114@gmail.com>`.\n' +
-    '- PRESERVE PROXY GATEWAY: Never modify or disable local OpenAI proxy gateway (port 19999).\n' +
-    '- BOUNDED FILE ACCESS: Always use konoha MCP bounded file tools. Never use shell cat/head/grep.\n' +
-    '- CODE INTELLIGENCE IS MANDATORY: Use `mcp__konoha__code_search`, `code_symbol`, and `code_impact` with the absolute repo root.\n' +
-    '- RTK IS MANDATORY: Prefix shell and test runs with `rtk <command>`; fetch web pages with `rtk curl <url>`, never bare curl, wget, or raw fetch.\n' +
-    '- SOUL ARCHETYPE MANDATORY: Strictly embody your ninja soul archetype behavior directives, voice, and tenets.\n' +
+    '- STRICT FACTUAL TRUTH: Never fabricate test results or simulated output.\n' +
+    '- NO-PUSH / COMMIT: Never git push, publish, or tag. Local author: `andycungkrinx91 <andy.silva270114@gmail.com>`.\n' +
+    '- PROXY GATEWAY: Preserve local OpenAI proxy (port 19999).\n' +
+    '- BOUNDED & CODE INTEL: Use Konoha MCP bounded tools and `mcp__konoha__code_search`/`code_symbol`/`code_impact` (abs root); no shell cat/head/grep.\n' +
+    '- RTK IS MANDATORY: Prefix shell and test runs with `rtk <command>`; fetch web pages with `rtk curl <url>`, never bare curl/wget/fetch.\n' +
     (RESEARCH_AGENTS.has(dbAgentName) ? buildResearchFetchRule(dbAgentName) : '') +
-    (dbAgentName === 'genin' ? '- GENIN READ-ONLY MANDATE: As @genin, strictly read-only mode. Never write, create, overwrite, modify, or delete files.\n' : '') +
-    '- ZERO-AI-SLOP DELIVERY: Before delivery, run `rtk aislop scan --changes` to verify score 100/100 and 0 findings.\n' +
-    '- KAGE 98% CONFIDENCE GATE: Delivery blocked if confidence < 98%.\n\n'
+    (dbAgentName === 'genin' ? '- GENIN READ-ONLY: Strictly read-only; never write, edit, or delete files.\n' : '') +
+    '- ZERO-AI-SLOP & KAGE 98% CONFIDENCE GATE: Embody soul archetype; run `rtk aislop scan --changes` (100/100, 0 findings); block delivery if confidence < 98%.\n\n'
   );
   const executionProtocol = (
-    `You are ${dbAgentName}. The payload below is the subagent contract the caller must hand to the spawned \`${dbAgentName}\` subagent; the caller must not execute it.\n\n` +
+    `You are ${dbAgentName}. Hand this contract to the spawned \`${dbAgentName}\` subagent; do not execute it yourself.\n\n` +
     '## Execution Protocol\n\n' +
-    `0. Mandatory Skills Activation: Before taking actions, Spawn \`konoha.use_skills(skills=${JSON.stringify(skillsList)}${flowHash ? `, flow_hash="${flowHash}"` : ''})\` to load and bind references.\n` +
-    '1. Search with konoha code_search and prefix shell commands with `rtk` (see anchor).\n' +
-    `2. Embody the ${dbAgentName} soul; no filler or ungrounded claims.\n` +
+    `0. Activate skills: \`konoha.use_skills(skills=${JSON.stringify(skillsList)}${flowHash ? `, flow_hash="${flowHash}"` : ''})\`.\n` +
+    '1. Search with `code_search`; prefix shell commands with `rtk`.\n' +
+    `2. Embody ${dbAgentName} soul; keep context, constraints, and boundaries intact.\n` +
     (dbAgentName === 'genin'
-      ? '3. Genin Strict Read-Only Mode: Strictly explore and inspect. Never create, edit, overwrite, or delete files.\n'
-      : '3. Context Preservation: Preserve all intermediate context, architectural boundaries, and constraints. Never omit context in execution.\n') +
-    '4. Execute the task directly as described in TASK INSTRUCTIONS below, inside the spawned subagent.\n' +
-    '5. Validate your work: execute framework validation checks and verify 0 errors and 0 warnings.\n' +
-    '6. Run `rtk aislop scan --changes`; zero findings required.\n' +
-    '7. When complete, report results and validation evidence via `report_from_agent`, followed by mandatory `@kage` review before final delivery.\n\n'
+      ? '3. Genin Read-Only: explore only; never create, edit, or delete files.\n'
+      : '3. Execute TASK INSTRUCTIONS in the spawned subagent.\n') +
+    '4. Validate (0 errors/warnings) + `rtk aislop scan --changes` (0 findings).\n' +
+    '5. Report evidence via `report_from_agent`, then `@kage` review.\n\n'
   );
   return `${dualBoundaryAnchor}${executionProtocol}`;
 }

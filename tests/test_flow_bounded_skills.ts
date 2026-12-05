@@ -74,7 +74,9 @@ assert.strictEqual(agentRes1.flow_hash, sanninRes.flow_hash, 'Agent must return 
 assert.ok(agentRes1.instructions.includes('Active Flow Skills'), 'Instructions must declare Active Flow Skills');
 assert.ok(agentRes1.instructions.includes(`Bound to Flow ${sanninRes.flow_hash}`), 'Instructions must anchor to flow_hash');
 assert.ok(agentRes1.instructions.includes('ADHD Shaping (Soul-Bound)'), 'Instructions must contain soul-bound ADHD shaping');
-assert.ok(agentRes1.instructions.includes('Anti-Slop Discipline (Soul-Bound)'), 'Instructions must contain soul-bound anti-slop discipline');
+assert.ok(agentRes1.instructions.includes('ASD-STE100 (Soul-Bound)'), 'Instructions must contain soul-bound ASD-STE100 discipline');
+assert.ok(agentRes1.instructions.includes('- Fundamentals:'), 'Instructions must contain structured v3 soul fundamentals');
+assert.ok(agentRes1.instructions.includes('Anti-Slop Mandate'), 'Instructions must contain Anti-Slop Mandate discipline');
 assert.ok(Buffer.byteLength(agentRes1.instructions, 'utf8') < 8000, `Prompt must be < 8000 bytes (got ${Buffer.byteLength(agentRes1.instructions, 'utf8')})`);
 console.log('  ✓ Turn 1 prompt binds active flow skills and soul behaviors under 8,000 bytes.');
 

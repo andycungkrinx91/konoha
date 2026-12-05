@@ -16,6 +16,7 @@ import {
   canonicalClientKey,
   resolveAntigravityAcpSession,
   resolveClientHarnessExecutable,
+  resolveClientSpawnSpec,
   resolveEffectivePathEnv
 } from './client_agent_targets';
 
@@ -144,15 +145,6 @@ function normalizeModelFlag(client: string, rawModel: string): string {
   return cleaned;
 }
 
-function _spawnArgsForPlatform(command: string, args: string[]): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
-  if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) {
-    return { command, args };
-  }
-  const quote = (value: string): string => `"${value.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
-  const line = [command, ...args].map(quote).join(' ');
-  return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], windowsVerbatimArguments: true };
-}
-
 function _terminateChild(child: SpawnedIoChild): void {
   try {
     child.kill('SIGTERM');
@@ -246,7 +238,7 @@ function _spawnClientProcess(
   targetUrl: string,
   homeDir?: string
 ): SpawnedIoChild {
-  const spawnSpec = _spawnArgsForPlatform(executablePath, args);
+  const spawnSpec = resolveClientSpawnSpec(executablePath, args);
   const env = _buildChildEnvWithHome(client, homeDir);
   try {
     return spawn(spawnSpec.command, spawnSpec.args, {
