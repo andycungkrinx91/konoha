@@ -30,12 +30,27 @@ export async function runAislopScanPayload(payload: RunnerPayload): Promise<numb
     throw new Error(`Resolved aislop entry does not export scanCommand: ${resolvedIndex}`);
   }
 
-  const res = await mod.scanCommand(payload.projectPath, payload.config, payload.scanOptions);
+  const scanOptions = payload.scanOptions || {};
+  const baseConfig = payload.config && typeof payload.config === 'object' ? payload.config : {};
+  const includePatterns = Array.isArray(scanOptions.include) && scanOptions.include.length > 0
+    ? scanOptions.include
+    : (Array.isArray((baseConfig as { include?: unknown }).include) ? (baseConfig as { include: unknown[] }).include : []);
+  const effectiveConfig = { ...baseConfig, include: includePatterns };
+
+  const res = await mod.scanCommand(payload.projectPath, effectiveConfig, scanOptions);
   return res && typeof res.exitCode === 'number' ? res.exitCode : 0;
 }
 
+async function _readStdinUtf8(): Promise<string> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) {
+    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 export async function main(): Promise<void> {
-  const raw = fs.readFileSync(0, 'utf8');
+  const raw = await _readStdinUtf8();
   const payload = JSON.parse(raw) as RunnerPayload;
   const exitCode = await runAislopScanPayload(payload);
   if (exitCode !== 0) {

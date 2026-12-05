@@ -10,7 +10,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { spawnSync, spawn, SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'child_process';
+import { spawnSync, spawn, ChildProcess, SpawnSyncOptionsWithStringEncoding, SpawnSyncReturns } from 'child_process';
 import { swallow } from '@konoha/kernel';
 import { resolveClientAislopConfig } from '../aislop_config_optional';
 import type { OptionalAislopConfig as AislopResolvedConfig } from '../aislop_config_optional';
@@ -27,8 +27,9 @@ import {
   SlopFinding
 } from './anti_slop_types';
 
-const ISOLATED_RETRY_WIN_MS = 90000;
+const ISOLATED_RETRY_WIN_MS = 120000;
 const ISOLATED_RETRY_POSIX_MS = 60000;
+const POST_KILL_SETTLE_MS = 1500;
 
 function _resolveScanClient(options: AislopScanOptions = {}): string {
   if (options.client) return options.client;
@@ -119,6 +120,44 @@ function _resolveAislopScanRunnerPath(): string {
   return path.resolve(__dirname, '..', 'aislop_scan_runner.js');
 }
 
+function _terminateScannerChild(child: ChildProcess): void {
+  if (!child.pid) {
+    try {
+      child.kill();
+    } catch (err) {
+      swallow(err, 'aislop_scan_invoke.killNoPid');
+    }
+    return;
+  }
+  if (process.platform === 'win32') {
+    try {
+      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+        timeout: 3000
+      });
+    } catch (err) {
+      swallow(err, 'aislop_scan_invoke.taskkill');
+    }
+    try {
+      if (child.exitCode === null && child.signalCode === null) child.kill();
+    } catch (err) {
+      swallow(err, 'aislop_scan_invoke.killWinFallback');
+    }
+    return;
+  }
+  try {
+    process.kill(-child.pid, 'SIGKILL');
+  } catch (err) {
+    swallow(err, 'aislop_scan_invoke.killProcessGroup');
+    try {
+      if (child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    } catch (killErr) {
+      swallow(killErr, 'aislop_scan_invoke.killFallback');
+    }
+  }
+}
+
 /**
  * Async twin of the scanner spawn: the MCP server dispatches tool calls on one
  * event loop, so a blocking spawnSync starves every other JSON-RPC response.
@@ -135,19 +174,21 @@ function _spawnScannerAsync(
       cwd: opts.cwd,
       env: opts.env,
       windowsHide: true,
-      shell: Boolean(opts.shell)
+      shell: Boolean(opts.shell),
+      detached: process.platform !== 'win32',
+      // Close stdin for CLI fallback; an open pipe can stall tools checking !isTTY.
+      stdio: [stdinPayload !== undefined ? 'pipe' : 'ignore', 'pipe', 'pipe']
     });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
     let timedOut = false;
-    const timer = setTimeout(() => {
-      timedOut = true;
-      try { child.kill(); } catch { /* already gone */ }
-    }, opts.timeout);
-    child.stdout?.on('data', (d: Buffer) => stdout.push(d));
-    child.stderr?.on('data', (d: Buffer) => stderr.push(d));
+    let settled = false;
+    let settleGuard: ReturnType<typeof setTimeout> | null = null;
     const finish = (status: number | null, err: Error | null): void => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timer);
+      if (settleGuard) clearTimeout(settleGuard);
       const outText = Buffer.concat(stdout).toString('utf8');
       const errText = Buffer.concat(stderr).toString('utf8');
       // A spawnSync-shaped result so both callers share one consumer path.
@@ -162,10 +203,21 @@ function _spawnScannerAsync(
       if (err) result.error = err;
       resolve(result);
     };
+    const timer = setTimeout(() => {
+      timedOut = true;
+      _terminateScannerChild(child);
+      // Force-settle if a Windows grandchild keeps stdout/stderr handles open.
+      settleGuard = setTimeout(() => finish(null, null), POST_KILL_SETTLE_MS);
+      if (typeof settleGuard.unref === 'function') settleGuard.unref();
+    }, opts.timeout);
+    child.stdout?.on('data', (d: Buffer) => stdout.push(d));
+    child.stderr?.on('data', (d: Buffer) => stderr.push(d));
     child.on('error', (err: Error) => finish(null, err));
     child.on('close', (code: number | null) => finish(code, null));
-    child.stdin?.on('error', () => { /* child may exit before reading stdin */ });
-    if (stdinPayload !== undefined) child.stdin?.end(stdinPayload);
+    if (stdinPayload !== undefined && child.stdin) {
+      child.stdin.on('error', (err: Error) => swallow(err, 'aislop_scan_invoke.stdinError'));
+      child.stdin.end(stdinPayload);
+    }
   });
 }
 
@@ -176,6 +228,7 @@ function _buildRunnerInvocation(
   relFiles: string[],
   options: AislopScanOptions
 ): { args: string[]; env: NodeJS.ProcessEnv; timeout: number; stdinPayload: string } {
+  const baseConfig = (resolvedCfg.config && typeof resolvedCfg.config === 'object') ? resolvedCfg.config : {};
   const includePatterns = relFiles.length > 0
     ? relFiles
     : (Array.isArray(resolvedCfg.config?.include) ? resolvedCfg.config.include : []);
@@ -183,7 +236,11 @@ function _buildRunnerInvocation(
   const payload = {
     aislopIndexPath,
     projectPath: path.resolve(projectPath),
-    config: resolvedCfg.config,
+    // aislop prepareScan filters files using config.include, not scanOptions.include.
+    config: {
+      ...baseConfig,
+      include: includePatterns
+    },
     scanOptions: {
       changes: changesMode,
       staged: Boolean(options.staged),
@@ -262,6 +319,16 @@ export function isBrokenModuleCacheError(res: Pick<SpawnSyncReturns<string>, 'st
   return /(?:ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND|Cannot find (?:package|module))/i.test(combined);
 }
 
+function _quoteWinCmdArg(arg: string): string {
+  if (!arg) return '""';
+  return /[\s"&|<>()^%!]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg;
+}
+
+function _isNpxInvocation(scanCmd: string, scanArgs: string[]): boolean {
+  return /(?:^|[\\/])npx(?:\.cmd)?$/i.test(scanCmd)
+    || scanArgs.some((a) => /(?:^|[\\/])npx-cli\.js$/i.test(a));
+}
+
 function _buildCliInvocation(args: {
   projectPath: string;
   resolvedCfg: AislopResolvedConfig;
@@ -284,12 +351,13 @@ function _buildCliInvocation(args: {
   else if (options.changes !== false) scanArgs.push('--changes');
 
   const baseTimeout = options.timeoutMs || (isWin ? 60000 : 30000);
-  const timeout = isolatedCacheDir
+  const needsNpxWindow = !options.timeoutMs && (Boolean(isolatedCacheDir) || (!options.customCmd && _isNpxInvocation(scanCmd, scanArgs)));
+  const timeout = needsNpxWindow
     ? Math.max(baseTimeout, isWin ? ISOLATED_RETRY_WIN_MS : ISOLATED_RETRY_POSIX_MS)
     : baseTimeout;
-  const shell = isWin && /\.cmd$/i.test(scanCmd);
+  const shell = isWin && /\.(?:cmd|bat)$/i.test(scanCmd);
   return {
-    command: shell ? `"${scanCmd}" ${scanArgs.join(' ')}` : scanCmd,
+    command: shell ? `${_quoteWinCmdArg(scanCmd)} ${scanArgs.map(_quoteWinCmdArg).join(' ')}` : scanCmd,
     args: shell ? [] : scanArgs,
     env: buildAislopEnv(resolvedCfg, isolatedCacheDir),
     timeout,
@@ -338,7 +406,25 @@ async function _executeViaCliFallbackAsync(args: {
   });
 }
 
-export async function executeAislopScanAsync(projectPath: string, options: AislopScanOptions = {}): Promise<AislopScanResult> {
+interface CliExecutionArgs {
+  projectPath: string;
+  resolvedCfg: AislopResolvedConfig;
+  relFiles: string[];
+  targetFiles: string[];
+  isWin: boolean;
+  options: AislopScanOptions;
+  isolatedCacheDir?: string;
+}
+
+interface ScanExecutionPlan {
+  resolvedCfg: AislopResolvedConfig;
+  mockResult?: AislopScanResult;
+  aislopIndexPath: string | null;
+  runnerExists: boolean;
+  cliArgs: CliExecutionArgs;
+}
+
+function _createScanExecutionPlan(projectPath: string, options: AislopScanOptions): ScanExecutionPlan {
   const clientName = _resolveScanClient(options);
   const resolvedCfg = resolveClientAislopConfig({
     client: clientName,
@@ -347,122 +433,90 @@ export async function executeAislopScanAsync(projectPath: string, options: Aislo
     configPath: options.configPath,
     ignorePath: options.ignorePath
   });
-
-  if (options.mockOutput !== undefined) {
-    return _attachConfigSource(
-      parseScannerJsonOutput(options.mockOutput, 'Corrupt or non-JSON scanner output'),
-      resolvedCfg
-    );
-  }
-
-  const isWin = process.platform === 'win32';
   const targetFiles = Array.isArray(options.targetFiles)
     ? options.targetFiles
     : (Array.isArray(options.changedFiles) ? options.changedFiles : []);
   const relFiles = _toRelativeTargetFiles(projectPath, targetFiles);
+  const isWin = process.platform === 'win32';
+  const cliArgs: CliExecutionArgs = { projectPath, resolvedCfg, relFiles, targetFiles, isWin, options };
+  if (options.mockOutput !== undefined) {
+    return {
+      resolvedCfg,
+      mockResult: _attachConfigSource(
+        parseScannerJsonOutput(options.mockOutput, 'Corrupt or non-JSON scanner output'),
+        resolvedCfg
+      ),
+      aislopIndexPath: null,
+      runnerExists: false,
+      cliArgs
+    };
+  }
+  const aislopIndexPath = options.customCmd
+    ? null
+    : resolveAislopIndexEntry(isWin, projectPath, { home: options.home });
+  const runnerExists = Boolean(aislopIndexPath && fs.existsSync(_resolveAislopScanRunnerPath()));
+  return { resolvedCfg, aislopIndexPath, runnerExists, cliArgs };
+}
 
+function _shouldRetryBrokenCache(options: AislopScanOptions, res: SpawnSyncReturns<string>): boolean {
+  return !options.customCmd && !res.error && isBrokenModuleCacheError(res);
+}
+
+function _finalizeScanOutput(res: SpawnSyncReturns<string>, resolvedCfg: AislopResolvedConfig): AislopScanResult {
+  if (res.error) {
+    return _failScan('scanner_execution_failed', res.error.message, resolvedCfg);
+  }
+  if (res.status !== 0 && (!res.stdout || !res.stdout.includes('{'))) {
+    const errMsg = res.signal
+      ? `Scanner terminated by ${res.signal}`
+      : ((res.stderr || '').trim() || `Scanner exited with status ${res.status}`);
+    return _failScan('scanner_nonzero_exit', errMsg, resolvedCfg);
+  }
+  return _attachConfigSource(
+    parseScannerJsonOutput(res.stdout, 'No valid JSON found in scanner output'),
+    resolvedCfg
+  );
+}
+
+export async function executeAislopScanAsync(projectPath: string, options: AislopScanOptions = {}): Promise<AislopScanResult> {
+  const plan = _createScanExecutionPlan(projectPath, options);
+  if (plan.mockResult) return plan.mockResult;
   try {
-    const aislopIndexPath = options.customCmd
-      ? null
-      : resolveAislopIndexEntry(isWin, projectPath, { home: options.home });
-    const runnerPath = _resolveAislopScanRunnerPath();
-    const runnerExists = Boolean(aislopIndexPath && fs.existsSync(runnerPath));
-    let res = runnerExists && aislopIndexPath
-      ? await _executeViaRunnerAsync(projectPath, aislopIndexPath, resolvedCfg, relFiles, options)
-      : await _executeViaCliFallbackAsync({ projectPath, resolvedCfg, relFiles, targetFiles, isWin, options });
-
-    if (!options.customCmd && !res.error && isBrokenModuleCacheError(res)) {
+    let res = plan.runnerExists && plan.aislopIndexPath
+      ? await _executeViaRunnerAsync(projectPath, plan.aislopIndexPath, plan.resolvedCfg, plan.cliArgs.relFiles, options)
+      : await _executeViaCliFallbackAsync(plan.cliArgs);
+    if (_shouldRetryBrokenCache(options, res)) {
       const isolatedCacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-npx-cache-'));
       try {
-        res = await _executeViaCliFallbackAsync({
-          projectPath, resolvedCfg, relFiles, targetFiles, isWin, options, isolatedCacheDir
-        });
+        res = await _executeViaCliFallbackAsync({ ...plan.cliArgs, isolatedCacheDir });
       } finally {
         _removeTempDirBestEffort(isolatedCacheDir);
       }
     }
-
-    if (res.error) {
-      return _failScan('scanner_execution_failed', res.error.message, resolvedCfg);
-    }
-    if (res.status !== 0 && (!res.stdout || !res.stdout.includes('{'))) {
-      const errMsg = (res.stderr || '').trim() || `Scanner exited with status ${res.status}`;
-      return _failScan('scanner_nonzero_exit', errMsg, resolvedCfg);
-    }
-    return _attachConfigSource(
-      parseScannerJsonOutput(res.stdout, 'No valid JSON found in scanner output'),
-      resolvedCfg
-    );
+    return _finalizeScanOutput(res, plan.resolvedCfg);
   } catch (err) {
-    return _failScan('scanner_failure', (err as Error).message, resolvedCfg);
+    return _failScan('scanner_failure', (err as Error).message, plan.resolvedCfg);
   }
 }
 
 export function executeAislopScan(projectPath: string, options: AislopScanOptions = {}): AislopScanResult {
-  const clientName = _resolveScanClient(options);
-  const resolvedCfg = resolveClientAislopConfig({
-    client: clientName,
-    home: options.home,
-    konohaHome: options.konohaHome,
-    configPath: options.configPath,
-    ignorePath: options.ignorePath
-  });
-
-  if (options.mockOutput !== undefined) {
-    return _attachConfigSource(
-      parseScannerJsonOutput(options.mockOutput, 'Corrupt or non-JSON scanner output'),
-      resolvedCfg
-    );
-  }
-
-  const isWin = process.platform === 'win32';
-  const targetFiles = Array.isArray(options.targetFiles)
-    ? options.targetFiles
-    : (Array.isArray(options.changedFiles) ? options.changedFiles : []);
-  const relFiles = _toRelativeTargetFiles(projectPath, targetFiles);
-
+  const plan = _createScanExecutionPlan(projectPath, options);
+  if (plan.mockResult) return plan.mockResult;
   try {
-    const aislopIndexPath = options.customCmd
-      ? null
-      : resolveAislopIndexEntry(isWin, projectPath, { home: options.home });
-    const runnerPath = _resolveAislopScanRunnerPath();
-    const runnerExists = Boolean(aislopIndexPath && fs.existsSync(runnerPath));
-    let res = runnerExists && aislopIndexPath
-      ? _executeViaRunner(projectPath, aislopIndexPath, resolvedCfg, relFiles, options)
-      : _executeViaCliFallback({ projectPath, resolvedCfg, relFiles, targetFiles, isWin, options });
-
-    if (!options.customCmd && !res.error && isBrokenModuleCacheError(res)) {
+    let res = plan.runnerExists && plan.aislopIndexPath
+      ? _executeViaRunner(projectPath, plan.aislopIndexPath, plan.resolvedCfg, plan.cliArgs.relFiles, options)
+      : _executeViaCliFallback(plan.cliArgs);
+    if (_shouldRetryBrokenCache(options, res)) {
       const isolatedCacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-npx-cache-'));
       try {
-        res = _executeViaCliFallback({
-          projectPath,
-          resolvedCfg,
-          relFiles,
-          targetFiles,
-          isWin,
-          options,
-          isolatedCacheDir
-        });
+        res = _executeViaCliFallback({ ...plan.cliArgs, isolatedCacheDir });
       } finally {
         _removeTempDirBestEffort(isolatedCacheDir);
       }
     }
-
-    if (res.error) {
-      return _failScan('scanner_execution_failed', res.error.message, resolvedCfg);
-    }
-
-    if (res.status !== 0 && (!res.stdout || !res.stdout.includes('{'))) {
-      const errMsg = (res.stderr || '').trim() || `Scanner exited with status ${res.status}`;
-      return _failScan('scanner_nonzero_exit', errMsg, resolvedCfg);
-    }
-
-    return _attachConfigSource(
-      parseScannerJsonOutput(res.stdout, 'No valid JSON found in scanner output'),
-      resolvedCfg
-    );
+    return _finalizeScanOutput(res, plan.resolvedCfg);
   } catch (err) {
-    return _failScan('scanner_failure', (err as Error).message, resolvedCfg);
+    return _failScan('scanner_failure', (err as Error).message, plan.resolvedCfg);
   }
 }
 

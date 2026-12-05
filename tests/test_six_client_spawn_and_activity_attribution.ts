@@ -19,7 +19,7 @@ const fs: typeof import('node:fs') = require('node:fs');
 const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const spawner = require(path.join(ROOT, 'dist', 'src', 'mcp', 'subagent_spawner.js'));
@@ -44,7 +44,22 @@ function makeMockBin(dir: string, name: string, body: string): string {
   return writeFakeCli(dir, name, { nodeScript: `'use strict';\n${body}\n` });
 }
 
-async function callMcpSession(env: Record<string, string | undefined>, rootDir: string, calls: Array<{ name: string; arguments: Record<string, unknown> }>): Promise<number> {
+function terminateMcpChildTree(child: import('node:child_process').ChildProcess): void {
+  if (process.platform === 'win32' && child.pid) {
+    try {
+      spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true, timeout: 3000 });
+    } catch { /* fallback to child.kill below */ }
+  }
+  try { child.kill(); } catch { /* ignore */ }
+}
+
+async function callMcpSession(
+  env: Record<string, string | undefined>,
+  rootDir: string,
+  calls: Array<{ name: string; arguments: Record<string, unknown> }>,
+  // Windows cold npx extraction for aislop (11k+ files) plus retry can exceed 60s.
+  timeoutMs: number = process.platform === 'win32' ? 240000 : 120000
+): Promise<number> {
   const entry = path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js');
   const expectedResponses = calls.length + 1;
   const lines = [
@@ -84,18 +99,18 @@ async function callMcpSession(env: Record<string, string | undefined>, rootDir: 
     };
 
     const timer = setTimeout(() => {
-      try { child.kill(); } catch { /* ignore */ }
+      terminateMcpChildTree(child);
       const parsed = Buffer.concat(out).toString('utf8').split(/\r?\n/).filter((l) => l.trim().length > 0).length;
       const errMsg = stderrText();
-      settleReject(new Error(`MCP call timed out after 60000ms (received ${parsed}/${expectedResponses} responses)${errMsg ? `; stderr: ${errMsg.slice(-1000)}` : ''}`));
-    }, 60000);
+      settleReject(new Error(`MCP call timed out after ${timeoutMs}ms (received ${parsed}/${expectedResponses} responses)${errMsg ? `; stderr: ${errMsg.slice(-1000)}` : ''}`));
+    }, timeoutMs);
 
     child.stdout.on('data', (d: Buffer) => {
       out.push(d);
       if (!settled && !lingerTimer && countCompleteResponses() >= expectedResponses) {
         try { child.stdin.end(); } catch { /* ignore */ }
         lingerTimer = setTimeout(() => {
-          try { child.kill(); } catch { /* ignore */ }
+          terminateMcpChildTree(child);
           settleResolve(0);
         }, 250);
       }
@@ -427,16 +442,17 @@ async function runTests(): Promise<void> {
     // `get_skill` reply could not be written until the whole scan finished
     // (which exceeded the client timeout on Windows).
     const arrivalOrder = await new Promise<number[]>((resolve, reject) => {
+      const probeTimeoutMs = process.platform === 'win32' ? 240000 : 120000;
       const child = spawn(process.execPath, [path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js')], {
         env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, ACTIVE_CLIENT: 'claudecode', KONOHA_DB_PATH: process.env.KONOHA_DB_PATH },
         stdio: ['pipe', 'pipe', 'pipe']
       });
       const answered: number[] = [];
       let buf = '';
-      const timer = setTimeout(() => { child.kill(); reject(new Error('concurrency probe timed out')); }, 90000);
+      const timer = setTimeout(() => { terminateMcpChildTree(child); reject(new Error(`concurrency probe timed out after ${probeTimeoutMs}ms`)); }, probeTimeoutMs);
       child.stdout.on('data', (d: Buffer) => {
         buf += d.toString('utf8');
-        const lines = buf.split('\n');
+        const lines = buf.split(/\r?\n/);
         buf = lines.pop() || '';
         for (const line of lines) {
           if (!line.trim()) continue;
@@ -446,7 +462,7 @@ async function runTests(): Promise<void> {
           } catch { /* partial line */ }
           if (answered.length === 3) {
             clearTimeout(timer);
-            child.kill();
+            terminateMcpChildTree(child);
             resolve(answered);
           }
         }

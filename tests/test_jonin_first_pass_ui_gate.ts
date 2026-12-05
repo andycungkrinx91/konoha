@@ -357,6 +357,49 @@ async function runTests(): Promise<void> {
       }
     }
 
+
+    // Surface awareness: the marketing gates (3D hero carousel, bottom dock) must not
+    // hard-reject dashboards/admin/docs builds that legitimately ship neither.
+    const dashCss = GOOD_CSS
+      .replace(/\.hero-3d-stage \{[^}]*\}/, '')
+      .replace(/\.bottom-dock \{[^}]*\}/, '');
+    const dashHtml = `<!doctype html>
+<html data-theme="dark"><head><style>${dashCss}</style></head>
+<body>
+  <nav class="glass-nav"><a href="#metrics">Metrics</a>
+    <button data-theme-toggle onclick="document.documentElement.setAttribute('data-theme','light');localStorage.setItem('konoha-theme','light')">Theme</button>
+  </nav>
+  <main><section class="glass-card"><h1>Revenue</h1></section></main>
+</body></html>`;
+    const appDir = path.join(tmpRoot, 'dashboard-app');
+    fs.mkdirSync(path.join(appDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(appDir, 'src', 'dashboard.css'), dashCss, 'utf8');
+    fs.writeFileSync(path.join(appDir, 'src', 'dashboard.html'), dashHtml, 'utf8');
+    const dashFiles = ['src/dashboard.css', 'src/dashboard.html'];
+
+    const inferred = auditProjectUiDirectory(appDir, dashFiles);
+    assert.equal(inferred.surface, 'application', `Expected application surface, got ${inferred.surface}`);
+    assert.equal(inferred.passed, true, `Dashboard surface must pass: ${inferred.issues.join(' | ')}`);
+    assert.ok(inferred.advisories.length >= 2, 'Carousel and bottom dock must be recorded as advisories');
+
+    const forcedMarketing = auditProjectUiDirectory(appDir, dashFiles, { surface: 'marketing' });
+    assert.equal(forcedMarketing.passed, false, 'Marketing surface must still enforce the carousel/dock gates');
+    assert.ok(forcedMarketing.issues.some((i: string) => /carousel/i.test(i)), 'Marketing surface must block a missing hero carousel');
+
+    const optedOut = auditProjectUiDirectory(appDir, dashFiles, { surface: 'marketing', optOut: true });
+    assert.equal(optedOut.passed, true, `Opt-out must not block: ${optedOut.issues.join(' | ')}`);
+    assert.equal(optedOut.opt_out, true);
+    assert.ok(optedOut.advisories.length > 0, 'Opt-out must record every waived gate as an advisory, never silently drop it');
+
+    // Deterministic design tokens: the same project name must always yield the same palette.
+    const palA = JSON.parse(buildFromText('determinism-alpha', 'Landing page', 'nextjs')).design_tokens.gradient_palette;
+    const palB = JSON.parse(buildFromText('determinism-alpha', 'Landing page', 'nextjs')).design_tokens.gradient_palette;
+    const palC = JSON.parse(buildFromText('determinism-beta', 'Landing page', 'nextjs')).design_tokens.gradient_palette;
+    assert.deepEqual(palA.colors, palB.colors, 'Same project name must produce an identical gradient palette');
+    assert.deepEqual(palA.css_tokens_block, palB.css_tokens_block, 'Same project name must produce identical CSS tokens');
+    assert.notDeepEqual(palA.colors, palC.colors, 'Different project names must still vary the palette');
+    console.log('  ok   surface awareness, opt-out, and deterministic palette verified');
+
     console.log('PASS test_jonin_first_pass_ui_gate');
   } finally {
     rmSyncWithRetry(tmpRoot);

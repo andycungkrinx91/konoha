@@ -405,7 +405,7 @@ function buildFromSource(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
-      ...buildSpecCommon.buildReferenceDesignTokens()
+      ...buildSpecCommon.buildReferenceDesignTokens(name)
     },
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],

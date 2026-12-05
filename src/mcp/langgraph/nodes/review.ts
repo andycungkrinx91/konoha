@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { loadWorkflowStatus, saveWorkflowStatus } = require('../../workflow_common') as typeof import('../../workflow_common');
-const { runAislopGate } = require('../../workflow_dispatch') as { runAislopGate: typeof import('../../workflow_dispatch').runAislopGate };
+const { runAislopGateAsync } = require('../../workflow_dispatch') as { runAislopGateAsync: typeof import('../../workflow_dispatch').runAislopGateAsync };
 const { applyGate2Choice, buildGate2Prompt, parseGateChoice } = require('../../workflow_gates') as typeof import('../../workflow_gates');
 const sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager') as typeof import('../../../workflow/kage-reviewer/sdlc_manager');
 const { superviseLifecycleStage } = require('../../../workflow/kage-reviewer/advisor_monitor') as { superviseLifecycleStage: typeof import('../../../workflow/kage-reviewer/advisor_monitor').superviseLifecycleStage };
@@ -228,10 +228,10 @@ function _delegationGuard(state: AnyRec, status: AnyRec, taskDir: string): AnyRe
  * against a frozen score and could never recover, even after the code was fixed.
  * @returns {boolean} true when the gate ran enforced-but-bypassed for a test run
  */
-function _applySlopGate(projectPath: string, status: AnyRec): boolean {
+async function _applySlopGate(projectPath: string, status: AnyRec): Promise<boolean> {
   let aislopTestBypass = false;
   try {
-    const gateRes = runAislopGate(projectPath, status);
+    const gateRes = await runAislopGateAsync(projectPath, status);
     if (gateRes && gateRes.enforced === false && gateRes.ok === true) {
       aislopTestBypass = true;
     }
@@ -266,7 +266,7 @@ export async function reviewNode(state: AnyRec): Promise<AnyRec> {
   const delegationBlocked = _delegationGuard(state, status, taskDir);
   if (delegationBlocked) return delegationBlocked;
 
-  const aislopTestBypass = _applySlopGate(projectPath, status);
+  const aislopTestBypass = await _applySlopGate(projectPath, status);
 
   const rootRecord = sdlcManager.getTask(rootId);
   const rootEvidence = (rootRecord && rootRecord.evidence && typeof rootRecord.evidence === 'object') ? rootRecord.evidence : null;

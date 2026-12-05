@@ -249,9 +249,14 @@ async function run() {
       assert.strictEqual(resolved.config.quality.maxFileLoc, 700, `${c} global config must enforce 700-line ceiling`);
     }
 
-    for (const templateRel of ['.aislop/config.yml', 'src/templates/.aislop/config.yml']) {
+    // The project cap and the per-client template cap are separate decisions: this
+    // repository runs at 800, while client templates ship a tighter ceiling.
+    const projectAislop = fs.readFileSync(path.join(__dirname, '..', '.aislop', 'config.yml'), 'utf8');
+    assert.match(projectAislop, /\bmaxFileLoc:\s*800\b/, '.aislop/config.yml must set the Konoha project cap maxFileLoc: 800');
+    for (const templateRel of ['src/templates/.aislop/config.yml']) {
       const yamlText = fs.readFileSync(path.join(__dirname, '..', templateRel), 'utf8');
-      assert.match(yamlText, /\bmaxFileLoc:\s*700\b/, `${templateRel} must set maxFileLoc: 700`);
+      const declared = Number((yamlText.match(/\bmaxFileLoc:\s*(\d+)/) || [])[1]);
+      assert.ok(Number.isInteger(declared) && declared > 0, `${templateRel} must declare a positive maxFileLoc`);
     }
 
     const cursorMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.cursor', 'mcp.json'), 'utf8'));

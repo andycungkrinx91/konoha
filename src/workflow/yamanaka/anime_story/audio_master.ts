@@ -111,6 +111,7 @@ export interface MasterEpisodeAudioOptions {
   readonly pathEnv?: string;
   readonly offline?: boolean;
   readonly strict?: boolean;
+  /** mp3.pm stem sourcing. On by default; set `false` to disable it explicitly. */
   readonly useMp3Pm?: boolean;
   readonly cacheDir?: string;
   readonly allowNoFfmpegFallback?: boolean;
@@ -541,6 +542,7 @@ export async function masterEpisodeAudio(
     return out;
   };
 
+  // Default ON (owner decision): only an explicit `useMp3Pm: false` disables mp3.pm.
   const enableMp3Pm = options.useMp3Pm !== false && !options.offline && !options.ffmpegRunner && !options.edgeTtsBin;
   const bedStemsPromise = prepareEpisodeSoundBedStems({
     spec,

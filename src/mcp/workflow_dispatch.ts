@@ -8,7 +8,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import { executeAislopScan } from './anti_slop';
+import { executeAislopScan, executeAislopScanAsync } from './anti_slop';
+import type { AislopScanResult } from './anti_slop_types';
 import { CircuitBreaker } from '@konoha/kernel';
 import {
   MINIMUM_CONFIDENCE,
@@ -77,14 +78,11 @@ export interface WorkflowTaskLike {
   [key: string]: unknown;
 }
 
-export function runAislopGate(
-  projectPath: string,
-  status?: WorkflowStatusLike
-): Record<string, unknown> {
+/** Reasons the gate must not run or is satisfied without scanning. */
+function _aislopGateBypass(status?: WorkflowStatusLike): Record<string, unknown> | null {
   if (status && status._forceBreakerOpen) {
     return { enforced: true, ok: false, pass: false, reason: 'circuit_breaker_open', error: 'circuit_breaker_open' };
   }
-
   if (!_aislopBreaker.allowRequest()) {
     return {
       enforced: true,
@@ -94,17 +92,16 @@ export function runAislopGate(
       error: 'aislop gate circuit breaker tripped after repeated failures'
     };
   }
-
   if (process.env.KONOHA_DB_PATH && _isTempPath(process.env.KONOHA_DB_PATH) && !process.env.KONOHA_FORCE_AISLOP_GATE) {
     return { enforced: false, ok: true, pass: true, reason: 'test isolation' };
   }
+  return null;
+}
 
-  const changedFiles: string[] = (status && Array.isArray(status.changed_files)) ? status.changed_files : [];
-  const scanResult = executeAislopScan(projectPath, {
-    changedFiles,
-    timeoutMs: AISLOP_GATE_TIMEOUT_MS
-  });
-
+function _aislopGateResult(
+  status: WorkflowStatusLike | undefined,
+  scanResult: AislopScanResult
+): Record<string, unknown> {
   if (!scanResult.ok) {
     _aislopBreaker.recordFailure();
     const failureGate: Record<string, unknown> = {
@@ -134,6 +131,36 @@ export function runAislopGate(
   };
   if (status) status.aislop_gate = passGate;
   return passGate;
+}
+
+export function runAislopGate(
+  projectPath: string,
+  status?: WorkflowStatusLike
+): Record<string, unknown> {
+  const bypass = _aislopGateBypass(status);
+  if (bypass) return bypass;
+  const changedFiles: string[] = (status && Array.isArray(status.changed_files)) ? status.changed_files : [];
+  return _aislopGateResult(status, executeAislopScan(projectPath, {
+    changedFiles,
+    timeoutMs: AISLOP_GATE_TIMEOUT_MS
+  }));
+}
+
+/**
+ * Async twin for workflow nodes: a blocking scanner spawn here would freeze the
+ * whole MCP event loop and starve every other in-flight JSON-RPC response.
+ */
+export async function runAislopGateAsync(
+  projectPath: string,
+  status?: WorkflowStatusLike
+): Promise<Record<string, unknown>> {
+  const bypass = _aislopGateBypass(status);
+  if (bypass) return bypass;
+  const changedFiles: string[] = (status && Array.isArray(status.changed_files)) ? status.changed_files : [];
+  return _aislopGateResult(status, await executeAislopScanAsync(projectPath, {
+    changedFiles,
+    timeoutMs: AISLOP_GATE_TIMEOUT_MS
+  }));
 }
 
 export function workflowDispatch(
@@ -406,6 +433,7 @@ export function workflowReviewApproved(taskDir: string, status: WorkflowStatusLi
 
 module.exports = {
   runAislopGate,
+  runAislopGateAsync,
   workflowDispatch,
   workflowDispatchCompleted,
   workflowReviewApproved

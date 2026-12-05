@@ -202,7 +202,7 @@ function buildFromText(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
-      ...buildSpecCommon.buildReferenceDesignTokens(),
+      ...buildSpecCommon.buildReferenceDesignTokens(name),
       generator_meta: '<meta name="generator" content="Build by konoha">',
       footer_signature: 'Build by konoha',
       zero_emoji_policy: true

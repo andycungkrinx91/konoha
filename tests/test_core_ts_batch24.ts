@@ -24,7 +24,7 @@ function run() {
     ['opencode_manager', 9],
     ['omp_manager', 21],
     ['mcp_clients_manager', 37],
-    ['mcp_clients/claude_code', 18],
+    ['mcp_clients/claude_code', 19],
     ['antigravity_manager', 16]
   ];
 

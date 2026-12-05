@@ -1,5 +1,11 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import {
+  detectProjectUiSurface,
+  SURFACE_BLOCKING_GATES,
+  type ProjectUiAuditOptions,
+  type UiSurfaceKind
+} from './ui_surface.js';
 
 /**
  * Modern UI/UX audit gate helpers for Jonin Live Browser Monitor.
@@ -27,6 +33,12 @@ export interface ModernUiAuditResult {
 
 export interface ProjectUiAuditResult {
   passed: boolean;
+  surface: UiSurfaceKind;
+  /** How the surface was resolved: env, source directive, package.json, path heuristic, or default. */
+  surface_source: string;
+  opt_out: boolean;
+  /** Gates that do not apply to this surface (or were waived by the opt-out). */
+  advisories: string[];
   files_scanned: string[];
   has_grad_tokens: boolean;
   missing_grad_tokens: string[];
@@ -445,9 +457,17 @@ export function collectProjectUiSource(
  */
 export function auditProjectUiDirectory(
   projectDir: string,
-  candidateFiles: readonly string[] = []
+  candidateFiles: readonly string[] = [],
+  options: ProjectUiAuditOptions = {}
 ): ProjectUiAuditResult {
   const { combined, filesScanned } = collectProjectUiSource(projectDir, candidateFiles);
+  const detected = options.surface
+    ? { surface: options.surface, source: 'explicit', optOut: false }
+    : detectProjectUiSurface(projectDir, combined, filesScanned);
+  const surface = detected.surface;
+  const optOut = options.optOut === true || detected.optOut;
+  const blockingGates = new Set(optOut ? [] : SURFACE_BLOCKING_GATES[surface]);
+
   const grad = inspectFourGradientTokens(combined);
   const glassOk = hasFullGlassmorphism(combined);
   const opaqueCard = hasOpaqueFlatCard(combined);
@@ -457,50 +477,52 @@ export function auditProjectUiDirectory(
   const bottomDock = hasFrostedBottomDock(combined);
   const hasPlaceholder = PLACEHOLDER_IMAGE_RE.test(combined);
 
-  const issues: string[] = [];
+  const findings: Array<{ gate: string; message: string }> = [];
   if (!grad.hasAllFourVars) {
-    issues.push(
-      `Missing required CSS custom properties (${grad.missingVars.join(', ')}) — first-pass stylesheets must declare --grad-1..--grad-4.`
-    );
+    findings.push({ gate: 'grad_tokens', message: `Missing required CSS custom properties (${grad.missingVars.join(', ')}) — first-pass stylesheets must declare --grad-1..--grad-4.` });
   } else if (grad.distinctCount < 4) {
-    issues.push('Declared --grad-1..--grad-4 tokens must carry 4 distinct harmonious color values.');
+    findings.push({ gate: 'grad_tokens', message: 'Declared --grad-1..--grad-4 tokens must carry 4 distinct harmonious color values.' });
   }
   if (!grad.hasMeshOrAmbient || !grad.hasAppliedGradient) {
-    issues.push('Missing --grad-mesh / --grad-ambient gradient token applied to ambient canvas/hero surfaces.');
+    findings.push({ gate: 'grad_tokens', message: 'Missing --grad-mesh / --grad-ambient gradient token applied to ambient canvas/hero surfaces.' });
   }
   if (!glassOk) {
-    issues.push(
-      opaqueCard
+    findings.push({
+      gate: 'glassmorphism',
+      message: opaqueCard
         ? 'Detected flat/opaque card surface without full glassmorphism — ALL cards (product/feature/bento/content) must render backdrop-filter: blur(...) saturate(...), translucent background, 1px hairline border, and specular inset 0 1px 0 glow.'
         : 'Missing Full Glassmorphism across card/UI surfaces (requires blur + saturate, translucent rgba, 1px hairline border, and specular inset 0 1px 0 glow).'
-    );
+    });
   }
   if (!carousel.ok) {
-    issues.push(
-      `Missing 3+ item 3D interactive hero banner carousel (${carousel.reason || 'requires >= 3 slides, interactive controls, 3D perspective/motion'}).`
-    );
+    findings.push({ gate: 'carousel', message: `Missing 3+ item 3D interactive hero banner carousel (${carousel.reason || 'requires >= 3 slides, interactive controls, 3D perspective/motion'}).` });
   }
   if (oversizedNav) {
-    issues.push(
-      'Detected oversized full-screen or display-font (>= 24px) navigation overlay — use a compact frosted-glass navigation bar or compact popover/command pill.'
-    );
+    findings.push({ gate: 'nav', message: 'Detected oversized full-screen or display-font (>= 24px) navigation overlay — use a compact frosted-glass navigation bar or compact popover/command pill.' });
   }
   if (!themeToggle.ok) {
-    issues.push(
-      `Missing working Dark/Light mode toggle (${themeToggle.reason || 'rendered toggle button + persisted data-theme + CSS variables'}).`
-    );
+    findings.push({ gate: 'theme_toggle', message: `Missing working Dark/Light mode toggle (${themeToggle.reason || 'rendered toggle button + persisted data-theme + CSS variables'}).` });
   }
   if (!bottomDock.ok) {
-    issues.push(
-      `Missing frosted-glass Bottom Menu Dock (${bottomDock.reason || 'fixed bottom frosted dock + safe-area + >=44px links'}).`
-    );
+    findings.push({ gate: 'bottom_dock', message: `Missing frosted-glass Bottom Menu Dock (${bottomDock.reason || 'fixed bottom frosted dock + safe-area + >=44px links'}).` });
   }
   if (hasPlaceholder) {
-    issues.push('Detected generic placeholder image host (picsum.photos / placeholder) — use curated/local brand assets.');
+    findings.push({ gate: 'placeholder', message: 'Detected generic placeholder image host (picsum.photos / placeholder) — use curated/local brand assets.' });
+  }
+
+  const issues: string[] = [];
+  const advisories: string[] = [];
+  for (const f of findings) {
+    if (blockingGates.has(f.gate)) issues.push(f.message);
+    else advisories.push(`${f.message}${optOut ? ' [waived: UI gate opt-out]' : ` [advisory: not required on the ${surface} surface]`}`);
   }
 
   return {
     passed: issues.length === 0,
+    surface,
+    surface_source: detected.source,
+    opt_out: optOut,
+    advisories,
     files_scanned: filesScanned,
     has_grad_tokens: grad.hasAllFourVars && grad.distinctCount >= 4,
     missing_grad_tokens: grad.missingVars,

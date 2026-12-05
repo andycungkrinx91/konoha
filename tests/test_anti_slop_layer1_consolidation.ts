@@ -5,9 +5,11 @@ const os = require("node:os");
 const path = require("node:path");
 
 const { rmSyncWithRetry } = require("./helpers/fs_cleanup.ts");
+const { writeFakeCli } = require("./helpers/fake_cli.ts");
 const {
   buildAislopEnv,
   executeAislopScan,
+  executeAislopScanAsync,
   isAislopInstallIntact,
   isBrokenModuleCacheError,
   resolveAislopIndexEntry,
@@ -200,6 +202,99 @@ test("Aislop resolver skips half-extracted _npx caches and builds isolated retry
     else process.env.HOME = prevHome;
     if (prevUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = prevUserProfile;
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
+  }
+});
+
+test("executeAislopScanAsync scopes runner via config.include, closes stdin on CLI fallback, and settles on timeout", async () => {
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "konoha-aislop-async-"));
+  try {
+    // Runner invocation must populate config.include with targetFiles so clean file scans ignore sibling sloppy files.
+    const scopedProj = path.join(tmpRoot, "scoped-proj");
+    const scopedPkg = path.join(scopedProj, "node_modules", "aislop");
+    fs.mkdirSync(path.join(scopedProj, "src"), { recursive: true });
+    fs.writeFileSync(path.join(scopedProj, "src", "clean.js"), "'use strict';\nmodule.exports = 1;\n", "utf8");
+    fs.writeFileSync(path.join(scopedProj, "src", "sloppy.js"), "function f(){ try { eval('1'); } catch (e) {} }\n", "utf8");
+    writeMockAislopInstall(scopedPkg, { withWcwidth: true, withWcwidthIndex: true });
+    fs.writeFileSync(
+      path.join(scopedPkg, "dist", "index.js"),
+      [
+        'import wcwidth from "wcwidth";',
+        "export async function scanCommand(_dir, config) {",
+        '  wcwidth("ok");',
+        "  const includes = Array.isArray(config?.include) ? config.include : [];",
+        '  if (!includes.includes("src/clean.js") || includes.includes("src/sloppy.js")) {',
+        '    console.log(JSON.stringify({ score: 50, findings: [{ rule: "unscoped", severity: "error", message: JSON.stringify(includes) }] }));',
+        "    return { exitCode: 1 };",
+        "  }",
+        "  console.log(JSON.stringify({ score: 100, findings: [] }));",
+        "  return { exitCode: 0 };",
+        "}"
+      ].join("\n"),
+      "utf8"
+    );
+
+    const scopedRes = await executeAislopScanAsync(scopedProj, {
+      home: tmpRoot,
+      targetFiles: [path.join(scopedProj, "src", "clean.js")]
+    });
+    assert.strictEqual(scopedRes.ok, true, `Runner scan must scope config.include to src/clean.js: ${JSON.stringify(scopedRes)}`);
+    assert.strictEqual(scopedRes.score, 100);
+
+    // When a real aislop installation is already present on disk, verify targetFiles isolates from sibling sloppy files
+    if (resolveAislopIndexEntry(process.platform === "win32")) {
+      const realProj = path.join(tmpRoot, "real-scoped-proj");
+      fs.mkdirSync(path.join(realProj, "src"), { recursive: true });
+      fs.writeFileSync(path.join(realProj, "src", "clean.js"), "'use strict';\nexport const ok = 1;\n", "utf8");
+      fs.writeFileSync(path.join(realProj, "src", "sloppy.js"), "function bad(){ try { eval('1'); } catch (e) {} }\n", "utf8");
+      const realRes = await executeAislopScanAsync(realProj, {
+        targetFiles: [path.join(realProj, "src", "clean.js")]
+      });
+      assert.strictEqual(realRes.ok, true, `Real aislop must ignore unscoped sloppy.js: ${JSON.stringify(realRes.findings)}`);
+    }
+
+    // CLI fallback must close stdin (so commands waiting for stdin EOF never hang) and handle quoted args with spaces.
+    const spacedDir = path.join(scopedProj, "spaced dir");
+    fs.mkdirSync(spacedDir, { recursive: true });
+    fs.writeFileSync(path.join(spacedDir, "ok file.js"), "export const v = 1;\n", "utf8");
+    const stdinCli = writeFakeCli(tmpRoot, "aislop-stdin-eof", {
+      nodeScript: [
+        "const chunks = [];",
+        "process.stdin.on('data', (c) => chunks.push(c));",
+        "process.stdin.on('end', () => {",
+        "  const args = process.argv.slice(2);",
+        "  const incIdx = args.indexOf('--include');",
+        "  const incVal = incIdx !== -1 ? args[incIdx + 1] : '';",
+        "  if (incVal !== 'spaced dir/ok file.js') {",
+        "    console.log(JSON.stringify({ score: 0, findings: [{ rule: 'bad-arg', severity: 'error', message: incVal }] }));",
+        "    process.exit(1);",
+        "  }",
+        "  console.log(JSON.stringify({ score: 100, findings: [] }));",
+        "});",
+        "process.stdin.resume();"
+      ].join("\n")
+    });
+    const stdinRes = await executeAislopScanAsync(scopedProj, {
+      customCmd: stdinCli,
+      targetFiles: [path.join(spacedDir, "ok file.js")],
+      timeoutMs: 5000
+    });
+    assert.strictEqual(stdinRes.ok, true, `CLI fallback must close stdin and preserve spaces: ${JSON.stringify(stdinRes)}`);
+
+    // Timed-out async scanner must kill child tree and settle promptly without hanging.
+    const slowCli = writeFakeCli(tmpRoot, "aislop-slow", {
+      nodeScript: "setTimeout(() => { console.log('{}'); }, 30000);"
+    });
+    const t0 = Date.now();
+    const timeoutRes = await executeAislopScanAsync(scopedProj, {
+      customCmd: slowCli,
+      targetFiles: [path.join(scopedProj, "src", "clean.js")],
+      timeoutMs: 250
+    });
+    const elapsed = Date.now() - t0;
+    assert.strictEqual(timeoutRes.ok, false, "timed-out scan must fail closed");
+    assert.ok(elapsed < 5000, `timed-out async scan must settle promptly; took ${elapsed}ms`);
+  } finally {
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 });

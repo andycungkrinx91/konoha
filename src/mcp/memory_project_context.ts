@@ -147,7 +147,11 @@ function _checkJoninDeliverables(
   const domain = require('@konoha/domain');
   const monitor = domain.workflowJoninLiveBrowserMonitor as {
     collectProjectUiSource?: (dir: string, files?: readonly string[]) => { filesScanned: string[] };
-    auditProjectUiDirectory?: (dir: string, files?: readonly string[]) => JoninUiGateSummary;
+    auditProjectUiDirectory?: (
+      dir: string,
+      files?: readonly string[],
+      options?: { surface?: string | null; optOut?: boolean }
+    ) => JoninUiGateSummary;
   } | undefined;
   if (!monitor?.collectProjectUiSource || !monitor?.auditProjectUiDirectory) return { finalStatus, summary };
 
@@ -157,6 +161,8 @@ function _checkJoninDeliverables(
   const collected = monitor.collectProjectUiSource(projectPath, candidates);
   if (!collected || collected.filesScanned.length === 0) return { finalStatus, summary };
 
+  // Surface awareness: the audit only blocks gates that apply to this surface, so a
+  // dashboard/admin/docs build is not rejected for lacking a marketing hero carousel.
   const uiGate = monitor.auditProjectUiDirectory(projectPath, candidates);
   if (!uiGate.passed) {
     return {
@@ -544,7 +550,9 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   if (wfError) return JSON.stringify({ status: 'error', message: wfError });
 
   const allLearnings = Array.isArray(opts.learnings) ? [...opts.learnings] : [];
-  const savedIds = _saveLearnings(cleanAgent, pPath, verified && finalStatus !== 'rejected', allLearnings, {
+  // Verification still gates learning capture, but a gate rejection must not drop
+  // them: the rejection reason is the most useful learning the next attempt can get.
+  const savedIds = _saveLearnings(cleanAgent, pPath, verified, allLearnings, {
     summary: reportSummary, validation: opts.validation, filesCreated: opts.filesCreated, filesModified: opts.filesModified
   });
 

@@ -237,17 +237,40 @@ function hslToHex(h: number, s: number, l: number): string {
   return `#${chan(0)}${chan(8)}${chan(4)}`;
 }
 
-function generateRandomGradientPalette(): {
+/**
+ * Deterministic 32-bit PRNG (mulberry32). Palette and font selection must be
+ * reproducible: the same project name/seed has to produce the same design tokens
+ * on every build, and diffs/regressions must not churn on random colours.
+ */
+function createSeededRandom(seed: string): () => number {
+  let h = 2166136261 >>> 0;
+  const text = String(seed || 'konoha');
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  let state = h >>> 0;
+  return () => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = state;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function generateRandomGradientPalette(seed = 'konoha'): {
   colors: [string, string, string, string];
   css_gradient: string;
   css_mesh_gradient: string;
   css_variables: Record<string, string>;
   css_tokens_block: string;
 } {
-  const baseHue = Math.floor(Math.random() * 360);
-  const spreadA = 32 + Math.floor(Math.random() * 44);
-  const spreadB = 115 + Math.floor(Math.random() * 55);
-  const spreadC = 210 + Math.floor(Math.random() * 45);
+  const random = createSeededRandom(`${seed}:palette`);
+  const baseHue = Math.floor(random() * 360);
+  const spreadA = 32 + Math.floor(random() * 44);
+  const spreadB = 115 + Math.floor(random() * 55);
+  const spreadC = 210 + Math.floor(random() * 45);
   const colors: [string, string, string, string] = [
     hslToHex(baseHue, 68, 56),
     hslToHex(baseHue + spreadA, 74, 52),
@@ -282,13 +305,14 @@ function generateRandomGradientPalette(): {
   };
 }
 
-function pickRandomFontPair(): FontPairSpec & { pool_size: number } {
-  const idx = Math.floor(Math.random() * CURATED_FONT_POOL.length);
+function pickRandomFontPair(seed = 'konoha'): FontPairSpec & { pool_size: number } {
+  const random = createSeededRandom(`${seed}:fonts`);
+  const idx = Math.floor(random() * CURATED_FONT_POOL.length);
   const picked = CURATED_FONT_POOL[idx] || CURATED_FONT_POOL[0];
   return { ...picked, pool_size: CURATED_FONT_POOL.length };
 }
 
-function buildReferenceDesignTokens() {
+function buildReferenceDesignTokens(seed = 'konoha') {
   const {
     collaboration_contract: _cc,
     reference_style_default: _rsd,
@@ -302,8 +326,8 @@ function buildReferenceDesignTokens() {
   } = UNIFIED_MODERN_UI_TOKENS;
   return {
     ...coreTokens,
-    gradient_palette: generateRandomGradientPalette(),
-    font_pair: pickRandomFontPair()
+    gradient_palette: generateRandomGradientPalette(seed),
+    font_pair: pickRandomFontPair(seed)
   };
 }
 
@@ -523,6 +547,7 @@ export {
   FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES,
   frameworkStylingDirectives,
   UNIFIED_MODERN_UI_TOKENS,
+  createSeededRandom,
   generateRandomGradientPalette,
   pickRandomFontPair,
   buildReferenceDesignTokens,
