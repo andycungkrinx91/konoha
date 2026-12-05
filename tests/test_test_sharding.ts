@@ -287,4 +287,19 @@ check('shard watchdog terminates detached child trees and cleans suite directori
   }
 });
 
+check('release-assets workflow installs pnpm deps and builds workspaces before build_cyber_pack.ts', () => {
+  const releaseWorkflow = fs.readFileSync(
+    path.join(__dirname, '..', '.github', 'workflows', 'release-assets.yml'),
+    'utf8'
+  );
+  const setupPnpmIdx = releaseWorkflow.indexOf('pnpm/action-setup');
+  const installIdx = releaseWorkflow.indexOf('pnpm install --frozen-lockfile');
+  const buildIdx = releaseWorkflow.indexOf('pnpm build:ts');
+  const packIdx = releaseWorkflow.indexOf('node scripts/build_cyber_pack.ts');
+  assert.ok(setupPnpmIdx !== -1, 'release-assets.yml must set up pnpm before building workspaces');
+  assert.ok(installIdx > setupPnpmIdx, 'release-assets.yml must run pnpm install --frozen-lockfile after pnpm setup');
+  assert.ok(buildIdx > installIdx, 'release-assets.yml must run pnpm build:ts after pnpm install');
+  assert.ok(packIdx > buildIdx, 'release-assets.yml must build workspaces before scripts/build_cyber_pack.ts');
+});
+
 console.log(`\n${passed} passed`);

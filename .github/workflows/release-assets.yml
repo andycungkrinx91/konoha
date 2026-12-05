@@ -22,14 +22,23 @@ jobs:
         with:
           fetch-depth: 0
 
-      # zstdCompressSync needs Node >= 22.15, so pin the runtime. The cache is
-      # disabled because v5 auto-enables package-manager caching from the
-      # lockfile, which makes the action resolve pnpm before it exists.
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      # zstdCompressSync needs Node >= 22.15, so pin the runtime via .nvmrc.
       - name: Set up Node.js
         uses: actions/setup-node@v5
         with:
           node-version-file: '.nvmrc'
-          package-manager-cache: false
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build workspaces and TypeScript
+        run: pnpm build:ts
       - name: Restore cyber pack source from history
         shell: bash
         run: |
