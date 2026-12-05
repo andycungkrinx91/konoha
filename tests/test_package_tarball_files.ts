@@ -117,10 +117,10 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     );
   }
 
-  // Apache-2.0 §4(d): a NOTICE that exists in the source must ship with every
-  // distribution. The tarball redistributes every bundleDependency plus its transitive
-  // closure, so NOTICE must attribute each one and each must carry its own license
-  // file, or the distribution reads as relicensing them under Konoha's Apache-2.0.
+  // Bundled dependencies include Apache-2.0 packages (adler-32, cfb, crc-32), so NOTICE
+  // must ship with every distribution. The tarball redistributes every bundleDependency plus
+  // its transitive closure, so NOTICE must attribute each one and each must carry its own
+  // license file, or the distribution reads as relicensing them under Konoha's MIT license.
   assert.ok(paths.includes("NOTICE"), "tarball must ship NOTICE");
   assert.ok(paths.includes("LICENSE"), "tarball must ship LICENSE");
   const notice = fs.readFileSync(path.join(root, "NOTICE"), "utf8");

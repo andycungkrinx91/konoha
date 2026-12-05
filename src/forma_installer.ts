@@ -4,7 +4,7 @@
  * Automated `forma-3d` (wrong-nebula/forma) installation and refresh utility,
  * mirroring `src/rtk_installer.ts` for Konoha fresh installs and upgrades.
  * Installs into an isolated `~/.konoha/tools/forma` prefix so Konoha stays
- * Apache-2.0 clean while providing a local CLI/MCP binary with safe `npx` fallback.
+ * MIT-clean while providing a local CLI/MCP binary with safe `npx` fallback.
  */
 
 import { spawnSync } from 'node:child_process';

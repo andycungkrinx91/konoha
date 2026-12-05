@@ -6,7 +6,7 @@
  *
  * The published tarball is what Socket.dev and any other SPDX scanner reads, and
  * it is the only artefact that matters for the package's own licence. konoha-mcp
- * is Apache-2.0; when a copyleft identifier ships in its metadata, a scanner
+ * is MIT; when a copyleft identifier ships in its metadata, a scanner
  * attributes that licence to konoha-mcp itself rather than to the dependency it
  * describes. That is what moved the Socket license score 100 -> 90 -> 70.
  *

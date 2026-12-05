@@ -2,8 +2,7 @@ Konoha
 Copyright 2026 Andy Setiyawan
 This product includes software developed by Andy Setiyawan (https://github.com/andycungkrinx91/konoha).
 
-Konoha is licensed under the Apache License, Version 2.0. The full license text
-is in the LICENSE file at the root of this distribution.
+Konoha is licensed under the MIT License. The full license text is in the LICENSE file.
 
 --------------------------------------------------------------------------
 Bundled third-party components
@@ -14,7 +13,7 @@ Konoha ships the packages below inside its published tarball
 builds must reach consumers that install from the registry rather than from this
 repository. Every one of them remains under its own license, and every one ships
 its own unmodified license file inside its package directory. Nothing in this
-notice relicenses them under Apache-2.0.
+notice relicenses them under MIT.
 
   Package           License                  Copyright
   ----------------  -----------------------  ------------------------------

@@ -2,7 +2,7 @@
   "name": "@konoha/skill-konoha",
   "version": "1.0.0",
   "description": "The Konoha runtime skill (contract, task format, MCP tool block and per-agent usage) as an installable package, generated from src/templates/skills/konoha.",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "files": [
     "skills/",
     "README.md"

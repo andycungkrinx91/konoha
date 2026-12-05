@@ -3,7 +3,7 @@
 /**
  * Stage-1 3D geometry and zero-GPU studio preview engine backed by wrong-nebula/forma
  * (`forma-3d` CLI / `forma-mcp` stdio server). Invoked as an external process so Konoha
- * stays Apache-2.0 clean while producing strict watertight GLB + studio PNG outputs that
+ * stays MIT-clean while producing strict watertight GLB + studio PNG outputs that
  * feed directly into the Stage-2 Blender (`dcc-mcp-blender`) finisher.
  */
 

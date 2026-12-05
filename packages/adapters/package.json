@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "ADR-0001 adapters transport layer: typed descriptors and loaders for mcp, http (web_server), bridge, telegram, and mcp_clients.",
-  "license": "Apache-2.0",
+  "license": "MIT",
   "types": "dist/index.d.ts",
   "main": "dist/index.js",
   "exports": {
