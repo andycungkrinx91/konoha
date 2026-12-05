@@ -48,6 +48,7 @@ const {
   synthesize2DScenesWithLlm,
 } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer'));
 const { assessScenePromptAlignment } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'svg_quality_guard'));
+const { recoverPartialJsonScenes } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_json_recovery'));
 const { buildAnimeStoryGraph } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'graph'));
 const modelRouter = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router'));
 const clientChatMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'client_agent_chat'));
@@ -517,6 +518,12 @@ process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', result
     assert.strictEqual(new Set(errRes.attemptedModels).size, errRes.attemptedModels.length, `attemptedModels must never contain duplicates: ${errRes.attemptedModels.join(',')}`);
     assert.strictEqual(errRes.attemptedModels.includes('zai-org/GLM-5.3'), false, 'Unrelated commandcode CLI must not run for explicit non-CLI selection');
     assert.ok(errRes.error.includes('smd/deepseek-v4.1-flash') && errRes.error.includes('HTTP 502 upstream reasoning timeout'), `Primary error must be preserved, got: ${errRes.error}`);
+
+    // Partial JSON recovery must preserve escaped quotes and braces inside string literals
+    const escapedTruncatedJson = `{"title":"Escaped \\"Quote\\" Test","artStyle":"cel","scenes":[{"name":"s1","dialogue":"He said \\"look {here}\\" and smiled\\\\","svg":"<svg viewBox=\\"0 0 100 100\\"></svg>"},{"name":"cut`;
+    const recoveredEscaped = recoverPartialJsonScenes(escapedTruncatedJson);
+    assert.ok(recoveredEscaped && recoveredEscaped.rawScenes.length === 1, 'recoverPartialJsonScenes must handle escaped quotes and braces inside strings');
+    assert.strictEqual((recoveredEscaped.rawScenes[0] as { name?: string }).name, 's1');
 
     console.log('\n✔ test_anime_2d_storyboard_and_cel_quality PASSED\n');
   } finally {

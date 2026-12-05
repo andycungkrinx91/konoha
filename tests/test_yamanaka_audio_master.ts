@@ -357,8 +357,10 @@ fs.copyFileSync(${JSON.stringify(masterRes.cueAudioPaths[0])}, args[outIdx + 1])
     process.env.MOCK_EDGE_FAIL = '1';
     const prevPiperBin = process.env.KONOHA_PIPER_BIN;
     process.env.KONOHA_PIPER_BIN = path.join(binDir, 'missing-piper');
-    let capturedRenderSpec: Record<string, any> | null = null;
-    let capturedAudioPath: string | null = null;
+    const capturedRender: {
+      spec: { cues?: Array<{ subtitle?: string }>; totalFrames?: number } | null;
+      audioPath: string | null;
+    } = { spec: null, audioPath: null };
     try {
       const duckCtrl = studioCtrlMod.createYamanakaStudioController({
         ffmpegProbe: () => true,
@@ -379,8 +381,8 @@ fs.copyFileSync(${JSON.stringify(masterRes.cueAudioPaths[0])}, args[outIdx + 1])
           }
         },
         renderRunner: async (spec: any, jobOutDir: string, opts: { audioPath?: string | null }) => {
-          capturedRenderSpec = spec;
-          capturedAudioPath = opts.audioPath || null;
+          capturedRender.spec = spec;
+          capturedRender.audioPath = opts.audioPath || null;
           const outMp4 = path.join(jobOutDir, 'episode.mp4');
           const mux = spawnSync('ffmpeg', [
             '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=orange:s=320x180:d=2:r=24',
@@ -421,13 +423,13 @@ fs.copyFileSync(${JSON.stringify(masterRes.cueAudioPaths[0])}, args[outIdx + 1])
         const gttsCalls = fs.readFileSync(gttsArgsLog, 'utf8').trim().split(/\r?\n/).map((l: string) => JSON.parse(l) as { text: string; lang: string });
         assert.ok(gttsCalls.some((c) => c.lang === 'ja' && /[\u3040-\u30ff\u4e00-\u9faf]/.test(c.text)), 'Japanese TTS must receive localized Japanese text');
         assert.ok(gttsCalls.some((c) => c.lang === 'id' && /pulang melewati sungai/i.test(c.text)), 'Indonesian dub TTS must receive Indonesian text');
-        assert.ok(capturedRenderSpec && Array.isArray(capturedRenderSpec.cues), 'renderRunner must receive translated subtitle cues');
-        assert.ok(String(capturedRenderSpec.cues[0]?.subtitle || '').includes('Ibu, ayo kita pulang melewati sungai'), `Rendered video cues must carry Indonesian subtitles, got: ${JSON.stringify(capturedRenderSpec.cues[0])}`);
-        assert.ok(capturedAudioPath && fs.existsSync(capturedAudioPath), 'renderRunner must receive mastered mix.wav');
+        assert.ok(capturedRender.spec && Array.isArray(capturedRender.spec.cues), 'renderRunner must receive translated subtitle cues');
+        assert.ok(String(capturedRender.spec.cues[0]?.subtitle || '').includes('Ibu, ayo kita pulang melewati sungai'), `Rendered video cues must carry Indonesian subtitles, got: ${JSON.stringify(capturedRender.spec.cues[0])}`);
+        assert.ok(capturedRender.audioPath && fs.existsSync(capturedRender.audioPath), 'renderRunner must receive mastered mix.wav');
 
         const probe = spawnSync('ffprobe', [
           '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,channels,sample_rate', '-of', 'json',
-          path.join(path.dirname(String(capturedAudioPath)), 'episode.mp4')
+          path.join(path.dirname(String(capturedRender.audioPath)), 'episode.mp4')
         ], { encoding: 'utf8' });
         const probeJson = JSON.parse(probe.stdout) as { streams: Array<{ codec_type: string; codec_name: string; channels?: number }> };
         assert.ok(probeJson.streams.some((s) => s.codec_type === 'audio' && s.codec_name === 'aac' && s.channels === 2), 'Output MP4 must contain stereo AAC audio stream');

@@ -52,11 +52,16 @@ export function recoverPartialJsonScenes(cleanJson: string, maxScenes = 40): Rec
   for (let i = scenesKey.index + scenesKey[0].length; i < cleanJson.length && rawScenes.length < maxScenes; i += 1) {
     const ch = cleanJson[i];
     if (inString) {
-      escaped = !escaped && ch === '\\';
-      if (!escaped && ch === '"') inString = false;
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
       continue;
     }
-    if (ch === '"') { inString = true; continue; }
+    if (ch === '"') { inString = true; escaped = false; continue; }
     if (ch === '{') { if (depth === 0) objStart = i; depth += 1; continue; }
     if (ch === '}') {
       depth = Math.max(0, depth - 1);
