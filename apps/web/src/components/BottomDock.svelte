@@ -1,7 +1,9 @@
 <script lang="ts">
   import { page } from '$app/state';
-  import { fade } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import { motionDuration, magneticHover } from '#lib/shared/motion/index.ts';
+  import { getNavSections, isNavItemActive } from '#lib/shared/ui/navConfig.ts';
+  import { authState } from '#lib/state/authState.svelte.ts';
 
   const DOCK_ITEMS = [
     {
@@ -71,13 +73,33 @@
     }
   ];
 
+  const DOCK_ITEM_IDS = new Set(DOCK_ITEMS.map((item) => item.id));
+  const moreSections = getNavSections()
+    .map((section) => ({
+      ...section,
+      items: section.items.filter((item) => !DOCK_ITEM_IDS.has(item.id))
+    }))
+    .filter((section) => section.items.length > 0);
+  const moreItems = moreSections.flatMap((section) => section.items);
+  const DOCK_FOCUS_COUNT = DOCK_ITEMS.length + 1;
+
   let hoveredId = $state<string | null>(null);
-  let itemRefs = $state<Record<string, HTMLAnchorElement | undefined>>({});
+  let isMoreOpen = $state(false);
+  let dockNavEl = $state<HTMLElement | null>(null);
+  let itemRefs = $state<Record<string, HTMLElement | undefined>>({});
+
+  const isMoreActive = $derived(
+    moreItems.some((item) => isNavItemActive(item.path, page.url.pathname))
+  );
+
+  $effect(() => {
+    if (page.url.pathname) isMoreOpen = false;
+  });
 
   function focusIndex(idx: number) {
-    const wrapped = (idx + DOCK_ITEMS.length) % DOCK_ITEMS.length;
-    const target = itemRefs[DOCK_ITEMS[wrapped].id];
-    target?.focus();
+    const wrapped = (idx + DOCK_FOCUS_COUNT) % DOCK_FOCUS_COUNT;
+    const key = wrapped === DOCK_ITEMS.length ? 'more' : DOCK_ITEMS[wrapped].id;
+    itemRefs[key]?.focus();
   }
 
   function handleDockKeydown(e: KeyboardEvent, idx: number) {
@@ -92,33 +114,130 @@
       focusIndex(0);
     } else if (e.key === 'End') {
       e.preventDefault();
-      focusIndex(DOCK_ITEMS.length - 1);
+      focusIndex(DOCK_FOCUS_COUNT - 1);
     } else if (e.key === 'Escape') {
       hoveredId = null;
-      if (e.currentTarget instanceof HTMLElement) e.currentTarget.blur();
+      if (isMoreOpen) {
+        isMoreOpen = false;
+        itemRefs['more']?.focus();
+      } else if (e.currentTarget instanceof HTMLElement) {
+        e.currentTarget.blur();
+      }
+    }
+  }
+
+  function handleWindowPointerDown(e: PointerEvent) {
+    if (!isMoreOpen || !dockNavEl) return;
+    if (e.target instanceof Node && !dockNavEl.contains(e.target)) {
+      isMoreOpen = false;
+    }
+  }
+
+  function handleWindowKeydown(e: KeyboardEvent) {
+    if (e.key === 'Escape' && isMoreOpen) {
+      e.preventDefault();
+      isMoreOpen = false;
+      itemRefs['more']?.focus();
     }
   }
 </script>
 
+<svelte:window onpointerdown={handleWindowPointerDown} onkeydown={handleWindowKeydown} />
+
 <!-- Atmosphere Tactile Soft-Clay Mobile Bottom Dock -->
 <nav
+  bind:this={dockNavEl}
   aria-label="Quick Command Dock"
   data-testid="konoha-bottom-dock"
-  class="fixed bottom-3 left-1/2 -translate-x-1/2 z-[90] pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)] konoha-vt-dock"
+  class="fixed bottom-3 left-1/2 -translate-x-1/2 {isMoreOpen ? 'z-[105]' : 'z-[90]'} pointer-events-auto lg:hidden max-w-[calc(100vw-1rem)] konoha-vt-dock"
 >
-  <div class="glass-dock rounded-[24px] p-1.5 overflow-hidden">
+  {#if isMoreOpen}
+    <div
+      id="konoha-dock-more-menu"
+      data-testid="konoha-dock-more-menu"
+      role="dialog"
+      aria-label="More navigation pages"
+      transition:fly={{ y: 10, duration: motionDuration(150) }}
+      class="glass-overlay absolute bottom-full right-0 mb-2.5 w-[min(21rem,calc(100vw-1rem))] max-h-[min(24rem,calc(100dvh-10rem))] overflow-y-auto rounded-[22px] p-3 shadow-2xl space-y-3"
+    >
+      <div class="flex items-center justify-between gap-2 pb-2 border-b" style="border-color: var(--am-line);">
+        <span class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--am-ink-2);">
+          More Navigation
+        </span>
+        <button
+          type="button"
+          onclick={() => { isMoreOpen = false; itemRefs['more']?.focus(); }}
+          aria-label="Close more navigation menu"
+          class="min-w-[36px] min-h-[36px] rounded-[10px] flex items-center justify-center cursor-pointer transition-colors hover-bg-muted"
+          style="color: var(--am-ink-2);"
+        >
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+
+      {#each moreSections as section (section.title)}
+        <div class="space-y-1">
+          <div class="px-2 text-[10px] font-bold uppercase tracking-wider" style="color: var(--am-ink-3);">
+            {section.title}
+          </div>
+          <div class="space-y-1">
+            {#each section.items as item (item.id)}
+              {#if item.action === 'logout'}
+                <button
+                  type="button"
+                  data-testid="dock-more-item-{item.id}"
+                  onclick={() => { isMoreOpen = false; authState.logout(); }}
+                  class="nav-depth gradient-sidemenu-item w-full min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 text-[12.5px] font-semibold cursor-pointer text-status-danger"
+                >
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.iconSvg} />
+                    </svg>
+                    <span class="truncate">{item.label}</span>
+                  </span>
+                  {#if item.badge}
+                    <span class="px-2 py-0.5 rounded-full text-[9.5px] font-mono shrink-0 bg-status-danger-soft text-status-danger border border-status-danger-soft">{item.badge}</span>
+                  {/if}
+                </button>
+              {:else}
+                {@const active = isNavItemActive(item.path, page.url.pathname)}
+                <a
+                  href={item.path}
+                  data-testid="dock-more-item-{item.id}"
+                  aria-current={active ? 'page' : undefined}
+                  onclick={() => { isMoreOpen = false; }}
+                  class="nav-depth gradient-sidemenu-item min-h-[44px] flex items-center justify-between gap-2 px-3 py-2 text-[12.5px] font-semibold {active ? 'gradient-sidemenu-active' : ''}"
+                  style={active ? '' : 'color: var(--am-ink-2);'}
+                >
+                  <span class="flex items-center gap-2.5 min-w-0">
+                    <svg class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={item.iconSvg} />
+                    </svg>
+                    <span class="truncate">{item.label}</span>
+                  </span>
+                  {#if item.badge}
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 {active ? 'active-sidemenu-neon-badge' : 'badge-status badge-status-success border'}">{item.badge}</span>
+                  {/if}
+                </a>
+              {/if}
+            {/each}
+          </div>
+        </div>
+      {/each}
+    </div>
+  {/if}
+
+  <div class="glass-dock rounded-[24px] p-1.5 flex items-center gap-1.5 max-w-full overflow-hidden">
     <ul
       role="list"
-      class="flex items-center gap-1.5 overflow-x-auto scrollbar-none px-0.5 py-0.5"
+      class="flex items-center gap-1.5 overflow-x-auto scrollbar-none px-0.5 py-0.5 min-w-0"
     >
       {#each DOCK_ITEMS as item, idx (item.id)}
-        {@const isActive =
-          page.url.pathname === item.path ||
-          (item.path === '/dashboard' && page.url.pathname === '/') ||
-          (item.path === '/yamanaka' && page.url.pathname.startsWith('/yamanaka')) ||
-          (item.path === '/3d/maker' && page.url.pathname.startsWith('/3d/'))}
+        {@const isActive = isNavItemActive(item.path, page.url.pathname)}
         <li class="relative shrink-0">
-          {#if hoveredId === item.id}
+          {#if hoveredId === item.id && !isMoreOpen}
             <div
               transition:fade={{ duration: motionDuration(110) }}
               role="tooltip"
@@ -173,6 +292,49 @@
         </li>
       {/each}
     </ul>
+
+    <div class="pl-1.5 border-l shrink-0" style="border-color: var(--am-line);">
+      <button
+        bind:this={itemRefs['more']}
+        use:magneticHover={{ strength: 2, lift: 1 }}
+        type="button"
+        data-testid="dock-item-more"
+        data-active={isMoreActive || isMoreOpen ? 'true' : 'false'}
+        aria-label="More navigation pages"
+        aria-haspopup="dialog"
+        aria-expanded={isMoreOpen}
+        aria-controls="konoha-dock-more-menu"
+        onclick={() => { isMoreOpen = !isMoreOpen; }}
+        onkeydown={(e) => handleDockKeydown(e, DOCK_ITEMS.length)}
+        class="dock-nav-item group relative flex flex-col items-center justify-center min-w-[46px] min-h-[46px] sm:min-w-[58px] px-2 py-1.5 rounded-[14px] border transition-all duration-150 cursor-pointer"
+        style="
+          background: {isMoreActive || isMoreOpen
+            ? 'var(--theme-4gradient)'
+            : 'linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%)'};
+          border-color: {isMoreActive || isMoreOpen ? 'rgba(255, 255, 255, 0.28)' : 'var(--am-line-strong)'};
+          color: {isMoreActive || isMoreOpen ? '#ffffff' : 'var(--am-ink-2)'};
+          box-shadow: {isMoreActive || isMoreOpen
+            ? '0 3px 0 color-mix(in srgb, var(--theme-grad-1) 70%, #0b0e14), 0 8px 16px -4px color-mix(in srgb, var(--theme-grad-2) 50%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.36)'
+            : 'var(--am-key-shadow-sm)'};
+        "
+      >
+        <span class="relative flex items-center justify-center">
+          <svg class="w-[18px] h-[18px] shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width={isMoreActive || isMoreOpen ? '2.2' : '1.8'} aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h6v6H4V6zm10 0h6v6h-6V6zM4 14h6v6H4v-6zm10 3h6m-3-3v6" />
+          </svg>
+        </span>
+
+        <span class="mt-0.5 text-[10px] leading-none font-semibold tracking-tight hidden sm:inline">
+          More
+        </span>
+
+        <span
+          aria-hidden="true"
+          class="mt-1 h-[2.5px] rounded-full transition-all duration-150 {isMoreActive || isMoreOpen ? 'w-4 opacity-100' : 'w-0 opacity-0'}"
+          style="background: #ffffff;"
+        ></span>
+      </button>
+    </div>
   </div>
 </nav>
 

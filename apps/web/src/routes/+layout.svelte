@@ -3,7 +3,7 @@
   import { page, navigating } from '$app/state';
   import { onNavigate } from '$app/navigation';
   import { onMount } from 'svelte';
-  import { fade, slide } from 'svelte/transition';
+  import { slide } from 'svelte/transition';
   import { initToken, konohaApi } from '#lib/shared/api/index.ts';
   import { registerViewTransitions, motionDuration, magneticHover } from '#lib/shared/motion/index.ts';
   import { uiState } from '#lib/state/uiState.svelte.ts';
@@ -23,6 +23,7 @@
     NinjaCompanionStage,
     AnimatedNinjaSprite,
     getNavSections,
+    isNavItemActive,
     getNinjasForRoute
   } from '#lib/shared/ui/index.ts';
   import { Login } from '#lib/features/auth/index.ts';
@@ -34,15 +35,6 @@
   let health = $state({ status: 'checking', port: 1404, version: '2.2.26' });
   let yoloMode = $state(false);
   let yoloLoading = $state(false);
-
-  function isNavItemActive(itemPath: string | undefined, pathname: string): boolean {
-    if (!itemPath) return false;
-    if (pathname === itemPath) return true;
-    if (itemPath === '/dashboard' && pathname === '/') return true;
-    if (itemPath === '/yamanaka' && pathname.startsWith('/yamanaka')) return true;
-    if (itemPath === '/3d/maker' && pathname.startsWith('/3d/')) return true;
-    return false;
-  }
 
   async function toggleYoloMode() {
     if (yoloLoading) return;
@@ -96,7 +88,6 @@
   const isNavigating = $derived(Boolean(navigating?.to));
 
   let isSidebarOpen = $state(true);
-  let isMobileSidebarOpen = $state(false);
   let openSections = $state(new Set(navSections.map((s) => s.title)));
 
   function toggleSection(title: string) {
@@ -109,12 +100,6 @@
   }
 
   function toggleSidebar() { isSidebarOpen = !isSidebarOpen; }
-  function toggleMobileSidebar() { isMobileSidebarOpen = !isMobileSidebarOpen; }
-  function closeMobileSidebar() { isMobileSidebarOpen = false; }
-
-  $effect(() => {
-    if (page.url.pathname) isMobileSidebarOpen = false;
-  });
 
   $effect(() => {
     const activeSection = navSections.find((s) =>
@@ -232,22 +217,10 @@
   <ThemeSwitcher />
 {:else}
 <div id="konoha-app-root" class="relative z-10 flex h-[100dvh] overflow-hidden transition-colors duration-200" style="background-color: transparent; color: var(--am-ink);">
-  {#if isMobileSidebarOpen}
-    <div
-      transition:fade={{ duration: motionDuration(180) }}
-      class="fixed inset-0 z-40 bg-black/50 backdrop-blur-xs lg:hidden"
-      onclick={closeMobileSidebar}
-      role="button"
-      tabindex="-1"
-      aria-label="Close mobile navigation sidebar"
-      onkeydown={(e) => { if (e.key === 'Escape') closeMobileSidebar(); }}
-    ></div>
-  {/if}
-
   <!-- Atmosphere Floating Sculptural Clay LEFT Navigation Rail (exact 256px total desktop footprint: 14px margin + 242px rail) -->
   <aside
     data-testid="konoha-desktop-left-nav"
-    class="glass-frost flex-col shrink-0 transition-all duration-300 ease-in-out overflow-hidden {isMobileSidebarOpen ? 'fixed inset-y-0 left-0 z-50 w-64 flex shadow-2xl konoha-drawer-enter border-r lg:static lg:z-auto lg:my-3.5 lg:ml-[14px] lg:w-[242px] lg:rounded-[26px] lg:border' : 'hidden lg:flex lg:rounded-[26px] lg:border'} {isSidebarOpen ? 'lg:w-[242px] lg:my-3.5 lg:ml-[14px] lg:opacity-100' : 'lg:w-0 lg:my-0 lg:ml-0 lg:border-0 lg:opacity-0 lg:pointer-events-none'}"
+    class="glass-frost hidden lg:flex flex-col shrink-0 transition-all duration-300 ease-in-out overflow-hidden lg:rounded-[26px] lg:border {isSidebarOpen ? 'lg:w-[242px] lg:my-3.5 lg:ml-[14px] lg:opacity-100' : 'lg:w-0 lg:my-0 lg:ml-0 lg:border-0 lg:opacity-0 lg:pointer-events-none'}"
     style="background: var(--theme-sidebar-bg); border-color: var(--am-line-strong); color: var(--am-ink);"
   >
     <div class="flex-1 overflow-y-auto scrollbar-thin w-full">
@@ -277,17 +250,13 @@
         </a>
         <button
           type="button"
-          onclick={() => { if (isMobileSidebarOpen) closeMobileSidebar(); else toggleSidebar(); }}
+          onclick={toggleSidebar}
           class="btn-3d w-8 h-8 rounded-[10px] flex items-center justify-center text-xs cursor-pointer shrink-0"
-          title={isMobileSidebarOpen ? 'Close mobile menu' : 'Collapse sidebar'}
-          aria-label={isMobileSidebarOpen ? 'Close mobile menu' : 'Collapse sidebar'}
+          title="Collapse sidebar"
+          aria-label="Collapse sidebar"
         >
           <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            {#if isMobileSidebarOpen}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            {:else}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
-            {/if}
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
           </svg>
         </button>
       </div>
@@ -328,7 +297,7 @@
                   {#if item.action === 'logout'}
                     <button
                       type="button"
-                      onclick={() => { closeMobileSidebar(); authState.logout(); }}
+                      onclick={() => authState.logout()}
                       class="nav-depth gradient-sidemenu-item w-full flex items-center justify-between px-3 py-2 text-[12.5px] font-semibold cursor-pointer text-status-danger"
                     >
                       <div class="flex items-center gap-2.5 min-w-0">
@@ -345,7 +314,6 @@
                     {@const isActive = isNavItemActive(item.path, page.url.pathname)}
                     <a
                       href={item.path}
-                      onclick={closeMobileSidebar}
                       data-testid="nav-item-{item.id}"
                       class="nav-depth gradient-sidemenu-item flex items-center justify-between px-3 py-2 text-[12.5px] font-semibold {isActive ? 'gradient-sidemenu-active' : ''}"
                       style="{isActive ? '' : 'color: var(--am-ink-2);'}"
@@ -412,25 +380,8 @@
 
   <!-- Main Workspace Stage -->
   <main class="flex-1 flex flex-col overflow-hidden transition-all duration-300 ease-in-out" style="background-color: transparent; color: var(--am-ink);">
-    <header class="konoha-vt-header h-14 px-4 lg:px-8 pt-2.5 flex items-center justify-between shrink-0 transition-all duration-200" style="background: transparent;">
-      <div class="flex items-center gap-3 min-w-0">
-        <!-- Mobile Drawer Keycap -->
-        <button
-          type="button"
-          onclick={toggleMobileSidebar}
-          class="btn-3d lg:hidden flex w-9 h-9 rounded-[12px] items-center justify-center text-xs cursor-pointer shrink-0"
-          title={isMobileSidebarOpen ? 'Close mobile menu' : 'Open mobile menu'}
-          aria-label="Toggle mobile menu sidebar"
-        >
-          <svg class="w-4 h-4 transition-transform duration-200 {isMobileSidebarOpen ? 'rotate-90' : ''}" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            {#if isMobileSidebarOpen}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-            {:else}
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16" />
-            {/if}
-          </svg>
-        </button>
-
+    <header class="konoha-vt-header h-14 px-4 lg:px-8 pt-2.5 flex items-center justify-between gap-3 shrink-0 transition-all duration-200" style="background: transparent;">
+      <div class="flex items-center gap-3 min-w-0 flex-1">
         <!-- Desktop Left Sidebar Collapse Keycap -->
         <button
           type="button"
@@ -446,12 +397,12 @@
         </button>
 
         <!-- Atmosphere Breadcrumb Trail -->
-        <div class="flex items-center gap-2 text-xs truncate">
-          <span class="hidden sm:inline font-medium" style="color: var(--theme-crumb-parent);">Konoha</span>
-          <span class="hidden sm:inline text-[11px]" style="color: var(--theme-crumb-separator);">›</span>
+        <div class="flex items-center gap-2 text-xs min-w-0">
+          <span class="hidden sm:inline font-medium shrink-0" style="color: var(--theme-crumb-parent);">Konoha</span>
+          <span class="hidden sm:inline text-[11px] shrink-0" style="color: var(--theme-crumb-separator);">›</span>
           {#if currentSection}
             <span class="font-medium truncate" style="color: var(--theme-crumb-parent);">{currentSection.title}</span>
-            <span class="text-[11px]" style="color: var(--theme-crumb-separator);">›</span>
+            <span class="text-[11px] shrink-0" style="color: var(--theme-crumb-separator);">›</span>
           {/if}
           <span class="font-extrabold capitalize text-[13px] truncate" style="color: var(--theme-crumb-active);">{breadcrumbLabel}</span>
         </div>

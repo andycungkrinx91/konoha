@@ -251,7 +251,7 @@ export function validateSpecCompileOptions(
     return { ok: false, error: `Invalid audioLanguage '${audioLanguage}'` };
   }
 
-  const rawDubLang = body.dubLanguage ?? body.translateTo;
+  const rawDubLang = body.dubLanguage ?? body.translateTo ?? body.translateAudio ?? body.subtitleLanguage;
   const dubLanguage = typeof rawDubLang === 'string' && rawDubLang.trim()
     ? rawDubLang.trim().toLowerCase()
     : undefined;

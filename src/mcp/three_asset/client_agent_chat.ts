@@ -407,7 +407,7 @@ function buildCliChatArgs(client: string, model: string, promptText: string): st
   const m = normalizeModelFlag(client, model);
   switch (client) {
     case 'claude':
-      return ['-p', promptText, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', '--permission-mode', 'plan', ...(m ? ['--model', m] : [])];
+      return ['-p', promptText, '--output-format', 'stream-json', '--verbose', '--include-partial-messages', '--tools', '', ...(m ? ['--model', m] : [])];
     case 'antigravity':
       return ['-p', promptText, '--output-format', 'stream-json', '--mode', 'plan', '--disable-slash-commands', '--sandbox', ...(m ? ['--model', m] : [])];
     case 'codex':

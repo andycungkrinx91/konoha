@@ -263,7 +263,7 @@
             {activeSubtitle.speaker}
           </span>
         {/if}
-        <span class="block text-[15px] leading-snug font-semibold text-white">
+        <span class="block text-[15px] sm:text-[17px] leading-snug font-semibold text-white">
           {activeSubtitle.text}
         </span>
       </div>

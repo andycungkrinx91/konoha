@@ -277,10 +277,10 @@ function buildCuesAndMotions(
     const explicitNarration = typeof shot.narration === 'string' ? shot.narration.trim() : '';
     const minSpan = explicitNarration ? 0.4 : 1.2;
     if (span >= minSpan) {
-      const leadOffset = Math.min(0.35, span * 0.1);
+      const leadOffset = Math.min(0.18, span * 0.06);
       const cueStart = Number(Math.max(prevCueEnd + 0.02, startSec + leadOffset).toFixed(2));
-      const maxCueLen = explicitNarration ? Math.max(1.2, span - 0.15) : Math.min(2.6, span * 0.65);
-      const cueEnd = Number(Math.min(endSec - 0.05, cueStart + maxCueLen).toFixed(2));
+      const maxCueLen = explicitNarration ? Math.max(1.2, span - 0.1) : Math.min(3.8, span * 0.88);
+      const cueEnd = Number(Math.min(endSec - 0.04, cueStart + maxCueLen).toFixed(2));
       if (cueEnd > cueStart) {
         const line = explicitNarration
           || buildContextualDialogueLine(i, actor, characters, cleanPrompt, shotSceneType);

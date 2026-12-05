@@ -56,6 +56,7 @@ export interface ClientProviderCredentials {
   providers: Record<string, ProviderCredentialEntry>;
   preferredModels: string[];
   imageModelIds: Set<string>;
+  claudeVia9Router?: boolean;
 }
 
 export interface RouterSqliteConn {
@@ -181,7 +182,7 @@ function collectClientRoles(ompConfig: Record<string, unknown> | null): string[]
     .filter(Boolean);
 }
 
-function readClaudeSettings(homeDir: string, providers: Record<string, ProviderCredentialEntry>, preferredModels: string[]): void {
+function readClaudeSettings(homeDir: string, providers: Record<string, ProviderCredentialEntry>, preferredModels: string[]): boolean {
   const settings = readJsonIfPresent(path.join(homeDir, '.claude', 'settings.json'));
   const env = ((settings && settings.env) || {}) as Record<string, string | undefined>;
   const baseUrl = env.ANTHROPIC_BASE_URL || '';
@@ -191,13 +192,16 @@ function readClaudeSettings(homeDir: string, providers: Record<string, ProviderC
     const value = normalizeModelId(env[key]);
     if (value) preferredModels.push(value);
   }
+  let claudeVia9Router = false;
   if (baseUrl && token) {
     if (REQUESTED_9ROUTER_HOSTS.test(baseUrl)) {
+      claudeVia9Router = true;
       if (!providers['9router']) providers['9router'] = { baseUrl, apiKey: token, source: 'claude-settings' };
     } else if (token.startsWith('sk-ant')) {
       providers.anthropic = { baseUrl, apiKey: token, source: 'claude-settings' };
     }
   }
+  return claudeVia9Router;
 }
 
 function readOpencodeConfig(
@@ -283,7 +287,7 @@ function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCr
   const ompConfig = readYamlIfPresent(path.join(homeDir, '.omp', 'agent', 'config.yml'));
   preferredModels.push(...collectClientRoles(ompConfig));
 
-  readClaudeSettings(homeDir, providers, preferredModels);
+  const claudeVia9Router = readClaudeSettings(homeDir, providers, preferredModels);
   readOpencodeConfig(homeDir, providers, imageModelIds);
   try {
     const { discoverClientModels } = loadCommonControllers();
@@ -302,7 +306,7 @@ function readClientProviderCredentials(homeDir = os.homedir()): ClientProviderCr
   } catch { /* best-effort client discovery */ }
 
   const filteredPreferred = [...new Set(preferredModels.filter((m) => m && !isImageGenerationModel(m) && !imageModelIds.has(m)))];
-  return { providers, preferredModels: filteredPreferred, imageModelIds };
+  return { providers, preferredModels: filteredPreferred, imageModelIds, claudeVia9Router };
 }
 
 function isExcludedImageModel(modelOrId: unknown, imageModelIds?: Set<string>): boolean {
@@ -620,10 +624,12 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
     try { return loadCommonControllers().discoverClientModels(options.homeDir) || []; } catch { return []; }
   })();
   const clientTargetsMod = require('./client_agent_targets') as typeof import('./client_agent_targets');
+  const allowAntigravity = clientTargetsMod.isExplicitAntigravitySelection(explicitModel, discoveredClientModels, options.homeDir);
   const clientTargets = clientTargetsMod.buildClientAgentChatTargets({
     discoveredModels: discoveredClientModels,
     resolvedModel,
     explicitModel,
+    claudeVia9Router: Boolean(credentials.claudeVia9Router),
     httpProviderKeys: new Set(Object.keys(credentials.providers).filter((k) => k !== '9router' && credentials.providers[k]?.baseUrl)),
     isExcludedImageModel: (m) => isExcludedImageModel(m, credentials.imageModelIds),
     normalizeModelId,
@@ -632,37 +638,29 @@ function resolveChatTargets(options: RouterOptions = {}): ChatTarget[] {
     preferAcp: options.preferAcp,
     clientAgentRunner: options.clientAgentRunner
   });
-  clientTargets.explicitTargets.forEach((t) => addTarget(t as ChatTarget));
-
   const routerTargets: ChatTarget[] = [];
   if (is9RouterInstalled() || process.env.KONOHA_9ROUTER_URL || /^9router/i.test(resolvedModel || '')) {
     const base = resolve9RouterBaseUrl();
     const routerKey = String(credentials.providers['9router']?.apiKey || process.env.KONOHA_9ROUTER_API_KEY || getConfigValue('nine_router_api_key') || '');
     for (const modelId of candidateModelsFor('9router', credentials, resolvedModel)) {
-      routerTargets.push({
-        kind: '9router',
-        target_url: base,
-        baseUrl: base,
-        api_key: routerKey,
-        apiKey: routerKey,
-        model: modelId
-      });
+      routerTargets.push({ kind: '9router', target_url: base, baseUrl: base, api_key: routerKey, apiKey: routerKey, model: modelId });
     }
   }
+  // Defer non-prefixed Claude CLI wrappers behind direct 9router HTTP targets; keep explicit client/ACP selections ahead.
+  const priorityClientTargets = clientTargets.explicitTargets.filter(
+    (t) => !(routerTargets.length > 0 && t.client === 'claude' && clientTargets.explicitClient !== 'claude')
+  );
+  const deferredClientTargets = clientTargets.explicitTargets.filter((t) => !priorityClientTargets.includes(t));
+  priorityClientTargets.forEach((t) => addTarget(t as ChatTarget));
   routerTargets.slice(0, 8).forEach(addTarget);
+  deferredClientTargets.forEach((t) => addTarget(t as ChatTarget));
 
   resolveBridgeTargets(options, resolvedModel, addTarget);
   fallbackProviderTargets.forEach(addTarget);
-  clientTargets.fallbackTargets.forEach((t) => addTarget(t as ChatTarget));
-
-  const allowAntigravity = clientTargetsMod.isExplicitAntigravitySelection(
-    explicitModel,
-    discoveredClientModels,
-    options.homeDir
-  );
-  return allowAntigravity
-    ? targets
-    : targets.filter((t) => t.client !== 'antigravity');
+  if (!explicitModel || clientTargets.explicitClient) {
+    clientTargets.fallbackTargets.forEach((t) => addTarget(t as ChatTarget));
+  }
+  return allowAntigravity ? targets : targets.filter((t) => t.client !== 'antigravity');
 }
 
 const STRONG_MODEL_PATTERN = /(opus|gpt-5|gpt5|sonnet-4|o3|gemini-2\.5-pro|claude-4|grok-4|deepseek-r1)/i;

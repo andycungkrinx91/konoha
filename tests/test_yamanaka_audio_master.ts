@@ -12,8 +12,10 @@ require('./helpers/isolate_db.ts');
 
 const assert: typeof import('node:assert/strict') = require('node:assert/strict');
 const fs: typeof import('node:fs') = require('node:fs');
+const http: typeof import('node:http') = require('node:http');
 const os: typeof import('node:os') = require('node:os');
 const path: typeof import('node:path') = require('node:path');
+const { spawnSync } = require('node:child_process');
 const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
@@ -22,7 +24,11 @@ const { compilePromptToStorySpec, validateAnimeStorySpec } = require(
   path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story')
 );
 const audioMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'audio_master'));
+const stemMaster = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'stem_audio_master'));
+const cinematicAudio = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'cinematic_audio_synth'));
+const mp3pmFetcher = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'mp3pm_audio_fetcher'));
 const arenaAudio = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'arena_combat', 'audio'));
+const studioCtrlMod = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'yamanaka_studio_controller'));
 
 function makeToneWavBuffer(freqHz = 330, durationSec = 0.25): Buffer {
   const sampleRate = 44100;
@@ -266,6 +272,174 @@ async function main(): Promise<void> {
       }),
       /Simulated ffmpeg failure/
     );
+
+    // mp3.pm search HTML parser, candidate failover on 404, disk cache, and SSRF URL checks
+    assert.strictEqual(mp3pmFetcher.isSafeMp3PmUrl('https://cs1.mp3.pm/listen/123/river.mp3'), true);
+    assert.strictEqual(mp3pmFetcher.isSafeMp3PmUrl('https://evil.example.com/payload.mp3'), false);
+    const sfxSampleWav = makeToneWavBuffer(680, 0.35);
+    const mp3Server = http.createServer((req: import('http').IncomingMessage, res: import('http').ServerResponse) => {
+      const reqUrl = String(req.url || '/');
+      if (reqUrl.startsWith('/s/f/')) {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        const origin = `http://127.0.0.1:${(mp3Server.address() as import('net').AddressInfo).port}`;
+        res.end(`<ul class="mp3list">
+          <li class="cplayer-sound-item" data-sound-id="111" data-sound-url="${origin}/cdn/missing.mp3"><i class="cplayer-data-sound-author">Bad Pop Remix</i><b class="cplayer-data-sound-title">Missing Remix</b><em class="cplayer-data-sound-time">03:10</em></li>
+          <li class="cplayer-sound-item" data-sound-id="222" data-sound-url="${origin}/cdn/river_splash.wav"><i class="cplayer-data-sound-author">Nature Foley SFX</i><b class="cplayer-data-sound-title">River Water Splash SFX</b><em class="cplayer-data-sound-time">00:12</em></li>
+        </ul>`);
+        return;
+      }
+      if (reqUrl === '/cdn/river_splash.wav') {
+        res.writeHead(200, { 'Content-Type': 'audio/wav' });
+        res.end(sfxSampleWav);
+        return;
+      }
+      res.writeHead(404);
+      res.end('Not found');
+    });
+    await new Promise<void>((r) => mp3Server.listen(0, '127.0.0.1', () => r()));
+    const mp3Port = (mp3Server.address() as import('net').AddressInfo).port;
+    const mp3CacheDir = path.join(qaRoot, 'mp3pm-cache');
+    try {
+      const fetched = await mp3pmFetcher.fetchAndCacheMp3PmAudio({
+        query: 'water splash',
+        role: 'sfx',
+        baseUrl: `http://127.0.0.1:${mp3Port}`,
+        cacheDir: mp3CacheDir
+      });
+      assert.ok(fetched && fs.existsSync(fetched.wavPath), 'mp3.pm fetcher must cache normalized WAV for matching SFX');
+      assert.strictEqual(fetched.cached, false);
+      const cachedSecond = await mp3pmFetcher.fetchAndCacheMp3PmAudio({
+        query: 'water splash',
+        role: 'sfx',
+        baseUrl: `http://127.0.0.1:${mp3Port}`,
+        cacheDir: mp3CacheDir
+      });
+      assert.ok(cachedSecond && cachedSecond.cached === true, 'Second lookup must hit disk cache');
+      const offlineRes = await mp3pmFetcher.fetchAndCacheMp3PmAudio({
+        query: 'uncached breeze',
+        role: 'sfx',
+        offline: true,
+        cacheDir: mp3CacheDir
+      });
+      assert.strictEqual(offlineRes, null, 'Offline mp3.pm query must return null cleanly');
+    } finally {
+      mp3Server.closeAllConnections?.();
+      await new Promise<void>((r) => mp3Server.close(() => r()));
+    }
+
+    // Cinematic BGM + realistic river/walking Foley stem synthesis & stem_audio_master
+    const duckSpec = compilePromptToStorySpec('Little duck and her mom go to home throught the river at afternoon', {
+      durationSeconds: 6,
+      shotCount: 3,
+      fps: 24,
+      audioLanguage: 'ja',
+      dubLanguage: 'id'
+    });
+    const cinBgm = cinematicAudio.renderCinematicBgmStem({ durationSeconds: 6, biome: duckSpec.biome, sceneType: duckSpec.sceneType, prompt: duckSpec.prompt });
+    const cinFoley = cinematicAudio.renderSceneFoleyStem({ durationSeconds: 6, fps: 24, biome: duckSpec.biome, sceneType: duckSpec.sceneType, prompt: duckSpec.prompt, shots: duckSpec.shots, motionCues: duckSpec.motionCues });
+    assert.strictEqual(arenaAudio.measureStem(cinBgm, 'bgm').nonSilent, true, 'Cinematic BGM must be non-silent');
+    assert.strictEqual(arenaAudio.measureStem(cinFoley, 'ambient_sfx').nonSilent, true, 'Scene Foley (river + walking) must be non-silent');
+    const stemDir = path.join(qaRoot, 'stem-duck');
+    const stemMastered = await stemMaster.createSaiAudioMasterAdapter({ outDir: stemDir })({ threadId: 'duck_stems', storySpec: duckSpec });
+    assertValidStereoPcmWav(stemMastered.mixAudioPath);
+
+    // End-to-end Japanese voice (gtts fallback when edge-tts fails) + Indonesian subtitles + real FFmpeg AAC MP4 mux
+    const gttsArgsLog = path.join(qaRoot, 'gtts_args.jsonl');
+    const gttsFakeBin = writeFakeCli(binDir, 'gtts-cli', {
+      nodeScript: `'use strict';
+const fs = require('fs');
+const args = process.argv.slice(2);
+const langIdx = args.indexOf('-l');
+const outIdx = args.indexOf('--output');
+fs.appendFileSync(${JSON.stringify(gttsArgsLog)}, JSON.stringify({ text: args[0], lang: args[langIdx + 1] }) + '\\n');
+fs.copyFileSync(${JSON.stringify(masterRes.cueAudioPaths[0])}, args[outIdx + 1]);`
+    });
+    process.env.MOCK_EDGE_FAIL = '1';
+    const prevPiperBin = process.env.KONOHA_PIPER_BIN;
+    process.env.KONOHA_PIPER_BIN = path.join(binDir, 'missing-piper');
+    let capturedRenderSpec: Record<string, any> | null = null;
+    let capturedAudioPath: string | null = null;
+    try {
+      const duckCtrl = studioCtrlMod.createYamanakaStudioController({
+        ffmpegProbe: () => true,
+        audioDeps: {
+          offline: false,
+          edgeTtsBin: edgeBin,
+          gttsBin: gttsFakeBin,
+          targetResolver: () => [{ kind: 'custom', target_url: 'http://127.0.0.1:9/v1', baseUrl: 'http://127.0.0.1:9/v1', apiKey: 'k', model: 'mock-tr' }],
+          chatSender: async (_t: unknown, args: { system?: string; userText?: string }) => {
+            const m = String(args?.userText || '').match(/\[[\s\S]*\]/);
+            const cuesIn = m ? JSON.parse(m[0]) as Array<{ id: string }> : [];
+            const isJa = /Japanese/i.test(String(args?.system || '') + String(args?.userText || ''));
+            const translations: Record<string, string> = {};
+            for (const c of cuesIn) {
+              translations[c.id] = isJa ? `お母さん、川を通ってお家へ帰ろう (${c.id})` : `Ibu, ayo kita pulang melewati sungai (${c.id})`;
+            }
+            return { text: JSON.stringify({ translations }), content: '', reasoning: '', model_used: 'mock-tr', usage: null, raw: null };
+          }
+        },
+        renderRunner: async (spec: any, jobOutDir: string, opts: { audioPath?: string | null }) => {
+          capturedRenderSpec = spec;
+          capturedAudioPath = opts.audioPath || null;
+          const outMp4 = path.join(jobOutDir, 'episode.mp4');
+          const mux = spawnSync('ffmpeg', [
+            '-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=orange:s=320x180:d=2:r=24',
+            '-i', String(opts.audioPath), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-ac', '2', '-shortest', outMp4
+          ], { encoding: 'utf8' });
+          assert.strictEqual(mux.status, 0, `ffmpeg mux failed: ${mux.stderr}`);
+          return { videoPath: outMp4, frameCount: spec.totalFrames, contactFrames: [0], compute: { effectiveMode: 'cpu', backend: 'CPU', encoder: 'libx264', autoFallbackApplied: false } };
+        }
+      });
+
+      const srv = http.createServer((req: import('http').IncomingMessage, res: import('http').ServerResponse) => {
+        const u = new URL(req.url || '/', 'http://127.0.0.1');
+        duckCtrl.handleYamanakaStudioRoutes(req, res, {}, u, u.pathname, (req.method || 'GET').toUpperCase());
+      });
+      await new Promise<void>((r) => srv.listen(0, '127.0.0.1', () => r()));
+      const ctrlPort = (srv.address() as import('net').AddressInfo).port;
+      try {
+        const genResp = await fetch(`http://127.0.0.1:${ctrlPort}/api/v1/yamanaka/anime/generate`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            prompt: 'Little duck and her mom go to home throught the river at afternoon',
+            audioLanguage: 'ja',
+            translateAudio: 'id',
+            use_llm: false,
+            durationSeconds: 4,
+            shotCount: 2,
+            width: 320,
+            height: 180
+          })
+        });
+        const genJson = await genResp.json() as { job_id: string; stream_url: string };
+        assert.strictEqual(genResp.status, 202);
+        const sseRes = await fetch(`http://127.0.0.1:${ctrlPort}${genJson.stream_url}`);
+        const sseText = await sseRes.text();
+        assert.ok(sseText.includes('"event":"job_completed"'), `Expected job_completed in SSE: ${sseText.slice(0, 400)}`);
+
+        const gttsCalls = fs.readFileSync(gttsArgsLog, 'utf8').trim().split(/\r?\n/).map((l: string) => JSON.parse(l) as { text: string; lang: string });
+        assert.ok(gttsCalls.some((c) => c.lang === 'ja' && /[\u3040-\u30ff\u4e00-\u9faf]/.test(c.text)), 'Japanese TTS must receive localized Japanese text');
+        assert.ok(gttsCalls.some((c) => c.lang === 'id' && /pulang melewati sungai/i.test(c.text)), 'Indonesian dub TTS must receive Indonesian text');
+        assert.ok(capturedRenderSpec && Array.isArray(capturedRenderSpec.cues), 'renderRunner must receive translated subtitle cues');
+        assert.ok(String(capturedRenderSpec.cues[0]?.subtitle || '').includes('Ibu, ayo kita pulang melewati sungai'), `Rendered video cues must carry Indonesian subtitles, got: ${JSON.stringify(capturedRenderSpec.cues[0])}`);
+        assert.ok(capturedAudioPath && fs.existsSync(capturedAudioPath), 'renderRunner must receive mastered mix.wav');
+
+        const probe = spawnSync('ffprobe', [
+          '-v', 'error', '-show_entries', 'stream=codec_type,codec_name,channels,sample_rate', '-of', 'json',
+          path.join(path.dirname(String(capturedAudioPath)), 'episode.mp4')
+        ], { encoding: 'utf8' });
+        const probeJson = JSON.parse(probe.stdout) as { streams: Array<{ codec_type: string; codec_name: string; channels?: number }> };
+        assert.ok(probeJson.streams.some((s) => s.codec_type === 'audio' && s.codec_name === 'aac' && s.channels === 2), 'Output MP4 must contain stereo AAC audio stream');
+      } finally {
+        srv.closeAllConnections?.();
+        await new Promise<void>((r) => srv.close(() => r()));
+      }
+    } finally {
+      delete process.env.MOCK_EDGE_FAIL;
+      if (prevPiperBin === undefined) delete process.env.KONOHA_PIPER_BIN;
+      else process.env.KONOHA_PIPER_BIN = prevPiperBin;
+    }
 
     console.log('\n✔ test_yamanaka_audio_master PASSED\n');
   } finally {

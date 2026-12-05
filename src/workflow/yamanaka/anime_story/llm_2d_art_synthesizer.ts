@@ -25,9 +25,13 @@ const {
   recordTargetFailure
 } = modelRouter;
 
+import { recoverPartialJsonScenes } from './llm_2d_json_recovery';
+
 const MAX_2D_SYNTHESIS_ATTEMPTS = 24;
 const MAX_2D_TOTAL_SCENES = 40;
 const MAX_2D_BATCH_SCENES = 8;
+const MAX_2D_ADAPTIVE_BATCH_SCENES = 3;
+const MAX_2D_BATCH_TOKENS = 16384;
 
 export interface Llm2DCharacterSpec {
   id: string;
@@ -365,17 +369,39 @@ function parseJsonSceneItem(
   };
 }
 
+function recordAttemptedModel(attemptedModels: string[], targetModel: string): void {
+  const clean = String(targetModel || '').trim();
+  if (clean && !attemptedModels.includes(clean)) attemptedModels.push(clean);
+}
+
+function recoverPartialJsonBundle(cleanJson: string, shots: Llm2DShotInput[], qualityCtx?: SvgQualityContext): ParsedArtworkBundle | null {
+  const maxScenes = Math.max(MAX_2D_TOTAL_SCENES, shots.length || 4);
+  const recovered = recoverPartialJsonScenes(cleanJson, maxScenes);
+  if (!recovered) return null;
+  const scenes: Llm2DSceneArtwork[] = [];
+  const seenSvgs = new Set<string>();
+  const qualityFailures: string[] = [];
+  for (const rawItem of recovered.rawScenes) {
+    const entry = parseJsonSceneItem(rawItem as RawJsonSceneItem, shots[scenes.length] || shots[0], scenes.length, qualityCtx, seenSvgs, qualityFailures);
+    if (entry) scenes.push(entry);
+  }
+  if (scenes.length === 0 && qualityFailures.length === 0) return null;
+  const characters = sanitizeOptionalCharacters(recovered.rawCharacters);
+  return {
+    scenes,
+    qualityFailures,
+    ...(recovered.title ? { title: recovered.title } : {}),
+    ...(recovered.artStyle ? { artStyle: recovered.artStyle } : {}),
+    ...(characters ? { characters } : {})
+  };
+}
+
 function parseJsonScenes(trimmed: string, shots: Llm2DShotInput[], qualityCtx?: SvgQualityContext): ParsedArtworkBundle | null {
+  const cleanJson = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
   try {
-    const cleanJson = trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
     const match = cleanJson.match(/\{[\s\S]*\}/);
-    if (!match) return null;
-    const parsed = JSON.parse(match[0]) as {
-      title?: unknown;
-      artStyle?: unknown;
-      characters?: unknown;
-      scenes?: RawJsonSceneItem[];
-    };
+    if (!match) return recoverPartialJsonBundle(cleanJson, shots, qualityCtx);
+    const parsed = JSON.parse(match[0]) as { title?: unknown; artStyle?: unknown; characters?: unknown; scenes?: RawJsonSceneItem[] };
     if (!Array.isArray(parsed.scenes) || parsed.scenes.length === 0) return null;
     const scenes: Llm2DSceneArtwork[] = [];
     const seenSvgs = new Set<string>();
@@ -390,9 +416,7 @@ function parseJsonScenes(trimmed: string, shots: Llm2DShotInput[], qualityCtx?: 
     const artStyle = typeof parsed.artStyle === 'string' && parsed.artStyle.trim() ? parsed.artStyle.trim().slice(0, 48) : undefined;
     if (scenes.length === 0 && qualityFailures.length === 0) return null;
     return { scenes, qualityFailures, ...(title ? { title } : {}), ...(artStyle ? { artStyle } : {}), ...(characters ? { characters } : {}) };
-  } catch {
-    return null;
-  }
+  } catch { return recoverPartialJsonBundle(cleanJson, shots, qualityCtx); }
 }
 
 function parse2DArtworkResponse(text: string, shots: Llm2DShotInput[], qualityCtx?: SvgQualityContext): ParsedArtworkBundle | null {
@@ -475,43 +499,49 @@ async function synthesizeBatchesForTarget(params: {
   let modelUsed = targetModel;
   const batchFailures: string[] = [];
 
-  for (let bIdx = 0; bIdx < batches.length; bIdx += 1) {
-    if (mergedScenes.length >= requiredDistinctCount) break;
-    const batchShots = batches[bIdx];
-    const batchLabel = batches.length > 1 ? `batch ${bIdx + 1}/${batches.length}` : undefined;
-    const userText = build2DUserPrompt(prompt, effectivePreset, batchShots, options.characters, batchLabel);
-    const batchMaxTokens = Math.min(16384, Math.max(8192, batchShots.length * 1400));
+  let cursor = 0;
+  let currentBatchSize = Math.max(1, Math.min(MAX_2D_BATCH_SCENES, batches[0]?.length || MAX_2D_BATCH_SCENES));
+  let callCount = 0;
+  const maxTargetCalls = Math.max(10, Math.ceil(shots.length / 2) + 4);
+  while (mergedScenes.length < requiredDistinctCount && cursor < shots.length && callCount < maxTargetCalls) {
+    const batchShots = shots.slice(cursor, cursor + currentBatchSize);
+    const batchLabel = shots.length > batchShots.length ? `shots ${cursor + 1}-${cursor + batchShots.length}/${shots.length}` : undefined;
+    const basePrompt = build2DUserPrompt(prompt, effectivePreset, batchShots, options.characters, batchLabel);
+    const userText = `${basePrompt}\nCOMPACT SVG BUDGET: Keep each scene <svg> crisp (< 3KB, <= 12 clean cel-shaded paths + <defs>) so the complete JSON batch finishes without truncation.`;
     const batchTimeout = options.timeoutMs || (shots.length > MAX_2D_BATCH_SCENES ? 90000 : 45000);
-    const parseTargetShots = bIdx === 0 && batches.length > 1 ? shots : batchShots;
+    const parseTargetShots = mergedScenes.length === 0 && shots.length > batchShots.length ? shots : shots.slice(cursor);
 
-    attemptedModels.push(targetModel);
+    callCount += 1;
+    recordAttemptedModel(attemptedModels, targetModel);
     const response = await sendChat(target, {
       system,
       userText,
       model: target.model || options.model || undefined,
       temperature: 0.35,
-      max_tokens: batchMaxTokens,
+      max_tokens: MAX_2D_BATCH_TOKENS,
       timeoutMs: batchTimeout,
       stream: options.stream !== false,
       ...(options.onProgress ? { onProgress: options.onProgress } : {})
     });
-    let bundle = parse2DArtworkResponse(response.text || response.content || '', parseTargetShots, qualityCtx);
+    const rawText = String(response.text || response.content || '');
+    let bundle = parse2DArtworkResponse(rawText, parseTargetShots, qualityCtx);
     modelUsed = response.model_used || modelUsed;
 
-    if (bundle && bundle.scenes.length < Math.min(batchShots.length, requiredDistinctCount) && bundle.qualityFailures.length > 0 && attemptedModels.length < MAX_2D_SYNTHESIS_ATTEMPTS) {
+    if (bundle && bundle.scenes.length === 0 && bundle.qualityFailures.length > 0 && callCount < maxTargetCalls) {
       const critique = [...new Set(bundle.qualityFailures)].slice(0, 3).join('; ');
       const animalRetry = detectPromptAnimalSubject(prompt);
       const anatomyHint = animalRetry.isAnimal
         ? 'Draw expressive non-human animal anatomy with >= 4 curved Bezier <path> contours (feathers/fur, curved beak or muzzle, wings/paws, glossy eyes), NEVER human hair/clothing/shoes or invented human names, and keep the prompt setting across every scene'
         : 'Draw rich cel-shaded Bezier <path> contours (>= 4 curved contours, detailed subjects/environments), matching the prompt mood and setting';
       const refinePrompt = `${userText}\nQUALITY REJECTION CORRECTION: Your previous SVG was rejected (${critique}). Redraw EVERY scene cleanly: ${anatomyHint}, dark #1a1a2e ink outlines, <defs> cel gradients, and ZERO wireframe/translucent bounding-box wrappers or circle-on-box stick figures.`;
-      attemptedModels.push(targetModel);
+      callCount += 1;
+      recordAttemptedModel(attemptedModels, targetModel);
       const retryResponse = await sendChat(target, {
         system,
         userText: refinePrompt,
         model: target.model || options.model || undefined,
         temperature: 0.3,
-        max_tokens: batchMaxTokens,
+        max_tokens: MAX_2D_BATCH_TOKENS,
         timeoutMs: batchTimeout,
         stream: options.stream !== false,
         ...(options.onProgress ? { onProgress: options.onProgress } : {})
@@ -520,6 +550,7 @@ async function synthesizeBatchesForTarget(params: {
       modelUsed = retryResponse.model_used || modelUsed;
     }
 
+    const beforeCount = mergedScenes.length;
     if (bundle) {
       if (!mergedTitle && bundle.title) mergedTitle = bundle.title;
       if (!mergedArtStyle && bundle.artStyle) mergedArtStyle = bundle.artStyle;
@@ -527,7 +558,19 @@ async function synthesizeBatchesForTarget(params: {
       batchFailures.push(...bundle.qualityFailures);
       appendUniqueBundleScenes(bundle, shots, seenSvgs, mergedScenes);
     }
-    if (mergedScenes.length === 0) break;
+    const added = mergedScenes.length - beforeCount;
+    if (added === 0) {
+      // Retry once with compact sub-batch size (2) if a large batch truncated with zero intact scenes.
+      if (currentBatchSize > 2 && mergedScenes.length === 0 && (!bundle || bundle.qualityFailures.length === 0) && rawText.length > 800 && callCount < maxTargetCalls) {
+        currentBatchSize = 2;
+        continue;
+      }
+      break;
+    }
+    cursor = mergedScenes.length;
+    if (added < batchShots.length) {
+      currentBatchSize = Math.max(2, Math.min(MAX_2D_ADAPTIVE_BATCH_SCENES, added));
+    }
   }
 
   if (mergedScenes.length >= requiredDistinctCount) {
@@ -595,41 +638,48 @@ export async function synthesize2DScenesWithLlm(options: Synthesize2DArtOptions)
     batches.push(shots.slice(i, i + MAX_2D_BATCH_SCENES));
   }
 
+  const normalizeRequested = (raw: unknown): string =>
+    String(raw || '').trim().replace(/^(?:9router[/-])+/i, '').replace(/:(?:none|low|medium|high|max|auto|xhigh|thinking)$/i, '').trim().toLowerCase();
+  const explicitRaw = typeof options.model === 'string' && options.model !== '__custom__' ? options.model.trim() : '';
+  const isExplicitCliPrefix = /^(?:claude|claudecode|codex|opencode|command-?code|omp|pi(?:\.dev)?|cursor|agy|antigravity|client:)(?:\/|$)/i.test(explicitRaw);
+  const normRequested = normalizeRequested(explicitRaw);
   const attemptedModels: string[] = [];
   const failoverState = createTargetFailoverState();
   let lastError = 'LLM returned empty or invalid 2D SVG output';
+  let primaryRequestedError: string | null = null;
+  let firstNonAuthError: string | null = null;
 
   for (const target of targets) {
     if (shouldSkipTarget(target, failoverState)) continue;
     const targetModel = String(target.model || options.model || 'default');
+    const normTarget = normalizeRequested(targetModel);
+    if (normRequested && !isExplicitCliPrefix && target.kind === 'client_agent' && normTarget !== normRequested && target.client !== 'antigravity') continue;
+    const isRequestedTarget = Boolean(normRequested && normTarget === normRequested);
     try {
       const attempt = await synthesizeBatchesForTarget({
-        target,
-        targetModel,
-        options,
-        prompt,
-        effectivePreset,
-        system,
-        qualityCtx,
-        shots,
-        batches,
-        requiredDistinctCount,
-        sendChat,
-        attemptedModels
+        target, targetModel, options, prompt, effectivePreset, system, qualityCtx, shots, batches, requiredDistinctCount, sendChat, attemptedModels
       });
       if (attempt.ok) return attempt.result;
+      if (isRequestedTarget && !primaryRequestedError) primaryRequestedError = attempt.error;
+      else if (!firstNonAuthError) firstNonAuthError = attempt.error;
       lastError = attempt.error;
     } catch (err) {
       const msg = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
+      const errMeta = err as { authRequired?: boolean; status?: number } | null;
+      const isAuthErr = Boolean(errMeta?.authRequired || errMeta?.status === 401 || /Authentication failed|cmd login|Please sign in/i.test(msg));
       recordTargetFailure(target, err, failoverState);
-      lastError = `Model "${targetModel}" failed: ${msg}`;
+      const errText = `Model "${targetModel}" failed: ${msg}`;
+      if (isRequestedTarget && !primaryRequestedError) primaryRequestedError = errText;
+      else if (!isAuthErr && !firstNonAuthError) firstNonAuthError = errText;
+      if (!isAuthErr || (!primaryRequestedError && !firstNonAuthError)) lastError = errText;
     }
     if (attemptedModels.length >= MAX_2D_SYNTHESIS_ATTEMPTS) break;
   }
 
+  const headlineError = primaryRequestedError || firstNonAuthError || lastError;
   return {
     ok: false,
-    error: `2D LLM art synthesis failed (${lastError}). Tried: ${attemptedModels.join(', ')}.`,
+    error: `2D LLM art synthesis failed (${headlineError}). Tried: ${attemptedModels.join(', ')}.`,
     attemptedModels
   };
 }

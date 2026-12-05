@@ -4,15 +4,26 @@
  */
 
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
-import { spawn } from 'child_process';
 import * as modelRouter from '../../../mcp/three_asset/model_router';
-import { toWav } from '../arena_combat/audio';
 import type { StoryAudioEngine, StoryAudioLanguage, StoryDialogueCue, StoryDubLanguage, AnimeStorySpec } from './story_schema';
-
-const SAMPLE_RATE = 44100;
-const CHANNELS = 2;
+import type { Mp3PmFetchedAudio } from '../../../mcp/three_asset/mp3pm_audio_fetcher';
+import {
+  AUDIO_CHANNELS as CHANNELS,
+  AUDIO_SAMPLE_RATE as SAMPLE_RATE,
+  isRiffWave,
+  renderFallbackVoiceWav,
+  resolveBinary,
+  resolvePiperModel,
+  runExternalTtsAttempt,
+  spawnCli
+} from './audio_mix_utils';
+import {
+  localizeFallbackCues,
+  needsCueLocalization,
+  prepareEpisodeSoundBedStems,
+  resolveSpeakerPitchRatio
+} from './audio_localization';
 
 export const LANGUAGE_DISPLAY_NAMES: Readonly<Record<StoryAudioLanguage, string>> = Object.freeze({ en: 'English', id: 'Indonesian', ja: 'Japanese' });
 export const DEFAULT_VOICE_BY_LANGUAGE: Readonly<Record<StoryAudioLanguage, readonly string[]>> = Object.freeze({
@@ -35,9 +46,13 @@ export interface CueAudioSynthOptions {
   readonly edgeTtsBin?: string;
   readonly piperBin?: string;
   readonly piperModelPath?: string;
+  readonly gttsBin?: string;
   readonly ffmpegBin?: string;
   readonly pathEnv?: string;
   readonly timeoutMs?: number;
+  readonly pitchShift?: number;
+  readonly skipEdgeTts?: boolean;
+  readonly skipPiper?: boolean;
 }
 
 export interface CueAudioSynthResult {
@@ -45,7 +60,7 @@ export interface CueAudioSynthResult {
   readonly speaker: string;
   readonly language: StoryAudioLanguage;
   readonly voice: string;
-  readonly engineUsed: 'edge-tts' | 'piper' | 'fallback-synth' | 'silence';
+  readonly engineUsed: 'edge-tts' | 'piper' | 'gtts' | 'fallback-synth' | 'silence';
   readonly wavPath: string;
 }
 
@@ -73,6 +88,9 @@ export interface MasterMixOptions {
   readonly outputFileName?: string;
   readonly totalDurationSeconds: number;
   readonly ambientWavPath?: string;
+  readonly bgmWavPath?: string;
+  readonly foleyWavPath?: string;
+  readonly mp3PmSfxWavPath?: string;
   readonly ffmpegBin?: string;
   readonly pathEnv?: string;
   readonly ffmpegRunner?: (args: readonly string[]) => Promise<void>;
@@ -93,10 +111,13 @@ export interface MasterEpisodeAudioOptions {
   readonly pathEnv?: string;
   readonly offline?: boolean;
   readonly strict?: boolean;
+  readonly useMp3Pm?: boolean;
+  readonly cacheDir?: string;
   readonly allowNoFfmpegFallback?: boolean;
   readonly edgeTtsBin?: string;
   readonly piperBin?: string;
   readonly piperModelPath?: string;
+  readonly gttsBin?: string;
   readonly ffmpegBin?: string;
   readonly targetResolver?: typeof modelRouter.resolveChatTargets;
   readonly chatSender?: typeof modelRouter.sendChatMessage;
@@ -111,6 +132,10 @@ export interface MasterEpisodeAudioResult {
   readonly dubAudioPath: string | null;
   readonly audioLanguage: StoryAudioLanguage;
   readonly dubLanguage: StoryDubLanguage;
+  readonly subtitleLanguage?: StoryAudioLanguage;
+  readonly spokenCues?: StoryDialogueCue[];
+  readonly subtitleCues?: StoryDialogueCue[];
+  readonly mp3PmSources?: readonly Mp3PmFetchedAudio[];
   readonly engineUsed: string;
   readonly cuesSynthesized: number;
   readonly cueAudioPaths: string[];
@@ -145,181 +170,6 @@ export function resolveCueVoice(
   if (engine === 'piper') return DEFAULT_PIPER_VOICE_BY_LANGUAGE[language] || DEFAULT_PIPER_VOICE_BY_LANGUAGE.en;
   const pool = DEFAULT_VOICE_BY_LANGUAGE[language] || DEFAULT_VOICE_BY_LANGUAGE.en;
   return pool[Math.abs(speakerIndex) % pool.length];
-}
-
-function isExecutableFile(candidate: string, isWindows: boolean): boolean {
-  try {
-    const st = fs.statSync(candidate);
-    return st.isFile() && (isWindows || (st.mode & 0o111) !== 0);
-  } catch {
-    return false;
-  }
-}
-
-function resolveBinary(names: readonly string[], explicitPath?: string, pathEnv?: string): string | null {
-  const isWindows = process.platform === 'win32';
-  if (explicitPath && explicitPath.trim()) {
-    const cleaned = path.resolve(explicitPath.trim());
-    return fs.existsSync(cleaned) ? cleaned : null;
-  }
-  const home = os.homedir();
-  const basePath = pathEnv !== undefined
-    ? pathEnv
-    : [process.env.PATH || '', path.join(home, '.local', 'bin')].filter(Boolean).join(path.delimiter);
-  const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  for (const dir of basePath.split(path.delimiter)) {
-    if (!dir) continue;
-    for (const binName of names) {
-      for (const ext of exts) {
-        const cand = path.join(dir, binName.endsWith(ext) ? binName : `${binName}${ext}`);
-        if (isExecutableFile(cand, isWindows)) return cand;
-      }
-    }
-  }
-  return null;
-}
-
-function spawnCli(
-  command: string,
-  args: readonly string[],
-  opts: { stdinText?: string; timeoutMs?: number; pathEnv?: string } = {}
-): Promise<{ stdout: string; stderr: string }> {
-  return new Promise((resolve, reject) => {
-    const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(command);
-    const quote = (v: string): string => `"${v.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
-    const spawnCmd = isWinCmd ? (process.env.ComSpec || 'cmd.exe') : command;
-    const spawnArgs = isWinCmd
-      ? ['/d', '/s', '/c', `"${[command, ...args].map(quote).join(' ')}"`]
-      : [...args];
-    const env: NodeJS.ProcessEnv = opts.pathEnv !== undefined
-      ? { ...process.env, PATH: opts.pathEnv }
-      : { ...process.env };
-
-    const proc = spawn(spawnCmd, spawnArgs, {
-      env,
-      shell: false,
-      windowsHide: true,
-      ...(isWinCmd ? { windowsVerbatimArguments: true } : {}),
-      stdio: ['pipe', 'pipe', 'pipe']
-    });
-    let settled = false;
-    const outChunks: Buffer[] = [];
-    const errChunks: Buffer[] = [];
-    const timeoutMs = opts.timeoutMs || 15000;
-    const timer = setTimeout(() => {
-      if (settled) return;
-      settled = true;
-      try { proc.kill('SIGKILL'); } catch { /* exited */ }
-      reject(new Error(`Command ${path.basename(command)} timed out after ${timeoutMs}ms`));
-    }, timeoutMs);
-    if (typeof timer.unref === 'function') timer.unref();
-
-    proc.stdout?.on('data', (c: Buffer) => outChunks.push(c));
-    proc.stderr?.on('data', (c: Buffer) => errChunks.push(c));
-    proc.stdin?.on('error', () => { /* ignore EPIPE if child closes early */ });
-    proc.once('error', (err) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      reject(err);
-    });
-    proc.once('close', (code) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      const stdout = Buffer.concat(outChunks).toString('utf8');
-      const stderr = Buffer.concat(errChunks).toString('utf8');
-      if (code === 0) {
-        resolve({ stdout, stderr });
-      } else {
-        reject(new Error(`${path.basename(command)} exited with code ${code}: ${(stderr || stdout).trim().slice(0, 240)}`));
-      }
-    });
-    if (opts.stdinText !== undefined && proc.stdin && !proc.stdin.destroyed) {
-      proc.stdin.write(opts.stdinText);
-    }
-    try { proc.stdin?.end(); } catch { /* ignore */ }
-  });
-}
-
-function isRiffWave(filePath: string): boolean {
-  if (!fs.existsSync(filePath) || fs.statSync(filePath).size < 44) return false;
-  const fd = fs.openSync(filePath, 'r');
-  try {
-    const head = Buffer.alloc(12);
-    fs.readSync(fd, head, 0, 12, 0);
-    return head.subarray(0, 4).toString('ascii') === 'RIFF' && head.subarray(8, 12).toString('ascii') === 'WAVE';
-  } finally {
-    fs.closeSync(fd);
-  }
-}
-
-function resolvePiperModel(voice: string, explicitPath?: string): string | null {
-  if (explicitPath && explicitPath.trim() && fs.existsSync(explicitPath.trim())) {
-    return path.resolve(explicitPath.trim());
-  }
-  const envModel = (process.env.KONOHA_PIPER_MODEL || '').trim();
-  if (envModel && fs.existsSync(envModel)) return path.resolve(envModel);
-  const home = os.homedir();
-  for (const dir of [
-    process.env.KONOHA_PIPER_MODELS_DIR || '',
-    path.join(home, '.konoha', 'piper'),
-    path.join(home, '.local', 'share', 'piper')
-  ]) {
-    if (!dir) continue;
-    const candidate = path.join(dir, voice.endsWith('.onnx') ? voice : `${voice}.onnx`);
-    if (fs.existsSync(candidate)) return candidate;
-  }
-  return null;
-}
-
-function renderFallbackVoiceWav(durationSec: number, speakerIndex: number, silent = false): Buffer {
-  const safeDuration = Math.max(0.25, durationSec);
-  const frames = Math.max(1, Math.round(safeDuration * SAMPLE_RATE));
-  const stereo = new Float32Array(frames * CHANNELS);
-  if (!silent) {
-    const baseHz = 185 + (Math.abs(speakerIndex) % 5) * 42;
-    for (let i = 0; i < frames; i += 1) {
-      const t = i / SAMPLE_RATE;
-      const env = Math.sin(Math.min(1, t / safeDuration) * Math.PI) * 0.22;
-      const cadence = 0.65 + 0.35 * Math.sin(Math.PI * 2 * 4.5 * t);
-      const val = (Math.sin(Math.PI * 2 * baseHz * t) + 0.35 * Math.sin(Math.PI * 2 * baseHz * 2 * t)) * env * cadence;
-      stereo[i * 2] = val;
-      stereo[i * 2 + 1] = val;
-    }
-  }
-  return toWav(stereo);
-}
-
-async function normalizeClipToWav(
-  inputPath: string,
-  outWavPath: string,
-  ffmpegBin: string | null,
-  pathEnv?: string
-): Promise<void> {
-  if (ffmpegBin && fs.existsSync(inputPath)) {
-    const tmpWav = `${outWavPath}.tmp.${process.pid}.wav`;
-    try {
-      await spawnCli(
-        ffmpegBin,
-        ['-y', '-loglevel', 'error', '-i', inputPath, '-ar', String(SAMPLE_RATE), '-ac', String(CHANNELS), '-c:a', 'pcm_s16le', tmpWav],
-        { pathEnv, timeoutMs: 15000 }
-      );
-      if (isRiffWave(tmpWav)) {
-        fs.renameSync(tmpWav, outWavPath);
-        return;
-      }
-    } finally {
-      try { if (fs.existsSync(tmpWav)) fs.unlinkSync(tmpWav); } catch { /* cleanup best-effort */ }
-    }
-  }
-  if (isRiffWave(inputPath)) {
-    if (path.resolve(inputPath) !== path.resolve(outWavPath)) {
-      fs.copyFileSync(inputPath, outWavPath);
-    }
-    return;
-  }
-  throw new Error(`TTS audio output is neither WAV nor convertible via ffmpeg: ${inputPath}`);
 }
 
 export async function translateCues(
@@ -375,8 +225,8 @@ export async function translateCues(
         userText,
         model: target.model || options.model || undefined,
         temperature: 0.2,
-        max_tokens: Math.min(8192, Math.max(2048, copied.length * 160)),
-        timeoutMs: options.timeoutMs || Math.max(25000, copied.length * 1200),
+        max_tokens: Math.min(12288, Math.max(4096, copied.length * 240)),
+        timeoutMs: options.timeoutMs || Math.max(25000, copied.length * 1400),
         stream: false
       });
       const raw = String(res.text || res.content || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
@@ -411,22 +261,7 @@ export async function translateCues(
   return { cues: copied, translated: false, modelUsed: null, warning: lastError };
 }
 
-async function runExternalTtsAttempt(
-  binPath: string,
-  args: readonly string[],
-  rawOutPath: string,
-  outWavPath: string,
-  ffmpegBin: string | null,
-  opts: { stdinText?: string; pathEnv?: string; timeoutMs?: number }
-): Promise<boolean> {
-  try {
-    await spawnCli(binPath, args, opts);
-    await normalizeClipToWav(rawOutPath, outWavPath, ffmpegBin, opts.pathEnv);
-    return true;
-  } finally {
-    try { if (fs.existsSync(rawOutPath)) fs.unlinkSync(rawOutPath); } catch { /* ignore */ }
-  }
-}
+// runExternalTtsAttempt imported from audio_mix_utils
 
 export async function synthesizeCueAudio(
   cue: StoryDialogueCue,
@@ -452,7 +287,7 @@ export async function synthesizeCueAudio(
   const offline = options.offline === true || process.env.KONOHA_OFFLINE === '1';
   const errors: string[] = [];
 
-  if (engine === 'edge-tts' && !offline && edgeBin) {
+  if (engine === 'edge-tts' && !offline && !options.skipEdgeTts && edgeBin) {
     const rawOut = path.join(options.outDir, `.raw_${safeId}_${language}.mp3`);
     try {
       await runExternalTtsAttempt(
@@ -467,11 +302,11 @@ export async function synthesizeCueAudio(
     } catch (err) {
       errors.push(`edge-tts: ${err instanceof Error ? err.message : String(err)}`);
     }
-  } else if (engine === 'edge-tts' && !offline && !edgeBin) {
+  } else if (engine === 'edge-tts' && !offline && !options.skipEdgeTts && !edgeBin) {
     errors.push('edge-tts: binary not found');
   }
 
-  if (piperBin) {
+  if (!options.skipPiper && piperBin) {
     const rawOut = path.join(options.outDir, `.piper_${safeId}_${language}.wav`);
     try {
       const piperModel = resolvePiperModel(voice, options.piperModelPath);
@@ -485,8 +320,21 @@ export async function synthesizeCueAudio(
     } catch (err) {
       errors.push(`piper: ${err instanceof Error ? err.message : String(err)}`);
     }
-  } else {
+  } else if (!options.skipPiper) {
     errors.push('piper: binary not found');
+  }
+
+  const gttsBin = resolveBinary(['gtts-cli'], options.gttsBin || process.env.KONOHA_GTTS_BIN, options.pathEnv);
+  const allowGtts = !offline && Boolean(gttsBin) && (options.gttsBin !== undefined || !(options.strict && options.edgeTtsBin && options.piperBin));
+  if (allowGtts && gttsBin) {
+    const rawOut = path.join(options.outDir, `.gtts_${safeId}_${language}.mp3`);
+    try {
+      const pitchRatio = resolveSpeakerPitchRatio(cue, options.speakerIndex || 0, options.pitchShift);
+      await runExternalTtsAttempt(gttsBin, [text, '-l', language, '--output', rawOut], rawOut, outWavPath, ffmpegBin, { pathEnv: options.pathEnv, timeoutMs: options.timeoutMs || 10000 }, pitchRatio);
+      return { cueId: cue.id, speaker: cue.speaker, language, voice: `gtts-${language}`, engineUsed: 'gtts', wavPath: outWavPath };
+    } catch (err) {
+      errors.push(`gtts: ${err instanceof Error ? err.message : String(err)}`);
+    }
   }
 
   if (options.strict) {
@@ -499,6 +347,9 @@ export async function synthesizeCueAudio(
 export function buildMasterMixFfmpegArgs(opts: {
   bedPath: string;
   cueClips: readonly CueClipInput[];
+  bgmWavPath?: string;
+  foleyWavPath?: string;
+  mp3PmSfxWavPath?: string;
   outputPath: string;
   sampleRate?: number;
   channels?: number;
@@ -509,18 +360,48 @@ export function buildMasterMixFfmpegArgs(opts: {
   const format = `aformat=sample_fmts=fltp:sample_rates=${sampleRate}:channel_layouts=${layout}`;
   const args: string[] = ['-y', '-loglevel', 'error', '-i', opts.bedPath];
   const filterParts: string[] = [`[0:a]${format}[bed]`];
-  const mixInputs: string[] = ['[bed]'];
+  const voiceLabels: string[] = ['[bed]'];
 
   opts.cueClips.forEach((clip, idx) => {
     args.push('-i', clip.wavPath);
     const delayMs = Math.max(0, Math.round((Number(clip.cue.start) || 0) * 1000));
-    filterParts.push(`[${idx + 1}:a]${format},adelay=${delayMs}|${delayMs}[c${idx}]`);
-    mixInputs.push(`[c${idx}]`);
+    filterParts.push(`[${idx + 1}:a]${format},volume=1.35,adelay=${delayMs}|${delayMs}[c${idx}]`);
+    voiceLabels.push(`[c${idx}]`);
   });
 
-  filterParts.push(
-    `${mixInputs.join('')}amix=inputs=${mixInputs.length}:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[mix]`
-  );
+  const finalInputs: string[] = [];
+  if (opts.cueClips.length > 0) {
+    filterParts.push(`${voiceLabels.join('')}amix=inputs=${voiceLabels.length}:duration=first:normalize=0,asplit=2[voices_mix][voices_sc]`);
+    finalInputs.push('[voices_mix]');
+  } else {
+    finalInputs.push('[bed]');
+  }
+
+  let nextIdx = 1 + opts.cueClips.length;
+  if (opts.foleyWavPath && fs.existsSync(opts.foleyWavPath)) {
+    args.push('-stream_loop', '-1', '-i', opts.foleyWavPath);
+    filterParts.push(`[${nextIdx}:a]${format},volume=0.72[foley]`);
+    finalInputs.push('[foley]');
+    nextIdx += 1;
+  }
+  if (opts.mp3PmSfxWavPath && fs.existsSync(opts.mp3PmSfxWavPath)) {
+    args.push('-stream_loop', '-1', '-i', opts.mp3PmSfxWavPath);
+    filterParts.push(`[${nextIdx}:a]${format},volume=0.25[mp3sfx]`);
+    finalInputs.push('[mp3sfx]');
+    nextIdx += 1;
+  }
+  if (opts.bgmWavPath && fs.existsSync(opts.bgmWavPath)) {
+    args.push('-stream_loop', '-1', '-i', opts.bgmWavPath);
+    filterParts.push(`[${nextIdx}:a]${format},volume=0.38[bgm_raw]`);
+    if (opts.cueClips.length > 0) {
+      filterParts.push('[bgm_raw][voices_sc]sidechaincompress=threshold=0.018:ratio=5:attack=25:release=320[bgm_duck]');
+      finalInputs.push('[bgm_duck]');
+    } else {
+      finalInputs.push('[bgm_raw]');
+    }
+  }
+
+  filterParts.push(`${finalInputs.join('')}amix=inputs=${finalInputs.length}:duration=first:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=11[mix]`);
   args.push('-filter_complex', filterParts.join(';'), '-map', '[mix]', '-ar', String(sampleRate), '-ac', String(channels), '-c:a', 'pcm_s16le', opts.outputPath);
   return args;
 }
@@ -536,9 +417,7 @@ export async function buildMasterMix(
     ? options.ambientWavPath
     : path.join(options.outDir, `.bed_${path.basename(outputPath)}`);
   const createdBed = !options.ambientWavPath || !fs.existsSync(options.ambientWavPath);
-  if (createdBed) {
-    fs.writeFileSync(bedPath, renderFallbackVoiceWav(Math.max(0.5, options.totalDurationSeconds), 0, true));
-  }
+  if (createdBed) fs.writeFileSync(bedPath, renderFallbackVoiceWav(Math.max(0.5, options.totalDurationSeconds), 0, true));
 
   try {
     const ffmpegBin = options.ffmpegRunner ? 'ffmpeg' : resolveBinary(['ffmpeg'], options.ffmpegBin, options.pathEnv);
@@ -553,6 +432,9 @@ export async function buildMasterMix(
     const args = buildMasterMixFfmpegArgs({
       bedPath,
       cueClips,
+      bgmWavPath: options.bgmWavPath,
+      foleyWavPath: options.foleyWavPath,
+      mp3PmSfxWavPath: options.mp3PmSfxWavPath,
       outputPath: tmpOut,
       sampleRate: options.sampleRate,
       channels: options.channels
@@ -597,7 +479,7 @@ export async function masterEpisodeAudio(
     return speakerOrder.get(speaker)!;
   };
   const enginesUsed = new Set<string>();
-  const synthBase: Omit<CueAudioSynthOptions, 'language' | 'voice' | 'speakerIndex' | 'fileName'> = {
+  const synthBase: Omit<CueAudioSynthOptions, 'language' | 'voice' | 'speakerIndex' | 'fileName' | 'pitchShift'> = {
     engine: audioEngine,
     voiceMap,
     outDir: clipsDir,
@@ -606,63 +488,154 @@ export async function masterEpisodeAudio(
     edgeTtsBin: options.edgeTtsBin,
     piperBin: options.piperBin,
     piperModelPath: options.piperModelPath,
+    gttsBin: options.gttsBin,
     ffmpegBin: options.ffmpegBin,
     pathEnv: options.pathEnv
   };
+  const charPitchMap = new Map<string, number>();
+  for (const ch of spec.characters || []) {
+    if (ch?.id && typeof ch.pitchShift === 'number') charPitchMap.set(ch.id, ch.pitchShift);
+  }
+
+  let skipEdgeForEpisode = false;
+  let skipPiperForEpisode = false;
+  const synthesizeOne = async (cue: StoryDialogueCue, lang: StoryAudioLanguage, tag: string): Promise<CueClipInput> => {
+    const idx = getSpeakerIndex(cue.speaker);
+    const voice = resolveCueVoice(cue, lang, audioEngine, voiceMap, idx);
+    const safeCueId = cue.id.replace(/[^a-zA-Z0-9_-]/g, '_');
+    const res = await synthesizeCueAudio(cue, {
+      ...synthBase,
+      skipEdgeTts: skipEdgeForEpisode,
+      skipPiper: skipPiperForEpisode,
+      language: lang,
+      voice,
+      speakerIndex: idx,
+      pitchShift: charPitchMap.get(cue.speaker),
+      fileName: `${safeCueId}_${tag}.wav`
+    });
+    if (!options.edgeTtsBin && audioEngine === 'edge-tts' && res.engineUsed !== 'edge-tts' && res.engineUsed !== 'silence') {
+      skipEdgeForEpisode = true;
+    }
+    if (!options.piperBin && (res.engineUsed === 'gtts' || res.engineUsed === 'fallback-synth')) {
+      skipPiperForEpisode = true;
+    }
+    enginesUsed.add(res.engineUsed);
+    options.onCueSynthesized?.({ cueId: res.cueId, speaker: res.speaker, language: res.language, engine: res.engineUsed, wavPath: res.wavPath });
+    return { cue, wavPath: res.wavPath };
+  };
 
   const synthesizeTrack = async (trackCues: readonly StoryDialogueCue[], lang: StoryAudioLanguage, tag: string): Promise<CueClipInput[]> => {
-    const out: CueClipInput[] = [];
-    for (const cue of trackCues) {
-      const idx = getSpeakerIndex(cue.speaker);
-      const voice = resolveCueVoice(cue, lang, audioEngine, voiceMap, idx);
-      const safeCueId = cue.id.replace(/[^a-zA-Z0-9_-]/g, '_');
-      const res = await synthesizeCueAudio(cue, { ...synthBase, language: lang, voice, speakerIndex: idx, fileName: `${safeCueId}_${tag}.wav` });
-      enginesUsed.add(res.engineUsed);
-      out.push({ cue, wavPath: res.wavPath });
-      options.onCueSynthesized?.({ cueId: res.cueId, speaker: res.speaker, language: res.language, engine: res.engineUsed, wavPath: res.wavPath });
-    }
+    if (trackCues.length === 0) return [];
+    for (const cue of trackCues) getSpeakerIndex(cue.speaker);
+    const out: CueClipInput[] = trackCues.map((cue) => ({ cue, wavPath: '' }));
+    out[0] = await synthesizeOne(trackCues[0], lang, tag);
+    let cursor = 1;
+    const workers = Math.min(4, Math.max(0, trackCues.length - 1));
+    await Promise.all(Array.from({ length: workers }, async () => {
+      while (cursor < trackCues.length) {
+        const i = cursor;
+        cursor += 1;
+        out[i] = await synthesizeOne(trackCues[i], lang, tag);
+      }
+    }));
     return out;
   };
 
-  const primaryClips = await synthesizeTrack(cues, audioLanguage, audioLanguage);
-  const mixOpts = {
-    outDir,
+  const enableMp3Pm = options.useMp3Pm !== false && !options.offline && !options.ffmpegRunner && !options.edgeTtsBin;
+  const bedStemsPromise = prepareEpisodeSoundBedStems({
+    spec,
+    clipsDir,
     totalDurationSeconds,
-    ffmpegBin: options.ffmpegBin,
-    pathEnv: options.pathEnv,
-    ffmpegRunner: options.ffmpegRunner,
-    allowNoFfmpegFallback: options.allowNoFfmpegFallback
-  };
-  const mixPath = await buildMasterMix(primaryClips, { ...mixOpts, outputFileName: 'mix.wav' });
+    useMp3Pm: enableMp3Pm,
+    cacheDir: options.cacheDir,
+    offline: options.offline,
+    ffmpegBin: options.ffmpegBin
+  });
+  // Attach rejection handler immediately in case cue translation throws in strict mode
+  bedStemsPromise.catch(() => { /* re-thrown on await */ });
 
-  let dubAudioPath: string | null = null;
+  let spokenCues = cues.map((c) => ({ ...c }));
   let translationWarning: string | undefined;
-  if (dubLanguage !== 'none' && dubLanguage !== audioLanguage) {
-    const tr = await translateCues(cues, audioLanguage, dubLanguage, {
-      model: options.model,
-      homeDir: options.homeDir,
-      pathEnv: options.pathEnv,
-      offline: options.offline,
-      strict: options.strict,
-      targetResolver: options.targetResolver,
-      chatSender: options.chatSender
-    });
-    translationWarning = tr.warning;
-    const dubClips = await synthesizeTrack(tr.cues, dubLanguage, `dub_${dubLanguage}`);
-    dubAudioPath = await buildMasterMix(dubClips, { ...mixOpts, outputFileName: `dub_${dubLanguage}.wav` });
-    options.onDubReady?.({ dubLanguage, dubPath: dubAudioPath, ...(translationWarning ? { warning: translationWarning } : {}) });
-  }
+  let bedStems: Awaited<ReturnType<typeof prepareEpisodeSoundBedStems>> | null = null;
 
-  return {
-    masterAudioPath: mixPath,
-    mixPath,
-    dubAudioPath,
-    audioLanguage,
-    dubLanguage,
-    engineUsed: [...enginesUsed][0] || audioEngine,
-    cuesSynthesized: primaryClips.length,
-    cueAudioPaths: primaryClips.map((c) => c.wavPath),
-    ...(translationWarning ? { translationWarning } : {}),
-    stageStatus: { sai_audio_master: 'completed' },
-  };
+  try {
+    if (spokenCues.length > 0 && needsCueLocalization(spokenCues, audioLanguage)) {
+      const loc = await translateCues(spokenCues, audioLanguage === 'en' ? 'ja' : 'en', audioLanguage, {
+        model: options.model,
+        homeDir: options.homeDir,
+        pathEnv: options.pathEnv,
+        offline: options.offline,
+        strict: options.strict,
+        targetResolver: options.targetResolver,
+        chatSender: options.chatSender
+      });
+      if (loc.translated) {
+        spokenCues = loc.cues;
+      } else if (!options.strict) {
+        spokenCues = localizeFallbackCues(spokenCues, audioLanguage, spec);
+        if (loc.warning) translationWarning = loc.warning;
+      }
+    }
+
+    const primaryClips = await synthesizeTrack(spokenCues, audioLanguage, audioLanguage);
+    bedStems = await bedStemsPromise;
+    const mixOpts: MasterMixOptions = {
+      outDir,
+      totalDurationSeconds,
+      bgmWavPath: bedStems.bgmWavPath,
+      foleyWavPath: bedStems.foleyWavPath,
+      ...(bedStems.mp3PmSfxWavPath ? { mp3PmSfxWavPath: bedStems.mp3PmSfxWavPath } : {}),
+      ffmpegBin: options.ffmpegBin,
+      pathEnv: options.pathEnv,
+      ffmpegRunner: options.ffmpegRunner,
+      allowNoFfmpegFallback: options.allowNoFfmpegFallback
+    };
+    const mixPath = await buildMasterMix(primaryClips, { ...mixOpts, outputFileName: 'mix.wav' });
+
+    let dubAudioPath: string | null = null;
+    let subtitleCues = spokenCues.map((c) => ({ ...c }));
+    let subtitleLanguage: StoryAudioLanguage = audioLanguage;
+    if (dubLanguage !== 'none' && dubLanguage !== audioLanguage) {
+      const trSource = needsCueLocalization(cues, audioLanguage) ? cues : spokenCues;
+      const trSourceLang: StoryAudioLanguage = trSource === cues && needsCueLocalization(cues, audioLanguage) ? 'en' : audioLanguage;
+      const tr = await translateCues(trSource, trSourceLang, dubLanguage, {
+        model: options.model,
+        homeDir: options.homeDir,
+        pathEnv: options.pathEnv,
+        offline: options.offline,
+        strict: options.strict,
+        targetResolver: options.targetResolver,
+        chatSender: options.chatSender
+      });
+      translationWarning = tr.warning || translationWarning;
+      const finalDubCues = tr.translated || options.strict ? tr.cues : localizeFallbackCues(tr.cues, dubLanguage, spec);
+      subtitleCues = finalDubCues;
+      subtitleLanguage = dubLanguage;
+      const dubClips = await synthesizeTrack(finalDubCues, dubLanguage, `dub_${dubLanguage}`);
+      dubAudioPath = await buildMasterMix(dubClips, { ...mixOpts, outputFileName: `dub_${dubLanguage}.wav` });
+      options.onDubReady?.({ dubLanguage, dubPath: dubAudioPath, ...(translationWarning ? { warning: translationWarning } : {}) });
+    }
+
+    return {
+      masterAudioPath: mixPath,
+      mixPath,
+      dubAudioPath,
+      audioLanguage,
+      dubLanguage,
+      subtitleLanguage,
+      spokenCues,
+      subtitleCues,
+      ...(bedStems.mp3PmSources.length > 0 ? { mp3PmSources: bedStems.mp3PmSources } : {}),
+      engineUsed: [...enginesUsed][0] || audioEngine,
+      cuesSynthesized: primaryClips.length,
+      cueAudioPaths: primaryClips.map((c) => c.wavPath),
+      ...(translationWarning ? { translationWarning } : {}),
+      stageStatus: { sai_audio_master: 'completed' }
+    };
+  } finally {
+    const resolvedBed = bedStems || await bedStemsPromise.catch(() => null);
+    for (const tmp of resolvedBed?.tempFiles || []) {
+      try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch { /* cleanup */ }
+    }
+  }
 }

@@ -106,6 +106,7 @@ export interface ResolveClientTargetsInput {
   discoveredModels: Array<{ id?: string; bridge?: string; owned_by?: string; source?: string; model_name?: string }>;
   resolvedModel: string | null;
   explicitModel?: string | null;
+  claudeVia9Router?: boolean;
   httpProviderKeys: Set<string>;
   isExcludedImageModel: (m: unknown) => boolean;
   normalizeModelId: (raw: unknown) => string;
@@ -498,12 +499,23 @@ function appendCachedAntigravityModels(
   }
 }
 
-function collectModelsByClient(input: ResolveClientTargetsInput): Map<string, Array<{ id: string; source: string }>> {
+function _hasCommandCodeAuth(homeDir?: string): boolean {
+  const home = homeDir ? path.resolve(homeDir) : os.homedir();
+  try {
+    const authPath = path.join(home, '.commandcode', 'auth.json');
+    return fs.existsSync(authPath) && fs.statSync(authPath).size > 4;
+  } catch {
+    return false;
+  }
+}
+
+function collectModelsByClient(input: ResolveClientTargetsInput, explicitClient: string | null): Map<string, Array<{ id: string; source: string }>> {
   const modelsByClient = new Map<string, Array<{ id: string; source: string }>>();
   for (const m of input.discoveredModels) {
     if (!m || input.isExcludedImageModel(m)) continue;
     const bridge = String(m.bridge || '').toLowerCase();
     if (bridge === '9router' || m.source === '9router' || m.source === 'client:9router') continue;
+    if (input.claudeVia9Router && explicitClient !== 'claude' && m.source === 'client:claudecode') continue;
     if (bridge && input.httpProviderKeys.has(bridge) && m.source === 'client:opencode') continue;
     const client = _mapModelSourceToClient(m.source, m.bridge);
     const modelId = input.normalizeModelId(m.id);
@@ -515,10 +527,13 @@ function collectModelsByClient(input: ResolveClientTargetsInput): Map<string, Ar
   return modelsByClient;
 }
 
+const DEFAULT_FALLBACK_CLIENTS = new Set(['claude', 'codex', 'opencode']);
+
 /** Build ordered ACP / CLI Client Coding Agent targets (antigravity requires explicit opt-in, never silent fallback). */
 export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
   explicitTargets: ClientTargetDescriptor[];
   fallbackTargets: ClientTargetDescriptor[];
+  explicitClient: string | null;
 } {
   const explicitTargets: ClientTargetDescriptor[] = [];
   const fallbackTargets: ClientTargetDescriptor[] = [];
@@ -530,10 +545,12 @@ export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
     input.discoveredModels,
     input.homeDir
   );
-  const modelsByClient = collectModelsByClient(input);
+  const modelsByClient = collectModelsByClient(input, explicitRef.client);
 
   for (const client of CLIENT_ORDER) {
     if (client === 'antigravity' && !allowAntigravity) continue;
+    if (client === 'claude' && input.claudeVia9Router && explicitRef.client !== 'claude') continue;
+    if (client === 'commandcode' && explicitRef.client !== 'commandcode' && !input.clientAgentRunner && !_hasCommandCodeAuth(input.homeDir)) continue;
     const execInfo = resolveClientHarnessExecutable(client, { homeDir: input.homeDir, pathEnv: input.pathEnv });
     if (!execInfo && !input.clientAgentRunner) continue;
 
@@ -546,11 +563,12 @@ export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
     }
     if (entries.length === 0) {
       if (client === 'antigravity' && !resolveAntigravityAcpSession(input.homeDir)) continue;
+      if (explicitRef.client !== client && !DEFAULT_FALLBACK_CLIENTS.has(client)) continue;
       entries.push({ id: 'default', source: `client:${client}` });
     }
 
     _appendClientEntries(client, entries, execInfo, input, explicitRef, normReq, explicitTargets, fallbackTargets);
   }
 
-  return { explicitTargets, fallbackTargets };
+  return { explicitTargets, fallbackTargets, explicitClient: explicitRef.client };
 }

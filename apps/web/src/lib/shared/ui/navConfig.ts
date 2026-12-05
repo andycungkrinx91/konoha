@@ -16,6 +16,15 @@ export interface NavSection {
   items: NavItem[];
 }
 
+export function isNavItemActive(itemPath: string | undefined, pathname: string): boolean {
+  if (!itemPath) return false;
+  if (pathname === itemPath) return true;
+  if (itemPath === '/dashboard' && pathname === '/') return true;
+  if (itemPath === '/yamanaka' && pathname.startsWith('/yamanaka')) return true;
+  if (itemPath === '/3d/maker' && pathname.startsWith('/3d/')) return true;
+  return false;
+}
+
 export function getNavSections(): NavSection[] {
   return [
     {

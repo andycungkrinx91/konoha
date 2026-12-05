@@ -43,6 +43,9 @@ export interface StudioAudioMasterDeps {
   edgeTtsBin?: string;
   piperBin?: string;
   piperModelPath?: string;
+  gttsBin?: string;
+  useMp3Pm?: boolean;
+  cacheDir?: string;
   ffmpegBin?: string;
   targetResolver?: (...args: unknown[]) => unknown[];
   chatSender?: (...args: unknown[]) => Promise<unknown>;
@@ -114,11 +117,15 @@ export async function runAnimeStoryWorkflow(ctx: {
       const audioRes = await audioMaster.masterEpisodeAudio(activeSpec, ctx.jobDir, {
         soundLanguage: st.soundLanguage as string | undefined,
         translateTo: st.translateTo as string | undefined,
+        model: typeof activeSpec.modelId === 'string' && activeSpec.modelId.trim() ? activeSpec.modelId.trim() : undefined,
         offline: autoOffline,
         allowNoFfmpegFallback: !ffmpegReady,
         edgeTtsBin: audioDeps.edgeTtsBin,
         piperBin: audioDeps.piperBin,
         piperModelPath: audioDeps.piperModelPath,
+        gttsBin: audioDeps.gttsBin,
+        useMp3Pm: audioDeps.useMp3Pm,
+        cacheDir: audioDeps.cacheDir,
         ffmpegBin: audioDeps.ffmpegBin,
         targetResolver: audioDeps.targetResolver,
         chatSender: audioDeps.chatSender,
@@ -162,12 +169,26 @@ export async function runAnimeStoryWorkflow(ctx: {
         audio_url: mixUrl,
         mixPath: audioRes.mixPath,
         audioLanguage: audioRes.audioLanguage,
+        ...(audioRes.subtitleLanguage ? { subtitleLanguage: audioRes.subtitleLanguage } : {}),
         engine: audioRes.engineUsed,
         cuesSynthesized: audioRes.cuesSynthesized,
         timestamp: new Date().toISOString()
       });
 
-      return { masterAudioPath: audioRes.masterAudioPath };
+      const updatedSpec = Array.isArray(audioRes.subtitleCues) && audioRes.subtitleCues.length > 0
+        ? {
+            ...activeSpec,
+            cues: audioRes.subtitleCues,
+            subtitleCues: audioRes.subtitleCues,
+            audioLanguage: audioRes.audioLanguage,
+            dubLanguage: audioRes.dubLanguage
+          }
+        : undefined;
+
+      return {
+        masterAudioPath: audioRes.masterAudioPath,
+        ...(updatedSpec ? { storySpec: updatedSpec } : {})
+      };
     },
     renderVisual: async (st: AnyRec) => {
       const activeSpec = (st.storySpec as AnimeStorySpec) || ctx.spec;

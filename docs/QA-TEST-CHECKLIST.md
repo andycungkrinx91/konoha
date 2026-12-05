@@ -219,7 +219,7 @@ flowchart TD
 | **Documentation & Drift** | `/docs` | Two-column Markdown documentation browser, SQLite skills documentation sync, and Docs Drift Banner comparing doc mtime against package.json cut date (`GET /api/v1/docs/drift` status: current, review_pending, historical). | `routes_load.spec.js` |
 | **Alerts & Dialogs** | (All pages) | Native Svelte 5 runes toasts with `--theme-surface-glass` and 4-gradient accent bars, `<dialog>` confirm modals, form dialogs. | `alerts_and_dialogs.spec.js` |
 | **Error Pages & Redirects** | `/nonexistent`, `/error` | Themed animated SVG error pages (404 radar, 401/403 lock, 429 hourglass, 5xx core), `/skill` -> `/skills` 307 redirect, JSON API 404s. | `error_pages.spec.js` |
-| **Navigation & Links** | (Global) | Zero broken links or navigation orphans across all routes, mobile menu drawer toggle (`lg:hidden`), footer author attribution. | `link_crawler.spec.js`, `theme_and_navigation.spec.js` |
+| **Navigation & Links** | (Global) | Zero broken links or navigation orphans across all routes, mobile Bottom Dock + `More` navigation popover (`lg:hidden`, no mobile header hamburger), footer author attribution. | `link_crawler.spec.js`, `theme_and_navigation.spec.js` |
 | **Theme Switcher** | (Global) | Floating bottom-right FAB (`fixed bottom-6 right-6 z-[100]`) + quick Light/Dark toggle; focus-trapped `role="dialog"` grouped by Cyberpunk / Hacker / General UI with 10 palettes × explicit appearance mode, `aria-pressed` selection, Escape/backdrop close. | `theme_and_navigation.spec.js`, `theme_picker_flow.spec.js` |
 
 ### 2.3 Running Automated QA Tests

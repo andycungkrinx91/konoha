@@ -272,14 +272,6 @@ dialog.konoha-dialog[open] {
     transform var(--motion-base) var(--motion-spring);
 }
 
-.konoha-drawer-enter {
-  opacity: 1;
-  transform: translateX(0);
-  transition:
-    opacity var(--motion-fast) var(--motion-ease-out),
-    transform var(--motion-base) var(--motion-ease-out);
-}
-
 @starting-style {
   .konoha-modal-enter,
   dialog.konoha-dialog[open] {
@@ -290,11 +282,6 @@ dialog.konoha-dialog[open] {
   .konoha-popover-enter {
     opacity: 0;
     transform: translateY(8px) scale(0.96);
-  }
-
-  .konoha-drawer-enter {
-    opacity: 0;
-    transform: translateX(-18px);
   }
 }
 
@@ -667,7 +654,6 @@ select.login-field-effect:focus-visible,
   .animate-in,
   .konoha-modal-enter,
   .konoha-popover-enter,
-  .konoha-drawer-enter,
   dialog.konoha-dialog[open] {
     animation: none !important;
     opacity: 1 !important;

@@ -360,7 +360,7 @@ File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch 
 
 ## 6. Tools and agents
 
-Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `275` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `374` `.ts` modules/shims in `src/` and `65` in `bin/`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
+Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `275` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `379` `.ts` modules/shims in `src/` and `65` in `bin/`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
 
 - Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (19 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (18 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
 - Rendered canvases: 13 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
@@ -511,14 +511,41 @@ If Konoha saves you meaningful context or time, consider supporting development:
 
 **Credits**
 
-- [RTK](https://github.com/rtk-ai/rtk) — CLI output compaction proxy.
-- [aislop](https://github.com/scanaislop/aislop) by Kenny Olawuwo (`heavykenny`) — static code-quality and AI-slop scanner used in the delivery pre-gate.
-- [anti-slop](https://github.com/miqdadbadjuber/anti-slop) by Miqdad Badjuber — review checklists and rules for UI, copywriting, accessibility, and code comments.
-- [taste-skill](https://github.com/leonxlnx/taste-skill) by Leon Lin — visual design directives for Jonin builds.
-- [i-have-adhd](https://github.com/ayghri/i-have-adhd) by Ayghri — action-first output shaping.
-- [vibes-plug](https://github.com/roedyrustam/vibes-plug) by Roedy Rustam — developer, cloud, and security skill content.
-- [forma (`forma-3d`)](https://github.com/wrong-nebula/forma) by `wrong-nebula` — pure-Rust headless 3D B-rep/polyhedral modeling engine and MCP server used as Yamanaka's Stage-1 geometry and preview engine.
-- [dcc-mcp-blender](https://github.com/dcc-mcp/dcc-mcp-blender) — Blender bridge.
+Konoha separates built-in skill packs authored for this repository from upstream community packs, tools, and security references so every maintainer keeps clear attribution:
+
+- **Konoha-authored skill packs (`MIT`, Andy Setiyawan):** the shipped `konoha` runtime skill (`src/templates/skills/konoha/`), maintainer-only `konoha-maintenance` (`.agents/dev-skills/konoha-maintenance/`), the 9 specialist role packs (`sannin-skill`, `genin-skill`, `kage-skill`, `chunin-skill`, `jonin-skill`, `anbu-skill`, `tokubetsu-jonin-skill`, `akatsuki-skill`, `yamanaka-skill` under `src/templates/skills/`), and the 7 Svelte 5 / Threlte v8 skills (`.agents/skills/threlte-*`).
+- **CLI, quality gate, and 3D/Blender tooling:**
+  - [RTK](https://github.com/rtk-ai/rtk) (`Apache-2.0`) — CLI output compaction proxy.
+  - [aislop](https://github.com/scanaislop/aislop) (`MIT`) by Kenny Olawuwo (`heavykenny`) — static code-quality and AI-slop scanner used in the delivery pre-gate.
+  - [forma (`forma-3d`)](https://github.com/wrong-nebula/forma) (`GPL-3.0`) by `wrong-nebula` — pure-Rust headless 3D B-rep/polyhedral modeling engine and MCP server used as Yamanaka's Stage-1 geometry and preview engine.
+  - [dcc-mcp-blender](https://github.com/dcc-mcp/dcc-mcp-blender) (`MIT`) by `dcc-mcp` — Blender MCP bridge.
+- **Bundled & adapted community skill packs:**
+  - [anti-slop](https://github.com/miqdadbadjuber/anti-slop) (`MIT`, pinned `v3.2.24` / `3005235`) by Miqdad Badjuber — 6 filter skills (`antislop`, `antislop-code`, `antislop-copywriting`, `antislop-human`, `antislop-layoutmobile`, `antislop-ui`) bundled across template and `@kage` review trees.
+  - [taste-skill](https://github.com/Leonxlnx/taste-skill) (`MIT`, pinned `v2.1.5` / `12af471`) by Leon Lin — visual design directives for `@jonin` builds (`jonin-skill/references/taste-skill-frontend-expert.md`).
+  - [i-have-adhd](https://github.com/ayghri/i-have-adhd) (`MIT`, pinned `1ecea19`) by Ayoub Ghriss (`ayghri`) — action-first output shaping embedded across `@genin`, `@chunin`, `@jonin`, `@anbu`, `@tokubetsu-jonin`, and `@akatsuki`.
+  - [vibes-plug](https://github.com/roedyrustam/vibes-plug) (`MIT`) by Roedy Rustam (`vibes-plug-swarm`) — developer, cloud, orchestration, research, and security skill references across 7 specialist trees.
+  - [Claude Skills (`Jeffallan/claude-skills`)](https://github.com/Jeffallan/claude-skills) (`MIT`) by `Jeffallan` — DevOps, Laravel, and WordPress guides (`devops-engineer`, `laravel-specialist`, `wordpress-pro` in `anbu-skill`).
+  - [OrchestKit](https://github.com/yonatangross/orchestkit) (`MIT`) by Yonatan (`yonatangross`) — distributed systems patterns (`distributed-systems` in `anbu-skill`).
+  - [vibeship-spawner-skills](https://github.com/vibeforge1111/vibeship-spawner-skills) (`Apache-2.0`) by `vibeforge1111` — LLM prompt engineering reference (`prompt-engineer` in `anbu-skill`).
+  - [DevOps-Security-Agent-Skills](https://github.com/BagelHole/DevOps-Security-Agent-Skills) (`MIT`) by `BagelHole` (`devops-skills`) — Prometheus & Grafana observability guide (`prometheus-grafana` in `anbu-skill`).
+  - [wshobson/agents](https://github.com/wshobson/agents) (`MIT`) by Seth Hobson (`wshobson`) — Helm chart scaffolding reference and validation assets (`helm-chart-scaffolding` in `anbu-skill`).
+  - [magento2-agent-skills](https://github.com/maxnorm/magento2-agent-skills) (`MIT`) by `maxnorm` — Magento 2 module guide (`magento-module-developer` in `anbu-skill`).
+  - [Everything Claude Code (`ECC`)](https://github.com/affaan-m/ECC) (`MIT`) by Affaan Mustafa (`affaan-m`) — React patterns and testing references (`react-patterns`, `react-testing` in `jonin-skill`).
+  - [Vercel Agent Skills (`react-best-practices`)](https://github.com/vercel-labs/agent-skills) (`MIT`) by Vercel Engineering — adapted React 18/19 and Next.js performance rules (`react-performance` in `jonin-skill`).
+  - [antfu/skills](https://github.com/antfu/skills) (`MIT`) by Anthony Fu — generated Nuxt (`nuxt/nuxt`) and Vite (`vitejs/vite`) guides (`nuxt`, `vite` in `jonin-skill`).
+  - [Angular Developer Skill (`angular/angular`)](https://github.com/angular/angular) (`MIT`) by Google LLC — Angular component, signal, and routing guidelines (`angular-developer` in `jonin-skill`).
+  - [ejirocodes/agent-skills](https://github.com/ejirocodes/agent-skills) (`MIT`) by Ejiro Asiuwhu (`ejirocodes`) — Svelte 5 runes and SvelteKit practices (`svelte5-best-practices` in `jonin-skill`).
+  - [jezweb/claude-skills](https://github.com/jezweb/claude-skills) (`MIT`) by Jeremy Dawes (`jezweb`) — Tailwind CSS v4 theming patterns (`tailwind-v4-shadcn` in `jonin-skill`).
+  - [cc-skills](https://github.com/samber/cc-skills) (`MIT`) by Samuel Berthe (`samber`) — technical article authoring SOP (`technical-article-writer` in `tokubetsu-jonin-skill`).
+  - [Anthropic Skills (`anthropics/skills`)](https://github.com/anthropics/skills) (`Apache-2.0`) by Anthropic — `docx`, `pdf`, `pptx`, and `xlsx` reference guides and helper scripts (`tokubetsu-jonin-skill`).
+  - [willem4130/claude-code-skills](https://github.com/willem4130/claude-code-skills) (`MIT`) by `willem4130` — presentation brand design templates (`elite-powerpoint-designer` in `tokubetsu-jonin-skill`).
+  - [drawio-skill](https://github.com/Agents365-ai/drawio-skill) (`MIT`) by `Agents365-ai`, [drawio-mcp](https://github.com/jgraph/drawio-mcp) (`Apache-2.0`) by `jgraph`, and [lobe-icons](https://github.com/lobehub/lobe-icons) (`MIT`) by `lobehub` — Draw.io authoring, official shape search index, and icon sets (`drawio-skill` in `kage-skill`).
+  - [mattpocock/skills](https://github.com/mattpocock/skills) (`MIT`) by Matt Pocock — module-deepening architecture review (`improve-codebase-architecture` in `kage-skill`).
+  - [Diátaxis](https://diataxis.fr/) — technical documentation structure framework guiding `documentation-writer` (`tokubetsu-jonin-skill`).
+- **Security & `skills.sh` methodology packs (`@akatsuki`):**
+  - [Claude-BugHunter](https://github.com/elementalsouls/Claude-BugHunter) (`CC-BY-4.0` content / `MIT` code, pinned `08e7a23`) by Sachin Sharma (`elementalsouls`) — 14 curated red-team audit domains adapted for isolated `akatsuki-lab` local/dev/staging scope (external targeting, OSINT, CAPTCHA-bypass, and installer scripts excluded).
+  - [Anthropic-Cybersecurity-Skills](https://github.com/mukul975/Anthropic-Cybersecurity-Skills) (`Apache-2.0`) by Mahipal (`mukul975`) — MITRE ATT&CK / NIST CSF / ATLAS / D3FEND reference catalog (`anthropic-cybersecurity-skills` and opt-in `akatsuki-cyber-pack`, excluded from the npm tarball).
+  - Referenced `skills.sh` security methodology sources (`akatsuki-skill` blue-team/tool references): [SecOpsAgentKit](https://github.com/AgentSecOps/SecOpsAgentKit) (`CC-BY-SA-4.0` docs / dual `CC-BY-SA-4.0` or `MPL-2.0` code), [TerminalSkills](https://github.com/TerminalSkills/skills) (`Apache-2.0`), [trailofbits/skills-curated](https://github.com/trailofbits/skills-curated) (`CC-BY-SA-4.0`), [Threatswarm](https://github.com/mukul975/Threatswarm) (`MIT`, Mahipal `mukul975`), [agent-skills-hub](https://github.com/agent-skills-hub/agent-skills-hub) (`MIT`), plus [crtvrffnrt/skills](https://github.com/crtvrffnrt/skills) and [vchirrav-eng/product-security-ai-skills](https://github.com/vchirrav-eng/product-security-ai-skills) (methodology references without a declared upstream license file).
 
 **License**
 

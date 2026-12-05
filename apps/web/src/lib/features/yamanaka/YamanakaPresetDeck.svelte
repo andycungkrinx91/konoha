@@ -282,7 +282,10 @@
           sourceImages: turn.sourceImages || sourceImages,
           shotCount: turn.shotCount || turn.panels?.length || selectedShotCount,
           stage: (turn.spec.stage === 'sprite' || turn.spec.stage === 'art') ? turn.spec.stage : undefined,
-          audioLanguage: turn.audioLanguage || audioLanguage, dubLanguage: turn.dubLanguage || dubLanguage, voiceMap: turn.voiceMap || voiceMap, audioEngine: turn.audioEngine || audioEngine
+          audioLanguage: audioLanguage || turn.audioLanguage,
+          dubLanguage: dubLanguage || turn.dubLanguage,
+          voiceMap: Object.keys(voiceMap).length > 0 ? voiceMap : turn.voiceMap,
+          audioEngine: audioEngine || turn.audioEngine
         }
       );
       const res = await startAnimeRenderJob({ ...payload, storySpec: turn.spec });

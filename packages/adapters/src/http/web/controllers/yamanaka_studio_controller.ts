@@ -283,6 +283,8 @@ function resolveAnimeInputSpec(body: AnyRec): { ok: true; spec: AnimeStorySpec; 
       body.soundLanguage !== undefined ||
       body.dubLanguage !== undefined ||
       body.translateTo !== undefined ||
+      body.translateAudio !== undefined ||
+      body.subtitleLanguage !== undefined ||
       body.audioEngine !== undefined ||
       body.voiceMap !== undefined
     ) {

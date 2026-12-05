@@ -10,4 +10,4 @@ export { default as NinjaCompanionStage } from './NinjaCompanionStage.svelte';
 export { default as NinjaSquadBar } from './NinjaSquadBar.svelte';
 export { default as AnimatedNinjaSprite } from './AnimatedNinjaSprite.svelte';
 export { getNinjasForRoute } from './ninjaRoster.ts';
-export { getNavSections } from './navConfig.ts';
+export { getNavSections, isNavItemActive } from './navConfig.ts';

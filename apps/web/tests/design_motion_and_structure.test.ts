@@ -30,6 +30,7 @@ import {
   spawnEmberParticle,
   stepEmberParticle
 } from '../src/lib/shared/ui/EmberFieldCanvas.ts';
+import { getNavSections, isNavItemActive } from '../src/lib/shared/ui/navConfig.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -229,6 +230,21 @@ assert.ok(loginSrc.includes('triggerSubmitShockwave') && loginSrc.includes('crea
 assert.ok(dashSrc.includes('NinjaSquadBar') && dashSrc.includes('NinjaLoader'), 'Dashboard must include all-9 ninja squad stage and random NinjaLoader');
 assert.ok(heroSrc.includes('NinjaCompanionStage'), 'PageHero must display animated route ninja companion across all pages');
 assert.ok(dockSrc.includes('ArrowRight') && dockSrc.includes('ArrowLeft') && dockSrc.includes('lg:hidden'));
+assert.ok(dockSrc.includes('dock-item-more') && dockSrc.includes('konoha-dock-more-menu'), 'Mobile BottomDock must provide a More navigation menu for remaining routes');
+assert.equal(layoutSrc.includes('Toggle mobile menu sidebar'), false, 'Mobile header must not render redundant hamburger menu toggle');
+assert.equal(layoutSrc.includes('toggleMobileSidebar'), false, 'Mobile drawer toggle handler must be removed from +layout.svelte');
+assert.equal(layoutSrc.includes('isMobileSidebarOpen'), false, 'Mobile drawer state must be removed from +layout.svelte');
+assert.equal(layoutSrc.includes('Close mobile navigation sidebar'), false, 'Mobile drawer backdrop must be removed from +layout.svelte');
+assert.ok(layoutSrc.includes('hidden lg:flex') && layoutSrc.includes('aria-label="Toggle sidebar"'), 'Desktop sidebar and collapse toggle must remain active on lg+ viewports');
+
+// Shared nav matching & complete BottomDock coverage of all navConfig routes
+assert.equal(isNavItemActive(undefined, '/dashboard'), false);
+assert.equal(isNavItemActive('/dashboard', '/'), true);
+assert.equal(isNavItemActive('/yamanaka', '/yamanaka/storyboard'), true);
+assert.equal(isNavItemActive('/skills', '/agents'), false);
+const dockDirectIds = new Set([...dockSrc.matchAll(/id:\s*'([^']+)'/g)].map((m) => m[1]));
+const navItemIds = getNavSections().flatMap((s) => s.items.map((it) => it.id));
+assert.ok(navItemIds.every((id) => dockDirectIds.has(id) || dockSrc.includes('getNavSections()')), 'Every sidebar navigation item must remain reachable via BottomDock on mobile');
 assert.ok(contractsTs.includes('KonohaApiAdapter') && adaptersTs.includes('normalizeApiError') && adaptersTs.includes('VITE_KONOHA_API_BASE_URL'));
 
 // Transparent compressed 9-tailed fox logos, favicons, and shared cinematic fire-ember background

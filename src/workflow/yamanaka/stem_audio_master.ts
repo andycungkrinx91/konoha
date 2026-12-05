@@ -16,6 +16,7 @@ import {
   renderVoicesStem,
   toWav
 } from './arena_combat/audio';
+import { renderCinematicBgmStem, renderSceneFoleyStem } from './cinematic_audio_synth';
 import type { ArenaCombatSpec, ArenaCueSpec, ArenaFighterSpec } from './arena_combat/schema';
 import { swallow } from '@konoha/kernel';
 
@@ -220,42 +221,19 @@ function toAudioRenderSpec(rawSpec: Record<string, unknown>): ArenaCombatSpec {
 
 function renderAmbientFallbackStem(adaptedSpec: ArenaCombatSpec, rawSpec: Record<string, unknown>): Float32Array {
   const energy = renderEnergyStem(adaptedSpec);
-  const { frames, sampleRate } = describeAudio(adaptedSpec);
-  const motionCues = Array.isArray(rawSpec.motionCues) ? rawSpec.motionCues : [];
-
-  let hasEnergy = false;
-  for (let i = 0; i < energy.length; i += 1) {
-    if (Math.abs(energy[i] as number) > 1e-5) {
-      hasEnergy = true;
-      break;
-    }
-  }
-  if (hasEnergy && motionCues.length === 0) {
-    return energy;
-  }
-
-  for (let frame = 0; frame < frames; frame += 1) {
-    const t = frame / sampleRate;
-    const roomAir = Math.sin(Math.PI * 2 * 96 * t) * 0.008 + Math.sin(Math.PI * 2 * 144 * t) * 0.005;
-    energy[frame * 2] = (energy[frame * 2] as number) + roomAir;
-    energy[frame * 2 + 1] = (energy[frame * 2 + 1] as number) + roomAir * 0.9;
-  }
-
-  for (const rawCue of motionCues) {
-    if (!rawCue || typeof rawCue !== 'object') continue;
-    const cue = rawCue as Record<string, unknown>;
-    const startSec = typeof cue.start === 'number' && Number.isFinite(cue.start) ? cue.start : 0;
-    const endSec = typeof cue.end === 'number' && Number.isFinite(cue.end) ? cue.end : startSec + 0.35;
-    if (endSec <= startSec) continue;
-    const startSample = Math.max(0, Math.round(startSec * sampleRate));
-    const endSample = Math.min(frames, Math.round(endSec * sampleRate));
-    const span = Math.max(1, endSample - startSample);
-    for (let idx = startSample; idx < endSample; idx += 1) {
-      const env = Math.sin((Math.PI * (idx - startSample)) / span) * 0.05;
-      const tone = Math.sin(Math.PI * 2 * 220 * ((idx - startSample) / sampleRate)) * env;
-      energy[idx * 2] = (energy[idx * 2] as number) + tone;
-      energy[idx * 2 + 1] = (energy[idx * 2 + 1] as number) + tone;
-    }
+  const { durationSeconds } = describeAudio(adaptedSpec);
+  const foley = renderSceneFoleyStem({
+    durationSeconds,
+    fps: adaptedSpec.fps,
+    biome: typeof rawSpec.biome === 'string' ? rawSpec.biome : undefined,
+    sceneType: typeof rawSpec.sceneType === 'string' ? rawSpec.sceneType : undefined,
+    prompt: typeof rawSpec.prompt === 'string' ? rawSpec.prompt : adaptedSpec.title,
+    shots: Array.isArray(rawSpec.shots) ? (rawSpec.shots as Array<Record<string, unknown>>) : [],
+    motionCues: Array.isArray(rawSpec.motionCues) ? (rawSpec.motionCues as Array<Record<string, unknown>>) : []
+  });
+  const len = Math.min(energy.length, foley.length);
+  for (let i = 0; i < len; i += 1) {
+    energy[i] = Math.max(-0.98, Math.min(0.98, (energy[i] as number) + (foley[i] as number)));
   }
   return energy;
 }
@@ -431,7 +409,14 @@ export function createSaiAudioMasterAdapter(options: SaiAudioMasterOptions = {})
         'bgm',
         externalStems.bgm,
         stemsDir,
-        () => renderBgmStem(adaptedSpec),
+        () => (rawSpec.biome === 'arena_combat'
+          ? renderBgmStem(adaptedSpec)
+          : renderCinematicBgmStem({
+              durationSeconds,
+              sceneType: typeof rawSpec.sceneType === 'string' ? rawSpec.sceneType : undefined,
+              biome: typeof rawSpec.biome === 'string' ? rawSpec.biome : undefined,
+              prompt: typeof rawSpec.prompt === 'string' ? rawSpec.prompt : adaptedSpec.title
+            })),
         generatedFallbackStems
       )
     };

@@ -270,7 +270,7 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("Mobile view displays menu sidebar toggle in left header and controls mobile drawer navigation", async ({ page }) => {
+  test("Mobile view omits header hamburger toggle and uses bottom dock navigation without header overlap", async ({ page }) => {
     const pageErrors: string[] = [];
     page.on('pageerror', err => pageErrors.push(err.message));
 
@@ -278,53 +278,57 @@ test.describe("Web UI Theme Switcher & Navigation E2E Suite", () => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto("http://127.0.0.1:4173/dashboard");
 
-    // Verify desktop sidebar toggle is hidden on mobile
-    const desktopToggle = page.locator("header button[aria-label='Toggle sidebar']");
-    await expect(desktopToggle).not.toBeVisible();
+    // Verify mobile header has NO hamburger menu toggle and desktop sidebar toggle is hidden
+    await expect(page.locator("header button[aria-label='Toggle mobile menu sidebar']")).toHaveCount(0);
+    await expect(page.locator("header button[aria-label='Toggle sidebar']")).not.toBeVisible();
 
-    // Verify mobile sidebar toggle button is visible in left header
-    const mobileToggle = page.locator("header button[aria-label='Toggle mobile menu sidebar']");
-    await expect(mobileToggle).toBeVisible();
+    // Verify desktop sidebar rail stays hidden on mobile (< lg)
+    const sidebar = page.getByTestId("konoha-desktop-left-nav");
+    await expect(sidebar).not.toBeVisible();
 
-    // Verify mobile Bottom Dock is visible in mobile view
+    // Verify mobile Bottom Dock is visible and does not overlap header or cause horizontal overflow
     const bottomDock = page.getByTestId("konoha-bottom-dock");
     await expect(bottomDock).toBeVisible();
+    const layoutMetrics = await page.evaluate(() => {
+      const header = document.querySelector("header");
+      const dock = document.querySelector("[data-testid='konoha-bottom-dock']");
+      const hRect = header?.getBoundingClientRect();
+      const dRect = dock?.getBoundingClientRect();
+      return {
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+        headerBottom: hRect?.bottom ?? 0,
+        dockTop: dRect?.top ?? 0
+      };
+    });
+    expect(layoutMetrics.overflow).toBe(false);
+    expect(layoutMetrics.dockTop).toBeGreaterThan(layoutMetrics.headerBottom);
 
-    // Initially, sidebar drawer is closed on mobile
-    const sidebar = page.locator("aside.glass-frost");
-    await expect(sidebar).not.toBeVisible();
-
-    // Click mobile sidebar toggle to open drawer
-    await mobileToggle.click();
-    await expect(sidebar).toBeVisible();
-    await expect(sidebar).toHaveClass(/fixed inset-y-0 left-0 z-50/);
-
-    // Backdrop overlay is visible
-    const backdrop = page.locator("div[aria-label='Close mobile navigation sidebar']");
-    await expect(backdrop).toBeVisible();
-
-    // Verify close button inside mobile drawer closes drawer
-    const drawerCloseBtn = sidebar.locator("button[aria-label='Close mobile menu']");
-    await drawerCloseBtn.click();
-    await expect(sidebar).not.toBeVisible();
-
-    // Re-open mobile sidebar and test backdrop click (on uncovered right area > 256px)
-    await mobileToggle.click();
-    await expect(sidebar).toBeVisible();
-    await backdrop.click({ position: { x: 320, y: 200 } });
-    await expect(sidebar).not.toBeVisible();
-
-    // Re-open mobile sidebar and navigate via link
-    await mobileToggle.click();
-    await expect(sidebar).toBeVisible();
-
-    // Click a navigation link inside mobile sidebar (e.g. Skills & Vectors)
-    const skillsLink = sidebar.locator("a[href='/skills']").first();
-    await skillsLink.click();
-
-    // Verify navigation succeeds and mobile sidebar drawer automatically closes
+    // Navigate directly via Bottom Dock item
+    await page.getByTestId("dock-item-skills").click();
     await expect(page).toHaveURL("http://127.0.0.1:4173/skills");
-    await expect(sidebar).not.toBeVisible();
+
+    // Open Bottom Dock More menu and verify it stays below header breadcrumb and reaches secondary routes
+    const moreBtn = page.getByTestId("dock-item-more");
+    await expect(moreBtn).toBeVisible();
+    await moreBtn.click();
+    const moreMenu = page.getByTestId("konoha-dock-more-menu");
+    await expect(moreMenu).toBeVisible();
+    const menuClearance = await page.evaluate(() => {
+      const header = document.querySelector("header");
+      const menu = document.querySelector("[data-testid='konoha-dock-more-menu']");
+      return (menu?.getBoundingClientRect().top ?? 0) >= (header?.getBoundingClientRect().bottom ?? 0);
+    });
+    expect(menuClearance).toBe(true);
+
+    await page.getByTestId("dock-more-item-settings").click();
+    await expect(page).toHaveURL("http://127.0.0.1:4173/settings");
+    await expect(moreMenu).toHaveCount(0);
+
+    // Confirm desktop viewport (>= lg) preserves left sidebar + collapse toggle and hides Bottom Dock
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await expect(sidebar).toBeVisible();
+    await expect(page.locator("header button[aria-label='Toggle sidebar']")).toBeVisible();
+    await expect(bottomDock).toBeHidden();
 
     expect(pageErrors).toEqual([]);
   });

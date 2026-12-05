@@ -550,8 +550,8 @@ export function applyLlmStoryboardToSpec(
     const endSec = Number((shot.b / fps).toFixed(2));
     const span = endSec - startSec;
     if (span < 0.25) continue;
-    const cueStart = Number((startSec + Math.min(0.4, span * 0.12)).toFixed(2));
-    const cueEnd = Number(Math.min(endSec - 0.1, cueStart + Math.min(2.6, span * 0.65)).toFixed(2));
+    const cueStart = Number((startSec + Math.min(0.18, span * 0.06)).toFixed(2));
+    const cueEnd = Number(Math.min(endSec - 0.04, cueStart + Math.min(3.8, span * 0.88)).toFixed(2));
     if (cueEnd <= cueStart) continue;
 
     const rawSpeaker = typeof sc?.speaker === 'string' ? sc.speaker.trim() : '';

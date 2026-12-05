@@ -49,6 +49,9 @@ const {
 } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'llm_2d_art_synthesizer'));
 const { assessScenePromptAlignment } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'svg_quality_guard'));
 const { buildAnimeStoryGraph } = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'graph'));
+const modelRouter = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'model_router'));
+const clientChatMod = require(path.join(ROOT, 'dist', 'src', 'mcp', 'three_asset', 'client_agent_chat'));
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { createYamanakaStudioController } = require(path.join(ROOT, 'packages', 'adapters', 'dist', 'http', 'web', 'controllers', 'yamanaka_studio_controller'));
 
 function makeCelAnimeSceneSvg(accent: string, poseShift = 0): string {
@@ -387,6 +390,133 @@ async function run(): Promise<void> {
       }
     });
     assert.strictEqual(duckRetrySynth.ok, true, 'Synthesizer must reject drifted stick-figure/bookshelf scene and accept corrected river duck art');
+
+    // Explicit model routing priority (9router before claude CLI, no --permission-mode plan, no unauth commandcode fallback)
+    const rtHome = path.join(TMP_ROOT, 'rt-home');
+    const rtBin = path.join(rtHome, 'bin');
+    fs.mkdirSync(path.join(rtHome, '.claude'), { recursive: true });
+    fs.mkdirSync(path.join(rtHome, '.commandcode'), { recursive: true });
+    fs.mkdirSync(rtBin, { recursive: true });
+    fs.writeFileSync(path.join(rtHome, '.claude', 'settings.json'), JSON.stringify({
+      env: {
+        ANTHROPIC_BASE_URL: 'http://127.0.0.1:20128/anthropic',
+        ANTHROPIC_AUTH_TOKEN: 'test-token',
+        ANTHROPIC_DEFAULT_SONNET_MODEL: '9router/smd/deepseek-v4.1-flash',
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: '9router/smd/deepseek-v4.1-flash-1017'
+      }
+    }), 'utf8');
+    fs.writeFileSync(path.join(rtHome, '.commandcode', 'config.json'), JSON.stringify({ model: 'zai-org/GLM-5.3' }), 'utf8');
+    const claudeArgLog = path.join(TMP_ROOT, 'claude-args.json');
+    const fakeClaudeBin = writeFakeCli(rtBin, 'claude', {
+      nodeScript: `'use strict';
+const fs = require('fs');
+fs.writeFileSync(${JSON.stringify(claudeArgLog)}, JSON.stringify(process.argv.slice(2)));
+process.stdout.write(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok' }) + '\\n');`
+    });
+    writeFakeCli(rtBin, 'command-code', { exitCode: 3, stderr: 'Error: Authentication failed. Please run "cmd login" first.' });
+
+    const prevRouterEnv = process.env.KONOHA_9ROUTER_URL;
+    process.env.KONOHA_9ROUTER_URL = 'http://127.0.0.1:20128/v1';
+    try {
+      const explicitTargets = modelRouter.resolveChatTargets({
+        homeDir: rtHome,
+        pathEnv: rtBin,
+        model: 'smd/deepseek-v4.1-flash'
+      }) as Array<{ kind: string; client?: string; model: string }>;
+      assert.strictEqual(explicitTargets[0]?.kind, '9router', 'Explicit 9router model must route directly to 9router HTTP first');
+      assert.strictEqual(explicitTargets[0]?.model, 'smd/deepseek-v4.1-flash');
+      assert.strictEqual(explicitTargets.some((t) => t.client === 'claude'), false, 'claude-settings wrapper must not shadow or duplicate 9router HTTP');
+      assert.strictEqual(explicitTargets.some((t) => t.client === 'commandcode'), false, 'Explicit non-CLI selection must not fall back to unauthenticated commandcode');
+
+      await clientChatMod.executeClientAgentChat({
+        kind: 'client_agent',
+        client: 'claude',
+        transport: 'cli',
+        harnessBin: fakeClaudeBin,
+        target_url: 'cli://claude/sonnet',
+        baseUrl: 'cli://claude',
+        model: 'sonnet',
+        homeDir: rtHome,
+        pathEnv: rtBin
+      }, { userText: 'Emit JSON only' });
+      const recordedClaudeArgs = JSON.parse(fs.readFileSync(claudeArgLog, 'utf8')) as string[];
+      assert.strictEqual(recordedClaudeArgs.includes('--permission-mode'), false, 'Headless claude chat must not inject --permission-mode plan');
+    } finally {
+      if (prevRouterEnv === undefined) delete process.env.KONOHA_9ROUTER_URL;
+      else process.env.KONOHA_9ROUTER_URL = prevRouterEnv;
+    }
+
+    // Partial JSON recovery + adaptive sub-batching for 12-shot Product Shot on reasoning model + deduplicated attemptedModels
+    const twelveShots = Array.from({ length: 12 }, (_, i) => ({ id: `shot_${i + 1}`, name: `duck_shot_${i + 1}` }));
+    const seenBatchSizes: number[] = [];
+    const seenMaxTokens: number[] = [];
+    const twelveShotRes = await synthesize2DScenesWithLlm({
+      prompt: 'Little duck and her mom go to home throught the river at afternoon',
+      preset: 'character',
+      model: 'smd/deepseek-v4.1-flash',
+      shots: twelveShots,
+      characters: duckSpec.characters,
+      targetResolver: () => [{ kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', apiKey: 'k', model: 'smd/deepseek-v4.1-flash' }],
+      chatSender: async (_t: unknown, payload: { userText: string; max_tokens?: number }) => {
+        const headerMatch = payload.userText.match(/shots\s+(\d+)-(\d+)\/12/i);
+        const batchLen = headerMatch ? (Number(headerMatch[2]) - Number(headerMatch[1]) + 1) : 1;
+        seenBatchSizes.push(batchLen);
+        seenMaxTokens.push(Number(payload.max_tokens || 0));
+        if (seenBatchSizes.length === 1) {
+          const intactFour = [0, 1, 2, 3].map((idx) => ({
+            name: `duck_beat_${idx + 1}`,
+            description: `Duckling and Mother Duck swim along the glowing afternoon river (${idx + 1})`,
+            caption: `River beat ${idx + 1}`,
+            dialogue: `Quack beat ${idx + 1}`,
+            svg: makeCelAnimeSceneSvg(['#fb923c', '#f59e0b', '#38bdf8', '#22c55e'][idx], idx + 10)
+          }));
+          const partialJson = `{"title":"Afternoon Duck Journey","artStyle":"storybook-cel","scenes":${JSON.stringify(intactFour).slice(0, -1)},{"name":"cut_scene","svg":"<svg viewBox=`;
+          return { text: partialJson, content: '', reasoning: '', model_used: 'smd/deepseek-v4.1-flash', usage: null, raw: null };
+        }
+        const start = headerMatch ? Number(headerMatch[1]) : 5;
+        const scenes = Array.from({ length: batchLen }, (_, k) => {
+          const n = start + k;
+          return {
+            name: `duck_beat_${n}`,
+            description: `Duckling paddles close to Mother Duck toward home (${n})`,
+            caption: `River beat ${n}`,
+            dialogue: `Homeward beat ${n}`,
+            svg: makeCelAnimeSceneSvg(['#ea580c', '#0ea5e9', '#16a34a', '#eab308'][n % 4], n + 20)
+          };
+        });
+        return { text: JSON.stringify({ scenes }), content: '', reasoning: '', model_used: 'smd/deepseek-v4.1-flash', usage: null, raw: null };
+      }
+    });
+    assert.strictEqual(twelveShotRes.ok, true, `12-shot truncated recovery synthesis must succeed: ${twelveShotRes.error || ''}`);
+    assert.strictEqual(twelveShotRes.scenes.length, 12);
+    assert.ok(seenMaxTokens.every((m) => m >= 16384), `Expected 16384 max_tokens headroom, got ${seenMaxTokens.join(',')}`);
+    assert.ok(seenBatchSizes.slice(1).every((sz) => sz <= 3), `Adaptive follow-up batches must shrink <= 3 after truncation, got ${seenBatchSizes.join(',')}`);
+    assert.deepStrictEqual(twelveShotRes.attemptedModels, ['smd/deepseek-v4.1-flash'], 'attemptedModels must be deduplicated across batches');
+
+    // Primary error preservation & attemptedModels dedupe: secondary CLI auth failure must never mask primary model error
+    const errRes = await synthesize2DScenesWithLlm({
+      prompt: 'Little duck and her mom go to home throught the river at afternoon',
+      preset: 'character',
+      model: 'smd/deepseek-v4.1-flash',
+      shots: [{ id: 's1', name: 'river_1' }, { id: 's2', name: 'river_2' }],
+      characters: duckSpec.characters,
+      targetResolver: () => [
+        { kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', apiKey: 'k', model: 'smd/deepseek-v4.1-flash' },
+        { kind: 'adacode', target_url: 'https://api.adacode.test/v1', baseUrl: 'https://api.adacode.test/v1', apiKey: 'k', model: 'adacode/adacode-2.0-pro' },
+        { kind: 'client_agent', client: 'commandcode', transport: 'cli', target_url: 'cli://commandcode/zai-org/GLM-5.3', baseUrl: 'cli://commandcode', model: 'zai-org/GLM-5.3' }
+      ],
+      chatSender: async (t: { model: string }) => {
+        if (t.model === 'smd/deepseek-v4.1-flash') throw new Error('HTTP 502 upstream reasoning timeout');
+        if (t.model === 'zai-org/GLM-5.3') {
+          throw Object.assign(new Error('Client CLI commandcode exited with code 3: Authentication failed. Please run "cmd login" first.'), { authRequired: true, status: 401 });
+        }
+        return { text: JSON.stringify({ scenes: [{ name: 'bad', svg: PRIMITIVE_CIRCLES_IN_BOXES_SVG }] }), content: '', reasoning: '', model_used: t.model, usage: null, raw: null };
+      }
+    });
+    assert.strictEqual(errRes.ok, false);
+    assert.strictEqual(new Set(errRes.attemptedModels).size, errRes.attemptedModels.length, `attemptedModels must never contain duplicates: ${errRes.attemptedModels.join(',')}`);
+    assert.strictEqual(errRes.attemptedModels.includes('zai-org/GLM-5.3'), false, 'Unrelated commandcode CLI must not run for explicit non-CLI selection');
+    assert.ok(errRes.error.includes('smd/deepseek-v4.1-flash') && errRes.error.includes('HTTP 502 upstream reasoning timeout'), `Primary error must be preserved, got: ${errRes.error}`);
 
     console.log('\n✔ test_anime_2d_storyboard_and_cel_quality PASSED\n');
   } finally {
