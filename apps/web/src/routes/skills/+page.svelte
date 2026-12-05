@@ -1,5 +1,5 @@
-<script>
-  import Skills from '../../components/Skills.svelte';
+<script lang="ts">
+  import Skills from "#lib/features/skills/Skills.svelte";
 </script>
 
 <Skills />

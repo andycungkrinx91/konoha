@@ -7,7 +7,7 @@
                 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence" vertex="1">
+                <mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.26 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-l1" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#eff6ff;strokeColor=#93c5fd;fontColor=#1e3a8a;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -46,7 +46,7 @@
                 <mxCell id="p1-l3" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#ecfdf5;strokeColor=#34d399;fontColor=#065f46;fontStyle=1;" value="MCP middleware" vertex="1">
                     <mxGeometry height="140" width="1520" x="40" y="540" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;;overflow=visible;" value="Konoha MCP&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
+                <mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;;overflow=visible;" value="Konoha MCP (@konoha/mcp-server · apps/mcp-server)&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
                     <mxGeometry height="80" width="400" x="230" y="40" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-codeintel" parent="p1-l3" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ccfbf1;strokeColor=#0f766e;fontColor=#134e4a;fontStyle=1;" value="Code Intelligence (8 MCP Tools)&#10;code_index | code_search | code_symbol | code_context&#10;code_impact | code_related | code_status | code_remove" vertex="1">
@@ -58,10 +58,10 @@
                 <mxCell id="p1-l4" parent="1" style="swimlane;html=1;rounded=1;startSize=30;fillColor=#fff7ed;strokeColor=#fb923c;fontColor=#9a3412;fontStyle=1;" value="Persistence and workspace boundary" vertex="1">
                     <mxGeometry height="180" width="1520" x="40" y="720" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-db" parent="p1-l4" style="shape=cylinder3;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;;overflow=visible;" value="SQLite konoha.db (src/db.js)&#10;skills | skill_chunks | agents | bridges | memories | telemetry | sessions&#10;CLI: data backup (VACUUM INTO), rebuild-fts, prune" vertex="1">
+                <mxCell id="p1-db" parent="p1-l4" style="shape=cylinder3;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontColor=#7c2d12;fontStyle=1;;overflow=visible;" value="SQLite konoha.db (@konoha/kernel · packages/kernel)&#10;skills | skill_chunks | agents | bridges | memories | telemetry | sessions&#10;CLI: data backup (VACUUM INTO), rebuild-fts, prune" vertex="1">
                     <mxGeometry height="90" width="400" x="160" y="50" as="geometry" />
                 </mxCell>
-                <mxCell id="p1-fts" parent="p1-l4" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;" value="SQLite FTS5 &amp; Vector Search (src/vector_search.js)&#10;BM25-ranked index + IBM Granite 97M Embeddings + MS MARCO MiniLM Neural Reranker + RRF" vertex="1">
+                <mxCell id="p1-fts" parent="p1-l4" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#78350f;" value="SQLite FTS5 &amp; Vector Search (@konoha/kernel)&#10;BM25-ranked index + IBM Granite 97M Embeddings + MS MARCO MiniLM Neural Reranker + RRF" vertex="1">
                     <mxGeometry height="80" width="260" x="680" y="55" as="geometry" />
                 </mxCell>
                 <mxCell id="p1-code" parent="p1-l4" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f1f5f9;strokeColor=#64748b;fontColor=#334155;" value="Workspace Files&#10;Source code, docs, tests, task artifacts" vertex="1">
@@ -608,7 +608,7 @@
                 <mxCell id="p6-migrate" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontStyle=1;;overflow=visible;agent=anbu;" value="konoha migrate&#10;FTS5 + Granite 97M Embeddings + MS MARCO Reranker" vertex="1">
                     <mxGeometry height="80" width="310" x="640" y="260" as="geometry" />
                 </mxCell>
-                <mxCell id="p6-db" parent="1" style="shape=cylinder3;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontStyle=1;;overflow=visible;" value="SQLite konoha.db (src/db.js)&#10;skills + skills_fts + skill_chunks" vertex="1">
+                <mxCell id="p6-db" parent="1" style="shape=cylinder3;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontStyle=1;;overflow=visible;" value="SQLite konoha.db (@konoha/kernel)&#10;skills + skills_fts + skill_chunks" vertex="1">
                     <mxGeometry height="90" width="310" x="640" y="410" as="geometry" />
                 </mxCell>
                 <mxCell id="p6-search" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ccfbf1;strokeColor=#0f766e;;overflow=visible;agent=none;" value="find_skill(keyword)&#10;ranked preview / lexical + vector search" vertex="1">
@@ -725,7 +725,7 @@
             <root>
                 <mxCell id="0" />
                 <mxCell id="1" parent="0" />
-                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.25)" vertex="1">
+                <mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.26)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
                 <mxCell id="p8-input" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#dbeafe;strokeColor=#2563eb;fontStyle=1;;overflow=visible;" value="User Prompt / Resume" vertex="1">
@@ -827,10 +827,10 @@
                 <mxCell id="p9-dials" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fef3c7;strokeColor=#d97706;fontStyle=1;align=left;spacingLeft=15;" value="Taste Dials (1–10 Tuning)&#10;DESIGN_VARIANCE: 8&#10;MOTION_INTENSITY: 7&#10;VISUAL_DENSITY: 6" vertex="1">
                     <mxGeometry height="120" width="300" x="380" y="100" as="geometry" />
                 </mxCell>
-                <mxCell id="p9-rules" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=0;align=left;spacingLeft=15;" value="Dynamic Frontend &amp; Anti-Slop Standards&#10;• Typography: Geist / Cabinet Grotesk / Clash Display&#10;• Layout: Dynamic Astra/Fable-inspired composition&#10;• Theme: First-class Dark &amp; Light Mode (WCAG 2.2 AA)&#10;• Live Browser Monitor &amp; Project Skill Auto-Generator&#10;• Zero-Emoji: Vector Lucide icons only&#10;• Branding: Build by konoha footer &amp; meta generator" vertex="1">
+                <mxCell id="p9-rules" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#d1fae5;strokeColor=#059669;fontStyle=0;align=left;spacingLeft=15;" value="Dynamic Frontend &amp; Anti-Slop Standards&#10;• Typography: Geist / Cabinet Grotesk / Clash Display&#10;• Layout: Dynamic Astra/Fable-inspired composition&#10;• Theme: First-class Dark &amp; Light Mode (WCAG 2.2 AA)&#10;• Live Browser Monitor &amp; Project Skill Auto-Generator&#10;• Zero-Emoji: Phosphor icons or inline SVG&#10;• Branding: Build by konoha footer &amp; meta generator" vertex="1">
                     <mxGeometry height="220" width="400" x="760" y="100" as="geometry" />
                 </mxCell>
-                <mxCell id="p9-targets" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontStyle=0;align=left;spacingLeft=15;" value="Supported Canonical Frameworks&#10;• Next.js 16.3+ (React 19, Motion 12, Tailwind v4)&#10;• SvelteKit 2 (Svelte 5 Runes, Tailwind v4)&#10;• Nuxt 3.15+ (Vue 3.5, Tailwind v4)&#10;• Angular v19+ (Signals, Tailwind v4)" vertex="1">
+                <mxCell id="p9-targets" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ffedd5;strokeColor=#ea580c;fontStyle=0;align=left;spacingLeft=15;" value="Supported Canonical Frameworks&#10;• Next.js 16.3+ (React 19, Motion 12, Tailwind v4)&#10;• SvelteKit (Svelte 5 Runes, scoped CSS / Tailwind v4)&#10;• Nuxt 4.3+ (Vue 3.5, custom Tailwind / CSS)&#10;• Angular 20+ (Signals, hand-written SCSS)" vertex="1">
                     <mxGeometry height="180" width="400" x="760" y="380" as="geometry" />
                 </mxCell>
                 <mxCell id="p9-akatsuki" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#fee2e2;strokeColor=#dc2626;fontColor=#991b1b;fontStyle=1;agent=akatsuki;" value="Akatsuki Web Security Audit&#10;XSS Prevention · CSP Headers · Zero Secret Leakage" vertex="1">
@@ -1006,7 +1006,7 @@
                 <mxCell id="p12-stg5" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;agent=anbu;" value="Stage 5: SQLite FTS5&#10;Additive upsert (no --clean)" vertex="1">
                     <mxGeometry height="60" width="250" x="360" y="350" as="geometry" />
                 </mxCell>
-                <mxCell id="p12-stg6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;agent=anbu;" value="Stage 6: 7 MCP Clients&#10;Managed injection &amp; union-merge" vertex="1">
+                <mxCell id="p12-stg6" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;agent=anbu;" value="Stage 6: 8 MCP Clients&#10;Managed injection &amp; union-merge" vertex="1">
                     <mxGeometry height="60" width="240" x="60" y="350" as="geometry" />
                 </mxCell>
                 <mxCell id="p12-stg7" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fee2e2;strokeColor=#dc2626;agent=anbu;" value="Stage 7: Legacy Cleanup &amp; Tools&#10;Prune stale bridge &amp; tools" vertex="1">
@@ -1263,13 +1263,13 @@
                 <mxCell id="p14-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="14 Remote Access &amp;amp; Telegram Bi-Directional Engine" vertex="1">
                     <mxGeometry height="30" width="800" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Bi-directional whitelisted Telegram daemon, zero-emoji status reporting &amp; prompt queue execution" vertex="1"><mxGeometry x="40" y="50" width="800" height="18" as="geometry" /></mxCell><mxCell id="p14-sub1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#0284c7;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#0369a1;" value="Outbound Task Status Reporter &amp;amp; Webhook Engine (src/telegram/notifier.js &amp;amp; src/webhook_manager.js)" vertex="1">
+                <mxCell id="p14-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Bi-directional whitelisted Telegram daemon, zero-emoji status reporting &amp; prompt queue execution" vertex="1"><mxGeometry x="40" y="50" width="800" height="18" as="geometry" /></mxCell><mxCell id="p14-sub1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#0284c7;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#0369a1;" value="Outbound Task Status Reporter &amp;amp; Webhook Engine (src/telegram/notifier.ts &amp;amp; packages/kernel/src/webhook_manager.ts)" vertex="1">
                     <mxGeometry height="240" width="1160" x="40" y="70" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-task-event" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1e3a8a;" value="SDLC Task Event&#10;Completed / Failed / Queued" vertex="1">
                     <mxGeometry height="60" width="200" x="70" y="120" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-format" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=tokubetsu-jonin;" value="Format Zero-Emoji Report&#10;• [KONOHA TASK REPORT]&#10;• Duration &amp;amp; Kage Confidence&#10;• Token Telemetry (83-98%)" vertex="1">
+                <mxCell id="p14-format" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=tokubetsu-jonin;" value="Format Zero-Emoji Report&#10;• [KONOHA TASK REPORT]&#10;• Duration &amp;amp; Kage Confidence&#10;• Token Telemetry (60-90%)" vertex="1">
                     <mxGeometry height="80" width="220" x="330" y="110" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-check" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;fontColor=#92400e;agent=anbu;" value="telegram_config&#10;enabled == 1?" vertex="1">
@@ -1278,10 +1278,10 @@
                 <mxCell id="p14-post" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=anbu;" value="HTTPS POST api.telegram.org&#10;/bot&amp;lt;TOKEN&amp;gt;/sendMessage&#10;Target: authorized chat_id" vertex="1">
                     <mxGeometry height="70" width="200" x="800" y="115" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-webhook" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=anbu;" value="Outbound Webhook Dispatch&#10;(src/webhook_manager.js)&#10;Bearer / API Key / JWT Auth" vertex="1">
+                <mxCell id="p14-webhook" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=anbu;" value="Outbound Webhook Dispatch&#10;(packages/kernel/src/webhook_manager.ts)&#10;Bearer / API Key / JWT Auth" vertex="1">
                     <mxGeometry height="70" width="170" x="1015" y="115" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-sub2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#2563eb;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#1e3a8a;" value="Inbound Long Polling &amp;amp; Command Router (src/telegram/poller.js &amp;amp; session_manager.js)" vertex="1">
+                <mxCell id="p14-sub2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#2563eb;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#1e3a8a;" value="Inbound Long Polling &amp;amp; Command Router (src/telegram/poller.ts &amp;amp; session_manager.ts)" vertex="1">
                     <mxGeometry height="460" width="1160" x="40" y="340" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-poll-loop" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1e3a8a;agent=anbu;" value="Long Poller Loop&#10;GET /getUpdates?offset=N&amp;amp;timeout=15" vertex="1">
@@ -1293,16 +1293,16 @@
                 <mxCell id="p14-router" parent="1" style="rhombus;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=sannin;" value="Command&#10;Type?" vertex="1">
                     <mxGeometry height="80" width="120" x="560" y="380" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-cmd-session" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=anbu;" value="/session [number] | create&#10;Multi-Client &amp;amp; OMP Detect&#10;(session_manager.js)" vertex="1">
+                <mxCell id="p14-cmd-session" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=anbu;" value="/session [number] | create&#10;Multi-Client &amp;amp; OMP Detect&#10;(session_manager.ts)" vertex="1">
                     <mxGeometry height="60" width="190" x="750" y="360" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-cmd-sh" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=anbu;" value="/sh &amp;lt;command&amp;gt;&#10;Interactive Shell (bash -i -c)&#10;isDangerousCommand Gate" vertex="1">
+                <mxCell id="p14-cmd-sh" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=anbu;" value="/status · /savings · /help&#10;Read-Only Telemetry Commands&#10;(/sh removed for security)" vertex="1">
                     <mxGeometry height="60" width="190" x="750" y="440" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-cmd-subagents" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=sannin;" value="/kage, /anbu, /jonin...&#10;Direct Subagent Dispatch&#10;Enqueue prompt_queue" vertex="1">
                     <mxGeometry height="60" width="190" x="750" y="520" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-cmd-queue" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=sannin;" value="/run &amp;lt;prompt&amp;gt; | Plain Text&#10;Autonomous Queue Task&#10;Dispatched to worker.js" vertex="1">
+                <mxCell id="p14-cmd-queue" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=sannin;" value="/run &amp;lt;prompt&amp;gt; | Plain Text&#10;Autonomous Queue Task&#10;Dispatched to worker.ts" vertex="1">
                     <mxGeometry height="60" width="190" x="750" y="600" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-worker" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=anbu;" value="Autonomous Queue Worker&#10;• Operational: bash -i -c (0 LLM Tokens)&#10;• AI Coding: agy -p (Kage Gate Review)" vertex="1">
@@ -1343,7 +1343,7 @@
                 <mxCell id="p15-user" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1e3a8a;agent=host;" value="Operator Workstation / Web UI&#10;Local Loopback (127.0.0.1:1404)" vertex="1">
                     <mxGeometry height="60" width="180" x="70" y="120" as="geometry" />
                 </mxCell>
-                <mxCell id="p15-edge" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;fontColor=#92400e;agent=host;" value="Authorized Telegram Operator&#10;Whitelisted chat_id Polling&#10;(src/telegram/poller.js)" vertex="1">
+                <mxCell id="p15-edge" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fffbeb;strokeColor=#d97706;fontColor=#92400e;agent=host;" value="Authorized Telegram Operator&#10;Whitelisted chat_id Polling&#10;(src/telegram/poller.ts)" vertex="1">
                     <mxGeometry height="70" width="210" x="300" y="115" as="geometry" />
                 </mxCell>
                 <mxCell id="p15-cloudflared" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=akatsuki;" value="Ingress Security Gate&#10;Argon2id Session &amp;amp; Chat Whitelist&#10;Localhost Loopback Only" vertex="1">
@@ -1352,7 +1352,7 @@
                 <mxCell id="p15-webui" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=anbu;" value="Local Web Server (Port 1404)&#10;Argon2id auth &amp;amp; /settings reset&#10;destroyAllSessions invalidation&#10;(POST /api/v1/queue/prompts)" vertex="1">
                     <mxGeometry height="70" width="240" x="840" y="115" as="geometry" />
                 </mxCell>
-                <mxCell id="p15-sub2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#059669;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#065f46;" value="Unified Inbound Prompt Queue &amp;amp; Storage (src/queue/ &amp;amp; src/db.js)" vertex="1">
+                <mxCell id="p15-sub2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#059669;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#065f46;" value="Unified Inbound Prompt Queue &amp;amp; Storage (src/queue/ &amp;amp; src/db.ts)" vertex="1">
                     <mxGeometry height="460" width="1160" x="40" y="340" as="geometry" />
                 </mxCell>
                 <mxCell id="p15-inbox-sqlite" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1e3a8a;agent=anbu;" value="SQLite prompt_queue&#10;Atomic state machine:&#10;pending -&amp;gt; processing -&amp;gt; completed" vertex="1">
@@ -1361,10 +1361,10 @@
                 <mxCell id="p15-fs-mirror" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#475569;fontColor=#0f172a;agent=anbu;" value="Filesystem Mirror Engine&#10;~/.konoha/inbox/&amp;lt;session&amp;gt;.json&#10;Atomic fsync persistence" vertex="1">
                     <mxGeometry height="70" width="200" x="330" y="390" as="geometry" />
                 </mxCell>
-                <mxCell id="p15-worker-exec" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=anbu;" value="Autonomous Queue Worker&#10;(src/queue/worker.js)&#10;Zero Token Idle Polling" vertex="1">
+                <mxCell id="p15-worker-exec" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=anbu;" value="Autonomous Queue Worker&#10;(src/queue/worker.ts)&#10;Zero Token Idle Polling" vertex="1">
                     <mxGeometry height="70" width="200" x="580" y="390" as="geometry" />
                 </mxCell>
-                <mxCell id="p15-branch-op" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;agent=anbu;" value="Branch A: Operational Command&#10;kubectl, helm, git, /sh (bash -i -c)&#10;100% Token Reduction (0 LLM Tokens)" vertex="1">
+                <mxCell id="p15-branch-op" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;agent=anbu;" value="Branch A: Operational Command&#10;kubectl, helm, git, bash&#10;100% Token Reduction (0 LLM Tokens)" vertex="1">
                     <mxGeometry height="70" width="240" x="840" y="360" as="geometry" />
                 </mxCell>
                 <mxCell id="p15-branch-ai" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fef3c7;strokeColor=#d97706;fontColor=#92400e;agent=sannin;" value="Branch B: Autonomous AI Task&#10;Headless agy -p &amp;lt;prompt&amp;gt;&#10;Kage Reviewer Confidence Gate" vertex="1">
@@ -1445,7 +1445,7 @@
                 <mxCell id="p16-sub4" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#10b981;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#047857;" value="Approved Tool Execution &amp;amp; Persona Boundary Gating" vertex="1">
                     <mxGeometry height="350" width="560" x="640" y="320" as="geometry" />
                 </mxCell>
-                <mxCell id="p16-tools" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=akatsuki;" value="Approved 10-Tool Sandbox Execution&#10;nmap · tshark · metasploit · zap · nuclei&#10;ffuf · sqlmap · testssl · trivy · curl_probe" vertex="1">
+                <mxCell id="p16-tools" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=akatsuki;" value="Approved 20-Tool Sandbox Execution&#10;nmap · tshark · metasploit · zap · nuclei&#10;ffuf · sqlmap · testssl · trivy · curl_probe" vertex="1">
                     <mxGeometry height="70" width="270" x="660" y="360" as="geometry" />
                 </mxCell>
                 <mxCell id="p16-evidence" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#64748b;fontColor=#0f172a;agent=akatsuki;" value="Structured Evidence Archival&#10;Output XML/JSON logs to /tmp/akatsuki_*&#10;Diagnostic Cleanup After Execution" vertex="1">
@@ -1520,7 +1520,7 @@
                 <mxCell id="p17-export" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#f8fafc;strokeColor=#475569;fontStyle=0;align=center;" value="Artifacts&#10;GLB + preview.png" vertex="1">
                     <mxGeometry height="90" width="200" x="1340" y="520" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-gpu" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ecfeff;strokeColor=#0891b2;fontStyle=1;align=center;agent=yamanaka;" value="gpu_telemetry.js&#10;device · VRAM · queue depth · render wall clock" vertex="1">
+                <mxCell id="p17-gpu" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ecfeff;strokeColor=#0891b2;fontStyle=1;align=center;agent=yamanaka;" value="gpu_telemetry.ts&#10;device · VRAM · queue depth · render wall clock" vertex="1">
                     <mxGeometry height="80" width="460" x="60" y="700" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-fallback" parent="1" style="rounded=1;html=1;whiteSpace=wrap;fillColor=#ecfeff;strokeColor=#0891b2;fontStyle=1;align=center;agent=yamanaka;" value="Local-Only Engine Test&#10;zero hosted model calls from build to GLB" vertex="1">
@@ -1567,10 +1567,10 @@
                 <mxCell id="p18-title" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="18 LangGraph.js Orchestration Runtime" vertex="1" parent="1">
                     <mxGeometry x="40" y="22" width="620" height="28" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-lane1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Konoha orchestration graph · src/mcp/langgraph/index.js" vertex="1" parent="1">
+                <mxCell id="p18-sub-lane1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Konoha orchestration graph · src/mcp/langgraph/index.ts" vertex="1" parent="1">
                     <mxGeometry x="120" y="78" width="520" height="22" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-lane2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Yamanaka asset graph · src/workflow/yamanaka/graph.js" vertex="1" parent="1">
+                <mxCell id="p18-sub-lane2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Yamanaka asset graph · src/workflow/yamanaka/graph.ts" vertex="1" parent="1">
                     <mxGeometry x="640" y="78" width="520" height="22" as="geometry" />
                 </mxCell>
                 <mxCell id="p18-entry" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=sannin;" value="entry_router&#10;route by intent" vertex="1" parent="1">
@@ -1627,10 +1627,10 @@
                 <mxCell id="p18-repair" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=anbu;" value="repair&#10;DSL patch, rebuild" vertex="1" parent="1">
                     <mxGeometry x="640" y="544" width="220" height="48" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-note1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="11 nodes registered · 9 wrapped by wrapGuardedNode · 9 conditional routers (@langchain/langgraph 1.6.0)" vertex="1" parent="1">
+                <mxCell id="p18-sub-note1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="11 nodes registered · 9 wrapped by wrapGuardedNode · 9 conditional routers (@langchain/langgraph 1.7.5)" vertex="1" parent="1">
                     <mxGeometry x="120" y="750" width="500" height="34" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-note2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Terminal sinks: node_budget_exceeded + node_error · checkpoints per thread (@langchain/langgraph-checkpoint 1.2.2, SQLite)" vertex="1" parent="1">
+                <mxCell id="p18-sub-note2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Terminal sinks: node_budget_exceeded + node_error · checkpoints per thread (@langchain/langgraph-checkpoint 1.2.3, SQLite)" vertex="1" parent="1">
                     <mxGeometry x="640" y="750" width="560" height="34" as="geometry" />
                 </mxCell>
                 <mxCell id="p18-e-entry-classify" edge="1" parent="1" source="p18-entry" target="p18-classify" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=2;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;" value="">

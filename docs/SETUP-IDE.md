@@ -17,17 +17,17 @@ Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.23*
 | **Windows (WSL)** | Same as Linux | Recommended: use WSL2 |
 | **Windows (native)** | [nodejs.org](https://nodejs.org/) or [nvm-windows](https://github.com/coreybutler/nvm-windows) | Pure Node.js |
 
-Node.js < 24 cannot run Konoha: `bin/cli.js` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `src/sqlite_driver.js` requires the built-in `node:sqlite`.
+Node.js < 24 cannot run Konoha: `bin/cli.ts` prints `Konoha requires Node.js >= 24.0.0 (found <v>).` and exits `1`, because `packages/kernel/src/sqlite_driver.ts` requires the built-in `node:sqlite`.
 
 ### RTK (Rust Token Killer) — Token-Optimized Shell
 
-If `rtk` is installed (`cargo install --git https://github.com/rtk-ai/rtk`), Konoha auto-deploys RTK rules to both `~/.gemini/antigravity-cli/rules/rtk.md` and `~/.gemini/antigravity-ide/rules/rtk.md` during init. This instructs agents to use `rtk <command>` for shell operations, reducing token usage by up to 90% on common commands.
+If `rtk` is installed (`cargo install --git https://github.com/rtk-ai/rtk`), Konoha auto-deploys RTK rules to `~/.gemini/antigravity-cli/rules/rtk.md` and `~/.gemini/antigravity-ide/rules/rtk.md` during init, instructing agents to run `rtk <command>` for shell work. Token usage drops up to 90%.
 
 ### Windows Workspace Isolation & IDE Directory Guard
 
-On native Windows, child processes spawned by Antigravity IDE default to the Electron executable installation directory (`C:\Users\<user>\AppData\Local\Programs\Antigravity IDE\` or `C:\Program Files\Antigravity IDE\`) if no working directory is specified. Konoha enforces strict safeguards:
-- **IDE Directory Guard (`isIdeInstallationDirectory`)**: File exploration and reading tools (`get_file_structure`, `find_files_clean`, `token_efficient_grep`, `read_file_head`, etc.) strictly disallow reading, scanning, or listing any Antigravity IDE installation binaries (`Antigravity IDE.exe`, `dxcompiler.dll`, `resources.pak`, etc.).
-- **Automatic Workspace Detection (`detectWorkspaceRoot`)**: Resolves the true user project workspace from `WORKSPACE_ROOT` / `KONOHA_WORKSPACE` environment variables, or through active Antigravity session cache (`~/.gemini/antigravity-cli/cache/last_conversations.json`, `projects.json`, and session transcripts), completely preventing unintended scans of the IDE root.
+On native Windows, child processes spawned by Antigravity IDE default to the Electron installation directory (`C:\Users\<user>\AppData\Local\Programs\Antigravity IDE\` or `C:\Program Files\Antigravity IDE\`) when no working directory is set. Konoha blocks that hazard with two guards.
+- **IDE Directory Guard (`isIdeInstallationDirectory`)**: File tools (`get_file_structure`, `find_files_clean`, `token_efficient_grep`, `read_file_head`, etc.) refuse to read, scan, or list Antigravity IDE binaries (`Antigravity IDE.exe`, `dxcompiler.dll`, `resources.pak`, etc.).
+- **Automatic Workspace Detection (`detectWorkspaceRoot`)**: Resolves the real project workspace from `WORKSPACE_ROOT` / `KONOHA_WORKSPACE` or active Antigravity session caches (`~/.gemini/antigravity-cli/cache/last_conversations.json`, `projects.json`, and transcripts), preventing scans of the IDE root.
 
 ## Step 1: Install Konoha (Zero-Configuration Auto-Setup)
 
@@ -41,7 +41,7 @@ On native Windows, child processes spawned by Antigravity IDE default to the Ele
 npm install -g konoha-mcp@latest
 konoha init
 
-# 1b. Or ephemeral init without a persistent install (non-interactive CI form: add --yes):
+# 1b) Or ephemeral init without a persistent install (non-interactive CI form: add --yes):
 npm exec --yes --package=konoha-mcp@latest -- konoha init
 # (or: pnpm dlx konoha-mcp init)
 
@@ -53,12 +53,13 @@ konoha migrate --rebuild-embeddings
 Mode boundaries: `npm install -g konoha-mcp@latest` = persistent global install; `konoha upgrade --yes` = in-place upgrade of that install (exits `1` with `Upgrade aborted` if no package manager can install the target); `npm exec --package=konoha-mcp@latest -- konoha …` = ephemeral, no global install.
 
 This manual script or the auto-setup routine will:
-1. Create `~/.konoha/` with the MCP server and database
-2. Migrate all skills from `~/.agents/skills/` into SQLite FTS5 (strictly non-destructive: additive-only, never pruning pre-existing user skills)
-3. **Back up** existing `~/.gemini/config/mcp_config.json` → `mcp_config.json.back` (first install only)
-4. **Merge or repair** `~/.gemini/config/mcp_config.json` with the Konoha servers (`konoha` + `aislop`) while preserving unrelated entries
-5. Update `~/.gemini/GEMINI.md` with new subagent instructions
-6. If Antigravity IDE is detected, standard MCP server integration is configured (`konoha` + `aislop`). Konoha’s embedded proxy gateway remains on `127.0.0.1:19999` for local LLM multiplexing and second opinions.
+
+- Create `~/.konoha/` with the MCP server and database
+- Migrate all skills from `~/.agents/skills/` into SQLite FTS5 (strictly non-destructive: additive-only, never pruning pre-existing user skills)
+- **Back up** existing `~/.gemini/config/mcp_config.json` → `mcp_config.json.back` (first install only)
+- **Merge or repair** `~/.gemini/config/mcp_config.json` with the Konoha servers (`konoha` + `aislop`) while preserving unrelated entries
+- Update `~/.gemini/GEMINI.md` with new subagent instructions
+- If Antigravity IDE is detected, standard MCP server integration is configured (`konoha` + `aislop`). Konoha’s embedded proxy gateway remains on `127.0.0.1:19999` for local LLM multiplexing and second opinions.
 
 > [!NOTE]
 > Your original config is safely preserved in `mcp_config.json.back`. To restore it, run:
@@ -100,9 +101,9 @@ Do NOT load SKILL.md files directly — always use find_skill.
 
 ### Full User Rules Template
 
-`konoha init` / `konoha migrate` auto-deploy the orchestrator rules to `~/.gemini/GEMINI.md` and subagent protocol to `~/.agents/AGENTS.md`. **Prefer those generated files** — they stay in sync with your installed Konoha version.
+`konoha init` and `konoha migrate` deploy the orchestrator rules to `~/.gemini/GEMINI.md` and the subagent protocol to `~/.agents/AGENTS.md`. Use those generated files.
 
-If Antigravity IDE User Rules must be set manually, copy the contents of `~/.gemini/GEMINI.md` after running `konoha migrate`.
+If Antigravity IDE User Rules must be set manually, copy `~/.gemini/GEMINI.md` after running `konoha migrate`.
 
 ### Orchestration Model — Structured MCP Subagent Invocation
 
@@ -110,11 +111,10 @@ Konoha implements a pure MCP-based subagent delegation model. The main agent no 
 
 Concretely, the orchestrator:
 
-1. Acts as a coordinator, receiving the user's prompt directly in conversation context.
-2. Discovers skills via `konoha.find_skill` and loads them via `konoha.get_skill` if necessary.
-3. **Delegates** all tasks by calling the `sannin` MCP tool, passing structured arguments (`task`, `context`, `constraints`, `skills`).
-4. `sannin` routes the structured task to the appropriate MCP agent (`kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `akatsuki`, `yamanaka`, or `genin`).
-5. The chosen MCP agent returns a structured result and can checkpoint learnings with `report_from_agent`.
+- Acts as a coordinator, receiving the user's prompt directly in conversation context.
+- Discovers skills via `konoha.find_skill` and loads them via `konoha.get_skill` when needed.
+- **Delegates** tasks by calling the `sannin` MCP tool with structured arguments (`task`, `context`, `constraints`, `skills`), which then routes to `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `akatsuki`, `yamanaka`, or `genin`.
+- Receives structured results and checkpoints learnings with `report_from_agent`. Done.
 
 #### Task lifecycle & Conversation Resumption
 
@@ -138,7 +138,7 @@ Concretely, the orchestrator:
 | `genin` | Read-only codebase exploration, tracing flows, mapping dependencies |
 | `kage` | Architecture decisions, security audits, complex refactoring |
 | `chunin` | Web research, documentation lookup, compliance, evidence synthesis |
-| `jonin` | UI design, frontend components across 4 frameworks (Next.js 16, SvelteKit, Nuxt 3, Angular v19+) using `pnpm` |
+| `jonin` | UI design, frontend components across 4 frameworks (Next.js 16.3+ / React 19, SvelteKit / Svelte 5, Nuxt 4.3+, Angular 20+ Signals) using `pnpm` |
 | `anbu` | Backend logic, bug fixing, DevOps, infrastructure, CI/CD |
 | `tokubetsu_jonin` | Technical writing, README, API docs, runbooks, onboarding |
 | `akatsuki` | Red-team penetration testing, blue-team auditing, and security review gates |
@@ -186,13 +186,15 @@ To support uninterrupted background task execution and avoid blocking prompt ove
 > **Explicit User Consent**: Konoha interactively prompts the user (via native Node.js `node:readline`) during setup and upgrades before applying these auto-approvals to comply with security policies.
 
 ### 1. Tool Auto-Approvals (`mcp_config.json`)
-Upon user consent, the installation script registers and whitelists tool auto-approvals for the custom MCP servers:
-- **`konoha`**: Automatically permits skill search, listing, fetching, and build tools.
-- **`konoha` code intelligence**: Automatically permits `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, `code_remove`.
-- **`aislop`**: Automatically permits zero-AI-slop quality validation (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`).
-- **`konoha`**: Automatically permits token-efficient file tools (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`).
 
-This is configured inside `~/.gemini/config/mcp_config.json`. Example structure (paths vary by platform):
+Upon user consent, the installation script registers and whitelists tool auto-approvals for the custom MCP servers:
+
+- **`konoha` skills**: Permits skill search, listing, fetching, and build tools.
+- **`konoha` code intelligence**: Permits `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_status`, and `code_remove`.
+- **`aislop`**: Permits zero-AI-slop quality validation (`aislop_scan`, `aislop_fix`, `aislop_why`, `aislop_baseline`).
+- **`konoha` file tools**: Automatically permits bounded file operations (`read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`) across your active workspace. Done.
+
+This configuration lives inside `~/.gemini/config/mcp_config.json`, structured as follows (paths vary by platform):
 ```json
 {
   "mcpServers": {
@@ -211,8 +213,9 @@ This is configured inside `~/.gemini/config/mcp_config.json`. Example structure 
 ```
 
 ### 2. Command Whitelisting (`settings.json`)
+
 Execution of safe, CLI-specific operations (such as running test suites or status reports) is auto-approved by setting command whitelisting prefixes in `~/.gemini/antigravity-cli/settings.json`:
-- `node bin/cli.js`
+- `node bin/cli.ts`
 - `konoha`
 
 This ensures that the IDE can execute background command validations without prompting you for manual confirmation.

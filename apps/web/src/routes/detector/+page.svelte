@@ -1,5 +1,5 @@
-<script>
-  import Detector from '../../components/Detector.svelte';
+<script lang="ts">
+  import Detector from "#lib/features/detector/Detector.svelte";
 </script>
 
 <Detector />

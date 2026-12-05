@@ -1,0 +1,655 @@
+#!/usr/bin/env node
+'use strict';
+
+/**
+ * Konoha file-tools MCP server (stdio JSON-RPC).
+ * Node.js orchestrates schemas and dispatches workspace tools cleanly.
+ */
+
+import * as os from 'node:os';
+import * as path from 'node:path';
+import * as readline from 'node:readline';
+import {
+  applyConfigEnv,
+  dbFacade,
+  getConfigValue,
+  isCanonicalAgent,
+  liveActivityState,
+  mcpOrphanGuard,
+  normalizeAgentName,
+  runtimeState,
+  resolveMcpToolNameBySuffix,
+  swallow
+} from '@konoha/kernel';
+import { personaMemory } from '@konoha/domain';
+import { bridge as adaptersBridge } from '@konoha/adapters';
+import { createBridgeDaemonManager, type DaemonHandles } from './file_tools_mcp_bridges.js';
+import {
+  loadOptionalHostBinLib,
+  loadOptionalHostSrcModule,
+  requireHostSrcModule,
+  resolveKonohaPackageVersion,
+  resolveMcpServerRepoRoot,
+  resolveVscodeMockPath
+} from './host_loader.js';
+
+// Hook 'vscode' module resolution for bridge compatibility in both dev and deployed layouts.
+const ModuleCtor = require('node:module') as {
+  _resolveFilename: (request: string, parent: unknown, isMain: boolean, options: unknown) => string;
+};
+const originalResolveFilename = ModuleCtor._resolveFilename;
+ModuleCtor._resolveFilename = function (request: string, parent: unknown, isMain: boolean, options: unknown): string {
+  if (request === 'vscode') {
+    const vscodeMockPath = resolveVscodeMockPath();
+    if (vscodeMockPath) return vscodeMockPath;
+  }
+  return originalResolveFilename.call(this, request, parent, isMain, options);
+};
+
+interface JsonRpcRequestShape {
+  jsonrpc?: string;
+  id?: unknown;
+  method?: string;
+  params?: { name?: string; [key: string]: unknown };
+}
+
+interface RequestSchedulerHost {
+  createRequestScheduler: (options: {
+    serializedTools?: string[];
+    handleRequest: (req: JsonRpcRequestShape) => unknown | Promise<unknown>;
+    writeLine?: (obj: unknown) => void;
+    onIdleClose?: (() => void) | null;
+  }) => {
+    enqueueLine: (line: unknown) => Promise<void> | null;
+    markClosing: () => void;
+  };
+}
+
+interface ClientDetectionHost {
+  detectActiveClient: () => string;
+  detectActiveAgent: () => string;
+  detectExplicitAgent?: (opts?: { includeSessionOverride?: boolean }) => string | null;
+}
+
+interface SavingsLoggerHost {
+  log: (tool: string, query: string, bytes: number, opts: unknown, baseline: number) => void;
+}
+
+interface McpRuntimeStateHost {
+  setWorkspaceRoot: (r: string | null) => void;
+  setActiveClient: (c: string) => void;
+  setActiveSessionId: (s: string) => void;
+}
+
+interface ToolDispatchHost {
+  WORKFLOW_GRAPH_TOOLS: readonly string[];
+  executeTool: (name: string, args: Record<string, unknown>) => Promise<string>;
+}
+
+const { createRequestScheduler } = requireHostSrcModule<RequestSchedulerHost>('mcp/request_scheduler');
+const { WORKFLOW_GRAPH_TOOLS } = requireHostSrcModule<{ WORKFLOW_GRAPH_TOOLS: readonly string[] }>('mcp/workflow_graph_dispatch');
+const { getBaselineBytesForTool } = requireHostSrcModule<{
+  getBaselineBytesForTool: (tool: string, args: Record<string, unknown>) => number;
+}>('file_tools_savings_baseline');
+
+try {
+  applyConfigEnv();
+} catch (err) {
+  swallow(err, 'file_tools_mcp:apply_config_env');
+}
+
+process.on('unhandledRejection', (reason: unknown) => {
+  try {
+    const err = reason as { stack?: string } | null;
+    process.stderr.write(`[mcp konoha] unhandledRejection: ${err && err.stack ? err.stack : String(reason)}\n`);
+  } catch (logErr) {
+    swallow(logErr, 'file_tools_mcp:unhandled_rejection_log');
+  }
+});
+
+interface FileToolsRouterMod {
+  validateInstall: () => string[];
+  uriToPath: (uri: string) => string;
+  isIdeInstallationDirectory: (dir: string) => boolean;
+  setWorkspaceRoot: (root: string | null) => void;
+  getWorkspaceRoot: () => string;
+  listToolSchemas: () => unknown[];
+  prepareToolCall: (toolName: string, args: Record<string, unknown>) => { error?: string; args: Record<string, unknown> };
+  dispatchToolAsync: (toolName: string, args: Record<string, unknown>) => Promise<{ text: string; isError?: boolean }>;
+}
+
+const SERVER_NAME = 'konoha';
+const SERVER_VERSION = ((): string => {
+  const pkgVersion = resolveKonohaPackageVersion();
+  if (pkgVersion) return pkgVersion;
+  const formatLib = loadOptionalHostBinLib<{ getCliVersion: () => string }>('format');
+  if (formatLib && typeof formatLib.getCliVersion === 'function') {
+    return String(formatLib.getCliVersion());
+  }
+  throw new Error('Cannot determine Konoha file-tools MCP server version: package.json missing.');
+})();
+
+// Support both dev (bin/lib/paths) and deployed (~/.konoha/) contexts.
+const devPaths = loadOptionalHostBinLib<{ DB_PATH: string; BRIDGE_PORT: number; GATEWAY_PORT: number }>('paths');
+const DB_PATH = devPaths
+  ? devPaths.DB_PATH
+  : (process.env.KONOHA_DB_PATH || path.join(resolveMcpServerRepoRoot(), 'konoha.db') || path.join(os.homedir(), '.konoha', 'konoha.db'));
+const bridgePort = devPaths ? devPaths.BRIDGE_PORT : Number(getConfigValue('bridge_port'));
+const gatewayPort = devPaths ? devPaths.GATEWAY_PORT : Number(getConfigValue('gateway_port'));
+
+let router: FileToolsRouterMod;
+try {
+  router = requireHostSrcModule<FileToolsRouterMod>('file_tools_router');
+} catch (err) {
+  process.stderr.write(`[mcp ${SERVER_NAME}] FATAL: cannot load router: ${(err as Error).message}\n`);
+  process.exit(1);
+}
+
+const installErrors = router.validateInstall();
+if (installErrors.length) {
+  process.stderr.write(`[mcp ${SERVER_NAME}] FATAL: incomplete install: ${installErrors.join('; ')}\n`);
+  process.exit(1);
+}
+
+let activeClient: string | null = null;
+let _cachedActiveClient: string | null = null;
+
+function detect_active_client_from_env(): string {
+  if (_cachedActiveClient) return _cachedActiveClient;
+  try {
+    const cd = loadOptionalHostSrcModule<ClientDetectionHost>('mcp/client_detection');
+    if (cd && typeof cd.detectActiveClient === 'function') {
+      _cachedActiveClient = cd.detectActiveClient();
+      return _cachedActiveClient;
+    }
+    return 'unattributed';
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:detect_active_client');
+    return 'unattributed';
+  }
+}
+
+let _savingsLogger: SavingsLoggerHost | null = null;
+function getSavingsLogger(): SavingsLoggerHost {
+  if (!_savingsLogger) {
+    _savingsLogger = requireHostSrcModule<SavingsLoggerHost>('tools_savings_logger');
+  }
+  return _savingsLogger;
+}
+
+let _lastSessionTouchMs = 0;
+
+function resolveCallAgent(toolName: string, args: Record<string, unknown>): string {
+  const clientDetection = requireHostSrcModule<ClientDetectionHost>('mcp/client_detection');
+  const isChildWorker = process.env.KONOHA_IS_CHILD_WORKER === '1';
+  const explicitIdentity = typeof clientDetection.detectExplicitAgent === 'function'
+    ? clientDetection.detectExplicitAgent({ includeSessionOverride: false })
+    : null;
+  const normExplicitIdentity = explicitIdentity && !liveActivityState.isUnattributedAgent(explicitIdentity)
+    ? normalizeAgentName(explicitIdentity)
+    : '';
+  const isAkatsukiAuth = normExplicitIdentity === 'akatsuki'
+    || normalizeAgentName(process.env.KONOHA_DISPATCH_AGENT || '') === 'akatsuki';
+
+  const explicitArg = args.agent || args.agent_name;
+  if (typeof explicitArg === 'string' && !liveActivityState.isUnattributedAgent(explicitArg)) {
+    const normExplicit = normalizeAgentName(explicitArg);
+    if (isCanonicalAgent(normExplicit) && (normExplicit !== 'akatsuki' || isAkatsukiAuth)) {
+      if (!isChildWorker) liveActivityState.setSessionAgentOverride(normExplicit);
+      return normExplicit;
+    }
+  }
+
+  const normTool = String(toolName || '').trim().toLowerCase();
+  const delegationTargets = new Set([
+    'sannin', 'kage', 'genin', 'chunin', 'jonin', 'anbu', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin'
+  ]);
+  if (delegationTargets.has(normTool)) {
+    const target = normalizeAgentName(normTool);
+    if (target !== 'akatsuki' || isAkatsukiAuth) {
+      if (!isChildWorker) liveActivityState.setSessionAgentOverride(target);
+      return target;
+    }
+    return normExplicitIdentity || 'sannin';
+  }
+
+  if (['get_skill', 'use_skills', 'get_soul', 'report_from_agent'].includes(normTool)) {
+    const skillHint = liveActivityState.inferSessionOwnerHint(normTool, args);
+    if (skillHint && (skillHint !== 'akatsuki' || isAkatsukiAuth)) {
+      if (!isChildWorker) liveActivityState.setSessionAgentOverride(skillHint);
+      return skillHint;
+    }
+  }
+
+  if (normTool === 'find_skill') {
+    const skillHint = liveActivityState.inferSessionOwnerHint(normTool, args);
+    if (skillHint && (skillHint !== 'akatsuki' || isAkatsukiAuth) && !isChildWorker && !liveActivityState.getSessionAgentOverride()) {
+      const existingDetected = clientDetection.detectActiveAgent();
+      if (!existingDetected || liveActivityState.isUnattributedAgent(existingDetected)) {
+        liveActivityState.setSessionAgentOverride(skillHint);
+        return skillHint;
+      }
+    }
+  }
+
+  if (normExplicitIdentity) {
+    return normExplicitIdentity;
+  }
+
+  const specialistDefault = liveActivityState.TOOL_DEFAULT_AGENTS?.[normTool] || '';
+  if (specialistDefault && specialistDefault !== 'genin' && specialistDefault !== 'sannin') {
+    return specialistDefault;
+  }
+
+  const detected = clientDetection.detectActiveAgent();
+  if (detected && !liveActivityState.isUnattributedAgent(detected)) {
+    return normalizeAgentName(detected);
+  }
+
+  return liveActivityState.inferAgentFromTool(toolName, args, 'sannin');
+}
+
+function resolveEffectiveSessionId(client: string): string {
+  return (typeof runtimeState.getActiveSessionId === 'function' ? runtimeState.getActiveSessionId() : null)
+    || resolveSessionIdForClient(client);
+}
+
+function touchActiveSessionHeartbeat(client: string): void {
+  const now = Date.now();
+  if (now - _lastSessionTouchMs < 5000) return;
+  _lastSessionTouchMs = now;
+  try {
+    const sessionId = resolveEffectiveSessionId(client);
+    const conn = dbFacade.getConnection();
+    try {
+      conn.prepare("UPDATE active_sessions SET last_active_at = datetime('now') WHERE session_id = ?").run(sessionId);
+    } finally {
+      conn.close();
+    }
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:touch_session');
+  }
+}
+
+function logToolCallSavings(
+  toolName: string,
+  args: Record<string, unknown>,
+  returnedBytes: number,
+  agent?: string
+): void {
+  try {
+    if (liveActivityState.isSelfLoggingTool(toolName)) return;
+    const queryStr = JSON.stringify(args || {}).slice(0, 500);
+    const baselineBytes = getBaselineBytesForTool(toolName, args || {});
+    const client = activeClient || detect_active_client_from_env() || '';
+    const resolvedAgent = agent || resolveCallAgent(toolName, args || {});
+    getSavingsLogger().log(toolName, queryStr, returnedBytes, { client, agent: resolvedAgent }, baselineBytes);
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:log_savings');
+  }
+}
+
+let initialized = false;
+let negotiatedProtocol = '2024-11-05';
+const SUPPORTED_PROTOCOL_VERSIONS = ['2024-11-05', '2024-10-07', '2025-03-26', '2025-11-25', '2025-06-18', '0.1.0', '1.0.0'];
+
+function detectClientFromInfoOrEnv(params: Record<string, unknown>): string {
+  const envClient = (process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || '').toLowerCase().trim();
+  if (envClient) {
+    if (envClient.includes('pi')) return 'pi';
+    if (envClient.includes('claude')) return 'claudecode';
+    if (envClient.includes('cursor')) return 'cursor';
+    if (envClient.includes('opencode')) return 'opencode';
+    if (envClient.includes('commandcode') || envClient.includes('command-code')) return 'commandcode';
+    if (envClient.includes('codex') || envClient.includes('openai')) return 'codex';
+    if (envClient.includes('omp')) return 'omp';
+    if (envClient.includes('agy') || envClient.includes('antigravity-cli')) return 'antigravity';
+    if (envClient.includes('antigravity') || envClient.includes('ide')) return 'antigravity';
+  }
+
+  const client_info = (params.clientInfo || {}) as { name?: string };
+  const client_name = (client_info.name || '').toLowerCase();
+  if (
+    client_name === 'pi' ||
+    client_name.startsWith('pi-mcp') ||
+    client_name.includes('pi-mcp') ||
+    client_name.includes('pi.dev') ||
+    client_name.includes('pi-coding-agent')
+  ) {
+    return 'pi';
+  }
+  if (client_name.includes('cursor')) return 'cursor';
+  if (client_name.includes('claude')) return 'claudecode';
+  if (client_name.includes('opencode')) return 'opencode';
+  if (client_name.includes('commandcode') || client_name.includes('command-code')) return 'commandcode';
+  if (client_name.includes('codex') || client_name.includes('openai')) return 'codex';
+  if (client_name.includes('omp')) return 'omp';
+  if (client_name.includes('antigravity-cli') || client_name.includes('agy')) return 'antigravity';
+  if (client_name.includes('antigravity') || client_name.includes('ide')) return 'antigravity';
+
+  return detect_active_client_from_env();
+}
+
+function resolveWorkspaceRootFromParams(params: Record<string, unknown>): string | null {
+  if (typeof params.rootUri === 'string' && params.rootUri) return router.uriToPath(params.rootUri);
+  if (Array.isArray(params.workspaceFolders) && params.workspaceFolders[0]) {
+    const first = params.workspaceFolders[0] as { uri?: string };
+    if (first.uri) return router.uriToPath(first.uri);
+  }
+  if (typeof params.rootPath === 'string' && params.rootPath) return router.uriToPath(params.rootPath);
+  const cwd = process.cwd();
+  return cwd && !router.isIdeInstallationDirectory(cwd) ? cwd : null;
+}
+
+function resolveSessionIdForClient(client: string): string {
+  if (client === 'antigravity') return process.env.ANTIGRAVITY_CONVERSATION_ID || '';
+  if (client === 'claudecode') return process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_SESSION_ID || '';
+  if (client === 'pi') {
+    let sessId = process.env.PI_SESSION_ID || '';
+    if (!sessId && process.env.PI_SESSION_FILE) {
+      try {
+        sessId = path.basename(process.env.PI_SESSION_FILE, path.extname(process.env.PI_SESSION_FILE));
+      } catch (err) {
+        swallow(err, 'file_tools_mcp:resolve_pi_session');
+      }
+    }
+    return sessId;
+  }
+  if (client === 'cursor') return process.env.CURSOR_SESSION_ID || '';
+  if (client === 'opencode') return process.env.OPENCODE_SESSION_ID || '';
+  if (client === 'commandcode') return process.env.COMMANDCODE_SESSION_ID || '';
+  if (client === 'codex') return process.env.CODEX_THREAD_ID || process.env.CODEX_SESSION || '';
+  if (client === 'omp') return process.env.OMP_SESSION_ID || process.env.OMP_AGENT_ID || '';
+  return '';
+}
+
+function recordActiveSession(client: string, root: string | null): void {
+  try {
+    const mcpRuntimeState = requireHostSrcModule<McpRuntimeStateHost>('mcp/runtime_state');
+    mcpRuntimeState.setWorkspaceRoot(root);
+    mcpRuntimeState.setActiveClient(client);
+
+    let sessId = resolveSessionIdForClient(client);
+    if (!sessId) sessId = `sess_${client || 'unknown'}_${Date.now().toString(36)}_${process.pid}`;
+    mcpRuntimeState.setActiveSessionId(sessId);
+
+    const effectiveRoot = root || process.cwd();
+    const pHash = personaMemory.computeProjectHash(effectiveRoot);
+    try {
+      personaMemory.saveOrUpdateProject(effectiveRoot);
+    } catch (projErr) {
+      swallow(projErr, 'file_tools_mcp:save_or_update_project');
+    }
+
+    const conn = dbFacade.getConnection();
+    try {
+      conn.prepare(`
+        INSERT INTO active_sessions (client, workspace_root, session_id, project_hash, last_active_at)
+        VALUES (?, ?, ?, ?, datetime('now'))
+        ON CONFLICT(client, workspace_root, session_id) DO UPDATE SET
+          last_active_at = excluded.last_active_at,
+          project_hash = COALESCE(excluded.project_hash, active_sessions.project_hash)
+      `).run(client || 'unknown', effectiveRoot, sessId, pHash);
+    } finally {
+      conn.close();
+    }
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:record_active_session');
+  }
+}
+
+function handleInitialize(id: unknown, params: Record<string, unknown>): Record<string, unknown> {
+  const requestedProtocol = (params.protocolVersion as string | undefined) || SUPPORTED_PROTOCOL_VERSIONS[0];
+  if (!SUPPORTED_PROTOCOL_VERSIONS.includes(requestedProtocol)) {
+    return { jsonrpc: '2.0', id, error: { code: -32602, message: `Unsupported protocol version: ${requestedProtocol}` } };
+  }
+  negotiatedProtocol = requestedProtocol;
+  activeClient = detectClientFromInfoOrEnv(params);
+
+  const root = resolveWorkspaceRootFromParams(params);
+  router.setWorkspaceRoot(root);
+  recordActiveSession(activeClient, root);
+
+  initialized = true;
+  process.stderr.write(`[mcp ${SERVER_NAME}] Initialized workspace: ${router.getWorkspaceRoot()} (client: ${activeClient})\n`);
+
+  return {
+    jsonrpc: '2.0',
+    id,
+    result: {
+      protocolVersion: negotiatedProtocol,
+      capabilities: { tools: {}, resources: {}, prompts: {} },
+      serverInfo: { name: SERVER_NAME, version: SERVER_VERSION }
+    }
+  };
+}
+
+const AGENT_DELEGATION_TOOLS = ['genin', 'kage', 'jonin', 'anbu', 'chunin', 'tokubetsu_jonin', 'sannin', 'akatsuki', 'yamanaka'];
+
+// Tool arguments arrive as an object, JSON string, or bare prose string.
+function parseToolArguments(toolName: string, rawArgs: unknown): { args: Record<string, unknown>; error: string | null } {
+  if (rawArgs === undefined || rawArgs === null) return { args: {}, error: null };
+  if (typeof rawArgs === 'object' && !Array.isArray(rawArgs)) return { args: rawArgs as Record<string, unknown>, error: null };
+  if (typeof rawArgs === 'string') {
+    const trimmed = rawArgs.trim();
+    if (!trimmed) return { args: {}, error: null };
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch (err) {
+      if (AGENT_DELEGATION_TOOLS.includes(toolName)) return { args: { task: trimmed }, error: null };
+      return { args: {}, error: `JSON Parse error: ${(err as Error).message}` };
+    }
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return { args: parsed as Record<string, unknown>, error: null };
+    }
+    return { args: {}, error: `arguments must be a JSON object, got ${Array.isArray(parsed) ? 'array' : typeof parsed}` };
+  }
+  return { args: {}, error: `arguments must be a JSON object, got ${typeof rawArgs}` };
+}
+
+function _toolErrorFlag(text: string): boolean {
+  try {
+    const parsed = JSON.parse(text) as { error?: unknown; status?: unknown; ok?: unknown } | null;
+    if (!parsed || typeof parsed !== 'object') return false;
+    return Boolean(parsed.error) || parsed.status === 'error' || parsed.ok === false;
+  } catch (err) {
+    swallow(err, 'file_tools_mcp:parse_tool_error_flag');
+    return false;
+  }
+}
+
+async function _dispatchToolText(toolName: string, args: Record<string, unknown>): Promise<{ text: string; isError?: boolean }> {
+  const dispatcher = requireHostSrcModule<ToolDispatchHost>('mcp/tool_dispatch');
+  if (!dispatcher.WORKFLOW_GRAPH_TOOLS.includes(toolName)) {
+    return await router.dispatchToolAsync(toolName, args);
+  }
+  const prepared = router.prepareToolCall(toolName, args);
+  if (prepared.error) return { text: JSON.stringify({ error: prepared.error }), isError: true };
+  const text = await dispatcher.executeTool(toolName, prepared.args);
+  return { text, isError: _toolErrorFlag(text) };
+}
+
+async function handleToolCall(id: unknown, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const toolName = String(params.name || '');
+  const { args, error: argsError } = parseToolArguments(toolName, params.arguments);
+
+  if (argsError) {
+    process.stderr.write(`[mcp ${SERVER_NAME}] invalid arguments for ${toolName}: ${argsError}\n`);
+    return {
+      jsonrpc: '2.0',
+      id,
+      result: {
+        content: [{ type: 'text', text: JSON.stringify({ error: 'invalid_arguments', message: argsError, tool: toolName }) }],
+        isError: true
+      }
+    };
+  }
+
+  process.stderr.write(`[mcp ${SERVER_NAME}] tool_call: ${toolName}(${JSON.stringify(args)})\n`);
+
+  const client = activeClient || detect_active_client_from_env() || 'antigravity';
+  const resolvedAgent = resolveCallAgent(toolName, args);
+  touchActiveSessionHeartbeat(client);
+  const liveToken = liveActivityState.beginLiveToolExecution({
+    agent: resolvedAgent,
+    client,
+    sessionId: resolveEffectiveSessionId(client),
+    workspaceRoot: router.getWorkspaceRoot(),
+    tool: toolName,
+    source: 'mcp_stdio'
+  });
+
+  let outcome: { text: string; isError?: boolean };
+  let toolErrored = false;
+  try {
+    outcome = await _dispatchToolText(toolName, args);
+    toolErrored = Boolean(outcome.isError) || _toolErrorFlag(outcome.text);
+  } catch (err) {
+    toolErrored = true;
+    outcome = { text: JSON.stringify({ error: `Tool execution failed: ${(err as Error).message}` }), isError: true };
+  } finally {
+    liveActivityState.endLiveToolExecution(liveToken, true, toolErrored ? { needsLook: true, detail: `${toolName} failed` } : undefined);
+  }
+  const { text } = outcome;
+  const isError = outcome.isError;
+  const retBytes = Buffer.byteLength(text, 'utf8');
+  logToolCallSavings(toolName, args, retBytes, resolvedAgent);
+  return {
+    jsonrpc: '2.0',
+    id,
+    result: {
+      content: [{ type: 'text', text }],
+      isError: Boolean(isError)
+    }
+  };
+}
+
+// Minimal always-advertised surface for restricted MCP profiles (tool names, not provider IDs).
+// The grep name comes from the shipped manifest; a missing manifest throws here instead of
+// dropping the tool from the core surface silently.
+const CORE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
+  'read_file_range',
+  resolveMcpToolNameBySuffix('_grep'),
+  'sannin',
+  'report_from_agent'
+]);
+
+function selectAdvertisedTools(allTools: unknown[]): unknown[] {
+  const explicitProfile = (process.env.KONOHA_MCP_PROFILE || '').trim().toLowerCase();
+  if (explicitProfile === 'full') return allTools;
+  const useCore = explicitProfile === 'core' || process.env.OPENCODE_CLIENT === '1';
+  if (!useCore) return allTools;
+  return allTools.filter((t) => {
+    const name = t && typeof t === 'object' ? String((t as { name?: unknown }).name || '') : '';
+    return CORE_MCP_TOOL_NAMES.has(name);
+  });
+}
+
+async function handleRequest(req: JsonRpcRequestShape): Promise<Record<string, unknown> | null> {
+  const { method, id, params = {} } = req;
+
+  if (id === undefined && method?.startsWith('notifications/')) {
+    if (method === 'notifications/initialized') initialized = true;
+    return null;
+  }
+
+  if (method === 'initialize') return handleInitialize(id, params);
+  if (method === 'notifications/initialized') { initialized = true; return null; }
+
+  if ((method === 'tools/list' || method === 'tools/call') && !initialized) {
+    return { jsonrpc: '2.0', id, error: { code: -32002, message: 'Server is not initialized' } };
+  }
+
+  if (method === 'ping') return { jsonrpc: '2.0', id, result: {} };
+  if (method === 'resources/list') return { jsonrpc: '2.0', id, result: { resources: [] } };
+  if (method === 'resources/templates/list') return { jsonrpc: '2.0', id, result: { resourceTemplates: [] } };
+  if (method === 'prompts/list') return { jsonrpc: '2.0', id, result: { prompts: [] } };
+  if (method === 'tools/list') return { jsonrpc: '2.0', id, result: { tools: selectAdvertisedTools(router.listToolSchemas()) } };
+  if (method === 'tools/call') return await handleToolCall(id, params);
+
+  if (id !== undefined) {
+    return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
+  }
+  return null;
+}
+
+const bridgeDaemon = createBridgeDaemonManager({
+  serverName: SERVER_NAME,
+  dbPath: DB_PATH,
+  bridgePort,
+  gatewayPort
+});
+
+function setupStdioMcpListener(handles: DaemonHandles): void {
+  const rl = readline.createInterface({
+    input: process.stdin,
+    crlfDelay: Infinity
+  });
+  const orphanGuard = mcpOrphanGuard.startStdioOrphanGuard();
+
+  const scheduler = createRequestScheduler({
+    serializedTools: [...WORKFLOW_GRAPH_TOOLS],
+    handleRequest,
+    writeLine: (obj: unknown) => process.stdout.write(`${JSON.stringify(obj)}\n`),
+    onIdleClose: () => process.exit(0)
+  });
+
+  const clearOwnLiveHeartbeats = (): void => {
+    try {
+      liveActivityState.clearLiveAgentPid(process.pid);
+    } catch (err) {
+      swallow(err, 'file_tools_mcp:clear_live_pid');
+    }
+  };
+
+  process.once('exit', clearOwnLiveHeartbeats);
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) {
+    const onSignal = (): void => {
+      clearOwnLiveHeartbeats();
+      process.kill(process.pid, sig);
+    };
+    process.once(sig, onSignal);
+  }
+
+  rl.on('close', () => {
+    clearOwnLiveHeartbeats();
+    orphanGuard.stop();
+    if (handles.pollInterval) clearInterval(handles.pollInterval);
+    if (handles.watcher) handles.watcher.close();
+    try {
+      adaptersBridge.gateway.stopGateway().catch((err: unknown) => {
+        swallow(err, 'file_tools_mcp:stop_gateway');
+      });
+    } catch (err) {
+      swallow(err, 'file_tools_mcp:stop_gateway_require');
+    }
+    scheduler.markClosing();
+  });
+
+  rl.on('line', (line: string) => {
+    orphanGuard.noteActivity();
+    scheduler.enqueueLine(line);
+  });
+}
+
+function main(): void {
+  let handles: DaemonHandles = { pollInterval: null, watcher: null };
+  if (process.env.KONOHA_DAEMON === 'true') {
+    handles = bridgeDaemon.startDaemonBackgroundServices();
+    mcpOrphanGuard.startDaemonOrphanGuard();
+  } else {
+    setupStdioMcpListener(handles);
+  }
+
+  process.on('uncaughtException', (err: Error) => {
+    process.stderr.write(`[mcp ${SERVER_NAME}] uncaughtException: ${err.stack || err.message}\n`);
+    process.exit(1);
+  });
+}
+
+if (require.main === module) {
+  main();
+}
+
+export { handleRequest, parseToolArguments, handleToolCall, setupStdioMcpListener, SERVER_NAME, SERVER_VERSION, main };

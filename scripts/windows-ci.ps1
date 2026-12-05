@@ -231,6 +231,7 @@ Invoke-Step 'Verify ffmpeg webp encoder' {
 }
 
 Invoke-Step 'Lint' { pnpm lint }
+Invoke-Step 'Build TypeScript' { pnpm build:ts }
 # CI splits windows-latest over 16 shards (ubuntu: 8, macos: 5); this guest runs all of it in one pass by default,
 # or a single shard when -Shard I/N or KONOHA_TEST_SHARD=I/N is set.
 $env:KONOHA_TEST_TIMEOUT = '3600000'
@@ -249,9 +250,9 @@ Invoke-Step 'Fresh-install smoke test' {
   $env:HOME = $smokeHome
   $env:USERPROFILE = $smokeHome
   # The smoke test proves install + migrate + version; nothing in init starts the web UI.
-  node bin/cli.js init --yes --no-project
-  if ($LASTEXITCODE -eq 0) { node bin/cli.js migrate --skip-embeddings }
-  if ($LASTEXITCODE -eq 0) { node bin/cli.js version }
+  node dist/bin/cli.js init --yes --no-project
+  if ($LASTEXITCODE -eq 0) { node dist/bin/cli.js migrate --skip-embeddings }
+  if ($LASTEXITCODE -eq 0) { node dist/bin/cli.js version }
   $env:HOME = $saved.HOME
   $env:USERPROFILE = $saved.USERPROFILE
 }

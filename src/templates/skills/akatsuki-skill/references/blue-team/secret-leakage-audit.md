@@ -4,7 +4,7 @@ The Secret Leakage Audit workflow scans files, git commits, configuration templa
 
 ## Source
 - Primary: `https://www.skills.sh/agentsecops/secopsagentkit/secrets-gitleaks`
-- Reference: `src/workflow/akatsuki/blue_workflows.js` (Phase 3)
+- Reference: `src/workflow/akatsuki/blue_workflows.ts` (Phase 3)
 
 ## When to Use
 - Pre-Release Git Inspection: scan working tree and staged files for accidental `.env` inclusions.
@@ -12,7 +12,7 @@ The Secret Leakage Audit workflow scans files, git commits, configuration templa
 - Log & Output Masking: verify automated masking of keys, tokens, and authorization headers in terminal outputs.
 
 ## Konoha Secret Handling Invariants
-1. Zero Plaintext Secrets: Sensitive secrets must be encrypted at rest via the AES-256-GCM Crypto Vault (`src/crypto_vault.js`).
+1. Zero Plaintext Secrets: Sensitive secrets must be encrypted at rest via the AES-256-GCM Crypto Vault (`src/crypto_vault.ts`).
 2. Automatic Masking: Passwords, tokens, and session keys are sanitized to `12345***:***abcd` across all logs and CLI output.
 3. Git Safety Guardrail: Git commands attempting to stage or inspect `.env*` files are intercepted and declined.
 

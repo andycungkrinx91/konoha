@@ -134,9 +134,8 @@ def main():
         edges = transitive_reduce(list(pkgs), edges)
     # Drop the module prefix from labels for readability; ids stay full.
     strip = modpath + "/"
-    label = lambda ip: (
-        ip[len(strip) :] if ip.startswith(strip) else os.path.basename(ip)
-    )
+    def label(ip):
+        return ip[len(strip) :] if ip.startswith(strip) else os.path.basename(ip)
 
     def node(ip):
         d = {"id": ip, "label": label(ip)}

@@ -1,0 +1,228 @@
+{
+  "title": "Konoha Architecture",
+  "direction": "TD",
+  "nodes": [
+    {
+      "id": "clients",
+      "label": "8 Coding Clients",
+      "type": "terminal"
+    },
+    {
+      "id": "mcp",
+      "label": "MCP Server (konoha)",
+      "type": "terminal"
+    },
+    {
+      "id": "sannin",
+      "label": "sannin router"
+    },
+    {
+      "id": "langgraph",
+      "label": "LangGraph state machine"
+    },
+    {
+      "id": "hitl",
+      "label": "HITL gates",
+      "type": "decision"
+    },
+    {
+      "id": "kage",
+      "label": "kage"
+    },
+    {
+      "id": "jonin",
+      "label": "jonin"
+    },
+    {
+      "id": "anbu",
+      "label": "anbu"
+    },
+    {
+      "id": "genin",
+      "label": "genin"
+    },
+    {
+      "id": "chunin",
+      "label": "chunin"
+    },
+    {
+      "id": "tokubetsu-jonin",
+      "label": "tokubetsu_jonin"
+    },
+    {
+      "id": "akatsuki",
+      "label": "akatsuki"
+    },
+    {
+      "id": "yamanaka",
+      "label": "yamanaka"
+    },
+    {
+      "id": "bounded_tools",
+      "label": "Bounded file tools"
+    },
+    {
+      "id": "code_intel",
+      "label": "Code intelligence (FTS5 + vector)"
+    },
+    {
+      "id": "doc_engine",
+      "label": "Document engine (DOCX/PDF/XLSX/PPTX)"
+    },
+    {
+      "id": "diagram_export",
+      "label": "Diagram export (Mermaid + WebP)"
+    },
+    {
+      "id": "sqlite",
+      "label": "SQLite (WAL)",
+      "type": "database"
+    },
+    {
+      "id": "skills_fts",
+      "label": "Skills FTS5 index",
+      "type": "database"
+    },
+    {
+      "id": "memory",
+      "label": "Persona + project memory",
+      "type": "database"
+    }
+  ],
+  "edges": [
+    {
+      "from": "clients",
+      "to": "mcp",
+      "label": "stdio / HTTP"
+    },
+    {
+      "from": "mcp",
+      "to": "sannin"
+    },
+    {
+      "from": "sannin",
+      "to": "langgraph"
+    },
+    {
+      "from": "langgraph",
+      "to": "hitl",
+      "label": "gate"
+    },
+    {
+      "from": "langgraph",
+      "to": "kage"
+    },
+    {
+      "from": "langgraph",
+      "to": "jonin"
+    },
+    {
+      "from": "langgraph",
+      "to": "anbu"
+    },
+    {
+      "from": "langgraph",
+      "to": "genin"
+    },
+    {
+      "from": "langgraph",
+      "to": "chunin"
+    },
+    {
+      "from": "langgraph",
+      "to": "tokubetsu-jonin"
+    },
+    {
+      "from": "langgraph",
+      "to": "akatsuki"
+    },
+    {
+      "from": "langgraph",
+      "to": "yamanaka"
+    },
+    {
+      "from": "sannin",
+      "to": "bounded_tools"
+    },
+    {
+      "from": "sannin",
+      "to": "code_intel"
+    },
+    {
+      "from": "sannin",
+      "to": "doc_engine"
+    },
+    {
+      "from": "doc_engine",
+      "to": "diagram_export"
+    },
+    {
+      "from": "bounded_tools",
+      "to": "sqlite"
+    },
+    {
+      "from": "code_intel",
+      "to": "sqlite"
+    },
+    {
+      "from": "sannin",
+      "to": "skills_fts"
+    },
+    {
+      "from": "langgraph",
+      "to": "memory"
+    }
+  ],
+  "groups": [
+    {
+      "id": "clients",
+      "label": "Client layer",
+      "nodes": [
+        "clients",
+        "mcp"
+      ]
+    },
+    {
+      "id": "orchestration",
+      "label": "Orchestration",
+      "nodes": [
+        "sannin",
+        "langgraph",
+        "hitl"
+      ]
+    },
+    {
+      "id": "specialists",
+      "label": "Specialist roster",
+      "nodes": [
+        "kage",
+        "jonin",
+        "anbu",
+        "genin",
+        "chunin",
+        "tokubetsu-jonin",
+        "akatsuki",
+        "yamanaka"
+      ]
+    },
+    {
+      "id": "tools",
+      "label": "Native tool surface",
+      "nodes": [
+        "bounded_tools",
+        "code_intel",
+        "doc_engine",
+        "diagram_export"
+      ]
+    },
+    {
+      "id": "state",
+      "label": "Runtime state",
+      "nodes": [
+        "sqlite",
+        "skills_fts",
+        "memory"
+      ]
+    }
+  ]
+}

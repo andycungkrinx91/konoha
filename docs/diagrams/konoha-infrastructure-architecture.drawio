@@ -7,7 +7,7 @@
 <mxCell id="p1-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontFamily=Inter, system-ui, -apple-system;fontSize=18;fontStyle=1;fontColor=#232F3E;align=left;verticalAlign=middle;" value="Konoha System Architecture" vertex="1">
                     <mxGeometry height="40" width="700" x="40" y="20" as="geometry" />
                 </mxCell>
-<mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontFamily=Inter, system-ui, -apple-system;fontSize=18;fontStyle=1;fontColor=#232F3E;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence" vertex="1">
+<mxCell id="p1-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontFamily=Inter, system-ui, -apple-system;fontSize=18;fontStyle=1;fontColor=#232F3E;align=left;verticalAlign=middle;" value="Cross-client MCP orchestration, skill retrieval, semantic search, quality gate, and persistence · v2.2.26 monorepo (packages/* · apps/*)" vertex="1">
                     <mxGeometry height="30" width="900" x="40" y="60" as="geometry" />
                 </mxCell>
 <mxCell id="p1-l1" parent="1" style="shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_corporate_data_center;strokeColor=#545B64;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#232F3E;dashed=0;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=11;fontStyle=1;" value="Presentation and client surfaces" vertex="1">
@@ -40,7 +40,7 @@
 <mxCell id="p1-l3" parent="1" style="shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_security_group;strokeColor=#DD344C;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#DD344C;dashed=1;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=11;fontStyle=1;" value="MCP middleware" vertex="1">
                     <mxGeometry height="140" width="1520" x="40" y="540" as="geometry" />
                 </mxCell>
-<mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F4FBF4;strokeColor=#7AA116;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#14532D;fontStyle=1;shadow=0;" value="Konoha MCP&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
+<mxCell id="p1-konoha" parent="p1-l3" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F4FBF4;strokeColor=#7AA116;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#14532D;fontStyle=1;shadow=0;" value="Konoha MCP (@konoha/mcp-server · apps/mcp-server)&#10;find_skill | get_skill | memory | file tools | agents" vertex="1">
                     <mxGeometry height="80" width="400" x="230" y="40" as="geometry" />
                 </mxCell>
 <mxCell id="p1-codeintel" parent="p1-l3" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F5F3FF;strokeColor=#8C4FFF;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#4C1D95;fontStyle=1;shadow=0;" value="Code Intelligence (8 MCP Tools)&#10;code_index | code_search | code_symbol | code_context&#10;code_impact | code_related | code_status | code_remove" vertex="1">
@@ -52,10 +52,10 @@
 <mxCell id="p1-l4" parent="1" style="shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud;strokeColor=#232F3E;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#232F3E;dashed=0;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=11;fontStyle=1;" value="Persistence and workspace boundary" vertex="1">
                     <mxGeometry height="180" width="1520" x="40" y="720" as="geometry" />
                 </mxCell>
-<mxCell id="p1-db" parent="p1-l4" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;" value="SQLite konoha.db (src/db.js)&#10;skills | skill_chunks | agents | bridges | memories | telemetry | sessions&#10;CLI: data backup (VACUUM INTO), rebuild-fts, prune" vertex="1">
+<mxCell id="p1-db" parent="p1-l4" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;" value="SQLite konoha.db (@konoha/kernel · packages/kernel)&#10;skills | skill_chunks | agents | bridges | memories | telemetry | sessions&#10;CLI: data backup (VACUUM INTO), rebuild-fts, prune" vertex="1">
                     <mxGeometry height="90" width="400" x="160" y="50" as="geometry" />
                 </mxCell>
-<mxCell id="p1-fts" parent="p1-l4" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;" value="SQLite FTS5 &amp; Vector Search (src/vector_search.js)&#10;BM25-ranked index + IBM Granite 97M Embeddings + MS MARCO MiniLM Neural Reranker + RRF" vertex="1">
+<mxCell id="p1-fts" parent="p1-l4" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;" value="SQLite FTS5 &amp; Vector Search (@konoha/kernel)&#10;BM25-ranked index + IBM Granite 97M Embeddings + MS MARCO MiniLM Neural Reranker + RRF" vertex="1">
                     <mxGeometry height="80" width="260" x="680" y="55" as="geometry" />
                 </mxCell>
 <mxCell id="p1-code" parent="p1-l4" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F4FBF4;strokeColor=#7AA116;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#14532D;fontStyle=1;shadow=0;" value="Workspace Files&#10;Source code, docs, tests, task artifacts" vertex="1">
@@ -585,7 +585,7 @@
 <mxCell id="p6-migrate" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F5F3FF;strokeColor=#8C4FFF;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#4C1D95;fontStyle=1;shadow=0;agent=anbu;" value="konoha migrate&#10;FTS5 + Granite 97M Embeddings + MS MARCO Reranker" vertex="1">
                     <mxGeometry height="80" width="310" x="640" y="260" as="geometry" />
                 </mxCell>
-<mxCell id="p6-db" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;" value="SQLite konoha.db (src/db.js)&#10;skills + skills_fts + skill_chunks" vertex="1">
+<mxCell id="p6-db" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;" value="SQLite konoha.db (@konoha/kernel)&#10;skills + skills_fts + skill_chunks" vertex="1">
                     <mxGeometry height="90" width="310" x="640" y="410" as="geometry" />
                 </mxCell>
 <mxCell id="p6-search" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#DD344C;strokeWidth=2;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7F1D1D;fontStyle=1;shadow=0;agent=none;" value="find_skill(keyword)&#10;ranked preview / lexical + vector search" vertex="1">
@@ -690,7 +690,7 @@
       <root>
 <mxCell id="0" />
 <mxCell id="1" parent="0" />
-<mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontFamily=Inter, system-ui, -apple-system;fontSize=18;fontStyle=1;fontColor=#232F3E;align=left;verticalAlign=middle;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.25)" vertex="1">
+<mxCell id="p8-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontFamily=Inter, system-ui, -apple-system;fontSize=18;fontStyle=1;fontColor=#232F3E;align=left;verticalAlign=middle;" value="LangGraph.js Orchestrator Task Artifact Flow (v2.2.26)" vertex="1">
                     <mxGeometry height="40" width="900" x="40" y="20" as="geometry" />
                 </mxCell>
 <mxCell id="p8-input" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F0F8FF;strokeColor=#2E73B8;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#1E3A8A;fontStyle=1;shadow=0;" value="User Prompt / Resume" vertex="1">
@@ -791,10 +791,10 @@
 <mxCell id="p9-dials" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFF8F1;strokeColor=#ED7100;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7C2D12;fontStyle=1;shadow=0;" value="Taste Dials (1–10 Tuning)&#10;DESIGN_VARIANCE: 8&#10;MOTION_INTENSITY: 7&#10;VISUAL_DENSITY: 6" vertex="1">
                     <mxGeometry height="120" width="300" x="380" y="100" as="geometry" />
                 </mxCell>
-<mxCell id="p9-rules" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#DD344C;strokeWidth=2;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7F1D1D;fontStyle=1;shadow=0;" value="Dynamic Frontend &amp; Anti-Slop Standards&#10;• Typography: Geist / Cabinet Grotesk / Clash Display&#10;• Layout: Dynamic Astra/Fable-inspired composition&#10;• Theme: First-class Dark &amp; Light Mode (WCAG 2.2 AA)&#10;• Live Browser Monitor &amp; Project Skill Auto-Generator&#10;• Zero-Emoji: Vector Lucide icons only&#10;• Branding: Build by konoha footer &amp; meta generator" vertex="1">
+<mxCell id="p9-rules" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FEF2F2;strokeColor=#DD344C;strokeWidth=2;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7F1D1D;fontStyle=1;shadow=0;" value="Dynamic Frontend &amp; Anti-Slop Standards&#10;• Typography: Geist / Cabinet Grotesk / Clash Display&#10;• Layout: Dynamic Astra/Fable-inspired composition&#10;• Theme: First-class Dark &amp; Light Mode (WCAG 2.2 AA)&#10;• Live Browser Monitor &amp; Project Skill Auto-Generator&#10;• Zero-Emoji: Phosphor icons or inline SVG&#10;• Branding: Build by konoha footer &amp; meta generator" vertex="1">
                     <mxGeometry height="220" width="400" x="760" y="100" as="geometry" />
                 </mxCell>
-<mxCell id="p9-targets" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFF8F1;strokeColor=#ED7100;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7C2D12;fontStyle=1;shadow=0;" value="Supported Canonical Frameworks&#10;• Next.js 16.3+ (React 19, Motion 12, Tailwind v4)&#10;• SvelteKit 2 (Svelte 5 Runes, Tailwind v4)&#10;• Nuxt 3.15+ (Vue 3.5, Tailwind v4)&#10;• Angular v19+ (Signals, Tailwind v4)" vertex="1">
+<mxCell id="p9-targets" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFF8F1;strokeColor=#ED7100;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7C2D12;fontStyle=1;shadow=0;" value="Supported Canonical Frameworks&#10;• Next.js 16.3+ (React 19, Motion 12, Tailwind v4)&#10;• SvelteKit (Svelte 5 Runes, scoped CSS / Tailwind v4)&#10;• Nuxt 4.3+ (Vue 3.5, custom Tailwind / CSS)&#10;• Angular 20+ (Signals, hand-written SCSS)" vertex="1">
                     <mxGeometry height="180" width="400" x="760" y="380" as="geometry" />
                 </mxCell>
 <mxCell id="p9-edge1" edge="1" parent="1" source="p9-spec" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#2563eb;strokeWidth=1.5;endArrow=block;endFill=1;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;labelBackgroundColor=#FFFFFF;" target="p9-jonin">
@@ -960,7 +960,7 @@
 <mxCell id="p12-stg5" parent="1" style="shape=cylinder3;whiteSpace=wrap;html=1;boundedLbl=1;backgroundOutline=1;size=10;fillColor=#FAF5FF;strokeColor=#C925D1;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#581C87;fontStyle=1;shadow=0;agent=anbu;" value="Stage 5: SQLite FTS5&#10;Additive upsert (no --clean)" vertex="1">
                     <mxGeometry height="60" width="250" x="360" y="350" as="geometry" />
                 </mxCell>
-<mxCell id="p12-stg6" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F0F8FF;strokeColor=#2E73B8;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#1E3A8A;fontStyle=1;shadow=0;agent=anbu;" value="Stage 6: 7 MCP Clients&#10;Managed injection &amp; union-merge" vertex="1">
+<mxCell id="p12-stg6" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F0F8FF;strokeColor=#2E73B8;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#1E3A8A;fontStyle=1;shadow=0;agent=anbu;" value="Stage 6: 8 MCP Clients&#10;Managed injection &amp; union-merge" vertex="1">
                     <mxGeometry height="60" width="240" x="60" y="350" as="geometry" />
                 </mxCell>
 <mxCell id="p12-stg7" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFF8F1;strokeColor=#ED7100;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#7C2D12;fontStyle=1;shadow=0;agent=anbu;" value="Stage 7: Legacy Cleanup &amp; Tools&#10;Prune stale bridge &amp; tools" vertex="1">
@@ -1233,7 +1233,7 @@
                 <mxCell id="p14-cmd-session" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#545B64;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;shadow=0;agent=anbu;" value="Amazon DynamoDB&#10;/session State Switcher" vertex="1">
                     <mxGeometry height="60" width="190" x="750" y="360" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-cmd-sh" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#545B64;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;shadow=0;agent=anbu;" value="AWS Systems Manager&#10;/sh Interactive Shell" vertex="1">
+                <mxCell id="p14-cmd-sh" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#545B64;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;shadow=0;agent=anbu;" value="AWS Systems Manager&#10;/status · /savings (/sh removed)" vertex="1">
                     <mxGeometry height="60" width="190" x="750" y="440" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-cmd-subagents" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#545B64;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;shadow=0;agent=sannin;" value="Amazon SQS Queue&#10;/kage, /anbu, /jonin Dispatch" vertex="1">
@@ -1370,7 +1370,7 @@
                 <mxCell id="p16-sub4" parent="1" style="shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud;strokeColor=#059669;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#059669;dashed=0;strokeWidth=1.5;fontFamily=Inter, system-ui;fontSize=11;fontStyle=1;" value="AWS Security Hub &amp;amp; Kage Delivery Audit Gate (Zero Critical/High CVEs)" vertex="1">
                     <mxGeometry height="350" width="560" x="640" y="320" as="geometry" />
                 </mxCell>
-                <mxCell id="p16-tools" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#065F46;fontStyle=1;shadow=0;agent=akatsuki;" value="Approved 10-Tool Execution&#10;nmap · tshark · metasploit · zap · nuclei&#10;ffuf · sqlmap · testssl · trivy · curl_probe" vertex="1">
+                <mxCell id="p16-tools" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#ECFDF5;strokeColor=#059669;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#065F46;fontStyle=1;shadow=0;agent=akatsuki;" value="Approved 20-Tool Execution&#10;nmap · tshark · metasploit · zap · nuclei&#10;ffuf · sqlmap · testssl · trivy · curl_probe" vertex="1">
                     <mxGeometry height="70" width="270" x="660" y="360" as="geometry" />
                 </mxCell>
                 <mxCell id="p16-evidence" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#FFFFFF;strokeColor=#545B64;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;shadow=0;agent=akatsuki;" value="Amazon S3 Evidence Vault&#10;Encrypted XML/JSON to /tmp/akatsuki_*&#10;Diagnostic Teardown After Run" vertex="1">
@@ -1445,7 +1445,7 @@
                 <mxCell id="p17-export" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#F8FAFC;strokeColor=#545B64;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#232F3E;fontStyle=0;shadow=0;" value="Artifacts&#10;GLB + preview.png" vertex="1">
                     <mxGeometry height="90" width="200" x="1340" y="520" as="geometry" />
                 </mxCell>
-                <mxCell id="p17-gpu" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#ECFEFF;strokeColor=#0891B2;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#164E63;fontStyle=1;shadow=0;agent=yamanaka;" value="gpu_telemetry.js&#10;device · VRAM · queue depth · render wall clock" vertex="1">
+                <mxCell id="p17-gpu" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#ECFEFF;strokeColor=#0891B2;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#164E63;fontStyle=1;shadow=0;agent=yamanaka;" value="gpu_telemetry.ts&#10;device · VRAM · queue depth · render wall clock" vertex="1">
                     <mxGeometry height="80" width="460" x="60" y="700" as="geometry" />
                 </mxCell>
                 <mxCell id="p17-fallback" parent="1" style="rounded=1;arcSize=8;html=1;whiteSpace=wrap;fillColor=#ECFEFF;strokeColor=#0891B2;strokeWidth=1.5;fontFamily=Inter, system-ui, -apple-system;fontSize=10;fontColor=#164E63;fontStyle=1;shadow=0;agent=yamanaka;" value="Local-Only Engine Test&#10;zero hosted model calls from build to GLB" vertex="1">
@@ -1492,10 +1492,10 @@
                 <mxCell id="p18-title" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="18 LangGraph.js Orchestration Runtime" vertex="1" parent="1">
                     <mxGeometry x="40" y="22" width="620" height="28" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-lane1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Konoha orchestration graph · src/mcp/langgraph/index.js" vertex="1" parent="1">
+                <mxCell id="p18-sub-lane1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Konoha orchestration graph · src/mcp/langgraph/index.ts" vertex="1" parent="1">
                     <mxGeometry x="120" y="78" width="520" height="22" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-lane2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Yamanaka asset graph · src/workflow/yamanaka/graph.js" vertex="1" parent="1">
+                <mxCell id="p18-sub-lane2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Yamanaka asset graph · src/workflow/yamanaka/graph.ts" vertex="1" parent="1">
                     <mxGeometry x="640" y="78" width="520" height="22" as="geometry" />
                 </mxCell>
                 <mxCell id="p18-entry" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=sannin;" value="entry_router&#10;route by intent" vertex="1" parent="1">
@@ -1552,10 +1552,10 @@
                 <mxCell id="p18-repair" style="rounded=1;whiteSpace=wrap;html=1;arcSize=12;fontSize=10;fontStyle=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#312e81;agent=anbu;" value="repair&#10;DSL patch, rebuild" vertex="1" parent="1">
                     <mxGeometry x="640" y="544" width="220" height="48" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-note1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="11 nodes (9 guarded process nodes · 2 sinks) · 9 routers (@langchain/langgraph 1.6.0)" vertex="1" parent="1">
+                <mxCell id="p18-sub-note1" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="11 nodes (9 guarded process nodes · 2 sinks) · 9 routers (@langchain/langgraph 1.7.5)" vertex="1" parent="1">
                     <mxGeometry x="120" y="750" width="500" height="34" as="geometry" />
                 </mxCell>
-                <mxCell id="p18-sub-note2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Sinks: budget_exceeded + node_error · checkpoints per thread (@langchain/langgraph-checkpoint 1.2.2, SQLite)" vertex="1" parent="1">
+                <mxCell id="p18-sub-note2" style="text;html=1;fontSize=12;fontStyle=0;fontColor=#475569;align=left;" value="Sinks: budget_exceeded + node_error · checkpoints per thread (@langchain/langgraph-checkpoint 1.2.3, SQLite)" vertex="1" parent="1">
                     <mxGeometry x="640" y="750" width="560" height="34" as="geometry" />
                 </mxCell>
                 <mxCell id="p18-e-entry-classify" edge="1" parent="1" source="p18-entry" target="p18-classify" style="edgeStyle=orthogonalEdgeStyle;rounded=1;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#7c3aed;strokeWidth=2;exitX=0.5;exitY=1.0;entryX=0.5;entryY=0.0;" value="">

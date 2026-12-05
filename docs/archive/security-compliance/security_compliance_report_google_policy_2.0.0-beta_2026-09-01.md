@@ -37,7 +37,7 @@ This review covers the Konoha MCP runtime, shared tool contract, workflow state 
 
 ### 6. RTK Force-First Execution Invariant & Fallback
 - **Action Verified:** Enforced mandatory force-first execution with `rtk <command>` across all 6 clients, backed by deterministic fallback to direct shell/bash (`sh` / `bash`) when RTK is not installed or unsupported.
-- **Compliance Status:** **PASS** (Reduces token consumption by 83–98% with safe failure mode).
+- **Compliance Status:** **PASS** (Reduces token consumption via bounded retrieval — later standardized conservatively to 60–90% — with safe failure mode).
 
 ### 7. Destructive Command, Git & Secret Safeguards
 - **Action Verified:** Explicit policy against harmful shell commands (`rm -rf /`, `DROP DATABASE`, `chmod 777`), destructive git actions (`git reset --hard`, `git push --force`), and secret exposure (`.env*`, `secrets.yaml`, tokens).

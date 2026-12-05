@@ -14,7 +14,7 @@ This review covers the Konoha MCP runtime, shared tool contract, workflow state 
 
 ### 2. RTK Force-First Execution Invariant & Fallback
 - **Action Verified:** Enforced mandatory force-first execution with `rtk <command>` across all 6 clients, backed by deterministic fallback to direct shell/bash (`sh` / `bash`) when RTK is not installed or unsupported.
-- **Compliance Status:** **PASS** (Reduces token consumption by 83–98% with safe failure mode).
+- **Compliance Status:** **PASS** (Reduces token consumption via bounded retrieval — later standardized conservatively to 60–90% — with safe failure mode).
 
 ### 3. MCP Tool Contract and Protocol Integrity
 - **Action Verified:** Verified `src/mcp_tool_manifest.json` as the shared 38-tool registry, wired Node and Python tool listings to it, validated protocol version checks, pre-initialize rejection, JSON-RPC unknown-method errors, and bounded file tools.

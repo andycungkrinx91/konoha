@@ -37,8 +37,8 @@ flowchart TD
 
 Every build composes its visual architecture dynamically around the product domain and user prompt — never forcing a rigid boilerplate template:
 
-1. **Project Semantic Tokens**:
-   - Define semantic CSS custom properties (`--bg-canvas`, `--bg-surface`, `--bg-elevated`, `--text-primary`, `--text-muted`, `--border-subtle`, `--accent-primary`, `--accent-glow`) from the brief. Single or dual theme is a brief decision; add `prefers-color-scheme` handling and a persisted toggle only for dual-theme projects.
+1. **Project 4-Gradient & Full Glassmorphism Semantic Tokens**:
+   - Define semantic CSS custom properties (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--text-primary`, `--text-muted`, `--accent-primary`, `--accent-glow`) from the brief with WCAG AA `>= 4.5:1` contrast. Apply the 4-gradient palette across ambient canvas/mesh/hero/accent surfaces (no flat single-color or 2-stop stock shells) and full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba`, `1px` luminous hairline borders, specular inner-glow) across cards, nav, and overlays. Single or dual/3-theme switching follows the brief.
 2. **Bespoke Hero Storytelling (Zero Forced Carousels)**:
    - Choose the hero composition that best serves the product narrative: an interactive product stage, live command/telemetry workbench, editorial split-screen showcase, kinetic typography canvas, or spatial 3D preview. Do not force a 4-slide banner carousel or bottom-left FAB unless requested.
 3. **Cross-Framework Motion Choreography (`framer-motion-animator`)**:
@@ -133,7 +133,8 @@ Jonin tunes visual dynamism via 3 dials:
 > **Production Build Inspection Gate (Upstream 2.1.5)**: Always run the final quality gate on the built production artifact (`pnpm run build && pnpm run start`, or static preview), not solely on the dev server. Minifiers and bundlers alter shipping artifacts (e.g. dropping unsupported `backdrop-filter` or modifying CSS transform chains). The quality inspector warns when examining a dev server (`next dev`, `vite`, `webpack`).
 
 Before claiming any UI task complete, verify against this checklist:
-- [ ] **Adaptive Dark & Light Mode Tokens**: Semantic CSS variables (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--accent-primary`) with WCAG AA contrast.
+- [ ] **4-Gradient & Full Glassmorphism Tokens**: Semantic CSS variables (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass`, `--border-hairline`, `--glass-specular`) with `blur(18px) saturate(180%)` and WCAG AA `>= 4.5:1` contrast.
+- [ ] **Compact Frosted-Glass Navigation**: Compact frosted navigation bar or popover/command pill (`14px-16px` nav items, `44px` touch targets); zero full-screen display-font (`>= 24px`) menu overlays.
 - [ ] **Dynamic Storytelling Hero**: Bespoke hero composition tailored to the product archetype (zero forced boilerplate carousels unless requested).
 - [ ] **Cross-Framework Motion Choreography**: Verified Motion implementation (`motion/react`, `motion-v`, `svelte/motion`, or `motion` JS API) with spring physics and `prefers-reduced-motion` fallbacks.
 - [ ] **Konoha Generator Signature**: `<meta name="generator" content="Build by konoha">` in `<head>` and visible `Build by konoha` signature in `<footer>`.

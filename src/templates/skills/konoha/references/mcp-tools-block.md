@@ -24,7 +24,7 @@ Every official Konoha subagent must follow this contract on every new, resumed, 
 | `mcp__konoha__token_efficient_grep` | Token-aware bounded line search |
 | `mcp__konoha__file_info` | Inspect file size and line count |
 | `mcp__konoha__get_file_structure` | Inspect file signatures |
-| `mcp__konoha__find_files_clean` | Find files while skipping build/VCS noise |
+| `mcp__konoha__find_files_clean` | Find files while skipping build/VCS noise (`dir="."` on `exists: false`) |
 | `mcp__konoha__get_resolved_task_dir` | Resolve an isolated task directory |
 | `mcp__konoha__sannin` | Return control to the orchestrator via structured task args |
 | `mcp__konoha__report_from_agent` | Submit the structured completion report the contract requires |

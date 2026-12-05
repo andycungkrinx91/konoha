@@ -1,4 +1,4 @@
-# Konoha MCP Orchestrator — Production Docker Container (v2.2.25)
+# Konoha MCP Orchestrator — Production Docker Container (v2.2.26)
 FROM node:24-slim AS base
 
 ENV NODE_ENV=production \
@@ -18,7 +18,9 @@ COPY bin ./bin
 
 # Install production dependencies only
 RUN pnpm install --prod --frozen-lockfile
-COPY src ./src
+COPY dist ./dist
+COPY src/templates ./src/templates
+COPY src/mcp_tool_manifest.json ./src/mcp_tool_manifest.json
 COPY apps/web/build ./apps/web/build
 COPY apps/web/package.json ./apps/web/package.json
 COPY assets ./assets
@@ -27,8 +29,8 @@ COPY README.md LICENSE ./
 
 # Pre-seed runtime layout in /home/node/.konoha
 RUN mkdir -p /home/node/.konoha/apps/web && \
-    cp -r /app/bin /home/node/.konoha/bin && \
-    cp -r /app/src/. /home/node/.konoha/ && \
+    cp -r /app/dist /home/node/.konoha/dist && \
+    cp -r /app/dist/src/. /home/node/.konoha/ && \
     cp -r /app/src /home/node/.konoha/src && \
     cp -r /app/patches /home/node/.konoha/patches && \
     cp -r /app/assets /home/node/.konoha/assets && \
@@ -43,12 +45,12 @@ USER node
 ENV HOME=/home/node
 
 # Seed SQLite database with canonical skills (fast migration)
-RUN node bin/cli.js migrate --skip-embeddings
+RUN node dist/bin/cli.js migrate --skip-embeddings
 
 EXPOSE 1404 19999
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "require('http').get('http://127.0.0.1:1404/api/v1/health', (r) => process.exit(r.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1))"
 
-ENTRYPOINT ["node", "bin/cli.js"]
+ENTRYPOINT ["node", "dist/bin/cli.js"]
 CMD ["web"]

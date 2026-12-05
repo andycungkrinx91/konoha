@@ -1,23 +1,376 @@
-# Nuxt 3 UI Expert & Universal Archetype Blueprints
+# Nuxt 4.3 UI Expert & Modern UX Blueprints (Vue 3.5)
 
-Canonical design system directives and production blueprints for **Nuxt 3 (`app.vue`, `pages/`, `components/`)** web applications supporting all major archetypes: **E-commerce, Admin & Metric Infra Dashboards, Portfolios, SaaS Landing Pages, and Corporate Profiles**.
+Canonical design system directives and production blueprints for **Nuxt 4.3 + Vue 3.5 (`app/pages/`, `app/layouts/`, `app/components/`)** web applications supporting all domains with **Modern Glassmorphism, Full Motion, Scroll Interaction Effects, Unique Modern Navigation Menus, Interactive Hero Banner Carousels, and Zero-Slop Quality Gates**.
 
 ---
 
-## 🎨 Universal UI/UX & Storytelling Invariants (Nuxt 4 / Vue 3.5)
+## Core UI/UX Mandates (Nuxt 4.3 / Vue 3.5)
 
-### 1. Dynamic Context-Driven Composition (Astra/Fable Standard)
-- Compose hero stages, section layouts, and interactive surfaces dynamically around the product domain and prompt.
-- Composition, section order, theme count, and navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
+1. **Brief-Driven Dynamic Composition & Clean Module Configuration**:
+   - Compose hero stages, sections, and file-based Nuxt routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
+   - Keep `nuxt.config.ts` minimal without stock Nuxt UI / `@nuxtjs/tailwindcss` defaults; define custom semantic tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast.
+2. **4-Gradient Color System & Full Glassmorphism**:
+   - Apply a 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop stock shells.
+   - Apply full frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation capsules, hero stages, and drawers.
+3. **Full Motion & Modern Scroll Interaction Effects**:
+   - Combine `motion-v` (`<Motion>`, `<AnimatePresence>`) with the official `'motion'` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-nuxt`) using GPU `transform`/`opacity` transitions inside `onMounted()` and cleaned up in `onBeforeUnmount()`.
+   - Implement scroll reveal staggers, a live reading scroll progress bar, sticky glass navbar response, and subtle transform parallax with zero CLS and `@media (prefers-reduced-motion: reduce)` fallbacks.
+4. **Compact Frosted-Glass Navigation Menu**:
+   - Craft a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard support, zero duplicated navigation trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
+5. **Interactive Hero Banner Carousel**:
+   - Implement `aria-roledescription="carousel"`, real prev/next buttons, clickable slide dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus pause, smooth transitions, and `prefers-reduced-motion` guard.
+6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
+   - Include `<meta name="generator" content="Build by konoha">` via `useHead({ meta: [{ name: 'generator', content: 'Build by konoha' }] })` and visible `Build by konoha` in `<footer>`.
+   - Use `@phosphor-icons/vue` or hand-exported inline SVGs (never `lucide-vue-next`, zero emojis).
+   - Preview live with `konoha dev` / `rtk pnpm dev` (`live_browser_monitor`), verify `pnpm audit --audit-level=high` (`0` critical/high CVEs), `rtk npx aislop scan --changes` (`100/100`), and `pnpm run lint && pnpm run build` (`0` errors, `0` warnings).
 
-### 2. Adaptive Dark & Light Mode + SSR Safety
-- Choose the theme strategy from the design brief (single or dual theme) and define semantic color tokens (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--text-muted`, `--border-subtle`, `--accent-primary`) with WCAG AA contrast.
-- Use `onMounted()` or `<ClientOnly>` before accessing `localStorage` or `window.matchMedia`.
+---
 
-### 3. Motion Choreography (`motion-v` & `motion` JS API)
-- Use `motion-v` (`<Motion>`, `<AnimatePresence>`) and the official `motion` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-nuxt`) for spring-physics card elevation, shared layout indicators, dock magnification, and scroll-linked storytelling.
+## Canonical Production Blueprints (Nuxt 4.3 / Vue 3.5)
 
-### 4. Konoha Signature & Zero Errors Quality Gate
-- Include `<meta name="generator" content="Build by konoha">` via `useHead()` and render the visible text `Build by konoha` in `<footer>`.
-- Scaffolding MUST include `@phosphor-icons/vue` or hand-exported inline SVG icon components — NEVER `lucide-vue-next` and zero emojis in UI controls.
-- Do not claim completion until `pnpm run build` and `pnpm run lint` pass cleanly with **0 errors and 0 warnings**.
+### Blueprint 1: `app/app.vue` & `app/assets/tokens.css` (Signature Meta, Glass Surface & Scroll Safety)
+
+```vue
+<script setup lang="ts">
+useHead({
+  meta: [{ name: 'generator', content: 'Build by konoha' }]
+});
+</script>
+
+<template>
+  <NuxtLayout>
+    <NuxtPage />
+  </NuxtLayout>
+</template>
+```
+
+```css
+/* app/assets/tokens.css */
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-surface: #151212;
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --text-primary: #f4efec;
+  --text-muted: #c2b9b4;
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --accent-primary: #38bdf8;
+  --grad-1: #f97316;
+  --grad-2: #ec4899;
+  --grad-3: #6366f1;
+  --grad-4: #14b8a6;
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+  --container-max: 1300px;
+  --section-pad-y: clamp(10rem, 14vw, 12.5rem);
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f4efec;
+  --bg-surface: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.72);
+  --text-primary: #0c0a0a;
+  --text-muted: #475569;
+  --border-hairline: rgba(12, 10, 10, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+  color: var(--text-primary);
+}
+
+.bento-matrix {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding-block: var(--section-pad-y);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.glass-surface,
+.glass-card,
+article,
+.card,
+.bento-tile,
+.product-card,
+.feature-card {
+  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--glass-specular);
+  border-radius: 20px;
+  transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.glass-surface:hover { transform: scale(1.07); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+```
+
+### Blueprint 2: `app/components/SignatureGlassNav.vue` (Floating Glass Capsule + Scroll Progress)
+
+```vue
+<script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useRoute } from '#imports';
+
+export interface NavItem {
+  label: string;
+  to: string;
+}
+
+defineProps<{
+  brandName: string;
+  links: NavItem[];
+}>();
+
+const route = useRoute();
+const scrolled = ref(false);
+const progress = ref(0);
+const drawerOpen = ref(false);
+
+function syncScroll(): void {
+  const maxY = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+  scrolled.value = window.scrollY > 18;
+  progress.value = Math.min(1, Math.max(0, window.scrollY / maxY));
+}
+
+function onKeydown(e: KeyboardEvent): void {
+  if (e.key === 'Escape' && drawerOpen.value) drawerOpen.value = false;
+}
+
+onMounted(() => {
+  syncScroll();
+  window.addEventListener('scroll', syncScroll, { passive: true });
+  window.addEventListener('keydown', onKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('scroll', syncScroll);
+  window.removeEventListener('keydown', onKeydown);
+});
+</script>
+
+<template>
+  <header class="nav-wrap" :class="{ scrolled }">
+    <div class="scroll-progress" :style="{ transform: `scaleX(${progress})` }" aria-hidden="true" />
+    <div class="nav-capsule">
+      <NuxtLink to="/" class="brand">{{ brandName }}</NuxtLink>
+
+      <nav aria-label="Primary navigation" class="desktop-nav">
+        <NuxtLink
+          v-for="item in links"
+          :key="item.to"
+          :to="item.to"
+          class="nav-item"
+          :aria-current="route.path === item.to ? 'page' : undefined"
+        >
+          {{ item.label }}
+        </NuxtLink>
+      </nav>
+
+      <button
+        type="button"
+        class="drawer-btn"
+        :aria-expanded="drawerOpen"
+        aria-controls="nuxt-mobile-drawer"
+        @click="drawerOpen = !drawerOpen"
+      >
+        {{ drawerOpen ? 'Close' : 'Menu' }}
+      </button>
+    </div>
+
+    <nav v-if="drawerOpen" id="nuxt-mobile-drawer" aria-label="Mobile menu" class="glass-surface mobile-drawer" style="max-width: 20rem; margin: 0.5rem 0 0 auto; font-size: 0.9375rem;">
+      <NuxtLink
+        v-for="item in links"
+        :key="item.to"
+        :to="item.to"
+        class="drawer-item"
+        style="min-height: 44px; font-size: 0.9375rem;"
+        @click="drawerOpen = false"
+      >
+        {{ item.label }}
+      </NuxtLink>
+    </nav>
+  </header>
+</template>
+```
+
+### Blueprint 3: `app/components/InteractiveHeroBannerCarousel.vue`
+
+```vue
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+
+export interface ShowcaseSlide {
+  id: string;
+  tag: string;
+  title: string;
+  summary: string;
+}
+
+const props = withDefaults(defineProps<{
+  slides: ShowcaseSlide[];
+  intervalMs?: number;
+}>(), {
+  intervalMs: 3400
+});
+
+const activeIndex = ref(0);
+const paused = ref(false);
+const touchStartX = ref<number | null>(null);
+let timer: ReturnType<typeof setInterval> | null = null;
+
+const activeSlide = computed(() => props.slides[activeIndex.value] ?? null);
+
+function goTo(idx: number): void {
+  if (!props.slides.length) return;
+  activeIndex.value = ((idx % props.slides.length) + props.slides.length) % props.slides.length;
+}
+
+function step(delta: number): void {
+  goTo(activeIndex.value + delta);
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'ArrowRight') {
+    event.preventDefault();
+    step(1);
+  } else if (event.key === 'ArrowLeft') {
+    event.preventDefault();
+    step(-1);
+  }
+}
+
+function onTouchStart(event: TouchEvent): void {
+  touchStartX.value = event.touches[0]?.clientX ?? null;
+}
+
+function onTouchEnd(event: TouchEvent): void {
+  if (touchStartX.value === null) return;
+  const dx = (event.changedTouches[0]?.clientX ?? touchStartX.value) - touchStartX.value;
+  if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+  touchStartX.value = null;
+}
+
+onMounted(() => {
+  if (props.slides.length <= 1) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  timer = setInterval(() => {
+    if (!paused.value) step(1);
+  }, props.intervalMs);
+});
+
+onBeforeUnmount(() => {
+  if (timer) clearInterval(timer);
+});
+</script>
+
+<template>
+  <section
+    class="glass-surface hero-stage"
+    aria-roledescription="carousel"
+    aria-label="Featured showcase highlights"
+    tabindex="0"
+    @keydown="onKeydown"
+    @mouseenter="paused = true"
+    @mouseleave="paused = false"
+    @focusin="paused = true"
+    @focusout="paused = false"
+    @touchstart.passive="onTouchStart"
+    @touchend="onTouchEnd"
+  >
+    <div v-if="activeSlide" :key="activeSlide.id" class="slide-content slide-3d" aria-live="polite">
+      <span class="slide-tag">{{ activeSlide.tag }}</span>
+      <h1>{{ activeSlide.title }}</h1>
+      <p>{{ activeSlide.summary }}</p>
+    </div>
+
+    <div class="carousel-controls">
+      <div role="tablist" aria-label="Slide selector" class="slide-dots">
+        <button
+          v-for="(slide, idx) in slides"
+          :key="slide.id"
+          type="button"
+          role="tab"
+          :aria-selected="idx === activeIndex"
+          :aria-label="`Slide ${idx + 1}: ${slide.title}`"
+          class="dot-btn"
+          :class="{ active: idx === activeIndex }"
+          @click="goTo(idx)"
+        />
+      </div>
+      <div class="arrow-controls">
+        <button type="button" class="nav-btn" aria-label="Previous slide" @click="step(-1)">Prev</button>
+        <button type="button" class="nav-btn" aria-label="Next slide" @click="step(1)">Next</button>
+      </div>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.hero-stage { perspective: 1200px; transform-style: preserve-3d; }
+.slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: nuxtSlide3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes nuxtSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+</style>
+```
+
+### Blueprint 4: Dark/Light Toggle & Frosted Bottom Dock (`app/components/ThemeAndDock.vue`)
+```vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+defineProps<{ items: Array<{ to: string; label: string }> }>();
+const theme = ref<'dark' | 'light'>('dark');
+onMounted(() => {
+  const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+  theme.value = saved;
+  document.documentElement.dataset.theme = saved;
+});
+function toggleTheme(): void {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme.value;
+  localStorage.setItem('konoha-theme', theme.value);
+}
+</script>
+<template>
+  <button type="button" data-theme-toggle :aria-pressed="theme === 'light'" aria-label="Toggle dark or light theme" class="glass-surface theme-pill" @click="toggleTheme">
+    {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+  </button>
+  <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
+    <NuxtLink v-for="item in items" :key="item.to" :to="item.to" class="dock-link">{{ item.label }}</NuxtLink>
+  </nav>
+</template>
+<style scoped>
+.theme-pill { min-height: 44px; padding: 0 1rem; border-radius: 999px; font-size: 0.9375rem; color: var(--text-primary); cursor: pointer; }
+.bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; display: flex; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px; backdrop-filter: blur(18px) saturate(180%); }
+.dock-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
+</style>
+```
+
+### Blueprint 5: Nuxt 4 Route Transition (`nuxt.config.ts`), Safe-Area (`pb-20`), & Dynamic Error (`error.vue`) / `.glb` Viewer
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  app: {
+    pageTransition: { name: 'konoha-curtain', mode: 'out-in' },
+    head: {
+      meta: [{ name: 'generator', content: 'Build by konoha' }],
+      script: [{ innerHTML: "(() => { const s = localStorage.getItem('konoha-theme') || 'system'; const d = s === 'dark' || (s === 'system' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; })()" }]
+    }
+  }
+});
+```
+- **Transition Curve**: `.konoha-curtain-enter-active, .konoha-curtain-leave-active { transition: transform 1000ms cubic-bezier(.63, 0, .22, 1), opacity 600ms ease; }` with `@media (prefers-reduced-motion: reduce)` instant bypass.
+- **Docking Mobile Nav (`app/components/MobileBottomNav.vue`)**: Fixed bottom navigation bar for viewports `<= 960px`, animated Phosphor icons (`@phosphor-icons/vue`), `>= 44x44px` hit areas, safe-area inset + `pb-20` layout clearance.
+- **Artistic `app/error.vue`**: Dynamic visual stage inspecting `props.error?.statusCode` (`404` editorial void sculpture vs `500` recovery telemetry) styled with `.glass-surface` and `var(--grad-*)`.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Wrapped in `<ClientOnly>` + `IntersectionObserver` lazy load with static poster `<img>` fallback, scroll-driven transform uniforms, and `onBeforeUnmount()` GPU resource disposal. Fresh independent `package.json` pinning Nuxt `4.7.1`, `three@0.187.0`, `motion@15.0.1` / `motion-v`, never `lucide-vue-next`, footer `Build by konoha`.

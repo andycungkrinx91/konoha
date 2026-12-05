@@ -1,0 +1,394 @@
+/* Atmosphere Tactile Soft-Clay Surfaces, Keycaps, Carved Wells & 4-Color Gradients */
+
+/* Sculptural Raised Clay Card (22px radius, subtle translucent Atmosphere frosted depth over Kyubi backdrop) */
+.glass-card-3d,
+.metric-card-3d {
+  position: relative;
+  border-radius: var(--am-radius-card) !important;
+  background-color: var(--am-glass-card-bg, var(--am-surface));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(0, 0, 0, 0.03) 100%);
+  border: 1px solid var(--am-line-strong);
+  box-shadow: var(--am-raise);
+  will-change: transform, box-shadow;
+  transform: translateZ(0);
+  transition:
+    transform var(--motion-base) var(--motion-spring),
+    box-shadow var(--motion-base) var(--motion-ease-out),
+    border-color var(--motion-base) ease;
+  overflow: hidden;
+}
+
+.glass-card-3d:hover,
+.metric-card-3d:hover {
+  transform: translateY(-2px) translateZ(0);
+  box-shadow: var(--am-raise-hover);
+  border-color: color-mix(in srgb, var(--theme-grad-2) 32%, var(--am-line-strong));
+}
+
+/* Atmosphere Carved Recessed Well (segmented controls, metric trays, input tracks) */
+.am-well {
+  background: var(--am-well-bg);
+  border: 1px solid var(--am-line);
+  border-radius: 16px;
+  box-shadow: var(--am-well);
+}
+
+.am-well-pill {
+  background: var(--am-well-bg);
+  border: 1px solid var(--am-line);
+  border-radius: var(--am-radius-pill);
+  box-shadow: var(--am-well-sm);
+}
+
+/* Tactile Clay Surfaces for Floating Left Rail, Header, Overlays, and Mobile Bottom Dock */
+.glass-frost {
+  background: linear-gradient(180deg, var(--am-surface-top) 0%, var(--am-surface-bottom) 100%);
+  border: 1px solid var(--am-line-strong);
+  box-shadow: var(--am-raise);
+}
+
+.glass-overlay {
+  background: linear-gradient(180deg, var(--am-surface-top) 0%, var(--am-surface-bottom) 100%);
+  color: var(--am-ink);
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 26%, var(--am-line-strong));
+  box-shadow: var(--am-raise-hover);
+}
+
+.glass-dock {
+  background: linear-gradient(180deg, var(--am-surface-top) 0%, var(--am-surface-bottom) 100%);
+  color: var(--am-ink);
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 28%, var(--am-line-strong));
+  box-shadow: var(--am-raise-hover);
+}
+
+.glass-frost-strong {
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--theme-grad-1) 8%, var(--am-surface-top)) 0%,
+    var(--am-surface) 48%,
+    color-mix(in srgb, var(--theme-grad-4) 9%, var(--am-surface-bottom)) 100%
+  );
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 30%, var(--am-line-strong));
+  box-shadow: var(--am-raise-hover);
+}
+
+/* Atmosphere Tactile Keycaps: 4px proud bottom edge, lifts 2px on hover, presses flush on click */
+.btn-3d,
+.btn-3d-secondary {
+  position: relative;
+  border-radius: var(--am-radius-control);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--theme-grad-1) 6%, var(--am-key-top)) 0%,
+    color-mix(in srgb, var(--theme-grad-4) 7%, var(--am-key-bottom)) 100%
+  ) !important;
+  color: var(--am-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 22%, var(--am-line-strong)) !important;
+  box-shadow: var(--am-key-shadow-sm) !important;
+  font-family: var(--font-body);
+  font-weight: 600;
+  transition:
+    transform var(--motion-press) var(--motion-ease-out),
+    box-shadow var(--motion-press) var(--motion-ease-out),
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease !important;
+}
+
+.btn-3d:hover,
+.btn-3d-secondary:hover {
+  transform: translateY(-2px) !important;
+  color: var(--theme-focus, var(--color-primary)) !important;
+  border-color: color-mix(in srgb, var(--theme-grad-1) 52%, var(--theme-grad-3)) !important;
+  box-shadow:
+    0 5px 0 var(--am-key-edge),
+    0 10px 20px -4px color-mix(in srgb, var(--theme-grad-2) 26%, var(--am-lo)),
+    inset 0 1px 0 var(--am-gloss) !important;
+}
+
+.btn-3d:active,
+.btn-3d-secondary:active {
+  transform: translateY(3px) !important;
+  box-shadow: var(--am-key-pressed) !important;
+}
+
+/* Primary 4-Color Gradient Tactile Keycap (Atmosphere Tangerine Hero Key -> Konoha 4-Gradient) */
+.btn-3d-primary,
+.btn-primary-3d {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--am-radius-key);
+  background: var(--theme-4gradient) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  box-shadow:
+    0 4px 0 color-mix(in srgb, var(--theme-grad-1) 70%, #0b0e14),
+    0 10px 24px -4px color-mix(in srgb, var(--theme-grad-2) 48%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.44) !important;
+  font-family: var(--font-body);
+  font-weight: 700;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
+  transition:
+    transform var(--motion-press) var(--motion-ease-out),
+    box-shadow var(--motion-press) var(--motion-ease-out),
+    filter var(--motion-fast) ease !important;
+}
+
+.btn-3d-primary:hover,
+.btn-primary-3d:hover {
+  transform: translateY(-2px) !important;
+  filter: brightness(1.06);
+  box-shadow:
+    0 6px 0 color-mix(in srgb, var(--theme-grad-1) 70%, #0b0e14),
+    0 14px 30px -4px color-mix(in srgb, var(--theme-grad-2) 56%, transparent),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.56) !important;
+}
+
+.btn-3d-primary:active,
+.btn-primary-3d:active {
+  transform: translateY(3px) !important;
+  filter: brightness(0.96);
+  box-shadow:
+    0 1px 0 color-mix(in srgb, var(--theme-grad-1) 70%, #0b0e14),
+    0 3px 10px -2px color-mix(in srgb, var(--theme-grad-2) 42%, transparent),
+    inset 0 2px 4px rgba(0, 0, 0, 0.24) !important;
+}
+
+/* Atmosphere Segmented Pill Buttons */
+.btn-pill {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--am-ink-2);
+  transition: transform var(--motion-press) ease, background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+  cursor: pointer;
+}
+
+.btn-pill:hover {
+  color: var(--am-ink);
+  background: color-mix(in srgb, var(--am-key-top) 65%, transparent);
+}
+
+.btn-pill-active {
+  background: var(--theme-4gradient) !important;
+  color: #ffffff !important;
+  border-color: rgba(255, 255, 255, 0.26) !important;
+  box-shadow:
+    0 2px 0 color-mix(in srgb, var(--theme-grad-1) 68%, #0b0e14),
+    0 6px 14px -3px color-mix(in srgb, var(--theme-grad-2) 42%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35) !important;
+}
+
+/* Atmosphere Tactile Modals */
+.modal-3d,
+.modal-card {
+  position: relative;
+  background: linear-gradient(
+    165deg,
+    color-mix(in srgb, var(--theme-grad-1) 7%, var(--am-surface-top)) 0%,
+    var(--am-surface) 50%,
+    color-mix(in srgb, var(--theme-grad-4) 8%, var(--am-surface-bottom)) 100%
+  ) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 28%, var(--am-line-strong)) !important;
+  box-shadow: var(--am-raise-hover), 0 28px 64px -16px rgba(0, 0, 0, 0.45) !important;
+  border-radius: var(--am-radius-card) !important;
+  overflow: hidden;
+}
+
+.modal-3d::before,
+.modal-card::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3.5px;
+  background: var(--theme-4gradient-bar);
+  z-index: 20;
+}
+
+.theme-surface {
+  background-color: var(--am-surface);
+  border-color: var(--am-line-strong);
+  color: var(--am-ink);
+}
+
+.theme-card {
+  background-color: var(--am-surface);
+  border-color: var(--am-line-strong);
+  color: var(--am-ink);
+}
+
+.theme-text {
+  color: var(--am-ink);
+}
+
+.gradient-sidebar { background: var(--theme-sidebar-bg) !important; }
+.gradient-header { background: var(--theme-header-bg) !important; }
+.gradient-dock { background: var(--theme-dock-bg) !important; }
+
+/* Atmosphere Left-Rail Tactile Clay Navigation Tiles */
+.gradient-sidemenu-item {
+  border-radius: 14px;
+  border: 1px solid transparent;
+  position: relative;
+  transition:
+    transform var(--motion-press) var(--motion-ease-out),
+    background var(--motion-fast) ease,
+    box-shadow var(--motion-fast) ease,
+    border-color var(--motion-fast) ease,
+    color var(--motion-fast) ease;
+}
+
+.gradient-sidemenu-item:hover:not(.gradient-sidemenu-active) {
+  background: linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%) !important;
+  color: var(--am-ink) !important;
+  border-color: var(--am-line-strong);
+  box-shadow: var(--am-key-shadow-sm);
+  transform: translateY(-1px);
+}
+
+.gradient-sidemenu-active {
+  background: linear-gradient(180deg, var(--am-key-top) 0%, var(--am-key-bottom) 100%) !important;
+  color: var(--am-ink) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 45%, var(--am-line-strong)) !important;
+  box-shadow:
+    var(--am-well-sm),
+    inset 3px 0 0 var(--theme-grad-2) !important;
+}
+
+.gradient-sidemenu-active svg {
+  color: var(--theme-focus, var(--theme-grad-2)) !important;
+}
+
+.gradient-text {
+  background: var(--theme-4gradient);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+html.theme-dark .gradient-text {
+  background: linear-gradient(135deg, var(--color-accent, #38bdf8) 0%, var(--theme-grad-3, #38bdf8) 45%, var(--theme-grad-4, #a78bfa) 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gradient-badge,
+.badge-3d {
+  background: var(--theme-4gradient) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  border-radius: var(--am-radius-pill);
+  box-shadow:
+    0 2px 6px -1px color-mix(in srgb, var(--theme-grad-1) 42%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.42) !important;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.22);
+  font-weight: 700;
+}
+
+.badge-3d-subtle {
+  background: var(--am-well-bg) !important;
+  color: var(--theme-focus, var(--am-ink)) !important;
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 26%, var(--am-line-strong)) !important;
+  border-radius: var(--am-radius-pill);
+  box-shadow: var(--am-well-sm) !important;
+  font-weight: 700;
+}
+
+.perspective-container {
+  perspective: 1200px;
+}
+
+.preserve-3d {
+  transform-style: preserve-3d;
+}
+
+/* Atmosphere Hardware Dial Center Cap */
+.gauge-center-3d {
+  background: linear-gradient(180deg, var(--am-dial-top) 0%, var(--am-dial-bottom) 100%) !important;
+  border: 1px solid var(--am-line-strong) !important;
+  box-shadow: var(--am-raise) !important;
+}
+
+/* Atmosphere Carved Progress Tracks & 4-Gradient Fills */
+.progress-track-3d {
+  background: var(--am-well-bg) !important;
+  box-shadow: var(--am-well-sm) !important;
+  border: 1px solid var(--am-line) !important;
+}
+
+.progress-fill-3d {
+  background: var(--theme-4gradient-bar) !important;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--theme-grad-2) 45%, transparent);
+  position: relative;
+}
+
+.sparkline-3d-stroke {
+  filter: drop-shadow(0 2px 5px color-mix(in srgb, var(--theme-grad-1) 38%, transparent));
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+/* Unified 4-Color Gradient Carved-Well Form Controls, Selects, Textareas & Options */
+main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+main select,
+main textarea,
+dialog input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+dialog select,
+dialog textarea,
+.login-field-effect,
+.input-theme {
+  border-radius: var(--am-radius-control) !important;
+  background-color: var(--am-well-bg);
+  background-image:
+    linear-gradient(var(--am-well-bg), var(--am-well-bg)),
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--theme-grad-1) 42%, var(--am-line-strong)),
+      color-mix(in srgb, var(--theme-grad-2) 38%, var(--am-line-strong)),
+      color-mix(in srgb, var(--theme-grad-3) 38%, var(--am-line-strong)),
+      color-mix(in srgb, var(--theme-grad-4) 42%, var(--am-line-strong))
+    );
+  background-origin: padding-box, border-box;
+  background-clip: padding-box, border-box;
+  border: 1px solid transparent;
+  box-shadow: var(--am-well-sm);
+  color: var(--am-ink);
+  transition: box-shadow 0.2s var(--motion-ease-out), border-color 0.2s ease;
+}
+
+main select option,
+dialog select option,
+select option {
+  background-color: var(--am-surface);
+  color: var(--am-ink);
+}
+
+main select option:checked,
+dialog select option:checked,
+select option:checked {
+  background: linear-gradient(90deg, var(--theme-grad-1), var(--theme-grad-3));
+  color: #ffffff;
+}
+
+.gradient-form-shell {
+  position: relative;
+  border-radius: var(--am-radius-card);
+  border: 1px solid color-mix(in srgb, var(--theme-grad-2) 26%, var(--am-line-strong));
+  background: linear-gradient(
+    145deg,
+    color-mix(in srgb, var(--theme-grad-1) 6%, var(--am-surface-top)) 0%,
+    var(--am-surface) 50%,
+    color-mix(in srgb, var(--theme-grad-4) 7%, var(--am-surface-bottom)) 100%
+  );
+  box-shadow: var(--am-raise);
+}

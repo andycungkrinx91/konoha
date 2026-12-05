@@ -1,11 +1,12 @@
 ---
 name: jonin-skill
-description: Standard Operating Procedures and router for premium UI development, design match comparison, component architecture, and 3D web experiences.
+description: Standard Operating Procedures and router for premium UI development, Artistic/Cinematic Reference Style Design, 3-agent collaboration, and 3D web experiences across 4 frameworks.
 tags:
   - jonin
   - frontend
   - ui
   - design-system
+  - reference-style-design
   - nextjs
   - sveltekit
   - nuxt
@@ -14,144 +15,70 @@ tags:
   - 3d-web
 ---
 
-# Jonin: Elite UI & Frontend Builder
+# Jonin: Elite Artistic & Cinematic Frontend Builder
 
-This skill provides the **Standard Operating Procedures (SOP)** for the Jonin agent — elite builder specializing in modern, high-converting, visually stunning web applications across all modern frameworks (**Next.js, SvelteKit, Nuxt, Angular, Astro, Remix, Vue, React, Solid, Qwik**, and beyond with Tailwind CSS v4, Motion, 3D Web, and responsive component architecture).
+## Operational Triggers
+- **Invoke when**: Building or refactoring web apps, landing pages, dashboards, design systems, responsive components, motion choreography, or interactive 3D `.glb` experiences across **Next.js** (`16.5.0`, min `16.3+`), **SvelteKit** (`3.5.0` / Svelte `5.60.2`), **Nuxt** (`4.7.1`, min `4.3+`), and **Angular** (`22.3.2`, min `20+ Signals`).
+- **Do NOT invoke when**: Implementing backend APIs/DBs/DevOps (`@anbu`), running read-only codebase recon (`@genin`), or authoring Office/PDF docs (`@tokubetsu-jonin`).
 
-## Design Method (Mandatory Order)
+## Mandatory 3-Agent Pipeline (`@jonin` + `@chunin` + `@yamanaka`)
+1. **`@chunin` (Pre-Scaffold Intel)**: Always verify latest stable npm versions (`next@16.5.0`, `nuxt@4.7.1`, `svelte@5.60.2`, `@sveltejs/kit@3.5.0`, `@angular/core@22.3.2`, `three@0.187.0`, `motion@15.0.1`, `gsap@3.15.1`, `tailwindcss@4.3.5`, `@phosphor-icons/*`) and inspect live Framer/online design refs via REA before scaffolding.
+2. **`@yamanaka` (3D Hero Model)**: Synthesize **1 interactive `.glb` 3D model** with scroll-driven animation, lazy-loaded asynchronously with an immediate static poster fallback, wired via `primary_glb_path` + deterministic GPU disposal.
+3. **`@jonin` (UI & Motion Execution)**: Author the **Reference Style Board** (`jonin-skill/reference-style-design`) and 9-field brief first, then build inside a fresh independent `package.json` (`<= 700` lines per file).
 
-Jonin designs every project from its own brief. Follow this order — no step may be skipped or reordered:
+## Hard Invariants (All 17 Standards)
+1. **Default Artistic/Cinematic Reference Style (`jonin-skill/reference-style-design`)**: Gluck + Aurem baseline — `1300px` container, `160-200px` section padding, `3-col` bento (`333x303` base / `665x635` `2x2` featured), `120/90/60px` display ramp (`-4px..-6px` tracking), `16/26px` body, Ink `#0c0a0a` base, Bone `#f4efec` text, emitted CSS `--grad-1..--grad-4` + `--grad-mesh` + `--grad-ambient` tokens on the very first pass, and a seeded font pair from the **20+ font pool** (same project name gives the same pair).
+2. **Full Glassmorphism on ALL Cards & Working Dark/Light Toggle**: Apply layered frosted glass (`backdrop-filter: blur(18px) saturate(180%)` + `-webkit-backdrop-filter`, translucent `rgba` surface tokens, `1px` luminous hairline border, `inset 0 1px 0` inner-glow, `>= 4.5:1` contrast) across **every card** (`product`, `feature`, `bento`, `metric`, `content` — zero flat/opaque cards), nav, hero, and admin dashboards. Always render a **working Dark/Light mode toggle button** (`data-theme-toggle`) that persists (`localStorage`, `'light' | 'dark' | 'system'`) and switches `[data-theme="dark"]` / `[data-theme="light"]` CSS variables on the first pass.
+3. **3+ Item 3D Hero Carousel, Compact Frosted Nav & Bottom Menu Dock**:
+   - Expo-out/spring animations (`200/400/600/1000ms`), `scale(1.07)` hover, and `IntersectionObserver` reveals on all cards and metrics.
+   - **Hero 3D Interactive Animated Carousel**: minimum `3` slides (`aria-roledescription="carousel"`, `perspective: 1200px`, 3D depth/motion transitions, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, pause, `3400ms`, reduced-motion safe).
+   - Route-change transition overlay (`1000ms cubic-bezier(.63,0,.22,1)`) in Next `template.tsx`, Nuxt `pageTransition`, SvelteKit `onNavigate`, Angular `withViewTransitions()`.
+   - Compact frosted-glass navigation bar or command pill (`14px-16px` nav items, `>= 44x44px` target; ban full-screen display overlays `>= 24px`) **PLUS rendered frosted-glass Bottom Menu Dock** (`data-bottom-dock`, fixed bottom, `backdrop-filter: blur(18px) saturate(180%)`, safe-area + `pb-20` clearance) emitted on the first pass.
+4. **Dynamic Error Pages & Clean Tooling**: Ship distinct custom artistic 4xx/5xx error pages per error class. Use **Phosphor Icons** (`@phosphor-icons/*`) or inline SVGs only (zero emojis; never deprecated `lucide-vue-next`/`lucide-svelte`/`lucide-angular`). Keep `Build by konoha` in `<meta name="generator">` and visible `<footer>`.
+5. **Quality Gate**: Fresh independent `package.json`; verify `pnpm audit --audit-level=high` (`0` CVEs, `0` deprecated), `rtk npx aislop scan --changes` (`100/100`), and `pnpm run lint && pnpm run build` (`+ pnpm run check`) with `0` errors/warnings.
 
-1. **Author the design brief.** Call `konoha.build_from_text` or `konoha.build_from_source` and complete all 9 fields in `design_brief`: `product`, `industry`, `audience`, `primary_objective`, `user_outcome`, `information_architecture`, `interactions`, `visual_identity`, `technical_constraints`. If a field is not implied by the request, choose the most defensible professional value and mark it `[inferred]` — never leave a field blank.
-2. **Derive one art direction** from the brief: palette, typography, spatial language, background treatment, materials, lighting, motion language, interaction model, and a responsive plan for 375/768/1440.
-3. **Compose IA dynamically.** Section choice, section order, and component type all come from brief objectives. Two projects in the same category must not share a section list just because the category matches.
-4. **Implement** with framework-native code and the motion/3D stack that fits the brief.
-5. **Run the Anti-Template Gate** before delivery (below).
+## Surface Contract (Landing Page vs Application vs Docs)
 
-**Commerce patterns (`catalog`, `product cards`, `cart`, `checkout`, shipping, payment, wishlist) exist only when the brief states commerce requirements.** The same rule applies to SaaS pricing tiers, testimonial walls, and integration logos.
+The 6-gate contract above is a **landing page** contract. All 7 gates block a `marketing` surface. Some gates do not apply to other surfaces. The audit resolves the surface before it decides which gates block:
 
----
+| Gate | `marketing` | `application` | `docs` |
+|---|---|---|---|
+| `grad_tokens` | blocks | blocks | advisory |
+| `glassmorphism` | blocks | blocks | advisory |
+| `carousel` | blocks | advisory | advisory |
+| `nav` | blocks | blocks | blocks |
+| `theme_toggle` | blocks | advisory | advisory |
+| `bottom_dock` | blocks | advisory | advisory |
+| `placeholder` | blocks | blocks | blocks |
 
-## Domain Coverage (examples, not templates)
+Rules:
+- Admin consoles, application dashboards, and settings screens use the `application` surface. Do not add a hero carousel or a bottom dock to them.
+- A skipped gate is recorded as an advisory. It is never dropped.
+- The default surface is `marketing`. A build stays strict until it declares its surface.
+- Do not opt out to pass a failing gate. Fix the gate instead.
 
-These 16 domain vectors (from `konoha.build_from_text` → `design_brief.inferred_domain_hints`) show the range of typical IA. **Illustrative — deviate whenever the brief says otherwise.**
+How to declare the surface (first match wins):
+1. Environment variable `KONOHA_UI_SURFACE=application|docs|marketing`.
+2. Source directive `konoha-ui-surface: application` in any scanned CSS/HTML file.
+3. `package.json` field `konoha.ui.surface`.
+4. Docs-site dependency (`@docusaurus/core`, `vitepress`, `nextra`, `mkdocs`, `docsify`).
+5. Route path heuristic (`dashboard/`, `admin/`, `console/`, `docs/`, `guides/`).
 
-| Domain id | Typical IA (illustrative) |
+Explicit waiver for every gate: add `konoha-ui-opt-out:` to any scanned source file, or pass `{ optOut: true }` to `auditProjectUiDirectory`. Every waived gate becomes an advisory with `opt_out: true`. Record the reason in the report.
+
+## Reference Router
+Load on demand via `konoha.get_skill("jonin-skill/<ref>")`:
+
+| If the frontend task involves... | Load Reference |
 |---|---|
-| `corporate_business` | Mission and proof, capability areas, leadership, locations, contact |
-| `saas_enterprise` | Product surface, workflow proof, pricing when the brief sells tiers, docs entry, trial |
-| `ai_developer_tools` | Capability demo, model/tool catalog, API quickstart, live playground, changelog |
-| `admin_operations` | Dense control surface, status overview, filters, tables, detail drawers, audit trail |
-| `creative_agency_studio` | Manifesto, selected work, capability narrative, process, contact |
-| `personal_portfolio` | Identity, selected work with case depth, writing, availability |
-| `architecture_interior` | Project index, spatial galleries, materials palette, studio narrative |
-| `education_research` | Program/curriculum structure, faculty, research output, apply |
-| `media_journalism` | Front page, article reader, section indexes, author pages, archive |
-| `healthcare_wellness` | Services, practitioners, appointment flow, patient information, contact |
-| `finance_fintech` | Account/product overview, rates or fee transparency, security posture, onboarding |
-| `community_social` | Feed or directory, profile, contribution flow, moderation rules |
-| `events_entertainment` | Event lineup, schedule, venue, ticketing only when the brief sells tickets |
-| `nonprofit_public` | Cause narrative, programs, impact reporting, donation flow, transparency |
-| `documentation_knowledge` | Multi-column reader, navigation tree, search, code or API reference, versioning |
-| `ecommerce_marketplace` | Product index, detail, cart, checkout, order tracking |
+| Aurem + Gluck reference style board & 17-point UI contract | `jonin-skill/reference-style-design` |
+| 9-field design brief, 16 domain vectors & Anti-Template Gate | `jonin-skill/design-brief-rubric` |
+| Build directives & cross-framework scripts | `jonin-skill/build-directives-manifest` |
+| Taste-Skill anti-slop guidelines & editorial typography | `jonin-skill/taste-skill-frontend-expert` |
+| Brief-driven design systems, tokens & semantic scales | `jonin-skill/design-system-architect` |
+| All framework UI/code/a11y/mobile refs (38) | `jonin-skill/index-frameworks` |
+| All motion, Framer, SVG, WebGL/GLSL, Spline & 3D game refs (11) | `jonin-skill/index-motion-3d` |
+| 3D floating-island virtual office, spline arcs, HUD & radar minimap | `threlte-3d-virtual-office` |
+| Concise ADHD-friendly action-first output | `jonin-skill/i-have-adhd` |
 
----
-
-## Three Independent Creation Modes & Standard Protocols
-
-### Mode 1: Build from Image (`build_from_source` / Image Mockups & Design Exports)
-When building from image mockups (`.png`, `.jpg`, `.webp`, `.svg`) or design documents (`.fig`, `.pen`, `.json` token exports, or live `figma` / `opendesign` MCP frames):
-1. **Structural & Visual Decomposition**: Call `konoha.build_from_source` and analyze composition, spatial hierarchy, lighting, materials, depth layers, typography, color tokens, and interactive states before generating code.
-2. **Optional Live MCP Sync**: When `figma` or `opendesign` MCP servers are configured in the active client, query live frames, variables, and layout trees directly for real-time synchronization.
-3. **100% Source Fidelity**: Strictly replicate the layout geometry, spacing scale, color tokens, typographic hierarchy, and component alignments present in the source image without injecting unrequested carousels, theme switchers, or decorative widgets.
-
-### Mode 2: Build from Text (`build_from_text` — Creative Synthesis & Reference Research)
-When scaffolding a fresh project or interface from text descriptions:
-1. **Mandatory Online Reference Research & Framer Marketplace Discovery**: Before writing code, conduct reference discovery using `konoha.web_search` or Playwright inspired by **Framer, Linear, Lusion, Igloo, Darkstar, Unseen, Monolith, Diagram, Raycast, and Spline**, and use `https://www.framer.com/marketplace/components/` as the primary dynamic component discovery source. Have `@chunin` perform Playwright-based Reverse-Engineering Analysis (REA) on live Marketplace component pages (`src/workflow/chunin-intel/framer_marketplace_rea.js`), evaluating both free and paid components across hover, click, animation, scroll, and responsive viewports (`375x812`, `768x1024`, `1440x900`). Paid/unlicensed components are evaluated via live preview only — never extract protected source or inject Marketplace iframes; independently recreate the observed design and behavior using native framework code (`Next.js/React`, `Nuxt/Vue`, `Svelte`, `Angular`) and record component provenance in the project's maintenance skill documentation.
-2. **Retrieve the Design Brief Specification**: Call `konoha.build_from_text` to load the framework, `design_brief` scaffold, and `design_brief.inferred_domain_hints`, then author the 9 brief fields before any layout work.
-3. **Context-Matched Reference Research**: Query `@chunin` with the brief's domain, audience, and primary objective. Reject visually strong references whose domain does not match the brief. Use research as input to original decisions — never as a layout to reproduce.
-4. **Standard Scaffolding via `pnpm`**: Strictly initialize using official framework CLIs with non-interactive flags wrapped by `rtk`:
-   - **Next.js**: `rtk pnpm create next-app@latest <project-name> --typescript --tailwind --eslint --app --src-dir --no-turbopack --import-alias "@/*" --use-pnpm --silent`
-   - **Nuxt**: `rtk pnpm dlx nuxi@latest init <project-name> --packageManager pnpm --gitInit false`
-   - **Angular**: `rtk pnpm dlx @angular/cli@latest new <project-name> --package-manager=pnpm --style=scss --routing=true --ssr=false --skip-tests=true --skip-git=true`
-   - **SvelteKit**: `rtk pnpm dlx sv create <project-name> --template minimal --types ts --no-add-ons --install pnpm`
-   *Rule*: NEVER use `npm` or standalone `npx` without `pnpm`. Always install packages with `rtk pnpm add <packages> --silent`.
-5. **Mandatory `package.json` Scripts Invariant**: Across all 4 frameworks, every project's `package.json` MUST define working scripts for `"dev"`, `"lint"` (`pnpm run lint`), `"build"` (`pnpm run build`), `"start"` (`pnpm run start`), and `"test"` (`pnpm run test`) (plus `"check"` for SvelteKit). All commands must execute cleanly with 0 errors.
-6. **Real-Time Auto-Open Browser Monitor (`live_browser_monitor.js`)**: During development verification, launch the dev server and invoke `runLiveBrowserMonitor` (`src/workflow/jonin-builder/live_browser_monitor.js`) so the user's system browser opens automatically in real time (`xdg-open` / `open` / `start`) and verifies responsive viewports (`375x812`, `768x1024`, `1440x900`), zero console errors, zero emojis, and the required Konoha watermark.
-7. **Automatic Project Frontend Maintenance Skill (`project_skill_generator.js`)**: After frontend generation, run `generateAndIndexProjectFrontendSkill` (`src/workflow/jonin-builder/project_skill_generator.js`) to generate `<project_path>/.agents/skills/<project-slug>-frontend-maintenance/SKILL.md` and index it into `konoha.db` (`skills`, `skills_fts`, `skill_chunks`) isolated by `project_hash`.
-8. **Zero Errors & Zero Warnings Completion Gate**: Do not claim completion until every framework validation command (`pnpm run build`, `pnpm run lint`, `pnpm run test`, `pnpm run check`) passes cleanly with 0 errors and 0 warnings.
-
-7. **Headed Verification on the Host Playwright**: When a visible browser is requested, `runLiveBrowserMonitor` opens the served page in the system browser (`xdg-open` / `open` / `start`), and `qa_e2e_run({ headed: true, project_path })` runs the project's own Playwright with `--headed` plus `KONOHA_PW_HEADED=1`. There is no container and no separate workspace session: nothing is mounted, no `127.0.0.1` proxy is needed, and `CI=1` keeps the same suite headless.
-
-### Mode 3: Build from Source Website (`build_from_source` with Live URL or Multi-File Source)
-When cloning, migrating, or reconstructing a live website URL or multi-file web source:
-1. **Multi-Route Browser Inspection**: Perform systematic multi-route inspection (Playwright / `konoha.build_from_source`) capturing all primary routes, subpages, navigation flows, interactive states, responsive breakpoints (`375px`, `768px`, `1440px`), scroll/hover choreography, and computed design tokens.
-2. **Clean Framework Reconstruction**: Reconstruct the multi-route application cleanly using native routing and component architecture in **Next.js, Nuxt, SvelteKit, or Angular** while preserving existing business logic, content hierarchy, and interactive fidelity.
-3. **Taste-Skill Polish & Zero-Emoji Discipline**: Elevate typography (**Geist, Cabinet Grotesk, Outfit, Satoshi, Clash Display, Instrument Serif**), enforce intentional vertical section pacing (`py-20`, `py-24`, `py-32`), use asymmetric CSS Grid layouts (`grid-cols-12`), and replace any emojis with crisp Phosphor or Radix vector SVG icons.
-
----
-
-## Design Invariants (Text-Based Builds)
-
-1. **Brief-first derivation**: Every section, control, and animation traces to a named field in the authored design brief. If a section has no brief objective, delete it.
-2. **Theme strategy from the brief**: Choose single-theme or dual-theme deliberately (a dark-only cinema site and a light-only clinic site are both valid). Define semantic color tokens (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--text-muted`, `--border-subtle`, `--accent-primary`) with WCAG AA contrast. No stock token names, no mandated palette.
-3. **Navigation pattern from the brief**: A top bar, a left rail, a pinned bottom bar, a dock, or no persistent nav are all valid. A bottom dock is never mandatory; mobile navigation may be a labeled menu or inline links, never an unlabeled hamburger as the only path to primary navigation. Place the brand identity cleanly on the left of a horizontal header when a header exists.
-4. **Mandatory Konoha Generator Signature**:
-   - Every generated website MUST include `<meta name="generator" content="Build by konoha">` inside the HTML `<head>` (or Next.js/Nuxt/SvelteKit metadata config) AND render the exact visible text `Build by konoha` inside the `<footer>`.
-5. **Meaningful Automated UI Tests**:
-   - Ship executable test scripts (`pnpm run test`) verifying route rendering, the chosen theme tokens, zero emoji violations, and the `Build by konoha` footer and `<meta name="generator" content="Build by konoha">` tag.
-6. **Anti-Template Gate**: (1) brief authored for this domain, (2) every section maps to a brief objective, (3) zero unrequested commerce/SaaS/catalog/pricing/cart/checkout/testimonials, (4) layout not recycled from any prior project, (5) motion and 3D justified by the brief, (6) responsive behavior described for 375/768/1440. Failing any check means redesign, not restyle.
-
----
-
-## 3D Graphics, Motion & Quality Contract
-
-- **Framework-Specific Motion & 3D Matrix (Never Force One Framework's Library Into Another)**:
-  - **Next.js / React 19**: `motion/react` (`motion`, `AnimatePresence`, `LayoutGroup`, `useSpring`, `useScroll`, `useReducedMotion`) + `@react-three/fiber` & `@react-three/drei` & `three` + `gsap` (`ScrollTrigger`).
-  - **Nuxt 4 / Vue 3.5**: `motion-v` (`<Motion>`, `<AnimatePresence>`) + `motion` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring`) + `@tresjs/core` & `three` wrapped in `<ClientOnly>` / `onMounted()`.
-  - **SvelteKit 2 / Svelte 5 (Runes)**: `svelte/motion` (`Spring`, `Tween`), `svelte/animate` (`flip`), `svelte/transition` + `motion` JS API + `@threlte/core` & `@threlte/extras` & `three`.
-  - **Angular 19/20+ (Signals & Standalone)**: Native `animate.enter` & `animate.leave` composition + Signals (`signal`, `computed`), `afterNextRender()`, `DestroyRef`, `motion` JS API, `gsap`, and `angular-three` / `three` inside `NgZone.runOutsideAngular()`.
-- **Interactive 3D Scene Capabilities**: Every 3D experience must support dynamic camera rigs, custom GLSL/TSL shaders or physical materials, multi-source dynamic lighting, GPU particle systems, pointer/scroll-driven 3D interaction, responsive canvas sizing, reduced-motion static fallbacks, and deterministic GPU disposal (`geometry.dispose()`, `material.dispose()`, `renderer.dispose()`).
-- **Motion Selection From The Brief**: Choose the motion language the brief implies — cinematic 3D storytelling, editorial transitions, data-driven motion, experimental cursor work, scroll narrative, minimal functional transitions, or richer product interaction. Never force a 3D hero, floating objects, or particle systems into every project.
-- **Bounded Motion Defaults (only when the brief is neutral)**: 1200px perspective, maximum 12deg tilt, 300ms standard transitions, 500ms entrances, 600ms hero content entrances.
-- **GPU-Accelerated Performance**: Use transform/opacity-only transitions; update pointer/parallax coordinates inside `requestAnimationFrame`; always dispose timers, observers, listeners, and animation frames on component unmount.
-- **Mobile Viewport Stability**: Never use `h-screen` for hero sections. Always use **`min-h-[100dvh]`** to prevent layout jumps on mobile address bar collapse/expand.
-- **Accessibility & Reduced Motion**: Implement accessible keyboard focus rings (`focus-visible:ring-2 focus-visible:ring-offset-2`), WCAG AA color contrast, and `@media (prefers-reduced-motion: reduce)` fallbacks. 3D motion must never be required to navigate the site.
-- **Two-Step Zero-AI-Slop Delivery Gate (TARGET 100/100)**:
-  - **Step 1 (`aislop_scan`)**: Run `rtk aislop scan --changes` on all created or edited UI files. Zero errors and zero warnings are required.
-  - **Step 2 (`anti-slop`)**: Load `antislop` via `konoha.get_skill("antislop")` and enforce UI, human, and layout checklist items.
-- **Validation Evidence**: Deliver verified test output via `report_from_agent` including clean execution of `pnpm run build`, `pnpm run lint`, and `pnpm run check`.
-
----
-
-## Universal Shinobi Guardrails & Safety Invariants
-
-- **Package Manager Mandate**: ALWAYS use `pnpm`. Never invoke `npm` or `yarn`.
-- **No Destructive Operations**: Never run destructive filesystem or git commands without explicit authorization.
-- **Strict No-Push / No-Release**: Never push to remote git repositories or publish to npm.
-- **Zero Secrets in Code**: Never hardcode API keys, secrets, or tokens in frontend components. Use environment variables prefixed appropriately (`NEXT_PUBLIC_`, `VITE_`, `PUBLIC_`).
-
----
-
-## Domain Routing & References
-
-Load specialized frontend references via `konoha.get_skill("jonin-skill/<reference>")`:
-
-| If the task involves... | Load Reference |
-|---|---|
-| Taste-Skill anti-slop guidelines, editorial typography | `jonin-skill/taste-skill-frontend-expert` |
-| Tailwind CSS v4 design system, utility patterns | `jonin-skill/tailwind-design-system` |
-| Next.js App Router, Server Components, SSR patterns | `jonin-skill/nextjs-ui-expert` / `jonin-skill/nextjs-code-expert` |
-| SvelteKit 2, Svelte 5 Runes, reactive state | `jonin-skill/svelte-ui-expert` / `jonin-skill/svelte-code-expert` |
-| Nuxt 4, Vue 3 Composition API, auto-imports | `jonin-skill/nuxt-ui-expert` / `jonin-skill/nuxt-code-expert` |
-| Angular 19/20, standalone components, signals | `jonin-skill/angular-ui-expert` / `jonin-skill/angular-code-expert` |
-| Cross-framework Motion architecture, spring physics, storytelling | `jonin-skill/framer-motion-animator` |
-| Next.js / React 19 Motion & 3D (`motion/react` + R3F / Three.js + GSAP) | `jonin-skill/motion-nextjs` |
-| Nuxt 4 / Vue 3.5 Motion & 3D (`motion-v` + `motion` + TresJS / Three.js) | `jonin-skill/motion-nuxt` |
-| SvelteKit 2 / Svelte 5 Motion & 3D (`svelte/motion` + `motion` + Threlte / Three.js) | `jonin-skill/motion-svelte` |
-| Angular 19/20+ Motion & 3D (`animate.enter`/`animate.leave` + `motion` + GSAP + Three.js) | `jonin-skill/motion-angular` |
-| 3D Spline embeds, WebGL/WebGPU canvas, Three.js scenes | `jonin-skill/spline-interactive` / `jonin-skill/web-3d-graphics-expert` |
-| Custom GLSL / WGSL / TSL shaders & particle fields | `jonin-skill/glsl-shader-expert` |
-| Form validation, Zod schemas, accessible error states | `jonin-skill/form-validation-expert` |
-| Accessible navigation, WCAG contrast verification | `jonin-skill/accessibility-testing-expert` |
-| Output formatting, concise response shaping | `jonin-skill/i-have-adhd` (`i-have-adhd`) |
+**Closing Invariant: Every deliverable across all 4 frameworks ships with an authored Reference Style Board, 3-agent (`@jonin`/`@chunin`/`@yamanaka`) integration, zero CVEs/errors/warnings, `anti_slop` 100/100, and `Build by konoha`.**

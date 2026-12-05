@@ -168,7 +168,6 @@ class ArchitectureAnalyzer:
         # Check for src/ or app/ directory
         has_src = (self.target_path / "src").is_dir()
         has_app = (self.target_path / "app").is_dir()
-        has_lib = (self.target_path / "lib").is_dir()
 
         if not has_src and not has_app:
             self._add_finding(

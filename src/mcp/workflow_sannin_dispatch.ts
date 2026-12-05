@@ -1,0 +1,377 @@
+/**
+ * Async Sannin & parallel slice dispatch helpers.
+ * Uses `runMcpAgentAsync` and `buildDelegationEnvelopeAsync` so real MCP execution
+ * runs async Tree-sitter WASM + Granite/MiniLM semantic retrieval + LSP enrichment.
+ */
+
+import type SdlcManagerMod = require('../workflow/kage-reviewer/sdlc_manager');
+import type SanninRouterMod = require('./sannin_router');
+import { swallow } from '@konoha/kernel';
+
+export interface TodoItemShape {
+  id: string;
+  content: string;
+  task: string;
+  status: string;
+  priority: string;
+  agent: string;
+  [key: string]: unknown;
+}
+
+export interface WorkstreamSpec {
+  agent?: string;
+  name?: string;
+  domain?: string;
+  task?: string;
+  prompt?: string;
+  instructions?: string;
+  context?: string | null;
+  constraints?: string | null;
+  skills?: string[];
+  routed_skills?: string[];
+  taste_dials?: unknown;
+  tasteDials?: unknown;
+  worktree?: string | null;
+  worktree_path?: string | null;
+}
+
+export interface SharedDispatchOptions {
+  taskId?: string;
+  flowHash?: string | null;
+  sessionId?: string | null;
+  projectPath?: string | null;
+  taskDir?: string | null;
+  client?: string | null;
+  context?: string | null;
+  constraints?: string | null;
+  tasteDials?: unknown;
+}
+
+export type ResolveRoutedSkillsFn = ((task: string, agent: string | undefined) => string[]) | null | undefined;
+
+export interface SanninPrepareResult {
+  earlyReturn?: unknown;
+  selectedAgent?: string;
+  resolvedProjPath?: string | null;
+  effPrompt?: string | null;
+  routedSkills?: string[];
+  resolvedSessionId?: string;
+  actClient?: string;
+  spawnClient?: string;
+  resolvedTaskDir?: string;
+  taskId?: string;
+  invocationMode?: string;
+  directSubagent?: string | null;
+  dorResult?: { ready: boolean; score?: number; missing?: string[] };
+  executionTrack?: string;
+  parallelWorkstreams?: Array<{ agent: string; domain: string; ready_to_dispatch: boolean; task?: string }>;
+  route?: SanninRouterMod.RouteDecision;
+  flowHash?: string;
+  judgment?: unknown;
+  [key: string]: unknown;
+}
+
+export interface RunSanninHooks {
+  prepareAsync?: (
+    prompt: string | null,
+    taskDir: string | null,
+    projectPath: string | null,
+    sessionId: string | null,
+    options: Record<string, unknown>
+  ) => Promise<SanninPrepareResult>;
+  prepare: (
+    prompt: string | null,
+    taskDir: string | null,
+    projectPath: string | null,
+    sessionId: string | null,
+    options: Record<string, unknown>
+  ) => SanninPrepareResult;
+  buildEnvelopeAsync: (input: {
+    agentName?: string;
+    projectPath?: string | null;
+    prompt?: string | null;
+    routedSkills?: string[];
+  }) => Promise<unknown>;
+  finalize: (prep: SanninPrepareResult, envelope: unknown) => unknown;
+}
+
+export interface RunSanninDispatchArgs {
+  prompt?: string | null;
+  taskDir?: string | null;
+  projectPath?: string | null;
+  sessionId?: string | null;
+  options?: Record<string, unknown>;
+}
+
+function _requireModule<T>(candidates: readonly string[]): T {
+  for (const candidate of candidates) {
+    try {
+      return require(candidate) as T;
+    } catch (err) {
+      const code = (err as { code?: string } | null)?.code;
+      const msg = (err as { message?: string } | null)?.message || '';
+      if (code !== 'MODULE_NOT_FOUND' || !msg.includes(candidate)) throw err;
+    }
+  }
+  throw new Error(`Module unreachable (tried ${candidates.join(', ')})`);
+}
+
+function _buildSliceArgs(
+  ws: WorkstreamSpec,
+  sharedOptions: SharedDispatchOptions,
+  resolveRoutedSkillsFn?: ResolveRoutedSkillsFn
+): { agent: string | undefined; options: Record<string, unknown> } {
+  const {
+    taskId = 'root',
+    flowHash = null,
+    sessionId = null,
+    projectPath = null,
+    taskDir = null,
+    client = null
+  } = sharedOptions;
+  const agent = ws.agent || ws.name;
+  const task = ws.task || ws.prompt || ws.instructions || `Execute ${ws.domain || agent} slice.`;
+  const context = ws.context || sharedOptions.context || null;
+  const constraints = ws.constraints || sharedOptions.constraints || null;
+  const skills = Array.isArray(ws.skills) && ws.skills.length > 0
+    ? ws.skills
+    : (ws.routed_skills || (typeof resolveRoutedSkillsFn === 'function' ? resolveRoutedSkillsFn(task, agent) : []));
+  const tasteDials = ws.taste_dials || ws.tasteDials || sharedOptions.tasteDials || null;
+  const worktree = ws.worktree || ws.worktree_path || null;
+  return {
+    agent,
+    options: { task, context, constraints, skills, tasteDials, projectPath, taskDir, sessionId, flowHash, taskId, client, worktree }
+  };
+}
+
+function _parseSliceOutput(agent: string | undefined, resRaw: string): unknown {
+  try {
+    return JSON.parse(resRaw);
+  } catch {
+    return { status: 'ready', agent, output: resRaw };
+  }
+}
+
+export function dispatchParallelSlices(
+  workstreams: WorkstreamSpec[] = [],
+  sharedOptions: SharedDispatchOptions = {},
+  resolveRoutedSkillsFn: ResolveRoutedSkillsFn = null
+): unknown[] {
+  if (!Array.isArray(workstreams) || workstreams.length === 0) return [];
+  const { runMcpAgent } = _requireModule<{ runMcpAgent: (agent: string | undefined, opts: Record<string, unknown>) => string }>([
+    './memory_subagent_runner',
+    '../../src/mcp/memory_subagent_runner'
+  ]);
+  return workstreams.map((ws) => {
+    const { agent, options } = _buildSliceArgs(ws, sharedOptions, resolveRoutedSkillsFn);
+    return _parseSliceOutput(agent, runMcpAgent(agent, options));
+  });
+}
+
+export async function dispatchParallelSlicesAsync(
+  workstreams: WorkstreamSpec[] = [],
+  sharedOptions: SharedDispatchOptions = {},
+  resolveRoutedSkillsFn: ResolveRoutedSkillsFn = null
+): Promise<unknown[]> {
+  if (!Array.isArray(workstreams) || workstreams.length === 0) return [];
+  const { runMcpAgentAsync } = _requireModule<{
+    runMcpAgentAsync: (agent: string | undefined, opts: Record<string, unknown>) => Promise<string>;
+  }>([
+    './memory_subagent_async',
+    '../../src/mcp/memory_subagent_async'
+  ]);
+  const settled = await Promise.allSettled(
+    workstreams.map(async (ws) => {
+      const { agent, options } = _buildSliceArgs(ws, sharedOptions, resolveRoutedSkillsFn);
+      const raw = await runMcpAgentAsync(agent, options);
+      return _parseSliceOutput(agent, raw);
+    })
+  );
+  return settled.map((item, idx) => {
+    if (item.status === 'fulfilled') return item.value;
+    const fallbackAgent = workstreams[idx]?.agent || workstreams[idx]?.name || 'unknown';
+    const reason = item.reason as { message?: string } | null | undefined;
+    return { status: 'error', agent: fallbackAgent, error: reason?.message || String(item.reason) };
+  });
+}
+
+export async function runSanninAsync(
+  hooks: RunSanninHooks,
+  dispatchArgs: RunSanninDispatchArgs = {}
+): Promise<unknown> {
+  const { prompt = null, taskDir = null, projectPath = null, sessionId = null, options = {} } = dispatchArgs;
+  const prep = hooks.prepareAsync
+    ? await hooks.prepareAsync(prompt, taskDir, projectPath, sessionId, options)
+    : hooks.prepare(prompt, taskDir, projectPath, sessionId, options);
+  if (prep.earlyReturn) return prep.earlyReturn;
+  const envelope = await hooks.buildEnvelopeAsync({
+    agentName: prep.selectedAgent,
+    projectPath: prep.resolvedProjPath,
+    prompt: prep.effPrompt,
+    routedSkills: prep.routedSkills
+  });
+  return hooks.finalize(prep, envelope);
+}
+
+export interface InstructionContext {
+  selectedAgent: string;
+  executionTrack: string;
+  flowHash: string;
+  routedSkills: string[];
+  description: string;
+  resolvedTaskDir: string;
+  taskId: string;
+  effPrompt: string;
+  dorResult: { ready: boolean; missing?: string[] };
+  parallelWorkstreams: Array<{ agent: string; domain: string }>;
+  resolvedProjPath: string;
+  route: SanninRouterMod.RouteDecision;
+  envelope: unknown;
+  spawnDirective: string;
+  parallelSpawnDirective: string;
+  advisorStartup: { steer_protocol?: { tool?: string } } | null | undefined;
+}
+
+export function buildSanninInstructionText(
+  ctx: InstructionContext,
+  formatRouteLine: (route: SanninRouterMod.RouteDecision) => string
+): string {
+  let advisoryText = '';
+  if (!ctx.dorResult.ready && ctx.dorResult.missing && ctx.dorResult.missing.length > 0) {
+    advisoryText = (
+      '\n\n### ⚠️ Definition-of-Readiness (DoR) Advisory Hints\n' +
+      ctx.dorResult.missing.map((m) => `- ${m}`).join('\n')
+    );
+  }
+
+  let buildGuidance = '';
+  if (ctx.selectedAgent === 'jonin' || /\b(website|web\s*app|landing\s*page|frontend|storefront|portfolio|dashboard|scaffold.*ui)\b/i.test(ctx.effPrompt)) {
+    buildGuidance = (
+      '\n\n### ⚡ Website Scaffolding\n' +
+      '- Run `konoha.build_from_text` (or `build_from_source`) FIRST, then delegate to `jonin`.'
+    );
+  }
+
+  let parallelGuidance = '';
+  if (ctx.parallelWorkstreams.length > 1) {
+    parallelGuidance = (
+      '\n\n### ⚡ Parallel Opportunity\n' +
+      `- Multi-domain workstreams: ${ctx.parallelWorkstreams.map((w) => `\`${w.agent}\` (${w.domain})`).join(', ')}.\n` +
+      '- Dispatch independent workstreams concurrently once Gate 1 interfaces are locked.'
+    );
+  }
+
+  const routeLine = formatRouteLine(ctx.route);
+  const trackGuidance = ctx.executionTrack === 'fast_track'
+    ? '\n\n### ⚡ Fast-Track: Execute directly without 8-phase DAG.'
+    : '';
+  const executionBlock = (
+    '\n\n## Delegation Steps\n' +
+    `1. Call \`${ctx.selectedAgent}\` (\`task_id="${ctx.taskId}"\`, \`flow_hash="${ctx.flowHash}"\`).\n` +
+    '2. Report via `konoha.report_from_agent`, then call `sannin(task_dir)`.'
+  );
+  const advisorLine = ctx.advisorStartup
+    ? `\n\n### Idle Supervision\n- Start \`@advisor\` from turn 0: \`advisor_spawn_directive.spawn_call\`; steer drift with \`${(ctx.advisorStartup.steer_protocol || {}).tool || 'the client steer call'}\`.`
+    : '';
+  const spawnBlock = ctx.parallelSpawnDirective
+    ? `\n\n${ctx.parallelSpawnDirective}`
+    : (ctx.spawnDirective ? `\n\n${ctx.spawnDirective}` : '');
+  return (
+    `**Agent**: \`${ctx.selectedAgent}\`\n` +
+    routeLine +
+    `**Task**: ${ctx.effPrompt}` +
+    advisorLine +
+    spawnBlock +
+    executionBlock +
+    buildGuidance + parallelGuidance + trackGuidance + advisoryText
+  );
+}
+
+export interface RecordTaskContext {
+  sdlcManager: typeof SdlcManagerMod;
+  taskId: string;
+  effPrompt: string;
+  sdlcConfig: { dor_mode?: string; hitl_mode?: string };
+  dorResult: { ready: boolean; score?: number; missing?: string[] };
+  executionTrack: string;
+  flowHash: string;
+  routedSkills: string[];
+  resolvedProjPath: string;
+  resolvedSessionId: string;
+  actClient: string;
+  resolvedTaskDir: string;
+  route: SanninRouterMod.RouteDecision;
+  invocationMode: string;
+  directSubagent: string | null;
+  loadStatus: (dir: string) => Record<string, unknown>;
+  saveStatus: (dir: string, st: Record<string, unknown>) => void;
+  initAdvisor: (opts: { client?: string; status?: Record<string, unknown>; goal?: string; todos?: TodoItemShape[] }) => unknown;
+}
+
+export function recordSanninTaskStatusAndFlow(ctx: RecordTaskContext): void {
+  const {
+    sdlcManager, taskId, effPrompt, sdlcConfig, dorResult, executionTrack, flowHash,
+    routedSkills, resolvedProjPath, resolvedSessionId, actClient, resolvedTaskDir,
+    route, invocationMode, directSubagent, loadStatus, saveStatus, initAdvisor
+  } = ctx;
+  try {
+    const existingTask = sdlcManager.getTask(taskId);
+    const nextEvidence = {
+      ...(existingTask && existingTask.evidence && typeof existingTask.evidence === 'object' ? existingTask.evidence : {}),
+      execution_track: executionTrack,
+      flow_hash: flowHash,
+      routed_skills: routedSkills,
+      active_skills: routedSkills,
+      route_mode: route ? route.mode : undefined,
+      invocation_mode: invocationMode,
+      direct_subagent: directSubagent || undefined
+    };
+    const nextStatus = (sdlcConfig.dor_mode === 'enforced' && !dorResult.ready)
+      ? 'blocked'
+      : (existingTask && existingTask.status ? existingTask.status : 'in_progress');
+    if (existingTask) {
+      sdlcManager.updateTask(taskId, {
+        description: effPrompt || existingTask.description,
+        status: nextStatus,
+        dor_result: dorResult,
+        evidence: nextEvidence,
+        project_path: resolvedProjPath || existingTask.project_path,
+        session_id: resolvedSessionId || existingTask.session_id,
+        client: actClient || existingTask.client
+      });
+    } else {
+      sdlcManager.createTask({
+        id: taskId,
+        description: effPrompt,
+        status: nextStatus,
+        dor_result: dorResult,
+        evidence: nextEvidence,
+        project_path: resolvedProjPath,
+        session_id: resolvedSessionId,
+        client: actClient
+      });
+    }
+    const st = loadStatus(resolvedTaskDir);
+    st.task_id = taskId;
+    st.prompt = effPrompt;
+    st.execution_track = executionTrack;
+    st.invocation_mode = invocationMode || 'konoha_orchestrator';
+    if (directSubagent) st.direct_subagent = directSubagent.replace(/_/g, '-');
+    st.session_id = resolvedSessionId;
+    st.project_path = resolvedProjPath;
+    if (actClient && actClient !== 'unattributed' && actClient !== 'unknown') st.client = actClient;
+    st.route_mode = route ? route.mode : undefined;
+    st.hitl_mode = (sdlcConfig && sdlcConfig.hitl_mode) || 'enabled';
+    st.flow_hash = flowHash;
+    st.routed_skills = routedSkills;
+    initAdvisor({ client: actClient, status: st, goal: effPrompt, todos: (st.tasks as TodoItemShape[]) || [] });
+    saveStatus(resolvedTaskDir, st);
+  } catch (err) { swallow(err, 'workflow_sannin_dispatch.recordSanninTaskStatusAndFlow'); }
+
+  const personaMemory = require('@konoha/domain').personaMemory as {
+    recordFlowSkill: (fh: string, sk: string, tid: string, sid: string, pp: string) => void;
+  };
+  for (const sk of routedSkills) {
+    try { personaMemory.recordFlowSkill(flowHash, sk, taskId, resolvedSessionId, resolvedProjPath); } catch (_) { /* ignore */ }
+  }
+}

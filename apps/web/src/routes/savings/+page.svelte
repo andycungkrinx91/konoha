@@ -1,5 +1,5 @@
-<script>
-  import Savings from '../../components/Savings.svelte';
+<script lang="ts">
+  import Savings from "#lib/features/savings/Savings.svelte";
 </script>
 
 <Savings />

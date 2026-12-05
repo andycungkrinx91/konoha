@@ -26,7 +26,12 @@
   --color-brand: #4f46e5;   /* replace with the brief's brand color */
   --color-brand-foreground: #ffffff;
   --color-accent: #06b6d4;
-  --gradient-primary: linear-gradient(135deg, var(--color-brand), var(--color-accent));
+  --grad-1: #4f46e5;
+  --grad-2: #8b5cf6;
+  --grad-3: #ec4899;
+  --grad-4: #06b6d4;
+  --gradient-primary: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --gradient-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --color-glow: rgba(79, 70, 229, 0.15);
   --color-glow-accent: rgba(6, 182, 212, 0.1);
 }
@@ -40,14 +45,14 @@ Token names automatically create utility classes (e.g., `--color-brand` becomes 
 
 Never deliver flat, basic designs. Use premium aesthetics:
 
-1. **Gradients over Solid Colors**: Always prefer the gradient variants (`bg-[image:var(--gradient-primary)]`, `text-transparent bg-clip-text bg-[image:var(--gradient-primary)]`) for primary buttons, heroic text, and active states.
-2. **Icons**: ALWAYS use Phosphor Icons (`@phosphor-icons/react` for Next.js, `@phosphor-icons/web` CSS classes for SvelteKit/Nuxt/Angular) — never a Lucide package (AI-scaffold fingerprint). **Icons follow the brief's color system** (solid brand, muted, or gradient) — pick one treatment and apply it consistently. For a gradient treatment, define an SVG `<linearGradient>` from the project's CSS variables and apply it via `stroke="url(#theme-gradient)"`. Do not hallucinate raw SVGs.
+1. **4-Gradient Color System over Flat/2-Stop Shells**: Always apply the 4-stop / 4-color gradient system (`var(--gradient-primary)` and ambient canvas mesh `var(--gradient-ambient)`) across ambient backgrounds, hero panels, buttons, and accent surfaces — never flat single-color or 2-stop stock shells.
+2. **Icons**: ALWAYS use Phosphor Icons (`@phosphor-icons/react` for Next.js, `@phosphor-icons/web` CSS classes for SvelteKit/Nuxt/Angular) — never a Lucide package (AI-scaffold fingerprint). **Icons follow the brief's color system** (solid brand, muted, or 4-stop gradient) — pick one treatment and apply it consistently. For a gradient treatment, define an SVG `<linearGradient>` from the project's CSS variables and apply it via `stroke="url(#theme-gradient)"`. Do not hallucinate raw SVGs.
    ```css
    @theme {
-     --gradient-primary: linear-gradient(135deg, #8b5cf6, #6366f1, #3b82f6);
+     --gradient-primary: linear-gradient(135deg, #f59e0b 0%, #ec4899 34%, #6366f1 68%, #14b8a6 100%);
    }
    ```
-2. **Glassmorphism**: Use `bg-white/70 backdrop-blur-xl border border-black/12` for premium cards.
+2. **Full Glassmorphism**: Use layered frosted glass (`bg-white/70 backdrop-blur-xl backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_16px_40px_rgba(0,0,0,0.2)]`) with verified WCAG AA `>= 4.5:1` contrast.
 3. **Typography**: Use tracking (letter-spacing) tight on headers (`tracking-tight`) and relaxed leading on body (`leading-relaxed`). Use font-weights deliberately (`font-medium`, `font-semibold`).
 4. **Shadows**: Use soft, high-fidelity light shadows.
    ```html
@@ -97,9 +102,11 @@ For repeated non-component utilities, use `@utility`:
 }
 
 @utility glass-panel {
-  background-color: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(24, 24, 27, 0.12);
+  background: linear-gradient(145deg, rgba(18, 15, 16, 0.68), rgba(12, 10, 10, 0.56));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid rgba(244, 239, 236, 0.18);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   border-radius: var(--radius-card);
 }
 ```

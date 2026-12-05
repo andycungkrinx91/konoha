@@ -1,0 +1,114 @@
+{
+  "title": "Arena Duel — Shadow Monarch vs Shinobi",
+  "version": "4.0",
+  "biome": "arena_combat",
+  "fps": 24,
+  "totalFrames": 2160,
+  "width": 1920,
+  "height": 1080,
+  "aiImageGeneration": false,
+  "layout": {
+    "bannerLeft": "SHADOW",
+    "bannerRight": "LEAF",
+    "floorTint": "#6c5a8e",
+    "crowdSeed": 811,
+    "audienceRows": 8,
+    "audiencePerRow": 20
+  },
+  "fighters": [
+    {
+      "id": "jinwoo",
+      "name": "Shadow Duelist",
+      "species": "shadow_monarch",
+      "artSource": "procedural_svg",
+      "palette": {
+        "primary": "#221a33",
+        "secondary": "#3d2b5c",
+        "accent": "#9b7bff",
+        "skin": "#f0d9c8"
+      },
+      "weapon": "dagger",
+      "pitchShift": 0.92,
+      "scale": 1.02,
+      "homeX": 0.3
+    },
+    {
+      "id": "naruto",
+      "name": "Leaf Shinobi",
+      "species": "shinobi",
+      "artSource": "procedural_svg",
+      "palette": {
+        "primary": "#f28a1e",
+        "secondary": "#1f3f78",
+        "accent": "#ffd166",
+        "skin": "#f3d3b3"
+      },
+      "weapon": "kunai",
+      "pitchShift": 1.06,
+      "scale": 0.98,
+      "homeX": 0.7
+    }
+  ],
+  "storyboard": [
+    { "panel": 1, "id": "p01", "scene": "arena_establish", "start": 0, "end": 9, "action": "crowd, banners and gates establish the arena", "ja": "観客がどよめく" },
+    { "panel": 2, "id": "p02", "scene": "monarch_enters", "start": 9, "end": 18, "action": "the shadow duelist walks out of the north gate", "ja": "影の王が現れる" },
+    { "panel": 3, "id": "p03", "scene": "shinobi_enters", "start": 18, "end": 27, "action": "the leaf shinobi drops in from the south gate", "ja": "木ノ葉の忍が降り立つ" },
+    { "panel": 4, "id": "p04", "scene": "face_off", "start": 27, "end": 36, "action": "both fighters settle into guard, close on eyes", "ja": "睨み合う二人" },
+    { "panel": 5, "id": "p05", "scene": "shadow_dash", "start": 36, "end": 45, "action": "the duelist dashes with speed lines", "ja": "影が駆ける" },
+    { "panel": 6, "id": "p06", "scene": "counter_exchange", "start": 45, "end": 54, "action": "kunai meets dagger, spark burst between them", "ja": "刃が交わる" },
+    { "panel": 7, "id": "p07", "scene": "energy_clash", "start": 54, "end": 63, "action": "both charge; purple aura meets gold aura", "ja": "力がぶつかり合う" },
+    { "panel": 8, "id": "p08", "scene": "big_impact", "start": 63, "end": 72, "action": "full power clash, shock ring across the arena floor", "ja": "衝撃が走る" },
+    { "panel": 9, "id": "p09", "scene": "finisher", "start": 72, "end": 81, "action": "one clean strike lands, the other is knocked back", "ja": "決着の一撃" },
+    { "panel": 10, "id": "p10", "scene": "aftermath", "start": 81, "end": 90, "action": "winner stands, loser on the floor, crowd roars", "ja": "勝者が立つ" }
+  ],
+  "shots": [
+    { "id": 1, "name": "arena_establish", "a": 0, "b": 216, "camera": "wide_drift", "light": "day" },
+    { "id": 2, "name": "monarch_enters", "a": 216, "b": 432, "camera": "track_right", "light": "dusk" },
+    { "id": 3, "name": "shinobi_enters", "a": 432, "b": 648, "camera": "track_left", "light": "dusk" },
+    { "id": 4, "name": "face_off", "a": 648, "b": 864, "camera": "push_in", "light": "day" },
+    { "id": 5, "name": "shadow_dash", "a": 864, "b": 1080, "camera": "low_angle", "light": "shadow" },
+    { "id": 6, "name": "counter_exchange", "a": 1080, "b": 1296, "camera": "track_left", "light": "shadow" },
+    { "id": 7, "name": "energy_clash", "a": 1296, "b": 1512, "camera": "push_in", "light": "shadow" },
+    { "id": 8, "name": "big_impact", "a": 1512, "b": 1728, "camera": "low_angle", "light": "dusk" },
+    { "id": 9, "name": "finisher", "a": 1728, "b": 1944, "camera": "track_right", "light": "dusk" },
+    { "id": 10, "name": "aftermath", "a": 1944, "b": 2160, "camera": "wide_drift", "light": "day" }
+  ],
+  "beats": [
+    { "id": "b01", "actor": "jinwoo", "action": "idle", "start": 0, "end": 12 },
+    { "id": "b02", "actor": "naruto", "action": "idle", "start": 0, "end": 12 },
+    { "id": "b03", "actor": "jinwoo", "action": "dash", "start": 12, "end": 22, "sound": "energy" },
+    { "id": "b04", "actor": "naruto", "action": "guard", "start": 12, "end": 22, "sound": "combat" },
+    { "id": "b05", "actor": "jinwoo", "action": "strike", "start": 22, "end": 30, "sound": "combat" },
+    { "id": "b06", "actor": "naruto", "action": "impact", "start": 22, "end": 30, "sound": "combat" },
+    { "id": "b07", "actor": "naruto", "action": "dash", "start": 30, "end": 40, "sound": "energy" },
+    { "id": "b08", "actor": "jinwoo", "action": "guard", "start": 30, "end": 40, "sound": "combat" },
+    { "id": "b09", "actor": "naruto", "action": "strike", "start": 40, "end": 47, "sound": "combat" },
+    { "id": "b10", "actor": "jinwoo", "action": "impact", "start": 40, "end": 47, "sound": "combat" },
+    { "id": "b11", "actor": "jinwoo", "action": "recover", "start": 47, "end": 52, "sound": "energy" },
+    { "id": "b12", "actor": "naruto", "action": "guard", "start": 47, "end": 52, "sound": "combat" },
+    { "id": "b13", "actor": "jinwoo", "action": "dash", "start": 52, "end": 58, "sound": "energy" },
+    { "id": "b14", "actor": "naruto", "action": "strike", "start": 52, "end": 58, "sound": "combat" },
+    { "id": "b15", "actor": "jinwoo", "action": "impact", "start": 58, "end": 62, "sound": "combat" },
+    { "id": "b16", "actor": "naruto", "action": "idle", "start": 58, "end": 62 },
+    { "id": "b17", "actor": "jinwoo", "action": "recover", "start": 62, "end": 67, "sound": "energy" },
+    { "id": "b18", "actor": "naruto", "action": "dash", "start": 62, "end": 67, "sound": "energy" },
+    { "id": "b19", "actor": "jinwoo", "action": "guard", "start": 67, "end": 71, "sound": "combat" },
+    { "id": "b20", "actor": "naruto", "action": "strike", "start": 67, "end": 71, "sound": "combat" },
+    { "id": "b21", "actor": "jinwoo", "action": "strike", "start": 71, "end": 76, "sound": "combat" },
+    { "id": "b22", "actor": "naruto", "action": "impact", "start": 71, "end": 76, "sound": "combat" },
+    { "id": "b23", "actor": "jinwoo", "action": "strike", "start": 76, "end": 81, "sound": "combat" },
+    { "id": "b24", "actor": "naruto", "action": "ko", "start": 76, "end": 81, "sound": "combat" },
+    { "id": "b25", "actor": "jinwoo", "action": "recover", "start": 81, "end": 86, "sound": "energy" },
+    { "id": "b26", "actor": "naruto", "action": "ko", "start": 81, "end": 86, "sound": "none" },
+    { "id": "b27", "actor": "jinwoo", "action": "idle", "start": 86, "end": 90 },
+    { "id": "b28", "actor": "naruto", "action": "ko", "start": 86, "end": 90, "sound": "none" }
+  ],
+  "cues": [
+    { "id": "c01", "speaker": "jinwoo", "start": 10, "end": 13, "ja": "ここで終わりだ。" },
+    { "id": "c02", "speaker": "naruto", "start": 19, "end": 22.5, "ja": "まだだ、諦めねえ！" },
+    { "id": "c03", "speaker": "jinwoo", "start": 46, "end": 49.5, "ja": "お前の動きは読めている。" },
+    { "id": "c04", "speaker": "naruto", "start": 64, "end": 68, "ja": "影分身の術！" },
+    { "id": "c05", "speaker": "jinwoo", "start": 74, "end": 77.5, "ja": "影よ、集え。" },
+    { "id": "c06", "speaker": "naruto", "start": 86.5, "end": 89.5, "ja": "強え…な…。" }
+  ]
+}

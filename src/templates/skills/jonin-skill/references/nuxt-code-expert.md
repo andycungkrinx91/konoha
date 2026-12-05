@@ -26,78 +26,78 @@ All generated Nuxt code must follow dynamic, domain-driven composition rather th
 
 ## 💻 Production-Ready Nuxt 3 Component Templates
 
-### 1. `assets/css/main.css` (Tailwind v4 & 10 Theme Directives)
+### 1. `assets/css/main.css` (Tailwind v4, 4-Gradient & Full Glassmorphism Directives)
 ```css
 @import "tailwindcss";
 
 :root {
-  --theme-primary: #4f46e5;
-  --theme-accent: #06b6d4;
-  --theme-gradient: linear-gradient(135deg, #4f46e5, #06b6d4);
+  --bg-canvas: #0c0a0a;
+  --grad-1: #4f46e5;
+  --grad-2: #8b5cf6;
+  --grad-3: #ec4899;
+  --grad-4: #06b6d4;
+  --theme-primary: var(--grad-1);
+  --theme-accent: var(--grad-4);
+  --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --theme-glow: rgba(79, 70, 229, 0.35);
-  --theme-surface: rgba(255, 255, 255, 0.85);
-  --theme-border: rgba(0, 0, 0, 0.08);
+  --theme-surface: rgba(18, 15, 16, 0.68);
+  --theme-border: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
 }
 
 [data-theme="nebula"] {
-  --theme-primary: #4f46e5;
-  --theme-accent: #06b6d4;
-  --theme-gradient: linear-gradient(135deg, #4f46e5, #06b6d4);
+  --grad-1: #4f46e5; --grad-2: #7c3aed; --grad-3: #ec4899; --grad-4: #06b6d4;
   --theme-glow: rgba(79, 70, 229, 0.35);
 }
 [data-theme="aurora"] {
-  --theme-primary: #059669;
-  --theme-accent: #10b981;
-  --theme-gradient: linear-gradient(135deg, #059669, #10b981);
+  --grad-1: #059669; --grad-2: #10b981; --grad-3: #06b6d4; --grad-4: #3b82f6;
   --theme-glow: rgba(5, 150, 105, 0.35);
 }
 [data-theme="sunset"] {
-  --theme-primary: #e11d48;
-  --theme-accent: #f59e0b;
-  --theme-gradient: linear-gradient(135deg, #e11d48, #f59e0b);
+  --grad-1: #e11d48; --grad-2: #f43f5e; --grad-3: #f97316; --grad-4: #f59e0b;
   --theme-glow: rgba(225, 29, 72, 0.35);
 }
 [data-theme="ocean"] {
-  --theme-primary: #0284c7;
-  --theme-accent: #3b82f6;
-  --theme-gradient: linear-gradient(135deg, #0284c7, #3b82f6);
+  --grad-1: #0284c7; --grad-2: #06b6d4; --grad-3: #3b82f6; --grad-4: #14b8a6;
   --theme-glow: rgba(2, 132, 199, 0.35);
 }
 [data-theme="forest"] {
-  --theme-primary: #15803d;
-  --theme-accent: #84cc16;
-  --theme-gradient: linear-gradient(135deg, #15803d, #84cc16);
+  --grad-1: #15803d; --grad-2: #16a34a; --grad-3: #10b981; --grad-4: #84cc16;
   --theme-glow: rgba(21, 128, 61, 0.35);
 }
 [data-theme="volcano"] {
-  --theme-primary: #dc2626;
-  --theme-accent: #ea580c;
-  --theme-gradient: linear-gradient(135deg, #dc2626, #ea580c);
+  --grad-1: #dc2626; --grad-2: #ea580c; --grad-3: #f59e0b; --grad-4: #e11d48;
   --theme-glow: rgba(220, 38, 38, 0.35);
 }
 [data-theme="sakura"] {
-  --theme-primary: #db2777;
-  --theme-accent: #f472b6;
-  --theme-gradient: linear-gradient(135deg, #db2777, #f472b6);
+  --grad-1: #db2777; --grad-2: #f472b6; --grad-3: #a855f7; --grad-4: #fb7185;
   --theme-glow: rgba(219, 39, 119, 0.35);
 }
 [data-theme="cyberpunk"] {
-  --theme-primary: #7c3aed;
-  --theme-accent: #06b6d4;
-  --theme-gradient: linear-gradient(135deg, #7c3aed, #06b6d4);
+  --grad-1: #7c3aed; --grad-2: #d946ef; --grad-3: #06b6d4; --grad-4: #22d3ee;
   --theme-glow: rgba(124, 58, 237, 0.35);
 }
 [data-theme="midnight"] {
-  --theme-primary: #1e293b;
-  --theme-accent: #64748b;
-  --theme-gradient: linear-gradient(135deg, #1e293b, #64748b);
+  --grad-1: #1e293b; --grad-2: #334155; --grad-3: #6366f1; --grad-4: #38bdf8;
   --theme-glow: rgba(30, 41, 59, 0.35);
 }
 [data-theme="gold"] {
-  --theme-primary: #d97706;
-  --theme-accent: #f59e0b;
-  --theme-gradient: linear-gradient(135deg, #d97706, #f59e0b);
+  --grad-1: #d97706; --grad-2: #f59e0b; --grad-3: #fbbf24; --grad-4: #ea580c;
   --theme-glow: rgba(217, 119, 6, 0.35);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+}
+
+.glass-surface {
+  background: linear-gradient(145deg, var(--theme-surface), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--theme-border);
+  box-shadow: var(--glass-specular);
 }
 
 @keyframes pulse-glow {
@@ -208,7 +208,7 @@ function handleMouseLeave() {
 
     <div class="relative z-10 max-w-5xl mx-auto px-8 py-16 w-full flex flex-col justify-between min-h-[460px] md:min-h-[560px]">
       <div>
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-white/10 backdrop-blur-md border border-white/20 text-white mb-6">
+        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold tracking-wider uppercase bg-white/10 backdrop-blur-lg backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] text-white mb-6">
           <PhSparkle class="w-3.5 h-3.5" style="color: var(--theme-accent)" />
           <span>{{ slides[current].tag }}</span>
         </div>
@@ -223,7 +223,7 @@ function handleMouseLeave() {
           <div
             v-for="(spec, i) in slides[current].specs"
             :key="i"
-            class="px-4 py-2 rounded-xl bg-black/60 backdrop-blur-md border border-white/10 flex flex-col"
+            class="px-4 py-2 rounded-xl bg-black/60 backdrop-blur-lg backdrop-saturate-150 border border-white/15 shadow-[inset_0_1px_0_rgba(255,255,255,0.18)] flex flex-col"
           >
             <span class="text-[11px] uppercase tracking-wider text-zinc-400 font-medium">{{ spec.label }}</span>
             <span class="text-sm font-bold text-white">{{ spec.value }}</span>

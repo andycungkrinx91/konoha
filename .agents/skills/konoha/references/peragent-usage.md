@@ -1,4 +1,4 @@
-# 🍃 Konoha 9-Ninja Specialist Roster, Parallel Worktree Isolation & Operational Boundaries (v2.2.25)
+# 🍃 Konoha 9-Ninja Specialist Roster, Parallel Worktree Isolation & Operational Boundaries (v2.2.26)
 
 Technical reference on the 9-agent roster (`@sannin` router + 8 spawnable specialists), parallel git worktree contracts, strict tool permission matrices, compact skill loading (`use_skills`), and ADHD/anti-slop discipline.
 
@@ -6,7 +6,7 @@ Technical reference on the 9-agent roster (`@sannin` router + 8 spawnable specia
 
 ## 👥 Official 9-Ninja Roster (`@sannin` Router + 8 Spawnable Specialists)
 
-`@sannin` acts strictly as the MCP Router & Orchestrator (never spawned as a worker). All 8 specialist subagents (`SPAWNABLE_SUBAGENTS` in `src/mcp/lazy_subagent.js`) can be spawned individually or concurrently in parallel waves across all 8 supported clients:
+`@sannin` acts strictly as the MCP Router & Orchestrator (never spawned as a worker). All 8 specialist subagents (`SPAWNABLE_SUBAGENTS` in `src/mcp/lazy_subagent.ts`) can be spawned individually or concurrently in parallel waves across all 8 supported clients:
 
 | Specialist | Role | Core Responsibility | Tool Mutation Permission |
 |---|---|---|---|
@@ -22,23 +22,23 @@ Technical reference on the 9-agent roster (`@sannin` router + 8 spawnable specia
 
 ---
 
-## 🥷 How a Spawn Actually Happens (`src/mcp/subagent_spawner.js`)
+## 🥷 How a Spawn Actually Happens (`src/mcp/subagent_spawner.ts`)
 
 A spawn is a child process, not an in-process call. Five things must line up, and each of them was a shipped defect before it did:
 
-1. **Client identity is decided by state-directory path, not by an env var name.** OMP exports no `OMP_*` marker and reuses `PI_*` verbatim, so `src/mcp/client_detection.js` checks `OMP_STATE_ENV_VARS` and `_envPointsAtOmpStateDir()` **before** the Pi branch. `src/mcp/protocol.js#resolveClientFromInfo` repeats the ordering — a second detector with the old order reintroduces the same bug on the other path.
+1. **Client identity is decided by state-directory path, not by an env var name.** OMP exports no `OMP_*` marker and reuses `PI_*` verbatim, so `src/mcp/client_detection.ts` checks `OMP_STATE_ENV_VARS` and `_envPointsAtOmpStateDir()` **before** the Pi branch. `src/mcp/protocol.ts#resolveClientFromInfo` repeats the ordering — a second detector with the old order reintroduces the same bug on the other path.
 2. **The gate is the harness *binary*, not native-tool support.** `validateSpawnCapability` walks `HARNESS_PATH_ORDER` with `findExecutableOnPath`, which honours `PATHEXT` on Windows and the POSIX exec bit — a file that merely exists is not runnable. `cli` and `universal` resolve through `resolveInstalledHarnessClient` to whichever harness is actually installed.
 3. **OMP needs its identity passed, and its `task` schema is exact.** `omp -p --agent` exits 2; identity goes through `-p --append-system-prompt`. A `tasks[]` item carries `solutionSpace` and must **not** carry `cwd` or `isolated`, and `spawnTaskArg` strips backticks at that one source.
 4. **Windows shims are not executables.** A `.cmd`/`.bat` harness goes through `ComSpec /d /s /c` with `windowsVerbatimArguments`, newlines flattened only on that route, and `_prepareSpawnSpec` must carry the flag into `_executeSpawnSpec`. Killing it means `taskkill /T` (`windowsKillInvocation`), not `child.kill()`.
-5. **The CLI fallback quotes for the platform it is on.** `lazy_subagent.js` emits `--task '<posix-quoted>' --execute`; `_shellQuotePosix` output is wrong on `cmd.exe`, which is why the CLI route is a fallback and not the default.
+5. **The CLI fallback quotes for the platform it is on.** `lazy_subagent.ts` emits `--task '<posix-quoted>' --execute`; `_shellQuotePosix` output is wrong on `cmd.exe`, which is why the CLI route is a fallback and not the default.
 
-Guards: `tests/test_spawn_harness_contracts.js` (16 checks, including a faked `win32` with a lowercase `PATHEXT`) and `tests/test_subagent_spawning_p0.js` (9 checks, POSIX-gated where the platform matters). A change to any of the five without a matching assertion is a regression the suite cannot see.
+Guards: `tests/test_spawn_harness_contracts.ts` (16 checks, including a faked `win32` with a lowercase `PATHEXT`) and `tests/test_subagent_spawning_p0.ts` (9 checks, POSIX-gated where the platform matters). A change to any of the five without a matching assertion is a regression the suite cannot see.
 
 ---
 
 ## 🌿 Per-Agent Contract & Git Worktree (`git worktree`) Parallel Isolation
 
-Implemented in `src/mcp/worktree_isolation.js` and enforced by `src/agent_contract.js`:
+Implemented in `src/mcp/worktree_isolation.ts` and enforced by `src/agent_contract.ts`:
 1. **Isolated Worktree Per Parallel Slice**: Each parallel mutating worker receives a dedicated git worktree (`~/.konoha/tmp/<client>/<session>/worktrees/<task_id>_<agent>_<slice>/`) on branch `konoha/wt/<task_id>-<agent>-<slice>` branched from a shared `base_sha`.
 2. **Disjoint `owned_files` Contract**: Each parallel worker is assigned an explicit `owned_files` list. Modifying files outside `owned_files` or outside `worktree_path` triggers an immediate `@advisor` `INTERRUPT_CORRECTION` and is refused at merge-back.
 3. **Pre-Commit Syntax & Conflict Gate (`syntaxGateForFiles`)**: Validates `.js`/`.cjs`/`.mjs` (`node --check`), `.py` (`py_compile`), `.json` (`JSON.parse`), and rejects any file containing git conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`) before merging.
@@ -49,4 +49,4 @@ Implemented in `src/mcp/worktree_isolation.js` and enforced by `src/agent_contra
 ## ⚡ Compact Skill Loading (`use_skills` <= 6,400 Bytes) & Active Discipline Skills
 
 - Every specialist subagent retains **`i-have-adhd`** and **`antislop*`** (`antislop`, `antislop-code`, `antislop-human`, `antislop-ui`, `antislop-layoutmobile`, `antislop-copywriting`) in `src/templates/agents.yaml`.
-- When a subagent calls `konoha.use_skills` with multiple skills (e.g. `["genin-skill","i-have-adhd","antislop","antislop-human","antislop-code"]`), `src/mcp/skills_retrieval.js` compiles a structured digest capped at **`<= 6,400 bytes` (`<= 1,600 tokens`)** total (`~5.0 KB` on Turn 1, `~2.8 KB` on repeat calls via session deduplication), eliminating the legacy `~12.1k token` MCP response warning while preserving 100% of core rules and section pointers.
+- When a subagent calls `konoha.use_skills` with multiple skills (e.g. `["genin-skill","i-have-adhd","antislop","antislop-human","antislop-code"]`), `src/mcp/skills_retrieval.ts` compiles a structured digest capped at **`<= 6,400 bytes` (`<= 1,600 tokens`)** total (`~5.0 KB` on Turn 1, `~2.8 KB` on repeat calls via session deduplication), eliminating the legacy `~12.1k token` MCP response warning while preserving 100% of core rules and section pointers.

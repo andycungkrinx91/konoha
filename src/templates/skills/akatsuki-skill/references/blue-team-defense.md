@@ -11,7 +11,8 @@ The Blue-Team Defender workflow is a comprehensive, non-invasive security audit 
 2. **Defensive Inspections**:
    - **Secret Scanning**: Check for exposed credentials, API keys, tokens, `.env` files.
    - **Static Analysis & Sanitization**: Verify parameterized queries, HTML encoding, boundary validation.
-   - **Skill Guardian Perimeter**: Evaluate all local skills and scripts against `src/workflow/kage-reviewer/skill_guardian.js`.
+   - **Zero-Hidden-Errors & Suppression Audit**: Actively flag empty `catch` blocks, ignored/swallowed promise rejections, silenced logs or `stderr`, bypassed error checks, fake happy-path fallback returns, and suppressed build/test/runtime warnings (`high`/`critical` severity).
+   - **Skill Guardian Perimeter**: Evaluate all local skills and scripts against `src/workflow/kage-reviewer/skill_guardian.ts`.
    - **Supply Chain / CVE Audit**: Run package dependency audit to ensure 0 High / 0 Critical CVEs.
 
 3. **Classification & Evidence**:

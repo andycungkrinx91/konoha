@@ -1,5 +1,5 @@
-<script>
-  import RemoteAccess from '../../components/RemoteAccess.svelte';
+<script lang="ts">
+  import RemoteAccess from "#lib/features/remote/RemoteAccess.svelte";
 </script>
 
 <RemoteAccess />

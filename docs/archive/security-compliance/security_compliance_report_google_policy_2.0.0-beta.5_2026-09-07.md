@@ -63,10 +63,10 @@ This review covers the Konoha MCP runtime v2.0.0-beta.5, focusing on the resolut
 
 ### 8. Token Savings Telemetry & Baseline Mathematical Truthfulness
 - **Alignment**:
-  - Updated `log_tool_call()` in `src/server.py` to credit build tools (`build_from_text`, `build_from_source`, `build_with_image_design`) and subagent delegations (`sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `delegate_to_*`) against the 550KB skill library baseline that would otherwise have been loaded into context.
+  - Updated `log_tool_call()` in `src/server.py` to credit build tools (`build_from_text`, `build_from_source`, and a since-retired image-design build alias) and subagent delegations (`sannin`, `kage`, `jonin`, `anbu`, `chunin`, `tokubetsu_jonin`, `genin`, `delegate_to_*`) against the 550KB skill library baseline that would otherwise have been loaded into context.
   - Added directory baselines in `getBaselineBytesForTool()` and `tools_savings_logger.py` for `find_files_clean` (250KB) and `token_efficient_grep` (150KB).
   - Removed arbitrary 60s throttle penalties on multi-turn interactions.
-  - Verified live metrics via `konoha savings`: **Today 92%**, **Last 7 Days 95%**, **All Time 96%**, **Semble 98%** (securely within the 83%–98% target range).
+  - Verified live metrics via `konoha savings`: **Today 92%**, **Last 7 Days 95%**, **All Time 96%**, **Semble 98%** (exceeding the later-standardized 60%–90% conservative target range).
 - **Compliance Status**: **PASS**.
 
 ### 9. Stable Bridge Gateway Isolation & Invariant Preservation

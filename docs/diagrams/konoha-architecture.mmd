@@ -1,0 +1,54 @@
+---
+title: Konoha Architecture
+---
+flowchart TD
+    subgraph g0_clients["Client layer"]
+      clients(["8 Coding Clients"])
+      mcp(["MCP Server (konoha)"])
+    end
+    subgraph g1_orchestration["Orchestration"]
+      sannin["sannin router"]
+      langgraph["LangGraph state machine"]
+      hitl{{"HITL gates"}}
+    end
+    subgraph g2_specialists["Specialist roster"]
+      kage["kage"]
+      jonin["jonin"]
+      anbu["anbu"]
+      genin["genin"]
+      chunin["chunin"]
+      tokubetsu_jonin["tokubetsu_jonin"]
+      akatsuki["akatsuki"]
+      yamanaka["yamanaka"]
+    end
+    subgraph g3_tools["Native tool surface"]
+      bounded_tools["Bounded file tools"]
+      code_intel["Code intelligence (FTS5 + vector)"]
+      doc_engine["Document engine (DOCX/PDF/XLSX/PPTX)"]
+      diagram_export["Diagram export (Mermaid + WebP)"]
+    end
+    subgraph g4_state["Runtime state"]
+      sqlite[("SQLite (WAL)")]
+      skills_fts[("Skills FTS5 index")]
+      memory[("Persona + project memory")]
+    end
+    clients -->|stdio / HTTP| mcp
+    mcp --> sannin
+    sannin --> langgraph
+    langgraph -->|gate| hitl
+    langgraph --> kage
+    langgraph --> jonin
+    langgraph --> anbu
+    langgraph --> genin
+    langgraph --> chunin
+    langgraph --> tokubetsu_jonin
+    langgraph --> akatsuki
+    langgraph --> yamanaka
+    sannin --> bounded_tools
+    sannin --> code_intel
+    sannin --> doc_engine
+    doc_engine --> diagram_export
+    bounded_tools --> sqlite
+    code_intel --> sqlite
+    sannin --> skills_fts
+    langgraph --> memory

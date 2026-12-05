@@ -10,8 +10,8 @@ import sys
 import blender_worker_compute as _compute
 from blender_worker_compute import (
     _CYCLES_SAMPLES,
-    _cycles_assignable,
     RenderAttempt,
+    _cycles_assignable,
     bake_normal_map,
     build_principled_material,
     configure_compute,
@@ -22,8 +22,8 @@ from blender_worker_compute import (
     ensure_mesh_uvs,
     get_last_compute_info,
     mesh_objects,
-    normalize_render_purpose,
     node_material_spec,
+    normalize_render_purpose,
     render_with_gpu_fallback,
     scene_mesh_stats,
     scene_report,
@@ -31,7 +31,6 @@ from blender_worker_compute import (
     set_render_engine,
     wants_gpu_compute,
 )
-
 
 INSPECTION_VIEWS = ("front", "side", "top", "three_quarter")
 

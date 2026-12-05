@@ -1,35 +1,39 @@
 {
   "name": "konoha-web",
-  "version": "2.2.25",
+  "version": "2.2.26",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=24.0.0"
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build && node scripts/write-build-meta.js",
+    "build": "vite build && node scripts/write-build-meta.ts",
     "preview": "node build/index.js",
     "start": "node build/index.js",
     "check": "svelte-kit sync && svelte-check --threshold error",
     "lint": "svelte-kit sync && svelte-check --threshold error",
+    "test:unit": "node tests/design_motion_and_structure.test.ts && node tests/gate_review.test.ts && node tests/village_activity.test.ts && node tests/floating_island_activity.test.ts && node tests/threlte_anime.test.ts && node tests/yamanaka_studio.test.ts && node tests/forma_3d_pipeline_ui.test.ts",
     "test:e2e": "KONOHA_BOOTSTRAP_PASSWORD=konohagakure playwright test"
   },
   "imports": {
     "#lib/*": "./src/lib/*"
   },
   "devDependencies": {
-    "@playwright/test": "^1.64.1",
-    "@sveltejs/adapter-node": "^6.0.1",
-    "@sveltejs/kit": "^3.1.1",
-    "@sveltejs/vite-plugin-svelte": "^7.3.1",
-    "@tailwindcss/vite": "^4.3.3",
+    "@playwright/test": "1.64.1",
+    "@sveltejs/adapter-node": "^6.0.6",
+    "@sveltejs/kit": "^3.4.1",
+    "@sveltejs/vite-plugin-svelte": "^7.3.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@threlte/core": "8.7.0",
+    "@threlte/extras": "9.23.1",
     "@types/three": "^0.187.0",
-    "svelte": "^5.57.2",
-    "svelte-check": "^4.7.7",
-    "tailwindcss": "^4.3.3",
-    "three": "^0.187.0",
-    "vite": "^8.3.5"
+    "svelte": "^5.59.2",
+    "svelte-check": "^4.7.8",
+    "tailwindcss": "^4.3.5",
+    "three": "0.187.0",
+    "vite": "^8.4.0"
   },
   "dependencies": {}
 }

@@ -10,6 +10,7 @@ Requires: Python 3.8+ (stdlib only)
 import argparse
 import csv
 import json
+from pathlib import Path
 import re
 import sys
 from collections import defaultdict

@@ -140,7 +140,8 @@ def main():
         edges = transitive_reduce(list(classes), edges)
 
     strip = base + "." if base else ""
-    short = lambda m: m[len(strip) :] if strip and m.startswith(strip) else m
+    def short(m):
+        return m[len(strip) :] if strip and m.startswith(strip) else m
 
     def node(cid):
         # No hard-coded colour: autolayout tints nodes by their group (module),

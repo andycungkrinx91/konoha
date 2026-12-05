@@ -148,7 +148,8 @@ def main():
     if not args.no_reduce:
         edges = transitive_reduce(list(modules), edges)
     strip = common_dir(list(modules))
-    label = lambda m: (m[len(strip) :] if strip and m.startswith(strip) else m) or m
+    def label(m):
+        return (m[len(strip) :] if strip and m.startswith(strip) else m) or m
 
     def node(m):
         d = {"id": m, "label": label(m)}

@@ -1,0 +1,38 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { spawnSync } = require('child_process');
+
+test('Batch 4: package.json defines mandatory build, lint, start, and test scripts', (t) => {
+  const rootPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../package.json'), 'utf8'));
+  assert.ok(rootPkg.scripts.build, 'Must define build script');
+  assert.ok(rootPkg.scripts.lint, 'Must define lint script');
+  assert.ok(rootPkg.scripts.start, 'Must define start script');
+  assert.ok(rootPkg.scripts.test, 'Must define test script');
+});
+
+test('Batch 4: npm run lint executes successfully with 0 errors across backend codebase', (t) => {
+  const rootDir = path.resolve(__dirname, '..');
+  // Full-tree lint takes ~90 s on a Linux host and noticeably longer in a VM,
+  // so 30 s could never pass. Cap generously but finite to catch a true hang.
+  const res = spawnSync(process.execPath, ['scripts/lint.ts'], {
+    cwd: rootDir,
+    encoding: 'utf8',
+    timeout: 600000
+  });
+
+  assert.strictEqual(res.status, 0, `Linter must exit with 0:\n${res.stderr || res.stdout}`);
+  assert.ok(res.stdout.includes('0 errors and 0 warnings'), 'Linter output must confirm 0 errors and 0 warnings');
+});
+
+test('Batch 4: apps/web Playwright dependency is pinned hermetically', (t) => {
+  const webPkg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../apps/web/package.json'), 'utf8'));
+  const pwDep = webPkg.devDependencies?.['@playwright/test'];
+  // Reviewed versions only. 1.65.1 joined with the Stage 1 dependency bump; the point of the
+  // list is that the version is a deliberate choice, not that a caret is forbidden.
+  const ALLOWED_PW = ['1.50.1', '1.64.1', '^1.64.1', '1.65.1', '^1.65.1'];
+  assert.ok(ALLOWED_PW.includes(pwDep), `apps/web @playwright/test must be a reviewed pin (found: ${pwDep})`);
+});

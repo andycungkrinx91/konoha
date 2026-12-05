@@ -271,3 +271,128 @@ export function motionReveal(
   <canvas bind:this={canvasEl} data-3d-stage="true" class="w-full h-full block"></canvas>
 </div>
 ```
+
+---
+
+## 6. Modern Scroll Interaction Effects (`scroll()` Progress, Sticky Glass & `prefers-reduced-motion`)
+
+```ts
+// src/lib/scrollChoreography.ts
+import { inView, scroll, animate, stagger, spring } from 'motion';
+
+export function mountScrollEffects(progressEl: HTMLElement | null, gridEl: HTMLElement | null): () => void {
+  if (typeof window === 'undefined') return () => {};
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const cleanups: Array<() => void> = [];
+
+  if (progressEl) {
+    const stopProgress = scroll(
+      animate(progressEl, { transform: ['scaleX(0)', 'scaleX(1)'] })
+    );
+    cleanups.push(() => stopProgress());
+  }
+
+  if (gridEl && !reduced) {
+    const stopReveal = inView(
+      gridEl,
+      () => {
+        const items = gridEl.querySelectorAll<HTMLElement>('[data-scroll-item]');
+        if (!items.length) return;
+        const ctrl = animate(
+          items,
+          { opacity: [0, 1], transform: ['translateY(20px)', 'translateY(0px)'] },
+          { type: spring, stiffness: 280, damping: 24, delay: stagger(0.06) }
+        );
+        return () => ctrl.stop();
+      },
+      { amount: 0.15 }
+    );
+    cleanups.push(() => stopReveal());
+  }
+
+  return () => {
+    for (const stop of cleanups) stop();
+  };
+}
+```
+
+## 7. Interactive Hero Banner Carousel Transitions in Svelte 5 (`Tween` + Swipe + Keyboard + Hover/Focus Pause)
+
+```svelte
+<script lang="ts">
+  import { Tween } from 'svelte/motion';
+  import { cubicOut } from 'svelte/easing';
+  import { onDestroy, onMount } from 'svelte';
+
+  export interface SlideItem {
+    id: string;
+    headline: string;
+    summary: string;
+  }
+
+  let { slides = [] as SlideItem[] } = $props<{ slides?: SlideItem[] }>();
+  let activeIndex = $state(0);
+  let paused = $state(false);
+  let touchX = $state<number | null>(null);
+  let timer: ReturnType<typeof setInterval> | null = null;
+
+  const slideOffset = new Tween(0, { duration: 320, easing: cubicOut });
+
+  function selectSlide(next: number): void {
+    if (!slides.length) return;
+    const bounded = ((next % slides.length) + slides.length) % slides.length;
+    activeIndex = bounded;
+    const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    slideOffset.set(0, { duration: 0 });
+    if (!reduced) void slideOffset.set(1, { duration: 320 });
+  }
+
+  onMount(() => {
+    if (slides.length <= 1 || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    timer = setInterval(() => {
+      if (!paused) selectSlide(activeIndex + 1);
+    }, 5200);
+  });
+
+  onDestroy(() => {
+    if (timer) clearInterval(timer);
+  });
+</script>
+
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+<section
+  aria-roledescription="carousel"
+  aria-label="Featured showcase highlights"
+  tabindex="0"
+  onkeydown={(e) => {
+    if (e.key === 'ArrowRight') { e.preventDefault(); selectSlide(activeIndex + 1); }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); selectSlide(activeIndex - 1); }
+  }}
+  onmouseenter={() => { paused = true; }}
+  onmouseleave={() => { paused = false; }}
+  onfocusin={() => { paused = true; }}
+  onfocusout={() => { paused = false; }}
+  ontouchstart={(e) => { touchX = e.touches[0]?.clientX ?? null; }}
+  ontouchend={(e) => {
+    if (touchX === null) return;
+    const dx = (e.changedTouches[0]?.clientX ?? touchX) - touchX;
+    if (Math.abs(dx) > 40) selectSlide(activeIndex + (dx < 0 ? 1 : -1));
+    touchX = null;
+  }}
+>
+  {#if slides[activeIndex]}
+    <div style="opacity: {0.75 + 0.25 * slideOffset.current}; transform: translateY({(1 - slideOffset.current) * 8}px);">
+      <h2>{slides[activeIndex].headline}</h2>
+      <p>{slides[activeIndex].summary}</p>
+    </div>
+  {/if}
+  <div role="tablist" aria-label="Slide pagination">
+    {#each slides as s, idx (s.id)}
+      <button type="button" role="tab" aria-selected={idx === activeIndex} aria-label="Slide {idx + 1}" onclick={() => selectSlide(idx)}></button>
+    {/each}
+  </div>
+  <button type="button" aria-label="Previous slide" onclick={() => selectSlide(activeIndex - 1)}>Prev</button>
+  <button type="button" aria-label="Next slide" onclick={() => selectSlide(activeIndex + 1)}>Next</button>
+</section>
+```
+

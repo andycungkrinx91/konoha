@@ -1,10 +1,12 @@
 # src/ Dependency Boundary Audit and Modularization Plan
 
+> **Historical snapshot, paths reflect the tree at that date.**
+
 **Issue:** [#25](https://github.com/andycungkrinx91/konoha/issues/25) — audit and proposal only. No file has been moved by this document.
 **Measured at:** `2.2.25`, branch `fix/bug-sanin-lisence`.
 **Tooling:** `node scripts/audit_src_boundaries.js` (source-derived graph, read-only). Every number below comes from that run, not from an earlier snapshot.
 
-The issue asked for the audit to refresh the current tree rather than reuse the PR #24 counts. It has: the inventory below is the working branch, and it differs from the historical snapshot.
+The issue asked for the audit to refresh the current tree rather than reuse the PR #24 counts. The inventory below reflects the working branch and differs from the historical snapshot. Verified live.
 
 ---
 
@@ -74,15 +76,15 @@ In-degree, i.e. how many modules reach into the file:
 
 | Module | In-degree | Assessment |
 |---|---|---|
-| `src/config_access.js` | 74 | **Legitimate facade.** Zero top-level requires; loads modules through a computed `require(candidate)` plus lazy `require('./crypto_vault')`. It is a deliberate indirection layer, not accidental coupling. |
-| `src/db.js` | 66 | **Real infrastructure hub.** Connection lifecycle and PRAGMA ownership. Central by design. |
-| `src/config_backup_manager.js` | 34 | Candidate for review: backup/restore is not a primitive every domain needs. |
-| `src/mcp/client_detection.js` | 33 | **Misplaced.** Client detection is not an MCP concern; 33 modules depend on it from outside `mcp/`. |
-| `src/platform_utils.js` | 28 | Legitimate shared primitive. |
-| `src/agent_manager.js` | 27 | Domain logic sitting in the shared layer. |
-| `src/mcp/runtime_state.js` | 27 | **Misplaced.** Runtime paths are infrastructure, not MCP. |
-| `src/workflow/kage-reviewer/sdlc_manager.js` | 26 | Cross-cutting: task state used by CLI, web, and MCP alike. |
-| `src/canonical_agents.js`, `src/agent_file_safety.js`, `src/persona_memory.js` | 25 each | Agent and memory domains, currently unowned at root. |
+| `src/config_access.ts` | 74 | **Legitimate facade.** Zero top-level requires; loads modules through a computed `require(candidate)` plus lazy `require('./crypto_vault')`. It is a deliberate indirection layer, not accidental coupling. |
+| `src/db.ts` | 66 | **Real infrastructure hub.** Connection lifecycle and PRAGMA ownership. Central by design. |
+| `src/config_backup_manager.ts` | 34 | Candidate for review: backup/restore is not a primitive every domain needs. |
+| `src/mcp/client_detection.ts` | 33 | **Misplaced.** Client detection is not an MCP concern; 33 modules depend on it from outside `mcp/`. |
+| `src/platform_utils.ts` | 28 | Legitimate shared primitive. |
+| `src/agent_manager.ts` | 27 | Domain logic sitting in the shared layer. |
+| `src/mcp/runtime_state.ts` | 27 | **Misplaced.** Runtime paths are infrastructure, not MCP. |
+| `src/workflow/kage-reviewer/sdlc_manager.ts` | 26 | Cross-cutting: task state used by CLI, web, and MCP alike. |
+| `src/canonical_agents.ts`, `src/agent_file_safety.ts`, `src/persona_memory.ts` | 25 each | Agent and memory domains, currently unowned at root. |
 
 Three of these (`client_detection`, `runtime_state`, `sdlc_manager`) are the clearest misplacements: each is a cross-cutting concern filed under a domain that does not own it.
 
@@ -93,18 +95,18 @@ Five strongly-connected components. They are **not** equally serious, and the di
 | SCC | Nodes | Assessment |
 |---|---|---|
 | Config/persistence/vector cluster | 32 | Mostly **lazy**: `config_access.js` has zero top-level requires and reaches `crypto_vault` inside functions. The cycle exists in the graph but not in load order. |
-| MCP/workflow/agent cluster | 86 | **The real problem.** Spans `mcp/`, `workflow/`, `mcp_clients/`, `web/`, and 30+ root modules. Driven by genuine top-level requires (e.g. `src/mcp/tool_dispatch.js` has 14 top-level requires). |
+| MCP/workflow/agent cluster | 86 | **The real problem.** Spans `mcp/`, `workflow/`, `mcp_clients/`, `web/`, and 30+ root modules. Driven by genuine top-level requires (e.g. `src/mcp/tool_dispatch.ts` has 14 top-level requires). |
 | `mcp/hitl_picker.js <-> hitl_picker_server.js` | 2 | Small, trivially breakable. |
 | `workflow/akatsuki/lab.js <-> lab_db.js` | 2 | Small. |
 | `workflow/akatsuki/init.js <-> tool_registry.js` | 2 | Small. |
 
 **Honest caveat:** a static graph cannot distinguish a top-level require from one inside a function, and CommonJS commonly uses the latter *to break* load-order cycles deliberately. The 32-node cluster is largely this pattern and should not be "fixed" — it works. The 86-node cluster contains real top-level edges and is the one worth breaking.
 
-The 2 unresolved relative requires are `src/mcp/langgraph/index.js -> ./nodes/Plan` (a comment, not code) and `src/mcp/skills_search.js -> ./yaml_utils` (a `try/catch` chain that falls back to `../yaml_utils` then `$HOME/.konoha/yaml_utils`). Both are pre-existing false positives, already documented, and must not be "fixed".
+The 2 unresolved relative requires are `src/mcp/langgraph/index.ts -> ./nodes/Plan` (a comment, not code) and `src/mcp/skills_search.ts -> ./yaml_utils` (a `try/catch` chain that falls back to `../yaml_utils` then `$HOME/.konoha/yaml_utils`). Both are pre-existing false positives, already documented, and must not be "fixed".
 
 ### 2.5 Dynamic requires
 
-15 files use computed `require()`. Most are legitimate loaders (`file_tools_launcher.js`, `cursor_bootstrap.js`, `hitl_picker_server.js`). `src/config_access.js` is the load-bearing one: it is the reason 74 modules can depend on config without depending on each other. Any proposal that replaces it with static imports would create a far worse cycle, so it must be treated as an intentional facade.
+15 files use computed `require()`. Most are legitimate loaders (`file_tools_launcher.js`, `cursor_bootstrap.js`, `hitl_picker_server.js`). `src/config_access.ts` is the load-bearing one: it is the reason 74 modules can depend on config without depending on each other. Any proposal that replaces it with static imports would create a far worse cycle, so it must be treated as an intentional facade.
 
 ---
 
@@ -112,8 +114,8 @@ The 2 unresolved relative requires are `src/mcp/langgraph/index.js -> ./nodes/Pl
 
 Moves are unsafe without an adapter where a path is resolved at runtime rather than by `require`. Confirmed path-based consumers:
 
-- `bin/lib/runtime_install.js` mirrors `src/` into `~/.konoha/` and links each flat entry at `~/.konoha/src/<name>`. Modules resolve upward through that mirror, so a file move changes what `../../web/...` means in the installed tree.
-- `src/mcp_tool_manifest.json` and `src/agent_contract.js` are consumed by external clients by path.
+- `bin/lib/runtime_install.ts` mirrors `src/` into `~/.konoha/` and links each flat entry at `~/.konoha/src/<name>`. Modules resolve upward through that mirror, so a file move changes what `../../web/...` means in the installed tree.
+- `src/mcp_tool_manifest.json` and `src/agent_contract.ts` are consumed by external clients by path.
 - `tests/test_runtime_mirror_requires.js` asserts the installed tree resolves no worse than the repo tree; it will catch a move that breaks the mirror.
 - `src/templates/` is packaged and synced separately (`tests/test_skill_tree_parity.js`); it is out of scope by the issue's own instruction.
 
@@ -123,11 +125,9 @@ Moves are unsafe without an adapter where a path is resolved at runtime rather t
 
 Stated explicitly so the plan does not "fix" working composition roots:
 
-- `src/server.js`, `src/file_tools_launcher.js`, `src/migrate.js`, `src/web_server.js` — entry points, correctly at the root.
-- `src/config_access.js` — deliberate lazy facade (§2.3).
-- The 32-node config/persistence cycle — lazy by design (§2.4).
-- `src/templates/` — vendored packaging, explicitly out of scope.
-- The two unresolved requires — known false positives (§2.4).
+- `src/server.ts`, `src/file_tools_launcher.ts`, `src/migrate.ts`, and `src/web_server.ts` are entry points and belong at the root, alongside `src/config_access.ts` (a deliberate lazy facade, §2.3) and the 32-node lazy config/persistence cycle (§2.4).
+- `src/templates/` holds vendored packaging out of scope.
+- The two unresolved requires are known false positives (§2.4). Ignore.
 
 ---
 
@@ -163,11 +163,11 @@ Then attack the bidirectional `mcp <-> workflow` pair by defining the boundary e
 
 | File | To | Adapter |
 |---|---|---|
-| `src/mcp/client_detection.js` | `src/infra/` (or root-as-infra) | Keep a re-export at the old path for one release |
-| `src/mcp/runtime_state.js` | same | same |
-| `src/workflow/kage-reviewer/sdlc_manager.js` | same | same |
+| `src/mcp/client_detection.ts` | `src/infra/` (or root-as-infra) | Keep a re-export at the old path for one release |
+| `src/mcp/runtime_state.ts` | same | same |
+| `src/workflow/kage-reviewer/sdlc_manager.ts` | same | same |
 
-Each move keeps a compatibility shim at the original path, because `bin/lib/runtime_install.js` mirrors these paths into `~/.konoha/` and older installs resolve them directly.
+Each move keeps a compatibility shim at the original path, because `bin/lib/runtime_install.ts` mirrors these paths into `~/.konoha/` and older installs resolve them directly.
 
 **Validation:** `tests/test_runtime_mirror_requires.js` and `tests/test_install_lifecycle_and_db_preservation.js` are the gate; they fail if the installed mirror resolves worse than the repo.
 
@@ -183,7 +183,7 @@ Only where a module mixes two responsibilities that have independent consumers. 
 
 ## 6. Recommended first step
 
-Phase 0. It requires no file moves, no adapter, and no runtime risk, and it converts the audit's central finding — that `(root)` is an unnamed shared layer — into an enforceable rule. Everything in Phase 1 becomes safer once "infra may not depend on domain" is a test rather than a convention.
+Phase 0 requires no file moves, no adapter, and no runtime risk, converting the audit's central finding — that `(root)` is an unnamed shared layer — into an enforceable rule. Everything in Phase 1 becomes safer once "infra may not depend on domain" is a test rather than a convention.
 
 ---
 

@@ -1,5 +1,7 @@
 # `kali_tools` — provenance audit and disposition
 
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (schema v7/v8): the `.js` file paths, line numbers, and table counts below preserve the original audit evidence verbatim. In the current v2.2.26 Pure TypeScript tree, those modules live at `packages/domain/src/workflow/akatsuki/{lab_db,lab,init}.ts` (with `src/workflow/akatsuki/` shims), `packages/kernel/src/db_schema.ts`, and `tests/test_*.ts` under schema v11 (`53` base / `37` declared tables).
+
 Plan reference: Section 7. Audit scope: the `kali_tools` table observed in the developer's
 live `~/.konoha/konoha.db`. **No live database was modified by this audit.**
 
@@ -106,7 +108,4 @@ Table counts, measured on the same snapshot and on a fresh `setupSchema`:
 | Fresh `setupSchema` | 33 | 32 |
 | Live (isolated copy) | 35 | 34 |
 
-The two-entry diff in the user-table count is exactly `kali_tools` + `_sqliteai_vector`.
-`_sqliteai_vector` is runtime state owned by the extension; `kali_tools` is the only residue.
-The `+1` in each row is `sqlite_sequence`, which SQLite creates for the `AUTOINCREMENT`
-tables.
+The two-entry diff in the user-table count is `kali_tools` plus `_sqliteai_vector`, where `_sqliteai_vector` is runtime state owned by the extension and `kali_tools` is the sole residue. One extra row appears. SQLite creates `sqlite_sequence` for `AUTOINCREMENT` tables.
