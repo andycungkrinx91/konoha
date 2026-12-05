@@ -75,19 +75,22 @@ node --version  # Must be >= 24.0.0
 ### ❌ `Runtime not initialized. Run "konoha init --yes" first.`
 
 - **Cause**: the package is installed but `~/.konoha` has no runtime yet. `bin/cli.ts` detects `Cannot find module '…/.konoha/…'` and replaces the raw stack with this message.
-- **Fix**: `konoha init --yes`. Install mode notes: `npm install -g konoha-mcp@latest` (or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs no install-time script at all, so it cannot initialize the runtime for you — and it never will.
+- **Fix**: `konoha init --yes`. Install mode notes: `npm i -g konoha-mcp@latest` (preceded by `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user`, or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs no `konoha-mcp` install-time script, so it cannot initialize the runtime for you — and it never will.
 
 ---
 
-### ❌ `npm error code EALLOWSCRIPTS` during a global install (affected ≤ 2.2.19)
+### ❌ `npm error code EALLOWSCRIPTS` or npm 11+ `install-scripts` warning during a global install
 
-- **Cause**: 2.2.19 and earlier declared an install-time lifecycle script for a guidance-only shim. Stock npm refuses to run lifecycle scripts a package ships unless they are allowlisted, so the install aborted before the CLI was linked. The script itself never executed, and nothing depended on it — it only printed guidance.
-- **Fix**: upgrade to 2.2.20 or later, which ships no lifecycle script at all. Do **not** allowlist lifecycle scripts for this package (no `allowScripts` entry, no npmrc workaround) and do not re-add one; none is needed.
+- **Cause**: 2.2.19 and earlier declared a `konoha-mcp` lifecycle script that caused stock npm to abort before linking the CLI. In 2.2.20+, `konoha-mcp` ships no lifecycle script at all, while transitive embedding dependencies (`onnxruntime-node`, `protobufjs`) carry postinstall scripts that npm 11+ flags (`allowScripts`) unless permitted.
+- **Fix**: use 2.2.20 or later (no `konoha-mcp` postinstall script is needed or allowed), permit `onnxruntime-node,protobufjs` in user npm config (or pass `--allow-scripts=onnxruntime-node,protobufjs` one-shot), and install `konoha-mcp@latest`:
   ```bash
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
+  # Or one-shot without persisting user npm config:
+  # npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest
   konoha init --yes   # or: konoha upgrade
   ```
-- **Note**: the gate only fires when a package ships lifecycle scripts; 2.2.20 ships none, so an `EALLOWSCRIPTS` error means the old version is still being resolved.
+- **Note**: `konoha-mcp` itself still ships zero install hooks, so any `EALLOWSCRIPTS` failure mentioning `konoha-mcp` means an old version (<= 2.2.19) is being resolved; transitive `onnxruntime-node,protobufjs` warnings under npm 11+ are resolved by the `allow-scripts` step above.
 
 ---
 
@@ -97,7 +100,8 @@ node --version  # Must be >= 24.0.0
 - **Behavior**: the command exits `1`, leaves the existing installation and configuration modified by nothing, and does not continue into the runtime lifecycle. An `unverified` version read (`konoha --version` failing) also aborts the run rather than reporting a version it never confirmed.
 - **Fix**: install directly, then re-run:
   ```bash
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
   konoha upgrade --yes
   ```
 - **Windows / interrupted upgrade**: `~/.konoha/.upgrade_pending.json` marks an in-flight upgrade. If you see `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".`, the previous run was killed mid-install (Windows cannot replace a running package, so it hits `EBUSY`). Startup still proceeds normally; just re-run the upgrade.
@@ -111,7 +115,8 @@ node --version  # Must be >= 24.0.0
 - **Fix**: find the shadowing copy and remove or update it, then re-run:
   ```bash
   which -a konoha        # every copy, in PATH order; the first one wins
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
   konoha upgrade --yes
   ```
   If the first entry is a shim you maintain, repoint it at the npm-installed CLI. Do not "fix" this by reordering `PATH` permanently — the next shell will just shadow it again.
@@ -601,7 +606,8 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **nvm-windows**: Konoha works with [nvm-windows](https://github.com/coreybutler/nvm-windows). If `konoha` is missing after switching Node versions, re-run:
   ```powershell
   nvm use <version>
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
   ```
 * **Antigravity on Windows**: Antigravity IDE/CLI primarily supports macOS and Linux. Windows users should use [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) for full integration. Native Windows support is limited.
 * **Cursor on Windows**: Works natively on Windows; ensure `node` is on PATH.

@@ -67,7 +67,7 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 
 | Mode | Command | Behavior |
 |:---|:---|:---|
-| **Persistent global install** | `npm install -g konoha-mcp@latest` (or `pnpm add -g konoha-mcp@latest`); from a packed tarball, `npm install -g ./konoha-mcp-<version>.tgz` | Puts `konoha` on PATH. The package ships no install-time lifecycle script, so nothing is prompted for permission and nothing touches `$HOME` at install time. Runtime setup stays explicit (`konoha init --yes`) |
+| **Persistent global install** | `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` then `npm i -g konoha-mcp@latest` (or one-shot `npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest`, or `pnpm add -g konoha-mcp@latest`); from a packed tarball, `npm i -g ./konoha-mcp-<version>.tgz` | Permits transitive `onnxruntime-node`/`protobufjs` scripts on npm 11+, then puts `konoha` on PATH. Konoha itself ships no install-time lifecycle script, and nothing touches `$HOME` at install time. Runtime setup stays explicit (`konoha init --yes`) |
 | **In-place upgrade** | `konoha upgrade` | Reinstalls the global package with the detected manager (npm → pnpm → yarn → GitHub fallback), then runs the runtime lifecycle. If every installer fails it prints `Upgrade aborted: no package manager could install konoha-mcp@<v>.`, keeps your existing installation untouched, and exits `1` |
 | **Ephemeral execution** | `npm exec --yes --package=konoha-mcp@latest -- konoha --version` | Runs one command from the registry. No persistent global install, no install-script side effects |
 
@@ -75,8 +75,11 @@ Konoha has three distinct modes. They are not interchangeable, and no mode perfo
 
 ### Global Installation (Permanent 'konoha' terminal command)
 ```bash
-# Install globally from npm (recommended):
-npm install -g konoha-mcp@latest
+# Allowlist transitive embedding scripts for npm 11+, then install globally (recommended):
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
+# Or one-shot without changing user npm config:
+# npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest
 # Or with pnpm:
 pnpm add -g konoha-mcp@latest
 
@@ -90,7 +93,8 @@ konoha config restore --client=all --scope=all
 
 ```powershell
 # Windows PowerShell — identical commands
-npm install -g konoha-mcp@latest
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
 konoha init --client=all
 ```
 
@@ -128,7 +132,8 @@ This installs the MCP server and migrates your skills. The CLI should output:
 On Windows, the same registry commands work in PowerShell:
 ```powershell
 # Persistent global install, then init
-npm install -g konoha-mcp@latest
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
 konoha init --client=all
 
 # Ephemeral, no persistent install

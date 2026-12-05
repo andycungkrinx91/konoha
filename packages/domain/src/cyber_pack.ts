@@ -23,6 +23,7 @@ import type { SqliteDatabase as Database } from '@konoha/kernel';
 import { loadBinPathsOptional } from './host_bridges.js';
 import { resolveDomainRepoRoot } from './repo_root.js';
 import { loadKernel } from './workspace_bridge.js';
+import { createTar as createUstarTar, readTar as readUstarTar } from '@konoha/primitives';
 
 const { dbFacade: db, loadConfigAccess } = loadKernel();
 const configAccess = loadConfigAccess();
@@ -132,81 +133,16 @@ function _sha256(buf: Buffer): string {
 // dependency for a format this small.
 // ponytail: no pax extended headers, GNU longname only.
 
-function _octal(value: number, width: number): string {
-  return `${value.toString(8).padStart(width - 1, '0')}\0`;
-}
-
-const TAR_MTIME = 0;
-
-function _header(name: string, size: number, typeflag: string): Buffer {
-  const buf = Buffer.alloc(512, 0);
-  buf.write(name.slice(0, 100), 0, 'utf8');
-  buf.write(_octal(0o644, 8), 100, 'ascii');
-  buf.write(_octal(0, 8), 108, 'ascii');
-  buf.write(_octal(0, 8), 116, 'ascii');
-  buf.write(_octal(size, 12), 124, 'ascii');
-  // Fixed mtime: mtime is metadata, not content. Embedding Date.now() makes
-  // the archive hash differ per build and breaks published-sha256 verification.
-  buf.write(_octal(TAR_MTIME, 12), 136, 'ascii');
-  buf.write('        ', 148, 'ascii');
-  buf.write(typeflag, 156, 'ascii');
-  buf.write('ustar\0', 257, 'ascii');
-  buf.write('00', 265, 'ascii');
-  let sum = 0;
-  for (const byte of buf) sum += byte;
-  buf.write(`${sum.toString(8).padStart(6, '0')}\0 `, 148, 'ascii');
-  return buf;
-}
-
-function _pad(buf: Buffer): Buffer {
-  const rem = buf.length % 512;
-  return rem === 0 ? buf : Buffer.concat([buf, Buffer.alloc(512 - rem, 0)]);
-}
-
 function createTar(files: TarFileEntry[]): Buffer {
-  const parts: Buffer[] = [];
-  for (const file of files) {
-    if (Buffer.byteLength(file.name) > 100) {
-      const longName = Buffer.from(`${file.name}\0`, 'utf8');
-      parts.push(_header('././@LongLink', longName.length, 'L'), _pad(longName));
-    }
-    parts.push(_header(file.name, file.data.length, '0'), _pad(file.data));
-  }
-  parts.push(Buffer.alloc(1024, 0));
-  return Buffer.concat(parts);
-}
-
-function _readString(buf: Buffer, start: number, len: number): string {
-  const slice = buf.subarray(start, start + len);
-  const end = slice.indexOf(0);
-  return slice.subarray(0, end === -1 ? slice.length : end).toString('utf8');
+  const bytes = createUstarTar(files);
+  return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 }
 
 function readTar(tar: Buffer): TarFileEntry[] {
-  const entries: TarFileEntry[] = [];
-  let offset = 0;
-  let pendingName: string | null = null;
-  while (offset + 512 <= tar.length) {
-    const header = tar.subarray(offset, offset + 512);
-    if (header.every((b) => b === 0)) break;
-    const size = parseInt(_readString(header, 124, 12).trim() || '0', 8);
-    const typeflag = String.fromCharCode(header[156]);
-    const dataStart = offset + 512;
-    const data = tar.subarray(dataStart, dataStart + size);
-    offset = dataStart + Math.ceil(size / 512) * 512;
-
-    if (typeflag === 'L') {
-      pendingName = _readString(data, 0, data.length);
-      continue;
-    }
-    if (typeflag === '5') continue;
-    if (typeflag !== '0' && typeflag !== '\0') continue;
-
-    const name = pendingName || _readString(header, 0, 100);
-    pendingName = null;
-    entries.push({ name, data });
-  }
-  return entries;
+  return readUstarTar(tar).map((entry) => ({
+    name: entry.name,
+    data: Buffer.from(entry.data.buffer, entry.data.byteOffset, entry.data.byteLength)
+  }));
 }
 
 function _assertInsidePack(target: string): void {

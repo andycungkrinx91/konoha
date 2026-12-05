@@ -174,8 +174,10 @@ and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two c
 # published release, no global install, runs once
 npx konoha-mcp@2.2.25 init
 
-# real installation
-npm install -g konoha-mcp@<version>
+# real installation (allowlist transitive embedding scripts for npm 11+)
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
+# (or one-shot: npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest)
 konoha init
 ```
 
@@ -190,7 +192,8 @@ distributions.
 ```bash
 node -v                       # must print v24.x or newer
 npm config set prefix "$HOME/.local"
-npm install -g konoha-mcp@<version>
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
 konoha version
 ```
 
@@ -227,7 +230,8 @@ Windows path handling lives in `src/deploy_utils.ts:48`. When `process.platform 
 
 ```powershell
 node -v
-npm install -g konoha-mcp@<version>
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
 konoha version
 ```
 

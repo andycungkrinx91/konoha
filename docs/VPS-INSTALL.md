@@ -25,7 +25,8 @@ installing.
 ## Install
 
 ```bash
-npm install -g konoha-mcp
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
 konoha init --yes
 ```
 
