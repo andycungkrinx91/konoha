@@ -386,6 +386,59 @@ async function runTests(): Promise<void> {
     assert.equal(forcedMarketing.passed, false, 'Marketing surface must still enforce the carousel/dock gates');
     assert.ok(forcedMarketing.issues.some((i: string) => /carousel/i.test(i)), 'Marketing surface must block a missing hero carousel');
 
+    // Application surfaces inherit the host theme: a missing toggle is advisory, not blocking.
+    const noToggleHtml = dashHtml.replace(/<button data-theme-toggle[\s\S]*?<\/button>/, '');
+    fs.writeFileSync(path.join(appDir, 'src', 'dashboard.html'), noToggleHtml, 'utf8');
+    fs.writeFileSync(path.join(appDir, 'src', 'app.css'), dashCss, 'utf8');
+    const noToggle = auditProjectUiDirectory(appDir, ['src/app.css', 'src/dashboard.html']);
+    assert.equal(noToggle.surface, 'application', `Expected application surface, got ${noToggle.surface}`);
+    assert.equal(noToggle.passed, true, `Application surface must not block on a theme toggle: ${noToggle.issues.join(' | ')}`);
+    assert.ok(
+      noToggle.advisories.some((i: string) => /Dark\/Light mode toggle/i.test(i)),
+      'Missing application theme toggle must still be recorded as an advisory'
+    );
+    const marketingNoToggle = auditProjectUiDirectory(appDir, ['src/app.css', 'src/dashboard.html'], { surface: 'marketing' });
+    assert.ok(
+      marketingNoToggle.issues.some((i: string) => /Dark\/Light mode toggle/i.test(i)),
+      'Marketing surface must still block a missing theme toggle'
+    );
+    fs.writeFileSync(path.join(appDir, 'src', 'dashboard.html'), dashHtml, 'utf8');
+
+    // The report path must forward surface options into the gate instead of always
+    // auditing the marketing contract.
+    const applicationReport = JSON.parse(server.reportFromAgent({
+      agent_name: 'jonin',
+      summary: 'Built admin dashboard',
+      status: 'completed',
+      files_created: dashFiles,
+      project_path: appDir,
+      validation: ['pnpm run build exited 0'],
+      ui_surface: 'application'
+    }));
+    assert.equal(applicationReport.task_status, 'completed', `application surface report rejected: ${applicationReport.reason}`);
+    const optOutReport = JSON.parse(server.reportFromAgent({
+      agent_name: 'jonin',
+      summary: 'Built dashboard with recorded opt-out',
+      status: 'completed',
+      files_created: dashFiles,
+      project_path: appDir,
+      validation: ['pnpm run build exited 0'],
+      ui_surface: 'marketing',
+      ui_opt_out: true
+    }));
+    assert.equal(optOutReport.task_status, 'completed', `opt-out report rejected: ${optOutReport.reason}`);
+    const badSurfaceReport = JSON.parse(server.reportFromAgent({
+      agent_name: 'jonin',
+      summary: 'Built dashboard',
+      status: 'completed',
+      files_created: dashFiles,
+      project_path: appDir,
+      validation: ['pnpm run build exited 0'],
+      ui_surface: 'kiosk'
+    }));
+    assert.equal(badSurfaceReport.task_status, 'rejected', 'unknown ui_surface must be rejected, never silently ignored');
+    console.log('  ok   report path forwards surface and opt-out options');
+
     const optedOut = auditProjectUiDirectory(appDir, dashFiles, { surface: 'marketing', optOut: true });
     assert.equal(optedOut.passed, true, `Opt-out must not block: ${optedOut.issues.join(' | ')}`);
     assert.equal(optedOut.opt_out, true);
@@ -398,6 +451,43 @@ async function runTests(): Promise<void> {
     assert.deepEqual(palA.colors, palB.colors, 'Same project name must produce an identical gradient palette');
     assert.deepEqual(palA.css_tokens_block, palB.css_tokens_block, 'Same project name must produce identical CSS tokens');
     assert.notDeepEqual(palA.colors, palC.colors, 'Different project names must still vary the palette');
+
+    // Artistic variety: 24 seeds must yield 24 distinct palettes, each with 4 unique
+    // stops from a curated mood family, and none in the generic indigo-violet band.
+    const seeds = Array.from({ length: 24 }, (_, i) => `palette-seed-${i}`);
+    const palettes = seeds.map((seed) => JSON.parse(buildFromText(seed, 'Landing page', 'nextjs')).design_tokens.gradient_palette);
+    const signatures = palettes.map((p: { colors: string[] }) => p.colors.join(','));
+    assert.equal(new Set(signatures).size, seeds.length, 'every seed must produce a unique palette');
+    const { PALETTE_MOOD_NAMES } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'palette_seed'));
+    for (const palette of palettes) {
+      assert.equal(new Set(palette.colors).size, 4, `palette must carry 4 unique stops: ${palette.colors.join(',')}`);
+      assert.ok(PALETTE_MOOD_NAMES.includes(palette.mood.name), `unknown mood family ${palette.mood.name}`);
+      assert.ok(palette.css_gradient.startsWith('linear-gradient(135deg'), 'palette must emit an applied gradient');
+    }
+    const hexHue = (hex: string): { hue: number; sat: number } => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const delta = max - min;
+      const sat = max === 0 ? 0 : delta / max;
+      let hue = 0;
+      if (delta !== 0) {
+        if (max === r) hue = ((g - b) / delta) % 6;
+        else if (max === g) hue = (b - r) / delta + 2;
+        else hue = (r - g) / delta + 4;
+      }
+      return { hue: (hue * 60 + 360) % 360, sat };
+    };
+    for (const palette of palettes) {
+      for (const color of palette.colors as string[]) {
+        const { hue, sat } = hexHue(color);
+        assert.equal(hue >= 248 && hue <= 288 && sat > 0.35, false, `banned indigo-violet default: ${color}`);
+      }
+    }
+    // Mood families must actually vary across seeds, not collapse onto one family.
+    const moods = new Set(palettes.map((p: { mood: { name: string } }) => p.mood.name));
+    assert.ok(moods.size >= 4, `24 seeds must span at least 4 mood families, got ${moods.size}`);
+    console.log('  ok   artistic seeded palettes verified (24 seeds, unique, mood-varied, no indigo-violet default)');
     console.log('  ok   surface awareness, opt-out, and deterministic palette verified');
 
     console.log('PASS test_jonin_first_pass_ui_gate');

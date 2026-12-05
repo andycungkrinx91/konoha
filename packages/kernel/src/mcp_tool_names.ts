@@ -44,7 +44,26 @@ export function getCanonicalMcpToolNames(rootOverride?: string): string[] {
   return [];
 }
 
-/** Resolve a manifest tool name by its suffix, e.g. `_grep` for the grep tool. */
+/**
+ * Resolve a manifest tool name by its suffix, e.g. `_grep` for the grep tool.
+ *
+ * Never returns an empty string: an unresolved name silently removes the tool from
+ * the advertised MCP surface and from the savings SQL, so both failure modes throw
+ * with the manifest locations instead.
+ */
 export function resolveMcpToolNameBySuffix(suffix: string, rootOverride?: string): string {
-  return getCanonicalMcpToolNames(rootOverride).find((name) => name.endsWith(suffix)) || '';
+  const names = getCanonicalMcpToolNames(rootOverride);
+  if (names.length === 0) {
+    throw new Error(
+      `MCP tool manifest not found or empty (suffix "${suffix}"); looked in ` +
+      (rootOverride
+        ? manifestCandidatesForRoot(rootOverride).join(', ')
+        : [...manifestCandidatesForRoot(resolveKernelRepoRoot(__dirname)), ...manifestCandidatesForRoot(resolvePackageRoot(__dirname))].join(', '))
+    );
+  }
+  const match = names.find((name) => name.endsWith(suffix));
+  if (!match) {
+    throw new Error(`No MCP tool name ends with suffix "${suffix}" (manifest declares ${names.length} tools)`);
+  }
+  return match;
 }

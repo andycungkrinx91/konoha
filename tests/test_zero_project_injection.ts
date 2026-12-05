@@ -250,13 +250,17 @@ async function run() {
     }
 
     // The project cap and the per-client template cap are separate decisions: this
-    // repository runs at 800, while client templates ship a tighter ceiling.
+    // repository runs at 800/150, while generated project templates ship the stricter
+    // 450/80 profile. Both pairs are pinned so neither drifts silently.
     const projectAislop = fs.readFileSync(path.join(__dirname, '..', '.aislop', 'config.yml'), 'utf8');
     assert.match(projectAislop, /\bmaxFileLoc:\s*800\b/, '.aislop/config.yml must set the Konoha project cap maxFileLoc: 800');
+    assert.match(projectAislop, /\bmaxFunctionLoc:\s*150\b/, '.aislop/config.yml must set the Konoha project function cap maxFunctionLoc: 150');
     for (const templateRel of ['src/templates/.aislop/config.yml']) {
       const yamlText = fs.readFileSync(path.join(__dirname, '..', templateRel), 'utf8');
       const declared = Number((yamlText.match(/\bmaxFileLoc:\s*(\d+)/) || [])[1]);
-      assert.ok(Number.isInteger(declared) && declared > 0, `${templateRel} must declare a positive maxFileLoc`);
+      const declaredFn = Number((yamlText.match(/\bmaxFunctionLoc:\s*(\d+)/) || [])[1]);
+      assert.strictEqual(declared, 450, `${templateRel} must pin the generated-project maxFileLoc: 450`);
+      assert.strictEqual(declaredFn, 80, `${templateRel} must pin the generated-project maxFunctionLoc: 80`);
     }
 
     const cursorMcp = JSON.parse(fs.readFileSync(path.join(SANDBOX_HOME, '.cursor', 'mcp.json'), 'utf8'));

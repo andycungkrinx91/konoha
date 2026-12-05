@@ -5,6 +5,12 @@ import path = require('path');
 import os = require('os');
 import runtimeState = require('@konoha/kernel');
 import skills = require('./skills');
+import {
+  createSeededRandom,
+  generateGradientPalette,
+  PALETTE_MOOD_NAMES,
+  type GradientPaletteMoodInfo
+} from './palette_seed';
 import type KernelApi = require('@konoha/kernel');
 type Database = KernelApi.SqliteDatabase;
 
@@ -224,59 +230,19 @@ const CURATED_FONT_POOL: readonly FontPairSpec[] = [
   { id: 'prata-albert', display_font: 'Prata', body_font: 'Albert Sans', source: 'google' }
 ];
 
-function hslToHex(h: number, s: number, l: number): string {
-  const hue = ((h % 360) + 360) % 360;
-  const sat = Math.max(0, Math.min(100, s)) / 100;
-  const lig = Math.max(0, Math.min(100, l)) / 100;
-  const a = sat * Math.min(lig, 1 - lig);
-  const chan = (n: number): string => {
-    const k = (n + hue / 30) % 12;
-    const color = lig - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
-    return Math.round(255 * color).toString(16).padStart(2, '0');
-  };
-  return `#${chan(0)}${chan(8)}${chan(4)}`;
-}
-
 /**
- * Deterministic 32-bit PRNG (mulberry32). Palette and font selection must be
- * reproducible: the same project name/seed has to produce the same design tokens
- * on every build, and diffs/regressions must not churn on random colours.
+ * Full palette block for a seed: four OKLCH harmony stops plus the applied gradient
+ * and mesh tokens. Deterministic per seed; unique across seeds.
  */
-function createSeededRandom(seed: string): () => number {
-  let h = 2166136261 >>> 0;
-  const text = String(seed || 'konoha');
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  let state = h >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
 function generateRandomGradientPalette(seed = 'konoha'): {
   colors: [string, string, string, string];
+  mood: GradientPaletteMoodInfo;
   css_gradient: string;
   css_mesh_gradient: string;
   css_variables: Record<string, string>;
   css_tokens_block: string;
 } {
-  const random = createSeededRandom(`${seed}:palette`);
-  const baseHue = Math.floor(random() * 360);
-  const spreadA = 32 + Math.floor(random() * 44);
-  const spreadB = 115 + Math.floor(random() * 55);
-  const spreadC = 210 + Math.floor(random() * 45);
-  const colors: [string, string, string, string] = [
-    hslToHex(baseHue, 68, 56),
-    hslToHex(baseHue + spreadA, 74, 52),
-    hslToHex(baseHue + spreadB, 66, 48),
-    hslToHex(baseHue + spreadC, 70, 58)
-  ];
+  const { colors, mood } = generateGradientPalette(seed);
   const cssGradient = `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 34%, ${colors[2]} 68%, ${colors[3]} 100%)`;
   const cssMeshGradient = [
     `radial-gradient(circle at 14% 18%, ${colors[0]}38 0%, transparent 48%)`,
@@ -298,6 +264,7 @@ function generateRandomGradientPalette(seed = 'konoha'): {
   ].join('\n');
   return {
     colors,
+    mood,
     css_gradient: cssGradient,
     css_mesh_gradient: cssMeshGradient,
     css_variables: cssVariables,
@@ -548,6 +515,8 @@ export {
   frameworkStylingDirectives,
   UNIFIED_MODERN_UI_TOKENS,
   createSeededRandom,
+  generateGradientPalette,
+  PALETTE_MOOD_NAMES,
   generateRandomGradientPalette,
   pickRandomFontPair,
   buildReferenceDesignTokens,

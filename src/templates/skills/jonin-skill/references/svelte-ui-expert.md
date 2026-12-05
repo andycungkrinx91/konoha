@@ -10,7 +10,7 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
    - Compose hero stages, sections, and routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Author native Svelte `<style>` blocks backed by semantic CSS custom properties in `src/app.css` (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Skip Tailwind on greenfield scaffolded apps per `src/mcp/build_spec_common.ts`.
 2. **4-Gradient Color System & Full Glassmorphism**:
-   - Apply a randomized 4-stop / 4-color harmonious gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop shells.
+   - Apply a seeded 4-stop / 4-color harmonious gradient (same project name, same palette) (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop shells.
    - Apply layered frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation, hero stages, and overlays.
 3. **Full Motion & Modern Scroll Interaction Effects**:
    - Pair Svelte 5 reactive physics (`import { Spring, Tween } from 'svelte/motion'`) with `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`) using GPU-composited `transform` and `opacity` only.

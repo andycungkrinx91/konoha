@@ -597,7 +597,11 @@ function checkPhysicalExtractionReexports() {
   const manifestRuntimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-manifest-runtime-'));
   try {
     assert.deepStrictEqual(kernel.getCanonicalMcpToolNames(manifestRuntimeDir), []);
-    assert.strictEqual(kernel.resolveMcpToolNameBySuffix('_grep', manifestRuntimeDir), '');
+    assert.throws(
+      () => kernel.resolveMcpToolNameBySuffix('_grep', manifestRuntimeDir),
+      /MCP tool manifest not found or empty/,
+      'a missing manifest must throw instead of returning an empty tool name'
+    );
     const distSrcDir = path.join(manifestRuntimeDir, 'dist', 'src');
     fs.mkdirSync(distSrcDir, { recursive: true });
     fs.writeFileSync(
@@ -606,6 +610,11 @@ function checkPhysicalExtractionReexports() {
       'utf8'
     );
     assert.strictEqual(kernel.resolveMcpToolNameBySuffix('_grep', manifestRuntimeDir), 'token_efficient_grep');
+    assert.throws(
+      () => kernel.resolveMcpToolNameBySuffix('_no_such_tool', manifestRuntimeDir),
+      /No MCP tool name ends with suffix "_no_such_tool"/,
+      'an unmatched suffix must throw instead of returning an empty tool name'
+    );
   } finally {
     rmSyncWithRetry(manifestRuntimeDir, { recursive: true, force: true });
   }

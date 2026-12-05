@@ -132,6 +132,7 @@ export async function prepareEpisodeSoundBedStems(params: {
   foleyWavPath: string;
   mp3PmSfxWavPath?: string;
   mp3PmSources: mp3pmFetcher.Mp3PmFetchedAudio[];
+  mp3PmAttributionPath?: string;
   tempFiles: string[];
 }> {
   const synthBgmPath = path.join(params.clipsDir, '.bgm_cinematic.wav');
@@ -185,6 +186,33 @@ export async function prepareEpisodeSoundBedStems(params: {
     foleyWavPath: synthFoleyPath,
     ...(mp3PmSfxWavPath ? { mp3PmSfxWavPath } : {}),
     mp3PmSources,
+    ...(mp3PmSources.length > 0 ? { mp3PmAttributionPath: writeMp3PmAttribution(params.clipsDir, mp3PmSources) } : {}),
     tempFiles: [synthBgmPath, synthFoleyPath]
   };
+}
+
+/**
+ * Licence state of every mp3.pm stem is recorded next to the episode clips. mp3.pm
+ * exposes no per-track licence feed, so the owner accepted the risk and `useMp3Pm`
+ * stays default-on; this sidecar is the audit trail a release review needs.
+ */
+export function writeMp3PmAttribution(clipsDir: string, sources: readonly mp3pmFetcher.Mp3PmFetchedAudio[]): string {
+  const target = path.join(clipsDir, '.mp3pm-attribution.json');
+  const payload = {
+    recorded_at: new Date().toISOString(),
+    source: 'mp3.pm',
+    licence_policy: 'unverified: mp3.pm publishes no per-track licence feed; owner accepted the risk',
+    stems: sources.map((stem) => ({
+      wav_path: stem.wavPath,
+      sound_id: stem.soundId,
+      title: stem.title,
+      artist: stem.artist,
+      source_url: stem.sourceUrl,
+      query_used: stem.queryUsed,
+      licence: stem.licence,
+      attribution: stem.attribution
+    }))
+  };
+  fs.writeFileSync(target, JSON.stringify(payload, null, 2), 'utf8');
+  return target;
 }

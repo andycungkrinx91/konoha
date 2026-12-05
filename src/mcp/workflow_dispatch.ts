@@ -133,31 +133,28 @@ function _aislopGateResult(
   return passGate;
 }
 
+/**
+ * Shared AI-slop gate for the review node and CLI callers.
+ *
+ * `options.async` keeps the single export (and one stub point) while letting the
+ * review node await the scanner: a blocking spawnSync there froze the MCP event
+ * loop and starved every other in-flight JSON-RPC response.
+ */
 export function runAislopGate(
   projectPath: string,
-  status?: WorkflowStatusLike
-): Record<string, unknown> {
+  status?: WorkflowStatusLike,
+  options: { async?: boolean } = {}
+): Record<string, unknown> | Promise<Record<string, unknown>> {
   const bypass = _aislopGateBypass(status);
-  if (bypass) return bypass;
+  if (bypass) return options.async ? Promise.resolve(bypass) : bypass;
   const changedFiles: string[] = (status && Array.isArray(status.changed_files)) ? status.changed_files : [];
+  if (options.async) {
+    return executeAislopScanAsync(projectPath, {
+      changedFiles,
+      timeoutMs: AISLOP_GATE_TIMEOUT_MS
+    }).then((scanResult) => _aislopGateResult(status, scanResult));
+  }
   return _aislopGateResult(status, executeAislopScan(projectPath, {
-    changedFiles,
-    timeoutMs: AISLOP_GATE_TIMEOUT_MS
-  }));
-}
-
-/**
- * Async twin for workflow nodes: a blocking scanner spawn here would freeze the
- * whole MCP event loop and starve every other in-flight JSON-RPC response.
- */
-export async function runAislopGateAsync(
-  projectPath: string,
-  status?: WorkflowStatusLike
-): Promise<Record<string, unknown>> {
-  const bypass = _aislopGateBypass(status);
-  if (bypass) return bypass;
-  const changedFiles: string[] = (status && Array.isArray(status.changed_files)) ? status.changed_files : [];
-  return _aislopGateResult(status, await executeAislopScanAsync(projectPath, {
     changedFiles,
     timeoutMs: AISLOP_GATE_TIMEOUT_MS
   }));
@@ -433,7 +430,6 @@ export function workflowReviewApproved(taskDir: string, status: WorkflowStatusLi
 
 module.exports = {
   runAislopGate,
-  runAislopGateAsync,
   workflowDispatch,
   workflowDispatchCompleted,
   workflowReviewApproved

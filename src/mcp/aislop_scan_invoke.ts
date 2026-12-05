@@ -30,6 +30,8 @@ import {
 const ISOLATED_RETRY_WIN_MS = 120000;
 const ISOLATED_RETRY_POSIX_MS = 60000;
 const POST_KILL_SETTLE_MS = 1500;
+/** Matches the spawnSync `maxBuffer` so the sync and async paths cap output identically. */
+const MAX_SCANNER_OUTPUT_BYTES = 10 * 1024 * 1024;
 
 function _resolveScanClient(options: AislopScanOptions = {}): string {
   if (options.client) return options.client;
@@ -181,6 +183,8 @@ function _spawnScannerAsync(
     });
     const stdout: Buffer[] = [];
     const stderr: Buffer[] = [];
+    let outputBytes = 0;
+    let outputError: Error | null = null;
     let timedOut = false;
     let settled = false;
     let settleGuard: ReturnType<typeof setTimeout> | null = null;
@@ -197,8 +201,8 @@ function _spawnScannerAsync(
         output: [null, outText, errText] as Array<string | null>,
         stdout: outText,
         stderr: errText,
-        status: timedOut ? null : status,
-        signal: timedOut ? ('SIGTERM' as NodeJS.Signals) : null
+        status: timedOut || outputError ? null : status,
+        signal: timedOut || outputError ? ('SIGTERM' as NodeJS.Signals) : null
       });
       if (err) result.error = err;
       resolve(result);
@@ -210,8 +214,23 @@ function _spawnScannerAsync(
       settleGuard = setTimeout(() => finish(null, null), POST_KILL_SETTLE_MS);
       if (typeof settleGuard.unref === 'function') settleGuard.unref();
     }, opts.timeout);
-    child.stdout?.on('data', (d: Buffer) => stdout.push(d));
-    child.stderr?.on('data', (d: Buffer) => stderr.push(d));
+    // A runaway scanner must not grow the MCP server heap without bound: cap the
+    // combined output exactly like spawnSync's maxBuffer, then kill and settle.
+    const capture = (bucket: Buffer[]) => (chunk: Buffer): void => {
+      if (settled || outputError) return;
+      outputBytes += chunk.length;
+      if (outputBytes > MAX_SCANNER_OUTPUT_BYTES) {
+        outputError = new Error(
+          `Scanner output exceeded ${MAX_SCANNER_OUTPUT_BYTES} bytes; scan aborted`
+        );
+        _terminateScannerChild(child);
+        finish(null, outputError);
+        return;
+      }
+      bucket.push(chunk);
+    };
+    child.stdout?.on('data', capture(stdout));
+    child.stderr?.on('data', capture(stderr));
     child.on('error', (err: Error) => finish(null, err));
     child.on('close', (code: number | null) => finish(code, null));
     if (stdinPayload !== undefined && child.stdin) {

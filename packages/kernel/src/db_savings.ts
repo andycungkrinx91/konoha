@@ -309,16 +309,26 @@ function _sqlLiteralList(values: readonly string[]): string {
   return values.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
 }
 
+/**
+ * Agent delegation tools are recorded under two spellings: the MCP manifest name
+ * (`tokubetsu_jonin`) and the canonical roster name (`tokubetsu-jonin`). Both must be
+ * excluded, or the underscore rows keep their inflated library bytes.
+ */
+function _agentToolSpellings(): string[] {
+  const names = getCanonicalAgentNames();
+  return [...new Set(names.flatMap((name) => [name, name.replace(/-/g, '_')]))];
+}
+
 /** Agent tool rows whose "library bytes" were the whole indexed corpus, not a real payload. */
 function inflatedLegacyRowSql(): string {
-  const agentTools = _sqlLiteralList(getCanonicalAgentNames());
+  const agentTools = _sqlLiteralList(_agentToolSpellings());
   const grepTool = resolveMcpToolNameBySuffix('_grep');
   return `(
   (returned_bytes <= 0 AND bytes_saved > 0)
   OR (tool IN (${agentTools}) AND total_library_bytes > returned_bytes)
   OR (tool NOT IN ('find_skill', 'find_skills', 'get_skill') AND total_library_bytes >= 400000)
   OR (tool = 'find_files_clean' AND total_library_bytes IN (100000, 250000))
-  ${grepTool ? `OR (tool = '${grepTool}' AND total_library_bytes IN (100000, 150000))` : ''}
+  OR (tool = '${grepTool}' AND total_library_bytes IN (100000, 150000))
   OR (tool IN ('list_skills', 'optimize_report') AND total_library_bytes = 35000)
 )`;
 }

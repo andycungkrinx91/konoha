@@ -1,6 +1,6 @@
 ---
 name: jonin-skill/reference-style-design
-description: Default Artistic/Cinematic Reference Style Design (Gluck + Aurem measured baseline), 20+ random font pool, 4-color gradient system, 3-theme zero-FOUC switcher, 3-agent collaboration, and 17 cross-framework standards.
+description: Default Artistic/Cinematic Reference Style Design (Gluck + Aurem measured baseline), 20+ seeded font pool, 4-color gradient system, 3-theme zero-FOUC switcher, surface opt-out, 3-agent collaboration, and 17 cross-framework standards.
 ---
 
 # Jonin Reference Style Design System (Gluck + Aurem Baseline)
@@ -12,10 +12,10 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 - **3-Column Bento / Masonry Matrix**: `333x303px` base module cells with featured `665x635px` (`2x2` span) focal showcases; clean 2-col tablet (`768px`) and single-col fluid (`375px`) collapse without horizontal overflow.
 - **Negative Space Discipline**: Generous quiet fields around typography and 3D/artwork viewports; crisp `1px` hairline dividers (`rgba(244, 239, 236, 0.14)`).
 
-## 2. Editorial Display Typography & 20+ Random Font Pool
+## 2. Editorial Display Typography & 20+ Font Pool
 - **Display Scale**: `120px / 90px / 60px` (`clamp(3.25rem, 8vw, 7.5rem)`), tight line-height (`1.04-1.08`), aggressive editorial tracking (`-4px` to `-6px`).
 - **Body Scale**: `16px / 26px` (`1rem`, `1.625` line-height) for crisp long-form clarity.
-- **Anti-Monoculture Rule**: NEVER lock builds to 1 default typeface. Randomly pick a display + body pairing per build from the `20+` font pool in `src/mcp/build_spec_common.ts` (`CURATED_FONT_POOL`):
+- **Anti-Monoculture Rule**: NEVER lock builds to 1 default typeface. Pick a display + body pairing per build from the `20+` font pool in `src/mcp/build_spec_common.ts` (`CURATED_FONT_POOL`). The pick is seeded from the project name (`createSeededRandom`, mulberry32 over an FNV hash), so one project always gets the same pairing and two projects still differ:
   - `Syne` + `Plus Jakarta Sans`, `Cormorant Garamond` + `Inter Variable`, `Instrument Serif` + `DM Sans`, `Clash Display` + `Satoshi`, `Space Grotesk` + `Geist`, `Fraunces` + `Manrope`, `Playfair Display` + `Work Sans`, `Bodoni Moda` + `Figtree`, `Boska` + `Outfit`, `Unbounded` + `Karla`, `Cabinet Grotesk` + `Switzer`, `Bricolage Grotesque` + `Onest`, `Newsreader` + `Sora`, `Young Serif` + `Be Vietnam Pro`, `Gloock` + `Archivo`, `Erode` + `Sentient`, `Cinzel` + `Lato`, `Libre Baskerville` + `Public Sans`, `Bebas Neue` + `Rubik`, `Oswald` + `Source Sans 3`, `DM Serif Display` + `Plus Jakarta Sans`, `Prata` + `Albert Sans`.
 
 ## 3. Palette, 4-Gradient Color System & Full Glassmorphism
@@ -78,7 +78,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 ## 6. Reference Style Board Template (Mandatory Pre-Code Deliverable)
 Author a project-tailored **Reference Style Board** inside your workspace design brief before scaffolding any route or component:
 1. **Selected Font Pair (`CURATED_FONT_POOL`)**: Record chosen display face (`-4px..-6px` tracking, `120/90/60px` scale) + body face (`16/26px`).
-2. **Randomized 4-Color Gradient (`c1..c4`)**: Record exact light/dark surface tokens, Ink `#0c0a0a`, Bone `#f4efec`, and computed WCAG AA contrast ratios (`>= 4.5:1`).
+2. **Seeded 4-Color Gradient (`c1..c4`)**: Record exact light/dark surface tokens, Ink `#0c0a0a`, Bone `#f4efec`, and computed WCAG AA contrast ratios (`>= 4.5:1`). The pick is seeded from the project name, so a rerun of the same build reproduces the same palette.
 3. **Bento Grid & Rhythm Map**: Map hero carousel (`>= 3` slides, `3400ms`), featured `665x635` (`2x2`) centerpiece, and `333x303` glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
 4. **Yamanaka 3D Asset & Poster Contract**: Document `primary_glb_path`, scroll-progress rotation/camera spline, `IntersectionObserver` lazy mount, and static WebP/AVIF poster fallback for WebGL-off/reduced-motion clients.
 5. **Transition & Error Route Map**: Map the `1000ms cubic-bezier(.63, 0, .22, 1)` page transition curtain and distinct `404` / `500` error compositions across routes.
@@ -141,7 +141,35 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
 | Icon Library | `@phosphor-icons/react` | `@phosphor-icons/vue` (no `lucide-vue-next`) | `@phosphor-icons/svelte` (no `lucide-svelte`) | `@phosphor-icons/web` / SVG (no `lucide-angular`) |
 | Dark/Light Toggle | Rendered `data-theme-toggle` button updating `[data-theme]` + `localStorage` | Rendered `data-theme-toggle` + `useHead` inline script | `$state` rune `data-theme-toggle` + `app.html` script | Signal `data-theme-toggle` + `index.html` script |
 
-## 10. Pre-Delivery Quality & Zero-Waste Gate
+## 10. Surface Opt-Out (Landing Page, Application, Docs)
+
+The full 6-gate contract applies to landing pages. It does not apply to every UI.
+
+### 10.1 Surface kinds
+- `marketing`: landing pages and storefronts. All 7 gates block.
+- `application`: dashboards, admin consoles, and settings screens. `carousel`, `bottom_dock`, and `theme_toggle` become advisories.
+- `docs`: documentation sites. Only `nav` and `placeholder` block.
+
+### 10.2 Resolution order
+First match wins:
+1. Environment variable `KONOHA_UI_SURFACE`.
+2. Source directive `konoha-ui-surface: <kind>`.
+3. `package.json` field `konoha.ui.surface`.
+4. Docs-site dependency detection.
+5. Route path heuristic.
+6. Default `marketing`.
+
+### 10.3 Opt-out paths
+- `ProjectUiAuditOptions.optOut: true` makes every gate advisory.
+- Source directive `konoha-ui-opt-out:` does the same for the scanned files.
+- Environment variable `KONOHA_UI_SURFACE` only changes the surface. It is not an opt-out.
+
+### 10.4 Rules
+- A skipped or waived gate is recorded in `advisories`. It is never dropped silently.
+- Do not opt out to hide a real defect. Fix the gate first.
+- Record the surface and the opt-out reason in the delivery report.
+
+## 10b. Pre-Delivery Quality & Zero-Waste Gate
 Before marking any UI build ready for sign-off:
 1. Verify fresh standalone `package.json` with zero deprecated adapters and `pnpm audit --audit-level=high` returning `0` vulnerabilities.
 2. Run typecheck, framework check (`svelte-check`, `nuxt typecheck`, `tsc --noEmit`, `ng build`), lint, and production build with `0` errors and `0` warnings.

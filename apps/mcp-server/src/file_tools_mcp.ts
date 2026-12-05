@@ -526,6 +526,8 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
 }
 
 // Minimal always-advertised surface for restricted MCP profiles (tool names, not provider IDs).
+// The grep name comes from the shipped manifest; a missing manifest throws here instead of
+// dropping the tool from the core surface silently.
 const CORE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
   'read_file_range',
   resolveMcpToolNameBySuffix('_grep'),

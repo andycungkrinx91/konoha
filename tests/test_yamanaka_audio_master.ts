@@ -308,6 +308,8 @@ async function main(): Promise<void> {
       });
       assert.ok(fetched && fs.existsSync(fetched.wavPath), 'mp3.pm fetcher must cache normalized WAV for matching SFX');
       assert.strictEqual(fetched.cached, false);
+      assert.strictEqual(fetched.licence, mp3pmFetcher.MP3PM_LICENCE_STATUS, 'fetched stem must record its licence state');
+      assert.ok(fetched.attribution.includes(fetched.title), 'fetched stem must record attribution');
       const cachedSecond = await mp3pmFetcher.fetchAndCacheMp3PmAudio({
         query: 'water splash',
         role: 'sfx',
@@ -315,6 +317,7 @@ async function main(): Promise<void> {
         cacheDir: mp3CacheDir
       });
       assert.ok(cachedSecond && cachedSecond.cached === true, 'Second lookup must hit disk cache');
+      assert.strictEqual(cachedSecond.licence, mp3pmFetcher.MP3PM_LICENCE_STATUS, 'cached stem must keep its licence state');
       const offlineRes = await mp3pmFetcher.fetchAndCacheMp3PmAudio({
         query: 'uncached breeze',
         role: 'sfx',
@@ -322,6 +325,17 @@ async function main(): Promise<void> {
         cacheDir: mp3CacheDir
       });
       assert.strictEqual(offlineRes, null, 'Offline mp3.pm query must return null cleanly');
+
+      // Per-stem licence/attribution sidecar: the audit trail for the accepted mp3.pm risk.
+      const audioLoc = require(path.join(ROOT, 'dist', 'src', 'workflow', 'yamanaka', 'anime_story', 'audio_localization'));
+      const attrDir = path.join(qaRoot, 'mp3pm-attribution');
+      fs.mkdirSync(attrDir, { recursive: true });
+      const attrPath = audioLoc.writeMp3PmAttribution(attrDir, [fetched]);
+      const attr = JSON.parse(fs.readFileSync(attrPath, 'utf8'));
+      assert.strictEqual(attr.stems.length, 1, 'sidecar must record one entry per stem');
+      assert.strictEqual(attr.stems[0].licence, mp3pmFetcher.MP3PM_LICENCE_STATUS, 'sidecar must record the licence state');
+      assert.strictEqual(attr.stems[0].sound_id, fetched.soundId, 'sidecar must record the stem id');
+      assert.ok(attr.stems[0].attribution.includes(fetched.artist), 'sidecar must record attribution');
     } finally {
       mp3Server.closeAllConnections?.();
       await new Promise<void>((r) => mp3Server.close(() => r()));

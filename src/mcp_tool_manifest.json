@@ -1299,6 +1299,17 @@
             "items": {
               "type": "string"
             }
+          },
+          "ui_surface": {
+            "type": "string",
+            "enum": [
+              "marketing",
+              "application",
+              "docs"
+            ]
+          },
+          "ui_opt_out": {
+            "type": "boolean"
           }
         },
         "required": [

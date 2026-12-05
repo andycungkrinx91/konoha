@@ -312,6 +312,30 @@ console.log('All tests in test_combined_savings_formula.js passed cleanly!');
     skillsCommon.logToolCall('find_skill', 'nonexistent_zz_token_999', '[]', 'sannin');
     const findRow = isoConn.prepare("SELECT total_library_bytes, bytes_saved FROM tool_calls WHERE tool = 'find_skill' ORDER BY id DESC LIMIT 1").get();
     assert.strictEqual(findRow.bytes_saved, 0, 'unmatched find_skill must not fabricate a 15000 byte floor');
+    // Agent-tool exclusion must cover both spellings: the MCP manifest records
+    // `tokubetsu_jonin` while the canonical roster names it `tokubetsu-jonin`.
+    const underscoreDb = path.join(tmpDir, 'underscore-agent.db');
+    const underscoreConn = db.getConnection(underscoreDb, false);
+    db.setupSchema(underscoreConn);
+    try {
+      underscoreConn.prepare(
+        'INSERT INTO tool_calls (tool, query, returned_bytes, total_library_bytes, bytes_saved, tokens_saved, agent, client) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+      ).run('tokubetsu_jonin', 'docs', 100, 300000, 299900, 74975, 'tokubetsu_jonin', 'antigravity');
+      const underscoreReport = getSavingsReport(underscoreDb);
+      assert.strictEqual(
+        underscoreReport.alltime.bytes,
+        0,
+        'tokubetsu_jonin agent rows must be excluded from savings exactly like tokubetsu-jonin'
+      );
+      assert.strictEqual(
+        underscoreReport.alltime.by_client.antigravity.bytes,
+        0,
+        'underscore-spelled agent bytes must not leak into by_client'
+      );
+    } finally {
+      try { underscoreConn.close(); } catch (_) { /* ignore */ }
+    }
+
     console.log('  ✓ Truthful tool_counts, inflated-row exclusion, non-100%/non-0% rounding, and zero directory floor verified');
   } finally {
     if (prevDb === undefined) delete process.env.KONOHA_DB_PATH;

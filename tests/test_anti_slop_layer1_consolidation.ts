@@ -294,6 +294,25 @@ test("executeAislopScanAsync scopes runner via config.include, closes stdin on C
     const elapsed = Date.now() - t0;
     assert.strictEqual(timeoutRes.ok, false, "timed-out scan must fail closed");
     assert.ok(elapsed < 5000, `timed-out async scan must settle promptly; took ${elapsed}ms`);
+
+    // Async output must be capped at 10 MB exactly like spawnSync's maxBuffer.
+    const floodCli = writeFakeCli(tmpRoot, "aislop-flood", {
+      nodeScript: "process.stdout.write('x'.repeat(11 * 1024 * 1024));"
+    });
+    const floodStart = Date.now();
+    const floodRes = await executeAislopScanAsync(scopedProj, {
+      customCmd: floodCli,
+      targetFiles: [path.join(scopedProj, "src", "clean.js")],
+      timeoutMs: 30000
+    });
+    const floodElapsed = Date.now() - floodStart;
+    assert.strictEqual(floodRes.ok, false, "over-cap scanner output must fail closed");
+    assert.match(
+      String(floodRes.error || ""),
+      /exceeded 10485760 bytes/,
+      `over-cap scan must report the 10 MB limit: ${floodRes.error}`
+    );
+    assert.ok(floodElapsed < 15000, `output cap must kill the scanner early; took ${floodElapsed}ms`);
   } finally {
     rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }

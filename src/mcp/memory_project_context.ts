@@ -10,6 +10,10 @@ import workflowCommon = require('./workflow_common');
 import sharedContext = require('./shared_context');
 import todoSync = require('./todo_walkthrough_sync');
 import store = require('./memory_project_store');
+import {
+  checkJoninDeliverables,
+  checkTokubetsuDeliverables
+} from './report_deliverable_gates';
 
 type AnyRec = Record<string, unknown>;
 type WorkflowStatus = workflowCommon.WorkflowStatusRecord & AnyRec;
@@ -85,6 +89,10 @@ interface ParsedReportOptions extends AnyRec {
   ownedFiles: string[] | null;
   worktree: string | null;
   client: string | null;
+  /** Optional UI surface for the Jonin first-pass gate (`marketing` | `application` | `docs`). */
+  uiSurface: string | null;
+  /** Optional explicit opt-out: every Jonin UI gate becomes advisory instead of blocking. */
+  uiOptOut: boolean;
 }
 
 function _parseReportOptions(agentName: unknown, summary: unknown, status: unknown, filesCreated: unknown, rest: unknown[]): ParsedReportOptions {
@@ -112,7 +120,9 @@ function _parseReportOptions(agentName: unknown, summary: unknown, status: unkno
       agentId: (opts.agentId || opts.agent_id || null) as string | null,
       ownedFiles: (opts.ownedFiles || opts.owned_files || null) as string[] | null,
       worktree: (opts.worktree || opts.worktree_path || null) as string | null,
-      client: (opts.client || null) as string | null
+      client: (opts.client || null) as string | null,
+      uiSurface: (opts.uiSurface || opts.ui_surface || opts.surface || null) as string | null,
+      uiOptOut: opts.uiOptOut === true || opts.ui_opt_out === true || opts.optOut === true
     };
   }
   return {
@@ -121,76 +131,9 @@ function _parseReportOptions(agentName: unknown, summary: unknown, status: unkno
     learnings: learnings as string[] | null, projectPath: projectPath as string | null,
     taskDir: taskDir as string | null, dispatchId: dispatchId as string | null,
     validation: validation as unknown[] | null, taskId: taskId as string | null,
-    goal: null, plan: null, todos: null, agentId: null, ownedFiles: null, worktree: null, client: null
+    goal: null, plan: null, todos: null, agentId: null, ownedFiles: null, worktree: null, client: null,
+    uiSurface: null, uiOptOut: false
   };
-}
-
-// Only reports that name UI surface files are audited: a backend report must not pull
-// unrelated HTML/CSS from the surrounding workspace into the 6-gate UI check.
-const UI_SURFACE_FILE_RE = /\.(?:css|scss|html?|svelte|vue|astro|tsx|jsx)$/i;
-
-interface JoninUiGateSummary {
-  passed: boolean;
-  issues: string[];
-  files_scanned: string[];
-  [key: string]: unknown;
-}
-
-function _checkJoninDeliverables(
-  filesCreated: string[] | null,
-  filesModified: string[] | null,
-  projectPath: string,
-  summary: string,
-  finalStatus: string
-): { finalStatus: string; summary: string; uiGate?: JoninUiGateSummary } {
-  if (finalStatus !== 'completed') return { finalStatus, summary };
-  const domain = require('@konoha/domain');
-  const monitor = domain.workflowJoninLiveBrowserMonitor as {
-    collectProjectUiSource?: (dir: string, files?: readonly string[]) => { filesScanned: string[] };
-    auditProjectUiDirectory?: (
-      dir: string,
-      files?: readonly string[],
-      options?: { surface?: string | null; optOut?: boolean }
-    ) => JoninUiGateSummary;
-  } | undefined;
-  if (!monitor?.collectProjectUiSource || !monitor?.auditProjectUiDirectory) return { finalStatus, summary };
-
-  const candidates = [...(filesCreated || []), ...(filesModified || [])]
-    .filter((f): f is string => typeof f === 'string' && f.length > 0);
-  if (!candidates.some((f) => UI_SURFACE_FILE_RE.test(f))) return { finalStatus, summary };
-  const collected = monitor.collectProjectUiSource(projectPath, candidates);
-  if (!collected || collected.filesScanned.length === 0) return { finalStatus, summary };
-
-  // Surface awareness: the audit only blocks gates that apply to this surface, so a
-  // dashboard/admin/docs build is not rejected for lacking a marketing hero carousel.
-  const uiGate = monitor.auditProjectUiDirectory(projectPath, candidates);
-  if (!uiGate.passed) {
-    return {
-      finalStatus: 'rejected',
-      summary: `[FIRST-PASS UI GATE REJECTED] ${uiGate.issues.join(' | ')}. ${summary}`,
-      uiGate
-    };
-  }
-  return { finalStatus, summary, uiGate };
-}
-
-function _checkTokubetsuDeliverables(filesCreated: string[] | null, filesModified: string[] | null, summary: string, finalStatus: string): { finalStatus: string; summary: string } {
-  const { evaluateDeliverable } = require('./doc_quality_gate');
-  const filesToCheck = [...(filesCreated || []), ...(filesModified || [])];
-  if (filesToCheck.length === 0) return { finalStatus, summary };
-
-  let failedDoc: { score: number; target: string; verdict: string; remediation_hints: string[] } | null = null;
-  for (const f of filesToCheck) {
-    const evalRes = evaluateDeliverable(f);
-    if (!evalRes.passed && !failedDoc) failedDoc = evalRes;
-  }
-  if (failedDoc) {
-    return {
-      finalStatus: 'rejected',
-      summary: `[QUALITY GATE REJECTED - Score ${failedDoc.score}% >= 3.0%] Deliverable "${failedDoc.target}" failed AI detection: ${failedDoc.verdict}. Remediation: ${failedDoc.remediation_hints.join('; ')}. ${summary}`
-    };
-  }
-  return { finalStatus, summary };
 }
 
 function _clearResolvedTaskSteers(workflowStatus: WorkflowStatus, tasksList: AnyRec[], reportedTaskId: string): void {
@@ -519,11 +462,14 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   let reportSummary = opts.summary;
   let joninUiGate: AnyRec | undefined;
   if (cleanAgent === 'tokubetsu-jonin') {
-    const docRes = _checkTokubetsuDeliverables(opts.filesCreated, opts.filesModified, reportSummary, finalStatus);
+    const docRes = checkTokubetsuDeliverables(opts.filesCreated, opts.filesModified, reportSummary, finalStatus);
     finalStatus = docRes.finalStatus;
     reportSummary = docRes.summary;
   } else if (cleanAgent === 'jonin') {
-    const uiRes = _checkJoninDeliverables(opts.filesCreated, opts.filesModified, pPath, reportSummary, finalStatus);
+    const uiRes = checkJoninDeliverables(opts.filesCreated, opts.filesModified, pPath, reportSummary, finalStatus, {
+      surface: opts.uiSurface,
+      optOut: opts.uiOptOut
+    });
     finalStatus = uiRes.finalStatus;
     reportSummary = uiRes.summary;
     joninUiGate = uiRes.uiGate;

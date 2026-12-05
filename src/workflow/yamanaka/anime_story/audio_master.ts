@@ -137,6 +137,8 @@ export interface MasterEpisodeAudioResult {
   readonly spokenCues?: StoryDialogueCue[];
   readonly subtitleCues?: StoryDialogueCue[];
   readonly mp3PmSources?: readonly Mp3PmFetchedAudio[];
+  /** Audit sidecar recording the licence state and attribution of every mp3.pm stem. */
+  readonly mp3PmAttributionPath?: string;
   readonly engineUsed: string;
   readonly cuesSynthesized: number;
   readonly cueAudioPaths: string[];
@@ -543,6 +545,10 @@ export async function masterEpisodeAudio(
   };
 
   // Default ON (owner decision): only an explicit `useMp3Pm: false` disables mp3.pm.
+  // Accepted risk: mp3.pm exposes no per-track licence feed. Each stem records
+  // `licence: unverified:mp3.pm-terms` and its attribution in
+  // `.mp3pm-attribution.json` next to the episode clips, and any stem failure still
+  // soft-fails to the procedural bed rather than aborting the mix.
   const enableMp3Pm = options.useMp3Pm !== false && !options.offline && !options.ffmpegRunner && !options.edgeTtsBin;
   const bedStemsPromise = prepareEpisodeSoundBedStems({
     spec,
@@ -628,6 +634,7 @@ export async function masterEpisodeAudio(
       spokenCues,
       subtitleCues,
       ...(bedStems.mp3PmSources.length > 0 ? { mp3PmSources: bedStems.mp3PmSources } : {}),
+      ...(bedStems.mp3PmAttributionPath ? { mp3PmAttributionPath: bedStems.mp3PmAttributionPath } : {}),
       engineUsed: [...enginesUsed][0] || audioEngine,
       cuesSynthesized: primaryClips.length,
       cueAudioPaths: primaryClips.map((c) => c.wavPath),

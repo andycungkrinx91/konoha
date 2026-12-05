@@ -12,6 +12,14 @@ const DEFAULT_MP3PM_ORIGIN = 'https://mp3.pm';
 const DEFAULT_TIMEOUT_MS = 7500;
 const CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * mp3.pm publishes no per-track licence feed, so the licence state of every fetched
+ * stem is recorded as unverified. The owner accepted this risk explicitly and chose to
+ * keep mp3.pm stem sourcing on by default; each stem still carries this value plus its
+ * attribution into `.mp3pm-attribution.json` so a release review can audit it.
+ */
+export const MP3PM_LICENCE_STATUS = 'unverified:mp3.pm-terms';
+
 export type Mp3PmAudioRole = 'bgm' | 'sfx';
 
 export interface Mp3PmTrackCandidate {
@@ -33,6 +41,10 @@ export interface Mp3PmFetchedAudio {
   readonly durationSec: number;
   readonly queryUsed: string;
   readonly cached: boolean;
+  /** Licence state of this stem; unverified unless a licence-aware source replaces mp3.pm. */
+  readonly licence: string;
+  /** Human-readable attribution line for the stem. */
+  readonly attribution: string;
 }
 
 export interface Mp3PmSearchOptions {
@@ -195,6 +207,16 @@ interface CacheIndexEntry {
   readonly savedAt: number;
 }
 
+/** Attach the recorded licence state and attribution to a stem on every return path. */
+function withLicenceMetadata(entry: CacheIndexEntry, cached: boolean): Mp3PmFetchedAudio {
+  return {
+    ...entry,
+    cached,
+    licence: MP3PM_LICENCE_STATUS,
+    attribution: `${entry.title} by ${entry.artist} via ${entry.sourceUrl}`
+  };
+}
+
 function readCacheIndex(indexPath: string): Record<string, CacheIndexEntry> {
   try {
     if (!fs.existsSync(indexPath)) return {};
@@ -257,7 +279,7 @@ async function tryCacheMp3PmCandidate(
       ffmpegBin: options.ffmpegBin,
       ffmpegRunner: options.ffmpegRunner
     });
-    return {
+    const entry: CacheIndexEntry = {
       wavPath: cachedWav.filePath,
       title: cand.title || query,
       artist: cand.artist || 'mp3.pm',
@@ -265,9 +287,9 @@ async function tryCacheMp3PmCandidate(
       sourceUrl: mediaUrl,
       durationSec: cand.durationSec,
       queryUsed: query,
-      savedAt: Date.now(),
-      cached: cachedWav.cached
+      savedAt: Date.now()
     };
+    return { ...entry, cached: cachedWav.cached };
   } finally {
     try { if (fs.existsSync(rawMediaPath)) fs.unlinkSync(rawMediaPath); } catch { /* cleanup */ }
   }
@@ -320,7 +342,7 @@ async function tryQueryForMp3Pm(params: {
       const { cached, ...entry } = cachedResult;
       params.index[params.cacheKey] = entry;
       fs.writeFileSync(params.indexPath, JSON.stringify(params.index, null, 2), 'utf8');
-      return { ...entry, cached };
+      return withLicenceMetadata(entry, cached);
     } catch (dlErr) {
       swallow(dlErr, 'mp3pm_audio_fetcher#downloadCandidate');
     }
@@ -337,7 +359,7 @@ export async function fetchAndCacheMp3PmAudio(options: Mp3PmSearchOptions): Prom
   const index = readCacheIndex(indexPath);
   const existing = index[cacheKey];
   if (existing && Date.now() - existing.savedAt < CACHE_TTL_MS && fs.existsSync(existing.wavPath)) {
-    return { ...existing, cached: true };
+    return withLicenceMetadata(existing, true);
   }
   if (options.offline || process.env.KONOHA_OFFLINE === '1') return null;
 

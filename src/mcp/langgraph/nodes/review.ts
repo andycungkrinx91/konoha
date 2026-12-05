@@ -3,7 +3,7 @@
 const fs = require('fs');
 const path = require('path');
 const { loadWorkflowStatus, saveWorkflowStatus } = require('../../workflow_common') as typeof import('../../workflow_common');
-const { runAislopGateAsync } = require('../../workflow_dispatch') as { runAislopGateAsync: typeof import('../../workflow_dispatch').runAislopGateAsync };
+const { runAislopGate } = require('../../workflow_dispatch') as { runAislopGate: typeof import('../../workflow_dispatch').runAislopGate };
 const { applyGate2Choice, buildGate2Prompt, parseGateChoice } = require('../../workflow_gates') as typeof import('../../workflow_gates');
 const sdlcManager = require('../../../workflow/kage-reviewer/sdlc_manager') as typeof import('../../../workflow/kage-reviewer/sdlc_manager');
 const { superviseLifecycleStage } = require('../../../workflow/kage-reviewer/advisor_monitor') as { superviseLifecycleStage: typeof import('../../../workflow/kage-reviewer/advisor_monitor').superviseLifecycleStage };
@@ -231,7 +231,7 @@ function _delegationGuard(state: AnyRec, status: AnyRec, taskDir: string): AnyRe
 async function _applySlopGate(projectPath: string, status: AnyRec): Promise<boolean> {
   let aislopTestBypass = false;
   try {
-    const gateRes = await runAislopGateAsync(projectPath, status);
+    const gateRes = await runAislopGate(projectPath, status, { async: true });
     if (gateRes && gateRes.enforced === false && gateRes.ok === true) {
       aislopTestBypass = true;
     }

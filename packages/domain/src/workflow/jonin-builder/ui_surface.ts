@@ -26,10 +26,16 @@ const APPLICATION_PATH_RE = /(?:^|\/)(?:dashboard|admin|console|settings|inbox|w
 const DOCS_PATH_RE = /(?:^|\/)(?:docs?|documentation|guide|guides|manual)(?:\/|\.|$)/i;
 const DOCS_SITE_DEPS = ['@docusaurus/core', 'vitepress', 'nextra', 'mkdocs', 'docsify'];
 
-/** Gates that must block a given surface; everything else is advisory. */
+/**
+ * Gates that must block a given surface; everything else is advisory.
+ *
+ * `theme_toggle` is blocking on `marketing` only. Application UIs inherit the host
+ * OS or product theme; a second toggle there duplicates the shell control and is
+ * never a first-pass defect, so it is reported as advisory on `application`.
+ */
 export const SURFACE_BLOCKING_GATES: Record<UiSurfaceKind, readonly string[]> = {
   marketing: ['grad_tokens', 'glassmorphism', 'carousel', 'nav', 'theme_toggle', 'bottom_dock', 'placeholder'],
-  application: ['grad_tokens', 'glassmorphism', 'nav', 'theme_toggle', 'placeholder'],
+  application: ['grad_tokens', 'glassmorphism', 'nav', 'placeholder'],
   docs: ['nav', 'placeholder']
 };
 
