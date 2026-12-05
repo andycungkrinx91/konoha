@@ -263,6 +263,42 @@ async function runTests(): Promise<void> {
     assert.strictEqual(agyOut.status.tasks[0].status, 'spawn_pending');
     console.log('  ok   3. Claude model resolution, 404 retry, stdout error surfacing, and Antigravity isolation verified');
 
+    // Claude child worker keeps the parent session id (no unattributed child session)
+    const prevConv = process.env.CLAUDE_CONVERSATION_ID;
+    const prevSess = process.env.CLAUDE_CODE_SESSION_ID;
+    process.env.CLAUDE_CONVERSATION_ID = 'parent-conv-42';
+    process.env.CLAUDE_CODE_SESSION_ID = 'parent-sess-42';
+    try {
+      const claudeEnv = spawner.buildChildEnv('genin', projDir, projDir, 'claude');
+      assert.strictEqual(claudeEnv.KONOHA_PARENT_SESSION_ID, 'parent-conv-42');
+      assert.strictEqual(claudeEnv.CLAUDE_CONVERSATION_ID, undefined, 'Child must not inherit the parent Claude session id');
+      assert.strictEqual(claudeEnv.CLAUDECODE, undefined, 'Nested Claude Code marker must be stripped');
+      const piEnv = spawner.buildChildEnv('genin', projDir, projDir, 'pi');
+      assert.strictEqual(piEnv.KONOHA_PARENT_SESSION_ID, undefined, 'Parent Claude session must not leak into non-Claude clients');
+    } finally {
+      if (prevConv === undefined) delete process.env.CLAUDE_CONVERSATION_ID; else process.env.CLAUDE_CONVERSATION_ID = prevConv;
+      if (prevSess === undefined) delete process.env.CLAUDE_CODE_SESSION_ID; else process.env.CLAUDE_CODE_SESSION_ID = prevSess;
+    }
+
+    // Konoha guarantees the Claude RTK Bash rewrite hook in settings.json
+    const rtkSettings = path.join(fakeHome, '.claude', 'settings.json');
+    fs.writeFileSync(rtkSettings, JSON.stringify({ hooks: { PreToolUse: [] } }), 'utf8');
+    const rtkHookRes = claudeCode.registerClaudeCodeRtkHook(true, { home: fakeHome, settingsPath: rtkSettings });
+    if (rtkHookRes.ok) {
+      const rtkCfg = JSON.parse(fs.readFileSync(rtkSettings, 'utf8'));
+      const hasRtkHook = (rtkCfg.hooks.PreToolUse || []).some((g: { hooks?: Array<{ command?: string }> }) =>
+        (g.hooks || []).some((h) => h.command === 'rtk hook claude'));
+      assert.strictEqual(hasRtkHook, true, 'Claude Bash RTK rewrite hook must be registered');
+      claudeCode.registerClaudeCodeRtkHook(true, { home: fakeHome, settingsPath: rtkSettings });
+      const rtkCfg2 = JSON.parse(fs.readFileSync(rtkSettings, 'utf8'));
+      const count = (rtkCfg2.hooks.PreToolUse || []).filter((g: { hooks?: Array<{ command?: string }> }) =>
+        (g.hooks || []).some((h) => h.command === 'rtk hook claude')).length;
+      assert.strictEqual(count, 1, 'RTK hook registration must be idempotent');
+    } else {
+      assert.strictEqual(rtkHookRes.reason, 'rtk-not-installed');
+    }
+    console.log('  ok   4. Claude parent-session propagation and RTK hook registration verified');
+
     // Workspace-scoped detectActiveAgent + Agent tool block + foreign client isolation
     const clientDet = require(path.join(ROOT, 'dist', 'src', 'client_detection.js'));
     const staleTmpProj = path.join(fakeHome, '.claude', 'projects', '-tmp-konoha-bench-stale');
@@ -292,7 +328,7 @@ async function runTests(): Promise<void> {
     assert.strictEqual(clientDet.detectActiveAgent(), null, 'OpenCode without convId must never leak Claude/Antigravity genin transcripts');
     delete process.env.ACTIVE_CLIENT;
     delete process.env.KONOHA_CLIENT;
-    console.log('  ok   4. Workspace-scoped detectActiveAgent & Agent tool block verified');
+    console.log('  ok   5. Workspace-scoped detectActiveAgent & Agent tool block verified');
 
     // Multi-specialist MCP attribution & /activity multi-agent graph state
     const code = await callMcpSession({
@@ -382,7 +418,7 @@ async function runTests(): Promise<void> {
     } finally {
       postAuthConn.close();
     }
-    console.log('  ok   5. Multi-specialist MCP attribution & /activity visibility verified');
+    console.log('  ok   6. Multi-specialist MCP attribution & /activity visibility verified');
 
     console.log('\nAll 6-client spawn and /activity attribution regression checks passed.');
   } finally {

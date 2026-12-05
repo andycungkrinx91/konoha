@@ -178,6 +178,12 @@ export function buildChildEnv(
     // Allow spawning nested headless Claude Code child workers cleanly.
     delete env.CLAUDECODE;
     delete env.CLAUDE_CODE_ENTRYPOINT;
+    // The child runs its own Claude session id; keep the parent session visible so
+    // SDLC evidence and the activity feed do not fall back to an unattributed session.
+    const parentSession = (env.CLAUDE_CONVERSATION_ID || env.CLAUDE_CODE_SESSION_ID || '').trim();
+    if (parentSession && !env.KONOHA_PARENT_SESSION_ID) env.KONOHA_PARENT_SESSION_ID = parentSession;
+    delete env.CLAUDE_CONVERSATION_ID;
+    delete env.CLAUDE_CODE_SESSION_ID;
   }
   if (canonical === 'opencode') {
     env.OPENCODE_CONFIG_CONTENT = mergeOpenCodeChildConfig(env.OPENCODE_CONFIG_CONTENT, agent, readOnly);

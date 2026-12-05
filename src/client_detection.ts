@@ -508,7 +508,7 @@ function detectActiveAgent(): string | null {
 
 function _sessionIdFromEnv(curClient: string): string {
   if (curClient === 'antigravity') return process.env.ANTIGRAVITY_CONVERSATION_ID || '';
-  if (curClient === 'claudecode') return process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_SESSION_ID || '';
+  if (curClient === 'claudecode') return process.env.CLAUDE_CONVERSATION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.KONOHA_PARENT_SESSION_ID || '';
   if (curClient === 'pi') {
     if (process.env.PI_SESSION_ID) return process.env.PI_SESSION_ID;
     if (process.env.PI_SESSION_FILE) {

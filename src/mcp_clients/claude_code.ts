@@ -77,7 +77,8 @@ const {
   registerClaudeCodeNativeBlocker,
   buildClaudeCodeBashGuardSource,
   registerClaudeCodeBashGuard,
-  registerClaudeCodeWorkflowReminder
+  registerClaudeCodeWorkflowReminder,
+  registerClaudeCodeRtkHook
 } = claudeCodeHooks;
 
 const {
@@ -378,6 +379,7 @@ function ensureClaudeCodeSetup(options: ClaudeCodeOptions = {}): { ok: boolean; 
   registerClaudeCodePermissions(silent, options);
   registerClaudeCodeNativeBlocker(options);
   registerClaudeCodeBashGuard(silent, options);
+  registerClaudeCodeRtkHook(silent, options);
   registerClaudeCodeWorkflowReminder(silent, options);
   deployClaudeCodeRtkRule(silent, options);
   initRtkHook(silent, options);
@@ -577,6 +579,7 @@ export {
   buildClaudeCodeBashGuardSource,
   registerClaudeCodeBashGuard,
   registerClaudeCodeWorkflowReminder,
+  registerClaudeCodeRtkHook,
   deployClaudeCodeRules,
   deployProjectClaudeMd,
   removeProjectClaudeMd,

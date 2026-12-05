@@ -53,6 +53,7 @@ let _WORKSPACE_ROOT: string | null = (!_rawWs || isIdeInstallationDir(_rawWs))
 let _ACTIVE_CLIENT: string | null = process.env.ACTIVE_CLIENT || process.env.KONOHA_CLIENT || null;
 let _ACTIVE_SESSION_ID: string | null = process.env.ANTIGRAVITY_CONVERSATION_ID ||
   process.env.CLAUDE_CONVERSATION_ID ||
+  process.env.KONOHA_PARENT_SESSION_ID ||
   process.env.PI_SESSION_ID ||
   process.env.CURSOR_SESSION_ID ||
   process.env.OPENCODE_SESSION_ID ||

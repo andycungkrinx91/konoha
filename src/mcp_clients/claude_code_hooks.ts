@@ -339,9 +339,38 @@ function registerClaudeCodeWorkflowReminder(_silent: boolean | ClaudeHookOptions
   );
 }
 
+function registerClaudeCodeRtkHook(silent: boolean | ClaudeHookOptions = true, options: ClaudeHookOptions = {}): { ok: boolean; reason?: string } {
+  const opts: ClaudeHookOptions = typeof silent === 'object' && silent !== null ? silent : options;
+  const isSilent = typeof silent === 'boolean' ? silent : (opts.silent !== false);
+  // Konoha guarantees the Bash rewrite hook itself: `rtk init` enriches it, but a
+  // missing or stale rtk install must not silently drop the RTK mandate.
+  const hookCommand = 'rtk hook claude';
+  const settingsPath = (opts && opts.settingsPath) || (opts && opts.home ? path.join(opts.home, '.claude', 'settings.json') : common.CLAUDE_SETTINGS);
+  if (!platformUtils.getRtkCommand()) return { ok: false, reason: 'rtk-not-installed' };
+  platformUtils.ensureDir(path.dirname(settingsPath));
+  common.mergeJsonFile(
+    settingsPath,
+    (rawConfig) => {
+      const config = rawConfig as ClaudeSettingsConfig;
+      if (!config.hooks) config.hooks = {};
+      if (!Array.isArray(config.hooks.PreToolUse)) config.hooks.PreToolUse = [];
+      const hasRtkHook = config.hooks.PreToolUse.some((group) =>
+        (group.hooks || []).some((entry) => entry.command === hookCommand)
+      );
+      if (hasRtkHook) return false;
+      config.hooks.PreToolUse.push({ matcher: 'Bash', hooks: [{ type: 'command', command: hookCommand }] });
+      return true;
+    },
+    isSilent,
+    { client: 'claude', ...opts }
+  );
+  return { ok: true };
+}
+
 export {
   registerClaudeCodeNativeBlocker,
   buildClaudeCodeBashGuardSource,
   registerClaudeCodeBashGuard,
-  registerClaudeCodeWorkflowReminder
+  registerClaudeCodeWorkflowReminder,
+  registerClaudeCodeRtkHook
 };

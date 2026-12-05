@@ -125,6 +125,10 @@ function _parseReportOptions(agentName: unknown, summary: unknown, status: unkno
   };
 }
 
+// Only reports that name UI surface files are audited: a backend report must not pull
+// unrelated HTML/CSS from the surrounding workspace into the 6-gate UI check.
+const UI_SURFACE_FILE_RE = /\.(?:css|scss|html?|svelte|vue|astro|tsx|jsx)$/i;
+
 interface JoninUiGateSummary {
   passed: boolean;
   issues: string[];
@@ -147,7 +151,9 @@ function _checkJoninDeliverables(
   } | undefined;
   if (!monitor?.collectProjectUiSource || !monitor?.auditProjectUiDirectory) return { finalStatus, summary };
 
-  const candidates = [...(filesCreated || []), ...(filesModified || [])];
+  const candidates = [...(filesCreated || []), ...(filesModified || [])]
+    .filter((f): f is string => typeof f === 'string' && f.length > 0);
+  if (!candidates.some((f) => UI_SURFACE_FILE_RE.test(f))) return { finalStatus, summary };
   const collected = monitor.collectProjectUiSource(projectPath, candidates);
   if (!collected || collected.filesScanned.length === 0) return { finalStatus, summary };
 
