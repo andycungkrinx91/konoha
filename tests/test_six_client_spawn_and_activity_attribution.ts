@@ -35,21 +35,12 @@ const deployInstaller = require(path.join(ROOT, 'dist', 'src', 'deploy_installer
 const runtimeState = require('@konoha/kernel');
 const liveActivity = require('@konoha/kernel');
 const db = require(path.join(ROOT, 'dist', 'src', 'db.js'));
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { writeFakeCli } = require('./helpers/fake_cli.ts');
 const { getLiveActivitySnapshot } = require(path.join(ROOT, 'dist', 'src', 'web', 'controllers', 'activity_controller.js'));
 
 function makeMockBin(dir: string, name: string, body: string): string {
-  const src = `#!/usr/bin/env node\n'use strict';\n${body}\n`;
-  if (process.platform === 'win32') {
-    const jsPath = path.join(dir, `${name}.js`);
-    fs.writeFileSync(jsPath, src.replace(/^#![^\n]*\n/, ''), 'utf8');
-    const cmdPath = path.join(dir, `${name}.cmd`);
-    fs.writeFileSync(cmdPath, `@echo off\r\n"${process.execPath}" "%~dp0${name}.js" %*\r\n`, 'utf8');
-    return cmdPath;
-  }
-  const binPath = path.join(dir, name);
-  fs.writeFileSync(binPath, src, 'utf8');
-  fs.chmodSync(binPath, 0o755);
-  return binPath;
+  return writeFakeCli(dir, name, { nodeScript: `'use strict';\n${body}\n` });
 }
 
 async function callMcpSession(env: Record<string, string | undefined>, rootDir: string, calls: Array<{ name: string; arguments: Record<string, unknown> }>): Promise<number> {
@@ -358,7 +349,7 @@ async function runTests(): Promise<void> {
     if (origOpenBotName === undefined) delete process.env.OPENBOT_AGENT_NAME; else process.env.OPENBOT_AGENT_NAME = origOpenBotName;
     if (origAgyConv === undefined) delete process.env.ANTIGRAVITY_CONVERSATION_ID; else process.env.ANTIGRAVITY_CONVERSATION_ID = origAgyConv;
     if (origAgyApp === undefined) delete process.env.ANTIGRAVITY_APP_DATA_DIR; else process.env.ANTIGRAVITY_APP_DATA_DIR = origAgyApp;
-    fs.rmSync(tmpRoot, { recursive: true, force: true });
+    rmSyncWithRetry(tmpRoot, { recursive: true, force: true });
   }
 }
 
