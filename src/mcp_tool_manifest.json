@@ -421,7 +421,7 @@
     },
     {
       "name": "use_skills",
-      "description": "Load and activate specific skill(s) by name from the database, with automatic fallback to mirror skills and warning if missing in database.",
+      "description": "Activate skill(s) by name from DB with mirror fallback.",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -906,7 +906,7 @@
     },
     {
       "name": "yamanaka",
-      "description": "Delegate generative 3D work to Yamanaka (Three.js/Manifold synthesis, live Blender refinement, PBR asset delivery).",
+      "description": "Delegate generative 3D and spatial asset work to Yamanaka.",
       "inputSchema": {
         "type": "object",
         "properties": {

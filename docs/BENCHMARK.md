@@ -211,7 +211,7 @@ Almost the entire effect came from hiding 54 of 58 advertised schemas, which era
 
 Two identical controls differing by fifteen percent, plus repeat-level swings reaching tens of points, leave the middle variants statistically indistinguishable at this sample size even though none of them matched the control arm.
 
-Payload math from the served `tools/list`: 58 names cost 31751 bytes, the core subset of 4 costs 2648.
+Payload math from the served `tools/list`: 58 names cost 31715 bytes, the core subset of 4 costs 2753.
 
 Endpoint trouble shaped the run: OpenCode's usual `-free` route returned 402 for want of credit, rotating upstream accounts turned several aliases into 404 responses, and one free alias stalled mid-stream, so a dated alias on the local gateway carried the workload — a switch made after section 6B was recorded, which is why arithmetic across those two tables would be wrong.
 
