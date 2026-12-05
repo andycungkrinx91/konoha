@@ -23,7 +23,7 @@ export const AGENT_ROLE_LABELS: Record<string, string> = {
   genin: 'Read-Only Codebase Scout',
   'tokubetsu-jonin': 'Technical Writing & Scribe',
   akatsuki: 'Red-Team & Blue-Team Security',
-  yamanaka: 'Generative 3D Subsystem'
+  yamanaka: '2D & 3D Generative Studio'
 };
 
 export function normalizeAgentId(raw: unknown): string {

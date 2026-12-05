@@ -104,12 +104,15 @@ async function testYamanakaSoulAndDbMigration(): Promise<void> {
 
   const yamanakaSeed = SOUL_ARCHETYPE_SEED.find((r: { agent_name: string }) => r.agent_name === 'yamanaka');
   assert.ok(yamanakaSeed && !yamanakaSeed.antislop_skills.includes('antislop-code'), 'Seed must exclude antislop-code from yamanaka');
-  for (const keepArch of ['genin', 'chunin', 'jonin', 'anbu', 'kage', 'akatsuki', 'tokubetsu-jonin']) {
+  assert.ok(yamanakaSeed && yamanakaSeed.role.includes('2D') && yamanakaSeed.role.includes('3D'), 'Yamanaka seed must cover both 2D and 3D');
+  const akatsukiSeed = SOUL_ARCHETYPE_SEED.find((r: { agent_name: string }) => r.agent_name === 'akatsuki');
+  assert.ok(akatsukiSeed && !akatsukiSeed.antislop_skills.includes('antislop-code') && !akatsukiSeed.antislop_skills.includes('antislop-human'), 'Seed must exclude antislop-code and antislop-human from akatsuki');
+  for (const keepArch of ['genin', 'chunin', 'jonin', 'anbu', 'kage', 'tokubetsu-jonin']) {
     const row = SOUL_ARCHETYPE_SEED.find((r: { agent_name: string }) => r.agent_name === keepArch);
     assert.ok(row && row.antislop_skills.includes('antislop-code'), `Seed must preserve antislop-code for ${keepArch}`);
   }
 
-  // Seed schema, agents, and soul archetypes, then inject legacy yamanaka antislop-code rows
+  // Seed schema, agents, and soul archetypes, then inject legacy yamanaka & akatsuki antislop rows
   const conn = getConnection(null, false);
   try {
     setupSchema(conn);
@@ -119,6 +122,10 @@ async function testYamanakaSoulAndDbMigration(): Promise<void> {
       .run(JSON.stringify(['antislop', 'antislop-code', 'antislop-human']));
     conn.prepare("UPDATE agents SET skills = ? WHERE name = 'yamanaka'")
       .run(JSON.stringify(['yamanaka-skill', 'antislop', 'antislop-human', 'antislop-code']));
+    conn.prepare("UPDATE soul_archetypes SET antislop_skills = ? WHERE agent_name = 'akatsuki'")
+      .run(JSON.stringify(['antislop', 'antislop-code', 'antislop-human']));
+    conn.prepare("UPDATE agents SET skills = ? WHERE name = 'akatsuki'")
+      .run(JSON.stringify(['akatsuki-skill', 'i-have-adhd', 'antislop', 'antislop-human', 'antislop-code']));
 
     const yamanakaSoul = personaMemory.getSoul({ agentName: 'yamanaka', projectPath: ROOT });
     assert.strictEqual(yamanakaSoul.source, 'sqlite');
@@ -129,16 +136,32 @@ async function testYamanakaSoulAndDbMigration(): Promise<void> {
     const migratedAgentRow = conn.prepare("SELECT skills FROM agents WHERE name = 'yamanaka'").get();
     assert.strictEqual(JSON.parse(migratedAgentRow.skills).includes('antislop-code'), false);
 
-    for (const keepArch of ['jonin', 'anbu', 'akatsuki']) {
-      const otherRow = conn.prepare('SELECT antislop_skills FROM soul_archetypes WHERE agent_name = ?').get(keepArch);
+    const akatsukiMigratedSoul = conn.prepare("SELECT antislop_skills FROM soul_archetypes WHERE agent_name = 'akatsuki'").get();
+    assert.deepStrictEqual(JSON.parse(akatsukiMigratedSoul.antislop_skills), ['antislop']);
+    const akatsukiMigratedAgent = conn.prepare("SELECT skills FROM agents WHERE name = 'akatsuki'").get();
+    assert.strictEqual(JSON.parse(akatsukiMigratedAgent.skills).includes('antislop-code'), false);
+    assert.strictEqual(JSON.parse(akatsukiMigratedAgent.skills).includes('antislop-human'), false);
+
+    for (const keepArch of ['jonin', 'anbu']) {
+      const otherRow = conn.prepare('SELECT antislop_skills, soul_version, fundamentals, output_contract FROM soul_archetypes WHERE agent_name = ?').get(keepArch);
       assert.ok(JSON.parse(otherRow.antislop_skills).includes('antislop-code'), `${keepArch} DB row must retain antislop-code`);
+      assert.strictEqual(otherRow.soul_version, 3, `${keepArch} DB row must be at soul_version 3`);
+      assert.ok(JSON.parse(otherRow.fundamentals).length >= 3, `${keepArch} DB row must have fundamentals`);
+      assert.ok(String(otherRow.output_contract).includes('PASS|FAIL|BLOCKED|PARTIAL'), `${keepArch} DB row must have output_contract`);
     }
+
+    // Simulate legacy v1 row (soul_version=1, empty fundamentals/output_contract) and verify auto-upgrade on getSoul
+    conn.prepare("UPDATE soul_archetypes SET soul_version = 1, fundamentals = '[]', output_contract = '' WHERE agent_name = 'kage'").run();
+    const upgradedKage = personaMemory.getSoul({ agentName: 'kage', projectPath: ROOT });
+    assert.strictEqual(upgradedKage.archetype.soul_version, 3, 'stale v1 kage row must auto-migrate to soul_version=3');
+    assert.ok(upgradedKage.archetype.fundamentals.includes('Invariants before features'), 'migrated kage row must carry v2 fundamentals');
+    assert.ok(upgradedKage.behavior_directive.includes('- Reasoning: '), 'migrated kage directive must render structured headers');
   } finally {
     try { closeConnection(); } catch (_) {
       try { conn.close(); } catch (_) { /* best-effort */ }
     }
   }
-  console.log('  ✓ Yamanaka-only antislop-code removal and SQLite migration verified.');
+  console.log('  ✓ Yamanaka-only antislop-code removal and SQLite v2 soul migration verified.');
 }
 
 async function testYamanakaStreamingDefaultsAndCallers(): Promise<void> {

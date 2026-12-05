@@ -172,6 +172,13 @@ export const CORE_SCHEMA_DDL = `
         calling TEXT NOT NULL,
         antislop_skills TEXT NOT NULL DEFAULT '[]',
         adhd_shaping TEXT NOT NULL DEFAULT '',
+        fundamentals TEXT NOT NULL DEFAULT '[]',
+        perception TEXT NOT NULL DEFAULT '[]',
+        reasoning TEXT NOT NULL DEFAULT '[]',
+        output_contract TEXT NOT NULL DEFAULT '',
+        done_when TEXT NOT NULL DEFAULT '[]',
+        refuses TEXT NOT NULL DEFAULT '[]',
+        soul_version INTEGER NOT NULL DEFAULT 1,
         source TEXT NOT NULL DEFAULT 'sqlite',
         updated_at TEXT NOT NULL
     );

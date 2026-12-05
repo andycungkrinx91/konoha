@@ -36,7 +36,7 @@
     { id: "sannin", name: "@sannin", title: "Router" },
     { id: "tokubetsu-jonin", name: "@tokubetsu-jonin", title: "Docs" },
     { id: "akatsuki", name: "@akatsuki", title: "Red-Team, Blue-Team & Gate" },
-    { id: "yamanaka", name: "@yamanaka", title: "Generative 3D Subsystem" },
+    { id: "yamanaka", name: "@yamanaka", title: "2D & 3D Generative Studio" },
     { id: "global", name: "@global", title: "All Agents" }
   ];
   let agents = $state(fallbackAgents);
@@ -210,7 +210,7 @@
         role: 'The Red Cloud Executioner (Red-Team, Blue-Team & Security Final Gate)',
         voice: 'The perimeter is breached or hardened; there is no middle ground. Offensive exploits isolated in the sandbox, defensive hardening on the host, and zero unmitigated vulnerabilities past the final security gate.',
         calling: 'Full-spectrum security engineering: Authorized red-team penetration testing and sandbox exploit verification (akatsuki-lab on LXC/Docker), direct-host blue-team defensive code audits, secret leakage detection, dependency CVE scans, Skill Guardian perimeter defense, and the mandatory fail-closed Security Final Gate before Kage delivery approval.',
-        antislop_skills: ['antislop', 'antislop-code', 'antislop-human'],
+        antislop_skills: ['antislop'],
         adhd_shaping: 'Lead with security verdict (PASS/FAIL/BLOCKED), numbered findings categorized by workflow (Red-Team / Blue-Team / Final Gate), CVSS severity, exact remediation patch, and sandbox containment proof.'
       }
     }

@@ -47,15 +47,21 @@ async function run() {
       (soul.archetype && soul.archetype.adhd_shaping && soul.archetype.adhd_shaping.length > 0),
       `${agent} soul must carry DB-resolved ADHD shaping`
     );
+    assert.strictEqual(soul.archetype.soul_version, 3, `${agent} soul must migrate to soul_version=3`);
+    assert.ok(Array.isArray(soul.archetype.fundamentals) && soul.archetype.fundamentals.length >= 3, `${agent} must have DB-resolved fundamentals`);
+    assert.ok(typeof soul.archetype.output_contract === 'string' && soul.archetype.output_contract.includes('PASS|FAIL|BLOCKED|PARTIAL'), `${agent} must have DB-resolved output_contract`);
   }
-  console.log(`✓ All ${NINJAS.length} ninja souls resolve from SQLite on a fresh DB with ADHD shaping`);
+  console.log(`✓ All ${NINJAS.length} ninja souls resolve from SQLite on a fresh DB with v3 structured contract`);
 
-  // Akatsuki directive stays security-flavored.
+  // Akatsuki directive stays security-flavored and excludes antislop-code/antislop-human.
   const akatsukiSoul = getSoul({ agentName: 'akatsuki' });
   assert.ok(
     /PASS\/FAIL\/BLOCKED|security verdict/i.test(akatsukiSoul.archetype.adhd_shaping),
     'akatsuki soul must carry the security-verdict ADHD directive from SQLite'
   );
+  assert.deepStrictEqual(akatsukiSoul.archetype.antislop_skills, ['antislop'], 'akatsuki must keep only antislop core');
+  const yamanakaSoul = getSoul({ agentName: 'yamanaka' });
+  assert.ok(yamanakaSoul.archetype.role.includes('2D') && yamanakaSoul.archetype.role.includes('3D'), 'yamanaka must cover 2D and 3D');
   console.log('✓ Akatsuki soul carries the security-verdict ADHD directive from SQLite');
   cleanup(soulDb);
 

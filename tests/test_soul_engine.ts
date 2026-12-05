@@ -77,7 +77,7 @@ assert.ok(soul.title.includes('Soul of Konoha'), 'title must contain Soul of Kon
 assert.ok(soul.will_of_fire.includes('Where tree leaves dance'), 'will_of_fire quote must be present');
 assert.strictEqual(soul.tenets.length, 5, 'must include exactly 5 universal tenets');
 
-const expectedArchetypes = ['sannin', 'kage', 'jonin', 'anbu', 'genin', 'chunin', 'tokubetsu-jonin'];
+const expectedArchetypes = ['sannin', 'kage', 'jonin', 'anbu', 'genin', 'chunin', 'tokubetsu-jonin', 'akatsuki', 'yamanaka'];
 for (const arch of expectedArchetypes) {
   assert.ok(soul.archetypes[arch], `archetype ${arch} must exist in soul`);
   assert.ok(soul.archetypes[arch].name, `${arch} must have a name`);
@@ -87,10 +87,16 @@ for (const arch of expectedArchetypes) {
   assert.ok(soul.archetypes[arch].adhd_shaping, `${arch} must enforce i-have-adhd shaping standard`);
   assert.ok(Array.isArray(soul.archetypes[arch].antislop_skills), `${arch} must have antislop_skills array`);
   assert.ok(soul.archetypes[arch].antislop_skills.includes('antislop'), `${arch} must include antislop core`);
+  assert.ok(Array.isArray(soul.archetypes[arch].fundamentals) && soul.archetypes[arch].fundamentals.length >= 3, `${arch} must have >=3 fundamentals`);
+  assert.ok(Array.isArray(soul.archetypes[arch].perception) && soul.archetypes[arch].perception.length >= 3, `${arch} must have >=3 perception questions`);
+  assert.ok(Array.isArray(soul.archetypes[arch].reasoning) && soul.archetypes[arch].reasoning.length >= 4, `${arch} must have >=4 reasoning moves`);
+  assert.ok(typeof soul.archetypes[arch].output_contract === 'string' && soul.archetypes[arch].output_contract.includes('PASS|FAIL|BLOCKED|PARTIAL'), `${arch} output_contract must pin verdict vocabulary`);
+  assert.ok(Array.isArray(soul.archetypes[arch].done_when) && soul.archetypes[arch].done_when.length >= 2, `${arch} must have >=2 done_when criteria`);
+  assert.ok(Array.isArray(soul.archetypes[arch].refuses) && soul.archetypes[arch].refuses.length >= 2, `${arch} must have >=2 refuses boundaries`);
 }
 assert.ok(soul.universal_adhd_standard.includes('i-have-adhd'), 'universal_adhd_standard must reference i-have-adhd');
 assert.ok(soul.tenets[1].summary.includes('i-have-adhd'), 'tenet 2 must mandate i-have-adhd');
-console.log('  ✓ personaMemory.getSoul() returns valid doctrine, 5 tenets, and i-have-adhd standard on all 7 spirits.');
+console.log('  ✓ personaMemory.getSoul() returns valid doctrine, 5 tenets, and structured v2 fields on all 9 spirits.');
 
 // personaMemory.getSoul() with archetype filtering
 const joninSoul = personaMemory.getSoul({ agentName: 'jonin', projectPath: ROOT });
@@ -109,8 +115,11 @@ assert.strictEqual(sanninSoul.archetype.antislop_skills.length, 1, 'sannin must 
 assert.strictEqual(sanninSoul.archetype.antislop_skills.includes('antislop-code'), false, 'sannin must exclude antislop-code');
 const yamanakaSoul = personaMemory.getSoul({ agentName: 'yamanaka', projectPath: ROOT });
 assert.strictEqual(yamanakaSoul.archetype.antislop_skills.includes('antislop-code'), false, 'yamanaka must exclude antislop-code');
+assert.ok(yamanakaSoul.archetype.role.includes('2D') && yamanakaSoul.archetype.role.includes('3D'), 'yamanaka role must cover both 2D and 3D');
 const akatsukiSoul = personaMemory.getSoul({ agentName: 'akatsuki', projectPath: ROOT });
-assert.strictEqual(akatsukiSoul.archetype.antislop_skills.includes('antislop-code'), true, 'akatsuki must retain antislop-code');
+assert.strictEqual(akatsukiSoul.archetype.antislop_skills.includes('antislop-code'), false, 'akatsuki must exclude antislop-code');
+assert.strictEqual(akatsukiSoul.archetype.antislop_skills.includes('antislop-human'), false, 'akatsuki must exclude antislop-human');
+assert.deepStrictEqual(akatsukiSoul.archetype.antislop_skills, ['antislop'], 'akatsuki must retain only antislop core');
 console.log('  ✓ personaMemory.getSoul() archetype filtering and normalization work correctly.');
 
 // personaMemory.getSoul() with raw mode

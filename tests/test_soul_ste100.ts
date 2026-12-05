@@ -91,6 +91,28 @@ for (const agent of ALL_NINE) {
     soul.behavior_directive.includes('verbatim'),
     `getSoul('${agent}').behavior_directive must include verbatim carve-out`
   );
+  const rendered = soul.behavior_directive;
+  const wordCount = rendered.trim().split(/\s+/).length;
+  assert(wordCount <= 120, `getSoul('${agent}').behavior_directive has ${wordCount} words (cap 120)`);
+  const orderedHeaders = [
+    '### 忍 Soul:',
+    '- ASD-STE100 (Soul-Bound):',
+    '- ADHD Shaping (Soul-Bound):',
+    '- Fundamentals:',
+    '- Perception:',
+    '- Reasoning:',
+    '- Output:',
+    '- Done When:',
+    '- Refuses:'
+  ];
+  let prevIdx = -1;
+  for (const hdr of orderedHeaders) {
+    const idx = rendered.indexOf(hdr);
+    assert(idx > prevIdx, `getSoul('${agent}') missing or out-of-order header: ${hdr}`);
+    prevIdx = idx;
+  }
+  assert(rendered.includes('PASS|FAIL|BLOCKED|PARTIAL'), `getSoul('${agent}') must emit fixed verdict vocabulary`);
+  assert(!/\b(probably works|looks good to me|assume it passes|trust me)\b/i.test(rendered), `getSoul('${agent}') must not contain fabricated-evidence phrasing`);
 }
 
 // Discipline contract exports slimmed 5-item ADHD_RULES and 5-item STE100_RULES.
