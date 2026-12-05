@@ -18,6 +18,7 @@ const modelRouter = requireHostModule<any>('mcp/three_asset/model_router');
 
 export const YAMANAKA_2D_MAX_IMAGES = 40;
 export const YAMANAKA_2D_MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+export const YAMANAKA_2D_MAX_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
 const SAFE_IMAGE_ID_RE = /^[a-zA-Z0-9_-]{3,80}\.(?:png|jpg|webp)$/;
 const SOURCE_URL_PREFIX = '/api/v1/yamanaka/source-images/';
 
@@ -126,7 +127,7 @@ export async function handleUploadSourceImages(
   res: ServerResponse
 ): Promise<true> {
   try {
-    const body = (await parseBody(req, res, YAMANAKA_2D_MAX_IMAGE_BYTES * 2)) ?? {};
+    const body = (await parseBody(req, res, YAMANAKA_2D_MAX_REQUEST_BODY_BYTES)) ?? {};
     if (!body || typeof body !== 'object' || Array.isArray(body)) {
       return sendJson(res, 400, { success: false, error: 'JSON object body is required' });
     }
@@ -134,12 +135,15 @@ export async function handleUploadSourceImages(
       ? body.images
       : (typeof body.data_base64 === 'string' ? [body] : null);
     if (!rawList || rawList.length === 0) {
-      return sendJson(res, 400, { success: false, error: `Provide an images array (1 to ${YAMANAKA_2D_MAX_IMAGES} images) or data_base64` });
+      return sendJson(res, 400, {
+        success: false,
+        error: `Provide a data_base64 image or images array (max 5 MB per image, 10 MiB JSON per request; up to ${YAMANAKA_2D_MAX_IMAGES} images uploaded sequentially)`
+      });
     }
     if (rawList.length > YAMANAKA_2D_MAX_IMAGES) {
       return sendJson(res, 400, {
         success: false,
-        error: `Too many images: maximum ${YAMANAKA_2D_MAX_IMAGES} source images per upload`
+        error: `Too many images: maximum ${YAMANAKA_2D_MAX_IMAGES} source images (max 10 MiB JSON per request)`
       });
     }
 

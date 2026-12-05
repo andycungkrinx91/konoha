@@ -463,7 +463,6 @@ export const SIMPLE_PRESET_COPY: Readonly<Record<YamanakaPresetConfig['id'], Sim
 export const YAMANAKA_MAX_SOURCE_IMAGES = 40;
 export const YAMANAKA_MAX_SOURCE_IMAGE_BYTES = 5 * 1024 * 1024;
 export const YAMANAKA_MAX_SHOT_COUNT = 40;
-export const YAMANAKA_MAX_PRESET_DURATION_SECONDS = 90;
 export const YAMANAKA_MAX_STUDIO_DURATION_SECONDS = 180;
 
 const SOURCE_IMAGE_EXT_MIMES: Record<string, string> = {
@@ -533,10 +532,11 @@ export function buildPresetQuickPayload(
   const shotCount = srcImgs.length >= 2
     ? Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, srcImgs.length))
     : Math.max(2, Math.min(YAMANAKA_MAX_SHOT_COUNT, Math.round(Number(options.shotCount) || 4)));
-  const baseDuration = Math.max(4, Math.min(YAMANAKA_MAX_PRESET_DURATION_SECONDS, preset.durationSec || 4));
-  const durationSeconds = srcImgs.length >= 2
-    ? Math.max(baseDuration, Math.min(YAMANAKA_MAX_PRESET_DURATION_SECONDS, srcImgs.length * 2))
-    : Math.max(baseDuration, Math.min(YAMANAKA_MAX_PRESET_DURATION_SECONDS, shotCount * 2));
+  const baseDuration = Math.max(4, Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, preset.durationSec || 4));
+  const durationSeconds = Math.max(
+    baseDuration,
+    Math.min(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, shotCount * 2)
+  );
   const audioFields = resolveAudioPayloadFields(options);
   const cleanPrompt = prompt.trim();
   const isStarter = cleanPrompt === copy.starterPrompt;

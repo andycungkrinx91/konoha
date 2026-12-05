@@ -2,7 +2,7 @@
 
 ### Changed
 
-- **License: Apache License 2.0 -> MIT (`LICENSE`, `NOTICE`, `package.json`, `README.md`, workspace manifests)**: switched Konoha's own license back to the MIT License (`Copyright 2026 Andy Setiyawan`) across `LICENSE`, `NOTICE`, the root `package.json`, and all workspace and app manifests (`apps/*`, `packages/*`, `tests/e2e/package.json`). Releases `v2.2.20` through `v2.2.26` prior to this change remain available under Apache-2.0; versions up to `v2.2.19` and `v2.2.26`+ onward are MIT.
+- **License: Apache License 2.0 -> MIT (`LICENSE`, `NOTICE`, `package.json`, `README.md`, workspace manifests)**: switched Konoha's own license back to the MIT License (`Copyright 2026 Andy Setiyawan`) across `LICENSE`, `NOTICE`, the root `package.json`, and all workspace and app manifests (`apps/*`, `packages/*`, `tests/e2e/package.json`). Releases `v2.2.20` through `v2.2.25` remain available under Apache-2.0; versions up to `v2.2.19` and `v2.2.26`+ onward are MIT.
 
 ## [2.2.26] - 2026-11-28
 

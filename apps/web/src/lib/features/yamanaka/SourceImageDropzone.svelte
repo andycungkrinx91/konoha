@@ -115,7 +115,7 @@
         Source / Product Images (Optional, up to {maxImages})
       </span>
       <p class="text-[11px]" style="color: var(--am-ink-3);">
-        Upload 1 to {maxImages} product photos (PNG, JPEG, WebP). Each photo becomes a dedicated 2D scene and video clip segment.
+        Upload 1 to {maxImages} product photos (PNG, JPEG, WebP, max 5 MB each). Each photo becomes a dedicated 2D scene and video clip segment.
       </p>
     </div>
 
@@ -154,7 +154,7 @@
         {isUploading ? 'Uploading source images...' : 'Drag & drop product photos here or browse files'}
       </p>
       <p class="text-[11px]" style="color: var(--am-ink-3);">
-        Supports multi-select (e.g. 10 product photos at once), max 5 MB per image.
+        Supports multi-select (uploaded sequentially, 1 image per request; max 5 MB per image, up to {maxImages} images).
       </p>
     </div>
 

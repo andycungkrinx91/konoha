@@ -23,7 +23,6 @@ import {
   AUDIO_LANGUAGE_OPTIONS,
   DUB_LANGUAGE_OPTIONS,
   VOICE_PRESET_OPTIONS,
-  YAMANAKA_MAX_PRESET_DURATION_SECONDS,
   YAMANAKA_MAX_SHOT_COUNT,
   YAMANAKA_MAX_SOURCE_IMAGES,
   YAMANAKA_MAX_SOURCE_IMAGE_BYTES,
@@ -405,11 +404,10 @@ assert.ok(deckSrc.includes('<YamanakaAudioControls') && deckSrc.includes('<Yaman
 assert.ok(animeGenSrc.includes('<YamanakaAudioControls') && animeGenSrc.includes('<YamanakaAudioStatusPlayer') && animeGenSrc.includes('parseAudioSseProgress'));
 assert.ok(storyboardSrc.includes('<YamanakaAudioControls'));
 
-// Strict 5 MB source-image upload validation + empty MIME fallback + 40-scene / 90s-180s caps
+// Strict 5 MB source-image upload validation + empty MIME fallback + unified 40-scene / 180s caps
 assert.equal(YAMANAKA_MAX_SOURCE_IMAGES, 40);
 assert.equal(YAMANAKA_MAX_SOURCE_IMAGE_BYTES, 5 * 1024 * 1024);
 assert.equal(YAMANAKA_MAX_SHOT_COUNT, 40);
-assert.equal(YAMANAKA_MAX_PRESET_DURATION_SECONDS, 90);
 assert.equal(YAMANAKA_MAX_STUDIO_DURATION_SECONDS, 180);
 
 const FOUR_NINE_MB = Math.floor(4.9 * 1024 * 1024);
@@ -458,7 +456,16 @@ const clampedPayload = buildPresetQuickPayload(YAMANAKA_PRESET_FALLBACKS[0], 'Cl
   sourceImages: clampedImages
 });
 assert.equal(clampedPayload.shotCount, 40);
-assert.equal(clampedPayload.durationSeconds, 90);
+assert.equal(clampedPayload.durationSeconds, 80);
+
+const longPresetPayload = buildPresetQuickPayload(
+  { ...YAMANAKA_PRESET_FALLBACKS[4], durationSec: 180 },
+  'Extended feature clip',
+  'auto',
+  'cpu',
+  { shotCount: 40 }
+);
+assert.equal(longPresetPayload.durationSeconds, 180, 'Unified 180s max must apply consistently across quick preset and studio');
 
 const dropzoneSrc = fs.readFileSync(path.join(SRC_ROOT, 'lib/features/yamanaka/SourceImageDropzone.svelte'), 'utf8');
 assert.ok(
@@ -466,7 +473,8 @@ assert.ok(
   dropzoneSrc.includes('YAMANAKA_MAX_SOURCE_IMAGE_BYTES') &&
   dropzoneSrc.includes('validateSourceImageFile') &&
   dropzoneSrc.includes('normalizeSourceImageDataUrl') &&
-  dropzoneSrc.includes('max 5 MB per image') &&
+  dropzoneSrc.includes('uploadYamanakaSourceImages([{ filename: file.name, data_base64 }])') &&
+  dropzoneSrc.includes('Supports multi-select (uploaded sequentially, 1 image per request; max 5 MB per image, up to {maxImages} images)') &&
   !dropzoneSrc.includes('10 MB')
 );
 assert.ok(deckSrc.includes('YAMANAKA_MAX_SOURCE_IMAGES') && deckSrc.includes('40'));

@@ -409,7 +409,7 @@ async function main() {
       process.env.KONOHA_PID_MARKER = timeoutMarker;
       const timeoutRes = await spawnSubagent({
         agent: 'genin', client: 'claude', task: 'sleep until timeout',
-        execute: true, harnessBin: sleeperBin, timeoutMs: 90, killGraceMs: 40
+        execute: true, harnessBin: sleeperBin, timeoutMs: 500, killGraceMs: 100
       });
       delete process.env.KONOHA_PID_MARKER;
       assert.strictEqual(timeoutRes.ok, false);

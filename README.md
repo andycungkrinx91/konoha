@@ -526,4 +526,4 @@ Konoha is licensed under the MIT License. See LICENSE and NOTICE.
 
 You are free to use, modify, and distribute konoha, including in commercial and proprietary products, provided the copyright notice and permission notice in LICENSE are retained.
 
-Versions up to v2.2.19 and current v2.2.26+ builds are licensed under MIT. Versions v2.2.20 through v2.2.26 (prior to the license switch) were released under the Apache License 2.0 and remain available under Apache-2.0.
+Versions up to v2.2.19 and v2.2.26+ onward are licensed under MIT. Prior releases v2.2.20 through v2.2.25 were released under the Apache License 2.0 and remain available under Apache-2.0.

@@ -197,12 +197,13 @@ async function handleStoryboardGenerate(
       ? body.model.trim().slice(0, 120)
       : '';
     const srcCount = sourceCheck.images.length;
+    const clampedSrcCount = Math.min(40, srcCount);
     const presetId = presetCheck.presetResolved?.preset?.id ? String(presetCheck.presetResolved.preset.id) : undefined;
     const compileOptions = {
       ...parsedOpts.options,
       ...(presetId ? { preset: presetId } : {}),
-      ...(srcCount >= 2 && !parsedOpts.options.shotCount ? { shotCount: Math.min(40, srcCount) } : {}),
-      ...(srcCount >= 2 ? { durationSeconds: Math.max(Number(parsedOpts.options.durationSeconds || 4), Math.min(180, srcCount * 2)) } : {})
+      ...(srcCount >= 2 && !parsedOpts.options.shotCount ? { shotCount: clampedSrcCount } : {}),
+      ...(srcCount >= 2 ? { durationSeconds: Math.max(Number(parsedOpts.options.durationSeconds || 4), Math.min(180, clampedSrcCount * 2)) } : {})
     };
     let spec = compilePromptToStorySpec(prompt, compileOptions);
     const validation = validateAnimeStorySpec(spec);

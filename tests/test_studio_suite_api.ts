@@ -533,6 +533,35 @@ async function runHttpIntegrationSuite() {
     assert.strictEqual(oversizeRes.status, 413);
     assert.match(String(oversizeRes.json?.error || ''), /10 MiB limit/);
 
+    const twoInOneOverCap = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+      images: [
+        { filename: 'batch_a.png', data_base64: `data:image/png;base64,${raw49Mb.toString('base64')}` },
+        { filename: 'batch_b.png', data_base64: `data:image/png;base64,${raw49Mb.toString('base64')}` }
+      ]
+    }, authHeaders);
+    assert.strictEqual(twoInOneOverCap.status, 413);
+    assert.match(String(twoInOneOverCap.json?.error || ''), /10 MiB limit/);
+
+    // Verify 40 sequential single-image uploads succeed end-to-end and feed a 40-panel storyboard
+    const tinyPngB64 = `data:image/png;base64,${makePngBuf(64).toString('base64')}`;
+    const fortyRefs: Array<{ id: string; url: string; label: string }> = [];
+    for (let i = 0; i < 40; i += 1) {
+      const seqUp = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+        images: [{ filename: `seq_${i + 1}.png`, label: `Seq ${i + 1}`, data_base64: tinyPngB64 }]
+      }, authHeaders);
+      assert.strictEqual(seqUp.status, 200, `Sequential image ${i + 1}/40 must succeed (got ${seqUp.status}: ${seqUp.body})`);
+      fortyRefs.push(seqUp.json.images[0]);
+    }
+    const fortyImgsStory = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+      prompt: 'Product showcase sequence across 40 photos',
+      sourceImages: fortyRefs,
+      fps: 24,
+      use_llm: false
+    }, authHeaders);
+    assert.strictEqual(fortyImgsStory.status, 200, `40 sequential sourceImages storyboard must succeed: ${fortyImgsStory.body}`);
+    assert.strictEqual(fortyImgsStory.json.panels.length, 40);
+    assert.strictEqual(fortyImgsStory.json.spec.totalFrames, 80 * 24);
+
     // Verify strict 1 MiB limit remains enforced on non-upload JSON endpoints
     const nonUploadTooLarge = await requestJson(base, '/api/v1/3d/setup/install', 'POST', {
       pad: 'a'.repeat(1200 * 1024)
@@ -540,17 +569,22 @@ async function runHttpIntegrationSuite() {
     assert.strictEqual(nonUploadTooLarge.status, 413);
     assert.match(String(nonUploadTooLarge.json?.error || ''), /1 MiB limit/);
 
-    // 90s / 40-scene storyboard generation regression + out-of-range shotCount rejection
-    const story90s = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+    // Unified 4..180s / 40-scene storyboard generation regression + out-of-range rejections
+    const story180s = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
       prompt: 'Quiet seaside town walk with 40 expressive moments across sunrise and twilight',
-      durationSeconds: 90,
+      durationSeconds: 180,
       shotCount: 40,
       fps: 24,
       use_llm: false
     }, authHeaders);
-    assert.strictEqual(story90s.status, 200, `90s / 40-scene storyboard must succeed: ${story90s.body}`);
-    assert.strictEqual(story90s.json.spec.totalFrames, 2160);
-    assert.strictEqual(story90s.json.panels.length, 40);
+    assert.strictEqual(story180s.status, 200, `180s / 40-scene storyboard must succeed: ${story180s.body}`);
+    assert.strictEqual(story180s.json.spec.totalFrames, 4320);
+    assert.strictEqual(story180s.json.panels.length, 40);
+    const badDuration = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
+      prompt: 'Too long duration test',
+      durationSeconds: 181
+    }, authHeaders);
+    assert.strictEqual(badDuration.status, 400);
     const badShotCount = await requestJson(base, '/api/v1/yamanaka/storyboard/generate', 'POST', {
       prompt: 'Too many shots test',
       shotCount: 61
