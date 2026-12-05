@@ -18,7 +18,7 @@
 
 <p align="center">
   <a href="#mcp-tools-58-canonical"><img src="https://img.shields.io/badge/MCP%20Tools-58%20Canonical-10b981?style=for-the-badge&logo=modelcontextprotocol&logoColor=white" alt="58 canonical MCP tools"></a>
-  <a href="#ninja-specialist-team-9-agents"><img src="https://img.shields.io/badge/Agents-9%20Specialists-8b5cf6?style=for-the-badge&logo=langgraph&logoColor=white" alt="9 specialist agents"></a>
+  <a href="#engineering-team-9-specialized-agents"><img src="https://img.shields.io/badge/Agents-9%20Specialists-8b5cf6?style=for-the-badge&logo=langgraph&logoColor=white" alt="9 specialist engineering agents"></a>
   <a href="#supported-coding-clients-8-clients"><img src="https://img.shields.io/badge/Clients-8%20Supported-0284c7?style=for-the-badge&logo=githubcopilot&logoColor=white" alt="8 supported clients"></a>
   <a href="docs/BENCHMARK.md"><img src="https://img.shields.io/badge/Retrieval%20Savings-60--90%25%20bounded-9ece6a?style=for-the-badge&logo=speedtest&logoColor=white" alt="60-90 percent bounded retrieval savings"></a>
 </p>
@@ -187,7 +187,7 @@ Every row names the subsystem so you can verify it in source.
 | Headed QA | Local Playwright and local Chromium, visible window | `src/workflow/qa-automation/`, `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` | No container and no second browser; `CI=1` stays headless |
 | Docs | Tokubetsu-jonin office deliverables | `src/workflow/tokubetsu-scribe/` | DOCX, PDF, XLSX, PPTX, animated WebP |
 | Security | Akatsuki Blue-Team gate; opt-in isolated Red-Team lab | `akatsuki-skill`, `src/workflow/akatsuki/` | `akatsuki-lab` isolation; 817-skill MITRE pack is explicit opt-in only |
-| 3D | Yamanaka generative 3D and Blender refinement | `yamanaka-skill` | Manifold and PBR validation |
+| 2D and 3D Studio | Yamanaka 2D anime/TTS audio (`sai_audio_master`) and 3D CAD/Blender pipeline | `yamanaka-skill` | Layered 2D motion, `edge-tts`/`piper` audio, and manifold/PBR 3D validation |
 | Retrieval | Compact `use_skills` (single-skill `<= 8,000 B`, multi-skill `<= 4,800 B` total), session dedup | `src/mcp/skills_common.ts` | `[ALREADY_IN_CONTEXT]` on repeat loads; `full: true` opt-in |
 | File I/O | Bounded reads: head, range, grep, structure, clean-find | `src/file_tools_router.ts` | 150-line head cap, 250-line range cap, 20-match grep cap (50 hard max) |
 | Search | Tree-sitter WASM AST, SQLite FTS5, Granite/MiniLM hybrid vector + optional LSP | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Replaces full-repo dumps with bounded AST/semantic spans |
@@ -350,9 +350,9 @@ flowchart TB
 
 ### 5.4 Subagent routing
 
-- `@sannin` triage and synthesis. `@genin` exploration. `@kage` architecture and delivery review.
-- `@chunin` research. `@jonin` frontend (SvelteKit, Next.js 16, Nuxt 3, Angular 19+; Tailwind v4). `@anbu` backend, DevOps, QA automation.
-- `@tokubetsu-jonin` docs. `@akatsuki` security review by default, isolated pentest only when authorized. `@yamanaka` 3D assets.
+- `@sannin` task triage, dispatch, and final synthesis. `@genin` read-only codebase exploration. `@kage` architecture planning, drift guard, and delivery review.
+- `@chunin` primary-source technical research. `@jonin` frontend UI engineering (SvelteKit, Next.js 16, Nuxt 3, Angular 19+; Tailwind v4). `@anbu` backend APIs, DevOps, and Playwright E2E QA.
+- `@tokubetsu-jonin` documentation and office artifacts. `@akatsuki` defensive security review by default, isolated red-team verification only when authorized. `@yamanaka` 2D anime/TTS audio (`sai_audio_master`) and 3D CAD/Blender asset pipelines.
 
 File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch rejects task references to those files.
 
@@ -386,21 +386,23 @@ Detectors and documents: `website_ai_detector` (also `konoha detect-ai`; 0–20 
 
 aislop adds `aislop_scan`, `aislop_fix`, `aislop_why`. Search needs no second server: `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, and `code_remove` ship inside `konoha`.
 
-### Ninja specialist team: 9 agents
+<a id="ninja-specialist-team-9-agents"></a>
 
-| Agent | Role | Owns |
-|:---|:---|:---|
-| `@sannin` | Router and orchestrator | Triage, readiness, fan-out, synthesis |
-| `@genin` | Scout | Read-only exploration, dependency mapping |
-| `@chunin` | Intel | Web research with citations |
-| `@jonin` | Frontend builder | 4-framework UI, dark/light, live browser check, maintenance-skill generator |
-| `@anbu` | Backend, DevOps, QA | APIs, containers, Helm, Playwright E2E |
-| `@tokubetsu-jonin` | Scribe | Docs, runbooks, office deliverables |
-| `@kage` | Architect and governor | Plans, `@advisor` guard (`<= 8k tok/turn`, 0 when clean), 98% gate |
-| `@akatsuki` | Security | Blue-Team review by default; isolated `akatsuki-lab` red-team only when authorized |
-| `@yamanaka` | 3D specialist | Three.js/Manifold synthesis, Blender refinement |
+### Engineering team: 9 specialized agents
 
-Host clients select the underlying model; Konoha defines scope and role boundaries.
+Handles isolate scope. Not a gimmick: each agent key maps to fixed tool permissions, read/write boundaries, and verification gates stored in `packages/domain/src/soul_seeds.ts` and `src/templates/agents.yaml`. Host clients pick the LLM; Konoha enforces role boundaries.
+
+| Agent | Engineering Title | Day-to-Day Responsibilities | Boundaries & Verification Gates |
+|:---|:---|:---|:---|
+| `@sannin` | Workflow Router & Orchestrator | Triages prompts, runs `check_readiness`, assigns one specialist per file or domain, drives Gate 1/2 pickers, and synthesizes evidence | Router-only (`SANNIN_ROUTER_ONLY_ERROR` on code execution); writes dispatch contracts in `contract.jsonl` and SQLite without editing source |
+| `@genin` | Read-Only Codebase Explorer | Traces AST symbols, cross-file call graphs, and blast radius via `code_search`, `code_symbol`, `code_impact`, and bounded file reads | Strictly read-only (zero mutations); delivers verified `file:line` maps, caller graphs, and target test lists |
+| `@chunin` | Technical Research & Docs Analyst | Audits primary vendor specs, pins exact dependency versions, checks breaking changes, and runs keyless `web_search` queries | External research only (redirects repo lookups to `@genin`); requires primary citations with URLs and flags unverified claims |
+| `@jonin` | Frontend & UI Engineer | Builds data-driven UI components, responsive layouts, and accessible states across Next.js 16, SvelteKit, Nuxt 3, and Angular 19+ (Tailwind v4, Three.js/WebGL), plus maintenance skills | Consumes side-effect-free specs (`build_from_source`, `build_from_text`); must cover empty/loading/error states, pass framework build/check (`0` errors), and verify in browser |
+| `@anbu` | Backend, Infrastructure & QA Engineer | Implements Node/Bun/Python/Go services, SQLite schemas/migrations, CI/CD, Docker/Helm, fixes root causes, and runs Playwright E2E (`qa_codify`, `qa_e2e_run`) | Escalates deep security audits/pentests to `@akatsuki`; rejects swallowed errors and requires failing-before/passing-after tests, build, and lint passes |
+| `@tokubetsu-jonin` | Technical Writer & Document Engineer | Writes architecture specs, CLI/API docs, runbooks, and release notes; builds DOCX, PDF, XLSX, PPTX, SVG, Mermaid, and animated WebP deliverables | Verifies every path, flag, and command against live source; must pass `docs_ai_detector` (`HUMAN_WRITTEN`) and `test_docs_currency.ts` with zero invented claims |
+| `@kage` | Principal Architect & Delivery Gatekeeper | Authors implementation plans (trade-offs, blast radius, rollback), runs the `@advisor` drift guard (`<= 8k tok/turn`, `0` when clean), and enforces final review | Refuses sign-off without executed test logs; requires `0` errors/warnings, `aislop 100/100`, and `>= 98%` confidence before Gate 2 |
+| `@akatsuki` | Application & Infrastructure Security Engineer | Performs host Blue-Team code, CVE, secret-leak, and hidden-error audits, plus opt-in Red-Team exploit checks in isolated `akatsuki-lab` containers (`lab.db`) | Blue-Team default; Red-Team runs fail closed without written authorization and never execute host exploits; requires `0` Critical/High findings and `0` hidden errors |
+| `@yamanaka` | 2D Anime, Audio & 3D Pipeline Engineer | Renders layered 2D SVG/Canvas anime storyboards and MP4 clips with multi-speaker TTS/dubbing (`sai_audio_master`, `edge-tts`/`piper`, `audioLanguage`/`dubLanguage`), plus 3D CAD/mesh synthesis (`forma-3d`, Three.js/Manifold-3D, Blender PBR) | Rejects non-manifold 3D meshes, blocky R6 rigs, and duplicate 2D frames; enforces watertight geometry (`0` non-manifold edges, `scoreSpec >= 80%`) or distinct layered 2D scenes (`experimental` `Beta` in `v2.2.*`) |
 
 ---
 
