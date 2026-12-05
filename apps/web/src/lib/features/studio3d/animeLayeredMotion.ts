@@ -49,6 +49,72 @@ const HERO_GROUP_RE = /^(?:layer[-_]?hero|hero|subject|character|characters|foca
 const FG_GROUP_RE = /^(?:layer[-_]?fg|fg|foreground|overlay|vfx|effects|foliage|framing|particles)\b/i;
 const FULL_BG_RECT_RE = /^<rect\b[^>]*width\s*=\s*["'](?:100%|640|1280|1920)["'][^>]*height\s*=\s*["'](?:100%|360|720|1080)["'][^>]*\/?>$/i;
 
+function parseOpacityAttr(attrs: string): number {
+  let minAlpha = 1;
+  const opMatch = attrs.match(/\b(?:fill-)?opacity\s*=\s*["']([0-9.]+)["']/i);
+  if (opMatch) minAlpha = Math.min(minAlpha, Number(opMatch[1]));
+  const styleOp = attrs.match(/(?:fill-)?opacity\s*:\s*([0-9.]+)/i);
+  if (styleOp) minAlpha = Math.min(minAlpha, Number(styleOp[1]));
+  const rgbaMatch = attrs.match(/rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([0-9.]+)\s*\)/i);
+  if (rgbaMatch) minAlpha = Math.min(minAlpha, Number(rgbaMatch[1]));
+  return Number.isFinite(minAlpha) ? minAlpha : 1;
+}
+
+function isBoxArtifactRectAttrs(attrs: string, allowFullBg: boolean): boolean {
+  const fullRectTag = `<rect ${attrs}/>`;
+  if (allowFullBg && FULL_BG_RECT_RE.test(fullRectTag)) return false;
+  const isNoFill = /\bfill\s*=\s*["']none["']/i.test(attrs) || /\bfill\s*:\s*none\b/i.test(attrs);
+  const alpha = parseOpacityAttr(attrs);
+  if (isNoFill && (/\bstroke\b/i.test(attrs) || /\brx\b/i.test(attrs))) return true;
+  if (alpha < 0.72) {
+    const hasGradientFill = /\burl\(#/i.test(attrs);
+    if (!(allowFullBg && hasGradientFill)) return true;
+  }
+  return false;
+}
+
+function stripBoxArtifacts(markup: string, role?: ParallaxLayerRole): string {
+  const allowFullBg = role === 'bg';
+  return markup.replace(/<rect\b([^>]*?)(?:\/>|>\s*<\/rect>)/gi, (full, attrs: string) => (
+    isBoxArtifactRectAttrs(attrs, allowFullBg) ? '' : full
+  )).trim();
+}
+
+/**
+ * Flags crude primitive block SVGs (e.g. circles + trapezoids + straight sticks with
+ * virtually no organic curved path anatomy) on human/anime character scenes so the
+ * cel-shaded character art renderer runs instead of geometric placeholders.
+ */
+export function isLowDetailPrimitiveSvg(
+  rawSvg: string | null | undefined,
+  category?: string,
+  explicitLayers?: SvgLayerInput | null
+): boolean {
+  const parts: string[] = [];
+  if (typeof rawSvg === 'string' && rawSvg.trim()) parts.push(rawSvg.trim());
+  if (explicitLayers && typeof explicitLayers === 'object') {
+    for (const role of ['mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
+      const val = explicitLayers[role];
+      if (typeof val === 'string' && val.trim()) parts.push(val.trim());
+    }
+  }
+  if (parts.length === 0) return false;
+  const combined = parts.join('\n');
+  if (!/(?:character|anime|human|duel|dialogue|ninja)/i.test(category || '')) {
+    return false;
+  }
+  const dMatches = Array.from(combined.matchAll(/\bd\s*=\s*["']([^"']+)["']/gi));
+  let curveCount = 0;
+  for (const m of dMatches) {
+    const curves = m[1].match(/[CcQqSsTt]/g);
+    if (curves) curveCount += curves.length;
+  }
+  const primitiveCount = (combined.match(/<(?:circle|ellipse|rect|polygon|line)\b/gi) || []).length;
+  if (curveCount < 4 && primitiveCount >= 4) return true;
+  if (curveCount < 2 && dMatches.length <= 2) return true;
+  return false;
+}
+
 function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
@@ -182,10 +248,10 @@ export function extractSvgDepthLayers(
   const viewBox = sourceSvg ? extractViewBox(sourceSvg) : DEFAULT_VIEWBOX;
 
   if (explicitLayers && typeof explicitLayers === 'object') {
-    const bg = typeof explicitLayers.bg === 'string' ? wrapLayerAsSvg(explicitLayers.bg, '', viewBox) : null;
-    const mid = typeof explicitLayers.mid === 'string' ? wrapLayerAsSvg(explicitLayers.mid, '', viewBox) : null;
-    const hero = typeof explicitLayers.hero === 'string' ? wrapLayerAsSvg(explicitLayers.hero, '', viewBox) : null;
-    const fg = typeof explicitLayers.fg === 'string' ? wrapLayerAsSvg(explicitLayers.fg, '', viewBox) : null;
+    const bg = typeof explicitLayers.bg === 'string' ? wrapLayerAsSvg(stripBoxArtifacts(explicitLayers.bg, 'bg'), '', viewBox) : null;
+    const mid = typeof explicitLayers.mid === 'string' ? wrapLayerAsSvg(stripBoxArtifacts(explicitLayers.mid, 'mid'), '', viewBox) : null;
+    const hero = typeof explicitLayers.hero === 'string' ? wrapLayerAsSvg(stripBoxArtifacts(explicitLayers.hero, 'hero'), '', viewBox) : null;
+    const fg = typeof explicitLayers.fg === 'string' ? wrapLayerAsSvg(stripBoxArtifacts(explicitLayers.fg, 'fg'), '', viewBox) : null;
     const count = [bg, mid, hero, fg].filter(Boolean).length;
     if (count >= 2) {
       return { mode: 'explicit_layers', viewBox, bg, mid, hero, fg };
@@ -203,7 +269,8 @@ export function extractSvgDepthLayers(
   for (let i = 0; i < nodes.length; i += 1) {
     const role = detectSemanticGroupRole(nodes[i]);
     if (role) {
-      buckets[role].push(nodes[i]);
+      const cleaned = stripBoxArtifacts(nodes[i], role);
+      if (cleaned) buckets[role].push(cleaned);
     } else {
       unmatched.push({ idx: i, node: nodes[i] });
     }
@@ -216,10 +283,11 @@ export function extractSvgDepthLayers(
   if (semanticCount >= 2) {
     for (const item of unmatched) {
       const ratio = item.idx / Math.max(1, nodes.length - 1);
-      if (ratio < 0.25 || FULL_BG_RECT_RE.test(item.node)) buckets.bg.push(item.node);
-      else if (ratio < 0.65) buckets.mid.push(item.node);
-      else if (ratio < 0.9) buckets.hero.push(item.node);
-      else buckets.fg.push(item.node);
+      const role: ParallaxLayerRole = (ratio < 0.25 || FULL_BG_RECT_RE.test(item.node))
+        ? 'bg'
+        : (ratio < 0.65 ? 'mid' : (ratio < 0.9 ? 'hero' : 'fg'));
+      const cleaned = stripBoxArtifacts(item.node, role);
+      if (cleaned) buckets[role].push(cleaned);
     }
     return {
       mode: 'grouped_svg',
@@ -235,22 +303,25 @@ export function extractSvgDepthLayers(
     const bgCut = Math.max(1, Math.floor(nodes.length * 0.25));
     const midCut = Math.max(bgCut + 1, Math.floor(nodes.length * 0.62));
     const heroCut = Math.max(midCut + 1, Math.floor(nodes.length * 0.88));
+    const cleanSlice = (slice: string[], role: ParallaxLayerRole) =>
+      slice.map((n) => stripBoxArtifacts(n, role)).filter(Boolean).join('\n');
     return {
       mode: 'auto_split',
       viewBox,
-      bg: wrapLayerAsSvg(nodes.slice(0, bgCut).join('\n'), defsBlock, viewBox),
-      mid: wrapLayerAsSvg(nodes.slice(bgCut, midCut).join('\n'), defsBlock, viewBox),
-      hero: wrapLayerAsSvg(nodes.slice(midCut, heroCut).join('\n'), defsBlock, viewBox),
-      fg: wrapLayerAsSvg(nodes.slice(heroCut).join('\n'), defsBlock, viewBox)
+      bg: wrapLayerAsSvg(cleanSlice(nodes.slice(0, bgCut), 'bg'), defsBlock, viewBox),
+      mid: wrapLayerAsSvg(cleanSlice(nodes.slice(bgCut, midCut), 'mid'), defsBlock, viewBox),
+      hero: wrapLayerAsSvg(cleanSlice(nodes.slice(midCut, heroCut), 'hero'), defsBlock, viewBox),
+      fg: wrapLayerAsSvg(cleanSlice(nodes.slice(heroCut), 'fg'), defsBlock, viewBox)
     };
   }
 
+  const cleanedMono = stripBoxArtifacts(extractSvgInner(sourceSvg), 'hero');
   return {
     mode: 'monolithic',
     viewBox,
     bg: null,
     mid: null,
-    hero: sourceSvg,
+    hero: cleanedMono ? wrapLayerAsSvg(cleanedMono, defsBlock, viewBox) : sourceSvg,
     fg: null
   };
 }
@@ -266,7 +337,8 @@ export function computeAnimeCameraMotionPlan(
   >,
   framing: ShotFraming,
   width: number,
-  height: number
+  height: number,
+  category?: string
 ): AnimeCameraMotionPlan {
   const t = state.timeSec || 0;
   const sp = clamp(state.shotProgress || 0, 0, 1);
@@ -280,7 +352,9 @@ export function computeAnimeCameraMotionPlan(
   const whipDir = state.shotIndex % 2 === 0 ? 1 : -1;
   const whipShiftPx = whipEase * width * (highEnergy ? 0.18 : 0.09) * whipDir;
 
-  const baseZoom = Math.max(1.08, framing.zoom * 0.92 + sp * (highEnergy ? 0.16 : 0.1) + fovPush * 0.35 + (state.beatPulse || 0) * 0.045);
+  const maxZoom = category === 'character' ? 1.24 : 1.65;
+  const rawZoom = framing.zoom * 0.92 + sp * (highEnergy ? 0.14 : 0.09) + fovPush * 0.28 + (state.beatPulse || 0) * 0.04;
+  const baseZoom = clamp(rawZoom, 1.06, maxZoom);
   const shakePxX = (state.shakeOffset?.[0] || 0) * width * 0.09;
   const shakePxY = (state.shakeOffset?.[1] || 0) * height * 0.09;
   const rollRad = ((state.dutchDeg || 0) * Math.PI) / 180 + framing.tiltRad * 0.45;

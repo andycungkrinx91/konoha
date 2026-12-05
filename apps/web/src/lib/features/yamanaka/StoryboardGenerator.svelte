@@ -1,6 +1,8 @@
 <script lang="ts">
   import { toast } from '#lib/state/toast.svelte.ts';
   import Canvas2DArtStage from './Canvas2DArtStage.svelte';
+  import { analyzePromptVisuals } from '#lib/features/studio3d/promptArtAnalyzer.ts';
+  import { resolveCharacterDisplayList } from '#lib/features/studio3d/threlteEpisodeAssets.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import {
     BIOME_OPTIONS,
@@ -10,6 +12,7 @@
     VFX_THEME_OPTIONS,
     derivePanelsFromSpec,
     generateStoryboard,
+    normalizeCompiledPanels,
     type StoryboardPanelItem,
     type YamanakaPresetConfig
   } from './yamanakaClient.ts';
@@ -40,9 +43,8 @@
 
   const castNames = $derived.by(() => {
     if (!compiledSpec || !Array.isArray(compiledSpec.characters)) return [];
-    return compiledSpec.characters
-      .map((entry) => (typeof entry === 'string' ? entry : String(entry?.name || entry?.id || '')))
-      .filter(Boolean);
+    const promptText = String(compiledSpec.prompt || compiledSpec.title || prompt);
+    return resolveCharacterDisplayList(compiledSpec.characters, promptText).names;
   });
 
   function applySampleBrief(sample: (typeof SAMPLE_STORY_BRIEFS)[number]): void {
@@ -67,9 +69,13 @@
     copiedJson = false;
 
     try {
+      const effectivePreset = selectedPreset === 'product_shot'
+        && analyzePromptVisuals(prompt.trim(), selectedPreset).category === 'character'
+        ? 'character'
+        : selectedPreset;
       const res = await generateStoryboard({
         prompt: prompt.trim(),
-        ...(selectedPreset ? { preset: selectedPreset } : {}),
+        ...(effectivePreset ? { preset: effectivePreset } : {}),
         title: title.trim() || undefined,
         biome,
         sceneType,
@@ -80,9 +86,7 @@
         shotCount: Number(shotCount)
       });
       compiledSpec = res.spec;
-      compiledPanels = Array.isArray(res.panels) && res.panels.length > 0
-        ? res.panels
-        : derivePanelsFromSpec(res.spec);
+      compiledPanels = normalizeCompiledPanels(res.panels, res.spec);
       toast.success(`Compiled ${compiledPanels.length} storyboard panels.`);
     } catch (err) {
       compileError = err instanceof Error ? err.message : String(err);
@@ -382,11 +386,12 @@
             <div class="aspect-video w-full rounded-[10px] overflow-hidden border" style="border-color: var(--am-line-strong);">
               <Canvas2DArtStage
                 prompt={String(compiledSpec?.prompt || compiledSpec?.title || prompt)}
-                presetId={selectedPreset || String(compiledSpec?.stylePreset || '') || null}
+                presetId={String(compiledSpec?.stylePreset || selectedPreset || '') || null}
                 shotIndex={idx}
                 shotName={panel.name}
                 svgMarkup={panel.svg || matchedScene?.svg || null}
                 svgLayers={panel.layers || matchedScene?.layers || null}
+                specCharacters={compiledSpec?.characters}
                 width="100%"
                 height="100%"
               />
@@ -400,6 +405,11 @@
                 <p class="text-[11px] font-mono" style="color: var(--am-ink-3);">
                   {panel.startSec.toFixed(1)}s to {panel.endSec.toFixed(1)}s (f{panel.startFrame}-f{panel.endFrame})
                 </p>
+                {#if panel.caption}
+                  <p class="text-[11px] leading-snug mt-1" style="color: var(--am-ink-2);">
+                    {panel.caption}
+                  </p>
+                {/if}
               </div>
               <span class="px-2 py-0.5 rounded-[6px] text-[10px] font-mono font-bold border shrink-0" style="border-color: var(--am-line-strong); color: var(--am-ink-2);">
                 {panel.light}

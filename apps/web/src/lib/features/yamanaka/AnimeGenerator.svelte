@@ -2,6 +2,7 @@
   import { onDestroy, onMount } from 'svelte';
   import { toast } from '#lib/state/toast.svelte.ts';
   import AnimeEpisodeStage from '#lib/features/studio3d/AnimeEpisodeStage.svelte';
+  import { analyzePromptVisuals } from '#lib/features/studio3d/promptArtAnalyzer.ts';
   import {
     DEFAULT_EPISODE_SPEC,
     type EpisodeFrameState,
@@ -94,9 +95,20 @@
       if (Array.isArray(importedSpec.shots) && importedSpec.shots.length >= 2) {
         shotCount = Math.max(2, Math.min(8, importedSpec.shots.length));
       }
+      if (typeof importedSpec.letterbox === 'boolean') {
+        letterbox = importedSpec.letterbox;
+      }
       manualFrame = 0;
     }
   });
+
+  function resolvedPresetForPrompt(rawPrompt: string): YamanakaPresetConfig['id'] | undefined {
+    if (selectedPreset === 'product_shot' && rawPrompt.trim()) {
+      const analysis = analyzePromptVisuals(rawPrompt, selectedPreset);
+      if (analysis.category === 'character') return 'character';
+    }
+    return selectedPreset || undefined;
+  }
 
   function closeStream(): void {
     if (jobEventSource) {
@@ -128,9 +140,10 @@
     isUpdatingPreview = true;
     previewError = '';
     try {
+      const effectivePreset = resolvedPresetForPrompt(prompt);
       const res = await generateStoryboard({
         prompt: prompt.trim(),
-        ...(selectedPreset ? { preset: selectedPreset } : {}),
+        ...(effectivePreset ? { preset: effectivePreset } : {}),
         biome,
         sceneType,
         lightingPreset,
@@ -140,6 +153,9 @@
         shotCount: Math.max(2, Math.min(8, Number(shotCount) || 4))
       });
       activeSpec = res.spec;
+      if (typeof res.spec?.letterbox === 'boolean') {
+        letterbox = res.spec.letterbox;
+      }
       manualFrame = 0;
       toast.success('Live 2D anime preview updated.');
     } catch (err) {
@@ -165,9 +181,10 @@
 
     try {
       const candidateSpec = importedSpec || (activeSpec?.version === '4.0' ? activeSpec : undefined);
+      const effectivePreset = resolvedPresetForPrompt(prompt || String(candidateSpec?.prompt || ''));
       const res = await startAnimeRenderJob({
         prompt: prompt.trim() || undefined,
-        ...(selectedPreset ? { preset: selectedPreset } : {}),
+        ...(effectivePreset ? { preset: effectivePreset } : {}),
         ...(candidateSpec ? { storySpec: candidateSpec } : {}),
         computeMode,
         width: selectedResolution.width,
@@ -183,6 +200,9 @@
 
       if (res.story_spec) {
         activeSpec = res.story_spec;
+        if (typeof res.story_spec.letterbox === 'boolean') {
+          letterbox = res.story_spec.letterbox;
+        }
       }
 
       activeJob = {

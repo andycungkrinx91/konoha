@@ -17,8 +17,10 @@ import {
   normalizeBackdropPlates,
   normalizeEpisodeMotionCues,
   normalizeSubtitleCues,
+  resolveCharacterDisplayList,
   resolveExplicitStageMode,
   sliceCameraRailForShot,
+  synthesizeSceneSubtitleCues,
   type ActiveSubtitleState,
   type BackdropPlateSpec,
   type NormalizedMotionCue,
@@ -69,6 +71,9 @@ export interface EpisodeActorSpec {
 export interface EpisodeShotSpec {
   id: string;
   name?: string;
+  description?: string;
+  caption?: string;
+  dialogue?: string;
   startSec?: number;
   endSec?: number;
   a?: number;
@@ -94,6 +99,7 @@ export interface EpisodeSpec {
   prompt?: string;
   preset?: string;
   stylePreset?: string;
+  artStyle?: string;
   modelId?: string;
   stage?: 'sprite' | 'art' | string;
   fps?: number;
@@ -302,9 +308,12 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
   const rootVfxTheme = inferVfxTheme(src.vfxTheme ?? stageCfg.vfxTheme, sceneType, biome);
   const rootSkyboxUrl = normalizeAssetUrl(src.skyboxUrl ?? stageCfg.skyboxUrl);
   const rootBackdropPlates = normalizeBackdropPlates(src.backdropPlates ?? stageCfg.backdropPlates);
-  const subtitleCues = Array.isArray(src.subtitleCues)
-    ? normalizeSubtitleCues(src.subtitleCues, fps)
-    : normalizeSubtitleCues(src.cues ?? stageCfg.cues, fps);
+  const promptText = String(src.prompt ?? src.title ?? '');
+  const charDisplay = resolveCharacterDisplayList(src.characters ?? stageCfg.characters, promptText);
+  const rawLlmScenes = (src.llmArtwork && typeof src.llmArtwork === 'object'
+    && Array.isArray((src.llmArtwork as Record<string, unknown>).scenes))
+    ? ((src.llmArtwork as Record<string, unknown>).scenes as Array<Record<string, unknown>>)
+    : undefined;
   const normalizedMotionCues = Array.isArray(src.normalizedMotionCues)
     ? (src.normalizedMotionCues as NormalizedMotionCue[])
     : normalizeEpisodeMotionCues(src.motionCues, fps);
@@ -328,6 +337,28 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
     if (endSec > maxEndSec) maxEndSec = endSec;
     return { s, startSec, endSec };
   });
+
+  const subOpts = {
+    characterMap: charDisplay.map,
+    fallbackCast: charDisplay.names,
+    prompt: promptText,
+    llmScenes: rawLlmScenes,
+    shots: preliminaryShots.map(({ s, startSec, endSec }) => ({
+      startSec,
+      endSec,
+      description: typeof s.description === 'string' ? s.description : undefined,
+      caption: typeof s.caption === 'string' ? s.caption : undefined,
+      dialogue: typeof s.dialogue === 'string' ? s.dialogue : undefined
+    }))
+  };
+  const parsedCues = normalizeSubtitleCues(
+    Array.isArray(src.subtitleCues) ? src.subtitleCues : (src.cues ?? stageCfg.cues),
+    fps,
+    subOpts
+  );
+  const subtitleCues = parsedCues.length > 0
+    ? parsedCues
+    : synthesizeSceneSubtitleCues(rawLlmScenes, preliminaryShots, subOpts);
 
   const frameDurationSec = Number.isFinite(rawTotalFrames) && rawTotalFrames > 0 ? rawTotalFrames / fps : 0;
   const durationSec = Number.isFinite(Number(src.durationSec)) && Number(src.durationSec) > 0
@@ -387,7 +418,9 @@ export function normalizeEpisodeSpec(rawSpec: unknown): EpisodeSpec {
     prompt: typeof src.prompt === 'string' ? src.prompt : undefined,
     preset: typeof src.preset === 'string' ? src.preset : undefined,
     stylePreset: typeof src.stylePreset === 'string' ? src.stylePreset : (typeof src.preset === 'string' ? src.preset : undefined),
+    ...(typeof src.artStyle === 'string' ? { artStyle: src.artStyle } : {}),
     modelId: typeof src.modelId === 'string' ? src.modelId : undefined,
+    ...(Array.isArray(src.characters) ? { characters: src.characters as Array<Record<string, unknown> | string> } : {}),
     ...(explicitStage ? { stage: explicitStage } : {}),
     fps,
     durationSec,

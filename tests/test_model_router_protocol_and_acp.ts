@@ -426,6 +426,47 @@ async function testAcpAndCliExecutionAndFailover(): Promise<void> {
     const isolatedTargets = modelRouter.resolveChatTargets({ homeDir: noBinHome, model: null });
     assert.strictEqual(isolatedTargets.some((t: { kind: string }) => t.kind === 'client_agent'), false);
 
+    // Non-interactive client env strips GUI browser launch + interactive OAuth prompts abort immediately
+    const clientTargetsMod = require(path.join(ROOT, 'dist/src/mcp/three_asset/client_agent_targets'));
+    const safeEnv = clientTargetsMod.buildNonInteractiveClientEnv('antigravity', { DISPLAY: ':0', WAYLAND_DISPLAY: 'wayland-0', PATH: '/usr/bin' });
+    assert.strictEqual(safeEnv.BROWSER, '/bin/false');
+    assert.strictEqual(safeEnv.DISPLAY, undefined);
+    assert.strictEqual(safeEnv.WAYLAND_DISPLAY, undefined);
+
+    const oauthTrapHome = fs.mkdtempSync(path.join(QA_ROOT, 'oauth-trap-'));
+    const trapBinDir = path.join(oauthTrapHome, 'bin');
+    fs.mkdirSync(trapBinDir, { recursive: true });
+    const trapAgy = path.join(trapBinDir, 'agy');
+    fs.writeFileSync(
+      trapAgy,
+      `#!/usr/bin/env node
+console.log('Authentication required. Please visit the URL to log in: https://accounts.google.com/o/oauth2/auth');
+setTimeout(() => {}, 10000);
+`,
+      { mode: 0o755 }
+    );
+    let abortedAuthErr: { authRequired?: boolean; status?: number } | null = null;
+    try {
+      await chatMod.sendChatMessage({
+        kind: 'client_agent',
+        client: 'antigravity',
+        transport: 'cli',
+        harnessBin: trapAgy,
+        target_url: 'cli://antigravity/default',
+        baseUrl: 'cli://antigravity',
+        api_key: '',
+        apiKey: '',
+        model: 'default',
+        homeDir: oauthTrapHome,
+        pathEnv: trapBinDir,
+        timeoutMs: 8000
+      }, { userText: 'Should abort immediately instead of waiting on OAuth' });
+    } catch (err) {
+      abortedAuthErr = err as { authRequired?: boolean; status?: number };
+    }
+    assert.strictEqual(abortedAuthErr?.authRequired, true, 'Interactive OAuth prompt in CLI stdout must abort immediately with authRequired=true');
+    assert.strictEqual(abortedAuthErr?.status, 401);
+
     console.log('  ✓ ACP stdio, CLI fallback/harnesses, and 9router->ACP failover across 2D & 3D verified.');
   } finally {
     delete process.env.MOCK_ACP_AUTH_ERR;

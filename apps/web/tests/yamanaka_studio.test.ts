@@ -22,6 +22,7 @@ import {
   YAMANAKA_PRESET_FALLBACKS,
   buildPresetQuickPayload,
   derivePanelsFromSpec,
+  normalizeCompiledPanels,
   normalizeSimpleQuality
 } from '../src/lib/features/yamanaka/yamanakaTypes.ts';
 import {
@@ -307,5 +308,36 @@ assert.equal(resolveSubmittedModel(CUSTOM_MODEL_SENTINEL, synced2dOffline.nineRo
 const custom2dRejectImg = resolveCustomInputTransition('imagen-4', null, synced2dOffline.models, synced2dOffline.nineRouterGroup, { closeOnValid: true });
 assert.equal(custom2dRejectImg.selectedModel, '');
 assert.equal(custom2dRejectImg.isCustom, true);
+
+// Generic 02_companion IDs & stock filler suppression for multilingual prompts
+const kakakPanels = derivePanelsFromSpec({
+  title: 'Kakak Beradik',
+  prompt: 'Kakak Beradik',
+  fps: 24,
+  characters: [{ id: '01_lead' }, { id: '02_companion' }],
+  shots: [
+    { id: '1', name: 'Opening Sunlit Meadow', a: 0, b: 24, description: 'Two siblings stand beside the village field.' },
+    { id: '2', name: 'Sibling Exchange', a: 24, b: 48, description: 'Adik looks up while Kakak smiles.' }
+  ],
+  cues: [
+    { id: 'c1', speaker: '02_companion', startSec: 1.0, endSec: 2.0, text: 'Take a moment before we begin.' }
+  ],
+  llmArtwork: {
+    scenes: [
+      { shotId: '1', caption: 'Warm morning sunlight across the meadow.' },
+      { shotId: '2', speaker: '02_companion', dialogue: 'Kita berangkat bersama pagi ini!', caption: 'Siblings share a hopeful glance.' }
+    ]
+  }
+});
+assert.deepEqual(kakakPanels[0].actors, ['Kakak', 'Adik']);
+assert.equal(kakakPanels[1].speaker, 'Adik', 'Raw 02_companion ID must resolve to expressive prompt cast name');
+assert.equal(kakakPanels[1].subtitleText, 'Kita berangkat bersama pagi ini!', 'Stock filler text must be replaced by real scene dialogue');
+assert.equal(kakakPanels[1].caption, 'Adik looks up while Kakak smiles.');
+const cleanedPanels = normalizeCompiledPanels(
+  [{ shotId: '1', name: 'Shot 1', startFrame: 0, endFrame: 24, startSec: 0, endSec: 1, light: 'anime-cel', sceneType: 'dialogue', vfxTheme: 'petals', subtitleText: 'Take a moment before we begin.', speaker: '02_companion', cameraHint: 'f0-24', actors: ['02_companion'] }],
+  { prompt: 'Kakak Beradik', fps: 24, shots: [{ id: '1', name: 'Shot 1', a: 0, b: 24 }], llmArtwork: { scenes: [{ dialogue: 'Ayo pulang sebelum senja.' }] } }
+);
+assert.equal(cleanedPanels[0].speaker, 'Adik');
+assert.equal(cleanedPanels[0].subtitleText, 'Ayo pulang sebelum senja.');
 
 console.log('✅ yamanaka_studio: separated 2D (/yamanaka) and 3D (/3d/maker + /3d/setup) routes, preset-first studio, CPU/iGPU fallback profiles, storyboard derivation, and anti-slop UI checks passed');

@@ -21,6 +21,7 @@ import {
   type DepthLayerMotion,
   type ParallaxLayerRole
 } from './animeLayeredMotion.ts';
+import { renderAnimeCharacterScene } from './animeCharacterArtRenderer.ts';
 
 export {
   analyzePromptVisuals,
@@ -45,6 +46,8 @@ export interface RenderPromptArtOptions {
   svgLayerImages?: Partial<Record<ParallaxLayerRole, CanvasImageSource | null>> | null;
   layerDims?: Partial<Record<ParallaxLayerRole, { w: number; h: number }>> | null;
   frameState?: EpisodeFrameState | null;
+  specCharacters?: Array<Record<string, unknown> | string>;
+  artStyle?: string;
 }
 
 function drawStudioBackdrop(
@@ -369,86 +372,6 @@ function drawLogoScene(ctx: CanvasRenderingContext2D, w: number, h: number, plan
   ctx.fillText(plan.monogram, cx, cy + 2);
 }
 
-function drawCharacterScene(
-  ctx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  plan: PromptVisualPlan,
-  t = 0,
-  motionPlan?: AnimeCameraMotionPlan
-): void {
-  const cx = w * 0.5;
-  const bob = Math.sin(t * 2.6) * h * 0.015;
-  const baseY = h * 0.82 + bob * 0.35;
-  const { palette } = plan;
-  const midX = motionPlan?.layers.mid.offsetX || 0;
-  const fgX = motionPlan?.layers.fg.offsetX || 0;
-
-  const aura = ctx.createRadialGradient(cx + midX * 0.5, h * 0.45, 8, cx + midX * 0.5, h * 0.45, h * 0.44);
-  aura.addColorStop(0, `${palette.accent}96`);
-  aura.addColorStop(1, 'rgba(255,255,255,0)');
-  ctx.fillStyle = aura;
-  ctx.fillRect(0, 0, w, h);
-
-  // Flowing anime cloak / scarf ribbon animated by time
-  ctx.fillStyle = palette.secondary;
-  ctx.beginPath();
-  const tailWave = Math.sin(t * 3.8) * w * 0.045;
-  ctx.moveTo(cx - w * 0.07, h * 0.44 + bob);
-  ctx.quadraticCurveTo(cx - w * 0.22 + tailWave, h * 0.58, cx - w * 0.26 + tailWave * 1.4, h * 0.72 + bob);
-  ctx.lineTo(cx - w * 0.09, baseY - h * 0.04);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = palette.shadow;
-  ctx.beginPath();
-  ctx.ellipse(cx, h * 0.84, w * 0.14 * (1 - bob * 0.002), h * 0.032, 0, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = palette.primary;
-  ctx.beginPath();
-  ctx.moveTo(cx - w * 0.13, baseY);
-  ctx.lineTo(cx - w * 0.09, h * 0.44 + bob);
-  ctx.lineTo(cx + w * 0.09, h * 0.44 + bob);
-  ctx.lineTo(cx + w * 0.13, baseY);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.fillStyle = palette.accent;
-  ctx.beginPath();
-  ctx.roundRect(cx - w * 0.09, h * 0.42 + bob, w * 0.18, h * 0.07, 10);
-  ctx.fill();
-
-  const headR = h * 0.11;
-  ctx.fillStyle = '#fde6d2';
-  ctx.beginPath();
-  ctx.arc(cx, h * 0.32 + bob, headR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = palette.secondary;
-  ctx.beginPath();
-  ctx.arc(cx, h * 0.29 + bob, headR * 1.08, Math.PI * 0.92, Math.PI * 2.08);
-  ctx.closePath();
-  ctx.fill();
-
-  const blink = (((t % 4.2) + 4.2) % 4.2) > 4.02;
-  ctx.fillStyle = '#0f172a';
-  ctx.beginPath();
-  if (blink) {
-    ctx.fillRect(cx - headR * 0.46, h * 0.33 + bob, headR * 0.24, 2);
-    ctx.fillRect(cx + headR * 0.22, h * 0.33 + bob, headR * 0.24, 2);
-  } else {
-    ctx.arc(cx - headR * 0.34, h * 0.33 + bob, headR * 0.13, 0, Math.PI * 2);
-    ctx.arc(cx + headR * 0.34, h * 0.33 + bob, headR * 0.13, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Foreground grass/silhouette slats with 1.4x parallax
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.32)';
-  ctx.fillRect(w * 0.04 + fgX * 0.6, h * 0.78, w * 0.03, h * 0.24);
-  ctx.fillRect(w * 0.91 + fgX * 0.6, h * 0.74, w * 0.035, h * 0.28);
-}
-
 function drawLandscapeScene(
   ctx: CanvasRenderingContext2D,
   w: number,
@@ -590,84 +513,99 @@ export function renderPromptArtToCanvas(
   height: number,
   options: RenderPromptArtOptions
 ): PromptVisualPlan {
-  const plan = analyzePromptVisuals(options.prompt, options.preset);
-  const framing = resolveShotFraming(options.shotIndex || 0, options.shotName || '');
-  const state = options.frameState || buildStandaloneFrameState(plan, Number(options.timeSec) || 0, Number(options.shotIndex) || 0);
+  const basePlan = analyzePromptVisuals(options.prompt, options.preset);
+  const plan: PromptVisualPlan = {
+    ...basePlan,
+    ...(Array.isArray(options.specCharacters) && options.specCharacters.length > 0
+      ? { specCharacters: options.specCharacters }
+      : {}),
+    ...(options.artStyle ? { artStyle: options.artStyle } : {})
+  };
+  const safeShotIndex = options.shotIndex ?? 0;
+  const safeTimeSec = options.timeSec ?? 0;
+  const framing = resolveShotFraming(safeShotIndex, options.shotName || '', plan.category);
+  const state = options.frameState || buildStandaloneFrameState(plan, safeTimeSec, safeShotIndex);
   const t = state.timeSec || 0;
-  const motionPlan = computeAnimeCameraMotionPlan(state, framing, width, height);
+  const motionPlan = computeAnimeCameraMotionPlan(state, framing, width, height, plan.category);
 
   ctx.save();
-  drawStudioBackdrop(ctx, width, height, plan, framing, t, motionPlan.layers.bg);
-
   const svgLayers = options.svgLayerImages;
   const layerOrder: ParallaxLayerRole[] = ['bg', 'mid', 'hero', 'fg'];
   const loadedLayers = svgLayers
     ? layerOrder.filter((role) => Boolean(svgLayers[role]))
     : [];
 
-  if (loadedLayers.length >= 2 && svgLayers) {
-    for (const role of loadedLayers) {
-      const layerImg = svgLayers[role];
-      if (!layerImg) continue;
-      const dims = options.layerDims?.[role];
-      const w = dims?.w || 640;
-      const h = dims?.h || 360;
-      drawOverscannedLayerImage(ctx, layerImg, w, h, width, height, motionPlan.layers[role], 1);
-      if (role === 'bg') {
-        const haze = ctx.createLinearGradient(0, height * 0.45, 0, height);
-        haze.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
-        haze.addColorStop(1, 'rgba(15, 23, 42, 0.06)');
-        ctx.fillStyle = haze;
-        ctx.fillRect(0, 0, width, height);
-      }
-    }
-  } else if (options.sourceImage && (options.sourceImageWidth || 0) > 0 && (options.sourceImageHeight || 0) > 0) {
-    if (options.isUploadedPhoto && plan.preset === 'product_shot') {
-      const m = motionPlan.layers.hero;
-      ctx.save();
-      ctx.translate(width * 0.5 + m.offsetX * 0.6, height * 0.5 + m.offsetY * 0.6);
-      ctx.rotate(m.rotRad * 0.4);
-      ctx.scale(Math.min(1.12, m.scale), Math.min(1.12, m.scale));
-      ctx.translate(-width * 0.5, -height * 0.5);
-      drawUploadedProductImage(
-        ctx,
-        width,
-        height,
-        plan,
-        options.sourceImage,
-        options.sourceImageWidth || width,
-        options.sourceImageHeight || height
-      );
-      ctx.restore();
-    } else {
-      drawOverscannedLayerImage(
-        ctx,
-        options.sourceImage,
-        options.sourceImageWidth || width,
-        options.sourceImageHeight || height,
-        width,
-        height,
-        motionPlan.layers.hero,
-        1
-      );
-    }
+  const hasPhoto = Boolean(options.sourceImage && (options.sourceImageWidth || 0) > 0 && (options.sourceImageHeight || 0) > 0);
+  const useCelCharacterStage = loadedLayers.length < 2 && !hasPhoto && plan.category === 'character';
+
+  if (useCelCharacterStage) {
+    renderAnimeCharacterScene(ctx, width, height, plan, state, motionPlan);
   } else {
-    const hero = motionPlan.layers.hero;
-    ctx.save();
-    ctx.translate(width * 0.5 + hero.offsetX * 0.55, height * 0.5 + hero.offsetY * 0.55);
-    ctx.rotate(hero.rotRad * 0.5);
-    ctx.scale(hero.scale, hero.scale);
-    ctx.translate(-width * 0.5, -height * 0.5);
+    drawStudioBackdrop(ctx, width, height, plan, framing, t, motionPlan.layers.bg);
 
-    if (plan.category === 'stationery') drawStationeryScene(ctx, width, height, plan);
-    else if (plan.category === 'drinkware') drawDrinkwareScene(ctx, width, height, plan, t);
-    else if (plan.category === 'room') drawRoomScene(ctx, width, height, plan);
-    else if (plan.category === 'logo') drawLogoScene(ctx, width, height, plan);
-    else if (plan.category === 'character') drawCharacterScene(ctx, width, height, plan, t, motionPlan);
-    else if (plan.category === 'landscape') drawLandscapeScene(ctx, width, height, plan, t, motionPlan);
-    else drawSculpturalProductScene(ctx, width, height, plan);
+    if (loadedLayers.length >= 2 && svgLayers) {
+      for (const role of loadedLayers) {
+        const layerImg = svgLayers[role];
+        if (!layerImg) continue;
+        const dims = options.layerDims?.[role];
+        const w = dims?.w || 640;
+        const h = dims?.h || 360;
+        drawOverscannedLayerImage(ctx, layerImg, w, h, width, height, motionPlan.layers[role], 1);
+        if (role === 'bg') {
+          const haze = ctx.createLinearGradient(0, height * 0.45, 0, height);
+          haze.addColorStop(0, 'rgba(255, 255, 255, 0.08)');
+          haze.addColorStop(1, 'rgba(15, 23, 42, 0.06)');
+          ctx.fillStyle = haze;
+          ctx.fillRect(0, 0, width, height);
+        }
+      }
+    } else if (hasPhoto && options.sourceImage) {
+      if (options.isUploadedPhoto && plan.preset === 'product_shot') {
+        const m = motionPlan.layers.hero;
+        ctx.save();
+        ctx.translate(width * 0.5 + m.offsetX * 0.6, height * 0.5 + m.offsetY * 0.6);
+        ctx.rotate(m.rotRad * 0.4);
+        ctx.scale(Math.min(1.12, m.scale), Math.min(1.12, m.scale));
+        ctx.translate(-width * 0.5, -height * 0.5);
+        drawUploadedProductImage(
+          ctx,
+          width,
+          height,
+          plan,
+          options.sourceImage,
+          options.sourceImageWidth || width,
+          options.sourceImageHeight || height
+        );
+        ctx.restore();
+      } else {
+        drawOverscannedLayerImage(
+          ctx,
+          options.sourceImage,
+          options.sourceImageWidth || width,
+          options.sourceImageHeight || height,
+          width,
+          height,
+          motionPlan.layers.hero,
+          1
+        );
+      }
+    } else {
+      const hero = motionPlan.layers.hero;
+      ctx.save();
+      ctx.translate(width * 0.5 + hero.offsetX * 0.55, height * 0.5 + hero.offsetY * 0.55);
+      ctx.rotate(hero.rotRad * 0.5);
+      ctx.scale(hero.scale, hero.scale);
+      ctx.translate(-width * 0.5, -height * 0.5);
 
-    ctx.restore();
+      if (plan.category === 'stationery') drawStationeryScene(ctx, width, height, plan);
+      else if (plan.category === 'drinkware') drawDrinkwareScene(ctx, width, height, plan, t);
+      else if (plan.category === 'room') drawRoomScene(ctx, width, height, plan);
+      else if (plan.category === 'logo') drawLogoScene(ctx, width, height, plan);
+      else if (plan.category === 'landscape') drawLandscapeScene(ctx, width, height, plan, t, motionPlan);
+      else drawSculpturalProductScene(ctx, width, height, plan);
+
+      ctx.restore();
+    }
   }
 
   drawAnimeFilmOverlays(ctx, state, width, height, Boolean(options.compact), plan.palette);

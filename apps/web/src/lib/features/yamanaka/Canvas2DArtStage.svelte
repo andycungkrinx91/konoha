@@ -7,11 +7,13 @@
   import { onDestroy, onMount } from 'svelte';
   import { observeReducedMotion } from '#lib/shared/motion/index.ts';
   import {
+    analyzePromptVisuals,
     renderPromptArtToCanvas,
     type PromptVisualPlan
   } from '#lib/features/studio3d/promptArtRenderer.ts';
   import {
     extractSvgDepthLayers,
+    isLowDetailPrimitiveSvg,
     type ParallaxLayerRole,
     type SvgLayerInput
   } from '#lib/features/studio3d/animeLayeredMotion.ts';
@@ -26,6 +28,7 @@
     sourceImageLabel = '',
     svgMarkup = null as string | null,
     svgLayers = null as SvgLayerInput | null,
+    specCharacters = undefined as Array<Record<string, unknown> | string> | undefined,
     animate = false,
     width = '100%',
     height = '100%'
@@ -39,6 +42,7 @@
     sourceImageLabel?: string;
     svgMarkup?: string | null;
     svgLayers?: SvgLayerInput | null;
+    specCharacters?: Array<Record<string, unknown> | string>;
     animate?: boolean;
     width?: string;
     height?: string;
@@ -89,11 +93,13 @@
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
+    const basePlan = analyzePromptVisuals(prompt || 'Studio product composition', presetId);
+    const skipPrimitiveSvg = !sourceImageUrl && isLowDetailPrimitiveSvg(svgMarkup, basePlan.category, svgLayers);
     const svgLayerImages: Partial<Record<ParallaxLayerRole, CanvasImageSource | null>> = {};
     const layerDims: Partial<Record<ParallaxLayerRole, { w: number; h: number }>> = {};
     let loadedLayers = 0;
 
-    if (!sourceImageUrl && ((svgMarkup && svgMarkup.trim().startsWith('<svg')) || svgLayers)) {
+    if (!sourceImageUrl && !skipPrimitiveSvg && ((svgMarkup && svgMarkup.trim().startsWith('<svg')) || svgLayers)) {
       const parsed = extractSvgDepthLayers(svgMarkup, svgLayers);
       for (const role of ['bg', 'mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
         const chunk = parsed[role];
@@ -108,7 +114,7 @@
       }
     }
 
-    const svgDataUrl = !sourceImageUrl && svgMarkup && svgMarkup.trim().startsWith('<svg')
+    const svgDataUrl = !sourceImageUrl && !skipPrimitiveSvg && svgMarkup && svgMarkup.trim().startsWith('<svg')
       ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svgMarkup)}`
       : null;
     const loadedImg = resolveLoadedImage(sourceImageUrl || svgDataUrl);
@@ -127,7 +133,8 @@
       sourceImageHeight: loadedImg?.naturalHeight || 0,
       sourceImageLabel,
       svgLayerImages: loadedLayers >= 2 ? svgLayerImages : null,
-      layerDims: loadedLayers >= 2 ? layerDims : null
+      layerDims: loadedLayers >= 2 ? layerDims : null,
+      specCharacters
     });
     lastCategory = sourceImageUrl && loadedImg
       ? 'uploaded_source'

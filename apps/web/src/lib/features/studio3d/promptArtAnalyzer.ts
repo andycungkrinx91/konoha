@@ -28,6 +28,8 @@ export interface PromptArtPalette {
 export interface PromptVisualPlan {
   prompt: string;
   preset: string;
+  artStyle?: string;
+  specCharacters?: ReadonlyArray<Record<string, unknown> | string>;
   category: PromptArtCategory;
   palette: PromptArtPalette;
   seed: number;
@@ -41,6 +43,7 @@ export interface PromptVisualPlan {
     hasCity: boolean;
     hasWater: boolean;
     hasNight: boolean;
+    hasAnimeDuo: boolean;
   };
 }
 
@@ -54,6 +57,8 @@ export interface ShotFraming {
 }
 
 const NINJA_EXPLICIT_RE = /\b(ninja|shinobi|konoha|naruto|sasuke|kakashi|hokage|kage|jonin|anbu|akatsuki|chunin|genin|sannin|sharingan|kunai|shuriken)\b/i;
+const ANIME_CHARACTER_RE = /\b(kakak\s+beradik|kakak|adik|beradik|saudara|bersaudara|keluarga|sahabat|teman|pendekar|petarung|pahlawan|gadis|pemuda|anak|murid|guru|sensei|shonen|shoujo|senpai|kouhai|character|mascot|hero|protagonist|girl|boy|sibling|siblings|brother|sister|twins|family|friends|duo|couple|knight|wizard|mage|robot|cat|fox|dragon|duck|anime|manga|portrait|warrior|fighter|swordsman|student|idol|ninja|shinobi)\b/i;
+const PRODUCT_SUBJECT_RE = /\b(pen|pencil|marker|mug|cup|coffee|tea|latte|bottle|flask|vase|perfume|tumbler|watch|phone|laptop|headphone|camera|speaker|shoe|sneaker|bag|ring|gem|crystal|car|mech|drone|logo|emblem|badge|monogram)\b/i;
 
 function hashString(input: string): number {
   let h = 2166136261;
@@ -97,7 +102,7 @@ function detectCategory(prompt: string, preset: string): PromptArtCategory {
   if (/\b(watch|phone|laptop|headphone|camera|speaker|shoe|sneaker|bag|ring|gem|crystal|car|mech|drone)\b/.test(lower)) {
     return 'tech_product';
   }
-  if (preset === 'character' || /\b(character|mascot|hero|protagonist|girl|boy|knight|wizard|robot|cat|fox|dragon|duck|anime|portrait)\b/.test(lower)) {
+  if (ANIME_CHARACTER_RE.test(lower) || (preset === 'character' && !PRODUCT_SUBJECT_RE.test(lower))) {
     return 'character';
   }
   if (preset === 'cinematic' || /\b(forest|mountain|ocean|river|city|skyline|cyberpunk|desert|sunset|night|space|galaxy|landscape|meadow|beach)\b/.test(lower)) {
@@ -188,28 +193,37 @@ export function analyzePromptVisuals(prompt: string, preset?: string | null): Pr
       hasSteam: /\b(hot|warm|coffee|tea|latte|steam)\b/.test(lower),
       hasCity: /\b(city|skyline|cyberpunk|rooftop|tower|street|neon)\b/.test(lower),
       hasWater: /\b(ocean|river|lake|sea|pond|waterfall|beach|water)\b/.test(lower),
-      hasNight: /\b(night|midnight|moon|stars|space|galaxy|cyber|neon|noir)\b/.test(lower)
+      hasNight: /\b(night|midnight|moon|stars|space|galaxy|cyber|neon|noir)\b/.test(lower),
+      hasAnimeDuo: /\b(kakak\s+beradik|beradik|kakak|adik|saudara|siblings?|brothers?|sisters?|twins?|duo|friends|sahabat|vs\.?|versus)\b/.test(lower)
     }
   };
 }
 
-export function resolveShotFraming(shotIndex = 0, shotName = ''): ShotFraming {
+export function resolveShotFraming(
+  shotIndex = 0,
+  shotName = '',
+  category?: PromptArtCategory
+): ShotFraming {
   const name = String(shotName || '').toLowerCase();
   const idx = Math.abs(Math.floor(shotIndex)) % 6;
+  const isCharacterScene = category === 'character';
+
   if (name.includes('macro') || name.includes('closeup') || name.includes('focus') || name.includes('detail') || name.includes('portrait') || idx === 1) {
-    return { zoom: 1.44, panX: 0.11, panY: -0.05, tiltRad: -0.042, lightXRatio: 0.72, rimAlpha: 0.44 };
+    return isCharacterScene
+      ? { zoom: 1.14, panX: 0.04, panY: 0.04, tiltRad: -0.018, lightXRatio: 0.72, rimAlpha: 0.44 }
+      : { zoom: 1.38, panX: 0.09, panY: -0.02, tiltRad: -0.032, lightXRatio: 0.72, rimAlpha: 0.44 };
   }
   if (name.includes('three_quarter') || name.includes('angle') || name.includes('orbit') || name.includes('corner') || name.includes('tracking') || idx === 2) {
-    return { zoom: 1.2, panX: -0.14, panY: 0.035, tiltRad: 0.045, lightXRatio: 0.28, rimAlpha: 0.38 };
+    return { zoom: isCharacterScene ? 1.12 : 1.2, panX: -0.08, panY: 0.025, tiltRad: 0.028, lightXRatio: 0.28, rimAlpha: 0.38 };
   }
   if (name.includes('rim') || name.includes('finale') || name.includes('clash') || name.includes('dynamic') || idx === 3) {
-    return { zoom: 1.32, panX: 0.08, panY: -0.025, tiltRad: -0.03, lightXRatio: 0.84, rimAlpha: 0.56 };
+    return { zoom: isCharacterScene ? 1.18 : 1.28, panX: 0.05, panY: 0.02, tiltRad: -0.022, lightXRatio: 0.84, rimAlpha: 0.56 };
   }
   if (name.includes('flatlay') || name.includes('expression') || name.includes('ambient') || name.includes('shift') || idx === 4) {
-    return { zoom: 1.24, panX: -0.09, panY: -0.04, tiltRad: 0.032, lightXRatio: 0.65, rimAlpha: 0.46 };
+    return { zoom: isCharacterScene ? 1.1 : 1.22, panX: -0.06, panY: 0.015, tiltRad: 0.02, lightXRatio: 0.65, rimAlpha: 0.46 };
   }
   if (name.includes('outro') || name.includes('epilogue') || name.includes('horizon') || name.includes('lockup') || idx === 5) {
-    return { zoom: 1.12, panX: 0.04, panY: 0.02, tiltRad: -0.015, lightXRatio: 0.5, rimAlpha: 0.5 };
+    return { zoom: 1.08, panX: 0.03, panY: 0.01, tiltRad: -0.012, lightXRatio: 0.5, rimAlpha: 0.5 };
   }
   return { zoom: 1.04, panX: 0, panY: 0, tiltRad: 0, lightXRatio: 0.35, rimAlpha: 0.3 };
 }

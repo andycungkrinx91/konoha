@@ -11,6 +11,7 @@ const {
   discoverClientModels
 } = require('./common');
 const { providerSources: { probeOpenAiCompatibleEndpoint } } = require('@konoha/kernel');
+const { loadOptionalHostModule } = require('../../../host_bridges');
 
 const MAX_BRIDGE_MODELS_BYTES = 2 * 1024 * 1024;
 
@@ -216,6 +217,15 @@ async function handleBridgesModels(res: ServerResponse, pathname: string): Promi
       }
     }
     const clientEntries = (discoverClientModels() as unknown[]).map(toRecord).filter((m): m is Record<string, unknown> => m !== null);
+    if (!clientEntries.some((m) => m.source === 'client:antigravity')) {
+      const targetsMod = loadOptionalHostModule('mcp/three_asset/client_agent_targets') as {
+        discoverAntigravityAcpModelsAsync?: () => Promise<unknown[]>;
+      } | null;
+      if (targetsMod?.discoverAntigravityAcpModelsAsync) {
+        const acpModels = (await targetsMod.discoverAntigravityAcpModelsAsync()).map(toRecord).filter((m): m is Record<string, unknown> => m !== null);
+        clientEntries.push(...acpModels);
+      }
+    }
     for (const rec of clientEntries) {
       const id = String(rec.id || '');
       if (hasLiveNineRouter && rec.source === 'client:omp' && isRouterModel(rec)) continue;

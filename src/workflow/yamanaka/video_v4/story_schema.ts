@@ -76,6 +76,7 @@ export interface ThrelteStageSpec {
   readonly preset?: ThrelteLightingPreset;
   readonly vfxTheme?: VfxThemeKind;
   readonly environment?: string;
+  readonly artStyle?: string;
   readonly anamorphic?: boolean;
   readonly bloomStrength?: number;
   readonly dofFocus?: number;
@@ -97,6 +98,12 @@ export interface CharacterSpecV4 {
   readonly species: SpeciesKind;
   readonly sourceType: 'procedural_svg';
   readonly pitchShift?: number;
+  readonly role?: string;
+  readonly hairColor?: string;
+  readonly outfitColor?: string;
+  readonly accentColor?: string;
+  readonly heightScale?: number;
+  readonly pose?: string;
 }
 
 export interface ShotSpecV4 {
@@ -107,6 +114,9 @@ export interface ShotSpecV4 {
   readonly light: string;
   readonly sceneType?: AnimeSceneType;
   readonly vfxTheme?: VfxThemeKind;
+  readonly description?: string;
+  readonly cameraAngle?: string;
+  readonly actionBeat?: string;
   readonly skyboxUrl?: string;
   readonly backdropPlates?: readonly BackdropPlateSpecV4[];
 }
@@ -114,6 +124,7 @@ export interface ShotSpecV4 {
 export interface DialogueCueV4 {
   readonly id: string;
   readonly speaker: string;
+  readonly speakerName?: string;
   readonly start: number;
   readonly end: number;
   readonly text?: string;
@@ -128,6 +139,8 @@ export interface StorySpecV4 {
   readonly biome: BiomeKind;
   readonly sceneType?: AnimeSceneType;
   readonly stage?: StoryStageKind;
+  readonly artStyle?: string;
+  readonly shotDescription?: string;
   readonly fps: number;
   readonly totalFrames: number;
   readonly width?: number;
@@ -331,6 +344,9 @@ export function validateStorySpecV4(spec: StorySpecV4): StoryValidationV4 {
   for (const c of spec.characters || []) {
     if (c.sourceType !== 'procedural_svg') {
       problems.push(`Character ${c.id} must use procedural_svg sourceType`);
+    }
+    if (c.heightScale !== undefined && (typeof c.heightScale !== 'number' || !Number.isFinite(c.heightScale) || c.heightScale <= 0)) {
+      problems.push(`Character ${c.id} heightScale must be a positive finite number`);
     }
   }
 

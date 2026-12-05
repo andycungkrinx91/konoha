@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte';
   import { toast } from '#lib/state/toast.svelte.ts';
+  import { analyzePromptVisuals } from '#lib/features/studio3d/promptArtAnalyzer.ts';
   import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
   import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
   import {
@@ -20,9 +21,9 @@
     YAMANAKA_2D_MODEL_FALLBACKS,
     YAMANAKA_PRESET_FALLBACKS,
     buildPresetQuickPayload,
-    derivePanelsFromSpec,
     fetchYamanaka2DModels,
     generateStoryboard,
+    normalizeCompiledPanels,
     normalizeSimpleQuality,
     resolveSimplePresetMeta,
     startAnimeRenderJob,
@@ -200,15 +201,18 @@
     generateError = '';
 
     try {
-      const payload = buildPresetQuickPayload(activePreset, effectivePrompt, qualityMode, computeMode, {
+      const targetPreset = attachedSnapshot.length === 0
+        && activePreset.id === 'product_shot'
+        && analyzePromptVisuals(effectivePrompt, activePreset.id).category === 'character'
+        ? (presets.find((p) => p.id === 'character') || activePreset)
+        : activePreset;
+      const payload = buildPresetQuickPayload(targetPreset, effectivePrompt, qualityMode, computeMode, {
         model: safeModelId,
         sourceImages: attachedSnapshot,
         shotCount: selectedShotCount
       });
       const res = await generateStoryboard(payload);
-      const panels = Array.isArray(res.panels) && res.panels.length > 0
-        ? res.panels
-        : derivePanelsFromSpec(res.spec);
+      const panels = normalizeCompiledPanels(res.panels, res.spec);
       lastBasePrompt = effectivePrompt;
 
       const resolvedModelLabel = res.model_used || activeModelLabel;
@@ -218,9 +222,9 @@
         {
           id: assistantTurnId,
           role: 'assistant',
-          text: `Generated ${panels.length} scene frames with ${activePreset.label} (${resolvedModelLabel}).`,
-          presetId: activePreset.id,
-          presetLabel: activePreset.label,
+          text: `Generated ${panels.length} scene frames with ${targetPreset.label} (${resolvedModelLabel}).`,
+          presetId: targetPreset.id,
+          presetLabel: targetPreset.label,
           modelId: resolvedTurnModel,
           quality: qualityMode,
           shotCount: selectedShotCount,
@@ -373,7 +377,7 @@
           {#if bridgedTextModels.length > 0}
             <optgroup label="Client Coding Agents & LLM Bridges">
               {#each bridgedTextModels as m (m.id)}
-                <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Client'})</option>
+                <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Client'}{m.bridge && !String(m.model_name || '').toLowerCase().includes(String(m.bridge).toLowerCase()) ? ` · ${m.bridge}` : ''})</option>
               {/each}
             </optgroup>
           {/if}
@@ -537,7 +541,7 @@
                       <div class="aspect-video w-full rounded-[8px] overflow-hidden">
                         <Canvas2DArtStage
                           prompt={String(turn.spec.prompt || turn.spec.title || '')}
-                          presetId={turn.presetId || selectedPresetId}
+                          presetId={String(turn.spec?.stylePreset || turn.presetId || selectedPresetId)}
                           modelId={turn.modelId || selectedModelId}
                           shotIndex={idx}
                           shotName={panel.name}
@@ -545,6 +549,7 @@
                           sourceImageLabel={srcImg?.label || ''}
                           svgMarkup={sceneSvg}
                           svgLayers={sceneLayers}
+                          specCharacters={turn.spec?.characters}
                           width="100%"
                           height="100%"
                         />
@@ -552,6 +557,9 @@
                       <p class="text-[11px] font-bold truncate" style="color: var(--am-ink);">
                         Scene {idx + 1}: {srcImg ? srcImg.label : panel.name}
                       </p>
+                      {#if panel.caption}
+                        <p class="text-[10px] leading-snug truncate" style="color: var(--am-ink-2);">{panel.caption}</p>
+                      {/if}
                     </article>
                   {/each}
                 </div>

@@ -24,6 +24,11 @@ export interface DiscoveredModel {
 const AGY_SUCCESS_CACHE_TTL_MS = 5 * 60 * 1000;
 const AGY_FAILURE_CACHE_TTL_MS = 60 * 1000;
 const antigravityModelCache = new Map<string, { entries: Array<{ id: string; model_name: string }>; expiresAt: number }>();
+const extraAntigravityResetters = new Set<() => void>();
+
+function _registerAntigravityExtraReset(fn: () => void): void {
+  extraAntigravityResetters.add(fn);
+}
 
 function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -338,20 +343,38 @@ function _collectPathModels(
 
 function _discoverCursorModels(discovered: DiscoveredModel[], seenIds: Set<string>, home: string): void {
   const winAppData = process.env.APPDATA ? [path.join(process.env.APPDATA, 'Cursor', 'User', 'settings.json')] : [];
-  _collectPathModels(
-    discovered,
-    seenIds,
-    [
-      path.join(home, '.cursor', 'argv.json'),
-      path.join(home, '.cursor', 'mcp.json'),
-      path.join(home, '.config', 'Cursor', 'User', 'settings.json'),
-      path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'settings.json'),
-      ...winAppData,
-      path.join(home, 'AppData', 'Roaming', 'Cursor', 'User', 'settings.json')
-    ],
-    ['cursor.general.model', 'cursor.chat.defaultModel', 'model'],
-    { bridge: 'cursor', owned_by: 'cursor', source: 'client:cursor' }
-  );
+  const meta = { bridge: 'cursor', owned_by: 'cursor', source: 'client:cursor' };
+  const candidatePaths = [
+    path.join(home, '.cursor', 'cli-config.json'),
+    path.join(home, '.cursor', 'agent-cli-state.json'),
+    path.join(home, '.cursor', 'argv.json'),
+    path.join(home, '.cursor', 'mcp.json'),
+    path.join(home, '.config', 'Cursor', 'User', 'settings.json'),
+    path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'settings.json'),
+    ...winAppData,
+    path.join(home, 'AppData', 'Roaming', 'Cursor', 'User', 'settings.json')
+  ];
+  _collectPathModels(discovered, seenIds, candidatePaths, ['cursor.general.model', 'cursor.chat.defaultModel', 'model'], meta);
+  const cliCfg = path.join(home, '.cursor', 'cli-config.json');
+  if (!fs.existsSync(cliCfg)) return;
+  try {
+    const data = JSON.parse(fs.readFileSync(cliCfg, 'utf8')) as {
+      model?: { modelId?: unknown; displayModelId?: unknown; displayName?: unknown } | string;
+      modelParameters?: Record<string, unknown>;
+    } | null;
+    if (data?.model && typeof data.model === 'object') {
+      const id = data.model.modelId ?? data.model.displayModelId;
+      _addDiscoveredModel(discovered, seenIds, { id, model_name: data.model.displayName ?? id, isDefault: true, ...meta });
+    }
+    if (data?.modelParameters && typeof data.modelParameters === 'object') {
+      for (const paramId of Object.keys(data.modelParameters)) {
+        if (!paramId || paramId.toLowerCase() === 'default') continue;
+        _addDiscoveredModel(discovered, seenIds, { id: paramId, model_name: paramId, ...meta });
+      }
+    }
+  } catch (err) {
+    process.stderr.write(`[common] cursor cli-config discovery skipped for ${cliCfg}: ${errMessage(err)}\n`);
+  }
 }
 
 function _normalizeAntigravitySlug(raw: unknown): string {
@@ -371,7 +394,7 @@ function _resolveAgyBinary(home: string): string | null {
     return explicit && fs.existsSync(explicit) ? explicit : null;
   }
   const pathDirs = String(process.env.PATH || '').split(path.delimiter).filter(Boolean);
-  const candidateDirs = [...pathDirs, path.join(home, '.local', 'bin')];
+  const candidateDirs = [...pathDirs, path.join(home, '.local', 'bin'), path.join(home, '.gemini', 'bin')];
   const binNames = process.platform === 'win32' ? ['agy.cmd', 'agy.exe', 'agy'] : ['agy'];
   for (const dir of candidateDirs) {
     for (const binName of binNames) {
@@ -439,9 +462,13 @@ function _queryAntigravityCatalog(agyBin: string, cacheKey: string): Array<{ id:
   }
   try {
     const spawnSpec = _resolveAgyModelsSpawnSpec(agyBin);
+    const agyEnv: NodeJS.ProcessEnv = { ...process.env, BROWSER: '/bin/false' };
+    delete agyEnv.DISPLAY;
+    delete agyEnv.WAYLAND_DISPLAY;
     const stdout = execFileSync(spawnSpec.command, spawnSpec.args, {
       encoding: 'utf8',
       timeout: 3000,
+      env: agyEnv,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
       ...(spawnSpec.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {})
@@ -629,6 +656,9 @@ function discoverClientModels(homeDir?: string): DiscoveredModel[] {
 
 function _resetAntigravityModelCacheForTest(): void {
   antigravityModelCache.clear();
+  for (const fn of extraAntigravityResetters) {
+    try { fn(); } catch { /* best-effort test cache reset */ }
+  }
 }
 
-export { discoverClientModels, _resetAntigravityModelCacheForTest, _resolveAgyModelsSpawnSpec };
+export { discoverClientModels, _resetAntigravityModelCacheForTest, _registerAntigravityExtraReset, _resolveAgyModelsSpawnSpec };

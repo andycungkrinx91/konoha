@@ -55,6 +55,11 @@ export interface VideoV4Adapters {
     prompt: string,
     state: typeof VideoV4Annotation.State,
   ) => Promise<StorySpecV4> | StorySpecV4;
+  synthesizeStoryboard?: (
+    prompt: string,
+    spec: StorySpecV4,
+    state: typeof VideoV4Annotation.State,
+  ) => Promise<StorySpecV4 | null>;
   discoverAssets?: (
     state: typeof VideoV4Annotation.State,
   ) => Promise<Partial<typeof VideoV4Annotation.State>> | Partial<typeof VideoV4Annotation.State>;
@@ -89,44 +94,57 @@ function validateIntakeState(st: typeof VideoV4Annotation.State): Partial<typeof
   return { storyValidation: val, errorClass: 'invalid_input', stageStatus: { yamanaka_intake: 'failed' }, deliveryStatus: 'failed_invalid_input' };
 }
 
+async function runYamanakaIntakeNode(
+  st: typeof VideoV4Annotation.State,
+  adapters: VideoV4Adapters,
+  runHook: (stage: string, s: typeof VideoV4Annotation.State) => Promise<Partial<typeof VideoV4Annotation.State>>
+): Promise<Partial<typeof VideoV4Annotation.State>> {
+  let effectiveSpec = st.storySpec;
+  if (st.prompt && !effectiveSpec) {
+    effectiveSpec = adapters.compilePrompt
+      ? await adapters.compilePrompt(st.prompt, st)
+      : compilePromptToStorySpecV4(st.prompt, {
+          soundLanguage: st.soundLanguage,
+          translateTo: st.translateTo,
+        });
+  }
+  const specObj = effectiveSpec as (StorySpecV4 & { llmArtwork?: unknown }) | undefined;
+  if (effectiveSpec && st.prompt && adapters.synthesizeStoryboard && !specObj?.llmArtwork) {
+    const enriched = await adapters.synthesizeStoryboard(st.prompt, effectiveSpec, st);
+    if (enriched) {
+      effectiveSpec = enriched;
+    }
+  }
+  const effectiveQueries = st.assetQueries && st.assetQueries.length > 0
+    ? st.assetQueries
+    : (effectiveSpec?.assetQueries || []);
+  const effectiveState: typeof VideoV4Annotation.State = {
+    ...st,
+    storySpec: effectiveSpec,
+    assetQueries: effectiveQueries,
+  };
+
+  const invalid = validateIntakeState(effectiveState);
+  if (invalid) {
+    return { storySpec: effectiveSpec, assetQueries: effectiveQueries, ...invalid };
+  }
+  const extra = await runHook('yamanaka_intake', effectiveState);
+  persistV4Checkpoint(adapters.checkpointDir, effectiveState, 'yamanaka_intake');
+  return {
+    storySpec: effectiveSpec,
+    assetQueries: effectiveQueries,
+    handoffs: [buildVideoV4Handoff({ task_id: `${st.threadId}:chunin`, source_agent: 'yamanaka', target_agent: 'yamanaka:chunin', objective: 'Search and license-verify editable internet references' })],
+    stageStatus: { yamanaka_intake: 'completed' },
+    ...extra,
+  };
+}
+
 export function buildYamanakaVideoV4Graph(adapters: VideoV4Adapters = {}) {
   const runHook = async (stage: string, st: typeof VideoV4Annotation.State) =>
     adapters.onStage ? await adapters.onStage(stage, st) : {};
 
   const graph = new StateGraph(VideoV4Annotation)
-    .addNode('yamanaka_intake', async (st) => {
-      let effectiveSpec = st.storySpec;
-      if (st.prompt && !effectiveSpec) {
-        effectiveSpec = adapters.compilePrompt
-          ? await adapters.compilePrompt(st.prompt, st)
-          : compilePromptToStorySpecV4(st.prompt, {
-              soundLanguage: st.soundLanguage,
-              translateTo: st.translateTo,
-            });
-      }
-      const effectiveQueries = st.assetQueries && st.assetQueries.length > 0
-        ? st.assetQueries
-        : (effectiveSpec?.assetQueries || []);
-      const effectiveState: typeof VideoV4Annotation.State = {
-        ...st,
-        storySpec: effectiveSpec,
-        assetQueries: effectiveQueries,
-      };
-
-      const invalid = validateIntakeState(effectiveState);
-      if (invalid) {
-        return { storySpec: effectiveSpec, assetQueries: effectiveQueries, ...invalid };
-      }
-      const extra = await runHook('yamanaka_intake', effectiveState);
-      persistV4Checkpoint(adapters.checkpointDir, effectiveState, 'yamanaka_intake');
-      return {
-        storySpec: effectiveSpec,
-        assetQueries: effectiveQueries,
-        handoffs: [buildVideoV4Handoff({ task_id: `${st.threadId}:chunin`, source_agent: 'yamanaka', target_agent: 'yamanaka:chunin', objective: 'Search and license-verify editable internet references' })],
-        stageStatus: { yamanaka_intake: 'completed' },
-        ...extra,
-      };
-    })
+    .addNode('yamanaka_intake', (st) => runYamanakaIntakeNode(st, adapters, runHook))
     .addNode('chunin_reference_search', async (st) => {
       const discovered = adapters.discoverAssets ? await adapters.discoverAssets(st) : {};
       const mergedState: typeof VideoV4Annotation.State = { ...st, ...discovered };

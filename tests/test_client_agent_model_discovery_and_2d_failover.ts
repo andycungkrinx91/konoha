@@ -463,6 +463,56 @@ async function run(): Promise<void> {
     });
     const posixSpec = _resolveAgyModelsSpawnSpec('/tmp/bin/agy', 'linux', 'cmd.exe');
     assert.deepStrictEqual(posixSpec, { command: '/tmp/bin/agy', args: ['models'] });
+
+    // Cursor cli-config.json (object model + modelParameters) and signed-in antigravity-acp fallback discovery
+    const cursorAcpHome = fs.mkdtempSync(path.join(fixtureHome, 'cursor-acp-'));
+    fs.mkdirSync(path.join(cursorAcpHome, '.cursor'), { recursive: true });
+    fs.mkdirSync(path.join(cursorAcpHome, '.gemini', 'antigravity-acp'), { recursive: true });
+    fs.writeFileSync(
+      path.join(cursorAcpHome, '.cursor', 'cli-config.json'),
+      JSON.stringify({
+        model: { modelId: 'gpt-5.6-luna', displayName: 'GPT-5.6 Luna 272K Medium' },
+        modelParameters: { default: [], 'composer-2.5': [], 'claude-opus-4-8': [] }
+      }),
+      'utf8'
+    );
+    fs.writeFileSync(path.join(cursorAcpHome, '.gemini', 'antigravity-acp', 'antigravity-oauth-token'), 'fixture-tok', 'utf8');
+    const cursorOnly = discoverClientModels(cursorAcpHome) as Array<Record<string, unknown>>;
+    const cursorIds = new Set(cursorOnly.filter((m) => m.source === 'client:cursor').map((m) => String(m.id)));
+    assert.ok(cursorIds.has('gpt-5.6-luna') && cursorIds.has('composer-2.5') && cursorIds.has('claude-opus-4-8'));
+    assert.strictEqual(cursorIds.has('default'), false);
+
+    const mockAcpScript = path.join(cursorAcpHome, 'agy_acp_mock');
+    fs.writeFileSync(
+      mockAcpScript,
+      `#!/usr/bin/env node
+const fs = require('fs');
+const args = process.argv.slice(2);
+if (args[0] === 'models') { process.stderr.write('Error: Please sign in\\n'); process.exit(1); }
+if (args[0] === 'acp') {
+  if (!args.includes('--app-data-dir') || !args.includes('antigravity-acp')) process.exit(2);
+  let buf = '';
+  process.stdin.on('data', (d) => {
+    buf += d.toString('utf8');
+    const lines = buf.split(/\\r?\\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim().startsWith('{')) continue;
+      const m = JSON.parse(line);
+      if (m.method === 'initialize') process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { protocolVersion: 1 } }) + '\\n');
+      if (m.method === 'session/new') process.stdout.write(JSON.stringify({ jsonrpc: '2.0', id: m.id, result: { sessionId: 's1', models: { currentModelId: 'gemini-4-neon-high', availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }, { modelId: 'claude-opus-5-5-high', name: 'Claude Opus 5.5 (High)' }] } } }) + '\\n');
+    }
+  });
+}
+`,
+      { mode: 0o755 }
+    );
+    process.env.KONOHA_AGY_BIN = mockAcpScript;
+    _resetAntigravityModelCacheForTest();
+    const acpCatalog = await modelRouter.discoverAll3DModels({ homeDir: cursorAcpHome, conn });
+    const acpIds = new Set((acpCatalog.groups.client_agents || []).map((m: { id: string }) => m.id));
+    assert.ok(acpIds.has('gemini-4-neon-high') && acpIds.has('claude-opus-5-5-high'), 'Signed-in antigravity-acp session must populate Antigravity models when agy models is unauthenticated');
+    assert.ok(acpIds.has('gpt-5.6-luna') && acpIds.has('composer-2.5'), 'Cursor cli-config models must appear in discoverAll3DModels');
     console.log('  ✓ 2D LLM synthesis skipped dead prefixes after 404 and failed over to live fallback provider');
   } finally {
     try {

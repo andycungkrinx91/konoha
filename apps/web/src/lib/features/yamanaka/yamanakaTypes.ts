@@ -8,6 +8,13 @@ import type {
 } from '#lib/features/studio3d/modelSelectionGuard.ts';
 import type { ClientRenderMode } from '#lib/features/studio3d/renderCapabilities.ts';
 import type { EpisodeSpec } from '#lib/features/studio3d/threlteEpisodeDirector.ts';
+import {
+  isGenericActorIdentifier,
+  isStockFillerLine,
+  normalizeSubtitleCues,
+  resolveCharacterDisplayList,
+  resolveSpeakerLabel
+} from '#lib/features/studio3d/threlteEpisodeAssets.ts';
 
 export type SimpleQualityMode = 'auto' | 'high';
 export type YamanakaStageMode = 'sprite' | 'art';
@@ -484,26 +491,54 @@ export function buildPresetQuickPayload(
 export function derivePanelsFromSpec(spec: EpisodeSpec & Record<string, unknown>): StoryboardPanelItem[] {
   const fps = Math.max(1, Number(spec?.fps) || 24);
   const rawShots = Array.isArray(spec?.shots) ? spec.shots : [];
-  const rawCues = Array.isArray(spec?.cues) ? spec.cues : [];
-  const rawChars = Array.isArray(spec?.characters) ? spec.characters : [];
-  const defaultActors = rawChars
-    .map((entry) => (typeof entry === 'string' ? entry : String(entry?.name || entry?.id || '')))
-    .filter(Boolean);
-
-  return rawShots.map((shot, index) => {
+  const rawCues = Array.isArray(spec?.cues) ? spec.cues : (Array.isArray(spec?.subtitleCues) ? spec.subtitleCues : []);
+  const promptText = String(spec?.prompt || spec?.title || '');
+  const charInfo = resolveCharacterDisplayList(spec?.characters, promptText);
+  const llmScenes = Array.isArray((spec?.llmArtwork as Record<string, unknown> | undefined)?.scenes)
+    ? ((spec.llmArtwork as Record<string, unknown>).scenes as Array<Record<string, unknown>>)
+    : [];
+  const timedShots = rawShots.map((shot) => {
     const startFrame = typeof shot.a === 'number'
       ? shot.a
       : Math.round((Number(shot.startSec) || 0) * fps);
     const endFrame = typeof shot.b === 'number'
       ? shot.b
       : Math.max(startFrame + fps, Math.round((Number(shot.endSec) || (startFrame / fps + 2)) * fps));
-    const startSec = Number((startFrame / fps).toFixed(2));
-    const endSec = Number((endFrame / fps).toFixed(2));
-    const matchingCue = rawCues.find((cue) => {
-      const cStart = Number(cue?.start ?? 0);
-      const cEnd = Number(cue?.end ?? cStart);
-      return cStart <= endSec && cEnd >= startSec;
-    });
+    return {
+      shot,
+      startFrame,
+      endFrame,
+      startSec: Number((startFrame / fps).toFixed(2)),
+      endSec: Number((endFrame / fps).toFixed(2)),
+      description: shot.description,
+      caption: shot.caption,
+      dialogue: shot.dialogue
+    };
+  });
+  const subOpts = {
+    characterMap: charInfo.map,
+    fallbackCast: charInfo.names,
+    prompt: promptText,
+    llmScenes,
+    shots: timedShots
+  };
+  const normalizedCues = normalizeSubtitleCues(rawCues, fps, subOpts);
+
+  return timedShots.map(({ shot, startFrame, endFrame, startSec, endSec }, index) => {
+    const llmScene = llmScenes[index];
+    const matchingCue = normalizedCues.find(
+      (cue) => (cue.startSec < endSec && cue.endSec > startSec)
+        || (cue.startSec === startSec && cue.endSec === startSec)
+    );
+
+    const rawSceneDialogue = typeof llmScene?.dialogue === 'string' && !isStockFillerLine(llmScene.dialogue)
+      ? llmScene.dialogue.trim()
+      : '';
+    const subtitleText = matchingCue?.text || rawSceneDialogue;
+    const speaker = matchingCue?.speaker
+      || (subtitleText ? (resolveSpeakerLabel(llmScene?.speaker, llmScene?.speakerName, subOpts, index) || '') : '');
+    const rawCaption = [shot.description, shot.caption, llmScene?.caption, llmScene?.description]
+      .find((cand) => typeof cand === 'string' && cand.trim() && !isStockFillerLine(cand));
 
     return {
       shotId: shot.id ?? index + 1,
@@ -515,10 +550,42 @@ export function derivePanelsFromSpec(spec: EpisodeSpec & Record<string, unknown>
       light: String(shot.light || shot.lightingPreset || spec.lightingPreset || 'anime-cel'),
       sceneType: String(shot.sceneType || spec.sceneType || 'dialogue'),
       vfxTheme: String(shot.vfxTheme || spec.vfxTheme || 'ambient'),
-      subtitleText: String(matchingCue?.text || matchingCue?.subtitle || ''),
-      speaker: String(matchingCue?.speaker || ''),
+      subtitleText,
+      speaker,
+      caption: typeof rawCaption === 'string' ? rawCaption.trim() : undefined,
       cameraHint: `Frames ${startFrame}-${endFrame} (${(endSec - startSec).toFixed(1)}s)`,
-      actors: defaultActors
+      actors: charInfo.names,
+      ...(typeof llmScene?.svg === 'string' && llmScene.svg.trim().startsWith('<svg') ? { svg: llmScene.svg.trim() } : {}),
+      ...(llmScene?.layers && typeof llmScene.layers === 'object' ? { layers: llmScene.layers as YamanakaSceneLayers } : {})
+    };
+  });
+}
+
+export function normalizeCompiledPanels(
+  rawPanels: StoryboardPanelItem[] | undefined | null,
+  spec: EpisodeSpec & Record<string, unknown>
+): StoryboardPanelItem[] {
+  const derived = derivePanelsFromSpec(spec);
+  if (!Array.isArray(rawPanels) || rawPanels.length === 0) return derived;
+  const charInfo = resolveCharacterDisplayList(spec?.characters, String(spec?.prompt || spec?.title || ''));
+  const speakerOpts = { characterMap: charInfo.map, fallbackCast: charInfo.names };
+  return rawPanels.map((panel, index) => {
+    const ref = derived[index];
+    const cleanSubtitle = !panel.subtitleText || isStockFillerLine(panel.subtitleText)
+      ? (ref?.subtitleText || '')
+      : panel.subtitleText;
+    const cleanSpeaker = isGenericActorIdentifier(panel.speaker)
+      ? (resolveSpeakerLabel(panel.speaker, undefined, speakerOpts, index) || ref?.speaker || '')
+      : panel.speaker;
+    const cleanCaption = panel.caption && !isStockFillerLine(panel.caption)
+      ? panel.caption
+      : ref?.caption;
+    return {
+      ...panel,
+      speaker: cleanSpeaker,
+      subtitleText: cleanSubtitle,
+      ...(cleanCaption ? { caption: cleanCaption } : {}),
+      ...(ref?.actors?.length ? { actors: ref.actors } : {})
     };
   });
 }

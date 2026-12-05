@@ -16,6 +16,7 @@
   import {
     drawAnimeFilmOverlays,
     extractSvgDepthLayers,
+    isLowDetailPrimitiveSvg,
     type ParallaxLayerRole,
     type SvgLayerInput
   } from './animeLayeredMotion.ts';
@@ -77,34 +78,36 @@
           .filter((item) => item && typeof item.url === 'string' && item.url.startsWith('/api/v1/yamanaka/source-images/'))
       : []
   );
-  const specLlmSvgImages = $derived(
-    Array.isArray(((spec as unknown as Record<string, any>)?.llmArtwork)?.scenes)
-      ? (((spec as unknown as Record<string, any>).llmArtwork.scenes) as Array<{
-          shotId?: string | number;
-          svg?: string;
-          name?: string;
-          layers?: SvgLayerInput;
-        }>)
-          .filter((item) => item && ((typeof item.svg === 'string' && item.svg.trim().startsWith('<svg')) || Boolean(item.layers)))
-          .map((item) => {
-            const safeSvg = typeof item.svg === 'string' && item.svg.trim().startsWith('<svg') ? item.svg.trim() : null;
-            const resolvedLayers = extractSvgDepthLayers(safeSvg, item.layers);
-            const layerUrls: Partial<Record<ParallaxLayerRole, string>> = {};
-            for (const role of ['bg', 'mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
-              const chunk = resolvedLayers[role];
-              if (chunk && chunk.trim().startsWith('<svg')) {
-                layerUrls[role] = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chunk)}`;
-              }
-            }
-            return {
-              shotId: item.shotId !== undefined ? String(item.shotId) : '',
-              url: safeSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}` : null,
-              label: String(item.name || ''),
-              layerUrls
-            };
-          })
-      : []
-  );
+  const specLlmSvgImages = $derived.by(() => {
+    const rawScenes = ((spec as unknown as Record<string, any>)?.llmArtwork)?.scenes;
+    if (!Array.isArray(rawScenes)) return [];
+    const baseCategory = analyzePromptVisuals(effectivePrompt, effectivePreset).category;
+    return (rawScenes as Array<{
+      shotId?: string | number;
+      svg?: string;
+      name?: string;
+      layers?: SvgLayerInput;
+    }>)
+      .filter((item) => item && ((typeof item.svg === 'string' && item.svg.trim().startsWith('<svg')) || Boolean(item.layers)))
+      .filter((item) => !isLowDetailPrimitiveSvg(item.svg, baseCategory, item.layers))
+      .map((item) => {
+        const safeSvg = typeof item.svg === 'string' && item.svg.trim().startsWith('<svg') ? item.svg.trim() : null;
+        const resolvedLayers = extractSvgDepthLayers(safeSvg, item.layers);
+        const layerUrls: Partial<Record<ParallaxLayerRole, string>> = {};
+        for (const role of ['bg', 'mid', 'hero', 'fg'] as ParallaxLayerRole[]) {
+          const chunk = resolvedLayers[role];
+          if (chunk && chunk.trim().startsWith('<svg')) {
+            layerUrls[role] = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(chunk)}`;
+          }
+        }
+        return {
+          shotId: item.shotId !== undefined ? String(item.shotId) : '',
+          url: safeSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(safeSvg)}` : null,
+          label: String(item.name || ''),
+          layerUrls
+        };
+      });
+  });
   const useNinjaSprites = $derived(
     explicitStage === 'sprite'
     || (explicitStage !== 'art'
@@ -256,6 +259,10 @@
 
       const fallbackUrl = activePhoto?.url || matchedLlmScene?.url || null;
       const loadedSourceImg = fallbackUrl ? resolveSourceImage(fallbackUrl) : null;
+      const rawChars = Array.isArray((spec as unknown as Record<string, unknown>)?.characters)
+        ? ((spec as unknown as Record<string, unknown>).characters as Array<Record<string, unknown> | string>)
+        : undefined;
+      const artStyle = String(((spec as unknown as Record<string, unknown>)?.artStyle) || '');
       const plan = renderPromptArtToCanvas(ctx, cssW, cssH, {
         prompt: effectivePrompt || 'Studio composition',
         preset: effectivePreset,
@@ -271,7 +278,9 @@
         sourceImageLabel: activePhoto?.label || matchedLlmScene?.label || '',
         svgLayerImages,
         layerDims,
-        frameState: state
+        frameState: state,
+        specCharacters: rawChars,
+        artStyle
       });
       const loadedLayerCount = Object.keys(svgLayerImages).length;
       lastArtCategory = hasUploadedPhotos && loadedSourceImg
@@ -360,9 +369,16 @@
         ctx.drawImage(img, -drawW * 0.5, -drawH, drawW, drawH);
       } else {
         ctx.fillStyle = keyHex;
-        ctx.globalAlpha = 0.8;
+        ctx.globalAlpha = 0.85;
         ctx.beginPath();
-        ctx.roundRect(-spriteW * 0.35, -spriteH * 0.9, spriteW * 0.7, spriteH * 0.88, 10);
+        ctx.moveTo(-spriteW * 0.24, -spriteH * 0.04);
+        ctx.quadraticCurveTo(-spriteW * 0.28, -spriteH * 0.48, -spriteW * 0.16, -spriteH * 0.72);
+        ctx.lineTo(spriteW * 0.16, -spriteH * 0.72);
+        ctx.quadraticCurveTo(spriteW * 0.28, -spriteH * 0.48, spriteW * 0.24, -spriteH * 0.04);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(0, -spriteH * 0.82, spriteH * 0.11, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.restore();
@@ -445,9 +461,7 @@
   const showLetterbox = $derived(
     compact
       ? false
-      : (typeof spec?.letterbox === 'boolean'
-          ? spec.letterbox
-          : (useNinjaSprites || effectivePreset !== 'product_shot' ? letterbox : false))
+      : (typeof spec?.letterbox === 'boolean' ? (spec.letterbox && letterbox) : letterbox)
   );
   const activeSubtitle = $derived(
     lastFrameState?.activeSubtitle?.text ? lastFrameState.activeSubtitle : null

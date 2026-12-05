@@ -12,7 +12,9 @@ import type { Readable, Writable } from 'node:stream';
 import {
   ACP_CAPABLE_CLIENTS,
   buildClientAgentChatTargets,
+  buildNonInteractiveClientEnv,
   canonicalClientKey,
+  resolveAntigravityAcpSession,
   resolveClientHarnessExecutable,
   resolveEffectivePathEnv
 } from './client_agent_targets';
@@ -146,7 +148,7 @@ function _terminateChild(child: SpawnedIoChild): void {
 }
 
 function _buildChildEnvWithHome(client: string, homeDir?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env };
+  const env = buildNonInteractiveClientEnv(client, process.env);
   if (client === 'claude') {
     delete env.CLAUDECODE;
     delete env.CLAUDE_CODE_ENTRYPOINT;
@@ -158,8 +160,20 @@ function _buildChildEnvWithHome(client: string, homeDir?: string): NodeJS.Proces
   return env;
 }
 
-function _acpSpawnCommand(client: string, executablePath: string): { command: string; args: string[] } {
-  if (client === 'antigravity') return { command: executablePath, args: ['acp', '--disable-telemetry', '--sandbox'] };
+function _acpSpawnCommand(client: string, executablePath: string, homeDir?: string): { command: string; args: string[] } {
+  if (client === 'antigravity') {
+    const session = resolveAntigravityAcpSession(homeDir);
+    if (session) {
+      return {
+        command: executablePath,
+        args: [
+          'acp', '--disable-telemetry', '--sandbox', '--include-default-customizations=false',
+          '--gemini-dir', session.geminiDir, '--app-data-dir', session.appDataDir
+        ]
+      };
+    }
+    return { command: executablePath, args: ['acp', '--disable-telemetry', '--sandbox'] };
+  }
   return { command: executablePath, args: ['acp'] };
 }
 
@@ -243,9 +257,10 @@ async function runAcpSessionChat(
   homeDir?: string
 ): Promise<ClientAgentChatResult> {
   const timeoutMs = chatArgs.timeoutMs || DEFAULT_CLIENT_TIMEOUT_MS;
-  const acpCmd = _acpSpawnCommand(client, executablePath);
+  const acpCmd = _acpSpawnCommand(client, executablePath, homeDir);
   const promptText = buildPlainPrompt(chatArgs);
   const child = _spawnClientProcess(acpCmd.command, acpCmd.args, client, requestedModel, targetUrl, homeDir);
+  child.stdin.on('error', () => { /* ignore EPIPE if ACP child exits before flush */ });
 
   return new Promise((resolve, reject) => {
     let settled = false;
@@ -509,10 +524,26 @@ async function runCliSingleTurnChat(
       plainLines.push(rawLine);
     };
 
+    const interactiveAuthRe = /(?:Please visit the URL to log in|Waiting for authentication|Paste the authorization code|Please sign in to view available models|Launch the CLI without arguments to sign in)/i;
+    const abortIfInteractiveAuth = (chunkStr: string): boolean => {
+      if (settled || !interactiveAuthRe.test(chunkStr)) return false;
+      settled = true;
+      clearTimeout(timer);
+      _terminateChild(child);
+      reject(makeClientError(`Client CLI ${client} requires interactive authentication; aborted headless run without browser login`, {
+        status: 401,
+        authRequired: true,
+        model: requestedModel,
+        baseUrl: targetUrl
+      }));
+      return true;
+    };
+
     child.stdout.on('data', (chunk: Buffer) => {
-      if (stdoutBytes >= MAX_CAPTURE_BYTES) return;
+      if (stdoutBytes >= MAX_CAPTURE_BYTES || settled) return;
       stdoutBytes += chunk.length;
       const text = chunk.toString('utf8');
+      if (abortIfInteractiveAuth(text)) return;
       rawChunks.push(text);
       lineBuf += text;
       const lines = lineBuf.split(/\r?\n/);
@@ -532,7 +563,9 @@ async function runCliSingleTurnChat(
     });
 
     child.stderr.on('data', (chunk: Buffer) => {
-      if (stderrText.length < 4096) stderrText += chunk.toString('utf8');
+      const text = chunk.toString('utf8');
+      if (abortIfInteractiveAuth(text)) return;
+      if (stderrText.length < 4096) stderrText += text;
     });
 
     child.on('error', (err: NodeJS.ErrnoException) => {

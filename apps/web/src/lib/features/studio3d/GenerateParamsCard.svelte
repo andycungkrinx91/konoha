@@ -242,7 +242,7 @@
       {#if otherModels.length > 0}
         <optgroup label="Client Coding Agents & LLM Bridges">
           {#each otherModels as m}
-            <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Client'})</option>
+            <option value={m.id}>{m.id} ({m.model_name || m.bridge || 'Client'}{m.bridge && !String(m.model_name || '').toLowerCase().includes(String(m.bridge).toLowerCase()) ? ` · ${m.bridge}` : ''})</option>
           {/each}
         </optgroup>
       {/if}

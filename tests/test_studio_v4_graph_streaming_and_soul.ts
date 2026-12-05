@@ -160,8 +160,18 @@ async function testYamanakaStreamingDefaultsAndCallers(): Promise<void> {
   const mockCritique = { score: 91, issues: [], summary: 'Balanced proportions and grounding' };
   const mock2dArt = {
     scenes: [
-      { shotId: 'shot_1', name: 'Open', caption: 'Courtyard open', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><rect width="640" height="360" fill="#101828"/></svg>' },
-      { shotId: 'shot_2', name: 'Duel', caption: 'Blade clash', svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><circle cx="320" cy="180" r="80" fill="#ef4444"/></svg>' }
+      {
+        shotId: 'shot_1',
+        name: 'Courtyard_Open',
+        caption: 'Shinobi duo stands beneath glowing lantern light',
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="sky1" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#1e293b"/></linearGradient></defs><g id="layer-bg"><rect width="640" height="360" fill="url(#sky1)"/><path d="M0,250 Q160,210 320,248 T640,235 L640,360 L0,360 Z" fill="#1e293b"/></g><g id="layer-hero"><path d="M235,140 Q255,105 280,138 L290,152 Q265,148 235,152 Z" fill="#0f172a" stroke="#1a1a2e" stroke-width="2"/><path d="M242,150 Q260,185 278,150 Q276,132 244,132 Z" fill="#fde6d2" stroke="#1a1a2e" stroke-width="2"/><path d="M228,186 Q260,174 292,186 L300,266 Q260,276 220,266 Z" fill="#ea580c" stroke="#1a1a2e" stroke-width="2"/><path d="M250,154 Q256,158 262,154" stroke="#1a1a2e" fill="none"/><ellipse cx="252" cy="144" rx="4" ry="3" fill="#fff"/><ellipse cx="268" cy="144" rx="4" ry="3" fill="#fff"/><circle cx="252" cy="144" r="1.8" fill="#1d4ed8"/><circle cx="268" cy="144" r="1.8" fill="#1d4ed8"/></g></svg>'
+      },
+      {
+        shotId: 'shot_2',
+        name: 'Courtyard_Clash',
+        caption: 'Rival leaps forward with cel-shaded coat swirling',
+        svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360"><defs><linearGradient id="sky2" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="#1e1b4b"/><stop offset="100%" stop-color="#7c2d12"/></linearGradient></defs><g id="layer-bg"><rect width="640" height="360" fill="url(#sky2)"/><path d="M0,265 C180,225 420,270 640,240 L640,360 L0,360 Z" fill="#0f172a"/></g><g id="layer-hero"><path d="M350,120 Q382,92 406,125 L414,142 Q382,135 350,142 Z" fill="#1e293b" stroke="#0f172a" stroke-width="2"/><path d="M358,140 Q380,178 402,140 Q398,122 362,122 Z" fill="#f7d5b8" stroke="#0f172a" stroke-width="2"/><path d="M342,176 Q380,164 418,176 L430,268 Q380,278 332,268 Z" fill="#2563eb" stroke="#0f172a" stroke-width="2"/><path d="M330,192 Q305,222 292,246" stroke="#0f172a" stroke-width="4" fill="none"/><ellipse cx="371" cy="136" rx="4" ry="3" fill="#fff"/><ellipse cx="389" cy="136" rx="4" ry="3" fill="#fff"/><circle cx="371" cy="136" r="1.8" fill="#ef4444"/><circle cx="389" cy="136" r="1.8" fill="#ef4444"/></g></svg>'
+      }
     ]
   };
 

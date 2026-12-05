@@ -467,24 +467,20 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
 }> {
   const credentials = readClientProviderCredentials(options.homeDir);
   const { discoverClientModels } = loadCommonControllers();
-  const discoveredClients = (discoverClientModels(options.homeDir) || []).filter(
-    (m) => !isExcludedImageModel(m, credentials.imageModelIds)
-  );
+  const rawClients = discoverClientModels(options.homeDir) || [];
+  if (!rawClients.some((m) => m?.source === 'client:antigravity')) {
+    const { discoverAntigravityAcpModelsAsync } = require('./client_agent_targets') as typeof import('./client_agent_targets');
+    rawClients.push(...(await discoverAntigravityAcpModelsAsync({ homeDir: options.homeDir, pathEnv: options.pathEnv })));
+  }
+  const discoveredClients = rawClients.filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
   const nineRouterStatus = await get9RouterStatus();
-
   let nineRouterModels: DiscoveredClientModel[] = [];
   if (nineRouterStatus.installed || nineRouterStatus.running) {
     try {
-      nineRouterModels = (await discover9RouterModels())
-        .map((entry) => ({ ...entry }))
-        .filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
-    } catch (_) {
-      nineRouterModels = [];
-    }
+      nineRouterModels = (await discover9RouterModels()).map((e) => ({ ...e })).filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
+    } catch { nineRouterModels = []; }
   }
-
   const clientModels = collectClientAgentModels(discoveredClients, nineRouterModels, credentials);
-
   let bridgeModels: DiscoveredClientModel[] = [];
   try {
     const ownsConn = !options.conn;
@@ -492,17 +488,9 @@ async function discoverAll3DModels(options: RouterOptions = {}): Promise<{
     try {
       const rows = conn.prepare('SELECT name as id, name as model_name, target_url, provider, enabled FROM bridges WHERE enabled = 1').all() as Array<Record<string, unknown>>;
       bridgeModels = rows
-        .map((r) => ({
-          id: String(r.id || r.model_name || ''),
-          model_name: String(r.model_name || ''),
-          bridge: String(r.provider || 'bridge'),
-          owned_by: String(r.provider || 'custom'),
-          source: 'bridge:sqlite'
-        }))
+        .map((r) => ({ id: String(r.id || r.model_name || ''), model_name: String(r.model_name || ''), bridge: String(r.provider || 'bridge'), owned_by: String(r.provider || 'custom'), source: 'bridge:sqlite' }))
         .filter((m) => !isExcludedImageModel(m, credentials.imageModelIds));
-    } finally {
-      if (ownsConn && typeof conn.close === 'function') conn.close();
-    }
+    } finally { if (ownsConn && typeof conn.close === 'function') conn.close(); }
   } catch { /* intentional best-effort fallback: router falls back to the default model */ }
 
   const seenIds = new Set<string>();

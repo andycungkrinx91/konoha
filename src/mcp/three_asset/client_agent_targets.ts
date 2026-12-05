@@ -7,10 +7,30 @@
  * cursor-agent, command-code) in standard user environments.
  */
 
+import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { getCallerPathEnv } from '@konoha/kernel';
+
+const AGY_ACP_MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
+const AGY_ACP_FAILURE_TTL_MS = 60 * 1000;
+const antigravityAcpCache = new Map<string, { entries: DiscoveredAcpModel[]; expiresAt: number }>();
+
+export interface AntigravityAcpSession {
+  geminiDir: string;
+  appDataDir: string;
+}
+
+export interface DiscoveredAcpModel {
+  id: string;
+  model_name: string;
+  bridge: string;
+  owned_by: string;
+  source: string;
+  isDefault?: boolean;
+  [key: string]: unknown;
+}
 
 export const ACP_CAPABLE_CLIENTS = new Set(['antigravity', 'commandcode']);
 const CLIENT_ORDER = ['antigravity', 'claude', 'codex', 'opencode', 'commandcode', 'omp', 'pi', 'cursor'] as const;
@@ -99,6 +119,7 @@ export function resolveEffectivePathEnv(homeDir?: string, explicitPathEnv?: stri
     return [
       path.join(homeDir, 'bin'),
       path.join(homeDir, '.local', 'bin'),
+      path.join(homeDir, '.gemini', 'bin'),
       path.join(homeDir, '.opencode', 'bin'),
       path.join(homeDir, '.bun', 'bin')
     ]
@@ -109,10 +130,173 @@ export function resolveEffectivePathEnv(homeDir?: string, explicitPathEnv?: stri
   const basePath = getCallerPathEnv();
   const extraDirs = [
     path.join(home, '.local', 'bin'),
+    path.join(home, '.gemini', 'bin'),
     path.join(home, '.opencode', 'bin'),
     path.join(home, '.bun', 'bin')
   ].filter((dir) => fs.existsSync(dir));
   return [basePath, ...extraDirs].filter(Boolean).join(path.delimiter);
+}
+
+/**
+ * Strip GUI display env and browser launcher vars so headless client harnesses
+ * (especially agy) never pop up an external interactive OAuth Chrome window.
+ */
+export function buildNonInteractiveClientEnv(client: string, baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...baseEnv, BROWSER: '/bin/false' };
+  if (canonicalClientKey(client) === 'antigravity') {
+    delete env.DISPLAY;
+    delete env.WAYLAND_DISPLAY;
+  }
+  return env;
+}
+
+/** Locate an already-authenticated Antigravity session dir without reading token contents. */
+export function resolveAntigravityAcpSession(homeDir?: string): AntigravityAcpSession | null {
+  const home = homeDir ? path.resolve(homeDir) : os.homedir();
+  const geminiRoot = path.join(home, '.gemini');
+  if (fs.existsSync(path.join(geminiRoot, 'antigravity-cli', 'antigravity-oauth-token'))) {
+    return { geminiDir: geminiRoot, appDataDir: 'antigravity-cli' };
+  }
+  if (fs.existsSync(path.join(geminiRoot, 'antigravity-acp', 'antigravity-oauth-token'))) {
+    return { geminiDir: geminiRoot, appDataDir: 'antigravity-acp' };
+  }
+  if (!homeDir || path.resolve(homeDir) === path.resolve(os.homedir())) {
+    const accountsRoot = path.join(home, '.config', 'OpenBot', 'provider-accounts');
+    if (fs.existsSync(accountsRoot)) {
+      try {
+        for (const entry of fs.readdirSync(accountsRoot, { withFileTypes: true })) {
+          if (!entry.isDirectory()) continue;
+          const acctDir = path.join(accountsRoot, entry.name);
+          if (fs.existsSync(path.join(acctDir, 'antigravity-acp', 'antigravity-oauth-token'))) {
+            return { geminiDir: acctDir, appDataDir: 'antigravity-acp' };
+          }
+        }
+      } catch { /* ignore unreadable OpenBot dir */ }
+    }
+  }
+  return null;
+}
+
+function parseAcpAvailableModels(result: Record<string, unknown>, isRealHome: boolean): DiscoveredAcpModel[] {
+  const modelsObj = (result.models && typeof result.models === 'object' ? result.models : null) as {
+    availableModels?: Array<{ modelId?: unknown; name?: unknown }>;
+    currentModelId?: unknown;
+  } | null;
+  const rawList = Array.isArray(modelsObj?.availableModels) ? modelsObj!.availableModels : [];
+  const currentId = typeof modelsObj?.currentModelId === 'string' ? modelsObj.currentModelId : '';
+  const seen = new Set<string>();
+  const out: DiscoveredAcpModel[] = [];
+  for (const item of rawList) {
+    const id = typeof item?.modelId === 'string' ? item.modelId.trim() : '';
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const label = typeof item?.name === 'string' && item.name.trim() ? item.name.trim() : id;
+    out.push({
+      id,
+      model_name: label,
+      bridge: 'antigravity',
+      owned_by: 'antigravity',
+      source: 'client:antigravity',
+      ...(currentId === id || (!isRealHome && out.length === 0) ? { isDefault: true } : {})
+    });
+  }
+  return out;
+}
+
+export function getCachedAntigravityAcpModels(homeDir?: string): DiscoveredAcpModel[] {
+  const home = homeDir ? path.resolve(homeDir) : os.homedir();
+  const cached = antigravityAcpCache.get(home);
+  if (cached && Date.now() < cached.expiresAt) return cached.entries;
+  return [];
+}
+
+export function _resetAntigravityAcpModelCacheForTest(): void {
+  antigravityAcpCache.clear();
+}
+
+try {
+  const cmdMod = require('../../client_model_discovery') as { _registerAntigravityExtraReset?: (fn: () => void) => void };
+  cmdMod._registerAntigravityExtraReset?.(_resetAntigravityAcpModelCacheForTest);
+} catch { /* standalone unit import */ }
+
+/** Query signed-in Antigravity ACP session for available models with zero browser popup. */
+export async function discoverAntigravityAcpModelsAsync(
+  options: { agyBin?: string; homeDir?: string; pathEnv?: string; timeoutMs?: number } = {}
+): Promise<DiscoveredAcpModel[]> {
+  const home = options.homeDir ? path.resolve(options.homeDir) : os.homedir();
+  const cached = antigravityAcpCache.get(home);
+  if (cached && Date.now() < cached.expiresAt) return cached.entries;
+
+  const session = resolveAntigravityAcpSession(options.homeDir);
+  if (!session) {
+    antigravityAcpCache.set(home, { entries: [], expiresAt: Date.now() + AGY_ACP_FAILURE_TTL_MS });
+    return [];
+  }
+  const explicitBin = options.agyBin || (process.env.KONOHA_AGY_BIN || '').trim() || undefined;
+  const resolved = explicitBin && fs.existsSync(explicitBin)
+    ? { executablePath: explicitBin }
+    : resolveClientHarnessExecutable('antigravity', { homeDir: options.homeDir, pathEnv: options.pathEnv });
+  if (!resolved) {
+    antigravityAcpCache.set(home, { entries: [], expiresAt: Date.now() + AGY_ACP_FAILURE_TTL_MS });
+    return [];
+  }
+
+  return new Promise((resolve) => {
+    const args = [
+      'acp', '--disable-telemetry', '--sandbox', '--include-default-customizations=false',
+      '--gemini-dir', session.geminiDir, '--app-data-dir', session.appDataDir
+    ];
+    const child = spawn(resolved.executablePath, args, {
+      cwd: process.cwd(),
+      env: buildNonInteractiveClientEnv('antigravity'),
+      shell: false,
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'pipe']
+    });
+    let settled = false;
+    let buf = '';
+    const finish = (entries: DiscoveredAcpModel[]): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      const ttl = entries.length > 0 ? AGY_ACP_MODEL_CACHE_TTL_MS : AGY_ACP_FAILURE_TTL_MS;
+      antigravityAcpCache.set(home, { entries, expiresAt: Date.now() + ttl });
+      try { child.kill('SIGTERM'); } catch { /* exited */ }
+      resolve(entries);
+    };
+    const timer = setTimeout(() => finish([]), options.timeoutMs || 4500);
+    if (typeof timer.unref === 'function') timer.unref();
+    child.stdin.on('error', () => finish([]));
+
+    const writeRpc = (payload: Record<string, unknown>): void => {
+      if (settled || child.stdin.destroyed || !child.stdin.writable) return;
+      try {
+        child.stdin.write(`${JSON.stringify(payload)}\n`);
+      } catch {
+        finish([]);
+      }
+    };
+
+    child.stdout.on('data', (chunk: Buffer) => {
+      buf += chunk.toString('utf8');
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim().startsWith('{')) continue;
+        try {
+          const msg = JSON.parse(line) as { id?: number; error?: unknown; result?: Record<string, unknown> };
+          if (msg.id === 1 && msg.result) {
+            writeRpc({ jsonrpc: '2.0', id: 2, method: 'session/new', params: { cwd: process.cwd(), mcpServers: [] } });
+          } else if (msg.id === 2) {
+            finish(msg.error || !msg.result ? [] : parseAcpAvailableModels(msg.result, true));
+          }
+        } catch { /* ignore non-JSON line */ }
+      }
+    });
+    child.on('error', () => finish([]));
+    child.on('close', () => finish([]));
+    writeRpc({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: 'konoha', version: '2.2.26' } } });
+  });
 }
 
 export function resolveClientHarnessExecutable(
@@ -254,10 +438,21 @@ export function buildClientAgentChatTargets(input: ResolveClientTargetsInput): {
     if (!execInfo && !input.clientAgentRunner) continue;
 
     const entries = modelsByClient.get(client) || [];
+    if (client === 'antigravity' && entries.length === 0) {
+      for (const acpEntry of getCachedAntigravityAcpModels(input.homeDir)) {
+        const modelId = input.normalizeModelId(acpEntry.id);
+        if (modelId && !entries.some((e) => e.id === modelId)) {
+          entries.push({ id: modelId, source: 'client:antigravity' });
+        }
+      }
+    }
     if (explicitRef.client === client && !entries.some((e) => e.id === explicitRef.model)) {
       entries.unshift({ id: explicitRef.model, source: `client:${client}` });
     }
-    if (entries.length === 0) entries.push({ id: 'default', source: `client:${client}` });
+    if (entries.length === 0) {
+      if (client === 'antigravity' && !resolveAntigravityAcpSession(input.homeDir)) continue;
+      entries.push({ id: 'default', source: `client:${client}` });
+    }
 
     _appendClientEntries(client, entries, execInfo, input, explicitRef, normReq, explicitTargets, fallbackTargets);
   }

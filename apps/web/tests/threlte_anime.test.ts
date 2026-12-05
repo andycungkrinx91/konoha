@@ -40,8 +40,17 @@ import {
   evaluateEpisodeFrame,
   disposeObjectTree
 } from '../src/lib/features/studio3d/threlteEpisodeDirector.ts';
-import { shouldUseNinjaSpriteStage, resolveShotFraming } from '../src/lib/features/studio3d/promptArtAnalyzer.ts';
-import { extractSvgDepthLayers, computeAnimeCameraMotionPlan } from '../src/lib/features/studio3d/animeLayeredMotion.ts';
+import {
+  shouldUseNinjaSpriteStage,
+  resolveShotFraming,
+  analyzePromptVisuals
+} from '../src/lib/features/studio3d/promptArtAnalyzer.ts';
+import {
+  extractSvgDepthLayers,
+  computeAnimeCameraMotionPlan,
+  isLowDetailPrimitiveSvg
+} from '../src/lib/features/studio3d/animeLayeredMotion.ts';
+import { resolvePromptAnimeCast } from '../src/lib/features/studio3d/animeCharacterArtRenderer.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, '..');
@@ -672,5 +681,16 @@ assert.ok(autoSplitLayers.bg && autoSplitLayers.mid && autoSplitLayers.hero && a
 const motionPlan = computeAnimeCameraMotionPlan(shot3Frame, resolveShotFraming(2, 'dramatic_angle_shift'), 1280, 720);
 assert.ok(motionPlan.layers.fg.scale > motionPlan.layers.bg.scale, 'Foreground layer must have deeper zoom parallax than background');
 assert.ok(Math.abs(motionPlan.layers.fg.offsetX) >= Math.abs(motionPlan.layers.bg.offsetX), 'Foreground horizontal parallax must exceed background');
+
+// Multilingual anime prompt detection, framing cap, primitive SVG guard, and box stripping
+const siblingPlan = analyzePromptVisuals('Kakak Beradik', 'product_shot');
+assert.equal(siblingPlan.category, 'character');
+assert.equal(resolvePromptAnimeCast('Kakak Beradik').map((c) => c.name).join(','), 'Kakak,Adik');
+assert.ok(resolveShotFraming(1, 'closeup', 'character').zoom <= 1.2);
+const strippedLayers = extractSvgDepthLayers(
+  '<svg viewBox="0 0 640 360"><g id="layer-bg"><rect width="640" height="360"/></g><g id="layer-hero"><rect x="200" y="90" width="90" height="190" fill-opacity="0.2"/><circle cx="245" cy="120" r="24"/></g></svg>'
+);
+assert.equal(Boolean(strippedLayers.hero?.includes('fill-opacity="0.2"')), false);
+assert.equal(isLowDetailPrimitiveSvg('<svg viewBox="0 0 640 360"><circle cx="200" cy="120" r="28"/><polygon points="180,150 220,150 230,260 170,260"/><circle cx="400" cy="130" r="24"/><polygon points="380,155 420,155 430,260 370,260"/></svg>', 'character'), true);
 
 console.log('✅ threlte_anime: Threlte v8/v9 + 60fps 2D kinematics + studio3d cel/outline shaders + episode stage/director/assets verified, 0 imperative WebGLRenderers, 93 valid WebP frames/depth layers clean');

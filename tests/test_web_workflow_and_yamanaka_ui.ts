@@ -182,7 +182,11 @@ async function run(): Promise<void> {
     await page.route('**/api/v1/yamanaka/storyboard/generate', async (route) => {
       const postText = route.request().postData() || '{}';
       try {
-        capturedGenerateBody = JSON.parse(postText) as Record<string, unknown>;
+        const parsed = JSON.parse(postText) as Record<string, unknown>;
+        capturedGenerateBody = parsed;
+        // Prevent tests from calling live local routers/cloud LLMs while still hitting the real HTTP controller.
+        await route.continue({ postData: JSON.stringify({ ...parsed, use_llm: false }) });
+        return;
       } catch (err) {
         console.warn('Could not parse storyboard POST payload in test route:', err);
       }

@@ -1,0 +1,432 @@
+/**
+ * Character extraction, preset classification, and contextual storyboard copy
+ * helpers for Yamanaka v4 prompt compilation. Eliminates generic placeholder
+ * actor IDs and stock dialogue lines across non-ninja human prompts.
+ */
+
+import type {
+  AnimeSceneType,
+  CharacterSpecV4,
+  DialogueCueV4,
+  MotionCueV4,
+  SpeciesKind,
+  StorySpecV4,
+} from './story_schema';
+
+export const SPRITE_EXPLICIT_RE = /\b(ninja|shinobi|konoha|naruto|sasuke|kakashi|hokage|kage|jonin|anbu|akatsuki|chunin|genin|sannin|sharingan|kunai|shuriken)\b/i;
+export const HUMAN_CHARACTER_RE = /\b(kakak|adik|beradik|abang|sahabat|keluarga|anak|remaja|pemuda|siblings?|brother|sister|boy|girl|man|woman|hero|heroine|warrior|knight|fighter|samurai|ninja|shinobi|character|characters|protagonist|person|people|friends?|couple|duo|mentor|student|scholar|anime|portrait)\b/i;
+export const CREATURE_CHARACTER_RE = /\b(duck|duckling|fox|cat|wolf|dragon|robot|mascot)\b/i;
+const INDONESIAN_PROMPT_RE = /\b(kakak|adik|beradik|abang|sahabat|keluarga|anak|remaja|pemuda|dan|di|ke|dari|dengan|untuk|pada|jalan|desa|rumah|sekolah|hutan|gunung|senja|pagi|malam)\b/i;
+
+function sanitizeQueryText(raw: string): string {
+  return raw
+    .replace(/\b2d\b/gi, '')
+    .replace(/[^a-zA-Z0-9\s-]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function slugifyRole(raw: string, defaultLabel: string): string {
+  const slug = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 32);
+  return slug.length > 0 ? slug : defaultLabel;
+}
+
+function titleWord(raw: string): string {
+  const clean = raw.trim();
+  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1).toLowerCase() : 'Character';
+}
+
+/** Return true when prompt/preset depicts human or anime characters rather than bare objects. */
+export function isCharacterSubjectPrompt(prompt: string, preset?: string | null): boolean {
+  const cleanPreset = typeof preset === 'string' ? preset.trim().toLowerCase() : '';
+  const text = String(prompt || '');
+  if (cleanPreset === 'character') return true;
+  if (HUMAN_CHARACTER_RE.test(text) || CREATURE_CHARACTER_RE.test(text)) return true;
+  return /\b(vs\.?|versus|against)\b/i.test(text);
+}
+
+/** Choose a subject-matched preset when the caller omitted an explicit preset ID. */
+export function resolveEffectivePreset(prompt: string, explicitPreset?: string | null): string {
+  const raw = typeof explicitPreset === 'string'
+    ? explicitPreset.trim().toLowerCase().replace(/[\s-]+/g, '_')
+    : '';
+  if (raw) return raw;
+  const text = String(prompt || '');
+  if (isCharacterSubjectPrompt(text)) return 'character';
+  if (/\b(room|bedroom|living\s*room|kitchen|cafe|library|office|classroom|interior|bookshelf|windows?|casement|skylight|balcony)\b/i.test(text)) {
+    return 'room';
+  }
+  if (/\b(logo|emblem|badge|monogram|crest|brand\s*mark|icon)\b/i.test(text)) {
+    return 'logo_3d';
+  }
+  if (/\b(pen|pencil|mug|cup|bottle|flask|vase|watch|phone|laptop|headphone|camera|speaker|shoe|bag|ring|product)\b/i.test(text)) {
+    return 'product_shot';
+  }
+  return 'cinematic';
+}
+
+/** Pick cel-shaded anime art style matching prompt mood and preset. */
+export function resolveArtStyle(prompt: string, preset: string, sceneType: AnimeSceneType): string {
+  if (preset === 'product_shot' || preset === 'logo_3d') return 'studio-product';
+  if (sceneType === 'combat' || sceneType === 'action') return 'shonen-action';
+  if (isCharacterSubjectPrompt(prompt, preset)) return 'anime-cel';
+  return preset === 'room' ? 'anime-interior' : 'anime-cel';
+}
+
+export function inferSpecies(name: string, sceneType: AnimeSceneType, prompt = ''): SpeciesKind {
+  if (/duckling/i.test(name)) return 'duckling';
+  if (/duck/i.test(name)) return 'mother_duck';
+  if (SPRITE_EXPLICIT_RE.test(name)) return 'shinobi';
+  if (/\b(scholar|sensei|teacher|student|librarian)\b/i.test(name)) return 'scholar';
+  if (SPRITE_EXPLICIT_RE.test(prompt) && (sceneType === 'combat' || sceneType === 'action')) return 'shinobi';
+  if (HUMAN_CHARACTER_RE.test(name) || HUMAN_CHARACTER_RE.test(prompt)) return 'human_apprentice';
+  if (sceneType === 'study') return 'scholar';
+  return 'civilian';
+}
+
+function makeCharacter(
+  id: string,
+  name: string,
+  species: SpeciesKind,
+  opts: Partial<Omit<CharacterSpecV4, 'id' | 'name' | 'species' | 'sourceType'>> = {}
+): CharacterSpecV4 {
+  return {
+    id,
+    name,
+    species,
+    sourceType: 'procedural_svg',
+    pitchShift: opts.pitchShift ?? 1.0,
+    ...(opts.role ? { role: opts.role } : {}),
+    ...(opts.hairColor ? { hairColor: opts.hairColor } : {}),
+    ...(opts.outfitColor ? { outfitColor: opts.outfitColor } : {}),
+    ...(opts.accentColor ? { accentColor: opts.accentColor } : {}),
+    ...(opts.heightScale !== undefined ? { heightScale: opts.heightScale } : {}),
+    ...(opts.pose ? { pose: opts.pose } : {}),
+  };
+}
+
+/** Extract prompt-accurate characters with roles, palette hues, scale proportions, and poses. */
+export function extractCharacters(prompt: string, sceneType: AnimeSceneType): CharacterSpecV4[] {
+  const vsMatch = prompt.match(/([A-Za-z][A-Za-z0-9' -]{1,28}?)\s+(?:vs\.?|versus|against)\s+([A-Za-z][A-Za-z0-9' -]{1,28}?)(?:\s+(?:in|at|on|under|during|with|for)\b|[.,!?;]|$)/i);
+  if (vsMatch) {
+    const cleanA = sanitizeQueryText(vsMatch[1]).replace(/^(?:an?|the)\s+/i, '').trim() || 'Lead Fighter';
+    const cleanB = sanitizeQueryText(vsMatch[2]).replace(/^(?:an?|the)\s+/i, '').trim() || 'Rival';
+    const idA = slugifyRole(cleanA, 'lead');
+    let idB = slugifyRole(cleanB, 'rival');
+    if (idB === idA) idB = `${idB}_rival`;
+    const isCombat = sceneType === 'combat' || sceneType === 'action';
+    return [
+      makeCharacter(idA, cleanA, inferSpecies(cleanA, sceneType, prompt), {
+        role: 'protagonist', pitchShift: 0.96, hairColor: '#1f2937', outfitColor: '#ea580c', accentColor: '#38bdf8', heightScale: 1.0, pose: isCombat ? 'combat' : 'stand',
+      }),
+      makeCharacter(idB, cleanB, inferSpecies(cleanB, sceneType, prompt), {
+        role: 'rival', pitchShift: 1.08, hairColor: '#1e1b4b', outfitColor: '#334155', accentColor: '#f59e0b', heightScale: 0.98, pose: isCombat ? 'combat' : 'stand',
+      }),
+    ];
+  }
+
+  if (/\b(kakak|adik|beradik|abang)\b/i.test(prompt)) {
+    return [
+      makeCharacter('kakak', 'Kakak', 'human_apprentice', {
+        role: 'older_sibling', pitchShift: 0.96, hairColor: '#1f2937', outfitColor: '#ea580c', accentColor: '#38bdf8', heightScale: 1.0, pose: 'walk',
+      }),
+      makeCharacter('adik', 'Adik', 'human_apprentice', {
+        role: 'younger_sibling', pitchShift: 1.08, hairColor: '#334155', outfitColor: '#2563eb', accentColor: '#f59e0b', heightScale: 0.84, pose: 'wave',
+      }),
+    ];
+  }
+
+  if (/\b(siblings?|brother\s+and\s+sister|brothers|sisters)\b/i.test(prompt)) {
+    return [
+      makeCharacter('older_sibling', 'Older Sibling', 'human_apprentice', {
+        role: 'older_sibling', pitchShift: 0.96, hairColor: '#1f2937', outfitColor: '#ea580c', accentColor: '#38bdf8', heightScale: 1.0, pose: 'walk',
+      }),
+      makeCharacter('younger_sibling', 'Younger Sibling', 'human_apprentice', {
+        role: 'younger_sibling', pitchShift: 1.08, hairColor: '#334155', outfitColor: '#2563eb', accentColor: '#f59e0b', heightScale: 0.84, pose: 'wave',
+      }),
+    ];
+  }
+
+  const duoMatch = prompt.match(/\b(boy|girl|man|woman|knight|wizard|warrior|hero|student|scholar|cat|fox|robot)\s+(?:and|&|with|dan)\s+(boy|girl|man|woman|knight|wizard|warrior|hero|student|scholar|cat|fox|robot)\b/i);
+  if (duoMatch) {
+    const first = titleWord(duoMatch[1]);
+    const second = titleWord(duoMatch[2]);
+    const idA = slugifyRole(first, 'lead_actor');
+    let idB = slugifyRole(second, 'partner_actor');
+    if (idB === idA) idB = `${idB}_partner`;
+    return [
+      makeCharacter(idA, first, inferSpecies(first, sceneType, prompt), {
+        role: 'protagonist', pitchShift: 0.98, hairColor: '#1f2937', outfitColor: '#2563eb', accentColor: '#f59e0b', heightScale: 1.0, pose: 'walk',
+      }),
+      makeCharacter(idB, second, inferSpecies(second, sceneType, prompt), {
+        role: 'companion', pitchShift: 1.06, hairColor: '#7c2d12', outfitColor: '#e11d48', accentColor: '#fde68a', heightScale: 0.94, pose: 'stand',
+      }),
+    ];
+  }
+
+  if (SPRITE_EXPLICIT_RE.test(prompt)) {
+    return [
+      makeCharacter('shinobi_lead', 'Shinobi Lead', 'shinobi', {
+        role: 'protagonist', pitchShift: 0.96, hairColor: '#f59e0b', outfitColor: '#ea580c', accentColor: '#1d4ed8', heightScale: 1.0, pose: sceneType === 'combat' ? 'combat' : 'stand',
+      }),
+      makeCharacter('rival_shinobi', 'Rival Shinobi', 'shinobi', {
+        role: 'rival', pitchShift: 1.08, hairColor: '#0f172a', outfitColor: '#1e293b', accentColor: '#ef4444', heightScale: 1.0, pose: sceneType === 'combat' ? 'combat' : 'stand',
+      }),
+    ];
+  }
+
+  const singleHero = prompt.match(/\b(warrior|knight|samurai|hero|heroine|fighter|wizard|boy|girl|mentor)\b/i);
+  if (singleHero) {
+    const heroName = titleWord(singleHero[1]);
+    const isAction = sceneType === 'combat' || sceneType === 'action';
+    return [
+      makeCharacter(slugifyRole(heroName, 'hero'), heroName, inferSpecies(heroName, sceneType, prompt), {
+        role: 'protagonist', pitchShift: 0.96, hairColor: '#1f2937', outfitColor: '#dc2626', accentColor: '#f59e0b', heightScale: 1.0, pose: isAction ? 'combat' : 'stand',
+      }),
+      makeCharacter(isAction ? 'challenger' : 'ally', isAction ? 'Challenger' : 'Ally', 'human_apprentice', {
+        role: isAction ? 'rival' : 'companion', pitchShift: 1.06, hairColor: '#312e81', outfitColor: '#334155', accentColor: '#38bdf8', heightScale: 0.96, pose: isAction ? 'combat' : 'stand',
+      }),
+    ];
+  }
+
+  return [
+    makeCharacter('protagonist', 'Protagonist', inferSpecies(prompt, sceneType, prompt), {
+      role: 'protagonist', pitchShift: 0.98, hairColor: '#1f2937', outfitColor: '#2563eb', accentColor: '#f59e0b', heightScale: 1.0, pose: 'stand',
+    }),
+    makeCharacter('partner', 'Partner', inferSpecies(prompt, sceneType, prompt), {
+      role: 'companion', pitchShift: 1.05, hairColor: '#475569', outfitColor: '#0d9488', accentColor: '#fde68a', heightScale: 0.94, pose: 'stand',
+    }),
+  ];
+}
+
+const CAMERA_ANGLES: readonly string[] = [
+  'wide anime establishing shot',
+  'medium two-shot eye level',
+  'dramatic three-quarter close-up',
+  'low-angle horizon rim shot',
+  'over-the-shoulder reverse shot',
+  'scenic anime pull-back finale',
+];
+
+/** Build prompt-anchored shot descriptions, angles, and beats when LLM scenes have not run yet. */
+export function buildContextualShotMeta(
+  shotIndex: number,
+  shotName: string,
+  characters: readonly CharacterSpecV4[],
+  cleanPrompt: string,
+  sceneType: AnimeSceneType
+): { description: string; cameraAngle: string; actionBeat: string } {
+  const lead = characters[0]?.name || 'Lead';
+  const partner = characters[1]?.name || 'Partner';
+  const topic = cleanPrompt.slice(0, 70) || 'the scene';
+  const isAction = sceneType === 'combat' || sceneType === 'action';
+  const label = shotName.replace(/_/g, ' ');
+  const angles = CAMERA_ANGLES;
+  const cameraAngle = angles[shotIndex % angles.length];
+
+  const beats = isAction
+    ? [
+        `${lead} plants a firm stance while scanning ${topic}`,
+        `${partner} closes the distance as dust and wind kick up`,
+        `${lead} and ${partner} trade fast kinetic motion across frame`,
+        `Final triumphant anime silhouette pose against golden rim light`,
+      ]
+    : [
+        `${lead} and ${partner} appear together in the setting of ${topic}`,
+        `${lead} gestures warmly toward the path ahead while ${partner} listens`,
+        `${partner} reacts with bright anime eyes and a spirited smile`,
+        `Both ${lead} and ${partner} share a serene side-by-side stride`,
+      ];
+  const actionBeat = beats[shotIndex % beats.length];
+  return {
+    description: `${titleWord(label)} (${cameraAngle}): ${actionBeat}.`,
+    cameraAngle,
+    actionBeat,
+  };
+}
+
+/** Generate prompt-derived speaker dialogue (never hardcoded filler like "Take a moment before we begin."). */
+export function buildContextualDialogueLine(
+  shotIndex: number,
+  actor: CharacterSpecV4,
+  characters: readonly CharacterSpecV4[],
+  cleanPrompt: string,
+  sceneType: AnimeSceneType
+): string {
+  const partner = characters.find((c) => c.id !== actor.id) || actor;
+  const topic = cleanPrompt.slice(0, 56) || 'perjalanan ini';
+  if (INDONESIAN_PROMPT_RE.test(cleanPrompt)) {
+    const idLines = [
+      `Ayo jalan berdampingan, ${partner.name}, langitnya cerah sekali hari ini.`,
+      `${actor.name}, lihat ke depan—angin sore menyapa jalan kita!`,
+      `Jangan terburu-buru, ${partner.name}, aku selalu menjaga langkahmu.`,
+      `Hari yang indah untuk melangkah bersama di ${topic}.`,
+    ];
+    return idLines[shotIndex % idLines.length];
+  }
+  if (sceneType === 'combat' || sceneType === 'action') {
+    const actionLines = [
+      `Watch the opening, ${partner.name}—we move together on three!`,
+      `Keep your balance steady as the wind picks up!`,
+      `Right beside you, ${partner.name}—push through!`,
+      `The horizon clears after the final clash.`,
+    ];
+    return actionLines[shotIndex % actionLines.length];
+  }
+  const storyLines = [
+    `Look at how the light opens across ${topic}, ${partner.name}.`,
+    `Walk alongside me—there is so much ahead for us to see.`,
+    `Ready when you are, ${partner.name}; keep pace with me!`,
+    `Side by side, every step through ${topic} feels brighter.`,
+  ];
+  return storyLines[shotIndex % storyLines.length];
+}
+
+export interface LlmStoryboardSceneInput {
+  shotId?: string;
+  name?: string;
+  caption?: string;
+  description?: string;
+  cameraAngle?: string;
+  actionBeat?: string;
+  speaker?: string;
+  speakerName?: string;
+  dialogue?: string;
+  svg: string;
+  layers?: Record<string, string>;
+}
+
+export interface LlmStoryboardCharacterInput {
+  id: string;
+  name: string;
+  role?: string;
+  species?: string;
+  hairColor?: string;
+  outfitColor?: string;
+  accentColor?: string;
+  heightScale?: number;
+  pose?: string;
+}
+
+export interface LlmStoryboardBundleInput {
+  mode: 'llm_svg';
+  modelUsed: string;
+  title?: string;
+  artStyle?: string;
+  characters?: readonly LlmStoryboardCharacterInput[];
+  scenes: readonly LlmStoryboardSceneInput[];
+}
+
+/** Merge LLM-generated storyboard characters, shot descriptions, and dialogue into StorySpecV4. */
+export function applyLlmStoryboardToSpec(
+  spec: StorySpecV4,
+  artwork: LlmStoryboardBundleInput,
+  explicitTitle?: string
+): StorySpecV4 & { llmArtwork: LlmStoryboardBundleInput } {
+  const existingChars = Array.isArray(spec.characters) ? spec.characters : [];
+  const llmChars: CharacterSpecV4[] = Array.isArray(artwork.characters) && artwork.characters.length > 0
+    ? artwork.characters.map((ch, idx) => {
+        const base = existingChars[idx] || existingChars[0];
+        return {
+          ...base,
+          id: String(ch.id || base?.id || `char_${idx + 1}`),
+          name: String(ch.name || base?.name || `Character ${idx + 1}`),
+          species: (ch.species as SpeciesKind) || base?.species || 'human_apprentice',
+          sourceType: 'procedural_svg',
+          ...(ch.role ? { role: ch.role } : {}),
+          ...(ch.hairColor ? { hairColor: ch.hairColor } : {}),
+          ...(ch.outfitColor ? { outfitColor: ch.outfitColor } : {}),
+          ...(ch.accentColor ? { accentColor: ch.accentColor } : {}),
+          ...(ch.heightScale !== undefined ? { heightScale: ch.heightScale } : {}),
+          ...(ch.pose ? { pose: ch.pose } : {}),
+        };
+      })
+    : [...existingChars];
+
+  const charById = new Map(llmChars.map((c) => [c.id, c]));
+  const charByName = new Map(llmChars.map((c) => [String(c.name || '').toLowerCase(), c]));
+  const scenes = artwork.scenes || [];
+  const nextShots = (spec.shots || []).map((shot, idx) => {
+    const sc = scenes[idx];
+    if (!sc) return shot;
+    return {
+      ...shot,
+      ...(typeof sc.name === 'string' && sc.name.trim() ? { name: sc.name.trim().slice(0, 80) } : {}),
+      ...(typeof sc.description === 'string' && sc.description.trim() ? { description: sc.description.trim() } : {}),
+      ...(typeof sc.cameraAngle === 'string' && sc.cameraAngle.trim() ? { cameraAngle: sc.cameraAngle.trim() } : {}),
+      ...(typeof sc.actionBeat === 'string' && sc.actionBeat.trim() ? { actionBeat: sc.actionBeat.trim() } : {}),
+    };
+  });
+
+  const existingCues = Array.isArray(spec.cues) ? spec.cues : [];
+  const fps = spec.fps > 0 ? spec.fps : 24;
+  const nextCues: DialogueCueV4[] = [];
+  for (let idx = 0; idx < nextShots.length; idx += 1) {
+    const shot = nextShots[idx];
+    const sc = scenes[idx];
+    const prevCue = existingCues[idx];
+    const startSec = Number((shot.a / fps).toFixed(2));
+    const endSec = Number((shot.b / fps).toFixed(2));
+    const span = endSec - startSec;
+    if (span < 0.25) continue;
+    const cueStart = Number((startSec + Math.min(0.4, span * 0.12)).toFixed(2));
+    const cueEnd = Number(Math.min(endSec - 0.1, cueStart + Math.min(2.6, span * 0.65)).toFixed(2));
+    if (cueEnd <= cueStart) continue;
+
+    const rawSpeaker = typeof sc?.speaker === 'string' ? sc.speaker.trim() : '';
+    const rawSpeakerName = typeof sc?.speakerName === 'string' ? sc.speakerName.trim() : '';
+    const matchedChar = charById.get(rawSpeaker)
+      || charByName.get(rawSpeaker.toLowerCase())
+      || charByName.get(rawSpeakerName.toLowerCase())
+      || llmChars[idx % Math.max(1, llmChars.length)];
+    const speakerId = matchedChar?.id || llmChars[0]?.id || 'protagonist';
+    const speakerName = rawSpeakerName || matchedChar?.name || speakerId;
+    const rawDialogue = typeof sc?.dialogue === 'string' && sc.dialogue.trim()
+      ? sc.dialogue.trim()
+      : (typeof sc?.caption === 'string' && sc.caption.trim()
+          ? sc.caption.trim()
+          : (prevCue?.text || `${speakerName} steps into the scene.`));
+    nextCues.push({
+      id: `c${idx + 1}_${speakerId}`,
+      speaker: speakerId,
+      speakerName,
+      start: cueStart,
+      end: cueEnd,
+      text: rawDialogue,
+      subtitle: rawDialogue,
+    });
+  }
+
+  const nextMotionCues: MotionCueV4[] = nextShots.map((shot, idx) => {
+    const actor = llmChars[idx % Math.max(1, llmChars.length)];
+    const startSec = Number((shot.a / fps).toFixed(2));
+    const endSec = Number((shot.b / fps).toFixed(2));
+    return {
+      id: `m${idx + 1}_${actor?.id || 'lead'}`,
+      actor: actor?.id || 'lead',
+      motion: String(actor?.pose || 'walk'),
+      start: startSec,
+      end: endSec,
+    };
+  });
+
+  const nextStage = spec.threlteStage
+    ? { ...spec.threlteStage, ...(artwork.artStyle ? { artStyle: artwork.artStyle } : {}) }
+    : undefined;
+  return {
+    ...spec,
+    title: explicitTitle?.trim() || artwork.title || spec.title,
+    ...(artwork.artStyle ? { artStyle: artwork.artStyle } : {}),
+    ...(nextShots[0]?.description ? { shotDescription: String(nextShots[0].description) } : {}),
+    ...(nextStage ? { threlteStage: nextStage } : {}),
+    characters: llmChars,
+    shots: nextShots,
+    cues: nextCues.length > 0 ? nextCues : existingCues,
+    motionCues: nextMotionCues.length > 0 ? nextMotionCues : (spec.motionCues || []),
+    llmArtwork: artwork,
+  };
+}

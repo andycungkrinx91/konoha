@@ -115,7 +115,7 @@
     }
   });
 
-  const showLetterbox = $derived(activeSpec?.letterbox ?? letterbox);
+  const showLetterbox = $derived(typeof activeSpec?.letterbox === 'boolean' ? (activeSpec.letterbox && letterbox) : letterbox);
   const showImpactFlash = $derived(Boolean(lastFrameState?.impactFlash));
   const activeSubtitle = $derived(
     lastFrameState?.activeSubtitle?.text ? lastFrameState.activeSubtitle : null

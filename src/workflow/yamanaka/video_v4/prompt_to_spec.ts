@@ -13,13 +13,24 @@ import type {
   DialogueCueV4,
   MotionCueV4,
   ShotSpecV4,
-  SpeciesKind,
   StorySpecV4,
   StoryStageKind,
   ThrelteLightingPreset,
   ThrelteStageSpec,
   VfxThemeKind,
 } from './story_schema';
+import {
+  SPRITE_EXPLICIT_RE,
+  isCharacterSubjectPrompt,
+  resolveEffectivePreset,
+  resolveArtStyle,
+  extractCharacters,
+  buildContextualShotMeta,
+  buildContextualDialogueLine,
+  applyLlmStoryboardToSpec,
+} from './prompt_characters';
+
+export { isCharacterSubjectPrompt, resolveEffectivePreset, resolveArtStyle, applyLlmStoryboardToSpec };
 
 export interface PromptToSpecOptions {
   readonly fps?: number;
@@ -36,7 +47,6 @@ export interface PromptToSpecOptions {
   readonly translateTo?: string;
 }
 
-const SPRITE_EXPLICIT_RE = /\b(ninja|shinobi|konoha|naruto|sasuke|kakashi|hokage|kage|jonin|anbu|akatsuki|chunin|genin|sannin|sharingan|kunai|shuriken)\b/i;
 const ART_ONLY_PRESETS = new Set(['product_shot', 'room', 'logo_3d']);
 
 /** Resolve deterministic stage discriminator ('sprite' | 'art') for a prompt and preset. */
@@ -192,11 +202,13 @@ function resolveSceneType(prompt: string, override?: AnimeSceneType): AnimeScene
   if (/\b(fight|battle|duel|clash|vs\.?|versus|ambush|strike|combat|sword|scythe|kunai)\b/i.test(prompt)) {
     return 'combat';
   }
-  if (/\b(chase|dash|sprint|race|escape|leap|action|run)\b/i.test(prompt)) return 'action';
+  if (/\b(chase|dash|sprint|race|escape|leap|action|run|warrior|knight|fighter)\b/i.test(prompt)) return 'action';
   if (/\b(study|tea|classroom|library|reading|coffee|quiet)\b/i.test(prompt)) return 'study';
   if (/\b(drama|farewell|memory|storm|shadow|grief)\b/i.test(prompt)) return 'drama';
   if (/\b(talk|conversation|dialogue|meeting|chat)\b/i.test(prompt)) return 'dialogue';
-  if (/\b(daily|afternoon|morning|walk|journey|meadow)\b/i.test(prompt)) return 'slice_of_life';
+  if (/\b(kakak|adik|beradik|siblings?|brother|sister|sahabat|keluarga|friends?|boy\s+and\s+girl|girl\s+and\s+boy|daily|afternoon|morning|walk|journey|meadow)\b/i.test(prompt)) {
+    return 'slice_of_life';
+  }
   return 'ambient';
 }
 
@@ -217,42 +229,6 @@ function resolveVfxTheme(prompt: string, profile: BiomeProfile, sceneType: Anime
   if (/\b(dust|sand|desert|sunbeam|study)\b/i.test(prompt)) return 'dust_motes';
   if (sceneType === 'combat') return 'embers';
   return profile.defaultVfx;
-}
-
-function inferSpecies(name: string, sceneType: AnimeSceneType): SpeciesKind {
-  if (/duckling/i.test(name)) return 'duckling';
-  if (/duck/i.test(name)) return 'mother_duck';
-  if (/\b(shinobi|ninja|jonin|akatsuki|anbu|kage|chunin|genin|sannin|zetsu|samurai)\b/i.test(name)) return 'shinobi';
-  if (/\b(scholar|sensei|teacher|student|librarian)\b/i.test(name)) return 'scholar';
-  if (sceneType === 'combat' || sceneType === 'action') return 'shinobi';
-  if (sceneType === 'study') return 'scholar';
-  return 'civilian';
-}
-
-function extractCharacters(prompt: string, sceneType: AnimeSceneType): CharacterSpecV4[] {
-  const vsMatch = prompt.match(/([A-Za-z][A-Za-z0-9' -]{1,28}?)\s+(?:vs\.?|versus|against)\s+([A-Za-z][A-Za-z0-9' -]{1,28}?)(?:\s+(?:in|at|on|under|during|with|for)\b|[.,!?;]|$)/i);
-  if (vsMatch) {
-    const cleanA = sanitizeQueryText(vsMatch[1]).replace(/^(?:an?|the)\s+/i, '').trim() || 'Lead Fighter';
-    const cleanB = sanitizeQueryText(vsMatch[2]).replace(/^(?:an?|the)\s+/i, '').trim() || 'Rival';
-    const idA = `01_${slugifyRole(cleanA, 'lead')}`;
-    let idB = `02_${slugifyRole(cleanB, 'rival')}`;
-    if (idB === idA) idB = '02_rival';
-    return [
-      { id: idA, name: cleanA, species: inferSpecies(cleanA, sceneType), sourceType: 'procedural_svg', pitchShift: 0.96 },
-      { id: idB, name: cleanB, species: inferSpecies(cleanB, sceneType), sourceType: 'procedural_svg', pitchShift: 1.08 },
-    ];
-  }
-
-  if (sceneType === 'study' || sceneType === 'dialogue' || sceneType === 'slice_of_life') {
-    return [
-      { id: '01_lead', name: 'Aoi', species: 'scholar', sourceType: 'procedural_svg', pitchShift: 1.04 },
-      { id: '02_companion', name: 'Ren', species: 'civilian', sourceType: 'procedural_svg', pitchShift: 0.94 },
-    ];
-  }
-  return [
-    { id: '01_protagonist', name: 'Shinobi Lead', species: inferSpecies(prompt, sceneType), sourceType: 'procedural_svg', pitchShift: 0.96 },
-    { id: '02_counterpart', name: 'Challenger', species: inferSpecies(prompt, sceneType), sourceType: 'procedural_svg', pitchShift: 1.1 },
-  ];
 }
 
 function resolveDurationSeconds(prompt: string, override?: number): number {
@@ -281,6 +257,8 @@ function buildShots(
   sceneType: AnimeSceneType,
   lightingPreset: ThrelteLightingPreset,
   vfxTheme: VfxThemeKind,
+  characters: readonly CharacterSpecV4[],
+  cleanPrompt: string,
   preset?: string,
 ): ShotSpecV4[] {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
@@ -288,7 +266,7 @@ function buildShots(
   const labels = presetLabels
     || (highEnergy
       ? ['establishing_approach', 'ambush_confrontation', 'clash_exchange', 'climax_finisher', 'aftermath_resolve', 'epilogue_horizon']
-      : ['establishing_space', 'character_focus', 'quiet_exchange', 'closing_beat', 'gentle_outro', 'final_stillness']);
+      : ['establishing_space', 'character_focus', 'shared_exchange', 'closing_beat', 'gentle_outro', 'final_stillness']);
   const baseLight = lightingPreset === 'sunset' ? 'golden' : lightingPreset === 'cyberpunk' ? 'night' : 'day';
   const shots: ShotSpecV4[] = [];
   let cursor = 0;
@@ -298,14 +276,19 @@ function buildShots(
     const remainingFrames = totalFrames - cursor;
     const span = i === shotCount - 1 ? remainingFrames : Math.max(1, Math.round(remainingFrames / remainingShots));
     const end = cursor + span;
+    const shotName = labels[i] || `shot_${i + 1}`;
+    const meta = buildContextualShotMeta(i, shotName, characters, cleanPrompt, sceneType);
     shots.push({
       id: i + 1,
-      name: labels[i] || `shot_${i + 1}`,
+      name: shotName,
       a: cursor,
       b: end,
       light: i === shotCount - 1 && lightingPreset === 'anime-cel' ? 'golden' : baseLight,
       sceneType,
       vfxTheme,
+      description: meta.description,
+      cameraAngle: meta.cameraAngle,
+      actionBeat: meta.actionBeat,
     });
     cursor = end;
   }
@@ -350,12 +333,10 @@ function buildCuesAndMotions(
   shots: readonly ShotSpecV4[],
   fps: number,
   sceneType: AnimeSceneType,
+  cleanPrompt: string,
 ): { cues: DialogueCueV4[]; motionCues: MotionCueV4[] } {
   const highEnergy = sceneType === 'combat' || sceneType === 'action';
-  const lines = highEnergy
-    ? ['Stay sharp, movement ahead.', 'Here it comes!', 'Finish it now!', 'The field is clear.']
-    : ['The light looks calm today.', 'Take a moment before we begin.', 'Everything is in place.', 'Until next time.'];
-  const motions = highEnergy ? ['walk', 'dash', 'combat', 'jump'] : ['idle', 'walk', 'work', 'idle'];
+  const motions = highEnergy ? ['walk', 'dash', 'combat', 'jump'] : ['idle', 'walk', 'wave', 'idle'];
 
   const cues: DialogueCueV4[] = [];
   const motionCues: MotionCueV4[] = [];
@@ -370,7 +351,7 @@ function buildCuesAndMotions(
     motionCues.push({
       id: `m${i + 1}_${actor.id}`,
       actor: actor.id,
-      motion: motions[i % motions.length],
+      motion: actor.pose || motions[i % motions.length],
       start: startSec,
       end: endSec,
     });
@@ -379,10 +360,11 @@ function buildCuesAndMotions(
       const cueStart = Number((startSec + Math.min(0.4, span * 0.12)).toFixed(2));
       const cueEnd = Number(Math.min(endSec - 0.15, cueStart + Math.min(2.6, span * 0.65)).toFixed(2));
       if (cueEnd > cueStart) {
-        const line = lines[i % lines.length];
+        const line = buildContextualDialogueLine(i, actor, characters, cleanPrompt, sceneType);
         cues.push({
           id: `c${i + 1}_${actor.id}`,
           speaker: actor.id,
+          speakerName: actor.name,
           start: cueStart,
           end: cueEnd,
           text: line,
@@ -461,7 +443,8 @@ export function compilePromptToStorySpecV4(
   const fps = Number.isInteger(options.fps) && (options.fps || 0) > 0 ? Number(options.fps) : 24;
   const durationSeconds = resolveDurationSeconds(cleanPrompt, options.durationSeconds);
   const totalFrames = durationSeconds * fps;
-  const presetId = typeof options.preset === 'string' ? options.preset.trim().toLowerCase() : '';
+  const explicitPreset = typeof options.preset === 'string' ? options.preset.trim().toLowerCase() : '';
+  const presetId = resolveEffectivePreset(cleanPrompt, explicitPreset || undefined);
   const effectiveBiome = options.biome || (presetId === 'room' ? 'study_room' : undefined);
   const profile = resolveBiomeProfile(cleanPrompt, effectiveBiome);
   const sceneType = resolveSceneType(cleanPrompt, options.sceneType);
@@ -482,10 +465,11 @@ export function compilePromptToStorySpecV4(
     ? Math.min(totalFrames, Number(options.shotCount))
     : defaultShots;
 
-  const stage = resolveStageKind(cleanPrompt, presetId, options.stage);
-  const shots = buildShots(totalFrames, shotCount, sceneType, lightingPreset, vfxTheme, presetId || undefined);
+  const stage = resolveStageKind(cleanPrompt, explicitPreset || presetId, options.stage);
+  const artStyle = resolveArtStyle(cleanPrompt, presetId, sceneType);
+  const shots = buildShots(totalFrames, shotCount, sceneType, lightingPreset, vfxTheme, characters, cleanPrompt, explicitPreset || presetId || undefined);
   const cameraRail = buildCameraRail(totalFrames, sceneType, shotCount);
-  const { cues, motionCues } = buildCuesAndMotions(characters, shots, fps, sceneType);
+  const { cues, motionCues } = buildCuesAndMotions(characters, shots, fps, sceneType, cleanPrompt);
   const beatFrameSet = new Set<number>();
   for (const shot of shots) beatFrameSet.add(shot.a);
   if (sceneType === 'combat' || sceneType === 'action') {
@@ -499,12 +483,14 @@ export function compilePromptToStorySpecV4(
 
   const title = options.title?.trim()
     || cleanPrompt.replace(/[.!?]+$/, '').slice(0, 72);
+  const shotDescription = shots[0]?.description || `${title} — ${sceneType}`;
 
   const threlteStage: ThrelteStageSpec = {
     engine: stage,
     preset: lightingPreset,
     vfxTheme,
     environment: String(profile.biome),
+    artStyle,
     anamorphic: sceneType === 'combat' || sceneType === 'action' || sceneType === 'drama',
     bloomStrength: sceneType === 'combat' || sceneType === 'action' ? 0.65 : 0.4,
     dofFocus: 5.2,
@@ -518,6 +504,8 @@ export function compilePromptToStorySpecV4(
     biome: profile.biome,
     sceneType,
     stage,
+    artStyle,
+    shotDescription,
     fps,
     totalFrames,
     aiImageGeneration: false,

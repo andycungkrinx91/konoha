@@ -24,6 +24,19 @@ export interface SubtitleCueSpec {
   endSec: number;
 }
 
+export interface SubtitleNormalizeOptions {
+  characterMap?: ReadonlyMap<string, string>;
+  fallbackCast?: ReadonlyArray<string>;
+  prompt?: string;
+  llmScenes?: ReadonlyArray<Record<string, unknown>>;
+  shots?: ReadonlyArray<{ startSec?: number; endSec?: number; description?: string; caption?: string; dialogue?: string }>;
+}
+
+export interface ResolvedCharacterDisplay {
+  id: string;
+  name: string;
+}
+
 export interface ActiveSubtitleState {
   speaker?: string;
   text: string;
@@ -54,6 +67,93 @@ export interface SliceableCameraRail {
 }
 
 const HIGH_ENERGY_CUE_RE = /(impact|clash|strike|explosion|flash|burst|shatter|smash|finisher|ult)/i;
+const GENERIC_ACTOR_ID_RE = /^(?:0?\d+[_-]?(?:lead|companion|protagonist|counterpart|rival|hero|support)|speaker[_-]?[a-z0-9]+|char(?:acter)?[_-]?\d+|npc[_-]?\d+|actor[_-]?\d+|lead|companion|default|narrator)$/i;
+const STOCK_FILLER_LINE_RE = /^(?:the light looks calm today\.?|take a moment before we begin\.?|everything is in place\.?|until next time\.?|let us begin\.?|stay focused and move forward\.?|we are ready when you are\.?)$/i;
+
+export function isGenericActorIdentifier(value: unknown): boolean {
+  const s = typeof value === 'string' ? value.trim() : '';
+  return !s || GENERIC_ACTOR_ID_RE.test(s);
+}
+
+export function isStockFillerLine(value: unknown): boolean {
+  const s = typeof value === 'string' ? value.trim() : '';
+  return Boolean(s && STOCK_FILLER_LINE_RE.test(s));
+}
+
+export function inferPromptCastNames(prompt = ''): string[] {
+  const p = prompt.trim();
+  if (/(?:kakak\s+beradik|kakak\s*(?:&|dan|and)\s*adik)/i.test(p) || (/\b(?:kakak|abang|mbak)\b/i.test(p) && /\badik\b/i.test(p))) {
+    return ['Kakak', 'Adik'];
+  }
+  if (/\b(?:kakak|adik|saudara)\b/i.test(p)) return ['Kakak', 'Adik'];
+  if (/\b(?:brothers?)\b/i.test(p)) return ['Older Brother', 'Younger Brother'];
+  if (/\b(?:sisters?)\b/i.test(p)) return ['Older Sister', 'Younger Sister'];
+  if (/\b(?:siblings?|twins?|kembar)\b/i.test(p)) return ['Elder Sibling', 'Younger Sibling'];
+  if (/\b(?:couriers?|messengers?)\b/i.test(p)) return ['Lead Courier', 'Partner Courier'];
+  if (/\b(?:duel|versus|vs\.?|rivals?)\b/i.test(p)) return ['Challenger', 'Rival'];
+  return ['Protagonist', 'Companion'];
+}
+
+export function resolveCharacterDisplayList(
+  rawChars: unknown,
+  prompt = ''
+): { entries: ResolvedCharacterDisplay[]; map: Map<string, string>; names: string[] } {
+  const fallbackCast = inferPromptCastNames(prompt);
+  const map = new Map<string, string>();
+  const entries: ResolvedCharacterDisplay[] = [];
+
+  if (Array.isArray(rawChars)) {
+    for (let idx = 0; idx < Math.min(6, rawChars.length); idx += 1) {
+      const item = rawChars[idx];
+      if (typeof item === 'string') {
+        const resolvedName = isGenericActorIdentifier(item) ? fallbackCast[idx % fallbackCast.length] : item.trim();
+        entries.push({ id: item.trim() || `char-${idx}`, name: resolvedName });
+        if (item.trim()) map.set(item.trim().toLowerCase(), resolvedName);
+        continue;
+      }
+      if (!item || typeof item !== 'object') continue;
+      const obj = item as Record<string, unknown>;
+      const rawId = String(obj.id || '').trim();
+      const rawName = String(obj.displayName || obj.name || obj.label || '').trim();
+      const resolvedName = !isGenericActorIdentifier(rawName)
+        ? rawName
+        : (!isGenericActorIdentifier(rawId) ? rawId : fallbackCast[idx % fallbackCast.length]);
+      entries.push({ id: rawId || resolvedName, name: resolvedName });
+      if (rawId) map.set(rawId.toLowerCase(), resolvedName);
+      if (rawName) map.set(rawName.toLowerCase(), resolvedName);
+    }
+  }
+
+  const names = entries.map((e) => e.name).filter(Boolean);
+  if (names.length > 0) {
+    if (!map.has('01_lead')) map.set('01_lead', names[0]);
+    if (!map.has('02_companion')) map.set('02_companion', names[1] || fallbackCast[1] || names[0]);
+  } else {
+    map.set('01_lead', fallbackCast[0]);
+    map.set('02_companion', fallbackCast[1] || fallbackCast[0]);
+  }
+  return { entries, map, names: names.length > 0 ? names : fallbackCast };
+}
+
+export function resolveSpeakerLabel(
+  rawSpeaker: unknown,
+  rawSpeakerName: unknown,
+  options?: SubtitleNormalizeOptions,
+  cueIdx = 0
+): string | undefined {
+  if (typeof rawSpeakerName === 'string' && !isGenericActorIdentifier(rawSpeakerName)) {
+    return rawSpeakerName.trim();
+  }
+  const raw = typeof rawSpeaker === 'string' ? rawSpeaker.trim() : '';
+  if (!raw) return undefined;
+  const mapped = options?.characterMap?.get(raw.toLowerCase());
+  if (mapped && !isGenericActorIdentifier(mapped)) return mapped;
+  if (isGenericActorIdentifier(raw)) {
+    const fb = options?.fallbackCast;
+    return fb && fb.length > 0 ? fb[cueIdx % fb.length] : undefined;
+  }
+  return raw;
+}
 
 export function mapLightHintToPresetId(rawLight: unknown): 'studio' | 'anime-cel' | 'sunset' | 'cyberpunk' {
   const s = String(rawLight || '').trim().toLowerCase();
@@ -262,7 +362,28 @@ export function normalizeBackdropPlates(rawPlates: unknown): BackdropPlateSpec[]
   return out;
 }
 
-export function normalizeSubtitleCues(rawCues: unknown, fps = 24): SubtitleCueSpec[] {
+function findShotIndexForCueWindow(
+  shots: SubtitleNormalizeOptions['shots'],
+  startSec: number,
+  endSec: number,
+  fallbackIdx: number
+): number {
+  if (!Array.isArray(shots) || shots.length === 0) return fallbackIdx;
+  const midSec = (startSec + endSec) * 0.5;
+  for (let i = 0; i < shots.length; i += 1) {
+    const sh = shots[i];
+    if (typeof sh.startSec === 'number' && typeof sh.endSec === 'number') {
+      if (midSec >= sh.startSec && midSec < sh.endSec) return i;
+    }
+  }
+  return fallbackIdx;
+}
+
+export function normalizeSubtitleCues(
+  rawCues: unknown,
+  fps = 24,
+  options?: SubtitleNormalizeOptions
+): SubtitleCueSpec[] {
   if (!Array.isArray(rawCues) || rawCues.length === 0) return [];
   const safeFps = Number.isFinite(fps) && fps > 0 ? fps : 24;
   const out: SubtitleCueSpec[] = [];
@@ -271,7 +392,7 @@ export function normalizeSubtitleCues(rawCues: unknown, fps = 24): SubtitleCueSp
     if (!entry || typeof entry !== 'object') continue;
     const c = entry as Record<string, unknown>;
     const rawText = c.subtitle ?? c.text ?? c.line ?? c.dialogue;
-    const text = typeof rawText === 'string' ? rawText.trim() : '';
+    let text = typeof rawText === 'string' ? rawText.trim() : '';
     if (!text) continue;
 
     let startSec = Number(c.startSec ?? c.start ?? c.a ?? c.time ?? c.t);
@@ -291,8 +412,26 @@ export function normalizeSubtitleCues(rawCues: unknown, fps = 24): SubtitleCueSp
       endSec = startSec + 2.5;
     }
 
-    const rawSpeaker = c.speaker ?? c.character ?? c.name;
-    const speaker = typeof rawSpeaker === 'string' && rawSpeaker.trim() ? rawSpeaker.trim() : undefined;
+    const matchedShotIdx = findShotIndexForCueWindow(options?.shots, startSec, endSec, idx);
+    const sceneFallback = options?.llmScenes?.[matchedShotIdx];
+    const shotFallback = options?.shots?.[matchedShotIdx];
+    if (isStockFillerLine(text)) {
+      const replacement = [
+        sceneFallback?.dialogue,
+        sceneFallback?.caption,
+        shotFallback?.dialogue,
+        shotFallback?.description
+      ].find((cand) => typeof cand === 'string' && cand.trim() && !isStockFillerLine(cand));
+      if (typeof replacement !== 'string') continue;
+      text = replacement.trim();
+    }
+
+    const speaker = resolveSpeakerLabel(
+      c.speaker ?? c.character ?? c.name ?? sceneFallback?.speaker,
+      c.speakerName ?? sceneFallback?.speakerName,
+      options,
+      matchedShotIdx
+    );
 
     out.push({
       id: c.id ? String(c.id) : `cue-${idx}`,
@@ -303,6 +442,23 @@ export function normalizeSubtitleCues(rawCues: unknown, fps = 24): SubtitleCueSp
     });
   }
   return out.sort((a, b) => (a.startSec - b.startSec) || (a.endSec - b.endSec));
+}
+
+export function synthesizeSceneSubtitleCues(
+  rawLlmScenes: ReadonlyArray<Record<string, unknown>> | undefined,
+  shotWindows: ReadonlyArray<{ startSec: number; endSec: number }>,
+  options: SubtitleNormalizeOptions
+): SubtitleCueSpec[] {
+  if (!Array.isArray(rawLlmScenes) || rawLlmScenes.length === 0) return [];
+  return rawLlmScenes
+    .map((scene, idx): SubtitleCueSpec | null => {
+      const line = typeof scene?.dialogue === 'string' ? scene.dialogue.trim() : '';
+      if (!line || isStockFillerLine(line)) return null;
+      const win = shotWindows[idx] || { startSec: idx * 2, endSec: (idx + 1) * 2 };
+      const speaker = resolveSpeakerLabel(scene?.speaker, scene?.speakerName, options, idx);
+      return { id: `scene-cue-${idx}`, speaker, text: line, startSec: win.startSec, endSec: win.endSec };
+    })
+    .filter((item): item is SubtitleCueSpec => item !== null);
 }
 
 export function evaluateActiveSubtitle(

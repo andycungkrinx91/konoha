@@ -15,12 +15,14 @@ const threlteServer = requireHostModule<any>('mcp/three_asset/threlte_video_serv
 const threlteRenderer = requireHostModule<any>('mcp/three_asset/threlte_video_renderer');
 const storageManager = requireHostModule<any>('mcp/three_asset/storage_manager');
 const storySchema = requireHostModule<any>('workflow/yamanaka/video_v4/story_schema');
+const promptToSpec = requireHostModule<any>('workflow/yamanaka/video_v4/prompt_to_spec');
 const videoV4Graph = requireHostModule<any>('workflow/yamanaka/video_v4/graph');
 
 const { ensurePlaywrightBrowsersPath, resolveChromeExecutable } = threlteServer;
 const { isFfmpegAvailable } = threlteRenderer;
 const { getOutputRoot } = storageManager;
 const { LIGHTING_PRESETS, VFX_THEMES, STORY_STAGES } = storySchema;
+const { applyLlmStoryboardToSpec } = promptToSpec;
 
 export type { ThrelteLightingPreset, VfxThemeKind };
 type StoryStageKind = 'sprite' | 'art';
@@ -256,12 +258,22 @@ export interface DistinctLlmArtFailure {
   partialScenes?: LlmArtworkSceneEntry[];
 }
 
+export interface LlmStoryboardArtwork {
+  mode: 'llm_svg';
+  modelUsed: string;
+  title?: string;
+  artStyle?: string;
+  characters?: ReadonlyArray<AnyRec>;
+  scenes: LlmArtworkSceneEntry[];
+}
+
 export async function synthesizeDistinctPanelScenes(
   synthesizer: (opts: {
     prompt: string;
     preset?: string;
     model?: string | null;
     shots?: AnyRec[];
+    characters?: readonly AnyRec[];
     stream?: boolean;
     onProgress?: (progress: AnyRec) => void;
   }) => Promise<AnyRec>,
@@ -270,10 +282,11 @@ export async function synthesizeDistinctPanelScenes(
     preset: string;
     model: string | null;
     shots: AnyRec[];
+    characters?: readonly AnyRec[];
     stream?: boolean;
     onProgress?: (progress: AnyRec) => void;
   }
-): Promise<DistinctLlmArtResult | DistinctLlmArtFailure> {
+): Promise<{ ok: true; artwork: LlmStoryboardArtwork } | DistinctLlmArtFailure> {
   const res = await synthesizer({ ...opts, stream: opts.stream !== false });
   if (!res || res.ok !== true) {
     return {
@@ -307,9 +320,42 @@ export async function synthesizeDistinctPanelScenes(
     artwork: {
       mode: 'llm_svg',
       modelUsed: String(res.modelUsed || opts.model || 'llm'),
+      ...(typeof res.title === 'string' && res.title.trim() ? { title: res.title.trim() } : {}),
+      ...(typeof res.artStyle === 'string' && res.artStyle.trim() ? { artStyle: res.artStyle.trim() } : {}),
+      ...(Array.isArray(res.characters) && res.characters.length > 0 ? { characters: res.characters as ReadonlyArray<AnyRec> } : {}),
       scenes: distinct.slice(0, expected)
     }
   };
+}
+
+/** Merge LLM-generated storyboard characters, shot descriptions, and dialogue into StorySpecV4. */
+export function mergeLlmStoryboardIntoSpec(
+  spec: StorySpecV4,
+  artwork: LlmStoryboardArtwork,
+  explicitTitle?: string
+): StorySpecV4 {
+  return applyLlmStoryboardToSpec(spec, artwork, explicitTitle) as StorySpecV4;
+}
+
+/** Merge synthesized LLM SVGs and rich storyboard fields onto projected panels. */
+export function projectPanelsWithLlmScenes(
+  basePanels: AnyRec[],
+  panelScenes: LlmArtworkSceneEntry[]
+): AnyRec[] {
+  return basePanels.map((panel, idx) => {
+    const scene = panelScenes[idx] as (LlmArtworkSceneEntry & AnyRec) | undefined;
+    if (!scene) return panel;
+    return {
+      ...panel,
+      svg: scene.svg,
+      caption: scene.caption || panel.subtitleText || panel.name,
+      ...(typeof scene.description === 'string' && scene.description ? { description: scene.description } : {}),
+      ...(typeof scene.cameraAngle === 'string' && scene.cameraAngle ? { cameraAngle: scene.cameraAngle } : {}),
+      ...(typeof scene.actionBeat === 'string' && scene.actionBeat ? { actionBeat: scene.actionBeat } : {}),
+      ...(typeof scene.dialogue === 'string' && scene.dialogue ? { dialogue: scene.dialogue } : {}),
+      ...(scene.layers ? { layers: scene.layers } : {})
+    };
+  });
 }
 
 function buildCameraHint(spec: StorySpecV4, startFrame: number, endFrame: number): string {
@@ -336,6 +382,9 @@ export function buildStoryboardPanels(spec: StorySpecV4): AnyRec[] {
     const startSec = Number((shot.a / spec.fps).toFixed(2));
     const endSec = Number((shot.b / spec.fps).toFixed(2));
     const primaryCue = cues.find((c) => c.start < endSec && c.end > startSec) || null;
+    const speakerName = primaryCue
+      ? String(primaryCue.speakerName || charMap.get(primaryCue.speaker || '') || primaryCue.speaker || '')
+      : null;
     const activeActors = motions
       .filter((m) => m.start < endSec && m.end > startSec)
       .map((m) => charMap.get(m.actor) || m.actor);
@@ -353,8 +402,12 @@ export function buildStoryboardPanels(spec: StorySpecV4): AnyRec[] {
       light: shot.light,
       sceneType: shot.sceneType || spec.sceneType || 'ambient',
       vfxTheme: shot.vfxTheme || spec.threlteStage?.vfxTheme || 'ambient',
+      ...(shot.description ? { description: shot.description } : {}),
+      ...(shot.cameraAngle ? { cameraAngle: shot.cameraAngle } : {}),
+      ...(shot.actionBeat ? { actionBeat: shot.actionBeat } : {}),
       subtitleText: primaryCue ? (primaryCue.subtitle || primaryCue.text || '') : '',
       speaker: primaryCue ? primaryCue.speaker : null,
+      speakerName,
       cameraHint: buildCameraHint(spec, shot.a, shot.b),
       actors
     };
