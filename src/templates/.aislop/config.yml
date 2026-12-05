@@ -16,8 +16,8 @@ engines:
   # - Manager/handler functions are deliberately long, self-contained TUI/CLI
   #   dispatchers. Thresholds are set at the measured max of this codebase (JSON-RPC
 quality:
-  maxFunctionLoc: 150
-  maxFileLoc: 700
+  maxFunctionLoc: 80
+  maxFileLoc: 450
   maxNesting: 3
   maxParams: 5
 

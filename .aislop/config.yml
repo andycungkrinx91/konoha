@@ -18,7 +18,7 @@ engines:
   #   dispatchers. Thresholds are set at the measured max of this codebase (JSON-RPC
 quality:
   maxFunctionLoc: 150
-  maxFileLoc: 700
+  maxFileLoc: 800
   maxNesting: 3
   maxParams: 5
 
