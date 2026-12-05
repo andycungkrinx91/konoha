@@ -17,8 +17,14 @@ import {
   type DevPackageManager
 } from './dev_server_runner.js';
 export { verifyInteractiveExperienceWithPlaywright } from './live_browser_playwright.js';
-export { auditModernFrontendUi, type ModernUiAuditResult } from './modern_ui_audit.js';
-import { auditModernFrontendUi } from './modern_ui_audit.js';
+export {
+  auditModernFrontendUi,
+  auditProjectUiDirectory,
+  collectProjectUiSource,
+  type ModernUiAuditResult,
+  type ProjectUiAuditResult
+} from './modern_ui_audit.js';
+import { auditModernFrontendUi, collectProjectUiSource } from './modern_ui_audit.js';
 export {
   buildDevSpawnSpec,
   detectDevServerUrlFromOutput,
@@ -236,6 +242,7 @@ export function inspectMotionAnd3dCapabilities(html = '', sourceCode = '') {
 
 export interface InspectHtmlOptions {
   sourceCode?: string;
+  projectDir?: string;
   requireMotionAnd3d?: boolean;
   requireModernUi?: boolean;
 }
@@ -246,6 +253,8 @@ export function inspectRenderedHtml(
   options: InspectHtmlOptions = {}
 ) {
   const raw = String(html || '');
+  const projectSource = options.projectDir ? collectProjectUiSource(options.projectDir).combined : '';
+  const combinedSource = [options.sourceCode || '', projectSource].filter(Boolean).join('\n');
   const hasMetaGenerator =
     /<meta\s+[^>]*name=["']generator["'][^>]*content=["']Build by konoha["'][^>]*>/i.test(raw) ||
     /<meta\s+[^>]*content=["']Build by konoha["'][^>]*name=["']generator["'][^>]*>/i.test(raw);
@@ -257,8 +266,8 @@ export function inspectRenderedHtml(
     .replace(/<style[\s\S]*?<\/style>/gi, '');
   const hasEmoji = EMOJI_CODEPOINT_RE.test(strippedScripts);
   const hasResponsiveViewportMeta = /<meta\s+[^>]*name=["']viewport["'][^>]*>/i.test(raw);
-  const motion3d = inspectMotionAnd3dCapabilities(raw, options.sourceCode || '');
-  const modernUi = auditModernFrontendUi(raw, options.sourceCode || '');
+  const motion3d = inspectMotionAnd3dCapabilities(raw, combinedSource);
+  const modernUi = auditModernFrontendUi(raw, combinedSource);
 
   const viewportChecks = (
     Array.isArray(viewports) && viewports.length > 0 ? viewports : DEFAULT_VIEWPORTS
@@ -302,6 +311,26 @@ export function inspectRenderedHtml(
   };
 }
 
+async function collectLinkedStylesheetSource(baseUrl: string, html: string): Promise<string> {
+  if (!html) return '';
+  const hrefs: string[] = [];
+  const linkRe = /<link\b[^>]*rel=["'][^"']*stylesheet[^"']*["'][^>]*href=["']([^"']+)["'][^>]*>/gi;
+  let match: RegExpExecArray | null;
+  while ((match = linkRe.exec(html)) !== null && hrefs.length < 6) {
+    hrefs.push(match[1]);
+  }
+  const chunks: string[] = [];
+  for (const href of hrefs) {
+    try {
+      const targetUrl = new URL(href, baseUrl).toString();
+      if (new URL(targetUrl).origin !== new URL(baseUrl).origin) continue;
+      const res = await fetchHtmlPage(targetUrl, 2500);
+      if (res.ok && res.html) chunks.push(res.html);
+    } catch { /* ignore stylesheet fetch error */ }
+  }
+  return chunks.join('\n');
+}
+
 export async function runLiveBrowserMonitor(
   options: WaitDevServerOptions &
     OpenBrowserOptions &
@@ -325,8 +354,18 @@ export async function runLiveBrowserMonitor(
     ? await openSystemBrowser(url, options)
     : { opened: false, skipped_reason: 'server_not_ready' };
 
+  const linkedCss =
+    serverState.ready && htmlOverride === null
+      ? await collectLinkedStylesheetSource(url, serverState.html)
+      : '';
+  const inspectionOptions: InspectHtmlOptions = {
+    ...options,
+    sourceCode: [options.sourceCode || '', linkedCss].filter(Boolean).join('\n'),
+    requireModernUi: options.requireModernUi !== false
+  };
+
   const inspection = serverState.ready
-    ? inspectRenderedHtml(serverState.html, options.viewports, options)
+    ? inspectRenderedHtml(serverState.html, options.viewports, inspectionOptions)
     : {
         passed: false,
         has_meta_generator: false,

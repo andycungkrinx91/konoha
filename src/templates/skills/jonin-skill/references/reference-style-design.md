@@ -108,10 +108,10 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
   --fg-muted: #b6ada7;
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-  --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #ec4899);
-  --grad-3: var(--theme-grad-3, #6366f1);
-  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-1: #f59e0b;
+  --grad-2: #ec4899;
+  --grad-3: #6366f1;
+  --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
 }
@@ -137,9 +137,9 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
 |---|---|---|---|---|
 | Page Transition (`1000ms`) | `app/template.tsx` (`motion/react`) | `nuxt.config.ts` `app.pageTransition` | `onNavigate` (`document.startViewTransition` + curtain) | Router `withViewTransitions` / `@if` overlay signal |
 | 4xx / 5xx Custom Pages | `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx` | Root `error.vue` (branch on `error.statusCode`) | `src/routes/+error.svelte` (`page.status`) | Dedicated `NotFoundComponent` (`404`) + `ServerErrorComponent` (`500`) |
-| Mobile Bottom Dock | Fixed `md:hidden` dock (`44px+` Phosphor targets) | `<MobileDock />` island with lift keyframes | `<MobileDock />` rune component with scale spring | Standalone `MobileDockComponent` (`@media (max-width: 767px)`) |
+| Frosted Bottom Dock | Fixed frosted dock (`data-bottom-dock`, `44px+` Phosphor targets, `pb-20` clearance) | `<BottomDockNav />` + `backdrop-filter: blur(18px) saturate(180%)` | `<BottomDockNav />` rune component with frosted surface | Standalone `BottomDockComponent` (`position: fixed; bottom`) |
 | Icon Library | `@phosphor-icons/react` | `@phosphor-icons/vue` (no `lucide-vue-next`) | `@phosphor-icons/svelte` (no `lucide-svelte`) | `@phosphor-icons/web` / SVG (no `lucide-angular`) |
-| 3-Theme Switcher | Client `"use client"` toggle + inline script | Plugin/composable + `useHead` script | `$state` rune toggle + `app.html` script | Signal service + `index.html` script |
+| Dark/Light Toggle | Rendered `data-theme-toggle` button updating `[data-theme]` + `localStorage` | Rendered `data-theme-toggle` + `useHead` inline script | `$state` rune `data-theme-toggle` + `app.html` script | Signal `data-theme-toggle` + `index.html` script |
 
 ## 10. Pre-Delivery Quality & Zero-Waste Gate
 Before marking any UI build ready for sign-off:

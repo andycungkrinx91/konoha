@@ -183,7 +183,12 @@ async function run() {
     await new Promise<ReturnType<typeof JSON.parse>>((r) => testPageSrv!.listen(0, '127.0.0.1', r));
     const appUrl = `http://127.0.0.1:${testPageSrv!.address().port}/`;
 
-    const monitorRes = await runLiveBrowserMonitor({ url: appUrl, headless: false, buildId: 'live-build-42' });
+    const monitorRes = await runLiveBrowserMonitor({
+      url: appUrl,
+      headless: false,
+      buildId: 'live-build-42',
+      requireModernUi: false
+    });
     assert.strictEqual(monitorRes.status, 'passed');
     assert.strictEqual(monitorRes.build_id, 'live-build-42');
     assert.strictEqual(monitorRes.fresh, true);
@@ -191,7 +196,10 @@ async function run() {
     assert.ok(!('workspace_session' in monitorRes) && !('workspace_evidence' in monitorRes), 'no workspace session in the monitor result');
     assert.strictEqual(fixture.dockerCalls(), '', 'the monitor must never spawn docker');
 
-    const pwRes = await verifyInteractiveExperienceWithPlaywright(appUrl, { requireMotionAnd3d: false });
+    const pwRes = await verifyInteractiveExperienceWithPlaywright(appUrl, {
+      requireMotionAnd3d: false,
+      requireModernUi: false
+    });
     assert.strictEqual(pwRes.passed, true, `Playwright verification failed: ${JSON.stringify(pwRes)}`);
     assert.strictEqual(pwRes.responsive_viewports.length, 3);
     assert.strictEqual(pwRes.reduced_motion_verified, true);

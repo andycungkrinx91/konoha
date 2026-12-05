@@ -241,6 +241,8 @@ function generateRandomGradientPalette(): {
   colors: [string, string, string, string];
   css_gradient: string;
   css_mesh_gradient: string;
+  css_variables: Record<string, string>;
+  css_tokens_block: string;
 } {
   const baseHue = Math.floor(Math.random() * 360);
   const spreadA = 32 + Math.floor(Math.random() * 44);
@@ -252,15 +254,31 @@ function generateRandomGradientPalette(): {
     hslToHex(baseHue + spreadB, 66, 48),
     hslToHex(baseHue + spreadC, 70, 58)
   ];
+  const cssGradient = `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 34%, ${colors[2]} 68%, ${colors[3]} 100%)`;
+  const cssMeshGradient = [
+    `radial-gradient(circle at 14% 18%, ${colors[0]}38 0%, transparent 48%)`,
+    `radial-gradient(circle at 86% 16%, ${colors[1]}34 0%, transparent 46%)`,
+    `radial-gradient(circle at 78% 82%, ${colors[2]}30 0%, transparent 52%)`,
+    `radial-gradient(circle at 18% 84%, ${colors[3]}34 0%, transparent 50%)`
+  ].join(', ');
+  const cssVariables: Record<string, string> = {
+    '--grad-1': colors[0],
+    '--grad-2': colors[1],
+    '--grad-3': colors[2],
+    '--grad-4': colors[3],
+    '--grad-ambient': cssGradient,
+    '--grad-mesh': cssMeshGradient
+  };
+  const cssTokensBlock = [
+    `:root, [data-theme="light"] { --grad-1: ${colors[0]}; --grad-2: ${colors[1]}; --grad-3: ${colors[2]}; --grad-4: ${colors[3]}; --grad-ambient: ${cssGradient}; --grad-mesh: ${cssMeshGradient}; --surface-glass: rgba(255, 255, 255, 0.72); --border-hairline: rgba(12, 10, 10, 0.14); --ink: #0c0a0a; }`,
+    `[data-theme="dark"] { --grad-1: ${colors[0]}; --grad-2: ${colors[1]}; --grad-3: ${colors[2]}; --grad-4: ${colors[3]}; --grad-ambient: ${cssGradient}; --grad-mesh: ${cssMeshGradient}; --surface-glass: rgba(12, 10, 10, 0.68); --border-hairline: rgba(255, 255, 255, 0.16); --ink: #f4efec; }`
+  ].join('\n');
   return {
     colors,
-    css_gradient: `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 34%, ${colors[2]} 68%, ${colors[3]} 100%)`,
-    css_mesh_gradient: [
-      `radial-gradient(circle at 14% 18%, ${colors[0]}38 0%, transparent 48%)`,
-      `radial-gradient(circle at 86% 16%, ${colors[1]}34 0%, transparent 46%)`,
-      `radial-gradient(circle at 78% 82%, ${colors[2]}30 0%, transparent 52%)`,
-      `radial-gradient(circle at 18% 84%, ${colors[3]}34 0%, transparent 50%)`
-    ].join(', ')
+    css_gradient: cssGradient,
+    css_mesh_gradient: cssMeshGradient,
+    css_variables: cssVariables,
+    css_tokens_block: cssTokensBlock
   };
 }
 
@@ -297,12 +315,12 @@ function unifiedModernUiUxDirectives(
   const isSource = mode === 'build_from_source';
   return [
     `Style Board (${fw}): load jonin-skill/reference-style-design (1300px, 160-200px pad-y, 3-col bento 333x303 / 665x635, 120/90/60px display, 16/26px body, #0c0a0a ink, #f4efec bone).`,
-    `4-Gradient Color System (${fw}): apply a harmonious 4-stop / 4-color gradient palette (--grad-1..--grad-4, linear + layered radial mesh) across ambient canvas, mesh, hero, and accent surfaces; never ship flat single-color or 2-stop stock shells.`,
-    `Full Glassmorphism (${fw}): layered frosted glass across cards, nav, hero, and overlays with backdrop-filter: blur(18px) saturate(180%) (-webkit-backdrop-filter), translucent rgba surface tokens, 1px luminous hairline borders, subtle specular highlight / inner-glow (inset 0 1px 0), and WCAG AA >=4.5:1 contrast; no picsum.photos.`,
+    `4-Gradient Color System (${fw}): emit harmonious 4-stop / 4-color gradient tokens (design_tokens.gradient_palette.css_tokens_block: --grad-1..--grad-4, --grad-ambient, --grad-mesh) directly in root CSS on the very first pass across ambient canvas, mesh, hero, and accent surfaces; never ship flat single-color or 2-stop stock shells.`,
+    `Full Glassmorphism (${fw}): apply full glassmorphism to ALL cards (product, feature, bento, metric, content), nav, hero, and dock with backdrop-filter: blur(18px) saturate(180%) (-webkit-backdrop-filter), translucent rgba surface tokens, 1px luminous hairline borders, specular highlight / inner-glow (inset 0 1px 0), WCAG AA >=4.5:1 contrast, zero flat/opaque cards, and no picsum.photos.`,
     `Motion & Scroll (${fw}): 200/400/600/1000ms spring/expo-out, hover scale(1.07), sticky glass header, scroll progress, IntersectionObserver reveals, prefers-reduced-motion fallback.`,
-    `Interactive Hero Banner Carousel: ${isSource ? 'for source heroes, ' : ''}aria-roledescription="carousel", >=3 slides, prev/next, dots, ArrowLeft/ArrowRight, swipe, pause, 3400ms interval, reduced-motion.`,
-    `Nav & Mobile (${fw}): compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, compact spacing, >=44px touch target height without giant typography); strictly ban oversized full-screen display-font menu overlays (>=24px nav links or full-viewport menu overlays); frosted desktop capsule + docking bottom navigation (pb-20 safe-area), zero duplicate nav DOM.`,
-    `Themes & Fonts (${fw}): light, dark, and system (localStorage zero-FOUC init) + random pair from 20+ font pool.`,
+    `Interactive Hero Banner Carousel: ${isSource ? 'for source heroes, ' : ''}aria-roledescription="carousel", >=3 slides, 3D depth (perspective: 1200px, rotateY/translateZ/keyframes), prev/next, dots, ArrowLeft/ArrowRight, swipe, pause, 3400ms interval, reduced-motion.`,
+    `Nav & Mobile (${fw}): compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, compact spacing, >=44px touch target height without giant typography); strictly ban oversized full-screen display-font menu overlays (>=24px nav links or full-viewport menu overlays); frosted desktop capsule + rendered frosted-glass docking bottom navigation (data-bottom-dock, position: fixed, pb-20 safe-area, >=44px tap targets) on first pass, zero duplicate nav DOM.`,
+    `Themes & Fonts (${fw}): rendered Dark/Light mode toggle button (data-theme-toggle, updating [data-theme="dark"] & [data-theme="light"] CSS variables) supporting light, dark, and system (localStorage zero-FOUC init) on first pass + random pair from 20+ font pool.`,
     `Transitions & Errors (${fw}): 1000ms cubic-bezier(.63,0,.22,1) route transitions + custom artistic 4xx/5xx error pages.`,
     `Admin Parity (${fw}): dashboards share full glassmorphism surfaces (blur + saturate, rgba tokens, 1px luminous borders, specular inner-glow), the 4-color gradient palette, animated metrics, Phosphor icons (no lucide-*, zero UI emojis).`,
     '3-Agent & .glb Contract: @chunin checks latest npm versions & Playwright REA; @yamanaka delivers 1 lazy scroll-driven .glb + poster (primary_glb_path); @jonin builds fresh independent package.json (0 errors/CVEs, 100/100 aislop).'

@@ -1,0 +1,369 @@
+#!/usr/bin/env node
+/**
+ * Verification Suite: Jonin First-Pass 6-Gate UI Enforcement Across All 4 Frameworks
+ *
+ * Verifies:
+ * 1. --grad-1..--grad-4 + --grad-mesh/--grad-ambient emitted in CSS/spec tokens on first pass
+ * 2. Full glassmorphism on ALL cards (product/feature/bento/content) — flat opaque cards rejected
+ * 3. Hero banner >= 3-item 3D interactive animated carousel (perspective + motion + controls)
+ * 4. Compact frosted-glass navigation (no full-screen >=24px menu overlays)
+ * 5. Working Dark/Light mode toggle button (persisted data-theme, updating CSS vars)
+ * 6. Rendered frosted-glass Bottom Menu Dock (position: fixed, blur+saturate, >=44px, safe-area)
+ * Enforced in: auditProjectUiDirectory, reportFromAgent('jonin'), runLiveBrowserMonitor,
+ * and verifyInteractiveExperienceWithPlaywright across Next.js 16.3, SvelteKit, Nuxt 4.3, Angular 20+.
+ */
+'use strict';
+
+require('./helpers/isolate_db.ts');
+
+const assert: typeof import('node:assert/strict') = require('node:assert/strict');
+const fs: typeof import('node:fs') = require('node:fs');
+const http: typeof import('node:http') = require('node:http');
+const os: typeof import('node:os') = require('node:os');
+const path: typeof import('node:path') = require('node:path');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+const { ensureChromiumOrSkip } = require('./helpers/playwright_preflight.ts');
+
+const ROOT = path.resolve(__dirname, '..');
+const { buildFromText } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
+const server = require(path.join(ROOT, 'dist', 'src', 'server'));
+const {
+  auditProjectUiDirectory,
+  runLiveBrowserMonitor,
+  verifyInteractiveExperienceWithPlaywright
+} = require(path.join(ROOT, 'dist', 'src', 'workflow', 'jonin-builder', 'live_browser_monitor'));
+
+const GOOD_CSS = `
+:root, [data-theme="light"] {
+  --bg-canvas: #f4efec;
+  --bg-glass: rgba(255, 255, 255, 0.72);
+  --text-primary: #0c0a0a;
+  --border-hairline: rgba(12, 10, 10, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+  --grad-1: #e11d48;
+  --grad-2: #f97316;
+  --grad-3: #6366f1;
+  --grad-4: #14b8a6;
+  --grad-ambient: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
+  --grad-mesh: radial-gradient(circle at 20% 20%, rgba(225, 29, 72, 0.25), transparent 50%);
+}
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --text-primary: #f4efec;
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+}
+body { margin: 0; background-color: var(--bg-canvas); background-image: var(--grad-mesh); color: var(--text-primary); }
+main { padding-bottom: 5.5rem; }
+.glass-nav, .glass-card, article, .product-card, .bento-tile {
+  background: var(--bg-glass);
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--glass-specular);
+}
+.hero-3d-stage { perspective: 1200px; transform-style: preserve-3d; transition: transform 350ms ease; }
+.bottom-dock {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  display: flex;
+  gap: 8px;
+  padding: 6px 12px;
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--glass-specular);
+}
+.bottom-dock a, nav a, button { min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; }
+@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }
+`;
+
+interface FrameworkLayout {
+  id: 'nextjs' | 'sveltekit' | 'nuxt' | 'angular';
+  cssRel: string;
+  viewRel: string;
+  viewSource: string;
+}
+
+const FOUR_FRAMEWORK_LAYOUTS: FrameworkLayout[] = [
+  {
+    id: 'nextjs',
+    cssRel: 'src/app/globals.css',
+    viewRel: 'src/app/page.tsx',
+    viewSource: `
+      export default function Home() {
+        const slides = [
+          { id: '1', title: 'Spatial 1' },
+          { id: '2', title: 'Spatial 2' },
+          { id: '3', title: 'Spatial 3' }
+        ];
+        return (
+          <main className="pb-20">
+            <nav aria-label="Primary" className="glass-nav">
+              <a href="#hero">Hero</a>
+              <button type="button" data-theme-toggle aria-label="Toggle theme" onClick={() => { document.documentElement.setAttribute('data-theme', 'light'); localStorage.setItem('konoha-theme', 'light'); }}>Theme</button>
+            </nav>
+            <section aria-roledescription="carousel" className="hero-3d-stage glass-card">
+              <button role="tab">1</button><button role="tab">2</button><button role="tab">3</button>
+              <button aria-label="Next slide">Next</button>
+            </section>
+            <article className="product-card glass-card">Studio Item</article>
+            <nav data-bottom-dock aria-label="Bottom dock" className="bottom-dock glass-card">
+              <a href="#hero">Home</a><a href="#items">Items</a>
+            </nav>
+          </main>
+        );
+      }
+    `
+  },
+  {
+    id: 'sveltekit',
+    cssRel: 'src/app.css',
+    viewRel: 'src/routes/+page.svelte',
+    viewSource: `
+      <script lang="ts">
+        let theme = $state('dark');
+        const slides = [1, 2, 3];
+        function toggleTheme() {
+          theme = theme === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme;
+          localStorage.setItem('konoha-theme', theme);
+        }
+      </script>
+      <nav aria-label="Primary" class="glass-nav">
+        <a href="#hero">Hero</a>
+        <button type="button" data-theme-toggle aria-label="Toggle dark/light theme" onclick={toggleTheme}>Mode</button>
+      </nav>
+      <main>
+        <section aria-roledescription="carousel" class="hero-3d-stage glass-card">
+          {#each slides as s}<button role="tab">{s}</button>{/each}
+          <button aria-label="Next slide">Next</button>
+        </section>
+        <article class="bento-tile glass-card">Svelte Feature</article>
+      </main>
+      <nav data-bottom-dock aria-label="Bottom dock" class="bottom-dock">
+        <a href="#hero">Home</a><a href="#work">Work</a>
+      </nav>
+    `
+  },
+  {
+    id: 'nuxt',
+    cssRel: 'app/assets/tokens.css',
+    viewRel: 'app/pages/index.vue',
+    viewSource: `
+      <script setup lang="ts">
+        const theme = ref('dark');
+        const slides = [1, 2, 3];
+        function toggleTheme() {
+          theme.value = theme.value === 'dark' ? 'light' : 'dark';
+          document.documentElement.dataset.theme = theme.value;
+          localStorage.setItem('konoha-theme', theme.value);
+        }
+      </script>
+      <template>
+        <nav aria-label="Primary" class="glass-nav">
+          <a href="#hero">Hero</a>
+          <button type="button" data-theme-toggle aria-label="Toggle theme" @click="toggleTheme">Theme</button>
+        </nav>
+        <section aria-roledescription="carousel" class="hero-3d-stage glass-card">
+          <button v-for="s in slides" :key="s" role="tab">{{ s }}</button>
+          <button aria-label="Next slide">Next</button>
+        </section>
+        <article class="product-card glass-card">Nuxt Product</article>
+        <nav data-bottom-dock aria-label="Bottom dock" class="bottom-dock">
+          <a href="#hero">Home</a><a href="#items">Items</a>
+        </nav>
+      </template>
+    `
+  },
+  {
+    id: 'angular',
+    cssRel: 'src/styles.scss',
+    viewRel: 'src/app/home.component.html',
+    viewSource: `
+      <nav aria-label="Primary" class="glass-nav">
+        <a href="#hero">Hero</a>
+        <button type="button" data-theme-toggle aria-label="Toggle theme" (click)="localStorage.setItem('konoha-theme', 'light')">Theme</button>
+      </nav>
+      <section aria-roledescription="carousel" class="hero-3d-stage glass-card">
+        <button role="tab">1</button><button role="tab">2</button><button role="tab">3</button>
+        <button aria-label="Next slide">Next</button>
+      </section>
+      <article class="feature-card glass-card">Angular Signal Card</article>
+      <nav data-bottom-dock aria-label="Bottom dock" class="bottom-dock">
+        <a href="#hero">Home</a><a href="#features">Features</a>
+      </nav>
+    `
+  }
+];
+
+function buildRenderableHtml(fwId: string): string {
+  return `<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="generator" content="Build by konoha" />
+  <title>${fwId} First-Pass Gate</title>
+  <link rel="stylesheet" href="/app.css" />
+  <style>@media (prefers-reduced-motion: reduce) { * { animation: none; transition: none; } }</style>
+</head>
+<body data-page-transition="ready" data-choreography="stagger:60ms">
+  <header>
+    <nav aria-label="Primary" class="glass-nav">
+      <a href="#hero">${fwId}</a>
+      <button id="theme-toggle" data-theme-toggle type="button" aria-label="Toggle dark or light theme">Light mode</button>
+    </nav>
+  </header>
+  <main>
+    <div role="progressbar" data-scroll-progress="0"></div>
+    <section aria-roledescription="carousel" class="hero-3d-stage glass-card" tabindex="0">
+      <div id="slide-label" aria-live="polite">${fwId} Slide 1</div>
+      <button role="tab" data-slide-dot="0" aria-selected="true">1</button>
+      <button role="tab" data-slide-dot="1" aria-selected="false">2</button>
+      <button role="tab" data-slide-dot="2" aria-selected="false">3</button>
+      <button id="prev-slide" type="button" aria-label="Previous slide">Prev</button>
+      <button id="next-slide" type="button" aria-label="Next slide">Next</button>
+    </section>
+    <article class="product-card glass-card" data-gesture-surface="true" data-spring-physics="stiffness:280,damping:24" data-layout-state="collapsed" data-reveal="up">Glass Card</article>
+    <canvas data-3d-stage="true" data-scroll-story="true" width="320" height="160"></canvas>
+  </main>
+  <footer>Build by konoha</footer>
+  <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock">
+    <a href="#hero">Home</a>
+    <a href="#cards">Cards</a>
+  </nav>
+  <script>
+    const btn = document.getElementById('theme-toggle');
+    btn.addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('konoha-theme', next);
+    });
+    const c = document.querySelector('canvas');
+    c.addEventListener('mousemove', () => c.setAttribute('data-pointer-active', 'true'));
+  </script>
+</body>
+</html>`;
+}
+
+function writeFrameworkProject(root: string, layout: FrameworkLayout, cssOverride = GOOD_CSS, viewOverride?: string): string[] {
+  const cssPath = path.join(root, layout.cssRel);
+  const viewPath = path.join(root, layout.viewRel);
+  fs.mkdirSync(path.dirname(cssPath), { recursive: true });
+  fs.mkdirSync(path.dirname(viewPath), { recursive: true });
+  fs.writeFileSync(cssPath, cssOverride, 'utf8');
+  fs.writeFileSync(viewPath, viewOverride || layout.viewSource, 'utf8');
+  return [layout.cssRel, layout.viewRel];
+}
+
+async function runTests(): Promise<void> {
+  console.log('Running test_jonin_first_pass_ui_gate...');
+  const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-jonin-gate-'));
+
+  try {
+    // Subagent contract & CSS tokens emitted on first pass
+    const joninRun = JSON.parse(server.runMcpAgent('jonin', { task: 'Build flagship landing page', project_path: tmpRoot }));
+    assert.equal(joninRun.pre_report_ui_gate?.hard_blocking, true);
+    assert.equal(joninRun.pre_report_ui_gate?.required_first_pass?.length, 6);
+    assert.ok(String(joninRun.instructions || '').includes('First-Pass 6-Gate'));
+
+    for (const fw of FOUR_FRAMEWORK_LAYOUTS) {
+      const spec = JSON.parse(buildFromText(`app-${fw.id}`, 'Flagship SaaS storefront', fw.id));
+      assert.ok(spec.design_tokens.gradient_palette.css_tokens_block.includes('--grad-1:'));
+      assert.ok(spec.design_tokens.gradient_palette.css_tokens_block.includes('--grad-4:'));
+      assert.ok(spec.design_tokens.gradient_palette.css_tokens_block.includes('--grad-ambient:'));
+
+      // Compliant project on disk passes auditProjectUiDirectory & reportFromAgent
+      const okDir = path.join(tmpRoot, `ok-${fw.id}`);
+      const files = writeFrameworkProject(okDir, fw);
+      const okAudit = auditProjectUiDirectory(okDir, files);
+      assert.equal(okAudit.passed, true, `${fw.id} compliant project failed: ${okAudit.issues.join(' | ')}`);
+      const repOk = JSON.parse(server.reportFromAgent('jonin', `Built ${fw.id} app`, 'completed', files, null, null, okDir, null, null, ['pnpm run build exited 0']));
+      assert.equal(repOk.task_status, 'completed', `${fw.id} compliant report rejected: ${repOk.reason}`);
+    }
+
+    // Hard-blocking rejection for EVERY SINGLE omitted requirement across Next.js / Svelte / Nuxt / Angular
+    const negativeCases = [
+      {
+        name: 'missing --grad-1..--grad-4',
+        fw: FOUR_FRAMEWORK_LAYOUTS[0],
+        css: GOOD_CSS.replace(/--grad-[1-4]:[^\n]+/g, ''),
+        view: undefined
+      },
+      {
+        name: 'flat opaque product card',
+        fw: FOUR_FRAMEWORK_LAYOUTS[1],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[1].viewSource.replace('class="bento-tile glass-card"', 'class="product-card bg-white"')
+      },
+      {
+        name: 'carousel with fewer than 3 slides',
+        fw: FOUR_FRAMEWORK_LAYOUTS[2],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[2].viewSource.replace('<button v-for="s in slides" :key="s" role="tab">{{ s }}</button>', '<button role="tab">1</button><button role="tab">2</button>')
+      },
+      {
+        name: 'missing dark/light mode toggle',
+        fw: FOUR_FRAMEWORK_LAYOUTS[3],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[3].viewSource.replace(/<button[^>]*data-theme-toggle[\s\S]*?<\/button>/, '')
+      },
+      {
+        name: 'missing frosted bottom menu dock',
+        fw: FOUR_FRAMEWORK_LAYOUTS[0],
+        css: GOOD_CSS,
+        view: FOUR_FRAMEWORK_LAYOUTS[0].viewSource.replace(/<nav[^>]*data-bottom-dock[\s\S]*?<\/nav>/, '')
+      }
+    ];
+
+    for (const tc of negativeCases) {
+      const badDir = path.join(tmpRoot, `bad-${tc.name.replace(/\W+/g, '-')}`);
+      const files = writeFrameworkProject(badDir, tc.fw, tc.css, tc.view);
+      const repBad = JSON.parse(server.reportFromAgent('jonin', 'Attempted report', 'completed', files, null, null, badDir, null, null, ['pnpm run build exited 0']));
+      assert.equal(repBad.task_status, 'rejected', `Expected hard rejection for ${tc.name}`);
+      assert.ok(repBad.ui_gate && repBad.ui_gate.passed === false);
+      assert.ok(repBad.remediation, `Expected remediation guidance for ${tc.name}`);
+    }
+
+    // Live HTTP + external CSS + Playwright end-to-end default hard gate (requireModernUi: true)
+    for (const fw of FOUR_FRAMEWORK_LAYOUTS) {
+      const html = buildRenderableHtml(fw.id);
+      const httpSrv = http.createServer((req, res) => {
+        if (req.url === '/app.css') {
+          res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
+          res.end(GOOD_CSS);
+          return;
+        }
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+      });
+      await new Promise<void>((r) => httpSrv.listen(0, '127.0.0.1', () => r()));
+      try {
+        const port = (httpSrv.address() as { port: number }).port;
+        const url = `http://127.0.0.1:${port}/`;
+        const mon = await runLiveBrowserMonitor({ url, headless: true });
+        assert.equal(mon.status, 'passed', `Live monitor (${fw.id}) failed: ${JSON.stringify(mon.inspection.issues)}`);
+
+        if (await ensureChromiumOrSkip(__filename, { probeLaunch: true })) {
+          const pwRes = await verifyInteractiveExperienceWithPlaywright(url, { headless: true });
+          assert.equal(pwRes.passed, true, `Playwright 6-gate (${fw.id}) failed: ${JSON.stringify(pwRes.inspection.issues)}`);
+        }
+      } finally {
+        await new Promise<void>((r) => httpSrv.close(() => r()));
+      }
+    }
+
+    console.log('PASS test_jonin_first_pass_ui_gate');
+  } finally {
+    rmSyncWithRetry(tmpRoot);
+  }
+}
+
+runTests().catch((err) => {
+  console.error('FAIL test_jonin_first_pass_ui_gate:', err);
+  process.exit(1);
+});

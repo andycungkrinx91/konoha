@@ -42,10 +42,10 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 18px 42px rgba(2, 6, 23, 0.36);
   --accent-primary: #38bdf8;
   /* Random 4-color gradient palette generated fresh per build */
-  --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #ec4899);
-  --grad-3: var(--theme-grad-3, #6366f1);
-  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-1: #f59e0b;
+  --grad-2: #ec4899;
+  --grad-3: #6366f1;
+  --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --container-max: 1300px;
@@ -92,7 +92,13 @@ body {
   .bento-tile.featured { grid-column: auto; grid-row: auto; min-height: 360px; }
 }
 
-.glass-panel {
+.glass-panel,
+.glass-card,
+article,
+.card,
+.bento-tile,
+.product-card,
+.feature-card {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -364,11 +370,13 @@ body {
   }}
 >
   {#if activeSlide}
-    <div class="slide-body" aria-live="polite">
-      <span class="eyebrow">{activeSlide.eyebrow}</span>
-      <h1>{activeSlide.headline}</h1>
-      <p>{activeSlide.summary}</p>
-    </div>
+    {#key activeSlide.id}
+      <div class="slide-body slide-3d" aria-live="polite">
+        <span class="eyebrow">{activeSlide.eyebrow}</span>
+        <h1>{activeSlide.headline}</h1>
+        <p>{activeSlide.summary}</p>
+      </div>
+    {/key}
   {/if}
 
   <div class="controls">
@@ -393,7 +401,9 @@ body {
 </section>
 
 <style>
-  .hero-carousel-stage { padding: clamp(1.5rem, 4vw, 3rem); display: grid; gap: 1.5rem; }
+  .hero-carousel-stage { padding: clamp(1.5rem, 4vw, 3rem); display: grid; gap: 1.5rem; perspective: 1200px; transform-style: preserve-3d; }
+  .slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: svelteSlide3d 520ms var(--ease-expo); }
+  @keyframes svelteSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
   .eyebrow { color: var(--accent-primary); font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
   h1 { color: var(--text-primary); font-size: clamp(2rem, 5vw, 3.5rem); margin: 0.35rem 0; line-height: 1.08; }
   p { color: var(--text-muted); max-width: 58ch; margin: 0; }
@@ -423,9 +433,50 @@ body {
 </style>
 ```
 
-### Blueprint 4: Docking Mobile Nav, 3-Theme Switcher, Route Transition & Artistic Error / .glb Handoff (Svelte 5)
-- **Zero-FOUC 3-Theme Init (`src/app.html`)**: Inline `<script>` reads `localStorage.getItem('konoha-theme') || 'system'` + `matchMedia('(prefers-color-scheme: dark)')`, setting `document.documentElement.dataset.theme` (`'light' | 'dark'`) before body renders. Theme toggle cycles `light` / `dark` / `system`.
-- **Docking Bottom Navigation Menu (`Svelte 5` + `@phosphor-icons/web`)**: Fixed bottom bar below `960px` (`min-height: 44px` tap targets, active Phosphor icon spring lift `transform: translateY(-3px) scale(1.12)`, `padding-bottom: calc(0.5rem + env(safe-area-inset-bottom))`) with main `padding-bottom: 5.5rem` clearance.
+### Blueprint 4: Dark/Light Theme Toggle, Frosted Bottom Menu Dock & Route Transition (Svelte 5 First-Pass Mandatory)
+```svelte
+<!-- src/lib/components/ThemeToggleAndDock.svelte -->
+<script lang="ts">
+  import { onMount } from 'svelte';
+  interface DockItem { href: string; label: string; }
+  let { items = [] }: { items: DockItem[] } = $props();
+  let theme = $state<'dark' | 'light'>('dark');
+
+  onMount(() => {
+    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    theme = saved;
+    document.documentElement.dataset.theme = saved;
+  });
+
+  function toggleTheme(): void {
+    theme = theme === 'dark' ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('konoha-theme', theme);
+  }
+</script>
+
+<button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Toggle dark or light theme" class="theme-pill glass-panel" onclick={toggleTheme}>
+  {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+</button>
+
+<nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-panel">
+  {#each items as item (item.href)}
+    <a href={item.href}>{item.label}</a>
+  {/each}
+</nav>
+
+<style>
+  .theme-pill { min-height: 44px; padding: 0 1rem; border-radius: 999px; font-size: 0.9375rem; color: var(--text-primary); cursor: pointer; }
+  .bottom-dock {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910;
+    display: flex; align-items: center; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px;
+    backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%);
+  }
+  .bottom-dock a { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
+</style>
+```
+- **Clearance & First-Pass Gate**: Give `<main>` `padding-bottom: 5.5rem;` (`pb-20`) so bottom dock never overlaps content. Zero-FOUC inline `<head>` script in `src/app.html` initializes `data-theme` before paint.
 - **Route Change Transition (`src/routes/+layout.svelte`)**:
 ```svelte
 <script lang="ts">

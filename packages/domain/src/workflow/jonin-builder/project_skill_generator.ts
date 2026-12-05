@@ -106,7 +106,7 @@ function buildFrontendMaintenanceSkillMarkdown(options: FrontendMaintenanceOptio
   const archetype = options.archetype || 'saas';
   const themeTokens = options.themeTokens || {
     colorScheme: 'dark-and-light-adaptive',
-    surface: '--bg-surface / --text-primary / --accent-primary'
+    surface: '--grad-1..--grad-4 / --grad-mesh / --grad-ambient / --bg-glass / --border-hairline / --glass-specular'
   };
   const structure = options.structure || {
     scripts: ['dev', 'build', 'lint', 'test'],
@@ -137,7 +137,7 @@ function buildFrontendMaintenanceSkillMarkdown(options: FrontendMaintenanceOptio
     '## Architecture & Stack',
     `- **Framework**: \`${framework}\``,
     `- **Archetype**: \`${archetype}\``,
-    `- **Color Mode**: Dark & Light Mode via semantic CSS custom properties (\`${themeTokens.colorScheme}\`), 4-gradient ambient/mesh/hero/accent color system, and full glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba tokens, 1px luminous hairline borders, specular inner-glow, \`>= 4.5:1\` contrast)`,
+    `- **Color Mode**: Dark & Light Mode toggle (persisted \`dark\`/\`light\` state switching \`data-theme\` and CSS custom properties on first pass via \`${themeTokens.colorScheme}\`), 4-gradient ambient/mesh/hero/accent color system (\`--grad-1..--grad-4\`, \`--grad-mesh\`, \`--grad-ambient\`), all-card full glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba tokens, 1px luminous hairline borders, specular inset \`0 1px 0\` glow, \`>= 4.5:1\` contrast), 3+ item 3D interactive hero carousel (\`perspective: 1200px\`), compact frosted-glass navigation, and frosted-glass Bottom Menu Dock (\`bottom: ...\`, \`>= 44px\` targets).`,
     '- **Required Signature**: `<meta name="generator" content="Build by konoha">` in document `<head>` and visible `Build by konoha` signature in `<footer>`.',
     '- **Anti-Slop Policy**: Zero emojis in UI controls/headings, zero hardcoded hex colors outside theme tokens, and dynamic Astra/Fable-grade visual hierarchy.',
     '',

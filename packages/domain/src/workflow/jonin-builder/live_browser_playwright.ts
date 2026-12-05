@@ -14,22 +14,40 @@ import { loadHostExternalPackage } from '../../host_bridges.js';
 // exactly the place a typo would be silent. They must not be referenced outside an
 // evaluate callback.
 declare const document: {
-  querySelector: (s: string) => {
-    getBoundingClientRect: () => { width: number; height: number };
-    getAttribute: (name: string) => string | null;
-  } | null;
+  querySelector: (s: string) => ElementLike | null;
+  querySelectorAll: (s: string) => ArrayLike<ElementLike>;
   createElement: (tag: string) => {
     getContext: (kind: string) => {
       RENDERER: number;
       getParameter: (param: number) => string | null;
     } | null;
   };
-  documentElement: { scrollWidth: number; clientWidth: number };
+  styleSheets: ArrayLike<{ cssRules?: ArrayLike<{ cssText: string }> }>;
+  documentElement: {
+    scrollWidth: number;
+    clientWidth: number;
+    getAttribute: (name: string) => string | null;
+    classList: { contains: (cls: string) => boolean };
+  };
   body: { getBoundingClientRect: () => { height: number } };
+};
+type ElementLike = {
+  getBoundingClientRect: () => { width: number; height: number; bottom: number };
+  getAttribute: (name: string) => string | null;
+  click?: () => void;
 };
 declare const window: {
   matchMedia: (q: string) => { matches: boolean };
   scrollTo: (x: number, y: number) => void;
+  getComputedStyle: (el: unknown) => {
+    position: string;
+    backdropFilter?: string;
+    webkitBackdropFilter?: string;
+    fontSize: string;
+    backgroundColor: string;
+    color: string;
+  };
+  localStorage?: { length: number };
 };
 
 type PlaywrightPageLike = {
@@ -166,13 +184,123 @@ async function verifyReducedMotionContext(
   }
 }
 
+async function probeModernUiRuntimeInPage(page: PlaywrightPageLike): Promise<{
+  passed: boolean;
+  theme_toggled: boolean;
+  carousel_slides: number;
+  bottom_dock_fixed_frosted: boolean;
+  issues: string[];
+}> {
+  const issues: string[] = [];
+  const toggleSel =
+    '[data-theme-toggle], button[aria-label*="theme" i], button[aria-label*="dark" i], button[aria-label*="light" i], button[aria-label*="mode" i]';
+  const readThemeState = () =>
+    page.evaluate(() => {
+      const root = document.documentElement;
+      const bodyStyle = window.getComputedStyle(document.body);
+      return {
+        attr: root.getAttribute('data-theme') || (root.classList.contains('dark') ? 'dark' : 'light'),
+        bg: bodyStyle.backgroundColor,
+        fg: bodyStyle.color
+      };
+    });
+
+  let themeToggled = false;
+  const toggleLoc = page.locator(toggleSel).first();
+  if ((await toggleLoc.count()) === 0) {
+    issues.push('Runtime Playwright check: missing interactive Dark/Light theme toggle control');
+  } else {
+    const before = await readThemeState();
+    await toggleLoc.click();
+    await page.waitForTimeout(30);
+    const after = await readThemeState();
+    themeToggled = before.attr !== after.attr || before.bg !== after.bg || before.fg !== after.fg;
+    if (!themeToggled) {
+      issues.push('Runtime Playwright check: clicking theme toggle did not change theme state or CSS surface');
+    }
+    await toggleLoc.click();
+    await page.waitForTimeout(20);
+  }
+
+  const domAudit = await page.evaluate(() => {
+    const doc = document;
+    const win = window;
+    const domIssues: string[] = [];
+
+    const carouselEl = doc.querySelector('[aria-roledescription="carousel"]');
+    const slideNodes = doc.querySelectorAll(
+      '[aria-roledescription="carousel"] [aria-roledescription="slide"], [aria-roledescription="carousel"] [role="tab"], [aria-roledescription="carousel"] [data-slide-dot]'
+    );
+    if (!carouselEl || slideNodes.length < 3) {
+      domIssues.push(`Runtime Playwright check: hero carousel needs >= 3 slides/tabs (found ${slideNodes.length})`);
+    }
+
+    const dockEl = doc.querySelector(
+      '[data-bottom-dock], nav[aria-label*="dock" i], nav[aria-label*="bottom" i], .bottom-dock'
+    );
+    let bottomDockFixedFrosted = false;
+    if (!dockEl) {
+      domIssues.push('Runtime Playwright check: missing rendered bottom menu dock');
+    } else {
+      const dockCss = win.getComputedStyle(dockEl);
+      const blurVal = dockCss.backdropFilter || dockCss.webkitBackdropFilter || '';
+      const dockRect = dockEl.getBoundingClientRect();
+      bottomDockFixedFrosted =
+        dockCss.position === 'fixed' && /blur\(/i.test(blurVal) && dockRect.height > 0;
+      if (!bottomDockFixedFrosted) {
+        domIssues.push('Runtime Playwright check: bottom menu dock must use position: fixed and frosted backdrop-filter blur');
+      }
+    }
+
+    const navLinks = doc.querySelectorAll('nav a, nav button');
+    for (let i = 0; i < navLinks.length; i += 1) {
+      const fontPx = parseFloat(win.getComputedStyle(navLinks[i]).fontSize || '14');
+      if (fontPx >= 24) {
+        domIssues.push(`Runtime Playwright check: nav item font-size ${fontPx}px violates < 24px compact cap`);
+        break;
+      }
+    }
+
+    return {
+      carouselSlides: slideNodes.length,
+      bottomDockFixedFrosted,
+      domIssues
+    };
+  });
+
+  issues.push(...domAudit.domIssues);
+  return {
+    passed: issues.length === 0,
+    theme_toggled: themeToggled,
+    carousel_slides: domAudit.carouselSlides,
+    bottom_dock_fixed_frosted: domAudit.bottomDockFixedFrosted,
+    issues
+  };
+}
+
+async function collectBrowserStylesheetText(page: PlaywrightPageLike): Promise<string> {
+  return await page.evaluate<string>(() => {
+    const readSheet = (sheet: { cssRules?: ArrayLike<{ cssText: string }> }): string => {
+      try {
+        const rules = sheet.cssRules;
+        return rules ? Array.from(rules, (rule) => rule.cssText).join('\n') : '';
+      } catch {
+        return '';
+      }
+    };
+    return Array.from(document.styleSheets, readSheet).filter(Boolean).join('\n');
+  });
+}
+
 export async function verifyInteractiveExperienceWithPlaywright(
   target: string | { html?: string } = {},
   options: {
     headless?: boolean;
     timeoutMs?: number;
     sourceCode?: string;
+    projectDir?: string;
     requireMotionAnd3d?: boolean;
+    requireModernUi?: boolean;
   } = {}
 ) {
   const pw = loadHostExternalPackage<{
@@ -205,10 +333,22 @@ export async function verifyInteractiveExperienceWithPlaywright(
     await loadTargetInPage(page, target, options.timeoutMs || 15000);
 
     const html = await page.content();
+    const browserCss = await collectBrowserStylesheetText(page);
+    const mergedSource = [options.sourceCode || '', browserCss].filter(Boolean).join('\n');
+    const enforceModernUi = options.requireModernUi !== false;
     const baseCheck = inspectRenderedHtml(html, DEFAULT_VIEWPORTS, {
-      sourceCode: options.sourceCode || '',
-      requireMotionAnd3d: options.requireMotionAnd3d !== false
+      sourceCode: mergedSource,
+      projectDir: options.projectDir,
+      requireMotionAnd3d: options.requireMotionAnd3d !== false,
+      requireModernUi: enforceModernUi
     });
+    if (enforceModernUi) {
+      const modernRuntime = await probeModernUiRuntimeInPage(page);
+      if (!modernRuntime.passed) {
+        baseCheck.issues.push(...modernRuntime.issues);
+        baseCheck.passed = false;
+      }
+    }
 
     const interactiveTarget = page
       .locator('[data-gesture-surface], [data-spring-card], main section, button')

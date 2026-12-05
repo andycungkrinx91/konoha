@@ -125,6 +125,43 @@ function _parseReportOptions(agentName: unknown, summary: unknown, status: unkno
   };
 }
 
+interface JoninUiGateSummary {
+  passed: boolean;
+  issues: string[];
+  files_scanned: string[];
+  [key: string]: unknown;
+}
+
+function _checkJoninDeliverables(
+  filesCreated: string[] | null,
+  filesModified: string[] | null,
+  projectPath: string,
+  summary: string,
+  finalStatus: string
+): { finalStatus: string; summary: string; uiGate?: JoninUiGateSummary } {
+  if (finalStatus !== 'completed') return { finalStatus, summary };
+  const domain = require('@konoha/domain');
+  const monitor = domain.workflowJoninLiveBrowserMonitor as {
+    collectProjectUiSource?: (dir: string, files?: readonly string[]) => { filesScanned: string[] };
+    auditProjectUiDirectory?: (dir: string, files?: readonly string[]) => JoninUiGateSummary;
+  } | undefined;
+  if (!monitor?.collectProjectUiSource || !monitor?.auditProjectUiDirectory) return { finalStatus, summary };
+
+  const candidates = [...(filesCreated || []), ...(filesModified || [])];
+  const collected = monitor.collectProjectUiSource(projectPath, candidates);
+  if (!collected || collected.filesScanned.length === 0) return { finalStatus, summary };
+
+  const uiGate = monitor.auditProjectUiDirectory(projectPath, candidates);
+  if (!uiGate.passed) {
+    return {
+      finalStatus: 'rejected',
+      summary: `[FIRST-PASS UI GATE REJECTED] ${uiGate.issues.join(' | ')}. ${summary}`,
+      uiGate
+    };
+  }
+  return { finalStatus, summary, uiGate };
+}
+
 function _checkTokubetsuDeliverables(filesCreated: string[] | null, filesModified: string[] | null, summary: string, finalStatus: string): { finalStatus: string; summary: string } {
   const { evaluateDeliverable } = require('./doc_quality_gate');
   const filesToCheck = [...(filesCreated || []), ...(filesModified || [])];
@@ -468,10 +505,16 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   if (finalStatus === 'completed' && !verified) finalStatus = 'unverified';
 
   let reportSummary = opts.summary;
+  let joninUiGate: AnyRec | undefined;
   if (cleanAgent === 'tokubetsu-jonin') {
     const docRes = _checkTokubetsuDeliverables(opts.filesCreated, opts.filesModified, reportSummary, finalStatus);
     finalStatus = docRes.finalStatus;
     reportSummary = docRes.summary;
+  } else if (cleanAgent === 'jonin') {
+    const uiRes = _checkJoninDeliverables(opts.filesCreated, opts.filesModified, pPath, reportSummary, finalStatus);
+    finalStatus = uiRes.finalStatus;
+    reportSummary = uiRes.summary;
+    joninUiGate = uiRes.uiGate;
   }
 
   let safeTaskDir = '';
@@ -495,15 +538,19 @@ function _reportFromAgent(delivery: { agentName: unknown; summary: unknown; stat
   if (wfError) return JSON.stringify({ status: 'error', message: wfError });
 
   const allLearnings = Array.isArray(opts.learnings) ? [...opts.learnings] : [];
-  const savedIds = _saveLearnings(cleanAgent, pPath, verified, allLearnings, {
+  const savedIds = _saveLearnings(cleanAgent, pPath, verified && finalStatus !== 'rejected', allLearnings, {
     summary: reportSummary, validation: opts.validation, filesCreated: opts.filesCreated, filesModified: opts.filesModified
   });
 
   const effTaskId = opts.taskId || (workflowStatus?.current_dispatch as AnyRec)?.task_id as string || (safeTaskDir ? path.basename(safeTaskDir) : null) || 'task_active';
+  const rejectedReason = joninUiGate && !joninUiGate.passed
+    ? (Array.isArray(joninUiGate.issues) ? (joninUiGate.issues as string[]).join('; ') : reportSummary)
+    : `Score exceeds 3.0% threshold: ${reportSummary}`;
   const result: ReportResult = {
     status: 'recorded', agent: cleanAgent, task_status: finalStatus, summary: reportSummary, verified,
     files_created: opts.filesCreated || [], files_modified: opts.filesModified || [], learnings_saved_count: savedIds.length,
-    project_path: pPath, reason: (finalStatus === 'rejected') ? `Score exceeds 3.0% threshold: ${reportSummary}` : null
+    project_path: pPath, reason: (finalStatus === 'rejected') ? rejectedReason : null,
+    ui_gate: joninUiGate
   };
 
   const finalizeCtx = { cleanAgent, effTaskId, pPath, opts: safeOpts, workflowStatus, reportSummary, verified, verificationReason, result, safeTaskDir, allLearnings };
@@ -542,6 +589,8 @@ function _finalizeReport(ctx: AnyRec, evalOutcome: EvalOutcome): string {
   if (!verified) {
     result.verification_reason = verificationReason;
     result.remediation = "Task recorded as UNVERIFIED. Re-run validation commands, then re-report with entries like 'npm run build exited 0'.";
+  } else if (finalStatus === 'rejected' && result.ui_gate) {
+    result.remediation = 'Task REJECTED by Jonin First-Pass UI Gate. Emit --grad-1..--grad-4 + --grad-mesh/--grad-ambient, full glassmorphism on ALL cards, 3+ item 3D interactive hero carousel, compact frosted nav, rendered Dark/Light toggle, and frosted Bottom Menu Dock, then re-verify.';
   }
 
   // Cross-agent context: publish this finding so sibling specialists dispatched

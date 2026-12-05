@@ -399,7 +399,8 @@ async function main() {
       try {
         const qa = await verifyInteractiveExperienceWithPlaywright(srv.url, {
           sourceCode: fw.sourceSnippet,
-          requireMotionAnd3d: true
+          requireMotionAnd3d: true,
+          requireModernUi: false
         });
         assert.strictEqual(qa.passed, true, `Playwright Browser QA failed for ${fw.id}: ${JSON.stringify(qa.inspection.issues)}`);
         assert.strictEqual(qa.console_errors.length, 0, `Expected 0 console errors for ${fw.id}`);

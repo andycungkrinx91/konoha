@@ -41,10 +41,10 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
-  --grad-1: var(--theme-grad-1, #f59e0b);
-  --grad-2: var(--theme-grad-2, #ec4899);
-  --grad-3: var(--theme-grad-3, #6366f1);
-  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-1: #f59e0b;
+  --grad-2: #ec4899;
+  --grad-3: #6366f1;
+  --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --container-max: 1300px;
@@ -73,7 +73,13 @@ body {
 .bento-tile.featured { grid-column: span 2; grid-row: span 2; min-height: 635px; }
 .bento-tile:hover { transform: scale(1.07); }
 
-.glass-surface {
+.glass-surface,
+.glass-card,
+article,
+.card,
+.bento-tile,
+.product-card,
+.feature-card {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -231,6 +237,11 @@ export interface HeroBannerSlide {
 @Component({
   selector: 'app-hero-banner-carousel',
   standalone: true,
+  styles: [`
+    .carousel-stage { perspective: 1200px; transform-style: preserve-3d; }
+    .slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: ngSlide3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes ngSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+  `],
   template: `
     <section
       class="glass-surface carousel-stage"
@@ -246,7 +257,7 @@ export interface HeroBannerSlide {
       (touchend)="onTouchEnd($event)"
     >
       @if (activeSlide(); as slide) {
-        <div class="slide-copy" aria-live="polite">
+        <div class="slide-copy slide-3d" aria-live="polite" [attr.data-slide-id]="slide.id">
           <span class="slide-tag">{{ slide.tag }}</span>
           <h1>{{ slide.headline }}</h1>
           <p>{{ slide.summary }}</p>
@@ -329,7 +340,54 @@ export class HeroBannerCarouselComponent {
 }
 ```
 
-### Blueprint 4: Angular Router View Transition (`1000ms`), Mobile Docking Menu, 3-Theme Signals, Artistic Error & `.glb` Lazy Viewer
+### Blueprint 4: Dark/Light Toggle & Frosted Bottom Dock (`theme-and-dock.component.ts` — Angular 20+ Signals)
+```ts
+import { Component, OnInit, inject, input, signal, DOCUMENT } from '@angular/core';
+import { RouterLink, RouterLinkActive } from '@angular/router';
+
+@Component({
+  selector: 'app-theme-and-dock',
+  standalone: true,
+  imports: [RouterLink, RouterLinkActive],
+  styles: [`
+    .theme-pill { min-height: 44px; padding: 0 1rem; border-radius: 999px; font-size: 0.9375rem; color: var(--text-primary); cursor: pointer; }
+    .bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; display: flex; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px; backdrop-filter: blur(18px) saturate(180%); }
+    .dock-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
+    :host-context(.hero-carousel-stage) .slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: ngSlide3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+    @keyframes ngSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+  `],
+  template: `
+    <button type="button" data-theme-toggle class="glass-surface theme-pill" [attr.aria-pressed]="theme() === 'light'" aria-label="Toggle dark or light theme" (click)="toggleTheme()">
+      {{ theme() === 'dark' ? 'Light mode' : 'Dark mode' }}
+    </button>
+    <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
+      @for (item of items(); track item.route) {
+        <a [routerLink]="item.route" routerLinkActive="active" class="dock-link">{{ item.label }}</a>
+      }
+    </nav>
+  `
+})
+export class ThemeAndDockComponent implements OnInit {
+  readonly items = input<Array<{ route: string; label: string }>>([]);
+  readonly theme = signal<'dark' | 'light'>('dark');
+  private readonly doc = inject(DOCUMENT);
+
+  ngOnInit(): void {
+    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    this.theme.set(saved);
+    this.doc.documentElement.setAttribute('data-theme', saved);
+  }
+
+  toggleTheme(): void {
+    const next = this.theme() === 'dark' ? 'light' : 'dark';
+    this.theme.set(next);
+    this.doc.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('konoha-theme', next);
+  }
+}
+```
+
+### Blueprint 5: Angular Router View Transition (`1000ms`), Safe-Area (`pb-20`), Artistic Error & `.glb` Lazy Viewer
 - **Zero-FOUC `src/index.html` + Signal Theme Service**: Initialize `light` / `dark` / `system` from `localStorage` before Angular bootstraps (`<meta name="generator" content="Build by konoha">`), reactive `themeMode = signal<'light' | 'dark' | 'system'>('dark')`.
 - **Docking Bottom Navigation Menu (`mobile-dock.component.ts`)**: Fixed bottom SCSS dock (`@media (max-width: 900px)`) with animated `@phosphor-icons/web` icon scale on active `RouterLinkActive` + `>= 44x44px` touch targets and `padding-bottom: 5.5rem` clearance.
 - **Router Page-Transition Animation (`app.config.ts`)**: Configure `provideRouter(routes, withViewTransitions())` paired with CSS `::view-transition-new(root)` / `animate.enter` (`animation: curtain-reveal 1000ms cubic-bezier(.63, 0, .22, 1)`), bypassed under `prefers-reduced-motion`.

@@ -284,7 +284,7 @@ function _resolveJoninSkills(resolvedProjPath: string, instructions: string, con
     else if (combined.includes('angular') || combined.includes('ng')) targetFw = 'angular';
     else targetFw = 'nextjs';
   }
-  return ['jonin-skill', `jonin-skill/${targetFw}-code-expert`, `jonin-skill/${targetFw}-ui-expert`, 'jonin-skill/taste-skill-frontend-expert'];
+  return ['jonin-skill', 'jonin-skill/reference-style-design', `jonin-skill/${targetFw}-code-expert`, `jonin-skill/${targetFw}-ui-expert`, 'jonin-skill/taste-skill-frontend-expert'];
 }
 
 function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | null): string {
@@ -293,12 +293,11 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
   const motDial = dials.motion_intensity !== undefined ? dials.motion_intensity : 7;
   const densDial = dials.visual_density !== undefined ? dials.visual_density : 6;
   return (
-    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives:\n' +
-    '- Author 9-field design brief (product, industry, audience, objective, outcome, IA, interactions, identity, constraints) before layout/palette.\n' +
+    '### Taste-Skill Design Engine: Design Brief & Anti-Template Directives (First-Pass 6-Gate):\n' +
+    '- Anti-Template Gate: author 9-field design brief + konoha.build_from_text before layout/palette; responsive 375/768/1440; zero emojis.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
-    '- Anti-Template Gate: map sections to brief; responsive 375/768/1440; zero AI-purple gradients, zero emojis.\n' +
-    '- Visual System: 4-gradient color system (4-stop harmonious gradient across ambient canvas/mesh/hero/accent surfaces; no flat single-color or 2-stop shells) + full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent rgba tokens, 1px luminous hairline borders, specular inner-glow, WCAG AA >= 4.5:1) + compact frosted-glass navigation bar or popover/command pill (`14px-16px` nav items, `44px` tap target; ban full-screen display-font menu overlays >= 24px).\n' +
-    '- Branding & QA: `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk aislop scan --changes`.\n'
+    '- 4-gradient color system & full glassmorphism: 1) CSS `:root` emits `--grad-1..--grad-4` (4 colors) + `--grad-mesh`/`--grad-ambient`. 2) ALL cards (product/feature/bento/metric) use full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent rgba, 1px border, `inset 0 1px 0` glow; zero flat/opaque cards). 3) Hero `>=3` slide 3D carousel (`aria-roledescription="carousel"`, `perspective: 1200px`, arrows/dots/keys). 4) Compact frosted nav (`14px-16px`, `44px` target; ban full-screen `>=24px` overlays). 5) Rendered Dark/Light toggle (`data-theme-toggle`, `localStorage`, updates `[data-theme]` CSS vars). 6) Rendered frosted Bottom Menu Dock (`data-bottom-dock`, fixed bottom, `pb-20`/safe-area, `>=44px`).\n' +
+    '- Branding & QA: `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk npx aislop scan --changes`.\n'
   );
 }
 
@@ -654,11 +653,12 @@ export function _finalizeAgentRun(p: PreparedAgentRun, projectContextBlock: stri
   if (spawnError && spawnError.code === 'SKILL_AUTHORIZATION_DENIED') {
     return JSON.stringify({ status: 'blocked', phase: 'skill_authorization', agent: p.dbAgentName, ...spawnError });
   }
+  const preReportUiGate = p.dbAgentName === 'jonin' ? { hard_blocking: true, required_first_pass: ['css_grad_1_to_4_and_mesh', 'all_card_full_glassmorphism', 'hero_3plus_item_3d_carousel', 'compact_frosted_nav', 'dark_light_theme_toggle', 'frosted_bottom_menu_dock'] } : undefined;
   const res = JSON.stringify({
     status: spawnError ? 'unsupported_native_spawn' : 'ready', phase: 'execution', agent: p.dbAgentName, model: p.meta.assignedModel,
     mandatory_next_step: p.dbAgentName === 'kage' ? 'delivery' : 'kage_review', flow_hash: p.opts.flowHash || undefined,
     project_path: p.resolvedProjPath, session_id: p.resolvedSessionId, task_dir: p.effTaskDir, worktree_path: resolvedWorktreePath,
-    spawn_directive: spawnDirective, spawn_error: spawnError,
+    spawn_directive: spawnDirective, spawn_error: spawnError, pre_report_ui_gate: preReportUiGate,
     advisor_steers_delivered: p.steerCtx.pending.length > 0 ? p.steerCtx.pending : undefined,
     todos: todoSync.todos, walkthrough_steps: todoSync.walkthrough_steps,
     client_todo_directive: todoSync.client_todo_directive, quota_compaction: quotaCheck, instructions: finalInstruction

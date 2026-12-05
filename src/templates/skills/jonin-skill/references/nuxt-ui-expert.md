@@ -56,10 +56,10 @@ useHead({
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
-  --grad-1: var(--theme-grad-1, #f97316);
-  --grad-2: var(--theme-grad-2, #ec4899);
-  --grad-3: var(--theme-grad-3, #6366f1);
-  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-1: #f97316;
+  --grad-2: #ec4899;
+  --grad-3: #6366f1;
+  --grad-4: #14b8a6;
   --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
   --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --container-max: 1300px;
@@ -91,7 +91,13 @@ body {
   gap: 1.5rem;
 }
 
-.glass-surface {
+.glass-surface,
+.glass-card,
+article,
+.card,
+.bento-tile,
+.product-card,
+.feature-card {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
@@ -284,7 +290,7 @@ onBeforeUnmount(() => {
     @touchstart.passive="onTouchStart"
     @touchend="onTouchEnd"
   >
-    <div v-if="activeSlide" class="slide-content" aria-live="polite">
+    <div v-if="activeSlide" :key="activeSlide.id" class="slide-content slide-3d" aria-live="polite">
       <span class="slide-tag">{{ activeSlide.tag }}</span>
       <h1>{{ activeSlide.title }}</h1>
       <p>{{ activeSlide.summary }}</p>
@@ -311,9 +317,47 @@ onBeforeUnmount(() => {
     </div>
   </section>
 </template>
+
+<style scoped>
+.hero-stage { perspective: 1200px; transform-style: preserve-3d; }
+.slide-3d { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: nuxtSlide3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes nuxtSlide3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+</style>
 ```
 
-### Blueprint 4: Nuxt 4 Route Transition (`nuxt.config.ts`), Mobile Docking Bar, 3-Theme Zero-FOUC & Dynamic Error (`error.vue`) / `.glb` Viewer
+### Blueprint 4: Dark/Light Toggle & Frosted Bottom Dock (`app/components/ThemeAndDock.vue`)
+```vue
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+defineProps<{ items: Array<{ to: string; label: string }> }>();
+const theme = ref<'dark' | 'light'>('dark');
+onMounted(() => {
+  const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+  theme.value = saved;
+  document.documentElement.dataset.theme = saved;
+});
+function toggleTheme(): void {
+  theme.value = theme.value === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = theme.value;
+  localStorage.setItem('konoha-theme', theme.value);
+}
+</script>
+<template>
+  <button type="button" data-theme-toggle :aria-pressed="theme === 'light'" aria-label="Toggle dark or light theme" class="glass-surface theme-pill" @click="toggleTheme">
+    {{ theme === 'dark' ? 'Light mode' : 'Dark mode' }}
+  </button>
+  <nav data-bottom-dock aria-label="Bottom quick navigation" class="bottom-dock glass-surface">
+    <NuxtLink v-for="item in items" :key="item.to" :to="item.to" class="dock-link">{{ item.label }}</NuxtLink>
+  </nav>
+</template>
+<style scoped>
+.theme-pill { min-height: 44px; padding: 0 1rem; border-radius: 999px; font-size: 0.9375rem; color: var(--text-primary); cursor: pointer; }
+.bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; display: flex; gap: 0.35rem; padding: 0.35rem 0.65rem; border-radius: 999px; backdrop-filter: blur(18px) saturate(180%); }
+.dock-link { min-height: 44px; display: inline-flex; align-items: center; padding: 0 0.85rem; font-size: 0.9375rem; color: var(--text-primary); text-decoration: none; border-radius: 999px; }
+</style>
+```
+
+### Blueprint 5: Nuxt 4 Route Transition (`nuxt.config.ts`), Safe-Area (`pb-20`), & Dynamic Error (`error.vue`) / `.glb` Viewer
 ```ts
 // nuxt.config.ts
 export default defineNuxtConfig({

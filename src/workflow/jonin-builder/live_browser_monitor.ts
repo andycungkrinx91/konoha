@@ -10,7 +10,9 @@ const domain = loadWorkspacePackage<typeof DomainApi>('@konoha/domain', 'domain'
 export const {
   DEFAULT_VIEWPORTS,
   auditModernFrontendUi,
+  auditProjectUiDirectory,
   buildDevSpawnSpec,
+  collectProjectUiSource,
   detectDevServerUrlFromOutput,
   fetchHtmlPage,
   inspectMotionAnd3dCapabilities,

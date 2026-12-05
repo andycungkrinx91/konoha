@@ -43,10 +43,10 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
     --text-muted: #c2b9b4;
     --border-hairline: rgba(244, 239, 236, 0.18);
     --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
-    --grad-1: var(--theme-grad-1, #f59e0b);
-    --grad-2: var(--theme-grad-2, #ec4899);
-    --grad-3: var(--theme-grad-3, #6366f1);
-    --grad-4: var(--theme-grad-4, #14b8a6);
+    --grad-1: #f59e0b;
+    --grad-2: #ec4899;
+    --grad-3: #6366f1;
+    --grad-4: #14b8a6;
     --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
     --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
     --theme-primary: var(--grad-3);
@@ -78,13 +78,24 @@ body {
   overflow-x: hidden;
 }
 
-.glass-surface {
+.glass-surface,
+.glass-card,
+article,
+.card,
+.bento-tile,
+.product-card,
+.feature-card {
   background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
   backdrop-filter: blur(18px) saturate(180%);
   -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid var(--border-hairline);
   box-shadow: var(--glass-specular);
 }
+
+.hero-3d-stage { perspective: 1200px; transform-style: preserve-3d; }
+.hero-3d-slide { transform: perspective(1200px) rotateY(0deg) translateZ(0); animation: slideIn3d 520ms cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes slideIn3d { from { opacity: 0.45; transform: perspective(1200px) rotateY(7deg) translateZ(-28px); } to { opacity: 1; transform: perspective(1200px) rotateY(0deg) translateZ(0); } }
+.bottom-dock { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(0.75rem + env(safe-area-inset-bottom)); z-index: 910; backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -559,10 +570,10 @@ export function InteractiveHeroBannerCarousel({
         if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
         touchStartX.current = null;
       }}
-      className="glass-surface rounded-3xl p-8 md:p-12 shadow-xl space-y-6"
+      className="glass-surface hero-3d-stage rounded-3xl p-8 md:p-12 shadow-xl space-y-6"
     >
       {current && (
-        <div aria-live="polite" className="space-y-3">
+        <div key={current.id} aria-live="polite" className="hero-3d-slide space-y-3">
           <span className="text-xs font-bold uppercase tracking-widest text-[var(--theme-primary)]">{current.tag}</span>
           <h1 className="text-4xl md:text-6xl font-extrabold tracking-tight text-[var(--theme-text)]">{current.headline}</h1>
           <p className="max-w-2xl text-base md:text-lg text-[var(--theme-muted)]">{current.summary}</p>
@@ -598,13 +609,45 @@ export function InteractiveHeroBannerCarousel({
 }
 ```
 
-### Blueprint: Aurem + Gluck Reference Style, 3-Theme Zero-FOUC, Route Transition (`template.tsx`), Docking Mobile Nav & `.glb` Lazy Viewer (Next.js 16.5)
-- **Layout & Tokens**: `1300px` max-width container (`px-6`), `py-40` to `py-48` (`160-200px`) section rhythm, `grid-cols-1 md:grid-cols-3` bento (`min-h-[303px]` base / `md:col-span-2 md:row-span-2 min-h-[635px]` featured), Ink `#0c0a0a` base, Bone `#f4efec` text, randomized 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient` across ambient canvas/mesh/hero/accent surfaces — zero flat 1-2 color shells) + randomized `20+` editorial font pairing, full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` tokens, `1px` luminous hairline border, specular `inset 0 1px 0` inner-glow, `>= 4.5:1` contrast) across all cards, nav, hero, and sections.
-- **Zero-FOUC 3 Theme Modes (`app/layout.tsx`)**: Render synchronous inline `<script>` in `<head>` reading `localStorage` (`'light' | 'dark' | 'system'`) + `matchMedia('(prefers-color-scheme: dark)')` before hydration; expose client toggle via `useMounted()`.
-- **Route Page Transition (`app/template.tsx`)**: `'use client'` wrapper animating `motion.div` curtain overlay over `duration: 1.0`, `ease: [0.63, 0, 0.22, 1]` with `useReducedMotion()` bypass.
-- **Mobile Docking Bottom Navigation (`components/primitives/MobileDockNav.tsx`)**: Fixed bottom frosted bar (`md:hidden pb-safe`) with `@phosphor-icons/react` spring scale micro-interactions + `min-h-[44px] min-w-[44px]` targets and `pb-20 md:pb-0` page clearance.
-- **Dynamic Artistic 4xx/5xx Error Pages**: Implement distinct visual stages in `app/not-found.tsx` (404) and `app/error.tsx` / `app/global-error.tsx` (5xx) using the randomized 4-color gradient glass aesthetic.
-- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Lazy load `@react-three/fiber` + `@react-three/drei` `useGLTF` inside `dynamic(..., { ssr: false })` only after viewport visibility, rendering an immediate static poster `<img>` fallback and tying `useScroll` rotation/parallax + full WebGL disposal on unmount.
+### Blueprint 6: Rendered Dark/Light Toggle & Frosted Bottom Menu Dock (Next.js 16.5 First-Pass Mandatory)
+```tsx
+'use client';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+
+export function ThemeToggle() {
+  const [theme, setTheme] = useState<'dark' | 'light'>('dark');
+  useEffect(() => {
+    const saved = localStorage.getItem('konoha-theme') === 'light' ? 'light' : 'dark';
+    setTheme(saved);
+    document.documentElement.setAttribute('data-theme', saved);
+  }, []);
+  const toggleTheme = () => {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('konoha-theme', next);
+  };
+  return (
+    <button type="button" data-theme-toggle aria-pressed={theme === 'light'} aria-label="Toggle dark or light theme" onClick={toggleTheme} className="glass-surface inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
+      {theme === 'dark' ? 'Light mode' : 'Dark mode'}
+    </button>
+  );
+}
+
+export function BottomDockNav({ items }: { items: Array<{ href: string; label: string }> }) {
+  return (
+    <nav data-bottom-dock aria-label="Bottom quick navigation" className="bottom-dock glass-surface flex items-center gap-2 rounded-full px-3 py-1.5">
+      {items.map((item) => (
+        <Link key={item.href} href={item.href} className="inline-flex min-h-[44px] items-center rounded-full px-4 text-sm font-medium">
+          {item.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+```
+- **First-Pass Hard Gate**: Root CSS emits `--grad-1..--grad-4` + `--grad-mesh`/`--grad-ambient` (`[data-theme="dark"]` & `[data-theme="light"]`, supporting `light | dark | system`), `1300px` max-width `333x303` / `665x635` bento layout, every card using `.glass-card`/`.glass-surface`, `InteractiveHeroBannerCarousel` (`>= 3` items, `perspective: 1200px`), `app/template.tsx` (`1000ms`), custom `app/not-found.tsx` (`404`) & `error.tsx` (`5xx`), `<main className="pb-20">`, lazy `@react-three/fiber` `primary_glb_path` `.glb` + poster fallback, Phosphor icons only, and `Build by konoha` signature.
 
 ### Real-Time Verification & Vulnerability Gate (Next.js 16.5)
 - Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` with `Build by konoha` preserved.
