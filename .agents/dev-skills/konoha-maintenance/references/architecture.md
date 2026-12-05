@@ -76,7 +76,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
    - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `27` cross-domain edges, `9` workspace packages / `19` workspace edges, `0` violating).
    - **Active Backend HTTP Architecture:** Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/`, with `src/web_server.ts` as the application entry/facade and controllers under `packages/adapters/src/http/web/controllers/`, bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`).
 3. **Svelte 5 / SvelteKit 3 Frontend (`apps/web/`):**
-   - Powered by **Svelte 5** (`^5.59.1`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.0`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`0.187.0`).
+   - Powered by **Svelte 5** (`^5.59.2`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.1`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`0.187.0`).
    - Verified with `pnpm --dir apps/web run check`, `pnpm build:web`, and Playwright E2E (`pnpm test:e2e`, excluding `yamanaka_3d_studio.spec.ts`).
    - `/api/v1/system/metrics` uses non-blocking `getGpuTelemetryAsync` (`packages/kernel/src/gpu_telemetry.ts` + pre-warmed in `packages/adapters/src/http/web_server.ts` via `src/web_server.ts` facade) so `nvidia-smi` never blocks the Node event loop.
 

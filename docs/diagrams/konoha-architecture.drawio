@@ -1263,7 +1263,7 @@
                 <mxCell id="p14-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="14 Remote Access &amp;amp; Telegram Bi-Directional Engine" vertex="1">
                     <mxGeometry height="30" width="800" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Bi-directional whitelisted Telegram daemon, zero-emoji status reporting &amp; prompt queue execution" vertex="1"><mxGeometry x="40" y="50" width="800" height="18" as="geometry" /></mxCell><mxCell id="p14-sub1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#0284c7;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#0369a1;" value="Outbound Task Status Reporter &amp;amp; Webhook Engine (src/telegram/notifier.ts &amp;amp; src/webhook_manager.ts)" vertex="1">
+                <mxCell id="p14-sub" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Bi-directional whitelisted Telegram daemon, zero-emoji status reporting &amp; prompt queue execution" vertex="1"><mxGeometry x="40" y="50" width="800" height="18" as="geometry" /></mxCell><mxCell id="p14-sub1" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#0284c7;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#0369a1;" value="Outbound Task Status Reporter &amp;amp; Webhook Engine (src/telegram/notifier.ts &amp;amp; packages/kernel/src/webhook_manager.ts)" vertex="1">
                     <mxGeometry height="240" width="1160" x="40" y="70" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-task-event" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#eff6ff;strokeColor=#2563eb;fontColor=#1e3a8a;" value="SDLC Task Event&#10;Completed / Failed / Queued" vertex="1">
@@ -1278,7 +1278,7 @@
                 <mxCell id="p14-post" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d1fae5;strokeColor=#059669;fontColor=#065f46;fontStyle=1;agent=anbu;" value="HTTPS POST api.telegram.org&#10;/bot&amp;lt;TOKEN&amp;gt;/sendMessage&#10;Target: authorized chat_id" vertex="1">
                     <mxGeometry height="70" width="200" x="800" y="115" as="geometry" />
                 </mxCell>
-                <mxCell id="p14-webhook" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=anbu;" value="Outbound Webhook Dispatch&#10;(src/webhook_manager.ts)&#10;Bearer / API Key / JWT Auth" vertex="1">
+                <mxCell id="p14-webhook" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ede9fe;strokeColor=#7c3aed;fontColor=#5b21b6;fontStyle=1;agent=anbu;" value="Outbound Webhook Dispatch&#10;(packages/kernel/src/webhook_manager.ts)&#10;Bearer / API Key / JWT Auth" vertex="1">
                     <mxGeometry height="70" width="170" x="1015" y="115" as="geometry" />
                 </mxCell>
                 <mxCell id="p14-sub2" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8fafc;strokeColor=#2563eb;strokeWidth=2;verticalAlign=top;fontStyle=1;fontColor=#1e3a8a;" value="Inbound Long Polling &amp;amp; Command Router (src/telegram/poller.ts &amp;amp; session_manager.ts)" vertex="1">

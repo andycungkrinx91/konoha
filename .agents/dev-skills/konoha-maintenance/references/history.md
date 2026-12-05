@@ -10,7 +10,7 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
 | Shorter cyber-pack dir list | Hardcode client skill dirs | deduped union of `DEFAULT_SKILLS_DIRS` + `getGlobalHarnessSkillTargets()` |
 | Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `packages/kernel/src/config_access.ts` |
-| Transitive `image-size` | Trust the lockfile | `overrides.image-size >= 2.0.3`, `bundleDependencies`, `pnpm pack` |
+| Transitive `image-size` | Trust the lockfile | `pnpm-workspace.yaml#overrides.image-size >= 2.0.4` (`package.json#overrides >= 2.0.3`), `bundleDependencies`, `pnpm pack` |
 | Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` + `xlsx-populate` are both in `bundleDependencies`; `tests/test_global_install.ts` asserts the patched copy ships |
 | Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.ts` |
 | PATH-blind upgrade report | Compare the package root with itself | `bin/lib/upgrade_verify.ts` |

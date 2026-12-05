@@ -61,7 +61,7 @@ flowchart TB
     subgraph UniversalInvariants ["Universal Website Archetypes & Layout Engine"]
         Archetypes["Archetypes Engine<br/>E-commerce · Admin Dashboard · Metric Infra<br/>Portfolio · SaaS / Landing · Company Profile · Docs"]
         Invariants["Layout Invariants<br/>• Far-Left Brand Logo (0 Mobile Header Toggle)<br/>• Floating Theme Picker FAB (bottom-right, 10 palettes × Light/Dark)<br/>• Archetype-Adaptive Fixed Bottom MobileDock<br/>• 4-Slide Hero Autoplay Carousel<br/>• Admin/Infra Fixed Left Sidebar (w-64)"]
-        SSRSafety["SSR & Hydration Safety<br/>• Next.js: useMounted() Guard<br/>• Svelte 5: $effect / onMount<br/>• Nuxt 3: onMounted() / <ClientOnly><br/>• Angular: afterNextRender"]
+        SSRSafety["SSR & Hydration Safety<br/>• Next.js: useMounted() Guard<br/>• Svelte 5: $effect / onMount<br/>• Nuxt 4: onMounted() / <ClientOnly><br/>• Angular: afterNextRender"]
     end
 
     Orchestrator --> KonohaMCP
@@ -137,7 +137,7 @@ The runtime root is `~/.konoha/` (`SKILLS_DB_DIR` in `bin/lib/paths.ts`). Active
 - **A root row is only usable when a pass finished, and only a writer may create one:** `ensureRoot` inserts `stale` with `indexed_at NULL` *before* the walk, so a timed-out first-use pass leaves a row that would answer every later query from an empty index — `isUsableRoot` therefore requires `fresh`, or `stale` with a completion time, and retries anything else. `@genin` and `@advisor` are read-only by role, and `checkGeninToolAccess` guards `code_index` but not `code_search`, so the first-use pass is skipped for them; a read that would have indexed returns the actionable error instead. Concurrent first-use queries on one root share a single pass through a module-level in-flight map, and a `stale` root that a completed walk left partial is reported as `index_incomplete` rather than passing for a small repo. The retry is observable: after an aborted pass marks a root `failed`, the next `search()` re-indexes from the current tree, so a caller cannot use it to inspect what a rollback preserved — pin the row with `options.rootResolved` to read the tables as they stand.
 - **A command spec is not whitespace-delimited (`src/code_intel/lsp_manager.ts#_parseCommandSpec`):** the override parser split on `/\s+/` and took element 0, which is correct for `/usr/bin/node /tmp/mock.js` and wrong for the Windows default `C:\Program Files\nodejs\node.exe` — it resolved `C:\Program`, so every LSP enrichment leg reported `server binary missing` on Windows while passing on Linux and macOS. It now takes an array as the unambiguous form (element 0 verbatim), honours `"…"`/`'…'` quoting in the string form, and reports an unquoted spaced path as a missing binary rather than resolving a prefix — a wrong-but-plausible command is worse than a refusal. `packages/kernel/src/platform_utils.ts#normalizeCommand` already had this shape; copy it instead of writing another splitter.
 
-- **Pure TypeScript + Svelte 5 pnpm monorepo and enforced layer boundaries (`packages/`, `apps/`, `src/`, `bin/`):** Authored source under `src/` (`356` `.ts` files), `bin/` (`63` `.ts`), `scripts/` (`60` `.ts`), `tests/` (`513` `.ts`), `packages/` (`270` `.ts`), and `apps/` (`60` `.ts` + `129` `.svelte`) uses TypeScript and Svelte with `0` tracked `.js`/`.cjs`/`.mjs` source files; generated runtime JavaScript is emitted under `dist/`. Node.js 24+ runs TypeScript scripts and tests with native type stripping. Code packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, and `primitives` (plus `skills`), and app packages under `apps/` are `cli`, `mcp-server`, and `web`. `pnpm check:layers` (`scripts/check_layers.ts --enforce`) currently reports `27` cross-domain edges across `9` checked workspace packages (`19` workspace edges), with `0` violations. `pnpm typecheck`, `pnpm build:ts`, `pnpm --dir apps/web run check`, and `pnpm check:layers` gate the tree. Active HTTP, SSE, and HITL implementation lives in `packages/adapters/src/http/`; `src/web_server.ts` is the entry/facade.
+- **Pure TypeScript + Svelte 5 pnpm monorepo and enforced layer boundaries (`packages/`, `apps/`, `src/`, `bin/`):** Authored source under `src/` (`374` `.ts` files), `bin/` (`65` `.ts`), `scripts/` (`60` `.ts`), `tests/` (`546` `.ts`), `packages/` (`275` `.ts`), and `apps/` (`73` `.ts` + `138` `.svelte`) uses TypeScript and Svelte with `0` tracked `.js`/`.cjs`/`.mjs` source files; generated runtime JavaScript is emitted under `dist/`. Node.js 24+ runs TypeScript scripts and tests with native type stripping. Code packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, and `primitives` (plus `skills`), and app packages under `apps/` are `cli`, `mcp-server`, and `web`. `pnpm check:layers` (`scripts/check_layers.ts --enforce`) currently reports `27` cross-domain edges across `9` checked workspace packages (`19` workspace edges), with `0` violations. `pnpm typecheck`, `pnpm build:ts`, `pnpm --dir apps/web run check`, and `pnpm check:layers` gate the tree. Active HTTP, SSE, and HITL implementation lives in `packages/adapters/src/http/`; `src/web_server.ts` is the entry/facade.
 ### 🖥️ Cross-Platform Install Verification Status
 
 | Platform | Status |
@@ -283,10 +283,10 @@ Konoha is completely unconstrained and polyglot by design. It natively supports 
 
 Konoha features an autonomous multi-archetype generator (`konoha.build_from_text` and `konoha.build_from_source`) with turnkey presets across all modern web frameworks (Next.js, SvelteKit, Nuxt, Angular, Astro, Remix, Vue, React, Solid, and beyond):
 
-1. **Next.js 16 (React 19, Tailwind CSS v4)**
-2. **SvelteKit 2 (Svelte 5 Runes, Tailwind CSS)** — stable scaffold via `pnpm dlx sv create` for generated sites (the Konoha Web UI dashboard itself runs SvelteKit 3 RC)
-3. **Nuxt 3 (Vue 3 Composition API, Tailwind CSS)**
-4. **Angular v19+ (Standalone Components, Signals)**
+1. **Next.js 16.3 (React 19, Tailwind CSS v4)**
+2. **SvelteKit (Svelte 5 Runes, Tailwind CSS)** — scaffolded via `pnpm dlx sv create` for generated sites (the Konoha Web UI dashboard itself runs SvelteKit 3, `@sveltejs/kit` `^3.4.1`, + Svelte 5, `^5.59.2`)
+3. **Nuxt 4.3 (Vue 3 Composition API, Tailwind CSS)**
+4. **Angular 20+ (Standalone Components, Signals)**
 
 ### 📐 Archetype Directory Matrix
 

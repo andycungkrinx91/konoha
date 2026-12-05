@@ -44,7 +44,7 @@ Operational runbook and testing matrix for verifying Konoha `v2.2.26` TypeScript
 | **Agent Deploy & OMP Isolation** | `rtk node tests/test_deploy_safety.ts` & `test_omp_manager.ts` | Contract-managed agents upgrade cleanly; temp `HOME` never touches repo `.omp/`. |
 | **Real-Time Idle `@advisor`** | `rtk node tests/test_advisor_realtime_monitor.ts` | `0 tokens` when idle (`IDLE_OK`), `<= 8,192 tokens` cap, `INTERRUPT_CORRECTION` on drift/breach. |
 | **Maintenance Skill & Parity** | `rtk node tests/test_maintenance_skill_contract.ts`, `test_dev_skill_routing.ts`, `test_skill_pointer_budget.ts`, `test_skill_tree_parity.ts` | `konoha-maintenance` resolves via repo root, excluded from `src/templates/skills` and `.agents/skills`, 36 numbered invariants intact, `.agents/skills` & `packages/skills` byte-identical to templates. |
-| **Docs, Manual, Diagrams & WebP** | `rtk node tests/test_docs_currency.ts`, `test_docs_index.ts`, `test_manual_book.ts`, `test_diagram_sync.ts`, `test_all_assets_webp.ts` | 58 canonical tools matched, zero broken links, `MANUAL.pdf` newer than `MANUAL.md`, 0 Draw.io collisions across 19+18 pages, 34 valid `.webp` assets. |
+| **Docs, Manual, Diagrams & WebP** | `rtk node tests/test_docs_currency.ts`, `test_docs_index.ts`, `test_manual_book.ts`, `test_diagram_sync.ts`, `test_all_assets_webp.ts` | 58 canonical tools matched, zero broken links, `MANUAL.pdf` newer than `MANUAL.md`, 0 Draw.io collisions across 19+18 pages, 34 canonical animated `.webp` assets (+ `konoha_logo_kyubi.webp` = 35 `.webp` files on disk). |
 | **Playwright Web UI E2E** | `rtk pnpm test:e2e` (excluding `yamanaka_3d_studio.spec.ts`) | All non-Yamanaka SvelteKit E2E specs pass against live `web_server.ts` / `apps/web/build`. |
 
 ---

@@ -943,7 +943,7 @@ Task state transitions drive every outbound alert. Whenever a plan finishes, a g
 ## 9. Harnesses
 
 Konoha does not replace your coding client; it registers itself as an MCP server inside each one and writes the
-rules that keep the client honest. Nine surfaces are supported: eight agents plus the shared `~/.agents` corpus.
+rules that keep the client honest. Eight clients are supported, plus the shared `~/.agents` corpus.
 
 ### 9.1 What gets written, per client
 
