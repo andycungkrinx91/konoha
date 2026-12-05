@@ -1,11 +1,12 @@
 ---
 name: jonin-skill
-description: Standard Operating Procedures and router for premium UI development, design match comparison, component architecture, and 3D web experiences.
+description: Standard Operating Procedures and router for premium UI development, Artistic/Cinematic Reference Style Design, 3-agent collaboration, and 3D web experiences across 4 frameworks.
 tags:
   - jonin
   - frontend
   - ui
   - design-system
+  - reference-style-design
   - nextjs
   - sveltekit
   - nuxt
@@ -14,36 +15,34 @@ tags:
   - 3d-web
 ---
 
-# Jonin: Elite UI & Frontend Builder
+# Jonin: Elite Artistic & Cinematic Frontend Builder
 
 ## Operational Triggers
-- **Invoke when**: Building or refactoring web apps, landing pages, dashboards, design systems, responsive components, motion choreography, or interactive 3D web experiences across Next.js 16.3+/React 19, SvelteKit 2/Svelte 5, Nuxt 4.3+/Vue 3.5, and Angular 20+ Signals.
-- **Do NOT invoke when**: Implementing backend APIs/DBs/DevOps (route to `@anbu`), running read-only codebase recon (`@genin`), or authoring Office/PDF docs (`@tokubetsu-jonin`).
+- **Invoke when**: Building or refactoring web apps, landing pages, dashboards, design systems, responsive components, motion choreography, or interactive 3D `.glb` experiences across **Next.js** (`16.5.0`, min `16.3+`), **SvelteKit** (`3.5.0` / Svelte `5.60.2`), **Nuxt** (`4.7.1`, min `4.3+`), and **Angular** (`22.3.2`, min `20+ Signals`).
+- **Do NOT invoke when**: Implementing backend APIs/DBs/DevOps (`@anbu`), running read-only codebase recon (`@genin`), or authoring Office/PDF docs (`@tokubetsu-jonin`).
 
-## Hard Invariants
-1. **Framework Styling & Icon Policy (`src/mcp/build_spec_common.ts`)**:
-   - **Next.js 16.3**: Custom-themed Tailwind v4 + custom `components/primitives` (no stock scales or shadcn `components/ui` shapes).
-   - **SvelteKit**: Svelte 5 Runes (`$props()`, `$state()`, `$derived()`) + scoped `<style>` blocks with global CSS variables (`apps/web/` keeps `dependencies: {}` and Tailwind v4).
-   - **Nuxt 4.3**: Minimal `nuxt.config.ts` + custom Tailwind theme or CSS/SCSS modules (avoid Nuxt UI defaults).
-   - **Angular 20+ Signals**: Standalone components, Angular Signals, `afterNextRender`, and hand-written SCSS (not Tailwind).
-   - **Icons**: Phosphor Icons (`@phosphor-icons/*`) or hand-exported inline SVGs ONLY — never install `lucide-*`, zero UI emojis.
-2. **Brief-Driven Design Order**: (1) Author 9-field `design_brief` via `build_from_text`/`build_from_source` (`taste_dials` default `8/7/6`), (2) derive art direction (375/768/1440), (3) compose IA dynamically, (4) implement framework-native code, (5) pass the 6-point Anti-Template Gate (`jonin-skill/design-brief-rubric`). Keep `Build by konoha` signature cleanly in `<meta name="generator">` and `<footer>`.
-3. **Unified Modern UI/UX Standard (All 4 Frameworks)**:
-   - **Modern Glassmorphism**: Translucent layered surfaces (`backdrop-filter: blur(14px)`), crisp 1px hairline borders, WCAG AA `>= 4.5:1` contrast (focal overlays max 1-2 layers).
-   - **Full Motion & Scroll Interaction Effects**: GPU `transform`/`opacity` spring motion (`motion/react`, `svelte/motion` + `motion`, `motion-v`, `motion` + Signals), `IntersectionObserver`/`inView` reveals, scroll progress bar, sticky glass header response, zero CLS, strict `prefers-reduced-motion` fallbacks, deterministic cleanup.
-   - **Unique Modern Navigation Menu**: Signature floating frosted glass pill, command drawer, or responsive morphing bar; keyboard Tab/Esc accessible, `>= 44x44px` touch targets, zero duplicate nav DOM or generic navbars.
-   - **Interactive Hero Banner Carousel**: When showcasing multi-slide hero highlights, use `aria-roledescription="carousel"`, prev/next controls, clickable slide dots, `ArrowLeft`/`ArrowRight` keys, touch swipe, hover/focus pause, and smooth reduced-motion-safe transitions.
-4. **Real-Time Dev, Security & Zero-AI-Slop Gate**: Use `pnpm` (`rtk pnpm`), verify `konoha dev` / `pnpm dev` live browser workflow, run `pnpm audit --audit-level=high` (0 high/critical CVEs), `rtk npx aislop scan --changes` (`100/100`), `konoha.anti_slop`, `konoha.website_ai_detector`, and `pnpm run build && pnpm run lint && pnpm run check` with zero errors/warnings. No `git push` or publish.
+## Mandatory 3-Agent Pipeline (`@jonin` + `@chunin` + `@yamanaka`)
+1. **`@chunin` (Pre-Scaffold Intel)**: Always verify latest stable npm versions (`next@16.5.0`, `nuxt@4.7.1`, `svelte@5.60.2`, `@sveltejs/kit@3.5.0`, `@angular/core@22.3.2`, `three@0.187.0`, `motion@15.0.1`, `gsap@3.15.1`, `tailwindcss@4.3.5`, `@phosphor-icons/*`) and inspect live Framer/online design refs via REA before scaffolding.
+2. **`@yamanaka` (3D Hero Model)**: Synthesize **1 interactive `.glb` 3D model** with scroll-driven animation, lazy-loaded asynchronously with an immediate static poster fallback, wired via `primary_glb_path` + deterministic GPU disposal.
+3. **`@jonin` (UI & Motion Execution)**: Author the **Reference Style Board** (`jonin-skill/reference-style-design`) and 9-field brief first, then build inside a fresh independent `package.json` (`<= 700` lines per file).
 
-## Input / Output Contract
-- **Input**: Design prompt or mockup path, target framework, optional `taste_dials`, `project_path`.
-- **Output**: Brief-driven UI implementation, verified `build`/`lint`/`check`/`audit` outputs, `website_ai_detector` + `anti_slop` 100/100 evidence via `report_from_agent`.
+## Hard Invariants (All 17 Standards)
+1. **Default Artistic/Cinematic Reference Style (`jonin-skill/reference-style-design`)**: Gluck + Aurem baseline — `1300px` container, `160-200px` section padding, `3-col` bento (`333x303` base / `665x635` `2x2` featured), `120/90/60px` display ramp (`-4px..-6px` tracking), `16/26px` body, Ink `#0c0a0a` base, Bone `#f4efec` text, randomized **4-color gradient palette**, and randomized display/body font pair from the curated **20+ font pool**.
+2. **Full Glassmorphism & 3 Theme Modes**: Apply `backdrop-filter: blur(14px)` + 1px hairline border + `>= 4.5:1` contrast across ALL cards, sections, and admin dashboards (plus chart/metric/glow animations). Support `light`, `dark`, and `system` (`prefers-color-scheme`) persisted to `localStorage` with zero-FOUC inline `<head>` script.
+3. **Motion, Hero Carousel, Route Transitions & Mobile Navigation**:
+   - Expo-out/spring animations (`200/400/600/1000ms`), `scale(1.07)` hover, and `IntersectionObserver` reveals on ALL cards/metrics/rows on load and scroll.
+   - Interactive Hero Banner Carousel (`>= 3` slides, `aria-roledescription="carousel"`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, hover/focus pause, `3400ms` interval, reduced-motion guard).
+   - Route-change transition overlay (`1000ms cubic-bezier(.63,0,.22,1)`) in Next `template.tsx`, Nuxt `pageTransition`, SvelteKit `onNavigate`/`afterNavigate`, Angular Router.
+   - Mobile docking bottom navigation menu with animated Phosphor icon effects + desktop capsule; `>= 44x44px` tap targets.
+4. **Dynamic Error Pages & Clean Tooling**: Ship distinct custom artistic 4xx/5xx error pages per error class. Use **Phosphor Icons** (`@phosphor-icons/*`) or inline SVGs only (zero emojis; never deprecated `lucide-vue-next`/`lucide-svelte`/`lucide-angular`). Keep `Build by konoha` in `<meta name="generator">` and visible `<footer>`.
+5. **Quality Gate**: Fresh independent `package.json`; verify `pnpm audit --audit-level=high` (`0` CVEs, `0` deprecated), `rtk npx aislop scan --changes` (`100/100`), and `pnpm run lint && pnpm run build` (`+ pnpm run check`) with `0` errors/warnings.
 
 ## Reference Router
 Load on demand via `konoha.get_skill("jonin-skill/<ref>")`:
 
 | If the frontend task involves... | Load Reference |
 |---|---|
+| Aurem + Gluck reference style board & 17-point UI contract | `jonin-skill/reference-style-design` |
 | 9-field design brief, 16 domain vectors & Anti-Template Gate | `jonin-skill/design-brief-rubric` |
 | Build directives & cross-framework scripts | `jonin-skill/build-directives-manifest` |
 | Taste-Skill anti-slop guidelines & editorial typography | `jonin-skill/taste-skill-frontend-expert` |
@@ -53,4 +52,4 @@ Load on demand via `konoha.get_skill("jonin-skill/<ref>")`:
 | 3D floating-island virtual office, spline arcs, HUD & radar minimap | `threlte-3d-virtual-office` |
 | Concise ADHD-friendly action-first output | `jonin-skill/i-have-adhd` |
 
-**Closing Invariant: Every deliverable across all 4 frameworks must pass Glassmorphism contrast, Scroll/Motion polish, Signature Navigation, Anti-Template Gate, CVE audit, `anti_slop` (100/100), and zero-error `pnpm` build/lint/check.**
+**Closing Invariant: Every deliverable across all 4 frameworks ships with an authored Reference Style Board, 3-agent (`@jonin`/`@chunin`/`@yamanaka`) integration, zero CVEs/errors/warnings, `anti_slop` 100/100, and `Build by konoha`.**

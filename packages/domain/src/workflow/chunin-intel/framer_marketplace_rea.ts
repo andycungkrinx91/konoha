@@ -146,9 +146,9 @@ const RESPONSIVE_VIEWPORTS: ResponsiveViewport[] = [
 const SUPPORTED_FRAMEWORKS = ['nextjs', 'react', 'nuxt', 'vue', 'svelte', 'sveltekit', 'angular'] as const;
 
 const BASE_THREE_DEPS = {
-  motion: '^12.6.0',
-  three: '^0.174.0',
-  '@types/three': '^0.174.0'
+  motion: '^15.0.1',
+  three: '^0.187.0',
+  '@types/three': '^0.187.0'
 };
 
 const FRAMEWORK_MOTION_3D_BLUEPRINTS: Record<CanonicalMotionFramework, FrameworkMotionBlueprint> = {
@@ -190,7 +190,7 @@ const FRAMEWORK_MOTION_3D_BLUEPRINTS: Record<CanonicalMotionFramework, Framework
       ...BASE_THREE_DEPS,
       '@react-three/fiber': '^9.0.0',
       '@react-three/drei': '^10.0.0',
-      gsap: '^3.12.7'
+      gsap: '^3.15.1'
     },
     compatibility_and_limitations: [
       "Declare 'use client' at line 1 of every component importing 'motion/react', 'three', or '@react-three/fiber'.",
@@ -316,10 +316,10 @@ const FRAMEWORK_MOTION_3D_BLUEPRINTS: Record<CanonicalMotionFramework, Framework
       ]
     },
     dependencies_and_versions: {
-      motion: '^12.6.0',
-      gsap: '^3.12.7',
-      three: '^0.174.0',
-      '@types/three': '^0.174.0',
+      motion: '^15.0.1',
+      gsap: '^3.15.1',
+      three: '^0.187.0',
+      '@types/three': '^0.187.0',
       'angular-three': '^2.0.0'
     },
     compatibility_and_limitations: [

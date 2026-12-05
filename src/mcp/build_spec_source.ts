@@ -186,6 +186,7 @@ function resolveSourceSkills(displayFramework: string, agentName: string | null)
       : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
 
   const frameworkSkills = [
+    'jonin-skill/reference-style-design',
     'jonin-skill/tailwind-design-system',
     'jonin-skill/build-directives-manifest',
     'jonin-skill/source-fidelity-directives',
@@ -227,7 +228,9 @@ function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
   directives.push('Follow the package template, CSS variables, design tokens, and routing rules below.');
   directives.push(`Framework-native routing: ${frameworkSpec.routing}`);
   directives.push(`Validation scripts (0 errors/warnings): ${frameworkSpec.validation.join(', ')}.`);
-  directives.push("package.json scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start' (+ 'pnpm check' for SvelteKit).");
+  directives.push("package.json scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start' (+ 'pnpm check' for SvelteKit) inside a fresh independent project package.json.");
+  directives.push('Mandatory 3-Agent Collaboration (@jonin + @chunin + @yamanaka): @chunin verifies latest stable npm package versions before scaffolding, @yamanaka provides 1 interactive scroll-driven .glb model with static poster fallback (primary_glb_path), and @jonin delivers the 4-framework artistic glassmorphic build.');
+  directives.push('Theme Strategy: support 3 theme modes (light, dark, system following prefers-color-scheme, persisted in localStorage with zero-FOUC head init); zero emojis.');
   directives.push('Live preview: verify UI continuously via `konoha dev` / `konoha run dev` (`pnpm dev`).');
   directives.push(`Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10.`);
   directives.push('Anti-Template Gate: (1) domain brief authored, (2) sections map to objectives, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials absent from source, (4) fresh layout, (5) motion/3D justified, (6) responsive 375/768/1440.');
@@ -247,6 +250,7 @@ function getCriticalSkills(fwBase: string | null): string[] {
     'jonin-skill/framer-motion-animator',
     'jonin-skill/web-3d-graphics-expert',
     'jonin-skill/glsl-shader-expert',
+    'jonin-skill/reference-style-design',
     'jonin-skill/source-fidelity-directives',
     'jonin-skill/taste-skill-frontend-expert'
   ];
@@ -383,6 +387,9 @@ function buildFromSource(
     creation_modes_supported: ['build_from_image', 'build_from_text', 'build_from_source'],
     component_discovery_source: configAccess.getConfigValue('framer_marketplace_url'),
     chunin_playwright_rea_required: true,
+    chunin_pkg_check_required: true,
+    yamanaka_3d_handoff_required: true,
+    collaboration_contract: buildSpecCommon.UNIFIED_MODERN_UI_TOKENS.collaboration_contract,
     chunin_rea_findings: {
       target_framework: frameworkSpec.canonical,
       motion_library: blueprint.motion_architecture.primary_library,
@@ -403,7 +410,7 @@ function buildFromSource(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
-      ...buildSpecCommon.UNIFIED_MODERN_UI_TOKENS
+      ...buildSpecCommon.buildReferenceDesignTokens()
     },
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],

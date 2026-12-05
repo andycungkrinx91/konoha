@@ -45,14 +45,39 @@ useHead({
 
 ```css
 /* app/assets/tokens.css */
-:root {
-  --bg-canvas: #f8fafc;
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-surface: #151212;
+  --bg-glass: rgba(21, 18, 18, 0.78);
+  --text-primary: #f4efec;
+  --text-muted: #c2b9b4;
+  --border-hairline: rgba(244, 239, 236, 0.14);
+  --accent-primary: #38bdf8;
+  --grad-1: var(--theme-grad-1, #f97316);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --container-max: 1300px;
+  --section-pad-y: clamp(10rem, 14vw, 12.5rem);
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f4efec;
   --bg-surface: #ffffff;
   --bg-glass: rgba(255, 255, 255, 0.78);
-  --text-primary: #0f172a;
+  --text-primary: #0c0a0a;
   --text-muted: #475569;
-  --border-hairline: rgba(15, 23, 42, 0.12);
-  --accent-primary: #0369a1;
+  --border-hairline: rgba(12, 10, 10, 0.12);
+}
+
+.bento-matrix {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding-block: var(--section-pad-y);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
 }
 
 .glass-surface {
@@ -60,8 +85,10 @@ useHead({
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-hairline);
-  border-radius: 18px;
+  border-radius: 20px;
+  transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
 }
+.glass-surface:hover { transform: scale(1.07); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -177,7 +204,7 @@ const props = withDefaults(defineProps<{
   slides: ShowcaseSlide[];
   intervalMs?: number;
 }>(), {
-  intervalMs: 5200
+  intervalMs: 3400
 });
 
 const activeIndex = ref(0);
@@ -272,3 +299,21 @@ onBeforeUnmount(() => {
   </section>
 </template>
 ```
+
+### Blueprint 4: Nuxt 4 Route Transition (`nuxt.config.ts`), Mobile Docking Bar, 3-Theme Zero-FOUC & Dynamic Error (`error.vue`) / `.glb` Viewer
+```ts
+// nuxt.config.ts
+export default defineNuxtConfig({
+  app: {
+    pageTransition: { name: 'konoha-curtain', mode: 'out-in' },
+    head: {
+      meta: [{ name: 'generator', content: 'Build by konoha' }],
+      script: [{ innerHTML: "(() => { const s = localStorage.getItem('konoha-theme') || 'system'; const d = s === 'dark' || (s === 'system' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; })()" }]
+    }
+  }
+});
+```
+- **Transition Curve**: `.konoha-curtain-enter-active, .konoha-curtain-leave-active { transition: transform 1000ms cubic-bezier(.63, 0, .22, 1), opacity 600ms ease; }` with `@media (prefers-reduced-motion: reduce)` instant bypass.
+- **Docking Mobile Nav (`app/components/MobileBottomNav.vue`)**: Fixed bottom navigation bar for viewports `<= 960px`, animated Phosphor icons (`@phosphor-icons/vue`), `>= 44x44px` hit areas, safe-area inset + `pb-20` layout clearance.
+- **Artistic `app/error.vue`**: Dynamic visual stage inspecting `props.error?.statusCode` (`404` editorial void sculpture vs `500` recovery telemetry) styled with `.glass-surface` and `var(--grad-*)`.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Wrapped in `<ClientOnly>` + `IntersectionObserver` lazy load with static poster `<img>` fallback, scroll-driven transform uniforms, and `onBeforeUnmount()` GPU resource disposal. Fresh independent `package.json` pinning Nuxt `4.7.1`, `three@0.187.0`, `motion@15.0.1` / `motion-v`, never `lucide-vue-next`, footer `Build by konoha`.

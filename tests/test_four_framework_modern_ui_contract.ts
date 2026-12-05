@@ -23,7 +23,7 @@ const { chromium } = require('playwright');
 const { ensureChromiumOrSkip, handleChromiumLaunchFailure } = require('./helpers/playwright_preflight.ts');
 
 const ROOT = path.resolve(__dirname, '..');
-const { buildFromText, buildFromSource } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
+const { buildFromText, buildFromSource, CURATED_FONT_POOL } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
 const runtimeState = require(path.join(ROOT, 'dist', 'src', 'mcp', 'runtime_state'));
 const { MAX_CONTENT_SIZE, smartTruncate } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
 
@@ -35,16 +35,28 @@ const FRAMEWORKS = [
 ] as const;
 
 const REQUIRED_DIRECTIVE_TOKENS = [
-  'Modern Glassmorphism',
+  'jonin-skill/reference-style-design',
+  '1300px',
+  '333x303',
+  '#0c0a0a',
+  '#f4efec',
+  '4-color gradient',
+  '20+ font pool',
+  'light, dark, and system',
+  'docking bottom navigation',
+  '3400ms',
+  '1000ms cubic-bezier(.63,0,.22,1)',
+  '4xx/5xx',
+  'primary_glb_path',
+  'independent',
+  '@jonin',
+  '@chunin',
+  '@yamanaka',
   'backdrop-filter: blur',
-  'Full Motion Choreography',
-  'Modern Scroll Interaction Effects',
   'IntersectionObserver',
-  'Unique Modern Navigation Menu',
   'Interactive Hero Banner Carousel',
   'aria-roledescription="carousel"',
-  'ArrowLeft/ArrowRight',
-  'Zero-Slop, Zero-Error & Zero-Vulnerability Gate'
+  'ArrowLeft/ArrowRight'
 ];
 
 function buildShowcaseHtml(): string {
@@ -290,21 +302,48 @@ function verifyBuildSpecContracts(): void {
       const textSpec = JSON.parse(buildFromText(`atelier-${fw.id}`, 'Modern creative studio portal with interactive highlights.', fw.id));
       assert.equal(textSpec.status, 'success', `buildFromText failed for ${fw.id}`);
       assert.equal(textSpec.framework_display, fw.display, `Display mismatch for ${fw.id}`);
+      assert.ok(textSpec.required_skills.includes('jonin-skill/reference-style-design'), `Missing reference-style-design for ${fw.id}`);
+      assert.deepEqual(textSpec.collaboration_contract.required_agents, ['jonin', 'chunin', 'yamanaka']);
+      assert.equal(textSpec.chunin_pkg_check_required, true);
+      assert.equal(textSpec.yamanaka_3d_handoff_required, true);
       const textDirJoined = (textSpec.directives || []).join('\n');
       for (const token of REQUIRED_DIRECTIVE_TOKENS) {
         assert.ok(textDirJoined.includes(token), `buildFromText(${fw.id}) missing directive token: ${token}`);
       }
       assert.equal(textSpec.design_tokens.glass_surface, 'backdrop-filter: blur(14px)');
       assert.equal(textSpec.design_tokens.carousel_role, 'aria-roledescription="carousel"');
+      assert.deepEqual(textSpec.design_tokens.theme_modes, ['light', 'dark', 'system']);
+      assert.equal(textSpec.design_tokens.container_max_width, '1300px');
+      assert.equal(textSpec.design_tokens.hover_scale, 1.07);
+      assert.equal(textSpec.design_tokens.hero_slide_interval_ms, 3400);
+      assert.equal(textSpec.design_tokens.hero_min_slides, 3);
+      assert.equal(textSpec.design_tokens.primary_glb_path, null);
+      assert.equal(textSpec.design_tokens.glb_3d_contract.scroll_driven, true);
+      assert.equal(textSpec.design_tokens.verified_npm_baseline.next, '16.5.0');
+      assert.equal(textSpec.design_tokens.verified_npm_baseline.three, '0.187.0');
+      assert.equal(textSpec.design_tokens.gradient_palette.colors.length, 4);
 
       const srcSpec = JSON.parse(buildFromSource(`source-${fw.id}`, tmpDir, fw.id));
       assert.equal(srcSpec.status, 'success', `buildFromSource failed for ${fw.id}`);
       assert.equal(srcSpec.framework_display, fw.display, `Source display mismatch for ${fw.id}`);
+      assert.ok(srcSpec.required_skills.includes('jonin-skill/reference-style-design'), `Source missing reference-style-design for ${fw.id}`);
+      assert.deepEqual(srcSpec.collaboration_contract.required_agents, ['jonin', 'chunin', 'yamanaka']);
       const srcDirJoined = (srcSpec.directives || []).join('\n');
       for (const token of REQUIRED_DIRECTIVE_TOKENS) {
         assert.ok(srcDirJoined.includes(token), `buildFromSource(${fw.id}) missing directive token: ${token}`);
       }
     }
+
+    assert.ok(Array.isArray(CURATED_FONT_POOL) && CURATED_FONT_POOL.length >= 20, 'Curated font pool must contain 20+ pairings');
+    const seenGradients = new Set<string>();
+    const seenFonts = new Set<string>();
+    for (let i = 0; i < 12; i += 1) {
+      const sample = JSON.parse(buildFromText(`sample-${i}`, 'Kinetic 3D gallery showcase', 'sveltekit'));
+      seenGradients.add(String(sample.design_tokens?.gradient_palette?.css_gradient || ''));
+      seenFonts.add(String(sample.design_tokens?.font_pair?.id || ''));
+    }
+    assert.ok(seenGradients.size >= 4, `Expected randomized 4-color gradients per build, got ${seenGradients.size}`);
+    assert.ok(seenFonts.size >= 2, `Expected randomized font picks across 20+ pool, got ${seenFonts.size}`);
 
     const badFw = JSON.parse(buildFromText('bad-fw', 'Test showcase', 'unknown-fw'));
     assert.ok(String(badFw.error || '').includes('framework must be one of'), 'Unsupported framework must reject cleanly');
@@ -323,6 +362,7 @@ function verifyJoninSkillParity(): void {
   assert.equal(digest.truncated, false, `jonin-skill/SKILL.md must stay under ${MAX_CONTENT_SIZE} B pointer budget`);
 
   const parityFiles = [
+    'references/reference-style-design.md',
     'references/nextjs-ui-expert.md',
     'references/svelte-ui-expert.md',
     'references/nuxt-ui-expert.md',
@@ -351,7 +391,7 @@ function verifyJoninSkillParity(): void {
     'references/angular-ui-expert.md'
   ]) {
     const body = fs.readFileSync(path.join(skillDir, uiRel), 'utf8');
-    for (const marker of ['backdrop-filter: blur', 'aria-roledescription="carousel"', 'ArrowRight', 'prefers-reduced-motion', 'Build by konoha', 'konoha dev']) {
+    for (const marker of ['backdrop-filter: blur', 'aria-roledescription="carousel"', 'ArrowRight', 'prefers-reduced-motion', 'Build by konoha', 'konoha dev', '1300px', 'localStorage', 'primary_glb_path', '3400', '404']) {
       assert.ok(body.includes(marker), `${uiRel} missing required parity marker: ${marker}`);
     }
   }

@@ -490,7 +490,7 @@ export function SignatureGlassNav({
 
 export function InteractiveHeroBannerCarousel({
   slides,
-  intervalMs = 5200
+  intervalMs = 3400
 }: {
   slides: BannerSlide[];
   intervalMs?: number;
@@ -573,6 +573,14 @@ export function InteractiveHeroBannerCarousel({
 }
 ```
 
-### Real-Time Verification & Vulnerability Gate (Next.js 16.3)
-- Start real-time preview with `konoha dev` or `rtk pnpm dev`, inspect rendered responsive breakpoints (`375`, `768`, `1440`), and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build`.
+### Blueprint: Aurem + Gluck Reference Style, 3-Theme Zero-FOUC, Route Transition (`template.tsx`), Docking Mobile Nav & `.glb` Lazy Viewer (Next.js 16.5)
+- **Layout & Tokens**: `1300px` max-width container (`px-6`), `py-40` to `py-48` (`160-200px`) section rhythm, `grid-cols-1 md:grid-cols-3` bento (`min-h-[303px]` base / `md:col-span-2 md:row-span-2 min-h-[635px]` featured), Ink `#0c0a0a` base, Bone `#f4efec` text, randomized 4-color gradient + randomized `20+` editorial font pairing, dark-first `backdrop-filter: blur(14px)` glass across all cards and sections (zero generic flat white shells).
+- **Zero-FOUC 3 Theme Modes (`app/layout.tsx`)**: Render synchronous inline `<script>` in `<head>` reading `localStorage` (`'light' | 'dark' | 'system'`) + `matchMedia('(prefers-color-scheme: dark)')` before hydration; expose client toggle via `useMounted()`.
+- **Route Page Transition (`app/template.tsx`)**: `'use client'` wrapper animating `motion.div` curtain overlay over `duration: 1.0`, `ease: [0.63, 0, 0.22, 1]` with `useReducedMotion()` bypass.
+- **Mobile Docking Bottom Navigation (`components/primitives/MobileDockNav.tsx`)**: Fixed bottom frosted bar (`md:hidden pb-safe`) with `@phosphor-icons/react` spring scale micro-interactions + `min-h-[44px] min-w-[44px]` targets and `pb-20 md:pb-0` page clearance.
+- **Dynamic Artistic 4xx/5xx Error Pages**: Implement distinct visual stages in `app/not-found.tsx` (404) and `app/error.tsx` / `app/global-error.tsx` (5xx) using the randomized 4-color gradient glass aesthetic.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Lazy load `@react-three/fiber` + `@react-three/drei` `useGLTF` inside `dynamic(..., { ssr: false })` only after viewport visibility, rendering an immediate static poster `<img>` fallback and tying `useScroll` rotation/parallax + full WebGL disposal on unmount.
+
+### Real-Time Verification & Vulnerability Gate (Next.js 16.5)
+- Author a standalone independent `package.json` (`next@^16.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `tailwindcss@^4.3.5`, `@phosphor-icons/react`), verify versions via `@chunin` first, preview with `konoha dev` or `rtk pnpm dev` across `375`, `768`, `1440`, and run `pnpm audit --audit-level=high`, `rtk npx aislop scan --changes`, and `pnpm run lint && pnpm run build` with `Build by konoha` preserved.
 

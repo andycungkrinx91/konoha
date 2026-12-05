@@ -135,11 +135,137 @@ function frameworkStylingDirectives(displayFramework: unknown): string[] {
 }
 
 const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
+  reference_style_default: 'Aurem + Gluck Editorial Glassmorphic Dark-First Reference',
+  container_max_width: '1300px',
+  section_padding_y: '160px-200px',
+  bento_grid: '3-col (333x303 base cell, 665x635 2x2 featured tile)',
+  display_scale: '120px / 90px / 60px (line-height 1.04-1.08, tracking -4px to -6px)',
+  body_scale: '16px / 26px',
+  base_ink: '#0c0a0a',
+  base_bone: '#f4efec',
   glass_surface: 'backdrop-filter: blur(14px)',
+  glass_border: '1px solid rgba(244, 239, 236, 0.14)',
   glass_contrast_min: '4.5:1',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
-  carousel_role: 'aria-roledescription="carousel"'
+  carousel_role: 'aria-roledescription="carousel"',
+  hero_min_slides: 3,
+  hero_slide_interval_ms: 3400,
+  motion_timing_ms: '200 / 400 / 600 / 1000 (expo-out / spring)',
+  hover_scale: 1.07,
+  route_transition: '1000ms cubic-bezier(.63,0,.22,1)',
+  theme_modes: ['light', 'dark', 'system'] as const,
+  theme_default: 'dark',
+  theme_persistence: 'localStorage + prefers-color-scheme (0 FOUC inline init)',
+  icon_library: '@phosphor-icons/* (current @lucide/* 1.87.0 optional; banned: lucide-vue-next, lucide-svelte, lucide-angular)',
+  independent_package_json: true,
+  primary_glb_path: null as string | null,
+  glb_3d_contract: {
+    required_count: 1,
+    format: 'glb',
+    scroll_driven: true,
+    lazy_loaded: true,
+    static_poster_fallback: true
+  },
+  error_pages_policy: 'distinct dynamic artistic 4xx/5xx composition per status class',
+  chunin_pkg_check_required: true,
+  verified_npm_baseline: {
+    next: '16.5.0',
+    nuxt: '4.7.1',
+    svelte: '5.60.2',
+    '@sveltejs/kit': '3.5.0',
+    '@angular/core': '22.3.2',
+    three: '0.187.0',
+    motion: '15.0.1',
+    gsap: '3.15.1',
+    tailwindcss: '4.3.5'
+  },
+  yamanaka_3d_handoff_required: true,
+  collaboration_contract: {
+    required_agents: ['jonin', 'chunin', 'yamanaka'] as const,
+    jonin_role: 'Author 9-field brief + reference style board, implement 4-framework UI/motion/3D, pass zero-slop gates',
+    chunin_role: 'Check latest stable npm package versions before scaffolding and inspect live design references via REA',
+    yamanaka_role: 'Synthesize 1 interactive scroll-driven .glb model with static poster fallback (primary_glb_path)'
+  }
 });
+
+export interface FontPairSpec {
+  id: string;
+  display_font: string;
+  body_font: string;
+  source: 'google' | 'fontshare';
+}
+
+const CURATED_FONT_POOL: readonly FontPairSpec[] = [
+  { id: 'syne-jakarta', display_font: 'Syne', body_font: 'Plus Jakarta Sans', source: 'google' },
+  { id: 'cormorant-inter', display_font: 'Cormorant Garamond', body_font: 'Inter Variable', source: 'google' },
+  { id: 'instrument-dm', display_font: 'Instrument Serif', body_font: 'DM Sans', source: 'google' },
+  { id: 'clash-satoshi', display_font: 'Clash Display', body_font: 'Satoshi', source: 'fontshare' },
+  { id: 'space-geist', display_font: 'Space Grotesk', body_font: 'Geist', source: 'google' },
+  { id: 'fraunces-manrope', display_font: 'Fraunces', body_font: 'Manrope', source: 'google' },
+  { id: 'playfair-work', display_font: 'Playfair Display', body_font: 'Work Sans', source: 'google' },
+  { id: 'bodoni-figtree', display_font: 'Bodoni Moda', body_font: 'Figtree', source: 'google' },
+  { id: 'boska-outfit', display_font: 'Boska', body_font: 'Outfit', source: 'fontshare' },
+  { id: 'unbounded-karla', display_font: 'Unbounded', body_font: 'Karla', source: 'google' },
+  { id: 'cabinet-switzer', display_font: 'Cabinet Grotesk', body_font: 'Switzer', source: 'fontshare' },
+  { id: 'bricolage-onest', display_font: 'Bricolage Grotesque', body_font: 'Onest', source: 'google' },
+  { id: 'newsreader-sora', display_font: 'Newsreader', body_font: 'Sora', source: 'google' },
+  { id: 'young-vietnam', display_font: 'Young Serif', body_font: 'Be Vietnam Pro', source: 'google' },
+  { id: 'gloock-archivo', display_font: 'Gloock', body_font: 'Archivo', source: 'google' },
+  { id: 'erode-sentient', display_font: 'Erode', body_font: 'Sentient', source: 'fontshare' },
+  { id: 'cinzel-lato', display_font: 'Cinzel', body_font: 'Lato', source: 'google' },
+  { id: 'baskerville-public', display_font: 'Libre Baskerville', body_font: 'Public Sans', source: 'google' },
+  { id: 'bebas-rubik', display_font: 'Bebas Neue', body_font: 'Rubik', source: 'google' },
+  { id: 'oswald-source', display_font: 'Oswald', body_font: 'Source Sans 3', source: 'google' },
+  { id: 'dmserif-jakarta', display_font: 'DM Serif Display', body_font: 'Plus Jakarta Sans', source: 'google' },
+  { id: 'prata-albert', display_font: 'Prata', body_font: 'Albert Sans', source: 'google' }
+];
+
+function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const lig = Math.max(0, Math.min(100, l)) / 100;
+  const a = sat * Math.min(lig, 1 - lig);
+  const chan = (n: number): string => {
+    const k = (n + hue / 30) % 12;
+    const color = lig - a * Math.max(Math.min(k - 3, 9 - k, 1), -1);
+    return Math.round(255 * color).toString(16).padStart(2, '0');
+  };
+  return `#${chan(0)}${chan(8)}${chan(4)}`;
+}
+
+function generateRandomGradientPalette(): {
+  colors: [string, string, string, string];
+  css_gradient: string;
+} {
+  const baseHue = Math.floor(Math.random() * 360);
+  const spreadA = 32 + Math.floor(Math.random() * 44);
+  const spreadB = 115 + Math.floor(Math.random() * 55);
+  const spreadC = 210 + Math.floor(Math.random() * 45);
+  const colors: [string, string, string, string] = [
+    hslToHex(baseHue, 68, 56),
+    hslToHex(baseHue + spreadA, 74, 52),
+    hslToHex(baseHue + spreadB, 66, 48),
+    hslToHex(baseHue + spreadC, 70, 58)
+  ];
+  return {
+    colors,
+    css_gradient: `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 34%, ${colors[2]} 68%, ${colors[3]} 100%)`
+  };
+}
+
+function pickRandomFontPair(): FontPairSpec & { pool_size: number } {
+  const idx = Math.floor(Math.random() * CURATED_FONT_POOL.length);
+  const picked = CURATED_FONT_POOL[idx] || CURATED_FONT_POOL[0];
+  return { ...picked, pool_size: CURATED_FONT_POOL.length };
+}
+
+function buildReferenceDesignTokens() {
+  return {
+    ...UNIFIED_MODERN_UI_TOKENS,
+    gradient_palette: generateRandomGradientPalette(),
+    font_pair: pickRandomFontPair()
+  };
+}
 
 function unifiedModernUiUxDirectives(
   displayFramework: unknown,
@@ -148,12 +274,15 @@ function unifiedModernUiUxDirectives(
   const fw = String(displayFramework || '').trim() || 'Target Framework';
   const isSource = mode === 'build_from_source';
   return [
-    `Modern Glassmorphism (${fw}): frosted surface cards (backdrop-filter: blur(14px)), 1px hairline borders, bespoke editorial palette/typography (NEVER stock white Inter-only shells or picsum.photos placeholders), WCAG AA (>= 4.5:1) contrast.`,
-    `Full Motion Choreography (${fw}): GPU-composited transform/opacity animations, spring micro-interactions, and @media (prefers-reduced-motion: reduce) fallbacks.`,
-    'Modern Scroll Interaction Effects: IntersectionObserver staggered reveals, header scroll-progress bar, sticky glass header response, and subtle transform parallax with zero CLS, reduced-motion compliance, and cleanup.',
-    `Unique Modern Navigation Menu (${fw}): signature frosted glass command pill/drawer or morphing bar with keyboard nav, >= 44x44px touch targets, and zero duplicated nav DOM.`,
-    `Interactive Hero Banner Carousel: ${isSource ? 'for multi-slide source heroes, ' : 'for multi-slide hero showcases, '}implement aria-roledescription="carousel" with prev/next buttons, slide dots, ArrowLeft/ArrowRight keys, touch swipe, pause on hover/focus, and reduced-motion fallback.`,
-    'Zero-Slop, Zero-Error & Zero-Vulnerability Gate: verify `pnpm dev`/`konoha dev`, `pnpm audit --audit-level=high` (0 high/critical), `rtk npx aislop scan --changes` (0 issues), and 0 lint/check/build errors/warnings.'
+    `Reference Style Board & Artistic Direction (${fw}): load jonin-skill/reference-style-design (Aurem + Gluck default: 1300px container, 160-200px section padding, 3-col bento grid 333x303 base / 665x635 2x2 featured tiles, 120/90/60px display scale with -4px..-6px tracking, 16/26px body, Ink #0c0a0a base, Bone #f4efec text) and author a bespoke style board before writing code.`,
+    `Full Glassmorphism (${fw}): apply backdrop-filter: blur(14px), 1px hairline borders, dark-first surfaces, and a freshly generated 4-color gradient palette across ALL cards, bento modules, and sections with WCAG AA (>= 4.5:1) contrast (zero generic white flat shells or picsum.photos placeholders).`,
+    `Full Motion & Scroll Reveals (${fw}): apply Expo-out/spring choreography (200/400/600/1000ms), hover scale(1.07), sticky glass header response, scroll progress meter, and IntersectionObserver staggered reveals on ALL cards, metrics, and rows on initial load and scroll, with @media (prefers-reduced-motion: reduce) fallbacks.`,
+    `Interactive Hero Banner Carousel: ${isSource ? 'for source heroes, ' : 'for hero showcases, '}implement aria-roledescription="carousel" with minimum 3 interactive slides, prev/next buttons, slide dots, ArrowLeft/ArrowRight keys, touch swipe, hover/focus pause, 3400ms autoplay interval, and reduced-motion fallback.`,
+    `Unique Navigation & Mobile View (${fw}): pair a responsive frosted desktop capsule with a fixed docking bottom navigation menu featuring animated icon effects (minimum 44x44px touch targets, safe-area inset + pb-20 clearance) and zero duplicated nav DOM.`,
+    `Three Theme Modes & Typography Pool (${fw}): implement light, dark, and system (prefers-color-scheme) themes persisted in localStorage with an inline zero-FOUC init script, plus randomized editorial/body typography from the curated 20+ font pool (never locked to a single font).`,
+    `Route Page Transitions & Artistic 4xx/5xx Error Pages (${fw}): implement 1000ms cubic-bezier(.63,0,.22,1) expanding route transitions (Next.js template.tsx, Nuxt pageTransition, SvelteKit onNavigate/afterNavigate, Angular Router animations) and distinct custom artistic 4xx/5xx error pages per error class.`,
+    `Admin Dashboard Parity & Icons (${fw}): any admin/telemetry dashboard must share identical frosted glass surfaces, 4-color gradient palette, animated cards/charts/metrics, and subtle accent glow; strictly Phosphor vector icons (never deprecated lucide-vue-next/lucide-svelte/lucide-angular wrappers, zero UI emojis).`,
+    `Interactive .glb 3D Model & 3-Agent Contract (@jonin + @chunin + @yamanaka): have @chunin verify latest npm versions (Next 16.5.0, Nuxt 4.7.1, Svelte 5.60.2 / @sveltejs/kit 3.5.0, @angular/core 22.3.2, three 0.187.0, motion 15.0.1, gsap 3.15.1, tailwindcss 4.3.5), have @yamanaka provide 1 interactive scroll-driven .glb model (lazy-loaded with static poster fallback, wired via primary_glb_path), and ship a fresh independent package.json with zero errors, zero warnings, 0 CVEs (pnpm audit --audit-level=high), and 100/100 rtk npx aislop quality.`
   ];
 }
 
@@ -348,10 +477,14 @@ function frameworkSourceSignals(filename: string, content: string): string[] {
 
 export {
   BUILD_FRAMEWORKS,
+  CURATED_FONT_POOL,
   humanBuiltFingerprintDirectives,
   FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES,
   frameworkStylingDirectives,
   UNIFIED_MODERN_UI_TOKENS,
+  generateRandomGradientPalette,
+  pickRandomFontPair,
+  buildReferenceDesignTokens,
   unifiedModernUiUxDirectives,
   validateBuildInput,
   resolveBuildSourceDir,

@@ -27,25 +27,47 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
 
 ## Canonical Production Blueprints (Angular 20+ Signals)
 
-### Blueprint 1: `src/styles.scss` (Glassmorphism, Focus Rings & Reduced-Motion Baseline)
+### Blueprint 1: `src/styles.scss` (Gluck + Aurem Dark-First Glass, 3-Theme & Bento Grid Baseline)
 
 ```scss
-:root {
-  --bg-canvas: #0b1120;
-  --bg-surface: #111b30;
-  --bg-glass: rgba(17, 27, 48, 0.74);
-  --text-primary: #f8fafc;
-  --text-muted: #cbd5e1;
-  --border-hairline: rgba(248, 250, 252, 0.16);
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-surface: #151212;
+  --bg-glass: rgba(21, 18, 18, 0.78);
+  --text-primary: #f4efec;
+  --text-muted: #c2b9b4;
+  --border-hairline: rgba(244, 239, 236, 0.14);
   --accent-primary: #38bdf8;
+  --grad-1: var(--theme-grad-1, #f59e0b);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --container-max: 1300px;
+  --section-pad-y: clamp(10rem, 14vw, 12.5rem);
 }
+
+[data-theme="light"] {
+  --bg-canvas: #f4efec;
+  --bg-surface: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.78);
+  --text-primary: #0c0a0a;
+  --text-muted: #57534e;
+  --border-hairline: rgba(12, 10, 10, 0.14);
+}
+
+.bento-shell { max-width: var(--container-max); margin: 0 auto; padding-block: var(--section-pad-y); }
+.bento-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; }
+.bento-tile { min-height: 303px; transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1); }
+.bento-tile.featured { grid-column: span 2; grid-row: span 2; min-height: 635px; }
+.bento-tile:hover { transform: scale(1.07); }
 
 .glass-surface {
   background: var(--bg-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
   border: 1px solid var(--border-hairline);
-  border-radius: 18px;
+  border-radius: 20px;
 }
 
 :focus-visible {
@@ -243,7 +265,7 @@ export interface HeroBannerSlide {
 })
 export class HeroBannerCarouselComponent {
   readonly slides = input.required<HeroBannerSlide[]>();
-  readonly intervalMs = input<number>(5200);
+  readonly intervalMs = input<number>(3400);
   readonly activeIndex = signal(0);
   readonly paused = signal(false);
   readonly activeSlide = computed(() => this.slides()[this.activeIndex()] ?? null);
@@ -294,3 +316,10 @@ export class HeroBannerCarouselComponent {
   }
 }
 ```
+
+### Blueprint 4: Angular Router View Transition (`1000ms`), Mobile Docking Menu, 3-Theme Signals, Artistic Error & `.glb` Lazy Viewer
+- **Zero-FOUC `src/index.html` + Signal Theme Service**: Initialize `light` / `dark` / `system` from `localStorage` before Angular bootstraps (`<meta name="generator" content="Build by konoha">`), reactive `themeMode = signal<'light' | 'dark' | 'system'>('dark')`.
+- **Docking Bottom Navigation Menu (`mobile-dock.component.ts`)**: Fixed bottom SCSS dock (`@media (max-width: 900px)`) with animated `@phosphor-icons/web` icon scale on active `RouterLinkActive` + `>= 44x44px` touch targets and `padding-bottom: 5.5rem` clearance.
+- **Router Page-Transition Animation (`app.config.ts`)**: Configure `provideRouter(routes, withViewTransitions())` paired with CSS `::view-transition-new(root)` / `animate.enter` (`animation: curtain-reveal 1000ms cubic-bezier(.63, 0, .22, 1)`), bypassed under `prefers-reduced-motion`.
+- **Dynamic Artistic 4xx/5xx Error Routes**: Route wildcard `**` and `/error/:code` to `ArtisticErrorComponent`, branching dynamically by HTTP status (`404` vs `500`/5xx) with distinct editorial geometry + glass recovery cards.
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Lazy load `three@0.187.0` + `GLTFLoader` inside `afterNextRender()` + `NgZone.runOutsideAngular()` when an `IntersectionObserver` triggers, rendering a static poster `<img>` immediately before load and disposing geometries/materials/renderer in `DestroyRef.onDestroy()`. Fresh standalone `package.json` (`@angular/core@^22.3.2`, `motion@^15.0.1`, `gsap@^3.15.1`, never `lucide-angular`, visible `Build by konoha` in `<footer>`).

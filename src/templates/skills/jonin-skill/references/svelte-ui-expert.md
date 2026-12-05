@@ -27,18 +27,59 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 
 ## Canonical Production Blueprints (Svelte 5 Runes)
 
-### Blueprint 1: `src/styles/tokens.css` (Glassmorphism & Contrast-Verified Tokens)
+### Blueprint 1: `src/styles/tokens.css` (Gluck + Aurem Dark-First Glass, 3-Theme & Bento Tokens)
 
 ```css
-:root {
-  --bg-canvas: #0b1120;
-  --bg-surface: #111a2e;
-  --bg-glass: rgba(17, 26, 46, 0.72);
-  --text-primary: #f8fafc;
-  --text-muted: #cbd5e1;
-  --border-hairline: rgba(248, 250, 252, 0.14);
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-surface: #151212;
+  --bg-glass: rgba(21, 18, 18, 0.76);
+  --text-primary: #f4efec;
+  --text-muted: #c2b9b4;
+  --border-hairline: rgba(244, 239, 236, 0.14);
   --accent-primary: #38bdf8;
-  --radius-panel: 18px;
+  /* Random 4-color gradient palette generated fresh per build */
+  --grad-1: var(--theme-grad-1, #f59e0b);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
+  --container-max: 1300px;
+  --section-pad-y: clamp(10rem, 14vw, 12.5rem);
+  --radius-panel: 20px;
+  --ease-expo: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-curtain: cubic-bezier(0.63, 0, 0.22, 1);
+}
+
+[data-theme="light"] {
+  --bg-canvas: #f4efec;
+  --bg-surface: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.78);
+  --text-primary: #0c0a0a;
+  --text-muted: #57534e;
+  --border-hairline: rgba(12, 10, 10, 0.14);
+}
+
+.bento-shell {
+  max-width: var(--container-max);
+  margin: 0 auto;
+  padding-block: var(--section-pad-y);
+}
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.bento-tile { min-height: 303px; transition: transform 400ms var(--ease-expo); }
+.bento-tile.featured { grid-column: span 2; grid-row: span 2; min-height: 635px; }
+.bento-tile:hover { transform: scale(1.07); }
+
+@media (max-width: 960px) {
+  .bento-grid { grid-template-columns: 1fr; }
+  .bento-tile.featured { grid-column: auto; grid-row: auto; min-height: 360px; }
 }
 
 .glass-panel {
@@ -242,7 +283,7 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
     summary: string;
   }
 
-  let { slides = [] as BannerSlide[], intervalMs = 5200 } = $props<{
+  let { slides = [] as BannerSlide[], intervalMs = 3400 } = $props<{
     slides?: BannerSlide[];
     intervalMs?: number;
   }>();
@@ -364,3 +405,27 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
   .ctrl-btn:focus-visible, .dot:focus-visible { outline: 2px solid var(--accent-primary); outline-offset: 2px; }
 </style>
 ```
+
+### Blueprint 4: Docking Mobile Nav, 3-Theme Switcher, Route Transition & Artistic Error / .glb Handoff (Svelte 5)
+- **Zero-FOUC 3-Theme Init (`src/app.html`)**: Inline `<script>` reads `localStorage.getItem('konoha-theme') || 'system'` + `matchMedia('(prefers-color-scheme: dark)')`, setting `document.documentElement.dataset.theme` (`'light' | 'dark'`) before body renders. Theme toggle cycles `light` / `dark` / `system`.
+- **Docking Bottom Navigation Menu (`Svelte 5` + `@phosphor-icons/web`)**: Fixed bottom bar below `960px` (`min-height: 44px` tap targets, active Phosphor icon spring lift `transform: translateY(-3px) scale(1.12)`, `padding-bottom: calc(0.5rem + env(safe-area-inset-bottom))`) with main `padding-bottom: 5.5rem` clearance.
+- **Route Change Transition (`src/routes/+layout.svelte`)**:
+```svelte
+<script lang="ts">
+  import { onNavigate } from '$app/navigation';
+  let transitioning = $state(false);
+  onNavigate((nav) => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    transitioning = true;
+    nav.complete.finally(() => { setTimeout(() => { transitioning = false; }, 1000); });
+  });
+</script>
+<div class="route-veil" class:active={transitioning} aria-hidden="true"></div>
+<style>
+  .route-veil { position: fixed; inset: 0; pointer-events: none; z-index: 80; background: var(--grad-mesh); transform: scaleY(0); transform-origin: bottom; transition: transform 1000ms cubic-bezier(.63, 0, .22, 1); }
+  .route-veil.active { transform: scaleY(1); }
+</style>
+```
+- **Dynamic Artistic Error (`src/routes/+error.svelte`)**: Read `$page.status`; render distinct 404 vs 5xx artistic SVG/gradient layout variants inside `.glass-panel` (never one static fallback).
+- **Interactive `.glb` 3D Model (`@yamanaka` `primary_glb_path`)**: Dynamic import `@threlte/core` / `GLTFLoader` only when intersecting viewport (`IntersectionObserver`), showing an immediate high-res `<img src={posterUrl} alt="3D showcase poster" />` fallback and calling `geometry.dispose()`, `material.dispose()`, and `renderer.dispose()` cleanly in `$effect` teardown.
+- **Standalone Project Hygiene**: Fresh independent `package.json` (`svelte@^5.60.2`, `@sveltejs/kit@^3.5.0`, `three@^0.187.0`, `motion@^15.0.1`, `gsap@^3.15.1`, `@phosphor-icons/svelte`), `@chunin` latest version check prior to scaffold, zero Lucide imports, `Build by konoha` signature.

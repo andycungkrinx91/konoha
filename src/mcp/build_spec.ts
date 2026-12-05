@@ -34,6 +34,7 @@ function resolveTextSkills(displayFramework: string, agentName: string | null): 
       : (fwLower.includes('nuxt') ? 'nuxt' : (fwLower.includes('angular') ? 'angular' : null)));
 
   const frameworkSkills = [
+    'jonin-skill/reference-style-design',
     'jonin-skill/tailwind-design-system',
     'jonin-skill/build-directives-manifest',
     'jonin-skill/source-fidelity-directives',
@@ -65,13 +66,14 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     `Standard Project Scaffolding Command: When scaffolding a fresh project, use the official framework CLI command: '${frameworkSpec.scaffold_command || ''}'.`,
     'Use Taste-Skill references only as a craft checklist after the brief is authored; they are not the design source of truth.',
     'Framer Marketplace Component Discovery & Chunin Playwright REA: Use https://www.framer.com/marketplace/components/ as the primary component discovery source. Have @chunin run Playwright REA on live previews (hover, click, animation, scroll, responsive); never extract protected source or inject Marketplace iframes — recreate natively and record provenance.',
-    'Online Design Reference Research: Research online design references via konoha.web_search before coding to establish domain art direction, spatial depth, lighting, and 3D motion.',
+    'Online Design Reference Research: Research online design references via konoha.web_search before coding and draft a reference style board anchored in jonin-skill/reference-style-design to establish domain art direction, spatial depth, lighting, and 3D motion.',
+    'Mandatory 3-Agent Collaboration (@jonin + @chunin + @yamanaka): @chunin checks latest stable npm versions & live design refs before scaffolding, @yamanaka produces 1 interactive scroll-driven .glb model (lazy-loaded with static poster fallback, wired via primary_glb_path), and @jonin builds the full application.',
     `Use framework-native routing: ${frameworkSpec.routing}`,
-    'Install dependencies with pnpm via rtk (`rtk pnpm add <packages> --silent`) and run every command in validation_commands.',
-    'Framework Versions: Next.js 16.3+ (React 19, custom Tailwind v4), SvelteKit 2 + Svelte 5 Runes (scoped <style>), Nuxt 4.3+ (Vue 3.5), Angular 20+ Signals (standalone, SCSS).',
+    'Install dependencies cleanly in a fresh independent project package.json (never restrict to or depend on Konoha workspace package.json) with pnpm via rtk (`rtk pnpm add <packages> --silent`) and run every command in validation_commands.',
+    'Framework Versions (minimum baseline -> Chunin-verified latest npm targets): Next.js 16.3+ (Next 16.5.0, React 19, custom Tailwind 4.3.5), SvelteKit 2 + Svelte 5 Runes (Svelte 5.60.2 / @sveltejs/kit 3.5.0, scoped <style>), Nuxt 4.3+ (Nuxt 4.7.1, Vue 3.5), Angular 20+ Signals (@angular/core 22.3.2, standalone, SCSS).',
     `Apply Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10, with one-line rationale for each.`,
     'Anti-Template Gate: (1) domain brief authored, (2) sections map to objectives, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials, (4) fresh layout, (5) motion/3D justified, (6) responsive 375/768/1440.',
-    'Theme Strategy: derive a project-specific WCAG AA palette from the brief (single or dual theme); ZERO emojis or emoticons in UI copy, headings, buttons, badges, or metadata (vector icons only).',
+    'Theme Strategy: implement 3 theme modes (light, dark, and system matching prefers-color-scheme, dark #0c0a0a default), persisted in localStorage with zero-FOUC inline initialization; ZERO emojis or emoticons in UI copy, headings, buttons, badges, or metadata (Phosphor vector icons only).',
     'Required Konoha Branding & Metadata: Render visible footer `Build by konoha` and `<meta name="generator" content="Build by konoha">` in HTML `<head>`.',
     'Real-Time Live Browser Monitoring & Tests: Preview live via `konoha dev` (`konoha run dev` / `pnpm dev`), ship smoke/interaction tests (`pnpm test`), and update the project maintenance skill in Konoha RAG.',
     'Optional Figma/OpenDesign: Honor `*.fig`, `design-tokens.json`, `opendesign.json`, or live Figma/OpenDesign MCP tools when present.',
@@ -95,6 +97,7 @@ function getTextCriticalSkills(fwBase: string | null): string[] {
     'jonin-skill/svg-animation-motion-expert',
     'jonin-skill/web-3d-graphics-expert',
     'jonin-skill/glsl-shader-expert',
+    'jonin-skill/reference-style-design',
     'jonin-skill/build-directives-manifest',
     'jonin-skill/tailwind-design-system',
     'jonin-skill/taste-skill-frontend-expert'
@@ -173,6 +176,9 @@ function buildFromText(
     creation_mode: 'build_from_text',
     creation_modes_supported: ['build_from_image', 'build_from_text', 'build_from_source'],
     online_reference_research_required: true,
+    chunin_pkg_check_required: true,
+    yamanaka_3d_handoff_required: true,
+    collaboration_contract: buildSpecCommon.UNIFIED_MODERN_UI_TOKENS.collaboration_contract,
     component_discovery_source: configAccess.getConfigValue('framer_marketplace_url'),
     chunin_playwright_rea_required: true,
     chunin_rea_findings: {
@@ -201,7 +207,7 @@ function buildFromText(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
-      ...buildSpecCommon.UNIFIED_MODERN_UI_TOKENS,
+      ...buildSpecCommon.buildReferenceDesignTokens(),
       generator_meta: '<meta name="generator" content="Build by konoha">',
       footer_signature: 'Build by konoha',
       zero_emoji_policy: true
@@ -223,6 +229,7 @@ function buildFromText(
 
 export {
   BUILD_FRAMEWORKS,
+  CURATED_FONT_POOL,
   validateBuildInput,
   resolveBuildSourceDir,
   normalizeFrameworkName,
