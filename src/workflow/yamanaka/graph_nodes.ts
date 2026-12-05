@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import * as dbMod from '../../db';
+import dbMod = require('../../db');
 import * as db3dSchema from '../../mcp/three_asset/db_3d_schema';
 import * as db3dQueries from '../../mcp/three_asset/db_3d_queries';
 import * as storageManager from '../../mcp/three_asset/storage_manager';

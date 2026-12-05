@@ -14,6 +14,8 @@ import SqliteDriver = require('./sqlite_driver.js');
 import type Database = require('./sqlite_driver.js');
 import { loadOptionalHostModule, resolveKernelRepoRoot, resolvePackageRoot } from './host_module_loader.js';
 import { swallow } from './swallowed_error.js';
+import { getCanonicalAgentNames } from './canonical_agents.js';
+import { resolveMcpToolNameBySuffix } from './mcp_tool_names.js';
 
 interface TokenSamplerModule {
   getDriftMetrics: (options?: { force?: boolean }) => unknown;
@@ -256,7 +258,7 @@ function queryInputSavingsCost(conn: Database, timeFilter: string | null = null)
 
   const rows = conn.prepare(`
     SELECT agent,
-           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE tokens_saved END), 0) as tokens
+           COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE tokens_saved END), 0) as tokens
     FROM tool_calls ${whereClause} GROUP BY agent
   `).all();
   const flashRate = 0.075 / 1000000;
@@ -286,8 +288,8 @@ function _populateClientBuckets(conn: Database, whereClause: string, byClient: R
   try {
     const rowsClient = conn.prepare(`
       SELECT COALESCE(client, 'antigravity') as c_name, COUNT(*) as calls,
-             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE bytes_saved END), 0) as bytes,
-             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE tokens_saved END), 0) as tokens
+             COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE bytes_saved END), 0) as bytes,
+             COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE tokens_saved END), 0) as tokens
       FROM tool_calls ${whereClause} GROUP BY c_name
     `).all();
     for (const rC of rowsClient) {
@@ -303,14 +305,23 @@ function _populateClientBuckets(conn: Database, whereClause: string, byClient: R
   }
 }
 
-const INFLATED_LEGACY_ROW_SQL = `(
+function _sqlLiteralList(values: readonly string[]): string {
+  return values.map((v) => `'${v.replace(/'/g, "''")}'`).join(', ');
+}
+
+/** Agent tool rows whose "library bytes" were the whole indexed corpus, not a real payload. */
+function inflatedLegacyRowSql(): string {
+  const agentTools = _sqlLiteralList(getCanonicalAgentNames());
+  const grepTool = resolveMcpToolNameBySuffix('_grep');
+  return `(
   (returned_bytes <= 0 AND bytes_saved > 0)
-  OR (tool IN ('anbu', 'genin', 'sannin', 'kage', 'jonin', 'chunin', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin') AND total_library_bytes > returned_bytes)
+  OR (tool IN (${agentTools}) AND total_library_bytes > returned_bytes)
   OR (tool NOT IN ('find_skill', 'find_skills', 'get_skill') AND total_library_bytes >= 400000)
   OR (tool = 'find_files_clean' AND total_library_bytes IN (100000, 250000))
-  OR (tool = 'token_efficient_grep' AND total_library_bytes IN (100000, 150000))
+  ${grepTool ? `OR (tool = '${grepTool}' AND total_library_bytes IN (100000, 150000))` : ''}
   OR (tool IN ('list_skills', 'optimize_report') AND total_library_bytes = 35000)
 )`;
+}
 
 function computeSavingsPct(bytesSaved: number, totalBytes: number): number {
   if (totalBytes <= 0 || bytesSaved <= 0 || bytesSaved >= totalBytes) return 0;
@@ -352,9 +363,9 @@ function queryStats(conn: Database, timeFilter: string | null = null, modelToken
   const row = hasToolCallsTable
     ? (conn.prepare(`
     SELECT COUNT(*) as calls,
-           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE bytes_saved END), 0) as bytes,
-           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE tokens_saved END), 0) as tokens,
-           COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total_tool_calls_bytes
+           COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE bytes_saved END), 0) as bytes,
+           COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE tokens_saved END), 0) as tokens,
+           COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total_tool_calls_bytes
     FROM tool_calls ${whereClause}
   `).get() || {})
     : {};
@@ -530,8 +541,8 @@ function getSavingsReport(
     const rows = hasToolCallsTable
       ? conn.prepare(`
       SELECT tool, COUNT(*) as calls,
-             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN 0 ELSE bytes_saved END), 0) as bytes,
-             COALESCE(SUM(CASE WHEN ${INFLATED_LEGACY_ROW_SQL} THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total_bytes
+             COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN 0 ELSE bytes_saved END), 0) as bytes,
+             COALESCE(SUM(CASE WHEN ${inflatedLegacyRowSql()} THEN returned_bytes ELSE (bytes_saved + returned_bytes) END), 0) as total_bytes
       FROM tool_calls GROUP BY tool ORDER BY calls DESC
     `).all()
       : [];

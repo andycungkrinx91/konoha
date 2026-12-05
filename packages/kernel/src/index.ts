@@ -18,6 +18,9 @@ import * as configBackupManager from './config_backup_manager.js';
 import * as configMerger from './config_merger.js';
 import * as vectorSearch from './vector_search.js';
 import * as vectorPipeline from './vector_pipeline.js';
+import vectorChunker = require('./vector_chunker.js');
+import taskNotificationBus = require('./task_notification_bus.js');
+import webhookManager = require('./webhook_manager.js');
 import * as embedDiagnostics from './embed_diagnostics.js';
 import dbModule = require('./db.js');
 import SqliteDatabase = require('./sqlite_driver.js');
@@ -32,9 +35,14 @@ export {
   configMerger,
   vectorSearch,
   vectorPipeline,
+  vectorChunker,
+  taskNotificationBus,
+  webhookManager,
   embedDiagnostics,
   configAccessModule as configAccess
 };
+
+export { getCanonicalMcpToolNames, resolveMcpToolNameBySuffix } from './mcp_tool_names.js';
 
 export {
   CircuitState,

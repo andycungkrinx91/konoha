@@ -11,15 +11,14 @@ import fs = require('fs');
 import path = require('path');
 import os = require('os');
 import crypto = require('crypto');
-import canonicalAgents = require('@konoha/kernel');
+import kernel = require('@konoha/kernel');
 import db = require('./db');
 import { personaMemory } from '@konoha/domain';
-import runtimeState = require('@konoha/kernel');
-import type KernelApi = require('@konoha/kernel');
-type Database = KernelApi.SqliteDatabase;
+const canonicalAgents = kernel;
+const runtimeState = kernel;
+type Database = kernel.SqliteDatabase;
 
 type RuntimeStateMod = typeof import('@konoha/kernel');
-type PersonaMemoryMod = typeof personaMemory;
 
 const ANTIGRAVITY_CLI_BRAIN = path.join(runtimeState.GEMINI_DIR, 'antigravity-cli', 'brain');
 const ANTIGRAVITY_IDE_BRAIN = path.join(runtimeState.GEMINI_DIR, 'antigravity-ide', 'brain');
@@ -342,9 +341,8 @@ function resolveSessionIdForPath(fpath: string, convId: string | null | undefine
 function computeAndSaveProjectHash(wsRoot: string): string {
   if (!wsRoot || wsRoot === 'unknown' || !fs.existsSync(wsRoot)) return '';
   try {
-    const pm = require('@konoha/domain').personaMemory as PersonaMemoryMod;
-    const pHash = pm.computeProjectHash(wsRoot) || '';
-    pm.saveOrUpdateProject(wsRoot);
+    const pHash = personaMemory.computeProjectHash(wsRoot) || '';
+    personaMemory.saveOrUpdateProject(wsRoot);
     return pHash;
   } catch (_) {
     return '';
@@ -547,8 +545,7 @@ function getActiveSessionId(workspaceRoot: string | null = null, client: string 
     const cl = curClient || 'unknown';
     let pHash = '';
     try {
-      const pm = require('@konoha/domain').personaMemory as PersonaMemoryMod;
-      pHash = ws !== 'unknown' ? pm.computeProjectHash(ws) : '';
+      pHash = ws !== 'unknown' ? personaMemory.computeProjectHash(ws) : '';
     } catch (_) { /* ignore */ }
     const row = conn.prepare(`
       SELECT session_id FROM active_sessions
@@ -629,8 +626,7 @@ function getSessionKey(projectPath: string | null = null, sessionId: string | nu
   } catch (_) { /* ignore */ }
   let pHash = '';
   try {
-    const pm = require('@konoha/domain').personaMemory as PersonaMemoryMod;
-    pHash = pm.computeProjectHash(pPath);
+    pHash = personaMemory.computeProjectHash(pPath);
   } catch (_) { /* ignore */ }
   if (!pHash) {
     pHash = crypto.createHash('sha256').update(String(pPath), 'utf8').digest('hex').substring(0, 12);

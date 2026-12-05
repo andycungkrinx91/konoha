@@ -5,8 +5,8 @@
  */
 
 import { personaMemory } from '@konoha/domain';
-import runtimeState = require('@konoha/kernel');
-import clientDetection = require('./client_detection');
+const runtimeState = require('@konoha/kernel') as typeof import('@konoha/kernel');
+const clientDetection = require('./client_detection') as typeof import('./client_detection');
 
 interface PersonaDispatchArgs {
   agent_name?: string;

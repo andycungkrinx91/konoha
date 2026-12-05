@@ -8,8 +8,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { getConfigValue } from '@konoha/kernel';
-import { globalCircuitRegistry } from '@konoha/kernel';
+import { getConfigValue, globalCircuitRegistry } from '@konoha/kernel';
 import { findInstalledBlenderBinary, getBlenderStatus, getDccMcpStatus } from './blender_installer';
 import { resolveStageCompute, normalizeGpuBackend } from './compute_selector';
 import {

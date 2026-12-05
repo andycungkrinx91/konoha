@@ -81,6 +81,29 @@ export function synthesizeSpoonSpec(
   };
 }
 
+function sceneEnvelope(
+  name: string,
+  fallbackName: string,
+  archetype: string,
+  polycount: number,
+  camera: { position: [number, number, number]; fov: number; target: [number, number, number] },
+  lightAccent: string,
+  nodes: SynthesizedSceneSpec['nodes']
+): SynthesizedSceneSpec {
+  return {
+    name: name || fallbackName,
+    archetype,
+    target_polycount: polycount || 14000,
+    camera,
+    lights: buildStudioLights(lightAccent),
+    nodes
+  };
+}
+
+function groundTransform(yPos: number) {
+  return { position: [0, yPos, 0] as [number, number, number], rotation: [0, 0, 0] as [number, number, number], scale: [1, 1, 1] as [number, number, number] };
+}
+
 function buildWindowNode(name: string, xPos: number) {
   return {
     name,
@@ -101,19 +124,13 @@ export function synthesizeHouseSpec(
   const wallColor = hasColor ? palette.primary : '#f1f5f9';
   const roofColor = /\b(blue|green|black|gold)\b/i.test(promptLower) ? palette.accent : '#b91c1c';
 
-  return {
-    name: name || 'ArchitecturalHouse',
-    archetype: 'building',
-    target_polycount: polycount || 14000,
-    camera: { position: [2.2, 1.7, 2.8], fov: 40, target: [0, 0.65, 0] },
-    lights: buildStudioLights('#fde68a'),
-    nodes: [
+  return sceneEnvelope(name, 'ArchitecturalHouse', 'building', polycount, { position: [2.2, 1.7, 2.8], fov: 40, target: [0, 0.65, 0] }, '#fde68a', [
       {
         name: 'foundation_plinth',
         part: { primitive: 'roundedBox', size: [1.56, 0.14, 1.26], position: [0, 0.07, 0] },
         geometry: { type: 'roundedBox', params: { width: 1.56, height: 0.14, depth: 1.26, radius: 0.02 } },
         material: { type: 'physical', color: '#64748b', roughness: 0.78, metalness: 0.08 },
-        transform: { position: [0, 0.07, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }
+        transform: groundTransform(0.07)
       },
       {
         name: 'main_walls',
@@ -152,8 +169,7 @@ export function synthesizeHouseSpec(
         material: { type: 'physical', color: '#94a3b8', roughness: 0.72, metalness: 0.05 },
         transform: { position: [0, 0.04, 0.68], rotation: [0, 0, 0], scale: [1, 1, 1] }
       }
-    ]
-  };
+  ]);
 }
 
 export function synthesizeTreeSpec(
@@ -166,19 +182,13 @@ export function synthesizeTreeSpec(
   const foliageColor = isAutumn ? palette.primary : '#15803d';
   const crownColor = isAutumn ? palette.accent : '#22c55e';
 
-  return {
-    name: name || 'BotanicalTree',
-    archetype: 'organic',
-    target_polycount: polycount || 14000,
-    camera: { position: [1.8, 1.5, 2.8], fov: 40, target: [0, 0.95, 0] },
-    lights: buildStudioLights('#bbf7d0'),
-    nodes: [
+  return sceneEnvelope(name, 'BotanicalTree', 'organic', polycount, { position: [1.8, 1.5, 2.8], fov: 40, target: [0, 0.95, 0] }, '#bbf7d0', [
       {
         name: 'root_flare',
         part: { primitive: 'cone', size: [0.46, 0.24, 0.46], position: [0, 0.12, 0] },
         geometry: { type: 'cylinder', params: { radiusTop: 0.14, radiusBottom: 0.24, height: 0.24, radialSegments: 24 } },
         material: { type: 'physical', color: '#5c3a21', roughness: 0.85, metalness: 0.02 },
-        transform: { position: [0, 0.12, 0], rotation: [0, 0, 0], scale: [1, 1, 1] }
+        transform: groundTransform(0.12)
       },
       {
         name: 'tree_trunk',
@@ -229,8 +239,7 @@ export function synthesizeTreeSpec(
         material: { type: 'physical', color: crownColor, roughness: 0.68, metalness: 0.02 },
         transform: { position: [0, 1.62, 0], rotation: [0, 0, 0], scale: [1.02, 0.82, 1] }
       }
-    ]
-  };
+  ]);
 }
 
 function buildStrapNode(name: string, xPos: number, trimColor: string) {

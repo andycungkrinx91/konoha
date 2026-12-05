@@ -335,7 +335,9 @@ async function runTests(): Promise<void> {
       HOME: fakeHome, USERPROFILE: fakeHome, ACTIVE_CLIENT: 'claudecode', KONOHA_DB_PATH: process.env.KONOHA_DB_PATH
     }, projDir, [
       { name: 'get_skill', arguments: { name: 'genin-skill' } },
-      { name: 'anti_slop', arguments: { project_path: projDir } },
+      // Scan only the fixture file: the assertion covers specialist attribution, and a
+      // whole-tree scan is unbounded work that can outlast the client timeout on Windows.
+      { name: 'anti_slop', arguments: { project_path: projDir, files: [path.join(projDir, 'sample.txt')] } },
       { name: 'get_skill', arguments: { name: 'anbu-skill' } },
       { name: 'read_file_range', arguments: { path: path.join(projDir, 'sample.txt'), start_line: 1, end_line: 2 } },
       { name: 'get_task_evidence', arguments: { task_id: 'nonexistent' } }
@@ -419,6 +421,50 @@ async function runTests(): Promise<void> {
       postAuthConn.close();
     }
     console.log('  ok   6. Multi-specialist MCP attribution & /activity visibility verified');
+
+    // A long scanner call must not block the event loop for other JSON-RPC calls:
+    // before the async scan path, `anti_slop` used spawnSync, so the short
+    // `get_skill` reply could not be written until the whole scan finished
+    // (which exceeded the client timeout on Windows).
+    const arrivalOrder = await new Promise<number[]>((resolve, reject) => {
+      const child = spawn(process.execPath, [path.join(ROOT, 'dist', 'src', 'file_tools_mcp.js')], {
+        env: { ...process.env, HOME: fakeHome, USERPROFILE: fakeHome, ACTIVE_CLIENT: 'claudecode', KONOHA_DB_PATH: process.env.KONOHA_DB_PATH },
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+      const answered: number[] = [];
+      let buf = '';
+      const timer = setTimeout(() => { child.kill(); reject(new Error('concurrency probe timed out')); }, 90000);
+      child.stdout.on('data', (d: Buffer) => {
+        buf += d.toString('utf8');
+        const lines = buf.split('\n');
+        buf = lines.pop() || '';
+        for (const line of lines) {
+          if (!line.trim()) continue;
+          try {
+            const id = (JSON.parse(line) as { id?: number }).id;
+            if (typeof id === 'number') answered.push(id);
+          } catch { /* partial line */ }
+          if (answered.length === 3) {
+            clearTimeout(timer);
+            child.kill();
+            resolve(answered);
+          }
+        }
+      });
+      child.on('error', reject);
+      child.stdin.end([
+        JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05', clientInfo: { name: 'c', version: '1' }, capabilities: {}, rootUri: pathToFileURL(projDir).href } }),
+        JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized', params: {} }),
+        JSON.stringify({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'anti_slop', arguments: { project_path: projDir, files: [path.join(projDir, 'sample.txt')] } } }),
+        JSON.stringify({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'get_skill', arguments: { name: 'genin-skill' } } })
+      ].join('\n') + '\n');
+    });
+    assert.ok(
+      arrivalOrder.indexOf(3) < arrivalOrder.indexOf(2),
+      `get_skill must answer before the slow anti_slop scan; arrival order was ${arrivalOrder.join(',')}`
+    );
+    console.log(`  ok   7. anti_slop does not starve the MCP event loop (reply order ${arrivalOrder.join(',')})`);
+
 
     console.log('\nAll 6-client spawn and /activity attribution regression checks passed.');
   } finally {

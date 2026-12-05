@@ -248,6 +248,37 @@ function aggregate(name: string, variant: Variant | null, runs: ArmRun[], baseli
   };
 }
 
+function runArmSet(
+  tasks: ReturnType<typeof bench.getGroundTruthTasks>,
+  variant: (typeof VARIANTS)[number] | null,
+  repeat: number,
+  model: string,
+  rawRuns: ArmRun[]
+): void {
+  for (const task of tasks) {
+    const label = variant ? `${task.id} ${variant.name}` : `${task.id} baseline`;
+    process.stderr.write(`[ablation] r${repeat} ${label}...\n`);
+    rawRuns.push(runArm({ variant, repeat, task, model }));
+  }
+}
+
+function runRepeatPass(
+  tasks: ReturnType<typeof bench.getGroundTruthTasks>,
+  repeat: number,
+  model: string,
+  only: string[] | null,
+  original: string,
+  rawRuns: ArmRun[]
+): void {
+  runArmSet(tasks, null, repeat, model, rawRuns);
+  for (const variant of VARIANTS) {
+    if (only && !only.includes(variant.name)) continue;
+    writeFastPath(original, variant.fastPath);
+    runArmSet(tasks, variant, repeat, model, rawRuns);
+    writeFastPath(original, true);
+  }
+}
+
 function runAblation(model: string, repeats: number, limit: number, only: string[] | null) {
   const original = readCommandBody();
   if (!original) throw new Error(`Konoha command file missing or not Konoha-owned: ${COMMAND_FILE}`);
@@ -255,19 +286,7 @@ function runAblation(model: string, repeats: number, limit: number, only: string
   try {
     const tasks = bench.getGroundTruthTasks().slice(0, limit > 0 ? limit : undefined);
     for (let repeat = 1; repeat <= repeats; repeat += 1) {
-      for (const task of tasks) {
-        process.stderr.write(`[ablation] r${repeat} ${task.id} baseline...\n`);
-        rawRuns.push(runArm({ variant: null, repeat, task, model }));
-      }
-      for (const variant of VARIANTS) {
-        if (only && !only.includes(variant.name)) continue;
-        writeFastPath(original, variant.fastPath);
-        for (const task of tasks) {
-          process.stderr.write(`[ablation] r${repeat} ${task.id} ${variant.name}...\n`);
-          rawRuns.push(runArm({ variant, repeat, task, model }));
-        }
-        writeFastPath(original, true);
-      }
+      runRepeatPass(tasks, repeat, model, only, original, rawRuns);
     }
   } finally {
     fs.writeFileSync(COMMAND_FILE, original, 'utf8');

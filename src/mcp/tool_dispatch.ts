@@ -502,6 +502,11 @@ function executeToolSync(toolName: string, args: AnyRec = {}): string {
 }
 
 async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: string): Promise<string | null> {
+  if (toolName === 'anti_slop') {
+    // The scanner runs a subprocess for up to 60s; awaiting it keeps every other
+    // JSON-RPC response flowing instead of freezing the whole MCP event loop.
+    return await antiSlop.runAntiSlopAuditAsync(args as antiSlop.AntiSlopAuditArgs, agent);
+  }
   if (toolName === 'web_search') {
     const query = String(args.query || '');
     const numResults = Math.min(Math.max(parseInt(String(args.num_results || 5), 10), 1), 50);

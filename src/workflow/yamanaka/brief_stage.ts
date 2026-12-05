@@ -8,7 +8,7 @@
  */
 
 import * as fs from 'fs';
-import * as dbMod from '../../db';
+import dbMod = require('../../db');
 import * as db3dSchema from '../../mcp/three_asset/db_3d_schema';
 import * as visionSpec from '../../mcp/three_asset/vision_spec';
 import * as imageAnalysis from '../../mcp/three_asset/image_analysis';

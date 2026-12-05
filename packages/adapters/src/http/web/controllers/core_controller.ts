@@ -593,14 +593,14 @@ function loadAgentManager(): AgentManagerModule {
   }
   return _agentManager;
 }
-const _agentManagerProxy = new Proxy({} as AgentManagerModule, {
+type AgentManagerApi = Record<string, (...args: unknown[]) => unknown>;
+// Lazy proxy so the agent manager module loads on first property access, not at import time.
+const agentManager: AgentManagerApi = new Proxy({} as AgentManagerApi, {
   get(_t, prop) {
     const loaded: AnyRec = loadAgentManager();
     return typeof prop === 'string' || typeof prop === 'number' ? loaded[prop] : undefined;
   }
 });
-type AgentManagerApi = Record<string, (...args: unknown[]) => unknown>;
-const agentManager = _agentManagerProxy as unknown as AgentManagerApi;
 
 async function handleCoreRoutes(req: IncomingMessage, res: ServerResponse, ctx: CoreRouteContext, _parsedUrl: URL, ...rest: unknown[]): Promise<boolean> {
   const [pathname, method] = rest as [string, string];

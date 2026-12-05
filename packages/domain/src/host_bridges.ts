@@ -150,7 +150,7 @@ export function loadVectorPipeline(): VectorPipelineHost {
 
 export function loadVectorChunker(): VectorChunkerHost {
   // Kernel owns the chunker; the host src/vector_chunker.ts shim is retired.
-  return (loadKernel() as unknown as { vectorChunker: VectorChunkerHost }).vectorChunker;
+  return loadKernel().vectorChunker as VectorChunkerHost;
 }
 
 export function loadPersonaMemory(): PersonaMemoryHost {
@@ -171,11 +171,11 @@ export function loadClientDetection(): ClientDetectionHost {
 
 export function loadTaskNotificationBusOptional(): TaskNotificationBusHost | null {
   // Kernel owns the bus; the host src/task_notification_bus.ts shim is retired.
-  return (loadKernel() as unknown as { taskNotificationBus: TaskNotificationBusHost }).taskNotificationBus;
+  return loadKernel().taskNotificationBus as TaskNotificationBusHost;
 }
 
 export function loadWebhookManagerOptional(): WebhookManagerHost | null {
-  return (loadKernel() as unknown as { webhookManager?: WebhookManagerHost }).webhookManager ?? null;
+  return (loadKernel().webhookManager as WebhookManagerHost | undefined) ?? null;
 }
 
 export function loadSkillAuthorization(): SkillAuthorizationHost {
@@ -207,7 +207,7 @@ export function loadDeployUtils(): DeployUtilsHost {
 }
 
 export function loadRuntimeStateOptional(): RuntimeStateHost | null {
-  return (loadKernel() as unknown as { runtimeState?: RuntimeStateHost }).runtimeState ?? null;
+  return (loadKernel().runtimeState as RuntimeStateHost | undefined) ?? null;
 }
 
 export function loadModelRouterHost(): ModelRouterHost {

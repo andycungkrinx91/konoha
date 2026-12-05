@@ -18,6 +18,7 @@ import {
   mcpOrphanGuard,
   normalizeAgentName,
   runtimeState,
+  resolveMcpToolNameBySuffix,
   swallow
 } from '@konoha/kernel';
 import { personaMemory } from '@konoha/domain';
@@ -524,9 +525,10 @@ async function handleToolCall(id: unknown, params: Record<string, unknown>): Pro
   };
 }
 
-const CORE_MCP_TOOL_NAMES = new Set([
+// Minimal always-advertised surface for restricted MCP profiles (tool names, not provider IDs).
+const CORE_MCP_TOOL_NAMES: ReadonlySet<string> = new Set<string>([
   'read_file_range',
-  'token_efficient_grep',
+  resolveMcpToolNameBySuffix('_grep'),
   'sannin',
   'report_from_agent'
 ]);

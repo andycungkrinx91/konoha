@@ -19,6 +19,7 @@ const { buildPhase4b4DomainSpecs } = require('./helpers/phase4b4_domain_specs.ts
 const { buildPhase5AdaptersSpecs } = require('./helpers/phase5_adapters_specs.ts');
 const { buildPhase6aMcpServerSpecs } = require('./helpers/phase6a_mcp_server_specs.ts');
 const { buildPhase6bCliSpecs } = require('./helpers/phase6b_cli_specs.ts');
+const { rmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
 
 const ROOT = path.resolve(__dirname, '..');
 const TSC = path.join(ROOT, 'node_modules', 'typescript', 'bin', 'tsc');
@@ -591,6 +592,23 @@ function checkPhysicalExtractionReexports() {
   assert.strictEqual(require(path.join(ROOT, 'packages', 'kernel', 'dist', 'index.js')).vectorChunker.reciprocalRankFusion([['a', 'b']])[0][0], 'a');
   assert.strictEqual(typeof kernel.dbBridges.listBridges, 'function');
   assert.strictEqual(typeof kernel.webhookManager.listWebhooks, 'function');
+  assert.strictEqual(kernel.resolveMcpToolNameBySuffix('_grep'), 'token_efficient_grep');
+  assert.ok(kernel.getCanonicalMcpToolNames().includes('token_efficient_grep'));
+  const manifestRuntimeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-manifest-runtime-'));
+  try {
+    assert.deepStrictEqual(kernel.getCanonicalMcpToolNames(manifestRuntimeDir), []);
+    assert.strictEqual(kernel.resolveMcpToolNameBySuffix('_grep', manifestRuntimeDir), '');
+    const distSrcDir = path.join(manifestRuntimeDir, 'dist', 'src');
+    fs.mkdirSync(distSrcDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(distSrcDir, 'mcp_tool_manifest.json'),
+      JSON.stringify({ tools: [{ name: 'token_efficient_grep' }, { name: 'read_file_range' }] }),
+      'utf8'
+    );
+    assert.strictEqual(kernel.resolveMcpToolNameBySuffix('_grep', manifestRuntimeDir), 'token_efficient_grep');
+  } finally {
+    rmSyncWithRetry(manifestRuntimeDir, { recursive: true, force: true });
+  }
   assert.strictEqual(typeof domain.personaMemory.saveMemory, 'function');
   assert.strictEqual(require(path.join(ROOT, 'dist', 'src', 'agent_contract')).CONTRACT_VERSION, domain.agentContract.CONTRACT_VERSION);
   assert.strictEqual(require(path.join(ROOT, 'packages', 'domain', 'dist', 'index.js')).isCanonicalSkill('konoha'), true);

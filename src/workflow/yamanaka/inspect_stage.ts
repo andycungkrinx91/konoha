@@ -6,7 +6,7 @@
  * code gate fails. The fix node converts the critique into a small part patch.
  */
 
-import * as dbMod from '../../db';
+import dbMod = require('../../db');
 import * as db3dSchema from '../../mcp/three_asset/db_3d_schema';
 import * as visionSpec from '../../mcp/three_asset/vision_spec';
 import * as silhouette from '../../mcp/three_asset/silhouette';

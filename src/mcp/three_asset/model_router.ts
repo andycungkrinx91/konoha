@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as nineRouter from '../../nine_router';
-import * as dbMod from '../../db';
+import dbMod = require('../../db');
 import * as yamlUtils from '@konoha/primitives';
 import * as kernel from '@konoha/kernel';
 import * as chatTransport from './model_router_chat';
