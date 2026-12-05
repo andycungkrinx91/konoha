@@ -225,17 +225,12 @@ function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
     directives.push(`Source references: ${detectedSources.map((s) => s.filename).join(', ')}. Inspect routes and state transitions before migrating.`);
   }
 
-  directives.push('Follow the package template, CSS variables, design tokens, and routing rules below.');
   directives.push(`Framework-native routing: ${frameworkSpec.routing}`);
-  directives.push(`Validation scripts (0 errors/warnings): ${frameworkSpec.validation.join(', ')}.`);
-  directives.push("package.json scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start' (+ 'pnpm check' for SvelteKit) inside a fresh independent project package.json.");
-  directives.push('Mandatory 3-Agent Collaboration (@jonin + @chunin + @yamanaka): @chunin verifies latest stable npm package versions before scaffolding, @yamanaka provides 1 interactive scroll-driven .glb model with static poster fallback (primary_glb_path), and @jonin delivers the 4-framework artistic glassmorphic build.');
-  directives.push('Theme Strategy: support 3 theme modes (light, dark, system following prefers-color-scheme, persisted in localStorage with zero-FOUC head init); zero emojis.');
-  directives.push('Live preview: verify UI continuously via `konoha dev` / `konoha run dev` (`pnpm dev`).');
+  directives.push(`Validation: ${frameworkSpec.validation.join(', ')}; scripts 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start' in independent package.json.`);
+  directives.push('Live preview via `konoha dev` / `konoha run dev` (`pnpm dev`); install deps with `rtk pnpm add <packages> --silent`.');
   directives.push(`Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10.`);
-  directives.push('Anti-Template Gate: (1) domain brief authored, (2) sections map to objectives, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials absent from source, (4) fresh layout, (5) motion/3D justified, (6) responsive 375/768/1440.');
-  directives.push("SDLC Gate: run 'rtk aislop scan --changes' for ai_slop_findings: 0, ai_slop_clean: true.");
-  directives.push("Install deps with 'rtk pnpm add <packages> --silent'.");
+  directives.push('Anti-Template Gate: (1) brief authored, (2) sections match goals, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials, (4) fresh layout, (5) motion/3D justified, (6) 375/768/1440.');
+  directives.push("SDLC Gate: run 'rtk aislop scan --changes' for ai_slop_findings: 0.");
   directives.push(...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_source'));
   directives.push(...buildSpecCommon.frameworkStylingDirectives(displayFramework));
   directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source'));
@@ -403,7 +398,7 @@ function buildFromSource(
     },
     source_directory: resolvedSourceDir,
     source_fidelity: true,
-    premium_effects_policy: 'Only preserve or enhance effects explicitly present in source; do not inject generic themes, catalogs, carousels, dialogs, or sections.',
+    premium_effects_policy: 'Only preserve or enhance source effects; do not inject generic themes, carousels, dialogs, or sections.',
     design_tokens: {
       perspective: '1200px',
       tilt_max: '12deg',

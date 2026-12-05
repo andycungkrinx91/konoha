@@ -299,7 +299,9 @@ function verifyBuildSpecContracts(): void {
     fs.writeFileSync(path.join(tmpDir, 'index.html'), '<!doctype html><html><body><h1>Atelier</h1></body></html>', 'utf8');
 
     for (const fw of FRAMEWORKS) {
-      const textSpec = JSON.parse(buildFromText(`atelier-${fw.id}`, 'Modern creative studio portal with interactive highlights.', fw.id));
+      const textRaw = buildFromText(`atelier-${fw.id}`, 'Modern creative studio portal with interactive highlights.', fw.id);
+      assert.ok(Buffer.byteLength(textRaw, 'utf8') < 25000, `buildFromText(${fw.id}) payload must be < 25000 bytes`);
+      const textSpec = JSON.parse(textRaw);
       assert.equal(textSpec.status, 'success', `buildFromText failed for ${fw.id}`);
       assert.equal(textSpec.framework_display, fw.display, `Display mismatch for ${fw.id}`);
       assert.ok(textSpec.required_skills.includes('jonin-skill/reference-style-design'), `Missing reference-style-design for ${fw.id}`);
@@ -323,7 +325,9 @@ function verifyBuildSpecContracts(): void {
       assert.equal(textSpec.design_tokens.verified_npm_baseline.three, '0.187.0');
       assert.equal(textSpec.design_tokens.gradient_palette.colors.length, 4);
 
-      const srcSpec = JSON.parse(buildFromSource(`source-${fw.id}`, tmpDir, fw.id));
+      const srcRaw = buildFromSource(`source-${fw.id}`, tmpDir, fw.id);
+      assert.ok(Buffer.byteLength(srcRaw, 'utf8') < 25000, `buildFromSource(${fw.id}) payload must be < 25000 bytes`);
+      const srcSpec = JSON.parse(srcRaw);
       assert.equal(srcSpec.status, 'success', `buildFromSource failed for ${fw.id}`);
       assert.equal(srcSpec.framework_display, fw.display, `Source display mismatch for ${fw.id}`);
       assert.ok(srcSpec.required_skills.includes('jonin-skill/reference-style-design'), `Source missing reference-style-design for ${fw.id}`);

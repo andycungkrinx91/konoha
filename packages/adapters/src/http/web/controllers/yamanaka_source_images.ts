@@ -44,7 +44,7 @@ export function getYamanakaSourcesDir(): string {
   const root = path.resolve(storageManager.getOutputRoot());
   const dir = path.join(root, 'yamanaka_sources');
   fs.mkdirSync(dir, { recursive: true });
-  return dir;
+  return fs.realpathSync(dir);
 }
 
 export function sniffImageMagic(buf: Buffer): 'png' | 'jpg' | 'webp' | null {
@@ -101,9 +101,9 @@ function decodeSingleUpload(raw: unknown, sourcesDir: string): { ok: true; item:
     .slice(0, 36) || 'product';
   const suffix = `${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
   const id = `${safeStem}_${suffix}.${ext}`;
-  const destPath = path.resolve(sourcesDir, id);
   const realRoot = fs.realpathSync(sourcesDir);
-  if (!destPath.startsWith(realRoot + path.sep)) {
+  const destPath = path.resolve(realRoot, id);
+  if (path.basename(id) !== id || !destPath.startsWith(realRoot + path.sep)) {
     return { ok: false, status: 400, error: 'Invalid upload destination path' };
   }
 

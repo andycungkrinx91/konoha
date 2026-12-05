@@ -519,6 +519,24 @@ async function runHttpIntegrationSuite() {
     assert.strictEqual(fetchedUploaded.status, 200);
     assert.strictEqual(fetchedUploaded.buffer.length, raw5Mb.length);
 
+    // Symlinked output root regression (macOS /var -> /private/var symlink parity)
+    const realOutTarget = path.join(QA_ROOT, 'real-3d-output');
+    const symlinkOutDir = path.join(QA_ROOT, 'symlink-3d-output');
+    fs.mkdirSync(realOutTarget, { recursive: true });
+    fs.symlinkSync(realOutTarget, symlinkOutDir, process.platform === 'win32' ? 'junction' : 'dir');
+    const prevOutDir = process.env.KONOHA_3D_OUTPUT_DIR;
+    process.env.KONOHA_3D_OUTPUT_DIR = symlinkOutDir;
+    try {
+      const symUpload = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
+        images: [{ filename: 'symlink_parity.png', data_base64: `data:image/png;base64,${makePngBuf(64).toString('base64')}` }]
+      }, authHeaders);
+      assert.strictEqual(symUpload.status, 200, `Upload under symlinked output dir must succeed (got ${symUpload.status}: ${symUpload.body})`);
+      const symGet = await requestJson(base, symUpload.json.images[0].url, 'GET', null, authHeaders);
+      assert.strictEqual(symGet.status, 200);
+    } finally {
+      process.env.KONOHA_3D_OUTPUT_DIR = prevOutDir;
+    }
+
     const over5MbBuf = makePngBuf(5 * 1024 * 1024 + 1);
     const over5MbRes = await requestJson(base, '/api/v1/yamanaka/source-images', 'POST', {
       images: [{ filename: 'over_5mb.png', data_base64: `data:image/png;base64,${over5MbBuf.toString('base64')}` }]

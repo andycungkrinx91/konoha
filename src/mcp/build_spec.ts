@@ -61,29 +61,24 @@ function resolveTextSkills(displayFramework: string, agentName: string | null): 
 function assembleTextDirectives(options: TextDirectivesOptions): string[] {
   const { displayFramework, name, description, frameworkSpec, validatedDials } = options;
   const directives = [
-    `Build a dynamic, distinctive, professionally composed ${displayFramework} website named '${name}' from this description: '${description}'.`,
-    `Design Brief Mandate: author this brief before any code — ${buildSpecCommon.DESIGN_BRIEF_FIELDS.join(', ')} — then derive art direction, IA, and motion from it. No default page composition.`,
-    `Standard Project Scaffolding Command: When scaffolding a fresh project, use the official framework CLI command: '${frameworkSpec.scaffold_command || ''}'.`,
-    'Use Taste-Skill references only as a craft checklist after the brief is authored; they are not the design source of truth.',
-    'Framer Marketplace Component Discovery & Chunin Playwright REA: Use https://www.framer.com/marketplace/components/ as the primary component discovery source. Have @chunin run Playwright REA on live previews (hover, click, animation, scroll, responsive); never extract protected source or inject Marketplace iframes — recreate natively and record provenance.',
-    'Online Design Reference Research: Research online design references via konoha.web_search before coding and draft a reference style board anchored in jonin-skill/reference-style-design to establish domain art direction, spatial depth, lighting, and 3D motion.',
-    'Mandatory 3-Agent Collaboration (@jonin + @chunin + @yamanaka): @chunin checks latest stable npm versions & live design refs before scaffolding, @yamanaka produces 1 interactive scroll-driven .glb model (lazy-loaded with static poster fallback, wired via primary_glb_path), and @jonin builds the full application.',
+    `Build a distinctive ${displayFramework} site '${name}': '${description}'.`,
+    'Design Brief Mandate: author all 9 design_brief fields before coding; no default page layout.',
+    `Scaffold CLI: '${frameworkSpec.scaffold_command || ''}'.`,
+    'Taste-Skill references are a post-brief craft checklist, not the design source.',
+    'Framer REA: discover components on framer.com/marketplace/components via @chunin Playwright REA; recreate natively (no iframes or protected extraction).',
+    'Research design refs via konoha.web_search before coding.',
     `Use framework-native routing: ${frameworkSpec.routing}`,
-    'Install dependencies cleanly in a fresh independent project package.json (never restrict to or depend on Konoha workspace package.json) with pnpm via rtk (`rtk pnpm add <packages> --silent`) and run every command in validation_commands.',
-    'Framework Versions (minimum baseline -> Chunin-verified latest npm targets): Next.js 16.3+ (Next 16.5.0, React 19, custom Tailwind 4.3.5), SvelteKit 2 + Svelte 5 Runes (Svelte 5.60.2 / @sveltejs/kit 3.5.0, scoped <style>), Nuxt 4.3+ (Nuxt 4.7.1, Vue 3.5), Angular 20+ Signals (@angular/core 22.3.2, standalone, SCSS).',
-    `Apply Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10, with one-line rationale for each.`,
-    'Anti-Template Gate: (1) domain brief authored, (2) sections map to objectives, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials, (4) fresh layout, (5) motion/3D justified, (6) responsive 375/768/1440.',
-    'Theme Strategy: implement 3 theme modes (light, dark, and system matching prefers-color-scheme, dark #0c0a0a default), persisted in localStorage with zero-FOUC inline initialization; ZERO emojis or emoticons in UI copy, headings, buttons, badges, or metadata (Phosphor vector icons only).',
-    'Required Konoha Branding & Metadata: Render visible footer `Build by konoha` and `<meta name="generator" content="Build by konoha">` in HTML `<head>`.',
-    'Real-Time Live Browser Monitoring & Tests: Preview live via `konoha dev` (`konoha run dev` / `pnpm dev`), ship smoke/interaction tests (`pnpm test`), and update the project maintenance skill in Konoha RAG.',
-    'Optional Figma/OpenDesign: Honor `*.fig`, `design-tokens.json`, `opendesign.json`, or live Figma/OpenDesign MCP tools when present.',
-    'Run Taste-Skill audits: zero em-dash/en-dash, Pre-Flight Check, no repeated section layouts, hero discipline, and brand fidelity.',
-    "SSR & Hydration Safety: Interactive client components using localStorage/window/document MUST use 'use client' (Next.js) and a mounted guard for 0 hydration errors.",
-    'Essential Dependencies: install icon/utility packages during scaffolding with `rtk pnpm add ... --silent`.',
+    'Install deps in fresh independent package.json via `rtk pnpm add <packages> --silent`; pass validation_commands.',
+    `Taste-Skill dials: DESIGN_VARIANCE=${validatedDials.design_variance}/10, MOTION_INTENSITY=${validatedDials.motion_intensity}/10, VISUAL_DENSITY=${validatedDials.visual_density}/10.`,
+    'Anti-Template Gate: (1) brief authored, (2) sections match goals, (3) zero unrequested commerce/SaaS/cart/pricing/testimonials, (4) fresh layout, (5) motion/3D justified, (6) 375/768/1440.',
+    'Live preview via `konoha dev` (`konoha run dev` / `pnpm dev`), ship `pnpm test`, update project skill.',
+    'Optional Figma/OpenDesign: honor `*.fig`, `design-tokens.json`, `opendesign.json`, or Figma MCP tools.',
+    'Taste-Skill audits: zero em/en-dash, pre-flight, no repeated layouts, hero discipline, brand fidelity.',
+    "SSR/Hydration: use `'use client'` + mounted guard around localStorage/window/document in Next.js.",
     ...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_text'),
     ...buildSpecCommon.frameworkStylingDirectives(displayFramework),
     ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text'),
-    "Mandatory package.json Scripts Invariant: Provide working 'pnpm dev', 'pnpm lint', 'pnpm build', and 'pnpm start' (plus 'pnpm check' for SvelteKit) with 0 errors, 0 warnings, and ai_slop_clean: true."
+    `Scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`
   ];
   return Array.from(new Set(directives));
 }
@@ -164,7 +159,7 @@ function buildFromText(
     displayFramework, name, description, frameworkSpec, validatedDials
   });
   directives.push(
-    `Motion & 3D Stack (${motion3dBlueprint.display}): Use ${motion3dBlueprint.motion_architecture.primary_library} for springs/gestures/layout/scroll and ${motion3dBlueprint.three_d_rendering_approach.primary_stack.join(' + ')} for interactive 3D scenes with shaders, lighting, particles, and GPU disposal.`
+    `Motion & 3D (${motion3dBlueprint.display}): ${motion3dBlueprint.motion_architecture.primary_library} + ${motion3dBlueprint.three_d_rendering_approach.primary_stack.join(' + ')}.`
   );
 
   const spec = {
@@ -199,7 +194,7 @@ function buildFromText(
     description,
     design_brief: buildSpecCommon.buildDesignBrief(name, description),
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
-    taste_skill_read: 'Reference Taste-Skill craft notes after the design brief is authored; they are a checklist, not the design source.',
+    taste_skill_read: 'Craft checklist after design brief is authored.',
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],
     design_tokens: {
       perspective: '1200px',
