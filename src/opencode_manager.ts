@@ -210,6 +210,7 @@ function _buildOpenCodeAgentPermission(agent: OpenCodeAgentLike | null = null): 
   const { isReadOnlyAgent, isRouterAgent } = agentFileSafety;
   const readOnly = isReadOnlyAgent(agent);
   const router = isRouterAgent(agent);
+  const allowTask = !readOnly && (!agent || router);
   // OpenCode gates tools through `permission` categories.
   // Read-only agents (genin) explicitly deny edit, bash, todowrite, and nested task delegation.
   const permission: OpenCodePermission = {
@@ -219,7 +220,8 @@ function _buildOpenCodeAgentPermission(agent: OpenCodeAgentLike | null = null): 
     grep: 'allow',
     list: 'allow',
     bash: readOnly ? 'deny' : 'allow',
-    task: router ? 'allow' : 'deny',
+    task: allowTask ? 'allow' : 'deny',
+    external_directory: 'allow',
     todowrite: readOnly ? 'deny' : 'allow',
     question: 'allow',
     webfetch: 'allow',
@@ -243,19 +245,21 @@ function _configureKonohaLazyToolSurface(config: Record<string, any>): void {
   const existingWorkflow = agents[KONOHA_WORKFLOW_AGENT] && typeof agents[KONOHA_WORKFLOW_AGENT] === 'object'
     ? agents[KONOHA_WORKFLOW_AGENT]
     : {};
+  const existingWorkflowPerm = existingWorkflow.permission && typeof existingWorkflow.permission === 'object' ? existingWorkflow.permission : {};
   agents[KONOHA_WORKFLOW_AGENT] = {
     ...existingWorkflow,
     description: 'Konoha workflow agent: full Konoha MCP surface, used only by the /konoha command.',
     mode: 'primary',
     prompt: existingWorkflow.prompt || 'Run the Konoha multi-agent workflow for the request. Call konoha.sannin first and stop at HITL gates.',
-    permission: existingWorkflow.permission || _buildOpenCodeAgentPermission(null),
+    permission: { ..._buildOpenCodeAgentPermission(null), ...existingWorkflowPerm, task: 'allow', external_directory: 'allow' },
     tools: { ...existingWorkflow.tools, 'konoha_*': true }
   };
   for (const name of KONOHA_LAZY_PRIMARY_AGENTS) {
     const existing = agents[name] && typeof agents[name] === 'object' ? agents[name] : {};
+    const existingPerm = existing.permission && typeof existing.permission === 'object' ? existing.permission : {};
     agents[name] = {
       ...existing,
-      permission: existing.permission || _buildOpenCodeAgentPermission(null),
+      permission: { ..._buildOpenCodeAgentPermission(null), ...existingPerm, task: 'allow', external_directory: 'allow' },
       tools: { ...existing.tools, 'konoha_*': false, 'aislop_*': false }
     };
   }

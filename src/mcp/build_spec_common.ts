@@ -142,9 +142,14 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   body_scale: '16px / 26px',
   base_ink: '#0c0a0a',
   base_bone: '#f4efec',
-  glass_surface: 'backdrop-filter: blur(14px)',
-  glass_border: '1px solid rgba(244, 239, 236, 0.14)',
+  glass_surface: 'backdrop-filter: blur(18px) saturate(180%)',
+  glass_background_dark: 'rgba(18, 15, 16, 0.68)',
+  glass_background_light: 'rgba(255, 255, 255, 0.72)',
+  glass_border: '1px solid rgba(244, 239, 236, 0.18)',
+  glass_specular_highlight: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28)',
   glass_contrast_min: '4.5:1',
+  nav_menu_policy: 'compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, compact spacing, >=44px touch target height; zero full-screen overlays or >=24px display-font nav links)',
+  gradient_system: '4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces (no flat single-color or 2-stop stock shells)',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
   carousel_role: 'aria-roledescription="carousel"',
   hero_min_slides: 3,
@@ -235,6 +240,7 @@ function hslToHex(h: number, s: number, l: number): string {
 function generateRandomGradientPalette(): {
   colors: [string, string, string, string];
   css_gradient: string;
+  css_mesh_gradient: string;
 } {
   const baseHue = Math.floor(Math.random() * 360);
   const spreadA = 32 + Math.floor(Math.random() * 44);
@@ -248,7 +254,13 @@ function generateRandomGradientPalette(): {
   ];
   return {
     colors,
-    css_gradient: `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 34%, ${colors[2]} 68%, ${colors[3]} 100%)`
+    css_gradient: `linear-gradient(135deg, ${colors[0]} 0%, ${colors[1]} 34%, ${colors[2]} 68%, ${colors[3]} 100%)`,
+    css_mesh_gradient: [
+      `radial-gradient(circle at 14% 18%, ${colors[0]}38 0%, transparent 48%)`,
+      `radial-gradient(circle at 86% 16%, ${colors[1]}34 0%, transparent 46%)`,
+      `radial-gradient(circle at 78% 82%, ${colors[2]}30 0%, transparent 52%)`,
+      `radial-gradient(circle at 18% 84%, ${colors[3]}34 0%, transparent 50%)`
+    ].join(', ')
   };
 }
 
@@ -285,13 +297,14 @@ function unifiedModernUiUxDirectives(
   const isSource = mode === 'build_from_source';
   return [
     `Style Board (${fw}): load jonin-skill/reference-style-design (1300px, 160-200px pad-y, 3-col bento 333x303 / 665x635, 120/90/60px display, 16/26px body, #0c0a0a ink, #f4efec bone).`,
-    `Glass & Gradient (${fw}): backdrop-filter: blur(14px), 1px borders, dark-first 4-color gradient palette, >=4.5:1 contrast; no picsum.photos.`,
+    `4-Gradient Color System (${fw}): apply a harmonious 4-stop / 4-color gradient palette (--grad-1..--grad-4, linear + layered radial mesh) across ambient canvas, mesh, hero, and accent surfaces; never ship flat single-color or 2-stop stock shells.`,
+    `Full Glassmorphism (${fw}): layered frosted glass across cards, nav, hero, and overlays with backdrop-filter: blur(18px) saturate(180%) (-webkit-backdrop-filter), translucent rgba surface tokens, 1px luminous hairline borders, subtle specular highlight / inner-glow (inset 0 1px 0), and WCAG AA >=4.5:1 contrast; no picsum.photos.`,
     `Motion & Scroll (${fw}): 200/400/600/1000ms spring/expo-out, hover scale(1.07), sticky glass header, scroll progress, IntersectionObserver reveals, prefers-reduced-motion fallback.`,
     `Interactive Hero Banner Carousel: ${isSource ? 'for source heroes, ' : ''}aria-roledescription="carousel", >=3 slides, prev/next, dots, ArrowLeft/ArrowRight, swipe, pause, 3400ms interval, reduced-motion.`,
-    `Nav & Mobile (${fw}): frosted desktop capsule + docking bottom navigation (>=44px touch targets, pb-20 safe-area), zero duplicate nav DOM.`,
+    `Nav & Mobile (${fw}): compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, compact spacing, >=44px touch target height without giant typography); strictly ban oversized full-screen display-font menu overlays (>=24px nav links or full-viewport menu overlays); frosted desktop capsule + docking bottom navigation (pb-20 safe-area), zero duplicate nav DOM.`,
     `Themes & Fonts (${fw}): light, dark, and system (localStorage zero-FOUC init) + random pair from 20+ font pool.`,
     `Transitions & Errors (${fw}): 1000ms cubic-bezier(.63,0,.22,1) route transitions + custom artistic 4xx/5xx error pages.`,
-    `Admin Parity (${fw}): dashboards share glass surfaces, 4-color gradient, animated metrics, Phosphor icons (no lucide-*, zero UI emojis).`,
+    `Admin Parity (${fw}): dashboards share full glassmorphism surfaces (blur + saturate, rgba tokens, 1px luminous borders, specular inner-glow), the 4-color gradient palette, animated metrics, Phosphor icons (no lucide-*, zero UI emojis).`,
     '3-Agent & .glb Contract: @chunin checks latest npm versions & Playwright REA; @yamanaka delivers 1 lazy scroll-driven .glb + poster (primary_glb_path); @jonin builds fresh independent package.json (0 errors/CVEs, 100/100 aislop).'
   ];
 }

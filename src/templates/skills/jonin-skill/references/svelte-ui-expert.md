@@ -9,13 +9,14 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 1. **Brief-Driven Dynamic Composition & Scoped Styling**:
    - Compose hero stages, sections, and routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Author native Svelte `<style>` blocks backed by semantic CSS custom properties in `src/app.css` (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Skip Tailwind on greenfield scaffolded apps per `src/mcp/build_spec_common.ts`.
-2. **Modern Glassmorphism**:
-   - Apply translucent layered surfaces (`backdrop-filter: blur(14px)`), crisp 1px hairline borders, and subtle highlight rims selectively to 1-2 focal surfaces (`sticky` capsule nav, hero card, command drawer) so foreground clarity never blurs into flat grey.
+2. **4-Gradient Color System & Full Glassmorphism**:
+   - Apply a randomized 4-stop / 4-color harmonious gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop shells.
+   - Apply layered frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation, hero stages, and overlays.
 3. **Full Motion & Modern Scroll Interaction Effects**:
    - Pair Svelte 5 reactive physics (`import { Spring, Tween } from 'svelte/motion'`) with `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`) using GPU-composited `transform` and `opacity` only.
    - Include live reading scroll progress, sticky glass header scroll state, staggered `IntersectionObserver` section reveals, zero CLS, cleanup in `onDestroy`/effect return, and `@media (prefers-reduced-motion: reduce)` fallbacks.
-4. **Unique Modern Navigation Menu**:
-   - Build a domain-distinct floating frosted command capsule or morphing sticky navigation bar with mobile command drawer (`>= 44x44px` tap targets, `Escape`/keyboard Tab support, zero duplicate nav DOM trees).
+4. **Compact Frosted-Glass Navigation Menu**:
+   - Build a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard Tab support, zero duplicate nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
 5. **Interactive Hero Banner Carousel**:
    - When the brief includes multi-slide hero highlights, use `aria-roledescription="carousel"`, real prev/next buttons, clickable dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus autoplay pause, and smooth reduced-motion-safe transitions.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
@@ -34,17 +35,19 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 [data-theme="dark"] {
   --bg-canvas: #0c0a0a;
   --bg-surface: #151212;
-  --bg-glass: rgba(21, 18, 18, 0.76);
+  --bg-glass: rgba(18, 15, 16, 0.68);
   --text-primary: #f4efec;
   --text-muted: #c2b9b4;
-  --border-hairline: rgba(244, 239, 236, 0.14);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 18px 42px rgba(2, 6, 23, 0.36);
   --accent-primary: #38bdf8;
   /* Random 4-color gradient palette generated fresh per build */
   --grad-1: var(--theme-grad-1, #f59e0b);
   --grad-2: var(--theme-grad-2, #ec4899);
   --grad-3: var(--theme-grad-3, #6366f1);
   --grad-4: var(--theme-grad-4, #14b8a6);
-  --grad-mesh: linear-gradient(135deg, var(--grad-1), var(--grad-2), var(--grad-3), var(--grad-4));
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --container-max: 1300px;
   --section-pad-y: clamp(10rem, 14vw, 12.5rem);
   --radius-panel: 20px;
@@ -55,10 +58,17 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 [data-theme="light"] {
   --bg-canvas: #f4efec;
   --bg-surface: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.78);
+  --bg-glass: rgba(255, 255, 255, 0.72);
   --text-primary: #0c0a0a;
   --text-muted: #57534e;
   --border-hairline: rgba(12, 10, 10, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+  color: var(--text-primary);
 }
 
 .bento-shell {
@@ -83,12 +93,12 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 }
 
 .glass-panel {
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-panel);
-  box-shadow: 0 18px 42px rgba(2, 6, 23, 0.36);
+  box-shadow: var(--glass-specular);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -196,7 +206,7 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
     left: 0;
     right: 0;
     height: 3px;
-    background: var(--accent-primary);
+    background: var(--grad-mesh);
     transform-origin: left center;
     z-index: 50;
   }
@@ -214,8 +224,10 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
   }
   .is-scrolled .nav-capsule {
     background: var(--bg-glass);
-    backdrop-filter: blur(14px);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
     border-color: var(--border-hairline);
+    box-shadow: var(--glass-specular);
   }
   .brand { color: var(--text-primary); font-weight: 700; text-decoration: none; }
   .desktop-links { display: none; gap: 0.5rem; align-items: center; }
@@ -224,6 +236,7 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
     display: inline-flex;
     align-items: center;
     padding: 0 0.9rem;
+    font-size: 0.9375rem;
     border-radius: 999px;
     color: var(--text-muted);
     text-decoration: none;
@@ -237,6 +250,7 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
     min-width: 44px;
     min-height: 44px;
     padding: 0 0.9rem;
+    font-size: 0.875rem;
     border-radius: 12px;
     border: 1px solid var(--border-hairline);
     background: var(--bg-glass);
@@ -244,22 +258,25 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
     cursor: pointer;
   }
   .mobile-drawer {
-    margin: 0.5rem auto 0;
-    max-width: 1120px;
+    margin: 0.5rem 0 0 auto;
+    max-width: 20rem;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    padding: 0.75rem;
+    gap: 0.25rem;
+    padding: 0.65rem;
     border-radius: 16px;
     background: var(--bg-glass);
-    backdrop-filter: blur(14px);
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
     border: 1px solid var(--border-hairline);
+    box-shadow: var(--glass-specular);
   }
   .drawer-link {
     min-height: 44px;
     display: flex;
     align-items: center;
     padding: 0 0.85rem;
+    font-size: 0.9375rem;
     color: var(--text-primary);
     text-decoration: none;
   }

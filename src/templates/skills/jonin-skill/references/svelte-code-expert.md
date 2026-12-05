@@ -638,6 +638,25 @@ const rateLimitHook: Handle = async ({ event, resolve }) => {
 
 For production, use Redis-backed rate limiting or Cloudflare/Vercel edge rate limits.
 
+For Tailwind v4 conventions, see `tailwind-design-system.md`. For scoped SvelteKit 4-gradient (`--grad-1..--grad-4`, `--grad-ambient`) & full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, `1px` luminous hairline borders, specular `inset 0 1px 0` inner-glow, `>= 4.5:1` contrast) layout tokens, see `svelte-ui-expert.md`:
+
+```css
+/* src/app.css (4-Gradient + Full Glassmorphism Baseline) */
+:root, [data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --grad-1: var(--theme-grad-1, #f59e0b);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+}
+body { background-color: var(--bg-canvas); background-image: var(--grad-ambient); }
+.glass-surface { background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent)); backdrop-filter: blur(18px) saturate(180%); -webkit-backdrop-filter: blur(18px) saturate(180%); border: 1px solid var(--border-hairline); box-shadow: var(--glass-specular); }
+```
+
 - **Footer Watermark**: Mandatory `Build by konoha` signature in `<footer>` and `<meta name="generator" content="Build by konoha">`.
 
 ---

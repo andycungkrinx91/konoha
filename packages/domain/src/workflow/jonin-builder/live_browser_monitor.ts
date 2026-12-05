@@ -17,6 +17,8 @@ import {
   type DevPackageManager
 } from './dev_server_runner.js';
 export { verifyInteractiveExperienceWithPlaywright } from './live_browser_playwright.js';
+export { auditModernFrontendUi, type ModernUiAuditResult } from './modern_ui_audit.js';
+import { auditModernFrontendUi } from './modern_ui_audit.js';
 export {
   buildDevSpawnSpec,
   detectDevServerUrlFromOutput,
@@ -229,67 +231,6 @@ export function inspectMotionAnd3dCapabilities(html = '', sourceCode = '') {
     all_capabilities_present: passedCount === Object.keys(capabilities).length,
     score: `${passedCount}/${Object.keys(capabilities).length}`,
     capabilities
-  };
-}
-
-export interface ModernUiAuditResult {
-  passed: boolean;
-  score: string;
-  placeholder_images_detected: boolean;
-  checks: {
-    no_placeholder_images: boolean;
-    glassmorphism_surface: boolean;
-    motion_or_scroll_effects: boolean;
-    interactive_hero_carousel: boolean;
-    modern_navigation: boolean;
-  };
-  issues: string[];
-}
-
-const PLACEHOLDER_IMAGE_RE = /(?:picsum\.photos|via\.placeholder\.com|placehold\.co|placekitten\.com|dummyimage\.com)/i;
-
-/**
- * Audits rendered HTML/CSS/source against Konoha's Modern UI/UX quality contract
- * to reject generic stock scaffolds (e.g. picsum.photos + flat unstyled shells).
- */
-export function auditModernFrontendUi(html = '', sourceCode = ''): ModernUiAuditResult {
-  const combined = `${String(html || '')}\n${String(sourceCode || '')}`;
-  const hasPlaceholderImages = PLACEHOLDER_IMAGE_RE.test(combined);
-  const hasGlass = /(?:backdrop-filter\s*:\s*blur|backdrop-blur)/i.test(combined);
-  const hasMotionOrScroll = /(?:prefers-reduced-motion|IntersectionObserver|data-reveal|data-scroll-progress|role=["']progressbar["']|framer-motion|@keyframes|animate-)/i.test(combined);
-  const hasCarousel = /aria-roledescription=["']carousel["']/i.test(combined);
-  const hasNav = /<nav\b/i.test(combined) && /(?:backdrop-blur|command|drawer|pill|glass|rounded-full|aria-label)/i.test(combined);
-
-  const checks = {
-    no_placeholder_images: !hasPlaceholderImages,
-    glassmorphism_surface: hasGlass,
-    motion_or_scroll_effects: hasMotionOrScroll,
-    interactive_hero_carousel: hasCarousel,
-    modern_navigation: hasNav
-  };
-  const issues: string[] = [];
-  if (hasPlaceholderImages) {
-    issues.push('Detected generic placeholder image host (picsum.photos / placeholder) — use curated/local brand assets.');
-  }
-  if (!hasGlass) {
-    issues.push('Missing Modern Glassmorphism surface styling (backdrop-filter: blur / backdrop-blur).');
-  }
-  if (!hasMotionOrScroll) {
-    issues.push('Missing Full Motion Choreography or Modern Scroll Interaction Effects (prefers-reduced-motion / scroll reveal / progress).');
-  }
-  if (!hasCarousel) {
-    issues.push('Missing accessible Interactive Hero Banner Carousel (aria-roledescription="carousel").');
-  }
-  if (!hasNav) {
-    issues.push('Missing Unique Modern Navigation Menu markup (accessible frosted/styled <nav>).');
-  }
-  const passedCount = Object.values(checks).filter(Boolean).length;
-  return {
-    passed: issues.length === 0,
-    score: `${passedCount}/${Object.keys(checks).length}`,
-    placeholder_images_detected: hasPlaceholderImages,
-    checks,
-    issues
   };
 }
 

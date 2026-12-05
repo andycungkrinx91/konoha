@@ -18,12 +18,6 @@ import fileToolsRouter = require('../file_tools_router');
 import graphDispatch = require('./workflow_graph_dispatch');
 
 type AnyRec = Record<string, unknown>;
-type MemRecord = Record<string, unknown> & {
-  id?: unknown; agent_name?: unknown; memory_type?: unknown; domain?: unknown;
-  verification_status?: unknown; lifecycle_status?: unknown; confidence?: unknown;
-  source_type?: unknown; source_ref?: unknown; title?: unknown; content?: unknown;
-  updated_at?: unknown;
-};
 
 /** Coerce a possibly-unknown dispatch arg to string|null without changing values. */
 function _str(v: unknown): string | null {
@@ -59,43 +53,45 @@ const FILE_TOOLS = new Set(BOUNDED_FILE_TOOL_NAMES);
  */
 const { WORKFLOW_GRAPH_TOOLS, dispatchWorkflowGraphAsync: _dispatchWorkflowGraphAsync } = graphDispatch;
 
-/**
- * Konoha MCP Subsystem - Tool Dispatch Router
- * Extracted from server.js as part of modularization refactor (Phase 7)
- */
+const DELEGATION_TARGET_AGENTS = new Set([
+  'sannin', 'kage', 'genin', 'chunin', 'jonin', 'anbu', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin'
+]);
 
-function annotateWorkflowFileHint(text: string): string {
-  return text;
-}
-
-function boundPersonaMemories(mems: unknown): MemRecord[] {
-  return ((mems as MemRecord[]) || []).map((m) => ({
-    id: m.id,
-    agent_name: m.agent_name,
-    memory_type: m.memory_type,
-    domain: m.domain || 'persona',
-    verification_status: m.verification_status || 'confirmed',
-    lifecycle_status: m.lifecycle_status || 'active',
-    confidence: m.confidence ?? 1.0,
-    source_type: m.source_type || 'agent',
-    source_ref: m.source_ref || '',
-    title: m.title,
-    content: m.content && String(m.content).length > 300 ? String(m.content).substring(0, 300) + '...' : m.content,
-    updated_at: m.updated_at
-  }));
-}
-
-function _resolveCallAgent(toolName: string, args: AnyRec): string {
+function _resolveCallAgent(toolName: string, args: AnyRec, guardAgent = ''): string {
   const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
-  const resolved = _resolveAgentIdentity(args);
-  if (resolved && !liveActivity.isUnattributedAgent(resolved)) {
-    return resolved;
+  const normTool = String(toolName || '').trim().toLowerCase();
+  const isChildWorker = process.env.KONOHA_IS_CHILD_WORKER === '1';
+  const explicit = typeof clientDetection.detectExplicitAgent === 'function'
+    ? clientDetection.detectExplicitAgent({ includeSessionOverride: false })
+    : null;
+  const explicitNorm = explicit && !liveActivity.isUnattributedAgent(explicit) ? normalizeAgentName(explicit) : '';
+  const isAkatsukiAuth = guardAgent === 'akatsuki' || explicitNorm === 'akatsuki';
+  const isReadOnlyExplicit = explicitNorm === 'genin' || explicitNorm === 'advisor';
+
+  const rawArg = args.agent || args.agent_name;
+  if (typeof rawArg === 'string' && !liveActivity.isUnattributedAgent(rawArg) && !isReadOnlyExplicit && !(isChildWorker && explicitNorm)) {
+    const normArg = normalizeAgentName(rawArg);
+    if (normArg && (normArg !== 'akatsuki' || isAkatsukiAuth)) return normArg;
   }
-  const ownerHint = liveActivity.inferSessionOwnerHint(toolName, args || {});
-  if (ownerHint) {
-    if (!liveActivity.getSessionAgentOverride()) liveActivity.setSessionAgentOverride(ownerHint);
-    return ownerHint;
+
+  if (['get_skill', 'use_skills', 'get_soul', 'report_from_agent'].includes(normTool) && !isReadOnlyExplicit && !(isChildWorker && explicitNorm)) {
+    const ownerHint = liveActivity.inferSessionOwnerHint(toolName, args || {});
+    if (ownerHint && (ownerHint !== 'akatsuki' || isAkatsukiAuth)) {
+      if (!isChildWorker) liveActivity.setSessionAgentOverride(ownerHint);
+      return ownerHint;
+    }
   }
+
+  if (explicitNorm) return explicitNorm;
+
+  if (DELEGATION_TARGET_AGENTS.has(normTool)) {
+    return (guardAgent && !liveActivity.isUnattributedAgent(guardAgent)) ? guardAgent : 'sannin';
+  }
+
+  const specDef = liveActivity.TOOL_DEFAULT_AGENTS?.[normTool] || '';
+  if (specDef && specDef !== 'genin' && specDef !== 'sannin') return specDef;
+
+  if (guardAgent && !liveActivity.isUnattributedAgent(guardAgent)) return guardAgent;
   return liveActivity.inferAgentFromTool(toolName, args || {}, 'sannin');
 }
 
@@ -111,7 +107,7 @@ function _dispatchFileTool(toolName: string, args: AnyRec, agent?: string): stri
   } catch (err) {
     require('@konoha/kernel').swallow(err, 'tool_dispatch:log_file_tool');
   }
-  return annotateWorkflowFileHint(text);
+  return text;
 }
 
 const SKILL_READ_TOOLS = Object.freeze(['get_skill', 'use_skills', 'use_skill']);
@@ -406,31 +402,31 @@ function _dispatchAuditAndDetectors(toolName: string, args: AnyRec, agent: strin
   return null;
 }
 
-function _executeToolInternal(toolName: string, args: AnyRec, agent: string): string {
-  const fileRes = _dispatchFileTool(toolName, args);
+function _executeToolInternal(toolName: string, args: AnyRec, authAgent: string, telemetryAgent: string = authAgent): string {
+  const fileRes = _dispatchFileTool(toolName, args, telemetryAgent);
   if (fileRes !== null) return fileRes;
 
-  const skillsRes = _dispatchSkillsTool(toolName, args, agent);
+  const skillsRes = _dispatchSkillsTool(toolName, args, authAgent);
   if (skillsRes !== null) return skillsRes;
 
-  const wfRes = _dispatchWorkflowCore(toolName, args, agent);
+  const wfRes = _dispatchWorkflowCore(toolName, args, telemetryAgent);
   if (wfRes !== null) return wfRes;
 
   if (toolName === 'akatsuki_init') {
     return _dispatchAkatsukiInit(args);
   }
 
-  const agentRes = _dispatchAgentDelegation(toolName, args, agent);
+  const agentRes = _dispatchAgentDelegation(toolName, args, authAgent);
   if (agentRes !== null && typeof agentRes === 'string') return agentRes;
   if (agentRes !== null) throw new Error('sync delegation returned a promise');
 
-  const memRes = _dispatchMemory(toolName, args, agent);
+  const memRes = _dispatchMemory(toolName, args, telemetryAgent);
   if (memRes !== null) return memRes;
 
-  const personaRes = dispatchPersonaMemory(toolName, args, agent, boundPersonaMemories);
+  const personaRes = dispatchPersonaMemory(toolName, args, authAgent);
   if (personaRes !== null) return personaRes;
 
-  const auditRes = _dispatchAuditAndDetectors(toolName, args, agent);
+  const auditRes = _dispatchAuditAndDetectors(toolName, args, telemetryAgent);
   if (auditRes !== null) return auditRes;
 
   return JSON.stringify({ error: `Unknown tool: ${toolName}` });
@@ -502,7 +498,7 @@ function executeToolSync(toolName: string, args: AnyRec = {}): string {
     return _formatSpawnToolOutput(res, toolName);
   }
 
-  return _executeToolInternal(toolName, boundedArgs, agent);
+  return _executeToolInternal(toolName, boundedArgs, agent, _resolveCallAgent(toolName, boundedArgs, agent));
 }
 
 async function _executeHeavyToolAsync(toolName: string, args: AnyRec, agent: string): Promise<string | null> {
@@ -589,9 +585,7 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
     return JSON.stringify({ error: geninCheck.error });
   }
   const boundedArgs: AnyRec = applyGeninCodeIndexBounds(toolName, args, agent) as AnyRec;
-  const effectiveAgent = (agent && !liveActivity.isUnattributedAgent(agent))
-    ? agent
-    : _resolveCallAgent(toolName, boundedArgs);
+  const effectiveAgent = _resolveCallAgent(toolName, boundedArgs, agent);
   const dispatchClient = (typeof runtimeState.getActiveClient === 'function' ? runtimeState.getActiveClient() : '')
     || clientDetection.detectActiveClient()
     || 'antigravity';
@@ -631,10 +625,10 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
       return recordOutcome(dispatched.text);
     }
 
-    const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, agent);
+    const heavyRes = await _executeHeavyToolAsync(toolName, boundedArgs, effectiveAgent);
     if (heavyRes !== null) return recordOutcome(heavyRes);
 
-    const graphRes = await _dispatchWorkflowGraphAsync(toolName, boundedArgs, agent);
+    const graphRes = await _dispatchWorkflowGraphAsync(toolName, boundedArgs, effectiveAgent);
     if (graphRes !== null) {
       return recordOutcome(typeof graphRes === 'object' ? JSON.stringify(graphRes) : graphRes as string);
     }
@@ -652,10 +646,10 @@ async function executeTool(toolName: string, args: AnyRec = {}): Promise<string>
       return recordOutcome(typeof delegationRes === 'object' ? JSON.stringify(delegationRes) : delegationRes as string);
     }
 
-    const memoryRes = await _dispatchMemoryAsync(toolName, boundedArgs, agent);
+    const memoryRes = await _dispatchMemoryAsync(toolName, boundedArgs, effectiveAgent);
     if (memoryRes !== null) return recordOutcome(memoryRes);
 
-    const res = _executeToolInternal(toolName, boundedArgs, agent);
+    const res = _executeToolInternal(toolName, boundedArgs, agent, effectiveAgent);
     return recordOutcome(typeof res === 'object' && res !== null ? JSON.stringify(res) : res);
   } catch (err) {
     succeeded = false;

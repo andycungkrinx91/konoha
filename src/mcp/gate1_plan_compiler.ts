@@ -168,7 +168,7 @@ function _buildFrontendTasks(
     {
       id: 'task_3',
       agent: 'jonin',
-      task: `Build Modern Glassmorphism surfaces, Unique Navigation Menu, Interactive Hero Banner Carousel, Full Motion & Modern Scroll Interaction Effects (prefers-reduced-motion safe, zero CLS), WCAG AA contrast, zero emojis, and Konoha branding footer/meta.`,
+      task: `Build 4-gradient color system (4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces — no flat single-color or 2-stop stock shells), Full Glassmorphism surfaces (backdrop-filter: blur(18px) saturate(180%), translucent rgba tokens, 1px luminous hairline borders, specular inner-glow), Unique Navigation Menu, Interactive Hero Banner Carousel, Full Motion & Modern Scroll Interaction Effects (prefers-reduced-motion safe, zero CLS), WCAG AA contrast (>= 4.5:1), zero emojis, and Konoha branding footer/meta.`,
       status: 'pending',
       priority: 'high'
     },
@@ -307,15 +307,15 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
       `- **Scaffolding:** \`${scaffoldCmd}\``,
       `- **Routing:** ${fw.routing}`,
       `- **Required Scripts:** ${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}`,
-      `- **Modern UI/UX & Motion Standard:** Modern Glassmorphism cards, Unique Navigation Menu, Interactive Hero Banner Carousel (prev/next, dots, keyboard/touch, pause on hover/focus), Full Motion & Modern Scroll Interaction Effects (scroll-reveal/stagger, scroll progress, sticky header response, subtle parallax depth — \`prefers-reduced-motion\` safe, zero CLS), WCAG AA contrast, zero emojis, and Konoha branding (\`Build by konoha\` footer + \`<meta name="generator" content="Build by konoha">\`).`,
+      `- **Modern UI/UX & Motion Standard:** 4-gradient color system (4-stop / 4-color harmonious gradient palette for ambient canvas, mesh, hero, and accent surfaces — no flat single-color or 2-stop stock shells), Full Glassmorphism surfaces (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba surface tokens, 1px luminous hairline borders, subtle specular highlight/inner-glow, WCAG AA >= 4.5:1 contrast), Unique Navigation Menu, Interactive Hero Banner Carousel (prev/next, dots, keyboard/touch, pause on hover/focus), Full Motion & Modern Scroll Interaction Effects (scroll-reveal/stagger, scroll progress, sticky header response, subtle parallax depth — \`prefers-reduced-motion\` safe, zero CLS), zero emojis, and Konoha branding (\`Build by konoha\` footer + \`<meta name="generator" content="Build by konoha">\`).`,
       `- **Live Preview:** Launch real-time builder with \`konoha dev\` (\`konoha run dev\` / \`pnpm dev\`) with automatic browser guards in headless/CI/Docker environments.`
     ].join('\n'));
 
     sections.push([
       `## Implementation Phases`,
-      `1. **Phase 1 — Architecture & Design System:** Author the Design Brief, scaffold the ${fw.display} app, configure semantic tokens, typography, color contrast, and layout shell.`,
+      `1. **Phase 1 — Architecture & Design System:** Author the Design Brief, scaffold the ${fw.display} app, configure semantic 4-gradient palette tokens (\`--grad-1..--grad-4\`, \`--grad-mesh\`), full glassmorphism tokens (translucent rgba, blur+saturate, 1px luminous hairline border, specular inner-glow), typography, WCAG AA color contrast (>= 4.5:1), and layout shell.`,
       `2. **Phase 2 — Domain Data & Core Features:** Implement typed data modules and interactive user flows requested in the goal${requirements.length > 0 ? ' (catalog/data seeding, filtering, and payment/checkout flows as specified)' : ''}.`,
-      `3. **Phase 3 — Interactive UI, Motion & Scroll Choreography:** Build Glassmorphism cards, unique navigation, interactive hero banner carousel, scroll-triggered reveals/progress/parallax, and responsive 375/768/1440 layouts.`,
+      `3. **Phase 3 — Interactive UI, Motion & Scroll Choreography:** Build 4-gradient ambient/mesh/hero/accent layers, full glassmorphism cards and overlays, unique navigation, interactive hero banner carousel, scroll-triggered reveals/progress/parallax, and responsive 375/768/1440 layouts.`,
       `4. **Phase 4 — Verification & Delivery Gate:** Run automated tests, Playwright browser checks, \`konoha dev --once\`, \`${fw.validation.join('`, `')}\`, \`aislop scan --changes\`, and Kage review.`
     ].join('\n'));
   } else {
@@ -343,7 +343,7 @@ export function compileGate1ActionPlan(input: CompileGate1PlanInput): CompiledGa
     sections.push([
       `## Target Deliverables`,
       `- Production-ready ${fw.display} application with \`package.json\` scripts (${fw.required_scripts.map((s) => `\`${s}\``).join(', ')}, \`pnpm test\`).`,
-      `- Typed domain data modules, responsive pages, Glassmorphism UI, unique navigation, interactive hero carousel, and scroll interaction effects.`,
+      `- Typed domain data modules, responsive pages, 4-gradient ambient/mesh/hero/accent color system, full glassmorphism UI, unique navigation, interactive hero carousel, and scroll interaction effects.`,
       `- Automated smoke/Playwright verification script wired into the project test runner.`
     ].join('\n'));
 

@@ -298,10 +298,17 @@ function ensureUserBinInPath(): void {
     ? [
         path.join(home, '.local', 'bin'),
         path.join(home, '.cargo', 'bin'),
+        path.join(home, '.opencode', 'bin'),
+        path.join(home, '.bun', 'bin'),
+        path.join(process.env.APPDATA || '', 'npm'),
+        path.join(process.env.LOCALAPPDATA || '', 'pnpm'),
         path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk')
       ]
     : [
         path.join(home, '.local', 'bin'),
+        path.join(home, '.local', 'share', 'pnpm'),
+        path.join(home, '.opencode', 'bin'),
+        path.join(home, '.bun', 'bin'),
         path.join(home, '.cargo', 'bin'),
         '/usr/local/bin',
         '/opt/homebrew/bin'

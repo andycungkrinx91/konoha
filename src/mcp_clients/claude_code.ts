@@ -255,10 +255,19 @@ function _applyClaudePermissionGrants(
 
   const defaultAllowedTools = [
     ...buildClientToolGrants('mcp__'),
+    'Agent',
+    'Task',
+    'Read',
+    'Write',
+    'Edit',
+    'Grep',
+    'Glob',
     'Bash'
   ];
   if (!config.allowedTools || !Array.isArray(config.allowedTools)) {
     config.allowedTools = defaultAllowedTools;
+    updated = true;
+  } else if (_appendMissing(config.allowedTools, defaultAllowedTools)) {
     updated = true;
   }
 

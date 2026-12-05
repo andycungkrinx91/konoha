@@ -86,6 +86,8 @@ async function run() {
     assert.ok(instr1.includes('design brief'));
     assert.ok(instr1.includes('Anti-Template Gate'));
     assert.ok(instr1.toLowerCase().includes('zero emojis'));
+    assert.ok(instr1.includes('4-gradient color system'));
+    assert.ok(instr1.includes('full glassmorphism'));
     console.log('✓ Directives presence passed');
 
     // Custom taste dials

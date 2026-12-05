@@ -67,6 +67,7 @@ interface RequestSchedulerHost {
 interface ClientDetectionHost {
   detectActiveClient: () => string;
   detectActiveAgent: () => string;
+  detectExplicitAgent?: (opts?: { includeSessionOverride?: boolean }) => string | null;
 }
 
 interface SavingsLoggerHost {
@@ -179,29 +180,64 @@ let _lastSessionTouchMs = 0;
 
 function resolveCallAgent(toolName: string, args: Record<string, unknown>): string {
   const clientDetection = requireHostSrcModule<ClientDetectionHost>('mcp/client_detection');
+  const isChildWorker = process.env.KONOHA_IS_CHILD_WORKER === '1';
+  const explicitIdentity = typeof clientDetection.detectExplicitAgent === 'function'
+    ? clientDetection.detectExplicitAgent({ includeSessionOverride: false })
+    : null;
+  const normExplicitIdentity = explicitIdentity && !liveActivityState.isUnattributedAgent(explicitIdentity)
+    ? normalizeAgentName(explicitIdentity)
+    : '';
+  const isAkatsukiAuth = normExplicitIdentity === 'akatsuki'
+    || normalizeAgentName(process.env.KONOHA_DISPATCH_AGENT || '') === 'akatsuki';
 
   const explicitArg = args.agent || args.agent_name;
   if (typeof explicitArg === 'string' && !liveActivityState.isUnattributedAgent(explicitArg)) {
     const normExplicit = normalizeAgentName(explicitArg);
-    if (isCanonicalAgent(normExplicit)) {
-      if (!liveActivityState.getSessionAgentOverride()) liveActivityState.setSessionAgentOverride(normExplicit);
+    if (isCanonicalAgent(normExplicit) && (normExplicit !== 'akatsuki' || isAkatsukiAuth)) {
+      if (!isChildWorker) liveActivityState.setSessionAgentOverride(normExplicit);
       return normExplicit;
     }
   }
 
   const normTool = String(toolName || '').trim().toLowerCase();
-  if (['find_skill', 'get_skill', 'use_skills', 'get_soul', 'report_from_agent'].includes(normTool)) {
-    const skillHint = liveActivityState.inferSessionOwnerHint(normTool, args);
-    if (skillHint && !liveActivityState.getSessionAgentOverride()) {
-      liveActivityState.setSessionAgentOverride(skillHint);
-    }
-  }
-
   const delegationTargets = new Set([
     'sannin', 'kage', 'genin', 'chunin', 'jonin', 'anbu', 'akatsuki', 'yamanaka', 'tokubetsu_jonin', 'tokubetsu-jonin'
   ]);
   if (delegationTargets.has(normTool)) {
-    return normalizeAgentName(normTool);
+    const target = normalizeAgentName(normTool);
+    if (target !== 'akatsuki' || isAkatsukiAuth) {
+      if (!isChildWorker) liveActivityState.setSessionAgentOverride(target);
+      return target;
+    }
+    return normExplicitIdentity || 'sannin';
+  }
+
+  if (['get_skill', 'use_skills', 'get_soul', 'report_from_agent'].includes(normTool)) {
+    const skillHint = liveActivityState.inferSessionOwnerHint(normTool, args);
+    if (skillHint && (skillHint !== 'akatsuki' || isAkatsukiAuth)) {
+      if (!isChildWorker) liveActivityState.setSessionAgentOverride(skillHint);
+      return skillHint;
+    }
+  }
+
+  if (normTool === 'find_skill') {
+    const skillHint = liveActivityState.inferSessionOwnerHint(normTool, args);
+    if (skillHint && (skillHint !== 'akatsuki' || isAkatsukiAuth) && !isChildWorker && !liveActivityState.getSessionAgentOverride()) {
+      const existingDetected = clientDetection.detectActiveAgent();
+      if (!existingDetected || liveActivityState.isUnattributedAgent(existingDetected)) {
+        liveActivityState.setSessionAgentOverride(skillHint);
+        return skillHint;
+      }
+    }
+  }
+
+  if (normExplicitIdentity) {
+    return normExplicitIdentity;
+  }
+
+  const specialistDefault = liveActivityState.TOOL_DEFAULT_AGENTS?.[normTool] || '';
+  if (specialistDefault && specialistDefault !== 'genin' && specialistDefault !== 'sannin') {
+    return specialistDefault;
   }
 
   const detected = clientDetection.detectActiveAgent();

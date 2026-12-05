@@ -180,7 +180,17 @@ function registerCommandCodePermissions(
         config.autoApprove = filteredApprove;
       }
 
-      const defaultAllowedTools = [...common.buildClientToolGrants('mcp__')];
+      const defaultAllowedTools = [
+        ...common.buildClientToolGrants('mcp__'),
+        'Task',
+        'read_file',
+        'read_directory',
+        'grep',
+        'glob',
+        'write_file',
+        'edit_file',
+        'bash'
+      ];
       if (!config.allowedTools || !Array.isArray(config.allowedTools)) {
         config.allowedTools = defaultAllowedTools;
         updated = true;

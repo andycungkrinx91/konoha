@@ -137,7 +137,7 @@ function buildFrontendMaintenanceSkillMarkdown(options: FrontendMaintenanceOptio
     '## Architecture & Stack',
     `- **Framework**: \`${framework}\``,
     `- **Archetype**: \`${archetype}\``,
-    `- **Color Mode**: Dark & Light Mode via semantic CSS custom properties (\`${themeTokens.colorScheme}\`)`,
+    `- **Color Mode**: Dark & Light Mode via semantic CSS custom properties (\`${themeTokens.colorScheme}\`), 4-gradient ambient/mesh/hero/accent color system, and full glassmorphism (\`backdrop-filter: blur(18px) saturate(180%)\`, translucent rgba tokens, 1px luminous hairline borders, specular inner-glow, \`>= 4.5:1\` contrast)`,
     '- **Required Signature**: `<meta name="generator" content="Build by konoha">` in document `<head>` and visible `Build by konoha` signature in `<footer>`.',
     '- **Anti-Slop Policy**: Zero emojis in UI controls/headings, zero hardcoded hex colors outside theme tokens, and dynamic Astra/Fable-grade visual hierarchy.',
     '',

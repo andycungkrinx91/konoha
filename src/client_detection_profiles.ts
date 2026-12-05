@@ -2,8 +2,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { isCanonicalAgent, normalizeAgentName } from '@konoha/kernel';
-import { swallow } from '@konoha/kernel';
+import { isCanonicalAgent, normalizeAgentName, swallow } from '@konoha/kernel';
 
 export interface AgentProfileMetadata {
   agent: string;
@@ -169,4 +168,61 @@ export function findOpenBotAgentTranscript(
     return match;
   }
   return null;
+}
+
+export function encodeWorkspaceSlug(wsPath: string, client: 'claudecode' | 'cursor'): string {
+  const normalized = String(wsPath || '').trim();
+  if (!normalized) return '';
+  if (client === 'cursor') {
+    return normalized
+      .replace(/^[\\/]+/, '')
+      .replace(/^([a-zA-Z]):[\\/]?/, '$1-')
+      .replace(/[^a-zA-Z0-9-]/g, '-');
+  }
+  return normalized.replace(/[^a-zA-Z0-9-]/g, '-');
+}
+
+export function looksLikeForeignWorkspaceSlug(entryName: string): boolean {
+  return (
+    entryName.startsWith('-') ||
+    /^[a-zA-Z]--?/.test(entryName) ||
+    /^(?:home|Users|tmp|var|opt|srv|mnt|Volumes)-/.test(entryName)
+  );
+}
+
+export function resolveScopedProjectBrainDirs(
+  baseDir: string,
+  client: 'claudecode' | 'cursor',
+  wsRootRaw: string | null | undefined
+): string[] {
+  if (!baseDir || !fs.existsSync(baseDir)) return [];
+  const ws = typeof wsRootRaw === 'string' && wsRootRaw.trim() && wsRootRaw !== 'unknown'
+    ? wsRootRaw.trim()
+    : '';
+  const matched: string[] = [];
+  if (ws) {
+    const candidates = [path.resolve(ws)];
+    try {
+      const rp = fs.realpathSync(candidates[0]);
+      if (rp && !candidates.includes(rp)) candidates.push(rp);
+    } catch { /* ignore */ }
+    for (const cand of candidates) {
+      const slug = encodeWorkspaceSlug(cand, client);
+      if (!slug) continue;
+      const full = path.join(baseDir, slug);
+      if (fs.existsSync(full) && !matched.includes(full)) matched.push(full);
+    }
+  }
+
+  const nonPathDirs: string[] = [];
+  try {
+    for (const entry of fs.readdirSync(baseDir)) {
+      if (looksLikeForeignWorkspaceSlug(entry)) continue;
+      const full = path.join(baseDir, entry);
+      try {
+        if (fs.statSync(full).isDirectory() && !matched.includes(full)) nonPathDirs.push(full);
+      } catch { /* ignore */ }
+    }
+  } catch { /* ignore */ }
+  return matched.length > 0 ? [...matched, ...nonPathDirs] : nonPathDirs;
 }

@@ -180,10 +180,17 @@ function buildKonohaFilesMcpEntry(mode = 'execPath') {
   if (!targetScript) return null;
   const clientName = (mode === 'global' || mode === 'execPath') ? 'antigravity' : mode;
   const nodeCmd = resolveCompatibleNode() || process.execPath || 'node';
-  const localBin = path.join(HOME, '.local', 'bin');
-  const cargoBin = path.join(HOME, '.cargo', 'bin');
   const nodeDir = nodeCmd ? path.dirname(nodeCmd) : '';
-  const clientPathEnv = [nodeDir, localBin, cargoBin, process.env.PATH || ''].filter(Boolean).join(path.delimiter);
+  const pathCandidates = [
+    nodeDir,
+    path.join(HOME, '.local', 'bin'),
+    path.join(HOME, '.local', 'share', 'pnpm'),
+    path.join(HOME, '.opencode', 'bin'),
+    path.join(HOME, '.bun', 'bin'),
+    path.join(HOME, '.cargo', 'bin'),
+    ...(process.env.PATH || '').split(path.delimiter)
+  ].filter(Boolean);
+  const clientPathEnv = Array.from(new Set(pathCandidates)).join(path.delimiter);
 
   return {
     type: 'stdio',

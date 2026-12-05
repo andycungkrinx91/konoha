@@ -248,7 +248,7 @@ Whenever generating or modifying Next.js frontend code, execute this pipeline to
 
 Visual direction comes from the 9-field design brief — no fixed palette, theme count, carousel count, or dataset size.
 
-1. **Palette & Type**: Define one project-specific token set in `@theme` (`--color-brand`, `--color-accent`, surfaces, text, borders) from the brief, with WCAG AA contrast. Single theme unless the brief asks for user-selectable themes.
+1. **Palette & Type**: Define a project-specific 4-gradient token set in `@theme` (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, surfaces, text, luminous hairline borders) from the brief, with full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` tokens, `1px` hairline border, specular `inset 0 1px 0` inner-glow) and WCAG AA contrast (`>= 4.5:1`). Single or multi-theme follows the brief.
 2. **Theme Control**: Optional. Add a switcher only when multiple themes exist, and persist the choice under the project's own key — never a shared house key.
 3. **Imagery & Motion**: Choose hero treatment, carousel usage, and hover choreography from the brief. 3D tilt, glow, and gradient treatments are options, not requirements.
 4. **Custom Styled SVG/CSS Logo**: Inline SVG built from the project's token colors, paired with typography matching the actual project name.
@@ -260,20 +260,40 @@ Visual direction comes from the 9-field design brief — no fixed palette, theme
 
 ## 💻 Production-Ready Next.js App Router Component Templates
 
-### 1. `app/globals.css` (Tailwind v4 Project Tokens)
+### 1. `app/globals.css` (Tailwind v4 Project Tokens, 4-Gradient & Full Glassmorphism)
 ```css
 @import "tailwindcss";
 
-:root {
-  /* Project tokens from the design brief — replace these values. */
-  --theme-primary: #4f46e5;
-  --theme-accent: #06b6d4;
-  --theme-gradient: linear-gradient(135deg, var(--theme-primary), var(--theme-accent));
-  --theme-glow: rgba(79, 70, 229, 0.35);
-  --theme-surface: rgba(255, 255, 255, 0.85);
-  --theme-border: rgba(0, 0, 0, 0.08);
+:root,
+[data-theme="dark"] {
+  --bg-canvas: #0c0a0a;
+  --bg-glass: rgba(18, 15, 16, 0.68);
+  --grad-1: var(--theme-grad-1, #f59e0b);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --theme-primary: var(--grad-3);
+  --theme-accent: var(--grad-4);
+  --theme-gradient: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+  --theme-glow: rgba(99, 102, 241, 0.35);
+  --theme-surface: var(--bg-glass);
+  --theme-border: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
 }
-/* Add [data-theme="..."] blocks ONLY when the brief defines multiple themes. */
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+}
+
+.glass-surface {
+  background: linear-gradient(145deg, var(--theme-surface), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--theme-border);
+  box-shadow: var(--glass-specular);
+}
 ```
 
 ### 2. `components/ThemeSwitcher.tsx` (Optional — only when the brief has multiple themes)

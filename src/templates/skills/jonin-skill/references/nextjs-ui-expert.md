@@ -6,12 +6,14 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 
 ## 🎨 Universal UI/UX & Storytelling Invariants (Next.js 16 App Router)
 
-### 1. Dynamic Context-Driven Composition (Astra/Fable Standard)
-- Compose hero stages, section layouts, and interactive surfaces dynamically around the product domain and prompt.
-- Composition, section order, theme count, and navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
+### 1. Dynamic Context-Driven Composition & Compact Navigation
+- Compose hero stages, sections, and interactive surfaces dynamically around the product domain and prompt.
+- Composition, section order, theme count, and compact navigation pattern come from the 9-field design brief; never reuse a house template. Place the brand identity cleanly on the left of a horizontal header (`flex items-center justify-between`).
+- **Compact Frosted-Glass Navigation Rule**: Use a compact frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `text-sm`–`text-base` nav items, compact spacing, `min-h-[44px]` touch target height without giant typography). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` / `text-2xl+` serif nav links or `inset-0` / `h-screen` menu overlays).
 
-### 2. Adaptive Dark & Light Mode + SSR Hydration Safety
-- Choose the theme strategy from the design brief (single or dual theme) and define semantic color tokens (`--bg-canvas`, `--bg-surface`, `--text-primary`, `--text-muted`, `--border-subtle`, `--accent-primary`) with WCAG AA contrast.
+### 2. Adaptive Dark & Light Mode, 4-Gradient Palette & Full Glassmorphism
+- Choose the theme strategy from the design brief (defaulting to dark-first Ink `#0c0a0a` / Bone `#f4efec` + 3-theme `light | dark | system` mode) and define semantic color tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--border-hairline`, `--glass-specular`, `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--text-primary`, `--text-muted`, `--accent-primary`) with WCAG AA contrast (`>= 4.5:1`).
+- Apply the 4-stop / 4-color harmonious gradient across ambient canvas, mesh, hero, and accent surfaces (zero flat single-color or 2-stop stock shells), and enforce full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow).
 - Use a strict `useMounted()` guard before accessing `localStorage` or rendering client-only theme state to guarantee **0 hydration mismatch errors**.
 
 ### 3. Motion Choreography (`motion/react`)
@@ -32,33 +34,56 @@ Canonical design system directives and production blueprints for **Next.js 16.3 
 @import "tailwindcss";
 
 @layer base {
-  :root {
-    /* Replace with the project's tokens from the design brief. */
-    --theme-primary: #4f46e5;
-    --theme-primary-hover: #4338ca;
-    --theme-secondary: #eef2ff;
-    --theme-accent: #06b6d4;
-    --theme-bg: #ffffff;
-    --theme-card: #ffffff;
-    --theme-text: #0f172a;
-    --theme-muted: #64748b;
-    --theme-border: #e2e8f0;
-    /* Add [data-theme="..."] overrides ONLY when the brief defines multiple themes. */
+  :root,
+  [data-theme="dark"] {
+    --bg-canvas: #0c0a0a;
+    --bg-surface: #151212;
+    --bg-glass: rgba(18, 15, 16, 0.68);
+    --text-primary: #f4efec;
+    --text-muted: #c2b9b4;
+    --border-hairline: rgba(244, 239, 236, 0.18);
+    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+    --grad-1: var(--theme-grad-1, #f59e0b);
+    --grad-2: var(--theme-grad-2, #ec4899);
+    --grad-3: var(--theme-grad-3, #6366f1);
+    --grad-4: var(--theme-grad-4, #14b8a6);
+    --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+    --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
+    --theme-primary: var(--grad-3);
+    --theme-primary-hover: var(--grad-2);
+    --theme-secondary: color-mix(in srgb, var(--grad-3) 18%, transparent);
+    --theme-accent: var(--grad-4);
+    --theme-bg: var(--bg-canvas);
+    --theme-card: var(--bg-glass);
+    --theme-text: var(--text-primary);
+    --theme-muted: var(--text-muted);
+    --theme-border: var(--border-hairline);
+  }
+  [data-theme="light"] {
+    --bg-canvas: #f4efec;
+    --bg-surface: #ffffff;
+    --bg-glass: rgba(255, 255, 255, 0.72);
+    --text-primary: #0c0a0a;
+    --text-muted: #524b47;
+    --border-hairline: rgba(12, 10, 10, 0.14);
+    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
   }
 }
 
 body {
-  background-color: var(--theme-bg);
-  color: var(--theme-text);
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+  color: var(--text-primary);
   font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   overflow-x: hidden;
 }
 
 .glass-surface {
-  background: color-mix(in srgb, var(--theme-card) 76%, transparent);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--theme-border);
+  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
+  border: 1px solid var(--border-hairline);
+  box-shadow: var(--glass-specular);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -93,13 +118,13 @@ export function DashboardSidebar({ brandName, items }: { brandName: string; item
   const pathname = usePathname();
 
   return (
-    <aside className="hidden lg:flex w-64 flex-col border-r border-[var(--theme-border)] bg-white/95 backdrop-blur-md min-h-screen sticky top-0 shrink-0">
+    <aside className="hidden lg:flex w-64 flex-col border-r border-[var(--border-hairline)] glass-surface min-h-screen sticky top-0 shrink-0">
       {/* Brand Logo Header */}
-      <div className="h-16 flex items-center gap-3 px-6 border-b border-[var(--theme-border)]">
-        <div className="h-9 w-9 rounded-xl bg-[var(--theme-primary)] flex items-center justify-center text-white font-black text-lg shadow-sm">
+      <div className="h-16 flex items-center gap-3 px-6 border-b border-[var(--border-hairline)]">
+        <div className="h-9 w-9 rounded-xl bg-[image:var(--grad-mesh)] flex items-center justify-center text-white font-black text-lg shadow-sm">
           {brandName.charAt(0)}
         </div>
-        <span className="font-bold text-lg text-gray-900 tracking-tight">{brandName}</span>
+        <span className="font-bold text-lg text-[var(--text-primary)] tracking-tight">{brandName}</span>
       </div>
 
       {/* Navigation Menu */}
@@ -115,11 +140,11 @@ export function DashboardSidebar({ brandName, items }: { brandName: string; item
               className={`flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all ${
                 isActive
                   ? 'bg-[var(--theme-secondary)] text-[var(--theme-primary)] font-semibold shadow-xs'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-gray-900'
+                  : 'text-[var(--text-muted)] hover:bg-[var(--bg-glass)] hover:text-[var(--text-primary)]'
               }`}
             >
               <div className="flex items-center gap-3">
-                <Icon className={`h-5 w-5 ${isActive ? 'text-[var(--theme-primary)]' : 'text-gray-500'}`} />
+                <Icon className={`h-5 w-5 ${isActive ? 'text-[var(--theme-primary)]' : 'text-[var(--text-muted)]'}`} />
                 <span>{item.label}</span>
               </div>
               {item.badge && (
@@ -133,14 +158,14 @@ export function DashboardSidebar({ brandName, items }: { brandName: string; item
       </nav>
 
       {/* User Profile Footer */}
-      <div className="p-4 border-t border-[var(--theme-border)]">
-        <div className="flex items-center gap-3 p-2 rounded-xl bg-gray-50/80">
+      <div className="p-4 border-t border-[var(--border-hairline)]">
+        <div className="flex items-center gap-3 p-2 rounded-xl glass-surface">
           <div className="h-8 w-8 rounded-full bg-[var(--theme-primary)]/20 text-[var(--theme-primary)] flex items-center justify-center font-bold text-xs">
             OP
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-xs font-semibold text-gray-900 truncate">Admin Operator</p>
-            <p className="text-[10px] text-gray-500 truncate flex items-center gap-1">
+            <p className="text-xs font-semibold text-[var(--text-primary)] truncate">Admin Operator</p>
+            <p className="text-[10px] text-[var(--text-muted)] truncate flex items-center gap-1">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
               Connected
             </p>
@@ -153,21 +178,21 @@ export function DashboardSidebar({ brandName, items }: { brandName: string; item
 
 export function DashboardHeader({ title }: { title: string }) {
   return (
-    <header className="sticky top-0 z-30 h-16 border-b border-[var(--theme-border)] bg-white/80 backdrop-blur-md px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+    <header className="sticky top-0 z-30 h-16 border-b border-[var(--border-hairline)] glass-surface px-4 sm:px-6 lg:px-8 flex items-center justify-between">
       <div className="flex items-center gap-4">
-        <h1 className="text-lg font-bold text-gray-900">{title}</h1>
+        <h1 className="text-lg font-bold text-[var(--text-primary)]">{title}</h1>
       </div>
 
       <div className="flex items-center gap-3">
         <div className="relative hidden sm:block">
-          <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
+          <MagnifyingGlass className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--text-muted)]" />
           <input
             type="text"
             placeholder="Search resources, nodes, users..."
-            className="h-9 w-64 rounded-xl border border-[var(--theme-border)] bg-gray-50/60 pl-9 pr-4 text-xs focus:bg-white focus:outline-hidden focus:ring-2 focus:ring-[var(--theme-primary)]"
+            className="h-9 w-64 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-glass)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] pl-9 pr-4 text-xs focus:outline-hidden focus:ring-2 focus:ring-[var(--theme-primary)]"
           />
         </div>
-        <button className="relative rounded-xl p-2 text-gray-600 hover:bg-gray-100 transition-colors">
+        <button className="relative rounded-xl p-2 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-glass)] transition-colors">
           <Bell className="h-5 w-5" />
           <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-red-500" />
         </button>
@@ -197,12 +222,12 @@ export interface MetricCardProps {
 
 export function MetricCard({ label, value, trend, isPositive, subtext }: MetricCardProps) {
   return (
-    <div className="rounded-2xl border border-[var(--theme-border)] bg-white p-5 shadow-xs hover:shadow-md transition-shadow">
-      <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
+    <div className="rounded-2xl glass-surface p-5 transition-shadow">
+      <div className="flex items-center justify-between text-xs text-[var(--text-muted)] font-medium">
         <span>{label}</span>
         <span
           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-semibold ${
-            isPositive ? 'bg-emerald-50 text-emerald-600' : 'bg-rose-50 text-rose-600'
+            isPositive ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
           }`}
         >
           {isPositive ? <TrendUp className="h-3 w-3" /> : <TrendDown className="h-3 w-3" />}
@@ -210,9 +235,9 @@ export function MetricCard({ label, value, trend, isPositive, subtext }: MetricC
         </span>
       </div>
       <div className="mt-3">
-        <span className="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">{value}</span>
+        <span className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text-primary)]">{value}</span>
       </div>
-      <p className="mt-1 text-[11px] text-gray-500">{subtext}</p>
+      <p className="mt-1 text-[11px] text-[var(--text-muted)]">{subtext}</p>
     </div>
   );
 }
@@ -230,11 +255,11 @@ export function SvgAreaChart({ title, points }: { title: string; points: number[
   const areaD = `${pathD} L ${width} ${height} L 0 ${height} Z`;
 
   return (
-    <div className="rounded-2xl border border-[var(--theme-border)] bg-white p-6 shadow-xs">
-      <div className="flex items-center justify-between pb-4 border-b border-gray-100">
+    <div className="rounded-2xl glass-surface p-6">
+      <div className="flex items-center justify-between pb-4 border-b border-[var(--border-hairline)]">
         <div>
-          <h3 className="font-semibold text-gray-900 text-sm">{title}</h3>
-          <p className="text-xs text-gray-500">Real-time throughput telemetry</p>
+          <h3 className="font-semibold text-[var(--text-primary)] text-sm">{title}</h3>
+          <p className="text-xs text-[var(--text-muted)]">Real-time throughput telemetry</p>
         </div>
         <span className="inline-flex items-center gap-1 rounded-lg bg-[var(--theme-secondary)] px-2.5 py-1 text-xs font-semibold text-[var(--theme-primary)]">
           Live (SSR Safe)
@@ -285,23 +310,23 @@ export function PortfolioHero({ name, role, bio }: { name: string; role: string;
         <Sparkle className="h-3.5 w-3.5" />
         <span>Available for Strategic Projects & Architecture</span>
       </div>
-      <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-gray-900 leading-tight">
-        Building high-performance software with <span className="text-[var(--theme-primary)]">{name}</span>
+      <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight text-[var(--text-primary)] leading-tight">
+        Building high-performance software with <span className="bg-[image:var(--grad-mesh)] bg-clip-text text-transparent">{name}</span>
       </h1>
-      <p className="mt-6 text-lg sm:text-xl text-gray-600 max-w-2xl mx-auto leading-relaxed">
+      <p className="mt-6 text-lg sm:text-xl text-[var(--text-muted)] max-w-2xl mx-auto leading-relaxed">
         {bio}
       </p>
       <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
         <Link
           href="#projects"
-          className="inline-flex items-center gap-2 rounded-xl bg-[var(--theme-primary)] px-6 py-3 text-sm font-semibold text-white shadow-md hover:bg-[var(--theme-primary-hover)] transition-all cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl bg-[image:var(--grad-mesh)] px-6 py-3 text-sm font-semibold text-white shadow-md transition-all cursor-pointer"
         >
           View Case Studies
           <ArrowRight className="h-4 w-4" />
         </Link>
         <Link
           href="#contact"
-          className="inline-flex items-center gap-2 rounded-xl border border-[var(--theme-border)] bg-white px-6 py-3 text-sm font-semibold text-gray-800 hover:bg-gray-50 transition-all cursor-pointer"
+          className="inline-flex items-center gap-2 rounded-xl glass-surface px-6 py-3 text-sm font-semibold text-[var(--text-primary)] transition-all cursor-pointer"
         >
           Get in Touch
         </Link>
@@ -320,8 +345,8 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
     <section id="projects" className="py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-8">
         <div>
-          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900">Featured Engineering Work</h2>
-          <p className="text-sm text-gray-500">Selected production architectures and applications</p>
+          <h2 className="text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">Featured Engineering Work</h2>
+          <p className="text-sm text-[var(--text-muted)]">Selected production architectures and applications</p>
         </div>
 
         {/* Filter Tabs */}
@@ -332,8 +357,8 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
               onClick={() => setActiveTab(cat)}
               className={`rounded-xl px-3.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                 activeTab === cat
-                  ? 'bg-[var(--theme-primary)] text-white shadow-sm'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                  ? 'bg-[image:var(--grad-mesh)] text-white shadow-sm'
+                  : 'glass-surface text-[var(--text-muted)] hover:text-[var(--text-primary)]'
               }`}
             >
               {cat}
@@ -346,7 +371,7 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
         {filtered.map((proj) => (
           <div
             key={proj.id}
-            className="group rounded-2xl border border-[var(--theme-border)] bg-white p-6 shadow-xs hover:shadow-xl transition-all duration-300 flex flex-col justify-between"
+            className="group rounded-2xl glass-surface p-6 transition-all duration-300 flex flex-col justify-between"
           >
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -354,25 +379,25 @@ export function ProjectsBento({ projects }: { projects: Project[] }) {
                   {proj.category}
                 </span>
                 <div className="flex items-center gap-2">
-                  <a href={proj.githubUrl} target="_blank" rel="noreferrer" className="text-gray-400 hover:text-gray-800">
+                  <a href={proj.githubUrl} target="_blank" rel="noreferrer" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                     <GithubLogo className="h-4 w-4" />
                   </a>
-                  <a href={proj.demoUrl} target="_blank" rel="noreferrer" className="text-gray-400 hover:text-gray-800">
+                  <a href={proj.demoUrl} target="_blank" rel="noreferrer" className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                     <ExternalLink className="h-4 w-4" />
                   </a>
                 </div>
               </div>
-              <h3 className="font-bold text-gray-900 text-lg group-hover:text-[var(--theme-primary)] transition-colors">
+              <h3 className="font-bold text-[var(--text-primary)] text-lg group-hover:text-[var(--theme-primary)] transition-colors">
                 {proj.title}
               </h3>
-              <p className="mt-2 text-xs sm:text-sm text-gray-600 line-clamp-3">
+              <p className="mt-2 text-xs sm:text-sm text-[var(--text-muted)] line-clamp-3">
                 {proj.description}
               </p>
             </div>
 
-            <div className="mt-6 pt-4 border-t border-gray-100 flex flex-wrap gap-1.5">
+            <div className="mt-6 pt-4 border-t border-[var(--border-hairline)] flex flex-wrap gap-1.5">
               {proj.tags.map((t) => (
-                <span key={t} className="rounded-md bg-gray-50 border border-gray-200 px-2 py-0.5 text-[10px] text-gray-600">
+                <span key={t} className="rounded-md bg-[var(--bg-glass)] border border-[var(--border-hairline)] px-2 py-0.5 text-[10px] text-[var(--text-muted)]">
                   {t}
                 </span>
               ))}
@@ -436,13 +461,13 @@ export function SignatureGlassNav({
     <header className="sticky top-0 z-40 w-full px-4 py-3">
       <div
         aria-hidden="true"
-        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[var(--theme-primary)]"
+        className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-[image:var(--grad-mesh)]"
         style={{ transform: `scaleX(${progress})` }}
       />
       <div
         className={`mx-auto flex max-w-6xl items-center justify-between gap-4 rounded-2xl px-4 py-2.5 transition-all ${
           scrolled
-            ? 'border border-white/20 bg-white/75 backdrop-blur-md shadow-lg dark:bg-slate-900/75'
+            ? 'glass-surface border border-[var(--border-hairline)] shadow-lg'
             : 'border border-transparent bg-transparent'
         }`}
       >
@@ -465,19 +490,19 @@ export function SignatureGlassNav({
           aria-expanded={drawerOpen}
           aria-controls="next-mobile-drawer"
           onClick={() => setDrawerOpen((v) => !v)}
-          className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--theme-border)] bg-white/80 backdrop-blur-md"
+          className="md:hidden inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface"
         >
           {drawerOpen ? <X className="h-5 w-5" /> : <List className="h-5 w-5" />}
         </button>
       </div>
       {drawerOpen && (
-        <nav id="next-mobile-drawer" aria-label="Mobile menu" className="mx-auto mt-2 max-w-6xl rounded-2xl border border-white/20 bg-white/85 p-3 backdrop-blur-md md:hidden">
+        <nav id="next-mobile-drawer" aria-label="Mobile menu" className="ml-auto mt-2 max-w-xs rounded-2xl p-2.5 glass-surface md:hidden">
           {links.map((item) => (
             <Link
               key={item.href}
               href={item.href}
               onClick={() => setDrawerOpen(false)}
-              className="flex min-h-[44px] items-center rounded-xl px-3 text-sm font-medium text-[var(--theme-text)]"
+              className="flex min-h-[44px] items-center rounded-xl px-3 text-[15px] font-medium text-[var(--theme-text)]"
             >
               {item.label}
             </Link>
@@ -534,7 +559,7 @@ export function InteractiveHeroBannerCarousel({
         if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
         touchStartX.current = null;
       }}
-      className="rounded-3xl border border-white/20 bg-white/75 backdrop-blur-md p-8 md:p-12 shadow-xl space-y-6"
+      className="glass-surface rounded-3xl p-8 md:p-12 shadow-xl space-y-6"
     >
       {current && (
         <div aria-live="polite" className="space-y-3">
@@ -560,10 +585,10 @@ export function InteractiveHeroBannerCarousel({
           ))}
         </div>
         <div className="flex items-center gap-2">
-          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--theme-border)] bg-white px-3 cursor-pointer">
+          <button type="button" aria-label="Previous slide" onClick={() => step(-1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
             <CaretLeft className="h-4 w-4" />
           </button>
-          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl border border-[var(--theme-border)] bg-white px-3 cursor-pointer">
+          <button type="button" aria-label="Next slide" onClick={() => step(1)} className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-xl glass-surface text-[var(--text-primary)] px-3 cursor-pointer">
             <CaretRight className="h-4 w-4" />
           </button>
         </div>
@@ -574,7 +599,7 @@ export function InteractiveHeroBannerCarousel({
 ```
 
 ### Blueprint: Aurem + Gluck Reference Style, 3-Theme Zero-FOUC, Route Transition (`template.tsx`), Docking Mobile Nav & `.glb` Lazy Viewer (Next.js 16.5)
-- **Layout & Tokens**: `1300px` max-width container (`px-6`), `py-40` to `py-48` (`160-200px`) section rhythm, `grid-cols-1 md:grid-cols-3` bento (`min-h-[303px]` base / `md:col-span-2 md:row-span-2 min-h-[635px]` featured), Ink `#0c0a0a` base, Bone `#f4efec` text, randomized 4-color gradient + randomized `20+` editorial font pairing, dark-first `backdrop-filter: blur(14px)` glass across all cards and sections (zero generic flat white shells).
+- **Layout & Tokens**: `1300px` max-width container (`px-6`), `py-40` to `py-48` (`160-200px`) section rhythm, `grid-cols-1 md:grid-cols-3` bento (`min-h-[303px]` base / `md:col-span-2 md:row-span-2 min-h-[635px]` featured), Ink `#0c0a0a` base, Bone `#f4efec` text, randomized 4-color gradient (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient` across ambient canvas/mesh/hero/accent surfaces — zero flat 1-2 color shells) + randomized `20+` editorial font pairing, full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` tokens, `1px` luminous hairline border, specular `inset 0 1px 0` inner-glow, `>= 4.5:1` contrast) across all cards, nav, hero, and sections.
 - **Zero-FOUC 3 Theme Modes (`app/layout.tsx`)**: Render synchronous inline `<script>` in `<head>` reading `localStorage` (`'light' | 'dark' | 'system'`) + `matchMedia('(prefers-color-scheme: dark)')` before hydration; expose client toggle via `useMounted()`.
 - **Route Page Transition (`app/template.tsx`)**: `'use client'` wrapper animating `motion.div` curtain overlay over `duration: 1.0`, `ease: [0.63, 0, 0.22, 1]` with `useReducedMotion()` bypass.
 - **Mobile Docking Bottom Navigation (`components/primitives/MobileDockNav.tsx`)**: Fixed bottom frosted bar (`md:hidden pb-safe`) with `@phosphor-icons/react` spring scale micro-interactions + `min-h-[44px] min-w-[44px]` targets and `pb-20 md:pb-0` page clearance.

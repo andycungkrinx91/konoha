@@ -23,7 +23,9 @@ async function runTests() {
   const navConfigPath = path.join(__dirname, '..', 'apps', 'web', 'src', 'lib', 'shared', 'ui', 'navConfig.ts');
   const navConfigContent = fs.readFileSync(navConfigPath, 'utf8');
   assert.ok(
-    layoutContent.includes('getNavSections()') && layoutContent.includes("pathname.startsWith('/3d/')"),
+    layoutContent.includes('getNavSections()') &&
+      layoutContent.includes('isNavItemActive(') &&
+      navConfigContent.includes("pathname.startsWith('/3d/')"),
     '+layout.svelte must render navigation sections from navConfig.ts with /3d/ route matching'
   );
   assert.ok(

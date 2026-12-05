@@ -172,8 +172,9 @@ export function inferSessionOwnerHint(toolName: unknown, args: Record<string, un
     const hinted = extractSkillOwnerAgent(rawTarget);
     if (hinted) return hinted;
   }
-  if (normTool === 'web_search' || normTool === 'image_search') return 'chunin';
   if (DELEGATION_TOOL_SET.has(normTool)) return normalizeAgentName(normTool);
+  const mapped = TOOL_DEFAULT_AGENTS[normTool];
+  if (mapped && mapped !== 'genin' && mapped !== 'sannin') return mapped;
   return '';
 }
 

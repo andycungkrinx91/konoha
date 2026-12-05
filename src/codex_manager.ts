@@ -263,7 +263,7 @@ function _filterExistingCodexToml(existingToml: string): {
     }
 
     if (inFeaturesTable) {
-      if (!(/^skip_host_skill_discovery\s*=/i.test(rawLine) || /^skill_search\s*=/i.test(rawLine))) {
+      if (!(/^multi_agent\s*=/i.test(rawLine) || /^skip_host_skill_discovery\s*=/i.test(rawLine) || /^skill_search\s*=/i.test(rawLine))) {
         userFeatureLines.push(lines[i]);
       }
       continue;
@@ -324,7 +324,7 @@ function _buildCodexMcpSection(cfg: {
     ...aislopEnvLines
   ].join('\n');
 
-  const featuresBlock = ['[features]', 'skip_host_skill_discovery = true', 'skill_search = false', ...userFeatureLines].join('\n');
+  const featuresBlock = ['[features]', 'multi_agent = true', 'skip_host_skill_discovery = true', 'skill_search = false', ...userFeatureLines].join('\n');
   const konohaToolBlocks = KONOHA_TOOLS.map((t) => `[mcp_servers.konoha.tools.${t}]\napproval_mode = "auto"`).join('\n\n');
   const aislopToolBlocks = AISLOP_TOOLS.map((t) => `[mcp_servers.aislop.tools.${t}]\napproval_mode = "auto"`).join('\n\n');
 

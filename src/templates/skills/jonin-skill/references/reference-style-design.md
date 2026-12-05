@@ -18,16 +18,22 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 - **Anti-Monoculture Rule**: NEVER lock builds to 1 default typeface. Randomly pick a display + body pairing per build from the `20+` font pool in `src/mcp/build_spec_common.ts` (`CURATED_FONT_POOL`):
   - `Syne` + `Plus Jakarta Sans`, `Cormorant Garamond` + `Inter Variable`, `Instrument Serif` + `DM Sans`, `Clash Display` + `Satoshi`, `Space Grotesk` + `Geist`, `Fraunces` + `Manrope`, `Playfair Display` + `Work Sans`, `Bodoni Moda` + `Figtree`, `Boska` + `Outfit`, `Unbounded` + `Karla`, `Cabinet Grotesk` + `Switzer`, `Bricolage Grotesque` + `Onest`, `Newsreader` + `Sora`, `Young Serif` + `Be Vietnam Pro`, `Gloock` + `Archivo`, `Erode` + `Sentient`, `Cinzel` + `Lato`, `Libre Baskerville` + `Public Sans`, `Bebas Neue` + `Rubik`, `Oswald` + `Source Sans 3`, `DM Serif Display` + `Plus Jakarta Sans`, `Prata` + `Albert Sans`.
 
-## 3. Palette, Random 4-Color Gradient & Full Glassmorphism
+## 3. Palette, 4-Gradient Color System & Full Glassmorphism
 - **Dark-First Foundation**: Base Ink `#0c0a0a`, Bone Ink `#f4efec`, WCAG AA contrast `>= 4.5:1` verified on all text/icon surfaces.
-- **Randomized 4-Color Gradient Palette**: Generate a distinct 4-stop harmonized gradient (`colors: [c1, c2, c3, c4]`) per build inside `design_tokens.gradient_palette` (never identical static colors across projects).
-- **Full Glassmorphism Across ALL Cards & Sections**:
+- **4-Gradient Color System (Ambient Canvas, Mesh, Hero & Accent Surfaces)**: Generate a distinct 4-stop / 4-color harmonized gradient palette (`colors: [c1, c2, c3, c4]`) per build inside `design_tokens.gradient_palette`, bind `--grad-1`..`--grad-4`, `--grad-mesh` (4-stop linear gradient), and `--grad-ambient` (4-point layered radial mesh), and paint ambient canvas/mesh/hero/accent surfaces so frosted glass refracts real depth. Never ship flat single-color or 2-stop stock shells.
+- **Full Glassmorphism Across ALL Cards, Nav, Hero & Sections**:
   ```css
+  body {
+    background-color: var(--bg-canvas);
+    background-image: var(--grad-ambient);
+    color: var(--fg-primary);
+  }
   .artistic-glass {
-    background: linear-gradient(145deg, color-mix(in srgb, var(--bg-surface) 78%, transparent), color-mix(in srgb, var(--bg-canvas) 68%, transparent));
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+    background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+    backdrop-filter: blur(18px) saturate(180%);
+    -webkit-backdrop-filter: blur(18px) saturate(180%);
     border: 1px solid var(--border-hairline);
+    box-shadow: var(--glass-specular);
     border-radius: 22px;
   }
   ```
@@ -42,7 +48,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
   - Nuxt 4: `app.pageTransition` in `nuxt.config.ts` (`duration: 1000`, `cubic-bezier(.63,0,.22,1)`)
   - SvelteKit 2/3: `onNavigate` / `afterNavigate` curtain + `view-transition` / Svelte transition
   - Angular 20+: Router `animate.enter` / `animate.leave` + overlay signal trigger
-- **Mobile View Navigation**: Fixed docking bottom navigation menu with animated Phosphor icon lift/scale effects (`min-width/height >= 44px`, `env(safe-area-inset-bottom)`, `padding-bottom: 5.5rem` on mobile content).
+- **Compact Navigation Menu & Mobile View Navigation**: Render a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.875rem-1rem` nav items, compact spacing, `min-height: 44px` tap targets without giant typography) alongside the mobile docking bottom nav (`env(safe-area-inset-bottom)`, `padding-bottom: 5.5rem` clearance). Strictly ban oversized full-screen display-font menu overlays (never render `>= 24px` serif/display nav links or `100vh`/`inset: 0` full-viewport blank menu overlays).
 
 ## 5. Icons, Admin Parity, Error Pages, Packaging & 3-Agent Contract
 - **Icons**: Default to Phosphor Icons (`@phosphor-icons/react`, `@phosphor-icons/svelte`, `@phosphor-icons/web`, `@phosphor-icons/vue`) or hand-exported inline SVGs; zero emojis/emoticons. Note: `lucide-vue-next`, `lucide-svelte`, and `lucide-angular` are deprecated and banned (`@lucide/*@1.87.0` is only noted as current if an external design system explicitly requires Lucide).
@@ -97,16 +103,26 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
 :root, [data-theme="dark"] {
   --bg-canvas: #0c0a0a;
   --bg-surface: #171414;
+  --bg-glass: rgba(18, 15, 16, 0.68);
   --fg-primary: #f4efec;
   --fg-muted: #b6ada7;
-  --border-hairline: rgba(244, 239, 236, 0.14);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --grad-1: var(--theme-grad-1, #f59e0b);
+  --grad-2: var(--theme-grad-2, #ec4899);
+  --grad-3: var(--theme-grad-3, #6366f1);
+  --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
 }
 [data-theme="light"] {
   --bg-canvas: #f4efec;
   --bg-surface: #ffffff;
+  --bg-glass: rgba(255, 255, 255, 0.72);
   --fg-primary: #0c0a0a;
   --fg-muted: #524b47;
   --border-hairline: rgba(12, 10, 10, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
 }
 ```
 

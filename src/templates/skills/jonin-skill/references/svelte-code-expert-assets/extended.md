@@ -87,7 +87,7 @@ For UI components, see `svelte-ui-expert.md`.
 ## Premium Visual Standards & 3D Interactivity Guidelines
 
 All generated Svelte code must conform to the following baseline visual standards:
-1. **Project Token Set**: Define one semantic variable set from the design brief; single theme unless the brief asks for user-selectable themes.
+1. **4-Gradient & Full Glassmorphism Token Set**: Define `--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`, `--bg-glass` translucent `rgba`, `1px` `--border-hairline`, and `--glass-specular` (`inset 0 1px 0`) with `backdrop-filter: blur(18px) saturate(180%)` and WCAG AA `>= 4.5:1` contrast (zero flat single-color or 2-stop stock shells). Single or multi-theme follows the design brief.
 2. **Theme Control**: Optional. Render a switcher only when more than one theme exists, persisted under a project-specific key.
 3. **Optional 3D Hero**: Only when the brief calls for a banner. Perspective depth, max tilt, autoplay timing, thumbnails, keyboard controls, touch fallback, and reduced-motion behavior are project decisions.
 4. **Accessible Interaction**: Use SvelteKit-native routing, semantic controls, focus states, `aria-pressed` where applicable, and teardown for timers, listeners, observers, and animation frames.

@@ -9,13 +9,14 @@ Canonical design system directives and production blueprints for **Nuxt 4.3 + Vu
 1. **Brief-Driven Dynamic Composition & Clean Module Configuration**:
    - Compose hero stages, sections, and file-based Nuxt routes dynamically from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Keep `nuxt.config.ts` minimal without stock Nuxt UI / `@nuxtjs/tailwindcss` defaults; define custom semantic tokens (`--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast.
-2. **Modern Glassmorphism**:
-   - Apply translucent frosted glass (`backdrop-filter: blur(14px)`), crisp 1px hairline borders, and subtle foreground elevation selectively to focal surfaces (1-2 key cards/drawers/navigation bar).
+2. **4-Gradient Color System & Full Glassmorphism**:
+   - Apply a 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop stock shells.
+   - Apply full frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation capsules, hero stages, and drawers.
 3. **Full Motion & Modern Scroll Interaction Effects**:
    - Combine `motion-v` (`<Motion>`, `<AnimatePresence>`) with the official `'motion'` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-nuxt`) using GPU `transform`/`opacity` transitions inside `onMounted()` and cleaned up in `onBeforeUnmount()`.
    - Implement scroll reveal staggers, a live reading scroll progress bar, sticky glass navbar response, and subtle transform parallax with zero CLS and `@media (prefers-reduced-motion: reduce)` fallbacks.
-4. **Unique Modern Navigation Menu**:
-   - Craft a distinct frosted glass command capsule + contextual drawer with `>= 44x44px` tap targets, `Escape`/keyboard support, and zero duplicated navigation trees across viewports.
+4. **Compact Frosted-Glass Navigation Menu**:
+   - Craft a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard support, zero duplicated navigation trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
 5. **Interactive Hero Banner Carousel**:
    - Implement `aria-roledescription="carousel"`, real prev/next buttons, clickable slide dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus pause, smooth transitions, and `prefers-reduced-motion` guard.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
@@ -49,15 +50,18 @@ useHead({
 [data-theme="dark"] {
   --bg-canvas: #0c0a0a;
   --bg-surface: #151212;
-  --bg-glass: rgba(21, 18, 18, 0.78);
+  --bg-glass: rgba(18, 15, 16, 0.68);
   --text-primary: #f4efec;
   --text-muted: #c2b9b4;
-  --border-hairline: rgba(244, 239, 236, 0.14);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
   --grad-1: var(--theme-grad-1, #f97316);
   --grad-2: var(--theme-grad-2, #ec4899);
   --grad-3: var(--theme-grad-3, #6366f1);
   --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --container-max: 1300px;
   --section-pad-y: clamp(10rem, 14vw, 12.5rem);
 }
@@ -65,10 +69,17 @@ useHead({
 [data-theme="light"] {
   --bg-canvas: #f4efec;
   --bg-surface: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.78);
+  --bg-glass: rgba(255, 255, 255, 0.72);
   --text-primary: #0c0a0a;
   --text-muted: #475569;
-  --border-hairline: rgba(12, 10, 10, 0.12);
+  --border-hairline: rgba(12, 10, 10, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+  color: var(--text-primary);
 }
 
 .bento-matrix {
@@ -81,10 +92,11 @@ useHead({
 }
 
 .glass-surface {
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid var(--border-hairline);
+  box-shadow: var(--glass-specular);
   border-radius: 20px;
   transition: transform 400ms cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -172,12 +184,13 @@ onBeforeUnmount(() => {
       </button>
     </div>
 
-    <nav v-if="drawerOpen" id="nuxt-mobile-drawer" aria-label="Mobile menu" class="glass-surface mobile-drawer">
+    <nav v-if="drawerOpen" id="nuxt-mobile-drawer" aria-label="Mobile menu" class="glass-surface mobile-drawer" style="max-width: 20rem; margin: 0.5rem 0 0 auto; font-size: 0.9375rem;">
       <NuxtLink
         v-for="item in links"
         :key="item.to"
         :to="item.to"
         class="drawer-item"
+        style="min-height: 44px; font-size: 0.9375rem;"
         @click="drawerOpen = false"
       >
         {{ item.label }}

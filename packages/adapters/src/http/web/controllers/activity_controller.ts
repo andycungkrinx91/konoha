@@ -140,6 +140,25 @@ function queryDatabaseActivity(windowMinutes: number = 60, limit: number = 60): 
   return { nowMs, activeCutoffMs, liveBurstCutoffMs, activeSessions, recentToolCalls, sdlcTasks, toolSummary };
 }
 
+function _extractActiveSliceAgents(evidenceObj: AnyRec): string[] {
+  const result: string[] = [];
+  const lists = [evidenceObj?.todos, evidenceObj?.tasks];
+  for (const list of lists) {
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const rec = item as AnyRec;
+      const itemStatus = String(rec.status || '').trim().toLowerCase();
+      if (itemStatus && !['in_progress', 'running', 'executing', 'remediating'].includes(itemStatus)) continue;
+      const rawAgent = rec.agent || rec.assigned_agent;
+      if (typeof rawAgent !== 'string' || !rawAgent.trim()) continue;
+      const norm = normalizeAgentId(rawAgent);
+      if (norm && norm !== 'sannin' && !result.includes(norm)) result.push(norm);
+    }
+  }
+  return result;
+}
+
 function parseTaskRow(row: AnyRec): AnyRec {
   let evidenceObj: AnyRec = {};
   if (row && row.evidence) {
@@ -158,10 +177,18 @@ function parseTaskRow(row: AnyRec): AnyRec {
   const updatedMs = parseTimestampMs(row?.updated_at || row?.created_at);
   const durationMs = createdMs > 0 && updatedMs >= createdMs ? (updatedMs - createdMs) : 0;
   const normalizedStatus = normalizeExecutionStatus(evidenceObj?.hitl_gate || row?.status);
+  const primaryAgent = evidenceObj?.active_agent
+    || evidenceObj?.agent
+    || evidenceObj?.assigned_agent
+    || evidenceObj?.direct_subagent
+    || evidenceObj?.subagent
+    || 'sannin';
+  const activeSliceAgents = _extractActiveSliceAgents(evidenceObj);
   return {
     ...row,
     title: derivedTitle,
-    agent: evidenceObj?.agent || evidenceObj?.assigned_agent || evidenceObj?.subagent || 'sannin',
+    agent: primaryAgent,
+    active_slice_agents: activeSliceAgents,
     client: normalizeClientId(row?.client || evidenceObj?.client || 'antigravity'),
     tool: evidenceObj?.tool || evidenceObj?.last_tool || 'sannin',
     workflow: evidenceObj?.workflow || evidenceObj?.phase || evidenceObj?.stage || row?.review_mode || 'sdlc-langgraph',
@@ -235,6 +262,38 @@ function populateClientAndAgentNodes(graph: GraphHelpers, rawData: ActivityRawDa
   return clientsPayload;
 }
 
+function _activateTaskSliceNodes(
+  graph: GraphHelpers,
+  task: AnyRec,
+  primaryAgentId: string,
+  execStatus: string
+): void {
+  if (!Array.isArray(task.active_slice_agents)) return;
+  for (const sliceAgent of task.active_slice_agents as string[]) {
+    if (!sliceAgent || sliceAgent === primaryAgentId) continue;
+    const sliceNode = graph.nodeMap.get(`agent:${sliceAgent}`);
+    if (!sliceNode) continue;
+    sliceNode.active = true;
+    sliceNode.status = (task.execution_status || task.status || 'running') as string;
+    sliceNode.harness_state = 'working';
+    sliceNode.last_active_at = (task.updated_at || task.created_at) as string;
+    if (!sliceNode.task_id) {
+      sliceNode.task_id = task.id;
+      sliceNode.task_title = task.title;
+      sliceNode.phase = task.phase || 'implementation';
+      sliceNode.workflow = task.workflow || task.phase || 'sdlc-langgraph';
+      sliceNode.client = task.client || 'antigravity';
+      sliceNode.tool = task.tool || 'sannin';
+      sliceNode.execution_status = execStatus;
+      sliceNode.evidence = task.evidence_summary || 'Verified runtime telemetry';
+    }
+    graph.upsertEdge('agent:sannin', `agent:${sliceAgent}`, {
+      kind: 'sdlc_task', status: (task.execution_status || task.status || 'running') as string, active: true, weight: 2,
+      last_timestamp: (task.updated_at || task.created_at) as string, label: (task.phase || task.status || 'active') as string
+    });
+  }
+}
+
 function populateTasksAndTools(graph: GraphHelpers, rawData: ActivityRawData): { formattedTasks: AnyRec[]; formattedToolCalls: AnyRec[] } {
   const { liveActivityState: liveActivity } = require('@konoha/kernel');
   const { sdlcTasks, toolSummary, recentToolCalls, activeCutoffMs, liveBurstCutoffMs } = rawData;
@@ -265,11 +324,15 @@ function populateTasksAndTools(graph: GraphHelpers, rawData: ActivityRawData): {
     if (agentNode && isTaskActive) {
       agentNode.active = true;
       agentNode.status = (t.execution_status || t.status || 'running') as string;
+      agentNode.harness_state = 'working';
       agentNode.last_active_at = (t.updated_at || t.created_at) as string;
       graph.upsertEdge('agent:sannin', `agent:${agentId}`, {
         kind: 'sdlc_task', status: (t.execution_status || t.status || 'running') as string, active: true, weight: 2,
         last_timestamp: (t.updated_at || t.created_at) as string, label: (t.phase || t.status || 'active') as string
       });
+    }
+    if (isTaskActive) {
+      _activateTaskSliceNodes(graph, t, agentId, (t.execution_status || normalizeExecutionStatus(t.status)) as string);
     }
     return {
       id: t.id, task_id: t.id, title: t.title || `Task #${t.id}`, description: t.description || '',
@@ -414,16 +477,22 @@ function applyLiveRecordToGraph(
   const agentNode = graph.nodeMap.get(`agent:${agentId}`);
   if (agentNode) {
     const harnessState = rec.harness_state || (rec.state === 'executing' ? 'working' : 'working');
-    agentNode.harness_state = harnessState;
+    const existingActiveMs = parseTimestampMs(agentNode.last_active_at);
+    const hasNewerActiveWork = Boolean(agentNode.active) && existingActiveMs > rec.updated_at_ms;
     if (harnessState === 'waiting_for_user') {
+      agentNode.harness_state = harnessState;
       agentNode.active = false;
       agentNode.status = 'waiting_for_user';
       agentNode.execution_status = 'awaiting-approval';
     } else if (harnessState === 'needs_look') {
-      agentNode.active = false;
-      agentNode.status = 'needs_look';
-      agentNode.execution_status = 'failed';
+      if (!hasNewerActiveWork) {
+        agentNode.harness_state = harnessState;
+        agentNode.active = false;
+        agentNode.status = 'needs_look';
+        agentNode.execution_status = 'failed';
+      }
     } else {
+      agentNode.harness_state = harnessState;
       agentNode.active = true;
       agentNode.status = rec.state === 'executing' ? 'executing' : 'active';
       agentNode.execution_status = 'running';

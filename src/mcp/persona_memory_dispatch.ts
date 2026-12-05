@@ -36,6 +36,30 @@ interface PersonaDispatchArgs {
   raw?: boolean;
 }
 
+type MemRecord = Record<string, unknown> & {
+  id?: unknown; agent_name?: unknown; memory_type?: unknown; domain?: unknown;
+  verification_status?: unknown; lifecycle_status?: unknown; confidence?: unknown;
+  source_type?: unknown; source_ref?: unknown; title?: unknown; content?: unknown;
+  updated_at?: unknown;
+};
+
+function _defaultBoundPersonaMemories(mems: unknown): MemRecord[] {
+  return ((mems as MemRecord[]) || []).map((m) => ({
+    id: m.id,
+    agent_name: m.agent_name,
+    memory_type: m.memory_type,
+    domain: m.domain || 'persona',
+    verification_status: m.verification_status || 'confirmed',
+    lifecycle_status: m.lifecycle_status || 'active',
+    confidence: m.confidence ?? 1.0,
+    source_type: m.source_type || 'agent',
+    source_ref: m.source_ref || '',
+    title: m.title,
+    content: m.content && String(m.content).length > 300 ? String(m.content).substring(0, 300) + '...' : m.content,
+    updated_at: m.updated_at
+  }));
+}
+
 function _queryOrList<TOpts>(
   fn: (opts: TOpts) => unknown,
   verb: string,
@@ -64,7 +88,7 @@ function dispatchPersonaMemory(
   toolName: string,
   args: PersonaDispatchArgs,
   agent: string | null,
-  boundPersonaMemories: (mems: unknown) => unknown[]
+  boundPersonaMemories: (mems: unknown) => unknown[] = _defaultBoundPersonaMemories
 ): string | null {
   if (toolName === 'save_persona_memory') {
     const targetAgent = args.agent_name || agent;

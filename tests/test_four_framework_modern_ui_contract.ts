@@ -24,6 +24,10 @@ const { ensureChromiumOrSkip, handleChromiumLaunchFailure } = require('./helpers
 
 const ROOT = path.resolve(__dirname, '..');
 const { buildFromText, buildFromSource, CURATED_FONT_POOL } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
+const { compileGate1ActionPlan } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'gate1_plan_compiler'));
+const { buildAgentContract } = require(path.join(ROOT, 'dist', 'src', 'agent_contract'));
+const { buildOmpWorkflowAddendum } = require(path.join(ROOT, 'dist', 'src', 'omp_templates'));
+const { buildPiWorkflowAddendum } = require(path.join(ROOT, 'dist', 'src', 'pi_workflow_mandate'));
 const runtimeState = require(path.join(ROOT, 'dist', 'src', 'mcp', 'runtime_state'));
 const { MAX_CONTENT_SIZE, smartTruncate } = require(path.join(ROOT, 'dist', 'src', 'mcp', 'skills_common'));
 
@@ -40,7 +44,18 @@ const REQUIRED_DIRECTIVE_TOKENS = [
   '333x303',
   '#0c0a0a',
   '#f4efec',
+  '4-Gradient Color System',
+  'harmonious 4-stop / 4-color gradient',
+  'ambient canvas, mesh, hero, and accent surfaces',
   '4-color gradient',
+  'Full Glassmorphism',
+  'backdrop-filter: blur(18px) saturate(180%)',
+  'translucent rgba surface tokens',
+  '1px luminous hairline borders',
+  'specular highlight',
+  'compact frosted-glass navigation bar or compact popover/command pill',
+  '14px-16px nav items',
+  'ban oversized full-screen display-font menu overlays',
   '20+ font pool',
   'light, dark, and system',
   'docking bottom navigation',
@@ -71,17 +86,25 @@ function buildShowcaseHtml(): string {
     :root {
       --bg-canvas: #0b1120;
       --bg-surface: #111a2e;
-      --bg-glass: rgba(17, 26, 46, 0.78);
+      --bg-glass: rgba(17, 26, 46, 0.72);
       --text-primary: #f8fafc;
       --text-muted: #cbd5e1;
-      --border-hairline: rgba(248, 250, 252, 0.16);
+      --border-hairline: rgba(248, 250, 252, 0.18);
+      --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+      --grad-1: #f59e0b;
+      --grad-2: #ec4899;
+      --grad-3: #6366f1;
+      --grad-4: #14b8a6;
+      --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+      --grad-ambient: radial-gradient(circle at 14% 18%, rgba(245, 158, 11, 0.22) 0%, transparent 48%), radial-gradient(circle at 86% 16%, rgba(236, 72, 153, 0.2) 0%, transparent 46%), radial-gradient(circle at 78% 82%, rgba(99, 102, 241, 0.2) 0%, transparent 52%), radial-gradient(circle at 18% 84%, rgba(20, 184, 166, 0.22) 0%, transparent 50%);
       --accent: #38bdf8;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      background: var(--bg-canvas);
+      background-color: var(--bg-canvas);
+      background-image: var(--grad-ambient);
       color: var(--text-primary);
       min-height: 220vh;
     }
@@ -89,7 +112,7 @@ function buildShowcaseHtml(): string {
       position: fixed;
       inset: 0 0 auto 0;
       height: 4px;
-      background: var(--accent);
+      background: var(--grad-mesh);
       transform-origin: left center;
       transform: scaleX(0);
       z-index: 60;
@@ -113,9 +136,10 @@ function buildShowcaseHtml(): string {
     }
     .nav-shell.is-scrolled .nav-capsule {
       background: var(--bg-glass);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
       border-color: var(--border-hairline);
+      box-shadow: var(--glass-specular);
     }
     .desktop-nav { display: flex; gap: 12px; }
     .desktop-nav a { color: var(--text-primary); text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; padding: 0 12px; }
@@ -132,13 +156,16 @@ function buildShowcaseHtml(): string {
     }
     .mobile-drawer {
       display: none;
-      max-width: 1120px;
-      margin: 8px auto 0;
-      padding: 12px;
+      max-width: 20rem;
+      margin: 8px 0 0 auto;
+      padding: 10px;
       border-radius: 16px;
+      font-size: 15px;
       background: var(--bg-glass);
-      backdrop-filter: blur(14px);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
       border: 1px solid var(--border-hairline);
+      box-shadow: var(--glass-specular);
     }
     .mobile-drawer.open { display: flex; flex-direction: column; gap: 8px; }
     @media (max-width: 760px) {
@@ -147,9 +174,10 @@ function buildShowcaseHtml(): string {
     }
     .glass-card {
       background: var(--bg-glass);
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(18px) saturate(180%);
+      -webkit-backdrop-filter: blur(18px) saturate(180%);
       border: 1px solid var(--border-hairline);
+      box-shadow: var(--glass-specular);
       border-radius: 18px;
       padding: 28px;
     }
@@ -312,7 +340,11 @@ function verifyBuildSpecContracts(): void {
       for (const token of REQUIRED_DIRECTIVE_TOKENS) {
         assert.ok(textDirJoined.includes(token), `buildFromText(${fw.id}) missing directive token: ${token}`);
       }
-      assert.equal(textSpec.design_tokens.glass_surface, 'backdrop-filter: blur(14px)');
+      assert.equal(textSpec.design_tokens.glass_surface, 'backdrop-filter: blur(18px) saturate(180%)');
+      assert.ok(String(textSpec.design_tokens.glass_background_dark || '').includes('rgba('));
+      assert.ok(String(textSpec.design_tokens.glass_background_light || '').includes('rgba('));
+      assert.ok(String(textSpec.design_tokens.glass_border || '').includes('1px solid'));
+      assert.ok(String(textSpec.design_tokens.glass_specular_highlight || '').includes('inset 0 1px 0'));
       assert.equal(textSpec.design_tokens.carousel_role, 'aria-roledescription="carousel"');
       assert.deepEqual(textSpec.design_tokens.theme_modes, ['light', 'dark', 'system']);
       assert.equal(textSpec.design_tokens.container_max_width, '1300px');
@@ -324,12 +356,16 @@ function verifyBuildSpecContracts(): void {
       assert.equal(textSpec.design_tokens.verified_npm_baseline.next, '16.5.0');
       assert.equal(textSpec.design_tokens.verified_npm_baseline.three, '0.187.0');
       assert.equal(textSpec.design_tokens.gradient_palette.colors.length, 4);
+      assert.ok(String(textSpec.design_tokens.gradient_palette.css_mesh_gradient || '').includes('radial-gradient'));
 
       const srcRaw = buildFromSource(`source-${fw.id}`, tmpDir, fw.id);
       assert.ok(Buffer.byteLength(srcRaw, 'utf8') < 25000, `buildFromSource(${fw.id}) payload must be < 25000 bytes`);
       const srcSpec = JSON.parse(srcRaw);
       assert.equal(srcSpec.status, 'success', `buildFromSource failed for ${fw.id}`);
       assert.equal(srcSpec.framework_display, fw.display, `Source display mismatch for ${fw.id}`);
+      assert.equal(srcSpec.design_tokens.glass_surface, 'backdrop-filter: blur(18px) saturate(180%)');
+      assert.equal(srcSpec.design_tokens.gradient_palette.colors.length, 4);
+      assert.ok(String(srcSpec.design_tokens.gradient_palette.css_mesh_gradient || '').includes('radial-gradient'));
       assert.ok(srcSpec.required_skills.includes('jonin-skill/reference-style-design'), `Source missing reference-style-design for ${fw.id}`);
       assert.deepEqual(srcSpec.collaboration_contract.required_agents, ['jonin', 'chunin', 'yamanaka']);
       const srcDirJoined = (srcSpec.directives || []).join('\n');
@@ -362,6 +398,8 @@ function verifyBuildSpecContracts(): void {
 function verifyJoninSkillParity(): void {
   const skillDir = path.join(ROOT, 'src', 'templates', 'skills', 'jonin-skill');
   const entry = fs.readFileSync(path.join(skillDir, 'SKILL.md'), 'utf8');
+  assert.ok(entry.includes('saturate(180%)') && entry.includes('inset 0 1px 0'), 'jonin-skill/SKILL.md must enforce full glassmorphism');
+  assert.ok(entry.includes('--grad-1') && entry.includes('--grad-ambient'), 'jonin-skill/SKILL.md must enforce 4-gradient tokens');
   const digest = smartTruncate(entry, MAX_CONTENT_SIZE, 'jonin-skill');
   assert.equal(digest.truncated, false, `jonin-skill/SKILL.md must stay under ${MAX_CONTENT_SIZE} B pointer budget`);
 
@@ -395,9 +433,22 @@ function verifyJoninSkillParity(): void {
     'references/angular-ui-expert.md'
   ]) {
     const body = fs.readFileSync(path.join(skillDir, uiRel), 'utf8');
-    for (const marker of ['backdrop-filter: blur', 'aria-roledescription="carousel"', 'ArrowRight', 'prefers-reduced-motion', 'Build by konoha', 'konoha dev', '1300px', 'localStorage', 'primary_glb_path', '3400', '404']) {
+    for (const marker of ['backdrop-filter: blur', 'saturate(180%)', 'inset 0 1px 0', '--grad-1', '--grad-4', '--grad-ambient', '14px-16px', 'oversized full-screen display-font menu overlays', 'aria-roledescription="carousel"', 'ArrowRight', 'prefers-reduced-motion', 'Build by konoha', 'konoha dev', '1300px', 'localStorage', 'primary_glb_path', '3400', '404']) {
       assert.ok(body.includes(marker), `${uiRel} missing required parity marker: ${marker}`);
     }
+  }
+  for (const codeRel of [
+    'references/nextjs-code-expert.md',
+    'references/svelte-code-expert.md',
+    'references/nuxt-code-expert.md',
+    'references/angular-code-expert.md',
+    'references/reference-style-design.md'
+  ]) {
+    const body = fs.readFileSync(path.join(skillDir, codeRel), 'utf8');
+    for (const marker of ['--grad-1', '--grad-4', '--grad-ambient', 'saturate(180%)', 'inset 0 1px 0']) {
+      assert.ok(body.includes(marker), `${codeRel} missing 4-gradient/full-glass marker: ${marker}`);
+    }
+    assert.equal(body.includes('linear-gradient(135deg, #4f46e5, #06b6d4)'), false, `${codeRel} must not keep 2-stop gradient`);
   }
 
   for (const motionRel of [
@@ -484,7 +535,7 @@ async function verifyPlaywrightUiContract(): Promise<void> {
     const isScrolled = await page.locator('#nav-shell').evaluate((el) => el.classList.contains('is-scrolled'));
     assert.equal(isScrolled, true, 'Scrolling must activate sticky glass nav styling');
     const capsuleFilter = await page.locator('#nav-capsule').evaluate((el) => getComputedStyle(el).backdropFilter);
-    assert.ok(capsuleFilter.includes('blur'), `Expected Glassmorphism blur on sticky nav capsule, got: ${capsuleFilter}`);
+    assert.ok(capsuleFilter.includes('blur') && capsuleFilter.includes('saturate'), `Expected Full Glassmorphism blur+saturate on sticky nav capsule, got: ${capsuleFilter}`);
     const scrollProgressVal = Number(await page.locator('#scroll-progress').getAttribute('data-progress') || '0');
     assert.ok(scrollProgressVal > 0.25, `Scroll progress meter must advance on scroll, got ${scrollProgressVal}`);
     assert.equal(await page.locator('.reveal-card').first().getAttribute('data-revealed'), 'true', 'Scroll reveal must trigger on visible cards');
@@ -509,6 +560,24 @@ async function verifyPlaywrightUiContract(): Promise<void> {
   }
 }
 
+function verifyGate1AndContractEnforcement(): void {
+  for (const fw of FRAMEWORKS) {
+    const compiled = compileGate1ActionPlan({
+      prompt: `Build a studio showcase website using ${fw.id}`,
+      selectedAgent: 'jonin'
+    });
+    assert.ok(compiled.planMarkdown.includes('4-gradient color system'), `Gate 1 (${fw.id}) missing 4-gradient color system`);
+    assert.ok(compiled.planMarkdown.includes('Full Glassmorphism'), `Gate 1 (${fw.id}) missing Full Glassmorphism`);
+    assert.ok(compiled.planMarkdown.includes('saturate(180%)'), `Gate 1 (${fw.id}) missing blur+saturate spec`);
+  }
+  const fullContract = buildAgentContract({ client: 'antigravity' });
+  assert.ok(fullContract.includes('4-gradient color system') && fullContract.includes('full glassmorphism'), 'agent_contract must enforce 4-gradient & full glassmorphism');
+  const ompAdd = buildOmpWorkflowAddendum();
+  assert.ok(ompAdd.includes('4-gradient color system') && ompAdd.includes('full glassmorphism'), 'omp_templates must enforce 4-gradient & full glassmorphism');
+  const piAdd = buildPiWorkflowAddendum();
+  assert.ok(piAdd.includes('4-gradient color system') && piAdd.includes('full glassmorphism'), 'pi_workflow_mandate must enforce 4-gradient & full glassmorphism');
+}
+
 function verifyModernUiAuditGate(): void {
   const { auditModernFrontendUi, inspectRenderedHtml } = require(
     path.join(path.resolve(__dirname, '..'), 'dist', 'src', 'workflow', 'jonin-builder', 'live_browser_monitor.js')
@@ -517,22 +586,60 @@ function verifyModernUiAuditGate(): void {
   const uglyAudit = auditModernFrontendUi(uglyHtml);
   assert.equal(uglyAudit.passed, false, 'Ugly generic picsum.photos + flat shell must fail auditModernFrontendUi');
   assert.equal(uglyAudit.placeholder_images_detected, true);
-  assert.ok(uglyAudit.issues.length >= 4);
+  assert.ok(uglyAudit.issues.length >= 5);
+
+  // Reject flat single-color canvas, 2-stop gradient, and partial glassmorphism missing saturate, border, or specular inset
+  const flatNoGradientHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>body{background:#0c0a0a}.glass{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(244,239,236,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="glass rounded-full"><a href="/">Home</a></nav><section aria-roledescription="carousel" class="glass" data-reveal="up"><img src="/assets/brand-hero.webp"/></section><footer>Build by konoha</footer></body></html>';
+  assert.equal(auditModernFrontendUi(flatNoGradientHtml).checks.four_gradient_color_system, false, 'Flat single-color canvas must fail 4-gradient check');
+
+  const twoStopPartialHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>body{background:linear-gradient(135deg,#4f46e5,#06b6d4)}.glass{backdrop-filter:blur(14px)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="rounded-full"><a href="/">Home</a></nav><section aria-roledescription="carousel" class="glass" data-reveal="up"><img src="/assets/brand-hero.webp"/></section><footer>Build by konoha</footer></body></html>';
+  const partialAudit = auditModernFrontendUi(twoStopPartialHtml);
+  assert.equal(partialAudit.passed, false, '2-stop gradient + partial blur-only glass must fail auditModernFrontendUi');
+  assert.equal(partialAudit.checks.four_gradient_color_system, false);
+  assert.equal(partialAudit.checks.glassmorphism_surface, false);
+
+  const missingSpecularHtml = '<!doctype html><html><head><style>body{background:linear-gradient(135deg,#f59e0b,#ec4899,#6366f1,#14b8a6)}.glass{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(244,239,236,0.18)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar"></div><nav aria-label="Primary"><a href="/">Home</a></nav><section aria-roledescription="carousel"><img src="/assets/brand.webp"/></section><footer>Build by konoha</footer></body></html>';
+  assert.equal(auditModernFrontendUi(missingSpecularHtml).checks.glassmorphism_surface, false, 'Glass missing specular inset inner-glow must fail');
+
+  const missingBorderHtml = '<!doctype html><html><head><style>body{background:linear-gradient(135deg,#f59e0b,#ec4899,#6366f1,#14b8a6)}.glass{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar"></div><nav aria-label="Primary"><a href="/">Home</a></nav><section aria-roledescription="carousel"><img src="/assets/brand.webp"/></section><footer>Build by konoha</footer></body></html>';
+  assert.equal(auditModernFrontendUi(missingBorderHtml).checks.glassmorphism_surface, false, 'Glass missing 1px luminous hairline border must fail');
+
+  const css4ModernHtml = '<!doctype html><html><head><style>body{background:conic-gradient(from 90deg,#f59e0b,#ec4899,#6366f1,#14b8a6)}.glass{background:rgb(18 15 16 / 0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(244,239,236,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar"></div><nav aria-label="Primary" class="glass"><a href="/">Home</a></nav><section aria-roledescription="carousel"><img src="/assets/brand.webp"/></section><footer>Build by konoha</footer></body></html>';
+  assert.equal(auditModernFrontendUi(css4ModernHtml).passed, true, 'CSS Color 4 rgb(r g b / alpha) + 4-stop conic-gradient must pass');
+
+  // Reject oversized full-screen display-font menu overlays (Silva. regression)
+  const oversizedTwNavHtml = '<!doctype html><html><head><style>:root{--grad-1:#f59e0b;--grad-2:#ec4899;--grad-3:#6366f1;--grad-4:#14b8a6;--grad-ambient:radial-gradient(circle at 14% 18%,rgba(245,158,11,0.24) 0%,transparent 48%)}body{background:var(--grad-ambient)}.glass{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(244,239,236,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar"></div><nav aria-label="Primary" class="glass fixed inset-0 h-screen flex flex-col justify-center"><a class="font-serif text-4xl" href="/shop">Shop</a><a class="font-serif text-4xl" href="/dresses">Dresses</a></nav><section aria-roledescription="carousel"><img src="/assets/brand.webp"/></section><footer>Build by konoha</footer></body></html>';
+  const oversizedTwAudit = auditModernFrontendUi(oversizedTwNavHtml);
+  assert.equal(oversizedTwAudit.passed, false, 'Oversized full-screen display-font nav overlay must fail');
+  assert.equal(oversizedTwAudit.checks.modern_navigation, false);
+  assert.ok(oversizedTwAudit.issues.some((msg: string) => msg.includes('oversized full-screen')));
+
+  const oversizedCssNavHtml = '<!doctype html><html><head><style>:root{--grad-1:#f59e0b;--grad-2:#ec4899;--grad-3:#6366f1;--grad-4:#14b8a6;--grad-ambient:radial-gradient(circle at 14% 18%,rgba(245,158,11,0.24) 0%,transparent 48%)}.glass{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(244,239,236,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22)}.nav-overlay{position:fixed;inset:0;height:100vh}.nav-overlay a{font-size:2.25rem}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar"></div><nav aria-label="Primary" class="glass nav-overlay"><a href="/shop">Shop</a></nav><section aria-roledescription="carousel"><img src="/assets/brand.webp"/></section><footer>Build by konoha</footer></body></html>';
+  assert.equal(auditModernFrontendUi(oversizedCssNavHtml).checks.modern_navigation, false, 'CSS inset:0 / 100vh / >=24px nav overlay must fail');
 
   const uglyInspect = inspectRenderedHtml(uglyHtml, undefined, { requireModernUi: true });
   assert.equal(uglyInspect.passed, false, 'inspectRenderedHtml({ requireModernUi: true }) must reject ugly generic pages');
 
-  const modernHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>.glass{backdrop-filter:blur(14px)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="backdrop-blur rounded-full"><a href="/">Home</a></nav><section aria-roledescription="carousel" class="glass" data-reveal="up"><img src="/assets/brand-hero.webp"/></section><footer>Build by konoha</footer></body></html>';
+  const modernHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>:root{--grad-1:#f59e0b;--grad-2:#ec4899;--grad-3:#6366f1;--grad-4:#14b8a6;--grad-ambient:radial-gradient(circle at 14% 18%,rgba(245,158,11,0.24) 0%,transparent 48%),radial-gradient(circle at 86% 16%,rgba(236,72,153,0.22) 0%,transparent 46%),radial-gradient(circle at 78% 82%,rgba(99,102,241,0.2) 0%,transparent 52%),radial-gradient(circle at 18% 84%,rgba(20,184,166,0.22) 0%,transparent 50%)}body{background:#0c0a0a;background-image:var(--grad-ambient)}.glass{background:rgba(18,15,16,0.68);backdrop-filter:blur(18px) saturate(180%);border:1px solid rgba(244,239,236,0.18);box-shadow:inset 0 1px 0 rgba(255,255,255,0.22),0 16px 40px rgba(0,0,0,0.28)}@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="glass rounded-full"><a href="/">Home</a></nav><section aria-roledescription="carousel" class="glass" data-reveal="up"><img src="/assets/brand-hero.webp"/></section><footer>Build by konoha</footer></body></html>';
   const modernAudit = auditModernFrontendUi(modernHtml);
   assert.equal(modernAudit.passed, true, `Modern fixture must pass auditModernFrontendUi: ${modernAudit.issues.join('; ')}`);
+  assert.equal(modernAudit.checks.four_gradient_color_system, true);
+  assert.equal(modernAudit.checks.glassmorphism_surface, true);
   const modernInspect = inspectRenderedHtml(modernHtml, undefined, { requireModernUi: true });
   assert.equal(modernInspect.passed, true, `Modern fixture must pass inspectRenderedHtml: ${modernInspect.issues.join('; ')}`);
-  console.log('✓ Modern UI/UX audit gate rejects ugly generic scaffolds and passes modern glassmorphic/animated/carousel pages');
+
+  // Tailwind arbitrary/utility 4-stop + full glassmorphism must also pass
+  const tailwindModernHtml = '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"/><meta name="generator" content="Build by konoha"/><style>@media(prefers-reduced-motion:reduce){*{animation:none}}</style></head><body class="bg-[linear-gradient(135deg,#f59e0b_0%,#ec4899_34%,#6366f1_68%,#14b8a6_100%)]"><div role="progressbar" data-scroll-progress="0"></div><nav aria-label="Primary" class="bg-white/70 backdrop-blur-xl backdrop-saturate-150 border border-white/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.22)] rounded-full"><a href="/">Home</a></nav><section aria-roledescription="carousel" data-reveal="up"><img src="/assets/brand-hero.webp"/></section><footer>Build by konoha</footer></body></html>';
+  const twAudit = auditModernFrontendUi(tailwindModernHtml);
+  assert.equal(twAudit.passed, true, `Tailwind 4-gradient + full glass fixture must pass: ${twAudit.issues.join('; ')}`);
+  console.log('✓ Modern UI/UX audit gate enforces 4-gradient color + full glassmorphism and rejects flat/2-stop/partial scaffolds');
 }
 
 async function run(): Promise<void> {
   verifyBuildSpecContracts();
   console.log('✓ Unified 4-framework build_from_text & build_from_source contracts verified');
+  verifyGate1AndContractEnforcement();
+  console.log('✓ Gate 1 plan compiler & OMP/Pi/agent contracts enforce 4-gradient & full glassmorphism');
   verifyJoninSkillParity();
   console.log('✓ Jonin skill budget and 4-framework UI/Motion reference parity verified');
   verifyModernUiAuditGate();

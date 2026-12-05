@@ -8,7 +8,7 @@
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.26 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `275` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `379` `.ts` modules/shims in `src/` and `65` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.26 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `276` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `380` `.ts` modules/shims in `src/` and `65` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE

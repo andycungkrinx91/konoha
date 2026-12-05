@@ -62,7 +62,7 @@ const {
 } = (require('@konoha/domain') as { agentFileSafety: AgentFileSafetyModule }).agentFileSafety;
 
 const CONTRACT_END_MARKER = '<!-- KONOHA-CONTRACT-END -->';
-const OMP_READONLY_TOOLS = Object.freeze(['read', 'grep', 'find', 'ls', 'fetch', 'web_search']);
+const OMP_READONLY_TOOLS = Object.freeze(['read', 'grep', 'find', 'glob', 'web_search']);
 const OMP_WRITE_TOOLS = Object.freeze(['write', 'edit', 'bash']);
 
 export function buildOmpWorkflowAddendum(): string {
@@ -76,7 +76,7 @@ export function buildOmpWorkflowAddendum(): string {
   - Website build intent (build/create/scaffold/make + website/web app/landing page/UI/frontend/site/e-commerce/storefront/portfolio/dashboard/app, or a named framework), or supplied design mockups → **BRANCH B**.
   - Everything else → **BRANCH A** (the multi-agent workflow above).
 - **BRANCH B: Website Scaffolding Pipeline**: call \`konoha.sannin\` first for Gate 1 (STOP on \`awaiting_human\`) and \`konoha.build_from_text\`/\`build_from_source\`, then delegate to \`konoha.jonin\` (skip Chunin/Genin) and finish via \`konoha.sannin\` for Kage review + Gate 2 sign-off. Jonin delivers an inline \`README.md\`; call \`tokubetsu-jonin\` only if docs are requested.
-  - **Project-Specific Design Mandate**: derive art direction, information architecture, navigation pattern, theme strategy, motion language, and component composition from a 9-field design brief authored from the request. No house template — no mandatory bottom dock, theme switcher, hero carousel, or commerce sections the request did not ask for. Apply the Anti-Template Gate before delivery, with editorial typography, negative space, justified hover/motion, and zero emoji in UI controls.
+  - **Project-Specific Design Mandate**: derive art direction, IA, nav, theme, motion, and composition from a 9-field design brief (no house template: no unrequested dock, theme switcher, hero carousel, or commerce). Apply the Anti-Template Gate with a 4-gradient color system (4-stop ambient/mesh/hero/accent, no 1- or 2-color shells), full glassmorphism (\`blur() saturate()\`, translucent rgba, 1px hairline border, specular inner-glow, \`>=4.5:1\` contrast), editorial type, and zero UI emoji.
   - Framework scaffolding commands and the \`package.json\` scripts invariant (\`lint\`, \`build\`, \`start\`, plus \`check\` for SvelteKit) live in \`jonin-skill\`; load it before scaffolding.
 - **Zero Errors & Zero Warnings**: never hide, suppress, swallow, or skip errors/warnings; capture verbatim, fix root causes, and verify \`build\`, \`lint\`, and \`check\` pass cleanly with 0 errors and 0 warnings.
 - **Skills via Konoha MCP first**: use \`konoha.find_skill\` / \`konoha.get_skill\` instead of native \`/skill:\` mirrors; project \`.agents/skills/\` mirror the same skills, so prefer Konoha MCP.

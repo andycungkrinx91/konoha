@@ -106,7 +106,7 @@ function generateClaudeCodeSubagent(agent: ClaudeAgentInput): string {
   const isRouter = agentFileSafety.isRouterAgent(agent);
   const rawToolGrants = common.buildSubagentToolGrants('claude', agent);
   const toolGrants = isRouter
-    ? rawToolGrants
+    ? [...rawToolGrants, ...(rawToolGrants.includes('Agent') ? [] : ['Agent'])]
     : rawToolGrants.filter((t) => t !== 'Task' && t !== 'Agent');
   common.assertNoWildcardGrants(toolGrants, `claude code subagent ${agent.name} tools`);
 

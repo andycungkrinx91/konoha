@@ -78,6 +78,7 @@ const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_de
 const { finalizeNodeResult } = require('../budget');
 const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_registry');
 const { canonicalClientKey, validateSpawnCapability, spawnSubagent } = require('../../subagent_spawner');
+const { serializeSpawnContext } = require('../../subagent_spawner_harness');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync');
 const worktree = require('../../worktree_isolation');
 
@@ -202,7 +203,7 @@ async function _executeTaskBranchConcurrently(
       const spawnRes = await runnerFn({
         agent: targetAgent,
         task: task.task || task.description || `Execute task slice ${task.id}`,
-        context: status.brief || undefined,
+        context: serializeSpawnContext(status.brief, 300) || undefined,
         constraints: steeringDirective || null,
         skills: Array.isArray(task.skills) ? task.skills : (Array.isArray(status.routed_skills) ? status.routed_skills : []),
         projectPath,
@@ -270,8 +271,13 @@ async function _executeTaskBranchConcurrently(
         : '';
       const isUnavailable = errCode === 'HARNESS_BINARY_NOT_FOUND' || errCode === 'UNSUPPORTED_NATIVE_SPAWN';
       const isRealFailure = Boolean(deferredSpawnFailure && !isUnavailable);
-      const spawnError = (deferredSpawnFailure || parsedMcp.spawn_error || null) as Record<string, unknown> | null;
-      const cliFallback = (spawnError && typeof spawnError.cli_fallback === 'string' && spawnError.cli_fallback) || null;
+      const mcpSpawnError = (parsedMcp.spawn_error && typeof parsedMcp.spawn_error === 'object')
+        ? (parsedMcp.spawn_error as Record<string, unknown>)
+        : null;
+      const spawnError = (deferredSpawnFailure || mcpSpawnError || null) as Record<string, unknown> | null;
+      const cliFallback = (spawnError && typeof spawnError.cli_fallback === 'string' && spawnError.cli_fallback)
+        || (mcpSpawnError && typeof mcpSpawnError.cli_fallback === 'string' && mcpSpawnError.cli_fallback)
+        || null;
       branchResult = {
         task_id: task.id,
         agent: parsedMcp.agent || targetAgent,

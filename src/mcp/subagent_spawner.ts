@@ -8,8 +8,42 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { spawn, spawnSync, type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { getCallerPathEnv, getDeployableAgentNames, normalizeAgentName } from '@konoha/kernel';
+import { getDeployableAgentNames, normalizeAgentName } from '@konoha/kernel';
 import { appendBounded, parseJsonlOutput } from './subagent_output';
+import {
+  HARNESS_PATH_ORDER,
+  HARNESS_BINARIES,
+  HARNESS_BINARY_CANDIDATES,
+  canonicalClientKey,
+  findExecutableOnPath,
+  resolveHarnessBinary,
+  resolveInstalledHarnessClient,
+  harnessInvocation,
+  buildHarnessCommand,
+  windowsKillInvocation,
+  mergeOpenCodeChildConfig,
+  resolveClaudeFallbackModels,
+  isModelNotFoundExit,
+  extractStructuredSpawnError,
+  serializeSpawnContext,
+  type HarnessCommandOptions,
+  type HarnessCommandSpec
+} from './subagent_spawner_harness';
+
+export {
+  HARNESS_PATH_ORDER,
+  HARNESS_BINARIES,
+  HARNESS_BINARY_CANDIDATES,
+  canonicalClientKey,
+  findExecutableOnPath,
+  resolveHarnessBinary,
+  resolveInstalledHarnessClient,
+  buildHarnessCommand,
+  windowsKillInvocation,
+  harnessInvocation as buildRawHarnessInvocation,
+  type HarnessCommandOptions,
+  type HarnessCommandSpec
+};
 
 interface SpawnDescriptor {
   supported: boolean;
@@ -18,20 +52,6 @@ interface SpawnDescriptor {
   generic?: boolean;
   headlessBin?: string;
   error?: string;
-}
-
-export interface HarnessCommandOptions {
-  agent?: string;
-  prompt?: string;
-  fullPrompt?: string;
-  harnessBin?: string;
-  readOnly?: boolean;
-}
-
-export interface HarnessCommandSpec {
-  command: string;
-  args: string[];
-  windowsVerbatimArguments?: boolean;
 }
 
 export interface SpawnCapabilityResult {
@@ -64,6 +84,7 @@ export interface SpawnOptions {
   killGraceMs?: number;
   signal?: AbortSignal;
   piSubagentSupported?: boolean;
+  model?: string;
   [key: string]: unknown;
 }
 
@@ -82,6 +103,8 @@ interface PreparedSpawnSpec {
   args: string[];
   windowsVerbatimArguments?: boolean;
   stdinPayload: string | null;
+  promptText?: string;
+  fullPromptText?: string;
 }
 
 function _requireModule<T>(candidates: readonly string[]): T {
@@ -116,184 +139,12 @@ export const WORKER_SCRIPT = _resolveWorkerScript();
 export const DEFAULT_TIMEOUT_MS = 120000;
 export const KILL_GRACE_MS = 300;
 
-/** Harness binaries in preference order paired with their registered client key. */
-export const HARNESS_PATH_ORDER: ReadonlyArray<readonly [string, string]> = Object.freeze([
-  ['omp', 'omp'], ['claude', 'claude'], ['codex', 'codex'], ['cursor', 'cursor-agent'],
-  ['opencode', 'opencode'], ['commandcode', 'command-code'], ['antigravity', 'agy'], ['pi', 'pi']
-]);
-
-/** Harness client key -> headless binary that can run a prompt non-interactively. */
-export const HARNESS_BINARIES: Readonly<Record<string, string>> = Object.freeze({
-  claude: 'claude', cursor: 'cursor-agent', codex: 'codex', opencode: 'opencode',
-  commandcode: 'command-code', omp: 'omp', antigravity: 'agy', pi: 'pi'
-});
-
-/** Fallback executable names searched per client (primary name first). */
-export const HARNESS_BINARY_CANDIDATES: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  claude: ['claude'],
-  cursor: ['cursor-agent', 'agent'],
-  codex: ['codex'],
-  opencode: ['opencode'],
-  commandcode: ['command-code', 'commandcode'],
-  omp: ['omp'],
-  antigravity: ['agy', 'antigravity'],
-  pi: ['pi']
-});
-
 const activeChildren = new Set<SpawnedChild>();
 let shutdownHooksRegistered = false;
-
-function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean {
-  try {
-    const stat = fs.statSync(candidate);
-    // POSIX has no PATHEXT: a non-executable sibling file would turn a valid lookup into EACCES.
-    return stat.isFile() && (isWindows || (stat.mode & 0o111) !== 0);
-  } catch {
-    return false;
-  }
-}
-
-export function findExecutableOnPath(bin: string, pathEnv?: string): string | null {
-  const isWindows = process.platform === 'win32';
-  const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
-  for (const dir of rawPath.split(path.delimiter)) {
-    if (!dir) continue;
-    for (const ext of exts) {
-      const candidate = path.join(dir, bin + ext);
-      if (_isExecutableCandidate(candidate, isWindows)) return candidate;
-    }
-  }
-  return null;
-}
-
-export function resolveHarnessBinary(client: string, pathEnv?: string): { bin: string; executablePath: string | null } | null {
-  const canonical = canonicalClientKey(client);
-  const primary = HARNESS_BINARIES[canonical];
-  if (!primary) return null;
-  const candidates = HARNESS_BINARY_CANDIDATES[canonical] || [primary];
-  const isWindows = process.platform === 'win32';
-  const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
-  // Search PATH directories in order so a higher-precedence alias (`agent` / `commandcode`) wins
-  // over a lower-precedence primary binary while keeping primary-first priority within one dir.
-  for (const dir of rawPath.split(path.delimiter)) {
-    if (!dir) continue;
-    for (const cand of candidates) {
-      for (const ext of exts) {
-        const candidate = path.join(dir, cand + ext);
-        if (_isExecutableCandidate(candidate, isWindows)) return { bin: cand, executablePath: candidate };
-      }
-    }
-  }
-  return { bin: primary, executablePath: null };
-}
-
-export function resolveInstalledHarnessClient(pathEnv?: string): string | null {
-  for (const [client] of HARNESS_PATH_ORDER) {
-    if (resolveHarnessBinary(client, pathEnv)?.executablePath) return client;
-  }
-  return null;
-}
-
-export function canonicalClientKey(client?: string | null): string {
-  const key = typeof client === 'string' ? client.toLowerCase().trim() : '';
-  if (key === 'claudecode') return 'claude';
-  if (key === 'pi-dev' || key === 'pi.dev') return 'pi';
-  return key;
-}
 
 function _isReadOnlySpawnTarget(agent: unknown): boolean {
   const norm = normalizeAgentName(typeof agent === 'string' ? agent.replace(/^@+/, '').replace(/^mcp[_-]/i, '') : agent);
   return isReadOnlyAgent(norm) || norm === 'chunin';
-}
-
-/**
- * Windows installs npm/pnpm CLIs as `.cmd` shims, and Node refuses to spawn `.cmd`/`.bat`
- * without a shell (EINVAL since the CVE-2024-27980 fix). cmd.exe treats newlines as command
- * separators, so newlines are flattened to spaces on this route only.
- */
-function _windowsShimSpec(binPath: string, args: string[]): HarnessCommandSpec {
-  const quote = (value: string): string => `"${value.replace(/[\r\n]+/g, ' ').replace(/"/g, '""')}"`;
-  const line = [binPath, ...args].map(quote).join(' ');
-  return { command: process.env.ComSpec || 'cmd.exe', args: ['/d', '/s', '/c', `"${line}"`], windowsVerbatimArguments: true };
-}
-
-function _platformHarnessSpec(spec: HarnessCommandSpec): HarnessCommandSpec {
-  const command = path.isAbsolute(spec.command) ? spec.command : (findExecutableOnPath(spec.command) || spec.command);
-  if (process.platform !== 'win32' || !/\.(cmd|bat)$/i.test(command)) return { ...spec, command };
-  return _windowsShimSpec(command, spec.args);
-}
-
-function _roleSystemPrompt(agent: string, readOnly: boolean): string {
-  return `You are the Konoha @${agent} subagent.${readOnly ? ' Operate strictly read-only.' : ''}`;
-}
-
-function harnessInvocation(client: string, options: HarnessCommandOptions = {}): HarnessCommandSpec | null {
-  const { agent = 'anbu', prompt, fullPrompt, harnessBin, readOnly } = options;
-  const canonicalClient = canonicalClientKey(client);
-  const resolvedBin = harnessBin ? { bin: harnessBin } : resolveHarnessBinary(canonicalClient);
-  const bin = resolvedBin?.bin || HARNESS_BINARIES[canonicalClient];
-  if (!bin) return null;
-  const message = fullPrompt || prompt || '';
-  const rolePrompt = _roleSystemPrompt(agent, Boolean(readOnly));
-
-  switch (canonicalClient) {
-    case 'claude': {
-      const args = ['-p', message, '--output-format', 'json', '--append-system-prompt', rolePrompt];
-      if (readOnly) args.push('--disallowedTools', 'Write,Edit,Bash,NotebookEdit,Agent', '--permission-mode', 'plan');
-      return { command: bin, args };
-    }
-    case 'codex':
-      return { command: bin, args: ['exec', '--json', ...(readOnly ? ['--sandbox', 'read-only'] : []), message] };
-    case 'opencode':
-      return { command: bin, args: ['run', '--format', 'json', '--agent', agent, message] };
-    case 'omp':
-      // OMP rejects `--agent` (exit 2), so specialist identity travels via appended system prompt.
-      return { command: bin, args: ['-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt, message] };
-    case 'cursor':
-      return { command: bin, args: ['-p', message, '--output-format', 'json', ...(readOnly ? ['--mode', 'plan'] : [])] };
-    case 'commandcode':
-      return { command: bin, args: ['-p', message, '--output-format', 'json', ...(readOnly ? ['--permission-mode', 'plan'] : [])] };
-    case 'antigravity':
-      return { command: bin, args: ['-p', message, '--output-format', 'json', ...(readOnly ? ['--mode', 'plan'] : [])] };
-    case 'pi':
-      return {
-        command: bin,
-        args: ['-p', '--mode', 'json', '--no-session', '--append-system-prompt', rolePrompt, ...(readOnly ? ['--tools', 'read,grep,find,ls'] : []), message]
-      };
-    default:
-      return null;
-  }
-}
-
-export { harnessInvocation as buildRawHarnessInvocation };
-
-export function buildHarnessCommand(client: string, options: HarnessCommandOptions = {}): HarnessCommandSpec | null {
-  const spec = harnessInvocation(client, options);
-  return spec ? _platformHarnessSpec(spec) : null;
-}
-
-function _mergeOpenCodeChildConfig(existingRaw: string | undefined, agent: string): string {
-  let base: Record<string, unknown> = {};
-  if (typeof existingRaw === 'string' && existingRaw.trim()) {
-    try {
-      const parsed = JSON.parse(existingRaw);
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        base = parsed as Record<string, unknown>;
-      }
-    } catch { /* replace unparseable override with clean child block */ }
-  }
-  const existingAgents = (base.agent && typeof base.agent === 'object' && !Array.isArray(base.agent))
-    ? (base.agent as Record<string, unknown>)
-    : {};
-  const existingTarget = (existingAgents[agent] && typeof existingAgents[agent] === 'object')
-    ? (existingAgents[agent] as Record<string, unknown>)
-    : {};
-  return JSON.stringify({
-    ...base,
-    agent: { ...existingAgents, [agent]: { ...existingTarget, mode: 'all' } }
-  });
 }
 
 export function buildChildEnv(
@@ -307,6 +158,7 @@ export function buildChildEnv(
   const canonical = canonicalClientKey(client || 'cli');
   const env: NodeJS.ProcessEnv = { ...process.env };
   env.KONOHA_IS_CHILD_WORKER = '1';
+  env.KONOHA_AGENT = agent;
   env.KONOHA_CHILD_AGENT = agent;
   env.KONOHA_CHILD_CLIENT = client || 'cli';
   if (canonical && canonical !== 'cli' && canonical !== 'universal') {
@@ -328,8 +180,7 @@ export function buildChildEnv(
     delete env.CLAUDE_CODE_ENTRYPOINT;
   }
   if (canonical === 'opencode') {
-    // Deployed OpenCode Konoha profiles use mode:"subagent", which `opencode run --agent` falls back from unless overridden to "all".
-    env.OPENCODE_CONFIG_CONTENT = _mergeOpenCodeChildConfig(env.OPENCODE_CONFIG_CONTENT, agent);
+    env.OPENCODE_CONFIG_CONTENT = mergeOpenCodeChildConfig(env.OPENCODE_CONFIG_CONTENT, agent, readOnly);
   }
   return env;
 }
@@ -341,13 +192,10 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
   if (key === 'cli' && !wantsChildProcess) {
     return { ok: true, client: 'cli', descriptor: { supported: true, client: 'cli', tool: null, generic: true } };
   }
-  // `cli`/`universal` mean "no harness identified"; for real child spawns, pick the installed binary.
-  // Explicit non-Antigravity clients never fall back to omp via HARNESS_PATH_ORDER.
   const effectiveKey = (key === 'cli' || key === 'universal') && wantsChildProcess
     ? (resolveInstalledHarnessClient(options.pathEnv) || key)
     : canonicalClientKey(key);
   if (wantsChildProcess) {
-    // Headless child execution requires the harness CLI binary, not an in-session subagent tool.
     const resolved = options.harnessBin ? { bin: options.harnessBin, executablePath: options.harnessBin } : resolveHarnessBinary(effectiveKey, options.pathEnv);
     const bin = resolved?.bin || HARNESS_BINARIES[effectiveKey];
     if (!bin) {
@@ -370,16 +218,6 @@ export function validateSpawnCapability(client = 'cli', options: SpawnOptions = 
     return { ok: false, client: effectiveKey, payload: buildUnsupportedSpawnPayload(effectiveKey, descriptor.error || '') };
   }
   return { ok: true, client: descriptor.client, descriptor };
-}
-
-/**
- * Windows `.cmd` harnesses run under `cmd.exe`, so killing the wrapper alone orphans the child.
- * `/T` tears down the process tree on Windows; POSIX signals already reach the child directly.
- */
-export function windowsKillInvocation(pid: number | undefined, force = false): HarnessCommandSpec {
-  const system32 = process.env.SystemRoot ? path.join(process.env.SystemRoot, 'System32', 'taskkill.exe') : null;
-  const taskkill = system32 && fs.existsSync(system32) ? system32 : 'taskkill';
-  return { command: taskkill, args: ['/pid', String(pid ?? ''), '/T', ...(force ? ['/F'] : [])] };
 }
 
 function _killProcessTree(child: SpawnedChild, force: boolean): void {
@@ -475,18 +313,23 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
   if (useHarnessBinary) {
     const basePrompt = options.task || '';
     const contextHeader: string[] = [];
-    if (!options.fullPrompt && (options.context || options.taskDir || options.taskId || (options.skills && options.skills.length > 0))) {
+    const serializedContext = serializeSpawnContext(options.context);
+    if (!options.fullPrompt && (serializedContext || options.taskDir || options.taskId || (options.skills && options.skills.length > 0))) {
       contextHeader.push(`[Konoha Subagent] @${normalizedAgent} | mode=${readOnly ? 'read-only' : 'workspace-write'}`);
       if (options.taskId) contextHeader.push(`task_id=${options.taskId}`);
       if (options.taskDir) contextHeader.push(`task_dir=${options.taskDir}`);
       if (options.skills?.length) contextHeader.push(`skills=${options.skills.join(', ')}`);
-      if (options.context) contextHeader.push(`context: ${String(options.context).slice(0, 300)}`);
+      if (serializedContext) contextHeader.push(`context: ${serializedContext}`);
     }
     const baseFullPrompt = options.fullPrompt || (contextHeader.length > 0 ? `${contextHeader.join('\n')}\n\n${basePrompt}` : basePrompt);
     const prefix = mergedConstraints ? `${mergedConstraints}\n\n` : '';
+    const promptText = `${prefix}${basePrompt}`.trim();
+    const fullPromptText = `${prefix}${baseFullPrompt}`.trim();
     const cmdSpec = buildHarnessCommand(capability.client, {
-      agent: normalizedAgent, prompt: `${prefix}${basePrompt}`.trim(), fullPrompt: `${prefix}${baseFullPrompt}`.trim(),
-      harnessBin: options.harnessBin, readOnly
+      agent: normalizedAgent, prompt: promptText, fullPrompt: fullPromptText,
+      harnessBin: options.harnessBin, readOnly,
+      model: typeof options.model === 'string' ? options.model : undefined,
+      projectPath, cwd: effectiveCwd
     });
     if (!cmdSpec) {
       return { ok: false, payload: buildUnsupportedSpawnPayload(capability.client, `No headless harness invocation configured for "${capability.client}".`) };
@@ -495,7 +338,8 @@ function _prepareSpawnSpec(options: SpawnOptions): { ok: true; spec: PreparedSpa
       ok: true,
       spec: {
         normalizedAgent, capability, projectPath, effectiveCwd, readOnly, timeoutMs, graceMs, useHarnessBinary: true,
-        command: cmdSpec.command, args: cmdSpec.args, windowsVerbatimArguments: Boolean(cmdSpec.windowsVerbatimArguments), stdinPayload: null
+        command: cmdSpec.command, args: cmdSpec.args, windowsVerbatimArguments: Boolean(cmdSpec.windowsVerbatimArguments),
+        stdinPayload: null, promptText, fullPromptText
       }
     };
   }
@@ -523,11 +367,12 @@ function _buildFailureExitResult(input: {
 }): Record<string, unknown> | null {
   const { aborted, timedOut, code, signal, elapsedMs, stdout, stderr, normalizedAgent, client, childPid, timeoutMs } = input;
   if (!aborted && !timedOut && code === 0) return null;
+  const detail = extractStructuredSpawnError(stdout, stderr);
   const kind = aborted
     ? { status: 'aborted', flagKey: 'aborted', errorCode: 'SPAWN_ABORTED', error: `Subagent "${normalizedAgent}" was cancelled via AbortSignal.` }
     : timedOut
       ? { status: 'timeout', flagKey: 'timed_out', errorCode: 'SPAWN_TIMEOUT', error: `Subagent "${normalizedAgent}" exceeded ${timeoutMs}ms execution timeout.` }
-      : { status: 'failed', flagKey: null, errorCode: 'SPAWN_NONZERO_EXIT', error: `Subagent "${normalizedAgent}" exited with code ${code}${stderr ? `: ${stderr.trim().slice(0, 240)}` : ''}` };
+      : { status: 'failed', flagKey: null, errorCode: 'SPAWN_NONZERO_EXIT', error: `Subagent "${normalizedAgent}" exited with code ${code}${detail ? `: ${detail}` : ''}` };
 
   return {
     ok: false, status: kind.status,
@@ -570,8 +415,31 @@ function _writeChildStdin(child: SpawnedChild, stdinPayload: string | null): voi
   } catch { /* ignore broken pipe on fast exit */ }
 }
 
-function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: NodeJS.ProcessEnv, startedAt: number): Promise<Record<string, unknown>> {
+function _beginLiveChildHeartbeat(spec: PreparedSpawnSpec, options: SpawnOptions): { kernel: typeof import('@konoha/kernel'); token: import('@konoha/kernel').LiveExecutionToken | null } | null {
+  try {
+    const kernel = require('@konoha/kernel') as typeof import('@konoha/kernel');
+    kernel.recordLiveAgentHandoff('sannin', spec.normalizedAgent, {
+      tool: 'spawnSubagent',
+      task_id: String(options.taskId || ''),
+      detail: String(options.task || '').slice(0, 120)
+    });
+    const token = kernel.beginLiveToolExecution({
+      agent: spec.normalizedAgent,
+      client: spec.capability.client,
+      sessionId: String(options.sessionId || ''),
+      workspaceRoot: spec.effectiveCwd || spec.projectPath,
+      tool: spec.useHarnessBinary ? `spawn:${spec.capability.client}` : 'subagent_worker',
+      source: 'subagent_spawner'
+    });
+    return { kernel, token };
+  } catch {
+    return null;
+  }
+}
+
+function _spawnOnce(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: NodeJS.ProcessEnv, startedAt: number): Promise<Record<string, unknown>> {
   const { normalizedAgent, capability, projectPath, effectiveCwd, readOnly, timeoutMs, graceMs, useHarnessBinary, command, args, stdinPayload, windowsVerbatimArguments } = spec;
+  const heartbeat = _beginLiveChildHeartbeat(spec, options);
   return new Promise((resolve) => {
     let settled = false;
     let timedOut = false;
@@ -581,6 +449,18 @@ function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, child
     const outState = { bytes: 0 };
     const errState = { bytes: 0 };
 
+    const endHeartbeat = (result: Record<string, unknown>): void => {
+      if (!heartbeat?.token) return;
+      try {
+        const ok = Boolean(result.ok);
+        heartbeat.kernel.endLiveToolExecution(
+          heartbeat.token,
+          ok,
+          !ok ? { needsLook: true, detail: String(result.error || result.error_code || 'spawn failed').slice(0, 120) } : undefined
+        );
+      } catch { /* ignore heartbeat failure */ }
+    };
+
     let child: SpawnedChild;
     try {
       child = spawn(command, args, {
@@ -589,10 +469,12 @@ function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, child
         stdio: ['pipe', 'pipe', 'pipe']
       }) as SpawnedChild;
     } catch (spawnErr) {
-      resolve({
+      const failPayload = {
         ok: false, status: 'error', agent: normalizedAgent, client: capability.client,
         error_code: 'SPAWN_LAUNCH_FAILED', error: spawnErr instanceof Error ? spawnErr.message : String(spawnErr)
-      });
+      };
+      endHeartbeat(failPayload);
+      resolve(failPayload);
       return;
     }
 
@@ -606,6 +488,7 @@ function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, child
       if (timeoutTimer) clearTimeout(timeoutTimer);
       options.signal?.removeEventListener('abort', onAbort);
       activeChildren.delete(child);
+      endHeartbeat(result);
       resolve(result);
     };
 
@@ -649,6 +532,47 @@ function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, child
 
     _writeChildStdin(child, stdinPayload);
   });
+}
+
+async function _executeSpawnSpec(spec: PreparedSpawnSpec, options: SpawnOptions, childEnv: NodeJS.ProcessEnv, startedAt: number): Promise<Record<string, unknown>> {
+  const first = await _spawnOnce(spec, options, childEnv, startedAt);
+  if (
+    first.ok ||
+    !spec.useHarnessBinary ||
+    canonicalClientKey(spec.capability.client) !== 'claude' ||
+    first.aborted ||
+    first.timed_out ||
+    !isModelNotFoundExit(String(first.stdout || ''), String(first.stderr || ''))
+  ) {
+    return first;
+  }
+
+  const modelIdx = spec.args.indexOf('--model');
+  const failedModel = modelIdx !== -1 ? spec.args[modelIdx + 1] : null;
+  const fallbacks = resolveClaudeFallbackModels(
+    { model: typeof options.model === 'string' ? options.model : undefined, projectPath: spec.projectPath, cwd: spec.effectiveCwd },
+    failedModel,
+    String(first.stdout || '')
+  );
+  if (fallbacks.length === 0) return first;
+
+  const retryCmd = buildHarnessCommand(spec.capability.client, {
+    agent: spec.normalizedAgent,
+    prompt: spec.promptText ?? options.task ?? '',
+    fullPrompt: spec.fullPromptText ?? options.fullPrompt,
+    harnessBin: options.harnessBin,
+    readOnly: spec.readOnly,
+    model: fallbacks[0],
+    projectPath: spec.projectPath,
+    cwd: spec.effectiveCwd
+  });
+  if (!retryCmd) return first;
+  return _spawnOnce(
+    { ...spec, command: retryCmd.command, args: retryCmd.args, windowsVerbatimArguments: Boolean(retryCmd.windowsVerbatimArguments) },
+    options,
+    childEnv,
+    Date.now()
+  );
 }
 
 export async function spawnSubagent(options: SpawnOptions = {}): Promise<Record<string, unknown>> {

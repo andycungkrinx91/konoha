@@ -9,13 +9,14 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
 1. **Brief-Driven Dynamic Composition & Hand-Written SCSS**:
    - Derive views, component composition, and `app.routes.ts` from the 9-field design brief (`build_from_text` / `build_from_source`).
    - Author hand-written SCSS (`styles.scss` custom properties `--bg-canvas`, `--bg-surface`, `--bg-glass`, `--text-primary`, `--text-muted`, `--border-hairline`, `--accent-primary`) with WCAG AA (`>= 4.5:1`) contrast. Never force Tailwind into greenfield Angular apps.
-2. **Modern Glassmorphism**:
-   - Apply frosted glass depth (`backdrop-filter: blur(14px)`), crisp 1px hairline borders, and balanced scrims selectively to focal overlays (floating header capsule, command drawer, key hero card) preserving high contrast.
+2. **4-Gradient Color System & Full Glassmorphism**:
+   - Apply a 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop stock shells.
+   - Apply full frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, floating header capsules, hero stages, and drawers.
 3. **Full Motion & Modern Scroll Interaction Effects**:
    - Run `'motion'` (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-angular`) and `IntersectionObserver` scroll handlers inside `afterNextRender()` with `NgZone.runOutsideAngular()` when polling GPU styles (`transform`, `opacity`), storing scroll progress cleanly in Signals and tearing down via `DestroyRef.onDestroy()`.
    - Enforce `@media (prefers-reduced-motion: reduce)` and zero CLS.
-4. **Unique Modern Navigation Menu**:
-   - Implement a signature frosted floating command capsule + responsive drawer using Signals, `RouterLink`/`RouterLinkActive`, `>= 44x44px` tap targets, `Escape`/keyboard accessibility, and zero duplicated nav DOM trees.
+4. **Compact Frosted-Glass Navigation Menu**:
+   - Implement a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `RouterLink`/`RouterLinkActive`, `Escape`/keyboard accessibility, zero duplicated nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
 5. **Interactive Hero Banner Carousel**:
    - Build a standalone accessible Interactive Hero Banner Carousel with `aria-roledescription="carousel"`, prev/next controls, clickable slide dot buttons, `ArrowLeft`/`ArrowRight` keyboard handlers, touch swipe gestures, hover/focus pause, smooth transitions, and reduced-motion static behavior.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
@@ -34,15 +35,18 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
 [data-theme="dark"] {
   --bg-canvas: #0c0a0a;
   --bg-surface: #151212;
-  --bg-glass: rgba(21, 18, 18, 0.78);
+  --bg-glass: rgba(18, 15, 16, 0.68);
   --text-primary: #f4efec;
   --text-muted: #c2b9b4;
-  --border-hairline: rgba(244, 239, 236, 0.14);
+  --border-hairline: rgba(244, 239, 236, 0.18);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
   --accent-primary: #38bdf8;
   --grad-1: var(--theme-grad-1, #f59e0b);
   --grad-2: var(--theme-grad-2, #ec4899);
   --grad-3: var(--theme-grad-3, #6366f1);
   --grad-4: var(--theme-grad-4, #14b8a6);
+  --grad-mesh: linear-gradient(135deg, var(--grad-1) 0%, var(--grad-2) 34%, var(--grad-3) 68%, var(--grad-4) 100%);
+  --grad-ambient: radial-gradient(circle at 14% 18%, color-mix(in srgb, var(--grad-1) 24%, transparent) 0%, transparent 48%), radial-gradient(circle at 86% 16%, color-mix(in srgb, var(--grad-2) 22%, transparent) 0%, transparent 46%), radial-gradient(circle at 78% 82%, color-mix(in srgb, var(--grad-3) 20%, transparent) 0%, transparent 52%), radial-gradient(circle at 18% 84%, color-mix(in srgb, var(--grad-4) 22%, transparent) 0%, transparent 50%);
   --container-max: 1300px;
   --section-pad-y: clamp(10rem, 14vw, 12.5rem);
 }
@@ -50,10 +54,17 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
 [data-theme="light"] {
   --bg-canvas: #f4efec;
   --bg-surface: #ffffff;
-  --bg-glass: rgba(255, 255, 255, 0.78);
+  --bg-glass: rgba(255, 255, 255, 0.72);
   --text-primary: #0c0a0a;
   --text-muted: #57534e;
   --border-hairline: rgba(12, 10, 10, 0.14);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+}
+
+body {
+  background-color: var(--bg-canvas);
+  background-image: var(--grad-ambient);
+  color: var(--text-primary);
 }
 
 .bento-shell { max-width: var(--container-max); margin: 0 auto; padding-block: var(--section-pad-y); }
@@ -63,10 +74,11 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
 .bento-tile:hover { transform: scale(1.07); }
 
 .glass-surface {
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background: linear-gradient(145deg, var(--bg-glass), color-mix(in srgb, var(--bg-canvas) 62%, transparent));
+  backdrop-filter: blur(18px) saturate(180%);
+  -webkit-backdrop-filter: blur(18px) saturate(180%);
   border: 1px solid var(--border-hairline);
+  box-shadow: var(--glass-specular);
   border-radius: 20px;
 }
 
@@ -146,7 +158,7 @@ export interface NavEntry {
     .nav-shell { position: sticky; top: 0; z-index: 40; width: 100%; padding: 0.75rem 1.25rem; }
     .scroll-meter {
       position: fixed; top: 0; left: 0; right: 0; height: 3px;
-      background: var(--accent-primary); transform-origin: left center; z-index: 50;
+      background: var(--grad-mesh); transform-origin: left center; z-index: 50;
     }
     .nav-capsule {
       max-width: 1120px; margin: 0 auto; display: flex; align-items: center;
@@ -156,9 +168,9 @@ export interface NavEntry {
     .desktop-links { display: none; gap: 0.5rem; align-items: center; }
     .nav-pill, .drawer-link, .menu-trigger {
       min-width: 44px; min-height: 44px; display: inline-flex; align-items: center;
-      padding: 0 0.9rem; border-radius: 12px; color: var(--text-primary); text-decoration: none;
+      padding: 0 0.9rem; font-size: 0.9375rem; border-radius: 12px; color: var(--text-primary); text-decoration: none;
     }
-    .mobile-drawer { margin: 0.5rem auto 0; max-width: 1120px; padding: 0.75rem; display: flex; flex-direction: column; gap: 0.35rem; }
+    .mobile-drawer { margin: 0.5rem 0 0 auto; max-width: 20rem; padding: 0.65rem; display: flex; flex-direction: column; gap: 0.25rem; }
     @media (min-width: 900px) {
       .desktop-links { display: flex; }
       .menu-trigger, .mobile-drawer { display: none; }

@@ -21,16 +21,23 @@ type Database = KernelApi.SqliteDatabase;
 type RuntimeStateMod = typeof import('@konoha/kernel');
 type PersonaMemoryMod = typeof personaMemory;
 
-const ANTIGRAVITY_CLI = path.join(runtimeState.GEMINI_DIR, 'antigravity-cli');
-const ANTIGRAVITY_IDE = path.join(runtimeState.GEMINI_DIR, 'antigravity-ide');
-const ANTIGRAVITY_ACP = path.join(runtimeState.GEMINI_DIR, 'antigravity-acp');
-const ANTIGRAVITY = path.join(runtimeState.GEMINI_DIR, 'antigravity');
-const ANTIGRAVITY_CLI_BRAIN = path.join(ANTIGRAVITY_CLI, 'brain');
-const ANTIGRAVITY_IDE_BRAIN = path.join(ANTIGRAVITY_IDE, 'brain');
-const ANTIGRAVITY_ACP_BRAIN = path.join(ANTIGRAVITY_ACP, 'brain');
-const ANTIGRAVITY_BRAIN = path.join(ANTIGRAVITY, 'brain');
-const CURSOR_PROJECTS = path.join(runtimeState.CURSOR_DIR, 'projects');
-const CLAUDE_PROJECTS = path.join(runtimeState.CLAUDE_DIR, 'projects');
+const ANTIGRAVITY_CLI_BRAIN = path.join(runtimeState.GEMINI_DIR, 'antigravity-cli', 'brain');
+const ANTIGRAVITY_IDE_BRAIN = path.join(runtimeState.GEMINI_DIR, 'antigravity-ide', 'brain');
+const ANTIGRAVITY_ACP_BRAIN = path.join(runtimeState.GEMINI_DIR, 'antigravity-acp', 'brain');
+const ANTIGRAVITY_BRAIN = path.join(runtimeState.GEMINI_DIR, 'antigravity', 'brain');
+
+function _getHomeDir(): string {
+  return process.env.HOME || process.env.USERPROFILE || os.homedir();
+}
+
+function _getClaudeProjectsDir(): string {
+  const cfg = process.env.CLAUDE_CONFIG_DIR?.trim();
+  return cfg ? path.join(path.resolve(cfg), 'projects') : path.join(_getHomeDir(), '.claude', 'projects');
+}
+
+function _getCursorProjectsDir(): string {
+  return path.join(_getHomeDir(), '.cursor', 'projects');
+}
 
 function getDb(): Database {
   return db.getConnection();
@@ -192,22 +199,43 @@ function _detectOpenBotAgentFromWorkspace(): string | null {
   return matched.agent;
 }
 
+function _collectClaudeTopLevelJsonl(bDir: string): string[] {
+  const found: string[] = [];
+  try {
+    for (const entry of fs.readdirSync(bDir)) {
+      if (!entry.endsWith('.jsonl')) continue;
+      const full = path.join(bDir, entry);
+      try { if (fs.statSync(full).isFile()) found.push(full); } catch (_) { /* ignore */ }
+    }
+  } catch (_) { /* ignore */ }
+  return found;
+}
+
 function _collectBrainFiles(client: string, convId: string | null | undefined): string[] {
+  const profiles = require('./client_detection_profiles') as typeof import('./client_detection_profiles');
   const brainDirs: string[] = [];
+  const wsRoot = runtimeState.getWorkspaceRoot();
   if (convId) {
     for (const d of _resolveConvBrainDirs(convId)) {
       if (!brainDirs.includes(d)) brainDirs.push(d);
     }
-  } else if (process.env.OPENBOT_AGENT_PROCESS === '1') {
-    return [];
   } else if (client === 'claudecode') {
-    brainDirs.push(CLAUDE_PROJECTS);
+    brainDirs.push(...profiles.resolveScopedProjectBrainDirs(_getClaudeProjectsDir(), 'claudecode', wsRoot));
   } else if (client === 'cursor') {
-    brainDirs.push(CURSOR_PROJECTS);
-  } else {
+    brainDirs.push(...profiles.resolveScopedProjectBrainDirs(_getCursorProjectsDir(), 'cursor', wsRoot));
+  } else if (client === 'antigravity') {
+    if (process.env.OPENBOT_AGENT_PROCESS === '1') return [];
     for (const d of [
-      CURSOR_PROJECTS, CLAUDE_PROJECTS,
+      ...profiles.resolveScopedProjectBrainDirs(_getCursorProjectsDir(), 'cursor', wsRoot),
+      ...profiles.resolveScopedProjectBrainDirs(_getClaudeProjectsDir(), 'claudecode', wsRoot),
       ANTIGRAVITY_IDE_BRAIN, ANTIGRAVITY_CLI_BRAIN, ANTIGRAVITY_ACP_BRAIN, ANTIGRAVITY_BRAIN
+    ]) {
+      if (!brainDirs.includes(d)) brainDirs.push(d);
+    }
+  } else if (!['opencode', 'commandcode', 'omp', 'codex', 'pi'].includes(client)) {
+    for (const d of [
+      ...profiles.resolveScopedProjectBrainDirs(_getCursorProjectsDir(), 'cursor', wsRoot),
+      ...profiles.resolveScopedProjectBrainDirs(_getClaudeProjectsDir(), 'claudecode', wsRoot)
     ]) {
       if (!brainDirs.includes(d)) brainDirs.push(d);
     }
@@ -216,7 +244,9 @@ function _collectBrainFiles(client: string, convId: string | null | undefined): 
   const allFiles: string[] = [];
   for (const bDir of brainDirs) {
     if (!fs.existsSync(bDir)) continue;
-    if (/(?:^|[\\/])\.?(?:cursor|claude)(?:$|[\\/])/i.test(bDir)) {
+    if (/(?:^|[\\/])\.?claude(?:$|[\\/])/i.test(bDir)) {
+      allFiles.push(..._collectClaudeTopLevelJsonl(bDir));
+    } else if (/(?:^|[\\/])\.?cursor(?:$|[\\/])/i.test(bDir)) {
       allFiles.push(...globSync(path.join(bDir, '*.jsonl')));
     } else if (
       convId &&
@@ -245,13 +275,18 @@ interface ContentBlock {
 
 function extractContentFromBlocks(blocks: ContentBlock[]): { subagentType: string | null; text: string } {
   let text = '';
+  let subagentType: string | null = null;
   for (const block of blocks) {
     if (block?.type === 'text') text += ' ' + (block.text || '');
-    else if (block?.type === 'tool_use' && block.name === 'Task' && block.input?.subagent_type) {
-      return { subagentType: block.input.subagent_type, text: '' };
+    else if (block?.type === 'tool_use' && (block.name === 'Task' || block.name === 'Agent') && block.input?.subagent_type) {
+      const rawSub = String(block.input.subagent_type).trim().replace(/^@+/, '').split(':').pop() || '';
+      const normSub = rawSub.toLowerCase().replace(/[\s_]+/g, '-');
+      if (canonicalAgents.getCanonicalAgentNames().includes(normSub) || normSub === 'orchestrator') {
+        subagentType = normSub;
+      }
     }
   }
-  return { subagentType: null, text };
+  return subagentType ? { subagentType, text: '' } : { subagentType: null, text };
 }
 
 function _parseTranscriptLine(line: string): string | null {
@@ -394,24 +429,32 @@ function _detectFromConvDirsProfile(convId: string): string | null {
   return null;
 }
 
-function detectActiveAgent(): string | null {
+function _resolveConvIdForActiveClient(): { client: string; convId: string | null | undefined } {
+  const client = detectActiveClient();
+  const activeClient = runtimeState.getActiveClient() || '';
+  let convId: string | null | undefined = client === 'antigravity' ? process.env.ANTIGRAVITY_CONVERSATION_ID : null;
+  const explicitClients = ['cursor', 'claudecode', 'opencode', 'commandcode', 'omp', 'codex', 'pi'];
+  if (explicitClients.includes(activeClient) || explicitClients.includes(client)) {
+    convId = null;
+  }
+  return { client, convId };
+}
+
+function detectExplicitAgent(opts: { includeSessionOverride?: boolean } = {}): string | null {
   try {
     const liveActivity = require('@konoha/kernel') as typeof import('@konoha/kernel');
-    const { isCanonicalAgent, normalizeAgentName } = require('@konoha/kernel') as typeof import('@konoha/kernel');
-    const envAgentRaw = process.env.KONOHA_AGENT || process.env.OPENBOT_AGENT_NAME || '';
+    const { isCanonicalAgent, normalizeAgentName } = liveActivity;
+    const envAgentRaw = process.env.KONOHA_AGENT
+      || process.env.KONOHA_CHILD_AGENT
+      || process.env.KONOHA_DISPATCH_AGENT
+      || process.env.OPENBOT_AGENT_NAME
+      || '';
     if (envAgentRaw && !liveActivity.isUnattributedAgent(envAgentRaw)) {
       const normEnv = normalizeAgentName(envAgentRaw);
       if (isCanonicalAgent(normEnv)) return normEnv;
     }
 
-    const client = detectActiveClient();
-    const activeClient = runtimeState.getActiveClient() || '';
-    let convId: string | null | undefined = client === 'antigravity' ? process.env.ANTIGRAVITY_CONVERSATION_ID : null;
-    const explicitClients = ['cursor', 'claudecode', 'opencode', 'commandcode', 'omp'];
-    if (explicitClients.includes(activeClient) || explicitClients.includes(client)) {
-      convId = null;
-    }
-
+    const { convId } = _resolveConvIdForActiveClient();
     if (convId) {
       const profileDetected = _detectFromConvDirsProfile(convId);
       if (profileDetected) return profileDetected;
@@ -420,6 +463,22 @@ function detectActiveAgent(): string | null {
     const openbotWorkspaceAgent = _detectOpenBotAgentFromWorkspace();
     if (openbotWorkspaceAgent) return openbotWorkspaceAgent;
 
+    if (opts.includeSessionOverride !== false) {
+      const override = liveActivity.getSessionAgentOverride();
+      if (override) return override;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function detectActiveAgent(): string | null {
+  try {
+    const explicit = detectExplicitAgent({ includeSessionOverride: true });
+    if (explicit) return explicit;
+
+    const { client, convId } = _resolveConvIdForActiveClient();
     const existingFiles = _collectBrainFiles(client, convId);
     const visitedDirs = new Set<string>();
 
@@ -435,9 +494,6 @@ function detectActiveAgent(): string | null {
       }
       if (visitedDirs.size >= 15) break;
     }
-
-    const override = liveActivity.getSessionAgentOverride();
-    if (override) return override;
 
     const dbDetected = _detectFromSessionDb();
     if (dbDetected) return dbDetected;
@@ -626,6 +682,7 @@ function resolveFirstSpawnClient(candidates: unknown = [], fallback = 'universal
 export = {
   detectActiveClient,
   detectActiveAgent,
+  detectExplicitAgent,
   pickRawClient,
   resolveDetectedSpawnClient,
   resolveFirstSpawnClient,

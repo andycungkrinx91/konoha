@@ -297,6 +297,7 @@ function _buildTasteSkillBlock(tasteDials: Record<string, number | undefined> | 
     '- Author 9-field design brief (product, industry, audience, objective, outcome, IA, interactions, identity, constraints) before layout/palette.\n' +
     `- Dials: DESIGN_VARIANCE=${varDial}/10 | MOTION_INTENSITY=${motDial}/10 | VISUAL_DENSITY=${densDial}/10\n` +
     '- Anti-Template Gate: map sections to brief; responsive 375/768/1440; zero AI-purple gradients, zero emojis.\n' +
+    '- Visual System: 4-gradient color system (4-stop harmonious gradient across ambient canvas/mesh/hero/accent surfaces; no flat single-color or 2-stop shells) + full glassmorphism (`backdrop-filter: blur(18px) saturate(180%)`, translucent rgba tokens, 1px luminous hairline borders, specular inner-glow, WCAG AA >= 4.5:1) + compact frosted-glass navigation bar or popover/command pill (`14px-16px` nav items, `44px` tap target; ban full-screen display-font menu overlays >= 24px).\n' +
     '- Branding & QA: `<meta name="generator" content="Build by konoha">`, visible `Build by konoha` footer, pnpm, `rtk aislop scan --changes`.\n'
   );
 }
