@@ -38,7 +38,7 @@ Omit `--run` to inspect resolved preset dimensions, fps, and quality settings; s
 
 ### Preset-First Web Studio (`/yamanaka`)
 
-Start the console with `konoha ui start` and open `http://127.0.0.1:1404/yamanaka`. The default view loads presets from `GET /api/v1/yamanaka/presets` (`YamanakaPresetDeck`) so you pick one style card under **1. Pick a Style**, write one prompt or click **Use starter idea** under **2. Describe What to Create**, pick **Auto** or **High Quality**, and click **Generate**. From the preview you can click **Create Video Clip** for an MP4 render, **Open 3D Builder** for `/3d/maker`, or **Show Advanced Settings** for custom timeline, dialogue translation, and compute controls.
+Start the console with `konoha ui start` and open `http://127.0.0.1:1404/yamanaka`. The default view loads presets from `GET /api/v1/yamanaka/presets` (`YamanakaPresetDeck`) so you pick one style card under **1. Pick a Style**, choose **2**, **4**, or **6 Scenes** (defaulting to **4 Scenes**), write one prompt or click **Use starter idea** under **2. Describe What to Create**, pick **Auto** or **High Quality**, and click **Send**. From the preview you can click **Create Video Clip** for an MP4 render, **Refine Shots** to open the advanced tabs, or **3D Studio** for `/3d/maker`.
 
 ---
 
@@ -161,6 +161,11 @@ flowchart LR
 - **License boundary**: `reference_contract.ts` strictly enforces editable CC0/CC-BY metadata on visual assets (`skybox`, `backdrop`, `prop`, `character`) while exempting `audio` and `voice` assets from license gating.
 - **Deterministic motion rules**: `@konoha/motion` enforces `MOTION_LIMITS.maxStaticHoldFrames = 4`, `maxCueLeadFrames = 3`, and `defaultFps = 24` with zero non-deterministic timing sources.
 
+### Scene Controls, `stage: 'art' | 'sprite'`, and Layered Character Motion
+- **`2/4/6 Scenes` quick-generate control (`apps/web/src/lib/features/yamanaka/YamanakaPresetDeck.svelte`)**: The preset-first composer defaults `selectedShotCount` to `4` scenes (`2`, `4`, or `6` toggle buttons via `yamanaka-scenes-2`, `yamanaka-scenes-4`, and `yamanaka-scenes-6`) and renders the corresponding scene card grid. The advanced Storyboard and Anime tabs support custom `shotCount` values (`2–8` in UI controls; `validateSpecCompileOptions` in `yamanaka_studio_helpers.ts` accepts integers `1–32`).
+- **`stage: 'art' | 'sprite'` routing (`src/workflow/yamanaka/video_v4/prompt_to_spec.ts`)**: `StorySpecV4.stage` (`StoryStageKind = 'sprite' | 'art'`) is resolved by `resolveStageKind` and echoed by `shouldUseNinjaSpriteStage` (`apps/web/src/lib/features/studio3d/promptArtAnalyzer.ts`). Art-focused presets (`product_shot`, `room`, `logo_3d`) and general prompts default to `'art'`; `'sprite'` activates only when `stage: 'sprite'` is explicitly requested or explicit ninja/shinobi terms match `SPRITE_EXPLICIT_RE`.
+- **`animeCharacterArtRenderer` and 4-plane parallax (`apps/web/src/lib/features/studio3d/`)**: In `'art'` mode, `Canvas2DArtStage.svelte` and `AnimeCanvasFallbackStage.svelte` dispatch through `renderPromptArtToCanvas` (`promptArtRenderer.ts`) and `animeLayeredMotion.ts` (`extractSvgDepthLayers` for `bg`/`mid`/`hero`/`fg` overscanned planes, `computeAnimeCameraMotionPlan` for camera push, Dutch tilt, whip-pans, and trauma shake, plus `isLowDetailPrimitiveSvg` guardrails). Character prompts without uploaded photos or multi-layer SVGs render articulated cel-shaded anime characters across parallax backgrounds via `renderAnimeCharacterScene` (`animeCharacterArtRenderer.ts`) rather than static sprite fallbacks.
+
 ---
 
 ## 4. How to Use (Step-by-Step)
@@ -216,6 +221,8 @@ Mutating `POST` requests require an authenticated Web UI session cookie plus the
 - `src/workflow/yamanaka/arena_combat/`: `pipeline.ts`, `schema.ts`, `svg.ts`, `audio.ts`, `write.ts`, `index.ts`, `examples/jinwoo-vs-naruto-90s.json`
 - `src/mcp/three_asset/`: `threlte_video_renderer.ts`, `threlte_video_server.ts`, `yamanaka_asset_cache.ts`, `compute_selector.ts`
 - `packages/adapters/src/http/web/controllers/`: `yamanaka_studio_controller.ts`, `yamanaka_studio_helpers.ts`
+- `apps/web/src/lib/features/yamanaka/`: `YamanakaPresetDeck.svelte`, `Canvas2DArtStage.svelte`
+- `apps/web/src/lib/features/studio3d/`: `AnimeCanvasFallbackStage.svelte`, `promptArtAnalyzer.ts`, `promptArtRenderer.ts`, `animeCharacterArtRenderer.ts`, `animeLayeredMotion.ts`
 - `packages/motion/` (documented in [MOTION-PIPELINE.md](architecture/MOTION-PIPELINE.md))
 
 ### Automated Test Suites

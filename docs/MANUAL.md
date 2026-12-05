@@ -139,10 +139,14 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 ### 1.5 What this manual does not cover
 
 - The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.26.
-- 3D asset generation (Yamanaka) beyond its CLI surface.
+- Yamanaka 3D and 2D studio pipelines beyond the CLI surface (see the note below and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md)).
 - Anything released after 2.2.26.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
+
+#### Yamanaka 2D anime and audio/TTS
+
+Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, separate from the 3D builder. Its audio mastering stage, `sai_audio_master` (`src/workflow/yamanaka/video_v4/audio_master.ts`), runs multi-speaker TTS through `edge-tts` with `piper` as the offline fallback, translates dialogue when requested, and outputs `mix.wav` plus optional `dub_<lang>.wav`. Callers pass `audioLanguage` (`ja` | `en` | `id`) and `dubLanguage` (`none` | `id` | `en` | `ja`); full node graphs, SSE events, and presets live in [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md).
 
 ## 2. Install
 
@@ -726,7 +730,7 @@ Subagents List
 │ ♠ @anbu            │ Backend Specialist, Bug Fixing & DevOps      │ anbu-skill, i-have-adhd, antislop, antislop-human, antislop-code
 │ ⬡ @tokubetsu-jonin │ Technical Writing & Scribe                   │ tokubetsu-jonin-skill, i-have-adhd, antislop, antislop-copywriting, antislop-human, antislop-code
 │ ⚔ @akatsuki        │ Red-Team & Blue-Team Security Specialist     │ akatsuki-skill, i-have-adhd, antislop, antislop-human, antislop-code
-│ ❖ @yamanaka        │ Generative 3D & Spatial Subsystem Specialist │ yamanaka-skill, i-have-adhd, antislop, antislop-human, antislop-code
+│ ❖ @yamanaka        │ Generative 3D & Spatial Subsystem Specialist │ yamanaka-skill, i-have-adhd, antislop, antislop-human
 ```
 
 The right column is the useful part: it shows exactly what each agent will load, which is how you audit a

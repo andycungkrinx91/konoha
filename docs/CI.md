@@ -1100,6 +1100,18 @@ Coverage gaps, by design:
 - `tests/e2e/*.spec.ts` are not part of `pnpm test` (`tests/run_all.ts` reads the directory
   non-recursively), so the local mirror does not run them either — same as CI.
 
+## Test DX guards and line-limit exemptions
+
+Three cross-platform safeguards enforce Windows parity and prevent brittle test fixtures from slipping back into `tests/`:
+
+- **Cross-platform mock CLIs (`tests/helpers/fake_cli.ts`, `writeFakeCli`)**: Generates POSIX `#!/bin/sh` scripts (`0o755`) on Unix and `.cmd` batch wrappers on `win32` inside isolated temp directories. Passing `nodeScript` emits a `<name>.impl.cjs` sidecar invoked via `process.execPath`, letting mock ACP JSON-RPC handlers and multi-flag CLI stubs behave identically on Linux, macOS, and Windows without `EINVAL` or PATH shim failures.
+- **Static & runtime DX guards (`tests/test_test_dx_guards.ts`)**: Verifies `evaluateGoldenSeedRequirement` (standalone suites fail fast with the `CI=true node tests/run_all.ts <suite>` hint instead of opaque SQLite errors), `playwright_preflight.ts` (missing Chromium skips locally and fails loudly under `CI=true`), `writeFakeCli` shim generation, and four static CI-trap scans over all new or migrated `tests/test_*.ts` suites (grandfathered legacy files sit in `tests/helpers/dx_guard_legacy_baseline.json` so debt can only shrink):
+  1. *No raw `fs.rmSync` calls*: cleanup must use `rmSyncWithRetry` or `tryRmSyncWithRetry` from `tests/helpers/fs_cleanup.ts` so transient Windows/macOS file locks retry cleanly.
+  2. *No POSIX-only shebangs*: rejects inline `#!/bin/sh` and `#!/bin/bash` fixture literals.
+  3. *No `HOME:` without `USERPROFILE:`*: any child process `env` block overriding `HOME` must also set `USERPROFILE` for Windows home isolation.
+  4. *No raw PATH mock binaries*: rejects `mode: 0o755`, `chmodSync(..., 0o755)`, and inline script shebangs outside line 1 `#!/usr/bin/env node` (`writeFakeCli` is required instead).
+- **Yamanaka 700-line art exemption (`scripts/lint.ts`, `tests/test_line_limits.ts`)**: The repository enforces a 700-line ceiling (`maxFileLines: 700` in `lint.config.json`), while exempting Yamanaka generative art, 3D MCP, and studio renderer modules matching `YAMANAKA_ART_PATH_RE` (`src/workflow/yamanaka/`, `src/mcp/three_asset/`, and `apps/web/src/lib/features/{yamanaka,studio3d}/`).
+
 ## Trust rule
 
 This workflow is only trusted once it has been seen **both green and red**. A red

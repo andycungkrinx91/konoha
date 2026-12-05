@@ -161,3 +161,16 @@ Loopback Web Console endpoints (`http://127.0.0.1:1404`) live in `packages/adapt
 
 - **Task workflow visibility (`sdlc_controller.ts`)**: `GET /api/v1/tasks/:id` and `GET /api/v1/sdlc/tasks/:id` return `{ task, gate, workflow, workflow_error? }`, where `workflow` exposes `{ phase, plan, plan_path, brief, tasks, workflow_error? }`. When `status.json` or `PLAN.md` is missing or unreadable, the response sets top-level `workflow_error` (and `workflow.workflow_error`) cleanly instead of swallowing read errors.
 - **Yamanaka studio presets (`yamanaka_studio_controller.ts`)**: `GET /api/v1/yamanaka/presets` returns `{ success: true, presets }` listing all five curated styles (`product_shot`, `character`, `room`, `logo_3d`, `cinematic`). Both `POST /api/v1/yamanaka/storyboard/generate` and `POST /api/v1/yamanaka/anime/generate` also accept optional `preset` and `mode` (`2d` | `3d`) overrides alongside `prompt`.
+
+---
+
+## 6. Client Coding Agent ACP & Headless CLI Targets
+
+`src/mcp/three_asset/client_agent_targets.ts` and `src/mcp/three_asset/client_agent_chat.ts` route 2D and 3D model calls through installed local coding-agent harnesses without requiring external API keys or a running `9router` proxy (`model_router.ts` and `model_router_chat.ts`):
+
+- **ACP stdio transport (`ACP_CAPABLE_CLIENTS = ['antigravity', 'commandcode']`)**: `resolveClientHarnessExecutable` and `buildClientAgentChatTargets` mark `antigravity` (`agy`) and `commandcode` (`command-code`) as ACP-capable (`acp://<client>/<model>`). `runAcpSessionChat` drives stdio JSON-RPC (`initialize`, `session/new`, optional `session/set_model`, `session/prompt`) and attaches multimodal image blocks when `agentCapabilities.promptCapabilities.image` is enabled. If `commandcode` ACP fails with an auth or protocol rejection (without attached images), `executeClientAgentChat` falls back to headless CLI single-turn execution.
+- **Headless CLI fallback for the other six harnesses**: `claude`, `codex`, `opencode`, `omp`, `pi`, and `cursor` (`cursor-agent` / `agent`) run single-turn text prompts (`textOnly: true`, `cli://<client>/<model>`) via `runCliSingleTurnChat` and `buildCliChatArgs` (`-p`, `exec --json`, or `run --format json`), aborting immediately with HTTP `401` (`authRequired: true`) if the CLI asks for interactive sign-in.
+- **Antigravity ToS guardrails**: three enforced boundaries protect local `agy` sessions:
+  1. *Explicit opt-in only*: `isExplicitAntigravitySelection` keeps `antigravity` out of `fallbackTargets` and strips it from `resolveChatTargets()` unless the caller explicitly picks `antigravity`, `agy`, `client:antigravity`, or an Antigravity model ID. Silent failover never reaches `agy`.
+  2. *Zero retries and no CLI fallback*: `executeClientAgentChat` fails loudly on the first Antigravity error without falling back to `-p` CLI, and `recordTargetFailure` blacklists the Antigravity `baseUrl` for the active request on any failure including `429`.
+  3. *Serialized non-interactive execution*: `enqueueAntigravityCall` queues all Antigravity requests sequentially (`antigravityCallChain`) so concurrent callers never burst parallel sessions, while `buildNonInteractiveClientEnv` strips `DISPLAY` and `WAYLAND_DISPLAY`, sets `BROWSER=/bin/false`, and passes `--disable-telemetry --sandbox --include-default-customizations=false` to block browser auth popups.
