@@ -19,6 +19,9 @@ const { spawnSync } = require('child_process');
 const { fileExists } = require('./prompt');
 const { error, warn } = require('./format');
 const { swallow } = require('@konoha/kernel');
+const { SKILLS_DB_DIR } = require('./paths') as { SKILLS_DB_DIR: string };
+const { runtimeMcpBootFailure } = require('./runtime_boot_probe') as typeof import('./runtime_boot_probe.js');
+const { pruneRemovedMirrorFiles, pruneStaleDistArtifacts } = require('./mirror_prune') as typeof import('./mirror_prune.js');
 
 function syncMigratedClientPaths(
   logFn?: (msg: string) => void,
@@ -175,6 +178,7 @@ interface ForcedRuntimeSyncDeps {
   syncTemplateSkillsOrThrow?: () => void;
   deployKonohaCommands?: (() => unknown) | null;
   syncMigratedClientPaths?: (logFn?: (msg: string) => void, upgradeRoot?: string) => { migrated: string[]; skipped: string[]; errors: string[] };
+  probeRuntimeMcpBoot?: typeof import('./runtime_boot_probe.js').probeRuntimeMcpBoot;
 }
 
 interface PostUpgradeDeps {
@@ -266,6 +270,14 @@ async function runForcedRuntimeSync(
     failures.push(`Template skill sync failed: ${reason}`);
   }
   try {
+    const bootFailure = runtimeMcpBootFailure(SKILLS_DB_DIR, { probe: deps.probeRuntimeMcpBoot });
+    if (bootFailure) failures.push(bootFailure);
+  } catch (err) {
+    const reason = messageOf(err);
+    swallow(err, 'upgrade_verify.probeRuntimeMcpBoot');
+    failures.push(`Runtime MCP server failed to boot: ${reason}`);
+  }
+  try {
     let deployCommands: (() => unknown) | undefined;
     if ('deployKonohaCommands' in deps) {
       deployCommands = deps.deployKonohaCommands || undefined;
@@ -306,6 +318,11 @@ async function runForcedRuntimeSync(
   };
 }
 
+/**
+ * Boot the freshly synced runtime MCP server and require a real `tools/list`
+ * answer. A version string cannot see a missing workspace package, so this is
+ * the only check that proves the runtime require chain is intact.
+ */
 function assertForcedRuntimeSync(result: { ok: boolean; reason?: string }): void {
   if (!result.ok) {
     throw new Error(`Forced runtime sync failed: ${result.reason || 'one or more required steps failed'}`);
@@ -337,37 +354,6 @@ function expandGlobalPackageRoots(baseRoots: Iterable<string>): string[] {
     }
   }
   return Array.from(expanded);
-}
-
-function _pruneMissingDirEntries(srcDir: string, destDir: string, root: string): number {
-  let removed = 0;
-  let entries: Dirent[];
-  try {
-    entries = fs.readdirSync(destDir, { withFileTypes: true });
-  } catch {
-    return 0;
-  }
-  for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'tmp') continue;
-    const destItem = path.join(destDir, entry.name);
-    const srcItem = path.join(srcDir, entry.name);
-    if (!fs.existsSync(srcItem)) {
-      fs.rmSync(destItem, { recursive: true, force: true });
-      removed += 1;
-      continue;
-    }
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      removed += _pruneMissingDirEntries(srcItem, destItem, root);
-    }
-  }
-  if (path.resolve(destDir) !== path.resolve(root)) {
-    try {
-      if (fs.readdirSync(destDir).length === 0) fs.rmdirSync(destDir);
-    } catch (err) {
-      swallow(err, 'upgrade_verify#pruneEmptyDir');
-    }
-  }
-  return removed;
 }
 
 /** Every `require('./x')`/`require('../x')` specifier in a compiled file. */
@@ -445,31 +431,6 @@ function assertRuntimeImportsSelfContained(distDir: string): void {
     `dist/bin is not self-contained: ${offenders.length} compiled file(s) require a path outside dist/ (${sample}). ` +
       'Run pnpm build:ts from the current source tree; a stale dist/ from before the src/ shim retirement must not ship.'
   );
-}
-
-/**
- * Remove stale files or directories inside a synced runtime mirror (`~/.konoha/src`
- * or `~/.konoha/dist`) that were deleted in the newer source package.
- */
-function pruneRemovedMirrorFiles(srcDir: string, destDir: string): number {
-  if (!fileExists(srcDir) || !fileExists(destDir)) return 0;
-  if (path.resolve(srcDir) === path.resolve(destDir)) return 0;
-  return _pruneMissingDirEntries(srcDir, destDir, destDir);
-}
-
-/**
- * Remove stale dist/package.json or dist/src leftovers in a synced runtime dir
- * when the packed source package omits dev-only symlinks.
- */
-function pruneStaleDistArtifacts(srcDist: string, destDist: string): void {
-  for (const rel of ['package.json', 'mcp_tool_manifest.json']) {
-    if (!fileExists(path.join(srcDist, rel))) {
-      try { fs.rmSync(path.join(destDist, rel), { force: true }); } catch { /* best-effort */ }
-    }
-  }
-  if (!fileExists(path.join(srcDist, 'src'))) {
-    try { fs.rmSync(path.join(destDist, 'src'), { recursive: true, force: true }); } catch { /* best-effort */ }
-  }
 }
 
 interface Semver {

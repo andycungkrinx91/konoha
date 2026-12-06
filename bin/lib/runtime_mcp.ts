@@ -415,9 +415,21 @@ function parseToolsFromSmokeStdout(stdout: string): string[] | null {
   return null;
 }
 
-function smokeTestKonohaFilesMcp(useLauncher = false) {
-  if (!fileExists(FILE_TOOLS_MCP_PATH)) {
-    return { ok: false, error: 'file_tools_mcp.js missing' };
+/**
+ * Boot the deployed MCP server over stdio and require a tools/list answer.
+ * `timeoutMs` bounds the probe so an upgrade never hangs on a wedged server;
+ * `serverPath` lets a caller probe a runtime mirror other than ~/.konoha.
+ */
+interface SmokeOptions {
+  timeoutMs?: number;
+  serverPath?: string;
+}
+
+function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}) {
+  const timeoutMs = options.timeoutMs || 60000;
+  const serverPath = options.serverPath || FILE_TOOLS_MCP_PATH;
+  if (!fileExists(serverPath)) {
+    return { ok: false, error: `${serverPath} missing` };
   }
 
   const cleanEnv = Object.assign({}, process.env);
@@ -446,13 +458,20 @@ function smokeTestKonohaFilesMcp(useLauncher = false) {
     }
   }
   if (!usedLauncher && !run) {
-    run = spawnSync(process.execPath, [FILE_TOOLS_MCP_PATH], {
-      input, encoding: 'utf-8', timeout: 60000, env: cleanEnv
+    // spawnSync kills the child on timeout, so a wedged server leaves no orphan.
+    run = spawnSync(process.execPath, [serverPath], {
+      input, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL', env: cleanEnv, windowsHide: true
     });
   }
 
   if (!run || run.status !== 0) {
-    const errText = run ? ((run.stderr || '').trim() || run.error?.message || `exit code ${run.status}`) : 'smoke command failed';
+    const timedOut = run?.error && (run.error as { code?: string }).code === 'ETIMEDOUT';
+    const stderrLines = String(run?.stderr || '').split('\n').map((l: string) => l.trim()).filter(Boolean);
+    // A MODULE_NOT_FOUND dump leads with a file:line frame; the cause is the Error line.
+    const causeLine = stderrLines.find((l: string) => /^(?:Error|TypeError|RangeError|SyntaxError):|Cannot find module/.test(l));
+    const errText = timedOut
+      ? `no initialize/tools/list answer within ${timeoutMs}ms`
+      : (run ? (causeLine || stderrLines[0] || run.error?.message || `exit code ${run.status}`) : 'smoke command failed');
     return { ok: false, error: usedLauncher ? `launcher failed: ${errText}` : errText };
   }
 

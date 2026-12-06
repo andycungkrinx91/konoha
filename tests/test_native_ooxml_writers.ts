@@ -127,6 +127,11 @@ async function assertSpreadsheetPackage(): Promise<void> {
   assert.ok(/<mergeCell ref="A1:E1"\/>/.test(sheetXml), 'title row must be merged');
   assert.ok(sheetXml.includes('state="frozen"'), 'frozen pane must be written');
   assert.ok(/<autoFilter ref="A\d+:E\d+"\/>/.test(sheetXml), 'auto filter must be written');
+  // CT_Worksheet sequence requires autoFilter before mergeCells; Excel rejects the reverse.
+  assert.ok(
+    sheetXml.indexOf('<autoFilter') < sheetXml.indexOf('<mergeCells'),
+    'autoFilter must precede mergeCells in xl/worksheets/sheet1.xml'
+  );
   assert.ok(sheetXml.includes('<f>SUM(C3:C4)</f>'), 'formula cells must carry an OOXML formula');
   assert.ok(sheetXml.includes('Ops &amp; &lt;Matrix&gt;'), 'sheet text must be XML escaped');
   assert.ok(!sheetXml.includes('Sh33tJ5'), 'sheet must not carry the anomalous marker');

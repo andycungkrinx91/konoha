@@ -8,6 +8,8 @@
  *    pre-modification backups in ~/.konoha/backups/configs/.
  * 2. Running `konoha init --yes --no-embed` via synced `~/.konoha/dist/bin/cli.js`
  *    without a repository `src/` tree (mirrors `dist/templates/`).
+ * 3. Upgrade verification booting the synced runtime MCP server over stdio and
+ *    failing closed when a required workspace package is missing (issue #41).
  */
 
 const assert = require('node:assert/strict');
@@ -313,10 +315,110 @@ function testInitYesFromSyncedKonohaRuntimeWithoutRepo(): void {
   console.log('  ok   (2) synced ~/.konoha/dist/bin/cli.js init --yes --no-embed verified without repo tree');
 }
 
+function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
+  const homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-boot-probe-'));
+  try {
+    const konohaDir = path.join(homeDir, '.konoha');
+    // Mirror the real deploy shape: dist/ + packages/ + apps/ + node_modules.
+    // The copied apps/*/node_modules symlinks point back at the repo, which would
+    // let a deleted workspace package still resolve; drop them like the deploy does.
+    const stripNodeModulesLinks = (dir: string): void => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name);
+        if (entry.isDirectory() && !entry.isSymbolicLink()) {
+          if (entry.name === 'node_modules') rmSyncWithRetry(full, { recursive: true, force: true });
+          else stripNodeModulesLinks(full);
+        } else if (entry.isSymbolicLink()) {
+          rmSyncWithRetry(full, { force: true });
+        }
+      }
+    };
+    for (const rel of ['dist', 'packages', 'apps', 'package.json']) {
+      fs.cpSync(path.join(ROOT, rel), path.join(konohaDir, rel), { recursive: true, dereference: true });
+    }
+    for (const rel of ['dist', 'packages', 'apps']) stripNodeModulesLinks(path.join(konohaDir, rel));
+
+    // installFileTools copies the tool manifest next to the compiled entrypoint.
+    fs.copyFileSync(
+      path.join(ROOT, 'src', 'mcp_tool_manifest.json'),
+      path.join(konohaDir, 'dist', 'src', 'mcp_tool_manifest.json')
+    );
+    // Link every dependency to the repo store; @konoha/* stays out so a workspace
+    // package can only resolve from the mirror itself.
+    const mirrorModules = path.join(konohaDir, 'node_modules');
+    fs.mkdirSync(mirrorModules, { recursive: true });
+    for (const entry of fs.readdirSync(path.join(ROOT, 'node_modules'), { withFileTypes: true })) {
+      if (entry.name === '@konoha') continue;
+      fs.symlinkSync(path.join(ROOT, 'node_modules', entry.name), path.join(mirrorModules, entry.name), 'junction');
+    }
+
+    const probe = `
+      const { probeRuntimeMcpBoot, runtimeMcpBootFailure } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'runtime_boot_probe.js'))});
+      const { runForcedRuntimeSync } = require(${JSON.stringify(path.join(ROOT, 'dist', 'bin', 'lib', 'upgrade_verify.js'))});
+      const { rmSyncWithRetry: rm } = require(${JSON.stringify(path.join(ROOT, 'tests', 'helpers', 'fs_cleanup.ts'))});
+      const path = require('node:path');
+      (async () => {
+        const runtimeDir = ${JSON.stringify(konohaDir)};
+        const healthy = probeRuntimeMcpBoot(runtimeDir);
+        const brokenSync = await runForcedRuntimeSync(${JSON.stringify(ROOT)}, undefined, {
+          migrateClientPaths: false,
+          skipEmbeddings: true,
+          deps: {
+            cleanKonohaRuntimeDir: () => ({ errors: [] }),
+            installFileTools: () => true,
+            installCliRuntime: () => {},
+            runMigration: async () => ({ ok: true, missingRequired: [] }),
+            syncTemplateSkillsOrThrow: () => {},
+            deployKonohaCommands: () => ({ deployed: [], skipped: [] }),
+            probeRuntimeMcpBoot: () => ({ ok: false, error: "Cannot find module '@konoha/motion'" })
+          }
+        });
+        // Real fail-closed proof: drop a compiled workspace package the server requires.
+        rm(path.join(runtimeDir, 'packages', 'motion', 'dist', 'index.js'), { force: true });
+        const broken = probeRuntimeMcpBoot(runtimeDir);
+        const brokenReason = runtimeMcpBootFailure(runtimeDir);
+        // Real fail-closed proof: remove the server entrypoint itself.
+        rm(path.join(runtimeDir, 'dist', 'src', 'file_tools_mcp.js'), { force: true });
+        const noEntry = probeRuntimeMcpBoot(runtimeDir);
+        process.stdout.write('\\n__BOOT__' + JSON.stringify({ healthy, broken, brokenReason, noEntry, brokenSync }) + '\\n');
+      })().catch((err) => { console.error(err); process.exit(1); });
+    `;
+
+    const res = runWithIsolatedHome(homeDir, ROOT, ['-e', probe]);
+    assert.strictEqual(res.status, 0, `runtime boot probe subprocess failed:\n${res.stderr}\n${res.stdout}`);
+    const markerLine = res.stdout.split(/\r?\n/).find((l) => l.startsWith('__BOOT__'));
+    if (!markerLine) throw new Error(`missing __BOOT__ line:\n${res.stdout}`);
+    const out = JSON.parse(markerLine.slice('__BOOT__'.length)) as {
+      healthy: { ok: boolean; toolCount?: number };
+      broken: { ok: boolean; error?: string };
+      brokenReason: string | null;
+      noEntry: { ok: boolean; error?: string };
+      brokenSync: { ok: boolean; reason?: string };
+    };
+
+    assert.strictEqual(out.healthy.ok, true, `intact runtime must boot: ${JSON.stringify(out.healthy)}`);
+    assert.ok((out.healthy.toolCount || 0) >= 58, `tools/list must return the full tool table, got ${out.healthy.toolCount}`);
+
+    assert.strictEqual(out.broken.ok, false, 'a runtime missing packages/motion must fail the boot probe');
+    assert.match(String(out.broken.error), /Cannot find module '@konoha\/motion'/);
+    assert.match(String(out.brokenReason), /^Runtime MCP server failed to boot: .*Cannot find module/);
+
+    assert.strictEqual(out.noEntry.ok, false, 'a runtime without file_tools_mcp.js must fail the boot probe');
+    assert.match(String(out.noEntry.error), /file_tools_mcp\.js missing/);
+
+    assert.strictEqual(out.brokenSync.ok, false, 'runForcedRuntimeSync must fail when the MCP server cannot boot');
+    assert.match(String(out.brokenSync.reason), /Runtime MCP server failed to boot: Cannot find module '@konoha\/motion'/);
+  } finally {
+    rmSyncWithRetry(homeDir, { recursive: true, force: true });
+  }
+  console.log('  ok   (3) upgrade boot probe boots the synced MCP server and fails closed on a missing workspace package');
+}
+
 function main(): void {
   console.log('Running test_upgrade_client_migration_and_synced_init...');
   testUpgradeHealsAllClientPathsWithBackups();
   testInitYesFromSyncedKonohaRuntimeWithoutRepo();
+  testUpgradeBootsRuntimeMcpServerAndFailsClosed();
   console.log('\nAll test_upgrade_client_migration_and_synced_init checks passed!');
 }
 

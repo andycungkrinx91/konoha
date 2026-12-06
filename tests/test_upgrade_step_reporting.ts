@@ -118,7 +118,8 @@ function baseForcedSyncDeps() {
     runMigration: async () => ({ ok: true, missingRequired: [] }),
     syncTemplateSkillsOrThrow: () => {},
     deployKonohaCommands: () => ({ deployed: [], skipped: [] }),
-    syncMigratedClientPaths: () => ({ migrated: [], skipped: [], errors: [] })
+    syncMigratedClientPaths: () => ({ migrated: [], skipped: [], errors: [] }),
+    probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 58 })
   };
 }
 
@@ -263,6 +264,24 @@ async function testForcedRuntimeSyncFailurePropagation(): Promise<void> {
   assert.equal(missingCmdExport.ok, false, 'missing deployKonohaCommands export must fail runForcedRuntimeSync');
   assert.match(String(missingCmdExport.reason), /deployKonohaCommands export missing/);
   assert.throws(() => assertForcedRuntimeSync(missingCmdExport), /deployKonohaCommands export missing/);
+
+  // A runtime whose MCP server cannot boot (missing workspace package) must fail.
+  const bootFail = await runForcedRuntimeSync('/fake/root', undefined, {
+    deps: {
+      ...baseForcedSyncDeps(),
+      probeRuntimeMcpBoot: () => ({ ok: false, error: "Cannot find module '@konoha/motion'" })
+    }
+  });
+  assert.equal(bootFail.ok, false, 'an unbootable runtime MCP server must fail runForcedRuntimeSync');
+  assert.match(String(bootFail.reason), /Runtime MCP server failed to boot: Cannot find module '@konoha\/motion'/);
+  assert.throws(() => assertForcedRuntimeSync(bootFail), /Runtime MCP server failed to boot/);
+
+  // A server that answers with a truncated tool table must fail too.
+  const thinTools = await runForcedRuntimeSync('/fake/root', undefined, {
+    deps: { ...baseForcedSyncDeps(), probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 1 }) }
+  });
+  assert.equal(thinTools.ok, false, 'a truncated tools/list must fail runForcedRuntimeSync');
+  assert.match(String(thinTools.reason), /returned 1 tools \(expected at least 4\)/);
 }
 
 async function run(): Promise<void> {

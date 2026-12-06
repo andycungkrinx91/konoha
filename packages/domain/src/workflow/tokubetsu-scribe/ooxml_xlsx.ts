@@ -449,8 +449,9 @@ class Worksheet implements SheetLike {
         `<sheetFormatPr defaultRowHeight="15"/>` +
         (cols.length > 0 ? `<cols>${cols.join('')}</cols>` : '') +
         `<sheetData>${rowXml.join('')}</sheetData>` +
-        mergeXml +
+        // CT_Worksheet sequence: autoFilter precedes mergeCells.
         filterXml +
+        mergeXml +
         `<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>` +
         `</worksheet>`
     );
