@@ -1,4 +1,4 @@
-# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.26)
+# 🍃 Konoha System Architecture & MCP Server Specifications (v2.2.28)
 
 Technical specification of the Konoha MCP Server architecture, 58 canonical tools, TypeScript runtime + `@konoha/contracts` layer model, Svelte 5 / SvelteKit 3 Web Console (`apps/web/`), parallel worktree isolation, Real-Time Idle `@advisor`, and dynamic website builder invariants.
 
@@ -65,7 +65,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.26`)
+## 🧱 TypeScript, `@konoha/contracts`, Backend Controllers & SvelteKit Web Console (`v2.2.28`)
 
 1. **100% Pure TypeScript Core, CLI, Scripts & Tests (`src/`, `bin/`, `scripts/`, `tests/`, `packages/`, `apps/`, `dist/`):**
    - All authored source under `src/`, `bin/`, `scripts/`, `tests/`, `packages/`, and `apps/` is pure TypeScript (`.ts`, plus `.svelte` in `apps/web/`), with zero authored legacy `.js` files; Node.js `>=24` executes scripts and tests natively via type stripping, and `pnpm build:ts` emits runtime JS into `dist/src/` and `dist/bin/` (`package.json#bin.konoha = "dist/bin/cli.js"`, verified by `tests/test_tarball_package_cli.ts` and `tests/test_zero_legacy_js_guard.ts`).
@@ -73,7 +73,7 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 2. **Workspace Packages & ADR-0001/ADR-0002 Layering:**
    - Workspace packages under `packages/` are `adapters`, `contracts`, `domain`, `kernel`, `motion`, `primitives` (6 code libraries), and `skills`; app composition roots under `apps/` are `cli`, `mcp-server`, and `web`.
    - `packages/contracts/` (`@konoha/contracts`) defines pure TypeScript port interfaces (`DbPort`, `SkillIndexPort`, `TaskStorePort`, `GatePort`, `ToolRegistryPort`) with zero runtime imports (`tests/test_contracts_ports.ts`).
-   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `27` cross-domain edges, `9` workspace packages / `19` workspace edges, `0` violating).
+   - `scripts/check_layers.ts --enforce` (`pnpm check:layers`) validates layer dependencies across `contracts`, `primitives`, `kernel`, `domain`, `adapters`, and `apps` over `.ts` sources (ignoring `import type`/`export type`; `28` cross-domain edges, `9` workspace packages / `19` workspace edges, `0` violating).
    - **Active Backend HTTP Architecture:** Active HTTP/SSE/HITL implementation lives in `packages/adapters/src/http/`, with `src/web_server.ts` as the application entry/facade and controllers under `packages/adapters/src/http/web/controllers/`, bound to `127.0.0.1:1404` via `konoha ui start` or OS daemon `konoha service install` (`bin/lib/ui_service.ts`).
 3. **Svelte 5 / SvelteKit 3 Frontend (`apps/web/`):**
    - Powered by **Svelte 5** (`^5.59.2`), **SvelteKit 3** (`@sveltejs/kit` `^3.4.1`, `@sveltejs/adapter-node`), **Tailwind CSS v4**, **Vite 8**, and **Three.js** (`0.187.0`).
@@ -93,9 +93,10 @@ Guards: `tests/test_code_intel_tools.ts` — auto-index, async yield, never-fini
 
 ---
 
-## 🎨 Dynamic Konoha Website Builder Architecture (`v2.2.26`)
+## 🎨 Dynamic Konoha Website Builder & Opt-In Runtime UI (`v2.2.28`)
 
 When scaffolding websites (`konoha.build_from_text` or `konoha.build_from_source`), `@jonin` composes domain-authentic layouts across **Next.js, SvelteKit, Nuxt, Angular**:
 - **Brief-Derived Design**: 9-field `design_brief` + 16 inferred domain hints; semantic CSS custom properties with WCAG AA contrast; zero hardcoded template archetypes or emojis.
+- **Opt-In Runtime Streaming UI (`src/mcp/generative_ui/`, `docs/architecture/GENERATIVE-UI-DSL.md`)**: Validates `kui-1` NDJSON chunks via Zod with XSS/URL filtering (`XSS_PAYLOAD`, `DISALLOWED_URL`), routes inference solely through Konoha's model router, and targets `GENERATIVE_UI_TARGETS` (`nextjs`, `sveltekit`, `nuxt`, `angular`) with per-framework Phosphor icon packages (`tests/test_generative_ui_stream.ts`).
 - **Live Browser Monitor (`src/workflow/jonin-builder/live_browser_monitor.ts`) & Project Skill Generator (`src/workflow/jonin-builder/project_skill_generator.ts`)**: Audits responsive viewports, zero console errors, zero emojis, and indexes `<project>/.agents/skills/<slug>-frontend-maintenance/SKILL.md`.
 - **Mandatory Brand Signature**: `<meta name="generator" content="Build by konoha">` + visible `Build by konoha` footer (exempted in `src/workflow/jonin-builder/ai_detector.ts`).

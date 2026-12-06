@@ -7,6 +7,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { ensureHeadlessShim } from './headless_shim';
 import * as depLoader from './dep_loader';
+import * as geometryQuality from './geometry_quality';
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -54,6 +55,15 @@ async function exportScene(
   outputPath: string,
   options: Record<string, unknown> = {}
 ): Promise<Record<string, unknown>> {
+  const geometryValidation = typeof scene?.traverse === 'function'
+    ? geometryQuality.validateSceneGeometry(scene, {
+        requireWatertight: options.requireWatertight === true
+      })
+    : null;
+  if (options.strictGeometry === true && geometryValidation && !geometryValidation.passed) {
+    throw new Error(`Geometry validation failed prior to export: ${geometryValidation.issues.join('; ')}`);
+  }
+
   const GLTFExporter = (await getGLTFExporter()) as new () => Record<string, any>;
   const exporter = new GLTFExporter();
   const isBinary = options.binary !== false && (options.format !== 'gltf');
@@ -102,7 +112,8 @@ async function exportScene(
     outputPath,
     format: isBinary ? 'glb' : 'gltf',
     headerValid: isBinary,
-    buffer: finalBuffer
+    buffer: finalBuffer,
+    geometryValidation
   };
 }
 

@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.27). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.28). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.27`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.28`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -1152,3 +1152,15 @@ Authoritative verification matrix for auto-indexing a root named for the first t
 | **15. A search after an aborted pass reads the tables the rollback left** | `tests/test_code_intel_hardening.ts#testContextAndPruningAndFtsRepair` | Pinning `options.rootResolved` keeps the search from re-indexing: the original symbol is still found, the aborted edit is not | ✅ |
 | **16. The sannin payload stays under budget on the longest client** | `tests/test_e2e_install_upgrade_reinstall.ts` (payload leg) | Worst of the ten clients is under 3 400 bytes; the instruction points at `advisor_spawn_directive.spawn_call` instead of repeating it | ✅ |
 | **17. A dead field is deleted, not documented as carried** | `tests/test_subagent_spawning_p0.ts` (per-client `supported_native`) | The startup descriptor keeps `supported_native` because a test asserts it; the markdown `directive` string no caller read is gone. A field nothing reads is not "carried". |
+
+## Section 46: Open-Harness Spawning, Runtime Generative UI, Chunin Research & External Skill Import (v2.2.28)
+
+Verification ledger for the `v2.2.28` feature additions on `feat/v2.2.28`, distinguishing `tests/run_all.ts`-executed suites from withheld `UNRELEASED_PREFIXES` suites (`test_yamanaka_*`).
+
+| # | Test Case / Feature | Verification Method | Expected Result | Status |
+|---|---|---|---|---|
+| **1. Uniform 8-client open-harness spawn** | `tests/test_uniform_harness_subagent_spawn.ts` | `buildSpawnDirective` uses one open-harness path (`OPEN_HARNESS_CLIENTS` from `HARNESS_BINARIES`), folds `agy` alias into `antigravity`, keeps fallback `--client <name>`, and skips blocking child spawns unless `KONOHA_AUTO_SPAWN=1` or injected spawner | Covered in CI (`tests/run_all.ts`) |
+| **2. Opt-in runtime Generative UI streaming (`kui-1`)** | `tests/test_generative_ui_stream.ts`, `docs/architecture/GENERATIVE-UI-DSL.md` | `src/mcp/generative_ui/` (`dsl.ts`, `schema.ts`, `tokens.ts`, `renderer.ts`, `renderer_html.ts`, `router_stream.ts`, `index.ts`) validates chunked NDJSON frames with Zod, blocks `XSS_PAYLOAD` / `DISALLOWED_URL`, streams via Konoha's model router only, renders `GENERATIVE_UI_TARGETS` (`nextjs`, `sveltekit`, `nuxt`, `angular`) with per-framework Phosphor packages, and leaves `build_from_text` / `build_from_source` unchanged | Covered in CI (`tests/run_all.ts`) |
+| **3. Chunin gap-driven deep research & cited reports** | `tests/test_chunin_deep_research_report.ts` (9 checks) | `runDeepResearchLoop` (`breadth` 1..5, `depth` 1..3, `nextBreadth = ceil(breadth / 2)`), `identifyGaps` (`>= 60%` `contentWords` coverage filter), `buildGapQueries`, `renderResearchReport` / `citedIndices` over collected `learnings`, honest empty-run report, and surfaced `errors`. **Caller boundary**: `chunin_knowledge.ts` only re-exports it while live MCP `chunin` routes through `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet | Covered in CI (`tests/run_all.ts`) |
+| **4. External skill format normalization & Guardian gate** | `tests/test_external_skill_install.ts` | `src/workflow/skill_import_layouts.ts` detects `repo-skills`, `claude-skills`, `hermes-skills` (`~/.hermes/skills/<name>`), and `single-skill` trees under allowlist/symlink/size bounds; `src/workflow/skill_import_installer.ts` + `konoha skill import` run `skill_guardian` before writing to the active skill root | Covered in CI (`tests/run_all.ts`) |
+| **5. Yamanaka asset handoff & Blender PBR/material specs** | `tests/test_yamanaka_asset_handoff.ts`, `tests/test_blender_materials_and_lighting.py` | `src/mcp/three_asset/asset_handoff.ts` (`manifest.json` 1.0.0), geometry/CSG/relief/extrusion/Blender worker and `studio3d/` updates verified offline. **QA policy boundary**: `test_yamanaka_asset_handoff.ts` is withheld from `tests/run_all.ts` by `UNRELEASED_PREFIXES = ['test_yamanaka_']` under `/^2\.2\./`, and `test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA | Withheld from CI (`UNRELEASED_PREFIXES`) |

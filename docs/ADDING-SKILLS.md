@@ -167,6 +167,9 @@ konoha agent skill kage
 ### Step 6: Start Using the Skill
 Your agent team is now ready to use the skill on-demand. When you prompt the agent with a task related to the new skill, the subagents will call `find_skill` or `get_skill` to retrieve the guidelines dynamically, avoiding start-up context bloat.
 
+### Importing External Skill Repositories or Trees (`konoha skill import`)
+Use `konoha skill import <path|url> [skill-name]` (`bin/commands/skill.ts`, `src/workflow/skill_import_installer.ts`, `src/workflow/skill_import_layouts.ts`) to install skills from GitHub repositories, Claude skill trees, Hermes directories (`~/.hermes/skills/<name>`), or bare single-skill folders. Every import normalizes into a temporary staging tree under extension, symlink, byte, and file-count limits and runs `skill_guardian` fail-closed before copying into the active skill root (`tests/test_external_skill_install.ts`).
+
 ### Reference Example: A Shipped Cross-Agent Skill (`i-have-adhd`)
 
 The built-in `i-have-adhd` skill (adapted from [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd), MIT) shows the full cross-agent pattern used by first-party skills:

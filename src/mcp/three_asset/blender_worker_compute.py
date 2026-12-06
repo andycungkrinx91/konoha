@@ -572,4 +572,5 @@ from blender_worker_materials import (  # noqa: E402,F401
     ensure_mesh_uvs,
     library_spec_by_color,
     node_material_spec,
+    resolve_texture_size,
 )

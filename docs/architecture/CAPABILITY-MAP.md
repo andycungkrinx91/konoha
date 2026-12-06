@@ -1,14 +1,14 @@
 # Konoha Architecture Capability Map
 
-**Document Version:** 2.2.27  
+**Document Version:** 2.2.28  
 **Date:** 2026-12-06  
-**Status:** Canonical Reference (v2.2.27 Branch Audit)  
+**Status:** Canonical Reference (v2.2.28 Branch Audit)  
 
 ---
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.27 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `388` `.ts` modules/shims in `src/` and `67` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.28 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `400` `.ts` modules/shims in `src/` and `67` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -94,18 +94,18 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 ---
 
-### 2.4 Dynamic UI & Website Builder
+### 2.4 Dynamic UI, Website Builder & Opt-In Runtime Generative UI
 
-* **Purpose:** Generate brief-driven UI design specifications and layout contracts from text descriptions or design images across modern web frameworks.
-* **Canonical Implementation:** `src/mcp/build_spec.ts`, `src/mcp/build_spec_source.ts`, `src/mcp/build_spec_common.ts`, `src/mcp/skills.ts`, `src/mcp/tool_dispatch.ts`.
-* **Entry Points:** MCP Tools `build_from_source`, `build_from_text`.
+* **Purpose:** Generate brief-driven static UI design specifications from text or screenshots (`build_from_text` / `build_from_source`), paired with an opt-in runtime NDJSON streaming UI engine (`kui-1`) documented in detail in Section 2.25.
+* **Canonical Implementation:** `src/mcp/build_spec.ts`, `src/mcp/build_spec_source.ts`, `src/mcp/build_spec_common.ts`, `src/mcp/skills.ts`, `src/mcp/tool_dispatch.ts`, and opt-in runtime companion `src/mcp/generative_ui/{index,dsl,schema,tokens,renderer,renderer_html,router_stream}.ts`.
+* **Entry Points:** MCP Tools `build_from_source`, `build_from_text`; internal runtime API `streamGenerativeUi`, `renderGenerativeUi`, `renderGenerativeUiForAllTargets`.
 * **Consumers:** Jonin frontend builder subagent.
-* **Storage:** Ephemeral JSON specification payload + optional generated `<project_path>/.agents/skills/<slug>-frontend-maintenance/SKILL.md`.
-* **Configuration:** Brief-derived design directions and Taste-Skill dials across Next.js, SvelteKit, Nuxt, Angular.
-* **Tests:** `tests/test_build_workflows.ts`, `tests/test_taste_skill_jonin.ts`, `tests/test_jonin_dynamic_design_and_watermark.ts`.
-* **Documentation:** `docs/ARCHITECTURE.md`, `README.md`.
-* **Dependencies:** Node.js native `fs`, `path`.
-* **Known Legacy Paths:** None (canonical `build_from_source` and `build_from_text` only).
+* **Storage:** Ephemeral JSON/NDJSON specification payload + optional generated `<project_path>/.agents/skills/<slug>-frontend-maintenance/SKILL.md`.
+* **Configuration:** Brief-derived design directions and `GENERATIVE_UI_TARGETS` (`nextjs`, `sveltekit`, `nuxt`, `angular`) with glassmorphic tokens and per-framework Phosphor icon packages.
+* **Tests:** `tests/test_build_workflows.ts`, `tests/test_taste_skill_jonin.ts`, `tests/test_jonin_dynamic_design_and_watermark.ts`, `tests/test_generative_ui_stream.ts`.
+* **Documentation:** `docs/ARCHITECTURE.md`, `docs/architecture/GENERATIVE-UI-DSL.md`, `README.md`.
+* **Dependencies:** Node.js native `fs`, `path`, `zod`.
+* **Known Legacy Paths:** None (canonical `build_from_source` and `build_from_text` stay independent and unchanged beside opt-in `kui-1`).
 * **Known Duplication:** None.
 
 ---
@@ -359,12 +359,12 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 * **Canonical Implementation:** `socket.yml`, `patches/playwright-core@1.64.1.patch`, `patches/gpt-tokenizer@4.1.0.patch`, `patches/picomatch@4.0.7.patch`, `package.json` (`overrides`, exact pins), `pnpm-workspace.yaml` (`patchedDependencies`, `allowBuilds`).
 * **Governance Invariants:**
   - Excision of Windows Edge reinstall PowerShell scripts (`bin/reinstall_msedge_*_win.ps1`).
-  - Neutralization of the SheetJS `\u0001Sh33tJ5` synthetic seed artifact by removing `cfb` entirely in `v2.2.27` (`patches/cfb@1.2.2.patch` is deleted), plus runtime validation in `src/workflow/tokubetsu-scribe/doc_engine_spreadsheet.ts`.
-  - **`lodash`, `pptxgenjs`, `xlsx-populate`, and `jszip` are eliminated.** Native OOXML writers (`ooxml_zip.ts`, `ooxml_xlsx.ts`, `ooxml_pptx.ts` using `node:zlib#deflateRawSync`) replaced `pptxgenjs` and `xlsx-populate` in `v2.2.27`, removing `lodash`, `jszip`, `image-size`, `string_decoder`, `readable-stream`, and `pako` (`tests/test_native_ooxml_writers.ts`).
+  - Neutralization of the SheetJS `\u0001Sh33tJ5` synthetic seed artifact by removing `cfb` entirely in `v2.2.28` (`patches/cfb@1.2.2.patch` is deleted), plus runtime validation in `src/workflow/tokubetsu-scribe/doc_engine_spreadsheet.ts`.
+  - **`lodash`, `pptxgenjs`, `xlsx-populate`, and `jszip` are eliminated.** Native OOXML writers (`ooxml_zip.ts`, `ooxml_xlsx.ts`, `ooxml_pptx.ts` using `node:zlib#deflateRawSync`) replaced `pptxgenjs` and `xlsx-populate` in `v2.2.28`, removing `lodash`, `jszip`, `image-size`, `string_decoder`, `readable-stream`, and `pako` (`tests/test_native_ooxml_writers.ts`).
   - `hash-wasm@4.13.0` (exact pin) and `node:crypto` provide hashing without unmaintained `hash.js`.
   - **No dynamic execution in the runtime or bundled packages.** `src/`, `bin/`, and `scripts/` hold no `eval(`, `new Function(`, or `node:vm` code generation (`tests/test_no_dynamic_execution.ts`), generated guardrail hooks embed `buildGuardrailCheckerSource()` verbatim, and `patches/gpt-tokenizer@4.1.0.patch` removes `src/scraper/`.
   - **Images reach the presentation writer as buffers.** `addInlineImage(slide, buffer)` checks PNG magic bytes and emits a base64 data URI, while `ooxml_pptx.ts` rejects non-PNG image payloads (`tests/test_document_engine_security.ts`, `tests/test_native_ooxml_writers.ts`).
-  - **Releases are reproducible.** `.github/workflows/publish.yml` installs with `--frozen-lockfile` and `docx`, `playwright`, and `hash-wasm` use exact pins; `v2.2.27` declares no `bundleDependencies`, so the tarball redistributes nothing, enforced by `tests/test_dependency_posture.ts`, `tests/test_package_tarball_files.ts`, and `tests/test_tarball_copyleft_scan.ts`.
+  - **Releases are reproducible.** `.github/workflows/publish.yml` installs with `--frozen-lockfile` and `docx`, `playwright`, and `hash-wasm` use exact pins; `v2.2.28` declares no `bundleDependencies`, so the tarball redistributes nothing, enforced by `tests/test_dependency_posture.ts`, `tests/test_package_tarball_files.ts`, and `tests/test_tarball_copyleft_scan.ts`.
   - Native install scripts stay denied (`allowBuilds: onnxruntime-node: false`, `protobufjs: false`); `onnxruntime-node`'s postinstall fetches CUDA EP binaries from NuGet without checksum verification.
   - Socket.dev policy configuration keeps `usesEval` unsuppressed and scans `pnpm-lock.yaml` and `patches/**`; the mandatory local gate is `pnpm audit` over the root and `apps/web` workspaces.
 * **Tests:** `tests/test_document_tools.ts`, `tests/test_manifest_invariants.ts`, `tests/test_native_ooxml_writers.ts`, `tests/test_dependency_posture.ts`, `tests/test_no_dynamic_execution.ts`, `tests/test_document_engine_security.ts`, `tests/test_dependency_audit.ts`, `tests/test_package_tarball_files.ts`, `tests/test_tarball_copyleft_scan.ts`.
@@ -376,7 +376,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Production state-machine orchestrator mapping Konoha's canonical workflow into a LangGraph.js `StateGraph` model with two authoritative HITL gates, thread identity isolation, hard token budget governor, and circuit breaker loop cap.
 * **Canonical Specification:** `docs/ARCHITECTURE.md` (Section: *LangGraph.js Workflow Orchestration Engine*).
-* **Runtime Status:** **Active Production Orchestration Engine in v2.2.27** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
+* **Runtime Status:** **Active Production Orchestration Engine in v2.2.28** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
 * **Mapping Invariants:**
   - One-to-one node preservation for the 8 canonical phases (`route`, `explore`, `plan`, `research`, `execute`, `document`, `review`, `synthesize`) plus Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`).
   - Thread identity and state channels partitioned per client, project hash, and session ID; zero cross-session or cross-client checkpoint leakage.
@@ -389,17 +389,17 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Text-to-3D and Image-to-3D asset synthesis — procedural Three.js/Manifold geometry with PBR materials, optionally refined inside a live Blender session, exported as glTF binary.
 * **Release Status (`v2.2.*`):** Backend APIs and Graph modules ship in-tree and Web UI navigation exposes **Yamanaka Studio** (`/yamanaka` 2D Studio, `/3d/maker` 3D Studio) marked **Beta** (`navConfig.ts`, `BottomDock.svelte`, `SHOW_YAMANAKA_AGENT = true`), while the heavy Yamanaka unit and 3D synthesis test suites (`tests/test_yamanaka_*.ts`, `tests/e2e/yamanaka_3d_studio.spec.ts`) skip automatically across `2.2.*` releases (`docs/QA-TEST-CHECKLIST.md` Section 41).
-* **Canonical Implementation:** `src/workflow/yamanaka/{graph,workflows}.ts`, `src/mcp/three_asset/{spec_schema,style_profile,compute_selector,blender_installer,blender_refiner,storage_manager,db_3d_schema}.ts`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
+* **Canonical Implementation:** `src/workflow/yamanaka/{graph,graph_nodes,state_annotation,workflows}.ts`, `src/mcp/three_asset/{asset_handoff,spec_schema,style_profile,compute_selector,blender_installer,blender_refiner,exporter,geometry_quality,image_relief,scene_builder,scene_csg,storage_manager,svg_extruder,db_3d_schema}.ts`, `src/mcp/three_asset/blender_worker_{compute,materials,views}.py`, `apps/web/src/lib/features/studio3d/{ThreeViewportScene.svelte,animeStudioShaders.ts}`, `packages/adapters/src/http/web/controllers/model_3d_controller.ts`, `src/doctor_3d.ts`, `packages/kernel/src/gpu_telemetry.ts`.
 * **Entry Points:**
   - MCP Tool: `yamanaka` (`source_mode`, `image_path`, `target_polycount`, `texture_resolution`, `compute`).
   - Web UI: `/yamanaka`, `/3d/maker` & `/3d/setup` (Beta sidebar/dock navigation via `navConfig.ts` and `BottomDock.svelte` during `2.2.*`).
   - HTTP: `POST /api/v1/3d/upload-image` (12 MB cap, magic-byte sniff), `POST /api/v1/3d/generate`, `GET /api/v1/3d/generate/:jobId/stream` (SSE), `GET /api/v1/3d/staging/:jobId/live.glb`, `GET /api/v1/3d/staging/:jobId/live.png`, `GET /api/v1/3d/{jobs,jobs/:id,assets,telemetry}` (all lists accept `limit` / `offset` and return `total`; the Recent 3D Assets card pages 6 at a time), `GET /api/v1/3d/setup/{status,models}` (its `catalogs` block publishes `quality_levels` alongside `archetypes`, `profiles`, `compute_modes`), `POST /api/v1/3d/setup/{install,blender/launch,blender/close}`.
 * **Consumers:** Web UI, CLI TUI, `yamanaka` MCP delegates.
 * **Storage:** `assets`, `asset_files`, `validation_results`, `generation_jobs`, `llm_requests_3d`, and `schema_migrations` tables; delivered glTF binaries land in `~/.konoha/3d-output/` (overridable via `KONOHA_3D_OUTPUT_DIR`).
-* **Pipeline:** prompt/image intake (Text-to-3D, Image-to-3D) → manifold watertight geometry synthesis (Three.js + Manifold-3D) → PBR shading → live Blender LTS refinement (`dcc-mcp-blender`) → 11-row `scoreSpec` evaluation gate → GLB export; `compute_selector` reports the effective compute mode (GPU when Blender is available, otherwise CPU).
+* **Pipeline:** prompt/image intake (Text-to-3D, Image-to-3D, SVG extrusion, CSG) → manifold watertight geometry synthesis (Three.js + Manifold-3D) → PBR shading → live Blender LTS refinement (`dcc-mcp-blender`) → 11-row `scoreSpec` evaluation gate → GLB export + canonical `manifest.json` handoff (`asset_handoff.ts`); `compute_selector` reports the effective compute mode (GPU when Blender is available, otherwise CPU).
 * **GPU Telemetry:** `packages/kernel/src/gpu_telemetry.ts` samples the host GPU with a 10 s TTL and 2500 ms timeout, and is surfaced as `system.gpu` on `GET /api/v1/system`; a host without a readable GPU reports `available: false` rather than a placeholder value.
 * **Diagnostics:** `src/doctor_3d.ts` probes the Blender LTS install, `dcc-mcp-blender` host support, Three.js, and Manifold-3D, and is rendered on both `/doctor` surfaces.
-* **Tests:** `tests/test_three_asset_engine.ts`, `tests/test_three_asset_single_image.ts`, `tests/test_three_asset_production_pbr.ts`, `tests/test_three_asset_style_profile.ts`, `tests/test_three_asset_storage_manager.ts`, `tests/test_doctor_client_coverage.ts` (note: `tests/test_yamanaka_*.ts` skip under `/^2\.2\./`).
+* **Tests:** `tests/test_three_asset_engine.ts`, `tests/test_three_asset_single_image.ts`, `tests/test_three_asset_production_pbr.ts`, `tests/test_three_asset_style_profile.ts`, `tests/test_three_asset_storage_manager.ts`, `tests/test_doctor_client_coverage.ts` (note: `tests/test_yamanaka_*.ts` including `tests/test_yamanaka_asset_handoff.ts` skip under `UNRELEASED_PREFIXES` across `2.2.*`, and `tests/test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA).
 * **Documentation:** `docs/SETUP-WEB-UI.md`, `docs/ARCHITECTURE.md`, `src/templates/skills/yamanaka-skill/SKILL.md`.
 * **Dependencies:** Blender LTS + `dcc-mcp-blender` (optional, for refinement), Three.js, Manifold-3D.
 
@@ -407,7 +407,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Every fresh install and in-place upgrade works on Windows 10/11, Linux, and macOS, and every failure is reported instead of masked.
 * **Canonical Implementation:** `bin/commands/doctor_runtime.ts` (`purgeInvalidRuntimeMirrors`), `bin/commands/init.ts` (unconditional `cleanStaleRuntimeFiles()` and `installFileTools(true)`, forced full replacement with no legacy `HOME/.agents/skills` template fallback), `bin/commands/upgrade.ts` (`--force` global package flags, `readInstalledVersion`, upgrade-pending marker, `runForcedRuntimeSync()`), `bin/lib/upgrade_verify.ts` (`assertPathVersionMatches`, `runForcedRuntimeSync`), `bin/lib/runtime_boot_probe.ts` (`probeRuntimeMcpBoot` stdio boot gate), `bin/lib/mirror_prune.ts` (`pruneRemovedMirrorFiles`, `pruneStaleDistArtifacts`), `bin/lib/runtime_install.ts` (`resolveWebBuildSource`, `readBuildVersion`), `bin/cli.ts` (Node 24 guard, interrupted-upgrade warning, uninitialized-runtime message), `src/deploy_utils.ts` (`mirrorReferenceEntrypoints`, `removeNestedSkillDir`), `src/file_tools_mcp.ts` (`parseToolArguments`), `src/mcp/skills_common.ts` (`validateSkillPath`, `resolveSkillPathWithinRoot`). Guarded by `tests/test_forced_no_legacy_upgrade.ts`.
-* **Package contract:** `engines.node >= 24.0.0` is required (`node:sqlite`); `packageManager` pinned to `pnpm@12.16.1`; `files` exclusions are extension-scoped so `src/mcp/langgraph/nodes/plan.ts` ships (an unscoped `!**/PLAN*` glob dropped it on case-insensitive filesystems); the package declares no install-time lifecycle script, so installs perform no network access, no package installation, and no runtime setup (explicit `konoha init --yes`); `bundleDependencies` is empty since `v2.2.27`, so the tarball ships no `node_modules` and is produced with `pnpm pack`.
+* **Package contract:** `engines.node >= 24.0.0` is required (`node:sqlite`); `packageManager` pinned to `pnpm@12.16.1`; `files` exclusions are extension-scoped so `src/mcp/langgraph/nodes/plan.ts` ships (an unscoped `!**/PLAN*` glob dropped it on case-insensitive filesystems); the package declares no install-time lifecycle script, so installs perform no network access, no package installation, and no runtime setup (explicit `konoha init --yes`); `bundleDependencies` is empty since `v2.2.28`, so the tarball ships no `node_modules` and is produced with `pnpm pack`.
 * **Failure transparency:** an upgrade whose package install fails exits 1 before the post-upgrade lifecycle; version verification never substitutes the requested version for the installed one; a missing Playwright reports `{ error: 'qa_blocked' }` from `qa_codify`.
 * **Tests:** `tests/test_install_layout_integrity.ts`, `tests/test_mcp_argument_parsing.ts`, `tests/test_skill_uri_resolution.ts`, `tests/test_pnpm_config_migration.ts`, `tests/test_upgrade_failure_reporting.ts`.
 
@@ -461,3 +461,28 @@ Do not mark a platform verified from static tests; update this table only after 
 * **Tests:** `tests/test_shared_context_layer.ts`, `tests/test_structured_judgment.ts`, `tests/test_sannin_judgment_integration.ts`, `tests/test_advisor_steer_dedupe.ts`, `tests/test_token_budget_gate.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/architecture/TOKEN-BASELINE.md`.
 * **Dependencies:** `node:sqlite`, existing bridge (`src/bridge/*`). No new provider, API, or SDK.
+
+---
+
+### 2.25 Runtime Generative UI Streaming (`kui-1`, `src/mcp/generative_ui/`)
+
+* **Purpose:** Opt-in runtime NDJSON streaming UI DSL (`kui-1`) for Jonin, operating beside untouched build-time `build_from_text` and `build_from_source`.
+* **Canonical Implementation:** `src/mcp/generative_ui/{index,dsl,schema,tokens,renderer,renderer_html,router_stream}.ts` (`dsl.ts` 114, `index.ts` 59, `renderer.ts` 332, `renderer_html.ts` 175, `router_stream.ts` 260, `schema.ts` 479, `tokens.ts` 222 lines).
+* **Security & Target Parity:** Strict Zod schema checks per chunk (`MALFORMED_CHUNK`, `UNKNOWN_COMPONENT`, `MALFORMED_PROPS`), XSS and safe URL scheme filtering (`XSS_PAYLOAD`, `DISALLOWED_URL`), Konoha model-router-only streaming (`resolveChatTargets` + `sendChatMessage`, zero OpenUI or Thesys gateways), and 4-framework parity via `GENERATIVE_UI_TARGETS` (`nextjs`, `sveltekit`, `nuxt`, `angular`) with `@phosphor-icons/{react,svelte,vue,web}` and glassmorphic design tokens.
+* **Tests & Docs:** `tests/test_generative_ui_stream.ts` (286 lines), `docs/architecture/GENERATIVE-UI-DSL.md` (51 lines).
+
+---
+
+### 2.26 External Skill Import & Guardian Staging (`src/workflow/skill_import_installer.ts`)
+
+* **Purpose:** Import skills from external GitHub repositories, Claude skill trees, Hermes trees (`~/.hermes/skills/<name>`), or single-skill folders with normalization and security scanning before activation.
+* **Canonical Implementation:** `src/workflow/skill_import_installer.ts` (`importExternalSkill`), `src/workflow/skill_import_layouts.ts` (`repo-skills`, `claude-skills`, `hermes-skills`, `single-skill`), `bin/commands/skill.ts` (`konoha skill import <path|url> [skill-name]`).
+* **Guarantees & Tests:** Copies allowlisted text files into staging under byte/file-count and symlink bounds, runs `skill_guardian.scanSkillDirectory()` before touching the active skill root (`GUARDIAN_BLOCKED` on unsafe skills), and is verified by `tests/test_external_skill_install.ts`.
+
+---
+
+### 2.27 Gap-Driven Chunin Deep Research & Report Synthesis (`src/mcp/chunin_research_loop.ts`)
+
+* **Purpose:** Steer multi-round research from remaining evidence gaps and synthesize citation-backed Markdown reports (Issue #40 item 3).
+* **Canonical Implementation:** `src/mcp/chunin_research_loop.ts` (`runDeepResearchLoop`: `breadth` `1..5`, `depth` `1..3`, `nextBreadth = ceil(breadth / 2)`, `includeReport`, `maxClaims`, non-swallowed `errors`), `src/mcp/chunin_research_gaps.ts` (`identifyGaps`, `buildGapQuery`, `buildGapQueries`, `contentWords`, `>= 60%` coverage filter), `src/mcp/chunin_research_report.ts` (`renderResearchReport`, `citedIndices`).
+* **Verified Caller Gap & Tests:** Covered by `tests/test_chunin_deep_research_report.ts` (9 checks). `src/mcp/chunin_knowledge.ts` currently only re-exports `runDeepResearchLoop`, while the live MCP `chunin` tool still routes through `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet.

@@ -5,6 +5,7 @@
 
 import * as depLoader from './dep_loader';
 import * as geometryQuality from './geometry_quality';
+import { POLYCOUNT_CEILING, POLYCOUNT_FLOOR } from './quality_levels';
 import { calculateTriangles, buildCsgNode } from './scene_csg';
 
 const SMOOTH_PRIMITIVES = new Set([
@@ -206,7 +207,11 @@ export interface BuiltSceneResult {
   scene: ThreeSceneObject;
   camera: ThreeCameraObject;
   triangleCount: number;
+  vertexCount: number;
   meshCount: number;
+  triangleBudget?: number | null;
+  budgetClamped?: boolean;
+  geometryValidation?: geometryQuality.SceneGeometryValidationResult;
 }
 
 export interface ManifoldWasmModule {
@@ -273,19 +278,43 @@ async function getRoundedBoxGeometry(): Promise<RoundedBoxCtor | null> {
   return cachedRoundedBox;
 }
 
-function resolveSegments(explicit: unknown, fallback: number, polyFactor: number): number {
+function resolveSegments(explicit: unknown, fallback: number, polyFactor: number, minSegments = 6): number {
   const num = Number(explicit);
-  const base = Number.isFinite(num) && num > 0 ? num : fallback;
-  const density = Math.sqrt(Math.max(0.25, polyFactor));
+  const hasExplicit = Number.isFinite(num) && num > 0;
+  const rawBase = hasExplicit ? num : fallback;
+  const base = hasExplicit && polyFactor < 1
+    ? Math.max(minSegments, Math.round(rawBase * polyFactor))
+    : rawBase;
+  const density = Math.sqrt(Math.max(0.12, polyFactor));
   const scaled = Math.round(base * density);
-  const ceiling = Math.max(base * 8, 64);
-  return Math.max(6, Math.min(ceiling, scaled));
+  const ceiling = Math.max(rawBase * 4, 64);
+  return Math.max(minSegments, Math.min(ceiling, scaled));
 }
 
-function computePolyFactor(targetPolycount: unknown): number {
-  const tc = Number(targetPolycount) || 8000;
-  const factor = Math.sqrt(Math.max(800, tc) / 1000);
-  return Math.max(0.8, Math.min(12, factor));
+function countSpecNodes(nodes: readonly SceneNodeSpec[] | undefined): number {
+  if (!Array.isArray(nodes) || nodes.length === 0) return 1;
+  let count = 0;
+  for (const node of nodes) {
+    if (node.csg && Array.isArray(node.csg.operands) && node.csg.operands.length > 0) {
+      count += countSpecNodes(node.csg.operands);
+    } else {
+      count += 1;
+    }
+  }
+  return Math.max(1, count);
+}
+
+function resolveTriangleBudget(targetPolycount: unknown): number | null {
+  const raw = Number(targetPolycount);
+  if (!Number.isFinite(raw) || raw <= 0) return null;
+  return Math.min(POLYCOUNT_CEILING, Math.max(POLYCOUNT_FLOOR, Math.round(raw)));
+}
+
+function computePolyFactor(targetPolycount: unknown, nodeCount = 1): number {
+  const tc = resolveTriangleBudget(targetPolycount) || 8000;
+  const perNodeBudget = tc / Math.max(1, nodeCount);
+  const factor = Math.sqrt(Math.max(180, perNodeBudget) / 1400);
+  return Math.max(0.25, Math.min(10, factor));
 }
 
 function buildGeometry(
@@ -302,29 +331,30 @@ function buildGeometry(
     case 'sphere':
       return new THREE.SphereGeometry(
         p.radius || 1,
-        Math.max(8, resolveSegments(p.widthSegments, 16, polyFactor)),
-        Math.max(6, resolveSegments(p.heightSegments, 12, polyFactor))
+        resolveSegments(p.widthSegments, 16, polyFactor, 8),
+        resolveSegments(p.heightSegments, 12, polyFactor, 6)
       );
     case 'cylinder':
       return new THREE.CylinderGeometry(
         p.radiusTop !== undefined ? p.radiusTop : 1,
         p.radiusBottom !== undefined ? p.radiusBottom : 1,
         p.height || 1,
-        Math.max(6, resolveSegments(p.radialSegments, 16, polyFactor))
+        resolveSegments(p.radialSegments, 16, polyFactor, 6)
       );
     case 'torus':
       return new THREE.TorusGeometry(
         p.radius || 1,
         p.tube || 0.4,
-        Math.max(6, resolveSegments(p.radialSegments, 16, polyFactor)),
-        Math.max(8, resolveSegments(p.tubularSegments, 64, polyFactor))
+        resolveSegments(p.radialSegments, 16, polyFactor, 6),
+        resolveSegments(p.tubularSegments, 36, polyFactor, 8)
       );
+    case 'knot':
     case 'torusKnot':
       return new THREE.TorusKnotGeometry(
         p.radius || 1,
         p.tube || 0.4,
-        Math.max(8, resolveSegments(p.tubularSegments, 64, polyFactor)),
-        Math.max(6, resolveSegments(p.radialSegments, 16, polyFactor)),
+        resolveSegments(p.tubularSegments, 48, polyFactor, 12),
+        resolveSegments(p.radialSegments, 12, polyFactor, 6),
         p.p || 2,
         p.q || 3
       );
@@ -332,51 +362,53 @@ function buildGeometry(
       return new THREE.ConeGeometry(
         p.radius || 1,
         p.height || 1,
-        Math.max(6, resolveSegments(p.radialSegments, 16, polyFactor))
+        resolveSegments(p.radialSegments, 16, polyFactor, 6)
       );
     case 'plane': {
-      const segs = Math.max(2, Math.round(8 * Math.sqrt(Math.max(0.25, polyFactor))));
+      const segs = Math.max(1, Math.round(4 * Math.sqrt(Math.max(0.16, polyFactor))));
       return new THREE.PlaneGeometry(p.width || 1, p.height || 1, segs, segs);
     }
     case 'dodecahedron': {
-      const detail = Math.min(3, Math.max(0, Math.round(polyFactor - 1)));
+      const detail = polyFactor < 0.7 ? 0 : Math.min(2, Math.max(0, Math.round(polyFactor - 1)));
       return new THREE.DodecahedronGeometry(p.radius || 1, p.detail !== undefined ? p.detail : detail);
     }
     case 'icosahedron': {
-      const detail = Math.min(3, Math.max(0, Math.round(polyFactor - 1)));
+      const detail = polyFactor < 0.7 ? 0 : Math.min(2, Math.max(0, Math.round(polyFactor - 1)));
       return new THREE.IcosahedronGeometry(p.radius || 1, p.detail !== undefined ? p.detail : detail);
     }
     case 'capsule':
       return new THREE.CapsuleGeometry(
         p.radius || 1,
         p.length || 1,
-        Math.max(4, resolveSegments(p.capSegments, 8, polyFactor)),
-        Math.max(6, resolveSegments(p.radialSegments, 16, polyFactor))
+        resolveSegments(p.capSegments, 6, polyFactor, 3),
+        resolveSegments(p.radialSegments, 16, polyFactor, 6)
       );
     case 'lathe': {
       const rawProfile = (Array.isArray(p.profile) && p.profile.length >= 2) ? p.profile : [[0, 0], [0.5, 0.5], [0, 1.0]];
       const profile = rawProfile.map((pt: number[]) => new THREE.Vector2(pt[0], pt[1]));
-      const segs = Math.max(6, resolveSegments(p.radialSegments, 24, polyFactor));
+      const segs = resolveSegments(p.radialSegments, 24, polyFactor, 6);
       return new THREE.LatheGeometry(profile, segs);
     }
     case 'tube': {
       const rawPoints = (Array.isArray(p.points) && p.points.length >= 2) ? p.points : [[0, 0, 0], [0, 1, 0]];
       const points = rawPoints.map((pt: number[]) => new THREE.Vector3(pt[0], pt[1], pt[2]));
       const curve = new THREE.CatmullRomCurve3(points);
-      const tubSegs = Math.max(8, resolveSegments(p.tubularSegments, 32, polyFactor));
-      const radSegs = Math.max(6, resolveSegments(p.radialSegments, 12, polyFactor));
+      const tubSegs = resolveSegments(p.tubularSegments, 24, polyFactor, 8);
+      const radSegs = resolveSegments(p.radialSegments, 10, polyFactor, 6);
       return new THREE.TubeGeometry(curve, tubSegs, p.radius || 0.1, radSegs, false);
     }
+    case 'roundedBox':
+    case 'roundedbox':
     case 'box':
     default: {
       const w = p.width || 1;
       const h = p.height || 1;
       const d = p.depth || 1;
-      const segs = Math.max(1, Math.round(2 * Math.sqrt(Math.max(0.25, polyFactor))));
+      const segs = Math.max(1, Math.round(1.5 * Math.sqrt(Math.max(0.25, polyFactor))));
       const bevel = (style && typeof style.bevel === 'number') ? style.bevel : 0.06;
       if (bevel > 0 && RoundedBoxClass) {
         const radius = Math.min(w, h, d) * bevel;
-        const bevelSegments = Math.max(2, Math.min(6, Math.round(1 + polyFactor * 0.5)));
+        const bevelSegments = polyFactor < 0.7 ? 1 : Math.max(2, Math.min(5, Math.round(1 + polyFactor * 0.45)));
         try {
           return new RoundedBoxClass(w, h, d, bevelSegments, radius);
         } catch { /* intentional best-effort fallback: optional decoration omitted */ }
@@ -424,23 +456,54 @@ function buildMaterial(THREE: ThreeModule, specMat: SceneMaterialSpec | undefine
   return new THREE.MeshStandardMaterial(baseOpts);
 }
 
-async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResult> {
-  const THREE = await getThree();
-  const wasm = await getManifoldWasm();
-  const RoundedBoxClass = await getRoundedBoxGeometry();
-  const style = sceneSpec.style || { bevel: 0.06 };
-  const scene = new THREE.Scene();
-  scene.name = sceneSpec.name || 'Scene';
+function disposeBuiltObjects(objects: readonly ThreeObject[]): void {
+  for (const obj of objects) {
+    const visit = (node: ThreeObject): void => {
+      const geom = node.geometry as { dispose?: () => void } | undefined;
+      if (geom && typeof geom.dispose === 'function') geom.dispose();
+      const mat = node.material as { dispose?: () => void } | Array<{ dispose?: () => void }> | undefined;
+      if (Array.isArray(mat)) {
+        for (const m of mat) m?.dispose?.();
+      } else if (mat && typeof mat.dispose === 'function') {
+        mat.dispose();
+      }
+      if (Array.isArray(node.children)) {
+        for (const child of node.children as ThreeObject[]) visit(child);
+      }
+    };
+    visit(obj);
+  }
+}
 
-  const polyFactor = computePolyFactor(sceneSpec.target_polycount);
+async function buildSceneNodesPass(params: {
+  THREE: ThreeModule;
+  wasm: ManifoldWasmModule | null;
+  RoundedBoxClass: RoundedBoxCtor | null;
+  style: { bevel?: number };
+  nodes: readonly SceneNodeSpec[];
+  polyFactor: number;
+}): Promise<{
+  objects: ThreeObject[];
+  totalTriangles: number;
+  totalMeshCount: number;
+  hasOpenPlane: boolean;
+}> {
+  const { THREE, wasm, RoundedBoxClass, style, nodes, polyFactor } = params;
+  const objects: ThreeObject[] = [];
   let totalTriangles = 0;
   let totalMeshCount = 0;
+  let hasOpenPlane = false;
 
-  for (const nodeSpec of sceneSpec.nodes || []) {
+  for (const nodeSpec of nodes) {
     if (nodeSpec.csg) {
-      const csgRes = await buildCsgNode(THREE, wasm, nodeSpec, polyFactor, { buildGeometry, buildMaterial });
+      const csgRes = await buildCsgNode(THREE, wasm, nodeSpec, polyFactor, {
+        buildGeometry,
+        buildMaterial,
+        style,
+        RoundedBoxClass
+      });
       if (csgRes && csgRes.object) {
-        scene.add(csgRes.object);
+        objects.push(csgRes.object);
         totalTriangles += csgRes.triangles ?? 0;
         totalMeshCount += csgRes.meshCount ?? 0;
       }
@@ -451,6 +514,7 @@ async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResul
       const planeW = Number(nodeSpec.geometry.params && nodeSpec.geometry.params.width) || 1;
       const planeH = Number(nodeSpec.geometry.params && nodeSpec.geometry.params.height) || 1;
       if (Math.max(planeW, planeH) > 1.5) continue;
+      hasOpenPlane = true;
     }
 
     const rawGeom = buildGeometry(THREE, nodeSpec.geometry, polyFactor, style, RoundedBoxClass);
@@ -472,10 +536,60 @@ async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResul
     mesh.castShadow = true;
     mesh.receiveShadow = true;
 
-    scene.add(mesh);
+    objects.push(mesh);
     totalTriangles += calculateTriangles(geom);
     totalMeshCount += 1;
   }
+
+  return { objects, totalTriangles, totalMeshCount, hasOpenPlane };
+}
+
+async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResult> {
+  const THREE = await getThree();
+  const wasm = await getManifoldWasm();
+  const RoundedBoxClass = await getRoundedBoxGeometry();
+  const style = sceneSpec.style || { bevel: 0.06 };
+  const scene = new THREE.Scene();
+  scene.name = sceneSpec.name || 'Scene';
+
+  const nodes = sceneSpec.nodes || [];
+  const nodeCount = countSpecNodes(nodes);
+  const triangleBudget = resolveTriangleBudget(sceneSpec.target_polycount);
+  let effectivePolyFactor = computePolyFactor(sceneSpec.target_polycount, nodeCount);
+  let pass = await buildSceneNodesPass({
+    THREE,
+    wasm,
+    RoundedBoxClass,
+    style,
+    nodes,
+    polyFactor: effectivePolyFactor
+  });
+
+  let budgetClamped = false;
+  for (let clampPass = 0; clampPass < 2 && triangleBudget !== null && pass.totalTriangles > triangleBudget; clampPass += 1) {
+    const ratio = (triangleBudget * 0.90) / Math.max(1, pass.totalTriangles);
+    const nextPolyFactor = Math.max(0.12, effectivePolyFactor * Math.sqrt(ratio) * 0.92);
+    if (nextPolyFactor >= effectivePolyFactor * 0.98) break;
+    disposeBuiltObjects(pass.objects);
+    effectivePolyFactor = nextPolyFactor;
+    pass = await buildSceneNodesPass({
+      THREE,
+      wasm,
+      RoundedBoxClass,
+      style,
+      nodes,
+      polyFactor: effectivePolyFactor
+    });
+    budgetClamped = true;
+  }
+
+  for (const obj of pass.objects) {
+    scene.add(obj as Record<string, unknown>);
+  }
+
+  const geometryValidation = geometryQuality.validateSceneGeometry(scene, {
+    requireWatertight: !pass.hasOpenPlane
+  });
 
   for (const l of sceneSpec.lights || []) {
     const col = new THREE.Color(l.color || '#ffffff');
@@ -511,7 +625,16 @@ async function buildSceneFromSpec(sceneSpec: SceneSpec): Promise<BuiltSceneResul
   const target = camSpec.target || [0, 0, 0];
   camera.lookAt(new THREE.Vector3(target[0], target[1], target[2]));
 
-  return { scene, camera, triangleCount: totalTriangles, meshCount: totalMeshCount };
+  return {
+    scene,
+    camera,
+    triangleCount: pass.totalTriangles,
+    vertexCount: geometryValidation.totalVertices,
+    meshCount: pass.totalMeshCount,
+    triangleBudget,
+    budgetClamped,
+    geometryValidation
+  };
 }
 
 export { buildGeometry, buildMaterial, buildSceneFromSpec, getManifoldWasm };

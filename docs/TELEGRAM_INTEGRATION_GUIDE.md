@@ -1,6 +1,6 @@
 # Telegram Bot Integration Guide: Remote Notifications & Inbound Prompting
 
-**Konoha MCP Version:** v2.2.27  
+**Konoha MCP Version:** v2.2.28  
 **Module:** `packages/adapters/src/telegram/` (re-exported via `src/telegram/`)  
 **CLI Interface:** `konoha telegram <command>` (`bin/commands/telegram.ts`)  
 **Web UI Route:** `/remote` (`http://127.0.0.1:1404/remote`)

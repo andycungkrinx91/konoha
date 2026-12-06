@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.27-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.27"></a>
+  <a href="CHANGELOG.md"><img src="https://img.shields.io/badge/Release-v2.2.28-blue.svg?style=for-the-badge&logo=git&logoColor=white" alt="Release v2.2.28"></a>
   <a href="https://github.com/andycungkrinx91/konoha/actions/workflows/cross-platform.yml"><img src="https://img.shields.io/github/actions/workflow/status/andycungkrinx91/konoha/cross-platform.yml?branch=master&label=cross-platform%20CI&style=for-the-badge&logo=githubactions&logoColor=white" alt="Cross-platform CI on master"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=for-the-badge" alt="License: MIT"></a>
   <a href="docs/SETUP-CLI.md"><img src="https://img.shields.io/badge/Node.js-%E2%89%A5%2024.0.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white" alt="Node.js >= 24.0.0"></a>
@@ -24,7 +24,7 @@
 </p>
 
 <p align="center">
-  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.27%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
+  <a href="docs/SECURITY.md"><img src="https://img.shields.io/badge/Security-v2.2.28%20Controls-blue?style=for-the-badge&logo=googlecloud&logoColor=white" alt="Security policy"></a>
   <a href="https://socket.dev/npm/package/konoha-mcp"><img src="https://img.shields.io/badge/Socket%20score-82%20(license%2070)-blue?style=for-the-badge&logo=socketdotio&logoColor=white" alt="Socket score 82, license category 70"></a>
   <a href="docs/QA-AUTOMATION.md"><img src="https://img.shields.io/badge/QA-Playwright%20E2E-10b981?style=for-the-badge&logo=vitest&logoColor=white" alt="QA automation"></a>
   <a href="docs/TELEGRAM_INTEGRATION_GUIDE.md"><img src="https://img.shields.io/badge/Telegram-Dual--Mode%20Remote-26A5E4?style=for-the-badge&logo=telegram&logoColor=white" alt="Telegram remote"></a>
@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** `npm` latest is `konoha-mcp@2.2.26`; `2.2.27` is source-only until it is published. [package.json](package.json) carries the version being built, and [CHANGELOG.md](CHANGELOG.md) is the release record.
+> **Which version installs?** `npm` latest is `konoha-mcp@2.2.27`; `2.2.28` is source-only until it is published. [package.json](package.json) carries the version being built, and [CHANGELOG.md](CHANGELOG.md) is the release record.
 
 | Mode | Command | Notes |
 |:---|:---|:---|
@@ -185,13 +185,14 @@ Every row names the subsystem so you can verify it in source.
 | Orchestration | Sannin router (router-only, never runs worker code) | `src/mcp/workflow_sannin.ts` | Rejects worker execution with `SANNIN_ROUTER_ONLY_ERROR` |
 | Exploration | Genin read-only codepath reconnaissance | `genin-skill` | Zero file mutations; emits `findings.md` |
 | Planning | Kage architecture plan and review | `kage-skill` | Delivery needs `>= 98%` confidence |
-| Research | Chunin web intel, zero API key | `chunin-skill` | SearXNG + Wikipedia fallback, `rtk`-compressed |
-| Frontend | Jonin dynamic UI builder, 4 frameworks | `src/templates/skills/jonin-skill/` | Next.js 16.3, SvelteKit, Nuxt 4.3, Angular 20+; `Build by konoha` signature; zero emojis |
+| Research | Chunin web intel, zero API key; gap-driven deep-research loop | `chunin-skill`, `src/mcp/chunin_research_loop.ts` | SearXNG + Wikipedia fallback; gap steering and cited Markdown report (`includeReport` is not yet wired to the live MCP `chunin` `runNodeSkillTool` path) |
+| Frontend | Jonin UI builder & opt-in runtime `kui-1` stream | `src/templates/skills/jonin-skill/`, `src/mcp/generative_ui/` | Build-time `build_from_text`/`build_from_source` + opt-in runtime DSL (`nextjs`, `sveltekit`, `nuxt`, `angular`, Phosphor icons, Zod/XSS/URL guards) |
 | Backend and QA | Anbu APIs, DevOps, Playwright E2E | `anbu-skill`, `qa_codify`, `qa_e2e_run` | E2E output capped under 2,000 characters; artifacts kept outside the workspace |
 | Headed QA | Local Playwright and local Chromium, visible window | `src/workflow/qa-automation/`, `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` | No container and no second browser; `CI=1` stays headless |
 | Docs | Tokubetsu-jonin office deliverables | `src/workflow/tokubetsu-scribe/` | DOCX, PDF, XLSX, PPTX, animated WebP |
+| Skill import | External GitHub, Claude, Hermes, or local skill importer | `src/workflow/skill_import_installer.ts`, `src/workflow/skill_import_layouts.ts`, `bin/commands/skill.ts` | Normalizes external skill trees in staging and enforces Guardian risk scan before active install |
 | Security | Akatsuki Blue-Team gate; opt-in isolated Red-Team lab | `akatsuki-skill`, `src/workflow/akatsuki/` | `akatsuki-lab` isolation; 817-skill MITRE pack is explicit opt-in only |
-| 2D and 3D Studio | Yamanaka 2D anime/TTS audio (`sai_audio_master`) and 3D CAD/Blender pipeline | `yamanaka-skill` | Layered 2D motion, `edge-tts`/`piper` audio, and manifold/PBR 3D validation |
+| 2D and 3D Studio | Yamanaka 2D anime/TTS audio and 3D CAD/Blender pipeline + `asset_handoff.ts` | `yamanaka-skill`, `src/mcp/three_asset/asset_handoff.ts` | Layered 2D motion, `edge-tts`/`piper` audio, GLB `manifest.json` handoff; all `test_yamanaka_*.ts` suites withheld by `UNRELEASED_PREFIXES` |
 | Retrieval | Compact `use_skills` (single-skill `<= 8,000 B`, multi-skill `<= 4,800 B` total), session dedup | `src/mcp/skills_common.ts` | `[ALREADY_IN_CONTEXT]` on repeat loads; `full: true` opt-in |
 | File I/O | Bounded reads: head, range, grep, structure, clean-find | `src/file_tools_router.ts` | 150-line head cap, 250-line range cap, 20-match grep cap (50 hard max) |
 | Search | Tree-sitter WASM AST, SQLite FTS5, Granite/MiniLM hybrid vector + optional LSP | `code_index`, `code_search`, `code_symbol`, `code_context`, `code_impact`, `code_related`, `code_status`, `code_remove` | Replaces full-repo dumps with bounded AST/semantic spans |
@@ -222,7 +223,7 @@ Konoha ships eight subsystems across three explicit support tiers so operators a
 
 - **`core`** — Core MCP tools (`58` tools, bounded file/skill/memory operations), workflow orchestration (`@sannin` + HITL gates), code intelligence (`8` `code_*` tools with lexical FTS5 fallback), and the manual-start Web UI (`127.0.0.1:1404`). Covered on all three OSes by `cross-platform.yml` (Playwright E2E `pnpm test:e2e` and `svelte-check` run on demand).
 - **`optional`** — Telegram bot & LLM bridge gateway (`telegram_config.enabled = 0` and empty `bridges` by default), office document/WebP export (falls back to static PNG when `libwebp_anim` is absent), and Akatsuki Red-Team lab (`mode: 'blue'` default, isolated `lab.db`, `--confirm` cyber pack).
-- **`experimental`** — Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`): exposed in the Web UI with `Beta` badges (including 2D anime storyboards and video generation with `edge-tts`/`piper` multi-speaker TTS and dubbing, see [docs/YAMANAKA-2D-WORKFLOW.md](docs/YAMANAKA-2D-WORKFLOW.md)), while all `16` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
+- **`experimental`** — Yamanaka 2D & 3D Studio (`/yamanaka`, `/3d/maker`, `src/mcp/three_asset/asset_handoff.ts`): exposed in the Web UI with `Beta` badges (including 2D anime storyboards and video generation with `edge-tts`/`piper` multi-speaker TTS and dubbing, see [docs/YAMANAKA-2D-WORKFLOW.md](docs/YAMANAKA-2D-WORKFLOW.md)), while all `17` `tests/test_yamanaka_*.ts` suites and heavy 3D E2E specs skip automatically under `/^2\.2\./`.
 
 Full gating and CI boundary ledger: [docs/architecture/SCOPE.md](docs/architecture/SCOPE.md).
 
@@ -364,7 +365,7 @@ File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch 
 
 ## 6. Tools and agents
 
-Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `388` `.ts` modules/shims in `src/` and `67` in `bin/`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
+Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `400` `.ts` modules/shims in `src/` and `67` in `bin/`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
 
 - Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (19 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (18 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
 - Rendered canvases: 13 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
@@ -382,7 +383,7 @@ Retrieval tools: `find_skill`, `get_skill`, `use_skills` (single `<= 8,000 B`, m
 
 File tools: `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`.
 
-Build specs (side-effect-free; Jonin implements the returned directives): `build_from_source`, `build_from_text`.
+Build specs and runtime UI: side-effect-free `build_from_source` / `build_from_text` for static scaffolding, plus the opt-in `kui-1` runtime NDJSON streaming UI engine (`src/mcp/generative_ui/`, [docs/architecture/GENERATIVE-UI-DSL.md](docs/architecture/GENERATIVE-UI-DSL.md)) using Konoha's model router and 4-framework Phosphor parity.
 
 QA tools (Anbu-exclusive): `qa_codify` (flow JSON to Playwright spec), `qa_e2e_run` (capped runner, unique `run_id`).
 
@@ -453,7 +454,7 @@ Blocked at the tool-call level on capable clients (Claude, Command Code, Antigra
 | You want | Command |
 |:---|:---|
 | Check the install | `konoha status` · `konoha doctor` · `konoha test` |
-| Browse and search the skill corpus | `konoha skill list` · `konoha skill search <query>` |
+| Browse, search, and import skills | `konoha skill list` · `konoha skill search <query>` · `konoha skill import <path\|url> [name]` |
 | Inspect a running task | `konoha task list` · `konoha task show <id>` · `konoha task slop <id>` |
 | See measured savings | `konoha savings` |
 | Query or fix the knowledge brain | `konoha data memory` · `konoha data search <q>` · `konoha data maintain` |

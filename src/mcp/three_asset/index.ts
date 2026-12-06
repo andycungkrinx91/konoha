@@ -26,6 +26,8 @@ import * as styleProfile from './style_profile';
 import * as visionSpec from './vision_spec';
 import * as storageManager from './storage_manager';
 import * as depLoader from './dep_loader';
+import * as geometryQuality from './geometry_quality';
+import { writeAssetHandoffManifest } from './asset_handoff';
 
 const { getWorkspaceRoot } = runtimeState;
 const { ensureHeadlessShim } = headlessShim;
@@ -149,7 +151,9 @@ interface SourceModelResolution {
   sceneSource: string;
   modelUsed: string;
   triangleCount: number;
+  vertexCount: number;
   meshCount: number;
+  geometryValidation: geometryQuality.SceneGeometryValidationResult | null;
   tokens: { input_tokens: number; output_tokens: number; total_tokens: number; est_cost_usd: number; token_source?: string };
 }
 
@@ -158,7 +162,15 @@ async function resolveRasterScene(
   ext: string,
   safeName: string,
   args: Generate3DAssetArgs
-): Promise<{ scene: Record<string, unknown>; triangleCount: number; meshCount: number; sceneSource: string; modelUsed: string }> {
+): Promise<{
+  scene: Record<string, unknown>;
+  triangleCount: number;
+  vertexCount: number;
+  meshCount: number;
+  geometryValidation: geometryQuality.SceneGeometryValidationResult | null;
+  sceneSource: string;
+  modelUsed: string;
+}> {
   try {
     const pixelData = await decodeRasterToPixels(imagePath);
     const reliefRes = buildImageReliefScene(pixelData, {
@@ -169,7 +181,9 @@ async function resolveRasterScene(
     return {
       scene: reliefRes.scene as Record<string, unknown>,
       triangleCount: Number(reliefRes.triangleCount || 0),
+      vertexCount: Number(reliefRes.vertexCount || 0),
       meshCount: Number(reliefRes.meshCount || 0),
+      geometryValidation: (reliefRes.geometryValidation as geometryQuality.SceneGeometryValidationResult) || null,
       sceneSource: 'image_relief',
       modelUsed: 'threejs-raster-relief'
     };
@@ -248,12 +262,22 @@ function resolveSvgModel(
   imagePath: string,
   safeName: string,
   args: Generate3DAssetArgs
-): { scene: Record<string, unknown>; triangleCount: number; meshCount: number; sceneSource: string; modelUsed: string } {
+): {
+  scene: Record<string, unknown>;
+  triangleCount: number;
+  vertexCount: number;
+  meshCount: number;
+  geometryValidation: geometryQuality.SceneGeometryValidationResult | null;
+  sceneSource: string;
+  modelUsed: string;
+} {
   const svgRes = buildSvg3DScene(imagePath, { name: safeName, color: args.color, depth: args.depth });
   return {
     scene: svgRes.scene as Record<string, unknown>,
     triangleCount: Number(svgRes.triangleCount || 0),
+    vertexCount: Number(svgRes.vertexCount || 0),
     meshCount: Number(svgRes.meshCount || 0),
+    geometryValidation: (svgRes.geometryValidation as geometryQuality.SceneGeometryValidationResult) || null,
     sceneSource: 'svg_extrusion',
     modelUsed: 'threejs-svg-extruder'
   };
@@ -308,7 +332,9 @@ async function resolveSourceModel(
   let sceneSource = 'procedural';
   let modelUsed = 'threejs-procedural-engine';
   let triangleCount = 0;
+  let vertexCount = 0;
   let meshCount = 0;
+  let geometryValidation: geometryQuality.SceneGeometryValidationResult | null = null;
   let tokens: SourceModelResolution['tokens'] = { input_tokens: 0, output_tokens: 0, total_tokens: 0, est_cost_usd: 0.0 };
 
   if (args.dsl && typeof args.dsl === 'string' && args.dsl.trim()) {
@@ -321,7 +347,9 @@ async function resolveSourceModel(
       const svgModel = resolveSvgModel(imagePath, safeName, args);
       scene = svgModel.scene;
       triangleCount = svgModel.triangleCount;
+      vertexCount = svgModel.vertexCount;
       meshCount = svgModel.meshCount;
+      geometryValidation = svgModel.geometryValidation;
       sceneSource = svgModel.sceneSource;
       modelUsed = svgModel.modelUsed;
     } else if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
@@ -329,7 +357,9 @@ async function resolveSourceModel(
       if (rasterModel.sceneSpec) sceneSpec = rasterModel.sceneSpec;
       if (rasterModel.scene) scene = rasterModel.scene;
       triangleCount = rasterModel.triangleCount || 0;
+      vertexCount = rasterModel.vertexCount || 0;
       meshCount = rasterModel.meshCount || 0;
+      geometryValidation = rasterModel.geometryValidation || null;
       sceneSource = rasterModel.sceneSource;
       modelUsed = rasterModel.modelUsed;
       if (rasterModel.tokens) tokens = rasterModel.tokens;
@@ -351,7 +381,7 @@ async function resolveSourceModel(
     modelUsed = fallback.modelUsed;
   }
 
-  return { scene, sceneSpec, sceneSource, modelUsed, triangleCount, meshCount, tokens };
+  return { scene, sceneSpec, sceneSource, modelUsed, triangleCount, vertexCount, meshCount, geometryValidation, tokens };
 }
 
 async function renderAssetPreview(
@@ -403,7 +433,7 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
   onProgress({ percent: 25, stage: 'DSL Specification Synthesis', detail: 'Analyzing concept & synthesizing 3D scene specification...' });
 
   const resolved = await resolveSourceModel(args, imagePath, safeName, archetype, targetPoly);
-  let { scene, sceneSpec, triangleCount, meshCount } = resolved;
+  let { scene, sceneSpec, triangleCount, vertexCount, meshCount, geometryValidation } = resolved;
   const { sceneSource, modelUsed, tokens } = resolved;
 
   let dslPayload: string | null = null;
@@ -422,7 +452,9 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
     const buildRes = await buildSceneFromSpec(sceneSpec as sceneBuilder.SceneSpec);
     scene = buildRes.scene;
     triangleCount = buildRes.triangleCount;
+    vertexCount = buildRes.vertexCount;
     meshCount = buildRes.meshCount;
+    geometryValidation = buildRes.geometryValidation || null;
   }
 
   onProgress({ percent: 80, stage: 'Multi-Format Export', detail: 'Exporting binary GLB & auxiliary asset payloads...' });
@@ -438,6 +470,31 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
   validateGlbHeader(exportBuffer);
 
   const { previewRendered, previewError } = await renderAssetPreview(primaryGlbPath, assetDir, previewPngPath);
+
+  const resolvedArchetype = (sceneSpec && sceneSpec.archetype) ? String(sceneSpec.archetype) : archetype;
+  const { manifestPath, manifest } = writeAssetHandoffManifest(assetDir, {
+    assetId,
+    jobId,
+    assetDir,
+    assetRel: path.join('assets', assetId),
+    primaryGlbPath,
+    previewPngPath,
+    displayName: safeName,
+    archetype: resolvedArchetype,
+    profile: String(profileName),
+    qualityPreset: String(args.quality_preset || 'normal'),
+    sourceMode: sceneSource,
+    format,
+    formats: { [format]: primaryGlbPath },
+    spec: (sceneSpec as Record<string, unknown> | null) || null,
+    vertexCount,
+    triangleCount,
+    meshCount,
+    watertight: geometryValidation?.watertight,
+    manifold: geometryValidation?.manifold,
+    degenerateTriangles: geometryValidation?.totalDegenerateTriangles,
+    nonManifoldEdges: geometryValidation?.totalNonManifoldEdges
+  });
 
   for (const tmp of tempFilesToClean) {
     try { fs.unlinkSync(tmp); } catch { /* intentional best-effort fallback: optional asset is absent */ }
@@ -457,16 +514,20 @@ async function generate3DAsset(args: Generate3DAssetArgs = {}): Promise<Record<s
     preview_png_path: previewPngPath,
     preview_rendered: previewRendered,
     preview_error: previewError,
+    manifest_path: manifestPath,
+    manifest,
     format,
     formats: { [format]: primaryGlbPath },
     bytes: fileBytes,
     triangles: triangleCount,
     triangle_count: triangleCount,
+    vertex_count: vertexCount,
     mesh_count: meshCount,
+    geometry_validation: geometryValidation,
     source: sceneSource,
     scene_source: sceneSource,
     model_used: modelUsed,
-    archetype: (sceneSpec && sceneSpec.archetype) ? sceneSpec.archetype : archetype,
+    archetype: resolvedArchetype,
     profile: profileName,
     spec: sceneSpec,
     spec_quality: scoreRes,

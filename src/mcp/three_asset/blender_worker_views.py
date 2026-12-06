@@ -25,6 +25,7 @@ from blender_worker_compute import (
     node_material_spec,
     normalize_render_purpose,
     render_with_gpu_fallback,
+    resolve_texture_size,
     scene_mesh_stats,
     scene_report,
     select_fast_raster_engine,
@@ -145,6 +146,7 @@ def step_materials(bpy, cfg):
     }
     staging_dir = os.path.dirname(str(cfg.get("final_glb_path") or ""))
     tex_dir = os.path.join(staging_dir, "textures") if staging_dir else None
+    tex_size = resolve_texture_size(cfg, default_size=256, max_size=512)
     cache = {}
     shaded = 0
     for obj in mesh_objects(bpy):
@@ -154,13 +156,26 @@ def step_materials(bpy, cfg):
             spec.get("color"),
             round(float(spec.get("roughness", 0.5)), 3),
             round(float(spec.get("metalness", 0.0)), 3),
-            bool(spec.get("emissive")),
+            round(float(spec.get("clearcoat", 0.0)), 3),
+            round(float(spec.get("clearcoatRoughness", 0.1)), 3),
+            round(float(spec.get("transmission", 0.0)), 3),
+            round(float(spec.get("ior", 1.5)), 3),
+            round(float(spec.get("subsurface", 0.0)), 3),
+            round(float(spec.get("opacity", 1.0)), 3),
+            spec.get("emissive") or "",
+            round(float(spec.get("emissiveIntensity", 1.0)), 3),
         )
         if key not in cache:
             mat_idx = len(cache)
             mat = bpy.data.materials.new(f"material_{mat_idx}")
             build_principled_material(
-                bpy, mat, spec, fur, mat_index=mat_idx, tex_dir=tex_dir
+                bpy,
+                mat,
+                spec,
+                fur,
+                mat_index=mat_idx,
+                tex_dir=tex_dir,
+                tex_size=tex_size,
             )
             cache[key] = mat
         obj.data.materials.clear()
@@ -172,6 +187,7 @@ def step_materials(bpy, cfg):
     return {
         "materials_shaded": shaded,
         "unique_materials": len(cache),
+        "texture_resolution_applied": tex_size,
         "fur_shader": fur,
         "normal_map_baked": normal_baked,
         **scene_mesh_stats(bpy),
@@ -204,6 +220,56 @@ def _frame_studio_camera(bpy, cam):
     cam.data.sensor_width = 36.0
 
 
+def _scene_center(bpy):
+    meshes = mesh_objects(bpy)
+    if not meshes:
+        return (0.0, 0.0, 0.0)
+    try:
+        from mathutils import Vector
+
+        corners = [
+            o.matrix_world @ Vector(c)
+            for o in meshes
+            if getattr(o, "bound_box", None) and hasattr(o, "matrix_world")
+            for c in o.bound_box
+        ]
+        if not corners:
+            return (0.0, 0.0, 0.0)
+        xs = [c.x for c in corners]
+        ys = [c.y for c in corners]
+        zs = [c.z for c in corners]
+        return (
+            (max(xs) + min(xs)) / 2.0,
+            (max(ys) + min(ys)) / 2.0,
+            (max(zs) + min(zs)) / 2.0,
+        )
+    except (ImportError, AttributeError, TypeError):
+        return (0.0, 0.0, 0.0)
+
+
+def _aim_light_at(obj, location, centre):
+    dx = centre[0] - location[0]
+    dy = centre[1] - location[1]
+    dz = centre[2] - location[2]
+    try:
+        from mathutils import Vector
+
+        direction = Vector((dx, dy, dz))
+        if hasattr(direction, "to_track_quat") and direction.length > 1e-6:
+            obj.rotation_euler = direction.to_track_quat("-Z", "Y").to_euler()
+            return
+    except (ImportError, AttributeError, TypeError):
+        pass
+    horiz = math.hypot(dx, dy)
+    pitch = (
+        math.atan2(horiz, max(-dz, 1e-6))
+        if dz < 0
+        else math.pi - math.atan2(horiz, max(dz, 1e-6))
+    )
+    yaw = math.atan2(dy, dx) + math.pi / 2.0
+    obj.rotation_euler = (pitch, 0.0, yaw)
+
+
 def step_studio(bpy, cfg, purpose="final"):
     """Light rig + compute device.
 
@@ -229,6 +295,7 @@ def step_studio(bpy, cfg, purpose="final"):
             (-3.5, 0.0, 3.0, 0.6),
             (3.5, 0.0, 3.0, 0.6),
         ]
+    centre = _scene_center(bpy)
     for index, (x, y, z, energy) in enumerate(rig):
         data = bpy.data.lights.new(f"KonohaLight{index}", type="AREA")
         data.energy = energy * 240.0
@@ -236,8 +303,9 @@ def step_studio(bpy, cfg, purpose="final"):
         data.use_shadow = not flat
         obj = bpy.data.objects.new(f"KonohaLight{index}", data)
         scene.collection.objects.link(obj)
-        obj.location = (x, y, z)
-        obj.rotation_euler = (0.0, 0.0, 0.0)
+        loc = (centre[0] + x, centre[1] + y, centre[2] + z)
+        obj.location = loc
+        _aim_light_at(obj, loc, centre)
     if scene.camera:
         _frame_studio_camera(bpy, scene.camera)
     backend = cfg.get("gpu_backend")

@@ -1,12 +1,12 @@
 # Konoha — Operator's Manual
 
-**Version of record: 2.2.27**
+**Version of record: 2.2.28**
 
 | Field | Value |
 |---|---|
-| Manual version | 2.2.27 |
-| Code reference | `package.json` version `2.2.27` on `feat/fix-cyber-pack`, tagged `v2.2.27` when the release is cut |
-| Distribution status | **2.2.27 unreleased** — npm `konoha-mcp` latest is `2.2.26`; `2.2.27` is source-only until published |
+| Manual version | 2.2.28 |
+| Code reference | `package.json` version `2.2.28` on `feat/v2.2.28`, tagged `v2.2.28` when the release is cut |
+| Distribution status | **2.2.28 unreleased** — npm `konoha-mcp` latest is `2.2.27`; `2.2.28` is source-only until published |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-Because 2.2.27 is not on the registry, the install path in this manual is *from source*, not `npm install -g`.
+Because 2.2.28 is not on the registry, the install path in this manual is *from source*, not `npm install -g`.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -138,9 +138,9 @@ All state stays on your machine. Outbound network traffic occurs only when you e
 
 ### 1.5 What this manual does not cover
 
-- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.27.
+- The Web UI `/3d` route. It exists in the router but is excluded from the documented route set for 2.2.28.
 - Yamanaka 3D and 2D studio pipelines beyond the CLI surface (see the note below and [YAMANAKA-2D-WORKFLOW.md](YAMANAKA-2D-WORKFLOW.md)).
-- Anything released after 2.2.27.
+- Anything released after 2.2.28.
 - Fixes for defects found during verification. Chapter 13 records the defects; the manual documents behaviour as it
   is, not as it should be.
 
@@ -157,13 +157,13 @@ Yamanaka includes a 2D storyboard and anime video workflow under `/yamanaka`, se
 | Node.js | **>= 24.0.0** (hard `engines` gate) | everything | `node -v` |
 | npm | any version bundled with Node 24 | installing the package, launching the `aislop` server via `npx` | `npm -v` |
 | `uv` / `uvx` | current | optional; the `aislop` server prefers `uvx` when present | `uvx --version` |
-| git | any | installing 2.2.27 from source | `git --version` |
+| git | any | installing 2.2.28 from source | `git --version` |
 | disk | ~600 MB free | 386 MB installed package + 193 MB `~/.konoha` after `init` | `df -h ~` |
 
 Measured on a clean 2.2.22 install: unpacked package **386 MB**, `~/.konoha` after `init` **193 MB** (16.3 MB of that
 is the SQLite database), packed tarball **114.3 MB**.
 
-Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.27.
+Node 23 or older fails the engine gate at install time. There is no shim for older runtimes in 2.2.28.
 
 ### 2.2 The install rule
 
@@ -172,7 +172,7 @@ and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two c
 
 ```bash
 # published release, no global install, runs once
-npx konoha-mcp@2.2.26 init
+npx konoha-mcp@2.2.27 init
 
 # real installation (allowlist transitive embedding scripts for npm 11+)
 npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
@@ -181,7 +181,7 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-For 2.2.27 specifically neither form works from the registry: `konoha-mcp@2.2.27` is not published — `npm` latest is `2.2.26`.
+For 2.2.28 specifically neither form works from the registry: `konoha-mcp@2.2.28` is not published — `npm` latest is `2.2.27`.
 Use section 2.6.
 
 ### 2.3 Linux (non-root)
@@ -208,7 +208,7 @@ install with `sudo`. This manual's verification install used an isolated `HOME` 
 is the same mechanism without touching an existing npm setup:
 
 ```bash
-HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.27.tgz
+HOME=/tmp/knh/home npm i -g --prefix /tmp/knh/prefix konoha-mcp-2.2.28.tgz
 # added 39 packages in 12s
 # /tmp/knh/prefix/bin/konoha -> ../lib/node_modules/konoha-mcp/bin/cli.ts
 ```
@@ -235,7 +235,7 @@ npm i -g konoha-mcp@latest
 konoha version
 ```
 
-Verification scope, stated plainly: **this manual's 2.2.27 evidence comes from Linux x86_64 on a host, plus Windows
+Verification scope, stated plainly: **this manual's 2.2.28 evidence comes from Linux x86_64 on a host, plus Windows
 inside the dockur/QEMU VM and the `windows-latest` CI leg.** The Windows commands above were executed there, not on
 physical Windows hardware and not on Docker Desktop for Windows, so confirm with `konoha status` after installing and
 report anything that differs.
@@ -244,21 +244,21 @@ What does back those platforms is the CI matrix, not this manual alone: `.github
 install, lint, sharded suite (`windows-latest`: 20 shards, `ubuntu-latest`: 10 shards, `macos-latest`: 5 shards), and fresh-install smoke step on `ubuntu-latest`, `windows-latest`, and `macos-latest` for every push and pull
 request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three environments have a verification path: Linux (`pnpm test:sandbox` / `pnpm ci:act`), Windows (`docker/windows-vm/oem/run-ci.cmd` via `scripts/windows-ci.ps1`), and macOS (`KONOHA_SANDBOX_RUNTIME=container pnpm test:sandbox` for the clean-room container gate on Apple silicon, plus native replay on a Mac or the symlinked-`HOME` proxy on Linux; see `docs/CI.md`).
 
-### 2.6 Installing 2.2.27 from source
+### 2.6 Installing 2.2.28 from source
 
-The published registry stops at 2.2.26, so 2.2.27 must be built and installed locally. From a clone:
+The published registry stops at 2.2.27, so 2.2.28 must be built and installed locally. From a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
-git checkout feat/fix-cyber-pack   # the tree this manual describes
-pnpm pack                             # produces konoha-mcp-2.2.27.tgz
-npm install -g ./konoha-mcp-2.2.27.tgz
-konoha version                        # Current Version: 2.2.27
+git checkout feat/v2.2.28            # the tree this manual describes
+pnpm pack                             # produces konoha-mcp-2.2.28.tgz
+npm install -g ./konoha-mcp-2.2.28.tgz
+konoha version                        # Current Version: 2.2.28
 ```
 
 `pnpm pack` uses the package's own `files` list and ships no `node_modules` (`bundleDependencies` is empty since `v2.2.27`), while offline `npm install -g` works without fetching unpatched copies (`npm pack` fails on a pnpm-installed workspace).
 
-`konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.27, and aborts without touching the
+`konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.28, and aborts without touching the
 existing install (12.1 documents the exact output).
 
 ### 2.7 Verify the install
@@ -273,7 +273,7 @@ konoha test          # exercises the MCP tool surface end to end
 `All tests passed`.
 
 One caveat about `konoha version`: it also performs a registry freshness check, and on an unpublished build the
-message "You are already running the latest version" is misleading — 2.2.27 is newer than the registry, not equal to
+message "You are already running the latest version" is misleading — 2.2.28 is newer than the registry, not equal to
 it. Do not use it as proof of freshness (13.1).
 
 ## 3. First run
@@ -326,11 +326,11 @@ konoha init --yes
 Measured on a clean install: **166.82 s** end to end. What it produced:
 
 - ten skill roots, seventeen skills each, plus `~/.agents/agents.yaml`
-- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 11` on the current v2.2.27 tree adds `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `53` base tables: `37` declared + `16` FTS5 shadow tables, including native code intelligence)
+- `~/.konoha/konoha.db`, 16.3 MB, measured in that 2.2.20 install (`CURRENT_SCHEMA_VERSION = 11` on the current v2.2.28 tree adds `memory_audit_events`, `memory_relations`, `provider_usage`, `chunin_knowledge`, `chunin_knowledge_fts`, and `sdlc_contracts` for `53` base tables: `37` declared + `16` FTS5 shadow tables, including native code intelligence)
 - harness configs for Antigravity, Cursor and OMP among others, each written with a SHA-256-verified backup of the
   previous file
 - the prebuilt Web UI extracted to `~/.konoha/apps/web`
-- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.27, `konoha ui start` is strictly manual per Section 5.6)
+- a Web UI listener started at `http://127.0.0.1:1404/` (in that 2.2.20 run; in 2.2.28, `konoha ui start` is strictly manual per Section 5.6)
 
 If you want a narrow install that touches only one harness:
 
@@ -571,11 +571,12 @@ Global options, valid anywhere: `--force` (clean re-installation, used with `ini
 konoha skill list                 # installed skills with byte sizes
 konoha skill search golang        # search the public registry
 konoha skill add <name>           # install from the registry
+konoha skill import <path|url> [skill-name]  # normalize external repo/Claude/Hermes/single skill & Guardian scan
 konoha skill remove <name>
 ```
 
 `add` writes into the local database and mirrors the skill into every configured harness root; it does not touch
-existing custom skill files. `search` needs network access; `list` never does.
+existing custom skill files. `import` (`src/workflow/skill_import_installer.ts`, `src/workflow/skill_import_layouts.ts`, `bin/commands/skill.ts`) detects `repo-skills`, `claude-skills`, `hermes-skills` (`~/.hermes/skills/<name>`), or `single-skill` layouts, normalizes into staging within extension, escaping-symlink, size, and file-count bounds, and runs `skill_guardian` before installing into the active skill root. `search` needs network access; `list` never does.
 
 ### 5.3 `agent`
 
@@ -1052,7 +1053,7 @@ list for the lifetime of the process.
 
 ### 10.1 Two trees, one binary name
 
-The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` and `apps/{cli,mcp-server,web}` — `272` `.ts` files in `packages/` and `61` `.ts` + `133` `.svelte` files in `apps/`, alongside `src/` and `bin/` compatibility shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
+The repository you clone is a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` and `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `src/` and `bin/` compatibility shims). `konoha` runs the deployed tree under `~/.konoha`, which is a copy plus
 generated state:
 
 ```
@@ -1257,6 +1258,12 @@ Without a TTY this is the only form that works; in a TTY `konoha agent models` o
 Task routing starts with the `sannin` orchestrator. Given a prompt, `sannin` matches `delegateWhen` and `delegationKeywords` to select the target specialist, and `src/mcp/lazy_subagent.ts` returns a harness-native subagent spawn directive — task, context, constraints, worktree isolation, and attached skills — rather than relying on retired `prompt.md` / `result.md` files. When native spawning is unavailable in a harness (for instance Pi without `pi-subagents`), it fails closed with an explicit `UNSUPPORTED_NATIVE_SPAWN` error instead of silently emulating it.
 
 Nine agent tools appear in the MCP manifest (`sannin` router + eight spawnable specialists: `kage`, `jonin`, `anbu`, `akatsuki`, `yamanaka`, `chunin`, `tokubetsu_jonin`, `genin`) alongside `report_from_agent` for recording task outcomes in the ledger. Outside MCP, `konoha run-agent --agent <agent>` (or `--parallel --agents <list>`) spawns real child processes directly (`src/mcp/subagent_spawner.ts`) with workspace `cwd`, permission guards (`KONOHA_READONLY=1`), timeout termination (`SIGTERM`/`SIGKILL`), cancellation cleanup, and concurrent fan-out.
+
+Version `2.2.28` adds three internal subsystem enhancements alongside the CLI skill importer:
+
+- **Opt-in Runtime Generative UI (`src/mcp/generative_ui/`, `docs/architecture/GENERATIVE-UI-DSL.md`)**: validates streamed `kui-1` NDJSON frames through Zod with XSS and URL allowlists, routes inference only through Konoha's model router, and renders `nextjs`, `sveltekit`, `nuxt`, and `angular` targets (`GENERATIVE_UI_TARGETS`) with per-framework Phosphor icon packages and glassmorphic tokens (`build_from_text` and `build_from_source` remain untouched).
+- **Chunin Gap-Driven Deep Research (`src/mcp/chunin_research_loop.ts`, `chunin_research_gaps.ts`, `chunin_research_report.ts`)**: clamps `breadth` (1..5) and `depth` (1..3) with `nextBreadth = ceil(breadth / 2)`, filters gaps with `< 60%` content-word coverage, records search errors instead of swallowing them, and formats citation-backed Markdown reports (`includeReport`). Honest gap: `src/mcp/chunin_knowledge.ts` only re-exports `runDeepResearchLoop`, while the live MCP `chunin` tool still routes via `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet.
+- **Yamanaka Asset Handoff (`src/mcp/three_asset/asset_handoff.ts`)**: writes `manifest.json` (`1.0.0`) with GLB geometry, scale, and PBR material specs alongside promoted 3D assets (`studio3d/ThreeViewportScene.svelte` and Blender workers also refined). Yamanaka unit suites (`tests/test_yamanaka_*.ts`, including `tests/test_yamanaka_asset_handoff.ts`) stay withheld from `tests/run_all.ts` by `UNRELEASED_PREFIXES` and `tests/test_blender_materials_and_lighting.py` runs outside `run_all.ts`.
 
 ### 11.5 Editing an agent
 
@@ -1493,19 +1500,19 @@ Two behaviours to know before relying on it:
 `GET /api/v1/health` is public — the only data surface reachable before login.
 
 ```
-{"status":"healthy","version":"2.2.27","uptime":7703,"node":"v24.22.2","platform":"linux"}
+{"status":"healthy","version":"2.2.28","uptime":7703,"node":"v24.22.2","platform":"linux"}
 ```
 
 Authenticated callers get the same object plus skill and agent counts. Content served while the UI is still at the
 password gate therefore tells you the version and nothing else.
 
-One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.27`) when
-the server version is unset. A correctly deployed 2.2.27 server reports `2.2.27`.
+One observation, not a defect you can trigger normally: the handler resolves the packaged version (`getCliVersion()`) from `package.json` (`2.2.28`) when
+the server version is unset. A correctly deployed 2.2.28 server reports `2.2.28`.
 
 ### 13.4 A diagnostic sequence that answers most questions
 
 ```bash
-konoha version              # 2.2.27 — trusts the local tree, not the registry
+konoha version              # 2.2.28 — trusts the local tree, not the registry
 konoha status               # per-client registration and skill counts
 konoha test                 # protocol + file tools + suites
 konoha doctor               # config and file repairs
@@ -1715,7 +1722,7 @@ session, and reproducing them here would mean reproducing your data. That is a d
 
 ### 15.7 Scope
 
-This is an operator's description of the mechanisms in 2.2.27, not a security audit. The audit artefact for the release
+This is an operator's description of the mechanisms in 2.2.28, not a security audit. The audit artefact for the release
 lives in `docs/SecurityCompliance/`, and the interesting findings there concern dependencies rather than this design.
 
 ## 16. Appendix
@@ -1826,7 +1833,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual describes **2.2.27**, ahead of the newest npm release (`2.2.26`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.27's own evidence is the full suite and the CI matrix (`docs/CI.md`).
+This manual describes **2.2.28**, ahead of the newest npm release (`2.2.27`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.28's own evidence is the full suite and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

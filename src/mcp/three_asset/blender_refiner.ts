@@ -49,7 +49,8 @@ export interface BlenderWorkerConfig {
   turnaround: Record<string, unknown>; flat_studio_lighting: boolean;
   gpu_backend: unknown; requested_gpu_backend: unknown; compute_mode: unknown; requested_compute_mode: unknown;
   output_size: BlenderOutputSize; inspection: ReturnType<typeof buildInspectionConfig>;
-  patches: unknown[]; cycles_samples: unknown; mirror_x: boolean; metaballs: boolean; enable_pbr: boolean;
+  patches: unknown[]; cycles_samples: unknown; texture_resolution: number;
+  mirror_x: boolean; metaballs: boolean; enable_pbr: boolean;
 }
 export interface QueueRecord { fileName: string; sequence: number; }
 export interface QueueDrainState { seen: Set<string>; lastSequence: number; }
@@ -76,7 +77,7 @@ export interface BlenderSessionOptions {
   requestedComputeMode?: string; requestedGpuBackend?: string | null; preferredBackend?: string | null;
   onAction?: (action: WrappedBlenderAction) => unknown; durableRefinementRequired?: boolean;
   patches?: unknown[]; inspection?: InspectionConfigInput; outputSize?: BlenderOutputSize;
-  cyclesSamples?: number; metaballs?: boolean; mirrorX?: boolean; enablePbr?: boolean;
+  cyclesSamples?: number; textureResolution?: number; metaballs?: boolean; mirrorX?: boolean; enablePbr?: boolean;
 }
 
 let activeBlenderProcess: ChildProcess | null = null;
@@ -167,11 +168,17 @@ export function buildInspectionConfig(options: {
   };
 }
 
+function clampTextureResolution(raw: unknown): number {
+  const num = Number(raw);
+  if (!Number.isFinite(num) || num <= 0) return 2048;
+  return Math.max(256, Math.min(4096, Math.round(num)));
+}
+
 export function buildWorkerConfig(options: {
   baseGlbPath: string; intermediateDir: string; stagingDir: string; spec?: RefinerSpec; prompt?: string;
   requestedComputeMode?: string; requestedGpuBackend?: string | null; preferredBackend?: string | null;
   patches?: unknown[]; inspection?: InspectionConfigInput; outputSize?: BlenderOutputSize;
-  cyclesSamples?: number; mirrorX?: boolean; metaballs?: boolean; enablePbr?: boolean;
+  cyclesSamples?: number; textureResolution?: number; mirrorX?: boolean; metaballs?: boolean; enablePbr?: boolean;
 }): BlenderWorkerConfig {
   const spec = options.spec || {};
   const prompt = options.prompt || '';
@@ -201,6 +208,7 @@ export function buildWorkerConfig(options: {
     inspection,
     patches: Array.isArray(options.patches) ? options.patches : [],
     cycles_samples: options.cyclesSamples || parseInt(process.env.KONOHA_CYCLES_SAMPLES || '', 10) || getConfigValue('cycles_samples'),
+    texture_resolution: clampTextureResolution(options.textureResolution ?? (spec as { texture_resolution?: unknown }).texture_resolution),
     mirror_x: Boolean(options.mirrorX ?? (spec && spec.symmetry && spec.symmetry.mirror_x)),
     metaballs: organic && Boolean(options.metaballs ?? (spec && spec.organic && spec.organic.metaballs)),
     enable_pbr: options.enablePbr !== false
@@ -530,6 +538,7 @@ export async function executeLiveAgenticBlenderSession(options: BlenderSessionOp
     baseGlbPath, intermediateDir, stagingDir, spec, prompt, requestedComputeMode,
     requestedGpuBackend: pinnedBackend, patches: options.patches, inspection: options.inspection,
     outputSize: options.outputSize, cyclesSamples: options.cyclesSamples,
+    textureResolution: options.textureResolution,
     metaballs: options.metaballs, mirrorX: options.mirrorX, enablePbr: options.enablePbr
   });
   const configPath = path.join(intermediateDir, 'blender_job_config.json');
