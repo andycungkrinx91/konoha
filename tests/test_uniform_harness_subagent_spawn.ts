@@ -297,11 +297,22 @@ async function runTests(): Promise<void> {
     assert.ok(String(buildAdvisorStartupDirective({ client: 'claude' }).cli_fallback).includes('--client claude'));
     console.log('  ✓ 4. @ and underscore agent alias normalization & --client CLI fallback verified');
 
-    // HARD UNIFORMITY: one open-harness path, no client identity branch
+    // HARD UNIFORMITY: one open-harness path, no client identity branch.
+    // Pi is pinned with `piSubagentSupported: true` here because its CLI
+    // fallback exists only when the `pi-subagents` extension is installed;
+    // reading the live host extension state caused CI shards without it to fail.
     for (const client of ALL_HARNESS_CLIENTS) {
-      const dir = buildSpawnDirective({ client, agent: 'anbu', prompt: 'Inspect fix' });
+      const dir = buildSpawnDirective({ client, agent: 'anbu', prompt: 'Inspect fix', piSubagentSupported: true });
       assert.ok(dir.includes(`--client ${client}`), `${client} directive must carry its own --client flag`);
     }
+    // Pi without the extension must report the capability gap, naming itself, and
+    // must not hand out a command at all (there is nothing to fall back to).
+    const piNoExt = buildSpawnDirective({ client: 'pi', agent: 'anbu', prompt: 'Inspect fix', piSubagentSupported: false });
+    const piPayload = JSON.parse(piNoExt);
+    assert.strictEqual(piPayload.client, 'pi', 'pi without its extension must name itself in the payload');
+    assert.strictEqual(piPayload.supported, false);
+    assert.ok(/pi-subagents/.test(String(piPayload.action)), 'the payload must say how to gain pi subagent support');
+    assert.ok(!piNoExt.includes('--client'), 'no CLI fallback is offered, so no --client flag may appear');
     // `agy` is the Antigravity headless binary name, not a second identity: the
     // alias must resolve to the same client key everywhere, otherwise a set
     // membership check passes while capability lookup fails and the client
