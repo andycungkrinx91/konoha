@@ -10,7 +10,7 @@ import { loadKernel } from './workspace_bridge.js';
 import { CANONICAL_SKILL_NAMES } from './canonical_skills.js';
 
 const { configBackupManager, configMerger } = loadKernel();
-const { getHomeDir, computeSha256, backupConfigFile } = configBackupManager;
+const { getHomeDir, getKonohaRoot, computeSha256, backupConfigFile } = configBackupManager;
 const loadOwnershipManifest = (options?: SyncGlobalSkillsOptions & { home?: string }): OwnershipManifest =>
   configBackupManager.loadOwnershipManifest(options) as OwnershipManifest;
 const saveOwnershipManifest = (
@@ -106,13 +106,19 @@ export function getGlobalHarnessSkillTargets(homeDir?: string): GlobalHarnessSki
 export function resolveCanonicalTemplatesRoot(customRoot: string | null = null): string {
   if (customRoot && fs.existsSync(customRoot)) return path.resolve(customRoot);
   const repoRoot = resolveDomainRepoRoot();
+  const envRoot = process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT || '';
   const candidates = [
     path.resolve(__dirname, 'templates', 'skills'),
     path.resolve(repoRoot, 'src', 'templates', 'skills'),
+    path.resolve(repoRoot, 'dist', 'templates', 'skills'),
     path.resolve(repoRoot, 'templates', 'skills'),
+    path.resolve(__dirname, '..', '..', '..', 'src', 'templates', 'skills'),
+    path.resolve(__dirname, '..', '..', '..', 'dist', 'templates', 'skills'),
+    path.join(getKonohaRoot(), 'dist', 'templates', 'skills'),
+    envRoot ? path.join(envRoot, 'src', 'templates', 'skills') : '',
     path.resolve(__dirname, '..', 'src', 'templates', 'skills'),
     path.resolve(__dirname, '..', 'templates', 'skills')
-  ];
+  ].filter(Boolean);
   return candidates.find((c) => fs.existsSync(c)) || candidates[0];
 }
 

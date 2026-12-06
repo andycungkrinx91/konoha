@@ -11,16 +11,16 @@ Themes: `theme_01`..`theme_10` (aliases: `ocean_teal` -> `theme_01`, `cyber_indi
 ## SOP 1-5: Prose, DOCX & PPTX
 - **Zero-AI Writing**: Vary sentence length/burstiness, use concrete facts and direct active voice, eliminate robotic transitions; verify `< 3.0%` ZeroGPT risk via `konoha.docs_ai_detector`.
 - **DOCX (`document_create`, `format: "docx"`)**: Native Node.js `docx` library; light cover page, structured headings, styled tables, running headers/footers.
-- **PPTX (`presentation_create`)**: Native `PptxGenJS`; 16:9 widescreen, pure light canvas, 1-2 key ideas per slide, visual cards/metrics.
+- **PPTX (`presentation_create`)**: Native PresentationML writer; 16:9 widescreen, pure light canvas, 1-2 key ideas per slide, visual cards/metrics.
 
-## SOP 6: XLSX (`spreadsheet_create`, `xlsx-populate`)
+## SOP 6: XLSX (`spreadsheet_create`, native SpreadsheetML writer)
 1. Executive KPI summary cards on rows 1-3.
 2. Slate table headers (`#1E293B` white bold), freeze panes, and AutoFilter.
 3. UPPERCASE Excel formulas ONLY (`SUM`, `AVERAGE`, `COUNTIF`, `XLOOKUP`).
 4. Formatted numbers (`$#,##0`, `0.0%`, `#,##0`), zebra rows (`#FFFFFF` / `#F8FAFC`), `showGridLines = true`, auto-fit widths (+4 padding).
 
 ## SOP 7: PDF (`document_create`, `format: "pdf"`)
-1. Playwright + HTML/CSS (`doc_engine_pdf.js`) with offline interception (`setupOfflineInterception`).
+1. Playwright + HTML/CSS (`doc_engine_pdf.ts`) with offline interception (`setupOfflineInterception`).
 2. A4 portrait (`210mm x 297mm` / `794px x 1123px`), contained cover panel (`top: 700px; left: 60px; width: 674px`), `.content-page` padding `20mm 20mm 18mm 20mm`, gradient bar, `Page X of Y` footer.
 3. Fonts: `Inter` (body) and `JetBrains Mono` (code); sanitized metadata.
 

@@ -1,6 +1,6 @@
 # Konoha Canonical CLI Specification
 
-**Document Version:** 1.7.0 (Konoha v2.2.26)  
+**Document Version:** 1.7.0 (Konoha v2.2.27)  
 **Date:** 2026-11-16  
 **Status:** Authoritative CLI Command Reference
 

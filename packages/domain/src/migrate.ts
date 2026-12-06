@@ -449,7 +449,10 @@ function _resolveTemplateSkillsDir(): string | null {
   const candidates = [
     path.resolve(process.cwd(), 'src', 'templates', 'skills'),
     path.resolve(repoRoot, 'src', 'templates', 'skills'),
+    path.resolve(repoRoot, 'dist', 'templates', 'skills'),
     path.resolve(repoRoot, 'templates', 'skills'),
+    path.resolve(__dirname, '..', '..', '..', 'src', 'templates', 'skills'),
+    path.resolve(__dirname, '..', '..', '..', 'dist', 'templates', 'skills'),
     path.resolve(__dirname, '..', 'src', 'templates', 'skills'),
     path.resolve(__dirname, 'templates', 'skills')
   ];

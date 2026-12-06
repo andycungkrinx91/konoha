@@ -341,6 +341,7 @@ function computeSavingsPct(bytesSaved: number, totalBytes: number): number {
 function loadCanonicalToolSet(): Set<string> {
   const candidates = [
     path.join(resolveKernelRepoRoot(__dirname), 'src', 'mcp_tool_manifest.json'),
+    path.join(resolvePackageRoot(__dirname), 'dist', 'src', 'mcp_tool_manifest.json'),
     path.join(resolvePackageRoot(__dirname), 'src', 'mcp_tool_manifest.json')
   ];
   for (const manifestPath of candidates) {

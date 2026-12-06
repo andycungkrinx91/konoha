@@ -323,8 +323,11 @@ function getEmbeddedReferenceSkills(searchRoots: string | string[] = []): Set<st
   const roots = [
     path.resolve(__dirname, 'templates', 'skills'),
     path.resolve(repoRoot, 'src', 'templates', 'skills'),
+    path.resolve(repoRoot, 'dist', 'templates', 'skills'),
     path.resolve(repoRoot, 'templates', 'skills'),
     path.resolve(repoRoot, '.agents', 'skills'),
+    path.resolve(__dirname, '..', '..', '..', 'src', 'templates', 'skills'),
+    path.resolve(__dirname, '..', '..', '..', 'dist', 'templates', 'skills'),
     path.resolve(__dirname, '..', 'src', 'templates', 'skills'),
     path.resolve(__dirname, '..', 'templates', 'skills'),
     path.resolve(__dirname, '..', '.agents', 'skills'),

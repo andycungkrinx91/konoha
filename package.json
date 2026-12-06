@@ -1,6 +1,6 @@
 {
   "name": "konoha-mcp",
-  "version": "2.2.26",
+  "version": "2.2.27",
   "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 8 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 60–90% context across 8 AI coding clients",
   "homepage": "https://github.com/andycungkrinx91/konoha#readme",
   "bugs": "https://github.com/andycungkrinx91/konoha/issues",
@@ -104,21 +104,14 @@
     "access": "public"
   },
   "overrides": {
-    "image-size": ">=2.0.3",
-    "globalthis": "npm:@socketregistry/globalthis@1.0.7",
-    "isarray": "npm:@socketregistry/isarray@1.0.8",
-    "readable-stream": "^3.6.2",
-    "safe-buffer": "npm:@socketregistry/safe-buffer@1.0.9",
-    "setimmediate": "npm:immediate@^3.3.0"
+    "globalthis": "npm:@socketregistry/globalthis@1.0.7"
   },
   "bundleDependencies": [
-    "cfb",
-    "pptxgenjs",
-    "xlsx-populate"
+    "cfb"
   ],
   "scripts": {
     "build": "node dist/bin/cli.js ui build",
-    "build:ts": "node scripts/build_workspaces.ts && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json",
+    "build:ts": "node scripts/build_workspaces.ts && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json && node scripts/verify_runtime_bundle.ts",
     "pretest": "npm run build:ts",
     "prepack": "npm run build:ts && node scripts/pack_v25_bridge.ts prepare",
     "postpack": "node scripts/pack_v25_bridge.ts cleanup",
@@ -164,10 +157,8 @@
     "manifold-3d": "3.2.1",
     "marked": "18.3.0",
     "playwright": "1.64.1",
-    "pptxgenjs": "4.0.1",
     "three": "0.187.0",
     "web-tree-sitter": "0.27.2",
-    "xlsx-populate": "1.21.0",
     "zod": "4.6.7"
   },
   "devDependencies": {

@@ -21,6 +21,7 @@
  * - IDE paths (CURSOR_, CLAUDE_) mirror each editor's config locations.
  */
 
+const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { getConfigValue } = require('./config_defaults');
@@ -149,8 +150,66 @@ const DIST_SRC_DIR = path.join(PROJECT_ROOT, 'dist', 'src');
 /** Compiled CLI runtime directory (dist/bin/). */
 const DIST_BIN_DIR = path.join(PROJECT_ROOT, 'dist', 'bin');
 
-/** Template directory (src/templates/) */
-const TEMPLATES_DIR = path.join(SRC_DIR, 'templates');
+/** Compiled templates runtime directory under ~/.konoha/dist/templates */
+const DIST_TEMPLATES_DIR = path.join(SKILLS_DB_DIR, 'dist', 'templates');
+
+function _candidateTemplateDirs(): string[] {
+  const candidates: string[] = [
+    path.join(PROJECT_ROOT, 'src', 'templates'),
+    path.join(PROJECT_ROOT, 'dist', 'templates'),
+    DIST_TEMPLATES_DIR
+  ];
+  const envRoot = process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT || '';
+  if (envRoot) {
+    candidates.push(path.join(envRoot, 'src', 'templates'), path.join(envRoot, 'dist', 'templates'));
+  }
+  const markerPath = path.join(SKILLS_DB_DIR, '.package_root');
+  if (fs.existsSync(markerPath)) {
+    try {
+      const recorded = fs.readFileSync(markerPath, 'utf8').trim();
+      if (recorded) {
+        candidates.push(path.join(recorded, 'src', 'templates'), path.join(recorded, 'dist', 'templates'));
+      }
+    } catch { /* unreadable marker */ }
+  }
+  const nodeModBases = [
+    path.resolve(process.execPath, '..', '..', 'lib', 'node_modules'),
+    path.resolve(process.execPath, '..', 'node_modules'),
+    process.env.NPM_CONFIG_PREFIX ? path.join(process.env.NPM_CONFIG_PREFIX, 'lib', 'node_modules') : '',
+    process.env.NPM_CONFIG_PREFIX ? path.join(process.env.NPM_CONFIG_PREFIX, 'node_modules') : '',
+    path.join(HOME, '.npm-global', 'lib', 'node_modules'),
+    path.join(HOME, '.local', 'share', 'pnpm', 'global', '5', 'node_modules')
+  ].filter(Boolean);
+  for (const base of nodeModBases) {
+    for (const pkg of ['konoha-mcp', 'konoha']) {
+      candidates.push(path.join(base, pkg, 'src', 'templates'));
+    }
+  }
+  return Array.from(new Set(candidates));
+}
+
+function resolveTemplatesDir(): string {
+  const candidates = _candidateTemplateDirs();
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'skills', 'genin-skill', 'SKILL.md'))) return dir;
+  }
+  for (const dir of candidates) {
+    if (fs.existsSync(dir)) return dir;
+  }
+  return path.join(SRC_DIR, 'templates');
+}
+
+function resolvePackagedSkillsDir(): string {
+  const candidates = _candidateTemplateDirs();
+  for (const dir of candidates) {
+    const skillsDir = path.join(dir, 'skills');
+    if (fs.existsSync(path.join(skillsDir, 'genin-skill', 'SKILL.md'))) return skillsDir;
+  }
+  return path.join(resolveTemplatesDir(), 'skills');
+}
+
+/** Template directory (src/templates/ or synced dist/templates/) */
+const TEMPLATES_DIR = resolveTemplatesDir();
 
 const DEFAULT_AGENTS_YAML_PATH = path.join(TEMPLATES_DIR, 'agents.yaml');
 const GEMINI_TEMPLATE_PATH = path.join(TEMPLATES_DIR, 'GEMINI.md');
@@ -416,4 +475,7 @@ export {
   TOOL_WORKERS_DIR,
   DIST_SRC_DIR,
   DIST_BIN_DIR,
+  DIST_TEMPLATES_DIR,
+  resolveTemplatesDir,
+  resolvePackagedSkillsDir,
 };

@@ -1,3 +1,20 @@
+## [2.2.27] - 2026-12-06
+
+### Changed
+
+- **Native OOXML writers replace `pptxgenjs@4.0.1` and `xlsx-populate@1.21.0` (`packages/domain/src/workflow/tokubetsu-scribe/ooxml_zip.ts`, `ooxml_xlsx.ts`, `ooxml_pptx.ts`)**: `.xlsx` and `.pptx` now emit straight from `node:zlib` and OOXML XML parts. No external workbook or slide library loads into the process. Spreadsheet output handles sheets, inline strings, formulas, merged cells, frozen panes, auto filters, number formats, fonts, fills, borders, and alignment. Presentation output writes 16:9 slides, themes, masters, layouts, `rect`/`roundRect` shapes with adjust values, text runs, tables, and inline PNG media. `sanitizeFormula()` still blocks remote-fetch, DDE/OLE, and registered-function sinks before the writer sees any formula. `doc_engine_spreadsheet.ts` and `doc_engine_presentation.ts` keep their existing public exports, so `spreadsheet_create` and `presentation_create` behave identically.
+- **Retired document libraries, patches, and transitive bundles**: `pptxgenjs`, `xlsx-populate`, `patches/pptxgenjs@4.0.1.patch`, `patches/xlsx-populate@1.21.0.patch`, `patches/jszip@3.10.2.patch`, and `patches/string_decoder@1.3.0.patch` are deleted. The published tarball drops from 19 redistributed packages to three Apache-2.0 packages (`adler-32`, `cfb`, `crc-32`), and `NOTICE` names only those three. Removing those consumers also drops `lodash`, `image-size`, `jszip`, `pako`, and `readable-stream` from the install tree, closing CVE-2025-71330 and CVE-2025-71329.
+- **Derived workspace list for the runtime mirror (`src/deploy_installer.ts`)**: A fixed seven-package list omitted `@konoha/motion` after workspace extraction. That omission broke `~/.konoha/dist/src/file_tools_mcp.js` with `Cannot find module '@konoha/motion'` and triggered `Connection closed` across MCP clients. `resolveWorkspaceMirrorTargets()` now scans `packages/*` and `apps/*`, mirrors `dist` (or `src` when no `dist` exists), and skips `apps/web` because the Web UI ships its own build. Both `init` and `upgrade` share this helper.
+- **Compiled `dist/bin` import isolation (`bin/lib/upgrade_verify.ts`, `scripts/verify_runtime_bundle.ts`)**: Deployed `~/.konoha` holds `dist/` and `packages/*` with no repo `src/`, so stale pre-migration requires such as `../../../src/platform_utils` crashed `konoha upgrade` at stage 3/7. `build:ts` now checks `dist/bin` right after compilation, and the deploy path checks the mirrored tree right after pruning. Any `require()` escaping `dist/` fails the build or install immediately.
+- **Decoupled cyber-pack archive builder (`scripts/build_cyber_pack.ts`, `packages/primitives/src/ustar.ts`, `docs/SETUP-CLI.md`)**: `build_cyber_pack.ts` now imports `createTar()` from `@konoha/primitives` instead of `@konoha/domain`, so the release asset workflow builds without compiling `@konoha/domain`. Install documentation also records the npm 11+ `--allow-scripts=onnxruntime-node,protobufjs` requirement across `README.md`, `docs/MANUAL.md`, `docs/SECURITY.md`, and the client setup guides.
+
+### Tests
+
+- `tests/test_native_ooxml_writers.ts` unpacks both generated archives (ZIP central directory, required parts, XML escaping, merges, panes, filters, formulas, media), rejects non-PNG image payloads, and converts both files with LibreOffice when installed.
+- `tests/test_runtime_bundle_isolation.ts` verifies the compiled-import guard, mirror prune, derived workspace mirror list, `cli.js version`, and MCP `initialize`/`tools/list` (58 tools) inside a synced tree without `src/`.
+- `tests/test_scripts_pure_ts.ts` verifies that release scripts execute cleanly without prebuilt workspace compilation.
+- `tests/test_image_size_override.ts` and `tests/test_xlsx_populate_lodash_lite.ts` are retired with the removed libraries.
+
 ## [2.2.26] - 2026-12-05
 
 ### Architecture & Monorepo (Phases 1–6)

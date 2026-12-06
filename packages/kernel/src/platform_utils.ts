@@ -490,16 +490,19 @@ async function killProcessOnPort(port: number): Promise<boolean> {
  * `packages/kernel/dist`, covering source, root dist, and `~/.konoha` mirrors.
  */
 function resolveRepoAsset(segments: string[], fromDir?: string): string | null {
+  const envRoot = process.env.KONOHA_UPGRADE_SOURCE_ROOT || '';
   const baseDirs = fromDir
     ? [fromDir]
-    : [__dirname, path.resolve(__dirname, '..', '..', '..')];
+    : [__dirname, path.resolve(__dirname, '..', '..', '..'), ...(envRoot ? [envRoot] : [])];
   const candidates: string[] = [];
   for (const base of baseDirs) {
     candidates.push(
       path.join(base, ...segments),
       path.join(base, '..', ...segments),
       path.join(base, '..', 'src', ...segments),
-      path.join(base, 'src', ...segments)
+      path.join(base, 'src', ...segments),
+      path.join(base, 'dist', ...segments),
+      path.join(base, 'dist', 'src', ...segments)
     );
   }
   for (const candidate of candidates) {

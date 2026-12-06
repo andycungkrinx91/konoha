@@ -150,6 +150,9 @@ function resolveSoulPath(projectPath: string | null = null): string | null {
   }
   candidates.push(path.join(__dirname, 'templates', 'SOUL.md'));
   candidates.push(path.join(repoRoot, 'src', 'templates', 'SOUL.md'));
+  candidates.push(path.join(repoRoot, 'dist', 'templates', 'SOUL.md'));
+  candidates.push(path.resolve(__dirname, '..', '..', '..', 'src', 'templates', 'SOUL.md'));
+  candidates.push(path.resolve(__dirname, '..', '..', '..', 'dist', 'templates', 'SOUL.md'));
   candidates.push(path.join(repoRoot, '.agents', 'SOUL.md'));
   candidates.push(path.join(__dirname, '..', 'src', 'templates', 'SOUL.md'));
   candidates.push(path.join(__dirname, '..', '.agents', 'SOUL.md'));

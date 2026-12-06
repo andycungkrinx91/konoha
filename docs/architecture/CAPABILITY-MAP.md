@@ -1,14 +1,14 @@
 # Konoha Architecture Capability Map
 
-**Document Version:** 2.2.26  
-**Date:** 2026-11-17  
-**Status:** Canonical Reference (v2.2.26 Branch Audit)  
+**Document Version:** 2.2.27  
+**Date:** 2026-12-06  
+**Status:** Canonical Reference (v2.2.27 Branch Audit)  
 
 ---
 
 ## 1. Overview & System Blueprint
 
-Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.26 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `279` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `385` `.ts` modules/shims in `src/` and `65` in `bin/`).
+Konoha is a local-first MCP orchestration and intelligence platform for AI coding agents, unifying context and skill retrieval, multi-client delegation, project memory, and deterministic SDLC governance. The v2.2.27 codebase is structured as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `388` `.ts` modules/shims in `src/` and `65` in `bin/`).
 
 ```text
                                 KONOHA ARCHITECTURE
@@ -295,9 +295,9 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
   - Dual orientation SVG diagrams (horizontal `LR` and vertical `TB`) with 10 curated 4-color gradient themes.
   - Animated WebP canonical export via Playwright Chromium + FFmpeg `libwebp` (`-loop 0 -q:v 75`), with backward-compatible GIF support (`format: 'gif'`) and high-DPI static PNG fallback.
   - Pure Node.js binary WebP structural validation verifying RIFF, WEBP, VP8X animation flag, ANIM loop header, and ANMF frame chunks.
-* **Tests:** `tests/test_document_animation_webp.ts`, `tests/e2e_document_suite.ts`.
+* **Tests:** `tests/test_document_animation_webp.ts`, `tests/test_native_ooxml_writers.ts`, `tests/e2e_document_suite.ts`.
 * **Documentation:** `docs/ARCHITECTURE.md`, `docs/architecture/CANONICAL-API.md`, `docs/ALL-WORKFLOW-DIAGRAMS.md`, `README.md`.
-* **Dependencies:** `docx` (patched to eliminate `hash.js`), `xlsx-populate`, `pptxgenjs`, `playwright`, `ffmpeg` (system).
+* **Dependencies:** `docx`, `node:zlib` (native OOXML writers in `packages/domain/src/workflow/tokubetsu-scribe/ooxml_{zip,xlsx,pptx}.ts`), `playwright`, `ffmpeg` (system).
 * **Known Legacy Paths:** GIF export supported via explicit `format: 'gif'`.
 * **Known Duplication:** None.
 
@@ -356,19 +356,18 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 ### 2.18 Supply-Chain Policy Governance & Socket Hardening (`socket.yml`, `patches/`)
 
 * **Purpose:** Repository-wide supply-chain governance blocking malicious dependencies, unverified remote installers, anomalous synthetic artifacts, and unmaintained packages.
-* **Canonical Implementation:** `socket.yml`, `patches/playwright-core@1.64.1.patch`, `patches/cfb@1.2.2.patch`, `patches/docx@9.14.0.patch`, `patches/pptxgenjs@4.0.1.patch`, `patches/xlsx-populate@1.21.0.patch`, `package.json` (`overrides`, `bundleDependencies`, exact pins), `pnpm-workspace.yaml` (`patchedDependencies`, `allowBuilds`).
+* **Canonical Implementation:** `socket.yml`, `patches/playwright-core@1.64.1.patch`, `patches/cfb@1.2.2.patch`, `patches/gpt-tokenizer@4.1.0.patch`, `patches/picomatch@4.0.7.patch`, `package.json` (`overrides`, `bundleDependencies`, exact pins), `pnpm-workspace.yaml` (`patchedDependencies`, `allowBuilds`).
 * **Governance Invariants:**
   - Excision of Windows Edge reinstall PowerShell scripts (`bin/reinstall_msedge_*_win.ps1`).
-  - Neutralization of SheetJS `\u0001Sh33tJ5` synthetic seed artifact and runtime byte validation in `src/workflow/tokubetsu-scribe/doc_engine_spreadsheet.ts`.
-  - Complete eradication of unmaintained `hash-js@1.1.7`: the `hash.js` name is overridden to Cure53-audited `@noble/hashes@2.4.0`, Argon2id comes from `hash-wasm@4.12.0` (pinned exactly), and `node:crypto` covers the rest.
-  - **`lodash` is not in the tree.** It arrived only through `xlsx-populate@1.21.0`, whose `template()` compiles strings with `Function`. `patches/xlsx-populate@1.21.0.patch` swaps all 19 `require("lodash")` sites for `lib/lodash-lite.js` (27 helpers, lodash-4 semantics), drops the dependency, and deletes the prebuilt `browser/` bundle (13.9 MiB, 52 `Function(` occurrences) plus `examples/` and the `browser` manifest field. Konoha resolves `main: lib/XlsxPopulate.js` only.
-  - **No dynamic execution in the runtime.** `src/`, `bin/`, and `scripts/` hold no `eval(`, `new Function(`, or `node:vm` code generation. The generated guardrail hooks embed `buildGuardrailCheckerSource()` verbatim as a function expression instead of wrapping it in `new Function(source)()`.
-  - **No patched package ships a browser build.** `pptxgenjs` loses `dist/pptxgen.bundle.js` + source map (`patches/pptxgenjs@4.0.1.patch`) and `jszip` loses its Browserify `dist/` + `browser` field (`patches/jszip@3.10.2.patch`); all three bundles polyfill `setImmediate` with `new Function(""+e)`. Konoha loads `pptxgen.cjs.js` and `jszip/lib/index.js`, neither of which carries `Function(` or `eval(`. `tests/test_dependency_posture.ts` asserts the installed trees, so a stale `node_modules` cannot re-ship a deleted bundle, and a scan of the packed tarball finds zero sinks across 205 bundled `.js` files.
-  - **Images reach `pptxgenjs` as buffers.** `addInlineImage(slide, buffer)` requires an in-memory PNG (magic-byte checked) and emits a base64 data URI, so no filesystem path or URL string can reach `addImage`'s `fs.readFileSync` / HTTPS GET branches.
-  - **Releases are reproducible.** `.github/workflows/publish.yml` installs with `--frozen-lockfile`, and `xlsx-populate`, `pptxgenjs`, `cfb`, `docx`, `playwright`, and `hash-wasm` are exact pins so patched and bundled packages cannot drift between resolution and publish.
+  - Neutralization of SheetJS `\u0001Sh33tJ5` synthetic seed artifact (`patches/cfb@1.2.2.patch`) and runtime validation in `src/workflow/tokubetsu-scribe/doc_engine_spreadsheet.ts`.
+  - **`lodash`, `pptxgenjs`, `xlsx-populate`, and `jszip` are eliminated.** Native OOXML writers (`ooxml_zip.ts`, `ooxml_xlsx.ts`, `ooxml_pptx.ts` using `node:zlib#deflateRawSync`) replaced `pptxgenjs` and `xlsx-populate` in `v2.2.27`, removing `lodash`, `jszip`, `image-size`, `string_decoder`, `readable-stream`, and `pako` (`tests/test_native_ooxml_writers.ts`).
+  - `hash-wasm@4.13.0` (exact pin) and `node:crypto` provide hashing without unmaintained `hash.js`.
+  - **No dynamic execution in the runtime or bundled packages.** `src/`, `bin/`, and `scripts/` hold no `eval(`, `new Function(`, or `node:vm` code generation (`tests/test_no_dynamic_execution.ts`), generated guardrail hooks embed `buildGuardrailCheckerSource()` verbatim, and `patches/gpt-tokenizer@4.1.0.patch` removes `src/scraper/`.
+  - **Images reach the presentation writer as buffers.** `addInlineImage(slide, buffer)` checks PNG magic bytes and emits a base64 data URI, while `ooxml_pptx.ts` rejects non-PNG image payloads (`tests/test_document_engine_security.ts`, `tests/test_native_ooxml_writers.ts`).
+  - **Releases are reproducible.** `.github/workflows/publish.yml` installs with `--frozen-lockfile`, `cfb`, `docx`, `playwright`, and `hash-wasm` use exact pins, and `bundleDependencies: ["cfb"]` redistributes only `adler-32`, `cfb`, and `crc-32` (Apache-2.0), enforced by `tests/test_dependency_posture.ts`, `tests/test_package_tarball_files.ts`, and `tests/test_tarball_copyleft_scan.ts`.
   - Native install scripts stay denied (`allowBuilds: onnxruntime-node: false`, `protobufjs: false`); `onnxruntime-node`'s postinstall fetches CUDA EP binaries from NuGet without checksum verification.
-  - Socket.dev policy configuration is a narrowing, never a widening: `envVars`, `urlStrings`, `networkAccess`, `gptSecurity`, `gptAnomaly`, and `newAuthor` stay suppressed because they describe the documented contract, while `usesEval` is no longer suppressed and `pnpm-lock.yaml` / `patches/**` are no longer ignored. The configuration governs the optional integration; the mandatory gate is a local `pnpm audit` over the root and `apps/web` workspaces.
-* **Tests:** `tests/test_document_tools.ts`, `tests/test_manifest_invariants.ts`, `tests/test_dependency_posture.ts`, `tests/test_no_dynamic_execution.ts`, `tests/test_xlsx_populate_lodash_lite.ts`, `tests/test_document_engine_security.ts`, `tests/test_dependency_audit.ts`.
+  - Socket.dev policy configuration keeps `usesEval` unsuppressed and scans `pnpm-lock.yaml` and `patches/**`; the mandatory local gate is `pnpm audit` over the root and `apps/web` workspaces.
+* **Tests:** `tests/test_document_tools.ts`, `tests/test_manifest_invariants.ts`, `tests/test_native_ooxml_writers.ts`, `tests/test_dependency_posture.ts`, `tests/test_no_dynamic_execution.ts`, `tests/test_document_engine_security.ts`, `tests/test_dependency_audit.ts`, `tests/test_package_tarball_files.ts`, `tests/test_tarball_copyleft_scan.ts`.
 * **Documentation:** `docs/SECURITY.md`, `docs/SecurityCompliance/security_compliance_report_2.2.23_2026-11-17.md`, `CHANGELOG.md`.
 
 ---
@@ -377,7 +376,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Production state-machine orchestrator mapping Konoha's canonical workflow into a LangGraph.js `StateGraph` model with two authoritative HITL gates, thread identity isolation, hard token budget governor, and circuit breaker loop cap.
 * **Canonical Specification:** `docs/ARCHITECTURE.md` (Section: *LangGraph.js Workflow Orchestration Engine*).
-* **Runtime Status:** **Active Production Orchestration Engine in v2.2.26** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
+* **Runtime Status:** **Active Production Orchestration Engine in v2.2.27** (`src/mcp/langgraph/`). Powered by `@langchain/langgraph@1.7.5`, `@langchain/core@1.5.0`, `@langchain/langgraph-checkpoint@1.2.3`, and `zod@4.6.7`, with custom `node:sqlite` checkpointer (`KonohaCheckpointSaver`) and backward-compatible facade preservation via `src/mcp/workflow.ts`.
 * **Mapping Invariants:**
   - One-to-one node preservation for the 8 canonical phases (`route`, `explore`, `plan`, `research`, `execute`, `document`, `review`, `synthesize`) plus Gate 1 (`pending_plan_approval`) and Gate 2 (`pending_human_signoff`).
   - Thread identity and state channels partitioned per client, project hash, and session ID; zero cross-session or cross-client checkpoint leakage.
@@ -408,7 +407,7 @@ Konoha is a local-first MCP orchestration and intelligence platform for AI codin
 
 * **Purpose:** Every fresh install and in-place upgrade works on Windows 10/11, Linux, and macOS, and every failure is reported instead of masked.
 * **Canonical Implementation:** `bin/commands/doctor_runtime.ts` (`purgeInvalidRuntimeMirrors`), `bin/commands/init.ts` (unconditional `cleanStaleRuntimeFiles()` and `installFileTools(true)`, forced full replacement with no legacy `HOME/.agents/skills` template fallback), `bin/commands/upgrade.ts` (`--force` global package flags, `readInstalledVersion`, upgrade-pending marker, `runForcedRuntimeSync()`), `bin/lib/upgrade_verify.ts` (`assertPathVersionMatches`, `pruneRemovedMirrorFiles`, `pruneStaleDistArtifacts`), `bin/lib/runtime_install.ts` (`resolveWebBuildSource`, `readBuildVersion`), `bin/cli.ts` (Node 24 guard, interrupted-upgrade warning, uninitialized-runtime message), `src/deploy_utils.ts` (`mirrorReferenceEntrypoints`, `removeNestedSkillDir`), `src/file_tools_mcp.ts` (`parseToolArguments`), `src/mcp/skills_common.ts` (`validateSkillPath`, `resolveSkillPathWithinRoot`). Guarded by `tests/test_forced_no_legacy_upgrade.ts`.
-* **Package contract:** `engines.node >= 24.0.0` is required (`node:sqlite`); `packageManager` pinned to `pnpm@12.16.1`; `files` exclusions are extension-scoped so `src/mcp/langgraph/nodes/plan.ts` ships (an unscoped `!**/PLAN*` glob dropped it on case-insensitive filesystems); the package declares no install-time lifecycle script, so installs perform no network access, no package installation, and no runtime setup (explicit `konoha init --yes`); `overrides.image-size >= 2.0.3` plus `bundleDependencies: ["cfb", "pptxgenjs", "xlsx-populate"]` ship the CVE-patched `image-size` and `cfb`/`xlsx-populate` subtrees, and the tarball is produced with `pnpm pack`.
+* **Package contract:** `engines.node >= 24.0.0` is required (`node:sqlite`); `packageManager` pinned to `pnpm@12.16.1`; `files` exclusions are extension-scoped so `src/mcp/langgraph/nodes/plan.ts` ships (an unscoped `!**/PLAN*` glob dropped it on case-insensitive filesystems); the package declares no install-time lifecycle script, so installs perform no network access, no package installation, and no runtime setup (explicit `konoha init --yes`); `bundleDependencies: ["cfb"]` ships the patched `cfb` closure (`adler-32`, `cfb`, `crc-32`, Apache-2.0) because native OOXML writers replaced `pptxgenjs` and `xlsx-populate` in `v2.2.27`, and the tarball is produced with `pnpm pack`.
 * **Failure transparency:** an upgrade whose package install fails exits 1 before the post-upgrade lifecycle; version verification never substitutes the requested version for the installed one; a missing Playwright reports `{ error: 'qa_blocked' }` from `qa_codify`.
 * **Tests:** `tests/test_install_layout_integrity.ts`, `tests/test_mcp_argument_parsing.ts`, `tests/test_skill_uri_resolution.ts`, `tests/test_pnpm_config_migration.ts`, `tests/test_upgrade_failure_reporting.ts`.
 

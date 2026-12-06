@@ -276,12 +276,27 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
     copyTree(srcDist, destDist);
     upgradeVerify.pruneStaleDistArtifacts(srcDist, destDist);
     upgradeVerify.pruneRemovedMirrorFiles(srcDist, destDist);
+    upgradeVerify.assertRuntimeImportsSelfContained(destDist);
   }
   const distSrcDest = path.join(destDist, 'src');
   ensureDir(distSrcDest);
+  const compiledSrcSource = path.join(srcDist, 'src');
   for (const staticFile of ['mcp_tool_manifest.json', 'file_tools_launcher.sh']) {
-    const srcStatic = path.join(effectiveSrcDir, staticFile);
+    const srcStatic = fileExists(path.join(effectiveSrcDir, staticFile))
+      ? path.join(effectiveSrcDir, staticFile)
+      : path.join(compiledSrcSource, staticFile);
     if (fileExists(srcStatic)) copyIfDifferent(srcStatic, path.join(distSrcDest, staticFile));
+  }
+  const templatesSrc = fileExists(path.join(sourceRoot, 'src', 'templates'))
+    ? path.join(sourceRoot, 'src', 'templates')
+    : path.join(srcDist, 'templates');
+  const templatesDest = path.join(destDist, 'templates');
+  if (fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
+    copyTree(templatesSrc, templatesDest);
+    upgradeVerify.pruneRemovedMirrorFiles(templatesSrc, templatesDest);
+  }
+  if (fileExists(path.join(sourceRoot, 'src', 'templates')) && path.resolve(sourceRoot) !== path.resolve(SKILLS_DB_DIR)) {
+    try { fs.writeFileSync(path.join(SKILLS_DB_DIR, '.package_root'), `${path.resolve(sourceRoot)}\n`, 'utf8'); } catch { /* best-effort */ }
   }
   const { pruneStaleRuntimeMirrors } = require('../../src/deploy_runtime_prune');
   const pruneRes = pruneStaleRuntimeMirrors(SKILLS_DB_DIR, path.join(srcDist, 'src'), effectiveSrcDir);
@@ -319,19 +334,13 @@ function copyRuntimeFiles(copyTree: (src: string, dest: string) => void, sourceR
   copyDirectoryFiles(fileExists(compiledBinLib) ? compiledBinLib : path.join(sourceRoot, 'bin', 'lib'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'lib'));
   copyDirectoryFiles(fileExists(compiledBinCommands) ? compiledBinCommands : path.join(sourceRoot, 'bin', 'commands'), path.join(SKILLS_DB_DIR, 'dist', 'bin', 'commands'));
 
-  const workspaceMirrors: Array<[string, string]> = [
-    ['packages/contracts', 'src'],
-    ['packages/primitives', 'dist'],
-    ['packages/kernel', 'dist'],
-    ['packages/domain', 'dist'],
-    ['packages/adapters', 'dist'],
-    ['apps/mcp-server', 'dist'],
-    ['apps/cli', 'dist']
-  ];
+  const { resolveWorkspaceMirrorTargets } = require('../../src/deploy_installer');
+  const workspaceMirrors: Array<[string, string]> = resolveWorkspaceMirrorTargets(sourceRoot);
   for (const [relWs, sub] of workspaceMirrors) {
     const wsSrc = path.join(sourceRoot, relWs);
     const wsDest = path.join(SKILLS_DB_DIR, relWs);
     if (!fileExists(path.join(wsSrc, 'package.json'))) continue;
+    if (path.resolve(wsSrc) === path.resolve(wsDest)) continue;
     ensureDir(wsDest);
     copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'));
     const wsSubSrc = path.join(wsSrc, sub);

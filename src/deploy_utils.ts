@@ -554,6 +554,7 @@ function syncAllClientSkills(options: ClientSkillSyncOptions = {}): { synced: nu
   const sourceSkillsDir = options.sourceSkillsDir || (
     [
       path.join(__dirname, 'templates', 'skills'),
+      path.join(__dirname, '..', 'templates', 'skills'),
       path.join(__dirname, '..', '..', 'src', 'templates', 'skills'),
       path.join(__dirname, '..', 'src', 'templates', 'skills'),
       path.join(effectiveHome, '.agents', 'skills'),

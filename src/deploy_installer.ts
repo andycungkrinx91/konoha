@@ -5,9 +5,9 @@ import { execFileSync, execSync } from 'node:child_process';
 import { loadBinLib, IS_WIN, resolveCompatibleNode, resolveCompatibleNodeEnv, writeNodeExecPathRecord, writePythonCmdRecord } from '@konoha/kernel';
 import { pruneStaleRuntimeMirrors, applyPruneToCleanResult } from './deploy_runtime_prune';
 
-interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; }
+interface DeployPathsLib { HOME: string; SRC_DIR: string; DIST_SRC_DIR?: string; TEMPLATES_DIR?: string; SKILLS_DB_DIR: string; FILE_TOOLS_MCP_PATH: string; FILE_TOOLS_LAUNCHER_JS: string; FILE_TOOLS_LAUNCHER_PATH: string; }
 
-const { HOME, SRC_DIR, DIST_SRC_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = loadBinLib<DeployPathsLib>('paths');
+const { HOME, SRC_DIR, DIST_SRC_DIR, TEMPLATES_DIR, SKILLS_DB_DIR, FILE_TOOLS_MCP_PATH, FILE_TOOLS_LAUNCHER_JS, FILE_TOOLS_LAUNCHER_PATH } = loadBinLib<DeployPathsLib>('paths');
 
 function readPackageVersion(pkgJsonPath: string): string | null {
   try {
@@ -86,7 +86,7 @@ function ensureDir(p: string): void {
 }
 
 function copyIfDifferent(src: string, dest: string): boolean {
-  if (!fileExists(src)) return false;
+  if (!fileExists(src) || path.resolve(src) === path.resolve(dest)) return false;
   try {
     const srcBuf = fs.readFileSync(src);
     if (fileExists(dest)) {
@@ -113,7 +113,7 @@ function unlinkIfSymlink(p: string): void {
 }
 
 function copyRecursiveIfDifferent(src: string, dest: string): number {
-  if (!fileExists(src)) return 0;
+  if (!fileExists(src) || path.resolve(src) === path.resolve(dest)) return 0;
   unlinkIfSymlink(dest);
   ensureDir(dest);
   let copied = 0;
@@ -207,6 +207,39 @@ function buildKonohaFilesMcpEntry(mode = 'execPath') {
   };
 }
 
+/**
+ * Workspace packages the synced runtime must carry. Derived from the tree, not a
+ * fixed list, so a newly extracted `packages/*` or `apps/*` package cannot be
+ * forgotten and break `@konoha/*` resolution in `~/.konoha`.
+ *
+ * `apps/web` is excluded: the Svelte UI ships through its own web build.
+ */
+function resolveWorkspaceMirrorTargets(rootDir: string): Array<[string, string]> {
+  const targets: Array<[string, string]> = [];
+  for (const group of ['packages', 'apps']) {
+    const groupDir = path.join(rootDir, group);
+    if (!fileExists(groupDir)) continue;
+    let entries;
+    try {
+      entries = fs.readdirSync(groupDir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isDirectory() || entry.name === 'node_modules' || entry.name === 'web') continue;
+      const rel = `${group}/${entry.name}`;
+      if (!fileExists(path.join(rootDir, rel, 'package.json'))) continue;
+      const sub = fileExists(path.join(rootDir, rel, 'dist'))
+        ? 'dist'
+        : fileExists(path.join(rootDir, rel, 'src'))
+          ? 'src'
+          : null;
+      if (sub) targets.push([rel, sub]);
+    }
+  }
+  return targets;
+}
+
 function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   let synced = 0;
   const rootDir = path.resolve(srcDir, '..');
@@ -223,14 +256,18 @@ function syncRuntimeSubdirectories(srcDir: string, destDir: string): number {
   if (fileExists(distSrc) && path.resolve(distSrc) !== path.resolve(distDest)) {
     synced += copyRecursiveIfDifferent(distSrc, distDest);
   }
-  const workspaceMirrors = [
-    ['packages/contracts', 'src'], ['packages/primitives', 'dist'], ['packages/kernel', 'dist'],
-    ['packages/domain', 'dist'], ['packages/adapters', 'dist'], ['apps/mcp-server', 'dist'], ['apps/cli', 'dist']
-  ];
+  const templatesSrc = fileExists(path.join(srcDir, 'templates'))
+    ? path.join(srcDir, 'templates')
+    : (fileExists(path.join(distSrc, 'templates')) ? path.join(distSrc, 'templates') : (TEMPLATES_DIR || ''));
+  const templatesDest = path.join(destDir, 'dist', 'templates');
+  if (templatesSrc && fileExists(templatesSrc) && path.resolve(templatesSrc) !== path.resolve(templatesDest)) {
+    synced += copyRecursiveIfDifferent(templatesSrc, templatesDest);
+  }
+  const workspaceMirrors = resolveWorkspaceMirrorTargets(rootDir);
   for (const [relWs, sub] of workspaceMirrors) {
     const wsSrc = path.join(rootDir, relWs);
     const wsDest = path.join(destDir, relWs);
-    if (!fileExists(path.join(wsSrc, 'package.json'))) continue;
+    if (!fileExists(path.join(wsSrc, 'package.json')) || path.resolve(wsSrc) === path.resolve(wsDest)) continue;
     if (copyIfDifferent(path.join(wsSrc, 'package.json'), path.join(wsDest, 'package.json'))) synced++;
     synced += copyRecursiveIfDifferent(path.join(wsSrc, sub), path.join(wsDest, sub));
   }
@@ -295,8 +332,10 @@ function installRuntimePackageDependencies(destDir: string, silent: boolean): vo
 }
 
 function setupLauncherScript(): void {
-  const launcherShSrc = path.join(SRC_DIR, 'file_tools_launcher.sh');
-  if (!fileExists(launcherShSrc)) return;
+  const srcCandidate = path.join(SRC_DIR, 'file_tools_launcher.sh');
+  const distCandidate = DIST_SRC_DIR ? path.join(DIST_SRC_DIR, 'file_tools_launcher.sh') : '';
+  const launcherShSrc = fileExists(srcCandidate) ? srcCandidate : distCandidate;
+  if (!launcherShSrc || !fileExists(launcherShSrc)) return;
   copyIfDifferent(launcherShSrc, FILE_TOOLS_LAUNCHER_PATH);
   if (IS_WIN) return;
   try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch { /* intentional fallback */ }
@@ -305,10 +344,15 @@ function setupLauncherScript(): void {
 function installFileTools(silent = true, pythonCmd: string | string[] | null = null): boolean {
   ensureDir(SKILLS_DB_DIR);
   const compiledSrcDir = DIST_SRC_DIR && fileExists(DIST_SRC_DIR) ? DIST_SRC_DIR : SRC_DIR;
-  syncRuntimeSubdirectories(SRC_DIR, SKILLS_DB_DIR);
+  const upgradeSrcDir = process.env.KONOHA_UPGRADE_SOURCE_ROOT ? path.join(process.env.KONOHA_UPGRADE_SOURCE_ROOT, 'src') : '';
+  const effectiveSrcDir = fileExists(SRC_DIR) ? SRC_DIR : (upgradeSrcDir && fileExists(upgradeSrcDir) ? upgradeSrcDir : SRC_DIR);
+  syncRuntimeSubdirectories(effectiveSrcDir, SKILLS_DB_DIR);
   const distSrcDest = path.join(SKILLS_DB_DIR, 'dist', 'src');
   ensureDir(distSrcDest);
-  copyIfDifferent(path.join(SRC_DIR, 'mcp_tool_manifest.json'), path.join(distSrcDest, 'mcp_tool_manifest.json'));
+  const manifestSrc = fileExists(path.join(effectiveSrcDir, 'mcp_tool_manifest.json'))
+    ? path.join(effectiveSrcDir, 'mcp_tool_manifest.json')
+    : path.join(compiledSrcDir, 'mcp_tool_manifest.json');
+  copyIfDifferent(manifestSrc, path.join(distSrcDest, 'mcp_tool_manifest.json'));
   setupLauncherScript();
   writeNodeExecPathRecord();
   writePythonCmdRecord(pythonCmd);
@@ -470,7 +514,7 @@ function cleanKonohaRuntimeDir(options: { targetDir?: string; srcDir?: string; s
   cleanTmpScratchEntries(path.join(target, 'tmp'), result);
 
   const preserveDirs = new Set(['transformers_cache', 'node_modules', 'vendor', 'searxng', 'assets', 'apps', 'dist', 'packages', 'migrations', 'queue', '.agents', 'tmp', 'patches', 'docs', 'backups', 'live_agents', '3d-output', 'aislop', 'akatsuki-lab', 'blender_queue']);
-  const preserveFiles = new Set(['konoha.db', 'konoha.db-wal', 'konoha.db-shm', 'package.json', 'pnpm-lock.yaml', 'web_token', 'bridges.json', 'konoha-bridge.json', 'config.json', 'akatsuki_config.json', '.python_cmd', '.node_exec_path', '.deploy-fingerprint', '.auto_setup_state.json', '.autosetup-done', '.gitignore']);
+  const preserveFiles = new Set(['konoha.db', 'konoha.db-wal', 'konoha.db-shm', 'package.json', 'pnpm-lock.yaml', 'web_token', 'bridges.json', 'konoha-bridge.json', 'config.json', 'akatsuki_config.json', '.python_cmd', '.node_exec_path', '.package_root', '.deploy-fingerprint', '.auto_setup_state.json', '.autosetup-done', '.gitignore']);
 
   let entries: fs.Dirent[] = [];
   try {
@@ -502,5 +546,6 @@ export {
   buildKonohaFilesMcpEntry,
   installFileTools,
   syncRuntimeSubdirectories,
+  resolveWorkspaceMirrorTargets,
   cleanKonohaRuntimeDir
 };

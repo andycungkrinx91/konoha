@@ -84,7 +84,10 @@ function seedAgents(conn: MigrateDbConnection, logFn: (msg?: string) => void = c
   const templateCandidates = [
     path.join(__dirname, 'templates', 'agents.yaml'),
     path.resolve(repoRoot, 'src', 'templates', 'agents.yaml'),
+    path.resolve(repoRoot, 'dist', 'templates', 'agents.yaml'),
     path.resolve(repoRoot, 'templates', 'agents.yaml'),
+    path.resolve(__dirname, '..', '..', '..', 'src', 'templates', 'agents.yaml'),
+    path.resolve(__dirname, '..', '..', '..', 'dist', 'templates', 'agents.yaml'),
     path.resolve(__dirname, '..', 'src', 'templates', 'agents.yaml'),
     path.resolve(__dirname, '..', 'templates', 'agents.yaml'),
     path.resolve(process.cwd(), 'src', 'templates', 'agents.yaml'),

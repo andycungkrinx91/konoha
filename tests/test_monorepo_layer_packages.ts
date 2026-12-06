@@ -409,9 +409,12 @@ function checkPhysicalExtractionReexports() {
     ...buildPhase4b4DomainSpecs(DOMAIN_DIST),
     ...buildPhase5AdaptersSpecs(ADAPTERS_DIST),
     ...buildPhase6aMcpServerSpecs(MCP_SERVER_DIST),
+    domainSpec('workflow/tokubetsu-scribe/ooxml_pptx', 'workflowOoxmlPptx', ['Presentation', 'createPresentation']),
+    domainSpec('workflow/tokubetsu-scribe/ooxml_xlsx', 'workflowOoxmlXlsx', ['Workbook', 'createWorkbook', 'fromBlankAsync', 'normalizeArgb']),
+    domainSpec('workflow/tokubetsu-scribe/ooxml_zip', 'workflowOoxmlZip', ['buildZip', 'crc32', 'escapeXml', 'utf8ByteLength', 'xmlAttr', 'xmlDocument']),
     ...buildPhase6bCliSpecs(CLI_DIST)
   ];
-  assert.strictEqual(extractedModules.length, 150, 'Phase 6B must track 150 extracted src/ modules (151 total with bin/cli.ts)');
+  assert.strictEqual(extractedModules.length, 153, 'Phase 6B must track 153 extracted src/ modules (154 total with bin/cli.ts)');
 
   const disallowedImplPatterns = [
     /\bfunction\s+\w+\s*\(/,

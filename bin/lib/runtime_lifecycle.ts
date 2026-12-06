@@ -13,7 +13,9 @@ const {
   FILE_TOOLS_MCP_PATH,
   MCP_CONFIG_PATH,
   DEFAULT_SKILLS_DIRS,
-  SRC_DIR
+  SRC_DIR,
+  TEMPLATES_DIR,
+  resolvePackagedSkillsDir
 } = require('./paths');
 const { fileExists, ensureDir, checkPython } = require('./prompt');
 const { info, warn, success, getCliVersion } = require('./format');
@@ -269,7 +271,7 @@ function copyRuntimeConfigFiles() {
 
   const docsSrc = path.join(PROJECT_ROOT, 'docs');
   const docsDest = path.join(SKILLS_DB_DIR, 'docs');
-  if (fileExists(docsSrc)) {
+  if (fileExists(docsSrc) && path.resolve(docsSrc) !== path.resolve(docsDest)) {
     try {
       fs.cpSync(docsSrc, docsDest, { recursive: true, force: true });
     } catch (err) {
@@ -340,9 +342,7 @@ async function ensureAutoSetup(force = false) {
   copyRuntimeConfigFiles();
 
   syncTemplateSkills();
-  const pkgSkillsDir = fileExists(path.join(SRC_DIR, 'templates', 'skills'))
-    ? path.join(SRC_DIR, 'templates', 'skills')
-    : path.join(PROJECT_ROOT, '.agents', 'skills');
+  const pkgSkillsDir = resolvePackagedSkillsDir();
 
   installUv(true);
 
@@ -400,7 +400,7 @@ function _buildActiveSkillsSet(agents: Array<{ skills?: string[] }>): Set<string
 }
 
 function isCanonicalSkill(skillName: string, cleanName: string): boolean {
-  const templateSkillsDir = path.join(SRC_DIR, 'templates', 'skills');
+  const templateSkillsDir = path.join(TEMPLATES_DIR, 'skills');
   return fs.existsSync(path.join(templateSkillsDir, skillName)) ||
          fs.existsSync(path.join(templateSkillsDir, cleanName)) ||
          fs.existsSync(path.join(templateSkillsDir, `${cleanName}-skill.md`));

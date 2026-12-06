@@ -98,17 +98,13 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     "bundled cfb must be the patched build"
   );
 
-  // No patched package may ship a browser bundle. `pptxgenjs/dist/pptxgen.bundle.js` and
-  // `jszip/dist/*.js` are webpack/Browserify builds whose `setImmediate` polyfill is
-  // `new Function(""+e)`; Konoha loads `dist/pptxgen.cjs.js` and `jszip/lib/index.js`
-  // only. A stale node_modules after a patch edit re-ships them, so assert the packed
-  // artifact rather than trusting the patch file.
+  // The OOXML writers are native, so no workbook or deck library may reach the tarball:
+  // their browser bundles carry a `setImmediate` polyfill that is `new Function(""+e)`.
   for (const dead of [
-    "node_modules/pptxgenjs/dist/pptxgen.bundle.js",
-    "node_modules/pptxgenjs/dist/pptxgen.bundle.js.map",
-    "node_modules/xlsx-populate/browser/",
-    "node_modules/xlsx-populate/examples/",
-    "node_modules/jszip/dist/",
+    "node_modules/pptxgenjs/",
+    "node_modules/xlsx-populate/",
+    "node_modules/jszip/",
+    "node_modules/image-size/",
   ]) {
     assert.strictEqual(
       paths.filter((p) => p.startsWith(dead)).length,
@@ -124,12 +120,7 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
   assert.ok(paths.includes("NOTICE"), "tarball must ship NOTICE");
   assert.ok(paths.includes("LICENSE"), "tarball must ship LICENSE");
   const notice = fs.readFileSync(path.join(root, "NOTICE"), "utf8");
-  const redistributed = [
-    "@types/node", "adler-32", "cfb", "crc-32", "image-size", "immediate",
-    "inherits", "jszip", "lie", "pako", "pptxgenjs", "readable-stream",
-    "safe-buffer", "sax", "setimmediate", "string_decoder", "undici-types",
-    "util-deprecate", "xlsx-populate",
-  ];
+  const redistributed = ["adler-32", "cfb", "crc-32"];
   for (const pkg of redistributed) {
     assert.ok(notice.includes(pkg), `NOTICE must attribute redistributed package ${pkg}`);
     assert.ok(
@@ -137,7 +128,7 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
       `node_modules/${pkg} must ship its own license file`
     );
   }
-  for (const license of ["Apache-2.0", "MIT", "ISC", "BlueOak-1.0.0"]) {
+  for (const license of ["Apache-2.0", "MIT"]) {
     assert.ok(notice.includes(license), `NOTICE must name the ${license} license it redistributes under`);
   }
   assert.strictEqual(

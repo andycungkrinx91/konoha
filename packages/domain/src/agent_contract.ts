@@ -2,7 +2,7 @@
 
 import { loadKernel } from './workspace_bridge.js';
 
-const CONTRACT_VERSION = '2.2.26';
+const CONTRACT_VERSION = '2.2.27';
 const CONTRACT_START = '<!-- KONOHA-CONTRACT-START -->';
 const CONTRACT_END = '<!-- KONOHA-CONTRACT-END -->';
 

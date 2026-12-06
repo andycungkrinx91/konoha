@@ -20,8 +20,16 @@ const { fileExists } = require('./prompt');
 const { error, warn } = require('./format');
 const { swallow } = require('@konoha/kernel');
 
-function syncMigratedClientPaths(logFn?: (msg: string) => void): { migrated: string[]; skipped: string[]; errors: string[] } {
-  const { migrateLegacyClientConfigPaths } = require('../commands/doctor_clients') as {
+function syncMigratedClientPaths(
+  logFn?: (msg: string) => void,
+  upgradeRoot?: string
+): { migrated: string[]; skipped: string[]; errors: string[] } {
+  const resolvedRoot = upgradeRoot || process.env.KONOHA_UPGRADE_SOURCE_ROOT || '';
+  const upgradedClientsMod = resolvedRoot ? path.join(resolvedRoot, 'dist', 'bin', 'commands', 'doctor_clients.js') : '';
+  const doctorClientsMod = upgradedClientsMod && fileExists(upgradedClientsMod)
+    ? upgradedClientsMod
+    : '../commands/doctor_clients';
+  const { migrateLegacyClientConfigPaths } = require(doctorClientsMod) as {
     migrateLegacyClientConfigPaths: () => { migrated: string[]; skipped: string[]; errors: string[] };
   };
   const result = migrateLegacyClientConfigPaths();
@@ -166,7 +174,7 @@ interface ForcedRuntimeSyncDeps {
   runMigration?: (opts: Record<string, unknown>) => Promise<{ ok?: boolean; missingRequired?: string[] }>;
   syncTemplateSkillsOrThrow?: () => void;
   deployKonohaCommands?: (() => unknown) | null;
-  syncMigratedClientPaths?: (logFn?: (msg: string) => void) => { migrated: string[]; skipped: string[]; errors: string[] };
+  syncMigratedClientPaths?: (logFn?: (msg: string) => void, upgradeRoot?: string) => { migrated: string[]; skipped: string[]; errors: string[] };
 }
 
 interface PostUpgradeDeps {
@@ -281,7 +289,7 @@ async function runForcedRuntimeSync(
   if (options.migrateClientPaths !== false) {
     try {
       const syncPaths = deps.syncMigratedClientPaths || syncMigratedClientPaths;
-      const pathMigration = syncPaths(options.logStep);
+      const pathMigration = syncPaths(options.logStep, globalPkgRoot);
       migrationResult.migratedConfigs = pathMigration.migrated;
       migrationResult.migrationErrors = pathMigration.errors;
       failures.push(...pathMigration.errors.map((item) => `Client config path migration failed: ${item}`));
@@ -360,6 +368,83 @@ function _pruneMissingDirEntries(srcDir: string, destDir: string, root: string):
     }
   }
   return removed;
+}
+
+/** Every `require('./x')`/`require('../x')` specifier in a compiled file. */
+function collectRelativeRequires(code: string): string[] {
+  const specifiers: string[] = [];
+  const pattern = /require\(\s*(['"])(\.[^'"]*)\1\s*\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(code)) !== null) specifiers.push(match[2]);
+  return specifiers;
+}
+
+/**
+ * Compiled files under `dist/bin` that require a path outside `dist/`.
+ *
+ * The runtime mirror at `~/.konoha` ships `dist/` and `packages/*`, never a repo
+ * `src/`. A compiled `dist/bin` file that still asks for `../../../src/x` — the
+ * shape left behind by a stale pre-migration build — throws MODULE_NOT_FOUND on
+ * every CLI command, which is how `konoha upgrade` died at stage 3/7.
+ */
+function listRuntimeJsFiles(binDir: string): string[] {
+  const files: string[] = [];
+  const stack = [binDir];
+  while (stack.length > 0) {
+    const dir = stack.pop() as string;
+    let entries: Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.name.endsWith('.js')) files.push(full);
+    }
+  }
+  return files;
+}
+
+function escapingSpecifiers(file: string, distDir: string): string[] {
+  let code: string;
+  try {
+    code = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  return collectRelativeRequires(code).filter((specifier) => {
+    const rel = path.relative(distDir, path.resolve(path.dirname(file), specifier));
+    return rel.startsWith('..') || path.isAbsolute(rel);
+  });
+}
+
+function findEscapingRuntimeRequires(distDir: string): Array<{ file: string; specifier: string }> {
+  const binDir = path.join(distDir, 'bin');
+  if (!fileExists(binDir)) return [];
+  const offenders: Array<{ file: string; specifier: string }> = [];
+  for (const file of listRuntimeJsFiles(binDir)) {
+    for (const specifier of escapingSpecifiers(file, distDir)) {
+      offenders.push({ file: path.relative(distDir, file), specifier });
+    }
+  }
+  return offenders;
+}
+
+/**
+ * Fail closed when a compiled `dist/bin` would not start from the deployed tree.
+ * Called after the mirror prune, so a healed runtime passes and only a genuinely
+ * broken build or package can raise.
+ */
+function assertRuntimeImportsSelfContained(distDir: string): void {
+  const offenders = findEscapingRuntimeRequires(distDir);
+  if (offenders.length === 0) return;
+  const sample = offenders.slice(0, 5).map((entry) => `${entry.file} -> ${entry.specifier}`).join('; ');
+  throw new Error(
+    `dist/bin is not self-contained: ${offenders.length} compiled file(s) require a path outside dist/ (${sample}). ` +
+      'Run pnpm build:ts from the current source tree; a stale dist/ from before the src/ shim retirement must not ship.'
+  );
 }
 
 /**
@@ -500,8 +585,12 @@ function shouldRunLegacyUpgradeTransition(command?: string, wantsHelp = false): 
   const hasLegacyFlatLayout = fileExists(path.join(SKILLS_DB_DIR, 'src'))
     || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
     || fileExists(path.join(SKILLS_DB_DIR, 'file_tools_mcp.js'))
+    || fileExists(path.join(SKILLS_DB_DIR, 'file_tools_launcher.js'))
     || fileExists(path.join(SKILLS_DB_DIR, 'server.js'));
-  if (hasDistCli && !hasLegacyFlatLayout) return false;
+  const hasUpgradeSourceEnv = Boolean(process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT);
+  const missingSyncedTemplates = hasUpgradeSourceEnv
+    && !fileExists(path.join(SKILLS_DB_DIR, 'dist', 'templates', 'skills', 'genin-skill', 'SKILL.md'));
+  if (hasDistCli && !hasLegacyFlatLayout && !missingSyncedTemplates) return false;
   const runtimePresent = fileExists(path.join(SKILLS_DB_DIR, 'package.json'))
     || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
     || hasLegacyFlatLayout
@@ -590,6 +679,9 @@ export {
   expandGlobalPackageRoots,
   pruneRemovedMirrorFiles,
   pruneStaleDistArtifacts,
+  collectRelativeRequires,
+  findEscapingRuntimeRequires,
+  assertRuntimeImportsSelfContained,
   parseSemver,
   semverCompare,
   isAlreadyCurrentRegistryRelease,
