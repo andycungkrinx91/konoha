@@ -6,7 +6,7 @@
 |---|---|
 | Manual version | 2.2.27 |
 | Code reference | `package.json` version `2.2.27` on `feat/fix-cyber-pack`, tagged `v2.2.27` when the release is cut |
-| Distribution status | **2.2.27 unreleased** — npm `konoha-mcp` latest is `2.2.25`; `2.2.27` is source-only until published |
+| Distribution status | **2.2.27 unreleased** — npm `konoha-mcp` latest is `2.2.26`; `2.2.27` is source-only until published |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -172,7 +172,7 @@ and `i -g` inside it is a mistake that npm happens to tolerate poorly. The two c
 
 ```bash
 # published release, no global install, runs once
-npx konoha-mcp@2.2.25 init
+npx konoha-mcp@2.2.26 init
 
 # real installation (allowlist transitive embedding scripts for npm 11+)
 npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
@@ -181,7 +181,7 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-For 2.2.27 specifically neither form works from the registry: `konoha-mcp@2.2.27` is not published — `npm` latest is `2.2.25`.
+For 2.2.27 specifically neither form works from the registry: `konoha-mcp@2.2.27` is not published — `npm` latest is `2.2.26`.
 Use section 2.6.
 
 ### 2.3 Linux (non-root)
@@ -246,7 +246,7 @@ request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three enviro
 
 ### 2.6 Installing 2.2.27 from source
 
-The published registry stops at 2.2.25, so 2.2.27 must be built and installed locally. From a clone:
+The published registry stops at 2.2.26, so 2.2.27 must be built and installed locally. From a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
@@ -256,7 +256,7 @@ npm install -g ./konoha-mcp-2.2.27.tgz
 konoha version                        # Current Version: 2.2.27
 ```
 
-`pnpm pack` uses the package's own `files` list (61 entries) and bundles `cfb` (three Apache-2.0 packages: `adler-32`, `cfb`, `crc-32`, keeping the patched `cfb` inside the tarball rather than falling back to an unpatched top-level copy), while offline `npm install -g` works without fetching unpatched copies (`npm pack` fails on a pnpm-installed workspace once `bundleDependencies` is set).
+`pnpm pack` uses the package's own `files` list and ships no `node_modules` (`bundleDependencies` is empty since `v2.2.27`), while offline `npm install -g` works without fetching unpatched copies (`npm pack` fails on a pnpm-installed workspace).
 
 `konoha upgrade` cannot help you here: it resolves from the registry, finds no 2.2.27, and aborts without touching the
 existing install (12.1 documents the exact output).
@@ -1826,7 +1826,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual describes **2.2.27**, ahead of the newest npm release (`2.2.25`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.27's own evidence is the full suite and the CI matrix (`docs/CI.md`).
+This manual describes **2.2.27**, ahead of the newest npm release (`2.2.26`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.27's own evidence is the full suite and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

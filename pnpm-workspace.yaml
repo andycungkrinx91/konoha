@@ -79,7 +79,6 @@ overrides:
   "source-map-js@>=1.0.0 <1.2.2": ">=1.2.2"
 
 patchedDependencies:
-  "cfb@1.2.2": "patches/cfb@1.2.2.patch"
   gpt-tokenizer@4.1.0: patches/gpt-tokenizer@4.1.0.patch
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
   playwright-core@1.64.1: patches/playwright-core@1.64.1.patch

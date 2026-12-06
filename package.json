@@ -1,7 +1,7 @@
 {
   "name": "konoha-mcp",
   "version": "2.2.27",
-  "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 8 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 60–90% context across 8 AI coding clients",
+  "description": "Autonomous multi-agent MCP orchestration platform powered by LangGraph state machines, 9 specialist ninja agents, SQLite FTS5 skill indexing, and per-turn token governors saving 60–90% context across 8 AI coding clients",
   "homepage": "https://github.com/andycungkrinx91/konoha#readme",
   "bugs": "https://github.com/andycungkrinx91/konoha/issues",
   "repository": {
@@ -106,9 +106,6 @@
   "overrides": {
     "globalthis": "npm:@socketregistry/globalthis@1.0.7"
   },
-  "bundleDependencies": [
-    "cfb"
-  ],
   "scripts": {
     "build": "node dist/bin/cli.js ui build",
     "build:ts": "node scripts/build_workspaces.ts && node ./node_modules/typescript/bin/tsc -p tsconfig.build.json && node ./node_modules/typescript/bin/tsc -p tsconfig.bin.json && node scripts/verify_runtime_bundle.ts",
@@ -149,7 +146,6 @@
     "@langchain/langgraph": "1.7.5",
     "@langchain/langgraph-checkpoint": "1.2.3",
     "@napi-rs/canvas": "^1.2.1",
-    "cfb": "1.2.2",
     "docx": "9.16.1",
     "gifenc": "^1.0.3",
     "gpt-tokenizer": "4.1.0",

@@ -278,10 +278,10 @@ async function testForcedRuntimeSyncFailurePropagation(): Promise<void> {
 
   // A server that answers with a truncated tool table must fail too.
   const thinTools = await runForcedRuntimeSync('/fake/root', undefined, {
-    deps: { ...baseForcedSyncDeps(), probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 1 }) }
+    deps: { ...baseForcedSyncDeps(), probeRuntimeMcpBoot: () => ({ ok: true, toolCount: 12 }) }
   });
   assert.equal(thinTools.ok, false, 'a truncated tools/list must fail runForcedRuntimeSync');
-  assert.match(String(thinTools.reason), /returned 1 tools \(expected at least 4\)/);
+  assert.match(String(thinTools.reason), /returned 12 tools \(expected at least 58\)/);
 }
 
 async function run(): Promise<void> {

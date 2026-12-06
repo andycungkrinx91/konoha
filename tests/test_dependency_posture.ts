@@ -115,7 +115,7 @@ assert.ok(/onnxruntime-node:\s*false/.test(workspace), 'onnxruntime-node postins
 console.log('  ok   onnxruntime-node postinstall denied');
 
 // Exact pins for every bundled or patched dependency, so a publish cannot drift.
-for (const dep of ['cfb', 'docx', 'playwright', 'hash-wasm']) {
+for (const dep of ['docx', 'playwright', 'hash-wasm']) {
   const range = (pkg.dependencies || {})[dep];
   assert.ok(range, `${dep} must be a declared dependency`);
   assert.ok(

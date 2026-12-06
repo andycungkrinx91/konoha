@@ -419,10 +419,27 @@ function parseToolsFromSmokeStdout(stdout: string): string[] | null {
  * Boot the deployed MCP server over stdio and require a tools/list answer.
  * `timeoutMs` bounds the probe so an upgrade never hangs on a wedged server;
  * `serverPath` lets a caller probe a runtime mirror other than ~/.konoha.
+ *
+ * The child runs with `cwd` at the runtime root and without `NODE_PATH` or
+ * `KONOHA_*` project pointers: `tests/run_all.ts` exports `NODE_PATH` into every
+ * suite, which would let a deleted workspace package resolve from the golden
+ * seed and hide a broken mirror (CI shard 9/10, run 47594467664).
  */
 interface SmokeOptions {
   timeoutMs?: number;
   serverPath?: string;
+}
+
+function smokeChildEnv(): Record<string, string> {
+  const cleanEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    const upper = key.toUpperCase();
+    if (upper === 'NODE_PATH' || upper === 'KONOHA_DAEMON') continue;
+    if (upper.startsWith('KONOHA_') && /(?:PROJECT|WORKSPACE|SKILLS_DB|DB_PATH|HOME|SOURCE_ROOT)/.test(upper)) continue;
+    cleanEnv[key] = value;
+  }
+  return cleanEnv;
 }
 
 function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}) {
@@ -432,10 +449,10 @@ function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}
     return { ok: false, error: `${serverPath} missing` };
   }
 
-  const cleanEnv = Object.assign({}, process.env);
-  for (const k of Object.keys(cleanEnv)) {
-    if (k.toUpperCase() === 'KONOHA_DAEMON') delete cleanEnv[k];
-  }
+  const cleanEnv = smokeChildEnv();
+  // Pin cwd to the runtime root: the server walks up from cwd looking for
+  // packages/*/dist, so a repo cwd would resolve a package the mirror lost.
+  const childCwd = path.dirname(path.dirname(path.dirname(serverPath)));
 
   const input = [
     JSON.stringify({
@@ -460,7 +477,7 @@ function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}
   if (!usedLauncher && !run) {
     // spawnSync kills the child on timeout, so a wedged server leaves no orphan.
     run = spawnSync(process.execPath, [serverPath], {
-      input, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL', env: cleanEnv, windowsHide: true
+      input, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL', env: cleanEnv, cwd: childCwd, windowsHide: true
     });
   }
 

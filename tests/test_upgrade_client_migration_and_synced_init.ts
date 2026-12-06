@@ -309,6 +309,19 @@ function testInitYesFromSyncedKonohaRuntimeWithoutRepo(): void {
 
     const verRes = runWithIsolatedHome(homeDir, homeDir, [syncedCli, '--version']);
     assert.strictEqual(verRes.status, 0, `synced cli --version failed:\n${verRes.stderr}`);
+
+    // `installFileTools` re-copies the package mirror, so a deleted package is
+    // healed before the probe runs and cannot prove the guard here. Assert the
+    // wiring instead; the probe's own fail-closed behaviour is proven in check (3).
+    const initSrc = fs.readFileSync(path.join(ROOT, 'bin', 'commands', 'init.ts'), 'utf8');
+    const installIdx = initSrc.indexOf('installFileTools(true);');
+    const probeIdx = initSrc.indexOf('probeRuntimeMcpBoot(SKILLS_DB_DIR)');
+    assert.ok(installIdx !== -1 && probeIdx > installIdx, 'init must probe the runtime MCP server after installFileTools');
+    assert.match(
+      initSrc.slice(probeIdx, probeIdx + 400),
+      /if \(!bootProbe\.ok\)[\s\S]*process\.exit\(1\)/,
+      'init must exit non-zero when the runtime MCP server cannot boot'
+    );
   } finally {
     rmSyncWithRetry(homeDir, { recursive: true, force: true });
   }
@@ -384,7 +397,20 @@ function testUpgradeBootsRuntimeMcpServerAndFailsClosed(): void {
       })().catch((err) => { console.error(err); process.exit(1); });
     `;
 
-    const res = runWithIsolatedHome(homeDir, ROOT, ['-e', probe]);
+    // CI reproduces this via tests/run_all.ts, which exports NODE_PATH at the
+    // golden-seed ~/.konoha/node_modules. Export it here too, from a directory
+    // outside the mirror, so a deleted package is only resolvable via NODE_PATH.
+    // Without the probe's env sanitising the mirror then looks healthy
+    // (CI run 47594467664, shard 9/10).
+    const seedNodeModules = path.join(homeDir, 'seed-node_modules');
+    fs.mkdirSync(path.join(seedNodeModules, '@konoha'), { recursive: true });
+    fs.symlinkSync(path.join(ROOT, 'packages', 'motion'), path.join(seedNodeModules, '@konoha', 'motion'), 'junction');
+
+    const res = runWithIsolatedHome(homeDir, ROOT, ['-e', probe], {
+      NODE_PATH: seedNodeModules,
+      KONOHA_SKILLS_DB_DIR: path.join(homeDir, '.konoha'),
+      KONOHA_PROJECT_ROOT: ROOT
+    });
     assert.strictEqual(res.status, 0, `runtime boot probe subprocess failed:\n${res.stderr}\n${res.stdout}`);
     const markerLine = res.stdout.split(/\r?\n/).find((l) => l.startsWith('__BOOT__'));
     if (!markerLine) throw new Error(`missing __BOOT__ line:\n${res.stdout}`);

@@ -47,6 +47,7 @@ const {
 } = require('../lib/runtime_install');
 const { migrateLegacyClientConfigPaths } = require('./doctor_clients');
 const { purgePackageCaches } = require('../lib/runtime_mcp');
+const { probeRuntimeMcpBoot } = require('../lib/runtime_boot_probe');
 const { installUv } = require('../lib/extension');
 const { parseRequestedClients, setupClientIntegrations } = require('./init_clients');
 const { executeInitMigration, renderInitSummary, measureEmbeddingCoverage, verifyRuntimeDeployment } = require('./init_migration');
@@ -336,6 +337,14 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
   cleanStaleRuntimeFiles();
   installFileTools(true);
   installCliRuntime();
+  // A fresh install must fail closed when the mirrored MCP server cannot boot:
+  // a version string and a present file both stay green on a broken require chain.
+  const bootProbe = probeRuntimeMcpBoot(SKILLS_DB_DIR);
+  if (!bootProbe.ok) {
+    error(`Runtime MCP server failed to boot: ${bootProbe.error || 'unknown error'}`);
+    error('Re-run: konoha init --yes');
+    process.exit(1);
+  }
 
   header('🌱 Seeding Canonical Subagent Skills');
   const skillsDirs = detectSkillsDirs();

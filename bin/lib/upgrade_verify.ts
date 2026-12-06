@@ -406,13 +406,22 @@ function escapingSpecifiers(file: string, distDir: string): string[] {
   });
 }
 
+/**
+ * POSIX-formatted relative path. `path.relative` returns `bin\\lib\\x.js` on
+ * Windows, which would make the offender list platform-dependent and break the
+ * shipped-artifact assertion in `tests/test_runtime_bundle_isolation.ts`.
+ */
+function toPosixRelative(from: string, to: string): string {
+  return path.relative(from, to).replace(/\\/g, '/');
+}
+
 function findEscapingRuntimeRequires(distDir: string): Array<{ file: string; specifier: string }> {
   const binDir = path.join(distDir, 'bin');
   if (!fileExists(binDir)) return [];
   const offenders: Array<{ file: string; specifier: string }> = [];
   for (const file of listRuntimeJsFiles(binDir)) {
     for (const specifier of escapingSpecifiers(file, distDir)) {
-      offenders.push({ file: path.relative(distDir, file), specifier });
+      offenders.push({ file: toPosixRelative(distDir, file), specifier });
     }
   }
   return offenders;

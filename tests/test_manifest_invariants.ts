@@ -32,7 +32,6 @@ console.log('✓ Root package.json devDependencies matches the allowlist');
 const rootDeps = rootPkg.dependencies || {};
 const allowedRootDeps = [
   '@bufbuild/protobuf',
-  'cfb',
   'docx',
   'xlsx-populate',
   'playwright',
