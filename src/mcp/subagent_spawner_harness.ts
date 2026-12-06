@@ -1,6 +1,7 @@
 /**
  * Headless CLI harness discovery, invocation builder, model resolution, and
- * structured error extraction for non-Antigravity subagent spawning.
+ * structured error extraction. One open-harness path serves every supported
+ * client; per-client differences live in the tables below, never in control flow.
  */
 
 import * as fs from 'node:fs';
@@ -53,6 +54,9 @@ export function canonicalClientKey(client?: string | null): string {
   const key = typeof client === 'string' ? client.toLowerCase().trim() : '';
   if (key === 'claudecode') return 'claude';
   if (key === 'pi-dev' || key === 'pi.dev') return 'pi';
+  // `agy` is the Antigravity headless binary name, not a client identity: one
+  // client, one key, so no downstream switch can treat the alias as a stranger.
+  if (key === 'agy') return 'antigravity';
   return key;
 }
 

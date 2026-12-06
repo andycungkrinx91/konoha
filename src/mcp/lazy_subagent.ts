@@ -3,6 +3,7 @@
 const { isReadOnlyAgent } = require('@konoha/domain');
 const { hasPiSubagentSupport } = require('../pi_manager');
 const { normalizeAgentName } = require('@konoha/kernel');
+const { canonicalClientKey, HARNESS_BINARIES } = require('./subagent_spawner_harness');
 
 type SpawnOptions = {
   piSubagentSupported?: boolean;
@@ -166,9 +167,7 @@ function resolveSpawnDescriptor(client: string | null | undefined, options: Spaw
       error: 'No client harness specified; native subagent spawning capability cannot be verified.'
     };
   }
-  const key = client.toLowerCase().trim();
-  // `agy` is the Antigravity CLI executable, not an identity: normalize it in.
-  const canonical = key === 'claudecode' ? 'claude' : (key === 'agy' ? 'antigravity' : key);
+  const canonical = canonicalClientKey(client);
   if (CLIENT_SPAWN[canonical]) {
     return { supported: true, client: canonical, ...CLIENT_SPAWN[canonical] };
   }
@@ -205,7 +204,7 @@ function resolveSpawnDescriptor(client: string | null | undefined, options: Spaw
   }
   return {
     supported: false,
-    client: key,
+    client: canonical,
     tool: null,
     generic: true,
     error_code: 'UNSUPPORTED_NATIVE_SPAWN',
@@ -235,17 +234,12 @@ function _cliTaskExcerpt(prompt: string | null | undefined): string {
 // spawn then named an agent no client could resolve and the CLI fallback failed
 // the same way. normalizeAgentName is the single canonical mapping (`_`/space ->
 // `-`, `@` stripped, lowercase), so every directive and the profile agree.
-const NON_ANTIGRAVITY_FALLBACK_CLIENTS = new Set([
-  'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'
-]);
-
 function _cliFallbackClientFlag(client: string | null | undefined): string {
   if (!client || typeof client !== 'string') return '';
-  const raw = client.toLowerCase().trim();
-  const canonical = raw === 'claudecode'
-    ? 'claude'
-    : ((raw === 'pi-dev' || raw === 'pi.dev') ? 'pi' : (raw === 'agy' ? 'antigravity' : raw));
-  if (canonical === 'antigravity' || !NON_ANTIGRAVITY_FALLBACK_CLIENTS.has(canonical)) return '';
+  // One registry decides who has a harness binary: a client absent from it gets
+  // no flag, and no branch here names a particular client.
+  const canonical = canonicalClientKey(client);
+  if (!HARNESS_BINARIES[canonical]) return '';
   return ` --client ${canonical}`;
 }
 
@@ -282,7 +276,7 @@ function buildSpawnDirective(input: BuildSpawnDirectiveInput = {}): string {
   const rawAgent = _safeAgentToken(agent);
   const targetAgent = rawAgent === 'sannin' ? 'kage' : rawAgent;
   const taskArg = spawnTaskArg(prompt, resolvedWt);
-  const clientFlag = desc.client === 'antigravity' ? '' : _cliFallbackClientFlag(desc.client);
+  const clientFlag = _cliFallbackClientFlag(desc.client);
   // `--execute` is what turns this into a real child process: without it the CLI
   // only prints another spawn directive, so a harness that cannot spawn natively
   // (the case this fallback exists for) would loop forever. `--task` is required
@@ -386,7 +380,7 @@ function buildParallelSpawnDirective(input: {
 
   const agentNames = validDispatches.map((d) => _safeAgentToken(d.agent || d.name));
   const cliParallelTask = _shellQuotePosix(`Execute the ${agentNames.join(', ')} slice(s) of the current task as independent workstreams.`);
-  const clientFlag = desc.client === 'antigravity' ? '' : _cliFallbackClientFlag(desc.client);
+  const clientFlag = _cliFallbackClientFlag(desc.client);
   const cliParallel = `rtk node ~/.konoha/dist/bin/cli.js run-agent --parallel --agents ${agentNames.join(',')}${clientFlag} --task ${cliParallelTask} --execute${taskDir ? ` --task-dir ${_shellQuotePosix(taskDir)}` : ''}`;
 
   const lines = [

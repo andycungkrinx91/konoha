@@ -30,12 +30,13 @@ const {
 const {
   validateSpawnCapability,
   buildRawHarnessInvocation,
-  buildChildEnv
+  buildChildEnv,
+  canonicalClientKey
 } = require('../dist/src/mcp/subagent_spawner');
 const { isReadOnlyAgent } = require('@konoha/domain').agentFileSafety;
 const { evaluateProjectMcpGuardrail } = require('../dist/src/project_konoha_mcp_guardrail');
 
-const NON_ANTIGRAVITY_CLIENTS = ['claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'];
+const ALL_HARNESS_CLIENTS = ['antigravity', 'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'];
 const ALL_NON_GENIN_NINJAS = ['anbu', 'jonin', 'kage', 'chunin', 'akatsuki', 'tokubetsu-jonin', 'yamanaka'];
 
 function withTempEnv(patch: Record<string, string | undefined>, fn: () => Promise<void> | void): Promise<void> | void {
@@ -67,7 +68,7 @@ function withTempEnv(patch: Record<string, string | undefined>, fn: () => Promis
 async function runTests(): Promise<void> {
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_non_agy_spawn_'));
   try {
-    console.log('Running test_non_antigravity_subagent_spawn...');
+    console.log('Running test_uniform_harness_subagent_spawn...');
 
     // reviewRouter routes delegationPending=true to node_dispatch above gateVerdict checks
     assert.strictEqual(reviewRouter({ delegationPending: true }), 'node_dispatch');
@@ -78,8 +79,8 @@ async function runTests(): Promise<void> {
     assert.ok(buildKonohaGraph(), 'Compiled Konoha LangGraph must support node_review -> node_dispatch edge');
     console.log('  ✓ 1. reviewRouter & KonohaWorkflowState route delegationPending to node_dispatch');
 
-    // executeNode invokes subagentSpawner with caller exact client for all 7 non-Antigravity clients
-    for (const client of NON_ANTIGRAVITY_CLIENTS) {
+    // executeNode invokes the spawner uniformly for every supported harness client
+    for (const client of ALL_HARNESS_CLIENTS) {
       const taskDir = path.join(tmpRoot, `exec_${client}`);
       fs.mkdirSync(taskDir, { recursive: true });
       const captured: Array<Record<string, unknown>> = [];
@@ -171,7 +172,7 @@ async function runTests(): Promise<void> {
         assert.ok(String(fbRes.status.tasks[0].spawn_directive).includes('--client codex'));
       }
     );
-    console.log('  ✓ 2. Non-Antigravity executeNode auto-spawns & verifies children across all 7 clients with clean fallback');
+    console.log('  ✓ 2. All 8 harness clients auto-spawn & verify children through one path, with clean fallback');
 
     // run-agent --client & validateSpawnCapability never hijack to omp; read-only flags/env enforced
     assert.strictEqual(_parseRunAgentArgs(['--agent', 'genin', '--client', 'claude', '--task', 'audit', '--execute']).client, 'claude');
@@ -296,15 +297,31 @@ async function runTests(): Promise<void> {
     assert.ok(String(buildAdvisorStartupDirective({ client: 'claude' }).cli_fallback).includes('--client claude'));
     console.log('  ✓ 4. @ and underscore agent alias normalization & --client CLI fallback verified');
 
-    // HARD ANTIGRAVITY ISOLATION: directive & executeNode behavior 100% unchanged
+    // HARD UNIFORMITY: one open-harness path, no client identity branch
+    for (const client of ALL_HARNESS_CLIENTS) {
+      const dir = buildSpawnDirective({ client, agent: 'anbu', prompt: 'Inspect fix' });
+      assert.ok(dir.includes(`--client ${client}`), `${client} directive must carry its own --client flag`);
+    }
+    // `agy` is the Antigravity headless binary name, not a second identity: the
+    // alias must resolve to the same client key everywhere, otherwise a set
+    // membership check passes while capability lookup fails and the client
+    // silently drops back to directive-only.
+    assert.strictEqual(canonicalClientKey('agy'), 'antigravity');
+    assert.strictEqual(canonicalClientKey('AGY'), 'antigravity');
+    assert.strictEqual(canonicalClientKey('claudecode'), 'claude');
+    assert.strictEqual(canonicalClientKey('pi-dev'), 'pi');
+    assert.strictEqual(validateSpawnCapability('agy', { execute: true }).client, 'antigravity');
+    assert.ok(
+      String(buildSpawnDirective({ client: 'agy', agent: 'anbu', prompt: 'Inspect fix' })).includes('--client antigravity'),
+      'agy alias must carry the canonical --client antigravity flag'
+    );
     assert.strictEqual(CLIENT_SPAWN.antigravity.tool, 'invoke_subagent');
     assert.strictEqual(CLIENT_SPAWN.antigravity.headlessBin, 'agy');
     const agyDirective = buildSpawnDirective({ client: 'antigravity', agent: 'anbu', prompt: 'Inspect fix' });
     assert.ok(agyDirective.includes('invoke_subagent({ TypeName: "anbu"'));
-    assert.ok(!agyDirective.includes('--client antigravity'), 'Antigravity CLI fallback must stay 100% unchanged');
-    assert.ok(!agyDirective.includes('--client agy'), 'Antigravity CLI fallback must stay 100% unchanged');
-    assert.ok(!String(buildAdvisorStartupDirective({ client: 'antigravity' }).cli_fallback).includes('--client'));
+    assert.ok(String(buildAdvisorStartupDirective({ client: 'antigravity' }).cli_fallback).includes('--client antigravity'));
 
+    // Antigravity is an open harness too: the injected spawner is used exactly like the other seven
     for (const agyClient of ['antigravity', 'agy']) {
       const agyTaskDir = path.join(tmpRoot, `exec_${agyClient}`);
       fs.mkdirSync(agyTaskDir, { recursive: true });
@@ -314,7 +331,7 @@ async function runTests(): Promise<void> {
         client: agyClient,
         project_path: REPO_ROOT,
         phase: 'execute',
-        tasks: [{ id: `slice_${agyClient}`, agent: 'anbu', task: 'Keep directive_only', status: 'pending' }],
+        tasks: [{ id: `slice_${agyClient}`, agent: 'anbu', task: 'Run uniform slice', status: 'pending' }],
         completed_dispatches: []
       });
       const agyRes = await executeNode({
@@ -326,19 +343,19 @@ async function runTests(): Promise<void> {
           return { ok: true, status: 'completed', spawn_state: 'completed' };
         }
       }, {});
-      assert.strictEqual(spyCalls, 0, `${agyClient} must NEVER trigger non-Antigravity auto-spawn`);
-      assert.strictEqual(agyRes.spawnPending, true);
-      assert.strictEqual(agyRes.status.tasks[0].spawn_state, 'directive_only');
-      assert.ok(String(agyRes.status.tasks[0].spawn_directive).includes('invoke_subagent'));
+      assert.strictEqual(spyCalls, 1, `${agyClient} must use the same injected spawner as every other client`);
+      assert.strictEqual(agyRes.spawnPending, false);
+      assert.strictEqual(agyRes.status.tasks[0].status, 'completed');
+      assert.strictEqual(agyRes.status.tasks[0].spawn_state, 'completed');
     }
-    console.log('  ✓ 5. Antigravity isolation preserved 100% unchanged');
-    console.log('\nAll test_non_antigravity_subagent_spawn tests passed cleanly!');
+    console.log('  ✓ 5. Antigravity runs through the identical open-harness path (no client split)');
+    console.log('\nAll test_uniform_harness_subagent_spawn tests passed cleanly!');
   } finally {
     fs.rmSync(tmpRoot, { recursive: true, force: true });
   }
 }
 
 runTests().catch((err) => {
-  console.error('test_non_antigravity_subagent_spawn failed:', err);
+  console.error('test_uniform_harness_subagent_spawn failed:', err);
   process.exit(1);
 });

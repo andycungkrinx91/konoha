@@ -216,7 +216,7 @@ async function runTests(): Promise<void> {
     assert.strictEqual(ompRo.args[ompRo.args.indexOf('--tools') + 1], 'read,grep,glob,find');
     const claudeRw = spawner.buildRawHarnessInvocation('claude', { agent: 'anbu', prompt: 'fix bug', readOnly: false });
     assert.strictEqual(claudeRw.args[claudeRw.args.indexOf('--permission-mode') + 1], 'acceptEdits');
-    console.log('  ok   2. Headless CLI flags verified for all 6 non-Antigravity CLIs');
+    console.log('  ok   2. Headless CLI flags verified for all 6 headless harnesses');
 
     // Claude session/settings model resolution, 404 fallback retry, structured JSON error, no [object Object]
     fs.writeFileSync(path.join(fakeHome, '.claude', 'settings.json'), JSON.stringify({

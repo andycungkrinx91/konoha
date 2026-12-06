@@ -77,7 +77,7 @@ const { getActiveClient } = require('@konoha/kernel');
 const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_detection');
 const { finalizeNodeResult } = require('../budget');
 const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_registry');
-const { canonicalClientKey, validateSpawnCapability, spawnSubagent } = require('../../subagent_spawner');
+const { canonicalClientKey, validateSpawnCapability, spawnSubagent, HARNESS_BINARIES } = require('../../subagent_spawner');
 const { serializeSpawnContext } = require('../../subagent_spawner_harness');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync');
 const worktree = require('../../worktree_isolation');
@@ -140,25 +140,28 @@ function _collectDirectiveSteers(
   return { steers: combinedSteers, steeringDirective };
 }
 
-const NON_ANTIGRAVITY_AUTO_SPAWN_CLIENTS = new Set([
-  'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'
-]);
+// Every supported harness is an open harness: the orchestrator never branches on
+// the client identity. A client that can host a child may spawn it natively; any
+// client that cannot is handed a directive and spawns it from its own loop. The
+// registry below is the only authority on which clients exist, so a new harness
+// is added in one place and needs no control-flow change here.
+const OPEN_HARNESS_CLIENTS = new Set(Object.keys(HARNESS_BINARIES));
 
-function _shouldAutoSpawnNonAntigravity(
+function _resolveHarnessSpawn(
   rawClient: unknown,
   injectedSpawner: SubagentSpawnerFn | null | undefined
 ): { attempt: boolean; client: string; useInjected: boolean } {
-  const lower = typeof rawClient === 'string' ? rawClient.toLowerCase().trim() : '';
-  // Guard Antigravity strictly untouched (directive-only / native invoke_subagent).
-  if (lower === 'antigravity' || lower === 'agy') return { attempt: false, client: lower, useInjected: false };
-  const client = canonicalClientKey(lower);
-  if (!NON_ANTIGRAVITY_AUTO_SPAWN_CLIENTS.has(client)) return { attempt: false, client, useInjected: false };
+  const client = canonicalClientKey(typeof rawClient === 'string' ? rawClient : '');
+  if (!OPEN_HARNESS_CLIENTS.has(client)) return { attempt: false, client, useInjected: false };
   if (process.env.KONOHA_DISABLE_AUTO_SPAWN === '1' || process.env.KONOHA_DISABLE_AUTO_SPAWN === 'true') {
     return { attempt: false, client, useInjected: false };
   }
   if (typeof injectedSpawner === 'function') return { attempt: true, client, useInjected: true };
+  // A blocking headless child inside `sannin` is what timed out four times on
+  // `claude -p`: the orchestrator must return the directive in its own turn
+  // instead of waiting on another model turn. Only an explicit opt-in pays that.
   const forceEnable = process.env.KONOHA_AUTO_SPAWN === '1' || process.env.KONOHA_AUTO_SPAWN === 'true';
-  if (!forceEnable && process.env.CI === 'true') return { attempt: false, client, useInjected: false };
+  if (!forceEnable) return { attempt: false, client, useInjected: false };
   const capability = validateSpawnCapability(client, { execute: true });
   return { attempt: Boolean(capability && capability.ok), client, useInjected: false };
 }
@@ -194,7 +197,7 @@ async function _executeTaskBranchConcurrently(
       branchResult.child_execution_verified = branchResult.status === 'completed';
     }
   } else {
-    const autoSpawn = _shouldAutoSpawnNonAntigravity(spawnClient, subagentSpawner);
+    const autoSpawn = _resolveHarnessSpawn(spawnClient, subagentSpawner);
     let deferredSpawnFailure: Record<string, unknown> | null = null;
 
     if (autoSpawn.attempt) {
@@ -238,7 +241,7 @@ async function _executeTaskBranchConcurrently(
           validation
         };
       } else {
-        deferredSpawnFailure = spawnRes && typeof spawnRes === 'object' ? spawnRes : { ok: false, error: 'Non-Antigravity child spawn failed.' };
+        deferredSpawnFailure = spawnRes && typeof spawnRes === 'object' ? spawnRes : { ok: false, error: `Child spawn failed for @${targetAgent}.` };
       }
     }
 
