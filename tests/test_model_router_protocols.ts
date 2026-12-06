@@ -38,7 +38,7 @@ async function runProtocolTests() {
   const server = http.createServer((req, res) => {
     let body = '';
     req.on('data', (chunk) => { body += chunk; });
-    req.on('end', () => {
+    req.on('end', async () => {
       if (mode === 'json') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({
@@ -64,6 +64,18 @@ async function runProtocolTests() {
         res.write('data: {"choices":[{"delta":{"content":"SSE response "}}]}\n\n');
         res.write('data: {"choices":[{"delta":{"content":"chunks","reasoning_content":"Streamed reasoning"}}]}\n\n');
         res.write('data: {"usage":{"prompt_tokens":12,"completion_tokens":6,"total_tokens":18}}\n\n');
+        res.write('data: [DONE]\n\n');
+        res.end();
+      } else if (mode === 'sse-slow') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          'Connection': 'keep-alive'
+        });
+        for (const word of ['Alpha ', 'Beta ', 'Gamma']) {
+          res.write(`data: {"choices":[{"delta":{"content":${JSON.stringify(word)}}}]}\n\n`);
+          await new Promise((resolve) => setTimeout(resolve, 15));
+        }
         res.write('data: [DONE]\n\n');
         res.end();
       } else if (mode === 'error') {
@@ -114,6 +126,16 @@ async function runProtocolTests() {
     assert.strictEqual(sseResult.reasoning, 'Streamed reasoning');
     assert.strictEqual(sseResult.usage?.total_tokens, 18);
     assert.ok(progressUpdates.length >= 0, 'onProgress received notifications');
+    assert.strictEqual(
+      progressUpdates.map((p) => String(p.contentDelta ?? '')).join(''),
+      sseResult.text,
+      'Concatenated contentDelta must equal the final response text'
+    );
+    assert.strictEqual(
+      progressUpdates[progressUpdates.length - 1].contentLength,
+      sseResult.text.length,
+      'Final report must carry the full content length'
+    );
     console.log('  ✓ SSE streaming provider response parsed accurately with usage and reasoning.');
 
     // Test C: 9router auto-detects streaming even without explicit stream: true
@@ -124,7 +146,25 @@ async function runProtocolTests() {
     assert.strictEqual(autoResult.text, 'Streamed SSE response chunks');
     console.log('  ✓ 9router target auto-selected streaming protocol cleanly.');
 
-    // Test D: Error handling
+    // Test D: multi-chunk SSE arrives as more than one contentDelta report
+    mode = 'sse-slow';
+    const deltaReports: ReturnType<typeof JSON.parse>[] = [];
+    const slowResult = await sendChatMessage(sseTarget, {
+      userText: 'Test progressive delta',
+      stream: true,
+      onProgress: (p) => deltaReports.push(p)
+    });
+    const deltas = deltaReports.map((p) => String(p.contentDelta ?? ''));
+    assert.strictEqual(slowResult.text, 'Alpha Beta Gamma');
+    assert.ok(deltas.length > 1, `Multi-chunk stream must report more than once, got ${deltas.length}`);
+    assert.ok(
+      deltas.filter((d) => d.length > 0).length > 1,
+      'Progressively reported text must span more than one non-empty delta'
+    );
+    assert.strictEqual(deltas.join(''), slowResult.text, 'Concatenated contentDelta must equal the final text');
+    console.log(`  ✓ Progressive contentDelta verified across ${deltas.length} reports.`);
+
+    // Test E: Error handling
     mode = 'error';
     let caught = false;
     try {

@@ -105,7 +105,20 @@ def build_material_base_color_texture(bpy, mat_index, spec, tex_dir, size=128):
     return img
 
 
-def build_principled_material(bpy, mat, spec, fur, mat_index=None, tex_dir=None):
+def resolve_texture_size(cfg, default_size=256, max_size=2048):
+    raw = (cfg or {}).get("texture_resolution") if isinstance(cfg, dict) else None
+    try:
+        val = int(float(raw))
+    except (TypeError, ValueError):
+        return default_size
+    if val <= 0:
+        return default_size
+    return max(128, min(max_size, val))
+
+
+def build_principled_material(
+    bpy, mat, spec, fur, mat_index=None, tex_dir=None, tex_size=None
+):
     mat.use_nodes = True
     nodes = mat.node_tree.nodes
     links = mat.node_tree.links
@@ -120,7 +133,10 @@ def build_principled_material(bpy, mat, spec, fur, mat_index=None, tex_dir=None)
     color = hex_to_rgb(spec.get("color", "#b4b4b4"))
     _set_input(bsdf, ["Base Color"], (color[0], color[1], color[2], 1.0))
     if mat_index is not None and tex_dir:
-        img = build_material_base_color_texture(bpy, mat_index, spec, tex_dir)
+        resolved_tex_size = max(128, int(tex_size)) if tex_size else 128
+        img = build_material_base_color_texture(
+            bpy, mat_index, spec, tex_dir, size=resolved_tex_size
+        )
         if img is not None:
             tex = nodes.new("ShaderNodeTexImage")
             tex.image = img
@@ -134,6 +150,19 @@ def build_principled_material(bpy, mat, spec, fur, mat_index=None, tex_dir=None)
     sheen_rgb = hex_to_rgb(spec.get("sheenColor", spec.get("color", "#ffffff")))
     _set_input(bsdf, ["Sheen Tint"], (sheen_rgb[0], sheen_rgb[1], sheen_rgb[2], 1.0))
     _set_input(bsdf, ["Coat Weight", "Clearcoat"], float(spec.get("clearcoat", 0.0)))
+    _set_input(
+        bsdf,
+        ["Coat Roughness", "Clearcoat Roughness"],
+        float(spec.get("clearcoatRoughness", 0.1)),
+    )
+    _set_input(
+        bsdf,
+        ["Transmission Weight", "Transmission"],
+        float(spec.get("transmission", 0.0)),
+    )
+    _set_input(bsdf, ["IOR"], float(spec.get("ior", 1.5)))
+    if spec.get("opacity") is not None:
+        _set_input(bsdf, ["Alpha"], float(spec.get("opacity", 1.0)))
     _set_input(
         bsdf, ["Subsurface Weight", "Subsurface"], float(spec.get("subsurface", 0.0))
     )
@@ -189,7 +218,7 @@ def node_material_spec(cfg, obj):
         return specs[name]
     for key, spec in specs.items():
         base = key.split(".")[0]
-        if name == base or name.startswith(base + "_") or name.startswith(name + "_"):
+        if name == base or name.startswith(base + "_") or base.startswith(name + "_"):
             return spec
     existing = obj.data.materials[0] if obj.data.materials else None
     color = _read_base_color(existing)
@@ -216,8 +245,9 @@ def bake_normal_map(bpy, cfg):
         bpy.context.scene.cycles.samples = 1
         if hasattr(bpy.context.scene.cycles, "use_denoising"):
             bpy.context.scene.cycles.use_denoising = False
+        bake_size = resolve_texture_size(cfg, default_size=512, max_size=2048)
         image = bpy.data.images.new(
-            "KonohaNormalMap", width=512, height=512, alpha=False
+            "KonohaNormalMap", width=bake_size, height=bake_size, alpha=False
         )
         mat = target.data.materials[0]
         mat.use_nodes = True
@@ -232,7 +262,13 @@ def bake_normal_map(bpy, cfg):
         if bsdf is not None:
             nmap = nodes.new("ShaderNodeNormalMap")
             mat.node_tree.links.new(tex.outputs["Color"], nmap.inputs["Color"])
-            mat.node_tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+            existing_bump = next((n for n in nodes if n.type == "BUMP"), None)
+            if existing_bump is not None and "Normal" in existing_bump.inputs:
+                mat.node_tree.links.new(
+                    nmap.outputs["Normal"], existing_bump.inputs["Normal"]
+                )
+            else:
+                mat.node_tree.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
         return True
     except (AttributeError, RuntimeError, TypeError, ValueError) as exc:
         emit(

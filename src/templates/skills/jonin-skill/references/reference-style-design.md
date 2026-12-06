@@ -21,7 +21,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 ## 3. Palette, 4-Gradient Color System & Full Glassmorphism
 - **Dark-First Foundation**: Base Ink `#0c0a0a`, Bone Ink `#f4efec`, WCAG AA contrast `>= 4.5:1` verified on all text/icon surfaces.
 - **4-Gradient Color System (Ambient Canvas, Mesh, Hero & Accent Surfaces)**: Generate a distinct 4-stop / 4-color harmonized gradient palette (`colors: [c1, c2, c3, c4]`) per build inside `design_tokens.gradient_palette`, bind `--grad-1`..`--grad-4`, `--grad-mesh` (4-stop linear gradient), and `--grad-ambient` (4-point layered radial mesh), and paint ambient canvas/mesh/hero/accent surfaces so frosted glass refracts real depth. Never ship flat single-color or 2-stop stock shells.
-- **Full Glassmorphism Across ALL Cards, Nav, Hero & Sections**:
+- **Uniform Glassmorphism Across ALL & Nested Cards**: Enforce identical frosted-glass styling across every card (`product`, `feature`, `bento`, `metric`, `content` **and any nested/inner card**), nav, and dock — same `backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` glass background, consistent `1px` luminous hairline border, specular `inset 0 1px 0` inner-glow, and `>= 4.5:1` contrast. Ban plain white/opaque cards and ad-hoc per-card corner tints.
   ```css
   body {
     background-color: var(--bg-canvas);
@@ -37,18 +37,18 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
     border-radius: 22px;
   }
   ```
-- **3 Theme Modes (`light`, `dark`, `system`)**: Zero-FOUC inline `<head>` script resolves `localStorage.getItem('konoha-theme') || 'system'` + `window.matchMedia('(prefers-color-scheme: dark)')` before first paint.
+- **3 Theme Modes & Scrolled-Header Contrast (`light`, `dark`, `system`)**: Zero-FOUC inline `<head>` script resolves `localStorage.getItem('konoha-theme') || 'system'` + `window.matchMedia('(prefers-color-scheme: dark)')` before first paint. Sticky/scrolled headers must bind explicit contrast-checked `--header-scrolled-bg` and `--header-scrolled-fg` tokens (`>= 4.5:1` on text, links, buttons across `light`, `dark`, and `system`; never inherit un-checked tokens).
 
-## 4. Motion Choreography, Hero Carousel, Route Transitions & Docking Mobile Nav
-- **Timing Curve & Hover**: Expo-out / spring physics across `200ms / 400ms / 600ms / 1000ms` tiers with smooth `scale(1.07)` GPU-composited image/card hover.
-- **All-Surface Load & Scroll Reveals**: Every card, metric tile, chart, and table row animates on initial load and scroll via `IntersectionObserver` stagger with `@media (prefers-reduced-motion: reduce)` fallbacks.
-- **Interactive Hero Banner Carousel**: Minimum `3` slides, `aria-roledescription="carousel"`, prev/next buttons, clickable dots (`role="tab"`), `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe, hover/focus pause, and `3400ms` slide interval.
+## 4. Motion Choreography, Full-Width Hero, Runtime Hygiene & Mobile-Only Dock
+- **Timing Curve, Drag Touch Safety & Hover**: Expo-out / spring physics across `200ms / 400ms / 600ms / 1000ms` tiers with smooth `scale(1.07)` GPU-composited image/card hover. Apply `touch-action: none` on every `@use-gesture` or drag target so runtime gesture warnings never fire.
+- **All-Surface Card & Scroll Motion**: Every card (`product`, `feature`, `bento`, `metric`, `content`), chart, and table row animates natively (`motion/react` `motion` component, `layout`, `whileHover`/`whileInView` spring in Next.js; `svelte/motion` `Spring`+`Tween` + transitions in SvelteKit; Vue `<Transition>` + `motion-v`/`@vueuse/motion`/CSS spring in Nuxt; signal-driven CSS + `animate.enter` or `@angular/animations` in Angular) with `IntersectionObserver` stagger and `@media (prefers-reduced-motion: reduce)` fallbacks.
+- **Full-Width Interactive Hero & Frameless Transparent 3D**: Hero banners must span full width edge-to-edge (`w-full`, no `max-width` container, no inset/boxed wrapper, no rounded card border). Any 3D canvas/object inside the hero must be frameless and transparent (no card box, border, opaque canvas background, or white panel) and proportional like an image slide. Minimum `4` slides, `aria-roledescription="carousel"`, prev/next buttons, clickable dots (`role="tab"`), `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe, hover/focus pause, and `3400ms` interval.
 - **Route Page-Transition Animation**: Expanding `1000ms cubic-bezier(.63, 0, .22, 1)` wipe/veil across route navigations:
   - Next.js: `app/template.tsx` (`motion/react` `AnimatePresence` / curtain overlay)
   - Nuxt 4: `app.pageTransition` in `nuxt.config.ts` (`duration: 1000`, `cubic-bezier(.63,0,.22,1)`)
   - SvelteKit 2/3: `onNavigate` / `afterNavigate` curtain + `view-transition` / Svelte transition
   - Angular 20+: Router `animate.enter` / `animate.leave` + overlay signal trigger
-- **Compact Navigation Menu & Mobile View Navigation**: Render a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.875rem-1rem` nav items, compact spacing, `min-height: 44px` tap targets without giant typography) alongside the mobile docking bottom nav (`env(safe-area-inset-bottom)`, `padding-bottom: 5.5rem` clearance). Strictly ban oversized full-screen display-font menu overlays (never render `>= 24px` serif/display nav links or `100vh`/`inset: 0` full-viewport blank menu overlays).
+- **Seeded Desktop Menu Variety & Mobile-Only Bottom Dock (Zero Hamburger)**: Never lock builds to a single desktop nav layout; select `design_tokens.desktop_nav_pattern` across `>= 3` compact frosted-glass patterns (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — `14px-16px` nav items, `min-height: 44px`). On mobile (`< 768px`), render ONLY the mobile-only bottom dock (`data-bottom-dock`, `md:hidden` / `display: none` at `>= 768px` so never visible on desktop, `env(safe-area-inset-bottom)`, `padding-bottom: 5.5rem` clearance, zero duplicate nav DOM). Strictly ban hamburger toggles, mobile drawers, slide-out menus, `>= 24px` nav links, and full-viewport menu overlays.
 
 ## 5. Icons, Admin Parity, Error Pages, Packaging & 3-Agent Contract
 - **Icons**: Default to Phosphor Icons (`@phosphor-icons/react`, `@phosphor-icons/svelte`, `@phosphor-icons/web`, `@phosphor-icons/vue`) or hand-exported inline SVGs; zero emojis/emoticons. Note: `lucide-vue-next`, `lucide-svelte`, and `lucide-angular` are deprecated and banned (`@lucide/*@1.87.0` is only noted as current if an external design system explicitly requires Lucide).
@@ -79,7 +79,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 Author a project-tailored **Reference Style Board** inside your workspace design brief before scaffolding any route or component:
 1. **Selected Font Pair (`CURATED_FONT_POOL`)**: Record chosen display face (`-4px..-6px` tracking, `120/90/60px` scale) + body face (`16/26px`).
 2. **Seeded 4-Color Gradient (`c1..c4`)**: Record exact light/dark surface tokens, Ink `#0c0a0a`, Bone `#f4efec`, and computed WCAG AA contrast ratios (`>= 4.5:1`). The pick is seeded from the project name, so a rerun of the same build reproduces the same palette.
-3. **Bento Grid & Rhythm Map**: Map hero carousel (`>= 3` slides, `3400ms`), featured `665x635` (`2x2`) centerpiece, and `333x303` glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
+3. **Bento Grid & Rhythm Map**: Map hero carousel (`>= 4` slides, `3400ms`), seeded desktop nav (`desktop_nav_pattern`), featured `665x635` (`2x2`) centerpiece, and `333x303` animated glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
 4. **Yamanaka 3D Asset & Poster Contract**: Document `primary_glb_path`, scroll-progress rotation/camera spline, `IntersectionObserver` lazy mount, and static WebP/AVIF poster fallback for WebGL-off/reduced-motion clients.
 5. **Transition & Error Route Map**: Map the `1000ms cubic-bezier(.63, 0, .22, 1)` page transition curtain and distinct `404` / `500` error compositions across routes.
 
@@ -108,6 +108,8 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
   --fg-muted: #b6ada7;
   --border-hairline: rgba(244, 239, 236, 0.18);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28);
+  --header-scrolled-bg: rgba(12, 10, 10, 0.92);
+  --header-scrolled-fg: #f4efec;
   --grad-1: #f59e0b;
   --grad-2: #ec4899;
   --grad-3: #6366f1;
@@ -123,21 +125,22 @@ Define semantic CSS variables for both `[data-theme="dark"]` (Ink `#0c0a0a` grou
   --fg-muted: #524b47;
   --border-hairline: rgba(12, 10, 10, 0.14);
   --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1);
+  --header-scrolled-bg: rgba(244, 239, 236, 0.92);
+  --header-scrolled-fg: #0c0a0a;
 }
 ```
 
-## 8. 3D Model (.glb) Scroll-Driven Lazy Hydration & Fallback
-- Always source `primary_glb_path` from `@yamanaka` (verified watertight `.glb`, clean UV/normal maps, `<= 15MB`).
-- Mount an accessible static high-resolution poster image (`loading="eager"`, matching lighting and aspect ratio) inside the 3D glass stage immediately on SSR/first paint.
-- Lazy-import `three` (`0.187.0`, plus `GLTFLoader` / `DRACOLoader`) only after `IntersectionObserver` enters the viewport and `prefers-reduced-motion` is not `reduce` and hardware capability passes WebGL context creation.
-- Bind scroll progress (`0 -> 1`) to smooth dampened camera orbit and focal model yaw/elevation using `requestAnimationFrame` with clean `renderer.dispose()` / geometry / material teardown on unmount.
+## 8. 3D Model (.glb) Scroll-Driven Lazy Hydration, Frameless Stage & Zero Runtime Deprecations
+- Always source `primary_glb_path` from `@yamanaka` (verified watertight `.glb`, clean UV/normal maps, `<= 15MB`), rendered frameless and transparent inside full-width hero stages (no card box, border, opaque canvas background, or white panel; alpha transparent WebGLRenderer).
+- Ban deprecated `THREE.Clock` across all runtimes; use `THREE.Timer` or `requestAnimationFrame` delta timing so zero deprecation warnings fire, and enforce `touch-action: none` on drag/`@use-gesture` canvas targets.
+- Lazy-import `three` (`0.187.0`, plus `GLTFLoader` / `DRACOLoader`) with a frameless static high-resolution poster fallback (`loading="eager"`) when `prefers-reduced-motion` is `reduce` or WebGL is unavailable; dispose renderer/geometry/materials deterministically on unmount.
 
 ## 9. Cross-Framework Implementation Matrix (Next.js / Nuxt / SvelteKit / Angular)
 | Feature | Next.js (`16.5.0`) | Nuxt (`4.7.1`) | SvelteKit (`5.60.2` / `3.5.0`) | Angular (`22.3.2`) |
 |---|---|---|---|---|
 | Page Transition (`1000ms`) | `app/template.tsx` (`motion/react`) | `nuxt.config.ts` `app.pageTransition` | `onNavigate` (`document.startViewTransition` + curtain) | Router `withViewTransitions` / `@if` overlay signal |
 | 4xx / 5xx Custom Pages | `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx` | Root `error.vue` (branch on `error.statusCode`) | `src/routes/+error.svelte` (`page.status`) | Dedicated `NotFoundComponent` (`404`) + `ServerErrorComponent` (`500`) |
-| Frosted Bottom Dock | Fixed frosted dock (`data-bottom-dock`, `44px+` Phosphor targets, `pb-20` clearance) | `<BottomDockNav />` + `backdrop-filter: blur(18px) saturate(180%)` | `<BottomDockNav />` rune component with frosted surface | Standalone `BottomDockComponent` (`position: fixed; bottom`) |
+| Frosted Bottom Dock | Mobile-only (`md:hidden` / `display:none` `>=768px`) fixed frosted dock (`data-bottom-dock`, `44px+`, `pb-20`, zero hamburger/drawer) | Mobile-only `<BottomDockNav />` (`display:none` `>=768px`, zero hamburger) | Mobile-only `<BottomDockNav />` rune component | Mobile-only `BottomDockComponent` (`@media (min-width: 768px) { display: none; }`) |
 | Icon Library | `@phosphor-icons/react` | `@phosphor-icons/vue` (no `lucide-vue-next`) | `@phosphor-icons/svelte` (no `lucide-svelte`) | `@phosphor-icons/web` / SVG (no `lucide-angular`) |
 | Dark/Light Toggle | Rendered `data-theme-toggle` button updating `[data-theme]` + `localStorage` | Rendered `data-theme-toggle` + `useHead` inline script | `$state` rune `data-theme-toggle` + `app.html` script | Signal `data-theme-toggle` + `index.html` script |
 

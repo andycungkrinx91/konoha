@@ -147,6 +147,9 @@ export function createInvertedHullOutlineMaterial(colorHex = 0x0b1120, thickness
 interface SourceMaterialLike {
   color?: THREE.Color;
   map?: THREE.Texture | null;
+  emissive?: THREE.Color;
+  emissiveIntensity?: number;
+  emissiveMap?: THREE.Texture | null;
   transparent?: boolean;
   opacity?: number;
   wireframe?: boolean;
@@ -157,6 +160,9 @@ function buildToonFromSource(sourceMat: SourceMaterialLike | null | undefined, g
   const toon = new THREE.MeshToonMaterial({
     color,
     map: sourceMat?.map || null,
+    emissive: sourceMat?.emissive ? sourceMat.emissive.clone() : new THREE.Color(0x000000),
+    emissiveIntensity: typeof sourceMat?.emissiveIntensity === 'number' ? sourceMat.emissiveIntensity : 1,
+    emissiveMap: sourceMat?.emissiveMap || null,
     gradientMap,
     wireframe,
     transparent: Boolean(sourceMat?.transparent),

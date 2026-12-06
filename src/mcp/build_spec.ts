@@ -77,7 +77,7 @@ function assembleTextDirectives(options: TextDirectivesOptions): string[] {
     "SSR/Hydration: use `'use client'` + mounted guard around localStorage/window/document in Next.js.",
     ...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_text'),
     ...buildSpecCommon.frameworkStylingDirectives(displayFramework),
-    ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text'),
+    ...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_text', name),
     `Scripts: 'pnpm dev', 'pnpm lint', 'pnpm build', 'pnpm start'${displayFramework === 'SvelteKit' ? ", 'pnpm check'" : ''} (0 errors/warnings).`
   ];
   return Array.from(new Set(directives));
@@ -202,7 +202,7 @@ function buildFromText(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
-      ...buildSpecCommon.buildReferenceDesignTokens(name),
+      ...buildSpecCommon.buildReferenceDesignTokens(name, frameworkSpec.canonical),
       generator_meta: '<meta name="generator" content="Build by konoha">',
       footer_signature: 'Build by konoha',
       zero_emoji_policy: true
@@ -225,6 +225,9 @@ function buildFromText(
 export {
   BUILD_FRAMEWORKS,
   CURATED_FONT_POOL,
+  DESKTOP_NAV_PATTERNS,
+  CARD_MOTION_TYPES,
+  FRAMEWORK_CARD_MOTION_SPECS,
   validateBuildInput,
   resolveBuildSourceDir,
   normalizeFrameworkName,

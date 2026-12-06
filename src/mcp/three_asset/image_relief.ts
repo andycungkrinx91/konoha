@@ -9,6 +9,7 @@
 import * as fs from 'fs';
 import * as zlib from 'zlib';
 import * as depLoader from './dep_loader';
+import * as geometryQuality from './geometry_quality';
 
 const THREE = depLoader.loadThree() as Record<string, any>;
 
@@ -175,6 +176,106 @@ function extractImagePixelData(imageInput: unknown): Record<string, any> | null 
   throw new Error('Image relief extraction failed: invalid or unsupported raster data');
 }
 
+function buildWatertightReliefGeometry(
+  planeW: number,
+  planeH: number,
+  gridX: number,
+  gridY: number,
+  width: number,
+  height: number,
+  pixelData: ArrayLike<number>,
+  maxDisplacement: number
+): Record<string, any> {
+  const cols = gridX + 1;
+  const rows = gridY + 1;
+  const ringCount = cols * rows;
+  const positions = new Float32Array(ringCount * 2 * 3);
+  const uvs = new Float32Array(ringCount * 2 * 2);
+
+  for (let iy = 0; iy < rows; iy += 1) {
+    const vFrac = iy / gridY;
+    const y = (0.5 - vFrac) * planeH;
+    const py = Math.floor(Math.max(0, Math.min(height - 1, vFrac * height)));
+    for (let ix = 0; ix < cols; ix += 1) {
+      const uFrac = ix / gridX;
+      const x = (uFrac - 0.5) * planeW;
+      const px = Math.floor(Math.max(0, Math.min(width - 1, uFrac * width)));
+      const pIdx = (py * width + px) * 4;
+      const r = pixelData[pIdx] / 255;
+      const g = pixelData[pIdx + 1] / 255;
+      const b = pixelData[pIdx + 2] / 255;
+      const alpha = (pixelData[pIdx + 3] !== undefined ? pixelData[pIdx + 3] : 255) / 255;
+      const luminance = (0.299 * r + 0.587 * g + 0.114 * b) * alpha;
+      const topZ = Math.max(0.012, luminance * maxDisplacement + 0.012);
+
+      const topIdx = iy * cols + ix;
+      positions[topIdx * 3] = x;
+      positions[topIdx * 3 + 1] = y;
+      positions[topIdx * 3 + 2] = topZ;
+      uvs[topIdx * 2] = uFrac;
+      uvs[topIdx * 2 + 1] = 1 - vFrac;
+
+      const botIdx = ringCount + topIdx;
+      positions[botIdx * 3] = x;
+      positions[botIdx * 3 + 1] = y;
+      positions[botIdx * 3 + 2] = 0;
+      uvs[botIdx * 2] = uFrac;
+      uvs[botIdx * 2 + 1] = 1 - vFrac;
+    }
+  }
+
+  const indices: number[] = [];
+  for (let iy = 0; iy < gridY; iy += 1) {
+    for (let ix = 0; ix < gridX; ix += 1) {
+      const a = iy * cols + ix;
+      const b = (iy + 1) * cols + ix;
+      const c = (iy + 1) * cols + (ix + 1);
+      const d = iy * cols + (ix + 1);
+      // Top surface (+Z normal)
+      indices.push(a, b, d, b, c, d);
+      // Bottom surface (-Z normal)
+      const ba = ringCount + a;
+      const bb = ringCount + b;
+      const bc = ringCount + c;
+      const bd = ringCount + d;
+      indices.push(ba, bd, bb, bb, bd, bc);
+    }
+  }
+
+  const pushWallQuad = (t0: number, t1: number): void => {
+    const b0 = ringCount + t0;
+    const b1 = ringCount + t1;
+    indices.push(t0, t1, b0, t1, b1, b0);
+  };
+  // Perimeter walls ordered clockwise from +Z so outward normals face away from the relief
+  for (let ix = 0; ix < gridX; ix += 1) {
+    pushWallQuad(ix, ix + 1);
+    pushWallQuad(gridY * cols + ix + 1, gridY * cols + ix);
+  }
+  for (let iy = 0; iy < gridY; iy += 1) {
+    pushWallQuad((iy + 1) * cols, iy * cols);
+    pushWallQuad(iy * cols + gridX, (iy + 1) * cols + gridX);
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geometry.setIndex(indices);
+  return geometryQuality.finalizeGeometrySync(THREE, geometry, {
+    smooth: false,
+    weld: false,
+    uv: false
+  });
+}
+
+function attachDirectionalTarget(light: Record<string, any>): void {
+  if (light.target && light.target.isObject3D) {
+    light.target.position?.set(0, 0, -1);
+    light.target.updateMatrix?.();
+    light.add(light.target);
+  }
+}
+
 function buildImageReliefScene(
   imageInput: unknown,
   options: Record<string, unknown> = {}
@@ -199,81 +300,93 @@ function buildImageReliefScene(
   const gridY = Math.min(height, 96);
   const planeW = aspect >= 1.0 ? 2.0 : 2.0 * aspect;
   const planeH = aspect >= 1.0 ? 2.0 / aspect : 2.0;
-
-  const geometry = new THREE.PlaneGeometry(planeW, planeH, gridX, gridY);
-  const posAttr = geometry.attributes.position;
   const maxDisplacement = Number(options.maxDisplacement) || 0.32;
 
-  for (let i = 0; i < posAttr.count; i++) {
-    const u = (posAttr.getX(i) / planeW) + 0.5;
-    const v = 0.5 - (posAttr.getY(i) / planeH);
-    const px = Math.floor(Math.max(0, Math.min(width - 1, u * width)));
-    const py = Math.floor(Math.max(0, Math.min(height - 1, v * height)));
-    const idx = (py * width + px) * 4;
-
-    const r = pixelData[idx] / 255;
-    const g = pixelData[idx + 1] / 255;
-    const b = pixelData[idx + 2] / 255;
-    const alpha = (pixelData[idx + 3] !== undefined ? pixelData[idx + 3] : 255) / 255;
-
-    const luminance = (0.299 * r + 0.587 * g + 0.114 * b) * alpha;
-    posAttr.setZ(i, luminance * maxDisplacement);
-  }
-
-  geometry.computeVertexNormals();
+  const geometry = buildWatertightReliefGeometry(
+    planeW,
+    planeH,
+    gridX,
+    gridY,
+    width,
+    height,
+    pixelData,
+    maxDisplacement
+  );
 
   const reliefMaterial = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(options.color || '#4f46e5'),
-    roughness: 0.62,
-    metalness: 0.0,
-    clearcoat: 0.1,
-    clearcoatRoughness: 0.1
+    roughness: 0.34,
+    metalness: 0.25,
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.14
   });
 
   const reliefMesh = new THREE.Mesh(geometry, reliefMaterial);
+  reliefMesh.name = 'relief_surface';
   reliefMesh.castShadow = true;
   reliefMesh.receiveShadow = true;
-  reliefMesh.position.set(0, 0, 0.05);
+  reliefMesh.position.set(0, 0, 0);
   modelGroup.add(reliefMesh);
 
-  // Bevelled backing pedestal base slab
-  const baseGeom = new THREE.BoxGeometry(planeW * 1.08, planeH * 1.08, 0.12);
-  baseGeom.computeVertexNormals();
+  // Bevelled backing pedestal base slab seated flush beneath the relief base (z <= 0)
+  let rawBaseGeom: Record<string, any>;
+  try {
+    const { RoundedBoxGeometry } = depLoader.loadAddon('geometries/RoundedBoxGeometry.js') as Record<string, any>;
+    rawBaseGeom = typeof RoundedBoxGeometry === 'function'
+      ? new RoundedBoxGeometry(planeW * 1.08, planeH * 1.08, 0.12, 2, 0.018)
+      : new THREE.BoxGeometry(planeW * 1.08, planeH * 1.08, 0.12);
+  } catch {
+    rawBaseGeom = new THREE.BoxGeometry(planeW * 1.08, planeH * 1.08, 0.12);
+  }
+  const baseGeom = geometryQuality.finalizeGeometrySync(THREE, rawBaseGeom, {
+    smooth: false,
+    weld: rawBaseGeom.index === null || rawBaseGeom.index === undefined,
+    uv: true
+  });
 
   const baseMaterial = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color('#334155'),
-    roughness: 0.62,
-    metalness: 0.0,
-    clearcoat: 0.05
+    roughness: 0.74,
+    metalness: 0.08,
+    clearcoat: 0.04
   });
 
   const baseMesh = new THREE.Mesh(baseGeom, baseMaterial);
+  baseMesh.name = 'relief_pedestal';
   baseMesh.castShadow = true;
   baseMesh.receiveShadow = true;
   baseMesh.position.set(0, 0, -0.06);
   modelGroup.add(baseMesh);
 
-  // Neutral studio lighting
-  const hemi = new THREE.HemisphereLight(0xffffff, 0xd7dde5, 1.15);
-  scene.add(hemi);
-
-  const keyLight = new THREE.DirectionalLight(0xffffff, 1.9);
+  // glTF-compatible 3-point directional lighting (zero unsupported HemisphereLight dumps)
+  const keyLight = new THREE.DirectionalLight(0xffffff, 2.0);
   keyLight.position.set(4, 8, 6);
+  attachDirectionalTarget(keyLight);
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0xffffff, 0.55);
+  const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.9);
   fillLight.position.set(-5, 4, -5);
+  attachDirectionalTarget(fillLight);
   scene.add(fillLight);
 
-  const pos1 = geometry.attributes.position;
-  const pos2 = baseGeom.attributes.position;
-  const totalTriangles = (pos1 ? pos1.count / 3 : 0) + (pos2 ? pos2.count / 3 : 0);
+  const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.85);
+  rimLight.position.set(0, -4, 5);
+  attachDirectionalTarget(rimLight);
+  scene.add(rimLight);
+
+  const reliefStats = geometryQuality.geometryStats(geometry);
+  const baseStats = geometryQuality.geometryStats(baseGeom);
+  const totalTriangles = Number(reliefStats.triangles || 0) + Number(baseStats.triangles || 0);
+  const totalVertices = Number(reliefStats.vertices || 0) + Number(baseStats.vertices || 0);
+  const geometryValidation = geometryQuality.validateSceneGeometry(scene, { requireWatertight: true });
 
   return {
     scene,
     modelGroup,
     triangleCount: Math.round(totalTriangles),
-    meshCount: 2
+    vertexCount: totalVertices,
+    meshCount: 2,
+    geometryValidation
   };
 }
 

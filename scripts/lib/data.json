@@ -172,11 +172,11 @@
    "assets/konoha-version.png": {
     "title": "konoha version — check version & git updates",
     "cmd": "konoha version",
-    "badge": "RELEASE v2.2.27",
+    "badge": "RELEASE v2.2.28",
     "lines": [
      "[green]✨ Konoha Version Inspector[/green]",
      "[muted]========================================================================[/muted]",
-     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.27 (cross-client unified)[/cyan]",
+     "  • [bold]Installed Version[/bold]   : [cyan]v2.2.28 (cross-client unified)[/cyan]",
      "  • [bold]Git Commit[/bold]          : [purple]master@9f8c12a[/purple] (clean tree)",
      "  • [bold]Node.js Engine[/bold]      : [green]v24+ (pnpm supported)[/green]",
      "  • [bold]Runtime Mode[/bold]        : [green]Pure Node.js (Single-Runtime)[/green]",
@@ -197,7 +197,7 @@
      "[muted]========================================================================[/muted]",
      "  › Fetching latest release manifest from GitHub...",
      "  › Installing latest package via pnpm...",
-     "    [cyan]pnpm add --global github:andycungkrinx91/konoha#v2.2.27[/cyan]",
+     "    [cyan]pnpm add --global github:andycungkrinx91/konoha#v2.2.28[/cyan]",
      "",
      "  › Re-syncing SQLite FTS5 database schemas...",
      "  › Refreshing 8-client MCP configurations & RTK rules...",
@@ -210,7 +210,7 @@
      "    [green]✓ Pi (pi.dev) updated[/green]",
      "    [green]✓ OMP Agent updated[/green]",
      "",
-     "[green]✨ Konoha successfully upgraded to v2.2.27! All clients re-synced.[/green]"
+     "[green]✨ Konoha successfully upgraded to v2.2.28! All clients re-synced.[/green]"
     ]
    },
    "assets/konoha-savings.png": {
@@ -1066,7 +1066,7 @@
      "dist/bin/cli.js",
      "version"
     ],
-    "RELEASE v2.2.27"
+    "RELEASE v2.2.28"
    ],
    [
     "assets/konoha-upgrade.png",
@@ -1333,7 +1333,7 @@
     "konoha help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "help"
     ],
     "CORE & SUBAGENT COMMANDS",
@@ -1346,7 +1346,7 @@
     "konoha init --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "init",
      "--help"
     ],
@@ -1360,7 +1360,7 @@
     "konoha migrate",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "migrate"
     ],
     "2. MIGRATE • FTS5 RE-INDEX",
@@ -1370,11 +1370,12 @@
     "~"
    ],
    [
-    "konoha test",
+    "konoha test --help",
     [
      "node",
-     "bin/cli.js",
-     "test"
+     "dist/bin/cli.js",
+     "test",
+     "--help"
     ],
     "3. TEST • MCP PROTOCOL QA",
     null,
@@ -1386,7 +1387,7 @@
     "konoha status",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "status"
     ],
     "4. STATUS • 8 CLIENTS HEALTH",
@@ -1399,7 +1400,7 @@
     "konoha version",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "version"
     ],
     "5. VERSION • GITHUB RELEASE",
@@ -1412,7 +1413,7 @@
     "konoha upgrade --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "upgrade",
      "--help"
     ],
@@ -1426,7 +1427,7 @@
     "konoha savings",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "savings"
     ],
     "7. SAVINGS • 60-90% TOKENS",
@@ -1439,7 +1440,7 @@
     "konoha project list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "project",
      "list"
     ],
@@ -1453,7 +1454,7 @@
     "konoha data view",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "data",
      "view"
     ],
@@ -1464,15 +1465,16 @@
     "~"
    ],
    [
-    "konoha doctor",
+    "konoha doctor --help",
     [
      "node",
-     "bin/cli.js",
-     "doctor"
+     "dist/bin/cli.js",
+     "doctor",
+     "--help"
     ],
     "10. DOCTOR • SELF-HEALING",
     null,
-    true,
+    false,
     null,
     "~"
    ],
@@ -1480,7 +1482,7 @@
     "konoha bridge list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "bridge",
      "list"
     ],
@@ -1494,7 +1496,7 @@
     "konoha search --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "search",
      "--help"
     ],
@@ -1508,7 +1510,7 @@
     "konoha ui --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "ui",
      "--help"
     ],
@@ -1522,7 +1524,7 @@
     "konoha uninstall --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "uninstall",
      "--help"
     ],
@@ -1536,7 +1538,7 @@
     "konoha skill list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "skill",
      "list"
     ],
@@ -1550,7 +1552,7 @@
     "konoha skill i-have-adhd embed genin",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "skill",
      "i-have-adhd",
      "embed",
@@ -1566,7 +1568,7 @@
     "konoha agent status",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "agent",
      "status"
     ],
@@ -1580,7 +1582,7 @@
     "konoha bridge models",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "bridge",
      "models"
     ],
@@ -1594,7 +1596,7 @@
     "konoha task list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "task",
      "list"
     ],
@@ -1608,7 +1610,7 @@
     "konoha detect-ai apps/web",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "detect-ai",
      "apps/web"
     ],
@@ -1617,16 +1619,29 @@
     false,
     null,
     "~/konoha"
+   ],
+   [
+    "konoha skill --help",
+    [
+     "node",
+     "dist/bin/cli.js",
+     "skill",
+     "--help"
+    ],
+    "21. SKILL • IMPORT & REGISTRY",
+    null,
+    true,
+    null,
+    "~"
    ]
   ],
   "all_demo_frames": [],
   "test_scenes": [
    [
-    "konoha test",
+    "node tests/test_mcp_protocol.ts",
     [
      "node",
-     "bin/cli.js",
-     "test"
+     "tests/test_mcp_protocol.ts"
     ],
     "MCP PROTOCOL & QA SUITE",
     null,
@@ -1635,10 +1650,10 @@
     "~"
    ],
    [
-    "node tests/test_ide_directory_guard.js",
+    "node tests/test_ide_directory_guard.ts",
     [
      "node",
-     "tests/test_ide_directory_guard.js"
+     "tests/test_ide_directory_guard.ts"
     ],
     "WINDOWS WORKSPACE GUARD",
     null,
@@ -1647,10 +1662,10 @@
     "~"
    ],
    [
-    "node tests/test_docs_currency.js",
+    "node tests/test_docs_currency.ts",
     [
      "node",
-     "tests/test_docs_currency.js"
+     "tests/test_docs_currency.ts"
     ],
     "DOCS CURRENCY VERIFIED",
     null,
@@ -1659,12 +1674,12 @@
     "~"
    ],
    [
-    "node tests/run_all.js",
+    "node tests/run_all.ts",
     [
      "node",
-     "scripts/lib/test_summary_output.js"
+     "scripts/lib/test_summary_output.ts"
     ],
-    "440 TEST SUITES PASSING (100% OK)",
+    "500 TEST SUITES PASSING (100% OK)",
     null,
     true,
     null,
@@ -1897,7 +1912,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.27)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.28)",
      "",
      "  [◎ kage] active. Calling konoha.find_skill('kage-skill')",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1926,7 +1941,7 @@
      "  ⎿  [◎ kage] Confidence score: 100% (APPROVED)",
      "",
      "● konoha/read_file_head(path=\"package.json\", max_lines=20)",
-     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.27)",
+     "  ⎿  ✓ Verified single pure Node.js runtime (version 2.2.28)",
      "",
      "  [◎ kage & @advisor] active. Final Review Gate: PASSED (100% confidence)",
      "  Kage Reviewer Confidence Gate Report: PASSED (100% confidence)"
@@ -1968,78 +1983,127 @@
     "http://127.0.0.1:1404/",
     "01_home.png",
     "http://127.0.0.1:1404/ • Village Overview",
-    "KONOHA WEB • v2.2.27",
+    "KONOHA WEB • v2.2.28",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/dashboard",
+    "02_dashboard.png",
+    "http://127.0.0.1:1404/dashboard • System Dashboard",
+    "CPU · MEMORY · DISK · 9 NINJAS",
     2200
    ],
    [
     "http://127.0.0.1:1404/agents",
-    "02_agents.png",
+    "03_agents.png",
     "http://127.0.0.1:1404/agents • Ninja Subagents",
     "9 NINJAS • MODEL CONFIG",
     2400
    ],
    [
     "http://127.0.0.1:1404/bridges",
-    "03_bridges.png",
+    "04_bridges.png",
     "http://127.0.0.1:1404/bridges • LLM Bridge Gateway",
     "GATEWAY :19999 • SIDECAR :1313",
     2200
    ],
    [
     "http://127.0.0.1:1404/skills",
-    "04_skills.png",
+    "05_skills.png",
     "http://127.0.0.1:1404/skills • Skills Registry",
     "17 CANONICAL SKILLS • EMBED / UNEMBED",
     2200
    ],
    [
+    "http://127.0.0.1:1404/code",
+    "06_code.png",
+    "http://127.0.0.1:1404/code • Code Intelligence",
+    "AST · FTS5 · SEMANTIC",
+    2200
+   ],
+   [
     "http://127.0.0.1:1404/savings",
-    "05_savings.png",
+    "07_savings.png",
     "http://127.0.0.1:1404/savings • Token Savings Breakdown",
     "TOOL-BY-TOOL METRICS",
     2200
    ],
    [
     "http://127.0.0.1:1404/context",
-    "06_context.png",
+    "08_context.png",
     "http://127.0.0.1:1404/context • Project Memory",
     "PERSISTENT INVARIANTS",
     2000
    ],
    [
     "http://127.0.0.1:1404/persona",
-    "07_persona.png",
+    "09_persona.png",
     "http://127.0.0.1:1404/persona • Episodic Memory",
     "SQLITE FTS5 SEARCH",
     2000
    ],
    [
     "http://127.0.0.1:1404/search",
-    "08_search.png",
+    "10_search.png",
     "http://127.0.0.1:1404/search • Multi-Source Search",
     "SEARXNG • ZERO-API-KEY",
     2000
    ],
    [
     "http://127.0.0.1:1404/doctor",
-    "09_doctor.png",
+    "11_doctor.png",
     "http://127.0.0.1:1404/doctor • Village Diagnostics",
     "8 CLIENTS SELF-HEALING",
     2000
    ],
    [
     "http://127.0.0.1:1404/tasks",
-    "10_tasks.png",
+    "12_tasks.png",
     "http://127.0.0.1:1404/tasks • SDLC Tasks & Governance",
     "DOR GATES • ANTI-SLOP AUDIT",
     2200
    ],
    [
     "http://127.0.0.1:1404/clients",
-    "11_clients.png",
+    "13_clients.png",
     "http://127.0.0.1:1404/clients • Client Setup",
-    "ANTIGRAVITY · PI · CURSOR",
+    "8 CLIENTS • ANTIGRAVITY · PI · CURSOR",
     2000
+   ],
+   [
+    "http://127.0.0.1:1404/yamanaka",
+    "14_yamanaka.png",
+    "http://127.0.0.1:1404/yamanaka • Yamanaka 2D Studio",
+    "2D STUDIO • 5 STYLES · MP4",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/3d/maker",
+    "15_3d_maker.png",
+    "http://127.0.0.1:1404/3d/maker • 3D Model Generator",
+    "TEXT/IMAGE-TO-3D • LANGGRAPH",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/detector",
+    "16_detector.png",
+    "http://127.0.0.1:1404/detector • AI Detector",
+    "ANTISLOP AUDIT · SCORE 0-100",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/remote",
+    "17_remote.png",
+    "http://127.0.0.1:1404/remote • Remote Access",
+    "TELEGRAM · INBOUND QUEUE",
+    2000
+   ],
+   [
+    "http://127.0.0.1:1404/docs",
+    "18_docs.png",
+    "http://127.0.0.1:1404/docs • Documentation Viewer",
+    "v2.2.28 · ARCHITECTURE · API · CLI",
+    2200
    ]
   ],
   "captured_frames": [],

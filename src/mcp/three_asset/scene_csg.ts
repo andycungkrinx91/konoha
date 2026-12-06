@@ -73,6 +73,7 @@ function manifoldMeshToThreeGeometry(THREE: Record<string, any>, mMesh: { vertPr
   if (mMesh.triVerts) {
     geom.setIndex(new THREE.BufferAttribute(new Uint32Array(mMesh.triVerts), 1));
   }
+  geometryQuality.pruneDegenerateTriangles(geom);
   geom.computeVertexNormals();
   geometryQuality.ensureUv(geom);
   return geom;
@@ -135,7 +136,11 @@ async function buildGroupFallback(
         meshCount += sub.meshCount || 0;
       }
     } else {
-      const geom = builders.buildGeometry(THREE, opNode.geometry, polyFactor);
+      const rawGeom = builders.buildGeometry(THREE, opNode.geometry, polyFactor, builders.style, builders.RoundedBoxClass);
+      const geom = await geometryQuality.finalizeGeometry(THREE, rawGeom, {
+        smooth: true,
+        weld: rawGeom.index === null || rawGeom.index === undefined
+      });
       const mat = builders.buildMaterial(THREE, opNode.material);
       const mesh = new THREE.Mesh(geom, mat);
       mesh.name = opNode.name || 'group_item';

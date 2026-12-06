@@ -3,7 +3,7 @@
 > [!IMPORTANT]
 > **This file is a versioned verification log, not a live test plan.** Only the sections for the current release are instructions; every other section records what was run at the time, against the code as it was then. A row that cites `agent-browser` or the Docker browser workspace is history — both were retired in 2.2.23 and headed QA now runs the host's own Playwright. Read a `PASS` from an older section as evidence about that release, never as validation of the current tree.
 
-Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.27). This checklist defines the mandatory QA verification sections:
+Authoritative verification matrix for Konoha MCP Tools Orchestrator (v2.2.28). This checklist defines the mandatory QA verification sections:
 1. **Section 1: TUI & CLI Subsystem Verification** (Terminal UI, subcommands, flags, edge cases, symlink safety, and runtime error parity).
 2. **Section 2: Web UI & Browser Automation QA** (Playwright test suite, Playwright flow verification, SvelteKit application tabs, responsive layout, theme toggle, and token-safe execution).
 
@@ -18,7 +18,7 @@ Every command must execute with clean output, valid exit codes (0 for success, n
 | Command | Subcommands / Flags | Expected Behavior | Verification Status |
 | :--- | :--- | :--- | :--- |
 | `konoha` | (bare invocation) | Renders Kyubi ASCII art splash screen, version banner, and interactive main menu. | `PASS` (verified) |
-| `konoha version` | `-v`, `--version` | Displays `2.2.27`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
+| `konoha version` | `-v`, `--version` | Displays `2.2.28`, queries npm registry for updates with progress indicator. | `PASS` (verified) |
 | `konoha akatsuki status` | - | Displays Akatsuki security controls, engine, mode (blue/red), env (docker/lxc), lab status, and tools inventory. | `PASS` (verified) |
 | `konoha akatsuki mode` | `[blue|red]` | Switch between defensive Blue-Team and offensive Red-Team mode (automates lab setup in red mode). | `PASS` (verified) |
 | `konoha akatsuki env` | `[docker|lxc]` | View or set container execution engine environment (`docker` / `lxc`). | `PASS` (verified) |
@@ -791,6 +791,8 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 
 ## Section 32: Yamanaka 3D Runtime Dependency Linking, Live Staging Hot-Reload & 12-Hour Token Rotation (v2.2.23)
 
+> **Historical verification archive (recorded 2026-11-03 to 2026-11-09 across v2.2.18–v2.2.19 and carried into the v2.2.23 log).** Every row below is release-point evidence against those prior builds, not a live v2.2.28 check; see Section 46 and Section 43 row 13 for current v2.2.28 verification.
+
 | # | Test Case / Feature | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
 | **1. Dynamic Runtime Dependency Linking** | `bin/lib/runtime_install.ts` (`ensureRuntimeDependencies`) + `src/deploy_installer.ts` (`installRuntimeDependencies`) | Every `package.json` dependency (including `three`, `manifold-3d`) is resolved by `readDeclaredDependencies`; missing packages are copied dereferenced from repo `node_modules` into an existing `~/.konoha/node_modules` before any package-manager fallback | `PASS` (verified 2026-11-03) |
@@ -813,7 +815,7 @@ Authoritative verification matrix for the Konoha v2.2.18 turn-scoped token budge
 | **18. Isolated Fresh Install** | `/tmp/konoha-iso` with isolated `HOME` + `konoha init --yes` | Six `STRICT` 3D tables created, `20261103_001_yamanaka_3d_canonical` applied, `three`/`manifold-3d` present, deployed `scene_builder` loads | `PASS` (verified 2026-11-03) |
 | **19. Upgrade Path Re-Linking** | Delete `three`/`manifold-3d` from an existing isolated `~/.konoha/node_modules`, re-run install | Missing dependencies are re-linked on the next runtime install without a full reinstall | `PASS` (verified 2026-11-03) |
 | **20. Playwright 3D Studio E2E** | `npx playwright test yamanaka_3d_studio` | Setup and Maker routes render, live generation promotes an asset, canvas visible, no `Cannot find module` or `404` console output | `PASS` (2/2, verified 2026-11-03) |
-| **21. Version Consistency** | `tests/test_version_consistency.ts` + `tests/test_docs_currency.ts` | 19/19 managed files at `2.2.18`; docs currency clean | `PASS` (verified 2026-11-04) |
+| **21. Version Consistency (historical v2.2.18 snapshot)** | `tests/test_version_consistency.ts` + `tests/test_docs_currency.ts` | Historical v2.2.18 record: 19/19 managed files at `2.2.18`; docs currency clean (superseded at v2.2.28 by 25 managed files / 33 claims in Section 43 row 13) | `PASS` (historical record, verified 2026-11-04) |
 | **22. Four-Level Quality Ladder** | `src/mcp/three_asset/quality_levels.ts` + `tests/test_quality_levels.ts` | `low` / `normal` / `high` / `ultra` (3,000 / 12,000 / 35,000 / 85,000 poly budgets) drive `scene_builder.resolveSegments` directly; deterministic fixture measures 7,448 → 29,150 → 85,690 → 155,904 triangles (20.9× low → ultra, strictly monotonic), and `generate3DAsset` exports 17,232 → 66,368 → 191,148 → 348,204 triangles (20.2× low → ultra) through the full GLB export path; legacy `draft` / `standard` / `medium` / `max` / `maximum` still resolve | `PASS` (16/16 assertions, verified 2026-11-04) |
 | **23. Quality Preset Validation** | `POST /api/v1/3d/generate` with `quality_preset` | A canonical level or legacy alias returns `202` with the resolved `quality_preset` + `target_polycount` forwarded into the Yamanaka graph; an unknown value returns `400` with `allowed_quality_levels` **before** any job id is issued | `PASS` (verified 2026-11-04) |
 | **24. Recent 3D Pagination & Lazy Load** | `GET /api/v1/3d/assets?limit=6&offset=…` + `apps/web/src/lib/features/studio3d/RecentAssetsCard.svelte` | Server-side `limit` / `offset` returns `{ assets, total, limit, offset }`; card renders at most 6 assets, exposes `Page n / N` computed from `total`, Prev/Next fetch a single page on demand, previews use `loading="lazy"`, and the card equalises height with the Generative Parameters card via `h-full` on both grid columns | `PASS` (build + unit verified 2026-11-04) |
@@ -956,11 +958,11 @@ Comprehensive multi-client, cross-platform verification matrix across 8 supporte
 | **18. Jonin Astra/Fable & Cross-Framework Motion Skills** | `PASS` | `PASS` | `PASS` | `tests/test_jonin_motion_skills.ts` (`motion-nextjs`, `motion-nuxt`, `motion-svelte`, `motion-angular`, `framer-motion-animator`, dynamic storytelling directives) | `PASS` |
 | **19. Live Agent Activity Spider & Bottom Dock E2E** | `PASS` | `PASS` | `PASS` | `tests/e2e/agent_activity_and_ui.spec.ts` (`GET /api/v1/activity/live`, `/activity` spider network, 180° flip animation, zoom/pan, node inspector, `BottomDock.svelte`, hidden Yamanaka/3D Studio menus) | `PASS` |
 
-## Section 37: v2.2.18 Master Engineering, Orchestration & Web UI Overhaul
+## Section 37: Historical v2.2.18 Master Engineering, Orchestration & Web UI Overhaul (Archived Snapshot)
 
 | # | Benchmark / Test Suite | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
-| **1. Benchmark 1: use_skills Token Reduction** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 1) | Replaces 12.1k token unoptimized skill dump with compact reference-based summaries; first-turn savings >= 83% (achieved 96.0%), deduplicated savings (achieved 97.2%) | `PASS` (verified) |
+| **1. Benchmark 1: use_skills Token Reduction** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 1) | Historical v2.2.18 gate (archived vs. 12.1k unoptimized skill dump; live schema footprints tracked in `docs/architecture/TOKEN-BASELINE.md`): first-turn savings threshold >= 83% (historical snapshot: 96.0%, deduplicated: 97.2%) | `PASS` (historical v2.2.18 record) |
 | **2. Benchmark 2: Command Routing Accuracy** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 2) | Classifies 12 realistic prompts across `/konoha` full orchestration, direct `/<subagent>` fast-track, normal pass-through, and help; accuracy >= 95% (achieved 12/12 100%) | `PASS` (verified) |
 | **3. Benchmark 3: Long-Context Preservation** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 3) | 3,200-line simulated context; verifies head, middle markers, and tail are preserved across plan compaction without silent loss | `PASS` (verified) |
 | **4. Test 4: LangGraph Orchestration & Parallel Spawning** | `tests/test_konoha_2_2_18_master.ts` (Test 4) | Direct `/genin` invokes fast-track with mandatory `@kage` review; parallel workflow spawns independent nodes concurrently with overlapping intervals in `parallel_execution_proof`; always-on `@advisor` supervises all stages | `PASS` (verified) |
@@ -1109,8 +1111,8 @@ Authoritative verification matrix for the `v2.2.23` Socket alert remediation: `l
 | **9. Releases are reproducible** | `tests/test_dependency_posture.ts`, `.github/workflows/publish.yml` | `publish.yml` runs `pnpm install --frozen-lockfile`; `docx`, `playwright`, and `hash-wasm` are exact pins | `PASS` |
 | **10. Socket suppressions narrowed, not widened** | `tests/test_dependency_audit.ts` | `socket.yml` contains no `usesEval: false`; `pnpm-lock.yaml` and `patches/**` are not in `projectIgnorePaths`; the rules govern the optional integration only | `PASS` |
 | **11. Redistributed licenses ship and are accurately attributed** | `tests/test_package_tarball_files.ts`, `NOTICE` | Tarball ships `LICENSE` and `NOTICE`; `NOTICE` states that nothing is redistributed, and names no retired package (`adler-32`, `cfb`, `crc-32`) | `PASS` |
-| **12. Installed tree still produces documents** | `tests/test_global_install.ts` (`KONOHA_RUN_INSTALL_TEST=1`) | Fresh global install of `konoha-mcp-2.2.27.tgz` writes a PPTX and an XLSX from the native OOXML writers, bundles no dependency, and reinstalls idempotently | `PASS` |
-| **13. Version metadata stays synchronized** | `node scripts/bump_version.ts --check` | All 18 managed files at `2.2.23`, including the drawio version labels and `scripts/lib/data.json` | `PASS` |
+| **12. Installed tree still produces documents (historical v2.2.27 tarball record)** | `tests/test_global_install.ts` (`KONOHA_RUN_INSTALL_TEST=1`) | Historical v2.2.27 check: fresh global install of `konoha-mcp-2.2.27.tgz` writes a PPTX and an XLSX from the native OOXML writers, bundles no dependency, and reinstalls idempotently | `PASS` (v2.2.27 tarball evidence; v2.2.28 native OOXML & unbundled tarball checks covered by `tests/test_native_ooxml_writers.ts` and `tests/test_package_tarball_files.ts`) |
+| **13. Version metadata stays synchronized** | `node scripts/bump_version.ts --check` | All `25` managed files and `33` discovered claims synchronized at `2.2.28` across `28` files, including drawio version labels and `scripts/lib/data.json` | `PASS` |
 
 ## Section 44: Guardrail Denial & Human-in-the-Loop Resolution (v2.2.23)
 
@@ -1152,3 +1154,15 @@ Authoritative verification matrix for auto-indexing a root named for the first t
 | **15. A search after an aborted pass reads the tables the rollback left** | `tests/test_code_intel_hardening.ts#testContextAndPruningAndFtsRepair` | Pinning `options.rootResolved` keeps the search from re-indexing: the original symbol is still found, the aborted edit is not | ✅ |
 | **16. The sannin payload stays under budget on the longest client** | `tests/test_e2e_install_upgrade_reinstall.ts` (payload leg) | Worst of the ten clients is under 3 400 bytes; the instruction points at `advisor_spawn_directive.spawn_call` instead of repeating it | ✅ |
 | **17. A dead field is deleted, not documented as carried** | `tests/test_subagent_spawning_p0.ts` (per-client `supported_native`) | The startup descriptor keeps `supported_native` because a test asserts it; the markdown `directive` string no caller read is gone. A field nothing reads is not "carried". |
+
+## Section 46: Open-Harness Spawning, Runtime Generative UI, Chunin Research & External Skill Import (v2.2.28)
+
+Verification ledger for the `v2.2.28` feature additions on `feat/v2.2.28`, distinguishing `tests/run_all.ts`-executed suites from withheld `UNRELEASED_PREFIXES` suites (`test_yamanaka_*`).
+
+| # | Test Case / Feature | Verification Method | Expected Result | Status |
+|---|---|---|---|---|
+| **1. Uniform 8-client open-harness spawn** | `tests/test_uniform_harness_subagent_spawn.ts` | `buildSpawnDirective` uses one open-harness path (`OPEN_HARNESS_CLIENTS` from `HARNESS_BINARIES`), folds `agy` alias into `antigravity`, keeps fallback `--client <name>`, and skips blocking child spawns unless `KONOHA_AUTO_SPAWN=1` or injected spawner | Covered in CI (`tests/run_all.ts`) |
+| **2. Opt-in runtime Generative UI streaming (`kui-1`)** | `tests/test_generative_ui_stream.ts`, `docs/architecture/GENERATIVE-UI-DSL.md` | `src/mcp/generative_ui/` (`dsl.ts`, `schema.ts`, `tokens.ts`, `renderer.ts`, `renderer_html.ts`, `router_stream.ts`, `index.ts`) validates chunked NDJSON frames with Zod, blocks `XSS_PAYLOAD` / `DISALLOWED_URL`, streams progressively via `onProgress.contentDelta` through Konoha's model router only, renders `GENERATIVE_UI_TARGETS` (`nextjs`, `sveltekit`, `nuxt`, `angular`) with per-framework Phosphor packages, root/child `list`/`table`/`button[action]` parity, and `KonohaGenerativeView` reserved-identifier fallback, and leaves `build_from_text` / `build_from_source` unchanged | Covered in CI (`tests/run_all.ts`) |
+| **3. Chunin gap-driven deep research & cited reports** | `tests/test_chunin_deep_research_report.ts` (9 checks) | `runDeepResearchLoop` (`breadth` 1..5, `depth` 1..3, `nextBreadth = ceil(breadth / 2)`), `identifyGaps` (`>= 60%` `contentWords` coverage filter), `buildGapQueries`, `renderResearchReport` / `citedIndices` over collected `learnings`, honest empty-run report, and surfaced `errors`. **Caller boundary**: `chunin_knowledge.ts` only re-exports it while live MCP `chunin` routes through `runNodeSkillTool` in `src/file_tools_router.ts`, so `includeReport` has no MCP caller yet | Covered in CI (`tests/run_all.ts`) |
+| **4. External skill format normalization & Guardian gate** | `tests/test_external_skill_install.ts` | `src/workflow/skill_import_layouts.ts` detects `repo-skills`, `claude-skills`, `hermes-skills` (`~/.hermes/skills/<name>`), and `single-skill` trees under allowlist/symlink/size bounds; `src/workflow/skill_import_installer.ts` + `konoha skill import` run `skill_guardian` before writing to the active skill root | Covered in CI (`tests/run_all.ts`) |
+| **5. Yamanaka asset handoff & Blender PBR/material specs** | `tests/test_yamanaka_asset_handoff.ts`, `tests/test_blender_materials_and_lighting.py` | `src/mcp/three_asset/asset_handoff.ts` (`manifest.json` 1.0.0), geometry/CSG/relief/extrusion/Blender worker and `studio3d/` updates verified offline. **QA policy boundary**: `test_yamanaka_asset_handoff.ts` is withheld from `tests/run_all.ts` by `UNRELEASED_PREFIXES = ['test_yamanaka_']` under `/^2\.2\./`, and `test_blender_materials_and_lighting.py` runs outside `run_all.ts`; Yamanaka stays excluded from automated QA | Withheld from CI (`UNRELEASED_PREFIXES`) |

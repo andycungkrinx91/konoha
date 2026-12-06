@@ -1,12 +1,13 @@
 /**
  * Headless CLI harness discovery, invocation builder, model resolution, and
- * structured error extraction for non-Antigravity subagent spawning.
+ * structured error extraction. One open-harness path serves every supported
+ * client; per-client differences live in the tables below, never in control flow.
  */
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCallerPathEnv, swallow } from '@konoha/kernel';
+import { fileExists, userBinDirs, swallow } from '@konoha/kernel';
 
 export interface HarnessCommandOptions {
   agent?: string;
@@ -53,6 +54,9 @@ export function canonicalClientKey(client?: string | null): string {
   const key = typeof client === 'string' ? client.toLowerCase().trim() : '';
   if (key === 'claudecode') return 'claude';
   if (key === 'pi-dev' || key === 'pi.dev') return 'pi';
+  // `agy` is the Antigravity headless binary name, not a client identity: one
+  // client, one key, so no downstream switch can treat the alias as a stranger.
+  if (key === 'agy') return 'antigravity';
   return key;
 }
 
@@ -66,12 +70,25 @@ function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean 
   }
 }
 
+/**
+ * Dirs to search when the caller names none: the post-ensure PATH first (what the
+ * child will actually inherit), then the absolute user-bin dirs. The old pre-ensure
+ * PATH is deliberately not used here, because the gate must see every dir the spawn
+ * will see or it reports a binary present on disk as missing.
+ */
+function _searchDirs(pathEnv?: string): string[] {
+  if (typeof pathEnv === 'string') return pathEnv.split(path.delimiter).filter(Boolean);
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
+  for (const dir of userBinDirs()) {
+    if (dir && !dirs.includes(dir) && fileExists(dir)) dirs.push(dir);
+  }
+  return dirs;
+}
+
 export function findExecutableOnPath(bin: string, pathEnv?: string): string | null {
   const isWindows = process.platform === 'win32';
   const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
-  for (const dir of rawPath.split(path.delimiter)) {
-    if (!dir) continue;
+  for (const dir of _searchDirs(pathEnv)) {
     for (const ext of exts) {
       const candidate = path.join(dir, bin + ext);
       if (_isExecutableCandidate(candidate, isWindows)) return candidate;
@@ -87,9 +104,7 @@ export function resolveHarnessBinary(client: string, pathEnv?: string): { bin: s
   const candidates = HARNESS_BINARY_CANDIDATES[canonical] || [primary];
   const isWindows = process.platform === 'win32';
   const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
-  for (const dir of rawPath.split(path.delimiter)) {
-    if (!dir) continue;
+  for (const dir of _searchDirs(pathEnv)) {
     for (const cand of candidates) {
       for (const ext of exts) {
         const candidate = path.join(dir, cand + ext);

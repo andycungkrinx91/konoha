@@ -175,7 +175,7 @@ async function runTests(): Promise<void> {
     const nodeDir = path.dirname(process.execPath);
     process.env.PATH = `${allBinDir}${path.delimiter}${nodeDir}${path.delimiter}${origPath || ''}`;
     process.env.KONOHA_AUTO_SPAWN = '1';
-    for (const client of ['cursor', 'claude', 'opencode', 'commandcode', 'codex', 'pi', 'omp']) {
+    for (const client of ['antigravity', 'cursor', 'claude', 'opencode', 'commandcode', 'codex', 'pi', 'omp']) {
       process.env.ACTIVE_CLIENT = client;
       const tDir = path.join(tmpRoot, `exec_${client}`);
       fs.mkdirSync(tDir, { recursive: true });
@@ -185,14 +185,6 @@ async function runTests(): Promise<void> {
       assert.strictEqual(execOut.status.tasks[0].status, 'completed', `${client} executeNode must complete with mock binary`);
       assert.strictEqual(execOut.status.tasks[0].result.child_execution_verified, true, `${client} must verify child execution`);
     }
-
-    process.env.ACTIVE_CLIENT = 'antigravity';
-    const agyDir = path.join(tmpRoot, 'exec_agy');
-    fs.mkdirSync(agyDir, { recursive: true });
-    const agyStatus = { phase: 'execute', client: 'antigravity', project_path: projDir, tasks: [{ id: 't1', agent: 'genin', task: 'Inspect module', status: 'pending' }] };
-    saveWorkflowStatus(agyDir, agyStatus);
-    const agyOut = await executeNode({ taskDir: agyDir, projectPath: projDir, client: 'antigravity', status: agyStatus });
-    assert.strictEqual(agyOut.status.tasks[0].status, 'spawn_pending', 'Antigravity must remain directive_only by default');
 
     // Bare pi with unavailable native/CLI execution must retain cli_fallback and surface in reviewNode
     const emptyBinDir = path.join(tmpRoot, 'empty-bins');
@@ -219,7 +211,7 @@ async function runTests(): Promise<void> {
     const piRev = await reviewNode({ taskDir: barePiDir, projectPath: projDir, status: piExec.status });
     assert.ok(Array.isArray(piRev.spawn_pending) && piRev.spawn_pending.length === 1, 'reviewNode must not drop spawn_pending when spawn_directive is null');
     assert.ok(piRev.spawn_pending[0].cli_fallback, 'reviewNode spawn_pending entry must surface cli_fallback');
-    console.log('  ok   8-harness executeNode & reviewNode delegation parity verified');
+    console.log('  ok   8-harness executeNode & reviewNode delegation parity verified (one open-harness path)');
 
     // Cursor zero-shim dist/src bootstrap & copyCursorHelperScripts
     const cursorHome = path.join(tmpRoot, 'cursor-zero-shim-home');

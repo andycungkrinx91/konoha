@@ -6,6 +6,11 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import * as configAccess from '@konoha/kernel';
 import * as db3dSchema from './db_3d_schema';
+import {
+  ASSET_MANIFEST_FILENAME,
+  writeAssetHandoffManifest,
+  type YamanakaAssetHandoffManifest
+} from './asset_handoff';
 
 const { getConfigValue } = configAccess;
 const { promoteAssetTransaction, updateJobStage } = db3dSchema;
@@ -158,6 +163,8 @@ function promoteStagingToAsset({
   assetDir: string;
   primaryGlbPath: string;
   previewPngPath: string;
+  manifestPath: string;
+  manifest: YamanakaAssetHandoffManifest;
   promoted: boolean;
 } {
   const root = getOutputRoot(overrideRoot);
@@ -288,6 +295,40 @@ function promoteStagingToAsset({
     }
   }
 
+  const { manifestPath, manifest } = writeAssetHandoffManifest(assetDir, {
+    assetId,
+    jobId,
+    assetDir,
+    assetRel,
+    primaryGlbPath: finalGlbPath,
+    previewPngPath: finalPngPath,
+    displayName: String(assetRecord.display_name || 'Generated 3D Asset'),
+    archetype: String(assetRecord.domain_archetype || 'auto'),
+    profile: String(assetRecord.profile || 'production_pbr'),
+    qualityPreset: String(assetRecord.quality_preset || 'normal'),
+    sourceMode: String(assetRecord.source_mode || 'text_to_3d'),
+    format: String(metadata.format || 'glb'),
+    formats: metadata.formats as Record<string, unknown> | undefined,
+    spec: (metadata.spec as Record<string, unknown> | null | undefined) || null,
+    materials: Array.isArray(metadata.materials) ? metadata.materials : undefined,
+    vertexCount: Number(assetRecord.vertex_count) || undefined,
+    triangleCount: Number(assetRecord.triangle_count) || undefined,
+    meshCount: Number(metadata.mesh_count) || undefined,
+    watertight: Boolean(assetRecord.is_watertight_manifold),
+    manifold: metadata.manifold !== undefined ? Boolean(metadata.manifold) : Boolean(assetRecord.is_watertight_manifold),
+    degenerateTriangles: Number(metadata.degenerate_triangles) || 0,
+    nonManifoldEdges: Number(metadata.non_manifold_edges) || 0,
+    createdAt: String(assetRecord.created_at || new Date().toISOString())
+  });
+  const manifestMeta = verifyFileIntegrity(manifestPath);
+  fileRecords.push({
+    file_role: 'metadata_json',
+    rel_path: path.join(assetRel, ASSET_MANIFEST_FILENAME),
+    mime_type: 'application/json',
+    byte_size: manifestMeta.byte_size,
+    sha256: manifestMeta.sha256
+  });
+
   promoteAssetTransaction(conn, {
     job: { job_id: jobId },
     asset: assetRecord,
@@ -307,6 +348,8 @@ function promoteStagingToAsset({
     assetDir,
     primaryGlbPath: finalGlbPath,
     previewPngPath: finalPngPath,
+    manifestPath,
+    manifest,
     promoted: true
   };
 }
@@ -444,7 +487,10 @@ function resolveSafeAssetDownloadPath(
     export_stl: { file: 'model.stl', mime: 'model/stl' },
     stl: { file: 'model.stl', mime: 'model/stl' },
     ply: { file: 'model.ply', mime: 'application/x-ply' },
-    usdz: { file: 'model.usdz', mime: 'model/vnd.usdz+zip' }
+    usdz: { file: 'model.usdz', mime: 'model/vnd.usdz+zip' },
+    metadata_json: { file: ASSET_MANIFEST_FILENAME, mime: 'application/json' },
+    manifest: { file: ASSET_MANIFEST_FILENAME, mime: 'application/json' },
+    manifest_json: { file: ASSET_MANIFEST_FILENAME, mime: 'application/json' }
   };
   let row = conn.prepare(`
     SELECT rel_path, mime_type, byte_size, sha256

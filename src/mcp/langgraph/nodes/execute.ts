@@ -77,7 +77,7 @@ const { getActiveClient } = require('@konoha/kernel');
 const { detectActiveClient, resolveFirstSpawnClient } = require('../../client_detection');
 const { finalizeNodeResult } = require('../budget');
 const { getSliceExecutor, getSubagentSpawner } = require('../slice_executor_registry');
-const { canonicalClientKey, validateSpawnCapability, spawnSubagent } = require('../../subagent_spawner');
+const { canonicalClientKey, validateSpawnCapability, spawnSubagent, HARNESS_BINARIES } = require('../../subagent_spawner');
 const { serializeSpawnContext } = require('../../subagent_spawner_harness');
 const { syncTodoAndWalkthrough } = require('../../todo_walkthrough_sync');
 const worktree = require('../../worktree_isolation');
@@ -140,27 +140,33 @@ function _collectDirectiveSteers(
   return { steers: combinedSteers, steeringDirective };
 }
 
-const NON_ANTIGRAVITY_AUTO_SPAWN_CLIENTS = new Set([
-  'claude', 'codex', 'cursor', 'opencode', 'commandcode', 'pi', 'omp'
-]);
+// Every supported harness is an open harness: the orchestrator never branches on
+// the client identity. A client that can host a child may spawn it natively; any
+// client that cannot is handed a directive and spawns it from its own loop. The
+// registry below is the only authority on which clients exist, so a new harness
+// is added in one place and needs no control-flow change here.
+const OPEN_HARNESS_CLIENTS = new Set(Object.keys(HARNESS_BINARIES));
 
-function _shouldAutoSpawnNonAntigravity(
+function _resolveHarnessSpawn(
   rawClient: unknown,
   injectedSpawner: SubagentSpawnerFn | null | undefined
-): { attempt: boolean; client: string; useInjected: boolean } {
-  const lower = typeof rawClient === 'string' ? rawClient.toLowerCase().trim() : '';
-  // Guard Antigravity strictly untouched (directive-only / native invoke_subagent).
-  if (lower === 'antigravity' || lower === 'agy') return { attempt: false, client: lower, useInjected: false };
-  const client = canonicalClientKey(lower);
-  if (!NON_ANTIGRAVITY_AUTO_SPAWN_CLIENTS.has(client)) return { attempt: false, client, useInjected: false };
+): { attempt: boolean; client: string; useInjected: boolean; capabilityError: Record<string, unknown> | null } {
+  const client = canonicalClientKey(typeof rawClient === 'string' ? rawClient : '');
+  if (!OPEN_HARNESS_CLIENTS.has(client)) return { attempt: false, client, useInjected: false, capabilityError: null };
   if (process.env.KONOHA_DISABLE_AUTO_SPAWN === '1' || process.env.KONOHA_DISABLE_AUTO_SPAWN === 'true') {
-    return { attempt: false, client, useInjected: false };
+    return { attempt: false, client, useInjected: false, capabilityError: null };
   }
-  if (typeof injectedSpawner === 'function') return { attempt: true, client, useInjected: true };
+  if (typeof injectedSpawner === 'function') return { attempt: true, client, useInjected: true, capabilityError: null };
+  // A blocking headless child inside `sannin` is what timed out four times on
+  // `claude -p`: the orchestrator must return the directive in its own turn
+  // instead of waiting on another model turn. Only an explicit opt-in pays that.
   const forceEnable = process.env.KONOHA_AUTO_SPAWN === '1' || process.env.KONOHA_AUTO_SPAWN === 'true';
-  if (!forceEnable && process.env.CI === 'true') return { attempt: false, client, useInjected: false };
+  if (!forceEnable) return { attempt: false, client, useInjected: false, capabilityError: null };
   const capability = validateSpawnCapability(client, { execute: true });
-  return { attempt: Boolean(capability && capability.ok), client, useInjected: false };
+  if (capability && capability.ok) return { attempt: true, client, useInjected: false, capabilityError: null };
+  // The caller opted in and still cannot run a child. Hand back the gate's own
+  // payload so the reason survives instead of being flattened into a directive.
+  return { attempt: false, client, useInjected: false, capabilityError: (capability && capability.payload) || null };
 }
 
 async function _executeTaskBranchConcurrently(
@@ -194,8 +200,10 @@ async function _executeTaskBranchConcurrently(
       branchResult.child_execution_verified = branchResult.status === 'completed';
     }
   } else {
-    const autoSpawn = _shouldAutoSpawnNonAntigravity(spawnClient, subagentSpawner);
-    let deferredSpawnFailure: Record<string, unknown> | null = null;
+    const autoSpawn = _resolveHarnessSpawn(spawnClient, subagentSpawner);
+    // A capability gate that fired before launch is a real environment failure:
+    // keep its payload so the missing binary is reported, never smoothed over.
+    let deferredSpawnFailure: Record<string, unknown> | null = autoSpawn.capabilityError;
 
     if (autoSpawn.attempt) {
       const { steers: combinedSteers, steeringDirective } = _collectDirectiveSteers(undefined, taskDir, targetAgent, task.id, status);
@@ -238,7 +246,7 @@ async function _executeTaskBranchConcurrently(
           validation
         };
       } else {
-        deferredSpawnFailure = spawnRes && typeof spawnRes === 'object' ? spawnRes : { ok: false, error: 'Non-Antigravity child spawn failed.' };
+        deferredSpawnFailure = spawnRes && typeof spawnRes === 'object' ? spawnRes : { ok: false, error: `Child spawn failed for @${targetAgent}.` };
       }
     }
 
@@ -269,7 +277,10 @@ async function _executeTaskBranchConcurrently(
       const errCode = deferredSpawnFailure && typeof deferredSpawnFailure.error_code === 'string'
         ? deferredSpawnFailure.error_code
         : '';
-      const isUnavailable = errCode === 'HARNESS_BINARY_NOT_FOUND' || errCode === 'UNSUPPORTED_NATIVE_SPAWN';
+      // A missing harness binary is an environment defect the operator must fix,
+      // not a capability gap like `pi` without its subagent extension. Only the
+      // latter is "unavailable"; the former has to read as a failed spawn.
+      const isUnavailable = errCode === 'UNSUPPORTED_NATIVE_SPAWN';
       const isRealFailure = Boolean(deferredSpawnFailure && !isUnavailable);
       const mcpSpawnError = (parsedMcp.spawn_error && typeof parsedMcp.spawn_error === 'object')
         ? (parsedMcp.spawn_error as Record<string, unknown>)
@@ -285,6 +296,7 @@ async function _executeTaskBranchConcurrently(
         spawn_directive: parsedMcp.spawn_directive || null,
         cli_fallback: cliFallback,
         spawn_error: spawnError,
+        error_code: errCode || undefined,
         pending_advisor_steers: combinedSteers.length > 0 ? combinedSteers : undefined,
         steering_directive: steeringDirective,
         summary: isRealFailure
@@ -408,6 +420,11 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
       // nothing was ever started and the client still owes the spawn.
       outcome.task.spawn_state = _branchFailed(outcome.branchResult) ? 'failed' : 'directive_only';
       outcome.task.spawn_directive = (outcome.branchResult && outcome.branchResult.spawn_directive) || null;
+      // A failed capability gate must name its cause on the task itself, not only
+      // inside the nested result a downstream reader may never unwrap.
+      const branchErrorCode = outcome.branchResult?.error_code;
+      if (typeof branchErrorCode === 'string' && branchErrorCode) outcome.task.error_code = branchErrorCode;
+      else delete outcome.task.error_code;
       // The result stays attached so a caller can read the directive it must run;
       // `status` on the task is what marks the slice as unfinished.
       outcome.task.result = outcome.branchResult;
@@ -418,6 +435,7 @@ async function completePendingTasks(status: ExecuteStatus, state: ExecuteState, 
         spawn_directive: outcome.task.spawn_directive,
         cli_fallback: outcome.branchResult?.cli_fallback || null,
         spawn_error: (outcome.branchResult && outcome.branchResult.spawn_error) || null,
+        error_code: outcome.branchResult?.error_code || undefined,
         pending_advisor_steers: outcome.branchResult?.pending_advisor_steers || undefined,
         steering_directive: outcome.branchResult?.steering_directive || undefined
       });

@@ -233,7 +233,7 @@ function assembleSourceDirectives(context: SourceDirectivesContext): string[] {
   directives.push("SDLC Gate: run 'rtk aislop scan --changes' for ai_slop_findings: 0.");
   directives.push(...buildSpecCommon.humanBuiltFingerprintDirectives('build_from_source'));
   directives.push(...buildSpecCommon.frameworkStylingDirectives(displayFramework));
-  directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source'));
+  directives.push(...buildSpecCommon.unifiedModernUiUxDirectives(displayFramework, 'build_from_source', name));
   return Array.from(new Set(directives));
 }
 
@@ -405,7 +405,7 @@ function buildFromSource(
       transition: '300ms',
       entrance: '500ms',
       hero_content_entrance: '600ms',
-      ...buildSpecCommon.buildReferenceDesignTokens(name)
+      ...buildSpecCommon.buildReferenceDesignTokens(name, frameworkSpec.canonical)
     },
     taste_skill_source: process.env.KONOHA_TASTE_SKILL_DOCS || configAccess.getConfigValue('taste_skill_docs_url'),
     taste_skill_audits: ['em_dash', 'pre_flight', 'section_layout_repetition', 'hero_discipline', 'preservation', 'brand_fidelity', 'zero_ai_slop', 'sdlc_readiness'],

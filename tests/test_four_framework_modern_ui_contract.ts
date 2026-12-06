@@ -71,7 +71,16 @@ const REQUIRED_DIRECTIVE_TOKENS = [
   'IntersectionObserver',
   'Interactive Hero Banner Carousel',
   'aria-roledescription="carousel"',
-  'ArrowLeft/ArrowRight'
+  'ArrowLeft/ArrowRight',
+  'md:hidden',
+  'ban hamburger toggle',
+  'full-width edge-to-edge w-full',
+  'frameless transparent 3D',
+  '--header-scrolled-bg',
+  'nested/inner cards',
+  'ban THREE.Clock',
+  'THREE.Timer or RAF delta',
+  'touch-action: none'
 ];
 
 function buildShowcaseHtml(): string {
@@ -309,7 +318,7 @@ function verifyBuildSpecContracts(): void {
       assert.equal(textSpec.design_tokens.container_max_width, '1300px');
       assert.equal(textSpec.design_tokens.hover_scale, 1.07);
       assert.equal(textSpec.design_tokens.hero_slide_interval_ms, 3400);
-      assert.equal(textSpec.design_tokens.hero_min_slides, 3);
+      assert.equal(textSpec.design_tokens.hero_min_slides, 4);
       assert.equal(textSpec.design_tokens.primary_glb_path, null);
       assert.equal(textSpec.design_tokens.glb_3d_contract.scroll_driven, true);
       assert.equal(textSpec.design_tokens.verified_npm_baseline.next, '16.5.0');
@@ -395,7 +404,7 @@ function verifyJoninSkillParity(): void {
     'references/angular-ui-expert.md'
   ]) {
     const body = fs.readFileSync(path.join(skillDir, uiRel), 'utf8');
-    for (const marker of ['backdrop-filter: blur', 'saturate(180%)', 'inset 0 1px 0', '--grad-1', '--grad-4', '--grad-ambient', '14px-16px', 'oversized full-screen display-font menu overlays', 'aria-roledescription="carousel"', 'ArrowRight', 'prefers-reduced-motion', 'Build by konoha', 'konoha dev', '1300px', 'localStorage', 'primary_glb_path', '3400', '404', 'data-theme-toggle', 'data-bottom-dock', 'perspective: 1200px']) {
+    for (const marker of ['backdrop-filter: blur', 'saturate(180%)', 'inset 0 1px 0', '--grad-1', '--grad-4', '--grad-ambient', '14px-16px', 'oversized full-screen display-font menu overlays', 'aria-roledescription="carousel"', 'ArrowRight', 'prefers-reduced-motion', 'Build by konoha', 'konoha dev', '1300px', 'localStorage', 'primary_glb_path', '3400', '404', 'data-theme-toggle', 'data-bottom-dock', 'perspective: 1200px', '--header-scrolled-bg', 'THREE.Clock', 'touch-action: none', 'nested/inner cards']) {
       assert.ok(body.includes(marker), `${uiRel} missing required parity marker: ${marker}`);
     }
   }

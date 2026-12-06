@@ -1,6 +1,6 @@
-# 🍃 Konoha Documentation Maintenance Standard (v2.2.26)
+# 🍃 Konoha Documentation Maintenance Standard (v2.2.28)
 
-Guidelines and requirements for authoring, updating, and synchronizing Konoha `v2.2.26` documentation, compliance records, Draw.io diagrams, and visual assets.
+Guidelines and requirements for authoring, updating, and synchronizing Konoha `v2.2.28` documentation, compliance records, Draw.io diagrams, and visual assets.
 
 ---
 
@@ -11,7 +11,7 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `CHANGELOG.md`: Authoritative chronological release notes following Keep a Changelog format.
 - `docs/README.md`: Live index of every current document, grouped by topic keys (architecture, security, setup, data, assets, conventions). It is the only place the document set is enumerated — never restate the count elsewhere, it drifts.
 - `docs/ARCHITECTURE.md`: Technical architecture specification, TypeScript migration layout, LangGraph StateGraph engine, Real-Time Idle `@advisor` (`<= 8,192 tokens/turn`), Per-Agent Git Worktree isolation, MCP transports, and dynamic website builder specs.
-- `docs/SECURITY.md`: Current security architecture, ingress controls, and auth model for `v2.2.26`.
+- `docs/SECURITY.md`: Current security architecture, ingress controls, and auth model for `v2.2.28`.
 - `docs/ALL-WORKFLOW-DIAGRAMS.md`: Comprehensive Mermaid diagram catalog of all system workflows.
 - `docs/QA-TEST-CHECKLIST.md`: Full QA testing matrices, manual verification procedures, and release verification checklists.
 - `docs/MANUAL.md` + `docs/MANUAL.pdf`: The operator's manual. The PDF is generated (`node scripts/build_manual_pdf.ts`), never hand-edited, and must be newer than the Markdown it was built from (`tests/test_manual_book.ts`).
@@ -20,7 +20,7 @@ Every topic has exactly one live document. `docs/README.md` is the live index: o
 - `docs/SecurityCompliance/`: Holds a single file, the newest dated external audit (`security_compliance_report_2.2.23_2026-11-17.md`). Earlier reports are archived under `docs/archive/security-compliance/`.
 - `docs/archive/`: Frozen dated reports and finished reviews, one directory per topic. `docs/archive/README.md` indexes them and states the keep-or-archive rule. A live document never links into `docs/archive/`.
 - `docs/adr/`: Accepted Architecture Decision Records (`ADR-0001-v3-layer-rules.md`, `ADR-0002-contracts-package.md`).
-- `docs/architecture/`: Canonical specifications (`CANONICAL-API.md`, `CANONICAL-CLI.md`, `CANONICAL-NAMING.md`, `CAPABILITY-MAP.md`, `ARCHITECTURAL-GAPS.md`, `SRC-BOUNDARY-AUDIT-2026-11-21.md`, `TOKEN-BASELINE.md`).
+- `docs/architecture/`: Canonical specifications (`CANONICAL-API.md`, `CANONICAL-CLI.md`, `CANONICAL-NAMING.md`, `CAPABILITY-MAP.md`, `SCOPE.md`, `GENERATIVE-UI-DSL.md`, `ARCHITECTURAL-GAPS.md`, `SRC-BOUNDARY-AUDIT-2026-11-21.md`, `TOKEN-BASELINE.md`).
 - `docs/security/`: Database isolation, schema, red-skill, and skill-authz inventories.
 - `docs/diagrams/`: Draw.io XML source files (`konoha-architecture.drawio` — 19 pages, `konoha-infrastructure-architecture.drawio` — 18 pages, 0 geometric collisions).
 - `docs/templates/`: Client configuration templates (`claude-code.mcp.yaml`).
@@ -40,8 +40,8 @@ All documentation authored or updated by Konoha subagents (especially `@tokubets
 
 ## 🔄 Verification Commands
 
-- Verify version synchronization across all **25** managed targets + **30** claims: `rtk node tests/test_version_consistency.ts`
-- Verify documentation symbol currency (`58` canonical tools): `rtk node tests/test_docs_currency.ts`
+- Verify version synchronization across all **25** managed targets + **33** claims: `rtk node tests/test_version_consistency.ts`
+- Verify documentation symbol currency (`58` canonical tools) & `SCOPE.md` counts: `rtk node tests/test_docs_currency.ts` && `rtk node tests/test_scope_doc_sync.ts`
 - Verify the live index covers every live document and no archived one: `rtk node tests/test_docs_index.ts`
 - Verify `MANUAL.md` / `MANUAL.pdf` parity: `rtk node tests/test_manual_book.ts`
 - Verify Draw.io zero collisions across all 19 architecture pages: `rtk node tests/test_diagram_sync.ts`

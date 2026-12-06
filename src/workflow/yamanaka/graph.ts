@@ -225,6 +225,7 @@ async function nodeRefineBlender(state: YamanakaGraphState, config: GraphNodeCon
     outputSize: state.outputSize?.width && state.outputSize?.height
       ? { width: state.outputSize.width, height: state.outputSize.height }
       : undefined,
+    textureResolution: state.textureResolution,
     patches: Array.isArray(state.pendingPatch) ? state.pendingPatch : [],
     inspection: {
       enabled: true,
@@ -408,7 +409,8 @@ async function nodePromoteAsset(state: YamanakaGraphState): Promise<Record<strin
       }),
       final_score: finalScore,
       parent_asset_id: state.refineMode ? (state.parentAssetId || null) : null,
-      refine_instruction: state.refineMode ? (state.refineInstruction || null) : null
+      refine_instruction: state.refineMode ? (state.refineInstruction || null) : null,
+      spec: state.spec || null
     },
     validationSummary: {
       refinementOk: true,
@@ -418,11 +420,9 @@ async function nodePromoteAsset(state: YamanakaGraphState): Promise<Record<strin
   });
 
   return {
-    status: 'completed',
-    assetId,
-    refinedGlbPath: promotionRes.primaryGlbPath,
-    previewPngPath: promotionRes.previewPngPath,
-    finalScore
+    status: 'completed', assetId,
+    refinedGlbPath: promotionRes.primaryGlbPath, previewPngPath: promotionRes.previewPngPath,
+    manifestPath: promotionRes.manifestPath, manifest: promotionRes.manifest, finalScore
   };
 }
 
@@ -642,6 +642,8 @@ async function runYamanaka3DGraph(
     primary_glb_path: result.refinedGlbPath,
     preview_path: result.previewPngPath,
     preview_png_path: result.previewPngPath,
+    manifest_path: result.manifestPath || null,
+    manifest: result.manifest || null,
     live_glb_path: result.liveGlbPath,
     geometry_engine: result.geometryEngine || 'forma_3d',
     forma_script_path: result.formaScriptPath || null,
