@@ -12,13 +12,13 @@ Canonical design system directives and production blueprints for **Nuxt 4.3 + Vu
 2. **4-Gradient Color System & Full Glassmorphism**:
    - Apply a 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop stock shells.
    - Apply full frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation capsules, hero stages, and drawers.
-3. **Full Motion & Modern Scroll Interaction Effects**:
-   - Combine `motion-v` (`<Motion>`, `<AnimatePresence>`) with the official `'motion'` JS API (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-nuxt`) using GPU `transform`/`opacity` transitions inside `onMounted()` and cleaned up in `onBeforeUnmount()`.
+3. **Full Card Motion & Modern Scroll Interaction Effects**:
+   - Every card (`product`, `feature`, `bento`, `metric`, `content`) must animate natively via Vue `<Transition>`/`<TransitionGroup>`, `motion-v` (`<Motion>`, `<AnimatePresence>`), `@vueuse/motion`, or CSS spring choreography (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-nuxt`) using GPU `transform`/`opacity` transitions inside `onMounted()` and cleaned up in `onBeforeUnmount()`.
    - Implement scroll reveal staggers, a live reading scroll progress bar, sticky glass navbar response, and subtle transform parallax with zero CLS and `@media (prefers-reduced-motion: reduce)` fallbacks.
-4. **Compact Frosted-Glass Navigation Menu**:
-   - Craft a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard support, zero duplicated navigation trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
+4. **Seeded Frosted-Glass Desktop Navigation Menu**:
+   - Follow the seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, or `editorial-popover-bar` — compact frosted-glass navigation bar or compact popover/command pill, `14px-16px` / `0.9375rem` nav items, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard support, zero duplicated navigation trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
 5. **Interactive Hero Banner Carousel**:
-   - Implement `aria-roledescription="carousel"`, real prev/next buttons, clickable slide dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus pause, smooth transitions, and `prefers-reduced-motion` guard.
+   - Render at least `4` slides (`>= 4`), `aria-roledescription="carousel"`, real prev/next buttons, clickable slide dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus pause, smooth transitions, and `prefers-reduced-motion` guard.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
    - Include `<meta name="generator" content="Build by konoha">` via `useHead({ meta: [{ name: 'generator', content: 'Build by konoha' }] })` and visible `Build by konoha` in `<footer>`.
    - Use `@phosphor-icons/vue` or hand-exported inline SVGs (never `lucide-vue-next`, zero emojis).

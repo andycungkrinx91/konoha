@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { getCallerPathEnv, swallow } from '@konoha/kernel';
+import { IS_WIN, fileExists, swallow } from '@konoha/kernel';
 
 export interface HarnessCommandOptions {
   agent?: string;
@@ -70,12 +70,52 @@ function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean 
   }
 }
 
+/**
+ * Well-known per-user bin dirs, absolute so resolution never depends on the order
+ * in which `ensureUserBinInPath()` mutated PATH. Only consulted when the caller
+ * passes no explicit `pathEnv`; an explicit value stays authoritative.
+ */
+function _userBinFallbacks(): readonly string[] {
+  const home = os.homedir();
+  return IS_WIN
+    ? [
+        path.join(process.env.APPDATA || '', 'npm'),
+        path.join(process.env.LOCALAPPDATA || '', 'pnpm'),
+        path.join(home, '.cargo', 'bin'),
+        path.join(home, '.bun', 'bin'),
+        path.join(home, '.opencode', 'bin'),
+        path.join(home, '.local', 'bin')
+      ]
+    : [
+        path.join(home, '.local', 'bin'),
+        path.join(home, '.local', 'share', 'pnpm'),
+        path.join(home, '.opencode', 'bin'),
+        path.join(home, '.bun', 'bin'),
+        path.join(home, '.cargo', 'bin'),
+        '/usr/local/bin',
+        '/opt/homebrew/bin'
+      ];
+}
+
+/**
+ * Dirs to search when the caller names none: the post-ensure PATH first (what the
+ * child will actually inherit), then the absolute user-bin fallbacks. The old
+ * pre-ensure PATH is deliberately not used here, because the gate must see every
+ * dir the spawn will see or it reports a binary present on disk as missing.
+ */
+function _searchDirs(pathEnv?: string): string[] {
+  if (typeof pathEnv === 'string') return pathEnv.split(path.delimiter).filter(Boolean);
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
+  for (const dir of _userBinFallbacks()) {
+    if (dir && !dirs.includes(dir) && fileExists(dir)) dirs.push(dir);
+  }
+  return dirs;
+}
+
 export function findExecutableOnPath(bin: string, pathEnv?: string): string | null {
   const isWindows = process.platform === 'win32';
   const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
-  for (const dir of rawPath.split(path.delimiter)) {
-    if (!dir) continue;
+  for (const dir of _searchDirs(pathEnv)) {
     for (const ext of exts) {
       const candidate = path.join(dir, bin + ext);
       if (_isExecutableCandidate(candidate, isWindows)) return candidate;
@@ -91,9 +131,7 @@ export function resolveHarnessBinary(client: string, pathEnv?: string): { bin: s
   const candidates = HARNESS_BINARY_CANDIDATES[canonical] || [primary];
   const isWindows = process.platform === 'win32';
   const exts = isWindows ? (process.env.PATHEXT || '.COM;.EXE;.BAT;.CMD').split(';').filter(Boolean) : [''];
-  const rawPath = typeof pathEnv === 'string' ? pathEnv : getCallerPathEnv();
-  for (const dir of rawPath.split(path.delimiter)) {
-    if (!dir) continue;
+  for (const dir of _searchDirs(pathEnv)) {
     for (const cand of candidates) {
       for (const ext of exts) {
         const candidate = path.join(dir, cand + ext);

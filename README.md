@@ -69,7 +69,7 @@ Verified numbers live in [docs/BENCHMARK.md](docs/BENCHMARK.md) and [docs/archit
 
 **Prerequisites.** Node.js `>= 24.0.0` (`node:sqlite` with FTS5 is required; `bin/cli.ts` exits before loading modules on older runtimes). One MCP-capable coding client. Docker is optional: the 3-OS CI sandbox and the Red-Team lab use it, and no part of the QA or frontend path does.
 
-> **Which version installs?** `npm` latest is `konoha-mcp@2.2.27`; `2.2.28` is source-only until it is published. [package.json](package.json) carries the version being built, and [CHANGELOG.md](CHANGELOG.md) is the release record.
+> **Which version installs?** Release 2.2.28 (`2026-12-06`): the npm registry currently serves `konoha-mcp@2.2.27`, so install `2.2.28` from source while [package.json](package.json) holds the build version and [CHANGELOG.md](CHANGELOG.md) keeps the release record.
 
 | Mode | Command | Notes |
 |:---|:---|:---|

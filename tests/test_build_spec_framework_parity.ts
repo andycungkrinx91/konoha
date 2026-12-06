@@ -1,0 +1,205 @@
+#!/usr/bin/env node
+/**
+ * Verification Suite: Cross-Framework Build Spec Parity (`nextjs`, `sveltekit`, `nuxt`, `angular`)
+ *
+ * Verifies for both `build_from_text` and `build_from_source`:
+ * 1. `hero_min_slides >= 4` in `design_tokens` and `>=4 slides` in `directives` (no `>=3` regression).
+ * 2. Bottom dock requirement (`data-bottom-dock`, `position: fixed`, `pb-20`, `safe-area`, `>=44px`).
+ * 3. Per-framework card-motion requirement covering `product`, `feature`, `bento`, `metric`, `content`
+ *    cards and naming the exact framework-native motion stack for each target.
+ * 4. 4-gradient tokens (`--grad-1..--grad-4`, `--grad-ambient`, `--grad-mesh`).
+ * 5. Light / dark / system 3-theme requirement in tokens and directives.
+ * 6. Dynamic `4xx/5xx` error-page requirement.
+ * 7. Seeded desktop menu pattern selection from `>= 3` valid patterns that genuinely varies across seeds.
+ * 8. `generative_ui` 4-framework rendering parity with 4 hero slides and card motion transitions intact.
+ */
+'use strict';
+
+require('./helpers/isolate_db.ts');
+
+const assert: typeof import('node:assert/strict') = require('node:assert/strict');
+const fs: typeof import('node:fs') = require('node:fs');
+const path: typeof import('node:path') = require('node:path');
+const { tryRmSyncWithRetry } = require('./helpers/fs_cleanup.ts');
+
+const ROOT = path.resolve(__dirname, '..');
+const {
+  buildFromText,
+  buildFromSource,
+  DESKTOP_NAV_PATTERNS,
+  CARD_MOTION_TYPES
+} = require(path.join(ROOT, 'dist', 'src', 'mcp', 'build_spec'));
+const runtimeState = require(path.join(ROOT, 'dist', 'src', 'mcp', 'runtime_state'));
+const {
+  GENERATIVE_UI_TARGETS,
+  consumeGenerativeUiChunks,
+  renderGenerativeUiForAllTargets
+} = require(path.join(ROOT, 'dist', 'src', 'mcp', 'generative_ui', 'index'));
+
+interface FrameworkExpectation {
+  id: 'nextjs' | 'sveltekit' | 'nuxt' | 'angular';
+  cardMotionTokens: string[];
+}
+
+const FRAMEWORK_EXPECTATIONS: readonly FrameworkExpectation[] = [
+  {
+    id: 'nextjs',
+    cardMotionTokens: ['Framer Motion', 'motion/react', 'layout', 'whileHover', 'whileInView', 'spring']
+  },
+  {
+    id: 'sveltekit',
+    cardMotionTokens: ['svelte/motion', 'Spring', 'Tween', 'transition']
+  },
+  {
+    id: 'nuxt',
+    cardMotionTokens: ['Vue <Transition>', 'motion-v', '@vueuse/motion', 'CSS spring']
+  },
+  {
+    id: 'angular',
+    cardMotionTokens: ['@angular/animations', 'signal-driven CSS', 'animate.enter', 'motion spring']
+  }
+];
+
+const ALLOWED_DESKTOP_NAV_IDS = new Set<string>(DESKTOP_NAV_PATTERNS.map((p: { id: string }) => p.id));
+
+function assertSingleSpecParity(spec: any, fw: FrameworkExpectation, modeLabel: string): void {
+  const directives = (spec.directives || []).join('\n');
+  const tokens = spec.design_tokens || {};
+
+  assert.strictEqual(spec.status, 'success', `${modeLabel}(${fw.id}): status must be success`);
+  assert.ok(tokens.hero_min_slides >= 4, `${modeLabel}(${fw.id}): hero_min_slides must be >= 4, got ${tokens.hero_min_slides}`);
+  assert.ok(directives.includes('>=4 slides'), `${modeLabel}(${fw.id}): directives must enforce >=4 slides`);
+  assert.ok(!directives.includes('>=3 slides'), `${modeLabel}(${fw.id}): directives must not regress to >=3 slides`);
+
+  for (const dockMarker of ['data-bottom-dock', 'position: fixed', 'pb-20', 'safe-area', '>=44px']) {
+    assert.ok(directives.includes(dockMarker), `${modeLabel}(${fw.id}): missing bottom dock marker "${dockMarker}"`);
+  }
+
+  assert.ok(directives.includes('Card Motion ('), `${modeLabel}(${fw.id}): missing Card Motion directive`);
+  for (const cardType of CARD_MOTION_TYPES) {
+    assert.ok(directives.includes(cardType), `${modeLabel}(${fw.id}): Card Motion missing card type "${cardType}"`);
+  }
+  for (const libToken of fw.cardMotionTokens) {
+    assert.ok(directives.includes(libToken), `${modeLabel}(${fw.id}): Card Motion missing framework token "${libToken}"`);
+    assert.ok(tokens.card_motion?.directive?.includes(libToken), `${modeLabel}(${fw.id}): design_tokens.card_motion missing "${libToken}"`);
+  }
+  assert.strictEqual(tokens.card_motion?.framework, fw.id, `${modeLabel}(${fw.id}): card_motion.framework mismatch`);
+
+  const cssBlock = String(tokens.gradient_palette?.css_tokens_block || '');
+  for (const gradToken of ['--grad-1:', '--grad-2:', '--grad-3:', '--grad-4:', '--grad-ambient:', '--grad-mesh:']) {
+    assert.ok(cssBlock.includes(gradToken), `${modeLabel}(${fw.id}): missing gradient token "${gradToken}"`);
+  }
+  assert.strictEqual(tokens.gradient_palette?.colors?.length, 4, `${modeLabel}(${fw.id}): expected 4 gradient colors`);
+
+  assert.deepStrictEqual(tokens.theme_modes, ['light', 'dark', 'system'], `${modeLabel}(${fw.id}): missing light/dark/system theme_modes`);
+  assert.ok(directives.includes('light, dark, and system'), `${modeLabel}(${fw.id}): directives must require light, dark, and system`);
+  assert.ok(directives.includes('4xx/5xx'), `${modeLabel}(${fw.id}): directives must require custom 4xx/5xx error pages`);
+
+  const desktopNav = tokens.desktop_nav_pattern;
+  assert.ok(desktopNav && typeof desktopNav.id === 'string', `${modeLabel}(${fw.id}): missing design_tokens.desktop_nav_pattern`);
+  assert.ok(ALLOWED_DESKTOP_NAV_IDS.has(desktopNav.id), `${modeLabel}(${fw.id}): invalid desktop_nav_pattern "${desktopNav.id}"`);
+  assert.ok(directives.includes(`[${desktopNav.id}]`), `${modeLabel}(${fw.id}): directives must name chosen pattern [${desktopNav.id}]`);
+  assert.ok(directives.includes('ban oversized full-screen display-font menu overlays'), `${modeLabel}(${fw.id}): missing overlay ban`);
+  assert.ok(directives.includes('14px-16px nav items'), `${modeLabel}(${fw.id}): missing 14px-16px nav item constraint`);
+  assert.ok(directives.includes('zero duplicate nav DOM'), `${modeLabel}(${fw.id}): missing zero duplicate nav DOM constraint`);
+}
+
+function testFourFrameworkSpecParity(srcDir: string): void {
+  assert.ok(DESKTOP_NAV_PATTERNS.length >= 3, `Expected >= 3 desktop nav patterns, found ${DESKTOP_NAV_PATTERNS.length}`);
+
+  for (const fw of FRAMEWORK_EXPECTATIONS) {
+    const rawText = buildFromText(`parity-${fw.id}`, 'Spatial design system showcase with analytics and telemetry.', fw.id);
+    assert.ok(Buffer.byteLength(rawText, 'utf8') < 25000, `buildFromText(${fw.id}) exceeded 25KB budget`);
+    assertSingleSpecParity(JSON.parse(rawText), fw, 'buildFromText');
+
+    const rawSource = buildFromSource(`parity-src-${fw.id}`, srcDir, fw.id);
+    assert.ok(Buffer.byteLength(rawSource, 'utf8') < 25000, `buildFromSource(${fw.id}) exceeded 25KB budget`);
+    assertSingleSpecParity(JSON.parse(rawSource), fw, 'buildFromSource');
+  }
+}
+
+function testDesktopNavSeededVarietyAndDeterminism(srcDir: string): void {
+  const firstRun = JSON.parse(buildFromText('deterministic-seed-check', 'Architectural portfolio', 'sveltekit'));
+  const secondRun = JSON.parse(buildFromText('deterministic-seed-check', 'Architectural portfolio', 'sveltekit'));
+  assert.strictEqual(
+    firstRun.design_tokens.desktop_nav_pattern.id,
+    secondRun.design_tokens.desktop_nav_pattern.id,
+    'Same seed must deterministically select the same desktop nav pattern'
+  );
+
+  const textPatterns = new Set<string>();
+  const sourcePatterns = new Set<string>();
+  for (let i = 0; i < 24; i += 1) {
+    const sampleName = `brand-seed-${i}-${i * 17}`;
+    const textSpec = JSON.parse(buildFromText(sampleName, 'Kinetic studio website', 'nextjs'));
+    textPatterns.add(textSpec.design_tokens.desktop_nav_pattern.id);
+    const srcSpec = JSON.parse(buildFromSource(sampleName, srcDir, 'angular'));
+    sourcePatterns.add(srcSpec.design_tokens.desktop_nav_pattern.id);
+  }
+  assert.ok(textPatterns.size >= 3, `Expected >= 3 distinct desktop nav patterns across seeds in buildFromText, got ${textPatterns.size}`);
+  assert.ok(sourcePatterns.size >= 3, `Expected >= 3 distinct desktop nav patterns across seeds in buildFromSource, got ${sourcePatterns.size}`);
+}
+
+async function testGenerativeUiHero4SlidesAndParity(): Promise<void> {
+  const payload = [
+    JSON.stringify({ v: 1, type: 'meta', title: 'Four Slide Hero', seed: 'parity-kui', theme: 'dark' }),
+    JSON.stringify({
+      v: 1,
+      id: 'hero4',
+      type: 'hero',
+      props: {
+        title: 'Four-Slide Hero Stage',
+        summary: 'Streams safely across all four target stacks.',
+        slides: [
+          { title: 'Slide One', badge: '01' },
+          { title: 'Slide Two', badge: '02' },
+          { title: 'Slide Three', badge: '03' },
+          { title: 'Slide Four', badge: '04' }
+        ]
+      }
+    }),
+    JSON.stringify({ v: 1, id: 'card1', type: 'card', props: { title: 'Glass Card', icon: 'sparkle', href: '/cards' } }),
+    JSON.stringify({ v: 1, id: 'btn1', type: 'button', props: { label: 'Sync', action: 'sync_cards', icon: 'lightning' } }),
+    JSON.stringify({ v: 1, id: 'lst1', type: 'list', props: { items: [{ title: 'Item A', detail: 'Active' }] } }),
+    JSON.stringify({ v: 1, id: 'tbl1', type: 'table', props: { columns: ['Target', 'Status'], rows: [['nextjs', 'ready']] } }),
+    JSON.stringify({ v: 1, type: 'done' })
+  ].join('\n');
+
+  const consumed = await consumeGenerativeUiChunks([payload], { target: 'nextjs', seed: 'parity-kui' });
+  assert.strictEqual(consumed.ok, true);
+  assert.strictEqual(consumed.nodes.length, 5);
+
+  const rendered = renderGenerativeUiForAllTargets(consumed.nodes, { seed: 'parity-kui', componentName: 'ParityDeck' });
+  for (const fw of GENERATIVE_UI_TARGETS) {
+    const out = rendered[fw];
+    assert.ok(out.code.includes('Slide Four'), `${fw}: 4th hero slide must render`);
+    assert.ok(out.css.includes('transition: transform 280ms'), `${fw}: .kui-glass card transition missing`);
+    assert.ok(out.code.includes('sync_cards') && out.code.includes('Item A') && out.code.includes('<table'), `${fw}: list/table/action parity regressed`);
+  }
+}
+
+async function main(): Promise<void> {
+  console.log('Running test_build_spec_framework_parity...');
+  const prevRoot = runtimeState.getWorkspaceRoot();
+  runtimeState.setWorkspaceRoot(ROOT);
+  const srcDir = fs.mkdtempSync(path.join(ROOT, '.tmp-build-spec-parity-'));
+
+  try {
+    fs.writeFileSync(path.join(srcDir, 'index.html'), '<!doctype html><html><body><h1>Source Hero</h1></body></html>');
+    testFourFrameworkSpecParity(srcDir);
+    console.log('  ok   all 4 frameworks pass buildFromText + buildFromSource parity (>=4 slides, card motion, 4 gradients, 3 themes, 4xx/5xx, dock, desktop nav)');
+    testDesktopNavSeededVarietyAndDeterminism(srcDir);
+    console.log('  ok   seeded desktop nav choice is deterministic per seed and varies across seeds');
+    await testGenerativeUiHero4SlidesAndParity();
+    console.log('  ok   generative_ui renders 4-slide heroes and card motion with list/table/action parity');
+    console.log('\nAll test_build_spec_framework_parity checks passed!');
+  } finally {
+    runtimeState.setWorkspaceRoot(prevRoot);
+    tryRmSyncWithRetry(srcDir, { label: 'build-spec-parity-src' });
+  }
+}
+
+main().catch((err) => {
+  console.error(err && err.stack ? err.stack : err);
+  process.exitCode = 1;
+});

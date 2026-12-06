@@ -152,6 +152,13 @@ check('6. A real child process launches on the installed harness, not on native-
 
 check('7. With no harness installed, cli + execute still fails closed', () => {
   const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-empty-bin-'));
+  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-empty-home-'));
+  // Resolution also searches absolute per-user bin dirs, so an empty PATH alone is
+  // no longer proof that nothing is installed: pin HOME to a bare dir as well.
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  process.env.HOME = emptyHome;
+  process.env.USERPROFILE = emptyHome;
   try {
     withPath(emptyDir, () => {
       assert.strictEqual(spawner.resolveInstalledHarnessClient(), null);
@@ -161,7 +168,10 @@ check('7. With no harness installed, cli + execute still fails closed', () => {
       assert.ok(/No headless harness invocation configured/.test(capability.payload.error), capability.payload.error);
     });
   } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
     fs.rmSync(emptyDir, { recursive: true, force: true });
+    fs.rmSync(emptyHome, { recursive: true, force: true });
   }
 });
 
@@ -328,6 +338,12 @@ check('14. A reported MCP client name cannot resolve OMP to Pi', () => {
 
 check('15. A same-named file that cannot be executed is not a harness', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-noexec-'));
+  const emptyHome = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha-noexec-home-'));
+  // An empty PATH no longer proves absence: absolute user bin dirs are searched too.
+  const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
+  process.env.HOME = emptyHome;
+  process.env.USERPROFILE = emptyHome;
   try {
     const spawner = require(SPAWNER);
     const fake = path.join(dir, 'omp');
@@ -341,7 +357,10 @@ check('15. A same-named file that cannot be executed is not a harness', () => {
         : 'POSIX must not select a file it cannot execute'
     );
   } finally {
+    if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
     fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(emptyHome, { recursive: true, force: true });
   }
 });
 

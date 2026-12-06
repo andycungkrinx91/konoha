@@ -12,13 +12,13 @@ Canonical UI architecture and production blueprints for **SvelteKit 2 + Svelte 5
 2. **4-Gradient Color System & Full Glassmorphism**:
    - Apply a seeded 4-stop / 4-color harmonious gradient (same project name, same palette) (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop shells.
    - Apply layered frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, navigation, hero stages, and overlays.
-3. **Full Motion & Modern Scroll Interaction Effects**:
-   - Pair Svelte 5 reactive physics (`import { Spring, Tween } from 'svelte/motion'`) with `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`) using GPU-composited `transform` and `opacity` only.
+3. **Full Card Motion & Modern Scroll Interaction Effects**:
+   - Every card (`product`, `feature`, `bento`, `metric`, `content`) must animate natively via `svelte/motion` (`import { Spring, Tween } from 'svelte/motion'`) plus `svelte/transition` / `svelte/animate` flip transitions and `'motion'` (`animate`, `inView`, `scroll`, `stagger` — see `jonin-skill/motion-svelte`) using GPU-composited `transform` and `opacity` only.
    - Include live reading scroll progress, sticky glass header scroll state, staggered `IntersectionObserver` section reveals, zero CLS, cleanup in `onDestroy`/effect return, and `@media (prefers-reduced-motion: reduce)` fallbacks.
-4. **Compact Frosted-Glass Navigation Menu**:
-   - Build a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard Tab support, zero duplicate nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
+4. **Seeded Frosted-Glass Desktop Navigation Menu**:
+   - Follow the seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, or `editorial-popover-bar` — compact frosted-glass navigation bar or compact popover/command pill, `14px-16px` / `0.9375rem` nav items, `>= 44x44px` tap targets without giant typography, `Escape`/keyboard Tab support, zero duplicate nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
 5. **Interactive Hero Banner Carousel**:
-   - When the brief includes multi-slide hero highlights, use `aria-roledescription="carousel"`, real prev/next buttons, clickable dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus autoplay pause, and smooth reduced-motion-safe transitions.
+   - Always render at least `4` slides (`>= 4` hero banner items), `aria-roledescription="carousel"`, real prev/next buttons, clickable dot indicators, `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe gestures, hover/focus autoplay pause, and smooth reduced-motion-safe transitions.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
    - Include `<meta name="generator" content="Build by konoha">` in `<svelte:head>` / `app.html` and render visible `Build by konoha` in `<footer>`.
    - Use `@phosphor-icons/web` or hand-exported inline SVGs (never `lucide-svelte`, zero UI emojis).

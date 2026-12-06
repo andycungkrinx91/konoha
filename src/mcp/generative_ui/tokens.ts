@@ -206,7 +206,9 @@ export function buildGenerativeUiThemeTokens(
     `  border: 1px solid var(--border-hairline);`,
     `  box-shadow: var(--glass-specular);`,
     `  border-radius: 18px;`,
+    `  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1), border-color 280ms ease;`,
     `}`,
+    `.kui-glass[data-kui-component="card"]:hover, .kui-glass[data-kui-component="metric"]:hover { transform: translateY(-2px) scale(1.015); }`,
     `.kui-hero-stage { perspective: 1200px; transform-style: preserve-3d; }`,
     `.kui-nav-pill { min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }`,
     `@media (prefers-reduced-motion: reduce) { .kui-root * { animation: none !important; transition: none !important; } }`

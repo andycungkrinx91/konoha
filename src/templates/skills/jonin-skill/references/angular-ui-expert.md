@@ -12,13 +12,13 @@ Canonical UI architecture and production blueprints for **Angular 20+ (Standalon
 2. **4-Gradient Color System & Full Glassmorphism**:
    - Apply a 4-stop / 4-color harmonious gradient palette (`--grad-1..--grad-4`, `--grad-mesh`, `--grad-ambient`) across ambient canvas, mesh, hero, and accent surfaces — never flat single-color or 2-stop stock shells.
    - Apply full frosted glass (`backdrop-filter: blur(18px) saturate(180%)`, translucent `rgba` surface tokens, crisp `1px` luminous hairline borders, subtle specular `inset 0 1px 0` inner-glow, WCAG AA `>= 4.5:1` contrast) across cards, floating header capsules, hero stages, and drawers.
-3. **Full Motion & Modern Scroll Interaction Effects**:
-   - Run `'motion'` (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-angular`) and `IntersectionObserver` scroll handlers inside `afterNextRender()` with `NgZone.runOutsideAngular()` when polling GPU styles (`transform`, `opacity`), storing scroll progress cleanly in Signals and tearing down via `DestroyRef.onDestroy()`.
+3. **Full Card Motion & Modern Scroll Interaction Effects**:
+   - Every card (`product`, `feature`, `bento`, `metric`, `content`) must animate natively via signal-driven CSS transforms, `animate.enter`/`animate.leave`, `'motion'` (`animate`, `inView`, `scroll`, `stagger`, `spring` — see `jonin-skill/motion-angular`), or `@angular/animations` inside `afterNextRender()` with `NgZone.runOutsideAngular()` and `DestroyRef.onDestroy()` cleanup.
    - Enforce `@media (prefers-reduced-motion: reduce)` and zero CLS.
-4. **Compact Frosted-Glass Navigation Menu**:
-   - Implement a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.9375rem` nav items, compact spacing, `>= 44x44px` tap targets without giant typography, `RouterLink`/`RouterLinkActive`, `Escape`/keyboard accessibility, zero duplicated nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
+4. **Seeded Frosted-Glass Desktop Navigation Menu**:
+   - Follow the seeded `desktop_nav_pattern` (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, or `editorial-popover-bar` — compact frosted-glass navigation bar or compact popover/command pill, `14px-16px` / `0.9375rem` nav items, `>= 44x44px` tap targets without giant typography, `RouterLink`/`RouterLinkActive`, `Escape`/keyboard accessibility, zero duplicated nav DOM trees). Strictly ban oversized full-screen display-font menu overlays (`>= 24px` nav links or `100vh`/`inset: 0` menu overlays).
 5. **Interactive Hero Banner Carousel**:
-   - Build a standalone accessible Interactive Hero Banner Carousel with `aria-roledescription="carousel"`, prev/next controls, clickable slide dot buttons, `ArrowLeft`/`ArrowRight` keyboard handlers, touch swipe gestures, hover/focus pause, smooth transitions, and reduced-motion static behavior.
+   - Build a standalone accessible Interactive Hero Banner Carousel with `>= 4` slides, `aria-roledescription="carousel"`, prev/next controls, clickable slide dot buttons, `ArrowLeft`/`ArrowRight` keyboard handlers, touch swipe gestures, hover/focus pause, smooth transitions, and reduced-motion static behavior.
 6. **Konoha Signature, Real-Time Dev & Zero-Slop Gate**:
    - Include `<meta name="generator" content="Build by konoha">` in `src/index.html` and visible `Build by konoha` in `<footer>`.
    - Use `@phosphor-icons/web` or hand-exported inline SVGs (never `lucide-angular`, zero emojis).

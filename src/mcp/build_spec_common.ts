@@ -130,13 +130,95 @@ const FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES: Record<'next' | 'svelte' | 'nuxt
   ]
 };
 
-function frameworkStylingDirectives(displayFramework: unknown): string[] {
+export interface DesktopNavPatternSpec {
+  id: string;
+  label: string;
+  structure: string;
+}
+
+export interface CardMotionSpec {
+  framework: 'nextjs' | 'sveltekit' | 'nuxt' | 'angular';
+  library: string;
+  card_types: readonly ['product', 'feature', 'bento', 'metric', 'content'];
+  directive: string;
+}
+
+const DESKTOP_NAV_PATTERNS: readonly DesktopNavPatternSpec[] = [
+  {
+    id: 'floating-frosted-capsule',
+    label: 'Floating Frosted Capsule Bar',
+    structure: 'sticky centered frosted-glass capsule <nav> (backdrop-filter: blur(18px) saturate(180%)), brand mark left, 14px-16px inline links center, theme toggle & CTA right'
+  },
+  {
+    id: 'split-command-pill',
+    label: 'Split Brand + Command Popover Pill',
+    structure: 'left frosted brand pill paired with right compact command-menu trigger pill opening a bounded frosted popover panel (max-w-md, <=420px height, 14px-16px items, Tab/Escape safe)'
+  },
+  {
+    id: 'compact-side-rail',
+    label: 'Compact Frosted Side Rail',
+    structure: 'slim 68px-220px frosted desktop left rail <nav> with icon+label items (14px-16px, >=44px target height) paired with a slim top utility strip'
+  },
+  {
+    id: 'editorial-popover-bar',
+    label: 'Minimal Header Bar + Bounded Popover Drawer',
+    structure: 'single <=64px hairline frosted bar with compact category triggers opening a bounded frosted popover card (max-w-2xl, 14px-16px items, Escape closes)'
+  }
+];
+
+const CARD_MOTION_TYPES = ['product', 'feature', 'bento', 'metric', 'content'] as const;
+
+const FRAMEWORK_CARD_MOTION_SPECS: Record<'next' | 'svelte' | 'nuxt' | 'angular', CardMotionSpec> = {
+  next: {
+    framework: 'nextjs',
+    library: 'Framer Motion (motion/react)',
+    card_types: CARD_MOTION_TYPES,
+    directive: 'Framer Motion / motion/react (<motion.*> component, layout / LayoutGroup animations, whileHover & whileInView spring transitions + prefers-reduced-motion fallback)'
+  },
+  svelte: {
+    framework: 'sveltekit',
+    library: 'svelte/motion',
+    card_types: CARD_MOTION_TYPES,
+    directive: 'svelte/motion (Spring + Tween physics, svelte/transition & svelte/animate flip transitions + inView and prefers-reduced-motion fallback)'
+  },
+  nuxt: {
+    framework: 'nuxt',
+    library: 'Vue Transition + @vueuse/motion / motion-v / CSS spring',
+    card_types: CARD_MOTION_TYPES,
+    directive: 'Vue <Transition>/<TransitionGroup> + motion-v (<Motion> spring), @vueuse/motion, or CSS spring transitions (+ prefers-reduced-motion fallback)'
+  },
+  angular: {
+    framework: 'angular',
+    library: '@angular/animations or signal-driven CSS / motion spring',
+    card_types: CARD_MOTION_TYPES,
+    directive: 'signal-driven CSS spring transitions, animate.enter/animate.leave, motion spring physics, or @angular/animations (+ prefers-reduced-motion fallback)'
+  }
+};
+
+function resolveFrameworkKey(displayFramework: unknown): 'next' | 'svelte' | 'nuxt' | 'angular' | null {
   const fw = String(displayFramework || '').toLowerCase();
-  if (fw.includes('next') || fw.includes('react')) return FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES.next;
-  if (fw.includes('svelte')) return FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES.svelte;
-  if (fw.includes('nuxt')) return FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES.nuxt;
-  if (fw.includes('angular')) return FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES.angular;
-  return [];
+  if (fw.includes('next') || fw.includes('react')) return 'next';
+  if (fw.includes('svelte')) return 'svelte';
+  if (fw.includes('nuxt') || fw.includes('vue')) return 'nuxt';
+  if (fw.includes('angular') || fw === 'ng') return 'angular';
+  return null;
+}
+
+function frameworkStylingDirectives(displayFramework: unknown): string[] {
+  const key = resolveFrameworkKey(displayFramework);
+  return key ? FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES[key] : [];
+}
+
+function pickCardMotionSpec(displayFramework: unknown): CardMotionSpec | null {
+  const key = resolveFrameworkKey(displayFramework);
+  return key ? FRAMEWORK_CARD_MOTION_SPECS[key] : null;
+}
+
+function pickDesktopNavPattern(seed = 'konoha'): DesktopNavPatternSpec & { pool_size: number } {
+  const random = createSeededRandom(`${seed}:desktop-nav`);
+  const idx = Math.floor(random() * DESKTOP_NAV_PATTERNS.length);
+  const picked = DESKTOP_NAV_PATTERNS[idx] || DESKTOP_NAV_PATTERNS[0];
+  return { ...picked, pool_size: DESKTOP_NAV_PATTERNS.length };
 }
 
 const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
@@ -154,11 +236,12 @@ const UNIFIED_MODERN_UI_TOKENS = Object.freeze({
   glass_border: '1px solid rgba(244, 239, 236, 0.18)',
   glass_specular_highlight: 'inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 16px 40px rgba(0, 0, 0, 0.28)',
   glass_contrast_min: '4.5:1',
-  nav_menu_policy: 'compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, compact spacing, >=44px touch target height; zero full-screen overlays or >=24px display-font nav links)',
+  nav_menu_policy: 'seeded across >=3 distinct compact desktop nav patterns (floating capsule, split command pill, compact rail, bounded popover bar; 14px-16px nav items, >=44px touch target height; zero full-screen overlays or >=24px display-font nav links)',
+  desktop_nav_patterns: DESKTOP_NAV_PATTERNS.map((p) => p.id),
   gradient_system: '4-stop harmonious gradient palette across ambient canvas, mesh, hero, and accent surfaces (no flat single-color or 2-stop stock shells)',
   scroll_reveal: 'IntersectionObserver + prefers-reduced-motion',
   carousel_role: 'aria-roledescription="carousel"',
-  hero_min_slides: 3,
+  hero_min_slides: 4,
   hero_slide_interval_ms: 3400,
   motion_timing_ms: '200 / 400 / 600 / 1000 (expo-out / spring)',
   hover_scale: 1.07,
@@ -279,7 +362,7 @@ function pickRandomFontPair(seed = 'konoha'): FontPairSpec & { pool_size: number
   return { ...picked, pool_size: CURATED_FONT_POOL.length };
 }
 
-function buildReferenceDesignTokens(seed = 'konoha') {
+function buildReferenceDesignTokens(seed = 'konoha', framework: unknown = null) {
   const {
     collaboration_contract: _cc,
     reference_style_default: _rsd,
@@ -291,26 +374,36 @@ function buildReferenceDesignTokens(seed = 'konoha') {
     scroll_reveal: _sr,
     ...coreTokens
   } = UNIFIED_MODERN_UI_TOKENS;
+  const cardMotion = pickCardMotionSpec(framework);
   return {
     ...coreTokens,
     gradient_palette: generateRandomGradientPalette(seed),
-    font_pair: pickRandomFontPair(seed)
+    font_pair: pickRandomFontPair(seed),
+    desktop_nav_pattern: pickDesktopNavPattern(seed),
+    ...(cardMotion ? { card_motion: cardMotion } : {})
   };
 }
 
 function unifiedModernUiUxDirectives(
   displayFramework: unknown,
-  mode: 'build_from_text' | 'build_from_source' = 'build_from_text'
+  mode: 'build_from_text' | 'build_from_source' = 'build_from_text',
+  seed = 'konoha'
 ): string[] {
   const fw = String(displayFramework || '').trim() || 'Target Framework';
   const isSource = mode === 'build_from_source';
+  const desktopNav = pickDesktopNavPattern(seed);
+  const cardMotion = pickCardMotionSpec(displayFramework);
+  const cardMotionDirective = cardMotion
+    ? `Card Motion (${fw}): EVERY card (${cardMotion.card_types.join(', ')}) animates on load, view, and hover using ${cardMotion.directive}.`
+    : `Card Motion (${fw}): EVERY card (product, feature, bento, metric, content) animates on load, view, and hover with framework-native spring/transition physics (+ prefers-reduced-motion fallback).`;
   return [
     `Style Board (${fw}): load jonin-skill/reference-style-design (1300px, 160-200px pad-y, 3-col bento 333x303 / 665x635, 120/90/60px display, 16/26px body, #0c0a0a ink, #f4efec bone).`,
     `4-Gradient Color System (${fw}): emit harmonious 4-stop / 4-color gradient tokens (design_tokens.gradient_palette.css_tokens_block: --grad-1..--grad-4, --grad-ambient, --grad-mesh) directly in root CSS on the very first pass across ambient canvas, mesh, hero, and accent surfaces; never ship flat single-color or 2-stop stock shells.`,
     `Full Glassmorphism (${fw}): apply full glassmorphism to ALL cards (product, feature, bento, metric, content), nav, hero, and dock with backdrop-filter: blur(18px) saturate(180%) (-webkit-backdrop-filter), translucent rgba surface tokens, 1px luminous hairline borders, specular highlight / inner-glow (inset 0 1px 0), WCAG AA >=4.5:1 contrast, zero flat/opaque cards, and no picsum.photos.`,
     `Motion & Scroll (${fw}): 200/400/600/1000ms spring/expo-out, hover scale(1.07), sticky glass header, scroll progress, IntersectionObserver reveals, prefers-reduced-motion fallback.`,
-    `Interactive Hero Banner Carousel: ${isSource ? 'for source heroes, ' : ''}aria-roledescription="carousel", >=3 slides, 3D depth (perspective: 1200px, rotateY/translateZ/keyframes), prev/next, dots, ArrowLeft/ArrowRight, swipe, pause, 3400ms interval, reduced-motion.`,
-    `Nav & Mobile (${fw}): compact frosted-glass navigation bar or compact popover/command pill (14px-16px nav items, compact spacing, >=44px touch target height without giant typography); strictly ban oversized full-screen display-font menu overlays (>=24px nav links or full-viewport menu overlays); frosted desktop capsule + rendered frosted-glass docking bottom navigation (data-bottom-dock, position: fixed, pb-20 safe-area, >=44px tap targets) on first pass, zero duplicate nav DOM.`,
+    cardMotionDirective,
+    `Interactive Hero Banner Carousel: ${isSource ? 'for source heroes, enforce >=4 slides, ' : ''}aria-roledescription="carousel", >=4 slides, 3D depth (perspective: 1200px, rotateY/translateZ/keyframes), prev/next, dots, ArrowLeft/ArrowRight, swipe, pause, 3400ms interval, reduced-motion.`,
+    `Nav & Mobile (${fw}): desktop nav pattern [${desktopNav.id}] (${desktopNav.label}: ${desktopNav.structure}; varied per build from ${DESKTOP_NAV_PATTERNS.length}-pattern pool, always a compact frosted-glass navigation bar or compact popover/command pill, 14px-16px nav items, compact spacing, >=44px touch target height without giant typography); strictly ban oversized full-screen display-font menu overlays (>=24px nav links or full-viewport menu overlays); rendered frosted-glass docking bottom navigation (data-bottom-dock, position: fixed, pb-20 safe-area, >=44px tap targets) on first pass, zero duplicate nav DOM.`,
     `Themes & Fonts (${fw}): rendered Dark/Light mode toggle button (data-theme-toggle, updating [data-theme="dark"] & [data-theme="light"] CSS variables) supporting light, dark, and system (localStorage zero-FOUC init) on first pass + random pair from 20+ font pool.`,
     `Transitions & Errors (${fw}): 1000ms cubic-bezier(.63,0,.22,1) route transitions + custom artistic 4xx/5xx error pages.`,
     `Admin Parity (${fw}): dashboards share full glassmorphism surfaces (blur + saturate, rgba tokens, 1px luminous borders, specular inner-glow), the 4-color gradient palette, animated metrics, Phosphor icons (no lucide-*, zero UI emojis).`,
@@ -510,6 +603,9 @@ function frameworkSourceSignals(filename: string, content: string): string[] {
 export {
   BUILD_FRAMEWORKS,
   CURATED_FONT_POOL,
+  DESKTOP_NAV_PATTERNS,
+  CARD_MOTION_TYPES,
+  FRAMEWORK_CARD_MOTION_SPECS,
   humanBuiltFingerprintDirectives,
   FRAMEWORK_STYLING_FINGERPRINT_DIRECTIVES,
   frameworkStylingDirectives,
@@ -519,6 +615,8 @@ export {
   PALETTE_MOOD_NAMES,
   generateRandomGradientPalette,
   pickRandomFontPair,
+  pickDesktopNavPattern,
+  pickCardMotionSpec,
   buildReferenceDesignTokens,
   unifiedModernUiUxDirectives,
   validateBuildInput,

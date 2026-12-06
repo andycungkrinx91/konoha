@@ -1987,74 +1987,123 @@
     2200
    ],
    [
+    "http://127.0.0.1:1404/dashboard",
+    "02_dashboard.png",
+    "http://127.0.0.1:1404/dashboard • System Dashboard",
+    "CPU · MEMORY · DISK · 9 NINJAS",
+    2200
+   ],
+   [
     "http://127.0.0.1:1404/agents",
-    "02_agents.png",
+    "03_agents.png",
     "http://127.0.0.1:1404/agents • Ninja Subagents",
     "9 NINJAS • MODEL CONFIG",
     2400
    ],
    [
     "http://127.0.0.1:1404/bridges",
-    "03_bridges.png",
+    "04_bridges.png",
     "http://127.0.0.1:1404/bridges • LLM Bridge Gateway",
     "GATEWAY :19999 • SIDECAR :1313",
     2200
    ],
    [
     "http://127.0.0.1:1404/skills",
-    "04_skills.png",
+    "05_skills.png",
     "http://127.0.0.1:1404/skills • Skills Registry",
     "17 CANONICAL SKILLS • EMBED / UNEMBED",
     2200
    ],
    [
+    "http://127.0.0.1:1404/code",
+    "06_code.png",
+    "http://127.0.0.1:1404/code • Code Intelligence",
+    "AST · FTS5 · SEMANTIC",
+    2200
+   ],
+   [
     "http://127.0.0.1:1404/savings",
-    "05_savings.png",
+    "07_savings.png",
     "http://127.0.0.1:1404/savings • Token Savings Breakdown",
     "TOOL-BY-TOOL METRICS",
     2200
    ],
    [
     "http://127.0.0.1:1404/context",
-    "06_context.png",
+    "08_context.png",
     "http://127.0.0.1:1404/context • Project Memory",
     "PERSISTENT INVARIANTS",
     2000
    ],
    [
     "http://127.0.0.1:1404/persona",
-    "07_persona.png",
+    "09_persona.png",
     "http://127.0.0.1:1404/persona • Episodic Memory",
     "SQLITE FTS5 SEARCH",
     2000
    ],
    [
     "http://127.0.0.1:1404/search",
-    "08_search.png",
+    "10_search.png",
     "http://127.0.0.1:1404/search • Multi-Source Search",
     "SEARXNG • ZERO-API-KEY",
     2000
    ],
    [
     "http://127.0.0.1:1404/doctor",
-    "09_doctor.png",
+    "11_doctor.png",
     "http://127.0.0.1:1404/doctor • Village Diagnostics",
     "8 CLIENTS SELF-HEALING",
     2000
    ],
    [
     "http://127.0.0.1:1404/tasks",
-    "10_tasks.png",
+    "12_tasks.png",
     "http://127.0.0.1:1404/tasks • SDLC Tasks & Governance",
     "DOR GATES • ANTI-SLOP AUDIT",
     2200
    ],
    [
     "http://127.0.0.1:1404/clients",
-    "11_clients.png",
+    "13_clients.png",
     "http://127.0.0.1:1404/clients • Client Setup",
-    "ANTIGRAVITY · PI · CURSOR",
+    "8 CLIENTS • ANTIGRAVITY · PI · CURSOR",
     2000
+   ],
+   [
+    "http://127.0.0.1:1404/yamanaka",
+    "14_yamanaka.png",
+    "http://127.0.0.1:1404/yamanaka • Yamanaka 2D Studio",
+    "2D STUDIO • 5 STYLES · MP4",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/3d/maker",
+    "15_3d_maker.png",
+    "http://127.0.0.1:1404/3d/maker • 3D Model Generator",
+    "TEXT/IMAGE-TO-3D • LANGGRAPH",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/detector",
+    "16_detector.png",
+    "http://127.0.0.1:1404/detector • AI Detector",
+    "ANTISLOP AUDIT · SCORE 0-100",
+    2200
+   ],
+   [
+    "http://127.0.0.1:1404/remote",
+    "17_remote.png",
+    "http://127.0.0.1:1404/remote • Remote Access",
+    "TELEGRAM · INBOUND QUEUE",
+    2000
+   ],
+   [
+    "http://127.0.0.1:1404/docs",
+    "18_docs.png",
+    "http://127.0.0.1:1404/docs • Documentation Viewer",
+    "v2.2.28 · ARCHITECTURE · API · CLI",
+    2200
    ]
   ],
   "captured_frames": [],

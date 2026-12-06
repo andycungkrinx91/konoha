@@ -309,7 +309,7 @@ function verifyBuildSpecContracts(): void {
       assert.equal(textSpec.design_tokens.container_max_width, '1300px');
       assert.equal(textSpec.design_tokens.hover_scale, 1.07);
       assert.equal(textSpec.design_tokens.hero_slide_interval_ms, 3400);
-      assert.equal(textSpec.design_tokens.hero_min_slides, 3);
+      assert.equal(textSpec.design_tokens.hero_min_slides, 4);
       assert.equal(textSpec.design_tokens.primary_glb_path, null);
       assert.equal(textSpec.design_tokens.glb_3d_contract.scroll_driven, true);
       assert.equal(textSpec.design_tokens.verified_npm_baseline.next, '16.5.0');

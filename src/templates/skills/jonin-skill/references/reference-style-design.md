@@ -41,14 +41,14 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 
 ## 4. Motion Choreography, Hero Carousel, Route Transitions & Docking Mobile Nav
 - **Timing Curve & Hover**: Expo-out / spring physics across `200ms / 400ms / 600ms / 1000ms` tiers with smooth `scale(1.07)` GPU-composited image/card hover.
-- **All-Surface Load & Scroll Reveals**: Every card, metric tile, chart, and table row animates on initial load and scroll via `IntersectionObserver` stagger with `@media (prefers-reduced-motion: reduce)` fallbacks.
-- **Interactive Hero Banner Carousel**: Minimum `3` slides, `aria-roledescription="carousel"`, prev/next buttons, clickable dots (`role="tab"`), `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe, hover/focus pause, and `3400ms` slide interval.
+- **All-Surface Card & Scroll Motion**: Every card (`product`, `feature`, `bento`, `metric`, `content`), chart, and table row animates natively (`motion/react` `motion` component, `layout`, `whileHover`/`whileInView` spring in Next.js; `svelte/motion` `Spring`+`Tween` + transitions in SvelteKit; Vue `<Transition>` + `motion-v`/`@vueuse/motion`/CSS spring in Nuxt; signal-driven CSS + `animate.enter` or `@angular/animations` in Angular) with `IntersectionObserver` stagger and `@media (prefers-reduced-motion: reduce)` fallbacks.
+- **Interactive Hero Banner Carousel**: Minimum `4` slides, `aria-roledescription="carousel"`, prev/next buttons, clickable dots (`role="tab"`), `ArrowLeft`/`ArrowRight` keyboard controls, touch swipe, hover/focus pause, and `3400ms` slide interval.
 - **Route Page-Transition Animation**: Expanding `1000ms cubic-bezier(.63, 0, .22, 1)` wipe/veil across route navigations:
   - Next.js: `app/template.tsx` (`motion/react` `AnimatePresence` / curtain overlay)
   - Nuxt 4: `app.pageTransition` in `nuxt.config.ts` (`duration: 1000`, `cubic-bezier(.63,0,.22,1)`)
   - SvelteKit 2/3: `onNavigate` / `afterNavigate` curtain + `view-transition` / Svelte transition
   - Angular 20+: Router `animate.enter` / `animate.leave` + overlay signal trigger
-- **Compact Navigation Menu & Mobile View Navigation**: Render a compact, refined frosted-glass navigation bar or compact popover/command pill (`14px-16px` / `0.875rem-1rem` nav items, compact spacing, `min-height: 44px` tap targets without giant typography) alongside the mobile docking bottom nav (`env(safe-area-inset-bottom)`, `padding-bottom: 5.5rem` clearance). Strictly ban oversized full-screen display-font menu overlays (never render `>= 24px` serif/display nav links or `100vh`/`inset: 0` full-viewport blank menu overlays).
+- **Seeded Desktop Menu Variety & Mobile Dock Navigation**: Never lock builds to a single desktop nav layout; select the seeded `design_tokens.desktop_nav_pattern` across >=3 compact frosted-glass patterns (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar` — always a compact frosted-glass navigation bar or compact popover/command pill with `14px-16px` / `0.875rem-1rem` nav items, `min-height: 44px` tap targets) alongside the mobile docking bottom nav (`env(safe-area-inset-bottom)`, `padding-bottom: 5.5rem` clearance, zero duplicate nav DOM). Strictly ban oversized full-screen display-font menu overlays (never render `>= 24px` serif/display nav links or `100vh`/`inset: 0` full-viewport blank menu overlays).
 
 ## 5. Icons, Admin Parity, Error Pages, Packaging & 3-Agent Contract
 - **Icons**: Default to Phosphor Icons (`@phosphor-icons/react`, `@phosphor-icons/svelte`, `@phosphor-icons/web`, `@phosphor-icons/vue`) or hand-exported inline SVGs; zero emojis/emoticons. Note: `lucide-vue-next`, `lucide-svelte`, and `lucide-angular` are deprecated and banned (`@lucide/*@1.87.0` is only noted as current if an external design system explicitly requires Lucide).
@@ -79,7 +79,7 @@ Author a project-tailored **Reference Style Board** anchored in this measured vi
 Author a project-tailored **Reference Style Board** inside your workspace design brief before scaffolding any route or component:
 1. **Selected Font Pair (`CURATED_FONT_POOL`)**: Record chosen display face (`-4px..-6px` tracking, `120/90/60px` scale) + body face (`16/26px`).
 2. **Seeded 4-Color Gradient (`c1..c4`)**: Record exact light/dark surface tokens, Ink `#0c0a0a`, Bone `#f4efec`, and computed WCAG AA contrast ratios (`>= 4.5:1`). The pick is seeded from the project name, so a rerun of the same build reproduces the same palette.
-3. **Bento Grid & Rhythm Map**: Map hero carousel (`>= 3` slides, `3400ms`), featured `665x635` (`2x2`) centerpiece, and `333x303` glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
+3. **Bento Grid & Rhythm Map**: Map hero carousel (`>= 4` slides, `3400ms`), seeded desktop nav (`desktop_nav_pattern`), featured `665x635` (`2x2`) centerpiece, and `333x303` animated glassmorphic cards inside `1300px` max width (`160px-200px` section padding).
 4. **Yamanaka 3D Asset & Poster Contract**: Document `primary_glb_path`, scroll-progress rotation/camera spline, `IntersectionObserver` lazy mount, and static WebP/AVIF poster fallback for WebGL-off/reduced-motion clients.
 5. **Transition & Error Route Map**: Map the `1000ms cubic-bezier(.63, 0, .22, 1)` page transition curtain and distinct `404` / `500` error compositions across routes.
 

@@ -29,11 +29,11 @@ tags:
 ## Hard Invariants (All 17 Standards)
 1. **Default Artistic/Cinematic Reference Style (`jonin-skill/reference-style-design`)**: Gluck + Aurem baseline — `1300px` container, `160-200px` section padding, `3-col` bento (`333x303` base / `665x635` `2x2` featured), `120/90/60px` display ramp (`-4px..-6px` tracking), `16/26px` body, Ink `#0c0a0a` base, Bone `#f4efec` text, emitted CSS `--grad-1..--grad-4` + `--grad-mesh` + `--grad-ambient` tokens on the very first pass, and a seeded font pair from the **20+ font pool** (same project name gives the same pair).
 2. **Full Glassmorphism on ALL Cards & Working Dark/Light Toggle**: Apply layered frosted glass (`backdrop-filter: blur(18px) saturate(180%)` + `-webkit-backdrop-filter`, translucent `rgba` surface tokens, `1px` luminous hairline border, `inset 0 1px 0` inner-glow, `>= 4.5:1` contrast) across **every card** (`product`, `feature`, `bento`, `metric`, `content` — zero flat/opaque cards), nav, hero, and admin dashboards. Always render a **working Dark/Light mode toggle button** (`data-theme-toggle`) that persists (`localStorage`, `'light' | 'dark' | 'system'`) and switches `[data-theme="dark"]` / `[data-theme="light"]` CSS variables on the first pass.
-3. **3+ Item 3D Hero Carousel, Compact Frosted Nav & Bottom Menu Dock**:
-   - Expo-out/spring animations (`200/400/600/1000ms`), `scale(1.07)` hover, and `IntersectionObserver` reveals on all cards and metrics.
-   - **Hero 3D Interactive Animated Carousel**: minimum `3` slides (`aria-roledescription="carousel"`, `perspective: 1200px`, 3D depth/motion transitions, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, pause, `3400ms`, reduced-motion safe).
-   - Route-change transition overlay (`1000ms cubic-bezier(.63,0,.22,1)`) in Next `template.tsx`, Nuxt `pageTransition`, SvelteKit `onNavigate`, Angular `withViewTransitions()`.
-   - Compact frosted-glass navigation bar or command pill (`14px-16px` nav items, `>= 44x44px` target; ban full-screen display overlays `>= 24px`) **PLUS rendered frosted-glass Bottom Menu Dock** (`data-bottom-dock`, fixed bottom, `backdrop-filter: blur(18px) saturate(180%)`, safe-area + `pb-20` clearance) emitted on the first pass.
+3. **4+ Item 3D Hero Carousel, Card Motion, Seeded Nav & Bottom Dock**:
+   - Expo-out/spring (`200/400/600/1000ms`), `scale(1.07)` hover, `IntersectionObserver`. All cards (`product`, `feature`, `bento`, `metric`, `content`) animate natively (`motion/react` `layout`/`whileHover`/`whileInView`, `svelte/motion` `Spring`/`Tween`, Vue `<Transition>`/`motion-v`/`@vueuse/motion`/CSS spring, signal CSS/`@angular/animations`).
+   - **Hero 3D Carousel**: min `4` slides (`aria-roledescription="carousel"`, `perspective: 1200px`, prev/next, dots, `ArrowLeft`/`ArrowRight`, swipe, pause, `3400ms`, reduced-motion).
+   - Route transitions (`1000ms cubic-bezier(.63,0,.22,1)`) via Next `template.tsx`, Nuxt `pageTransition`, SvelteKit `onNavigate`, Angular `withViewTransitions()`.
+   - Compact frosted nav/pill seeded across `>=3` patterns (`floating-frosted-capsule`, `split-command-pill`, `compact-side-rail`, `editorial-popover-bar`; `14-16px`, `>=44px` target; ban `>=24px`/full-screen overlays) **PLUS** `data-bottom-dock` (`position: fixed`, `backdrop-filter: blur(18px) saturate(180%)`, safe-area + `pb-20`).
 4. **Dynamic Error Pages & Clean Tooling**: Ship distinct custom artistic 4xx/5xx error pages per error class. Use **Phosphor Icons** (`@phosphor-icons/*`) or inline SVGs only (zero emojis; never deprecated `lucide-vue-next`/`lucide-svelte`/`lucide-angular`). Keep `Build by konoha` in `<meta name="generator">` and visible `<footer>`.
 5. **Quality Gate**: Fresh independent `package.json`; verify `pnpm audit --audit-level=high` (`0` CVEs, `0` deprecated), `rtk npx aislop scan --changes` (`100/100`), and `pnpm run lint && pnpm run build` (`+ pnpm run check`) with `0` errors/warnings.
 
@@ -51,20 +51,9 @@ The 6-gate contract above is a **landing page** contract. All 7 gates block a `m
 | `bottom_dock` | blocks | advisory | advisory |
 | `placeholder` | blocks | blocks | blocks |
 
-Rules:
-- Admin consoles, application dashboards, and settings screens use the `application` surface. Do not add a hero carousel or a bottom dock to them.
-- A skipped gate is recorded as an advisory. It is never dropped.
-- The default surface is `marketing`. A build stays strict until it declares its surface.
-- Do not opt out to pass a failing gate. Fix the gate instead.
-
-How to declare the surface (first match wins):
-1. Environment variable `KONOHA_UI_SURFACE=application|docs|marketing`.
-2. Source directive `konoha-ui-surface: application` in any scanned CSS/HTML file.
-3. `package.json` field `konoha.ui.surface`.
-4. Docs-site dependency (`@docusaurus/core`, `vitepress`, `nextra`, `mkdocs`, `docsify`).
-5. Route path heuristic (`dashboard/`, `admin/`, `console/`, `docs/`, `guides/`).
-
-Explicit waiver for every gate: add `konoha-ui-opt-out:` to any scanned source file, or pass `{ optOut: true }` to `auditProjectUiDirectory`. Every waived gate becomes an advisory with `opt_out: true`. Record the reason in the report.
+Rules: Admin consoles/settings use `application` (no hero carousel or bottom dock). Skipped gates record as advisories; default is `marketing`. Fix failing gates rather than opting out.
+Surface resolution order: (1) `KONOHA_UI_SURFACE=application|docs|marketing`, (2) `konoha-ui-surface: <kind>` in CSS/HTML, (3) `package.json` `konoha.ui.surface`, (4) docs dependency (`vitepress`, `nextra`, `mkdocs`, `docsify`, `@docusaurus/core`), (5) route heuristic (`dashboard/`, `admin/`, `console/`, `docs/`, `guides/`).
+Waiver: `konoha-ui-opt-out:` in scanned source or `auditProjectUiDirectory(..., { optOut: true })` converts gates to `advisories` with `opt_out: true` (record reason).
 
 ## Reference Router
 Load on demand via `konoha.get_skill("jonin-skill/<ref>")`:

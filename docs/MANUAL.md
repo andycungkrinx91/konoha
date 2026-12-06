@@ -5,8 +5,8 @@
 | Field | Value |
 |---|---|
 | Manual version | 2.2.28 |
-| Code reference | `package.json` version `2.2.28` on `feat/v2.2.28`, tagged `v2.2.28` when the release is cut |
-| Distribution status | **2.2.28 unreleased** — npm `konoha-mcp` latest is `2.2.27`; `2.2.28` is source-only until published |
+| Code reference | `package.json` version `2.2.28` on branch `feat/v2.2.28` (release `2026-12-06`; tag `v2.2.28` pending) |
+| Release | **2.2.28** — 2026-12-06. Release record: [CHANGELOG.md](../CHANGELOG.md). Registry: `npm` currently serves `konoha-mcp@2.2.27`; install `2.2.28` from source per Section 2.6 |
 | Verified on | Linux x86_64, Node.js 24.22.2, non-root user, isolated `HOME`; Windows via dockur/QEMU VM and the `windows-latest` CI leg |
 | Audience | developers installing and operating Konoha on their own machine |
 
@@ -19,7 +19,7 @@ bump. Whenever a statement rests on source
 inspection rather than live execution, or when a platform constraint prevented exercising a path directly, the text names
 the exact file, line, and substitute evidence.
 
-Because 2.2.28 is not on the registry, the install path in this manual is *from source*, not `npm install -g`.
+This manual documents release 2.2.28. The registry currently serves `konoha-mcp@2.2.27`, so the install path here is *from source*, not `npm install -g`.
 Section 2.6 gives the exact commands.
 
 ## Surfaces and their legend
@@ -181,8 +181,8 @@ npm i -g konoha-mcp@latest
 konoha init
 ```
 
-For 2.2.28 specifically neither form works from the registry: `konoha-mcp@2.2.28` is not published — `npm` latest is `2.2.27`.
-Use section 2.6.
+For release 2.2.28 the npm registry still serves `konoha-mcp@2.2.27`, so neither registry form resolves to `2.2.28`.
+Use Section 2.6.
 
 ### 2.3 Linux (non-root)
 
@@ -246,7 +246,7 @@ request, on manual dispatch, and nightly at 02:00 UTC. Locally, all three enviro
 
 ### 2.6 Installing 2.2.28 from source
 
-The published registry stops at 2.2.27, so 2.2.28 must be built and installed locally. From a clone:
+The npm registry currently serves up to `2.2.27`, so build and install release `2.2.28` locally from a clone:
 
 ```bash
 git clone <repo> konoha && cd konoha
@@ -272,7 +272,7 @@ konoha test          # exercises the MCP tool surface end to end
 `konoha status` on a healthy fresh install lists ten skill roots with seventeen skills each. `konoha test` ends with
 `All tests passed`.
 
-One caveat about `konoha version`: it also performs a registry freshness check, and on an unpublished build the
+One caveat about `konoha version`: it also compares against the npm registry dist-tag, and when your installed release is ahead of `konoha-mcp@2.2.27` the
 message "You are already running the latest version" is misleading — 2.2.28 is newer than the registry, not equal to
 it. Do not use it as proof of freshness (13.1).
 
@@ -1833,7 +1833,7 @@ Observed in 2.2.22, carried into 2.2.23 and recorded rather than fixed. None blo
 
 ### 16.6 Version provenance
 
-This manual describes **2.2.28**, ahead of the newest npm release (`2.2.27`) at the time of writing. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.28's own evidence is the full suite and the CI matrix (`docs/CI.md`).
+This manual documents release **2.2.28** (2026-12-06); the npm registry currently serves `konoha-mcp@2.2.27`. The per-command evidence was produced on Linux against a fresh global install under a scratch prefix, on the 2.2.20 tree; 2.2.28's own evidence is the full suite and the CI matrix (`docs/CI.md`).
 
 Known limitations, stated rather than papered over:
 

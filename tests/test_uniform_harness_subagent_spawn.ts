@@ -185,7 +185,19 @@ async function runTests(): Promise<void> {
       process.platform === 'win32' ? '@echo off\r\n' : '#!/bin/sh\nexit 0\n',
       { mode: 0o755 }
     );
-    await withTempEnv({ PATH: onlyOmpBin, ACTIVE_CLIENT: undefined, KONOHA_CLIENT: undefined }, () => {
+    // Resolution also searches absolute user bin dirs, so an empty PATH alone no
+    // longer means "claude is absent": pin HOME to a bare directory, or a real
+    // ~/.local/bin/claude on the host would satisfy the lookup.
+    const emptyHome = path.join(tmpRoot, 'empty_home');
+    fs.mkdirSync(emptyHome, { recursive: true });
+    const bareEnv = {
+      PATH: onlyOmpBin,
+      HOME: emptyHome,
+      USERPROFILE: emptyHome,
+      ACTIVE_CLIENT: undefined,
+      KONOHA_CLIENT: undefined
+    };
+    await withTempEnv(bareEnv, () => {
       const claudeCap = validateSpawnCapability('claude', { execute: true });
       assert.strictEqual(claudeCap.ok, false, 'claude capability must fail closed instead of hijacking to omp');
       assert.strictEqual(claudeCap.client, 'claude');
@@ -195,7 +207,7 @@ async function runTests(): Promise<void> {
       const cliRun = spawnSync(
         process.execPath,
         [CLI_PATH, 'run-agent', '--agent', 'genin', '--client', 'claude', '--task', 'Check no hijack', '--execute'],
-        { encoding: 'utf8', env: { ...process.env, PATH: onlyOmpBin }, timeout: 10000 }
+        { encoding: 'utf8', env: { ...process.env, PATH: onlyOmpBin, HOME: emptyHome, USERPROFILE: emptyHome }, timeout: 10000 }
       );
       const elapsedMs = Date.now() - t0;
       assert.strictEqual(cliRun.status, 1, 'run-agent --client claude must fail instead of falling back to omp');
