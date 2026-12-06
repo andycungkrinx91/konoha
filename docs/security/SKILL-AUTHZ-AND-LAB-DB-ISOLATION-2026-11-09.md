@@ -1,6 +1,6 @@
 # Skill Authorization & Lab DB Isolation — Security Compliance Record
 
-> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (`2026-11-09`, Konoha `2.2.19`): this record preserves the original audit verbatim (including `.js` paths). For live v2.2.26 Pure TypeScript paths and enforcement tables, see `docs/security/RED-SKILL-INVENTORY.md` and `docs/security/DATABASE-ISOLATION-INVENTORY.md`.
+> **Historical snapshot, paths reflect the tree at that date.** Pre-TypeScript migration (`2026-11-09`, Konoha `2.2.19`): this record preserves the original audit verbatim (including `.js` paths). For live v2.2.28 Pure TypeScript paths and enforcement tables, see `docs/security/RED-SKILL-INVENTORY.md` and `docs/security/DATABASE-ISOLATION-INVENTORY.md`.
 
 Date: 2026-11-09
 Component versions: Konoha 2.2.19

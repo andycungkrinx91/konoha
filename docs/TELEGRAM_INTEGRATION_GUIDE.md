@@ -163,7 +163,7 @@ Remote Dashboard: https://konoha.yourdomain.com
 
 ## 7. Poller Lifecycle & Known Limitations (Verified Behavior)
 
-All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop. In v2.2.26, that loop has four verified lifecycle limitations across the CLI and Web UI server:
+All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reject`, and `/yamanaka <prompt>` (`packages/adapters/src/telegram/poller.ts`) — depend on an active `getUpdates` long-polling loop. Across `v2.2.26`–`v2.2.28`, that loop keeps four verified lifecycle limitations across the CLI and Web UI server:
 
 ### How Polling Runs Today
 - **Web UI server owns the active loop**: `packages/adapters/src/http/web/controllers/services_integrations.ts` calls `await poller.stopPoller(); poller.startPoller();` inside the live `konoha ui` process whenever you submit `POST /api/v1/telegram/config` (with `enabled`, `mode === 'two_way'`, and `bot_token`) or `POST /api/v1/telegram/enable`.
@@ -217,7 +217,7 @@ All inbound two-way commands — including `/run`, `/status`, `/approve`, `/reje
 ## 9. Proposed Fix Design (Not Yet Implemented)
 
 > [!NOTE]
-> **Status: Proposed — Not Yet Implemented.** None of the lifecycle hooks, lockfiles, or persistent CLI modes below exist in the current codebase yet. Do not run unimplemented CLI flags against v2.2.26.
+> **Status: Proposed — Not Yet Implemented.** None of the lifecycle hooks, lockfiles, or persistent CLI modes below exist in the current codebase yet. Do not run unimplemented CLI flags against v2.2.28.
 
 ### Proposed Server Lifecycle Hooks (`packages/adapters/src/http/web_server.ts`)
 - **Startup auto-resume**: Inside `instance.start()`, after `_startServer(...)` binds, load `tgConfig.getTelegramConfig()`. When `enabled === 1`, `mode === 'two_way'`, and `bot_token` is present, start the poller automatically unless an explicit test opt-out (such as `KONOHA_DISABLE_TELEGRAM_AUTOSTART=1`) is set. Catch and log startup failures without blocking the HTTP server.

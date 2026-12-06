@@ -106,6 +106,7 @@ The Konoha CLI (`konoha` or `node bin/cli.ts`, backed by `@konoha/cli` in `apps/
 - `konoha skill list` — List all custom skills currently installed in the village.
 - `konoha skill search <query>` — Find skills on `skills.sh`.
 - `konoha skill add <name|url> [name]` — Install a skill from registry or Git repository.
+- `konoha skill import <path|url> [skill-name]` — Import and normalize `repo-skills`, `claude-skills`, `hermes-skills` (`~/.hermes/skills/<name>`), or `single-skill` trees in staging under symlink/byte bounds and enforce `skill_guardian` before installation.
 - `konoha skill remove <name>` — Uninstall a skill from local environment.
 - `konoha skill <name> embed <agent>` (or `embed <skill> <agent>`) — Embed an installed skill into a specific subagent.
 - `konoha skill <name> unembed <agent>` — Remove an embedded skill from a specific subagent.

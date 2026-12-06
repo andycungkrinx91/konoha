@@ -186,7 +186,7 @@ Every row names the subsystem so you can verify it in source.
 | Exploration | Genin read-only codepath reconnaissance | `genin-skill` | Zero file mutations; emits `findings.md` |
 | Planning | Kage architecture plan and review | `kage-skill` | Delivery needs `>= 98%` confidence |
 | Research | Chunin web intel, zero API key; gap-driven deep-research loop | `chunin-skill`, `src/mcp/chunin_research_loop.ts` | SearXNG + Wikipedia fallback; gap steering and cited Markdown report (`includeReport` is not yet wired to the live MCP `chunin` `runNodeSkillTool` path) |
-| Frontend | Jonin UI builder & opt-in runtime `kui-1` stream | `src/templates/skills/jonin-skill/`, `src/mcp/generative_ui/` | Build-time `build_from_text`/`build_from_source` + opt-in runtime DSL (`nextjs`, `sveltekit`, `nuxt`, `angular`, Phosphor icons, Zod/XSS/URL guards) |
+| Frontend | Jonin UI builder & opt-in runtime `kui-1` stream | `src/templates/skills/jonin-skill/`, `src/mcp/generative_ui/` | Build-time `build_from_text`/`build_from_source` + opt-in runtime DSL (`nextjs`, `sveltekit`, `nuxt`, `angular`, Phosphor icons, glassmorphism, Zod/XSS/URL guards, `contentDelta` streaming, `list`/`table`/`button` `action` parity, `KonohaGenerativeView` fallback) |
 | Backend and QA | Anbu APIs, DevOps, Playwright E2E | `anbu-skill`, `qa_codify`, `qa_e2e_run` | E2E output capped under 2,000 characters; artifacts kept outside the workspace |
 | Headed QA | Local Playwright and local Chromium, visible window | `src/workflow/qa-automation/`, `packages/domain/src/workflow/jonin-builder/live_browser_monitor.ts` | No container and no second browser; `CI=1` stays headless |
 | Docs | Tokubetsu-jonin office deliverables | `src/workflow/tokubetsu-scribe/` | DOCX, PDF, XLSX, PPTX, animated WebP |
@@ -383,7 +383,7 @@ Retrieval tools: `find_skill`, `get_skill`, `use_skills` (single `<= 8,000 B`, m
 
 File tools: `read_file_head`, `read_file_range`, `file_info`, `token_efficient_grep`, `get_file_structure`, `find_files_clean`.
 
-Build specs and runtime UI: side-effect-free `build_from_source` / `build_from_text` for static scaffolding, plus the opt-in `kui-1` runtime NDJSON streaming UI engine (`src/mcp/generative_ui/`, [docs/architecture/GENERATIVE-UI-DSL.md](docs/architecture/GENERATIVE-UI-DSL.md)) using Konoha's model router and 4-framework Phosphor parity.
+Build specs and runtime UI: side-effect-free `build_from_source` / `build_from_text` for static scaffolding, plus the opt-in `kui-1` runtime NDJSON streaming UI engine (`src/mcp/generative_ui/`, [docs/architecture/GENERATIVE-UI-DSL.md](docs/architecture/GENERATIVE-UI-DSL.md)) using Konoha's model router with progressive `contentDelta` streaming, glassmorphic tokens, per-type `list`/`table`/`button[action]` rendering across all 4 frameworks with Phosphor icons, and `KonohaGenerativeView` reserved-identifier fallback.
 
 QA tools (Anbu-exclusive): `qa_codify` (flow JSON to Playwright spec), `qa_e2e_run` (capped runner, unique `run_id`).
 

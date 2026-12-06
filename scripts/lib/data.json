@@ -1333,7 +1333,7 @@
     "konoha help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "help"
     ],
     "CORE & SUBAGENT COMMANDS",
@@ -1346,7 +1346,7 @@
     "konoha init --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "init",
      "--help"
     ],
@@ -1360,7 +1360,7 @@
     "konoha migrate",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "migrate"
     ],
     "2. MIGRATE • FTS5 RE-INDEX",
@@ -1370,11 +1370,12 @@
     "~"
    ],
    [
-    "konoha test",
+    "konoha test --help",
     [
      "node",
-     "bin/cli.js",
-     "test"
+     "dist/bin/cli.js",
+     "test",
+     "--help"
     ],
     "3. TEST • MCP PROTOCOL QA",
     null,
@@ -1386,7 +1387,7 @@
     "konoha status",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "status"
     ],
     "4. STATUS • 8 CLIENTS HEALTH",
@@ -1399,7 +1400,7 @@
     "konoha version",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "version"
     ],
     "5. VERSION • GITHUB RELEASE",
@@ -1412,7 +1413,7 @@
     "konoha upgrade --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "upgrade",
      "--help"
     ],
@@ -1426,7 +1427,7 @@
     "konoha savings",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "savings"
     ],
     "7. SAVINGS • 60-90% TOKENS",
@@ -1439,7 +1440,7 @@
     "konoha project list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "project",
      "list"
     ],
@@ -1453,7 +1454,7 @@
     "konoha data view",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "data",
      "view"
     ],
@@ -1464,15 +1465,16 @@
     "~"
    ],
    [
-    "konoha doctor",
+    "konoha doctor --help",
     [
      "node",
-     "bin/cli.js",
-     "doctor"
+     "dist/bin/cli.js",
+     "doctor",
+     "--help"
     ],
     "10. DOCTOR • SELF-HEALING",
     null,
-    true,
+    false,
     null,
     "~"
    ],
@@ -1480,7 +1482,7 @@
     "konoha bridge list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "bridge",
      "list"
     ],
@@ -1494,7 +1496,7 @@
     "konoha search --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "search",
      "--help"
     ],
@@ -1508,7 +1510,7 @@
     "konoha ui --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "ui",
      "--help"
     ],
@@ -1522,7 +1524,7 @@
     "konoha uninstall --help",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "uninstall",
      "--help"
     ],
@@ -1536,7 +1538,7 @@
     "konoha skill list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "skill",
      "list"
     ],
@@ -1550,7 +1552,7 @@
     "konoha skill i-have-adhd embed genin",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "skill",
      "i-have-adhd",
      "embed",
@@ -1566,7 +1568,7 @@
     "konoha agent status",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "agent",
      "status"
     ],
@@ -1580,7 +1582,7 @@
     "konoha bridge models",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "bridge",
      "models"
     ],
@@ -1594,7 +1596,7 @@
     "konoha task list",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "task",
      "list"
     ],
@@ -1608,7 +1610,7 @@
     "konoha detect-ai apps/web",
     [
      "node",
-     "bin/cli.js",
+     "dist/bin/cli.js",
      "detect-ai",
      "apps/web"
     ],
@@ -1617,16 +1619,29 @@
     false,
     null,
     "~/konoha"
+   ],
+   [
+    "konoha skill --help",
+    [
+     "node",
+     "dist/bin/cli.js",
+     "skill",
+     "--help"
+    ],
+    "21. SKILL • IMPORT & REGISTRY",
+    null,
+    true,
+    null,
+    "~"
    ]
   ],
   "all_demo_frames": [],
   "test_scenes": [
    [
-    "konoha test",
+    "node tests/test_mcp_protocol.ts",
     [
      "node",
-     "bin/cli.js",
-     "test"
+     "tests/test_mcp_protocol.ts"
     ],
     "MCP PROTOCOL & QA SUITE",
     null,
@@ -1635,10 +1650,10 @@
     "~"
    ],
    [
-    "node tests/test_ide_directory_guard.js",
+    "node tests/test_ide_directory_guard.ts",
     [
      "node",
-     "tests/test_ide_directory_guard.js"
+     "tests/test_ide_directory_guard.ts"
     ],
     "WINDOWS WORKSPACE GUARD",
     null,
@@ -1647,10 +1662,10 @@
     "~"
    ],
    [
-    "node tests/test_docs_currency.js",
+    "node tests/test_docs_currency.ts",
     [
      "node",
-     "tests/test_docs_currency.js"
+     "tests/test_docs_currency.ts"
     ],
     "DOCS CURRENCY VERIFIED",
     null,
@@ -1659,12 +1674,12 @@
     "~"
    ],
    [
-    "node tests/run_all.js",
+    "node tests/run_all.ts",
     [
      "node",
-     "scripts/lib/test_summary_output.js"
+     "scripts/lib/test_summary_output.ts"
     ],
-    "440 TEST SUITES PASSING (100% OK)",
+    "500 TEST SUITES PASSING (100% OK)",
     null,
     true,
     null,
