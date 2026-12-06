@@ -86,7 +86,8 @@ customMaterial.colorNode = animatedColor();
 const mesh = new THREE.Mesh(new THREE.TorusKnotGeometry(1, 0.3, 128, 32), customMaterial);
 scene.add(mesh);
 
-// Render loop using setAnimationLoop (WebGPU & WebXR compatible)
+// Render loop using setAnimationLoop (WebGPU & WebXR compatible).
+// Never instantiate deprecated THREE.Clock; use THREE.Timer or requestAnimationFrame delta, and set touch-action: none on drag targets.
 renderer.setAnimationLoop(() => {
   mesh.rotation.y += 0.01;
   renderer.render(scene, camera);

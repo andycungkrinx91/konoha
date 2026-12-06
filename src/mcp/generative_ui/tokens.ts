@@ -174,6 +174,8 @@ export function buildGenerativeUiThemeTokens(
     ? tokens.glass_specular_highlight
     : 'inset 0 1px 0 rgba(255, 255, 255, 0.65), 0 14px 36px rgba(12, 10, 10, 0.1)';
 
+  const headerScrolledBg = isDark ? 'rgba(12, 10, 10, 0.92)' : 'rgba(244, 239, 236, 0.92)';
+  const headerScrolledFg = isDark ? tokens.base_bone : tokens.base_ink;
   const cssVariables: Record<string, string> = {
     ...palette.css_variables,
     '--bg-canvas': bgCanvas,
@@ -181,7 +183,9 @@ export function buildGenerativeUiThemeTokens(
     '--fg-muted': fgMuted,
     '--bg-glass': bgGlass,
     '--border-hairline': borderHairline.replace(/^1px\s+solid\s+/i, ''),
-    '--glass-specular': glassSpecular
+    '--glass-specular': glassSpecular,
+    '--header-scrolled-bg': headerScrolledBg,
+    '--header-scrolled-fg': headerScrolledFg
   };
 
   const cssStylesheet = [
@@ -192,6 +196,8 @@ export function buildGenerativeUiThemeTokens(
     `  --fg-muted: ${fgMuted};`,
     `  --bg-glass: ${bgGlass};`,
     `  --glass-specular: ${glassSpecular};`,
+    `  --header-scrolled-bg: ${headerScrolledBg};`,
+    `  --header-scrolled-fg: ${headerScrolledFg};`,
     `}`,
     `.kui-root {`,
     `  background-color: var(--bg-canvas);`,
@@ -209,8 +215,11 @@ export function buildGenerativeUiThemeTokens(
     `  transition: transform 280ms cubic-bezier(0.16, 1, 0.3, 1), border-color 280ms ease;`,
     `}`,
     `.kui-glass[data-kui-component="card"]:hover, .kui-glass[data-kui-component="metric"]:hover { transform: translateY(-2px) scale(1.015); }`,
-    `.kui-hero-stage { perspective: 1200px; transform-style: preserve-3d; }`,
+    `.kui-hero-stage { width: 100%; border-radius: 0; border: 0; perspective: 1200px; transform-style: preserve-3d; }`,
+    `.kui-header-scrolled { background: var(--header-scrolled-bg); color: var(--header-scrolled-fg); }`,
     `.kui-nav-pill { min-height: 44px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }`,
+    `.kui-drag-target { touch-action: none; }`,
+    `@media (min-width: 768px) { [data-bottom-dock] { display: none; } }`,
     `@media (prefers-reduced-motion: reduce) { .kui-root * { animation: none !important; transition: none !important; } }`
   ].join('\n');
 

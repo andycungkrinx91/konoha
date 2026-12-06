@@ -143,7 +143,7 @@ What happens next, in order:
 | 4 | **Gate 1** | The plan is put to you. Approve, or reject with feedback and it regenerates |
 | 5 | `@jonin` | Implements, then runs the framework's own build, lint, and Playwright |
 | 6 | `@tokubetsu-jonin` | Writes the handover note when documentation was requested |
-| 7 | `@kage` | Review gate: slop scan at 100/100, confidence `>= 98%` |
+| 7 | `@kage` | Review gate: slop scan at 100/100, minimum `>= 98%` gate threshold |
 | 8 | **Gate 2** | Delivery sign-off, or a bounded remediation loop (max 7 cycles) |
 | 9 | `@sannin` | Completion contract in `contract.jsonl` & SQLite with evidence ledger |
 
@@ -184,7 +184,7 @@ Every row names the subsystem so you can verify it in source.
 |:---|:---|:---|:---|
 | Orchestration | Sannin router (router-only, never runs worker code) | `src/mcp/workflow_sannin.ts` | Rejects worker execution with `SANNIN_ROUTER_ONLY_ERROR` |
 | Exploration | Genin read-only codepath reconnaissance | `genin-skill` | Zero file mutations; emits `findings.md` |
-| Planning | Kage architecture plan and review | `kage-skill` | Delivery needs `>= 98%` confidence |
+| Planning | Kage architecture plan and review | `kage-skill` | Delivery gate threshold requires `>= 98%` confidence |
 | Research | Chunin web intel, zero API key; gap-driven deep-research loop | `chunin-skill`, `src/mcp/chunin_research_loop.ts` | SearXNG + Wikipedia fallback; gap steering and cited Markdown report (`includeReport` is not yet wired to the live MCP `chunin` `runNodeSkillTool` path) |
 | Frontend | Jonin UI builder & opt-in runtime `kui-1` stream | `src/templates/skills/jonin-skill/`, `src/mcp/generative_ui/` | Build-time `build_from_text`/`build_from_source` + opt-in runtime DSL (`nextjs`, `sveltekit`, `nuxt`, `angular`, Phosphor icons, glassmorphism, Zod/XSS/URL guards, `contentDelta` streaming, `list`/`table`/`button` `action` parity, `KonohaGenerativeView` fallback) |
 | Backend and QA | Anbu APIs, DevOps, Playwright E2E | `anbu-skill`, `qa_codify`, `qa_e2e_run` | E2E output capped under 2,000 characters; artifacts kept outside the workspace |
@@ -213,7 +213,7 @@ The headline range is **bounded-retrieval only**, not whole-system. Evidence: [d
 - Core bounded retrieval typically lands in or above 60–90%: `find_skill` ~98%, `read_file_range` ~82–94% depending on snapshot, `read_file_head` varies by file shape.
 - Structural pruning tools exceed it (`token_efficient_grep`, `file_info`, `find_files_clean` each 90%+ on the current snapshot).
 - Operational routers report 0% by design (`sannin`, `anbu`, `use_skills` preserve directives as-is) so they never inflate the metric.
-- Retrieval, RTK, latency, and cost are measured separately in `docs/BENCHMARK.md` (bounded retrieval 60–90%, FTS5 skill search 2,207 queries/sec; RTK 32.6% project / 59.2% global machine history). Fresh installs show `—`/`no_data` until their own calls are recorded.
+- Retrieval, RTK, latency, and cost are tracked separately in `docs/BENCHMARK.md` (bounded retrieval 60–90% in `docs/architecture/TOKEN-BASELINE.md`; host-specific FTS5 query throughput and `rtk gain` percentages are omitted from committed docs and measured locally via `node scripts/generate_benchmark.ts --measure` and `rtk gain --project --format json`). Fresh installs show `—`/`no_data` until their own calls are recorded.
 
 Do not quote 60–90% as whole-session or cost savings.
 
@@ -252,7 +252,7 @@ The orchestrator coordinates and delegates; trivial edits on a known file may ru
 | 4 | `research` | Chunin | Cited notes, only when `needs_research` |
 | 5 | `execute` | Jonin / Anbu | Code + framework build/lint + Playwright E2E evidence |
 | 6 | `document` | Tokubetsu-jonin | `final_docs.md` runbooks and handover |
-| 7 | `review` | Kage gate | 100/100 slop scan, `>= 98%` confidence audit |
+| 7 | `review` | Kage gate | 100/100 slop scan, `>= 98%` gate threshold |
 | 8 | `synthesize` + `done` | Sannin | Completion contract in `contract.jsonl` & SQLite with evidence ledger |
 
 Gate 1 (`pending_plan_approval`): compact-and-approve, or reject/regenerate with feedback. Gate 2 (`pending_human_sign-off`): compact-and-approve, or remediation (bounded, 7 cycles max). Structured reports use `report_from_agent`; scratch state lives outside the repo at `~/.konoha/tmp/<client>/<session>/scratch/tasks/<id>/` so `git add .` never picks it up.
@@ -365,7 +365,7 @@ File-based IPC (`prompt.md` / `delegate.md` / `result.md`) is retired; dispatch 
 
 ## 6. Tools and agents
 
-Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`, alongside `400` `.ts` modules/shims in `src/` and `67` in `bin/`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
+Konoha is an **MCP Tools Orchestrator** organized as a strict TypeScript pnpm monorepo (`packages/{contracts,primitives,kernel,domain,adapters,motion,skills}`, `apps/{cli,mcp-server,web}`, `src/`, `bin/`, and `tests/`; live file and suite counts tracked in [SCOPE.md](docs/architecture/SCOPE.md) via `git ls-files`): subagent tools emit harness-native spawn directives (`src/mcp/lazy_subagent.ts`) paired with managed child-process execution (`konoha run-agent` / `src/mcp/subagent_spawner.ts`) and fail-closed `UNSUPPORTED_NATIVE_SPAWN` guards when a harness lacks native subagent support. Workers communicate via structured MCP arguments, JSONL session transcripts, and `report_from_agent` — with zero disk-file IPC (`prompt.md`, `delegate.md`, `result.md`).
 
 - Canonical diagram: `docs/diagrams/konoha-architecture.drawio` (19 tabs) plus `docs/diagrams/konoha-infrastructure-architecture.drawio` (18 tabs; page `19 Authenticated Local Web UI & Ingress Queue` replaces the architecture file's page 15).
 - Rendered canvases: 13 Draw.io-projected WebPs (`scripts/generate_drawio_flow_webp.ts` + `scripts/lib/drawio_flow_svg.ts`) and 7 Tokubetsu-rendered workflow WebPs (`scripts/generate_tokubetsu_flow_webp.ts`); style-locked by `tests/test_flow_diagram_style_lock.ts`.
@@ -405,7 +405,7 @@ Handles isolate scope. Not a gimmick: each agent key maps to fixed tool permissi
 | <img src="apps/web/static/ninjas/06_jonin_front.webp" height="64" alt="@jonin" /><br><code>@jonin</code> | Frontend & UI Engineer | Builds data-driven UI components, responsive layouts, and accessible states across Next.js 16.3, SvelteKit, Nuxt 4.3, and Angular 20+ (Tailwind v4, Three.js/WebGL), plus maintenance skills | Consumes side-effect-free specs (`build_from_source`, `build_from_text`); must cover empty/loading/error states, pass framework build/check (`0` errors), and verify in browser |
 | <img src="apps/web/static/ninjas/07_anbu_front.webp" height="64" alt="@anbu" /><br><code>@anbu</code> | Backend, Infrastructure & QA Engineer | Implements Node/Bun/Python/Go services, SQLite schemas/migrations, CI/CD, Docker/Helm, fixes root causes, and runs Playwright E2E (`qa_codify`, `qa_e2e_run`) | Escalates deep security audits/pentests to `@akatsuki`; rejects swallowed errors and requires failing-before/passing-after tests, build, and lint passes |
 | <img src="apps/web/static/ninjas/08_tokubetsu_front.webp" height="64" alt="@tokubetsu-jonin" /><br><code>@tokubetsu-jonin</code> | Technical Writer & Document Engineer | Writes architecture specs, CLI/API docs, runbooks, and release notes; builds DOCX, PDF, XLSX, PPTX, SVG, Mermaid, and animated WebP deliverables | Verifies every path, flag, and command against live source; must pass `docs_ai_detector` (`HUMAN_WRITTEN`) and `test_docs_currency.ts` with zero invented claims |
-| <img src="apps/web/static/ninjas/03_kage_front.webp" height="64" alt="@kage" /><br><code>@kage</code> | Principal Architect & Delivery Gatekeeper | Authors implementation plans (trade-offs, blast radius, rollback), runs the `@advisor` drift guard (`<= 8k tok/turn`, `0` when clean), and enforces final review | Refuses sign-off without executed test logs; requires `0` errors/warnings, `aislop 100/100`, and `>= 98%` confidence before Gate 2 |
+| <img src="apps/web/static/ninjas/03_kage_front.webp" height="64" alt="@kage" /><br><code>@kage</code> | Principal Architect & Delivery Gatekeeper | Authors implementation plans (trade-offs, blast radius, rollback), runs the `@advisor` drift guard (`<= 8k tok/turn`, `0` when clean), and enforces final review | Refuses sign-off without executed test logs; requires `0` errors/warnings, `aislop 100/100`, and `>= 98%` confidence threshold before Gate 2 |
 | <img src="apps/web/static/ninjas/09_akatsuki_front.webp" height="64" alt="@akatsuki" /><br><code>@akatsuki</code> | Application & Infrastructure Security Engineer | Performs host Blue-Team code, CVE, secret-leak, and hidden-error audits, plus opt-in Red-Team exploit checks in isolated `akatsuki-lab` containers (`lab.db`) | Blue-Team default; Red-Team runs fail closed without written authorization and never execute host exploits; requires `0` Critical/High findings and `0` hidden errors |
 | <img src="apps/web/static/ninjas/04_yamanaka_front.webp" height="64" alt="@yamanaka" /><br><code>@yamanaka</code> | 2D Anime, Audio & 3D Pipeline Engineer | Renders layered 2D SVG/Canvas anime storyboards and MP4 clips with multi-speaker TTS/dubbing (`sai_audio_master`, `edge-tts`/`piper`, `audioLanguage`/`dubLanguage`), plus 3D CAD/mesh synthesis (`forma-3d`, Three.js/Manifold-3D, Blender PBR) | Rejects non-manifold 3D meshes, blocky R6 rigs, and duplicate 2D frames; enforces watertight geometry (`0` non-manifold edges, `scoreSpec >= 80%`) or distinct layered 2D scenes (`experimental` `Beta` in `v2.2.*`) |
 

@@ -28,7 +28,7 @@ main agent on Antigravity IDE/CLI.
 - **Resume safety**: restore Konoha/RTK workflow.
 - **HITL gates**: picker on all clients; `sannin({task_dir,choice,refinement})`; fail closed.
 - **Worktree/@advisor**: stay in `owned_files`; `@advisor` guards Plan/TODO/Goal + delivery.
-- **Zero-AI-Slop & Kage gate**: never hide/swallow errors (fix root cause); 100/100 + ≥98% confidence.
+- **Zero-AI-Slop & Kage gate**: never hide/swallow errors (fix root cause); 100/100 + ≥98% confidence threshold.
 - **Full contract**: `get_skill('konoha/contract')`.
 <!-- KONOHA-CONTRACT-END -->
 <!-- KONOHA-END -->

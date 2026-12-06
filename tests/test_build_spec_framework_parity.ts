@@ -102,6 +102,43 @@ function assertSingleSpecParity(spec: any, fw: FrameworkExpectation, modeLabel: 
   assert.ok(directives.includes('ban oversized full-screen display-font menu overlays'), `${modeLabel}(${fw.id}): missing overlay ban`);
   assert.ok(directives.includes('14px-16px nav items'), `${modeLabel}(${fw.id}): missing 14px-16px nav item constraint`);
   assert.ok(directives.includes('zero duplicate nav DOM'), `${modeLabel}(${fw.id}): missing zero duplicate nav DOM constraint`);
+
+  // Guardrail 1: bottom dock must be mobile-only (md:hidden / display:none >=768px)
+  for (const marker of ['mobile-only docking bottom navigation', 'md:hidden', 'display:none >=768px', 'never desktop-visible']) {
+    assert.ok(directives.includes(marker), `${modeLabel}(${fw.id}): missing mobile-only bottom dock rule "${marker}"`);
+  }
+  assert.ok(String(tokens.nav_menu_policy || '').includes('md:hidden') && String(tokens.nav_menu_policy || '').includes('>=768px'), `${modeLabel}(${fw.id}): nav_menu_policy missing mobile-only dock rule`);
+
+  // Guardrail 2: hamburger toggle / mobile drawer / slide-out menu ban
+  for (const banToken of ['ban hamburger toggle', 'mobile drawer', 'slide-out menu']) {
+    assert.ok(directives.includes(banToken), `${modeLabel}(${fw.id}): missing hamburger/drawer ban "${banToken}"`);
+  }
+  assert.ok(String(tokens.nav_menu_policy || '').includes('ban hamburger/drawer'), `${modeLabel}(${fw.id}): nav_menu_policy missing hamburger ban`);
+
+  // Guardrail 3: full-width hero + frameless transparent 3D
+  for (const heroToken of ['full-width edge-to-edge w-full', 'no max-width/inset/boxed/rounded card wrapper', 'frameless transparent 3D', 'no box, border, opaque canvas bg, or white panel']) {
+    assert.ok(directives.includes(heroToken), `${modeLabel}(${fw.id}): missing hero/3D rule "${heroToken}"`);
+  }
+  assert.ok(String(tokens.hero_layout_policy || '').includes('frameless transparent 3D'), `${modeLabel}(${fw.id}): missing hero_layout_policy token`);
+
+  // Guardrail 4: scrolled-header >=4.5:1 contrast across light, dark, and system
+  for (const hdrToken of ['scrolled sticky header token pair', '--header-scrolled-bg', '--header-scrolled-fg', '>=4.5:1', 'light, dark, system', 'never inherit unchecked']) {
+    assert.ok(directives.includes(hdrToken), `${modeLabel}(${fw.id}): missing scrolled-header contrast rule "${hdrToken}"`);
+  }
+  assert.ok(String(tokens.scrolled_header_contrast || '').includes('>=4.5:1 in light, dark, system'), `${modeLabel}(${fw.id}): missing scrolled_header_contrast token`);
+  assert.ok(cssBlock.includes('--header-scrolled-bg:') && cssBlock.includes('--header-scrolled-fg:'), `${modeLabel}(${fw.id}): css_tokens_block missing scrolled header tokens`);
+
+  // Guardrail 5: uniform glassmorphism including nested/inner cards; ban plain white & ad-hoc tints
+  for (const glassToken of ['uniform glass on ALL cards', 'nested/inner cards', 'consistent 1px luminous hairline borders', 'ban plain white/opaque cards', 'ad-hoc corner tints']) {
+    assert.ok(directives.includes(glassToken), `${modeLabel}(${fw.id}): missing uniform glass rule "${glassToken}"`);
+  }
+  assert.ok(String(tokens.glass_card_uniformity || '').includes('nested/inner cards'), `${modeLabel}(${fw.id}): missing glass_card_uniformity token`);
+
+  // Guardrail 6: ban THREE.Clock, require THREE.Timer/RAF, touch-action: none, zero runtime/build warnings
+  for (const rtToken of ['ban THREE.Clock', 'THREE.Timer or RAF delta', 'touch-action: none', '@use-gesture/drag targets', 'zero console errors, browser/build warnings, deprecations, CVEs']) {
+    assert.ok(directives.includes(rtToken), `${modeLabel}(${fw.id}): missing runtime hygiene rule "${rtToken}"`);
+  }
+  assert.ok(String(tokens.runtime_hygiene_policy || '').includes('THREE.Clock') && String(tokens.runtime_hygiene_policy || '').includes('touch-action: none'), `${modeLabel}(${fw.id}): missing runtime_hygiene_policy token`);
 }
 
 function testFourFrameworkSpecParity(srcDir: string): void {
@@ -174,6 +211,9 @@ async function testGenerativeUiHero4SlidesAndParity(): Promise<void> {
     const out = rendered[fw];
     assert.ok(out.code.includes('Slide Four'), `${fw}: 4th hero slide must render`);
     assert.ok(out.css.includes('transition: transform 280ms'), `${fw}: .kui-glass card transition missing`);
+    assert.ok(out.css.includes('--header-scrolled-bg:') && out.css.includes('--header-scrolled-fg:'), `${fw}: scrolled header contrast tokens missing`);
+    assert.ok(out.css.includes('.kui-hero-stage { width: 100%; border-radius: 0; border: 0;'), `${fw}: full-width frameless hero stage missing`);
+    assert.ok(out.css.includes('touch-action: none') && out.css.includes('@media (min-width: 768px) { [data-bottom-dock] { display: none; } }'), `${fw}: touch-action or mobile-only bottom dock rule missing`);
     assert.ok(out.code.includes('sync_cards') && out.code.includes('Item A') && out.code.includes('<table'), `${fw}: list/table/action parity regressed`);
   }
 }

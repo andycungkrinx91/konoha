@@ -958,11 +958,11 @@ Comprehensive multi-client, cross-platform verification matrix across 8 supporte
 | **18. Jonin Astra/Fable & Cross-Framework Motion Skills** | `PASS` | `PASS` | `PASS` | `tests/test_jonin_motion_skills.ts` (`motion-nextjs`, `motion-nuxt`, `motion-svelte`, `motion-angular`, `framer-motion-animator`, dynamic storytelling directives) | `PASS` |
 | **19. Live Agent Activity Spider & Bottom Dock E2E** | `PASS` | `PASS` | `PASS` | `tests/e2e/agent_activity_and_ui.spec.ts` (`GET /api/v1/activity/live`, `/activity` spider network, 180° flip animation, zoom/pan, node inspector, `BottomDock.svelte`, hidden Yamanaka/3D Studio menus) | `PASS` |
 
-## Section 37: v2.2.18 Master Engineering, Orchestration & Web UI Overhaul
+## Section 37: Historical v2.2.18 Master Engineering, Orchestration & Web UI Overhaul (Archived Snapshot)
 
 | # | Benchmark / Test Suite | Verification Method | Expected Result | Status |
 |---|---|---|---|---|
-| **1. Benchmark 1: use_skills Token Reduction** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 1) | Replaces 12.1k token unoptimized skill dump with compact reference-based summaries; first-turn savings >= 83% (achieved 96.0%), deduplicated savings (achieved 97.2%) | `PASS` (verified) |
+| **1. Benchmark 1: use_skills Token Reduction** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 1) | Historical v2.2.18 gate (archived vs. 12.1k unoptimized skill dump; live schema footprints tracked in `docs/architecture/TOKEN-BASELINE.md`): first-turn savings threshold >= 83% (historical snapshot: 96.0%, deduplicated: 97.2%) | `PASS` (historical v2.2.18 record) |
 | **2. Benchmark 2: Command Routing Accuracy** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 2) | Classifies 12 realistic prompts across `/konoha` full orchestration, direct `/<subagent>` fast-track, normal pass-through, and help; accuracy >= 95% (achieved 12/12 100%) | `PASS` (verified) |
 | **3. Benchmark 3: Long-Context Preservation** | `tests/test_konoha_2_2_18_master.ts` (Benchmark 3) | 3,200-line simulated context; verifies head, middle markers, and tail are preserved across plan compaction without silent loss | `PASS` (verified) |
 | **4. Test 4: LangGraph Orchestration & Parallel Spawning** | `tests/test_konoha_2_2_18_master.ts` (Test 4) | Direct `/genin` invokes fast-track with mandatory `@kage` review; parallel workflow spawns independent nodes concurrently with overlapping intervals in `parallel_execution_proof`; always-on `@advisor` supervises all stages | `PASS` (verified) |
