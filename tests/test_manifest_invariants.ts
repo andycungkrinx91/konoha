@@ -33,9 +33,7 @@ const rootDeps = rootPkg.dependencies || {};
 const allowedRootDeps = [
   '@bufbuild/protobuf',
   'docx',
-  'xlsx-populate',
   'playwright',
-  'pptxgenjs',
   'hash-wasm',
   '@langchain/core',
   '@langchain/langgraph',

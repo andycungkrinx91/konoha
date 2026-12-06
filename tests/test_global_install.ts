@@ -55,7 +55,7 @@ function check() {
   );
   console.log('  ok   no bundleDependencies declared');
 
-  // A shipped tarball exists and carries node_modules.
+  // A shipped tarball exists and ships dist/ with no node_modules.
   const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pack_'));
   const prefix = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gprefix_'));
   try {
