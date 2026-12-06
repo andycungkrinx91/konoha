@@ -40,8 +40,8 @@ check('package.json overrides only duplicates documented yaml security pins', ()
   const keys = Object.keys(pkg.overrides || {}).sort();
   assert.deepStrictEqual(
     keys,
-    ['globalthis', 'image-size', 'isarray', 'readable-stream', 'safe-buffer', 'setimmediate'],
-    'package.json#overrides must stay empty except documented security/Socket pins mirrored for npm/Socket resolution; pnpm-workspace.yaml is authoritative'
+    ['globalthis'],
+    'package.json#overrides must mirror only the remaining active npm/Socket pin (globalthis); pnpm-workspace.yaml is authoritative'
   );
 });
 

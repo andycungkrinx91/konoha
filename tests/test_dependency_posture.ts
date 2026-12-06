@@ -24,17 +24,19 @@ assert.ok(!lock.includes('/lodash/'), 'pnpm-lock.yaml must not reference a lodas
 assert.ok(!(pkg.dependencies || {}).lodash && !(pkg.devDependencies || {}).lodash, 'lodash must not be a direct dependency');
 console.log('  ok   lodash absent from manifest and lockfile');
 
-// xlsx-populate ships as a pnpm patch that drops lodash and the prebuilt browser bundle.
-assert.ok(
-  /"?xlsx-populate@1\.21\.0"?:\s*"?patches\/xlsx-populate@1\.21\.0\.patch"?/.test(workspace),
-  'pnpm-workspace.yaml must register the xlsx-populate patch'
-);
-const patch = read('patches/xlsx-populate@1.21.0.patch');
-assert.ok(/^\+'use strict';/m.test(patch) || patch.includes('lodash-lite'), 'patch must add the lodash-lite shim');
-assert.ok(/^-\s+"lodash":/m.test(patch), 'patch must remove the lodash dependency');
-assert.ok(/^-\s+"browser":/m.test(patch), 'patch must remove the browser bundle entry point');
-assert.ok(/^deleted file mode/m.test(patch), 'patch must delete the prebuilt browser bundle');
-console.log('  ok   xlsx-populate patch removes lodash and the browser bundle');
+// The OOXML writers are native: no workbook or deck library, no patch, no browser bundle.
+for (const removed of ['pptxgenjs', 'xlsx-populate']) {
+  assert.ok(!(pkg.dependencies || {})[removed], `${removed} must not be a dependency`);
+  assert.ok(!(pkg.bundleDependencies || []).includes(removed), `${removed} must not be bundled`);
+  assert.ok(!workspace.includes(removed), `pnpm-workspace.yaml must not patch ${removed}`);
+  assert.ok(!fs.existsSync(path.join(ROOT, 'node_modules', removed)), `${removed} must not be installed`);
+}
+for (const patch of ['patches/pptxgenjs@4.0.1.patch', 'patches/xlsx-populate@1.21.0.patch']) {
+  assert.ok(!fs.existsSync(path.join(ROOT, patch)), `${patch} must be deleted`);
+}
+assert.ok(!fs.existsSync(path.join(ROOT, 'patches', 'jszip@3.10.2.patch')), 'jszip patch must be deleted with its consumers');
+assert.ok(!fs.existsSync(path.join(ROOT, 'patches', 'string_decoder@1.3.0.patch')), 'string_decoder patch must be deleted with its consumers');
+console.log('  ok   pptxgenjs and xlsx-populate are gone with their patches and browser bundles');
 
 // The installed trees must match the patches. Three transitive or bundled packages ship
 //    browser builds whose `setImmediate` polyfill calls `new Function(""+e)`; Konoha only ever
@@ -55,23 +57,14 @@ function shipsAnyFile(target) {
 }
 
 const BUNDLED_SINKS = {
-  pptxgenjs: ['dist/pptxgen.bundle.js', 'dist/pptxgen.bundle.js.map'],
-  'xlsx-populate': ['browser', 'examples'],
-  // pnpm leaves an empty `dist/` after the patch deletes its two files; the sink is the files.
-  jszip: ['dist/jszip.js', 'dist/jszip.min.js'],
   // Upstream ships a scraper that fetches remote code and runs it in node:vm (Socket finding,
   // konoha-mcp@2.2.23). Konoha imports only cl100k_base encoding; the scraper is unreachable
   // from our runtime graph and is removed from the installed/published tree.
   'gpt-tokenizer': ['src/scraper']
 };
 for (const [pkg, entries] of Object.entries(BUNDLED_SINKS)) {
-  // jszip is transitive: it has no root link, so resolve it the way its consumers do.
   const link = path.join(ROOT, 'node_modules', pkg);
-  const root = fs.existsSync(link)
-    ? fs.realpathSync(link)
-    : path.dirname(require.resolve(`${pkg}/package.json`, {
-        paths: [fs.realpathSync(path.join(ROOT, 'node_modules', 'xlsx-populate'))]
-      }));
+  const root = fs.realpathSync(link);
   assert.ok(fs.existsSync(path.join(root, 'package.json')), `${pkg} must be installed to validate its shipped tree`);
   for (const entry of entries) {
     // pnpm removes the deleted files but may leave the now-empty parent
@@ -103,8 +96,6 @@ for (const pkg of Object.keys(BUNDLED_SINKS)) {
   }
 }
 for (const [pkg, patchFile] of [
-  ['pptxgenjs@4.0.1', 'patches/pptxgenjs@4.0.1.patch'],
-  ['jszip@3.10.2', 'patches/jszip@3.10.2.patch'],
   ['gpt-tokenizer@4.1.0', 'patches/gpt-tokenizer@4.1.0.patch']
 ]) {
   assert.ok(workspace.includes(patchFile), `pnpm-workspace.yaml must register ${pkg} -> ${patchFile}`);
@@ -124,7 +115,7 @@ assert.ok(/onnxruntime-node:\s*false/.test(workspace), 'onnxruntime-node postins
 console.log('  ok   onnxruntime-node postinstall denied');
 
 // Exact pins for every bundled or patched dependency, so a publish cannot drift.
-for (const dep of ['xlsx-populate', 'pptxgenjs', 'cfb', 'docx', 'playwright', 'hash-wasm']) {
+for (const dep of ['docx', 'playwright', 'hash-wasm']) {
   const range = (pkg.dependencies || {})[dep];
   assert.ok(range, `${dep} must be a declared dependency`);
   assert.ok(
@@ -149,33 +140,19 @@ assert.ok(
 assert.ok(!publish.includes('--no-frozen-lockfile'), 'publish workflow must not use --no-frozen-lockfile');
 console.log('  ok   publish installs from the frozen lockfile');
 
-// Socket/stream overrides must match across pnpm-workspace.yaml, package.json#overrides,
-//    and the bundled jszip/string_decoder manifests so npm and Socket.dev never resolve
-//    legacy isarray@1.0.0, safe-buffer@5.1.2/5.2.1, readable-stream@2.3.8, or setimmediate@1.0.5.
+// Active Socket override must stay aligned while unused stream/array overrides are gone.
 assert.ok(
-  /"?isarray"?:\s*"?npm:@socketregistry\/isarray@1\.0\.8"?/.test(workspace),
-  'isarray override must resolve to @socketregistry/isarray@1.0.8'
+  /"?globalthis"?:\s*"?npm:@socketregistry\/globalthis@1\.0\.7"?/.test(workspace),
+  'globalthis override must resolve to @socketregistry/globalthis@1.0.7'
 );
-assert.ok(!/isarray@1\.0\.7/.test(lock) && !/isarray@1\.0\.7/.test(workspace), 'no stale isarray@1.0.7 override');
-assert.ok(
-  workspace.includes('patches/string_decoder@1.3.0.patch'),
-  'pnpm-workspace.yaml must register string_decoder@1.3.0 -> patches/string_decoder@1.3.0.patch'
-);
-const resolveTransitiveManifest = (pkgName, fromDirs) => {
-  const manifestPath = require.resolve(`${pkgName}/package.json`, { paths: fromDirs });
-  return { dir: path.dirname(manifestPath), pkg: JSON.parse(fs.readFileSync(manifestPath, 'utf8')) };
-};
-const jszip = resolveTransitiveManifest('jszip', [fs.realpathSync(path.join(ROOT, 'node_modules', 'xlsx-populate'))]);
-assert.strictEqual(jszip.pkg.dependencies['readable-stream'], '^3.6.2', 'patched jszip must pin readable-stream ^3.6.2');
-assert.strictEqual(jszip.pkg.dependencies.setimmediate, 'npm:immediate@^3.3.0', 'patched jszip must alias setimmediate to immediate@^3.3.0');
-const readableStream = resolveTransitiveManifest('readable-stream', [jszip.dir]);
-const stringDecoder = resolveTransitiveManifest('string_decoder', [readableStream.dir]);
-assert.strictEqual(
-  stringDecoder.pkg.dependencies['safe-buffer'],
-  'npm:@socketregistry/safe-buffer@1.0.9',
-  'patched string_decoder must alias safe-buffer to @socketregistry/safe-buffer@1.0.9'
-);
-console.log('  ok   isarray/safe-buffer/readable-stream/setimmediate overrides and bundled manifests aligned');
+for (const unused of ['isarray', 'safe-buffer']) {
+  assert.ok(!new RegExp(`"?${unused}"?:`).test(workspace), `pnpm-workspace.yaml must not retain unused ${unused} override`);
+  assert.ok(!(pkg.overrides && pkg.overrides[unused]), `package.json#overrides must not retain unused ${unused} override`);
+}
+for (const legacy of ['jszip', 'string_decoder', 'readable-stream', 'pako', 'image-size', 'isarray', 'safe-buffer']) {
+  assert.ok(!fs.existsSync(path.join(ROOT, 'node_modules', legacy)), `${legacy} must leave the installed tree with its consumers`);
+}
+console.log('  ok   globalthis override holds and the retired stream/archive/isarray/safe-buffer packages and overrides are gone');
 
 // Copyleft packages may exist in the resolved tree only when this allowlist names
 //    them and docs/SECURITY.md explains them. Nothing here is bundled into the

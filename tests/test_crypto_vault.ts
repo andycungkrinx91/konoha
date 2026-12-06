@@ -69,10 +69,14 @@ async function runTests() {
   const legacyPlain = 'legacy_plaintext_api_token';
   assert.strictEqual(vault.decryptSecret(legacyPlain), legacyPlain, 'Plaintext without enc:v1: must pass through');
 
-  // Tamper resistance (GMAC authentication check)
+  // Tamper resistance (GCM auth-tag check). parts[4] is the tag, and the tag is
+  // uniformly random, so forcing a byte to '00' is a no-op 1 time in 256 — flip
+  // the bit instead so the tamper always changes the envelope.
+  const tagByte = parseInt(parts[4].slice(0, 2), 16);
   const tamperedParts = [...parts];
-  tamperedParts[4] = '00' + tamperedParts[4].slice(2); // alter 1 byte of ciphertext
+  tamperedParts[4] = (tagByte ^ 0xff).toString(16).padStart(2, '0') + tamperedParts[4].slice(2);
   const tampered = tamperedParts.join(':');
+  assert.notStrictEqual(tampered, cipher1, 'tampered envelope must differ from the original');
   assert.throws(
     () => vault.decryptSecret(tampered),
     /Crypto vault key unavailable or corrupted/i,

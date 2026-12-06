@@ -10,6 +10,8 @@ import {
   stripJsonComments,
   validateFileSyntax,
   backupConfigFile,
+  ensureBackupBeforeModify,
+  getHomeDir,
   loadOwnershipManifest,
   recordOwnership
 } from './config_backup_manager.js';
@@ -575,6 +577,66 @@ function applyTargetedTextPatch(
   };
 }
 
+/** Rewrite stale flat or `src/`/`bin/` Konoha runtime paths in a config string to `dist/src/` and `dist/bin/`. */
+function rewriteLegacyKonohaRuntimePaths(raw: string): { updated: string; changed: boolean } {
+  const updated = raw
+    .replace(/(\.konoha)(\\\\|\\|\/)bin(\\\\|\\|\/)cli\.js(?![\w.-])/g, '$1$2dist$2bin$3cli.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/)index\.js(?![\w.-])/g, '$1$2dist$2src$3file_tools_mcp.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)src(\\\\|\\|\/[A-Za-z0-9_./\\-]+\.js)(?![\w.-])/g, '$1$2dist$2src$3')
+    .replace(/(\.konoha)(\\\\|\\|\/)workflow_reminder\.js(?![\w.-])/g, '$1$2dist$2src$2workflow$2sannin-orchestrator$2workflow_reminder.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)file_tools_launcher\.sh(?![\w.-])/g, '$1$2dist$2src$2file_tools_launcher.sh')
+    .replace(/(\.konoha)(\\\\|\\|\/)(?:file_tools_launcher|file_tools_mcp)\.js(?![\w.-])/g, '$1$2dist$2src$2file_tools_launcher.js')
+    .replace(/(\.konoha)(\\\\|\\|\/)((?:file_tools_router|server|migrate|prompt_hook|antigravity_subagent_hook|antigravity_tool_sanitize_hook|cursor_bootstrap|tools_savings_logger)\.js)(?![\w.-])/g, '$1$2dist$2src$2$3');
+  return { updated, changed: updated !== raw };
+}
+
+export interface MigrateClientPathsOptions {
+  home?: string;
+  homeDir?: string;
+  konohaRoot?: string;
+  konohaHome?: string;
+  client?: string;
+  scope?: string;
+}
+
+/** Migrate legacy Konoha runtime paths across client config files, backing up changed home/managed configs first. */
+function migrateClientRuntimePaths(
+  configPaths: readonly string[],
+  options: MigrateClientPathsOptions = {}
+): { migrated: string[]; skipped: string[]; errors: string[] } {
+  const migrated: string[] = [];
+  const skipped: string[] = [];
+  const errors: string[] = [];
+  const homeDir = path.resolve(getHomeDir(options));
+  const hasExplicitRoot = Boolean(
+    options.konohaRoot || options.konohaHome || process.env.KONOHA_HOME || process.env.KONOHA_SKILLS_DB_DIR
+  );
+
+  for (const cfgPath of configPaths) {
+    if (!fs.existsSync(cfgPath)) {
+      skipped.push(cfgPath);
+      continue;
+    }
+    try {
+      const original = fs.readFileSync(cfgPath, 'utf8');
+      const { updated, changed } = rewriteLegacyKonohaRuntimePaths(original);
+      if (!changed) {
+        skipped.push(cfgPath);
+        continue;
+      }
+      const resolvedCfg = path.resolve(cfgPath);
+      if (hasExplicitRoot || resolvedCfg.startsWith(homeDir + path.sep)) {
+        ensureBackupBeforeModify(resolvedCfg, options);
+      }
+      fs.writeFileSync(cfgPath, updated, 'utf8');
+      migrated.push(cfgPath);
+    } catch (err) {
+      errors.push(`${cfgPath}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return { migrated, skipped, errors };
+}
+
 export {
   KONOHA_START_TAG,
   KONOHA_END_TAG,
@@ -592,5 +654,7 @@ export {
   mergeTextManagedBlock as mergePlainTextAppendOnly,
   removeKonohaOwnedEntries,
   computeLineDiffPatch,
-  applyTargetedTextPatch
+  applyTargetedTextPatch,
+  rewriteLegacyKonohaRuntimePaths,
+  migrateClientRuntimePaths
 };

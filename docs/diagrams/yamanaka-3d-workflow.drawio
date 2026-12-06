@@ -7,7 +7,7 @@
                 <mxCell id="y3d-title" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#0f172a;fontSize=24;fontStyle=1;align=left;verticalAlign=middle;" value="Yamanaka 3D Generative Asset &amp; Live Blender Workflow" vertex="1">
                     <mxGeometry height="40" width="880" x="40" y="20" as="geometry" />
                 </mxCell>
-                <mxCell id="y3d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 3D pipeline: 16-node LangGraph StateGraph (text_to_3d, image_to_3d, dsl_direct, refine_mode), Three.js/Manifold CSG, 6-step Blender &amp; /api/v1/3d/* · v2.2.26" vertex="1">
+                <mxCell id="y3d-subtitle" parent="1" style="text;html=1;strokeColor=none;fillColor=none;fontColor=#475569;fontSize=13;align=left;verticalAlign=middle;" value="Dedicated 3D pipeline: 16-node LangGraph StateGraph (text_to_3d, image_to_3d, dsl_direct, refine_mode), Three.js/Manifold CSG, 6-step Blender &amp; /api/v1/3d/* · v2.2.27" vertex="1">
                     <mxGeometry height="28" width="1320" x="40" y="62" as="geometry" />
                 </mxCell>
 

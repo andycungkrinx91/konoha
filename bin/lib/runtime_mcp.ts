@@ -415,15 +415,44 @@ function parseToolsFromSmokeStdout(stdout: string): string[] | null {
   return null;
 }
 
-function smokeTestKonohaFilesMcp(useLauncher = false) {
-  if (!fileExists(FILE_TOOLS_MCP_PATH)) {
-    return { ok: false, error: 'file_tools_mcp.js missing' };
+/**
+ * Boot the deployed MCP server over stdio and require a tools/list answer.
+ * `timeoutMs` bounds the probe so an upgrade never hangs on a wedged server;
+ * `serverPath` lets a caller probe a runtime mirror other than ~/.konoha.
+ *
+ * The child runs with `cwd` at the runtime root and without `NODE_PATH` or
+ * `KONOHA_*` project pointers: `tests/run_all.ts` exports `NODE_PATH` into every
+ * suite, which would let a deleted workspace package resolve from the golden
+ * seed and hide a broken mirror (CI shard 9/10, run 47594467664).
+ */
+interface SmokeOptions {
+  timeoutMs?: number;
+  serverPath?: string;
+}
+
+function smokeChildEnv(): Record<string, string> {
+  const cleanEnv: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value === undefined) continue;
+    const upper = key.toUpperCase();
+    if (upper === 'NODE_PATH' || upper === 'KONOHA_DAEMON') continue;
+    if (upper.startsWith('KONOHA_') && /(?:PROJECT|WORKSPACE|SKILLS_DB|DB_PATH|HOME|SOURCE_ROOT)/.test(upper)) continue;
+    cleanEnv[key] = value;
+  }
+  return cleanEnv;
+}
+
+function smokeTestKonohaFilesMcp(useLauncher = false, options: SmokeOptions = {}) {
+  const timeoutMs = options.timeoutMs || 60000;
+  const serverPath = options.serverPath || FILE_TOOLS_MCP_PATH;
+  if (!fileExists(serverPath)) {
+    return { ok: false, error: `${serverPath} missing` };
   }
 
-  const cleanEnv = Object.assign({}, process.env);
-  for (const k of Object.keys(cleanEnv)) {
-    if (k.toUpperCase() === 'KONOHA_DAEMON') delete cleanEnv[k];
-  }
+  const cleanEnv = smokeChildEnv();
+  // Pin cwd to the runtime root: the server walks up from cwd looking for
+  // packages/*/dist, so a repo cwd would resolve a package the mirror lost.
+  const childCwd = path.dirname(path.dirname(path.dirname(serverPath)));
 
   const input = [
     JSON.stringify({
@@ -446,13 +475,20 @@ function smokeTestKonohaFilesMcp(useLauncher = false) {
     }
   }
   if (!usedLauncher && !run) {
-    run = spawnSync(process.execPath, [FILE_TOOLS_MCP_PATH], {
-      input, encoding: 'utf-8', timeout: 60000, env: cleanEnv
+    // spawnSync kills the child on timeout, so a wedged server leaves no orphan.
+    run = spawnSync(process.execPath, [serverPath], {
+      input, encoding: 'utf-8', timeout: timeoutMs, killSignal: 'SIGKILL', env: cleanEnv, cwd: childCwd, windowsHide: true
     });
   }
 
   if (!run || run.status !== 0) {
-    const errText = run ? ((run.stderr || '').trim() || run.error?.message || `exit code ${run.status}`) : 'smoke command failed';
+    const timedOut = run?.error && (run.error as { code?: string }).code === 'ETIMEDOUT';
+    const stderrLines = String(run?.stderr || '').split('\n').map((l: string) => l.trim()).filter(Boolean);
+    // A MODULE_NOT_FOUND dump leads with a file:line frame; the cause is the Error line.
+    const causeLine = stderrLines.find((l: string) => /^(?:Error|TypeError|RangeError|SyntaxError):|Cannot find module/.test(l));
+    const errText = timedOut
+      ? `no initialize/tools/list answer within ${timeoutMs}ms`
+      : (run ? (causeLine || stderrLines[0] || run.error?.message || `exit code ${run.status}`) : 'smoke command failed');
     return { ok: false, error: usedLauncher ? `launcher failed: ${errText}` : errText };
   }
 

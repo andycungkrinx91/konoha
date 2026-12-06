@@ -173,7 +173,7 @@ function validateFileSyntax(filePath: string, rawContent: Buffer | string | null
 const CLIENT_REL_CONFIG_SPECS: Record<string, { global: string[][]; project: string[][] }> = {
   antigravity: {
     global: [
-      ['.gemini', 'settings.json'], ['.gemini', 'GEMINI.md'],
+      ['.gemini', 'settings.json'], ['.gemini', 'mcp_config.json'], ['.gemini', 'GEMINI.md'],
       ['.gemini', 'config', 'settings.json'], ['.gemini', 'config', 'mcp_config.json'],
       ['.gemini', 'config', 'hooks.json'], ['.gemini', 'config', 'GEMINI.md'], ['.gemini', 'config', 'AGENTS.md'],
       ['.gemini', 'antigravity', 'settings.json'], ['.gemini', 'antigravity', 'mcp_config.json'],
@@ -185,7 +185,7 @@ const CLIENT_REL_CONFIG_SPECS: Record<string, { global: string[][]; project: str
   },
   cursor: {
     global: [
-      ['.cursor', 'mcp.json'], ['.cursor', 'settings.json'], ['.cursor', 'cli-config.json'], ['.cursor', 'hooks.json'],
+      ['.cursor', 'mcp.json'], ['.cursor', 'mcp.yaml'], ['.cursor', 'settings.json'], ['.cursor', 'cli-config.json'], ['.cursor', 'hooks.json'],
       ['.cursor', 'rules', 'konoha.mdc'], ['.cursor', 'rules', 'rtk.mdc'],
       ['.config', 'Cursor', 'User', 'settings.json'],
       ['Library', 'Application Support', 'Cursor', 'User', 'settings.json'],
@@ -194,12 +194,12 @@ const CLIENT_REL_CONFIG_SPECS: Record<string, { global: string[][]; project: str
     project: [['.cursor', 'mcp.json'], ['.cursor', 'rules', 'konoha.mdc'], ['.cursor', 'rules', 'rtk.mdc']]
   },
   claude: {
-    global: [['.claude.json'], ['.claude', 'settings.json'], ['.claude', 'settings.local.json'], ['.claude', 'CLAUDE.md'], ['.claude', 'rules', 'rtk.md']],
+    global: [['.claude.json'], ['.claude.yaml'], ['.claude', 'settings.json'], ['.claude', 'settings.local.json'], ['.claude', 'mcp.json'], ['.claude', 'CLAUDE.md'], ['.claude', 'rules', 'rtk.md']],
     project: [['.mcp.json'], ['CLAUDE.md'], ['.claude', 'settings.json'], ['.claude', 'settings.local.json'], ['.claude', 'rules', 'rtk.md']]
   },
   opencode: {
     global: [
-      ['.config', 'opencode', 'opencode.json'], ['.config', 'opencode', 'settings.json'], ['.config', 'opencode', 'AGENTS.md'],
+      ['.config', 'opencode', 'opencode.json'], ['.config', 'opencode', 'config.json'], ['.config', 'opencode', 'settings.json'], ['.config', 'opencode', 'AGENTS.md'],
       ['.config', 'opencode', 'rules', 'konoha.md'], ['.config', 'opencode', 'rules', 'rtk.md'],
       ['.opencode', 'opencode.json'], ['.opencode', 'config.json'], ['.opencode', 'settings.json']
     ],
@@ -214,7 +214,7 @@ const CLIENT_REL_CONFIG_SPECS: Record<string, { global: string[][]; project: str
     project: [['.codex', 'config.toml'], ['.codex', 'settings.json'], ['AGENTS.md']]
   },
   pi: {
-    global: [['.pi', 'agent', 'mcp.json'], ['.pi', 'agent', 'settings.json'], ['.pi', 'agent', 'AGENTS.md'], ['.pi', 'agent', 'extensions', 'konoha-blocker.ts'], ['.pi', 'settings.json']],
+    global: [['.pi', 'agent', 'mcp-adapter.json'], ['.pi', 'agent', 'mcp.json'], ['.pi', 'agent', 'settings.json'], ['.pi', 'agent', 'AGENTS.md'], ['.pi', 'agent', 'extensions', 'konoha-blocker.ts'], ['.pi', 'mcp.json'], ['.pi', 'settings.json']],
     project: [['.pi', 'mcp.json'], ['.pi', 'settings.json']]
   },
   omp: {

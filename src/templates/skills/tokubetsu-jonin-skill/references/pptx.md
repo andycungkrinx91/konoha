@@ -50,11 +50,11 @@ When creating slide presentations:
   - *Good (Human)*: Bold metric card + 1 actionable sentence + visual architecture schematic or supporting data table.
 - **Stat Callouts as Visuals**: When presenting performance, savings, or metrics, render the number in massive 44–60pt bold font with a concise 12pt label below it.
 - **Asymmetric 2-Column Layouts**: Use 60/40 or 70/30 split layouts (e.g. left side big takeaway and key metrics, right side data table or architectural diagram).
-- **16:9 Widescreen Standard**: Always format for 16:9 widescreen (`layout: 'LAYOUT_WIDE'` in pptxgenjs, producing standard 13.333" x 7.5" slides; `slide_width = Inches(13.333)`, `slide_height = Inches(7.5)` in python-pptx). Note: `LAYOUT_16x9` in pptxgenjs defaults to 10" x 5.625" and must be avoided.
+- **16:9 Widescreen Standard**: Always format for 16:9 widescreen (`createPresentation()` produces standard 13.333" x 7.5" slides; `slide_width = Inches(13.333)`, `slide_height = Inches(7.5)` in python-pptx). Note: the 10" x 5.625" 16:9 variant must be avoided.
 - **Strict Coordinate Budget (Zero Canvas Spill)**: Constrain all slide content strictly between `y: 1.45"` and `6.05"` with cards/columns, placing footers at `y: 6.55"` to prevent canvas overflow.
 - **16:9 Widescreen Bottom Cover Invariant**: Title cover typography and metadata cards are anchored in the lower canvas (`top: 460px, left: 780px, width: 1060px`), with cascading diamond artwork floating in the upper half (`y: 320px, x: 320px`), ensuring clean whitespace and zero canvas spill.
 - **Strict Zero Watermark Invariant**: Under NO circumstances should presentation slide decks contain watermarks, translucent stamps, or background evaluation watermarks.
-- **Metadata Scrubbing**: Set core presentation properties (`creator`, `lastModifiedBy`, `title`) to the human author or project name; remove `python-pptx` and `pptxgenjs` tags.
+- **Metadata Scrubbing**: Set core presentation properties (`creator`, `lastModifiedBy`, `title`) to the human author or project name; remove `python-pptx` and any library generator tag.
 - **Mandatory Kage Review Gate**: Always use Kage review on every generated PPTX presentation.
 
 ---
@@ -72,12 +72,12 @@ When creating slide presentations:
 
 ---
 
-## 3. Node.js Implementation (`pptxgenjs`)
+## 3. Node.js Implementation (native PresentationML writer)
 
 ```javascript
-const pptxgen = require('pptxgenjs');
+const { createPresentation } = require('./ooxml_pptx');
 
-const pres = new pptxgen();
+const pres = createPresentation();
 pres.layout = 'LAYOUT_WIDE'; // Standard Office 16:9 widescreen (13.333" x 7.5")
 pres.author = 'Andy Setiyawan | Architecture Principal';
 pres.company = 'Konoha Engineering';
@@ -234,5 +234,5 @@ Before shipping any presentation:
 4. Verify presentation is strictly 16:9 widescreen format (`13.333` × `7.5` inches).
 5. Confirm zero generic bullet-point walls: every slide uses visual cards, stat callouts, or tables.
 6. Check font sizing: slide headlines ≥ 24pt, big numbers ≥ 44pt, body text 11–14pt.
-7. Verify core properties do not contain automated generator names (`python-pptx` or `pptxgenjs`).
+7. Verify core properties do not contain automated generator names (`python-pptx` or a library tag).
 8. Scan copy against the Zero-AI Human Writing rules.

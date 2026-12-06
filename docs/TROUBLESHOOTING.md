@@ -75,19 +75,22 @@ node --version  # Must be >= 24.0.0
 ### ❌ `Runtime not initialized. Run "konoha init --yes" first.`
 
 - **Cause**: the package is installed but `~/.konoha` has no runtime yet. `bin/cli.ts` detects `Cannot find module '…/.konoha/…'` and replaces the raw stack with this message.
-- **Fix**: `konoha init --yes`. Install mode notes: `npm install -g konoha-mcp@latest` (or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs no install-time script at all, so it cannot initialize the runtime for you — and it never will.
+- **Fix**: `konoha init --yes`. Install mode notes: `npm i -g konoha-mcp@latest` (preceded by `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user`, or `npm install -g ./konoha-mcp-<version>.tgz` from a packed tarball) runs no `konoha-mcp` install-time script, so it cannot initialize the runtime for you — and it never will.
 
 ---
 
-### ❌ `npm error code EALLOWSCRIPTS` during a global install (affected ≤ 2.2.19)
+### ❌ `npm error code EALLOWSCRIPTS` or npm 11+ `install-scripts` warning during a global install
 
-- **Cause**: 2.2.19 and earlier declared an install-time lifecycle script for a guidance-only shim. Stock npm refuses to run lifecycle scripts a package ships unless they are allowlisted, so the install aborted before the CLI was linked. The script itself never executed, and nothing depended on it — it only printed guidance.
-- **Fix**: upgrade to 2.2.20 or later, which ships no lifecycle script at all. Do **not** allowlist lifecycle scripts for this package (no `allowScripts` entry, no npmrc workaround) and do not re-add one; none is needed.
+- **Cause**: 2.2.19 and earlier declared a `konoha-mcp` lifecycle script that caused stock npm to abort before linking the CLI. In 2.2.20+, `konoha-mcp` ships no lifecycle script at all, while transitive embedding dependencies (`onnxruntime-node`, `protobufjs`) carry postinstall scripts that npm 11+ flags (`allowScripts`) unless permitted.
+- **Fix**: use 2.2.20 or later (no `konoha-mcp` postinstall script is needed or allowed), permit `onnxruntime-node,protobufjs` in user npm config (or pass `--allow-scripts=onnxruntime-node,protobufjs` one-shot), and install `konoha-mcp@latest`:
   ```bash
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
+  # Or one-shot without persisting user npm config:
+  # npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest
   konoha init --yes   # or: konoha upgrade
   ```
-- **Note**: the gate only fires when a package ships lifecycle scripts; 2.2.20 ships none, so an `EALLOWSCRIPTS` error means the old version is still being resolved.
+- **Note**: `konoha-mcp` itself still ships zero install hooks, so any `EALLOWSCRIPTS` failure mentioning `konoha-mcp` means an old version (<= 2.2.19) is being resolved; transitive `onnxruntime-node,protobufjs` warnings under npm 11+ are resolved by the `allow-scripts` step above.
 
 ---
 
@@ -97,7 +100,8 @@ node --version  # Must be >= 24.0.0
 - **Behavior**: the command exits `1`, leaves the existing installation and configuration modified by nothing, and does not continue into the runtime lifecycle. An `unverified` version read (`konoha --version` failing) also aborts the run rather than reporting a version it never confirmed.
 - **Fix**: install directly, then re-run:
   ```bash
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
   konoha upgrade --yes
   ```
 - **Windows / interrupted upgrade**: `~/.konoha/.upgrade_pending.json` marks an in-flight upgrade. If you see `Upgrade to <target> was interrupted. Re-run "konoha upgrade --yes".`, the previous run was killed mid-install (Windows cannot replace a running package, so it hits `EBUSY`). Startup still proceeds normally; just re-run the upgrade.
@@ -111,7 +115,8 @@ node --version  # Must be >= 24.0.0
 - **Fix**: find the shadowing copy and remove or update it, then re-run:
   ```bash
   which -a konoha        # every copy, in PATH order; the first one wins
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
   konoha upgrade --yes
   ```
   If the first entry is a shim you maintain, repoint it at the npm-installed CLI. Do not "fix" this by reordering `PATH` permanently — the next shell will just shadow it again.
@@ -169,7 +174,7 @@ node --version  # Must be >= 24.0.0
 - **Cause**: pnpm 12 no longer reads the `package.json#pnpm` block, and the `package.json#overrides` copy that duplicated the YAML was dead config (pnpm reads `pnpm-workspace.yaml#overrides`). Both were removed in 2.2.19.
 - **Current state**: `pnpm-workspace.yaml` carries `overrides` and **no `audit:` key at all** — no ignore list, no suppressions. CVE-2026-93753 is not suppressed (pnpm 12 has no CVE-level suppression), `GHSA-gcqx-w48m-w2h4` (`deepmerge`) was withdrawn upstream on 2026-11-16 and resolves to 4.1.2 anyway, and `GHSA-fc5q-39xc-vjpf` is fixed in the tree by a patch rather than waived.
 - **`GHSA-fc5q-39xc-vjpf` is patched, not ignored**: a repeated extglob whose body holds a bare wildcard compiled to nested unbounded quantifiers (`+(*a)` became `(?:[^/]*?a)+`) and backtracked exponentially on a short crafted string — 779 ms at 26 characters. `patches/picomatch@4.0.7.patch` makes `analyzeRepeatedExtglob` treat such a body as risky, so the extglob is emitted as literal text, and `tests/test_picomatch_redos_patch.ts` pins both the timings and the unchanged semantics of 20 realistic globs. Upstream published nothing past 4.0.7 and **withdrew the advisory on 2026-11-18**, so `pnpm audit --json` now reports no advisories at all while the resolved version string stays 4.0.7. The patch stays as defence in depth, and `tests/test_dependency_audit.ts` gates on *unapproved* advisories instead of pinning an exact set. Vendoring the package or overriding it to a git URL was rejected: `pnpm audit` does not evaluate `file:` dependencies at all, so a vendored copy at the vulnerable 4.0.7 still audits clean, which hides the package from the gate instead of fixing it.
-- **Documented npm/Socket exceptions**: `package.json#overrides` mirrors only the six pins npm and Socket.dev need when resolving the published manifest (`image-size`, `globalthis`, `isarray`, `readable-stream`, `safe-buffer`, `setimmediate`), pinned in `tests/test_pnpm_config_migration.ts` and `tests/test_dependency_audit.ts`. `pnpm-workspace.yaml` remains the single authority for pnpm (including its stricter `image-size >= 2.0.4` floor). Do not re-add `package.json#pnpm` or unreviewed overrides.
+- **Documented npm/Socket exceptions**: `package.json#overrides` mirrors only the remaining active pin npm and Socket.dev need when resolving the published manifest (`globalthis`), pinned in `tests/test_pnpm_config_migration.ts` and `tests/test_dependency_audit.ts`. `pnpm-workspace.yaml` remains the single authority for pnpm. Do not re-add `package.json#pnpm` or unreviewed overrides.
 - **Fix**: if you see the warning, you are on an old checkout. Pull 2.2.19+, run `pnpm install --frozen-lockfile`, and verify with `pnpm config get audit` → `undefined` (no `audit` key) plus `pnpm audit --json` → no advisories. That clean result is a withdrawn advisory, not a removed patch: `GHSA-fc5q-39xc-vjpf` was withdrawn upstream on 2026-11-18, and `patches/picomatch@4.0.7.patch` stays as defence in depth. See `docs/SECURITY.md` §9.1.
 
 ---
@@ -601,7 +606,8 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 * **nvm-windows**: Konoha works with [nvm-windows](https://github.com/coreybutler/nvm-windows). If `konoha` is missing after switching Node versions, re-run:
   ```powershell
   nvm use <version>
-  npm install -g konoha-mcp@latest
+  npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+  npm i -g konoha-mcp@latest
   ```
 * **Antigravity on Windows**: Antigravity IDE/CLI primarily supports macOS and Linux. Windows users should use [WSL2](https://learn.microsoft.com/en-us/windows/wsl/install) for full integration. Native Windows support is limited.
 * **Cursor on Windows**: Works natively on Windows; ensure `node` is on PATH.
@@ -751,8 +757,8 @@ Konoha does not create `~/.cursor/skills/` mirrors or symlinks. Skills are index
 
 - **Symptom**: `npx socket package score npm konoha-mcp@2.2.23 --json` reports `data.self.score.license === 90` and the deep score reports `70`; `konoha-mcp@2.2.19` reported `100`. Overall and vulnerability scores are unaffected. The number is sometimes reported as "92" — that figure does not reproduce against the published package; the measured values are 90 shallow and 70 deep.
 - **Cause**: `@huggingface/transformers@4.3.2` (added in `2.2.22`) hard-depends on `sharp`, which pulls the platform-specific prebuilt libvips packages `@img/sharp-libvips-*@1.3.4` under `LGPL-3.0-or-later`. Socket flags them `copyleftLicense` and `nonpermissiveLicense` (severity `low`). `sharp` itself is Apache-2.0; the deep score drops further because its tree carries the LGPL binaries. `pnpm.overrides` cannot change this — every `sharp` release depends on the same libvips family.
-- **Not the cause**: bundled document engines. `bundleDependencies` is `cfb`, `pptxgenjs`, `xlsx-populate`, and their 19-package closure is permissive throughout (Apache-2.0, MIT, ISC, BlueOak-1.0.0 — see `docs/SECURITY.md` §12.6). `marked` and `playwright` score `license: 80` in isolation with no license-category alert at all, so their contribution is not a licence defect.
-- **Compliance position**: no LGPL code is redistributed. The `@img/*` packages are installed by the consumer's package manager from their own tarballs, one per platform (`optional: true` in `pnpm-lock.yaml`), and are not in `bundleDependencies`. `docs/SECURITY.md` §12.6 records this alongside the `MPL-2.0` `lightningcss` build tooling; `NOTICE` stays limited to redistributed components because `NOTICE` ships in the npm tarball and listing non-redistributed `LGPL-3.0-or-later` / `MPL-2.0` identifiers there causes SPDX/Socket scanners to flag `konoha-mcp` itself (dropping the Socket license score from 90 to 70 in 2.2.24). `sharp` is imported unconditionally by `@huggingface/transformers`, so `--omit=optional` is not a workaround: it removes the embedding backend.
+- **Not the cause**: bundled document engines. Since `v2.2.27`, native OOXML writers replaced `pptxgenjs` and `xlsx-populate`, so `bundleDependencies` is empty and the tarball redistributes no packages (`cfb` and its `adler-32` / `crc-32` closure had no runtime `require` left — see `docs/SECURITY.md` Section 12.6; previously in `v2.2.23`, the 19-package closure was also permissive throughout). `marked` and `playwright` score `license: 80` in isolation with no license-category alert at all, so their contribution is not a licence defect.
+- **Compliance position**: no LGPL code is redistributed. The `@img/*` packages are installed by the consumer's package manager from their own tarballs, one per platform (`optional: true` in `pnpm-lock.yaml`), and are not in `bundleDependencies`. `docs/SECURITY.md` Section 12.6 records this alongside the `MPL-2.0` `lightningcss` build tooling; `NOTICE` stays limited to redistributed components because `NOTICE` ships in the npm tarball and listing non-redistributed `LGPL-3.0-or-later` / `MPL-2.0` identifiers there causes SPDX/Socket scanners to flag `konoha-mcp` itself (dropping the Socket license score from 90 to 70 in 2.2.24). `sharp` is imported unconditionally by `@huggingface/transformers`, so `--omit=optional` is not a workaround: it removes the embedding backend.
 - **Guard**: `tests/test_dependency_posture.ts` fails when a copyleft-licensed package outside `COPYLEFT_ALLOWLIST` appears in `node_modules/.pnpm`, when an allowlist entry matches nothing, when `docs/SECURITY.md` stops explaining one, or when a non-redistributed copyleft SPDX identifier appears in `NOTICE`. The allowlist names the whole `@img/sharp-` family, because the publisher declares the licence per platform: `@img/sharp-win32-x64@0.35.5` states `Apache-2.0 AND LGPL-3.0-or-later` while `@img/sharp-linux-x64@0.35.5` states `Apache-2.0` for the same libvips payload, so a `libvips`-only entry passes on Linux and fails the Windows runner. Each family pins the exact expressions reviewed for it, so a new package arriving under an allowlisted prefix with an unreviewed licence still fails. Packages are identified by realpath, so the `@img` link pnpm creates inside `sharp`'s store entry is inspected once instead of being counted as a second package. It deliberately does not assert the Socket license number — that score is computed server-side from a mutable alert set and would make CI flaky.
 - **The only way back to 100**: drop the `@huggingface/transformers` embedding backend, which is the sole reason `sharp` is in the tree.
 

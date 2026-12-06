@@ -86,6 +86,9 @@ import * as workflowDocMermaid from './workflow/tokubetsu-scribe/doc_engine_merm
 import * as workflowDocPdf from './workflow/tokubetsu-scribe/doc_engine_pdf.js';
 import * as workflowDocPresentation from './workflow/tokubetsu-scribe/doc_engine_presentation.js';
 import * as workflowDocSpreadsheet from './workflow/tokubetsu-scribe/doc_engine_spreadsheet.js';
+import * as workflowOoxmlPptx from './workflow/tokubetsu-scribe/ooxml_pptx.js';
+import * as workflowOoxmlXlsx from './workflow/tokubetsu-scribe/ooxml_xlsx.js';
+import * as workflowOoxmlZip from './workflow/tokubetsu-scribe/ooxml_zip.js';
 import * as workflowDocCoverDocx from './workflow/tokubetsu-scribe/document_cover_docx.js';
 import * as workflowDocCoverSvg from './workflow/tokubetsu-scribe/document_cover_svg.js';
 import * as workflowDocCover from './workflow/tokubetsu-scribe/document_cover.js';
@@ -245,6 +248,9 @@ export {
   workflowDocPdf,
   workflowDocPresentation,
   workflowDocSpreadsheet,
+  workflowOoxmlPptx,
+  workflowOoxmlXlsx,
+  workflowOoxmlZip,
   workflowDocCoverDocx,
   workflowDocCoverSvg,
   workflowDocCover,

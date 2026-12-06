@@ -37,8 +37,10 @@ On native Windows, child processes spawned by Antigravity IDE default to the Ele
 > If you prefer a manual setup or want to perform an initialization, run:
 
 ```bash
-# 1a. Persistent global install + init:
-npm install -g konoha-mcp@latest
+# 1a. Persistent global install (allowlist transitive embedding scripts for npm 11+) + init:
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
+# (Or one-shot: npm install -g --allow-scripts=onnxruntime-node,protobufjs konoha-mcp@latest)
 konoha init
 
 # 1b) Or ephemeral init without a persistent install (non-interactive CI form: add --yes):
@@ -50,7 +52,7 @@ konoha migrate --rebuild-embeddings
 # (or simply: konoha embed)
 ```
 
-Mode boundaries: `npm install -g konoha-mcp@latest` = persistent global install; `konoha upgrade --yes` = in-place upgrade of that install (exits `1` with `Upgrade aborted` if no package manager can install the target); `npm exec --package=konoha-mcp@latest -- konoha …` = ephemeral, no global install.
+Mode boundaries: `npm config set allow-scripts=onnxruntime-node,protobufjs --location=user` + `npm i -g konoha-mcp@latest` = persistent global install; `konoha upgrade --yes` = in-place upgrade of that install (exits `1` with `Upgrade aborted` if no package manager can install the target); `npm exec --package=konoha-mcp@latest -- konoha …` = ephemeral, no global install.
 
 This manual script or the auto-setup routine will:
 

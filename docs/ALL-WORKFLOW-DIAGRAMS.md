@@ -1,6 +1,6 @@
 # 🌊 Konoha Complete Workflows Architecture & Flow Diagrams
 
-This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.26 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `276` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
+This document defines all active architectural workflows within **Konoha** (`konoha-mcp`, v2.2.27 strict TypeScript monorepo: `packages/{contracts,primitives,kernel,domain,adapters,motion,skills}` + `apps/{cli,mcp-server,web}` — `282` `.ts` files in `packages/` and `73` `.ts` + `138` `.svelte` files in `apps/`) using native, responsive, and publication-ready **Mermaid** diagrams rendered in the canonical **Tokubetsu-Jonin Light Design Standard** (pure white canvas `#FFFFFF`, dark slate typography `#0F172A`, unified 4-color gradient-wash shapes across blue, orange, green, and red, and zero dark backgrounds).
 
 ---
 
@@ -1272,7 +1272,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.26)
+title: Yamanaka Text-to-3D Generation Pipeline & Agentic Blender Refinement (v2.2.27)
 config:
   theme: base
   themeVariables:
@@ -1351,7 +1351,7 @@ flowchart TD
 
 ```mermaid
 ---
-title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.26)
+title: Yamanaka Image-to-3D Upload, Relief Mesh & Blender Refinement Pipeline (v2.2.27)
 config:
   theme: base
   themeVariables:

@@ -9,6 +9,7 @@ const { copyFile } = require('../lib/prompt');
 const {
   SRC_DIR,
   DIST_SRC_DIR,
+  TEMPLATES_DIR,
   SKILLS_DB_DIR,
   FILE_TOOLS_MCP_PATH,
   FILE_TOOLS_ROUTER_PATH,
@@ -115,8 +116,8 @@ function repairFileToolsSubsystem(context: DoctorContext): void {
   checkAndRepairFile('file_tools_router.js', FILE_TOOLS_ROUTER_PATH, 'File Tools Router (file_tools_router.js)', context);
   checkAndRepairFile('file_tools_launcher.js', path.join(runtimeDistSrc, 'file_tools_launcher.js'), 'File Tools Launcher (file_tools_launcher.js)', context);
   checkAndRepairFile('tools_savings_logger.js', path.join(runtimeDistSrc, 'tools_savings_logger.js'), 'Tools Savings Logger (tools_savings_logger.js)', context);
-  checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context, SRC_DIR);
-  checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, SRC_DIR);
+  checkAndRepairFile('file_tools_launcher.sh', FILE_TOOLS_LAUNCHER_PATH, 'File Tools Launcher (file_tools_launcher.sh)', context, fileExists(path.join(SRC_DIR, 'file_tools_launcher.sh')) ? SRC_DIR : DIST_SRC_DIR);
+  checkAndRepairFile('mcp_tool_manifest.json', path.join(runtimeDistSrc, 'mcp_tool_manifest.json'), 'MCP Tool Manifest (mcp_tool_manifest.json)', context, fileExists(path.join(SRC_DIR, 'mcp_tool_manifest.json')) ? SRC_DIR : DIST_SRC_DIR);
 
   if (fileExists(FILE_TOOLS_LAUNCHER_PATH) && process.platform !== 'win32') {
     try { fs.chmodSync(FILE_TOOLS_LAUNCHER_PATH, 0o755); } catch { /* intentional fallback */ }
@@ -131,7 +132,10 @@ function repairFileToolsSubsystem(context: DoctorContext): void {
   // Measure grammar presence before syncRuntimeSubdirectories() copies assets/grammars.
   const hadGrammars = hasRuntimeGrammars(pkgGrammarsDir, grammarsDest);
 
-  const syncedSubdirs = syncRuntimeSubdirectories(SRC_DIR, SKILLS_DB_DIR);
+  const effectiveSyncSrc = fileExists(SRC_DIR)
+    ? SRC_DIR
+    : (process.env.KONOHA_UPGRADE_SOURCE_ROOT ? path.join(process.env.KONOHA_UPGRADE_SOURCE_ROOT, 'src') : SRC_DIR);
+  const syncedSubdirs = syncRuntimeSubdirectories(effectiveSyncSrc, SKILLS_DB_DIR);
   if (syncedSubdirs > 0) {
     context.record('Runtime Subdirectories', 'REPAIRED', `Synced ${syncedSubdirs} outdated or missing file(s)`);
     context.incrementRepairs();
@@ -139,7 +143,7 @@ function repairFileToolsSubsystem(context: DoctorContext): void {
     context.record('Runtime Subdirectories', 'HEALTHY', 'All runtime subdirectories verified');
   }
 
-  if (fileExists(pkgAssetsDir)) {
+  if (fileExists(pkgAssetsDir) && path.resolve(pkgAssetsDir) !== path.resolve(path.join(SKILLS_DB_DIR, 'assets'))) {
     copyRuntimeAssets(pkgAssetsDir, copyRecursive);
     context.record(
       'Runtime Grammars (assets/grammars)',
@@ -308,7 +312,7 @@ function cleanCyberPack(context: DoctorContext): void {
  */
 function restoreAnbu(context: DoctorContext): void {
   const { syncTemplateSkills } = require('../lib/runtime_lifecycle');
-  const anbuSrc = path.join(SRC_DIR, 'templates', 'skills', 'anbu-skill');
+  const anbuSrc = path.join(TEMPLATES_DIR, 'skills', 'anbu-skill');
   if (!fileExists(anbuSrc)) {
     context.record('ANBU skill', 'FAILED', `Template missing: ${anbuSrc}`);
     context.markError();

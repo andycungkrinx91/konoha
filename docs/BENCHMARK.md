@@ -93,7 +93,7 @@ Architectural comparison, which does not depend on a machine:
 
 | Architecture | Process model | Inter-agent communication |
 |:---|:---|:---|
-| **Konoha MCP Village (v2.2.26)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
+| **Konoha MCP Village (v2.2.27)** | One in-process daemon hosting every specialist | In-process calls, no IPC serialization |
 | Multi-process microservices | One runtime per agent | HTTP or gRPC over loopback |
 | Containerized agent swarms | One container per agent | Bridge network and overlay filesystem |
 
@@ -285,7 +285,7 @@ This section compares three operating modes using verified repository invariants
 
 ### 7.1 Capability and Engineering Matrix
 
-| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.26) |
+| Dimension | Without Konoha (Raw Harness) | With Konoha Legacy (Pre-v2.2.26 JS / Hybrid) | With Konoha Canonical TypeScript (v2.2.27) |
 |---|---|---|---|
 | **Core language and type safety** | Host harness only; no shared runtime contract | 355 JavaScript files in `src/`, 0 TypeScript files (`08a40c23`); JSDoc-only types | Strict TypeScript in `src/`, `bin/`, and `apps/web/` (`tsc --noEmit`, `noEmitOnError`), 0 handwritten legacy CJS exceptions, `packages/contracts/` and `packages/primitives/` workspace packages |
 | **Layer boundary enforcement** | None | Provisional warn-only rules; 10 violating cross-domain edges (112 requires) | `pnpm check:layers` (`scripts/check_layers.ts --enforce`); 27 cross-domain edges and 19 workspace edges, 0 violating edges |
@@ -299,7 +299,7 @@ This section compares three operating modes using verified repository invariants
 
 ### 7.2 Measured Performance and Token Footprint Comparison
 
-| Metric / Surface | Without Konoha | With Konoha Legacy (`08a40c23`) | With Konoha Canonical TypeScript (`v2.2.26`) | Source / Reproduction |
+| Metric / Surface | Without Konoha | With Konoha Legacy (`08a40c23`) | With Konoha Canonical TypeScript (`v2.2.26` baseline) | Source / Reproduction |
 |---|---|---|---|---|
 | **Cold-start instruction footprint** | Monolithic 45 KB+ workspace prompt files loaded every turn | Reduced via skill DB, partial legacy templates | Pointer contract `< 1.2 KB` (`1,097–1,211 bytes`); full rules loaded on demand via `get_skill` | `docs/ARCHITECTURE.md`, `tests/test_skill_pointer_budget.ts` |
 | **Context payload byte reduction** | 0% baseline (raw files and full command logs) | Bounded retrieval active on file and skill tools | 60–90% tool-payload corpus byte reduction (`tool_calls`); end-to-end provider tokens depend on task length vs. `+9,797` tok/turn schema cost (see Section 6B) | `docs/benchmarks/trust-benchmark.json`, `node scripts/generate_benchmark.ts --measure` |
@@ -311,7 +311,7 @@ This section compares three operating modes using verified repository invariants
 
 ### 7.3 Key Trade-Offs and Interpretation
 
-1. **Cold-start delta versus compile-time safety:** Moving from the `08a40c23` JavaScript tree to `v2.2.26` TypeScript increased cold router require time from `29.7 ms` to `44.11 ms` on the reference Linux Node v24.22.2 run (`+14.41 ms`). The shim-isolation measurement (`40.08 ms` via `src/` shim versus `40.29 ms` direct `dist/` require) confirms the `.js` compatibility shim adds no measurable overhead; the difference reflects additional runtime features and tool modules added across the interval rather than TypeScript compilation itself.
+1. **Cold-start delta versus compile-time safety:** Moving from the `08a40c23` JavaScript tree to the `v2.2.26` TypeScript tree increased cold router require time from `29.7 ms` to `44.11 ms` on the reference Linux Node v24.22.2 run (`+14.41 ms`). The shim-isolation measurement (`40.08 ms` via `src/` shim versus `40.29 ms` direct `dist/` require) confirms the `.js` compatibility shim adds no measurable overhead. Extra runtime features and tool modules account for that delta rather than TypeScript compilation itself.
 2. **Steady-state dispatch parity:** Warm tool dispatch (`0.46 ms` vs `0.40 ms`) remains sub-millisecond, far below LLM inference latency.
-3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.26` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, and deterministic HITL approval gates.
+3. **Eliminating silent drift:** Compared with both raw harnesses and the legacy JS build, `v2.2.27` closes silent failure modes through enforced layer rules, forced clean-slate upgrades, zero deprecated aliases, native OOXML writers, self-contained `dist/` bundles, and deterministic HITL approval gates.
 

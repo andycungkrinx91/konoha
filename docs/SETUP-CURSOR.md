@@ -1,6 +1,6 @@
 # Cursor IDE & Cursor CLI Setup Guide
 
-Konoha **v2.2.26** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
+Konoha **v2.2.27** supports **Cursor IDE** and **Cursor CLI** alongside Antigravity, Claude Code, OpenCode, Command Code, Codex, Pi, and OMP. The same `konoha` + `aislop` MCP stack and nine ninja subagents work across all environments.
 
 ## RTK (Rust Token Killer) — Token-Optimized Shell
 
@@ -37,8 +37,9 @@ Status: **Linux x64 and Windows 11 x64 (`docker/windows-vm`) verified at 2.2.23*
 Three modes — pick one:
 
 ```bash
-# Persistent global install, then wire Cursor:
-npm install -g konoha-mcp@latest
+# Persistent global install (allowlist transitive embedding scripts for npm 11+), then wire Cursor:
+npm config set allow-scripts=onnxruntime-node,protobufjs --location=user
+npm i -g konoha-mcp@latest
 konoha init
 
 # In-place upgrade of an existing global install:

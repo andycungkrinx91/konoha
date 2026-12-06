@@ -304,11 +304,7 @@ function verifySocketConfigInvariants() {
 function verifyOverrideResolution() {
   const pkg = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8'));
   const expectedOverrides = {
-    globalthis: 'npm:@socketregistry/globalthis@1.0.7',
-    isarray: 'npm:@socketregistry/isarray@1.0.8',
-    'readable-stream': '^3.6.2',
-    'safe-buffer': 'npm:@socketregistry/safe-buffer@1.0.9',
-    setimmediate: 'npm:immediate@^3.3.0'
+    globalthis: 'npm:@socketregistry/globalthis@1.0.7'
   };
   for (const [name, spec] of Object.entries(expectedOverrides)) {
     assert.strictEqual(
@@ -317,9 +313,17 @@ function verifyOverrideResolution() {
       `package.json#overrides must pin ${name} to ${spec} for npm/Socket resolution`
     );
   }
+  for (const retired of ['image-size', 'isarray', 'readable-stream', 'safe-buffer', 'setimmediate']) {
+    assert.strictEqual(
+      pkg.overrides && pkg.overrides[retired],
+      undefined,
+      `package.json#overrides must drop unused override ${retired}`
+    );
+  }
   const lockContent = fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
-  for (const resolved of ['@socketregistry/globalthis@1.0.7', '@socketregistry/safe-buffer@1.0.9', 'readable-stream@3.6.2', 'immediate@3.3.0']) {
-    assert.ok(lockContent.includes(resolved), `pnpm-lock.yaml must resolve ${resolved}`);
+  assert.ok(lockContent.includes('@socketregistry/globalthis@1.0.7'), 'pnpm-lock.yaml must resolve @socketregistry/globalthis@1.0.7');
+  for (const unusedOverride of ['@socketregistry/isarray', '@socketregistry/safe-buffer']) {
+    assert.ok(!lockContent.includes(unusedOverride), `pnpm-lock.yaml must not retain unused ${unusedOverride}`);
   }
   for (const legacyPkg of [
     'define-properties@1.2.1',
@@ -337,7 +341,7 @@ function verifyOverrideResolution() {
     const legacyPattern = new RegExp(`^\\s{2}${legacyPkg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:`, 'm');
     assert.ok(!legacyPattern.test(lockContent), `pnpm-lock.yaml must not resolve ${legacyPkg}`);
   }
-  console.log('✓ override resolution: Socket registry and stream overrides pinned in package.json and lockfile');
+  console.log('✓ override resolution: Socket registry globalthis override pinned and retired stream/isarray/safe-buffer overrides removed');
 }
 
 function main() {

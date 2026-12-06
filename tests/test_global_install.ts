@@ -8,8 +8,8 @@
  * `npm error code EALLOWSCRIPTS` on npm versions that gate install scripts, and
  * the hook never ran anyway. It is gone. What replaces it must still work:
  *
- *   - the published tarball carries its own runtime deps (`bundleDependencies`),
- *     because a pnpm workspace symlink tree does not survive `npm pack`;
+ *   - the published tarball carries no `node_modules` at all: `bundleDependencies`
+ *     is gone, so a pnpm workspace symlink tree cannot leak into the pack;
  *   - no install script fires;
  *   - the CLI, MCP entry point, and PPTX export all run from the installed tree.
  *
@@ -46,12 +46,16 @@ function check() {
   );
   console.log('  ok   no install hooks declared');
 
-  // Runtime deps must be bundled: a global install gets no workspace.
-  const bundled = pkg.bundleDependencies || pkg.bundledDependencies || [];
-  assert.ok(bundled.includes('pptxgenjs'), 'bundleDependencies must include pptxgenjs');
-  console.log(`  ok   bundleDependencies: ${bundled.join(', ')}`);
+  // Nothing is bundled any more: the native OOXML writers removed the last
+  //   bundled package, so a global install resolves deps from the registry.
+  assert.strictEqual(
+    pkg.bundleDependencies ?? pkg.bundledDependencies,
+    undefined,
+    'package.json must declare no bundleDependencies'
+  );
+  console.log('  ok   no bundleDependencies declared');
 
-  // A shipped tarball exists and carries node_modules.
+  // A shipped tarball exists and ships dist/ with no node_modules.
   const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pack_'));
   const prefix = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_gprefix_'));
   try {
@@ -62,16 +66,22 @@ function check() {
 
     const entries = sh('tar', ['-tzf', tgzPath]);
     assert.ok(entries.includes('package/dist/bin/cli.js'), 'tarball must ship dist/bin/cli.js');
-    assert.ok(entries.includes('package/src/migrate.js'), 'tarball must ship src/');
+    assert.ok(entries.includes('package/dist/src/migrate.js'), 'tarball must ship dist/src/');
     assert.ok(
-      entries.includes('package/node_modules/pptxgenjs/package.json'),
-      'tarball must ship bundled node_modules/pptxgenjs (global install has no workspace)'
+      !/^package\/node_modules\//m.test(entries),
+      'tarball must not ship any node_modules package'
     );
+    for (const retired of ['pptxgenjs', 'xlsx-populate', 'cfb', 'jszip', 'image-size']) {
+      assert.ok(
+        !entries.includes(`package/node_modules/${retired}/`),
+        `tarball must not ship retired node_modules/${retired}`
+      );
+    }
     assert.ok(
       !entries.includes('package/bin/postinstall.js'),
       'tarball must not ship the deleted postinstall script'
     );
-    console.log(`  ok   packed ${tgz} (${(fs.statSync(tgzPath).size / 1048576).toFixed(1)}M with bundled deps)`);
+    console.log(`  ok   packed ${tgz} (${(fs.statSync(tgzPath).size / 1048576).toFixed(1)}M, no bundled deps)`);
 
     // Global-style install into an isolated prefix, no prompts, no scripts.
     sh('npm', ['install', '-g', '--prefix', prefix, tgzPath, '--no-audit', '--no-fund', '--loglevel=error'], {
@@ -88,55 +98,41 @@ function check() {
     assert.match(version, /\d+\.\d+\.\d+/, `installed CLI must report a version, got "${version}"`);
     console.log(`  ok   installed CLI reports ${version}`);
 
-    // image-size resolves compliantly in the installed tree.
+    // The installed tree carries no bundled dependency and no retired OOXML engine.
     const pkgPath = path.join(prefix, 'lib', 'node_modules', 'konoha-mcp');
-    const isPkg = path.join(pkgPath, 'node_modules', 'pptxgenjs', 'package.json');
-    assert.ok(fs.existsSync(isPkg), 'installed tree must contain bundled pptxgenjs');
-    const resolved = JSON.parse(
-      sh(process.execPath, ['-e', `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(pkgPath, 'node_modules', 'image-size', 'package.json'))}).version))`])
-    );
-    const [maj, min] = resolved.split('.').map(Number);
-    assert.ok(maj > 2 || (maj === 2 && min >= 0), `installed image-size ${resolved} must be >= 2.0.3`);
-    console.log(`  ok   installed image-size ${resolved}`);
-
-    // The cfb patch is only effective if the patched copy ships AND is the one
-    // xlsx-populate resolves. Both halves are asserted; either alone is a silent no-op.
-    const cfbDir = path.join(pkgPath, 'node_modules', 'cfb');
-    assert.ok(fs.existsSync(cfbDir), 'installed tree must contain bundled cfb');
     assert.ok(
-      !fs.readFileSync(path.join(cfbDir, 'cfb.js'), 'utf8').includes('Sh33tJ5'),
-      'bundled cfb must carry the seed-artifact patch'
+      !fs.existsSync(path.join(pkgPath, 'node_modules', 'cfb')),
+      'installed tree must not contain a bundled cfb'
     );
-    const xpResolved = sh(process.execPath, ['-e',
-      `process.stdout.write(require.resolve('cfb', { paths: [${JSON.stringify(path.join(pkgPath, 'node_modules', 'xlsx-populate'))}] }))`
-    ]).trim();
-    assert.strictEqual(
-      path.resolve(xpResolved),
-      path.resolve(path.join(cfbDir, 'cfb.js')),
-      `xlsx-populate resolved ${xpResolved}, not the bundled patched cfb`
-    );
-    console.log('  ok   xlsx-populate resolves the bundled patched cfb');
+    for (const retired of ['pptxgenjs', 'xlsx-populate']) {
+      assert.ok(
+        !fs.existsSync(path.join(pkgPath, 'node_modules', retired)),
+        `installed tree must not contain retired ${retired}`
+      );
+    }
+    console.log('  ok   installed tree bundles nothing and carries no retired OOXML engine');
 
-    // PPTX export works from the installed copy (the real user-visible path).
+    // Native PPTX export works from the installed copy (the real user-visible path).
     const pptxOut = path.join(prefix, 'probe.pptx');
     sh(process.execPath, ['-e', `
-      const PptxGenJS = require(${JSON.stringify(path.join(pkgPath, 'node_modules', 'pptxgenjs'))});
-      const p = new PptxGenJS();
-      const s = p.addSlide();
-      s.addImage({ data: 'image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==', x: 0, y: 0, w: 1, h: 1 });
-      p.writeFile({ fileName: ${JSON.stringify(pptxOut)} }).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });
+      const { presentationCreate } = require(${JSON.stringify(path.join(pkgPath, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_presentation.js'))});
+      presentationCreate({
+        output_path: ${JSON.stringify(pptxOut)},
+        title: 'Probe',
+        slides: [{ layout: 'content', title: 'Installed Slide', body: ['Native OOXML'] }]
+      }).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });
     `]);
-    assert.ok(fs.statSync(pptxOut).size > 5000, 'installed tree must be able to write a PPTX');
+    assert.ok(fs.statSync(pptxOut).size > 3000, 'installed tree must be able to write a PPTX');
     console.log('  ok   installed tree writes a PPTX');
 
-    // XLSX export exercises the patched cfb through xlsx-populate (the only consumer).
+    // Native XLSX export works from the installed copy without third-party workbook deps.
     const xlsxOut = path.join(prefix, 'probe.xlsx');
     sh(process.execPath, ['-e', `
-      const XP = require(${JSON.stringify(path.join(pkgPath, 'node_modules', 'xlsx-populate'))});
-      XP.fromBlankAsync()
-        .then((wb) => { wb.sheet(0).cell('A1').value('ok'); return wb.toFileAsync(${JSON.stringify(xlsxOut)}); })
-        .then(() => process.exit(0))
-        .catch((e) => { console.error(e.message); process.exit(1); });
+      const { spreadsheetCreate } = require(${JSON.stringify(path.join(pkgPath, 'dist', 'src', 'workflow', 'tokubetsu-scribe', 'doc_engine_spreadsheet.js'))});
+      spreadsheetCreate({
+        output_path: ${JSON.stringify(xlsxOut)},
+        sheets: [{ name: 'Sheet1', headers: ['Status'], rows: [['ok']] }]
+      }).then(() => process.exit(0)).catch((e) => { console.error(e.message); process.exit(1); });
     `]);
     assert.ok(fs.statSync(xlsxOut).size > 1000, 'installed tree must be able to write an XLSX');
     console.log('  ok   installed tree writes an XLSX');

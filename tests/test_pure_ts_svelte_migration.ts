@@ -185,6 +185,14 @@ function checkLayerPackagesAndPrimitivesRuntime() {
     assert.throws(() => primitives.assertSafeRelativePath('bad\0path'), /NUL byte/);
     assert.strictEqual(primitives.isPathWithinRoot('/repo/app', '/repo/app/src/a.ts'), true);
     assert.strictEqual(primitives.isPathWithinRoot('/repo/app', '/repo/app-other/src/a.ts'), false);
+
+    const longName = `skills/${'a'.repeat(110)}/utf8-✓.md`;
+    const samplePayload = Buffer.from('hello-ustar-✓', 'utf8');
+    const tarBytes = primitives.createTar([{ name: longName, data: samplePayload }]);
+    const tarEntries = primitives.readTar(tarBytes);
+    assert.strictEqual(tarEntries.length, 1);
+    assert.strictEqual(tarEntries[0].name, longName);
+    assert.strictEqual(Buffer.from(tarEntries[0].data).toString('utf8'), 'hello-ustar-✓');
   } finally {
     fs.rmSync(outRoot, { recursive: true, force: true });
   }

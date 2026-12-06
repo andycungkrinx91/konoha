@@ -19,9 +19,20 @@ const { spawnSync } = require('child_process');
 const { fileExists } = require('./prompt');
 const { error, warn } = require('./format');
 const { swallow } = require('@konoha/kernel');
+const { SKILLS_DB_DIR } = require('./paths') as { SKILLS_DB_DIR: string };
+const { runtimeMcpBootFailure } = require('./runtime_boot_probe') as typeof import('./runtime_boot_probe.js');
+const { pruneRemovedMirrorFiles, pruneStaleDistArtifacts } = require('./mirror_prune') as typeof import('./mirror_prune.js');
 
-function syncMigratedClientPaths(logFn?: (msg: string) => void): { migrated: string[]; skipped: string[]; errors: string[] } {
-  const { migrateLegacyClientConfigPaths } = require('../commands/doctor_clients') as {
+function syncMigratedClientPaths(
+  logFn?: (msg: string) => void,
+  upgradeRoot?: string
+): { migrated: string[]; skipped: string[]; errors: string[] } {
+  const resolvedRoot = upgradeRoot || process.env.KONOHA_UPGRADE_SOURCE_ROOT || '';
+  const upgradedClientsMod = resolvedRoot ? path.join(resolvedRoot, 'dist', 'bin', 'commands', 'doctor_clients.js') : '';
+  const doctorClientsMod = upgradedClientsMod && fileExists(upgradedClientsMod)
+    ? upgradedClientsMod
+    : '../commands/doctor_clients';
+  const { migrateLegacyClientConfigPaths } = require(doctorClientsMod) as {
     migrateLegacyClientConfigPaths: () => { migrated: string[]; skipped: string[]; errors: string[] };
   };
   const result = migrateLegacyClientConfigPaths();
@@ -166,7 +177,8 @@ interface ForcedRuntimeSyncDeps {
   runMigration?: (opts: Record<string, unknown>) => Promise<{ ok?: boolean; missingRequired?: string[] }>;
   syncTemplateSkillsOrThrow?: () => void;
   deployKonohaCommands?: (() => unknown) | null;
-  syncMigratedClientPaths?: (logFn?: (msg: string) => void) => { migrated: string[]; skipped: string[]; errors: string[] };
+  syncMigratedClientPaths?: (logFn?: (msg: string) => void, upgradeRoot?: string) => { migrated: string[]; skipped: string[]; errors: string[] };
+  probeRuntimeMcpBoot?: typeof import('./runtime_boot_probe.js').probeRuntimeMcpBoot;
 }
 
 interface PostUpgradeDeps {
@@ -258,6 +270,14 @@ async function runForcedRuntimeSync(
     failures.push(`Template skill sync failed: ${reason}`);
   }
   try {
+    const bootFailure = runtimeMcpBootFailure(SKILLS_DB_DIR, { probe: deps.probeRuntimeMcpBoot });
+    if (bootFailure) failures.push(bootFailure);
+  } catch (err) {
+    const reason = messageOf(err);
+    swallow(err, 'upgrade_verify.probeRuntimeMcpBoot');
+    failures.push(`Runtime MCP server failed to boot: ${reason}`);
+  }
+  try {
     let deployCommands: (() => unknown) | undefined;
     if ('deployKonohaCommands' in deps) {
       deployCommands = deps.deployKonohaCommands || undefined;
@@ -281,7 +301,7 @@ async function runForcedRuntimeSync(
   if (options.migrateClientPaths !== false) {
     try {
       const syncPaths = deps.syncMigratedClientPaths || syncMigratedClientPaths;
-      const pathMigration = syncPaths(options.logStep);
+      const pathMigration = syncPaths(options.logStep, globalPkgRoot);
       migrationResult.migratedConfigs = pathMigration.migrated;
       migrationResult.migrationErrors = pathMigration.errors;
       failures.push(...pathMigration.errors.map((item) => `Client config path migration failed: ${item}`));
@@ -298,6 +318,11 @@ async function runForcedRuntimeSync(
   };
 }
 
+/**
+ * Boot the freshly synced runtime MCP server and require a real `tools/list`
+ * answer. A version string cannot see a missing workspace package, so this is
+ * the only check that proves the runtime require chain is intact.
+ */
 function assertForcedRuntimeSync(result: { ok: boolean; reason?: string }): void {
   if (!result.ok) {
     throw new Error(`Forced runtime sync failed: ${result.reason || 'one or more required steps failed'}`);
@@ -331,60 +356,90 @@ function expandGlobalPackageRoots(baseRoots: Iterable<string>): string[] {
   return Array.from(expanded);
 }
 
-function _pruneMissingDirEntries(srcDir: string, destDir: string, root: string): number {
-  let removed = 0;
-  let entries: Dirent[];
-  try {
-    entries = fs.readdirSync(destDir, { withFileTypes: true });
-  } catch {
-    return 0;
-  }
-  for (const entry of entries) {
-    if (entry.name === 'node_modules' || entry.name === '.git' || entry.name === 'tmp') continue;
-    const destItem = path.join(destDir, entry.name);
-    const srcItem = path.join(srcDir, entry.name);
-    if (!fs.existsSync(srcItem)) {
-      fs.rmSync(destItem, { recursive: true, force: true });
-      removed += 1;
+/** Every `require('./x')`/`require('../x')` specifier in a compiled file. */
+function collectRelativeRequires(code: string): string[] {
+  const specifiers: string[] = [];
+  const pattern = /require\(\s*(['"])(\.[^'"]*)\1\s*\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(code)) !== null) specifiers.push(match[2]);
+  return specifiers;
+}
+
+/**
+ * Compiled files under `dist/bin` that require a path outside `dist/`.
+ *
+ * The runtime mirror at `~/.konoha` ships `dist/` and `packages/*`, never a repo
+ * `src/`. A compiled `dist/bin` file that still asks for `../../../src/x` — the
+ * shape left behind by a stale pre-migration build — throws MODULE_NOT_FOUND on
+ * every CLI command, which is how `konoha upgrade` died at stage 3/7.
+ */
+function listRuntimeJsFiles(binDir: string): string[] {
+  const files: string[] = [];
+  const stack = [binDir];
+  while (stack.length > 0) {
+    const dir = stack.pop() as string;
+    let entries: Dirent[];
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
       continue;
     }
-    if (entry.isDirectory() && !entry.isSymbolicLink()) {
-      removed += _pruneMissingDirEntries(srcItem, destItem, root);
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) stack.push(full);
+      else if (entry.name.endsWith('.js')) files.push(full);
     }
   }
-  if (path.resolve(destDir) !== path.resolve(root)) {
-    try {
-      if (fs.readdirSync(destDir).length === 0) fs.rmdirSync(destDir);
-    } catch (err) {
-      swallow(err, 'upgrade_verify#pruneEmptyDir');
-    }
+  return files;
+}
+
+function escapingSpecifiers(file: string, distDir: string): string[] {
+  let code: string;
+  try {
+    code = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
   }
-  return removed;
+  return collectRelativeRequires(code).filter((specifier) => {
+    const rel = path.relative(distDir, path.resolve(path.dirname(file), specifier));
+    return rel.startsWith('..') || path.isAbsolute(rel);
+  });
 }
 
 /**
- * Remove stale files or directories inside a synced runtime mirror (`~/.konoha/src`
- * or `~/.konoha/dist`) that were deleted in the newer source package.
+ * POSIX-formatted relative path. `path.relative` returns `bin\\lib\\x.js` on
+ * Windows, which would make the offender list platform-dependent and break the
+ * shipped-artifact assertion in `tests/test_runtime_bundle_isolation.ts`.
  */
-function pruneRemovedMirrorFiles(srcDir: string, destDir: string): number {
-  if (!fileExists(srcDir) || !fileExists(destDir)) return 0;
-  if (path.resolve(srcDir) === path.resolve(destDir)) return 0;
-  return _pruneMissingDirEntries(srcDir, destDir, destDir);
+function toPosixRelative(from: string, to: string): string {
+  return path.relative(from, to).replace(/\\/g, '/');
+}
+
+function findEscapingRuntimeRequires(distDir: string): Array<{ file: string; specifier: string }> {
+  const binDir = path.join(distDir, 'bin');
+  if (!fileExists(binDir)) return [];
+  const offenders: Array<{ file: string; specifier: string }> = [];
+  for (const file of listRuntimeJsFiles(binDir)) {
+    for (const specifier of escapingSpecifiers(file, distDir)) {
+      offenders.push({ file: toPosixRelative(distDir, file), specifier });
+    }
+  }
+  return offenders;
 }
 
 /**
- * Remove stale dist/package.json or dist/src leftovers in a synced runtime dir
- * when the packed source package omits dev-only symlinks.
+ * Fail closed when a compiled `dist/bin` would not start from the deployed tree.
+ * Called after the mirror prune, so a healed runtime passes and only a genuinely
+ * broken build or package can raise.
  */
-function pruneStaleDistArtifacts(srcDist: string, destDist: string): void {
-  for (const rel of ['package.json', 'mcp_tool_manifest.json']) {
-    if (!fileExists(path.join(srcDist, rel))) {
-      try { fs.rmSync(path.join(destDist, rel), { force: true }); } catch { /* best-effort */ }
-    }
-  }
-  if (!fileExists(path.join(srcDist, 'src'))) {
-    try { fs.rmSync(path.join(destDist, 'src'), { recursive: true, force: true }); } catch { /* best-effort */ }
-  }
+function assertRuntimeImportsSelfContained(distDir: string): void {
+  const offenders = findEscapingRuntimeRequires(distDir);
+  if (offenders.length === 0) return;
+  const sample = offenders.slice(0, 5).map((entry) => `${entry.file} -> ${entry.specifier}`).join('; ');
+  throw new Error(
+    `dist/bin is not self-contained: ${offenders.length} compiled file(s) require a path outside dist/ (${sample}). ` +
+      'Run pnpm build:ts from the current source tree; a stale dist/ from before the src/ shim retirement must not ship.'
+  );
 }
 
 interface Semver {
@@ -500,8 +555,12 @@ function shouldRunLegacyUpgradeTransition(command?: string, wantsHelp = false): 
   const hasLegacyFlatLayout = fileExists(path.join(SKILLS_DB_DIR, 'src'))
     || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
     || fileExists(path.join(SKILLS_DB_DIR, 'file_tools_mcp.js'))
+    || fileExists(path.join(SKILLS_DB_DIR, 'file_tools_launcher.js'))
     || fileExists(path.join(SKILLS_DB_DIR, 'server.js'));
-  if (hasDistCli && !hasLegacyFlatLayout) return false;
+  const hasUpgradeSourceEnv = Boolean(process.env.KONOHA_UPGRADE_SOURCE_ROOT || process.env.KONOHA_PACK_BRIDGE_SOURCE_ROOT);
+  const missingSyncedTemplates = hasUpgradeSourceEnv
+    && !fileExists(path.join(SKILLS_DB_DIR, 'dist', 'templates', 'skills', 'genin-skill', 'SKILL.md'));
+  if (hasDistCli && !hasLegacyFlatLayout && !missingSyncedTemplates) return false;
   const runtimePresent = fileExists(path.join(SKILLS_DB_DIR, 'package.json'))
     || fileExists(path.join(SKILLS_DB_DIR, 'bin', 'cli.js'))
     || hasLegacyFlatLayout
@@ -590,6 +649,9 @@ export {
   expandGlobalPackageRoots,
   pruneRemovedMirrorFiles,
   pruneStaleDistArtifacts,
+  collectRelativeRequires,
+  findEscapingRuntimeRequires,
+  assertRuntimeImportsSelfContained,
   parseSemver,
   semverCompare,
   isAlreadyCurrentRegistryRelease,

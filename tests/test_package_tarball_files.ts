@@ -25,7 +25,7 @@ function packWithoutLeavingBridge(root, pack) {
 // also the only packer that reads a pnpm symlink tree once bundleDependencies is
 // set: `npm pack` aborts there with "Exit handler never called", which is an npm
 // defect, not a packaging failure. Assert against the tool that ships.
-test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, bundled cfb", () => {
+test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, src/templates/skills, and bundles nothing", () => {
   const root = path.resolve(__dirname, "..");
   const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
 
@@ -89,26 +89,28 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     assert.ok(paths.some((p) => p.startsWith(required)), `tarball must preserve ${required}`);
   }
 
-  // The patched cfb only reaches users inside the tarball: without it, or with
-  // the upstream Sh33tJ5 payload, XLSX output regresses on every install.
-  assert.ok(paths.some((p) => p.startsWith("node_modules/cfb/")), "tarball must bundle cfb");
+  // Native OOXML writers removed the last bundled package: cfb (and its adler-32 /
+  // crc-32 closure) had no runtime `require` left, so the tarball must ship no
+  // node_modules at all rather than an unpatched or unused copy.
+  assert.strictEqual(pkg.bundleDependencies, undefined, "package.json must declare no bundleDependencies");
+  assert.strictEqual(
+    paths.some((p) => p.startsWith("node_modules/")),
+    false,
+    "tarball must not bundle any node_modules package"
+  );
   assert.strictEqual(
     paths.some((p) => p.includes("Sh33tJ5")),
     false,
-    "bundled cfb must be the patched build"
+    "tarball must not carry the cfb seed artifact"
   );
 
-  // No patched package may ship a browser bundle. `pptxgenjs/dist/pptxgen.bundle.js` and
-  // `jszip/dist/*.js` are webpack/Browserify builds whose `setImmediate` polyfill is
-  // `new Function(""+e)`; Konoha loads `dist/pptxgen.cjs.js` and `jszip/lib/index.js`
-  // only. A stale node_modules after a patch edit re-ships them, so assert the packed
-  // artifact rather than trusting the patch file.
+  // The OOXML writers are native, so no workbook or deck library may reach the tarball:
+  // their browser bundles carry a `setImmediate` polyfill that is `new Function(""+e)`.
   for (const dead of [
-    "node_modules/pptxgenjs/dist/pptxgen.bundle.js",
-    "node_modules/pptxgenjs/dist/pptxgen.bundle.js.map",
-    "node_modules/xlsx-populate/browser/",
-    "node_modules/xlsx-populate/examples/",
-    "node_modules/jszip/dist/",
+    "node_modules/pptxgenjs/",
+    "node_modules/xlsx-populate/",
+    "node_modules/jszip/",
+    "node_modules/image-size/",
   ]) {
     assert.strictEqual(
       paths.filter((p) => p.startsWith(dead)).length,
@@ -117,29 +119,20 @@ test("pnpm pack excludes docs/ and preserves dist/bin/cli.js, apps/web/build, sr
     );
   }
 
-  // Bundled dependencies include Apache-2.0 packages (adler-32, cfb, crc-32), so NOTICE
-  // must ship with every distribution. The tarball redistributes every bundleDependency plus
-  // its transitive closure, so NOTICE must attribute each one and each must carry its own
-  // license file, or the distribution reads as relicensing them under Konoha's MIT license.
+  // Nothing is redistributed, so NOTICE must say so instead of attributing packages
+  // that no longer ship; a stale attribution would misreport the distribution.
   assert.ok(paths.includes("NOTICE"), "tarball must ship NOTICE");
   assert.ok(paths.includes("LICENSE"), "tarball must ship LICENSE");
   const notice = fs.readFileSync(path.join(root, "NOTICE"), "utf8");
-  const redistributed = [
-    "@types/node", "adler-32", "cfb", "crc-32", "image-size", "immediate",
-    "inherits", "jszip", "lie", "pako", "pptxgenjs", "readable-stream",
-    "safe-buffer", "sax", "setimmediate", "string_decoder", "undici-types",
-    "util-deprecate", "xlsx-populate",
-  ];
-  for (const pkg of redistributed) {
-    assert.ok(notice.includes(pkg), `NOTICE must attribute redistributed package ${pkg}`);
-    assert.ok(
-      paths.some((p) => p.startsWith(`node_modules/${pkg}/`) && /^licen[cs]e/i.test(p.slice(p.lastIndexOf("/") + 1))),
-      `node_modules/${pkg} must ship its own license file`
+  for (const retired of ["adler-32", "cfb", "crc-32"]) {
+    assert.strictEqual(
+      new RegExp(`^\\s*${retired}\\s`, "m").test(notice),
+      false,
+      `NOTICE must not attribute ${retired}: it is no longer redistributed`
     );
   }
-  for (const license of ["Apache-2.0", "MIT", "ISC", "BlueOak-1.0.0"]) {
-    assert.ok(notice.includes(license), `NOTICE must name the ${license} license it redistributes under`);
-  }
+  assert.ok(/no third-party packages/i.test(notice), "NOTICE must state that nothing is redistributed");
+  assert.ok(notice.includes("MIT"), "NOTICE must name the MIT license Konoha itself ships under");
   assert.strictEqual(
     /\b(LGPL-3\.0-or-later|MPL-2\.0|AGPL-3\.0)\b/.test(notice),
     false,

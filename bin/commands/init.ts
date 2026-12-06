@@ -15,12 +15,12 @@ const antigravityManager = require('../../src/antigravity_manager');
 const deployUtils = require('../../src/deploy_utils');
 const { installFileTools } = require('../../src/deploy_installer');
 const {
-  PROJECT_ROOT,
   SKILLS_DB_DIR,
   SERVER_PATH,
   USER_AGENTS_YAML_PATH,
   INSTALL_BUILD_MIGRATE_TIMEOUT_MS,
-  UI_PORT
+  UI_PORT,
+  resolvePackagedSkillsDir
 } = require('../lib/paths');
 const { fileExists, ensureDir } = require('@konoha/kernel');
 const {
@@ -47,6 +47,7 @@ const {
 } = require('../lib/runtime_install');
 const { migrateLegacyClientConfigPaths } = require('./doctor_clients');
 const { purgePackageCaches } = require('../lib/runtime_mcp');
+const { probeRuntimeMcpBoot } = require('../lib/runtime_boot_probe');
 const { installUv } = require('../lib/extension');
 const { parseRequestedClients, setupClientIntegrations } = require('./init_clients');
 const { executeInitMigration, renderInitSummary, measureEmbeddingCoverage, verifyRuntimeDeployment } = require('./init_migration');
@@ -327,11 +328,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
 
   if (await handleExistingInstallation(clientFlags, args, options)) return;
 
-  const templateSkillsDir = path.join(PROJECT_ROOT, 'src', 'templates', 'skills');
-  const packagedAgentsSkillsDir = path.join(PROJECT_ROOT, '.agents', 'skills');
-  const pkgSkillsDir = fileExists(templateSkillsDir)
-    ? templateSkillsDir
-    : packagedAgentsSkillsDir;
+  const pkgSkillsDir = resolvePackagedSkillsDir();
   if (!hasCanonicalGeninSkill(pkgSkillsDir)) {
     error(`Packaged canonical skill missing: ${path.join(pkgSkillsDir, 'genin-skill', 'SKILL.md')}`);
     process.exit(1);
@@ -340,6 +337,14 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
   cleanStaleRuntimeFiles();
   installFileTools(true);
   installCliRuntime();
+  // A fresh install must fail closed when the mirrored MCP server cannot boot:
+  // a version string and a present file both stay green on a broken require chain.
+  const bootProbe = probeRuntimeMcpBoot(SKILLS_DB_DIR);
+  if (!bootProbe.ok) {
+    error(`Runtime MCP server failed to boot: ${bootProbe.error || 'unknown error'}`);
+    error('Re-run: konoha init --yes');
+    process.exit(1);
+  }
 
   header('🌱 Seeding Canonical Subagent Skills');
   const skillsDirs = detectSkillsDirs();
@@ -366,7 +371,7 @@ async function cmdInit(args: string[] = [], options: InitOptions = {}): Promise<
     deployUtils.ensureGlobalGitExcludes();
     deployUtils.sanitizePollutedProjectGitignore(process.cwd());
     const { syncAllGlobalClientSkills } = require('@konoha/domain');
-    syncAllGlobalClientSkills({ clients: clientFlags.requestedClients || ['all'] });
+    syncAllGlobalClientSkills({ clients: clientFlags.requestedClients || ['all'], templatesRoot: pkgSkillsDir });
   } catch (_) { /* intentional fallback */ }
 
   const hasClientsToSetup = clientFlags.explicitSelection || (

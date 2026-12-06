@@ -1,5 +1,5 @@
-import { loadHostExternalPackage } from '../../host_bridges.js';
 import { resolveDynamicOutputPath } from './document_engine_common';
+import { createPresentation } from './ooxml_pptx';
 import {
   formatFooterText,
   resolveDocumentDesignTokens,
@@ -81,17 +81,10 @@ interface PptxInstanceLike {
   writeFile: (opts: { fileName: string }) => Promise<void>;
 }
 
-type PptxConstructor = new () => PptxInstanceLike;
-
-function getPptxGenJS(): PptxConstructor {
-  return loadHostExternalPackage<PptxConstructor>('pptxgenjs');
-}
-
 const PNG_MAGIC = 0x89504e47;
 
-// pptxgenjs resolves `path` as a filesystem read (fs.readFileSync) and `http*` as a
-// network GET. Konoha only ever embeds internally rendered artwork, so the boundary is
-// a Buffer in, base64 data URI out: no path or URL string can reach addImage.
+// Konoha only ever embeds internally rendered artwork, so the boundary is a Buffer in,
+// base64 data URI out: no path or URL string can reach the slide image writer.
 function addInlineImage(slide: PptxSlideLike, buffer: unknown, geometry?: ImageBoxGeometry): void {
   if (!Buffer.isBuffer(buffer) || buffer.length < 8 || buffer.readUInt32BE(0) !== PNG_MAGIC) {
     throw new Error('pptx image payload must be an in-memory PNG buffer');
@@ -315,8 +308,7 @@ function _renderChecklistLayout(
 
 async function presentationCreate(options: PresentationOptions = {}): Promise<PresentationResult> {
   const outputPath = resolveDynamicOutputPath(options.output_path, 'presentation.pptx');
-  const PptxGenJS = getPptxGenJS();
-  const pptx = new PptxGenJS();
+  const pptx: PptxInstanceLike = createPresentation();
 
   const tokens = resolveDocumentDesignTokens({
     title: options.title || 'Technical Architecture Presentation',

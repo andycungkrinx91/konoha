@@ -11,7 +11,7 @@
       "pinned_date": "2026-11-30T04:30:50Z",
       "license": "CC-BY-4.0 (content) / MIT (code)",
       "copyright": "Copyright (c) 2026 Sachin Sharma",
-      "reviewed_for_version": "2.2.26",
+      "reviewed_for_version": "2.2.27",
       "target_skill": "akatsuki-skill",
       "required_attribution_terms": [
         "CC BY 4.0",
@@ -57,7 +57,7 @@
         "mcp/",
         "commands/"
       ],
-      "change_notice": "Curated and adapted for Konoha's fail-closed akatsuki-lab local/dev/staging scope; external perimeter targeting, OSINT, CAPTCHA bypass, mobile/web3 pipelines, and upstream installer/CLI scripts are excluded."
+      "change_notice": "Curated and adapted for Konoha's fail-closed akatsuki-lab local/dev/staging scope; external perimeter targeting, OSINT, CAPTCHA bypass, mobile/web3 pipelines, and upstream installer/CLI scripts are excluded. 2.2.27: upstream 08e7a233..de18e364 (47 commits, 90 files) reviewed through the compare API and NOT imported; the pinned skill set is unchanged."
     },
     {
       "id": "antislop",
@@ -68,7 +68,7 @@
       "pinned_date": "2026-11-29T20:19:58Z",
       "license": "MIT",
       "copyright": "miqdadbadjuber",
-      "reviewed_for_version": "2.2.26",
+      "reviewed_for_version": "2.2.27",
       "target_skill": "antislop",
       "required_attribution_terms": [],
       "target_paths": [
@@ -80,7 +80,7 @@
         "src/templates/skills/antislop-ui/SKILL.md"
       ],
       "excluded_upstream_items": [],
-      "change_notice": "Bundled antislop skill suite synced via scripts/sync_skills.ts."
+      "change_notice": "Bundled antislop skill suite synced via scripts/sync_skills.ts. 2.2.27: upstream 6437589d..80ff9f6b (v4.0.2, 27 files) reviewed through the compare API and NOT imported; the pinned skill set is unchanged."
     }
   ]
 }

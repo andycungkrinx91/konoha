@@ -1,10 +1,10 @@
 /**
- * Spreadsheet creation engine (`xlsx-populate`) with formula injection hardening.
+ * Spreadsheet creation engine with native SpreadsheetML output and formula injection hardening.
  */
 
 import * as fs from 'node:fs';
-import { loadHostExternalPackage } from '../../host_bridges.js';
 import { cleanHexColor, resolveDynamicOutputPath } from './document_engine_common';
+import { fromBlankAsync } from './ooxml_xlsx';
 
 export interface KpiCardDef {
   label?: string;
@@ -80,10 +80,6 @@ interface WorkbookLike {
   toFileAsync: (outputPath: string) => Promise<void>;
 }
 
-interface XlsxPopulateModule {
-  fromBlankAsync: () => Promise<WorkbookLike>;
-}
-
 function sanitizeFormula(formula: unknown): string {
   if (typeof formula !== 'string') return '';
   const clean = formula.startsWith('=') ? formula.slice(1).trim() : formula.trim();
@@ -103,10 +99,6 @@ const EXCEL_PALETTE_HEX = [
   '#EC4899', '#84CC16', '#06B6D4', '#6366F1', '#F43F5E'
 ];
 const EXCEL_PALETTE_ARGB = EXCEL_PALETTE_HEX.map((h) => 'FF' + h.replace('#', ''));
-
-function getXlsxPopulate(): XlsxPopulateModule {
-  return loadHostExternalPackage<XlsxPopulateModule>('xlsx-populate');
-}
 
 function _renderSheetTitle(sheet: SheetLike, sheetDef: SheetDef, headers: readonly string[], startRow: number): number {
   if (!sheetDef.title) return startRow;
@@ -365,8 +357,7 @@ function _renderSingleSheet(workbook: WorkbookLike, sheetDef: SheetDef, sIdx: nu
 
 async function spreadsheetCreate(options: SpreadsheetOptions = {}): Promise<SpreadsheetResult> {
   const outputPath = resolveDynamicOutputPath(options.output_path, 'spreadsheet.xlsx');
-  const XlsxPopulate = getXlsxPopulate();
-  const workbook = await XlsxPopulate.fromBlankAsync();
+  const workbook = await fromBlankAsync();
 
   if (options.author) {
     try {

@@ -10,8 +10,8 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | `konoha embed` as a recovery hint | Recommend it for partial coverage | it implies `--rebuild-embeddings` → `DELETE FROM skill_chunks` then re-embeds everything (`packages/kernel/src/vector_search.ts`). Recovery is `konoha migrate` |
 | Shorter cyber-pack dir list | Hardcode client skill dirs | deduped union of `DEFAULT_SKILLS_DIRS` + `getGlobalHarnessSkillTargets()` |
 | Flat runtime mirror | `require('../bin/lib/...')` from a `src/` module | `packages/kernel/src/config_access.ts` |
-| Transitive `image-size` | Trust the lockfile | `pnpm-workspace.yaml#overrides.image-size >= 2.0.4` (`package.json#overrides >= 2.0.3`), `bundleDependencies`, `pnpm pack` |
-| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` + `xlsx-populate` are both in `bundleDependencies`; `tests/test_global_install.ts` asserts the patched copy ships |
+| Transitive `image-size` CVE | Trust a patch to hold forever | retired with `pptxgenjs`; the native OOXML writers use no image parser (`tests/test_native_ooxml_writers.ts`) |
+| Patched dependency, unpatched consumer | Assume `pnpm-workspace.yaml#patchedDependencies` reaches users | `cfb` is in `bundleDependencies`; `tests/test_package_tarball_files.ts` asserts the patched copy ships |
 | Install-script shim | Add `postinstall` back | no install scripts; `tests/test_global_install.ts` |
 | PATH-blind upgrade report | Compare the package root with itself | `bin/lib/upgrade_verify.ts` |
 | Doc-level pins | Let docs drift from code | `PROMPT_CEILING_BYTES` (`src/mcp/memory_subagent_runner.ts`), `tests/test_remediation_contract.ts` |
@@ -19,13 +19,14 @@ Read this before "fixing" the install, migrate, or upgrade path. Each row alread
 | Cyber-pack residue survives upgrade | Leave legacy rows/copies behind | `purgeLegacyResidue` runs from `src/migrate.ts`; `tests/test_upgrade_cyber_pack_purge.ts` |
 | Stdin EOF as the only MCP exit | Rely on `readline` `close` to end a stdio server | `startStdioOrphanGuard` (`ppid === 1` poll) + `mcp_stdio_idle_timeout_ms`; `tests/test_mcp_orphan_guard.ts` |
 | "Already started" treated as current | Report success when a UI listener already holds the port | `konoha ui start` exits 1 with `already running`; `tests/test_ui_manual_only.ts` |
+| Missing workspace package in the runtime mirror | Hardcode the mirror list | `resolveWorkspaceMirrorTargets()` in `src/deploy_installer.ts`; `tests/test_runtime_bundle_isolation.ts` |
 | Custom model cache or downloader | Reintroduce a bespoke Konoha model cache directory | `@huggingface/transformers` owns model loading and native `FileCache` (`HF_HOME`); `tests/test_bundled_models.test.ts` |
 | Full `setupSchema` in hot paths | Call `db.setupSchema(conn)` inside repeated API handlers/loops | Use `db.ensureSchema(conn)` for runtime fast-path |
 | `new Function` in an emitted payload | Compile a guardrail checker with `new Function(source)()` | embed it verbatim as a function expression; `tests/test_no_dynamic_execution.ts` |
 | Caret on a patched or bundled dep | Let `^1.21.0` resolve to unpatched bytes | exact pins + `--frozen-lockfile` in `publish.yml`; `tests/test_dependency_posture.ts` |
-| Regenerating `xlsx-populate` patch from stock | Recreate it without `lib/lodash-lite.js` and `browser/` deletion | `tests/test_xlsx_populate_lodash_lite.ts` |
-| Shipping a browser build | Let `jszip/dist/` or `pptxgen.bundle.js` ship in tarball | patched out and checked on packed tree; `tests/test_dependency_posture.ts` |
-| `addImage({ path })` | Pass a filesystem path or URL into pptxgenjs | `addInlineImage(slide, buffer)` (`doc_engine_presentation.ts`) is the only call site |
+| Reaching for a library instead of the format | Add `pptxgenjs`/`xlsx-populate` back for one helper | the native writers in `packages/domain/src/workflow/tokubetsu-scribe/ooxml_*.ts`; `tests/test_native_ooxml_writers.ts` |
+| Shipping a browser build | Let a library `dist/*.bundle.js` ship in the tarball | no deck/workbook library is bundled; checked on the packed tree (`tests/test_package_tarball_files.ts`) |
+| `addImage({ path })` | Pass a filesystem path or URL into the writer | `addInlineImage(slide, buffer)` (`doc_engine_presentation.ts`) is the only call site; the native writer accepts PNG data URIs only |
 | Suppressing a Socket alert as a "fix" | Add `usesEval: false` or ignore `pnpm-lock.yaml` / `patches/**` | remove the sink instead; `tests/test_dependency_audit.ts` |
 | Splicing only the first contract block | Replace only the first `KONOHA-CONTRACT-START`…`END` span | `buildManagedContract` strips **every** span first; `tests/test_omp_manager.ts` |
 | Procedure in per-turn addendum | Put scaffolding commands in `buildOmpWorkflowAddendum` | `tests/test_lightweight_contracts.ts` (`≤ 4200 B`) |
