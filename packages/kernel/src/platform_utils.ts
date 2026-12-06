@@ -291,18 +291,24 @@ function isCommandAvailable(cmd: string): boolean {
 let _lastPreEnsurePath: string | null = null;
 let _lastPostEnsurePath: string | null = null;
 
-function ensureUserBinInPath(): void {
-  const currentPath = process.env.PATH || process.env.Path || '';
+/**
+ * Well-known per-user bin dirs that install CLI harnesses, in absolute form.
+ *
+ * Resolvers must consult these directly instead of trusting PATH order: PATH is
+ * mutated by `ensureUserBinInPath()`, so a lookup that ran before that mutation
+ * reported an installed binary as missing. One list, one home, so the harness
+ * gate and the Yamanaka client-target resolver cannot drift apart.
+ */
+function userBinDirs(): string[] {
   const home = os.homedir();
-  const extraPaths = IS_WIN
+  return IS_WIN
     ? [
-        path.join(home, '.local', 'bin'),
-        path.join(home, '.cargo', 'bin'),
-        path.join(home, '.opencode', 'bin'),
-        path.join(home, '.bun', 'bin'),
         path.join(process.env.APPDATA || '', 'npm'),
         path.join(process.env.LOCALAPPDATA || '', 'pnpm'),
-        path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk')
+        path.join(home, '.cargo', 'bin'),
+        path.join(home, '.bun', 'bin'),
+        path.join(home, '.opencode', 'bin'),
+        path.join(home, '.local', 'bin')
       ]
     : [
         path.join(home, '.local', 'bin'),
@@ -313,6 +319,14 @@ function ensureUserBinInPath(): void {
         '/usr/local/bin',
         '/opt/homebrew/bin'
       ];
+}
+
+function ensureUserBinInPath(): void {
+  const currentPath = process.env.PATH || process.env.Path || '';
+  // Same shared list as the resolvers, plus rtk's own install dir, which only the
+  // PATH bootstrap needs.
+  const rtkDir = IS_WIN ? path.join(process.env.LOCALAPPDATA || '', 'programs', 'rtk') : '';
+  const extraPaths = rtkDir ? [...userBinDirs(), rtkDir] : userBinDirs();
 
   const currentParts = currentPath.split(path.delimiter);
   const toAdd = extraPaths.filter((p) => fileExists(p) && !currentParts.includes(p));
@@ -533,6 +547,7 @@ export {
   isRtkInstalled,
   resolveRepoAsset,
   ensureUserBinInPath,
+  userBinDirs,
   getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,

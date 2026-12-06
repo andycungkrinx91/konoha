@@ -347,6 +347,111 @@ async function testRouterOnlyInferenceAndNoExternalGateways(): Promise<void> {
   assert.ok(preResolveEventCount >= 3, 'onEvent must have fired multiple times before promise resolution');
 }
 
+async function testReconciliationEdgeCases(): Promise<void> {
+  const routerTargets = [
+    { kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', api_key: '', apiKey: '', model: 'reconcile-model' }
+  ];
+  const makeFrame = (id: string, label: string, value: string): string =>
+    JSON.stringify({ v: 1, id, type: 'metric', props: { label, value, icon: 'pulse' } });
+  const metaLine = (seed: string): string => JSON.stringify({ v: 1, type: 'meta', seed, theme: 'dark' });
+  const doneLine = JSON.stringify({ v: 1, type: 'done' });
+
+  // (a1) Longer non-matching prefix: deltas emitted m1; fullText rewrites header + adds m2 and m3.
+  const mismatchLongText = [
+    metaLine('auth-long'),
+    makeFrame('m1', 'Authoritative One', '101'),
+    makeFrame('m2', 'Authoritative Two', '202'),
+    makeFrame('m3', 'Authoritative Three', '303'),
+    doneLine
+  ].join('\n');
+  const mismatchLongRes = await streamGenerativeUi({
+    prompt: 'Mismatch longer test',
+    target: 'nextjs',
+    targetResolver: () => routerTargets,
+    chatSender: async (target, chatArgs) => {
+      const staleDelta = `${metaLine('stale-draft')}\n${makeFrame('m1', 'Stale Draft', '0')}\n`;
+      chatArgs.onProgress?.({ model: target.model, contentLength: staleDelta.length, reasoningLength: 0, usage: null, contentDelta: staleDelta });
+      return { text: mismatchLongText, content: mismatchLongText, reasoning: '', model_used: target.model, usage: null, raw: null };
+    }
+  });
+  assert.strictEqual(mismatchLongRes.ok, true);
+  assert.deepStrictEqual(mismatchLongRes.nodes.map((n) => n.id), ['m1', 'm2', 'm3'], 'mismatch (longer) must keep all fullText components without drops or duplicates');
+  assert.strictEqual(mismatchLongRes.rendered?.tokens.seed, 'auth-long', 'reconciled seed must come from authoritative fullText');
+  assert.ok(mismatchLongRes.rendered?.code.includes('Authoritative One'), 'stale streamed props must be replaced by fullText');
+
+  // (a2) Same-length / different-content: fullText has exact same byte length as streamed deltas, different ID/content.
+  const sameLenDelta = `${metaLine('s-same')}\n${makeFrame('d1', 'Delta Metric A', '11')}\n${doneLine}`;
+  const sameLenFull = `${metaLine('s-same')}\n${makeFrame('f1', 'Final Metric A', '99')}\n${doneLine}`;
+  assert.strictEqual(sameLenFull.length, sameLenDelta.length, 'fixture lengths must match to isolate equal-length mismatch guard');
+  const sameLenRes = await streamGenerativeUi({
+    prompt: 'Mismatch equal length test',
+    target: 'sveltekit',
+    targetResolver: () => routerTargets,
+    chatSender: async (target, chatArgs) => {
+      chatArgs.onProgress?.({ model: target.model, contentLength: sameLenDelta.length, reasoningLength: 0, usage: null, contentDelta: sameLenDelta });
+      return { text: sameLenFull, content: sameLenFull, reasoning: '', model_used: target.model, usage: null, raw: null };
+    }
+  });
+  assert.strictEqual(sameLenRes.ok, true);
+  assert.deepStrictEqual(sameLenRes.nodes.map((n) => n.id), ['f1'], 'equal-length divergent fullText must replace streamed node without duplicates');
+
+  // (b) Shorter authoritative fullText: deltas streamed extra stale component(s) + bad line, provider final text is shorter.
+  const badDeltaFrame = JSON.stringify({ v: 1, id: 'bad1', type: 'RogueWidget', props: {} });
+  const shorterDelta = [
+    metaLine('short-stream'),
+    makeFrame('s1', 'Keep Metric', '10'),
+    badDeltaFrame,
+    makeFrame('s2', 'Stale Dropped One', '20'),
+    makeFrame('s3', 'Stale Dropped Two', '30'),
+    doneLine
+  ].join('\n');
+  const shorterFull = [
+    metaLine('short-final'),
+    makeFrame('s1', 'Keep Metric Revised', '11'),
+    doneLine
+  ].join('\n');
+  assert.ok(shorterFull.length < shorterDelta.length, 'fixture fullText must be shorter than streamed text');
+  const shorterRes = await streamGenerativeUi({
+    prompt: 'Shorter rewrite test',
+    target: 'nuxt',
+    targetResolver: () => routerTargets,
+    chatSender: async (target, chatArgs) => {
+      chatArgs.onProgress?.({ model: target.model, contentLength: shorterDelta.length, reasoningLength: 0, usage: null, contentDelta: shorterDelta });
+      return { text: shorterFull, content: shorterFull, reasoning: '', model_used: target.model, usage: null, raw: null };
+    }
+  });
+  assert.strictEqual(shorterRes.ok, true);
+  assert.deepStrictEqual(shorterRes.nodes.map((n) => n.id), ['s1'], 'shorter fullText must drop stale streamed nodes');
+  assert.strictEqual(shorterRes.rejected.length, 0, 'shorter fullText reconciliation must drop stale streamed rejection errors');
+  assert.strictEqual(shorterRes.rendered?.tokens.seed, 'short-final');
+  assert.ok(shorterRes.rendered?.code.includes('Keep Metric Revised'), 'authoritative shorter node value must win');
+
+  // (c) Existing fast paths intact: no-delta sender & longer matching-prefix sender produce exact expected nodes.
+  const noDeltaFull = [metaLine('no-delta'), makeFrame('nd1', 'No Delta Node', '77'), makeFrame('nd2', 'Second Node', '88'), doneLine].join('\n');
+  const noDeltaRes = await streamGenerativeUi({
+    prompt: 'No delta path',
+    target: 'angular',
+    targetResolver: () => routerTargets,
+    chatSender: async (target) => ({ text: noDeltaFull, content: noDeltaFull, reasoning: '', model_used: target.model, usage: null, raw: null })
+  });
+  assert.strictEqual(noDeltaRes.ok, true);
+  assert.deepStrictEqual(noDeltaRes.nodes.map((n) => n.id), ['nd1', 'nd2']);
+
+  const prefixPart = `${metaLine('prefix-ok')}\n${makeFrame('px1', 'Prefix Node', '1')}\n`;
+  const tailPart = `${makeFrame('px2', 'Tail Node', '2')}\n${doneLine}`;
+  const prefixRes = await streamGenerativeUi({
+    prompt: 'Matching prefix tail path',
+    target: 'nextjs',
+    targetResolver: () => routerTargets,
+    chatSender: async (target, chatArgs) => {
+      chatArgs.onProgress?.({ model: target.model, contentLength: prefixPart.length, reasoningLength: 0, usage: null, contentDelta: prefixPart });
+      return { text: `${prefixPart}${tailPart}`, content: `${prefixPart}${tailPart}`, reasoning: '', model_used: target.model, usage: null, raw: null };
+    }
+  });
+  assert.strictEqual(prefixRes.ok, true);
+  assert.deepStrictEqual(prefixRes.nodes.map((n) => n.id), ['px1', 'px2']);
+}
+
 function testBuildSpecsUnchanged(): void {
   for (const fw of ['nextjs', 'sveltekit', 'nuxt', 'angular'] as const) {
     const raw = buildFromText('studio-alpha', 'Architecture portfolio with 3D spatial archive.', fw);
@@ -389,6 +494,8 @@ async function main(): Promise<void> {
   console.log('  ok   Zod rejection + XSS/URL guards verified across unknown, malformed, XSS, and javascript:/data: payloads');
   await testRouterOnlyInferenceAndNoExternalGateways();
   console.log('  ok   Konoha model-router-only inference, failover + progressive contentDelta streaming verified');
+  await testReconciliationEdgeCases();
+  console.log('  ok   prefix-mismatch, equal-length divergence, shorter fullText, and fast-path reconciliation verified');
   testBuildSpecsUnchanged();
   console.log('  ok   build_from_text and build_from_source unchanged');
   console.log('\nAll test_generative_ui_stream checks passed!');

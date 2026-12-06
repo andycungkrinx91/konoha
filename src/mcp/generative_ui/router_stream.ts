@@ -116,18 +116,26 @@ class StreamReducer {
   }
 }
 
+function createStreamReducer(
+  targetFramework: GenerativeUiTarget,
+  options: { seed?: string; theme?: 'dark' | 'light'; componentName?: string; onEvent?: (event: GenerativeUiStreamEvent) => void }
+): StreamReducer {
+  return new StreamReducer({
+    target: targetFramework,
+    seed: options.seed || 'konoha-runtime-ui',
+    theme: options.theme || 'dark',
+    componentName: options.componentName,
+    onEvent: options.onEvent
+  });
+}
+
 export async function* iterateGenerativeUiChunks(
   chunks: AsyncIterable<string> | Iterable<string>,
   options: { target?: string; seed?: string; theme?: 'dark' | 'light'; componentName?: string } = {}
 ): AsyncGenerator<GenerativeUiStreamEvent> {
   const target = normalizeGenerativeUiTarget(options.target);
   const decoder = new KuiStreamDecoder();
-  const reducer = new StreamReducer({
-    target,
-    seed: options.seed || 'konoha-runtime-ui',
-    theme: options.theme || 'dark',
-    componentName: options.componentName
-  });
+  const reducer = createStreamReducer(target, options);
 
   for await (const chunk of chunks) {
     for (const ev of decoder.pushChunk(chunk)) {
@@ -145,13 +153,7 @@ export async function consumeGenerativeUiChunks(
 ): Promise<StreamGenerativeUiResult> {
   const target = normalizeGenerativeUiTarget(options.target);
   const decoder = new KuiStreamDecoder();
-  const reducer = new StreamReducer({
-    target,
-    seed: options.seed || 'konoha-runtime-ui',
-    theme: options.theme || 'dark',
-    componentName: options.componentName,
-    onEvent: options.onEvent
-  });
+  const reducer = createStreamReducer(target, options);
 
   for await (const chunk of chunks) {
     for (const ev of decoder.pushChunk(chunk)) {
@@ -196,6 +198,43 @@ function flushDecoderToReducer(decoder: KuiStreamDecoder, reducer: StreamReducer
   }
 }
 
+function decodeFullTextIntoReducer(fullText: string, decoder: KuiStreamDecoder, reducer: StreamReducer): void {
+  for (const chunk of fullText.split(/(?<=\n)/)) {
+    applyChunkToReducer(decoder, reducer, chunk);
+  }
+  flushDecoderToReducer(decoder, reducer);
+}
+
+function reconcileStreamWithFullText(params: {
+  fullText: string;
+  streamedText: string;
+  sawContentDelta: boolean;
+  decoder: KuiStreamDecoder;
+  reducer: StreamReducer;
+  targetFramework: GenerativeUiTarget;
+  options: StreamGenerativeUiOptions;
+}): StreamReducer {
+  const { fullText, streamedText, sawContentDelta, decoder, reducer, targetFramework, options } = params;
+  if (!sawContentDelta) {
+    decodeFullTextIntoReducer(fullText, decoder, reducer);
+    return reducer;
+  }
+  if (fullText === streamedText) {
+    flushDecoderToReducer(decoder, reducer);
+    return reducer;
+  }
+  if (fullText.length > streamedText.length && fullText.startsWith(streamedText)) {
+    applyChunkToReducer(decoder, reducer, fullText.slice(streamedText.length));
+    flushDecoderToReducer(decoder, reducer);
+    return reducer;
+  }
+  // Authoritative fullText diverged from streamed deltas: rebuild from scratch so fullText wins cleanly.
+  const freshDecoder = new KuiStreamDecoder();
+  const freshReducer = createStreamReducer(targetFramework, options);
+  decodeFullTextIntoReducer(fullText, freshDecoder, freshReducer);
+  return freshReducer;
+}
+
 async function tryStreamTarget(params: {
   chatTarget: modelRouter.ChatTarget;
   sendChat: typeof modelRouter.sendChatMessage;
@@ -206,13 +245,7 @@ async function tryStreamTarget(params: {
 }): Promise<{ result?: StreamGenerativeUiResult; emptyReason?: string }> {
   const { chatTarget, sendChat, system, promptText, targetFramework, options } = params;
   const decoder = new KuiStreamDecoder();
-  const reducer = new StreamReducer({
-    target: targetFramework,
-    seed: options.seed || 'konoha-runtime-ui',
-    theme: options.theme || 'dark',
-    componentName: options.componentName,
-    onEvent: options.onEvent
-  });
+  const reducer = createStreamReducer(targetFramework, options);
   let sawContentDelta = false;
   let streamedText = '';
 
@@ -234,38 +267,39 @@ async function tryStreamTarget(params: {
   });
 
   const fullText = typeof response?.text === 'string' ? response.text : '';
-  if (!sawContentDelta) {
-    for (const chunk of fullText.split(/(?<=\n)/)) {
-      applyChunkToReducer(decoder, reducer, chunk);
-    }
-  } else if (fullText.length > streamedText.length && fullText.startsWith(streamedText)) {
-    applyChunkToReducer(decoder, reducer, fullText.slice(streamedText.length));
-  }
-  flushDecoderToReducer(decoder, reducer);
+  const finalReducer = reconcileStreamWithFullText({
+    fullText,
+    streamedText,
+    sawContentDelta,
+    decoder,
+    reducer,
+    targetFramework,
+    options
+  });
 
   const modelUsed = response.model_used || chatTarget.model || null;
-  if (reducer.nodes.length > 0) {
+  if (finalReducer.nodes.length > 0) {
     return {
       result: {
         ok: true,
         target: targetFramework,
         modelUsed,
-        nodes: reducer.nodes,
-        rejected: reducer.rejected,
-        rendered: reducer.snapshot()
+        nodes: finalReducer.nodes,
+        rejected: finalReducer.rejected,
+        rendered: finalReducer.snapshot()
       }
     };
   }
-  if (reducer.rejected.length > 0) {
+  if (finalReducer.rejected.length > 0) {
     return {
       result: {
         ok: false,
         code: 'NO_VALID_COMPONENTS',
-        error: reducer.rejected[0]?.message || 'Stream yielded zero valid components',
+        error: finalReducer.rejected[0]?.message || 'Stream yielded zero valid components',
         target: targetFramework,
         modelUsed,
         nodes: [],
-        rejected: reducer.rejected,
+        rejected: finalReducer.rejected,
         rendered: null
       }
     };

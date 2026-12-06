@@ -77,6 +77,42 @@ function assertDirsAbsentFromCallerPath(dirs) {
   }
 }
 
+/**
+ * Compare two paths for "same file". Windows is case-insensitive and the resolver
+ * returns the extension exactly as PATHEXT spells it (`.CMD`), while writeFakeCli()
+ * creates `.cmd`; a strict string compare then fails on the same file. POSIX keeps
+ * strict equality, so a genuinely different directory or name still fails there.
+ */
+function assertSamePath(actual, expected, message) {
+  assert.ok(typeof actual === 'string' && actual, `${message} (got ${JSON.stringify(actual)})`);
+  if (process.platform === 'win32') {
+    assert.equal(
+      path.resolve(actual).toLowerCase(),
+      path.resolve(expected).toLowerCase(),
+      `${message} (case-insensitive: ${actual} vs ${expected})`
+    );
+    return;
+  }
+  assert.equal(path.resolve(actual), path.resolve(expected), message);
+}
+
+/**
+ * Prove a resolved executable really lives in `dir`: the file exists, and its
+ * directory and name match. Used instead of a raw string compare so the PATHEXT
+ * casing cannot fail it while a wrong directory or binary still does.
+ */
+function assertExecutableInDir(executablePath, dir, bin, message) {
+  assert.ok(typeof executablePath === 'string' && executablePath, `${message} (no path resolved)`);
+  assert.equal(fs.existsSync(executablePath), true, `${message}: resolved path must exist (${executablePath})`);
+  assertSamePath(path.dirname(executablePath), dir, `${message}: must resolve from ${dir}`);
+  const stem = path.basename(executablePath, path.extname(executablePath));
+  assert.equal(
+    process.platform === 'win32' ? stem.toLowerCase() : stem,
+    process.platform === 'win32' ? bin.toLowerCase() : bin,
+    `${message}: must resolve the ${bin} binary, not another one (${executablePath})`
+  );
+}
+
 async function checkUserBinDirResolution(tmpRoot) {
   // A temp "home" makes ~/.local/bin a well-known user bin dir without writing to
   // the operator's real one, and keeps the absolute fallback list honest.
@@ -99,10 +135,11 @@ async function checkUserBinDirResolution(tmpRoot) {
         resolved.executablePath,
         `${client} must resolve ${HARNESS_BINARIES[client]} from ${userBinDir} even though the pre-ensure PATH lacks it`
       );
-      assert.equal(
-        path.dirname(resolved.executablePath),
+      assertExecutableInDir(
+        resolved.executablePath,
         userBinDir,
-        `${client} must resolve from the user bin dir, not some other copy (${resolved.executablePath})`
+        HARNESS_BINARIES[client],
+        `${client} must resolve from the user bin dir, not some other copy`
       );
     }
   });
@@ -189,8 +226,15 @@ async function checkExplicitPathEnvOverride(tmpRoot) {
   await withHomeAndPath(fakeHome, emptyDir, async () => {
     const explicit = resolveHarnessBinary('claude', explicitDir);
     assert.ok(explicit?.executablePath, 'an explicit pathEnv must still resolve the binary');
-    assert.equal(path.resolve(explicit.executablePath), path.resolve(explicitClaude));
-    assert.equal(findExecutableOnPath('claude', explicitDir), explicitClaude, 'explicit pathEnv must win for findExecutableOnPath');
+    // Succeeding is not enough: it must be the copy in explicit-bin, never the one
+    // sitting in the home fallback that the default search would have found.
+    assertExecutableInDir(explicit.executablePath, explicitDir, 'claude', 'explicit pathEnv must win');
+    assertSamePath(explicit.executablePath, explicitClaude, 'explicit pathEnv must resolve the exact fixture binary');
+    assertSamePath(
+      findExecutableOnPath('claude', explicitDir),
+      explicitClaude,
+      'explicit pathEnv must win for findExecutableOnPath'
+    );
 
     // The override is authoritative, not merely additive: naming a dir without
     // the binary must refuse, even though the home fallback does have one.

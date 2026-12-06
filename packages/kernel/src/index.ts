@@ -82,6 +82,7 @@ export {
   isRtkInstalled,
   resolveRepoAsset,
   ensureUserBinInPath,
+  userBinDirs,
   getCallerPathEnv,
   isCommandAvailable,
   detectPythonOrDefault,

@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { IS_WIN, fileExists, swallow } from '@konoha/kernel';
+import { fileExists, userBinDirs, swallow } from '@konoha/kernel';
 
 export interface HarnessCommandOptions {
   agent?: string;
@@ -71,42 +71,15 @@ function _isExecutableCandidate(candidate: string, isWindows: boolean): boolean 
 }
 
 /**
- * Well-known per-user bin dirs, absolute so resolution never depends on the order
- * in which `ensureUserBinInPath()` mutated PATH. Only consulted when the caller
- * passes no explicit `pathEnv`; an explicit value stays authoritative.
- */
-function _userBinFallbacks(): readonly string[] {
-  const home = os.homedir();
-  return IS_WIN
-    ? [
-        path.join(process.env.APPDATA || '', 'npm'),
-        path.join(process.env.LOCALAPPDATA || '', 'pnpm'),
-        path.join(home, '.cargo', 'bin'),
-        path.join(home, '.bun', 'bin'),
-        path.join(home, '.opencode', 'bin'),
-        path.join(home, '.local', 'bin')
-      ]
-    : [
-        path.join(home, '.local', 'bin'),
-        path.join(home, '.local', 'share', 'pnpm'),
-        path.join(home, '.opencode', 'bin'),
-        path.join(home, '.bun', 'bin'),
-        path.join(home, '.cargo', 'bin'),
-        '/usr/local/bin',
-        '/opt/homebrew/bin'
-      ];
-}
-
-/**
  * Dirs to search when the caller names none: the post-ensure PATH first (what the
- * child will actually inherit), then the absolute user-bin fallbacks. The old
- * pre-ensure PATH is deliberately not used here, because the gate must see every
- * dir the spawn will see or it reports a binary present on disk as missing.
+ * child will actually inherit), then the absolute user-bin dirs. The old pre-ensure
+ * PATH is deliberately not used here, because the gate must see every dir the spawn
+ * will see or it reports a binary present on disk as missing.
  */
 function _searchDirs(pathEnv?: string): string[] {
   if (typeof pathEnv === 'string') return pathEnv.split(path.delimiter).filter(Boolean);
   const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
-  for (const dir of _userBinFallbacks()) {
+  for (const dir of userBinDirs()) {
     if (dir && !dirs.includes(dir) && fileExists(dir)) dirs.push(dir);
   }
   return dirs;
