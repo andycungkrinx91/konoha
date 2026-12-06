@@ -43,6 +43,17 @@ const PHOSPHOR_PACKAGES: Record<GenerativeUiTarget, string> = {
   angular: '@phosphor-icons/web'
 };
 
+const RESERVED_JS_IDENTIFIERS = new Set([
+  'default', 'class', 'function', 'const', 'let', 'var', 'return', 'new', 'delete',
+  'typeof', 'void', 'this', 'super', 'import', 'export', 'switch', 'case', 'break',
+  'continue', 'do', 'else', 'if', 'for', 'while', 'try', 'catch', 'finally', 'throw',
+  'in', 'of', 'instanceof', 'extends', 'implements', 'interface', 'package', 'private',
+  'protected', 'public', 'static', 'yield', 'await', 'async', 'enum', 'null', 'true',
+  'false', 'with', 'debugger'
+]);
+
+const VALID_COMPONENT_NAME_RE = /^[A-Za-z][A-Za-z0-9]*$/;
+
 export interface RenderGenerativeUiOptions {
   target?: string;
   seed?: string;
@@ -61,6 +72,14 @@ export interface RenderedGenerativeUi {
   css: string;
   code: string;
   htmlPreview: string;
+}
+
+export function resolveSafeComponentName(componentName?: string): string {
+  const candidate = componentName || '';
+  if (!VALID_COMPONENT_NAME_RE.test(candidate) || RESERVED_JS_IDENTIFIERS.has(candidate)) {
+    return 'KonohaGenerativeView';
+  }
+  return candidate;
 }
 
 export function normalizeGenerativeUiTarget(target?: string): GenerativeUiTarget {
@@ -96,29 +115,34 @@ function buildNextJsComponent(componentName: string, tree: readonly KuiTreeItem[
     `import React from 'react';`,
     `import { ${importNames.join(', ')} } from '@phosphor-icons/react';`,
     ``,
+    `type KuiNodeEntry = { id: string; type: string; props: Record<string, any> };`,
     `const KUI_ICON_MAP: Record<string, React.ComponentType<{ size?: number; weight?: string }>> = {`,
     mapEntries,
     `};`,
     `const KUI_TREE = ${dataJson} as const;`,
     ``,
-    `function renderNodeBody(node: { id: string; type: string; props: Record<string, any> }) {`,
+    `function renderNodeBody(node: KuiNodeEntry, headingTag: 'h3' | 'h4' = 'h3') {`,
     `  const p = node.props;`,
     `  const Icon = p.icon ? KUI_ICON_MAP[String(p.icon)] : undefined;`,
+    `  const Heading = headingTag;`,
     `  return (`,
     `    <>`,
     `      {Icon ? <Icon size={18} weight="duotone" /> : null}`,
     `      {p.eyebrow ? <p className="kui-eyebrow">{p.eyebrow}</p> : null}`,
-    `      {p.title ? <h3>{p.title}</h3> : null}`,
+    `      {p.title ? <Heading>{p.title}</Heading> : null}`,
     `      {p.subtitle ? <p>{p.subtitle}</p> : null}`,
     `      {p.summary ? <p>{p.summary}</p> : null}`,
     `      {p.body ? <p>{p.body}</p> : null}`,
     `      {p.label ? <span>{p.label}</span> : null}`,
     `      {p.value ? <strong>{p.value}</strong> : null}`,
     `      {p.delta ? <span>{p.delta}</span> : null}`,
-    `      {p.src ? <img src={p.src} alt={p.alt || ''} loading="lazy" /> : null}`,
+    `      {p.src ? <figure><img src={p.src} alt={p.alt || ''} loading="lazy" />{p.caption ? <figcaption>{p.caption}</figcaption> : null}</figure> : null}`,
     `      {p.href ? <a className="kui-nav-pill" href={p.href}>{p.ctaLabel || p.label || 'Open'}</a> : null}`,
-    `      {Array.isArray(p.items) ? <ul>{p.items.map((it: { title: string; detail?: string }, i: number) => <li key={i}>{it.title}{it.detail ? \` — \${it.detail}\` : ''}</li>)}</ul> : null}`,
-    `      {Array.isArray(p.columns) ? <table><thead><tr>{p.columns.map((c: string, i: number) => <th key={i}>{c}</th>)}</tr></thead><tbody>{(p.rows || []).map((r: string[], ri: number) => <tr key={ri}>{r.map((cell, ci) => <td key={ci}>{cell}</td>)}</tr>)}</tbody></table> : null}`,
+    `      {!p.href && p.action ? <button type="button" className="kui-nav-pill" data-kui-action={p.action}>{p.label || p.ctaLabel || p.action}</button> : null}`,
+    `      {p.primaryAction?.href ? <a className="kui-nav-pill" href={p.primaryAction.href}>{p.primaryAction.label}</a> : null}`,
+    `      {Array.isArray(p.slides) ? <div className="kui-slides" aria-roledescription="carousel">{p.slides.map((s: { title: string; subtitle?: string; badge?: string; imageUrl?: string }, si: number) => <div key={si} className="kui-glass kui-slide">{s.badge ? <span className="kui-badge">{s.badge}</span> : null}{s.imageUrl ? <img src={s.imageUrl} alt={s.title} loading="lazy" /> : null}<h4>{s.title}</h4>{s.subtitle ? <p>{s.subtitle}</p> : null}</div>)}</div> : null}`,
+    `      {Array.isArray(p.items) ? <ul data-ordered={p.ordered ? 'true' : 'false'}>{p.items.map((it: { title: string; detail?: string; href?: string }, i: number) => <li key={i}>{it.href ? <a href={it.href}>{it.title}</a> : <span>{it.title}</span>}{it.detail ? <small> — {it.detail}</small> : null}</li>)}</ul> : null}`,
+    `      {Array.isArray(p.columns) ? <table>{p.caption ? <caption>{p.caption}</caption> : null}<thead><tr>{p.columns.map((c: string, i: number) => <th key={i}>{c}</th>)}</tr></thead><tbody>{(p.rows || []).map((r: string[], ri: number) => <tr key={ri}>{r.map((cell, ci) => <td key={ci}>{cell}</td>)}</tr>)}</tbody></table> : null}`,
     `    </>`,
     `  );`,
     `}`,
@@ -128,10 +152,10 @@ function buildNextJsComponent(componentName: string, tree: readonly KuiTreeItem[
     `    <div className="kui-root" data-theme="${tokens.theme}" data-kui-target="nextjs">`,
     `      {KUI_TREE.map((item) => (`,
     `        <div key={item.node.id} className="kui-glass" data-kui-component={item.node.type}>`,
-    `          {renderNodeBody(item.node as { id: string; type: string; props: Record<string, any> })}`,
+    `          {renderNodeBody(item.node as KuiNodeEntry, 'h3')}`,
     `          {item.children.map((child) => (`,
     `            <div key={child.id} className="kui-glass" data-kui-component={child.type}>`,
-    `              {renderNodeBody(child as { id: string; type: string; props: Record<string, any> })}`,
+    `              {renderNodeBody(child as KuiNodeEntry, 'h4')}`,
     `            </div>`,
     `          ))}`,
     `        </div>`,
@@ -148,30 +172,64 @@ function buildSvelteKitComponent(tree: readonly KuiTreeItem[], tokens: Generativ
   return [
     `<script lang="ts">`,
     `  import { ${importNames.join(', ')} } from '@phosphor-icons/svelte';`,
+    `  type KuiEntry = { id: string; type: string; props: Record<string, any> };`,
     `  const iconMap: Record<string, unknown> = {`,
     mapEntries,
     `  };`,
-    `  const kuiTree: Array<{ node: { id: string; type: string; props: Record<string, any> }; children: Array<{ id: string; type: string; props: Record<string, any> }> }> = ${dataJson};`,
+    `  const kuiTree: Array<{ node: KuiEntry; children: KuiEntry[] }> = ${dataJson};`,
     `</script>`,
+    ``,
+    `{#snippet renderNodeBody(entry: KuiEntry, isChild = false)}`,
+    `  {#if entry.props.icon && iconMap[entry.props.icon]}`,
+    `    <svelte:component this={iconMap[entry.props.icon]} size={18} />`,
+    `  {/if}`,
+    `  {#if entry.props.eyebrow}<p class="kui-eyebrow">{entry.props.eyebrow}</p>{/if}`,
+    `  {#if entry.props.title}{#if isChild}<h4>{entry.props.title}</h4>{:else}<h3>{entry.props.title}</h3>{/if}{/if}`,
+    `  {#if entry.props.subtitle}<p>{entry.props.subtitle}</p>{/if}`,
+    `  {#if entry.props.summary}<p>{entry.props.summary}</p>{/if}`,
+    `  {#if entry.props.body}<p>{entry.props.body}</p>{/if}`,
+    `  {#if entry.props.label}<span>{entry.props.label}</span>{/if}`,
+    `  {#if entry.props.value}<strong>{entry.props.value}</strong>{/if}`,
+    `  {#if entry.props.delta}<span>{entry.props.delta}</span>{/if}`,
+    `  {#if entry.props.src}<figure><img src={entry.props.src} alt={entry.props.alt || ''} loading="lazy" />{#if entry.props.caption}<figcaption>{entry.props.caption}</figcaption>{/if}</figure>{/if}`,
+    `  {#if entry.props.href}<a class="kui-nav-pill" href={entry.props.href}>{entry.props.ctaLabel || entry.props.label || 'Open'}</a>{/if}`,
+    `  {#if !entry.props.href && entry.props.action}<button type="button" class="kui-nav-pill" data-kui-action={entry.props.action}>{entry.props.label || entry.props.ctaLabel || entry.props.action}</button>{/if}`,
+    `  {#if entry.props.primaryAction?.href}<a class="kui-nav-pill" href={entry.props.primaryAction.href}>{entry.props.primaryAction.label}</a>{/if}`,
+    `  {#if Array.isArray(entry.props.slides)}`,
+    `    <div class="kui-slides" aria-roledescription="carousel">`,
+    `      {#each entry.props.slides as slide, si (si)}`,
+    `        <div class="kui-glass kui-slide">`,
+    `          {#if slide.badge}<span class="kui-badge">{slide.badge}</span>{/if}`,
+    `          {#if slide.imageUrl}<img src={slide.imageUrl} alt={slide.title} loading="lazy" />{/if}`,
+    `          <h4>{slide.title}</h4>`,
+    `          {#if slide.subtitle}<p>{slide.subtitle}</p>{/if}`,
+    `        </div>`,
+    `      {/each}`,
+    `    </div>`,
+    `  {/if}`,
+    `  {#if Array.isArray(entry.props.items)}`,
+    `    <ul data-ordered={entry.props.ordered ? 'true' : 'false'}>`,
+    `      {#each entry.props.items as listItem, li (li)}`,
+    `        <li>{#if listItem.href}<a href={listItem.href}>{listItem.title}</a>{:else}<span>{listItem.title}</span>{/if}{#if listItem.detail}<small> — {listItem.detail}</small>{/if}</li>`,
+    `      {/each}`,
+    `    </ul>`,
+    `  {/if}`,
+    `  {#if Array.isArray(entry.props.columns)}`,
+    `    <table>`,
+    `      {#if entry.props.caption}<caption>{entry.props.caption}</caption>{/if}`,
+    `      <thead><tr>{#each entry.props.columns as col, ci (ci)}<th>{col}</th>{/each}</tr></thead>`,
+    `      <tbody>{#each (entry.props.rows || []) as row, ri (ri)}<tr>{#each row as cell, ci (ci)}<td>{cell}</td>{/each}</tr>{/each}</tbody>`,
+    `    </table>`,
+    `  {/if}`,
+    `{/snippet}`,
     ``,
     `<div class="kui-root" data-theme="${tokens.theme}" data-kui-target="sveltekit">`,
     `  {#each kuiTree as item (item.node.id)}`,
     `    <div class="kui-glass" data-kui-component={item.node.type}>`,
-    `      {#if item.node.props.icon && iconMap[item.node.props.icon]}`,
-    `        <svelte:component this={iconMap[item.node.props.icon]} size={18} />`,
-    `      {/if}`,
-    `      {#if item.node.props.title}<h3>{item.node.props.title}</h3>{/if}`,
-    `      {#if item.node.props.subtitle || item.node.props.summary || item.node.props.body}<p>{item.node.props.subtitle || item.node.props.summary || item.node.props.body}</p>{/if}`,
-    `      {#if item.node.props.label}<span>{item.node.props.label}</span>{/if}`,
-    `      {#if item.node.props.value}<strong>{item.node.props.value}</strong>{/if}`,
-    `      {#if item.node.props.src}<img src={item.node.props.src} alt={item.node.props.alt || ''} loading="lazy" />{/if}`,
-    `      {#if item.node.props.href}<a class="kui-nav-pill" href={item.node.props.href}>{item.node.props.ctaLabel || item.node.props.label || 'Open'}</a>{/if}`,
+    `      {@render renderNodeBody(item.node, false)}`,
     `      {#each item.children as child (child.id)}`,
     `        <div class="kui-glass" data-kui-component={child.type}>`,
-    `          {#if child.props.title}<h4>{child.props.title}</h4>{/if}`,
-    `          {#if child.props.label}<span>{child.props.label}</span>{/if}`,
-    `          {#if child.props.value}<strong>{child.props.value}</strong>{/if}`,
-    `          {#if child.props.body || child.props.subtitle}<p>{child.props.body || child.props.subtitle}</p>{/if}`,
+    `          {@render renderNodeBody(child, true)}`,
     `        </div>`,
     `      {/each}`,
     `    </div>`,
@@ -184,33 +242,48 @@ function buildSvelteKitComponent(tree: readonly KuiTreeItem[], tokens: Generativ
   ].join('\n');
 }
 
+function buildVueNodeMarkup(expr: string, headingTag: 'h3' | 'h4'): string[] {
+  return [
+    `<component :is="iconMap[${expr}.props.icon]" v-if="${expr}.props.icon && iconMap[${expr}.props.icon]" :size="18" />`,
+    `<p v-if="${expr}.props.eyebrow" class="kui-eyebrow">{{ ${expr}.props.eyebrow }}</p>`,
+    `<${headingTag} v-if="${expr}.props.title">{{ ${expr}.props.title }}</${headingTag}>`,
+    `<p v-if="${expr}.props.subtitle">{{ ${expr}.props.subtitle }}</p>`,
+    `<p v-if="${expr}.props.summary">{{ ${expr}.props.summary }}</p>`,
+    `<p v-if="${expr}.props.body">{{ ${expr}.props.body }}</p>`,
+    `<span v-if="${expr}.props.label">{{ ${expr}.props.label }}</span>`,
+    `<strong v-if="${expr}.props.value">{{ ${expr}.props.value }}</strong>`,
+    `<span v-if="${expr}.props.delta">{{ ${expr}.props.delta }}</span>`,
+    `<figure v-if="${expr}.props.src"><img :src="${expr}.props.src" :alt="${expr}.props.alt || ''" loading="lazy" /><figcaption v-if="${expr}.props.caption">{{ ${expr}.props.caption }}</figcaption></figure>`,
+    `<a v-if="${expr}.props.href" class="kui-nav-pill" :href="${expr}.props.href">{{ ${expr}.props.ctaLabel || ${expr}.props.label || 'Open' }}</a>`,
+    `<button v-if="!${expr}.props.href && ${expr}.props.action" type="button" class="kui-nav-pill" :data-kui-action="${expr}.props.action">{{ ${expr}.props.label || ${expr}.props.ctaLabel || ${expr}.props.action }}</button>`,
+    `<a v-if="${expr}.props.primaryAction?.href" class="kui-nav-pill" :href="${expr}.props.primaryAction.href">{{ ${expr}.props.primaryAction.label }}</a>`,
+    `<div v-if="Array.isArray(${expr}.props.slides)" class="kui-slides" aria-roledescription="carousel"><div v-for="(slide, si) in ${expr}.props.slides" :key="si" class="kui-glass kui-slide"><span v-if="slide.badge" class="kui-badge">{{ slide.badge }}</span><img v-if="slide.imageUrl" :src="slide.imageUrl" :alt="slide.title" loading="lazy" /><h4>{{ slide.title }}</h4><p v-if="slide.subtitle">{{ slide.subtitle }}</p></div></div>`,
+    `<ul v-if="Array.isArray(${expr}.props.items)" :data-ordered="${expr}.props.ordered ? 'true' : 'false'"><li v-for="(listItem, li) in ${expr}.props.items" :key="li"><a v-if="listItem.href" :href="listItem.href">{{ listItem.title }}</a><span v-else>{{ listItem.title }}</span><small v-if="listItem.detail"> — {{ listItem.detail }}</small></li></ul>`,
+    `<table v-if="Array.isArray(${expr}.props.columns)"><caption v-if="${expr}.props.caption">{{ ${expr}.props.caption }}</caption><thead><tr><th v-for="(col, ci) in ${expr}.props.columns" :key="ci">{{ col }}</th></tr></thead><tbody><tr v-for="(row, ri) in (${expr}.props.rows || [])" :key="ri"><td v-for="(cell, ci) in row" :key="ci">{{ cell }}</td></tr></tbody></table>`
+  ];
+}
+
 function buildNuxtComponent(tree: readonly KuiTreeItem[], tokens: GenerativeUiThemeTokens, icons: readonly KuiIconName[]): string {
   const { importNames, mapEntries } = buildIconBinding(icons, 'Ph', '  ');
   const dataJson = serializeNodesSafeForEmbed(tree);
+  const rootBody = buildVueNodeMarkup('item.node', 'h3').map((l) => `      ${l}`);
+  const childBody = buildVueNodeMarkup('child', 'h4').map((l) => `        ${l}`);
   return [
     `<script setup lang="ts">`,
     `import { ${importNames.join(', ')} } from '@phosphor-icons/vue';`,
+    `type KuiEntry = { id: string; type: string; props: Record<string, any> };`,
     `const iconMap: Record<string, unknown> = {`,
     mapEntries,
     `};`,
-    `const kuiTree: Array<{ node: { id: string; type: string; props: Record<string, any> }; children: Array<{ id: string; type: string; props: Record<string, any> }> }> = ${dataJson};`,
+    `const kuiTree: Array<{ node: KuiEntry; children: KuiEntry[] }> = ${dataJson};`,
     `</script>`,
     ``,
     `<template>`,
     `  <div class="kui-root" data-theme="${tokens.theme}" data-kui-target="nuxt">`,
     `    <div v-for="item in kuiTree" :key="item.node.id" class="kui-glass" :data-kui-component="item.node.type">`,
-    `      <component :is="iconMap[item.node.props.icon]" v-if="item.node.props.icon && iconMap[item.node.props.icon]" :size="18" />`,
-    `      <h3 v-if="item.node.props.title">{{ item.node.props.title }}</h3>`,
-    `      <p v-if="item.node.props.subtitle || item.node.props.summary || item.node.props.body">{{ item.node.props.subtitle || item.node.props.summary || item.node.props.body }}</p>`,
-    `      <span v-if="item.node.props.label">{{ item.node.props.label }}</span>`,
-    `      <strong v-if="item.node.props.value">{{ item.node.props.value }}</strong>`,
-    `      <img v-if="item.node.props.src" :src="item.node.props.src" :alt="item.node.props.alt || ''" loading="lazy" />`,
-    `      <a v-if="item.node.props.href" class="kui-nav-pill" :href="item.node.props.href">{{ item.node.props.ctaLabel || item.node.props.label || 'Open' }}</a>`,
+    ...rootBody,
     `      <div v-for="child in item.children" :key="child.id" class="kui-glass" :data-kui-component="child.type">`,
-    `        <h4 v-if="child.props.title">{{ child.props.title }}</h4>`,
-    `        <span v-if="child.props.label">{{ child.props.label }}</span>`,
-    `        <strong v-if="child.props.value">{{ child.props.value }}</strong>`,
-    `        <p v-if="child.props.body || child.props.subtitle">{{ child.props.body || child.props.subtitle }}</p>`,
+    ...childBody,
     `      </div>`,
     `    </div>`,
     `  </div>`,
@@ -220,6 +293,27 @@ function buildNuxtComponent(tree: readonly KuiTreeItem[], tokens: GenerativeUiTh
     tokens.cssStylesheet,
     `</style>`
   ].join('\n');
+}
+
+function buildAngularNodeMarkup(expr: string, headingTag: 'h3' | 'h4'): string[] {
+  return [
+    `@if (${expr}.props['icon']) { <i [class]="iconClassMap[${expr}.props['icon']] || 'ph ph-sparkle'" aria-hidden="true"></i> }`,
+    `@if (${expr}.props['eyebrow']) { <p class="kui-eyebrow">{{ ${expr}.props['eyebrow'] }}</p> }`,
+    `@if (${expr}.props['title']) { <${headingTag}>{{ ${expr}.props['title'] }}</${headingTag}> }`,
+    `@if (${expr}.props['subtitle']) { <p>{{ ${expr}.props['subtitle'] }}</p> }`,
+    `@if (${expr}.props['summary']) { <p>{{ ${expr}.props['summary'] }}</p> }`,
+    `@if (${expr}.props['body']) { <p>{{ ${expr}.props['body'] }}</p> }`,
+    `@if (${expr}.props['label']) { <span>{{ ${expr}.props['label'] }}</span> }`,
+    `@if (${expr}.props['value']) { <strong>{{ ${expr}.props['value'] }}</strong> }`,
+    `@if (${expr}.props['delta']) { <span>{{ ${expr}.props['delta'] }}</span> }`,
+    `@if (${expr}.props['src']) { <figure><img [src]="${expr}.props['src']" [alt]="${expr}.props['alt'] || ''" loading="lazy" />@if (${expr}.props['caption']) { <figcaption>{{ ${expr}.props['caption'] }}</figcaption> }</figure> }`,
+    `@if (${expr}.props['href']) { <a class="kui-nav-pill" [href]="${expr}.props['href']">{{ ${expr}.props['ctaLabel'] || ${expr}.props['label'] || 'Open' }}</a> }`,
+    `@if (!${expr}.props['href'] && ${expr}.props['action']) { <button type="button" class="kui-nav-pill" [attr.data-kui-action]="${expr}.props['action']">{{ ${expr}.props['label'] || ${expr}.props['ctaLabel'] || ${expr}.props['action'] }}</button> }`,
+    `@if (${expr}.props['primaryAction']?.href) { <a class="kui-nav-pill" [href]="${expr}.props['primaryAction'].href">{{ ${expr}.props['primaryAction'].label }}</a> }`,
+    `@if (${expr}.props['slides']) { <div class="kui-slides" aria-roledescription="carousel">@for (slide of ${expr}.props['slides']; track $index) { <div class="kui-glass kui-slide">@if (slide.badge) { <span class="kui-badge">{{ slide.badge }}</span> }@if (slide.imageUrl) { <img [src]="slide.imageUrl" [alt]="slide.title" loading="lazy" /> }<h4>{{ slide.title }}</h4>@if (slide.subtitle) { <p>{{ slide.subtitle }}</p> }</div> }</div> }`,
+    `@if (${expr}.props['items']) { <ul [attr.data-ordered]="${expr}.props['ordered'] ? 'true' : 'false'">@for (listItem of ${expr}.props['items']; track $index) { <li>@if (listItem.href) { <a [href]="listItem.href">{{ listItem.title }}</a> } @else { <span>{{ listItem.title }}</span> }@if (listItem.detail) { <small> — {{ listItem.detail }}</small> }</li> }</ul> }`,
+    `@if (${expr}.props['columns']) { <table>@if (${expr}.props['caption']) { <caption>{{ ${expr}.props['caption'] }}</caption> }<thead><tr>@for (col of ${expr}.props['columns']; track $index) { <th>{{ col }}</th> }</tr></thead><tbody>@for (row of (${expr}.props['rows'] || []); track $index) { <tr>@for (cell of row; track $index) { <td>{{ cell }}</td> }</tr> }</tbody></table> }`
+  ];
 }
 
 function buildAngularComponent(
@@ -232,11 +326,14 @@ function buildAngularComponent(
     .map((k) => `    '${k}': '${PHOSPHOR_ICON_SPECS[k].webClass}'`)
     .join(',\n');
   const dataJson = serializeNodesSafeForEmbed(tree);
+  const rootBody = buildAngularNodeMarkup('item.node', 'h3').map((l) => `          ${l}`);
+  const childBody = buildAngularNodeMarkup('child', 'h4').map((l) => `              ${l}`);
   return [
     `import { ChangeDetectionStrategy, Component, signal } from '@angular/core';`,
     `import '@phosphor-icons/web/regular';`,
     ``,
-    `type KuiRenderEntry = { node: { id: string; type: string; props: Record<string, any> }; children: Array<{ id: string; type: string; props: Record<string, any> }> };`,
+    `type KuiEntry = { id: string; type: string; props: Record<string, any> };`,
+    `type KuiRenderEntry = { node: KuiEntry; children: KuiEntry[] };`,
     ``,
     `@Component({`,
     `  selector: 'kui-generative-view',`,
@@ -246,19 +343,10 @@ function buildAngularComponent(
     `    <div class="kui-root" data-theme="${tokens.theme}" data-kui-target="angular">`,
     `      @for (item of tree(); track item.node.id) {`,
     `        <div class="kui-glass" [attr.data-kui-component]="item.node.type">`,
-    `          @if (item.node.props['icon']) { <i [class]="iconClassMap[item.node.props['icon']] || 'ph ph-sparkle'" aria-hidden="true"></i> }`,
-    `          @if (item.node.props['title']) { <h3>{{ item.node.props['title'] }}</h3> }`,
-    `          @if (item.node.props['subtitle'] || item.node.props['summary'] || item.node.props['body']) { <p>{{ item.node.props['subtitle'] || item.node.props['summary'] || item.node.props['body'] }}</p> }`,
-    `          @if (item.node.props['label']) { <span>{{ item.node.props['label'] }}</span> }`,
-    `          @if (item.node.props['value']) { <strong>{{ item.node.props['value'] }}</strong> }`,
-    `          @if (item.node.props['src']) { <img [src]="item.node.props['src']" [alt]="item.node.props['alt'] || ''" loading="lazy" /> }`,
-    `          @if (item.node.props['href']) { <a class="kui-nav-pill" [href]="item.node.props['href']">{{ item.node.props['ctaLabel'] || item.node.props['label'] || 'Open' }}</a> }`,
+    ...rootBody,
     `          @for (child of item.children; track child.id) {`,
     `            <div class="kui-glass" [attr.data-kui-component]="child.type">`,
-    `              @if (child.props['title']) { <h4>{{ child.props['title'] }}</h4> }`,
-    `              @if (child.props['label']) { <span>{{ child.props['label'] }}</span> }`,
-    `              @if (child.props['value']) { <strong>{{ child.props['value'] }}</strong> }`,
-    `              @if (child.props['body'] || child.props['subtitle']) { <p>{{ child.props['body'] || child.props['subtitle'] }}</p> }`,
+    ...childBody,
     `            </div>`,
     `          }`,
     `        </div>`,
@@ -281,9 +369,7 @@ export function renderGenerativeUi(
   options: RenderGenerativeUiOptions = {}
 ): RenderedGenerativeUi {
   const target = normalizeGenerativeUiTarget(options.target);
-  const cleanComponentName = /^[A-Za-z][A-Za-z0-9]*$/.test(String(options.componentName || ''))
-    ? String(options.componentName)
-    : 'KonohaGenerativeView';
+  const cleanComponentName = resolveSafeComponentName(options.componentName);
   const tokens = buildGenerativeUiThemeTokens(options.seed || 'konoha-runtime-ui', options.theme || 'dark');
   const tree = buildKuiTree(nodes);
   const usedIcons = collectUsedIcons(nodes);

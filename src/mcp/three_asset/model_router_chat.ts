@@ -43,6 +43,8 @@ export interface ChatProgressPayload {
   contentLength: number;
   reasoningLength: number;
   usage: unknown;
+  /** Assistant text appended since the previous report; concatenating these equals the final response text. */
+  contentDelta?: string;
 }
 
 export interface SendChatMessageArgs {
@@ -246,11 +248,24 @@ async function readChatResponse(
   const decoder = new TextDecoder();
   let buffer = '';
   let lastReport = 0;
+  let reportedContentLength = 0;
   const flush = (chunk: string): void => {
     buffer += chunk;
     const parts = buffer.split('\n');
     buffer = parts.pop() || '';
     for (const part of parts) applySseChunk(part, acc);
+  };
+  const report = (): void => {
+    if (!chatArgs.onProgress) return;
+    const contentDelta = acc.content.slice(reportedContentLength);
+    reportedContentLength = acc.content.length;
+    chatArgs.onProgress({
+      model: requestedModel,
+      contentLength: acc.content.length,
+      reasoningLength: acc.reasoning.length,
+      usage: acc.usage,
+      contentDelta
+    });
   };
 
   const reader = res.body && res.body.getReader ? res.body.getReader() : null;
@@ -259,17 +274,17 @@ async function readChatResponse(
       const { done, value } = await reader.read();
       if (done) break;
       flush(decoder.decode(value, { stream: true }));
-      if (chatArgs.onProgress && Date.now() - lastReport > 400) {
+      if (acc.content.length > reportedContentLength || Date.now() - lastReport > 400) {
         lastReport = Date.now();
-        chatArgs.onProgress({ model: requestedModel, contentLength: acc.content.length, reasoningLength: acc.reasoning.length, usage: acc.usage });
+        report();
       }
     }
   } else {
     flush(await res.text());
   }
   if (buffer.trim()) applySseChunk(buffer, acc);
-  if (chatArgs.onProgress && (acc.rawChunks.length > 0 || acc.content.length > 0 || acc.reasoning.length > 0)) {
-    chatArgs.onProgress({ model: requestedModel, contentLength: acc.content.length, reasoningLength: acc.reasoning.length, usage: acc.usage });
+  if (acc.rawChunks.length > 0 || acc.content.length > 0 || acc.reasoning.length > 0) {
+    report();
   }
 
   return { text: acc.content, reasoning: acc.reasoning, usage: acc.usage, raw: { chunks: acc.rawChunks.length } };

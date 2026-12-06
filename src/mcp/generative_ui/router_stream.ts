@@ -184,6 +184,95 @@ export async function consumeGenerativeUiChunks(
   };
 }
 
+function applyChunkToReducer(decoder: KuiStreamDecoder, reducer: StreamReducer, chunk: string): void {
+  for (const ev of decoder.pushChunk(chunk)) {
+    reducer.apply(ev);
+  }
+}
+
+function flushDecoderToReducer(decoder: KuiStreamDecoder, reducer: StreamReducer): void {
+  for (const ev of decoder.flush()) {
+    reducer.apply(ev);
+  }
+}
+
+async function tryStreamTarget(params: {
+  chatTarget: modelRouter.ChatTarget;
+  sendChat: typeof modelRouter.sendChatMessage;
+  system: string;
+  promptText: string;
+  targetFramework: GenerativeUiTarget;
+  options: StreamGenerativeUiOptions;
+}): Promise<{ result?: StreamGenerativeUiResult; emptyReason?: string }> {
+  const { chatTarget, sendChat, system, promptText, targetFramework, options } = params;
+  const decoder = new KuiStreamDecoder();
+  const reducer = new StreamReducer({
+    target: targetFramework,
+    seed: options.seed || 'konoha-runtime-ui',
+    theme: options.theme || 'dark',
+    componentName: options.componentName,
+    onEvent: options.onEvent
+  });
+  let sawContentDelta = false;
+  let streamedText = '';
+
+  const response = await sendChat(chatTarget, {
+    system,
+    userText: promptText,
+    model: chatTarget.model || options.model,
+    temperature: 0.2,
+    max_tokens: options.maxTokens || 4096,
+    timeoutMs: options.timeoutMs || 60000,
+    stream: true,
+    onProgress: (progress) => {
+      const delta = (progress as { contentDelta?: unknown }).contentDelta;
+      if (typeof delta !== 'string' || delta.length === 0) return;
+      sawContentDelta = true;
+      streamedText += delta;
+      applyChunkToReducer(decoder, reducer, delta);
+    }
+  });
+
+  const fullText = typeof response?.text === 'string' ? response.text : '';
+  if (!sawContentDelta) {
+    for (const chunk of fullText.split(/(?<=\n)/)) {
+      applyChunkToReducer(decoder, reducer, chunk);
+    }
+  } else if (fullText.length > streamedText.length && fullText.startsWith(streamedText)) {
+    applyChunkToReducer(decoder, reducer, fullText.slice(streamedText.length));
+  }
+  flushDecoderToReducer(decoder, reducer);
+
+  const modelUsed = response.model_used || chatTarget.model || null;
+  if (reducer.nodes.length > 0) {
+    return {
+      result: {
+        ok: true,
+        target: targetFramework,
+        modelUsed,
+        nodes: reducer.nodes,
+        rejected: reducer.rejected,
+        rendered: reducer.snapshot()
+      }
+    };
+  }
+  if (reducer.rejected.length > 0) {
+    return {
+      result: {
+        ok: false,
+        code: 'NO_VALID_COMPONENTS',
+        error: reducer.rejected[0]?.message || 'Stream yielded zero valid components',
+        target: targetFramework,
+        modelUsed,
+        nodes: [],
+        rejected: reducer.rejected,
+        rendered: null
+      }
+    };
+  }
+  return { emptyReason: 'Model returned empty Generative UI stream' };
+}
+
 export async function streamGenerativeUi(options: StreamGenerativeUiOptions): Promise<StreamGenerativeUiResult> {
   const targetFramework = normalizeGenerativeUiTarget(options.target);
   const promptText = (options.prompt || '').trim();
@@ -217,30 +306,16 @@ export async function streamGenerativeUi(options: StreamGenerativeUiOptions): Pr
   for (const chatTarget of targets) {
     if (isImageGenerationModel(chatTarget.model) || shouldSkipTarget(chatTarget, failover)) continue;
     try {
-      const response = await sendChat(chatTarget, {
+      const outcome = await tryStreamTarget({
+        chatTarget,
+        sendChat,
         system,
-        userText: promptText,
-        model: chatTarget.model || options.model,
-        temperature: 0.2,
-        max_tokens: options.maxTokens || 4096,
-        timeoutMs: options.timeoutMs || 60000,
-        stream: true
+        promptText,
+        targetFramework,
+        options
       });
-      const lines = String(response?.text || '').split(/(?<=\n)/);
-      const consumed = await consumeGenerativeUiChunks(lines, {
-        target: targetFramework,
-        seed: options.seed,
-        theme: options.theme,
-        componentName: options.componentName,
-        onEvent: options.onEvent
-      });
-      if (consumed.ok) {
-        return { ...consumed, modelUsed: response.model_used || chatTarget.model || null };
-      }
-      if (consumed.rejected.length > 0 && consumed.nodes.length === 0) {
-        return { ...consumed, modelUsed: response.model_used || chatTarget.model || null };
-      }
-      lastError = consumed.error || 'Model returned empty Generative UI stream';
+      if (outcome.result) return outcome.result;
+      lastError = outcome.emptyReason || lastError;
     } catch (err) {
       recordTargetFailure(chatTarget, err, failover);
       lastError = err instanceof Error ? err.message : String(err);

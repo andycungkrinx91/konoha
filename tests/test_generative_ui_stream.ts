@@ -112,7 +112,70 @@ async function testChunkedHappyPathAndFourFrameworkParity(): Promise<void> {
     assert.ok(out.css.includes('backdrop-filter: blur(18px) saturate(180%)'), `${fw}: must include full glassmorphism blur+saturate`);
     assert.ok(!out.code.includes('@openuidev') && !out.code.includes('lucide-'), `${fw}: must never emit openuidev or lucide-*`);
     assert.ok(out.htmlPreview.includes(`data-kui-target="${fw}"`), `${fw}: htmlPreview must identify target`);
+
+    // Task A parity: list items, table columns/rows, and button action rendered in all 4 targets (including child nodes).
+    assert.ok(out.code.includes('Node A') && out.code.includes('Ready'), `${fw}: must include list item data`);
+    assert.ok(out.code.includes('Region') && out.code.includes('State') && out.code.includes('ap-1') && out.code.includes('online'), `${fw}: must include table columns and rows`);
+    assert.ok(out.code.includes('refresh_cluster') && out.code.includes('data-kui-action'), `${fw}: must render button action control`);
+    assert.ok(!/href=["']\s*["']/.test(out.code), `${fw}: must never render empty href on action buttons`);
+    assert.ok(out.code.includes('<table') && out.code.includes('<ul') && out.code.includes('<button'), `${fw}: must emit semantic list, table, and button elements`);
   }
+
+  // Verify child-node rendering parity explicitly across all 4 frameworks.
+  assert.ok(allTargets.nextjs.code.includes('renderNodeBody(child'), 'nextjs: child nodes must share renderNodeBody');
+  assert.ok(allTargets.sveltekit.code.includes('{@render renderNodeBody(child'), 'sveltekit: child nodes must share renderNodeBody snippet');
+  assert.ok(
+    allTargets.nuxt.code.includes('child.props.items') &&
+      allTargets.nuxt.code.includes('child.props.columns') &&
+      allTargets.nuxt.code.includes('child.props.action'),
+    'nuxt: child nodes must render list items, table columns/rows, and button action'
+  );
+  assert.ok(
+    allTargets.angular.code.includes("child.props['items']") &&
+      allTargets.angular.code.includes("child.props['columns']") &&
+      allTargets.angular.code.includes("child.props['action']"),
+    'angular: child nodes must render list items, table columns/rows, and button action'
+  );
+}
+
+function testReservedComponentNames(): void {
+  const events = decodeKuiSample();
+  const sampleNodes = events;
+  const reserved = [
+    'default', 'class', 'function', 'const', 'let', 'var', 'return', 'new', 'delete',
+    'typeof', 'void', 'this', 'super', 'import', 'export', 'switch', 'case', 'break',
+    'continue', 'do', 'else', 'if', 'for', 'while', 'try', 'catch', 'finally', 'throw',
+    'in', 'of', 'instanceof', 'extends', 'implements', 'interface', 'package', 'private',
+    'protected', 'public', 'static', 'yield', 'await', 'async', 'enum', 'null', 'true',
+    'false', 'with', 'debugger', '123Bad', 'bad-name'
+  ];
+  for (const name of reserved) {
+    const rendered = renderGenerativeUiForAllTargets(sampleNodes, { componentName: name });
+    for (const fw of GENERATIVE_UI_TARGETS) {
+      assert.strictEqual(rendered[fw].componentName, 'KonohaGenerativeView', `${fw}: reserved/invalid name "${name}" must fall back`);
+    }
+    assert.ok(rendered.nextjs.code.includes('export function KonohaGenerativeView()'), `nextjs must not emit invalid identifier for "${name}"`);
+    assert.ok(rendered.angular.code.includes('export class KonohaGenerativeViewComponent'), `angular must not emit invalid class name for "${name}"`);
+  }
+
+  for (const legal of ['Default', 'Class', 'TelemetryDeck2']) {
+    const rendered = renderGenerativeUiForAllTargets(sampleNodes, { componentName: legal });
+    for (const fw of GENERATIVE_UI_TARGETS) {
+      assert.strictEqual(rendered[fw].componentName, legal, `${fw}: legal case-sensitive name "${legal}" must be preserved`);
+    }
+    assert.ok(rendered.nextjs.code.includes(`export function ${legal}()`), `nextjs must accept legal name "${legal}"`);
+    assert.ok(rendered.angular.code.includes(`export class ${legal}Component`), `angular must accept legal name "${legal}"`);
+  }
+}
+
+function decodeKuiSample() {
+  const decoder = new KuiStreamDecoder();
+  const lines = [
+    JSON.stringify({ v: 1, id: 'b1', type: 'badge', props: { label: 'OK' } }),
+    JSON.stringify({ v: 1, id: 'btn1', type: 'button', props: { label: 'Run', action: 'run_job' } })
+  ].join('\n');
+  const out = [...decoder.pushChunk(lines), ...decoder.flush()];
+  return out.filter((e): e is Extract<typeof e, { kind: 'component' }> => e.kind === 'component').map((e) => e.node);
 }
 
 async function testNegativeValidationAndSecurityRejection(): Promise<void> {
@@ -233,6 +296,55 @@ async function testRouterOnlyInferenceAndNoExternalGateways(): Promise<void> {
     const src = fs.readFileSync(path.join(modDir, file), 'utf8');
     assert.ok(!/openui\.com|api\.thesys|thesys\.dev|@openuidev/i.test(src), `${file} must not reference external OpenUI/Thesys gateways or packages`);
   }
+
+  // Task C: progressive contentDelta streaming fires onEvent multiple times before sendChat resolves.
+  const lineMeta = JSON.stringify({ v: 1, type: 'meta', seed: 'progressive-demo', theme: 'dark' });
+  const lineMetric = JSON.stringify({ v: 1, id: 'pm1', type: 'metric', props: { label: 'Stream FPS', value: '60', icon: 'pulse' } });
+  const lineList = JSON.stringify({ v: 1, id: 'pl1', type: 'list', props: { items: [{ title: 'Delta 1', detail: 'Arrived early' }] } });
+  const lineDone = JSON.stringify({ v: 1, type: 'done' });
+  const deltaSequence = [
+    `${lineMeta}\n${lineMetric.slice(0, 20)}`,
+    `${lineMetric.slice(20)}\n`,
+    `${lineList}\n`,
+    `${lineDone}\n`
+  ];
+  let settled = false;
+  let preResolveEventCount = 0;
+  const progressiveEvents: Array<{ type: string }> = [];
+
+  const progressiveRes = await streamGenerativeUi({
+    prompt: 'Stream telemetry progressively',
+    target: 'sveltekit',
+    onEvent: (ev) => {
+      progressiveEvents.push(ev);
+      if (!settled) preResolveEventCount += 1;
+    },
+    targetResolver: () => [
+      { kind: '9router', target_url: 'http://127.0.0.1:20128/v1', baseUrl: 'http://127.0.0.1:20128/v1', api_key: '', apiKey: '', model: 'stream-model' }
+    ],
+    chatSender: async (target, chatArgs) => {
+      let acc = '';
+      for (const delta of deltaSequence) {
+        acc += delta;
+        chatArgs.onProgress?.({
+          model: target.model,
+          contentLength: acc.length,
+          reasoningLength: 0,
+          usage: null,
+          contentDelta: delta
+        } as Parameters<NonNullable<typeof chatArgs.onProgress>>[0]);
+        await new Promise((r) => setTimeout(r, 5));
+      }
+      assert.ok(preResolveEventCount >= 3, `expected progressive events before resolve, got ${preResolveEventCount}`);
+      settled = true;
+      return { text: acc, content: acc, reasoning: '', model_used: target.model, usage: null, raw: null };
+    }
+  });
+
+  assert.strictEqual(progressiveRes.ok, true);
+  assert.strictEqual(progressiveRes.nodes.length, 2, 'progressive stream must not duplicate nodes when full text also returns');
+  assert.strictEqual(progressiveEvents.filter((e) => e.type === 'component').length, 2);
+  assert.ok(preResolveEventCount >= 3, 'onEvent must have fired multiple times before promise resolution');
 }
 
 function testBuildSpecsUnchanged(): void {
@@ -270,11 +382,13 @@ function testBuildSpecsUnchanged(): void {
 async function main(): Promise<void> {
   console.log('Running test_generative_ui_stream...');
   await testChunkedHappyPathAndFourFrameworkParity();
-  console.log('  ok   chunked streaming + 4-framework parity (Phosphor + glassmorphism tokens)');
+  console.log('  ok   chunked streaming + 4-framework parity (Phosphor + glassmorphism + list/table/action)');
+  testReservedComponentNames();
+  console.log('  ok   reserved-word componentName guard + case-sensitive legal names');
   await testNegativeValidationAndSecurityRejection();
   console.log('  ok   Zod rejection + XSS/URL guards verified across unknown, malformed, XSS, and javascript:/data: payloads');
   await testRouterOnlyInferenceAndNoExternalGateways();
-  console.log('  ok   Konoha model-router-only inference + failover verified');
+  console.log('  ok   Konoha model-router-only inference, failover + progressive contentDelta streaming verified');
   testBuildSpecsUnchanged();
   console.log('  ok   build_from_text and build_from_source unchanged');
   console.log('\nAll test_generative_ui_stream checks passed!');
