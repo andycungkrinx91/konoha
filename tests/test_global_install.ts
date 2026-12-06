@@ -8,8 +8,8 @@
  * `npm error code EALLOWSCRIPTS` on npm versions that gate install scripts, and
  * the hook never ran anyway. It is gone. What replaces it must still work:
  *
- *   - the published tarball carries its own runtime deps (`bundleDependencies`),
- *     because a pnpm workspace symlink tree does not survive `npm pack`;
+ *   - the published tarball carries no `node_modules` at all: `bundleDependencies`
+ *     is gone, so a pnpm workspace symlink tree cannot leak into the pack;
  *   - no install script fires;
  *   - the CLI, MCP entry point, and PPTX export all run from the installed tree.
  *
@@ -46,13 +46,14 @@ function check() {
   );
   console.log('  ok   no install hooks declared');
 
-  // Runtime deps must be bundled: a global install gets no workspace.
-  const bundled = pkg.bundleDependencies || pkg.bundledDependencies || [];
-  assert.ok(bundled.includes('cfb'), 'bundleDependencies must include cfb');
-  for (const retired of ['pptxgenjs', 'xlsx-populate']) {
-    assert.ok(!bundled.includes(retired), `bundleDependencies must exclude retired ${retired}`);
-  }
-  console.log(`  ok   bundleDependencies: ${bundled.join(', ')}`);
+  // Nothing is bundled any more: the native OOXML writers removed the last
+  //   bundled package, so a global install resolves deps from the registry.
+  assert.strictEqual(
+    pkg.bundleDependencies ?? pkg.bundledDependencies,
+    undefined,
+    'package.json must declare no bundleDependencies'
+  );
+  console.log('  ok   no bundleDependencies declared');
 
   // A shipped tarball exists and carries node_modules.
   const packDir = fs.mkdtempSync(path.join(os.tmpdir(), 'konoha_pack_'));
@@ -67,10 +68,10 @@ function check() {
     assert.ok(entries.includes('package/dist/bin/cli.js'), 'tarball must ship dist/bin/cli.js');
     assert.ok(entries.includes('package/dist/src/migrate.js'), 'tarball must ship dist/src/');
     assert.ok(
-      entries.includes('package/node_modules/cfb/package.json'),
-      'tarball must ship bundled node_modules/cfb (global install has no workspace)'
+      !/^package\/node_modules\//m.test(entries),
+      'tarball must not ship any node_modules package'
     );
-    for (const retired of ['pptxgenjs', 'xlsx-populate', 'jszip', 'image-size']) {
+    for (const retired of ['pptxgenjs', 'xlsx-populate', 'cfb', 'jszip', 'image-size']) {
       assert.ok(
         !entries.includes(`package/node_modules/${retired}/`),
         `tarball must not ship retired node_modules/${retired}`
@@ -80,7 +81,7 @@ function check() {
       !entries.includes('package/bin/postinstall.js'),
       'tarball must not ship the deleted postinstall script'
     );
-    console.log(`  ok   packed ${tgz} (${(fs.statSync(tgzPath).size / 1048576).toFixed(1)}M with bundled deps)`);
+    console.log(`  ok   packed ${tgz} (${(fs.statSync(tgzPath).size / 1048576).toFixed(1)}M, no bundled deps)`);
 
     // Global-style install into an isolated prefix, no prompts, no scripts.
     sh('npm', ['install', '-g', '--prefix', prefix, tgzPath, '--no-audit', '--no-fund', '--loglevel=error'], {
@@ -97,15 +98,19 @@ function check() {
     assert.match(version, /\d+\.\d+\.\d+/, `installed CLI must report a version, got "${version}"`);
     console.log(`  ok   installed CLI reports ${version}`);
 
-    // The cfb patch ships inside the globally installed tree without legacy OOXML bundles.
+    // The installed tree carries no bundled dependency and no retired OOXML engine.
     const pkgPath = path.join(prefix, 'lib', 'node_modules', 'konoha-mcp');
-    const cfbDir = path.join(pkgPath, 'node_modules', 'cfb');
-    assert.ok(fs.existsSync(cfbDir), 'installed tree must contain bundled cfb');
     assert.ok(
-      !fs.readFileSync(path.join(cfbDir, 'cfb.js'), 'utf8').includes('Sh33tJ5'),
-      'bundled cfb must carry the seed-artifact patch'
+      !fs.existsSync(path.join(pkgPath, 'node_modules', 'cfb')),
+      'installed tree must not contain a bundled cfb'
     );
-    console.log('  ok   installed tree contains patched cfb without retired OOXML bundles');
+    for (const retired of ['pptxgenjs', 'xlsx-populate']) {
+      assert.ok(
+        !fs.existsSync(path.join(pkgPath, 'node_modules', retired)),
+        `installed tree must not contain retired ${retired}`
+      );
+    }
+    console.log('  ok   installed tree bundles nothing and carries no retired OOXML engine');
 
     // Native PPTX export works from the installed copy (the real user-visible path).
     const pptxOut = path.join(prefix, 'probe.pptx');
