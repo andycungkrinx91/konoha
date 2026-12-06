@@ -524,6 +524,9 @@ Konoha separates built-in skill packs authored for this repository from upstream
   - [aislop](https://github.com/scanaislop/aislop) (`MIT`) by Kenny Olawuwo (`heavykenny`) — static code-quality and AI-slop scanner used in the delivery pre-gate.
   - [forma (`forma-3d`)](https://github.com/wrong-nebula/forma) (external copyleft engine; exact upstream license recorded in [docs/SECURITY.md](docs/SECURITY.md#126-release-time-dependency-audit)) by `wrong-nebula` — pure-Rust headless 3D B-rep/polyhedral modeling CLI and MCP server invoked out-of-process as Yamanaka's Stage-1 geometry engine (not bundled in `konoha-mcp`).
   - [dcc-mcp-blender](https://github.com/dcc-mcp/dcc-mcp-blender) (`MIT`) by `dcc-mcp` — Blender MCP bridge.
+- **Design inspiration (no code reused):**
+  - [dzhng/deep-research](https://github.com/dzhng/deep-research) (`MIT`) by David Zhang (`dzhng`) — breadth/depth deep-research loop behind `src/mcp/chunin_research_loop.ts` (re-implemented in TypeScript with gap steering, URL canonicalization, and cited reports; no upstream code copied).
+  - [OpenUI (`thesysdev/openui`)](https://github.com/thesysdev/openui) (`MIT`) by Thesys Inc. — streaming generative-UI concept behind opt-in `kui-1` in `src/mcp/generative_ui/` (Konoha NDJSON/Zod DSL and 4-framework renderers; no OpenUI package, code, or gateway used).
 - **Bundled & adapted community skill packs:**
   - [anti-slop](https://github.com/miqdadbadjuber/anti-slop) (`MIT`, pinned `v3.2.24` / `3005235`) by Miqdad Badjuber — 6 filter skills (`antislop`, `antislop-code`, `antislop-copywriting`, `antislop-human`, `antislop-layoutmobile`, `antislop-ui`) bundled across template and `@kage` review trees.
   - [taste-skill](https://github.com/Leonxlnx/taste-skill) (`MIT`, pinned `v2.1.5` / `12af471`) by Leon Lin — visual design directives for `@jonin` builds (`jonin-skill/references/taste-skill-frontend-expert.md`).
